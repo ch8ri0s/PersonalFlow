@@ -275,6 +275,28 @@ describe('CoreServiceRegistry', () => {
     registry = new CoreServiceRegistry();
   });
 
+  // Story 80.1 (AD-28): the composition root injects the GraphChangePort.
+  // Compositions that pass none (MCP headless, CLI, tests) get the no-op.
+  it('AC-010: injects the no-op GraphChangePort when the caller passes none', async () => {
+    const { NOOP_GRAPH_CHANGE_PORT } =
+      await import('../../../../src/services/kg/graphChange');
+    const services = await registry.bootstrap({ dbPath: '/tmp/test.db' });
+
+    expect(services.infrastructure.graphChangePort).toBe(
+      NOOP_GRAPH_CHANGE_PORT
+    );
+  });
+
+  it('AC-010: injects the caller-supplied GraphChangePort (Electron composition)', async () => {
+    const port = { emit: vi.fn() };
+    const services = await registry.bootstrap({
+      dbPath: '/tmp/test.db',
+      graphChangePort: port,
+    });
+
+    expect(services.infrastructure.graphChangePort).toBe(port);
+  });
+
   it('bootstrap returns SharedServices with all domain containers', async () => {
     const services = await registry.bootstrap({ dbPath: '/tmp/test.db' });
 

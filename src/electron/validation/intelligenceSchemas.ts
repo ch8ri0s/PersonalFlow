@@ -4,6 +4,11 @@
  */
 import { z } from 'zod';
 import { entityTypeSchema, urlSchema } from './commonSchemas';
+import {
+  GAP_REVIEW_MAX_FOCUS_IDS,
+  GAP_REVIEW_MAX_PAGE,
+  GAP_REVIEW_MAX_PAGE_SIZE,
+} from '../../shared/gapReviewLimits';
 
 // ===== INTELLIGENCE OPERATION SCHEMAS =====
 export const intelligenceGenerateTextSchema = z.object({
@@ -15,6 +20,62 @@ export const intelligenceEnrichEntitySchema = z.object({
   entity_id: z.string().min(1),
   options: z.record(z.string(), z.any()).optional(),
 });
+
+// Story 49.3 — per-contact gap analysis. Strict on purpose: there is no
+// staleness_days field, so no renderer can override the shared threshold.
+// Story 49.4 — include_dismissed returns hidden gaps too, annotated with
+// their disposition, so the panel can tell "complete" from "all hidden".
+export const intelligenceGapAnalysisSchema = z
+  .object({
+    entity_id: z.string().min(1),
+    include_dismissed: z.boolean().optional(),
+  })
+  .strict();
+
+// Story 49.4 — dismiss, snooze or clear one gap. `snooze_days` is required
+// exactly when `action` is 'snooze'; the service re-checks the same bounds.
+export const intelligenceGapDispositionSchema = z
+  .object({
+    entity_id: z.string().min(1),
+    gap_type: z.enum([
+      'missing_email',
+      'missing_phone',
+      'missing_company_relation',
+      'missing_linkedin',
+      'stale_interaction',
+      'orphan',
+      'incomplete_role',
+    ]),
+    action: z.enum(['dismiss', 'snooze', 'clear']),
+    snooze_days: z.number().int().min(1).max(365).optional(),
+    reason: z.string().max(500).optional(),
+  })
+  .strict()
+  .refine(
+    (input) =>
+      (input.action === 'snooze') === (input.snooze_days !== undefined),
+    {
+      message: 'snooze_days is required for snooze and only for snooze',
+      path: ['snooze_days'],
+    }
+  );
+
+// Story 49.5 — one page of the "What to Fix" list. Strict: no staleness_days
+// and no include_dismissed, so the list always uses the shared window and the
+// 49.4 suppression. Bounds come from shared/gapReviewLimits, which
+// computeGapReview enforces too. `focus_entity_ids` recomputes those contacts
+// after inline actions or kg:change (AC7).
+export const intelligenceGapReviewSchema = z
+  .object({
+    page: z.number().int().min(1).max(GAP_REVIEW_MAX_PAGE).optional(),
+    page_size: z.number().int().min(1).max(GAP_REVIEW_MAX_PAGE_SIZE).optional(),
+    focus_entity_ids: z
+      .array(z.string().min(1))
+      .min(1)
+      .max(GAP_REVIEW_MAX_FOCUS_IDS)
+      .optional(),
+  })
+  .strict();
 
 export const intelligenceExtractEntitiesSchema = z.object({
   text: z.string().optional(),
@@ -168,6 +229,9 @@ export const intelligenceNLQuerySchema = z.object({
 export const intelligenceSchemas = {
   generateText: intelligenceGenerateTextSchema,
   enrichEntity: intelligenceEnrichEntitySchema,
+  gapAnalysis: intelligenceGapAnalysisSchema,
+  gapDisposition: intelligenceGapDispositionSchema,
+  gapReview: intelligenceGapReviewSchema,
   extractEntities: intelligenceExtractEntitiesSchema,
   generateEmbedding: intelligenceGenerateEmbeddingSchema,
   analyzeDuplicates: intelligenceAnalyzeDuplicatesSchema,

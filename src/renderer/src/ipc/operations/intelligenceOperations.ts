@@ -37,6 +37,74 @@ export interface CareerBackfillResult {
   skippedNoCompany: number;
 }
 
+/** Story 49.3 — the closed gap taxonomy shipped by 49.1. */
+export type GapType =
+  | 'missing_email'
+  | 'missing_phone'
+  | 'missing_company_relation'
+  | 'missing_linkedin'
+  | 'stale_interaction'
+  | 'orphan'
+  | 'incomplete_role';
+
+export type GapSeverity = 'high' | 'medium' | 'low';
+
+/**
+ * Story 49.3 — camelCase view of a 49.1 `GapSignal`, as delivered by
+ * `intelligenceDirectClient`. `description` and `recommendedAction` are the
+ * English MCP fallbacks: the renderer never displays them and localizes from
+ * `gapType` + `daysSince` instead.
+ */
+export interface GapSignalView {
+  entityId: string;
+  gapType: GapType;
+  severity: GapSeverity;
+  description: string;
+  recommendedAction: string;
+  confidence: number;
+  /** Whole days since the last interaction; non-null only for a stale contact with a known interaction. */
+  daysSince: number | null;
+  /**
+   * Story 49.4, with `includeDismissed` only: what hides this gap, or null when
+   * it is open. `until` (ISO) is set for a snooze.
+   */
+  disposition?: { action: 'dismiss' | 'snooze'; until?: string } | null;
+}
+
+/** Story 49.4 — what the user does with a gap; `clear` undoes the last one. */
+export type GapDispositionAction = 'dismiss' | 'snooze' | 'clear';
+
+/** Story 49.4 — camelCase view of the stored `gap_disposition` record. */
+export interface GapDispositionView {
+  id: string;
+  entityId: string;
+  gapType: GapType;
+  action: GapDispositionAction;
+  observedAt: string;
+  snoozeUntil: string | null;
+  revertsId: string | null;
+}
+
+/** Story 49.5 — one contact on the "What to Fix" list, camelCase. */
+export interface GapReviewItemView {
+  entityId: string;
+  /** Null when the contact has no usable name; render a localized fallback. */
+  displayName: string | null;
+  lastInteractionAt: string | null;
+  /** Open gaps in `gapAnalysis` order; never empty. */
+  gaps: GapSignalView[];
+}
+
+/** Story 49.5 — one page of the prioritized "What to Fix" list. */
+export interface GapReviewPageView {
+  items: GapReviewItemView[];
+  totalContacts: number;
+  page: number;
+  pageSize: number;
+  /** Only with `focusEntityIds`: one entry per id; `item` null when it has no listed gap. */
+  focus?: Array<{ entityId: string; item: GapReviewItemView | null }>;
+}
+
 export interface IntelligenceDirectOperations {
   /**
    * Generate text using the local AI model
@@ -73,6 +141,43 @@ export interface IntelligenceDirectOperations {
     entityId: string,
     options?: Record<string, unknown>
   ) => Promise<ServiceResult<unknown>>;
+
+  /**
+   * Story 49.3 — deterministic per-contact gap analysis, already sorted by
+   * severity then type. A failed result means "unknown", never "no gaps".
+   * Uses: window.kg.intelligence.gapAnalysis
+   */
+  gapAnalysis: (params: {
+    entityId: string;
+    /** Story 49.4: also return dismissed / snoozed gaps, annotated. */
+    includeDismissed?: boolean;
+  }) => Promise<ServiceResult<GapSignalView[]>>;
+
+  /**
+   * Story 49.5 — one page (1-based, 50 contacts by default) of the
+   * prioritized "What to Fix" list. Dismissed and snoozed gaps are already
+   * excluded; never re-filter.
+   * Uses: window.kg.intelligence.gapReview
+   */
+  gapReview: (params: {
+    page?: number;
+    pageSize?: number;
+    /** Recompute these contacts too (at most 50; after inline actions or `kg:change`). */
+    focusEntityIds?: string[];
+  }) => Promise<ServiceResult<GapReviewPageView>>;
+
+  /**
+   * Story 49.4 — dismiss, snooze (1–365 whole days) or clear one gap. The
+   * main process broadcasts `kg:change` for the contact on success.
+   * Uses: window.kg.intelligence.gapDisposition
+   */
+  gapDisposition: (params: {
+    entityId: string;
+    gapType: GapType;
+    action: GapDispositionAction;
+    snoozeDays?: number;
+    reason?: string;
+  }) => Promise<ServiceResult<GapDispositionView>>;
 
   /**
    * Extract entities from text using AI

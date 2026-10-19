@@ -5,6 +5,7 @@
  */
 import { handleAIProcessRequest } from '../services/ai/process/handleAIProcessRequest';
 import { createHuggingFaceInferencePipelines } from '../services/ai/process/huggingFacePipelines';
+import type { AIProcessStartedNotice } from '../services/ai/process/protocol';
 
 const parentPort = process.parentPort;
 if (!parentPort) {
@@ -19,8 +20,17 @@ const pipelines = createHuggingFaceInferencePipelines({
     process.env.PERSONALFLOW_TEXT_MODEL || 'onnx-community/gemma-3-1b-it-ONNX',
 });
 
+// Queued requests report `started` when dequeued (DW-211) so main's
+// execution timeout excludes time spent waiting behind another request.
+const notifyStarted = (id: string): void => {
+  const notice: AIProcessStartedNotice = { id, started: true };
+  parentPort.postMessage(notice);
+};
+
 parentPort.on('message', (event) => {
-  void handleAIProcessRequest(event.data, pipelines).then((response) => {
+  void handleAIProcessRequest(event.data, pipelines, {
+    onStart: notifyStarted,
+  }).then((response) => {
     parentPort.postMessage(response);
   });
 });

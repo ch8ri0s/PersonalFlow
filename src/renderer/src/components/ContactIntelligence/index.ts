@@ -20,6 +20,8 @@ export { default as GmailSuggestionsPanel } from './GmailSuggestionsPanel';
 export { default as DuplicateContactsPanel } from './DuplicateContactsPanel';
 export { default as ContactEnhancementPanel } from './ContactEnhancementPanel';
 export { default as ProfileDataPanel } from './ProfileDataPanel';
+export { default as ProfileGapsPanel } from './ProfileGapsPanel';
+export type { ProfileGapActions } from './ProfileGapsPanel';
 export { default as GmailContactModal } from './GmailContactModal';
 export { default as DuplicateMergeModal } from './DuplicateMergeModal';
 export * from './hooks';

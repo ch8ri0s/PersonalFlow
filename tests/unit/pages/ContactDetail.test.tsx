@@ -7,7 +7,7 @@
 
 import React from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, act } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { ContactDetail } from '../../../src/renderer/src/pages/ContactDetail';
@@ -15,15 +15,34 @@ import type { Contact } from '../../../src/renderer/src/types/contacts';
 import type { Company } from '../../../src/renderer/src/types/entities';
 
 // Hoisted mock for contactClient
-const { mockContactClientGetDetail } = vi.hoisted(() => ({
-  mockContactClientGetDetail: vi.fn(),
-}));
+const { mockContactClientGetDetail, mockGapAnalysis, entityNotesOptions } =
+  vi.hoisted(() => ({
+    mockContactClientGetDetail: vi.fn(),
+    mockGapAnalysis: vi.fn(),
+    // Last options passed to useEntityNotes (its onInteractionChanged fires
+    // after a note is added).
+    entityNotesOptions: {
+      current: null as null | { onInteractionChanged?: () => void },
+    },
+  }));
 
-// Mock ipc/clients — contactClient.getDetail
+// Mock ipc/clients — contactClient.getDetail, plus the Story 49.3 gap analysis
 vi.mock('../../../src/renderer/src/ipc/clients', () => ({
   contactClient: {
     getDetail: mockContactClientGetDetail,
   },
+  intelligenceDirectClient: {
+    gapAnalysis: mockGapAnalysis,
+  },
+}));
+
+// Story 11.2: the header strength chip has its own suite
+// (RelationshipStrength.test.tsx); here it is a stub so this page test does not
+// need the strength IPC client, and so the header wiring is asserted.
+vi.mock('../../../src/renderer/src/components/RelationshipStrength', () => ({
+  RelationshipStrengthChip: ({ contactId }: { contactId: string }) => (
+    <div data-testid="strength-chip-stub" data-contact-id={contactId} />
+  ),
 }));
 
 // Mock navigate function
@@ -135,19 +154,22 @@ vi.mock('../../../src/renderer/src/hooks', () => ({
     currentPosition: 1,
     totalItems: 2,
   }),
-  useEntityNotes: () => ({
-    notes: [],
-    isLoadingNotes: false,
-    refreshNotes: mockRefreshNotes,
-    isNoteDialogOpen: false,
-    editingNote: null,
-    openNoteDialog: mockOpenNoteDialog,
-    openEditNoteDialog: vi.fn(),
-    closeNoteDialog: mockCloseNoteDialog,
-    handleNoteAdded: vi.fn(),
-    handleNoteDeleted: vi.fn(),
-    handleNoteUpdated: vi.fn(),
-  }),
+  useEntityNotes: (options: { onInteractionChanged?: () => void }) => {
+    entityNotesOptions.current = options;
+    return {
+      notes: [],
+      isLoadingNotes: false,
+      refreshNotes: mockRefreshNotes,
+      isNoteDialogOpen: false,
+      editingNote: null,
+      openNoteDialog: mockOpenNoteDialog,
+      openEditNoteDialog: vi.fn(),
+      closeNoteDialog: mockCloseNoteDialog,
+      handleNoteAdded: vi.fn(),
+      handleNoteDeleted: vi.fn(),
+      handleNoteUpdated: vi.fn(),
+    };
+  },
   useContactInlineEdit: () => ({
     updateField: vi.fn().mockResolvedValue(undefined),
     undo: vi.fn().mockResolvedValue(true),
@@ -207,16 +229,51 @@ vi.mock('../../../src/renderer/src/components/ContactModal', () => ({
   ContactModal: ({
     open,
     onOpenChange,
+    focusField,
   }: {
     open: boolean;
     onOpenChange: (open: boolean) => void;
+    focusField?: string;
   }) =>
     open ? (
-      <div data-testid="contact-modal">
+      <div data-testid="contact-modal" data-focus-field={focusField ?? ''}>
         <button onClick={() => onOpenChange(false)}>Close</button>
       </div>
     ) : null,
 }));
+
+// Mock LinkCompanyDialog (Story 49.3: one page-level instance)
+vi.mock(
+  '../../../src/renderer/src/components/ContactDetail/LinkCompanyDialog',
+  () => ({
+    LinkCompanyDialog: ({
+      open,
+      onLinked,
+      onCloseAutoFocus,
+    }: {
+      open: boolean;
+      onLinked: () => Promise<void>;
+      onCloseAutoFocus?: (event: Event) => void;
+    }) => (
+      <div data-testid="link-company-dialog-host">
+        {open && (
+          <button data-testid="mock-link-company-linked" onClick={onLinked}>
+            Linked
+          </button>
+        )}
+        {/* Story 49.3: stands in for Radix's close auto-focus event. */}
+        <button
+          data-testid="mock-link-company-close-focus"
+          onClick={() =>
+            onCloseAutoFocus?.(new Event('focusOutside', { cancelable: true }))
+          }
+        >
+          close focus
+        </button>
+      </div>
+    ),
+  })
+);
 
 // Mock ContactDetailSkeleton
 vi.mock(
@@ -261,6 +318,14 @@ const tabStubs = vi.hoisted(() => ({
         <div data-testid="contact-location">{contact.location}</div>
       )}
       {contact.bio && <div data-testid="contact-bio">{contact.bio}</div>}
+      {/* Stands in for the inline job-title field; a click enters edit mode. */}
+      <div
+        data-testid="contact-job-title-field"
+        tabIndex={0}
+        onClick={(e) => {
+          e.currentTarget.dataset.editing = 'true';
+        }}
+      />
     </div>
   ),
   CompanyTab: ({ company }: { company: any }) => (
@@ -309,6 +374,7 @@ vi.mock('../../../src/renderer/src/components/Notes', () => ({
     notes: Array<{ id: string; content: string }>;
   }) => (
     <div data-testid="entity-notes-tab">
+      <button data-testid="entity-notes-add-button">Add note</button>
       {notes?.length === 0 && <div data-testid="no-notes">No notes yet</div>}
       {notes?.map((note) => (
         <div key={note.id} data-testid={`note-${note.id}`}>
@@ -338,15 +404,29 @@ vi.mock('../../../src/renderer/src/components/CompanyDetail', () => ({
   NoteEditorDialog: ({
     open,
     onOpenChange,
+    onCloseAutoFocus,
   }: {
     open: boolean;
     onOpenChange: (open: boolean) => void;
-  }) =>
-    open ? (
-      <div data-testid="note-editor-dialog">
-        <button onClick={() => onOpenChange(false)}>Close Dialog</button>
-      </div>
-    ) : null,
+    onCloseAutoFocus?: (event: Event) => void;
+  }) => (
+    <>
+      {open && (
+        <div data-testid="note-editor-dialog">
+          <button onClick={() => onOpenChange(false)}>Close Dialog</button>
+        </div>
+      )}
+      {/* Story 49.3: stands in for Radix's close auto-focus event. */}
+      <button
+        data-testid="mock-note-close-autofocus"
+        onClick={() =>
+          onCloseAutoFocus?.(new Event('focusOutside', { cancelable: true }))
+        }
+      >
+        close focus
+      </button>
+    </>
+  ),
 }));
 
 // Mock DetailPageHeader and EntityCard
@@ -479,6 +559,7 @@ describe('ContactDetail Page', () => {
   beforeEach(() => {
     mockNavigate = vi.fn();
     vi.clearAllMocks();
+    mockGapAnalysis.mockResolvedValue({ success: true, data: [] });
     // Reset delete hook mock to default state
     mockUseContactDelete.mockReturnValue({
       deleteDialogOpen: false,
@@ -505,9 +586,9 @@ describe('ContactDetail Page', () => {
     vi.clearAllMocks();
   });
 
-  const renderContactDetail = (contactId = 'contact-123') => {
+  const renderContactDetail = (contactId = 'contact-123', search = '') => {
     return render(
-      <MemoryRouter initialEntries={[`/contacts/${contactId}`]}>
+      <MemoryRouter initialEntries={[`/contacts/${contactId}${search}`]}>
         <Routes>
           <Route path="/contacts/:id" element={<ContactDetail />} />
         </Routes>
@@ -556,6 +637,18 @@ describe('ContactDetail Page', () => {
       await waitFor(() => {
         expect(screen.getByTestId('entity-name')).toHaveTextContent('John Doe');
       });
+    });
+
+    it('renders the relationship strength chip in the header for this contact (Story 11.2)', async () => {
+      const mockContact = createMockContact();
+      mockContactClientGetDetail.mockResolvedValue(
+        createGetDetailResponse(mockContact)
+      );
+
+      renderContactDetail();
+
+      const chip = await screen.findByTestId('strength-chip-stub');
+      expect(chip).toHaveAttribute('data-contact-id', mockContact.id);
     });
 
     it('should display contact with employment and company data', async () => {
@@ -688,6 +781,54 @@ describe('ContactDetail Page', () => {
       await waitFor(() => {
         expect(mockRefreshNotes).toHaveBeenCalled();
       });
+    });
+
+    it('opens on the Notes tab with ?tab=notes (Story 49.5 What to Fix deep link)', async () => {
+      renderContactDetail('contact-123', '?tab=notes');
+
+      await waitFor(() => {
+        expect(screen.getByRole('tab', { name: /notes/i })).toHaveAttribute(
+          'aria-selected',
+          'true'
+        );
+      });
+      expect(screen.queryByTestId('contact-info-tab')).not.toBeInTheDocument();
+    });
+
+    it('applies ?tab=notes on a later navigation too, while the page stays mounted', async () => {
+      const { useNavigate: useRealNavigate } =
+        await vi.importActual<typeof import('react-router-dom')>(
+          'react-router-dom'
+        );
+      let go!: (to: string) => void;
+      const Navigator = () => {
+        const navigate = useRealNavigate();
+        go = (to) => void navigate(to);
+        return null;
+      };
+      render(
+        <MemoryRouter initialEntries={['/contacts/contact-123']}>
+          <Navigator />
+          <Routes>
+            <Route path="/contacts/:id" element={<ContactDetail />} />
+          </Routes>
+        </MemoryRouter>
+      );
+      await waitFor(() =>
+        expect(screen.getByRole('tab', { name: /notes/i })).toHaveAttribute(
+          'aria-selected',
+          'false'
+        )
+      );
+
+      act(() => go('/contacts/contact-456?tab=notes'));
+
+      await waitFor(() =>
+        expect(screen.getByRole('tab', { name: /notes/i })).toHaveAttribute(
+          'aria-selected',
+          'true'
+        )
+      );
     });
   });
 
@@ -934,6 +1075,176 @@ describe('ContactDetail Page', () => {
           'primary@example.com'
         );
       });
+    });
+  });
+
+  // Story 49.3 — the Profile Gaps panel on the Information tab, its actions
+  // opening the existing controls, and the single page-level LinkCompanyDialog.
+  describe('Profile Gaps wiring', () => {
+    const gap = (gapType: string, severity = 'medium') => ({
+      entityId: 'contact-123',
+      gapType,
+      severity,
+      description: 'backend english',
+      recommendedAction: 'backend action',
+      confidence: 1,
+      daysSince: gapType === 'stale_interaction' ? 120 : null,
+    });
+
+    beforeEach(() => {
+      mockContactClientGetDetail.mockResolvedValue(
+        createGetDetailResponse(createMockContact())
+      );
+    });
+
+    it('opens ContactModal focused on the email field for missing_email', async () => {
+      mockGapAnalysis.mockResolvedValue({
+        success: true,
+        data: [gap('missing_email', 'high')],
+      });
+      renderContactDetail();
+
+      await user.click(
+        await screen.findByTestId('profile-gap-missing_email-action')
+      );
+
+      expect(screen.getByTestId('contact-modal')).toHaveAttribute(
+        'data-focus-field',
+        'email'
+      );
+      expect(mockGapAnalysis).toHaveBeenCalledWith({
+        entityId: 'contact-123',
+        includeDismissed: true,
+      });
+    });
+
+    it('opens the edit modal unfocused from the header after a gap action closed', async () => {
+      mockGapAnalysis.mockResolvedValue({
+        success: true,
+        data: [gap('missing_phone', 'low')],
+      });
+      renderContactDetail();
+
+      await user.click(
+        await screen.findByTestId('profile-gap-missing_phone-action')
+      );
+      await user.click(screen.getByText('Close'));
+      await user.click(screen.getByTestId('contact-edit-button'));
+
+      expect(screen.getByTestId('contact-modal')).toHaveAttribute(
+        'data-focus-field',
+        ''
+      );
+    });
+
+    it('switches to the Notes tab and opens the add-note dialog for stale_interaction', async () => {
+      mockGapAnalysis.mockResolvedValue({
+        success: true,
+        data: [gap('stale_interaction')],
+      });
+      renderContactDetail();
+
+      await user.click(
+        await screen.findByTestId('profile-gap-stale_interaction-action')
+      );
+
+      expect(mockOpenNoteDialog).toHaveBeenCalled();
+      expect(await screen.findByTestId('entity-notes-tab')).toBeInTheDocument();
+    });
+
+    it('returns focus to the Notes "Add note" button when the stale-gap note dialog closes (D2)', async () => {
+      mockGapAnalysis.mockResolvedValue({
+        success: true,
+        data: [gap('stale_interaction')],
+      });
+      renderContactDetail();
+
+      await user.click(
+        await screen.findByTestId('profile-gap-stale_interaction-action')
+      );
+      await screen.findByTestId('entity-notes-tab');
+      act(() => {
+        screen.getByTestId('mock-note-close-autofocus').click();
+      });
+
+      expect(screen.getByTestId('entity-notes-add-button')).toHaveFocus();
+    });
+
+    it.each([
+      [
+        'an empty job title and position',
+        'enters edit mode',
+        { jobTitle: '', position: undefined },
+        'true',
+      ],
+      [
+        'only a position set',
+        'stays closed',
+        { jobTitle: '', position: 'CTO' },
+        undefined,
+      ],
+    ] as const)(
+      'after the role gap links a company with %s, the job-title field %s',
+      async (_label, _outcome, overrides, expected) => {
+        mockContactClientGetDetail.mockResolvedValue(
+          createGetDetailResponse(createMockContact({ ...overrides }))
+        );
+        mockGapAnalysis.mockResolvedValue({
+          success: true,
+          data: [gap('incomplete_role')],
+        });
+        renderContactDetail();
+
+        await user.click(
+          await screen.findByTestId('profile-gap-incomplete_role-action')
+        );
+        await user.click(screen.getByTestId('mock-link-company-linked'));
+        await user.click(screen.getByTestId('mock-link-company-close-focus'));
+
+        expect(
+          screen.getByTestId('contact-job-title-field').dataset.editing
+        ).toBe(expected);
+      }
+    );
+
+    it('refetches gaps after a note is added (onInteractionChanged)', async () => {
+      renderContactDetail();
+      await screen.findByTestId('profile-gaps-panel');
+      await waitFor(() => expect(mockGapAnalysis).toHaveBeenCalled());
+      const callsBefore = mockGapAnalysis.mock.calls.length;
+
+      await act(async () => {
+        entityNotesOptions.current?.onInteractionChanged?.();
+      });
+
+      await waitFor(() => {
+        expect(mockGapAnalysis.mock.calls.length).toBeGreaterThan(callsBefore);
+      });
+    });
+
+    it('opens the single page-level LinkCompanyDialog and refetches gaps once linked', async () => {
+      mockGapAnalysis.mockResolvedValue({
+        success: true,
+        data: [gap('missing_company_relation')],
+      });
+      renderContactDetail();
+
+      await user.click(
+        await screen.findByTestId('profile-gap-missing_company_relation-action')
+      );
+
+      expect(screen.getAllByTestId('link-company-dialog-host')).toHaveLength(1);
+      const callsBefore = mockGapAnalysis.mock.calls.length;
+      const detailCallsBefore = mockContactClientGetDetail.mock.calls.length;
+
+      await user.click(screen.getByTestId('mock-link-company-linked'));
+
+      await waitFor(() => {
+        expect(mockGapAnalysis.mock.calls.length).toBeGreaterThan(callsBefore);
+      });
+      expect(mockContactClientGetDetail.mock.calls.length).toBeGreaterThan(
+        detailCallsBefore
+      );
     });
   });
 });

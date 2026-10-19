@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: EUPL-1.2
 import React from 'react';
+import { useTranslation } from 'react-i18next';
 import { cn } from '../utils/cn';
 
 type SpinnerSize = 'xs' | 'sm' | 'md' | 'lg' | 'xl';
@@ -13,6 +14,12 @@ interface LoadingSpinnerProps {
   centered?: boolean;
   /** Optional loading message displayed below the spinner */
   message?: string;
+  /**
+   * Render as a purely visual element (aria-hidden, no status role). Use when
+   * the caller already provides a named live region (role="status", <output>,
+   * aria-live) so screen readers don't announce two nested regions.
+   */
+  decorative?: boolean;
   'data-testid'?: string;
 }
 
@@ -32,8 +39,10 @@ export const LoadingSpinner: React.FC<LoadingSpinnerProps> = ({
   className,
   centered = true,
   message,
+  decorative = false,
   'data-testid': dataTestId,
 }) => {
+  const { t } = useTranslation();
   const config = sizeConfig[size];
 
   const dots = Array.from({ length: config.count }, (_, i) => {
@@ -62,8 +71,9 @@ export const LoadingSpinner: React.FC<LoadingSpinnerProps> = ({
         'relative text-[var(--color-brand-600)] dark:text-[var(--color-brand-400)]',
         className
       )}
-      role="status"
-      aria-label="Loading"
+      {...(decorative
+        ? { 'aria-hidden': true }
+        : { role: 'status', 'aria-label': t('common.loading') })}
       data-testid={dataTestId || 'loading-spinner'}
     >
       {dots}

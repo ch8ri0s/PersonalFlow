@@ -18,7 +18,10 @@
  *     empty for every contact that predates that story; without a row,
  *     `BlockingKeyService.getCandidates` returns nothing for a pre-52.3
  *     contact used as the *candidate* side of a pair. Backfilling first
- *     guarantees every contact is discoverable as a candidate.
+ *     guarantees every contact is discoverable as a candidate. The same
+ *     pass re-keys rows whose email/phone key is null although the
+ *     properties carry one (create-tap rows written before the plural
+ *     `emails[]`/`phones[]` shape was read).
  *  2. **Sweep** — for each contact A (ascending id), fetch blocking
  *     candidates, keep only candidates B with `B.id > A.id` (each unordered
  *     pair is scored exactly once regardless of batch boundaries), score
@@ -53,10 +56,12 @@ import type {
   UnifiedMatchResult,
 } from './scoring/UnifiedDedupMatcher';
 import type { FsComparisonRecord } from './scoring/FellegiSunterMatcher';
-import type {
-  BlockingKeyService,
-  BlockingKeyComputeInput,
-} from './blocking/BlockingKeyService';
+import type { BlockingKeyService } from './blocking/BlockingKeyService';
+import {
+  extractContactFields,
+  HAS_BLOCKABLE_EMAIL_SQL,
+  HAS_BLOCKABLE_PHONE_SQL,
+} from './blocking/contactKeyFields';
 
 const DEFAULT_BATCH_SIZE = 500;
 /** Matches DeduplicationConfig.thresholds' maxClusterSize (10) — the per-person
@@ -142,48 +147,27 @@ function parseProperties(raw: string | null): Record<string, unknown> {
 }
 
 /**
- * Extracts the flat contact fields blocking/matching need from an entity's
- * `properties` JSON. Mirrors the extraction precedent in
- * `ContactDeduplicationStrategy` (email/phone: prefer a direct string
- * property, else the primary/first entry of an `emails`/`phones` array) and
- * `UnifiedDedupMatcher.toFsRecord` (linkedin: `linkedin_url` then
- * `linkedinUrl`).
+ * Contacts the blocking-key backfill (re)keys, in id order:
+ *  - no `contact_blocking_keys` row at all (contacts that predate Story 52.3);
+ *  - a row with a null `email_norm` / `phone_e164` although the entity's
+ *    properties carry a usable email / phone. The create tap used to read
+ *    only the singular `email` / `phone`, so contacts created with the plural
+ *    `emails[]` / `phones[]` shape (sync, manual form, LinkedIn) got null
+ *    keys there.
+ * The second branch only matches rows that WILL get a non-null key (the SQL
+ * mirrors `extractContactFields`), so a repaired row — or a contact that has
+ * no email/phone — is never re-selected on a later run.
  */
-function extractContactFields(
-  props: Record<string, any>
-): BlockingKeyComputeInput {
-  return {
-    email: extractEmail(props),
-    phone: extractPhone(props),
-    first_name:
-      typeof props.first_name === 'string' ? props.first_name : undefined,
-    last_name:
-      typeof props.last_name === 'string' ? props.last_name : undefined,
-    company: typeof props.company === 'string' ? props.company : undefined,
-    linkedin_url: extractLinkedInUrl(props),
-  };
-}
-
-function extractEmail(props: Record<string, any>): string | undefined {
-  if (typeof props.email === 'string') return props.email;
-  const emails = Array.isArray(props.emails) ? props.emails : [];
-  const primary =
-    emails.find((e: any) => e?.is_primary || e?.isPrimary) ?? emails[0];
-  return primary?.address ?? primary?.value;
-}
-
-function extractPhone(props: Record<string, any>): string | undefined {
-  if (typeof props.phone === 'string') return props.phone;
-  const phones = Array.isArray(props.phones) ? props.phones : [];
-  const primary =
-    phones.find((p: any) => p?.is_primary || p?.isPrimary) ?? phones[0];
-  return primary?.number ?? primary?.value;
-}
-
-function extractLinkedInUrl(props: Record<string, any>): string | undefined {
-  const value = props.linkedin_url ?? props.linkedinUrl;
-  return typeof value === 'string' ? value : undefined;
-}
+const BACKFILL_BATCH_SQL = `
+  SELECT e.id, e.properties FROM entities e
+  LEFT JOIN contact_blocking_keys cbk ON cbk.entity_id = e.id
+  WHERE e.type = 'Contact' AND e.is_current = 1 AND e.id > ?
+    AND (
+      cbk.entity_id IS NULL
+      OR (cbk.email_norm IS NULL AND ${HAS_BLOCKABLE_EMAIL_SQL})
+      OR (cbk.phone_e164 IS NULL AND ${HAS_BLOCKABLE_PHONE_SQL})
+    )
+  ORDER BY e.id ASC LIMIT ?`;
 
 export class HistoricalDedupSweep {
   constructor(private readonly deps: HistoricalDedupSweepDeps) {}
@@ -240,8 +224,10 @@ export class HistoricalDedupSweep {
   /**
    * Story 52.3's `contact_blocking_keys` is empty for every contact that
    * predates it — without a row there, `getCandidates` can never surface
-   * that contact as a candidate. Idempotent (skips entities that already
-   * have a row) and keyset-paginated so it's safe to interrupt/resume.
+   * that contact as a candidate. Also repairs rows whose email/phone key is
+   * null although the properties carry one (see `BACKFILL_BATCH_SQL`).
+   * Idempotent (skips entities whose row is already complete) and
+   * keyset-paginated so it's safe to interrupt/resume.
    */
   private async backfillBlockingKeys(
     batchSize: number,
@@ -253,21 +239,14 @@ export class HistoricalDedupSweep {
       const rows = await this.deps.db.all<{
         id: string;
         properties: string | null;
-      }>(
-        `SELECT id, properties FROM entities
-         WHERE type = 'Contact' AND is_current = 1 AND id > ?
-           AND NOT EXISTS (
-             SELECT 1 FROM contact_blocking_keys cbk WHERE cbk.entity_id = entities.id
-           )
-         ORDER BY id ASC LIMIT ?`,
-        [afterId, batchSize]
-      );
+      }>(BACKFILL_BATCH_SQL, [afterId, batchSize]);
       if (rows.length === 0) return;
 
       for (const row of rows) {
         // Per-row isolation: one malformed/racing row (e.g. a concurrent
         // blocking-key write for the same entity) must never abort the whole
-        // sweep. The NOT EXISTS guard means a skipped row is retried next run.
+        // sweep. A skipped row still matches BACKFILL_BATCH_SQL, so it is
+        // retried next run.
         // (Story 52.7 review)
         try {
           const fields = extractContactFields(parseProperties(row.properties));

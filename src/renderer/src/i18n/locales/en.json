@@ -208,7 +208,9 @@
     "unverifiedContacts": "Unverified 6+ Months",
     "unverifiedContactsUnavailable": "Unverified count unavailable",
     "recentActivity": "Recent Activity",
-    "loadingData": "Loading dashboard data..."
+    "loadingData": "Loading dashboard data...",
+    "profileGaps": "Contacts with Profile Gaps",
+    "profileGapsUnavailable": "Profile gap count unavailable"
   },
   "suggestions": {
     "title": "AI Suggestions",
@@ -995,8 +997,8 @@
         "description": "Configure duplicate detection thresholds"
       },
       "mcpServer": {
-        "title": "AI Agent Access (MCP)",
-        "description": "Allow AI agents to read and write contact data via MCP"
+        "title": "AI Agent Access",
+        "description": "Allow AI assistants to look up contacts from your network"
       },
       "aiProviders": {
         "title": "AI Providers",
@@ -1136,6 +1138,7 @@
           "syncFailed": "Write-back failed",
           "retrySuccess": "Failed items retried successfully",
           "retryError": "Retry failed",
+          "partialFailure": "{{succeeded}} change(s) synced, {{failed}} failed",
           "retryAction": "Retry",
           "disableAction": "Disable Write-Back"
         },
@@ -1258,36 +1261,50 @@
         }
       },
       "mcp": {
-        "title": "AI Agent Access (MCP)",
-        "description": "Allow AI agents to read and write your contact data through the Model Context Protocol.",
-        "dataAccess": "AI agents can search, read, create, and update contacts, companies, relationships, and observations in your Knowledge Graph. Deleting is a separate permission, off by default.",
-        "enableConfirmation": "AI agents can now read and write contact data via MCP. Start the MCP server to connect AI tools.",
-        "disableNote": "MCP access has been revoked. Any running MCP server process must be restarted for this to take effect.",
-        "configTitle": "MCP Configuration",
+        "title": "AI Agent Access",
+        "description": "Let AI assistants look up and propose updates to your contacts — entirely on your device until they send a reply.",
+        "dataFlowSentence": "PersonalFLOW sends nothing itself. Whatever an assistant reads is sent to that assistant's AI provider.",
+        "enableConfirmation": "Agent access is on. Connect an assistant with the configuration snippet below.",
+        "enableConfirmationWithAudit": "Agent access is on. Recorded as audit entry {{id}}.",
+        "enableConfirmationAuditFailed": "Agent access is on, but the audit entry could not be recorded.",
+        "disableNote": "Agent access is off. Assistants get MCP_DISABLED on their next call.",
+        "viewAuditEntry": "View audit entry {{id}}",
+        "agentActivityLink": "Agent Activity",
+        "configTitle": "Assistant configuration",
         "binaryPath": "Server Binary",
         "dbPath": "Database Path",
-        "mcpJsonTitle": "Claude Code Configuration",
+        "mcpJsonTitle": "Claude Code mcp.json",
         "mcpJsonHint": "Add this to your Claude Code mcp.json or .mcp.json file:",
         "copyButton": "Copy",
         "copiedMessage": "Copied to clipboard",
         "enabled": "Enabled",
         "disabled": "Disabled",
-        "toggleLabel": "Enable AI agent access via MCP",
-        "permissionsTitle": "Permissions",
-        "allowRead": {
-          "label": "Read graph",
-          "description": "Search and query contacts, companies, and relationships"
+        "toggleLabel": "Enable agent access",
+        "consent": {
+          "title": "Enable AI agent access?",
+          "description": "An assistant you connect can read contact summaries from your local graph. Nothing leaves your machine until that assistant sends it to its AI provider.",
+          "receivesTitle": "What an assistant receives by default",
+          "receivesName": "Name",
+          "receivesCompany": "Company",
+          "receivesRole": "Role / title",
+          "receivesSummary": "Short summary",
+          "neverTitle": "What it never receives by default",
+          "neverEmail": "Email addresses",
+          "neverPhone": "Phone numbers",
+          "neverNotes": "Notes and freeform observations",
+          "youCanTitle": "You can",
+          "youCanTurnOff": "Turn agent access off any time",
+          "youCanActivity": "See every call in Agent Activity",
+          "youCanExport": "Export your data",
+          "whatAssistantSees": "What does my assistant see?",
+          "confirmEnable": "Enable agent access"
         },
-        "allowWrite": {
-          "label": "Create & update",
-          "description": "Add or update contacts, notes, links, and merge duplicates"
-        },
-        "allowDelete": {
-          "label": "Delete",
-          "description": "Delete contacts and remove relationships (off by default)"
-        },
-        "permissionEnabledNote": "Restart the MCP server in your AI client for newly enabled permissions to take effect.",
-        "permissionDisabledNote": "Revoked immediately — a running MCP server will refuse this action from now on."
+        "demystifier": {
+          "title": "What does my assistant see?",
+          "description": "Sample {{tool}} call and the filtered JSON PersonalFLOW returns under the default grant.",
+          "requestLabel": "Request",
+          "responseLabel": "Filtered response"
+        }
       },
       "consentBlockedLabel": "Blocked by consent",
       "consentRequiredMessage": "Access stopped because consent was withdrawn. Restore consent to resume sync.",
@@ -1742,7 +1759,7 @@
       "revokeConfirmTitle": "Revoke consent?",
       "revokeConfirmRetain": "Data already imported stays in your Knowledge Graph.",
       "revokeConfirmStopRefresh": "It simply stops being refreshed from this integration.",
-      "revokeConfirmExportOrDeleteGmail": "You can export or delete that data at any time from Contacts → Export, or manage individual contacts from the Contacts page.",
+      "revokeConfirmExportOrDeleteGmail": "You can export that data at any time from Contacts → Export, or remove individual contacts from the Contacts page.",
       "revokeConfirmExportOrDeleteMac": "You can export or delete that data at any time from Contacts → Export, from the Contacts page, or via Delete Imported Contacts in this dialog.",
       "revokeConfirmAction": "Revoke consent",
       "revokeConfirmCancel": "Cancel",
@@ -2958,7 +2975,25 @@
     "title": "Re-check Queue",
     "description": "Contacts that have gone longest without verification — re-check the stalest first.",
     "empty": "No contacts need re-checking right now.",
-    "openContact": "Open {{name}} to re-check"
+    "openContact": "Open {{name}} to re-check",
+    "reconnect": {
+      "description": "Contacts you have not been in touch with for a while, longest silence first.",
+      "empty": "No contacts need reconnecting right now.",
+      "loading": "Loading reconnect suggestions",
+      "listLabel": "Reconnect suggestions",
+      "openContact": "Open {{name}} to reconnect",
+      "unnamed": "Unnamed contact",
+      "urgency": {
+        "high": "High priority",
+        "medium": "Medium priority",
+        "low": "Low priority"
+      }
+    },
+    "tabs": {
+      "verification": "Verification",
+      "whatToFix": "What to fix",
+      "reconnect": "Reconnect"
+    }
   },
   "merge": {
     "success": {
@@ -3858,5 +3893,202 @@
   "graph": {
     "loadError": "The graph could not be loaded.",
     "backToClassic": "Back to Classic"
+  },
+  "gaps": {
+    "panelTitle": "Profile gaps",
+    "loading": "Checking this profile for gaps…",
+    "error": "The profile gaps could not be checked.",
+    "retry": "Retry",
+    "refreshError": "Couldn't refresh the gaps. Showing the last result.",
+    "empty": "Profile is complete",
+    "nestedLabel": "Other gaps on this contact",
+    "severity": {
+      "high": "High",
+      "medium": "Medium",
+      "low": "Low"
+    },
+    "severityAccessible": {
+      "high": "High priority",
+      "medium": "Medium priority",
+      "low": "Low priority"
+    },
+    "announce": {
+      "appeared": "{{gap}} gap found",
+      "resolved": "{{gap}} gap resolved",
+      "dismissed": "{{gap}} gap dismissed",
+      "snoozed": "{{gap}} gap snoozed",
+      "restored": "{{gap}} gap shown again"
+    },
+    "missing_email": {
+      "label": "Email",
+      "description": "No email address on file",
+      "action": "Add email"
+    },
+    "missing_phone": {
+      "label": "Phone",
+      "description": "No phone number on file",
+      "action": "Add phone"
+    },
+    "missing_linkedin": {
+      "label": "LinkedIn",
+      "description": "No LinkedIn profile on file",
+      "action": "Add LinkedIn profile"
+    },
+    "missing_company_relation": {
+      "label": "Company",
+      "description": "Has a role or company name but is not linked to a company",
+      "action": "Link a company"
+    },
+    "incomplete_role": {
+      "label": "Role",
+      "description": "No job title or company",
+      "action": "Add job title and company"
+    },
+    "stale_interaction": {
+      "label": "Interaction",
+      "description": "Not contacted in {{daysSince}} days",
+      "descriptionNever": "No recorded interaction",
+      "action": "Log an interaction"
+    },
+    "orphan": {
+      "label": "Connections",
+      "description": "Not linked to any company, contact or other record",
+      "action": "Link this contact"
+    },
+    "disposition": {
+      "dismiss": "Dismiss the {{gap}} gap",
+      "snooze": "Snooze the {{gap}} gap",
+      "snoozeMenuLabel": "Snooze for",
+      "snoozeDays_one": "{{count}} day",
+      "snoozeDays_other": "{{count}} days",
+      "dismissedNotice": "{{gap}} gap dismissed",
+      "snoozedNotice_one": "{{gap}} gap snoozed for {{count}} day",
+      "snoozedNotice_other": "{{gap}} gap snoozed for {{count}} days",
+      "undo": "Undo",
+      "closeNotice": "Close",
+      "hidden_one": "{{count}} gap dismissed or snoozed",
+      "hidden_other": "{{count}} gaps dismissed or snoozed",
+      "allHidden": "No open gaps",
+      "error": {
+        "dismiss": "The {{gap}} gap could not be dismissed.",
+        "snooze": "The {{gap}} gap could not be snoozed.",
+        "clear": "The {{gap}} gap could not be shown again."
+      }
+    },
+    "review": {
+      "title": "What to fix",
+      "description": "Contacts with open profile gaps, the most important first. Fix, dismiss or snooze each gap here.",
+      "loading": "Looking for profile gaps…",
+      "error": "The list of profile gaps could not be loaded.",
+      "pageError": "This page could not be loaded. The last loaded list is shown.",
+      "allClear": "No open profile gaps. Every contact is complete.",
+      "total_one": "{{count}} contact with open gaps",
+      "total_other": "{{count}} contacts with open gaps",
+      "gapCount_one": "{{count}} gap",
+      "gapCount_other": "{{count}} gaps",
+      "contactGaps": "Gaps for {{name}}",
+      "unnamed": "Unnamed contact",
+      "recomputeError": "This contact's gaps could not be refreshed. The last known gaps are shown.",
+      "recomputeRetry": "Refresh the gaps of {{name}}",
+      "actionError": "The {{gap}} action could not be opened.",
+      "pagination": "What to fix pages",
+      "previous": "Previous",
+      "next": "Next",
+      "pageOf": "Page {{page}} of {{count}}",
+      "announce": {
+        "contact": "{{name}}: {{changes}}",
+        "left": "{{name}} has no gaps left to fix"
+      }
+    }
+  },
+  "records": {
+    "newField": "New field",
+    "createTitle": "Create a field",
+    "createDescription": "Add a custom field to every contact.",
+    "fieldTitle": "Field name",
+    "fieldType": "Type",
+    "types": {
+      "text": "Text",
+      "number": "Number",
+      "select": "Select",
+      "date": "Date"
+    },
+    "options": "Options (one per line)",
+    "create": "Create field",
+    "createFailed": "Could not create the field: {{error}}",
+    "loadFailed": "Could not load custom fields: {{error}}",
+    "filter": {
+      "label": "Filter contacts by field",
+      "field": "Field",
+      "operator": "Condition",
+      "value": "Value",
+      "name": "Name",
+      "addCondition": "Add condition",
+      "removeCondition": "Remove condition",
+      "apply": "Apply",
+      "clear": "Clear",
+      "match": "Match",
+      "matchAll": "All conditions",
+      "matchAny": "Any condition",
+      "choose": "Choose…",
+      "matching": "{{count}} matching contacts",
+      "failed": "Could not filter contacts: {{error}}"
+    },
+    "operators": {
+      "eq": "is",
+      "neq": "is not",
+      "in": "is any of",
+      "contains": "contains",
+      "is_empty": "is empty",
+      "not_empty": "is not empty",
+      "lt": "is below",
+      "gt": "is above"
+    },
+    "views": {
+      "label": "Saved view",
+      "none": "No saved view",
+      "name": "View name",
+      "saveAs": "Save as view",
+      "save": "Save view",
+      "saved": "View saved",
+      "failed": "Could not save the view: {{error}}"
+    },
+    "value": {
+      "edit": "Edit {{field}}",
+      "empty": "Empty",
+      "history": "History of {{field}}",
+      "noHistory": "No changes yet",
+      "cleared": "(cleared)",
+      "failed": "Could not save the value: {{error}}"
+    }
+  },
+  "relationshipStrength": {
+    "title": "Relationship strength",
+    "column": "Strength",
+    "scoreOutOf": "{{score}}/100",
+    "chipAria": "Relationship strength {{score}} out of 100, {{band}}. Show the reasons.",
+    "cellAria": "Relationship strength {{score}} out of 100, {{band}}",
+    "unscored": "Not scored yet",
+    "bands": {
+      "strong": "Strong",
+      "good": "Good",
+      "weak": "Weak",
+      "cold": "Neglected",
+      "none": "No interactions"
+    },
+    "reasonsTitle": "Why this score",
+    "reasons": {
+      "lastToday": "Last interaction today",
+      "lastDays_one": "Last interaction {{count}} day ago",
+      "lastDays_other": "Last interaction {{count}} days ago",
+      "neverInteracted": "No interaction recorded",
+      "interactions_one": "{{count}} interaction in the last 12 months",
+      "interactions_other": "{{count}} interactions in the last 12 months",
+      "bothChannels": "Both email and calendar contact (bonus)",
+      "meetings_one": "{{count}} shared meeting",
+      "meetings_other": "{{count}} shared meetings"
+    },
+    "recompute": "Recompute",
+    "recomputeFailed": "Could not recompute the score"
   }
 }

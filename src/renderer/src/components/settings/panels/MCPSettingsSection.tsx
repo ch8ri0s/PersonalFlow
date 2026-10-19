@@ -1,47 +1,67 @@
 // SPDX-License-Identifier: EUPL-1.2
 /**
- * MCPSettingsSection - AI Agent Access (MCP) settings section
- * Story 32.6: Settings & Consent — MCP Integration Control
+ * MCPSettingsSection — AI Agent Access settings panel
+ * Story 69.9: Manage AI agent access from one Settings panel
+ * (replaces Story 32.6 category-toggle UI)
  *
  * Renders within the Integrations tab. Provides:
- * - Enable/disable toggle for MCP server access
- * - Plain-language data access description
- * - Copyable mcp.json configuration snippet
+ * - Master switch for mcp_enabled (default off) with consent dialog
+ * - Data-flow sentence (assistant provider boundary)
+ * - Snippet area (main-process rendered) + host/activity slots for 71.4 / 71.6
  */
-import React, {
-  FC,
-  useState,
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-} from 'react';
-import { Bot, Copy, Check, ChevronDown, ChevronRight } from 'lucide-react';
+import { FC, useCallback, useEffect, useMemo, useState } from 'react';
+import { Bot } from 'lucide-react';
 import {
+  Badge,
+  Button,
   Card,
   CardContent,
   CardDescription,
   CardHeader,
   CardTitle,
   Switch,
-  Badge,
-  Button,
 } from '../../../ui';
 import { useTranslation } from '../../../hooks';
 import { settingsClient } from '../../../ipc/clients';
-import MCPPermissionToggles from './MCPPermissionToggles';
+import {
+  AgentAccessConfigSnippet,
+  AgentAccessConsentDialog,
+  AgentAccessDemystifierDialog,
+  navigateToPrivacyAudit,
+} from './MCPSettingsSection.parts';
+
+function coerceBoolean(data: unknown): boolean {
+  if (data === true || data === false) return data;
+  if (data && typeof data === 'object' && 'value' in data) {
+    const inner = (data as { value: unknown }).value;
+    if (inner === true || inner === false) return inner;
+  }
+  return false;
+}
+
+interface McpUpdatePayload {
+  setting?: unknown;
+  audit_entry_id?: string | null;
+}
+
+function readAuditEntryId(data: unknown): string | null | undefined {
+  if (!data || typeof data !== 'object') return undefined;
+  const payload = data as McpUpdatePayload;
+  if (!('audit_entry_id' in payload)) return undefined;
+  return payload.audit_entry_id ?? null;
+}
 
 const MCPSettingsSection: FC = () => {
   const { tSettings } = useTranslation();
   const [mcpEnabled, setMcpEnabled] = useState(false);
-  const [configExpanded, setConfigExpanded] = useState(false);
   const [isToggling, setIsToggling] = useState(false);
-  const [copied, setCopied] = useState(false);
-  const [dbPath, setDbPath] = useState<string>('');
-  const [mcpConfigJson, setMcpConfigJson] = useState<string>('');
-  const [mcpServerPath, setMcpServerPath] = useState<string>('');
+  const [dbPath, setDbPath] = useState('');
+  const [mcpConfigJson, setMcpConfigJson] = useState('');
+  const [mcpServerPath, setMcpServerPath] = useState('');
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
-  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [statusAuditId, setStatusAuditId] = useState<string | null>(null);
+  const [showConsent, setShowConsent] = useState(false);
+  const [showDemystifier, setShowDemystifier] = useState(false);
 
   useEffect(() => {
     let isMounted = true;
@@ -54,25 +74,20 @@ const MCPSettingsSection: FC = () => {
 
         if (!isMounted) return;
 
-        if (
-          settingResult?.success &&
-          settingResult.data !== null &&
-          settingResult.data !== undefined
-        ) {
-          setMcpEnabled(
-            (settingResult.data as any) === true ||
-              (settingResult.data as any)?.value === true
-          );
+        if (settingResult?.success) {
+          setMcpEnabled(coerceBoolean(settingResult.data));
         }
 
-        if (dbInfoResult?.success && dbInfoResult.data?.database_path) {
-          setDbPath(dbInfoResult.data.database_path);
-        }
-        if (dbInfoResult?.success && dbInfoResult.data?.mcp_server_path) {
-          setMcpServerPath(dbInfoResult.data.mcp_server_path);
-        }
-        if (dbInfoResult?.success && dbInfoResult.data?.mcp_config_json) {
-          setMcpConfigJson(dbInfoResult.data.mcp_config_json);
+        if (dbInfoResult?.success && dbInfoResult.data) {
+          if (dbInfoResult.data.database_path) {
+            setDbPath(dbInfoResult.data.database_path);
+          }
+          if (dbInfoResult.data.mcp_server_path) {
+            setMcpServerPath(dbInfoResult.data.mcp_server_path);
+          }
+          if (dbInfoResult.data.mcp_config_json) {
+            setMcpConfigJson(dbInfoResult.data.mcp_config_json);
+          }
         }
       } catch {
         // Best-effort — defaults are sensible
@@ -81,30 +96,47 @@ const MCPSettingsSection: FC = () => {
     loadState();
     return () => {
       isMounted = false;
-      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
     };
   }, []);
 
-  const handleToggle = useCallback(
+  const applyMcpEnabled = useCallback(
     async (checked: boolean) => {
       setIsToggling(true);
       setStatusMessage(null);
+      setStatusAuditId(null);
       try {
         const result = await settingsClient.update({
           key: 'mcp_enabled',
           value: checked,
         });
 
-        if (result?.success) {
-          setMcpEnabled(checked);
-          setStatusMessage(
-            checked
-              ? tSettings('integrations.mcp.enableConfirmation')
-              : tSettings('integrations.mcp.disableNote')
-          );
+        if (!result?.success) {
+          return;
+        }
+
+        setMcpEnabled(checked);
+        const auditId = readAuditEntryId(result.data);
+
+        if (checked) {
+          if (auditId) {
+            setStatusMessage(
+              tSettings('integrations.mcp.enableConfirmationWithAudit', {
+                id: auditId,
+              })
+            );
+            setStatusAuditId(auditId);
+          } else if (auditId === null) {
+            setStatusMessage(
+              tSettings('integrations.mcp.enableConfirmationAuditFailed')
+            );
+          } else {
+            setStatusMessage(tSettings('integrations.mcp.enableConfirmation'));
+          }
+        } else {
+          setStatusMessage(tSettings('integrations.mcp.disableNote'));
+          if (auditId) setStatusAuditId(auditId);
         }
       } catch {
-        // Revert on failure
         setMcpEnabled(!checked);
       } finally {
         setIsToggling(false);
@@ -113,10 +145,23 @@ const MCPSettingsSection: FC = () => {
     [tSettings]
   );
 
-  // Rendered in the main process (#737) so the command, path and env always
-  // match the actual install — packaged builds launch the app binary with
-  // ELECTRON_RUN_AS_NODE=1, dev runs plain `node`. The renderer must not
-  // reconstruct any of that.
+  const handleToggle = useCallback(
+    (checked: boolean) => {
+      if (checked) {
+        setShowConsent(true);
+        return;
+      }
+      void applyMcpEnabled(false);
+    },
+    [applyMcpEnabled]
+  );
+
+  const confirmEnable = useCallback(() => {
+    setShowConsent(false);
+    void applyMcpEnabled(true);
+  }, [applyMcpEnabled]);
+
+  // Main-process snippet (#737) — renderer must not invent command/args/env.
   const mcpJsonSnippet = useMemo(
     () =>
       mcpConfigJson ||
@@ -138,146 +183,115 @@ const MCPSettingsSection: FC = () => {
     [dbPath, mcpConfigJson]
   );
 
-  const handleCopy = useCallback(async () => {
-    try {
-      await navigator.clipboard.writeText(mcpJsonSnippet);
-      setCopied(true);
-      copyTimerRef.current = setTimeout(() => setCopied(false), 2000);
-    } catch {
-      // Clipboard API may fail in some contexts
-    }
-  }, [mcpJsonSnippet]);
-
   return (
-    <Card data-testid="mcp-settings-section">
-      <CardHeader>
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <Bot className="h-5 w-5 text-foreground" aria-hidden="true" />
-            <CardTitle className="text-sm font-medium text-foreground">
-              {tSettings('integrations.mcp.title')}
-            </CardTitle>
-            <Badge
-              className={mcpEnabled ? 'btn-action' : undefined}
-              variant={mcpEnabled ? undefined : 'outline'}
-              data-testid="mcp-status-badge"
-            >
-              {mcpEnabled
-                ? tSettings('integrations.mcp.enabled')
-                : tSettings('integrations.mcp.disabled')}
-            </Badge>
-          </div>
-          <Switch
-            id="mcp-enabled-toggle"
-            checked={mcpEnabled}
-            onCheckedChange={handleToggle}
-            disabled={isToggling}
-            aria-label={tSettings('integrations.mcp.toggleLabel')}
-            data-testid="mcp-enabled-toggle"
-          />
-        </div>
-        <CardDescription className="text-xs">
-          {tSettings('integrations.mcp.description')}
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="space-y-4">
-        <p
-          className="text-sm text-muted-foreground"
-          data-testid="mcp-data-access-description"
-        >
-          {tSettings('integrations.mcp.dataAccess')}
-        </p>
-
-        <MCPPermissionToggles mcpEnabled={mcpEnabled} />
-
-        {statusMessage && (
-          <p
-            className="text-sm text-muted-foreground bg-muted p-2 rounded"
-            data-testid="mcp-status-message"
-          >
-            {statusMessage}
-          </p>
-        )}
-
-        <div data-testid="mcp-config-section">
-          <button
-            type="button"
-            className="flex items-center gap-1 text-sm font-medium text-foreground hover:text-foreground/80 w-full text-left"
-            onClick={() => setConfigExpanded((prev) => !prev)}
-            aria-expanded={configExpanded}
-            data-testid="mcp-config-toggle"
-          >
-            {configExpanded ? (
-              <ChevronDown className="h-4 w-4" aria-hidden="true" />
-            ) : (
-              <ChevronRight className="h-4 w-4" aria-hidden="true" />
-            )}
-            {tSettings('integrations.mcp.configTitle')}
-          </button>
-
-          {configExpanded && (
-            <div className="mt-3 space-y-3">
-              <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                <span className="font-medium">
-                  {tSettings('integrations.mcp.binaryPath')}:
-                </span>
-                <code className="bg-muted px-1.5 py-0.5 rounded text-xs">
-                  {mcpServerPath || 'dist-mcp/mcp/server.js'}
-                </code>
-              </div>
-
-              {dbPath && (
-                <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                  <span className="font-medium">
-                    {tSettings('integrations.mcp.dbPath')}:
-                  </span>
-                  <code className="bg-muted px-1.5 py-0.5 rounded text-xs break-all">
-                    {dbPath}
-                  </code>
-                </div>
-              )}
-
-              <div className="space-y-1.5">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-medium text-muted-foreground">
-                    {tSettings('integrations.mcp.mcpJsonTitle')}
-                  </span>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={handleCopy}
-                    className="h-7 px-2 text-xs"
-                    aria-label={tSettings('integrations.mcp.copyButton')}
-                    data-testid="mcp-copy-button"
-                  >
-                    {copied ? (
-                      <>
-                        <Check className="h-3 w-3 mr-1" aria-hidden="true" />
-                        {tSettings('integrations.mcp.copiedMessage')}
-                      </>
-                    ) : (
-                      <>
-                        <Copy className="h-3 w-3 mr-1" aria-hidden="true" />
-                        {tSettings('integrations.mcp.copyButton')}
-                      </>
-                    )}
-                  </Button>
-                </div>
-                <p className="text-xs text-muted-foreground">
-                  {tSettings('integrations.mcp.mcpJsonHint')}
-                </p>
-                <pre
-                  className="bg-muted p-3 rounded text-xs overflow-x-auto"
-                  data-testid="mcp-json-snippet"
-                >
-                  {mcpJsonSnippet}
-                </pre>
-              </div>
+    <>
+      <Card data-testid="mcp-settings-section">
+        <CardHeader>
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <Bot className="h-5 w-5 text-foreground" aria-hidden="true" />
+              <CardTitle className="text-sm font-medium text-foreground">
+                {tSettings('integrations.mcp.title')}
+              </CardTitle>
+              <Badge
+                className={mcpEnabled ? 'btn-action' : undefined}
+                variant={mcpEnabled ? undefined : 'outline'}
+                data-testid="mcp-status-badge"
+              >
+                {mcpEnabled
+                  ? tSettings('integrations.mcp.enabled')
+                  : tSettings('integrations.mcp.disabled')}
+              </Badge>
             </div>
+            <Switch
+              id="mcp-enabled-toggle"
+              checked={mcpEnabled}
+              onCheckedChange={handleToggle}
+              disabled={isToggling}
+              aria-label={tSettings('integrations.mcp.toggleLabel')}
+              data-testid="mcp-enabled-toggle"
+            />
+          </div>
+          <CardDescription className="text-xs">
+            {tSettings('integrations.mcp.description')}
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <p
+            className="text-sm text-muted-foreground"
+            data-testid="mcp-data-flow-sentence"
+          >
+            {tSettings('integrations.mcp.dataFlowSentence')}
+          </p>
+
+          {/* Host matrix slot — Story 71.4 fills this */}
+          <div data-testid="agent-host-settings-slot" />
+
+          <div className="flex flex-wrap gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={navigateToPrivacyAudit}
+              data-testid="agent-activity-entry"
+            >
+              {tSettings('integrations.mcp.agentActivityLink')}
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setShowDemystifier(true)}
+              data-testid="agent-access-demystifier-open"
+            >
+              {tSettings('integrations.mcp.consent.whatAssistantSees')}
+            </Button>
+          </div>
+
+          {statusMessage && (
+            <p
+              className="text-sm text-muted-foreground bg-muted p-2 rounded"
+              data-testid="mcp-status-message"
+            >
+              {statusMessage}
+              {statusAuditId && (
+                <>
+                  {' '}
+                  <button
+                    type="button"
+                    className="underline text-foreground"
+                    onClick={navigateToPrivacyAudit}
+                    data-testid="mcp-audit-entry-link"
+                  >
+                    {tSettings('integrations.mcp.viewAuditEntry', {
+                      id: statusAuditId,
+                    })}
+                  </button>
+                </>
+              )}
+            </p>
           )}
-        </div>
-      </CardContent>
-    </Card>
+
+          <AgentAccessConfigSnippet
+            mcpJsonSnippet={mcpJsonSnippet}
+            mcpServerPath={mcpServerPath}
+            dbPath={dbPath}
+          />
+        </CardContent>
+      </Card>
+
+      <AgentAccessConsentDialog
+        open={showConsent}
+        onOpenChange={setShowConsent}
+        onConfirm={confirmEnable}
+        onOpenDemystifier={() => setShowDemystifier(true)}
+      />
+
+      <AgentAccessDemystifierDialog
+        open={showDemystifier}
+        onOpenChange={setShowDemystifier}
+      />
+    </>
   );
 };
 

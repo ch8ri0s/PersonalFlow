@@ -10,6 +10,7 @@ import type { Entity } from '../../types/kg/entity.types';
 import type { EntitySearchOptions } from '../interfaces/IEntityRepository';
 import type { IDatabaseAccess } from '../../types/IDatabaseAccess';
 import { logger } from '../../utils/logger';
+import { GAP_DISPOSITION_OBSERVATION_TYPE } from '../ObservationRepository';
 import { mapRowToEntity } from '../helpers/EntityMapperHelper';
 import * as SearchHelper from '../helpers/EntitySearchHelper';
 // Phase 2: these methods were migrated verbatim from EntitySearchService, which
@@ -63,6 +64,12 @@ const ALLOWED_ORDER_COLUMNS = new Set([
   'confidence',
 ]);
 const ALLOWED_ORDER_DIRECTIONS = new Set(['ASC', 'DESC']);
+
+/**
+ * Gap dispositions (Story 49.4) are UI state stored as observations; they must
+ * not make a contact match `has_observations`.
+ */
+const NOT_GAP_DISPOSITION = ` AND observation_type != '${GAP_DISPOSITION_OBSERVATION_TYPE}'`;
 
 export class EntityQueryRepository extends BaseEntitySliceRepository {
   constructor(db: IDatabaseAccess) {
@@ -366,12 +373,12 @@ export class EntityQueryRepository extends BaseEntitySliceRepository {
       if (query.has_observations) {
         return (
           baseSQL +
-          ` AND EXISTS (SELECT 1 FROM observations WHERE entity_id = entities.id)`
+          ` AND EXISTS (SELECT 1 FROM observations WHERE entity_id = entities.id${NOT_GAP_DISPOSITION})`
         );
       }
       return (
         baseSQL +
-        ` AND NOT EXISTS (SELECT 1 FROM observations WHERE entity_id = entities.id)`
+        ` AND NOT EXISTS (SELECT 1 FROM observations WHERE entity_id = entities.id${NOT_GAP_DISPOSITION})`
       );
     }
     return baseSQL;

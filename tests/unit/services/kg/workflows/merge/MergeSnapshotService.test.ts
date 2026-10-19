@@ -194,6 +194,33 @@ describe('MergeSnapshotService - TDD', () => {
       expect(dupeSnapshot.snapshot_relationships).toBeDefined();
     });
 
+    it('records each duplicate its own moved interaction ids, never the primary', async () => {
+      const primary = createTestEntity('primary-mi', 'Ann', {});
+      const dupeA = createTestEntity('dupe-a', 'Ann A', {});
+      const dupeB = createTestEntity('dupe-b', 'Ann B', {});
+      mockRelationshipService.getEntityRelations.mockResolvedValue({
+        data: [],
+      });
+      mockSnapshotRepo.create.mockImplementation(async (data) => data);
+
+      await service.createMergeSnapshots(
+        primary,
+        [dupeA, dupeB],
+        'merge-mi',
+        new Map([['dupe-a', ['ci-1', 'ci-2']]])
+      );
+
+      const byEntity = new Map(
+        mockSnapshotRepo.create.mock.calls.map(([data]) => [
+          data.entity_id,
+          data.moved_interaction_ids,
+        ])
+      );
+      expect(byEntity.get('dupe-a')).toEqual(['ci-1', 'ci-2']);
+      expect(byEntity.get('dupe-b')).toBeUndefined();
+      expect(byEntity.get('primary-mi')).toBeUndefined();
+    });
+
     it('should handle relationship service errors gracefully', async () => {
       const primary = createTestEntity('primary-3', 'Bob', {
         first_name: 'Bob',
@@ -224,6 +251,32 @@ describe('MergeSnapshotService - TDD', () => {
       // Snapshot should still be created, just without relationships
       const dupeSnapshot = mockSnapshotRepo.create.mock.calls[0][0];
       expect(dupeSnapshot.snapshot_data).toEqual({ first_name: 'Bob' });
+    });
+
+    it('skips a duplicate whose snapshot fails and keeps the rest in order', async () => {
+      const primary = createTestEntity('primary-f', 'Cy', {});
+      const duplicates = ['dupe-f1', 'dupe-f2', 'dupe-f3'].map((id) =>
+        createTestEntity(id, 'Cy', {})
+      );
+      mockRelationshipService.getEntityRelations.mockResolvedValue({
+        data: [],
+      });
+      mockSnapshotRepo.create.mockImplementation(async (data) => {
+        if (data.entity_id === 'dupe-f2') throw new Error('disk full');
+        return { id: `snap-${data.entity_id}` };
+      });
+
+      const snapshotIds = await service.createMergeSnapshots(
+        primary,
+        duplicates,
+        'merge-f'
+      );
+
+      expect(snapshotIds).toEqual([
+        'snap-dupe-f1',
+        'snap-dupe-f3',
+        'snap-primary-f',
+      ]);
     });
 
     it('should group relationships by relation_type in snapshot', async () => {

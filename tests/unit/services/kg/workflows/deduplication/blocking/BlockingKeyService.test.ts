@@ -120,7 +120,106 @@ describe('BlockingKeyService', () => {
     });
   });
 
+  describe('computeKeys with the plural emails[]/phones[] creation shape', () => {
+    const service = new BlockingKeyService({ repo: makeMockRepo() });
+
+    it('keys the shape contact sync and the manual form send ({ address } / { number } objects)', () => {
+      const keys = service.computeKeys({
+        first_name: 'Jane',
+        last_name: 'Sync',
+        emails: [
+          { address: 'Jane@Example.com', type: 'other', is_primary: true },
+          { address: 'second@example.com', type: 'other', is_primary: false },
+        ],
+        phones: [
+          { number: '079 123 45 67', type: 'mobile', is_primary: true },
+          { number: '044 555 66 77', type: 'work', is_primary: false },
+        ],
+      });
+      expect(keys.emailNorm).toBe('jane@example.com');
+      expect(keys.phoneE164).toBe('+41791234567');
+    });
+
+    it('prefers the primary-flagged element over the first one', () => {
+      const keys = service.computeKeys({
+        emails: [
+          { address: 'first@example.com', is_primary: false },
+          { address: 'primary@example.com', is_primary: true },
+        ],
+        phones: [
+          { number: '044 555 66 77', is_primary: false },
+          { number: '079 123 45 67', is_primary: true },
+        ],
+      });
+      expect(keys.emailNorm).toBe('primary@example.com');
+      expect(keys.phoneE164).toBe('+41791234567');
+    });
+
+    it('keys bare-string and { value } elements', () => {
+      expect(
+        service.computeKeys({
+          emails: ['bare@example.com'],
+          phones: ['079 123 45 67'],
+        })
+      ).toMatchObject({
+        emailNorm: 'bare@example.com',
+        phoneE164: '+41791234567',
+      });
+      expect(
+        service.computeKeys({
+          emails: [{ value: 'value@example.com' }],
+          phones: [{ value: '079 123 45 67' }],
+        })
+      ).toMatchObject({
+        emailNorm: 'value@example.com',
+        phoneE164: '+41791234567',
+      });
+    });
+
+    it('lets a usable singular email/phone win over the list', () => {
+      const keys = service.computeKeys({
+        email: 'single@example.com',
+        emails: [{ address: 'list@example.com', is_primary: true }],
+        phone: '044 555 66 77',
+        phones: [{ number: '079 123 45 67', is_primary: true }],
+      });
+      expect(keys.emailNorm).toBe('single@example.com');
+      expect(keys.phoneE164).toBe('+41445556677');
+    });
+
+    it('falls back to the list when the singular is an empty string', () => {
+      const keys = service.computeKeys({
+        email: '',
+        emails: [{ address: 'list@example.com' }],
+        phone: '',
+        phones: [{ number: '079 123 45 67' }],
+      });
+      expect(keys.emailNorm).toBe('list@example.com');
+      expect(keys.phoneE164).toBe('+41791234567');
+    });
+
+    it('yields null keys for empty lists', () => {
+      const keys = service.computeKeys({ emails: [], phones: [] });
+      expect(keys.emailNorm).toBeNull();
+      expect(keys.phoneE164).toBeNull();
+    });
+  });
+
   describe('upsertForEntity', () => {
+    it('computes keys from the plural shape before delegating to repo.upsert', () => {
+      const repo = makeMockRepo();
+      const service = new BlockingKeyService({ repo });
+
+      service.upsertForEntity('entity-1', {
+        emails: [{ address: 'a@b.com', is_primary: true }],
+      });
+
+      expect(repo.upsert).toHaveBeenCalledWith(
+        'entity-1',
+        expect.objectContaining({ emailNorm: 'a@b.com' })
+      );
+    });
+
     it('computes keys and delegates to repo.upsert', () => {
       const repo = makeMockRepo();
       const service = new BlockingKeyService({ repo });

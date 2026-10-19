@@ -100,6 +100,15 @@ import type {
 import type { LinkedInOperations } from './operations/linkedinOperations';
 import type { OutlookOperations } from './operations/outlookOperations';
 import type { SyncConflictOperations } from './operations/syncConflictOperations';
+import type {
+  AttributeOperations,
+  AttributeOptionOperations,
+  AttributeValueOperations,
+  HistoryOperations,
+  RecordsOperations,
+  ViewOperations,
+} from './operations/recordsOperations';
+import type { StrengthOperations } from './operations/strengthOperations';
 
 /**
  * Default configuration for all clients
@@ -451,6 +460,47 @@ export const kgEntityClient = createIPCClient<{
  */
 export const syncConflictClient = createIPCClient<SyncConflictOperations>(
   'kg:sync:conflict',
+  defaultConfig
+);
+
+/**
+ * Typed-records clients (ADR-0047 / ADR-0048, slice 1a). One client per
+ * channel namespace, because the Proxy builds `${namespace}:${method}`.
+ */
+export const attributeClient = createIPCClient<AttributeOperations>(
+  'kg:attribute',
+  defaultConfig
+);
+export const attributeOptionClient = createIPCClient<AttributeOptionOperations>(
+  'kg:attribute:option',
+  defaultConfig
+);
+export const attributeValueClient = createIPCClient<AttributeValueOperations>(
+  'kg:attribute:value',
+  defaultConfig
+);
+export const recordsClient = createIPCClient<RecordsOperations>(
+  'kg:records',
+  defaultConfig
+);
+export const viewClient = createIPCClient<ViewOperations>(
+  'kg:view',
+  defaultConfig
+);
+export const historyClient = createIPCClient<HistoryOperations>(
+  'kg:history',
+  defaultConfig
+);
+
+/**
+ * Relationship Strength Client (Story 11.2)
+ *
+ * Invoke pattern for kg:strength:* (get / recompute / list). Rides the generic
+ * `window.kg.invoke` bridge, which the `kg:` allowlist prefix already covers,
+ * so no dedicated preload module is needed.
+ */
+export const strengthClient = createIPCClient<StrengthOperations>(
+  'kg:strength',
   defaultConfig
 );
 

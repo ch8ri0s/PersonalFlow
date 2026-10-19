@@ -115,3 +115,116 @@ node` (CLI). Run `codegraph sync` after pull or at session start; a stale
   after the repo had already switched to CodeGraph (`codegraph status`: ~39k
   nodes). The live files were already updated; the agent followed a stale
   always-applied rule blob.
+
+## 2026-10-18 · Story 40.1 (entity-write inventory)
+
+### [audit] A SQL-writer inventory built from single-line grep misses the main writers
+
+- **Trigger:** inventorying every code path that writes a column (e.g. "who writes `entities.properties`?").
+- **Rule:** Do not trust `rg "UPDATE entities SET"`. The real writers use
+  multi-line template SQL (`UPDATE entities\n SET …`) or a dynamic
+  `SET ${setClause}`. Scan multi-line, cut each SET clause at its `WHERE`,
+  and keep the scan as a guard test so the inventory cannot rot
+  (`tests/unit/architecture/entity-write-inventory.test.ts`).
+- **Evidence:** 2026-10-18: the story's command found 3 hits (two migrations
+  and `DedupeKeyService`); the multi-line pass found 7, including the only
+  production choke point, `EntityUpdateService.performUpdate`.
+
+## Story prose can claim a UI that never existed (slice 1-reconnect-ui, 2026-10-18)
+
+- **Rule:** before scoping a "wire the existing UI" story, grep the renderer for the
+  consumer. Story 55.2 said "the dead call in `useConnectionRecommendations.ts:77`
+  / the tab already exists"; neither file existed, so the slice built the whole
+  consumer (hook, list, tab, en+fr keys).
+- **Evidence:** `connectionRecommendationTypes.ts` header already recorded that
+  `EngagementSuggestionsTab` never existed; the typed client and type were the only
+  renderer pieces.
+
+## 2026-10-18 · Story 40.2 (field_update observations)
+
+### [tests] `vitest run --silent <path>` swallows the path
+
+- **Trigger:** running a subset of tests quietly, especially with `--coverage` for `coverage:diff`.
+- **Rule:** Write `--silent=true` (or put `--silent` last). In vitest 4,
+  `--silent` takes a value, so `--silent tests/unit/x` parses as
+  `--silent=tests/unit/x` and either errors out or runs the whole suite
+  without writing `coverage/lcov.info`. `coverage:diff` then reports "no
+  changed in-scope source files" (diff not committed yet) or reads a stale lcov.
+- **Evidence:** 2026-10-18: a 40.2 coverage run printed vitest's
+  `Unexpected value "--silent=tests/unit/services/kg/audit"` error, and no
+  lcov was produced until the flag became `--silent=true`.
+
+## 2026-10-18 · Typed records slice 1a (ADR-0047 / ADR-0048)
+
+### [ipc/renderer] `createIPCClient` joins namespace and method with ONE colon
+
+- **Trigger:** adding a renderer client for a channel with more than two
+  segments after the prefix (`kg:attribute:option:upsert`, `kg:attribute:value:set`).
+- **Rule:** the Proxy builds `${namespace}:${method}`, so a method name cannot
+  carry a colon. Give each deeper family its own client
+  (`createIPCClient('kg:attribute:option')` → `.upsert`) and pin every channel
+  name in a client test that asserts `window.kg.invoke`'s first argument.
+- **Evidence:** `tests/unit/renderer/ipc/recordsClients.test.ts` pins all nine
+  slice channels against the handler names in `recordsHandlers.ts`.
+
+### [merge] `EntityMergeService.ts` sits at the 500-line ESLint cap
+
+- **Trigger:** adding one more merge-time step to both merge paths.
+- **Rule:** do not add a second call per path; widen the existing helper call
+  instead. Slice 1a folded interaction re-homing and custom-value carry-over
+  into `rehomeDuplicates()` (`merge/carryOverAttributeValues.ts`), which cost
+  one argument per call site instead of eight lines.
+- **Evidence:** the two separate `carryOverAttributeValues` calls took the file
+  to 507 lines (`max-lines`); the combined helper keeps it under 500.
+
+### [tests/e2e] A migration that creates a table turns `resetTestState.tableCoverage` red
+
+- **Trigger:** any new `CREATE TABLE` under `src/database/migrations/`.
+- **Rule:** classify the table in
+  `tests/unit/handlers/resetTestState.tableCoverage.test.ts` (wiped / preserved /
+  virtual / migration-internal) in the same commit. Run all of
+  `tests/unit/handlers` before the PR, not only the handler file you touched:
+  the guard lives there and a hand-picked file list skips it.
+- **Evidence:** slice 1a's four satellites failed the guard on the full unit
+  run after a narrower "affected" run had passed; all four are user data, so
+  they went into `WIPED_TABLES`.
+
+## 2026-10-18 · Story 11.2 (relationship strength score)
+
+### [scheduler/events] A repository built in many places needs a module-level event port, and its listener fires before commit
+
+- **Trigger:** a background loop must react to writes made through a repository
+  that is constructed in several places (`ContactInteractionRepository` is built
+  by the repository manager, handlers and the calendar plugin).
+- **Rule:** do not thread the scheduler into each construction site. Emit from the
+  one write choke point through a tiny module-level listener set
+  (`contactInteractionEvents.ts`), only when the INSERT really created a row
+  (`info.changes > 0`, not on a conflict no-op), and isolate listener exceptions.
+  The event fires before any enclosing transaction commits, so the consumer must
+  debounce (the score scheduler waits 30 s) rather than read immediately.
+- **Evidence:** `RelationshipScoreScheduler` + `ContactInteractionRepository.insertEvent.test.ts`.
+
+### [tests] Adding a renderer client import to a shared component breaks page tests that partially mock `ipc/clients`
+
+- **Trigger:** mounting a new component that imports a client from `ipc/clients`
+  inside `ContactDetailLoadedView` or the contacts table.
+- **Rule:** vitest's strict mock factories throw on a missing export, so
+  `tests/unit/pages/ContactDetail.test.tsx` (28 tests) went blank. Stub the new
+  component at its barrel in that page test (and assert the stub renders) instead
+  of growing every partial `ipc/clients` mock.
+- **Evidence:** the `RelationshipStrength` barrel mock in `ContactDetail.test.tsx`.
+
+### [tooling] Never run prettier on whole directories to format new files
+
+- **Trigger:** `prettier --write src/services/kg ...` to tidy a slice's files.
+- **Rule:** it silently reformats dozens of unrelated files already on the base
+  branch. List the new files explicitly, or `git checkout --` the strays before
+  committing.
+
+## 2026-10-18 · Story 80.1 (graph-change port)
+
+### [transactions] An AsyncLocalStorage scope only sees nesting within one async chain
+
+- **Trigger:** buffering side effects (graph-change emission, audit flush) until a `TransactionManager.withTransaction` commits.
+- **Rule:** The scope opened per attempt nests correctly for transactions started _inside_ the callback (inner COMMIT hands its buffer to the parent; inner ROLLBACK drops only its own). Two async transactions started from _unrelated_ chains are separate scopes even when SQLite turns the second `BEGIN` into a SAVEPOINT of the first (shared depth counter, see `async-tx-shared-depth-counter`), so each delivers on its own release. Do not treat after-commit delivery as a durability guarantee across interleaved transactions; serialise the family instead. Open one scope per retry attempt, and discard it in the same `catch` that rolls back — a failed COMMIT throws after the callback returned.
+- **Evidence:** `src/services/kg/graphChange/graphChangeScope.ts` header; `tests/unit/services/kg/graphChange/afterCommitGraphChangePort.test.ts` (AC-005, AC-014).

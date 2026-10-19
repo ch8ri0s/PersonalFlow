@@ -7,7 +7,10 @@
 
 import React, { useMemo } from 'react';
 import type { DataTableColumnDef } from '../../ui/VirtualizedDataTable/tableFeatures';
+import { useTranslation as useI18next } from 'react-i18next';
 import { useTranslation } from '../../hooks';
+import { buildStrengthColumn } from './strengthColumn';
+import type { RelationshipStrength } from '../../ipc/operations/strengthOperations';
 import {
   MoreHorizontal,
   Mail,
@@ -58,7 +61,11 @@ interface UseContactTableColumnsProps {
   onTagClick?: (tagName: string) => void;
   /** Map of contact IDs to their highlight ranges for search result highlighting */
   highlightMap?: Map<string, HighlightRanges>;
+  /** Story 11.2: stored relationship scores for the visible page, by contact id. */
+  strengthByContactId?: ReadonlyMap<string, RelationshipStrength>;
 }
+
+const NO_STRENGTH: ReadonlyMap<string, RelationshipStrength> = new Map();
 
 export const useContactTableColumns = ({
   navigate,
@@ -69,8 +76,10 @@ export const useContactTableColumns = ({
   trackContactAction,
   onTagClick,
   highlightMap,
+  strengthByContactId = NO_STRENGTH,
 }: UseContactTableColumnsProps): DataTableColumnDef<Contact>[] => {
   const { tContacts, tAccessibility } = useTranslation();
+  const { t: tStrength } = useI18next();
   return useMemo<DataTableColumnDef<Contact>[]>(
     () => [
       buildSelectColumn(tAccessibility),
@@ -386,6 +395,7 @@ export const useContactTableColumns = ({
         },
         size: 180,
       },
+      buildStrengthColumn(tStrength, strengthByContactId),
       {
         id: 'actions',
         header: '',
@@ -466,6 +476,8 @@ export const useContactTableColumns = ({
       highlightMap,
       tContacts,
       tAccessibility,
+      tStrength,
+      strengthByContactId,
     ]
   );
 };

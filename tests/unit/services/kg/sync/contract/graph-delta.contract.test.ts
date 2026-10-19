@@ -6,7 +6,8 @@
  * `@removed` tombstone propagation + status-row GC, a mid-stream `410
  * Gone`/`syncStateNotFound` -> resync with ZERO duplicate entities and ZERO
  * data loss, the StorageEmpty-vs-legitimate-resync distinction (NFR-AR4 /
- * AC5), and exactly-one-open-conflict under provider replay (53.2 AC2).
+ * AC5), the hold on a resync that transiently lists nothing (DW-46), and
+ * exactly-one-open-conflict under provider replay (53.2 AC2).
  *
  * Blocking CI suite (AC7): native-module-free, pure in-memory fakes, no
  * `--coverage`. This directory + `*.contract.test.ts` naming is the ADR-E2
@@ -188,6 +189,46 @@ describe('Graph-delta provider contract (Story 53.3, ADR-E2)', () => {
     // PATCH-D: an aborted run withholds the cursor -- production must NOT
     // persist a new token when nothing was written this run.
     expect(glitch.newToken).toBeUndefined();
+  });
+
+  it('DW-46: a 410-driven resync whose enumeration transiently lists ZERO items is held (full-resync-empty), and the next resync converges with zero data loss', async () => {
+    connector
+      .folder('inbox')
+      .page([{ id: 'a', name: 'Alice', version: 'gv-a' }])
+      .folder('sent')
+      .page([{ id: 'b', name: 'Bob', version: 'gv-b' }]);
+    await engine.run(connector);
+
+    // A mid-stream 410 forces a resync -- whose enumeration then comes back
+    // empty although Graph still holds both contacts.
+    connector
+      .folder('inbox')
+      .page([{ id: 'a', name: 'Alice', version: 'gv-a' }])
+      .throw410After(1);
+    await expect(engine.run(connector)).rejects.toThrow(Graph410Error);
+    connector.emptyNextFullListing().finalToken('deltaLink-must-not-persist');
+
+    const held = await engine.run(connector);
+    expect(connector.isFullResync()).toBe(true);
+    expect(held.aborted).toEqual({
+      reason: 'full-resync-empty',
+      source: SOURCE,
+      side: 'remote',
+    });
+    expect(held.newToken).toBeUndefined();
+    expect(local.tombstones).toHaveLength(0);
+    expect(status.getOne(SOURCE, 'a')?.tombstoned_at).toBeNull();
+    expect(status.getOne(SOURCE, 'b')?.tombstoned_at).toBeNull();
+
+    // The next run re-walks and lists the real account: nothing lost,
+    // nothing duplicated, and the cursor finally advances.
+    connector.finalToken('deltaLink-post-recovery');
+    const recovered = await engine.run(connector);
+    expect(recovered.aborted).toBeNull();
+    expect(connector.isFullResync()).toBe(true);
+    expect(local.writes).toHaveLength(2);
+    expect(local.tombstones).toHaveLength(0);
+    expect(recovered.newToken).toBe('deltaLink-post-recovery');
   });
 
   it('AC6: both-changed-different under provider replay still yields exactly ONE open conflict, not N', async () => {

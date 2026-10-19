@@ -64,6 +64,101 @@ export function registerIntelligenceHandlers(
     },
   });
 
+  // ===== GAP ANALYSIS (Story 49.3) =====
+  // Read-only: returns the 49.1 ServiceResult<GapSignal[]> unchanged and never
+  // broadcasts kg:change.
+  factory.register({
+    channel: 'kg:intelligence:gapAnalysis',
+    schema: schemas.intelligence.gapAnalysis,
+    rateLimit: { maxRequests: 60, windowMs: 60000 }, // 60 per minute
+    handler: async (params) => {
+      logger.debug('Intelligence: Analyzing profile gaps', {
+        entity_id: params.entity_id,
+      });
+
+      if (!services.kgIntelligenceService) {
+        return {
+          success: false,
+          error: 'Intelligence service not available',
+          code: 'SERVICE_UNAVAILABLE' as const,
+        };
+      }
+
+      return params.include_dismissed
+        ? await services.kgIntelligenceService.gapAnalysis(params.entity_id, {
+            include_dismissed: true,
+          })
+        : await services.kgIntelligenceService.gapAnalysis(params.entity_id);
+    },
+  });
+
+  // ===== GAP REVIEW (Story 49.5) =====
+  // Read-only: one page of the prioritized "What to Fix" list, never
+  // broadcasts kg:change. Paging only; the schema admits no staleness_days.
+  factory.register({
+    channel: 'kg:intelligence:gapReview',
+    schema: schemas.intelligence.gapReview,
+    rateLimit: { maxRequests: 60, windowMs: 60000 }, // 60 per minute
+    handler: async (params) => {
+      logger.debug('Intelligence: Building gap review page', {
+        page: params.page,
+        page_size: params.page_size,
+      });
+
+      if (!services.kgIntelligenceService) {
+        return {
+          success: false,
+          error: 'Intelligence service not available',
+          code: 'SERVICE_UNAVAILABLE' as const,
+        };
+      }
+
+      return await services.kgIntelligenceService.gapReview({
+        page: params.page,
+        page_size: params.page_size,
+        focus_entity_ids: params.focus_entity_ids,
+      });
+    },
+  });
+
+  // ===== GAP DISPOSITION (Story 49.4) =====
+  // Dismiss, snooze or clear one gap. The service validates the contact and
+  // the gap and appends the observation; a success broadcasts kg:change for
+  // the contact so every open Profile Gaps panel refetches.
+  factory.register({
+    channel: 'kg:intelligence:gapDisposition',
+    schema: schemas.intelligence.gapDisposition,
+    rateLimit: { maxRequests: 60, windowMs: 60000 }, // 60 per minute
+    handler: async (params, _event, context) => {
+      logger.debug('Intelligence: Recording gap disposition', {
+        entity_id: params.entity_id,
+        gap_type: params.gap_type,
+        action: params.action,
+      });
+
+      if (!services.kgIntelligenceService) {
+        return {
+          success: false,
+          error: 'Intelligence service not available',
+          code: 'SERVICE_UNAVAILABLE' as const,
+        };
+      }
+
+      const result = await services.kgIntelligenceService.recordGapDisposition({
+        ...params,
+        created_by: context?.userId || 'local-user',
+      });
+      if (result.success) {
+        broadcastKgChange({
+          entityType: 'Contact',
+          operation: 'updated',
+          entityId: params.entity_id,
+        });
+      }
+      return result;
+    },
+  });
+
   // ===== EXTRACT ENTITIES =====
   factory.register({
     channel: 'kg:intelligence:extractEntities',

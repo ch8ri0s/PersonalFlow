@@ -13,7 +13,7 @@
  * 49.3/49.5) and the MCP `gap-analysis` tool (Story 32.8). It reads only
  * `getEntity` and `getEntityRelations`, both present in the MCP
  * `ServiceContainer`, so Story 32.8 can construct it headlessly; the
- * interaction reader is optional. The narrowed dependency types leave no AI
+ * interaction and disposition (Story 49.4) readers are optional. The narrowed dependency types leave no AI
  * provider in reach — the compile-time guarantee of determinism.
  */
 
@@ -34,6 +34,12 @@ import {
   MS_PER_DAY,
 } from '../integrations/recencyConstants';
 import { ValidationError } from '../../../utils/errors';
+import { GAP_ORDER, toMs } from './gapPrimitives';
+import {
+  applyGapSuppression,
+  readDispositionContexts,
+  type GapDispositionReader,
+} from './gapDisposition';
 import {
   hasEmail,
   hasLinkedin,
@@ -41,6 +47,8 @@ import {
   hasRole,
   hasTypedCompany,
 } from './gapPresence';
+
+export { GAP_ORDER, toMs } from './gapPrimitives';
 
 /**
  * Deterministic severity table (Story 49.1 AC8 / 49.5 prioritization). The
@@ -63,17 +71,6 @@ const SEVERITY_RANK: Record<GapSignal['severity'], number> = {
   low: 2,
 };
 
-/** Tie-break order within one severity, so every consumer sees the same list. */
-const GAP_ORDER: readonly GapType[] = [
-  'orphan',
-  'missing_email',
-  'missing_company_relation',
-  'incomplete_role',
-  'stale_interaction',
-  'missing_phone',
-  'missing_linkedin',
-];
-
 type GapEntityReader = Pick<EntityService, 'getEntity'>;
 type GapRelationReader = Pick<RelationshipService, 'getEntityRelations'>;
 
@@ -92,23 +89,6 @@ export interface GapInteractionReader {
     contactId: string,
     notAfter?: string
   ): LatestInteraction | null;
-}
-
-/** `YYYY-MM-DD HH:MM:SS` — SQLite `CURRENT_TIMESTAMP`, which is UTC. */
-const SQLITE_UTC_TIMESTAMP = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(\.\d+)?$/;
-
-/**
- * Parse a timestamp to epoch ms, or null when absent/unparseable. A zone-less
- * SQLite timestamp is read as UTC; `new Date()` would read it as local time.
- */
-function toMs(value: string | Date | null | undefined): number | null {
-  if (value === null || value === undefined || value === '') return null;
-  const normalized =
-    typeof value === 'string' && SQLITE_UTC_TIMESTAMP.test(value)
-      ? `${value.replace(' ', 'T')}Z`
-      : value;
-  const ms = new Date(normalized).getTime();
-  return Number.isNaN(ms) ? null : ms;
 }
 
 /** Validate the caller's staleness window; reject rather than guess. */
@@ -137,11 +117,240 @@ function isCurrentEmployment(
   return properties?.is_current !== false;
 }
 
+/** Parse entity.properties (a raw row may still carry it as a JSON string). */
+export function parseProperties(raw: unknown): Record<string, any> {
+  if (typeof raw === 'string') {
+    try {
+      return JSON.parse(raw) || {};
+    } catch {
+      return {};
+    }
+  }
+  return (raw as Record<string, any>) || {};
+}
+
+/**
+ * The latest of the candidate timestamps (epoch ms) at or before `horizon`, or
+ * null when none qualifies. Anything past the horizon is corrupt or
+ * clock-skewed and ignored, so a stuck far-future value cannot hide a gap.
+ */
+export function latestOf(
+  candidates: readonly (number | null)[],
+  horizon: number
+): number | null {
+  const valid = candidates.filter(
+    (ms): ms is number => ms !== null && ms <= horizon
+  );
+  return valid.length > 0 ? Math.max(...valid) : null;
+}
+
+/** Everything the gap rules read for one contact, already loaded. */
+export interface GapEvaluationInput {
+  entityId: string;
+  /** A raw row may carry `created_at` as NULL; the stale rule reads only it. */
+  entity: { created_at?: string | Date | null };
+  properties: Record<string, any>;
+  /** Current relations; presence rules read only the outgoing ones. */
+  relations: Relation[];
+  /** Whether any current relation touches the contact, either direction. */
+  hasAnyRelation: boolean;
+  /** Latest interaction (epoch ms), see {@link latestOf}. */
+  lastMs: number | null;
+  stalenessDays: number;
+  now: number;
+}
+
+/**
+ * The 49.1 gap rules over one contact's loaded inputs: pure and synchronous,
+ * so `analyze` (one contact) and the graph-wide rollup (Story 49.2, every
+ * contact bulk-loaded) share one definition. Sorted by severity, then
+ * {@link GAP_ORDER}.
+ */
+export function evaluateGaps(input: GapEvaluationInput): GapSignal[] {
+  const { entityId, properties, relations } = input;
+  const signals: (GapSignal | null)[] = [
+    checkOrphan(entityId, input.hasAnyRelation),
+    checkMissingEmail(entityId, properties, relations),
+    checkMissingPhone(entityId, properties, relations),
+    checkMissingLinkedin(entityId, properties, relations),
+    checkCompanyRole(entityId, properties, relations),
+    checkStaleInteraction(input),
+  ];
+
+  return signals
+    .filter((s): s is GapSignal => s !== null)
+    .sort(
+      (a, b) =>
+        SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity] ||
+        GAP_ORDER.indexOf(a.gap_type) - GAP_ORDER.indexOf(b.gap_type)
+    );
+}
+
+// ---- gap rules (each returns GapSignal | null) ----------------------------
+
+/** orphan — contact has zero relations of any kind, in either direction. */
+function checkOrphan(
+  entityId: string,
+  hasAnyRelation: boolean
+): GapSignal | null {
+  if (hasAnyRelation) return null;
+  return signal(
+    entityId,
+    'orphan',
+    'This contact has no relationships of any kind.',
+    'Link this contact to a company, email, or interaction.'
+  );
+}
+
+/** missing_email — absent in BOTH properties and relations (AC2 dual representation). */
+function checkMissingEmail(
+  entityId: string,
+  properties: Record<string, any>,
+  relations: Relation[]
+): GapSignal | null {
+  if (hasEmail(entityId, properties, relations)) return null;
+  return signal(
+    entityId,
+    'missing_email',
+    'No email address on file.',
+    'Add an email address for this contact.'
+  );
+}
+
+/** missing_phone — absent in BOTH properties and relations. */
+function checkMissingPhone(
+  entityId: string,
+  properties: Record<string, any>,
+  relations: Relation[]
+): GapSignal | null {
+  if (hasPhone(entityId, properties, relations)) return null;
+  return signal(
+    entityId,
+    'missing_phone',
+    'No phone number on file.',
+    'Add a phone number for this contact.'
+  );
+}
+
+/** missing_linkedin — no LinkedIn social-profile relation and no linkedin property. */
+function checkMissingLinkedin(
+  entityId: string,
+  properties: Record<string, any>,
+  relations: Relation[]
+): GapSignal | null {
+  if (hasLinkedin(entityId, properties, relations)) return null;
+  return signal(
+    entityId,
+    'missing_linkedin',
+    'No LinkedIn profile linked.',
+    'Find and link a LinkedIn profile for this contact.'
+  );
+}
+
+/**
+ * missing_company_relation vs incomplete_role — mutually exclusive (AC4).
+ * Only a current `works_at` relation counts as a company link. Without one:
+ * a role/title or a typed company name → missing_company_relation (link
+ * this contact to their company); neither → incomplete_role.
+ */
+function checkCompanyRole(
+  entityId: string,
+  properties: Record<string, any>,
+  relations: Relation[]
+): GapSignal | null {
+  const hasCurrentEmployer = relations.some(
+    (r) =>
+      r.relation_type === 'works_at' &&
+      r.from_entity_id === entityId &&
+      isCurrentEmployment(r.properties)
+  );
+  if (hasCurrentEmployer) return null;
+
+  if (hasRole(properties) || hasTypedCompany(properties)) {
+    return signal(
+      entityId,
+      'missing_company_relation',
+      'Has role or company details but is not linked to a company.',
+      'Link this contact to their company.'
+    );
+  }
+  return signal(
+    entityId,
+    'incomplete_role',
+    'No role or company information.',
+    'Add a job title and link a company.'
+  );
+}
+
+/**
+ * stale_interaction — the latest interaction is more than the staleness
+ * window (default {@link RECENCY_HALF_LIFE_DAYS}) whole days old. A contact
+ * that has never had one is stale only once it has existed longer than the
+ * window, counted the same way; with no usable `created_at` its age is
+ * unknown, so no staleness is claimed.
+ */
+function checkStaleInteraction({
+  entityId,
+  entity,
+  lastMs,
+  stalenessDays,
+  now,
+}: GapEvaluationInput): GapSignal | null {
+  if (lastMs === null) {
+    const addedMs = toMs(entity.created_at);
+    if (addedMs === null) return null;
+    const daysSinceAdded = Math.floor((now - addedMs) / MS_PER_DAY);
+    if (daysSinceAdded <= stalenessDays) return null;
+    return signal(
+      entityId,
+      'stale_interaction',
+      'No interactions (email, meeting, or note) recorded yet.',
+      'Reach out, or log a note about your last conversation.'
+    );
+  }
+
+  const daysSince = Math.floor((now - lastMs) / MS_PER_DAY);
+  if (daysSince <= stalenessDays) return null;
+  return {
+    ...signal(
+      entityId,
+      'stale_interaction',
+      `Last interaction was ${daysSince} days ago.`,
+      'Reach out and log a fresh interaction.'
+    ),
+    days_since: daysSince,
+  };
+}
+
+/** Build a deterministic GapSignal (confidence 1.0; severity from the table). */
+function signal(
+  entityId: string,
+  gapType: GapType,
+  description: string,
+  recommendedAction: string
+): GapSignal {
+  return {
+    entity_id: entityId,
+    gap_type: gapType,
+    severity: SEVERITY_BY_GAP[gapType],
+    description,
+    recommended_action: recommendedAction,
+    confidence: 1.0,
+    days_since: null,
+  };
+}
+
 export class GapAnalysisService {
   constructor(
     private readonly entityService: GapEntityReader,
     private readonly relationshipService: GapRelationReader,
-    private readonly interactionReader?: GapInteractionReader
+    private readonly interactionReader?: GapInteractionReader,
+    /**
+     * Story 49.4: dismissals and snoozes. Optional like the interaction
+     * reader, so the MCP container can build it over its own handle; without
+     * it no gap is ever hidden.
+     */
+    private readonly dispositionReader?: GapDispositionReader
   ) {}
 
   /**
@@ -149,11 +358,27 @@ export class GapAnalysisService {
    * an unknown, soft-deleted or non-Contact id, an invalid `staleness_days`,
    * or a failed lookup, so "no gaps" always means a real contact with nothing
    * missing. Callers wrap in `safeExecute` for the `ServiceResult` envelope.
+   *
+   * Dismissed and snoozed gaps (Story 49.4) are left out unless
+   * `include_dismissed` is set, which keeps them annotated with their
+   * `disposition`.
    */
   async analyze(
     entityId: string,
     options?: GapAnalysisOptions
   ): Promise<GapSignal[]> {
+    return (await this.analyzeDetailed(entityId, options)).gaps;
+  }
+
+  /**
+   * {@link analyze}, plus the latest interaction it read (epoch ms, or null),
+   * which the disposition recorder needs to tell whether a `stale_interaction`
+   * dismissal is still in force.
+   */
+  async analyzeDetailed(
+    entityId: string,
+    options?: GapAnalysisOptions
+  ): Promise<{ gaps: GapSignal[]; lastInteractionMs: number | null }> {
     const stalenessDays = resolveStalenessDays(options);
 
     const entityResult = await this.entityService.getEntity(entityId);
@@ -171,7 +396,6 @@ export class GapAnalysisService {
       });
     }
 
-    const properties = this.parseProperties(entity);
     const relations = await this.loadCurrentRelations(entityId);
     const now = Date.now();
     const lastMs = await this.latestInteractionMs(
@@ -181,38 +405,34 @@ export class GapAnalysisService {
       stalenessDays
     );
 
-    const signals: (GapSignal | null)[] = [
-      this.checkOrphan(entityId, relations),
-      this.checkMissingEmail(entityId, properties, relations),
-      this.checkMissingPhone(entityId, properties, relations),
-      this.checkMissingLinkedin(entityId, properties, relations),
-      this.checkCompanyRole(entityId, properties, relations),
-      this.checkStaleInteraction(entity, lastMs, stalenessDays, now),
-    ];
+    const signals = evaluateGaps({
+      entityId,
+      entity,
+      properties: parseProperties(entity.properties),
+      relations,
+      hasAnyRelation: relations.length > 0,
+      lastMs,
+      stalenessDays,
+      now,
+    });
 
-    return signals
-      .filter((s): s is GapSignal => s !== null)
-      .sort(
-        (a, b) =>
-          SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity] ||
-          GAP_ORDER.indexOf(a.gap_type) - GAP_ORDER.indexOf(b.gap_type)
-      );
+    // Story 49.4: one disposition read per call, not one per gap.
+    const context = this.dispositionReader
+      ? readDispositionContexts(this.dispositionReader, [entityId], now).get(
+          entityId
+        )
+      : undefined;
+    const gaps = applyGapSuppression({
+      signals,
+      context,
+      lastInteractionMs: lastMs,
+      now,
+      includeDismissed: options?.include_dismissed === true,
+    });
+    return { gaps, lastInteractionMs: lastMs };
   }
 
   // ---- data loading -------------------------------------------------------
-
-  /** Parse entity.properties (a raw row may still carry it as a JSON string). */
-  private parseProperties(entity: Entity): Record<string, any> {
-    const raw: unknown = entity.properties;
-    if (typeof raw === 'string') {
-      try {
-        return JSON.parse(raw) || {};
-      } catch {
-        return {};
-      }
-    }
-    return (raw as Record<string, any>) || {};
-  }
 
   /** All current relations touching the contact (either direction). */
   private async loadCurrentRelations(entityId: string): Promise<Relation[]> {
@@ -277,169 +497,18 @@ export class GapAnalysisService {
     stalenessDays: number
   ): Promise<number | null> {
     const horizon = now + stalenessDays * MS_PER_DAY;
-    const candidates = [
-      toMs(entity.last_interaction_at),
-      toMs(
-        this.interactionReader?.getLatestInteraction(
-          entity.id,
-          new Date(horizon).toISOString()
-        )?.occurred_at
-      ),
-      ...(await this.noteTimestamps(entity.id, relations)),
-    ].filter((ms): ms is number => ms !== null && ms <= horizon);
-    return candidates.length > 0 ? Math.max(...candidates) : null;
-  }
-
-  // ---- gap rules (each returns GapSignal | null) --------------------------
-
-  /** orphan — contact has zero relations of any kind, in either direction. */
-  private checkOrphan(
-    entityId: string,
-    relations: Relation[]
-  ): GapSignal | null {
-    if (relations.length > 0) return null;
-    return this.signal(
-      entityId,
-      'orphan',
-      'This contact has no relationships of any kind.',
-      'Link this contact to a company, email, or interaction.'
+    return latestOf(
+      [
+        toMs(entity.last_interaction_at),
+        toMs(
+          this.interactionReader?.getLatestInteraction(
+            entity.id,
+            new Date(horizon).toISOString()
+          )?.occurred_at
+        ),
+        ...(await this.noteTimestamps(entity.id, relations)),
+      ],
+      horizon
     );
-  }
-
-  /** missing_email — absent in BOTH properties and relations (AC2 dual representation). */
-  private checkMissingEmail(
-    entityId: string,
-    properties: Record<string, any>,
-    relations: Relation[]
-  ): GapSignal | null {
-    if (hasEmail(entityId, properties, relations)) return null;
-    return this.signal(
-      entityId,
-      'missing_email',
-      'No email address on file.',
-      'Add an email address for this contact.'
-    );
-  }
-
-  /** missing_phone — absent in BOTH properties and relations. */
-  private checkMissingPhone(
-    entityId: string,
-    properties: Record<string, any>,
-    relations: Relation[]
-  ): GapSignal | null {
-    if (hasPhone(entityId, properties, relations)) return null;
-    return this.signal(
-      entityId,
-      'missing_phone',
-      'No phone number on file.',
-      'Add a phone number for this contact.'
-    );
-  }
-
-  /** missing_linkedin — no LinkedIn social-profile relation and no linkedin property. */
-  private checkMissingLinkedin(
-    entityId: string,
-    properties: Record<string, any>,
-    relations: Relation[]
-  ): GapSignal | null {
-    if (hasLinkedin(entityId, properties, relations)) return null;
-    return this.signal(
-      entityId,
-      'missing_linkedin',
-      'No LinkedIn profile linked.',
-      'Find and link a LinkedIn profile for this contact.'
-    );
-  }
-
-  /**
-   * missing_company_relation vs incomplete_role — mutually exclusive (AC4).
-   * Only a current `works_at` relation counts as a company link. Without one:
-   * a role/title or a typed company name → missing_company_relation (link
-   * this contact to their company); neither → incomplete_role.
-   */
-  private checkCompanyRole(
-    entityId: string,
-    properties: Record<string, any>,
-    relations: Relation[]
-  ): GapSignal | null {
-    const hasCurrentEmployer = relations.some(
-      (r) =>
-        r.relation_type === 'works_at' &&
-        r.from_entity_id === entityId &&
-        isCurrentEmployment(r.properties)
-    );
-    if (hasCurrentEmployer) return null;
-
-    if (hasRole(properties) || hasTypedCompany(properties)) {
-      return this.signal(
-        entityId,
-        'missing_company_relation',
-        'Has role or company details but is not linked to a company.',
-        'Link this contact to their company.'
-      );
-    }
-    return this.signal(
-      entityId,
-      'incomplete_role',
-      'No role or company information.',
-      'Add a job title and link a company.'
-    );
-  }
-
-  /**
-   * stale_interaction — the latest interaction is more than the staleness
-   * window (default {@link RECENCY_HALF_LIFE_DAYS}) whole days old. A contact
-   * that has never had one is stale only once it has existed longer than the
-   * window, counted the same way; with no usable `created_at` its age is
-   * unknown, so no staleness is claimed.
-   */
-  private checkStaleInteraction(
-    entity: Entity,
-    lastMs: number | null,
-    stalenessDays: number,
-    now: number
-  ): GapSignal | null {
-    if (lastMs === null) {
-      const addedMs = toMs(entity.created_at);
-      if (addedMs === null) return null;
-      const daysSinceAdded = Math.floor((now - addedMs) / MS_PER_DAY);
-      if (daysSinceAdded <= stalenessDays) return null;
-      return this.signal(
-        entity.id,
-        'stale_interaction',
-        'No interactions (email, meeting, or note) recorded yet.',
-        'Reach out, or log a note about your last conversation.'
-      );
-    }
-
-    const daysSince = Math.floor((now - lastMs) / MS_PER_DAY);
-    if (daysSince <= stalenessDays) return null;
-    return {
-      ...this.signal(
-        entity.id,
-        'stale_interaction',
-        `Last interaction was ${daysSince} days ago.`,
-        'Reach out and log a fresh interaction.'
-      ),
-      days_since: daysSince,
-    };
-  }
-
-  /** Build a deterministic GapSignal (confidence 1.0; severity from the table). */
-  private signal(
-    entityId: string,
-    gapType: GapType,
-    description: string,
-    recommendedAction: string
-  ): GapSignal {
-    return {
-      entity_id: entityId,
-      gap_type: gapType,
-      severity: SEVERITY_BY_GAP[gapType],
-      description,
-      recommended_action: recommendedAction,
-      confidence: 1.0,
-      days_since: null,
-    };
   }
 }

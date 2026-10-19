@@ -21,6 +21,11 @@ import type {
   InsightGeneration,
   GapSignal,
   GapAnalysisOptions,
+  GapRollup,
+  GapReviewOptions,
+  GapReviewPage,
+  GapDispositionRecord,
+  RecordGapDispositionOptions,
 } from '../IntelligenceService.types';
 import { safeExecute } from '../../../utils/modernErrorHandling';
 import * as crypto from 'node:crypto';
@@ -28,12 +33,20 @@ import { ObservationRepository } from '../../../repositories/ObservationReposito
 import { isCompany, isContact, isMeeting } from '../entityType';
 import { stalenessCutoffIso } from '../staleness/stalenessConstants';
 import { ContactInteractionRepository } from '../../../repositories/ContactInteractionRepository';
+import { GapRollupRepository } from '../../../repositories/GapRollupRepository';
+import { GapDispositionRepository } from '../../../repositories/GapDispositionRepository';
 import { GapAnalysisService } from './GapAnalysisService';
+import { GapDispositionRecorder } from './GapDispositionRecorder';
+import { computeGapRollup } from './gapRollup';
+import { computeGapReview } from './gapReview';
 import { hasLinkedin, hasPhone } from './gapPresence';
 
 export class InsightsService extends BaseService {
   private readonly observationRepo: ObservationRepository;
   private readonly gapAnalysisService: GapAnalysisService;
+  private readonly gapRollupRepo: GapRollupRepository;
+  private readonly gapDispositionRepo: GapDispositionRepository;
+  private readonly gapDispositionRecorder: GapDispositionRecorder;
 
   constructor(
     db: IDatabaseAccess,
@@ -45,10 +58,19 @@ export class InsightsService extends BaseService {
   ) {
     super('InsightsService', db as any);
     this.observationRepo = new ObservationRepository(db);
+    this.gapDispositionRepo = new GapDispositionRepository(db);
     this.gapAnalysisService = new GapAnalysisService(
       entityService,
       relationshipService,
-      new ContactInteractionRepository(db)
+      new ContactInteractionRepository(db),
+      this.gapDispositionRepo
+    );
+    this.gapRollupRepo = new GapRollupRepository(db);
+    this.gapDispositionRecorder = new GapDispositionRecorder(
+      db,
+      this.gapAnalysisService,
+      this.gapDispositionRepo,
+      this.observationRepo
     );
   }
 
@@ -68,6 +90,64 @@ export class InsightsService extends BaseService {
     return safeExecute(
       async () => this.gapAnalysisService.analyze(entityId, options),
       { service: this.serviceName, operation: 'gapAnalysis' }
+    );
+  }
+
+  /**
+   * Graph-wide count of contacts per gap type (Epic 49, Story 49.2), computed
+   * by `computeGapRollup` with the same rules as `gapAnalysis` and one clock.
+   * A failed query fails the result, never zero counts.
+   */
+  async gapRollup(): Promise<ServiceResult<GapRollup>> {
+    return safeExecute(
+      // safeExecute awaits inside its try, so a synchronous throw still fails
+      // the result.
+      () =>
+        computeGapRollup(
+          this.gapRollupRepo,
+          this.gapDispositionRepo,
+          Date.now()
+        ),
+      {
+        service: this.serviceName,
+        operation: 'gapRollup',
+      }
+    );
+  }
+
+  /**
+   * One page of the prioritized "What to Fix" list (Epic 49, Story 49.5):
+   * contacts with open gaps, from the same bulk pass and suppression as
+   * `gapRollup`. Invalid paging or a failed query fails the result, never an
+   * empty list.
+   */
+  async gapReview(
+    options: GapReviewOptions = {}
+  ): Promise<ServiceResult<GapReviewPage>> {
+    return safeExecute(
+      () =>
+        computeGapReview(this.gapRollupRepo, this.gapDispositionRepo, {
+          page: options.page,
+          page_size: options.page_size,
+          focus_entity_ids: options.focus_entity_ids,
+          now: Date.now(),
+        }),
+      { service: this.serviceName, operation: 'gapReview' }
+    );
+  }
+
+  /**
+   * Dismiss, snooze or un-dismiss / un-snooze one of a contact's gaps (Epic 49,
+   * Story 49.4), appended as an immutable `gap_disposition` observation. Fails
+   * for an invalid contact, a gap not currently shown, a snooze outside 1–365
+   * whole days, or a clear with nothing to clear; nothing is written then.
+   */
+  async recordGapDisposition(
+    options: RecordGapDispositionOptions
+  ): Promise<ServiceResult<GapDispositionRecord>> {
+    return safeExecute(
+      async () => this.gapDispositionRecorder.record(options),
+      { service: this.serviceName, operation: 'recordGapDisposition' }
     );
   }
 

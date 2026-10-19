@@ -8,6 +8,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   consumePendingOAuthConsentGrant,
+  discardPendingOAuthConsentGrant,
   markPendingConsentGrant,
   noteCompletedOAuthAttempt,
   resetPendingConsentGrants,
@@ -74,5 +75,31 @@ describe('pendingConsentGrant — completion before marker', () => {
     resetPendingConsentGrants();
 
     expect(markPendingConsentGrant('outlook', 'state-1')).toBe(false);
+  });
+});
+
+describe('pendingConsentGrant — discard on failure (DW-201)', () => {
+  it('drops the marker of exactly that attempt', () => {
+    markPendingConsentGrant('gmail', 'state-1');
+    markPendingConsentGrant('gmail', 'state-2');
+
+    discardPendingOAuthConsentGrant('gmail', 'state-1');
+
+    expect(consumePendingOAuthConsentGrant('gmail', 'state-1')).toBe(false);
+    expect(consumePendingOAuthConsentGrant('gmail', 'state-2')).toBe(true);
+  });
+
+  it('leaves a marker of another integration under the same id', () => {
+    markPendingConsentGrant('outlook', 'state-1');
+
+    discardPendingOAuthConsentGrant('gmail', 'state-1');
+
+    expect(consumePendingOAuthConsentGrant('outlook', 'state-1')).toBe(true);
+  });
+
+  it('is a no-op when no marker exists', () => {
+    expect(() =>
+      discardPendingOAuthConsentGrant('gmail', 'missing')
+    ).not.toThrow();
   });
 });

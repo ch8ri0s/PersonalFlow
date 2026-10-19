@@ -38,6 +38,17 @@ export {
 } from './GraphConnectionRepository';
 export { OfflineQueueRepository } from './OfflineQueueRepository';
 export {
+  GapRollupRepository,
+  type GapRollupContactRow,
+  type GapRollupInteractionRow,
+  type GapRollupNoteRow,
+} from './GapRollupRepository';
+export {
+  GapDispositionRepository,
+  type MergeAncestorRow,
+  type RelationWriteRow,
+} from './GapDispositionRepository';
+export {
   ContactRelationRepository,
   HydrationRow,
 } from './ContactRelationRepository';
@@ -46,3 +57,8 @@ export {
 export { RepositoryManager } from './RepositoryManager';
 export { SyncConflictRepository } from './SyncConflictRepository';
 export { SyncStatusRepository } from './SyncStatusRepository';
+// Typed records (ADR-0047)
+export { AttributeDefinitionRepository } from './AttributeDefinitionRepository';
+export { EntityAttributeValueRepository } from './EntityAttributeValueRepository';
+export { RecordQueryRepository } from './RecordQueryRepository';
+export { SavedViewRepository } from './SavedViewRepository';

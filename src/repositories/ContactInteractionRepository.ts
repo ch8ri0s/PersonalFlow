@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: EUPL-1.2
 import { randomUUID } from 'node:crypto';
 import type { IDatabaseAccess } from '../types/IDatabaseAccess';
+import { emitContactInteractionInserted } from './contactInteractionEvents';
 import type {
   InteractionRecorderLike,
   LatestInteraction,
@@ -87,6 +88,8 @@ export class ContactInteractionRepository implements InteractionRecorderLike {
           AND (last_interaction_at IS NULL OR last_interaction_at < ?)
       `);
       bump.run(iso, input.interaction_type, input.contact_id, iso);
+      // Story 11.2: announce the new row (relationship-score recompute).
+      emitContactInteractionInserted(input.contact_id);
     }
   }
 
@@ -124,5 +127,105 @@ export class ContactInteractionRepository implements InteractionRecorderLike {
     `);
     const row = stmt.get(contactId) as LatestInteraction | undefined;
     return row ?? null;
+  }
+
+  /**
+   * Merge re-home (DW-55/DW-59): move `fromContactId`'s interactions onto
+   * `toContactId` and return the ids of exactly the rows that moved, so merge
+   * undo can move those rows (and only those) back.
+   *
+   * `UPDATE OR IGNORE` semantics, made explicit: a row whose
+   * `(source, source_ref)` the target already holds (both contacts attended
+   * the same meeting) would collide on `idx_contact_interactions_dedup`, so
+   * the NOT EXISTS guard leaves it on `fromContactId` — the target already
+   * has that interaction. `RETURNING` reports only rows actually updated.
+   * Loser rows cannot collide with each other (they share the UNIQUE key's
+   * `contact_id`), so moving one never changes the guard for another.
+   *
+   * Does NOT touch `entities.last_interaction_*`; callers follow up with
+   * {@link recomputeLastInteraction}. Un-caught: transaction-participating.
+   */
+  reassignContact(fromContactId: string, toContactId: string): string[] {
+    if (fromContactId === toContactId) return [];
+    const stmt = this.db.prepare(`
+      UPDATE contact_interactions
+      SET contact_id = ?
+      WHERE contact_id = ?
+        AND NOT EXISTS (
+          SELECT 1
+          FROM contact_interactions AS existing
+          WHERE existing.contact_id = ?
+            AND existing.source = contact_interactions.source
+            AND existing.source_ref = contact_interactions.source_ref
+        )
+      RETURNING id
+    `);
+    const rows = stmt.all(toContactId, fromContactId, toContactId) as Array<{
+      id: string;
+    }>;
+    return rows.map((row) => row.id);
+  }
+
+  /**
+   * Inverse of {@link reassignContact} for merge undo: move the listed rows
+   * from `currentContactId` back to `originalContactId`. Only rows still
+   * owned by `currentContactId` move — a row that has since left the
+   * survivor (e.g. re-homed again by a later merge) is not claimed.
+   *
+   * `OR IGNORE`: if the restored contact acquired the same
+   * `(source, source_ref)` after the merge, that row stays on the survivor
+   * instead of aborting the whole undo on the UNIQUE index. The id list is
+   * bound as one JSON array (`json_each`) so a contact with thousands of
+   * Gmail interactions cannot exceed SQLite's bound-parameter limit.
+   *
+   * @returns the number of rows moved back.
+   */
+  restoreReassignedContact(
+    currentContactId: string,
+    originalContactId: string,
+    interactionIds: readonly string[]
+  ): number {
+    if (currentContactId === originalContactId) return 0;
+    if (interactionIds.length === 0) return 0;
+    const stmt = this.db.prepare(`
+      UPDATE OR IGNORE contact_interactions
+      SET contact_id = ?
+      WHERE contact_id = ?
+        AND id IN (SELECT value FROM json_each(?))
+    `);
+    const info = stmt.run(
+      originalContactId,
+      currentContactId,
+      JSON.stringify(interactionIds)
+    ) as { changes?: number };
+    return info.changes ?? 0;
+  }
+
+  /**
+   * Recompute `entities.last_interaction_at` / `last_interaction_type` for
+   * one contact purely from its `contact_interactions` rows — the same
+   * newest-row pick (and tie-break) as the 55.5 backfill in
+   * `20260713050000-add-entities-last-interaction`. A contact left with no
+   * rows goes back to NULL ("never interacted").
+   *
+   * Used after merge re-homes rows onto a survivor and after undo moves them
+   * back. `is_current = 1` mirrors {@link recordInteraction}'s bump: a
+   * soft-deleted / merged-away row is not maintained. Un-caught:
+   * transaction-participating.
+   */
+  recomputeLastInteraction(contactId: string): void {
+    const stmt = this.db.prepare(`
+      UPDATE entities
+      SET (last_interaction_at, last_interaction_type) = (
+        SELECT ci.occurred_at, ci.interaction_type
+        FROM contact_interactions ci
+        WHERE ci.contact_id = entities.id
+        ORDER BY ci.occurred_at DESC, ci.source DESC, ci.id DESC
+        LIMIT 1
+      )
+      WHERE id = ?
+        AND is_current = 1
+    `);
+    stmt.run(contactId);
   }
 }

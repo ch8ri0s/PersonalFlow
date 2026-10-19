@@ -6,12 +6,11 @@
  * Displays company information, employment history, and connection network
  */
 
-import React, { useState, useCallback } from 'react';
+import React, { useCallback } from 'react';
 import { Building2, UserPlus } from 'lucide-react';
 import { EmptyState } from '../ui/EmptyState';
 import { EmploymentHistoryCard, CoworkersCard } from '../Employment';
 import { ContactConnectionsSection } from '../Connections';
-import { LinkCompanyDialog } from './LinkCompanyDialog';
 import { CompanyDetailsCard } from './CompanyDetailsCard';
 import { useUIStore } from '../../stores/uiStore';
 import type { EmploymentData } from '../Employment';
@@ -25,6 +24,8 @@ interface CompanyTabProps {
   employment: (EmploymentData & { company?: Company }) | null;
   employmentHistory: EmploymentData[];
   onRefresh: () => Promise<void>;
+  /** Opens the page-level LinkCompanyDialog (Story 49.3 lifted its state to the page). */
+  onLinkCompany: () => void;
   t: (key: string, options?: Record<string, unknown>) => string;
 }
 
@@ -35,17 +36,13 @@ export const CompanyTab: React.FC<CompanyTabProps> = ({
   employment,
   employmentHistory,
   onRefresh,
+  onLinkCompany,
   t,
 }) => {
-  const [isLinkDialogOpen, setIsLinkDialogOpen] = useState(false);
   const setGraphCenterEntity = useUIStore(
     (state) => state.setGraphCenterEntity
   );
   const switchToGraph = useUIStore((state) => state.switchToGraph);
-
-  const handleOpenLinkDialog = useCallback(() => {
-    setIsLinkDialogOpen(true);
-  }, []);
 
   // "Select a contact, quickly see their company + coworkers" — jumps to
   // graph mode focused on this contact (2-hop: contact -> company -> coworkers).
@@ -61,7 +58,7 @@ export const CompanyTab: React.FC<CompanyTabProps> = ({
           contact={contact}
           company={company}
           employment={employment}
-          onChangeCompany={handleOpenLinkDialog}
+          onChangeCompany={onLinkCompany}
           onViewInGraph={handleViewInGraph}
           t={t}
         />
@@ -72,7 +69,7 @@ export const CompanyTab: React.FC<CompanyTabProps> = ({
           description={t('contacts.noCompanyDescription')}
           action={{
             label: t('contacts.linkToCompany'),
-            onClick: handleOpenLinkDialog,
+            onClick: onLinkCompany,
             icon: UserPlus,
           }}
           size="md"
@@ -100,15 +97,6 @@ export const CompanyTab: React.FC<CompanyTabProps> = ({
 
       {/* Connection Network - Story 3.6: Explore 2nd and 3rd Degree Connections */}
       <ContactConnectionsSection contactId={contactId} t={t} />
-
-      {/* Link to Company Dialog */}
-      <LinkCompanyDialog
-        open={isLinkDialogOpen}
-        onOpenChange={setIsLinkDialogOpen}
-        contactId={contactId}
-        onLinked={onRefresh}
-        t={t}
-      />
     </div>
   );
 };

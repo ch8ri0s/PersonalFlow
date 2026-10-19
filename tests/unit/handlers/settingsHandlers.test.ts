@@ -12,6 +12,14 @@ import {
   expectRegisteredChannels,
 } from './helpers/handlerTestKit';
 
+const mockLogEvent = vi.fn();
+
+vi.mock('../../../src/electron/handlers/migrated/privacyHandlers', () => ({
+  getSharedAuditLogService: () => () => ({
+    logEvent: (...args: unknown[]) => mockLogEvent(...args),
+  }),
+}));
+
 describe('Settings IPC Handlers', () => {
   let factory: IPCHandlerFactory;
   let mockServices: Services;
@@ -19,6 +27,11 @@ describe('Settings IPC Handlers', () => {
 
   beforeEach(() => {
     ({ factory, registeredHandlers } = makeMockFactory());
+    mockLogEvent.mockReset();
+    mockLogEvent.mockResolvedValue({
+      success: true,
+      data: { id: 'audit-mcp-1' },
+    });
 
     // Create mock services
     mockServices = {
@@ -298,6 +311,73 @@ describe('Settings IPC Handlers', () => {
       ).not.toHaveBeenCalledWith(
         expect.objectContaining({ userId: expect.anything() })
       );
+    });
+
+    it('returns setting + audit_entry_id for mcp_enabled (Story 69.9)', async () => {
+      mockServices.kgSettingsService!.setSetting = vi.fn().mockResolvedValue({
+        success: true,
+        data: { key: 'mcp_enabled', value: true },
+      });
+
+      const handler = registeredHandlers.get('kg:settings:update');
+      const result = await handler.handler({
+        key: 'mcp_enabled',
+        value: true,
+      });
+
+      expect(result).toEqual({
+        success: true,
+        data: {
+          setting: { key: 'mcp_enabled', value: true },
+          audit_entry_id: 'audit-mcp-1',
+        },
+      });
+      expect(mockLogEvent).toHaveBeenCalledWith(
+        'consent_change',
+        expect.stringContaining('mcp_enabled'),
+        expect.objectContaining({ integration: 'mcp' })
+      );
+    });
+
+    it('returns audit_entry_id null when audit write fails (Story 69.9)', async () => {
+      mockServices.kgSettingsService!.setSetting = vi.fn().mockResolvedValue({
+        success: true,
+        data: { key: 'mcp_enabled', value: false },
+      });
+      mockLogEvent.mockRejectedValue(new Error('audit unavailable'));
+
+      const handler = registeredHandlers.get('kg:settings:update');
+      const result = await handler.handler({
+        key: 'mcp_enabled',
+        value: false,
+      });
+
+      expect(result.success).toBe(true);
+      expect(result.data).toEqual({
+        setting: { key: 'mcp_enabled', value: false },
+        audit_entry_id: null,
+      });
+    });
+
+    it('audits mcp_* keys on bulk update (Story 69.9)', async () => {
+      mockServices.kgSettingsService!.updateSettings = vi
+        .fn()
+        .mockResolvedValue({
+          success: true,
+          data: { mcp_enabled: true, theme: 'dark' },
+        });
+
+      const handler = registeredHandlers.get('kg:settings:update');
+      const result = await handler.handler({
+        mcp_enabled: true,
+        theme: 'dark',
+      });
+
+      expect(result.success).toBe(true);
+      expect(result.data.audit_entry_ids).toEqual({
+        mcp_enabled: 'audit-mcp-1',
+      });
+      expect(mockLogEvent).toHaveBeenCalledTimes(1);
     });
   });
 

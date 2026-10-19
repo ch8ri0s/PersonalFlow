@@ -11,8 +11,18 @@
  * `../index.ts#onLoad`) is untouched and remains the only path that actually
  * runs in production until 53.6 flips this one on.
  *
- * No `SyncEngine.ts` edits (AC7): this file only composes the existing,
- * unmodified shared engine with Apple-specific pieces.
+ * Story 53.5 made no `SyncEngine.ts` edits (AC7): this file composes the
+ * shared engine with Apple-specific pieces. DW-160 later added one additive,
+ * provider-neutral engine seam (`SyncConnector.canWriteRemote` +
+ * `SyncRunSummary.deferred`).
+ *
+ * DW-160 (FR32/FR33): the Apple write port is wrapped in the upload-side write
+ * gate (`AppleRemoteWriteGate.ts`) before the connector sees it. Every
+ * upload/delete the engine decides on re-reads `macContacts.writeBackEnabled`
+ * and the `mac_contacts` consent gate first; a refusal defers just that write
+ * through that seam (`canWriteRemote()`, counted in `deferred`; a no-op for
+ * connectors without the check), so local rows stay local and un-synced
+ * while the read half of the pass keeps importing.
  *
  * @module plugins/apple-contacts/sync/composeAppleSyncEngine
  */
@@ -52,6 +62,11 @@ import {
   type AppleSyncTokenSettingsPort,
 } from './AppleSyncTokenStore';
 import { AppleIdentMapStore } from './AppleIdentMapStore';
+import {
+  gateAppleWritePort,
+  isAppleRemoteWriteAllowed,
+} from './AppleRemoteWriteGate';
+import type { ConsentDecision } from '../services/appleConsentGate';
 import type { AppleChangeHistoryBridge } from '../native/AppleChangeHistoryBridge.types';
 import type { AppleContactsAutoSyncScheduler } from '../services/AppleContactsAutoSyncScheduler';
 
@@ -106,9 +121,17 @@ async function readConflictPolicy(
 export interface AppleSyncEngineDeps {
   db: IDatabaseAccess;
   bridge: AppleChangeHistoryBridge;
+  /** The RAW Apple write port. Never handed to the connector as-is: it is
+   * wrapped in the DW-160 write gate first (see {@link composeAppleSyncEngine}). */
   writePort: AppleContactWritePort;
   settings: AppleSyncTokenSettingsPort;
   entityService: EntityService;
+  /**
+   * DW-160: the `mac_contacts` consent gate, consulted by the write gate on
+   * every Apple write (after `macContacts.writeBackEnabled`). Must re-read on
+   * every call; anything other than `'allow'` defers the write.
+   */
+  checkMacContactsConsent: () => Promise<ConsentDecision>;
 }
 
 export interface AppleSyncEngineComposition {
@@ -382,9 +405,19 @@ export async function composeAppleSyncEngine(
 
   const seededToken =
     initialToken ?? cursorStore.load(APPLE_SOURCE_CONNECTOR) ?? undefined;
+  // DW-160 (FR32): the connector only ever sees the GATED port. Each write --
+  // and the engine's `canWriteRemote()` check ahead of it -- re-reads
+  // `macContacts.writeBackEnabled`, then `mac_contacts` consent; a refusal
+  // defers the write without stopping the read half of the pass (FR33).
+  const writePort = gateAppleWritePort(deps.writePort, () =>
+    isAppleRemoteWriteAllowed({
+      settings: deps.settings,
+      checkMacContactsConsent: deps.checkMacContactsConsent,
+    })
+  );
   const connector = new AppleSyncConnector(
     deps.bridge,
-    deps.writePort,
+    writePort,
     seededToken,
     identMapStore,
     // Patch C (HIGH): a write-back drained before the first resync must see

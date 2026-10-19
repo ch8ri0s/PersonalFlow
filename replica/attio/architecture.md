@@ -403,6 +403,6 @@ Screen IDs refer to the Attio recon (`S..`). PersonalFLOW screens are named.
 1. **Duplicate list entries.** This design forbids the same record twice in one list (Attio allows it). Do you need repeat deals per company? If so, an entry becomes an entity, not a relation.
 2. **Should status be allowed on entity attributes?** That would give a pipeline without a list. This draft says no and keeps stages on lists, as Attio does. That keeps one kanban scope.
 3. **Kanban drag library.** `package.json` has no drag-and-drop library and no date library (checked 2026-10-17). Either approve adding `@dnd-kit/core`, which handles accessible keyboard dragging, or accept a hand-rolled pointer-events board with a "Move to…" menu for keyboard users.
-4. **ADRs.** Both are drafted and need acceptance before the slice:
+4. **ADRs.** Both were accepted on 2026-10-19:
    - [ADR-0047](../docs/05-implementation/adr/0047-custom-attribute-values-live-in-a-typed-satellite-not-entity-properties.md): custom values live in a typed satellite.
    - [ADR-0048](../docs/05-implementation/adr/0048-field-update-observations-are-the-single-value-history.md): `field_update` observations are the single value history. Accepting it means amending Epic 40.2 to add `source` and `list_id` inside `data` and to use the composite index.

@@ -248,6 +248,12 @@ describe('RepositoryManager', () => {
       expect(manager.getFieldPinRepository()).toBe(
         manager.getFieldPinRepository()
       );
+      expect(manager.getGapRollupRepository()).toBe(
+        manager.getGapRollupRepository()
+      );
+      expect(manager.getRelationshipScoreRepository()).toBe(
+        manager.getRelationshipScoreRepository()
+      );
       expect(manager.getDuplicateGroupRepository()).toBe(
         manager.getDuplicateGroupRepository()
       );

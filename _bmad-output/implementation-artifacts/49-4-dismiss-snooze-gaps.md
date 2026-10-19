@@ -1,6 +1,6 @@
 # Story 49.4: Dismiss / Snooze Gaps
 
-Status: ready-for-dev
+Status: done
 
 Amended 2026-10-15: re-derived from the amended epic (`epics/epic-49-profile-gap-analysis.md` § "Story 49.4" and § "49.1 as shipped"), after the Epic 49 review (PR #955, `epic-49-review-2026-10-15.md` D7–D10). Code references were re-verified against `origin/dev` at `6c62c99b5`. Changes from the 2026-07-06 draft: audit-log writing is removed (out of scope until Epic 40); un-dismiss and un-snooze are in scope as reversing observations; snooze is bounded to 1–365 days; the continuity rule replaces "dismiss suppresses while present"; `gap_disposition` is excluded from observation filters and counts; dispositions are inherited on merge; suppression is applied through an injected `GapDispositionReader` with an `include_dismissed` option, so the panel, MCP and the rollup all see the same list.
 
@@ -33,7 +33,7 @@ so that the Profile Gaps panel stays a useful to-do list instead of nagging me.
    | `missing_company_relation`, `incomplete_role` | the same, for `works_at`, including a properties-only update that ends the job (`end_date`, `is_current`)                                                                                                                                                                                     |
    | `orphan`                                      | any relation in either direction has a write timestamp after the dismissal                                                                                                                                                                                                                    |
 
-   Relation evidence includes ended and soft-deleted rows and excludes rows a merge copied (`source LIKE 'merged_from_%'`). Property-only data has no history: if a user types a value and later clears it, the dismissal stays. That is a documented deviation from the epic's rule, recorded in the epic. A snooze is purely time-based (AC3) and ignores continuity.
+   Relation evidence includes ended and soft-deleted rows and excludes rows a merge copied onto the survivor: the live merge (`MergeOperationsService`) re-creates relations without a marker, so the reader ignores survivor relation writes stamped within a non-undone merge of that survivor (and any legacy `merged_from_%` source). Property-only data has no history: if a user types a value and later clears it, the dismissal stays. That is a documented deviation from the epic's rule, recorded in the epic. A snooze is purely time-based (AC3) and ignores continuity.
 
 3. **AC3 — Snooze for 1–365 days.** Snoozing for a chosen window between 1 and 365 whole days appends a `gap_disposition` observation with `action: 'snooze'` and `snooze_until` (now plus the window). The gap is hidden until `snooze_until` and reappears afterwards if still unresolved. A window outside 1–365, or one that is not an integer, is rejected with a validation error and nothing is written.
 
@@ -41,11 +41,11 @@ so that the Profile Gaps panel stays a useful to-do list instead of nagging me.
 
 5. **AC5 — Resolution beats any disposition.** If the underlying data is filled (for example, an email is added), `gapAnalysis` no longer emits that gap at all, whatever its disposition. The disposition stays in history.
 
-6. **AC6 — Merge inheritance.** When a contact with dispositions is merged into a survivor, the survivor inherits the loser's dispositions that still apply (an active dismissal or an unexpired snooze for a `gap_type`, where the survivor has no later disposition of its own for that type). Undoing the merge must leave the survivor without the inherited dispositions (see Open Question 2).
+6. **AC6 — Merge inheritance.** When a contact with dispositions is merged into a survivor, the survivor inherits the loser's dispositions that still apply (an active dismissal or an unexpired snooze for a `gap_type`, where the survivor has no later disposition of its own for that type). Inheritance is read-through (Open Question 2): nothing is written on merge, and an undone merge drops out of the ancestry, so the survivor stops inheriting and the restored loser keeps its own dispositions.
 
 7. **AC7 — Dispositions don't change other features.** `gap_disposition` observations are excluded wherever other features filter or count observations: the `has_observations` query filter (both branches) and the per-entity observation counts in the delete-impact paths. Dismissing a gap never changes which contacts match a `has_observations` filter, nor the "N observations" shown in the delete dialog.
 
-8. **AC8 — One suppression for every reader.** Suppression is applied inside `GapAnalysisService` through an injected, narrowed `GapDispositionReader`. Its constructor dependency is optional, mirroring `GapInteractionReader`, so the MCP container (Story 32.8) can construct it over its own database handle. A `GapAnalysisOptions.include_dismissed` flag returns the raw list, with each signal annotated `disposition: { action, until? } | null` so a reader can tell hidden from open. The reader reads disposition and relation timestamps straight from SQLite, never from `getEntity` (its 5-minute cache is not invalidated by relation hooks). **This story owns the 49.2 rollup's `open` count:** the same rule in set-based SQL, `open` = emitted gaps whose latest active disposition is null (never `total` minus a disposition count), with every timestamp compared through `julianday()` (stored formats mix ISO and zone-less SQLite values) and malformed `data` skipped with `json_valid`. Parity test, Task 6.6.
+8. **AC8 — One suppression for every reader.** Suppression is applied inside `GapAnalysisService` through an injected, narrowed `GapDispositionReader`. Its constructor dependency is optional, mirroring `GapInteractionReader`, so the MCP container (Story 32.8) can construct it over its own database handle. A `GapAnalysisOptions.include_dismissed` flag returns the raw list, with each signal annotated `disposition: { action, until? } | null` so a reader can tell hidden from open. The reader reads disposition and relation timestamps straight from SQLite, never from `getEntity` (its 5-minute cache is not invalidated by relation hooks). **This story owns the 49.2 rollup's `open` count.** As shipped, 49.2 bulk-loads every contact's inputs in a constant number of queries and runs the shared `evaluateGaps` in JS (`src/services/kg/intelligence/gapRollup.ts`, `computeGapRollup`). Apply suppression there the same way: bulk-read the latest disposition per contact and `gap_type` and the per-type relation-write evidence (a constant number of added queries, never one per contact), then run the same TypeScript suppression function the per-contact path uses. `open` = emitted gaps whose latest active disposition is null (never `total` minus a disposition count). In SQL reads, compare timestamps with `julianday()` (stored formats mix ISO and zone-less SQLite values) and skip malformed `data` with `json_valid`. Parity test, Task 6.6.
 
 9. **AC9 — IPC write channel.** One new channel, `kg:intelligence:gap-disposition`, with a Zod schema `{ entity_id, gap_type, action: 'dismiss' | 'snooze' | 'clear', snooze_days?, reason? }`, where `gap_type` is validated against the `GapType` union and `snooze_days` is required exactly when `action` is `'snooze'`. The handler validates that `entity_id` is a live Contact (same error contract as `gapAnalysis`) and broadcasts `kg:change` for the entity after a successful write. Renderer access goes through the typed IPC client with the snake_case-to-camelCase transform at the bridge.
 
@@ -59,45 +59,45 @@ so that the Profile Gaps panel stays a useful to-do list instead of nagging me.
 
 ## Tasks / Subtasks
 
-- [ ] **Task 1 — Persist dispositions** (AC: 1, 3, 4, 11)
-  - [ ] 1.1 Define the convention: `observation_type: 'gap_disposition'`, `category: 'user_action'`, `source: 'gap_analysis'`, `confidence: 1.0`, `properties: { gap_type, action, snooze_until?, reason?, inherited_from? }`, `created_by` from the caller. Export the `'gap_disposition'` literal as a constant so the exclusion sites (Task 4) import it rather than repeat the string.
-  - [ ] 1.2 Add `recordGapDisposition({ entity_id, gap_type, action, snooze_days?, reason? })` (options object) on `InsightsService`, writing through `ObservationRepository.create` and wrapped in `safeExecute`. Validate the contact and the snooze bounds before writing.
-  - [ ] 1.3 Facade delegate on `IntelligenceServiceFacade`.
+- [x] **Task 1 — Persist dispositions** (AC: 1, 3, 4, 11)
+  - [x] 1.1 Define the convention: `observation_type: 'gap_disposition'`, `category: 'user_action'`, `source: 'gap_analysis'`, `confidence: 1.0`, `properties: { gap_type, action, snooze_until?, reason?, inherited_from? }`, `created_by` from the caller. Export the `'gap_disposition'` literal as a constant so the exclusion sites (Task 4) import it rather than repeat the string.
+  - [x] 1.2 Add `recordGapDisposition({ entity_id, gap_type, action, snooze_days?, reason? })` (options object) on `InsightsService`, writing through `ObservationRepository.create` and wrapped in `safeExecute`. Validate the contact and the snooze bounds before writing.
+  - [x] 1.3 Facade delegate on `IntelligenceServiceFacade`.
 
-- [ ] **Task 2 — Read path and suppression** (AC: 2, 3, 4, 5, 8)
-  - [ ] 2.1 Add a read-only method to `ObservationRepository` (today it has only `create()`), for example `findByEntityAndType(entity_ids: string[], observation_type)`, returning parsed `data` newest first. It takes several ids so merge inheritance (Open Question 2, option B) can read them in one query. No update or delete.
-  - [ ] 2.2 Define `GapDispositionReader` in `GapAnalysisService.ts` beside `GapInteractionReader`, and add it as an optional fourth constructor parameter. Wire it in `InsightsService`'s constructor.
-  - [ ] 2.3 Final pass in `analyze`: unless `include_dismissed`, drop a signal whose latest disposition is an active dismissal (per the continuity rule) or a snooze with `snooze_until > now`. One disposition read per call, not one per gap, to stay inside NFR-GA1 (300 ms).
-  - [ ] 2.4 `stale_interaction`: end the dismissal when `latestInteractionMs` is at or after the dismissal time minus `RECENCY_HALF_LIFE_DAYS` (AC2). Use the constant, never the per-call `staleness_days`.
-  - [ ] 2.5 Relation evidence: a read-only `latestRelationWriteMs(entity_id, relation_types | 'any', direction)` on the disposition reader, over all relation rows including ended and soft-deleted ones, excluding `merged_from_%` sources, as `MAX(julianday(...))`. Built on a bare `IDatabaseAccess` so it works on the read-only MCP handle. Pin the per-type table from AC2 in a code comment.
-  - [ ] 2.6 Ignore a stored disposition whose `gap_type` is no longer in the `GapType` union; clamp a disposition timestamp in the future (clock skew) to its `created_at`.
+- [x] **Task 2 — Read path and suppression** (AC: 2, 3, 4, 5, 8)
+  - [x] 2.1 Add a read-only method to `ObservationRepository` (today it has only `create()`), for example `findByEntityAndType(entity_ids: string[], observation_type)`, returning parsed `data` newest first. It takes several ids so merge inheritance (Open Question 2, option B) can read them in one query. No update or delete.
+  - [x] 2.2 Define `GapDispositionReader` in `GapAnalysisService.ts` beside `GapInteractionReader`, and add it as an optional fourth constructor parameter. Wire it in `InsightsService`'s constructor.
+  - [x] 2.3 Final pass in `analyze`: unless `include_dismissed`, drop a signal whose latest disposition is an active dismissal (per the continuity rule) or a snooze with `snooze_until > now`. One disposition read per call, not one per gap, to stay inside NFR-GA1 (300 ms).
+  - [x] 2.4 `stale_interaction`: end the dismissal when `latestInteractionMs` is at or after the dismissal time minus `RECENCY_HALF_LIFE_DAYS` (AC2). Use the constant, never the per-call `staleness_days`.
+  - [x] 2.5 Relation evidence: a read-only `latestRelationWriteMs(entity_id, relation_types | 'any', direction)` on the disposition reader, over all relation rows including ended and soft-deleted ones, excluding `merged_from_%` sources, as `MAX(julianday(...))`. Built on a bare `IDatabaseAccess` so it works on the read-only MCP handle. Pin the per-type table from AC2 in a code comment.
+  - [x] 2.6 Ignore a stored disposition whose `gap_type` is no longer in the `GapType` union; clamp a disposition timestamp in the future (clock skew) to its `created_at`.
 
-- [ ] **Task 2b — Rollup `open` count** (AC: 8)
-  - [ ] 2b.1 Add the AC2 rule in SQL to 49.2's rollup repository (latest disposition per entity and `gap_type` with a window function over `json_extract(data, '$.properties.gap_type')`; relation evidence per type). Measure against 49.2's 500 ms / 2 s targets; if the `observations` scan is the cost, an index on `(entity_id, observation_type)` needs a migration, which is out of this story's scope, so raise it rather than add it.
+- [x] **Task 2b — Rollup `open` count** (AC: 8)
+  - [x] 2b.1 Extend `GapRollupRepository` with bulk reads (latest disposition per contact and `gap_type`; latest relation write per contact and relation type, including ended and soft-deleted rows, excluding `merged_from_%`), and apply the shared suppression function in `computeGapRollup`. Keep 49.2's 500 ms / 2 s budgets; if the `observations` scan is the cost, an index on `(entity_id, observation_type)` needs a migration, which is out of this story's scope, so raise it rather than add it.
 
-- [ ] **Task 3 — Merge inheritance** (AC: 6)
-  - [ ] 3.1 Implement the option chosen in Open Question 2, inside the merge transaction (`EntityMergeService.mergeEntities` and `mergeWithFieldSelections`), never as a post-commit side effect.
-  - [ ] 3.2 Make sure `undoMerge` leaves the survivor without inherited dispositions.
+- [x] **Task 3 — Merge inheritance** (AC: 6) — superseded by the read-through decision (Open Question 2, spec-49-4): nothing is written on merge, so 3.1 and 3.2 need no code; the reader follows `merge_history`.
+  - [x] ~~3.1 Implement the option chosen in Open Question 2, inside the merge transaction.~~ Superseded: read-through, so the reader resolves `merge_history` ancestry and nothing changes in `EntityMergeService`.
+  - [x] ~~3.2 Make sure `undoMerge` leaves the survivor without inherited dispositions.~~ Superseded: an undone merge (`is_undone = 1`) drops out of the ancestry, so the survivor stops inheriting and the restored loser keeps its own dispositions, with no undo code.
 
-- [ ] **Task 4 — Exclude `gap_disposition` from other features** (AC: 7)
-  - [ ] 4.1 `EntityQueryRepository.addObservationsFilter`: add `AND observation_type != 'gap_disposition'` to both the `EXISTS` and the `NOT EXISTS` subqueries.
-  - [ ] 4.2 `EntityLifecycleService` delete-impact counts (soft-delete path and `getCascadeImpact`): exclude `gap_disposition`. These feed `ContactDeleteDialog` and the MCP `deleteContact` tool's `observations_retained`.
-  - [ ] 4.3 Leave the global `storageStats` count unchanged (it measures storage, not features) and say so in the PR.
+- [x] **Task 4 — Exclude `gap_disposition` from other features** (AC: 7)
+  - [x] 4.1 `EntityQueryRepository.addObservationsFilter`: add `AND observation_type != 'gap_disposition'` to both the `EXISTS` and the `NOT EXISTS` subqueries.
+  - [x] 4.2 `EntityLifecycleService` delete-impact counts (soft-delete path and `getCascadeImpact`): exclude `gap_disposition`. These feed `ContactDeleteDialog` and the MCP `deleteContact` tool's `observations_retained`.
+  - [x] 4.3 Leave the global `storageStats` count unchanged (it measures storage, not features) and say so in the PR.
 
-- [ ] **Task 5 — IPC and panel** (AC: 9, 10)
-  - [ ] 5.1 Schema in `src/electron/validation/intelligenceSchemas.ts`; handler in `src/electron/handlers/migrated/intelligenceHandlers.ts` beside 49.3's `gap-analysis` channel, with the `kg:change` broadcast (same pattern as the existing broadcast in that file).
-  - [ ] 5.2 Typed client method in `src/renderer/src/ipc/operations/intelligenceOperations.ts` (and the preload surface in `src/main/preload/intelligence.ts` if 49.3 routed `gap-analysis` there), camelCase on the renderer side.
-  - [ ] 5.3 Controls on `ProfileGapsPanel` (dismiss, snooze window picker, undo), with i18n keys in `en.json` and `fr.json`, stable `gapType` React keys and `aria-live` deltas. The panel refreshes from `kg:change` rather than optimistic state alone.
+- [x] **Task 5 — IPC and panel** (AC: 9, 10)
+  - [x] 5.1 Schema in `src/electron/validation/intelligenceSchemas.ts`; handler in `src/electron/handlers/migrated/intelligenceHandlers.ts` beside 49.3's `gap-analysis` channel, with the `kg:change` broadcast (same pattern as the existing broadcast in that file).
+  - [x] 5.2 Typed client method in `src/renderer/src/ipc/operations/intelligenceOperations.ts` (and the preload surface in `src/main/preload/intelligence.ts` if 49.3 routed `gap-analysis` there), camelCase on the renderer side.
+  - [x] 5.3 Controls on `ProfileGapsPanel` (dismiss, snooze window picker, undo), with i18n keys in `en.json` and `fr.json`, stable `gapType` React keys and `aria-live` deltas. The panel refreshes from `kg:change` rather than optimistic state alone.
 
-- [ ] **Task 6 — Tests** (AC: all)
-  - [ ] 6.1 Unit (`tests/unit/services/kg/intelligence/gapDisposition.test.ts`): dismiss hides only that `gap_type`; snooze hides until `snooze_until` and reappears after (fake timers); snooze bounds 0, 1, 365, 366 and a non-integer; latest wins; `clear` restores; `include_dismissed` returns the raw list.
-  - [ ] 6.2 Resolution (AC5): dismiss `missing_email`, add an email, and the gap is absent; the observation is still in history.
-  - [ ] 6.3 Continuity (AC2), one case per row of the table: dismiss, resolve through the matching relation, regress, and the gap reappears; `works_at` ended by a properties update; a backfilled interaction dated before the dismissal ends a `stale_interaction` dismissal. **Negative cases, which must keep the dismissal:** an embedding write, a dedupe-key rewrite, a note or `participated_in` relation (for every type except `orphan` and `stale_interaction`), a no-op contact update, a merge-copied relation, and the disposition write itself. Pin the accepted deviation: a property added then cleared keeps the dismissal.
-  - [ ] 6.3b Orphan grouping (AC13) and AC12 (rejecting a dismissal of a gap that is not emitted; tie order; `clear` restoring a replaced snooze).
-  - [ ] 6.4 Real-SQLite integration: `ObservationRepository` round-trip (`properties.gap_type` and `snooze_until` survive the `data` folding); `has_observations` filter and delete-impact counts unchanged by a disposition (AC7).
-  - [ ] 6.5 Merge (AC6): the survivor inherits an active dismissal and an unexpired snooze; an expired snooze and a cleared dismissal are not inherited; undo leaves the survivor clean.
-  - [ ] 6.6 Parity (AC8): the same seeded base gives the same suppressed list through `GapAnalysisService` directly, the IPC handler, and the 49.2 rollup's `open` count. The MCP side joins this test when Story 32.8 lands.
-  - [ ] 6.7 Handler round-trip for `kg:intelligence:gap-disposition` (validation errors, non-Contact id, `kg:change` emitted); panel tests for the controls, i18n keys, keyboard access, `aria-live` deltas and the failed-write state.
+- [x] **Task 6 — Tests** (AC: all)
+  - [x] 6.1 Unit (`tests/unit/services/kg/intelligence/gapDisposition.test.ts`): dismiss hides only that `gap_type`; snooze hides until `snooze_until` and reappears after (fake timers); snooze bounds 0, 1, 365, 366 and a non-integer; latest wins; `clear` restores; `include_dismissed` returns the raw list.
+  - [x] 6.2 Resolution (AC5): dismiss `missing_email`, add an email, and the gap is absent; the observation is still in history.
+  - [x] 6.3 Continuity (AC2), one case per row of the table: dismiss, resolve through the matching relation, regress, and the gap reappears; `works_at` ended by a properties update; a backfilled interaction dated before the dismissal ends a `stale_interaction` dismissal. **Negative cases, which must keep the dismissal:** an embedding write, a dedupe-key rewrite, a note or `participated_in` relation (for every type except `orphan` and `stale_interaction`), a no-op contact update, a merge-copied relation, and the disposition write itself. Pin the accepted deviation: a property added then cleared keeps the dismissal.
+  - [x] 6.3b Orphan grouping (AC13) and AC12 (rejecting a dismissal of a gap that is not emitted; tie order; `clear` restoring a replaced snooze).
+  - [x] 6.4 Real-SQLite integration: `ObservationRepository` round-trip (`properties.gap_type` and `snooze_until` survive the `data` folding); `has_observations` filter and delete-impact counts unchanged by a disposition (AC7).
+  - [x] 6.5 Merge (AC6, read-through): the survivor inherits an active dismissal and an unexpired snooze through a chain (A into B into C); an expired snooze and a cleared dismissal are not inherited; an undone merge contributes nothing; the survivor's own disposition outranks an inherited one at equal time; a relation a real merge transfers is not evidence.
+  - [x] 6.6 Parity (AC8): the same seeded base gives the same suppressed list through `GapAnalysisService` directly, the IPC handler, and the 49.2 rollup's `open` count. The MCP side shipped with Story 32.8 (2026-10-16) as `tests/integration/mcp/mcp-gap-analysis.test.ts`: a `missing_phone` dismissed through `recordGapDisposition` is hidden from per-contact `gap-analysis` and from the rollup's `open`, while `total` still counts it.
+  - [x] 6.7 Handler round-trip for `kg:intelligence:gap-disposition` (validation errors, non-Contact id, `kg:change` emitted); panel tests for the controls, i18n keys, keyboard access, `aria-live` deltas and the failed-write state.
 
 ## Dev Notes
 
@@ -174,20 +174,60 @@ Files to update:
 ## Open Questions (resolve before implementation starts)
 
 1. ~~How is "absent at a recompute" established?~~ **Decided 2026-10-15: option D** (AC2, Dev Notes). Rejected: A (`updated_at` proxy — background writers end dismissals), B (write-time hooks in every writer including MCP `updateContact` — exact but touches every write path), C (needs per-field history that does not exist before Epic 40).
-2. **How do dispositions follow a merge?** Options:
-   - **A. Copy on merge.** Inside the merge transaction, append copies of the still-applicable dispositions to the survivor with `inherited_from: <loser id>`. Undo must then append `clear` dispositions for the copies (observations are immutable), adding work in `executeUndoMerge`.
-   - **B. Read-through.** The `GapDispositionReader` also reads dispositions of entities merged into the survivor (from `merge_history.source_entity_ids` for merges not undone). No write on merge, and undo is automatic, but every read costs one more lookup and the rollup SQL needs the same join.
-   - Recommendation: B, because undo stays correct for free and nothing new is written into an immutable store. Under B, resolve merge ancestry transitively (A into B into C) over `merge_history` rows not undone, with a recursive CTE, in both the reader and the rollup; rank the survivor's own dispositions above inherited ones at an equal timestamp. Under A, copies must be stamped after the last survivor write in the merge transaction, and undo clears only types whose latest survivor disposition is still the inherited copy. Either way, AC2's exclusion of `merged_from_%` relations is what keeps an inherited dismissal alive after the merge.
-3. ~~Rollup parity~~ **Decided: this story owns the rollup's `open` SQL** (AC8, Task 2b). 49.2 ships `open == total`.
+2. ~~How do dispositions follow a merge?~~ **Decided 2026-10-16 (Olivier): read-through (option B).** The `GapDispositionReader` also reads the dispositions of every contact merged into the survivor, resolving merge ancestry transitively (A into B into C) over `merge_history` rows not undone, in both the per-contact reader and the rollup's bulk read. Nothing is written on merge, and undoing a merge restores the loser's own dispositions for free. At an equal timestamp the survivor's own disposition ranks above an inherited one. AC2's exclusion of `merged_from_%` relations is what keeps an inherited dismissal alive after the merge. Rejected: copying on merge (undo must append compensating `clear` entries) and dropping inheritance.
+3. ~~Rollup parity~~ **Decided: this story owns the rollup's `open` count** (AC8, Task 2b), applied in `computeGapRollup` over bulk reads. 49.2 ships `open == total`.
 
 ## Dev Agent Record
 
 ### Agent Model Used
 
-(populate when implementing)
+Claude Opus 5.5 (bmad-build, spec `spec-49-4-dismiss-snooze-gaps.md`)
 
 ### Debug Log References
 
+- `SKIP_REBUILD=true npx vitest run tests/integration/kg/gapDisposition.test.ts` — 42 passed. Three seeded mutations (merge-copy filter removed, own/inherited tie order swapped, `has_observations` exclusion removed) each turned one test red.
+
 ### Completion Notes List
 
+- Suppression is one TypeScript function, `applyGapSuppression` (`gapDisposition.ts`), fed by `readDispositionContexts` over a `GapDispositionReader` (three queries: dispositions, merge ancestry, relation-write evidence). `analyze` calls it per contact; `computeGapRollup` calls it per contact over one bulk read, so `open` adds three queries in total.
+- Merges are read-through: a recursive CTE over `merge_history` (`is_undone = 0`, `json_valid`) gives each survivor its losers transitively. No write on merge; undoing a merge needs no code. At an equal `observed_at`, a contact's own disposition outranks an inherited one, then `rowid`.
+- `clear` carries `reverts_id`, computed server-side as the disposition in force (own or inherited), so the IPC payload stays `{ entity_id, gap_type, action, snooze_days?, reason? }`.
+- Continuity evidence (AC2) reads relation `created_at` / `updated_at` / `deleted_at` through `julianday`, including ended and soft-deleted rows, excluding `merged_from_%` and any write within 60 s of a non-undone merge into the contact (the live merge re-creates relations through plain `createRelation`). LinkedIn profiles use the same test as `gapPresence`. A `clear` must target an active disposition.
+- `gapAnalysis` gained `include_dismissed` on the IPC schema too: the panel asks for the raw list so it can say "No open gaps" with a hidden count instead of "Profile is complete" when every gap is dismissed or snoozed. The live region names the disposition (dismissed / snoozed / shown again) and announces an orphan change as one change.
+- `GAP_ORDER` and `toMs` moved to a leaf `gapPrimitives.ts` (re-exported from `GapAnalysisService`) to keep the new module out of an import cycle.
+- `storageStats` still counts every observation (it measures storage); only `has_observations` and the two delete-impact counts exclude `gap_disposition`.
+- Channel name is `kg:intelligence:gapDisposition` (camelCase like its siblings), as the spec decided over AC9's kebab spelling.
+
 ### File List
+
+- src/repositories/ObservationRepository.ts
+- src/repositories/GapDispositionRepository.ts (new)
+- src/repositories/RepositoryManager.ts
+- src/repositories/index.ts
+- src/repositories/entity/EntityQueryRepository.ts
+- src/services/kg/crud/EntityLifecycleService.ts
+- src/services/kg/IntelligenceService.types.ts
+- src/services/kg/IntelligenceServiceFacade.ts
+- src/services/kg/intelligence/gapPrimitives.ts (new)
+- src/services/kg/intelligence/gapDisposition.ts (new)
+- src/services/kg/intelligence/GapDispositionRecorder.ts (new)
+- src/services/kg/intelligence/GapAnalysisService.ts
+- src/services/kg/intelligence/gapRollup.ts
+- src/services/kg/intelligence/InsightsService.ts
+- src/electron/validation/intelligenceSchemas.ts
+- src/electron/handlers/migrated/intelligenceHandlers.ts
+- src/main/preload/intelligence.ts
+- src/renderer/src/ipc/operations/intelligenceOperations.ts
+- src/renderer/src/types/kg-api-domains.d.ts
+- src/renderer/src/components/ContactIntelligence/ProfileGapsPanel.tsx
+- src/renderer/src/components/ContactIntelligence/ProfileGapItem.tsx
+- src/renderer/src/components/ContactIntelligence/ProfileGapDispositionControls.tsx (new)
+- src/renderer/src/components/ContactIntelligence/GapDispositionNotice.tsx (new)
+- src/renderer/src/components/ContactIntelligence/hooks/useProfileGaps.ts
+- src/renderer/src/components/ContactIntelligence/hooks/useGapDispositions.ts (new)
+- src/renderer/src/i18n/locales/en.json, fr.json
+- tests/integration/kg/gapDisposition.test.ts (new)
+- tests/unit/services/kg/intelligence/gapDisposition.test.ts (new)
+- tests/unit/repositories/GapDispositionRepository.test.ts (new)
+- tests/unit/components/ContactIntelligence/ProfileGapsPanel.dispositions.test.tsx (new)
+- tests/unit/repositories/ObservationRepository.test.ts, tests/unit/components/ContactIntelligence/useProfileGaps.test.ts, ProfileGapsPanel.test.tsx, tests/unit/handlers/intelligenceHandlers.test.ts, tests/unit/services/kg/intelligence/GapAnalysisService.test.ts, tests/unit/services/kg/IntelligenceService.test.ts, tests/unit/pages/ContactDetail.test.tsx, tests/helpers/gapRollupTestDb.ts, tests/unit/architecture/**snapshots**/ipc-contract-integrity.test.ts.snap

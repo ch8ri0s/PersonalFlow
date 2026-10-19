@@ -203,8 +203,11 @@ function buildRemoteState(args: {
   // (AC4/AC5), the connector's stream is an AUTHORITATIVE full listing: a
   // previously-synced ident the fresh enumeration does not reassert is
   // GONE, not merely unreported -- guarded mark-and-sweep (only idents this
-  // source's base snapshot claims to own are ever swept). Outside a resync,
-  // absence of an event means "no change" and the remote side mirrors base.
+  // source's base snapshot claims to own are ever swept). If this marks EVERY
+  // remote ident gone, SyncEngine.checkStorageEmpty aborts the run before
+  // any of it applies, unless the connector confirms the emptiness (DW-46).
+  // Outside a resync, absence of an event means "no change" and the remote
+  // side mirrors base.
   if (isFullResync && basePresentRemote) {
     return {
       present: false,

@@ -696,11 +696,6 @@
       "count": 1
     }
   },
-  "src/services/kg/UserService.ts": {
-    "@typescript-eslint/prefer-readonly": {
-      "count": 2
-    }
-  },
   "src/services/kg/ValidationService.ts": {
     "@typescript-eslint/no-redundant-type-constituents": {
       "count": 1

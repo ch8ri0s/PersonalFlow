@@ -5,6 +5,7 @@
  * Backend convention: snake_case for database operations
  */
 
+import type { FieldUpdateSource } from './fieldUpdate.types';
 import type { Relation } from '../../services/kg/RelationshipService.types';
 
 export type EntityType =
@@ -120,6 +121,8 @@ export interface UpdateEntityOptions {
   data?: EntityUpdateData;
   confidence?: number;
   userId?: string;
+  /** Recorded on `field_update` observations (Story 40.2; default 'system'). */
+  source?: FieldUpdateSource;
 }
 
 export interface EntityQueryFilter {
@@ -151,6 +154,16 @@ export interface EntityQueryFilter {
    * (row still current) match, mirroring the company detail Contacts tab.
    */
   company_id?: string;
+  /**
+   * DW-180 / #788: fail-closed mode for {@link properties}. By default a
+   * `properties` key outside the builder's `ALLOWED_JSON_PATHS` is dropped
+   * with a warning, which WIDENS the result set. When true, such a key makes
+   * the query fail (`success: false`) instead. Set it on destructive and
+   * count-before-delete callers, where a widened match would erase or count
+   * the wrong rows. Applies to both `buildEntityQuery` and `countEntities`,
+   * since both build the WHERE clause from this filter.
+   */
+  strict_properties?: boolean;
 }
 
 export interface EntityQueryOptions {
@@ -187,7 +200,8 @@ export interface ContactListOptions {
   has_email?: boolean;
   has_phone?: boolean;
   tag?: string;
-  order_by?: 'name' | 'company' | 'last_interaction' | 'created_at';
+  order_by?:
+    'name' | 'company' | 'last_interaction' | 'strength' | 'created_at';
   order_direction?: 'ASC' | 'DESC';
   limit?: number;
   offset?: number;

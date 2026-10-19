@@ -1,0 +1,54 @@
+slice: 1-reconnect-ui
+source: _bmad-output/implementation-artifacts/1-reconnect-ui/frame.md
+source_class: non-confidential
+checked: 2026-10-18
+facts:
+  - id: AC-001
+    statement: 'useReconnectSuggestions calls relationshipClient.getEngagementSuggestions and returns suggestions, loading, error (error never an empty list)'
+    verification: unit test (tests/unit/hooks/domain/useReconnectSuggestions.test.ts)
+    source_ref: 'frame.md#Outcome'
+    status: green
+    proof: 'tests green locally 2026-10-18'
+  - id: AC-002
+    statement: 'ReconnectSuggestionsList renders each suggestion with localized title/description (keys + params), urgency as text, first recommended action label, and keyed by suggestion.id'
+    verification: component test with real en.json
+    source_ref: 'frame.md#Outcome'
+    status: green
+    proof: 'tests green locally 2026-10-18'
+  - id: AC-003
+    statement: 'Row is a keyboard-focusable button with aria-label that navigates to /contacts/:id'
+    verification: component test (axe-style role/name assertions)
+    source_ref: 'frame.md#No-gos'
+    status: green
+    proof: 'tests green locally 2026-10-18'
+  - id: AC-004
+    statement: 'Loading, error and empty states are distinct; error is not rendered as empty'
+    verification: component test
+    source_ref: 'frame.md#No-gos'
+    status: green
+    proof: 'tests green locally 2026-10-18'
+  - id: AC-005
+    statement: "ReCheckQueue has a third tab 'reconnect' selectable via ?tab=reconnect; other tabs keep their URL behaviour"
+    verification: component test (tests/unit/renderer/components/ReCheckQueue.test.tsx)
+    source_ref: 'frame.md#Outcome'
+    status: green
+    proof: 'tests green locally 2026-10-18'
+  - id: AC-006
+    statement: 'en.json and fr.json carry identical new recheckQueue keys'
+    verification: unit test
+    source_ref: 'frame.md#No-gos'
+    status: green
+    proof: 'tests green locally 2026-10-18'
+  - id: AC-007
+    statement: 'The relationship: preload exception is not widened'
+    verification: existing allowlist/securityConfig tests green, no diff to those files
+    source_ref: 'frame.md#No-gos'
+    status: green
+    proof: 'tests green locally 2026-10-18'
+commentary:
+  - statement: 'Dashboard teaser later'
+    rewrite: null
+deleted: []
+red_flags:
+  - rule: missing-audit-claim
+    note: 'Read-only UI slice; no audit-trail surface. Accepted.'

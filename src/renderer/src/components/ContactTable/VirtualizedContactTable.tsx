@@ -15,6 +15,7 @@ import { BulkAddTagsDialog, TagOperation } from './BulkAddTagsDialog';
 import { BulkRemoveTagsDialog } from './BulkRemoveTagsDialog';
 import { BulkExportDialog, ExportFormat } from './BulkExportDialog';
 import { useContactBulkOperations } from '../../hooks/domain/useContactBulkOperations';
+import { useStrengthMap } from '../../hooks/domain/useRelationshipStrength';
 import { useTranslation, useToast, useDisplayDensity } from '../../hooks';
 import {
   ROW_HEIGHT_AVATAR_COMFORTABLE,
@@ -30,6 +31,8 @@ import { useUIStore } from '../../stores/uiStore';
 import { TagService } from '../../services/domain/TagService';
 import { LoadingSpinner } from '../LoadingSpinner';
 import { contactClient } from '../../ipc/clients';
+import type { DataTableColumnDef } from '../../ui/VirtualizedDataTable/tableFeatures';
+import { withRecordColumns } from '../records/useRecordColumns';
 
 interface VirtualizedContactTableProps {
   contacts: Contact[];
@@ -63,6 +66,8 @@ interface VirtualizedContactTableProps {
   ) => void;
   /** Callback when the set of selected contact IDs changes */
   onSelectedIdsChange?: (ids: string[]) => void;
+  /** Custom-field columns (typed records), placed before row actions */
+  extraColumns?: DataTableColumnDef<Contact>[];
 }
 
 export const VirtualizedContactTable: React.FC<
@@ -83,6 +88,7 @@ export const VirtualizedContactTable: React.FC<
   onServerPaginationChange,
   onSortChange,
   onSelectedIdsChange,
+  extraColumns,
 }) => {
   const navigate = useNavigate();
   const { t, tContacts } = useTranslation();
@@ -426,8 +432,11 @@ export const VirtualizedContactTable: React.FC<
     [switchToGraph, setGraphViewMode, setGraphCenterEntity, toast, tContacts]
   );
 
+  // Story 11.2: stored relationship scores for the visible page
+  const strengthByContactId = useStrengthMap(contacts.map((c) => c.id));
+
   // Get column definitions from hook
-  const columns = useContactTableColumns({
+  const baseColumns = useContactTableColumns({
     navigate,
     onEditContact,
     onEnhanceContact,
@@ -436,7 +445,12 @@ export const VirtualizedContactTable: React.FC<
     trackContactAction: analytics.trackContactAction,
     onTagClick: handleTagClick,
     highlightMap,
+    strengthByContactId,
   });
+  const columns = useMemo(
+    () => withRecordColumns(baseColumns, extraColumns),
+    [baseColumns, extraColumns]
+  );
 
   if (isLoading) {
     return (

@@ -40,7 +40,8 @@ import {
   buildFieldUpdateData,
   overlayFieldSelections,
 } from './merge/mergeFieldSelectionProperties';
-import { reassignDuplicateSourceRecords } from './merge/reassignSourceRecords';
+import { deleteMergedDuplicates } from './merge/deleteMergedDuplicates';
+import { rehomeDuplicates } from './merge/carryOverAttributeValues';
 import type {
   EntityServiceLike,
   RelationshipServiceLike,
@@ -133,36 +134,6 @@ export class EntityMergeService extends BaseService {
   }
 
   /**
-   * Delete duplicate entities after merge
-   */
-  private async deleteDuplicateEntities(
-    duplicates: Entity[],
-    primaryId: string
-  ): Promise<{ deleted: string[]; warnings: string[] }> {
-    const deleted: string[] = [];
-    const warnings: string[] = [];
-
-    for (const duplicate of duplicates) {
-      reassignDuplicateSourceRecords(
-        this.db as IDatabaseAccess,
-        duplicate.id,
-        primaryId
-      );
-      const deleteResult = await this.entityService.deleteEntity(duplicate.id);
-      // Throw so the merge rolls back instead of committing a live "duplicate"
-      if (!deleteResult.success) {
-        throw new DatabaseError(
-          `Failed to delete duplicate ${duplicate.id} during merge`,
-          { duplicateEntityId: duplicate.id, error: deleteResult.error }
-        );
-      }
-      deleted.push(duplicate.id);
-    }
-
-    return { deleted, warnings };
-  }
-
-  /**
    * Merge multiple entities into a primary entity
    */
   async mergeEntities(
@@ -206,11 +177,21 @@ export class EntityMergeService extends BaseService {
               user_id,
             });
 
+          // Re-home the losers' interactions (and copy custom values, ADR-0047)
+          // BEFORE snapshotting so each loser snapshot records the moved rows.
+          const movedInteractionIds = rehomeDuplicates(
+            this.db as IDatabaseAccess,
+            duplicates.map((duplicate) => duplicate.id),
+            primary_entity_id,
+            mergeHistoryId
+          );
+
           // Create pre-merge snapshots
           await this.snapshotService.createMergeSnapshots(
             primary,
             duplicates,
-            mergeHistoryId
+            mergeHistoryId,
+            movedInteractionIds
           );
 
           // Merge properties based on strategy
@@ -268,10 +249,12 @@ export class EntityMergeService extends BaseService {
           }
 
           // Soft delete duplicate entities
-          const deleteResults = await this.deleteDuplicateEntities(
+          const deleteResults = await deleteMergedDuplicates({
+            db: this.db as IDatabaseAccess,
+            entityService: this.entityService,
             duplicates,
-            primary_entity_id
-          );
+            primaryId: primary_entity_id,
+          });
           pinReassignedSourceConflicts(
             this.db as IDatabaseAccess,
             primary_entity_id,
@@ -539,10 +522,20 @@ export class EntityMergeService extends BaseService {
             merge_strategy: 'manual',
           });
 
+          // Same ordering as mergeEntities: re-home interactions first so
+          // the loser snapshots can record the moved row ids.
+          const movedInteractionIds = rehomeDuplicates(
+            this.db as IDatabaseAccess,
+            duplicates.map((duplicate) => duplicate.id),
+            representative_entity_id,
+            mergeHistoryId
+          );
+
           await this.snapshotService.createMergeSnapshots(
             representative,
             duplicates,
-            mergeHistoryId
+            mergeHistoryId,
+            movedInteractionIds
           );
 
           const updateResult = await this.entityService.updateEntity({
@@ -573,10 +566,12 @@ export class EntityMergeService extends BaseService {
               field_selections.selected_meeting_ids ?? []
             );
           const deletedRelationCount = relationResult.data?.deleted_count || 0;
-          const { deleted } = await this.deleteDuplicateEntities(
+          const { deleted } = await deleteMergedDuplicates({
+            db: this.db as IDatabaseAccess,
+            entityService: this.entityService,
             duplicates,
-            representative_entity_id
-          );
+            primaryId: representative_entity_id,
+          });
           pinReassignedSourceConflicts(
             this.db as IDatabaseAccess,
             representative_entity_id,

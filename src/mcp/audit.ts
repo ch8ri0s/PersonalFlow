@@ -95,6 +95,7 @@ export const MCP_TOOL_CATEGORIES: ReadonlyMap<string, ToolCategory> = new Map<
     // maintenance.plugin.ts
     'find-duplicates': 'read',
     'crm-summary': 'read',
+    'gap-analysis': 'read',
     // relationships.plugin.ts
     'get-network': 'read',
     'link-contacts': 'write',

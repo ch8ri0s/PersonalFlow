@@ -1,7 +1,7 @@
 ---
 epicNumber: 65
 title: 'macOS Extensions — App Intents + Spotlight Integration'
-status: 'in-progress'
+status: 'done'
 statusVerifiedAt: '2026-09-02'
 statusEvidence: 'Stories 65.1-65.7 all have implementation commits (65.1 e86fc0c53, 65.2 b566a10d2, 65.3 ec734da93, 65.4 d8d3ee4ad, 65.5 cf01db3e8 + a4c9c4333, 65.6/65.7 a95990466 + 849bc1065 + 367d0c630). Only Phase 1 is merged to dev (bd7e479fc, PR #825); Phase 2 (test coverage, App Store prep) and Phase 3 (socket bridge, privacy manifest, team-ID app-group resolution) remain on branch feature/epic-65-app-intents. Open blocker recorded in 34d8f4b59: Spotlight discovery.'
 stepsCompleted:

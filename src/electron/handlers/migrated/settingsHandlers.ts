@@ -39,6 +39,49 @@ function isSingleSettingUpdate(
   );
 }
 
+/** MCP consent keys that must leave an audit trail (Story 32.6 / 69.9). */
+const MCP_CONSENT_KEYS = [
+  'mcp_enabled',
+  'mcp_allow_read',
+  'mcp_allow_write',
+  'mcp_allow_delete',
+] as const;
+
+function isMcpConsentKey(key: string): boolean {
+  return (MCP_CONSENT_KEYS as readonly string[]).includes(key);
+}
+
+/**
+ * Write a consent_change audit row for an MCP setting. Returns the entry id
+ * on success, or null when the audit write fails (setting change still stands).
+ * Story 69.9: handler must surface audit_entry_id without claiming one on failure.
+ */
+async function auditMcpConsentChange(
+  key: string,
+  value: unknown
+): Promise<string | null> {
+  try {
+    const auditService = getSharedAuditLogService()();
+    const description = `MCP consent setting "${key}" ${value ? 'enabled' : 'disabled'} by user`;
+    const auditResult = await auditService.logEvent(
+      'consent_change',
+      description,
+      {
+        integration: 'mcp',
+        processed_locally: true,
+      }
+    );
+    if (auditResult.success && auditResult.data?.id) {
+      return auditResult.data.id;
+    }
+    logger.warn('MCP consent audit entry missing id', { key });
+    return null;
+  } catch (auditError) {
+    logger.warn('Failed to log MCP consent audit entry', { auditError, key });
+    return null;
+  }
+}
+
 async function exportEncryptedDatabase(
   services: SettingsHandlerServices
 ): Promise<{ success: boolean; data?: { path: string }; error?: string }> {
@@ -137,33 +180,29 @@ export function registerSettingsHandlers(
           };
         }
 
-        // Audit log for MCP consent changes (Story 32.6)
-        const MCP_CONSENT_KEYS = [
-          'mcp_enabled',
-          'mcp_allow_read',
-          'mcp_allow_write',
-          'mcp_allow_delete',
-        ];
-        if (MCP_CONSENT_KEYS.includes(params.key)) {
-          try {
-            const auditService = getSharedAuditLogService()();
-            const description = `MCP consent setting "${params.key}" ${params.value ? 'enabled' : 'disabled'} by user`;
-            await auditService.logEvent('consent_change', description, {
-              integration: 'mcp',
-              processed_locally: true,
-            });
-          } catch (auditError) {
-            logger.warn('Failed to log MCP consent audit entry', {
-              auditError,
-            });
-          }
+        if (!result.success || !isMcpConsentKey(params.key)) {
+          return result;
         }
 
-        return result;
+        // Story 69.9: always return { setting, audit_entry_id } for mcp_* keys
+        // so the panel can name/link the entry or admit the audit failed.
+        const auditEntryId = await auditMcpConsentChange(
+          params.key,
+          params.value
+        );
+        return {
+          success: true,
+          data: {
+            setting: result.data,
+            audit_entry_id: auditEntryId,
+          },
+        };
       } else {
         // Bulk update - params is an object with multiple settings
+        const bulkParams = params as Record<string, unknown>;
+        const mcpKeys = Object.keys(bulkParams).filter(isMcpConsentKey);
         logger.debug('Settings update (bulk)', {
-          keys: Object.keys(params as Record<string, unknown>),
+          keys: Object.keys(bulkParams),
         });
         const result = await services.kgSettingsService?.updateSettings(params);
         if (!result) {
@@ -173,7 +212,26 @@ export function registerSettingsHandlers(
             code: 'SERVICE_UNAVAILABLE' as const,
           };
         }
-        return result;
+
+        if (!result.success || mcpKeys.length === 0) {
+          return result;
+        }
+
+        // Story 69.9: bulk path audits mcp_* keys the same way as single updates
+        const auditEntryIds: Record<string, string | null> = {};
+        for (const key of mcpKeys) {
+          auditEntryIds[key] = await auditMcpConsentChange(
+            key,
+            bulkParams[key]
+          );
+        }
+        return {
+          success: true,
+          data: {
+            settings: result.data,
+            audit_entry_ids: auditEntryIds,
+          },
+        };
       }
     },
   });

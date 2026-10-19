@@ -38,6 +38,11 @@ import type {
   InsightGeneration,
   GapSignal,
   GapAnalysisOptions,
+  GapRollup,
+  GapReviewOptions,
+  GapReviewPage,
+  GapDispositionRecord,
+  RecordGapDispositionOptions,
 } from './IntelligenceService.types';
 import type { AIStatus } from '../ai/types';
 import type { LLMProviderRegistry } from '../ai/LLMProviderRegistry';
@@ -431,6 +436,34 @@ export class IntelligenceServiceFacade extends BaseService {
     options?: GapAnalysisOptions
   ): Promise<ServiceResult<GapSignal[]>> {
     return this.insightsService.gapAnalysis(entity_id, options);
+  }
+
+  /**
+   * Graph-wide count of contacts per gap type (Epic 49, Story 49.2)
+   * Delegates to: InsightsService
+   */
+  async gapRollup(): Promise<ServiceResult<GapRollup>> {
+    return this.insightsService.gapRollup();
+  }
+
+  /**
+   * One page of the prioritized "What to Fix" list (Epic 49, Story 49.5)
+   * Delegates to: InsightsService
+   */
+  async gapReview(
+    options?: GapReviewOptions
+  ): Promise<ServiceResult<GapReviewPage>> {
+    return this.insightsService.gapReview(options);
+  }
+
+  /**
+   * Dismiss, snooze or clear a contact's gap (Epic 49, Story 49.4)
+   * Delegates to: InsightsService → GapDispositionRecorder
+   */
+  async recordGapDisposition(
+    options: RecordGapDispositionOptions
+  ): Promise<ServiceResult<GapDispositionRecord>> {
+    return this.insightsService.recordGapDisposition(options);
   }
 
   /**

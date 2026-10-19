@@ -40,6 +40,14 @@ export interface ContactSnapshot {
 
   // TTL for automatic cleanup
   expires_at: string | null;
+
+  /**
+   * Merge loser snapshots only: ids of the `contact_interactions` rows the
+   * merge re-homed from this entity onto the survivor, so undo can move
+   * exactly those back. Absent on snapshots written before DW-55/DW-59 and
+   * whenever nothing moved — undo treats absence as "nothing to move back".
+   */
+  moved_interaction_ids?: string[];
 }
 
 /**
@@ -54,6 +62,60 @@ export interface CreateContactSnapshotData {
   snapshot_reason?: 'pre_merge' | 'pre_update' | 'manual';
   merge_history_id?: string | null;
   expires_at?: string | null;
+  /** See {@link ContactSnapshot.moved_interaction_ids}. */
+  moved_interaction_ids?: string[];
+}
+
+/**
+ * `contact_snapshots` has no column for merge-moved interaction ids, and a
+ * schema change would also break every hand-written test schema of this
+ * table. The ids ride inside the `snapshot_relationships` JSON under this
+ * reserved key instead — written on create, stripped on read — so no
+ * consumer of `snapshot_relationships` (relation restore/revert, which
+ * treat every key as a relation type) ever sees it.
+ */
+export const MOVED_INTERACTION_IDS_KEY = '__moved_interaction_ids';
+
+/** Serialize relationships plus the reserved moved-interaction-ids key. */
+export function serializeSnapshotRelationships(
+  data: Pick<
+    CreateContactSnapshotData,
+    'snapshot_relationships' | 'moved_interaction_ids'
+  >
+): string | null {
+  const moved = data.moved_interaction_ids ?? [];
+  if (moved.length === 0) {
+    return data.snapshot_relationships
+      ? JSON.stringify(data.snapshot_relationships)
+      : null;
+  }
+  return JSON.stringify({
+    ...data.snapshot_relationships,
+    [MOVED_INTERACTION_IDS_KEY]: moved,
+  });
+}
+
+/**
+ * Inverse of {@link serializeSnapshotRelationships}: split the stored JSON
+ * back into the relation groups and the moved interaction ids.
+ */
+export function parseSnapshotRelationships(raw: string | null | undefined): {
+  snapshot_relationships: Record<string, any[]> | null;
+  moved_interaction_ids?: string[];
+} {
+  if (!raw) return { snapshot_relationships: null };
+  const parsed = JSON.parse(raw) as Record<string, any[]> | null;
+  if (!parsed || !Object.hasOwn(parsed, MOVED_INTERACTION_IDS_KEY)) {
+    return { snapshot_relationships: parsed };
+  }
+  const { [MOVED_INTERACTION_IDS_KEY]: moved, ...relationships } = parsed;
+  const ids = Array.isArray(moved)
+    ? moved.filter((id): id is string => typeof id === 'string')
+    : [];
+  return {
+    snapshot_relationships: relationships,
+    ...(ids.length > 0 ? { moved_interaction_ids: ids } : {}),
+  };
 }
 
 /**
@@ -92,9 +154,7 @@ export class ContactSnapshotRepository extends BaseRepository<
       entity_id: row.entity_id,
       entity_type: row.entity_type,
       snapshot_data: JSON.parse(row.snapshot_data || '{}'),
-      snapshot_relationships: row.snapshot_relationships
-        ? JSON.parse(row.snapshot_relationships)
-        : null,
+      ...parseSnapshotRelationships(row.snapshot_relationships),
       created_at: row.created_at,
       snapshot_reason: row.snapshot_reason,
       merge_history_id: row.merge_history_id,
@@ -325,9 +385,7 @@ export class ContactSnapshotRepository extends BaseRepository<
         data.entity_id,
         data.entity_type,
         JSON.stringify(data.snapshot_data),
-        data.snapshot_relationships
-          ? JSON.stringify(data.snapshot_relationships)
-          : null,
+        serializeSnapshotRelationships(data),
         data.snapshot_reason || 'pre_merge',
         data.merge_history_id || null,
         data.expires_at || null,
@@ -370,9 +428,7 @@ export class ContactSnapshotRepository extends BaseRepository<
           item.entity_id,
           item.entity_type,
           JSON.stringify(item.snapshot_data),
-          item.snapshot_relationships
-            ? JSON.stringify(item.snapshot_relationships)
-            : null,
+          serializeSnapshotRelationships(item),
           item.snapshot_reason || 'pre_merge',
           item.merge_history_id || null,
           item.expires_at || null,

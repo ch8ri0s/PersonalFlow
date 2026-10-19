@@ -3,8 +3,8 @@
  * Contact detail page shell. Data lives in useContactDetailPageData;
  * chrome lives in ContactDetailLoadedView.
  */
-import React, { useState, useEffect, useCallback } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import React, { useState, useEffect, useCallback, useReducer } from 'react';
+import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import {
   useEntityNavigation,
@@ -24,13 +24,24 @@ import { buildContactDisplayName } from '../components/ContactDetail/contactDisp
 import { UNDO_WINDOW_MS } from '../hooks/domain/useContactDelete';
 import { useContactDetailPageData } from '../hooks/domain/useContactDetailPageData';
 import { useContactDetailNameEdit } from '../hooks/domain/useContactDetailNameEdit';
+import { useProfileGapHost } from '../components/ContactDetail/useProfileGapHost';
 
 const ContactDetail: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const { t } = useTranslation();
   const toast = useToast();
-  const [activeTab, setActiveTab] = useState('information');
+  // Story 49.5: the "What to Fix" stale_interaction action deep-links to the
+  // Notes tab with `?tab=notes`.
+  const [searchParams] = useSearchParams();
+  const [activeTab, setActiveTab] = useState(() =>
+    searchParams.get('tab') === 'notes' ? 'notes' : 'information'
+  );
+  // The page stays mounted across contacts, so apply the deep link on every
+  // navigation, not only the first.
+  useEffect(() => {
+    if (searchParams.get('tab') === 'notes') setActiveTab('notes');
+  }, [id, searchParams]);
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [isAddTagDialogOpen, setIsAddTagDialogOpen] = useState(false);
 
@@ -45,6 +56,21 @@ const ContactDetail: React.FC = () => {
     error,
     refetchContactDetails,
   } = useContactDetailPageData(id);
+
+  // Story 49.3: relation and note writes do not broadcast kg:change for the
+  // contact, so every completed write the page knows about also bumps the
+  // Profile Gaps panel's refresh key.
+  const [gapRefreshKey, bumpGapRefreshKey] = useReducer(
+    (n: number) => n + 1,
+    0
+  );
+  const refreshContactAndGaps = useCallback(async () => {
+    try {
+      await refetchContactDetails();
+    } finally {
+      bumpGapRefreshKey();
+    }
+  }, [refetchContactDetails]);
 
   const getDisplayName = (c: typeof contact) =>
     c ? buildContactDisplayName(c, t) : '';
@@ -100,7 +126,19 @@ const ContactDetail: React.FC = () => {
 
   const notesApi = useEntityNotes({
     entityId: id,
-    onInteractionChanged: refetchContactDetails,
+    onInteractionChanged: refreshContactAndGaps,
+  });
+
+  const openEditModal = useCallback(() => setIsEditModalOpen(true), []);
+  const gapHost = useProfileGapHost({
+    refreshKey: gapRefreshKey,
+    onActionCompleted: bumpGapRefreshKey,
+    setActiveTab,
+    openNoteDialog: notesApi.openNoteDialog,
+    openEditModal,
+    jobTitle: contact?.jobTitle || contact?.position || '',
+    isLoadingNotes: notesApi.isLoadingNotes,
+    refreshAfterLink: refreshContactAndGaps,
   });
 
   const { updateField, canUndo, undo, clearUndoStack } = useContactInlineEdit({
@@ -199,13 +237,23 @@ const ContactDetail: React.FC = () => {
           isAddTagDialogOpen,
           setIsAddTagDialogOpen,
           isEditModalOpen,
-          setIsEditModalOpen,
+          setIsEditModalOpen: (open: boolean) => {
+            setIsEditModalOpen(open);
+            if (!open) gapHost.clearEditFocusField();
+          },
+          editFocusField: gapHost.editFocusField,
+          isLinkCompanyDialogOpen: gapHost.isLinkCompanyDialogOpen,
+          setIsLinkCompanyDialogOpen: gapHost.setIsLinkCompanyDialogOpen,
+          profileGapActions: gapHost.profileGapActions,
+          onDialogCloseAutoFocus: gapHost.handleDialogCloseAutoFocus,
+          onCompanyLinked: gapHost.handleCompanyLinked,
+          onNoteDialogCloseAutoFocus: gapHost.handleNoteDialogCloseAutoFocus,
           onBack: handleBack,
           onEdit: handleEdit,
           onAddTag: () => setIsAddTagDialogOpen(true),
           onNameSave: handleNameSave,
           onJobTitleSave: handleJobTitleSave,
-          onRefresh: refetchContactDetails,
+          onRefresh: refreshContactAndGaps,
           navigateToPrevious,
           navigateToNext,
           hasPrevious,

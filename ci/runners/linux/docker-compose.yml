@@ -12,6 +12,12 @@
 # Registration uses the PAT (ACCESS_TOKEN) because a one-hour registration
 # token cannot re-register after the first restart.
 #
+# The PAT never reaches a job: UNSET_CONFIG_VARS strips it (and the other
+# config vars) from the environment before the runner starts, and
+# RUN_AS_ROOT=false runs jobs as the unprivileged `runner` user, which cannot
+# read the root entrypoint's /proc/<pid>/environ. no-new-privileges also
+# disables sudo inside the container, so that user cannot escalate.
+#
 # The Docker socket is deliberately NOT mounted: a job must never be able to
 # control the host's Docker daemon (Hermes/gbrain or anything else).
 name: pf-runners
@@ -37,5 +43,7 @@ services:
       EPHEMERAL: 'true'
       DISABLE_AUTO_UPDATE: 'true'
       RUNNER_WORKDIR: /tmp/runner/work
+      RUN_AS_ROOT: 'false'
+      UNSET_CONFIG_VARS: 'true'
     security_opt:
       - no-new-privileges:true

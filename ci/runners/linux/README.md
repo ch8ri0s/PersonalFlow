@@ -97,6 +97,13 @@ day; you can also delete them on the Runners settings page.
 
 ## Security notes
 
+- **The PAT is not visible to jobs.** `UNSET_CONFIG_VARS=true` removes it from
+  the runner's environment, and jobs run as the non-root `runner` user
+  (`RUN_AS_ROOT=false`), which can't read the root entrypoint's original
+  environment. `no-new-privileges` turns off `sudo`, so a job can't escalate.
+  The one side effect: `docker compose down` can't deregister runners that are
+  idle at the time. They show as offline and GitHub removes them after a day.
+  Even so, keep the PAT narrow (one repo, Administration only, short expiry).
 - The Docker socket is **not** mounted and containers run with
   `no-new-privileges`, so a job cannot reach the host's Docker daemon or other
   stacks.

@@ -79,6 +79,9 @@ only, for example Linux back to hosted while macOS stays on the Mac.
   that workflow's secrets. This is acceptable only because:
   - the repo is private, so only collaborators can push branches or open PRs;
   - fork PR workflows are off (step 1 above);
+  - the PR-triggered macOS jobs send fork PRs to `macos-latest` in their
+    `runs-on`, so a fork never reaches the Mac even if fork workflows were
+    enabled;
   - no workflow uses `pull_request_target`. Never add one that checks out PR
     code on these runners.
 - **Comment- and label-triggered workflows:**

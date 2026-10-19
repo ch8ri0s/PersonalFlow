@@ -416,7 +416,7 @@ jobs:
   # --- Build validation (macOS only — no Windows on push/PR) ---
   build:
     name: Build
-    runs-on: ${{ fromJSON(vars.PF_MACOS_RUNS_ON || '["self-hosted","pf-macos"]') }}
+    runs-on: ${{ github.event.pull_request.head.repo.fork && 'macos-latest' || fromJSON(vars.PF_MACOS_RUNS_ON || '["self-hosted","pf-macos"]') }}
     needs: [preflight, quality]
     if: always() && needs.preflight.outputs.should_build == 'true' && (needs.quality.result == 'success' || needs.quality.result == 'skipped')
     timeout-minutes: 15
@@ -459,7 +459,7 @@ jobs:
   # keeps the single "E2E" status check name stable for branch protection.
   e2e-shards:
     name: E2E Shard
-    runs-on: ${{ fromJSON(vars.PF_MACOS_RUNS_ON || '["self-hosted","pf-macos"]') }}
+    runs-on: ${{ github.event.pull_request.head.repo.fork && 'macos-latest' || fromJSON(vars.PF_MACOS_RUNS_ON || '["self-hosted","pf-macos"]') }}
     needs: [preflight, quality]
     if: always() && needs.preflight.outputs.should_run_e2e == 'true' && (needs.quality.result == 'success' || needs.quality.result == 'skipped')
     timeout-minutes: 25
@@ -541,7 +541,7 @@ jobs:
   # switch is ever needed.
   e2e-extension:
     name: E2E Extension
-    runs-on: ${{ fromJSON(vars.PF_MACOS_RUNS_ON || '["self-hosted","pf-macos"]') }}
+    runs-on: ${{ github.event.pull_request.head.repo.fork && 'macos-latest' || fromJSON(vars.PF_MACOS_RUNS_ON || '["self-hosted","pf-macos"]') }}
     needs: [preflight, quality]
     if: always() && needs.preflight.outputs.should_run_e2e == 'true' && (needs.quality.result == 'success' || needs.quality.result == 'skipped')
     timeout-minutes: 20

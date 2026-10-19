@@ -41,7 +41,17 @@ runner runs as, with that user's:
 Installing under your own account works, but then the list above is exposed
 to every branch that runs CI.
 
-**Never let fork PRs reach this runner** — see `../README.md`.
+**Never let fork PRs reach this runner** — see `../README.md`. As a second
+line of defence, the PR-triggered macOS jobs (`build`, `e2e-shards`,
+`e2e-extension`) route fork PRs to `macos-latest` in their `runs-on`
+expression, so a fork can never be scheduled onto this Mac.
+
+**Stronger isolation (optional, not set up here).** This runner is
+persistent: one job can leave files or launch agents behind for the next.
+Personal-account repos have no runner groups to restrict it further. If that
+matters, either register with `--ephemeral` and re-register after each job
+(needs a PAT, like the Linux pool), or run each job in a throwaway macOS VM
+(e.g. [tart](https://tart.run) with its GitHub Actions integration).
 
 ## Install (you run these)
 

@@ -4034,5 +4034,66 @@
         "left": "{{name}} n'a plus de lacune à corriger"
       }
     }
+  },
+  "records": {
+    "newField": "Nouveau champ",
+    "createTitle": "Créer un champ",
+    "createDescription": "Ajouter un champ personnalisé à tous les contacts.",
+    "fieldTitle": "Nom du champ",
+    "fieldType": "Type",
+    "types": {
+      "text": "Texte",
+      "number": "Nombre",
+      "select": "Liste de choix",
+      "date": "Date"
+    },
+    "options": "Options (une par ligne)",
+    "create": "Créer le champ",
+    "createFailed": "Impossible de créer le champ : {{error}}",
+    "loadFailed": "Impossible de charger les champs personnalisés : {{error}}",
+    "filter": {
+      "label": "Filtrer les contacts par champ",
+      "field": "Champ",
+      "operator": "Condition",
+      "value": "Valeur",
+      "name": "Nom",
+      "addCondition": "Ajouter une condition",
+      "removeCondition": "Retirer la condition",
+      "apply": "Appliquer",
+      "clear": "Effacer",
+      "match": "Correspondance",
+      "matchAll": "Toutes les conditions",
+      "matchAny": "Au moins une condition",
+      "choose": "Choisir…",
+      "matching": "{{count}} contacts correspondants",
+      "failed": "Impossible de filtrer les contacts : {{error}}"
+    },
+    "operators": {
+      "eq": "est",
+      "neq": "n'est pas",
+      "in": "est l'un de",
+      "contains": "contient",
+      "is_empty": "est vide",
+      "not_empty": "n'est pas vide",
+      "lt": "est inférieur à",
+      "gt": "est supérieur à"
+    },
+    "views": {
+      "label": "Vue enregistrée",
+      "none": "Aucune vue enregistrée",
+      "name": "Nom de la vue",
+      "saveAs": "Enregistrer comme vue",
+      "save": "Enregistrer la vue",
+      "saved": "Vue enregistrée",
+      "failed": "Impossible d'enregistrer la vue : {{error}}"
+    },
+    "value": {
+      "edit": "Modifier {{field}}",
+      "empty": "Vide",
+      "history": "Historique de {{field}}",
+      "noHistory": "Aucune modification",
+      "cleared": "(effacé)",
+      "failed": "Impossible d'enregistrer la valeur : {{error}}"
+    }
   }
 }

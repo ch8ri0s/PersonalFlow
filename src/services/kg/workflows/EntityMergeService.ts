@@ -41,7 +41,7 @@ import {
   overlayFieldSelections,
 } from './merge/mergeFieldSelectionProperties';
 import { deleteMergedDuplicates } from './merge/deleteMergedDuplicates';
-import { reassignDuplicateInteractions } from './merge/reassignInteractions';
+import { rehomeDuplicates } from './merge/carryOverAttributeValues';
 import type {
   EntityServiceLike,
   RelationshipServiceLike,
@@ -177,12 +177,13 @@ export class EntityMergeService extends BaseService {
               user_id,
             });
 
-          // Re-home the losers' interactions BEFORE snapshotting so each
-          // loser snapshot records exactly which rows moved (undo needs them).
-          const movedInteractionIds = reassignDuplicateInteractions(
+          // Re-home the losers' interactions (and copy custom values, ADR-0047)
+          // BEFORE snapshotting so each loser snapshot records the moved rows.
+          const movedInteractionIds = rehomeDuplicates(
             this.db as IDatabaseAccess,
             duplicates.map((duplicate) => duplicate.id),
-            primary_entity_id
+            primary_entity_id,
+            mergeHistoryId
           );
 
           // Create pre-merge snapshots
@@ -523,10 +524,11 @@ export class EntityMergeService extends BaseService {
 
           // Same ordering as mergeEntities: re-home interactions first so
           // the loser snapshots can record the moved row ids.
-          const movedInteractionIds = reassignDuplicateInteractions(
+          const movedInteractionIds = rehomeDuplicates(
             this.db as IDatabaseAccess,
             duplicates.map((duplicate) => duplicate.id),
-            representative_entity_id
+            representative_entity_id,
+            mergeHistoryId
           );
 
           await this.snapshotService.createMergeSnapshots(

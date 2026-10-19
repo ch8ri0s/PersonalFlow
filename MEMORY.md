@@ -154,6 +154,41 @@ node` (CLI). Run `codegraph sync` after pull or at session start; a stale
   `Unexpected value "--silent=tests/unit/services/kg/audit"` error, and no
   lcov was produced until the flag became `--silent=true`.
 
+## 2026-10-18 · Typed records slice 1a (ADR-0047 / ADR-0048)
+
+### [ipc/renderer] `createIPCClient` joins namespace and method with ONE colon
+
+- **Trigger:** adding a renderer client for a channel with more than two
+  segments after the prefix (`kg:attribute:option:upsert`, `kg:attribute:value:set`).
+- **Rule:** the Proxy builds `${namespace}:${method}`, so a method name cannot
+  carry a colon. Give each deeper family its own client
+  (`createIPCClient('kg:attribute:option')` → `.upsert`) and pin every channel
+  name in a client test that asserts `window.kg.invoke`'s first argument.
+- **Evidence:** `tests/unit/renderer/ipc/recordsClients.test.ts` pins all nine
+  slice channels against the handler names in `recordsHandlers.ts`.
+
+### [merge] `EntityMergeService.ts` sits at the 500-line ESLint cap
+
+- **Trigger:** adding one more merge-time step to both merge paths.
+- **Rule:** do not add a second call per path; widen the existing helper call
+  instead. Slice 1a folded interaction re-homing and custom-value carry-over
+  into `rehomeDuplicates()` (`merge/carryOverAttributeValues.ts`), which cost
+  one argument per call site instead of eight lines.
+- **Evidence:** the two separate `carryOverAttributeValues` calls took the file
+  to 507 lines (`max-lines`); the combined helper keeps it under 500.
+
+### [tests/e2e] A migration that creates a table turns `resetTestState.tableCoverage` red
+
+- **Trigger:** any new `CREATE TABLE` under `src/database/migrations/`.
+- **Rule:** classify the table in
+  `tests/unit/handlers/resetTestState.tableCoverage.test.ts` (wiped / preserved /
+  virtual / migration-internal) in the same commit. Run all of
+  `tests/unit/handlers` before the PR, not only the handler file you touched:
+  the guard lives there and a hand-picked file list skips it.
+- **Evidence:** slice 1a's four satellites failed the guard on the full unit
+  run after a narrower "affected" run had passed; all four are user data, so
+  they went into `WIPED_TABLES`.
+
 ## 2026-10-18 · Story 11-3 (record timeline)
 
 ### [kg/data] A KG entity kind can have several property shapes — read every writer's keys

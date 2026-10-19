@@ -24,6 +24,7 @@ import {
 import { getContactInitials } from './contactDisplayName';
 import { buildContactDetailHeaderActions } from './contactDetailHeaderActions';
 import { buildContactModalInitialData } from './buildContactModalInitialData';
+import { RelationshipStrengthChip } from '../RelationshipStrength';
 
 type Translate = (key: string, options?: Record<string, unknown>) => string;
 
@@ -163,6 +164,9 @@ export const ContactDetailLoadedView: React.FC<{
         lastInteraction={m.lastInteraction}
         data-testid="contact-entity-card"
       />
+      <div className="mt-3">
+        <RelationshipStrengthChip contactId={m.contactId} />
+      </div>
     </DetailPageHeader>
 
     <div className="p-6" data-testid="contact-detail-content">

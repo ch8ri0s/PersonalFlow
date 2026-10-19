@@ -36,6 +36,15 @@ vi.mock('../../../src/renderer/src/ipc/clients', () => ({
   },
 }));
 
+// Story 11.2: the header strength chip has its own suite
+// (RelationshipStrength.test.tsx); here it is a stub so this page test does not
+// need the strength IPC client, and so the header wiring is asserted.
+vi.mock('../../../src/renderer/src/components/RelationshipStrength', () => ({
+  RelationshipStrengthChip: ({ contactId }: { contactId: string }) => (
+    <div data-testid="strength-chip-stub" data-contact-id={contactId} />
+  ),
+}));
+
 // Mock navigate function
 let mockNavigate = vi.fn();
 
@@ -628,6 +637,18 @@ describe('ContactDetail Page', () => {
       await waitFor(() => {
         expect(screen.getByTestId('entity-name')).toHaveTextContent('John Doe');
       });
+    });
+
+    it('renders the relationship strength chip in the header for this contact (Story 11.2)', async () => {
+      const mockContact = createMockContact();
+      mockContactClientGetDetail.mockResolvedValue(
+        createGetDetailResponse(mockContact)
+      );
+
+      renderContactDetail();
+
+      const chip = await screen.findByTestId('strength-chip-stub');
+      expect(chip).toHaveAttribute('data-contact-id', mockContact.id);
     });
 
     it('should display contact with employment and company data', async () => {

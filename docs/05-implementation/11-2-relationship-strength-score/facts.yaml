@@ -1,0 +1,29 @@
+slice: 11-2-relationship-strength-score
+source: docs/05-implementation/11-2-relationship-strength-score/contract.md
+source_class: non-confidential
+checked: 2026-10-18
+facts:
+  - { id: AC-001, statement: "Formula example values match (100/strong; 18/cold)", verification: unit test, source_ref: "contract.md#AC-001", status: green, proof: "PR feature/11-2-relationship-strength (local gates, see PR body)" }
+  - { id: AC-002, statement: "Score is an integer 0..100, band consistent with thresholds", verification: property test, source_ref: "contract.md#AC-002", status: green, proof: "PR feature/11-2-relationship-strength (local gates, see PR body)" }
+  - { id: AC-003, statement: "Score is monotone in interactions, recency, coattend", verification: property test, source_ref: "contract.md#AC-003", status: green, proof: "PR feature/11-2-relationship-strength (local gates, see PR body)" }
+  - { id: AC-004, statement: "No interactions and no co-attendance gives band none, score 0", verification: unit test, source_ref: "contract.md#AC-004", status: green, proof: "PR feature/11-2-relationship-strength (local gates, see PR body)" }
+  - { id: AC-005, statement: "Every component is persisted", verification: gherkin scenario (repository integration, real SQLite), source_ref: "contract.md#AC-005", status: green, proof: "PR feature/11-2-relationship-strength (local gates, see PR body)" }
+  - { id: AC-006, statement: "Scores cascade-delete with contact; migration reversible", verification: gherkin scenario (migration integration), source_ref: "contract.md#AC-006", status: green, proof: "PR feature/11-2-relationship-strength (local gates, see PR body)" }
+  - { id: AC-007, statement: "Scorer reads 12m interactions, channels by type, meetings via participated_in excluding declined", verification: gherkin scenario (service integration), source_ref: "contract.md#AC-007", status: green, proof: "PR feature/11-2-relationship-strength (local gates, see PR body)" }
+  - { id: AC-008, statement: "Recompute writes no observations", verification: log scanner test (row-count assertion), source_ref: "contract.md#AC-008", status: green, proof: "PR feature/11-2-relationship-strength (local gates, see PR body)" }
+  - { id: AC-009, statement: "Scheduler nightly ~03:00 / 10 min after boot if stale; batches of 500 with yield", verification: performance gate (fake-timer unit), source_ref: "contract.md#AC-009", status: green, proof: "PR feature/11-2-relationship-strength (local gates, see PR body)" }
+  - { id: AC-010, statement: "Interaction insert triggers one debounced (30 s) recompute", verification: unit test, source_ref: "contract.md#AC-010", status: green, proof: "PR feature/11-2-relationship-strength (local gates, see PR body)" }
+  - { id: AC-011, statement: "recordInteraction notifies only on real insert", verification: unit test, source_ref: "contract.md#AC-011", status: green, proof: "PR feature/11-2-relationship-strength (local gates, see PR body)" }
+  - { id: AC-012, statement: "get/recompute/list handlers validate with Zod, delegate, SERVICE_UNAVAILABLE when absent", verification: unit test, source_ref: "contract.md#AC-012", status: green, proof: "PR feature/11-2-relationship-strength (local gates, see PR body)" }
+  - { id: AC-013, statement: "Channels reachable: preload, allowlist, typed client, contract snapshot", verification: contract diff check, source_ref: "contract.md#AC-013", status: green, proof: "PR feature/11-2-relationship-strength (local gates, see PR body)" }
+  - { id: AC-014, statement: "order_by strength sorts strongest first, unscored last", verification: unit test (real SQLite), source_ref: "contract.md#AC-014", status: green, proof: "PR feature/11-2-relationship-strength (local gates, see PR body)" }
+  - { id: AC-015, statement: "Strength column accessible (text+icon+aria-label), id forwarded as order key", verification: axe-core check (component test), source_ref: "contract.md#AC-015", status: green, proof: "PR feature/11-2-relationship-strength (local gates, see PR body)" }
+  - { id: AC-016, statement: "ContactDetail header chip with reasons popover", verification: axe-core check (component test), source_ref: "contract.md#AC-016", status: green, proof: "PR feature/11-2-relationship-strength (local gates, see PR body)" }
+  - { id: AC-017, statement: "New strings exist in every locale", verification: schema validator (locale-parity), source_ref: "contract.md#AC-017", status: green, proof: "PR feature/11-2-relationship-strength (local gates, see PR body)" }
+  - { id: AC-018, statement: "Scoring files contain no network access", verification: log scanner test (grep guard), source_ref: "contract.md#AC-018", status: green, proof: "PR feature/11-2-relationship-strength (local gates, see PR body)" }
+commentary:
+  - { statement: "Attio does not document its levels", rewrite: null }
+deleted: []
+red_flags:
+  - { rule: gherkin-scenario-too-loose, note: "Scenario 1 said 'good or strong'; tightened in contract to exact band strong/score 87." }
+  - { rule: a11y-no-axe, note: "AC-015/016 rely on component assertions; run jest-axe style check where the repo has it." }

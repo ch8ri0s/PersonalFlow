@@ -11,4 +11,6 @@ export interface TaskHandlerServices {
   taskService?: TaskService | null;
   /** AD-28: where committed task changes are announced (no-op when absent). */
   graphChangePort?: GraphChangePort | null;
+  /** Called after a successful create / update / delete (re-arms reminders). */
+  onTasksChanged?: () => void;
 }

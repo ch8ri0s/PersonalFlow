@@ -81,6 +81,13 @@ export function registerTaskHandlers(
 ): void {
   const service = services.taskService;
   const changes = services.graphChangePort ?? NOOP_GRAPH_CHANGE_PORT;
+  const tasksChanged = () => {
+    try {
+      services.onTasksChanged?.();
+    } catch {
+      // A reminder-scheduler problem must never fail the user's mutation.
+    }
+  };
 
   factory.register({
     channel: 'kg:task:create',
@@ -95,6 +102,7 @@ export function registerTaskHandlers(
           operation: 'created',
           entity_ids: [task.id],
         });
+        tasksChanged();
         return { success: true, data: task };
       } catch (error) {
         return failure(error);
@@ -115,6 +123,7 @@ export function registerTaskHandlers(
           operation: 'updated',
           entity_ids: [task.id],
         });
+        tasksChanged();
         return { success: true, data: task };
       } catch (error) {
         return failure(error);
@@ -135,6 +144,7 @@ export function registerTaskHandlers(
           operation: 'deleted',
           entity_ids: [params.id],
         });
+        tasksChanged();
         return { success: true, data: { deleted: true } };
       } catch (error) {
         return failure(error);

@@ -60,6 +60,7 @@ import { registerActivityHandlers } from './migrated/activityHandlers';
 import { registerTagHandlers } from './migrated/tagHandlers';
 import { registerTaskHandlers } from './migrated/taskHandlers';
 import { createTaskService } from '../../services/kg/tasks/createTaskService';
+import { notifyTaskWrite } from '../taskReminders';
 import { registerChatHandlers } from './migrated/chatHandlers';
 import { registerLinkedInTabHandlers } from './migrated/linkedinTabHandlers';
 import { LinkedInTabBrowserService } from '../services/linkedinTabBrowserService';
@@ -301,6 +302,7 @@ function registerIntegrationHandlers(
       registerTaskHandlers(f, {
         taskService: createTaskService(s),
         graphChangePort: s.graphChangePort,
+        onTasksChanged: notifyTaskWrite,
       }),
     services
   );

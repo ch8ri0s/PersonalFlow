@@ -253,6 +253,19 @@ node` (CLI). Run `codegraph sync` after pull or at session start; a stale
 - **Rule:** There is no single chokepoint. Traversal reads `relations` in about a dozen independent places (`NetworkCTEQueryBuilder`, `EntityNetworkQueryBuilder`, `RelationQueryRepository.getGraphEdgesForEntities`, `RelationStatsRepository`, `GraphConnectionRepository` (7 CTEs), `NetworkSearchService.fetchEntityRelations` and `getConnectionsForPathFinding`, `RelationshipNetworkService.traverseRelations/findPath`) and entities in the three search paths (`searchScored`, FTS and its LIKE fallback, semantic). Do NOT filter inside `RelationRepository.getEntityRelationsByDirection`: merge uses it and must still carry the relation to the survivor. Keep the list in `src/types/kg/hiddenKinds.ts` and add one integration test (`tests/integration/kg/task-graph-exclusions.test.ts`) with a fixture whose only A-B route is through the hidden kind.
 - **Evidence:** the fixture failed 11 of 12 tests before the patches; `EntityNetworkQueryBuilder` stayed unpatched until a dedicated assertion was added (the first 12 tests did not touch it).
 
+## 2026-10-18 · M9 tasks (slice m9-3 reminder scheduler)
+
+### [testing] A main-process scheduler needs its Electron surface behind a port; the global electron mock lacks Notification and powerMonitor
+
+- **Trigger:** unit-testing code that imports `Notification` or `powerMonitor` from `electron` (`tests/setup/vitest.setup.base.ts` mocks only app, ipc, dialog, safeStorage, net, shell).
+- **Rule:** Keep the scheduler pure (ports for tasks, notifier, Activity Center, watermark; `createTaskReminderRuntime.ts` has no electron import) and bind Electron in one thin file. A per-file `vi.mock('electron')` is pre-empted by the global `Module.require` patch, but `Object.assign(electronNamespace, { Notification, powerMonitor })` on `import * as electron from 'electron'` works because named imports resolve at access time.
+- **Evidence:** `tests/unit/electron/taskReminders.test.ts`.
+
+### [scheduling] "Missed while closed" needs a persisted watermark, not per-task state
+
+- **Rule:** Fire reminders with `reminder_at` in `(watermark, now]` and advance the watermark to `now` after each pass. It makes firing idempotent across restarts and defines the boot-time collapse ("N tasks overdue") without writing to the task (a task write would re-trigger the scheduler and broadcast `kg:change`). Clamp the timer to 2^31-1 ms and re-evaluate when it fires early.
+- **Evidence:** `TaskReminderScheduler.test.ts` ("does not fire the missed reminders a second time", "never arms a timer longer than the setTimeout limit").
+
 ## 2026-10-18 · M9 tasks (slice m9-4 UI)
 
 ### [ui] A plain-letter shortcut cannot reuse the shell's chord rules

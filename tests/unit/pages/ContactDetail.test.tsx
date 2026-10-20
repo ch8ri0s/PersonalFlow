@@ -81,6 +81,7 @@ vi.mock('react-i18next', () => ({
         'contacts.information': 'Information',
         'contacts.company': 'Company',
         'contacts.notes': 'Notes',
+        'contacts.activity.tabLabel': 'Activity',
         'contacts.unnamedContact': 'Unnamed Contact',
         'contacts.notFound': 'Contact not found',
         'contacts.errorLoadingDetails': 'Error loading contact details',
@@ -363,6 +364,29 @@ vi.mock(
   '../../../src/renderer/src/components/ContactDetail/CompanyTab',
   () => ({
     CompanyTab: tabStubs.CompanyTab,
+  })
+);
+
+// Story 11-3: Activity tab stub; records the props it was handed.
+vi.mock(
+  '../../../src/renderer/src/components/ContactDetail/tabs/ContactActivityTab',
+  () => ({
+    ContactActivityTab: ({
+      contactId,
+      isActive,
+      notes,
+    }: {
+      contactId: string;
+      isActive: boolean;
+      notes: Array<{ id: string }>;
+    }) => (
+      <div
+        data-testid="contact-activity-stub"
+        data-contact-id={contactId}
+        data-active={String(isActive)}
+        data-note-count={String(notes.length)}
+      />
+    ),
   })
 );
 
@@ -778,6 +802,19 @@ describe('ContactDetail Page', () => {
 
       await user.click(screen.getByRole('tab', { name: /notes/i }));
 
+      await waitFor(() => {
+        expect(mockRefreshNotes).toHaveBeenCalled();
+      });
+    });
+
+    it('switches to the Activity tab, loading notes for note expansion (Story 11-3)', async () => {
+      renderContactDetail();
+
+      await user.click(await screen.findByRole('tab', { name: 'Activity' }));
+
+      const stub = await screen.findByTestId('contact-activity-stub');
+      expect(stub.dataset.active).toBe('true');
+      expect(stub.dataset.contactId).toBe('contact-123');
       await waitFor(() => {
         expect(mockRefreshNotes).toHaveBeenCalled();
       });

@@ -164,7 +164,7 @@ development_status:
   epic-11: backlog
   11-1-view-meeting-history: backlog
   11-2-calculate-relationship-strength-score: review # 2026-10-18: relationship_scores satellite + pure formula + scheduler + kg:strength:* + table sort + header chip; PR open, filter AC deferred (sort only)
-  11-3-view-interaction-timeline: backlog
+  11-3-view-interaction-timeline: review # 2026-10-18: RecordTimelineService + kg:timeline:get + contact Activity tab (docs/05-implementation/2026-10-18-record-timeline/); in_list/Task events deferred until those types exist
   11-4-network-visualization: backlog # SUPERSEDED by Epic 16 + Epic 30 (2026-07-06)
   11-5-infer-companies-from-email-content: backlog
   epic-11-retrospective: optional

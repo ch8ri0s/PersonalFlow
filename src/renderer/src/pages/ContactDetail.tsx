@@ -168,7 +168,8 @@ const ContactDetail: React.FC = () => {
   }, [id, clearUndoStack]);
 
   useEffect(() => {
-    if (activeTab === 'notes') {
+    // Story 11-3: the Activity tab expands note rows from these notes too.
+    if (activeTab === 'notes' || activeTab === 'activity') {
       notesApi.refreshNotes();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps

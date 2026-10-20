@@ -220,6 +220,7 @@ node` (CLI). Run `codegraph sync` after pull or at session start; a stale
 - **Rule:** it silently reformats dozens of unrelated files already on the base
   branch. List the new files explicitly, or `git checkout --` the strays before
   committing.
+
 ## 2026-10-18 · Story 80.1 (graph-change port)
 
 ### [transactions] An AsyncLocalStorage scope only sees nesting within one async chain
@@ -227,3 +228,11 @@ node` (CLI). Run `codegraph sync` after pull or at session start; a stale
 - **Trigger:** buffering side effects (graph-change emission, audit flush) until a `TransactionManager.withTransaction` commits.
 - **Rule:** The scope opened per attempt nests correctly for transactions started _inside_ the callback (inner COMMIT hands its buffer to the parent; inner ROLLBACK drops only its own). Two async transactions started from _unrelated_ chains are separate scopes even when SQLite turns the second `BEGIN` into a SAVEPOINT of the first (shared depth counter, see `async-tx-shared-depth-counter`), so each delivers on its own release. Do not treat after-commit delivery as a durability guarantee across interleaved transactions; serialise the family instead. Open one scope per retry attempt, and discard it in the same `catch` that rolls back — a failed COMMIT throws after the callback returned.
 - **Evidence:** `src/services/kg/graphChange/graphChangeScope.ts` header; `tests/unit/services/kg/graphChange/afterCommitGraphChangePort.test.ts` (AC-005, AC-014).
+
+## 2026-10-18 · Story 11-3 (record timeline)
+
+### [kg/data] A KG entity kind can have several property shapes — read every writer's keys
+
+- **Trigger:** reading `entities.properties` for a kind that more than one path writes, such as a `Meeting`.
+- **Rule:** before you write a JSON path, list every writer of that kind and the keys each one stores. `MeetingProperties` (calendar sync) documents `startAt` and `externalId`. The KG `EntityService` path validates `title` and `start_time`, and it snake-cases data keys, so `externalId` is stored as `external_id`. Read every variant with `COALESCE`, and pin each variant with a fixture that uses the writer's real output, not the documented type.
+- **Evidence:** 2026-10-18. The timeline's meeting/interaction dedup passed against a hand-seeded `externalId` fixture but failed on the KG harness. There the real `createEntity` stored `external_id`, and it also rejected a calendar-shaped Meeting that had no `title`/`start_time`.

@@ -109,7 +109,7 @@ function wallClockAsUtc(p: LocalParts): number {
 }
 
 /** UTC instant for a wall-clock time in `tz` (gap times shift forward). */
-function zonedToUtc(
+export function zonedToUtc(
   date: CalendarDate,
   time: { hour: number; minute: number },
   tz: string
@@ -130,13 +130,13 @@ function zonedToUtc(
   return guess;
 }
 
-interface CalendarDate {
+export interface CalendarDate {
   year: number;
   month: number;
   day: number;
 }
 
-function addCalendarDays(d: CalendarDate, n: number): CalendarDate {
+export function addCalendarDays(d: CalendarDate, n: number): CalendarDate {
   const dt = new Date(Date.UTC(d.year, d.month - 1, d.day + n));
   return {
     year: dt.getUTCFullYear(),

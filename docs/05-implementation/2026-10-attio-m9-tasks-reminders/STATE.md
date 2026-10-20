@@ -14,7 +14,7 @@ tribe: none (six universal no-gos applied)
 
 ## Ledger
 
-- m9-1: in progress
-- m9-2: not started
+- m9-1: PR open (#987), base dev
+- m9-2: PR open (stacked on m9-1)
 - m9-3: not started
 - m9-4: not started

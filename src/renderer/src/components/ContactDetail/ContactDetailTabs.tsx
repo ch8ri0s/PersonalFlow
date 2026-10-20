@@ -17,6 +17,7 @@ import { cn } from '../../utils/cn';
 import { logger } from '../../utils/logger';
 import { ContactInfoTab } from './tabs/ContactInfoTab';
 import { LinkedInTab } from './tabs/LinkedInTab';
+import { ContactActivityTab } from './tabs/ContactActivityTab';
 import { CompanyTab } from './CompanyTab';
 import { EntityNotesTab } from '../Notes';
 import {
@@ -91,7 +92,7 @@ export const ContactDetailTabs: React.FC<ContactDetailTabsProps> = ({
     data-testid="contact-detail-tabs"
   >
     <TabsList
-      className="grid w-full grid-cols-4 mb-6"
+      className="grid w-full grid-cols-5 mb-6"
       data-testid="contact-tabs-list"
     >
       <TabsTrigger value="information" data-testid="contact-tab-information">
@@ -113,6 +114,9 @@ export const ContactDetailTabs: React.FC<ContactDetailTabsProps> = ({
         >
           {notes.length}
         </Badge>
+      </TabsTrigger>
+      <TabsTrigger value="activity" data-testid="contact-tab-activity">
+        {t('contacts.activity.tabLabel')}
       </TabsTrigger>
       <TabsTrigger value="linkedin" data-testid="contact-tab-linkedin">
         {t('linkedinTab.tabLabel')}
@@ -165,6 +169,15 @@ export const ContactDetailTabs: React.FC<ContactDetailTabsProps> = ({
         onEditNote={onEditNote}
         t={t}
         data-testid="contact-entity-notes"
+      />
+    </TabsContent>
+
+    {/* Story 11-3: merged activity timeline; note rows expand from `notes`. */}
+    <TabsContent value="activity" data-testid="contact-activity-tab">
+      <ContactActivityTab
+        contactId={contactId}
+        isActive={activeTab === 'activity'}
+        notes={notes}
       />
     </TabsContent>
 

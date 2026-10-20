@@ -109,6 +109,7 @@ import type {
   ViewOperations,
 } from './operations/recordsOperations';
 import type { StrengthOperations } from './operations/strengthOperations';
+import type { TimelineOperations } from './operations/timelineOperations';
 import type { TaskOperations } from './operations/taskOperations';
 
 /**
@@ -502,6 +503,17 @@ export const historyClient = createIPCClient<HistoryOperations>(
  */
 export const strengthClient = createIPCClient<StrengthOperations>(
   'kg:strength',
+  defaultConfig
+);
+
+/**
+ * Record Timeline Client
+ *
+ * Uses invoke pattern for kg:timeline:* channels (Story 11-3). Backs the
+ * contact page's Activity tab: one merged, cursor-paginated event stream.
+ */
+export const timelineClient = createIPCClient<TimelineOperations>(
+  'kg:timeline',
   defaultConfig
 );
 

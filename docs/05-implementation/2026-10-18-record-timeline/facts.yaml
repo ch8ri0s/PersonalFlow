@@ -1,0 +1,138 @@
+slice: 11-3-record-timeline
+source: docs/05-implementation/2026-10-18-record-timeline/contract-sketch.md
+source_class: non-confidential
+checked: 2026-10-18
+facts:
+  - id: AC-001
+    statement: 'Events are ordered by (occurred_ms DESC, kind ASC, id ASC)'
+    verification: integration test (node-db)
+    source_ref: 'contract-sketch.md#4'
+    status: green
+    proof: c77d8716c (local run 2026-10-18)
+  - id: AC-002
+    statement: 'The timeline merges interaction, meeting, note, field_update and merge events for one record'
+    verification: integration test (node-db)
+    source_ref: 'contract-sketch.md#5'
+    status: green
+    proof: c77d8716c (local run 2026-10-18)
+  - id: AC-003
+    statement: 'kinds restricts events to the listed kinds; omitted or empty means all'
+    verification: integration test (node-db)
+    source_ref: 'contract-sketch.md#3'
+    status: green
+    proof: c77d8716c (local run 2026-10-18)
+  - id: AC-004
+    statement: 'Paging with next_cursor yields disjoint pages whose union is the full ordered stream; next_cursor is null on the last page'
+    verification: property test (integration)
+    source_ref: 'contract-sketch.md#4'
+    status: green
+    proof: c77d8716c (local run 2026-10-18)
+  - id: AC-005
+    statement: 'Input schema: entity_id non-empty, limit integer 1..100 default 25, kinds enum'
+    verification: unit test (schema)
+    source_ref: 'contract-sketch.md#3'
+    status: green
+    proof: c77d8716c (local run 2026-10-18)
+  - id: AC-006
+    statement: 'An undecodable cursor returns code INVALID_CURSOR'
+    verification: unit test
+    source_ref: 'contract-sketch.md#3'
+    status: green
+    proof: c77d8716c (local run 2026-10-18)
+  - id: AC-007
+    statement: 'An unwired service returns code SERVICE_UNAVAILABLE'
+    verification: unit test (handler)
+    source_ref: 'contract-sketch.md#3'
+    status: green
+    proof: c77d8716c (local run 2026-10-18)
+  - id: AC-008
+    statement: "A calendar interaction whose source_ref equals a participated Meeting's externalId appears once, as the meeting"
+    verification: integration test (node-db)
+    source_ref: 'contract-sketch.md#5'
+    status: green
+    proof: c77d8716c (local run 2026-10-18)
+  - id: AC-009
+    statement: 'Soft-deleted relations and non-current Meeting/Note entities are excluded'
+    verification: integration test (node-db)
+    source_ref: 'frame.md#3'
+    status: green
+    proof: c77d8716c (local run 2026-10-18)
+  - id: AC-010
+    statement: 'Malformed JSON in observations.data, entities.properties or merge_history.source_entity_ids never throws'
+    verification: integration test (node-db)
+    source_ref: 'frame.md#3'
+    status: green
+    proof: c77d8716c (local run 2026-10-18)
+  - id: AC-011
+    statement: "Mixed timestamp formats (ISO Z, offset, 'YYYY-MM-DD HH:MM:SS', date-only) sort on one time axis; unparseable timestamps are skipped"
+    verification: integration test (node-db)
+    source_ref: 'contract-sketch.md#4'
+    status: green
+    proof: c77d8716c (local run 2026-10-18)
+  - id: AC-012
+    statement: 'field_update events expose the ADR-0048 data keys, missing keys as null'
+    verification: integration test (node-db)
+    source_ref: 'contract-sketch.md#3'
+    status: green
+    proof: c77d8716c (local run 2026-10-18)
+  - id: AC-013
+    statement: 'merge events carry merged_count, resolved source names and is_undone'
+    verification: integration test (node-db)
+    source_ref: 'contract-sketch.md#3'
+    status: green
+    proof: c77d8716c (local run 2026-10-18)
+  - id: AC-014
+    statement: 'The contact page has an Activity tab with one aria-pressed toggle per kind that filters the list'
+    verification: RTL test
+    source_ref: 'contract-sketch.md#6'
+    status: green
+    proof: c77d8716c (local run 2026-10-18)
+  - id: AC-015
+    statement: 'The list shows a month/year marker each time the month changes'
+    verification: RTL test
+    source_ref: 'epic-11-relationship-intelligence.md#Story 11.3 AC5'
+    status: green
+    proof: c77d8716c (local run 2026-10-18)
+  - id: AC-016
+    statement: 'Load more is shown while nextCursor is set and appends the next page'
+    verification: RTL test
+    source_ref: 'epic-11-relationship-intelligence.md#Story 11.3 AC3'
+    status: green
+    proof: c77d8716c (local run 2026-10-18)
+  - id: AC-017
+    statement: "Clicking a note event shows the note's full text"
+    verification: RTL test
+    source_ref: 'epic-11-relationship-intelligence.md#Story 11.3 AC4'
+    status: green
+    proof: c77d8716c (local run 2026-10-18)
+  - id: AC-018
+    statement: 'Every source query is index-backed by the record id'
+    verification: performance gate (EXPLAIN QUERY PLAN integration assertion)
+    source_ref: 'frame.md#3'
+    status: green
+    proof: c77d8716c (local run 2026-10-18)
+  - id: AC-019
+    statement: 'No migration; the IPC contract snapshot adds exactly kg:timeline:get'
+    verification: contract diff check
+    source_ref: 'frame.md#3'
+    status: green
+    proof: c77d8716c (local run 2026-10-18)
+  - id: AC-020
+    statement: 'contact_interactions reads select only id, source, interaction_type and occurred_at'
+    verification: unit test (repository)
+    source_ref: 'frame.md#3'
+    status: green
+    proof: c77d8716c (local run 2026-10-18)
+commentary:
+  - statement: 'AD-5: the renderer client converts keys at the bridge'
+    rewrite: null
+  - statement: 'Precedent: ObservationRepository orders through julianday'
+    rewrite: null
+deleted:
+  - statement: 'The renderer calls the main process with a synchronous invoke'
+    reason: implementation detail, covered by AC-007
+red_flags:
+  - rule: missing-audit-claim
+    note: 'Read-only slice, so no state change and no audit record is due. Accepted as N/A; review confirms that no INSERT, UPDATE or DELETE exists in the new files.'
+  - rule: draft-adr-dependency
+    note: 'AC-012 reads the ADR-0048 shape, which is still Proposed. The reader is defensive; re-check it when the ADR is accepted.'

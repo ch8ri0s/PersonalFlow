@@ -96,37 +96,37 @@ facts:
   - id: AC-301
     statement: "On start, the scheduler arms a single timer for the earliest uncompleted `reminder_at` in the future; re-armed after each fire and after eac"
     verification: unit test (fake timers)
-    status: red
+    status: green
     proof: null
   - id: AC-302
     statement: "When a reminder is due it shows an Electron `Notification` and creates an Activity Center item, exactly once per task reminder."
     verification: unit test (fake timers)
-    status: red
+    status: green
     proof: null
   - id: AC-303
     statement: "Reminders already past at boot fire once, collapsed into one 'N tasks overdue' notification and one Activity Center item (N=1 uses the norma"
     verification: unit test (fake timers)
-    status: red
+    status: green
     proof: null
   - id: AC-304
     statement: "Completing or deleting a task cancels its pending reminder; editing `reminder_at` re-arms."
     verification: unit test (fake timers)
-    status: red
+    status: green
     proof: null
   - id: AC-305
     statement: "Timers longer than the setTimeout limit (2^31-1 ms) are clamped and re-evaluated."
     verification: unit test (fake timers)
-    status: red
+    status: green
     proof: null
   - id: AC-306
     statement: "After system resume or a time-zone change the scheduler re-arms."
     verification: unit test (fake timers)
-    status: red
+    status: green
     proof: null
   - id: AC-307
     statement: "`stop()` clears the timer; no timer leaks in tests (fake timers)."
     verification: unit test (fake timers)
-    status: red
+    status: green
     proof: null
   - id: AC-401
     statement: "Tasks page lists tasks grouped by bucket, with completion toggle and delete; reachable from the sidebar and route `/tasks`."

@@ -500,10 +500,12 @@ describe('task handler wiring (M9)', () => {
       { registerHandlersWithFactory, shutdownHandlers },
       { registerTaskHandlers },
       { TaskService },
+      { notifyTaskWrite },
     ] = await Promise.all([
       import('../../../src/electron/handlers/registerHandlers'),
       import('../../../src/electron/handlers/migrated/taskHandlers'),
       import('../../../src/services/kg/tasks/TaskService'),
+      import('../../../src/electron/taskReminders'),
     ]);
     vi.mocked(registerTaskHandlers).mockClear();
     await registerHandlersWithFactory(
@@ -513,6 +515,8 @@ describe('task handler wiring (M9)', () => {
     expect(registerTaskHandlers).toHaveBeenCalledTimes(1);
     const deps = vi.mocked(registerTaskHandlers).mock.calls[0][1] as any;
     expect(deps.taskService).toBeInstanceOf(TaskService);
+    // Task writes re-arm the reminder scheduler.
+    expect(deps.onTasksChanged).toBe(notifyTaskWrite);
     await shutdownHandlers();
   });
 

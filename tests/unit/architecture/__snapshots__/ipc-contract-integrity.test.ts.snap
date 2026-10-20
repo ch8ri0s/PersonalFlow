@@ -270,6 +270,7 @@ exports[`IPC Contract Integrity > channel snapshot > registered channel list mat
   "kg:system:resetTestState",
   "kg:system:storageStats",
   "kg:task:parseDue",
+  "kg:timeline:get",
   "kg:unsubscribe",
   "kg:user:addEmail",
   "kg:user:getCurrent",

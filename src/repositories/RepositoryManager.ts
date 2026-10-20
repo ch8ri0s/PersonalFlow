@@ -21,6 +21,7 @@ import { FieldProvenanceRepository } from './FieldProvenanceRepository';
 import { FieldPinRepository } from './FieldPinRepository';
 import { ContactInteractionRepository } from './ContactInteractionRepository';
 import { RelationshipScoreRepository } from './RelationshipScoreRepository';
+import { RecordTimelineRepository } from './RecordTimelineRepository';
 import { GapRollupRepository } from './GapRollupRepository';
 import { GapDispositionRepository } from './GapDispositionRepository';
 import { JobChangeHintSuppressionRepository } from './JobChangeHintSuppressionRepository';
@@ -227,6 +228,14 @@ export class RepositoryManager {
     return this.lazyHandlerRepo(
       'relationshipScore',
       () => new RelationshipScoreRepository(this.db)
+    );
+  }
+
+  /** Story 11-3: read-only per-source queries behind `kg:timeline:get`. */
+  getRecordTimelineRepository(): RecordTimelineRepository {
+    return this.lazyHandlerRepo(
+      'recordTimeline',
+      () => new RecordTimelineRepository(this.db)
     );
   }
 

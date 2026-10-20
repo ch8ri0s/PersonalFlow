@@ -609,7 +609,41 @@
     "connectionNetwork": "Réseau de connexions",
     "mergeSelected": "Fusionner la sélection",
     "mergeRequiresTwo": "Sélectionnez exactement 2 contacts à fusionner",
-    "tagCenterUnavailable": "Impossible de centrer le graphe sur cette étiquette — affichage de tous les contacts étiquetés."
+    "tagCenterUnavailable": "Impossible de centrer le graphe sur cette étiquette — affichage de tous les contacts étiquetés.",
+    "activity": {
+      "tabLabel": "Activité",
+      "filterLabel": "Types d'activité",
+      "kinds": {
+        "interaction": "E-mails et agenda",
+        "meeting": "Réunions",
+        "note": "Notes",
+        "field_update": "Modifications de champs",
+        "merge": "Fusions"
+      },
+      "loading": "Chargement de l'activité…",
+      "loadError": "Impossible de charger l'activité.",
+      "empty": "Aucune activité pour l'instant.",
+      "noKindsSelected": "Sélectionnez au moins un type d'activité.",
+      "loadMore": "Afficher plus",
+      "loadingMore": "Chargement…",
+      "interaction": {
+        "email": "E-mail",
+        "meeting": "Événement d'agenda",
+        "other": "Interaction ({{type}})"
+      },
+      "meeting": "Réunion : {{title}}",
+      "meetingUntitled": "Réunion",
+      "cancelled": "Annulée",
+      "note": "Note : {{title}}",
+      "noteUntitled": "Note",
+      "noteUnavailable": "Cette note n'est plus disponible.",
+      "fieldUpdate": "{{field}} : {{from}} → {{to}}",
+      "unknownField": "Un champ",
+      "emptyValue": "—",
+      "merge": "{{count}} fiches fusionnées : {{names}}",
+      "mergeUnnamed": "{{count}} fiches fusionnées",
+      "undone": "Annulée"
+    }
   },
   "settings": {
     "title": "Paramètres",

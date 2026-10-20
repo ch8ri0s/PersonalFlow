@@ -2613,3 +2613,16 @@ status: open
   evidence: Found while building 32.8 and reproduced on the base commit 8dec6132b: under tsx the import chain reaches `src/utils/electronLogger.ts`, which fails with "'electron' does not provide an export named 'app'". `skillSync.test.ts` still guards drift, but the documented regeneration command is broken.
   status: done 2026-10-20
   resolution: resolved by Story 69.3 — `collectSkillCatalog` now reads the agent catalog (`src/mcp/catalog`, zod-only) and replays only the prompt plugins, so the generator no longer imports any tool file or service; `npm run mcp:skill:gen` regenerated SKILL.md and skillContent.ts for that story.
+
+- source_spec: `_bmad-output/implementation-artifacts/spec-69-3-agent-command-catalog.md`
+  summary: Consent and writer-lock refusals should carry typed agent error codes (`CONSENT_REVOKED` / `TOOL_OFF` / a writer-lock code) instead of untyped `errorResponse` text.
+  evidence: `src/mcp/consent.ts` `checkGate` returns plain text, so hosts cannot branch on `structuredContent.error.code` for the most common refusals; the typed refusal path belongs to the 70.2 dispatcher and the 71.3 per-host gate.
+- source_spec: `_bmad-output/implementation-artifacts/spec-69-3-agent-command-catalog.md`
+  summary: Bound numeric catalog inputs (`find-contacts.limit`, `search-graph.limit`, `query-entities.limit`, `find-path.max_depth`) with `.int().min().max()` in the schema.
+  evidence: The schemas moved verbatim into `src/mcp/catalog/entries/*` as bare `z.number()`; descriptions state maximums that only handler-side clamping enforces. The published JSON schema (now snapshot-pinned) allows negative, fractional and huge values.
+- source_spec: `_bmad-output/implementation-artifacts/spec-69-3-agent-command-catalog.md`
+  summary: Rate-limit and coalesce audit writes for refused `NOT_AVAILABLE_TO_HOSTS` calls.
+  evidence: A host can trigger an unbounded number of refusal audit writes by calling made-up tool names; AD-22 assigns rate limits and refused-call coalescing to the 70.2 dispatcher.
+- source_spec: `_bmad-output/implementation-artifacts/spec-69-3-agent-command-catalog.md`
+  summary: `remove-relation` / `endRelation` should enforce AD-23's closed set of temporal relation types and a date in `[valid_from, today]`.
+  evidence: `RelationshipCRUDService.endRelation` does no range or relation-type check (pre-existing); 69.3 only added format validation of `ended_on`.

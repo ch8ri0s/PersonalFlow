@@ -92,6 +92,32 @@ context:
 
 ## Review Triage Log
 
+Pass 1 (blind-hunter, edge-case-hunter, verification-gap):
+
+| # | Finding | Verdict | Evidence | Route |
+|---|---|---|---|---|
+| 1 | `appVersion()` requires `../../package.json`; the packaged server runs from `app.asar.unpacked/dist-mcp/mcp/`, where it resolves to an un-unpacked file (edge, verif-gap, blind) | high | `mcpLaunchConfig.ts:60-71` + `electron-builder.config.cjs:116-124`: `package.json` is not in `asarUnpack`, so startup throws | patch |
+| 2 | `RegisterCatalogOptions.auditLog` optional; dropping it from `server.ts` silently stops refusal audit (verif-gap) | medium | `registerCatalog.ts` `if (auditLog)`; no test drives `server.ts` wiring | patch |
+| 3 | Refusal audit writes the agent-chosen tool name (≤100 chars) and raw arg key names verbatim (edge, blind) | medium | `recordRefusal` → `description` + `metadata.tool`, `summarizeArgs(raw)` unbounded; breaks "scope only, never content" | patch |
+| 4 | `remove-relation` checks `ended_on.trim()` but passes the untrimmed value, with no date-format check (edge, blind) | medium | handler passes `ended_on`, not trimmed; description promises YYYY-MM-DD | patch |
+| 5 | No `openWorldHint`; MCP default `true` labels local CRM tools as open-world (blind) | low | entries set only read/destructive hints | patch |
+| 6 | SKILL.md says "Nothing on this connection deletes" while `update-contact` can remove emails, phones and tags (blind) | low | `updateContact.ts` remove ops | patch |
+| 7 | ADR-013 still describes `mcp_allow_delete` → `delete-contact`/`remove-relation`, and restart-to-grant (blind) | low | ADR-013 §~139-162 | patch |
+| 8 | `consent.ts` docs still describe registration-time gating and write/delete (blind) | low | `allows()` now only feeds a log line | patch |
+| 9 | Story status disagrees across spec, sprint-status and the vision doc (blind) | low | handled when step-05 syncs to `review` | patch (step-05) |
+| 10 | Consent/writer-lock refusals don't carry typed codes (blind) | medium | `checkGate` returns untyped text; typed refusal path belongs to the 70.2 dispatcher / 71.3 gate | defer |
+| 11 | Numeric inputs (`limit`, `max_depth`) have no schema bounds (blind) | low | pre-existing schemas moved verbatim; handlers clamp | defer |
+| 12 | Refusals of made-up names have no rate limit (blind) | medium | AD-22 rate limits are the 70.2 dispatcher's | defer |
+| 13 | `ended_on` not range-checked against `[valid_from, today]` (AD-23) | medium | pre-existing; `RelationshipCRUDService.endRelation` does no range check | defer |
+| 14 | `remove-relation` moved from default-off `delete` to default-on `write` consent (blind) | false | intended: frozen class rule (AD-23 write); only the end branch remains | reject |
+| 15 | `merge` / `dismiss-proposal` map to `write` (blind) | false | the frozen mapping says so; no entry carries those classes; their grant lines are 71.3 | reject |
+| 16 | No-delete guard is a name grep (blind) | low | real but the stronger guard is the 70.2 service pack; fix is more than a direct correction | reject |
+| 17 | `interceptCallTool` leaves the patch installed with an empty catalog (edge) | false | `AGENT_CATALOG` is a non-empty constant and both profiles are non-empty (pinned by catalog.test) | reject |
+| 18 | Removing `hasRequiredServices` turns missing services into per-call TypeErrors (edge) | false | `headlessInit.ts:85-131` always constructs every service the tools use | reject |
+| 19 | Unknown-name guard breaks silently on an SDK upgrade (blind) | false | `registerCatalog.test.ts` drives the real `McpServer` over `InMemoryTransport` | reject |
+| 20 | `require` in `appVersion` breaks under tsx/ESM `mcp:skill:gen` (blind) | false | ran `npm run mcp:skill:gen`: succeeds, output byte-identical | reject |
+| 21 | Redundant `catalogEntry` lookup; plugins keep `version = '0.1.0'` (blind) | low | cosmetic | reject |
+
 ## Design Notes
 
 Descriptor and handler are split so the catalog stays bundleable in the proxy (no service imports). Handlers stay plain functions of `(services, args)`, so they unit-test without an `McpServer`:

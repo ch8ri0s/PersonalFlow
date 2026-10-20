@@ -1,6 +1,6 @@
 # ADR-0055: Sender screening rules are a satellite keyed by handle
 
-**Status:** Proposed
+**Status:** Accepted
 **Date:** 2026-10-19
 **PR:** none yet (gates milestone 3 of `replica/spark/architecture.md`)
 

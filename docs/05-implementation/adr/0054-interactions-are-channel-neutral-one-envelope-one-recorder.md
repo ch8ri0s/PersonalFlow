@@ -1,6 +1,6 @@
 # ADR-0054: Interactions are channel-neutral: one message envelope, one recorder
 
-**Status:** Proposed
+**Status:** Accepted
 **Date:** 2026-10-19
 **PR:** none yet (gates milestone 1 of `replica/spark/architecture.md`)
 

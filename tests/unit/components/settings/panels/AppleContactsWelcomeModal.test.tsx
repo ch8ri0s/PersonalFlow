@@ -148,6 +148,37 @@ describe('AppleContactsWelcomeModal', () => {
     });
   });
 
+  describe('Permission blocked', () => {
+    it('explains the missing Contacts permission instead of "No contacts found"', () => {
+      render(
+        <AppleContactsWelcomeModal
+          {...defaultProps}
+          contactCount={0}
+          sampleNames={[]}
+          permissionBlocked
+        />
+      );
+
+      expect(
+        screen.getByTestId('welcome-modal-permission-blocked')
+      ).toHaveTextContent(/Privacy & Security/);
+      expect(
+        screen.queryByText('No contacts found in Apple Contacts')
+      ).not.toBeInTheDocument();
+      expect(screen.getByTestId('welcome-modal-import')).toBeDisabled();
+    });
+
+    it('hides the preview even when a stale count is passed', () => {
+      render(<AppleContactsWelcomeModal {...defaultProps} permissionBlocked />);
+
+      expect(
+        screen.getByTestId('welcome-modal-permission-blocked')
+      ).toBeInTheDocument();
+      expect(screen.queryByText('Alice Smith')).not.toBeInTheDocument();
+      expect(screen.getByTestId('welcome-modal-import')).toBeDisabled();
+    });
+  });
+
   describe('Not Now / Dismiss', () => {
     it('saves importDismissed setting and calls onDismiss', async () => {
       render(<AppleContactsWelcomeModal {...defaultProps} />);

@@ -42,6 +42,11 @@ export interface AppleContactsWelcomeModalProps {
   onOpenChange: (open: boolean) => void;
   sampleNames: string[];
   contactCount: number;
+  /**
+   * macOS has not authorized Contacts access, so the count is unknown rather
+   * than zero. Shown as a permission hint instead of "No contacts found".
+   */
+  permissionBlocked?: boolean;
   onImportComplete: (result: ImportResult) => void;
   onDismiss: () => void;
 }
@@ -53,6 +58,7 @@ export const AppleContactsWelcomeModal: React.FC<
   onOpenChange,
   sampleNames,
   contactCount,
+  permissionBlocked = false,
   onImportComplete,
   onDismiss,
 }) => {
@@ -148,7 +154,8 @@ export const AppleContactsWelcomeModal: React.FC<
     [modalState, handleDismiss, handleDone, onOpenChange]
   );
 
-  const isZeroContacts = contactCount === 0;
+  const isZeroContacts = !permissionBlocked && contactCount === 0;
+  const hasPreview = !permissionBlocked && !isZeroContacts;
   const showAndMore = contactCount > 3 && sampleNames.length >= 3;
 
   return (
@@ -174,6 +181,18 @@ export const AppleContactsWelcomeModal: React.FC<
               {t('settings.integrations.macContacts.welcome.privacy')}
             </p>
 
+            {/* macOS Contacts permission missing */}
+            {permissionBlocked && (
+              <p
+                className="text-sm text-warning-600"
+                data-testid="welcome-modal-permission-blocked"
+              >
+                {t(
+                  'settings.integrations.macContacts.welcome.permissionBlocked'
+                )}
+              </p>
+            )}
+
             {/* Zero contacts */}
             {isZeroContacts && (
               <p className="text-sm text-muted-foreground italic">
@@ -182,7 +201,7 @@ export const AppleContactsWelcomeModal: React.FC<
             )}
 
             {/* Sample contacts */}
-            {!isZeroContacts && sampleNames.length > 0 && (
+            {hasPreview && sampleNames.length > 0 && (
               <div>
                 <p className="text-sm font-medium text-foreground mb-2">
                   {t(
@@ -211,7 +230,7 @@ export const AppleContactsWelcomeModal: React.FC<
             )}
 
             {/* How it works */}
-            {!isZeroContacts && (
+            {hasPreview && (
               <div>
                 <p className="text-sm font-medium text-foreground mb-1">
                   {t('settings.integrations.macContacts.welcome.howItWorks')}
@@ -344,7 +363,7 @@ export const AppleContactsWelcomeModal: React.FC<
               </Button>
               <Button
                 onClick={handleImport}
-                disabled={isZeroContacts}
+                disabled={!hasPreview}
                 data-testid="welcome-modal-import"
               >
                 {t('settings.integrations.macContacts.welcome.importButton')}

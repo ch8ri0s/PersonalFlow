@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "repo": "ch8ri0s/PersonalFlow",
+  "integrationBranch": "dev",
+  "sprintStatusPath": "_bmad-output/implementation-artifacts/sprint-status.yaml",
+  "epicFilesDir": "_bmad-output/planning-artifacts/epics",
+  "board": {
+    "owner": "ch8ri0s",
+    "title": "PersonalFLOW Epics",
+    "protectedProjectNumbers": [1],
+    "protectedProjectIds": ["PVT_kwHOAGlfxM4BaPal"]
+  }
+}

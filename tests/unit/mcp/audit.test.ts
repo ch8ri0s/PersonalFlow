@@ -265,17 +265,55 @@ describe('recordRefusal', () => {
     expect(meta.category).toBe('write');
   });
 
-  it('truncates an oversized agent-supplied name', async () => {
+  it('records an unrecognized agent-chosen name as "unrecognized", never verbatim', async () => {
     const audit = makeAuditSink();
+    const secret = 'ada.lovelace@example.com-' + 'x'.repeat(500);
 
     await recordRefusal(audit as any, {
-      name: 'x'.repeat(500),
+      name: secret,
       args: undefined,
       reason: NOT_AVAILABLE_TO_HOSTS_REASON,
     });
 
+    const [, description, metadata] = audit.logEvent.mock.calls[0];
+    expect(description).toContain('"unrecognized"');
+    expect(JSON.stringify(audit.logEvent.mock.calls[0])).not.toContain(
+      'lovelace'
+    );
+    const meta = JSON.parse(metadata.metadata_json);
+    expect(meta.tool).toBe('unrecognized');
+    expect(meta.class).toBeNull();
+  });
+
+  it('records merge-contacts, a known retired name, in clear', async () => {
+    const audit = makeAuditSink();
+
+    await recordRefusal(audit as any, {
+      name: 'merge-contacts',
+      args: {},
+      reason: NOT_AVAILABLE_TO_HOSTS_REASON,
+    });
+
     const meta = JSON.parse(audit.logEvent.mock.calls[0][2].metadata_json);
-    expect(meta.tool).toHaveLength(100);
+    expect(meta.tool).toBe('merge-contacts');
+  });
+
+  it('caps the argument shape at 20 keys of at most 40 characters', async () => {
+    const audit = makeAuditSink();
+    const args = Object.fromEntries(
+      Array.from({ length: 30 }, (_, i) => [`${i}-${'k'.repeat(60)}`, i])
+    );
+
+    await recordRefusal(audit as any, {
+      name: 'delete-contact',
+      args,
+      reason: NOT_AVAILABLE_TO_HOSTS_REASON,
+    });
+
+    const meta = JSON.parse(audit.logEvent.mock.calls[0][2].metadata_json);
+    const keys = Object.keys(meta.arg_shape);
+    expect(keys).toHaveLength(20);
+    for (const key of keys) expect(key.length).toBeLessThanOrEqual(40);
   });
 
   it('reports, but survives, an audit write failure', async () => {

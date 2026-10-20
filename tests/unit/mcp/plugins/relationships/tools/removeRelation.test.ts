@@ -95,6 +95,33 @@ describe('remove-relation tool (end-only)', () => {
     ).not.toHaveBeenCalled();
   });
 
+  it('trims ended_on and passes the trimmed date to endRelation', async () => {
+    const result = await tool_handler({
+      relation_id: 'r-1',
+      ended_on: '  2026-06-30 ',
+    });
+
+    expect(JSON.parse(result.content[0].text).ended_on).toBe('2026-06-30');
+    expect(mock_services.relationshipService.endRelation).toHaveBeenCalledWith(
+      'r-1',
+      '2026-06-30'
+    );
+  });
+
+  it.each(['yesterday', '2026-6-30', '30/06/2026', '2026-02-30', '2026-13-01'])(
+    'refuses ended_on %s with INVALID_INPUT and ends nothing',
+    async (ended_on) => {
+      const result = await tool_handler({ relation_id: 'r-1', ended_on });
+
+      expect(result.isError).toBe(true);
+      expect(result.structuredContent.error.code).toBe('INVALID_INPUT');
+      expect(result.content[0].text).toContain('YYYY-MM-DD');
+      expect(
+        mock_services.relationshipService.endRelation
+      ).not.toHaveBeenCalled();
+    }
+  );
+
   it('returns error when the service fails', async () => {
     mock_services.relationshipService.endRelation.mockResolvedValue({
       success: false,

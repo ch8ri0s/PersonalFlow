@@ -52,8 +52,8 @@ export interface RegisterCatalogOptions {
   gate: ToolGate;
   /** Declared profile; `full` unless the launch arguments say otherwise. */
   profile?: ToolProfile;
-  /** Where refusals of unavailable names are recorded. */
-  auditLog?: AuditLogSink;
+  /** Where refusals of unavailable names are recorded. Required: a refusal is never unaudited. */
+  auditLog: AuditLogSink;
 }
 
 /**
@@ -114,7 +114,7 @@ function isCallToolSchema(schema: unknown): boolean {
 function interceptCallTool(
   server: McpServer,
   registered: ReadonlySet<string>,
-  auditLog: AuditLogSink | undefined
+  auditLog: AuditLogSink
 ): () => boolean {
   const lowLevel = server.server;
   const originalSet = lowLevel.setRequestHandler.bind(lowLevel);
@@ -132,13 +132,11 @@ function interceptCallTool(
     const guarded: RequestHandler = async (request, extra) => {
       const name = String(request?.params?.name ?? '');
       if (registered.has(name)) return handler(request, extra);
-      if (auditLog) {
-        await recordRefusal(auditLog, {
-          name,
-          args: request?.params?.arguments,
-          reason: NOT_AVAILABLE_TO_HOSTS_REASON,
-        });
-      }
+      await recordRefusal(auditLog, {
+        name,
+        args: request?.params?.arguments,
+        reason: NOT_AVAILABLE_TO_HOSTS_REASON,
+      });
       return notAvailableToHosts(name);
     };
     return originalSet(schema as any, guarded as any);

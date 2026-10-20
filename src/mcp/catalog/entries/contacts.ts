@@ -32,7 +32,7 @@ export const findContactsEntry = defineEntry({
   },
   class: 'read',
   profiles: ['full', 'slim'],
-  annotations: { readOnlyHint: true },
+  annotations: { readOnlyHint: true, openWorldHint: false },
 });
 
 export const getContactEntry = defineEntry({
@@ -45,7 +45,7 @@ export const getContactEntry = defineEntry({
   },
   class: 'read',
   profiles: ['full', 'slim'],
-  annotations: { readOnlyHint: true },
+  annotations: { readOnlyHint: true, openWorldHint: false },
 });
 
 export const addContactEntry = defineEntry({
@@ -84,7 +84,11 @@ export const addContactEntry = defineEntry({
   },
   class: 'write',
   profiles: ['full'],
-  annotations: { readOnlyHint: false, destructiveHint: false },
+  annotations: {
+    readOnlyHint: false,
+    destructiveHint: false,
+    openWorldHint: false,
+  },
 });
 
 export const updateContactEntry = defineEntry({
@@ -115,7 +119,11 @@ export const updateContactEntry = defineEntry({
   class: 'write',
   profiles: ['full'],
   // Replaces emails, phones and tags wholesale: values can be lost.
-  annotations: { readOnlyHint: false, destructiveHint: true },
+  annotations: {
+    readOnlyHint: false,
+    destructiveHint: true,
+    openWorldHint: false,
+  },
 });
 
 export const addNoteEntry = defineEntry({
@@ -133,7 +141,11 @@ export const addNoteEntry = defineEntry({
   },
   class: 'write',
   profiles: ['full', 'slim'],
-  annotations: { readOnlyHint: false, destructiveHint: false },
+  annotations: {
+    readOnlyHint: false,
+    destructiveHint: false,
+    openWorldHint: false,
+  },
 });
 
 export const recordInteractionEntry = defineEntry({
@@ -165,7 +177,11 @@ export const recordInteractionEntry = defineEntry({
   },
   class: 'write',
   profiles: ['full'],
-  annotations: { readOnlyHint: false, destructiveHint: false },
+  annotations: {
+    readOnlyHint: false,
+    destructiveHint: false,
+    openWorldHint: false,
+  },
 });
 
 export const proposeContactEntry = defineEntry({
@@ -208,7 +224,11 @@ export const proposeContactEntry = defineEntry({
   },
   class: 'propose-only',
   profiles: ['full', 'slim'],
-  annotations: { readOnlyHint: false, destructiveHint: false },
+  annotations: {
+    readOnlyHint: false,
+    destructiveHint: false,
+    openWorldHint: false,
+  },
 });
 
 /** Contact tools, in catalog order. */

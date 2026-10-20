@@ -127,14 +127,17 @@ describe('registerCatalog', () => {
     const byName = new Map(tools.map((t) => [t.name, t]));
     expect(byName.get('get-contact')!.annotations).toEqual({
       readOnlyHint: true,
+      openWorldHint: false,
     });
     expect(byName.get('remove-relation')!.annotations).toEqual({
       readOnlyHint: false,
       destructiveHint: true,
+      openWorldHint: false,
     });
     expect(byName.get('add-note')!.annotations).toEqual({
       readOnlyHint: false,
       destructiveHint: false,
+      openWorldHint: false,
     });
     expect(
       byName.get('remove-relation')!.inputSchema.properties
@@ -203,7 +206,7 @@ describe('registerCatalog', () => {
         'not available to hosts'
       );
       expect(auditMeta()).toMatchObject({
-        tool: name,
+        tool: name === 'no-such-tool' ? 'unrecognized' : name,
         class: null,
         outcome: 'refused',
         reason: 'not available to hosts',
@@ -270,7 +273,11 @@ describe('registerCatalog', () => {
     }));
 
     expect(() =>
-      registerCatalog(server, { services, gate: makeGate({}) })
+      registerCatalog(server, {
+        services,
+        gate: makeGate({}),
+        auditLog: audit as any,
+      })
     ).toThrow(/first tool registration/);
   });
 

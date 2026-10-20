@@ -2,12 +2,15 @@
 /**
  * MCP Tool Consent Gate — per-category authorization for MCP tools.
  *
- * Every MCP tool belongs to one category (read / write / delete), each backed
- * by a user-configurable setting. Registration-time gating decides which tools
- * exist at all for a client session; write/delete handlers additionally
- * re-check at call time so revoking consent in PersonalFLOW Settings takes
- * effect without restarting the server. Granting a new category still requires
- * a client-side server restart (ungated tools were never registered).
+ * Each catalog class maps to a category (`toolCategoryForClass`: read → `read`,
+ * everything else → `write`), each backed by a user-configurable setting.
+ * Registration does not consult the gate: every profile tool is listed
+ * (Story 69.3, AD-25). Every call goes through `checkGate` in
+ * `registerCatalog.ts`, so granting or revoking a category in PersonalFLOW
+ * Settings applies on the next call, without a server restart.
+ *
+ * `delete` remains only until per-host grants replace this model (DW-286):
+ * no catalog class maps to it, so `mcp_allow_delete` gates nothing.
  */
 
 import type { SettingsService } from '../services/kg/SettingsService';
@@ -41,7 +44,7 @@ export const CONSENT_DEFAULTS: Record<ToolCategory, boolean> = {
 };
 
 /**
- * DB path for AD-2 writer-lock checks during write/delete tool calls.
+ * DB path for AD-2 writer-lock checks during non-read tool calls.
  * Set once from server boot after headlessInit; cleared in tests.
  */
 let writerLockDbPath: string | null = null;
@@ -58,7 +61,10 @@ export const WRITER_LOCK_DENIED_MESSAGE =
   'PersonalFLOW is open (or another writer holds the database). Close the app to allow agent writes, or use read-only tools.';
 
 export interface ToolGate {
-  /** Registration-time check — snapshot taken at server startup. */
+  /**
+   * Snapshot taken at server startup. Registration no longer consults it;
+   * it only feeds the startup log line. Calls use `check` via `checkGate`.
+   */
   allows(category: ToolCategory): boolean;
   /** Runtime re-check against the live settings store. */
   check(category: ToolCategory): Promise<boolean>;
@@ -121,12 +127,12 @@ async function readConsent(
 
 /**
  * Build the tool gate from current settings. `allows()` uses the startup
- * snapshot; `check()` re-reads the single setting from SQLite per call so
- * revocation from the running Electron app is honored immediately.
+ * snapshot (startup log only); `check()` re-reads the single setting from
+ * SQLite per call so grants and revocations apply immediately.
  *
  * When `writerLockDbPath` is set, write/delete also require this MCP process
  * to hold `{dbPath}.writer.lock` (AD-2). `allows()` uses the lock state at
- * registration time; `check()` / `checkGate()` re-read the file so Electron
+ * startup; `check()` / `checkGate()` re-read the file so Electron
  * stealing the lock mid-session denies writes without a server restart.
  */
 export async function loadToolGate(

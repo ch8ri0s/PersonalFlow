@@ -40,7 +40,7 @@ export const findDuplicatesEntry = defineEntry({
   },
   class: 'read',
   profiles: ['full'],
-  annotations: { readOnlyHint: true },
+  annotations: { readOnlyHint: true, openWorldHint: false },
 });
 
 export const crmSummaryEntry = defineEntry({
@@ -51,7 +51,7 @@ export const crmSummaryEntry = defineEntry({
   inputSchema: {},
   class: 'read',
   profiles: ['full', 'slim'],
-  annotations: { readOnlyHint: true },
+  annotations: { readOnlyHint: true, openWorldHint: false },
 });
 
 export const gapAnalysisEntry = defineEntry({
@@ -95,7 +95,7 @@ export const gapAnalysisEntry = defineEntry({
   },
   class: 'read',
   profiles: ['full'],
-  annotations: { readOnlyHint: true },
+  annotations: { readOnlyHint: true, openWorldHint: false },
 });
 
 /** Maintenance tools, in catalog order. */

@@ -131,6 +131,8 @@ describe('annotation rule', () => {
   it.each(AGENT_CATALOG.map((entry) => [entry.name, entry] as const))(
     '%s follows the rule',
     (name, entry) => {
+      // Local data only: hosts must not treat a tool as open-world.
+      expect(entry.annotations.openWorldHint).toBe(false);
       if (entry.class === 'read') {
         expect(entry.annotations.readOnlyHint).toBe(true);
         return;

@@ -167,8 +167,41 @@ export function installAuditLogging(
 /** Reason recorded for a call to a name no host may call. */
 export const NOT_AVAILABLE_TO_HOSTS_REASON = 'not available to hosts';
 
-/** Longest tool name echoed into an audit entry (the name is agent-supplied). */
-const MAX_AUDITED_NAME_LENGTH = 100;
+/**
+ * Names retired from the agent surface (AD-23). A call to one is worth
+ * recording by name: it says an agent still expects a delete or merge tool.
+ */
+export const RETIRED_TOOL_NAMES: ReadonlySet<string> = new Set([
+  'delete-contact',
+  'merge-contacts',
+]);
+
+/** Recorded instead of a tool name that is neither a catalog nor a retired name. */
+export const UNRECOGNIZED_TOOL_NAME = 'unrecognized';
+
+/** Bounds on the argument shape of a refused call (keys are agent-chosen). */
+const MAX_REFUSED_ARG_KEYS = 20;
+const MAX_REFUSED_ARG_KEY_LENGTH = 40;
+
+/**
+ * The tool name to record for a refused call. Agent-chosen text is never
+ * written verbatim: only a catalog name or a known retired name is recorded
+ * in clear, anything else as {@link UNRECOGNIZED_TOOL_NAME}.
+ */
+function auditableToolName(name: string): string {
+  return isCatalogName(name) || RETIRED_TOOL_NAMES.has(name)
+    ? name
+    : UNRECOGNIZED_TOOL_NAME;
+}
+
+/** {@link summarizeArgs}, capped: at most 20 keys, each cut to 40 chars. */
+function boundedArgShape(args: unknown): Record<string, string> {
+  return Object.fromEntries(
+    Object.entries(summarizeArgs(args))
+      .slice(0, MAX_REFUSED_ARG_KEYS)
+      .map(([key, shape]) => [key.slice(0, MAX_REFUSED_ARG_KEY_LENGTH), shape])
+  );
+}
 
 /**
  * Record a call refused before any handler ran — a retired or unknown name,
@@ -179,7 +212,7 @@ export async function recordRefusal(
   auditLog: AuditLogSink,
   refusal: { name: string; args: unknown; reason: string }
 ): Promise<void> {
-  const name = String(refusal.name).slice(0, MAX_AUDITED_NAME_LENGTH);
+  const name = auditableToolName(String(refusal.name));
   const toolClass = isCatalogName(name) ? catalogEntry(name).class : null;
   await writeEntry(auditLog, name, {
     description: `AI agent called MCP tool "${name}" — refused: ${refusal.reason}`,
@@ -189,7 +222,7 @@ export async function recordRefusal(
       category: toolClass ? toolCategoryForClass(toolClass) : null,
       outcome: 'refused',
       reason: refusal.reason,
-      arg_shape: summarizeArgs(refusal.args),
+      arg_shape: boundedArgShape(refusal.args),
       result_bytes: 0,
     },
   });

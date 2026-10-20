@@ -1,0 +1,767 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`agent catalog snapshot > pins every name, title, description, class, profile and JSON input schema 1`] = `
+[
+  {
+    "annotations": {
+      "openWorldHint": false,
+      "readOnlyHint": true,
+    },
+    "class": "read",
+    "description": "Search PersonalFLOW contacts by name, email, company, tag, or free text.",
+    "input_schema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "properties": {
+        "company": {
+          "description": "Filter by company name",
+          "type": "string",
+        },
+        "limit": {
+          "description": "Max results (default: 20)",
+          "type": "number",
+        },
+        "query": {
+          "description": "Free text search — searches name, email, company, tags, notes",
+          "type": "string",
+        },
+        "tag": {
+          "description": "Filter by tag",
+          "type": "string",
+        },
+      },
+      "required": [
+        "query",
+      ],
+      "type": "object",
+    },
+    "name": "find-contacts",
+    "profiles": [
+      "full",
+      "slim",
+    ],
+    "title": "Find Contacts",
+  },
+  {
+    "annotations": {
+      "openWorldHint": false,
+      "readOnlyHint": true,
+    },
+    "class": "read",
+    "description": "Get a full contact profile from PersonalFLOW — all fields, relationships, and markdown notes.",
+    "input_schema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "description": "Contact entity ID",
+          "type": "string",
+        },
+      },
+      "required": [
+        "id",
+      ],
+      "type": "object",
+    },
+    "name": "get-contact",
+    "profiles": [
+      "full",
+      "slim",
+    ],
+    "title": "Get Contact",
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": false,
+    },
+    "class": "write",
+    "description": "Create a new contact in PersonalFLOW with optional company, tags, and notes. Handles duplicate checking and company creation in one call.",
+    "input_schema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "properties": {
+        "company": {
+          "description": "Company name — auto-creates company entity and works_at relation if needed",
+          "type": "string",
+        },
+        "duplicate_handling": {
+          "description": "How to handle duplicates. "check" (default) returns matches without creating, "create_anyway" creates regardless",
+          "enum": [
+            "check",
+            "create_anyway",
+          ],
+          "type": "string",
+        },
+        "emails": {
+          "description": "Email addresses",
+          "items": {
+            "type": "string",
+          },
+          "type": "array",
+        },
+        "first_name": {
+          "description": "First name of the contact",
+          "type": "string",
+        },
+        "how_we_met": {
+          "description": "Context of how you met — appended to the note file",
+          "type": "string",
+        },
+        "job_title": {
+          "description": "Job title",
+          "type": "string",
+        },
+        "last_name": {
+          "description": "Last name of the contact",
+          "type": "string",
+        },
+        "linkedin_url": {
+          "description": "LinkedIn profile URL",
+          "type": "string",
+        },
+        "note": {
+          "description": "Initial note content (written to markdown file)",
+          "type": "string",
+        },
+        "phones": {
+          "description": "Phone numbers",
+          "items": {
+            "type": "string",
+          },
+          "type": "array",
+        },
+        "tags": {
+          "description": "Tags to apply",
+          "items": {
+            "type": "string",
+          },
+          "type": "array",
+        },
+      },
+      "required": [
+        "first_name",
+      ],
+      "type": "object",
+    },
+    "name": "add-contact",
+    "profiles": [
+      "full",
+    ],
+    "title": "Add Contact",
+  },
+  {
+    "annotations": {
+      "destructiveHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": false,
+    },
+    "class": "write",
+    "description": "Update one or more fields on an existing PersonalFLOW contact.",
+    "input_schema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "properties": {
+        "company": {
+          "description": "Change company — finds or creates the Company and rotates works_at (same path as the app)",
+          "type": "string",
+        },
+        "emails": {
+          "description": "Replace all emails",
+          "items": {
+            "type": "string",
+          },
+          "type": "array",
+        },
+        "first_name": {
+          "description": "Updated first name",
+          "type": "string",
+        },
+        "id": {
+          "description": "Contact entity ID to update",
+          "type": "string",
+        },
+        "job_title": {
+          "description": "Updated job title",
+          "type": "string",
+        },
+        "last_name": {
+          "description": "Updated last name",
+          "type": "string",
+        },
+        "linkedin_url": {
+          "description": "Updated LinkedIn URL",
+          "type": "string",
+        },
+        "phones": {
+          "description": "Replace all phones",
+          "items": {
+            "type": "string",
+          },
+          "type": "array",
+        },
+        "tags": {
+          "description": "Replace all tags — dual-writes properties.tags and tagged_with relations",
+          "items": {
+            "type": "string",
+          },
+          "type": "array",
+        },
+      },
+      "required": [
+        "id",
+      ],
+      "type": "object",
+    },
+    "name": "update-contact",
+    "profiles": [
+      "full",
+    ],
+    "title": "Update Contact",
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": false,
+    },
+    "class": "write",
+    "description": "Add a markdown note to a PersonalFLOW contact. Creates a Note entity with a .md file on disk.",
+    "input_schema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "properties": {
+        "contact_id": {
+          "description": "Contact entity ID",
+          "type": "string",
+        },
+        "content": {
+          "description": "Markdown note content to add",
+          "type": "string",
+        },
+        "heading": {
+          "description": "Note title/heading (defaults to ISO date)",
+          "type": "string",
+        },
+      },
+      "required": [
+        "contact_id",
+        "content",
+      ],
+      "type": "object",
+    },
+    "name": "add-note",
+    "profiles": [
+      "full",
+      "slim",
+    ],
+    "title": "Add Note",
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": false,
+    },
+    "class": "write",
+    "description": "Record an email, meeting, call or message with a contact so PersonalFLOW's 'last contacted' stays current. Idempotent per source_ref; stores no message content.",
+    "input_schema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "properties": {
+        "contact_id": {
+          "description": "Contact entity ID (from find-contacts)",
+          "type": "string",
+        },
+        "interaction_type": {
+          "description": "Kind of interaction (default: email)",
+          "enum": [
+            "email",
+            "meeting",
+            "call",
+            "message",
+          ],
+          "type": "string",
+        },
+        "occurred_at": {
+          "description": "ISO-8601 instant the interaction happened (message date)",
+          "type": "string",
+        },
+        "source": {
+          "description": "Provenance channel (default: agent). Use 'gmail' with the Gmail message id so the in-app Gmail scan and you never double-count the same email.",
+          "enum": [
+            "agent",
+            "gmail",
+            "calendar",
+          ],
+          "type": "string",
+        },
+        "source_ref": {
+          "description": "Stable id of the underlying message or event (e.g. the Gmail message id). Recording the same ref twice is a no-op.",
+          "minLength": 1,
+          "type": "string",
+        },
+      },
+      "required": [
+        "contact_id",
+        "occurred_at",
+        "source_ref",
+      ],
+      "type": "object",
+    },
+    "name": "record-interaction",
+    "profiles": [
+      "full",
+    ],
+    "title": "Record Interaction",
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": false,
+    },
+    "class": "propose-only",
+    "description": "Queue a person you discovered (e.g. an email correspondent) as a suggestion the user reviews in PersonalFLOW's Suggestions view. Applies the app's noise filter and dedup; never creates the contact directly.",
+    "input_schema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "properties": {
+        "company_name": {
+          "description": "Company, only if you actually know it (never guess)",
+          "type": "string",
+        },
+        "email": {
+          "description": "The person's email address",
+          "format": "email",
+          "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$",
+          "type": "string",
+        },
+        "first_seen_at": {
+          "description": "ISO-8601 date of the earliest message seen (default: now)",
+          "type": "string",
+        },
+        "last_seen_at": {
+          "description": "ISO-8601 date of the latest message seen (default: now)",
+          "type": "string",
+        },
+        "name": {
+          "description": "Display name as it appeared (e.g. the From header)",
+          "type": "string",
+        },
+        "received_count": {
+          "description": "Emails received FROM this address in the window you looked at",
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer",
+        },
+        "sent_count": {
+          "description": "Emails the user sent TO this address in the same window",
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer",
+        },
+      },
+      "required": [
+        "email",
+      ],
+      "type": "object",
+    },
+    "name": "propose-contact",
+    "profiles": [
+      "full",
+      "slim",
+    ],
+    "title": "Propose Contact",
+  },
+  {
+    "annotations": {
+      "openWorldHint": false,
+      "readOnlyHint": true,
+    },
+    "class": "read",
+    "description": "Show who a PersonalFLOW contact knows — direct connections (depth 1) or extended network (depth 2).",
+    "input_schema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "properties": {
+        "contact_id": {
+          "description": "Contact entity ID",
+          "type": "string",
+        },
+        "depth": {
+          "description": "Network depth: 1 (direct) or 2 (friends-of-friends). Default: 1",
+          "maximum": 2,
+          "minimum": 1,
+          "type": "integer",
+        },
+      },
+      "required": [
+        "contact_id",
+      ],
+      "type": "object",
+    },
+    "name": "get-network",
+    "profiles": [
+      "full",
+      "slim",
+    ],
+    "title": "Get Network",
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": false,
+    },
+    "class": "write",
+    "description": "Create a typed relationship between two PersonalFLOW contacts with optional context.",
+    "input_schema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "properties": {
+        "context": {
+          "description": "Context for the relationship (e.g., "Met at Web Summit 2025")",
+          "type": "string",
+        },
+        "from_id": {
+          "description": "Source contact entity ID",
+          "type": "string",
+        },
+        "to_id": {
+          "description": "Target contact entity ID",
+          "type": "string",
+        },
+        "type": {
+          "description": "Relationship type",
+          "enum": [
+            "knows",
+            "colleague_of",
+            "classmate_of",
+            "neighbor_of",
+            "family_of",
+            "referred_by",
+            "met_at",
+            "works_at",
+            "formerly_at",
+            "mentored_by",
+            "reports_to",
+            "introduced_by",
+          ],
+          "type": "string",
+        },
+      },
+      "required": [
+        "from_id",
+        "to_id",
+        "type",
+      ],
+      "type": "object",
+    },
+    "name": "link-contacts",
+    "profiles": [
+      "full",
+    ],
+    "title": "Link Contacts",
+  },
+  {
+    "annotations": {
+      "destructiveHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": false,
+    },
+    "class": "write",
+    "description": "End a relationship between entities on the date it ended (ended_on, required). History is preserved for point-in-time queries. Deleting a relation is done in the app, not here.",
+    "input_schema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "properties": {
+        "ended_on": {
+          "description": "Required. ISO date (YYYY-MM-DD) the relationship ended. A call without it is refused with INVALID_INPUT.",
+          "type": "string",
+        },
+        "relation_id": {
+          "description": "Relation ID to end",
+          "type": "string",
+        },
+      },
+      "required": [
+        "relation_id",
+      ],
+      "type": "object",
+    },
+    "name": "remove-relation",
+    "profiles": [
+      "full",
+    ],
+    "title": "Remove Relation",
+  },
+  {
+    "annotations": {
+      "openWorldHint": false,
+      "readOnlyHint": true,
+    },
+    "class": "read",
+    "description": "List candidate duplicate PersonalFLOW contacts as scored pairs. Read-only: the user merges them in the app.",
+    "input_schema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "properties": {
+        "contact_id": {
+          "description": "Only list pairs involving this contact (omit for all)",
+          "type": "string",
+        },
+        "threshold": {
+          "description": "Minimum match confidence 0.0-1.0 (default: the app's review threshold)",
+          "maximum": 1,
+          "minimum": 0,
+          "type": "number",
+        },
+      },
+      "type": "object",
+    },
+    "name": "find-duplicates",
+    "profiles": [
+      "full",
+    ],
+    "title": "Find Duplicates",
+  },
+  {
+    "annotations": {
+      "openWorldHint": false,
+      "readOnlyHint": true,
+    },
+    "class": "read",
+    "description": "Get an overview of your PersonalFLOW CRM — total contacts, companies, relationships, recent additions, top tags, and data quality metrics.",
+    "input_schema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "properties": {},
+      "type": "object",
+    },
+    "name": "crm-summary",
+    "profiles": [
+      "full",
+      "slim",
+    ],
+    "title": "CRM Summary",
+  },
+  {
+    "annotations": {
+      "openWorldHint": false,
+      "readOnlyHint": true,
+    },
+    "class": "read",
+    "description": "Report what PersonalFLOW does not know. Gap types: missing_email, missing_phone, missing_company_relation, missing_linkedin, stale_interaction (no interaction in 90 days), orphan (no relations), incomplete_role. With contact_id: that contact's open gaps, highest severity first. Without: per gap type {total, open} counts and a page of contacts with open gaps, prioritized — the same figures as the app's What to Fix list. Gaps the user dismissed or snoozed are left out (open excludes them, total counts them). Like What to Fix, the list skips a contact whose only open gap is missing_linkedin and that has no role or company; it still counts in missing_linkedin and appears per contact. Read-only, deterministic, no AI.",
+    "input_schema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "properties": {
+        "contact_id": {
+          "description": "One contact's gaps (omit for graph-wide counts and the list)",
+          "minLength": 1,
+          "type": "string",
+        },
+        "page": {
+          "description": "Graph-wide list page, 1-based (default 1)",
+          "maximum": 100000,
+          "minimum": 1,
+          "type": "integer",
+        },
+        "page_size": {
+          "description": "Contacts per graph-wide page (default 25, max 50)",
+          "maximum": 50,
+          "minimum": 1,
+          "type": "integer",
+        },
+      },
+      "type": "object",
+    },
+    "name": "gap-analysis",
+    "profiles": [
+      "full",
+    ],
+    "title": "Gap Analysis",
+  },
+  {
+    "annotations": {
+      "openWorldHint": false,
+      "readOnlyHint": true,
+    },
+    "class": "read",
+    "description": "Hybrid full-text + semantic search across the PersonalFLOW knowledge graph (contacts, companies, notes, …). Returns ranked entity summaries with scores.",
+    "input_schema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "properties": {
+        "entity_types": {
+          "description": "Restrict to entity types (e.g. ["Contact", "Company"])",
+          "items": {
+            "type": "string",
+          },
+          "type": "array",
+        },
+        "limit": {
+          "description": "Max results (default 10, max 25)",
+          "type": "number",
+        },
+        "query": {
+          "description": "Natural-language or keyword query across the knowledge graph",
+          "type": "string",
+        },
+      },
+      "required": [
+        "query",
+      ],
+      "type": "object",
+    },
+    "name": "search-graph",
+    "profiles": [
+      "full",
+      "slim",
+    ],
+    "title": "Search Graph",
+  },
+  {
+    "annotations": {
+      "openWorldHint": false,
+      "readOnlyHint": true,
+    },
+    "class": "read",
+    "description": "Query PersonalFLOW knowledge-graph entities by type with optional name/company filters. Returns compact entity summaries.",
+    "input_schema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "properties": {
+        "company": {
+          "description": "Case-insensitive substring match on company (contacts)",
+          "type": "string",
+        },
+        "limit": {
+          "description": "Max results (default 20, max 50)",
+          "type": "number",
+        },
+        "name": {
+          "description": "Case-insensitive substring match on entity name",
+          "type": "string",
+        },
+        "type": {
+          "description": "Entity type filter (e.g. Contact, Company, Tag, Note)",
+          "type": "string",
+        },
+      },
+      "type": "object",
+    },
+    "name": "query-entities",
+    "profiles": [
+      "full",
+    ],
+    "title": "Query Entities",
+  },
+  {
+    "annotations": {
+      "openWorldHint": false,
+      "readOnlyHint": true,
+    },
+    "class": "read",
+    "description": "List the relationships of a PersonalFLOW entity (contact, company, …), optionally filtered by direction.",
+    "input_schema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "properties": {
+        "direction": {
+          "description": "Relation direction relative to the entity (default: both)",
+          "enum": [
+            "incoming",
+            "outgoing",
+            "both",
+          ],
+          "type": "string",
+        },
+        "entity_id": {
+          "description": "Entity ID whose relations to list",
+          "type": "string",
+        },
+      },
+      "required": [
+        "entity_id",
+      ],
+      "type": "object",
+    },
+    "name": "get-relations",
+    "profiles": [
+      "full",
+    ],
+    "title": "Get Relations",
+  },
+  {
+    "annotations": {
+      "openWorldHint": false,
+      "readOnlyHint": true,
+    },
+    "class": "read",
+    "description": "Find how two PersonalFLOW entities are connected — returns relationship paths between them (e.g. contact → company → contact).",
+    "input_schema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "properties": {
+        "from_id": {
+          "description": "Start entity ID",
+          "type": "string",
+        },
+        "max_depth": {
+          "description": "Maximum path length (default 3, max 4)",
+          "type": "number",
+        },
+        "to_id": {
+          "description": "Target entity ID",
+          "type": "string",
+        },
+      },
+      "required": [
+        "from_id",
+        "to_id",
+      ],
+      "type": "object",
+    },
+    "name": "find-path",
+    "profiles": [
+      "full",
+    ],
+    "title": "Find Path",
+  },
+  {
+    "annotations": {
+      "openWorldHint": false,
+      "readOnlyHint": true,
+    },
+    "class": "read",
+    "description": "Find entities connected to BOTH given PersonalFLOW entities — shared contacts, companies, or tags.",
+    "input_schema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "properties": {
+        "entity_id_a": {
+          "description": "First entity ID",
+          "type": "string",
+        },
+        "entity_id_b": {
+          "description": "Second entity ID",
+          "type": "string",
+        },
+      },
+      "required": [
+        "entity_id_a",
+        "entity_id_b",
+      ],
+      "type": "object",
+    },
+    "name": "common-connections",
+    "profiles": [
+      "full",
+    ],
+    "title": "Common Connections",
+  },
+]
+`;

@@ -45,8 +45,9 @@ Every tool has a class. Today the user switches two consent categories in
 | `read` | on | `read` tools — search, lookup, traversal; never modifies |
 | `write` | on | `write` and `propose-only` tools — create, update, end, propose |
 
-Nothing on this connection deletes or merges. Deleting a contact or a
-relation, and merging duplicates, happen in the app.
+No tool deletes a contact or a relation, and none merges contacts: those
+happen in the app. `update-contact` can remove values you list — the emails,
+phones and tags you pass replace the existing ones.
 
 **Every tool in the table below is always listed, whatever the user allowed.**
 Consent is checked on each call: a tool in a switched-off category answers

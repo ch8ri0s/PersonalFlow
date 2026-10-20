@@ -22,13 +22,29 @@ type RemoveRelationArgs = EntryArgs<typeof removeRelationEntry>;
 export const END_DATE_REQUIRED_MESSAGE =
   'remove-relation ends a relationship and needs ended_on (YYYY-MM-DD). Nothing was changed: deleting a relation is done in the app.';
 
+export const END_DATE_INVALID_MESSAGE =
+  'ended_on must be a calendar date in YYYY-MM-DD form. Nothing was changed.';
+
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+/** True for a real calendar date in YYYY-MM-DD form (no 2026-02-30). */
+function isCalendarDate(value: string): boolean {
+  if (!ISO_DATE.test(value)) return false;
+  const ms = Date.parse(`${value}T00:00:00Z`);
+  return !Number.isNaN(ms) && new Date(ms).toISOString().slice(0, 10) === value;
+}
+
 export async function removeRelationHandler(
   services: AgentSurfaceServices,
   args: RemoveRelationArgs
 ): Promise<ToolResult> {
-  const { relation_id, ended_on } = args;
-  if (!ended_on?.trim()) {
+  const { relation_id } = args;
+  const ended_on = args.ended_on?.trim();
+  if (!ended_on) {
     return agentError('INVALID_INPUT', END_DATE_REQUIRED_MESSAGE);
+  }
+  if (!isCalendarDate(ended_on)) {
+    return agentError('INVALID_INPUT', END_DATE_INVALID_MESSAGE);
   }
 
   try {

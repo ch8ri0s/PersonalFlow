@@ -52,6 +52,18 @@ describe('MCP packaging', () => {
     expect(builderConfig.asarUnpack).toContain(MCP_GLOB);
   });
 
+  it('stamps the app version into the dist-mcp/package.json marker', () => {
+    // The packaged server runs from app.asar.unpacked/dist-mcp/mcp/, where
+    // the root package.json is not unpacked; appVersion() reads the marker.
+    const buildMcp = (packageJson.scripts as Record<string, string>)[
+      'build:mcp'
+    ];
+
+    expect(buildMcp).toContain("writeFileSync('dist-mcp/package.json'");
+    expect(buildMcp).toContain("type: 'commonjs'");
+    expect(buildMcp).toContain("version: require('./package.json').version");
+  });
+
   it('builds the MCP server in every script that packages the app', () => {
     const packagingScripts = Object.entries(
       packageJson.scripts as Record<string, string>

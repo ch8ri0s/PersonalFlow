@@ -31,7 +31,7 @@ export const searchGraphEntry = defineEntry({
   },
   class: 'read',
   profiles: ['full', 'slim'],
-  annotations: { readOnlyHint: true },
+  annotations: { readOnlyHint: true, openWorldHint: false },
 });
 
 export const queryEntitiesEntry = defineEntry({
@@ -59,7 +59,7 @@ export const queryEntitiesEntry = defineEntry({
   },
   class: 'read',
   profiles: ['full'],
-  annotations: { readOnlyHint: true },
+  annotations: { readOnlyHint: true, openWorldHint: false },
 });
 
 export const getRelationsEntry = defineEntry({
@@ -76,7 +76,7 @@ export const getRelationsEntry = defineEntry({
   },
   class: 'read',
   profiles: ['full'],
-  annotations: { readOnlyHint: true },
+  annotations: { readOnlyHint: true, openWorldHint: false },
 });
 
 export const findPathEntry = defineEntry({
@@ -94,7 +94,7 @@ export const findPathEntry = defineEntry({
   },
   class: 'read',
   profiles: ['full'],
-  annotations: { readOnlyHint: true },
+  annotations: { readOnlyHint: true, openWorldHint: false },
 });
 
 export const commonConnectionsEntry = defineEntry({
@@ -108,7 +108,7 @@ export const commonConnectionsEntry = defineEntry({
   },
   class: 'read',
   profiles: ['full'],
-  annotations: { readOnlyHint: true },
+  annotations: { readOnlyHint: true, openWorldHint: false },
 });
 
 /** Graph tools, in catalog order. */

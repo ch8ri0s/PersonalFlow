@@ -409,6 +409,23 @@ tool is missing from it, or if it lists a tool that is no longer registered.
 
   Closing this needs a call-time re-check or the live-app transport. It is left to the redesign.
 
+## Amendment (2026-10-20): one agent catalog; no delete tools; consent per call
+
+Story 69.3, applying AD-23 and AD-25 to the headless server. It supersedes the consent tables
+in the 2026-07-17 and 2026-10-04 amendments where they disagree:
+
+- **Delete tools are unregistered.** `delete-contact` is removed; a call to it, to
+  `merge-contacts`, or to any name outside the session's profile is refused with
+  `NOT_AVAILABLE_TO_HOSTS` and audited with the reason "not available to hosts".
+- **`remove-relation` is end-only, in the `write` category.** It requires `ended_on`
+  (YYYY-MM-DD); without it the call is refused with `INVALID_INPUT` and nothing changes.
+  Deleting a relation is done in the app. `mcp_allow_delete` now gates nothing; it is removed
+  with per-host grants (71.3, DW-286).
+- **Consent is checked per call, for every tool.** Registration lists the whole profile from
+  the agent catalog (`src/mcp/catalog/`) without reading consent, so granting a category no
+  longer needs a host restart. Each call goes through `checkGate`; non-read classes also need
+  the writer lock.
+
 ## References
 
 - Discovery doc: `docs/00-vision/2026-05-19-mcp-exposed-kg-discovery.md`

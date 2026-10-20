@@ -2,7 +2,7 @@
 title: '69.3 — Define every agent command once, in a catalog'
 type: 'refactor'
 created: '2026-10-18'
-status: 'in-review'
+status: 'done'
 baseline_commit: 'da8234e5fa277f1fda8fd480d86f5199abb84f03'
 route: 'dispatch'
 review_loop_iteration: 0

@@ -178,6 +178,7 @@ describe('MCP contact write tools', () => {
     registerCatalog(server, {
       services: agentSurfaceFromHeadless(services),
       gate,
+      auditLog: services.auditLogService,
     });
     const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
     client = new Client({ name: 'test-agent', version: 'test' });

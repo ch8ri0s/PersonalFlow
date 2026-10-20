@@ -41,7 +41,7 @@ export const getNetworkEntry = defineEntry({
   },
   class: 'read',
   profiles: ['full', 'slim'],
-  annotations: { readOnlyHint: true },
+  annotations: { readOnlyHint: true, openWorldHint: false },
 });
 
 export const linkContactsEntry = defineEntry({
@@ -62,7 +62,11 @@ export const linkContactsEntry = defineEntry({
   },
   class: 'write',
   profiles: ['full'],
-  annotations: { readOnlyHint: false, destructiveHint: false },
+  annotations: {
+    readOnlyHint: false,
+    destructiveHint: false,
+    openWorldHint: false,
+  },
 });
 
 /**
@@ -88,7 +92,11 @@ export const removeRelationEntry = defineEntry({
   class: 'write',
   profiles: ['full'],
   // Closes a current relation: it drops out of "current" views.
-  annotations: { readOnlyHint: false, destructiveHint: true },
+  annotations: {
+    readOnlyHint: false,
+    destructiveHint: true,
+    openWorldHint: false,
+  },
 });
 
 /** Relationship tools, in catalog order. */

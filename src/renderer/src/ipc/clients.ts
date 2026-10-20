@@ -110,6 +110,7 @@ import type {
 } from './operations/recordsOperations';
 import type { StrengthOperations } from './operations/strengthOperations';
 import type { TimelineOperations } from './operations/timelineOperations';
+import type { TaskOperations } from './operations/taskOperations';
 
 /**
  * Default configuration for all clients
@@ -513,6 +514,16 @@ export const strengthClient = createIPCClient<StrengthOperations>(
  */
 export const timelineClient = createIPCClient<TimelineOperations>(
   'kg:timeline',
+  defaultConfig
+);
+
+/**
+ * Task Client
+ *
+ * Uses invoke pattern for kg:task:* channels (M9: tasks and reminders).
+ */
+export const taskClient = createIPCClient<TaskOperations>(
+  'kg:task',
   defaultConfig
 );
 

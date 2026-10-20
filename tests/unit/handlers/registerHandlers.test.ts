@@ -185,6 +185,9 @@ vi.mock('../../../src/electron/handlers/migrated/activityHandlers', () => ({
 vi.mock('../../../src/electron/handlers/migrated/tagHandlers', () => ({
   registerTagHandlers: vi.fn(),
 }));
+vi.mock('../../../src/electron/handlers/migrated/taskHandlers', () => ({
+  registerTaskHandlers: vi.fn(),
+}));
 vi.mock('../../../src/electron/handlers/migrated/bulkImportHandlers', () => ({
   registerBulkImportHandlers: vi.fn(),
 }));
@@ -488,5 +491,21 @@ describe('shutdownHandlers — with active factory', () => {
     await shutdownHandlers(); // second call — factory is now null, must be a no-op
 
     expect(mockUnregisterAll).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('task handler wiring (M9)', () => {
+  it('registers the task handlers with the factory', async () => {
+    const [
+      { registerHandlersWithFactory, shutdownHandlers },
+      { registerTaskHandlers },
+    ] = await Promise.all([
+      import('../../../src/electron/handlers/registerHandlers'),
+      import('../../../src/electron/handlers/migrated/taskHandlers'),
+    ]);
+    vi.mocked(registerTaskHandlers).mockClear();
+    await registerHandlersWithFactory({ db: null } as any, {} as any);
+    expect(registerTaskHandlers).toHaveBeenCalledTimes(1);
+    await shutdownHandlers();
   });
 });

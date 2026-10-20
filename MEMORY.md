@@ -236,3 +236,11 @@ node` (CLI). Run `codegraph sync` after pull or at session start; a stale
 - **Trigger:** reading `entities.properties` for a kind that more than one path writes, such as a `Meeting`.
 - **Rule:** before you write a JSON path, list every writer of that kind and the keys each one stores. `MeetingProperties` (calendar sync) documents `startAt` and `externalId`. The KG `EntityService` path validates `title` and `start_time`, and it snake-cases data keys, so `externalId` is stored as `external_id`. Read every variant with `COALESCE`, and pin each variant with a fixture that uses the writer's real output, not the documented type.
 - **Evidence:** 2026-10-18. The timeline's meeting/interaction dedup passed against a hand-seeded `externalId` fixture but failed on the KG harness. There the real `createEntity` stored `external_id`, and it also rejected a calendar-shaped Meeting that had no `title`/`start_time`.
+
+## 2026-10-18 · M9 tasks (slice m9-1 due-date parser)
+
+### [parsing] A lazy prefix plus an optional single-letter token eats the end of the word before it
+
+- **Trigger:** a regex like `^(.*?)\s*(?:at\s+|t)?\s*(\d{1,2}):(\d{2})$` meant to accept an ISO `T` ("2026-07-04T14:30") and "at 9:05".
+- **Rule:** The lazy group stops at `sa`, the optional `t` takes the last letter of "sat", and "sat 9:00" parses as unknown. Anchor the ISO separator with a lookbehind on a digit (`(?<=\d)t`) and require whitespace for the word forms. Add a test whose weekday ends in the separator letter.
+- **Evidence:** caught by the "sat 9:00" test written after the first green run; the original 18 tests all passed.

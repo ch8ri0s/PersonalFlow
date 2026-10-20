@@ -8,7 +8,7 @@ vi.mock('@modelcontextprotocol/sdk/server/mcp.js', () => ({
   McpServer: vi.fn(),
 }));
 
-import { registerGetNetwork } from '../../../../../../src/mcp/plugins/relationships/tools/getNetwork';
+import { registerToolForTest } from '../../contacts/mcpToolTestHelpers';
 import type { ServiceContainer } from '../../../../../../src/mcp/types';
 
 describe('get-network tool', () => {
@@ -31,7 +31,7 @@ describe('get-network tool', () => {
         getEntityRelations: vi.fn(),
       } as any,
     };
-    registerGetNetwork(mock_server, mock_services as ServiceContainer);
+    registerToolForTest('get-network', mock_server, mock_services);
   });
 
   it('returns degree-1 connections', async () => {

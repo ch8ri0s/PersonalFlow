@@ -11,7 +11,7 @@ vi.mock('@modelcontextprotocol/sdk/server/mcp.js', () => ({
   McpServer: vi.fn(),
 }));
 
-import { registerAddContact } from '../../../../../../src/mcp/plugins/contacts/tools/addContact';
+import { registerToolForTest } from '../mcpToolTestHelpers';
 import type {
   ServiceContainer,
   ToolGate,
@@ -63,11 +63,7 @@ describe('add-contact tool', () => {
       } as any,
     };
 
-    registerAddContact(
-      mock_server,
-      mock_services as ServiceContainer,
-      allow_gate
-    );
+    registerToolForTest('add-contact', mock_server, mock_services, allow_gate);
   });
 
   it('registers tool with name "add-contact"', () => {

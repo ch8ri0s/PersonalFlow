@@ -11,38 +11,11 @@
  * subject, body or address.
  */
 
-import * as z from 'zod/v4';
-import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import type { ServiceContainer } from '../../../types';
-import { checkGate } from '../../../consent';
-import type { ToolGate } from '../../../consent';
+import type { AgentSurfaceServices } from '../../../types';
+import type { ToolResult } from '../../../toolTypes';
+import type { recordInteractionEntry } from '../../../catalog/entries/contacts';
+import type { EntryArgs } from '../../../catalog/types';
 import { textResponse, errorResponse } from '../../../utils';
-
-export const INTERACTION_TYPES = ['email', 'meeting', 'call', 'message'] as const;
-export const INTERACTION_SOURCES = ['agent', 'gmail', 'calendar'] as const;
-
-const inputSchema = {
-  contact_id: z.string().describe('Contact entity ID (from find-contacts)'),
-  occurred_at: z
-    .string()
-    .describe('ISO-8601 instant the interaction happened (message date)'),
-  source_ref: z
-    .string()
-    .min(1)
-    .describe(
-      'Stable id of the underlying message or event (e.g. the Gmail message id). Recording the same ref twice is a no-op.'
-    ),
-  interaction_type: z
-    .enum(INTERACTION_TYPES)
-    .optional()
-    .describe('Kind of interaction (default: email)'),
-  source: z
-    .enum(INTERACTION_SOURCES)
-    .optional()
-    .describe(
-      "Provenance channel (default: agent). Use 'gmail' with the Gmail message id so the in-app Gmail scan and you never double-count the same email."
-    ),
-};
 
 /** Canonical UTC instant, or null when the input is not a parseable date. */
 export function normalizeInstant(value: string): string | null {
@@ -50,73 +23,61 @@ export function normalizeInstant(value: string): string | null {
   return Number.isNaN(ms) ? null : new Date(ms).toISOString();
 }
 
-export function registerRecordInteraction(
-  server: McpServer,
-  services: ServiceContainer,
-  gate: ToolGate
-): void {
-  server.registerTool(
-    'record-interaction',
-    {
-      title: 'Record Interaction',
-      description:
-        "Record an email, meeting, call or message with a contact so PersonalFLOW's 'last contacted' stays current. Idempotent per source_ref; stores no message content.",
-      inputSchema: z.object(inputSchema),
-    },
-    async (args) => {
-      try {
-        const denied = await checkGate(gate, 'write');
-        if (denied) return denied;
+type RecordInteractionArgs = EntryArgs<typeof recordInteractionEntry>;
 
-        const {
-          contact_id,
-          occurred_at,
-          source_ref,
-          interaction_type = 'email',
-          source = 'agent',
-        } = args;
+export async function recordInteractionHandler(
+  services: AgentSurfaceServices,
+  args: RecordInteractionArgs
+): Promise<ToolResult> {
+  try {
+    const {
+      contact_id,
+      occurred_at,
+      source_ref,
+      interaction_type = 'email',
+      source = 'agent',
+    } = args;
 
-        const iso = normalizeInstant(occurred_at);
-        if (!iso) {
-          return errorResponse(
-            `Invalid occurred_at: "${occurred_at}" is not an ISO-8601 date`
-          );
-        }
-
-        const entityResult = await (services.entityService as any).getEntity(
-          contact_id
-        );
-        const entity = entityResult?.success ? entityResult.data : null;
-        if (entity?.type !== 'Contact') {
-          return errorResponse(`Contact not found: ${contact_id}`);
-        }
-
-        const repo = services.repositoryManager.getContactInteractionRepository();
-        repo.recordInteraction({
-          contact_id,
-          source,
-          interaction_type,
-          occurred_at: iso,
-          source_ref,
-        });
-        const latest = repo.getLatestInteraction(contact_id);
-
-        const props = entity.properties || {};
-        return textResponse({
-          success: true,
-          contact: {
-            id: contact_id,
-            first_name: props.first_name || '',
-            last_name: props.last_name || '',
-          },
-          recorded: { source, interaction_type, occurred_at: iso, source_ref },
-          latest_interaction: latest,
-        });
-      } catch (error: any) {
-        return errorResponse(
-          `Error: ${error.message || 'Failed to record interaction'}`
-        );
-      }
+    const iso = normalizeInstant(occurred_at);
+    if (!iso) {
+      return errorResponse(
+        `Invalid occurred_at: "${occurred_at}" is not an ISO-8601 date`
+      );
     }
-  );
+
+    const entityResult = await (services.entityService as any).getEntity(
+      contact_id
+    );
+    const entity = entityResult?.success ? entityResult.data : null;
+    if (entity?.type !== 'Contact') {
+      return errorResponse(`Contact not found: ${contact_id}`);
+    }
+
+    // Transitional direct repository write (D1); moves onto a service in 70.2.
+    const repo = services.legacyDataAccess.contactInteractionRepository;
+    repo.recordInteraction({
+      contact_id,
+      source,
+      interaction_type,
+      occurred_at: iso,
+      source_ref,
+    });
+    const latest = repo.getLatestInteraction(contact_id);
+
+    const props = entity.properties || {};
+    return textResponse({
+      success: true,
+      contact: {
+        id: contact_id,
+        first_name: props.first_name || '',
+        last_name: props.last_name || '',
+      },
+      recorded: { source, interaction_type, occurred_at: iso, source_ref },
+      latest_interaction: latest,
+    });
+  } catch (error: any) {
+    return errorResponse(
+      `Error: ${error.message || 'Failed to record interaction'}`
+    );
+  }
 }

@@ -1,9 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-import {
-  registerRecordInteraction,
-  normalizeInstant,
-} from '../../../../../../src/mcp/plugins/contacts/tools/recordInteraction';
+import { normalizeInstant } from '../../../../../../src/mcp/plugins/contacts/tools/recordInteraction';
 import type { ToolGate } from '../../../../../../src/mcp/types';
 import { allow_gate, deny_gate, captureTool } from '../mcpToolTestHelpers';
 
@@ -41,11 +38,7 @@ describe('record-interaction tool', () => {
     overrides: Record<string, unknown> = {},
     gate: ToolGate = allow_gate
   ) {
-    const { handler } = captureTool(
-      registerRecordInteraction,
-      mock_services,
-      gate
-    );
+    const { handler } = captureTool('record-interaction', mock_services, gate);
     return handler({ ...VALID_ARGS, ...overrides });
   }
 
@@ -72,7 +65,7 @@ describe('record-interaction tool', () => {
   });
 
   it('registers tool with name "record-interaction"', () => {
-    const { server } = captureTool(registerRecordInteraction, mock_services);
+    const { server } = captureTool('record-interaction', mock_services);
     expect(server.registerTool).toHaveBeenCalledWith(
       'record-interaction',
       expect.objectContaining({

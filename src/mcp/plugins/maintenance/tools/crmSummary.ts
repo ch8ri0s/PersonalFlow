@@ -4,12 +4,16 @@
  * Story 32.4
  */
 
-import * as z from 'zod/v4';
-import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import type { ServiceContainer } from '../../../types';
+import type { AgentSurfaceServices } from '../../../types';
+import type { ToolResult } from '../../../toolTypes';
+import type { crmSummaryEntry } from '../../../catalog/entries/maintenance';
+import type { EntryArgs } from '../../../catalog/types';
 import { textResponse, errorResponse } from '../../../utils';
 
 /*
+ * The SQL helpers read `legacyDataAccess.db` directly — transitional (D1);
+ * they move onto a service in 70.2.
+ *
  * The helpers below hold no try/catch: a query error reaches the tool's
  * error response instead of reporting 0, which reads as a healthy base.
  */
@@ -33,8 +37,8 @@ function arrayLengthSql(key: string): string {
 }
 
 /** Get total relationship count via direct DB query. */
-function getRelationshipCount(services: ServiceContainer): number {
-  const db = services.db as any;
+function getRelationshipCount(services: AgentSurfaceServices): number {
+  const db = services.legacyDataAccess.db as any;
   const row = db.db
     .prepare('SELECT COUNT(*) as count FROM relations WHERE is_current = 1')
     .get();
@@ -48,8 +52,8 @@ function getRelationshipCount(services: ServiceContainer): number {
  * the SQL so it does not import a repository, and `gapRollupParity.test.ts`
  * holds `orphan_contacts` equal to the rollup's `orphan.total`.
  */
-function getOrphanCount(services: ServiceContainer): number {
-  const db = services.db as any;
+function getOrphanCount(services: AgentSurfaceServices): number {
+  const db = services.legacyDataAccess.db as any;
   const row = db.db
     .prepare(
       `SELECT COUNT(*) as count FROM entities e
@@ -71,8 +75,8 @@ function getOrphanCount(services: ServiceContainer): number {
  * `missing_phone` gap types (which also read relations and ignore blank
  * values); it is not a gap type and the rollup does not reproduce it.
  */
-function getMissingInfoCount(services: ServiceContainer): number {
-  const db = services.db as any;
+function getMissingInfoCount(services: AgentSurfaceServices): number {
+  const db = services.legacyDataAccess.db as any;
   const row = db.db
     .prepare(
       `SELECT COUNT(*) as count FROM entities e
@@ -86,9 +90,9 @@ function getMissingInfoCount(services: ServiceContainer): number {
 
 /** Get top 5 most-used tags. */
 function getTopTags(
-  services: ServiceContainer
+  services: AgentSurfaceServices
 ): { tag: string; count: number }[] {
-  const db = services.db as any;
+  const db = services.legacyDataAccess.db as any;
   const rows = db.db
     .prepare(
       `SELECT je.value as tag, COUNT(*) as count
@@ -102,70 +106,52 @@ function getTopTags(
   return rows.map((r: any) => ({ tag: r.tag, count: r.count }));
 }
 
-export function registerCrmSummary(
-  server: McpServer,
-  services: ServiceContainer
-): void {
-  server.registerTool(
-    'crm-summary',
-    {
-      title: 'CRM Summary',
-      description:
-        'Get an overview of your PersonalFLOW CRM — total contacts, companies, relationships, recent additions, top tags, and data quality metrics.',
-      inputSchema: z.object({}),
-    },
-    async () => {
-      try {
-        // `total` is the full match count (a separate COUNT), so a 1-row
-        // page is enough for the two totals.
-        const [contactsResult, companiesResult, recentResult] =
-          await Promise.all([
-            services.entityService.queryEntities(
-              { type: 'Contact' },
-              { limit: 1 }
-            ),
-            services.entityService.queryEntities(
-              { type: 'Company' },
-              { limit: 1 }
-            ),
-            services.entityService.queryEntities(
-              { type: 'Contact' },
-              { limit: 5, order_by: 'created_at', order_direction: 'DESC' }
-            ),
-          ]);
+export async function crmSummaryHandler(
+  services: AgentSurfaceServices,
+  _args: EntryArgs<typeof crmSummaryEntry>
+): Promise<ToolResult> {
+  try {
+    // `total` is the full match count (a separate COUNT), so a 1-row
+    // page is enough for the two totals.
+    const [contactsResult, companiesResult, recentResult] = await Promise.all([
+      services.entityService.queryEntities({ type: 'Contact' }, { limit: 1 }),
+      services.entityService.queryEntities({ type: 'Company' }, { limit: 1 }),
+      services.entityService.queryEntities(
+        { type: 'Contact' },
+        { limit: 5, order_by: 'created_at', order_direction: 'DESC' }
+      ),
+    ]);
 
-        const failed = [contactsResult, companiesResult, recentResult].find(
-          (result) => !result.success || !result.data
-        );
-        if (failed) {
-          return errorResponse(
-            `Error: ${failed.error || 'Failed to query entities'}`
-          );
-        }
-
-        const totalContacts = contactsResult.data?.total ?? 0;
-        const totalCompanies = companiesResult.data?.total ?? 0;
-        const recentContacts = (recentResult.data?.entities ?? []).map((e) => ({
-          id: e.id,
-          first_name: e.properties?.first_name || '',
-          last_name: e.properties?.last_name || '',
-          created_at: e.created_at || null,
-        }));
-
-        return textResponse({
-          total_contacts: totalContacts,
-          total_companies: totalCompanies,
-          total_relationships: getRelationshipCount(services),
-          recent_contacts: recentContacts,
-          top_tags: getTopTags(services),
-          orphan_contacts: getOrphanCount(services),
-          contacts_missing_info: getMissingInfoCount(services),
-        });
-      } catch (error: any) {
-        return errorResponse(
-          `Error: ${error.message || 'Failed to generate summary'}`
-        );
-      }
+    const failed = [contactsResult, companiesResult, recentResult].find(
+      (result) => !result.success || !result.data
+    );
+    if (failed) {
+      return errorResponse(
+        `Error: ${failed.error || 'Failed to query entities'}`
+      );
     }
-  );
+
+    const totalContacts = contactsResult.data?.total ?? 0;
+    const totalCompanies = companiesResult.data?.total ?? 0;
+    const recentContacts = (recentResult.data?.entities ?? []).map((e) => ({
+      id: e.id,
+      first_name: e.properties?.first_name || '',
+      last_name: e.properties?.last_name || '',
+      created_at: e.created_at || null,
+    }));
+
+    return textResponse({
+      total_contacts: totalContacts,
+      total_companies: totalCompanies,
+      total_relationships: getRelationshipCount(services),
+      recent_contacts: recentContacts,
+      top_tags: getTopTags(services),
+      orphan_contacts: getOrphanCount(services),
+      contacts_missing_info: getMissingInfoCount(services),
+    });
+  } catch (error: any) {
+    return errorResponse(
+      `Error: ${error.message || 'Failed to generate summary'}`
+    );
+  }
 }

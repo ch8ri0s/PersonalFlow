@@ -37,31 +37,34 @@ definition of missing data; do not invent your own.
 
 ## Access levels
 
-Tools are grouped into three consent categories, each independently switchable
-by the user in **PersonalFLOW → Settings → AI Agent Access**:
+Every tool has a class. Today the user switches two consent categories in
+**PersonalFLOW → Settings → AI Agent Access**:
 
 | Category | Default | Covers |
 |---|---|---|
-| `read` | on | Search, lookup, traversal — never modifies |
-| `write` | on | Create and update contacts, notes, relations |
-| `delete` | **off** | Soft-delete contacts, remove relations |
+| `read` | on | `read` tools — search, lookup, traversal; never modifies |
+| `write` | on | `write` and `propose-only` tools — create, update, end, propose |
 
-**A tool you cannot see is a tool the user switched off.** If a task needs a
-tool that is not on this connection, do not report a broken server and do not
-look for a workaround — say plainly which category is disabled, and offer
-either to raise it in Settings → AI Agent Access or to make the change in the
-app directly. The master switch (`mcp_enabled`) is off by default, so a
-connection existing at all means the user opted in deliberately.
+Nothing on this connection deletes or merges. Deleting a contact or a
+relation, and merging duplicates, happen in the app.
+
+**Every tool in the table below is always listed, whatever the user allowed.**
+Consent is checked on each call: a tool in a switched-off category answers
+with an error saying it was disabled in Settings. When that happens, do not
+report a broken server and do not look for a workaround — say plainly which
+category is off, and offer either to raise it in Settings → AI Agent Access or
+to make the change in the app directly. A tool name that is not in the table
+is refused with `NOT_AVAILABLE_TO_HOSTS`. The master switch (`mcp_enabled`) is
+off by default, so a connection existing at all means the user opted in
+deliberately.
 
 Every call you make is recorded in PersonalFLOW's audit log — scope only, never
 contact data. The user can see what you looked at.
 
 **While the PersonalFLOW app is open, this server is read-only.** The app is
-the only process allowed to write the database. If it was open when this
-server started, `write` and `delete` tools are missing from the connection and
-audit entries are not recorded; if it opened later, those tools refuse with a
-message saying so. Either way, the fix is closing the app, not changing
-Settings.
+the only process allowed to write the database. Non-read tools then refuse
+with a message saying so, and audit entries are not recorded. The fix is
+closing the app, not changing Settings.
 
 ## Tools
 
@@ -125,32 +128,23 @@ and the `triage-inbox` prompt walks through them:
 Work from headers. Skip newsletters, notifications and noreply aliases without
 comment, and never pass a company you inferred from a domain as fact.
 
-## Relations end; they are rarely deleted
+## Relations end; they are not deleted here
 
-This is the distinction most worth getting right. When someone leaves a job or a
-relationship lapses:
+When someone leaves a job or a relationship lapses, call **`remove-relation`
+with `ended_on`**: it marks the relation ended on that date and keeps the
+history — the user can still see that Ada worked at Bletchley from 1939 to
+1945. `ended_on` is required; a call without it is refused with
+`INVALID_INPUT` and changes nothing.
 
-- **`remove-relation` with `ended_on`** marks the relation ended on that date.
-  The history is preserved — the user can still see that Ada worked at Bletchley
-  from 1939 to 1945. **This is almost always what you want.**
-- **`remove-relation` without `ended_on`** soft-deletes the relation as a
-  *correction* — it asserts the relationship was never true.
+If a relation was simply wrong (it was never true), do not end it: tell the
+user, who corrects it in the app.
 
-Deleting a relation because it ended destroys exactly the history that makes a
-CRM worth keeping. Only omit `ended_on` when the relation was genuinely a
-mistake.
+## No deletes, no merges
 
-## Deleting needs confirmation
-
-`delete-contact` is a deliberate two-step. Called without `confirm: true` it
-**does not delete** — it returns the cascade impact (relations ended,
-observations retained). Always run the preview, show the user what will be
-affected, and only pass `confirm: true` after they agree. Deletes are soft and
-restorable from the app, but the user should still be the one deciding.
-
-There is no merge tool. When you spot duplicates, present the candidates and
-let the user merge them in PersonalFLOW's duplicate review — do not imitate a
-merge with `update-contact` and `delete-contact`.
+There is no delete tool and no merge tool. When the user wants a contact
+removed, or you spot duplicates, present what you found and let the user act
+in PersonalFLOW — deleting there, or merging in the duplicate review. Do not
+imitate a merge or a delete with `update-contact`.
 
 ## Prompts
 

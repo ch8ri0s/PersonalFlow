@@ -26,7 +26,7 @@ vi.mock(
   })
 );
 
-import { registerUpdateContact } from '../../../../../../src/mcp/plugins/contacts/tools/updateContact';
+import { registerToolForTest } from '../mcpToolTestHelpers';
 import type {
   ServiceContainer,
   ToolGate,
@@ -75,9 +75,10 @@ describe('update-contact tool', () => {
       db: {},
     };
 
-    registerUpdateContact(
+    registerToolForTest(
+      'update-contact',
       mock_server,
-      mock_services as ServiceContainer,
+      mock_services,
       allow_gate
     );
   });

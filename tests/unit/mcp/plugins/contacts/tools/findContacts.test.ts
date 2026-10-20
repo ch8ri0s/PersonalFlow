@@ -8,7 +8,7 @@ vi.mock('@modelcontextprotocol/sdk/server/mcp.js', () => ({
   McpServer: vi.fn(),
 }));
 
-import { registerFindContacts } from '../../../../../../src/mcp/plugins/contacts/tools/findContacts';
+import { registerToolForTest } from '../mcpToolTestHelpers';
 import type { ServiceContainer } from '../../../../../../src/mcp/types';
 
 describe('find-contacts tool', () => {
@@ -28,7 +28,7 @@ describe('find-contacts tool', () => {
         search: vi.fn(),
       } as any,
     };
-    registerFindContacts(mock_server, mock_services as ServiceContainer);
+    registerToolForTest('find-contacts', mock_server, mock_services);
   });
 
   it('registers tool with name "find-contacts"', () => {

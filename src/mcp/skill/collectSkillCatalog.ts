@@ -1,48 +1,32 @@
 // SPDX-License-Identifier: EUPL-1.2
 /**
- * Skill catalog collection — enumerates the MCP tool surface for SKILL.md.
- *
- * ## Why registration is replayed rather than listed
- *
- * A hand-kept list of tools in the skill document would drift the moment tool
- * eighteen lands, and the drift would be silent: a skill that omits a tool
- * simply means the agent never calls it. So the catalog is produced by letting
- * the real plugins register against a recording stand-in for `McpServer` and
- * writing down what they asked for. This is the same seam `installAuditLogging`
- * relies on (`src/mcp/audit.ts`) and rests on the same property: registration is
- * a pure, complete enumeration — every `registerTool` call site passes
- * `services` and `gate` into the *handler closure* and reads neither at
- * registration time. That is why no database, and no `initialize()`, is needed
- * here.
+ * Skill catalog collection — enumerates the agent surface for SKILL.md.
  *
  * ## Where each fact comes from
  *
- * - name / title / description — the live registration call. Cannot drift.
- * - access category — `MCP_TOOL_CATEGORIES` in `src/mcp/audit.ts`, which
- *   `tests/unit/mcp/audit.test.ts` already guards in both directions (no
- *   unclassified tool, no stale entry). Deriving it a second way here would
- *   create exactly the second source of truth that guard exists to prevent.
+ * - Tools — the agent catalog (`src/mcp/catalog`), read directly: name, title,
+ *   description and class are the same values the server registers, so the
+ *   document cannot drift from `tools/list`. The class is the entry's own; an
+ *   unknown name throws in `catalogEntry`, never defaulting to `read`.
+ * - Prompts — still registered by plugins, so they are replayed against a
+ *   recording stand-in for `McpServer`. Prompt registration reads no service,
+ *   which is why no database is needed here.
  */
 
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import { MCP_TOOL_CATEGORIES } from '../audit';
-import type { ToolCategory, ToolGate } from '../consent';
+import { catalogEntry, catalogForProfile, type ToolClass } from '../catalog';
 import type { MCPPlugin } from '../types';
 
 import { ContactsPlugin } from '../plugins/contacts/contacts.plugin';
-import { RelationshipsPlugin } from '../plugins/relationships/relationships.plugin';
 import { MaintenancePlugin } from '../plugins/maintenance/maintenance.plugin';
-import { GraphPlugin } from '../plugins/graph/graph.plugin';
 
-/** One MCP tool as it should appear in the skill document. */
+/** One agent tool as it should appear in the skill document. */
 export interface SkillTool {
   name: string;
   title?: string;
   description: string;
-  /** Consent category gating this tool (read / write / delete). */
-  category: ToolCategory;
-  /** Plugin that registered it. */
-  plugin: string;
+  /** The tool's class in the agent catalog. */
+  class: ToolClass;
 }
 
 /** One MCP prompt as it should appear in the skill document. */
@@ -58,51 +42,40 @@ export interface SkillCatalog {
   prompts: SkillPrompt[];
 }
 
-/** Shape of the config object both `registerTool` and `registerPrompt` take. */
+/** Shape of the config object `registerPrompt` takes. */
 interface RegistrationConfig {
   title?: string;
   description?: string;
 }
 
-/**
- * Gate that admits every category.
- *
- * The document describes the *whole* surface and marks each tool's required
- * access level, rather than only the tools this machine currently consents to
- * — SKILL.md is a committed artifact, so it must not vary with local settings.
- */
-const ADMIT_ALL: ToolGate = {
-  allows: () => true,
-  check: async () => true,
-};
-
-/** The plugins the server loads, in `src/mcp/server.ts` order. */
+/** The prompt plugins the server loads, in `src/mcp/server.ts` order. */
 function createPlugins(): MCPPlugin[] {
-  return [
-    new ContactsPlugin(),
-    new RelationshipsPlugin(),
-    new MaintenancePlugin(),
-    new GraphPlugin(),
-  ];
+  return [new ContactsPlugin(), new MaintenancePlugin()];
 }
 
-export function collectSkillCatalog(): SkillCatalog {
-  const tools: SkillTool[] = [];
-  const prompts = new Map<string, SkillPrompt>();
+/** The `full` profile's tools, in catalog order (69.11 renders per profile). */
+function collectTools(): SkillTool[] {
+  return catalogForProfile('full').map(({ name }) => {
+    const entry = catalogEntry(name);
+    return {
+      name: entry.name,
+      title: entry.title,
+      description: entry.description,
+      class: entry.class,
+    };
+  });
+}
 
+function collectPrompts(): SkillPrompt[] {
+  const prompts = new Map<string, SkillPrompt>();
   for (const plugin of createPlugins()) {
     const recorder = {
-      registerTool(name: string, config: RegistrationConfig): void {
-        tools.push({
-          name,
-          title: config.title,
-          description: config.description ?? '',
-          category: MCP_TOOL_CATEGORIES.get(name) ?? 'read',
-          plugin: plugin.name,
-        });
+      registerTool(name: string): never {
+        throw new Error(
+          `Plugin "${plugin.name}" registered tool "${name}": tools come from the agent catalog, not plugins.`
+        );
       },
-      // Prompts are ungated, so a plugin registers them on every pass through
-      // `register`. Keyed by name so repeats collapse.
+      // Keyed by name so a repeated registration collapses.
       registerPrompt(name: string, config: RegistrationConfig): void {
         prompts.set(name, {
           name,
@@ -112,9 +85,11 @@ export function collectSkillCatalog(): SkillCatalog {
         });
       },
     };
-
-    plugin.register(recorder as unknown as McpServer, ADMIT_ALL);
+    plugin.register(recorder as unknown as McpServer);
   }
+  return [...prompts.values()];
+}
 
-  return { tools, prompts: [...prompts.values()] };
+export function collectSkillCatalog(): SkillCatalog {
+  return { tools: collectTools(), prompts: collectPrompts() };
 }

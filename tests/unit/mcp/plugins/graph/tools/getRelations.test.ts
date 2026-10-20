@@ -8,7 +8,7 @@ vi.mock('@modelcontextprotocol/sdk/server/mcp.js', () => ({
   McpServer: vi.fn(),
 }));
 
-import { registerGetRelations } from '../../../../../../src/mcp/plugins/graph/tools/getRelations';
+import { registerToolForTest } from '../../contacts/mcpToolTestHelpers';
 import type { ServiceContainer } from '../../../../../../src/mcp/types';
 
 describe('get-relations tool', () => {
@@ -26,7 +26,7 @@ describe('get-relations tool', () => {
     mock_services = {
       relationshipService: { getEntityRelations: vi.fn() } as any,
     };
-    registerGetRelations(mock_server, mock_services as ServiceContainer);
+    registerToolForTest('get-relations', mock_server, mock_services);
   });
 
   it('maps relations with temporal fields', async () => {

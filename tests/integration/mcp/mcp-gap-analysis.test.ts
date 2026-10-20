@@ -30,9 +30,12 @@ import { CoreServiceRegistry } from '../../../src/core/composition/CoreServiceRe
 import { InsightsService } from '../../../src/services/kg/intelligence/InsightsService';
 import { headlessInit } from '../../../src/mcp/headlessInit';
 import { loadToolGate, setMcpWriterLockDbPath } from '../../../src/mcp/consent';
-import { MaintenancePlugin } from '../../../src/mcp/plugins/maintenance/maintenance.plugin';
 import { writerLockPath } from '../../../src/database/dbWriterLock';
-import type { ServiceContainer } from '../../../src/mcp/types';
+import { registerCatalog } from '../../../src/mcp/registerCatalog';
+import {
+  agentSurfaceFromHeadless,
+  type ServiceContainer,
+} from '../../../src/mcp/types';
 
 const ENV_KEYS = [
   'PERSONALFLOW_MCP',
@@ -237,9 +240,10 @@ describe('MCP gap-analysis — read-only (another process holds the lock)', () =
 
     const server = new McpServer({ name: 'personalflow', version: 'test' });
     const gate = await loadToolGate(services.settingsService);
-    const plugin = new MaintenancePlugin();
-    await plugin.initialize(services);
-    plugin.register(server, gate);
+    registerCatalog(server, {
+      services: agentSurfaceFromHeadless(services),
+      gate,
+    });
     const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
     client = new Client({ name: 'test-agent', version: 'test' });
     await server.connect(serverSide);

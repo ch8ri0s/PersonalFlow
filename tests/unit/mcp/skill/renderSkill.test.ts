@@ -14,16 +14,14 @@ import type { SkillCatalog } from '../../../../src/mcp/skill/collectSkillCatalog
 const catalog: SkillCatalog = {
   tools: [
     {
-      name: 'delete-contact',
-      description: 'Soft-delete a contact.',
-      category: 'delete',
-      plugin: 'contacts',
+      name: 'propose-contact',
+      description: 'Queue a contact for review.',
+      class: 'propose-only',
     },
     {
       name: 'find-contacts',
       description: 'Search contacts.',
-      category: 'read',
-      plugin: 'contacts',
+      class: 'read',
     },
   ],
   prompts: [
@@ -38,16 +36,15 @@ const catalog: SkillCatalog = {
 const TEMPLATE = 'v{{VERSION}}\n{{TOOL_TABLE}}\n---\n{{PROMPT_TABLE}}\n';
 
 describe('renderSkill', () => {
-  it('lists every tool with the access level it requires', () => {
+  it('lists every tool with its catalog class', () => {
     const out = renderSkill(TEMPLATE, catalog, { version: '1.2.3' });
 
-    expect(out).toContain('find-contacts');
-    expect(out).toContain('Search contacts.');
-    expect(out).toContain('delete-contact');
-    // The access level is the whole point of the column: an agent must be able
-    // to tell the user *why* a tool is missing from its connection.
-    expect(out).toMatch(/delete-contact.*\bdelete\b/);
-    expect(out).toMatch(/find-contacts.*\bread\b/);
+    expect(out).toContain('| Tool | Class | Description |');
+    expect(out).toContain('| `find-contacts` | read | Search contacts. |');
+    // The class is what tells an agent which consent a call needs.
+    expect(out).toContain(
+      '| `propose-contact` | propose-only | Queue a contact for review. |'
+    );
   });
 
   it('substitutes the version', () => {
@@ -56,15 +53,32 @@ describe('renderSkill', () => {
     );
   });
 
-  it('orders tools independently of collection order', () => {
-    const shuffled: SkillCatalog = {
-      tools: [...catalog.tools].reverse(),
-      prompts: catalog.prompts,
-    };
+  it('keeps the catalog order of tools (a fixed array, not registration order)', () => {
+    const out = renderSkill(TEMPLATE, catalog, { version: '1.2.3' });
 
-    expect(renderSkill(TEMPLATE, shuffled, { version: '1.2.3' })).toBe(
-      renderSkill(TEMPLATE, catalog, { version: '1.2.3' })
+    expect(out.indexOf('propose-contact')).toBeLessThan(
+      out.indexOf('find-contacts')
     );
+  });
+
+  it('sorts prompts by plugin, then name', () => {
+    const out = renderSkill(
+      TEMPLATE,
+      {
+        tools: [],
+        prompts: [
+          { name: 'weekly-review', plugin: 'maintenance' },
+          { name: 'who-is-this', plugin: 'contacts' },
+          { name: 'just-met-someone', plugin: 'contacts' },
+        ],
+      },
+      { version: '1.2.3' }
+    );
+
+    const order = ['just-met-someone', 'who-is-this', 'weekly-review'].map(
+      (name) => out.indexOf(name)
+    );
+    expect(order).toEqual([...order].sort((a, b) => a - b));
   });
 
   it('refuses to emit a document with an unfilled placeholder', () => {
@@ -97,8 +111,7 @@ describe('renderSkill', () => {
         {
           name: 'find-contacts',
           description: 'Line one\n   continued  after   gaps.',
-          category: 'read',
-          plugin: 'contacts',
+          class: 'read',
         },
       ],
       prompts: [],

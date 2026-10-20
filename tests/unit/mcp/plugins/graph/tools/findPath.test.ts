@@ -8,7 +8,7 @@ vi.mock('@modelcontextprotocol/sdk/server/mcp.js', () => ({
   McpServer: vi.fn(),
 }));
 
-import { registerFindPath } from '../../../../../../src/mcp/plugins/graph/tools/findPath';
+import { registerToolForTest } from '../../contacts/mcpToolTestHelpers';
 import type { ServiceContainer } from '../../../../../../src/mcp/types';
 
 describe('find-path tool', () => {
@@ -26,7 +26,7 @@ describe('find-path tool', () => {
     mock_services = {
       relationshipService: { findPath: vi.fn() } as any,
     };
-    registerFindPath(mock_server, mock_services as ServiceContainer);
+    registerToolForTest('find-path', mock_server, mock_services);
   });
 
   it('maps paths to relation steps', async () => {

@@ -13,10 +13,18 @@
  *
  * ## Instrumented at the dispatch layer, not per tool
  *
- * `installAuditLogging` wraps `server.registerTool` once, before any plugin
+ * `installAuditLogging` wraps `server.registerTool` once, before the catalog
  * registers. Every current tool and every future one is covered without the
  * author doing anything — per-tool logging would drift the moment someone
  * adds tool number eighteen.
+ *
+ * ## Class comes from the agent catalog, and only from there
+ *
+ * Each entry records the tool's class (`src/mcp/catalog`). Registering a name
+ * the catalog does not know throws: an unclassified tool never reaches a host,
+ * and it is never silently labelled `read`. A call to a name that is not
+ * registered never reaches a handler; `registerCatalog` refuses it and records
+ * it here through {@link recordRefusal}.
  *
  * ## Entries record scope, never content
  *
@@ -30,6 +38,12 @@
 
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { ToolCategory } from './consent';
+import {
+  catalogEntry,
+  isCatalogName,
+  toolCategoryForClass,
+  type ToolClass,
+} from './catalog';
 
 /** Minimal shape this module needs from AuditLogService. */
 export interface AuditLogSink {
@@ -63,45 +77,6 @@ export function createReadOnlyAuditSink(): AuditLogSink {
     },
   };
 }
-
-/**
- * Which consent category each tool belongs to.
- *
- * Kept explicit rather than inferred from the tool name: a rename or a new
- * verb prefix would silently mislabel an entry. `tests/unit/mcp/audit.test.ts`
- * asserts every tool the plugins register has an entry here, so adding a tool
- * without classifying it fails CI rather than logging `unknown`.
- */
-export const MCP_TOOL_CATEGORIES: ReadonlyMap<string, ToolCategory> = new Map<
-  string,
-  ToolCategory
->(
-  Object.entries({
-    // contacts.plugin.ts
-    'find-contacts': 'read',
-    'get-contact': 'read',
-    'add-contact': 'write',
-    'update-contact': 'write',
-    'add-note': 'write',
-    'record-interaction': 'write',
-    'propose-contact': 'write',
-    'delete-contact': 'delete',
-    // graph.plugin.ts — the whole plugin is behind gate.allows('read')
-    'search-graph': 'read',
-    'query-entities': 'read',
-    'get-relations': 'read',
-    'find-path': 'read',
-    'common-connections': 'read',
-    // maintenance.plugin.ts
-    'find-duplicates': 'read',
-    'crm-summary': 'read',
-    'gap-analysis': 'read',
-    // relationships.plugin.ts
-    'get-network': 'read',
-    'link-contacts': 'write',
-    'remove-relation': 'delete',
-  } as const) as Array<[string, ToolCategory]>
-);
 
 /**
  * Describe an argument object without disclosing any value.
@@ -139,7 +114,8 @@ type ToolHandler = (...handlerArgs: any[]) => Promise<unknown>;
 /**
  * Wrap `server.registerTool` so every tool invocation is audited.
  *
- * Must be called BEFORE plugins register their tools.
+ * Must be called BEFORE the catalog registers its tools. Throws at
+ * registration for a name with no catalog entry.
  *
  * An audit write failure does not fail the tool call: the invocation has
  * already happened by then, so refusing to return its result would hide data
@@ -159,8 +135,10 @@ export function installAuditLogging(
     config: unknown,
     handler: ToolHandler
   ) => {
+    // Throws for an unknown name — before the tool can ever be listed.
+    const toolClass = catalogEntry(name).class;
+
     const auditedHandler = async (...handlerArgs: any[]) => {
-      const category = MCP_TOOL_CATEGORIES.get(name) ?? 'read';
       const args = handlerArgs[0];
 
       let result: unknown;
@@ -174,7 +152,7 @@ export function installAuditLogging(
       } finally {
         await recordInvocation(auditLog, {
           name,
-          category,
+          toolClass,
           args,
           result,
           failed,
@@ -186,36 +164,86 @@ export function installAuditLogging(
   };
 }
 
+/** Reason recorded for a call to a name no host may call. */
+export const NOT_AVAILABLE_TO_HOSTS_REASON = 'not available to hosts';
+
+/** Longest tool name echoed into an audit entry (the name is agent-supplied). */
+const MAX_AUDITED_NAME_LENGTH = 100;
+
+/**
+ * Record a call refused before any handler ran — a retired or unknown name,
+ * or a catalog tool outside the session's profile. The class is the
+ * catalog's when the name has one, and `null` otherwise: never `read`.
+ */
+export async function recordRefusal(
+  auditLog: AuditLogSink,
+  refusal: { name: string; args: unknown; reason: string }
+): Promise<void> {
+  const name = String(refusal.name).slice(0, MAX_AUDITED_NAME_LENGTH);
+  const toolClass = isCatalogName(name) ? catalogEntry(name).class : null;
+  await writeEntry(auditLog, name, {
+    description: `AI agent called MCP tool "${name}" — refused: ${refusal.reason}`,
+    metadata: {
+      tool: name,
+      class: toolClass,
+      category: toolClass ? toolCategoryForClass(toolClass) : null,
+      outcome: 'refused',
+      reason: refusal.reason,
+      arg_shape: summarizeArgs(refusal.args),
+      result_bytes: 0,
+    },
+  });
+}
+
 async function recordInvocation(
   auditLog: AuditLogSink,
   invocation: {
     name: string;
-    category: ToolCategory;
+    toolClass: ToolClass;
     args: unknown;
     result: unknown;
     failed: boolean;
   }
 ): Promise<void> {
-  const { name, category, args, result, failed } = invocation;
+  const { name, toolClass, args, result, failed } = invocation;
+  const outcome = failed ? 'failed' : 'succeeded';
+  const category: ToolCategory = toolCategoryForClass(toolClass);
+  await writeEntry(auditLog, name, {
+    description: `AI agent invoked MCP tool "${name}" (${toolClass}) — ${outcome}`,
+    metadata: {
+      tool: name,
+      class: toolClass,
+      category,
+      outcome,
+      // A refusal from the consent gate or the writer lock returns an error
+      // result rather than throwing; this tells it apart from real data.
+      is_error: !failed && isErrorResult(result),
+      // Key names and coarse types only — never values. See module docblock.
+      arg_shape: summarizeArgs(args),
+      result_bytes: failed ? 0 : summarizeResultSize(result),
+    },
+  });
+}
 
+function isErrorResult(result: unknown): boolean {
+  return (
+    typeof result === 'object' &&
+    result !== null &&
+    (result as { isError?: unknown }).isError === true
+  );
+}
+
+async function writeEntry(
+  auditLog: AuditLogSink,
+  name: string,
+  entry: { description: string; metadata: Record<string, unknown> }
+): Promise<void> {
   try {
-    const outcome = failed ? 'failed' : 'succeeded';
-    const write = await auditLog.logEvent(
-      'data_access',
-      `AI agent invoked MCP tool "${name}" (${category}) — ${outcome}`,
-      {
-        integration: 'mcp',
-        processed_locally: true,
-        metadata_json: JSON.stringify({
-          tool: name,
-          category,
-          outcome,
-          // Key names and coarse types only — never values. See module docblock.
-          arg_shape: summarizeArgs(args),
-          result_bytes: failed ? 0 : summarizeResultSize(result),
-        }),
-      }
-    );
+    const write = await auditLog.logEvent('data_access', entry.description, {
+      integration: 'mcp',
+      processed_locally: true,
+      metadata_json: JSON.stringify(entry.metadata),
+    });
 
     if (!write.success) {
       console.error(

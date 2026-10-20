@@ -4,31 +4,19 @@
  * Story 32.3
  */
 
-import * as z from 'zod/v4';
-import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import type { ServiceContainer } from '../../../types';
+import type { AgentSurfaceServices } from '../../../types';
+import type { ToolResult } from '../../../toolTypes';
+import type { getNetworkEntry } from '../../../catalog/entries/relationships';
+import type { EntryArgs } from '../../../catalog/types';
 import { textResponse, errorResponse, mapEntitySummary } from '../../../utils';
 import { isNetworkRelation } from '../../../contactRelations';
-
-const inputSchema = {
-  contact_id: z.string().describe('Contact entity ID'),
-  depth: z
-    .number()
-    .int()
-    .min(1)
-    .max(2)
-    .optional()
-    .describe(
-      'Network depth: 1 (direct) or 2 (friends-of-friends). Default: 1'
-    ),
-};
 
 /**
  * Resolve an entity ID to a summary. Connections are not only contacts —
  * works_at points at a Company — so the summary carries the entity type.
  */
 async function resolveContactInfo(
-  services: ServiceContainer,
+  services: AgentSurfaceServices,
   entity_id: string
 ): Promise<Record<string, any>> {
   try {
@@ -51,7 +39,7 @@ function getOtherId(rel: any, source_id: string): string {
 
 /** Process relations at a given depth, adding new connections. */
 async function processRelations(
-  services: ServiceContainer,
+  services: AgentSurfaceServices,
   relations: any[],
   source_id: string,
   seen_ids: Set<string>,
@@ -86,7 +74,7 @@ async function processRelations(
 
 /** Fetch degree-2 connections for all degree-1 contacts. */
 async function fetchDegree2Connections(
-  services: ServiceContainer,
+  services: AgentSurfaceServices,
   degree1_ids: string[],
   seen_ids: Set<string>
 ): Promise<any[]> {
@@ -114,73 +102,62 @@ async function fetchDegree2Connections(
   return connections;
 }
 
-export function registerGetNetwork(
-  server: McpServer,
-  services: ServiceContainer
-): void {
-  server.registerTool(
-    'get-network',
-    {
-      title: 'Get Network',
-      description:
-        'Show who a PersonalFLOW contact knows — direct connections (depth 1) or extended network (depth 2).',
-      inputSchema: z.object(inputSchema),
-    },
-    async (args) => {
-      try {
-        const { contact_id, depth = 1 } = args;
-        const max_depth = depth;
+type GetNetworkArgs = EntryArgs<typeof getNetworkEntry>;
 
-        // Get the center contact
-        const entityResult = await (services.entityService as any).getEntity(
-          contact_id
-        );
-        if (!entityResult.success || !entityResult.data) {
-          return errorResponse(`Contact not found: ${contact_id}`);
-        }
+export async function getNetworkHandler(
+  services: AgentSurfaceServices,
+  args: GetNetworkArgs
+): Promise<ToolResult> {
+  try {
+    const { contact_id, depth = 1 } = args;
+    const max_depth = depth;
 
-        const center_props = entityResult.data.properties || {};
-        const seen_ids = new Set<string>([contact_id]);
-
-        // Get degree-1 connections
-        const rel_result =
-          await services.relationshipService.getEntityRelations(contact_id);
-        const degree1_relations =
-          rel_result.success && rel_result.data ? rel_result.data : [];
-
-        const connections = await processRelations(
-          services,
-          degree1_relations,
-          contact_id,
-          seen_ids,
-          1
-        );
-
-        // Get degree-2 connections if requested
-        if (max_depth >= 2) {
-          const degree1_ids = [...seen_ids].filter((id) => id !== contact_id);
-          const degree2_connections = await fetchDegree2Connections(
-            services,
-            degree1_ids,
-            seen_ids
-          );
-          connections.push(...degree2_connections);
-        }
-
-        return textResponse({
-          center: {
-            id: contact_id,
-            first_name: center_props.first_name || '',
-            last_name: center_props.last_name || '',
-          },
-          connections,
-          total: connections.length,
-        });
-      } catch (error: any) {
-        return errorResponse(
-          `Error: ${error.message || 'Failed to get network'}`
-        );
-      }
+    // Get the center contact
+    const entityResult = await (services.entityService as any).getEntity(
+      contact_id
+    );
+    if (!entityResult.success || !entityResult.data) {
+      return errorResponse(`Contact not found: ${contact_id}`);
     }
-  );
+
+    const center_props = entityResult.data.properties || {};
+    const seen_ids = new Set<string>([contact_id]);
+
+    // Get degree-1 connections
+    const rel_result =
+      await services.relationshipService.getEntityRelations(contact_id);
+    const degree1_relations =
+      rel_result.success && rel_result.data ? rel_result.data : [];
+
+    const connections = await processRelations(
+      services,
+      degree1_relations,
+      contact_id,
+      seen_ids,
+      1
+    );
+
+    // Get degree-2 connections if requested
+    if (max_depth >= 2) {
+      const degree1_ids = [...seen_ids].filter((id) => id !== contact_id);
+      const degree2_connections = await fetchDegree2Connections(
+        services,
+        degree1_ids,
+        seen_ids
+      );
+      connections.push(...degree2_connections);
+    }
+
+    return textResponse({
+      center: {
+        id: contact_id,
+        first_name: center_props.first_name || '',
+        last_name: center_props.last_name || '',
+      },
+      connections,
+      total: connections.length,
+    });
+  } catch (error: any) {
+    return errorResponse(`Error: ${error.message || 'Failed to get network'}`);
+  }
 }

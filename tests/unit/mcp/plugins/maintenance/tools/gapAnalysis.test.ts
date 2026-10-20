@@ -5,7 +5,7 @@ vi.mock('@modelcontextprotocol/sdk/server/mcp.js', () => ({
   McpServer: vi.fn(),
 }));
 
-import { registerGapAnalysis } from '../../../../../../src/mcp/plugins/maintenance/tools/gapAnalysis';
+import { registerToolForTest } from '../../contacts/mcpToolTestHelpers';
 import type { ServiceContainer } from '../../../../../../src/mcp/types';
 import type {
   GapRollup,
@@ -79,7 +79,7 @@ describe('gap-analysis tool', () => {
   };
 
   const register = (services: Partial<ServiceContainer>) =>
-    registerGapAnalysis(mock_server, services as ServiceContainer);
+    registerToolForTest('gap-analysis', mock_server, services);
 
   const ok = async (args: Record<string, unknown>) => {
     const result = await tool_handler(args);

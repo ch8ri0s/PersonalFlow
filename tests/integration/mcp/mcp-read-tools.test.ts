@@ -30,11 +30,12 @@ import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { CoreServiceRegistry } from '../../../src/core/composition/CoreServiceRegistry';
 import { headlessInit } from '../../../src/mcp/headlessInit';
 import { loadToolGate, setMcpWriterLockDbPath } from '../../../src/mcp/consent';
-import { ContactsPlugin } from '../../../src/mcp/plugins/contacts/contacts.plugin';
-import { MaintenancePlugin } from '../../../src/mcp/plugins/maintenance/maintenance.plugin';
-import { RelationshipsPlugin } from '../../../src/mcp/plugins/relationships/relationships.plugin';
 import { writerLockPath } from '../../../src/database/dbWriterLock';
-import type { ServiceContainer } from '../../../src/mcp/types';
+import { registerCatalog } from '../../../src/mcp/registerCatalog';
+import {
+  agentSurfaceFromHeadless,
+  type ServiceContainer,
+} from '../../../src/mcp/types';
 
 const ENV_KEYS = [
   'PERSONALFLOW_MCP',
@@ -173,14 +174,10 @@ describe.each([
 
     const server = new McpServer({ name: 'personalflow', version: 'test' });
     const gate = await loadToolGate(services.settingsService);
-    for (const plugin of [
-      new ContactsPlugin(),
-      new MaintenancePlugin(),
-      new RelationshipsPlugin(),
-    ]) {
-      await plugin.initialize(services);
-      plugin.register(server, gate);
-    }
+    registerCatalog(server, {
+      services: agentSurfaceFromHeadless(services),
+      gate,
+    });
     const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
     client = new Client({ name: 'test-agent', version: 'test' });
     await server.connect(serverSide);

@@ -8,7 +8,7 @@ vi.mock('@modelcontextprotocol/sdk/server/mcp.js', () => ({
   McpServer: vi.fn(),
 }));
 
-import { registerQueryEntities } from '../../../../../../src/mcp/plugins/graph/tools/queryEntities';
+import { registerToolForTest } from '../../contacts/mcpToolTestHelpers';
 import type { ServiceContainer } from '../../../../../../src/mcp/types';
 
 describe('query-entities tool', () => {
@@ -26,7 +26,7 @@ describe('query-entities tool', () => {
     mock_services = {
       entityService: { queryEntities: vi.fn() } as any,
     };
-    registerQueryEntities(mock_server, mock_services as ServiceContainer);
+    registerToolForTest('query-entities', mock_server, mock_services);
   });
 
   it('queries by type with is_current filter', async () => {

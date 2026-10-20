@@ -2,7 +2,8 @@
 title: '69.3 — Define every agent command once, in a catalog'
 type: 'refactor'
 created: '2026-10-18'
-status: 'draft'
+status: 'in-review'
+baseline_commit: 'da8234e5fa277f1fda8fd480d86f5199abb84f03'
 route: 'dispatch'
 review_loop_iteration: 0
 context:
@@ -69,17 +70,17 @@ context:
 ## Tasks & Acceptance
 
 **Execution:**
-- [ ] `src/shared/agentSurface.ts` -- `AssistantHostId` union (incl. reserved `legacy-unnamed`), `AgentErrorCode` union + `agentError(code, message)` helper -- AR-29: single module for proxy, dispatcher and renderers.
-- [ ] `src/mcp/catalog/types.ts` -- `ToolClass`, `ToolProfile`, `CatalogEntry` (descriptor only), `toolCategoryForClass`.
-- [ ] `src/mcp/catalog/index.ts` -- `AGENT_CATALOG` (ordered descriptors), `catalogEntry(name)` (throws on unknown), `catalogForProfile(profile)`.
-- [ ] `src/mcp/types.ts` -- `AgentSurfaceServices` (narrowed, D1).
-- [ ] `src/mcp/toolHandlers.ts` -- `TOOL_HANDLERS: Record<CatalogName, ToolHandler>` built from the tool files.
-- [ ] `src/mcp/registerCatalog.ts` -- registers each profile entry with annotations and its bound handler. Wraps the call: Zod-validated by the SDK, then gate/writer-lock (for non-read), then handler. Installs the unknown-tool refusal.
-- [ ] tool files -- convert to entries; delete `deleteContact.ts`; `removeRelation.ts` end-only.
-- [ ] plugins, `server.ts`, `audit.ts`, `collectSkillCatalog.ts`, `renderSkill.ts`, `SKILL.md` -- rewire as in Code Map.
-- [ ] `tests/unit/mcp/catalog/*.test.ts` -- snapshot (names, JSON input schemas, descriptions); annotations rule; class rule; drift test both ways (catalog name without a handler / handler without a catalog name); catalog import-boundary test; no entry reaches merge or delete services (`deleteEntity`, `deleteRelation`, `EntityMergeService`); retired names refused with `NOT_AVAILABLE_TO_HOSTS` and audited; `remove-relation` without `ended_on` → `INVALID_INPUT`; version equals `package.json`.
-- [ ] `docs/00-vision/2026-09-25-spark-desktop-agent-integration-analysis.md` §4 -- refresh the gap table against `program-assistant-front-end.md` story numbers and statuses, and the code after this story.
-- [ ] `_bmad-output/implementation-artifacts/deferred-work.md` -- ledger: retire `mcp_allow_delete` + `ToolCategory` (71.3); remove `legacyDataAccess` (70.2).
+- [x] `src/shared/agentSurface.ts` -- `AssistantHostId` union (incl. reserved `legacy-unnamed`), `AgentErrorCode` union + `agentError(code, message)` helper -- AR-29: single module for proxy, dispatcher and renderers.
+- [x] `src/mcp/catalog/types.ts` -- `ToolClass`, `ToolProfile`, `CatalogEntry` (descriptor only), `toolCategoryForClass`.
+- [x] `src/mcp/catalog/index.ts` -- `AGENT_CATALOG` (ordered descriptors), `catalogEntry(name)` (throws on unknown), `catalogForProfile(profile)`.
+- [x] `src/mcp/types.ts` -- `AgentSurfaceServices` (narrowed, D1).
+- [x] `src/mcp/toolHandlers.ts` -- `TOOL_HANDLERS: Record<CatalogName, ToolHandler>` built from the tool files.
+- [x] `src/mcp/registerCatalog.ts` -- registers each profile entry with annotations and its bound handler. Wraps the call: Zod-validated by the SDK, then gate/writer-lock (for non-read), then handler. Installs the unknown-tool refusal.
+- [x] tool files -- convert to entries; delete `deleteContact.ts`; `removeRelation.ts` end-only.
+- [x] plugins, `server.ts`, `audit.ts`, `collectSkillCatalog.ts`, `renderSkill.ts`, `SKILL.md` -- rewire as in Code Map.
+- [x] `tests/unit/mcp/catalog/*.test.ts` -- snapshot (names, JSON input schemas, descriptions); annotations rule; class rule; drift test both ways (catalog name without a handler / handler without a catalog name); catalog import-boundary test; no entry reaches merge or delete services (`deleteEntity`, `deleteRelation`, `EntityMergeService`); retired names refused with `NOT_AVAILABLE_TO_HOSTS` and audited; `remove-relation` without `ended_on` → `INVALID_INPUT`; version equals `package.json`.
+- [x] `docs/00-vision/2026-09-25-spark-desktop-agent-integration-analysis.md` §4 -- refresh the gap table against `program-assistant-front-end.md` story numbers and statuses, and the code after this story.
+- [x] `_bmad-output/implementation-artifacts/deferred-work.md` -- ledger: retire `mcp_allow_delete` + `ToolCategory` (71.3); remove `legacyDataAccess` (70.2).
 
 **Acceptance Criteria:**
 - Given `npm run test:mcp`, when a tool exists without a catalog entry or an entry without a registered tool, then a drift test fails naming the orphan.

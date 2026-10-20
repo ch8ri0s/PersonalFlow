@@ -7,7 +7,7 @@
  * update-contact, and get-network all need the same split.
  */
 
-import type { ServiceContainer } from './types';
+import type { AgentSurfaceServices } from './types';
 
 /** Relations that attach an attribute to a contact rather than connect it. */
 const ATTRIBUTE_RELATIONS = new Set([
@@ -38,7 +38,7 @@ export function contactMethodValue(
 }
 
 export async function loadEntitiesById(
-  services: Pick<ServiceContainer, 'entityService'>,
+  services: Pick<AgentSurfaceServices, 'entityService'>,
   ids: string[]
 ): Promise<
   Map<
@@ -95,7 +95,7 @@ export function methodValuesFromRelations(
 }
 
 export async function loadOutgoingMethods(
-  services: ServiceContainer,
+  services: Pick<AgentSurfaceServices, 'entityService' | 'relationshipService'>,
   contactId: string,
   relationType: 'has_email' | 'has_phone'
 ): Promise<ContactMethodRow[]> {

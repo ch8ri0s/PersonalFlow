@@ -8,7 +8,7 @@ vi.mock('@modelcontextprotocol/sdk/server/mcp.js', () => ({
   McpServer: vi.fn(),
 }));
 
-import { registerLinkContacts } from '../../../../../../src/mcp/plugins/relationships/tools/linkContacts';
+import { registerToolForTest } from '../../contacts/mcpToolTestHelpers';
 import type {
   ServiceContainer,
   ToolGate,
@@ -49,9 +49,10 @@ describe('link-contacts tool', () => {
         createRelation: vi.fn(),
       } as any,
     };
-    registerLinkContacts(
+    registerToolForTest(
+      'link-contacts',
       mock_server,
-      mock_services as ServiceContainer,
+      mock_services,
       allow_gate
     );
   });

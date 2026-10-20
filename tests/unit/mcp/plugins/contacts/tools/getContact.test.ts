@@ -8,7 +8,7 @@ vi.mock('@modelcontextprotocol/sdk/server/mcp.js', () => ({
   McpServer: vi.fn(),
 }));
 
-import { registerGetContact } from '../../../../../../src/mcp/plugins/contacts/tools/getContact';
+import { registerToolForTest } from '../mcpToolTestHelpers';
 import type { ServiceContainer } from '../../../../../../src/mcp/types';
 
 describe('get-contact tool', () => {
@@ -38,7 +38,7 @@ describe('get-contact tool', () => {
         readNote: vi.fn(),
       } as any,
     };
-    registerGetContact(mock_server, mock_services as ServiceContainer);
+    registerToolForTest('get-contact', mock_server, mock_services);
   });
 
   it('returns full contact profile', async () => {

@@ -8,7 +8,6 @@
 
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { AuditLogSink } from './audit';
-import type { ToolGate } from './consent';
 import type { EntityService } from '../services/kg/EntityService.types';
 import type { RelationshipService } from '../services/kg/RelationshipService.types';
 import type { SearchService } from '../services/kg/SearchService.types';
@@ -22,6 +21,7 @@ import type { TransactionManager } from '../services/kg/TransactionManager';
 import type { MainDatabaseService } from '../main/db/MainDatabaseService';
 import type { RepositoryManager } from '../repositories/RepositoryManager';
 import type { AISuggestionRepository } from '../repositories/AISuggestionRepository';
+import type { ContactInteractionRepository } from '../repositories/ContactInteractionRepository';
 import type { InsightsService } from '../services/kg/intelligence/InsightsService';
 
 /**
@@ -65,34 +65,80 @@ export interface ServiceContainer {
 export type ServiceKey = keyof ServiceContainer;
 
 /**
- * MCP Plugin interface.
- * Each plugin groups related tools and prompts with declared service dependencies.
+ * Direct data access a handful of tools still need (D1, Story 69.3).
+ * Transitional: removed in 70.2, when those tools move onto services.
+ * `tests/unit/mcp/catalog/catalogBoundary.test.ts` limits its consumers
+ * to `crmSummary.ts`, `updateContact.ts`, `recordInteraction.ts` and
+ * `proposeContact.ts`.
+ */
+export interface LegacyDataAccess {
+  db: MainDatabaseService;
+  contactInteractionRepository: ContactInteractionRepository;
+  aiSuggestionRepository: AISuggestionRepository;
+}
+
+/**
+ * What an agent tool handler may use — services only. No `db`, no
+ * repositories, no `transactionManager`, and no merge or settings service:
+ * consent is the call-time wrapper's job, and nothing on the agent surface
+ * merges or deletes (AD-23). The one exception is {@link LegacyDataAccess}.
+ */
+export interface AgentSurfaceServices {
+  entityService: EntityService;
+  relationshipService: RelationshipService;
+  searchService: SearchService;
+  noteFileService: NoteFileService;
+  duplicateDetectionService: DuplicateDetectionService;
+  contactWorkflowService: ContactWorkflowService;
+  contactRelationService: ContactRelationService;
+  /** Optional, as on {@link ServiceContainer}: `gap-analysis` reports it. */
+  insightsService?: InsightsService;
+  /** Transitional (D1); removed in 70.2. */
+  legacyDataAccess: LegacyDataAccess;
+}
+
+/**
+ * Project the headless container onto the agent surface. This is the
+ * stdio server's transitional adapter, not the 70.x builder over Electron
+ * main's services; it retires with the headless path (70.8).
+ */
+export function agentSurfaceFromHeadless(
+  container: ServiceContainer
+): AgentSurfaceServices {
+  const { repositoryManager } = container;
+  return {
+    entityService: container.entityService,
+    relationshipService: container.relationshipService,
+    searchService: container.searchService,
+    noteFileService: container.noteFileService,
+    duplicateDetectionService: container.duplicateDetectionService,
+    contactWorkflowService: container.contactWorkflowService,
+    contactRelationService: container.contactRelationService,
+    insightsService: container.insightsService,
+    legacyDataAccess: {
+      db: container.db,
+      // Lazy, like the repository manager itself: built on first use.
+      get contactInteractionRepository() {
+        return repositoryManager.getContactInteractionRepository();
+      },
+      aiSuggestionRepository: container.aiSuggestionRepository,
+    },
+  };
+}
+
+/**
+ * MCP Plugin interface. Since Story 69.3 a plugin registers prompts only;
+ * tools come from the agent catalog (`src/mcp/registerCatalog.ts`).
  */
 export interface MCPPlugin {
-  /** Unique plugin name (e.g., "contacts", "relationships", "maintenance"). */
+  /** Unique plugin name (e.g., "contacts", "maintenance"). */
   readonly name: string;
 
   /** Semver version string. */
   readonly version: string;
 
-  /** Service keys this plugin requires. If any are missing, the plugin is skipped. */
-  readonly requiredServices: readonly ServiceKey[];
-
-  /** Initialize the plugin with available services. */
-  initialize(services: ServiceContainer): Promise<void>;
-
-  /**
-   * Register tools and prompts on the MCP server.
-   * Tools must be gated by category via `gate.allows(...)`; prompts are
-   * ungated (they only produce text).
-   */
-  register(server: McpServer, gate: ToolGate): void;
-
-  /** Health check — returns ok:true if the plugin is functional. */
-  healthCheck(): Promise<{ ok: boolean; message?: string }>;
-
-  /** Clean shutdown. */
-  shutdown(): Promise<void>;
+  /** Register the plugin's prompts. Prompts are ungated: they only produce text. */
+  register(server: McpServer): void;
 }
 
 export type { McpServices } from '../core/composition/types';

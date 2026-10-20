@@ -41,15 +41,15 @@ import {
   setMcpWriterLockDbPath,
 } from './consent';
 import { installAuditLogging } from './audit';
-import type { ToolCategory, ToolGate } from './consent';
-import type { MCPPlugin, ServiceContainer, ServiceKey } from './types';
+import type { ToolCategory } from './consent';
+import { agentSurfaceFromHeadless, type MCPPlugin } from './types';
+import { registerCatalog } from './registerCatalog';
+import { appVersion } from './appVersion';
 import { parseSkillCommand, runSkillCommand } from './skill/skillCli';
 
-// Import plugins
+// Prompt plugins — tools come from the agent catalog (Story 69.3)
 import { ContactsPlugin } from './plugins/contacts/contacts.plugin';
-import { RelationshipsPlugin } from './plugins/relationships/relationships.plugin';
 import { MaintenancePlugin } from './plugins/maintenance/maintenance.plugin';
-import { GraphPlugin } from './plugins/graph/graph.plugin';
 
 /** Parse --db-path from CLI args. */
 function parseCliDbPath(): string | undefined {
@@ -60,54 +60,13 @@ function parseCliDbPath(): string | undefined {
   return undefined;
 }
 
-/** Check if all required services are available. */
-function hasRequiredServices(
-  plugin: MCPPlugin,
-  services: ServiceContainer
-): boolean {
-  return plugin.requiredServices.every(
-    // eslint-disable-next-line security/detect-object-injection
-    (key: ServiceKey) => services[key] != null
-  );
-}
-
-/** Load and register all plugins. */
-async function loadPlugins(
-  server: McpServer,
-  services: ServiceContainer,
-  gate: ToolGate
-): Promise<MCPPlugin[]> {
-  const allPlugins: MCPPlugin[] = [
-    new ContactsPlugin(),
-    new RelationshipsPlugin(),
-    new MaintenancePlugin(),
-    new GraphPlugin(),
-  ];
-
-  const loaded: MCPPlugin[] = [];
-
-  for (const plugin of allPlugins) {
-    if (!hasRequiredServices(plugin, services)) {
-      console.error(
-        // eslint-disable-next-line security/detect-object-injection
-        `[warn] Skipping plugin "${plugin.name}" — missing required services: ${plugin.requiredServices.filter((k: ServiceKey) => services[k] == null).join(', ')}`
-      );
-      continue;
-    }
-
-    try {
-      await plugin.initialize(services);
-      plugin.register(server, gate);
-      loaded.push(plugin);
-    } catch (err) {
-      console.error(
-        `[warn] Failed to initialize plugin "${plugin.name}":`,
-        err
-      );
-    }
+/** Register every plugin's prompts (ungated: they only produce text). */
+function loadPromptPlugins(server: McpServer): MCPPlugin[] {
+  const plugins: MCPPlugin[] = [new ContactsPlugin(), new MaintenancePlugin()];
+  for (const plugin of plugins) {
+    plugin.register(server);
   }
-
-  return loaded;
+  return plugins;
 }
 
 /** Main entry point. */
@@ -127,7 +86,7 @@ async function main(): Promise<void> {
   // Phase 1: Initialize services (headless — no Electron)
   console.error('PersonalFLOW MCP Server starting...');
   const services = await headlessInit(cliDbPath);
-  // AD-2: write/delete tools consult `{db}.writer.lock` via checkGate.
+  // AD-2: non-read tools consult `{db}.writer.lock` via checkGate.
   setMcpWriterLockDbPath(services.db.getDbPath());
   if (!services.db.holdsWriterLock()) {
     console.error(
@@ -155,27 +114,34 @@ async function main(): Promise<void> {
     process.exit(1);
   }
 
-  // Phase 1.6: Load per-category tool consent (Settings → AI Agent Access)
+  // Phase 1.6: Per-category tool consent (Settings → AI Agent Access). Read
+  // per call by the catalog wrapper; the startup snapshot only feeds the log.
   const gate = await loadToolGate(services.settingsService);
-  const categories: ToolCategory[] = ['read', 'write', 'delete'];
+  const categories: ToolCategory[] = ['read', 'write'];
   const enabledCategories = categories.filter((c) => gate.allows(c));
 
-  // Phase 2: Create MCP server
+  // Phase 2: Create MCP server (version from package.json)
   const server = new McpServer({
     name: 'personalflow',
-    version: '0.1.0',
+    version: appVersion(),
   });
 
-  // Phase 2.5: Audit every tool invocation (#744). Must run BEFORE plugins
-  // register, since it works by wrapping `server.registerTool` — that is what
-  // makes a tool added later audited without its author doing anything.
+  // Phase 2.5: Audit every tool invocation (#744). Must run BEFORE the
+  // catalog registers, since it works by wrapping `server.registerTool`.
   installAuditLogging(server, services.auditLogService);
 
-  // Phase 3: Load plugins
-  const plugins = await loadPlugins(server, services, gate);
+  // Phase 3: Register the agent catalog — every entry of the profile, whatever
+  // the consent; consent and the writer lock are checked per call.
+  const tools = registerCatalog(server, {
+    services: agentSurfaceFromHeadless(services),
+    gate,
+    profile: 'full',
+    auditLog: services.auditLogService,
+  });
+  const plugins = loadPromptPlugins(server);
 
   console.error(
-    `PersonalFLOW MCP Server ready — ${plugins.length} plugins loaded (${plugins.map((p) => p.name).join(', ')}); tool categories enabled: ${enabledCategories.join(', ') || 'none'}`
+    `PersonalFLOW MCP Server ready — ${tools.length} tools; prompt plugins: ${plugins.map((p) => p.name).join(', ')}; tool categories enabled now: ${enabledCategories.join(', ') || 'none'}`
   );
 
   // Phase 4: Connect via stdio transport
@@ -185,13 +151,6 @@ async function main(): Promise<void> {
   // Graceful shutdown
   const shutdown = async (): Promise<void> => {
     console.error('Shutting down...');
-    for (const plugin of plugins) {
-      try {
-        await plugin.shutdown();
-      } catch (err) {
-        console.error(`Error shutting down plugin "${plugin.name}":`, err);
-      }
-    }
     await services.db.close();
     process.exit(0);
   };

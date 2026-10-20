@@ -3,9 +3,8 @@
  * Renders SKILL.template.md into the committed SKILL.md.
  *
  * Pure function of (template, catalog, options): the sync test regenerates and
- * compares bytes, so any ordering that depended on registration order would
- * turn that guard into a coin flip. Tools are therefore sorted by (plugin,
- * name) rather than left in collection order.
+ * compares bytes. Tools keep agent-catalog order, which is a fixed array, not
+ * a registration side effect; prompts are sorted by (plugin, name).
  */
 
 import type {
@@ -44,11 +43,11 @@ function byPluginThenName(
 }
 
 function toolTable(tools: SkillTool[]): string {
-  const rows = [...tools]
-    .sort(byPluginThenName)
-    .map((t) => `| \`${t.name}\` | ${t.category} | ${cell(t.description)} |`);
+  const rows = tools.map(
+    (t) => `| \`${t.name}\` | ${t.class} | ${cell(t.description)} |`
+  );
 
-  return ['| Tool | Access | Description |', '|---|---|---|', ...rows].join(
+  return ['| Tool | Class | Description |', '|---|---|---|', ...rows].join(
     '\n'
   );
 }

@@ -8,7 +8,7 @@ vi.mock('@modelcontextprotocol/sdk/server/mcp.js', () => ({
   McpServer: vi.fn(),
 }));
 
-import { registerCommonConnections } from '../../../../../../src/mcp/plugins/graph/tools/commonConnections';
+import { registerToolForTest } from '../../contacts/mcpToolTestHelpers';
 import type { ServiceContainer } from '../../../../../../src/mcp/types';
 
 describe('common-connections tool', () => {
@@ -26,7 +26,7 @@ describe('common-connections tool', () => {
     mock_services = {
       relationshipService: { findCommonConnections: vi.fn() } as any,
     };
-    registerCommonConnections(mock_server, mock_services as ServiceContainer);
+    registerToolForTest('common-connections', mock_server, mock_services);
   });
 
   it('maps common connections to entity summaries', async () => {

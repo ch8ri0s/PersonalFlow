@@ -8,26 +8,24 @@ vi.mock('@modelcontextprotocol/sdk/server/mcp.js', () => ({
   McpServer: vi.fn(),
 }));
 
-import { registerRemoveRelation } from '../../../../../../src/mcp/plugins/relationships/tools/removeRelation';
-import type {
-  ServiceContainer,
-  ToolGate,
-} from '../../../../../../src/mcp/types';
+import { registerToolForTest } from '../../contacts/mcpToolTestHelpers';
+import { removeRelationHandler } from '../../../../../../src/mcp/plugins/relationships/tools/removeRelation';
+import type { ToolGate } from '../../../../../../src/mcp/types';
 
 const allow_gate: ToolGate = {
   allows: () => true,
   check: async () => true,
 };
 
-describe('remove-relation tool', () => {
+describe('remove-relation tool (end-only)', () => {
   let mock_server: any;
-  let mock_services: Partial<ServiceContainer>;
+  let mock_services: any;
   let tool_handler: any;
 
   beforeEach(() => {
     vi.clearAllMocks();
     mock_server = {
-      registerTool: vi.fn((name: string, config: any, handler: any) => {
+      registerTool: vi.fn((_name: string, _config: any, handler: any) => {
         tool_handler = handler;
       }),
     };
@@ -35,27 +33,14 @@ describe('remove-relation tool', () => {
       relationshipService: {
         deleteRelation: vi.fn().mockResolvedValue({ success: true }),
         endRelation: vi.fn().mockResolvedValue({ success: true, data: {} }),
-      } as any,
+      },
     };
-    registerRemoveRelation(
+    registerToolForTest(
+      'remove-relation',
       mock_server,
-      mock_services as ServiceContainer,
+      mock_services,
       allow_gate
     );
-  });
-
-  it('soft-deletes as a correction when ended_on is omitted', async () => {
-    const result = await tool_handler({ relation_id: 'r-1' });
-    const data = JSON.parse(result.content[0].text);
-
-    expect(data.removed).toBe(true);
-    expect(data.mode).toBe('deleted');
-    expect(
-      (mock_services.relationshipService as any).deleteRelation
-    ).toHaveBeenCalledWith('r-1');
-    expect(
-      (mock_services.relationshipService as any).endRelation
-    ).not.toHaveBeenCalled();
   });
 
   it('ends the relation temporally when ended_on is provided', async () => {
@@ -65,42 +50,98 @@ describe('remove-relation tool', () => {
     });
     const data = JSON.parse(result.content[0].text);
 
-    expect(data.removed).toBe(true);
-    expect(data.mode).toBe('ended');
-    expect(data.ended_on).toBe('2026-06-30');
+    expect(data).toEqual({
+      removed: true,
+      mode: 'ended',
+      relation_id: 'r-1',
+      ended_on: '2026-06-30',
+      note: 'Relationship marked as ended — history preserved for point-in-time queries.',
+    });
+    expect(mock_services.relationshipService.endRelation).toHaveBeenCalledWith(
+      'r-1',
+      '2026-06-30'
+    );
     expect(
-      (mock_services.relationshipService as any).endRelation
-    ).toHaveBeenCalledWith('r-1', '2026-06-30');
+      mock_services.relationshipService.deleteRelation
+    ).not.toHaveBeenCalled();
+  });
+
+  it('refuses a call without ended_on with INVALID_INPUT and deletes nothing', async () => {
+    const result = await tool_handler({ relation_id: 'r-1' });
+
+    expect(result.isError).toBe(true);
+    expect(result.structuredContent.error.code).toBe('INVALID_INPUT');
+    expect(result.content[0].text).toMatch(/^INVALID_INPUT: /);
+    expect(result.content[0].text).toContain(
+      'deleting a relation is done in the app'
+    );
     expect(
-      (mock_services.relationshipService as any).deleteRelation
+      mock_services.relationshipService.deleteRelation
+    ).not.toHaveBeenCalled();
+    expect(
+      mock_services.relationshipService.endRelation
+    ).not.toHaveBeenCalled();
+  });
+
+  it('treats a blank ended_on as missing', async () => {
+    const result = await removeRelationHandler(mock_services, {
+      relation_id: 'r-1',
+      ended_on: '   ',
+    });
+
+    expect((result.structuredContent as any).error.code).toBe('INVALID_INPUT');
+    expect(
+      mock_services.relationshipService.endRelation
     ).not.toHaveBeenCalled();
   });
 
   it('returns error when the service fails', async () => {
-    (mock_services.relationshipService as any).deleteRelation.mockResolvedValue(
-      { success: false, error: 'relation not found' }
-    );
+    mock_services.relationshipService.endRelation.mockResolvedValue({
+      success: false,
+      error: 'relation not found',
+    });
 
-    const result = await tool_handler({ relation_id: 'bad' });
+    const result = await tool_handler({
+      relation_id: 'bad',
+      ended_on: '2026-06-30',
+    });
     expect(result.isError).toBe(true);
     expect(result.content[0].text).toContain('relation not found');
   });
 
-  it('refuses when delete consent has been revoked at runtime', async () => {
+  it('returns error when the service throws', async () => {
+    mock_services.relationshipService.endRelation.mockRejectedValue(
+      new Error('db gone')
+    );
+
+    const result = await tool_handler({
+      relation_id: 'r-1',
+      ended_on: '2026-06-30',
+    });
+    expect(result.isError).toBe(true);
+    expect(result.content[0].text).toContain('db gone');
+  });
+
+  it('refuses when write consent has been revoked at runtime', async () => {
     const revoked_gate: ToolGate = {
       allows: () => true,
       check: async () => false,
     };
-    registerRemoveRelation(
+    registerToolForTest(
+      'remove-relation',
       mock_server,
-      mock_services as ServiceContainer,
+      mock_services,
       revoked_gate
     );
 
-    const result = await tool_handler({ relation_id: 'r-1' });
+    const result = await tool_handler({
+      relation_id: 'r-1',
+      ended_on: '2026-06-30',
+    });
     expect(result.isError).toBe(true);
+    expect(result.content[0].text).toContain('(write) was disabled');
     expect(
-      (mock_services.relationshipService as any).deleteRelation
+      mock_services.relationshipService.endRelation
     ).not.toHaveBeenCalled();
   });
 });

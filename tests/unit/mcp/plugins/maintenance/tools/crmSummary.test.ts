@@ -11,7 +11,7 @@ vi.unmock('better-sqlite3');
 
 import Database from 'better-sqlite3';
 
-import { registerCrmSummary } from '../../../../../../src/mcp/plugins/maintenance/tools/crmSummary';
+import { registerToolForTest } from '../../contacts/mcpToolTestHelpers';
 import type { ServiceContainer } from '../../../../../../src/mcp/types';
 import {
   createGapRollupSchema,
@@ -51,7 +51,7 @@ describe('crm-summary tool', () => {
         db: { prepare: mock_prepare },
       } as any,
     };
-    registerCrmSummary(mock_server, mock_services as ServiceContainer);
+    registerToolForTest('crm-summary', mock_server, mock_services);
   });
 
   it('returns complete CRM summary', async () => {
@@ -210,18 +210,15 @@ describe('crm-summary tool on real SQLite', () => {
         tool_handler = handler;
       }),
     };
-    registerCrmSummary(
-      server as any,
-      {
-        entityService: {
-          queryEntities: vi.fn().mockResolvedValue({
-            success: true,
-            data: { total: 0, entities: [] },
-          }),
-        },
-        db: gapRollupDbAccess(rawDb),
-      } as unknown as ServiceContainer
-    );
+    registerToolForTest('crm-summary', server, {
+      entityService: {
+        queryEntities: vi.fn().mockResolvedValue({
+          success: true,
+          data: { total: 0, entities: [] },
+        }),
+      },
+      db: gapRollupDbAccess(rawDb),
+    });
   });
 
   afterEach(() => {

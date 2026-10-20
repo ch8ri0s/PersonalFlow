@@ -12,12 +12,15 @@
  * to be added.
  */
 
-import * as z from 'zod/v4';
-import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import type { ServiceContainer } from '../../../types';
-import { checkGate } from '../../../consent';
-import type { ToolGate } from '../../../consent';
-import { textResponse, errorResponse, mapEntityToContact } from '../../../utils';
+import type { AgentSurfaceServices } from '../../../types';
+import type { ToolResult } from '../../../toolTypes';
+import type { proposeContactEntry } from '../../../catalog/entries/contacts';
+import type { EntryArgs } from '../../../catalog/types';
+import {
+  textResponse,
+  errorResponse,
+  mapEntityToContact,
+} from '../../../utils';
 import { isPublicEmailProvider } from '../../../../config/publicEmailProviders';
 import { KgContactEmailResolver } from '../../../../services/kg/workflows/email-metadata/KgEmailMetadataAdapters';
 import type { ContactSuggestionPipeline } from '../../../../services/kg/integrations/ContactSuggestionPipeline';
@@ -30,7 +33,7 @@ export type SuggestionPipelineLike = Pick<
 >;
 
 /**
- * Loaded on first call rather than at registration: the pipeline's module
+ * Loaded on first call rather than at module load: the pipeline's module
  * graph reaches the electron-log based logger, which must not be evaluated
  * when the tool catalog is collected outside Electron (`mcp:skill:gen`).
  *
@@ -39,9 +42,8 @@ export type SuggestionPipelineLike = Pick<
  * second is a plain constant set, so neither reaches the logger.
  */
 async function loadDefaultPipeline(): Promise<SuggestionPipelineLike> {
-  const mod = await import(
-    '../../../../services/kg/integrations/ContactSuggestionPipeline'
-  );
+  const mod =
+    await import('../../../../services/kg/integrations/ContactSuggestionPipeline');
   return new mod.ContactSuggestionPipeline();
 }
 
@@ -61,39 +63,7 @@ const DEDUP_SCAN_LIMIT = 10000;
  */
 const NEWEST_LOOKUP_LIMIT = 50;
 
-const inputSchema = {
-  email: z.string().email().describe("The person's email address"),
-  name: z
-    .string()
-    .optional()
-    .describe('Display name as it appeared (e.g. the From header)'),
-  company_name: z
-    .string()
-    .optional()
-    .describe('Company, only if you actually know it (never guess)'),
-  first_seen_at: z
-    .string()
-    .optional()
-    .describe('ISO-8601 date of the earliest message seen (default: now)'),
-  last_seen_at: z
-    .string()
-    .optional()
-    .describe('ISO-8601 date of the latest message seen (default: now)'),
-  received_count: z
-    .number()
-    .int()
-    .min(0)
-    .optional()
-    .describe('Emails received FROM this address in the window you looked at'),
-  sent_count: z
-    .number()
-    .int()
-    .min(0)
-    .optional()
-    .describe('Emails the user sent TO this address in the same window'),
-};
-
-type ProposeContactArgs = z.infer<z.ZodObject<typeof inputSchema>>;
+type ProposeContactArgs = EntryArgs<typeof proposeContactEntry>;
 
 /**
  * Domain to attach to a company proposal, or `''` when the address is on a
@@ -114,7 +84,9 @@ export function corporateDomainFor(email: string): string {
 }
 
 /** Map tool args onto the scan-agnostic DiscoveredContact the pipeline takes. */
-export function toDiscoveredContact(args: ProposeContactArgs): DiscoveredContact {
+export function toDiscoveredContact(
+  args: ProposeContactArgs
+): DiscoveredContact {
   const now = new Date().toISOString();
   const received = args.received_count ?? 0;
   const sent = args.sent_count ?? 0;
@@ -154,7 +126,7 @@ export function toDiscoveredContact(args: ProposeContactArgs): DiscoveredContact
  * every run. The `Email` entity exists in both cases.
  */
 async function findExistingContact(
-  services: ServiceContainer,
+  services: AgentSurfaceServices,
   email: string
 ): Promise<Record<string, any> | null> {
   const resolver = new KgContactEmailResolver(
@@ -184,21 +156,22 @@ async function findExistingContact(
  * pipeline's own non-fatal dedup guard.
  */
 async function findPendingSuggestionId(
-  services: ServiceContainer,
+  services: AgentSurfaceServices,
   email: string,
   options: { sourceContext?: string; limit: number }
 ): Promise<string | null> {
   try {
-    const pending = await services.aiSuggestionRepository.findWithOptions({
-      status: 'pending',
-      suggestionType: 'contact',
-      ...(options.sourceContext
-        ? { sourceContext: options.sourceContext }
-        : {}),
-      orderBy: 'created_at',
-      orderDirection: 'DESC',
-      limit: options.limit,
-    });
+    const pending =
+      await services.legacyDataAccess.aiSuggestionRepository.findWithOptions({
+        status: 'pending',
+        suggestionType: 'contact',
+        ...(options.sourceContext
+          ? { sourceContext: options.sourceContext }
+          : {}),
+        orderBy: 'created_at',
+        orderDirection: 'DESC',
+        limit: options.limit,
+      });
     const match = pending.find(
       (s: any) => String(s.payload?.email || '').toLowerCase() === email
     );
@@ -245,17 +218,21 @@ function pipelineOutcome(
   };
 }
 
-export function registerProposeContact(
-  server: McpServer,
-  services: ServiceContainer,
-  gate: ToolGate,
+/**
+ * Build the propose-contact handler around a pipeline loader (tests inject a
+ * stub). The resolved pipeline is memoized per handler, but NOT a rejection:
+ * caching a rejected promise turns one transient failure to evaluate the
+ * module graph into a permanently dead tool for the life of the server
+ * process.
+ */
+export function createProposeContactHandler(
   loadPipeline: () => Promise<SuggestionPipelineLike> = loadDefaultPipeline
-): void {
+): (
+  services: AgentSurfaceServices,
+  args: ProposeContactArgs
+) => Promise<ToolResult> {
   let pipelinePromise: Promise<SuggestionPipelineLike> | null = null;
   const getPipeline = (): Promise<SuggestionPipelineLike> => {
-    // Memoize the resolved pipeline, but NOT a rejection: caching a rejected
-    // promise turns one transient failure to evaluate the module graph into a
-    // permanently dead tool for the life of the server process.
     pipelinePromise ??= loadPipeline().catch((error: unknown) => {
       pipelinePromise = null;
       throw error;
@@ -263,81 +240,73 @@ export function registerProposeContact(
     return pipelinePromise;
   };
 
-  server.registerTool(
-    'propose-contact',
-    {
-      title: 'Propose Contact',
-      description:
-        "Queue a person you discovered (e.g. an email correspondent) as a suggestion the user reviews in PersonalFLOW's Suggestions view. Applies the app's noise filter and dedup; never creates the contact directly.",
-      inputSchema: z.object(inputSchema),
-    },
-    async (args) => {
-      try {
-        const denied = await checkGate(gate, 'write');
-        if (denied) return denied;
+  return async (services, args) => {
+    try {
+      const discovered = toDiscoveredContact(args);
 
-        const discovered = toDiscoveredContact(args);
+      const existing = await findExistingContact(services, discovered.email);
+      if (existing) {
+        return textResponse({
+          status: 'already_contact',
+          contact: existing,
+          message:
+            'This person is already a contact. Use record-interaction to log the exchange instead.',
+        });
+      }
 
-        const existing = await findExistingContact(services, discovered.email);
-        if (existing) {
-          return textResponse({
-            status: 'already_contact',
-            contact: existing,
-            message:
-              'This person is already a contact. Use record-interaction to log the exchange instead.',
-          });
-        }
+      const alreadyPending = await findPendingSuggestionId(
+        services,
+        discovered.email,
+        { limit: DEDUP_SCAN_LIMIT }
+      );
+      if (alreadyPending) {
+        return textResponse({
+          status: 'already_pending_or_dismissed',
+          email: discovered.email,
+          suggestion_id: alreadyPending,
+          message:
+            'A suggestion for this address is already pending review (it may have come from the in-app Gmail scan). Not re-proposed.',
+        });
+      }
 
-        const alreadyPending = await findPendingSuggestionId(
-          services,
-          discovered.email,
-          { limit: DEDUP_SCAN_LIMIT }
-        );
-        if (alreadyPending) {
-          return textResponse({
-            status: 'already_pending_or_dismissed',
-            email: discovered.email,
-            suggestion_id: alreadyPending,
-            message:
-              'A suggestion for this address is already pending review (it may have come from the in-app Gmail scan). Not re-proposed.',
-          });
-        }
-
-        const pipeline = await getPipeline();
-        const result = await pipeline.processDiscoveredContacts(
-          [discovered],
-          services.aiSuggestionRepository,
-          AGENT_PROPOSAL_SOURCE
-        );
-        if (!result.success || !result.data) {
-          return errorResponse(
-            `Error proposing contact: ${result.error || 'Unknown error'}`
-          );
-        }
-
-        if (result.data.suggestions_created > 0) {
-          return textResponse({
-            status: 'proposed',
-            suggestion_id: await findPendingSuggestionId(
-              services,
-              discovered.email,
-              {
-                sourceContext: AGENT_PROPOSAL_SOURCE,
-                limit: NEWEST_LOOKUP_LIMIT,
-              }
-            ),
-            email: discovered.email,
-            message:
-              'Queued for review in PersonalFLOW → Suggestions. The user decides whether it becomes a contact.',
-          });
-        }
-
-        return textResponse(pipelineOutcome(result.data, discovered.email));
-      } catch (error: any) {
+      const pipeline = await getPipeline();
+      // Transitional direct repository handle (D1); moves onto a service in 70.2.
+      const result = await pipeline.processDiscoveredContacts(
+        [discovered],
+        services.legacyDataAccess.aiSuggestionRepository,
+        AGENT_PROPOSAL_SOURCE
+      );
+      if (!result.success || !result.data) {
         return errorResponse(
-          `Error: ${error.message || 'Failed to propose contact'}`
+          `Error proposing contact: ${result.error || 'Unknown error'}`
         );
       }
+
+      if (result.data.suggestions_created > 0) {
+        return textResponse({
+          status: 'proposed',
+          suggestion_id: await findPendingSuggestionId(
+            services,
+            discovered.email,
+            {
+              sourceContext: AGENT_PROPOSAL_SOURCE,
+              limit: NEWEST_LOOKUP_LIMIT,
+            }
+          ),
+          email: discovered.email,
+          message:
+            'Queued for review in PersonalFLOW → Suggestions. The user decides whether it becomes a contact.',
+        });
+      }
+
+      return textResponse(pipelineOutcome(result.data, discovered.email));
+    } catch (error: any) {
+      return errorResponse(
+        `Error: ${error.message || 'Failed to propose contact'}`
+      );
     }
-  );
+  };
 }
+
+/** The propose-contact handler bound to the real suggestion pipeline. */
+export const proposeContactHandler = createProposeContactHandler();

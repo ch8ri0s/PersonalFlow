@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 import {
-  registerProposeContact,
+  createProposeContactHandler,
   toDiscoveredContact,
   corporateDomainFor,
   AGENT_PROPOSAL_SOURCE,
@@ -133,10 +133,10 @@ describe('propose-contact tool', () => {
     gate: ToolGate = allow_gate
   ) {
     const { handler } = captureTool(
-      registerProposeContact,
+      'propose-contact',
       mock_services,
       gate,
-      load_pipeline
+      createProposeContactHandler(load_pipeline)
     );
     const result = await handler(args);
     const body = result.isError ? null : JSON.parse(result.content[0].text);
@@ -178,10 +178,10 @@ describe('propose-contact tool', () => {
 
   it('registers tool with name "propose-contact"', () => {
     const { server } = captureTool(
-      registerProposeContact,
+      'propose-contact',
       mock_services,
       allow_gate,
-      load_pipeline
+      createProposeContactHandler(load_pipeline)
     );
     expect(server.registerTool).toHaveBeenCalledWith(
       'propose-contact',
@@ -236,10 +236,10 @@ describe('propose-contact tool', () => {
 
   it('loads the pipeline once and reuses it across calls', async () => {
     const { handler } = captureTool(
-      registerProposeContact,
+      'propose-contact',
       mock_services,
       allow_gate,
-      load_pipeline
+      createProposeContactHandler(load_pipeline)
     );
     await handler({ email: 'a@example.com' });
     await handler({ email: 'b@example.com' });
@@ -254,10 +254,10 @@ describe('propose-contact tool', () => {
       .mockRejectedValueOnce(new Error('electron-log unavailable'))
       .mockResolvedValue(mock_pipeline);
     const { handler } = captureTool(
-      registerProposeContact,
+      'propose-contact',
       mock_services,
       allow_gate,
-      load_pipeline
+      createProposeContactHandler(load_pipeline)
     );
 
     const first = await handler({ email: 'ada@example.com' });

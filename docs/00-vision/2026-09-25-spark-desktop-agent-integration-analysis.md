@@ -130,15 +130,21 @@ each declaring the access level it needs. Installable with `npx skills add <repo
 
 ## 4. What transfers to PersonalFLOW
 
-| Spark mechanism | PersonalFLOW today | Gap |
-|---|---|---|
-| Thin CLI over Unix socket to running app | `pflow` opens SQLite directly (standalone); "connected" mode is a stub | Socket transport; app as single writer (AD-2) |
-| `spark tools` catalog → skill + MCP | `collectSkillCatalog` → SKILL.md; MCP server registers tools itself | Same catalog, but MCP server is a second process opening the DB, not a client of the app |
-| Caller detection + agent identity in audit | Audit logs scope only; no agent identity | Env + process-chain detection; `agent_id` in audit entries |
-| Per-scope access levels off/read/triage/send | Per-category read/write/delete, global | Per-agent and per-data-domain levels |
-| Audit feed with undo | `AuditLogView` exists (privacy panel); no agent filter, no undo | Agent activity feed |
-| Active badge per agent | None | Installed-agent detection + last-seen from audit |
-| Hand-off deep links + recipes | None | Contact-page hand-off; recipe catalog |
-| Self-updating skill | Version stamped, no update protocol in text | Add protocol section |
+Refreshed 2026-10-20 against the code after Story 69.3 and against
+`_bmad-output/planning-artifacts/epics/program-assistant-front-end.md` (story
+numbers) and `_bmad-output/implementation-artifacts/sprint-status.yaml`
+(statuses). The 2026-09-25 rows pointed at the retired AI Agent CLI program.
 
-Full extraction and decomposition: `_bmad-output/planning-artifacts/archive/epics-ai-agent-cli.md`.
+| Spark mechanism | PersonalFLOW today (after 69.3) | Gap | Story (status) |
+|---|---|---|---|
+| Thin CLI over Unix socket to running app | Headless stdio MCP server opens SQLite itself, read-only while the app holds the writer lock (AD-2). `pflow` CLI is standalone and leaves the program (D3) | Ledger socket in the app, stdio proxy as a client of it, app as the single writer; headless path retired | 70.1, 70.2, 70.5 (backlog); 70.8 (backlog, after Epic 77) |
+| `spark tools` catalog → skill + MCP | **One agent catalog**, `src/mcp/catalog/`: each tool is one service-free descriptor (name, title, description, Zod input, class, profiles, MCP annotations). MCP registration, the audit class and SKILL.md all read it; handlers bound in `src/mcp/toolHandlers.ts`; drift-tested both ways. `delete-contact` and the delete branch of `remove-relation` are gone; unknown names get `NOT_AVAILABLE_TO_HOSTS` | Skill rendered per profile with typed-error guidance; slim profile behind the gate and artefacts; build-time catalog snapshot in the proxy | 69.3 (in-progress); 69.11, 69.12 (backlog); 70.5 (backlog) |
+| Caller detection + agent identity in audit | Audit records tool, class, outcome and refusal reason, never values. `AssistantHostId` closed union and agent error codes defined once in `src/shared/agentSurface.ts`; no host identity on a connection yet | Self-asserted host id + session per connection; host in every audit entry | 70.1, 70.5 (backlog); 71.2 (backlog) |
+| Per-scope access levels off/read/triage/send | Global read/write consent (`mcp_allow_delete` is inert, nothing is in a delete class), checked per call; every profile tool stays listed | Per-host grant per class, `TOOL_OFF` refusals; writes queued as proposals; direct write per tool | 71.3, 71.4 (backlog); 77.1, 77.4, 77.5 (backlog); 79.2 (backlog) |
+| Audit feed with undo | `AuditLogView` exists (privacy panel); no agent filter, no undo | Agent Activity panel; undo one host session | 71.6 (backlog); 79.1 (backlog) |
+| Active badge per agent | None | Host matrix with state; first-call notice per host session | 82.1 (backlog); 71.9 (backlog) |
+| Hand-off deep links + recipes | None | Contact-page hand-off; recipes become Skill Pack skills | 73.1 (backlog); 81.1, 81.2 (backlog) |
+| Per-agent onboarding (Settings → AI Agents → Connect) | AI Agent Access panel shell with consent dialog on a fixture sample | Per-host step dialogs and snippets; Claude plugin; onboarding step | 69.9 (review); 69.10, 69.13 (backlog); 82.3 (backlog) |
+| Self-updating skill | `serverInfo.version` and the Skill's `metadata.version` both come from `package.json`; no update protocol in the text | Update protocol section; Skill per profile | 69.3 (in-progress); 69.11 (backlog) |
+
+Canonical decomposition: `_bmad-output/planning-artifacts/epics/program-assistant-front-end.md`. The original extraction, `_bmad-output/planning-artifacts/archive/epics-ai-agent-cli.md`, is superseded and kept as history.

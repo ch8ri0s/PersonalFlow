@@ -8,7 +8,7 @@ vi.mock('@modelcontextprotocol/sdk/server/mcp.js', () => ({
   McpServer: vi.fn(),
 }));
 
-import { registerSearchGraph } from '../../../../../../src/mcp/plugins/graph/tools/searchGraph';
+import { registerToolForTest } from '../../contacts/mcpToolTestHelpers';
 import type { ServiceContainer } from '../../../../../../src/mcp/types';
 
 describe('search-graph tool', () => {
@@ -26,7 +26,7 @@ describe('search-graph tool', () => {
     mock_services = {
       searchService: { hybridSearch: vi.fn() } as any,
     };
-    registerSearchGraph(mock_server, mock_services as ServiceContainer);
+    registerToolForTest('search-graph', mock_server, mock_services);
   });
 
   it('maps hybrid search hits to entity summaries with scores', async () => {

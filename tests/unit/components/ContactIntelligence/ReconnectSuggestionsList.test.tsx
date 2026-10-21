@@ -134,9 +134,11 @@ describe('ReconnectSuggestionsList', () => {
     render(<ReconnectSuggestionsList />);
     expect(screen.getByTestId('reconnect-loading')).toBeTruthy();
     // exposed to assistive tech as a named live status region
-    expect(
-      screen.getByRole('status', { name: 'Loading reconnect suggestions' })
-    ).toBe(screen.getByTestId('reconnect-loading'));
+    // exactly one status region: the spinner inside must not add a second
+    const regions = screen.getAllByRole('status');
+    expect(regions).toHaveLength(1);
+    expect(regions[0]).toBe(screen.getByTestId('reconnect-loading'));
+    expect(regions[0]).toHaveAccessibleName('Loading reconnect suggestions');
   });
 
   it('shows an error, never the empty state, when the call failed', () => {

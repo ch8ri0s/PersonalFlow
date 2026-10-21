@@ -71,6 +71,31 @@ describe('TaskService', () => {
       );
     });
 
+    it('returns the due bucket against the service clock and zone', async () => {
+      const late = await service.create({
+        content: 'late',
+        due_at: TODAY - DAY,
+        record_ids: [],
+      });
+      const now = await service.create({
+        content: 'now',
+        due_at: TODAY + 3600000,
+        record_ids: [],
+      });
+      const soon = await service.create({
+        content: 'soon',
+        due_at: TODAY + 2 * DAY,
+        record_ids: [],
+      });
+      const none = await service.create({ content: 'none', record_ids: [] });
+      expect([late, now, soon, none].map((t) => t.bucket)).toEqual([
+        'overdue',
+        'today',
+        'upcoming',
+        'none',
+      ]);
+    });
+
     it('defaults: no due date, due_has_time false, no records allowed', async () => {
       const task = await service.create({ content: 'Think', record_ids: [] });
       expect(task).toMatchObject({
@@ -349,6 +374,15 @@ describe('TaskService', () => {
         [overdue, upcoming].sort()
       );
       expect(await ids({ record_id: acme })).toEqual([today]);
+    });
+
+    it('every listed task carries its bucket', async () => {
+      const listed = await service.list({ include_completed: true });
+      const byId = new Map(listed.map((t) => [t.id, t.bucket]));
+      expect(byId.get(overdue)).toBe('overdue');
+      expect(byId.get(today)).toBe('today');
+      expect(byId.get(upcoming)).toBe('upcoming');
+      expect(byId.get(none)).toBe('none');
     });
 
     it('explicit now/tz override the service clock', async () => {

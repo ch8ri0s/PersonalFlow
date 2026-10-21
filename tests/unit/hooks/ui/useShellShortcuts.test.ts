@@ -302,4 +302,94 @@ describe('matchShellShortcut', () => {
 
     expect(matchShellShortcut(event)).toBeNull();
   });
+
+  describe('t — new task (M9)', () => {
+    const composerOpen = () => useUIStore.getState().taskComposer.open;
+
+    beforeEach(() => {
+      useUIStore.setState({
+        taskComposer: { open: false, recordIds: [] },
+      });
+    });
+
+    it('opens the task composer on a plain t and prevents default', () => {
+      renderHook(() => useShellShortcuts());
+      const event = pressKey({ key: 't' });
+      expect(composerOpen()).toBe(true);
+      expect(event.defaultPrevented).toBe(true);
+    });
+
+    it('matches case-insensitively (CapsLock)', () => {
+      renderHook(() => useShellShortcuts());
+      pressKey({ key: 'T' });
+      expect(composerOpen()).toBe(true);
+    });
+
+    it.each([
+      ['Cmd+T', { key: 't', metaKey: true }],
+      ['Ctrl+T', { key: 't', ctrlKey: true }],
+      ['Alt+T', { key: 't', altKey: true }],
+      ['Shift+T', { key: 'T', shiftKey: true }],
+      ['a held key', { key: 't', repeat: true }],
+      ['another key', { key: 'x' }],
+    ])('ignores %s', (_label, init) => {
+      renderHook(() => useShellShortcuts());
+      pressKey(init);
+      expect(composerOpen()).toBe(false);
+    });
+
+    it.each([
+      ['input', () => document.createElement('input')],
+      ['textarea', () => document.createElement('textarea')],
+      ['select', () => document.createElement('select')],
+      [
+        'contenteditable',
+        () => {
+          const el = document.createElement('div');
+          el.setAttribute('contenteditable', 'true');
+          return el;
+        },
+      ],
+      [
+        'textbox role',
+        () => {
+          const el = document.createElement('div');
+          el.setAttribute('role', 'textbox');
+          return el;
+        },
+      ],
+    ])('does not fire while typing in a %s', (_label, make) => {
+      renderHook(() => useShellShortcuts());
+      const field = make();
+      document.body.appendChild(field);
+      pressKey({ key: 't' }, field);
+      expect(composerOpen()).toBe(false);
+    });
+
+    it('does not fire while a modal or the command palette is open', () => {
+      renderHook(() => useShellShortcuts());
+      useUIStore.setState({ modalCount: 1 });
+      pressKey({ key: 't' });
+      expect(composerOpen()).toBe(false);
+
+      useUIStore.setState({ modalCount: 0, commandPaletteOpen: true });
+      pressKey({ key: 't' });
+      expect(composerOpen()).toBe(false);
+    });
+
+    it('leaves an event content already handled alone', () => {
+      renderHook(() => useShellShortcuts());
+      const handler = (e: Event) => e.preventDefault();
+      document.addEventListener('keydown', handler);
+      pressKey({ key: 't' });
+      document.removeEventListener('keydown', handler);
+      expect(composerOpen()).toBe(false);
+    });
+
+    it('opens with no preselected record', () => {
+      renderHook(() => useShellShortcuts());
+      pressKey({ key: 't' });
+      expect(useUIStore.getState().taskComposer.recordIds).toEqual([]);
+    });
+  });
 });

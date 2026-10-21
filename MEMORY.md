@@ -265,3 +265,15 @@ node` (CLI). Run `codegraph sync` after pull or at session start; a stale
 
 - **Rule:** Fire reminders with `reminder_at` in `(watermark, now]` and advance the watermark to `now` after each pass. It makes firing idempotent across restarts and defines the boot-time collapse ("N tasks overdue") without writing to the task (a task write would re-trigger the scheduler and broadcast `kg:change`). Clamp the timer to 2^31-1 ms and re-evaluate when it fires early.
 - **Evidence:** `TaskReminderScheduler.test.ts` ("does not fire the missed reminders a second time", "never arms a timer longer than the setTimeout limit").
+
+## 2026-10-18 · M9 tasks (slice m9-4 UI)
+
+### [ui] A plain-letter shortcut cannot reuse the shell's chord rules
+
+- **Trigger:** adding `t` (new task) to `useShellShortcuts`, whose ⌘K / ⌘⇧A chords deliberately fire from any target, text fields included.
+- **Rule:** Keep the single `window` listener, but match the letter separately (`matchNewTaskShortcut`): no modifiers (Shift included), no key repeat, not `defaultPrevented`, not in `input` / `textarea` / `select` / `contenteditable` / `role=textbox`, and not while `selectModalOpen` (any modal or the palette). Do not widen `matchShellShortcut`: `CommandPalette` relies on it returning only `'commandPalette'`.
+- **Evidence:** `tests/unit/hooks/ui/useShellShortcuts.test.ts` ("t - new task").
+
+### [ui] A new live-view entity kind needs its `kg:change` subscription type added by hand
+
+- **Rule:** The handler broadcasts `entityType: 'task'` (lowercased). `dataService.subscribe` only accepts `SubscribableEntityType`, so `'task'` had to be added next to `'tag'` in `UnifiedDataFacade.types.ts`; the backend `kg:subscribe` is a no-op, so nothing else is needed. Server-computed fields that depend on "today" (the due `bucket`) belong on the record, so every view groups identically.

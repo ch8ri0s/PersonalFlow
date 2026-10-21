@@ -3003,7 +3003,8 @@
       "fetchFailed": "Échec du chargement de l'historique de navigation",
       "clearFailed": "Échec de l'effacement de l'historique de navigation",
       "removeFailed": "Échec de la suppression de l'élément de l'historique"
-    }
+    },
+    "tasks": "Tâches"
   },
   "recheckQueue": {
     "title": "File de revérification",
@@ -4124,5 +4125,74 @@
     },
     "recompute": "Recalculer",
     "recomputeFailed": "Impossible de recalculer le score"
+  },
+  "tasks": {
+    "title": "Tâches",
+    "description": "Suivis liés à vos contacts et entreprises",
+    "newTask": "Nouvelle tâche",
+    "loading": "Chargement des tâches...",
+    "buckets": {
+      "overdue": "En retard",
+      "today": "Aujourd'hui",
+      "upcoming": "À venir",
+      "none": "Sans échéance",
+      "completed": "Terminées"
+    },
+    "empty": {
+      "all": "Aucune tâche pour l'instant. Appuyez sur T pour en ajouter une.",
+      "record": "Aucune tâche pour cette fiche pour l'instant."
+    },
+    "composer": {
+      "title": "Nouvelle tâche",
+      "description": "Ajoutez un suivi et liez-le à des contacts ou des entreprises.",
+      "content": "Que faut-il faire ?",
+      "contentPlaceholder": "Appeler Anna au sujet de la proposition",
+      "due": "Échéance",
+      "duePlaceholder": "demain, ven, dans 3 jours, 2026-11-03 14:30",
+      "dueHint": "Comprend aujourd'hui, demain, un jour de la semaine, dans N jours, ou une date comme 2026-11-03.",
+      "duePreview": "Échéance {{date}}",
+      "dueUnrecognized": "Cette date n'est pas encore comprise",
+      "records": "Lié à",
+      "recordSearchLabel": "Rechercher des contacts et des entreprises",
+      "recordSearchPlaceholder": "Saisissez un nom",
+      "recordResults": "Fiches correspondantes",
+      "noRecordMatches": "Aucune fiche correspondante",
+      "removeRecord": "Retirer {{name}}",
+      "create": "Créer la tâche",
+      "creating": "Création...",
+      "created": "Tâche créée",
+      "createFailed": "Impossible de créer la tâche",
+      "cancel": "Annuler"
+    },
+    "item": {
+      "markComplete": "Marquer « {{content}} » comme faite",
+      "markIncomplete": "Marquer « {{content}} » comme non faite",
+      "delete": "Supprimer « {{content}} »",
+      "linkedRecord": "Ouvrir {{name}}"
+    },
+    "due": {
+      "today": "Aujourd'hui",
+      "tomorrow": "Demain",
+      "yesterday": "Hier",
+      "dateTime": "{{date}} à {{time}}"
+    },
+    "tab": {
+      "label": "Tâches",
+      "add": "Ajouter une tâche"
+    },
+    "dashboard": {
+      "cardTitle": "Tâches à faire",
+      "stat": "Tâches en retard ou pour aujourd'hui",
+      "statUnavailable": "Nombre de tâches indisponible",
+      "overdue": "{{count}} en retard",
+      "today": "{{count}} pour aujourd'hui",
+      "none": "Rien à faire. Appuyez sur T pour ajouter une tâche.",
+      "viewAll": "Voir toutes les tâches"
+    },
+    "errors": {
+      "load": "Impossible de charger les tâches",
+      "update": "Impossible de mettre à jour la tâche",
+      "delete": "Impossible de supprimer la tâche"
+    }
   }
 }

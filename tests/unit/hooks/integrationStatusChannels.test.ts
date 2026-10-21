@@ -35,10 +35,12 @@ import {
   invokeDisconnectChannel,
   invokeRefreshChannel,
   isAsyncOAuthService,
+  isMacContactsDenial,
   loadMacContactsImportStats,
 } from '../../../src/renderer/src/hooks/app/integrationStatusChannels';
 
 let mockInvoke: ReturnType<typeof vi.fn>;
+const identityT = (key: string) => key;
 
 function installKg(impl: (channel: string) => unknown): void {
   mockInvoke = vi.fn(async (channel: string) => impl(channel));
@@ -183,8 +185,32 @@ describe('invokeConnectChannel', () => {
     ['slack', 'slack:connect'],
   ])('routes %s to %s with an empty payload', async (serviceId, channel) => {
     installKg(() => ({ success: true, data: {} }));
-    await invokeConnectChannel(serviceId);
+    await invokeConnectChannel(serviceId, identityT);
     expect(mockInvoke).toHaveBeenCalledWith(channel, {});
+  });
+
+  it('turns a refused Apple Contacts TCC prompt into a failure', async () => {
+    installKg(() => ({ success: true, data: { granted: false } }));
+    expect(await invokeConnectChannel('macContacts', identityT)).toEqual({
+      success: false,
+      error: 'settings.integrations.macContacts.permissionDeniedInstructions',
+    });
+  });
+
+  it('passes a granted Apple Contacts result through unchanged', async () => {
+    const granted = { success: true, data: { granted: true } };
+    installKg(() => granted);
+    expect(await invokeConnectChannel('macContacts', identityT)).toEqual(
+      granted
+    );
+  });
+
+  it('keeps a channel failure as-is rather than relabelling it a denial', async () => {
+    const failed = { success: false, error: 'Helper unavailable' };
+    installKg(() => failed);
+    expect(await invokeConnectChannel('macContacts', identityT)).toEqual(
+      failed
+    );
   });
 });
 
@@ -293,6 +319,21 @@ describe('isAsyncOAuthService', () => {
     ['calendar', false],
   ])('%s → %s', (serviceId, expected) => {
     expect(isAsyncOAuthService(serviceId)).toBe(expected);
+  });
+});
+
+describe('isMacContactsDenial', () => {
+  it.each([
+    ['macContacts', { granted: false }, true],
+    ['macContacts', { granted: true }, false],
+    // An absent flag is not a denial: older payloads omit it.
+    ['macContacts', {}, false],
+    ['macContacts', null, false],
+    ['macContacts', undefined, false],
+    // Only Apple Contacts carries a TCC grant.
+    ['calendar', { granted: false }, false],
+  ])('%s %j → %s', (serviceId, data, expected) => {
+    expect(isMacContactsDenial(serviceId, data)).toBe(expected);
   });
 });
 

@@ -52,8 +52,13 @@ vi.mock(
 vi.mock(
   '../../../../src/renderer/src/components/settings/panels/AppleContactsWelcomeModal',
   () => ({
-    AppleContactsWelcomeModal: ({ open }: any) =>
-      open ? <div data-testid="apple-contacts-welcome-modal" /> : null,
+    AppleContactsWelcomeModal: ({ open, permissionBlocked }: any) =>
+      open ? (
+        <div
+          data-testid="apple-contacts-welcome-modal"
+          data-permission-blocked={String(!!permissionBlocked)}
+        />
+      ) : null,
   })
 );
 
@@ -1477,6 +1482,56 @@ describe('IntegrationsPanel', () => {
         expect(
           screen.getByTestId('apple-contacts-welcome-modal')
         ).toBeInTheDocument();
+      });
+      expect(
+        screen.getByTestId('apple-contacts-welcome-modal')
+      ).toHaveAttribute('data-permission-blocked', 'false');
+    });
+
+    it('flags the welcome modal as permission-blocked when macOS has not authorized Contacts', async () => {
+      // A host app without NSContactsUsageDescription (e.g. `npm run dev`
+      // inside an editor terminal) leaves TCC at notDetermined: the status
+      // carries no count, which must not read as an empty address book.
+      (window.kg.invoke as any).mockImplementation((channel: string) => {
+        if (channel === 'kg:privacy:hasConsent') {
+          return Promise.resolve({ success: true, data: true });
+        }
+        if (channel === 'kg:settings:get') {
+          return Promise.resolve({ success: true, data: null });
+        }
+        if (channel === 'macContacts:getStatus') {
+          return Promise.resolve({
+            success: true,
+            data: { connected: false, permission: 'notDetermined' },
+          });
+        }
+        return Promise.resolve({ success: true, data: null });
+      });
+      mockActions.onConnect.mockResolvedValue(undefined);
+
+      render(
+        <IntegrationsPanel
+          services={[
+            {
+              id: 'macContacts',
+              name: 'Apple Contacts',
+              description: 'Sync with Apple Contacts app',
+              icon: Mail,
+              status: { connected: false },
+              isLoading: false,
+            },
+          ]}
+          actions={mockActions}
+          onShowMessage={mockOnShowMessage}
+        />
+      );
+
+      fireEvent.click(screen.getByTestId('macContacts-connect-button'));
+
+      await waitFor(() => {
+        expect(
+          screen.getByTestId('apple-contacts-welcome-modal')
+        ).toHaveAttribute('data-permission-blocked', 'true');
       });
     });
 

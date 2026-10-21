@@ -885,6 +885,7 @@
           "importComplete": "Importation terminée",
           "doneButton": "Terminé",
           "noContacts": "Aucun contact trouvé dans Contacts Apple",
+          "permissionBlocked": "PersonalFLOW ne peut pas encore lire Contacts Apple. Autorisez l'accès dans Réglages Système → Confidentialité et sécurité → Contacts, puis réessayez.",
           "possibleDuplicates": "{{count}} doublons possibles ont été signalés. Vérifiez-les dans Contacts > Doublons.",
           "reviewDuplicates": "Voir les doublons",
           "andMore": "et {{count}} de plus",

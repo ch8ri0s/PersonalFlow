@@ -162,6 +162,53 @@ describe('useIntegrationStatus — calendar channels', () => {
     expect(outcome!).toEqual({ oauthAttemptId: 'oauth-state-1' });
   });
 
+  it('surfaces a macOS Contacts denial (granted: false) as an error, not a success', async () => {
+    // requestPermission resolves success:true even when TCC refuses; a host
+    // app without NSContactsUsageDescription is denied without any prompt.
+    mockInvoke.mockImplementation(async (channel: string) =>
+      channel === 'macContacts:requestPermission'
+        ? { success: true, data: { granted: false } }
+        : { success: true, data: {} }
+    );
+    const { result } = renderHook(() => useIntegrationStatus());
+
+    await act(async () => {
+      await expect(
+        result.current.connectIntegration('macContacts')
+      ).rejects.toThrow(
+        'settings.integrations.macContacts.permissionDeniedInstructions'
+      );
+    });
+
+    expect(mockToastApi.success).not.toHaveBeenCalled();
+    expect(mockToastApi.error).toHaveBeenCalledWith(
+      'companies.failedToConnect',
+      {
+        description:
+          'settings.integrations.macContacts.permissionDeniedInstructions',
+      }
+    );
+  });
+
+  it('connects Apple Contacts when macOS grants access', async () => {
+    mockInvoke.mockImplementation(async (channel: string) =>
+      channel === 'macContacts:requestPermission'
+        ? { success: true, data: { granted: true } }
+        : { success: true, data: {} }
+    );
+    const { result } = renderHook(() => useIntegrationStatus());
+
+    await act(async () => {
+      await result.current.connectIntegration('macContacts');
+    });
+
+    expect(mockToastApi.error).not.toHaveBeenCalled();
+    expect(mockToastApi.success).toHaveBeenCalledWith(
+      'companies.integrationConnected',
+      { description: 'companies.integrationSetupSuccess' }
+    );
+  });
+
   it('disconnectIntegration("calendar") invokes calendar:disconnect with an empty payload', async () => {
     const { result } = renderHook(() => useIntegrationStatus());
 

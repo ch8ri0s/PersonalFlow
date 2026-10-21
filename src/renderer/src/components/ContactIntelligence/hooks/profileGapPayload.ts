@@ -98,7 +98,9 @@ export interface VisibleGaps {
 }
 
 /** Split a known gap list (requested with `includeDismissed`) into open and hidden. */
-export function splitDispositions(known: readonly GapSignalView[]): VisibleGaps {
+export function splitDispositions(
+  known: readonly GapSignalView[]
+): VisibleGaps {
   const open = known.filter((g) => !g.disposition);
   const orphan = known.find((g) => g.gapType === 'orphan');
   const orphanHidden = Boolean(orphan?.disposition);

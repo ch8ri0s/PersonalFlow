@@ -630,7 +630,9 @@ describe('useProfileGaps — dispositions (Story 49.4)', () => {
     await waitFor(() => expect(mockGapAnalysis).toHaveBeenCalledTimes(2));
 
     // The dismiss lands; its settle is served by the trailing request.
-    mockGapAnalysis.mockResolvedValueOnce(ok([open('missing_email'), hidden('missing_phone')]));
+    mockGapAnalysis.mockResolvedValueOnce(
+      ok([open('missing_email'), hidden('missing_phone')])
+    );
     act(() => {
       result.current.markDisposition('dismiss');
       result.current.settleDisposition();

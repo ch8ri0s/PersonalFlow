@@ -35,6 +35,13 @@ import {
 import { TIER } from './recordsTestKit';
 
 const ok = (data: unknown) => ({ success: true, data });
+const deferred = <T,>() => {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((done) => {
+    resolve = done;
+  });
+  return { promise, resolve };
+};
 const tierA = {
   op: 'and' as const,
   children: [
@@ -120,6 +127,49 @@ describe('useRecordValues', () => {
     renderHook(() => useRecordValues([]));
     expect(mocks.recordsQuery).not.toHaveBeenCalled();
   });
+
+  it('keeps values for the newest visible contacts when an older query resolves last', async () => {
+    const older = deferred<ReturnType<typeof ok>>();
+    const newer = deferred<ReturnType<typeof ok>>();
+    mocks.recordsQuery.mockImplementation(({ viewConfig }: any) => {
+      const [id] = viewConfig.filter.value;
+      return id === 'old-contact' ? older.promise : newer.promise;
+    });
+    const { result, rerender } = renderHook(({ ids }) => useRecordValues(ids), {
+      initialProps: { ids: ['old-contact'] },
+    });
+    await waitFor(() => expect(mocks.recordsQuery).toHaveBeenCalledTimes(1));
+
+    rerender({ ids: ['new-contact'] });
+    await waitFor(() => expect(mocks.recordsQuery).toHaveBeenCalledTimes(2));
+    await act(async () => {
+      newer.resolve(
+        ok({
+          rows: [{ id: 'new-contact', values: { tier: 'optB' } }],
+          total: 1,
+        })
+      );
+      await newer.promise;
+    });
+    await waitFor(() =>
+      expect(result.current.values).toEqual({
+        'new-contact': { tier: 'optB' },
+      })
+    );
+
+    await act(async () => {
+      older.resolve(
+        ok({
+          rows: [{ id: 'old-contact', values: { tier: 'optA' } }],
+          total: 1,
+        })
+      );
+      await older.promise;
+    });
+    expect(result.current.values).toEqual({
+      'new-contact': { tier: 'optB' },
+    });
+  });
 });
 
 describe('useRecordFilterContacts', () => {
@@ -172,6 +222,43 @@ describe('useRecordFilterContacts', () => {
       error: null,
     });
     expect(mocks.recordsQuery).not.toHaveBeenCalled();
+  });
+
+  it('keeps the newest filter results when an older query resolves last', async () => {
+    const older = deferred<ReturnType<typeof ok>>();
+    const newer = deferred<ReturnType<typeof ok>>();
+    mocks.recordsQuery.mockImplementation(({ viewConfig }: any) =>
+      viewConfig.filter.op === 'and' ? older.promise : newer.promise
+    );
+    mocks.getBatch.mockImplementation(({ ids }: { ids: string[] }) =>
+      Promise.resolve(ok(ids.map((id) => ({ id }))))
+    );
+    const { result, rerender } = renderHook(
+      ({ filter }) => useRecordFilterContacts(filter),
+      { initialProps: { filter: tierA as any } }
+    );
+    await waitFor(() => expect(mocks.recordsQuery).toHaveBeenCalledTimes(1));
+
+    rerender({ filter: { ...tierA, op: 'or' } });
+    await waitFor(() => expect(mocks.recordsQuery).toHaveBeenCalledTimes(2));
+    await act(async () => {
+      newer.resolve(
+        ok({ rows: [{ id: 'new-contact', values: {} }], total: 1 })
+      );
+      await newer.promise;
+    });
+    await waitFor(() =>
+      expect(result.current.contacts).toEqual([{ id: 'new-contact' }])
+    );
+
+    await act(async () => {
+      older.resolve(
+        ok({ rows: [{ id: 'old-contact', values: {} }], total: 1 })
+      );
+      await older.promise;
+    });
+    await waitFor(() => expect(mocks.getBatch).toHaveBeenCalledTimes(2));
+    expect(result.current.contacts).toEqual([{ id: 'new-contact' }]);
   });
 });
 

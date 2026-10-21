@@ -79,23 +79,17 @@ function companyNameOf(employment: unknown[] | undefined): string | undefined {
   return typeof name === 'string' ? name : undefined;
 }
 
-export function useGapReviewActions({
-  onCompleted,
-  fallbackFocus,
-}: {
-  onCompleted: (entityId: string) => void;
-  fallbackFocus: () => void;
-}): UseGapReviewActionsResult {
-  const navigate = useNavigate();
+/**
+ * The edit form of one action: loads the contact's detail, then opens
+ * `ContactModal` on `field`. While it loads, `opening` blocks other actions;
+ * a failed load reports `failedAction`. A response for a superseded or
+ * unmounted request is dropped.
+ */
+function useGapReviewEdit(
+  setFailedAction: (failed: GapReviewFailedAction | null) => void
+) {
   const [edit, setEdit] = useState<GapReviewEditState | null>(null);
-  const [linkCompanyFor, setLinkCompanyFor] = useState<string | null>(null);
   const [openingFor, setOpeningFor] = useState<string | null>(null);
-  const [failedAction, setFailedAction] =
-    useState<GapReviewFailedAction | null>(null);
-  const trigger = useRef<Element | null>(null);
-  // The dialog closes before it reports the link, so the target outlives the
-  // open state.
-  const linkTarget = useRef<string | null>(null);
   const opening = useRef(false);
   const requestSeq = useRef(0);
   const mounted = useRef(true);
@@ -105,10 +99,6 @@ export function useGapReviewActions({
     },
     []
   );
-
-  const clearFailure = useCallback((entityId: string) => {
-    setFailedAction((prev) => (prev?.entityId === entityId ? null : prev));
-  }, []);
 
   const openEdit = useCallback(
     async (
@@ -144,8 +134,33 @@ export function useGapReviewActions({
         ),
       });
     },
-    []
+    [setFailedAction]
   );
+
+  return { edit, setEdit, openingFor, opening, openEdit };
+}
+
+export function useGapReviewActions({
+  onCompleted,
+  fallbackFocus,
+}: {
+  onCompleted: (entityId: string) => void;
+  fallbackFocus: () => void;
+}): UseGapReviewActionsResult {
+  const navigate = useNavigate();
+  const [linkCompanyFor, setLinkCompanyFor] = useState<string | null>(null);
+  const [failedAction, setFailedAction] =
+    useState<GapReviewFailedAction | null>(null);
+  const { edit, setEdit, openingFor, opening, openEdit } =
+    useGapReviewEdit(setFailedAction);
+  const trigger = useRef<Element | null>(null);
+  // The dialog closes before it reports the link, so the target outlives the
+  // open state.
+  const linkTarget = useRef<string | null>(null);
+
+  const clearFailure = useCallback((entityId: string) => {
+    setFailedAction((prev) => (prev?.entityId === entityId ? null : prev));
+  }, []);
 
   const runAction = useCallback(
     (entityId: string, gapType: GapType) => {
@@ -162,10 +177,10 @@ export function useGapReviewActions({
         void openEdit(entityId, gapType, target.field);
       }
     },
-    [navigate, openEdit]
+    [navigate, openEdit, opening]
   );
 
-  const closeEdit = useCallback(() => setEdit(null), []);
+  const closeEdit = useCallback(() => setEdit(null), [setEdit]);
 
   const completeEdit = useCallback(() => {
     const contactId = edit?.contactId;
@@ -174,7 +189,7 @@ export function useGapReviewActions({
       clearFailure(contactId);
       onCompleted(contactId);
     }
-  }, [edit, onCompleted, clearFailure]);
+  }, [edit, setEdit, onCompleted, clearFailure]);
 
   const setLinkCompanyOpen = useCallback((open: boolean) => {
     if (!open) setLinkCompanyFor(null);

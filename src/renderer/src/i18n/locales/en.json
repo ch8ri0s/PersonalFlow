@@ -1192,6 +1192,7 @@
           "importComplete": "Import Complete",
           "doneButton": "Done",
           "noContacts": "No contacts found in Apple Contacts",
+          "permissionBlocked": "PersonalFLOW can't read Apple Contacts yet. Allow Contacts access in System Settings → Privacy & Security → Contacts, then try again.",
           "possibleDuplicates": "{{count}} possible duplicates were flagged. Review them in Contacts > Duplicates.",
           "reviewDuplicates": "Review Duplicates",
           "andMore": "and {{count}} more",

@@ -35,8 +35,8 @@ export class EntityLifecycleService extends BaseServiceDB {
 
   constructor(
     db: IDatabaseAccess,
-    private transactionManager: TransactionManager,
-    private cacheService?: EntityCacheService
+    private readonly transactionManager: TransactionManager,
+    private readonly cacheService?: EntityCacheService
   ) {
     super('EntityLifecycleService', db as any);
     this.embeddingRepo = new EntityEmbeddingRepository(db);

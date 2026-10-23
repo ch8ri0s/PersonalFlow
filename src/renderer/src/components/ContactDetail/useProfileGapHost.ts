@@ -104,40 +104,16 @@ function useNoteDialogFocusReturn(isLoadingNotes: boolean) {
   return { handleNoteDialogCloseAutoFocus, armNoteFocusReturn };
 }
 
-export function useProfileGapHost({
-  refreshKey,
-  onActionCompleted,
-  setActiveTab,
-  openNoteDialog,
-  openEditModal,
-  jobTitle,
-  isLoadingNotes,
-  refreshAfterLink,
-}: UseProfileGapHostOptions): ProfileGapHost {
-  const [isLinkCompanyDialogOpen, setIsLinkCompanyDialogOpen] = useState(false);
-  const [editFocusField, setEditFocusField] = useState<
-    ContactModalFocusField | undefined
-  >(undefined);
-
-  const clearEditFocusField = useCallback(
-    () => setEditFocusField(undefined),
-    []
-  );
-
-  const dialogTrigger = useRef<Element | null>(null);
-  const focusFallback = useRef<(() => void) | null>(null);
+/**
+ * Host memory of the last gap list (see `ProfileGapMemory`): one slot, so a
+ * newly opened contact reads null.
+ */
+function useGapMemory(): ProfileGapMemory {
   const lastGapSet = useRef<{
     contactId: string;
     gaps: GapSignalView[];
   } | null>(null);
-  // Role gap follow-up (D1): armed by onAddRole, 'linked' once a company links.
-  const roleFollowUp = useRef<'armed' | 'linked' | null>(null);
-  const jobTitleRef = useRef(jobTitle);
-  jobTitleRef.current = jobTitle;
-  const { handleNoteDialogCloseAutoFocus, armNoteFocusReturn } =
-    useNoteDialogFocusReturn(isLoadingNotes);
-
-  const gapMemory = useMemo<ProfileGapMemory>(
+  return useMemo<ProfileGapMemory>(
     () => ({
       read: (contactId) =>
         lastGapSet.current?.contactId === contactId
@@ -149,6 +125,20 @@ export function useProfileGapHost({
     }),
     []
   );
+}
+
+/**
+ * Focus return for the edit modal and LinkCompanyDialog (see
+ * `ProfileGapHost.handleDialogCloseAutoFocus`), plus the role gap follow-up
+ * (D1) that decides it.
+ */
+function useGapDialogFocusReturn(jobTitle: string) {
+  const dialogTrigger = useRef<Element | null>(null);
+  const focusFallback = useRef<(() => void) | null>(null);
+  // Role gap follow-up (D1): armed by onAddRole, 'linked' once a company links.
+  const roleFollowUp = useRef<'armed' | 'linked' | null>(null);
+  const jobTitleRef = useRef(jobTitle);
+  jobTitleRef.current = jobTitle;
 
   const registerFocusFallback = useCallback((fallback: (() => void) | null) => {
     focusFallback.current = fallback;
@@ -184,15 +174,53 @@ export function useProfileGapHost({
     }
   }, []);
 
+  const rememberTrigger = useCallback(() => {
+    dialogTrigger.current = document.activeElement;
+  }, []);
+
+  return {
+    roleFollowUp,
+    rememberTrigger,
+    registerFocusFallback,
+    handleDialogCloseAutoFocus,
+  };
+}
+
+export function useProfileGapHost({
+  refreshKey,
+  onActionCompleted,
+  setActiveTab,
+  openNoteDialog,
+  openEditModal,
+  jobTitle,
+  isLoadingNotes,
+  refreshAfterLink,
+}: UseProfileGapHostOptions): ProfileGapHost {
+  const [isLinkCompanyDialogOpen, setIsLinkCompanyDialogOpen] = useState(false);
+  const [editFocusField, setEditFocusField] = useState<
+    ContactModalFocusField | undefined
+  >(undefined);
+
+  const clearEditFocusField = useCallback(
+    () => setEditFocusField(undefined),
+    []
+  );
+
+  const gapMemory = useGapMemory();
+  const {
+    roleFollowUp,
+    rememberTrigger,
+    registerFocusFallback,
+    handleDialogCloseAutoFocus,
+  } = useGapDialogFocusReturn(jobTitle);
+  const { handleNoteDialogCloseAutoFocus, armNoteFocusReturn } =
+    useNoteDialogFocusReturn(isLoadingNotes);
+
   const handleCompanyLinked = useCallback(async () => {
     // Runs before the dialog's close focus, so the follow-up sees the link.
     if (roleFollowUp.current === 'armed') roleFollowUp.current = 'linked';
     await refreshAfterLink();
-  }, [refreshAfterLink]);
-
-  const rememberTrigger = useCallback(() => {
-    dialogTrigger.current = document.activeElement;
-  }, []);
+  }, [refreshAfterLink, roleFollowUp]);
 
   const profileGapActions = useMemo<ProfileGapActions>(
     () => ({
@@ -236,6 +264,7 @@ export function useProfileGapHost({
       registerFocusFallback,
       rememberTrigger,
       armNoteFocusReturn,
+      roleFollowUp,
     ]
   );
 

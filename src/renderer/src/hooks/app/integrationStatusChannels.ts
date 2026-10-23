@@ -173,9 +173,26 @@ export function isAsyncOAuthService(serviceId: string): boolean {
   return isAsyncOAuthIntegration(serviceId);
 }
 
-/** Per-service connect channel (OAuth start, TCC prompt, or generic connect). */
+/**
+ * True when the Apple Contacts TCC request came back refused. The channel
+ * resolves `{ success: true, data: { granted: false } }` on a denial, so the
+ * caller has to read `granted`; an absent flag is not treated as a denial.
+ */
+export function isMacContactsDenial(serviceId: string, data: unknown): boolean {
+  return (
+    serviceId === 'macContacts' &&
+    (data as { granted?: unknown } | null | undefined)?.granted === false
+  );
+}
+
+/**
+ * Per-service connect channel (OAuth start, TCC prompt, or generic connect).
+ * A refused Apple Contacts TCC prompt is reported as a failure so the caller
+ * shows an error rather than a success toast for a connect that did nothing.
+ */
 export async function invokeConnectChannel(
-  serviceId: string
+  serviceId: string,
+  t: (key: string) => string
 ): Promise<{ success: boolean; data?: unknown; error?: string }> {
   if (serviceId === 'gmail') {
     logger.debug('Starting Gmail OAuth flow');
@@ -187,7 +204,19 @@ export async function invokeConnectChannel(
   }
   if (serviceId === 'macContacts') {
     logger.debug('Requesting Apple Contacts permission');
-    return globalThis.kg.invoke('macContacts:requestPermission', {});
+    const result = await globalThis.kg.invoke(
+      'macContacts:requestPermission',
+      {}
+    );
+    if (result?.success && isMacContactsDenial(serviceId, result.data)) {
+      return {
+        success: false,
+        error: t(
+          'settings.integrations.macContacts.permissionDeniedInstructions'
+        ),
+      };
+    }
+    return result;
   }
   if (serviceId === 'calendar') {
     logger.debug('Connecting Google Calendar');

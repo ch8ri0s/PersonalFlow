@@ -6,7 +6,7 @@
 
 ## Context
 
-The Attio recon gap analysis (`replica/recon.md`, `replica/features.csv`) makes user-defined, typed fields on Contacts and Companies the first must-have. These are text, number, currency, date, select, multi-select, status and record reference. The same fields carry list-scoped stages for lists and kanban. The design lives in `replica/architecture.md`.
+The Attio recon gap analysis (`replica/attio/recon.md`, `replica/attio/features.csv`) makes user-defined, typed fields on Contacts and Companies the first must-have. These are text, number, currency, date, select, multi-select, status and record reference. The same fields carry list-scoped stages for lists and kanban. The design lives in `replica/attio/architecture.md`.
 
 AD-1 allows new attributes "on entity properties or a migration-backed satellite". These are the two candidates, so this ADR picks one.
 
@@ -44,4 +44,4 @@ Evidence from the current write paths (checked 2026-10-17):
 - **A `properties.custom` namespace on entities:** rejected. It needs every writer to agree on deep-merge semantics and to strip unvalidated inbound `custom` keys, which is a cross-cutting change to paths that don't care about custom fields today. It has no per-value "since" timestamp, and it can't be indexed for user-defined fields.
 - **Rows in `properties` plus a projection table for indexing:** rejected. It creates two copies with a sync obligation, and the projection inherits the clobber problem of its source.
 - **One satellite per field type (`attr_values_text`, `attr_values_number`, …):** rejected. It needs more joins and more repositories, and three typed columns in one table already give type-correct indexes.
-- **List entries as their own entities, with values on the entry entity:** deferred. That is only needed if duplicate entries of one record in one list are required, which Attio allows. Open question 1 in `replica/architecture.md` tracks it.
+- **List entries as their own entities, with values on the entry entity:** deferred. That is only needed if duplicate entries of one record in one list are required, which Attio allows. Open question 1 in `replica/attio/architecture.md` tracks it.

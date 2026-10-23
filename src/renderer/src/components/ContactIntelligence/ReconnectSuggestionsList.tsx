@@ -27,7 +27,7 @@ export const ReconnectSuggestionsList: React.FC = () => {
         aria-label={t('recheckQueue.reconnect.loading')}
         data-testid="reconnect-loading"
       >
-        <LoadingSpinner />
+        <LoadingSpinner decorative />
       </output>
     );
   }

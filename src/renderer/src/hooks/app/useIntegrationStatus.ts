@@ -265,7 +265,7 @@ export const useIntegrationStatus = (): UseIntegrationStatusReturn => {
   const connectIntegration = useCallback(
     async (serviceId: string) => {
       try {
-        const result = await invokeConnectChannel(serviceId);
+        const result = await invokeConnectChannel(serviceId, t);
         if (!result?.success) {
           if (serviceId === 'gmail' || serviceId === 'linkedin') {
             logger.error(`${serviceId} OAuth failed:`, result);

@@ -1,0 +1,48 @@
+feature,area,priority,original,clone,notes
+Partial dates (day / month / year each optional; age only with year),dates,must,yes,partial,"PersonalFLOW pads partial dates for validation; check UI never shows the pad as real (Monica: ContactImportantDate)"
+Birthday and important-date reminders on month+day (year unknown),reminders,must,yes,partial,"birthday imported via Apple; reminder scheduler is ADR-0050 (tasks) — unverified for dates"
+Relationship types with forward + reverse label in one stored edge,relationships,must,yes,partial,"KG relations exist; reverse-label vocabulary unverified"
+Relationship history (ex-partner; start/end often unknown),relationships,must,no,partial,"Monica v5 lacks it; v3 post wants it; PersonalFLOW relations have valid_from/is_current"
+Several concurrent relationships between the same two people,relationships,must,partial,unverified,"Monica allows several rows; v3 post treats it as required"
+Two-way contact sync with per-account link table (account + remote id + UID + etag),sync,must,partial,partial,"Monica keeps remote ids on the contact row → no multi-account; PersonalFLOW has Apple + Outlook connectors"
+Never derive deletes from absence in a listing,sync,must,yes,yes,"Monica v5 deletes only on explicit 404; v3 geller violates it; PersonalFLOW ADR-0045"
+Conflict handling without silent clobber,sync,must,no,partial,"Monica: local wins on 412 by retrying without If-Match"
+Raw provider payload kept per link for round-trip of unknown fields,sync,must,yes,unverified,"Monica stores raw vCard; exporters rewrite only owned properties"
+Per-contact activity feed (notes / calls / dates / labels / groups changes),record page,should,partial,partial,"Monica feed misses calls, tasks, reminders, life events; PersonalFLOW ADR-0053 record timeline"
+"Me" contact per user,identity,should,yes,unverified,"stored on user_vault; relationships to self are plain edges"
+Favorites,contacts,should,yes,no,"per-user flag on contact_vault_user"
+Most-consulted contacts (view counter),contacts,should,yes,no,"number_of_views per user × contact"
+Archive (hide from list but keep),contacts,should,yes,partial,"Monica listed=false + soft delete; PersonalFLOW soft-delete exists"
+Households: shared address with is_past_address,addresses,should,yes,no,"one address row shared by many contacts; address history"
+Groups with roles (family: parent / child),groups,should,yes,no,"tags are the only grouping in PersonalFLOW (see attio recon)"
+Life events grouped in a timeline event with many participants,activities,should,yes,no,"cost, payer, distance, places optional; good KG event node"
+Calls log (direction / answered / duration / reason / emotion),activities,should,yes,partial,"PersonalFLOW interactions come from mail/calendar; manual call log unverified"
+Notes with emotion,activities,should,yes,partial,"notes exist as observations; emotion tag no"
+Tasks per contact with due date,tasks,should,yes,partial,"ADR-0050 task reminders"
+Quick facts (short free-text under user-defined headings),record page,should,yes,no,"vault_quick_facts_templates × contact"
+Configurable contact sheet (template → tabs → ordered modules),record page,should,yes,no,"overlaps attio typed-records architecture"
+Per-vault tab visibility toggles,record page,should,yes,no,"hide journal / companies / reports etc."
+vCard export of one contact,import/export,should,yes,unverified,"vcard appears in 28 src files"
+CardDAV/RFC 6764 discovery (well-known + DNS SRV) for a generic DAV account,sync,should,yes,no,"PersonalFLOW uses provider APIs; CardDAV would cover Fastmail / Nextcloud / iCloud-on-non-Mac"
+Journal with posts built from templates,journal,could,yes,no,"journal hits in src are unrelated"
+Journal posts tagging contacts (appear on the contact sheet),journal,could,yes,no,
+Slices of life (journal chapters with cover),journal,could,yes,no,
+Mood tracking with sleep hours,journal,could,yes,no,
+Life metrics and journal metrics,journal,could,yes,no,
+Month calendar of dates + life events + mood,calendar,could,yes,partial,"PersonalFLOW has a calendar plugin for meetings"
+Reports: addresses by country/city,reports,could,yes,no,
+Reports: important-date summary,reports,could,yes,no,
+Loans / debts with lender and borrower contacts,activities,could,yes,no,
+Pets per contact,contacts,could,yes,no,
+Goals with streaks,activities,could,yes,no,
+Account-wide vocabularies editable in settings (genders / pronouns / call reasons…),settings,could,yes,partial,"seed rows stored as translation keys until edited"
+Name order preference (first last / last first / nickname),settings,could,yes,unverified,
+Read-only local CardDAV export of a filtered contact set,sync,could,no,no,"lets iOS/macOS see PersonalFLOW contacts; idea, not a Monica feature"
+Reminder channel auto-disable after N failures,reminders,could,yes,no,"default 10 failures"
+Multi-user vaults with manage / edit / view,sharing,skip,yes,no,"single-user by construction (ADR-0046)"
+Account invitations and administrators,sharing,skip,yes,no,"ADR-0046"
+Email and Telegram reminder delivery,reminders,skip,yes,no,"desktop uses OS notifications"
+CardDAV/CalDAV server for phones,sync,skip,yes,no,"desktop app has no server; see read-only export row"
+Gifts,activities,skip,partial,no,"unfinished in Monica (lookups not linked)"
+Custom module rows / fields,record page,skip,no,no,"tables exist, no code uses them"
+Hosted service / Socialite login,platform,skip,yes,no,"hosted instance deleted end of 2026"

@@ -2511,6 +2511,15 @@ severity: low
 reason: `merge:execute` and `merge:undo` broadcast `kg:change` for the survivor and each merged-away contact (`mergeHandlers.ts:160-166`, `:322-329`). The field-selection merge used by `NWayMergeView` (`merge:execute-with-selections`) broadcasts nothing, so the contact list, the graph and any open contact page keep showing the merged-away contacts and the survivor's old fields until they refetch for another reason. Fix: broadcast the same `kg:change` payloads through `broadcastKgChange` after a successful merge.
 status: open
 
+### DW-286: Re-read Monica v3's data model and relationship design when it ships, and compare with the people-layer draft
+
+origin: replica recon of Monica (replica/monica/recon.md, architecture.md decision 7), 2026-10-19 (first numbered DW-217 on docs/attio-recon; renumbered because dev already uses DW-217..DW-285)
+location: replica/monica/architecture.md
+source_spec: `replica/monica/architecture.md`
+severity: low
+reason: Monica (the closest open-source personal CRM) announced a from-scratch v3 for the end of 2026. Its public prototypes (monicahq/rachel: `contact_parameters` key/value table with a contact reference; monicahq/geller: NativePHP pull-mirror sync that deletes local rows missing remotely) and its 2026-09-02 "Modeling relationships" post overlap PersonalFLOW's planned `personal_relation` type, `relationship_kinds` vocabulary and partial-date design. When v3 ships, check: (1) how it stores relationship history and unknown start/end dates, (2) whether it stores or computes inferred kinship, (3) how it handles locale-specific kinship labels, (4) its sync and import story (CardDAV, Google, Microsoft), and (5) its migration format. Fold anything better into the architecture draft before milestone 2 is built. Watch https://monicahq.com/en/v3/ and the monicahq GitHub org.
+status: open
+
 ## Deferred from: implementation of 54-2-per-folder-delta-sync-into-the-engine (2026-10-14; merged from dev on 2026-10-16)
 
 - source_spec: `_bmad-output/implementation-artifacts/spec-54-2-per-folder-delta-sync-into-the-engine.md`

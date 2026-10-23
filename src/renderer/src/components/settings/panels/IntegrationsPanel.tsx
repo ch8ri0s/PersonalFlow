@@ -27,6 +27,23 @@ import LinkedInDmaCard from './LinkedInDmaCard';
 import { appleSyncClient, settingsClient } from '../../../ipc/clients';
 import { useConsentGatedConnect } from '../../../hooks/privacy/useConsentGatedConnect';
 import { logger } from '../../../utils/logger';
+import type { AppleSyncStatus } from '../../../ipc/operations/appleSyncOperations';
+
+interface WelcomeModalData {
+  sampleNames: string[];
+  contactCount: number;
+  permissionBlocked?: boolean;
+}
+
+// An unauthorized status carries no count; flag it so the modal shows a
+// permission hint rather than "No contacts found". An absent permission
+// (older status shape) is not treated as blocked.
+const toWelcomeModalData = (status: AppleSyncStatus): WelcomeModalData => ({
+  sampleNames: status.sampleNames || [],
+  contactCount: status.contactCount || 0,
+  permissionBlocked:
+    status.permission !== undefined && status.permission !== 'authorized',
+});
 
 const IntegrationsPanel: FC<IntegrationsPanelProps> = ({
   services,
@@ -59,19 +76,16 @@ const IntegrationsPanel: FC<IntegrationsPanelProps> = ({
 
   // Welcome modal state (Task 4)
   const [showWelcomeModal, setShowWelcomeModal] = useState(false);
-  const [welcomeModalData, setWelcomeModalData] = useState<{
-    sampleNames: string[];
-    contactCount: number;
-  }>({ sampleNames: [], contactCount: 0 });
+  const [welcomeModalData, setWelcomeModalData] = useState<WelcomeModalData>({
+    sampleNames: [],
+    contactCount: 0,
+  });
 
   const handleMacContactsImport = useCallback(async () => {
     try {
       const result = await appleSyncClient.getStatus();
       if (result.success && result.data) {
-        setWelcomeModalData({
-          sampleNames: result.data.sampleNames || [],
-          contactCount: result.data.contactCount || 0,
-        });
+        setWelcomeModalData(toWelcomeModalData(result.data));
       } else {
         const fallbackCount =
           services.find((s) => s.id === 'macContacts')?.status.contactCount ??
@@ -119,10 +133,7 @@ const IntegrationsPanel: FC<IntegrationsPanelProps> = ({
             // Load status for sample names and count
             const statusResult = await appleSyncClient.getStatus();
             if (statusResult.success && statusResult.data) {
-              setWelcomeModalData({
-                sampleNames: statusResult.data.sampleNames || [],
-                contactCount: statusResult.data.contactCount || 0,
-              });
+              setWelcomeModalData(toWelcomeModalData(statusResult.data));
               setShowWelcomeModal(true);
             }
           }
@@ -294,6 +305,7 @@ const IntegrationsPanel: FC<IntegrationsPanelProps> = ({
         onOpenChange={setShowWelcomeModal}
         sampleNames={welcomeModalData.sampleNames}
         contactCount={welcomeModalData.contactCount}
+        permissionBlocked={welcomeModalData.permissionBlocked}
         onImportComplete={() => {
           setShowWelcomeModal(false);
           // Refresh the macContacts service status to update the card

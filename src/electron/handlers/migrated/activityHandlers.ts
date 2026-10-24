@@ -147,9 +147,9 @@ export function registerActivityHandlers(
     schema: schemas.activity.getActive,
     rateLimit: { maxRequests: 60, windowMs: 60000 },
     requires: requiresActivityRegistryService,
-    handler: async (_params, _event, _context, registry) => {
+    handler: (_params, _event, _context, registry) => {
       const activities = registry.getActiveActivities().map(transformActivity);
-      return { success: true, data: activities };
+      return Promise.resolve({ success: true, data: activities });
     },
   });
 
@@ -159,11 +159,11 @@ export function registerActivityHandlers(
     schema: schemas.activity.getRecent,
     rateLimit: { maxRequests: 60, windowMs: 60000 },
     requires: requiresActivityRegistryService,
-    handler: async (params, _event, _context, registry) => {
+    handler: (params, _event, _context, registry) => {
       const activities = registry
         .getRecentActivities(params?.limit ?? 10)
         .map(transformActivity);
-      return { success: true, data: activities };
+      return Promise.resolve({ success: true, data: activities });
     },
   });
 
@@ -173,9 +173,9 @@ export function registerActivityHandlers(
     schema: schemas.activity.cancel,
     rateLimit: { maxRequests: 30, windowMs: 60000 },
     requires: requiresActivityRegistryService,
-    handler: async (params, _event, _context, registry) => {
+    handler: (params, _event, _context, registry) => {
       const cancelled = registry.cancelActivity(params.activity_id);
-      return { success: true, data: { cancelled } };
+      return Promise.resolve({ success: true, data: { cancelled } });
     },
   });
 
@@ -185,13 +185,13 @@ export function registerActivityHandlers(
     schema: schemas.activity.retry,
     rateLimit: { maxRequests: 10, windowMs: 60000 },
     requires: requiresActivityRegistryService,
-    handler: async (params, _event, _context, registry) => {
+    handler: (params, _event, _context, registry) => {
       const newActivity = registry.retryActivity(params.activity_id);
       if (!newActivity) {
-        return {
+        return Promise.resolve({
           success: false,
           error: 'Activity not found or not in failed state',
-        };
+        });
       }
 
       // Re-invoke the workflow in the background (fire-and-forget)
@@ -207,7 +207,10 @@ export function registerActivityHandlers(
         );
       });
 
-      return { success: true, data: transformActivity(newActivity) };
+      return Promise.resolve({
+        success: true,
+        data: transformActivity(newActivity),
+      });
     },
   });
 

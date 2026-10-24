@@ -32,20 +32,20 @@ export function registerSyncConflictHandlers(
       service: () => services.syncConflictRepository,
       error: 'Sync conflict service not available',
     },
-    handler: async (params, _event, _context, syncConflictRepository) => {
+    handler: (params, _event, _context, syncConflictRepository) => {
       try {
         const conflicts = syncConflictRepository.listOpen(
           params.source ? { source: params.source } : undefined
         );
-        return { success: true, data: conflicts };
+        return Promise.resolve({ success: true, data: conflicts });
       } catch (error) {
-        return {
+        return Promise.resolve({
           success: false,
           error:
             error instanceof Error
               ? error.message
               : 'Failed to list open sync conflicts',
-        };
+        });
       }
     },
   });
@@ -58,21 +58,21 @@ export function registerSyncConflictHandlers(
       service: () => services.conflictResolutionService,
       error: 'Conflict resolution service not available',
     },
-    handler: async (params, _event, _context, conflictResolutionService) => {
+    handler: (params, _event, _context, conflictResolutionService) => {
       try {
         const result = conflictResolutionService.applyResolution(
           params.conflict_id,
           { perFieldChoices: params.per_field_choices }
         );
-        return { success: true, data: result };
+        return Promise.resolve({ success: true, data: result });
       } catch (error) {
-        return {
+        return Promise.resolve({
           success: false,
           error:
             error instanceof Error
               ? error.message
               : 'Failed to resolve sync conflict',
-        };
+        });
       }
     },
   });

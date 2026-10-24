@@ -331,11 +331,11 @@ export function registerSettingsHandlers(
     schema: schemas.settings.getAll, // No params needed
     rateLimit: { maxRequests: 60, windowMs: 60000 },
     requires: requiresNoteFileService,
-    handler: async (_params, _event, _context, noteFileService) => {
-      return {
+    handler: (_params, _event, _context, noteFileService) => {
+      return Promise.resolve({
         success: true,
         data: { notes_path: noteFileService.getNotesDir() },
-      };
+      });
     },
   });
 
@@ -376,11 +376,11 @@ export function registerSettingsHandlers(
     schema: schemas.settings.getAll, // No params needed
     rateLimit: { maxRequests: 10, windowMs: 60000 },
     requires: requiresNoteFileService,
-    handler: async (_params, _event, _context, noteFileService) => {
+    handler: (_params, _event, _context, noteFileService) => {
       const notesPath = noteFileService.getNotesDir();
       logger.info('Opening notes folder', { notesPath });
       shell.openPath(notesPath);
-      return { success: true, data: true };
+      return Promise.resolve({ success: true, data: true });
     },
   });
 

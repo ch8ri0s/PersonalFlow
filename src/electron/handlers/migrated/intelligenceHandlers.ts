@@ -240,10 +240,10 @@ export function registerIntelligenceHandlers(
     schema: schemas.intelligence.embeddingQueueStatus,
     rateLimit: { maxRequests: 100, windowMs: 60000 }, // Status checks are cheap
     requires: requiresIntelligenceService,
-    handler: async (_params, _event, _context, kgIntelligenceService) => {
+    handler: (_params, _event, _context, kgIntelligenceService) => {
       logger.debug('Intelligence: Getting embedding queue status');
 
-      return kgIntelligenceService.getEmbeddingQueueStatus();
+      return Promise.resolve(kgIntelligenceService.getEmbeddingQueueStatus());
     },
   });
 
@@ -280,12 +280,14 @@ export function registerIntelligenceHandlers(
     schema: schemas.intelligence.embeddingCancel,
     rateLimit: { maxRequests: 30, windowMs: 60000 },
     requires: requiresIntelligenceService,
-    handler: async (params, _event, _context, kgIntelligenceService) => {
+    handler: (params, _event, _context, kgIntelligenceService) => {
       logger.debug('Intelligence: Cancelling embedding request', {
         requestId: params.request_id,
       });
 
-      return kgIntelligenceService.cancelEmbeddingRequest(params.request_id);
+      return Promise.resolve(
+        kgIntelligenceService.cancelEmbeddingRequest(params.request_id)
+      );
     },
   });
 

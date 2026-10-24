@@ -208,15 +208,17 @@ export default [
       'no-unused-vars': 'off',
 
       // TypeScript rules
+      // Both type-safety rules are errors. Pre-existing violations are frozen
+      // per file in eslint-suppressions.json and may only shrink.
       '@typescript-eslint/no-unused-vars': [
-        'warn',
+        'error',
         {
           argsIgnorePattern: '^_',
           varsIgnorePattern: '^_',
           caughtErrorsIgnorePattern: '^_',
         },
       ],
-      '@typescript-eslint/no-explicit-any': 'off',
+      '@typescript-eslint/no-explicit-any': 'error',
       '@typescript-eslint/no-require-imports': 'off',
       '@typescript-eslint/explicit-module-boundary-types': 'off',
 

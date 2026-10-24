@@ -19,8 +19,13 @@ export async function batchCheckRelationExists(
 ): Promise<Set<string>> {
   if (checks.length === 0) return new Set();
 
-  const existingSet = new Set<string>();
+  type ExistingRow = {
+    from_entity_id: string;
+    to_entity_id: string;
+    relation_type: string;
+  };
 
+  const chunkQueries: Array<Promise<ExistingRow[]>> = [];
   for (let i = 0; i < checks.length; i += CHUNK_SIZE) {
     const chunk = checks.slice(i, i + CHUNK_SIZE);
 
@@ -37,12 +42,12 @@ export async function batchCheckRelationExists(
       .join(' UNION ALL ');
 
     const params = chunk.flatMap((c) => [c.from, c.to, c.type]);
-    const rows = await db.all<{
-      from_entity_id: string;
-      to_entity_id: string;
-      relation_type: string;
-    }>(queries, params);
+    chunkQueries.push(db.all<ExistingRow>(queries, params));
+  }
 
+  // Read-only and order-independent: the chunks can run together.
+  const existingSet = new Set<string>();
+  for (const rows of await Promise.all(chunkQueries)) {
     for (const row of rows) {
       existingSet.add(
         `${row.from_entity_id}:${row.to_entity_id}:${row.relation_type}`

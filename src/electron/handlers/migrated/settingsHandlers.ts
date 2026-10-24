@@ -136,6 +136,11 @@ export function registerSettingsHandlers(
   factory: IPCHandlerFactory,
   services: SettingsHandlerServices
 ): void {
+  const requiresSettingsService = {
+    service: () => services.kgSettingsService,
+    error: 'Settings service not available',
+  };
+
   const requiresNoteFileService = {
     service: () => services.noteFileService,
     error: 'NoteFileService not available',
@@ -146,20 +151,10 @@ export function registerSettingsHandlers(
     channel: 'kg:settings:get',
     schema: schemas.settings.get,
     rateLimit: { maxRequests: 500, windowMs: 60000 },
-    handler: async (params) => {
+    requires: requiresSettingsService,
+    handler: async (params, _event, _context, kgSettingsService) => {
       logger.debug('Getting setting', params);
-      const result = await services.kgSettingsService?.getSetting(
-        params.key,
-        params.user_id
-      );
-      if (!result) {
-        return {
-          success: false,
-          error: 'Settings service not available',
-          code: 'SERVICE_UNAVAILABLE' as const,
-        };
-      }
-      return result;
+      return await kgSettingsService.getSetting(params.key, params.user_id);
     },
   });
 
@@ -168,23 +163,16 @@ export function registerSettingsHandlers(
     channel: 'kg:settings:update',
     schema: schemas.settings.update,
     rateLimit: { maxRequests: 100, windowMs: 60000 },
-    handler: async (params) => {
+    requires: requiresSettingsService,
+    handler: async (params, _event, _context, kgSettingsService) => {
       // Check if it's a single key-value update or bulk update
       if (isSingleSettingUpdate(params)) {
         logger.debug('Settings update (single key)', { key: params.key });
-        const result = await services.kgSettingsService?.setSetting({
+        const result = await kgSettingsService.setSetting({
           key: params.key,
           value: params.value,
           user_id: params.user_id,
         });
-        if (!result) {
-          return {
-            success: false,
-            error: 'Settings service not available',
-            code: 'SERVICE_UNAVAILABLE' as const,
-          };
-        }
-
         if (!result.success || !isMcpConsentKey(params.key)) {
           return result;
         }
@@ -209,15 +197,7 @@ export function registerSettingsHandlers(
         logger.debug('Settings update (bulk)', {
           keys: Object.keys(bulkParams),
         });
-        const result = await services.kgSettingsService?.updateSettings(params);
-        if (!result) {
-          return {
-            success: false,
-            error: 'Settings service not available',
-            code: 'SERVICE_UNAVAILABLE' as const,
-          };
-        }
-
+        const result = await kgSettingsService.updateSettings(params);
         if (!result.success || mcpKeys.length === 0) {
           return result;
         }
@@ -271,20 +251,10 @@ export function registerSettingsHandlers(
     channel: 'kg:settings:delete',
     schema: schemas.settings.get, // Reuse get schema (key + user_id)
     rateLimit: { maxRequests: 50, windowMs: 60000 },
-    handler: async (params) => {
+    requires: requiresSettingsService,
+    handler: async (params, _event, _context, kgSettingsService) => {
       logger.debug('Deleting setting', params);
-      const result = await services.kgSettingsService?.deleteSetting(
-        params.key,
-        params.user_id
-      );
-      if (!result) {
-        return {
-          success: false,
-          error: 'Settings service not available',
-          code: 'SERVICE_UNAVAILABLE' as const,
-        };
-      }
-      return result;
+      return await kgSettingsService.deleteSetting(params.key, params.user_id);
     },
   });
 
@@ -293,19 +263,10 @@ export function registerSettingsHandlers(
     channel: 'kg:settings:getAll',
     schema: schemas.settings.getAll,
     rateLimit: { maxRequests: 100, windowMs: 60000 },
-    handler: async (params) => {
+    requires: requiresSettingsService,
+    handler: async (params, _event, _context, kgSettingsService) => {
       logger.debug('Getting all settings', params);
-      const result = await services.kgSettingsService?.getAllSettings(
-        params?.user_id
-      );
-      if (!result) {
-        return {
-          success: false,
-          error: 'Settings service not available',
-          code: 'SERVICE_UNAVAILABLE' as const,
-        };
-      }
-      return result;
+      return await kgSettingsService.getAllSettings(params?.user_id);
     },
   });
 
@@ -314,23 +275,16 @@ export function registerSettingsHandlers(
     channel: 'kg:settings:getDatabaseInfo',
     schema: schemas.settings.getAll, // No params needed, reuse empty-ish schema
     rateLimit: { maxRequests: 60, windowMs: 60000 },
-    handler: async () => {
+    requires: requiresSettingsService,
+    handler: async (_params, _event, _context, kgSettingsService) => {
       // Path, command and env all come from one resolver so the settings UI
       // cannot drift from reality again (#737).
       const { serverPath } = resolveMcpLaunchConfig(paths.dbPath);
-      const result = await services.kgSettingsService?.getDatabaseInfo(
+      return await kgSettingsService.getDatabaseInfo(
         paths.dbPath,
         serverPath,
         buildMcpClientConfigJson(paths.dbPath)
       );
-      if (!result) {
-        return {
-          success: false,
-          error: 'Settings service not available',
-          code: 'SERVICE_UNAVAILABLE' as const,
-        };
-      }
-      return result;
     },
   });
 
@@ -357,16 +311,9 @@ export function registerSettingsHandlers(
     channel: 'kg:settings:getEncryptionStatus',
     schema: schemas.settings.getAll, // No params needed
     rateLimit: { maxRequests: 60, windowMs: 60000 },
-    handler: async () => {
-      const result = await services.kgSettingsService?.getEncryptionStatus();
-      if (!result) {
-        return {
-          success: false,
-          error: 'Settings service not available',
-          code: 'SERVICE_UNAVAILABLE' as const,
-        };
-      }
-      return result;
+    requires: requiresSettingsService,
+    handler: async (_params, _event, _context, kgSettingsService) => {
+      return await kgSettingsService.getEncryptionStatus();
     },
   });
 

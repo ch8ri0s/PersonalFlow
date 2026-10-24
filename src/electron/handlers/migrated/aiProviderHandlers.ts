@@ -257,6 +257,11 @@ export function registerAiProviderHandlers(
   factory: IPCHandlerFactory,
   services: AiProviderHandlerServices
 ): void {
+  const requiresSecureConfigService = {
+    service: () => getSecureConfigService(services),
+    error: 'Database not available',
+  };
+
   // AI Provider: Save API Key
   factory.register({
     channel: 'ai:saveApiKey',
@@ -309,15 +314,8 @@ export function registerAiProviderHandlers(
     channel: 'ai:hasApiKey',
     schema: noParamsSchema,
     rateLimit: { maxRequests: 60, windowMs: 60000 },
-    handler: async () => {
-      const secureConfig = getSecureConfigService(services);
-      if (!secureConfig) {
-        return {
-          success: false,
-          error: 'Database not available',
-          code: 'SERVICE_UNAVAILABLE' as const,
-        };
-      }
+    requires: requiresSecureConfigService,
+    handler: async (_params, _event, _context, secureConfig) => {
       const result: Record<string, boolean> = {};
       for (const provider of VALID_PROVIDERS) {
         const creds = await secureConfig.getIntegrationCredentials(
@@ -334,15 +332,8 @@ export function registerAiProviderHandlers(
     channel: 'ai:deleteApiKey',
     schema: providerParamSchema,
     rateLimit: { maxRequests: 20, windowMs: 60000 },
-    handler: async (params) => {
-      const secureConfig = getSecureConfigService(services);
-      if (!secureConfig) {
-        return {
-          success: false,
-          error: 'Database not available',
-          code: 'SERVICE_UNAVAILABLE' as const,
-        };
-      }
+    requires: requiresSecureConfigService,
+    handler: async (params, _event, _context, secureConfig) => {
       await secureConfig.deleteIntegrationCredentials(
         integrationId(params.provider)
       );
@@ -372,15 +363,8 @@ export function registerAiProviderHandlers(
     channel: 'ai:getMaskedApiKey',
     schema: providerParamSchema,
     rateLimit: { maxRequests: 60, windowMs: 60000 },
-    handler: async (params) => {
-      const secureConfig = getSecureConfigService(services);
-      if (!secureConfig) {
-        return {
-          success: false,
-          error: 'Database not available',
-          code: 'SERVICE_UNAVAILABLE' as const,
-        };
-      }
+    requires: requiresSecureConfigService,
+    handler: async (params, _event, _context, secureConfig) => {
       const creds = await secureConfig.getIntegrationCredentials(
         integrationId(params.provider)
       );

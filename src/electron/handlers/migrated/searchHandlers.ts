@@ -12,7 +12,7 @@ function registerCoreSearchHandlers(
   factory: IPCHandlerFactory,
   services: SearchHandlerServices
 ): void {
-  const requiresSearchService1 = {
+  const requiresSearchService = {
     service: () => services.kgSearchService,
     error: 'Search service not available',
   };
@@ -22,7 +22,7 @@ function registerCoreSearchHandlers(
     channel: 'kg:search:byName',
     schema: schemas.search.byName,
     rateLimit: { maxRequests: 200, windowMs: 60000 },
-    requires: requiresSearchService1,
+    requires: requiresSearchService,
     handler: async (params, _event, _context, kgSearchService) => {
       logger.debug('Searching by name', params);
       // NOTE: `params.limit` is accepted by the schema for forward compat
@@ -40,7 +40,7 @@ function registerCoreSearchHandlers(
     channel: 'kg:search:byEmail',
     schema: schemas.search.byEmail,
     rateLimit: { maxRequests: 200, windowMs: 60000 },
-    requires: requiresSearchService1,
+    requires: requiresSearchService,
     handler: async (params, _event, _context, kgSearchService) => {
       logger.debug('Searching by email', params);
       // NOTE: `params.include_related` is accepted by the schema but
@@ -56,7 +56,7 @@ function registerCoreSearchHandlers(
     channel: 'kg:search:byPhone',
     schema: schemas.search.byPhone,
     rateLimit: { maxRequests: 200, windowMs: 60000 },
-    requires: requiresSearchService1,
+    requires: requiresSearchService,
     handler: async (params, _event, _context, kgSearchService) => {
       logger.debug('Searching by phone', params);
       // NOTE: `params.include_related` accepted by schema but ignored —
@@ -70,7 +70,7 @@ function registerAdvancedSearchHandlers(
   factory: IPCHandlerFactory,
   services: SearchHandlerServices
 ): void {
-  const requiresSearchService1 = {
+  const requiresSearchService = {
     service: () => services.kgSearchService,
     error: 'Search service not available',
   };
@@ -80,7 +80,7 @@ function registerAdvancedSearchHandlers(
     channel: 'kg:search:semantic',
     schema: schemas.search.semantic,
     rateLimit: { maxRequests: 100, windowMs: 60000 },
-    requires: requiresSearchService1,
+    requires: requiresSearchService,
     handler: async (params, _event, _context, kgSearchService) => {
       logger.debug('Semantic search', params);
       // Facade signature: semanticSearch(options: SemanticSearchOptions, ctx?)
@@ -98,7 +98,7 @@ function registerAdvancedSearchHandlers(
     channel: 'kg:search:fullText',
     schema: schemas.search.fullText,
     rateLimit: { maxRequests: 200, windowMs: 60000 },
-    requires: requiresSearchService1,
+    requires: requiresSearchService,
     handler: async (params, _event, _context, kgSearchService) => {
       logger.debug('Full-text search', params);
       return await kgSearchService.fullTextSearch(
@@ -113,7 +113,7 @@ function registerAdvancedSearchHandlers(
     channel: 'kg:search:hybrid',
     schema: schemas.search.hybrid,
     rateLimit: { maxRequests: 60, windowMs: 60000 },
-    requires: requiresSearchService1,
+    requires: requiresSearchService,
     handler: async (params, _event, _context, kgSearchService) => {
       logger.debug('Hybrid search', params);
       return await kgSearchService.hybridSearch({
@@ -134,7 +134,7 @@ function registerAdvancedSearchHandlers(
     channel: 'kg:search:duplicates',
     schema: schemas.search.duplicates,
     rateLimit: { maxRequests: 50, windowMs: 60000 },
-    requires: requiresSearchService1,
+    requires: requiresSearchService,
     handler: async (params, _event, _context, kgSearchService) => {
       logger.debug('Finding duplicates', params);
       // Facade signature: findDuplicates(options: DuplicateSearchOptions, ctx?)

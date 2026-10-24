@@ -11,6 +11,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { registerRelationInferenceHandlers } from '../../../src/electron/handlers/migrated/relationInferenceHandlers';
 import { IPCHandlerFactory } from '../../../src/electron/handlers/ipcHandlerFactory';
 import type { RelationInferenceHandlerServices } from '../../../src/electron/handlers/migrated/relation-inference-services.types';
+import { bindServiceRequirement } from '../../../src/electron/handlers/serviceRequirement';
 
 vi.mock('../../../src/utils/logger', () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
@@ -31,7 +32,12 @@ describe('Relation inference IPC handlers', () => {
   beforeEach(() => {
     registered = new Map();
     factory = {
-      register: vi.fn((config) => registered.set(config.channel, config)),
+      register: vi.fn((config) =>
+        registered.set(config.channel, {
+          ...config,
+          handler: bindServiceRequirement(config),
+        })
+      ),
       handle: vi.fn(),
       unregister: vi.fn(),
       unregisterAll: vi.fn(),

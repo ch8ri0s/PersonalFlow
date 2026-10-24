@@ -12,11 +12,6 @@ export function registerRelationHandlers(
   factory: IPCHandlerFactory,
   services: RelationHandlerServices
 ): void {
-  const requiresRelationshipService1 = {
-    service: () => services.kgRelationshipService,
-    error: 'Relationship service not available',
-  };
-
   const requiresRelationshipService = {
     service: () => services.kgRelationshipService,
     error: 'Relationship service not available',
@@ -27,7 +22,7 @@ export function registerRelationHandlers(
     channel: 'kg:relation:create',
     schema: schemas.relation.create,
     rateLimit: { maxRequests: 100, windowMs: 60000 },
-    requires: requiresRelationshipService1,
+    requires: requiresRelationshipService,
     handler: async (params, _event, _context, kgRelationshipService) => {
       logger.debug('Creating relation', params);
       return await kgRelationshipService.createRelation({
@@ -44,7 +39,7 @@ export function registerRelationHandlers(
     channel: 'kg:relation:get',
     schema: schemas.relation.get,
     rateLimit: { maxRequests: 500, windowMs: 60000 },
-    requires: requiresRelationshipService1,
+    requires: requiresRelationshipService,
     handler: async (params, _event, _context, kgRelationshipService) => {
       logger.debug('Getting relations', params);
       // Facade exposes queryRelations (options object) — the legacy
@@ -63,7 +58,7 @@ export function registerRelationHandlers(
     channel: 'kg:relation:delete',
     schema: schemas.relation.delete,
     rateLimit: { maxRequests: 50, windowMs: 60000 },
-    requires: requiresRelationshipService1,
+    requires: requiresRelationshipService,
     handler: async (params, _event, _context, kgRelationshipService) => {
       logger.debug('Deleting relation', { id: params.id });
       return await kgRelationshipService.deleteRelation(params.id);
@@ -75,7 +70,7 @@ export function registerRelationHandlers(
     channel: 'kg:relation:traverse',
     schema: schemas.relation.traverse,
     rateLimit: { maxRequests: 100, windowMs: 60000 },
-    requires: requiresRelationshipService1,
+    requires: requiresRelationshipService,
     handler: async (params, _event, _context, kgRelationshipService) => {
       logger.debug('Traversing relations', params);
       return await kgRelationshipService.traverseRelations(
@@ -92,7 +87,7 @@ export function registerRelationHandlers(
     channel: 'kg:relation:network',
     schema: schemas.relation.traverse, // Reuse traverse schema
     rateLimit: { maxRequests: 50, windowMs: 60000 },
-    requires: requiresRelationshipService1,
+    requires: requiresRelationshipService,
     handler: async (params, _event, _context, kgRelationshipService) => {
       logger.debug('Analyzing network', params);
       const options = params.relation_types?.length
@@ -111,7 +106,7 @@ export function registerRelationHandlers(
     channel: 'kg:relation:getBatch',
     schema: schemas.relation.batchGet,
     rateLimit: { maxRequests: 50, windowMs: 60000 },
-    requires: requiresRelationshipService1,
+    requires: requiresRelationshipService,
     handler: async (params, _event, _context, kgRelationshipService) => {
       logger.debug('Getting batch relationships', {
         entityCount: params.entity_ids.length,

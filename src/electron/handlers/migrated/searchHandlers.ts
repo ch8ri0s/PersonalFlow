@@ -218,15 +218,17 @@ function registerNetworkHandlers(
   factory: IPCHandlerFactory,
   services: SearchHandlerServices
 ): void {
+  const requiresSearchService = {
+    service: () => services.kgSearchService,
+    error: 'Search service not available',
+  };
+
   // Story 3-5: Find path between two entities in Knowledge Graph
   factory.register({
     channel: 'kg:search:findPath',
     schema: schemas.search.findPath,
     rateLimit: { maxRequests: 100, windowMs: 60000 },
-    requires: {
-      service: () => services.kgSearchService,
-      error: 'Search service not available',
-    },
+    requires: requiresSearchService,
     handler: async (params, _event, _context, kgSearchService) => {
       logger.debug('Finding path between entities', {
         from_entity_id: params.from_entity_id,
@@ -247,10 +249,7 @@ function registerNetworkHandlers(
     channel: 'kg:search:getConnectionDegrees',
     schema: schemas.search.getConnectionDegrees,
     rateLimit: { maxRequests: 100, windowMs: 60000 },
-    requires: {
-      service: () => services.kgSearchService,
-      error: 'Search service not available',
-    },
+    requires: requiresSearchService,
     handler: async (params, _event, _context, kgSearchService) => {
       logger.debug('Getting connection degrees', {
         entity_id: params.entity_id,
@@ -265,10 +264,7 @@ function registerNetworkHandlers(
     channel: 'kg:search:getConnectionsByDegree',
     schema: schemas.search.getConnectionsByDegree,
     rateLimit: { maxRequests: 100, windowMs: 60000 },
-    requires: {
-      service: () => services.kgSearchService,
-      error: 'Search service not available',
-    },
+    requires: requiresSearchService,
     handler: async (params, _event, _context, kgSearchService) => {
       logger.debug('Getting connections by degree', {
         entity_id: params.entity_id,
@@ -290,10 +286,7 @@ function registerNetworkHandlers(
     channel: 'kg:search:findAllPaths',
     schema: schemas.search.findAllPaths,
     rateLimit: { maxRequests: 50, windowMs: 60000 },
-    requires: {
-      service: () => services.kgSearchService,
-      error: 'Search service not available',
-    },
+    requires: requiresSearchService,
     handler: async (params, _event, _context, kgSearchService) => {
       logger.debug('Finding all paths between entities', {
         from_entity_id: params.from_entity_id,

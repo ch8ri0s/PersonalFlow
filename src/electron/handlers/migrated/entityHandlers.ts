@@ -37,15 +37,17 @@ export function registerEntityHandlers(
   factory: IPCHandlerFactory,
   services: EntityHandlerServices
 ): void {
+  const requiresEntityService = {
+    service: () => services.kgEntityService,
+    error: 'Entity service not available',
+  };
+
   // Entity Create
   factory.register({
     channel: 'kg:entity:create',
     schema: schemas.entity.create,
     rateLimit: { maxRequests: 100, windowMs: 60000 }, // 100 per minute
-    requires: {
-      service: () => services.kgEntityService,
-      error: 'Entity service not available',
-    },
+    requires: requiresEntityService,
     handler: async (params, _event, _context, kgEntityService) => {
       logger.debug('Creating entity', { type: params.type });
 
@@ -72,10 +74,7 @@ export function registerEntityHandlers(
     channel: 'kg:entity:createWithDuplicateCheck',
     schema: schemas.entity.createWithDuplicateCheck,
     rateLimit: { maxRequests: 50, windowMs: 60000 }, // 50 per minute (more expensive operation)
-    requires: {
-      service: () => services.kgEntityService,
-      error: 'Entity service not available',
-    },
+    requires: requiresEntityService,
     handler: async (params, _event, _context, kgEntityService) => {
       logger.debug('Creating entity with duplicate check', {
         type: params.type,
@@ -95,10 +94,7 @@ export function registerEntityHandlers(
     channel: 'kg:entity:get',
     schema: schemas.entity.get,
     rateLimit: { maxRequests: 1000, windowMs: 60000 }, // 1000 per minute
-    requires: {
-      service: () => services.kgEntityService,
-      error: 'Entity service not available',
-    },
+    requires: requiresEntityService,
     handler: async (params, _event, _context, kgEntityService) => {
       logger.debug('Getting entity', { id: params.id });
 
@@ -134,10 +130,7 @@ export function registerEntityHandlers(
     channel: 'kg:entity:markVerified',
     schema: schemas.entity.markVerified,
     rateLimit: { maxRequests: 100, windowMs: 60000 },
-    requires: {
-      service: () => services.kgEntityService,
-      error: 'Entity service not available',
-    },
+    requires: requiresEntityService,
     handler: async (params, _event, _context, kgEntityService) => {
       const result = await kgEntityService.markVerified(params.id);
 
@@ -160,10 +153,7 @@ export function registerEntityHandlers(
     channel: 'kg:entity:update',
     schema: schemas.entity.update,
     rateLimit: { maxRequests: 100, windowMs: 60000 },
-    requires: {
-      service: () => services.kgEntityService,
-      error: 'Entity service not available',
-    },
+    requires: requiresEntityService,
     handler: async (params, _event, _context, kgEntityService) => {
       logger.debug('Updating entity', { id: params.id });
 
@@ -252,10 +242,7 @@ export function registerEntityHandlers(
     channel: 'kg:entity:delete',
     schema: schemas.entity.delete,
     rateLimit: { maxRequests: 50, windowMs: 60000 }, // 50 per minute
-    requires: {
-      service: () => services.kgEntityService,
-      error: 'Entity service not available',
-    },
+    requires: requiresEntityService,
     handler: async (params, _event, _context, kgEntityService) => {
       logger.debug('Deleting entity', { id: params.id });
 
@@ -290,10 +277,7 @@ export function registerEntityHandlers(
     channel: 'kg:entity:getCascadeImpact',
     schema: schemas.entity.getCascadeImpact,
     rateLimit: { maxRequests: 100, windowMs: 60000 },
-    requires: {
-      service: () => services.kgEntityService,
-      error: 'Entity service not available',
-    },
+    requires: requiresEntityService,
     handler: async (params, _event, _context, kgEntityService) => {
       logger.debug('Getting cascade impact for entity', { id: params.id });
 
@@ -306,10 +290,7 @@ export function registerEntityHandlers(
     channel: 'kg:entity:restore',
     schema: schemas.entity.restore,
     rateLimit: { maxRequests: 50, windowMs: 60000 },
-    requires: {
-      service: () => services.kgEntityService,
-      error: 'Entity service not available',
-    },
+    requires: requiresEntityService,
     handler: async (params, _event, _context, kgEntityService) => {
       logger.debug('Restoring entity', {
         id: params.id,
@@ -325,10 +306,7 @@ export function registerEntityHandlers(
     channel: 'kg:entity:search',
     schema: schemas.entity.search,
     rateLimit: { maxRequests: 200, windowMs: 60000 },
-    requires: {
-      service: () => services.kgEntityService,
-      error: 'Entity service not available',
-    },
+    requires: requiresEntityService,
     handler: async (params, _event, _context, kgEntityService) => {
       logger.debug('Searching entities', params);
 
@@ -363,10 +341,7 @@ export function registerEntityHandlers(
     channel: 'kg:entity:getBatch',
     schema: schemas.entity.batchGet,
     rateLimit: { maxRequests: 50, windowMs: 60000 },
-    requires: {
-      service: () => services.kgEntityService,
-      error: 'Entity service not available',
-    },
+    requires: requiresEntityService,
     handler: async (params, _event, _context, kgEntityService) => {
       logger.debug('Getting batch entities', {
         count: params.ids.length,
@@ -394,10 +369,7 @@ export function registerEntityHandlers(
     channel: 'kg:entity:query',
     schema: schemas.entity.query,
     rateLimit: { maxRequests: 200, windowMs: 60000 },
-    requires: {
-      service: () => services.kgEntityService,
-      error: 'Entity service not available',
-    },
+    requires: requiresEntityService,
     handler: async (params, _event, _context, kgEntityService) => {
       logger.debug('Querying entities', params);
 
@@ -432,10 +404,7 @@ export function registerEntityHandlers(
     channel: 'kg:entity:navigation',
     schema: schemas.entity.navigation,
     rateLimit: { maxRequests: 1000, windowMs: 60000 }, // High limit for navigation
-    requires: {
-      service: () => services.kgEntityService,
-      error: 'Entity service not available',
-    },
+    requires: requiresEntityService,
     handler: async (params, _event, _context, kgEntityService) => {
       logger.debug('Getting entity navigation', {
         current_id: params.current_id,

@@ -12,6 +12,11 @@ export function registerRelationHandlers(
   factory: IPCHandlerFactory,
   services: RelationHandlerServices
 ): void {
+  const requiresRelationshipService = {
+    service: () => services.kgRelationshipService,
+    error: 'Relationship service not available',
+  };
+
   // Relation Create
   factory.register({
     channel: 'kg:relation:create',
@@ -164,10 +169,7 @@ export function registerRelationHandlers(
     channel: 'kg:relation:query',
     schema: schemas.relation.query,
     rateLimit: { maxRequests: 200, windowMs: 60000 },
-    requires: {
-      service: () => services.kgRelationshipService,
-      error: 'Relationship service not available',
-    },
+    requires: requiresRelationshipService,
     handler: async (params, _event, _context, kgRelationshipService) => {
       logger.debug('Querying relations', params);
 
@@ -207,10 +209,7 @@ export function registerRelationHandlers(
     channel: 'kg:relation:getGraphEdges',
     schema: schemas.relation.graphEdges,
     rateLimit: { maxRequests: 100, windowMs: 60000 },
-    requires: {
-      service: () => services.kgRelationshipService,
-      error: 'Relationship service not available',
-    },
+    requires: requiresRelationshipService,
     handler: async (params, _event, _context, kgRelationshipService) => {
       logger.debug('Getting graph edges', {
         entityCount: params.entity_ids.length,
@@ -230,10 +229,7 @@ export function registerRelationHandlers(
     channel: 'kg:relation:employerAsOf',
     schema: schemas.relation.employerAsOf,
     rateLimit: { maxRequests: 200, windowMs: 60000 },
-    requires: {
-      service: () => services.kgRelationshipService,
-      error: 'Relationship service not available',
-    },
+    requires: requiresRelationshipService,
     handler: async (params, _event, _context, kgRelationshipService) => {
       return await kgRelationshipService.employerAsOf(
         params.contact_id,
@@ -248,10 +244,7 @@ export function registerRelationHandlers(
     channel: 'kg:relation:contactsAtCompany',
     schema: schemas.relation.contactsAtCompany,
     rateLimit: { maxRequests: 200, windowMs: 60000 },
-    requires: {
-      service: () => services.kgRelationshipService,
-      error: 'Relationship service not available',
-    },
+    requires: requiresRelationshipService,
     handler: async (params, _event, _context, kgRelationshipService) => {
       return await kgRelationshipService.contactsAtCompany(
         params.company_id,

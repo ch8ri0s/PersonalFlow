@@ -14,15 +14,17 @@ export function registerMergeWorkflowHandlers(
   factory: IPCHandlerFactory,
   services: MergeWorkflowHandlerServices
 ): void {
+  const requiresDuplicatesFacade = {
+    service: () => services.duplicatesFacade,
+    error: 'Entity merge service not available',
+  };
+
   // ===== MERGE ENTITIES WORKFLOW =====
   factory.register({
     channel: 'kg:workflow:mergeEntities',
     schema: schemas.workflow.mergeEntities,
     rateLimit: { maxRequests: 20, windowMs: 60000 }, // 20 per minute
-    requires: {
-      service: () => services.duplicatesFacade,
-      error: 'Entity merge service not available',
-    },
+    requires: requiresDuplicatesFacade,
     handler: async (params, _event, _context, duplicatesFacade) => {
       logger.debug('Workflow: Merging entities', {
         primary_entity_id: params.primary_entity_id,
@@ -38,10 +40,7 @@ export function registerMergeWorkflowHandlers(
     channel: 'kg:workflow:previewMerge',
     schema: schemas.workflow.previewMerge,
     rateLimit: { maxRequests: 50, windowMs: 60000 }, // 50 per minute (previews are cheap)
-    requires: {
-      service: () => services.duplicatesFacade,
-      error: 'Entity merge service not available',
-    },
+    requires: requiresDuplicatesFacade,
     handler: async (params, _event, _context, duplicatesFacade) => {
       logger.debug('Workflow: Previewing merge', {
         primary_entity_id: params.primary_entity_id,
@@ -57,10 +56,7 @@ export function registerMergeWorkflowHandlers(
     channel: 'kg:workflow:findMergeCandidates',
     schema: schemas.workflow.findMergeCandidates,
     rateLimit: { maxRequests: 30, windowMs: 60000 }, // 30 per minute
-    requires: {
-      service: () => services.duplicatesFacade,
-      error: 'Entity merge service not available',
-    },
+    requires: requiresDuplicatesFacade,
     handler: async (params, _event, _context, duplicatesFacade) => {
       logger.debug('Workflow: Finding merge candidates', {
         entity_id: params.entity_id,

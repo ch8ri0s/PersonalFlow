@@ -16,6 +16,11 @@ export function registerAiHandlers(
   factory: IPCHandlerFactory,
   services: AiHandlerServices
 ): void {
+  const requiresIntelligenceService = {
+    service: () => services.kgIntelligenceService,
+    error: 'Intelligence service not available',
+  };
+
   // AI: Get Local Model Info
   factory.register({
     channel: 'ai:getLocalModelInfo',
@@ -74,10 +79,7 @@ export function registerAiHandlers(
     channel: 'ai:generateEmbedding',
     schema: schemas.ai.generateEmbedding,
     rateLimit: { maxRequests: 100, windowMs: 60000 }, // 100 per minute (hardware limited)
-    requires: {
-      service: () => services.kgIntelligenceService,
-      error: 'Intelligence service not available',
-    },
+    requires: requiresIntelligenceService,
     handler: async (params, _event, _context, kgIntelligenceService) => {
       return await kgIntelligenceService.generateEmbedding({
         text: params.text,
@@ -90,10 +92,7 @@ export function registerAiHandlers(
     channel: 'ai:extractEntities',
     schema: schemas.ai.extractEntities,
     rateLimit: { maxRequests: 20, windowMs: 60000 }, // 20 per minute (expensive)
-    requires: {
-      service: () => services.kgIntelligenceService,
-      error: 'Intelligence service not available',
-    },
+    requires: requiresIntelligenceService,
     handler: async (params, _event, _context, kgIntelligenceService) => {
       return await kgIntelligenceService.extractEntities({
         text: params.text,
@@ -111,10 +110,7 @@ export function registerAiHandlers(
     channel: 'ai:generateText',
     schema: schemas.ai.generateText,
     rateLimit: { maxRequests: 30, windowMs: 60000 }, // 30 per minute (expensive)
-    requires: {
-      service: () => services.kgIntelligenceService,
-      error: 'Intelligence service not available',
-    },
+    requires: requiresIntelligenceService,
     handler: async (params, _event, _context, kgIntelligenceService) => {
       return await kgIntelligenceService.generateText({
         prompt: params.prompt,
@@ -128,10 +124,7 @@ export function registerAiHandlers(
     channel: 'ai:analyzeDuplicates',
     schema: schemas.ai.analyzeDuplicates,
     rateLimit: { maxRequests: 20, windowMs: 60000 }, // 20 per minute (expensive)
-    requires: {
-      service: () => services.kgIntelligenceService,
-      error: 'Intelligence service not available',
-    },
+    requires: requiresIntelligenceService,
     handler: async (params, _event, _context, kgIntelligenceService) => {
       // Use the intelligence service for duplicate analysis
       // This would use embeddings and LLM analysis for better duplicate detection
@@ -148,10 +141,7 @@ export function registerAiHandlers(
     channel: 'ai:enrichEntity',
     schema: schemas.ai.enrichEntity,
     rateLimit: { maxRequests: 20, windowMs: 60000 }, // 20 per minute (expensive)
-    requires: {
-      service: () => services.kgIntelligenceService,
-      error: 'Intelligence service not available',
-    },
+    requires: requiresIntelligenceService,
     handler: async (params, _event, _context, kgIntelligenceService) => {
       return await kgIntelligenceService.enrichEntity({
         entity_id: params.entity_id,
@@ -165,10 +155,7 @@ export function registerAiHandlers(
     channel: 'ai:parseHtml',
     schema: schemas.ai.parseHtml,
     rateLimit: { maxRequests: 50, windowMs: 60000 }, // 50 per minute
-    requires: {
-      service: () => services.kgIntelligenceService,
-      error: 'Intelligence service not available',
-    },
+    requires: requiresIntelligenceService,
     handler: async (params, _event, _context, kgIntelligenceService) => {
       // Use intelligence service's HTML parsing capabilities
       return await kgIntelligenceService.parseHtmlContent({
@@ -184,10 +171,7 @@ export function registerAiHandlers(
     channel: 'ai:getStats',
     schema: schemas.ai.getStats,
     rateLimit: { maxRequests: 100, windowMs: 60000 }, // 100 per minute
-    requires: {
-      service: () => services.kgIntelligenceService,
-      error: 'Intelligence service not available',
-    },
+    requires: requiresIntelligenceService,
     handler: async (_params, _event, _context, kgIntelligenceService) => {
       const stats = await kgIntelligenceService.getProcessingStats();
 

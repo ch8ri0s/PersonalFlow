@@ -136,6 +136,11 @@ export function registerSettingsHandlers(
   factory: IPCHandlerFactory,
   services: SettingsHandlerServices
 ): void {
+  const requiresNoteFileService = {
+    service: () => services.noteFileService,
+    error: 'NoteFileService not available',
+  };
+
   // Get Setting
   factory.register({
     channel: 'kg:settings:get',
@@ -378,10 +383,7 @@ export function registerSettingsHandlers(
     channel: 'kg:settings:getNotesPath',
     schema: schemas.settings.getAll, // No params needed
     rateLimit: { maxRequests: 60, windowMs: 60000 },
-    requires: {
-      service: () => services.noteFileService,
-      error: 'NoteFileService not available',
-    },
+    requires: requiresNoteFileService,
     handler: async (_params, _event, _context, noteFileService) => {
       return {
         success: true,
@@ -426,10 +428,7 @@ export function registerSettingsHandlers(
     channel: 'kg:settings:showNotesFolder',
     schema: schemas.settings.getAll, // No params needed
     rateLimit: { maxRequests: 10, windowMs: 60000 },
-    requires: {
-      service: () => services.noteFileService,
-      error: 'NoteFileService not available',
-    },
+    requires: requiresNoteFileService,
     handler: async (_params, _event, _context, noteFileService) => {
       const notesPath = noteFileService.getNotesDir();
       logger.info('Opening notes folder', { notesPath });

@@ -14,15 +14,17 @@ export function registerIntelligenceHandlers(
   factory: IPCHandlerFactory,
   services: IntelligenceHandlerServices
 ): void {
+  const requiresIntelligenceService = {
+    service: () => services.kgIntelligenceService,
+    error: 'Intelligence service not available',
+  };
+
   // ===== GENERATE TEXT =====
   factory.register({
     channel: 'kg:intelligence:generateText',
     schema: schemas.intelligence.generateText,
     rateLimit: { maxRequests: 30, windowMs: 60000 }, // 30 per minute
-    requires: {
-      service: () => services.kgIntelligenceService,
-      error: 'Intelligence service not available',
-    },
+    requires: requiresIntelligenceService,
     handler: async (params, _event, _context, kgIntelligenceService) => {
       logger.debug('Intelligence: Generating text', {
         promptLength: params.prompt.length,
@@ -40,10 +42,7 @@ export function registerIntelligenceHandlers(
     channel: 'kg:intelligence:enrichEntity',
     schema: schemas.intelligence.enrichEntity,
     rateLimit: { maxRequests: 20, windowMs: 60000 }, // 20 per minute
-    requires: {
-      service: () => services.kgIntelligenceService,
-      error: 'Intelligence service not available',
-    },
+    requires: requiresIntelligenceService,
     handler: async (params, _event, _context, kgIntelligenceService) => {
       logger.debug('Intelligence: Enriching entity', {
         entity_id: params.entity_id,
@@ -63,10 +62,7 @@ export function registerIntelligenceHandlers(
     channel: 'kg:intelligence:gapAnalysis',
     schema: schemas.intelligence.gapAnalysis,
     rateLimit: { maxRequests: 60, windowMs: 60000 }, // 60 per minute
-    requires: {
-      service: () => services.kgIntelligenceService,
-      error: 'Intelligence service not available',
-    },
+    requires: requiresIntelligenceService,
     handler: async (params, _event, _context, kgIntelligenceService) => {
       logger.debug('Intelligence: Analyzing profile gaps', {
         entity_id: params.entity_id,
@@ -87,10 +83,7 @@ export function registerIntelligenceHandlers(
     channel: 'kg:intelligence:gapReview',
     schema: schemas.intelligence.gapReview,
     rateLimit: { maxRequests: 60, windowMs: 60000 }, // 60 per minute
-    requires: {
-      service: () => services.kgIntelligenceService,
-      error: 'Intelligence service not available',
-    },
+    requires: requiresIntelligenceService,
     handler: async (params, _event, _context, kgIntelligenceService) => {
       logger.debug('Intelligence: Building gap review page', {
         page: params.page,
@@ -113,10 +106,7 @@ export function registerIntelligenceHandlers(
     channel: 'kg:intelligence:gapDisposition',
     schema: schemas.intelligence.gapDisposition,
     rateLimit: { maxRequests: 60, windowMs: 60000 }, // 60 per minute
-    requires: {
-      service: () => services.kgIntelligenceService,
-      error: 'Intelligence service not available',
-    },
+    requires: requiresIntelligenceService,
     handler: async (params, _event, context, kgIntelligenceService) => {
       logger.debug('Intelligence: Recording gap disposition', {
         entity_id: params.entity_id,
@@ -144,10 +134,7 @@ export function registerIntelligenceHandlers(
     channel: 'kg:intelligence:extractEntities',
     schema: schemas.intelligence.extractEntities,
     rateLimit: { maxRequests: 30, windowMs: 60000 }, // 30 per minute
-    requires: {
-      service: () => services.kgIntelligenceService,
-      error: 'Intelligence service not available',
-    },
+    requires: requiresIntelligenceService,
     handler: async (params, _event, _context, kgIntelligenceService) => {
       logger.debug('Intelligence: Extracting entities', {
         hasText: !!params.text,
@@ -169,10 +156,7 @@ export function registerIntelligenceHandlers(
     channel: 'kg:intelligence:generateEmbedding',
     schema: schemas.intelligence.generateEmbedding,
     rateLimit: { maxRequests: 100, windowMs: 60000 }, // 100 per minute (cheap operation)
-    requires: {
-      service: () => services.kgIntelligenceService,
-      error: 'Intelligence service not available',
-    },
+    requires: requiresIntelligenceService,
     handler: async (params, _event, _context, kgIntelligenceService) => {
       logger.debug('Intelligence: Generating embedding', {
         textLength: params.text.length,
@@ -189,10 +173,7 @@ export function registerIntelligenceHandlers(
     channel: 'kg:intelligence:extraction:status',
     schema: schemas.intelligence.extractionQueueStatus,
     rateLimit: { maxRequests: 100, windowMs: 60000 }, // Status checks are cheap
-    requires: {
-      service: () => services.kgIntelligenceService,
-      error: 'Intelligence service not available',
-    },
+    requires: requiresIntelligenceService,
     handler: async (_params, _event, _context, kgIntelligenceService) => {
       logger.debug('Intelligence: Getting extraction queue status');
 
@@ -205,10 +186,7 @@ export function registerIntelligenceHandlers(
     channel: 'kg:intelligence:extraction:enqueue',
     schema: schemas.intelligence.extractionEnqueue,
     rateLimit: { maxRequests: 30, windowMs: 60000 }, // 30 per minute
-    requires: {
-      service: () => services.kgIntelligenceService,
-      error: 'Intelligence service not available',
-    },
+    requires: requiresIntelligenceService,
     handler: async (params, _event, _context, kgIntelligenceService) => {
       logger.debug('Intelligence: Enqueueing extraction request', {
         textLength: params.text.length,
@@ -231,10 +209,7 @@ export function registerIntelligenceHandlers(
     channel: 'kg:intelligence:extraction:cancel',
     schema: schemas.intelligence.extractionCancel,
     rateLimit: { maxRequests: 30, windowMs: 60000 },
-    requires: {
-      service: () => services.kgIntelligenceService,
-      error: 'Intelligence service not available',
-    },
+    requires: requiresIntelligenceService,
     handler: async (params, _event, _context, kgIntelligenceService) => {
       logger.debug('Intelligence: Cancelling extraction request', {
         requestId: params.request_id,
@@ -249,10 +224,7 @@ export function registerIntelligenceHandlers(
     channel: 'kg:intelligence:extraction:result',
     schema: schemas.intelligence.extractionResult,
     rateLimit: { maxRequests: 60, windowMs: 60000 },
-    requires: {
-      service: () => services.kgIntelligenceService,
-      error: 'Intelligence service not available',
-    },
+    requires: requiresIntelligenceService,
     handler: async (params, _event, _context, kgIntelligenceService) => {
       logger.debug('Intelligence: Getting extraction result', {
         requestId: params.request_id,
@@ -267,10 +239,7 @@ export function registerIntelligenceHandlers(
     channel: 'kg:intelligence:embedding:status',
     schema: schemas.intelligence.embeddingQueueStatus,
     rateLimit: { maxRequests: 100, windowMs: 60000 }, // Status checks are cheap
-    requires: {
-      service: () => services.kgIntelligenceService,
-      error: 'Intelligence service not available',
-    },
+    requires: requiresIntelligenceService,
     handler: async (_params, _event, _context, kgIntelligenceService) => {
       logger.debug('Intelligence: Getting embedding queue status');
 
@@ -283,10 +252,7 @@ export function registerIntelligenceHandlers(
     channel: 'kg:intelligence:embedding:enqueue',
     schema: schemas.intelligence.embeddingEnqueue,
     rateLimit: { maxRequests: 50, windowMs: 60000 }, // 50 per minute
-    requires: {
-      service: () => services.kgIntelligenceService,
-      error: 'Intelligence service not available',
-    },
+    requires: requiresIntelligenceService,
     handler: async (params, _event, _context, kgIntelligenceService) => {
       logger.debug('Intelligence: Enqueueing embedding request', {
         entity_id: params.entity_id,
@@ -313,10 +279,7 @@ export function registerIntelligenceHandlers(
     channel: 'kg:intelligence:embedding:cancel',
     schema: schemas.intelligence.embeddingCancel,
     rateLimit: { maxRequests: 30, windowMs: 60000 },
-    requires: {
-      service: () => services.kgIntelligenceService,
-      error: 'Intelligence service not available',
-    },
+    requires: requiresIntelligenceService,
     handler: async (params, _event, _context, kgIntelligenceService) => {
       logger.debug('Intelligence: Cancelling embedding request', {
         requestId: params.request_id,
@@ -331,10 +294,7 @@ export function registerIntelligenceHandlers(
     channel: 'kg:intelligence:embedding:result',
     schema: schemas.intelligence.embeddingResult,
     rateLimit: { maxRequests: 60, windowMs: 60000 },
-    requires: {
-      service: () => services.kgIntelligenceService,
-      error: 'Intelligence service not available',
-    },
+    requires: requiresIntelligenceService,
     handler: async (params, _event, _context, kgIntelligenceService) => {
       logger.debug('Intelligence: Getting embedding result', {
         requestId: params.request_id,
@@ -349,10 +309,7 @@ export function registerIntelligenceHandlers(
     channel: 'kg:intelligence:ai:status',
     schema: schemas.intelligence.aiStatus,
     rateLimit: { maxRequests: 60, windowMs: 60000 }, // Status checks are cheap
-    requires: {
-      service: () => services.kgIntelligenceService,
-      error: 'Intelligence service not available',
-    },
+    requires: requiresIntelligenceService,
     handler: async (_params, _event, _context, kgIntelligenceService) => {
       logger.debug('Intelligence: Getting AI provider status');
 
@@ -365,10 +322,7 @@ export function registerIntelligenceHandlers(
     channel: 'kg:intelligence:embedding:coverage',
     schema: schemas.intelligence.embeddingCoverage,
     rateLimit: { maxRequests: 30, windowMs: 60000 },
-    requires: {
-      service: () => services.kgIntelligenceService,
-      error: 'Intelligence service not available',
-    },
+    requires: requiresIntelligenceService,
     handler: async (params, _event, _context, kgIntelligenceService) => {
       logger.debug('Intelligence: Getting embedding coverage', {
         entityTypes: params?.entity_types,
@@ -385,10 +339,7 @@ export function registerIntelligenceHandlers(
     channel: 'kg:intelligence:embedding:backfill',
     schema: schemas.intelligence.embeddingBackfill,
     rateLimit: { maxRequests: 5, windowMs: 60000 }, // Limited to prevent abuse
-    requires: {
-      service: () => services.kgIntelligenceService,
-      error: 'Intelligence service not available',
-    },
+    requires: requiresIntelligenceService,
     handler: async (params, _event, _context, kgIntelligenceService) => {
       logger.info('Intelligence: Starting embedding backfill', {
         entityTypes: params?.entity_types,
@@ -479,10 +430,7 @@ export function registerIntelligenceHandlers(
     channel: 'kg:intelligence:backfillCareerHistory',
     schema: schemas.intelligence.backfillCareerHistory,
     rateLimit: { maxRequests: 20, windowMs: 60000 },
-    requires: {
-      service: () => services.kgIntelligenceService,
-      error: 'Intelligence service not available',
-    },
+    requires: requiresIntelligenceService,
     handler: async (params, _event, _context, kgIntelligenceService) => {
       const result = await kgIntelligenceService.backfillCareerHistory(
         params.contact_id,

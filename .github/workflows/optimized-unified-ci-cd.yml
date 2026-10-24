@@ -68,6 +68,18 @@ jobs:
         with:
           fetch-depth: 0
 
+      # Folded in from the former legacy-check.yml workflow, which paid a full
+      # runner + `npm ci` per PR for a script that needs neither: it is plain
+      # node + ripgrep. Non-blocking, as before. Without rg on PATH the script
+      # finds nothing and passes silently, so say so instead.
+      - name: Legacy markers scan (non-blocking)
+        run: |
+          if ! command -v rg >/dev/null; then
+            echo "::warning::ripgrep not on PATH, legacy markers scan skipped"
+          elif ! node scripts/check-legacy-markers.cjs; then
+            echo "::warning::New legacy markers found (non-blocking). Run 'npm run legacy:baseline:update' to update the baseline."
+          fi
+
       - name: Detect changes
         id: changes
         run: |
@@ -413,10 +425,14 @@ jobs:
           NODE_ENV: test
           NODE_OPTIONS: '--max-old-space-size=8192'
 
-  # --- Build validation (macOS only — no Windows on push/PR) ---
+  # --- Build validation (no Windows on push/PR) ---
+  # Linux on pull_request, macOS for a release or a manual dispatch. Nothing
+  # here is platform-specific (build:electron + the bundle checks), and a
+  # hosted macOS minute bills 10x a Linux one. Release packaging still runs
+  # on macOS in the `release` job.
   build:
     name: Build
-    runs-on: macos-latest
+    runs-on: ${{ github.event_name == 'pull_request' && 'ubuntu-latest' || 'macos-latest' }}
     needs: [preflight, quality]
     if: always() && needs.preflight.outputs.should_build == 'true' && (needs.quality.result == 'success' || needs.quality.result == 'skipped')
     timeout-minutes: 15
@@ -447,9 +463,10 @@ jobs:
           test -d dist || { echo "Renderer missing"; exit 1; }
 
       - name: Verify packaged mac bundle
+        if: runner.os == 'macOS'
         run: node scripts/verify-packaged-mac-app.cjs
 
-  # --- Playwright e2e (macOS — full electron + chrome-extension projects) ---
+  # --- Playwright e2e (full electron + chrome-extension projects) ---
   # Gates PR + dev merges so test-only regressions like the mockChannel
   # function-serialization bug in onboarding-gmail-error-paths can't ship
   # silently again. Same suite as `npm run test:e2e` locally, but SHARDED:
@@ -457,9 +474,14 @@ jobs:
   # execution per machine), so the ~26min suite is split ACROSS runners
   # instead — 3 shards ≈ wall-clock ÷ 3. The `e2e` aggregator job below
   # keeps the single "E2E" status check name stable for branch protection.
+  #
+  # Linux (under xvfb) on pull_request, macOS for a release or a manual
+  # dispatch: hosted macOS bills 10x, and these jobs were ~94% of a PR run's
+  # billed minutes. darwin-only specs (Apple Contacts, Meta-key shortcuts)
+  # are covered by the nightly e2e-macos job and by every release.
   e2e-shards:
     name: E2E Shard
-    runs-on: macos-latest
+    runs-on: ${{ github.event_name == 'pull_request' && 'ubuntu-latest' || 'macos-latest' }}
     needs: [preflight, quality]
     if: always() && needs.preflight.outputs.should_run_e2e == 'true' && (needs.quality.result == 'success' || needs.quality.result == 'skipped')
     timeout-minutes: 25
@@ -489,17 +511,19 @@ jobs:
       - name: Cache Playwright browsers
         uses: actions/cache@v4
         with:
-          path: ~/Library/Caches/ms-playwright
+          path: ${{ runner.os == 'macOS' && '~/Library/Caches/ms-playwright' || '~/.cache/ms-playwright' }}
           key: pw-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
       # Cache the compiled native-module builds keyed on the lockfile so any
       # `native-cache-manager ensure` ABI switch is a tar-restore, never a
-      # from-source compile of better-sqlite3(-multiple-ciphers) on macOS.
+      # from-source compile of better-sqlite3(-multiple-ciphers).
       - name: Cache native module builds (.native-cache)
         uses: actions/cache@v4
         with:
           path: .native-cache
           key: ${{ runner.os }}-native-cache-${{ hashFiles('package-lock.json') }}
-      - run: npx --no-install playwright install chromium
+      # On Linux, --with-deps apt-installs Chromium's shared libraries (which
+      # Electron needs too) plus xvfb for the virtual display below.
+      - run: npx --no-install playwright install ${{ runner.os == 'Linux' && '--with-deps' || '' }} chromium
       - run: npx --no-install electron-vite build
       # Visual-regression tests (@visual tag) are excluded from CI for now
       # because the toHaveScreenshot baselines were captured on local macOS
@@ -509,11 +533,14 @@ jobs:
       # @slow specs (live-network, e.g. the auto-update pipeline against the
       # real release feed) are excluded from the PR gate — external-service
       # flakiness must not block merges. They run in the nightly workflow's
-      # e2e-slow job instead.
+      # e2e-macos job instead.
       - name: Run e2e (electron project, shard ${{ matrix.shard }}/3)
         run: |
           node scripts/native-cache-manager.cjs ensure electron
-          npx --no-install playwright test --project=electron --grep-invert "@visual|@slow" --shard=${{ matrix.shard }}/3
+          # Electron is headed; on Linux it needs a virtual X display.
+          XVFB=""
+          [ "$RUNNER_OS" = "Linux" ] && XVFB="xvfb-run -a"
+          $XVFB npx --no-install playwright test --project=electron --grep-invert "@visual|@slow" --shard=${{ matrix.shard }}/3
         env:
           CI: true
           NODE_ENV: test
@@ -541,7 +568,8 @@ jobs:
   # switch is ever needed.
   e2e-extension:
     name: E2E Extension
-    runs-on: macos-latest
+    # Same platform split as e2e-shards above.
+    runs-on: ${{ github.event_name == 'pull_request' && 'ubuntu-latest' || 'macos-latest' }}
     needs: [preflight, quality]
     if: always() && needs.preflight.outputs.should_run_e2e == 'true' && (needs.quality.result == 'success' || needs.quality.result == 'skipped')
     timeout-minutes: 20
@@ -552,8 +580,8 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
       # node_modules with node-ABI natives cached on the lockfile hash. A hit
-      # skips both `npm ci` and the one-time `rebuild:node` compile. This is the
-      # macOS twin of the `tests` job's `nm-node-*` cache (that one is Linux).
+      # skips both `npm ci` and the one-time `rebuild:node` compile. On Linux
+      # this is the same cache entry the `tests` job builds (same recipe).
       - name: Cache node_modules (node ABI)
         id: nm
         uses: actions/cache@v4
@@ -567,9 +595,9 @@ jobs:
       - name: Cache Playwright browsers
         uses: actions/cache@v4
         with:
-          path: ~/Library/Caches/ms-playwright
+          path: ${{ runner.os == 'macOS' && '~/Library/Caches/ms-playwright' || '~/.cache/ms-playwright' }}
           key: pw-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
-      - run: npx --no-install playwright install chromium
+      - run: npx --no-install playwright install ${{ runner.os == 'Linux' && '--with-deps' || '' }} chromium
       # Typecheck BOTH Playwright suites (tests/e2e + tests/e2e-extension)
       # here rather than in the shard matrix: this job runs exactly once per
       # PR whenever e2e is triggered, so spec type errors gate merges (via the
@@ -580,10 +608,13 @@ jobs:
       # Node-ABI natives are already in place (no `native-cache-manager ensure`
       # switch). register-electron-stub remaps the `electron` import so the
       # server harness runs under plain Node.
+      # Extensions load only in headed Chromium, hence xvfb on Linux.
       - name: Run e2e (chrome-extension project)
         run: |
+          XVFB=""
+          [ "$RUNNER_OS" = "Linux" ] && XVFB="xvfb-run -a"
           NODE_OPTIONS="--import ./tests/e2e-extension/helpers/register-electron-stub.mjs" \
-            npx --no-install playwright test --project=chrome-extension --grep-invert @visual
+            $XVFB npx --no-install playwright test --project=chrome-extension --grep-invert @visual
         env:
           CI: true
           NODE_ENV: test

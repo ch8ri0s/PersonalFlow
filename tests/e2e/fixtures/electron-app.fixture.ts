@@ -333,8 +333,13 @@ export async function launchElectronApp(options: LaunchOptions = {}): Promise<{
 }> {
   const { env = {}, timeout = 45_000, args = [] } = options;
   const userDataDir = createIsolatedUserDataDir();
+  // Linux CI runners can't start Chromium's sandbox: the npm-installed
+  // chrome-sandbox helper isn't root-owned setuid, and Ubuntu 24.04's AppArmor
+  // blocks the unprivileged-userns fallback. macOS and local runs keep it.
+  const sandboxArgs =
+    process.platform === 'linux' && process.env.CI ? ['--no-sandbox'] : [];
   const app = await electron.launch({
-    args: [ELECTRON_MAIN, ...args],
+    args: [...sandboxArgs, ELECTRON_MAIN, ...args],
     env: buildLaunchEnv(userDataDir, env),
     timeout,
   });

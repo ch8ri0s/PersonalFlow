@@ -4,43 +4,42 @@
 active_workflows:
   # Primary CI/CD workflows (choose ONE)
   primary_ci:
-    - optimized-unified-ci-cd.yml  # ✅ ACTIVE - Most comprehensive and optimized
+    - optimized-unified-ci-cd.yml # ✅ ACTIVE - Most comprehensive and optimized
     # - streamlined-ci-cd.yml       # Alternative lightweight option
     # - ci-cd.yml                   # Original workflow (disabled)
     # - unified-ci-cd.yml           # Earlier unified version (disabled)
 
   # Quality checks (can run in parallel)
   quality:
-    - legacy-check.yml              # ✅ ACTIVE - Legacy code marker detection
-    - quality-gate.yml             # ✅ ACTIVE - Security and quality gates
+    - quality-gate.yml # ✅ ACTIVE - Security and quality gates
 
   # Coverage and reporting
   coverage:
-    - streamlined-coverage.yml     # ✅ ACTIVE - Test coverage reporting
+    - streamlined-coverage.yml # ✅ ACTIVE - Test coverage reporting
     # - coverage-report.yml         # Alternative coverage workflow
 
   # Release workflows
   release:
-    - release.yml                  # ✅ ACTIVE - Production release builds
+    - release.yml # ✅ ACTIVE - Production release builds
 
   # PR-specific workflows
   pull_request:
-    - optimized-pr-checks.yml      # ✅ ACTIVE - Optimized PR validation
+    - optimized-pr-checks.yml # ✅ ACTIVE - Optimized PR validation
     # - pr-checks.yml               # Original PR checks (disabled)
 
   # Code review workflows
   review:
-    - claude-code-review.yml       # ✅ ACTIVE - AI code review
+    - claude-code-review.yml # ✅ ACTIVE - AI code review
     # - claude.yml                  # Alternative Claude workflow
 
 disabled_workflows:
-  - ci.yml                         # Replaced by optimized-unified-ci-cd.yml
-  - enhanced-ci.yml                # Replaced by optimized-unified-ci-cd.yml
-  - unified-ci-cd.yml             # Replaced by optimized-unified-ci-cd.yml
-  - ci-cd.yml                     # Replaced by optimized-unified-ci-cd.yml
-  - pr-checks.yml                 # Replaced by optimized-pr-checks.yml
-  - claude.yml                    # Replaced by claude-code-review.yml
-  - coverage-report.yml           # Replaced by streamlined-coverage.yml
+  - ci.yml # Replaced by optimized-unified-ci-cd.yml
+  - enhanced-ci.yml # Replaced by optimized-unified-ci-cd.yml
+  - unified-ci-cd.yml # Replaced by optimized-unified-ci-cd.yml
+  - ci-cd.yml # Replaced by optimized-unified-ci-cd.yml
+  - pr-checks.yml # Replaced by optimized-pr-checks.yml
+  - claude.yml # Replaced by claude-code-review.yml
+  - coverage-report.yml # Replaced by streamlined-coverage.yml
 
 # Workflow conflict resolution rules
 conflict_resolution:

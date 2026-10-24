@@ -14,6 +14,7 @@ export type FieldUpdateSource =
   | `import:${string}`
   | `sync:${string}`
   | `merge:${string}`
+  | `undo:${string}`
   | `agent:${string}`;
 
 /** `observations.data` for a `field_update` row. */

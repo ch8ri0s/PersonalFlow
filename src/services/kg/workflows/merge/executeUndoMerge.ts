@@ -4,9 +4,10 @@
  *
  * Kept out of EntityMergeService so that file stays under the max-lines
  * gate. Restores soft-deleted losers, moves their re-homed interactions
- * back, reverts the survivor's properties and transferred relations, then
- * rolls back survivorship side-effects (pins + reassigned source records)
- * that the property snapshot does not cover.
+ * back, drops custom values this merge copied onto the survivor, reverts
+ * the survivor's properties and transferred relations, then rolls back
+ * survivorship side-effects (pins + reassigned source records) that the
+ * property snapshot does not cover.
  */
 import type { IDatabaseAccess } from '../../../../types/IDatabaseAccess';
 import type { Entity } from '../../EntityService.types';
@@ -19,6 +20,7 @@ import {
   revertTargetRelationshipsFromSnapshot,
   type RelationshipReverter,
 } from './mergeRelationshipRevert';
+import { restoreCarriedAttributeValues } from './carryOverAttributeValues';
 import { restoreDuplicateInteractions } from './reassignInteractions';
 
 /** Just enough of EntityService to read the survivor's live properties. */
@@ -73,6 +75,14 @@ export async function executeUndoMerge(opts: {
     targetEntityId: mergeHistory.target_entity_id,
     sourceEntityIds: mergeHistory.source_entity_ids,
     snapshots,
+  });
+
+  // Drop custom values this merge copied onto the survivor. The loser
+  // already has its own rows (carry-over copies; it does not move).
+  restoreCarriedAttributeValues({
+    db: opts.db,
+    primaryId: mergeHistory.target_entity_id,
+    mergeHistoryId: opts.mergeHistoryId,
   });
 
   // Revert the target's properties to its pre-merge snapshot. The target

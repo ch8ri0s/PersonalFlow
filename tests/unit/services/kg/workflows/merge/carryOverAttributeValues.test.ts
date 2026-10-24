@@ -10,7 +10,10 @@ vi.unmock('better-sqlite3');
 vi.unmock('better-sqlite3-multiple-ciphers');
 
 import Database from 'better-sqlite3';
-import { carryOverAttributeValues } from '../../../../../../src/services/kg/workflows/merge/carryOverAttributeValues';
+import {
+  carryOverAttributeValues,
+  restoreCarriedAttributeValues,
+} from '../../../../../../src/services/kg/workflows/merge/carryOverAttributeValues';
 import type { IDatabaseAccess } from '../../../../../../src/types/IDatabaseAccess';
 import {
   createRecordsDb,
@@ -43,6 +46,14 @@ describe('carryOverAttributeValues', () => {
          VALUES (?, ?, ?, 1, 'user')`
       )
       .run(entity, attr, text);
+
+  const survivorRows = () =>
+    db.raw
+      .prepare(
+        `SELECT attribute_id, value_text, set_by FROM entity_attribute_values
+         WHERE entity_id = 'win' ORDER BY attribute_id`
+      )
+      .all();
 
   it('the first loser in order wins among losers; returns the copied attribute ids', () => {
     put('l1', 'a1', 'from-l1');
@@ -83,6 +94,98 @@ describe('carryOverAttributeValues', () => {
       carryOverAttributeValues({
         db: {} as IDatabaseAccess,
         duplicateIds: ['l1'],
+        primaryId: 'win',
+        mergeHistoryId: 'm1',
+      })
+    ).toEqual([]);
+  });
+
+  it('undo removes only rows this merge copied and records a clearing history row', () => {
+    put('win', 'a1', 'already-on-survivor');
+    put('l1', 'a1', 'loser-conflict');
+    put('l1', 'a2', 'only-l1');
+    expect(
+      carryOverAttributeValues({
+        db: db.access,
+        duplicateIds: ['l1'],
+        primaryId: 'win',
+        mergeHistoryId: 'm1',
+        now: () => 42,
+      })
+    ).toEqual(['a2']);
+
+    expect(
+      restoreCarriedAttributeValues({
+        db: db.access,
+        primaryId: 'win',
+        mergeHistoryId: 'm1',
+        now: () => 100,
+      })
+    ).toEqual(['a2']);
+
+    expect(survivorRows()).toEqual([
+      { attribute_id: 'a1', value_text: 'already-on-survivor', set_by: 'user' },
+    ]);
+    expect(
+      db.raw
+        .prepare(
+          `SELECT attribute_id, value_text FROM entity_attribute_values
+           WHERE entity_id = 'l1' ORDER BY attribute_id`
+        )
+        .all()
+    ).toEqual([
+      { attribute_id: 'a1', value_text: 'loser-conflict' },
+      { attribute_id: 'a2', value_text: 'only-l1' },
+    ]);
+
+    const undoHistory = db.raw
+      .prepare(
+        `SELECT data FROM observations
+         WHERE entity_id = 'win' AND observation_type = 'field_update'
+         ORDER BY rowid DESC LIMIT 1`
+      )
+      .all() as Array<{ data: string }>;
+    expect(JSON.parse(undoHistory[0].data)).toEqual({
+      field: 'attr:a2',
+      list_id: null,
+      old_value: 'only-l1',
+      new_value: null,
+      source: 'undo:m1',
+    });
+  });
+
+  it('undo leaves a copied value the user restamped after the merge', () => {
+    put('l1', 'a2', 'only-l1');
+    carryOverAttributeValues({
+      db: db.access,
+      duplicateIds: ['l1'],
+      primaryId: 'win',
+      mergeHistoryId: 'm1',
+      now: () => 42,
+    });
+    db.raw
+      .prepare(
+        `UPDATE entity_attribute_values SET value_text = 'user-kept', set_by = 'user'
+         WHERE entity_id = 'win' AND attribute_id = 'a2'`
+      )
+      .run();
+
+    expect(
+      restoreCarriedAttributeValues({
+        db: db.access,
+        primaryId: 'win',
+        mergeHistoryId: 'm1',
+      })
+    ).toEqual([]);
+    expect(survivorRows()).toEqual([
+      { attribute_id: 'a2', value_text: 'user-kept', set_by: 'user' },
+    ]);
+  });
+
+  it('undo is a no-op when the handle has no prepare', () => {
+    expect(
+      restoreCarriedAttributeValues({
+        db: {} as IDatabaseAccess,
         primaryId: 'win',
         mergeHistoryId: 'm1',
       })

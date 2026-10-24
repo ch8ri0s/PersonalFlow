@@ -162,16 +162,12 @@ export function registerBulkImportExecutionHandlers(
     channel: 'bulk-import:get-progress',
     schema: schemas.bulkImport.getProgress,
     rateLimit: { maxRequests: 60, windowMs: 60000 },
-    handler: async (params) => {
-      if (!services.entityService) {
-        return {
-          success: false,
-          error: 'Entity service not available',
-          code: 'SERVICE_UNAVAILABLE' as const,
-        };
-      }
-
-      const result = await services.entityService.getEntity(params.session_id);
+    requires: {
+      service: () => services.entityService,
+      error: 'Entity service not available',
+    },
+    handler: async (params, _event, _context, entityService) => {
+      const result = await entityService.getEntity(params.session_id);
 
       if (!result.success || !result.data) {
         throw new Error(result.error || 'Session not found');

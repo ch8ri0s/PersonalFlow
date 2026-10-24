@@ -6,12 +6,21 @@
  */
 
 import { ipcMain, app, IpcMainInvokeEvent } from 'electron';
-import type { ServiceResult } from '../../utils/ServiceResultBuilder';
 import { logger } from '../../utils/logger';
 import { z } from 'zod';
-import { RequestContext } from '../../types/RequestContext';
 import { createRequestContext } from '../../utils/requestContext';
 import { UserSessionManager } from '../../utils/userSessionManager';
+import {
+  bindServiceRequirement,
+  type RequiringHandler,
+  type ServiceRequirement,
+} from './serviceRequirement';
+
+export {
+  allServices,
+  bindServiceRequirement,
+  type ServiceRequirement,
+} from './serviceRequirement';
 
 // Import metrics and logging
 import { trackIPCRequest } from '../../utils/metrics';
@@ -31,16 +40,14 @@ export interface RateLimitConfig {
   windowMs: number;
 }
 
-export interface IPCHandlerConfig<TParams, TResult> {
+export interface IPCHandlerConfig<TParams, TResult, TService = never> {
   channel: string;
   schema?: z.ZodSchema<TParams>;
   requireAuth?: boolean;
   rateLimit?: RateLimitConfig;
-  handler: (
-    params: TParams,
-    event: IpcMainInvokeEvent,
-    context: RequestContext
-  ) => Promise<ServiceResult<TResult>>;
+  /** Service(s) the handler needs; see `ServiceRequirement`. */
+  requires?: ServiceRequirement<TService>;
+  handler: RequiringHandler<TParams, TResult, TService>;
 }
 
 interface RateLimitEntry {
@@ -49,7 +56,10 @@ interface RateLimitEntry {
 }
 
 export class IPCHandlerFactory {
-  private readonly handlers = new Map<string, IPCHandlerConfig<any, any>>();
+  private readonly handlers = new Map<
+    string,
+    IPCHandlerConfig<any, any, any>
+  >();
   private readonly rateLimits = new Map<string, Map<string, RateLimitEntry>>();
   private readonly registeredChannels = new Set<string>();
   private readonly userSessionManager: UserSessionManager;
@@ -80,8 +90,11 @@ export class IPCHandlerFactory {
    * Register a type-safe IPC handler with automatic error handling
    */
   // eslint-disable-next-line max-lines-per-function -- Handler registration requires comprehensive error handling and validation
-  register<TParams, TResult>(config: IPCHandlerConfig<TParams, TResult>): void {
-    const { channel, schema, requireAuth, rateLimit, handler } = config;
+  register<TParams, TResult, TService = never>(
+    config: IPCHandlerConfig<TParams, TResult, TService>
+  ): void {
+    const { channel, schema, requireAuth, rateLimit } = config;
+    const handler = bindServiceRequirement(config);
 
     // Prevent duplicate registration within the factory
     if (this.registeredChannels.has(channel)) {
@@ -111,6 +124,7 @@ export class IPCHandlerFactory {
       hasSchema: !!schema,
       requireAuth: !!requireAuth,
       hasRateLimit: !!rateLimit,
+      requiresService: !!config.requires,
       rateLimit: rateLimit
         ? {
             maxRequests: rateLimit.maxRequests,

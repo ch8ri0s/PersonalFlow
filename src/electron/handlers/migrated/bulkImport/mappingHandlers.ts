@@ -27,7 +27,11 @@ export function registerBulkImportMappingHandlers(
     channel: 'bulk-import:auto-detect-mappings',
     schema: schemas.bulkImport.autoDetectMappings,
     rateLimit: { maxRequests: 20, windowMs: 60000 },
-    handler: async (params) => {
+    requires: {
+      service: () => services.columnMappingService,
+      error: 'Column Mapping service not available',
+    },
+    handler: async (params, _event, _context, columnMappingService) => {
       logger.debug(
         '[bulk-import:auto-detect-mappings] Auto-detecting mappings',
         {
@@ -35,15 +39,7 @@ export function registerBulkImportMappingHandlers(
         }
       );
 
-      if (!services.columnMappingService) {
-        return {
-          success: false,
-          error: 'Column Mapping service not available',
-          code: 'SERVICE_UNAVAILABLE' as const,
-        };
-      }
-
-      const result = await services.columnMappingService.autoDetectMappings(
+      const result = await columnMappingService.autoDetectMappings(
         params.csv_columns
       );
 

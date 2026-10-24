@@ -6,7 +6,7 @@
  *
  * Phase 2.2a split — extracted from companyHandlers.ts.
  */
-import { IPCHandlerFactory } from '../../ipcHandlerFactory';
+import { IPCHandlerFactory, allServices } from '../../ipcHandlerFactory';
 import type { CompanyHandlerServices } from '../company-services.types';
 import { schemas } from '../../../validation/schemas';
 import { logger } from '../../../../utils/logger';
@@ -20,21 +20,26 @@ export function registerCompanyMaintenanceHandlers(
     channel: 'company:deleteOrphans',
     schema: schemas.company.deleteOrphans,
     rateLimit: { maxRequests: 5, windowMs: 60000 },
-    handler: async (params: { dry_run?: boolean }) => {
+    requires: {
+      service: () =>
+        allServices({
+          kgRelationshipService: services.kgRelationshipService,
+          kgEntityService: services.kgEntityService,
+        }),
+      error: 'Required services not available',
+    },
+    handler: async (
+      params: { dry_run?: boolean },
+      _event,
+      _context,
+      { kgRelationshipService, kgEntityService }
+    ) => {
       logger.info('Delete orphan companies requested', {
         dry_run: params.dry_run,
       });
 
-      if (!services.kgRelationshipService || !services.kgEntityService) {
-        return {
-          success: false,
-          error: 'Required services not available',
-          code: 'SERVICE_UNAVAILABLE' as const,
-        };
-      }
-
       const orphansResult =
-        await services.kgRelationshipService.findOrphanedEntities('Company');
+        await kgRelationshipService.findOrphanedEntities('Company');
 
       if (!orphansResult.success || !orphansResult.data) {
         return {
@@ -65,9 +70,7 @@ export function registerCompanyMaintenanceHandlers(
 
       for (const orphan of orphans) {
         try {
-          const deleteResult = await services.kgEntityService.deleteEntity(
-            orphan.id
-          );
+          const deleteResult = await kgEntityService.deleteEntity(orphan.id);
           if (deleteResult.success) {
             deleted++;
           } else {

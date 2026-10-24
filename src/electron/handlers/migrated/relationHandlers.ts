@@ -164,16 +164,12 @@ export function registerRelationHandlers(
     channel: 'kg:relation:query',
     schema: schemas.relation.query,
     rateLimit: { maxRequests: 200, windowMs: 60000 },
-    handler: async (params) => {
+    requires: {
+      service: () => services.kgRelationshipService,
+      error: 'Relationship service not available',
+    },
+    handler: async (params, _event, _context, kgRelationshipService) => {
       logger.debug('Querying relations', params);
-
-      if (!services.kgRelationshipService) {
-        return {
-          success: false,
-          error: 'Relationship service not available',
-          code: 'SERVICE_UNAVAILABLE',
-        };
-      }
 
       // The relation:query schema permits `from_entity_id` / `to_entity_id`
       // as `string | string[]` for forward-compatibility, but the underlying
@@ -193,7 +189,7 @@ export function registerRelationHandlers(
         };
       }
 
-      return await services.kgRelationshipService.queryRelations({
+      return await kgRelationshipService.queryRelations({
         from_entity_id: params.from_entity_id as string | undefined,
         to_entity_id: params.to_entity_id as string | undefined,
         relation_type: params.relation_type,
@@ -211,21 +207,17 @@ export function registerRelationHandlers(
     channel: 'kg:relation:getGraphEdges',
     schema: schemas.relation.graphEdges,
     rateLimit: { maxRequests: 100, windowMs: 60000 },
-    handler: async (params) => {
+    requires: {
+      service: () => services.kgRelationshipService,
+      error: 'Relationship service not available',
+    },
+    handler: async (params, _event, _context, kgRelationshipService) => {
       logger.debug('Getting graph edges', {
         entityCount: params.entity_ids.length,
         limit: params.limit,
       });
 
-      if (!services.kgRelationshipService) {
-        return {
-          success: false,
-          error: 'Relationship service not available',
-          code: 'SERVICE_UNAVAILABLE',
-        };
-      }
-
-      return await services.kgRelationshipService.getGraphEdges(
+      return await kgRelationshipService.getGraphEdges(
         params.entity_ids,
         params.limit
       );
@@ -238,15 +230,12 @@ export function registerRelationHandlers(
     channel: 'kg:relation:employerAsOf',
     schema: schemas.relation.employerAsOf,
     rateLimit: { maxRequests: 200, windowMs: 60000 },
-    handler: async (params) => {
-      if (!services.kgRelationshipService) {
-        return {
-          success: false,
-          error: 'Relationship service not available',
-          code: 'SERVICE_UNAVAILABLE',
-        };
-      }
-      return await services.kgRelationshipService.employerAsOf(
+    requires: {
+      service: () => services.kgRelationshipService,
+      error: 'Relationship service not available',
+    },
+    handler: async (params, _event, _context, kgRelationshipService) => {
+      return await kgRelationshipService.employerAsOf(
         params.contact_id,
         params.date
       );
@@ -259,15 +248,12 @@ export function registerRelationHandlers(
     channel: 'kg:relation:contactsAtCompany',
     schema: schemas.relation.contactsAtCompany,
     rateLimit: { maxRequests: 200, windowMs: 60000 },
-    handler: async (params) => {
-      if (!services.kgRelationshipService) {
-        return {
-          success: false,
-          error: 'Relationship service not available',
-          code: 'SERVICE_UNAVAILABLE',
-        };
-      }
-      return await services.kgRelationshipService.contactsAtCompany(
+    requires: {
+      service: () => services.kgRelationshipService,
+      error: 'Relationship service not available',
+    },
+    handler: async (params, _event, _context, kgRelationshipService) => {
+      return await kgRelationshipService.contactsAtCompany(
         params.company_id,
         params.date,
         params.period_end

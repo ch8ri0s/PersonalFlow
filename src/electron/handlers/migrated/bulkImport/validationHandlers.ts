@@ -116,18 +116,14 @@ export function registerBulkImportValidationHandlers(
     channel: 'bulk-import:generate-error-report',
     schema: schemas.bulkImport.generateErrorReport,
     rateLimit: { maxRequests: 20, windowMs: 60000 },
-    handler: async (params) => {
+    requires: {
+      service: () => services.validationService,
+      error: 'Validation service not available',
+    },
+    handler: async (params, _event, _context, validationService) => {
       logger.debug('[bulk-import:generate-error-report] Generating report', {
         error_count: params.validation_result.errors?.length || 0,
       });
-
-      if (!services.validationService) {
-        return {
-          success: false,
-          error: 'Validation service not available',
-          code: 'SERVICE_UNAVAILABLE' as const,
-        };
-      }
 
       // Validate output_path is within home directory (defence-in-depth)
       let safe_output_path: string | undefined;
@@ -135,7 +131,7 @@ export function registerBulkImportValidationHandlers(
         safe_output_path = assertPathWithinHome(params.output_path);
       }
 
-      const result = await services.validationService.generateErrorReport(
+      const result = await validationService.generateErrorReport(
         params.validation_result,
         safe_output_path
       );

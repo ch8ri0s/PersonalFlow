@@ -378,17 +378,14 @@ export function registerSettingsHandlers(
     channel: 'kg:settings:getNotesPath',
     schema: schemas.settings.getAll, // No params needed
     rateLimit: { maxRequests: 60, windowMs: 60000 },
-    handler: async () => {
-      if (!services.noteFileService) {
-        return {
-          success: false,
-          error: 'NoteFileService not available',
-          code: 'SERVICE_UNAVAILABLE' as const,
-        };
-      }
+    requires: {
+      service: () => services.noteFileService,
+      error: 'NoteFileService not available',
+    },
+    handler: async (_params, _event, _context, noteFileService) => {
       return {
         success: true,
-        data: { notes_path: services.noteFileService.getNotesDir() },
+        data: { notes_path: noteFileService.getNotesDir() },
       };
     },
   });
@@ -429,15 +426,12 @@ export function registerSettingsHandlers(
     channel: 'kg:settings:showNotesFolder',
     schema: schemas.settings.getAll, // No params needed
     rateLimit: { maxRequests: 10, windowMs: 60000 },
-    handler: async () => {
-      if (!services.noteFileService) {
-        return {
-          success: false,
-          error: 'NoteFileService not available',
-          code: 'SERVICE_UNAVAILABLE' as const,
-        };
-      }
-      const notesPath = services.noteFileService.getNotesDir();
+    requires: {
+      service: () => services.noteFileService,
+      error: 'NoteFileService not available',
+    },
+    handler: async (_params, _event, _context, noteFileService) => {
+      const notesPath = noteFileService.getNotesDir();
       logger.info('Opening notes folder', { notesPath });
       shell.openPath(notesPath);
       return { success: true, data: true };

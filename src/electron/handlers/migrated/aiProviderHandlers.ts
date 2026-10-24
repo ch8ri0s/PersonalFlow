@@ -675,15 +675,11 @@ export function registerAiProviderHandlers(
     channel: 'ai:resetUsage',
     schema: noParamsSchema,
     rateLimit: { maxRequests: 10, windowMs: 60000 },
-    handler: async () => {
-      if (!services.kgSettingsService) {
-        return {
-          success: false,
-          error: 'Settings service not available',
-          code: 'SERVICE_UNAVAILABLE' as const,
-        };
-      }
-
+    requires: {
+      service: () => services.kgSettingsService,
+      error: 'Settings service not available',
+    },
+    handler: async (_params, _event, _context, kgSettingsService) => {
       const usageKeys = [
         'ai.usage.anthropic.promptTokens',
         'ai.usage.anthropic.completionTokens',
@@ -694,7 +690,7 @@ export function registerAiProviderHandlers(
       ];
 
       for (const key of usageKeys) {
-        await services.kgSettingsService.setSetting({
+        await kgSettingsService.setSetting({
           key,
           value: '0',
           category: 'ai',
@@ -702,7 +698,7 @@ export function registerAiProviderHandlers(
         });
       }
 
-      await services.kgSettingsService.setSetting({
+      await kgSettingsService.setSetting({
         key: 'ai.usage.resetDate',
         value: new Date().toISOString(),
         category: 'ai',

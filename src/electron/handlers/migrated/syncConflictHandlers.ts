@@ -28,16 +28,13 @@ export function registerSyncConflictHandlers(
     channel: 'kg:sync:conflict:listOpen',
     schema: ListOpenConflictsSchema,
     rateLimit: { maxRequests: 100, windowMs: 60000 },
-    handler: async (params) => {
-      if (!services.syncConflictRepository) {
-        return {
-          success: false,
-          error: 'Sync conflict service not available',
-          code: 'SERVICE_UNAVAILABLE' as const,
-        };
-      }
+    requires: {
+      service: () => services.syncConflictRepository,
+      error: 'Sync conflict service not available',
+    },
+    handler: async (params, _event, _context, syncConflictRepository) => {
       try {
-        const conflicts = services.syncConflictRepository.listOpen(
+        const conflicts = syncConflictRepository.listOpen(
           params.source ? { source: params.source } : undefined
         );
         return { success: true, data: conflicts };
@@ -57,16 +54,13 @@ export function registerSyncConflictHandlers(
     channel: 'kg:sync:conflict:resolve',
     schema: ApplyResolutionSchema,
     rateLimit: { maxRequests: 60, windowMs: 60000 },
-    handler: async (params) => {
-      if (!services.conflictResolutionService) {
-        return {
-          success: false,
-          error: 'Conflict resolution service not available',
-          code: 'SERVICE_UNAVAILABLE' as const,
-        };
-      }
+    requires: {
+      service: () => services.conflictResolutionService,
+      error: 'Conflict resolution service not available',
+    },
+    handler: async (params, _event, _context, conflictResolutionService) => {
       try {
-        const result = services.conflictResolutionService.applyResolution(
+        const result = conflictResolutionService.applyResolution(
           params.conflict_id,
           { perFieldChoices: params.per_field_choices }
         );

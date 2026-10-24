@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: EUPL-1.2
 import { describe, it, expect, vi } from 'vitest';
 import { registerProvenanceHandlers } from '../../../../src/electron/handlers/migrated/provenanceHandlers';
+import { bindServiceRequirement } from '../../../../src/electron/handlers/serviceRequirement';
 
 describe('registerProvenanceHandlers', () => {
   it('registers kg:provenance:getByEntity', () => {
     const registeredHandlers = new Map<string, Function>();
     const mockFactory = {
-      register: ({ channel, handler }: any) =>
-        registeredHandlers.set(channel, handler),
+      register: (config: any) =>
+        registeredHandlers.set(config.channel, bindServiceRequirement(config)),
     };
     const mockServices = {
       kgProvenanceService: { getByEntity: vi.fn() },
@@ -19,8 +20,8 @@ describe('registerProvenanceHandlers', () => {
   it('returns SERVICE_UNAVAILABLE when service is missing', async () => {
     const registeredHandlers = new Map<string, Function>();
     const mockFactory = {
-      register: ({ channel, handler }: any) =>
-        registeredHandlers.set(channel, handler),
+      register: (config: any) =>
+        registeredHandlers.set(config.channel, bindServiceRequirement(config)),
     };
     registerProvenanceHandlers(mockFactory as any, {} as any);
     const handler = registeredHandlers.get('kg:provenance:getByEntity');
@@ -34,8 +35,8 @@ describe('registerProvenanceHandlers', () => {
   it('delegates to service and returns its result', async () => {
     const registeredHandlers = new Map<string, Function>();
     const mockFactory = {
-      register: ({ channel, handler }: any) =>
-        registeredHandlers.set(channel, handler),
+      register: (config: any) =>
+        registeredHandlers.set(config.channel, bindServiceRequirement(config)),
     };
     const mockRows = [
       {

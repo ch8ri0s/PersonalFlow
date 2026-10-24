@@ -202,18 +202,14 @@ function registerDashboardHandlers(
     channel: 'kg:search:companyDashboard',
     schema: schemas.search.companyDashboard,
     rateLimit: { maxRequests: 100, windowMs: 60000 },
-    handler: async (params) => {
+    requires: {
+      service: () => services.kgSearchService,
+      error: 'Search service not available',
+    },
+    handler: async (params, _event, _context, kgSearchService) => {
       logger.debug('Fetching company dashboard', params);
 
-      if (!services.kgSearchService) {
-        return {
-          success: false,
-          error: 'Search service not available',
-          code: 'SERVICE_UNAVAILABLE',
-        };
-      }
-
-      return await services.kgSearchService.getCompanyDashboard(params);
+      return await kgSearchService.getCompanyDashboard(params);
     },
   });
 }
@@ -227,22 +223,18 @@ function registerNetworkHandlers(
     channel: 'kg:search:findPath',
     schema: schemas.search.findPath,
     rateLimit: { maxRequests: 100, windowMs: 60000 },
-    handler: async (params) => {
+    requires: {
+      service: () => services.kgSearchService,
+      error: 'Search service not available',
+    },
+    handler: async (params, _event, _context, kgSearchService) => {
       logger.debug('Finding path between entities', {
         from_entity_id: params.from_entity_id,
         to_entity_id: params.to_entity_id,
         max_depth: params.max_depth,
       });
 
-      if (!services.kgSearchService) {
-        return {
-          success: false,
-          error: 'Search service not available',
-          code: 'SERVICE_UNAVAILABLE',
-        };
-      }
-
-      return await services.kgSearchService.findPath(
+      return await kgSearchService.findPath(
         params.from_entity_id,
         params.to_entity_id,
         params.max_depth
@@ -255,22 +247,16 @@ function registerNetworkHandlers(
     channel: 'kg:search:getConnectionDegrees',
     schema: schemas.search.getConnectionDegrees,
     rateLimit: { maxRequests: 100, windowMs: 60000 },
-    handler: async (params) => {
+    requires: {
+      service: () => services.kgSearchService,
+      error: 'Search service not available',
+    },
+    handler: async (params, _event, _context, kgSearchService) => {
       logger.debug('Getting connection degrees', {
         entity_id: params.entity_id,
       });
 
-      if (!services.kgSearchService) {
-        return {
-          success: false,
-          error: 'Search service not available',
-          code: 'SERVICE_UNAVAILABLE',
-        };
-      }
-
-      return await services.kgSearchService.getConnectionDegrees(
-        params.entity_id
-      );
+      return await kgSearchService.getConnectionDegrees(params.entity_id);
     },
   });
 
@@ -279,7 +265,11 @@ function registerNetworkHandlers(
     channel: 'kg:search:getConnectionsByDegree',
     schema: schemas.search.getConnectionsByDegree,
     rateLimit: { maxRequests: 100, windowMs: 60000 },
-    handler: async (params) => {
+    requires: {
+      service: () => services.kgSearchService,
+      error: 'Search service not available',
+    },
+    handler: async (params, _event, _context, kgSearchService) => {
       logger.debug('Getting connections by degree', {
         entity_id: params.entity_id,
         degree: params.degree,
@@ -287,15 +277,7 @@ function registerNetworkHandlers(
         offset: params.offset,
       });
 
-      if (!services.kgSearchService) {
-        return {
-          success: false,
-          error: 'Search service not available',
-          code: 'SERVICE_UNAVAILABLE',
-        };
-      }
-
-      return await services.kgSearchService.getConnectionsByDegree(
+      return await kgSearchService.getConnectionsByDegree(
         params.entity_id,
         params.degree,
         { limit: params.limit, offset: params.offset }
@@ -308,7 +290,11 @@ function registerNetworkHandlers(
     channel: 'kg:search:findAllPaths',
     schema: schemas.search.findAllPaths,
     rateLimit: { maxRequests: 50, windowMs: 60000 },
-    handler: async (params) => {
+    requires: {
+      service: () => services.kgSearchService,
+      error: 'Search service not available',
+    },
+    handler: async (params, _event, _context, kgSearchService) => {
       logger.debug('Finding all paths between entities', {
         from_entity_id: params.from_entity_id,
         to_entity_id: params.to_entity_id,
@@ -316,15 +302,7 @@ function registerNetworkHandlers(
         max_paths: params.max_paths,
       });
 
-      if (!services.kgSearchService) {
-        return {
-          success: false,
-          error: 'Search service not available',
-          code: 'SERVICE_UNAVAILABLE',
-        };
-      }
-
-      return await services.kgSearchService.findAllPaths(
+      return await kgSearchService.findAllPaths(
         params.from_entity_id,
         params.to_entity_id,
         params.max_depth,

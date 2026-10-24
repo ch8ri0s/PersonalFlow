@@ -12,13 +12,14 @@ import { createRequestContext } from '../../utils/requestContext';
 import { UserSessionManager } from '../../utils/userSessionManager';
 import {
   bindServiceRequirement,
+  type Requirements,
   type RequiringHandler,
-  type ServiceRequirement,
 } from './serviceRequirement';
 
 export {
   allServices,
   bindServiceRequirement,
+  type Requirements,
   type ServiceRequirement,
 } from './serviceRequirement';
 
@@ -40,14 +41,18 @@ export interface RateLimitConfig {
   windowMs: number;
 }
 
-export interface IPCHandlerConfig<TParams, TResult, TService = never> {
+export interface IPCHandlerConfig<
+  TParams,
+  TResult,
+  TReq extends Requirements = never,
+> {
   channel: string;
   schema?: z.ZodSchema<TParams>;
   requireAuth?: boolean;
   rateLimit?: RateLimitConfig;
   /** Service(s) the handler needs; see `ServiceRequirement`. */
-  requires?: ServiceRequirement<TService>;
-  handler: RequiringHandler<TParams, TResult, TService>;
+  requires?: TReq;
+  handler: RequiringHandler<TParams, TResult, TReq>;
 }
 
 interface RateLimitEntry {
@@ -90,8 +95,8 @@ export class IPCHandlerFactory {
    * Register a type-safe IPC handler with automatic error handling
    */
   // eslint-disable-next-line max-lines-per-function -- Handler registration requires comprehensive error handling and validation
-  register<TParams, TResult, TService = never>(
-    config: IPCHandlerConfig<TParams, TResult, TService>
+  register<TParams, TResult, const TReq extends Requirements = never>(
+    config: IPCHandlerConfig<TParams, TResult, TReq>
   ): void {
     const { channel, schema, requireAuth, rateLimit } = config;
     const handler = bindServiceRequirement(config);

@@ -257,6 +257,11 @@ export function registerAiProviderHandlers(
   factory: IPCHandlerFactory,
   services: AiProviderHandlerServices
 ): void {
+  const requiresSettingsService = {
+    service: () => services.kgSettingsService,
+    error: 'Settings service not available',
+  };
+
   const requiresSecureConfigService = {
     service: () => getSecureConfigService(services),
     error: 'Database not available',
@@ -592,25 +597,22 @@ export function registerAiProviderHandlers(
     channel: 'ai:redownloadLocalModel',
     schema: noParamsSchema,
     rateLimit: { maxRequests: 3, windowMs: 60000 },
-    handler: async () => {
-      if (!services.kgSettingsService) {
-        return {
-          success: false,
-          error: 'Settings service not available',
-          code: 'SERVICE_UNAVAILABLE' as const,
-        };
-      }
-      if (!services.aiProviderManager) {
-        return {
-          success: false,
-          error: 'AI provider manager not available',
-          code: 'SERVICE_UNAVAILABLE' as const,
-        };
-      }
-
+    requires: [
+      requiresSettingsService,
+      {
+        service: () => services.aiProviderManager,
+        error: 'AI provider manager not available',
+      },
+    ],
+    handler: async (
+      _params,
+      _event,
+      _context,
+      [kgSettingsService, aiProviderManager]
+    ) => {
       // Clear deletion flag up-front so concurrent reads see the expected state.
       // If the download fails later we restore it.
-      await services.kgSettingsService.setSetting({
+      await kgSettingsService.setSetting({
         key: 'ai.localModelDeleted',
         value: 'false',
         category: 'ai',
@@ -626,7 +628,7 @@ export function registerAiProviderHandlers(
       try {
         logger.info('Local model download started');
         broadcast({ status: 'initiate' });
-        const result = await services.aiProviderManager.downloadLocalTextModel(
+        const result = await aiProviderManager.downloadLocalTextModel(
           (event: unknown) => broadcast(event)
         );
         broadcast({ status: 'ready', modelId: result.modelId });
@@ -637,7 +639,7 @@ export function registerAiProviderHandlers(
         };
       } catch (error) {
         // Restore deletion flag on failure so the UI reflects reality
-        await services.kgSettingsService.setSetting({
+        await kgSettingsService.setSetting({
           key: 'ai.localModelDeleted',
           value: 'true',
           category: 'ai',
@@ -659,10 +661,7 @@ export function registerAiProviderHandlers(
     channel: 'ai:resetUsage',
     schema: noParamsSchema,
     rateLimit: { maxRequests: 10, windowMs: 60000 },
-    requires: {
-      service: () => services.kgSettingsService,
-      error: 'Settings service not available',
-    },
+    requires: requiresSettingsService,
     handler: async (_params, _event, _context, kgSettingsService) => {
       const usageKeys = [
         'ai.usage.anthropic.promptTokens',

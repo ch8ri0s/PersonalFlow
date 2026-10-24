@@ -15,11 +15,14 @@ import { IPCHandlerFactory } from '../../ipcHandlerFactory';
 import { logger } from '../../../../utils/logger';
 import { schemas } from '../../../validation/schemas';
 import type { BulkImportHandlerServices } from '../bulk-import-services.types';
+import { bulkImportRequirements } from './bulkImportHelpers';
 
 export function registerBulkImportSessionHandlers(
   factory: IPCHandlerFactory,
   services: BulkImportHandlerServices
 ): void {
+  const requirements = bulkImportRequirements(services);
+
   /**
    * T141: Get import history
    */
@@ -27,10 +30,7 @@ export function registerBulkImportSessionHandlers(
     channel: 'bulk-import:get-history',
     schema: schemas.bulkImport.getHistory,
     rateLimit: { maxRequests: 20, windowMs: 60000 },
-    requires: {
-      service: () => services.bulkImportService,
-      error: 'Bulk Import service not available',
-    },
+    requires: requirements.bulkImport,
     handler: async (params, _event, _context, bulkImportService) => {
       const result = await bulkImportService.getImportHistory(params);
 
@@ -49,10 +49,7 @@ export function registerBulkImportSessionHandlers(
     channel: 'bulk-import:get-session',
     schema: schemas.bulkImport.getSession,
     rateLimit: { maxRequests: 20, windowMs: 60000 },
-    requires: {
-      service: () => services.entityService,
-      error: 'Entity service not available',
-    },
+    requires: requirements.entity,
     handler: async (params, _event, _context, entityService) => {
       const result = await entityService.getEntity(params.session_id);
 

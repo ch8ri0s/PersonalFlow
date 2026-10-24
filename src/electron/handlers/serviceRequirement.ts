@@ -14,8 +14,11 @@ import type { RequestContext } from '../../types/RequestContext';
  * invocation (services can be wired late or built lazily), and a falsy value
  * short-circuits with `{ success: false, error, code: 'SERVICE_UNAVAILABLE' }`
  * before the handler runs. Otherwise the handler receives the resolved value,
- * typed non-null, as its fourth argument. Use `allServices({ a, b })` when the
- * handler needs several services behind one message.
+ * typed non-null, as its fourth argument.
+ *
+ * Several services: `allServices({ a, b })` behind one message, or an ordered
+ * array of requirements when each has its own message — checked in order, the
+ * first missing one answers, and the handler receives a tuple.
  */
 export interface ServiceRequirement<TService> {
   service: () => TService | null | undefined;
@@ -23,12 +26,24 @@ export interface ServiceRequirement<TService> {
   error: string;
 }
 
+/** What `requires` accepts: one requirement or an ordered list. */
+export type Requirements =
+  ServiceRequirement<unknown> | readonly ServiceRequirement<unknown>[];
+
+type ResolvedOne<R> =
+  R extends ServiceRequirement<infer S> ? NonNullable<S> : never;
+
+/** The handler's fourth argument for a given `requires` value. */
+export type Resolved<R> = R extends readonly unknown[]
+  ? { -readonly [K in keyof R]: ResolvedOne<R[K]> }
+  : ResolvedOne<R>;
+
 /** A registered handler; `service` is the resolved `requires` value. */
-export type RequiringHandler<TParams, TResult, TService> = (
+export type RequiringHandler<TParams, TResult, TReq> = (
   params: TParams,
   event: IpcMainInvokeEvent,
   context: RequestContext,
-  service: NonNullable<TService>
+  service: Resolved<TReq>
 ) => Promise<ServiceResult<TResult>>;
 
 type BoundHandler<TParams, TResult> = (
@@ -54,29 +69,32 @@ export function allServices<T extends Record<string, unknown>>(
  * handler the factory invokes. Exported so handler unit tests that capture
  * configs through a mock factory run the same guard as production.
  */
-export function bindServiceRequirement<TParams, TResult, TService>(config: {
-  requires?: ServiceRequirement<TService>;
-  handler: RequiringHandler<TParams, TResult, TService>;
+export function bindServiceRequirement<TParams, TResult, TReq>(config: {
+  requires?: TReq;
+  handler: RequiringHandler<TParams, TResult, TReq>;
 }): BoundHandler<TParams, TResult> {
   const { requires, handler } = config;
   if (!requires) {
     return (params, event, context) =>
-      handler(
-        params,
-        event,
-        context,
-        undefined as unknown as NonNullable<TService>
-      );
+      handler(params, event, context, undefined as unknown as Resolved<TReq>);
   }
+  const list = (
+    Array.isArray(requires) ? requires : [requires]
+  ) as readonly ServiceRequirement<unknown>[];
   return async (params, event, context) => {
-    const service = requires.service();
-    if (!service) {
-      return {
-        success: false,
-        error: requires.error,
-        code: 'SERVICE_UNAVAILABLE' as const,
-      };
+    const resolved: unknown[] = [];
+    for (const requirement of list) {
+      const service = requirement.service();
+      if (!service) {
+        return {
+          success: false,
+          error: requirement.error,
+          code: 'SERVICE_UNAVAILABLE' as const,
+        };
+      }
+      resolved.push(service);
     }
-    return handler(params, event, context, service);
+    const service = Array.isArray(requires) ? resolved : resolved[0];
+    return handler(params, event, context, service as Resolved<TReq>);
   };
 }

@@ -166,3 +166,48 @@ describe('bindServiceRequirement', () => {
     expect(handler).not.toHaveBeenCalled();
   });
 });
+
+describe('requires as an ordered list', () => {
+  const first = { name: 'first' };
+  const second = { name: 'second' };
+
+  it('answers with the first missing requirement, in order', async () => {
+    const handler = vi.fn();
+    const bound = bindServiceRequirement({
+      requires: [
+        { service: () => first, error: 'First not available' },
+        { service: () => null, error: 'Second not available' },
+        { service: () => null, error: 'Third not available' },
+      ],
+      handler,
+    });
+
+    expect(await bound({}, event, {} as any)).toEqual({
+      success: false,
+      error: 'Second not available',
+      code: 'SERVICE_UNAVAILABLE',
+    });
+    expect(handler).not.toHaveBeenCalled();
+  });
+
+  it('hands the handler a tuple of resolved services', async () => {
+    const factory = makeFactory();
+    vi.mocked(ipcMain.handle).mockClear();
+    factory.register({
+      channel: CHANNEL,
+      requires: [
+        { service: () => first, error: 'First not available' },
+        { service: () => second, error: 'Second not available' },
+      ],
+      handler: async (_p, _e, _c, [a, b]) => ({
+        success: true,
+        data: `${a.name}+${b.name}`,
+      }),
+    });
+
+    expect(await invokeRegistered({})).toMatchObject({
+      success: true,
+      data: 'first+second',
+    });
+  });
+});

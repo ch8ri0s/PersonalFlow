@@ -21,12 +21,20 @@ import {
   applyColumnMappings,
   assertPathWithinHome,
   parseCsvFromSession,
+  bulkImportRequirements,
 } from './bulkImportHelpers';
 
 export function registerBulkImportValidationHandlers(
   factory: IPCHandlerFactory,
   services: BulkImportHandlerServices
 ): void {
+  const requirements = bulkImportRequirements(services);
+
+  const requiresValidationService = {
+    service: () => services.validationService,
+    error: 'Validation service not available',
+  };
+
   /**
    * T070: Validate CSV data
    */
@@ -34,45 +42,24 @@ export function registerBulkImportValidationHandlers(
     channel: 'bulk-import:validate',
     schema: schemas.bulkImport.validate,
     rateLimit: { maxRequests: 5, windowMs: 60000 },
-    handler: async (params) => {
+    requires: [
+      requiresValidationService,
+      requirements.bulkImport,
+      requirements.csvParser,
+      requirements.entity,
+    ],
+    handler: async (
+      params,
+      _event,
+      _context,
+      [validationService, bulkImportService]
+    ) => {
       logger.debug('[bulk-import:validate] Request received', {
         session_id: params.session_id,
         has_mappings: !!params.mappings,
         mapping_count: params.mappings.length,
         check_duplicates: params.check_duplicates,
       });
-
-      if (!services.validationService) {
-        return {
-          success: false,
-          error: 'Validation service not available',
-          code: 'SERVICE_UNAVAILABLE' as const,
-        };
-      }
-
-      if (!services.bulkImportService) {
-        return {
-          success: false,
-          error: 'Bulk Import service not available',
-          code: 'SERVICE_UNAVAILABLE' as const,
-        };
-      }
-
-      if (!services.csvParserService) {
-        return {
-          success: false,
-          error: 'CSV Parser service not available',
-          code: 'SERVICE_UNAVAILABLE' as const,
-        };
-      }
-
-      if (!services.entityService) {
-        return {
-          success: false,
-          error: 'Entity service not available',
-          code: 'SERVICE_UNAVAILABLE' as const,
-        };
-      }
 
       // 1. Load session + re-parse full CSV (helper accepts a fallback
       //    filename because validate uses it only as a parser hint).
@@ -84,7 +71,7 @@ export function registerBulkImportValidationHandlers(
       const transformedData = applyColumnMappings(rows, params.mappings);
 
       // 3. Validate all transformed contacts
-      const result = await services.validationService.validateBatchContacts(
+      const result = await validationService.validateBatchContacts(
         transformedData,
         {
           check_duplicates: params.check_duplicates ?? true,
@@ -97,7 +84,7 @@ export function registerBulkImportValidationHandlers(
 
       // 4. Save validation result
       result.data.session_id = params.session_id;
-      await services.bulkImportService.saveValidationResult(
+      await bulkImportService.saveValidationResult(
         params.session_id,
         result.data
       );
@@ -116,10 +103,7 @@ export function registerBulkImportValidationHandlers(
     channel: 'bulk-import:generate-error-report',
     schema: schemas.bulkImport.generateErrorReport,
     rateLimit: { maxRequests: 20, windowMs: 60000 },
-    requires: {
-      service: () => services.validationService,
-      error: 'Validation service not available',
-    },
+    requires: requiresValidationService,
     handler: async (params, _event, _context, validationService) => {
       logger.debug('[bulk-import:generate-error-report] Generating report', {
         error_count: params.validation_result.errors?.length || 0,

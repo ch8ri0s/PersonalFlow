@@ -15,11 +15,19 @@ import { IPCHandlerFactory } from '../../ipcHandlerFactory';
 import { logger } from '../../../../utils/logger';
 import { schemas } from '../../../validation/schemas';
 import type { BulkImportHandlerServices } from '../bulk-import-services.types';
+import { bulkImportRequirements } from './bulkImportHelpers';
 
 export function registerBulkImportMappingHandlers(
   factory: IPCHandlerFactory,
   services: BulkImportHandlerServices
 ): void {
+  const requirements = bulkImportRequirements(services);
+
+  const requiresColumnMappingService = {
+    service: () => services.columnMappingService,
+    error: 'Column Mapping service not available',
+  };
+
   /**
    * T047: Auto-detect column mappings
    */
@@ -27,10 +35,7 @@ export function registerBulkImportMappingHandlers(
     channel: 'bulk-import:auto-detect-mappings',
     schema: schemas.bulkImport.autoDetectMappings,
     rateLimit: { maxRequests: 20, windowMs: 60000 },
-    requires: {
-      service: () => services.columnMappingService,
-      error: 'Column Mapping service not available',
-    },
+    requires: requiresColumnMappingService,
     handler: async (params, _event, _context, columnMappingService) => {
       logger.debug(
         '[bulk-import:auto-detect-mappings] Auto-detecting mappings',
@@ -58,30 +63,20 @@ export function registerBulkImportMappingHandlers(
     channel: 'bulk-import:configure-mapping',
     schema: schemas.bulkImport.configureMapping,
     rateLimit: { maxRequests: 20, windowMs: 60000 },
-    handler: async (params) => {
+    requires: [requirements.bulkImport, requiresColumnMappingService],
+    handler: async (
+      params,
+      _event,
+      _context,
+      [bulkImportService, columnMappingService]
+    ) => {
       logger.debug('[bulk-import:configure-mapping] Saving mappings', {
         session_id: params.session_id,
         mapping_count: params.mappings.length,
       });
 
-      if (!services.bulkImportService) {
-        return {
-          success: false,
-          error: 'Bulk Import service not available',
-          code: 'SERVICE_UNAVAILABLE' as const,
-        };
-      }
-
-      if (!services.columnMappingService) {
-        return {
-          success: false,
-          error: 'Column Mapping service not available',
-          code: 'SERVICE_UNAVAILABLE' as const,
-        };
-      }
-
       // Validate mappings
-      const validationResult = services.columnMappingService.validateMappings(
+      const validationResult = columnMappingService.validateMappings(
         params.mappings
       );
 
@@ -96,7 +91,7 @@ export function registerBulkImportMappingHandlers(
       }
 
       // Save mappings
-      const saveResult = await services.bulkImportService.saveColumnMappings(
+      const saveResult = await bulkImportService.saveColumnMappings(
         params.session_id,
         params.mappings
       );

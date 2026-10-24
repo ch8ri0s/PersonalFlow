@@ -269,7 +269,7 @@ export function registerUpdateContact(
           );
         }
 
-        const contact = result.data.contact as Entity;
+        const contact = result.data.contact;
         if (scalars.company !== undefined) {
           const companyError = await applyCompanyChange(
             services,

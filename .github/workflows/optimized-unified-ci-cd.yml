@@ -51,7 +51,7 @@ jobs:
   # --- Change detection ---
   preflight:
     name: Preflight
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(vars.PF_LINUX_RUNS_ON || '["self-hosted","pf-linux"]') }}
     timeout-minutes: 3
     outputs:
       should_run_tests: ${{ steps.decide.outputs.should_run_tests }}
@@ -167,7 +167,7 @@ jobs:
   # --- Typecheck + lint + security (Linux, cheap) ---
   quality:
     name: Quality
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(vars.PF_LINUX_RUNS_ON || '["self-hosted","pf-linux"]') }}
     needs: preflight
     if: needs.preflight.outputs.should_security_scan == 'true'
     timeout-minutes: 10
@@ -212,7 +212,7 @@ jobs:
   # divergences live in scripts/sprint-status-exceptions.json, each with a reason.
   sprint-status:
     name: Sprint-status consistency
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(vars.PF_LINUX_RUNS_ON || '["self-hosted","pf-linux"]') }}
     if: github.event_name == 'pull_request'
     timeout-minutes: 5
     steps:
@@ -225,7 +225,7 @@ jobs:
   # --- Unit tests (Linux — no macOS needed for Node.js tests) ---
   tests:
     name: Tests
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(vars.PF_LINUX_RUNS_ON || '["self-hosted","pf-linux"]') }}
     needs: [preflight, quality]
     if: always() && needs.preflight.outputs.should_run_tests == 'true' && (needs.quality.result == 'success' || needs.quality.result == 'skipped')
     timeout-minutes: 15
@@ -263,7 +263,7 @@ jobs:
   # outcome. SonarCloud stays on Automatic Analysis.
   coverage-gate:
     name: New-code coverage gate
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(vars.PF_LINUX_RUNS_ON || '["self-hosted","pf-linux"]') }}
     needs: [preflight, quality]
     if: always() && github.event_name == 'pull_request' && needs.preflight.outputs.should_run_tests == 'true' && (needs.quality.result == 'success' || needs.quality.result == 'skipped')
     timeout-minutes: 25
@@ -350,7 +350,7 @@ jobs:
   # were wrong?". Failures BLOCK the PR when MUTATION_ENFORCE=1.
   mutation-gate:
     name: Mutation gate
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(vars.PF_LINUX_RUNS_ON || '["self-hosted","pf-linux"]') }}
     needs: [preflight, quality]
     if: always() && github.event_name == 'pull_request' && needs.preflight.outputs.should_run_tests == 'true' && (needs.quality.result == 'success' || needs.quality.result == 'skipped')
     timeout-minutes: 30
@@ -381,7 +381,7 @@ jobs:
   # not the full-suite cost. Failures BLOCK the PR (promoted from observe).
   integration-related:
     name: Integration (related)
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(vars.PF_LINUX_RUNS_ON || '["self-hosted","pf-linux"]') }}
     needs: [preflight, quality]
     if: always() && github.event_name == 'pull_request' && needs.preflight.outputs.should_run_tests == 'true' && (needs.quality.result == 'success' || needs.quality.result == 'skipped')
     timeout-minutes: 15
@@ -426,13 +426,13 @@ jobs:
           NODE_OPTIONS: '--max-old-space-size=8192'
 
   # --- Build validation (no Windows on push/PR) ---
-  # Linux on pull_request, macOS for a release or a manual dispatch. Nothing
-  # here is platform-specific (build:electron + the bundle checks), and a
-  # hosted macOS minute bills 10x a Linux one. Release packaging still runs
-  # on macOS in the `release` job.
+  # Self-hosted macOS (PF_MACOS_RUNS_ON). Fork PRs never reach the persistent
+  # self-hosted runner: they run on hosted ubuntu-latest, which bills 1x
+  # where hosted macOS bills 10x. Nothing here is platform-specific
+  # (build:electron + the bundle checks).
   build:
     name: Build
-    runs-on: ${{ github.event_name == 'pull_request' && 'ubuntu-latest' || 'macos-latest' }}
+    runs-on: ${{ github.event.pull_request.head.repo.fork && 'ubuntu-latest' || fromJSON(vars.PF_MACOS_RUNS_ON || '["self-hosted","pf-macos"]') }}
     needs: [preflight, quality]
     if: always() && needs.preflight.outputs.should_build == 'true' && (needs.quality.result == 'success' || needs.quality.result == 'skipped')
     timeout-minutes: 15
@@ -475,13 +475,11 @@ jobs:
   # instead — 3 shards ≈ wall-clock ÷ 3. The `e2e` aggregator job below
   # keeps the single "E2E" status check name stable for branch protection.
   #
-  # Linux (under xvfb) on pull_request, macOS for a release or a manual
-  # dispatch: hosted macOS bills 10x, and these jobs were ~94% of a PR run's
-  # billed minutes. darwin-only specs (Apple Contacts, Meta-key shortcuts)
-  # are covered by the nightly e2e-macos job and by every release.
+  # Same runner split as `build`: self-hosted macOS, fork PRs on hosted
+  # ubuntu-latest under xvfb. The steps branch on runner.os so either works.
   e2e-shards:
     name: E2E Shard
-    runs-on: ${{ github.event_name == 'pull_request' && 'ubuntu-latest' || 'macos-latest' }}
+    runs-on: ${{ github.event.pull_request.head.repo.fork && 'ubuntu-latest' || fromJSON(vars.PF_MACOS_RUNS_ON || '["self-hosted","pf-macos"]') }}
     needs: [preflight, quality]
     if: always() && needs.preflight.outputs.should_run_e2e == 'true' && (needs.quality.result == 'success' || needs.quality.result == 'skipped')
     timeout-minutes: 25
@@ -533,7 +531,7 @@ jobs:
       # @slow specs (live-network, e.g. the auto-update pipeline against the
       # real release feed) are excluded from the PR gate — external-service
       # flakiness must not block merges. They run in the nightly workflow's
-      # e2e-macos job instead.
+      # e2e-slow job instead.
       - name: Run e2e (electron project, shard ${{ matrix.shard }}/3)
         run: |
           node scripts/native-cache-manager.cjs ensure electron
@@ -568,8 +566,7 @@ jobs:
   # switch is ever needed.
   e2e-extension:
     name: E2E Extension
-    # Same platform split as e2e-shards above.
-    runs-on: ${{ github.event_name == 'pull_request' && 'ubuntu-latest' || 'macos-latest' }}
+    runs-on: ${{ github.event.pull_request.head.repo.fork && 'ubuntu-latest' || fromJSON(vars.PF_MACOS_RUNS_ON || '["self-hosted","pf-macos"]') }}
     needs: [preflight, quality]
     if: always() && needs.preflight.outputs.should_run_e2e == 'true' && (needs.quality.result == 'success' || needs.quality.result == 'skipped')
     timeout-minutes: 20
@@ -632,7 +629,7 @@ jobs:
   # depending on one check name.
   e2e:
     name: E2E
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(vars.PF_LINUX_RUNS_ON || '["self-hosted","pf-linux"]') }}
     needs: [e2e-shards, e2e-extension]
     if: always()
     timeout-minutes: 2
@@ -652,7 +649,7 @@ jobs:
   # --- Release (only on published release) ---
   release:
     name: Release ${{ matrix.platform }}
-    runs-on: ${{ matrix.os }}
+    runs-on: ${{ matrix.platform == 'macOS' && fromJSON(vars.PF_MACOS_RUNS_ON || '["self-hosted","pf-macos"]') || matrix.os }}
     needs: [preflight, tests, build, e2e]
     # Runs on a published release (the real thing), or on a manual dispatch
     # with platform_build set — the dispatch path packages WITHOUT publishing
@@ -843,7 +840,7 @@ jobs:
   # platform matrix so a macOS/Windows timeout cannot block the upload.
   release-extension:
     name: Release Extension ZIP
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(vars.PF_LINUX_RUNS_ON || '["self-hosted","pf-linux"]') }}
     needs: release
     if: always() && github.event_name == 'release' && needs.release.result != 'skipped'
     timeout-minutes: 5
@@ -872,7 +869,7 @@ jobs:
   # All event inputs flow through env: vars — no direct interpolation in run scripts.
   release-notes:
     name: Release Notes
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(vars.PF_LINUX_RUNS_ON || '["self-hosted","pf-linux"]') }}
     needs: release
     # Run even when release job was cancelled (e.g. macOS hit timeout after
     # all artifacts had already uploaded), but skip if release never started.
@@ -990,7 +987,7 @@ jobs:
   # becomes visible, not after.
   release-promote:
     name: Promote release
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(vars.PF_LINUX_RUNS_ON || '["self-hosted","pf-linux"]') }}
     needs: [release, release-notes]
     if: always() && github.event_name == 'release' && needs.release.result == 'success'
     timeout-minutes: 5

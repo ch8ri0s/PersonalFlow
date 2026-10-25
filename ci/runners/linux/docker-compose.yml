@@ -1,0 +1,49 @@
+# PersonalFLOW Linux runners — see README.md in this directory.
+#
+#   cp .env.example .env   # then fill in GH_RUNNER_PAT (never commit .env)
+#   docker compose up -d --build
+#
+# Each replica is an ephemeral runner: it registers, runs one job, exits, and
+# `restart: unless-stopped` brings it back as a newly registered runner.
+# The container's writable layer (incl. the work dir) survives a restart —
+# actions/checkout cleans the repo dir each job; `docker compose up -d
+# --force-recreate` gives every replica a pristine filesystem.
+#
+# Registration uses the PAT (ACCESS_TOKEN) because a one-hour registration
+# token cannot re-register after the first restart.
+#
+# The PAT never reaches a job: UNSET_CONFIG_VARS strips it (and the other
+# config vars) from the environment before the runner starts, and
+# RUN_AS_ROOT=false runs jobs as the unprivileged `runner` user, which cannot
+# read the root entrypoint's /proc/<pid>/environ. no-new-privileges also
+# disables sudo inside the container, so that user cannot escalate.
+#
+# The Docker socket is deliberately NOT mounted: a job must never be able to
+# control the host's Docker daemon (Hermes/gbrain or anything else).
+name: pf-runners
+
+services:
+  runner:
+    build: .
+    image: personalflow/gh-runner-linux:local
+    restart: unless-stopped
+    deploy:
+      replicas: ${PF_RUNNER_REPLICAS:-4}
+      resources:
+        limits:
+          cpus: '${PF_RUNNER_CPUS:-3}'
+          memory: ${PF_RUNNER_MEMORY:-8g}
+    environment:
+      REPO_URL: https://github.com/${GH_REPOSITORY:-ch8ri0s/PersonalFlow}
+      RUNNER_SCOPE: repo
+      ACCESS_TOKEN: ${GH_RUNNER_PAT:?set GH_RUNNER_PAT in .env}
+      RUNNER_NAME_PREFIX: ${PF_RUNNER_NAME_PREFIX:-pf-linux}
+      RANDOM_RUNNER_SUFFIX: 'true'
+      LABELS: ${PF_RUNNER_LABELS:-pf-linux}
+      EPHEMERAL: 'true'
+      DISABLE_AUTO_UPDATE: 'true'
+      RUNNER_WORKDIR: /tmp/runner/work
+      RUN_AS_ROOT: 'false'
+      UNSET_CONFIG_VARS: 'true'
+    security_opt:
+      - no-new-privileges:true

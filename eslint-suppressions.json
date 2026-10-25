@@ -222,6 +222,11 @@
       "count": 1
     }
   },
+  "src/renderer/src/components/ContactEnhancement/components/LinkedInSearchTab.tsx": {
+    "complexity": {
+      "count": 1
+    }
+  },
   "src/renderer/src/components/ContactEnhancement/components/PortalSuggestedTab.tsx": {
     "unicorn/prefer-string-replace-all": {
       "count": 1
@@ -229,6 +234,11 @@
   },
   "src/renderer/src/components/ContactEnhancement/components/RelationshipItem.tsx": {
     "unicorn/prefer-string-replace-all": {
+      "count": 1
+    }
+  },
+  "src/renderer/src/components/ContactEnhancement/components/SidebarContent.tsx": {
+    "complexity": {
       "count": 1
     }
   },
@@ -240,6 +250,11 @@
   "src/renderer/src/components/ContactEnhancement/components/SuggestionHeader.tsx": {
     "unicorn/prefer-string-replace-all": {
       "count": 2
+    }
+  },
+  "src/renderer/src/components/ContactEnhancement/hooks/useLinkedInSearch.ts": {
+    "max-lines-per-function": {
+      "count": 1
     }
   },
   "src/renderer/src/components/ContactEnhancement/hooks/usePortalDarkMode.ts": {
@@ -255,10 +270,35 @@
   "src/renderer/src/components/ContactEnrichment/EnrichmentHistoryPanel.tsx": {
     "@typescript-eslint/prefer-optional-chain": {
       "count": 2
+    },
+    "max-lines-per-function": {
+      "count": 1
     }
   },
   "src/renderer/src/components/ContactIntelligence/ContactEnhancementPanel.tsx": {
+    "complexity": {
+      "count": 1
+    },
+    "max-lines-per-function": {
+      "count": 1
+    },
     "sonarjs/cognitive-complexity": {
+      "count": 1
+    }
+  },
+  "src/renderer/src/components/ContactIntelligence/ContactIntelligencePanel.tsx": {
+    "complexity": {
+      "count": 1
+    },
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/renderer/src/components/ContactIntelligence/DuplicateContactsPanel.tsx": {
+    "complexity": {
+      "count": 1
+    },
+    "max-lines-per-function": {
       "count": 1
     }
   },
@@ -270,6 +310,19 @@
   "src/renderer/src/components/ContactIntelligence/ProfileDataPanel.tsx": {
     "@typescript-eslint/no-redundant-type-constituents": {
       "count": 1
+    },
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/renderer/src/components/ContactIntelligence/ProfileGapsPanel.tsx": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/renderer/src/components/ContactIntelligence/components/GmailConnectionStatus.tsx": {
+    "complexity": {
+      "count": 1
     }
   },
   "src/renderer/src/components/ContactIntelligence/components/GmailPanelAlerts.tsx": {
@@ -277,7 +330,18 @@
       "count": 1
     }
   },
+  "src/renderer/src/components/ContactIntelligence/components/LinkedInProfileSection.tsx": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
   "src/renderer/src/components/ContactIntelligence/hooks/useBulkAdd.ts": {
+    "complexity": {
+      "count": 1
+    },
+    "max-lines-per-function": {
+      "count": 1
+    },
     "sonarjs/cognitive-complexity": {
       "count": 1
     }
@@ -287,13 +351,31 @@
       "count": 1
     }
   },
+  "src/renderer/src/components/ContactIntelligence/hooks/useContactIntelligenceAnalytics.ts": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
   "src/renderer/src/components/ContactIntelligence/hooks/useContactNameParsing.ts": {
+    "max-lines-per-function": {
+      "count": 1
+    },
     "unicorn/prefer-string-replace-all": {
       "count": 7
     }
   },
+  "src/renderer/src/components/ContactIntelligence/hooks/useDuplicateDetection.ts": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
   "src/renderer/src/components/ContactIntelligence/hooks/useGmailStatus.ts": {
     "@typescript-eslint/prefer-optional-chain": {
+      "count": 1
+    }
+  },
+  "src/renderer/src/components/ContactIntelligence/hooks/useGmailSuggestions.ts": {
+    "max-lines-per-function": {
       "count": 1
     }
   },
@@ -310,8 +392,52 @@
       "count": 1
     }
   },
+  "src/renderer/src/components/ContactMethods/ContactMethodsList.tsx": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/renderer/src/components/ContactTable/BulkActionsToolbar.tsx": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/renderer/src/components/ContactTable/BulkAddTagsDialog.tsx": {
+    "complexity": {
+      "count": 1
+    },
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/renderer/src/components/ContactTable/VirtualizedContactTable.tsx": {
+    "max-lines": {
+      "count": 1
+    },
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
   "src/renderer/src/components/ContactTable/hooks/useBulkExportDownload.ts": {
     "unicorn/prefer-string-replace-all": {
+      "count": 1
+    }
+  },
+  "src/renderer/src/components/ContactTable/hooks/useContactTableActions.ts": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/renderer/src/components/ContactTable/useContactTableColumns.tsx": {
+    "max-lines": {
+      "count": 1
+    },
+    "max-lines-per-function": {
+      "count": 2
+    }
+  },
+  "src/renderer/src/components/ContactsModal.tsx": {
+    "max-lines-per-function": {
       "count": 1
     }
   },
@@ -321,16 +447,71 @@
     }
   },
   "src/renderer/src/components/Drawer/ContextualDrawer.tsx": {
+    "complexity": {
+      "count": 1
+    },
+    "max-lines-per-function": {
+      "count": 1
+    },
     "sonarjs/cognitive-complexity": {
+      "count": 1
+    }
+  },
+  "src/renderer/src/components/DuplicateManagement/BatchSessionSummary.tsx": {
+    "max-lines-per-function": {
       "count": 1
     }
   },
   "src/renderer/src/components/DuplicateManagement/DuplicateWarningModal.tsx": {
     "@typescript-eslint/prefer-optional-chain": {
       "count": 1
+    },
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/renderer/src/components/DuplicateManagement/ManualMergeDialog.tsx": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/renderer/src/components/DuplicateManagement/MergePreviewPanel.tsx": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/renderer/src/components/DuplicateManagement/MergeReviewPanel.tsx": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/renderer/src/components/DuplicateManagement/NWayMergePreview.tsx": {
+    "complexity": {
+      "count": 1
+    },
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/renderer/src/components/DuplicateManagement/NWayMergeView.tsx": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/renderer/src/components/DuplicateManagement/components/DuplicateListControls.tsx": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/renderer/src/components/DuplicateManagement/components/EntityCard.tsx": {
+    "complexity": {
+      "count": 1
     }
   },
   "src/renderer/src/components/DuplicateManagement/components/FieldComparisonRow.tsx": {
+    "complexity": {
+      "count": 1
+    },
     "sonarjs/cognitive-complexity": {
       "count": 1
     },
@@ -341,8 +522,47 @@
       "count": 4
     }
   },
+  "src/renderer/src/components/DuplicateManagement/hooks/useMergeFieldSelection.ts": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/renderer/src/components/DuplicateManagement/hooks/useMergeReviewState.ts": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/renderer/src/components/FeedbackWidget.tsx": {
+    "complexity": {
+      "count": 1
+    }
+  },
   "src/renderer/src/components/RelationshipGraph/EntityDetailsModal.tsx": {
+    "max-lines-per-function": {
+      "count": 1
+    },
     "unicorn/prefer-string-replace-all": {
+      "count": 1
+    }
+  },
+  "src/renderer/src/components/RelationshipGraph/GraphControls.tsx": {
+    "complexity": {
+      "count": 1
+    },
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/renderer/src/components/RelationshipGraph/GraphHiddenCountChip.tsx": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/renderer/src/components/RelationshipGraph/KnowledgeGraphView.tsx": {
+    "complexity": {
+      "count": 1
+    },
+    "max-lines-per-function": {
       "count": 1
     }
   },
@@ -352,7 +572,18 @@
     }
   },
   "src/renderer/src/components/RelationshipGraph/SigmaGraphCanvas.tsx": {
+    "max-lines": {
+      "count": 1
+    },
+    "max-lines-per-function": {
+      "count": 1
+    },
     "sonarjs/cognitive-complexity": {
+      "count": 1
+    }
+  },
+  "src/renderer/src/components/RelationshipGraph/sigmaReducers.ts": {
+    "complexity": {
       "count": 1
     }
   },
@@ -362,7 +593,62 @@
     }
   },
   "src/renderer/src/components/ServiceStatusDebug.tsx": {
+    "complexity": {
+      "count": 1
+    },
+    "max-lines-per-function": {
+      "count": 1
+    },
     "sonarjs/cognitive-complexity": {
+      "count": 1
+    }
+  },
+  "src/renderer/src/components/SidePanel/ContactDetailsSidebar.tsx": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/renderer/src/components/UpdateNotification.tsx": {
+    "complexity": {
+      "count": 1
+    },
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/renderer/src/components/contact/StreamlinedCompanyDialog.tsx": {
+    "complexity": {
+      "count": 1
+    },
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/renderer/src/components/contact/StreamlinedContactAdvanced.tsx": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/renderer/src/components/contact/StreamlinedMergeDialog.tsx": {
+    "max-lines": {
+      "count": 1
+    },
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/renderer/src/components/debug/tabs/DeduplicationTab.tsx": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/renderer/src/components/debug/tabs/FormDataTab.tsx": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/renderer/src/components/debug/tabs/WorkflowTab.tsx": {
+    "complexity": {
       "count": 1
     }
   },
@@ -371,16 +657,123 @@
       "count": 1
     }
   },
+  "src/renderer/src/components/settings/panels/AIProvidersPanel.sections.tsx": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/renderer/src/components/settings/panels/AIProvidersPanel.tsx": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
   "src/renderer/src/components/settings/panels/AISettingsPanel.tsx": {
     "@typescript-eslint/prefer-optional-chain": {
+      "count": 1
+    },
+    "max-lines-per-function": {
       "count": 1
     },
     "sonarjs/cognitive-complexity": {
       "count": 1
     }
   },
+  "src/renderer/src/components/settings/panels/AppleContactsSyncPanel.tsx": {
+    "complexity": {
+      "count": 1
+    },
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/renderer/src/components/settings/panels/AppleContactsWelcomeModal.tsx": {
+    "complexity": {
+      "count": 1
+    },
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/renderer/src/components/settings/panels/ConflictResolutionDialog.tsx": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/renderer/src/components/settings/panels/DataStoragePanel.tsx": {
+    "complexity": {
+      "count": 1
+    },
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/renderer/src/components/settings/panels/GeneralSettingsPanel.tsx": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
   "src/renderer/src/components/settings/panels/HardwareProfileCard.tsx": {
     "sonarjs/cognitive-complexity": {
+      "count": 1
+    }
+  },
+  "src/renderer/src/components/settings/panels/IntegrationCard.tsx": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/renderer/src/components/settings/panels/IntegrationDetailDialog.tsx": {
+    "complexity": {
+      "count": 1
+    },
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/renderer/src/components/settings/panels/IntegrationsPanel.tsx": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/renderer/src/components/settings/panels/LinkedInCaptureConsentRow.tsx": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/renderer/src/components/settings/panels/LinkedInDmaCard.tsx": {
+    "complexity": {
+      "count": 1
+    },
+    "max-lines": {
+      "count": 1
+    },
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/renderer/src/components/settings/panels/MCPSettingsSection.tsx": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/renderer/src/components/settings/panels/ProviderCard.tsx": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/renderer/src/components/settings/panels/hooks/useAppleSync.ts": {
+    "complexity": {
+      "count": 1
+    },
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/renderer/src/components/settings/panels/useAIProvidersPanel.ts": {
+    "complexity": {
+      "count": 1
+    },
+    "max-lines-per-function": {
       "count": 1
     }
   },
@@ -390,16 +783,47 @@
     }
   },
   "src/renderer/src/hooks/activity/useActivityCenter.ts": {
+    "complexity": {
+      "count": 1
+    },
+    "max-lines-per-function": {
+      "count": 1
+    },
+    "max-nested-callbacks": {
+      "count": 1
+    },
     "sonarjs/cognitive-complexity": {
       "count": 2
+    }
+  },
+  "src/renderer/src/hooks/ai/useSuggestions.ts": {
+    "max-lines-per-function": {
+      "count": 1
     }
   },
   "src/renderer/src/hooks/app/useConnectors.ts": {
     "@typescript-eslint/prefer-optional-chain": {
       "count": 3
+    },
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/renderer/src/hooks/app/useIntegrationStatus.ts": {
+    "max-lines-per-function": {
+      "count": 1
     }
   },
   "src/renderer/src/hooks/app/useSettings.ts": {
+    "complexity": {
+      "count": 1
+    },
+    "max-lines-per-function": {
+      "count": 1
+    },
+    "max-nested-callbacks": {
+      "count": 2
+    },
     "sonarjs/cognitive-complexity": {
       "count": 1
     }
@@ -412,23 +836,112 @@
       "count": 1
     }
   },
+  "src/renderer/src/hooks/app/useUserProfile.ts": {
+    "complexity": {
+      "count": 1
+    },
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/renderer/src/hooks/domain/useAllPaths.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/renderer/src/hooks/domain/useCompanyIntelligence.ts": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/renderer/src/hooks/domain/useConnectionDegrees.ts": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/renderer/src/hooks/domain/useContactBulkOperations.ts": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/renderer/src/hooks/domain/useContactDelete.ts": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
   "src/renderer/src/hooks/domain/useContactDetail.ts": {
+    "complexity": {
+      "count": 1
+    },
+    "max-lines-per-function": {
+      "count": 1
+    },
     "sonarjs/cognitive-complexity": {
       "count": 1
     }
   },
   "src/renderer/src/hooks/domain/useContactForm.ts": {
+    "max-lines-per-function": {
+      "count": 1
+    },
     "sonarjs/cognitive-complexity": {
+      "count": 1
+    }
+  },
+  "src/renderer/src/hooks/domain/useDuplicateDetection.ts": {
+    "complexity": {
+      "count": 2
+    },
+    "max-lines-per-function": {
       "count": 1
     }
   },
   "src/renderer/src/hooks/domain/useExpandCollapseGraph.helpers.ts": {
+    "max-lines": {
+      "count": 1
+    },
     "sonarjs/cognitive-complexity": {
       "count": 1
     }
   },
+  "src/renderer/src/hooks/domain/useExpandCollapseGraph.ts": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/renderer/src/hooks/domain/useNavigationHistory.ts": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/renderer/src/hooks/domain/useSavedPaths.ts": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/renderer/src/hooks/domain/useStreamlinedContactForm.ts": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
   "src/renderer/src/hooks/domain/useStreamlinedWorkflow.ts": {
+    "max-lines-per-function": {
+      "count": 1
+    },
     "sonarjs/cognitive-complexity": {
+      "count": 1
+    }
+  },
+  "src/renderer/src/hooks/domain/useTagRecommendations.ts": {
+    "complexity": {
+      "count": 1
+    },
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/renderer/src/hooks/integrations/useDataSourceSuggestions.ts": {
+    "complexity": {
       "count": 1
     }
   },
@@ -443,6 +956,9 @@
     }
   },
   "src/renderer/src/hooks/shared/useEntityInlineEdit.ts": {
+    "max-lines-per-function": {
+      "count": 1
+    },
     "unicorn/prefer-string-replace-all": {
       "count": 8
     }
@@ -457,9 +973,87 @@
       "count": 1
     }
   },
+  "src/renderer/src/pages/BookmarkDetail.tsx": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
   "src/renderer/src/pages/Companies.tsx": {
     "@typescript-eslint/prefer-optional-chain": {
       "count": 1
+    },
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/renderer/src/pages/ContactDetail.tsx": {
+    "complexity": {
+      "count": 1
+    },
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/renderer/src/pages/Duplicates.tsx": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/renderer/src/pages/ErrorBoundaryTest.tsx": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/renderer/src/pages/ImportContacts.tsx": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/renderer/src/pages/Welcome.tsx": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/renderer/src/pages/contacts/index.tsx": {
+    "complexity": {
+      "count": 1
+    },
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/renderer/src/pages/contacts/useContactsLogic.ts": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/renderer/src/pages/onboarding/GmailOnboarding.tsx": {
+    "complexity": {
+      "count": 1
+    },
+    "max-lines": {
+      "count": 1
+    },
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/renderer/src/pages/onboarding/LinkedInOnboarding.tsx": {
+    "complexity": {
+      "count": 1
+    },
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/renderer/src/pages/onboarding/ManualOnboarding.tsx": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/renderer/src/pages/settings/useSettingsLogic.ts": {
+    "max-lines-per-function": {
+      "count": 2
     }
   },
   "src/renderer/src/services/domain/utils.ts": {
@@ -472,8 +1066,18 @@
       "count": 3
     }
   },
+  "src/renderer/src/stores/contactFormStore.ts": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
   "src/renderer/src/ui/TableShared.tsx": {
     "@typescript-eslint/prefer-optional-chain": {
+      "count": 1
+    }
+  },
+  "src/renderer/src/ui/VirtualizedDataTable/index.tsx": {
+    "complexity": {
       "count": 1
     }
   },
@@ -722,6 +1326,9 @@
   "src/services/kg/crud/EntityCreateService.ts": {
     "@typescript-eslint/prefer-readonly": {
       "count": 2
+    },
+    "complexity": {
+      "count": 1
     }
   },
   "src/services/kg/crud/EntityLifecycleService.ts": {
@@ -1050,6 +1657,9 @@
   },
   "src/services/kg/workflows/deduplication/DedupeKeyService.ts": {
     "@typescript-eslint/prefer-optional-chain": {
+      "count": 1
+    },
+    "max-lines": {
       "count": 1
     }
   },

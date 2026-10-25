@@ -18,7 +18,7 @@ env:
 jobs:
   full-tests:
     name: Full Test Suite + Coverage
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(vars.PF_LINUX_RUNS_ON || '["self-hosted","pf-linux"]') }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v5
@@ -48,7 +48,7 @@ jobs:
 
   performance:
     name: Performance Benchmarks
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(vars.PF_LINUX_RUNS_ON || '["self-hosted","pf-linux"]') }}
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v5
@@ -65,43 +65,16 @@ jobs:
           CI: true
           NODE_ENV: test
 
-  # Skip the macOS job on a scheduled run when nothing landed since the last
-  # one: a full macOS e2e pass is ~35 billed minutes x10 on hosted runners.
-  # A manual dispatch always runs.
-  changes:
-    name: Changed since last nightly
-    runs-on: ubuntu-latest
-    timeout-minutes: 2
-    outputs:
-      fresh: ${{ steps.check.outputs.fresh }}
-    steps:
-      - uses: actions/checkout@v5
-      - id: check
-        run: |
-          AGE=$(( $(date +%s) - $(git log -1 --format=%ct) ))
-          if [ "$GITHUB_EVENT_NAME" != "schedule" ] || [ "$AGE" -lt 93600 ]; then
-            echo "fresh=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "fresh=false" >> "$GITHUB_OUTPUT"
-            echo "Last commit is $((AGE / 3600))h old, skipping macOS e2e"
-          fi
-
-  # macOS e2e. The PR gate runs the electron + extension suites on Linux, so
-  # this is where darwin-only behaviour (Apple Contacts card, Meta-key
-  # shortcuts, mac window chrome) is exercised between releases. A release
-  # or manual CI/CD dispatch also runs the full suite on macOS.
-  #
-  # It also runs the @slow live-network specs (e.g. the auto-update pipeline
-  # against the real ch8ri0s/personalflow-releases feed), which the PR gate
-  # excludes because external-service flakiness must not block merges.
-  # Mirrors the PR pipeline's e2e-shards setup (electron-ABI node_modules
-  # cache, .native-cache, Playwright browser cache).
-  e2e-macos:
-    name: E2E macOS (full + live-network)
-    runs-on: macos-latest
-    needs: changes
-    if: needs.changes.outputs.fresh == 'true'
-    timeout-minutes: 60
+  # @slow e2e specs — live-network tests (e.g. the auto-update pipeline
+  # against the real ch8ri0s/personalflow-releases feed) excluded from the
+  # PR gate's shards (`--grep-invert "@visual|@slow"`) because external-
+  # service flakiness must not block merges. Nightly is their only CI home.
+  # Mirrors the PR pipeline's e2e-shards setup (macOS, electron-ABI
+  # node_modules cache, .native-cache, Playwright browser cache).
+  e2e-slow:
+    name: E2E Slow (live-network)
+    runs-on: ${{ fromJSON(vars.PF_MACOS_RUNS_ON || '["self-hosted","pf-macos"]') }}
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -128,24 +101,17 @@ jobs:
           key: ${{ runner.os }}-native-cache-${{ hashFiles('package-lock.json') }}
       - run: npx --no-install playwright install chromium
       - run: npx --no-install electron-vite build
-      - run: node scripts/native-cache-manager.cjs ensure electron
-      - name: Run PR-gate e2e suite on macOS (excluding @visual and @slow)
-        run: npx --no-install playwright test --project=electron --grep-invert "@visual|@slow"
-        env:
-          CI: true
-          NODE_ENV: test
-      # Separate step so a flaky live-network spec is told apart from a real
-      # macOS regression, and runs even when the step above failed.
       - name: Run @slow e2e specs (still excluding @visual)
-        if: success() || failure()
-        run: npx --no-install playwright test --project=electron --grep @slow --grep-invert @visual
+        run: |
+          node scripts/native-cache-manager.cjs ensure electron
+          npx --no-install playwright test --project=electron --grep @slow --grep-invert @visual
         env:
           CI: true
           NODE_ENV: test
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
-          name: e2e-macos-results
+          name: e2e-slow-results
           path: |
             tests/e2e-results/
             playwright-report/
@@ -159,7 +125,7 @@ jobs:
   # Thresholds (high/low/break) live in stryker.config.json.
   mutation:
     name: Mutation Testing (core scope)
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(vars.PF_LINUX_RUNS_ON || '["self-hosted","pf-linux"]') }}
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v5

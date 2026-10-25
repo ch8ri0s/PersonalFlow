@@ -82,7 +82,7 @@
     },
     {
       "kind": "missing-story-file",
-      "key": "69-9-manage-ai-agent-access-from-one-settings-panel",
+      "keys": ["69-9-manage-ai-agent-access-from-one-settings-panel"],
       "reason": "Shipped by PR #965 (commit 87fc4b862) without a story file. Its review-fix commit 91f66a557, which carries spec-69-9-ai-agent-access-review-fixes.md plus the fixes it describes, was pushed just before the merge and never reached dev (not an ancestor; its new files are absent). Delete this entry once that commit is recovered and the row has an artifact."
     }
   ]

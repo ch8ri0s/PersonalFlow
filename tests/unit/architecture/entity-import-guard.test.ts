@@ -3,11 +3,12 @@ import { describe, it, expect } from 'vitest';
 import { ESLint } from 'eslint';
 
 describe('Architecture: Entity import guard (ESLint)', () => {
-  // ESLint cold-start can exceed the default 5s timeout on CI runners
-  // (config resolution + plugin loading). 30s gives generous headroom.
+  // ESLint cold-start (config resolution, plugin loading, typed program build)
+  // timed out at 30s on a loaded CI runner during the full suite; match the
+  // 120s the other ESLint guard tests use.
   it(
     'ESLint blocks `import { Entity }` from IEntityRepository',
-    { timeout: 30_000 },
+    { timeout: 120_000 },
     async () => {
       // Use the ESLint Node API directly instead of spawning `npx eslint` —
       // avoids the PATH-resolution security concern (Sonar S4036) of invoking

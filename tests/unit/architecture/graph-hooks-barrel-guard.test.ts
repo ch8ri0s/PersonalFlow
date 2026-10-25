@@ -111,7 +111,7 @@ describe('Architecture: graph hooks barrel guard (ESLint)', () => {
       typeOnly: '.',
     },
     {
-      filePath: 'src/renderer/src/hooks/useAsync.ts',
+      filePath: 'src/renderer/src/hooks/useUnifiedData.ts',
       banned: ['./domain', '.', './domain/index', './index', './domain/'],
       allowed: './domain/useGraphSeed',
       typeOnly: './domain',

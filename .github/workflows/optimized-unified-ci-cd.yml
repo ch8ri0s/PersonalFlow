@@ -51,7 +51,7 @@ jobs:
   # --- Change detection ---
   preflight:
     name: Preflight
-    runs-on: ${{ fromJSON(vars.PF_LINUX_RUNS_ON || '["self-hosted","pf-linux"]') }}
+    runs-on: ${{ github.event.pull_request.head.repo.fork && 'ubuntu-latest' || fromJSON(vars.PF_LINUX_RUNS_ON || '["self-hosted","pf-linux"]') }}
     timeout-minutes: 3
     outputs:
       should_run_tests: ${{ steps.decide.outputs.should_run_tests }}
@@ -167,7 +167,7 @@ jobs:
   # --- Typecheck + lint + security (Linux, cheap) ---
   quality:
     name: Quality
-    runs-on: ${{ fromJSON(vars.PF_LINUX_RUNS_ON || '["self-hosted","pf-linux"]') }}
+    runs-on: ${{ github.event.pull_request.head.repo.fork && 'ubuntu-latest' || fromJSON(vars.PF_LINUX_RUNS_ON || '["self-hosted","pf-linux"]') }}
     needs: preflight
     if: needs.preflight.outputs.should_security_scan == 'true'
     timeout-minutes: 10
@@ -212,7 +212,7 @@ jobs:
   # divergences live in scripts/sprint-status-exceptions.json, each with a reason.
   sprint-status:
     name: Sprint-status consistency
-    runs-on: ${{ fromJSON(vars.PF_LINUX_RUNS_ON || '["self-hosted","pf-linux"]') }}
+    runs-on: ${{ github.event.pull_request.head.repo.fork && 'ubuntu-latest' || fromJSON(vars.PF_LINUX_RUNS_ON || '["self-hosted","pf-linux"]') }}
     if: github.event_name == 'pull_request'
     timeout-minutes: 5
     steps:
@@ -225,7 +225,7 @@ jobs:
   # --- Unit tests (Linux — no macOS needed for Node.js tests) ---
   tests:
     name: Tests
-    runs-on: ${{ fromJSON(vars.PF_LINUX_RUNS_ON || '["self-hosted","pf-linux"]') }}
+    runs-on: ${{ github.event.pull_request.head.repo.fork && 'ubuntu-latest' || fromJSON(vars.PF_LINUX_RUNS_ON || '["self-hosted","pf-linux"]') }}
     needs: [preflight, quality]
     if: always() && needs.preflight.outputs.should_run_tests == 'true' && (needs.quality.result == 'success' || needs.quality.result == 'skipped')
     # The full unit suite takes ~11 min on a 2-core hosted ubuntu runner
@@ -266,7 +266,7 @@ jobs:
   # outcome. SonarCloud stays on Automatic Analysis.
   coverage-gate:
     name: New-code coverage gate
-    runs-on: ${{ fromJSON(vars.PF_LINUX_RUNS_ON || '["self-hosted","pf-linux"]') }}
+    runs-on: ${{ github.event.pull_request.head.repo.fork && 'ubuntu-latest' || fromJSON(vars.PF_LINUX_RUNS_ON || '["self-hosted","pf-linux"]') }}
     needs: [preflight, quality]
     if: always() && github.event_name == 'pull_request' && needs.preflight.outputs.should_run_tests == 'true' && (needs.quality.result == 'success' || needs.quality.result == 'skipped')
     # The fast path takes ~2 min. The full-suite fallback runs the ~11 min
@@ -356,7 +356,7 @@ jobs:
   # were wrong?". Failures BLOCK the PR when MUTATION_ENFORCE=1.
   mutation-gate:
     name: Mutation gate
-    runs-on: ${{ fromJSON(vars.PF_LINUX_RUNS_ON || '["self-hosted","pf-linux"]') }}
+    runs-on: ${{ github.event.pull_request.head.repo.fork && 'ubuntu-latest' || fromJSON(vars.PF_LINUX_RUNS_ON || '["self-hosted","pf-linux"]') }}
     needs: [preflight, quality]
     if: always() && github.event_name == 'pull_request' && needs.preflight.outputs.should_run_tests == 'true' && (needs.quality.result == 'success' || needs.quality.result == 'skipped')
     timeout-minutes: 30
@@ -387,7 +387,7 @@ jobs:
   # not the full-suite cost. Failures BLOCK the PR (promoted from observe).
   integration-related:
     name: Integration (related)
-    runs-on: ${{ fromJSON(vars.PF_LINUX_RUNS_ON || '["self-hosted","pf-linux"]') }}
+    runs-on: ${{ github.event.pull_request.head.repo.fork && 'ubuntu-latest' || fromJSON(vars.PF_LINUX_RUNS_ON || '["self-hosted","pf-linux"]') }}
     needs: [preflight, quality]
     if: always() && github.event_name == 'pull_request' && needs.preflight.outputs.should_run_tests == 'true' && (needs.quality.result == 'success' || needs.quality.result == 'skipped')
     timeout-minutes: 15
@@ -672,7 +672,7 @@ jobs:
   # depending on one check name.
   e2e:
     name: E2E
-    runs-on: ${{ fromJSON(vars.PF_LINUX_RUNS_ON || '["self-hosted","pf-linux"]') }}
+    runs-on: ${{ github.event.pull_request.head.repo.fork && 'ubuntu-latest' || fromJSON(vars.PF_LINUX_RUNS_ON || '["self-hosted","pf-linux"]') }}
     needs: [preflight, build, e2e-shards, e2e-extension]
     if: always()
     timeout-minutes: 2

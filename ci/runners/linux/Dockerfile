@@ -17,14 +17,14 @@ FROM myoung34/github-runner:ubuntu-noble
 RUN apt-get update \
   && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
     build-essential \
-    python3 \
-    python3-setuptools \
-    pkg-config \
+    ca-certificates \
     git \
     jq \
+    pkg-config \
+    python3 \
+    python3-setuptools \
     ripgrep \
     unzip \
-    zip \
     xz-utils \
-    ca-certificates \
+    zip \
   && rm -rf /var/lib/apt/lists/*

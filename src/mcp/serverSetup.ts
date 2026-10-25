@@ -60,7 +60,8 @@ async function loadPlugins(
     }
 
     try {
-      await plugin.initialize(services);
+      // Sequential on purpose: registration order is the tool order.
+      await plugin.initialize(services); // NOSONAR S9382
       plugin.register(server, gate);
       loaded.push(plugin);
     } catch (err) {

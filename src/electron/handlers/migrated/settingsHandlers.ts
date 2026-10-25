@@ -150,26 +150,28 @@ async function writeSettingWithConsentAudit<R extends ServiceResultLike>(
     .map((pending, index) => ({ ...pending, index }))
     .filter((pending) => isMcpConsentKey(pending.key));
 
-  const previous = new Map<number, boolean | null>();
-  for (const pending of consentWrites) {
-    previous.set(
-      pending.index,
-      await readEnforcedConsent(services, pending.key, userId)
-    );
-  }
+  const previous = new Map<number, boolean | null>(
+    await Promise.all(
+      consentWrites.map(
+        async (pending) =>
+          [
+            pending.index,
+            await readEnforcedConsent(services, pending.key, userId),
+          ] as const
+      )
+    )
+  );
 
   const result = await write();
   const audits = new Map<string, ConsentAuditOutcome>();
   if (!result) return { result, audits };
 
-  for (const pending of consentWrites) {
-    const didPersist = persisted
-      ? persisted(result, pending.index)
-      : result.success;
-    if (!didPersist) continue;
-    audits.set(
-      pending.key,
-      await recordConsentChange({
+  const persistedWrites = consentWrites.filter((pending) =>
+    persisted ? persisted(result, pending.index) : result.success
+  );
+  const outcomes = await Promise.all(
+    persistedWrites.map((pending) =>
+      recordConsentChange({
         key: pending.key,
         previous: previous.get(pending.index) ?? null,
         next: coerceMcpConsentValue(
@@ -177,8 +179,9 @@ async function writeSettingWithConsentAudit<R extends ServiceResultLike>(
           mcpConsentDefault(pending.key)
         ),
       })
-    );
-  }
+    )
+  );
+  persistedWrites.forEach((pending, i) => audits.set(pending.key, outcomes[i]));
   return { result, audits };
 }
 

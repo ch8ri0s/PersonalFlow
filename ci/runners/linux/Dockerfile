@@ -5,8 +5,10 @@
 # takes exactly one job and exits — compose restarts it as a fresh runner.
 #
 # Added here: the toolchain that `npm run rebuild:node` (better-sqlite3 via
-# node-gyp) needs. No Linux job runs Electron/Playwright — all E2E runs on the
-# macOS runner — so no xvfb or browser deps are installed.
+# node-gyp) needs, plus ripgrep for Preflight's legacy-markers scan
+# (scripts/check-legacy-markers.cjs shells out to `rg`). No Linux job runs
+# Electron/Playwright — all E2E runs on the macOS runner — so no xvfb or
+# browser deps are installed.
 #
 # Node itself is NOT baked in: every job calls actions/setup-node with
 # NODE_VERSION, exactly as on GitHub-hosted runners.
@@ -20,6 +22,7 @@ RUN apt-get update \
     pkg-config \
     git \
     jq \
+    ripgrep \
     unzip \
     zip \
     xz-utils \

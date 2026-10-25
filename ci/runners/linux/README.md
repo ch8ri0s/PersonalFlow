@@ -36,7 +36,8 @@ the VPS.
 
 `Dockerfile` = `myoung34/github-runner:ubuntu-noble` (actions/runner, git, gh,
 jq, curl) + `build-essential`, `python3`, `pkg-config` for `npm run
-rebuild:node` (better-sqlite3 via node-gyp). Node is installed per job by
+rebuild:node` (better-sqlite3 via node-gyp), and `ripgrep` for Preflight's
+legacy-markers scan. Node is installed per job by
 `actions/setup-node`, as on hosted runners. No xvfb / Playwright deps: no
 Linux job launches Electron or a browser — all E2E is on the macOS runner.
 

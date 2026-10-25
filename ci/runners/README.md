@@ -108,6 +108,21 @@ guard. Jobs that only a release can start (`release`, `release-extension`,
 `release-notes`, `release-promote`) are exempt, and the test checks that their
 `if:` still requires `github.event_name == 'release'`.
 
+**`issue_comment` needs a lookup.** An `@claude` comment on a PR arrives as
+`issue_comment`, whose payload has no `pull_request` object, so the guard above
+would evaluate to self-hosted even on a fork PR. `claude.yml` therefore runs a
+`pr-origin` job first. It reads the PR's head repository through the API, with
+no checkout, and the `claude` job routes on its output:
+
+```yaml
+runs-on: ${{ needs.pr-origin.outputs.fork != 'false' && 'ubuntu-latest' || fromJSON(vars.PF_LINUX_RUNS_ON || '["self-hosted","pf-linux"]') }}
+```
+
+The `!= 'false'` check fails closed. An empty output, a failed lookup or a
+deleted fork all route to the hosted runner. The test rejects the event-payload
+guard in any workflow triggered by `issue_comment`, and it accepts the
+`needs.<job>.outputs.fork` guard only when that resolver job runs no actions.
+
 **The guard is defence in depth, not the boundary.** For `pull_request` events
 GitHub reads the workflow file from the PR's merge commit, so a fork PR can
 edit `runs-on` in its own copy of the workflow. What actually keeps fork code

@@ -28,11 +28,18 @@ const PR_EVENTS = new Set([
   'pull_request_target',
   'pull_request_review',
   'pull_request_review_comment',
+  // An issue_comment on a PR can check out that PR's head, but its payload has
+  // no pull_request object — so it needs the looked-up guard below.
+  'issue_comment',
 ]);
 
 const SELF_HOSTED = /self-hosted|pf-linux|pf-macos/;
-const FORK_GUARD =
+/** Reads the fork flag from the event payload — empty on issue_comment. */
+const EVENT_FORK_GUARD =
   /^\$\{\{\s*github\.event\.pull_request\.head\.repo\.fork\s*&&\s*'(ubuntu|macos)-latest'\s*\|\|/;
+/** Reads the fork flag from a resolver job that looked the PR up; fails closed. */
+const RESOLVED_FORK_GUARD =
+  /^\$\{\{\s*needs\.([\w-]+)\.outputs\.fork\s*!=\s*'false'\s*&&\s*'(ubuntu|macos)-latest'\s*\|\|/;
 
 /** `workflow:job` → why no pull_request-family event can start it. */
 const RELEASE_ONLY_JOBS: Record<string, string> = {
@@ -49,6 +56,8 @@ const RELEASE_ONLY_JOBS: Record<string, string> = {
 interface Job {
   'runs-on'?: unknown;
   if?: unknown;
+  needs?: string | string[];
+  steps?: Array<{ uses?: string }>;
 }
 
 interface Workflow {
@@ -77,12 +86,33 @@ export function findUnguardedJobs(
   exempt: Record<string, string> = RELEASE_ONLY_JOBS
 ): string[] {
   const workflow = load(source) as Workflow;
-  if (!triggerNames(workflow).some((t) => PR_EVENTS.has(t))) return [];
+  const triggers = triggerNames(workflow);
+  if (!triggers.some((t) => PR_EVENTS.has(t))) return [];
+  const jobs = workflow.jobs ?? {};
+  const eventGuardSuffices = !triggers.includes('issue_comment');
 
-  return Object.entries(workflow.jobs ?? {})
+  // A resolver job may stay self-hosted only while it runs no actions at all
+  // (no checkout): it reads the API and emits `fork`.
+  const resolvers = new Set<string>();
+  for (const job of Object.values(jobs)) {
+    const resolver = RESOLVED_FORK_GUARD.exec(runsOnText(job).trim())?.[1];
+    const needs = [job.needs ?? []].flat();
+    const steps = jobs[resolver ?? '']?.steps ?? [];
+    if (resolver && needs.includes(resolver) && steps.every((st) => !st.uses))
+      resolvers.add(resolver);
+  }
+
+  const isGuarded = (runsOn: string): boolean => {
+    if (eventGuardSuffices && EVENT_FORK_GUARD.test(runsOn)) return true;
+    const resolver = RESOLVED_FORK_GUARD.exec(runsOn)?.[1];
+    return resolver !== undefined && resolvers.has(resolver);
+  };
+
+  return Object.entries(jobs)
     .filter(([name, job]) => {
       const runsOn = runsOnText(job).trim();
-      if (!SELF_HOSTED.test(runsOn) || FORK_GUARD.test(runsOn)) return false;
+      if (!SELF_HOSTED.test(runsOn) || isGuarded(runsOn)) return false;
+      if (resolvers.has(name)) return false;
       return !(`${file}:${name}` in exempt);
     })
     .map(([name]) => `${file}:${name}`);
@@ -103,7 +133,7 @@ describe('fork PR runner CI gate', () => {
     );
     expect(
       offenders,
-      "add `github.event.pull_request.head.repo.fork && 'ubuntu-latest' ||` to these runs-on"
+      "add `github.event.pull_request.head.repo.fork && 'ubuntu-latest' ||` (or a resolver-job guard for issue_comment) to these runs-on"
     ).toEqual([]);
   });
 
@@ -139,6 +169,44 @@ jobs:
       'fixture.yml:unguarded',
       'fixture.yml:literal',
     ]);
+  });
+
+  it('rejects the event-payload guard on issue_comment workflows', () => {
+    const fixture = `
+on:
+  issue_comment:
+jobs:
+  claude:
+    runs-on: \${{ github.event.pull_request.head.repo.fork && 'ubuntu-latest' || fromJSON(vars.PF_LINUX_RUNS_ON || '["self-hosted","pf-linux"]') }}
+`;
+    expect(findUnguardedJobs('fixture.yml', fixture, {})).toEqual([
+      'fixture.yml:claude',
+    ]);
+  });
+
+  it('accepts a resolved guard only from a checkout-free resolver job', () => {
+    const resolved = (resolverSteps: string) => `
+on:
+  issue_comment:
+jobs:
+  pr-origin:
+    runs-on: [self-hosted, pf-linux]
+    steps:
+${resolverSteps}
+  claude:
+    needs: pr-origin
+    runs-on: \${{ needs.pr-origin.outputs.fork != 'false' && 'ubuntu-latest' || fromJSON(vars.PF_LINUX_RUNS_ON || '["self-hosted","pf-linux"]') }}
+`;
+    expect(
+      findUnguardedJobs('ok.yml', resolved('      - run: echo fork=true'), {})
+    ).toEqual([]);
+    expect(
+      findUnguardedJobs(
+        'bad.yml',
+        resolved('      - uses: actions/checkout@v5'),
+        {}
+      )
+    ).toEqual(['bad.yml:pr-origin', 'bad.yml:claude']);
   });
 
   it('ignores workflows no pull_request-family event can start', () => {

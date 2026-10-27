@@ -10,9 +10,21 @@
  * - `data-state` is `selectNavRailState` verbatim; nothing maps it. Rail
  *   content toggles its labels through it (`group/sidebar`).
  * - Only the frame sets a width: `--shell-rail-width` on the rail,
- *   `--shell-pinned-width` otherwise. `sidebar-bg`, a 1px right
- *   `sidebar-border` (an overlay strip, no layout width), rounded bottom
- *   corners, no shadow.
+ *   `--shell-pinned-width` in `hover-expanded` and `pinned` (Story 87.6).
+ *   The push transition animates that width alone (180ms ease-out, instant
+ *   under `prefers-reduced-motion`); the content column beside it is
+ *   `flex-1 min-w-0`, so it reflows — there is no overlay at any width.
+ *   `sidebar-bg`, a 1px right `sidebar-border` (an overlay strip, no layout
+ *   width), rounded bottom corners. Only `hover-expanded` is elevated (the
+ *   flyout shadow and a 10px right radius), from the end of the opening
+ *   transition to the start of the closing one.
+ * - `data-sidebar-transitioning` mirrors the slice's `transitioning`, which
+ *   the controller commits from the root's own width transition.
+ * - Pointer and focus (Story 87.6): the `<aside>` and the left-edge hot-zone
+ *   call the pointer intents; one `focusin` / `focusout` pair calls
+ *   `focusEntered` / `focusLeft` (`useSidebarIntents`). Timers, guards and
+ *   commits belong to `useNavRailController`, which `AppShell` mounts with
+ *   the same root ref (`rootRef`).
  * - The rail content's loading placeholder and error fallback fill `<nav>`,
  *   so a failure there leaves the brand mark and footer Settings in place.
  * - Graph mode (until Story 87.10): the frame renders `children` alone; the
@@ -25,17 +37,38 @@
  *   handler on the root, acting only on `[data-rail-item]` targets.
  */
 import React, { useRef } from 'react';
+import type { RefObject } from 'react';
 import { useTranslation } from '../../hooks';
 import { useShellContext } from '../../hooks/ui/useShellContext';
 import {
   useUIStore,
   selectNavRailState,
+  selectSidebarTransitioning,
   selectViewMode,
 } from '../../stores/uiStore';
+import type { NavRailState } from '../../stores/uiStore';
 import { BrandLockup, BrandMark } from './components';
 import { RailFooter } from './RailFooter';
 import { legacyStateWord } from './RailNavItem';
+import { RailHotZone } from './RailHotZone';
 import { useRailRovingFocus } from './useRailRovingFocus';
+import { useSidebarIntents } from './useSidebarIntents';
+
+const ROOT_CLASS =
+  'group/sidebar relative flex h-full shrink-0 flex-col overflow-x-clip rounded-b-shell-xl bg-shell-sidebar-bg font-shell transition-[width] duration-180 ease-out motion-reduce:transition-none after:pointer-events-none after:absolute after:inset-y-0 after:right-0 after:w-px after:bg-shell-sidebar-border';
+/** DESIGN › Elevation: the flyout only, with its 10px right edge. */
+const ELEVATED_CLASS = 'z-10 rounded-r-shell-lg shadow-shell-flyout';
+
+/** The root's width and elevation classes for a state. */
+export const sidebarRootClass = (
+  state: NavRailState,
+  transitioning: boolean
+): string => {
+  const width =
+    state === 'rail' ? 'w-shell-rail-width' : 'w-shell-pinned-width';
+  const elevated = state === 'hover-expanded' && !transitioning;
+  return `${ROOT_CLASS} ${width}${elevated ? ` ${ELEVATED_CLASS}` : ''}`;
+};
 
 /** The brand slot: the same height in every state, so rows never move. */
 const SidebarBrand: React.FC<{ isRail: boolean }> = ({ isRail }) => (
@@ -55,57 +88,78 @@ const SidebarBrand: React.FC<{ isRail: boolean }> = ({ isRail }) => (
   </div>
 );
 
-export const SidebarFrame: React.FC<{ children: React.ReactNode }> = ({
+interface SidebarFrameProps {
+  children: React.ReactNode;
+  /** The root ref `AppShell` shares with `useNavRailController`. */
+  rootRef?: RefObject<HTMLElement | null>;
+}
+
+export const SidebarFrame: React.FC<SidebarFrameProps> = ({
   children,
+  rootRef: sharedRootRef,
 }) => {
   const { tSidebar } = useTranslation();
   const navRailState = useUIStore(selectNavRailState);
+  const transitioning = useUIStore(selectSidebarTransitioning);
   const isClassic = useUIStore(selectViewMode) === 'classic';
   const isRail = navRailState === 'rail';
   const { activeNavRoute } = useShellContext();
-  const rootRef = useRef<HTMLElement>(null);
+  const ownRootRef = useRef<HTMLElement>(null);
+  const rootRef = sharedRootRef ?? ownRootRef;
   const handleRailKeyDown = useRailRovingFocus(rootRef, activeNavRoute);
+  const { onPointerEnter, onPointerLeave, onFocus, onBlur } =
+    useSidebarIntents(rootRef);
 
   // The 1px right border is an `after:` strip, so it takes no layout width:
-  // rail rows stay exactly 40px (64 − 2 × 12).
+  // rail rows stay exactly 40px (64 − 2 × 12). The hot-zone is a sibling in
+  // the React tree, so moving between it and the aside fires leave / enter.
   return (
-    <aside
-      ref={rootRef}
-      onKeyDown={handleRailKeyDown}
-      data-testid="sidebar"
-      data-state={navRailState}
-      aria-label={tSidebar('region')}
-      className={`group/sidebar relative flex h-full shrink-0 flex-col rounded-b-shell-xl bg-shell-sidebar-bg font-shell after:pointer-events-none after:absolute after:inset-y-0 after:right-0 after:w-px after:bg-shell-sidebar-border ${
-        isRail ? 'w-shell-rail-width' : 'w-shell-pinned-width'
-      }`}
-    >
-      {isClassic && (
-        // legacy test id — remove in Epic 88
-        <span
-          hidden
-          inert
-          data-testid={`sidebar-${legacyStateWord(navRailState)}`}
-        />
-      )}
-      {isClassic && <SidebarBrand isRail={isRail} />}
-      <nav
-        aria-label={tSidebar('navLandmark')}
-        data-testid="sidebar-nav"
-        className={
-          isClassic
-            ? 'flex min-h-0 shrink flex-col overflow-y-auto px-shell-rail-padding-x py-1.5'
-            : 'flex min-h-0 flex-1 flex-col'
-        }
+    <>
+      <aside
+        ref={rootRef}
+        onKeyDown={handleRailKeyDown}
+        onPointerEnter={onPointerEnter}
+        onPointerLeave={onPointerLeave}
+        onFocus={onFocus}
+        onBlur={onBlur}
+        data-testid="sidebar"
+        data-state={navRailState}
+        data-sidebar-transitioning={transitioning ? '' : undefined}
+        aria-label={tSidebar('region')}
+        className={sidebarRootClass(navRailState, transitioning)}
       >
-        {children}
-      </nav>
-      {isClassic && (
-        <>
-          <div aria-hidden="true" className="flex-1" />
-          <RailFooter navRailState={navRailState} />
-        </>
-      )}
-    </aside>
+        {isClassic && (
+          // legacy test id — remove in Epic 88
+          <span
+            hidden
+            inert
+            data-testid={`sidebar-${legacyStateWord(navRailState)}`}
+          />
+        )}
+        {isClassic && <SidebarBrand isRail={isRail} />}
+        <nav
+          aria-label={tSidebar('navLandmark')}
+          data-testid="sidebar-nav"
+          className={
+            isClassic
+              ? 'flex min-h-0 shrink flex-col overflow-y-auto px-shell-rail-padding-x py-1.5'
+              : 'flex min-h-0 flex-1 flex-col'
+          }
+        >
+          {children}
+        </nav>
+        {isClassic && (
+          <>
+            <div aria-hidden="true" className="flex-1" />
+            <RailFooter navRailState={navRailState} />
+          </>
+        )}
+      </aside>
+      <RailHotZone
+        onPointerEnter={onPointerEnter}
+        onPointerLeave={onPointerLeave}
+      />
+    </>
   );
 };
 

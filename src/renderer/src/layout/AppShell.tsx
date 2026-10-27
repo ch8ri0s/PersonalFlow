@@ -14,7 +14,9 @@
  *
  * The shell only composes; each piece reads its own state, except the theme,
  * which `AppRoutes` passes in so the top bar and Settings share one `useTheme`
- * instance. It owns the shell shortcuts (`useShellShortcuts`, Story 86.4).
+ * instance. It owns the shell shortcuts (`useShellShortcuts`, Story 86.4) and
+ * the sidebar root ref, which it shares with the frame and the one nav-rail
+ * controller (`useNavRailController`, Story 87.6, AD-105).
  * Nothing is set on `<body>`.
  */
 import React, { useLayoutEffect, useRef } from 'react';
@@ -23,6 +25,7 @@ import { useShellShortcuts } from '../hooks/ui/useShellShortcuts';
 import { useUIStore } from '../stores/uiStore';
 import type { ThemeMode } from '../hooks/app/useTheme';
 import { SidebarFrame } from '../components/sidebar/SidebarFrame';
+import { useNavRailController } from '../components/sidebar/useNavRailController';
 import { RailBoundary } from './RailBoundary';
 import { ShellTopBar } from './ShellTopBar';
 import { ShellContent } from './ShellContent';
@@ -43,7 +46,11 @@ export const AppShell: React.FC<AppShellProps> = ({
   const aiChatTriggerRef = useRef<HTMLButtonElement>(null);
   // Story 86.4: the shell's one shortcut listener — ⌘K toggles the palette,
   // ⌘⇧A the AI chat panel, from anywhere.
-  useShellShortcuts();
+  // Story 87.6: one sidebar root ref, shared by the frame (roving focus,
+  // intents) and the controller (timers, guards, transitions).
+  const sidebarRef = useRef<HTMLElement>(null);
+  useShellShortcuts(sidebarRef);
+  useNavRailController(sidebarRef);
   // Story 86.9: `navigateClassic` defers leaving Graph mode (no stale page)
   // only while the shell is on screen.
   const registerShellMount = useUIStore((state) => state.registerShellMount);
@@ -54,6 +61,7 @@ export const AppShell: React.FC<AppShellProps> = ({
       <div className="flex flex-col h-screen w-screen bg-sidebar">
         {/* Inner container — inset on all sides, rounded on all 4 corners */}
         <div
+          data-testid="app-shell"
           className="flex flex-col flex-1 min-h-0 m-1.5 rounded-2xl overflow-hidden"
           style={{
             background: 'var(--gradient-background)',
@@ -71,7 +79,7 @@ export const AppShell: React.FC<AppShellProps> = ({
           <div className="flex flex-1 overflow-hidden min-h-0 gap-1.5">
             {/* The sidebar frame stays across a mode switch; the rail content
                 inside its <nav> swaps (Story 87.3, AD-103). */}
-            <SidebarFrame>
+            <SidebarFrame rootRef={sidebarRef}>
               <RailBoundary />
             </SidebarFrame>
             <ShellContent />

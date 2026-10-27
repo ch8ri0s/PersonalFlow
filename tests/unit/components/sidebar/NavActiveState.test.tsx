@@ -84,7 +84,8 @@ describe.each<NavRailState>(['rail', 'pinned'])('RailNavItem (%s)', (state) => {
     const link = screen.getByTestId('sidebar-nav-link-contacts');
     expect(link).toHaveAccessibleName('contacts');
     expect(within(link).getByText('contacts')).toHaveClass(
-      'group-data-[state=rail]/sidebar:hidden'
+      'group-data-[state=rail]/sidebar:invisible',
+      'group-data-[state=rail]/sidebar:opacity-0'
     );
     expect(link).toHaveClass('h-shell-nav-item-height', 'pl-3');
   });

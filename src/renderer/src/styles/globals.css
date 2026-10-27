@@ -222,6 +222,9 @@
   --shell-overlay-shadow: #000000;
   --shell-brand-mark-from: #F2994A;
   --shell-brand-mark-to: #E07740;
+  /* DESIGN › Elevation: the hover-expanded flyout only (Story 87.6). Pure
+     black at low alpha; palette-invariant, so only light and dark. */
+  --shell-flyout-shadow: 1px 0 3px rgba(0, 0, 0, 0.04), 4px 0 16px rgba(0, 0, 0, 0.04);
 
   /* Shell geometry, radius and type (AD-114, DESIGN › Layout & Spacing,
      Shapes, Typography). Palette- and mode-invariant, so defined once here.
@@ -431,6 +434,7 @@
   --shell-overlay-shadow: #000000;
   --shell-brand-mark-from: #F2994A;
   --shell-brand-mark-to: #E07740;
+  --shell-flyout-shadow: 1px 0 4px rgba(0, 0, 0, 0.3), 6px 0 20px rgba(0, 0, 0, 0.25);
 }
 
 /* ========================================
@@ -1027,6 +1031,7 @@
   --color-shell-brand-mark-to: var(--shell-brand-mark-to);
   /* Brand-mark glow: the palette's from-stop at 35% alpha */
   --shadow-shell-brand-glow: 0 2px 8px color-mix(in srgb, var(--shell-brand-mark-from) 35%, transparent);
+  --shadow-shell-flyout: var(--shell-flyout-shadow);
   --shadow-shell-brand-glow-sm: 0 1px 6px color-mix(in srgb, var(--shell-brand-mark-from) 35%, transparent);
   --radius-shell-sm: var(--shell-radius-sm);
   --radius-shell-md: var(--shell-radius-md);
@@ -1036,6 +1041,7 @@
   /* Shell geometry (AD-114: no shell component hardcodes a width) — `w-shell-rail-width`, `h-shell-nav-item-height`, … */
   --spacing-shell-rail-width: var(--shell-rail-width);
   --spacing-shell-pinned-width: var(--shell-pinned-width);
+  --spacing-shell-edge-hotzone: var(--shell-edge-hotzone);
   --spacing-shell-rail-padding-x: var(--shell-rail-padding-x);
   --spacing-shell-rail-item: var(--shell-rail-item);
   --spacing-shell-nav-item-height: var(--shell-nav-item-height);

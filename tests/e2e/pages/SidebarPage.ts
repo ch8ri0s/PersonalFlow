@@ -4,18 +4,30 @@
  *
  * Story 87.2 (AR18, UX-DR201/202): the sidebar root is always
  * `data-testid="sidebar"` and its state lives only in `data-state`
- * (`rail` | `pinned`; 87.6 adds `hover-expanded`). Nav links are
+ * (`rail` | `hover-expanded` | `pinned`, Story 87.6). Nav links are
  * `sidebar-nav-link-<route>` in every state. Never target a state-specific
  * id — `tests/unit/architecture/e2e-legacy-sidebar-id-guard.test.ts` fails on
  * the old ones.
  *
  * The e2e window is 1200px, which resolves to `rail` with nothing stored:
  * anything that needs labels calls `pin()` first.
+ *
+ * Story 87.6: a pointer resting 150ms on the rail hover-expands it (and it
+ * collapses 300ms after the pointer leaves), and the width animates for
+ * 180ms. `pin()` / `unpin()` therefore wait for the state and for the width
+ * to settle; `hover-expanded` counts as not pinned.
  */
 import { Page, Locator, expect } from '@playwright/test';
 
-/** The sidebar root's `data-state` values (87.6 adds `hover-expanded`). */
-export type SidebarState = 'rail' | 'pinned';
+/** The sidebar root's `data-state` values. */
+export type SidebarState = 'rail' | 'hover-expanded' | 'pinned';
+
+/** The settled width of each state (DESIGN rail-width / pinned-width). */
+export const SIDEBAR_WIDTH: Record<SidebarState, number> = {
+  rail: 64,
+  'hover-expanded': 264,
+  pinned: 264,
+};
 
 /** The sidebar root, in Classic and Graph mode alike. */
 export const SIDEBAR_ROOT = '[data-testid="sidebar"]';
@@ -35,6 +47,11 @@ export class SidebarPage {
   /** The sidebar root while it shows labels (pinned). */
   get expanded(): Locator {
     return this.page.locator(`${SIDEBAR_ROOT}[data-state="pinned"]`);
+  }
+
+  /** The sidebar root while hover-expanded (labels, elevated). */
+  get hoverExpanded(): Locator {
+    return this.page.locator(`${SIDEBAR_ROOT}[data-state="hover-expanded"]`);
   }
 
   /** The sidebar root while it is the icon rail. */
@@ -71,11 +88,32 @@ export class SidebarPage {
     return (await this.state()) === 'pinned';
   }
 
-  /** Toggle sidebar state and wait for `data-state` to change. */
+  /** Wait until the root's width is the settled width of `state`. */
+  async waitForWidth(state: SidebarState): Promise<void> {
+    await expect
+      .poll(async () => {
+        const box = await this.root.boundingBox();
+        return box ? Math.round(box.width) : 0;
+      })
+      .toBe(SIDEBAR_WIDTH[state]);
+    await expect(this.root).not.toHaveAttribute('data-sidebar-transitioning');
+  }
+
+  /** Move the pointer over the content, away from the rail and hot-zone. */
+  async movePointerAway(): Promise<void> {
+    const { width, height } = await this.page.evaluate(() => ({
+      width: window.innerWidth,
+      height: window.innerHeight,
+    }));
+    await this.page.mouse.move(width - 40, height / 2);
+  }
+
+  /** Toggle the pin and wait for `data-state` to change and settle. */
   async toggle(): Promise<void> {
     const before = await this.state();
     await this.toggleButton.click();
     await expect(this.root).not.toHaveAttribute('data-state', before);
+    await this.waitForWidth(await this.state());
   }
 
   /** Pin the sidebar (labels visible); no-op when already pinned. */
@@ -84,14 +122,23 @@ export class SidebarPage {
       await this.toggleButton.click();
     }
     await expect(this.root).toHaveAttribute('data-state', 'pinned');
+    await this.waitForWidth('pinned');
   }
 
-  /** Return the sidebar to the rail; no-op when already on the rail. */
+  /**
+   * Return the sidebar to the rail; no-op when already on the rail. A
+   * hover-expanded rail is not pinned: it collapses once the pointer is away
+   * (the Menu button is outside the sidebar).
+   */
   async unpin(): Promise<void> {
-    if ((await this.state()) === 'pinned') {
+    const before = await this.state();
+    if (before === 'pinned') {
       await this.toggleButton.click();
+    } else if (before === 'hover-expanded') {
+      await this.movePointerAway();
     }
     await expect(this.root).toHaveAttribute('data-state', 'rail');
+    await this.waitForWidth('rail');
   }
 
   /** Navigate to a route via sidebar link. */

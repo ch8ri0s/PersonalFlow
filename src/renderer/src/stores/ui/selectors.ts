@@ -7,12 +7,42 @@
 import type { NavRailState, UIStore } from './types';
 
 /**
- * The derived left-sidebar state: `pinned` renders the expanded sidebar,
- * `rail` the collapsed one. These become the sidebar root's `data-state`
- * strings in Story 87.2.
+ * The LinkedIn column holds the rail: open below
+ * `NAV_DEFAULT_PINNED_MIN_WIDTH` (AD-105). It withholds a stored `pinned` and
+ * blocks pointer / hot-zone expansion, never focus expansion.
  */
-export const selectNavRailState = (state: UIStore): NavRailState =>
-  state.sidebarMode === 'pinned' ? 'pinned' : 'rail';
+export const selectLinkedInHoldsRail = (state: UIStore): boolean =>
+  state.enhancementSidebarOpen && state.viewportCompact;
+
+/**
+ * The derived left-sidebar state, verbatim the sidebar root's `data-state`
+ * (AD-104): `pinned` when the stored mode is pinned, the window is not
+ * narrow and the LinkedIn column does not hold the rail; else
+ * `hover-expanded` while the controller committed a hover or focus latch;
+ * else `rail`. A narrow window never rewrites `sidebarMode`.
+ */
+export const selectNavRailState = (state: UIStore): NavRailState => {
+  if (
+    state.sidebarMode === 'pinned' &&
+    !state.viewportNarrow &&
+    !selectLinkedInHoldsRail(state)
+  ) {
+    return 'pinned';
+  }
+  return state.hoverExpanded || state.focusLatch ? 'hover-expanded' : 'rail';
+};
+
+/** The sidebar root's own width transition runs (`data-sidebar-transitioning`). */
+export const selectSidebarTransitioning = (state: UIStore): boolean =>
+  state.transitioning;
+
+/** The "Expand sidebar on hover" preference (Settings, Story 87.11). */
+export const selectExpandOnHover = (state: UIStore): boolean =>
+  state.expandOnHover;
+
+/** The window is narrower than `NAV_DEFAULT_PINNED_MIN_WIDTH`. */
+export const selectViewportCompact = (state: UIStore): boolean =>
+  state.viewportCompact;
 
 export const selectSidebars = (state: UIStore) => ({
   details: state.detailsSidebarOpen,

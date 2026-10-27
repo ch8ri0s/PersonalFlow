@@ -14,6 +14,7 @@ import {
   readIconOnlyThreshold,
   usePaneIconOnly,
 } from '../../../../../../src/renderer/src/components/ContactDetail/linkedin/usePaneIconOnly';
+import { useUIStore } from '../../../../../../src/renderer/src/stores/uiStore';
 import { useViewportCompact } from '../../../../../../src/renderer/src/components/ContactDetail/linkedin/useViewportCompact';
 import { computeLinkedInColumnInset } from '../../../../../../src/renderer/src/components/ContactDetail/linkedin/useLinkedInColumnInset';
 import {
@@ -123,54 +124,30 @@ const CompactProbe: React.FC = () => (
 );
 
 describe('useViewportCompact', () => {
-  const original = globalThis.window.matchMedia;
   afterEach(() => {
-    globalThis.window.matchMedia = original;
+    act(() => useUIStore.getState().viewportResized(window.innerWidth));
   });
 
-  it('follows (min-width: 1400px) through matchMedia', () => {
-    let wide = false;
-    const listeners = new Set<() => void>();
-    globalThis.window.matchMedia = vi.fn().mockImplementation((query) => {
-      expect(query).toBe('(min-width: 1400px)');
-      return {
-        get matches() {
-          return wide;
-        },
-        addEventListener: (_: string, cb: () => void) => listeners.add(cb),
-        removeEventListener: (_: string, cb: () => void) =>
-          listeners.delete(cb),
-      };
-    }) as unknown as typeof window.matchMedia;
-    const { unmount } = render(<CompactProbe />);
-    expect(screen.getByTestId('compact')).toHaveAttribute(
-      'data-compact',
-      'true'
-    );
-    wide = true;
-    act(() => listeners.forEach((cb) => cb()));
-    expect(screen.getByTestId('compact')).toHaveAttribute(
-      'data-compact',
-      'false'
-    );
-    unmount();
-    expect(listeners.size).toBe(0);
-  });
-
-  it('falls back to innerWidth and resize without matchMedia', () => {
-    (globalThis.window as any).matchMedia = undefined;
-    Object.defineProperty(globalThis.window, 'innerWidth', {
-      configurable: true,
-      value: 1200,
-    });
+  it('follows navRailSlice viewportCompact (below 1400px), not its own media query', () => {
+    act(() => useUIStore.getState().viewportResized(1399));
     render(<CompactProbe />);
     expect(screen.getByTestId('compact')).toHaveAttribute(
       'data-compact',
       'true'
     );
+    act(() => useUIStore.getState().viewportResized(1400));
+    expect(screen.getByTestId('compact')).toHaveAttribute(
+      'data-compact',
+      'false'
+    );
+  });
+
+  it('ignores resize events without the shell controller', () => {
+    act(() => useUIStore.getState().viewportResized(1500));
+    render(<CompactProbe />);
     Object.defineProperty(globalThis.window, 'innerWidth', {
       configurable: true,
-      value: 1500,
+      value: 1200,
     });
     act(() => {
       globalThis.window.dispatchEvent(new Event('resize'));

@@ -10,6 +10,13 @@
  * - ⌘K / Ctrl+K (no Shift, no Alt) toggles the command palette.
  * - ⌘⇧A / Ctrl+Shift+A toggles the AI chat panel.
  *
+ * - `Esc` (no modifier) with focus inside the sidebar, no modal or layer
+ *   open and the sidebar `hover-expanded` calls `escapePressed` (Story 87.6,
+ *   AD-107): the controller collapses it and clears the focus latch; focus
+ *   stays on the item. `pinned` never collapses on `Esc`. There is no
+ *   sidebar-local `Esc` handler, and Graph's capture-phase handler runs
+ *   first — an `Esc` it consumed (`defaultPrevented`) is ignored.
+ *
  * Keys match case-insensitively (CapsLock, Shift); an auto-repeat (a held
  * chord) is ignored. Both fire from any target, text fields included — there
  * is deliberately no text-entry guard — and call `preventDefault()` when they
@@ -18,7 +25,13 @@
  * on ⌘K / Ctrl+K and prevents the default, so one press toggles once.
  */
 import { useEffect } from 'react';
-import { useUIStore } from '../../stores/uiStore';
+import type React from 'react';
+import {
+  useUIStore,
+  selectLayerOpen,
+  selectModalOpen,
+  selectNavRailState,
+} from '../../stores/uiStore';
 
 export type ShellShortcut = 'commandPalette' | 'aiAssistant';
 
@@ -36,7 +49,34 @@ export function matchShellShortcut(event: KeyboardEvent): ShellShortcut | null {
   return null;
 }
 
-export function useShellShortcuts(): void {
+/**
+ * The keydown is the sidebar `Esc` collapse: a bare `Escape` nothing handled,
+ * from inside `sidebar`, with no modal or layer open, while `hover-expanded`.
+ */
+export function isSidebarEscape(
+  event: KeyboardEvent,
+  sidebar: HTMLElement | null
+): boolean {
+  if (event.defaultPrevented || event.key !== 'Escape') return false;
+  if (event.repeat || event.isComposing) return false;
+  if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) {
+    return false;
+  }
+  const target = event.target;
+  if (!sidebar || !(target instanceof Node) || !sidebar.contains(target)) {
+    return false;
+  }
+  const state = useUIStore.getState();
+  return (
+    !selectModalOpen(state) &&
+    !selectLayerOpen(state) &&
+    selectNavRailState(state) === 'hover-expanded'
+  );
+}
+
+export function useShellShortcuts(
+  sidebarRef?: React.RefObject<HTMLElement | null>
+): void {
   const toggleCommandPalette = useUIStore(
     (state) => state.toggleCommandPalette
   );
@@ -44,6 +84,11 @@ export function useShellShortcuts(): void {
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
+      if (isSidebarEscape(event, sidebarRef?.current ?? null)) {
+        event.preventDefault();
+        useUIStore.getState().escapePressed();
+        return;
+      }
       const shortcut = matchShellShortcut(event);
       if (shortcut === null) return;
       event.preventDefault();
@@ -56,7 +101,7 @@ export function useShellShortcuts(): void {
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [toggleCommandPalette, toggleAiAssistant]);
+  }, [toggleCommandPalette, toggleAiAssistant, sidebarRef]);
 }
 
 export default useShellShortcuts;

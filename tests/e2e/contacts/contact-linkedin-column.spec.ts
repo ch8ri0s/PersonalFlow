@@ -4,8 +4,9 @@
  * "Enrich" opens an in-flow right-hand column on `/contacts/:id` that
  * replaced the LinkedIn tab. At 1024px with the sidebar on the rail and at
  * 1440px pinned, the column and the contact details never overlap and the
- * shell grows no horizontal scroll. (A stored `pinned` withheld below 1400px
- * is asserted by Story 87.6, which lands the column-priority rule.)
+ * shell grows no horizontal scroll. Story 87.6's column-priority rule: a
+ * stored `pinned` at 1024px is withheld (the rail) while the column is open
+ * and applies again when it closes.
  * @tags @regression @contact @detail
  */
 import { test, expect } from '../fixtures/electron-app.fixture';
@@ -167,5 +168,55 @@ test.describe('LinkedIn column @regression @contact', () => {
       document.documentElement.style.getPropertyValue('--linkedin-column-inset')
     );
     expect(insetAfter).toBe('0px');
+  });
+
+  test('a stored pinned at 1024px stays on the rail while the column is open (Story 87.6)', async ({
+    mainWindow,
+  }) => {
+    await mainWindow.setViewportSize({ width: 1024, height: 768 });
+    await settleLayout(mainWindow);
+    const sidebar = new SidebarPage(mainWindow);
+    // Round-trip the pin so `pinned` is stored (an unstored default is not).
+    await sidebar.unpin();
+    await sidebar.pin();
+    expect(
+      await mainWindow.evaluate(() =>
+        localStorage.getItem('personalflow:sidebarMode')
+      )
+    ).toBe('pinned');
+
+    const detailPage = await createAndOpenContact(mainWindow);
+    await sidebar.movePointerAway();
+    await detailPage.openLinkedInColumn();
+    await expect(sidebar.root).toHaveAttribute('data-state', 'rail');
+    await sidebar.waitForWidth('rail');
+    await settleLayout(mainWindow);
+
+    // The column and the details never intersect, and nothing scrolls.
+    await assertBesideWithoutOverlap(mainWindow, detailPage);
+    const sidebarBox = await sidebar.root.boundingBox();
+    const paneBox = await detailPage.detailsPane.boundingBox();
+    expect(paneBox!.x).toBeGreaterThanOrEqual(
+      sidebarBox!.x + sidebarBox!.width - 1
+    );
+    const shellOverflow = await mainWindow.evaluate(() => {
+      const shell = document.querySelector<HTMLElement>(
+        '[data-testid="app-shell"]'
+      );
+      return shell ? shell.scrollWidth - shell.clientWidth : 0;
+    });
+    expect(shellOverflow).toBeLessThanOrEqual(0);
+    // The stored preference is untouched.
+    expect(
+      await mainWindow.evaluate(() =>
+        localStorage.getItem('personalflow:sidebarMode')
+      )
+    ).toBe('pinned');
+
+    // Closing the column re-applies pinned.
+    await detailPage.closeLinkedInColumn();
+    await expect(sidebar.root).toHaveAttribute('data-state', 'pinned');
+    await sidebar.waitForWidth('pinned');
+    await sidebar.unpin();
   });
 });

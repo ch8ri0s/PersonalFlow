@@ -86,9 +86,10 @@ import {
 import { useUIStore } from '../../../../../../src/renderer/src/stores/uiStore';
 import { TooltipProvider } from '../../../../../../src/renderer/src/ui/Tooltip';
 
-// ── matchMedia: a controllable `(min-width: 1400px)` ─────────────────────
-// Reduced motion defaults on, so a close unmounts at once; the animated
-// close has its own tests.
+// ── The viewport: `navRailSlice`'s `viewportCompact` (Story 87.6), which
+// the shell's resize listener drives; here `viewportResized` directly.
+// Reduced motion (matchMedia) defaults on, so a close unmounts at once; the
+// animated close has its own tests.
 const media = {
   wide: false,
   reducedMotion: true,
@@ -96,7 +97,7 @@ const media = {
 };
 const setWide = (wide: boolean) => {
   media.wide = wide;
-  for (const listener of media.listeners) listener();
+  useUIStore.getState().viewportResized(wide ? 1440 : 1200);
 };
 
 // ── ResizeObserver: record instances so tests can fire them ─────────────
@@ -164,6 +165,7 @@ beforeEach(() => {
       toJSON: () => ({}),
     } as DOMRect;
   };
+  useUIStore.getState().viewportResized(1200);
   rememberLinkedInColumn(false);
   network.isOnline = true;
   network.isLoading = false;

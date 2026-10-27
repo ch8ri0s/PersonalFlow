@@ -27,6 +27,7 @@ import {
   selectNavRailState,
   selectViewMode,
 } from '../stores/uiStore';
+import type { NavRailState } from '../stores/uiStore';
 import { ResetErrorBoundary } from './ResetErrorBoundary';
 import { railRegistry } from './railRegistry';
 import type { RailRegistry } from './railRegistry';
@@ -47,7 +48,8 @@ const buttonClass =
   'inline-flex items-center justify-center gap-2 rounded-shell-lg text-shell-status-row text-shell-nav-fg-muted hover:text-shell-nav-fg hover:bg-shell-nav-hover-bg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-shell-focus-ring focus-visible:ring-offset-2 focus-visible:ring-offset-shell-sidebar-bg';
 
 interface RailErrorFallbackProps {
-  collapsed: boolean;
+  /** The sidebar state, shown verbatim as `data-state`. */
+  navRailState: NavRailState;
   /** Graph mode: also offer Back to Classic. */
   isGraph: boolean;
   onRetry: () => void;
@@ -55,12 +57,13 @@ interface RailErrorFallbackProps {
 }
 
 const RailErrorFallback: React.FC<RailErrorFallbackProps> = ({
-  collapsed,
+  navRailState,
   isGraph,
   onRetry,
   onBackToClassic,
 }) => {
   const { t } = useTranslation();
+  const collapsed = navRailState === 'rail';
   const message = t('shell.railLoadError');
   const retryLabel = t('shell.railRetry');
   const backLabel = t('graph.backToClassic');
@@ -75,7 +78,7 @@ const RailErrorFallback: React.FC<RailErrorFallbackProps> = ({
       role="alert"
       className={`${FILL_CLASS} flex flex-col items-center gap-2 pt-2 text-center`}
       data-testid="shell-rail-error"
-      data-state={collapsed ? 'rail' : 'pinned'}
+      data-state={navRailState}
     >
       {collapsed ? (
         <span className="sr-only">{message}</span>
@@ -119,7 +122,7 @@ export const RailBoundary: React.FC<RailBoundaryProps> = ({
   registry = railRegistry,
 }) => {
   const viewMode = useUIStore(selectViewMode);
-  const collapsed = useUIStore(selectNavRailState) === 'rail';
+  const navRailState = useUIStore(selectNavRailState);
   const navigateClassic = useUIStore((state) => state.navigateClassic);
   // Each Retry is a new reset key, so the boundary clears and the rail content
   // mounts afresh, and a new lazy Graph rail, so a failed import is retried.
@@ -140,7 +143,7 @@ export const RailBoundary: React.FC<RailBoundaryProps> = ({
       logMessage="Shell rail error"
       fallback={
         <RailErrorFallback
-          collapsed={collapsed}
+          navRailState={navRailState}
           isGraph={viewMode === 'graph'}
           onRetry={retry}
           onBackToClassic={backToClassic}

@@ -23,7 +23,13 @@ import {
 } from './helpers/shellStubs';
 import React, { lazy, useState } from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import {
+  act,
+  render,
+  screen,
+  fireEvent,
+  waitFor,
+} from '@testing-library/react';
 import { MemoryRouter, Routes, Route, Link, useParams } from 'react-router-dom';
 import '@testing-library/jest-dom';
 
@@ -291,6 +297,71 @@ describe('AppShell — one shell for Classic pages', () => {
         'data-open',
         'true'
       );
+    });
+  });
+
+  describe('the shared sidebar root ref (Story 87.6)', () => {
+    /** `:focus-visible` as a keyboard focus would report it. */
+    const mockFocusVisible = () => {
+      const real = Element.prototype.matches;
+      vi.spyOn(Element.prototype, 'matches').mockImplementation(function (
+        this: Element,
+        selector: string
+      ) {
+        return selector === ':focus-visible' ? true : real.call(this, selector);
+      });
+    };
+
+    beforeEach(() => {
+      useUIStore.setState({
+        sidebarMode: 'rail',
+        hoverExpanded: false,
+        focusLatch: false,
+        focusInside: false,
+        pointerInside: false,
+        transitioning: false,
+        expandOnHover: true,
+        modalCount: 0,
+        layerCount: 0,
+      });
+    });
+
+    it('keyboard entry expands the rail; Escape collapses it with focus kept', async () => {
+      renderShell('/contacts');
+      await screen.findByTestId('contacts-page');
+      const frame = screen.getByTestId('sidebar');
+      expect(frame).toHaveAttribute('data-state', 'rail');
+
+      act(() => getMain().focus());
+      mockFocusVisible();
+      const item = screen.getByTestId('nav-contacts');
+      act(() => item.focus());
+      expect(frame).toHaveAttribute('data-state', 'hover-expanded');
+
+      fireEvent.keyDown(item, { key: 'Escape' });
+      expect(frame).toHaveAttribute('data-state', 'rail');
+      expect(item).toHaveFocus();
+    });
+
+    it('a root width transitionstart sets data-sidebar-transitioning', async () => {
+      renderShell('/contacts');
+      await screen.findByTestId('contacts-page');
+      const frame = screen.getByTestId('sidebar');
+      expect(frame).not.toHaveAttribute('data-sidebar-transitioning');
+
+      const start = new Event('transitionstart', { bubbles: true });
+      Object.defineProperty(start, 'propertyName', { value: 'width' });
+      act(() => {
+        frame.dispatchEvent(start);
+      });
+      expect(frame).toHaveAttribute('data-sidebar-transitioning');
+
+      const end = new Event('transitionend', { bubbles: true });
+      Object.defineProperty(end, 'propertyName', { value: 'width' });
+      act(() => {
+        frame.dispatchEvent(end);
+      });
+      expect(frame).not.toHaveAttribute('data-sidebar-transitioning');
     });
   });
 

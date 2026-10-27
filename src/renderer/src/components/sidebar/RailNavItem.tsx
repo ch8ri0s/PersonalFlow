@@ -7,7 +7,8 @@
  *   (Network, footer Settings). No `useNavigate` in `components/sidebar/`.
  * - Geometry: one 40 × 36px row on the rail (the full row width when labels
  *   show); the icon sits at the same 12px inset in every state, so it never
- *   moves. The label is hidden through the sidebar root's `data-state`.
+ *   moves. The label is hidden through the sidebar root's `data-state`
+ *   (`rail`), and fades / slides in when it opens (Story 87.6).
  * - States: icon at 70% at rest, `nav-hover-bg` on hover, a 2px `focus-ring`
  *   with a 2px offset (inside the nav's padding, so no overflow clips it);
  *   active = `nav-active-bg` + the 2px `nav-active-bar` + bold label.
@@ -30,10 +31,21 @@ import { navLinkTestId, navSegment } from './navShared';
 
 const ROW_CLASS =
   'group/item relative flex h-shell-nav-item-height w-full min-w-0 items-center gap-shell-nav-icon-gap rounded-shell-lg pl-3 pr-shell-nav-item-padding-x text-left font-shell text-shell-nav-label text-shell-nav-fg transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-shell-focus-ring focus-visible:ring-offset-2 focus-visible:ring-offset-shell-sidebar-bg';
+/**
+ * The label: on the rail invisible, transparent and 8px to the left; it fades
+ * and slides in over the push transition's 180ms (instant under reduced
+ * motion). Visibility keeps it out of hit-testing and the a11y tree's
+ * visible text on the rail; the row is named by `aria-label` anyway.
+ */
+export const LABEL_CLASS =
+  'min-w-0 flex-1 truncate translate-x-0 opacity-100 transition-[opacity,translate,visibility] duration-180 ease-out motion-reduce:transition-none group-data-[state=rail]/sidebar:invisible group-data-[state=rail]/sidebar:-translate-x-2 group-data-[state=rail]/sidebar:opacity-0';
 const REST_CLASS = 'hover:bg-shell-nav-hover-bg';
 const ACTIVE_CLASS = 'bg-shell-nav-active-bg';
 
-/** The legacy state word of a sidebar state (Story 87.2 aliases). */
+/**
+ * The legacy state word of a sidebar state (Story 87.2 aliases):
+ * `hover-expanded` shows labels, so it is `expanded` like `pinned`.
+ */
 export const legacyStateWord = (
   state: NavRailState
 ): 'collapsed' | 'expanded' => (state === 'rail' ? 'collapsed' : 'expanded');
@@ -99,7 +111,7 @@ export const RailNavItem: React.FC<RailNavItemProps> = ({
         {icon}
       </span>
       <span
-        className={`min-w-0 flex-1 truncate group-data-[state=rail]/sidebar:hidden ${
+        className={`${LABEL_CLASS} ${
           isActive ? 'text-shell-nav-label-active font-bold' : ''
         }`}
       >

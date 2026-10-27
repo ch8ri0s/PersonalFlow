@@ -8,7 +8,7 @@
  * - Graph view sub-state + refresh trigger  → ./ui/graphSlice
  * - Drawer (entity detail panel)            → ./ui/drawerSlice
  * - Sidebars (details / enhancement / AI)   → ./ui/sidebarSlice
- * - Left nav rail (rail / pinned, persisted) → ./ui/navRailSlice
+ * - Left nav rail (rail / hover-expanded / pinned) → ./ui/navRailSlice
  * - Global modals (add contact / company / confirm), command palette,
  *   modal / layer presence counters      → ./ui/modalSlice
  * - Global loading overlay                  → ./ui/loadingSlice
@@ -60,12 +60,16 @@ export {
   selectGlobalAddCompanyModal,
   selectGlobalAddModal,
   selectGlobalLoading,
+  selectExpandOnHover,
   selectGraphMode,
   selectLayerOpen,
+  selectLinkedInHoldsRail,
   selectModalOpen,
   selectNavRailState,
+  selectSidebarTransitioning,
   selectSidebars,
   selectViewMode,
+  selectViewportCompact,
 } from './ui/selectors';
 
 export const useUIStore = create<UIStore>()(

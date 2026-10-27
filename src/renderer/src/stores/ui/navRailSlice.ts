@@ -4,11 +4,17 @@
  * by the Classic and Graph sidebars and the top-bar Menu button so a mode
  * switch never changes the layout under the user.
  *
- * `sidebarMode` is persisted through `persistedPref` (AD-106) and read
- * synchronously at slice creation. With no stored preference it resolves to
- * `pinned` (today's expanded default) and nothing is written. The width-based
- * default (Story 87.7), the narrow-window rule (Story 87.6) and hover state
- * arrive in Epic 87. The right-hand panels stay in `sidebarSlice`.
+ * `sidebarMode` and `expandOnHover` are persisted through `persistedPref`
+ * (AD-106) and read synchronously at slice creation; a default is never
+ * written. With no stored preference `sidebarMode` resolves to `pinned`
+ * (the width-based default arrives in Story 87.7).
+ *
+ * Story 87.6 (AD-104/AD-105): intents (`pointerEntered`, `focusEntered`,
+ * `escapePressed`, `holdOpen`, …) record facts only; `useNavRailController`
+ * alone times, guards and commits `hoverExpanded`, `focusLatch` and
+ * `transitioning`. `viewportNarrow` / `viewportCompact` start from
+ * `window.innerWidth` and change only through `viewportResized`; no resize
+ * rewrites `sidebarMode`. The right-hand panels stay in `sidebarSlice`.
  */
 
 import { z } from 'zod';
@@ -16,15 +22,12 @@ import { z } from 'zod';
 import { readPref, removePref, writePref } from './persistedPref';
 import type { NavRailSlice, SidebarMode, UISliceCreator } from './types';
 
-/**
- * Narrow-window breakpoint. Not applied yet: pinning is allowed at any width
- * until the narrow-window rule arrives in Story 87.6.
- */
+/** Narrow-window breakpoint: below it a stored `pinned` is not applied. */
 export const NAV_PIN_MIN_WIDTH = 1024;
 
 /**
- * Width-default breakpoint. Not applied yet: the default is `pinned` at every
- * width until the width-based default arrives in Story 87.7.
+ * Compact breakpoint: below it the LinkedIn column holds the rail. (The
+ * width-based default arrives in Story 87.7.)
  */
 export const NAV_DEFAULT_PINNED_MIN_WIDTH = 1400;
 
@@ -37,14 +40,22 @@ export const SIDEBAR_MODE_PREF = 'sidebarMode';
  */
 export const LEGACY_SIDEBAR_COLLAPSED_PREF = 'sidebarCollapsed';
 
+/** Preference name for `expandOnHover` (`personalflow:sidebarExpandOnHover`). */
+export const EXPAND_ON_HOVER_PREF = 'sidebarExpandOnHover';
+
 export const sidebarModeSchema = z.enum(['rail', 'pinned']);
 
 /** Maps a valid legacy `sidebarCollapsed` value to its `sidebarMode`. */
 const legacySidebarCollapsedSchema = z
   .enum(['true', 'false'])
-  .transform(
-    (collapsed): SidebarMode => (collapsed === 'true' ? 'rail' : 'pinned')
+  .transform((collapsed): SidebarMode =>
+    collapsed === 'true' ? 'rail' : 'pinned'
   );
+
+/** `expandOnHover` is stored as the raw `true` / `false`. */
+export const expandOnHoverSchema = z
+  .enum(['true', 'false'])
+  .transform((value) => value === 'true');
 
 const DEFAULT_SIDEBAR_MODE: SidebarMode = 'pinned';
 
@@ -96,13 +107,97 @@ export const getInitialSidebarMode = (): SidebarMode => {
   );
 };
 
+/** The persisted `expandOnHover`; `true` when absent or invalid. */
+export const getInitialExpandOnHover = (): boolean =>
+  readPref(EXPAND_ON_HOVER_PREF, expandOnHoverSchema, true);
+
+/** The viewport flags of a window `width` wide. */
+export const viewportFlags = (
+  width: number
+): { viewportNarrow: boolean; viewportCompact: boolean } => ({
+  viewportNarrow: width < NAV_PIN_MIN_WIDTH,
+  viewportCompact: width < NAV_DEFAULT_PINNED_MIN_WIDTH,
+});
+
 export const createNavRailSlice: UISliceCreator<NavRailSlice> = (set, get) => ({
   sidebarMode: getInitialSidebarMode(),
+  expandOnHover: getInitialExpandOnHover(),
+  pointerInside: false,
+  focusInside: false,
+  holdCount: 0,
+  keyboardEntrySeq: 0,
+  escapeSeq: 0,
+  hoverExpanded: false,
+  focusLatch: false,
+  transitioning: false,
+  ...viewportFlags(globalThis.window.innerWidth),
 
   togglePinned: () => {
     const sidebarMode: SidebarMode =
       get().sidebarMode === 'pinned' ? 'rail' : 'pinned';
     writePref(SIDEBAR_MODE_PREF, sidebarMode);
     set({ sidebarMode }, false, 'togglePinned');
+  },
+
+  setExpandOnHover: (enabled) => {
+    writePref(EXPAND_ON_HOVER_PREF, enabled);
+    set({ expandOnHover: enabled }, false, 'setExpandOnHover');
+  },
+
+  pointerEntered: () => {
+    if (!get().pointerInside)
+      set({ pointerInside: true }, false, 'pointerEntered');
+  },
+  pointerLeft: () => {
+    if (get().pointerInside)
+      set({ pointerInside: false }, false, 'pointerLeft');
+  },
+  focusEntered: (fromOutside, focusVisible) => {
+    const state = get();
+    const keyboardEntry = fromOutside && focusVisible;
+    if (state.focusInside && !keyboardEntry) return;
+    set(
+      {
+        focusInside: true,
+        keyboardEntrySeq: state.keyboardEntrySeq + (keyboardEntry ? 1 : 0),
+      },
+      false,
+      'focusEntered'
+    );
+  },
+  focusLeft: () => {
+    if (get().focusInside) set({ focusInside: false }, false, 'focusLeft');
+  },
+  escapePressed: () =>
+    set({ escapeSeq: get().escapeSeq + 1 }, false, 'escapePressed'),
+  holdOpen: () => set({ holdCount: get().holdCount + 1 }, false, 'holdOpen'),
+  releaseHold: () =>
+    set({ holdCount: Math.max(0, get().holdCount - 1) }, false, 'releaseHold'),
+  viewportResized: (width) => {
+    const next = viewportFlags(width);
+    const state = get();
+    if (
+      state.viewportNarrow === next.viewportNarrow &&
+      state.viewportCompact === next.viewportCompact
+    ) {
+      return;
+    }
+    set(next, false, 'viewportResized');
+  },
+
+  commitHoverExpanded: (expanded) => {
+    if (get().hoverExpanded !== expanded) {
+      set({ hoverExpanded: expanded }, false, 'commitHoverExpanded');
+    }
+  },
+  commitFocusLatch: (latched) => {
+    if (get().focusLatch !== latched) {
+      set({ focusLatch: latched }, false, 'commitFocusLatch');
+    }
+  },
+  commitTransitioning: (transitioning) => {
+    if (get().transitioning !== transitioning) {
+      set({ transitioning }, false, 'commitTransitioning');
+    }
   },
 });

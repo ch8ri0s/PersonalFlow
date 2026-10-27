@@ -196,6 +196,21 @@ describe('RailBoundary', () => {
       expect(navigateClassic).toHaveBeenCalledWith();
     });
 
+    it('shows a hover-expanded state verbatim, with labels (Story 87.6)', () => {
+      useUIStore.setState({
+        sidebarMode: 'rail',
+        hoverExpanded: true,
+        viewportNarrow: false,
+      });
+      rail.failing = true;
+      renderRail();
+
+      const fallback = screen.getByTestId('shell-rail-error');
+      expect(fallback).toHaveAttribute('data-state', 'hover-expanded');
+      expect(screen.getByTestId('shell-rail-retry')).toHaveTextContent('Retry');
+      useUIStore.setState({ hoverExpanded: false });
+    });
+
     it('collapsed, shows only the named icon buttons', async () => {
       useUIStore.setState({ viewMode: 'graph', sidebarMode: 'rail' });
       rail.failing = true;

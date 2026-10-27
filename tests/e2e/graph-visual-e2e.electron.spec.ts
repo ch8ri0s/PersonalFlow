@@ -41,6 +41,7 @@ import {
   expect,
   test,
 } from '@playwright/test';
+import { setE2EFlag } from './fixtures/electron-app.fixture';
 import path from 'path';
 import { cwd } from 'process';
 import fs from 'fs';
@@ -392,6 +393,9 @@ async function launchApp(): Promise<{
     },
     timeout: 60_000,
   });
+  // Story 87.11: mark the session as e2e (and reload the first window if it
+  // loaded before the init script) so the first-run rail hint never shows.
+  await setE2EFlag(electronApp, 60_000);
 
   // Get main window (exclude DevTools)
   let page: Page;

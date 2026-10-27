@@ -173,6 +173,11 @@ export interface NavRailSlice {
    * written): pointer, hot-zone and focus expansion are allowed.
    */
   expandOnHover: boolean;
+  /**
+   * Persisted as `personalflow:railHintSeen` (any stored value reads `true`):
+   * the first-run `RailHint` was shown or ruled out (Story 87.11).
+   */
+  railHintSeen: boolean;
 
   // Facts, recorded by intents (AD-105) — never read to decide layout.
   /** The pointer is over the sidebar or its left-edge hot-zone. */
@@ -206,6 +211,8 @@ export interface NavRailSlice {
   togglePinned: () => void;
   /** Write `expandOnHover` through (Story 87.11's Settings toggle). */
   setExpandOnHover: (enabled: boolean) => void;
+  /** Mark the first-run hint seen; the only writer of `railHintSeen`. */
+  dismissHint: () => void;
 
   // Intents — facts only.
   pointerEntered: () => void;

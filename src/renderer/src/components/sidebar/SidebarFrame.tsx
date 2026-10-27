@@ -39,6 +39,8 @@
  *   handler on the root, acting only on `[data-rail-item]` targets. In Graph
  *   mode nothing carries `data-rail-item`: the view-mode radiogroup handles
  *   its own keys (and prevents them) and footer Settings is a plain Tab stop.
+ * - The one-time first-run hint (`RailHint`, Story 87.11) is mounted once
+ *   here, a sibling of the hot-zone, anchored to the first rail item.
  */
 import React, { useCallback, useRef } from 'react';
 import type { RefObject } from 'react';
@@ -55,6 +57,7 @@ import { BrandLockup, BrandMark } from './Brand';
 import { RailFooter } from './RailFooter';
 import { PinControl } from './PinControl';
 import { legacyStateWord } from './RailNavItem';
+import { RailHint } from './RailHint';
 import { RailHotZone } from './RailHotZone';
 import { useRailRovingFocus } from './useRailRovingFocus';
 import { useSidebarIntents } from './useSidebarIntents';
@@ -194,6 +197,7 @@ export const SidebarFrame: React.FC<SidebarFrameProps> = ({
         onPointerEnter={onPointerEnter}
         onPointerLeave={onPointerLeave}
       />
+      <RailHint rootRef={rootRef} />
     </>
   );
 };

@@ -65,6 +65,10 @@ export const selectSidebarTransitioning = (state: UIStore): boolean =>
 export const selectExpandOnHover = (state: UIStore): boolean =>
   state.expandOnHover;
 
+/** The first-run rail hint was shown or ruled out (Story 87.11). */
+export const selectRailHintSeen = (state: UIStore): boolean =>
+  state.railHintSeen;
+
 /** The window is narrower than `NAV_DEFAULT_PINNED_MIN_WIDTH`. */
 export const selectViewportCompact = (state: UIStore): boolean =>
   state.viewportCompact;

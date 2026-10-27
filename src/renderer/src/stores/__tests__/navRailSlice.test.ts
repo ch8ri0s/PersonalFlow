@@ -10,6 +10,7 @@ import {
   NAV_DEFAULT_PINNED_MIN_WIDTH,
   NAV_PIN_MIN_WIDTH,
   getInitialExpandOnHover,
+  getInitialRailHintSeen,
   getInitialSidebarMode,
   viewportFlags,
   migrateLegacySidebarCollapsed,
@@ -20,6 +21,7 @@ import {
   selectExpandOnHover,
   selectLinkedInHoldsRail,
   selectNavRailState,
+  selectRailHintSeen,
   selectSidebarTransitioning,
   selectViewportCompact,
   useUIStore,
@@ -29,6 +31,7 @@ import type { UIStore } from '../uiStore';
 const MODE_KEY = 'personalflow:sidebarMode';
 const LEGACY_KEY = 'personalflow:sidebarCollapsed';
 const HOVER_KEY = 'personalflow:sidebarExpandOnHover';
+const HINT_KEY = 'personalflow:railHintSeen';
 
 // ── Storage substitution helpers ────────────────────────────────────────────
 const realStorage = window.localStorage;
@@ -390,6 +393,57 @@ describe('navRailSlice', () => {
       useUIStore.getState().setExpandOnHover(true);
       expect(localStorage.getItem(HOVER_KEY)).toBe('true');
       expect(getInitialExpandOnHover()).toBe(true);
+    });
+  });
+
+  // Story 87.11 — railHintSeen and its only writer, dismissHint
+  describe('railHintSeen', () => {
+    it.each([
+      ['true', true],
+      ['1', true],
+      ['', true],
+      ['false', true],
+    ] as const)('maps a stored %j to %s', (stored, expected) => {
+      createRecordingStorage({ [HINT_KEY]: stored });
+
+      expect(getInitialRailHintSeen()).toBe(expected);
+    });
+
+    it('reads false when absent and writes nothing', () => {
+      const { ops } = createRecordingStorage();
+
+      expect(getInitialRailHintSeen()).toBe(false);
+      expect(ops).toEqual([]);
+    });
+
+    it('reads false when storage throws', () => {
+      installStorage({
+        getItem: () => {
+          throw new DOMException('denied', 'SecurityError');
+        },
+      });
+
+      expect(getInitialRailHintSeen()).toBe(false);
+    });
+
+    it('dismissHint writes true once and sets the state', () => {
+      useUIStore.setState({ railHintSeen: false });
+      const { ops } = createRecordingStorage();
+
+      useUIStore.getState().dismissHint();
+      expect(selectRailHintSeen(useUIStore.getState())).toBe(true);
+      expect(ops).toEqual([`set ${HINT_KEY}=true`]);
+
+      useUIStore.getState().dismissHint();
+      expect(ops).toEqual([`set ${HINT_KEY}=true`]);
+    });
+
+    it('dismissHint still sets the state when the write fails', () => {
+      useUIStore.setState({ railHintSeen: false });
+      createRecordingStorage({}, { failWrites: true });
+
+      useUIStore.getState().dismissHint();
+      expect(useUIStore.getState().railHintSeen).toBe(true);
     });
   });
 

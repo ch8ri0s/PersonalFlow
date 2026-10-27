@@ -46,6 +46,8 @@ export function resetShellState(overrides: Partial<UIStore> = {}): void {
     sidebarMode: 'pinned',
     // Story 87.6: the nav rail's facts and commits at rest, a wide window.
     expandOnHover: true,
+    // Story 87.11: the first-run hint already seen, so it never shows here.
+    railHintSeen: true,
     pointerInside: false,
     focusInside: false,
     holdCount: 0,

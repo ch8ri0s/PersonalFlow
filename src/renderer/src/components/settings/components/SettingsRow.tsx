@@ -7,6 +7,8 @@ interface SettingsRowProps {
   description: string;
   children: React.ReactNode;
   'data-testid'?: string;
+  /** Id for the description, so a control can be `aria-describedby` it. */
+  descriptionId?: string;
 }
 
 /**
@@ -18,12 +20,15 @@ export const SettingsRow: React.FC<SettingsRowProps> = ({
   description,
   children,
   'data-testid': dataTestId,
+  descriptionId,
 }) => {
   return (
     <div className="flex items-center justify-between" data-testid={dataTestId}>
       <div className="space-y-0.5">
         <Label className="text-foreground font-medium">{label}</Label>
-        <p className="text-sm text-muted-foreground">{description}</p>
+        <p id={descriptionId} className="text-sm text-muted-foreground">
+          {description}
+        </p>
       </div>
       {children}
     </div>

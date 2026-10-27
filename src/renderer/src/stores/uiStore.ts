@@ -77,6 +77,7 @@ export {
   selectPinAvailable,
   selectPinBlockReason,
   selectPinPressed,
+  selectRailHintSeen,
   selectSidebarTransitioning,
   selectSidebars,
   selectViewMode,

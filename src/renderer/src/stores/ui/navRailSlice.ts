@@ -19,6 +19,9 @@
  * Story 87.8 (AD-104, AD-111): `togglePinned` is guarded by
  * `selectPinBlockReason` — while blocked it leaves `sidebarMode` alone and
  * announces why; otherwise it toggles, writes and announces the new state.
+ *
+ * Story 87.11 (AD-106, AD-117): `railHintSeen` is persisted as
+ * `personalflow:railHintSeen`; `dismissHint()` is its only writer.
  */
 
 import { z } from 'zod';
@@ -55,6 +58,9 @@ export const LEGACY_SIDEBAR_COLLAPSED_PREF = 'sidebarCollapsed';
 /** Preference name for `expandOnHover` (`personalflow:sidebarExpandOnHover`). */
 export const EXPAND_ON_HOVER_PREF = 'sidebarExpandOnHover';
 
+/** Preference name for `railHintSeen` (`personalflow:railHintSeen`). */
+export const RAIL_HINT_SEEN_PREF = 'railHintSeen';
+
 /**
  * The one key per pin block reason: `togglePinned`'s announcement and the
  * pin / Menu button's description and tooltip.
@@ -77,6 +83,12 @@ const legacySidebarCollapsedSchema = z
 export const expandOnHoverSchema = z
   .enum(['true', 'false'])
   .transform((value) => value === 'true');
+
+/**
+ * `railHintSeen`: any present stored value (even an empty string) means the
+ * hint was seen; only an absent value (or unavailable storage) reads `false`.
+ */
+export const railHintSeenSchema = z.string().transform(() => true);
 
 /**
  * The unstored default (Story 87.7): `pinned` above
@@ -139,6 +151,10 @@ export const getInitialSidebarMode = (): SidebarMode => {
 export const getInitialExpandOnHover = (): boolean =>
   readPref(EXPAND_ON_HOVER_PREF, expandOnHoverSchema, true);
 
+/** The persisted `railHintSeen`; `false` when absent or storage throws. */
+export const getInitialRailHintSeen = (): boolean =>
+  readPref(RAIL_HINT_SEEN_PREF, railHintSeenSchema, false);
+
 /** The viewport flags of a window `width` wide. */
 export const viewportFlags = (
   width: number
@@ -150,6 +166,7 @@ export const viewportFlags = (
 export const createNavRailSlice: UISliceCreator<NavRailSlice> = (set, get) => ({
   sidebarMode: getInitialSidebarMode(),
   expandOnHover: getInitialExpandOnHover(),
+  railHintSeen: getInitialRailHintSeen(),
   pointerInside: false,
   focusInside: false,
   holdCount: 0,
@@ -179,6 +196,12 @@ export const createNavRailSlice: UISliceCreator<NavRailSlice> = (set, get) => ({
   setExpandOnHover: (enabled) => {
     writePref(EXPAND_ON_HOVER_PREF, enabled);
     set({ expandOnHover: enabled }, false, 'setExpandOnHover');
+  },
+
+  dismissHint: () => {
+    if (get().railHintSeen) return;
+    writePref(RAIL_HINT_SEEN_PREF, true);
+    set({ railHintSeen: true }, false, 'dismissHint');
   },
 
   pointerEntered: () => {

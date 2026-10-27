@@ -1017,6 +1017,10 @@ i18n.use(initReactI18next).init({
           pinBlockedByColumn: 'Close the LinkedIn column to pin',
           pinned: 'Sidebar pinned',
           unpinned: 'Sidebar unpinned',
+          expandOnHover: 'Expand sidebar on hover',
+          expandOnHoverDescription:
+            'Expand the rail when the pointer rests on it or keyboard focus enters it',
+          firstRunHint: 'Hover the rail for labels · Pin with {{shortcut}}',
           profileSettings: 'Profile Settings',
           logout: 'Log out',
         },

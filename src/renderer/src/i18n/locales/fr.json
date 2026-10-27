@@ -206,7 +206,10 @@
     "pinTooNarrow": "Fenêtre trop étroite pour épingler",
     "pinBlockedByColumn": "Fermez la colonne LinkedIn pour épingler",
     "pinned": "Barre latérale épinglée",
-    "unpinned": "Barre latérale détachée"
+    "unpinned": "Barre latérale détachée",
+    "expandOnHover": "Déployer la barre latérale au survol",
+    "expandOnHoverDescription": "Déployer la barre quand le pointeur s'y arrête ou que le focus clavier y entre",
+    "firstRunHint": "Survolez la barre pour les libellés · Épinglez avec {{shortcut}}"
   },
   "dashboard": {
     "title": "Tableau de bord",

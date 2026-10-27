@@ -306,6 +306,20 @@ describe('LinkedInColumn — open and close', () => {
     expect(screen.getByTestId('linkedin-column')).toBeInTheDocument();
   });
 
+  it('ignores an auto-repeating Esc inside the column (Story 87.12)', async () => {
+    render(<Harness />);
+    await openByEnrich();
+    fireEvent.keyDown(screen.getByTestId('column-control'), {
+      key: 'Escape',
+      repeat: true,
+    });
+    expect(screen.getByTestId('linkedin-column')).toBeInTheDocument();
+    fireEvent.keyDown(screen.getByTestId('column-control'), { key: 'Escape' });
+    await waitFor(() =>
+      expect(screen.queryByTestId('linkedin-column')).not.toBeInTheDocument()
+    );
+  });
+
   it('ignores Esc outside the column', async () => {
     render(<Harness />);
     await openByEnrich();

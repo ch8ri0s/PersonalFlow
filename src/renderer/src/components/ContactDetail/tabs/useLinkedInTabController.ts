@@ -371,6 +371,19 @@ const useAttachGate = (params: {
   };
 };
 
+/** The profile-view container: a ref for async reads plus state to re-observe. */
+const useContainerNode = () => {
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const [containerNode, setContainerNode] = useState<HTMLDivElement | null>(
+    null
+  );
+  const setContainerRef = useCallback((node: HTMLDivElement | null) => {
+    containerRef.current = node;
+    setContainerNode(node);
+  }, []);
+  return { containerRef, containerNode, setContainerRef };
+};
+
 export interface LinkedInTabController {
   state: LinkedInTabState;
   statusMessage: string;
@@ -381,6 +394,8 @@ export interface LinkedInTabController {
   containerRef: React.RefCallback<HTMLDivElement>;
   /** Story 87.5: suggestions replace the profile view (preview / applying). */
   isReviewOpen: boolean;
+  /** Story 87.12: the attach gate is open (true → false is a detach). */
+  isViewAttachable: boolean;
   handleConnect: () => Promise<void>;
   handleSignOut: () => Promise<void>;
   // Story 44.2 additions
@@ -444,14 +459,7 @@ export const useLinkedInTabController = (params: {
   const { t } = useTranslation();
   const toast = useToast();
 
-  const containerRef = useRef<HTMLDivElement | null>(null);
-  const [containerNode, setContainerNode] = useState<HTMLDivElement | null>(
-    null
-  );
-  const setContainerRef = useCallback((node: HTMLDivElement | null) => {
-    containerRef.current = node;
-    setContainerNode(node);
-  }, []);
+  const { containerRef, containerNode, setContainerRef } = useContainerNode();
   const lastBoundsRef = useRef<LinkedInTabBounds | null>(null);
   const isAttachedRef = useRef(false);
 
@@ -567,6 +575,7 @@ export const useLinkedInTabController = (params: {
     isSigningOut,
     containerRef: setContainerRef,
     isReviewOpen,
+    isViewAttachable,
     handleConnect,
     handleSignOut,
     currentUrl,

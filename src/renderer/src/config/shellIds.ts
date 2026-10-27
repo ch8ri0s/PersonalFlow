@@ -9,3 +9,6 @@ export const SHELL_MAIN_ID = 'shell-main';
 
 /** The contact-detail LinkedIn column (`aria-controls` of "Enrich"). */
 export const LINKEDIN_COLUMN_ID = 'linkedin-column';
+
+/** The LinkedIn column's heading (`tabindex="-1"`, a focus fallback). */
+export const LINKEDIN_COLUMN_TITLE_ID = 'linkedin-column-title';

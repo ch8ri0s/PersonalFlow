@@ -2618,3 +2618,7 @@ status: open
 - source_spec: `_bmad-output/implementation-artifacts/spec-87-10-the-same-rail-in-graph-mode.md`
   summary: While an activity runs with labels showing, the footer ActivitySection buttons come before Settings in Tab order, against the decided "Settings, then status row" sequence.
   evidence: `RailFooter` renders ActivitySection and OfflineIndicator before Settings; resolve when Epic 88 (88.2/88.3) replaces the footer with the compact status row.
+
+- source_spec: `_bmad-output/implementation-artifacts/spec-87-12-keyboard-into-and-out-of-the-linkedin-profile-view.md`
+  summary: The LinkedIn view's bare Esc is always forwarded to the app, so LinkedIn's own overlays (messaging, typeahead) can no longer be closed with Esc, and the "LinkedIn profile" stop gives no hint that Esc is the way out.
+  evidence: Story 87.12 AC forwards Esc unconditionally and UX defines no hint copy; decide in UX whether to forward only an Esc the page did not handle and whether to add a stop description.

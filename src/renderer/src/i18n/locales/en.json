@@ -3803,7 +3803,8 @@
       "openLabel": "Enrich from LinkedIn",
       "title": "LinkedIn",
       "close": "Close LinkedIn column",
-      "offline": "LinkedIn needs a connection. Saved data is unchanged."
+      "offline": "LinkedIn needs a connection. Saved data is unchanged.",
+      "profileStop": "LinkedIn profile"
     },
     "review": {
       "found_one": "{{count}} suggested update from LinkedIn",

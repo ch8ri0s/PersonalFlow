@@ -207,6 +207,7 @@ i18n.use(initReactI18next).init({
             title: 'LinkedIn',
             close: 'Close LinkedIn column',
             offline: 'LinkedIn needs a connection. Saved data is unchanged.',
+            profileStop: 'LinkedIn profile',
           },
           review: {
             found_one: '{{count}} suggested update from LinkedIn',

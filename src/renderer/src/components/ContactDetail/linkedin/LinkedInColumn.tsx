@@ -12,7 +12,7 @@
  * `prefers-reduced-motion`. It is `sticky top-0` inside `<main>` (which
  * stays the page's scroller) and as tall as `<main>`'s visible area. `Esc` with focus inside
  * closes it unless something inside handled the key first
- * (`defaultPrevented`). The column publishes `--linkedin-column-inset`.
+ * (`defaultPrevented`) or the key is auto-repeating (Story 87.12). The column publishes `--linkedin-column-inset`.
  *
  * The open / close / focus / exclusion rules live in its owner,
  * `useLinkedInColumn`; this component only renders.
@@ -28,9 +28,10 @@ import { LinkedInColumnContent } from './LinkedInColumnContent';
 import { useLinkedInColumnInset } from './useLinkedInColumnInset';
 import { useStickyColumnHeight } from './useStickyColumnHeight';
 import type { LinkedInColumnApi } from './useLinkedInColumn';
-import { LINKEDIN_COLUMN_ID } from '../../../config/shellIds';
-
-const LINKEDIN_COLUMN_TITLE_ID = 'linkedin-column-title';
+import {
+  LINKEDIN_COLUMN_ID,
+  LINKEDIN_COLUMN_TITLE_ID,
+} from '../../../config/shellIds';
 
 export interface LinkedInColumnProps {
   column: Pick<
@@ -61,6 +62,8 @@ const useColumnEscape = (node: HTMLElement | null, close: () => void) => {
     const doc = globalThis.document;
     const handler = (event: KeyboardEvent) => {
       if (event.key !== 'Escape' || event.defaultPrevented) return;
+      // A held Esc after a forwarded `escape` stops at the profile stop.
+      if (event.repeat) return;
       if (!(event.target instanceof Node) || !node.contains(event.target)) {
         return;
       }

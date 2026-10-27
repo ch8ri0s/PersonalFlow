@@ -35,6 +35,11 @@ import {
   CheckUpdatesTrigger,
   LinkedInColumnReview,
 } from './LinkedInColumnReview';
+import { Button } from '../../../ui';
+import {
+  useLinkedInProfileStop,
+  type LinkedInProfileStopApi,
+} from './useLinkedInProfileStop';
 
 export interface LinkedInColumnContentProps {
   /** ID of the contact whose profile is being viewed. */
@@ -145,12 +150,34 @@ const useDismissEmptyPreviewOnUnmount = (ctrl: Ctrl): void => {
   );
 };
 
+/**
+ * Story 87.12 — the "LinkedIn profile" Tab stop, immediately before the
+ * native view's container: Enter, Space or click moves focus into the view.
+ */
+const ProfileStop: React.FC<{ stop: LinkedInProfileStopApi; t: Ctrl['t'] }> = ({
+  stop,
+  t,
+}) => (
+  <Button
+    ref={stop.stopRef}
+    type="button"
+    variant="ghost"
+    size="sm"
+    className="mb-1 self-start focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+    onClick={stop.activate}
+    data-testid="linkedin-profile-stop"
+  >
+    {t('linkedinTab.column.profileStop')}
+  </Button>
+);
+
 const ProfileArea: React.FC<{
   ctrl: Ctrl;
   isOnline: boolean;
+  profileStop: LinkedInProfileStopApi;
   onApply: () => void;
   onDismiss: () => void;
-}> = ({ ctrl, isOnline, onApply, onDismiss }) => {
+}> = ({ ctrl, isOnline, profileStop, onApply, onDismiss }) => {
   if (!isOnline) {
     return (
       <div
@@ -178,29 +205,34 @@ const ProfileArea: React.FC<{
     );
   }
   return (
-    <div
-      ref={ctrl.containerRef}
-      className="relative flex-1 min-h-0 rounded-md border border-border bg-muted/30"
-      data-testid="linkedin-tab-webview-container"
-    >
-      {ctrl.state === 'empty' && (
-        <EmptyStateContent
-          isConnecting={ctrl.isConnecting}
-          errorMessage={ctrl.errorMessage}
-          onConnect={ctrl.handleConnect}
-          t={ctrl.t}
-        />
+    <>
+      {ctrl.state === 'connected' && (
+        <ProfileStop stop={profileStop} t={ctrl.t} />
       )}
-      {ctrl.state === 'connected' && ctrl.errorMessage && (
-        <p
-          className="absolute bottom-2 left-2 right-2 rounded bg-destructive/10 px-2 py-1 text-sm text-destructive"
-          role="alert"
-          data-testid="linkedin-tab-error"
-        >
-          {ctrl.errorMessage}
-        </p>
-      )}
-    </div>
+      <div
+        ref={ctrl.containerRef}
+        className="relative flex-1 min-h-0 rounded-md border border-border bg-muted/30"
+        data-testid="linkedin-tab-webview-container"
+      >
+        {ctrl.state === 'empty' && (
+          <EmptyStateContent
+            isConnecting={ctrl.isConnecting}
+            errorMessage={ctrl.errorMessage}
+            onConnect={ctrl.handleConnect}
+            t={ctrl.t}
+          />
+        )}
+        {ctrl.state === 'connected' && ctrl.errorMessage && (
+          <p
+            className="absolute bottom-2 left-2 right-2 rounded bg-destructive/10 px-2 py-1 text-sm text-destructive"
+            role="alert"
+            data-testid="linkedin-tab-error"
+          >
+            {ctrl.errorMessage}
+          </p>
+        )}
+      </div>
+    </>
   );
 };
 
@@ -213,7 +245,8 @@ const ConnectedSurface: React.FC<{
   contactId: string;
   isOnline: boolean;
   saveButtonRef: React.RefObject<HTMLButtonElement | null>;
-}> = ({ ctrl, contactId, isOnline, saveButtonRef }) => {
+  profileStop: LinkedInProfileStopApi;
+}> = ({ ctrl, contactId, isOnline, saveButtonRef, profileStop }) => {
   const enrich = useLinkedInEnrich(contactId);
   const checkButtonRef = useRef<HTMLButtonElement | null>(null);
   const announcement = useReviewAnnouncement(ctrl);
@@ -274,6 +307,7 @@ const ConnectedSurface: React.FC<{
         <ProfileArea
           ctrl={ctrl}
           isOnline={isOnline}
+          profileStop={profileStop}
           onApply={() => endReview(ctrl.handleApplyDiff)}
           onDismiss={() => endReview(ctrl.handleDismissDiff)}
         />
@@ -303,6 +337,9 @@ export const LinkedInColumnContent: React.FC<LinkedInColumnContentProps> = ({
     onContactRefreshed,
   });
   const saveButtonRef = useRef<HTMLButtonElement | null>(null);
+  const profileStop = useLinkedInProfileStop(
+    ctrl.isViewAttachable && ctrl.state === 'connected'
+  );
   useFocusAfterClose(ctrl.showOverwriteModal, saveButtonRef);
   useDismissEmptyPreviewOnUnmount(ctrl);
 
@@ -327,6 +364,7 @@ export const LinkedInColumnContent: React.FC<LinkedInColumnContentProps> = ({
           contactId={contactId}
           isOnline={isOnline}
           saveButtonRef={saveButtonRef}
+          profileStop={profileStop}
         />
       )}
 

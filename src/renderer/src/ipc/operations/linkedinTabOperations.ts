@@ -16,6 +16,13 @@
  * shared state with `linkedinClient`.
  */
 import type { ServiceResult } from '../createIPCClient';
+import {
+  isLinkedInTabForwardedKey,
+  LINKEDIN_TAB_KEY_FORWARDED_EVENT,
+  type LinkedInTabForwardedKey,
+} from '../../../../shared/linkedinTabKeyForwarding';
+
+export type { LinkedInTabForwardedKey };
 
 /**
  * Bounds passed to the main process when attaching/resizing the LinkedIn
@@ -57,6 +64,11 @@ export interface LinkedInTabNavigationPayload {
   isInPage: boolean;
 }
 
+/** Push-event payload for `linkedin-tab:key-forwarded` (Story 87.12). */
+export interface LinkedInTabKeyForwardedPayload {
+  key: LinkedInTabForwardedKey;
+}
+
 /**
  * Channel constants. Keeping them centralized so refactors can find every
  * caller via static analysis.
@@ -64,6 +76,8 @@ export interface LinkedInTabNavigationPayload {
 const CHANNEL = {
   attach: 'kg:linkedin-tab:attach',
   detach: 'kg:linkedin-tab:detach',
+  // Story 87.12:
+  focus: 'kg:linkedin-tab:focus',
   destroy: 'kg:linkedin-tab:destroy',
   status: 'kg:linkedin-tab:status',
   signOut: 'kg:linkedin-tab:sign-out',
@@ -86,6 +100,13 @@ export const LINKEDIN_TAB_SIGN_IN_DETECTED_CHANNEL =
 
 /** Push-event channel for navigation updates. Whitelisted in preload. */
 export const LINKEDIN_TAB_NAVIGATION_CHANNEL = 'linkedin-tab:navigation';
+
+/** Story 87.12 — invoke channel that moves focus into the native view. */
+export const LINKEDIN_TAB_FOCUS_CHANNEL = CHANNEL.focus;
+
+/** Story 87.12 — push-event channel for keys forwarded out of the view. */
+export const LINKEDIN_TAB_KEY_FORWARDED_CHANNEL =
+  LINKEDIN_TAB_KEY_FORWARDED_EVENT;
 
 /**
  * Type guard around `window.kg.invoke`. Returns a typed `ServiceResult`
@@ -149,6 +170,14 @@ export function attachLinkedInTab(params: {
  */
 export function detachLinkedInTab(): Promise<ServiceResult<void>> {
   return invokeKg<void>(CHANNEL.detach, undefined);
+}
+
+/**
+ * Story 87.12 — move keyboard focus into the attached native view. Fails
+ * with `NOT_ATTACHED` when no view is attached.
+ */
+export function focusLinkedInTab(): Promise<ServiceResult<null>> {
+  return invokeKg<null>(CHANNEL.focus, undefined);
 }
 
 /**
@@ -228,6 +257,21 @@ export function onLinkedInTabNavigation(
         typeof payload.isInPage === 'boolean' ? payload.isInPage : false;
       callback({ url: payload.url, isInPage });
     }
+  });
+}
+
+/**
+ * Story 87.12 — subscribe to `linkedin-tab:key-forwarded`. The payload is
+ * validated strictly; anything but the three known keys is ignored.
+ * Returns an unsubscribe function; no-op when the event API is missing.
+ */
+export function onLinkedInTabKeyForwarded(
+  callback: (payload: LinkedInTabKeyForwardedPayload) => void
+): () => void {
+  return subscribeKgEvent(LINKEDIN_TAB_KEY_FORWARDED_CHANNEL, (data) => {
+    if (!data || typeof data !== 'object') return;
+    const key = (data as { key?: unknown }).key;
+    if (isLinkedInTabForwardedKey(key)) callback({ key });
   });
 }
 

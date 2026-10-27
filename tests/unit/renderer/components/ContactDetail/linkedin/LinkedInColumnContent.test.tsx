@@ -88,6 +88,9 @@ vi.mock(
     saveLinkedInUrlToContact: ipcMocks.saveLinkedInUrlToContact,
     checkLinkedInUpdates: ipcMocks.checkLinkedInUpdates,
     applyLinkedInDiff: ipcMocks.applyLinkedInDiff,
+    // Story 87.12 (covered by LinkedInProfileStop.test.tsx).
+    focusLinkedInTab: vi.fn().mockResolvedValue({ success: true, data: null }),
+    onLinkedInTabKeyForwarded: () => () => {},
     onLinkedInTabSignInDetected: (
       cb: (payload: { url: string }) => void
     ): (() => void) => {

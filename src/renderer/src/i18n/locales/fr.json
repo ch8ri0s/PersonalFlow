@@ -3803,7 +3803,8 @@
       "openLabel": "Enrichir depuis LinkedIn",
       "title": "LinkedIn",
       "close": "Fermer la colonne LinkedIn",
-      "offline": "LinkedIn nécessite une connexion. Les données enregistrées sont inchangées."
+      "offline": "LinkedIn nécessite une connexion. Les données enregistrées sont inchangées.",
+      "profileStop": "Profil LinkedIn"
     },
     "review": {
       "found_one": "{{count}} mise à jour suggérée depuis LinkedIn",

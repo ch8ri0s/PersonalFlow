@@ -19,6 +19,7 @@ export const GraphRail: React.FC = () => {
   return (
     <GraphSidebar
       collapsed={navRailState === 'rail'}
+      navRailState={navRailState}
       onCollapse={togglePinned}
     />
   );

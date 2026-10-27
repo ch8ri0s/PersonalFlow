@@ -21,18 +21,21 @@ type Story = StoryObj<typeof Sidebar>;
 export const Expanded: Story = {
   args: {
     collapsed: false,
+    navRailState: 'pinned',
   },
 };
 
 export const Collapsed: Story = {
   args: {
     collapsed: true,
+    navRailState: 'rail',
   },
 };
 
 export const ContactsContext: Story = {
   args: {
     collapsed: false,
+    navRailState: 'pinned',
     contextVariant: 'contacts',
     activeNavRoute: '/contacts',
   },

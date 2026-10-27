@@ -232,9 +232,7 @@ test.describe('Gmail in-app scan → suggestions inbox @regression @settings @in
 
     // ─── 2. Navigate to the Suggestions inbox via the sidebar ────────────
     await mainWindow
-      .locator(
-        '[data-testid="sidebar-expanded-content-nav-link-suggestions"], [data-testid="sidebar-collapsed-content-nav-link-suggestions"]'
-      )
+      .locator('[data-testid="sidebar-nav-link-suggestions"]')
       .first()
       .click();
     await mainWindow.waitForURL(/#\/suggestions(\b|$)/, { timeout: 5000 });

@@ -202,12 +202,8 @@ export async function waitForMainShell(
   window: Page,
   timeout = 30_000
 ): Promise<void> {
-  await window
-    .locator(
-      '[data-testid="sidebar-expanded"], [data-testid="sidebar-collapsed"], [data-testid="graph-sidebar-collapsed"], [data-testid="graph-sidebar-expanded"]'
-    )
-    .first()
-    .waitFor({ timeout });
+  // Story 87.2: one stable root id in Classic and Graph mode, any state.
+  await window.locator('[data-testid="sidebar"]').first().waitFor({ timeout });
 }
 
 /**

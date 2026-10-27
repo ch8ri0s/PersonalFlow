@@ -12,11 +12,7 @@ import { getNavRoute } from '../../utils/routeMetadata';
 
 /** Entity type for tinting active states */
 export type NavEntityType =
-  | 'contact'
-  | 'company'
-  | 'email'
-  | 'meeting'
-  | 'note';
+  'contact' | 'company' | 'email' | 'meeting' | 'note';
 
 /** Section for grouping nav items */
 export type NavSection = 'views' | 'smartLists' | 'bottom';
@@ -36,6 +32,14 @@ export const tid = (
   suffix: string,
   fallbackPrefix: string
 ): string => (prefix ? `${prefix}-${suffix}` : `${fallbackPrefix}-${suffix}`);
+
+/**
+ * The nav link's stable test id (Story 87.2): `sidebar-nav-link-<segment>`,
+ * where segment is the path's first segment (`getNavRoute`). The same id in
+ * the rail and pinned states.
+ */
+export const navLinkTestId = (itemPath: string): string =>
+  `sidebar-nav-link-${(getNavRoute(itemPath) ?? '/').slice(1)}`;
 
 /**
  * Whether a nav item is the current page (Story 86.4, AD-112): its path's nav

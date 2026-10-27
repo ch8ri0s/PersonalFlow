@@ -11,7 +11,7 @@ import {
   TooltipTrigger,
 } from '../../ui';
 import { getInitials } from '../../utils/getInitials';
-import { tid, isNavItemActive, type NavItem } from './navShared';
+import { tid, isNavItemActive, navLinkTestId, type NavItem } from './navShared';
 
 /** Badge sub-component shared by Collapsed and Expanded nav items */
 const NavBadge: React.FC<{
@@ -92,14 +92,20 @@ export const CollapsedNavItem: React.FC<NavItemBaseProps> = ({
     >
       <Link
         to={item.path}
-        data-testid={tid(
-          testIdPrefix,
-          `nav-link-${item.path.slice(1)}`,
-          fallbackPrefix
-        )}
+        data-testid={navLinkTestId(item.path)}
         className={sharedClassName}
         aria-current={ariaCurrent}
       >
+        {/* legacy test id — remove in Epic 88 */}
+        <span
+          hidden
+          inert
+          data-testid={tid(
+            testIdPrefix,
+            `nav-link-${item.path.slice(1)}`,
+            fallbackPrefix
+          )}
+        />
         {content}
       </Link>
     </div>
@@ -159,14 +165,20 @@ export const ExpandedNavItem: React.FC<NavItemBaseProps> = ({
     <Link
       key={item.path}
       to={item.path}
-      data-testid={tid(
-        testIdPrefix,
-        `nav-link-${item.path.slice(1)}`,
-        fallbackPrefix
-      )}
+      data-testid={navLinkTestId(item.path)}
       className={sharedClassName}
       aria-current={ariaCurrent}
     >
+      {/* legacy test id — remove in Epic 88 */}
+      <span
+        hidden
+        inert
+        data-testid={tid(
+          testIdPrefix,
+          `nav-link-${item.path.slice(1)}`,
+          fallbackPrefix
+        )}
+      />
       {content}
     </Link>
   );

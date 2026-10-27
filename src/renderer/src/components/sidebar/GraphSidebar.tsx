@@ -9,7 +9,7 @@
 import React from 'react';
 import { Network, Settings, Tag } from 'lucide-react';
 import { useUIStore, selectGraphMode } from '../../stores/uiStore';
-import type { GraphStats } from '../../stores/uiStore';
+import type { GraphStats, NavRailState } from '../../stores/uiStore';
 import type { GraphNodeMode } from '../../hooks/domain/useExpandCollapseGraph.positionCache';
 import { useTranslation } from '../../hooks';
 import { BrandMark, BrandLockup } from './components';
@@ -20,12 +20,14 @@ import { BrandMark, BrandLockup } from './components';
 
 /** Collapsed sidebar showing view mode toggle and expand button */
 const CollapsedGraphSidebar: React.FC<{
+  navRailState: NavRailState;
   graphViewMode: GraphNodeMode;
   setGraphViewMode: (mode: GraphNodeMode) => void;
   tGraphMode: (key: string) => string;
   tNavigation: (key: string) => string;
   onSettingsClick: () => void;
 }> = ({
+  navRailState,
   graphViewMode,
   setGraphViewMode,
   tGraphMode,
@@ -35,8 +37,11 @@ const CollapsedGraphSidebar: React.FC<{
   return (
     <div
       className="w-16 bg-sidebar h-full flex flex-col overflow-hidden rounded-b-2xl"
-      data-testid="graph-sidebar-collapsed"
+      data-testid="sidebar"
+      data-state={navRailState}
     >
+      {/* legacy test id — remove in Epic 88 */}
+      <span hidden inert data-testid="graph-sidebar-collapsed" />
       <BrandMark />
 
       {/* View mode toggle */}
@@ -182,11 +187,17 @@ const NetworkStatsCard: React.FC<{
 
 interface GraphSidebarProps {
   collapsed: boolean;
+  /**
+   * The `selectNavRailState` result, exposed verbatim as the root's
+   * `data-state` (Story 87.2). Never derived from `collapsed`.
+   */
+  navRailState: NavRailState;
   onCollapse: () => void;
 }
 
 export const GraphSidebar: React.FC<GraphSidebarProps> = ({
   collapsed,
+  navRailState,
   onCollapse: _onCollapse,
 }) => {
   const { tGraphMode, tNavigation } = useTranslation();
@@ -205,6 +216,7 @@ export const GraphSidebar: React.FC<GraphSidebarProps> = ({
   if (collapsed) {
     return (
       <CollapsedGraphSidebar
+        navRailState={navRailState}
         graphViewMode={graphViewMode}
         setGraphViewMode={setGraphViewMode}
         tGraphMode={tGraphMode}
@@ -217,8 +229,11 @@ export const GraphSidebar: React.FC<GraphSidebarProps> = ({
   return (
     <div
       className="w-64 bg-sidebar h-full flex flex-col overflow-hidden rounded-b-2xl"
-      data-testid="graph-sidebar-expanded"
+      data-testid="sidebar"
+      data-state={navRailState}
     >
+      {/* legacy test id — remove in Epic 88 */}
+      <span hidden inert data-testid="graph-sidebar-expanded" />
       <BrandLockup />
 
       {/* Scrollable content */}

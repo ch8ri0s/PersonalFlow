@@ -20,6 +20,7 @@ export const ClassicRail: React.FC = () => {
   return (
     <Sidebar
       collapsed={navRailState === 'rail'}
+      navRailState={navRailState}
       activeNavRoute={activeNavRoute}
       onCollapse={togglePinned}
     />

@@ -200,7 +200,13 @@
     "sectionSmartLists": "Listes Intelligentes",
     "sectionLibrary": "Bibliothèque",
     "navLandmark": "Navigation",
-    "region": "Barre latérale"
+    "region": "Barre latérale",
+    "pin": "Épingler la barre latérale",
+    "unpin": "Détacher la barre latérale",
+    "pinTooNarrow": "Fenêtre trop étroite pour épingler",
+    "pinBlockedByColumn": "Fermez la colonne LinkedIn pour épingler",
+    "pinned": "Barre latérale épinglée",
+    "unpinned": "Barre latérale détachée"
   },
   "dashboard": {
     "title": "Tableau de bord",
@@ -3939,7 +3945,9 @@
   },
   "shell": {
     "railLoadError": "La navigation n'a pas pu être chargée.",
-    "railRetry": "Réessayer"
+    "railRetry": "Réessayer",
+    "closedChatForLinkedIn": "Panneau de l'assistant fermé pour faire place à LinkedIn",
+    "closedLinkedInForChat": "Colonne LinkedIn fermée pour faire place à l'assistant"
   },
   "graph": {
     "loadError": "Le graphe n'a pas pu être chargé.",

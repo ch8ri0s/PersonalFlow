@@ -36,7 +36,7 @@
  *   footer Settings (`useRailRovingFocus`, Story 87.4): one `keydown`
  *   handler on the root, acting only on `[data-rail-item]` targets.
  */
-import React, { useRef } from 'react';
+import React, { useCallback, useRef } from 'react';
 import type { RefObject } from 'react';
 import { useTranslation } from '../../hooks';
 import { useShellContext } from '../../hooks/ui/useShellContext';
@@ -49,6 +49,7 @@ import {
 import type { NavRailState } from '../../stores/uiStore';
 import { BrandLockup, BrandMark } from './components';
 import { RailFooter } from './RailFooter';
+import { PinControl } from './PinControl';
 import { legacyStateWord } from './RailNavItem';
 import { RailHotZone } from './RailHotZone';
 import { useRailRovingFocus } from './useRailRovingFocus';
@@ -70,21 +71,37 @@ export const sidebarRootClass = (
   return `${ROOT_CLASS} ${width}${elevated ? ` ${ELEVATED_CLASS}` : ''}`;
 };
 
-/** The brand slot: the same height in every state, so rows never move. */
-const SidebarBrand: React.FC<{ isRail: boolean }> = ({ isRail }) => (
+/**
+ * The brand slot: the same height in every state, so rows never move. The
+ * pin (Story 87.8) sits outside the mark / lockup swap so it never remounts;
+ * on the rail it stays in the DOM with `visibility: hidden`.
+ */
+const SidebarBrand: React.FC<{
+  isRail: boolean;
+  focusFallback: () => HTMLElement | null;
+}> = ({ isRail, focusFallback }) => (
   <div
     data-testid="sidebar-brand"
-    className={`flex h-[54px] shrink-0 items-center ${
+    className={`relative flex h-[54px] shrink-0 items-center ${
       isRail ? 'justify-center' : 'px-shell-rail-padding-x'
     }`}
   >
     {isRail ? (
       <BrandMark />
     ) : (
-      <div className="flex h-10 w-full items-center px-1">
+      // The right padding reserves the pin's width, so a long lockup never
+      // runs under it.
+      <div className="flex h-10 w-full min-w-0 items-center pl-1 pr-shell-pin">
         <BrandLockup />
       </div>
     )}
+    <PinControl
+      variant="pin"
+      hidden={isRail}
+      focusFallback={focusFallback}
+      data-testid="sidebar-pin"
+      className="absolute top-1/2 right-4 -translate-y-1/2"
+    />
   </div>
 );
 
@@ -109,6 +126,13 @@ export const SidebarFrame: React.FC<SidebarFrameProps> = ({
   const handleRailKeyDown = useRailRovingFocus(rootRef, activeNavRoute);
   const { onPointerEnter, onPointerLeave, onFocus, onBlur } =
     useSidebarIntents(rootRef);
+  // The nav's roving tab stop: where focus goes from a pin hidden under it.
+  // Read `tabIndex` itself — a link or button at 0 carries no attribute.
+  const currentRailItem = useCallback(() => {
+    const items =
+      rootRef.current?.querySelectorAll<HTMLElement>('[data-rail-item]');
+    return Array.from(items ?? []).find((item) => item.tabIndex === 0) ?? null;
+  }, [rootRef]);
 
   // The 1px right border is an `after:` strip, so it takes no layout width:
   // rail rows stay exactly 40px (64 − 2 × 12). The hot-zone is a sibling in
@@ -136,7 +160,9 @@ export const SidebarFrame: React.FC<SidebarFrameProps> = ({
             data-testid={`sidebar-${legacyStateWord(navRailState)}`}
           />
         )}
-        {isClassic && <SidebarBrand isRail={isRail} />}
+        {isClassic && (
+          <SidebarBrand isRail={isRail} focusFallback={currentRailItem} />
+        )}
         <nav
           aria-label={tSidebar('navLandmark')}
           data-testid="sidebar-nav"

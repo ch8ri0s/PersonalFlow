@@ -19,6 +19,7 @@
 import React, { lazy } from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, act } from '@testing-library/react';
+import { TooltipProvider } from '../../ui/Tooltip';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Routes, Route, useLocation } from 'react-router-dom';
 import '@testing-library/jest-dom';
@@ -94,7 +95,8 @@ const frameTree = (pathname = '/contacts', rails: RailRegistry = registry) => (
 );
 
 const renderFrame = (pathname = '/contacts', rails: RailRegistry = registry) =>
-  render(frameTree(pathname, rails));
+  // The frame's pin (Story 87.8) has a tooltip; AppShell provides this.
+  render(frameTree(pathname, rails), { wrapper: TooltipProvider });
 
 const ORDER = [
   'dashboard',
@@ -222,6 +224,23 @@ describe('recomputing the tab stop', () => {
 describe('Tab into and out of the nav', () => {
   it('lands one Tab stop on the current item, and the next Tab leaves for content', async () => {
     const user = userEvent.setup();
+    useUIStore.setState({ sidebarMode: 'pinned' });
+    renderFrame('/companies');
+    screen.getByTestId('top-bar').focus();
+
+    // Expanded, the pin is the stop before the nav (Story 87.8).
+    await user.tab();
+    expect(focused()).toBe(screen.getByTestId('sidebar-pin'));
+    await user.tab();
+    expect(focused()).toBe(navLink('companies'));
+
+    await user.tab();
+    expect(focused()).toBe(screen.getByTestId('content'));
+  });
+
+  it('on the rail the hidden pin is no Tab stop', async () => {
+    const user = userEvent.setup();
+    useUIStore.setState({ sidebarMode: 'rail' });
     renderFrame('/companies');
     screen.getByTestId('top-bar').focus();
 

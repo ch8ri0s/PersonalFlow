@@ -543,6 +543,72 @@ describe('LinkedInColumn — AI chat panel exclusion', () => {
   });
 });
 
+const afterEachCleanups: Array<() => void> = [];
+afterEach(() => {
+  afterEachCleanups.splice(0).forEach((cleanup) => cleanup());
+});
+
+/** Every announcement key made from now on, in order. */
+const recordAnnouncements = (): string[] => {
+  const keys: string[] = [];
+  const unsubscribe = useUIStore.subscribe((state, previous) => {
+    if (state.announcement && state.announcement !== previous.announcement) {
+      keys.push(state.announcement.key);
+    }
+  });
+  afterEachCleanups.push(unsubscribe);
+  return keys;
+};
+
+describe('LinkedInColumn — exclusion announcements (Story 87.8)', () => {
+  it('opening the column below 1400px announces closedChatForLinkedIn once', async () => {
+    useUIStore.setState({ aiAssistantOpen: true });
+    render(<Harness />);
+    const keys = recordAnnouncements();
+    await openByEnrich();
+    expect(keys).toEqual(['shell.closedChatForLinkedIn']);
+  });
+
+  it('opening the chat panel below 1400px announces closedLinkedInForChat once', async () => {
+    render(<Harness />);
+    await openByEnrich();
+    const keys = recordAnnouncements();
+    act(() => useUIStore.getState().toggleAiAssistant());
+    expect(keys).toEqual(['shell.closedLinkedInForChat']);
+  });
+
+  it('narrowing below 1400px with both open announces closedLinkedInForChat once', async () => {
+    setWide(true);
+    useUIStore.setState({ aiAssistantOpen: true });
+    render(<Harness />);
+    await openByEnrich();
+    const keys = recordAnnouncements();
+    act(() => setWide(false));
+    await act(async () => {});
+    expect(keys).toEqual(['shell.closedLinkedInForChat']);
+  });
+
+  it('announces nothing at 1400px and wider, on a user close, or for the memory veto', async () => {
+    const keys = recordAnnouncements();
+    setWide(true);
+    useUIStore.setState({ aiAssistantOpen: true });
+    const wide = render(<Harness />);
+    await openByEnrich();
+    act(() => {
+      useUIStore.getState().setAiAssistantOpen(false);
+      useUIStore.getState().setAiAssistantOpen(true);
+    });
+    fireEvent.click(screen.getByTestId('linkedin-column-close'));
+    wide.unmount();
+
+    setWide(false);
+    rememberLinkedInColumn(true);
+    render(<Harness />);
+    expect(screen.queryByTestId('linkedin-column')).toBeNull();
+    expect(keys).toEqual([]);
+  });
+});
+
 const widthEnd = (propertyName: string) => {
   const event = new Event('transitionend', { bubbles: true });
   Object.defineProperty(event, 'propertyName', { value: propertyName });

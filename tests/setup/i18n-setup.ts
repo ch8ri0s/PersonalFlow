@@ -1011,6 +1011,12 @@ i18n.use(initReactI18next).init({
           sectionLibrary: 'Library',
           navLandmark: 'Navigation',
           region: 'Sidebar',
+          pin: 'Pin sidebar',
+          unpin: 'Unpin sidebar',
+          pinTooNarrow: 'Window too narrow to pin',
+          pinBlockedByColumn: 'Close the LinkedIn column to pin',
+          pinned: 'Sidebar pinned',
+          unpinned: 'Sidebar unpinned',
           profileSettings: 'Profile Settings',
           logout: 'Log out',
         },
@@ -1556,6 +1562,10 @@ i18n.use(initReactI18next).init({
         shell: {
           railLoadError: 'The navigation could not be loaded.',
           railRetry: 'Retry',
+          closedChatForLinkedIn:
+            'Assistant panel closed to make room for LinkedIn',
+          closedLinkedInForChat:
+            'LinkedIn column closed to make room for the assistant',
         },
         graph: {
           loadError: 'The graph could not be loaded.',

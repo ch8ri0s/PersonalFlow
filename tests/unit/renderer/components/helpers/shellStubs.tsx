@@ -16,6 +16,15 @@
 import React, { useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { vi } from 'vitest';
+import { useUIStore } from '../../../../../src/renderer/src/stores/uiStore';
+
+/**
+ * The real Menu button (`PinControl`, Story 87.8) toggles the pin from the
+ * store itself; the stub does the same. Read at click time, after hoisting.
+ */
+function toggleStorePin(): void {
+  useUIStore.getState().togglePinned();
+}
 
 const { shellMounts, shellFormCreate, shellRailFailure } = vi.hoisted(() => ({
   shellMounts: {} as Record<string, number>,
@@ -96,14 +105,12 @@ vi.mock('../../../../../src/renderer/src/components/TopBar', () => ({
   TopBar: ({
     themeMode,
     setThemeMode,
-    onToggleSidebar,
     onToggleAiAssistant,
     aiToggleRef,
     onViewModeChange,
   }: {
     themeMode: string;
     setThemeMode: (theme: 'light' | 'dark' | 'system') => void;
-    onToggleSidebar: () => void;
     onToggleAiAssistant?: () => void;
     aiToggleRef?: React.Ref<HTMLButtonElement>;
     onViewModeChange?: (mode: 'classic' | 'graph') => void;
@@ -114,7 +121,7 @@ vi.mock('../../../../../src/renderer/src/components/TopBar', () => ({
         <button
           type="button"
           data-testid="sidebar-toggle-btn"
-          onClick={onToggleSidebar}
+          onClick={() => toggleStorePin()}
         >
           menu
         </button>

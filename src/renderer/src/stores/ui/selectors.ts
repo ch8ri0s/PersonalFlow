@@ -4,7 +4,7 @@
  * subscriptions.
  */
 
-import type { NavRailState, UIStore } from './types';
+import type { NavRailState, PinBlockReason, UIStore } from './types';
 
 /**
  * The LinkedIn column holds the rail: open below
@@ -31,6 +31,31 @@ export const selectNavRailState = (state: UIStore): NavRailState => {
   }
   return state.hoverExpanded || state.focusLatch ? 'hover-expanded' : 'rail';
 };
+
+/**
+ * Why pinning is blocked now (AD-104): `too-narrow` below
+ * `NAV_PIN_MIN_WIDTH` (it wins), else `linkedin-column` while the LinkedIn
+ * column holds the rail, else `null`.
+ */
+export const selectPinBlockReason = (state: UIStore): PinBlockReason | null => {
+  if (state.viewportNarrow) return 'too-narrow';
+  if (selectLinkedInHoldsRail(state)) return 'linkedin-column';
+  return null;
+};
+
+/** The pin and the Menu button can pin / unpin now. */
+export const selectPinAvailable = (state: UIStore): boolean =>
+  selectPinBlockReason(state) === null;
+
+/**
+ * The pin and the Menu button read pressed: the stored intent, so a `pinned`
+ * the window or the LinkedIn column withholds still reads pressed.
+ */
+export const selectPinPressed = (state: UIStore): boolean =>
+  state.sidebarMode === 'pinned';
+
+/** The latest status announcement (rendered by Story 88.1's region). */
+export const selectAnnouncement = (state: UIStore) => state.announcement;
 
 /** The sidebar root's own width transition runs (`data-sidebar-transitioning`). */
 export const selectSidebarTransitioning = (state: UIStore): boolean =>

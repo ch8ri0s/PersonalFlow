@@ -25,6 +25,7 @@ import {
   act,
   renderHook,
 } from '@testing-library/react';
+import { TooltipProvider } from '../../ui/Tooltip';
 import { MemoryRouter } from 'react-router-dom';
 import '@testing-library/jest-dom';
 
@@ -98,7 +99,9 @@ const renderShell = () =>
   render(
     <MemoryRouter initialEntries={['/contacts']}>
       <Shell />
-    </MemoryRouter>
+    </MemoryRouter>,
+    // The frame's pin (Story 87.8) has a tooltip; AppShell provides this.
+    { wrapper: TooltipProvider }
   );
 
 const sidebar = () => screen.getByTestId('sidebar');

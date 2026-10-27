@@ -16,6 +16,7 @@
 import React from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, act, within } from '@testing-library/react';
+import { TooltipProvider } from '../../ui/Tooltip';
 import { MemoryRouter, Routes, Route, useLocation } from 'react-router-dom';
 import '@testing-library/jest-dom';
 
@@ -100,7 +101,9 @@ const renderFrame = (pathname = '/contacts') =>
       <Routes>
         <Route path="*" element={<LocationProbe />} />
       </Routes>
-    </MemoryRouter>
+    </MemoryRouter>,
+    // The frame's pin (Story 87.8) has a tooltip; AppShell provides this.
+    { wrapper: TooltipProvider }
   );
 
 const sidebar = () => screen.getByTestId('sidebar');

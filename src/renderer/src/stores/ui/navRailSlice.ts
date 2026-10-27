@@ -15,12 +15,22 @@
  * `transitioning`. `viewportNarrow` / `viewportCompact` start from
  * `window.innerWidth` and change only through `viewportResized`; no resize
  * rewrites `sidebarMode`. The right-hand panels stay in `sidebarSlice`.
+ *
+ * Story 87.8 (AD-104, AD-111): `togglePinned` is guarded by
+ * `selectPinBlockReason` — while blocked it leaves `sidebarMode` alone and
+ * announces why; otherwise it toggles, writes and announces the new state.
  */
 
 import { z } from 'zod';
 
 import { readPref, removePref, writePref } from './persistedPref';
-import type { NavRailSlice, SidebarMode, UISliceCreator } from './types';
+import { selectPinBlockReason } from './selectors';
+import type {
+  NavRailSlice,
+  PinBlockReason,
+  SidebarMode,
+  UISliceCreator,
+} from './types';
 
 /** Narrow-window breakpoint: below it a stored `pinned` is not applied. */
 export const NAV_PIN_MIN_WIDTH = 1024;
@@ -44,6 +54,15 @@ export const LEGACY_SIDEBAR_COLLAPSED_PREF = 'sidebarCollapsed';
 
 /** Preference name for `expandOnHover` (`personalflow:sidebarExpandOnHover`). */
 export const EXPAND_ON_HOVER_PREF = 'sidebarExpandOnHover';
+
+/**
+ * The one key per pin block reason: `togglePinned`'s announcement and the
+ * pin / Menu button's description and tooltip.
+ */
+export const PIN_BLOCKED_ANNOUNCEMENT: Record<PinBlockReason, string> = {
+  'too-narrow': 'sidebar.pinTooNarrow',
+  'linkedin-column': 'sidebar.pinBlockedByColumn',
+};
 
 export const sidebarModeSchema = z.enum(['rail', 'pinned']);
 
@@ -142,10 +161,19 @@ export const createNavRailSlice: UISliceCreator<NavRailSlice> = (set, get) => ({
   ...viewportFlags(globalThis.window.innerWidth),
 
   togglePinned: () => {
+    const state = get();
+    const blockReason = selectPinBlockReason(state);
+    if (blockReason !== null) {
+      state.announce(PIN_BLOCKED_ANNOUNCEMENT[blockReason]);
+      return;
+    }
     const sidebarMode: SidebarMode =
-      get().sidebarMode === 'pinned' ? 'rail' : 'pinned';
+      state.sidebarMode === 'pinned' ? 'rail' : 'pinned';
     writePref(SIDEBAR_MODE_PREF, sidebarMode);
     set({ sidebarMode }, false, 'togglePinned');
+    get().announce(
+      sidebarMode === 'pinned' ? 'sidebar.pinned' : 'sidebar.unpinned'
+    );
   },
 
   setExpandOnHover: (enabled) => {

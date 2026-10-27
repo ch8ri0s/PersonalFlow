@@ -9,6 +9,12 @@
  *
  * - ⌘K / Ctrl+K (no Shift, no Alt) toggles the command palette.
  * - ⌘⇧A / Ctrl+Shift+A toggles the AI chat panel.
+ * - ⌘B / Ctrl+B toggles the sidebar pin (Story 87.8, `isPinShortcut`):
+ *   exactly one of Meta / Ctrl, no Alt or Shift, not a repeat, not during
+ *   an IME composition, not from a text entry (a rich-text editor still
+ *   bolds), no modal open, and not already handled. It calls
+ *   `togglePinned`, which announces instead of pinning while the pin is
+ *   blocked. There is no Electron accelerator.
  *
  * - `Esc` (no modifier) with focus inside the sidebar, no modal or layer
  *   open and the sidebar `hover-expanded` calls `escapePressed` (Story 87.6,
@@ -18,14 +24,16 @@
  *   first — an `Esc` it consumed (`defaultPrevented`) is ignored.
  *
  * Keys match case-insensitively (CapsLock, Shift); an auto-repeat (a held
- * chord) is ignored. Both fire from any target, text fields included — there
- * is deliberately no text-entry guard — and call `preventDefault()` when they
- * act. An event content already handled (`defaultPrevented`) is left alone,
- * so content never depends on listener order — the open palette closes itself
- * on ⌘K / Ctrl+K and prevents the default, so one press toggles once.
+ * chord) is ignored. ⌘K and ⌘⇧A fire from any target, text fields included
+ * — they deliberately have no text-entry guard (⌘B does). Every shortcut
+ * calls `preventDefault()` when it acts, and none acts on an event that
+ * content already handled (`defaultPrevented`), so content never depends on
+ * listener order: the open palette closes itself on ⌘K / Ctrl+K and
+ * prevents the default, so one press toggles once.
  */
 import { useEffect } from 'react';
 import type React from 'react';
+import { isTextEntryTarget } from './isTextEntryTarget';
 import {
   useUIStore,
   selectLayerOpen,
@@ -47,6 +55,25 @@ export function matchShellShortcut(event: KeyboardEvent): ShellShortcut | null {
   if (key === 'k' && !event.shiftKey && !event.altKey) return 'commandPalette';
   if (key === 'a' && event.shiftKey) return 'aiAssistant';
   return null;
+}
+
+/**
+ * The keydown is ⌘B / Ctrl+B, the sidebar pin (Story 87.8, AD-107): nothing
+ * handled it, not from a text entry, not part of an IME composition, exactly
+ * one of Meta / Ctrl with no Alt or Shift, not a repeat, the `b` key, and no
+ * modal open.
+ */
+export function isPinShortcut(event: KeyboardEvent): boolean {
+  if (event.defaultPrevented || event.repeat || event.isComposing) {
+    return false;
+  }
+  if (event.metaKey === event.ctrlKey) return false;
+  if (event.altKey || event.shiftKey) return false;
+  if (typeof event.key !== 'string' || event.key.toLowerCase() !== 'b') {
+    return false;
+  }
+  if (isTextEntryTarget(event.target)) return false;
+  return !selectModalOpen(useUIStore.getState());
 }
 
 /**
@@ -87,6 +114,11 @@ export function useShellShortcuts(
       if (isSidebarEscape(event, sidebarRef?.current ?? null)) {
         event.preventDefault();
         useUIStore.getState().escapePressed();
+        return;
+      }
+      if (isPinShortcut(event)) {
+        event.preventDefault();
+        useUIStore.getState().togglePinned();
         return;
       }
       const shortcut = matchShellShortcut(event);

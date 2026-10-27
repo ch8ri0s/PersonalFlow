@@ -4,7 +4,8 @@
  * shortcuts (Story 86.2, AD-107, NFR-A1).
  *
  * True when the event target is an `Element` that is, or sits inside, a text
- * entry: a form field, an editable region, an ARIA textbox / combobox, or a
+ * entry: a form field, an editable region (any `contenteditable` other than
+ * `false`, or `isContentEditable`), an ARIA textbox / combobox, or a
  * ProseMirror (TipTap) editor. Anything else — a plain element, `window`,
  * `document`, `null` — is not text entry.
  */
@@ -12,7 +13,8 @@
 const TEXT_ENTRY_SELECTOR = [
   'input',
   'textarea',
-  '[contenteditable="true"]',
+  // Any editable value: `true`, `""`, `plaintext-only`.
+  '[contenteditable]:not([contenteditable="false"])',
   '[role="textbox"]',
   '[role="combobox"]',
   'select',
@@ -20,7 +22,8 @@ const TEXT_ENTRY_SELECTOR = [
 ].join(', ');
 
 export function isTextEntryTarget(target: EventTarget | null): boolean {
-  return (
-    target instanceof Element && target.closest(TEXT_ENTRY_SELECTOR) !== null
-  );
+  if (!(target instanceof Element)) return false;
+  // `isContentEditable` also covers editability inherited from an ancestor.
+  if (target instanceof HTMLElement && target.isContentEditable) return true;
+  return target.closest(TEXT_ENTRY_SELECTOR) !== null;
 }

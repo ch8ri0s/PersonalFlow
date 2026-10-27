@@ -18,7 +18,11 @@
  *   narrowing below 1400px with both open closes the column, moving focus to
  *   "Enrich" only if it was inside the column. Memory never reopens the
  *   column below 1400px while the chat panel is open (the memory ends).
- *   The exclusion announcements arrive with Story 87.8 (`announce`).
+ *   Each exclusion close announces once (Story 87.8, AD-111):
+ *   `shell.closedChatForLinkedIn` when the column closes the chat panel,
+ *   `shell.closedLinkedInForChat` when the chat panel or a narrowing window
+ *   closes the column. A user close, the session-memory veto and ≥1400px
+ *   announce nothing.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type React from 'react';
@@ -120,6 +124,7 @@ export function useLinkedInColumn(): LinkedInColumnApi {
   const isCompact = useViewportCompact();
   const aiAssistantOpen = useUIStore((state) => state.aiAssistantOpen);
   const setAiAssistantOpen = useUIStore((state) => state.setAiAssistantOpen);
+  const announce = useUIStore((state) => state.announce);
 
   const [isOpen, setIsOpen] = useState(() => readInitialOpen(isCompact));
   const [isMounted, setIsMounted] = useState(isOpen);
@@ -166,13 +171,14 @@ export function useLinkedInColumn(): LinkedInColumnApi {
     }
     if (isCompact && useUIStore.getState().aiAssistantOpen) {
       setAiAssistantOpen(false);
+      announce('shell.closedChatForLinkedIn');
     }
     rememberLinkedInColumn(true);
     setOpenSource('user');
     setIsOpen(true);
     setIsMounted(true);
     setFocusRequest('heading');
-  }, [isOpen, isCompact, closeColumn, setAiAssistantOpen]);
+  }, [isOpen, isCompact, closeColumn, setAiAssistantOpen, announce]);
 
   // The exclusion, from the chat panel's side or a narrowing window.
   const previousChatOpenRef = useRef(aiAssistantOpen);
@@ -182,8 +188,9 @@ export function useLinkedInColumn(): LinkedInColumnApi {
     if (!isOpen || !isCompact || !aiAssistantOpen) return;
     // Opening the chat panel: focus follows the panel. Narrowing: focus
     // moves to "Enrich" only if it was inside the column.
+    announce('shell.closedLinkedInForChat');
     closeColumn(!chatJustOpened && isFocusInside(columnRef.current));
-  }, [aiAssistantOpen, isCompact, isOpen, closeColumn]);
+  }, [aiAssistantOpen, isCompact, isOpen, closeColumn, announce]);
 
   return {
     isOpen,

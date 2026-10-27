@@ -33,20 +33,30 @@ import {
 import { MemoryRouter, Routes, Route, Link, useParams } from 'react-router-dom';
 import '@testing-library/jest-dom';
 
-// One TooltipProvider around the chrome: the stub makes it observable.
-vi.mock('../../../../src/renderer/src/ui/Tooltip', () => ({
-  TooltipProvider: ({
-    delayDuration,
-    children,
-  }: {
-    delayDuration?: number;
-    children: React.ReactNode;
-  }) => (
-    <div data-testid="tooltip-provider" data-delay={String(delayDuration)}>
-      {children}
-    </div>
-  ),
-}));
+// One TooltipProvider around the chrome: the stub makes it observable. The
+// rest stays real — the frame's pin (Story 87.8) renders a tooltip.
+vi.mock('../../../../src/renderer/src/ui/Tooltip', async (importOriginal) => {
+  const actual =
+    await importOriginal<
+      typeof import('../../../../src/renderer/src/ui/Tooltip')
+    >();
+  return {
+    ...actual,
+    TooltipProvider: ({
+      delayDuration,
+      children,
+    }: {
+      delayDuration?: number;
+      children: React.ReactNode;
+    }) => (
+      <div data-testid="tooltip-provider" data-delay={String(delayDuration)}>
+        <actual.TooltipProvider delayDuration={delayDuration}>
+          {children}
+        </actual.TooltipProvider>
+      </div>
+    ),
+  };
+});
 
 import { AppShell } from '../../../../src/renderer/src/layout/AppShell';
 import { useClassicRouterRegistration } from '../../../../src/renderer/src/layout/useClassicRouterRegistration';

@@ -197,7 +197,12 @@ export interface NavRailSlice {
   /** `window.innerWidth < NAV_DEFAULT_PINNED_MIN_WIDTH`; changed only by `viewportResized`. */
   viewportCompact: boolean;
 
-  /** Flip `sidebarMode` between `rail` and `pinned`; its only writer. */
+  /**
+   * Flip `sidebarMode` between `rail` and `pinned`; its only writer. While
+   * pinning is blocked (`selectPinBlockReason`) it changes nothing and
+   * announces the reason; otherwise it writes the pref and announces
+   * `sidebar.pinned` / `sidebar.unpinned` (Story 87.8).
+   */
   togglePinned: () => void;
   /** Write `expandOnHover` through (Story 87.11's Settings toggle). */
   setExpandOnHover: (enabled: boolean) => void;
@@ -268,6 +273,33 @@ export interface ModalSlice {
   decrementLayerCount: () => void;
 }
 
+/** Why the pin / Menu button cannot pin right now (`selectPinBlockReason`). */
+export type PinBlockReason = 'too-narrow' | 'linkedin-column';
+
+/** Interpolation params of an announcement's translation key. */
+export type AnnouncementParams = Record<string, string | number>;
+
+/**
+ * One status-region announcement (AD-111): a fully qualified translation key
+ * (`sidebar.pinned`), its params, and a fresh `id` per call so repeating the
+ * same key is still a change.
+ */
+export interface Announcement {
+  id: number;
+  key: string;
+  params: AnnouncementParams | undefined;
+}
+
+/**
+ * Status announcements (Story 87.8, AD-111). Stored only: nothing renders
+ * `announcement` until Story 88.1 mounts the status region.
+ */
+export interface StatusSlice {
+  announcement: Announcement | null;
+  /** Store `{ id, key, params }` with a fresh `id`; `key` is fully qualified. */
+  announce: (key: string, params?: AnnouncementParams) => void;
+}
+
 export interface LoadingSlice {
   globalLoading: boolean;
   loadingMessage: string | null;
@@ -295,6 +327,7 @@ export type UIStore = ViewModeSlice &
   DrawerSlice &
   SidebarSlice &
   NavRailSlice &
+  StatusSlice &
   ModalSlice &
   LoadingSlice &
   PaginationSlice;

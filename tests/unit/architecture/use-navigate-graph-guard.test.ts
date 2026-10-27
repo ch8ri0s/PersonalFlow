@@ -126,9 +126,14 @@ const SIDEBAR_PROBES = [
     toLayout: '../../layout/railRegistry',
   },
   {
-    filePath: 'src/renderer/src/components/sidebar/Expanded.tsx',
+    filePath: 'src/renderer/src/components/sidebar/SidebarFrame.tsx',
     toHooks: '../../hooks',
     toLayout: '../../layout',
+  },
+  {
+    filePath: 'src/renderer/src/components/sidebar/RailGroups.tsx',
+    toHooks: '../../hooks',
+    toLayout: '../../layout/RailBoundary',
   },
 ];
 

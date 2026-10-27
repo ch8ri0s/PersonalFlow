@@ -9,7 +9,7 @@
 import React from 'react';
 import { Network, Settings, Tag } from 'lucide-react';
 import { useUIStore, selectGraphMode } from '../../stores/uiStore';
-import type { GraphStats, NavRailState } from '../../stores/uiStore';
+import type { GraphStats } from '../../stores/uiStore';
 import type { GraphNodeMode } from '../../hooks/domain/useExpandCollapseGraph.positionCache';
 import { useTranslation } from '../../hooks';
 import { BrandMark, BrandLockup } from './components';
@@ -20,14 +20,12 @@ import { BrandMark, BrandLockup } from './components';
 
 /** Collapsed sidebar showing view mode toggle and expand button */
 const CollapsedGraphSidebar: React.FC<{
-  navRailState: NavRailState;
   graphViewMode: GraphNodeMode;
   setGraphViewMode: (mode: GraphNodeMode) => void;
   tGraphMode: (key: string) => string;
   tNavigation: (key: string) => string;
   onSettingsClick: () => void;
 }> = ({
-  navRailState,
   graphViewMode,
   setGraphViewMode,
   tGraphMode,
@@ -35,14 +33,12 @@ const CollapsedGraphSidebar: React.FC<{
   onSettingsClick,
 }) => {
   return (
-    <div
-      className="w-16 bg-sidebar h-full flex flex-col overflow-hidden rounded-b-2xl"
-      data-testid="sidebar"
-      data-state={navRailState}
-    >
+    <div className="w-full h-full flex flex-col overflow-hidden">
       {/* legacy test id — remove in Epic 88 */}
       <span hidden inert data-testid="graph-sidebar-collapsed" />
-      <BrandMark />
+      <div className="flex justify-center mt-3 mb-2">
+        <BrandMark />
+      </div>
 
       {/* View mode toggle */}
       <div className="flex-1 flex flex-col items-center justify-start gap-2 pt-4">
@@ -186,20 +182,14 @@ const NetworkStatsCard: React.FC<{
 // ---------------------------------------------------------------------------
 
 interface GraphSidebarProps {
-  collapsed: boolean;
   /**
-   * The `selectNavRailState` result, exposed verbatim as the root's
-   * `data-state` (Story 87.2). Never derived from `collapsed`.
+   * Show the rail form. The sidebar frame around it owns the root id,
+   * `data-state` and the width (Story 87.3).
    */
-  navRailState: NavRailState;
-  onCollapse: () => void;
+  collapsed: boolean;
 }
 
-export const GraphSidebar: React.FC<GraphSidebarProps> = ({
-  collapsed,
-  navRailState,
-  onCollapse: _onCollapse,
-}) => {
+export const GraphSidebar: React.FC<GraphSidebarProps> = ({ collapsed }) => {
   const { tGraphMode, tNavigation } = useTranslation();
   const graphMode = useUIStore(selectGraphMode);
   const setGraphViewMode = useUIStore((state) => state.setGraphViewMode);
@@ -216,7 +206,6 @@ export const GraphSidebar: React.FC<GraphSidebarProps> = ({
   if (collapsed) {
     return (
       <CollapsedGraphSidebar
-        navRailState={navRailState}
         graphViewMode={graphViewMode}
         setGraphViewMode={setGraphViewMode}
         tGraphMode={tGraphMode}
@@ -227,14 +216,12 @@ export const GraphSidebar: React.FC<GraphSidebarProps> = ({
   }
 
   return (
-    <div
-      className="w-64 bg-sidebar h-full flex flex-col overflow-hidden rounded-b-2xl"
-      data-testid="sidebar"
-      data-state={navRailState}
-    >
+    <div className="w-full h-full flex flex-col overflow-hidden">
       {/* legacy test id — remove in Epic 88 */}
       <span hidden inert data-testid="graph-sidebar-expanded" />
-      <BrandLockup />
+      <div className="flex h-10 items-center px-4 my-1.5 flex-shrink-0">
+        <BrandLockup />
+      </div>
 
       {/* Scrollable content */}
       <div className="flex-1 overflow-y-auto px-2 pt-2 space-y-5">

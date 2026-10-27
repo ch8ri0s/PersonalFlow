@@ -80,13 +80,6 @@ vi.mock('../../../ui', () => ({
 
 // Mock the sidebar shared components
 vi.mock('../components', () => ({
-  tid: (prefix: string | undefined, suffix: string, fallbackPrefix: string) =>
-    prefix ? `${prefix}-${suffix}` : `${fallbackPrefix}-${suffix}`,
-  SidebarLogo: ({ isDev, fallbackPrefix }: any) => (
-    <div data-testid={`${fallbackPrefix}-logo`}>
-      P{isDev && <span data-testid={`${fallbackPrefix}-dev-badge`}>DEV</span>}
-    </div>
-  ),
   BrandMark: () => (
     <div data-testid="graph-sidebar-logo">
       <button
@@ -109,8 +102,6 @@ vi.mock('../components', () => ({
       />
     </div>
   ),
-  useDarkModeShadow: () =>
-    '1px 0 3px rgba(0,0,0,0.04), 4px 0 16px rgba(0,0,0,0.04)',
 }));
 
 // Mock lucide-react icons (including Network and Tag used by ViewModeSelector)
@@ -129,14 +120,8 @@ vi.mock('lucide-react', () => ({
 // Helpers
 // ---------------------------------------------------------------------------
 
-const defaultProps: {
-  collapsed: boolean;
-  navRailState: 'rail' | 'pinned';
-  onCollapse: () => void;
-} = {
+const defaultProps: { collapsed: boolean } = {
   collapsed: false,
-  navRailState: 'pinned',
-  onCollapse: vi.fn(),
 };
 
 function renderGraphSidebar(overrides: Partial<typeof defaultProps> = {}) {
@@ -166,26 +151,33 @@ describe('GraphSidebar', () => {
   // -------------------------------------------------------------------------
 
   describe('collapsed state', () => {
-    it('renders the collapsed sidebar container', () => {
-      renderGraphSidebar({ collapsed: true, navRailState: 'rail' });
-      const root = screen.getByTestId('sidebar');
-      expect(root).toHaveAttribute('data-state', 'rail');
-      expect(root).toHaveClass('w-16');
+    it('renders the collapsed content filling the frame, with its legacy id first (Story 87.3)', () => {
+      const { container } = renderGraphSidebar({ collapsed: true });
+      const root = container.firstElementChild as HTMLElement;
+      expect(root.firstElementChild).toBe(
+        screen.getByTestId('graph-sidebar-collapsed')
+      );
+      expect(root).toHaveClass('w-full', 'h-full');
+      // The sidebar frame owns the root id, data-state and the width.
+      expect(screen.queryByTestId('sidebar')).not.toBeInTheDocument();
+      expect(root).not.toHaveAttribute('data-state');
+      expect(root).not.toHaveClass('w-16');
     });
 
-    it('does not render the expanded sidebar container', () => {
-      renderGraphSidebar({ collapsed: true, navRailState: 'rail' });
-      expect(screen.getAllByTestId('sidebar')).toHaveLength(1);
-      expect(screen.getByTestId('sidebar')).not.toHaveClass('w-64');
+    it('does not render the expanded content', () => {
+      renderGraphSidebar({ collapsed: true });
+      expect(
+        screen.queryByTestId('graph-sidebar-expanded')
+      ).not.toBeInTheDocument();
     });
 
     it('renders the sidebar logo', () => {
-      renderGraphSidebar({ collapsed: true, navRailState: 'rail' });
+      renderGraphSidebar({ collapsed: true });
       expect(screen.getByTestId('graph-sidebar-logo')).toBeInTheDocument();
     });
 
     it('renders the expand button with proper aria-label', () => {
-      renderGraphSidebar({ collapsed: true, navRailState: 'rail' });
+      renderGraphSidebar({ collapsed: true });
       const expandBtn = screen.getByTestId('graph-sidebar-expand-button');
       expect(expandBtn).toBeInTheDocument();
       expect(expandBtn).toHaveAttribute(
@@ -195,7 +187,7 @@ describe('GraphSidebar', () => {
     });
 
     it('renders view mode toggle buttons', () => {
-      renderGraphSidebar({ collapsed: true, navRailState: 'rail' });
+      renderGraphSidebar({ collapsed: true });
       expect(
         screen.getByTestId('graph-sidebar-collapsed-workRelationships')
       ).toBeInTheDocument();
@@ -206,7 +198,7 @@ describe('GraphSidebar', () => {
 
     it('highlights the active view mode button', () => {
       mockGraphModeState.graphViewMode = 'workRelationships';
-      renderGraphSidebar({ collapsed: true, navRailState: 'rail' });
+      renderGraphSidebar({ collapsed: true });
       const workBtn = screen.getByTestId(
         'graph-sidebar-collapsed-workRelationships'
       );
@@ -216,13 +208,13 @@ describe('GraphSidebar', () => {
     });
 
     it('switches view mode when a button is clicked', () => {
-      renderGraphSidebar({ collapsed: true, navRailState: 'rail' });
+      renderGraphSidebar({ collapsed: true });
       fireEvent.click(screen.getByTestId('graph-sidebar-collapsed-tagLinked'));
       expect(mockSetGraphViewMode).toHaveBeenCalledWith('tagLinked');
     });
 
     it('opens /settings in Classic through navigateClassic when the settings button is clicked', () => {
-      renderGraphSidebar({ collapsed: true, navRailState: 'rail' });
+      renderGraphSidebar({ collapsed: true });
       fireEvent.click(screen.getByLabelText('navigation.settings'));
       expect(mockNavigateClassic).toHaveBeenCalledTimes(1);
       expect(mockNavigateClassic).toHaveBeenCalledWith('/settings');
@@ -234,17 +226,23 @@ describe('GraphSidebar', () => {
   // -------------------------------------------------------------------------
 
   describe('expanded state', () => {
-    it('renders the expanded sidebar container', () => {
-      renderGraphSidebar({ collapsed: false });
-      const root = screen.getByTestId('sidebar');
-      expect(root).toHaveAttribute('data-state', 'pinned');
-      expect(root).toHaveClass('w-64');
+    it('renders the expanded content filling the frame, with its legacy id first (Story 87.3)', () => {
+      const { container } = renderGraphSidebar({ collapsed: false });
+      const root = container.firstElementChild as HTMLElement;
+      expect(root.firstElementChild).toBe(
+        screen.getByTestId('graph-sidebar-expanded')
+      );
+      expect(root).toHaveClass('w-full', 'h-full');
+      expect(screen.queryByTestId('sidebar')).not.toBeInTheDocument();
+      expect(root).not.toHaveAttribute('data-state');
+      expect(root).not.toHaveClass('w-64');
     });
 
-    it('does not render the collapsed sidebar container', () => {
+    it('does not render the collapsed content', () => {
       renderGraphSidebar({ collapsed: false });
-      expect(screen.getAllByTestId('sidebar')).toHaveLength(1);
-      expect(screen.getByTestId('sidebar')).not.toHaveClass('w-16');
+      expect(
+        screen.queryByTestId('graph-sidebar-collapsed')
+      ).not.toBeInTheDocument();
     });
 
     it('displays node count in stats section', () => {
@@ -406,22 +404,12 @@ describe('GraphSidebar', () => {
   // -------------------------------------------------------------------------
 
   describe('collapse and expand state', () => {
-    it('renders the collapsed sidebar when collapsed=true', () => {
-      renderGraphSidebar({ collapsed: true, navRailState: 'rail' });
-      const root = screen.getByTestId('sidebar');
-      expect(root).toHaveAttribute('data-state', 'rail');
-      expect(root).toHaveClass('w-16');
-      expect(screen.getAllByTestId('sidebar')).toHaveLength(1);
-      expect(screen.getByTestId('sidebar')).not.toHaveClass('w-64');
-    });
-
-    it('renders the expanded sidebar when collapsed=false', () => {
+    it('renders the rail form when collapsed=true, the expanded form otherwise', () => {
+      const { unmount } = renderGraphSidebar({ collapsed: true });
+      expect(screen.getByTestId('graph-sidebar-collapsed')).toBeInTheDocument();
+      unmount();
       renderGraphSidebar({ collapsed: false });
-      const root = screen.getByTestId('sidebar');
-      expect(root).toHaveAttribute('data-state', 'pinned');
-      expect(root).toHaveClass('w-64');
-      expect(screen.getAllByTestId('sidebar')).toHaveLength(1);
-      expect(screen.getByTestId('sidebar')).not.toHaveClass('w-16');
+      expect(screen.getByTestId('graph-sidebar-expanded')).toBeInTheDocument();
     });
 
     it('does not call store actions when simply rendering', () => {
@@ -431,50 +419,23 @@ describe('GraphSidebar', () => {
   });
 
   // -------------------------------------------------------------------------
-  // 4b. Stable root id + legacy ids (Story 87.2)
+  // 4b. Legacy ids (Story 87.2); the frame owns the root id (Story 87.3)
   // -------------------------------------------------------------------------
 
   describe.each([
-    {
-      collapsed: true,
-      navRailState: 'rail' as const,
-      legacy: 'graph-sidebar-collapsed',
-    },
-    {
-      collapsed: false,
-      navRailState: 'pinned' as const,
-      legacy: 'graph-sidebar-expanded',
-    },
-  ])(
-    'stable test ids ($navRailState)',
-    ({ collapsed, navRailState, legacy }) => {
-      it(`renders the root "sidebar" with data-state="${navRailState}"`, () => {
-        const { container } = renderGraphSidebar({ collapsed, navRailState });
-        const root = screen.getByTestId('sidebar');
-        expect(root).toBe(container.firstElementChild);
-        expect(root).toHaveAttribute('data-state', navRailState);
-      });
-
-      it('passes data-state through verbatim, never derived from collapsed', () => {
-        const other = navRailState === 'rail' ? 'pinned' : 'rail';
-        renderGraphSidebar({ collapsed, navRailState: other });
-        expect(screen.getByTestId('sidebar')).toHaveAttribute(
-          'data-state',
-          other
-        );
-      });
-
-      it(`keeps the legacy id "${legacy}" as a hidden inert first child of the root`, () => {
-        renderGraphSidebar({ collapsed, navRailState });
-        const legacyEl = screen.getByTestId(legacy);
-        expect(screen.getByTestId('sidebar').firstElementChild).toBe(legacyEl);
-        expect(legacyEl.tagName).toBe('SPAN');
-        expect(legacyEl).toHaveAttribute('hidden');
-        expect(legacyEl).toHaveAttribute('inert');
-        expect(legacyEl).toBeEmptyDOMElement();
-      });
-    }
-  );
+    { collapsed: true, legacy: 'graph-sidebar-collapsed' },
+    { collapsed: false, legacy: 'graph-sidebar-expanded' },
+  ])('legacy ids (collapsed=$collapsed)', ({ collapsed, legacy }) => {
+    it(`keeps the legacy id "${legacy}" as a hidden inert first child of its root`, () => {
+      const { container } = renderGraphSidebar({ collapsed });
+      const legacyEl = screen.getByTestId(legacy);
+      expect(container.firstElementChild?.firstElementChild).toBe(legacyEl);
+      expect(legacyEl.tagName).toBe('SPAN');
+      expect(legacyEl).toHaveAttribute('hidden');
+      expect(legacyEl).toHaveAttribute('inert');
+      expect(legacyEl).toBeEmptyDOMElement();
+    });
+  });
 
   // -------------------------------------------------------------------------
   // 5. Network stats card

@@ -1,125 +1,91 @@
 // SPDX-License-Identifier: EUPL-1.2
+/**
+ * Sidebar building blocks (Story 87.3): the Classic nav item list and the
+ * brand mark / lockup, shared by the sidebar frame and, until Story 87.10,
+ * `GraphSidebar`.
+ */
 import React from 'react';
 import symbolSvg from '../../assets/symbol.svg';
 import {
+  House,
   Users,
   Building2,
-  Settings,
+  Network,
   Copy,
   Lightbulb,
-  Bookmark,
   ShieldAlert,
+  Bookmark,
 } from 'lucide-react';
-import {
-  tid,
-  type NavEntityType,
-  type NavSection,
-  type NavItem,
-} from './navShared';
+import type { NavSection, NavItem } from './navShared';
+
+export type { NavSection, NavItem };
+
+/** One icon size in every sidebar state (DESIGN `icon-size`). */
+const ICON_SIZE = 16;
 
 /**
- * Stripe-style layered shadow: tight edge + soft diffuse glow.
- * Light: subtle. Dark: stronger to remain visible on dark backgrounds.
+ * The Classic rail's nav items, by group (EXPERIENCE › Surfaces and nav
+ * groups): VIEWS = Dashboard, Contacts, Companies, Network; SMART LISTS =
+ * Duplicates, AI Suggestions, Re-check Queue; LIBRARY = Bookmarks. Settings
+ * lives in the frame's footer. `badges.duplicates` is the resolved pending
+ * count, or absent while it loads.
  */
-export const SIDEBAR_SHADOW_LIGHT =
-  '1px 0 3px rgba(0,0,0,0.04), 4px 0 16px rgba(0,0,0,0.04)';
-export const SIDEBAR_SHADOW_DARK =
-  '1px 0 4px rgba(0,0,0,0.3), 6px 0 20px rgba(0,0,0,0.25)';
-
-/** Shared hook: returns the appropriate shadow string for current dark/light mode */
-export function useDarkModeShadow(): string {
-  const [shadow, setShadow] = React.useState(() =>
-    document.documentElement.classList.contains('dark')
-      ? SIDEBAR_SHADOW_DARK
-      : SIDEBAR_SHADOW_LIGHT
-  );
-
-  React.useEffect(() => {
-    const observer = new MutationObserver(() => {
-      const isDark = document.documentElement.classList.contains('dark');
-      setShadow(isDark ? SIDEBAR_SHADOW_DARK : SIDEBAR_SHADOW_LIGHT);
-    });
-    observer.observe(document.documentElement, {
-      attributes: true,
-      attributeFilter: ['class'],
-    });
-    return () => observer.disconnect();
-  }, []);
-
-  return shadow;
-}
-
-// tid, NavEntityType, NavSection and NavItem now live in ./navShared (leaf) so
-// NavComponents can import them without importing this module (which re-exports
-// NavComponents) — breaking a runtime import cycle. Re-exported here to preserve
-// the public surface for existing consumers of ./components.
-export { tid };
-export type { NavEntityType, NavSection, NavItem };
-
-/** Entity-type accent colors for the left bar and tinted backgrounds */
-export const ENTITY_ACCENT_COLORS: Record<NavEntityType, string> = {
-  contact: '#3b82f6',
-  company: '#10b981',
-  email: '#6366f1',
-  meeting: '#f59e0b',
-  note: '#64748b',
-};
-
-/** Build navigation items organized by section */
 export function buildNavItems(
   tNavigation: (key: string) => string,
   badges?: { duplicates?: number }
 ): NavItem[] {
   return [
     {
+      path: '/dashboard',
+      label: tNavigation('dashboard'),
+      icon: <House size={ICON_SIZE} />,
+      section: 'views',
+    },
+    {
       path: '/contacts',
       label: tNavigation('contacts'),
-      icon: <Users size={16} />,
-      entityType: 'contact',
+      icon: <Users size={ICON_SIZE} />,
       section: 'views',
     },
     {
       path: '/companies',
       label: tNavigation('companies'),
-      icon: <Building2 size={16} />,
-      entityType: 'company',
+      icon: <Building2 size={ICON_SIZE} />,
+      section: 'views',
+    },
+    {
+      // Enters Graph mode; the `/network` page route has no item.
+      path: '/network',
+      label: tNavigation('network'),
+      icon: <Network size={ICON_SIZE} />,
+      action: 'switchToGraph',
       section: 'views',
     },
     {
       path: '/duplicates',
       label: tNavigation('duplicates'),
-      icon: <Copy size={16} />,
+      icon: <Copy size={ICON_SIZE} />,
       badge: badges?.duplicates,
-      entityType: 'contact',
       section: 'smartLists',
     },
     {
       path: '/suggestions',
       label: tNavigation('suggestions'),
-      icon: <Lightbulb size={16} />,
-      entityType: 'email',
+      icon: <Lightbulb size={ICON_SIZE} />,
       section: 'smartLists',
     },
     {
       // Story 55.3: stalest-contacts re-check queue.
       path: '/recheck-queue',
       label: tNavigation('recheckQueue'),
-      icon: <ShieldAlert size={16} />,
-      entityType: 'contact',
+      icon: <ShieldAlert size={ICON_SIZE} />,
       section: 'smartLists',
     },
     {
       path: '/bookmarks',
       label: tNavigation('bookmarks'),
-      icon: <Bookmark size={16} />,
-      entityType: 'contact',
-      section: 'smartLists',
-    },
-    {
-      path: '/settings',
-      label: tNavigation('settings'),
-      icon: <Settings size={16} />,
-      section: 'bottom',
+      icon: <Bookmark size={ICON_SIZE} />,
+      section: 'library',
     },
   ];
 }
@@ -132,66 +98,52 @@ export function getNavSection(
   return items.filter((item) => item.section === section);
 }
 
-export const SidebarLogo: React.FC<{
-  isDev: boolean;
-  testIdPrefix?: string;
-  fallbackPrefix: string;
-}> = ({ isDev, testIdPrefix, fallbackPrefix }) => (
-  <div
-    data-testid={tid(testIdPrefix, 'logo', fallbackPrefix)}
-    className="w-8 h-8 relative flex items-center justify-center"
-  >
-    <img src={symbolSvg} alt="PersonalFLOW" className="w-8 h-8" />
-    {isDev && (
-      <span
-        data-testid={tid(testIdPrefix, 'dev-badge', fallbackPrefix)}
-        className="absolute -top-1 -right-1 text-[8px] bg-orange-500 text-white px-0.5 rounded font-bold"
-      >
-        DEV
-      </span>
-    )}
-  </div>
+/** The white brand symbol on the gradient (decorative). */
+const BrandSymbol: React.FC<{ className: string }> = ({ className }) => (
+  <img
+    src={symbolSvg}
+    alt=""
+    aria-hidden="true"
+    className={className}
+    style={{ filter: 'brightness(0) invert(1)' }}
+  />
 );
 
-/** Brand mark — palette accent gradient square with white symbol icon (collapsed sidebar) */
+/**
+ * Brand mark (rail): the 34px palette-accent gradient square with the white
+ * symbol. Non-interactive `role="img"` named "PersonalFLOW"; no tooltip.
+ */
 export const BrandMark: React.FC = () => (
   <div
-    className="w-[34px] h-[34px] rounded-[9px] bg-gradient-to-br from-shell-brand-mark-from to-shell-brand-mark-to flex items-center justify-center mx-auto mt-3 mb-2 flex-shrink-0 shadow-shell-brand-glow"
-    aria-label="PersonalFLOW"
+    className="w-[34px] h-[34px] rounded-[9px] bg-gradient-to-br from-shell-brand-mark-from to-shell-brand-mark-to flex items-center justify-center flex-shrink-0 shadow-shell-brand-glow"
     role="img"
+    aria-label="PersonalFLOW"
+    data-testid="sidebar-brand-mark"
   >
-    <img
-      src={symbolSvg}
-      alt=""
-      className="w-[22px] h-[22px]"
-      style={{ filter: 'brightness(0) invert(1)' }}
-    />
+    <BrandSymbol className="w-[22px] h-[22px]" />
   </div>
 );
 
-/** Brand lockup — small mark + "Personal" / "FLOW" wordmark (expanded sidebar header) */
+/**
+ * Brand lockup (labels visible): a 22px mark + the "Personal" / "FLOW"
+ * wordmark. The whole lockup is one non-interactive `role="img"` named
+ * "PersonalFLOW"; the wordmark spans are decorative (`aria-hidden`), so the
+ * logotype's intentionally low-contrast orange is exempt (DESIGN › Colors).
+ */
 export const BrandLockup: React.FC = () => (
-  <div className="flex items-center px-3 py-3 border-b border-border/30 mb-1.5 flex-shrink-0">
+  <div
+    className="flex items-center gap-2"
+    role="img"
+    aria-label="PersonalFLOW"
+    data-testid="sidebar-brand-lockup"
+  >
     <div
       className="w-[22px] h-[22px] rounded-shell-sm bg-gradient-to-br from-shell-brand-mark-from to-shell-brand-mark-to flex items-center justify-center flex-shrink-0 shadow-shell-brand-glow-sm"
       aria-hidden="true"
     >
-      <img
-        src={symbolSvg}
-        alt=""
-        className="w-[14px] h-[14px]"
-        style={{ filter: 'brightness(0) invert(1)' }}
-      />
+      <BrandSymbol className="w-[14px] h-[14px]" />
     </div>
-    <div
-      className="ml-2 flex flex-col leading-none"
-      role="img"
-      aria-label="PersonalFLOW"
-    >
-      {/* Decorative text — the parent <div role="img" aria-label="PersonalFLOW">
-          provides the accessible name. The two <span>s render the brand
-          wordmark visually but are aria-hidden so axe-core does not flag
-          their (intentionally low-contrast) decorative styling. */}
+    <div className="flex flex-col leading-none" aria-hidden="true">
       <span
         aria-hidden="true"
         className="text-shell-brand-wordmark-prefix text-shell-nav-fg/50"
@@ -207,11 +159,3 @@ export const BrandLockup: React.FC = () => (
     </div>
   </div>
 );
-
-// Re-export UI components from NavComponents
-export {
-  CollapsedNavItem,
-  ExpandedNavItem,
-  CollapsedUserTrigger,
-  ExpandedUserTrigger,
-} from './NavComponents';

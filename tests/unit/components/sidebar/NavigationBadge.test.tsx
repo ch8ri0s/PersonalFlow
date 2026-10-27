@@ -1,135 +1,94 @@
+// SPDX-License-Identifier: EUPL-1.2
 /**
- * Navigation Badge Tests
- *
- * Tests that the sidebar shows a badge count for pending duplicates.
- * Verifies:
- * - Badge appears when duplicates exist
- * - Badge hidden when count is 0
- * - Badge shows 99+ for large counts
- * - Badge has proper accessibility attributes
- *
  * @vitest-environment happy-dom
+ *
+ * Navigation badge (Story 87.3, DESIGN `nav-badge`): labels visible, a pill
+ * with the count (`99+` above 99); on the rail, a dot ringed in the row's own
+ * background and never a number; nothing at 0 or while the count loads.
  */
-
 import React from 'react';
 import { render, screen } from '@testing-library/react';
-import { describe, it, expect, vi } from 'vitest';
-import { MemoryRouter } from 'react-router-dom';
+import { describe, it, expect } from 'vitest';
+import '@testing-library/jest-dom';
 import {
-  ExpandedNavItem,
-  CollapsedNavItem,
-} from '../../../../src/renderer/src/components/sidebar/components';
-import type { NavItem } from '../../../../src/renderer/src/components/sidebar/components';
+  RailBadge,
+  formatBadgeCount,
+} from '../../../../src/renderer/src/components/sidebar/RailBadge';
 
-// Mock logger
-vi.mock('../../../../src/renderer/src/utils/logger', () => ({
-  logger: {
-    debug: vi.fn(),
-    info: vi.fn(),
-    warn: vi.fn(),
-    error: vi.fn(),
-  },
-}));
+const renderBadge = (
+  count: number | undefined,
+  isRail: boolean,
+  isActive = false
+) =>
+  render(
+    <RailBadge
+      count={count}
+      isRail={isRail}
+      isActive={isActive}
+      segment="duplicates"
+    />
+  );
 
-const createNavItem = (badge?: number): NavItem => ({
-  path: '/duplicates',
-  label: 'Duplicates',
-  icon: <span data-testid="icon">icon</span>,
-  badge,
+const badge = () => screen.queryByTestId('sidebar-nav-badge-duplicates');
+
+describe('formatBadgeCount', () => {
+  it.each([
+    [1, '1'],
+    [99, '99'],
+    [100, '99+'],
+    [150, '99+'],
+  ])('%i → %s', (count, text) => {
+    expect(formatBadgeCount(count)).toBe(text);
+  });
 });
 
-describe('Navigation Badge', () => {
-  const mockTNavigation = vi.fn((key: string, options?: { count: number }) => {
-    if (key === 'badge.pending') return `${options?.count} pending`;
-    if (key === 'badge.pendingDuplicates')
-      return `${options?.count} pending duplicates`;
-    return key;
+describe.each([true, false])('RailBadge (isRail=%s)', (isRail) => {
+  it('renders nothing while the count is unknown', () => {
+    renderBadge(undefined, isRail);
+    expect(badge()).not.toBeInTheDocument();
   });
 
-  describe('ExpandedNavItem', () => {
-    const renderExpanded = (badge?: number) =>
-      render(
-        <MemoryRouter>
-          <ExpandedNavItem
-            item={createNavItem(badge)}
-            activeNavRoute="/dashboard"
-            fallbackPrefix="test"
-            tNavigation={mockTNavigation}
-          />
-        </MemoryRouter>
-      );
+  it('renders nothing at 0', () => {
+    renderBadge(0, isRail);
+    expect(badge()).not.toBeInTheDocument();
+  });
+});
 
-    it('should show badge when count > 0', () => {
-      renderExpanded(5);
-      const badge = screen.getByTestId('test-nav-badge-duplicates');
-      expect(badge).toBeInTheDocument();
-      expect(badge).toHaveTextContent('5');
-    });
-
-    it('should not show badge when count is 0', () => {
-      renderExpanded(0);
-      expect(
-        screen.queryByTestId('test-nav-badge-duplicates')
-      ).not.toBeInTheDocument();
-    });
-
-    it('should not show badge when count is undefined', () => {
-      renderExpanded(undefined);
-      expect(
-        screen.queryByTestId('test-nav-badge-duplicates')
-      ).not.toBeInTheDocument();
-    });
-
-    it('should show 99+ for counts over 99', () => {
-      renderExpanded(150);
-      const badge = screen.getByTestId('test-nav-badge-duplicates');
-      expect(badge).toHaveTextContent('99+');
-    });
-
-    it('should have aria-label for accessibility', () => {
-      renderExpanded(5);
-      const badge = screen.getByTestId('test-nav-badge-duplicates');
-      expect(badge).toHaveAttribute('aria-label', '5 pending');
-    });
+describe('RailBadge pill (labels visible)', () => {
+  it('shows the count', () => {
+    renderBadge(5, false);
+    expect(badge()).toHaveTextContent('5');
+    expect(badge()).toHaveAttribute('data-variant', 'pill');
   });
 
-  describe('CollapsedNavItem', () => {
-    const renderCollapsed = (badge?: number) =>
-      render(
-        <MemoryRouter>
-          <CollapsedNavItem
-            item={createNavItem(badge)}
-            activeNavRoute="/dashboard"
-            fallbackPrefix="test"
-            tNavigation={mockTNavigation}
-          />
-        </MemoryRouter>
-      );
+  it('shows 99+ above 99', () => {
+    renderBadge(150, false);
+    expect(badge()).toHaveTextContent('99+');
+  });
 
-    it('should show badge when count > 0', () => {
-      renderCollapsed(3);
-      const badge = screen.getByTestId('test-nav-badge-duplicates');
-      expect(badge).toBeInTheDocument();
-      expect(badge).toHaveTextContent('3');
-    });
+  it('uses the badge tokens and no animation', () => {
+    renderBadge(5, false);
+    expect(badge()).toHaveClass('bg-shell-badge-bg', 'text-shell-badge-fg');
+    // 20px tall and at least 20px wide: a single digit is a circle.
+    expect(badge()).toHaveClass(
+      'h-shell-badge-flyout-height',
+      'min-w-shell-badge-flyout-height'
+    );
+    expect(badge()?.className).not.toMatch(/animate|transition/);
+  });
+});
 
-    it('should not show badge when count is 0', () => {
-      renderCollapsed(0);
-      expect(
-        screen.queryByTestId('test-nav-badge-duplicates')
-      ).not.toBeInTheDocument();
-    });
+describe('RailBadge dot (rail)', () => {
+  it('shows a dot without a number, hidden from assistive tech', () => {
+    renderBadge(150, true);
+    expect(badge()).toHaveAttribute('data-variant', 'dot');
+    expect(badge()).toBeEmptyDOMElement();
+    expect(badge()).toHaveAttribute('aria-hidden', 'true');
+    expect(badge()).toHaveClass('bg-shell-badge-dot', 'ring-shell-sidebar-bg');
+  });
 
-    it('should show 99+ for counts over 99', () => {
-      renderCollapsed(200);
-      const badge = screen.getByTestId('test-nav-badge-duplicates');
-      expect(badge).toHaveTextContent('99+');
-    });
-
-    it('should have aria-label for accessibility', () => {
-      renderCollapsed(10);
-      const badge = screen.getByTestId('test-nav-badge-duplicates');
-      expect(badge).toHaveAttribute('aria-label', '10 pending');
-    });
+  it('rings the dot in the active tint on the active row', () => {
+    renderBadge(3, true, true);
+    expect(badge()).toHaveClass('ring-shell-nav-active-bg');
   });
 });

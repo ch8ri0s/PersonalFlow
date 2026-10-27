@@ -251,18 +251,27 @@ describe('AppShell — one shell for Classic pages', () => {
       expect(providers[0]).toContainElement(getMain());
     });
 
-    it('renders the classic rail from the registry: shared rail state, active nav route, no context variant', async () => {
+    it('renders the classic rail from the registry inside the sidebar frame: shared rail state, active nav route', async () => {
       renderShell('/contacts');
       const sidebar = await screen.findByTestId('classic-sidebar');
       expect(sidebar).toHaveAttribute('data-collapsed', 'false');
       expect(sidebar).toHaveAttribute('data-active-nav-route', '/contacts');
-      expect(sidebar).toHaveAttribute('data-context-variant', 'none');
+      const frame = screen.getByTestId('sidebar');
+      expect(
+        screen.getByRole('navigation', { name: 'Navigation' })
+      ).toContainElement(sidebar);
+      expect(frame).toHaveAttribute('data-state', 'pinned');
+      expect(frame).toHaveClass('w-shell-pinned-width');
 
       fireEvent.click(screen.getByTestId('sidebar-toggle-btn'));
       expect(screen.getByTestId('classic-sidebar')).toHaveAttribute(
         'data-collapsed',
         'true'
       );
+      // Pinning widens the same <aside>; it never remounts.
+      expect(screen.getByTestId('sidebar')).toBe(frame);
+      expect(frame).toHaveAttribute('data-state', 'rail');
+      expect(frame).toHaveClass('w-shell-rail-width');
 
       fireEvent.click(screen.getByTestId('nav-companies'));
       await screen.findByTestId('companies-page');

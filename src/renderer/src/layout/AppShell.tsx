@@ -5,10 +5,10 @@
  *
  * The element of the single pathless layout route in `AppRoutes`, so the
  * chrome mounts once and stays mounted while the user moves between Classic
- * pages and across a mode switch: the top bar, the rail frame,
+ * pages and across a mode switch: the top bar, the sidebar frame,
  * `<main id="shell-main">` around the content slot, the AI chat panel and the
  * global overlays, all under one `TooltipProvider`. A mode switch swaps two
- * contents only: the rail frame's (the view mode's `railRegistry` entry,
+ * contents only: the sidebar frame's (the view mode's `railRegistry` entry,
  * inside the rail boundary) and the content slot's (Classic pages through
  * `<Outlet />`, or the graph canvas). The drawer shows in Classic mode only.
  *
@@ -22,6 +22,7 @@ import { TooltipProvider } from '../ui/Tooltip';
 import { useShellShortcuts } from '../hooks/ui/useShellShortcuts';
 import { useUIStore } from '../stores/uiStore';
 import type { ThemeMode } from '../hooks/app/useTheme';
+import { SidebarFrame } from '../components/sidebar/SidebarFrame';
 import { RailBoundary } from './RailBoundary';
 import { ShellTopBar } from './ShellTopBar';
 import { ShellContent } from './ShellContent';
@@ -68,11 +69,11 @@ export const AppShell: React.FC<AppShellProps> = ({
 
           {/* Body row — Rail | Main content | Drawer | AI chat */}
           <div className="flex flex-1 overflow-hidden min-h-0 gap-1.5">
-            {/* The rail frame stays across a mode switch; its content swaps.
-                Until Epic 87 it holds no chrome of its own. */}
-            <div className="flex" data-testid="shell-rail-frame">
+            {/* The sidebar frame stays across a mode switch; the rail content
+                inside its <nav> swaps (Story 87.3, AD-103). */}
+            <SidebarFrame>
               <RailBoundary />
-            </div>
+            </SidebarFrame>
             <ShellContent />
             <ShellSidePanels aiChatTriggerRef={aiChatTriggerRef} />
           </div>

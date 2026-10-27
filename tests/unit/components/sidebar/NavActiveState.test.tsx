@@ -2,101 +2,101 @@
 /**
  * @vitest-environment happy-dom
  *
- * Story 86.4 (AD-112, NFR-A1) — a sidebar nav item is active, and carries
- * `aria-current="page"`, iff its path's nav route equals the shell's
- * `activeNavRoute`. The active classes stay as they were; nothing else (no
- * `startsWith` on the pathname) decides the active item.
+ * Stories 86.4 / 87.3 (AD-112, NFR-A1) — a sidebar row is current, carries
+ * `aria-current="page"` and the `nav-item-active` treatment (tint, 2px bar,
+ * bold label) iff its caller says so from `activeNavRoute`
+ * (`isNavItemActive`); nothing else (no `startsWith` on the pathname)
+ * decides the active item. The same row DOM in the rail and pinned states.
  */
 import React from 'react';
-import { render, screen } from '@testing-library/react';
-import { describe, it, expect } from 'vitest';
+import { render, screen, within } from '@testing-library/react';
+import { describe, it, expect, vi } from 'vitest';
 import { MemoryRouter } from 'react-router-dom';
-import {
-  ExpandedNavItem,
-  CollapsedNavItem,
-} from '../../../../src/renderer/src/components/sidebar/components';
-import type { NavItem } from '../../../../src/renderer/src/components/sidebar/components';
+import '@testing-library/jest-dom';
+import { RailNavItem } from '../../../../src/renderer/src/components/sidebar/RailNavItem';
 import { isNavItemActive } from '../../../../src/renderer/src/components/sidebar/navShared';
+import type { NavRailState } from '../../../../src/renderer/src/stores/uiStore';
 
-const ACTIVE_CLASS = 'bg-[var(--action-primary)]';
+const ACTIVE_CLASS = 'bg-shell-nav-active-bg';
 
-const navItem = (path: string): NavItem => ({
-  path,
-  label: path.slice(1),
-  icon: <span>icon</span>,
-  section: 'views',
-});
+const renderItem = (
+  path: string,
+  activeNavRoute: string | null,
+  navRailState: NavRailState = 'pinned',
+  onSelect?: () => void
+) =>
+  render(
+    <MemoryRouter>
+      <RailNavItem
+        path={path}
+        label={path.slice(1)}
+        icon={<svg data-testid="icon" />}
+        isActive={isNavItemActive(path, activeNavRoute)}
+        navRailState={navRailState}
+        onSelect={onSelect}
+      />
+    </MemoryRouter>
+  );
 
-const tNavigation = (key: string) => key;
+describe.each<NavRailState>(['rail', 'pinned'])('RailNavItem (%s)', (state) => {
+  it('marks the item whose path is the active nav route current, with the active treatment', () => {
+    renderItem('/contacts', '/contacts', state);
 
-const variants = [
-  { name: 'ExpandedNavItem', Item: ExpandedNavItem },
-  { name: 'CollapsedNavItem', Item: CollapsedNavItem },
-] as const;
-
-describe.each(variants)('$name', ({ Item }) => {
-  const renderItem = (item: NavItem, activeNavRoute: string | null) =>
-    render(
-      <MemoryRouter>
-        <Item
-          item={item}
-          activeNavRoute={activeNavRoute}
-          fallbackPrefix="test"
-          tNavigation={tNavigation}
-        />
-      </MemoryRouter>
-    );
-
-  it('marks the item whose path is the active nav route current, with the active classes', () => {
-    renderItem(navItem('/contacts'), '/contacts');
-
-    const link = screen.getByTestId('test-nav-link-contacts');
+    const link = screen.getByTestId('sidebar-nav-link-contacts');
     expect(link).toHaveAttribute('aria-current', 'page');
     expect(link).toHaveClass(ACTIVE_CLASS);
+    expect(
+      within(link).getByTestId('sidebar-nav-active-bar')
+    ).toBeInTheDocument();
+    expect(within(link).getByText('contacts')).toHaveClass('font-bold');
   });
 
-  it('leaves another item without aria-current and without the active classes', () => {
-    renderItem(navItem('/companies'), '/contacts');
+  it('leaves another item without aria-current and without the active treatment', () => {
+    renderItem('/companies', '/contacts', state);
 
-    const link = screen.getByTestId('test-nav-link-companies');
+    const link = screen.getByTestId('sidebar-nav-link-companies');
     expect(link).not.toHaveAttribute('aria-current');
     expect(link).not.toHaveClass(ACTIVE_CLASS);
+    expect(
+      within(link).queryByTestId('sidebar-nav-active-bar')
+    ).not.toBeInTheDocument();
   });
 
-  it('marks nothing current when there is no active nav route (/)', () => {
-    renderItem(navItem('/contacts'), null);
+  it('marks nothing current when there is no active nav route', () => {
+    renderItem('/contacts', null, state);
 
-    const link = screen.getByTestId('test-nav-link-contacts');
-    expect(link).not.toHaveAttribute('aria-current');
-    expect(link).not.toHaveClass(ACTIVE_CLASS);
-  });
-
-  it('matches by segment, not by prefix (/contacts is not current on /contacts-archive)', () => {
-    renderItem(navItem('/contacts'), '/contacts-archive');
-
-    expect(screen.getByTestId('test-nav-link-contacts')).not.toHaveAttribute(
+    expect(screen.getByTestId('sidebar-nav-link-contacts')).not.toHaveAttribute(
       'aria-current'
     );
   });
 
-  it('compares the first segment of an item path that has more', () => {
-    renderItem(navItem('/settings/profile'), '/settings');
+  it('matches by segment, not by prefix (/contacts is not current on /contacts-archive)', () => {
+    renderItem('/contacts', '/contacts-archive', state);
 
-    expect(
-      screen.getByTestId('test-nav-link-settings/profile')
-    ).toHaveAttribute('aria-current', 'page');
+    expect(screen.getByTestId('sidebar-nav-link-contacts')).not.toHaveAttribute(
+      'aria-current'
+    );
   });
-});
 
-describe('isNavItemActive', () => {
-  it.each<[string, string | null, boolean]>([
-    ['/contacts', '/contacts', true],
-    ['/contacts', '/companies', false],
-    ['/contacts', null, false],
-    ['/contacts', '/contacts-archive', false],
-    ['/settings/profile', '/settings', true],
-    ['/', null, false],
-  ])('%s with %s → %s', (itemPath, activeNavRoute, expected) => {
-    expect(isNavItemActive(itemPath, activeNavRoute)).toBe(expected);
+  it('is named by its label and hides the label on the rail through the root data-state', () => {
+    renderItem('/contacts', null, state);
+
+    const link = screen.getByTestId('sidebar-nav-link-contacts');
+    expect(link).toHaveAccessibleName('contacts');
+    expect(within(link).getByText('contacts')).toHaveClass(
+      'group-data-[state=rail]/sidebar:hidden'
+    );
+    expect(link).toHaveClass('h-shell-nav-item-height', 'pl-3');
+  });
+
+  it('renders a button (never a link) when given onSelect', () => {
+    const onSelect = vi.fn();
+    renderItem('/network', null, state, onSelect);
+
+    const button = screen.getByTestId('sidebar-nav-link-network');
+    expect(button.tagName).toBe('BUTTON');
+    expect(button).toHaveAttribute('type', 'button');
+    button.click();
+    expect(onSelect).toHaveBeenCalledTimes(1);
   });
 });

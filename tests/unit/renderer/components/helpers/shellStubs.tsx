@@ -153,37 +153,46 @@ vi.mock('../../../../../src/renderer/src/components/TopBar', () => ({
 }));
 
 // ── Sidebars: expose the props they receive; the Classic one links pages ──
-vi.mock('../../../../../src/renderer/src/components/sidebar', () => ({
-  default: ({
-    collapsed,
-    activeNavRoute,
-    contextVariant,
-  }: {
-    collapsed: boolean;
-    activeNavRoute: string | null;
-    contextVariant?: string;
-  }) => {
-    useMountCount('sidebar');
-    return (
-      <nav
-        data-testid="classic-sidebar"
-        data-collapsed={String(collapsed)}
-        data-active-nav-route={String(activeNavRoute)}
-        data-context-variant={contextVariant ?? 'none'}
-      >
-        <Link to="/" data-testid="nav-home">
-          home
-        </Link>
-        <Link to="/contacts" data-testid="nav-contacts">
-          contacts
-        </Link>
-        <Link to="/companies" data-testid="nav-companies">
-          companies
-        </Link>
-      </nav>
-    );
-  },
-}));
+// The Classic rail content (`railRegistry.classic` → `ClassicRail` → the nav
+// groups, Story 87.3). The real sidebar frame renders around it.
+vi.mock(
+  '../../../../../src/renderer/src/components/sidebar/RailGroups',
+  () => ({
+    RailGroups: ({
+      navRailState,
+      activeNavRoute,
+    }: {
+      navRailState: string;
+      activeNavRoute: string | null;
+    }) => {
+      useMountCount('sidebar');
+      return (
+        <div
+          data-testid="classic-sidebar"
+          data-collapsed={String(navRailState === 'rail')}
+          data-active-nav-route={String(activeNavRoute)}
+        >
+          <Link to="/" data-testid="nav-home">
+            home
+          </Link>
+          <Link to="/contacts" data-testid="nav-contacts">
+            contacts
+          </Link>
+          <Link to="/companies" data-testid="nav-companies">
+            companies
+          </Link>
+        </div>
+      );
+    },
+  })
+);
+// The frame's Classic footer: its activity hook reaches IPC.
+vi.mock(
+  '../../../../../src/renderer/src/components/sidebar/RailFooter',
+  () => ({
+    RailFooter: () => <div data-testid="mock-rail-footer" />,
+  })
+);
 // The Graph rail (`railRegistry.graph`) is lazy, so find it with `findBy`.
 vi.mock(
   '../../../../../src/renderer/src/components/sidebar/GraphSidebar',

@@ -10,8 +10,9 @@
  *     `from-/via-/to-/shadow-[…]` … holding a colour);
  *   - `rgb(a)(` / `hsl(a)(` colour functions.
  *
- * Baseline: today's offenders, counted exactly per file. It may only shrink — Story
- * 87.3 removes `NavComponents.tsx`, Story 87.10 removes `components.tsx`. Any
+ * Baseline: today's offenders, counted exactly per file. It may only shrink;
+ * Story 87.3 emptied it (`NavComponents.tsx` deleted, `components.tsx`
+ * cleaned), so every shell file must be free of hard-coded colours. Any
  * other file with an offender fails, naming file and line.
  */
 import { describe, it, expect, vi } from 'vitest';
@@ -33,12 +34,7 @@ const SHELL_DIRS = [
 ];
 
 /** Offending lines per file, relative to `src/renderer/src`. May only shrink. */
-const BASELINE: Record<string, number> = {
-  // SIDEBAR_SHADOW_* (2) + ENTITY_ACCENT_COLORS (5) — leave with 87.10
-  'components/sidebar/components.tsx': 7,
-  // bg-[var(--action-primary)] text-[var(--action-primary-foreground)] (2) — leave with 87.3
-  'components/sidebar/NavComponents.tsx': 2,
-};
+const BASELINE: Record<string, number> = {};
 
 const HEX =
   /(?<![&\w])#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{3,4})(?![\w-])/;

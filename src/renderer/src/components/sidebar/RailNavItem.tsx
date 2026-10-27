@@ -1,0 +1,122 @@
+// SPDX-License-Identifier: EUPL-1.2
+/**
+ * RailNavItem — one sidebar row, the same DOM in every sidebar state
+ * (Story 87.3, DESIGN `nav-item` / `nav-item-active`).
+ *
+ * - A router `<Link>` to its route, or — given `onSelect` — a `button`
+ *   (Network, footer Settings). No `useNavigate` in `components/sidebar/`.
+ * - Geometry: one 40 × 36px row on the rail (the full row width when labels
+ *   show); the icon sits at the same 12px inset in every state, so it never
+ *   moves. The label is hidden through the sidebar root's `data-state`.
+ * - States: icon at 70% at rest, `nav-hover-bg` on hover, a 2px `focus-ring`
+ *   with a 2px offset (inside the nav's padding, so no overflow clips it);
+ *   active = `nav-active-bg` + the 2px `nav-active-bar` + bold label.
+ * - `aria-current="page"` only when `isActive`, which the caller derives from
+ *   `activeNavRoute` alone. Named by `aria-label` in every state; no tooltip.
+ * - Test ids: `sidebar-nav-link-<segment>`, with the legacy
+ *   `sidebar-{collapsed|expanded}-content-nav-link-<segment>` as a hidden
+ *   inert first child matching the state (Story 87.2).
+ */
+import React from 'react';
+import { Link } from 'react-router-dom';
+import type { NavRailState } from '../../stores/uiStore';
+import { navLinkTestId, navSegment } from './navShared';
+
+const ROW_CLASS =
+  'group/item relative flex h-shell-nav-item-height w-full min-w-0 items-center gap-shell-nav-icon-gap rounded-shell-lg pl-3 pr-shell-nav-item-padding-x text-left font-shell text-shell-nav-label text-shell-nav-fg transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-shell-focus-ring focus-visible:ring-offset-2 focus-visible:ring-offset-shell-sidebar-bg';
+const REST_CLASS = 'hover:bg-shell-nav-hover-bg';
+const ACTIVE_CLASS = 'bg-shell-nav-active-bg';
+
+/** The legacy state word of a sidebar state (Story 87.2 aliases). */
+export const legacyStateWord = (
+  state: NavRailState
+): 'collapsed' | 'expanded' => (state === 'rail' ? 'collapsed' : 'expanded');
+
+export interface RailNavItemProps {
+  /** The route of a link; for a button, the path its test id names. */
+  path: string;
+  label: string;
+  icon: React.ReactNode;
+  isActive: boolean;
+  navRailState: NavRailState;
+  /** Renders a `button` calling this instead of a router link. */
+  onSelect?: () => void;
+  /** A badge (pill or dot), placed at the row's right. */
+  badge?: React.ReactNode;
+}
+
+export const RailNavItem: React.FC<RailNavItemProps> = ({
+  path,
+  label,
+  icon,
+  isActive,
+  navRailState,
+  onSelect,
+  badge,
+}) => {
+  const testId = navLinkTestId(path);
+  const segment = navSegment(path);
+  const className = `${ROW_CLASS} ${isActive ? ACTIVE_CLASS : REST_CLASS}`;
+  const content = (
+    <>
+      {/* legacy test id — remove in Epic 88 */}
+      <span
+        hidden
+        inert
+        data-testid={`sidebar-${legacyStateWord(navRailState)}-content-nav-link-${segment}`}
+      />
+      {isActive && (
+        <span
+          aria-hidden="true"
+          data-testid="sidebar-nav-active-bar"
+          className="absolute left-0 top-shell-active-bar-inset-y bottom-shell-active-bar-inset-y w-shell-active-bar-width rounded-shell-sm bg-shell-nav-active-bar"
+        />
+      )}
+      <span
+        aria-hidden="true"
+        className={`flex size-shell-icon-size shrink-0 items-center justify-center ${
+          isActive ? 'opacity-100' : 'opacity-70 group-hover/item:opacity-100'
+        }`}
+      >
+        {icon}
+      </span>
+      <span
+        className={`min-w-0 flex-1 truncate group-data-[state=rail]/sidebar:hidden ${
+          isActive ? 'text-shell-nav-label-active font-bold' : ''
+        }`}
+      >
+        {label}
+      </span>
+      {badge}
+    </>
+  );
+
+  if (onSelect) {
+    return (
+      <button
+        type="button"
+        onClick={onSelect}
+        aria-label={label}
+        aria-current={isActive ? 'page' : undefined}
+        data-testid={testId}
+        className={className}
+      >
+        {content}
+      </button>
+    );
+  }
+
+  return (
+    <Link
+      to={path}
+      aria-label={label}
+      aria-current={isActive ? 'page' : undefined}
+      data-testid={testId}
+      className={className}
+    >
+      {content}
+    </Link>
+  );
+};
+
+export default RailNavItem;

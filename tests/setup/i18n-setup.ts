@@ -981,6 +981,7 @@ i18n.use(initReactI18next).init({
           companies: 'Companies',
           duplicates: 'Duplicates',
           suggestions: 'AI Suggestions',
+          recheckQueue: 'Re-check Queue',
           network: 'Network',
           bookmarks: 'Bookmarks',
           settings: 'Settings',
@@ -993,7 +994,9 @@ i18n.use(initReactI18next).init({
         sidebar: {
           sectionViews: 'Views',
           sectionSmartLists: 'Smart Lists',
-          aboutPersonalCRM: 'About PersonalCRM',
+          sectionLibrary: 'Library',
+          navLandmark: 'Navigation',
+          region: 'Sidebar',
           profileSettings: 'Profile Settings',
           logout: 'Log out',
         },

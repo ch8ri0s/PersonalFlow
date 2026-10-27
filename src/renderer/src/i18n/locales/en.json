@@ -194,11 +194,13 @@
     "duplicates": "Duplicates",
     "mergeHistory": "Merge History",
     "suggestions": "AI Suggestions",
-    "aboutPersonalCRM": "About PersonalCRM",
     "profileSettings": "Profile Settings",
     "logout": "Log out",
     "sectionViews": "Views",
-    "sectionSmartLists": "Smart Lists"
+    "sectionSmartLists": "Smart Lists",
+    "sectionLibrary": "Library",
+    "navLandmark": "Navigation",
+    "region": "Sidebar"
   },
   "dashboard": {
     "title": "Dashboard",

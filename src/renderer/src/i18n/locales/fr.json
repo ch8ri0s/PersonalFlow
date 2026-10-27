@@ -194,11 +194,13 @@
     "duplicates": "Doublons",
     "mergeHistory": "Historique des fusions",
     "suggestions": "Suggestions IA",
-    "aboutPersonalCRM": "À propos de PersonalCRM",
     "profileSettings": "Paramètres de Profil",
     "logout": "Se déconnecter",
     "sectionViews": "Vues",
-    "sectionSmartLists": "Listes Intelligentes"
+    "sectionSmartLists": "Listes Intelligentes",
+    "sectionLibrary": "Bibliothèque",
+    "navLandmark": "Navigation",
+    "region": "Barre latérale"
   },
   "dashboard": {
     "title": "Tableau de bord",

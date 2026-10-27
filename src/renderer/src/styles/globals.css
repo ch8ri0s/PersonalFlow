@@ -1033,6 +1033,22 @@
   --radius-shell-lg: var(--shell-radius-lg);
   --radius-shell-xl: var(--shell-radius-xl);
   --radius-shell-full: var(--shell-radius-full);
+  /* Shell geometry (AD-114: no shell component hardcodes a width) — `w-shell-rail-width`, `h-shell-nav-item-height`, … */
+  --spacing-shell-rail-width: var(--shell-rail-width);
+  --spacing-shell-pinned-width: var(--shell-pinned-width);
+  --spacing-shell-rail-padding-x: var(--shell-rail-padding-x);
+  --spacing-shell-rail-item: var(--shell-rail-item);
+  --spacing-shell-nav-item-height: var(--shell-nav-item-height);
+  --spacing-shell-nav-item-gap: var(--shell-nav-item-gap);
+  --spacing-shell-nav-item-padding-x: var(--shell-nav-item-padding-x);
+  --spacing-shell-nav-icon-gap: var(--shell-nav-icon-gap);
+  --spacing-shell-section-gap: var(--shell-section-gap);
+  --spacing-shell-icon-size: var(--shell-icon-size);
+  --spacing-shell-badge-min-width: var(--shell-badge-min-width);
+  --spacing-shell-badge-flyout-height: var(--shell-badge-flyout-height);
+  --spacing-shell-badge-dot-size: var(--shell-badge-dot-size);
+  --spacing-shell-active-bar-width: var(--shell-active-bar-width);
+  --spacing-shell-active-bar-inset-y: var(--shell-active-bar-inset-y);
   --font-shell: var(--shell-font-family);
   --text-shell-nav-label: var(--shell-text-nav-label-size);
   --text-shell-nav-label--line-height: var(--shell-text-nav-label-line-height);

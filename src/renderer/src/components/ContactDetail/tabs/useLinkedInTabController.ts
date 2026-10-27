@@ -2,20 +2,41 @@
 /**
  * useLinkedInTabController (Story 44.1, extended by Story 44.2)
  *
- * Encapsulates state, IPC plumbing and lifecycle effects for `LinkedInTab`.
+ * Encapsulates state, IPC plumbing and lifecycle effects for the LinkedIn column body
+ * (`linkedin/LinkedInColumnContent`, formerly `LinkedInTab`).
  * Kept in its own module so the component file stays within the project's
  * `max-lines` / `max-lines-per-function` budgets.
  *
  * Story 44.2 additions: current-URL tracking via the `linkedin-tab:navigation`
  * push event, "Save URL" enable/disable derivation, "Search instead"
  * dispatch, and the overwrite-confirmation modal state.
+ *
+ * Story 87.5 (AD-109): the host is the contact-detail LinkedIn column. The
+ * native view is attached only while the column shows the profile view
+ * (`isActive`), no modal or palette is open (`selectModalOpen`), no popover,
+ * menu or select is open (`selectLayerOpen`; tooltips never count) and no
+ * suggestions review replaces the view. Bounds reach the main process only
+ * through this controller's `ResizeObserver`, which observes its own
+ * container node (re-observed whenever that node mounts) and the shell
+ * content column `<main id="shell-main">`.
  */
 
 import type React from 'react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
 import { useToast } from '../../../hooks/app/useToast';
+import {
+  selectLayerOpen,
+  selectModalOpen,
+  useUIStore,
+} from '../../../stores/uiStore';
 import { logger } from '../../../utils/logger';
 import { settingsClient } from '../../../ipc/clients';
 import {
@@ -24,12 +45,16 @@ import {
   getLinkedInTabStatus,
   onLinkedInTabNavigation,
   onLinkedInTabSignInDetected,
-  resizeLinkedInTab,
   signOutLinkedInTab,
   type CheckLinkedInUpdatesDiagnostic,
   type LinkedInDiffEntry,
   type LinkedInTabBounds,
 } from '../../../ipc/operations/linkedinTabOperations';
+import {
+  isUsableBounds,
+  readBounds,
+  useResizeWatcher,
+} from './useLinkedInTabResizeWatcher';
 import {
   useSaveAndSearchActions,
   type SaveDisabledReason,
@@ -45,33 +70,6 @@ export type LinkedInTabState = 'loading' | 'empty' | 'connected';
 export type { SaveDisabledReason };
 
 const SETTING_KEY_CONNECTED_AT = 'linkedin_session_connected_at';
-
-/** ~60ms throttle (~16fps) for resize callbacks. */
-const RESIZE_THROTTLE_MS = 60;
-
-/** Round bounds to integers — Electron expects integer pixel rectangles. */
-const readBounds = (element: HTMLElement): LinkedInTabBounds => {
-  const rect = element.getBoundingClientRect();
-  return {
-    x: Math.round(rect.left),
-    y: Math.round(rect.top),
-    width: Math.round(rect.width),
-    height: Math.round(rect.height),
-  };
-};
-
-const isUsableBounds = (b: LinkedInTabBounds): boolean =>
-  b.width > 0 && b.height > 0;
-
-const boundsEqual = (
-  a: LinkedInTabBounds | null,
-  b: LinkedInTabBounds
-): boolean =>
-  a !== null &&
-  a.x === b.x &&
-  a.y === b.y &&
-  a.width === b.width &&
-  a.height === b.height;
 
 /** Persist the timestamp setting recording the active LinkedIn session. */
 const writeConnectedAtSetting = async (): Promise<void> => {
@@ -116,11 +114,34 @@ export const toPathOnlyUrl = (url: string): string => {
   }
 };
 
-/** Hook providing the imperative attach/detach/resize bridge. */
+/** Detach the view if it is attached; logs a failure. */
+const detachIfAttached = async (
+  isAttachedRef: React.RefObject<boolean>
+): Promise<void> => {
+  if (!isAttachedRef.current) return;
+  const result = await detachLinkedInTab();
+  if (result.success) {
+    isAttachedRef.current = false;
+  } else {
+    logger.warn('LinkedInTab: detach failed', { error: result.error });
+  }
+};
+
+/**
+ * Hook providing the imperative attach/detach/resize bridge.
+ *
+ * Story 87.5: an attach never goes out with a zero-size rect (the column
+ * animates from 0 — the resize watcher retries once the rect is non-zero),
+ * only one attach is in flight at a time, and an attach that resolves after
+ * a modal, layer or review made the view unattachable is detached at once,
+ * so the native view never paints over that layer.
+ */
 const useAttachBridge = (params: {
   contactId: string;
   containerRef: React.RefObject<HTMLDivElement | null>;
   isAttachedRef: React.RefObject<boolean>;
+  isAttachableRef: React.RefObject<boolean>;
+  attachInFlightRef: React.RefObject<boolean>;
   lastBoundsRef: React.RefObject<LinkedInTabBounds | null>;
   setErrorMessage: (msg: string | null) => void;
   setState: (state: LinkedInTabState) => void;
@@ -133,6 +154,8 @@ const useAttachBridge = (params: {
     contactId,
     containerRef,
     isAttachedRef,
+    isAttachableRef,
+    attachInFlightRef,
     lastBoundsRef,
     setErrorMessage,
     setState,
@@ -145,12 +168,18 @@ const useAttachBridge = (params: {
   return useCallback(
     async (options?: { silent?: boolean }): Promise<void> => {
       const node = containerRef.current;
-      if (!node) return;
+      if (!node || attachInFlightRef.current) return;
 
       const bounds = readBounds(node);
       if (!isUsableBounds(bounds)) return;
 
-      const result = await attachLinkedInTab({ contactId, bounds });
+      attachInFlightRef.current = true;
+      let result: Awaited<ReturnType<typeof attachLinkedInTab>>;
+      try {
+        result = await attachLinkedInTab({ contactId, bounds });
+      } finally {
+        attachInFlightRef.current = false;
+      }
       if (!result.success) {
         if (!options?.silent) {
           setErrorMessage(t('linkedinTab.errors.attachFailed'));
@@ -173,6 +202,9 @@ const useAttachBridge = (params: {
 
       isAttachedRef.current = true;
       lastBoundsRef.current = bounds;
+      // A layer, modal or review may have opened while the attach was in
+      // flight: re-check and take the view down again.
+      if (!isAttachableRef.current) await detachIfAttached(isAttachedRef);
       setErrorMessage(null);
       setCurrentUrl(result.data?.currentUrl ?? null);
 
@@ -187,6 +219,8 @@ const useAttachBridge = (params: {
       contactId,
       containerRef,
       isAttachedRef,
+      isAttachableRef,
+      attachInFlightRef,
       lastBoundsRef,
       setErrorMessage,
       setState,
@@ -196,53 +230,6 @@ const useAttachBridge = (params: {
       toastError,
     ]
   );
-};
-
-/** Hook subscribing to the resize observer + window resize listener. */
-const useResizeWatcher = (params: {
-  containerRef: React.RefObject<HTMLDivElement | null>;
-  isAttachedRef: React.RefObject<boolean>;
-  lastBoundsRef: React.RefObject<LinkedInTabBounds | null>;
-}): void => {
-  const { containerRef, isAttachedRef, lastBoundsRef } = params;
-
-  useEffect(() => {
-    const node = containerRef.current;
-    if (!node) return;
-
-    let timer: ReturnType<typeof setTimeout> | null = null;
-
-    const flushResize = (): void => {
-      if (!isAttachedRef.current) return;
-      const current = containerRef.current;
-      if (!current) return;
-
-      const bounds = readBounds(current);
-      if (!isUsableBounds(bounds)) return;
-      if (boundsEqual(lastBoundsRef.current, bounds)) return;
-
-      lastBoundsRef.current = bounds;
-      void resizeLinkedInTab(bounds);
-    };
-
-    const scheduleResize = (): void => {
-      if (timer) return;
-      timer = setTimeout(() => {
-        timer = null;
-        flushResize();
-      }, RESIZE_THROTTLE_MS);
-    };
-
-    const observer = new ResizeObserver(() => scheduleResize());
-    observer.observe(node);
-    globalThis.window.addEventListener('resize', scheduleResize);
-
-    return () => {
-      observer.disconnect();
-      globalThis.window.removeEventListener('resize', scheduleResize);
-      if (timer) clearTimeout(timer);
-    };
-  }, [containerRef, isAttachedRef, lastBoundsRef]);
 };
 
 /**
@@ -305,16 +292,7 @@ const useLinkedInTabLifecycleEffects = (params: {
       void attachToCurrentBounds({ silent: true });
       return;
     }
-    if (isAttachedRef.current) {
-      void (async () => {
-        const result = await detachLinkedInTab();
-        if (result.success) {
-          isAttachedRef.current = false;
-        } else {
-          logger.warn('LinkedInTab: detach failed', { error: result.error });
-        }
-      })();
-    }
+    void detachIfAttached(isAttachedRef);
   }, [state, isActive, attachToCurrentBounds, isAttachedRef]);
 
   // Sign-in-detected push event.
@@ -357,13 +335,52 @@ const useLinkedInTabLifecycleEffects = (params: {
   );
 };
 
+/**
+ * Story 87.5: the attach gate — the column shows the profile view
+ * (`isActive`), no modal or palette, no popover / menu / select, and no
+ * review. Mirrored into refs read by async attach completions and resize
+ * flushes.
+ */
+const useAttachGate = (params: {
+  isActive: boolean;
+  checkUpdatesState: CheckUpdatesState;
+  state: LinkedInTabState;
+}) => {
+  const { isActive, checkUpdatesState, state } = params;
+  const modalOpen = useUIStore(selectModalOpen);
+  const layerOpen = useUIStore(selectLayerOpen);
+  const isReviewOpen =
+    checkUpdatesState === 'preview' || checkUpdatesState === 'applying';
+  const isViewAttachable =
+    isActive && !modalOpen && !layerOpen && !isReviewOpen;
+
+  const isAttachableRef = useRef(isViewAttachable);
+  const wantsAttachRef = useRef(false);
+  const attachInFlightRef = useRef(false);
+  useLayoutEffect(() => {
+    isAttachableRef.current = isViewAttachable;
+    wantsAttachRef.current = isViewAttachable && state === 'connected';
+  }, [isViewAttachable, state]);
+
+  return {
+    isReviewOpen,
+    isViewAttachable,
+    isAttachableRef,
+    wantsAttachRef,
+    attachInFlightRef,
+  };
+};
+
 export interface LinkedInTabController {
   state: LinkedInTabState;
   statusMessage: string;
   errorMessage: string | null;
   isConnecting: boolean;
   isSigningOut: boolean;
-  containerRef: React.RefObject<HTMLDivElement | null>;
+  /** Callback ref for the profile-view container (re-observed on mount). */
+  containerRef: React.RefCallback<HTMLDivElement>;
+  /** Story 87.5: suggestions replace the profile view (preview / applying). */
+  isReviewOpen: boolean;
   handleConnect: () => Promise<void>;
   handleSignOut: () => Promise<void>;
   // Story 44.2 additions
@@ -392,6 +409,10 @@ export interface LinkedInTabController {
 
 export const useLinkedInTabController = (params: {
   contactId: string;
+  /**
+   * Story 87.5: the column shows the profile view (it is mounted and the
+   * app is online). The controller adds the modal, layer and review gates.
+   */
   isActive: boolean;
   /**
    * Story 44.2: the contact's currently stored `linkedin_url`, threaded
@@ -424,6 +445,13 @@ export const useLinkedInTabController = (params: {
   const toast = useToast();
 
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const [containerNode, setContainerNode] = useState<HTMLDivElement | null>(
+    null
+  );
+  const setContainerRef = useCallback((node: HTMLDivElement | null) => {
+    containerRef.current = node;
+    setContainerNode(node);
+  }, []);
   const lastBoundsRef = useRef<LinkedInTabBounds | null>(null);
   const isAttachedRef = useRef(false);
 
@@ -452,10 +480,20 @@ export const useLinkedInTabController = (params: {
     onContactRefreshed,
   });
 
+  const {
+    isReviewOpen,
+    isViewAttachable,
+    isAttachableRef,
+    wantsAttachRef,
+    attachInFlightRef,
+  } = useAttachGate({ isActive, checkUpdatesState: checkUpdates.state, state });
+
   const attachToCurrentBounds = useAttachBridge({
     contactId,
     containerRef,
     isAttachedRef,
+    isAttachableRef,
+    attachInFlightRef,
     lastBoundsRef,
     setErrorMessage,
     setState,
@@ -467,7 +505,7 @@ export const useLinkedInTabController = (params: {
 
   useLinkedInTabLifecycleEffects({
     state,
-    isActive,
+    isActive: isViewAttachable,
     isAttachedRef,
     lastBoundsRef,
     setState,
@@ -478,7 +516,14 @@ export const useLinkedInTabController = (params: {
   });
 
   // Track layout changes and forward to main process.
-  useResizeWatcher({ containerRef, isAttachedRef, lastBoundsRef });
+  useResizeWatcher({
+    containerNode,
+    containerRef,
+    isAttachedRef,
+    lastBoundsRef,
+    wantsAttachRef,
+    attachToCurrentBounds,
+  });
 
   const handleConnect = useCallback(async (): Promise<void> => {
     setIsConnecting(true);
@@ -520,7 +565,8 @@ export const useLinkedInTabController = (params: {
     errorMessage,
     isConnecting,
     isSigningOut,
-    containerRef,
+    containerRef: setContainerRef,
+    isReviewOpen,
     handleConnect,
     handleSignOut,
     currentUrl,

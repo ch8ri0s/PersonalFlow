@@ -6,6 +6,10 @@
  * file limit enforced by `npm run check:components`. This is a presentational
  * split: all state still lives in the page and arrives as props.
  *
+ * Story 87.5: LinkedIn is no longer a tab — it opens in the LinkedIn column
+ * beside the details (`linkedin/LinkedInColumn`), so the strip is
+ * Information, Company, Notes and Activity.
+ *
  * Sibling tab components are imported from their leaf modules rather than the
  * `components/ContactDetail` barrel, since this file sits inside that barrel's
  * directory and going through it would form an import cycle.
@@ -14,9 +18,7 @@ import React from 'react';
 
 import { Tabs, TabsContent, TabsList, TabsTrigger, Badge } from '../../ui';
 import { cn } from '../../utils/cn';
-import { logger } from '../../utils/logger';
 import { ContactInfoTab } from './tabs/ContactInfoTab';
-import { LinkedInTab } from './tabs/LinkedInTab';
 import { ContactActivityTab } from './tabs/ContactActivityTab';
 import { CompanyTab } from './CompanyTab';
 import { EntityNotesTab } from '../Notes';
@@ -48,7 +50,7 @@ export interface ContactDetailTabsProps {
   employment: EmploymentData | null;
   employmentHistory: EmploymentData[];
   onEdit: () => void;
-  /** Re-fetches the contact detail payload; used after company/LinkedIn writes. */
+  /** Re-fetches the contact detail payload; used after company writes. */
   onRefresh: () => Promise<void>;
   notes: NotesTabProps['notes'];
   isLoadingNotes: boolean;
@@ -92,7 +94,7 @@ export const ContactDetailTabs: React.FC<ContactDetailTabsProps> = ({
     data-testid="contact-detail-tabs"
   >
     <TabsList
-      className="grid w-full grid-cols-5 mb-6"
+      className="grid w-full grid-cols-4 mb-6"
       data-testid="contact-tabs-list"
     >
       <TabsTrigger value="information" data-testid="contact-tab-information">
@@ -117,9 +119,6 @@ export const ContactDetailTabs: React.FC<ContactDetailTabsProps> = ({
       </TabsTrigger>
       <TabsTrigger value="activity" data-testid="contact-tab-activity">
         {t('contacts.activity.tabLabel')}
-      </TabsTrigger>
-      <TabsTrigger value="linkedin" data-testid="contact-tab-linkedin">
-        {t('linkedinTab.tabLabel')}
       </TabsTrigger>
     </TabsList>
 
@@ -178,31 +177,6 @@ export const ContactDetailTabs: React.FC<ContactDetailTabsProps> = ({
         contactId={contactId}
         isActive={activeTab === 'activity'}
         notes={notes}
-      />
-    </TabsContent>
-
-    {/* Story 44.2 (D2): thread the stored linkedinUrl + an onUrlSaved callback
-        so the parent's Contact record stays in sync after Save URL without
-        depending on kg:change. */}
-    <TabsContent value="linkedin" data-testid="contact-linkedin-tab">
-      <LinkedInTab
-        contactId={contact.id}
-        isActive={activeTab === 'linkedin'}
-        contactLinkedInUrl={contact.linkedinUrl ?? contact.linkedin ?? null}
-        onUrlSaved={(url) =>
-          setContact((prev) => (prev ? { ...prev, linkedinUrl: url } : prev))
-        }
-        onContactRefreshed={() => {
-          // Story 44.3: after a diff apply (or no-changes observation write),
-          // re-fetch the contact so the employment block + last-updated reflect
-          // the new state. Fire-and-forget -- log on failure, never throw out
-          // of the callback.
-          Promise.resolve(onRefresh()).catch((error) => {
-            logger.warn('ContactDetail: refetch after LinkedIn diff failed', {
-              error: (error as Error).message,
-            });
-          });
-        }}
       />
     </TabsContent>
   </Tabs>

@@ -13,6 +13,9 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { ContactDetail } from '../../../src/renderer/src/pages/ContactDetail';
 import type { Contact } from '../../../src/renderer/src/types/contacts';
 import type { Company } from '../../../src/renderer/src/types/entities';
+import { useUIStore } from '../../../src/renderer/src/stores/uiStore';
+import { logger } from '../../../src/renderer/src/utils/logger';
+import { rememberLinkedInColumn } from '../../../src/renderer/src/components/ContactDetail/linkedin/linkedInColumnSession';
 
 // Hoisted mock for contactClient
 const { mockContactClientGetDetail, mockGapAnalysis, entityNotesOptions } =
@@ -101,6 +104,8 @@ vi.mock('react-i18next', () => ({
         'forms.contactInformation': 'Contact Information',
         'companies.industry': 'Industry',
         'common.delete': 'Delete',
+        'linkedinTab.column.open': 'Enrich',
+        'linkedinTab.column.openLabel': 'Enrich from LinkedIn',
         'common.cancel': 'Cancel',
       };
       return translations[key] || key;
@@ -344,7 +349,34 @@ const tabStubs = vi.hoisted(() => ({
       )}
     </div>
   ),
-  LinkedInTab: () => <div data-testid="linkedin-tab" />,
+  // Story 87.5: the LinkedIn column (its body has its own suite).
+  LinkedInColumn: ({
+    contactId,
+    contactLinkedInUrl,
+    onUrlSaved,
+    onContactRefreshed,
+  }: {
+    contactId: string;
+    contactLinkedInUrl: string | null;
+    onUrlSaved: (url: string) => void;
+    onContactRefreshed: () => void;
+  }) => (
+    <aside
+      id="linkedin-column"
+      data-testid="linkedin-column"
+      data-contact-id={contactId}
+      data-linkedin-url={contactLinkedInUrl ?? 'null'}
+    >
+      <button
+        data-testid="stub-column-url-saved"
+        onClick={() => onUrlSaved('https://www.linkedin.com/in/saved')}
+      />
+      <button
+        data-testid="stub-column-refreshed"
+        onClick={() => onContactRefreshed()}
+      />
+    </aside>
+  ),
 }));
 
 vi.mock('../../../src/renderer/src/components/ContactDetail', () => tabStubs);
@@ -355,9 +387,10 @@ vi.mock(
   })
 );
 vi.mock(
-  '../../../src/renderer/src/components/ContactDetail/tabs/LinkedInTab',
+  '../../../src/renderer/src/components/ContactDetail/linkedin/LinkedInColumn',
   () => ({
-    LinkedInTab: tabStubs.LinkedInTab,
+    LINKEDIN_COLUMN_ID: 'linkedin-column',
+    LinkedInColumn: tabStubs.LinkedInColumn,
   })
 );
 vi.mock(
@@ -864,6 +897,138 @@ describe('ContactDetail Page', () => {
         expect(screen.getByRole('tab', { name: /notes/i })).toHaveAttribute(
           'aria-selected',
           'true'
+        )
+      );
+    });
+  });
+
+  describe('LinkedIn column (Story 87.5)', () => {
+    beforeEach(() => {
+      rememberLinkedInColumn(false);
+      useUIStore.setState({ enhancementSidebarOpen: false });
+      mockContactClientGetDetail.mockResolvedValue(
+        createGetDetailResponse(createMockContact())
+      );
+    });
+
+    afterEach(() => {
+      rememberLinkedInColumn(false);
+    });
+
+    it('shows Information, Company, Notes and Activity tabs — no LinkedIn tab', async () => {
+      renderContactDetail();
+      await screen.findByTestId('contact-tab-information');
+      expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual(
+        expect.arrayContaining([
+          expect.stringContaining('Information'),
+          expect.stringContaining('Company'),
+          expect.stringContaining('Notes'),
+          expect.stringContaining('Activity'),
+        ])
+      );
+      expect(screen.getAllByRole('tab')).toHaveLength(4);
+      expect(screen.queryByTestId('contact-tab-linkedin')).toBeNull();
+    });
+
+    it('Enrich opens the column beside the details and keeps it across tab switches', async () => {
+      renderContactDetail();
+      const enrich = await screen.findByTestId('contact-enrich-btn');
+      expect(enrich).toHaveTextContent('Enrich');
+      expect(screen.queryByTestId('linkedin-column')).toBeNull();
+
+      await user.click(enrich);
+      const column = screen.getByTestId('linkedin-column');
+      expect(column).toHaveAttribute('data-contact-id', 'contact-123');
+      // In the page's flow, after the details pane.
+      const pane = screen.getByTestId('contact-detail-pane');
+      expect(pane.nextElementSibling).toBe(column);
+      expect(useUIStore.getState().enhancementSidebarOpen).toBe(true);
+
+      await user.click(screen.getByRole('tab', { name: /company/i }));
+      expect(screen.getByTestId('linkedin-column')).toBe(column);
+
+      // Closing: logically closed at once (the stubbed column never ends its
+      // width animation, which LinkedInColumn.test.tsx covers).
+      await user.click(screen.getByTestId('contact-enrich-btn'));
+      expect(useUIStore.getState().enhancementSidebarOpen).toBe(false);
+    });
+
+    const openColumn = async () => {
+      const enrich = await screen.findByTestId('contact-enrich-btn');
+      await user.click(enrich);
+      return screen.getByTestId('linkedin-column');
+    };
+
+    it('passes linkedinUrl, falling back to the legacy linkedin field', async () => {
+      mockContactClientGetDetail.mockResolvedValue(
+        createGetDetailResponse(
+          createMockContact({
+            linkedinUrl: 'https://www.linkedin.com/in/url',
+            linkedin: 'https://www.linkedin.com/in/legacy',
+          } as Partial<Contact>)
+        )
+      );
+      const first = renderContactDetail();
+      expect(await openColumn()).toHaveAttribute(
+        'data-linkedin-url',
+        'https://www.linkedin.com/in/url'
+      );
+      first.unmount();
+      rememberLinkedInColumn(false);
+
+      mockContactClientGetDetail.mockResolvedValue(
+        createGetDetailResponse(
+          createMockContact({
+            linkedin: 'https://www.linkedin.com/in/legacy',
+          } as Partial<Contact>)
+        )
+      );
+      const second = renderContactDetail();
+      expect(await openColumn()).toHaveAttribute(
+        'data-linkedin-url',
+        'https://www.linkedin.com/in/legacy'
+      );
+      second.unmount();
+      rememberLinkedInColumn(false);
+
+      mockContactClientGetDetail.mockResolvedValue(
+        createGetDetailResponse(createMockContact())
+      );
+      renderContactDetail();
+      expect(await openColumn()).toHaveAttribute('data-linkedin-url', 'null');
+    });
+
+    it('updates the contact after onUrlSaved (the column sees the new URL)', async () => {
+      renderContactDetail();
+      await openColumn();
+      await user.click(screen.getByTestId('stub-column-url-saved'));
+      expect(screen.getByTestId('linkedin-column')).toHaveAttribute(
+        'data-linkedin-url',
+        'https://www.linkedin.com/in/saved'
+      );
+    });
+
+    it('refetches the contact on onContactRefreshed', async () => {
+      renderContactDetail();
+      await openColumn();
+      const calls = mockContactClientGetDetail.mock.calls.length;
+      await user.click(screen.getByTestId('stub-column-refreshed'));
+      await waitFor(() =>
+        expect(mockContactClientGetDetail.mock.calls.length).toBeGreaterThan(
+          calls
+        )
+      );
+    });
+
+    it('logs a warning, without throwing, when that refetch fails', async () => {
+      renderContactDetail();
+      await openColumn();
+      mockContactClientGetDetail.mockRejectedValueOnce(new Error('offline'));
+      await user.click(screen.getByTestId('stub-column-refreshed'));
+      await waitFor(() =>
+        expect(logger.warn).toHaveBeenCalledWith(
+          'ContactDetail: refetch after LinkedIn diff failed',
+          { error: 'offline' }
         )
       );
     });

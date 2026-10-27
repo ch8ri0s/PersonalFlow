@@ -3792,7 +3792,17 @@
     }
   },
   "linkedinTab": {
-    "tabLabel": "LinkedIn",
+    "column": {
+      "open": "Enrich",
+      "openLabel": "Enrich from LinkedIn",
+      "title": "LinkedIn",
+      "close": "Close LinkedIn column",
+      "offline": "LinkedIn needs a connection. Saved data is unchanged."
+    },
+    "review": {
+      "found_one": "{{count}} suggested update from LinkedIn",
+      "found_other": "{{count}} suggested updates from LinkedIn"
+    },
     "connect": {
       "headline": "Connect your LinkedIn account",
       "explanation": "View this contact's LinkedIn profile inline. You stay signed in across app restarts.",

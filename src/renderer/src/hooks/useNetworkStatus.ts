@@ -17,7 +17,19 @@ export interface UseNetworkStatusReturn {
   isLoading: boolean;
 }
 
-export function useNetworkStatus(): UseNetworkStatusReturn {
+export interface UseNetworkStatusOptions {
+  /**
+   * Show the "sync resuming" toast when the connection returns (default
+   * true). A second consumer (the contact-detail LinkedIn column, Story 87.5)
+   * passes `false` so a reconnect toasts once, from `OfflineIndicator`.
+   */
+  notifyOnReconnect?: boolean;
+}
+
+export function useNetworkStatus(
+  options: UseNetworkStatusOptions = {}
+): UseNetworkStatusReturn {
+  const { notifyOnReconnect = true } = options;
   const [isOnline, setIsOnline] = useState(true);
   const [isLoading, setIsLoading] = useState(true);
   const { tOffline } = useTranslation();
@@ -51,7 +63,7 @@ export function useNetworkStatus(): UseNetworkStatusReturn {
       wasOfflineRef.current = !newStatus;
 
       // Show toast when coming back online after being offline (AC #3)
-      if (newStatus && wasOffline) {
+      if (notifyOnReconnect && newStatus && wasOffline) {
         toast.success(tOffline('syncResuming'), {
           duration: 3000,
         });

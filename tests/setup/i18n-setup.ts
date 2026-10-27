@@ -201,7 +201,17 @@ i18n.use(initReactI18next).init({
           scanProgressStatusWithStage: '{{stage}} — {{percent}}% complete',
         },
         linkedinTab: {
-          tabLabel: 'LinkedIn',
+          column: {
+            open: 'Enrich',
+            openLabel: 'Enrich from LinkedIn',
+            title: 'LinkedIn',
+            close: 'Close LinkedIn column',
+            offline: 'LinkedIn needs a connection. Saved data is unchanged.',
+          },
+          review: {
+            found_one: '{{count}} suggested update from LinkedIn',
+            found_other: '{{count}} suggested updates from LinkedIn',
+          },
           connect: {
             headline: 'Connect your LinkedIn account',
             explanation:

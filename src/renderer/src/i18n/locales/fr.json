@@ -3792,7 +3792,17 @@
     }
   },
   "linkedinTab": {
-    "tabLabel": "LinkedIn",
+    "column": {
+      "open": "Enrichir",
+      "openLabel": "Enrichir depuis LinkedIn",
+      "title": "LinkedIn",
+      "close": "Fermer la colonne LinkedIn",
+      "offline": "LinkedIn nécessite une connexion. Les données enregistrées sont inchangées."
+    },
+    "review": {
+      "found_one": "{{count}} mise à jour suggérée depuis LinkedIn",
+      "found_other": "{{count}} mises à jour suggérées depuis LinkedIn"
+    },
     "connect": {
       "headline": "Connectez votre compte LinkedIn",
       "explanation": "Consultez le profil LinkedIn de ce contact directement dans l'application. Votre session reste active entre les redémarrages.",

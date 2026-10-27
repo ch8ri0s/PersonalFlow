@@ -1049,6 +1049,8 @@
   --spacing-shell-badge-dot-size: var(--shell-badge-dot-size);
   --spacing-shell-active-bar-width: var(--shell-active-bar-width);
   --spacing-shell-active-bar-inset-y: var(--shell-active-bar-inset-y);
+  --spacing-shell-linkedin-column-width: var(--shell-linkedin-column-width);
+  --spacing-shell-linkedin-column-width-compact: var(--shell-linkedin-column-width-compact);
   --font-shell: var(--shell-font-family);
   --text-shell-nav-label: var(--shell-text-nav-label-size);
   --text-shell-nav-label--line-height: var(--shell-text-nav-label-line-height);

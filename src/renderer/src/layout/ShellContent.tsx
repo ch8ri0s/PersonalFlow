@@ -35,6 +35,7 @@ import { useTranslation } from '../hooks/app/useTranslation';
 import { useUIStore, selectViewMode } from '../stores/uiStore';
 import { GraphModeSlot } from '../graph-mode/GraphModeSlot';
 import { SlotBoundary } from './SlotBoundary';
+import { SHELL_MAIN_ID } from '../config/shellIds';
 
 const PaletteTrigger: React.FC = () => {
   const { tAccessibility } = useTranslation();
@@ -74,7 +75,7 @@ export const ShellContent: React.FC = () => {
   return (
     <div className="flex flex-1 flex-col min-w-0">
       <main
-        id="shell-main"
+        id={SHELL_MAIN_ID}
         tabIndex={-1}
         className="flex flex-col flex-1 overflow-auto text-foreground bg-background rounded-b-2xl"
       >

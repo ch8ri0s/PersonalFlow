@@ -152,6 +152,7 @@ export interface DrawerSlice {
 
 export interface SidebarSlice {
   detailsSidebarOpen: boolean;
+  /** True only while the LinkedIn column is mounted (Story 87.5). */
   enhancementSidebarOpen: boolean;
   aiSidebarOpen: boolean;
   aiAssistantOpen: boolean;
@@ -160,7 +161,6 @@ export interface SidebarSlice {
   setAiSidebarOpen: (open: boolean) => void;
   setAiAssistantOpen: (open: boolean) => void;
   toggleDetailsSidebar: () => void;
-  toggleEnhancementSidebar: () => void;
   toggleAiSidebar: () => void;
   toggleAiAssistant: () => void;
 }

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: EUPL-1.2
 /**
- * navRailSlice — the one owner of the left sidebar's state (Story 86.1):
+ * navRailSlice — the one owner of the left sidebar's state (Story 86.1; width-based default Story 87.7):
  * default, legacy `sidebarCollapsed` migration, `togglePinned` persistence and
  * `selectNavRailState`.
  */
@@ -14,6 +14,7 @@ import {
   viewportFlags,
   migrateLegacySidebarCollapsed,
   sidebarModeSchema,
+  widthDefaultSidebarMode,
 } from '../ui/navRailSlice';
 import {
   selectExpandOnHover,
@@ -89,39 +90,90 @@ describe('navRailSlice', () => {
   // Initial sidebarMode
   // ---------------------------------------------------------------------------
   describe('initial sidebarMode', () => {
-    it('defaults to pinned on a fresh install and writes nothing', () => {
-      const { data, ops } = createRecordingStorage();
+    const originalWidth = window.innerWidth;
+    const setWidth = (width: number): void => {
+      Object.defineProperty(window, 'innerWidth', {
+        configurable: true,
+        writable: true,
+        value: width,
+      });
+    };
+    afterEach(() => setWidth(originalWidth));
 
-      expect(getInitialSidebarMode()).toBe('pinned');
-      expect(ops).toEqual([]);
-      expect(data.size).toBe(0);
-    });
+    it.each([
+      [1400, 'rail'],
+      [1401, 'pinned'],
+    ] as const)(
+      'resolves from the width with nothing stored (%ipx → %s) and writes nothing',
+      (width, expected) => {
+        setWidth(width);
+        const { data, ops } = createRecordingStorage();
 
-    it.each(['rail', 'pinned'] as const)(
-      'reads a stored %s preference',
-      (stored) => {
-        const { ops } = createRecordingStorage({ [MODE_KEY]: stored });
-
-        expect(getInitialSidebarMode()).toBe(stored);
+        expect(getInitialSidebarMode()).toBe(expected);
         expect(ops).toEqual([]);
+        expect(data.size).toBe(0);
       }
     );
 
-    it('falls back to pinned for an invalid stored value and writes nothing', () => {
-      const { data, ops } = createRecordingStorage({ [MODE_KEY]: 'bogus' });
+    it('widthDefaultSidebarMode is pinned only above 1400px', () => {
+      expect(widthDefaultSidebarMode(1400)).toBe('rail');
+      expect(widthDefaultSidebarMode(1401)).toBe('pinned');
+      expect(widthDefaultSidebarMode(1024)).toBe('rail');
+    });
+
+    it('a stored rail wins above 1400px', () => {
+      setWidth(1600);
+      const { ops } = createRecordingStorage({ [MODE_KEY]: 'rail' });
+
+      expect(getInitialSidebarMode()).toBe('rail');
+      expect(ops).toEqual([]);
+    });
+
+    it('a stored pinned wins below 1400px', () => {
+      setWidth(1200);
+      const { ops } = createRecordingStorage({ [MODE_KEY]: 'pinned' });
 
       expect(getInitialSidebarMode()).toBe('pinned');
+      expect(ops).toEqual([]);
+    });
+
+    it('falls back to the width default for an invalid stored value and writes nothing', () => {
+      setWidth(1200);
+      const { data, ops } = createRecordingStorage({ [MODE_KEY]: 'bogus' });
+
+      expect(getInitialSidebarMode()).toBe('rail');
       expect(ops).toEqual([]);
       expect(data.get(MODE_KEY)).toBe('bogus');
     });
 
-    it('falls back to pinned when storage throws', () => {
+    it('falls back to the width default when storage throws', () => {
+      setWidth(1600);
       const deny = (): never => {
         throw new DOMException('denied', 'SecurityError');
       };
       installStorage({ getItem: deny, setItem: deny, removeItem: deny });
 
       expect(getInitialSidebarMode()).toBe('pinned');
+
+      setWidth(1200);
+      expect(getInitialSidebarMode()).toBe('rail');
+    });
+
+    it('a migrated legacy value beats the width default', () => {
+      setWidth(1600);
+      createRecordingStorage({ [LEGACY_KEY]: 'true' });
+      expect(getInitialSidebarMode()).toBe('rail');
+
+      setWidth(1200);
+      createRecordingStorage({ [LEGACY_KEY]: 'false' });
+      expect(getInitialSidebarMode()).toBe('pinned');
+    });
+
+    it('widthDefaultSidebarMode reads window.innerWidth by default', () => {
+      setWidth(1600);
+      expect(widthDefaultSidebarMode()).toBe('pinned');
+      setWidth(900);
+      expect(widthDefaultSidebarMode()).toBe('rail');
     });
   });
 
@@ -156,7 +208,9 @@ describe('navRailSlice', () => {
     it('writes and removes nothing for an invalid legacy value', () => {
       const { data, ops } = createRecordingStorage({ [LEGACY_KEY]: 'yes' });
 
-      expect(getInitialSidebarMode()).toBe('pinned');
+      // jsdom/happy-dom default width (1024px) → the width default is rail.
+      expect(window.innerWidth).toBeLessThanOrEqual(1400);
+      expect(getInitialSidebarMode()).toBe('rail');
       expect(ops).toEqual([]);
       expect(data.get(LEGACY_KEY)).toBe('yes');
     });
@@ -207,14 +261,34 @@ describe('navRailSlice', () => {
       expect(localStorage.getItem(LEGACY_KEY)).toBeNull();
     });
 
-    it('creates the store pinned, with storage untouched, on a fresh install', async () => {
-      vi.resetModules();
+    it.each([
+      [1600, 'pinned'],
+      [1200, 'rail'],
+    ] as const)(
+      'creates the store from the width (%ipx → %s), with storage untouched, on a fresh install',
+      async (width, expected) => {
+        const originalWidth = window.innerWidth;
+        Object.defineProperty(window, 'innerWidth', {
+          configurable: true,
+          writable: true,
+          value: width,
+        });
+        try {
+          vi.resetModules();
 
-      const { useUIStore: freshStore } = await import('../uiStore');
+          const { useUIStore: freshStore } = await import('../uiStore');
 
-      expect(freshStore.getState().sidebarMode).toBe('pinned');
-      expect(localStorage).toHaveLength(0);
-    });
+          expect(freshStore.getState().sidebarMode).toBe(expected);
+          expect(localStorage).toHaveLength(0);
+        } finally {
+          Object.defineProperty(window, 'innerWidth', {
+            configurable: true,
+            writable: true,
+            value: originalWidth,
+          });
+        }
+      }
+    );
 
     it('creates the store from a stored rail preference, with storage untouched', async () => {
       localStorage.setItem(MODE_KEY, 'rail');

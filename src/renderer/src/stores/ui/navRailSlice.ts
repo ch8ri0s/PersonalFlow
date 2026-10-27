@@ -6,8 +6,8 @@
  *
  * `sidebarMode` and `expandOnHover` are persisted through `persistedPref`
  * (AD-106) and read synchronously at slice creation; a default is never
- * written. With no stored preference `sidebarMode` resolves to `pinned`
- * (the width-based default arrives in Story 87.7).
+ * written. With no stored preference `sidebarMode` resolves from the window
+ * width each launch (Story 87.7, `widthDefaultSidebarMode`).
  *
  * Story 87.6 (AD-104/AD-105): intents (`pointerEntered`, `focusEntered`,
  * `escapePressed`, `holdOpen`, …) record facts only; `useNavRailController`
@@ -26,8 +26,10 @@ import type { NavRailSlice, SidebarMode, UISliceCreator } from './types';
 export const NAV_PIN_MIN_WIDTH = 1024;
 
 /**
- * Compact breakpoint: below it the LinkedIn column holds the rail. (The
- * width-based default arrives in Story 87.7.)
+ * Compact breakpoint: below it the LinkedIn column holds the rail. An unstored
+ * `sidebarMode` defaults to `pinned` only strictly above it, so a window of
+ * exactly 1400px is not compact yet still opens on the rail (Story 87.7,
+ * UX-DR137).
  */
 export const NAV_DEFAULT_PINNED_MIN_WIDTH = 1400;
 
@@ -57,7 +59,14 @@ export const expandOnHoverSchema = z
   .enum(['true', 'false'])
   .transform((value) => value === 'true');
 
-const DEFAULT_SIDEBAR_MODE: SidebarMode = 'pinned';
+/**
+ * The unstored default (Story 87.7): `pinned` above
+ * `NAV_DEFAULT_PINNED_MIN_WIDTH`, `rail` at or below it. Recomputed each
+ * launch and never written; a stored preference always wins.
+ */
+export const widthDefaultSidebarMode = (
+  width: number = globalThis.window.innerWidth
+): SidebarMode => (width > NAV_DEFAULT_PINNED_MIN_WIDTH ? 'pinned' : 'rail');
 
 /**
  * Migrate the legacy `sidebarCollapsed` key: write the mapped `sidebarMode`
@@ -103,7 +112,7 @@ export const getInitialSidebarMode = (): SidebarMode => {
   return readPref(
     SIDEBAR_MODE_PREF,
     sidebarModeSchema,
-    migrated ?? DEFAULT_SIDEBAR_MODE
+    () => migrated ?? widthDefaultSidebarMode()
   );
 };
 

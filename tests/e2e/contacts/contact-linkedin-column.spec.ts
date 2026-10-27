@@ -124,7 +124,11 @@ test.describe('LinkedIn column @regression @contact', () => {
   }) => {
     await mainWindow.setViewportSize({ width: 1024, height: 768 });
     await settleLayout(mainWindow);
-    await new SidebarPage(mainWindow).unpin();
+    // Nothing is stored at this width (Story 87.7 opens on the rail), so
+    // round-trip the pin to store an explicit `rail` preference.
+    const sidebar = new SidebarPage(mainWindow);
+    await sidebar.pin();
+    await sidebar.unpin();
     const stored = await mainWindow.evaluate(() =>
       localStorage.getItem('personalflow:sidebarMode')
     );

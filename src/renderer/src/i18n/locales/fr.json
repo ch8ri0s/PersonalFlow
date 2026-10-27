@@ -124,7 +124,7 @@
     "notifications": "Notifications",
     "profileMenu": "Profil",
     "openCommandPalette": "Ouvrir la palette de commandes",
-    "searchOrCreate": "Rechercher ou créer...",
+    "searchOrCreate": "Rechercher ou créer…",
     "addContact": "Ajouter un contact",
     "aiAssistant": "Assistant IA",
     "previousEntity": "Entité précédente",
@@ -3944,6 +3944,7 @@
     "tryAgain": "Réessayer"
   },
   "shell": {
+    "skipToContent": "Aller au contenu",
     "railLoadError": "La navigation n'a pas pu être chargée.",
     "railRetry": "Réessayer",
     "closedChatForLinkedIn": "Panneau de l'assistant fermé pour faire place à LinkedIn",

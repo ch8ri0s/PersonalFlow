@@ -8,9 +8,9 @@
  *
  * - Classic: the routed page (`<Outlet />`) in a wrapper carrying today's
  *   `p-4` and `data-slot-mode="classic"` — a `flex-1 min-h-0` item of the
- *   column-flex `<main>`, so it fills the height left under the palette
- *   trigger (a short page does not scroll) and a page's own `h-full` /
- *   `min-h-full` (the contacts table, contact detail) still resolves.
+ *   column-flex `<main>`, so it fills `<main>`'s height (a short page does
+ *   not scroll) and a page's own `h-full` / `min-h-full` (the contacts
+ *   table, contact detail) still resolves.
  * - Graph: `GraphModeSlot` — the lazy graph canvas behind its load boundary —
  *   in an unpadded `data-slot-mode="graph"` wrapper that fills the slot. No
  *   Classic page is mounted.
@@ -22,52 +22,17 @@
  * spinner while lazy content loads. A shared boundary would instead keep the
  * outgoing content mounted but hidden until the new content loaded (a hidden
  * Sigma keeps rendering into a 0px container and throws). `<main>` carries no
- * padding and stays mounted across a mode switch. The content-area palette
- * trigger sits inside it, above the Classic slot, until Story 87.9 moves it
- * into the top bar; its `px-4 pt-4` plus the slot's `p-4` reproduce the
- * spacing `<main>`'s old padding gave. Graph mode never had one. Pages render
- * no `<main>` of their own.
+ * padding and stays mounted across a mode switch; it is the content landmark
+ * in both modes, and the skip link (`SkipToContent`) focuses it. The palette
+ * trigger lives in the top bar (`CommandPill`, Story 87.9). Pages render no
+ * `<main>` of their own.
  */
 import React from 'react';
 import { Outlet } from 'react-router-dom';
-import { Search } from 'lucide-react';
-import { useTranslation } from '../hooks/app/useTranslation';
 import { useUIStore, selectViewMode } from '../stores/uiStore';
 import { GraphModeSlot } from '../graph-mode/GraphModeSlot';
 import { SlotBoundary } from './SlotBoundary';
 import { SHELL_MAIN_ID } from '../config/shellIds';
-
-const PaletteTrigger: React.FC = () => {
-  const { tAccessibility } = useTranslation();
-  const setCommandPaletteOpen = useUIStore(
-    (state) => state.setCommandPaletteOpen
-  );
-
-  return (
-    <div className="flex items-center justify-center px-4 pt-4">
-      <button
-        onClick={() => setCommandPaletteOpen(true)}
-        className="flex items-center gap-2 h-[36px] w-full max-w-md px-4 rounded-lg border border-border bg-muted/50 text-muted-foreground text-sm hover:text-foreground hover:bg-muted hover:border-border/80 transition-colors"
-        data-testid="content-command-palette-trigger"
-        aria-label={tAccessibility('openCommandPalette')}
-      >
-        <Search size={14} aria-hidden="true" />
-        <span className="flex-1 text-left">
-          {tAccessibility('searchOrCreate')}
-        </span>
-        <kbd className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-background text-[10px] font-medium text-muted-foreground border border-border">
-          {navigator.platform?.startsWith('Mac') ? (
-            <>
-              <span className="text-[11px]">&#8984;</span>K
-            </>
-          ) : (
-            'Ctrl+K'
-          )}
-        </kbd>
-      </button>
-    </div>
-  );
-};
 
 export const ShellContent: React.FC = () => {
   const isGraph = useUIStore(selectViewMode) === 'graph';
@@ -79,7 +44,6 @@ export const ShellContent: React.FC = () => {
         tabIndex={-1}
         className="flex flex-col flex-1 overflow-auto text-foreground bg-background rounded-b-2xl"
       >
-        {!isGraph && <PaletteTrigger />}
         {/* Keyed: a mode switch unmounts the other mode's content at once. */}
         <div
           key={isGraph ? 'graph' : 'classic'}

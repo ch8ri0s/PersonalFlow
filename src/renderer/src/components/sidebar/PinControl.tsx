@@ -8,6 +8,7 @@
  *   `selectPinAvailable` and `selectPinBlockReason`. Name: `sidebar.pin` /
  *   `sidebar.unpin` by pressed state; the ⌘B / Ctrl+B hint is the tooltip's
  *   kbd and `aria-keyshortcuts`.
+ * - Focus-visible: the global 2px outline with a 2px offset (Story 87.9).
  * - Pressed: a filled glyph in `nav-active-bar` on a `nav-active-bg` square;
  *   unpressed: the outline glyph.
  * - Blocked (window < 1024px, or the LinkedIn column holds the rail):
@@ -45,11 +46,11 @@ import { formatShortcut, isMac } from '../../utils/platform';
 export type PinControlVariant = 'pin' | 'menu';
 
 const BASE_CLASS =
-  'inline-flex shrink-0 items-center justify-center text-shell-nav-fg-muted transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-shell-focus-ring focus-visible:ring-offset-2';
+  'inline-flex shrink-0 items-center justify-center text-shell-nav-fg-muted transition-colors';
 
 const VARIANT_CLASS: Record<PinControlVariant, string> = {
-  pin: 'size-shell-pin rounded-shell-sm focus-visible:ring-offset-shell-sidebar-bg',
-  menu: 'size-shell-topbar-icon rounded-shell-md focus-visible:ring-offset-shell-topbar-bg',
+  pin: 'size-shell-pin rounded-shell-sm',
+  menu: 'size-shell-topbar-icon rounded-shell-md',
 };
 
 const PRESSED_CLASS = 'bg-shell-nav-active-bg text-shell-nav-active-bar';

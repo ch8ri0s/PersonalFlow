@@ -5,7 +5,7 @@
  */
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { formatShortcut, isMac } from '../platform';
+import { ariaShortcut, formatShortcut, isMac } from '../platform';
 
 const original = Object.getOwnPropertyDescriptor(window, 'electron');
 
@@ -70,5 +70,17 @@ describe('formatShortcut', () => {
   it('keeps a named key as written', () => {
     setPlatform('linux');
     expect(formatShortcut('Enter')).toBe('Ctrl+Enter');
+  });
+});
+
+describe('ariaShortcut (Story 87.9)', () => {
+  it('names the primary modifier Meta on macOS, Control elsewhere', () => {
+    setPlatform('darwin');
+    expect(ariaShortcut('K')).toBe('Meta+K');
+    expect(ariaShortcut('A', ['shift'])).toBe('Meta+Shift+A');
+    setPlatform('linux');
+    expect(ariaShortcut('k')).toBe('Control+K');
+    expect(ariaShortcut('A', ['shift'])).toBe('Control+Shift+A');
+    expect(ariaShortcut('A', ['alt', 'shift'])).toBe('Control+Shift+Alt+A');
   });
 });

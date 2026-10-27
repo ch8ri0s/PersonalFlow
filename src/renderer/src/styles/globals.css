@@ -257,6 +257,13 @@
   --shell-pin-size: 26px;
   --shell-pill-height: 36px;
   --shell-pill-max-width: 420px;
+  /* Top bar (Story 87.9, DESIGN › topbar / skip-link): the 16px edge (Menu
+     button off macOS, right padding), the 8px centre-cluster gap, the 4px
+     right-cluster gap, the skip link's 8px offset */
+  --shell-topbar-edge: 16px;
+  --shell-topbar-cluster-gap: 8px;
+  --shell-topbar-actions-gap: 4px;
+  --shell-skip-link-offset: 8px;
   --shell-active-bar-width: 2px;
   --shell-active-bar-inset-y: 7px;
   --shell-linkedin-column-width: 380px;
@@ -1107,6 +1114,15 @@
   --spacing-shell-topbar-icon: var(--shell-topbar-icon);
   --spacing-shell-pin: var(--shell-pin-size);
   --spacing-shell-tooltip-offset: var(--shell-tooltip-offset);
+  /* Top bar geometry (Story 87.9): `h-shell-topbar-height`, `h-shell-pill-height`, `max-w-shell-pill-max-width`, `left-shell-traffic-light-clearance`, `ml-shell-topbar-edge`, `gap-shell-topbar-cluster-gap`, … */
+  --spacing-shell-topbar-height: var(--shell-topbar-height);
+  --spacing-shell-pill-height: var(--shell-pill-height);
+  --spacing-shell-pill-max-width: var(--shell-pill-max-width);
+  --spacing-shell-traffic-light-clearance: var(--shell-traffic-light-clearance);
+  --spacing-shell-topbar-edge: var(--shell-topbar-edge);
+  --spacing-shell-topbar-cluster-gap: var(--shell-topbar-cluster-gap);
+  --spacing-shell-topbar-actions-gap: var(--shell-topbar-actions-gap);
+  --spacing-shell-skip-link-offset: var(--shell-skip-link-offset);
   /* Shell tooltip fade-in (DESIGN › tooltip): 120ms opacity only, no scale; it closes at once so a closing tooltip never holds the next Esc */
   --animate-shell-tooltip-in: shell-tooltip-in 120ms ease-out;
 

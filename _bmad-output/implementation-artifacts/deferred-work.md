@@ -2610,3 +2610,7 @@ status: open
 - source_spec: `_bmad-output/implementation-artifacts/spec-87-6-hover-and-keyboard-expand-the-rail-by-pushing-content.md`
   summary: A focused sidebar control that unmounts (footer ActivitySection on collapse, rail content swap) leaves `focusInside`/`focusLatch` true.
   evidence: No `focusout` fires on unmount; settle when 88.2 replaces the footer card, by re-checking `root.contains(document.activeElement)` after state changes.
+
+- source_spec: `_bmad-output/implementation-artifacts/spec-87-9-the-command-pill-and-an-ordered-top-bar.md`
+  summary: Rail nav items (`RailNavItem`, Story 87.4) still draw their focus ring as a box-shadow with `outline-none` instead of the global 2px `:focus-visible` outline the top bar now uses.
+  evidence: The box-shadow ring disappears in forced-colors mode; settle by moving it to the global outline while keeping the nav's `overflow-y-auto` padding clear of clipping (87.9 review pass 1, finding 4).

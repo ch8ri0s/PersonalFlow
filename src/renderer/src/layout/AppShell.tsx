@@ -17,6 +17,9 @@
  * instance. It owns the shell shortcuts (`useShellShortcuts`, Story 86.4) and
  * the sidebar root ref, which it shares with the frame and the one nav-rail
  * controller (`useNavRailController`, Story 87.6, AD-105).
+ * The skip link comes first (Story 87.9), so the shell's Tab order is: skip
+ * link → top bar (Menu, pill, view toggle, theme, notifications, AI) → pin
+ * (while expanded) → nav roving set → content.
  * Nothing is set on `<body>`.
  */
 import React, { useLayoutEffect, useRef } from 'react';
@@ -28,6 +31,7 @@ import { SidebarFrame } from '../components/sidebar/SidebarFrame';
 import { useNavRailController } from '../components/sidebar/useNavRailController';
 import { RailBoundary } from './RailBoundary';
 import { ShellTopBar } from './ShellTopBar';
+import { SkipToContent } from './SkipToContent';
 import { ShellContent } from './ShellContent';
 import { ShellSidePanels } from './ShellSidePanels';
 import { ShellOverlays } from './ShellOverlays';
@@ -59,6 +63,8 @@ export const AppShell: React.FC<AppShellProps> = ({
   return (
     <TooltipProvider delayDuration={300}>
       <div className="flex flex-col h-screen w-screen bg-sidebar">
+        {/* Story 87.9: the shell's first focusable element */}
+        <SkipToContent />
         {/* Inner container — inset on all sides, rounded on all 4 corners */}
         <div
           data-testid="app-shell"

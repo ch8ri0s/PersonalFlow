@@ -401,7 +401,7 @@ describe('placement in the shell', () => {
     expect(screen.getByTestId('sidebar-pin')).toBe(pin);
   });
 
-  it('top-bar tooltips are inverted, below; the bell’s is aria-hidden, the AI toggle’s is not', () => {
+  it('top-bar tooltips are inverted, below and aria-hidden (they repeat the name)', () => {
     render(
       <TooltipProvider>
         <TopBar
@@ -429,13 +429,15 @@ describe('placement in the shell', () => {
     const ai = openTooltipOf('topbar-ai-toggle');
     expect(ai.content).toHaveAttribute('data-variant', 'inverted');
     expect(ai.content).toHaveAttribute('data-side', 'bottom');
-    expect(ai.content).not.toHaveAttribute('aria-hidden');
-    expect(ai.trigger).toHaveAttribute('aria-describedby', ai.content.id);
+    // Story 87.9: the name plus the ⇧⌘A / Ctrl+Shift+A kbd.
+    expect(ai.content).toHaveAttribute('aria-hidden', 'true');
+    expect(ai.content).toHaveTextContent('AI AssistantCtrl+Shift+A');
+    expect(ai.trigger).not.toHaveAttribute('aria-describedby');
   });
 
   it.each([
-    ['darwin', 'left-[80px]'],
-    ['win32', 'left-4'],
+    ['darwin', 'ml-shell-traffic-light-clearance'],
+    ['win32', 'ml-shell-topbar-edge'],
   ])('the Menu button on %s sits at %s', (platform, left) => {
     setPlatform(platform);
     render(

@@ -11,7 +11,7 @@
  *
  * - the Graph slot: `data-slot-mode="graph"`, unpadded and `relative` (the
  *   load-error panel is positioned inside it), holding the lazy canvas; no
- *   Classic page, no content-area palette trigger, no drawer;
+ *   Classic page, no drawer; the top-bar command pill shows (Story 87.9);
  * - a Classic → Graph → Classic round trip keeps the top bar, the rail
  *   frame, `<main>`, the AI panel (and its typed draft) and the overlays
  *   mounted once — only the rail content remounts — and the URL where it
@@ -92,7 +92,7 @@ describe('AppShell in Graph mode (Story 86.7)', () => {
   });
 
   describe('the Graph slot', () => {
-    it('renders the canvas in an unpadded, relative data-slot-mode="graph" slot, with no Classic page and no palette trigger', async () => {
+    it('renders the canvas in an unpadded, relative data-slot-mode="graph" slot, with no Classic page and the top-bar pill still shown', async () => {
       useUIStore.setState({ viewMode: 'graph' });
       renderShellAt('/contacts');
 
@@ -110,9 +110,12 @@ describe('AppShell in Graph mode (Story 86.7)', () => {
 
       expect(screen.queryByTestId('contacts-page')).not.toBeInTheDocument();
       expect(pageMounts.count).toBe(0);
-      expect(
-        screen.queryByTestId('content-command-palette-trigger')
-      ).not.toBeInTheDocument();
+      // Story 87.9 (UX-DR84 overridden): the pill shows in Graph mode too,
+      // in the top bar, and opens the same palette.
+      const pill = screen.getByTestId('topbar-command-pill');
+      expect(getMain()).not.toContainElement(pill);
+      fireEvent.click(pill);
+      expect(useUIStore.getState().commandPaletteOpen).toBe(true);
     });
 
     it('renders the top bar, the Graph rail in the sidebar frame and the overlays around it', async () => {
@@ -205,9 +208,10 @@ describe('AppShell in Graph mode (Story 86.7)', () => {
       );
       expect(useUIStore.getState().viewMode).toBe('classic');
       expect(slotOf('classic')).toHaveClass('p-4');
-      expect(
-        screen.getByTestId('content-command-palette-trigger')
-      ).toBeInTheDocument();
+      expect(screen.getByTestId('topbar-command-pill')).toBeInTheDocument();
+      expect(getMain()).not.toContainElement(
+        screen.getByTestId('topbar-command-pill')
+      );
     });
 
     it('unmounts the graph at once when switching to a page that is still loading', async () => {

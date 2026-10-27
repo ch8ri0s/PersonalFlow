@@ -9,7 +9,8 @@
  * BEFORE the module under test.
  *
  * The stubs keep the real test ids the shell wiring relies on
- * (`sidebar-toggle-btn`, `view-mode-classic`, `view-mode-graph`), call the
+ * (`sidebar-toggle-btn`, `view-mode-classic`, `view-mode-graph`; the top
+ * bar renders the real `topbar-command-pill`), call the
  * props they receive, expose state through `data-*` attributes, and count
  * their mounts in `shellMounts` so a test can prove the chrome mounts once.
  */
@@ -101,63 +102,71 @@ vi.mock('../../../../../src/renderer/src/services/UnifiedDataService', () => {
 });
 
 // ── Top bar: real test ids, wired to the props the layout passes ──────────
-vi.mock('../../../../../src/renderer/src/components/TopBar', () => ({
-  TopBar: ({
-    themeMode,
-    setThemeMode,
-    onToggleAiAssistant,
-    aiToggleRef,
-    onViewModeChange,
-  }: {
-    themeMode: string;
-    setThemeMode: (theme: 'light' | 'dark' | 'system') => void;
-    onToggleAiAssistant?: () => void;
-    aiToggleRef?: React.Ref<HTMLButtonElement>;
-    onViewModeChange?: (mode: 'classic' | 'graph') => void;
-  }) => {
-    useMountCount('topBar');
-    return (
-      <div data-testid="mock-topbar" data-theme-mode={themeMode}>
-        <button
-          type="button"
-          data-testid="sidebar-toggle-btn"
-          onClick={() => toggleStorePin()}
-        >
-          menu
-        </button>
-        <button
-          type="button"
-          data-testid="mock-ai-toggle"
-          ref={aiToggleRef}
-          onClick={onToggleAiAssistant}
-        >
-          ai
-        </button>
-        <button
-          type="button"
-          data-testid="mock-topbar-theme-light"
-          onClick={() => setThemeMode('light')}
-        >
-          light
-        </button>
-        <button
-          type="button"
-          data-testid="view-mode-classic"
-          onClick={() => onViewModeChange?.('classic')}
-        >
-          classic
-        </button>
-        <button
-          type="button"
-          data-testid="view-mode-graph"
-          onClick={() => onViewModeChange?.('graph')}
-        >
-          graph
-        </button>
-      </div>
-    );
-  },
-}));
+// The command pill is the real one (Story 87.9): it reads the store itself,
+// in Classic and Graph mode alike.
+vi.mock('../../../../../src/renderer/src/components/TopBar', async () => {
+  const { CommandPill } = await vi.importActual<
+    typeof import('../../../../../src/renderer/src/components/TopBar/CommandPill')
+  >('../../../../../src/renderer/src/components/TopBar/CommandPill');
+  return {
+    TopBar: ({
+      themeMode,
+      setThemeMode,
+      onToggleAiAssistant,
+      aiToggleRef,
+      onViewModeChange,
+    }: {
+      themeMode: string;
+      setThemeMode: (theme: 'light' | 'dark' | 'system') => void;
+      onToggleAiAssistant?: () => void;
+      aiToggleRef?: React.Ref<HTMLButtonElement>;
+      onViewModeChange?: (mode: 'classic' | 'graph') => void;
+    }) => {
+      useMountCount('topBar');
+      return (
+        <div data-testid="mock-topbar" data-theme-mode={themeMode}>
+          <button
+            type="button"
+            data-testid="sidebar-toggle-btn"
+            onClick={() => toggleStorePin()}
+          >
+            menu
+          </button>
+          <CommandPill />
+          <button
+            type="button"
+            data-testid="mock-ai-toggle"
+            ref={aiToggleRef}
+            onClick={onToggleAiAssistant}
+          >
+            ai
+          </button>
+          <button
+            type="button"
+            data-testid="mock-topbar-theme-light"
+            onClick={() => setThemeMode('light')}
+          >
+            light
+          </button>
+          <button
+            type="button"
+            data-testid="view-mode-classic"
+            onClick={() => onViewModeChange?.('classic')}
+          >
+            classic
+          </button>
+          <button
+            type="button"
+            data-testid="view-mode-graph"
+            onClick={() => onViewModeChange?.('graph')}
+          >
+            graph
+          </button>
+        </div>
+      );
+    },
+  };
+});
 
 // ── Sidebars: expose the props they receive; the Classic one links pages ──
 // The Classic rail content (`railRegistry.classic` → `ClassicRail` → the nav

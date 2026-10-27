@@ -52,3 +52,28 @@ export function formatShortcut(
   ];
   return parts.join('+');
 }
+
+/** `aria-keyshortcuts` names, in the order the spec lists modifiers. */
+const ARIA_MODIFIER: Record<ShortcutModifier, string> = {
+  shift: 'Shift',
+  alt: 'Alt',
+};
+
+/**
+ * The `aria-keyshortcuts` value of the primary-modifier shortcut `key` plus
+ * `mods`: `ariaShortcut('K')` → "Meta+K" / "Control+K",
+ * `ariaShortcut('A', ['shift'])` → "Meta+Shift+A" / "Control+Shift+A".
+ */
+export function ariaShortcut(
+  key: string,
+  mods: readonly ShortcutModifier[] = []
+): string {
+  const label = key.length === 1 ? key.toUpperCase() : key;
+  return [
+    isMac() ? 'Meta' : 'Control',
+    ...OTHER_ORDER.filter((mod) => mods.includes(mod)).map(
+      (mod) => ARIA_MODIFIER[mod]
+    ),
+    label,
+  ].join('+');
+}

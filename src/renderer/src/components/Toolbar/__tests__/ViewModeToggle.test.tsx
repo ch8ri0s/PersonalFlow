@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: EUPL-1.2
+import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
-import { ViewModeToggle } from '../ViewModeToggle';
+import { ViewModeToggle, modeForKey, segmentClass } from '../ViewModeToggle';
 import type { ViewMode } from '../../../stores/uiStore';
 
 // Mock the hooks barrel to provide tViewMode
@@ -72,19 +73,53 @@ describe('ViewModeToggle', () => {
       expect(graphBtn).toHaveAttribute('aria-checked', 'true');
     });
 
-    it('should apply text-foreground class to the active mode button', () => {
+    it('gives the checked segment the 600 label in nav-fg', () => {
       render(<ViewModeToggle {...defaultProps} viewMode="classic" />);
 
       const classicBtn = screen.getByTestId('view-mode-classic');
-      expect(classicBtn.className).toContain('text-foreground');
-      expect(classicBtn.className).not.toContain('text-muted-foreground');
+      expect(classicBtn).toHaveClass(
+        'text-shell-toggle-label-on',
+        'text-shell-nav-fg'
+      );
+      expect(classicBtn).not.toHaveClass('text-shell-nav-fg-muted');
     });
 
-    it('should apply text-muted-foreground class to the inactive mode button', () => {
+    it('gives the unchecked segment the 500 label in nav-fg-muted', () => {
       render(<ViewModeToggle {...defaultProps} viewMode="classic" />);
 
       const graphBtn = screen.getByTestId('view-mode-graph');
-      expect(graphBtn.className).toContain('text-muted-foreground');
+      expect(graphBtn).toHaveClass(
+        'text-shell-toggle-label',
+        'text-shell-nav-fg-muted',
+        'hover:text-shell-nav-fg'
+      );
+      expect(graphBtn).not.toHaveClass('text-shell-toggle-label-on');
+    });
+
+    it('keeps both the typography and the colour class through cn', () => {
+      expect(segmentClass(true).split(' ')).toEqual(
+        expect.arrayContaining([
+          'text-shell-toggle-label-on',
+          'text-shell-nav-fg',
+        ])
+      );
+      expect(segmentClass(false).split(' ')).toEqual(
+        expect.arrayContaining([
+          'text-shell-toggle-label',
+          'text-shell-nav-fg-muted',
+        ])
+      );
+    });
+
+    it('slides the thumb 200ms, instantly under reduced motion', () => {
+      render(<ViewModeToggle {...defaultProps} />);
+
+      const thumb = screen.getByTestId('view-mode-thumb');
+      expect(thumb).toHaveClass(
+        'transition-transform',
+        'duration-200',
+        'motion-reduce:transition-none'
+      );
     });
 
     it('should colour the track and highlight with the shell toggle tokens', () => {
@@ -227,6 +262,183 @@ describe('ViewModeToggle', () => {
       const hiddenElements = container.querySelectorAll('[aria-hidden="true"]');
       // Sliding highlight + 2 icon SVGs = 3 aria-hidden elements
       expect(hiddenElements.length).toBeGreaterThanOrEqual(3);
+    });
+  });
+
+  // ---------------------------------------------------------------------------
+  // Roving radiogroup (Story 87.9)
+  // ---------------------------------------------------------------------------
+
+  describe('roving radiogroup', () => {
+    /** A controlled harness, so a key's selection re-renders the toggle. */
+    const Harness: React.FC<{
+      initial: ViewMode;
+      onChange?: (mode: ViewMode) => void;
+    }> = ({ initial, onChange }) => {
+      const [mode, setMode] = React.useState<ViewMode>(initial);
+      return (
+        <ViewModeToggle
+          viewMode={mode}
+          onViewModeChange={(next) => {
+            onChange?.(next);
+            setMode(next);
+          }}
+        />
+      );
+    };
+
+    it('is one Tab stop: the checked segment is 0, the other -1', () => {
+      const { rerender } = render(
+        <ViewModeToggle {...defaultProps} viewMode="classic" />
+      );
+      expect(screen.getByTestId('view-mode-classic')).toHaveAttribute(
+        'tabindex',
+        '0'
+      );
+      expect(screen.getByTestId('view-mode-graph')).toHaveAttribute(
+        'tabindex',
+        '-1'
+      );
+
+      rerender(<ViewModeToggle {...defaultProps} viewMode="graph" />);
+      expect(screen.getByTestId('view-mode-classic')).toHaveAttribute(
+        'tabindex',
+        '-1'
+      );
+      expect(screen.getByTestId('view-mode-graph')).toHaveAttribute(
+        'tabindex',
+        '0'
+      );
+    });
+
+    it.each([
+      ['ArrowRight', 'classic', 'graph'],
+      ['ArrowDown', 'classic', 'graph'],
+      ['ArrowLeft', 'graph', 'classic'],
+      ['ArrowUp', 'graph', 'classic'],
+      ['Home', 'graph', 'classic'],
+      ['End', 'classic', 'graph'],
+    ] as const)('%s from %s selects and focuses %s', (key, from, to) => {
+      const onChange = vi.fn();
+      render(<Harness initial={from} onChange={onChange} />);
+      const start = screen.getByTestId(`view-mode-${from}`);
+      start.focus();
+
+      const event = fireEvent.keyDown(start, { key });
+
+      // fireEvent returns false when the event was preventDefault()-ed.
+      expect(event).toBe(false);
+      expect(onChange).toHaveBeenCalledWith(to);
+      const target = screen.getByTestId(`view-mode-${to}`);
+      expect(target).toHaveAttribute('aria-checked', 'true');
+      expect(target).toHaveAttribute('tabindex', '0');
+      expect(document.activeElement).toBe(target);
+    });
+
+    it('wraps: → on the last segment selects the first', () => {
+      render(<Harness initial="graph" />);
+      const graph = screen.getByTestId('view-mode-graph');
+      graph.focus();
+      fireEvent.keyDown(graph, { key: 'ArrowRight' });
+      expect(document.activeElement).toBe(
+        screen.getByTestId('view-mode-classic')
+      );
+    });
+
+    it('Home on the first segment keeps it, without a change', () => {
+      const onChange = vi.fn();
+      render(<Harness initial="classic" onChange={onChange} />);
+      const classic = screen.getByTestId('view-mode-classic');
+      classic.focus();
+      expect(fireEvent.keyDown(classic, { key: 'Home' })).toBe(false);
+      expect(onChange).not.toHaveBeenCalled();
+      expect(document.activeElement).toBe(classic);
+    });
+
+    it.each([
+      [{ key: 'a' }],
+      [{ key: 'Tab' }],
+      [{ key: 'Enter' }],
+      [{ key: 'ArrowRight', ctrlKey: true }],
+      [{ key: 'ArrowRight', metaKey: true }],
+      [{ key: 'ArrowRight', altKey: true }],
+      [{ key: 'ArrowRight', shiftKey: true }],
+      [{ key: 'End', shiftKey: true }],
+    ])('ignores %o', (init) => {
+      const onChange = vi.fn();
+      render(<Harness initial="classic" onChange={onChange} />);
+      const classic = screen.getByTestId('view-mode-classic');
+      classic.focus();
+      expect(fireEvent.keyDown(classic, init)).toBe(true);
+      expect(onChange).not.toHaveBeenCalled();
+    });
+
+    it('ignores a keydown another handler already prevented', () => {
+      const onChange = vi.fn();
+      render(<Harness initial="classic" onChange={onChange} />);
+      const classic = screen.getByTestId('view-mode-classic');
+      classic.addEventListener('keydown', (e) => e.preventDefault());
+      fireEvent.keyDown(classic, { key: 'ArrowRight' });
+      expect(onChange).not.toHaveBeenCalled();
+    });
+
+    it('prevents an auto-repeat keydown but selects nothing', () => {
+      const onChange = vi.fn();
+      render(<Harness initial="classic" onChange={onChange} />);
+      const classic = screen.getByTestId('view-mode-classic');
+      classic.focus();
+      expect(
+        fireEvent.keyDown(classic, { key: 'ArrowRight', repeat: true })
+      ).toBe(false);
+      expect(onChange).not.toHaveBeenCalled();
+      expect(document.activeElement).toBe(classic);
+    });
+
+    it('moves from the focused segment, not from a viewMode that has not committed', () => {
+      const onChange = vi.fn();
+      // Graph mode, but Classic was clicked: leaving Graph is still deferred.
+      render(<ViewModeToggle viewMode="graph" onViewModeChange={onChange} />);
+      const classic = screen.getByTestId('view-mode-classic');
+      classic.focus();
+      fireEvent.keyDown(classic, { key: 'ArrowRight' });
+      expect(onChange).toHaveBeenCalledWith('graph');
+      expect(document.activeElement).toBe(
+        screen.getByTestId('view-mode-graph')
+      );
+    });
+
+    it('focuses the target only once a deferred mode commits', () => {
+      const onChange = vi.fn();
+      const { rerender } = render(
+        <ViewModeToggle viewMode="graph" onViewModeChange={onChange} />
+      );
+      const graph = screen.getByTestId('view-mode-graph');
+      graph.focus();
+      fireEvent.keyDown(graph, { key: 'ArrowLeft' });
+      expect(onChange).toHaveBeenCalledWith('classic');
+      // Not committed yet: focus stays on the checked segment.
+      expect(document.activeElement).toBe(graph);
+
+      rerender(
+        <ViewModeToggle viewMode="classic" onViewModeChange={onChange} />
+      );
+      const classic = screen.getByTestId('view-mode-classic');
+      expect(document.activeElement).toBe(classic);
+      expect(classic).toHaveAttribute('tabindex', '0');
+    });
+
+    it('uses the global focus outline, with no ring override', () => {
+      expect(segmentClass(true)).not.toMatch(/outline-none|focus-visible:ring/);
+      expect(segmentClass(false)).not.toMatch(
+        /outline-none|focus-visible:ring/
+      );
+    });
+
+    it('modeForKey maps only the roving keys', () => {
+      expect(modeForKey('ArrowRight', 'classic')).toBe('graph');
+      expect(modeForKey('ArrowLeft', 'classic')).toBe('graph');
+      expect(modeForKey('End', 'graph')).toBe('graph');
+      expect(modeForKey('Escape', 'classic')).toBeNull();
     });
   });
 });

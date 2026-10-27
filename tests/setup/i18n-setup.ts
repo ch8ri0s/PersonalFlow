@@ -1558,8 +1558,17 @@ i18n.use(initReactI18next).init({
           loadError: 'Failed to load sync conflicts',
           tryAgain: 'Try again',
         },
+        // Story 87.9 — the top bar's names, mirrored from en.json.
+        accessibility: {
+          toggleTheme: 'Toggle theme',
+          aiAssistant: 'AI Assistant',
+          notifications: 'Notifications',
+          openCommandPalette: 'Open command palette',
+          searchOrCreate: 'Search or create…',
+        },
         // Story 86.7: the rail and graph load-error fallbacks.
         shell: {
+          skipToContent: 'Skip to content',
           railLoadError: 'The navigation could not be loaded.',
           railRetry: 'Retry',
           closedChatForLinkedIn:

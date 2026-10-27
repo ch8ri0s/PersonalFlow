@@ -220,7 +220,7 @@ describe('AppShell — one shell for Classic pages', () => {
   });
 
   describe('markup', () => {
-    it('renders <main id="shell-main" tabIndex=-1>, unpadded, with the palette trigger above the classic slot', async () => {
+    it('renders <main id="shell-main" tabIndex=-1>, unpadded, with no palette trigger inside it', async () => {
       renderShell('/contacts');
       await screen.findByTestId('contacts-page');
 
@@ -229,8 +229,8 @@ describe('AppShell — one shell for Classic pages', () => {
       expect(main).toHaveAttribute('tabindex', '-1');
       expect(main.className).not.toMatch(/\bp-4\b/);
       expect(main.className).not.toMatch(/main-content-wrapper/);
-      // Column flex: the slot fills the height left under the trigger, so a
-      // short page does not scroll and a page's own h-full still resolves.
+      // Column flex: the slot fills <main>'s height, so a short page does
+      // not scroll and a page's own h-full still resolves.
       expect(main).toHaveClass('flex', 'flex-col');
 
       const slot = main.querySelector('[data-slot-mode="classic"]');
@@ -238,15 +238,40 @@ describe('AppShell — one shell for Classic pages', () => {
       expect(slot).toHaveClass('p-4', 'flex-1', 'min-h-0');
       expect(slot).not.toHaveClass('h-full');
       expect(slot).toContainElement(screen.getByTestId('contacts-page'));
+      // Story 87.9: the slot is <main>'s only child — the trigger moved to
+      // the top bar (the pill), and its legacy id with it.
+      expect(main.children).toHaveLength(1);
+      expect(main).not.toContainElement(
+        screen.getByTestId('topbar-command-pill')
+      );
+      expect(screen.getByTestId('mock-topbar')).toContainElement(
+        screen.getByTestId('content-command-palette-trigger')
+      );
+      expect(screen.getAllByRole('main')).toHaveLength(1);
+    });
 
-      const trigger = screen.getByTestId('content-command-palette-trigger');
-      expect(main).toContainElement(trigger);
-      expect(slot).not.toContainElement(trigger);
+    it('renders the skip link first, and activating it focuses <main>', async () => {
+      renderShell('/contacts');
+      await screen.findByTestId('contacts-page');
+
+      const skip = screen.getByTestId('skip-to-content');
+      expect(skip).toHaveTextContent('Skip to content');
+      expect(skip).toHaveClass('not-focus:sr-only');
+      // The first focusable element of the shell.
+      const focusable = document.querySelectorAll<HTMLElement>(
+        'a[href], button:not([disabled]), input, select, textarea, [tabindex]:not([tabindex="-1"])'
+      );
+      expect(focusable[0]).toBe(skip);
       expect(
-        trigger.compareDocumentPosition(slot as Element) &
+        skip.compareDocumentPosition(screen.getByTestId('mock-topbar')) &
           Node.DOCUMENT_POSITION_FOLLOWING
       ).toBeTruthy();
-      expect(screen.getAllByRole('main')).toHaveLength(1);
+
+      skip.focus();
+      fireEvent.click(skip);
+      expect(document.activeElement).toBe(getMain());
+      // Hash routing: the link never navigates.
+      expect(window.location.hash).not.toBe('#shell-main');
     });
 
     it('wraps the chrome in one TooltipProvider with a 300 ms delay', async () => {
@@ -297,11 +322,11 @@ describe('AppShell — one shell for Classic pages', () => {
       );
     });
 
-    it('opens the command palette from the content-area trigger', async () => {
+    it('opens the command palette from the top-bar pill', async () => {
       renderShell('/contacts');
       await waitForOverlays();
 
-      fireEvent.click(screen.getByTestId('content-command-palette-trigger'));
+      fireEvent.click(screen.getByTestId('topbar-command-pill'));
       expect(useUIStore.getState().commandPaletteOpen).toBe(true);
       expect(screen.getByTestId('mock-command-palette')).toHaveAttribute(
         'data-open',

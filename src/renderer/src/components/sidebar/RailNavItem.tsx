@@ -13,12 +13,18 @@
  *   active = `nav-active-bg` + the 2px `nav-active-bar` + bold label.
  * - `aria-current="page"` only when `isActive`, which the caller derives from
  *   `activeNavRoute` alone. Named by `aria-label` in every state; no tooltip.
+ *   With a resolved `badgeCount > 0` the name is `navigation.itemWithCount`
+ *   ("Duplicates, 3 pending" — the real count, not `99+`); the visual badge
+ *   is `aria-hidden` and a change is never announced (Story 87.4).
+ * - `data-rail-item` marks the row as one of the nav's roving-focus set,
+ *   which the sidebar frame owns (Story 87.4).
  * - Test ids: `sidebar-nav-link-<segment>`, with the legacy
  *   `sidebar-{collapsed|expanded}-content-nav-link-<segment>` as a hidden
  *   inert first child matching the state (Story 87.2).
  */
 import React from 'react';
 import { Link } from 'react-router-dom';
+import { useTranslation } from '../../hooks';
 import type { NavRailState } from '../../stores/uiStore';
 import { navLinkTestId, navSegment } from './navShared';
 
@@ -43,7 +49,17 @@ export interface RailNavItemProps {
   onSelect?: () => void;
   /** A badge (pill or dot), placed at the row's right. */
   badge?: React.ReactNode;
+  /** The badge's resolved count (`undefined` while loading): names the row. */
+  badgeCount?: number;
 }
+
+/** The row's accessible name: the label, plus the count when badged. */
+export const useRailItemName = (label: string, badgeCount?: number): string => {
+  const { tNavigation } = useTranslation();
+  return badgeCount !== undefined && badgeCount > 0
+    ? tNavigation('itemWithCount', { label, count: badgeCount })
+    : label;
+};
 
 export const RailNavItem: React.FC<RailNavItemProps> = ({
   path,
@@ -53,7 +69,9 @@ export const RailNavItem: React.FC<RailNavItemProps> = ({
   navRailState,
   onSelect,
   badge,
+  badgeCount,
 }) => {
+  const accessibleName = useRailItemName(label, badgeCount);
   const testId = navLinkTestId(path);
   const segment = navSegment(path);
   const className = `${ROW_CLASS} ${isActive ? ACTIVE_CLASS : REST_CLASS}`;
@@ -96,8 +114,9 @@ export const RailNavItem: React.FC<RailNavItemProps> = ({
       <button
         type="button"
         onClick={onSelect}
-        aria-label={label}
+        aria-label={accessibleName}
         aria-current={isActive ? 'page' : undefined}
+        data-rail-item=""
         data-testid={testId}
         className={className}
       >
@@ -109,8 +128,9 @@ export const RailNavItem: React.FC<RailNavItemProps> = ({
   return (
     <Link
       to={path}
-      aria-label={label}
+      aria-label={accessibleName}
       aria-current={isActive ? 'page' : undefined}
+      data-rail-item=""
       data-testid={testId}
       className={className}
     >

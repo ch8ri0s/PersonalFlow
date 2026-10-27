@@ -985,10 +985,14 @@ i18n.use(initReactI18next).init({
           network: 'Network',
           bookmarks: 'Bookmarks',
           settings: 'Settings',
+          itemWithCount_one: '{{label}}, {{count}} pending',
+          itemWithCount_other: '{{label}}, {{count}} pending',
           badge: {
             pending: '{{count}} pending',
-            pendingDuplicates: '{{count}} pending duplicate',
-            pendingDuplicates_plural: '{{count}} pending duplicates',
+            pendingDuplicates_one: '{{count}} pending duplicate',
+            pendingDuplicates_other: '{{count}} pending duplicates',
+            pendingRecheck_one: '{{count}} pending re-check',
+            pendingRecheck_other: '{{count}} pending re-checks',
           },
         },
         sidebar: {

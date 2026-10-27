@@ -20,9 +20,13 @@
  * - In Classic mode the first child is the legacy `sidebar-collapsed` /
  *   `sidebar-expanded` id matching the state, hidden and inert (Story 87.2
  *   aliases); Graph mode keeps its own `graph-sidebar-*` aliases.
+ * - The Classic nav is one Tab stop with roving focus across the groups and
+ *   footer Settings (`useRailRovingFocus`, Story 87.4): one `keydown`
+ *   handler on the root, acting only on `[data-rail-item]` targets.
  */
-import React from 'react';
+import React, { useRef } from 'react';
 import { useTranslation } from '../../hooks';
+import { useShellContext } from '../../hooks/ui/useShellContext';
 import {
   useUIStore,
   selectNavRailState,
@@ -31,6 +35,7 @@ import {
 import { BrandLockup, BrandMark } from './components';
 import { RailFooter } from './RailFooter';
 import { legacyStateWord } from './RailNavItem';
+import { useRailRovingFocus } from './useRailRovingFocus';
 
 /** The brand slot: the same height in every state, so rows never move. */
 const SidebarBrand: React.FC<{ isRail: boolean }> = ({ isRail }) => (
@@ -57,11 +62,16 @@ export const SidebarFrame: React.FC<{ children: React.ReactNode }> = ({
   const navRailState = useUIStore(selectNavRailState);
   const isClassic = useUIStore(selectViewMode) === 'classic';
   const isRail = navRailState === 'rail';
+  const { activeNavRoute } = useShellContext();
+  const rootRef = useRef<HTMLElement>(null);
+  const handleRailKeyDown = useRailRovingFocus(rootRef, activeNavRoute);
 
   // The 1px right border is an `after:` strip, so it takes no layout width:
   // rail rows stay exactly 40px (64 − 2 × 12).
   return (
     <aside
+      ref={rootRef}
+      onKeyDown={handleRailKeyDown}
       data-testid="sidebar"
       data-state={navRailState}
       aria-label={tSidebar('region')}

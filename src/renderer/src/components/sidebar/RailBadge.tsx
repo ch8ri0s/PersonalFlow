@@ -8,7 +8,9 @@
  * - On the rail: a 7px `badge-dot` dot near the row's top right, ringed in the
  *   row's own background so it stays legible over the icon; never a number.
  * - Zero (or no count yet) renders nothing: no empty pill, no skeleton. No
- *   animation. The count joins the item's accessible name in Story 87.4.
+ *   animation.
+ * - Both forms are `aria-hidden`: the count is part of the row's accessible
+ *   name instead (`navigation.itemWithCount`, Story 87.4), never announced.
  */
 import React from 'react';
 
@@ -52,6 +54,7 @@ export const RailBadge: React.FC<RailBadgeProps> = ({
 
   return (
     <span
+      aria-hidden="true"
       data-testid={testId}
       data-variant="pill"
       className="ml-auto inline-flex h-shell-badge-flyout-height min-w-shell-badge-flyout-height shrink-0 items-center justify-center rounded-shell-full bg-shell-badge-bg px-1.5 text-shell-badge-flyout text-shell-badge-fg tabular-nums"

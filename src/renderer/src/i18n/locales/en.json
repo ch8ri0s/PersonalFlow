@@ -2997,10 +2997,14 @@
     "viewAll": "View all",
     "clearHistory": "Clear history",
     "removeFromHistory": "Remove from history",
+    "itemWithCount_one": "{{label}}, {{count}} pending",
+    "itemWithCount_other": "{{label}}, {{count}} pending",
     "badge": {
       "pending": "{{count}} pending",
-      "pendingDuplicates": "{{count}} pending duplicate",
-      "pendingDuplicates_plural": "{{count}} pending duplicates"
+      "pendingDuplicates_one": "{{count}} pending duplicate",
+      "pendingDuplicates_other": "{{count}} pending duplicates",
+      "pendingRecheck_one": "{{count}} pending re-check",
+      "pendingRecheck_other": "{{count}} pending re-checks"
     },
     "errors": {
       "fetchFailed": "Failed to load navigation history",

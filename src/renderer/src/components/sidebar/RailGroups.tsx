@@ -14,7 +14,8 @@
  *   `switchToGraph()`, never `aria-current`.
  * - `aria-current` comes only from `activeNavRoute`; nothing here reads the
  *   pathname (AD-112).
- * - Duplicates carries the pending-groups badge once the count resolves.
+ * - Duplicates carries the pending-groups badge once the count resolves,
+ *   and the count joins its accessible name (Story 87.4).
  */
 import React, { useId } from 'react';
 import { useTranslation } from '../../hooks';
@@ -66,6 +67,7 @@ export const RailGroups: React.FC<RailGroupsProps> = ({
           isActive={isActive}
           navRailState={navRailState}
           onSelect={item.action === 'switchToGraph' ? switchToGraph : undefined}
+          badgeCount={item.badge}
           badge={
             <RailBadge
               count={item.badge}

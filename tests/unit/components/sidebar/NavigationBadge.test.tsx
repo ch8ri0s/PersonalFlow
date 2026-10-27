@@ -61,6 +61,11 @@ describe('RailBadge pill (labels visible)', () => {
     expect(badge()).toHaveAttribute('data-variant', 'pill');
   });
 
+  it('is hidden from assistive tech: the count names the row instead', () => {
+    renderBadge(5, false);
+    expect(badge()).toHaveAttribute('aria-hidden', 'true');
+  });
+
   it('shows 99+ above 99', () => {
     renderBadge(150, false);
     expect(badge()).toHaveTextContent('99+');

@@ -2997,10 +2997,14 @@
     "viewAll": "Voir tout",
     "clearHistory": "Effacer l'historique",
     "removeFromHistory": "Supprimer de l'historique",
+    "itemWithCount_one": "{{label}}, {{count}} en attente",
+    "itemWithCount_other": "{{label}}, {{count}} en attente",
     "badge": {
       "pending": "{{count}} en attente",
-      "pendingDuplicates": "{{count}} doublon en attente",
-      "pendingDuplicates_plural": "{{count}} doublons en attente"
+      "pendingDuplicates_one": "{{count}} doublon en attente",
+      "pendingDuplicates_other": "{{count}} doublons en attente",
+      "pendingRecheck_one": "{{count}} revérification en attente",
+      "pendingRecheck_other": "{{count}} revérifications en attente"
     },
     "errors": {
       "fetchFailed": "Échec du chargement de l'historique de navigation",

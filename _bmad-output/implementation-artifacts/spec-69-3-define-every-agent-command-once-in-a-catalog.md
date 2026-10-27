@@ -2,7 +2,7 @@
 title: 'Story 69.3 — Define every agent command once, in a catalog'
 type: 'feature'
 created: '2026-10-27'
-status: 'in-progress'
+status: 'done'
 baseline_commit: 'af7bf08a42b053c1e40bcca894db6e14eda99948'
 route: 'dispatch'
 review_loop_iteration: 0
@@ -69,16 +69,51 @@ context:
 ## Tasks & Acceptance
 
 **Execution:**
-- [ ] `src/shared/agentSurface/agentSurfaceTypes.ts` -- add the `AssistantHostId` union (with reserved `legacy-unnamed`), `AgentErrorCode` (the nine codes plus `INVALID_INPUT`), and a typed error-result helper. Pure TS with no imports from services, so the proxy can import it later.
-- [ ] `src/mcp/catalog/{types,entries,index}.ts` -- `AgentToolClass`, `AgentProfile`, `AgentToolEntry`, the `AGENT_CATALOG` readonly array of 18 entries, and `getCatalogEntry(name)`, which throws on an unknown name.
-- [ ] `src/mcp/catalog/registerCatalog.ts` -- `registerCatalog(server, services, gate, profile)`: a pure enumeration that wraps each handler with the call-time class gate. Install an unknown-name refusal on the SDK's `tools/call` path.
+- [x] `src/shared/agentSurface/agentSurfaceTypes.ts` -- add the `AssistantHostId` union (with reserved `legacy-unnamed`), `AgentErrorCode` (the nine codes plus `INVALID_INPUT`), and a typed error-result helper. Pure TS with no imports from services, so the proxy can import it later.
+- [x] `src/mcp/catalog/{types,entries,index}.ts` -- `AgentToolClass`, `AgentProfile`, `AgentToolEntry`, the `AGENT_CATALOG` readonly array of 18 entries, and `getCatalogEntry(name)`, which throws on an unknown name.
+- [x] `src/mcp/catalog/registerCatalog.ts` -- `registerCatalog(server, services, gate, profile)`: a pure enumeration that wraps each handler with the call-time class gate. Install an unknown-name refusal on the SDK's `tools/call` path.
 - [ ] Plugins, tools, `server.ts`, `audit.ts`, `consent.ts`, `collectSkillCatalog.ts` -- rewire as described in the Code Map. Delete `deleteContact.ts` and the delete branch.
-- [ ] `tests/unit/mcp/catalog/*.test.ts` -- snapshot of names, input JSON schemas and descriptions; class, annotation and `directEligible` table; a test that no entry reaches `entityMergeService` or `deleteEntity`/`deleteRelation`; a drift test in both directions (catalog vs. what is registered); refusal and audit for retired and unknown names; the `remove-relation` `INVALID_INPUT` case; `serverInfo.version === package.json` version; a test that the non-service reaches equal exactly the four allowlisted pairs (`grep` of `services.(db|repositoryManager|aiSuggestionRepository)` under `src/mcp/plugins/**/tools`).
+- [x] `tests/unit/mcp/catalog/*.test.ts` -- snapshot of names, input JSON schemas and descriptions; class, annotation and `directEligible` table; a test that no entry reaches `entityMergeService` or `deleteEntity`/`deleteRelation`; a drift test in both directions (catalog vs. what is registered); refusal and audit for retired and unknown names; the `remove-relation` `INVALID_INPUT` case; `serverInfo.version === package.json` version; a test that the non-service reaches equal exactly the four allowlisted pairs (`grep` of `services.(db|repositoryManager|aiSuggestionRepository)` under `src/mcp/plugins/**/tools`).
 
 **Acceptance Criteria:**
 - Given `npm run test:mcp`, when a catalog entry has no registration or a registration has no entry, then a drift test fails naming the orphan.
 - Given a host calls `delete-contact` or `merge-contacts`, then the result is `NOT_AVAILABLE_TO_HOSTS` and one audit entry records reason "not available to hosts".
 - Given read consent is off, when `tools/list` runs, then the full profile is listed, and a read call returns `TOOL_OFF`.
+
+## Implementation Notes
+
+- 2026-10-27, build agent: catalog in `src/mcp/catalog/` (`types`, `vocabularies`, `entries`, `handlers`, `handlerTypes`, `registerCatalog`, `index`). Shared `src/shared/agentSurface/agentSurfaceTypes.ts`. Each `register*` became a handler factory beside its tool; plugins register prompts only and declare no `requiredServices`. Audit metadata key `category` became `class`; a typed refusal is recorded as `error_code`. `SKILL.template.md` access and delete wording rewritten; SKILL regenerated (`npm run mcp:skill:gen` works again).
+- The unknown-name refusal replaces the SDK `tools/call` handler through the private `_requestHandlers` map and delegates to it for registered names. An SDK upgrade could break this; the refusal tests pin it.
+- Writer-lock refusals now surface as `TOOL_OFF` with the existing writer-lock message, since none of the ten codes fits better.
+- `ended_on` stays optional in the Zod schema. If it were required, the SDK would reject the call before the handler and the spec's `INVALID_INPUT` message could never be sent. Its description says it is required.
+- Compiled entry point is `dist-mcp/mcp/server.js`, not `dist-mcp/server.js` as the Verification section says.
+- 2026-10-27, orchestrator fix after the build: `serverInfo` first imported `../../package.json`. In a packaged app that resolves to `app.asar.unpacked/package.json`, which does not exist, so the server would have failed to start for external clients. `build:mcp` now stamps the version into `dist-mcp/package.json`. `resolveServerVersion` reads that file first, then the repo root, and falls back to `0.0.0-unknown` instead of throwing. Verified on an isolated `app.asar.unpacked/dist-mcp` copy (reports `2.0.4`). The test unmocks `fs`.
+
+## Review Triage Log
+
+Pass 1 (2026-10-27): Blind Hunter, Edge Case Hunter, Verification Gap.
+
+| # | Finding | Verdict | Evidence | Route |
+|---|---|---|---|---|
+| 1 | `catalogEntries` snapshot is git-ignored (`.gitignore:49` `*.snap`) | high | `git check-ignore` confirms. CI uses `updateSnapshot: none`, so the test fails on every PR | patch |
+| 2 | Nothing checks that `build:mcp` stamps `version` into `dist-mcp/package.json` | medium | Reverting the script leaves every test green; packaged hosts would see `0.0.0-unknown` | patch |
+| 3 | `handlers.ts:8` cites a nonexistent `catalogDrift.test.ts` | low | The file is absent; the drift test lives in `registerCatalog.test.ts` | patch |
+| 4 | Skill tells agents to offer turning a class on in Settings | low | `grep mcp_allow src/renderer` finds nothing; only the master switch exists. The wording predates this change but was rewritten here | patch |
+| 5 | `mcpConsentDefaults.ts` descriptions mention merges and delete tools | low | Lines 33 and 41. Merge was removed in #905 and delete in this change | patch |
+| 6 | `remove-relation` title still says "Remove" | low | The tool only ends relations now. Title is display text, the name stays stable | patch |
+| 7 | `endRelation` accepts any relation type and any date string | medium | `RelationshipCRUDService.endRelation:375` validates neither. Same before this change, but it is now write-gated (default on) instead of delete-gated (default off). Owned by Epic 77 (`epic-77…md:217`, AD-23) | defer |
+| 8 | Handler `isError` results are audited as `succeeded` | medium | `recordInvocation` checks only thrown errors; handlers return `errorResponse` objects. Predates this change | defer |
+| 9 | `server.ts` `main()` ordering (audit wrap before catalog) is untested | low | No test imports `main()`. Predates this change | defer |
+| 10 | `remove-relation` default moved from delete-off to write-on without consent | false | Accepted in the frozen intent ("`remove-relation` is now write-gated") | reject |
+| 11 | `slim` profile crashes boot (empty catalog throws) | false | No caller passes `slim` (`server.ts` registers `full`). An empty profile failing loudly is correct until 69.12 adds slim entries | reject |
+| 12 | `TOOL_OFF` conflates the writer lock with consent | false | The Skill already says "the fix is closing the app, not changing Settings", and the message text differs per cause | reject |
+| 13 | SDK private `_requestHandlers` could silently break | false | It fails loudly at boot (throws if the handler is missing), and the refusal tests pin it | reject |
+| 14 | Registered-name set is frozen, so tools registered later are refused | false | Plugins register prompts only, and no tool is registered after `registerCatalog` | reject |
+| 15 | `checkGate` can throw untyped | false | `readConsent` catches every settings error (`consent.ts:123-131`) | reject |
+| 16 | Unknown-name audit stores the name's shape only | false | The frozen intent requires shape only | reject |
+| 17 | `requires` is not checked at startup | low | `headlessInit` builds every required service. A guard adds branches for a state not shown reachable | reject |
+| 18 | Missing `idempotentHint` / `openWorldHint` annotations | low | An enhancement, not a defect; the story fixes the annotation set | reject |
+| 19 | Gate-vs-validation order and `CLASS_TO_GATE_CATEGORY` exhaustiveness untested | low | `Record<AgentToolClass, …>` makes the map exhaustive at compile time, and the order has no user-visible harm | reject |
 
 ## Verification
 

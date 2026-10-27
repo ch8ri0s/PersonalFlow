@@ -8,11 +8,14 @@ vi.mock('@modelcontextprotocol/sdk/server/mcp.js', () => ({
   McpServer: vi.fn(),
 }));
 
-import { registerLinkContacts } from '../../../../../../src/mcp/plugins/relationships/tools/linkContacts';
+import { catalogRegistrar } from '../../contacts/mcpToolTestHelpers';
 import type {
   ServiceContainer,
   ToolGate,
 } from '../../../../../../src/mcp/types';
+
+/** Registers this one tool through the real catalog path (Story 69.3). */
+const registerLinkContacts = catalogRegistrar('link-contacts');
 
 const allow_gate: ToolGate = {
   allows: () => true,

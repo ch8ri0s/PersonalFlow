@@ -30,7 +30,7 @@ export const MCP_CONSENT_DEFAULT_SETTINGS = [
     value: true,
     category: 'integrations',
     description:
-      'Allow MCP tools that create or update data (add/update contacts, notes, links, merges)',
+      'Allow MCP tools that create or update data (add/update contacts, notes, links, interactions, suggestions)',
     is_user_configurable: true,
   },
   {
@@ -38,7 +38,7 @@ export const MCP_CONSENT_DEFAULT_SETTINGS = [
     value: false,
     category: 'integrations',
     description:
-      'Allow MCP tools that delete data (delete contacts, remove relations) — off by default',
+      'No longer used: deleting is not available to assistants (kept seeded until AD-25)',
     is_user_configurable: true,
   },
 ];

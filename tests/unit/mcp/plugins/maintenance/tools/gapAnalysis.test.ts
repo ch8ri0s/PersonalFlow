@@ -5,7 +5,7 @@ vi.mock('@modelcontextprotocol/sdk/server/mcp.js', () => ({
   McpServer: vi.fn(),
 }));
 
-import { registerGapAnalysis } from '../../../../../../src/mcp/plugins/maintenance/tools/gapAnalysis';
+import { catalogRegistrar } from '../../contacts/mcpToolTestHelpers';
 import type { ServiceContainer } from '../../../../../../src/mcp/types';
 import type {
   GapRollup,
@@ -15,6 +15,9 @@ import type {
 } from '../../../../../../src/services/kg/IntelligenceService.types';
 import { GAP_REVIEW_MAX_PAGE } from '../../../../../../src/shared/gapReviewLimits';
 import { RECENCY_HALF_LIFE_DAYS } from '../../../../../../src/services/kg/integrations/recencyConstants';
+
+/** Registers this one tool through the real catalog path (Story 69.3). */
+const registerGapAnalysis = catalogRegistrar('gap-analysis');
 
 // The tool only shapes InsightsService results; every gap decision is mocked
 // at the service's method boundary. The real-SQLite proof, suppression and

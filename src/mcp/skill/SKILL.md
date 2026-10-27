@@ -37,31 +37,32 @@ definition of missing data; do not invent your own.
 
 ## Access levels
 
-Tools are grouped into three consent categories, each independently switchable
-by the user in **PersonalFLOW → Settings → AI Agent Access**:
+Every tool has a class, shown in the Access column below:
 
-| Category | Default | Covers |
-|---|---|---|
-| `read` | on | Search, lookup, traversal — never modifies |
-| `write` | on | Create and update contacts, notes, relations |
-| `delete` | **off** | Soft-delete contacts, remove relations |
+| Class | Covers |
+|---|---|
+| `read` | Search, lookup, traversal — never modifies |
+| `write` | Create and update contacts, notes and relations; end a relation |
+| `propose-only` | Queue a suggestion the user reviews in the app — never writes the graph |
 
-**A tool you cannot see is a tool the user switched off.** If a task needs a
-tool that is not on this connection, do not report a broken server and do not
-look for a workaround — say plainly which category is disabled, and offer
-either to raise it in Settings → AI Agent Access or to make the change in the
-app directly. The master switch (`mcp_enabled`) is off by default, so a
-connection existing at all means the user opted in deliberately.
+**Every tool is listed, whether or not its access is on.** A tool whose access
+is off answers with a `TOOL_OFF` error when you call it. Do not report a broken
+server and do not look for a workaround — say plainly that the access is off,
+and offer to make the change in the PersonalFLOW app instead. The master switch
+(`mcp_enabled`) is off by default, so a connection existing at all means the
+user opted in deliberately.
+
+Merging and deleting are never available to an assistant. A call to a tool not
+on this list returns `NOT_AVAILABLE_TO_HOSTS`.
 
 Every call you make is recorded in PersonalFLOW's audit log — scope only, never
 contact data. The user can see what you looked at.
 
 **While the PersonalFLOW app is open, this server is read-only.** The app is
 the only process allowed to write the database. If it was open when this
-server started, `write` and `delete` tools are missing from the connection and
-audit entries are not recorded; if it opened later, those tools refuse with a
-message saying so. Either way, the fix is closing the app, not changing
-Settings.
+server started, audit entries are not recorded. Whenever it is open, `write`
+and `propose-only` tools answer `TOOL_OFF` with a message saying so. The fix is
+closing the app, not changing Settings.
 
 ## Tools
 
@@ -69,23 +70,22 @@ Settings.
 |---|---|---|
 | `add-contact` | write | Create a new contact in PersonalFLOW with optional company, tags, and notes. Handles duplicate checking and company creation in one call. |
 | `add-note` | write | Add a markdown note to a PersonalFLOW contact. Creates a Note entity with a .md file on disk. |
-| `delete-contact` | delete | Soft-delete a PersonalFLOW contact (restorable from the app). Without confirm:true it only previews the cascade impact (relations ended, observations retained). |
-| `find-contacts` | read | Search PersonalFLOW contacts by name, email, company, tag, or free text. |
-| `get-contact` | read | Get a full contact profile from PersonalFLOW — all fields, relationships, and markdown notes. |
-| `propose-contact` | write | Queue a person you discovered (e.g. an email correspondent) as a suggestion the user reviews in PersonalFLOW's Suggestions view. Applies the app's noise filter and dedup; never creates the contact directly. |
-| `record-interaction` | write | Record an email, meeting, call or message with a contact so PersonalFLOW's 'last contacted' stays current. Idempotent per source_ref; stores no message content. |
-| `update-contact` | write | Update one or more fields on an existing PersonalFLOW contact. |
 | `common-connections` | read | Find entities connected to BOTH given PersonalFLOW entities — shared contacts, companies, or tags. |
-| `find-path` | read | Find how two PersonalFLOW entities are connected — returns relationship paths between them (e.g. contact → company → contact). |
-| `get-relations` | read | List the relationships of a PersonalFLOW entity (contact, company, …), optionally filtered by direction. |
-| `query-entities` | read | Query PersonalFLOW knowledge-graph entities by type with optional name/company filters. Returns compact entity summaries. |
-| `search-graph` | read | Hybrid full-text + semantic search across the PersonalFLOW knowledge graph (contacts, companies, notes, …). Returns ranked entity summaries with scores. |
 | `crm-summary` | read | Get an overview of your PersonalFLOW CRM — total contacts, companies, relationships, recent additions, top tags, and data quality metrics. |
+| `find-contacts` | read | Search PersonalFLOW contacts by name, email, company, tag, or free text. |
 | `find-duplicates` | read | List candidate duplicate PersonalFLOW contacts as scored pairs. Read-only: the user merges them in the app. |
+| `find-path` | read | Find how two PersonalFLOW entities are connected — returns relationship paths between them (e.g. contact → company → contact). |
 | `gap-analysis` | read | Report what PersonalFLOW does not know. Gap types: missing_email, missing_phone, missing_company_relation, missing_linkedin, stale_interaction (no interaction in 90 days), orphan (no relations), incomplete_role. With contact_id: that contact's open gaps, highest severity first. Without: per gap type {total, open} counts and a page of contacts with open gaps, prioritized — the same figures as the app's What to Fix list. Gaps the user dismissed or snoozed are left out (open excludes them, total counts them). Like What to Fix, the list skips a contact whose only open gap is missing_linkedin and that has no role or company; it still counts in missing_linkedin and appears per contact. Read-only, deterministic, no AI. |
+| `get-contact` | read | Get a full contact profile from PersonalFLOW — all fields, relationships, and markdown notes. |
 | `get-network` | read | Show who a PersonalFLOW contact knows — direct connections (depth 1) or extended network (depth 2). |
+| `get-relations` | read | List the relationships of a PersonalFLOW entity (contact, company, …), optionally filtered by direction. |
 | `link-contacts` | write | Create a typed relationship between two PersonalFLOW contacts with optional context. |
-| `remove-relation` | delete | Remove a relationship between entities. With ended_on it marks the relationship as ended on that date (history preserved); without it the relation is soft-deleted as a correction. |
+| `propose-contact` | propose-only | Queue a person you discovered (e.g. an email correspondent) as a suggestion the user reviews in PersonalFLOW's Suggestions view. Applies the app's noise filter and dedup; never creates the contact directly. |
+| `query-entities` | read | Query PersonalFLOW knowledge-graph entities by type with optional name/company filters. Returns compact entity summaries. |
+| `record-interaction` | write | Record an email, meeting, call or message with a contact so PersonalFLOW's 'last contacted' stays current. Idempotent per source_ref; stores no message content. |
+| `remove-relation` | write | End a relationship between entities on the date it ended (ended_on, required). History is preserved for point-in-time queries. Deleting a relation is done in the PersonalFLOW app. |
+| `search-graph` | read | Hybrid full-text + semantic search across the PersonalFLOW knowledge graph (contacts, companies, notes, …). Returns ranked entity summaries with scores. |
+| `update-contact` | write | Update one or more fields on an existing PersonalFLOW contact. |
 
 ## Choosing the right lookup
 
@@ -145,32 +145,22 @@ and the `triage-inbox` prompt walks through them:
 Work from headers. Skip newsletters, notifications and noreply aliases without
 comment, and never pass a company you inferred from a domain as fact.
 
-## Relations end; they are rarely deleted
+## Relations end; they are not deleted
 
-This is the distinction most worth getting right. When someone leaves a job or a
-relationship lapses:
+When someone leaves a job or a relationship lapses, call **`remove-relation`
+with `ended_on`**: it marks the relation ended on that date and keeps the
+history — the user can still see that Ada worked at Bletchley from 1939 to
+1945. `ended_on` is required; a call without it returns `INVALID_INPUT`.
 
-- **`remove-relation` with `ended_on`** marks the relation ended on that date.
-  The history is preserved — the user can still see that Ada worked at Bletchley
-  from 1939 to 1945. **This is almost always what you want.**
-- **`remove-relation` without `ended_on`** soft-deletes the relation as a
-  *correction* — it asserts the relationship was never true.
+If a relation was simply wrong, it is removed in the PersonalFLOW app, not by
+you. Say so and let the user do it.
 
-Deleting a relation because it ended destroys exactly the history that makes a
-CRM worth keeping. Only omit `ended_on` when the relation was genuinely a
-mistake.
+## Merging and deleting happen in the app
 
-## Deleting needs confirmation
-
-`delete-contact` is a deliberate two-step. Called without `confirm: true` it
-**does not delete** — it returns the cascade impact (relations ended,
-observations retained). Always run the preview, show the user what will be
-affected, and only pass `confirm: true` after they agree. Deletes are soft and
-restorable from the app, but the user should still be the one deciding.
-
-There is no merge tool. When you spot duplicates, present the candidates and
-let the user merge them in PersonalFLOW's duplicate review — do not imitate a
-merge with `update-contact` and `delete-contact`.
+There is no merge tool and no delete tool. When you spot duplicates, present
+the candidates and let the user merge them in PersonalFLOW's duplicate review —
+do not imitate a merge with `update-contact`. When a contact should go, tell
+the user; they delete it in the app.
 
 ## Prompts
 

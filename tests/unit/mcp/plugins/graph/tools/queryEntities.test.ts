@@ -8,8 +8,11 @@ vi.mock('@modelcontextprotocol/sdk/server/mcp.js', () => ({
   McpServer: vi.fn(),
 }));
 
-import { registerQueryEntities } from '../../../../../../src/mcp/plugins/graph/tools/queryEntities';
+import { catalogRegistrar } from '../../contacts/mcpToolTestHelpers';
 import type { ServiceContainer } from '../../../../../../src/mcp/types';
+
+/** Registers this one tool through the real catalog path (Story 69.3). */
+const registerQueryEntities = catalogRegistrar('query-entities');
 
 describe('query-entities tool', () => {
   let mock_server: any;

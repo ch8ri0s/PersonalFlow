@@ -1,20 +1,31 @@
 // SPDX-License-Identifier: EUPL-1.2
 /**
- * MCP Tool Consent Gate — per-category authorization for MCP tools.
+ * MCP Tool Consent Gate — interim per-category authorization for agent tools.
  *
- * Every MCP tool belongs to one category (read / write / delete), each backed
- * by a user-configurable setting. Registration-time gating decides which tools
- * exist at all for a client session; write/delete handlers additionally
- * re-check at call time so revoking consent in PersonalFLOW Settings takes
- * effect without restarting the server. Granting a new category still requires
- * a client-side server restart (ungated tools were never registered).
+ * Story 69.3: registration no longer reads this gate. Every tool of the
+ * declared profile is listed; the single call-time wrapper in
+ * `src/mcp/catalog/registerCatalog.ts` maps the tool's catalog class to a
+ * category (`read` → read, `write` / `propose-only` → write) and asks
+ * `checkGate`, which re-reads the live setting so a change in PersonalFLOW
+ * Settings takes effect on the next call, without a restart. A refused call
+ * returns a typed `TOOL_OFF` result.
+ *
+ * `delete` is no longer a gated category: no delete tool is reachable from a
+ * host. Its setting key and default stay (the row is still seeded) until AD-25
+ * replaces this model (77.6).
  */
 
 import type { SettingsService } from '../services/kg/SettingsService';
 import { holdsWriterLock } from '../database/dbWriterLock';
-import { errorResponse } from './utils';
+import {
+  agentErrorResult,
+  type AgentErrorResult,
+} from '../shared/agentSurface/agentSurfaceTypes';
 
 export type ToolCategory = 'read' | 'write' | 'delete';
+
+/** The categories the call-time gate can be asked about. */
+export type GatedToolCategory = Exclude<ToolCategory, 'delete'>;
 
 /** Setting key for the master MCP switch (Settings → AI Agent Access). */
 export const MCP_ENABLED_SETTING_KEY = 'mcp_enabled';
@@ -41,7 +52,7 @@ export const CONSENT_DEFAULTS: Record<ToolCategory, boolean> = {
 };
 
 /**
- * DB path for AD-2 writer-lock checks during write/delete tool calls.
+ * DB path for AD-2 writer-lock checks during write tool calls.
  * Set once from server boot after headlessInit; cleared in tests.
  */
 let writerLockDbPath: string | null = null;
@@ -58,10 +69,13 @@ export const WRITER_LOCK_DENIED_MESSAGE =
   'PersonalFLOW is open (or another writer holds the database). Close the app to allow agent writes, or use read-only tools.';
 
 export interface ToolGate {
-  /** Registration-time check — snapshot taken at server startup. */
-  allows(category: ToolCategory): boolean;
-  /** Runtime re-check against the live settings store. */
-  check(category: ToolCategory): Promise<boolean>;
+  /**
+   * Snapshot taken at server startup. Used only for the boot log line —
+   * registration must never read the gate (Story 69.3).
+   */
+  allows(category: GatedToolCategory): boolean;
+  /** Call-time check against the live settings store. */
+  check(category: GatedToolCategory): Promise<boolean>;
 }
 
 /**
@@ -102,7 +116,7 @@ export async function readMcpEnabled(
 
 async function readConsent(
   settingsService: SettingsService,
-  category: ToolCategory
+  category: GatedToolCategory
 ): Promise<boolean> {
   // eslint-disable-next-line security/detect-object-injection -- ToolCategory is a closed union
   const fallback = CONSENT_DEFAULTS[category];
@@ -124,37 +138,33 @@ async function readConsent(
  * snapshot; `check()` re-reads the single setting from SQLite per call so
  * revocation from the running Electron app is honored immediately.
  *
- * When `writerLockDbPath` is set, write/delete also require this MCP process
- * to hold `{dbPath}.writer.lock` (AD-2). `allows()` uses the lock state at
- * registration time; `check()` / `checkGate()` re-read the file so Electron
- * stealing the lock mid-session denies writes without a server restart.
+ * When `writerLockDbPath` is set, write also requires this MCP process to
+ * hold `{dbPath}.writer.lock` (AD-2). `allows()` uses the lock state at
+ * startup; `check()` / `checkGate()` re-read the file so Electron stealing the
+ * lock mid-session denies writes without a server restart.
  */
 export async function loadToolGate(
   settingsService: SettingsService
 ): Promise<ToolGate> {
-  const snapshot: Record<ToolCategory, boolean> = {
+  const snapshot: Record<GatedToolCategory, boolean> = {
     read: await readConsent(settingsService, 'read'),
     write: await readConsent(settingsService, 'write'),
-    delete: await readConsent(settingsService, 'delete'),
   };
 
   const canMutateAtStartup =
     writerLockDbPath == null || holdsWriterLock(writerLockDbPath, 'mcp');
 
   return {
-    allows(category: ToolCategory): boolean {
-      if (
-        (category === 'write' || category === 'delete') &&
-        !canMutateAtStartup
-      ) {
+    allows(category: GatedToolCategory): boolean {
+      if (category === 'write' && !canMutateAtStartup) {
         return false;
       }
       // eslint-disable-next-line security/detect-object-injection
       return snapshot[category];
     },
-    async check(category: ToolCategory): Promise<boolean> {
+    async check(category: GatedToolCategory): Promise<boolean> {
       if (
-        (category === 'write' || category === 'delete') &&
+        category === 'write' &&
         writerLockDbPath != null &&
         !holdsWriterLock(writerLockDbPath, 'mcp')
       ) {
@@ -166,23 +176,25 @@ export async function loadToolGate(
 }
 
 /**
- * Runtime consent check for tool handlers. Returns an MCP error response when
- * the category has been revoked or the writer lock is not held, or null when
- * the call may proceed.
+ * Call-time consent check. Returns a typed `TOOL_OFF` result when the
+ * category is switched off or, for writes, when this process does not hold
+ * the writer lock (the tool is off for this session); null when the call may
+ * proceed.
  */
 export async function checkGate(
   gate: ToolGate,
-  category: ToolCategory
-): Promise<ReturnType<typeof errorResponse> | null> {
+  category: GatedToolCategory
+): Promise<AgentErrorResult | null> {
   if (
-    (category === 'write' || category === 'delete') &&
+    category === 'write' &&
     writerLockDbPath != null &&
     !holdsWriterLock(writerLockDbPath, 'mcp')
   ) {
-    return errorResponse(WRITER_LOCK_DENIED_MESSAGE);
+    return agentErrorResult('TOOL_OFF', WRITER_LOCK_DENIED_MESSAGE);
   }
   if (await gate.check(category)) return null;
-  return errorResponse(
+  return agentErrorResult(
+    'TOOL_OFF',
     `This action (${category}) was disabled in PersonalFLOW Settings → AI Agent Access.`
   );
 }

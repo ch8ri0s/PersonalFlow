@@ -27,12 +27,12 @@ export const ViewModeToggle: React.FC<ViewModeToggleProps> = ({
     <div
       role="radiogroup"
       aria-label={tViewMode('toggleLabel')}
-      className="relative flex items-center bg-muted dark:bg-[#17304A] rounded-lg p-0.5"
+      className="relative flex items-center bg-shell-toggle-track rounded-lg p-0.5"
       data-testid="view-mode-toggle"
     >
       {/* Sliding highlight */}
       <div
-        className="absolute h-[calc(100%-4px)] w-[calc(50%-2px)] bg-background dark:bg-[#1E3D59] rounded-md shadow-sm transition-transform duration-200 ease-out"
+        className="absolute h-[calc(100%-4px)] w-[calc(50%-2px)] bg-shell-toggle-thumb rounded-md shadow-sm transition-transform duration-200 ease-out"
         style={{
           transform:
             viewMode === 'graph' ? 'translateX(100%)' : 'translateX(0)',

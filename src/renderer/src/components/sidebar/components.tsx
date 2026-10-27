@@ -153,10 +153,10 @@ export const SidebarLogo: React.FC<{
   </div>
 );
 
-/** Brand mark — orange gradient square with white symbol icon (collapsed sidebar) */
+/** Brand mark — palette accent gradient square with white symbol icon (collapsed sidebar) */
 export const BrandMark: React.FC = () => (
   <div
-    className="w-[34px] h-[34px] rounded-[9px] bg-gradient-to-br from-[#F2994A] to-[#e07740] flex items-center justify-center mx-auto mt-3 mb-2 flex-shrink-0 shadow-[0_2px_8px_rgba(242,153,74,0.35)]"
+    className="w-[34px] h-[34px] rounded-[9px] bg-gradient-to-br from-shell-brand-mark-from to-shell-brand-mark-to flex items-center justify-center mx-auto mt-3 mb-2 flex-shrink-0 shadow-shell-brand-glow"
     aria-label="PersonalFLOW"
     role="img"
   >
@@ -173,7 +173,7 @@ export const BrandMark: React.FC = () => (
 export const BrandLockup: React.FC = () => (
   <div className="flex items-center px-3 py-3 border-b border-border/30 mb-1.5 flex-shrink-0">
     <div
-      className="w-[22px] h-[22px] rounded-[6px] bg-gradient-to-br from-[#F2994A] to-[#e07740] flex items-center justify-center flex-shrink-0 shadow-[0_1px_6px_rgba(242,153,74,0.35)]"
+      className="w-[22px] h-[22px] rounded-shell-sm bg-gradient-to-br from-shell-brand-mark-from to-shell-brand-mark-to flex items-center justify-center flex-shrink-0 shadow-shell-brand-glow-sm"
       aria-hidden="true"
     >
       <img
@@ -194,13 +194,13 @@ export const BrandLockup: React.FC = () => (
           their (intentionally low-contrast) decorative styling. */}
       <span
         aria-hidden="true"
-        className="text-[0.68rem] font-normal text-foreground/50"
+        className="text-shell-brand-wordmark-prefix text-shell-nav-fg/50"
       >
         Personal
       </span>
       <span
         aria-hidden="true"
-        className="text-[0.95rem] font-extrabold text-[#F2994A] tracking-widest leading-tight"
+        className="text-shell-brand-wordmark text-shell-accent-orange"
       >
         FLOW
       </span>

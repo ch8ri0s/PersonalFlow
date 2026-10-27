@@ -151,10 +151,10 @@ const NetworkStatsCard: React.FC<{
     </label>
     <div className="grid grid-cols-2 gap-2">
       <div
-        className="bg-muted/50 rounded-lg px-3 py-2 text-center"
+        className="bg-shell-status-track rounded-lg px-3 py-2 text-center"
         data-testid="graph-sidebar-stat-nodes"
       >
-        <div className="text-xl font-bold text-action-primary">
+        <div className="text-xl font-bold text-shell-nav-fg dark:text-shell-accent-orange">
           {graphStats.nodeCount}
         </div>
         <div className="text-[10px] text-muted-foreground uppercase">
@@ -162,10 +162,10 @@ const NetworkStatsCard: React.FC<{
         </div>
       </div>
       <div
-        className="bg-muted/50 rounded-lg px-3 py-2 text-center"
+        className="bg-shell-status-track rounded-lg px-3 py-2 text-center"
         data-testid="graph-sidebar-stat-links"
       >
-        <div className="text-xl font-bold text-action-primary">
+        <div className="text-xl font-bold text-shell-nav-fg dark:text-shell-accent-orange">
           {graphStats.edgeCount}
         </div>
         <div className="text-[10px] text-muted-foreground uppercase">

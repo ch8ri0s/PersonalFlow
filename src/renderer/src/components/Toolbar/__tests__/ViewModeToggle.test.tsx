@@ -87,6 +87,19 @@ describe('ViewModeToggle', () => {
       expect(graphBtn.className).toContain('text-muted-foreground');
     });
 
+    it('should colour the track and highlight with the shell toggle tokens', () => {
+      render(<ViewModeToggle {...defaultProps} viewMode="classic" />);
+
+      const container = screen.getByTestId('view-mode-toggle');
+      const highlight = container.querySelector(
+        '[aria-hidden="true"]'
+      ) as HTMLElement;
+      expect(container.className).toContain('bg-shell-toggle-track');
+      expect(container.className).not.toContain('dark:bg-');
+      expect(highlight.className).toContain('bg-shell-toggle-thumb');
+      expect(highlight.className).not.toContain('dark:bg-');
+    });
+
     it('should position the sliding highlight at translateX(0) for classic mode', () => {
       render(<ViewModeToggle {...defaultProps} viewMode="classic" />);
 

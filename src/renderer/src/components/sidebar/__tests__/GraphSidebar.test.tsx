@@ -254,6 +254,21 @@ describe('GraphSidebar', () => {
       expect(statLinks).toHaveTextContent('graphMode.sidebar.links');
     });
 
+    it('renders the stats numerals on shell tokens (nav-fg light, accent-orange dark)', () => {
+      renderGraphSidebar();
+      for (const id of [
+        'graph-sidebar-stat-nodes',
+        'graph-sidebar-stat-links',
+      ]) {
+        const tile = screen.getByTestId(id);
+        expect(tile.className).toContain('bg-shell-status-track');
+        const numeral = tile.firstElementChild as HTMLElement;
+        expect(numeral.className).toContain('text-shell-nav-fg');
+        expect(numeral.className).toContain('dark:text-shell-accent-orange');
+        expect(numeral.className).not.toContain('text-action-primary');
+      }
+    });
+
     it('displays the network stats section label', () => {
       renderGraphSidebar();
       expect(

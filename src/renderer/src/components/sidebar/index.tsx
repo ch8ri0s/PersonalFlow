@@ -21,9 +21,9 @@ export const Sidebar: React.FC<
   contextVariant = 'default',
   'data-testid': dataTestId,
 }) => {
-  // Density was removed in Story 86.1: the sidebar always renders the
-  // `spacious` look users got at the default window width.
-  const className = `sidebar sidebar--${contextVariant} sidebar--spacious`;
+  // One density (36px rows, Story 87.1): the `sidebar--spacious` token is gone;
+  // styles/layout.css, which held its rules, is not imported anywhere.
+  const className = `sidebar sidebar--${contextVariant}`;
 
   if (collapsed)
     return (

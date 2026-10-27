@@ -2,6 +2,17 @@
 
 For: Olivier (product owner). Precedence used: spine `architecture.md` > ADR-013 > PRD > security spec and epic files. Lower-precedence text was aligned to the higher one. Where the higher one is silent or ambiguous, the point is listed below as an open decision rather than decided.
 
+## Decisions (2026-10-27)
+
+Olivier signed off on 2026-10-27. **ADR-013 is Accepted**, with Amendments 2026-10-03 and 2026-10-04 and the 2026-10-27 narrowing note; the security spec is accepted as revised. The open decisions below are closed:
+
+- **D1 (item 1) Rate limits.** One budget per host, shared by all its sessions; the ceilings on distinct entities, bytes and traversals are also carried per host, so a reconnect neither resets nor multiplies them. Spine erratum to AD-22. Owner: Story 71.8.
+- **D2 (item 2) Audit tuple.** AD-25's tuple gains an explicit timestamp `at` and the session's declared `profile` (full/slim). Spine erratum to AD-25. Owner: Story 71.2.
+- **D3 (item 4) `authored_by`.** Text authored by another host is returned with a generic value ("another assistant"); text from the reading host itself names it, consistent with stripping other hosts' provenance. Spine erratum to AD-22. Owner: Story 72.3.
+- **Items 3 and 5 to 9.** Recommendations accepted as written below: retention fixed at 90 days for Cut 1, 30–365 days in Story 71.6; closed `outcome`/`reason` union (Story 71.2); one 10 s coalescing window keyed by (host, reason) (Story 71.2); failed-`hello` record, coalesced (Story 70.1); 32-byte CSPRNG single-use nonces with mutual proof (Story 70.1); endpoint hardening as fail-closed checks (Story 70.1).
+
+Recorded in: spine AD-22 and AD-25 errata, ADR-013 Status line, security spec Status line and §0.11, the owning stories in Epics 70–72, and `sprint-status.yaml` (70-7 done). Sections below are kept as they were at sign-off time.
+
 ## What you are signing
 
 1. **ADR-013 Amendment 2026-10-03.** Running app serves agents behind a stdio proxy; proposal-first writes; per-host consent evaluated per call (spine AD-21 to AD-28).

@@ -1,6 +1,6 @@
 # ADR-013: External Agent Surface — Naming the Outbound Boundary
 
-**Status:** Proposed. The 2026-10-03 amendment below moves this to Accepted once it is signed off before PRD Cut 1 merges (PRD FR-34).
+**Status:** Accepted (2026-10-27, Olivier). Amendments 2026-10-03 and 2026-10-04 accepted; see `_bmad-output/planning-artifacts/reviews/adr-013-signoff-brief-2026-10-27.md`.
 **Date:** 2026-05-19 (amended 2026-07-17, 2026-10-03, 2026-10-04; 2026-10-27 note narrowing `direct` in Amendment 2026-10-03 §3)
 **Deciders:** Architecture Team
 **Related:** ADR-006 (Data Connector Architecture), ADR-007 (Host-Governed Connector Runtime), ADR-008 (Architecture Governance), ADR-011 (Plugin and Data Connector Layered Extension Model), ADR-012 (Vector Index as Internal Projection)
@@ -166,7 +166,7 @@ Decisions recorded:
 
 ## Amendment (2026-10-03): the running app serves agents; proposal-first writes; per-host consent
 
-**Status of this amendment:** drafted 2026-10-03, pending Olivier's sign-off. It is binding for PRD Cut 1 design work now and is accepted before Cut 1 merges (PRD FR-34). On acceptance, the header Status moves to Accepted.
+**Status of this amendment:** drafted 2026-10-03; accepted by Olivier on 2026-10-27 (PRD FR-34), with the 2026-10-27 narrowing note in §3. The header Status is Accepted.
 
 **Relation to the 2026-10-04 amendment below:** the interim fix (PR #905: `merge-contacts` unregistered, read-only MCP when not the writer) landed after this amendment was drafted. It is the stopgap this amendment's transport and write model replace; both stay in force until Cut 1 ships.
 

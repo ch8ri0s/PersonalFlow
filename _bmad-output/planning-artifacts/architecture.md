@@ -242,6 +242,7 @@ flowchart TB
     - Keyed by `(host_id, session_id)` and checked before the gate.
     - Defaults: 60 read and 20 write calls per minute per host.
     - Per-session ceilings on distinct entities returned, bytes, and traversals (security spec §2.2), failing closed.
+    - Erratum (Olivier, 2026-10-27): one per-minute budget per host, shared by all of that host's sessions; the per-session ceilings are also carried per host, so a reconnect neither resets nor multiplies them.
     - Refused-call audit is coalesced.
   - **Services.** Tools receive only `AgentSurfaceServices`, built by one builder from the `ElectronAdapter` registry; that builder is the approved construction site and replaces `McpAdapter.bootstrap()`.
     - **Adds:** suggestion workflow, `ContactSuggestionPipeline`, `JobChangeHintService`, contact interactions, the suggestion blocklist, and the Agent Sensor service.
@@ -254,6 +255,7 @@ flowchart TB
     - Tools return a typed envelope that declares every returned entity ref.
     - The filter applies Redaction Rules (default: email, phone, notes, and observations), Summaries Only, and strips other hosts' provenance.
     - Free text authored by agents or taken from external content is returned as `{ text, origin, authored_by }`, marked as data and never as instructions.
+    - Erratum (Olivier, 2026-10-27): `authored_by` names the reading host only for its own text; text authored by another host carries a generic value ("another assistant"), consistent with stripping other hosts' provenance.
     - Field redaction never happens inside services.
   - **Enforcement.** An architecture test pins the projection and forbids imports from `src/mcp/**` and the dispatcher into repositories or `src/database/**`.
 
@@ -330,7 +332,7 @@ flowchart TB
     - `tools/list` lists the profile's full catalog whatever the grant, because hosts ignore `notifications/tools/list_changed`. A tool that is off is refused with `TOOL_OFF` ("enable in PersonalFLOW"). Tool registration is a pure, complete enumeration: registration reads neither services nor the gate.
   - **Unknown hosts.** An unknown `host_id` gets a disabled pending grant and a notice. Its calls are refused with `HOST_NOT_ENABLED` until the user enables it.
   - **Notices.** The first call of every session raises a native notice naming the host (FR-15).
-  - **Agent Activity.** Calls are logged through `AuditLogService` with `{ host_id, session_id, tool, outcome, reason, entity_ids_returned, params_hash }` and never raw params.
+  - **Agent Activity.** Calls are logged through `AuditLogService` with `{ at, host_id, session_id, profile, tool, outcome, reason, entity_ids_returned, params_hash }` and never raw params. Erratum (Olivier, 2026-10-27): `at` (timestamp) and the session's declared `profile` (full/slim, AD-27) added.
   - **Replaces the security spec's per-call prompt.** Static Redaction Rules and the Sensitive flag replace the per-call sensitive-field escalation prompt (security spec §2.3 / §7.4) in v1.
   - **Upgrade.** An install with `mcp_enabled` on migrates to one grant, "Unnamed host (before upgrade)", bound to `legacy-unnamed`: read on, write mapped to `propose`, delete dropped [ASSUMPTION: deviates from FR-11's literal wording]. The `mcp_allow_*` settings retire.
 

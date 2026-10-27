@@ -204,11 +204,14 @@ The user can revert all Direct Writes made under one host session from the Agent
 
 #### FR-10: Direct Write per tool
 
-The user can grant Direct Write for a specific tool on a specific host; default is off. Merge and delete are not on the Agent Surface at all. Ending a relationship with an end date is a history-preserving write, not a delete, and follows the same propose-or-direct rule.
+The user can grant Direct Write for a specific tool on a specific host; default is off. Merge and delete are not on the Agent Surface at all. Ending a relationship with an end date is a history-preserving write, not a delete, and stays a proposal.
+
+_Narrowed 2026-10-27 (Olivier, sprint change proposal D2):_ Direct Write is offered only for additive writes on an existing contact: notes (`add-note`) and interactions (`record-interaction`). Creating a contact, updating its fields, linking contacts and ending a relationship are always proposals accepted in the Review Console.
 
 **Consequences (testable):**
 
 - With Direct Write off, a write tool returns "queued as proposal" and the Inbox receives the item.
+- No grant makes `add-contact`, `update-contact`, `link-contacts` or ending a relationship apply directly; under any grant they return "queued as proposal".
 - The tool catalog served to any host contains no merge or delete tool; a call to an unknown tool name is refused and logged with reason "not available to hosts". Realizes UJ-4.
 
 ### 4.3 Per-Host Consent and Redaction

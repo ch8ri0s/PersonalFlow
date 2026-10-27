@@ -255,6 +255,8 @@ The Sensitive flag is a new satellite table, written only through renderer IPC.
 | `merge` | `off` / `propose` | `propose-merge` only, with its own per-host grant line, default off. Never direct. |
 | `dismiss-proposal` | — | |
 
+_Narrowed 2026-10-27 (Olivier):_ `direct` applies only to `add-note` and `record-interaction` on an existing contact. Every other write stays `propose` under any grant. See spine AD-23 and `_bmad-output/planning-artifacts/reviews/sprint-change-proposal-2026-10-27-mcp-first.md` (D2).
+
 "Propose" is a write sub-class:
 - it mutates only the review queues;
 - its reversibility is dismissal;

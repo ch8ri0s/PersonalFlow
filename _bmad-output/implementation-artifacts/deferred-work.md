@@ -2520,6 +2520,24 @@ severity: low
 reason: Monica (the closest open-source personal CRM) announced a from-scratch v3 for the end of 2026. Its public prototypes (monicahq/rachel: `contact_parameters` key/value table with a contact reference; monicahq/geller: NativePHP pull-mirror sync that deletes local rows missing remotely) and its 2026-09-02 "Modeling relationships" post overlap PersonalFLOW's planned `personal_relation` type, `relationship_kinds` vocabulary and partial-date design. When v3 ships, check: (1) how it stores relationship history and unknown start/end dates, (2) whether it stores or computes inferred kinship, (3) how it handles locale-specific kinship labels, (4) its sync and import story (CardDAV, Google, Microsoft), and (5) its migration format. Fold anything better into the architecture draft before milestone 2 is built. Watch https://monicahq.com/en/v3/ and the monicahq GitHub org.
 status: open
 
+### DW-287: Freeze the in-app AI layers and retire each one once the MCP path covers its use case
+
+origin: sprint change proposal 2026-10-27 (MCP-first future-proof check), decision D1, approved by Olivier 2026-10-27
+location: src/services/kg/chat/*, src/shared/chat/intentClassifier.ts, src/services/kg/intelligence/{NLQueryService,NLQueryExecutor,nl-query-prompts}.ts, src/services/kg/transformers/helpers/{jsonExtractor,validateAndRetry,truncationLimits}.ts, InsightsService / RelationshipInferenceService narrative layers, renderer AI chat panel (Epic 38)
+source_spec: `_bmad-output/planning-artifacts/reviews/sprint-change-proposal-2026-10-27-mcp-first.md`
+severity: medium
+reason: This code compensates for a weak, in-process local model (regex intent routing, extraction fallbacks, JSON repair and retry, truncation sized for Gemma-1B). With the assistant as the front end, the host model does this work, so a better model makes these layers redundant instead of better. Until retirement: bug and security fixes only, no new stories. Retire each piece once a FR-17 skill or a Cut 1 tool covers its use case and the matching Epic 81 golden prompt passes. Keep Gemma-1B text generation only behind a flag for the Zero-Cloud Profile (Epic 84).
+status: open
+
+### DW-288: Add a server-side task tool (e.g. `prepare-meeting` evidence bundle) only if an Epic 81 golden prompt shows a skill over primitive tools falls short
+
+origin: sprint change proposal 2026-10-27 (MCP-first future-proof check), decision D4, approved by Olivier 2026-10-27
+location: src/mcp/plugins/*
+source_spec: `_bmad-output/planning-artifacts/reviews/sprint-change-proposal-2026-10-27-mcp-first.md`
+severity: low
+reason: The future-proof reviewer proposed composite tools (`prepare-meeting`, `who-can-introduce-me-to`, `log-what-happened`) returning evidence bundles (observations with source, date and stable ids). FR-17 already ships these flows as host-composed skills over the primitive tools, a shape that improves with every model. When the Epic 81 golden prompts run, check brief-me and find-an-intro-path for round-trip count, context size and lost provenance per host and model. Add a composite only for a prompt that fails for one of those reasons, and only if the composite fixes it; it must go through `AgentReadScope` and the dispatcher like any read tool.
+status: open
+
 ## Deferred from: implementation of 54-2-per-folder-delta-sync-into-the-engine (2026-10-14; merged from dev on 2026-10-16)
 
 - source_spec: `_bmad-output/implementation-artifacts/spec-54-2-per-folder-delta-sync-into-the-engine.md`

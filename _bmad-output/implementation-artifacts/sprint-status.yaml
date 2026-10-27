@@ -753,7 +753,7 @@ development_status:
   78-2-see-how-often-i-am-in-touch-with-someone: backlog
   78-3-my-agent-passes-on-mail-headers-it-saw: backlog
   epic-78-retrospective: optional
-  epic-79: backlog # Let a Trusted Agent Write Directly, and Take It Back (2 stories); reconciled 2026-10-05 (undo from before_json, AD-24); depends on 77-6, 77-4, 77-5 and 71-6
+  epic-79: backlog # Let a Trusted Agent Write Directly, and Take It Back (2 stories); reconciled 2026-10-05 (undo from before_json, AD-24); depends on 77-6, 77-4, 77-5 and 71-6; Direct narrowed 2026-10-27 to add-note and record-interaction on an existing contact (../planning-artifacts/reviews/sprint-change-proposal-2026-10-27-mcp-first.md D2)
   79-1-undo-everything-one-agent-session-wrote: backlog
   79-2-let-a-trusted-agent-write-directly-command-by-command: backlog
   epic-79-retrospective: optional

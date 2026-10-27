@@ -2,7 +2,8 @@
 title: 'Story 87.1 — The sidebar follows my palette and dark mode'
 type: 'feature'
 created: '2026-10-27'
-status: 'draft'
+status: 'in-progress'
+baseline_commit: 'b24b2163edbf5b0020a612db8a7edd0465906830'
 route: 'dispatch'
 review_loop_iteration: 0
 context:

@@ -17,7 +17,10 @@
 import React, { useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { vi } from 'vitest';
-import { useUIStore } from '../../../../../src/renderer/src/stores/uiStore';
+import {
+  useUIStore,
+  selectNavRailState,
+} from '../../../../../src/renderer/src/stores/uiStore';
 
 /**
  * The real Menu button (`PinControl`, Story 87.8) toggles the pin from the
@@ -209,19 +212,20 @@ vi.mock(
     RailFooter: () => <div data-testid="mock-rail-footer" />,
   })
 );
-// The Graph rail (`railRegistry.graph`) is lazy, so find it with `findBy`.
-vi.mock(
-  '../../../../../src/renderer/src/components/sidebar/GraphSidebar',
-  () => ({
-    GraphSidebar: ({ collapsed }: { collapsed: boolean }) => {
-      useMountCount('graphSidebar');
-      if (shellRailFailure.graph) throw new Error('graph rail exploded');
-      return (
-        <div data-testid="graph-sidebar" data-collapsed={String(collapsed)} />
-      );
-    },
-  })
-);
+// The Graph rail content (`railRegistry.graph`, Story 87.10) is lazy, so
+// find it with `findBy`. `data-collapsed` mirrors the frame's rail state.
+vi.mock('../../../../../src/renderer/src/graph-mode/GraphRail', () => ({
+  default: () => {
+    useMountCount('graphSidebar');
+    const collapsed = useUIStore(
+      (state) => selectNavRailState(state) === 'rail'
+    );
+    if (shellRailFailure.graph) throw new Error('graph rail exploded');
+    return (
+      <div data-testid="graph-sidebar" data-collapsed={String(collapsed)} />
+    );
+  },
+}));
 
 // ── Panels and overlays ─────────────────────────────────────────────────────
 // The canvas is lazy behind the Graph slot (Story 86.7): `findBy` it too.

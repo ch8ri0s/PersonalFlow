@@ -27,14 +27,18 @@
  *   the same root ref (`rootRef`).
  * - The rail content's loading placeholder and error fallback fill `<nav>`,
  *   so a failure there leaves the brand mark and footer Settings in place.
- * - Graph mode (until Story 87.10): the frame renders `children` alone; the
- *   Graph rail adapter brings its own brand and Settings.
+ * - Both modes (Story 87.10): the same brand, header (pin), `<nav>`, spacer
+ *   and footer, at the same width and state — a Classic ↔ Graph switch keeps
+ *   this `<aside>` and its box, so the sidebar moves by 0px. Only `<nav>`'s
+ *   content changes (the `classic` / `graph` registry entry).
  * - In Classic mode the first child is the legacy `sidebar-collapsed` /
  *   `sidebar-expanded` id matching the state, hidden and inert (Story 87.2
- *   aliases); Graph mode keeps its own `graph-sidebar-*` aliases.
+ *   aliases); the Graph rail content carries its own `graph-sidebar-*` ones.
  * - The Classic nav is one Tab stop with roving focus across the groups and
  *   footer Settings (`useRailRovingFocus`, Story 87.4): one `keydown`
- *   handler on the root, acting only on `[data-rail-item]` targets.
+ *   handler on the root, acting only on `[data-rail-item]` targets. In Graph
+ *   mode nothing carries `data-rail-item`: the view-mode radiogroup handles
+ *   its own keys (and prevents them) and footer Settings is a plain Tab stop.
  */
 import React, { useCallback, useRef } from 'react';
 import type { RefObject } from 'react';
@@ -47,13 +51,19 @@ import {
   selectViewMode,
 } from '../../stores/uiStore';
 import type { NavRailState } from '../../stores/uiStore';
-import { BrandLockup, BrandMark } from './components';
+import { BrandLockup, BrandMark } from './Brand';
 import { RailFooter } from './RailFooter';
 import { PinControl } from './PinControl';
 import { legacyStateWord } from './RailNavItem';
 import { RailHotZone } from './RailHotZone';
 import { useRailRovingFocus } from './useRailRovingFocus';
 import { useSidebarIntents } from './useSidebarIntents';
+
+/** The Graph rail content's view-mode radios (`graph-mode/GraphRail`). */
+const GRAPH_VIEW_MODE_RADIO_SELECTOR = '[data-graph-view-modes] [role="radio"]';
+/** Footer Settings, present in both modes whatever the rail content does. */
+const SETTINGS_SELECTOR =
+  '[data-testid="sidebar-footer"] [data-testid="sidebar-nav-link-settings"]';
 
 const ROOT_CLASS =
   'group/sidebar relative flex h-full shrink-0 flex-col overflow-x-clip rounded-b-shell-xl bg-shell-sidebar-bg font-shell transition-[width] duration-180 ease-out motion-reduce:transition-none after:pointer-events-none after:absolute after:inset-y-0 after:right-0 after:w-px after:bg-shell-sidebar-border';
@@ -126,13 +136,22 @@ export const SidebarFrame: React.FC<SidebarFrameProps> = ({
   const handleRailKeyDown = useRailRovingFocus(rootRef, activeNavRoute);
   const { onPointerEnter, onPointerLeave, onFocus, onBlur } =
     useSidebarIntents(rootRef);
-  // The nav's roving tab stop: where focus goes from a pin hidden under it.
+  // The nav's tab stop: where focus goes from a pin hidden under it — the
+  // Classic roving item, or in Graph mode the view-mode radiogroup's checked
+  // radio; footer Settings while the rail content is loading or failed. By
+  // mode: a suspended switch keeps the other mode's content mounted, hidden.
   // Read `tabIndex` itself — a link or button at 0 carries no attribute.
   const currentRailItem = useCallback(() => {
-    const items =
-      rootRef.current?.querySelectorAll<HTMLElement>('[data-rail-item]');
-    return Array.from(items ?? []).find((item) => item.tabIndex === 0) ?? null;
-  }, [rootRef]);
+    const root = rootRef.current;
+    if (!root) return null;
+    const items = root.querySelectorAll<HTMLElement>(
+      isClassic ? '[data-rail-item]' : GRAPH_VIEW_MODE_RADIO_SELECTOR
+    );
+    return (
+      Array.from(items).find((item) => item.tabIndex === 0) ??
+      root.querySelector<HTMLElement>(SETTINGS_SELECTOR)
+    );
+  }, [rootRef, isClassic]);
 
   // The 1px right border is an `after:` strip, so it takes no layout width:
   // rail rows stay exactly 40px (64 − 2 × 12). The hot-zone is a sibling in
@@ -160,26 +179,16 @@ export const SidebarFrame: React.FC<SidebarFrameProps> = ({
             data-testid={`sidebar-${legacyStateWord(navRailState)}`}
           />
         )}
-        {isClassic && (
-          <SidebarBrand isRail={isRail} focusFallback={currentRailItem} />
-        )}
+        <SidebarBrand isRail={isRail} focusFallback={currentRailItem} />
         <nav
           aria-label={tSidebar('navLandmark')}
           data-testid="sidebar-nav"
-          className={
-            isClassic
-              ? 'flex min-h-0 shrink flex-col overflow-y-auto px-shell-rail-padding-x py-1.5'
-              : 'flex min-h-0 flex-1 flex-col'
-          }
+          className="flex min-h-0 shrink flex-col overflow-y-auto px-shell-rail-padding-x py-1.5"
         >
           {children}
         </nav>
-        {isClassic && (
-          <>
-            <div aria-hidden="true" className="flex-1" />
-            <RailFooter navRailState={navRailState} />
-          </>
-        )}
+        <div aria-hidden="true" className="flex-1" />
+        <RailFooter navRailState={navRailState} isGraphMode={!isClassic} />
       </aside>
       <RailHotZone
         onPointerEnter={onPointerEnter}

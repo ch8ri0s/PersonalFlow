@@ -217,7 +217,7 @@ export class GraphModePage extends BasePage {
     await this.canvas.waitFor({ timeout: 15_000 });
   }
 
-  /** Pick the mode via the sidebar view-mode cards (two modes since 61.6e). */
+  /** Pick the mode via the Graph rail view-mode radios (Story 87.10). */
   async selectViewMode(mode: 'workRelationships' | 'tagLinked'): Promise<void> {
     await this.page
       .locator(`[data-testid="graph-sidebar-viewmode-${mode}"]`)

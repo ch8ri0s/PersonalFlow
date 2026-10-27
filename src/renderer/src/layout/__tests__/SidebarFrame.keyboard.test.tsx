@@ -498,3 +498,127 @@ describe('syncRailTabStops', () => {
     expect(root.querySelector('button')).not.toHaveAttribute('tabindex');
   });
 });
+
+describe('Graph mode keyboard (Story 87.10)', () => {
+  const graphRegistry: RailRegistry = {
+    classic: ClassicRail,
+    graph: () => import('../../graph-mode/GraphRail'),
+  };
+  const radio = (mode: string) =>
+    screen.getByTestId(`graph-sidebar-viewmode-${mode}`);
+
+  const renderGraph = async () => {
+    useUIStore.setState({ sidebarMode: 'pinned', viewMode: 'graph' });
+    renderFrame('/contacts', graphRegistry);
+    await screen.findByRole('radiogroup');
+    await act(async () => undefined);
+  };
+
+  it('Tab: pin → radiogroup (one stop) → Settings → content, and Shift+Tab back', async () => {
+    const user = userEvent.setup();
+    await renderGraph();
+    screen.getByTestId('top-bar').focus();
+
+    const forward = [
+      screen.getByTestId('sidebar-pin'),
+      radio('workRelationships'),
+      navLink('settings'),
+      screen.getByTestId('content'),
+    ];
+    for (const stop of forward) {
+      await user.tab();
+      expect(focused()).toBe(stop);
+    }
+    for (const stop of [...forward].reverse().slice(1)) {
+      await user.tab({ shift: true });
+      expect(focused()).toBe(stop);
+    }
+    await user.tab({ shift: true });
+    expect(focused()).toBe(screen.getByTestId('top-bar'));
+  });
+
+  it('Home / End stay inside the radios and never reach Dashboard or Settings', async () => {
+    await renderGraph();
+    radio('workRelationships').focus();
+
+    fireEvent.keyDown(focused() as HTMLElement, { key: 'End' });
+    expect(focused()).toBe(radio('tagLinked'));
+    fireEvent.keyDown(focused() as HTMLElement, { key: 'End' });
+    expect(focused()).toBe(radio('tagLinked'));
+    fireEvent.keyDown(focused() as HTMLElement, { key: 'Home' });
+    expect(focused()).toBe(radio('workRelationships'));
+    fireEvent.keyDown(focused() as HTMLElement, { key: 'ArrowUp' });
+    expect(focused()).toBe(radio('workRelationships'));
+    expect(screen.queryByTestId('sidebar-nav-link-dashboard')).toBeNull();
+  });
+
+  it('has no rail items and the frame writes no tabindex into the radiogroup', async () => {
+    await renderGraph();
+
+    expect(railItems()).toHaveLength(0);
+    expect(document.querySelector('[aria-current]')).toBeNull();
+    expect(radio('workRelationships').tabIndex).toBe(0);
+    expect(radio('tagLinked').tabIndex).toBe(-1);
+    syncRailTabStops(screen.getByTestId('sidebar'));
+    expect(radio('tagLinked').tabIndex).toBe(-1);
+  });
+});
+
+describe('Graph mode and back (Story 87.10)', () => {
+  const graphRegistry: RailRegistry = {
+    classic: ClassicRail,
+    graph: () => import('../../graph-mode/GraphRail'),
+  };
+  const radio = (mode: string) =>
+    screen.getByTestId(`graph-sidebar-viewmode-${mode}`);
+
+  it('Graph → Classic restores one Classic Tab stop, with Settings back at -1', async () => {
+    renderFrame('/companies', graphRegistry);
+    act(() => useUIStore.setState({ viewMode: 'graph' }));
+    await screen.findByRole('radiogroup');
+    await act(async () => undefined);
+    expect(navLink('settings').tabIndex).toBe(0);
+    expect(navLink('settings')).not.toHaveAttribute('data-rail-item');
+
+    act(() => useUIStore.setState({ viewMode: 'classic' }));
+    await screen.findByTestId('sidebar-groups');
+    await act(async () => undefined);
+
+    expect(tabStops()).toEqual([navLink('companies')]);
+    expect(navLink('settings')).toHaveAttribute('data-rail-item');
+    expect(navLink('settings').tabIndex).toBe(-1);
+  });
+
+  it('a collapse with focus on the pin hands focus to the checked radio', async () => {
+    useUIStore.setState({ sidebarMode: 'rail', hoverExpanded: true });
+    useUIStore.getState().setGraphViewMode('tagLinked');
+    renderFrame('/contacts', graphRegistry);
+    act(() => useUIStore.setState({ viewMode: 'graph' }));
+    await screen.findByRole('radiogroup');
+    await act(async () => undefined);
+    act(() => screen.getByTestId('sidebar-pin').focus());
+    expect(focused()).toBe(screen.getByTestId('sidebar-pin'));
+
+    act(() => useUIStore.setState({ hoverExpanded: false }));
+
+    expect(screen.getByTestId('sidebar')).toHaveAttribute('data-state', 'rail');
+    expect(focused()).toBe(radio('tagLinked'));
+  });
+
+  it('with the Graph rail content not loaded, a collapse from the pin focuses Settings', async () => {
+    const pendingRegistry: RailRegistry = {
+      classic: ClassicRail,
+      graph: () => new Promise(() => undefined),
+    };
+    useUIStore.setState({ sidebarMode: 'rail', hoverExpanded: true });
+    renderFrame('/contacts', pendingRegistry);
+    act(() => useUIStore.setState({ viewMode: 'graph' }));
+    await act(async () => undefined);
+    expect(screen.queryByRole('radiogroup')).toBeNull();
+    act(() => screen.getByTestId('sidebar-pin').focus());
+
+    act(() => useUIStore.setState({ hoverExpanded: false }));
+
+    expect(focused()).toBe(navLink('settings'));
+  });
+});

@@ -22,7 +22,7 @@ import { useTranslation } from '../../hooks';
 import { useDuplicateCount } from '../../hooks/domain/useDuplicateCount';
 import { useUIStore } from '../../stores/uiStore';
 import type { NavRailState } from '../../stores/uiStore';
-import { buildNavItems, getNavSection } from './components';
+import { buildNavItems, getNavSection } from './navItems';
 import { isNavItemActive, navSegment } from './navShared';
 import type { NavItem, NavSection } from './navShared';
 import { RailNavItem } from './RailNavItem';

@@ -3358,8 +3358,6 @@
       "label": "Knowledge Graph Canvas"
     },
     "sidebar": {
-      "title": "Network View",
-      "subtitle": "CRM Relationship Explorer",
       "stats": "Graph Stats",
       "nodes": "Nodes",
       "links": "Links",
@@ -3369,9 +3367,8 @@
       "workRelationshipsDesc": "Explore company connections",
       "tagLinked": "Tag Linked",
       "tagLinkedDesc": "View by contact tags",
-      "networkStats": "Network Statistics",
-      "collapse": "Collapse sidebar",
-      "expand": "Expand sidebar"
+      "viewModeGroup": "Graph view mode",
+      "networkStats": "Network Statistics"
     },
     "legend": {
       "title": "Entity Types",

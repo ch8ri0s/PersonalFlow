@@ -2614,3 +2614,7 @@ status: open
 - source_spec: `_bmad-output/implementation-artifacts/spec-87-9-the-command-pill-and-an-ordered-top-bar.md`
   summary: Rail nav items (`RailNavItem`, Story 87.4) still draw their focus ring as a box-shadow with `outline-none` instead of the global 2px `:focus-visible` outline the top bar now uses.
   evidence: The box-shadow ring disappears in forced-colors mode; settle by moving it to the global outline while keeping the nav's `overflow-y-auto` padding clear of clipping (87.9 review pass 1, finding 4).
+
+- source_spec: `_bmad-output/implementation-artifacts/spec-87-10-the-same-rail-in-graph-mode.md`
+  summary: While an activity runs with labels showing, the footer ActivitySection buttons come before Settings in Tab order, against the decided "Settings, then status row" sequence.
+  evidence: `RailFooter` renders ActivitySection and OfflineIndicator before Settings; resolve when Epic 88 (88.2/88.3) replaces the footer with the compact status row.

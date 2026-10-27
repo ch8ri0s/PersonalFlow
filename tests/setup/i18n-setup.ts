@@ -1182,8 +1182,13 @@ i18n.use(initReactI18next).init({
             nodes: 'Nodes',
             links: 'Links',
             entityTypes: 'Entity Types',
-            collapse: 'Collapse sidebar',
-            expand: 'Expand sidebar',
+            viewMode: 'View Mode',
+            viewModeGroup: 'Graph view mode',
+            workRelationships: 'Work Relationships',
+            workRelationshipsDesc: 'Explore company connections',
+            tagLinked: 'Tag Linked',
+            tagLinkedDesc: 'View by contact tags',
+            networkStats: 'Network Statistics',
           },
           hint: {
             clickInstruction:

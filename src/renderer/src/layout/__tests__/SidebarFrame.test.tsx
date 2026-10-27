@@ -7,8 +7,8 @@
  * the frame alone sets, the brand, `<nav>` around the rail content, and the
  * footer with Settings; the Classic groups; `aria-current` from
  * `activeNavRoute` only (Dashboard on `/`); the Duplicates badge; a rail
- * content error that leaves the brand and footer; Graph mode rendering the
- * rail content alone.
+ * content error that leaves the brand and footer; Graph mode keeping the
+ * same brand, pin and footer around its own rail content (Story 87.10).
  *
  * The uiStore, router, i18n test resources, frame, groups and items are
  * real; the data hooks and the footer widgets are stubbed.
@@ -529,18 +529,26 @@ describe('a rail content error', () => {
 });
 
 describe('a mode switch', () => {
-  it('keeps the same <aside>; Graph mode renders the rail content alone, without frame brand or footer', async () => {
+  it('keeps the same <aside> and box, with the same brand, pin and footer in Graph mode', async () => {
+    useUIStore.setState({ sidebarMode: 'pinned' });
     renderFrame();
     const root = sidebar();
-    expect(screen.getByTestId('sidebar-brand')).toBeInTheDocument();
+    const brand = screen.getByTestId('sidebar-brand');
+    const pin = screen.getByTestId('sidebar-pin');
+    const footer = screen.getByTestId('sidebar-footer');
+    const classicClass = root.className;
 
     act(() => useUIStore.setState({ viewMode: 'graph' }));
 
     const graphRail = await screen.findByTestId('graph-rail-stub');
+    // 0px: the same element with the same width / position classes.
     expect(sidebar()).toBe(root);
+    expect(root.className).toBe(classicClass);
     expect(screen.getByRole('navigation')).toContainElement(graphRail);
-    expect(screen.queryByTestId('sidebar-brand')).not.toBeInTheDocument();
-    expect(screen.queryByTestId('sidebar-footer')).not.toBeInTheDocument();
+    expect(screen.getByTestId('sidebar-brand')).toBe(brand);
+    expect(screen.getByTestId('sidebar-pin')).toBe(pin);
+    expect(screen.getByTestId('sidebar-footer')).toBe(footer);
+    expect(screen.getByTestId('sidebar-brand-lockup')).toBeInTheDocument();
     // The frame's legacy root ids are Classic-only.
     expect(screen.queryByTestId('sidebar-expanded')).not.toBeInTheDocument();
     expect(root).toHaveAttribute('data-state', 'pinned');
@@ -548,6 +556,51 @@ describe('a mode switch', () => {
     act(() => useUIStore.setState({ sidebarMode: 'rail' }));
     expect(sidebar()).toBe(root);
     expect(root).toHaveClass('w-shell-rail-width');
+    expect(screen.getByTestId('sidebar-brand-mark')).toBeInTheDocument();
     expect(screen.queryByTestId('sidebar-collapsed')).not.toBeInTheDocument();
+
+    act(() => useUIStore.setState({ viewMode: 'classic' }));
+    expect(sidebar()).toBe(root);
+    expect(screen.getByTestId('sidebar-collapsed')).toBeInTheDocument();
+  });
+});
+
+describe('footer Settings per mode', () => {
+  it.each(['classic', 'graph'] as const)(
+    'is a button calling navigateClassic("/settings") in %s mode',
+    async (viewMode) => {
+      const navigateClassic = spyOnNavigateClassic();
+      renderFrame();
+      act(() => useUIStore.setState({ viewMode }));
+      if (viewMode === 'graph') await screen.findByTestId('graph-rail-stub');
+
+      const settings = navLink('settings');
+      expect(settings.tagName).toBe('BUTTON');
+      expect(settings).not.toHaveAttribute('href');
+      fireEvent.click(settings);
+
+      expect(navigateClassic).toHaveBeenCalledWith('/settings');
+    }
+  );
+
+  it('in Graph mode leaves the rail set, is a Tab stop and has the legacy alias first', async () => {
+    renderFrame('/settings');
+    expect(navLink('settings')).toHaveAttribute('data-rail-item');
+    expect(navLink('settings')).toHaveAttribute('aria-current', 'page');
+    expect(screen.queryByTestId('graph-sidebar-settings')).toBeNull();
+
+    act(() => useUIStore.setState({ viewMode: 'graph' }));
+    await screen.findByTestId('graph-rail-stub');
+
+    const settings = navLink('settings');
+    expect(settings).not.toHaveAttribute('data-rail-item');
+    expect(settings).not.toHaveAttribute('aria-current');
+    expect(settings.tabIndex).toBe(0);
+    const alias = settings.firstElementChild as HTMLElement;
+    expect(alias).toHaveAttribute('data-testid', 'graph-sidebar-settings');
+    expect(alias).toHaveAttribute('hidden');
+    expect(alias).toHaveAttribute('inert');
+    expect(document.querySelectorAll('[data-rail-item]')).toHaveLength(0);
+    expect(currentItems()).toHaveLength(0);
   });
 });

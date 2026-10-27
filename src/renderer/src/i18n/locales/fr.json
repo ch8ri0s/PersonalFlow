@@ -3358,8 +3358,6 @@
       "label": "Canevas du Graphe de Connaissances"
     },
     "sidebar": {
-      "title": "Vue Réseau",
-      "subtitle": "Explorateur de relations CRM",
       "stats": "Statistiques du graphe",
       "nodes": "Nœuds",
       "links": "Liens",
@@ -3369,9 +3367,8 @@
       "workRelationshipsDesc": "Explorer les connexions d'entreprise",
       "tagLinked": "Lié par tag",
       "tagLinkedDesc": "Voir par tags de contacts",
-      "networkStats": "Statistiques du réseau",
-      "collapse": "Réduire le panneau latéral",
-      "expand": "Développer le panneau latéral"
+      "viewModeGroup": "Mode d'affichage du graphe",
+      "networkStats": "Statistiques du réseau"
     },
     "legend": {
       "title": "Types d'entités",

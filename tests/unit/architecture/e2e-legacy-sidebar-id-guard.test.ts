@@ -5,7 +5,8 @@
  * The sidebar root is `data-testid="sidebar"` with its state in `data-state`,
  * and nav links are `sidebar-nav-link-<route>` in every state. The old
  * state-dependent ids (`sidebar-collapsed`, `sidebar-expanded`,
- * `graph-sidebar-collapsed`, `graph-sidebar-expanded` and the
+ * `graph-sidebar-collapsed`, `graph-sidebar-expanded`,
+ * `graph-sidebar-settings` (Story 87.10) and the
  * `sidebar-{collapsed|expanded}-content-nav-link-*` links) survive one
  * release only as hidden inert children and disappear in Epic 88 — so e2e
  * code that targets them breaks with the rail rebuild (87.3) and the hover
@@ -30,8 +31,12 @@ import { join, relative, extname } from 'path';
 const REPO_ROOT = join(__dirname, '../../..');
 const E2E_ROOT = join(REPO_ROOT, 'tests/e2e');
 
-/** The legacy ids: `sidebar-(collapsed|expanded)` also matches the graph ones. */
-const LEGACY_SIDEBAR_ID_RE = /(?:graph-)?sidebar-(?:collapsed|expanded)/;
+/**
+ * The legacy ids: `sidebar-(collapsed|expanded)` also matches the graph ones;
+ * `graph-sidebar-settings` is the Graph-mode footer Settings alias (87.10).
+ */
+const LEGACY_SIDEBAR_ID_RE =
+  /(?:graph-)?sidebar-(?:collapsed|expanded)|graph-sidebar-settings/;
 
 /** Text files worth scanning; binaries (screenshot baselines) are skipped. */
 const TEXT_EXTENSIONS = new Set([
@@ -93,6 +98,7 @@ describe('E2E legacy sidebar id guard (Story 87.2)', () => {
       "const d = 'graph-sidebar-expanded';",
       "const e = 'sidebar-expanded-content-nav-link-contacts';",
       "const f = 'sidebar-nav-link-contacts';",
+      "const g = 'graph-sidebar-settings';",
     ].join('\n');
 
     expect(findLegacySidebarIds(fixture, 'tests/e2e/fake.spec.ts')).toEqual([
@@ -101,6 +107,7 @@ describe('E2E legacy sidebar id guard (Story 87.2)', () => {
       'tests/e2e/fake.spec.ts:4',
       'tests/e2e/fake.spec.ts:5',
       'tests/e2e/fake.spec.ts:6',
+      'tests/e2e/fake.spec.ts:8',
     ]);
   });
 
@@ -110,7 +117,8 @@ describe('E2E legacy sidebar id guard (Story 87.2)', () => {
       'sidebar-nav-link-recheck-queue',
       'sidebar-toggle-btn',
       'graph-sidebar-viewmode-tagLinked',
-      'graph-sidebar-settings',
+      'graph-sidebar-stat-links-value',
+      'sidebar-nav-link-settings',
     ].join('\n');
 
     expect(findLegacySidebarIds(fixture, 'x.ts')).toEqual([]);

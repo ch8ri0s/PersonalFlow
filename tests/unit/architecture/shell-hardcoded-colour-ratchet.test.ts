@@ -11,8 +11,10 @@
  *   - `rgb(a)(` / `hsl(a)(` colour functions.
  *
  * Baseline: today's offenders, counted exactly per file. It may only shrink;
- * Story 87.3 emptied it (`NavComponents.tsx` deleted, `components.tsx`
- * cleaned), so every shell file must be free of hard-coded colours. Any
+ * Story 87.3 emptied it (`NavComponents.tsx` deleted) and Story 87.10 keeps
+ * it empty (`components.tsx` and `GraphSidebar.tsx` deleted, the Graph rail
+ * content `graph-mode/GraphRail.tsx` scanned too), so every shell file must
+ * be free of hard-coded colours. Any
  * other file with an offender fails, naming file and line.
  */
 import { describe, it, expect, vi } from 'vitest';
@@ -32,6 +34,9 @@ const SHELL_DIRS = [
   'components/activity',
   'layout',
 ];
+
+/** Shell files outside those directories (Story 87.10: the Graph rail content). */
+const SHELL_FILES = ['graph-mode/GraphRail.tsx'];
 
 /** Offending lines per file, relative to `src/renderer/src`. May only shrink. */
 const BASELINE: Record<string, number> = {};
@@ -161,7 +166,10 @@ describe('findColourOffenders (fixtures)', () => {
 });
 
 describe('Shell hard-coded colour ratchet (Story 87.1)', () => {
-  const files = SHELL_DIRS.flatMap((d) => collectFiles(join(RENDERER_SRC, d)));
+  const files = [
+    ...SHELL_DIRS.flatMap((d) => collectFiles(join(RENDERER_SRC, d))),
+    ...SHELL_FILES.map((f) => join(RENDERER_SRC, f)),
+  ];
   const offendersByFile = new Map(
     files.map((f) => [toKey(f), findColourOffenders(readFileSync(f, 'utf8'))])
   );
@@ -172,6 +180,13 @@ describe('Shell hard-coded colour ratchet (Story 87.1)', () => {
 
   it('scans the shell directories', () => {
     expect(files.length).toBeGreaterThan(0);
+  });
+
+  it.each(SHELL_FILES)('shell file %s exists and is scanned', (file) => {
+    expect(existsSync(join(RENDERER_SRC, file)), `${file} is missing`).toBe(
+      true
+    );
+    expect(offendersByFile.has(file)).toBe(true);
   });
 
   it('no shell file outside the baseline holds a hard-coded colour', () => {

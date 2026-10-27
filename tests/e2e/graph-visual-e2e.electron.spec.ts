@@ -30,7 +30,7 @@
  * NOTE (Epic 30, landed): the Sigma.js canvas migration has shipped —
  * `graph-mode-canvas`, `sigma-canvas-container`, and
  * `graph-sidebar-minconn-0` all exist on dev now (see
- * SigmaGraphCanvas / GraphSidebar). Selectors below still accept both
+ * SigmaGraphCanvas / graph-mode/GraphRail). Selectors below still accept both
  * canvas testids so old screenshots stay comparable across branches.
  */
 
@@ -542,15 +542,18 @@ async function switchToClassicMode(page: Page) {
 async function readSidebarStats(
   page: Page
 ): Promise<{ nodes: string; links: string }> {
-  const nodeEl = page.locator('[data-testid="graph-sidebar-node-count"]');
-  const edgeEl = page.locator('[data-testid="graph-sidebar-edge-count"]');
-  const nodes = (await nodeEl.isVisible({ timeout: 2_000 }).catch(() => false))
-    ? (await nodeEl.textContent()) || '?'
-    : '?';
-  const links = (await edgeEl.isVisible({ timeout: 2_000 }).catch(() => false))
-    ? (await edgeEl.textContent()) || '?'
-    : '?';
-  return { nodes, links };
+  // The Graph rail's stat numerals (Story 87.10). They are hidden on the
+  // rail, so read textContent (present while hidden) instead of requiring
+  // visibility — pinning here would change the screenshots' layout.
+  const read = async (testId: string): Promise<string> => {
+    const el = page.getByTestId(testId);
+    if ((await el.count()) === 0) return '?';
+    return ((await el.textContent()) || '?').trim();
+  };
+  return {
+    nodes: await read('graph-sidebar-stat-nodes-value'),
+    links: await read('graph-sidebar-stat-links-value'),
+  };
 }
 
 /**

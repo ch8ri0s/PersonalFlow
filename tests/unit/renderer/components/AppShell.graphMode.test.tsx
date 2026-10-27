@@ -126,9 +126,9 @@ describe('AppShell in Graph mode (Story 86.7)', () => {
       expect(screen.getByTestId('sidebar')).toContainElement(
         await screen.findByTestId('graph-sidebar')
       );
-      // Graph mode (until 87.10): the frame shows the rail content alone.
-      expect(screen.queryByTestId('sidebar-brand')).not.toBeInTheDocument();
-      expect(screen.queryByTestId('mock-rail-footer')).not.toBeInTheDocument();
+      // Story 87.10: the same frame brand and footer as in Classic mode.
+      expect(screen.getByTestId('sidebar-brand')).toBeInTheDocument();
+      expect(screen.getByTestId('mock-rail-footer')).toBeInTheDocument();
       expect(screen.getByTestId('mock-topbar')).toBeInTheDocument();
       expect(screen.queryByTestId('classic-sidebar')).not.toBeInTheDocument();
     });

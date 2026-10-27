@@ -1,14 +1,19 @@
 // SPDX-License-Identifier: EUPL-1.2
 /**
- * RailFooter — the Classic sidebar footer (Story 87.3), until Epic 88
- * replaces its activity card and offline cue:
+ * RailFooter — the sidebar footer, the same in Classic and Graph mode
+ * (Stories 87.3, 87.10), until Epic 88 replaces its activity card and
+ * offline cue:
  *
  * - labels visible: the `ActivitySection` card (import progress and its
  *   Cancel / Retry / Dismiss / View actions);
  * - on the rail: a dot while activities run;
  * - `OfflineIndicator` (`compact`, icon only, on the rail);
  * - Settings: a `button` calling `navigateClassic('/settings')` (AD-116),
- *   current — like any item — only when `activeNavRoute` is `/settings`.
+ *   current — like any item — only when `activeNavRoute` is `/settings`
+ *   (never in Graph mode, where `activeNavRoute` is `null`). In Graph mode it
+ *   carries no `data-rail-item` (it is the next Tab stop after the view-mode
+ *   radiogroup, not part of a roving set) and has the legacy
+ *   `graph-sidebar-settings` id as a hidden inert first child (one release).
  *
  * `useActivityCenter` is called once, here, and its data passed down, so no
  * completion toast is emitted twice.
@@ -43,8 +48,15 @@ const RailActivityDot: React.FC<{ label: string }> = ({ label }) => (
   </div>
 );
 
-export const RailFooter: React.FC<{ navRailState: NavRailState }> = ({
+interface RailFooterProps {
+  navRailState: NavRailState;
+  /** Graph mode: Settings leaves the roving set and gets its Graph alias. */
+  isGraphMode?: boolean;
+}
+
+export const RailFooter: React.FC<RailFooterProps> = ({
   navRailState,
+  isGraphMode = false,
 }) => {
   const { t, tNavigation } = useTranslation();
   const { activeNavRoute } = useShellContext();
@@ -96,6 +108,13 @@ export const RailFooter: React.FC<{ navRailState: NavRailState }> = ({
         isActive={isNavItemActive(SETTINGS_PATH, activeNavRoute)}
         navRailState={navRailState}
         onSelect={openSettings}
+        railItem={!isGraphMode}
+        leadingAlias={
+          isGraphMode ? (
+            // legacy test id — remove in Epic 88
+            <span hidden inert data-testid="graph-sidebar-settings" />
+          ) : undefined
+        }
       />
     </div>
   );

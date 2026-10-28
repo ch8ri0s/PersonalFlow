@@ -2639,3 +2639,8 @@ status: open
   evidence: No test imports `src/mcp/server`. `catalogTestServer.ts` repeats the order itself. Extract a `createMcpServer(services, gate)` shared by `main()` and the test server, or close this in 70.2 when the dispatcher replaces `main()`.
   status: open
 
+
+- source_spec: `_bmad-output/implementation-artifacts/spec-70-1-agent-listener-private-local-connection.md`
+  summary: Story 70.1, Windows half: named pipe (user SID plus random part, first-instance only) with a current-user DACL set from the ledger side by a native helper, plus the second-account test that proves another user cannot open the pipe.
+  evidence: Olivier split 70.1 on 2026-10-28. The repo has no FFI or native helper for Win32 security APIs, and the second-account test needs a Windows machine. Until the Windows half ships, the ledger refuses to listen on Windows (fail closed) rather than accept the default DACL (AD-21, Story 70.1 AC "never accepted silently"). Pick the helper (for example koffi FFI, or a small N-API addon) and build it on Windows.
+  status: open

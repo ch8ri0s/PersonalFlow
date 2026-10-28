@@ -198,7 +198,7 @@ export class AgentLedgerServer {
       socket.destroy();
       return;
     }
-    new LedgerConnection(socket, {
+    LedgerConnection.attach(socket, {
       key,
       nonces: this.nonces,
       sessions: this.sessions,

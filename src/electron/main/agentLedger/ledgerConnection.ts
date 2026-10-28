@@ -86,7 +86,15 @@ export class LedgerConnection {
   private queue: Promise<void> = Promise.resolve();
   private readonly helloTimer: NodeJS.Timeout;
 
-  constructor(
+  /**
+   * Take over `socket`: frame reading, the `hello` timer and the session
+   * lifecycle. The connection owns itself through the socket's listeners.
+   */
+  static attach(socket: Socket, deps: LedgerConnectionDeps): LedgerConnection {
+    return new LedgerConnection(socket, deps);
+  }
+
+  private constructor(
     private readonly socket: Socket,
     private readonly deps: LedgerConnectionDeps
   ) {

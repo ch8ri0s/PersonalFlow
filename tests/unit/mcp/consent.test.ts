@@ -10,6 +10,7 @@ import {
   CONSENT_DEFAULTS,
   setMcpWriterLockDbPath,
   WRITER_LOCK_DENIED_MESSAGE,
+  END_RELATION_OFF_MESSAGE,
 } from '../../../src/mcp/consent';
 import { acquireElectronWriterLock } from '../../../src/database/dbWriterLock';
 import { readAgentErrorCode } from '../../../src/shared/agentSurface/agentSurfaceTypes';
@@ -42,16 +43,31 @@ describe('MCP consent gate', () => {
     expect(gate.allows('write')).toBe(true);
   });
 
-  it('keeps the seeded delete default but never reads it (Story 69.3)', async () => {
-    // No delete tool is reachable from a host, so the gate does not consult
-    // mcp_allow_delete; the row stays seeded until AD-25 (77.6).
+  it('reads delete (mcp_allow_delete), off by default, for remove-relation only', async () => {
+    // Interim override (PO decision 2026-10-28): remove-relation also needs
+    // mcp_allow_delete until Epic 71's per-host, per-tool grants land.
     expect(CONSENT_DEFAULTS.delete).toBe(false);
     expect(CONSENT_SETTING_KEYS.delete).toBe('mcp_allow_delete');
 
-    const service = makeSettingsService({ mcp_allow_delete: true });
-    await loadToolGate(service);
-    const keys = service.getSetting.mock.calls.map((c: unknown[]) => c[0]);
-    expect(keys).not.toContain('mcp_allow_delete');
+    const off = await loadToolGate(makeSettingsService({}));
+    expect(off.allows('delete')).toBe(false);
+    expect(await off.check('delete')).toBe(false);
+
+    const on = await loadToolGate(
+      makeSettingsService({ mcp_allow_delete: true })
+    );
+    expect(on.allows('delete')).toBe(true);
+    expect(await on.check('delete')).toBe(true);
+  });
+
+  it('refuses delete with a TOOL_OFF that names ending relationships', async () => {
+    const gate = await loadToolGate(makeSettingsService({}));
+    const denied = await checkGate(gate, 'delete');
+    expect(readAgentErrorCode(denied)).toBe('TOOL_OFF');
+    expect(denied?.content[0].text).toContain(
+      JSON.stringify(END_RELATION_OFF_MESSAGE).slice(1, -1)
+    );
+    expect(denied?.content[0].text).not.toContain('Settings →');
   });
 
   it('applies defaults when the settings service throws', async () => {

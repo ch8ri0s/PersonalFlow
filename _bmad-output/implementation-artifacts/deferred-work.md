@@ -2644,3 +2644,26 @@ status: open
   summary: Story 70.1, Windows half: named pipe (user SID plus random part, first-instance only) with a current-user DACL set from the ledger side by a native helper, plus the second-account test that proves another user cannot open the pipe.
   evidence: Olivier split 70.1 on 2026-10-28. The repo has no FFI or native helper for Win32 security APIs, and the second-account test needs a Windows machine. Until the Windows half ships, the ledger refuses to listen on Windows (fail closed) rather than accept the default DACL (AD-21, Story 70.1 AC "never accepted silently"). Pick the helper (for example koffi FFI, or a small N-API addon) and build it on Windows.
   status: open
+
+## Deferred from: review of Story 70.1 agent ledger listener (2026-10-28)
+
+- source_spec: `_bmad-output/implementation-artifacts/spec-70-1-agent-listener-private-local-connection.md`
+  summary: A revoked host can start a fresh `hello` and get a new session; `revokeHost` only flags live sessions.
+  evidence: `agentSessionRegistry.revokeHost` and `ledgerConnection.onHelloStart` consult no revocation or grant state. No caller exists until Epic 71's per-host grants; Epic 71 must make `hello` check the grant (refuse `HOST_NOT_ENABLED` / `CONSENT_REVOKED`).
+  status: open
+
+- source_spec: `_bmad-output/implementation-artifacts/spec-70-1-agent-listener-private-local-connection.md`
+  summary: The per-connection frame queue is unbounded while the call handler is slow.
+  evidence: `ledgerConnection.ts:108-116` queues frames up to 1 MiB each. Only an authenticated peer can reach it, and the default handler answers immediately. Story 70.2's dispatcher must enforce the 32-call bound with `queue_full`.
+  status: open
+
+- source_spec: `_bmad-output/implementation-artifacts/spec-70-1-agent-listener-private-local-connection.md`
+  summary: Nothing tests the `src/main/index.ts` ledger wiring (start after services ready, sync file discard and stop on `before-quit`).
+  evidence: No test loads `src/main/index.ts`. Cover it in an e2e or launch smoke test.
+  status: open
+
+- source_spec: `_bmad-output/implementation-artifacts/spec-70-1-agent-listener-private-local-connection.md`
+  summary: The tmpdir fallback directory name (`pf-ledger-<sha256(userData)[:16]>`) is predictable, so another local user on a shared `/tmp` can pre-create it and keep agent access off.
+  evidence: This fails closed (DoS, no disclosure) and only applies when userData exceeds `sun_path`. The fix (random `mkdtemp` name, found through the descriptor, cleaned on stop) changes the frozen 70.1 intent, so it needs Olivier's call.
+  status: open
+

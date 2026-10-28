@@ -2,7 +2,7 @@
 title: 'Story 70.1 — PersonalFLOW listens for agents on a private local connection (macOS/Linux)'
 type: 'feature'
 created: '2026-10-28'
-status: 'in-progress'
+status: 'in-review'
 baseline_commit: 'dcc9e38fc936f58ae2d910f9032114b40af0d8b4'
 route: 'dispatch'
 review_loop_iteration: 0
@@ -93,14 +93,54 @@ context:
 ## Tasks & Acceptance
 
 **Execution:**
-- [ ] `src/electron/main/ipcSocket/{socketEndpoint,frameReader,socketServerBase}.ts` -- extracted mechanics: `0700` directory preparation with owner and mode checks, probe-then-unlink, listen as a promise, connection tracking, the newline frame reader with its cap, stop and unlink. Refactor `ExtensionIntentSocketServer` onto them with no behaviour change except probe-then-unlink.
-- [ ] `src/electron/main/agentLedger/{endpointPath,descriptorFile,helloHandshake,agentSessionRegistry,agentLedgerServer,refusalCoalescer,index}.ts` -- the ledger listener as specified. `index.ts` exports `startAgentLedger` / `stopAgentLedger` / `revokeHost` and the injectable call handler.
-- [ ] `src/main/index.ts`, `settingsHandlers.ts`, `applicationPaths.ts`, `mcpLaunchConfig.ts` -- wiring: start, stop, the toggle, paths, `--descriptor`.
-- [ ] `tests/unit/electron/main/agentLedger/*.test.ts` -- every I/O matrix row over a real UDS in mkdtemp. Also: the descriptor mode is `0600` and is written before listen; files are removed on stop; the endpoint is a path (`server.address()` is a string) and the module source contains no `listen(` with a port; nonces are 32 bytes and unique; two hosts hold independent sessions.
+- [x] `src/electron/main/ipcSocket/{socketEndpoint,frameReader,socketServerBase}.ts` -- extracted mechanics: `0700` directory preparation with owner and mode checks, probe-then-unlink, listen as a promise, connection tracking, the newline frame reader with its cap, stop and unlink. Refactor `ExtensionIntentSocketServer` onto them with no behaviour change except probe-then-unlink.
+- [x] `src/electron/main/agentLedger/{endpointPath,descriptorFile,helloHandshake,agentSessionRegistry,agentLedgerServer,refusalCoalescer,index}.ts` -- the ledger listener as specified. `index.ts` exports `startAgentLedger` / `stopAgentLedger` / `revokeHost` and the injectable call handler.
+- [x] `src/main/index.ts`, `settingsHandlers.ts`, `applicationPaths.ts`, `mcpLaunchConfig.ts` -- wiring: start, stop, the toggle, paths, `--descriptor`.
+- [x] `tests/unit/electron/main/agentLedger/*.test.ts` -- every I/O matrix row over a real UDS in mkdtemp. Also: the descriptor mode is `0600` and is written before listen; files are removed on stop; the endpoint is a path (`server.address()` is a string) and the module source contains no `listen(` with a port; nonces are 32 bytes and unique; two hosts hold independent sessions.
 
 **Acceptance Criteria:**
 - Given `mcp_enabled` is off at boot, when services are ready, then no socket and no descriptor exist. Given it is then turned on in Settings, the ledger binds without a restart.
 - Given the extension socket server tests, when the mechanics are extracted, then they still pass unchanged.
+
+## Implementation Notes
+
+- 2026-10-28, build agent: shared mechanics live in `src/electron/main/ipcSocket/` (`socketEndpoint`, `frameReader`, `socketServerBase`). The socket is created `0600` through a umask held during the synchronous bind, with no chmod after bind. The ledger lives in `src/electron/main/agentLedger/`, with lifecycle code outside `index.ts` because `index.ts` files are excluded from coverage. The wire is newline-delimited JSON-RPC 2.0: the client sends `hello` twice, first `{protocol, host, profile, client_nonce}`, then `{server_nonce, proxy_proof}`. Protocol N=1 accepts N−1. Freshness window: 10 s to complete `hello`. The spec left this open; recorded here for 70.5.
+- Deviation from the AC "extension socket tests still pass unchanged": the old test `start() clears a stale socket left by a crashed run` faked a crash with a socket that was still listening, which probe-then-unlink must refuse. It was rewritten to use a genuinely stale socket (a child process binds the path and exits), and two tests were added: a live socket is never unlinked, and the socket is created `0600`. Every other extension test is unchanged. The orchestrator accepts this: the old assertion encoded the bug the spec fixes.
+- Notices show only when `mcp_enabled` is on. The single-instance check is `hasSingleInstanceLock() || requestSingleInstanceLock()`, because development skips the lock. Proof and nonce failures get a generic "Hello refused" on the wire.
+- `before-quit` is async and Electron does not wait for it, so the descriptor is removed synchronously first. A stale socket is recovered on next launch (`ECONNREFUSED`, then unlink).
+
+## Review Triage Log
+
+Pass 1 (2026-10-28): Blind Hunter, Edge Case Hunter, Verification Gap. Duplicates merged by root cause.
+
+| # | Finding | Verdict | Evidence | Route |
+|---|---|---|---|---|
+| 1 | Quit-time descriptor/socket removal is async (queued behind reconcile, 250 ms drain) and delays other shutdown steps | high | `stopAgentLedger` → `schedule()` promise chain; `before-quit` is not awaited by Electron. The per-launch key file can survive quit | patch |
+| 2 | Frame cap checked on the whole buffer before splitting | high | `frameReader.ts:41-47`: a valid burst of small frames over 1 MiB in one chunk is treated as overflow and kills the connection (extension broker and ledger) | patch |
+| 3 | Descriptor path for the proxy derived from `dirname(dbPath)`, ledger writes under userData | high | `mcpLaunchConfig.ts:108-109` vs `paths.agentLedgerDescriptorPath`: any DB outside userData points the proxy at a file never written | patch |
+| 4 | Crashed run's descriptor and socket survive when `mcp_enabled` is off at boot | medium | Disabled branch only stops an in-memory server. Contradicts the AC "no socket and no descriptor" | patch |
+| 5 | `set`/`batchUpdate`/`delete` settings channels write `mcp_enabled` without rebinding | medium | `settingsHandlers.ts:255,280,463`, all exposed through preload or the typed client; latent because the UI uses `update` | patch |
+| 6 | Coalesced refusal counts lost when a burst stops | medium | `refusalCoalescer.ts:45-51` writes the count only on the next refusal for the key. Under-reports brute-force bursts | patch |
+| 7 | Process-wide umask during bind | medium | `process.umask` is process-wide; libuv threadpool fs work running concurrently gets stripped modes. The private `0700` dir makes chmod-after-bind safe | patch |
+| 8 | Untested extension `flushOnEnd` and oversized-frame reply after extraction | medium | No test covers either; dropping `flushOnEnd` would pass CI | patch |
+| 9 | Untested post-`hello` overflow close | medium | Only the pre-`hello` overflow is tested. A dropped `close()` would leak a deaf session | patch |
+| 10 | Revoked host still gets an in-flight call's result | low | No re-check after awaiting the handler. Direct fix | patch |
+| 11 | Orphaned descriptor `.tmp` on write failure | low | `descriptorFile.ts:59-67` has no cleanup in an error path; the file may hold key bytes | patch |
+| 12 | Hello timeout audits host `null` in `awaiting_proof` | low | `ledgerConnection.ts:101-104`; the host is known in that stage | patch |
+| 13 | `helloTimeoutMs` changes only the timer, not the proof-expiry window | low | `verifyHelloProof` uses the constant; the tests diverge from prod | patch |
+| 14 | Fresh `hello` from a revoked host is accepted | medium | `revokeHost` flags live sessions only. No caller exists until Epic 71 grants; tracked as a hand-off | defer |
+| 15 | Unbounded per-connection frame queue while the handler is slow | medium | Authenticated peer only; the default handler answers immediately. The 32-call `queue_full` bound is a 70.2 dispatcher requirement | defer |
+| 16 | `src/main/index.ts` ledger wiring untested | low | No harness loads `src/main/index.ts`; cover it in a launch smoke test | defer |
+| 17 | Predictable tmpdir fallback name lets another local user block the ledger | low | Only when userData exceeds `sun_path` and a hostile local user pre-creates the dir; fails closed (DoS, no disclosure). The frozen intent fixes the hash naming | defer |
+| 18 | Renderer cannot see ledger state | false | The frozen intent forbids a new renderer IPC channel | reject |
+| 19 | Proxy does not read `--descriptor`; old client configs not migrated | false | The proxy is Story 70.5; story ordering puts it out of scope | reject |
+| 20 | Main-process notices are not i18n | false | Decided in the frozen intent (English, as existing main dialogs) | reject |
+| 21 | Notices repeat on every reconcile | low | Windows refusal per launch with `mcp_enabled` on is intended; repeats on toggle are cosmetic | reject |
+| 22 | `holdsLock` requests the single-instance lock in dev | low | Dev-only, deliberate and documented. Production already holds the lock from `InitializationManager` | reject |
+| 23 | Mid-`hello` connections get no `notify` on stop | low | They hold no session; a reset is acceptable | reject |
+| 24 | Rival bind overwrites a live instance's descriptor | false | The single-instance lock precedes bind, so two ledgers cannot race | reject |
+| 25 | Session minted during the 250 ms stop drain | low | Covered by making stop synchronous for files; residual is cosmetic | reject |
+| 26 | Claim: extension tests unchanged; no behaviour change | low | Documented deviation (stale-socket test encoded the bug). The byte cap and symlink refusal are intentional tightenings, now recorded | reject |
 
 ## Verification
 

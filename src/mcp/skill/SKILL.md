@@ -42,7 +42,7 @@ Every tool has a class, shown in the Access column below:
 | Class | Covers |
 |---|---|
 | `read` | Search, lookup, traversal — never modifies |
-| `write` | Create and update contacts, notes and relations; end a relation |
+| `write` | Create and update contacts, notes and relations; end a relation (also needs a separate permission, off by default) |
 | `propose-only` | Queue a suggestion the user reviews in the app — never writes the graph |
 
 **Every tool is listed, whether or not its access is on.** A tool whose access
@@ -51,6 +51,11 @@ server and do not look for a workaround — say plainly that the access is off,
 and offer to make the change in the PersonalFLOW app instead. The master switch
 (`mcp_enabled`) is off by default, so a connection existing at all means the
 user opted in deliberately.
+
+**Ending a relationship (`remove-relation`) is off by default.** Besides
+`write` access it needs a separate permission, so it answers `TOOL_OFF` until
+the user allows it. Say so, and offer to end the relationship in the
+PersonalFLOW app instead.
 
 Merging and deleting are never available to an assistant. A call to a tool not
 on this list returns `NOT_AVAILABLE_TO_HOSTS`.
@@ -151,6 +156,8 @@ When someone leaves a job or a relationship lapses, call **`remove-relation`
 with `ended_on`**: it marks the relation ended on that date and keeps the
 history — the user can still see that Ada worked at Bletchley from 1939 to
 1945. `ended_on` is required; a call without it returns `INVALID_INPUT`.
+Ending relationships is off by default (see Access levels): a `TOOL_OFF`
+answer means the user has not allowed it, not that the call was wrong.
 
 If a relation was simply wrong, it is removed in the PersonalFLOW app, not by
 you. Say so and let the user do it.

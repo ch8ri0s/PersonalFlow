@@ -10,7 +10,8 @@
  *
  * The interim gate (until the per-host grants of Epic 71) maps the entry's
  * class to the old consent category and runs at call time, in one wrapper:
- * `read` → read, `write` / `propose-only` → write.
+ * `read` → read, `write` / `propose-only` → write. `INTERIM_EXTRA_GATES` adds
+ * categories a named tool must also pass (today: `remove-relation` → delete).
  *
  * A call to any name the profile does not register — a retired tool such as
  * `delete-contact` or `merge-contacts`, or anything else — is refused with
@@ -42,6 +43,24 @@ export const CLASS_TO_GATE_CATEGORY: Readonly<
   'propose-only': 'write',
 };
 
+/**
+ * Interim per-tool override: categories a tool must pass AFTER its class
+ * category, in order. The class (and the catalog) are unchanged.
+ *
+ * `remove-relation` (class `write`, end-only) also needs `mcp_allow_delete`
+ * (seeded off): ending a relationship keeps an off-by-default control, as it
+ * had before Story 69.3 moved the tool to the default-on write gate (PO
+ * decision 2026-10-28). The write gate runs first, so the writer-lock refusal
+ * still applies.
+ *
+ * Exit: remove this map when Epic 71's per-host, per-tool grants land.
+ */
+export const INTERIM_EXTRA_GATES: Readonly<
+  Partial<Record<AgentToolName, readonly GatedToolCategory[]>>
+> = {
+  'remove-relation': ['delete'],
+};
+
 export const NOT_AVAILABLE_TO_HOSTS_MESSAGE =
   'This tool is not available to assistants. Merging and deleting are done in the PersonalFLOW app.';
 
@@ -66,16 +85,24 @@ function lazyHandler(
   };
 }
 
-/** Wrap a handler with the interim call-time class gate. */
+/**
+ * Wrap a handler with the interim call-time gate: the class category, then
+ * any `INTERIM_EXTRA_GATES` for the tool. The first refusal wins.
+ */
 function gated(
   entry: AgentCatalogEntry,
   gate: ToolGate,
   handler: (args: unknown) => Promise<AgentToolResult>
 ): (args: unknown) => Promise<AgentToolResult> {
-  const category = CLASS_TO_GATE_CATEGORY[entry.class];
+  const categories: readonly GatedToolCategory[] = [
+    CLASS_TO_GATE_CATEGORY[entry.class],
+    ...(INTERIM_EXTRA_GATES[entry.name as AgentToolName] ?? []),
+  ];
   return async (args) => {
-    const refused = await checkGate(gate, category);
-    if (refused) return refused;
+    for (const category of categories) {
+      const refused = await checkGate(gate, category);
+      if (refused) return refused;
+    }
     return handler(args);
   };
 }

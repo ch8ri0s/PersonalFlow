@@ -9,6 +9,8 @@
  *   audited "not available to hosts" exactly once.
  * - With read consent off, the full profile is still listed and a read call
  *   returns TOOL_OFF.
+ * - remove-relation also needs mcp_allow_delete (interim override, PO decision
+ *   2026-10-28), checked after the write gate; no other tool consults it.
  * - serverInfo.version is package.json's version.
  */
 import { describe, it, expect, vi, afterEach } from 'vitest';
@@ -22,8 +24,18 @@ import { fileURLToPath } from 'node:url';
 
 import { AGENT_CATALOG } from '../../../../src/mcp/catalog';
 import { AGENT_TOOL_HANDLERS } from '../../../../src/mcp/catalog/handlers';
-import { registerCatalog } from '../../../../src/mcp/catalog/registerCatalog';
-import { loadToolGate } from '../../../../src/mcp/consent';
+import {
+  INTERIM_EXTRA_GATES,
+  registerCatalog,
+} from '../../../../src/mcp/catalog/registerCatalog';
+import {
+  END_RELATION_OFF_MESSAGE,
+  loadToolGate,
+  setMcpWriterLockDbPath,
+  WRITER_LOCK_DENIED_MESSAGE,
+  type GatedToolCategory,
+} from '../../../../src/mcp/consent';
+import { acquireElectronWriterLock } from '../../../../src/database/dbWriterLock';
 import {
   MCP_SERVER_INFO,
   resolveServerVersion,
@@ -233,6 +245,174 @@ describe('calls through a real server', () => {
       'r-1',
       '2026-06-30'
     );
+  });
+});
+
+describe('remove-relation interim delete gate', () => {
+  let running: CatalogTestServer | null = null;
+
+  afterEach(async () => {
+    setMcpWriterLockDbPath(null);
+    await running?.close();
+    running = null;
+  });
+
+  /** A real gate over stored values; missing keys fall back to the defaults. */
+  function gateOver(values: Record<string, boolean>) {
+    return loadToolGate({
+      getSetting: vi.fn(async (key: string) =>
+        key in values
+          ? // eslint-disable-next-line security/detect-object-injection -- test fixture
+            { success: true, data: values[key] }
+          : { success: false, error: 'not found' }
+      ),
+    } as any);
+  }
+
+  async function endRelation(
+    values: Record<string, boolean>
+  ): Promise<{ result: any; endRelation: ReturnType<typeof vi.fn> }> {
+    const relationshipService = {
+      endRelation: vi.fn().mockResolvedValue({ success: true }),
+    };
+    running = await startCatalogServer({
+      gate: await gateOver(values),
+      services: { relationshipService },
+    });
+    const result = await running.client.callTool({
+      name: 'remove-relation',
+      arguments: { relation_id: 'r-1', ended_on: '2026-06-30' },
+    });
+    return { result, endRelation: relationshipService.endRelation };
+  }
+
+  it('declares the override for remove-relation only', () => {
+    expect(INTERIM_EXTRA_GATES).toEqual({ 'remove-relation': ['delete'] });
+    // The catalog class is unchanged.
+    expect(AGENT_CATALOG.find((e) => e.name === 'remove-relation')?.class).toBe(
+      'write'
+    );
+  });
+
+  it('refuses with TOOL_OFF when write is on and delete is off (the default)', async () => {
+    const { result, endRelation: end } = await endRelation({});
+
+    expect(readAgentErrorCode(result)).toBe('TOOL_OFF');
+    expect(JSON.stringify(result.content)).toContain(
+      JSON.stringify(END_RELATION_OFF_MESSAGE).slice(1, -1)
+    );
+    expect(end).not.toHaveBeenCalled();
+    const [entry] = auditEntries(running!.audit);
+    expect(entry.meta).toMatchObject({
+      tool: 'remove-relation',
+      error_code: 'TOOL_OFF',
+    });
+  });
+
+  it('runs when write and delete are both on', async () => {
+    const { result, endRelation: end } = await endRelation({
+      mcp_allow_write: true,
+      mcp_allow_delete: true,
+    });
+
+    expect(result.isError).toBeFalsy();
+    expect(end).toHaveBeenCalledWith('r-1', '2026-06-30');
+  });
+
+  it('refuses on the write gate first when write is off', async () => {
+    const { result, endRelation: end } = await endRelation({
+      mcp_allow_write: false,
+      mcp_allow_delete: true,
+    });
+
+    expect(readAgentErrorCode(result)).toBe('TOOL_OFF');
+    const text = JSON.stringify(result.content);
+    expect(text).toContain('(write)');
+    expect(text).not.toContain(
+      JSON.stringify(END_RELATION_OFF_MESSAGE).slice(1, -1)
+    );
+    expect(end).not.toHaveBeenCalled();
+  });
+
+  it('keeps the writer-lock refusal ahead of the delete gate', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'pf-remove-relation-lock-'));
+    const dbPath = join(dir, 'database.db');
+    writeFileSync(dbPath, '');
+    try {
+      acquireElectronWriterLock(dbPath, {
+        pid: 4242,
+        now: () => 't',
+        isAlive: () => true,
+      });
+      setMcpWriterLockDbPath(dbPath);
+
+      const { result, endRelation: end } = await endRelation({
+        mcp_allow_delete: true,
+      });
+
+      expect(readAgentErrorCode(result)).toBe('TOOL_OFF');
+      expect(JSON.stringify(result.content)).toContain(
+        JSON.stringify(WRITER_LOCK_DENIED_MESSAGE).slice(1, -1)
+      );
+      expect(end).not.toHaveBeenCalled();
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('asks write then delete for remove-relation, and only the class category for every other tool', async () => {
+    // Capture each registered callback and call it directly: input validation
+    // would otherwise stop most tools before the gate when given no valid args.
+    const callbacks = new Map<string, (args: unknown) => Promise<unknown>>();
+    const server: any = {
+      registerTool: (name: string, _def: unknown, cb: any) =>
+        callbacks.set(name, cb),
+      server: {
+        _requestHandlers: new Map([['tools/call', async () => ({})]]),
+        setRequestHandler: vi.fn(),
+      },
+    };
+    let asked: GatedToolCategory[] = [];
+    const gate = {
+      allows: () => true,
+      // Delete is off; everything else is on.
+      check: async (category: GatedToolCategory) => {
+        asked.push(category);
+        return category !== 'delete';
+      },
+    };
+    const services = new Proxy(
+      {},
+      {
+        get() {
+          throw new Error('handler reached the services');
+        },
+      }
+    );
+    registerCatalog(server, services as any, gate, 'full');
+
+    for (const entry of AGENT_CATALOG) {
+      asked = [];
+      let result: unknown = null;
+      try {
+        result = await callbacks.get(entry.name)!({});
+      } catch {
+        // The handler ran and touched the stub services: the gate let it by.
+      }
+      const expected =
+        entry.class === 'read'
+          ? ['read']
+          : entry.name === 'remove-relation'
+            ? ['write', 'delete']
+            : ['write'];
+      expect(asked, entry.name).toEqual(expected);
+      if (entry.name === 'remove-relation') {
+        expect(readAgentErrorCode(result), entry.name).toBe('TOOL_OFF');
+      } else {
+        // mcp_allow_delete off never stops another tool.
+        expect(readAgentErrorCode(result), entry.name).not.toBe('TOOL_OFF');
+      }
+    }
   });
 });
 

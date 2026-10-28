@@ -124,7 +124,7 @@ describe('remove-relation tool', () => {
     ).not.toHaveBeenCalled();
   });
 
-  it('is gated as a write, not a delete', async () => {
+  it('is gated as a write, then on mcp_allow_delete (interim override)', async () => {
     const asked: string[] = [];
     registerRemoveRelation(mock_server, mock_services as ServiceContainer, {
       allows: () => true,
@@ -135,6 +135,6 @@ describe('remove-relation tool', () => {
     });
 
     await tool_handler({ relation_id: 'r-1', ended_on: '2026-06-30' });
-    expect(asked).toEqual(['write']);
+    expect(asked).toEqual(['write', 'delete']);
   });
 });

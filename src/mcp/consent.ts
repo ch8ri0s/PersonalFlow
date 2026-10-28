@@ -10,9 +10,11 @@
  * Settings takes effect on the next call, without a restart. A refused call
  * returns a typed `TOOL_OFF` result.
  *
- * `delete` is no longer a gated category: no delete tool is reachable from a
- * host. Its setting key and default stay (the row is still seeded) until AD-25
- * replaces this model (77.6).
+ * `delete` (`mcp_allow_delete`, off by default) is checked for one tool only:
+ * `remove-relation`, through the interim override `INTERIM_EXTRA_GATES` in
+ * `registerCatalog.ts` (PO decision 2026-10-28). No delete tool is reachable
+ * from a host; the category is the off-by-default control over ending
+ * relationships until Epic 71's per-host, per-tool grants replace it.
  */
 
 import type { SettingsService } from '../services/kg/SettingsService';
@@ -25,7 +27,7 @@ import {
 export type ToolCategory = 'read' | 'write' | 'delete';
 
 /** The categories the call-time gate can be asked about. */
-export type GatedToolCategory = Exclude<ToolCategory, 'delete'>;
+export type GatedToolCategory = ToolCategory;
 
 /** Setting key for the master MCP switch (Settings → AI Agent Access). */
 export const MCP_ENABLED_SETTING_KEY = 'mcp_enabled';
@@ -64,6 +66,10 @@ export function setMcpWriterLockDbPath(dbPath: string | null): void {
 export function getMcpWriterLockDbPath(): string | null {
   return writerLockDbPath;
 }
+
+/** `TOOL_OFF` message when `mcp_allow_delete` refuses `remove-relation`. */
+export const END_RELATION_OFF_MESSAGE =
+  'Ending relationships is switched off in PersonalFLOW (it is off by default). End the relationship in the PersonalFLOW app instead.';
 
 export const WRITER_LOCK_DENIED_MESSAGE =
   'PersonalFLOW is open (or another writer holds the database). Close the app to allow agent writes, or use read-only tools.';
@@ -149,6 +155,7 @@ export async function loadToolGate(
   const snapshot: Record<GatedToolCategory, boolean> = {
     read: await readConsent(settingsService, 'read'),
     write: await readConsent(settingsService, 'write'),
+    delete: await readConsent(settingsService, 'delete'),
   };
 
   const canMutateAtStartup =
@@ -193,6 +200,9 @@ export async function checkGate(
     return agentErrorResult('TOOL_OFF', WRITER_LOCK_DENIED_MESSAGE);
   }
   if (await gate.check(category)) return null;
+  if (category === 'delete') {
+    return agentErrorResult('TOOL_OFF', END_RELATION_OFF_MESSAGE);
+  }
   return agentErrorResult(
     'TOOL_OFF',
     `This action (${category}) was disabled in PersonalFLOW Settings → AI Agent Access.`

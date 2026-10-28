@@ -31,8 +31,18 @@ import type { AuditLogSink } from '../auditSink';
  */
 export type AgentToolClass = 'read' | 'write' | 'propose-only';
 
+/** Tool profiles an install artefact can declare with `--profile`. */
+export const AGENT_PROFILES = ['full', 'slim'] as const;
+
 /** Tool profile an install artefact declares with `--profile`. */
-export type AgentProfile = 'full' | 'slim';
+export type AgentProfile = (typeof AGENT_PROFILES)[number];
+
+export function isAgentProfile(value: unknown): value is AgentProfile {
+  return (
+    typeof value === 'string' &&
+    (AGENT_PROFILES as readonly string[]).includes(value)
+  );
+}
 
 /** MCP tool annotations, as hosts receive them in `tools/list`. */
 export interface AgentToolAnnotations {

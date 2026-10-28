@@ -2,7 +2,7 @@
 title: 'Story 70.1 — PersonalFLOW listens for agents on a private local connection (macOS/Linux)'
 type: 'feature'
 created: '2026-10-28'
-status: 'in-review'
+status: 'done'
 baseline_commit: 'dcc9e38fc936f58ae2d910f9032114b40af0d8b4'
 route: 'dispatch'
 review_loop_iteration: 0
@@ -108,6 +108,9 @@ context:
 - Deviation from the AC "extension socket tests still pass unchanged": the old test `start() clears a stale socket left by a crashed run` faked a crash with a socket that was still listening, which probe-then-unlink must refuse. It was rewritten to use a genuinely stale socket (a child process binds the path and exits), and two tests were added: a live socket is never unlinked, and the socket is created `0600`. Every other extension test is unchanged. The orchestrator accepts this: the old assertion encoded the bug the spec fixes.
 - Notices show only when `mcp_enabled` is on. The single-instance check is `hasSingleInstanceLock() || requestSingleInstanceLock()`, because development skips the lock. Proof and nonce failures get a generic "Hello refused" on the wire.
 - `before-quit` is async and Electron does not wait for it, so the descriptor is removed synchronously first. A stale socket is recovered on next launch (`ECONNREFUSED`, then unlink).
+
+- 2026-10-28, review pass 1 patches: synchronous `discardAgentLedgerFilesSync()` first in `before-quit`, with the async stop no longer blocking other shutdown steps; leftover files removed when disabled at boot (only with the lock already held); the frame cap is applied per frame after splitting; no process-wide umask (chmod right after bind inside the verified `0700` dir); one descriptor path (`paths.agentLedgerDescriptorPath`); all five settings write paths rebind; coalesced refusals are flushed on window expiry and on stop; one freshness window; temp descriptor cleaned up on failure; revoked-during-call gets `CONSENT_REVOKED`.
+- Pre-existing bug found by the new flush test and fixed: with Node's default `allowHalfOpen: false`, the extension socket dropped its reply to a final frame sent before the broker half-closed. The listener now uses `allowHalfOpen: true` and ends the socket once the broker has ended and every in-flight frame is answered. This changes close behaviour for the Swift broker; check it against the broker on macOS.
 
 ## Review Triage Log
 

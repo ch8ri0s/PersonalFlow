@@ -15,6 +15,7 @@ import { schemas } from '../../validation/schemas';
 import { logger } from '../../../utils/logger';
 import { paths } from '../../appSetup';
 import { getSharedAuditLogService } from './privacyHandlers';
+import { notifyMcpEnabledChanged } from '../../main/agentLedger';
 
 /**
  * Single key/value branch of the `settings.update` union schema. The union's
@@ -49,6 +50,17 @@ const MCP_CONSENT_KEYS = [
 
 function isMcpConsentKey(key: string): boolean {
   return (MCP_CONSENT_KEYS as readonly string[]).includes(key);
+}
+
+/**
+ * Story 70.1 — `mcp_enabled` was written: bind or unbind the agent ledger
+ * without a restart. The ledger re-reads the stored value itself (fail
+ * closed), so the raw value written here is never trusted. Fire-and-forget:
+ * the settings answer never waits on the socket.
+ */
+function onMcpConsentWritten(keys: readonly string[]): void {
+  if (!keys.includes('mcp_enabled')) return;
+  void notifyMcpEnabledChanged();
 }
 
 /**
@@ -183,6 +195,7 @@ export function registerSettingsHandlers(
         if (!result.success || !isMcpConsentKey(params.key)) {
           return result;
         }
+        onMcpConsentWritten([params.key]);
 
         // Story 69.9: always return { setting, audit_entry_id } for mcp_* keys
         // so the panel can name/link the entry or admit the audit failed.
@@ -216,6 +229,7 @@ export function registerSettingsHandlers(
         if (!result.success || mcpKeys.length === 0) {
           return result;
         }
+        onMcpConsentWritten(mcpKeys);
 
         // Story 69.9: bulk path audits mcp_* keys the same way as single updates
         const auditEntryIds: Record<string, string | null> = {};
@@ -254,6 +268,11 @@ export function registerSettingsHandlers(
           })
         )
       );
+      onMcpConsentWritten(
+        params.settings
+          .filter((_setting, index) => results[index]?.success)
+          .map((setting) => setting.key)
+      );
       return {
         success: results.every((r) => r?.success),
         data: results,
@@ -279,6 +298,8 @@ export function registerSettingsHandlers(
           code: 'SERVICE_UNAVAILABLE' as const,
         };
       }
+      // A deleted `mcp_enabled` reads as the default (off): unbind.
+      if (result.success) onMcpConsentWritten([params.key]);
       return result;
     },
   });
@@ -470,6 +491,7 @@ export function registerSettingsHandlers(
           code: 'SERVICE_UNAVAILABLE' as const,
         };
       }
+      if (result.success) onMcpConsentWritten([params.key]);
       return result;
     },
   });

@@ -41,6 +41,11 @@ import {
   startMacosExtensionBridge,
   stopMacosExtensionBridge,
 } from '../electron/main/macosExtensionBridge';
+import {
+  discardAgentLedgerFilesSync,
+  startAgentLedger,
+  stopAgentLedger,
+} from '../electron/main/agentLedger';
 import { ObservationRepository } from '../repositories/ObservationRepository';
 import {
   registerEarlyOnboardingHandler,
@@ -388,6 +393,17 @@ async function registerServiceHandlers(window: BrowserWindow): Promise<void> {
         error: error instanceof Error ? error.message : String(error),
       });
     });
+
+  // Story 70.1 — agent ledger. Bound only now (services ready), and only when
+  // `mcp_enabled` is on and this process holds the single-instance lock;
+  // `startAgentLedger` checks both and never throws. Turning the setting on
+  // or off later binds or unbinds it from the settings handler.
+  void startAgentLedger({
+    getSettingsService: () => getServices()?.kgSettingsService ?? null,
+    getAuditLogService: () => getServices()?.auditLogService ?? null,
+  }).then((status) => {
+    logger.info('Agent ledger status', { ...status });
+  });
 }
 
 /**
@@ -647,6 +663,22 @@ app.on('window-all-closed', () => {
  * Perform cleanup before the app exits
  */
 app.on('before-quit', async (_event) => {
+  // Story 70.1 — synchronous, before any await: Electron does not wait for
+  // this handler, so the descriptor (with its key) and the socket go first.
+  try {
+    discardAgentLedgerFilesSync();
+  } catch (error) {
+    logger.error('Error removing agent ledger files', {
+      error: error instanceof Error ? error.message : String(error),
+    });
+  }
+  // Notifies sessions `shutdown` and closes them, without holding up the
+  // other shutdown steps.
+  void stopAgentLedger().catch((error: unknown) => {
+    logger.error('Error stopping agent ledger', {
+      error: error instanceof Error ? error.message : String(error),
+    });
+  });
   logger.info('Application shutting down...');
   try {
     stopOAuthCallbackServer();

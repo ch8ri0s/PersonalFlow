@@ -113,6 +113,27 @@ describe('parseDue basics', () => {
     });
   });
 
+  it.each([
+    {
+      label: 'spring-forward',
+      now: Date.UTC(2026, 2, 7, 17, 0), // Mar 7 12:00 EST
+      dueAt: Date.UTC(2026, 2, 8, 13, 30), // Mar 8 09:30 EDT
+    },
+    {
+      label: 'fall-back',
+      now: Date.UTC(2026, 9, 31, 16, 0), // Oct 31 12:00 EDT
+      dueAt: Date.UTC(2026, 10, 1, 14, 30), // Nov 1 09:30 EST
+    },
+  ])(
+    'AC-105: keeps the requested local time across $label',
+    ({ now, dueAt }) => {
+      expect(parseDue({ text: 'tomorrow 09:30', now, tz: NY })).toEqual({
+        due_at: dueAt,
+        due_has_time: true,
+      });
+    }
+  );
+
   it('AC-105: a weekday ending in "t" keeps its name when a time follows', () => {
     // Sat 28 Mar 2026, 09:00 CET
     expect(parseDue({ text: 'sat 9:00', now: NOW_WED, tz: ZURICH })).toEqual({

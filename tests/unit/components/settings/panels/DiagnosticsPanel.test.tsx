@@ -299,6 +299,30 @@ describe('DiagnosticsPanel — connector sync health', () => {
     expect(readout).toHaveTextContent('sync position expired');
   });
 
+  it('labels an Outlook resync with no recorded reason as "reason unknown", never as an expired position', async () => {
+    mockOutlookHealth.mockResolvedValue({
+      success: true,
+      data: {
+        lastCompletedAt: null,
+        hasCursor: true,
+        foldersWithDeltaLink: 1,
+        openConflicts: 0,
+        quarantined: 0,
+        photosPending: 0,
+        lastResyncAt: '2026-10-13T08:00:00.000Z',
+        lastResyncReason: null,
+      },
+    });
+    render(<DiagnosticsPanel />);
+
+    const readout = await screen.findByTestId(
+      'connector-sync-health-outlook-readout'
+    );
+    expect(readout).toHaveTextContent('reason unknown');
+    expect(readout).not.toHaveTextContent('sync position expired');
+    expect(readout).not.toHaveTextContent('folder removed');
+  });
+
   it('shows "not available" for Outlook when no account is connected or the read fails', async () => {
     mockOutlookHealth.mockRejectedValue(new Error('handler missing'));
     render(<DiagnosticsPanel />);

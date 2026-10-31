@@ -589,12 +589,41 @@ describe('ContactSourceRecordRepository', () => {
       rawDb
         .prepare('UPDATE sync_status SET remote_version = ? WHERE ident = ?')
         .run('ck2-new', 'r2');
-      expect(repo.listPhotoPending(SRC, 10).map((r) => r.ident)).toEqual([
-        'r1',
-        'r2',
-      ]);
-      expect(repo.listPhotoPending(SRC, 1)).toHaveLength(1);
+      expect(
+        repo
+          .listPhotoPending(SRC, 10)
+          .map((r) => r.ident)
+          .sort((x, y) => x.localeCompare(y))
+      ).toEqual(['r1', 'r2']);
+      const one = repo.listPhotoPending(SRC, 1);
+      expect(one).toHaveLength(1);
+      expect(['r1', 'r2']).toContain(one[0].ident);
       expect(repo.listPhotoPending(SRC, -3)).toEqual([]);
+    });
+
+    it('a capped batch is not always the lowest idents: failing head rows cannot starve the backlog', () => {
+      for (let i = 0; i < 30; i += 1) {
+        const id = `p${String(i).padStart(2, '0')}`;
+        repo.upsert(
+          makeInput({
+            entityId: 'e1',
+            connector: 'outlook',
+            source: SRC,
+            remoteId: id,
+          }),
+          'outlook'
+        );
+        status(id, `ck-${id}`);
+      }
+      const lowest = ['p00', 'p01', 'p02', 'p03', 'p04'];
+      const seen = new Set<string>();
+      for (let run = 0; run < 20; run += 1) {
+        for (const row of repo.listPhotoPending(SRC, 5)) seen.add(row.ident);
+      }
+      // Twenty batches of 5 out of 30: always the same lowest five would leave
+      // 25 idents never offered (chance of that with random order: ~1e-100).
+      expect([...seen].some((id) => !lowest.includes(id))).toBe(true);
+      expect(seen.size).toBeGreaterThan(5);
     });
 
     it('never lists a tombstoned record, a tombstoned status row, a row without remote_version, or one without a status row', () => {

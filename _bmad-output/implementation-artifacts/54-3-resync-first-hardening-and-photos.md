@@ -187,7 +187,7 @@ Claude Opus 5.5 (bmad-build dispatch, 2026-10-31). Implemented from `spec-54-3-r
 - src/plugins/outlook/handlers/outlookHandlers.ts, src/plugins/outlook/index.ts
 - src/repositories/ContactSourceRecordRepository.ts
 - src/services/kg/integrations/contactSync/SourceRecordLocalStore.ts, createContactSyncAccess.ts
-- src/services/kg/workflows/survivorship/SurvivorshipService.ts, src/services/kg/workflows/deduplication/merge/strategies/FieldStrategyRegistry.ts
+- src/services/kg/workflows/survivorship/SurvivorshipService.ts
 - src/services/kg/privacy/IntegrationManifest.ts
 - src/electron/initialization/contactSyncWiring.ts, contactPhotoEncoder.ts (new)
 - src/renderer/src/components/settings/panels/OutlookSyncSection.tsx, OutlookSyncHealthBlock.tsx (new), hooks/useOutlookSync.ts, diagnostics/ConnectorSyncHealthList.tsx

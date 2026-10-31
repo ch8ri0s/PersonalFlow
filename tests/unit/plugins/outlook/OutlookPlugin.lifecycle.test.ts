@@ -30,6 +30,8 @@ interface ContextOptions {
   consent?: { granted: boolean; revoked_at?: string | null };
   /** Story 54.2 — the host-composed contact sync (null when unwired). */
   contactSync?: PluginContext['contactSync'];
+  /** Story 54.3 — values the plugin-scoped `ctx.settings.get` returns. */
+  pluginSettings?: Record<string, string>;
 }
 
 const GRANTED = { granted: true, revoked_at: null };
@@ -125,7 +127,10 @@ function createMockElectronContext(options: ContextOptions = {}) {
     relationshipService: {},
     searchService: {},
     transactionManager: {},
-    settings: { get: vi.fn(), set: vi.fn() },
+    settings: {
+      get: vi.fn(async (key: string) => options.pluginSettings?.[key] ?? null),
+      set: vi.fn(),
+    },
     ipcFactory,
     settingsService,
     suggestionRepository: {},
@@ -367,8 +372,11 @@ describe('OutlookPlugin — activation consent', () => {
 });
 
 describe('OutlookPlugin — contact sync (Story 54.2)', () => {
-  function connectedContext(contactSync: PluginContext['contactSync']) {
-    const m = createMockElectronContext({ contactSync });
+  function connectedContext(
+    contactSync: PluginContext['contactSync'],
+    pluginSettings?: Record<string, string>
+  ) {
+    const m = createMockElectronContext({ contactSync, pluginSettings });
     m.entities.set('int-1', {
       id: 'int-1',
       properties: {
@@ -420,15 +428,23 @@ describe('OutlookPlugin — contact sync (Story 54.2)', () => {
       quarantined: 0,
       photos_pending: 4,
     }));
-    const m = connectedContext({
-      runSync,
-      lastCompletedAt,
-      liveRecordCount: vi.fn(() => 0),
-      listPhotoPending: vi.fn(() => []),
-      setPhoto: vi.fn(() => false),
-      notifyPhotosStored: vi.fn(),
-      getHealth,
-    } as never);
+    const m = connectedContext(
+      {
+        runSync,
+        lastCompletedAt,
+        liveRecordCount: vi.fn(() => 0),
+        listPhotoPending: vi.fn(() => []),
+        setPhoto: vi.fn(() => false),
+        notifyPhotosStored: vi.fn(),
+        getHealth,
+      } as never,
+      {
+        // The last resync the runner recorded for this account (Story 54.3).
+        lastResyncSource: 'outlook:graph-user-1',
+        lastResyncReason: 'token-expired',
+        lastResyncAt: '2026-10-14T07:00:00.000Z',
+      }
+    );
     await new OutlookPlugin().onLoad(m.ctx);
 
     const result = await invokeChannel(m, 'outlook:sync');
@@ -460,8 +476,9 @@ describe('OutlookPlugin — contact sync (Story 54.2)', () => {
       open_conflicts: 1,
       quarantined: 0,
       photos_pending: 4,
-      last_resync_at: null,
-      last_resync_reason: null,
+      // Read through `ctx.settings`, handed to the runner by `onLoad`.
+      last_resync_at: '2026-10-14T07:00:00.000Z',
+      last_resync_reason: 'token-expired',
     });
     expect(getHealth).toHaveBeenCalledWith('outlook:graph-user-1');
   });

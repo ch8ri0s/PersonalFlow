@@ -399,7 +399,10 @@ export class OutlookSyncConnector implements SyncConnector {
     for (const folder of delta.live) {
       if (!walk.has(folder.id)) walk.set(folder.id, null);
     }
-    await this.discoverNestedFolders(walk, known, defaultFolderId);
+    await this.discoverNestedFolders(walk, known, {
+      defaultFolderId,
+      liveInDelta: delta.live.map((folder) => folder.id),
+    });
     return { walk, defaultFolderId, foldersDelta: delta.foldersDelta };
   }
 
@@ -407,14 +410,17 @@ export class OutlookSyncConnector implements SyncConnector {
    * Add every nested folder under the planned ones (breadth-first, walked
    * from empty when new). When the default folder is known the listing
    * reaches every folder of the mailbox, so on an incremental pass a known
-   * folder it no longer reaches was removed: re-walk the account.
+   * folder it no longer reaches — and the folder delta does not list live
+   * either — was removed: re-walk the account.
    */
   private async discoverNestedFolders(
     walk: Map<string, string | null>,
     known: ReadonlyMap<string, string>,
-    defaultFolderId: string | null
+    tree: { defaultFolderId: string | null; liveInDelta: string[] }
   ): Promise<void> {
-    const reached = new Set<string>(defaultFolderId ? [defaultFolderId] : []);
+    const { defaultFolderId } = tree;
+    const reached = new Set<string>(tree.liveInDelta);
+    if (defaultFolderId) reached.add(defaultFolderId);
     const queue = [...walk.keys()];
     const listed = new Set<string>();
     for (let next = queue.shift(); next !== undefined; next = queue.shift()) {

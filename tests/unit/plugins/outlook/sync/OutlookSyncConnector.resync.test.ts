@@ -325,6 +325,37 @@ describe('nested folders (owner decision 6)', () => {
     );
   });
 
+  it('a known folder the folder delta still lists live is never treated as removed, even if childFolders(default) omits it', async () => {
+    const mailbox = new FakeGraphMailbox().addFolder('F1');
+    mailbox.upsert('F1', 'a', { givenName: 'Ada' });
+    const harness = new Harness(mailbox);
+    await harness.run();
+
+    // F1 changes (so the folder delta lists it live), while the default
+    // folder's childFolders listing comes back without it.
+    mailbox.touchFolder('F1');
+    mailbox.upsert('F1', 'a', { surname: 'Changed' });
+    const fetch = mailbox.fetch;
+    const graph = mailbox.client({
+      fetchImpl: async (input, init) =>
+        String(input).includes(`/contactFolders/${DEFAULT}/childFolders`)
+          ? new Response(JSON.stringify({ value: [] }), { status: 200 })
+          : fetch(input, init),
+    });
+    const connector = new OutlookSyncConnector({
+      source: SOURCE,
+      graph,
+      cursor: harness.cursor,
+      liveRecordCount: harness.liveCount(),
+    });
+
+    const summary = await harness.engine.run(connector);
+
+    expect(connector.isFullResync()).toBe(false);
+    expect(connector.resyncReason()).toBeNull();
+    expect(summary).toMatchObject({ applied: 1, failed: 0 });
+  });
+
   it('a childFolders listing that fails with a server error fails the run (no cursor saved)', async () => {
     const mailbox = new FakeGraphMailbox().addFolder('F1');
     const harness = new Harness(mailbox);

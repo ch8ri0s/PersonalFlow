@@ -220,6 +220,16 @@ export class FakeGraphMailbox {
     return this;
   }
 
+  /**
+   * A top-level folder changed (e.g. renamed): the next resumed folder delta
+   * lists it live again. Its contacts and links are untouched.
+   */
+  touchFolder(id: string): this {
+    this.folder(id);
+    this.folderLog.push({ id, removed: false });
+    return this;
+  }
+
   /** Delete a folder and its subtree; their contacts go with them. */
   removeFolder(id: string): this {
     const state = this.folder(id);

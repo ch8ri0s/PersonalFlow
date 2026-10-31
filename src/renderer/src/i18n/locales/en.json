@@ -1476,7 +1476,8 @@
         "photosPending": "Photos pending",
         "lastResync": "Last full re-sync",
         "resyncTokenExpired": "sync position expired",
-        "resyncFolderRemoved": "folder removed"
+        "resyncFolderRemoved": "folder removed",
+        "resyncUnknown": "reason unknown"
       },
       "connectors": {
         "appleContacts": "Apple Contacts",

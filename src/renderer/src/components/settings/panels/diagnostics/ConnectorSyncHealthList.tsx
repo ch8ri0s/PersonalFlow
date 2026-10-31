@@ -117,6 +117,12 @@ const AppleSyncHealthRow: FC<AppleRowProps> = ({
   );
 };
 
+/** Resync reason → its label; any other value reads "reason unknown". */
+const RESYNC_REASON_KEYS: Record<string, string> = {
+  'token-expired': 'diagnostics.syncHealth.resyncTokenExpired',
+  'folder-removed': 'diagnostics.syncHealth.resyncFolderRemoved',
+};
+
 /**
  * Outlook row (Story 54.3) — same `<dl>` shape and text-only states as the
  * Apple row. Fetches its own readout so a failure stays in this row.
@@ -202,9 +208,8 @@ const OutlookSyncHealthRow: FC<{ t: TranslateFn }> = ({ t }) => {
       label: t('diagnostics.syncHealth.lastResync'),
       value: health.lastResyncAt
         ? `${new Date(health.lastResyncAt).toLocaleString()} (${t(
-            health.lastResyncReason === 'folder-removed'
-              ? 'diagnostics.syncHealth.resyncFolderRemoved'
-              : 'diagnostics.syncHealth.resyncTokenExpired'
+            RESYNC_REASON_KEYS[health.lastResyncReason ?? ''] ??
+              'diagnostics.syncHealth.resyncUnknown'
           )})`
         : t('diagnostics.syncHealth.lastSyncNever'),
     },

@@ -331,6 +331,47 @@ describe('OutlookSyncSection', () => {
     );
   });
 
+  it('a slower earlier health response never overwrites a newer one', async () => {
+    const health = (folders: number) => ({
+      success: true,
+      data: {
+        lastCompletedAt: null,
+        hasCursor: true,
+        foldersWithDeltaLink: folders,
+        openConflicts: 0,
+        quarantined: 0,
+        photosPending: 0,
+        lastResyncAt: null,
+        lastResyncReason: null,
+      },
+    });
+    let resolveFirst!: (value: unknown) => void;
+    mockGetSyncHealth
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          resolveFirst = resolve;
+        })
+      )
+      .mockResolvedValue(health(9));
+    mockSync.mockResolvedValue(completed());
+    render(<OutlookSyncSection />);
+    await waitFor(() => expect(mockGetSyncHealth).toHaveBeenCalledTimes(1));
+
+    // A run completes: the readout reloads, and the newer answer lands first.
+    fireEvent.click(screen.getByTestId('outlook-sync-now-button'));
+    await waitFor(() =>
+      expect(
+        screen.getByTestId('outlook-sync-health-folders')
+      ).toHaveTextContent('9')
+    );
+
+    resolveFirst(health(1));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(screen.getByTestId('outlook-sync-health-folders')).toHaveTextContent(
+      '9'
+    );
+  });
+
   it('says the readout is unavailable when no health can be read', async () => {
     mockGetSyncHealth.mockResolvedValue({ success: false, error: 'x' });
     render(<OutlookSyncSection />);

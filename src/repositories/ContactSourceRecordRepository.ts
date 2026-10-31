@@ -331,9 +331,11 @@ export class ContactSourceRecordRepository {
   }
 
   /**
-   * Live records of `source` whose photo is pending (Story 54.3): the engine
-   * has a `remote_version` for the ident and the payload's
-   * `photo_change_key` differs from it (or is absent). Ordered by ident.
+   * Up to `limit` live records of `source` whose photo is pending (Story
+   * 54.3): the engine has a `remote_version` for the ident and the payload's
+   * `photo_change_key` differs from it (or is absent). The batch is drawn in
+   * random order, so photos that keep failing (left pending) can never
+   * monopolise every capped batch and starve the rest of the backlog.
    */
   listPhotoPending(
     source: string,
@@ -343,7 +345,7 @@ export class ContactSourceRecordRepository {
       .prepare(
         `SELECT r.remote_id AS ident, s.remote_version AS change_key
          ${PHOTO_PENDING_FROM}
-         ORDER BY r.remote_id
+         ORDER BY random()
          LIMIT ?`
       )
       .all(source, Math.max(0, Math.floor(limit))) as Array<{

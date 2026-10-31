@@ -8,7 +8,7 @@
  * quarantined contacts, photos pending and the last full resync with its
  * reason. It reloads whenever `refreshKey` changes (after each sync run).
  */
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { outlookClient } from '../../../ipc/clients';
 import type {
   OutlookResyncReason,
@@ -94,22 +94,22 @@ export const OutlookSyncHealthBlock: React.FC<OutlookSyncHealthBlockProps> = ({
   const { tSettings } = useTranslation();
   const [health, setHealth] = useState<OutlookSyncHealth | null>(null);
   const [failed, setFailed] = useState(false);
-  const mounted = useRef(true);
-
   useEffect(() => {
-    mounted.current = true;
+    // Per-effect flag: a slower response from an earlier load must never
+    // overwrite the readout of a newer one.
+    let active = true;
     void outlookClient
       .getSyncHealth()
       .then((result) => {
-        if (!mounted.current) return;
+        if (!active) return;
         setHealth(result.success ? (result.data ?? null) : null);
         setFailed(!result.success || !result.data);
       })
       .catch(() => {
-        if (mounted.current) setFailed(true);
+        if (active) setFailed(true);
       });
     return () => {
-      mounted.current = false;
+      active = false;
     };
   }, [refreshKey]);
 

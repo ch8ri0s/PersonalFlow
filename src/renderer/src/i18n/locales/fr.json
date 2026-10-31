@@ -982,10 +982,31 @@
           "partialSetAside_one": "Synchronisation terminée, mais {{count}} contact n'a pas pu être enregistré. Il ne sera plus retenté automatiquement.",
           "partialSetAside_other": "Synchronisation terminée, mais {{count}} contacts n'ont pas pu être enregistrés. Les nouvelles tentatives automatiques ont cessé pour {{setAside}} d'entre eux.",
           "aborted": "Synchronisation interrompue : Outlook n'a renvoyé aucun contact de façon inattendue, rien n'a été modifié.",
+          "emptyListing": "Synchronisation interrompue : Outlook n’a renvoyé aucun contact alors que des contacts avaient déjà été synchronisés ; rien n’a été modifié. Une nouvelle tentative aura lieu à la prochaine synchronisation. Si vous avez vidé vos contacts Outlook volontairement, utilisez « Supprimer les données synchronisées ».",
           "failed": "Échec de la synchronisation. Vérifiez votre connexion et réessayez.",
           "skippedNotConnected": "Connectez votre compte Outlook pour synchroniser vos contacts.",
           "skippedConsent": "L'accès à Outlook n'est pas autorisé. Donnez votre consentement pour synchroniser vos contacts.",
           "skippedReauth": "Votre connexion Microsoft a expiré. Reconnectez Outlook pour synchroniser vos contacts."
+        },
+        "health": {
+          "title": "État de la synchronisation",
+          "loading": "Chargement de l’état de la synchronisation…",
+          "unavailable": "L’état de la synchronisation n’est pas disponible pour le moment.",
+          "lastSync": "Dernière synchronisation terminée",
+          "never": "Jamais",
+          "cursor": "Position de synchronisation",
+          "cursorPresent": "Enregistrée — la prochaine synchronisation ne récupère que les modifications",
+          "cursorAbsent": "Aucune — la prochaine synchronisation relit tous les contacts",
+          "folders": "Dossiers de contacts suivis",
+          "conflicts": "Conflits à examiner",
+          "quarantined": "Contacts ignorés après des échecs répétés",
+          "photosPending": "Photos en attente de téléchargement",
+          "lastResync": "Dernière resynchronisation complète",
+          "lastResyncNever": "Aucune",
+          "lastResyncValue": "{{time}} — {{reason}}",
+          "resyncReasonTokenExpired": "La position de synchronisation Outlook a expiré",
+          "resyncReasonFolderRemoved": "Un dossier de contacts a été supprimé",
+          "resyncReasonUnknown": "Raison inconnue"
         }
       },
       "mcp": {
@@ -1143,10 +1164,16 @@
         "tokenStatePresent": "Présent",
         "tokenStateResyncPending": "Resynchronisation complète en attente",
         "pendingConflicts": "Conflits en attente",
-        "quarantined": "Éléments en quarantaine"
+        "quarantined": "Éléments en quarantaine",
+        "folders": "Dossiers suivis",
+        "photosPending": "Photos en attente",
+        "lastResync": "Dernière resynchronisation complète",
+        "resyncTokenExpired": "position de synchronisation expirée",
+        "resyncFolderRemoved": "dossier supprimé"
       },
       "connectors": {
         "appleContacts": "Contacts Apple",
+        "outlook": "Outlook",
         "gmail": "Gmail",
         "linkedin": "LinkedIn",
         "calendar": "Agenda"
@@ -1443,6 +1470,8 @@
     "manifest.outlook.accessed.phoneNumbersDesc": "Tous les numéros de téléphone enregistrés sur chaque contact Outlook",
     "manifest.outlook.accessed.companyInfo": "Entreprise et poste",
     "manifest.outlook.accessed.companyInfoDesc": "Nom de l'organisation et intitulé du poste pour le suivi de l'emploi",
+    "manifest.outlook.accessed.contactPhotos": "Photos des contacts",
+    "manifest.outlook.accessed.contactPhotosDesc": "La photo enregistrée sur chaque contact Outlook, affichée uniquement si le contact n’a pas de photo d’une autre source",
     "manifest.outlook.accessed.accountEmail": "L'e-mail de votre compte",
     "manifest.outlook.accessed.accountEmailDesc": "L'adresse e-mail et le nom du compte Microsoft avec lequel vous vous connectez, pour identifier la connexion",
     "manifest.outlook.notAccessed.emailMessages": "Messages e-mail",

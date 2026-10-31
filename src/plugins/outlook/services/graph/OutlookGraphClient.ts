@@ -25,6 +25,11 @@
  * `maxPages`, can never reach its deltaLink: it fails as malformed instead
  * of looping forever.
  *
+ * Story 54.3 adds two reads through the same limiter, retry, timeout and
+ * ImmutableId header: `getPhoto` (binary `/me/contacts/{id}/photo/$value`;
+ * 404 → null, a body over `MAX_PHOTO_BYTES` is rejected) and
+ * `listChildFolders` (paged `/me/contactFolders/{id}/childFolders`).
+ *
  * Every URL — including `@odata.nextLink`/`@odata.deltaLink` values and a
  * persisted cursor — must stay on the Graph v1.0 root, so a tampered link
  * can never send the bearer token anywhere else.
@@ -51,6 +56,24 @@ export const OUTLOOK_DEFAULT_FOLDER_PROBE_PATH =
 export function contactFolderPath(folderId: string): string {
   return `/me/contactFolders/${encodeURIComponent(folderId)}?$select=id`;
 }
+
+/** The direct child folders of one contact folder (paged). */
+export function childFoldersPath(folderId: string): string {
+  return `/me/contactFolders/${encodeURIComponent(
+    folderId
+  )}/childFolders?$select=id,parentFolderId`;
+}
+
+/** One contact's photo bytes. */
+export function contactPhotoPath(contactId: string): string {
+  return `/me/contacts/${encodeURIComponent(contactId)}/photo/$value`;
+}
+
+/** A contact photo larger than this is rejected (never stored). */
+export const MAX_PHOTO_BYTES = 4 * 1024 * 1024;
+
+/** `GraphRequestError.code` for a photo over `MAX_PHOTO_BYTES`. */
+export const GRAPH_PHOTO_TOO_LARGE_CODE = 'PhotoTooLarge';
 
 /** A `Retry-After` beyond this fails the run as throttled instead of waiting. */
 export const MAX_RETRY_AFTER_MS = 5 * 60_000;
@@ -125,8 +148,19 @@ export interface GraphPage<T> {
   deltaLink?: string;
 }
 
+/** One contact folder as `childFolders` lists it. */
+export interface GraphChildFolder {
+  id: string;
+  parentFolderId?: string | null;
+}
+
 /** The read surface the sync connector depends on. */
 export interface OutlookGraphReader {
+  /**
+   * Every direct child folder of `folderId` (all pages). A 404 surfaces as
+   * a `GraphRequestError` (the folder is gone).
+   */
+  listChildFolders(folderId: string): Promise<GraphChildFolder[]>;
   getPaged<T>(url: string): AsyncIterable<GraphPage<T>>;
   /**
    * The contact with every selected field, or null ONLY when Graph answers
@@ -143,6 +177,15 @@ export interface OutlookGraphReader {
    * its contacts delta alone is no proof it was deleted.
    */
   folderExists(folderId: string): Promise<boolean>;
+}
+
+/** The photo read surface the photo pass depends on (Story 54.3). */
+export interface OutlookPhotoReader {
+  /**
+   * The contact's photo bytes, or null ONLY when Graph answers 404 (no
+   * photo). A body over `MAX_PHOTO_BYTES` is a `GraphRequestError`.
+   */
+  getPhoto(contactId: string): Promise<Uint8Array | null>;
 }
 
 export interface OutlookGraphClientOptions {
@@ -269,7 +312,31 @@ export function toGraphUrl(pathOrUrl: string): string {
   return url;
 }
 
-export class OutlookGraphClient implements OutlookGraphReader {
+/** What one attempt reads: a JSON object, or the raw bytes of a binary body. */
+type ResponseKind = 'json' | 'binary';
+
+/** Read a binary 2xx body, refusing one over `MAX_PHOTO_BYTES`. */
+async function readBinary(response: Response): Promise<Uint8Array> {
+  const declared = Number(response.headers.get('Content-Length'));
+  if (Number.isFinite(declared) && declared > MAX_PHOTO_BYTES) {
+    throw new GraphRequestError(response.status, GRAPH_PHOTO_TOO_LARGE_CODE);
+  }
+  let buffer: ArrayBuffer;
+  try {
+    buffer = await response.arrayBuffer();
+  } catch {
+    // A truncated body is transient, like an unreadable JSON one.
+    throw new RetryableFailure(response.status, null, null);
+  }
+  if (buffer.byteLength > MAX_PHOTO_BYTES) {
+    throw new GraphRequestError(response.status, GRAPH_PHOTO_TOO_LARGE_CODE);
+  }
+  return new Uint8Array(buffer);
+}
+
+export class OutlookGraphClient
+  implements OutlookGraphReader, OutlookPhotoReader
+{
   private readonly limiter: RequestLimiter;
   private readonly fetchImpl: typeof fetch;
   private readonly maxRetries: number;
@@ -325,6 +392,37 @@ export class OutlookGraphClient implements OutlookGraphReader {
     }
   }
 
+  async listChildFolders(folderId: string): Promise<GraphChildFolder[]> {
+    const folders: GraphChildFolder[] = [];
+    for await (const page of this.getPaged<GraphChildFolder>(
+      childFoldersPath(folderId)
+    )) {
+      for (const folder of page.value) {
+        if (
+          folder !== null &&
+          typeof folder === 'object' &&
+          typeof folder.id === 'string' &&
+          folder.id.length > 0
+        ) {
+          folders.push(folder);
+        }
+      }
+    }
+    return folders;
+  }
+
+  async getPhoto(contactId: string): Promise<Uint8Array | null> {
+    try {
+      return await this.requestBinary(contactPhotoPath(contactId));
+    } catch (error) {
+      // Only a real 404 means "this contact has no photo".
+      if (error instanceof GraphRequestError && error.status === 404) {
+        return null;
+      }
+      throw error;
+    }
+  }
+
   async getContact(id: string): Promise<GraphContact | null> {
     let body: GraphResponseBody;
     try {
@@ -370,11 +468,27 @@ export class OutlookGraphClient implements OutlookGraphReader {
   }
 
   /** GET one Graph URL as a JSON object, with limiter, timeout and retries. */
-  private async request(pathOrUrl: string): Promise<GraphResponseBody> {
+  private request(pathOrUrl: string): Promise<GraphResponseBody> {
+    return this.withRetries(pathOrUrl, (url) =>
+      this.attempt(url, 'json')
+    ) as Promise<GraphResponseBody>;
+  }
+
+  /** GET one Graph URL's raw bytes, with limiter, timeout and retries. */
+  private requestBinary(pathOrUrl: string): Promise<Uint8Array> {
+    return this.withRetries(pathOrUrl, (url) =>
+      this.attempt(url, 'binary')
+    ) as Promise<Uint8Array>;
+  }
+
+  private async withRetries(
+    pathOrUrl: string,
+    run: (url: string) => Promise<GraphResponseBody | Uint8Array>
+  ): Promise<GraphResponseBody | Uint8Array> {
     const url = toGraphUrl(pathOrUrl);
     for (let attempt = 0; ; attempt += 1) {
       try {
-        return await this.limiter.run(() => this.attempt(url));
+        return await this.limiter.run(() => run(url));
       } catch (error) {
         if (!(error instanceof RetryableFailure)) throw error;
         if (
@@ -401,14 +515,17 @@ export class OutlookGraphClient implements OutlookGraphReader {
     }
   }
 
-  private async attempt(url: string): Promise<GraphResponseBody> {
+  private async attempt(
+    url: string,
+    kind: ResponseKind
+  ): Promise<GraphResponseBody | Uint8Array> {
     const token = await this.options.getAccessToken();
     let response: Response;
     try {
       response = await this.fetchImpl(url, {
         headers: {
           Authorization: `Bearer ${token}`,
-          Accept: 'application/json',
+          Accept: kind === 'json' ? 'application/json' : 'image/*',
           Prefer: GRAPH_IMMUTABLE_ID_PREFER,
         },
         signal: AbortSignal.timeout(this.timeoutMs),
@@ -419,6 +536,7 @@ export class OutlookGraphClient implements OutlookGraphReader {
     }
 
     if (response.ok) {
+      if (kind === 'binary') return readBinary(response);
       const body = await readBody(response);
       // A 2xx we cannot read (truncated, proxy-mangled) is transient: retry,
       // and never mistake it for an empty page or a removed contact.

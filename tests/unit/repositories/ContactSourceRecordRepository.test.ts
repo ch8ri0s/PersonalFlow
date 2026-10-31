@@ -12,6 +12,7 @@ import {
 import type { IDatabaseAccess } from '../../../src/types/IDatabaseAccess';
 import { up as upContactSourceRecords } from '../../../src/database/migrations/20260707000000-add-contact-source-records';
 import { up as upSourceOnContactSourceRecords } from '../../../src/database/migrations/20260920000000-add-source-to-contact-source-records';
+import { up as upSyncStatus } from '../../../src/database/migrations/20260712000000-sync-status';
 
 function makeDbAccess(rawDb: Database.Database): IDatabaseAccess {
   return {
@@ -508,6 +509,121 @@ describe('ContactSourceRecordRepository', () => {
       // Provenance view spans both sources; the sync view does not.
       expect(repo.getBySourceConnector('apple')).toHaveLength(2);
       expect(repo.getBySource('apple')).toHaveLength(1);
+    });
+  });
+
+  describe('Story 54.3 — live count, payload fields, photo pending', () => {
+    const SRC = 'outlook:u1';
+
+    function put(remoteId: string, payload: unknown, provenance: unknown = {}) {
+      repo.upsert(
+        makeInput({
+          entityId: remoteId === 'r2' ? 'e2' : 'e1',
+          connector: 'outlook',
+          source: SRC,
+          remoteId,
+          payload,
+          provenance,
+        }),
+        'outlook'
+      );
+    }
+
+    function status(ident: string, remoteVersion: string | null, tomb = false) {
+      rawDb
+        .prepare(
+          `INSERT INTO sync_status (source, ident, remote_version, tombstoned_at)
+           VALUES (?, ?, ?, ?)`
+        )
+        .run(SRC, ident, remoteVersion, tomb ? '2026-10-14' : null);
+    }
+
+    beforeEach(async () => {
+      await upSyncStatus(rawDb);
+    });
+
+    it('countLiveBySource skips tombstoned rows and other sources', () => {
+      put('r1', { a: 1 });
+      put('r2', { a: 2 }, { deleted: true });
+      repo.upsert(makeInput(), 'linkedin');
+
+      expect(repo.countLiveBySource(SRC)).toBe(1);
+      expect(repo.countLiveBySource('nothing')).toBe(0);
+    });
+
+    it('setPayloadFields sets and removes keys, leaving the rest; false for a missing row', () => {
+      put('r1', { first_name: 'Ada', avatar_url: 'old' });
+
+      expect(
+        repo.setPayloadFields(SRC, 'r1', {
+          photo_change_key: 'ck',
+          avatar_url: undefined,
+        })
+      ).toBe(true);
+      expect(repo.getBySourceRemoteId(SRC, 'r1')!.payload).toEqual({
+        first_name: 'Ada',
+        photo_change_key: 'ck',
+      });
+      expect(repo.setPayloadFields(SRC, 'missing', { x: 1 })).toBe(false);
+    });
+
+    it('setPayloadFields recovers a non-object payload to an object', () => {
+      put('r1', ['not', 'an', 'object']);
+      repo.setPayloadFields(SRC, 'r1', { photo_change_key: 'ck' });
+      expect(repo.getBySourceRemoteId(SRC, 'r1')!.payload).toEqual({
+        photo_change_key: 'ck',
+      });
+    });
+
+    it('a live record is photo-pending while its photo_change_key differs from remote_version', () => {
+      put('r1', { first_name: 'Ada' }); // never fetched
+      put('r2', { first_name: 'Bob', photo_change_key: 'ck2' }); // up to date
+      status('r1', 'ck1');
+      status('r2', 'ck2');
+
+      expect(repo.listPhotoPending(SRC, 10)).toEqual([
+        { ident: 'r1', change_key: 'ck1' },
+      ]);
+      expect(repo.countPhotoPending(SRC)).toBe(1);
+
+      rawDb
+        .prepare('UPDATE sync_status SET remote_version = ? WHERE ident = ?')
+        .run('ck2-new', 'r2');
+      expect(repo.listPhotoPending(SRC, 10).map((r) => r.ident)).toEqual([
+        'r1',
+        'r2',
+      ]);
+      expect(repo.listPhotoPending(SRC, 1)).toHaveLength(1);
+      expect(repo.listPhotoPending(SRC, -3)).toEqual([]);
+    });
+
+    it('never lists a tombstoned record, a tombstoned status row, a row without remote_version, or one without a status row', () => {
+      put('r1', { first_name: 'Ada' }, { deleted: true });
+      status('r1', 'ck1');
+      put('r2', { first_name: 'Bob' });
+      status('r2', 'ck2', true);
+      repo.upsert(
+        makeInput({
+          entityId: 'e1',
+          connector: 'outlook',
+          source: SRC,
+          remoteId: 'r3',
+        }),
+        'outlook'
+      );
+      status('r3', null);
+      repo.upsert(
+        makeInput({
+          entityId: 'e1',
+          connector: 'outlook',
+          source: SRC,
+          remoteId: 'r4',
+        }),
+        'outlook'
+      );
+
+      expect(repo.listPhotoPending(SRC, 10)).toEqual([]);
+      expect(repo.countPhotoPending(SRC)).toBe(0);
     });
   });
 });

@@ -20,6 +20,10 @@
  * plugins (see `ElectronAdapter`): the workflow is looked up on every
  * creation (`getContactWorkflow`, backed by `setContactWorkflowService`), and
  * the sweep runner arrives through `setContactSyncSweepRunner`.
+ *
+ * Story 54.3: contact photos are downscaled host-side (`toJpegDataUri`,
+ * Electron `nativeImage`, ≤96 px JPEG), and a photo pass that stored any
+ * photo raises the same `kg:change` broadcast as a changing run, once.
  */
 
 import { logger } from '../../utils/logger';
@@ -35,6 +39,7 @@ import {
   isDedupJobActive,
 } from '../handlers/migrated/dedupJobControllers';
 import { broadcastKgChange } from '../handlers/utils/kgChangeBroadcast';
+import { toJpegDataUri } from './contactPhotoEncoder';
 
 /** Plugins that own a contact delta stream → the connector each is bound to. */
 const CONTACT_SYNC_CONNECTORS: ReadonlyMap<string, SourceConnector> = new Map([
@@ -166,5 +171,6 @@ export function buildContactSyncAccess(
       }
     },
     onFirstSync: (source) => runFirstSyncDedupSweep(source),
+    toJpegDataUri: (bytes) => toJpegDataUri(bytes),
   });
 }

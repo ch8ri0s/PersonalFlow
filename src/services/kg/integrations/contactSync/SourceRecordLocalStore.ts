@@ -17,6 +17,11 @@
  *    never spread over a merged contact.
  *  - A tombstone re-upserts the SAME row with `provenance.deleted = true`,
  *    keeping the last-known payload. It never deletes the row.
+ *  - Photo fields (Story 54.3): `avatar_url` and `photo_change_key` are set
+ *    out of band (`setPhoto`) and NEVER reach change detection. Every payload
+ *    handed to the engine (`list`, `read`, `write`'s return) has them
+ *    stripped, so `version` hashes contact content only; `write` carries the
+ *    stored values of both keys over into the persisted payload.
  *
  * @module services/kg/integrations/contactSync/SourceRecordLocalStore
  */
@@ -71,10 +76,40 @@ export function isSourceRecordTombstoned(
   );
 }
 
+/** Payload keys set out of band by the photo pass (Story 54.3). */
+export const SOURCE_RECORD_PHOTO_KEYS = [
+  'avatar_url',
+  'photo_change_key',
+] as const;
+
+/** `payload` without the photo keys — what change detection may see. */
+export function stripPhotoKeys(payload: RawRecord): RawRecord {
+  if (!SOURCE_RECORD_PHOTO_KEYS.some((key) => Object.hasOwn(payload, key))) {
+    return payload;
+  }
+  const stripped: RawRecord = { ...payload };
+  for (const key of SOURCE_RECORD_PHOTO_KEYS) delete stripped[key];
+  return stripped;
+}
+
+/** The stored photo keys of a raw record's payload (absent ones omitted). */
+function storedPhotoFields(
+  record: ContactSourceRecord | null
+): Record<string, unknown> {
+  const payload = record?.payload;
+  if (!payload || typeof payload !== 'object') return {};
+  const fields: Record<string, unknown> = {};
+  for (const key of SOURCE_RECORD_PHOTO_KEYS) {
+    const value = (payload as Record<string, unknown>)[key];
+    if (value !== undefined && value !== null) fields[key] = value;
+  }
+  return fields;
+}
+
 function toLocalRecord(record: ContactSourceRecord): LocalRecord | null {
   if (!record.remoteId) return null;
   if (!record.payload || typeof record.payload !== 'object') return null;
-  const payload = record.payload as RawRecord;
+  const payload = stripPhotoKeys(record.payload as RawRecord);
   return { ident: record.remoteId, version: contentHash(payload), payload };
 }
 
@@ -116,6 +151,7 @@ export class SourceRecordLocalStore implements LocalStore {
       existing?.entityId ??
       (await this.resolver.resolveEntityId(input.ident, input.payload));
     const observedAt = this.now();
+    const payload = stripPhotoKeys(input.payload);
 
     this.repo.upsert(
       {
@@ -123,8 +159,9 @@ export class SourceRecordLocalStore implements LocalStore {
         connector: this.connector,
         source: this.source,
         remoteId: input.ident,
-        // Full replace: this row is solely this connector's own payload.
-        payload: input.payload,
+        // Full replace: this row is solely this connector's own payload —
+        // except the out-of-band photo keys, carried over as stored.
+        payload: { ...payload, ...storedPhotoFields(existing) },
         provenance: {
           source: this.connector,
           method: 'sync-engine',
@@ -135,11 +172,7 @@ export class SourceRecordLocalStore implements LocalStore {
       this.connector
     );
 
-    return {
-      ident: input.ident,
-      version: contentHash(input.payload),
-      payload: input.payload,
-    };
+    return { ident: input.ident, version: contentHash(payload), payload };
   }
 
   async tombstone(ident: string): Promise<void> {

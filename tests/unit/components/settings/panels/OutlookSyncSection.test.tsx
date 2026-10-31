@@ -14,12 +14,15 @@ import i18next from 'i18next';
 import en from '../../../../../src/renderer/src/i18n/locales/en.json';
 import fr from '../../../../../src/renderer/src/i18n/locales/fr.json';
 
-const { mockSync, mockGetSyncStatus, toastApi } = vi.hoisted(() => ({
-  mockSync: vi.fn(),
-  mockGetSyncStatus: vi.fn(),
-  // One stable object, as the real (memoized) useToast returns.
-  toastApi: { error: vi.fn(), success: vi.fn() },
-}));
+const { mockSync, mockGetSyncStatus, mockGetSyncHealth, toastApi } = vi.hoisted(
+  () => ({
+    mockSync: vi.fn(),
+    mockGetSyncStatus: vi.fn(),
+    mockGetSyncHealth: vi.fn(),
+    // One stable object, as the real (memoized) useToast returns.
+    toastApi: { error: vi.fn(), success: vi.fn() },
+  })
+);
 
 vi.mock('../../../../../src/renderer/src/hooks/app/useToast', () => ({
   useToast: () => toastApi,
@@ -29,6 +32,7 @@ vi.mock('../../../../../src/renderer/src/ipc/clients', () => ({
   outlookClient: {
     sync: (...args: unknown[]) => mockSync(...args),
     getSyncStatus: (...args: unknown[]) => mockGetSyncStatus(...args),
+    getSyncHealth: (...args: unknown[]) => mockGetSyncHealth(...args),
   },
 }));
 
@@ -89,6 +93,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   resetOutlookSyncCompletionStore();
   mockGetSyncStatus.mockResolvedValue(idleStatus());
+  mockGetSyncHealth.mockResolvedValue({ success: true, data: null });
 });
 
 describe('OutlookSyncSection', () => {
@@ -263,6 +268,75 @@ describe('OutlookSyncSection', () => {
     await waitFor(() =>
       expect(screen.getByRole('status')).toHaveTextContent(`${KEY}.failed`)
     );
+  });
+
+  it('a run blocked by an empty Outlook listing explains that nothing changed (Story 54.3)', async () => {
+    mockSync.mockResolvedValue({
+      success: false,
+      error: 'Outlook returned no contacts',
+      code: 'OUTLOOK_EMPTY_LISTING',
+    });
+    render(<OutlookSyncSection />);
+    fireEvent.click(screen.getByTestId('outlook-sync-now-button'));
+    await waitFor(() =>
+      expect(screen.getByRole('status')).toHaveTextContent(
+        `${KEY}.emptyListing`
+      )
+    );
+  });
+
+  it('shows the sync-health readout as labelled text and reloads it after a run (Story 54.3)', async () => {
+    const H = 'integrations.outlook.health';
+    mockGetSyncHealth.mockResolvedValue({
+      success: true,
+      data: {
+        lastCompletedAt: null,
+        hasCursor: true,
+        foldersWithDeltaLink: 2,
+        openConflicts: 1,
+        quarantined: 0,
+        photosPending: 5,
+        lastResyncAt: '2026-10-14T08:00:00.000Z',
+        lastResyncReason: 'folder-removed',
+      },
+    });
+    mockSync.mockResolvedValue(completed());
+    render(<OutlookSyncSection />);
+
+    const readout = await screen.findByTestId('outlook-sync-health-readout');
+    expect(
+      screen.getByRole('region', { name: `${H}.title` })
+    ).toBeInTheDocument();
+    expect(readout.tagName).toBe('DL');
+    expect(
+      screen.getByTestId('outlook-sync-health-last-sync')
+    ).toHaveTextContent(`${H}.never`);
+    expect(screen.getByTestId('outlook-sync-health-cursor')).toHaveTextContent(
+      `${H}.cursorPresent`
+    );
+    expect(screen.getByTestId('outlook-sync-health-folders')).toHaveTextContent(
+      '2'
+    );
+    expect(screen.getByTestId('outlook-sync-health-photos')).toHaveTextContent(
+      '5'
+    );
+    expect(screen.getByTestId('outlook-sync-health-resync')).toHaveTextContent(
+      `${H}.resyncReasonFolderRemoved`
+    );
+    const loads = mockGetSyncHealth.mock.calls.length;
+
+    fireEvent.click(screen.getByTestId('outlook-sync-now-button'));
+    await waitFor(() =>
+      expect(mockGetSyncHealth.mock.calls.length).toBeGreaterThan(loads)
+    );
+  });
+
+  it('says the readout is unavailable when no health can be read', async () => {
+    mockGetSyncHealth.mockResolvedValue({ success: false, error: 'x' });
+    render(<OutlookSyncSection />);
+    expect(
+      await screen.findByTestId('outlook-sync-health-unavailable')
+    ).toHaveTextContent('integrations.outlook.health.unavailable');
   });
 
   it('joins a run already in flight when it mounts', async () => {

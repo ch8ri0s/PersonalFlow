@@ -83,6 +83,29 @@ const PROVENANCE_OBJECT = `CASE
   WHEN json_valid(provenance) AND json_type(provenance) = 'object'
   THEN provenance ELSE '{}' END`;
 
+/** A row not tombstoned by a sync engine (`provenance.deleted` not true). */
+const NOT_TOMBSTONED = `NOT (json_valid(provenance)
+  AND json_type(provenance) = 'object'
+  AND json_extract(provenance, '$.deleted') IS 1)`;
+
+/**
+ * Photo-pending rows of one source (bound parameter: the source). A live
+ * record joined to its `sync_status` row whose `remote_version` (the
+ * provider's change key) differs from the payload's `photo_change_key`.
+ */
+const PHOTO_PENDING_FROM = `FROM contact_source_records r
+  JOIN sync_status s ON s.source = r.source AND s.ident = r.remote_id
+  WHERE r.source = ?
+    AND r.remote_id IS NOT NULL
+    AND s.remote_version IS NOT NULL
+    AND s.tombstoned_at IS NULL
+    AND NOT (json_valid(r.provenance)
+      AND json_type(r.provenance) = 'object'
+      AND json_extract(r.provenance, '$.deleted') IS 1)
+    AND (NOT json_valid(r.payload)
+      OR json_type(r.payload) <> 'object'
+      OR json_extract(r.payload, '$.photo_change_key') IS NOT s.remote_version)`;
+
 export class ContactSourceRecordRepository {
   constructor(private readonly db: IDatabaseAccess) {}
 
@@ -262,6 +285,79 @@ export class ContactSourceRecordRepository {
     const row = stmt.get(source, remoteId) as
       ContactSourceRecordRow | undefined;
     return row ? this.toRecord(row) : null;
+  }
+
+  /** Live (non-tombstoned) raw records of one sync source (Story 54.3). */
+  countLiveBySource(source: string): number {
+    const row = this.db
+      .prepare(
+        `SELECT COUNT(*) AS n FROM contact_source_records
+         WHERE source = ? AND ${NOT_TOMBSTONED}`
+      )
+      .get(source) as { n: number } | undefined;
+    return row?.n ?? 0;
+  }
+
+  /**
+   * Set (or, for an `undefined` value, remove) top-level keys of one record's
+   * payload, leaving every other key, the provenance and `observed_at`
+   * untouched (Story 54.3 — photo fields that never reach change detection).
+   * False when no such record exists.
+   */
+  setPayloadFields(
+    source: string,
+    remoteId: string,
+    fields: Record<string, unknown>
+  ): boolean {
+    const existing = this.getBySourceRemoteId(source, remoteId);
+    if (!existing) return false;
+    const payload: Record<string, unknown> =
+      existing.payload &&
+      typeof existing.payload === 'object' &&
+      !Array.isArray(existing.payload)
+        ? { ...(existing.payload as Record<string, unknown>) }
+        : {};
+    for (const [key, value] of Object.entries(fields)) {
+      if (value === undefined) delete payload[key];
+      else payload[key] = value;
+    }
+    this.db
+      .prepare(
+        `UPDATE contact_source_records SET payload = ?, updated_at = ?
+         WHERE source = ? AND remote_id = ?`
+      )
+      .run(JSON.stringify(payload), Date.now(), source, remoteId);
+    return true;
+  }
+
+  /**
+   * Live records of `source` whose photo is pending (Story 54.3): the engine
+   * has a `remote_version` for the ident and the payload's
+   * `photo_change_key` differs from it (or is absent). Ordered by ident.
+   */
+  listPhotoPending(
+    source: string,
+    limit: number
+  ): Array<{ ident: string; change_key: string }> {
+    return this.db
+      .prepare(
+        `SELECT r.remote_id AS ident, s.remote_version AS change_key
+         ${PHOTO_PENDING_FROM}
+         ORDER BY r.remote_id
+         LIMIT ?`
+      )
+      .all(source, Math.max(0, Math.floor(limit))) as Array<{
+      ident: string;
+      change_key: string;
+    }>;
+  }
+
+  /** How many records {@link listPhotoPending} would list without a limit. */
+  countPhotoPending(source: string): number {
+    const row = this.db
+      .prepare(`SELECT COUNT(*) AS n ${PHOTO_PENDING_FROM}`)
+      .get(source) as { n: number } | undefined;
+    return row?.n ?? 0;
   }
 
   deleteByEntity(entityId: string): void {

@@ -28,6 +28,8 @@ const SINGLE_FIELDS = new Set([
   'linkedin_url',
   'email',
   'phone',
+  // Story 54.3: one photo wins; Outlook's is fill-only (SurvivorshipService).
+  'avatar_url',
 ]);
 
 const MULTI_FIELDS = new Set(['emails', 'phones', 'tags']);

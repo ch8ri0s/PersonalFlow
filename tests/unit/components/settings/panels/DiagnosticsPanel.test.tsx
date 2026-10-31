@@ -28,10 +28,13 @@ let hookState: {
   error: string | null;
 };
 
-const { mockGetSyncHealth, mockSettingsGet } = vi.hoisted(() => ({
-  mockGetSyncHealth: vi.fn(),
-  mockSettingsGet: vi.fn(),
-}));
+const { mockGetSyncHealth, mockSettingsGet, mockOutlookHealth } = vi.hoisted(
+  () => ({
+    mockGetSyncHealth: vi.fn(),
+    mockSettingsGet: vi.fn(),
+    mockOutlookHealth: vi.fn(),
+  })
+);
 
 vi.mock(
   '../../../../../src/renderer/src/hooks/app/useCaptureDiagnostics',
@@ -46,6 +49,9 @@ vi.mock('../../../../../src/renderer/src/ipc/clients', () => ({
   },
   settingsClient: {
     get: (...args: unknown[]) => mockSettingsGet(...args),
+  },
+  outlookClient: {
+    getSyncHealth: (...args: unknown[]) => mockOutlookHealth(...args),
   },
 }));
 
@@ -70,6 +76,8 @@ function snapshot(
 beforeEach(() => {
   vi.clearAllMocks();
   hookState = { data: snapshot(), loading: false, error: null };
+  // No Outlook account connected unless a test says otherwise.
+  mockOutlookHealth.mockResolvedValue({ success: true, data: null });
   mockGetSyncHealth.mockResolvedValue({
     success: true,
     data: {
@@ -262,6 +270,46 @@ describe('DiagnosticsPanel — connector sync health', () => {
         'Sync health not available for this connector'
       );
     }
+  });
+
+  it('renders the Outlook readout from outlook:getSyncHealth as labelled text (Story 54.3)', async () => {
+    mockOutlookHealth.mockResolvedValue({
+      success: true,
+      data: {
+        lastCompletedAt: '2026-10-14T08:00:00.000Z',
+        hasCursor: false,
+        foldersWithDeltaLink: 3,
+        openConflicts: 0,
+        quarantined: 2,
+        photosPending: 7,
+        lastResyncAt: '2026-10-13T08:00:00.000Z',
+        lastResyncReason: 'token-expired',
+      },
+    });
+    render(<DiagnosticsPanel />);
+
+    const readout = await screen.findByTestId(
+      'connector-sync-health-outlook-readout'
+    );
+    expect(readout).toHaveTextContent('Full re-sync pending');
+    expect(readout).toHaveTextContent('Folders tracked');
+    expect(readout).toHaveTextContent('3');
+    expect(readout).toHaveTextContent('Photos pending');
+    expect(readout).toHaveTextContent('7');
+    expect(readout).toHaveTextContent('sync position expired');
+  });
+
+  it('shows "not available" for Outlook when no account is connected or the read fails', async () => {
+    mockOutlookHealth.mockRejectedValue(new Error('handler missing'));
+    render(<DiagnosticsPanel />);
+
+    expect(
+      await screen.findByTestId('connector-sync-health-outlook-unavailable')
+    ).toHaveTextContent('Sync health not available for this connector');
+    // The Apple row is unaffected.
+    expect(
+      await screen.findByTestId('connector-sync-health-appleContacts-readout')
+    ).toBeTruthy();
   });
 
   it('isolates an Apple failure to its own row', async () => {

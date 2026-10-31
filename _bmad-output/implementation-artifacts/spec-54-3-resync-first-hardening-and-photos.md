@@ -2,7 +2,7 @@
 title: 'Story 54.3 — Outlook resync-first hardening, nested folders, contact photos and sync health'
 type: 'feature'
 created: '2026-10-14'
-status: 'in-progress'
+status: 'in-review'
 baseline_commit: '274e1ee01579e9561b2b3b294f52e3b1909554db'
 route: 'dispatch'
 review_loop_iteration: 0
@@ -149,22 +149,22 @@ The work:
 
 **Execution:**
 
-- [ ] `OutlookGraphClient.ts` -- binary `getPhoto(contactId): Promise<Uint8Array | null>` (404 → null, 4 MB cap, limiter/retry/timeout reused); `listChildFolders(folderId)` (paged) -- photos, nested folders.
-- [ ] `OutlookSyncConnector.ts` -- nested-folder discovery each run; `resyncReason()`; empty-full-listing guard (needs the host live-record count, passed in by the runner) -- decisions 2 and 6.
-- [ ] `src/plugins/core/types.ts`, `createContactSyncAccess.ts`, `SourceRecordLocalStore.ts`, `ContactSourceRecordRepository.ts` -- `liveRecordCount(source)`, `listPhotoPending(source, limit)`, `setPhoto(source, ident, changeKey, bytes|null)`, `getHealth(source)`; payload stripping and carry-over; payload-field setter -- photos and health.
-- [ ] `contactSyncWiring.ts` -- `toJpegDataUri` via `nativeImage`; `kg:change` after a photo pass that stored something.
-- [ ] `SurvivorshipService.ts` (+ strategy registry) -- `avatar_url` from `outlook` is fill-only -- decision 3.
-- [ ] `src/plugins/outlook/services/graph/OutlookPhotoFetcher.ts` (new) + `OutlookSyncRunner.ts` -- background capped photo pass after the result, single-flight; persist last resync time and reason -- decisions 4 and 5.
-- [ ] `outlookHandlers.ts`, `index.ts`, renderer (`OutlookSyncSection.tsx` health block, `ConnectorSyncHealthList.tsx` Outlook row, `outlookOperations.ts`), en/fr locales, IPC snapshot/count tests -- health readout.
-- [ ] `IntegrationManifest.ts` + en/fr -- photo disclosure.
-- [ ] `_bmad-output/implementation-artifacts/deferred-work.md` -- detail-page survivorship entry.
-- [ ] Tests:
+- [x] `OutlookGraphClient.ts` -- binary `getPhoto(contactId): Promise<Uint8Array | null>` (404 → null, 4 MB cap, limiter/retry/timeout reused); `listChildFolders(folderId)` (paged) -- photos, nested folders.
+- [x] `OutlookSyncConnector.ts` -- nested-folder discovery each run; `resyncReason()`; empty-full-listing guard (needs the host live-record count, passed in by the runner) -- decisions 2 and 6.
+- [x] `src/plugins/core/types.ts`, `createContactSyncAccess.ts`, `SourceRecordLocalStore.ts`, `ContactSourceRecordRepository.ts` -- `liveRecordCount(source)`, `listPhotoPending(source, limit)`, `setPhoto(source, ident, changeKey, bytes|null)`, `getHealth(source)`; payload stripping and carry-over; payload-field setter -- photos and health.
+- [x] `contactSyncWiring.ts` -- `toJpegDataUri` via `nativeImage`; `kg:change` after a photo pass that stored something.
+- [x] `SurvivorshipService.ts` (+ strategy registry) -- `avatar_url` from `outlook` is fill-only -- decision 3.
+- [x] `src/plugins/outlook/services/graph/OutlookPhotoFetcher.ts` (new) + `OutlookSyncRunner.ts` -- background capped photo pass after the result, single-flight; persist last resync time and reason -- decisions 4 and 5.
+- [x] `outlookHandlers.ts`, `index.ts`, renderer (`OutlookSyncSection.tsx` health block, `ConnectorSyncHealthList.tsx` Outlook row, `outlookOperations.ts`), en/fr locales, IPC snapshot/count tests -- health readout.
+- [x] `IntegrationManifest.ts` + en/fr -- photo disclosure.
+- [x] `_bmad-output/implementation-artifacts/deferred-work.md` -- detail-page survivorship entry.
+- [x] Tests:
   - every matrix row;
   - `tests/integration/outlook-resync.integration.test.ts` (real SQLite: mid-stream 410, shared spy, KG-only survivor, long offline gap both variants);
   - `FakeGraphMailbox` photo and `childFolders` routes;
   - hash-exclusion test proving an engine run never attempts an upload after `setPhoto`;
   - the survivorship fill-only test.
-- [ ] Story file `54-3-…md` + `sprint-status.yaml` -- `review` → `done` together.
+- [x] Story file `54-3-…md` + `sprint-status.yaml` -- `review` → `done` together.
 
 **Acceptance Criteria:**
 
@@ -172,6 +172,13 @@ The work:
 - Given a connected account with photos, when two consecutive syncs run with no Outlook changes, then the second run makes zero photo requests and applies zero changes.
 
 ## Implementation Notes
+
+- **Host surface.** `PluginContactSyncAccess` gained `liveRecordCount`, `listPhotoPending`, `setPhoto`, `getHealth`, plus `notifyPhotosStored(source, count)` — the one-shot `kg:change` after a photo pass that stored something (it reuses the wiring's existing `onContactsChanged` broadcast, so the graph-change ratchet is unchanged).
+- **Empty-listing guard.** Thrown by the connector at the end of a full pass (`OutlookEmptyListingError`, `code: OUTLOOK_EMPTY_LISTING`); the engine drains all events before writing, so nothing is written and the cursor is kept. The runner forwards the code and the card shows `integrations.outlook.sync.emptyListing`.
+- **Nested folders.** Discovery lists the child folders of every planned folder, the default included, breadth-first. With the default folder known, that tree is the whole mailbox, so a known folder missing from it re-walks the account (`folder-removed`). A `childFolders` 404/410 on an incremental pass re-walks; on a full pass a non-default folder confirmed gone is dropped.
+- **Photo pass.** `OutlookPhotoFetcher` stops on throttling (`GraphThrottledError`, or a 429/503 the client's retries could not clear) and on any non-Graph error (no token, account changed); other Graph errors are left pending. A >4 MB photo is rejected (left pending).
+- **Survivorship.** `avatar_url` from connector `outlook` is fill-only (`FILL_ONLY_FIELDS`); `photo_change_key` is never projected into the golden view.
+- **Health.** Readout combines host counters with the cursor's folder count and the `lastResyncAt` / `lastResyncReason` / `lastResyncSource` plugin settings (a resync recorded for another account is ignored).
 
 ## Spec Change Log
 

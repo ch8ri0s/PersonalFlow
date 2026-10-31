@@ -903,9 +903,9 @@ export const linkedinClient = createIPCClient<LinkedInOperations>(
 );
 
 /**
- * Outlook contact-sync client (Story 54.2) — `outlook:sync` and
- * `outlook:getSyncStatus`. Both take an empty payload; snake_case responses
- * arrive camelCase.
+ * Outlook contact-sync client (Story 54.2) — `outlook:sync`,
+ * `outlook:getSyncStatus` and (Story 54.3) `outlook:getSyncHealth`. All take
+ * an empty payload; snake_case responses arrive camelCase.
  */
 export const outlookClient = createIPCClient<OutlookOperations>('outlook', {
   ...integrationConfig,

@@ -215,13 +215,14 @@ beforeEach(() => {
 const OUTLOOK_CHANNELS = [
   'outlook:disconnect',
   'outlook:getStatus',
+  'outlook:getSyncHealth',
   'outlook:getSyncStatus',
   'outlook:startOAuth',
   'outlook:sync',
 ];
 
 describe('OutlookPlugin.onLoad', () => {
-  it('registers the connector and the five outlook channels', async () => {
+  it('registers the connector and the six outlook channels', async () => {
     const m = createMockElectronContext();
     const plugin = new OutlookPlugin();
 
@@ -412,7 +413,22 @@ describe('OutlookPlugin — contact sync (Story 54.2)', () => {
       }
     );
     const lastCompletedAt = vi.fn(() => '2026-10-09T08:00:00.000Z');
-    const m = connectedContext({ runSync, lastCompletedAt } as never);
+    const getHealth = vi.fn(() => ({
+      last_completed_at: '2026-10-09T08:00:00.000Z',
+      cursor: null,
+      open_conflicts: 1,
+      quarantined: 0,
+      photos_pending: 4,
+    }));
+    const m = connectedContext({
+      runSync,
+      lastCompletedAt,
+      liveRecordCount: vi.fn(() => 0),
+      listPhotoPending: vi.fn(() => []),
+      setPhoto: vi.fn(() => false),
+      notifyPhotosStored: vi.fn(),
+      getHealth,
+    } as never);
     await new OutlookPlugin().onLoad(m.ctx);
 
     const result = await invokeChannel(m, 'outlook:sync');
@@ -436,6 +452,18 @@ describe('OutlookPlugin — contact sync (Story 54.2)', () => {
       in_progress: false,
     });
     expect(lastCompletedAt).toHaveBeenCalledWith('outlook:graph-user-1');
+    // Story 54.3 — the health readout reaches the host through the plugin.
+    expect((await invokeChannel(m, 'outlook:getSyncHealth')).data).toEqual({
+      last_completed_at: '2026-10-09T08:00:00.000Z',
+      has_cursor: false,
+      folders_with_delta_link: 0,
+      open_conflicts: 1,
+      quarantined: 0,
+      photos_pending: 4,
+      last_resync_at: null,
+      last_resync_reason: null,
+    });
+    expect(getHealth).toHaveBeenCalledWith('outlook:graph-user-1');
   });
 
   it('reports sync unavailable without a host contactSync', async () => {

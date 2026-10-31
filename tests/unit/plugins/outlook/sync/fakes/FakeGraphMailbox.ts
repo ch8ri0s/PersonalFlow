@@ -17,6 +17,13 @@
  *  - a fresh delta enumerates the folder, a resumed one returns the latest
  *    state of every item changed since the link; responses are paged
  *    through `@odata.nextLink`, the last page carries the `@odata.deltaLink`;
+ *  - nested folders (Story 54.3): `addFolder(id, parentId)` nests a folder;
+ *    `contactFolders/delta` lists only the folders directly inside the
+ *    default one, and `/me/contactFolders/{id}/childFolders` lists one
+ *    folder's direct children (paged). Removing a folder removes its whole
+ *    subtree;
+ *  - photos (Story 54.3): `setPhoto(name, bytes)` serves
+ *    `/me/contacts/{id}/photo/$value` as binary; no photo answers 404;
  *  - `expire()` turns a stored link into `410 syncStateNotFound`, a removed
  *    folder answers 404, `dropDeltaLinkNext()` ends one delta response
  *    without its deltaLink, and failures (HTTP statuses, network loss) can be
@@ -64,6 +71,8 @@ interface LogEntry {
 }
 
 interface FolderState {
+  /** Parent folder id (the default folder for a top-level folder). */
+  parent: string | null;
   members: Set<string>;
   log: LogEntry[];
   epoch: number;
@@ -163,7 +172,10 @@ export class FakeGraphMailbox {
   readonly defaultFolderId = FAKE_DEFAULT_FOLDER_ID;
 
   private readonly folders = new Map<string, FolderState>([
-    [FAKE_DEFAULT_FOLDER_ID, { members: new Set(), log: [], epoch: 0 }],
+    [
+      FAKE_DEFAULT_FOLDER_ID,
+      { parent: null, members: new Set(), log: [], epoch: 0 },
+    ],
   ]);
   private readonly contacts = new Map<string, ContactState>();
   private readonly removedFolders = new Set<string>();
@@ -183,26 +195,59 @@ export class FakeGraphMailbox {
     remaining: number;
   }> = [];
   private offline = false;
+  private readonly photos = new Map<string, Uint8Array>();
   private readonly storedPages = new Map<string, PageBody>();
   private pageSeq = 0;
 
   // --- scripting -----------------------------------------------------------
 
-  /** A folder inside the default Contacts folder. */
-  addFolder(id: string): this {
-    this.folders.set(id, { members: new Set(), log: [], epoch: 0 });
+  /**
+   * A folder inside the default Contacts folder, or nested inside `parentId`
+   * (only top-level folders appear in `contactFolders/delta`).
+   */
+  addFolder(id: string, parentId: string = FAKE_DEFAULT_FOLDER_ID): this {
+    this.folder(parentId);
+    this.folders.set(id, {
+      parent: parentId,
+      members: new Set(),
+      log: [],
+      epoch: 0,
+    });
     this.removedFolders.delete(id);
-    this.folderLog.push({ id, removed: false });
+    if (parentId === FAKE_DEFAULT_FOLDER_ID) {
+      this.folderLog.push({ id, removed: false });
+    }
     return this;
   }
 
-  /** Delete a folder; its contacts go with it. */
+  /** Delete a folder and its subtree; their contacts go with them. */
   removeFolder(id: string): this {
-    for (const name of this.folder(id).members) this.contacts.delete(name);
+    const state = this.folder(id);
+    for (const [childId, child] of [...this.folders]) {
+      if (child.parent === id) this.removeFolder(childId);
+    }
+    for (const name of state.members) {
+      this.contacts.delete(name);
+      this.photos.delete(name);
+    }
     this.folders.delete(id);
     this.removedFolders.add(id);
-    this.folderLog.push({ id, removed: true });
+    if (state.parent === FAKE_DEFAULT_FOLDER_ID) {
+      this.folderLog.push({ id, removed: true });
+    }
     return this;
+  }
+
+  /** Give a contact a photo (null removes it). Does not bump its changeKey. */
+  setPhoto(name: string, bytes: Uint8Array | null): this {
+    if (bytes) this.photos.set(name, bytes);
+    else this.photos.delete(name);
+    return this;
+  }
+
+  /** Photo requests made so far. */
+  photoRequests(): string[] {
+    return this.requests.filter((path) => path.endsWith('/photo/$value'));
   }
 
   /** Create or update a contact; every call bumps its changeKey. */
@@ -418,6 +463,21 @@ export class FakeGraphMailbox {
     if (path === OUTLOOK_DEFAULT_FOLDER_PROBE_PATH) {
       return jsonResponse(200, { value: this.defaultFolderProbe() });
     }
+    const photoMatch = /^\/me\/contacts\/([^/?]+)\/photo\/\$value$/.exec(path);
+    if (photoMatch) {
+      return this.getPhoto(decodeURIComponent(photoMatch[1]), immutable);
+    }
+    const childMatch =
+      /^\/me\/contactFolders\/([^/?]+)\/childFolders(\?.*)?$/.exec(path);
+    if (childMatch) {
+      if (childMatch[2] !== '?$select=id,parentFolderId') {
+        throw new FakeHttpError(400, 'UnexpectedSelect');
+      }
+      return jsonResponse(
+        200,
+        this.paginate(this.childFolders(decodeURIComponent(childMatch[1])))
+      );
+    }
     const folderMatch = /^\/me\/contactFolders\/([^/?]+)(\?.*)?$/.exec(path);
     if (folderMatch && folderMatch[1] !== 'delta') {
       return this.getFolder(
@@ -471,6 +531,29 @@ export class FakeGraphMailbox {
     return jsonResponse(200, { id });
   }
 
+  private childFolders(parentId: string): Routed {
+    this.liveFolder(parentId);
+    const entries = [...this.folders]
+      .filter(([, folder]) => folder.parent === parentId)
+      .map(([id]) => ({ id, parentFolderId: parentId }));
+    return { target: `children:${parentId}`, entries, deltaLink: '' };
+  }
+
+  private getPhoto(id: string, immutable: boolean): Response {
+    const contact = [...this.contacts.values()].find((candidate) =>
+      immutable ? candidate.name === id : candidate.restId === id
+    );
+    const bytes = contact ? this.photos.get(contact.name) : undefined;
+    if (!contact || !bytes) throw new FakeHttpError(404, 'ErrorItemNotFound');
+    return new Response(bytes, {
+      status: 200,
+      headers: {
+        'content-type': 'image/jpeg',
+        'content-length': String(bytes.byteLength),
+      },
+    });
+  }
+
   private getContact(id: string, query: string, immutable: boolean): Response {
     if (query !== SELECT_SUFFIX) {
       throw new FakeHttpError(400, 'UnexpectedSelect');
@@ -500,7 +583,7 @@ export class FakeGraphMailbox {
     if (chunks.length === 0) chunks.push([]);
     this.pageSeq += 1;
     const pages: PageBody[] = chunks.map((value) => ({ value }));
-    if (!this.dropDeltaLinkTargets.delete(target)) {
+    if (deltaLink && !this.dropDeltaLinkTargets.delete(target)) {
       pages[pages.length - 1]['@odata.deltaLink'] = deltaLink;
     }
     pages.forEach((page, index) => {
@@ -514,9 +597,9 @@ export class FakeGraphMailbox {
   }
 
   private foldersFull(): Routed {
-    const entries = [...this.folders.keys()]
-      .filter((id) => id !== FAKE_DEFAULT_FOLDER_ID)
-      .map((id) => ({
+    const entries = [...this.folders]
+      .filter(([, folder]) => folder.parent === FAKE_DEFAULT_FOLDER_ID)
+      .map(([id]) => ({
         id,
         displayName: id,
         parentFolderId: FAKE_DEFAULT_FOLDER_ID,

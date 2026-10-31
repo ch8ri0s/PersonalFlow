@@ -2,7 +2,8 @@
 title: 'Story 54.3 — Outlook resync-first hardening, nested folders, contact photos and sync health'
 type: 'feature'
 created: '2026-10-14'
-status: 'ready-for-dev'
+status: 'in-progress'
+baseline_commit: '274e1ee01579e9561b2b3b294f52e3b1909554db'
 route: 'dispatch'
 review_loop_iteration: 0
 context:

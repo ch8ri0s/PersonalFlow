@@ -39,6 +39,16 @@ import {
 import type { InteractionRecorderLike } from '../../repositories/ContactInteractionRepository.types';
 import { logger } from '../../utils/logger';
 
+function requireWrite<T>(
+  result: { success: boolean; data?: T; error?: string },
+  message: string
+): T {
+  if (!result.success || result.data === undefined || result.data === null) {
+    throw new Error(result.error || message);
+  }
+  return result.data;
+}
+
 // ---------------------------------------------------------------------------
 // Public types
 // ---------------------------------------------------------------------------
@@ -123,9 +133,19 @@ export class CalendarSyncService {
       isFullResync: pullResult.isFullResync === true,
     };
 
-    for (const event of pullResult.events) {
-      outcome.synced += 1;
-      await this.processEvent(event, accountId, outcome);
+    try {
+      for (const event of pullResult.events) {
+        outcome.synced += 1;
+        await this.processEvent(event, accountId, outcome);
+      }
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      await syncStateStore.recordFailure(
+        accountId,
+        calendarExternalId,
+        message
+      );
+      throw err;
     }
 
     await syncStateStore.saveCursor(
@@ -154,7 +174,10 @@ export class CalendarSyncService {
     // Cancellation: soft-delete if we know about it; silently skip otherwise.
     if (event.isCancelled === true) {
       if (existing) {
-        await this.deps.entityService.deleteEntity(existing.id);
+        requireWrite(
+          await this.deps.entityService.deleteEntity(existing.id),
+          `Failed to cancel Meeting for event ${event.externalId}`
+        );
         outcome.cancelled += 1;
       }
       return;
@@ -183,27 +206,30 @@ export class CalendarSyncService {
       ambiguousAttendees: linkResult.ambiguous,
     };
 
-    // Upsert the Meeting.
+    // Upsert the Meeting. A failed write must throw so syncCalendar does
+    // not persist nextCursor — Google/Graph will not redeliver this page.
     let meetingId: string;
     if (existing) {
-      await this.deps.entityService.updateEntity(existing.id, {
-        name: meetingInput.name,
-        properties,
-      });
+      requireWrite(
+        await this.deps.entityService.updateEntity(existing.id, {
+          name: meetingInput.name,
+          properties,
+        }),
+        `Failed to update Meeting for event ${event.externalId}`
+      );
       meetingId = existing.id;
       outcome.updated += 1;
     } else {
-      const created = await this.deps.entityService.createEntity('Meeting', {
-        name: meetingInput.name,
-        properties,
-        source: meetingInput.source,
-        source_metadata: meetingInput.sourceMetadata,
-      });
-      if (!created.success || !created.data) {
-        // Skip this event — the caller will see it missing on the next pass.
-        return;
-      }
-      meetingId = created.data.id;
+      const created = requireWrite(
+        await this.deps.entityService.createEntity('Meeting', {
+          name: meetingInput.name,
+          properties,
+          source: meetingInput.source,
+          source_metadata: meetingInput.sourceMetadata,
+        }),
+        `Failed to create Meeting for event ${event.externalId}`
+      );
+      meetingId = created.id;
       outcome.created += 1;
     }
 
@@ -293,8 +319,12 @@ export class CalendarSyncService {
       },
       { limit: 1 }
     );
-    if (!result.success || !result.data) return null;
-    const entities = result.data.entities ?? [];
+    if (!result.success) {
+      throw new Error(
+        result.error || `Failed to look up Meeting for event ${externalId}`
+      );
+    }
+    const entities = result.data?.entities ?? [];
     return entities.length > 0 ? { id: entities[0].id } : null;
   }
 

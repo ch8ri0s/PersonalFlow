@@ -49,6 +49,72 @@ export interface DuplicateCheckOptions extends EntityCreateOptions {
   maxDuplicates?: number;
 }
 
+interface ResolvedEntityWrite {
+  validationData: EntityCreateData;
+  name: string;
+  properties: Record<string, unknown>;
+  options?: EntityCreateOptions;
+}
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/**
+ * CalendarSyncService writes `{ name, properties: MeetingProperties, source }`.
+ * `startAt` / `externalId` are the camelCase keys that distinguish that shape
+ * from a legacy flat `{ title, start_time }` Meeting create.
+ */
+function isCalendarMeetingWrite(
+  type: EntityType,
+  data: EntityCreateData
+): boolean {
+  if (
+    type !== 'Meeting' ||
+    !isPlainObject(data) ||
+    !isPlainObject(data.properties)
+  ) {
+    return false;
+  }
+  const props = data.properties;
+  return (
+    typeof props.startAt === 'string' || typeof props.externalId === 'string'
+  );
+}
+
+/** All-day calendar events store `YYYY-MM-DD`; Meeting validation wants ISO datetime. */
+function toValidationDateTime(value: unknown): unknown {
+  if (typeof value !== 'string') return value;
+  return /^\d{4}-\d{2}-\d{2}$/.test(value) ? `${value}T00:00:00Z` : value;
+}
+
+function resolveCalendarMeetingWrite(
+  data: EntityCreateData,
+  options?: EntityCreateOptions
+): ResolvedEntityWrite {
+  const properties = data.properties as Record<string, unknown>;
+  const name =
+    typeof data.name === 'string' && data.name.trim().length > 0
+      ? data.name
+      : String(properties.title ?? '');
+  return {
+    validationData: {
+      title: name,
+      start_time: toValidationDateTime(
+        properties.startAt ?? properties.start_time
+      ),
+    },
+    name,
+    properties,
+    options: {
+      ...options,
+      source:
+        options?.source ??
+        (typeof data.source === 'string' ? data.source : undefined),
+    },
+  };
+}
+
 export class EntityCreateService extends BaseServiceDB {
   private duplicateSearchService?: DuplicateSearchService;
 
@@ -82,20 +148,24 @@ export class EntityCreateService extends BaseServiceDB {
   ): Promise<ServiceResult<Entity>> {
     return safeExecute(
       async () => {
-        // Validate and sanitize
+        const write = this.resolveCreateWrite(type, data, options);
         const validationResult =
-          await this.validationService.validateEntityData(type, data);
+          await this.validationService.validateEntityData(
+            type,
+            write.validationData
+          );
         if (!validationResult.success || !validationResult.data?.valid) {
           throw new Error(
             validationResult.data?.errors.join(', ') || 'Validation failed'
           );
         }
 
-        const sanitized = this.validationService.sanitizeEntityData(data);
-        const name = this.validationService.extractEntityName(type, sanitized);
-
-        // Build and insert entity
-        const entity = this.buildEntity(type, name, sanitized, options);
+        const entity = this.buildEntity(
+          type,
+          write.name,
+          write.properties,
+          write.options
+        );
         this.insertEntity(entity);
         this.cacheEntity(entity);
 
@@ -106,6 +176,31 @@ export class EntityCreateService extends BaseServiceDB {
         operation: 'create',
       }
     );
+  }
+
+  /**
+   * Calendar sync calls `createEntity('Meeting', { name, properties, source })`
+   * with camelCase MeetingProperties. The default path treats that whole bag
+   * as flat fields, so validation looks for `title`/`start_time` (always
+   * missing) and sanitize snake-cases/nests the keys findExistingMeeting
+   * and the timeline read. Unwrap that shape here; leave every other write
+   * on the sanitize + extractEntityName path.
+   */
+  private resolveCreateWrite(
+    type: EntityType,
+    data: EntityCreateData,
+    options?: EntityCreateOptions
+  ): ResolvedEntityWrite {
+    if (isCalendarMeetingWrite(type, data)) {
+      return resolveCalendarMeetingWrite(data, options);
+    }
+    const sanitized = this.validationService.sanitizeEntityData(data);
+    return {
+      validationData: data,
+      name: this.validationService.extractEntityName(type, sanitized),
+      properties: sanitized,
+      options,
+    };
   }
 
   /**

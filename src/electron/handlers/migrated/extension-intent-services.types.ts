@@ -24,9 +24,9 @@ export interface ExtensionIntentHandlerServices {
    *
    * Typed as `any | null` (matching the legacy `Services` field) because the
    * facade's `createEntity` is an overload set whose first signature narrows
-   * `type` to `EntityType`; the structural narrow interface accepts the
-   * `(string, Record<string, unknown>)` overload, and `any` avoids forcing
-   * every mock in the tree to satisfy the full facade.
+   * `type` to `EntityType`. The service now uses the options-form overload
+   * (`{ type, data, source }`) so provenance and fields land on the row, and
+   * `any` avoids forcing every mock in the tree to satisfy the full facade.
    */
   kgEntityService: any;
   /** SearchService facade — `search_network` and the same-URL duplicate guard. */

@@ -16,6 +16,8 @@ import type { ExtensionIntentServiceDeps } from '../../../../../src/services/kg/
 import {
   parseUrlContact,
   parseVCard,
+  toContactCreateData,
+  toNoteCreateData,
 } from '../../../../../src/services/kg/extensions/extensionPayloadParsers';
 
 vi.mock('../../../../../src/utils/logger', () => ({
@@ -89,14 +91,20 @@ describe('ExtensionIntentService', () => {
         is_new: true,
       });
 
-      const [type, data] = entityService.createEntity.mock.calls[0];
-      expect(type).toBe('Contact');
-      expect(data.name).toBe('Ada Lovelace');
-      expect(data.source).toBe(EXTENSION_SOURCE);
-      expect(data.properties.linkedin_url).toBe(
-        'https://www.linkedin.com/in/ada-lovelace'
-      );
-      expect(data.properties.headline).toBe('Mathematician');
+      expect(entityService.createEntity).toHaveBeenCalledWith({
+        type: 'Contact',
+        data: expect.objectContaining({
+          full_name: 'Ada Lovelace',
+          first_name: 'Ada',
+          last_name: 'Lovelace',
+          linkedin_url: 'https://www.linkedin.com/in/ada-lovelace',
+          headline: 'Mathematician',
+        }),
+        source: EXTENSION_SOURCE,
+      });
+      const createArg = entityService.createEntity.mock.calls[0][0];
+      expect(createArg.properties).toBeUndefined();
+      expect(createArg.data.properties).toBeUndefined();
     });
 
     it('returns the existing contact instead of duplicating a re-shared URL', async () => {
@@ -143,15 +151,21 @@ describe('ExtensionIntentService', () => {
       });
 
       expect(result.success).toBe(true);
-      const [, data] = entityService.createEntity.mock.calls[0];
-      expect(data.name).toBe('Grace Hopper');
-      expect(data.properties).toMatchObject({
-        company: 'US Navy',
-        headline: 'Rear Admiral',
-        email: 'grace@navy.example',
-        first_name: 'Grace',
-        last_name: 'Hopper',
+      expect(entityService.createEntity).toHaveBeenCalledWith({
+        type: 'Contact',
+        data: expect.objectContaining({
+          full_name: 'Grace Hopper',
+          company: 'US Navy',
+          headline: 'Rear Admiral',
+          email: 'grace@navy.example',
+          first_name: 'Grace',
+          last_name: 'Hopper',
+        }),
+        source: EXTENSION_SOURCE,
       });
+      expect(
+        entityService.createEntity.mock.calls[0][0].data.properties
+      ).toBeUndefined();
     });
 
     it('rejects an unusable url without calling the entity service', async () => {
@@ -401,15 +415,18 @@ describe('ExtensionIntentService', () => {
         },
       });
 
-      expect(entityService.createEntity).toHaveBeenCalledWith(
-        'Note',
-        expect.objectContaining({
-          properties: expect.objectContaining({
-            content: 'Met Ada at the Analytical Engine meetup',
-            source_app: 'com.apple.Notes',
-          }),
-        })
-      );
+      expect(entityService.createEntity).toHaveBeenCalledWith({
+        type: 'Note',
+        data: expect.objectContaining({
+          content: 'Met Ada at the Analytical Engine meetup',
+          title: 'Met Ada at the Analytical Engine meetup',
+          source_app: 'com.apple.Notes',
+        }),
+        source: EXTENSION_SOURCE,
+      });
+      expect(
+        entityService.createEntity.mock.calls[0][0].data.properties
+      ).toBeUndefined();
       expect(result.data).toMatchObject({ status: 'added', note_id: 'note-1' });
     });
 
@@ -523,5 +540,44 @@ describe('payload parsers', () => {
     } as any);
 
     expect(summary.name).toBe('Unknown');
+  });
+
+  it('toContactCreateData flattens into the EntityCreateService data bag', () => {
+    const parsed = parseUrlContact('https://www.linkedin.com/in/ada-lovelace', {
+      title: 'Ada Lovelace',
+      description: 'Mathematician',
+    });
+    expect(parsed).not.toBeNull();
+    const data = toContactCreateData(parsed!);
+
+    expect(data.full_name).toBe('Ada Lovelace');
+    expect(data.first_name).toBe('Ada');
+    expect(data.last_name).toBe('Lovelace');
+    expect(data.linkedin_url).toBe('https://www.linkedin.com/in/ada-lovelace');
+    expect(data.headline).toBe('Mathematician');
+    expect(data.properties).toBeUndefined();
+  });
+
+  it('toContactCreateData keeps vCard structured names over inferred ones', () => {
+    const parsed = parseVCard(
+      'BEGIN:VCARD\nN:Hopper;Grace;;;\nFN:Rear Admiral Grace Hopper\nEND:VCARD'
+    );
+    const data = toContactCreateData(parsed!);
+
+    expect(data.full_name).toBe('Rear Admiral Grace Hopper');
+    expect(data.first_name).toBe('Grace');
+    expect(data.last_name).toBe('Hopper');
+  });
+
+  it('toNoteCreateData puts content and title on the data bag, not nested', () => {
+    const data = toNoteCreateData({
+      text: 'Met Ada at the Analytical Engine meetup',
+      source_app: 'com.apple.Notes',
+    });
+
+    expect(data.content).toBe('Met Ada at the Analytical Engine meetup');
+    expect(data.title).toBe('Met Ada at the Analytical Engine meetup');
+    expect(data.source_app).toBe('com.apple.Notes');
+    expect(data.properties).toBeUndefined();
   });
 });

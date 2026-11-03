@@ -21,10 +21,16 @@ import type { Entity, EntityType } from '../../../types/kg/entity.types';
 
 /** Subset of the EntityService facade this service needs. */
 export interface ExtensionIntentEntityService {
-  createEntity(
-    type: string,
-    data: Record<string, unknown>
-  ): Promise<ServiceResult<Entity>>;
+  /**
+   * Options-form create. The two-arg `createEntity(type, data)` overload
+   * treats the whole object as the property bag, so `source` and a nested
+   * `properties` key would be persisted inside JSON instead of on the row.
+   */
+  createEntity(options: {
+    type: string;
+    data: Record<string, unknown>;
+    source?: string;
+  }): Promise<ServiceResult<Entity>>;
   getEntity(id: string): Promise<ServiceResult<Entity | null>>;
   queryEntities(
     filters: { type?: EntityType | EntityType[]; is_current?: boolean },

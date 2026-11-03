@@ -33,6 +33,8 @@ import type {
 import {
   parseUrlContact,
   parseVCard,
+  toContactCreateData,
+  toNoteCreateData,
   type ParsedContactPayload,
 } from './extensionPayloadParsers';
 
@@ -142,9 +144,9 @@ export class ExtensionIntentService {
       };
     }
 
-    const result = await entityService.createEntity('Contact', {
-      name: parsed.name,
-      properties: parsed.properties,
+    const result = await entityService.createEntity({
+      type: 'Contact',
+      data: toContactCreateData(parsed),
       source: EXTENSION_SOURCE,
     });
 
@@ -371,14 +373,13 @@ export class ExtensionIntentService {
 
     // Shared text has no contact to attach to yet, so it lands as a Note the
     // user can triage in-app — never as a silent contact guess.
-    const result = await entityService.createEntity('Note', {
-      name: text.slice(0, 80),
-      properties: {
-        content: text,
-        source_app: payload.source_app ?? null,
-        selection_context: payload.selection_context ?? null,
-        captured_at: new Date().toISOString(),
-      },
+    const result = await entityService.createEntity({
+      type: 'Note',
+      data: toNoteCreateData({
+        text,
+        source_app: payload.source_app,
+        selection_context: payload.selection_context,
+      }),
       source: EXTENSION_SOURCE,
     });
 

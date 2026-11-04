@@ -12,6 +12,16 @@
 import { ValidationError } from '../../../../utils/errors';
 import type { BulkImportItem } from '../helpers/types';
 
+function hasContactIdentity(data: Record<string, unknown>): boolean {
+  return Boolean(
+    data.first_name ||
+      data.last_name ||
+      data.email ||
+      data.firstName ||
+      data.lastName
+  );
+}
+
 export interface ImportDataValidation {
   valid: boolean;
   errors: string[];
@@ -40,7 +50,7 @@ export function validateItem(item: BulkImportItem, globalIndex: number): void {
   }
 
   if (item.entity_type === 'Contact') {
-    if (!item.data.first_name && !item.data.last_name && !item.data.email) {
+    if (!hasContactIdentity(item.data)) {
       throw new ValidationError(
         'Contact must have at least first_name, last_name, or email',
         {
@@ -89,7 +99,7 @@ function validateImportDataItem(
 
   switch (item.entity_type) {
     case 'Contact':
-      if (!item.data.first_name && !item.data.last_name && !item.data.email) {
+      if (!hasContactIdentity(item.data)) {
         warnings.push(
           `Item ${index}: Contact should have at least first_name, last_name, or email`
         );

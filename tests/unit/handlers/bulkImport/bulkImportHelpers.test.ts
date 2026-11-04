@@ -305,6 +305,27 @@ describe('bulkImportHelpers', () => {
       expect(result).toEqual([{ first_name: 'John', last_name: 'Doe' }]);
     });
 
+    it('converts UI camelCase PersonalFlowField values to KG snake_case keys', () => {
+      const rows = [
+        {
+          'First Name': 'Jane',
+          'Last Name': 'Doe',
+          Title: 'Engineer',
+        },
+      ];
+      const mappings = [
+        { csv_column_name: 'First Name', mapped_to_field: 'firstName' },
+        { csv_column_name: 'Last Name', mapped_to_field: 'lastName' },
+        { csv_column_name: 'Title', mapped_to_field: 'jobTitle' },
+      ];
+
+      const result = applyColumnMappings(rows, mappings);
+
+      expect(result).toEqual([
+        { first_name: 'Jane', last_name: 'Doe', job_title: 'Engineer' },
+      ]);
+    });
+
     it('drops a row whose only present columns are unmapped (no mapped_to_field)', () => {
       const rows = [{ ignored_col: 'value' }];
       const mappings = [{ csv_column_name: 'ignored_col' }]; // no mapped_to_field

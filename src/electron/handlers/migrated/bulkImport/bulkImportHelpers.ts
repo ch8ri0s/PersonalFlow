@@ -21,6 +21,7 @@
 import * as fsSync from 'node:fs';
 import * as path from 'node:path';
 import { app } from 'electron';
+import { toKgImportField } from '../../../../types/bulkImport';
 import type { BulkImportHandlerServices } from '../bulk-import-services.types';
 
 /**
@@ -122,7 +123,8 @@ export function applyColumnMappings(
 
     for (const mapping of mappings) {
       if (mapping.mapped_to_field && row[mapping.csv_column_name]) {
-        contactData[mapping.mapped_to_field] = row[mapping.csv_column_name];
+        contactData[toKgImportField(mapping.mapped_to_field)] =
+          row[mapping.csv_column_name];
         hasData = true;
       }
     }

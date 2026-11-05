@@ -201,6 +201,47 @@ describe('withAfterCommitDelivery + TransactionManager (Story 80.1)', () => {
     expect(recording.changes).toEqual([contactUpdated('attempt-2')]);
   });
 
+  it('AC-014: a failed COMMIT discards that attempt before retrying', async () => {
+    vi.useFakeTimers();
+    db.commit.mockImplementationOnce(() => {
+      db.log.push('COMMIT');
+      throw { code: 'SQLITE_BUSY', message: 'commit is busy' };
+    });
+    let attempt = 0;
+
+    const run = tm.withTransaction(async () => {
+      attempt += 1;
+      port.emit(contactUpdated(`attempt-${attempt}`));
+      return attempt;
+    });
+    await vi.runAllTimersAsync();
+
+    await expect(run).resolves.toBe(2);
+    expect(db.log).toEqual(['BEGIN', 'COMMIT', 'ROLLBACK', 'BEGIN', 'COMMIT']);
+    expect(recording.changes).toEqual([contactUpdated('attempt-2')]);
+  });
+
+  it('AC-014: a failed synchronous COMMIT discards that attempt before retrying', () => {
+    db.withTransaction.mockImplementationOnce(<T>(fn: () => T): T => {
+      db.log.push('BEGIN');
+      fn();
+      db.log.push('COMMIT');
+      db.log.push('ROLLBACK');
+      throw { code: 'SQLITE_BUSY', message: 'commit is busy' };
+    });
+    let attempt = 0;
+
+    const result = tm.withTransactionSync(() => {
+      attempt += 1;
+      port.emit(contactUpdated(`attempt-${attempt}`));
+      return attempt;
+    });
+
+    expect(result).toBe(2);
+    expect(db.log).toEqual(['BEGIN', 'COMMIT', 'ROLLBACK', 'BEGIN', 'COMMIT']);
+    expect(recording.changes).toEqual([contactUpdated('attempt-2')]);
+  });
+
   it('AC-003/AC-004: withTransactionSync delivers after commit and drops on rollback', () => {
     const value = tm.withTransactionSync(() => {
       port.emit(contactUpdated('sync-1'));

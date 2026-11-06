@@ -309,6 +309,18 @@ describe('useGapReview — recompute (AC7, AC8)', () => {
     expect(result.current.announcement).toBeNull();
   });
 
+  it('cancels a queued recompute when the view unmounts', async () => {
+    mockGapReview.mockResolvedValueOnce(page([item('a', ['missing_email'])]));
+    const { result, unmount } = await loaded();
+    mockGapReview.mockClear();
+
+    act(() => result.current.requestRecompute('a', 'dismiss'));
+    unmount();
+    await settle();
+
+    expect(mockGapReview).not.toHaveBeenCalled();
+  });
+
   it('ignores kg:change for contacts not on the page', async () => {
     mockGapReview.mockResolvedValueOnce(page([item('a', ['missing_email'])]));
     await loaded();

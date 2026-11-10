@@ -430,11 +430,21 @@ jobs:
   # self-hosted runner: they run on hosted ubuntu-latest, which bills 1x
   # where hosted macOS bills 10x. Nothing here is platform-specific
   # (build:electron + the bundle checks).
+  #
+  # PF_E2E_RUNS_ON (repository variable, optional) moves same-repo PR runs of
+  # build + E2E off macOS, e.g. to "ubuntu-latest" (1x billing, xvfb-ready).
+  # It applies to pull_request events only: a release and a manual dispatch
+  # keep PF_MACOS_RUNS_ON, so a release is still gated by a macOS E2E pass.
+  # build, e2e-shards and e2e-extension must share one runs-on expression:
+  # the shards reuse this job's bundle, which holds OS-specific natives.
+  #
+  # Also runs whenever E2E runs (not only on should_build): it produces the
+  # Electron bundle the E2E shards download instead of each rebuilding it.
   build:
     name: Build
-    runs-on: ${{ github.event.pull_request.head.repo.fork && 'ubuntu-latest' || fromJSON(vars.PF_MACOS_RUNS_ON || '["self-hosted","pf-macos"]') }}
+    runs-on: ${{ github.event.pull_request.head.repo.fork && 'ubuntu-latest' || fromJSON((github.event_name == 'pull_request' && vars.PF_E2E_RUNS_ON) || vars.PF_MACOS_RUNS_ON || '["self-hosted","pf-macos"]') }}
     needs: [preflight, quality]
-    if: always() && needs.preflight.outputs.should_build == 'true' && (needs.quality.result == 'success' || needs.quality.result == 'skipped')
+    if: always() && (needs.preflight.outputs.should_build == 'true' || needs.preflight.outputs.should_run_e2e == 'true') && (needs.quality.result == 'success' || needs.quality.result == 'skipped')
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v5
@@ -462,6 +472,21 @@ jobs:
           test -d dist-electron/preload || { echo "Preload missing"; exit 1; }
           test -d dist || { echo "Renderer missing"; exit 1; }
 
+      # The E2E shards launch exactly this bundle (dist-electron/main/index.js
+      # + the renderer in dist/, plus the electron-ABI better_sqlite3.node that
+      # copy-native-deps puts in dist-electron/). One day is enough: only
+      # this run reads it.
+      - name: Upload Electron bundle for E2E
+        if: needs.preflight.outputs.should_run_e2e == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: electron-bundle
+          path: |
+            dist/
+            dist-electron/
+          if-no-files-found: error
+          retention-days: 1
+
       - name: Verify packaged mac bundle
         if: runner.os == 'macOS'
         run: node scripts/verify-packaged-mac-app.cjs
@@ -479,9 +504,9 @@ jobs:
   # ubuntu-latest under xvfb. The steps branch on runner.os so either works.
   e2e-shards:
     name: E2E Shard
-    runs-on: ${{ github.event.pull_request.head.repo.fork && 'ubuntu-latest' || fromJSON(vars.PF_MACOS_RUNS_ON || '["self-hosted","pf-macos"]') }}
-    needs: [preflight, quality]
-    if: always() && needs.preflight.outputs.should_run_e2e == 'true' && (needs.quality.result == 'success' || needs.quality.result == 'skipped')
+    runs-on: ${{ github.event.pull_request.head.repo.fork && 'ubuntu-latest' || fromJSON((github.event_name == 'pull_request' && vars.PF_E2E_RUNS_ON) || vars.PF_MACOS_RUNS_ON || '["self-hosted","pf-macos"]') }}
+    needs: [preflight, quality, build]
+    if: always() && needs.preflight.outputs.should_run_e2e == 'true' && (needs.quality.result == 'success' || needs.quality.result == 'skipped') && needs.build.result == 'success'
     timeout-minutes: 25
     strategy:
       fail-fast: false
@@ -522,7 +547,19 @@ jobs:
       # On Linux, --with-deps apt-installs Chromium's shared libraries (which
       # Electron needs too) plus xvfb for the virtual display below.
       - run: npx --no-install playwright install ${{ runner.os == 'Linux' && '--with-deps' || '' }} chromium
-      - run: npx --no-install electron-vite build
+      # Reuse the Build job's bundle rather than running electron-vite three
+      # times (once per shard). The download is allowed to fail, because
+      # artifact storage is GitHub-hosted and can be refused separately from
+      # the runners (billing). When it fails, the shard builds the bundle itself.
+      - name: Download Electron bundle from Build
+        id: bundle
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: electron-bundle
+      - name: Build Electron bundle (fallback)
+        if: steps.bundle.outcome != 'success'
+        run: npx --no-install electron-vite build
       # Visual-regression tests (@visual tag) are excluded from CI for now
       # because the toHaveScreenshot baselines were captured on local macOS
       # and don't match GitHub's `macos-latest` runner's pixel output
@@ -566,7 +603,7 @@ jobs:
   # switch is ever needed.
   e2e-extension:
     name: E2E Extension
-    runs-on: ${{ github.event.pull_request.head.repo.fork && 'ubuntu-latest' || fromJSON(vars.PF_MACOS_RUNS_ON || '["self-hosted","pf-macos"]') }}
+    runs-on: ${{ github.event.pull_request.head.repo.fork && 'ubuntu-latest' || fromJSON((github.event_name == 'pull_request' && vars.PF_E2E_RUNS_ON) || vars.PF_MACOS_RUNS_ON || '["self-hosted","pf-macos"]') }}
     needs: [preflight, quality]
     if: always() && needs.preflight.outputs.should_run_e2e == 'true' && (needs.quality.result == 'success' || needs.quality.result == 'skipped')
     timeout-minutes: 20
@@ -630,16 +667,25 @@ jobs:
   e2e:
     name: E2E
     runs-on: ${{ fromJSON(vars.PF_LINUX_RUNS_ON || '["self-hosted","pf-linux"]') }}
-    needs: [e2e-shards, e2e-extension]
+    needs: [preflight, build, e2e-shards, e2e-extension]
     if: always()
     timeout-minutes: 2
     steps:
       - name: Verdict
         run: |
+          BUILD="${{ needs.build.result }}"
           SHARDS="${{ needs.e2e-shards.result }}"
           EXTENSION="${{ needs.e2e-extension.result }}"
+          echo "build: $BUILD"
           echo "e2e shards: $SHARDS"
           echo "e2e extension: $EXTENSION"
+          # The shards need Build's bundle, so a failed Build skips them. A
+          # skipped shard counts as a pass below, so check Build here to keep
+          # E2E from going green when nothing ran.
+          if [ "${{ needs.preflight.outputs.should_run_e2e }}" = "true" ] \
+            && { [ "$BUILD" = "failure" ] || [ "$BUILD" = "cancelled" ]; }; then
+            exit 1
+          fi
           for RESULT in "$SHARDS" "$EXTENSION"; do
             if [ "$RESULT" != "success" ] && [ "$RESULT" != "skipped" ]; then
               exit 1

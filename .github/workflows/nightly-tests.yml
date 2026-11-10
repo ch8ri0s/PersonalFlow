@@ -45,7 +45,10 @@ jobs:
     runs-on: ${{ fromJSON(vars.PF_LINUX_RUNS_ON || '["self-hosted","pf-linux"]') }}
     needs: changes
     if: needs.changes.outputs.fresh == 'true'
-    timeout-minutes: 20
+    # Unit + integration with coverage. It took 11 min on the old hosted
+    # runner, before the suite grew and before the move to 2-core hosted
+    # ubuntu, where the unit suite alone takes ~11 min.
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5

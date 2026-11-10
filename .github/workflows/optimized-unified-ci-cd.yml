@@ -228,7 +228,10 @@ jobs:
     runs-on: ${{ fromJSON(vars.PF_LINUX_RUNS_ON || '["self-hosted","pf-linux"]') }}
     needs: [preflight, quality]
     if: always() && needs.preflight.outputs.should_run_tests == 'true' && (needs.quality.result == 'success' || needs.quality.result == 'skipped')
-    timeout-minutes: 15
+    # The full unit suite takes ~11 min on a 2-core hosted ubuntu runner
+    # (PR #1003, 2026-11-10), against ~6 min on macOS. 25 keeps the limit
+    # for catching a hung run without failing a slow but healthy one.
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -266,7 +269,10 @@ jobs:
     runs-on: ${{ fromJSON(vars.PF_LINUX_RUNS_ON || '["self-hosted","pf-linux"]') }}
     needs: [preflight, quality]
     if: always() && github.event_name == 'pull_request' && needs.preflight.outputs.should_run_tests == 'true' && (needs.quality.result == 'success' || needs.quality.result == 'skipped')
-    timeout-minutes: 25
+    # The fast path takes ~2 min. The full-suite fallback runs the ~11 min
+    # unit suite under v8 coverage on a 2-core runner, which costs more than
+    # the old 25 min allowed.
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v5
         with:

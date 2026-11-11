@@ -13,8 +13,8 @@
  *   inside `[data-shell-popover]` counts as inside, so popover focus return
  *   never arms the latch. A `focusout` with no `relatedTarget` while the
  *   document has lost focus (an app switch) is not a leave.
- * - While the pointer counts as inside, a capture `pointerover` outside the
- *   rail and hot-zone reports the leave React can miss.
+ * - A capture `pointerover` reports the enter or leave React can miss: inside
+ *   the rail or hot-zone an enter, elsewhere a leave.
  */
 import { useCallback, useEffect } from 'react';
 import type React from 'react';
@@ -61,24 +61,26 @@ export const useSidebarIntents = (
   const pointerLeft = useUIStore((state) => state.pointerLeft);
   const focusEntered = useUIStore((state) => state.focusEntered);
   const focusLeft = useUIStore((state) => state.focusLeft);
-  const pointerInside = useUIStore((state) => state.pointerInside);
 
-  // React derives pointer leave from `pointerout`/`pointerover` pairs. When
-  // the element under a resting pointer is replaced (a mode switch swaps the
-  // rail content), the browser's next `pointerover` has no `relatedTarget`
-  // and React reports no leave, so the rail would stay open. While the
-  // pointer counts as inside, any `pointerover` outside the rail is a leave.
+  // React derives pointer enter / leave from `pointerout` with a
+  // `relatedTarget`. When the element the pointer leaves was replaced under
+  // it (a mode switch swaps the rail content, or the page re-renders the
+  // content), the browser sends no `pointerout` and React reports neither
+  // the leave nor the enter. The capture `pointerover` on the new target
+  // always arrives: inside the rail or hot-zone it is an enter, elsewhere a
+  // leave. Both intents are idempotent, so React's own events still agree.
   useEffect(() => {
-    if (!pointerInside) return undefined;
     const handleOver = (event: PointerEvent) => {
-      if (isInsideSidebar(rootRef.current, event.target)) return;
-      if (isInsideHotZone(event.target)) return;
-      pointerLeft();
+      const inside =
+        isInsideSidebar(rootRef.current, event.target) ||
+        isInsideHotZone(event.target);
+      if (inside) pointerEntered();
+      else pointerLeft();
     };
     globalThis.document.addEventListener('pointerover', handleOver, true);
     return () =>
       globalThis.document.removeEventListener('pointerover', handleOver, true);
-  }, [pointerInside, rootRef, pointerLeft]);
+  }, [rootRef, pointerEntered, pointerLeft]);
 
   const onFocus = useCallback(
     (event: React.FocusEvent<HTMLElement>) => {

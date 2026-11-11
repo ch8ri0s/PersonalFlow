@@ -661,6 +661,12 @@ test.describe('Graph view interactions @regression @graph', () => {
     await expect(graph.focusChip).toBeVisible({ timeout: 10_000 });
     await expect.poll(() => graph.isolateStateOf(seed.currentCo)).toBe('in');
 
+    // Closing the palette returns focus to the view-mode radio clicked above.
+    // With labels showing (pinned or hover-expanded) that focus opens the
+    // radio's description tooltip, which takes the next Escape first (Story
+    // 87.8). Keep the rail collapsed so nothing but the palette is in front.
+    await new SidebarPage(mainWindow).unpin();
+
     // Open the palette with its real shortcut (useShellShortcuts).
     const modifier = process.platform === 'darwin' ? 'Meta' : 'Control';
     await mainWindow.keyboard.press(`${modifier}+k`);

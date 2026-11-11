@@ -232,9 +232,12 @@ describe('pointer intents', () => {
     expect(useUIStore.getState().pointerInside).toBe(false);
   });
 
-  it('a pointerover outside the rail is a leave React missed (rail content replaced under the pointer)', () => {
+  it('a pointerover reports the enter and leave React missed (the element left was replaced)', () => {
     renderShell();
-    fireEvent.pointerEnter(sidebar());
+    // No pointerenter arrives (no pointerout from the replaced element); the
+    // pointerover on the rail item is the enter.
+    fireEvent.pointerOver(navLink('contacts'));
+    expect(useUIStore.getState().pointerInside).toBe(true);
     act(() => vi.advanceTimersByTime(NAV_ENTER_DELAY_MS));
     expect(railState()).toBe('hover-expanded');
 

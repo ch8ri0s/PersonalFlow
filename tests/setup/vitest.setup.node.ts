@@ -1,5 +1,12 @@
 import { vi } from 'vitest';
 
+// typescript-eslint infers "single run" mode when CI=true and then parses files
+// from disk, ignoring the text handed to ESLint#lintText. The architecture guard
+// tests lint synthetic snippets under real file paths, so in CI they receive
+// the on-disk file's AST and rules crash on out-of-range lines. Tests never
+// benefit from single-run caching, so opt out for the whole node project.
+process.env.TSESTREE_SINGLE_RUN = 'false';
+
 // ── Phase 7: better-sqlite3 Mock ──────────────────────────────────────────────
 // Only needed by node project — backend tests that use DatabaseService mock
 // IMPORTANT: vi.mock() calls must appear BEFORE importing vitest.setup.base,

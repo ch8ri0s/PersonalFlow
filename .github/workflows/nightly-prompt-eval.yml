@@ -29,7 +29,7 @@ env:
 jobs:
   prompt-eval:
     name: Ratcheted Prompt Eval (gemma-3-1b-it-ONNX q4)
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(vars.PF_LINUX_RUNS_ON || '["self-hosted","pf-linux"]') }}
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v5

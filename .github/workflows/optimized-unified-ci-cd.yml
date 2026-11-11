@@ -51,7 +51,7 @@ jobs:
   # --- Change detection ---
   preflight:
     name: Preflight
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(vars.PF_LINUX_RUNS_ON || '["self-hosted","pf-linux"]') }}
     timeout-minutes: 3
     outputs:
       should_run_tests: ${{ steps.decide.outputs.should_run_tests }}
@@ -67,6 +67,18 @@ jobs:
       - uses: actions/checkout@v5
         with:
           fetch-depth: 0
+
+      # Folded in from the former legacy-check.yml workflow, which paid a full
+      # runner + `npm ci` per PR for a script that needs neither: it is plain
+      # node + ripgrep. Non-blocking, as before. Without rg on PATH the script
+      # finds nothing and passes silently, so say so instead.
+      - name: Legacy markers scan (non-blocking)
+        run: |
+          if ! command -v rg >/dev/null; then
+            echo "::warning::ripgrep not on PATH, legacy markers scan skipped"
+          elif ! node scripts/check-legacy-markers.cjs; then
+            echo "::warning::New legacy markers found (non-blocking). Run 'npm run legacy:baseline:update' to update the baseline."
+          fi
 
       - name: Detect changes
         id: changes
@@ -155,7 +167,7 @@ jobs:
   # --- Typecheck + lint + security (Linux, cheap) ---
   quality:
     name: Quality
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(vars.PF_LINUX_RUNS_ON || '["self-hosted","pf-linux"]') }}
     needs: preflight
     if: needs.preflight.outputs.should_security_scan == 'true'
     timeout-minutes: 10
@@ -200,7 +212,7 @@ jobs:
   # divergences live in scripts/sprint-status-exceptions.json, each with a reason.
   sprint-status:
     name: Sprint-status consistency
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(vars.PF_LINUX_RUNS_ON || '["self-hosted","pf-linux"]') }}
     if: github.event_name == 'pull_request'
     timeout-minutes: 5
     steps:
@@ -213,10 +225,13 @@ jobs:
   # --- Unit tests (Linux — no macOS needed for Node.js tests) ---
   tests:
     name: Tests
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(vars.PF_LINUX_RUNS_ON || '["self-hosted","pf-linux"]') }}
     needs: [preflight, quality]
     if: always() && needs.preflight.outputs.should_run_tests == 'true' && (needs.quality.result == 'success' || needs.quality.result == 'skipped')
-    timeout-minutes: 15
+    # The full unit suite takes ~11 min on a 2-core hosted ubuntu runner
+    # (PR #1003, 2026-11-10), against ~6 min on macOS. 25 keeps the limit
+    # for catching a hung run without failing a slow but healthy one.
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -251,10 +266,13 @@ jobs:
   # outcome. SonarCloud stays on Automatic Analysis.
   coverage-gate:
     name: New-code coverage gate
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(vars.PF_LINUX_RUNS_ON || '["self-hosted","pf-linux"]') }}
     needs: [preflight, quality]
     if: always() && github.event_name == 'pull_request' && needs.preflight.outputs.should_run_tests == 'true' && (needs.quality.result == 'success' || needs.quality.result == 'skipped')
-    timeout-minutes: 25
+    # The fast path takes ~2 min. The full-suite fallback runs the ~11 min
+    # unit suite under v8 coverage on a 2-core runner, which costs more than
+    # the old 25 min allowed.
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v5
         with:
@@ -338,7 +356,7 @@ jobs:
   # were wrong?". Failures BLOCK the PR when MUTATION_ENFORCE=1.
   mutation-gate:
     name: Mutation gate
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(vars.PF_LINUX_RUNS_ON || '["self-hosted","pf-linux"]') }}
     needs: [preflight, quality]
     if: always() && github.event_name == 'pull_request' && needs.preflight.outputs.should_run_tests == 'true' && (needs.quality.result == 'success' || needs.quality.result == 'skipped')
     timeout-minutes: 30
@@ -369,7 +387,7 @@ jobs:
   # not the full-suite cost. Failures BLOCK the PR (promoted from observe).
   integration-related:
     name: Integration (related)
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(vars.PF_LINUX_RUNS_ON || '["self-hosted","pf-linux"]') }}
     needs: [preflight, quality]
     if: always() && github.event_name == 'pull_request' && needs.preflight.outputs.should_run_tests == 'true' && (needs.quality.result == 'success' || needs.quality.result == 'skipped')
     timeout-minutes: 15
@@ -413,12 +431,26 @@ jobs:
           NODE_ENV: test
           NODE_OPTIONS: '--max-old-space-size=8192'
 
-  # --- Build validation (macOS only — no Windows on push/PR) ---
+  # --- Build validation (no Windows on push/PR) ---
+  # Self-hosted macOS (PF_MACOS_RUNS_ON). Fork PRs never reach the persistent
+  # self-hosted runner: they run on hosted ubuntu-latest, which bills 1x
+  # where hosted macOS bills 10x. Nothing here is platform-specific
+  # (build:electron + the bundle checks).
+  #
+  # PF_E2E_RUNS_ON (repository variable, optional) moves same-repo PR runs of
+  # build + E2E off macOS, e.g. to "ubuntu-latest" (1x billing, xvfb-ready).
+  # It applies to pull_request events only: a release and a manual dispatch
+  # keep PF_MACOS_RUNS_ON, so a release is still gated by a macOS E2E pass.
+  # build, e2e-shards and e2e-extension must share one runs-on expression:
+  # the shards reuse this job's bundle, which holds OS-specific natives.
+  #
+  # Also runs whenever E2E runs (not only on should_build): it produces the
+  # Electron bundle the E2E shards download instead of each rebuilding it.
   build:
     name: Build
-    runs-on: macos-latest
+    runs-on: ${{ github.event.pull_request.head.repo.fork && 'ubuntu-latest' || fromJSON((github.event_name == 'pull_request' && vars.PF_E2E_RUNS_ON) || vars.PF_MACOS_RUNS_ON || '["self-hosted","pf-macos"]') }}
     needs: [preflight, quality]
-    if: always() && needs.preflight.outputs.should_build == 'true' && (needs.quality.result == 'success' || needs.quality.result == 'skipped')
+    if: always() && (needs.preflight.outputs.should_build == 'true' || needs.preflight.outputs.should_run_e2e == 'true') && (needs.quality.result == 'success' || needs.quality.result == 'skipped')
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v5
@@ -446,10 +478,26 @@ jobs:
           test -d dist-electron/preload || { echo "Preload missing"; exit 1; }
           test -d dist || { echo "Renderer missing"; exit 1; }
 
+      # The E2E shards launch exactly this bundle (dist-electron/main/index.js
+      # + the renderer in dist/, plus the electron-ABI better_sqlite3.node that
+      # copy-native-deps puts in dist-electron/). One day is enough: only
+      # this run reads it.
+      - name: Upload Electron bundle for E2E
+        if: needs.preflight.outputs.should_run_e2e == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: electron-bundle
+          path: |
+            dist/
+            dist-electron/
+          if-no-files-found: error
+          retention-days: 1
+
       - name: Verify packaged mac bundle
+        if: runner.os == 'macOS'
         run: node scripts/verify-packaged-mac-app.cjs
 
-  # --- Playwright e2e (macOS — full electron + chrome-extension projects) ---
+  # --- Playwright e2e (full electron + chrome-extension projects) ---
   # Gates PR + dev merges so test-only regressions like the mockChannel
   # function-serialization bug in onboarding-gmail-error-paths can't ship
   # silently again. Same suite as `npm run test:e2e` locally, but SHARDED:
@@ -457,11 +505,14 @@ jobs:
   # execution per machine), so the ~26min suite is split ACROSS runners
   # instead — 3 shards ≈ wall-clock ÷ 3. The `e2e` aggregator job below
   # keeps the single "E2E" status check name stable for branch protection.
+  #
+  # Same runner split as `build`: self-hosted macOS, fork PRs on hosted
+  # ubuntu-latest under xvfb. The steps branch on runner.os so either works.
   e2e-shards:
     name: E2E Shard
-    runs-on: macos-latest
-    needs: [preflight, quality]
-    if: always() && needs.preflight.outputs.should_run_e2e == 'true' && (needs.quality.result == 'success' || needs.quality.result == 'skipped')
+    runs-on: ${{ github.event.pull_request.head.repo.fork && 'ubuntu-latest' || fromJSON((github.event_name == 'pull_request' && vars.PF_E2E_RUNS_ON) || vars.PF_MACOS_RUNS_ON || '["self-hosted","pf-macos"]') }}
+    needs: [preflight, quality, build]
+    if: always() && needs.preflight.outputs.should_run_e2e == 'true' && (needs.quality.result == 'success' || needs.quality.result == 'skipped') && needs.build.result == 'success'
     timeout-minutes: 25
     strategy:
       fail-fast: false
@@ -489,18 +540,32 @@ jobs:
       - name: Cache Playwright browsers
         uses: actions/cache@v4
         with:
-          path: ~/Library/Caches/ms-playwright
+          path: ${{ runner.os == 'macOS' && '~/Library/Caches/ms-playwright' || '~/.cache/ms-playwright' }}
           key: pw-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
       # Cache the compiled native-module builds keyed on the lockfile so any
       # `native-cache-manager ensure` ABI switch is a tar-restore, never a
-      # from-source compile of better-sqlite3(-multiple-ciphers) on macOS.
+      # from-source compile of better-sqlite3(-multiple-ciphers).
       - name: Cache native module builds (.native-cache)
         uses: actions/cache@v4
         with:
           path: .native-cache
           key: ${{ runner.os }}-native-cache-${{ hashFiles('package-lock.json') }}
-      - run: npx --no-install playwright install chromium
-      - run: npx --no-install electron-vite build
+      # On Linux, --with-deps apt-installs Chromium's shared libraries (which
+      # Electron needs too) plus xvfb for the virtual display below.
+      - run: npx --no-install playwright install ${{ runner.os == 'Linux' && '--with-deps' || '' }} chromium
+      # Reuse the Build job's bundle rather than running electron-vite three
+      # times (once per shard). The download is allowed to fail, because
+      # artifact storage is GitHub-hosted and can be refused separately from
+      # the runners (billing). When it fails, the shard builds the bundle itself.
+      - name: Download Electron bundle from Build
+        id: bundle
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: electron-bundle
+      - name: Build Electron bundle (fallback)
+        if: steps.bundle.outcome != 'success'
+        run: npx --no-install electron-vite build
       # Visual-regression tests (@visual tag) are excluded from CI for now
       # because the toHaveScreenshot baselines were captured on local macOS
       # and don't match GitHub's `macos-latest` runner's pixel output
@@ -513,7 +578,10 @@ jobs:
       - name: Run e2e (electron project, shard ${{ matrix.shard }}/3)
         run: |
           node scripts/native-cache-manager.cjs ensure electron
-          npx --no-install playwright test --project=electron --grep-invert "@visual|@slow" --shard=${{ matrix.shard }}/3
+          # Electron is headed; on Linux it needs a virtual X display.
+          XVFB=""
+          [ "$RUNNER_OS" = "Linux" ] && XVFB="xvfb-run -a"
+          $XVFB npx --no-install playwright test --project=electron --grep-invert "@visual|@slow" --shard=${{ matrix.shard }}/3
         env:
           CI: true
           NODE_ENV: test
@@ -541,7 +609,7 @@ jobs:
   # switch is ever needed.
   e2e-extension:
     name: E2E Extension
-    runs-on: macos-latest
+    runs-on: ${{ github.event.pull_request.head.repo.fork && 'ubuntu-latest' || fromJSON((github.event_name == 'pull_request' && vars.PF_E2E_RUNS_ON) || vars.PF_MACOS_RUNS_ON || '["self-hosted","pf-macos"]') }}
     needs: [preflight, quality]
     if: always() && needs.preflight.outputs.should_run_e2e == 'true' && (needs.quality.result == 'success' || needs.quality.result == 'skipped')
     timeout-minutes: 20
@@ -552,8 +620,8 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
       # node_modules with node-ABI natives cached on the lockfile hash. A hit
-      # skips both `npm ci` and the one-time `rebuild:node` compile. This is the
-      # macOS twin of the `tests` job's `nm-node-*` cache (that one is Linux).
+      # skips both `npm ci` and the one-time `rebuild:node` compile. On Linux
+      # this is the same cache entry the `tests` job builds (same recipe).
       - name: Cache node_modules (node ABI)
         id: nm
         uses: actions/cache@v4
@@ -567,9 +635,9 @@ jobs:
       - name: Cache Playwright browsers
         uses: actions/cache@v4
         with:
-          path: ~/Library/Caches/ms-playwright
+          path: ${{ runner.os == 'macOS' && '~/Library/Caches/ms-playwright' || '~/.cache/ms-playwright' }}
           key: pw-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
-      - run: npx --no-install playwright install chromium
+      - run: npx --no-install playwright install ${{ runner.os == 'Linux' && '--with-deps' || '' }} chromium
       # Typecheck BOTH Playwright suites (tests/e2e + tests/e2e-extension)
       # here rather than in the shard matrix: this job runs exactly once per
       # PR whenever e2e is triggered, so spec type errors gate merges (via the
@@ -580,10 +648,13 @@ jobs:
       # Node-ABI natives are already in place (no `native-cache-manager ensure`
       # switch). register-electron-stub remaps the `electron` import so the
       # server harness runs under plain Node.
+      # Extensions load only in headed Chromium, hence xvfb on Linux.
       - name: Run e2e (chrome-extension project)
         run: |
+          XVFB=""
+          [ "$RUNNER_OS" = "Linux" ] && XVFB="xvfb-run -a"
           NODE_OPTIONS="--import ./tests/e2e-extension/helpers/register-electron-stub.mjs" \
-            npx --no-install playwright test --project=chrome-extension --grep-invert @visual
+            $XVFB npx --no-install playwright test --project=chrome-extension --grep-invert @visual
         env:
           CI: true
           NODE_ENV: test
@@ -601,17 +672,26 @@ jobs:
   # depending on one check name.
   e2e:
     name: E2E
-    runs-on: ubuntu-latest
-    needs: [e2e-shards, e2e-extension]
+    runs-on: ${{ fromJSON(vars.PF_LINUX_RUNS_ON || '["self-hosted","pf-linux"]') }}
+    needs: [preflight, build, e2e-shards, e2e-extension]
     if: always()
     timeout-minutes: 2
     steps:
       - name: Verdict
         run: |
+          BUILD="${{ needs.build.result }}"
           SHARDS="${{ needs.e2e-shards.result }}"
           EXTENSION="${{ needs.e2e-extension.result }}"
+          echo "build: $BUILD"
           echo "e2e shards: $SHARDS"
           echo "e2e extension: $EXTENSION"
+          # The shards need Build's bundle, so a failed Build skips them. A
+          # skipped shard counts as a pass below, so check Build here to keep
+          # E2E from going green when nothing ran.
+          if [ "${{ needs.preflight.outputs.should_run_e2e }}" = "true" ] \
+            && { [ "$BUILD" = "failure" ] || [ "$BUILD" = "cancelled" ]; }; then
+            exit 1
+          fi
           for RESULT in "$SHARDS" "$EXTENSION"; do
             if [ "$RESULT" != "success" ] && [ "$RESULT" != "skipped" ]; then
               exit 1
@@ -621,7 +701,7 @@ jobs:
   # --- Release (only on published release) ---
   release:
     name: Release ${{ matrix.platform }}
-    runs-on: ${{ matrix.os }}
+    runs-on: ${{ matrix.platform == 'macOS' && fromJSON(vars.PF_MACOS_RUNS_ON || '["self-hosted","pf-macos"]') || matrix.os }}
     needs: [preflight, tests, build, e2e]
     # Runs on a published release (the real thing), or on a manual dispatch
     # with platform_build set — the dispatch path packages WITHOUT publishing
@@ -812,7 +892,7 @@ jobs:
   # platform matrix so a macOS/Windows timeout cannot block the upload.
   release-extension:
     name: Release Extension ZIP
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(vars.PF_LINUX_RUNS_ON || '["self-hosted","pf-linux"]') }}
     needs: release
     if: always() && github.event_name == 'release' && needs.release.result != 'skipped'
     timeout-minutes: 5
@@ -841,7 +921,7 @@ jobs:
   # All event inputs flow through env: vars — no direct interpolation in run scripts.
   release-notes:
     name: Release Notes
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(vars.PF_LINUX_RUNS_ON || '["self-hosted","pf-linux"]') }}
     needs: release
     # Run even when release job was cancelled (e.g. macOS hit timeout after
     # all artifacts had already uploaded), but skip if release never started.
@@ -959,7 +1039,7 @@ jobs:
   # becomes visible, not after.
   release-promote:
     name: Promote release
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(vars.PF_LINUX_RUNS_ON || '["self-hosted","pf-linux"]') }}
     needs: [release, release-notes]
     if: always() && github.event_name == 'release' && needs.release.result == 'success'
     timeout-minutes: 5

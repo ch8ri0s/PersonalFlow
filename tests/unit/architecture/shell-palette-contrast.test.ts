@@ -311,7 +311,7 @@ describe('Shell palette tokens (Story 87.1)', () => {
     const sizes = [...root.entries()].filter(([k]) =>
       /^--shell-text-.*-size$/.test(k)
     );
-    expect(sizes.length).toBe(14);
+    expect(sizes).toHaveLength(14);
     const tooSmall = sizes
       .map(([k, v]) => {
         const calc = /^calc\(([\d.]+)rem \/ 14\)$/.exec(v);

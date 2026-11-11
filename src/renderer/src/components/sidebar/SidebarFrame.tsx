@@ -81,7 +81,9 @@ export const sidebarRootClass = (
   const width =
     state === 'rail' ? 'w-shell-rail-width' : 'w-shell-pinned-width';
   const elevated = state === 'hover-expanded' && !transitioning;
-  return `${ROOT_CLASS} ${width}${elevated ? ` ${ELEVATED_CLASS}` : ''}`;
+  const classes = [ROOT_CLASS, width];
+  if (elevated) classes.push(ELEVATED_CLASS);
+  return classes.join(' ');
 };
 
 /**

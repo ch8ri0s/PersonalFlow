@@ -49,6 +49,7 @@ function readContactScalars(
     location: typeof locationRaw === 'string' ? locationRaw : null,
   };
 }
+import type { ServiceResult } from '../../../utils/ServiceResultBuilder';
 import { broadcastKgChange } from '../utils/kgChangeBroadcast';
 import { LINKEDIN_TAB_KEY_FORWARDED_EVENT } from '../../../shared/linkedinTabKeyForwarding';
 
@@ -126,6 +127,24 @@ export interface LinkedInTabHandlerServices {
    * the `enrich` channel gracefully when intelligence isn't ready.
    */
   kgIntelligenceService: LinkedInEnrichLike | null;
+}
+
+/** `kg:linkedin-tab:focus` (Story 87.12): focus the attached tab. */
+function focusLinkedInTab(
+  service: Pick<LinkedInTabBrowserService, 'focus'>
+): ServiceResult<null> {
+  try {
+    service.focus();
+    return { success: true, data: null };
+  } catch (error) {
+    if ((error as Error)?.message === 'NOT_ATTACHED') {
+      return { success: false, error: 'NOT_ATTACHED' };
+    }
+    // The raw cause stays in the main-side log; the renderer gets a
+    // stable code.
+    logger.error('kg:linkedin-tab:focus failed', error as Error);
+    return { success: false, error: 'LINKEDIN_TAB_FOCUS_FAILED' };
+  }
 }
 
 /**
@@ -261,20 +280,9 @@ export function registerLinkedInTabHandlers(
     channel: 'kg:linkedin-tab:focus',
     schema: schemas.linkedInTab.focus,
     rateLimit: { maxRequests: 60, windowMs: 60_000 },
-    handler: async () => {
-      try {
-        service.focus();
-        return { success: true, data: null };
-      } catch (error) {
-        if ((error as Error)?.message === 'NOT_ATTACHED') {
-          return { success: false, error: 'NOT_ATTACHED' };
-        }
-        // The raw cause stays in the main-side log; the renderer gets a
-        // stable code.
-        logger.error('kg:linkedin-tab:focus failed', error as Error);
-        return { success: false, error: 'LINKEDIN_TAB_FOCUS_FAILED' };
-      }
-    },
+    // `focus()` is synchronous: resolve its result rather than an async
+    // function with nothing to await.
+    handler: () => Promise.resolve(focusLinkedInTab(service)),
   });
 
   // ===== kg:linkedin-tab:destroy =====

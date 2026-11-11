@@ -100,7 +100,14 @@ test.describe('First-run rail hint on a fresh profile @regression @navigation', 
     await page.waitForLoadState('domcontentloaded');
     await waitForMainShell(page);
     await expect(dashboard).toBeVisible();
-    await page.waitForTimeout(500);
+    // The hint would mount once the rail item is anchored: let the renderer
+    // paint two frames past the item's arrival before asserting absence.
+    await page.evaluate(
+      () =>
+        new Promise<void>((resolve) => {
+          requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+        })
+    );
     await expect(hint).toHaveCount(0);
     expect(await readSeen(page)).toBe('true');
   });

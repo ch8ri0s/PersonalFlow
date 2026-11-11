@@ -299,10 +299,18 @@ describe('LinkedInColumn — open and close', () => {
     }
   );
 
-  it('ignores Esc a field inside the column already handled (defaultPrevented)', async () => {
+  it.each([
+    [
+      'Esc a field inside the column already handled (defaultPrevented)',
+      'column-field',
+      'Escape',
+    ],
+    ['Esc outside the column', 'outside', 'Escape'],
+    ['other keys inside the column', 'column-control', 'Enter'],
+  ])('ignores %s', async (_n, testId, key) => {
     render(<Harness />);
     await openByEnrich();
-    fireEvent.keyDown(screen.getByTestId('column-field'), { key: 'Escape' });
+    fireEvent.keyDown(screen.getByTestId(testId), { key });
     expect(screen.getByTestId('linkedin-column')).toBeInTheDocument();
   });
 
@@ -318,20 +326,6 @@ describe('LinkedInColumn — open and close', () => {
     await waitFor(() =>
       expect(screen.queryByTestId('linkedin-column')).not.toBeInTheDocument()
     );
-  });
-
-  it('ignores Esc outside the column', async () => {
-    render(<Harness />);
-    await openByEnrich();
-    fireEvent.keyDown(screen.getByTestId('outside'), { key: 'Escape' });
-    expect(screen.getByTestId('linkedin-column')).toBeInTheDocument();
-  });
-
-  it('ignores other keys inside the column', async () => {
-    render(<Harness />);
-    await openByEnrich();
-    fireEvent.keyDown(screen.getByTestId('column-control'), { key: 'Enter' });
-    expect(screen.getByTestId('linkedin-column')).toBeInTheDocument();
   });
 
   it('writes the flag false when the page unmounts while open', async () => {

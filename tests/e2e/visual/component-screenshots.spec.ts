@@ -86,12 +86,12 @@ test.describe.skip('Component Screenshots @regression @visual', () => {
     await mainWindow.keyboard.press('Escape');
   });
 
-  test.skip('should match screenshot for settings tabs', async ({
-    mainWindow,
-  }) => {
-    // TODO: This test is flaky — SettingsPage navigation doesn't consistently reach
-    // the tabs container. The test needs investigation into the navigation flow.
+  test('should match screenshot for settings tabs', async ({ mainWindow }) => {
     // Other visual regression tests (sidebar, contact modal) are stable.
+    test.skip(
+      true,
+      'Flaky: SettingsPage navigation does not consistently reach the tabs container; the navigation flow needs investigation.'
+    );
     const settingsPage = new SettingsPage(mainWindow);
     await settingsPage.navigate();
     await settingsPage.assertLoaded();

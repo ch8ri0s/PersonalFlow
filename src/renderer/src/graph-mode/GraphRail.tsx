@@ -94,7 +94,7 @@ export function graphViewModeForKey(
     case 'Home':
       return MODES[0];
     case 'End':
-      return MODES[MODES.length - 1];
+      return MODES.at(-1) ?? null;
     default:
       return null;
   }
@@ -110,6 +110,8 @@ interface ViewModeRadioProps {
   /** Labels show (`pinned` / `hover-expanded`): the tooltip may open. */
   tooltipAllowed: boolean;
   onSelect: (mode: GraphNodeMode) => void;
+  /** The group's roving key handler, on each radio (the group is not focusable). */
+  onKeyDown: (event: React.KeyboardEvent<HTMLButtonElement>) => void;
   radioRef: (node: HTMLButtonElement | null) => void;
 }
 
@@ -118,6 +120,7 @@ const ViewModeRadio: React.FC<ViewModeRadioProps> = ({
   checked,
   tooltipAllowed,
   onSelect,
+  onKeyDown,
   radioRef,
 }) => {
   const { tGraphMode } = useTranslation();
@@ -144,6 +147,7 @@ const ViewModeRadio: React.FC<ViewModeRadioProps> = ({
             aria-describedby={descriptionId}
             tabIndex={checked ? 0 : -1}
             onClick={() => onSelect(mode)}
+            onKeyDown={onKeyDown}
             data-testid={`graph-sidebar-viewmode-${mode}`}
             data-graph-view-mode={mode}
             className={`${NAV_ROW_CLASS} ${
@@ -189,7 +193,7 @@ const ViewModeGroup: React.FC<{
   const radioRefs = useRef(new Map<GraphNodeMode, HTMLButtonElement>());
 
   const handleKeyDown = useCallback(
-    (event: React.KeyboardEvent<HTMLDivElement>) => {
+    (event: React.KeyboardEvent<HTMLButtonElement>) => {
       if (event.defaultPrevented) return;
       if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) {
         return;
@@ -222,7 +226,6 @@ const ViewModeGroup: React.FC<{
         // The sidebar frame's pin focus fallback finds the checked radio here.
         data-graph-view-modes=""
         className="flex flex-col gap-shell-nav-item-gap"
-        onKeyDown={handleKeyDown}
       >
         {VIEW_MODES.map((option) => (
           <ViewModeRadio
@@ -231,6 +234,7 @@ const ViewModeGroup: React.FC<{
             checked={graphViewMode === option.mode}
             tooltipAllowed={tooltipAllowed}
             onSelect={setGraphViewMode}
+            onKeyDown={handleKeyDown}
             radioRef={(node) => {
               if (node) radioRefs.current.set(option.mode, node);
               else radioRefs.current.delete(option.mode);
@@ -268,11 +272,10 @@ const NetworkStats: React.FC<{ graphStats: GraphStats }> = ({ graphStats }) => {
   const { tGraphMode } = useTranslation();
   const labelId = useId();
   return (
-    <div
-      role="group"
+    <fieldset
       aria-labelledby={labelId}
       data-testid="graph-sidebar-stats"
-      className="flex flex-col gap-1 pt-shell-section-gap group-data-[state=rail]/sidebar:hidden"
+      className="m-0 flex min-w-0 flex-col gap-1 border-0 p-0 pt-shell-section-gap group-data-[state=rail]/sidebar:hidden"
     >
       <span id={labelId} className={SECTION_LABEL_CLASS}>
         {tGraphMode('sidebar.networkStats')}
@@ -289,7 +292,7 @@ const NetworkStats: React.FC<{ graphStats: GraphStats }> = ({ graphStats }) => {
           testId="graph-sidebar-stat-links"
         />
       </div>
-    </div>
+    </fieldset>
   );
 };
 

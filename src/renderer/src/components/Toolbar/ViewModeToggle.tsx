@@ -58,7 +58,7 @@ export function modeForKey(key: string, current: ViewMode): ViewMode | null {
     case 'Home':
       return MODES[0];
     case 'End':
-      return MODES[MODES.length - 1];
+      return MODES.at(-1) ?? null;
     default:
       return null;
   }
@@ -95,7 +95,7 @@ export const ViewModeToggle: React.FC<ViewModeToggleProps> = ({
   }, [viewMode]);
 
   const handleKeyDown = useCallback(
-    (event: React.KeyboardEvent<HTMLDivElement>) => {
+    (event: React.KeyboardEvent<HTMLButtonElement>) => {
       if (event.defaultPrevented) return;
       if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) {
         return;
@@ -127,7 +127,6 @@ export const ViewModeToggle: React.FC<ViewModeToggleProps> = ({
       aria-label={tViewMode('toggleLabel')}
       className="relative flex shrink-0 items-center bg-shell-toggle-track rounded-shell-lg p-0.5"
       data-testid="view-mode-toggle"
-      onKeyDown={handleKeyDown}
     >
       {/* Sliding highlight */}
       <div
@@ -157,6 +156,8 @@ export const ViewModeToggle: React.FC<ViewModeToggleProps> = ({
             aria-label={tViewMode(name)}
             tabIndex={checked ? 0 : -1}
             onClick={() => onViewModeChange(mode)}
+            // The roving keys live on the radios: the group is not focusable.
+            onKeyDown={handleKeyDown}
             className={segmentClass(checked)}
             data-testid={`view-mode-${mode}`}
             data-view-mode={mode}

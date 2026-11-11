@@ -68,9 +68,12 @@ export function registerCompanyMaintenanceHandlers(
       let deleted = 0;
       const errors: string[] = [];
 
+      // Sequential on purpose: each delete broadcasts and writes its own audit
+      // trail, and a per-orphan try/catch collects errors without aborting the
+      // rest. Orphan cleanup is a rare manual action, so latency does not matter.
       for (const orphan of orphans) {
         try {
-          const deleteResult = await kgEntityService.deleteEntity(orphan.id);
+          const deleteResult = await kgEntityService.deleteEntity(orphan.id); // NOSONAR S9382
           if (deleteResult.success) {
             deleted++;
           } else {

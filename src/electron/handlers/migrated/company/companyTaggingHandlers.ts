@@ -104,26 +104,32 @@ export function registerCompanyTaggingHandlers(
       const contacts = relationsResult.data;
       let taggedCount = 0;
 
+      // Sequential on purpose: check-then-create on tagged_with is not atomic,
+      // so parallel iterations could race and create duplicate tag relations.
       for (const relation of contacts) {
         const contactId = relation.from_entity_id;
 
-        const existingTagResult = await kgRelationshipService.queryRelations({
+        const tagQuery = {
           from_entity_id: contactId,
           to_entity_id: tag.id,
           relation_type: 'tagged_with',
-        });
+        };
+        const existingTagResult =
+          await kgRelationshipService.queryRelations(tagQuery); // NOSONAR S9382
 
         if (
           !existingTagResult.success ||
           !existingTagResult.data ||
           existingTagResult.data.length === 0
         ) {
-          const tagRelationResult = await kgRelationshipService.createRelation({
+          const tagRelation = {
             from: contactId,
             to: tag.id,
             type: 'tagged_with',
             properties: {},
-          });
+          };
+          const tagRelationResult =
+            await kgRelationshipService.createRelation(tagRelation); // NOSONAR S9382
 
           if (tagRelationResult.success) {
             taggedCount++;

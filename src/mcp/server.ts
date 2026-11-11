@@ -41,7 +41,7 @@ import {
   setMcpWriterLockDbPath,
 } from './consent';
 import { installAuditLogging } from './audit';
-import type { GatedToolCategory } from './consent';
+import type { ToolCategory } from './consent';
 import type { MCPPlugin, ServiceContainer, ServiceKey } from './types';
 import { parseSkillCommand, runSkillCommand } from './skill/skillCli';
 import { registerCatalog } from './catalog/registerCatalog';
@@ -161,7 +161,7 @@ async function main(): Promise<void> {
   // the whole profile regardless (Story 69.3). The snapshot below feeds the
   // boot log line and nothing else.
   const gate = await loadToolGate(services.settingsService);
-  const categories: GatedToolCategory[] = ['read', 'write'];
+  const categories: ToolCategory[] = ['read', 'write'];
   const enabledCategories = categories.filter((c) => gate.allows(c));
 
   // Phase 2: Create MCP server

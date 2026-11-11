@@ -34,6 +34,16 @@ export type PhotoImageFactory = (bytes: Buffer) => PhotoImage;
 const nativeImageFactory: PhotoImageFactory = (bytes) =>
   nativeImage.createFromBuffer(bytes) as unknown as PhotoImage;
 
+/** Resize options that cap the longer side at CONTACT_PHOTO_MAX_SIDE. */
+function longSideResize(
+  width: number,
+  height: number
+): Parameters<PhotoImage['resize']>[0] {
+  return width >= height
+    ? { width: CONTACT_PHOTO_MAX_SIDE, quality: 'good' }
+    : { height: CONTACT_PHOTO_MAX_SIDE, quality: 'good' };
+}
+
 /** Downscale `bytes` to a ≤96 px JPEG data URI, or null when undecodable. */
 export function toJpegDataUri(
   bytes: Uint8Array,
@@ -47,11 +57,7 @@ export function toJpegDataUri(
   const scaled =
     Math.max(width, height) <= CONTACT_PHOTO_MAX_SIDE
       ? image
-      : image.resize(
-          width >= height
-            ? { width: CONTACT_PHOTO_MAX_SIDE, quality: 'good' }
-            : { height: CONTACT_PHOTO_MAX_SIDE, quality: 'good' }
-        );
+      : image.resize(longSideResize(width, height));
   const jpeg = scaled.toJPEG(CONTACT_PHOTO_JPEG_QUALITY);
   if (jpeg.length === 0) return null;
   return `data:image/jpeg;base64,${jpeg.toString('base64')}`;

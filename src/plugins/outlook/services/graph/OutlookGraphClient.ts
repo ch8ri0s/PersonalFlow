@@ -488,7 +488,9 @@ export class OutlookGraphClient
     const url = toGraphUrl(pathOrUrl);
     for (let attempt = 0; ; attempt += 1) {
       try {
-        return await this.limiter.run(() => run(url));
+        // Each retry waits on the previous attempt's outcome and backoff, so
+        // the attempts are sequential by design.
+        return await this.limiter.run(() => run(url)); // NOSONAR S9382
       } catch (error) {
         if (!(error instanceof RetryableFailure)) throw error;
         if (

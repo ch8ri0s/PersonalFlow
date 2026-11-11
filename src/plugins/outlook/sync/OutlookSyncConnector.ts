@@ -426,7 +426,9 @@ export class OutlookSyncConnector implements SyncConnector {
     for (let next = queue.shift(); next !== undefined; next = queue.shift()) {
       if (listed.has(next)) continue;
       listed.add(next);
-      const children = await this.listChildren(next, defaultFolderId);
+      // Breadth-first: each listing feeds the queue the next one reads, and
+      // the walk stays one Graph request at a time.
+      const children = await this.listChildren(next, defaultFolderId); // NOSONAR S9382
       if (children === null) {
         walk.delete(next); // confirmed deleted during a full pass
         continue;

@@ -10,13 +10,19 @@ on:
     #   - "src/**/*.js"
     #   - "src/**/*.jsx"
 
+# One review per PR at a time. A new push supersedes the review of the old
+# head, so cancel it rather than pay runner minutes and Claude quota for a
+# review of code that no longer exists. Keyed on the PR number, not the ref,
+# so every event type for the same PR lands in one group.
+concurrency:
+  group: claude-review-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
 jobs:
   claude-review:
-    # Optional: Filter by PR author
-    # if: |
-    #   github.event.pull_request.user.login == 'external-contributor' ||
-    #   github.event.pull_request.user.login == 'new-developer' ||
-    #   github.event.pull_request.author_association == 'FIRST_TIME_CONTRIBUTOR'
+    # Drafts are work in progress, often pushed many times by agents. Review
+    # once the PR is marked ready: `ready_for_review` above triggers that run.
+    if: github.event.pull_request.draft == false
 
     runs-on: ${{ fromJSON(vars.PF_LINUX_RUNS_ON || '["self-hosted","pf-linux"]') }}
     permissions:

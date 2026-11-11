@@ -333,8 +333,23 @@ export async function launchElectronApp(options: LaunchOptions = {}): Promise<{
 }> {
   const { env = {}, timeout = 45_000, args = [] } = options;
   const userDataDir = createIsolatedUserDataDir();
+  // Linux CI runners (xvfb, no GPU):
+  // - can't start Chromium's sandbox: the npm-installed chrome-sandbox helper
+  //   isn't root-owned setuid, and Ubuntu 24.04's AppArmor blocks the
+  //   unprivileged-userns fallback;
+  // - have no hardware WebGL, which the Sigma graph needs. Chromium only falls
+  //   back to software (SwiftShader) WebGL when explicitly allowed.
+  // macOS and local runs keep the defaults.
+  const linuxCiArgs =
+    process.platform === 'linux' && process.env.CI
+      ? [
+          '--no-sandbox',
+          '--use-angle=swiftshader',
+          '--enable-unsafe-swiftshader',
+        ]
+      : [];
   const app = await electron.launch({
-    args: [ELECTRON_MAIN, ...args],
+    args: [...linuxCiArgs, ELECTRON_MAIN, ...args],
     env: buildLaunchEnv(userDataDir, env),
     timeout,
   });

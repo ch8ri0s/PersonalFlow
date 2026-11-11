@@ -464,6 +464,19 @@ function performSilentUpdateCheck(
   services: Services,
   _window: BrowserWindow
 ): void {
+  // E2E: the startup check hits the live release feed on every app launch.
+  // Only the @slow auto-update spec wants that, and it sets FORCE_APP_VERSION.
+  // Everywhere else it is network noise, and on Linux CI (no Linux feed is
+  // published) its update-error trips the specs' no-console-errors assertion.
+  if (
+    process.env.TESTING === 'true' &&
+    !app.isPackaged &&
+    !process.env.FORCE_APP_VERSION
+  ) {
+    logger.info('E2E: startup update check skipped (FORCE_APP_VERSION unset)');
+    return;
+  }
+
   // Delay to let UI fully render before checking
   setTimeout(async () => {
     try {

@@ -161,9 +161,11 @@ export const SidebarFrame: React.FC<SidebarFrameProps> = ({
   // The 1px right border is an `after:` strip, so it takes no layout width:
   // rail rows stay exactly 40px (64 − 2 × 12). The hot-zone is a sibling in
   // the React tree, so moving between it and the aside fires leave / enter.
+  // The aside delegates rail arrow-key navigation to its focusable children and
+  // tracks hover for the expand/collapse push; it is never itself a target.
   return (
     <>
-      <aside
+      <aside // NOSONAR S6847
         ref={rootRef}
         onKeyDown={handleRailKeyDown}
         onPointerEnter={onPointerEnter}

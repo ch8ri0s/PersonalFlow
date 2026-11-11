@@ -594,7 +594,6 @@ A smarter pipeline with change detection that conditionally runs jobs:
 | `release.yml`             | Automated release packaging                |
 | `release-production.yml`  | Production release with versioning         |
 | `claude-code-review.yml`  | AI-assisted code review on PRs             |
-| `legacy-check.yml`        | Track legacy code markers                  |
 | `native-modules-check.yml`| Verify native module compilation           |
 
 ### Pre-commit Hooks

@@ -16,10 +16,39 @@ env:
   npm_config_fund: 'false'
 
 jobs:
+  # Skip the whole nightly when dev has not moved. Weekday schedule, so a
+  # Monday run after a quiet weekend would otherwise re-test exactly what
+  # Friday's run tested, and every quiet day costs the full suite, mutation
+  # and the macOS e2e (10x on hosted runners). 26h, not 24h, absorbs
+  # schedule jitter: GitHub often starts cron runs late. A manual dispatch
+  # always runs.
+  changes:
+    name: Changed since last nightly
+    runs-on: ${{ fromJSON(vars.PF_LINUX_RUNS_ON || '["self-hosted","pf-linux"]') }}
+    timeout-minutes: 2
+    outputs:
+      fresh: ${{ steps.check.outputs.fresh }}
+    steps:
+      - uses: actions/checkout@v5
+      - id: check
+        run: |
+          AGE=$(( $(date +%s) - $(git log -1 --format=%ct) ))
+          if [ "$GITHUB_EVENT_NAME" != "schedule" ] || [ "$AGE" -lt 93600 ]; then
+            echo "fresh=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "fresh=false" >> "$GITHUB_OUTPUT"
+            echo "Last commit on $GITHUB_REF_NAME is $((AGE / 3600))h old, skipping the nightly suite"
+          fi
+
   full-tests:
     name: Full Test Suite + Coverage
     runs-on: ${{ fromJSON(vars.PF_LINUX_RUNS_ON || '["self-hosted","pf-linux"]') }}
-    timeout-minutes: 20
+    needs: changes
+    if: needs.changes.outputs.fresh == 'true'
+    # Unit + integration with coverage. It took 11 min on the old hosted
+    # runner, before the suite grew and before the move to 2-core hosted
+    # ubuntu, where the unit suite alone takes ~11 min.
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -49,6 +78,8 @@ jobs:
   performance:
     name: Performance Benchmarks
     runs-on: ${{ fromJSON(vars.PF_LINUX_RUNS_ON || '["self-hosted","pf-linux"]') }}
+    needs: changes
+    if: needs.changes.outputs.fresh == 'true'
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v5
@@ -74,6 +105,8 @@ jobs:
   e2e-slow:
     name: E2E Slow (live-network)
     runs-on: ${{ fromJSON(vars.PF_MACOS_RUNS_ON || '["self-hosted","pf-macos"]') }}
+    needs: changes
+    if: needs.changes.outputs.fresh == 'true'
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
@@ -126,6 +159,8 @@ jobs:
   mutation:
     name: Mutation Testing (core scope)
     runs-on: ${{ fromJSON(vars.PF_LINUX_RUNS_ON || '["self-hosted","pf-linux"]') }}
+    needs: changes
+    if: needs.changes.outputs.fresh == 'true'
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v5

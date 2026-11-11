@@ -232,6 +232,24 @@ describe('pointer intents', () => {
     expect(useUIStore.getState().pointerInside).toBe(false);
   });
 
+  it('a pointerover outside the rail is a leave React missed (rail content replaced under the pointer)', () => {
+    renderShell();
+    fireEvent.pointerEnter(sidebar());
+    act(() => vi.advanceTimersByTime(NAV_ENTER_DELAY_MS));
+    expect(railState()).toBe('hover-expanded');
+
+    // Over the rail itself or the hot-zone: still inside.
+    fireEvent.pointerOver(navLink('contacts'));
+    fireEvent.pointerOver(screen.getByTestId('sidebar-hotzone'));
+    expect(useUIStore.getState().pointerInside).toBe(true);
+
+    // No pointerleave arrives; the next pointerover lands on the content.
+    fireEvent.pointerOver(screen.getByTestId('content'));
+    expect(useUIStore.getState().pointerInside).toBe(false);
+    act(() => vi.advanceTimersByTime(NAV_LEAVE_DELAY_MS));
+    expect(railState()).toBe('rail');
+  });
+
   it('a pointer click on an item leaves it open until the leave timer fires', () => {
     renderShell();
     fireEvent.pointerEnter(sidebar());
@@ -298,6 +316,19 @@ describe('focus intents', () => {
     act(() => navLink('companies').focus());
     expect(railState()).toBe('hover-expanded');
     act(() => screen.getByTestId('content').focus());
+    expect(railState()).toBe('rail');
+  });
+
+  it('focus restored from nowhere (a closing palette) never latches, even :focus-visible', () => {
+    renderShell();
+    act(() => screen.getByTestId('content').focus());
+    // The palette's content unmounted: focus is lost to <body> before the
+    // close returns it to the rail item that had it.
+    act(() => screen.getByTestId('content').blur());
+    mockFocusVisible(true);
+    act(() => navLink('contacts').focus());
+    expect(useUIStore.getState().focusInside).toBe(true);
+    expect(useUIStore.getState().focusLatch).toBe(false);
     expect(railState()).toBe('rail');
   });
 

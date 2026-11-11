@@ -126,17 +126,17 @@ export class SidebarPage {
   }
 
   /**
-   * Return the sidebar to the rail; no-op when already on the rail. A
-   * hover-expanded rail is not pinned: it collapses once the pointer is away
-   * (the Menu button is outside the sidebar).
+   * Return the sidebar to the rail. A hover-expanded rail is not pinned: it
+   * collapses once the pointer is away. The pointer is always moved away,
+   * because a pointer resting on the rail re-expands it: after clicking the
+   * pin (it sits in the flyout), or while an enter timer is still pending
+   * when the state reads `rail`.
    */
   async unpin(): Promise<void> {
-    const before = await this.state();
-    if (before === 'pinned') {
+    if ((await this.state()) === 'pinned') {
       await this.toggleButton.click();
-    } else if (before === 'hover-expanded') {
-      await this.movePointerAway();
     }
+    await this.movePointerAway();
     await expect(this.root).toHaveAttribute('data-state', 'rail');
     await this.waitForWidth('rail');
   }

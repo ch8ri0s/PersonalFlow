@@ -57,6 +57,7 @@ const HotZoneStrip: React.FC<RailHotZoneProps> = ({
   return createPortal(
     <div
       aria-hidden="true"
+      data-rail-hotzone=""
       data-testid="sidebar-hotzone"
       onPointerEnter={() => {
         hoveredRef.current = true;

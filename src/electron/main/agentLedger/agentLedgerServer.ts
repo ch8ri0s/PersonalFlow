@@ -216,13 +216,20 @@ export class AgentLedgerServer {
   }
 }
 
-/** Waits until every connection has closed, or `timeoutMs`. */
-async function drain(
+/** Waits until every connection has closed, or `timeoutMs` (polls every 10ms). */
+function drain(
   listener: LocalSocketListener,
   timeoutMs: number
 ): Promise<void> {
   const deadline = Date.now() + timeoutMs;
-  while (listener.connectionCount > 0 && Date.now() < deadline) {
-    await new Promise((resolve) => setTimeout(resolve, 10));
-  }
+  return new Promise((resolve) => {
+    const poll = (): void => {
+      if (listener.connectionCount === 0 || Date.now() >= deadline) {
+        resolve();
+        return;
+      }
+      setTimeout(poll, 10);
+    };
+    poll();
+  });
 }

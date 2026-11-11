@@ -426,8 +426,14 @@ describe('AgentLedgerServer', () => {
     it('closes on a frame that is not JSON before hello', async () => {
       const client = await connect();
       client.sendRaw('not json\n');
-      await client.receive();
+      const frame = await client.receive();
+
+      expect(frame.id).toBeNull();
+      expect(frame.error?.code).toBe(-32001);
+      expect(frame.error?.data).toEqual({ reason: 'invalid_frame' });
       await client.waitClosed();
+      await waitFor(() => audit.calls.length === 1);
+      expect(audit.calls[0].metadata.reason).toBe('invalid_frame');
     });
 
     it.each([

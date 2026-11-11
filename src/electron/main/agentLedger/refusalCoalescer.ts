@@ -80,7 +80,7 @@ export class RefusalCoalescer {
 
   /** Emits every pending summary now (ledger stop). */
   flushAll(): void {
-    for (const key of [...this.windows.keys()]) this.close(key);
+    for (const key of this.windows.keys()) this.close(key);
   }
 
   private close(key: string): void {

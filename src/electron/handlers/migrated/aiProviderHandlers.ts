@@ -672,14 +672,18 @@ export function registerAiProviderHandlers(
         'ai.usage.mistral.completionTokens',
       ];
 
-      for (const key of usageKeys) {
-        await kgSettingsService.setSetting({
-          key,
-          value: '0',
-          category: 'ai',
-          description: 'Token usage counter (reset)',
-        });
-      }
+      // Each counter is a distinct Setting entity and every write commits in
+      // its own synchronous transaction, so the resets are independent.
+      await Promise.all(
+        usageKeys.map((key) =>
+          kgSettingsService.setSetting({
+            key,
+            value: '0',
+            category: 'ai',
+            description: 'Token usage counter (reset)',
+          })
+        )
+      );
 
       await kgSettingsService.setSetting({
         key: 'ai.usage.resetDate',

@@ -359,29 +359,40 @@ describe('SigmaGraphCanvas container width guard', () => {
     globalThis.ResizeObserver = RealResizeObserver;
   });
 
-  it('defers Sigma creation until the container reports a width, then creates it', async () => {
-    const { KnowledgeGraphView } =
-      await import('../../../src/renderer/src/components/RelationshipGraph/KnowledgeGraphView');
-    render(<KnowledgeGraphView />);
+  // First test in the file: it pays the cold dynamic import of the graph view
+  // (sigma, graphology, the whole RelationshipGraph tree). Locally ~0.5s, but
+  // under a loaded CI Tests job that import alone overran the 5s default.
+  it(
+    'defers Sigma creation until the container reports a width, then creates it',
+    {
+      timeout: 20_000,
+    },
+    async () => {
+      const { KnowledgeGraphView } =
+        await import('../../../src/renderer/src/components/RelationshipGraph/KnowledgeGraphView');
+      render(<KnowledgeGraphView />);
 
-    // Seeds load, but the 0px container must block Sigma instantiation — no
-    // "Container has no width" throw, and no renderer wired up yet.
-    await waitFor(() => expect(window.kg.entity.getByType).toHaveBeenCalled());
-    expect(mockSigmaOn).not.toHaveBeenCalled();
+      // Seeds load, but the 0px container must block Sigma instantiation — no
+      // "Container has no width" throw, and no renderer wired up yet.
+      await waitFor(() =>
+        expect(window.kg.entity.getByType).toHaveBeenCalled()
+      );
+      expect(mockSigmaOn).not.toHaveBeenCalled();
 
-    // Container becomes measurable → the guard's ResizeObserver fires → Sigma
-    // is created and its listeners are wired.
-    width = 800;
-    await act(async () => {
-      roCallbacks.forEach((cb) => cb([], {} as ResizeObserver));
-    });
-    await waitFor(() =>
-      expect(mockSigmaOn).toHaveBeenCalledWith(
-        'clickNode',
-        expect.any(Function)
-      )
-    );
-  });
+      // Container becomes measurable → the guard's ResizeObserver fires → Sigma
+      // is created and its listeners are wired.
+      width = 800;
+      await act(async () => {
+        roCallbacks.forEach((cb) => cb([], {} as ResizeObserver));
+      });
+      await waitFor(() =>
+        expect(mockSigmaOn).toHaveBeenCalledWith(
+          'clickNode',
+          expect.any(Function)
+        )
+      );
+    }
+  );
 
   describe('container resize (Story 86.7)', () => {
     let height: number;

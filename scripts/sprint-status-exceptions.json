@@ -83,7 +83,7 @@
     {
       "kind": "missing-story-file",
       "keys": ["69-9-manage-ai-agent-access-from-one-settings-panel"],
-      "reason": "The panel shell shipped directly as 87fc4b862 (2026-10-16, feat(settings): ship Story 69.9 AI Agent Access panel shell) without a story or spec file; the tracker records review truthfully. Remove this exception when the story file is authored or the row moves on."
+      "reason": "Shipped by PR #965 (commit 87fc4b862) without a story file. Its review-fix commit 91f66a557, which carries spec-69-9-ai-agent-access-review-fixes.md plus the fixes it describes, was pushed just before the merge and never reached dev (not an ancestor; its new files are absent). Delete this entry once that commit is recovered and the row has an artifact."
     }
   ]
 }

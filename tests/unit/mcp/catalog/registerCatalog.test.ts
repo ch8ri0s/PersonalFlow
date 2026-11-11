@@ -33,7 +33,7 @@ import {
   loadToolGate,
   setMcpWriterLockDbPath,
   WRITER_LOCK_DENIED_MESSAGE,
-  type GatedToolCategory,
+  type ToolCategory,
 } from '../../../../src/mcp/consent';
 import { acquireElectronWriterLock } from '../../../../src/database/dbWriterLock';
 import {
@@ -372,11 +372,11 @@ describe('remove-relation interim delete gate', () => {
         setRequestHandler: vi.fn(),
       },
     };
-    let asked: GatedToolCategory[] = [];
+    let asked: ToolCategory[] = [];
     const gate = {
       allows: () => true,
       // Delete is off; everything else is on.
-      check: async (category: GatedToolCategory) => {
+      check: async (category: ToolCategory) => {
         asked.push(category);
         return category !== 'delete';
       },

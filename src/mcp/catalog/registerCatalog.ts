@@ -21,7 +21,7 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { CallToolRequestSchema } from '@modelcontextprotocol/sdk/types.js';
 import { checkGate } from '../consent';
-import type { GatedToolCategory, ToolGate } from '../consent';
+import type { ToolCategory, ToolGate } from '../consent';
 import { recordUnavailableToolCall } from '../audit';
 import { agentErrorResult } from '../../shared/agentSurface/agentSurfaceTypes';
 import { catalogForProfile } from './index';
@@ -36,7 +36,7 @@ import type { AgentProfile, AgentToolClass } from './types';
 
 /** Interim class → consent category mapping (until Epic 71's grants). */
 export const CLASS_TO_GATE_CATEGORY: Readonly<
-  Record<AgentToolClass, GatedToolCategory>
+  Record<AgentToolClass, ToolCategory>
 > = {
   read: 'read',
   write: 'write',
@@ -56,7 +56,7 @@ export const CLASS_TO_GATE_CATEGORY: Readonly<
  * Exit: remove this map when Epic 71's per-host, per-tool grants land.
  */
 export const INTERIM_EXTRA_GATES: Readonly<
-  Partial<Record<AgentToolName, readonly GatedToolCategory[]>>
+  Partial<Record<AgentToolName, readonly ToolCategory[]>>
 > = {
   'remove-relation': ['delete'],
 };
@@ -94,7 +94,7 @@ function gated(
   gate: ToolGate,
   handler: (args: unknown) => Promise<AgentToolResult>
 ): (args: unknown) => Promise<AgentToolResult> {
-  const categories: readonly GatedToolCategory[] = [
+  const categories: readonly ToolCategory[] = [
     CLASS_TO_GATE_CATEGORY[entry.class],
     ...(INTERIM_EXTRA_GATES[entry.name as AgentToolName] ?? []),
   ];

@@ -26,9 +26,6 @@ import {
 
 export type ToolCategory = 'read' | 'write' | 'delete';
 
-/** The categories the call-time gate can be asked about. */
-export type GatedToolCategory = ToolCategory;
-
 /** Setting key for the master MCP switch (Settings → AI Agent Access). */
 export const MCP_ENABLED_SETTING_KEY = 'mcp_enabled';
 
@@ -79,9 +76,9 @@ export interface ToolGate {
    * Snapshot taken at server startup. Used only for the boot log line —
    * registration must never read the gate (Story 69.3).
    */
-  allows(category: GatedToolCategory): boolean;
+  allows(category: ToolCategory): boolean;
   /** Call-time check against the live settings store. */
-  check(category: GatedToolCategory): Promise<boolean>;
+  check(category: ToolCategory): Promise<boolean>;
 }
 
 /**
@@ -122,7 +119,7 @@ export async function readMcpEnabled(
 
 async function readConsent(
   settingsService: SettingsService,
-  category: GatedToolCategory
+  category: ToolCategory
 ): Promise<boolean> {
   // eslint-disable-next-line security/detect-object-injection -- ToolCategory is a closed union
   const fallback = CONSENT_DEFAULTS[category];
@@ -152,7 +149,7 @@ async function readConsent(
 export async function loadToolGate(
   settingsService: SettingsService
 ): Promise<ToolGate> {
-  const snapshot: Record<GatedToolCategory, boolean> = {
+  const snapshot: Record<ToolCategory, boolean> = {
     read: await readConsent(settingsService, 'read'),
     write: await readConsent(settingsService, 'write'),
     delete: await readConsent(settingsService, 'delete'),
@@ -162,14 +159,14 @@ export async function loadToolGate(
     writerLockDbPath == null || holdsWriterLock(writerLockDbPath, 'mcp');
 
   return {
-    allows(category: GatedToolCategory): boolean {
+    allows(category: ToolCategory): boolean {
       if (category === 'write' && !canMutateAtStartup) {
         return false;
       }
       // eslint-disable-next-line security/detect-object-injection
       return snapshot[category];
     },
-    async check(category: GatedToolCategory): Promise<boolean> {
+    async check(category: ToolCategory): Promise<boolean> {
       if (
         category === 'write' &&
         writerLockDbPath != null &&
@@ -190,7 +187,7 @@ export async function loadToolGate(
  */
 export async function checkGate(
   gate: ToolGate,
-  category: GatedToolCategory
+  category: ToolCategory
 ): Promise<AgentErrorResult | null> {
   if (
     category === 'write' &&

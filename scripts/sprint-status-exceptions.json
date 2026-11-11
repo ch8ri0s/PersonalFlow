@@ -84,6 +84,11 @@
       "kind": "missing-story-file",
       "keys": ["69-9-manage-ai-agent-access-from-one-settings-panel"],
       "reason": "Shipped by PR #965 (commit 87fc4b862) without a story file. Its review-fix commit 91f66a557, which carries spec-69-9-ai-agent-access-review-fixes.md plus the fixes it describes, was pushed just before the merge and never reached dev (not an ancestor; its new files are absent). Delete this entry once that commit is recovered and the row has an artifact."
+    },
+    {
+      "kind": "missing-story-file",
+      "key": "70-7-decision-records-accepted",
+      "reason": "Docs-only sign-off story: its deliverables are ADR-013's Accepted status (2026-10-27), the revised MCP security spec (docs/05-implementation/2026-05-19-mcp-exposed-kg-security-spec.md, revision 2026-10-27) and the sign-off brief _bmad-output/planning-artifacts/reviews/adr-013-signoff-brief-2026-10-27.md. No story or spec file was written (PR #1012)."
     }
   ]
 }

@@ -663,7 +663,7 @@ development_status:
   epic-67-retrospective: optional
   epic-68: superseded # Duplicate of Epic 67 emitted by the same authoring run (51b5b81d1) with identical story scope. The authored program is 4 epics (epics.md — now epics/program-macos-extensions.md — frontmatter epicCount: 4, manifest lists 64–67 only). Zero commits, referenced nowhere. Number retained — never reuse.
   epic-69: in-progress # One command surface for every AI agent (6 stories). Reconciled 2026-10-05 into ../planning-artifacts/epics/program-assistant-front-end.md (catalog, settings panel, snippets, Skill per profile, slim profile, Claude plugin); retired 69-1, 69-2, 69-4..69-8 (headless path, spool, pflow CLI — AD-2/AD-21/AD-25/AD-26). No implementation commits.
-  69-3-define-every-agent-command-once-in-a-catalog: review
+  69-3-define-every-agent-command-once-in-a-catalog: done # built 2026-10-27 by bmad-build (spec-69-3-define-every-agent-command-once-in-a-catalog.md): agent catalog, call-time class gate, delete surface retired, NOT_AVAILABLE_TO_HOSTS; review: 6 patched, 3 deferred; remove-relation interim delete gate (2026-10-28, #1012)
   69-9-manage-ai-agent-access-from-one-settings-panel: review # 2026-10-16: panel shell + consent/demystifier fixture; not blocked on 69.3
   69-10-connect-a-specific-ai-agent-step-by-step: backlog
   69-11-the-skill-follows-the-agent-catalog-per-profile: backlog

@@ -683,61 +683,8 @@ i18n.use(initReactI18next).init({
                 },
               },
             },
-            mcp: {
-              title: 'AI Agent Access',
-              description:
-                'Let AI assistants look up and propose updates to your contacts — entirely on your device until they send a reply.',
-              dataFlowSentence:
-                "PersonalFLOW sends nothing itself. Whatever an assistant reads is sent to that assistant's AI provider.",
-              enableConfirmation:
-                'Agent access is on. Connect an assistant with the configuration snippet below.',
-              enableConfirmationWithAudit:
-                'Agent access is on. Recorded as audit entry {{id}}.',
-              enableConfirmationAuditFailed:
-                'Agent access is on, but the audit entry could not be recorded.',
-              disableNote:
-                'Agent access is off. Assistants get MCP_DISABLED on their next call.',
-              viewAuditEntry: 'View audit entry {{id}}',
-              agentActivityLink: 'Agent Activity',
-              configTitle: 'Assistant configuration',
-              binaryPath: 'Server Binary',
-              dbPath: 'Database Path',
-              mcpJsonTitle: 'Claude Code mcp.json',
-              mcpJsonHint:
-                'Add this to your Claude Code mcp.json or .mcp.json file:',
-              copyButton: 'Copy',
-              copiedMessage: 'Copied to clipboard',
-              enabled: 'Enabled',
-              disabled: 'Disabled',
-              toggleLabel: 'Enable agent access',
-              consent: {
-                title: 'Enable AI agent access?',
-                description:
-                  'An assistant you connect can read contact summaries from your local graph.',
-                receivesTitle: 'What an assistant receives by default',
-                receivesName: 'Name',
-                receivesCompany: 'Company',
-                receivesRole: 'Role / title',
-                receivesSummary: 'Short summary',
-                neverTitle: 'What it never receives by default',
-                neverEmail: 'Email addresses',
-                neverPhone: 'Phone numbers',
-                neverNotes: 'Notes and freeform observations',
-                youCanTitle: 'You can',
-                youCanTurnOff: 'Turn agent access off any time',
-                youCanActivity: 'See every call in Agent Activity',
-                youCanExport: 'Export your data',
-                whatAssistantSees: 'What does my assistant see?',
-                confirmEnable: 'Enable agent access',
-              },
-              demystifier: {
-                title: 'What does my assistant see?',
-                description:
-                  'Sample {{tool}} call and the filtered JSON PersonalFLOW returns under the default grant.',
-                requestLabel: 'Request',
-                responseLabel: 'Filtered response',
-              },
-            },
+            // Shipped strings, not a hand copy — a copy drifts (Story 69.9).
+            mcp: enLocale.settings.integrations.mcp,
           },
           items: {
             mcpServer: {

@@ -9,6 +9,7 @@ import {
   Lightbulb,
   Bookmark,
   ShieldAlert,
+  CheckSquare,
 } from 'lucide-react';
 import {
   tid,
@@ -83,6 +84,13 @@ export function buildNavItems(
       label: tNavigation('companies'),
       icon: <Building2 size={16} />,
       entityType: 'company',
+      section: 'views',
+    },
+    {
+      path: '/tasks',
+      label: tNavigation('tasks'),
+      icon: <CheckSquare size={16} />,
+      entityType: 'contact',
       section: 'views',
     },
     {

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: EUPL-1.2
 /* eslint-disable sonarjs/cognitive-complexity -- Duplicate detection scoring inherently branches per entity type */
-import type { Entity, EntityType } from '../../EntityService.types';
+import type { EntityType } from '../../EntityService.types';
 
 /**
  * Pure scoring, similarity and row-mapping helpers extracted verbatim from
@@ -149,29 +149,4 @@ export function calculateContactSimilarity(
   }
 
   return factors > 0 ? score / factors : 0;
-}
-
-/**
- * Convert a database row to an Entity object. Verbatim copy of the service's
- * private rowToEntity (kept distinct from the EntityQueryHelper variant — the
- * two transformers intentionally differ in shape).
- */
-export function rowToEntity(row: any): Entity {
-  return {
-    id: row.id,
-    type: row.type,
-    name: row.name,
-    properties: JSON.parse(row.properties || '{}'),
-    embedding: row.embedding,
-    confidence: row.confidence,
-    source: row.source,
-    valid_from: row.valid_from,
-    valid_to: row.valid_to,
-    is_current: row.is_current,
-    created_at: row.created_at,
-    updated_at: row.updated_at,
-    deleted_at: row.deleted_at || null,
-    created_by: row.created_by,
-    updated_by: row.updated_by,
-  };
 }

@@ -7,6 +7,7 @@
  * `RelationRepositoryFacade`. Phase 2.6 split.
  */
 
+import { visibleRelationTypeSql } from '../../types/kg/hiddenKinds';
 import { BaseRelationSliceRepository } from './BaseRelationSliceRepository';
 import type {
   Relation,
@@ -226,6 +227,7 @@ export class RelationGraphRepository extends BaseRelationSliceRepository {
         FROM paths p
         JOIN relations r ON r.from_entity_id = p.entity_id
         WHERE r.is_current = 1
+          AND ${visibleRelationTypeSql('r.relation_type')}
           AND p.depth < ?
           AND NOT EXISTS (
             SELECT 1 FROM json_each(p.path)

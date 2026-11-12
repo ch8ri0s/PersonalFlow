@@ -495,7 +495,32 @@ describe('shutdownHandlers — with active factory', () => {
 });
 
 describe('task handler wiring (M9)', () => {
-  it('registers the task handlers with the factory', async () => {
+  it('registers the task handlers with a TaskService built from the KG services', async () => {
+    const [
+      { registerHandlersWithFactory, shutdownHandlers },
+      { registerTaskHandlers },
+      { TaskService },
+      { notifyTaskWrite },
+    ] = await Promise.all([
+      import('../../../src/electron/handlers/registerHandlers'),
+      import('../../../src/electron/handlers/migrated/taskHandlers'),
+      import('../../../src/services/kg/tasks/TaskService'),
+      import('../../../src/electron/taskReminders'),
+    ]);
+    vi.mocked(registerTaskHandlers).mockClear();
+    await registerHandlersWithFactory(
+      { db: null, kgEntityService: {}, kgRelationshipService: {} } as any,
+      {} as any
+    );
+    expect(registerTaskHandlers).toHaveBeenCalledTimes(1);
+    const deps = vi.mocked(registerTaskHandlers).mock.calls[0][1] as any;
+    expect(deps.taskService).toBeInstanceOf(TaskService);
+    // Task writes re-arm the reminder scheduler.
+    expect(deps.onTasksChanged).toBe(notifyTaskWrite);
+    await shutdownHandlers();
+  });
+
+  it('passes no TaskService when the KG services are missing (parseDue still works)', async () => {
     const [
       { registerHandlersWithFactory, shutdownHandlers },
       { registerTaskHandlers },
@@ -505,7 +530,8 @@ describe('task handler wiring (M9)', () => {
     ]);
     vi.mocked(registerTaskHandlers).mockClear();
     await registerHandlersWithFactory({ db: null } as any, {} as any);
-    expect(registerTaskHandlers).toHaveBeenCalledTimes(1);
+    const deps = vi.mocked(registerTaskHandlers).mock.calls[0][1] as any;
+    expect(deps.taskService).toBeNull();
     await shutdownHandlers();
   });
 });

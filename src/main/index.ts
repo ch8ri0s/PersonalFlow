@@ -38,6 +38,10 @@ import {
   shutdownHandlers,
 } from '../electron/handlers/registerHandlers';
 import {
+  startTaskReminders,
+  stopTaskReminders,
+} from '../electron/taskReminders';
+import {
   startMacosExtensionBridge,
   stopMacosExtensionBridge,
 } from '../electron/main/macosExtensionBridge';
@@ -361,6 +365,14 @@ async function registerServiceHandlers(window: BrowserWindow): Promise<void> {
   // where renderer calls kg:settings:getAll before handler exists)
   notifyRendererServicesReady(window);
 
+  // M9 — task reminders: arm the desktop reminder scheduler now that the
+  // task handlers can serve (and notify) it. Non-fatal.
+  startTaskReminders(services as any).catch((error) => {
+    logger.warn('Task reminders failed to start', {
+      error: error instanceof Error ? error.message : String(error),
+    });
+  });
+
   logger.info('Main window and services initialization complete');
 
   // Silent update check after handlers are ready (AC1: silent check on startup)
@@ -672,6 +684,13 @@ app.on('before-quit', async (_event) => {
     await stopMacosExtensionBridge();
   } catch (error) {
     logger.error('Error stopping macOS extension bridge', {
+      error: error instanceof Error ? error.message : String(error),
+    });
+  }
+  try {
+    stopTaskReminders();
+  } catch (error) {
+    logger.error('Error stopping task reminders', {
       error: error instanceof Error ? error.message : String(error),
     });
   }

@@ -141,6 +141,24 @@ export class GraphModePage extends BasePage {
   }
 
   /**
+   * Graph-mode node click that waits for the node detail overlay it opens.
+   *
+   * The click sets `nodeDetailOpen` synchronously, but the overlay is a
+   * `React.lazy` chunk and mounts later than the focus chip — on a 2-core CI
+   * runner, hundreds of ms later. `closeNodeDetailOverlay` is a zero-wait
+   * no-op when the overlay is not up yet, so a caller that clicks a node and
+   * then a top-right graph control (mode toggle, Reset) raced the overlay:
+   * it skipped the close, then the overlay mounted over the control and
+   * intercepted every click attempt until the 30s timeout.
+   *
+   * Graph shell only — the classic Network page has no node detail overlay.
+   */
+  async clickNodeAndAwaitDetail(nodeId: string): Promise<void> {
+    await this.clickNodeById(nodeId);
+    await expect(this.nodeDetailOverlay).toBeVisible({ timeout: 10_000 });
+  }
+
+  /**
    * Fire Sigma's `clickStage` — a click on the empty background, which clears
    * click-to-isolate and restores the full view.
    */
@@ -191,8 +209,7 @@ export class GraphModePage extends BasePage {
       const graph = (window as any).__pfGraph;
       if (!graph?.hasNode?.(id)) return null;
       return (graph.getNodeAttribute(id, 'isolateState') ?? null) as
-        | string
-        | null;
+        string | null;
     }, nodeId);
   }
 
@@ -452,7 +469,9 @@ export class GraphModePage extends BasePage {
   /** Close the node detail overlay via its X button — the realistic user
    * action, and unlike Escape (#719: one Escape clears isolation + focus +
    * overlay together) it preserves the isolate/focus state a test may still
-   * be asserting on. No-op when the overlay is not open. */
+   * be asserting on. No-op when the overlay is not open — a zero-wait check,
+   * so after a node click use `clickNodeAndAwaitDetail` first, or the overlay
+   * can mount after this returns. */
   async closeNodeDetailOverlay(): Promise<void> {
     if (!(await this.nodeDetailOverlay.isVisible().catch(() => false))) return;
     await this.nodeDetailOverlay

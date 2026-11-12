@@ -3004,7 +3004,8 @@
       "fetchFailed": "Failed to load navigation history",
       "clearFailed": "Failed to clear navigation history",
       "removeFailed": "Failed to remove item from history"
-    }
+    },
+    "tasks": "Tasks"
   },
   "recheckQueue": {
     "title": "Re-check Queue",
@@ -4125,5 +4126,74 @@
     },
     "recompute": "Recompute",
     "recomputeFailed": "Could not recompute the score"
+  },
+  "tasks": {
+    "title": "Tasks",
+    "description": "Follow-ups linked to your contacts and companies",
+    "newTask": "New task",
+    "loading": "Loading tasks...",
+    "buckets": {
+      "overdue": "Overdue",
+      "today": "Today",
+      "upcoming": "Upcoming",
+      "none": "No due date",
+      "completed": "Completed"
+    },
+    "empty": {
+      "all": "No tasks yet. Press T to add one.",
+      "record": "No tasks for this record yet."
+    },
+    "composer": {
+      "title": "New task",
+      "description": "Add a follow-up and link it to contacts or companies.",
+      "content": "What needs to be done?",
+      "contentPlaceholder": "Call Anna about the proposal",
+      "due": "Due",
+      "duePlaceholder": "tomorrow, fri, in 3 days, 2026-11-03 14:30",
+      "dueHint": "Understands today, tomorrow, a weekday, in N days, or a date like 2026-11-03.",
+      "duePreview": "Due {{date}}",
+      "dueUnrecognized": "Can't read this date yet",
+      "records": "Linked to",
+      "recordSearchLabel": "Search contacts and companies",
+      "recordSearchPlaceholder": "Type a name",
+      "recordResults": "Matching records",
+      "noRecordMatches": "No matching records",
+      "removeRecord": "Remove {{name}}",
+      "create": "Create task",
+      "creating": "Creating...",
+      "created": "Task created",
+      "createFailed": "Could not create the task",
+      "cancel": "Cancel"
+    },
+    "item": {
+      "markComplete": "Mark \"{{content}}\" as done",
+      "markIncomplete": "Mark \"{{content}}\" as not done",
+      "delete": "Delete \"{{content}}\"",
+      "linkedRecord": "Open {{name}}"
+    },
+    "due": {
+      "today": "Today",
+      "tomorrow": "Tomorrow",
+      "yesterday": "Yesterday",
+      "dateTime": "{{date}} at {{time}}"
+    },
+    "tab": {
+      "label": "Tasks",
+      "add": "Add task"
+    },
+    "dashboard": {
+      "cardTitle": "Tasks due",
+      "stat": "Tasks overdue or due today",
+      "statUnavailable": "Task count unavailable",
+      "overdue": "{{count}} overdue",
+      "today": "{{count}} due today",
+      "none": "Nothing is due. Press T to add a task.",
+      "viewAll": "View all tasks"
+    },
+    "errors": {
+      "load": "Could not load tasks",
+      "update": "Could not update the task",
+      "delete": "Could not delete the task"
+    }
   }
 }

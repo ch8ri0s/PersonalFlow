@@ -103,7 +103,7 @@
   },
   "src/database/sqliteLoader.ts": {
     "@typescript-eslint/no-explicit-any": {
-      "count": 2
+      "count": 1
     },
     "@typescript-eslint/prefer-optional-chain": {
       "count": 1
@@ -437,7 +437,7 @@
   },
   "src/main/index.ts": {
     "@typescript-eslint/no-explicit-any": {
-      "count": 7
+      "count": 8
     }
   },
   "src/main/initialization/InitializationManager.ts": {
@@ -532,6 +532,11 @@
     }
   },
   "src/mcp/audit.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 5
+    }
+  },
+  "src/mcp/consent.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 5
     }
@@ -637,11 +642,6 @@
   "src/mcp/plugins/relationships/tools/removeRelation.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 3
-    }
-  },
-  "src/mcp/server.ts": {
-    "@typescript-eslint/prefer-optional-chain": {
-      "count": 1
     }
   },
   "src/mcp/utils.ts": {
@@ -3718,7 +3718,7 @@
   },
   "src/services/kg/search/DuplicateSearchService.ts": {
     "@typescript-eslint/no-explicit-any": {
-      "count": 8
+      "count": 7
     },
     "@typescript-eslint/prefer-readonly": {
       "count": 6
@@ -3737,7 +3737,7 @@
   },
   "src/services/kg/search/FullTextSearchService.ts": {
     "@typescript-eslint/no-explicit-any": {
-      "count": 11
+      "count": 10
     },
     "@typescript-eslint/prefer-optional-chain": {
       "count": 1
@@ -3772,7 +3772,7 @@
   },
   "src/services/kg/search/duplicateSearch/scoring.ts": {
     "@typescript-eslint/no-explicit-any": {
-      "count": 8
+      "count": 7
     }
   },
   "src/services/kg/search/duplicateSearch/types.ts": {
@@ -3803,7 +3803,7 @@
   },
   "src/services/kg/search/helpers/RowTransformers.ts": {
     "@typescript-eslint/no-explicit-any": {
-      "count": 2
+      "count": 1
     }
   },
   "src/services/kg/settings/SettingsServiceFacade.ts": {

@@ -5,6 +5,7 @@
  * `EntityRepositoryFacade`. Phase 2.7 split.
  */
 
+import { visibleEntityTypeSql } from '../../types/kg/hiddenKinds';
 import { BaseEntitySliceRepository } from './BaseEntitySliceRepository';
 import type { Entity } from '../../types/kg/entity.types';
 import type { EntitySearchOptions } from '../interfaces/IEntityRepository';
@@ -236,6 +237,7 @@ export class EntityQueryRepository extends BaseEntitySliceRepository {
       WHERE e.is_current = 1
         AND e.confidence >= ?
         AND (e.name LIKE ? OR json_extract(e.properties, '$') LIKE ?)
+        AND ${visibleEntityTypeSql('e.type')}
     `;
 
     const params: any[] = [

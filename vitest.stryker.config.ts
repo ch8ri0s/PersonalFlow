@@ -12,8 +12,10 @@ import { resolve } from 'path';
  * Includes ONLY the test files that exercise the mutation allowlist in
  * stryker.config.json (deduplication core, IPC key transforms,
  * normalization utils). All of these run in the node environment with the
- * globally mocked better-sqlite3/electron from vitest.setup.node.ts — no
- * native modules required, which keeps CI mutation jobs on
+ * globally mocked electron from vitest.setup.node.ts. better-sqlite3 is
+ * mocked globally too, but several dedup tests `vi.unmock` it to run SQL
+ * predicates against a real in-memory database, so the Node-ABI binding
+ * must be built: CI mutation jobs run `npm run rebuild:node` after
  * `npm ci --ignore-scripts`.
  */
 export default defineConfig({

@@ -187,6 +187,8 @@ export function getSearchableFields(entityType: EntityType): string[] {
     EmailProvider: [],
     SavedPath: ['name', 'notes'],
     AuditLog: ['description'],
+    // Tasks are never embedded (hidden from search); no searchable fields.
+    Task: [],
   };
 
   return searchableFields[entityType] || [];

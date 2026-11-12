@@ -11,6 +11,7 @@
  * - Left nav rail (rail / pinned, persisted) → ./ui/navRailSlice
  * - Global modals (add contact / company / confirm), command palette,
  *   modal / layer presence counters      → ./ui/modalSlice
+ * - Task quick-create dialog (`t`)          → ./ui/taskComposerSlice
  * - Global loading overlay                  → ./ui/loadingSlice
  * - Table pagination (persisted)            → ./ui/paginationSlice
  *
@@ -30,6 +31,7 @@ import { createModalSlice } from './ui/modalSlice';
 import { createNavRailSlice } from './ui/navRailSlice';
 import { createPaginationSlice } from './ui/paginationSlice';
 import { createSidebarSlice } from './ui/sidebarSlice';
+import { createTaskComposerSlice } from './ui/taskComposerSlice';
 import { createViewModeSlice } from './ui/viewModeSlice';
 
 import type { UIStore } from './ui/types';
@@ -77,6 +79,7 @@ export const useUIStore = create<UIStore>()(
       ...createSidebarSlice(...a),
       ...createNavRailSlice(...a),
       ...createModalSlice(...a),
+      ...createTaskComposerSlice(...a),
       ...createLoadingSlice(...a),
       ...createPaginationSlice(...a),
     }),

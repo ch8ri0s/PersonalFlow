@@ -227,7 +227,7 @@ export class RelationQueryRepository extends BaseRelationSliceRepository {
    * (strength lives in the properties JSON), so ordering was undefined /
    * unsupported. This honors the INTENT by sorting in JS on
    * `properties.strength ?? 0`. `strength` is surfaced on each returned
-   * relation for parity with the previous RowTransformers mapping.
+   * relation for parity with RelationDatabaseHelper.rowToRelation.
    */
   findActiveForEntity(
     entityId: string,

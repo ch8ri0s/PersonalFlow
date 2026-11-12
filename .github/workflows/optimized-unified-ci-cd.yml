@@ -369,8 +369,11 @@ jobs:
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
-      # Mutation scope is pure TS with mocked native deps — no rebuild needed.
       - run: npm ci --prefer-offline --ignore-scripts
+      # Several dedup tests in the Stryker include set open real SQLite
+      # (`vi.unmock('better-sqlite3')`), so the Node-ABI binding must exist.
+      # Without it Stryker's initial dry run fails before mutating anything.
+      - run: npm run rebuild:node
       - name: PR-scoped mutation run
         run: npm run mutation:diff
         env:

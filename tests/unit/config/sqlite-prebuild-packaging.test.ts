@@ -55,6 +55,9 @@ describe('verify-packaged-win-app.cjs', () => {
       'resources/app.asar',
       'resources/app.asar.unpacked/node_modules/onnxruntime-node/bin/napi-v6/win32/x64/onnxruntime_binding.node',
       'resources/extensions/linkedin/manifest.json',
+      // The verifier also requires the sqlite-vec library (added separately);
+      // include it so these cases fail or pass on the SQLite driver alone.
+      'resources/app.asar.unpacked/node_modules/sqlite-vec-windows-x64/vec0.dll',
       sqliteRel,
     ]) {
       write(path.join(dir, rel), 'x');

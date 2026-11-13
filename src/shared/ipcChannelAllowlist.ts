@@ -13,6 +13,8 @@
  * Do not register both `foo:` and `kg:foo:` for the same new family.
  */
 
+import { LINKEDIN_TAB_KEY_FORWARDED_EVENT } from './linkedinTabKeyForwarding';
+
 /** Invoke prefixes. A channel is allowed if it starts with any of these. */
 export const IPC_CHANNEL_PREFIXES = [
   'kg:',
@@ -111,6 +113,7 @@ export const IPC_EVENT_CHANNELS = [
   'linkedin:extension-approval-required',
   'linkedin-tab:sign-in-detected',
   'linkedin-tab:navigation',
+  LINKEDIN_TAB_KEY_FORWARDED_EVENT,
   'kg:change',
   'gmail:scan:progress',
   'gmail:scan:suggestionsCreated',

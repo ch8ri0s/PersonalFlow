@@ -118,7 +118,7 @@ vi.mock('../../../../src/renderer/src/components/UpdateNotification', () => ({
   UpdateNotification: () => <div />,
 }));
 
-import { buildNavItems } from '../../../../src/renderer/src/components/sidebar/components';
+import { buildNavItems } from '../../../../src/renderer/src/components/sidebar/navItems';
 import { AppRoutes } from '../../../../src/renderer/src/layout/AppRoutes';
 import { ShellOverlays } from '../../../../src/renderer/src/layout/ShellOverlays';
 import { Dashboard } from '../../../../src/renderer/src/pages/Dashboard';

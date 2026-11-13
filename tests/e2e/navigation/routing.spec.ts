@@ -90,11 +90,7 @@ test.describe('Routing @regression @navigation', () => {
 
     // Should either redirect to a default page or show a not-found state
     // Verify the sidebar is still visible (app didn't crash)
-    const sidebar = mainWindow
-      .locator(
-        '[data-testid="sidebar-expanded"], [data-testid="sidebar-collapsed"]'
-      )
-      .first();
+    const sidebar = mainWindow.locator('[data-testid="sidebar"]').first();
     await expect(sidebar).toBeVisible();
   });
 

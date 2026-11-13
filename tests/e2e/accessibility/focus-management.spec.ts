@@ -133,9 +133,7 @@ test.describe('Focus Management @regression @a11y', () => {
     const sidebar = new SidebarPage(mainWindow);
     await sidebar.assertVisible();
     const sidebarContainer = mainWindow
-      .locator(
-        '[data-testid="sidebar-expanded"], [data-testid="sidebar-collapsed"]'
-      )
+      .locator('[data-testid="sidebar"]')
       .first();
     await sidebarContainer.click();
 

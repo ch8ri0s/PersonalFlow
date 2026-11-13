@@ -165,9 +165,7 @@ async function createContactViaIpc(
 
 async function openSuggestionsPage(window: Page): Promise<void> {
   const link = window
-    .locator(
-      '[data-testid="sidebar-expanded-content-nav-link-suggestions"], [data-testid="sidebar-collapsed-content-nav-link-suggestions"]'
-    )
+    .locator('[data-testid="sidebar-nav-link-suggestions"]')
     .first();
   await link.click();
   await window.waitForURL(/#\/suggestions(\b|$)/, { timeout: 5000 });

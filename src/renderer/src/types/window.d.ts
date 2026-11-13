@@ -312,6 +312,11 @@ declare global {
     electron: ElectronPlatformAPI;
     /** Leftover tests may assign a mock. Preload does not expose `api`. */
     api?: unknown;
+    /**
+     * Set to `true` by the e2e fixture's init script before app scripts run
+     * (Story 87.11); never exposed by preload. Suppresses the first-run hint.
+     */
+    __E2E__?: boolean;
   }
 
   // Sonar prefers `globalThis` over `window` for the renderer-side

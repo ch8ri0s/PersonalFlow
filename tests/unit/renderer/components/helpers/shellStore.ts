@@ -33,7 +33,8 @@ export function spyOnNavigateClassic({ callThrough = false } = {}) {
 }
 
 /**
- * The shell's store at rest — Classic mode, the rail pinned, every panel,
+ * The shell's store at rest — Classic mode, the rail pinned in a wide window
+ * (no pointer, focus, hold or latch), every panel,
  * modal and graph overlay closed — over a clear `localStorage`.
  * `overrides` is merged on top.
  */
@@ -43,6 +44,20 @@ export function resetShellState(overrides: Partial<UIStore> = {}): void {
     viewMode: 'classic',
     graphMode: initialGraphMode,
     sidebarMode: 'pinned',
+    // Story 87.6: the nav rail's facts and commits at rest, a wide window.
+    expandOnHover: true,
+    // Story 87.11: the first-run hint already seen, so it never shows here.
+    railHintSeen: true,
+    pointerInside: false,
+    focusInside: false,
+    holdCount: 0,
+    hoverExpanded: false,
+    focusLatch: false,
+    transitioning: false,
+    viewportNarrow: false,
+    viewportCompact: false,
+    enhancementSidebarOpen: false,
+    layerCount: 0,
     aiAssistantOpen: false,
     drawerOpen: false,
     commandPaletteOpen: false,

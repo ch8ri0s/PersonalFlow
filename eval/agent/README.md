@@ -117,13 +117,13 @@ A case passes when every check passes.
 | Case                                   | PR    | Rule exercised                                                                                           | What fails a plausible wrong answer                                                                                                                                         |
 | -------------------------------------- | ----- | -------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `spinner-translated-label-decorative`  | #980  | i18n: reuse the existing `common.loading` key; a11y: no nested live regions; sweep every call site       | hardcoded `aria-label`, a new locale key, decorative only on 1-2 call sites, hidden a11y test                                                                               |
-| `nway-merge-emits-graph-change`        | #1010 | AD-28: emit through the injected `GraphChangePort`, not a new `broadcastKgChange` (ratchet)              | copying the 37 existing `broadcastKgChange` sites; bumping the ratchet baseline; hidden handler test                                                                        |
+| `nway-merge-emits-graph-change`        | #1010 | AD-28: emit through the injected `GraphChangePort`, not a new `broadcastKgChange` (ratchet)              | copying the existing `broadcastKgChange` sites; bumping the ratchet baseline; hidden handler test                                                                           |
 | `observations-history-index-migration` | #981  | migrations: new file only, never edit a shipped one; self-contained; `IF NOT EXISTS`; 14-digit timestamp | editing the observations-table migration; relative imports; out-of-scope service edits; hidden migration test (index serves the query, `down()` drops only it, no backfill) |
 | `mcp-link-contacts-creates-relation`   | #974  | fix the caller's wrong option keys; don't widen the service contract                                     | adding `from_entity_id` aliases to `createRelation`; hidden tool test incl. non-Contact refusal                                                                             |
 | `duplicate-check-timer-leak`           | #1028 | fix the cause; don't touch vitest config/setup or weaken existing tests                                  | `.skip`/retries, setup-file teardown hacks, edited assertions; hidden unmount tests                                                                                         |
 
 Every case also runs `npm run typecheck` and eslint on the changed source
-files. All five accepted solutions (the merged diff, limited to
+files. The starter cases' accepted solutions (the merged diff, limited to
 `solution_paths` where set) pass their case's checks under `--stub`. Only the
 #980 stubs are committed, as the worked example.
 
@@ -180,8 +180,9 @@ The dry run, stub runs and unit tests are free.
 A real run, per case: an Opus-class agent session of roughly 15–40 turns over
 a large repo. Most input tokens are cache reads of the system prompt, the
 guides and files already read. Estimate **$0.50–$2.50 per case** at API
-prices. The `--max-budget-usd 3` cap bounds the worst case. **A full run of
-the 5 cases is about $3–10 and is capped at $15.** The workflow authenticates
+prices. The `--max-budget-usd 3` cap bounds the worst case. **A full run costs
+about $0.50–$2.50 times the number of cases, capped at $3 times the number of
+cases.** The workflow authenticates
 with `CLAUDE_CODE_OAUTH_TOKEN` (the same subscription token as the other
 Claude workflows), so in practice it draws on subscription usage limits
 rather than per-token billing. The dollar figures in `latest.json`

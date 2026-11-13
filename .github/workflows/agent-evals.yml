@@ -82,7 +82,15 @@ jobs:
 
       - name: Install Claude Code CLI
         if: inputs.stub == ''
-        run: npm install -g "@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}"
+        # --ignore-scripts keeps lifecycle scripts of the package and its
+        # dependencies from running during install. The CLI's own installer
+        # (its postinstall, which places the native binary) is then run
+        # explicitly, so that one script is the only one executed.
+        run: |
+          npm install -g --ignore-scripts "@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}"
+          cd "$(npm root -g)/@anthropic-ai/claude-code"
+          node install.cjs
+          claude --version
 
       - name: Validate cases (dry run, no model)
         run: npm run eval:agent -- --dry-run

@@ -522,8 +522,37 @@ export function summarizeRun(caseResults) {
 // Impure: git + command execution
 // ---------------------------------------------------------------------------
 
+/**
+ * Fixed directories git is looked up in, system ones first. Running plain
+ * `git` would search PATH, which runs whatever `git` an earlier, writable
+ * PATH entry holds (Sonar S4036). Same approach as scripts/check-epic-close.cjs.
+ */
+const GIT_DIRS = [
+  '/usr/bin',
+  '/usr/local/bin',
+  '/opt/homebrew/bin',
+  String.raw`C:\Program Files\Git\cmd`,
+];
+
+let cachedGitBinary = null;
+
+/** Absolute path of the first git binary found in `dirs`. */
+export function resolveGitBinary(dirs = GIT_DIRS) {
+  if (dirs === GIT_DIRS && cachedGitBinary) return cachedGitBinary;
+  for (const dir of dirs) {
+    for (const name of ['git', 'git.exe']) {
+      const candidate = path.join(dir, name);
+      if (fs.existsSync(candidate)) {
+        if (dirs === GIT_DIRS) cachedGitBinary = candidate;
+        return candidate;
+      }
+    }
+  }
+  throw new Error(`eval:agent: no git binary in ${dirs.join(', ')}`);
+}
+
 export function git(cwd, args, { input } = {}) {
-  const r = spawnSync('git', args, {
+  const r = spawnSync(resolveGitBinary(), args, {
     cwd,
     encoding: 'utf8',
     input,

@@ -41,6 +41,7 @@ import {
   spawnCommand,
   summarizeRun,
   validateCase,
+  resolveGitBinary,
 } from './check.mjs';
 
 const evalDir = path.dirname(fileURLToPath(import.meta.url));
@@ -297,8 +298,9 @@ function loadCases(only) {
 
 function commitExists(sha) {
   return (
-    spawnSync('git', ['cat-file', '-e', `${sha}^{commit}`], { cwd: repoRoot })
-      .status === 0
+    spawnSync(resolveGitBinary(), ['cat-file', '-e', `${sha}^{commit}`], {
+      cwd: repoRoot,
+    }).status === 0
   );
 }
 
@@ -316,9 +318,13 @@ function dryRun(cases, configRef) {
         );
       for (const h of def.hidden_tests ?? []) {
         if (
-          spawnSync('git', ['cat-file', '-e', `${h.ref}:${h.path}`], {
-            cwd: repoRoot,
-          }).status !== 0
+          spawnSync(
+            resolveGitBinary(),
+            ['cat-file', '-e', `${h.ref}:${h.path}`],
+            {
+              cwd: repoRoot,
+            }
+          ).status !== 0
         ) {
           problems.push(`hidden test ${h.ref.slice(0, 9)}:${h.path} not found`);
         }

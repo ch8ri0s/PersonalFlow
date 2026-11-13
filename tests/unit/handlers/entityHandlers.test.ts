@@ -13,6 +13,7 @@ import {
   expectRegisteredChannels,
 } from './helpers/handlerTestKit';
 import { broadcastKgChange } from '../../../src/electron/handlers/utils/kgChangeBroadcast';
+import { bindServiceRequirement } from '../../../src/electron/handlers/serviceRequirement';
 
 // Replace the real broadcast (which needs a live BrowserWindow) with a spy so
 // we can assert mutation handlers emit the correct kg:change payload — the
@@ -343,7 +344,10 @@ describe('Entity IPC Handlers', () => {
       const handlers = new Map<string, any>();
       const obsFactory = {
         register: vi.fn().mockImplementation((cfg: any) => {
-          handlers.set(cfg.channel, cfg);
+          handlers.set(cfg.channel, {
+            ...cfg,
+            handler: bindServiceRequirement(cfg),
+          });
         }),
       } as any;
       registerEntityHandlers(obsFactory, {
@@ -451,7 +455,10 @@ describe('Entity IPC Handlers', () => {
       const handlers = new Map<string, any>();
       const srFactory = {
         register: vi.fn().mockImplementation((cfg: any) => {
-          handlers.set(cfg.channel, cfg);
+          handlers.set(cfg.channel, {
+            ...cfg,
+            handler: bindServiceRequirement(cfg),
+          });
         }),
       } as any;
       registerEntityHandlers(srFactory, {
@@ -610,7 +617,10 @@ describe('Entity IPC Handlers', () => {
       const handlers = new Map<string, any>();
       const provFactory = {
         register: vi.fn().mockImplementation((cfg: any) => {
-          handlers.set(cfg.channel, cfg);
+          handlers.set(cfg.channel, {
+            ...cfg,
+            handler: bindServiceRequirement(cfg),
+          });
         }),
       } as any;
       registerEntityHandlers(provFactory, {
@@ -706,7 +716,10 @@ describe('Entity IPC Handlers', () => {
       const handlers = new Map<string, any>();
       const srFactory = {
         register: vi.fn().mockImplementation((cfg: any) => {
-          handlers.set(cfg.channel, cfg);
+          handlers.set(cfg.channel, {
+            ...cfg,
+            handler: bindServiceRequirement(cfg),
+          });
         }),
       } as any;
       // Only contactSourceRecordRepository wired — no

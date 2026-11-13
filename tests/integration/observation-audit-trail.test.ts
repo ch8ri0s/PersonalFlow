@@ -20,6 +20,7 @@ vi.unmock('better-sqlite3');
 import Database from 'better-sqlite3';
 
 import { registerEntityHandlers } from '../../src/electron/handlers/migrated/entityHandlers';
+import { bindServiceRequirement } from '../../src/electron/handlers/serviceRequirement';
 import { ObservationRepository } from '../../src/repositories/ObservationRepository';
 import type { IDatabaseAccess } from '../../src/types/IDatabaseAccess';
 
@@ -126,7 +127,10 @@ function registerUpdateHandler(services: MockServicesHandle): HandlerConfig {
   const handlers = new Map<string, HandlerConfig>();
   const factory = {
     register: vi.fn((cfg: HandlerConfig) => {
-      handlers.set(cfg.channel, cfg);
+      handlers.set(cfg.channel, {
+        ...cfg,
+        handler: bindServiceRequirement(cfg as any),
+      });
     }),
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
   } as any;

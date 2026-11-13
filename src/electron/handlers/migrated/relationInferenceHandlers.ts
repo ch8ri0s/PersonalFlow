@@ -16,24 +16,22 @@ import type { RelationInferenceHandlerServices } from './relation-inference-serv
 import { schemas } from '../../validation/schemas';
 import { logger } from '../../../utils/logger';
 
-const SERVICE_UNAVAILABLE = {
-  success: false as const,
-  error: 'Relationship inference service not available',
-  code: 'SERVICE_UNAVAILABLE' as const,
-};
-
 export function registerRelationInferenceHandlers(
   factory: IPCHandlerFactory,
   services: RelationInferenceHandlerServices
 ): void {
+  const requiresRelationshipInferenceService = {
+    service: () => services.kgRelationshipInferenceService,
+    error: 'Relationship inference service not available',
+  };
+
   // Read — infer connections for a focal contact (ephemeral, no writes)
   factory.register({
     channel: 'kg:relation:inferConnections',
     schema: schemas.relation.inferConnections,
     rateLimit: { maxRequests: 120, windowMs: 60000 },
-    handler: async (params) => {
-      const service = services.kgRelationshipInferenceService;
-      if (!service) return SERVICE_UNAVAILABLE;
+    requires: requiresRelationshipInferenceService,
+    handler: async (params, _event, _context, service) => {
       return service.inferConnections({
         contact_id: params.contact_id,
         size_cap: params.size_cap,
@@ -48,9 +46,8 @@ export function registerRelationInferenceHandlers(
     channel: 'kg:relation:promoteInferred',
     schema: schemas.relation.promoteInferred,
     rateLimit: { maxRequests: 60, windowMs: 60000 },
-    handler: async (params, _event, context) => {
-      const service = services.kgRelationshipInferenceService;
-      if (!service) return SERVICE_UNAVAILABLE;
+    requires: requiresRelationshipInferenceService,
+    handler: async (params, _event, context, service) => {
       logger.debug('Promoting inferred connection', {
         signal_type: params.signal_type,
       });
@@ -72,9 +69,8 @@ export function registerRelationInferenceHandlers(
     channel: 'kg:relation:dismissInferred',
     schema: schemas.relation.dismissInferred,
     rateLimit: { maxRequests: 60, windowMs: 60000 },
-    handler: async (params, _event, context) => {
-      const service = services.kgRelationshipInferenceService;
-      if (!service) return SERVICE_UNAVAILABLE;
+    requires: requiresRelationshipInferenceService,
+    handler: async (params, _event, context, service) => {
       logger.debug('Dismissing inferred connection', {
         signal_type: params.signal_type,
       });

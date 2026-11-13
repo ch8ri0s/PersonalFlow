@@ -19,19 +19,15 @@ export function registerCompanySearchHandlers(
     channel: 'company:search',
     schema: schemas.company.search,
     rateLimit: { maxRequests: 100, windowMs: 60000 },
-    handler: async (params: any) => {
+    requires: {
+      service: () => services.kgSearchService,
+      error: 'Search service is not available',
+    },
+    handler: async (params: any, _event, _context, kgSearchService) => {
       logger.debug('Searching companies', {
         query: params.query,
         limit: params.limit,
       });
-
-      if (!services.kgSearchService) {
-        return {
-          success: false,
-          error: 'Search service is not available',
-          code: 'SERVICE_UNAVAILABLE' as const,
-        };
-      }
 
       const { query, limit = 10 } = params;
 
@@ -46,7 +42,7 @@ export function registerCompanySearchHandlers(
         };
       }
 
-      const searchResult = await services.kgSearchService.searchByName(
+      const searchResult = await kgSearchService.searchByName(
         query.trim(),
         'Company'
       );

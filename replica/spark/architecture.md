@@ -18,7 +18,7 @@ Hard constraints from the architecture spine (`_bmad-output/planning-artifacts/a
 - **AD-1.** The graph is the system of record. New state is entity properties, relations, observations or migration-backed **satellites**. There is no mailbox store.
 - **AD-17.** Migrations own the schema. The SQL below is a draft for review that ships as files in `src/database/migrations/`. There is deliberately no `replica/spark/schema.sql`.
 - **AD-4, AD-5, AD-6.** IPC is factory-registered and Zod-validated, snake_case behind the bridge and camelCase in React, and returns `ServiceResult`.
-- **AD-19.** Domain schedulers, not a job table. This design adds **no** scheduler and reuses `TaskReminderScheduler` (ADR-0050).
+- **AD-19.** Domain schedulers, not a job table. This design adds **no** scheduler and reuses `TaskReminderScheduler` (ADR-0058).
 - **AD-28 / ADR-0051.** Graph writes emit through the `GraphChangePort` after commit.
 - **AD-18, AD-21 to AD-25.** The agent surface already has a spine design: per-host grants, Agent Activity, proposals as the change record, and session undo. Spark's agent screens (S21, S22, S26) feed into it and must not fork it.
 - **ADR-0046.** Single-user by construction: no owner columns, no row-level security. Access control is the single writer (AD-2) plus Zod at IPC.
@@ -103,7 +103,7 @@ There is no new stack. PersonalFLOW's existing stack is the stack: Electron desk
 | domain                           | specialists in `src/services/kg/screening/` and `src/services/kg/followups/`                                                                | spine convention: new behaviour goes on a specialist, not a facade                                |
 | message input                    | `MessageEnvelope` from any connector → one `InteractionRecorder`; Gmail header scan first, mapped from `EmailHeaderEnvelope` (+ `threadId`) | metadata-only by design; no body on any channel; adding a channel is a connector, not a migration |
 | IPC                              | factory handlers in `src/electron/handlers/migrated/`, Zod schemas, typed clients in `src/renderer/src/ipc/`                                | AD-4, AD-5                                                                                        |
-| reminders                        | `TaskReminderScheduler` via `TaskService` (follow-up = a Task with `awaiting_reply`)                                                        | ADR-0050; AD-19 forbids another loop                                                              |
+| reminders                        | `TaskReminderScheduler` via `TaskService` (follow-up = a Task with `awaiting_reply`)                                                        | ADR-0058; AD-19 forbids another loop                                                              |
 | agent surface                    | Epics 71 / 79 / 81 (AD-21 to AD-25)                                                                                                         | already designed; avoids a second consent or activity model                                       |
 | payments, email sending, hosting | none                                                                                                                                        | desktop app; it never sends email (unchanged)                                                     |
 
@@ -216,7 +216,7 @@ CREATE INDEX IF NOT EXISTS idx_contact_list_cache_vip ON contact_list_cache (is_
 
 | shape                   | where                                                                            | content                                                                                                           |
 | ----------------------- | -------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| `is_vip`                | Contact `properties`, written through the property choke point (ADR-0049, draft) | boolean; history via `field_update` observations once ADR-0048 lands                                              |
+| `is_vip`                | Contact `properties`, written through the property choke point (ADR-0049) | boolean; history via `field_update` observations once ADR-0048 lands                                              |
 | `follow_up_disposition` | observation on the Contact                                                       | `{ source, conversation_ref, action: 'dismiss' \| 'clear', reverts_id? }`; latest wins, as with `gap_disposition` |
 | `awaiting_reply`        | Task `properties`                                                                | `{ contact_id, source, conversation_ref, sent_at, reply_scope }`; set only by `kg:followUp:createTask`            |
 
@@ -380,7 +380,7 @@ Spark's screens show what a finished agent activity and access UI looks like. Th
 **None new.** The parts that run on a schedule:
 
 - Gmail header scan, existing; it now fills `direction`, `conversation_ref` and `audience_size` through `InteractionRecorder`. Future chat connectors bring their own sync (AD-19: the connector's domain owns its loop) or are import-only (WhatsApp export).
-- `TaskReminderScheduler`, from ADR-0050; it fires follow-up reminders.
+- `TaskReminderScheduler`, from ADR-0058; it fires follow-up reminders.
 - `AuditLogService` cleanup, existing; 90-day retention.
 
 The waiting-on list is a query computed on read, so it needs no stored digest and no job.

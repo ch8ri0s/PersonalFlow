@@ -399,9 +399,15 @@ export const NodeDetailOverlay: React.FC<NodeDetailOverlayProps> = ({
     // A native non-modal <dialog open>: `left-auto h-auto text-foreground`
     // undo the user-agent dialog styles (inset-inline 0, fit-content,
     // CanvasText), so the card keeps its top-right placement.
+    // `top-16` parks the card BELOW the graph controls bar (`GraphControls`,
+    // `top-3 right-3`, 40px buttons) that shares this corner: at `top-4` the
+    // card covered the zoom buttons and the Companies|Tags toggle, so a user
+    // could not switch mode with a card open — and how much of the toggle
+    // showed past the card's left edge varied with font metrics per OS. The
+    // max-height keeps the lowered card's tail reachable on short windows.
     <dialog
       open
-      className="absolute top-4 right-4 left-auto h-auto w-[300px] z-40 bg-background text-foreground border border-border rounded-xl shadow-2xl overflow-hidden"
+      className="absolute top-16 right-4 left-auto h-auto max-h-[calc(100%-5rem)] w-[300px] z-40 bg-background text-foreground border border-border rounded-xl shadow-2xl overflow-y-auto"
       style={{ borderTopColor: color, borderTopWidth: '3px' }}
       aria-label={tGraphMode('nodeDetail.title')}
       tabIndex={-1}

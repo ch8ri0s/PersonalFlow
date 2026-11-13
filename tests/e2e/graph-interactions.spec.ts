@@ -510,6 +510,26 @@ test.describe('Graph view interactions @regression @graph', () => {
       .not.toBe(companyRatio);
   });
 
+  test('the node detail card leaves the graph controls clickable', async () => {
+    await graph.selectGraphNodeMode('workRelationships');
+    await graph.waitForSeedEdges(seed.contact);
+    await graph.waitForStableLayout();
+
+    await graph.clickNodeAndAwaitDetail(seed.contact);
+
+    // The card and the controls bar share the top-right corner. The card
+    // used to sit on top of the bar, so with a card open the mode toggle
+    // (and zoom buttons) took no clicks — how much of the toggle peeked out
+    // depended on per-OS font widths, which is why it bit only on Linux CI.
+    for (const testId of [
+      'graph-mode-toggle-tags',
+      'graph-mode-toggle-companies',
+    ]) {
+      expect(await graph.receivesPointerAtCenter(testId), testId).toBe(true);
+    }
+    await expect(graph.nodeDetailOverlay).toBeVisible();
+  });
+
   test('a focused contact is re-focused after switching mode (Story 61.4)', async ({
     mainWindow,
   }) => {

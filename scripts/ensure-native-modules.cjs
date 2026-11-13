@@ -11,6 +11,7 @@ const { execSync } = require('child_process');
 const path = require('path');
 const fs = require('fs');
 const crypto = require('crypto');
+const { hostPrebuildLabel } = require('./native-prebuild.cjs');
 
 // Configuration
 const CONFIG_FILE = path.join(__dirname, '..', '.electron-rebuild.config.js');
@@ -132,6 +133,14 @@ function needsRebuild(module, cache, config) {
 
   if (!fs.existsSync(modulePath)) {
     return false; // Module not installed
+  }
+
+  // better-sqlite3(-multiple-ciphers) v13+: one prebuilt Node-API binary loads
+  // under Node and Electron, and the package loader prefers it over build/.
+  const prebuild = hostPrebuildLabel(modulePath);
+  if (prebuild) {
+    log(`${module} ships a prebuilt Node-API binary (${prebuild}); nothing to rebuild`, 'success');
+    return false;
   }
 
   if (config.force) {

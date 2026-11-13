@@ -3,8 +3,8 @@
 /**
  * MCP Server Launcher
  *
- * Ensures better-sqlite3-multiple-ciphers is compiled for the current Node.js
- * ABI before starting the MCP server, then spawns it with PERSONALFLOW_MCP=1.
+ * Ensures better-sqlite3-multiple-ciphers loads under the current Node.js
+ * before starting the MCP server, then spawns it with PERSONALFLOW_MCP=1.
  *
  * Claude Desktop should invoke this script instead of dist-mcp/mcp/server.js:
  *   node /path/to/PersonalFlow/scripts/start-mcp-server.cjs
@@ -18,21 +18,20 @@ const path = require('path');
 
 const root = path.join(__dirname, '..');
 const serverPath = path.join(root, 'dist-mcp', 'mcp', 'server.js');
-const nativeBinding = path.join(
-  root,
-  'node_modules',
-  'better-sqlite3-multiple-ciphers',
-  'build',
-  'Release',
-  'better_sqlite3.node'
-);
+const sqliteModule = path.join(root, 'node_modules', 'better-sqlite3-multiple-ciphers');
 
 /**
- * Check if the native module is compiled for the current Node.js ABI.
+ * Check that better-sqlite3-multiple-ciphers loads under this Node.js.
+ *
+ * Loads the package through its own loader rather than a hard-coded binary
+ * path: v13+ picks prebuilds/<platform>-<arch>.node (Node-API, loads under any
+ * Node >= 22.14), older versions build/Release/better_sqlite3.node. Opening an
+ * in-memory database proves the binding initialises; no file is touched.
  */
 function isNativeModuleCompatible() {
   try {
-    require(nativeBinding);
+    const Database = require(sqliteModule);
+    new Database(':memory:').close();
     return true;
   } catch (e) {
     return false;

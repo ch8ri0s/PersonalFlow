@@ -3,6 +3,7 @@
 const { execSync } = require('child_process');
 const path = require('path');
 const fs = require('fs');
+const { hostPrebuildLabel } = require('./native-prebuild.cjs');
 
 // List of native modules that need rebuilding for Electron runtime
 // Note: sharp is excluded as it's a nested dependency of @huggingface/transformers
@@ -19,6 +20,28 @@ const TEST_MODULES = [
 
 function log(message) {
   console.log(`[rebuild-native] ${message}`);
+}
+
+/**
+ * The host prebuild of a module that ships Node-API binaries (better-sqlite3
+ * and better-sqlite3-multiple-ciphers v13+), e.g. `prebuilds/darwin-arm64.node`,
+ * or null. That one file loads under Node and Electron and the package loader
+ * prefers it over build/Release, so there is nothing to clear or rebuild.
+ */
+function prebuiltBinding(module) {
+  return hostPrebuildLabel(path.join(__dirname, '..', 'node_modules', module));
+}
+
+/** Drop modules that ship a prebuilt Node-API binary, logging one line each. */
+function withoutPrebuilt(modules) {
+  return modules.filter((module) => {
+    const prebuild = prebuiltBinding(module);
+    if (prebuild) {
+      log(`${module} ships a prebuilt Node-API binary (${prebuild}); nothing to rebuild`);
+      return false;
+    }
+    return true;
+  });
 }
 
 function logError(message, error) {
@@ -129,7 +152,10 @@ function getElectronABI() {
 
 function rebuildForElectron() {
   log('Rebuilding native modules for Electron...');
-  const installedModules = getInstalledModules();
+  const installedModules = withoutPrebuilt(getInstalledModules());
+  if (installedModules.length === 0) {
+    return true;
+  }
   const electronVersion = checkElectronVersion();
 
   if (!electronVersion) {
@@ -211,14 +237,19 @@ function rebuildForNode() {
   log('Rebuilding native modules for Node.js (testing)...');
   log(`Node.js version: ${process.version} (ABI: ${process.versions.modules})`);
 
-  const installedModules = [];
+  const found = [];
 
   // Only rebuild test modules for Node.js
   for (const module of TEST_MODULES) {
     const modulePath = path.join(__dirname, '..', 'node_modules', module);
     if (fs.existsSync(modulePath)) {
-      installedModules.push(module);
+      found.push(module);
     }
+  }
+
+  const installedModules = withoutPrebuilt(found);
+  if (installedModules.length === 0) {
+    return true;
   }
 
   log(`Native modules to rebuild for tests: ${installedModules.join(', ')}`);
@@ -269,8 +300,8 @@ function checkNativeModules() {
       const buildPath = path.join(modulePath, 'build', 'Release');
       const prebuiltPath = path.join(modulePath, 'lib', 'binding');
 
-      let hasNativeBinding = false;
-      if (fs.existsSync(buildPath)) {
+      let hasNativeBinding = Boolean(prebuiltBinding(module));
+      if (!hasNativeBinding && fs.existsSync(buildPath)) {
         const files = fs.readdirSync(buildPath);
         hasNativeBinding = files.some(f => f.endsWith('.node'));
       }
@@ -306,7 +337,9 @@ function verifyModuleVersions() {
     let allValid = true;
 
     for (const [module, hasBinding] of Object.entries(moduleStatuses)) {
-      if (hasBinding) {
+      if (hasBinding && prebuiltBinding(module)) {
+        log(`✓ ${module}: prebuilt Node-API binary (${prebuiltBinding(module)})`);
+      } else if (hasBinding) {
         // Try to verify the ABI version of the .node file
         const buildPath = path.join(__dirname, '..', 'node_modules', module, 'build', 'Release');
         if (fs.existsSync(buildPath)) {
@@ -426,7 +459,35 @@ function ensureElectronRebuild() {
   }
 }
 
+/**
+ * Modules a target would rebuild. When every installed one ships a prebuilt
+ * Node-API binary the whole run is a no-op: exit before touching anything.
+ */
+function modulesForTarget(target) {
+  if (target === 'node' || (!target && process.env.NODE_ENV === 'test')) return TEST_MODULES;
+  if (target === 'electron' || !target) return NATIVE_MODULES;
+  return [...new Set([...TEST_MODULES, ...NATIVE_MODULES])];
+}
+
+/** Installed modules for the target, or null unless every one ships a host prebuild. */
+function allPrebuiltModules(target) {
+  const installed = modulesForTarget(target).filter((module) =>
+    fs.existsSync(path.join(__dirname, '..', 'node_modules', module))
+  );
+  return installed.length > 0 && installed.every((module) => prebuiltBinding(module)) ? installed : null;
+}
+
 if (require.main === module) {
+  const requested = process.argv[2];
+  const prebuilt = requested === 'verify' ? null : allPrebuiltModules(requested);
+  if (prebuilt && process.env.SKIP_REBUILD !== 'true') {
+    log(
+      `Nothing to rebuild: ${prebuilt.join(', ')} each ship a prebuilt Node-API binary ` +
+        `(${prebuiltBinding(prebuilt[0])}) that loads under both Node and Electron`
+    );
+    process.exit(0);
+  }
+
   // Ensure we have electron-rebuild before starting
   if (!ensureElectronRebuild()) {
     logError('Cannot proceed without electron-rebuild');

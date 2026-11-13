@@ -201,7 +201,7 @@
     "rebuild:all": "node scripts/rebuild-native.cjs both",
     "rebuild:force": "rm -rf node_modules/.native-modules-cache.json && node scripts/ensure-native-modules.cjs",
     "native:ensure": "node scripts/ensure-native-modules.cjs",
-    "native:clean": "rm -rf node_modules/*/build node_modules/*/prebuilds node_modules/.native-modules-cache.json .native-cache",
+    "native:clean": "rm -rf node_modules/better-sqlite3/build node_modules/better-sqlite3-multiple-ciphers/build node_modules/.native-modules-cache.json .native-cache",
     "native:test": "node scripts/test-native-modules.cjs",
     "native:test:electron": "electron scripts/test-native-modules.cjs",
     "native:switch:electron": "node scripts/native-cache-manager.cjs switch electron",

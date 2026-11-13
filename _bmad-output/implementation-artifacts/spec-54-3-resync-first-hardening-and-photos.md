@@ -3,6 +3,7 @@ title: 'Story 54.3 — Outlook resync-first hardening, nested folders, contact p
 type: 'feature'
 created: '2026-10-14'
 status: 'done'
+final_revision: '5ef1616c30156756e253c03924b4d7b6401bf7a7'
 baseline_commit: '274e1ee01579e9561b2b3b294f52e3b1909554db'
 route: 'dispatch'
 review_loop_iteration: 0

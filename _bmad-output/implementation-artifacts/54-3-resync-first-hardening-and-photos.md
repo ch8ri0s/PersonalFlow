@@ -1,6 +1,10 @@
 # Story 54.3: Resync-First Hardening + Photos
 
-Status: review
+---
+final_revision: 5ef1616c30156756e253c03924b4d7b6401bf7a7
+---
+
+Status: done
 
 <!-- Note: Validation is optional. Run validate-create-story for quality check before dev-story. -->
 

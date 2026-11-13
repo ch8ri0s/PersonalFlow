@@ -2,9 +2,14 @@
 /**
  * macOS App Signing Hook for electron-builder
  *
- * Handles re-signing of the app bundle while preserving the pre-signed
- * Electron framework. Uses --deep to sign nested components, but explicitly
- * skips the Frameworks directory which is already signed by Electron.
+ * Signs the app bundle inside-out: loose libraries and executables first, then
+ * Electron's helper executables, frameworks and helper apps, then the app
+ * itself. --deep is not used (Apple does not support it for distribution).
+ *
+ * A library or nested bundle that cannot be signed fails the build. These used
+ * to be logged as warnings, so packaging dry run 43474454047 printed "Signed 4
+ * frameworks and 4 helper apps" after every one of them had failed with "no
+ * identity found".
  */
 
 const { execFileSync } = require('child_process');
@@ -40,9 +45,11 @@ function verifySignature(filePath) {
  * @param {string} dirPath - Directory to scan
  * @param {string} identity - Code signing identity
  * @param {string} timestamp - Timestamp server
+ * @param {{signed: Set<string>, failures: string[]}} state - Shared across the
+ *   recursion: paths already signed, and libraries that could not be signed
  * @returns {number} Count of signed binaries
  */
-function signBinariesRecursive(dirPath, identity, timestamp, signedSet = new Set(), depth = 0) {
+function signBinariesRecursive(dirPath, identity, timestamp, state, depth = 0) {
   let signedCount = 0;
 
   try {
@@ -67,7 +74,7 @@ function signBinariesRecursive(dirPath, identity, timestamp, signedSet = new Set
       const fullPath = path.join(dirPath, entry.name);
 
       // Skip already signed files to avoid duplication
-      if (signedSet.has(fullPath)) continue;
+      if (state.signed.has(fullPath)) continue;
 
       // Skip non-macOS platform directories (linux, win32, etc)
       if (entry.isDirectory() && /\/(linux|win32|win64)\b/.test(fullPath)) {
@@ -76,7 +83,7 @@ function signBinariesRecursive(dirPath, identity, timestamp, signedSet = new Set
 
       if (entry.isDirectory()) {
         // Recursively process directories
-        signedCount += signBinariesRecursive(fullPath, identity, timestamp, signedSet, depth + 1);
+        signedCount += signBinariesRecursive(fullPath, identity, timestamp, state, depth + 1);
       } else if (entry.isFile()) {
         // Check if file is a binary that needs signing
         const ext = path.extname(entry.name).toLowerCase();
@@ -94,15 +101,21 @@ function signBinariesRecursive(dirPath, identity, timestamp, signedSet = new Set
 
             logger.info(`${indent}     -> Args: ${args.join(' ')}`);
             execFileSync('codesign', args, { encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'] });
-            signedSet.add(fullPath);
+            state.signed.add(fullPath);
             signedCount++;
             logger.info(`${indent}  ✓ Signed ${entry.name}`);
           } catch (err) {
             const errOutput = (err.stderr || err.stdout || err.message || '').split('\n')[0];
-            logger.warn(`${indent}  ✗ Failed ${entry.name}: ${errOutput || err.message}`);
+            logger.error(`${indent}  ✗ Failed ${entry.name}: ${errOutput || err.message}`);
+            // A .dylib/.node/.so is always Mach-O code. Shipping one unsigned
+            // (or signed by nobody) is a broken app, not a warning.
+            state.failures.push(`${fullPath}: ${errOutput || err.message}`);
           }
         } else if (isBinary) {
-          // Try to sign potential executables (ShipIt, ContactsHelper, etc)
+          // Try to sign potential executables (ShipIt, ContactsHelper, etc).
+          // Failures here stay warnings: an extensionless file with the
+          // execute bit is often a script or data file codesign rejects, and
+          // the identity itself is checked once up front (assertIdentityAvailable).
           try {
             const stat = fs.statSync(fullPath);
             // Check for execute permission
@@ -111,7 +124,7 @@ function signBinariesRecursive(dirPath, identity, timestamp, signedSet = new Set
               args.push(fullPath);
 
               execFileSync('codesign', args, { encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'] });
-              signedSet.add(fullPath);
+              state.signed.add(fullPath);
               signedCount++;
               logger.info(`✓ ${path.basename(fullPath)}`);
             }
@@ -132,28 +145,25 @@ function signBinariesRecursive(dirPath, identity, timestamp, signedSet = new Set
 }
 
 /**
- * Re-sign the app bundle, excluding pre-signed frameworks
+ * Sign every loose library and executable under the app bundle.
  * @param {string} appPath - Path to the .app bundle
- * @param {object} options - Signing options
- * @param {string} options.identity - Code signing identity (name or hash)
- * @param {string} options.entitlements - Path to entitlements file
- * @param {string} options.timestamp - Timestamp server URL
+ * @param {string} identity - Code signing identity (name or hash)
+ * @param {string} timestamp - Timestamp server URL
+ * @returns {string[]} Libraries that could not be signed (empty when all signed)
  */
 function signBinariesInDirectory(appPath, identity, timestamp) {
-  try {
-    logger.info(`Pre-signing all nested binaries and executables recursively...`);
+  logger.info(`Pre-signing all nested binaries and executables recursively...`);
 
-    const signedCount = signBinariesRecursive(appPath, identity, timestamp);
+  const state = { signed: new Set(), failures: [] };
+  const signedCount = signBinariesRecursive(appPath, identity, timestamp, state);
 
-    if (signedCount === 0) {
-      logger.info(`No binaries found to pre-sign`);
-      return;
-    }
-
+  if (signedCount === 0) {
+    logger.info(`No binaries found to pre-sign`);
+  } else {
     logger.success(`Pre-signed ${signedCount} binaries`);
-  } catch (error) {
-    logger.error(`Error pre-signing binaries: ${error.message}`);
   }
+
+  return state.failures;
 }
 
 /**
@@ -187,13 +197,18 @@ function signBundle(bundlePath, identity) {
  * Replaces --deep, which Apple does not support for distribution signing.
  * @param {string} appPath - Path to the .app bundle
  * @param {string} identity - Code signing identity
+ * @returns {string[]} Bundles that could not be signed (empty when all signed)
  */
 function signNestedBundles(appPath, identity) {
   const frameworksDir = path.join(appPath, 'Contents/Frameworks');
+  const failures = [];
+  const signOrRecord = (bundlePath) => {
+    if (!signBundle(bundlePath, identity)) failures.push(bundlePath);
+  };
 
   if (!fs.existsSync(frameworksDir)) {
     logger.info(`No Frameworks directory to sign`);
-    return;
+    return failures;
   }
 
   const entries = fs.readdirSync(frameworksDir, { withFileTypes: true });
@@ -207,9 +222,9 @@ function signNestedBundles(appPath, identity) {
     for (const helper of fs.readdirSync(helpersDir, { withFileTypes: true })) {
       const helperPath = path.join(helpersDir, helper.name);
       if (helper.isDirectory() && helper.name.endsWith('.app')) {
-        signBundle(helperPath, identity);
+        signOrRecord(helperPath);
       } else if (helper.isFile()) {
-        signBundle(helperPath, identity);
+        signOrRecord(helperPath);
       }
     }
   }
@@ -217,15 +232,50 @@ function signNestedBundles(appPath, identity) {
   // Then the frameworks themselves (sign the versioned directory, not the symlink)
   for (const fw of frameworks) {
     const versioned = path.join(frameworksDir, fw.name, 'Versions/A');
-    signBundle(fs.existsSync(versioned) ? versioned : path.join(frameworksDir, fw.name), identity);
+    signOrRecord(fs.existsSync(versioned) ? versioned : path.join(frameworksDir, fw.name));
   }
 
   // Then the helper .app bundles
   for (const helperApp of helperApps) {
-    signBundle(path.join(frameworksDir, helperApp.name), identity);
+    signOrRecord(path.join(frameworksDir, helperApp.name));
   }
 
-  logger.success(`Signed ${frameworks.length} frameworks and ${helperApps.length} helper apps`);
+  if (failures.length === 0) {
+    logger.success(`Signed ${frameworks.length} frameworks and ${helperApps.length} helper apps`);
+  }
+
+  return failures;
+}
+
+/**
+ * Fail before signing anything when the identity is not in a keychain on the
+ * search list. Without this, a missing certificate shows up as one "no identity
+ * found" line per nested binary.
+ * @param {string} identity - Code signing identity (SHA-1 hash)
+ */
+function assertIdentityAvailable(identity) {
+  let listing;
+  try {
+    listing = execFileSync('security', ['find-identity', '-v', '-p', 'codesigning'], {
+      encoding: 'utf8',
+      stdio: ['pipe', 'pipe', 'pipe'],
+    });
+  } catch (error) {
+    throw new Error(
+      `Could not list code signing identities: ${error.stderr || error.message}`,
+      { cause: error }
+    );
+  }
+
+  if (!listing.toUpperCase().includes(identity.toUpperCase())) {
+    throw new Error(
+      `Signing identity ${identity} is not in any keychain on the search list. ` +
+        `On CI, the "Import Apple signing certificate" step must run first and ` +
+        `APPLE_CERTIFICATE_P12 must hold this certificate with its private key.`
+    );
+  }
+
+  logger.success(`Signing identity is available`);
 }
 
 function resignApp(appPath, options) {
@@ -234,13 +284,19 @@ function resignApp(appPath, options) {
   // Pre-sign nested binaries first (before --force overwrites them)
   // Sign all binaries: executables, dylibs, node modules with hardened runtime and timestamps
   logger.info(`Searching for nested binaries and executables...`);
-  signBinariesInDirectory(appPath, identity, timestamp);
+  const failures = signBinariesInDirectory(appPath, identity, timestamp);
 
   // Sign the remaining bundles inside-out: Electron's helper executables, then
   // frameworks, then helper .app bundles. Apple does not support --deep for
   // distribution signing — it produces signatures that notarize but fail to
   // staple, so each bundle is signed explicitly in dependency order.
-  signNestedBundles(appPath, identity);
+  failures.push(...signNestedBundles(appPath, identity));
+
+  if (failures.length > 0) {
+    const shown = failures.slice(0, 10).map((f) => `  - ${f}`).join('\n');
+    const more = failures.length > 10 ? `\n  ... and ${failures.length - 10} more` : '';
+    throw new Error(`${failures.length} nested item(s) could not be signed:\n${shown}${more}`);
+  }
 
   // Build codesign arguments for main app bundle (signed last, outermost)
   const args = [
@@ -362,10 +418,12 @@ async function sign(context) {
 
   logger.success(`App bundle found`);
 
+  assertIdentityAvailable(identity);
+
   // Check Electron framework before signing
   validateElectronFramework(appPath);
 
-  // Re-sign the app bundle (--deep will handle nested frameworks)
+  // Re-sign the app bundle, inside-out (see resignApp)
   try {
     resignApp(appPath, {
       identity,
@@ -392,6 +450,9 @@ async function sign(context) {
 
 // Export for electron-builder hook
 module.exports = sign;
+// Exposed for tests (tests/unit/config/sign-macos-app-nested-failures.test.ts)
+module.exports.resignApp = resignApp;
+module.exports.assertIdentityAvailable = assertIdentityAvailable;
 
 // Allow direct invocation for testing
 if (require.main === module) {

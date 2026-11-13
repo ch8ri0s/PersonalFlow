@@ -112,6 +112,12 @@ export interface LaunchOptions {
   timeout?: number;
   disableAI?: boolean;
   args?: string[];
+  /**
+   * Set `window.__E2E__ = true` before app scripts run (default `true`), so
+   * the first-run rail hint never appears. Only the hint's own AC spec turns
+   * it off (Story 87.11).
+   */
+  e2eFlag?: boolean;
 }
 
 /**
@@ -202,12 +208,8 @@ export async function waitForMainShell(
   window: Page,
   timeout = 30_000
 ): Promise<void> {
-  await window
-    .locator(
-      '[data-testid="sidebar-expanded"], [data-testid="sidebar-collapsed"], [data-testid="graph-sidebar-collapsed"], [data-testid="graph-sidebar-expanded"]'
-    )
-    .first()
-    .waitFor({ timeout });
+  // Story 87.2: one stable root id in Classic and Graph mode, any state.
+  await window.locator('[data-testid="sidebar"]').first().waitFor({ timeout });
 }
 
 /**
@@ -321,6 +323,32 @@ export async function resetAppState(window: Page): Promise<void> {
 }
 
 /**
+ * Story 87.11: mark the renderer as an e2e session before any app script
+ * runs, so the first-run rail hint never appears. The context init script
+ * applies to every later navigation and reload. `electron.launch` resolves
+ * once the app starts, so the first window may already have loaded without
+ * it: reload that window once unless the flag is already set. No preload or
+ * main-process flag exists.
+ */
+export async function setE2EFlag(
+  app: ElectronApplication,
+  timeout = 45_000
+): Promise<void> {
+  await app.context().addInitScript(() => {
+    (globalThis as unknown as { __E2E__?: boolean }).__E2E__ = true;
+  });
+  const window = await getMainWindow(app, timeout);
+  await window.waitForLoadState('domcontentloaded');
+  const flagged = await window.evaluate(
+    () => (globalThis as unknown as { __E2E__?: boolean }).__E2E__ === true
+  );
+  if (!flagged) {
+    await window.reload();
+    await window.waitForLoadState('domcontentloaded');
+  }
+}
+
+/**
  * Launch the Electron app with an isolated userData dir and the standard E2E
  * environment. Returns the app plus a cleanup that closes it and removes the
  * temp dir. Shared by the worker fixture, the fresh (test-scoped) fixture, and
@@ -331,7 +359,7 @@ export async function launchElectronApp(options: LaunchOptions = {}): Promise<{
   userDataDir: string;
   cleanup: () => Promise<void>;
 }> {
-  const { env = {}, timeout = 45_000, args = [] } = options;
+  const { env = {}, timeout = 45_000, args = [], e2eFlag = true } = options;
   const userDataDir = createIsolatedUserDataDir();
   // Linux CI runners (xvfb, no GPU):
   // - can't start Chromium's sandbox: the npm-installed chrome-sandbox helper
@@ -353,6 +381,7 @@ export async function launchElectronApp(options: LaunchOptions = {}): Promise<{
     env: buildLaunchEnv(userDataDir, env),
     timeout,
   });
+  if (e2eFlag) await setE2EFlag(app, timeout);
   return {
     app,
     userDataDir,

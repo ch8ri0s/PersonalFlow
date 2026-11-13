@@ -2617,6 +2617,25 @@ status: open
   summary: The AI Agent Access demystifier drift test compares its sample against `mapEntityToContact` only, not the real `find-contacts` handler output (envelope `{ contacts, total }` is pinned against itself).
   evidence: `tests/unit/renderer/components/settings/panels/MCPSettingsSection.test.tsx` drift gate asserts `total === real.length` from the fixture; a change to `src/mcp/plugins/contacts/tools/findContacts.ts`'s envelope or mapper would stay green. Settle by running the real handler over a stub search service returning `AGENT_ACCESS_SAMPLE_ENTITIES` — natural home is the Story 69.3 catalog rebuild that deletes the fixture. Severity medium (unverified impact; today's envelope matches).
 
+- source_spec: `_bmad-output/implementation-artifacts/spec-87-6-hover-and-keyboard-expand-the-rail-by-pushing-content.md`
+  summary: Focus leaving the sidebar through a `[data-shell-popover]` (Epic 88 activity popover) must call `focusLeft`, or the latch sticks.
+  evidence: `useSidebarIntents` listens for `focusout` on the aside only; settle when 88.3 lands the first `data-shell-popover` and test sidebar → popover → content.
+- source_spec: `_bmad-output/implementation-artifacts/spec-87-6-hover-and-keyboard-expand-the-rail-by-pushing-content.md`
+  summary: A focused sidebar control that unmounts (footer ActivitySection on collapse, rail content swap) leaves `focusInside`/`focusLatch` true.
+  evidence: No `focusout` fires on unmount; settle when 88.2 replaces the footer card, by re-checking `root.contains(document.activeElement)` after state changes.
+
+- source_spec: `_bmad-output/implementation-artifacts/spec-87-9-the-command-pill-and-an-ordered-top-bar.md`
+  summary: Rail nav items (`RailNavItem`, Story 87.4) still draw their focus ring as a box-shadow with `outline-none` instead of the global 2px `:focus-visible` outline the top bar now uses.
+  evidence: The box-shadow ring disappears in forced-colors mode; settle by moving it to the global outline while keeping the nav's `overflow-y-auto` padding clear of clipping (87.9 review pass 1, finding 4).
+
+- source_spec: `_bmad-output/implementation-artifacts/spec-87-10-the-same-rail-in-graph-mode.md`
+  summary: While an activity runs with labels showing, the footer ActivitySection buttons come before Settings in Tab order, against the decided "Settings, then status row" sequence.
+  evidence: `RailFooter` renders ActivitySection and OfflineIndicator before Settings; resolve when Epic 88 (88.2/88.3) replaces the footer with the compact status row.
+
+- source_spec: `_bmad-output/implementation-artifacts/spec-87-12-keyboard-into-and-out-of-the-linkedin-profile-view.md`
+  summary: The LinkedIn view's bare Esc is always forwarded to the app, so LinkedIn's own overlays (messaging, typeahead) can no longer be closed with Esc, and the "LinkedIn profile" stop gives no hint that Esc is the way out.
+  evidence: Story 87.12 AC forwards Esc unconditionally and UX defines no hint copy; decide in UX whether to forward only an Esc the page did not handle and whether to add a stop description.
+
 ## Deferred from: implementation of 54-3-resync-first-hardening-and-photos (2026-10-31)
 
 - source_spec: `_bmad-output/implementation-artifacts/spec-54-3-resync-first-hardening-and-photos.md`

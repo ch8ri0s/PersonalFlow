@@ -5,16 +5,21 @@
  *
  * The element of the single pathless layout route in `AppRoutes`, so the
  * chrome mounts once and stays mounted while the user moves between Classic
- * pages and across a mode switch: the top bar, the rail frame,
+ * pages and across a mode switch: the top bar, the sidebar frame,
  * `<main id="shell-main">` around the content slot, the AI chat panel and the
  * global overlays, all under one `TooltipProvider`. A mode switch swaps two
- * contents only: the rail frame's (the view mode's `railRegistry` entry,
+ * contents only: the sidebar frame's (the view mode's `railRegistry` entry,
  * inside the rail boundary) and the content slot's (Classic pages through
  * `<Outlet />`, or the graph canvas). The drawer shows in Classic mode only.
  *
  * The shell only composes; each piece reads its own state, except the theme,
  * which `AppRoutes` passes in so the top bar and Settings share one `useTheme`
- * instance. It owns the shell shortcuts (`useShellShortcuts`, Story 86.4).
+ * instance. It owns the shell shortcuts (`useShellShortcuts`, Story 86.4) and
+ * the sidebar root ref, which it shares with the frame and the one nav-rail
+ * controller (`useNavRailController`, Story 87.6, AD-105).
+ * The skip link comes first (Story 87.9), so the shell's Tab order is: skip
+ * link → top bar (Menu, pill, view toggle, theme, notifications, AI) → pin
+ * (while expanded) → nav roving set → content.
  * Nothing is set on `<body>`.
  */
 import React, { useLayoutEffect, useRef } from 'react';
@@ -22,8 +27,11 @@ import { TooltipProvider } from '../ui/Tooltip';
 import { useShellShortcuts } from '../hooks/ui/useShellShortcuts';
 import { useUIStore } from '../stores/uiStore';
 import type { ThemeMode } from '../hooks/app/useTheme';
+import { SidebarFrame } from '../components/sidebar/SidebarFrame';
+import { useNavRailController } from '../components/sidebar/useNavRailController';
 import { RailBoundary } from './RailBoundary';
 import { ShellTopBar } from './ShellTopBar';
+import { SkipToContent } from './SkipToContent';
 import { ShellContent } from './ShellContent';
 import { ShellSidePanels } from './ShellSidePanels';
 import { ShellOverlays } from './ShellOverlays';
@@ -42,7 +50,11 @@ export const AppShell: React.FC<AppShellProps> = ({
   const aiChatTriggerRef = useRef<HTMLButtonElement>(null);
   // Story 86.4: the shell's one shortcut listener — ⌘K toggles the palette,
   // ⌘⇧A the AI chat panel, from anywhere.
-  useShellShortcuts();
+  // Story 87.6: one sidebar root ref, shared by the frame (roving focus,
+  // intents) and the controller (timers, guards, transitions).
+  const sidebarRef = useRef<HTMLElement>(null);
+  useShellShortcuts(sidebarRef);
+  useNavRailController(sidebarRef);
   // Story 86.9: `navigateClassic` defers leaving Graph mode (no stale page)
   // only while the shell is on screen.
   const registerShellMount = useUIStore((state) => state.registerShellMount);
@@ -51,8 +63,11 @@ export const AppShell: React.FC<AppShellProps> = ({
   return (
     <TooltipProvider delayDuration={300}>
       <div className="flex flex-col h-screen w-screen bg-sidebar">
+        {/* Story 87.9: the shell's first focusable element */}
+        <SkipToContent />
         {/* Inner container — inset on all sides, rounded on all 4 corners */}
         <div
+          data-testid="app-shell"
           className="flex flex-col flex-1 min-h-0 m-1.5 rounded-2xl overflow-hidden"
           style={{
             background: 'var(--gradient-background)',
@@ -68,11 +83,11 @@ export const AppShell: React.FC<AppShellProps> = ({
 
           {/* Body row — Rail | Main content | Drawer | AI chat */}
           <div className="flex flex-1 overflow-hidden min-h-0 gap-1.5">
-            {/* The rail frame stays across a mode switch; its content swaps.
-                Until Epic 87 it holds no chrome of its own. */}
-            <div className="flex" data-testid="shell-rail-frame">
+            {/* The sidebar frame stays across a mode switch; the rail content
+                inside its <nav> swaps (Story 87.3, AD-103). */}
+            <SidebarFrame rootRef={sidebarRef}>
               <RailBoundary />
-            </div>
+            </SidebarFrame>
             <ShellContent />
             <ShellSidePanels aiChatTriggerRef={aiChatTriggerRef} />
           </div>

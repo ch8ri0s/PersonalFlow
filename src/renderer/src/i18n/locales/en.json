@@ -124,7 +124,7 @@
     "notifications": "Notifications",
     "profileMenu": "Profile",
     "openCommandPalette": "Open command palette",
-    "searchOrCreate": "Search or create...",
+    "searchOrCreate": "Search or create…",
     "addContact": "Add contact",
     "aiAssistant": "AI Assistant",
     "previousEntity": "Previous entity",
@@ -194,11 +194,22 @@
     "duplicates": "Duplicates",
     "mergeHistory": "Merge History",
     "suggestions": "AI Suggestions",
-    "aboutPersonalCRM": "About PersonalCRM",
     "profileSettings": "Profile Settings",
     "logout": "Log out",
     "sectionViews": "Views",
-    "sectionSmartLists": "Smart Lists"
+    "sectionSmartLists": "Smart Lists",
+    "sectionLibrary": "Library",
+    "navLandmark": "Navigation",
+    "region": "Sidebar",
+    "pin": "Pin sidebar",
+    "unpin": "Unpin sidebar",
+    "pinTooNarrow": "Window too narrow to pin",
+    "pinBlockedByColumn": "Close the LinkedIn column to pin",
+    "pinned": "Sidebar pinned",
+    "unpinned": "Sidebar unpinned",
+    "expandOnHover": "Expand sidebar on hover",
+    "expandOnHoverDescription": "Expand the rail when the pointer rests on it or keyboard focus enters it",
+    "firstRunHint": "Hover the rail for labels · Pin with {{shortcut}}"
   },
   "dashboard": {
     "title": "Dashboard",
@@ -3047,10 +3058,14 @@
     "viewAll": "View all",
     "clearHistory": "Clear history",
     "removeFromHistory": "Remove from history",
+    "itemWithCount_one": "{{label}}, {{count}} pending",
+    "itemWithCount_other": "{{label}}, {{count}} pending",
     "badge": {
       "pending": "{{count}} pending",
-      "pendingDuplicates": "{{count}} pending duplicate",
-      "pendingDuplicates_plural": "{{count}} pending duplicates"
+      "pendingDuplicates_one": "{{count}} pending duplicate",
+      "pendingDuplicates_other": "{{count}} pending duplicates",
+      "pendingRecheck_one": "{{count}} pending re-check",
+      "pendingRecheck_other": "{{count}} pending re-checks"
     },
     "errors": {
       "fetchFailed": "Failed to load navigation history",
@@ -3399,8 +3414,6 @@
       "label": "Knowledge Graph Canvas"
     },
     "sidebar": {
-      "title": "Network View",
-      "subtitle": "CRM Relationship Explorer",
       "stats": "Graph Stats",
       "nodes": "Nodes",
       "links": "Links",
@@ -3410,9 +3423,8 @@
       "workRelationshipsDesc": "Explore company connections",
       "tagLinked": "Tag Linked",
       "tagLinkedDesc": "View by contact tags",
-      "networkStats": "Network Statistics",
-      "collapse": "Collapse sidebar",
-      "expand": "Expand sidebar"
+      "viewModeGroup": "Graph view mode",
+      "networkStats": "Network Statistics"
     },
     "legend": {
       "title": "Entity Types",
@@ -3839,7 +3851,18 @@
     }
   },
   "linkedinTab": {
-    "tabLabel": "LinkedIn",
+    "column": {
+      "open": "Enrich",
+      "openLabel": "Enrich from LinkedIn",
+      "title": "LinkedIn",
+      "close": "Close LinkedIn column",
+      "offline": "LinkedIn needs a connection. Saved data is unchanged.",
+      "profileStop": "LinkedIn profile"
+    },
+    "review": {
+      "found_one": "{{count}} suggested update from LinkedIn",
+      "found_other": "{{count}} suggested updates from LinkedIn"
+    },
     "connect": {
       "headline": "Connect your LinkedIn account",
       "explanation": "View this contact's LinkedIn profile inline. You stay signed in across app restarts.",
@@ -3975,8 +3998,11 @@
     "tryAgain": "Try again"
   },
   "shell": {
+    "skipToContent": "Skip to content",
     "railLoadError": "The navigation could not be loaded.",
-    "railRetry": "Retry"
+    "railRetry": "Retry",
+    "closedChatForLinkedIn": "Assistant panel closed to make room for LinkedIn",
+    "closedLinkedInForChat": "LinkedIn column closed to make room for the assistant"
   },
   "graph": {
     "loadError": "The graph could not be loaded.",

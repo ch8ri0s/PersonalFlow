@@ -1,110 +1,44 @@
 // SPDX-License-Identifier: EUPL-1.2
 /**
- * TopBar - Full-width static top bar spanning above sidebar, content, and AI chat.
+ * TopBar — the shell's `<header>` (banner) above the sidebar, the content and
+ * the AI chat panel (Stories 87.8, 87.9; DESIGN › topbar).
  *
- * Layout zones:
- *   Absolute left: Sidebar toggle (Menu icon, clears macOS traffic lights)
- *   Center:        ViewModeToggle (Classic / Graph segmented control)
- *   Right:         Theme dropdown, notification bell, AI chat toggle (Sparkles)
+ * Layout: a three-column grid, so the centre cluster is truly centred in the
+ * bar whatever the sides hold (the side tracks are equal `1fr`, never
+ * narrower than their content):
+ *   Left:   the Menu button — the pin's twin (`PinControl`, Story 87.8), in
+ *           flow 80px (`--shell-traffic-light-clearance`) from the left on
+ *           macOS, 16px elsewhere
+ *   Centre: the command pill immediately left of the view-mode toggle, 8px
+ *           apart; the pill shrinks (`min-w-0`, max 420px) before the toggle
+ *   Right:  theme, notifications, AI chat toggle, 4px apart, 16px padding
  *
- * The entire bar is a drag region (WebkitAppRegion: drag) for window movement.
- * Interactive elements opt out with WebkitAppRegion: no-drag.
+ * 52px, `topbar-bg`; a 1px `sidebar-border` bottom edge in dark mode only.
+ * On macOS the bar is a window drag region and every control is `no-drag`;
+ * Windows / Linux keep the native frame and have no drag region at all.
  *
- * Inspired by Wispr Flow's macOS desktop bar: clean, minimal, always-visible.
+ * Tab order: Menu button → pill → view toggle (one stop) → theme →
+ * notifications → AI toggle (DOM order; the skip link precedes the bar).
+ *
+ * Tooltips: the bar renders no `TooltipProvider` of its own, so the shell's
+ * 300ms delay applies — it must render under an ancestor `TooltipProvider`
+ * (`AppShell`'s).
  */
 
 import React from 'react';
-import { Sun, Moon, Settings, Menu, Sparkles, Bell } from 'lucide-react';
-import { useTranslation } from '../../hooks';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuTrigger,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
-  Button,
-  Tooltip,
-  TooltipContent,
-  TooltipProvider,
-  TooltipTrigger,
-} from '../../ui';
-import { cn } from '../../utils/cn';
+import { isMac } from '../../utils/platform';
+import { PinControl } from '../sidebar/PinControl';
 import { ViewModeToggle } from '../Toolbar/ViewModeToggle';
 import type { ViewMode } from '../../stores/uiStore';
-
-type ThemeMode = 'light' | 'dark' | 'system';
-
-/** Extracted theme dropdown to keep TopBar under max-lines-per-function */
-const ThemeDropdown: React.FC<{
-  themeMode: ThemeMode;
-  setThemeMode: (theme: ThemeMode) => void;
-  tSettings: (key: string) => string;
-  tAccessibility: (key: string) => string;
-}> = ({ themeMode, setThemeMode, tSettings, tAccessibility }) => {
-  const icon =
-    themeMode === 'light' ? (
-      <Sun size={16} />
-    ) : themeMode === 'dark' ? (
-      <Moon size={16} />
-    ) : (
-      <Settings size={16} />
-    );
-
-  return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button
-          variant="ghost"
-          size="icon"
-          className="h-8 w-8 hover:bg-muted text-muted-foreground hover:text-foreground"
-          aria-label={tAccessibility('toggleTheme')}
-          data-testid="topbar-theme-toggle"
-        >
-          {icon}
-        </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-48">
-        <DropdownMenuRadioGroup
-          value={themeMode}
-          onValueChange={(value) => setThemeMode(value as ThemeMode)}
-        >
-          <DropdownMenuRadioItem
-            value="light"
-            className="cursor-pointer hover:bg-muted"
-            data-testid="topbar-theme-light"
-          >
-            <Sun size={16} className="mr-2" />
-            <span>{tSettings('lightMode')}</span>
-          </DropdownMenuRadioItem>
-          <DropdownMenuRadioItem
-            value="dark"
-            className="cursor-pointer hover:bg-muted"
-            data-testid="topbar-theme-dark"
-          >
-            <Moon size={16} className="mr-2" />
-            <span>{tSettings('darkMode')}</span>
-          </DropdownMenuRadioItem>
-          <DropdownMenuRadioItem
-            value="system"
-            className="cursor-pointer hover:bg-muted"
-            data-testid="topbar-theme-system"
-          >
-            <Settings size={16} className="mr-2" />
-            <span>{tSettings('systemMode')}</span>
-          </DropdownMenuRadioItem>
-        </DropdownMenuRadioGroup>
-      </DropdownMenuContent>
-    </DropdownMenu>
-  );
-};
+import { CommandPill } from './CommandPill';
+import { TopBarActions, type ThemeMode } from './TopBarActions';
+import { noDragStyle, topBarDragStyle } from './topBarStyles';
 
 export interface TopBarProps {
   /** Current theme mode */
   themeMode: ThemeMode;
   /** Set theme mode */
   setThemeMode: (theme: ThemeMode) => void;
-  /** Toggle sidebar collapsed/expanded — icon stays consistent (Menu) */
-  onToggleSidebar: () => void;
   /** Toggle AI assistant panel */
   onToggleAiAssistant?: () => void;
   /** Whether AI assistant is currently open */
@@ -123,106 +57,60 @@ export interface TopBarProps {
 export const TopBar: React.FC<TopBarProps> = ({
   themeMode,
   setThemeMode,
-  onToggleSidebar,
   onToggleAiAssistant,
   aiAssistantOpen = false,
   aiToggleRef,
   viewMode = 'classic',
   onViewModeChange,
-}) => {
-  const { tSettings, tAccessibility } = useTranslation();
+}) => (
+  <header
+    className="grid h-shell-topbar-height shrink-0 grid-cols-[minmax(max-content,1fr)_minmax(0,auto)_minmax(max-content,1fr)] items-center bg-shell-topbar-bg dark:border-b dark:border-shell-sidebar-border"
+    style={topBarDragStyle()}
+    data-testid="topbar-container"
+    data-drag-region={isMac() ? '' : undefined}
+  >
+    {/* Left — the Menu button clears the macOS traffic lights */}
+    <div className="flex items-center">
+      <PinControl
+        variant="menu"
+        data-testid="sidebar-toggle-btn"
+        className={
+          isMac() ? 'ml-shell-traffic-light-clearance' : 'ml-shell-topbar-edge'
+        }
+        style={noDragStyle()}
+      />
+    </div>
 
-  return (
-    <TooltipProvider>
+    {/* Centre — pill + view toggle, one cluster, truly centred */}
+    <div
+      className="flex min-w-0 items-center justify-center gap-shell-topbar-cluster-gap"
+      style={noDragStyle()}
+      data-testid="topbar-centre"
+    >
+      <CommandPill />
+      {onViewModeChange && (
+        <ViewModeToggle
+          viewMode={viewMode}
+          onViewModeChange={onViewModeChange}
+        />
+      )}
+    </div>
+
+    {/* Right — theme, notifications, AI chat (left to right) */}
+    <div className="flex items-center justify-end pr-shell-topbar-edge">
       <div
-        className="relative h-[52px] bg-sidebar flex items-center shrink-0"
-        style={{ WebkitAppRegion: 'drag' } as React.CSSProperties}
-        data-testid="topbar-container"
+        className="flex items-center gap-shell-topbar-actions-gap"
+        style={noDragStyle()}
+        data-testid="topbar-actions"
       >
-        {/* Sidebar toggle — positioned after macOS traffic lights (~72px wide) */}
-        <button
-          type="button"
-          className="absolute top-[12px] left-[80px] h-7 w-7 flex items-center justify-center rounded-md hover:bg-muted text-muted-foreground hover:text-foreground"
-          style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
-          onClick={onToggleSidebar}
-          aria-label={tAccessibility('toggleSidebar')}
-          data-testid="sidebar-toggle-btn"
-        >
-          <Menu size={16} aria-hidden="true" />
-        </button>
-
-        {/* Content wrapper — padded to clear traffic lights + toggle on left */}
-        <div className="flex-1 flex items-center pl-28 pr-4">
-          {/* Center zone — ViewModeToggle */}
-          <div
-            className="flex-1 flex items-center justify-center"
-            style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
-          >
-            {onViewModeChange && (
-              <ViewModeToggle
-                viewMode={viewMode}
-                onViewModeChange={onViewModeChange}
-              />
-            )}
-          </div>
-
-          {/* Right zone — theme, notifications, AI chat (left to right) */}
-          <div
-            className="flex items-center justify-end gap-1"
-            style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
-          >
-            <ThemeDropdown
-              themeMode={themeMode}
-              setThemeMode={setThemeMode}
-              tSettings={tSettings}
-              tAccessibility={tAccessibility}
-            />
-
-            {/* Notification bell */}
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  className="h-8 w-8 hover:bg-muted text-muted-foreground hover:text-foreground"
-                  aria-label={tAccessibility('notifications')}
-                  data-testid="topbar-notifications"
-                >
-                  <Bell size={16} aria-hidden="true" />
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent>
-                <p>{tAccessibility('notifications')}</p>
-              </TooltipContent>
-            </Tooltip>
-
-            {/* AI Assistant toggle — consistent icon (Sparkles), like Wispr sidebar icon */}
-            {onToggleAiAssistant && (
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <Button
-                    ref={aiToggleRef}
-                    variant="ghost"
-                    size="icon"
-                    onClick={onToggleAiAssistant}
-                    className={cn(
-                      'h-8 w-8 hover:bg-muted text-muted-foreground hover:text-foreground',
-                      aiAssistantOpen && 'bg-blue-accent text-blue-primary'
-                    )}
-                    aria-label={tAccessibility('toggleAiAssistant')}
-                    data-testid="topbar-ai-toggle"
-                  >
-                    <Sparkles size={16} aria-hidden="true" />
-                  </Button>
-                </TooltipTrigger>
-                <TooltipContent>
-                  <p>{tSettings('ai')}</p>
-                </TooltipContent>
-              </Tooltip>
-            )}
-          </div>
-        </div>
+        <TopBarActions
+          themeMode={themeMode}
+          setThemeMode={setThemeMode}
+          onToggleAiAssistant={onToggleAiAssistant}
+          aiAssistantOpen={aiAssistantOpen}
+          aiToggleRef={aiToggleRef}
+        />
       </div>
-    </TooltipProvider>
-  );
-};
+    </div>
+  </header>
+);

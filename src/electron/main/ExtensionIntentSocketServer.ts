@@ -19,20 +19,17 @@
  * Single-writer principle: this file performs no database access of its own —
  * it parses a frame and delegates to `executeExtensionIntent`.
  */
-import { createServer, type Server, type Socket } from 'node:net';
-import {
-  chmodSync,
-  existsSync,
-  mkdirSync,
-  statSync,
-  unlinkSync,
-} from 'node:fs';
+import type { Socket } from 'node:net';
+import { chmodSync, existsSync, mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { logger } from '../../utils/logger';
 import type { ServiceResult } from '../../utils/ServiceResultBuilder';
 import { executeExtensionIntent } from '../handlers/migrated/kg-extension-intent';
 import type { ExtensionIntentHandlerServices } from '../handlers/migrated/extension-intent-services.types';
 import { resolveAppGroupContainer } from './SMAppServiceRegistration';
+import { clearStaleSocket } from './ipcSocket/socketEndpoint';
+import { attachFrameReader, writeFrame } from './ipcSocket/frameReader';
+import { LocalSocketListener } from './ipcSocket/socketServerBase';
 
 /** JSON-RPC error codes shared with the Swift broker. */
 export const JSON_RPC_ERRORS = {
@@ -46,9 +43,6 @@ export const JSON_RPC_ERRORS = {
 
 /** The single method the broker calls on this socket. */
 export const EXTENSION_INTENT_METHOD = 'kg:extension-intent';
-
-/** Cap on a single frame; extensions send intents, not payload dumps. */
-const MAX_FRAME_BYTES = 1024 * 1024;
 
 interface JsonRpcRequest {
   jsonrpc?: unknown;
@@ -69,8 +63,7 @@ export interface ExtensionIntentSocketServerOptions {
 }
 
 export class ExtensionIntentSocketServer {
-  private server: Server | null = null;
-  private readonly sockets = new Set<Socket>();
+  private listener: LocalSocketListener | null = null;
   private readonly options: ExtensionIntentSocketServerOptions;
   private readonly execute: NonNullable<
     ExtensionIntentSocketServerOptions['execute']
@@ -88,12 +81,12 @@ export class ExtensionIntentSocketServer {
   }
 
   get isListening(): boolean {
-    return this.server?.listening ?? false;
+    return this.listener?.isListening ?? false;
   }
 
   /** Number of broker connections currently open (diagnostics / tests). */
   get connectionCount(): number {
-    return this.sockets.size;
+    return this.listener?.connectionCount ?? 0;
   }
 
   /**
@@ -118,7 +111,7 @@ export class ExtensionIntentSocketServer {
     }
 
     try {
-      this.prepareSocketPath(socketPath);
+      await this.prepareSocketPath(socketPath);
     } catch (error) {
       logger.error('Could not prepare extension intent socket path', {
         socketPath,
@@ -127,18 +120,21 @@ export class ExtensionIntentSocketServer {
       return false;
     }
 
-    const server = createServer((socket) => this.handleConnection(socket));
-    server.on('error', (error) => {
-      logger.error('Extension intent socket error', { error: error.message });
+    const listener = new LocalSocketListener({
+      socketPath,
+      // Stay writable after the broker ends its side, so the reply to its last
+      // (possibly unterminated) frame still goes out; handleConnection ends
+      // the socket once that reply is written.
+      allowHalfOpen: true,
+      onConnection: (socket) => this.handleConnection(socket),
+      onError: (error) => {
+        logger.error('Extension intent socket error', {
+          error: error.message,
+        });
+      },
     });
 
-    const listening = await new Promise<boolean>((resolve) => {
-      server.once('error', () => resolve(false));
-      server.listen(socketPath, () => resolve(true));
-    });
-
-    if (!listening) {
-      this.server = null;
+    if (!(await listener.listen())) {
       return false;
     }
 
@@ -152,7 +148,7 @@ export class ExtensionIntentSocketServer {
       });
     }
 
-    this.server = server;
+    this.listener = listener;
     this.resolvedPath = socketPath;
     logger.info('Extension intent socket listening', { socketPath });
     return true;
@@ -160,26 +156,10 @@ export class ExtensionIntentSocketServer {
 
   /** Closes the socket; the broker reads that as "Electron is gone". */
   async stop(): Promise<void> {
-    const server = this.server;
-    const socketPath = this.resolvedPath;
-    this.server = null;
+    const listener = this.listener;
+    this.listener = null;
     this.resolvedPath = null;
-
-    for (const socket of this.sockets) socket.destroy();
-    this.sockets.clear();
-
-    if (server) {
-      await new Promise<void>((resolve) => server.close(() => resolve()));
-    }
-    if (socketPath && existsSync(socketPath)) {
-      try {
-        unlinkSync(socketPath);
-      } catch (error) {
-        logger.warn('Could not unlink extension intent socket', {
-          error: error instanceof Error ? error.message : String(error),
-        });
-      }
-    }
+    if (listener) await listener.close();
   }
 
   private defaultSocketPath(): string | null {
@@ -188,64 +168,57 @@ export class ExtensionIntentSocketServer {
   }
 
   /**
-   * Removes a stale socket file left by a crashed run (bind would fail with
-   * EADDRINUSE otherwise) and makes sure the container directory exists.
+   * Makes sure the container directory exists and removes a stale socket
+   * file left by a crashed run (bind would fail with EADDRINUSE otherwise).
+   * The file is unlinked only when nothing accepts a connection on it
+   * (`ECONNREFUSED`); a live socket or a non-socket file is refused.
    */
-  private prepareSocketPath(socketPath: string): void {
+  private async prepareSocketPath(socketPath: string): Promise<void> {
     const directory = dirname(socketPath);
     if (!existsSync(directory)) {
       mkdirSync(directory, { recursive: true, mode: 0o700 });
     }
-    if (existsSync(socketPath)) {
-      const stats = statSync(socketPath);
-      if (!stats.isSocket()) {
-        throw new Error(`${socketPath} exists and is not a socket`);
-      }
-      logger.warn('Removing stale extension intent socket', { socketPath });
-      unlinkSync(socketPath);
+    if ((await clearStaleSocket(socketPath)) === 'cleared') {
+      logger.warn('Removed stale extension intent socket', { socketPath });
     }
   }
 
   private handleConnection(socket: Socket): void {
-    this.sockets.add(socket);
-    socket.setEncoding('utf8');
+    let inFlight = 0;
+    let peerEnded = false;
+    const endIfDone = (): void => {
+      if (peerEnded && inFlight === 0 && !socket.destroyed) socket.end();
+    };
 
-    let buffer = '';
-    socket.on('data', (chunk: string) => {
-      buffer += chunk;
-      if (buffer.length > MAX_FRAME_BYTES) {
+    attachFrameReader(socket, {
+      flushOnEnd: true,
+      onFrame: (frame) => {
+        inFlight += 1;
+        void this.handleFrame(socket, frame).finally(() => {
+          inFlight -= 1;
+          endIfDone();
+        });
+      },
+      onOverflow: () => {
         this.respond(socket, null, {
           code: JSON_RPC_ERRORS.INVALID_REQUEST,
           message: 'Request frame too large',
         });
         socket.destroy();
-        return;
-      }
-
-      let newline = buffer.indexOf('\n');
-      while (newline !== -1) {
-        const frame = buffer.slice(0, newline).trim();
-        buffer = buffer.slice(newline + 1);
-        if (frame) void this.handleFrame(socket, frame);
-        newline = buffer.indexOf('\n');
-      }
+      },
     });
 
+    // Registered after the frame reader, so a flushed final frame is already
+    // in flight when this runs.
     socket.on('end', () => {
-      // Serve a final unterminated frame so a client that closes without a
-      // trailing newline still gets its answer.
-      const frame = buffer.trim();
-      buffer = '';
-      if (frame) void this.handleFrame(socket, frame);
+      peerEnded = true;
+      endIfDone();
     });
 
     socket.on('error', (error) => {
       logger.debug('Extension intent connection error', {
         error: error.message,
       });
-    });
-    socket.on('close', () => {
-      this.sockets.delete(socket);
     });
   }
 
@@ -317,8 +290,7 @@ export class ExtensionIntentSocketServer {
   }
 
   private write(socket: Socket, payload: unknown): void {
-    if (socket.destroyed) return;
-    socket.write(`${JSON.stringify(payload)}\n`);
+    writeFrame(socket, payload);
   }
 }
 

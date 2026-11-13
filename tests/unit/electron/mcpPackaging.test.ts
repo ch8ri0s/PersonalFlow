@@ -31,6 +31,9 @@ import {
   resolveMcpServerPath,
 } from '../../../src/electron/mcp/mcpLaunchConfig';
 
+import { paths } from '../../../src/config/applicationPaths';
+import { resolveLedgerEndpoint } from '../../../src/electron/main/agentLedger/endpointPath';
+
 const builderConfig = require_('../../../electron-builder.config.cjs');
 const packageJson = require_('../../../package.json');
 
@@ -208,6 +211,27 @@ describe('resolveMcpLaunchConfig', () => {
     expect(config.env.PERSONALFLOW_MCP).toBe('1');
     expect(config.env.ELECTRON_USER_DATA).toBe('/db');
     expect(config.packaged).toBe(true);
+  });
+
+  it('passes the agent ledger descriptor path as a launch argument, never env (Story 70.1)', () => {
+    const config = resolveMcpLaunchConfig('/db/personalflow.db');
+
+    expect(config.args).toEqual([
+      config.serverPath,
+      '--descriptor',
+      paths.agentLedgerDescriptorPath,
+    ]);
+    expect(JSON.stringify(config.env)).not.toContain('descriptor');
+  });
+
+  it('points the proxy at the descriptor the ledger writes, wherever the database lives', () => {
+    const ledger = resolveLedgerEndpoint({ userDataPath: paths.userDataPath });
+    for (const dbPath of [undefined, '/elsewhere/custom/personalflow.db']) {
+      const { args } = resolveMcpLaunchConfig(dbPath);
+      expect(args[args.indexOf('--descriptor') + 1]).toBe(
+        ledger.descriptorPath
+      );
+    }
   });
 
   it('omits the db path when none is known but still marks the process as MCP', () => {

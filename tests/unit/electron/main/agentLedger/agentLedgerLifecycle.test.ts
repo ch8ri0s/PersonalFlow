@@ -1,0 +1,321 @@
+// SPDX-License-Identifier: EUPL-1.2
+/**
+ * Agent ledger lifecycle — Story 70.1: the gates before binding (single-
+ * instance lock, `mcp_enabled`, platform), the Settings toggle, revoke and
+ * the fail-closed notices. Real Unix sockets in a mkdtemp userData.
+ */
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
+import { Server } from 'node:net';
+import { spawnSync } from 'node:child_process';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import {
+  discardAgentLedgerFilesSync,
+  ENDPOINT_REFUSED_NOTICE,
+  WINDOWS_NOT_SUPPORTED_NOTICE,
+  getAgentLedgerStatus,
+  notifyMcpEnabledChanged,
+  revokeHost,
+  setAgentLedgerCallHandler,
+  startAgentLedger,
+  stopAgentLedger,
+  type StartAgentLedgerOptions,
+} from '../../../../../src/electron/main/agentLedger';
+import { resolveLedgerEndpoint } from '../../../../../src/electron/main/agentLedger/endpointPath';
+import type { SettingsService } from '../../../../../src/services/kg/SettingsService';
+import { readAgentErrorCode } from '../../../../../src/shared/agentSurface/agentSurfaceTypes';
+import { LedgerTestClient, readKey } from './ledgerTestClient';
+
+vi.unmock('fs');
+
+vi.mock('../../../../../src/utils/logger', () => ({
+  logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
+}));
+
+describe('agent ledger lifecycle', () => {
+  let userDataPath: string;
+  let enabled: boolean | 'unreadable';
+  let showNotice: ReturnType<typeof vi.fn>;
+  let lock: boolean;
+
+  const settings = {
+    getSetting: vi.fn(async () =>
+      enabled === 'unreadable'
+        ? { success: false, error: 'db closed' }
+        : { success: true, data: enabled }
+    ),
+  } as unknown as SettingsService;
+
+  function endpoint() {
+    return resolveLedgerEndpoint({ userDataPath });
+  }
+
+  function start(overrides: Partial<StartAgentLedgerOptions> = {}) {
+    return startAgentLedger({
+      getSettingsService: () => settings,
+      getAuditLogService: () => null,
+      hasSingleInstanceLock: () => lock,
+      showNotice,
+      userDataPath,
+      ...overrides,
+    });
+  }
+
+  beforeEach(() => {
+    userDataPath = mkdtempSync(join(tmpdir(), 'pf-life-'));
+    enabled = false;
+    lock = true;
+    showNotice = vi.fn();
+  });
+
+  afterEach(async () => {
+    await stopAgentLedger();
+    setAgentLedgerCallHandler(null);
+    rmSync(userDataPath, { recursive: true, force: true });
+  });
+
+  it('with mcp_enabled off at boot: no socket and no descriptor', async () => {
+    const status = await start();
+
+    expect(status.state).toBe('disabled');
+    expect(existsSync(endpoint().socketPath)).toBe(false);
+    expect(existsSync(endpoint().descriptorPath)).toBe(false);
+    expect(showNotice).not.toHaveBeenCalled();
+  });
+
+  it("with mcp_enabled off at boot: removes a crashed run's descriptor and socket", async () => {
+    const { ledgerDirectory, descriptorPath, socketPath } = endpoint();
+    mkdirSync(ledgerDirectory, { recursive: true, mode: 0o700 });
+    writeFileSync(descriptorPath, '{"version":1,"endpoint":"x","key":"00"}');
+    const crashed = spawnSync(process.execPath, [
+      '-e',
+      "require('net').createServer().listen(process.argv[1], () => process.exit(0))",
+      socketPath,
+    ]);
+    expect(crashed.status).toBe(0);
+
+    expect((await start()).state).toBe('disabled');
+    expect(existsSync(descriptorPath)).toBe(false);
+    expect(existsSync(socketPath)).toBe(false);
+  });
+
+  it('leaves leftovers alone without the single-instance lock', async () => {
+    const { ledgerDirectory, descriptorPath } = endpoint();
+    mkdirSync(ledgerDirectory, { recursive: true, mode: 0o700 });
+    writeFileSync(descriptorPath, '{}');
+    lock = false;
+    await start();
+    expect(existsSync(descriptorPath)).toBe(true);
+  });
+
+  it('discardAgentLedgerFilesSync removes both files synchronously while a bind is in flight', async () => {
+    enabled = true;
+    const original = Server.prototype.listen;
+    let releaseListening!: () => void;
+    const spy = vi
+      .spyOn(Server.prototype, 'listen')
+      .mockImplementation(function (this: Server, ...args: unknown[]) {
+        const callback = args[args.length - 1] as () => void;
+        // Bind now (synchronously, as Node does), report "listening" later.
+        const result = (original as (...a: unknown[]) => Server).apply(this, [
+          ...args.slice(0, -1),
+          () => {
+            releaseListening = callback;
+          },
+        ]);
+        return result;
+      });
+    try {
+      const pending = start();
+      const { descriptorPath, socketPath } = endpoint();
+      await vi.waitFor(() => {
+        expect(existsSync(descriptorPath)).toBe(true);
+        expect(existsSync(socketPath)).toBe(true);
+        expect(releaseListening).toBeTypeOf('function');
+      });
+
+      discardAgentLedgerFilesSync();
+      expect(existsSync(descriptorPath)).toBe(false);
+      expect(existsSync(socketPath)).toBe(false);
+
+      releaseListening();
+      const status = await pending;
+      expect(status.state).not.toBe('listening');
+      expect(existsSync(descriptorPath)).toBe(false);
+      expect(existsSync(socketPath)).toBe(false);
+      expect(showNotice).not.toHaveBeenCalled();
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it("discardAgentLedgerFilesSync removes a listening ledger's files at once", async () => {
+    enabled = true;
+    await start();
+    discardAgentLedgerFilesSync();
+    expect(existsSync(endpoint().descriptorPath)).toBe(false);
+    expect(existsSync(endpoint().socketPath)).toBe(false);
+  });
+
+  it('never binds after quit cleanup began', async () => {
+    await start();
+    discardAgentLedgerFilesSync();
+    enabled = true;
+    expect((await notifyMcpEnabledChanged()).state).toBe('disabled');
+    expect(existsSync(endpoint().descriptorPath)).toBe(false);
+  });
+
+  it('binds without a restart when mcp_enabled is turned on, and unbinds when turned off', async () => {
+    await start();
+    enabled = true;
+    const on = await notifyMcpEnabledChanged();
+
+    expect(on.state).toBe('listening');
+    expect(on.socket_path).toBe(endpoint().socketPath);
+    expect(existsSync(endpoint().descriptorPath)).toBe(true);
+
+    const client = await LedgerTestClient.connect(endpoint().socketPath);
+    await client.hello(readKey(endpoint().descriptorPath));
+    expect(getAgentLedgerStatus().session_count).toBe(1);
+
+    enabled = false;
+    const off = await notifyMcpEnabledChanged();
+    expect(off.state).toBe('disabled');
+    expect(await client.receive()).toMatchObject({
+      method: 'notify',
+      params: { type: 'disabled' },
+    });
+    await client.waitClosed();
+    expect(existsSync(endpoint().socketPath)).toBe(false);
+    expect(existsSync(endpoint().descriptorPath)).toBe(false);
+  });
+
+  it('binds at boot when mcp_enabled is on; quitting notifies shutdown and cleans up', async () => {
+    enabled = true;
+    expect((await start()).state).toBe('listening');
+    const client = await LedgerTestClient.connect(endpoint().socketPath);
+    await client.hello(readKey(endpoint().descriptorPath));
+
+    await stopAgentLedger();
+    expect(await client.receive()).toMatchObject({
+      params: { type: 'shutdown' },
+    });
+    expect(existsSync(endpoint().socketPath)).toBe(false);
+    expect(existsSync(endpoint().descriptorPath)).toBe(false);
+  });
+
+  it('a toggle before services are ready is a no-op', async () => {
+    expect((await notifyMcpEnabledChanged()).state).toBe('not_configured');
+  });
+
+  it('a second notify while listening keeps the same socket and key', async () => {
+    enabled = true;
+    await start();
+    const keyBefore = readKey(endpoint().descriptorPath);
+    expect((await notifyMcpEnabledChanged()).state).toBe('listening');
+    expect(readKey(endpoint().descriptorPath).equals(keyBefore)).toBe(true);
+  });
+
+  it('fails closed when mcp_enabled cannot be read', async () => {
+    enabled = 'unreadable';
+    expect((await start()).state).toBe('refused_settings');
+    expect(existsSync(endpoint().socketPath)).toBe(false);
+  });
+
+  it('fails closed when no settings service exists', async () => {
+    expect((await start({ getSettingsService: () => null })).state).toBe(
+      'refused_settings'
+    );
+  });
+
+  it('does not bind without the single-instance lock', async () => {
+    enabled = true;
+    lock = false;
+    expect((await start()).state).toBe('refused_lock');
+    expect(existsSync(endpoint().descriptorPath)).toBe(false);
+  });
+
+  it('refuses on Windows with a notice: no listener, no descriptor', async () => {
+    enabled = true;
+    const status = await start({ platform: 'win32' });
+
+    expect(status.state).toBe('refused_platform');
+    expect(showNotice).toHaveBeenCalledWith(WINDOWS_NOT_SUPPORTED_NOTICE);
+    expect(existsSync(endpoint().ledgerDirectory)).toBe(false);
+  });
+
+  it('refuses with a notice when the endpoint directory is not private', async () => {
+    enabled = true;
+    mkdirSync(endpoint().ledgerDirectory, { recursive: true });
+    chmodSync(endpoint().ledgerDirectory, 0o755);
+
+    expect((await start()).state).toBe('refused_endpoint');
+    expect(showNotice).toHaveBeenCalledWith(ENDPOINT_REFUSED_NOTICE);
+    expect(existsSync(endpoint().descriptorPath)).toBe(false);
+  });
+
+  it('refuses with a notice when a live ledger already owns the socket', async () => {
+    enabled = true;
+    await start();
+    const liveKey = readKey(endpoint().descriptorPath);
+
+    const { AgentLedgerServer } =
+      await import('../../../../../src/electron/main/agentLedger');
+    const rival = new AgentLedgerServer({
+      endpoint: endpoint(),
+      audit: () => null,
+      callHandler: () => ({ catalog: async () => 1, call: async () => 1 }),
+    });
+    await expect(rival.start()).rejects.toMatchObject({
+      reason: 'socket_in_use',
+    });
+    await rival.stop();
+    expect(readKey(endpoint().descriptorPath).equals(liveKey)).toBe(true);
+  });
+
+  it('revokeHost reaches live sessions; the injected handler serves others', async () => {
+    enabled = true;
+    await start();
+    setAgentLedgerCallHandler({
+      catalog: async () => ({ tools: ['x'] }),
+      call: async () => ({ ok: true }),
+    });
+    const key = readKey(endpoint().descriptorPath);
+    const cursor = await LedgerTestClient.connect(endpoint().socketPath);
+    const codex = await LedgerTestClient.connect(endpoint().socketPath);
+    await cursor.hello(key, { host: 'cursor' });
+    await codex.hello(key, { host: 'codex-cli' });
+
+    expect(revokeHost('cursor')).toBe(1);
+    expect((await cursor.receive()).params).toEqual({ type: 'revoked' });
+    expect(readAgentErrorCode((await cursor.request('catalog')).result)).toBe(
+      'CONSENT_REVOKED'
+    );
+    expect((await codex.request('catalog')).result).toEqual({ tools: ['x'] });
+    cursor.close();
+    codex.close();
+  });
+
+  it('revokeHost is a no-op while nothing listens', () => {
+    expect(revokeHost('cursor')).toBe(0);
+  });
+
+  it('serves the default TOOL_OFF handler until one is injected', async () => {
+    enabled = true;
+    await start();
+    const client = await LedgerTestClient.connect(endpoint().socketPath);
+    await client.hello(readKey(endpoint().descriptorPath));
+    expect(readAgentErrorCode((await client.request('call', {})).result)).toBe(
+      'TOOL_OFF'
+    );
+    client.close();
+  });
+});

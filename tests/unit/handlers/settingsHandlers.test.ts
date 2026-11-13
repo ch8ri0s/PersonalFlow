@@ -13,6 +13,12 @@ import {
 } from './helpers/handlerTestKit';
 
 const mockLogEvent = vi.fn();
+const mockNotifyMcpEnabledChanged = vi.fn();
+
+// Story 70.1 — writing mcp_enabled binds/unbinds the agent ledger.
+vi.mock('../../../src/electron/main/agentLedger', () => ({
+  notifyMcpEnabledChanged: () => mockNotifyMcpEnabledChanged(),
+}));
 
 vi.mock('../../../src/electron/handlers/migrated/privacyHandlers', () => ({
   getSharedAuditLogService: () => () => ({
@@ -28,6 +34,8 @@ describe('Settings IPC Handlers', () => {
   beforeEach(() => {
     ({ factory, registeredHandlers } = makeMockFactory());
     mockLogEvent.mockReset();
+    mockNotifyMcpEnabledChanged.mockReset();
+    mockNotifyMcpEnabledChanged.mockResolvedValue({ state: 'listening' });
     mockLogEvent.mockResolvedValue({
       success: true,
       data: { id: 'audit-mcp-1' },
@@ -553,6 +561,108 @@ describe('Settings IPC Handlers', () => {
         mcp_enabled: 'audit-mcp-1',
       });
       expect(mockLogEvent).toHaveBeenCalledTimes(1);
+      expect(mockNotifyMcpEnabledChanged).toHaveBeenCalledTimes(1);
+    });
+
+    it('binds or unbinds the agent ledger when mcp_enabled is written (Story 70.1)', async () => {
+      mockServices.kgSettingsService!.setSetting = vi.fn().mockResolvedValue({
+        success: true,
+        data: { key: 'mcp_enabled', value: true },
+      });
+
+      const handler = registeredHandlers.get('kg:settings:update');
+      await handler.handler({ key: 'mcp_enabled', value: true });
+
+      expect(mockNotifyMcpEnabledChanged).toHaveBeenCalledTimes(1);
+    });
+
+    it('leaves the agent ledger alone for other mcp_* keys and failed writes (Story 70.1)', async () => {
+      const handler = registeredHandlers.get('kg:settings:update');
+      mockServices.kgSettingsService!.setSetting = vi.fn().mockResolvedValue({
+        success: true,
+        data: { key: 'mcp_allow_read', value: false },
+      });
+      await handler.handler({ key: 'mcp_allow_read', value: false });
+
+      mockServices.kgSettingsService!.setSetting = vi.fn().mockResolvedValue({
+        success: false,
+        error: 'locked',
+      });
+      await handler.handler({ key: 'mcp_enabled', value: true });
+
+      mockServices.kgSettingsService!.updateSettings = vi
+        .fn()
+        .mockResolvedValue({ success: true, data: { mcp_allow_write: true } });
+      await handler.handler({ mcp_allow_write: true });
+
+      expect(mockNotifyMcpEnabledChanged).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('agent ledger toggle on every mcp_enabled write path (Story 70.1)', () => {
+    it('kg:settings:update bulk with mcp_enabled', async () => {
+      mockServices.kgSettingsService!.updateSettings = vi
+        .fn()
+        .mockResolvedValue({ success: true, data: { mcp_enabled: false } });
+      await registeredHandlers
+        .get('kg:settings:update')
+        .handler({ mcp_enabled: false, theme: 'dark' });
+      expect(mockNotifyMcpEnabledChanged).toHaveBeenCalledTimes(1);
+    });
+
+    it('kg:settings:set', async () => {
+      mockServices.kgSettingsService!.setSetting = vi
+        .fn()
+        .mockResolvedValue({ success: true, data: {} });
+      await registeredHandlers
+        .get('kg:settings:set')
+        .handler({ key: 'mcp_enabled', value: true });
+      expect(mockNotifyMcpEnabledChanged).toHaveBeenCalledTimes(1);
+
+      await registeredHandlers
+        .get('kg:settings:set')
+        .handler({ key: 'theme', value: 'dark' });
+      expect(mockNotifyMcpEnabledChanged).toHaveBeenCalledTimes(1);
+    });
+
+    it('kg:settings:batchUpdate, only for a successful mcp_enabled write', async () => {
+      mockServices.kgSettingsService!.setSetting = vi
+        .fn()
+        .mockResolvedValueOnce({ success: true, data: {} })
+        .mockResolvedValueOnce({ success: true, data: {} });
+      await registeredHandlers.get('kg:settings:batchUpdate').handler({
+        settings: [
+          { key: 'theme', value: 'dark' },
+          { key: 'mcp_enabled', value: true },
+        ],
+      });
+      expect(mockNotifyMcpEnabledChanged).toHaveBeenCalledTimes(1);
+
+      mockServices.kgSettingsService!.setSetting = vi
+        .fn()
+        .mockResolvedValue({ success: false, error: 'locked' });
+      await registeredHandlers.get('kg:settings:batchUpdate').handler({
+        settings: [{ key: 'mcp_enabled', value: true }],
+      });
+      expect(mockNotifyMcpEnabledChanged).toHaveBeenCalledTimes(1);
+    });
+
+    it('kg:settings:delete', async () => {
+      mockServices.kgSettingsService!.deleteSetting = vi
+        .fn()
+        .mockResolvedValue({ success: true, data: true });
+      await registeredHandlers
+        .get('kg:settings:delete')
+        .handler({ key: 'mcp_enabled' });
+      expect(mockNotifyMcpEnabledChanged).toHaveBeenCalledTimes(1);
+
+      mockServices.kgSettingsService!.deleteSetting = vi
+        .fn()
+        .mockResolvedValue({ success: false, error: 'missing' });
+      await registeredHandlers
+        .get('kg:settings:delete')
+        .handler({ key: 'mcp_enabled' });
+      expect(mockNotifyMcpEnabledChanged).toHaveBeenCalledTimes(1);
     });
 
     it('returns null for the one bulk key whose audit fails', async () => {

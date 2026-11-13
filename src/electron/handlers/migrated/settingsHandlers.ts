@@ -16,6 +16,7 @@ import { schemas } from '../../validation/schemas';
 import { logger } from '../../../utils/logger';
 import { paths } from '../../appSetup';
 import { getSharedAuditLogService } from './privacyHandlers';
+import { notifyMcpEnabledChanged } from '../../main/agentLedger';
 import {
   coerceMcpConsentValue,
   isMcpConsentKey,
@@ -134,6 +135,16 @@ async function recordConsentChange(change: {
 }
 
 /**
+ * Story 70.1 — `mcp_enabled` was written: bind or unbind the agent ledger
+ * without a restart. The ledger re-reads the stored value itself (fail
+ * closed), so the raw value written here is never trusted. Fire-and-forget:
+ * the settings answer never waits on the socket.
+ */
+function onMcpConsentWritten(keys: readonly string[]): void {
+  if (!keys.includes('mcp_enabled')) return;
+  void notifyMcpEnabledChanged();
+}
+/**
  * Run a settings write and audit every `mcp_*` key whose enforced value it
  * changed. Previous values are read before the write; keys whose write did not
  * persist are not audited. Returns the write's own result untouched plus one
@@ -169,6 +180,7 @@ async function writeSettingWithConsentAudit<R extends ServiceResultLike>(
   const persistedWrites = consentWrites.filter((pending) =>
     persisted ? persisted(result, pending.index) : result.success
   );
+  onMcpConsentWritten(persistedWrites.map((pending) => pending.key));
   const outcomes = await Promise.all(
     persistedWrites.map((pending) =>
       recordConsentChange({

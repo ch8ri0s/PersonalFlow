@@ -8,7 +8,7 @@
  * and provides state for displaying duplicate warnings.
  */
 
-import { useState, useCallback, useRef } from 'react';
+import { useState, useCallback, useRef, useEffect } from 'react';
 import { CompanyService } from '../../services/domain/CompanyService';
 import { logger } from '../../utils/logger';
 import type { Company } from '../../services/domain/types';
@@ -65,6 +65,20 @@ export function useCompanyDuplicateCheck(): UseCompanyDuplicateCheckReturn {
 
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastCheckedRef = useRef<string>('');
+  const isMountedRef = useRef(true);
+
+  // Cancel the pending debounce and drop late results on unmount, so the
+  // timer never fires (or sets state) after the component is torn down.
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+      if (debounceRef.current) {
+        clearTimeout(debounceRef.current);
+        debounceRef.current = null;
+      }
+    };
+  }, []);
 
   const clearDuplicates = useCallback(() => {
     setDuplicates([]);
@@ -97,6 +111,7 @@ export function useCompanyDuplicateCheck(): UseCompanyDuplicateCheckReturn {
 
       try {
         const result = await CompanyService.search(trimmedName, 5);
+        if (!isMountedRef.current) return;
 
         if (!result.success || !result.data) {
           setDuplicates([]);
@@ -124,10 +139,11 @@ export function useCompanyDuplicateCheck(): UseCompanyDuplicateCheckReturn {
           matches: matches.length,
         });
       } catch (error) {
+        if (!isMountedRef.current) return;
         logger.error('Company duplicate check failed', { error });
         setDuplicates([]);
       } finally {
-        setIsChecking(false);
+        if (isMountedRef.current) setIsChecking(false);
       }
     }, DEBOUNCE_DELAY);
   }, []);

@@ -58,10 +58,17 @@ jobs:
         env:
           PLUGINS_SHA: f75f5b25ae94f4332be4ff5f18435741d2589bdb
         run: |
-          dir="$RUNNER_TEMP/claude-plugins-official"
+          dir="$RUNNER_TEMP/pinned-review-plugins"
           git init -q "$dir"
           git -C "$dir" fetch -q --depth 1 https://github.com/anthropics/claude-plugins-official.git "$PLUGINS_SHA"
           git -C "$dir" checkout -q FETCH_HEAD
+          # The marketplace declares the name `claude-plugins-official`, which
+          # Claude Code reserves for GitHub sources in the anthropics org and
+          # refuses for a local path ("The name ... is reserved"). Rename the
+          # local copy; the plugin itself is untouched.
+          manifest="$dir/.claude-plugin/marketplace.json"
+          jq '.name = "pinned-review-plugins"' "$manifest" > "$manifest.tmp"
+          mv "$manifest.tmp" "$manifest"
 
       # A PR can edit REVIEW.md, and the review is told to follow it. Use the
       # base branch's copy as the checklist so a PR cannot relax the rules it
@@ -88,8 +95,8 @@ jobs:
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           # Local marketplace written by the step above (absolute path).
-          plugin_marketplaces: '${{ runner.temp }}/claude-plugins-official'
-          plugins: 'code-review@claude-plugins-official'
+          plugin_marketplaces: '${{ runner.temp }}/pinned-review-plugins'
+          plugins: 'code-review@pinned-review-plugins'
           # `--comment` is what makes the command post: without it the plugin
           # prints the review to the job log and stops ("If `--comment`
           # argument was NOT provided, stop here. Do not post any GitHub

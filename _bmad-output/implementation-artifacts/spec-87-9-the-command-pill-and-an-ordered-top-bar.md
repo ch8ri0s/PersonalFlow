@@ -41,16 +41,16 @@ context:
 
 ## I/O & Edge-Case Matrix
 
-| Scenario | Input / State | Expected Output / Behavior | Error Handling |
-|----------|--------------|---------------------------|----------------|
-| Pill | click / Enter in Classic and Graph | palette opens (same as ⌘K) | N/A |
-| Toggle keys | focus Classic segment, → / ← / Home / End | Graph selected and focused / Classic / first / last | other keydowns ignored |
-| Toggle stop | Tab through top bar | toggle is one stop (checked segment) | N/A |
-| AI toggle | open / close panel | `aria-pressed` true / false; focus back on toggle | N/A |
-| Skip link | first Tab; Enter | link visible; focus on `#shell-main` | N/A |
-| Platform | darwin / linux | drag region + 80px offsets / no drag + 16px/8px | N/A |
-| Tab order | 1440px, rail and pinned, forward and back | exact order above incl. rail asymmetry | N/A |
-| Reduced motion | `reduce` | thumb moves instantly | N/A |
+| Scenario       | Input / State                             | Expected Output / Behavior                          | Error Handling         |
+| -------------- | ----------------------------------------- | --------------------------------------------------- | ---------------------- |
+| Pill           | click / Enter in Classic and Graph        | palette opens (same as ⌘K)                          | N/A                    |
+| Toggle keys    | focus Classic segment, → / ← / Home / End | Graph selected and focused / Classic / first / last | other keydowns ignored |
+| Toggle stop    | Tab through top bar                       | toggle is one stop (checked segment)                | N/A                    |
+| AI toggle      | open / close panel                        | `aria-pressed` true / false; focus back on toggle   | N/A                    |
+| Skip link      | first Tab; Enter                          | link visible; focus on `#shell-main`                | N/A                    |
+| Platform       | darwin / linux                            | drag region + 80px offsets / no drag + 16px/8px     | N/A                    |
+| Tab order      | 1440px, rail and pinned, forward and back | exact order above incl. rail asymmetry              | N/A                    |
+| Reduced motion | `reduce`                                  | thumb moves instantly                               | N/A                    |
 
 </frozen-after-approval>
 
@@ -99,23 +99,23 @@ context:
 
 Pass 1 (blind / edge-case / verification-gap):
 
-| # | Finding | Verdict | Evidence | Route |
-|---|---------|---------|----------|-------|
-| 1 | e2e geometry/skip-link assertions hard-code Linux offsets; CI e2e runs on macOS (`optimized-unified-ci-cd.yml` L460-462) (blind, edge, vg) | high | `topbar-tab-order.spec.ts` expects 16 / 8 with no platform branch | patch |
-| 2 | Drag / no-drag wiring has no real test (happy-dom drops `-webkit-app-region`) (vg) | medium | unit tests check helper outputs only | patch: e2e computed style per platform |
-| 3 | Toggle: auto-repeat flips modes; Shift not ignored; next mode derived from a not-yet-committed `viewMode` during a deferred leave; focus lands on an unchecked segment (blind, edge ×3) | medium | `ViewModeToggle.handleKeyDown` | patch |
-| 4 | Top-bar rings use `focus-visible:outline-none` + box-shadow instead of the global 2px outline (lost in forced-colors; spec says global ring); e2e ring check accepts any box-shadow (blind, edge) | medium | `topBarStyles.ts`, `ViewModeToggle.tsx`; `focusedHasRing` | patch: keep the global outline, assert outline 2px/2px offset |
-| 5 | `text-shell-*` typography dropped by `tailwind-merge` when a `text-shell-<colour>` follows (87.8 inverted tooltip loses its size); workaround copied 3× (blind, implementer) | medium | `cn(INVERTED_TOOLTIP_CLASS, …)` in `ui/Tooltip.tsx` | patch: register the shell font sizes with `extendTailwindMerge` |
-| 6 | AI toggle named "Toggle AI assistant" while `aria-pressed` (double "toggle") (blind) | low | `TopBarActions.tsx` | patch: name `accessibility.aiAssistant` |
-| 7 | Pill shortcut not exposed (`aria-keyshortcuts`); ARIA shortcut strings hand-written apart from `formatShortcut` (blind) | low | `CommandPill.tsx`, `AiToggleButton` | patch: `ariaShortcut()` in `utils/platform.ts` |
-| 8 | Legacy alias span not clickable (blind) | false | Spine legacy-id rule: hidden inert child, resolved to its parent (as 87.2) | reject |
-| 9 | "Enter opens the palette" unit test clicks manually (blind, vg) | low | tautology | patch: `userEvent.keyboard('{Enter}')` |
-| 10 | Skip link focus may scroll `<main>` (blind) | low | `focus()` on an `overflow-auto` main | patch: `{ preventScroll: true }` |
-| 11 | Graph-mode Tab order not followed past the top bar (blind) | low | Graph rail content is Story 87.10 | reject (87.10) |
-| 12 | Spec Code Map / ticked `ShellTopBar` task stale (blind) | low | noted | reject (spec bookkeeping) |
-| 13 | i18n mock comment now above the wrong block (blind) | low | `tests/setup/i18n-setup.ts` | patch |
-| 14 | Pill-shrinks-first never exercised; cluster off-centre / overflow below ~840px (blind, edge) | low | e2e only at 1440px; side tracks equalise above ~840px | patch: 900px e2e case; reject sub-840px centring (no min window width in scope) |
-| 15 | A failing Graph-mode e2e leaves the worker in Graph mode (edge) | low | no cleanup | patch: `afterEach` restores Classic |
+| #   | Finding                                                                                                                                                                                           | Verdict | Evidence                                                                   | Route                                                                           |
+| --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------- | -------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| 1   | e2e geometry/skip-link assertions hard-code Linux offsets; CI e2e runs on macOS (`optimized-unified-ci-cd.yml` L460-462) (blind, edge, vg)                                                        | high    | `topbar-tab-order.spec.ts` expects 16 / 8 with no platform branch          | patch                                                                           |
+| 2   | Drag / no-drag wiring has no real test (happy-dom drops `-webkit-app-region`) (vg)                                                                                                                | medium  | unit tests check helper outputs only                                       | patch: e2e computed style per platform                                          |
+| 3   | Toggle: auto-repeat flips modes; Shift not ignored; next mode derived from a not-yet-committed `viewMode` during a deferred leave; focus lands on an unchecked segment (blind, edge ×3)           | medium  | `ViewModeToggle.handleKeyDown`                                             | patch                                                                           |
+| 4   | Top-bar rings use `focus-visible:outline-none` + box-shadow instead of the global 2px outline (lost in forced-colors; spec says global ring); e2e ring check accepts any box-shadow (blind, edge) | medium  | `topBarStyles.ts`, `ViewModeToggle.tsx`; `focusedHasRing`                  | patch: keep the global outline, assert outline 2px/2px offset                   |
+| 5   | `text-shell-*` typography dropped by `tailwind-merge` when a `text-shell-<colour>` follows (87.8 inverted tooltip loses its size); workaround copied 3× (blind, implementer)                      | medium  | `cn(INVERTED_TOOLTIP_CLASS, …)` in `ui/Tooltip.tsx`                        | patch: register the shell font sizes with `extendTailwindMerge`                 |
+| 6   | AI toggle named "Toggle AI assistant" while `aria-pressed` (double "toggle") (blind)                                                                                                              | low     | `TopBarActions.tsx`                                                        | patch: name `accessibility.aiAssistant`                                         |
+| 7   | Pill shortcut not exposed (`aria-keyshortcuts`); ARIA shortcut strings hand-written apart from `formatShortcut` (blind)                                                                           | low     | `CommandPill.tsx`, `AiToggleButton`                                        | patch: `ariaShortcut()` in `utils/platform.ts`                                  |
+| 8   | Legacy alias span not clickable (blind)                                                                                                                                                           | false   | Spine legacy-id rule: hidden inert child, resolved to its parent (as 87.2) | reject                                                                          |
+| 9   | "Enter opens the palette" unit test clicks manually (blind, vg)                                                                                                                                   | low     | tautology                                                                  | patch: `userEvent.keyboard('{Enter}')`                                          |
+| 10  | Skip link focus may scroll `<main>` (blind)                                                                                                                                                       | low     | `focus()` on an `overflow-auto` main                                       | patch: `{ preventScroll: true }`                                                |
+| 11  | Graph-mode Tab order not followed past the top bar (blind)                                                                                                                                        | low     | Graph rail content is Story 87.10                                          | reject (87.10)                                                                  |
+| 12  | Spec Code Map / ticked `ShellTopBar` task stale (blind)                                                                                                                                           | low     | noted                                                                      | reject (spec bookkeeping)                                                       |
+| 13  | i18n mock comment now above the wrong block (blind)                                                                                                                                               | low     | `tests/setup/i18n-setup.ts`                                                | patch                                                                           |
+| 14  | Pill-shrinks-first never exercised; cluster off-centre / overflow below ~840px (blind, edge)                                                                                                      | low     | e2e only at 1440px; side tracks equalise above ~840px                      | patch: 900px e2e case; reject sub-840px centring (no min window width in scope) |
+| 15  | A failing Graph-mode e2e leaves the worker in Graph mode (edge)                                                                                                                                   | low     | no cleanup                                                                 | patch: `afterEach` restores Classic                                             |
 
 ## Verification
 

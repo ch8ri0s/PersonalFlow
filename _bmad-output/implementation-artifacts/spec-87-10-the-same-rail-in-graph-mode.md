@@ -41,15 +41,15 @@ context:
 
 ## I/O & Edge-Case Matrix
 
-| Scenario | Input / State | Expected Output / Behavior | Error Handling |
-|----------|--------------|---------------------------|----------------|
-| Mode switch | Classic → Graph, rail and pinned | same `<aside>`, same box (0px move), brand + footer present | N/A |
-| Radio keys | focus Work Relationships, ↓ / ↑ / Home / End | Tag Linked checked+focused / back / first / last; never Dashboard/Settings | arrow already prevented: frame ignores |
-| No rail items | Graph mode | zero `[data-rail-item]`, zero `aria-current` | N/A |
-| Settings | activate in Classic and in Graph | `navigateClassic('/settings')` each time | N/A |
-| Descriptions | focus radio on rail / pinned | `aria-describedby` text; tooltip only when pinned/hover-expanded | N/A |
-| Tab | Graph mode from AI toggle, forward and back | pin (expanded) → radiogroup → Settings → content; reverse | N/A |
-| Stats | pinned, light / dark | two tiles, numerals nav-fg / accent-orange | rail: hidden |
+| Scenario      | Input / State                                | Expected Output / Behavior                                                 | Error Handling                         |
+| ------------- | -------------------------------------------- | -------------------------------------------------------------------------- | -------------------------------------- |
+| Mode switch   | Classic → Graph, rail and pinned             | same `<aside>`, same box (0px move), brand + footer present                | N/A                                    |
+| Radio keys    | focus Work Relationships, ↓ / ↑ / Home / End | Tag Linked checked+focused / back / first / last; never Dashboard/Settings | arrow already prevented: frame ignores |
+| No rail items | Graph mode                                   | zero `[data-rail-item]`, zero `aria-current`                               | N/A                                    |
+| Settings      | activate in Classic and in Graph             | `navigateClassic('/settings')` each time                                   | N/A                                    |
+| Descriptions  | focus radio on rail / pinned                 | `aria-describedby` text; tooltip only when pinned/hover-expanded           | N/A                                    |
+| Tab           | Graph mode from AI toggle, forward and back  | pin (expanded) → radiogroup → Settings → content; reverse                  | N/A                                    |
+| Stats         | pinned, light / dark                         | two tiles, numerals nav-fg / accent-orange                                 | rail: hidden                           |
 
 </frozen-after-approval>
 
@@ -93,25 +93,25 @@ context:
 
 Pass 1 (blind / edge-case / verification-gap):
 
-| # | Finding | Verdict | Evidence | Route |
-|---|---------|---------|----------|-------|
-| 1 | `graph-interactions.spec.ts` reads `graph-sidebar-stat-links`, hidden on the rail since 87.7 opened at 1200px on the rail (orchestrator, blind) | high | stats render only when labels show; CI runs graph e2e on macOS | patch: pin first, read the value test id |
-| 2 | Graph-mode pin focus fallback untested; selector matches any radiogroup; returns null while the graph rail loads/errors (vg, blind, edge) | medium | `currentRailItem` in `SidebarFrame.tsx` | patch: scope to the graph rail, fall back to footer Settings, test |
-| 3 | Graph → Classic re-sync of the single Classic Tab stop untested (blind) | low | e2e covers Classic → Graph only | patch: test |
-| 4 | Stale references to deleted files (graph-visual e2e comment, ratchet header) (blind) | low | comments | patch |
-| 5 | Dead `graphMode.sidebar.{title,subtitle,collapse,expand}` keys (blind) | low | zero readers in `src/renderer/src` | patch: remove (en, fr, mock) |
-| 6 | Spec says `navItems.ts` (blind, edge) | low | file holds JSX | noted in Implementation Notes |
-| 7 | Stat numerals not locale-formatted (blind) | low | pre-existing behaviour of the old card | reject (pre-existing) |
-| 8 | Stats re-render on `setGraphStats` no longer tested (blind) | low | case dropped with `GraphSidebar.test.tsx` | patch |
-| 9 | Description tooltip: hover path and rail↔expanded change while focused untested (blind) | low | focus-only `it.each(['pinned'])` | patch |
-| 10 | Radiogroup ignores ←/→ (blind) | false | EXPERIENCE L385-386 fixes ↑/↓ and Home/End for the vertical rail | reject |
-| 11 | "0px" e2e checks x/width only and measures before the switch settles (blind) | low | `graph-rail.spec.ts` | patch: x/y/width/height after settling |
-| 12 | Activity card buttons precede Settings in Tab order while an import runs (edge, blind) | low | `RailFooter` DOM order; footer replaced in Epic 88 | defer (Epic 88) |
-| 13 | Two strings for the view-mode heading/name; stats tiles have no group label (blind) | low | spec fixes `aria-label = viewModeGroup`; tiles lack context | patch stats `role="group"` + `aria-labelledby`; reject the heading part |
-| 14 | `railItem` / `leadingAlias` lack direct tests (blind) | low | only indirect | patch |
-| 15 | `use-navigate` guard lost its Graph-rail probe (blind) | medium | probe swapped to `RailFooter.tsx`; `graph-mode/GraphRail.tsx` unprobed | patch: add the probe |
-| 16 | Legacy-id guard still whitelists `graph-sidebar-settings`, now a hidden alias (edge) | low | `e2e-legacy-sidebar-id-guard.test.ts` L112-113 | patch: flag it |
-| 17 | Colour ratchet does not scan `graph-mode/GraphRail.tsx` (edge) | medium | `SHELL_DIRS` | patch |
+| #   | Finding                                                                                                                                         | Verdict | Evidence                                                               | Route                                                                   |
+| --- | ----------------------------------------------------------------------------------------------------------------------------------------------- | ------- | ---------------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| 1   | `graph-interactions.spec.ts` reads `graph-sidebar-stat-links`, hidden on the rail since 87.7 opened at 1200px on the rail (orchestrator, blind) | high    | stats render only when labels show; CI runs graph e2e on macOS         | patch: pin first, read the value test id                                |
+| 2   | Graph-mode pin focus fallback untested; selector matches any radiogroup; returns null while the graph rail loads/errors (vg, blind, edge)       | medium  | `currentRailItem` in `SidebarFrame.tsx`                                | patch: scope to the graph rail, fall back to footer Settings, test      |
+| 3   | Graph → Classic re-sync of the single Classic Tab stop untested (blind)                                                                         | low     | e2e covers Classic → Graph only                                        | patch: test                                                             |
+| 4   | Stale references to deleted files (graph-visual e2e comment, ratchet header) (blind)                                                            | low     | comments                                                               | patch                                                                   |
+| 5   | Dead `graphMode.sidebar.{title,subtitle,collapse,expand}` keys (blind)                                                                          | low     | zero readers in `src/renderer/src`                                     | patch: remove (en, fr, mock)                                            |
+| 6   | Spec says `navItems.ts` (blind, edge)                                                                                                           | low     | file holds JSX                                                         | noted in Implementation Notes                                           |
+| 7   | Stat numerals not locale-formatted (blind)                                                                                                      | low     | pre-existing behaviour of the old card                                 | reject (pre-existing)                                                   |
+| 8   | Stats re-render on `setGraphStats` no longer tested (blind)                                                                                     | low     | case dropped with `GraphSidebar.test.tsx`                              | patch                                                                   |
+| 9   | Description tooltip: hover path and rail↔expanded change while focused untested (blind)                                                         | low     | focus-only `it.each(['pinned'])`                                       | patch                                                                   |
+| 10  | Radiogroup ignores ←/→ (blind)                                                                                                                  | false   | EXPERIENCE L385-386 fixes ↑/↓ and Home/End for the vertical rail       | reject                                                                  |
+| 11  | "0px" e2e checks x/width only and measures before the switch settles (blind)                                                                    | low     | `graph-rail.spec.ts`                                                   | patch: x/y/width/height after settling                                  |
+| 12  | Activity card buttons precede Settings in Tab order while an import runs (edge, blind)                                                          | low     | `RailFooter` DOM order; footer replaced in Epic 88                     | defer (Epic 88)                                                         |
+| 13  | Two strings for the view-mode heading/name; stats tiles have no group label (blind)                                                             | low     | spec fixes `aria-label = viewModeGroup`; tiles lack context            | patch stats `role="group"` + `aria-labelledby`; reject the heading part |
+| 14  | `railItem` / `leadingAlias` lack direct tests (blind)                                                                                           | low     | only indirect                                                          | patch                                                                   |
+| 15  | `use-navigate` guard lost its Graph-rail probe (blind)                                                                                          | medium  | probe swapped to `RailFooter.tsx`; `graph-mode/GraphRail.tsx` unprobed | patch: add the probe                                                    |
+| 16  | Legacy-id guard still whitelists `graph-sidebar-settings`, now a hidden alias (edge)                                                            | low     | `e2e-legacy-sidebar-id-guard.test.ts` L112-113                         | patch: flag it                                                          |
+| 17  | Colour ratchet does not scan `graph-mode/GraphRail.tsx` (edge)                                                                                  | medium  | `SHELL_DIRS`                                                           | patch                                                                   |
 
 ## Verification
 

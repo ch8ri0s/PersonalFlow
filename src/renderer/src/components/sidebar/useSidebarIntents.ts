@@ -93,10 +93,7 @@ export const useSidebarIntents = (
       // window refocus brings it back. Both still match `:focus-visible`
       // after a key press, but neither is keyboard entry, so they never latch.
       const restored = event.relatedTarget === null;
-      focusEntered(
-        fromOutside,
-        !restored && matchesFocusVisible(event.target)
-      );
+      focusEntered(fromOutside, !restored && matchesFocusVisible(event.target));
     },
     [rootRef, focusEntered]
   );

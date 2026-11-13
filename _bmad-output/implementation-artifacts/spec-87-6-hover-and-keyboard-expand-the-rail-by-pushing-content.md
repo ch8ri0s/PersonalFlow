@@ -40,18 +40,18 @@ context:
 
 ## I/O & Edge-Case Matrix
 
-| Scenario | Input / State | Expected Output / Behavior | Error Handling |
-|----------|--------------|---------------------------|----------------|
-| Enter timer | pointer rests 149ms / 150ms on rail or hot-zone | `rail` / `hover-expanded` | crossing without resting: no change |
-| Leave timer | pointer out 299ms / 300ms | `hover-expanded` / `rail`; re-entry resets | `holdCount>0` or latch: stays |
-| Keyboard entry | Tab in from content (`:focus-visible`) | immediate `hover-expanded`, latch set | click-focus: no latch |
-| Esc | focus on an item, hover-expanded | `rail`, latch cleared, focus kept | `defaultPrevented` (graph) or modal/layer open: ignored; `pinned`: ignored |
-| Narrow | stored `pinned`, width 1023 / 1024 | `rail` / `pinned`; `sidebarMode` unchanged | N/A |
-| LinkedIn priority | stored `pinned`, 1024px, column open → closed | `rail` (pointer/hot-zone blocked, focus allowed) → `pinned` | N/A |
-| Modal | open timer pending, modal opens | timer cancelled, state frozen | N/A |
-| expandOnHover off | pointer rest / keyboard entry | stays `rail` | N/A |
-| Reduced motion | `prefers-reduced-motion: reduce` | instant width/labels; delays unchanged | N/A |
-| Unpin | pinned → unpin with pointer inside | `hover-expanded` | N/A |
+| Scenario          | Input / State                                   | Expected Output / Behavior                                  | Error Handling                                                             |
+| ----------------- | ----------------------------------------------- | ----------------------------------------------------------- | -------------------------------------------------------------------------- |
+| Enter timer       | pointer rests 149ms / 150ms on rail or hot-zone | `rail` / `hover-expanded`                                   | crossing without resting: no change                                        |
+| Leave timer       | pointer out 299ms / 300ms                       | `hover-expanded` / `rail`; re-entry resets                  | `holdCount>0` or latch: stays                                              |
+| Keyboard entry    | Tab in from content (`:focus-visible`)          | immediate `hover-expanded`, latch set                       | click-focus: no latch                                                      |
+| Esc               | focus on an item, hover-expanded                | `rail`, latch cleared, focus kept                           | `defaultPrevented` (graph) or modal/layer open: ignored; `pinned`: ignored |
+| Narrow            | stored `pinned`, width 1023 / 1024              | `rail` / `pinned`; `sidebarMode` unchanged                  | N/A                                                                        |
+| LinkedIn priority | stored `pinned`, 1024px, column open → closed   | `rail` (pointer/hot-zone blocked, focus allowed) → `pinned` | N/A                                                                        |
+| Modal             | open timer pending, modal opens                 | timer cancelled, state frozen                               | N/A                                                                        |
+| expandOnHover off | pointer rest / keyboard entry                   | stays `rail`                                                | N/A                                                                        |
+| Reduced motion    | `prefers-reduced-motion: reduce`                | instant width/labels; delays unchanged                      | N/A                                                                        |
+| Unpin             | pinned → unpin with pointer inside              | `hover-expanded`                                            | N/A                                                                        |
 
 </frozen-after-approval>
 
@@ -98,27 +98,27 @@ context:
 
 Pass 1 (blind / edge-case / verification-gap):
 
-| # | Finding | Verdict | Evidence | Route |
-|---|---------|---------|----------|-------|
-| 1 | Pin keeps stale `hoverExpanded`/`focusLatch`; intents commit while effectively pinned; an effective unpin (narrowing, LinkedIn hold) skips the unpin rule, so the rail can surface `hover-expanded` with nothing to collapse it (blind ×2, edge ×3) | high | `react()` only resets on `sidebarMode` unpin; `canPointerExpand`/`reactToFocus` ignore effective `pinned` | patch |
-| 2 | Unpin bypasses `expandOnHover`/modal/LinkedIn guards (blind, edge) | medium | `onUnpin` commits `pointerInside` unconditionally | patch (with 1) |
-| 3 | Modal opening clears a keyboard latch and collapses the rail behind it (blind, vg) | medium | `reactToFocus` clears latch on `focusInside` false without `selectModalOpen` | patch |
-| 4 | Pointer resting through a modal / `expandOnHover` re-enable never expands (vg, edge) | low | rearm path re-arms leave only | patch |
-| 5 | Flyout shadow flashes at the start of opening (blind, edge) | medium | elevation gated on `!transitioning` before `transitionstart` | patch |
-| 6 | App switch (`focusout` with null `relatedTarget`) collapses a latched rail (edge) | low | `useSidebarIntents` | patch |
-| 7 | Focus leaving via a `[data-shell-popover]` never registers as leaving (blind, edge) | maybe-false | No production popover sets the attribute until Epic 88 | defer |
-| 8 | Focused footer control unmounts on Esc collapse / content swap, latch stuck (edge) | maybe-false | `ActivitySection` is replaced in Epic 88 | defer |
-| 9 | Menu button below 1024px silently flips the stored preference (edge) | low | Story 87.8 adds the disabled pin states | reject (87.8) |
-| 10 | Error fallback `data-state` maps `hover-expanded` to `pinned` (vg, edge) | low | `RailBoundary.tsx:78` | patch |
-| 11 | AppShell's shared ref wiring (Esc, transitioning) untested (vg) | medium | tests use their own harness | patch |
-| 12 | Reduced-motion row untested for real (blind) | low | class-string check only | patch (e2e `emulateMedia`) |
-| 13 | e2e misses timing, Tab-in/Esc; "pinning keeps it open" test is weak (blind, vg) | low | `sidebar-hover-expand.spec.ts` | patch |
-| 14 | Esc branch lacks `isComposing`/`repeat` guards (blind) | low | `isSidebarEscape` | patch |
-| 15 | Hot-zone always live (pinned, `expandOnHover` off) (blind) | low | `RailHotZone` | patch |
-| 16 | Turning `expandOnHover` off leaves an open flyout open (blind) | low | No re-check | patch: collapse on disable |
-| 17 | Transition listeners bound to the mount-time node (blind) | low | Aside never remounts today | reject |
-| 18 | `useViewportCompact` depends on the shell controller (blind) | false | The column only renders inside `AppShell` | reject |
-| 19 | Extra slice fields not logged as spec changes (blind) | low | Additive internals | logged in Spec Change Log |
+| #   | Finding                                                                                                                                                                                                                                             | Verdict     | Evidence                                                                                                  | Route                      |
+| --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- | --------------------------------------------------------------------------------------------------------- | -------------------------- |
+| 1   | Pin keeps stale `hoverExpanded`/`focusLatch`; intents commit while effectively pinned; an effective unpin (narrowing, LinkedIn hold) skips the unpin rule, so the rail can surface `hover-expanded` with nothing to collapse it (blind ×2, edge ×3) | high        | `react()` only resets on `sidebarMode` unpin; `canPointerExpand`/`reactToFocus` ignore effective `pinned` | patch                      |
+| 2   | Unpin bypasses `expandOnHover`/modal/LinkedIn guards (blind, edge)                                                                                                                                                                                  | medium      | `onUnpin` commits `pointerInside` unconditionally                                                         | patch (with 1)             |
+| 3   | Modal opening clears a keyboard latch and collapses the rail behind it (blind, vg)                                                                                                                                                                  | medium      | `reactToFocus` clears latch on `focusInside` false without `selectModalOpen`                              | patch                      |
+| 4   | Pointer resting through a modal / `expandOnHover` re-enable never expands (vg, edge)                                                                                                                                                                | low         | rearm path re-arms leave only                                                                             | patch                      |
+| 5   | Flyout shadow flashes at the start of opening (blind, edge)                                                                                                                                                                                         | medium      | elevation gated on `!transitioning` before `transitionstart`                                              | patch                      |
+| 6   | App switch (`focusout` with null `relatedTarget`) collapses a latched rail (edge)                                                                                                                                                                   | low         | `useSidebarIntents`                                                                                       | patch                      |
+| 7   | Focus leaving via a `[data-shell-popover]` never registers as leaving (blind, edge)                                                                                                                                                                 | maybe-false | No production popover sets the attribute until Epic 88                                                    | defer                      |
+| 8   | Focused footer control unmounts on Esc collapse / content swap, latch stuck (edge)                                                                                                                                                                  | maybe-false | `ActivitySection` is replaced in Epic 88                                                                  | defer                      |
+| 9   | Menu button below 1024px silently flips the stored preference (edge)                                                                                                                                                                                | low         | Story 87.8 adds the disabled pin states                                                                   | reject (87.8)              |
+| 10  | Error fallback `data-state` maps `hover-expanded` to `pinned` (vg, edge)                                                                                                                                                                            | low         | `RailBoundary.tsx:78`                                                                                     | patch                      |
+| 11  | AppShell's shared ref wiring (Esc, transitioning) untested (vg)                                                                                                                                                                                     | medium      | tests use their own harness                                                                               | patch                      |
+| 12  | Reduced-motion row untested for real (blind)                                                                                                                                                                                                        | low         | class-string check only                                                                                   | patch (e2e `emulateMedia`) |
+| 13  | e2e misses timing, Tab-in/Esc; "pinning keeps it open" test is weak (blind, vg)                                                                                                                                                                     | low         | `sidebar-hover-expand.spec.ts`                                                                            | patch                      |
+| 14  | Esc branch lacks `isComposing`/`repeat` guards (blind)                                                                                                                                                                                              | low         | `isSidebarEscape`                                                                                         | patch                      |
+| 15  | Hot-zone always live (pinned, `expandOnHover` off) (blind)                                                                                                                                                                                          | low         | `RailHotZone`                                                                                             | patch                      |
+| 16  | Turning `expandOnHover` off leaves an open flyout open (blind)                                                                                                                                                                                      | low         | No re-check                                                                                               | patch: collapse on disable |
+| 17  | Transition listeners bound to the mount-time node (blind)                                                                                                                                                                                           | low         | Aside never remounts today                                                                                | reject                     |
+| 18  | `useViewportCompact` depends on the shell controller (blind)                                                                                                                                                                                        | false       | The column only renders inside `AppShell`                                                                 | reject                     |
+| 19  | Extra slice fields not logged as spec changes (blind)                                                                                                                                                                                               | low         | Additive internals                                                                                        | logged in Spec Change Log  |
 
 ## Verification
 

@@ -45,15 +45,15 @@ context:
 
 ## I/O & Edge-Case Matrix
 
-| Scenario | Input / State | Expected Output / Behavior | Error Handling |
-|----------|--------------|---------------------------|----------------|
-| Index route | Classic on `/` | exactly one `aria-current="page"`: Dashboard | N/A |
-| Item routes | `/dashboard`, `/contacts`, `/contacts/42`, `/companies`, `/duplicates`, `/suggestions`, `/recheck-queue`, `/bookmarks`, `/settings` | exactly one current, the matching item | N/A |
-| No item | Not Found, `/dev/error-boundary-test`, `/network`, `/merge-history` | zero `aria-current` | N/A |
-| Rail content throws | classic entry throws | fallback inside `<nav>`; brand mark and footer Settings still render | retry per 86.7 |
-| Badge loading | `isLoading: true` | no badge, no dot | N/A |
-| Badge counts | 0 / 5 / 150, rail and pinned | hidden / `5` pill or dot / `99+` pill or dot | N/A |
-| Mode switch | Classic → Graph | same `<aside>` element; no frame brand/footer in Graph | N/A |
+| Scenario            | Input / State                                                                                                                       | Expected Output / Behavior                                           | Error Handling |
+| ------------------- | ----------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- | -------------- |
+| Index route         | Classic on `/`                                                                                                                      | exactly one `aria-current="page"`: Dashboard                         | N/A            |
+| Item routes         | `/dashboard`, `/contacts`, `/contacts/42`, `/companies`, `/duplicates`, `/suggestions`, `/recheck-queue`, `/bookmarks`, `/settings` | exactly one current, the matching item                               | N/A            |
+| No item             | Not Found, `/dev/error-boundary-test`, `/network`, `/merge-history`                                                                 | zero `aria-current`                                                  | N/A            |
+| Rail content throws | classic entry throws                                                                                                                | fallback inside `<nav>`; brand mark and footer Settings still render | retry per 86.7 |
+| Badge loading       | `isLoading: true`                                                                                                                   | no badge, no dot                                                     | N/A            |
+| Badge counts        | 0 / 5 / 150, rail and pinned                                                                                                        | hidden / `5` pill or dot / `99+` pill or dot                         | N/A            |
+| Mode switch         | Classic → Graph                                                                                                                     | same `<aside>` element; no frame brand/footer in Graph               | N/A            |
 
 </frozen-after-approval>
 
@@ -104,25 +104,25 @@ context:
 
 Pass 1 (blind / edge-case / verification-gap):
 
-| # | Finding | Verdict | Evidence | Route |
-|---|---------|---------|----------|-------|
-| 1 | 1px `border-r` inside the border-box 64px aside leaves 39px rows; 40px dot/indicator/fallback buttons overflow (blind, edge ×2) | medium | 64 − 1 − 2×12 = 39 | patch: border takes no layout width |
-| 2 | Rail `OfflineIndicator` restyled via `[&_span]:sr-only`; empty wrapper keeps a gap when online (blind, edge) | low | `RailFooter.tsx` wrapper | patch: `compact` prop, no wrapper |
-| 3 | Focus-retention test never asserts `document.activeElement` (blind, vg) | medium | `SidebarFrame.test.tsx` click case; deleted `ClassicRail` case did assert it | patch |
-| 4 | Graph content inside the "Navigation" landmark (blind) | false | Story AC: "the boundary still sits inside the frame's `<nav>`" in Graph mode until 87.10 | reject |
-| 5 | Arbitrary non-colour values (`h-[54px]`, `ring-[1.5px]`, …) (blind) | low | Story bans arbitrary *colours*; geometry literals are not load-bearing | reject |
-| 6 | Dead `SidebarProps`, unimported `styles/layout.css`, `components.tsx: 0` baseline entry (blind, edge) | low | No consumers | patch: delete |
-| 7 | Segment computed by slicing the test id, twice (blind) | low | `RailGroups` / `RailNavItem` | patch: `navSegment()` |
-| 8 | `RailFooter` reads `useShellContext` itself (blind) | false | Same AD-112 source as the groups; frozen rule concerns rail state, not the route | reject |
-| 9 | Pinned badge `min-w` 18px with 20px height (blind) | low | DESIGN `badge-flyout` 20px | patch: min-width = 20px |
-| 10 | `navigation.badge.*` keys orphaned (blind) | false | Story 87.4 (next) consumes them | reject |
-| 11 | No real geometry check (blind) | low | happy-dom has no layout; finding 1 shows the gap | patch: e2e `boundingBox` |
-| 12 | Frame test lives in `layout/__tests__` (blind) | low | Cosmetic | reject |
-| 13 | Spec notes contradict each other (blind, vg-other) | low | Stale "Open conflict" note | fixed in spec by orchestrator |
-| 14 | Badge count no longer announced (edge) | low | Story: "the accessible name with the count is Story 87.4" — next story, same PR | reject (87.4) |
-| 15 | Legacy `sidebar-collapsed/expanded` emitted in Graph mode (edge) | low | `SidebarFrame` emits it unconditionally | patch: Classic only |
-| 16 | Duplicates badge no longer refetches on pin toggle (edge) | maybe-false | Old refetch was an incidental remount; the rail already persisted across routes since 86.7 | reject (would be low) |
-| 17 | Removed legacy `-nav-item-*`/`-nav-badge-*`/`-footer` ids (edge) | false | Story's legacy-alias rule covers the root and nav-link ids only | reject |
+| #   | Finding                                                                                                                         | Verdict     | Evidence                                                                                   | Route                               |
+| --- | ------------------------------------------------------------------------------------------------------------------------------- | ----------- | ------------------------------------------------------------------------------------------ | ----------------------------------- |
+| 1   | 1px `border-r` inside the border-box 64px aside leaves 39px rows; 40px dot/indicator/fallback buttons overflow (blind, edge ×2) | medium      | 64 − 1 − 2×12 = 39                                                                         | patch: border takes no layout width |
+| 2   | Rail `OfflineIndicator` restyled via `[&_span]:sr-only`; empty wrapper keeps a gap when online (blind, edge)                    | low         | `RailFooter.tsx` wrapper                                                                   | patch: `compact` prop, no wrapper   |
+| 3   | Focus-retention test never asserts `document.activeElement` (blind, vg)                                                         | medium      | `SidebarFrame.test.tsx` click case; deleted `ClassicRail` case did assert it               | patch                               |
+| 4   | Graph content inside the "Navigation" landmark (blind)                                                                          | false       | Story AC: "the boundary still sits inside the frame's `<nav>`" in Graph mode until 87.10   | reject                              |
+| 5   | Arbitrary non-colour values (`h-[54px]`, `ring-[1.5px]`, …) (blind)                                                             | low         | Story bans arbitrary _colours_; geometry literals are not load-bearing                     | reject                              |
+| 6   | Dead `SidebarProps`, unimported `styles/layout.css`, `components.tsx: 0` baseline entry (blind, edge)                           | low         | No consumers                                                                               | patch: delete                       |
+| 7   | Segment computed by slicing the test id, twice (blind)                                                                          | low         | `RailGroups` / `RailNavItem`                                                               | patch: `navSegment()`               |
+| 8   | `RailFooter` reads `useShellContext` itself (blind)                                                                             | false       | Same AD-112 source as the groups; frozen rule concerns rail state, not the route           | reject                              |
+| 9   | Pinned badge `min-w` 18px with 20px height (blind)                                                                              | low         | DESIGN `badge-flyout` 20px                                                                 | patch: min-width = 20px             |
+| 10  | `navigation.badge.*` keys orphaned (blind)                                                                                      | false       | Story 87.4 (next) consumes them                                                            | reject                              |
+| 11  | No real geometry check (blind)                                                                                                  | low         | happy-dom has no layout; finding 1 shows the gap                                           | patch: e2e `boundingBox`            |
+| 12  | Frame test lives in `layout/__tests__` (blind)                                                                                  | low         | Cosmetic                                                                                   | reject                              |
+| 13  | Spec notes contradict each other (blind, vg-other)                                                                              | low         | Stale "Open conflict" note                                                                 | fixed in spec by orchestrator       |
+| 14  | Badge count no longer announced (edge)                                                                                          | low         | Story: "the accessible name with the count is Story 87.4" — next story, same PR            | reject (87.4)                       |
+| 15  | Legacy `sidebar-collapsed/expanded` emitted in Graph mode (edge)                                                                | low         | `SidebarFrame` emits it unconditionally                                                    | patch: Classic only                 |
+| 16  | Duplicates badge no longer refetches on pin toggle (edge)                                                                       | maybe-false | Old refetch was an incidental remount; the rail already persisted across routes since 86.7 | reject (would be low)               |
+| 17  | Removed legacy `-nav-item-*`/`-nav-badge-*`/`-footer` ids (edge)                                                                | false       | Story's legacy-alias rule covers the root and nav-link ids only                            | reject                              |
 
 ## Verification
 

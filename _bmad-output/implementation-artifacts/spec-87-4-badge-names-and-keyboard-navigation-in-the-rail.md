@@ -36,17 +36,17 @@ context:
 
 ## I/O & Edge-Case Matrix
 
-| Scenario | Input / State | Expected Output / Behavior | Error Handling |
-|----------|--------------|---------------------------|----------------|
-| Entry on current | on `/companies`, Tab into nav | focus on Companies (only `tabIndex=0`) | N/A |
-| Entry fallback | Not Found route | Dashboard has `tabIndex=0` | N/A |
-| Down across groups | focus Network, ↓ | Duplicates focused | N/A |
-| Down to footer | focus Bookmarks, ↓ | Settings focused | N/A |
-| Ends | ↓ on Settings / ↑ on Dashboard | focus unchanged | N/A |
-| Home / End | any item | Dashboard / Settings | N/A |
-| Space on link | focus Contacts, Space | navigates to `/contacts`, focus stays on Contacts | N/A |
-| Prevented event | arrow keydown already `defaultPrevented` | ignored | N/A |
-| Badge name | count 3 / 120 / 0 / loading | "Duplicates, 3 pending" / "Duplicates, 120 pending" / "Duplicates" / "Duplicates" | N/A |
+| Scenario           | Input / State                            | Expected Output / Behavior                                                        | Error Handling |
+| ------------------ | ---------------------------------------- | --------------------------------------------------------------------------------- | -------------- |
+| Entry on current   | on `/companies`, Tab into nav            | focus on Companies (only `tabIndex=0`)                                            | N/A            |
+| Entry fallback     | Not Found route                          | Dashboard has `tabIndex=0`                                                        | N/A            |
+| Down across groups | focus Network, ↓                         | Duplicates focused                                                                | N/A            |
+| Down to footer     | focus Bookmarks, ↓                       | Settings focused                                                                  | N/A            |
+| Ends               | ↓ on Settings / ↑ on Dashboard           | focus unchanged                                                                   | N/A            |
+| Home / End         | any item                                 | Dashboard / Settings                                                              | N/A            |
+| Space on link      | focus Contacts, Space                    | navigates to `/contacts`, focus stays on Contacts                                 | N/A            |
+| Prevented event    | arrow keydown already `defaultPrevented` | ignored                                                                           | N/A            |
+| Badge name         | count 3 / 120 / 0 / loading              | "Duplicates, 3 pending" / "Duplicates, 120 pending" / "Duplicates" / "Duplicates" | N/A            |
 
 </frozen-after-approval>
 
@@ -87,22 +87,22 @@ context:
 
 Pass 1 (blind / edge-case / verification-gap — the last found no gaps):
 
-| # | Finding | Verdict | Evidence | Route |
-|---|---------|---------|----------|-------|
-| 1 | Holding Space on a link re-navigates on every auto-repeat (blind, edge) | medium | `useRailRovingFocus.ts` Space branch ignores `event.repeat` | patch |
-| 2 | fr re-check wording differs from spec, unrecorded (blind) | low | Spec rule says EXPERIENCE wins | noted in Implementation Notes |
-| 3 | Code Map says `RailFooter` changes; it doesn't (blind) | false | Settings uses `RailNavItem`; noted | reject |
-| 4 | Modifier-key exclusion undocumented; Shift not excluded (blind) | low | Additive guard; noted | reject |
-| 5 | Observer runs in Graph mode; route dep recreates it (blind) | low | Negligible cost; no user harm | reject |
-| 6 | Suspense-mounted items and Graph→Classic return untested (blind) | low | Test registry mounts Classic synchronously | patch: tests |
-| 7 | No e2e for the keyboard contract (blind) | low | Existing `tests/e2e/navigation/keyboard.spec.ts` passes against the new order; happy-dom `user.tab` covers entry/exit | reject |
-| 8 | Tracker status mismatch (blind) | false | Synced at step 5 | reject |
-| 9 | `useRailItemName` exported (blind) | low | Lint clean; cosmetic | reject |
-| 10 | No `aria-hidden` test for the dot; no rail-state badged-name test (blind) | low | `NavigationBadge.test.tsx`, keyboard suite | patch: tests |
-| 11 | Name flips to bare label during a `refresh()` (edge) | low | Fix needs extra state; rare | reject |
-| 12 | Rerender test remounts the frame, so the live rename path is untested (edge) | low | Different tree shape on rerender | patch: test |
-| 13 | Shift+Tab from content lands on footer activity controls before the current item (edge claim) | false | Activity card controls are their own tab stops between the nav and content by design | reject |
-| 14 | Activating Network drops focus to body (edge claim) | low | Graph-mode focus arrives with 87.10 | reject (later story) |
+| #   | Finding                                                                                       | Verdict | Evidence                                                                                                              | Route                         |
+| --- | --------------------------------------------------------------------------------------------- | ------- | --------------------------------------------------------------------------------------------------------------------- | ----------------------------- |
+| 1   | Holding Space on a link re-navigates on every auto-repeat (blind, edge)                       | medium  | `useRailRovingFocus.ts` Space branch ignores `event.repeat`                                                           | patch                         |
+| 2   | fr re-check wording differs from spec, unrecorded (blind)                                     | low     | Spec rule says EXPERIENCE wins                                                                                        | noted in Implementation Notes |
+| 3   | Code Map says `RailFooter` changes; it doesn't (blind)                                        | false   | Settings uses `RailNavItem`; noted                                                                                    | reject                        |
+| 4   | Modifier-key exclusion undocumented; Shift not excluded (blind)                               | low     | Additive guard; noted                                                                                                 | reject                        |
+| 5   | Observer runs in Graph mode; route dep recreates it (blind)                                   | low     | Negligible cost; no user harm                                                                                         | reject                        |
+| 6   | Suspense-mounted items and Graph→Classic return untested (blind)                              | low     | Test registry mounts Classic synchronously                                                                            | patch: tests                  |
+| 7   | No e2e for the keyboard contract (blind)                                                      | low     | Existing `tests/e2e/navigation/keyboard.spec.ts` passes against the new order; happy-dom `user.tab` covers entry/exit | reject                        |
+| 8   | Tracker status mismatch (blind)                                                               | false   | Synced at step 5                                                                                                      | reject                        |
+| 9   | `useRailItemName` exported (blind)                                                            | low     | Lint clean; cosmetic                                                                                                  | reject                        |
+| 10  | No `aria-hidden` test for the dot; no rail-state badged-name test (blind)                     | low     | `NavigationBadge.test.tsx`, keyboard suite                                                                            | patch: tests                  |
+| 11  | Name flips to bare label during a `refresh()` (edge)                                          | low     | Fix needs extra state; rare                                                                                           | reject                        |
+| 12  | Rerender test remounts the frame, so the live rename path is untested (edge)                  | low     | Different tree shape on rerender                                                                                      | patch: test                   |
+| 13  | Shift+Tab from content lands on footer activity controls before the current item (edge claim) | false   | Activity card controls are their own tab stops between the nav and content by design                                  | reject                        |
+| 14  | Activating Network drops focus to body (edge claim)                                           | low     | Graph-mode focus arrives with 87.10                                                                                   | reject (later story)          |
 
 ## Verification
 

@@ -35,7 +35,7 @@ export function getStoredSort(): SortState | null {
     if (!sortJson) return null;
 
     const sort = JSON.parse(sortJson);
-    if (sort && sort.field && sort.direction) {
+    if (sort?.field && sort.direction) {
       return sort as SortState;
     }
 

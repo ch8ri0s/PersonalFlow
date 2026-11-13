@@ -1,5 +1,5 @@
 ---
-title: 'Story 87.2 — Stable sidebar test ids on today''s sidebar'
+title: "Story 87.2 — Stable sidebar test ids on today's sidebar"
 type: 'refactor'
 created: '2026-10-27'
 status: 'done'
@@ -39,13 +39,13 @@ context:
 
 ## I/O & Edge-Case Matrix
 
-| Scenario | Input / State | Expected Output / Behavior | Error Handling |
-|----------|--------------|---------------------------|----------------|
-| Classic rail | `sidebarMode=rail` | root `sidebar`, `data-state="rail"`, first child `span[hidden][inert]` `sidebar-collapsed`; link `sidebar-nav-link-contacts` with legacy child | N/A |
-| Classic pinned | `sidebarMode=pinned` | `data-state="pinned"`, legacy `sidebar-expanded`; same link ids as rail | N/A |
-| Graph mode | either state | root `sidebar` + `data-state`; legacy `graph-sidebar-collapsed`/`-expanded` child | N/A |
-| Legacy lookup | page object resolves `sidebar-expanded` | returns the root element (parent) | N/A |
-| Reintroduced id | e2e file contains `'sidebar-collapsed'` | guard fails with file:line | N/A |
+| Scenario        | Input / State                           | Expected Output / Behavior                                                                                                                     | Error Handling |
+| --------------- | --------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- | -------------- |
+| Classic rail    | `sidebarMode=rail`                      | root `sidebar`, `data-state="rail"`, first child `span[hidden][inert]` `sidebar-collapsed`; link `sidebar-nav-link-contacts` with legacy child | N/A            |
+| Classic pinned  | `sidebarMode=pinned`                    | `data-state="pinned"`, legacy `sidebar-expanded`; same link ids as rail                                                                        | N/A            |
+| Graph mode      | either state                            | root `sidebar` + `data-state`; legacy `graph-sidebar-collapsed`/`-expanded` child                                                              | N/A            |
+| Legacy lookup   | page object resolves `sidebar-expanded` | returns the root element (parent)                                                                                                              | N/A            |
+| Reintroduced id | e2e file contains `'sidebar-collapsed'` | guard fails with file:line                                                                                                                     | N/A            |
 
 </frozen-after-approval>
 
@@ -85,26 +85,26 @@ context:
 
 Pass 1 (blind / edge-case / verification-gap):
 
-| # | Finding | Verdict | Evidence | Route |
-|---|---------|---------|----------|-------|
-| 1 | Guard regex also blocks kept state-prefixed ids (`sidebar-*-content`, `graph-sidebar-collapsed-tagLinked`) (blind, edge) | false | Intent: e2e must be state-independent; those ids carry the state in their name, and no e2e file targets them (guard passes) | reject |
-| 2 | Visual baselines `…-sidebar-{expanded,collapsed}.png` orphaned by the screenshot rename (blind, edge) | medium | Both PNGs are tracked under `tests/e2e/visual-baselines/visual/` | patch: `git mv` to `-pinned` / `-rail` |
-| 3 | Screenshot-unchanged AC unverifiable; suite is `describe.skip` (blind) | low | Pre-existing skip; hidden spans are `display:none` | reject (pre-existing) |
-| 4 | `SidebarPage.legacy()` unused and unusable under the guard (blind, vg) | low | Spec Always rule asks for the resolver; no harm | reject |
-| 5 | `SidebarState` includes `hover-expanded`; `isExpanded`/`expanded`/`unpin` disagree on it (blind, edge, vg) | low | `SidebarPage.ts`; would hang once 87.6 lands | patch: drop the value until 87.6; `isExpanded` = `pinned` |
-| 6 | `state()` casts a missing `data-state` (null) to a state (edge) | low | `getAttribute` may return null | patch: throw |
-| 7 | `navLinkTestId` untested; `?? '/'` fallback uncovered (blind, edge) | low | No `navShared` test; diff-coverage gate | patch: unit test |
-| 8 | Duplicate ids if two items share a first segment (edge) | false | All nav paths are distinct single segments (`components.tsx` ~L75-119) | reject |
-| 9 | Custom `data-testid` on `Sidebar` drops `sidebar` (blind, edge) | low | Only caller `ClassicRail.tsx:21` passes none | reject (unreachable) |
-| 10 | Old GraphSidebar tests now match the hidden legacy span, not the container (blind) | low | `getByTestId('graph-sidebar-collapsed')` resolves the span | patch: move to `sidebar` + `data-state` |
-| 11 | `navigation/sidebar.spec.ts` and the smoke test not run (blind) | low | Not in the Verification command | verify on my side |
-| 12 | Pinned fixture option not added (blind) | false | Spec offers "either" toggle or fixture | reject |
-| 13 | Spec/tracker status mismatch, empty notes (blind) | false | Synced at step 5 | reject |
-| 14 | `bookmarks` listed but filtered out (blind, edge) | false | Spec text only; test correctly omits it | reject |
-| 15 | GraphSidebar test hardcodes `'rail' \| 'pinned'` (blind) | low | Cosmetic; 87.6 revisits | reject |
-| 16 | ClassicRail "outermost" assertion weak (blind) | low | Direct correction | patch: `container.firstElementChild === root` |
-| 17 | Classic `data-state` never tested against a mismatched `collapsed` (vg) | low | Only GraphSidebar has the discriminating case | patch |
-| 18 | Redundant `waitForTimeout(500)` in skipped suite (blind) | low | Skipped suite | reject |
+| #   | Finding                                                                                                                  | Verdict | Evidence                                                                                                                    | Route                                                     |
+| --- | ------------------------------------------------------------------------------------------------------------------------ | ------- | --------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------- |
+| 1   | Guard regex also blocks kept state-prefixed ids (`sidebar-*-content`, `graph-sidebar-collapsed-tagLinked`) (blind, edge) | false   | Intent: e2e must be state-independent; those ids carry the state in their name, and no e2e file targets them (guard passes) | reject                                                    |
+| 2   | Visual baselines `…-sidebar-{expanded,collapsed}.png` orphaned by the screenshot rename (blind, edge)                    | medium  | Both PNGs are tracked under `tests/e2e/visual-baselines/visual/`                                                            | patch: `git mv` to `-pinned` / `-rail`                    |
+| 3   | Screenshot-unchanged AC unverifiable; suite is `describe.skip` (blind)                                                   | low     | Pre-existing skip; hidden spans are `display:none`                                                                          | reject (pre-existing)                                     |
+| 4   | `SidebarPage.legacy()` unused and unusable under the guard (blind, vg)                                                   | low     | Spec Always rule asks for the resolver; no harm                                                                             | reject                                                    |
+| 5   | `SidebarState` includes `hover-expanded`; `isExpanded`/`expanded`/`unpin` disagree on it (blind, edge, vg)               | low     | `SidebarPage.ts`; would hang once 87.6 lands                                                                                | patch: drop the value until 87.6; `isExpanded` = `pinned` |
+| 6   | `state()` casts a missing `data-state` (null) to a state (edge)                                                          | low     | `getAttribute` may return null                                                                                              | patch: throw                                              |
+| 7   | `navLinkTestId` untested; `?? '/'` fallback uncovered (blind, edge)                                                      | low     | No `navShared` test; diff-coverage gate                                                                                     | patch: unit test                                          |
+| 8   | Duplicate ids if two items share a first segment (edge)                                                                  | false   | All nav paths are distinct single segments (`components.tsx` ~L75-119)                                                      | reject                                                    |
+| 9   | Custom `data-testid` on `Sidebar` drops `sidebar` (blind, edge)                                                          | low     | Only caller `ClassicRail.tsx:21` passes none                                                                                | reject (unreachable)                                      |
+| 10  | Old GraphSidebar tests now match the hidden legacy span, not the container (blind)                                       | low     | `getByTestId('graph-sidebar-collapsed')` resolves the span                                                                  | patch: move to `sidebar` + `data-state`                   |
+| 11  | `navigation/sidebar.spec.ts` and the smoke test not run (blind)                                                          | low     | Not in the Verification command                                                                                             | verify on my side                                         |
+| 12  | Pinned fixture option not added (blind)                                                                                  | false   | Spec offers "either" toggle or fixture                                                                                      | reject                                                    |
+| 13  | Spec/tracker status mismatch, empty notes (blind)                                                                        | false   | Synced at step 5                                                                                                            | reject                                                    |
+| 14  | `bookmarks` listed but filtered out (blind, edge)                                                                        | false   | Spec text only; test correctly omits it                                                                                     | reject                                                    |
+| 15  | GraphSidebar test hardcodes `'rail' \| 'pinned'` (blind)                                                                 | low     | Cosmetic; 87.6 revisits                                                                                                     | reject                                                    |
+| 16  | ClassicRail "outermost" assertion weak (blind)                                                                           | low     | Direct correction                                                                                                           | patch: `container.firstElementChild === root`             |
+| 17  | Classic `data-state` never tested against a mismatched `collapsed` (vg)                                                  | low     | Only GraphSidebar has the discriminating case                                                                               | patch                                                     |
+| 18  | Redundant `waitForTimeout(500)` in skipped suite (blind)                                                                 | low     | Skipped suite                                                                                                               | reject                                                    |
 
 ## Verification
 

@@ -41,15 +41,15 @@ context:
 
 ## I/O & Edge-Case Matrix
 
-| Scenario | Input / State | Expected Output / Behavior | Error Handling |
-|----------|--------------|---------------------------|----------------|
-| Enter view | Enter / Space / click on the stop | `kg:linkedin-tab:focus` invoked; view webContents focused | not attached: error result, focus stays on stop |
-| Filter match | Esc; ⌘K (darwin) / Ctrl+K; ⌘⇧A / Ctrl+Shift+A | `preventDefault`, app webContents focused, then event `{key}` | keyUp prevented; auto-repeat not re-emitted |
-| Filter pass | Tab, Shift+Tab, ⌘B, Ctrl+K on darwin, letters | untouched, no event | N/A |
-| Escape | event `escape`, then Esc on stop | focus on stop; then column closes, focus on Enrich | N/A |
-| cmd-k / cmd-shift-a | event | stop focused, palette opens / AI panel toggles | N/A |
-| Detach | view focused, modal opens | main refocuses app; renderer focuses the stop | view not focused: no focus move |
-| Unmount | column closes | listener removed | N/A |
+| Scenario            | Input / State                                 | Expected Output / Behavior                                    | Error Handling                                  |
+| ------------------- | --------------------------------------------- | ------------------------------------------------------------- | ----------------------------------------------- |
+| Enter view          | Enter / Space / click on the stop             | `kg:linkedin-tab:focus` invoked; view webContents focused     | not attached: error result, focus stays on stop |
+| Filter match        | Esc; ⌘K (darwin) / Ctrl+K; ⌘⇧A / Ctrl+Shift+A | `preventDefault`, app webContents focused, then event `{key}` | keyUp prevented; auto-repeat not re-emitted     |
+| Filter pass         | Tab, Shift+Tab, ⌘B, Ctrl+K on darwin, letters | untouched, no event                                           | N/A                                             |
+| Escape              | event `escape`, then Esc on stop              | focus on stop; then column closes, focus on Enrich            | N/A                                             |
+| cmd-k / cmd-shift-a | event                                         | stop focused, palette opens / AI panel toggles                | N/A                                             |
+| Detach              | view focused, modal opens                     | main refocuses app; renderer focuses the stop                 | view not focused: no focus move                 |
+| Unmount             | column closes                                 | listener removed                                              | N/A                                             |
 
 </frozen-after-approval>
 
@@ -89,22 +89,22 @@ context:
 
 Pass 1 (blind / edge-case / verification-gap):
 
-| # | Finding | Verdict | Evidence | Route |
-|---|---------|---------|----------|-------|
-| 1 | Nothing pins `linkedin-tab:key-forwarded` across main literal, allowlist and renderer constant; a drift silently no-ops the subscription (vg, blind) | medium | `eventAPI.on` logs and returns a no-op on an unknown channel | patch: allowlist test + shared constant |
-| 2 | Detach via the review / offline / state change unmounts the stop, so focus falls to `<body>` (blind, edge ×3) | medium | `ProfileArea` returns the review early; effect watches `isViewAttachable` only | patch: fallback target + watch those transitions |
-| 3 | A forwarded key while the stop is not rendered leaves focus on `<body>` (edge) | medium | `stopRef.current` null | patch: same fallback |
-| 4 | Holding Esc: auto-repeats reach the refocused app and close the column in one press (edge ×2) | medium | `useColumnEscape` ignores `event.repeat` | patch |
-| 5 | Esc / ⌘K taken during IME composition in the view (blind) | medium | `matchForwardedKey` ignores `input.isComposing` | patch |
-| 6 | `activate()` race marks the view focused after focus already returned (blind, edge) | low | ref set on resolve | patch: sequence token |
-| 7 | Mouse-entered view or window refocus without `focusin` leaves the flag wrong (edge) | medium | flag only set by the stop's invoke | patch: also track window blur/focus |
-| 8 | Focus handler returns raw / empty error messages (blind, edge) | low | other handlers map to stable codes | patch: `LINKEDIN_TAB_FOCUS_FAILED` |
-| 9 | Forwarded-key union and channel string duplicated main/renderer (blind) | low | two definitions | patch: move to `src/shared/` |
-| 10 | View chords differ from the shell's (macOS Ctrl+K) (blind) | false | Story AC: ⌘K on macOS, Ctrl+K elsewhere | reject |
-| 11 | No hint that Esc leaves the view (blind) | low | UX defines no hint copy | defer (UX) |
-| 12 | Every bare Esc is taken from LinkedIn's own overlays (blind) | low | Story AC forwards Esc unconditionally | defer (UX trade-off) |
-| 13 | Renderer test focus model may not match Chromium; strict schema rejection untested (blind) | low | stand-in `blur()` | patch: schema test; manual check with a live session noted |
-| 14 | Spec bookkeeping incomplete (blind) | false | filled at finalisation | reject |
+| #   | Finding                                                                                                                                              | Verdict | Evidence                                                                       | Route                                                      |
+| --- | ---------------------------------------------------------------------------------------------------------------------------------------------------- | ------- | ------------------------------------------------------------------------------ | ---------------------------------------------------------- |
+| 1   | Nothing pins `linkedin-tab:key-forwarded` across main literal, allowlist and renderer constant; a drift silently no-ops the subscription (vg, blind) | medium  | `eventAPI.on` logs and returns a no-op on an unknown channel                   | patch: allowlist test + shared constant                    |
+| 2   | Detach via the review / offline / state change unmounts the stop, so focus falls to `<body>` (blind, edge ×3)                                        | medium  | `ProfileArea` returns the review early; effect watches `isViewAttachable` only | patch: fallback target + watch those transitions           |
+| 3   | A forwarded key while the stop is not rendered leaves focus on `<body>` (edge)                                                                       | medium  | `stopRef.current` null                                                         | patch: same fallback                                       |
+| 4   | Holding Esc: auto-repeats reach the refocused app and close the column in one press (edge ×2)                                                        | medium  | `useColumnEscape` ignores `event.repeat`                                       | patch                                                      |
+| 5   | Esc / ⌘K taken during IME composition in the view (blind)                                                                                            | medium  | `matchForwardedKey` ignores `input.isComposing`                                | patch                                                      |
+| 6   | `activate()` race marks the view focused after focus already returned (blind, edge)                                                                  | low     | ref set on resolve                                                             | patch: sequence token                                      |
+| 7   | Mouse-entered view or window refocus without `focusin` leaves the flag wrong (edge)                                                                  | medium  | flag only set by the stop's invoke                                             | patch: also track window blur/focus                        |
+| 8   | Focus handler returns raw / empty error messages (blind, edge)                                                                                       | low     | other handlers map to stable codes                                             | patch: `LINKEDIN_TAB_FOCUS_FAILED`                         |
+| 9   | Forwarded-key union and channel string duplicated main/renderer (blind)                                                                              | low     | two definitions                                                                | patch: move to `src/shared/`                               |
+| 10  | View chords differ from the shell's (macOS Ctrl+K) (blind)                                                                                           | false   | Story AC: ⌘K on macOS, Ctrl+K elsewhere                                        | reject                                                     |
+| 11  | No hint that Esc leaves the view (blind)                                                                                                             | low     | UX defines no hint copy                                                        | defer (UX)                                                 |
+| 12  | Every bare Esc is taken from LinkedIn's own overlays (blind)                                                                                         | low     | Story AC forwards Esc unconditionally                                          | defer (UX trade-off)                                       |
+| 13  | Renderer test focus model may not match Chromium; strict schema rejection untested (blind)                                                           | low     | stand-in `blur()`                                                              | patch: schema test; manual check with a live session noted |
+| 14  | Spec bookkeeping incomplete (blind)                                                                                                                  | false   | filled at finalisation                                                         | reject                                                     |
 
 ## Verification
 

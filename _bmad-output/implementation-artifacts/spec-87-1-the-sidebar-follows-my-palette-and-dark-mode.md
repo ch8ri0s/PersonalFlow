@@ -24,7 +24,7 @@ context:
 
 **Always:**
 
-- Every colour token in the story AC list (27 tokens) plus `brand-mark-from` / `brand-mark-to` is defined in `:root` (= `default` light), `.dark` (= `default` dark) and each `[data-palette="navy|ocean|slate"]` / `.dark[data-palette=…]` block. `default` has no `[data-palette]` block (the theme code removes the attribute); `:root`/`.dark` *are* default. Dark overrides the same name; no `-dark` properties.
+- Every colour token in the story AC list (27 tokens) plus `brand-mark-from` / `brand-mark-to` is defined in `:root` (= `default` light), `.dark` (= `default` dark) and each `[data-palette="navy|ocean|slate"]` / `.dark[data-palette=…]` block. `default` has no `[data-palette]` block (the theme code removes the attribute); `:root`/`.dark` _are_ default. Dark overrides the same name; no `-dark` properties.
 - Values are copied, never invented: reference form (`var(--sidebar)` etc.) for the tokens DESIGN table (1) marks as references, recorded hex from tables (2) and (5) for accent-derived ones, DESIGN token-table hex for fixed/palette-invariant ones, including the two exceptions (`default` `tooltip-fg` `#FFFFFF`/`#092C4C`, `default` dark `badge-dot` `#F87171`).
 - Ocean light `--ring` becomes `#009EA7` (app-wide; ocean dark unchanged).
 - Geometry (`shell-inset`, `shell-gap`, `topbar-height`, `traffic-light-clearance`, `rail-width`, `flyout-width`, `pinned-width`, `edge-hotzone`, `rail-item`, `nav-item-height` 36px and the Layout & Spacing satellites), shell radius scale `sm 6 / md 8 / lg 10 / xl 16 / full` and the type tokens (sizes in rem against the 14px root, Rethink Sans, none < 10px) are `--shell-*` properties defined once in `:root`. They do not replace the app's `--radius*`.
@@ -41,13 +41,13 @@ context:
 
 ## I/O & Edge-Case Matrix
 
-| Scenario | Input / State | Expected Output / Behavior | Error Handling |
-|----------|--------------|---------------------------|----------------|
-| Palette switch | `data-palette="slate"` + `.dark` | `--shell-nav-active-bar` resolves `#818CF8`, brand mark `#818CF8 → #6A73DC` | N/A |
-| Default light | no attribute, no `.dark` | `nav-active-bar` `#C56F13`, brand mark `#F2994A → #E07740` | N/A |
-| New offender | `bg-[#123456]` added in `layout/X.tsx` | ratchet test fails naming `layout/X.tsx:line` | N/A |
-| Entity glyph | `&#10003;` in `StageIndicators.tsx` | not flagged | N/A |
-| Missing token | a palette block lacks `--shell-badge-dot` | contrast test fails naming palette, mode, token | N/A |
+| Scenario       | Input / State                             | Expected Output / Behavior                                                  | Error Handling |
+| -------------- | ----------------------------------------- | --------------------------------------------------------------------------- | -------------- |
+| Palette switch | `data-palette="slate"` + `.dark`          | `--shell-nav-active-bar` resolves `#818CF8`, brand mark `#818CF8 → #6A73DC` | N/A            |
+| Default light  | no attribute, no `.dark`                  | `nav-active-bar` `#C56F13`, brand mark `#F2994A → #E07740`                  | N/A            |
+| New offender   | `bg-[#123456]` added in `layout/X.tsx`    | ratchet test fails naming `layout/X.tsx:line`                               | N/A            |
+| Entity glyph   | `&#10003;` in `StageIndicators.tsx`       | not flagged                                                                 | N/A            |
+| Missing token  | a palette block lacks `--shell-badge-dot` | contrast test fails naming palette, mode, token                             | N/A            |
 
 </frozen-after-approval>
 
@@ -89,33 +89,33 @@ context:
 
 Pass 1 (blind / edge-case / verification-gap):
 
-| # | Finding | Verdict | Evidence | Route |
-|---|---------|---------|----------|-------|
-| 1 | Graph-stats numerals contrast pair tested on `status-track`, but tiles render on `bg-muted/50` (blind, edge, vg-other) | low | DESIGN L482 puts the numerals on `status-track`; the tile was never migrated, so the asserted pair is not the rendered one (all 8 pass today, min 6.34:1) | patch: tiles → `bg-shell-status-track` |
-| 2 | Toggle track/thumb no longer palette-specific in light (blind) | false | DESIGN Palette derivation (1): `toggle-*` are "DESIGN hex per mode, on every palette" | reject |
-| 3 | No toggle-thumb/track contrast pair (blind) | false | DESIGN (1): not a load-bearing pair (SC 1.4.11 not relied upon) | reject |
-| 4 | No pill-border / sidebar-border / tooltip-edge pairs (blind) | false | Not in the story's load-bearing list; DESIGN marks pill boundaries non-load-bearing | reject |
-| 5 | "Personal" at `text-[0.68rem]` ≈ 9.5px, below the 10px floor; brand type tokens unused (blind) | medium | `components.tsx` BrandLockup; story AC 3 "no shell text renders below 10px" | patch: brand-wordmark(-prefix) utilities |
-| 6 | BrandMark `rounded-[9px]` off the radius scale (blind) | false | DESIGN `brand-mark.radius: '9px'` (L282) | reject |
-| 7 | Ratchet baseline is only an upper bound; missing baseline file passes (blind) | low | `toBeLessThanOrEqual` + `?? []` in the ratchet | patch: exact count, fail on missing file |
-| 8 | Missing SHELL_DIRS entry silently unscanned (blind, edge) | low | `collectFiles` returns `[]` when absent | patch: assert each dir exists |
-| 9 | CSS parser merges `@layer`/`@media`-nested blocks (blind, edge) | false | globals.css `@layer` blocks (L1084, L1107, L1126) contain no `:root`/`.dark`/`[data-palette]` rule | reject |
-| 10 | Numerals use `dark:` utility instead of one mode-aware token (blind) | false | Spec Always rule and DESIGN L482 prescribe the per-mode pair; no named harm | reject |
-| 11 | `tooltip-fg` inconsistent on default (blind) | false | Deliberate DESIGN exception (table 1) | reject |
-| 12 | `styles/layout.css` dead but kept (blind) | false | Spec Never rule: 87.3 deletes `.sidebar--*` | reject |
-| 13 | Spec `in-review` vs tracker `in-progress` (blind) | false | Tracker is synced at step 5 by the workflow | reject |
-| 14 | "Update affected tests" ticked with no component assertions; numerals/toggle classes can regress silently (blind, vg) | low | `GraphSidebar.test.tsx` / `ViewModeToggle.test.tsx` only assert text | patch: class assertions |
-| 15 | Duplicated invariant tokens across 8 blocks (blind) | false | DESIGN binding: every token defined in every block | reject |
-| 16 | Focus ring on `nav-active-bg`/`nav-hover-bg` < 3:1 on ocean light (edge) | false | Global `:focus-visible` outline has a 2px offset (globals L688), so the ring sits on `sidebar-bg`, the pair the story tests | reject |
-| 17 | Named Tailwind colours (`bg-orange-500`) not caught (edge) | false | Story AC 2 scopes the check to hex, `dark:` hex and arbitrary-value colours | reject |
-| 18 | `oklch()`/`lab()`/`color-mix()` not matched (edge) | low | `COLOUR_FN` only matches rgb/hsl | patch |
-| 19 | `#970`-style PR refs in comments false-positive (edge) | low | Real but no current hit; fix adds context rules | reject (low, adds complexity) |
-| 20 | Tailwind v4 `bg-(--x)` shorthand bypasses the ratchet (edge) | low | `ARBITRARY_CLASS` only matches `[...]` | patch |
-| 21 | Ocean `--sidebar-ring` still `#3EBDC6` (edge) | false | No `sidebar-ring` consumer in `src/renderer/src` | reject |
-| 22 | AC "any control's ring is #009EA7" overstated (edge claim) | low | Fix is a spec edit | reject (spec edit) |
-| 23 | Wordmark stays orange on ocean/slate (edge claim) | false | DESIGN: wordmark is palette-invariant `accent-orange` | reject |
-| 24 | SHELL_DIRS doesn't cover every shell file (edge claim) | false | Story AC 2 names exactly these directories | reject |
-| 25 | `@theme inline` shadow/radius mappings unverified (vg) | low | Contrast test only checks `--color-shell-*` | patch |
+| #   | Finding                                                                                                                | Verdict | Evidence                                                                                                                                                  | Route                                    |
+| --- | ---------------------------------------------------------------------------------------------------------------------- | ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------- |
+| 1   | Graph-stats numerals contrast pair tested on `status-track`, but tiles render on `bg-muted/50` (blind, edge, vg-other) | low     | DESIGN L482 puts the numerals on `status-track`; the tile was never migrated, so the asserted pair is not the rendered one (all 8 pass today, min 6.34:1) | patch: tiles → `bg-shell-status-track`   |
+| 2   | Toggle track/thumb no longer palette-specific in light (blind)                                                         | false   | DESIGN Palette derivation (1): `toggle-*` are "DESIGN hex per mode, on every palette"                                                                     | reject                                   |
+| 3   | No toggle-thumb/track contrast pair (blind)                                                                            | false   | DESIGN (1): not a load-bearing pair (SC 1.4.11 not relied upon)                                                                                           | reject                                   |
+| 4   | No pill-border / sidebar-border / tooltip-edge pairs (blind)                                                           | false   | Not in the story's load-bearing list; DESIGN marks pill boundaries non-load-bearing                                                                       | reject                                   |
+| 5   | "Personal" at `text-[0.68rem]` ≈ 9.5px, below the 10px floor; brand type tokens unused (blind)                         | medium  | `components.tsx` BrandLockup; story AC 3 "no shell text renders below 10px"                                                                               | patch: brand-wordmark(-prefix) utilities |
+| 6   | BrandMark `rounded-[9px]` off the radius scale (blind)                                                                 | false   | DESIGN `brand-mark.radius: '9px'` (L282)                                                                                                                  | reject                                   |
+| 7   | Ratchet baseline is only an upper bound; missing baseline file passes (blind)                                          | low     | `toBeLessThanOrEqual` + `?? []` in the ratchet                                                                                                            | patch: exact count, fail on missing file |
+| 8   | Missing SHELL_DIRS entry silently unscanned (blind, edge)                                                              | low     | `collectFiles` returns `[]` when absent                                                                                                                   | patch: assert each dir exists            |
+| 9   | CSS parser merges `@layer`/`@media`-nested blocks (blind, edge)                                                        | false   | globals.css `@layer` blocks (L1084, L1107, L1126) contain no `:root`/`.dark`/`[data-palette]` rule                                                        | reject                                   |
+| 10  | Numerals use `dark:` utility instead of one mode-aware token (blind)                                                   | false   | Spec Always rule and DESIGN L482 prescribe the per-mode pair; no named harm                                                                               | reject                                   |
+| 11  | `tooltip-fg` inconsistent on default (blind)                                                                           | false   | Deliberate DESIGN exception (table 1)                                                                                                                     | reject                                   |
+| 12  | `styles/layout.css` dead but kept (blind)                                                                              | false   | Spec Never rule: 87.3 deletes `.sidebar--*`                                                                                                               | reject                                   |
+| 13  | Spec `in-review` vs tracker `in-progress` (blind)                                                                      | false   | Tracker is synced at step 5 by the workflow                                                                                                               | reject                                   |
+| 14  | "Update affected tests" ticked with no component assertions; numerals/toggle classes can regress silently (blind, vg)  | low     | `GraphSidebar.test.tsx` / `ViewModeToggle.test.tsx` only assert text                                                                                      | patch: class assertions                  |
+| 15  | Duplicated invariant tokens across 8 blocks (blind)                                                                    | false   | DESIGN binding: every token defined in every block                                                                                                        | reject                                   |
+| 16  | Focus ring on `nav-active-bg`/`nav-hover-bg` < 3:1 on ocean light (edge)                                               | false   | Global `:focus-visible` outline has a 2px offset (globals L688), so the ring sits on `sidebar-bg`, the pair the story tests                               | reject                                   |
+| 17  | Named Tailwind colours (`bg-orange-500`) not caught (edge)                                                             | false   | Story AC 2 scopes the check to hex, `dark:` hex and arbitrary-value colours                                                                               | reject                                   |
+| 18  | `oklch()`/`lab()`/`color-mix()` not matched (edge)                                                                     | low     | `COLOUR_FN` only matches rgb/hsl                                                                                                                          | patch                                    |
+| 19  | `#970`-style PR refs in comments false-positive (edge)                                                                 | low     | Real but no current hit; fix adds context rules                                                                                                           | reject (low, adds complexity)            |
+| 20  | Tailwind v4 `bg-(--x)` shorthand bypasses the ratchet (edge)                                                           | low     | `ARBITRARY_CLASS` only matches `[...]`                                                                                                                    | patch                                    |
+| 21  | Ocean `--sidebar-ring` still `#3EBDC6` (edge)                                                                          | false   | No `sidebar-ring` consumer in `src/renderer/src`                                                                                                          | reject                                   |
+| 22  | AC "any control's ring is #009EA7" overstated (edge claim)                                                             | low     | Fix is a spec edit                                                                                                                                        | reject (spec edit)                       |
+| 23  | Wordmark stays orange on ocean/slate (edge claim)                                                                      | false   | DESIGN: wordmark is palette-invariant `accent-orange`                                                                                                     | reject                                   |
+| 24  | SHELL_DIRS doesn't cover every shell file (edge claim)                                                                 | false   | Story AC 2 names exactly these directories                                                                                                                | reject                                   |
+| 25  | `@theme inline` shadow/radius mappings unverified (vg)                                                                 | low     | Contrast test only checks `--color-shell-*`                                                                                                               | patch                                    |
 
 ## Verification
 

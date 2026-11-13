@@ -46,17 +46,17 @@ context:
 
 ## I/O & Edge-Case Matrix
 
-| Scenario | Input / State | Expected Output / Behavior | Error Handling |
-|----------|--------------|---------------------------|----------------|
-| Open | Enrich on `/contacts/1` | column mounted, focus on heading, `enhancementSidebarOpen` true, inset > 0 | N/A |
-| Close ×3 | close button / Enrich / Esc inside | column gone, focus on Enrich, flag false, inset `0px` | Esc ignored when `defaultPrevented` |
-| Layers | modal, palette, popover, menu, review open | view detached; re-attached when all clear | tooltip: stays attached |
-| Re-bound | chat panel opens at ≥1400px | both open, view resized to the column's new rect | N/A |
-| Exclusion | <1400px: open column with chat open; open chat with column open; narrow with both | other closes, focus follows opener; narrowing closes column; memory ends | N/A |
-| Memory | column open, navigate to `/contacts/2` | column open, focus not moved | reopen skipped if <1400px and chat open |
-| Offline | open while offline | offline text, no attach, Enrich enabled | recovers online |
-| Inset widths | 380px / 350px / closed | inset matches column left edge / `0px` | N/A |
-| Narrow header | pane < 760px | header actions icon-only with names + tooltips | N/A |
+| Scenario      | Input / State                                                                     | Expected Output / Behavior                                                 | Error Handling                          |
+| ------------- | --------------------------------------------------------------------------------- | -------------------------------------------------------------------------- | --------------------------------------- |
+| Open          | Enrich on `/contacts/1`                                                           | column mounted, focus on heading, `enhancementSidebarOpen` true, inset > 0 | N/A                                     |
+| Close ×3      | close button / Enrich / Esc inside                                                | column gone, focus on Enrich, flag false, inset `0px`                      | Esc ignored when `defaultPrevented`     |
+| Layers        | modal, palette, popover, menu, review open                                        | view detached; re-attached when all clear                                  | tooltip: stays attached                 |
+| Re-bound      | chat panel opens at ≥1400px                                                       | both open, view resized to the column's new rect                           | N/A                                     |
+| Exclusion     | <1400px: open column with chat open; open chat with column open; narrow with both | other closes, focus follows opener; narrowing closes column; memory ends   | N/A                                     |
+| Memory        | column open, navigate to `/contacts/2`                                            | column open, focus not moved                                               | reopen skipped if <1400px and chat open |
+| Offline       | open while offline                                                                | offline text, no attach, Enrich enabled                                    | recovers online                         |
+| Inset widths  | 380px / 350px / closed                                                            | inset matches column left edge / `0px`                                     | N/A                                     |
+| Narrow header | pane < 760px                                                                      | header actions icon-only with names + tooltips                             | N/A                                     |
 
 </frozen-after-approval>
 
@@ -110,30 +110,30 @@ context:
 
 Pass 1 (blind / edge-case / verification-gap):
 
-| # | Finding | Verdict | Evidence | Route |
-|---|---------|---------|----------|-------|
-| 1 | Attach in flight when a modal/layer/review opens: detach skipped, view paints over the layer (blind, edge ×2) | high | detach guarded by `isAttachedRef`; attach is async | patch |
-| 2 | First attach at 0 width (column animating from `w-0`) is skipped/lags and never retried (blind, edge) | medium | `attachToCurrentBounds` on 0×0 container | patch |
-| 3 | Re-check while the review is open discards selections (blind, edge) | medium | trigger stays enabled during `preview` | patch: `aria-disabled` no-op while open |
-| 4 | Focus jumps to "Check for updates" after a failed apply / empty selection (blind, edge) | medium | `endReview` refocuses unconditionally | patch |
-| 5 | Empty diff announces "0 suggested updates" (edge) | low | `found_*` with count 0 | patch: announce no-changes text |
-| 6 | Same-count re-check not re-announced (edge) | low | live text unchanged | patch: clear on `checking` |
-| 7 | Header crossing 760px remounts the focused button (Tooltip wrapper toggles) (edge) | medium | conditional wrapper in `DetailPageHeader` | patch: stable tree |
-| 8 | Stale "heading" focus request survives an exclusion close (edge) | low | `closeColumn` keeps request | patch |
-| 9 | ChromeBar actions enabled offline (edge) | low | Save/Search/Sign out not gated | patch |
-| 10 | Window-resize fallback removed (edge) | false | `#shell-main` is always rendered by the shell | reject |
-| 11 | Closing the column mid-review with an empty diff no longer records the no-changes observation (edge) | medium | the removed dialog's `onOpenChange` called `handleDismissDiff` | patch |
-| 12 | View may attach before network status resolves (blind) | low | `isOnline` starts `true` with `isLoading` | patch: require `!isLoading` |
-| 13 | Contact page now scrolls in an inner pane; `<main>` keyboard scrolling after focus-to-main breaks (blind) | medium | root `flex h-full` + pane `overflow-y-auto` | patch: `<main>` stays the scroller, column sticky |
-| 14 | e2e horizontal-scroll check misses the pane (blind) | low | assertion on `#shell-main` only | patch |
-| 15 | Disabled "Check for updates" reasons not exposed (blind) | low | Offline reason is shown as the profile-area text | reject |
-| 16 | `SHELL_MAIN_ID` / `LINKEDIN_COLUMN_ID` duplicated or coupled (blind) | low | three definitions of `shell-main` | patch: shared constants |
-| 17 | URL / `onUrlSaved` / `onContactRefreshed` wiring untested (blind, vg) | medium | both stubs ignore the props; diff-coverage gate | patch: tests |
-| 18 | Dead `isViewAttachable` return; legacy `useAppState` flag (blind) | low | No readers; `useAppState` predates the story | patch return; reject `useAppState` (pre-existing) |
-| 19 | Tests overwrite globals without restoring (blind) | low | `getBoundingClientRect`, `matchMedia`, `innerWidth` | patch |
-| 20 | `linkedin-tab*` ids / `CheckUpdatesTrigger` location naming (blind) | low | Cosmetic | reject (noted) |
-| 21 | Patch omits the folder deletion (blind) | false | Excluded from the review diff on purpose; it is in the tree | reject |
-| 22 | Close is not animated; AC says width animates open and close (implementer note) | medium | column unmounts at once | patch: animate to 0, then unmount |
+| #   | Finding                                                                                                       | Verdict | Evidence                                                       | Route                                             |
+| --- | ------------------------------------------------------------------------------------------------------------- | ------- | -------------------------------------------------------------- | ------------------------------------------------- |
+| 1   | Attach in flight when a modal/layer/review opens: detach skipped, view paints over the layer (blind, edge ×2) | high    | detach guarded by `isAttachedRef`; attach is async             | patch                                             |
+| 2   | First attach at 0 width (column animating from `w-0`) is skipped/lags and never retried (blind, edge)         | medium  | `attachToCurrentBounds` on 0×0 container                       | patch                                             |
+| 3   | Re-check while the review is open discards selections (blind, edge)                                           | medium  | trigger stays enabled during `preview`                         | patch: `aria-disabled` no-op while open           |
+| 4   | Focus jumps to "Check for updates" after a failed apply / empty selection (blind, edge)                       | medium  | `endReview` refocuses unconditionally                          | patch                                             |
+| 5   | Empty diff announces "0 suggested updates" (edge)                                                             | low     | `found_*` with count 0                                         | patch: announce no-changes text                   |
+| 6   | Same-count re-check not re-announced (edge)                                                                   | low     | live text unchanged                                            | patch: clear on `checking`                        |
+| 7   | Header crossing 760px remounts the focused button (Tooltip wrapper toggles) (edge)                            | medium  | conditional wrapper in `DetailPageHeader`                      | patch: stable tree                                |
+| 8   | Stale "heading" focus request survives an exclusion close (edge)                                              | low     | `closeColumn` keeps request                                    | patch                                             |
+| 9   | ChromeBar actions enabled offline (edge)                                                                      | low     | Save/Search/Sign out not gated                                 | patch                                             |
+| 10  | Window-resize fallback removed (edge)                                                                         | false   | `#shell-main` is always rendered by the shell                  | reject                                            |
+| 11  | Closing the column mid-review with an empty diff no longer records the no-changes observation (edge)          | medium  | the removed dialog's `onOpenChange` called `handleDismissDiff` | patch                                             |
+| 12  | View may attach before network status resolves (blind)                                                        | low     | `isOnline` starts `true` with `isLoading`                      | patch: require `!isLoading`                       |
+| 13  | Contact page now scrolls in an inner pane; `<main>` keyboard scrolling after focus-to-main breaks (blind)     | medium  | root `flex h-full` + pane `overflow-y-auto`                    | patch: `<main>` stays the scroller, column sticky |
+| 14  | e2e horizontal-scroll check misses the pane (blind)                                                           | low     | assertion on `#shell-main` only                                | patch                                             |
+| 15  | Disabled "Check for updates" reasons not exposed (blind)                                                      | low     | Offline reason is shown as the profile-area text               | reject                                            |
+| 16  | `SHELL_MAIN_ID` / `LINKEDIN_COLUMN_ID` duplicated or coupled (blind)                                          | low     | three definitions of `shell-main`                              | patch: shared constants                           |
+| 17  | URL / `onUrlSaved` / `onContactRefreshed` wiring untested (blind, vg)                                         | medium  | both stubs ignore the props; diff-coverage gate                | patch: tests                                      |
+| 18  | Dead `isViewAttachable` return; legacy `useAppState` flag (blind)                                             | low     | No readers; `useAppState` predates the story                   | patch return; reject `useAppState` (pre-existing) |
+| 19  | Tests overwrite globals without restoring (blind)                                                             | low     | `getBoundingClientRect`, `matchMedia`, `innerWidth`            | patch                                             |
+| 20  | `linkedin-tab*` ids / `CheckUpdatesTrigger` location naming (blind)                                           | low     | Cosmetic                                                       | reject (noted)                                    |
+| 21  | Patch omits the folder deletion (blind)                                                                       | false   | Excluded from the review diff on purpose; it is in the tree    | reject                                            |
+| 22  | Close is not animated; AC says width animates open and close (implementer note)                               | medium  | column unmounts at once                                        | patch: animate to 0, then unmount                 |
 
 ## Verification
 

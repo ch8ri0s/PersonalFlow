@@ -181,6 +181,7 @@ export const createNavRailSlice: UISliceCreator<NavRailSlice> = (set, get) => ({
     const state = get();
     const blockReason = selectPinBlockReason(state);
     if (blockReason !== null) {
+      // eslint-disable-next-line security/detect-object-injection -- blockReason is the closed PinBlockReason union
       state.announce(PIN_BLOCKED_ANNOUNCEMENT[blockReason]);
       return;
     }

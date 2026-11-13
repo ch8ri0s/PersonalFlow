@@ -24,8 +24,9 @@ if not match:
 
 branch_name = match.group(1)
 
-# Allow main and develop branches
-if branch_name in ["main", "develop"]:
+# Allow the protected main (production) and dev (integration) branch names
+# (exact match: names like "dev-tools" fall through to the Git Flow checks)
+if branch_name in ["main", "dev"]:
     sys.exit(0)
 
 # Validate Git Flow naming convention

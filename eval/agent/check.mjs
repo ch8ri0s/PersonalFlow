@@ -575,7 +575,7 @@ function tail(text, n = 4000) {
 }
 
 /** Env var names that may hold credentials; never passed to check commands. */
-const SECRET_ENV =
+export const SECRET_ENV =
   /(TOKEN|SECRET|PASSWORD|PASSPHRASE|CREDENTIAL|API_?KEY|PRIVATE_KEY|^ANTHROPIC_|^CLAUDE_CODE_)/i;
 
 /**

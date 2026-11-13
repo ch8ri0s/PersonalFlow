@@ -30,6 +30,7 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import {
+  SECRET_ENV,
   caseVerdict,
   collectChanges,
   git,
@@ -70,7 +71,7 @@ const OVERLAY_EXCLUDE = [
 export function redactSecrets(text, env = process.env) {
   let out = String(text);
   for (const [key, value] of Object.entries(env)) {
-    if (!/(TOKEN|SECRET|PASSWORD|API_?KEY|PRIVATE_KEY)/i.test(key)) continue;
+    if (!SECRET_ENV.test(key)) continue;
     if (typeof value !== 'string' || value.length < 12) continue;
     out = out.split(value).join(`[REDACTED:${key}]`);
   }

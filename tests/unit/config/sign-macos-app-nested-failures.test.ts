@@ -8,8 +8,8 @@
  * items and not others could have produced a broken app and a success log.
  *
  * These cases run the real hook code against a throwaway bundle layout, with
- * fake `codesign` and `security` executables first on PATH. The hook calls
- * both through execFileSync, so no module mocking is involved.
+ * fake `codesign` and `security` executables. The hook calls both through
+ * execFileSync, so no module mocking is involved.
  */
 import { createRequire } from 'node:module';
 import fs from 'node:fs';
@@ -23,7 +23,7 @@ const hook = require_('../../../scripts/sign-macos-app.cjs') as {
     appPath: string,
     options: { identity: string; entitlements: string; timestamp: string }
   ) => boolean;
-  assertIdentityAvailable: (identity: string) => void;
+  assertIdentityAvailable: (identity: string, security_bin?: string) => void;
 };
 
 const IDENTITY = 'ABCDEF0123456789ABCDEF0123456789ABCDEF01';
@@ -32,6 +32,7 @@ const FAIL_MARKER = 'CANNOT-SIGN';
 
 const roots: string[] = [];
 let original_path: string | undefined;
+let fake_security = '';
 
 function tempDir(prefix: string): string {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
@@ -43,7 +44,11 @@ function writeExecutable(file: string, body: string): void {
   fs.writeFileSync(file, `#!/bin/sh\n${body}\n`, { mode: 0o755 });
 }
 
-/** Put fake `codesign` and `security` first on PATH. */
+/**
+ * Put a fake `codesign` first on PATH, and write a fake `security` whose path
+ * is passed to assertIdentityAvailable (the hook calls the real one by
+ * absolute path).
+ */
 function installFakeTools(security_output: string): void {
   const bin = tempDir('pf-sign-bin-');
   writeExecutable(
@@ -57,7 +62,8 @@ function installFakeTools(security_output: string): void {
       'exit 0',
     ].join('\n')
   );
-  writeExecutable(path.join(bin, 'security'), `cat <<'EOF'\n${security_output}\nEOF`);
+  fake_security = path.join(bin, 'security');
+  writeExecutable(fake_security, `cat <<'EOF'\n${security_output}\nEOF`);
   process.env.PATH = `${bin}${path.delimiter}${original_path ?? ''}`;
 }
 
@@ -140,14 +146,14 @@ describe.skipIf(process.platform === 'win32')('sign-macos-app — nested signing
   });
 
   it('accepts an identity that the keychain search list holds', () => {
-    expect(() => hook.assertIdentityAvailable(IDENTITY)).not.toThrow();
-    expect(() => hook.assertIdentityAvailable(IDENTITY.toLowerCase())).not.toThrow();
+    expect(() => hook.assertIdentityAvailable(IDENTITY, fake_security)).not.toThrow();
+    expect(() => hook.assertIdentityAvailable(IDENTITY.toLowerCase(), fake_security)).not.toThrow();
   });
 
   it('rejects an identity that no keychain holds, before any signing', () => {
     installFakeTools('     0 valid identities found');
 
-    expect(() => hook.assertIdentityAvailable(IDENTITY)).toThrow(
+    expect(() => hook.assertIdentityAvailable(IDENTITY, fake_security)).toThrow(
       new RegExp(`Signing identity ${IDENTITY} is not in any keychain`)
     );
   });

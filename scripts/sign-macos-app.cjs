@@ -221,9 +221,8 @@ function signNestedBundles(appPath, identity) {
     if (!fs.existsSync(helpersDir)) continue;
     for (const helper of fs.readdirSync(helpersDir, { withFileTypes: true })) {
       const helperPath = path.join(helpersDir, helper.name);
-      if (helper.isDirectory() && helper.name.endsWith('.app')) {
-        signOrRecord(helperPath);
-      } else if (helper.isFile()) {
+      const isHelperApp = helper.isDirectory() && helper.name.endsWith('.app');
+      if (isHelperApp || helper.isFile()) {
         signOrRecord(helperPath);
       }
     }
@@ -252,11 +251,12 @@ function signNestedBundles(appPath, identity) {
  * search list. Without this, a missing certificate shows up as one "no identity
  * found" line per nested binary.
  * @param {string} identity - Code signing identity (SHA-1 hash)
+ * @param {string} [securityBin] - Path to the `security` tool; tests pass a fake
  */
-function assertIdentityAvailable(identity) {
+function assertIdentityAvailable(identity, securityBin = '/usr/bin/security') {
   let listing;
   try {
-    listing = execFileSync('security', ['find-identity', '-v', '-p', 'codesigning'], {
+    listing = execFileSync(securityBin, ['find-identity', '-v', '-p', 'codesigning'], {
       encoding: 'utf8',
       stdio: ['pipe', 'pipe', 'pipe'],
     });
@@ -453,21 +453,3 @@ module.exports = sign;
 // Exposed for tests (tests/unit/config/sign-macos-app-nested-failures.test.ts)
 module.exports.resignApp = resignApp;
 module.exports.assertIdentityAvailable = assertIdentityAvailable;
-
-// Allow direct invocation for testing
-if (require.main === module) {
-  const context = {
-    appOutDir: process.argv[2] || './release/2.0.4/mac-arm64',
-    electronPlatformName: 'darwin',
-  };
-
-  sign(context)
-    .then(() => {
-      logger.success(`Signing completed`);
-      process.exit(0);
-    })
-    .catch((error) => {
-      logger.error(`Signing failed: ${error.message}`);
-      process.exit(1);
-    });
-}

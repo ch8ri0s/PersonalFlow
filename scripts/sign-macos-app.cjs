@@ -325,7 +325,18 @@ function validateElectronFramework(appPath) {
 async function sign(context) {
   const {
     appOutDir,
+    electronPlatformName,
   } = context;
+
+  // electron-builder emits `afterSign` for every platform it packs, not only
+  // macOS, so on the Windows leg this hook ran against win-unpacked/ and failed
+  // the build with "App bundle does not exist" (dry run 43474454047). Same
+  // guard as the beforePack (verify-mac-prebuilt.cjs) and afterAllArtifactBuild
+  // (notarize-macos-artifacts.cjs) hooks. `mas` builds are not configured.
+  if (electronPlatformName !== 'darwin') {
+    logger.info(`Skipping macOS signing for platform: ${electronPlatformName}`);
+    return;
+  }
 
   const appPath = path.join(appOutDir, 'PersonalFLOW.app');
   // Always use cert hash directly - env vars may be polluted with cert name strings
@@ -386,6 +397,7 @@ module.exports = sign;
 if (require.main === module) {
   const context = {
     appOutDir: process.argv[2] || './release/2.0.4/mac-arm64',
+    electronPlatformName: 'darwin',
   };
 
   sign(context)

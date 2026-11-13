@@ -26,11 +26,14 @@ vi.mock(
   })
 );
 
-import { registerUpdateContact } from '../../../../../../src/mcp/plugins/contacts/tools/updateContact';
+import { catalogRegistrar } from '../mcpToolTestHelpers';
 import type {
   ServiceContainer,
   ToolGate,
 } from '../../../../../../src/mcp/types';
+
+/** Registers this one tool through the real catalog path (Story 69.3). */
+const registerUpdateContact = catalogRegistrar('update-contact');
 
 const allow_gate: ToolGate = {
   allows: () => true,

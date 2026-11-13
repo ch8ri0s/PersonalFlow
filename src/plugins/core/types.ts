@@ -257,6 +257,49 @@ export interface PluginContactSyncAccess {
   runSync(request: PluginContactSyncRequest): Promise<SyncRunSummary>;
   /** ISO time of the last fully successful run of `source`, or null. */
   lastCompletedAt(source: string): string | null;
+  /**
+   * Live (non-tombstoned) raw records `source` holds — Story 54.3: a full
+   * listing of zero while this is above zero blocks the run.
+   */
+  liveRecordCount(source: string): number;
+  /**
+   * Up to `limit` live records whose photo is pending: their stored photo
+   * change key differs from the engine's `remote_version` (Story 54.3).
+   */
+  listPhotoPending(source: string, limit: number): PluginPhotoPending[];
+  /**
+   * Store a fetched contact photo on its raw record (fill-only display,
+   * excluded from change detection). `bytes === null` means "no photo"
+   * (404); the change key is recorded either way so it is not refetched.
+   * True when the record's stored photo changed.
+   */
+  setPhoto(
+    source: string,
+    ident: string,
+    changeKey: string,
+    bytes: Uint8Array | null
+  ): boolean;
+  /** Broadcast `kg:change` once after a photo pass that stored photos. */
+  notifyPhotosStored(source: string, count: number): void;
+  /** Read-only sync-health counters for `source` (Story 54.3). */
+  getHealth(source: string): PluginContactSyncHealth;
+}
+
+/** One photo-pending record (Story 54.3). */
+export interface PluginPhotoPending {
+  readonly ident: string;
+  /** The engine's `remote_version` (Graph `changeKey`) to record. */
+  readonly change_key: string;
+}
+
+/** Host-side sync-health counters for one source (Story 54.3). */
+export interface PluginContactSyncHealth {
+  readonly last_completed_at: string | null;
+  /** The persisted cursor (the plugin's own format), or null. */
+  readonly cursor: string | null;
+  readonly open_conflicts: number;
+  readonly quarantined: number;
+  readonly photos_pending: number;
 }
 
 // ---------------------------------------------------------------------------

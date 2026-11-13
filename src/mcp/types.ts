@@ -7,8 +7,8 @@
  */
 
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import type { AuditLogSink } from './audit';
-import type { ToolGate } from './consent';
+import type { AuditLogSink } from './auditSink';
+import type { AgentSurfaceServices } from './catalog/types';
 import type { EntityService } from '../services/kg/EntityService.types';
 import type { RelationshipService } from '../services/kg/RelationshipService.types';
 import type { SearchService } from '../services/kg/SearchService.types';
@@ -61,12 +61,26 @@ export interface ServiceContainer {
   insightsService?: InsightsService;
 }
 
+/**
+ * Compile-time check: the headless container structurally satisfies the agent
+ * surface (Story 69.3). A `ServiceContainer` member that drifts from
+ * `AgentSurfaceServices` fails `build:mcp` here.
+ */
+type AssertExtends<T extends U, U> = T;
+export type ServiceContainerSatisfiesAgentSurface = AssertExtends<
+  ServiceContainer,
+  AgentSurfaceServices
+>;
+
 /** Keys of ServiceContainer — used by plugins to declare dependencies. */
 export type ServiceKey = keyof ServiceContainer;
 
 /**
  * MCP Plugin interface.
- * Each plugin groups related tools and prompts with declared service dependencies.
+ *
+ * Since Story 69.3 a plugin owns its prompts and lifecycle only. Tools are
+ * defined in the agent catalog (`src/mcp/catalog/`) and registered by
+ * `registerCatalog`; their handlers still live under each plugin's `tools/`.
  */
 export interface MCPPlugin {
   /** Unique plugin name (e.g., "contacts", "relationships", "maintenance"). */
@@ -81,12 +95,8 @@ export interface MCPPlugin {
   /** Initialize the plugin with available services. */
   initialize(services: ServiceContainer): Promise<void>;
 
-  /**
-   * Register tools and prompts on the MCP server.
-   * Tools must be gated by category via `gate.allows(...)`; prompts are
-   * ungated (they only produce text).
-   */
-  register(server: McpServer, gate: ToolGate): void;
+  /** Register this plugin's prompts (ungated — they only produce text). */
+  register(server: McpServer): void;
 
   /** Health check — returns ok:true if the plugin is functional. */
   healthCheck(): Promise<{ ok: boolean; message?: string }>;

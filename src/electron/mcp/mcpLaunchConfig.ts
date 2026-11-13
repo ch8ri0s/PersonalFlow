@@ -30,9 +30,13 @@
 
 import { app } from 'electron';
 import { dirname, join } from 'node:path';
+import { paths } from '../../config/applicationPaths';
 
 /** Compiled output of `tsconfig.mcp.json` (outDir `dist-mcp`, rootDir `src`). */
 const MCP_SERVER_RELATIVE_PATH = join('dist-mcp', 'mcp', 'server.js');
+
+/** Launch argument that carries the agent ledger descriptor path (70.1). */
+export const DESCRIPTOR_ARG = '--descriptor';
 
 /** Key an MCP client uses for this server in its config file. */
 export const MCP_SERVER_KEY = 'personalflow';
@@ -99,9 +103,15 @@ export function resolveMcpLaunchConfig(dbPath?: string): McpLaunchConfig {
     env.ELECTRON_USER_DATA = dirname(dbPath);
   }
 
+  // Story 70.1 / AD-21: the ledger descriptor (endpoint + per-launch key)
+  // reaches the proxy only as a launch argument, never through env.
+  // One source with the ledger, which writes under `paths.userDataPath`
+  // whatever directory the database lives in.
+  const descriptorPath = paths.agentLedgerDescriptorPath;
+
   return {
     command: packaged ? process.execPath : 'node',
-    args: [serverPath],
+    args: [serverPath, DESCRIPTOR_ARG, descriptorPath],
     env,
     serverPath,
     packaged,

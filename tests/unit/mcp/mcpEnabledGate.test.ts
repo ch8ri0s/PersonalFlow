@@ -5,8 +5,9 @@
  * The panel tells the user that turning agent access off refuses the
  * assistant's next call with `MCP_DISABLED`. Before this, `server.ts` read the
  * switch once at boot and a running server kept serving. These tests register
- * the REAL plugins through the same `registerTool` hook the server uses, flip
- * the setting while "running", and call every registered tool.
+ * the REAL agent catalog (Story 69.3) through the same `registerTool` hook the
+ * server uses, flip the setting while "running", and call every registered
+ * tool.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
@@ -19,10 +20,8 @@ import {
 import { installAuditLogging } from '../../../src/mcp/audit';
 import { typedErrorResponse } from '../../../src/mcp/utils';
 import { setupServerTools } from '../../../src/mcp/serverSetup';
-import { ContactsPlugin } from '../../../src/mcp/plugins/contacts/contacts.plugin';
-import { RelationshipsPlugin } from '../../../src/mcp/plugins/relationships/relationships.plugin';
-import { MaintenancePlugin } from '../../../src/mcp/plugins/maintenance/maintenance.plugin';
-import { GraphPlugin } from '../../../src/mcp/plugins/graph/graph.plugin';
+import { registerCatalog } from '../../../src/mcp/catalog/registerCatalog';
+import { catalogForProfile } from '../../../src/mcp/catalog';
 
 type Handler = (...args: unknown[]) => Promise<any>;
 
@@ -48,15 +47,25 @@ function makeServer() {
       handlers.set(name, handler);
     }),
     registerPrompt: vi.fn(),
+    // `registerCatalog` installs its NOT_AVAILABLE_TO_HOSTS refusal on the
+    // protocol's tools/call handler; a stub map is enough here.
+    server: {
+      _requestHandlers: new Map([['tools/call', async () => ({})]]),
+      setRequestHandler: vi.fn(),
+    },
   };
 }
+
+const FULL_PROFILE_NAMES = catalogForProfile('full')
+  .map((entry) => entry.name)
+  .sort();
 
 const allowAllGate = {
   allows: () => true,
   check: async () => true,
 };
 
-async function registerRealPlugins(server: ReturnType<typeof makeServer>) {
+function registerRealCatalog(server: ReturnType<typeof makeServer>) {
   // Services are never reached: the gate refuses before any tool body runs.
   // A Proxy makes any accidental access fail loudly instead of silently.
   const services = new Proxy(
@@ -67,15 +76,7 @@ async function registerRealPlugins(server: ReturnType<typeof makeServer>) {
       },
     }
   ) as any;
-  for (const plugin of [
-    new ContactsPlugin(),
-    new RelationshipsPlugin(),
-    new MaintenancePlugin(),
-    new GraphPlugin(),
-  ]) {
-    await plugin.initialize(services);
-    plugin.register(server as any, allowAllGate);
-  }
+  registerCatalog(server as any, services, allowAllGate, 'full');
 }
 
 function errorCode(result: any): string | undefined {
@@ -147,12 +148,12 @@ describe('installMcpEnabledGate', () => {
     server = makeServer();
     live = makeLiveSettings({ mcp_enabled: true });
     installMcpEnabledGate(server as any, live.service);
-    await registerRealPlugins(server);
+    registerRealCatalog(server);
   });
 
-  it('wraps every tool the real plugins register', () => {
+  it('wraps every tool the catalog registers', () => {
     // Guard the guard: an empty registry would pass the loop below vacuously.
-    expect(server.handlers.size).toBeGreaterThanOrEqual(15);
+    expect([...server.handlers.keys()].sort()).toEqual(FULL_PROFILE_NAMES);
   });
 
   it('refuses EVERY tool with MCP_DISABLED once access is turned off mid-session', async () => {
@@ -194,17 +195,19 @@ describe('installMcpEnabledGate', () => {
     expect(sink.logEvent).toHaveBeenCalledTimes(1);
     const metadata = JSON.parse(sink.logEvent.mock.calls[0][2].metadata_json);
     expect(metadata.outcome).toBe('failed');
+    expect(metadata.error_code).toBe('MCP_DISABLED');
     expect(metadata.result_bytes).toBe(0);
   });
 });
 
 describe('setupServerTools (server.ts wiring)', () => {
-  it('gates and audits every real plugin tool: MCP_DISABLED after the switch flips, refusal recorded as failed', async () => {
+  it('gates and audits every catalog tool: MCP_DISABLED after the switch flips, refusal recorded as failed with its code', async () => {
     const server = makeServer();
     const live = makeLiveSettings({ mcp_enabled: true });
     const sink = { logEvent: vi.fn().mockResolvedValue({ success: true }) };
     // Every required service is present (so no plugin is skipped); tool
-    // bodies never run because the gate refuses first.
+    // bodies never run because the mcp_enabled gate refuses first — before
+    // the catalog's category gate is consulted.
     const services = new Proxy({} as Record<string, unknown>, {
       get: (_target, key) => {
         if (key === 'settingsService') return live.service;
@@ -213,10 +216,11 @@ describe('setupServerTools (server.ts wiring)', () => {
       },
     }) as any;
 
-    const plugins = await setupServerTools(
+    const categoryGate = { allows: () => true, check: vi.fn(async () => true) };
+    const { tools, plugins } = await setupServerTools(
       server as any,
       services,
-      allowAllGate
+      categoryGate
     );
     expect(plugins.map((p) => p.name)).toEqual([
       'contacts',
@@ -224,7 +228,8 @@ describe('setupServerTools (server.ts wiring)', () => {
       'maintenance',
       'graph',
     ]);
-    expect(server.handlers.size).toBeGreaterThanOrEqual(15);
+    expect([...tools].sort()).toEqual(FULL_PROFILE_NAMES);
+    expect([...server.handlers.keys()].sort()).toEqual(FULL_PROFILE_NAMES);
 
     live.store.set('mcp_enabled', false);
     for (const [name, handler] of server.handlers) {
@@ -232,9 +237,13 @@ describe('setupServerTools (server.ts wiring)', () => {
       expect(errorCode(result), name).toBe('MCP_DISABLED');
     }
 
+    expect(categoryGate.check).not.toHaveBeenCalled();
+
     expect(sink.logEvent).toHaveBeenCalledTimes(server.handlers.size);
     for (const call of sink.logEvent.mock.calls) {
-      expect(JSON.parse(call[2].metadata_json).outcome).toBe('failed');
+      const metadata = JSON.parse(call[2].metadata_json);
+      expect(metadata.outcome).toBe('failed');
+      expect(metadata.error_code).toBe('MCP_DISABLED');
     }
   });
 });

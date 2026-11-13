@@ -115,7 +115,12 @@ describe('Settings Database IPC Handlers', () => {
         >
       ).mock.calls[0];
       const parsed = JSON.parse(configJson);
-      expect(parsed.mcpServers.personalflow.args).toEqual([serverPath]);
+      // Story 70.1: the ledger descriptor travels as a launch argument.
+      expect(parsed.mcpServers.personalflow.args).toEqual([
+        serverPath,
+        '--descriptor',
+        '/mock/userData/agent-ledger/descriptor.json',
+      ]);
       expect(parsed.mcpServers.personalflow.env.PERSONALFLOW_DB_PATH).toBe(
         '/mock/userData/database-dev.db'
       );

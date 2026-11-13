@@ -2520,6 +2520,15 @@ severity: low
 reason: Monica (the closest open-source personal CRM) announced a from-scratch v3 for the end of 2026. Its public prototypes (monicahq/rachel: `contact_parameters` key/value table with a contact reference; monicahq/geller: NativePHP pull-mirror sync that deletes local rows missing remotely) and its 2026-09-02 "Modeling relationships" post overlap PersonalFLOW's planned `personal_relation` type, `relationship_kinds` vocabulary and partial-date design. When v3 ships, check: (1) how it stores relationship history and unknown start/end dates, (2) whether it stores or computes inferred kinship, (3) how it handles locale-specific kinship labels, (4) its sync and import story (CardDAV, Google, Microsoft), and (5) its migration format. Fold anything better into the architecture draft before milestone 2 is built. Watch https://monicahq.com/en/v3/ and the monicahq GitHub org.
 status: open
 
+### DW-287: Freeze the in-app AI layers and retire each one once the MCP path covers its use case
+
+origin: sprint change proposal 2026-10-27 (MCP-first future-proof check), decision D1, approved by Olivier 2026-10-27
+location: src/services/kg/chat/*, src/shared/chat/intentClassifier.ts, src/services/kg/intelligence/{NLQueryService,NLQueryExecutor,nl-query-prompts}.ts, src/services/kg/transformers/helpers/{jsonExtractor,validateAndRetry,truncationLimits}.ts, InsightsService / RelationshipInferenceService narrative layers, renderer AI chat panel (Epic 38)
+source_spec: `_bmad-output/planning-artifacts/reviews/sprint-change-proposal-2026-10-27-mcp-first.md`
+severity: medium
+reason: This code compensates for a weak, in-process local model (regex intent routing, extraction fallbacks, JSON repair and retry, truncation sized for Gemma-1B). With the assistant as the front end, the host model does this work, so a better model makes these layers redundant instead of better. Until retirement: bug and security fixes only, no new stories. Retire each piece once a FR-17 skill or a Cut 1 tool covers its use case and the matching Epic 81 golden prompt passes. Keep Gemma-1B text generation only behind a flag for the Zero-Cloud Profile (Epic 84).
+status: open
+
 ### DW-288: AI Agent Access cannot promise "never email, phone or notes" until Story 72.4's response filter ships
 
 origin: review of PR #965 (Story 69.9 AI Agent Access panel), decision D1 by Olivier, 2026-10-16 (first numbered DW-217 on the unmerged review-fix commit 91f66a557; renumbered on recovery because dev already uses DW-217..DW-286 and an open branch holds DW-287)
@@ -2527,6 +2536,15 @@ location: src/renderer/src/components/settings/panels/MCPSettingsSection.parts.t
 source_spec: `spec-69-9-manage-ai-agent-access-from-one-settings-panel.md`
 severity: medium
 reason: No default response filter exists: `find-contacts` returns `emails` for every contact (`baseContact` in `src/mcp/utils.ts`) and `get-contact` returns phone numbers and notes. Story 69.9 therefore ships truthful copy (the consent dialog lists what assistants receive today; the demystifier sample equals real `mapEntityToContact` output). When Story 72.4's per-host redaction lands, restore a never-receives list in the consent dialog (en/fr), rebuild `agentAccessDemystifierFixture.ts` from the filtered output, and update the drift test in `tests/unit/renderer/components/settings/panels/MCPSettingsSection.test.tsx`.
+status: open
+
+### DW-289: Add a server-side task tool (e.g. `prepare-meeting` evidence bundle) only if an Epic 81 golden prompt shows a skill over primitive tools falls short
+
+origin: sprint change proposal 2026-10-27 (MCP-first future-proof check), decision D4, approved by Olivier 2026-10-27 (first numbered DW-288 on this branch; renumbered on merge because dev already uses DW-288)
+location: src/mcp/plugins/*
+source_spec: `_bmad-output/planning-artifacts/reviews/sprint-change-proposal-2026-10-27-mcp-first.md`
+severity: low
+reason: The future-proof reviewer proposed composite tools (`prepare-meeting`, `who-can-introduce-me-to`, `log-what-happened`) returning evidence bundles (observations with source, date and stable ids). FR-17 already ships these flows as host-composed skills over the primitive tools, a shape that improves with every model. When the Epic 81 golden prompts run, check brief-me and find-an-intro-path for round-trip count, context size and lost provenance per host and model. Add a composite only for a prompt that fails for one of those reasons, and only if the composite fixes it; it must go through `AgentReadScope` and the dispatcher like any read tool.
 status: open
 
 ## Deferred from: implementation of 54-2-per-folder-delta-sync-into-the-engine (2026-10-14; merged from dev on 2026-10-16)
@@ -2635,3 +2653,66 @@ status: open
 - source_spec: `_bmad-output/implementation-artifacts/spec-87-12-keyboard-into-and-out-of-the-linkedin-profile-view.md`
   summary: The LinkedIn view's bare Esc is always forwarded to the app, so LinkedIn's own overlays (messaging, typeahead) can no longer be closed with Esc, and the "LinkedIn profile" stop gives no hint that Esc is the way out.
   evidence: Story 87.12 AC forwards Esc unconditionally and UX defines no hint copy; decide in UX whether to forward only an Esc the page did not handle and whether to add a stop description.
+
+## Deferred from: implementation of 54-3-resync-first-hardening-and-photos (2026-10-31)
+
+- source_spec: `_bmad-output/implementation-artifacts/spec-54-3-resync-first-hardening-and-photos.md`
+  summary: Contact-detail-page survivorship for the Outlook photo. Story 54.3 makes an Outlook `avatar_url` fill-only in the read-time golden view (it wins only when the contact has no stored photo and no other source supplies one), which the contact list and search read. Nothing detail-page-specific was designed: no provenance display for the photo, no pin/override control, and no rule for what the contact form does with a displayed Outlook photo on save.
+  evidence: Owner decision 7 (Story 54.3): detail-page survivorship deferred, no re-consent prompt. The rule lives in `SurvivorshipService` (`FILL_ONLY_FIELDS`) and is applied by `EntityProjectionService.applySurvivorship` (`projectContact`/`projectContacts`/`projectMixed`). The follow-up must decide the detail-page behaviour and check that saving the contact form does not persist a displayed Outlook photo into the contact's own `avatar_url` — that would make it "stored" and stop it yielding to a later LinkedIn photo.
+  status: open
+- source_spec: `_bmad-output/implementation-artifacts/spec-54-3-resync-first-hardening-and-photos.md`
+  summary: Unverified — Graph may not change a contact's `changeKey` when only its photo changes. Story 54.3 keys "photo pending" on the stored `photo_change_key` differing from the engine's `remote_version` (the `changeKey`), so a photo-only edit would then be picked up only at the contact's next field edit or full resync.
+  evidence: maybe-false, low. Stated as a known cost in the spec's Design Notes. Settle it on a live tenant: change only a contact's photo in Outlook, run Sync now, and check whether its contacts-delta entry and `changeKey` change.
+  status: open
+- source_spec: `_bmad-output/implementation-artifacts/spec-54-3-resync-first-hardening-and-photos.md`
+  summary: Unverified — nested-folder discovery assumes `GET /me/contactFolders/{defaultFolderId}/childFolders` works for the default Contacts folder and lists the top-level folders, and that `contactFolders/delta` lists only those top-level folders. When the default folder id is known, a known folder missing from the discovered tree triggers a full-account re-walk, so a listing that silently omits a folder would re-walk on every run (safe, but costly).
+  evidence: maybe-false, medium if true. `OutlookSyncConnector.discoverNestedFolders`. Settle it by recording one live `childFolders` listing for the default folder and for a nested folder on a real mailbox.
+  status: open
+
+## Deferred from: review of Story 69.3 agent catalog (2026-10-27)
+
+- source_spec: `_bmad-output/implementation-artifacts/spec-69-3-define-every-agent-command-once-in-a-catalog.md`
+  summary: `remove-relation` (now end-only) still accepts any relation type and any `ended_on` string; AD-23 limits ending to temporal types with a date in `[valid_from, today]`.
+  evidence: `RelationshipCRUDService.endRelation` (`src/services/kg/relationship/RelationshipCRUDService.ts:375`) validates neither. This predates 69.3, but 69.3 moved the tool from the delete gate (default off) to the write gate (default on), so the exposure grew. Owned by Epic 77 (`epic-77-agents-propose-i-decide.md:217`). Pull it forward if Epic 77 slips.
+  status: open
+
+- source_spec: `_bmad-output/implementation-artifacts/spec-69-3-define-every-agent-command-once-in-a-catalog.md`
+  summary: The MCP audit records a handler's `isError` result (for example "Contact not found") as `succeeded`, with no `error_code`.
+  evidence: `recordInvocation` in `src/mcp/audit.ts` sets `outcome` only from thrown errors. Handlers return `errorResponse(...)`. This predates 69.3. Fix it with the typed outcome union of Story 71.2.
+  status: open
+  update: 2026-11-13, merge of dev (Story 69.9) into the 69.3 branch: an `isError` result is now recorded as `failed`, and a typed refusal (`TOOL_OFF`, `MCP_DISABLED`) also carries its `error_code`. An untyped handler error ("Contact not found") still has no `error_code`; that part stays for Story 71.2.
+
+- source_spec: `_bmad-output/implementation-artifacts/spec-69-3-define-every-agent-command-once-in-a-catalog.md`
+  summary: Nothing tests that `server.ts` `main()` wraps `registerTool` for audit before `registerCatalog`; swapping the two lines would silently stop auditing.
+  evidence: No test imports `src/mcp/server`. `catalogTestServer.ts` repeats the order itself. Extract a `createMcpServer(services, gate)` shared by `main()` and the test server, or close this in 70.2 when the dispatcher replaces `main()`.
+  status: open
+  update: 2026-11-13, merge of dev (Story 69.9): `main()` now calls `setupServerTools` (`src/mcp/serverSetup.ts`), which owns the order audit → `mcp_enabled` gate → `registerCatalog` → plugin prompts; `tests/unit/mcp/mcpEnabledGate.test.ts` asserts every catalog tool is gated and audited through it. The one line in `main()` that calls `setupServerTools` is still untested.
+
+
+- source_spec: `_bmad-output/implementation-artifacts/spec-70-1-personalflow-listens-for-agents-on-a-private-local-connection.md`
+  summary: Story 70.1, Windows half: named pipe (user SID plus random part, first-instance only) with a current-user DACL set from the ledger side by a native helper, plus the second-account test that proves another user cannot open the pipe.
+  evidence: Olivier split 70.1 on 2026-10-28. The repo has no FFI or native helper for Win32 security APIs, and the second-account test needs a Windows machine. Until the Windows half ships, the ledger refuses to listen on Windows (fail closed) rather than accept the default DACL (AD-21, Story 70.1 AC "never accepted silently"). Pick the helper (for example koffi FFI, or a small N-API addon) and build it on Windows.
+  status: open
+
+## Deferred from: review of Story 70.1 agent ledger listener (2026-10-28)
+
+- source_spec: `_bmad-output/implementation-artifacts/spec-70-1-personalflow-listens-for-agents-on-a-private-local-connection.md`
+  summary: A revoked host can start a fresh `hello` and get a new session; `revokeHost` only flags live sessions.
+  evidence: `agentSessionRegistry.revokeHost` and `ledgerConnection.onHelloStart` consult no revocation or grant state. No caller exists until Epic 71's per-host grants; Epic 71 must make `hello` check the grant (refuse `HOST_NOT_ENABLED` / `CONSENT_REVOKED`).
+  status: open
+
+- source_spec: `_bmad-output/implementation-artifacts/spec-70-1-personalflow-listens-for-agents-on-a-private-local-connection.md`
+  summary: The per-connection frame queue is unbounded while the call handler is slow.
+  evidence: `ledgerConnection.ts:108-116` queues frames up to 1 MiB each. Only an authenticated peer can reach it, and the default handler answers immediately. Story 70.2's dispatcher must enforce the 32-call bound with `queue_full`.
+  status: open
+
+- source_spec: `_bmad-output/implementation-artifacts/spec-70-1-personalflow-listens-for-agents-on-a-private-local-connection.md`
+  summary: Nothing tests the `src/main/index.ts` ledger wiring (start after services ready, sync file discard and stop on `before-quit`).
+  evidence: No test loads `src/main/index.ts`. Cover it in an e2e or launch smoke test.
+  status: open
+
+- source_spec: `_bmad-output/implementation-artifacts/spec-70-1-personalflow-listens-for-agents-on-a-private-local-connection.md`
+  summary: The tmpdir fallback directory name (`pf-ledger-<sha256(userData)[:16]>`) is predictable, so another local user on a shared `/tmp` can pre-create it and keep agent access off.
+  evidence: This fails closed (DoS, no disclosure) and only applies when userData exceeds `sun_path`. The fix (random `mkdtemp` name, found through the descriptor, cleaned on stop) changes the frozen 70.1 intent, so it needs Olivier's call.
+  status: open
+

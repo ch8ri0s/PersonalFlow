@@ -30,6 +30,7 @@ import {
   GraphGoneError,
   GraphRequestError,
   OUTLOOK_DEFAULT_FOLDER_PROBE_PATH,
+  childFoldersPath,
   contactFolderPath,
   type OutlookGraphReader,
 } from '../../../../../src/plugins/outlook/services/graph/OutlookGraphClient';
@@ -98,6 +99,8 @@ describe('OutlookSyncConnector — first sync', () => {
     expect(mailbox.requests).toEqual([
       OUTLOOK_FOLDERS_DELTA_PATH,
       OUTLOOK_DEFAULT_FOLDER_PROBE_PATH,
+      childFoldersPath(DEFAULT),
+      childFoldersPath('F1'),
       `/me/contactFolders/${DEFAULT}/contacts/delta?$select=${OUTLOOK_CONTACT_SELECT}`,
       `/me/contactFolders/F1/contacts/delta?$select=${OUTLOOK_CONTACT_SELECT}`,
     ]);
@@ -231,6 +234,7 @@ describe('OutlookSyncConnector — documented endpoints and the default folder',
     expect(mailbox.requests).toEqual([
       expect.stringContaining('/fake/folders'),
       OUTLOOK_DEFAULT_FOLDER_PROBE_PATH,
+      childFoldersPath(DEFAULT),
       contactsDeltaPath(DEFAULT),
     ]);
     expect(parseOutlookCursor(harness.cursor)!.default_folder_id).toBe(DEFAULT);
@@ -300,7 +304,12 @@ describe('OutlookSyncConnector — incremental', () => {
     const summary = await harness.run();
 
     expect(harness.lastConnector!.isFullResync()).toBe(false);
-    expect(mailbox.requests.every((r) => r.startsWith('/fake/'))).toBe(true);
+    // Resumed links only — plus the per-run nested-folder discovery.
+    expect(
+      mailbox.requests
+        .filter((r) => !r.endsWith('/childFolders?$select=id,parentFolderId'))
+        .every((r) => r.startsWith('/fake/'))
+    ).toBe(true);
     expect(summary.applied).toBe(1);
     expect(harness.local.read('b')?.payload).toMatchObject({
       first_name: 'Bobby',

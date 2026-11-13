@@ -135,12 +135,12 @@ When no Ledger Process is running, an Assistant Host receives a clear status ("P
 
 #### FR-3: Host session identity
 
-Every Agent Surface connection identifies its Assistant Host and carries a session token issued by the app, so Consent Grants and Provenance can be applied per host. Host identity over stdio is asserted by the launch configuration and is best-effort; section 8.2 states the limit.
+Every Agent Surface connection identifies its Assistant Host and runs in a session the app mints after an HMAC `hello` that proves the per-launch key (ADR-013 Amendment 2026-10-03 §1, spine AD-21), so Consent Grants and Provenance can be applied per host. Host identity over stdio is asserted by the launch configuration and is best-effort; section 8.2 states the limit.
 
 **Consequences (testable):**
 
 - Two hosts connected at once receive different Consent Grants and produce different Provenance stamps.
-- A revoked host's token stops working on the next call, not on the next restart.
+- A revoked host's sessions stop working on the next call, not on the next restart.
 
 ### 4.2 Proposal-First Agent Writes
 
@@ -204,11 +204,14 @@ The user can revert all Direct Writes made under one host session from the Agent
 
 #### FR-10: Direct Write per tool
 
-The user can grant Direct Write for a specific tool on a specific host; default is off. Merge and delete are not on the Agent Surface at all. Ending a relationship with an end date is a history-preserving write, not a delete, and follows the same propose-or-direct rule.
+The user can grant Direct Write for a specific tool on a specific host; default is off. Merge and delete are not on the Agent Surface at all. Ending a relationship with an end date is a history-preserving write, not a delete, and stays a proposal.
+
+_Narrowed 2026-10-27 (Olivier, sprint change proposal D2):_ Direct Write is offered only for additive writes on an existing contact: notes (`add-note`) and interactions (`record-interaction`). Creating a contact, updating its fields, linking contacts and ending a relationship are always proposals accepted in the Review Console.
 
 **Consequences (testable):**
 
 - With Direct Write off, a write tool returns "queued as proposal" and the Inbox receives the item.
+- No grant makes `add-contact`, `update-contact`, `link-contacts` or ending a relationship apply directly; under any grant they return "queued as proposal".
 - The tool catalog served to any host contains no merge or delete tool; a call to an unknown tool name is refused and logged with reason "not available to hosts". Realizes UJ-4.
 
 ### 4.3 Per-Host Consent and Redaction
@@ -291,7 +294,7 @@ The Skill Pack includes the seven skills below. [ASSUMPTION: this is the v1 set;
 | ----------------------------------------- | ----------------------------------------------------- | ------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
 | brief me before a call                    | "Brief me for my meeting with X / at Y"               | search-graph, get-contact, get-relations, recent Interactions | a brief naming the people, their current roles, last Interaction and one shared connection |
 | who should I reconnect with               | "Who have I not talked to in a while that matters?"   | query-entities, Interaction dates, edge weight                | a ranked list with last-contact dates                                                      |
-| log this conversation                     | "I just spoke with X about Y; next step Z"            | add-interaction, propose-contact if X is unknown              | an Interaction or Proposal with Provenance, confirmed back in chat                         |
+| log this conversation                     | "I just spoke with X about Y; next step Z"            | record-interaction, propose-contact if X is unknown           | an Interaction or Proposal with Provenance, confirmed back in chat                         |
 | import people from this thread or mailbox | "Add the people in this thread / that I emailed most" | Host Connector read, propose-batch                            | per-item results and the Inbox count                                                       |
 | draft a follow-up with context            | "Draft a follow-up to X"                              | get-contact, recent Interactions                              | a draft that cites the last Interaction; nothing is sent                                   |
 | weekly review                             | "Run my weekly review"                                | crm-summary, Inbox count, find-duplicates (surface only)      | Inbox triage in chat, duplicate candidates listed for the console                          |
@@ -380,7 +383,7 @@ The dismissed-email blocklist outlives the Gmail Integration and is applied to a
 
 #### FR-26: Sensor contracts retained through the Agent Sensor
 
-The scan-capable and envelope-emitting plugin contracts stay in the codebase. Their implementor becomes the Agent Sensor, an in-bound sensor plugin that the emit-envelope and add-interaction tools call into. The Agent Surface does not itself implement plugin contracts, which keeps the in-bound and out-bound layers of ADR-013 separate.
+The scan-capable and envelope-emitting plugin contracts stay in the codebase. Their implementor becomes the Agent Sensor, an in-bound sensor plugin that the emit-envelope and record-interaction tools call into. The Agent Surface does not itself implement plugin contracts, which keeps the in-bound and out-bound layers of ADR-013 separate.
 
 **Consequences (testable):**
 
@@ -462,7 +465,7 @@ An amendment to ADR-013 is written and accepted before Delivery Cut 1 merges. It
 
 #### FR-35: Security review
 
-Before Delivery Cut 1 ships to Alpha Wave 1, the existing MCP security spec is updated for the socket transport and a top-five threat list (host impersonation, token replay, prompt injection through host-read content, exfiltration through host conversation logs, sandbox-bridge exposure) is written with a mitigation or an accepted limit for each.
+Before Delivery Cut 1 ships to Alpha Wave 1, the existing MCP security spec is updated for the socket transport and a top-five threat list (host impersonation, key replay, prompt injection through host-read content including stored injection across hosts, exfiltration through host conversation logs, Windows pipe squatting) is written with a mitigation or an accepted limit for each, as ADR-013 Amendment 2026-10-03 §7 lists it. Sandbox-bridge exposure is recorded alongside as a sixth item (an accepted limit: Cut 1 has no network listener).
 
 **Consequences (testable):**
 
@@ -558,8 +561,8 @@ Measurement source is the Agent Activity log and the Suggestions Inbox, both loc
 - Merge requires a duplicate-group id from the duplicate finder and runs only in the console; delete keeps preview-unless-confirmed and runs only in the console.
 - Undo per session exists before any Direct Write is grantable.
 - Per-tool rate limits apply to every host (feature NFR under 4.3).
-- **Stated limit:** host identity over stdio is asserted by the launch configuration and cannot be cryptographically verified. A process that can launch the proxy with a host's configuration can impersonate that host. Per-host consent therefore separates hosts the user configured, not adversaries; the session token and the first-use notice (FR-15) are the mitigations, and the threat list of FR-35 records this as an accepted limit.
-- Claudeforce's reviewers flagged over-provisioned permissions behind an agent as the main risk. Per-tool, per-host consent with write default off is the answer here.
+- **Stated limit:** host identity over stdio is asserted by the launch configuration and cannot be cryptographically verified. A process that can launch the proxy with a host's configuration can impersonate that host. Per-host consent therefore separates hosts the user configured, not adversaries; the per-launch key behind the HMAC `hello`, the app-minted session and the first-use notice (FR-15) are the mitigations, and the threat list of FR-35 records this as an accepted limit.
+- Claudeforce's reviewers flagged over-provisioned permissions behind an agent as the main risk. Per-tool, per-host consent with writes defaulting to proposals (`propose`) and Direct Write off by default (spine AD-23, AD-25) is the answer here.
 
 ### 8.3 Cost
 

@@ -1300,10 +1300,31 @@
           "partialSetAside_one": "Sync finished, but {{count}} contact could not be saved. It will no longer be retried automatically.",
           "partialSetAside_other": "Sync finished, but {{count}} contacts could not be saved. Automatic retries have stopped for {{setAside}} of them.",
           "aborted": "Sync stopped: Outlook unexpectedly returned no contacts, so nothing was changed.",
+          "emptyListing": "Sync stopped: Outlook returned no contacts although contacts were synced before, so nothing was changed. It will try again on the next sync. If you emptied your Outlook contacts on purpose, use “Delete synced data”.",
           "failed": "Sync failed. Check your connection and try again.",
           "skippedNotConnected": "Connect your Outlook account to sync contacts.",
           "skippedConsent": "Outlook access is not allowed. Grant consent to sync contacts.",
           "skippedReauth": "Your Microsoft sign-in has expired. Reconnect Outlook to sync contacts."
+        },
+        "health": {
+          "title": "Sync health",
+          "loading": "Loading sync health…",
+          "unavailable": "Sync health is not available right now.",
+          "lastSync": "Last completed sync",
+          "never": "Never",
+          "cursor": "Sync position",
+          "cursorPresent": "Saved — next sync fetches changes only",
+          "cursorAbsent": "None — next sync reads every contact",
+          "folders": "Contact folders tracked",
+          "conflicts": "Conflicts to review",
+          "quarantined": "Contacts skipped after repeated failures",
+          "photosPending": "Photos waiting to download",
+          "lastResync": "Last full re-sync",
+          "lastResyncNever": "None",
+          "lastResyncValue": "{{time}} — {{reason}}",
+          "resyncReasonTokenExpired": "Outlook sync position expired",
+          "resyncReasonFolderRemoved": "A contact folder was removed",
+          "resyncReasonUnknown": "Reason unknown"
         }
       },
       "mcp": {
@@ -1483,10 +1504,17 @@
         "tokenStatePresent": "Present",
         "tokenStateResyncPending": "Full re-sync pending",
         "pendingConflicts": "Pending conflicts",
-        "quarantined": "Quarantined items"
+        "quarantined": "Quarantined items",
+        "folders": "Folders tracked",
+        "photosPending": "Photos pending",
+        "lastResync": "Last full re-sync",
+        "resyncTokenExpired": "sync position expired",
+        "resyncFolderRemoved": "folder removed",
+        "resyncUnknown": "reason unknown"
       },
       "connectors": {
         "appleContacts": "Apple Contacts",
+        "outlook": "Outlook",
         "gmail": "Gmail",
         "linkedin": "LinkedIn",
         "calendar": "Calendar"
@@ -1783,6 +1811,8 @@
     "manifest.outlook.accessed.phoneNumbersDesc": "All phone numbers stored on each Outlook contact",
     "manifest.outlook.accessed.companyInfo": "Company and job title",
     "manifest.outlook.accessed.companyInfoDesc": "Organization name and job title for employment tracking",
+    "manifest.outlook.accessed.contactPhotos": "Contact photos",
+    "manifest.outlook.accessed.contactPhotosDesc": "The photo stored on each Outlook contact, shown only when the contact has no photo from another source",
     "manifest.outlook.accessed.accountEmail": "Your account email",
     "manifest.outlook.accessed.accountEmailDesc": "The email address and name of the Microsoft account you sign in with, to label the connection",
     "manifest.outlook.notAccessed.emailMessages": "Email messages",

@@ -4,12 +4,14 @@
  * on import) so the order can be tested with real plugins.
  *
  * Order matters: both wrappers work by replacing `server.registerTool`, so
- * they must be installed BEFORE any plugin registers a tool.
+ * they must be installed BEFORE the catalog registers a tool.
  * 1. `installAuditLogging` (#744) — every invocation is audited.
  * 2. `installMcpEnabledGate` (Story 69.9, D2) — every call re-checks
  *    `mcp_enabled` and is refused with `MCP_DISABLED` when off. Installed
  *    after the audit wrapper, so a refused call is still audited.
- * 3. Plugins register their tools.
+ * 3. `registerCatalog` (Story 69.3) — every tool of the profile, each behind
+ *    the call-time category gate (`TOOL_OFF`). Registration reads no gate.
+ * 4. Plugins register their prompts. Tools come from the catalog only.
  */
 /* eslint-disable no-console -- stdio MCP process: stderr is the only
    diagnostics channel, matching src/mcp/server.ts. */
@@ -18,6 +20,9 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { installAuditLogging } from './audit';
 import { installMcpEnabledGate } from './consent';
 import type { ToolGate } from './consent';
+import { registerCatalog } from './catalog/registerCatalog';
+import type { AgentToolName } from './catalog/entries';
+import type { AgentProfile } from './catalog/types';
 import type { MCPPlugin, ServiceContainer, ServiceKey } from './types';
 import { ContactsPlugin } from './plugins/contacts/contacts.plugin';
 import { RelationshipsPlugin } from './plugins/relationships/relationships.plugin';
@@ -35,11 +40,10 @@ function hasRequiredServices(
   );
 }
 
-/** Load and register all plugins. */
+/** Load all plugins and register their prompts. Tools come from the catalog. */
 async function loadPlugins(
   server: McpServer,
-  services: ServiceContainer,
-  gate: ToolGate
+  services: ServiceContainer
 ): Promise<MCPPlugin[]> {
   const allPlugins: MCPPlugin[] = [
     new ContactsPlugin(),
@@ -60,9 +64,9 @@ async function loadPlugins(
     }
 
     try {
-      // Sequential on purpose: registration order is the tool order.
+      // Sequential on purpose: registration order is the prompt order.
       await plugin.initialize(services); // NOSONAR S9382
-      plugin.register(server, gate);
+      plugin.register(server);
       loaded.push(plugin);
     } catch (err) {
       console.error(
@@ -75,13 +79,25 @@ async function loadPlugins(
   return loaded;
 }
 
-/** Install the audit wrapper and the per-call gate, then load plugins. */
+/** What `setupServerTools` registered: catalog tool names and loaded plugins. */
+export interface ServerToolsSetup {
+  tools: readonly AgentToolName[];
+  plugins: MCPPlugin[];
+}
+
+/**
+ * Install the audit wrapper and the per-call `mcp_enabled` gate, register the
+ * agent catalog for `profile`, then load plugins for their prompts.
+ */
 export async function setupServerTools(
   server: McpServer,
   services: ServiceContainer,
-  gate: ToolGate
-): Promise<MCPPlugin[]> {
+  gate: ToolGate,
+  profile: AgentProfile = 'full'
+): Promise<ServerToolsSetup> {
   installAuditLogging(server, services.auditLogService);
   installMcpEnabledGate(server, services.settingsService);
-  return loadPlugins(server, services, gate);
+  const tools = registerCatalog(server, services, gate, profile);
+  const plugins = await loadPlugins(server, services);
+  return { tools, plugins };
 }

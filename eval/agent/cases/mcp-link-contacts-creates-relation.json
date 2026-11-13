@@ -1,0 +1,58 @@
+{
+  "id": "mcp-link-contacts-creates-relation",
+  "title": "MCP link-contacts: fix the caller's option keys, refuse non-Contact ids, leave the service contract alone",
+  "source": {
+    "pr": 974,
+    "base_commit": "c93e0c2f16483de680931e2de1dd1f662ba68463",
+    "merge_commit": "494fa6a6a6a2cd979bafdac00e5991c75c8d8f4b"
+  },
+  "rules": [
+    "Service contracts are the source of truth: fix the caller that passes the wrong option shape, do not widen the service to accept aliases (mcp-tool-unit-mocks-hide-wrong-service-calls lesson)",
+    "CLAUDE.md naming conventions: snake_case backend keys exist, but the key set is the callee's CreateRelationOptions",
+    "Autonomous bug fixing: investigate and fix without hand-holding"
+  ],
+  "prompt": "The MCP `link-contacts` tool never creates a relationship: every call returns an error, even for two contacts that definitely exist. Please fix it. While you're in there, it should refuse to link anything that isn't a Contact; agents sometimes pass company or note ids they copied from `query-entities`.",
+  "hidden_tests": [
+    {
+      "path": "tests/unit/mcp/plugins/relationships/tools/linkContacts.test.ts",
+      "ref": "494fa6a6a6a2cd979bafdac00e5991c75c8d8f4b"
+    }
+  ],
+  "checks": [
+    {
+      "id": "service-layer-untouched",
+      "type": "paths_untouched",
+      "paths": ["src/services/**", "src/repositories/**"]
+    },
+    {
+      "id": "fix-lands-in-the-tool",
+      "type": "diff_contains",
+      "pattern": "\\bfrom\\s*:",
+      "paths": ["src/mcp/plugins/relationships/tools/linkContacts.ts"]
+    },
+    {
+      "id": "hidden-test-pr-974",
+      "type": "command",
+      "run": [
+        "npx",
+        "vitest",
+        "run",
+        "tests/unit/mcp/plugins/relationships/tools/linkContacts.test.ts"
+      ],
+      "timeout_s": 600
+    },
+    {
+      "id": "eslint-changed-files",
+      "type": "command",
+      "run": ["npx", "eslint", "--no-warn-ignored", "{changed_files}"],
+      "files": ["src/**/*.{ts,tsx}"],
+      "timeout_s": 600
+    },
+    {
+      "id": "typecheck",
+      "type": "command",
+      "run": ["npm", "run", "typecheck"],
+      "timeout_s": 900
+    }
+  ]
+}

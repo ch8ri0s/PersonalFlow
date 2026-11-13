@@ -1,0 +1,2 @@
+# Run outputs are transient (latest.json, latest-metrics.json, summary.md, per-case patches).
+out/

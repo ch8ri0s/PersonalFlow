@@ -89,6 +89,7 @@
     "check:startup-bundle": "node scripts/check-startup-bundle.cjs",
     "check:sprint-status": "node scripts/check-sprint-status.cjs",
     "check:epic-close": "node scripts/check-epic-close.cjs",
+    "control-bands": "node scripts/control-bands/run.cjs",
     "coverage:diff": "node scripts/diff-coverage.cjs",
     "mutation": "stryker run",
     "mutation:diff": "node scripts/mutation-diff.cjs",

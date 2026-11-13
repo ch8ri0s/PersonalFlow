@@ -1,8 +1,9 @@
-# ADR-0001: Header-only email envelope as an optional plugin capability, with tag-link suggestions modeled as relationship suggestions
+# ADR-0060: Header-only email envelope as an optional plugin capability, with tag-link suggestions modeled as relationship suggestions
 
 **Status:** Accepted
 **Date:** 2026-06-10
 **PR:** #518
+**Renumbered:** committed as ADR-0001 alongside 0001-ephemeral-inferred-connections (older, PR #494, keeps 0001); given this number on 2026-11-13. Nothing cited it as ADR-0001.
 
 ## Context
 

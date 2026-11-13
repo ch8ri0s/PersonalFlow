@@ -101,11 +101,6 @@
       "count": 1
     }
   },
-  "src/mcp/server.ts": {
-    "@typescript-eslint/prefer-optional-chain": {
-      "count": 1
-    }
-  },
   "src/plugins/apple-contacts/agent/AppleContactsSyncAgent.ts": {
     "@typescript-eslint/prefer-readonly": {
       "count": 6

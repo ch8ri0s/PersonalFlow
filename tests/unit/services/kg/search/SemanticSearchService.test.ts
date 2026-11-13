@@ -127,3 +127,18 @@ describe('SemanticSearchService — vector search threshold plumbing', () => {
     });
   });
 });
+
+describe('SemanticSearchService — hidden kinds (M9, AC-208)', () => {
+  it('never returns a Task, even with no type filter', () => {
+    const service = new SemanticSearchService(
+      makeMockDb(),
+      makeMockTransformers()
+    );
+    const matches = (type: string, filter?: string[]) =>
+      (service as any).matchesEntityTypeFilter({ type }, filter);
+    expect(matches('Task')).toBe(false);
+    expect(matches('Task', ['Task'])).toBe(false);
+    expect(matches('Contact')).toBe(true);
+    expect(matches('Contact', ['Company'])).toBe(false);
+  });
+});

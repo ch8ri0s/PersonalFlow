@@ -147,15 +147,7 @@ describe('Settings Database IPC Handlers', () => {
 
     it('should return SERVICE_UNAVAILABLE when settings service is not available', async () => {
       const emptyServices = {} as Services;
-      const handlers = new Map<string, any>();
-      const factory = {
-        register: vi.fn((config) => handlers.set(config.channel, config)),
-        handle: vi.fn(),
-        unregister: vi.fn(),
-        unregisterAll: vi.fn(),
-        getMetrics: vi.fn(),
-        resetMetrics: vi.fn(),
-      } as unknown as IPCHandlerFactory;
+      const { factory, registeredHandlers: handlers } = makeMockFactory();
 
       registerSettingsHandlers(factory, emptyServices);
 

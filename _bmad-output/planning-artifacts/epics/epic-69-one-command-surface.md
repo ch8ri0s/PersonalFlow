@@ -68,6 +68,7 @@ _Covers: FR-10 (no merge or delete tool), CA-8, AR-13, AR-29; AD-23, AD-25, AD-2
 
 _Amended 2026-10-05 (AD-25): the global write-level control is removed; per-host settings are Story 71.4._
 _Amended 2026-10-16: demystifier is fixture-tolerant so this story is not gated on Story 69.3's agent catalog. A proposed `program-mcp-setting-polish` (Epic 89+) was abandoned — this story remains the sole home for the Settings panel polish._
+_Amended 2026-10-16 (PR #965 review, decisions D1–D3): (D1) no default response filter exists yet, so the consent dialog and demystifier state what assistants receive **today** (including email addresses; phone numbers and notes via `get-contact`) — the FR-12 "never email, phone or notes" promise moves to Story 72.4 (deferred-work DW-288); (D2) every tool re-checks `mcp_enabled` per call and returns `MCP_DISABLED`; (D3) the interim read/write/delete switches stay in the panel as "What assistants may do" until Story 71.4 replaces them, and the consent dialog states that write is on by default. The handler contract is snake_case (`audit_entry_id`), since the settings client is deliberately untransformed._
 
 As a user deciding whether to let AI assistants use my network,
 I want one Settings panel that explains what assistants can see and turns agent access on and off,
@@ -82,25 +83,25 @@ So that I can connect an assistant confidently without knowing what MCP is.
 **Given** the panel
 **When** it renders
 **Then** it shows the master switch **Enable agent access**, bound to `mcp_enabled` (outermost gate, default off — AD-18, AD-25), with the sentence "PersonalFLOW sends nothing itself. Whatever an assistant reads is sent to that assistant's AI provider."
-**And** it hosts the per-host settings (71.4), the entry to Agent Activity (71.6) and the snippet area (70.5, 69.10)
-**And** a test pins the en and fr strings of the data-flow sentence
+**And** it hosts the per-host settings (71.4) — until then the interim **What assistants may do** read/write/delete switches over the still-enforced `mcp_allow_*` keys (D3) — the entry to Agent Activity (71.6) and the snippet area (70.5, 69.10)
+**And** a test reads the shipped `en.json` and `fr.json` and pins the data-flow sentence in both
 
 **Given** access is off
 **When** the user switches it on
-**Then** a consent dialog with `DialogDescription` shows what an assistant receives under the default grant (name, company, role and summary; no email, phone or notes — FR-12), what it never receives, and a "You can" section (turn off any time, see every call in Agent Activity, export your data)
-**And** it offers **What does my assistant see?** with a sample `find-contacts` call and the exact JSON after the default response filter (CA-1, FR68)
-**And** until Story 69.3's catalog ships, that sample is a **pinned fixture** matching today's default redaction (name, company, role, summary — no email, phone, or notes), covered by a snapshot test
+**Then** a consent dialog with `DialogDescription` shows what an assistant can read today (names, companies, job titles and tags; email addresses in every search result; relationships when it explores the network; phone numbers, LinkedIn profile and notes when it opens a contact; note titles in search results), what it can change by default (write is on; delete stays off until allowed), and a "You can" section (turn off any time, review recorded calls in Agent Activity, export your data) — the "never receives email, phone or notes" list (FR-12) arrives with Story 72.4's response filter (D1)
+**And** it offers **What does my assistant see?** with a sample MCP `tools/call` request for `find-contacts` and the exact JSON the tool returns today (CA-1, FR68)
+**And** until Story 69.3's catalog ships, that sample is a **pinned fixture** whose contacts equal the real `mapEntityToContact` output for seeded entities (a test fails on drift), pinned with an inline snapshot
 **And** when the catalog exists, the same affordance is rebuilt from the catalog + default response filter and the fixture is deleted (CA-8 drift: panel sample must not disagree with the catalog)
 
 **Given** the user confirms
 **When** `kg:settings:update` writes `mcp_enabled`
-**Then** the handler returns `{ setting, auditEntryId }` and the success message names and links that audit entry
+**Then** the handler returns `{ setting, audit_entry_id, audit_status }` and the success message gives the entry's time and links to it (Privacy → Audit Log opens with the entry marked `aria-current`)
 **And** if the audit write fails, the change is still saved and the panel says the audit entry could not be recorded instead of claiming one
-**And** the bulk settings path audits `mcp_*` keys the same way
+**And** every settings writer (update single and bulk, batchUpdate, set, delete) audits `mcp_*` keys the same way, only when the enforced value changes, with metadata `{ key, previous, next }`
 
 **Given** access is on
 **When** the user switches it off
-**Then** the change is audited and the panel says assistants get `MCP_DISABLED` on their next call
+**Then** the change is audited and the panel says assistants get `MCP_DISABLED` on their next call — true because every tool re-checks `mcp_enabled` per call and fails closed when it cannot be read (D2; Story 70.6 carries the check to the dispatcher)
 
 **Given** every new string
 **When** the panel renders in en and fr

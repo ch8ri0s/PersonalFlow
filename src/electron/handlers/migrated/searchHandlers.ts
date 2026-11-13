@@ -12,28 +12,26 @@ function registerCoreSearchHandlers(
   factory: IPCHandlerFactory,
   services: SearchHandlerServices
 ): void {
+  const requiresSearchService = {
+    service: () => services.kgSearchService,
+    error: 'Search service not available',
+  };
+
   // Search by Name
   factory.register({
     channel: 'kg:search:byName',
     schema: schemas.search.byName,
     rateLimit: { maxRequests: 200, windowMs: 60000 },
-    handler: async (params) => {
+    requires: requiresSearchService,
+    handler: async (params, _event, _context, kgSearchService) => {
       logger.debug('Searching by name', params);
       // NOTE: `params.limit` is accepted by the schema for forward compat
       // but the facade's `searchByName(name, entityType?)` does not take a
       // limit; the underlying EntitySearchService applies its own cap.
-      const result = await services.kgSearchService?.searchByName(
+      return await kgSearchService.searchByName(
         params.name,
         params.entity_type
       );
-      if (!result) {
-        return {
-          success: false,
-          error: 'Search service not available',
-          code: 'SERVICE_UNAVAILABLE' as const,
-        };
-      }
-      return result;
     },
   });
 
@@ -42,21 +40,14 @@ function registerCoreSearchHandlers(
     channel: 'kg:search:byEmail',
     schema: schemas.search.byEmail,
     rateLimit: { maxRequests: 200, windowMs: 60000 },
-    handler: async (params) => {
+    requires: requiresSearchService,
+    handler: async (params, _event, _context, kgSearchService) => {
       logger.debug('Searching by email', params);
       // NOTE: `params.include_related` is accepted by the schema but
       // the facade's `findByEmail(email, context?)` returns related
       // entities by default and the second arg is a RequestContext, not
       // a boolean flag. Drop it — service behaviour is unchanged.
-      const result = await services.kgSearchService?.findByEmail(params.email);
-      if (!result) {
-        return {
-          success: false,
-          error: 'Search service not available',
-          code: 'SERVICE_UNAVAILABLE' as const,
-        };
-      }
-      return result;
+      return await kgSearchService.findByEmail(params.email);
     },
   });
 
@@ -65,19 +56,12 @@ function registerCoreSearchHandlers(
     channel: 'kg:search:byPhone',
     schema: schemas.search.byPhone,
     rateLimit: { maxRequests: 200, windowMs: 60000 },
-    handler: async (params) => {
+    requires: requiresSearchService,
+    handler: async (params, _event, _context, kgSearchService) => {
       logger.debug('Searching by phone', params);
       // NOTE: `params.include_related` accepted by schema but ignored —
       // see findByEmail handler above for rationale.
-      const result = await services.kgSearchService?.findByPhone(params.phone);
-      if (!result) {
-        return {
-          success: false,
-          error: 'Search service not available',
-          code: 'SERVICE_UNAVAILABLE' as const,
-        };
-      }
-      return result;
+      return await kgSearchService.findByPhone(params.phone);
     },
   });
 }
@@ -86,28 +70,26 @@ function registerAdvancedSearchHandlers(
   factory: IPCHandlerFactory,
   services: SearchHandlerServices
 ): void {
+  const requiresSearchService = {
+    service: () => services.kgSearchService,
+    error: 'Search service not available',
+  };
+
   // Semantic Search
   factory.register({
     channel: 'kg:search:semantic',
     schema: schemas.search.semantic,
     rateLimit: { maxRequests: 100, windowMs: 60000 },
-    handler: async (params) => {
+    requires: requiresSearchService,
+    handler: async (params, _event, _context, kgSearchService) => {
       logger.debug('Semantic search', params);
       // Facade signature: semanticSearch(options: SemanticSearchOptions, ctx?)
-      const result = await services.kgSearchService?.semanticSearch({
+      return await kgSearchService.semanticSearch({
         query: params.query,
         entity_types: params.entity_types,
         limit: params.limit,
         similarity_threshold: params.threshold,
       });
-      if (!result) {
-        return {
-          success: false,
-          error: 'Search service not available',
-          code: 'SERVICE_UNAVAILABLE' as const,
-        };
-      }
-      return result;
     },
   });
 
@@ -116,20 +98,13 @@ function registerAdvancedSearchHandlers(
     channel: 'kg:search:fullText',
     schema: schemas.search.fullText,
     rateLimit: { maxRequests: 200, windowMs: 60000 },
-    handler: async (params) => {
+    requires: requiresSearchService,
+    handler: async (params, _event, _context, kgSearchService) => {
       logger.debug('Full-text search', params);
-      const result = await services.kgSearchService?.fullTextSearch(
+      return await kgSearchService.fullTextSearch(
         params.query,
         params.entity_types
       );
-      if (!result) {
-        return {
-          success: false,
-          error: 'Search service not available',
-          code: 'SERVICE_UNAVAILABLE' as const,
-        };
-      }
-      return result;
     },
   });
 
@@ -138,9 +113,10 @@ function registerAdvancedSearchHandlers(
     channel: 'kg:search:hybrid',
     schema: schemas.search.hybrid,
     rateLimit: { maxRequests: 60, windowMs: 60000 },
-    handler: async (params) => {
+    requires: requiresSearchService,
+    handler: async (params, _event, _context, kgSearchService) => {
       logger.debug('Hybrid search', params);
-      const result = await services.kgSearchService?.hybridSearch({
+      return await kgSearchService.hybridSearch({
         query: params.query,
         entity_types: params.entity_types,
         top_k: params.top_k,
@@ -150,14 +126,6 @@ function registerAdvancedSearchHandlers(
         mmr_lambda: params.mmr_lambda,
         similarity_threshold: params.similarity_threshold,
       });
-      if (!result) {
-        return {
-          success: false,
-          error: 'Search service not available',
-          code: 'SERVICE_UNAVAILABLE' as const,
-        };
-      }
-      return result;
     },
   });
 
@@ -166,22 +134,15 @@ function registerAdvancedSearchHandlers(
     channel: 'kg:search:duplicates',
     schema: schemas.search.duplicates,
     rateLimit: { maxRequests: 50, windowMs: 60000 },
-    handler: async (params) => {
+    requires: requiresSearchService,
+    handler: async (params, _event, _context, kgSearchService) => {
       logger.debug('Finding duplicates', params);
       // Facade signature: findDuplicates(options: DuplicateSearchOptions, ctx?)
-      const result = await services.kgSearchService?.findDuplicates({
+      return await kgSearchService.findDuplicates({
         entity_type: params.entity_type,
         properties: params.properties,
         similarity_threshold: params.threshold,
       });
-      if (!result) {
-        return {
-          success: false,
-          error: 'Search service not available',
-          code: 'SERVICE_UNAVAILABLE' as const,
-        };
-      }
-      return result;
     },
   });
 
@@ -202,18 +163,14 @@ function registerDashboardHandlers(
     channel: 'kg:search:companyDashboard',
     schema: schemas.search.companyDashboard,
     rateLimit: { maxRequests: 100, windowMs: 60000 },
-    handler: async (params) => {
+    requires: {
+      service: () => services.kgSearchService,
+      error: 'Search service not available',
+    },
+    handler: async (params, _event, _context, kgSearchService) => {
       logger.debug('Fetching company dashboard', params);
 
-      if (!services.kgSearchService) {
-        return {
-          success: false,
-          error: 'Search service not available',
-          code: 'SERVICE_UNAVAILABLE',
-        };
-      }
-
-      return await services.kgSearchService.getCompanyDashboard(params);
+      return await kgSearchService.getCompanyDashboard(params);
     },
   });
 }
@@ -222,27 +179,25 @@ function registerNetworkHandlers(
   factory: IPCHandlerFactory,
   services: SearchHandlerServices
 ): void {
+  const requiresSearchService = {
+    service: () => services.kgSearchService,
+    error: 'Search service not available',
+  };
+
   // Story 3-5: Find path between two entities in Knowledge Graph
   factory.register({
     channel: 'kg:search:findPath',
     schema: schemas.search.findPath,
     rateLimit: { maxRequests: 100, windowMs: 60000 },
-    handler: async (params) => {
+    requires: requiresSearchService,
+    handler: async (params, _event, _context, kgSearchService) => {
       logger.debug('Finding path between entities', {
         from_entity_id: params.from_entity_id,
         to_entity_id: params.to_entity_id,
         max_depth: params.max_depth,
       });
 
-      if (!services.kgSearchService) {
-        return {
-          success: false,
-          error: 'Search service not available',
-          code: 'SERVICE_UNAVAILABLE',
-        };
-      }
-
-      return await services.kgSearchService.findPath(
+      return await kgSearchService.findPath(
         params.from_entity_id,
         params.to_entity_id,
         params.max_depth
@@ -255,22 +210,13 @@ function registerNetworkHandlers(
     channel: 'kg:search:getConnectionDegrees',
     schema: schemas.search.getConnectionDegrees,
     rateLimit: { maxRequests: 100, windowMs: 60000 },
-    handler: async (params) => {
+    requires: requiresSearchService,
+    handler: async (params, _event, _context, kgSearchService) => {
       logger.debug('Getting connection degrees', {
         entity_id: params.entity_id,
       });
 
-      if (!services.kgSearchService) {
-        return {
-          success: false,
-          error: 'Search service not available',
-          code: 'SERVICE_UNAVAILABLE',
-        };
-      }
-
-      return await services.kgSearchService.getConnectionDegrees(
-        params.entity_id
-      );
+      return await kgSearchService.getConnectionDegrees(params.entity_id);
     },
   });
 
@@ -279,7 +225,8 @@ function registerNetworkHandlers(
     channel: 'kg:search:getConnectionsByDegree',
     schema: schemas.search.getConnectionsByDegree,
     rateLimit: { maxRequests: 100, windowMs: 60000 },
-    handler: async (params) => {
+    requires: requiresSearchService,
+    handler: async (params, _event, _context, kgSearchService) => {
       logger.debug('Getting connections by degree', {
         entity_id: params.entity_id,
         degree: params.degree,
@@ -287,15 +234,7 @@ function registerNetworkHandlers(
         offset: params.offset,
       });
 
-      if (!services.kgSearchService) {
-        return {
-          success: false,
-          error: 'Search service not available',
-          code: 'SERVICE_UNAVAILABLE',
-        };
-      }
-
-      return await services.kgSearchService.getConnectionsByDegree(
+      return await kgSearchService.getConnectionsByDegree(
         params.entity_id,
         params.degree,
         { limit: params.limit, offset: params.offset }
@@ -308,7 +247,8 @@ function registerNetworkHandlers(
     channel: 'kg:search:findAllPaths',
     schema: schemas.search.findAllPaths,
     rateLimit: { maxRequests: 50, windowMs: 60000 },
-    handler: async (params) => {
+    requires: requiresSearchService,
+    handler: async (params, _event, _context, kgSearchService) => {
       logger.debug('Finding all paths between entities', {
         from_entity_id: params.from_entity_id,
         to_entity_id: params.to_entity_id,
@@ -316,15 +256,7 @@ function registerNetworkHandlers(
         max_paths: params.max_paths,
       });
 
-      if (!services.kgSearchService) {
-        return {
-          success: false,
-          error: 'Search service not available',
-          code: 'SERVICE_UNAVAILABLE',
-        };
-      }
-
-      return await services.kgSearchService.findAllPaths(
+      return await kgSearchService.findAllPaths(
         params.from_entity_id,
         params.to_entity_id,
         params.max_depth,

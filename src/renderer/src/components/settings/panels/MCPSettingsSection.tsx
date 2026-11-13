@@ -7,9 +7,10 @@
  * Renders within the Integrations tab. Provides:
  * - Master switch for mcp_enabled (default off) with consent dialog
  * - Data-flow sentence (assistant provider boundary)
+ * - Interim read/write/delete switches (D3) until Story 71.4's host matrix
  * - Snippet area (main-process rendered) + host/activity slots for 71.4 / 71.6
  */
-import { FC, useCallback, useEffect, useMemo, useState } from 'react';
+import { FC, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Bot } from 'lucide-react';
 import {
   Badge,
@@ -27,8 +28,9 @@ import {
   AgentAccessConfigSnippet,
   AgentAccessConsentDialog,
   AgentAccessDemystifierDialog,
-  navigateToPrivacyAudit,
 } from './MCPSettingsSection.parts';
+import MCPPermissionToggles from './MCPPermissionToggles';
+import { navigateToPrivacyAudit } from '../../../pages/settings/settingsNavigation';
 
 function coerceBoolean(data: unknown): boolean {
   if (data === true || data === false) return data;
@@ -39,16 +41,47 @@ function coerceBoolean(data: unknown): boolean {
   return false;
 }
 
-interface McpUpdatePayload {
-  setting?: unknown;
-  audit_entry_id?: string | null;
+/**
+ * Audit fields `kg:settings:update` returns for an `mcp_*` key (snake_case —
+ * the settings client is deliberately untransformed).
+ */
+interface McpAuditOutcome {
+  auditEntryId: string | null;
+  unchanged: boolean;
 }
 
-function readAuditEntryId(data: unknown): string | null | undefined {
-  if (!data || typeof data !== 'object') return undefined;
-  const payload = data as McpUpdatePayload;
-  if (!('audit_entry_id' in payload)) return undefined;
-  return payload.audit_entry_id ?? null;
+function readAuditOutcome(data: unknown): McpAuditOutcome | undefined {
+  if (!data || typeof data !== 'object' || !('audit_entry_id' in data)) {
+    return undefined;
+  }
+  const payload = data as { audit_entry_id?: unknown; audit_status?: unknown };
+  return {
+    auditEntryId:
+      typeof payload.audit_entry_id === 'string'
+        ? payload.audit_entry_id
+        : null,
+    unchanged: payload.audit_status === 'unchanged',
+  };
+}
+
+type Translate = (key: string, options?: Record<string, unknown>) => string;
+
+/** Status copy for a successful switch change, per audit outcome. */
+function statusMessageFor(
+  checked: boolean,
+  outcome: McpAuditOutcome | undefined,
+  tSettings: Translate
+): string {
+  const prefix = checked
+    ? 'integrations.mcp.enableConfirmation'
+    : 'integrations.mcp.disableNote';
+  if (!outcome || outcome.unchanged) return tSettings(prefix);
+  if (outcome.auditEntryId) {
+    return tSettings(`${prefix}WithAudit`, {
+      time: new Date().toLocaleTimeString(),
+    });
+  }
+  return tSettings(`${prefix}AuditFailed`);
 }
 
 const MCPSettingsSection: FC = () => {
@@ -62,6 +95,8 @@ const MCPSettingsSection: FC = () => {
   const [statusAuditId, setStatusAuditId] = useState<string | null>(null);
   const [showConsent, setShowConsent] = useState(false);
   const [showDemystifier, setShowDemystifier] = useState(false);
+  // Synchronous re-entry guard: a double click lands before state updates.
+  const inFlightRef = useRef(false);
 
   useEffect(() => {
     let isMounted = true;
@@ -101,6 +136,8 @@ const MCPSettingsSection: FC = () => {
 
   const applyMcpEnabled = useCallback(
     async (checked: boolean) => {
+      if (inFlightRef.current) return;
+      inFlightRef.current = true;
       setIsToggling(true);
       setStatusMessage(null);
       setStatusAuditId(null);
@@ -109,36 +146,19 @@ const MCPSettingsSection: FC = () => {
           key: 'mcp_enabled',
           value: checked,
         });
-
         if (!result?.success) {
+          setStatusMessage(tSettings('integrations.mcp.updateFailed'));
           return;
         }
-
         setMcpEnabled(checked);
-        const auditId = readAuditEntryId(result.data);
-
-        if (checked) {
-          if (auditId) {
-            setStatusMessage(
-              tSettings('integrations.mcp.enableConfirmationWithAudit', {
-                id: auditId,
-              })
-            );
-            setStatusAuditId(auditId);
-          } else if (auditId === null) {
-            setStatusMessage(
-              tSettings('integrations.mcp.enableConfirmationAuditFailed')
-            );
-          } else {
-            setStatusMessage(tSettings('integrations.mcp.enableConfirmation'));
-          }
-        } else {
-          setStatusMessage(tSettings('integrations.mcp.disableNote'));
-          if (auditId) setStatusAuditId(auditId);
-        }
+        const outcome = readAuditOutcome(result.data);
+        setStatusMessage(statusMessageFor(checked, outcome, tSettings));
+        setStatusAuditId(outcome?.auditEntryId ?? null);
       } catch {
-        setMcpEnabled(!checked);
+        // The switch never moved — say so instead of "reverting" it.
+        setStatusMessage(tSettings('integrations.mcp.updateFailed'));
       } finally {
+        inFlightRef.current = false;
         setIsToggling(false);
       }
     },
@@ -157,9 +177,16 @@ const MCPSettingsSection: FC = () => {
   );
 
   const confirmEnable = useCallback(() => {
+    if (inFlightRef.current) return;
     setShowConsent(false);
     void applyMcpEnabled(true);
   }, [applyMcpEnabled]);
+
+  const openAgentActivity = useCallback(() => navigateToPrivacyAudit(), []);
+  const openAuditEntry = useCallback(
+    () => navigateToPrivacyAudit(statusAuditId ?? undefined),
+    [statusAuditId]
+  );
 
   // Main-process snippet (#737) — renderer must not invent command/args/env.
   const mcpJsonSnippet = useMemo(
@@ -224,6 +251,9 @@ const MCPSettingsSection: FC = () => {
             {tSettings('integrations.mcp.dataFlowSentence')}
           </p>
 
+          {/* Interim category switches (D3) — Story 71.4's matrix replaces them */}
+          <MCPPermissionToggles />
+
           {/* Host matrix slot — Story 71.4 fills this */}
           <div data-testid="agent-host-settings-slot" />
 
@@ -232,7 +262,7 @@ const MCPSettingsSection: FC = () => {
               type="button"
               variant="outline"
               size="sm"
-              onClick={navigateToPrivacyAudit}
+              onClick={openAgentActivity}
               data-testid="agent-activity-entry"
             >
               {tSettings('integrations.mcp.agentActivityLink')}
@@ -248,29 +278,31 @@ const MCPSettingsSection: FC = () => {
             </Button>
           </div>
 
-          {statusMessage && (
-            <p
-              className="text-sm text-muted-foreground bg-muted p-2 rounded"
-              data-testid="mcp-status-message"
-            >
-              {statusMessage}
-              {statusAuditId && (
-                <>
-                  {' '}
-                  <button
-                    type="button"
-                    className="underline text-foreground"
-                    onClick={navigateToPrivacyAudit}
-                    data-testid="mcp-audit-entry-link"
-                  >
-                    {tSettings('integrations.mcp.viewAuditEntry', {
-                      id: statusAuditId,
-                    })}
-                  </button>
-                </>
-              )}
-            </p>
-          )}
+          <p
+            role="status"
+            aria-live="polite"
+            className={
+              statusMessage
+                ? 'text-sm text-muted-foreground bg-muted p-2 rounded'
+                : 'sr-only'
+            }
+            data-testid="mcp-status-message"
+          >
+            {statusMessage}
+            {statusMessage && statusAuditId && (
+              <>
+                {' '}
+                <button
+                  type="button"
+                  className="underline text-foreground"
+                  onClick={openAuditEntry}
+                  data-testid="mcp-audit-entry-link"
+                >
+                  {tSettings('integrations.mcp.viewAuditEntry')}
+                </button>
+              </>
+            )}
+          </p>
 
           <AgentAccessConfigSnippet
             mcpJsonSnippet={mcpJsonSnippet}
@@ -285,6 +317,7 @@ const MCPSettingsSection: FC = () => {
         onOpenChange={setShowConsent}
         onConfirm={confirmEnable}
         onOpenDemystifier={() => setShowDemystifier(true)}
+        confirming={isToggling}
       />
 
       <AgentAccessDemystifierDialog

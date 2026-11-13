@@ -307,25 +307,22 @@ function getSuggestionService(
   return suggestionService;
 }
 
-const SERVICE_UNAVAILABLE_RESPONSE = {
-  success: false,
-  error: 'Suggestion service not available',
-  code: 'SERVICE_UNAVAILABLE' as const,
-};
-
 export function registerSuggestionHandlers(
   factory: IPCHandlerFactory,
   services: SuggestionHandlerServices
 ): void {
+  const requiresSuggestionService = {
+    service: () => getSuggestionService(services),
+    error: 'Suggestion service not available',
+  };
+
   // Suggestion: List pending suggestions
   factory.register({
     channel: 'suggestion:list',
     schema: schemas.suggestion.list,
     rateLimit: { maxRequests: 100, windowMs: 60000 },
-    handler: async (params) => {
-      const service = getSuggestionService(services);
-      if (!service) return SERVICE_UNAVAILABLE_RESPONSE;
-
+    requires: requiresSuggestionService,
+    handler: async (params, _event, _context, service) => {
       const options: SuggestionQueryOptions = {
         status: params.status || 'pending',
         suggestionType: params.type,
@@ -352,9 +349,8 @@ export function registerSuggestionHandlers(
     channel: 'suggestion:get',
     schema: schemas.suggestion.get,
     rateLimit: { maxRequests: 100, windowMs: 60000 },
-    handler: async (params) => {
-      const service = getSuggestionService(services);
-      if (!service) return SERVICE_UNAVAILABLE_RESPONSE;
+    requires: requiresSuggestionService,
+    handler: async (params, _event, _context, service) => {
       return await service.getSuggestion(params.id);
     },
   });
@@ -364,9 +360,8 @@ export function registerSuggestionHandlers(
     channel: 'suggestion:approve',
     schema: schemas.suggestion.approve,
     rateLimit: { maxRequests: 50, windowMs: 60000 },
-    handler: async (params, _event, context) => {
-      const service = getSuggestionService(services);
-      if (!service) return SERVICE_UNAVAILABLE_RESPONSE;
+    requires: requiresSuggestionService,
+    handler: async (params, _event, context, service) => {
       return await service.approveSuggestion(
         params.id,
         context.userId || 'system'
@@ -379,9 +374,8 @@ export function registerSuggestionHandlers(
     channel: 'suggestion:dismiss',
     schema: schemas.suggestion.dismiss,
     rateLimit: { maxRequests: 50, windowMs: 60000 },
-    handler: async (params, _event, context) => {
-      const service = getSuggestionService(services);
-      if (!service) return SERVICE_UNAVAILABLE_RESPONSE;
+    requires: requiresSuggestionService,
+    handler: async (params, _event, context, service) => {
       return await service.dismissSuggestion(
         params.id,
         context.userId || 'system'
@@ -394,9 +388,8 @@ export function registerSuggestionHandlers(
     channel: 'suggestion:defer',
     schema: schemas.suggestion.defer,
     rateLimit: { maxRequests: 50, windowMs: 60000 },
-    handler: async (params, _event, context) => {
-      const service = getSuggestionService(services);
-      if (!service) return SERVICE_UNAVAILABLE_RESPONSE;
+    requires: requiresSuggestionService,
+    handler: async (params, _event, context, service) => {
       return await service.deferSuggestion(
         params.id,
         context.userId || 'system'
@@ -409,9 +402,8 @@ export function registerSuggestionHandlers(
     channel: 'suggestion:bulkApprove',
     schema: schemas.suggestion.bulkApprove,
     rateLimit: { maxRequests: 10, windowMs: 60000 },
-    handler: async (params, _event, context) => {
-      const service = getSuggestionService(services);
-      if (!service) return SERVICE_UNAVAILABLE_RESPONSE;
+    requires: requiresSuggestionService,
+    handler: async (params, _event, context, service) => {
       return await service.bulkApprove(params.ids, context.userId || 'system');
     },
   });
@@ -421,9 +413,8 @@ export function registerSuggestionHandlers(
     channel: 'suggestion:bulkDismiss',
     schema: schemas.suggestion.bulkDismiss,
     rateLimit: { maxRequests: 10, windowMs: 60000 },
-    handler: async (params, _event, context) => {
-      const service = getSuggestionService(services);
-      if (!service) return SERVICE_UNAVAILABLE_RESPONSE;
+    requires: requiresSuggestionService,
+    handler: async (params, _event, context, service) => {
       return await service.bulkDismiss(params.ids, context.userId || 'system');
     },
   });
@@ -433,9 +424,8 @@ export function registerSuggestionHandlers(
     channel: 'suggestion:counts',
     schema: schemas.suggestion.counts,
     rateLimit: { maxRequests: 100, windowMs: 60000 },
-    handler: async () => {
-      const service = getSuggestionService(services);
-      if (!service) return SERVICE_UNAVAILABLE_RESPONSE;
+    requires: requiresSuggestionService,
+    handler: async (_params, _event, _context, service) => {
       return await service.getSuggestionCounts();
     },
   });
@@ -445,9 +435,8 @@ export function registerSuggestionHandlers(
     channel: 'suggestion:auditHistory',
     schema: schemas.suggestion.auditHistory,
     rateLimit: { maxRequests: 50, windowMs: 60000 },
-    handler: async (params) => {
-      const service = getSuggestionService(services);
-      if (!service) return SERVICE_UNAVAILABLE_RESPONSE;
+    requires: requiresSuggestionService,
+    handler: async (params, _event, _context, service) => {
       return await service.getAuditHistory(params.id);
     },
   });
@@ -457,9 +446,8 @@ export function registerSuggestionHandlers(
     channel: 'suggestion:isEmailBlocked',
     schema: schemas.suggestion.isEmailBlocked,
     rateLimit: { maxRequests: 200, windowMs: 60000 },
-    handler: async (params) => {
-      const service = getSuggestionService(services);
-      if (!service) return SERVICE_UNAVAILABLE_RESPONSE;
+    requires: requiresSuggestionService,
+    handler: async (params, _event, _context, service) => {
       const blocked = await service.isEmailBlocked(params.email);
       return { success: true, data: blocked };
     },
@@ -470,9 +458,8 @@ export function registerSuggestionHandlers(
     channel: 'suggestion:blockedEmails',
     schema: schemas.suggestion.blockedEmails,
     rateLimit: { maxRequests: 50, windowMs: 60000 },
-    handler: async () => {
-      const service = getSuggestionService(services);
-      if (!service) return SERVICE_UNAVAILABLE_RESPONSE;
+    requires: requiresSuggestionService,
+    handler: async (_params, _event, _context, service) => {
       const emails = await service.getBlockedEmails();
       return { success: true, data: emails };
     },
@@ -483,9 +470,8 @@ export function registerSuggestionHandlers(
     channel: 'suggestion:unblockEmail',
     schema: schemas.suggestion.unblockEmail,
     rateLimit: { maxRequests: 50, windowMs: 60000 },
-    handler: async (params) => {
-      const service = getSuggestionService(services);
-      if (!service) return SERVICE_UNAVAILABLE_RESPONSE;
+    requires: requiresSuggestionService,
+    handler: async (params, _event, _context, service) => {
       const removed = await service.removeFromBlocklist(params.email);
       return { success: true, data: removed };
     },

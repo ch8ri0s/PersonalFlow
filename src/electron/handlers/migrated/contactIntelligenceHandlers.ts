@@ -3,7 +3,7 @@
  * Contact Intelligence IPC Handlers using Factory Pattern
  * Handles contact-specific AI/ML operations like auto-tagging and enhancement
  */
-import { IPCHandlerFactory } from '../ipcHandlerFactory';
+import { IPCHandlerFactory, allServices } from '../ipcHandlerFactory';
 import type { ContactIntelligenceHandlerServices } from './contact-intelligence-services.types';
 import { schemas } from '../../validation/schemas';
 import { logger } from '../../../utils/logger';
@@ -19,23 +19,27 @@ export function registerContactIntelligenceHandlers(
     schema: schemas.contactIntelligence.autoTag,
     rateLimit: { maxRequests: 20, windowMs: 60000 }, // 20 per minute
 
-    handler: async (params: any) => {
+    requires: {
+      service: () =>
+        allServices({
+          kgIntelligenceService: services.kgIntelligenceService,
+          kgEntityService: services.kgEntityService,
+        }),
+      error: 'Intelligence or Entity service not available',
+    },
+
+    handler: async (
+      params: any,
+      _event,
+      _context,
+      { kgIntelligenceService, kgEntityService }
+    ) => {
       logger.debug('Intelligence: Auto-tagging contact', {
         contact_id: params.contact_id,
       });
 
-      if (!services.kgIntelligenceService || !services.kgEntityService) {
-        return {
-          success: false,
-          error: 'Intelligence or Entity service not available',
-          code: 'SERVICE_UNAVAILABLE' as const,
-        };
-      }
-
       // Get contact entity
-      const contactResult = await services.kgEntityService.getEntity(
-        params.contact_id
-      );
+      const contactResult = await kgEntityService.getEntity(params.contact_id);
 
       if (!contactResult.success || !contactResult.data) {
         return { success: false, error: 'Contact not found' };
@@ -57,11 +61,10 @@ export function registerContactIntelligenceHandlers(
         .join(' ');
 
       // Use intelligence service to extract entities/tags
-      const extractResult =
-        await services.kgIntelligenceService.extractEntities({
-          text,
-          entity_types: ['Tag', 'Skill', 'Industry'],
-        });
+      const extractResult = await kgIntelligenceService.extractEntities({
+        text,
+        entity_types: ['Tag', 'Skill', 'Industry'],
+      });
 
       if (!extractResult.success || !extractResult.data) {
         return { success: false, error: 'Failed to extract tags' };
@@ -90,21 +93,17 @@ export function registerContactIntelligenceHandlers(
     channel: 'contact:enhance',
     schema: schemas.contactIntelligence.enhance,
     rateLimit: { maxRequests: 10, windowMs: 60000 }, // 10 per minute (expensive)
-    handler: async (params: any) => {
+    requires: {
+      service: () => services.kgIntelligenceService,
+      error: 'Intelligence service not available',
+    },
+    handler: async (params: any, _event, _context, kgIntelligenceService) => {
       logger.debug('Intelligence: Enhancing contact', {
         contactId: params.contact?.id,
       });
 
-      if (!services.kgIntelligenceService) {
-        return {
-          success: false,
-          error: 'Intelligence service not available',
-          code: 'SERVICE_UNAVAILABLE' as const,
-        };
-      }
-
       // Map to enrichEntity
-      return await services.kgIntelligenceService.enrichEntity({
+      return await kgIntelligenceService.enrichEntity({
         entity_id: params.contact?.id,
         entity_type: 'Contact',
         enhancement_types: params.enhancement_types || [

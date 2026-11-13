@@ -9,6 +9,7 @@
 const { execSync } = require('child_process');
 const path = require('path');
 const fs = require('fs');
+const { hostPrebuildLabel } = require('./native-prebuild.cjs');
 
 // Native modules required for Electron runtime
 // Note: better-sqlite3 is only used in tests (devDependency), not runtime
@@ -61,7 +62,19 @@ function checkModuleExists(moduleName) {
   return fs.existsSync(modulePath);
 }
 
+function moduleDir(moduleName) {
+  return path.join(__dirname, '..', 'node_modules', moduleName);
+}
+
+// v13+ Node-API prebuild for this platform (prebuilds/<platform>-<arch>.node), or null.
+// The package loader prefers it over build/Release, and it is ABI-independent.
+function prebuiltBinding(moduleName) {
+  return hostPrebuildLabel(moduleDir(moduleName));
+}
+
 function checkModuleBuilt(moduleName) {
+  if (prebuiltBinding(moduleName)) return true;
+
   const buildPath = path.join(__dirname, '..', 'node_modules', moduleName, 'build', 'Release');
   if (!fs.existsSync(buildPath)) return false;
 
@@ -76,6 +89,8 @@ function getFileSha256(filePath) {
 }
 
 function checkModuleABI(moduleName, expectedABI) {
+  if (prebuiltBinding(moduleName)) return { ok: true };
+
   const moduleDir = path.join(__dirname, '..', 'node_modules', moduleName);
   const configPath = path.join(moduleDir, 'build', 'config.gypi');
 
@@ -185,6 +200,8 @@ function main() {
       log(`  ❌ ${module}: Installed but not built for Electron`);
       unbuildModules.push(module);
       hasErrors = true;
+    } else if (prebuiltBinding(module)) {
+      log(`  ✅ ${module}: OK (${prebuiltBinding(module)}, Node-API — loads under Node and Electron)`);
     } else {
       const abiCheck = checkModuleABI(module, expectedABI);
       if (!abiCheck.ok) {
@@ -236,4 +253,4 @@ if (require.main === module) {
   main();
 }
 
-module.exports = { checkModuleExists, checkModuleBuilt, checkModuleABI, getExpectedABI };
+module.exports = { checkModuleExists, checkModuleBuilt, checkModuleABI, getExpectedABI, prebuiltBinding };

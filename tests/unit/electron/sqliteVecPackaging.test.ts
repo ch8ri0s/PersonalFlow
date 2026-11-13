@@ -116,7 +116,8 @@ describe('verify-packaged-win-app.cjs — sqlite-vec', () => {
   const BASE = [
     'PersonalFLOW.exe',
     'resources/app.asar',
-    'resources/app.asar.unpacked/node_modules/better-sqlite3-multiple-ciphers/build/Release/better_sqlite3.node',
+    // v13 layout: the driver's binary is a per-platform prebuild.
+    'resources/app.asar.unpacked/node_modules/better-sqlite3-multiple-ciphers/prebuilds/win32-x64.node',
     'resources/app.asar.unpacked/node_modules/onnxruntime-node/bin/napi-v6/win32/x64/onnxruntime_binding.node',
     'resources/extensions/linkedin/manifest.json',
   ];

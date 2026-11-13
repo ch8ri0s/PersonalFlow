@@ -11,7 +11,7 @@
     "dist-cli/"
   ],
   "engines": {
-    "node": ">=22.13.0"
+    "node": ">=22.14.0"
   },
   "scripts": {
     "prepare": "husky",
@@ -201,7 +201,7 @@
     "rebuild:all": "node scripts/rebuild-native.cjs both",
     "rebuild:force": "rm -rf node_modules/.native-modules-cache.json && node scripts/ensure-native-modules.cjs",
     "native:ensure": "node scripts/ensure-native-modules.cjs",
-    "native:clean": "rm -rf node_modules/*/build node_modules/*/prebuilds node_modules/.native-modules-cache.json .native-cache",
+    "native:clean": "rm -rf node_modules/better-sqlite3/build node_modules/better-sqlite3-multiple-ciphers/build node_modules/.native-modules-cache.json .native-cache",
     "native:test": "node scripts/test-native-modules.cjs",
     "native:test:electron": "electron scripts/test-native-modules.cjs",
     "native:switch:electron": "node scripts/native-cache-manager.cjs switch electron",
@@ -313,7 +313,7 @@
     "ai": "^7.0.5",
     "ai-sdk-ollama": "^4.0.0",
     "bcryptjs": "^3.0.3",
-    "better-sqlite3-multiple-ciphers": "^12.11.1",
+    "better-sqlite3-multiple-ciphers": "^13.0.3",
     "chardet": "^2.1.1",
     "cheerio": "^1.2.0",
     "class-variance-authority": "^0.7.1",
@@ -397,7 +397,7 @@
     "@vitest/browser": "^4.1.11",
     "@vitest/coverage-v8": "^4.1.11",
     "autoprefixer": "^10.4.27",
-    "better-sqlite3": "^12.6.2",
+    "better-sqlite3": "13.0.3",
     "concurrently": "^10.0.3",
     "cross-env": "^10.1.0",
     "depcheck": "^1.4.7",

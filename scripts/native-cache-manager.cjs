@@ -18,8 +18,26 @@ function logError(message, error) {
   }
 }
 
+/**
+ * better-sqlite3(-multiple-ciphers) v13+ ship one prebuilt Node-API binary per
+ * platform that loads under Node and Electron alike, so there is no ABI to
+ * switch. Returns true (and logs one line) when every installed module is one.
+ */
+function nothingToSwitch(cache, target) {
+  const prebuilt = cache.allInstalledPrebuilt();
+  if (!prebuilt) return false;
+  log(
+    `Nothing to switch to ${target}: ${prebuilt.join(', ')} ship(s) prebuilt Node-API binaries ` +
+      `(${cache.prebuiltBinding(prebuilt[0])}) that load under both Node and Electron`
+  );
+  return true;
+}
+
 async function switchEnvironment(target) {
   const cache = new NativeModuleCache();
+  if (nothingToSwitch(cache, target)) {
+    return true;
+  }
 
   // Check if we need to switch at all
   const currentTarget = cache.detectCurrentTarget();
@@ -73,6 +91,9 @@ async function switchEnvironment(target) {
 async function ensureEnvironment(target) {
   // Quick function to ensure we're on the right environment
   const cache = new NativeModuleCache();
+  if (nothingToSwitch(cache, target)) {
+    return true;
+  }
   const currentTarget = cache.detectCurrentTarget();
 
   if (currentTarget !== target) {

@@ -8,7 +8,7 @@
 //     resources/
 //       app.asar
 //       app.asar.unpacked/
-//         node_modules/better-sqlite3-multiple-ciphers/build/Release/better_sqlite3.node
+//         node_modules/better-sqlite3-multiple-ciphers/prebuilds/win32-x64.node
 //         node_modules/onnxruntime-node/bin/napi-v6/win32/x64/onnxruntime_binding.node
 //         node_modules/sqlite-vec-windows-x64/vec0.dll
 //       extensions/linkedin/manifest.json
@@ -80,7 +80,10 @@ const required = [
     hint: 'Main application ASAR',
   },
   {
-    rel: 'resources/app.asar.unpacked/node_modules/better-sqlite3-multiple-ciphers/build/Release/better_sqlite3.node',
+    // v13+ ships Node-API prebuilds; its loader (lib/binding.js) picks
+    // prebuilds/<platform>-<arch>.node. electron-builder.config.cjs keeps only
+    // the target's file, and Windows builds are x64 (as for onnxruntime below).
+    rel: 'resources/app.asar.unpacked/node_modules/better-sqlite3-multiple-ciphers/prebuilds/win32-x64.node',
     hint: 'Encrypted SQLite native module — DB will fail to open without it (silent app launch but no data)',
   },
   {

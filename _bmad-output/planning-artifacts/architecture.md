@@ -480,12 +480,12 @@ Seed distilled 2026-09-02 from `package.json`. The manifest wins if this table d
 | Name                            | Version        |
 | ------------------------------- | -------------- |
 | Electron                        | ^42.0.0        |
-| Node engines                    | >=22.13.0      |
+| Node engines                    | >=22.14.0      |
 | TypeScript                      | ^6.0.2         |
 | React                           | ^19.1.0        |
 | electron-vite                   | ^5.0.0         |
 | Vite                            | ^7.1.7         |
-| better-sqlite3-multiple-ciphers | ^12.11.1       |
+| better-sqlite3-multiple-ciphers | ^13.0.3        |
 | sqlite-vec                      | ^0.1.7-alpha.2 |
 | electron-updater                | ^6.6.2         |
 | Zod                             | ^4.3.6         |

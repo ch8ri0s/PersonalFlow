@@ -4,6 +4,7 @@ const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const { execFileSync } = require('child_process');
+const { hostPrebuildLabel } = require('./native-prebuild.cjs');
 
 /**
  * Validate that a path component is safe (no traversal or shell metacharacters).
@@ -40,6 +41,25 @@ class NativeModuleCache {
     if (!fs.existsSync(this.cacheDir)) {
       fs.mkdirSync(this.cacheDir, { recursive: true });
     }
+  }
+
+  /**
+   * The host prebuild (`prebuilds/<platform>-<arch>.node`) of a module that
+   * ships Node-API binaries (better-sqlite3(-multiple-ciphers) v13+), or null.
+   * Such a module has no per-ABI build to switch, cache or restore: the one
+   * prebuilt file loads under Node and Electron, and its loader prefers it
+   * over build/. Every method below leaves such a module alone.
+   */
+  prebuiltBinding(module) {
+    return hostPrebuildLabel(path.join('node_modules', module));
+  }
+
+  /** Installed modules, or null unless every installed one ships a host prebuild. */
+  allInstalledPrebuilt() {
+    const installed = this.modules.filter((module) => fs.existsSync(path.join('node_modules', module)));
+    return installed.length > 0 && installed.every((module) => this.prebuiltBinding(module))
+      ? installed
+      : null;
   }
 
   getCacheIndex() {
@@ -95,6 +115,8 @@ class NativeModuleCache {
     for (const module of this.modules) {
       const modulePath = path.join('node_modules', module);
       if (!fs.existsSync(modulePath)) continue;
+      // A Node-API prebuild has no target to detect.
+      if (this.prebuiltBinding(module)) continue;
       // Check if module has a build directory (native module was compiled)
       const buildPath = path.join(modulePath, 'build');
       if (!fs.existsSync(buildPath)) continue;
@@ -110,6 +132,11 @@ class NativeModuleCache {
   }
 
   async saveToCache(module, target) {
+    if (this.prebuiltBinding(module)) {
+      console.log(`Skipping cache for ${module} (ships a prebuilt Node-API binary)`);
+      return false;
+    }
+
     const cacheKey = this.getCacheKey(module, target);
     if (!cacheKey) {
       console.log(`Skipping cache for ${module} (not installed)`);
@@ -158,6 +185,12 @@ class NativeModuleCache {
   }
 
   async restoreFromCache(module, target) {
+    // Never extract a cached build/ over a package that ships a prebuild: a
+    // stale tarball from a v12 install must not land next to the v13 binary.
+    if (this.prebuiltBinding(module)) {
+      return false;
+    }
+
     const cacheKey = this.getCacheKey(module, target);
     if (!cacheKey) {
       return false;
@@ -273,6 +306,11 @@ class NativeModuleCache {
       const modulePath = path.join('node_modules', module);
       if (!fs.existsSync(modulePath)) {
         continue; // Module not installed
+      }
+
+      if (this.prebuiltBinding(module)) {
+        console.log(`⏭  Skipping ${module} (ships a prebuilt Node-API binary)`);
+        continue;
       }
 
       // Special case: better-sqlite3 is only needed for tests

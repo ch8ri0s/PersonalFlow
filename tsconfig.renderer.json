@@ -16,6 +16,9 @@
     "baseUrl": ".",
     "ignoreDeprecations": "6.0",
     "paths": {
+      "better-sqlite3-multiple-ciphers": [
+        "./node_modules/better-sqlite3-multiple-ciphers/index.d.ts"
+      ],
       "@/*": ["./src/renderer/*"]
     }
   },

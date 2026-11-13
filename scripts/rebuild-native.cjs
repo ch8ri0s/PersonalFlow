@@ -89,6 +89,15 @@ function checkElectronVersion() {
   }
 }
 
+function getInstalledElectronVersion() {
+  try {
+    const pkgPath = path.join(__dirname, '..', 'node_modules', 'electron', 'package.json');
+    return JSON.parse(fs.readFileSync(pkgPath, 'utf8')).version ?? null;
+  } catch {
+    return null;
+  }
+}
+
 function getInstalledModules() {
   const installedModules = [];
   for (const module of NATIVE_MODULES) {
@@ -296,8 +305,11 @@ function verifyModuleVersions() {
   }
 
   try {
-    // Get Electron's NODE_MODULE_VERSION
-    const electronInfo = execSync(`npx electron --version`, { encoding: 'utf8' }).trim();
+    // Read the installed version from electron's package.json rather than
+    // launching the binary: `electron --version` starts Chromium, which on
+    // Linux CI aborts (SIGTRAP) unless chrome-sandbox is root-owned 4755,
+    // and that throw used to skip every binding check below.
+    const electronInfo = getInstalledElectronVersion() ?? electronVersion;
     log(`Electron version: ${electronInfo} (requires ABI ${electronABI})`);
     log(`Node.js version: ${process.version} (ABI ${process.versions.modules})`);
 

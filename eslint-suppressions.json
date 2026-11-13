@@ -536,6 +536,11 @@
       "count": 5
     }
   },
+  "src/mcp/catalog/registerCatalog.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 7
+    }
+  },
   "src/mcp/consent.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 5
@@ -641,7 +646,7 @@
   },
   "src/mcp/plugins/relationships/tools/removeRelation.ts": {
     "@typescript-eslint/no-explicit-any": {
-      "count": 3
+      "count": 2
     }
   },
   "src/mcp/utils.ts": {

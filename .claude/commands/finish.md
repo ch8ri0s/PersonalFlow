@@ -1,7 +1,7 @@
 ---
-allowed-tools: Bash(git:*), Read, Edit
+allowed-tools: Bash(git:*), Bash(gh pr create:*), Bash(gh pr view:*), Bash(gh pr list:*), Read, Edit
 argument-hint: [--no-delete] [--no-tag]
-description: Complete and merge current Git Flow branch (feature/release/hotfix) with proper cleanup and tagging
+description: Finish current Git Flow branch (feature/release/hotfix) by pushing it and opening a pull request; a human merges
 model: sonnet
 ---
 
@@ -20,27 +20,34 @@ Complete current Git Flow branch: **$ARGUMENTS**
 
 ## Task
 
-Complete the current Git Flow branch by merging it to appropriate target branch(es):
+Complete the current Git Flow branch by pushing it and opening a pull request into the appropriate target branch.
+
+**Both `dev` and `main` are protected on GitHub:** a pull request is required and ten CI checks must pass (Preflight, Quality, Tests, New-code coverage gate, Mutation gate, Integration (related), Build, E2E, E2E Extension, Sprint-status consistency). This command therefore never merges locally and never pushes to `dev` or `main`.
+
+**Stop after the PR is open.** A human merges. Never merge your own PR, never run `gh pr merge` (and never `gh pr merge --admin`), never bypass the required checks.
 
 ### 1. Branch Type Detection
 
-Detect the current branch type and determine merge strategy:
+Detect the current branch type and determine the PR target:
 
 ```bash
 CURRENT_BRANCH=$(git branch --show-current)
 
 if [[ $CURRENT_BRANCH == feature/* ]]; then
   BRANCH_TYPE="feature"
-  MERGE_TO="develop"
+  PR_BASE="dev"
+  BACK_MERGE_TO=""
   CREATE_TAG="no"
 elif [[ $CURRENT_BRANCH == release/* ]]; then
   BRANCH_TYPE="release"
-  MERGE_TO="main develop"
+  PR_BASE="main"
+  BACK_MERGE_TO="dev"
   CREATE_TAG="yes"
   TAG_NAME="${CURRENT_BRANCH#release/}"
 elif [[ $CURRENT_BRANCH == hotfix/* ]]; then
   BRANCH_TYPE="hotfix"
-  MERGE_TO="main develop"
+  PR_BASE="main"
+  BACK_MERGE_TO="dev"
   CREATE_TAG="yes"
   # Increment patch version from current tag
   CURRENT_TAG=$(git describe --tags --abbrev=0 origin/main 2>/dev/null)
@@ -51,20 +58,21 @@ else
 fi
 ```
 
-### 2. Pre-Merge Validation
+### 2. Pre-PR Validation
 
-Before merging, validate these conditions:
+Before opening the PR, validate these conditions:
 
 **Critical Checks:**
 
 - ✅ All changes are committed (no uncommitted files)
 - ✅ All commits are pushed to remote
 - ✅ Tests are passing (run test suite)
-- ✅ No merge conflicts with target branch
+- ✅ No merge conflicts with the PR base (`origin/$PR_BASE`)
 - ✅ Branch is up to date with remote
+- ✅ No open PR already exists for this branch (`gh pr list --head $CURRENT_BRANCH`)
 
 ```
-🔍 Pre-Merge Validation
+🔍 Pre-PR Validation
 
 ✓ Working directory clean
 ✓ All commits pushed to remote
@@ -73,12 +81,13 @@ Before merging, validate these conditions:
   ├─ Integration tests: 12/12 passed
   └─ All tests passed ✓
 
-✓ Checking for merge conflicts with develop...
+✓ Checking for merge conflicts with origin/dev...
   └─ No conflicts detected ✓
 
 ✓ Branch is up to date with remote ✓
+✓ No existing PR for this branch ✓
 
-Ready to merge!
+Ready to open PR!
 ```
 
 ### 3. Feature Branch Finish
@@ -86,57 +95,53 @@ Ready to merge!
 For **feature/** branches:
 
 ```bash
-# Ensure all commits are pushed
-git push
+# Ensure all commits are pushed (sets upstream if missing)
+git push -u origin feature/$NAME
 
-# Switch to develop
-git checkout develop
+# Open the PR into dev
+gh pr create \
+  --base dev \
+  --head feature/$NAME \
+  --title "feat: $NAME" \
+  --body "$(cat <<EOF
+## Summary
 
-# Pull latest changes
-git pull origin develop
+$(git log origin/dev..feature/$NAME --oneline)
 
-# Merge feature branch (no fast-forward)
-git merge --no-ff feature/$NAME -m "Merge feature/$NAME into develop
+## Test plan
 
-$(git log develop..feature/$NAME --oneline)
+- [ ] Required CI checks green
 
-🤖 Generated with Claude Code
-Co-Authored-By: Claude <noreply@anthropic.com>"
+🤖 Generated with [Claude Code](https://claude.com/claude-code)
+EOF
+)"
 
-# Push to remote
-git push origin develop
-
-# Delete local branch (unless --no-delete)
-git branch -d feature/$NAME
-
-# Delete remote branch (unless --no-delete)
-git push origin --delete feature/$NAME
+# STOP HERE. A human reviews and merges once the required checks pass.
 ```
 
 **Success Response:**
 
 ```
-✓ Pushed all commits to remote
-✓ Switched to develop
-✓ Pulled latest changes
-✓ Merged feature/$NAME into develop
-✓ Pushed to origin/develop
-✓ Deleted local branch: feature/$NAME
-✓ Deleted remote branch: origin/feature/$NAME
+✓ Pushed all commits to origin/feature/$NAME
+✓ Opened PR #123: feature/$NAME → dev
 
-🌿 Feature Complete!
+🌿 Feature PR Open
 
-Merged: feature/$NAME
-Target: develop
+Branch: feature/$NAME
+Target: dev
 Commits included: 5
 Files changed: 12
+PR: https://github.com/<owner>/<repo>/pull/123
 
-🎉 Your feature is now in the develop branch!
+⏳ Waiting on:
+- 10 required CI checks
+- Human review and merge (the agent does not merge)
 
-Next steps:
-- Feature will be included in next release
-- Other team members can pull from develop
-- You can start a new feature branch
+After the human merges:
+- The feature lands in dev and ships with the next release
+- Clean up locally (unless --no-delete):
+    git checkout dev && git pull origin dev
+    git branch -d feature/$NAME
 ```
 
 ### 4. Release Branch Finish
@@ -148,75 +153,82 @@ For **release/** branches:
 VERSION="${CURRENT_BRANCH#release/}"
 
 # Ensure all commits are pushed
-git push
+git push -u origin release/$VERSION
 
-# Merge to main first
-git checkout main
-git pull origin main
-git merge --no-ff release/$VERSION -m "Merge release/$VERSION into main
+# Open the release PR into main
+gh pr create \
+  --base main \
+  --head release/$VERSION \
+  --title "Release $VERSION" \
+  --label "release" \
+  --body "$(cat <<EOF
+## Release $VERSION
 
-Release notes:
-$(cat CHANGELOG.md | sed -n "/## \[$VERSION\]/,/## \[/p" | head -n -1)
+$(sed -n "/## \[$VERSION\]/,/## \[/p" CHANGELOG.md | sed '$d')
 
-🤖 Generated with Claude Code
-Co-Authored-By: Claude <noreply@anthropic.com>"
+## After merge
 
-# Create tag on main (unless --no-tag)
-git tag -a $VERSION -m "Release $VERSION
+1. Tag $VERSION on main (unless --no-tag)
+2. Open the back-merge PR: release/$VERSION → dev
 
-$(cat CHANGELOG.md | sed -n "/## \[$VERSION\]/,/## \[/p" | head -n -1)"
+🤖 Generated with [Claude Code](https://claude.com/claude-code)
+EOF
+)"
 
-# Push main with tags
-git push origin main --tags
-
-# Merge back to develop
-git checkout develop
-git pull origin develop
-git merge --no-ff release/$VERSION -m "Merge release/$VERSION back into develop
-
-🤖 Generated with Claude Code
-Co-Authored-By: Claude <noreply@anthropic.com>"
-
-# Push develop
-git push origin develop
-
-# Delete branches (unless --no-delete)
-git branch -d release/$VERSION
-git push origin --delete release/$VERSION
+# STOP HERE. A human reviews and merges once the required checks pass.
 ```
+
+**After the human merges the main PR** (separate follow-up, not part of this run):
+
+```bash
+# 1. Tag the merge commit on main (unless --no-tag)
+git fetch origin main
+git tag -a $VERSION origin/main -m "Release $VERSION
+
+$(sed -n "/## \[$VERSION\]/,/## \[/p" CHANGELOG.md | sed '$d')"
+git push origin $VERSION
+
+# 2. Back-merge to dev as a second PR (dev is protected too)
+gh pr create \
+  --base dev \
+  --head release/$VERSION \
+  --title "chore: back-merge release $VERSION into dev" \
+  --body "Back-merge of release $VERSION (already merged to main).
+
+🤖 Generated with [Claude Code](https://claude.com/claude-code)"
+
+# STOP again. A human merges the back-merge PR.
+
+# 3. Only after BOTH PRs are merged, clean up (unless --no-delete)
+git branch -d release/$VERSION
+```
+
+Keep `release/$VERSION` on the remote until the back-merge PR is merged: it is the head of that second PR. If GitHub auto-deletes head branches on merge, restore it from the PR page or open the back-merge from `main` instead (`--head main`).
 
 **Success Response:**
 
 ```
-✓ Pushed all commits to remote
-✓ Merged release/$VERSION into main
-✓ Created tag: $VERSION
-✓ Pushed main with tags
-✓ Merged release/$VERSION into develop
-✓ Pushed to origin/develop
-✓ Deleted local branch: release/$VERSION
-✓ Deleted remote branch: origin/release/$VERSION
+✓ Pushed all commits to origin/release/$VERSION
+✓ Opened PR #124: release/$VERSION → main
 
-🚀 Release Complete: $VERSION
+🚀 Release PR Open: $VERSION
 
-Merged to: main, develop
-Tag created: $VERSION
+Target: main
 Commits included: 15
 Changes:
   - 5 features
   - 3 bug fixes
   - 2 performance improvements
 
-🎉 Release $VERSION is now in production!
+⏳ Waiting on:
+- 10 required CI checks
+- Human review and merge (the agent does not merge)
 
-Next steps:
-- Deploy to production: [deployment command]
-- Monitor production for issues
-- Announce release to team
-- Update documentation if needed
-
-Tag details:
-  git show $VERSION
+After the human merges:
+1. Tag $VERSION on main and push the tag
+2. Open the back-merge PR: release/$VERSION → dev
+3. After that PR is merged, delete release/$VERSION
+4. Deploy to production: [deployment command]
 ```
 
 ### 5. Hotfix Branch Finish
@@ -229,69 +241,76 @@ CURRENT_VERSION=$(git describe --tags --abbrev=0 origin/main)
 NEW_VERSION="${CURRENT_VERSION%.*}.$((${CURRENT_VERSION##*.} + 1))"
 
 # Ensure all commits are pushed
-git push
+git push -u origin hotfix/$NAME
 
-# Merge to main first
-git checkout main
-git pull origin main
-git merge --no-ff hotfix/$NAME -m "Merge hotfix/$NAME into main
+# Open the hotfix PR into main
+gh pr create \
+  --base main \
+  --head hotfix/$NAME \
+  --title "🔥 HOTFIX $NEW_VERSION: $NAME" \
+  --label "hotfix" \
+  --body "$(cat <<EOF
+## Hotfix $NEW_VERSION
 
 Critical fix for: $NAME
 
-🤖 Generated with Claude Code
-Co-Authored-By: Claude <noreply@anthropic.com>"
+## After merge
 
-# Create tag on main (unless --no-tag)
-git tag -a $NEW_VERSION -m "Hotfix $NEW_VERSION: $NAME
+1. Tag $NEW_VERSION on main (unless --no-tag)
+2. Open the back-merge PR: hotfix/$NAME → dev
+
+🤖 Generated with [Claude Code](https://claude.com/claude-code)
+EOF
+)"
+
+# STOP HERE. A human reviews and merges once the required checks pass.
+```
+
+**After the human merges the main PR** (separate follow-up, not part of this run):
+
+```bash
+# 1. Tag the merge commit on main (unless --no-tag)
+git fetch origin main
+git tag -a $NEW_VERSION origin/main -m "Hotfix $NEW_VERSION: $NAME
 
 Critical production fix"
+git push origin $NEW_VERSION
 
-# Push main with tags
-git push origin main --tags
+# 2. Back-merge to dev as a second PR
+gh pr create \
+  --base dev \
+  --head hotfix/$NAME \
+  --title "chore: back-merge hotfix $NAME into dev" \
+  --body "Back-merge of hotfix $NEW_VERSION (already merged to main).
 
-# Merge back to develop
-git checkout develop
-git pull origin develop
-git merge --no-ff hotfix/$NAME -m "Merge hotfix/$NAME back into develop
+🤖 Generated with [Claude Code](https://claude.com/claude-code)"
 
-🤖 Generated with Claude Code
-Co-Authored-By: Claude <noreply@anthropic.com>"
+# STOP again. A human merges the back-merge PR.
 
-# Push develop
-git push origin develop
-
-# Delete branches (unless --no-delete)
+# 3. Only after BOTH PRs are merged, clean up (unless --no-delete)
 git branch -d hotfix/$NAME
-git push origin --delete hotfix/$NAME
 ```
 
 **Success Response:**
 
 ```
-✓ Pushed all commits to remote
-✓ Merged hotfix/$NAME into main
-✓ Created tag: $NEW_VERSION (patch bump)
-✓ Pushed main with tags
-✓ Merged hotfix/$NAME into develop
-✓ Pushed to origin/develop
-✓ Deleted local branch: hotfix/$NAME
-✓ Deleted remote branch: origin/hotfix/$NAME
+✓ Pushed all commits to origin/hotfix/$NAME
+✓ Opened PR #125: hotfix/$NAME → main
 
-🔥 Hotfix Complete: $NEW_VERSION
+🔥 Hotfix PR Open: $NEW_VERSION
 
-Merged to: main, develop
-Tag created: $NEW_VERSION
+Target: main
 Issue fixed: $NAME
 Previous version: $CURRENT_VERSION
 
-⚠️ CRITICAL: Deploy to production immediately!
+⚠️ CRITICAL: Ask for an expedited review. The 10 required checks still apply.
 
-Next steps:
-1. Deploy $NEW_VERSION to production NOW
-2. Monitor production systems closely
-3. Verify fix is working
-4. Notify team of hotfix deployment
-5. Update incident documentation
+After the human merges:
+1. Tag $NEW_VERSION on main and push the tag
+2. Deploy $NEW_VERSION to production
+3. Open the back-merge PR: hotfix/$NAME → dev
+4. After that PR is merged, delete hotfix/$NAME
+5. Monitor production; notify the team; update incident documentation
 
 Deployment command:
   [your deployment command here]
@@ -317,9 +336,9 @@ Current branch: $CURRENT_BRANCH
 - hotfix/* branches
 
 To finish this branch manually:
-1. Switch to target branch
-2. Merge manually: git merge $CURRENT_BRANCH
-3. Push: git push
+1. Push it: git push -u origin $CURRENT_BRANCH
+2. Open a PR: gh pr create --base dev
+3. Let a human merge it
 ```
 
 **Uncommitted Changes:**
@@ -369,26 +388,32 @@ Fix the failing tests before finishing:
 3. Commit fixes
 4. Try /finish again
 
-Skip tests? (NOT RECOMMENDED) [y/N]
+Skip tests? (NOT RECOMMENDED; the required CI checks will fail anyway) [y/N]
 ```
 
 **Merge Conflicts:**
 
 ```
-❌ Merge conflict detected with develop
+❌ Merge conflict detected with origin/dev
 
 Conflicting files:
   src/config.js
   package.json
 
 Resolution steps:
-1. Fetch latest develop: git fetch origin develop
-2. Try merge locally: git merge origin/develop
+1. Fetch latest dev: git fetch origin dev
+2. Merge it into your branch: git merge origin/dev
 3. Resolve conflicts manually
-4. Commit resolution
+4. Commit resolution and push your branch
 5. Try /finish again
+```
 
-Would you like to see conflict details? [Y/n]
+**PR Already Open:**
+
+```
+ℹ️  A PR already exists for this branch: #123 → dev
+
+Pushing new commits updates it. Nothing else to do; a human merges it.
 ```
 
 **Missing Tag for Release:**
@@ -408,12 +433,12 @@ Continue anyway? [y/N]
 
 ### 7. Arguments
 
-**--no-delete**: Keep branch after merging
+**--no-delete**: Keep the branch after the merge
 
 ```bash
 /finish --no-delete
 
-# Merges but keeps local and remote branches
+# Opens the PR as usual and omits the post-merge branch cleanup step
 ```
 
 **--no-tag**: Skip tag creation (release/hotfix only)
@@ -421,30 +446,28 @@ Continue anyway? [y/N]
 ```bash
 /finish --no-tag
 
-# Merges but doesn't create version tag
+# Opens the PR as usual and omits the post-merge tagging step
 ```
 
 ### 8. Interactive Confirmation
 
-For destructive operations, ask for confirmation:
+Before pushing and opening the PR, show a summary and ask for confirmation:
 
 ```
 🔍 Finish Summary
 
 Branch: release/v1.2.0
 Type: Release
-Will merge to: main, develop
-Will create tag: v1.2.0
-Will delete: Local and remote branches
+Will open PR into: main
+After merge: tag v1.2.0, back-merge PR into dev
+Will delete: Local branch, after both PRs are merged
 
-Actions to perform:
-  1. Merge to main
-  2. Create tag v1.2.0 on main
-  3. Push main with tags
-  4. Merge to develop
-  5. Push develop
-  6. Delete release/v1.2.0 (local)
-  7. Delete origin/release/v1.2.0 (remote)
+Actions to perform now:
+  1. Push release/v1.2.0
+  2. Open PR release/v1.2.0 → main
+
+Actions left to the human:
+  - Review and merge the PR once the 10 required checks pass
 
 Proceed with finish? [Y/n]
 ```
@@ -456,15 +479,11 @@ Proceed with finish? [Y/n]
 ```
 ✅ Feature Finished Checklist
 
-- [x] Merged to develop
-- [x] Remote branch deleted
-- [x] Local branch deleted
-
-What's next:
-- Feature is now in develop
-- Will be included in next release
-- Team can pull from develop
-- You can start new feature
+- [x] Branch pushed
+- [x] PR opened into dev
+- [ ] Required checks green
+- [ ] Merged by a human
+- [ ] Local branch deleted (after merge)
 
 Start new feature:
   /feature <name>
@@ -475,10 +494,13 @@ Start new feature:
 ```
 ✅ Release Finished Checklist
 
-- [x] Merged to main
-- [x] Merged to develop
-- [x] Tag created: v1.2.0
-- [x] Branches deleted
+- [x] Branch pushed
+- [x] PR opened into main
+- [ ] Merged into main by a human
+- [ ] Tag created on main: v1.2.0
+- [ ] Back-merge PR into dev opened
+- [ ] Back-merge PR merged by a human
+- [ ] Branch deleted
 
 Deployment checklist:
 - [ ] Deploy to production
@@ -496,13 +518,16 @@ Deploy command:
 ```
 ✅ Hotfix Finished Checklist
 
-- [x] Merged to main
-- [x] Merged to develop
-- [x] Tag created: v1.2.1
-- [x] Branches deleted
+- [x] Branch pushed
+- [x] PR opened into main
+- [ ] Merged into main by a human
+- [ ] Tag created on main: v1.2.1
+- [ ] Back-merge PR into dev opened
+- [ ] Back-merge PR merged by a human
+- [ ] Branch deleted
 
-🚨 IMMEDIATE ACTIONS REQUIRED:
-- [ ] Deploy to production NOW
+🚨 IMMEDIATE ACTIONS REQUIRED (after the main PR is merged):
+- [ ] Deploy to production
 - [ ] Monitor production systems
 - [ ] Verify fix is working
 - [ ] Notify team
@@ -514,7 +539,7 @@ This was an emergency hotfix - production deployment is CRITICAL!
 ## Environment Variables
 
 - `GIT_FLOW_MAIN_BRANCH`: Main branch (default: "main")
-- `GIT_FLOW_DEVELOP_BRANCH`: Develop branch (default: "develop")
+- `GIT_FLOW_DEVELOP_BRANCH`: Integration branch (default: "dev")
 
 ## Related Commands
 
@@ -531,15 +556,15 @@ This was an emergency hotfix - production deployment is CRITICAL!
 - ✅ Ensure all commits are pushed
 - ✅ Review changes one last time
 - ✅ Update CHANGELOG for releases
-- ✅ Create tags for releases/hotfixes
-- ✅ Merge to all required branches
-- ✅ Clean up branches after merge
+- ✅ Create tags for releases/hotfixes after the main PR is merged
+- ✅ Open the back-merge PR into dev for releases/hotfixes
+- ✅ Clean up branches after the merge
 
 **DON'T:**
 
 - ❌ Finish with failing tests
-- ❌ Skip pushing commits
-- ❌ Forget to merge to develop
-- ❌ Leave branches undeleted
+- ❌ Merge locally or push to dev/main (both are protected)
+- ❌ Merge your own PR, or use `gh pr merge --admin`
+- ❌ Forget the back-merge PR into dev
 - ❌ Skip tags for releases
-- ❌ Force push after merge
+- ❌ Force push after the PR is open for review

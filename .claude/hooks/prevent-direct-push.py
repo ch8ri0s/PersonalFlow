@@ -15,6 +15,16 @@ SHELL_SEPARATORS = {"&&", "||", ";", "|", "&", "\n", "(", ")"}
 # git global options that consume the following token as their value.
 GIT_OPTS_WITH_VALUE = {"-C", "-c", "--git-dir", "--work-tree", "--namespace"}
 
+# Commands that run another command; the real command follows them.
+WRAPPERS = {"env", "command", "builtin", "exec", "time", "nohup", "sudo", "nice", "xargs"}
+
+# Shells whose -c argument is itself a command line to inspect.
+SHELLS = {"sh", "bash", "zsh", "dash", "ksh"}
+
+# `git -c <key>=...` settings that can turn another subcommand into a push or
+# change what a bare push sends. The guard cannot resolve these, so it asks.
+SUSPECT_CONFIG = re.compile(r"^(alias\.|remote\.[^.=]+\.push|push\.)", re.IGNORECASE)
+
 # git push options that consume the following token as their value.
 PUSH_OPTS_WITH_VALUE = {"--repo", "--receive-pack", "--exec", "-o", "--push-option"}
 
@@ -28,12 +38,16 @@ tool_name = input_data.get("tool_name", "")
 tool_input = input_data.get("tool_input", {})
 command = tool_input.get("command", "")
 
-# Only validate git push commands
-if tool_name != "Bash" or not re.search(r"\bgit\b.*\bpush\b", command, re.DOTALL):
+# Only inspect Bash commands that mention git at all. A configured alias can
+# push without the word "push" appearing, so the filter cannot be narrower.
+if tool_name != "Bash" or not isinstance(command, str) or not re.search(r"\bgit\b", command):
     sys.exit(0)
 
 
 def tokenize(cmd):
+    # shlex treats a newline as plain whitespace, which would glue two commands
+    # into one; make it an explicit separator first.
+    cmd = cmd.replace("\r", "").replace("\n", " ; ")
     try:
         lexer = shlex.shlex(cmd, posix=True, punctuation_chars=";&|()")
         lexer.whitespace_split = True
@@ -56,20 +70,73 @@ def split_commands(tokens):
         yield current
 
 
-def push_args(words):
-    """Return the arguments after `push` if this simple command is `git ... push`."""
-    i = 0
-    # Skip leading env assignments (FOO=bar git push ...)
-    while i < len(words) and re.match(r"^[A-Za-z_][A-Za-z0-9_]*=", words[i]):
+ASSIGNMENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
+
+
+def base(word):
+    return word.rsplit("/", 1)[-1]
+
+
+def alias_expansion(name, cwd):
+    """Return the words a configured git alias expands to, or None."""
+    try:
+        value = subprocess.check_output(
+            ["git", "config", "--get", f"alias.{name}"],
+            stderr=subprocess.DEVNULL, text=True, cwd=cwd, timeout=2,
+        ).strip()
+    except Exception:
+        return None
+    if not value or value.startswith("!"):
+        return None
+    try:
+        return shlex.split(value)
+    except ValueError:
+        return None
+
+
+def find_pushes(command_line, cwd, depth=0):
+    """Yield ("push", args) for each `git push`, or ("suspect", why) when a
+    command could push in a way this guard cannot resolve."""
+    if depth > 3:
+        return
+    for words in split_commands(tokenize(command_line)):
+        i = 0
+        # Skip env assignments and wrapper commands (env FOO=1 nohup git push ...)
+        while i < len(words) and (
+            ASSIGNMENT.match(words[i])
+            or base(words[i]) in WRAPPERS
+            or (i > 0 and base(words[i - 1]) in WRAPPERS and words[i].startswith("-"))
+        ):
+            i += 1
+        if i >= len(words):
+            continue
+        head = base(words[i])
+        if head in SHELLS or head == "eval":
+            # sh -c '<command line>' / eval '<command line>': inspect the payload.
+            rest = words[i + 1:]
+            if head == "eval":
+                payloads = [" ".join(rest)] if rest else []
+            else:
+                payloads = [rest[k + 1] for k, w in enumerate(rest[:-1])
+                            if w.startswith("-") and not w.startswith("--") and "c" in w]
+            for payload in payloads:
+                yield from find_pushes(payload, cwd, depth + 1)
+            continue
+        if head != "git":
+            continue
         i += 1
-    if i >= len(words) or words[i].rsplit("/", 1)[-1] != "git":
-        return None
-    i += 1
-    while i < len(words) and words[i].startswith("-"):
-        i += 2 if words[i] in GIT_OPTS_WITH_VALUE else 1
-    if i >= len(words) or words[i] != "push":
-        return None
-    return words[i + 1:]
+        while i < len(words) and words[i].startswith("-"):
+            if words[i] == "-c" and i + 1 < len(words) and SUSPECT_CONFIG.match(words[i + 1]):
+                yield ("suspect", f"git -c {words[i + 1].split('=', 1)[0]}")
+            i += 2 if words[i] in GIT_OPTS_WITH_VALUE else 1
+        if i >= len(words):
+            continue
+        if words[i] == "push":
+            yield ("push", words[i + 1:])
+            continue
+        expansion = alias_expansion(words[i], cwd)
+        if expansion and expansion[0] == "push":
+            yield ("push", expansion[1:] + words[i + 1:])
 
 
 def normalize_ref(ref):
@@ -131,26 +198,33 @@ def analyze_push(args, current_branch):
 
 
 # Get current branch (in the session's working directory when provided)
+session_cwd = input_data.get("cwd") or None
 try:
     current_branch = subprocess.check_output(
         ["git", "branch", "--show-current"],
         stderr=subprocess.DEVNULL,
         text=True,
-        cwd=input_data.get("cwd") or None,
+        cwd=session_cwd,
+        timeout=2,
     ).strip()
 except Exception:
     current_branch = ""
 
 protected_targets = set()
 is_force_push = False
-for words in split_commands(tokenize(command)):
-    args = push_args(words)
-    if args is None:
-        continue
-    targets, force = analyze_push(args, current_branch)
-    if targets:
-        protected_targets |= targets
-        is_force_push = is_force_push or force
+suspects = []
+try:
+    for kind, payload in find_pushes(command, session_cwd):
+        if kind == "suspect":
+            suspects.append(payload)
+            continue
+        targets, force = analyze_push(payload, current_branch)
+        if targets:
+            protected_targets |= targets
+            is_force_push = is_force_push or force
+except Exception:
+    # Fail open: a parser bug must never block every Bash call.
+    sys.exit(0)
 
 # Block any push (including force push) to main/dev
 if protected_targets:
@@ -209,6 +283,23 @@ Current branch: {current_branch}
         }
     }
     print(json.dumps(output))
+    sys.exit(0)
+
+if suspects:
+    # Not provably a push to a protected branch, but the config override can
+    # hide one. Hand the decision to the human instead of guessing.
+    print(json.dumps({
+        "hookSpecificOutput": {
+            "hookEventName": "PreToolUse",
+            "permissionDecision": "ask",
+            "permissionDecisionReason": (
+                "This git command overrides alias or push configuration ("
+                + ", ".join(sorted(set(suspects)))
+                + "), so the push guard cannot tell where it pushes. "
+                "main and dev must only change through a pull request."
+            ),
+        }
+    }))
     sys.exit(0)
 
 # Allow the command

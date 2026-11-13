@@ -101,11 +101,6 @@
       "count": 1
     }
   },
-  "src/mcp/server.ts": {
-    "@typescript-eslint/prefer-optional-chain": {
-      "count": 1
-    }
-  },
   "src/plugins/apple-contacts/agent/AppleContactsSyncAgent.ts": {
     "@typescript-eslint/prefer-readonly": {
       "count": 6
@@ -210,61 +205,6 @@
   "src/renderer/src/components/CompanyInsightsPanel/hooks/useNetworkAnalysis.ts": {
     "unicorn/prefer-string-replace-all": {
       "count": 1
-    }
-  },
-  "src/renderer/src/components/ContactEnhancement/RelationshipDiscovery.types.ts": {
-    "@typescript-eslint/no-redundant-type-constituents": {
-      "count": 5
-    }
-  },
-  "src/renderer/src/components/ContactEnhancement/components/FieldDiffRow.tsx": {
-    "unicorn/prefer-string-replace-all": {
-      "count": 1
-    }
-  },
-  "src/renderer/src/components/ContactEnhancement/components/LinkedInSearchTab.tsx": {
-    "complexity": {
-      "count": 1
-    }
-  },
-  "src/renderer/src/components/ContactEnhancement/components/PortalSuggestedTab.tsx": {
-    "unicorn/prefer-string-replace-all": {
-      "count": 1
-    }
-  },
-  "src/renderer/src/components/ContactEnhancement/components/RelationshipItem.tsx": {
-    "unicorn/prefer-string-replace-all": {
-      "count": 1
-    }
-  },
-  "src/renderer/src/components/ContactEnhancement/components/SidebarContent.tsx": {
-    "complexity": {
-      "count": 1
-    }
-  },
-  "src/renderer/src/components/ContactEnhancement/components/SuggestedUpdatesTab.tsx": {
-    "unicorn/prefer-string-replace-all": {
-      "count": 1
-    }
-  },
-  "src/renderer/src/components/ContactEnhancement/components/SuggestionHeader.tsx": {
-    "unicorn/prefer-string-replace-all": {
-      "count": 2
-    }
-  },
-  "src/renderer/src/components/ContactEnhancement/hooks/useLinkedInSearch.ts": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/renderer/src/components/ContactEnhancement/hooks/usePortalDarkMode.ts": {
-    "@typescript-eslint/prefer-optional-chain": {
-      "count": 1
-    }
-  },
-  "src/renderer/src/components/ContactEnhancement/index.ts": {
-    "@typescript-eslint/no-redundant-type-constituents": {
-      "count": 5
     }
   },
   "src/renderer/src/components/ContactEnrichment/EnrichmentHistoryPanel.tsx": {

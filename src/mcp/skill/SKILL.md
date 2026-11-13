@@ -37,7 +37,9 @@ definition of missing data; do not invent your own.
 
 ## Access levels
 
-Every tool has a class, shown in the Access column below:
+Every tool has a class, shown in the Access column below. The user decides
+what assistants may do in **PersonalFLOW → Settings → Integrations → AI Agent
+Access → What assistants may do**:
 
 | Class | Covers |
 |---|---|
@@ -48,9 +50,15 @@ Every tool has a class, shown in the Access column below:
 **Every tool is listed, whether or not its access is on.** A tool whose access
 is off answers with a `TOOL_OFF` error when you call it. Do not report a broken
 server and do not look for a workaround — say plainly that the access is off,
-and offer to make the change in the PersonalFLOW app instead. The master switch
-(`mcp_enabled`) is off by default, so a connection existing at all means the
-user opted in deliberately.
+and offer either to turn it on under Settings → Integrations → AI Agent Access
+→ What assistants may do, or to make the change in the PersonalFLOW app
+instead. The master switch (`mcp_enabled`) is off by default, so a connection
+existing at all means the user opted in deliberately.
+
+**`MCP_DISABLED` means the user turned agent access off.** Every tool re-checks
+the master switch on each call, so a tool that worked a moment ago can return an
+error whose JSON carries `"code": "MCP_DISABLED"`. Stop calling tools, tell the
+user agent access is off, and do not retry until they turn it back on.
 
 **Ending a relationship (`remove-relation`) is off by default.** Besides
 `write` access it needs a separate permission, so it answers `TOOL_OFF` until

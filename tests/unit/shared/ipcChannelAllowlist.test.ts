@@ -8,8 +8,33 @@ import {
   isIpcInvokeChannelAllowed,
   OUTLOOK_OAUTH_COMPLETED_EVENT,
 } from '../../../src/shared/ipcChannelAllowlist';
+import {
+  isLinkedInTabForwardedKey,
+  LINKEDIN_TAB_FORWARDED_KEYS,
+  LINKEDIN_TAB_KEY_FORWARDED_EVENT,
+} from '../../../src/shared/linkedinTabKeyForwarding';
+import { LINKEDIN_TAB_KEY_FORWARDED_CHANNEL } from '../../../src/renderer/src/ipc/operations/linkedinTabOperations';
 
 describe('ipcChannelAllowlist', () => {
+  it('allows the LinkedIn key-forwarded event, one name in main and renderer (Story 87.12)', () => {
+    expect(LINKEDIN_TAB_KEY_FORWARDED_EVENT).toBe('linkedin-tab:key-forwarded');
+    expect(LINKEDIN_TAB_KEY_FORWARDED_CHANNEL).toBe(
+      LINKEDIN_TAB_KEY_FORWARDED_EVENT
+    );
+    expect(isIpcEventChannelAllowed(LINKEDIN_TAB_KEY_FORWARDED_CHANNEL)).toBe(
+      true
+    );
+    expect(isIpcInvokeChannelAllowed('kg:linkedin-tab:focus')).toBe(true);
+    expect([...LINKEDIN_TAB_FORWARDED_KEYS]).toEqual([
+      'escape',
+      'cmd-k',
+      'cmd-shift-a',
+    ]);
+    expect(isLinkedInTabForwardedKey('cmd-k')).toBe(true);
+    expect(isLinkedInTabForwardedKey('cmd-b')).toBe(false);
+    expect(isLinkedInTabForwardedKey(42)).toBe(false);
+  });
+
   it('allows invoke by prefix and exact name', () => {
     expect(isIpcInvokeChannelAllowed('kg:entity:get')).toBe(true);
     expect(isIpcInvokeChannelAllowed('duplicate:find-all')).toBe(true);

@@ -180,6 +180,20 @@ describe('UpdateNotification', () => {
       const container = screen.getByTestId('update-notification');
       expect(container.className).toContain('custom-class');
     });
+
+    it('offsets its right edge by the LinkedIn column inset (Story 87.5)', () => {
+      render(<UpdateNotification />);
+
+      act(() => {
+        triggerEvent('update-available', { version: '1.1.0' });
+      });
+
+      const container = screen.getByTestId('update-notification');
+      expect(container.className).toContain(
+        'right-[calc(var(--linkedin-column-inset,0px)+1rem)]'
+      );
+      expect(container.className).toContain('top-4');
+    });
   });
 
   describe('Download Functionality', () => {

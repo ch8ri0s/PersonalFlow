@@ -3,6 +3,7 @@ import { BaseService } from '../../BaseService';
 import type { ServiceResult } from '../../../utils/ServiceResultBuilder';
 import type { IDatabaseAccess } from '../../../types/IDatabaseAccess';
 import { safeExecute } from '../../../utils/modernErrorHandling';
+import { batchCheckRelationExists } from './helpers/batchCheckRelationExists';
 import { v4 as uuidv4 } from 'uuid';
 
 // Import types from RelationshipService.types
@@ -598,40 +599,6 @@ export class RelationshipHelperService extends BaseService {
   private async batchCheckRelationExists(
     checks: Array<{ from: string; to: string; type: string }>
   ): Promise<Set<string>> {
-    if (checks.length === 0) return new Set();
-
-    const existingSet = new Set<string>();
-
-    // Chunk into groups of 300 to avoid SQLite parameter limit (999 / 3 params)
-    const chunkSize = 300;
-
-    for (let i = 0; i < checks.length; i += chunkSize) {
-      const chunk = checks.slice(i, i + chunkSize);
-
-      // Build UNION ALL query for batch checking
-      const queries = chunk
-        .map(
-          () => `
-        SELECT from_entity_id, to_entity_id, relation_type
-        FROM relations
-        WHERE from_entity_id = ? AND to_entity_id = ? AND relation_type = ?
-          AND is_current = 1 AND deleted_at IS NULL
-      `
-        )
-        .join(' UNION ALL ');
-
-      const params = chunk.flatMap((c) => [c.from, c.to, c.type]);
-      // Canonical IDatabaseAccess primitive — no raw better-sqlite3 handle.
-      const rows = await this.db!.all(queries, params);
-
-      // Add to set
-      for (const row of rows) {
-        existingSet.add(
-          `${row.from_entity_id}:${row.to_entity_id}:${row.relation_type}`
-        );
-      }
-    }
-
-    return existingSet;
+    return batchCheckRelationExists(this.db as IDatabaseAccess, checks);
   }
 }

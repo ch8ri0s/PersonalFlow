@@ -33,13 +33,25 @@ export interface ToastConfig {
   };
   containerStyle: {
     top: number;
-    right: number;
+    /**
+     * Story 87.5: a CSS length — the usual 20px plus the LinkedIn column
+     * inset, so toasts never sit over the column's native profile view.
+     */
+    right: string;
     pointerEvents: 'none';
   };
   containerClassName: string;
   reverseOrder: boolean;
   gutter: number;
 }
+
+/**
+ * The toaster's right offset: 20px from the LinkedIn column's left edge while
+ * it is open (`--linkedin-column-inset`, Story 87.5), from the window's right
+ * edge otherwise (the inset is `0px` or unset).
+ */
+export const TOAST_CONTAINER_RIGHT =
+  'calc(var(--linkedin-column-inset, 0px) + 20px)';
 
 /**
  * Get toast configuration based on theme
@@ -86,7 +98,7 @@ export function getToastConfig(isDarkMode: boolean): ToastConfig {
     // Container configuration
     containerStyle: {
       top: 20,
-      right: 20,
+      right: TOAST_CONTAINER_RIGHT,
       pointerEvents: 'none' as const,
     },
     containerClassName: 'toast-container [&>div]:pointer-events-auto',

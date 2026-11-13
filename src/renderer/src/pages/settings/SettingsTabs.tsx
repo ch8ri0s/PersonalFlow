@@ -34,6 +34,7 @@ import type {
   IntegrationActions,
 } from '../../components/settings/types';
 import type { Settings } from '../../hooks/app/useSettings';
+import type { PrivacyNavigationTarget } from './useSettingsNavigateListener';
 
 interface SettingsTabsProps {
   activeTab: string;
@@ -46,6 +47,8 @@ interface SettingsTabsProps {
   setShowPromptModal: (show: boolean) => void;
   integrationServices: IntegrationService[];
   integrationActions: IntegrationActions;
+  /** Section/entry requested by a deep link (Story 69.9). */
+  privacyTarget?: PrivacyNavigationTarget | null;
 }
 
 export const SettingsTabs: React.FC<SettingsTabsProps> = ({
@@ -59,6 +62,7 @@ export const SettingsTabs: React.FC<SettingsTabsProps> = ({
   setShowPromptModal,
   integrationServices,
   integrationActions,
+  privacyTarget = null,
 }) => {
   const { tSettings } = useTranslation();
 
@@ -136,7 +140,11 @@ export const SettingsTabs: React.FC<SettingsTabsProps> = ({
         </TabsContent>
 
         <TabsContent value="privacy" data-testid="page-settings-privacy-panel">
-          <PrivacySettingsPanel />
+          <PrivacySettingsPanel
+            openSectionRequest={privacyTarget?.section}
+            highlightedAuditEntryId={privacyTarget?.entryId}
+            requestId={privacyTarget?.requestId}
+          />
         </TabsContent>
 
         <TabsContent

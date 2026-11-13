@@ -11,15 +11,12 @@ export function registerProvenanceHandlers(
     channel: 'kg:provenance:getByEntity',
     schema: z.object({ entity_id: z.string().uuid() }),
     rateLimit: { maxRequests: 60, windowMs: 60000 },
-    handler: async (params) => {
-      if (!services.kgProvenanceService) {
-        return {
-          success: false,
-          error: 'Provenance service not available',
-          code: 'SERVICE_UNAVAILABLE' as const,
-        };
-      }
-      return await services.kgProvenanceService.getByEntity(params.entity_id);
+    requires: {
+      service: () => services.kgProvenanceService,
+      error: 'Provenance service not available',
+    },
+    handler: async (params, _event, _context, kgProvenanceService) => {
+      return await kgProvenanceService.getByEntity(params.entity_id);
     },
   });
 }

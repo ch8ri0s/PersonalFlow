@@ -1,6 +1,6 @@
 # Story 54.3: Resync-First Hardening + Photos
 
-Status: ready-for-dev
+Status: review
 
 <!-- Note: Validation is optional. Run validate-create-story for quality check before dev-story. -->
 
@@ -166,10 +166,32 @@ NO file under `src/services/kg/sync/` modified (ADR-E2).
 
 ### Agent Model Used
 
-(populate when implementing)
+Claude Opus 5.5 (bmad-build dispatch, 2026-10-31). Implemented from `spec-54-3-resync-first-hardening-and-photos.md`, which corrects this story to the 54.2 design (one `sync_cursors` cursor per account source, `isFullResync()` instead of a resync sentinel, no `OutlookDeltaTokenStore` / `OutlookLocalStore`). Where this story and the spec differ, the spec governs.
 
 ### Debug Log References
 
 ### Completion Notes List
 
+- Resync-first: unchanged engine (`git diff --stat origin/dev -- src/services/kg/sync` empty). The connector reports `resyncReason()` (`token-expired` / `folder-removed`); the runner records it under the `lastResync*` plugin settings.
+- Empty-listing guard (owner decision 2): a full pass that lists zero contacts while the source holds live records throws `OutlookEmptyListingError` before the engine writes anything; the run fails with `code: OUTLOOK_EMPTY_LISTING` and the card says nothing was changed.
+- Nested folders (owner decision 6): `childFolders` discovery every run; a known folder missing from the tree re-walks the account.
+- Photos (owner decisions 3–5): background, serialized, at most 50 per run, after the result; stored fill-only as a ≤96 px JPEG data URI on the source record; `avatar_url` / `photo_change_key` never reach change detection.
+- Health readout: `outlook:getSyncHealth` (read-only) in the Outlook detail dialog and the Diagnostics connector list, en + fr.
+- Manifest discloses contact photos (en + fr). Detail-page survivorship deferred (deferred-work.md).
+
 ### File List
+
+- src/plugins/core/types.ts, src/plugins/core/index.ts
+- src/plugins/outlook/services/graph/OutlookGraphClient.ts, OutlookPhotoFetcher.ts (new)
+- src/plugins/outlook/sync/OutlookSyncConnector.ts, OutlookSyncRunner.ts, outlookSyncHealth.ts (new)
+- src/plugins/outlook/handlers/outlookHandlers.ts, src/plugins/outlook/index.ts
+- src/repositories/ContactSourceRecordRepository.ts
+- src/services/kg/integrations/contactSync/SourceRecordLocalStore.ts, createContactSyncAccess.ts
+- src/services/kg/workflows/survivorship/SurvivorshipService.ts
+- src/services/kg/privacy/IntegrationManifest.ts
+- src/electron/initialization/contactSyncWiring.ts, contactPhotoEncoder.ts (new)
+- src/renderer/src/components/settings/panels/OutlookSyncSection.tsx, OutlookSyncHealthBlock.tsx (new), hooks/useOutlookSync.ts, diagnostics/ConnectorSyncHealthList.tsx
+- src/renderer/src/ipc/operations/outlookOperations.ts, src/renderer/src/ipc/clients.ts
+- src/renderer/src/i18n/locales/en.json, fr.json
+- tests (new): tests/integration/outlook-resync.integration.test.ts, tests/unit/plugins/outlook/OutlookPhotoFetcher.test.ts, tests/unit/plugins/outlook/sync/OutlookSyncConnector.resync.test.ts, tests/unit/plugins/outlook/sync/OutlookSyncRunner.hardening.test.ts, tests/unit/services/kg/integrations/contactSync/createContactSyncAccess.photos.test.ts, tests/unit/electron/initialization/contactPhotoEncoder.test.ts
+- tests (updated): FakeGraphMailbox (photo + childFolders routes), OutlookGraphClient, OutlookSyncConnector, OutlookSyncRunner, outlookHandlers, OutlookPlugin.lifecycle, outlookContactMapper, IntegrationManifest, SourceRecordLocalStore, ContactSourceRecordRepository, SurvivorshipService, contactSyncWiring, securityConfig, DiagnosticsPanel, OutlookSyncSection tests; IPC contract snapshot

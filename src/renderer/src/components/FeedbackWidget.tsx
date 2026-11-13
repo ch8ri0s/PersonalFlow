@@ -36,7 +36,9 @@ const FeedbackWidget: React.FC<FeedbackWidgetProps> = ({
 
   return (
     <div
-      className={`fixed bottom-6 right-6 z-50 ${className}`}
+      // Story 87.5: right-6 measured from the LinkedIn column's left edge
+      // while it is open (`--linkedin-column-inset`, 0px otherwise).
+      className={`fixed bottom-6 right-[calc(var(--linkedin-column-inset,0px)+1.5rem)] z-50 ${className}`}
       data-testid={dataTestId || 'feedback-widget'}
     >
       {/* Expanded state - shows feedback options */}

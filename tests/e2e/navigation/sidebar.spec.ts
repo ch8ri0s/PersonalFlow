@@ -48,17 +48,29 @@ test.describe('Sidebar Navigation @regression @navigation', () => {
     const url = mainWindow.url();
     expect(url).toContain('#/contacts');
 
-    // Active nav links get the action-primary background class
-    // (NavComponents.tsx isActive branch: `bg-[var(--action-primary)]`) and,
-    // since Story 86.4, `aria-current="page"`. Assert the class directly on
-    // the active link and its absence on an inactive one.
+    // The active item is marked by `aria-current="page"` from
+    // `activeNavRoute` (Story 86.4, AD-112); its colours are shell tokens
+    // (Story 87.3), so assert the semantic state, not a class.
     const activeLink = sidebar.getNavLink('contacts');
-    await expect(activeLink).toHaveClass(/bg-\[var\(--action-primary\)\]/);
+    await expect(activeLink).toHaveAttribute('aria-current', 'page');
 
     const inactiveLink = sidebar.getNavLink('companies');
-    await expect(inactiveLink).not.toHaveClass(
-      /bg-\[var\(--action-primary\)\]/
-    );
+    await expect(inactiveLink).not.toHaveAttribute('aria-current', 'page');
+  });
+
+  test('should be 64px on the rail with 40×36 rows, and 264px pinned (Story 87.3)', async () => {
+    await sidebar.unpin();
+    const railBox = await sidebar.root.boundingBox();
+    expect(railBox?.width).toBe(64);
+    const rowBox = await sidebar.getNavLink('contacts').boundingBox();
+    expect(rowBox?.width).toBe(40);
+    expect(rowBox?.height).toBe(36);
+
+    await sidebar.pin();
+    const pinnedBox = await sidebar.root.boundingBox();
+    expect(pinnedBox?.width).toBe(264);
+
+    await sidebar.unpin();
   });
 
   test('should navigate to each route via sidebar links', async ({

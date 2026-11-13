@@ -191,6 +191,137 @@
   /* Border tokens */
   --border-default: var(--border);
   --border-subtle: rgba(9, 44, 76, 0.08);
+
+  /* Shell tokens (AD-114, DESIGN › Colors › Palette derivation Rule A) — default light */
+  --shell-sidebar-bg: var(--sidebar);
+  --shell-topbar-bg: var(--sidebar);
+  --shell-content-bg: var(--background);
+  --shell-sidebar-border: var(--sidebar-border);
+  --shell-nav-fg: var(--sidebar-foreground);
+  --shell-nav-fg-muted: var(--muted-foreground);
+  --shell-nav-hover-bg: #F0EBE8;
+  --shell-nav-active-bg: #F0E6DE;
+  --shell-nav-active-bar: #C56F13;
+  --shell-accent-orange: #F2994A;
+  --shell-accent-orange-deep: #E07740;
+  --shell-accent-orange-fg: #092C4C;
+  --shell-badge-bg: var(--destructive);
+  --shell-badge-fg: #FFFFFF;
+  --shell-badge-dot: #D4183D;
+  --shell-status-progress: #2563EB;
+  --shell-status-track: #E4E9EE;
+  --shell-offline-fg: #92400E;
+  --shell-offline-bg: #FFFBEB;
+  --shell-focus-ring: var(--ring);
+  --shell-tooltip-bg: var(--foreground);
+  --shell-tooltip-fg: #FFFFFF;
+  --shell-toggle-track: #E4E9EE;
+  --shell-toggle-thumb: #FBFBFF;
+  --shell-pill-bg: #FBFBFF;
+  --shell-pill-border: #D7DCE4;
+  --shell-overlay-shadow: #000000;
+  --shell-brand-mark-from: #F2994A;
+  --shell-brand-mark-to: #E07740;
+  /* DESIGN › Elevation: the hover-expanded flyout only (Story 87.6). Pure
+     black at low alpha; palette-invariant, so only light and dark. */
+  --shell-flyout-shadow: 1px 0 3px rgba(0, 0, 0, 0.04), 4px 0 16px rgba(0, 0, 0, 0.04);
+
+  /* Shell geometry, radius and type (AD-114, DESIGN › Layout & Spacing,
+     Shapes, Typography). Palette- and mode-invariant, so defined once here.
+     The shell radius scale is separate from the app's --radius* scale. */
+  --shell-inset: 6px;
+  --shell-gap: 6px;
+  --shell-topbar-height: 52px;
+  --shell-traffic-light-clearance: 80px;
+  --shell-rail-width: 64px;
+  --shell-flyout-width: 200px;
+  --shell-pinned-width: 264px;
+  --shell-edge-hotzone: 6px;
+  --shell-rail-padding-x: 12px;
+  --shell-rail-item: 40px;
+  --shell-nav-item-height: 36px;
+  --shell-nav-item-gap: 2px;
+  --shell-nav-item-padding-x: 10px;
+  --shell-nav-icon-gap: 10px;
+  --shell-section-gap: 12px;
+  --shell-icon-size: 16px;
+  --shell-tooltip-offset: 10px;
+  --shell-badge-min-width: 18px;
+  --shell-badge-height: 16px;
+  --shell-badge-flyout-height: 20px;
+  --shell-badge-dot-size: 7px;
+  --shell-status-bar-height: 4px;
+  --shell-status-row-height: 28px;
+  --shell-offline-row-height: 28px;
+  --shell-topbar-icon: 32px;
+  --shell-pin-size: 26px;
+  --shell-pill-height: 36px;
+  --shell-pill-max-width: 420px;
+  /* Top bar (Story 87.9, DESIGN › topbar / skip-link): the 16px edge (Menu
+     button off macOS, right padding), the 8px centre-cluster gap, the 4px
+     right-cluster gap, the skip link's 8px offset */
+  --shell-topbar-edge: 16px;
+  --shell-topbar-cluster-gap: 8px;
+  --shell-topbar-actions-gap: 4px;
+  --shell-skip-link-offset: 8px;
+  --shell-active-bar-width: 2px;
+  --shell-active-bar-inset-y: 7px;
+  --shell-linkedin-column-width: 380px;
+  --shell-linkedin-column-width-compact: 350px;
+  --shell-header-icon-only-threshold: 760px;
+
+  --shell-radius-sm: 6px;
+  --shell-radius-md: 8px;
+  --shell-radius-lg: 10px;
+  --shell-radius-xl: 16px;
+  --shell-radius-full: 9999px;
+
+  /* Type: sizes in rem against the 14px root (1rem = 14px); floor 10px. */
+  --shell-font-family: 'Rethink Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --shell-text-nav-label-size: 1rem;
+  --shell-text-nav-label-weight: 500;
+  --shell-text-nav-label-line-height: 1.25;
+  --shell-text-nav-label-active-size: 1rem;
+  --shell-text-nav-label-active-weight: 700;
+  --shell-text-nav-label-active-line-height: 1.25;
+  --shell-text-nav-section-size: calc(10rem / 14);
+  --shell-text-nav-section-weight: 600;
+  --shell-text-nav-section-line-height: 1.2;
+  --shell-text-nav-section-letter-spacing: 0.08em;
+  --shell-text-tooltip-size: calc(12rem / 14);
+  --shell-text-tooltip-weight: 500;
+  --shell-text-tooltip-line-height: 1.3;
+  --shell-text-tooltip-kbd-size: calc(11rem / 14);
+  --shell-text-tooltip-kbd-weight: 500;
+  --shell-text-tooltip-kbd-line-height: 1;
+  --shell-text-badge-size: calc(10rem / 14);
+  --shell-text-badge-weight: 600;
+  --shell-text-badge-line-height: 1;
+  --shell-text-badge-flyout-size: calc(12rem / 14);
+  --shell-text-badge-flyout-weight: 600;
+  --shell-text-badge-flyout-line-height: 1;
+  --shell-text-status-row-size: calc(12rem / 14);
+  --shell-text-status-row-weight: 500;
+  --shell-text-status-row-line-height: 1.3;
+  --shell-text-status-row-strong-size: calc(12rem / 14);
+  --shell-text-status-row-strong-weight: 600;
+  --shell-text-status-row-strong-line-height: 1.3;
+  --shell-text-brand-wordmark-size: calc(15rem / 14);
+  --shell-text-brand-wordmark-weight: 800;
+  --shell-text-brand-wordmark-line-height: 1;
+  --shell-text-brand-wordmark-letter-spacing: 0.1em;
+  --shell-text-brand-wordmark-prefix-size: calc(11rem / 14);
+  --shell-text-brand-wordmark-prefix-weight: 400;
+  --shell-text-brand-wordmark-prefix-line-height: 1;
+  --shell-text-toggle-label-size: calc(12rem / 14);
+  --shell-text-toggle-label-weight: 500;
+  --shell-text-toggle-label-line-height: 1;
+  --shell-text-toggle-label-on-size: calc(12rem / 14);
+  --shell-text-toggle-label-on-weight: 600;
+  --shell-text-toggle-label-on-line-height: 1;
+  --shell-text-pill-text-size: 1rem;
+  --shell-text-pill-text-weight: 400;
+  --shell-text-pill-text-line-height: 1.25;
 }
 
 .dark {
@@ -280,12 +411,45 @@
   --hover-bg-dark: var(--hover-bg);
   --selected-bg: var(--accent);
   --selected-bg-dark: var(--accent);
+
+  /* Shell tokens (AD-114, DESIGN › Colors › Palette derivation Rule A) — default dark */
+  --shell-sidebar-bg: var(--sidebar);
+  --shell-topbar-bg: var(--sidebar);
+  --shell-content-bg: var(--background);
+  --shell-sidebar-border: var(--sidebar-border);
+  --shell-nav-fg: var(--sidebar-foreground);
+  --shell-nav-fg-muted: var(--muted-foreground);
+  --shell-nav-hover-bg: #1E1C1D;
+  --shell-nav-active-bg: #352A22;
+  --shell-nav-active-bar: #F2994A;
+  --shell-accent-orange: #F2994A;
+  --shell-accent-orange-deep: #E07740;
+  --shell-accent-orange-fg: #092C4C;
+  --shell-badge-bg: var(--destructive);
+  --shell-badge-fg: #FFFFFF;
+  --shell-badge-dot: #F87171;
+  --shell-status-progress: #60A5FA;
+  --shell-status-track: #122338;
+  --shell-offline-fg: #FBBF24;
+  --shell-offline-bg: #301D15;
+  --shell-focus-ring: var(--ring);
+  --shell-tooltip-bg: var(--foreground);
+  --shell-tooltip-fg: #092C4C;
+  --shell-toggle-track: #17304A;
+  --shell-toggle-thumb: #1E3D59;
+  --shell-pill-bg: #0C1928;
+  --shell-pill-border: #092C4C;
+  --shell-overlay-shadow: #000000;
+  --shell-brand-mark-from: #F2994A;
+  --shell-brand-mark-to: #E07740;
+  --shell-flyout-shadow: 1px 0 4px rgba(0, 0, 0, 0.3), 6px 0 20px rgba(0, 0, 0, 0.25);
 }
 
 /* ========================================
    Color Palettes
    Each palette overrides the short CSS variables.
-   "navy" is the default (no data-palette needed).
+   "default" has no [data-palette] block: the theme code removes the
+   attribute, so :root / .dark above ARE the default palette.
    ======================================== */
 
 /* Navy palette - Original Navy + Orange brand identity */
@@ -328,6 +492,37 @@
   --chart-4: #B6C9CF;
   --chart-5: #10b981;
   --hover-bg: rgba(30, 61, 89, 0.08);
+
+  /* Shell tokens (AD-114, DESIGN › Colors › Palette derivation Rule A) — navy light */
+  --shell-sidebar-bg: var(--sidebar);
+  --shell-topbar-bg: var(--sidebar);
+  --shell-content-bg: var(--background);
+  --shell-sidebar-border: var(--sidebar-border);
+  --shell-nav-fg: var(--sidebar-foreground);
+  --shell-nav-fg-muted: var(--muted-foreground);
+  --shell-nav-hover-bg: #E8E3DF;
+  --shell-nav-active-bg: #E9DFD2;
+  --shell-nav-active-bar: #B96D00;
+  --shell-accent-orange: #F2994A;
+  --shell-accent-orange-deep: #E07740;
+  --shell-accent-orange-fg: #092C4C;
+  --shell-badge-bg: var(--destructive);
+  --shell-badge-fg: #FFFFFF;
+  --shell-badge-dot: #D4183D;
+  --shell-status-progress: #2563EB;
+  --shell-status-track: #E4E9EE;
+  --shell-offline-fg: #92400E;
+  --shell-offline-bg: #FFFBEB;
+  --shell-focus-ring: var(--ring);
+  --shell-tooltip-bg: var(--foreground);
+  --shell-tooltip-fg: var(--background);
+  --shell-toggle-track: #E4E9EE;
+  --shell-toggle-thumb: #FBFBFF;
+  --shell-pill-bg: #FBFBFF;
+  --shell-pill-border: #D7DCE4;
+  --shell-overlay-shadow: #000000;
+  --shell-brand-mark-from: #FA9819;
+  --shell-brand-mark-to: #D98100;
 }
 
 [data-palette="navy"].dark,
@@ -370,6 +565,37 @@
   --chart-4: #B6C9CF;
   --chart-5: #6ee7b7;
   --hover-bg: rgba(127, 160, 187, 0.1);
+
+  /* Shell tokens (AD-114, DESIGN › Colors › Palette derivation Rule A) — navy dark */
+  --shell-sidebar-bg: var(--sidebar);
+  --shell-topbar-bg: var(--sidebar);
+  --shell-content-bg: var(--background);
+  --shell-sidebar-border: var(--sidebar-border);
+  --shell-nav-fg: var(--sidebar-foreground);
+  --shell-nav-fg-muted: var(--muted-foreground);
+  --shell-nav-hover-bg: #27282B;
+  --shell-nav-active-bg: #3C3328;
+  --shell-nav-active-bar: #E88A0F;
+  --shell-accent-orange: #F2994A;
+  --shell-accent-orange-deep: #E07740;
+  --shell-accent-orange-fg: #092C4C;
+  --shell-badge-bg: var(--destructive);
+  --shell-badge-fg: #FFFFFF;
+  --shell-badge-dot: #EA3732;
+  --shell-status-progress: #60A5FA;
+  --shell-status-track: #122338;
+  --shell-offline-fg: #FBBF24;
+  --shell-offline-bg: #301D15;
+  --shell-focus-ring: var(--ring);
+  --shell-tooltip-bg: var(--foreground);
+  --shell-tooltip-fg: var(--background);
+  --shell-toggle-track: #17304A;
+  --shell-toggle-thumb: #1E3D59;
+  --shell-pill-bg: #0C1928;
+  --shell-pill-border: #092C4C;
+  --shell-overlay-shadow: #000000;
+  --shell-brand-mark-from: #E88A0F;
+  --shell-brand-mark-to: #C77403;
 }
 
 /* Ocean palette - Cerulean + Teal */
@@ -393,7 +619,9 @@
   --border: rgba(0, 120, 168, 0.15);
   --input: transparent;
   --input-background: #F0F8FB;
-  --ring: #3EBDC6;
+  /* Raised from #3EBDC6 (2.09:1 on the ocean sidebar) to clear the 3:1
+     focus floor app-wide: 3.02:1 on #F0F8FB, 3.22:1 on #FEFEFE (Story 87.1). */
+  --ring: #009EA7;
   --action-primary: #288086;
   --action-primary-foreground: #ffffff;
   --action-secondary: #D4F0F2;
@@ -412,6 +640,37 @@
   --chart-4: #005F85;
   --chart-5: #10b981;
   --hover-bg: rgba(0, 120, 168, 0.08);
+
+  /* Shell tokens (AD-114, DESIGN › Colors › Palette derivation Rule A) — ocean light */
+  --shell-sidebar-bg: var(--sidebar);
+  --shell-topbar-bg: var(--sidebar);
+  --shell-content-bg: var(--background);
+  --shell-sidebar-border: var(--sidebar-border);
+  --shell-nav-fg: var(--sidebar-foreground);
+  --shell-nav-fg-muted: var(--muted-foreground);
+  --shell-nav-hover-bg: #E0EEF2;
+  --shell-nav-active-bg: #D4E7EB;
+  --shell-nav-active-bar: #288086;
+  --shell-accent-orange: #F2994A;
+  --shell-accent-orange-deep: #E07740;
+  --shell-accent-orange-fg: #092C4C;
+  --shell-badge-bg: var(--destructive);
+  --shell-badge-fg: #FFFFFF;
+  --shell-badge-dot: #D4183D;
+  --shell-status-progress: #2563EB;
+  --shell-status-track: #E4E9EE;
+  --shell-offline-fg: #92400E;
+  --shell-offline-bg: #FFFBEB;
+  --shell-focus-ring: var(--ring);
+  --shell-tooltip-bg: var(--foreground);
+  --shell-tooltip-fg: var(--background);
+  --shell-toggle-track: #E4E9EE;
+  --shell-toggle-thumb: #FBFBFF;
+  --shell-pill-bg: #FBFBFF;
+  --shell-pill-border: #D7DCE4;
+  --shell-overlay-shadow: #000000;
+  --shell-brand-mark-from: #288086;
+  --shell-brand-mark-to: #03686E;
 }
 
 [data-palette="ocean"].dark,
@@ -454,6 +713,37 @@
   --chart-4: #A8EAD5;
   --chart-5: #6ee7b7;
   --hover-bg: rgba(90, 200, 208, 0.1);
+
+  /* Shell tokens (AD-114, DESIGN › Colors › Palette derivation Rule A) — ocean dark */
+  --shell-sidebar-bg: var(--sidebar);
+  --shell-topbar-bg: var(--sidebar);
+  --shell-content-bg: var(--background);
+  --shell-sidebar-border: var(--sidebar-border);
+  --shell-nav-fg: var(--sidebar-foreground);
+  --shell-nav-fg-muted: var(--muted-foreground);
+  --shell-nav-hover-bg: #0D343F;
+  --shell-nav-active-bg: #13434E;
+  --shell-nav-active-bar: #3EBDC6;
+  --shell-accent-orange: #F2994A;
+  --shell-accent-orange-deep: #E07740;
+  --shell-accent-orange-fg: #092C4C;
+  --shell-badge-bg: var(--destructive);
+  --shell-badge-fg: #FFFFFF;
+  --shell-badge-dot: #F6453E;
+  --shell-status-progress: #60A5FA;
+  --shell-status-track: #122338;
+  --shell-offline-fg: #FBBF24;
+  --shell-offline-bg: #301D15;
+  --shell-focus-ring: var(--ring);
+  --shell-tooltip-bg: var(--foreground);
+  --shell-tooltip-fg: var(--background);
+  --shell-toggle-track: #17304A;
+  --shell-toggle-thumb: #1E3D59;
+  --shell-pill-bg: #0C1928;
+  --shell-pill-border: #092C4C;
+  --shell-overlay-shadow: #000000;
+  --shell-brand-mark-from: #3EBDC6;
+  --shell-brand-mark-to: #11A3AC;
 }
 
 /* Slate palette - Neutral + Indigo */
@@ -496,6 +786,37 @@
   --chart-4: #818CF8;
   --chart-5: #10b981;
   --hover-bg: rgba(51, 65, 85, 0.08);
+
+  /* Shell tokens (AD-114, DESIGN › Colors › Palette derivation Rule A) — slate light */
+  --shell-sidebar-bg: var(--sidebar);
+  --shell-topbar-bg: var(--sidebar);
+  --shell-content-bg: var(--background);
+  --shell-sidebar-border: var(--sidebar-border);
+  --shell-nav-fg: var(--sidebar-foreground);
+  --shell-nav-fg-muted: var(--muted-foreground);
+  --shell-nav-hover-bg: #E5E9F8;
+  --shell-nav-active-bg: #DCE0F8;
+  --shell-nav-active-bar: #5E61F1;
+  --shell-accent-orange: #F2994A;
+  --shell-accent-orange-deep: #E07740;
+  --shell-accent-orange-fg: #092C4C;
+  --shell-badge-bg: var(--destructive);
+  --shell-badge-fg: #FFFFFF;
+  --shell-badge-dot: #D4183D;
+  --shell-status-progress: #2563EB;
+  --shell-status-track: #E4E9EE;
+  --shell-offline-fg: #92400E;
+  --shell-offline-bg: #FFFBEB;
+  --shell-focus-ring: var(--ring);
+  --shell-tooltip-bg: var(--foreground);
+  --shell-tooltip-fg: var(--background);
+  --shell-toggle-track: #E4E9EE;
+  --shell-toggle-thumb: #FBFBFF;
+  --shell-pill-bg: #FBFBFF;
+  --shell-pill-border: #D7DCE4;
+  --shell-overlay-shadow: #000000;
+  --shell-brand-mark-from: #5E61F1;
+  --shell-brand-mark-to: #4A46D5;
 }
 
 [data-palette="slate"].dark,
@@ -538,6 +859,37 @@
   --chart-4: #A5B4FC;
   --chart-5: #6ee7b7;
   --hover-bg: rgba(148, 163, 184, 0.1);
+
+  /* Shell tokens (AD-114, DESIGN › Colors › Palette derivation Rule A) — slate dark */
+  --shell-sidebar-bg: var(--sidebar);
+  --shell-topbar-bg: var(--sidebar);
+  --shell-content-bg: var(--background);
+  --shell-sidebar-border: var(--sidebar-border);
+  --shell-nav-fg: var(--sidebar-foreground);
+  --shell-nav-fg-muted: var(--muted-foreground);
+  --shell-nav-hover-bg: #28334E;
+  --shell-nav-active-bg: #323D61;
+  --shell-nav-active-bar: #818CF8;
+  --shell-accent-orange: #F2994A;
+  --shell-accent-orange-deep: #E07740;
+  --shell-accent-orange-fg: #092C4C;
+  --shell-badge-bg: var(--destructive);
+  --shell-badge-fg: #FFFFFF;
+  --shell-badge-dot: #F8463F;
+  --shell-status-progress: #60A5FA;
+  --shell-status-track: #122338;
+  --shell-offline-fg: #FBBF24;
+  --shell-offline-bg: #301D15;
+  --shell-focus-ring: var(--ring);
+  --shell-tooltip-bg: var(--foreground);
+  --shell-tooltip-fg: var(--background);
+  --shell-toggle-track: #17304A;
+  --shell-toggle-thumb: #1E3D59;
+  --shell-pill-bg: #0C1928;
+  --shell-pill-border: #092C4C;
+  --shell-overlay-shadow: #000000;
+  --shell-brand-mark-from: #818CF8;
+  --shell-brand-mark-to: #6A73DC;
 }
 
 /* Display Density - Comfortable (default) */
@@ -654,6 +1006,134 @@
   --color-info-600: var(--color-info-600);
   --color-info-700: var(--color-info-700);
   --font-family-serif: 'Hedvig Letters Serif', Georgia, serif;
+
+  /* Shell (AD-114): components consume --shell-* only through these utilities */
+  --color-shell-sidebar-bg: var(--shell-sidebar-bg);
+  --color-shell-topbar-bg: var(--shell-topbar-bg);
+  --color-shell-content-bg: var(--shell-content-bg);
+  --color-shell-sidebar-border: var(--shell-sidebar-border);
+  --color-shell-nav-fg: var(--shell-nav-fg);
+  --color-shell-nav-fg-muted: var(--shell-nav-fg-muted);
+  --color-shell-nav-hover-bg: var(--shell-nav-hover-bg);
+  --color-shell-nav-active-bg: var(--shell-nav-active-bg);
+  --color-shell-nav-active-bar: var(--shell-nav-active-bar);
+  --color-shell-accent-orange: var(--shell-accent-orange);
+  --color-shell-accent-orange-deep: var(--shell-accent-orange-deep);
+  --color-shell-accent-orange-fg: var(--shell-accent-orange-fg);
+  --color-shell-badge-bg: var(--shell-badge-bg);
+  --color-shell-badge-fg: var(--shell-badge-fg);
+  --color-shell-badge-dot: var(--shell-badge-dot);
+  --color-shell-status-progress: var(--shell-status-progress);
+  --color-shell-status-track: var(--shell-status-track);
+  --color-shell-offline-fg: var(--shell-offline-fg);
+  --color-shell-offline-bg: var(--shell-offline-bg);
+  --color-shell-focus-ring: var(--shell-focus-ring);
+  --color-shell-tooltip-bg: var(--shell-tooltip-bg);
+  --color-shell-tooltip-fg: var(--shell-tooltip-fg);
+  --color-shell-toggle-track: var(--shell-toggle-track);
+  --color-shell-toggle-thumb: var(--shell-toggle-thumb);
+  --color-shell-pill-bg: var(--shell-pill-bg);
+  --color-shell-pill-border: var(--shell-pill-border);
+  --color-shell-overlay-shadow: var(--shell-overlay-shadow);
+  --color-shell-brand-mark-from: var(--shell-brand-mark-from);
+  --color-shell-brand-mark-to: var(--shell-brand-mark-to);
+  /* Brand-mark glow: the palette's from-stop at 35% alpha */
+  --shadow-shell-brand-glow: 0 2px 8px color-mix(in srgb, var(--shell-brand-mark-from) 35%, transparent);
+  --shadow-shell-flyout: var(--shell-flyout-shadow);
+  --shadow-shell-brand-glow-sm: 0 1px 6px color-mix(in srgb, var(--shell-brand-mark-from) 35%, transparent);
+  --radius-shell-sm: var(--shell-radius-sm);
+  --radius-shell-md: var(--shell-radius-md);
+  --radius-shell-lg: var(--shell-radius-lg);
+  --radius-shell-xl: var(--shell-radius-xl);
+  --radius-shell-full: var(--shell-radius-full);
+  /* Shell geometry (AD-114: no shell component hardcodes a width) — `w-shell-rail-width`, `h-shell-nav-item-height`, … */
+  --spacing-shell-rail-width: var(--shell-rail-width);
+  --spacing-shell-pinned-width: var(--shell-pinned-width);
+  --spacing-shell-edge-hotzone: var(--shell-edge-hotzone);
+  --spacing-shell-rail-padding-x: var(--shell-rail-padding-x);
+  --spacing-shell-rail-item: var(--shell-rail-item);
+  --spacing-shell-nav-item-height: var(--shell-nav-item-height);
+  --spacing-shell-nav-item-gap: var(--shell-nav-item-gap);
+  --spacing-shell-nav-item-padding-x: var(--shell-nav-item-padding-x);
+  --spacing-shell-nav-icon-gap: var(--shell-nav-icon-gap);
+  --spacing-shell-section-gap: var(--shell-section-gap);
+  --spacing-shell-icon-size: var(--shell-icon-size);
+  --spacing-shell-badge-min-width: var(--shell-badge-min-width);
+  --spacing-shell-badge-flyout-height: var(--shell-badge-flyout-height);
+  --spacing-shell-badge-dot-size: var(--shell-badge-dot-size);
+  --spacing-shell-active-bar-width: var(--shell-active-bar-width);
+  --spacing-shell-active-bar-inset-y: var(--shell-active-bar-inset-y);
+  --spacing-shell-linkedin-column-width: var(--shell-linkedin-column-width);
+  --spacing-shell-linkedin-column-width-compact: var(--shell-linkedin-column-width-compact);
+  --font-shell: var(--shell-font-family);
+  --text-shell-nav-label: var(--shell-text-nav-label-size);
+  --text-shell-nav-label--line-height: var(--shell-text-nav-label-line-height);
+  --text-shell-nav-label--font-weight: var(--shell-text-nav-label-weight);
+  --text-shell-nav-label-active: var(--shell-text-nav-label-active-size);
+  --text-shell-nav-label-active--line-height: var(--shell-text-nav-label-active-line-height);
+  --text-shell-nav-label-active--font-weight: var(--shell-text-nav-label-active-weight);
+  --text-shell-nav-section: var(--shell-text-nav-section-size);
+  --text-shell-nav-section--line-height: var(--shell-text-nav-section-line-height);
+  --text-shell-nav-section--font-weight: var(--shell-text-nav-section-weight);
+  --text-shell-nav-section--letter-spacing: var(--shell-text-nav-section-letter-spacing);
+  --text-shell-tooltip: var(--shell-text-tooltip-size);
+  --text-shell-tooltip--line-height: var(--shell-text-tooltip-line-height);
+  --text-shell-tooltip--font-weight: var(--shell-text-tooltip-weight);
+  --text-shell-tooltip-kbd: var(--shell-text-tooltip-kbd-size);
+  --text-shell-tooltip-kbd--line-height: var(--shell-text-tooltip-kbd-line-height);
+  --text-shell-tooltip-kbd--font-weight: var(--shell-text-tooltip-kbd-weight);
+  --text-shell-badge: var(--shell-text-badge-size);
+  --text-shell-badge--line-height: var(--shell-text-badge-line-height);
+  --text-shell-badge--font-weight: var(--shell-text-badge-weight);
+  --text-shell-badge-flyout: var(--shell-text-badge-flyout-size);
+  --text-shell-badge-flyout--line-height: var(--shell-text-badge-flyout-line-height);
+  --text-shell-badge-flyout--font-weight: var(--shell-text-badge-flyout-weight);
+  --text-shell-status-row: var(--shell-text-status-row-size);
+  --text-shell-status-row--line-height: var(--shell-text-status-row-line-height);
+  --text-shell-status-row--font-weight: var(--shell-text-status-row-weight);
+  --text-shell-status-row-strong: var(--shell-text-status-row-strong-size);
+  --text-shell-status-row-strong--line-height: var(--shell-text-status-row-strong-line-height);
+  --text-shell-status-row-strong--font-weight: var(--shell-text-status-row-strong-weight);
+  --text-shell-brand-wordmark: var(--shell-text-brand-wordmark-size);
+  --text-shell-brand-wordmark--line-height: var(--shell-text-brand-wordmark-line-height);
+  --text-shell-brand-wordmark--font-weight: var(--shell-text-brand-wordmark-weight);
+  --text-shell-brand-wordmark--letter-spacing: var(--shell-text-brand-wordmark-letter-spacing);
+  --text-shell-brand-wordmark-prefix: var(--shell-text-brand-wordmark-prefix-size);
+  --text-shell-brand-wordmark-prefix--line-height: var(--shell-text-brand-wordmark-prefix-line-height);
+  --text-shell-brand-wordmark-prefix--font-weight: var(--shell-text-brand-wordmark-prefix-weight);
+  --text-shell-toggle-label: var(--shell-text-toggle-label-size);
+  --text-shell-toggle-label--line-height: var(--shell-text-toggle-label-line-height);
+  --text-shell-toggle-label--font-weight: var(--shell-text-toggle-label-weight);
+  --text-shell-toggle-label-on: var(--shell-text-toggle-label-on-size);
+  --text-shell-toggle-label-on--line-height: var(--shell-text-toggle-label-on-line-height);
+  --text-shell-toggle-label-on--font-weight: var(--shell-text-toggle-label-on-weight);
+  --text-shell-pill-text: var(--shell-text-pill-text-size);
+  --text-shell-pill-text--line-height: var(--shell-text-pill-text-line-height);
+  --text-shell-pill-text--font-weight: var(--shell-text-pill-text-weight);
+  /* Shell control sizes (Story 87.8): `size-shell-topbar-icon` (32px), `size-shell-pin` (26px) */
+  --spacing-shell-topbar-icon: var(--shell-topbar-icon);
+  --spacing-shell-pin: var(--shell-pin-size);
+  --spacing-shell-tooltip-offset: var(--shell-tooltip-offset);
+  /* Top bar geometry (Story 87.9): `h-shell-topbar-height`, `h-shell-pill-height`, `max-w-shell-pill-max-width`, `left-shell-traffic-light-clearance`, `ml-shell-topbar-edge`, `gap-shell-topbar-cluster-gap`, … */
+  --spacing-shell-topbar-height: var(--shell-topbar-height);
+  --spacing-shell-pill-height: var(--shell-pill-height);
+  --spacing-shell-pill-max-width: var(--shell-pill-max-width);
+  --spacing-shell-traffic-light-clearance: var(--shell-traffic-light-clearance);
+  --spacing-shell-topbar-edge: var(--shell-topbar-edge);
+  --spacing-shell-topbar-cluster-gap: var(--shell-topbar-cluster-gap);
+  --spacing-shell-topbar-actions-gap: var(--shell-topbar-actions-gap);
+  --spacing-shell-skip-link-offset: var(--shell-skip-link-offset);
+  /* Shell tooltip fade-in (DESIGN › tooltip): 120ms opacity only, no scale; it closes at once so a closing tooltip never holds the next Esc */
+  --animate-shell-tooltip-in: shell-tooltip-in 120ms ease-out;
+
+  @keyframes shell-tooltip-in {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
+  }
 }
 
 /* Blue Action Utilities */

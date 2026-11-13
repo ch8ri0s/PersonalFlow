@@ -38,6 +38,10 @@ import {
   shutdownHandlers,
 } from '../electron/handlers/registerHandlers';
 import {
+  startTaskReminders,
+  stopTaskReminders,
+} from '../electron/taskReminders';
+import {
   startMacosExtensionBridge,
   stopMacosExtensionBridge,
 } from '../electron/main/macosExtensionBridge';
@@ -366,6 +370,14 @@ async function registerServiceHandlers(window: BrowserWindow): Promise<void> {
   // where renderer calls kg:settings:getAll before handler exists)
   notifyRendererServicesReady(window);
 
+  // M9 — task reminders: arm the desktop reminder scheduler now that the
+  // task handlers can serve (and notify) it. Non-fatal.
+  startTaskReminders(services as any).catch((error) => {
+    logger.warn('Task reminders failed to start', {
+      error: error instanceof Error ? error.message : String(error),
+    });
+  });
+
   logger.info('Main window and services initialization complete');
 
   // Silent update check after handlers are ready (AC1: silent check on startup)
@@ -673,11 +685,12 @@ app.on('window-all-closed', () => {
 });
 
 /**
- * Perform cleanup before the app exits
+ * Story 70.1 — runs first in `before-quit`, with no await before it: Electron
+ * does not wait for that handler, so the descriptor (with its key) and the
+ * socket are removed synchronously. Then sessions are notified `shutdown` and
+ * closed without holding up the other shutdown steps.
  */
-app.on('before-quit', async (_event) => {
-  // Story 70.1 — synchronous, before any await: Electron does not wait for
-  // this handler, so the descriptor (with its key) and the socket go first.
+function stopAgentLedgerOnQuit(): void {
   try {
     discardAgentLedgerFilesSync();
   } catch (error) {
@@ -685,13 +698,18 @@ app.on('before-quit', async (_event) => {
       error: error instanceof Error ? error.message : String(error),
     });
   }
-  // Notifies sessions `shutdown` and closes them, without holding up the
-  // other shutdown steps.
   void stopAgentLedger().catch((error: unknown) => {
     logger.error('Error stopping agent ledger', {
       error: error instanceof Error ? error.message : String(error),
     });
   });
+}
+
+/**
+ * Perform cleanup before the app exits
+ */
+app.on('before-quit', async (_event) => {
+  stopAgentLedgerOnQuit();
   logger.info('Application shutting down...');
   try {
     stopOAuthCallbackServer();
@@ -704,6 +722,13 @@ app.on('before-quit', async (_event) => {
     await stopMacosExtensionBridge();
   } catch (error) {
     logger.error('Error stopping macOS extension bridge', {
+      error: error instanceof Error ? error.message : String(error),
+    });
+  }
+  try {
+    stopTaskReminders();
+  } catch (error) {
+    logger.error('Error stopping task reminders', {
       error: error instanceof Error ? error.message : String(error),
     });
   }

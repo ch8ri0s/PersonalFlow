@@ -144,6 +144,14 @@ export function installAuditLogging(
   };
 }
 
+function isErrorResult(result: unknown): boolean {
+  return (
+    typeof result === 'object' &&
+    result !== null &&
+    (result as { isError?: unknown }).isError === true
+  );
+}
+
 async function recordInvocation(
   auditLog: AuditLogSink,
   invocation: {
@@ -154,11 +162,14 @@ async function recordInvocation(
     failed: boolean;
   }
 ): Promise<void> {
-  const { name, toolClass, args, result, failed } = invocation;
+  const { name, toolClass, args, result } = invocation;
+  // A refusal (`isError: true`, e.g. TOOL_OFF, MCP_DISABLED or a consent
+  // denial) returned nothing to the agent, so it is recorded like a throw.
+  const failed = invocation.failed || isErrorResult(result);
   const outcome = failed ? 'failed' : 'succeeded';
-  // A typed refusal (e.g. TOOL_OFF) is a result, not a throw: record its code
-  // so the entry does not read as a plain success.
-  const error_code = failed ? null : readAgentErrorCode(result);
+  // A typed refusal is a result, not a throw: record its code so the entry
+  // says why the call was refused. A throw leaves no result, so no code.
+  const error_code = readAgentErrorCode(result);
   const errorSuffix = error_code ? ' (' + error_code + ')' : '';
 
   await writeEntry(auditLog, name, {

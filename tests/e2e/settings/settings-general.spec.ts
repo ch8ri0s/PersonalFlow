@@ -3,7 +3,7 @@
  * Verifies the general settings panel content and behavior.
  */
 import { test, expect } from '../fixtures/fresh-electron-app.fixture';
-import { SettingsPage } from '../pages';
+import { SettingsPage, SidebarPage } from '../pages';
 
 test.describe('Settings General @regression @settings', () => {
   let settingsPage: SettingsPage;
@@ -63,5 +63,58 @@ test.describe('Settings General @regression @settings', () => {
       'aria-checked',
       initialChecked ?? 'true'
     );
+  });
+
+  // Story 87.11: the switch is bound to the nav rail slice; with it off a
+  // pointer resting on the rail never expands it.
+  test('turning off "Expand sidebar on hover" stops the rail expanding on rest', async ({
+    mainWindow,
+  }) => {
+    const sidebar = new SidebarPage(mainWindow);
+    const toggle = mainWindow.locator(
+      '[data-testid="general-settings-panel-expand-on-hover-switch"]'
+    );
+    /** Rest the pointer on the middle of the rail, measured now. */
+    const restOnRail = async () => {
+      const rail = await sidebar.root.boundingBox();
+      expect(rail).not.toBeNull();
+      await mainWindow.mouse.move(
+        rail!.x + rail!.width / 2,
+        rail!.y + rail!.height / 2
+      );
+    };
+
+    await expect(toggle).toBeVisible();
+    await expect(toggle).toHaveAttribute('aria-checked', 'true');
+    await sidebar.unpin();
+
+    await toggle.click();
+    await expect(toggle).toHaveAttribute('aria-checked', 'false');
+    expect(
+      await mainWindow.evaluate(() =>
+        localStorage.getItem('personalflow:sidebarExpandOnHover')
+      )
+    ).toBe('false');
+
+    // A rest well past the 150ms enter delay leaves the rail at its width.
+    await restOnRail();
+    await mainWindow.waitForTimeout(500);
+    await expect(sidebar.root).toHaveAttribute('data-state', 'rail');
+    await sidebar.waitForWidth('rail');
+
+    // The pin still works with the setting off.
+    await sidebar.pin();
+    await sidebar.unpin();
+
+    // Turning it back on restores hover-expand on a freshly measured rail.
+    await sidebar.movePointerAway();
+    await toggle.click();
+    await expect(toggle).toHaveAttribute('aria-checked', 'true');
+    await restOnRail();
+    await expect(sidebar.root).toHaveAttribute('data-state', 'hover-expanded');
+    await sidebar.waitForWidth('hover-expanded');
+    await sidebar.movePointerAway();
+    await expect(sidebar.root).toHaveAttribute('data-state', 'rail');
+    await sidebar.waitForWidth('rail');
   });
 });

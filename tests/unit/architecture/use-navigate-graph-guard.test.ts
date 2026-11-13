@@ -101,6 +101,12 @@ const surfaceProbe = (toHooks: string, toLayout: string) =>
 /** An existing file per Graph-only directory, with its paths to hooks/, layout/. */
 const GRAPH_ONLY_PROBES = [
   {
+    // The Graph rail content (Story 87.10): store actions only, no router.
+    filePath: 'src/renderer/src/graph-mode/GraphRail.tsx',
+    toHooks: '../hooks',
+    toLayout: '../layout/railRegistry',
+  },
+  {
     filePath: 'src/renderer/src/graph-mode/overlays/NodeDetailOverlay.tsx',
     toHooks: '../../hooks',
     toLayout: '../../layout/AppShell',
@@ -121,14 +127,19 @@ const GRAPH_ONLY_PROBES = [
 
 const SIDEBAR_PROBES = [
   {
-    filePath: 'src/renderer/src/components/sidebar/GraphSidebar.tsx',
+    filePath: 'src/renderer/src/components/sidebar/RailFooter.tsx',
     toHooks: '../../hooks',
     toLayout: '../../layout/railRegistry',
   },
   {
-    filePath: 'src/renderer/src/components/sidebar/Expanded.tsx',
+    filePath: 'src/renderer/src/components/sidebar/SidebarFrame.tsx',
     toHooks: '../../hooks',
     toLayout: '../../layout',
+  },
+  {
+    filePath: 'src/renderer/src/components/sidebar/RailGroups.tsx',
+    toHooks: '../../hooks',
+    toLayout: '../../layout/RailBoundary',
   },
 ];
 

@@ -11,11 +11,17 @@ import {
 } from '../../mcp/mcpLaunchConfig';
 import { IPCHandlerFactory } from '../ipcHandlerFactory';
 import type { SettingsHandlerServices } from './settings-services.types';
+import type { ServiceResult } from '../../../utils/ServiceResultBuilder';
 import { schemas } from '../../validation/schemas';
 import { logger } from '../../../utils/logger';
 import { paths } from '../../appSetup';
 import { getSharedAuditLogService } from './privacyHandlers';
 import { notifyMcpEnabledChanged } from '../../main/agentLedger';
+import {
+  coerceMcpConsentValue,
+  isMcpConsentKey,
+  mcpConsentDefault,
+} from '../../../services/kg/settings/appSettings/mcpConsentDefaults';
 
 /**
  * Single key/value branch of the `settings.update` union schema. The union's
@@ -40,16 +46,92 @@ function isSingleSettingUpdate(
   );
 }
 
-/** MCP consent keys that must leave an audit trail (Story 32.6 / 69.9). */
-const MCP_CONSENT_KEYS = [
-  'mcp_enabled',
-  'mcp_allow_read',
-  'mcp_allow_write',
-  'mcp_allow_delete',
-] as const;
+/**
+ * Story 69.9 — consent audit for the `mcp_*` keys.
+ *
+ * Every settings writer (update single/bulk, batchUpdate, set, delete) goes
+ * through `writeSettingWithConsentAudit`, so no channel can change agent
+ * access without leaving a `consent_change` row. A row is written only when
+ * the value the MCP gate will enforce actually changes: values are coerced
+ * exactly like `src/mcp/consent.ts` (shared `coerceMcpConsentValue`), so a
+ * re-save of the current value — or `"false"` vs `false` for a key whose gate
+ * reads both as off — is not recorded as a change. An audit failure never
+ * blocks the setting write.
+ */
+type ConsentAuditStatus = 'recorded' | 'unchanged' | 'failed';
 
-function isMcpConsentKey(key: string): boolean {
-  return (MCP_CONSENT_KEYS as readonly string[]).includes(key);
+interface ConsentAuditOutcome {
+  audit_entry_id: string | null;
+  audit_status: ConsentAuditStatus;
+}
+
+/** One key a channel is about to write; `next: undefined` means deleted. */
+interface PendingSettingWrite {
+  key: string;
+  next: unknown;
+}
+
+type ServiceResultLike = { success: boolean };
+
+interface ConsentAuditedWrite<R extends ServiceResultLike> {
+  services: SettingsHandlerServices;
+  userId?: string;
+  writes: PendingSettingWrite[];
+  write: () => Promise<R | undefined>;
+  /** Did this key's write persist? Defaults to the overall result. */
+  persisted?: (result: R, index: number) => boolean;
+}
+
+/** The enforced value of a consent key, or null when it cannot be read. */
+async function readEnforcedConsent(
+  services: SettingsHandlerServices,
+  key: string,
+  userId?: string
+): Promise<boolean | null> {
+  try {
+    const result = await services.kgSettingsService?.getSetting(key, userId);
+    if (!result?.success) return null;
+    return coerceMcpConsentValue(result.data, mcpConsentDefault(key));
+  } catch (readError) {
+    logger.warn('Could not read MCP consent setting before write', {
+      readError,
+      key,
+    });
+    return null;
+  }
+}
+
+async function recordConsentChange(change: {
+  key: string;
+  previous: boolean | null;
+  next: boolean;
+}): Promise<ConsentAuditOutcome> {
+  const { key, previous, next } = change;
+  if (previous === next) {
+    return { audit_entry_id: null, audit_status: 'unchanged' };
+  }
+  try {
+    const auditService = getSharedAuditLogService()();
+    const auditResult = await auditService.logEvent(
+      'consent_change',
+      `AI agent access setting "${key}" ${next ? 'enabled' : 'disabled'} by user`,
+      {
+        integration: 'mcp',
+        processed_locally: true,
+        metadata_json: JSON.stringify({ key, previous, next }),
+      }
+    );
+    if (auditResult?.success && auditResult.data?.id) {
+      return { audit_entry_id: auditResult.data.id, audit_status: 'recorded' };
+    }
+    logger.warn('MCP consent audit entry not recorded', {
+      key,
+      error: auditResult?.error,
+    });
+  } catch (auditError) {
+    logger.warn('Failed to log MCP consent audit entry', { auditError, key });
+  }
+  return { audit_entry_id: null, audit_status: 'failed' };
 }
 
 /**
@@ -62,36 +144,92 @@ function onMcpConsentWritten(keys: readonly string[]): void {
   if (!keys.includes('mcp_enabled')) return;
   void notifyMcpEnabledChanged();
 }
+/**
+ * Run a settings write and audit every `mcp_*` key whose enforced value it
+ * changed. Previous values are read before the write; keys whose write did not
+ * persist are not audited. Returns the write's own result untouched plus one
+ * audit outcome per persisted consent key.
+ */
+async function writeSettingWithConsentAudit<R extends ServiceResultLike>(
+  options: ConsentAuditedWrite<R>
+): Promise<{
+  result: R | undefined;
+  audits: Map<string, ConsentAuditOutcome>;
+}> {
+  const { services, userId, writes, write, persisted } = options;
+  const consentWrites = writes
+    .map((pending, index) => ({ ...pending, index }))
+    .filter((pending) => isMcpConsentKey(pending.key));
+
+  const previous = new Map<number, boolean | null>(
+    await Promise.all(
+      consentWrites.map(
+        async (pending) =>
+          [
+            pending.index,
+            await readEnforcedConsent(services, pending.key, userId),
+          ] as const
+      )
+    )
+  );
+
+  const result = await write();
+  const audits = new Map<string, ConsentAuditOutcome>();
+  if (!result) return { result, audits };
+
+  const persistedWrites = consentWrites.filter((pending) =>
+    persisted ? persisted(result, pending.index) : result.success
+  );
+  onMcpConsentWritten(persistedWrites.map((pending) => pending.key));
+  const outcomes = await Promise.all(
+    persistedWrites.map((pending) =>
+      recordConsentChange({
+        key: pending.key,
+        previous: previous.get(pending.index) ?? null,
+        next: coerceMcpConsentValue(
+          pending.next,
+          mcpConsentDefault(pending.key)
+        ),
+      })
+    )
+  );
+  persistedWrites.forEach((pending, i) => audits.set(pending.key, outcomes[i]));
+  return { result, audits };
+}
+
+const SERVICE_UNAVAILABLE_RESULT = {
+  success: false,
+  error: 'Settings service not available',
+  code: 'SERVICE_UNAVAILABLE' as const,
+};
 
 /**
- * Write a consent_change audit row for an MCP setting. Returns the entry id
- * on success, or null when the audit write fails (setting change still stands).
- * Story 69.9: handler must surface audit_entry_id without claiming one on failure.
+ * Single key write shared by `kg:settings:update` and `kg:settings:set`.
+ * For an `mcp_*` key the data is `{ setting, audit_entry_id, audit_status }`
+ * so the panel can link the entry, or say plainly that none was recorded.
  */
-async function auditMcpConsentChange(
-  key: string,
-  value: unknown
-): Promise<string | null> {
-  try {
-    const auditService = getSharedAuditLogService()();
-    const description = `MCP consent setting "${key}" ${value ? 'enabled' : 'disabled'} by user`;
-    const auditResult = await auditService.logEvent(
-      'consent_change',
-      description,
-      {
-        integration: 'mcp',
-        processed_locally: true,
-      }
-    );
-    if (auditResult.success && auditResult.data?.id) {
-      return auditResult.data.id;
-    }
-    logger.warn('MCP consent audit entry missing id', { key });
-    return null;
-  } catch (auditError) {
-    logger.warn('Failed to log MCP consent audit entry', { auditError, key });
-    return null;
-  }
+async function writeSingleSetting(
+  services: SettingsHandlerServices,
+  params: SingleSettingUpdateParams
+): Promise<ServiceResult<unknown>> {
+  const { result, audits } = await writeSettingWithConsentAudit({
+    services,
+    userId: params.user_id,
+    writes: [{ key: params.key, next: params.value }],
+    write: async () =>
+      services.kgSettingsService?.setSetting({
+        key: params.key,
+        value: params.value,
+        user_id: params.user_id,
+      }),
+  });
+  if (!result) return SERVICE_UNAVAILABLE_RESULT;
+  const audit = audits.get(params.key);
+  if (!result.success || !audit) return result;
+  return {
+    success: true,
+    data: { setting: result.data, ...audit },
+  };
 }
 
 async function exportEncryptedDatabase(
@@ -148,25 +286,25 @@ export function registerSettingsHandlers(
   factory: IPCHandlerFactory,
   services: SettingsHandlerServices
 ): void {
+  const requiresSettingsService = {
+    service: () => services.kgSettingsService,
+    error: 'Settings service not available',
+  };
+
+  const requiresNoteFileService = {
+    service: () => services.noteFileService,
+    error: 'NoteFileService not available',
+  };
+
   // Get Setting
   factory.register({
     channel: 'kg:settings:get',
     schema: schemas.settings.get,
     rateLimit: { maxRequests: 500, windowMs: 60000 },
-    handler: async (params) => {
+    requires: requiresSettingsService,
+    handler: async (params, _event, _context, kgSettingsService) => {
       logger.debug('Getting setting', params);
-      const result = await services.kgSettingsService?.getSetting(
-        params.key,
-        params.user_id
-      );
-      if (!result) {
-        return {
-          success: false,
-          error: 'Settings service not available',
-          code: 'SERVICE_UNAVAILABLE' as const,
-        };
-      }
-      return result;
+      return await kgSettingsService.getSetting(params.key, params.user_id);
     },
   });
 
@@ -175,78 +313,45 @@ export function registerSettingsHandlers(
     channel: 'kg:settings:update',
     schema: schemas.settings.update,
     rateLimit: { maxRequests: 100, windowMs: 60000 },
-    handler: async (params) => {
+    requires: requiresSettingsService,
+    handler: async (params, _event, _context, kgSettingsService) => {
       // Check if it's a single key-value update or bulk update
       if (isSingleSettingUpdate(params)) {
         logger.debug('Settings update (single key)', { key: params.key });
-        const result = await services.kgSettingsService?.setSetting({
-          key: params.key,
-          value: params.value,
-          user_id: params.user_id,
-        });
-        if (!result) {
-          return {
-            success: false,
-            error: 'Settings service not available',
-            code: 'SERVICE_UNAVAILABLE' as const,
-          };
-        }
-
-        if (!result.success || !isMcpConsentKey(params.key)) {
-          return result;
-        }
-        onMcpConsentWritten([params.key]);
-
-        // Story 69.9: always return { setting, audit_entry_id } for mcp_* keys
-        // so the panel can name/link the entry or admit the audit failed.
-        const auditEntryId = await auditMcpConsentChange(
-          params.key,
-          params.value
-        );
-        return {
-          success: true,
-          data: {
-            setting: result.data,
-            audit_entry_id: auditEntryId,
-          },
-        };
-      } else {
-        // Bulk update - params is an object with multiple settings
-        const bulkParams = params as Record<string, unknown>;
-        const mcpKeys = Object.keys(bulkParams).filter(isMcpConsentKey);
-        logger.debug('Settings update (bulk)', {
-          keys: Object.keys(bulkParams),
-        });
-        const result = await services.kgSettingsService?.updateSettings(params);
-        if (!result) {
-          return {
-            success: false,
-            error: 'Settings service not available',
-            code: 'SERVICE_UNAVAILABLE' as const,
-          };
-        }
-
-        if (!result.success || mcpKeys.length === 0) {
-          return result;
-        }
-        onMcpConsentWritten(mcpKeys);
-
-        // Story 69.9: bulk path audits mcp_* keys the same way as single updates
-        const auditEntryIds: Record<string, string | null> = {};
-        for (const key of mcpKeys) {
-          auditEntryIds[key] = await auditMcpConsentChange(
-            key,
-            bulkParams[key]
-          );
-        }
-        return {
-          success: true,
-          data: {
-            settings: result.data,
-            audit_entry_ids: auditEntryIds,
-          },
-        };
+        return writeSingleSetting(services, params);
       }
+
+      // Bulk update - params is an object with multiple settings
+      const bulkParams = params as Record<string, unknown>;
+      logger.debug('Settings update (bulk)', {
+        keys: Object.keys(bulkParams),
+      });
+      const { result, audits } = await writeSettingWithConsentAudit({
+        services,
+        writes: Object.entries(bulkParams).map(([key, next]) => ({
+          key,
+          next,
+        })),
+        write: async () => kgSettingsService.updateSettings(params),
+      });
+      if (!result) return SERVICE_UNAVAILABLE_RESULT;
+      if (!result.success) return result;
+
+      // mcp_* keys are audited the same way as single updates. A key left at
+      // its current value is not reported: null here means the audit FAILED.
+      const auditEntryIds: Record<string, string | null> = {};
+      for (const [key, audit] of audits) {
+        if (audit.audit_status === 'unchanged') continue;
+        auditEntryIds[key] = audit.audit_entry_id;
+      }
+      if (Object.keys(auditEntryIds).length === 0) return result;
+      return {
+        success: true,
+        data: {
+          settings: result.data,
+          audit_entry_ids: auditEntryIds,
+        },
+      };
     },
   });
 
@@ -259,24 +364,31 @@ export function registerSettingsHandlers(
       logger.debug('Batch updating settings', {
         count: params.settings.length,
       });
-      const results = await Promise.all(
-        params.settings.map((setting) =>
-          services.kgSettingsService?.setSetting({
-            key: setting.key,
-            value: setting.value,
-            user_id: params.user_id,
-          })
-        )
-      );
-      onMcpConsentWritten(
-        params.settings
-          .filter((_setting, index) => results[index]?.success)
-          .map((setting) => setting.key)
-      );
-      return {
-        success: results.every((r) => r?.success),
-        data: results,
-      };
+      const { result } = await writeSettingWithConsentAudit({
+        services,
+        userId: params.user_id,
+        writes: params.settings.map((setting) => ({
+          key: setting.key,
+          next: setting.value,
+        })),
+        write: async () => {
+          const results = await Promise.all(
+            params.settings.map((setting) =>
+              services.kgSettingsService?.setSetting({
+                key: setting.key,
+                value: setting.value,
+                user_id: params.user_id,
+              })
+            )
+          );
+          return {
+            success: results.every((r) => r?.success),
+            data: results,
+          };
+        },
+        persisted: (batch, index) => batch.data[index]?.success === true,
+      });
+      return result ?? SERVICE_UNAVAILABLE_RESULT;
     },
   });
 
@@ -285,22 +397,19 @@ export function registerSettingsHandlers(
     channel: 'kg:settings:delete',
     schema: schemas.settings.get, // Reuse get schema (key + user_id)
     rateLimit: { maxRequests: 50, windowMs: 60000 },
-    handler: async (params) => {
+    requires: requiresSettingsService,
+    handler: async (params, _event, _context, kgSettingsService) => {
       logger.debug('Deleting setting', params);
-      const result = await services.kgSettingsService?.deleteSetting(
-        params.key,
-        params.user_id
-      );
-      if (!result) {
-        return {
-          success: false,
-          error: 'Settings service not available',
-          code: 'SERVICE_UNAVAILABLE' as const,
-        };
-      }
-      // A deleted `mcp_enabled` reads as the default (off): unbind.
-      if (result.success) onMcpConsentWritten([params.key]);
-      return result;
+      // A deleted mcp_* key falls back to its default — audited as a change
+      // when that default differs from what was enforced before.
+      const { result } = await writeSettingWithConsentAudit({
+        services,
+        userId: params.user_id,
+        writes: [{ key: params.key, next: undefined }],
+        write: async () =>
+          kgSettingsService.deleteSetting(params.key, params.user_id),
+      });
+      return result ?? SERVICE_UNAVAILABLE_RESULT;
     },
   });
 
@@ -309,19 +418,10 @@ export function registerSettingsHandlers(
     channel: 'kg:settings:getAll',
     schema: schemas.settings.getAll,
     rateLimit: { maxRequests: 100, windowMs: 60000 },
-    handler: async (params) => {
+    requires: requiresSettingsService,
+    handler: async (params, _event, _context, kgSettingsService) => {
       logger.debug('Getting all settings', params);
-      const result = await services.kgSettingsService?.getAllSettings(
-        params?.user_id
-      );
-      if (!result) {
-        return {
-          success: false,
-          error: 'Settings service not available',
-          code: 'SERVICE_UNAVAILABLE' as const,
-        };
-      }
-      return result;
+      return await kgSettingsService.getAllSettings(params?.user_id);
     },
   });
 
@@ -330,23 +430,16 @@ export function registerSettingsHandlers(
     channel: 'kg:settings:getDatabaseInfo',
     schema: schemas.settings.getAll, // No params needed, reuse empty-ish schema
     rateLimit: { maxRequests: 60, windowMs: 60000 },
-    handler: async () => {
+    requires: requiresSettingsService,
+    handler: async (_params, _event, _context, kgSettingsService) => {
       // Path, command and env all come from one resolver so the settings UI
       // cannot drift from reality again (#737).
       const { serverPath } = resolveMcpLaunchConfig(paths.dbPath);
-      const result = await services.kgSettingsService?.getDatabaseInfo(
+      return await kgSettingsService.getDatabaseInfo(
         paths.dbPath,
         serverPath,
         buildMcpClientConfigJson(paths.dbPath)
       );
-      if (!result) {
-        return {
-          success: false,
-          error: 'Settings service not available',
-          code: 'SERVICE_UNAVAILABLE' as const,
-        };
-      }
-      return result;
     },
   });
 
@@ -373,16 +466,9 @@ export function registerSettingsHandlers(
     channel: 'kg:settings:getEncryptionStatus',
     schema: schemas.settings.getAll, // No params needed
     rateLimit: { maxRequests: 60, windowMs: 60000 },
-    handler: async () => {
-      const result = await services.kgSettingsService?.getEncryptionStatus();
-      if (!result) {
-        return {
-          success: false,
-          error: 'Settings service not available',
-          code: 'SERVICE_UNAVAILABLE' as const,
-        };
-      }
-      return result;
+    requires: requiresSettingsService,
+    handler: async (_params, _event, _context, kgSettingsService) => {
+      return await kgSettingsService.getEncryptionStatus();
     },
   });
 
@@ -399,18 +485,12 @@ export function registerSettingsHandlers(
     channel: 'kg:settings:getNotesPath',
     schema: schemas.settings.getAll, // No params needed
     rateLimit: { maxRequests: 60, windowMs: 60000 },
-    handler: async () => {
-      if (!services.noteFileService) {
-        return {
-          success: false,
-          error: 'NoteFileService not available',
-          code: 'SERVICE_UNAVAILABLE' as const,
-        };
-      }
-      return {
+    requires: requiresNoteFileService,
+    handler: (_params, _event, _context, noteFileService) => {
+      return Promise.resolve({
         success: true,
-        data: { notes_path: services.noteFileService.getNotesDir() },
-      };
+        data: { notes_path: noteFileService.getNotesDir() },
+      });
     },
   });
 
@@ -450,18 +530,12 @@ export function registerSettingsHandlers(
     channel: 'kg:settings:showNotesFolder',
     schema: schemas.settings.getAll, // No params needed
     rateLimit: { maxRequests: 10, windowMs: 60000 },
-    handler: async () => {
-      if (!services.noteFileService) {
-        return {
-          success: false,
-          error: 'NoteFileService not available',
-          code: 'SERVICE_UNAVAILABLE' as const,
-        };
-      }
-      const notesPath = services.noteFileService.getNotesDir();
+    requires: requiresNoteFileService,
+    handler: (_params, _event, _context, noteFileService) => {
+      const notesPath = noteFileService.getNotesDir();
       logger.info('Opening notes folder', { notesPath });
       shell.openPath(notesPath);
-      return { success: true, data: true };
+      return Promise.resolve({ success: true, data: true });
     },
   });
 
@@ -479,20 +553,7 @@ export function registerSettingsHandlers(
           code: 'VALIDATION_ERROR' as const,
         };
       }
-      const result = await services.kgSettingsService?.setSetting({
-        key: params.key,
-        value: params.value,
-        user_id: params.user_id,
-      });
-      if (!result) {
-        return {
-          success: false,
-          error: 'Settings service not available',
-          code: 'SERVICE_UNAVAILABLE' as const,
-        };
-      }
-      if (result.success) onMcpConsentWritten([params.key]);
-      return result;
+      return writeSingleSetting(services, params);
     },
   });
 

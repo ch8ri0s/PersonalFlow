@@ -8,12 +8,6 @@ const ListSchema = z.object({
   contact_ids: z.array(z.string().min(1)).max(5000).optional(),
 });
 
-const unavailable = () => ({
-  success: false as const,
-  error: 'Relationship score service not available',
-  code: 'SERVICE_UNAVAILABLE' as const,
-});
-
 /**
  * Story 11.2: `kg:strength:*` (replica/architecture.md, Record page). Reads the
  * derived `relationship_scores` satellite; `recompute` refreshes one contact now.
@@ -23,37 +17,35 @@ export function registerStrengthHandlers(
   factory: IPCHandlerFactory,
   services: StrengthHandlerServices
 ): void {
+  const requiresRelationshipScoreService = {
+    service: () => services.relationshipScoreService,
+    error: 'Relationship score service not available',
+  };
+
   factory.register({
     channel: 'kg:strength:get',
     schema: ContactIdSchema,
     rateLimit: { maxRequests: 120, windowMs: 60000 },
-    handler: (params) => {
-      const svc = services.relationshipScoreService;
-      return Promise.resolve(svc ? svc.get(params.contact_id) : unavailable());
-    },
+    requires: requiresRelationshipScoreService,
+    handler: (params, _event, _context, svc) =>
+      Promise.resolve(svc.get(params.contact_id)),
   });
 
   factory.register({
     channel: 'kg:strength:recompute',
     schema: ContactIdSchema,
     rateLimit: { maxRequests: 60, windowMs: 60000 },
-    handler: (params) => {
-      const svc = services.relationshipScoreService;
-      return Promise.resolve(
-        svc ? svc.recompute(params.contact_id) : unavailable()
-      );
-    },
+    requires: requiresRelationshipScoreService,
+    handler: (params, _event, _context, svc) =>
+      Promise.resolve(svc.recompute(params.contact_id)),
   });
 
   factory.register({
     channel: 'kg:strength:list',
     schema: ListSchema,
     rateLimit: { maxRequests: 120, windowMs: 60000 },
-    handler: (params) => {
-      const svc = services.relationshipScoreService;
-      return Promise.resolve(
-        svc ? svc.list(params.contact_ids) : unavailable()
-      );
-    },
+    requires: requiresRelationshipScoreService,
+    handler: (params, _event, _context, svc) =>
+      Promise.resolve(svc.list(params.contact_ids)),
   });
 }

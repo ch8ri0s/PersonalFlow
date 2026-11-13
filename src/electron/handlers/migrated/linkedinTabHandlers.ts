@@ -49,7 +49,9 @@ function readContactScalars(
     location: typeof locationRaw === 'string' ? locationRaw : null,
   };
 }
+import type { ServiceResult } from '../../../utils/ServiceResultBuilder';
 import { broadcastKgChange } from '../utils/kgChangeBroadcast';
+import { LINKEDIN_TAB_KEY_FORWARDED_EVENT } from '../../../shared/linkedinTabKeyForwarding';
 
 /**
  * Renderer-bound event channel: notifies the renderer that a sign-in was
@@ -65,6 +67,13 @@ const SIGN_IN_DETECTED_EVENT = 'linkedin-tab:sign-in-detected';
  * (Story 44.2 AC4 / AC5).
  */
 const NAVIGATION_EVENT = 'linkedin-tab:navigation';
+
+/**
+ * Story 87.12 — renderer-bound event channel: the embedded view's
+ * `before-input-event` filter forwards Esc, ⌘K and ⌘⇧A here after the
+ * service refocused the app webContents. Payload `{ key }`.
+ */
+const KEY_FORWARDED_EVENT = LINKEDIN_TAB_KEY_FORWARDED_EVENT;
 
 /**
  * Narrow services surface for the LinkedIn tab handlers.
@@ -120,6 +129,24 @@ export interface LinkedInTabHandlerServices {
   kgIntelligenceService: LinkedInEnrichLike | null;
 }
 
+/** `kg:linkedin-tab:focus` (Story 87.12): focus the attached tab. */
+function focusLinkedInTab(
+  service: Pick<LinkedInTabBrowserService, 'focus'>
+): ServiceResult<null> {
+  try {
+    service.focus();
+    return { success: true, data: null };
+  } catch (error) {
+    if ((error as Error)?.message === 'NOT_ATTACHED') {
+      return { success: false, error: 'NOT_ATTACHED' };
+    }
+    // The raw cause stays in the main-side log; the renderer gets a
+    // stable code.
+    logger.error('kg:linkedin-tab:focus failed', error as Error);
+    return { success: false, error: 'LINKEDIN_TAB_FOCUS_FAILED' };
+  }
+}
+
 /**
  * Register `kg:linkedin-tab:*` handlers. The service is owned by the
  * caller; this function only wires IPC channels and forwards events.
@@ -154,6 +181,20 @@ export function registerLinkedInTabHandlers(
       mainWindow.webContents.send(NAVIGATION_EVENT, { url, isInPage });
     } catch (error) {
       logger.warn('linkedin-tab: failed to forward navigation event', {
+        error: (error as Error).message,
+      });
+    }
+  });
+
+  // Story 87.12: forward the three app shortcuts typed inside the view.
+  service.on('key-forwarded', ({ key }) => {
+    if (mainWindow.isDestroyed()) {
+      return;
+    }
+    try {
+      mainWindow.webContents.send(KEY_FORWARDED_EVENT, { key });
+    } catch (error) {
+      logger.warn('linkedin-tab: failed to forward key event', {
         error: (error as Error).message,
       });
     }
@@ -232,6 +273,16 @@ export function registerLinkedInTabHandlers(
         return { success: false, error: message };
       }
     },
+  });
+
+  // ===== kg:linkedin-tab:focus ===== (Story 87.12)
+  factory.register<Record<string, never>, null>({
+    channel: 'kg:linkedin-tab:focus',
+    schema: schemas.linkedInTab.focus,
+    rateLimit: { maxRequests: 60, windowMs: 60_000 },
+    // `focus()` is synchronous: resolve its result rather than an async
+    // function with nothing to await.
+    handler: () => Promise.resolve(focusLinkedInTab(service)),
   });
 
   // ===== kg:linkedin-tab:destroy =====

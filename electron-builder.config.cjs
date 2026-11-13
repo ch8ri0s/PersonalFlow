@@ -26,6 +26,16 @@ const timestampServers = [
 ];
 const timestampServer = process.env.TIMESTAMP_SERVER || timestampServers[0];
 
+// Keep only the target's prebuilt SQLite binary. better-sqlite3-multiple-ciphers
+// ships one Node-API binary per platform (prebuilds/<platform>-<arch>.node);
+// shipping all eight would add the other platforms' files to every bundle and
+// hand foreign ELF/PE files to the macOS signing hook. electron-builder expands
+// ${arch} per packed arch (x64, arm64). A mac `universal` build would expand
+// it to "universal" and drop both darwin files, so it would need its own rule.
+const sqlitePrebuildFilter = (platform) => [
+  `!node_modules/better-sqlite3-multiple-ciphers/prebuilds/!(${platform}-\${arch}).node`
+];
+
 // Base configuration
 const config = {
   appId: 'com.personalflow.crm',
@@ -80,7 +90,14 @@ const config = {
     // engine). They leak into `dependencies` but have no runtime callers.
     '!node_modules/@tailwindcss/**/*',
     '!node_modules/lightningcss/**/*',
-    '!node_modules/lightningcss-*/**/*'
+    '!node_modules/lightningcss-*/**/*',
+    // better-sqlite3-multiple-ciphers v13+ is Node-API: at run time its loader
+    // (lib/binding.js) needs only lib/ and prebuilds/<platform>-<arch>.node.
+    // deps/ (SQLite + cipher C sources), src/ (C++) and build/ (node-gyp
+    // scratch, and the place a stale pre-v13 binary would sit) are build
+    // inputs/outputs. The other platforms' prebuilds are dropped per platform
+    // in mac/win/linux `files` (after the config object).
+    '!node_modules/better-sqlite3-multiple-ciphers/{build,deps,src}/**/*'
   ],
 
   // Fail the build early if required macOS prebuilts (Swift ContactsHelper)
@@ -310,6 +327,15 @@ const config = {
     confinement: 'classic'
   }
 };
+
+// Per-platform `files` = the shared list + that platform's SQLite prebuild
+// filter. The shared list must be repeated: electron-builder 26 builds the app
+// file set from the platform's `files` alone when one is set (measured: with
+// only the filter here, app.asar picked up the whole repo — src/, tests/,
+// .claude/ — and grew by ~139 MB).
+config.mac.files = [...config.files, ...sqlitePrebuildFilter('darwin')];
+config.win.files = [...config.files, ...sqlitePrebuildFilter('win32')];
+config.linux.files = [...config.files, ...sqlitePrebuildFilter('linux')];
 
 // Development-specific overrides
 if (isDevelopment) {

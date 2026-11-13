@@ -27,12 +27,14 @@ import {
   parseUnifiedDiff,
   summarizeRun,
   validateCase,
+  scrubbedEnv,
 } from '../../../eval/agent/check.mjs';
 import {
   OVERLAY_GLOBS,
   buildClaudeArgs,
   parseClaudeOutput,
   planOverlay,
+  redactSecrets,
 } from '../../../eval/agent/run.mjs';
 
 const realRequire = createRequire(import.meta.url);
@@ -571,5 +573,45 @@ describe('committed cases', () => {
     const def = JSON.parse(fs.readFileSync(path.join(casesDir, file), 'utf8'));
     expect(validateCase(def)).toEqual({ ok: true, errors: [] });
     expect(`${def.id}.json`).toBe(file);
+  });
+});
+
+describe('credential hygiene', () => {
+  it('scrubbedEnv drops credential-shaped variables and keeps ordinary ones', () => {
+    const env = scrubbedEnv({
+      PATH: '/usr/bin',
+      HOME: '/home/x',
+      CLAUDE_CODE_OAUTH_TOKEN: 'sk-secret-value-123',
+      ANTHROPIC_API_KEY: 'sk-other',
+      GITHUB_TOKEN: 'ghs_abc',
+      NPM_CONFIG_PASSWORD: 'pw',
+      MY_PRIVATE_KEY: 'k',
+    });
+    expect(env.PATH).toBe('/usr/bin');
+    expect(env.HOME).toBe('/home/x');
+    expect(env.CI).toBe('true');
+    expect(
+      Object.keys(env).filter((k) =>
+        /TOKEN|KEY|PASSWORD|ANTHROPIC|CLAUDE_CODE/.test(k)
+      )
+    ).toEqual([]);
+  });
+
+  it('redactSecrets replaces the literal value of credential variables', () => {
+    const env = {
+      CLAUDE_CODE_OAUTH_TOKEN: 'sk-secret-value-123',
+      PATH: '/usr/bin/long/enough/path',
+    };
+    const out = redactSecrets(
+      'token is sk-secret-value-123 at /usr/bin/long/enough/path',
+      env
+    );
+    expect(out).toBe(
+      'token is [REDACTED:CLAUDE_CODE_OAUTH_TOKEN] at /usr/bin/long/enough/path'
+    );
+  });
+
+  it('redactSecrets ignores short values that would match by accident', () => {
+    expect(redactSecrets('a b c', { SHORT_TOKEN: 'a' })).toBe('a b c');
   });
 });

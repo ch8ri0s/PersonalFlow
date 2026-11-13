@@ -63,8 +63,25 @@ const OVERLAY_EXCLUDE = [
 ];
 
 /**
+ * The agent's session holds the auth token, and its transcript is written to
+ * an uploaded artifact. Replace the literal value of any credential-shaped env
+ * var so a transcript that echoes one cannot leak it.
+ */
+export function redactSecrets(text, env = process.env) {
+  let out = String(text);
+  for (const [key, value] of Object.entries(env)) {
+    if (!/(TOKEN|SECRET|PASSWORD|API_?KEY|PRIVATE_KEY)/i.test(key)) continue;
+    if (typeof value !== 'string' || value.length < 12) continue;
+    out = out.split(value).join(`[REDACTED:${key}]`);
+  }
+  return out;
+}
+
+/**
  * Default tool allow-list: read/edit the tree, run the project's own
- * verification commands. No network, no git writes, no package installs.
+ * verification commands. No git writes and no package installs. This is a
+ * tool allow-list, not a sandbox: the commands it permits run repository code,
+ * which can reach the network.
  */
 export const DEFAULT_ALLOWED_TOOLS = [
   'Read',
@@ -151,8 +168,8 @@ export function claudeAgent({ maxBudgetUsd = 3, bin = 'claude' } = {}) {
     return {
       exit_code: r.status,
       meta: parseClaudeOutput(r.stdout ?? ''),
-      raw: r.stdout ?? '',
-      stderr_tail: String(r.stderr ?? '').slice(-2000),
+      raw: redactSecrets(r.stdout ?? ''),
+      stderr_tail: redactSecrets(String(r.stderr ?? '').slice(-2000)),
     };
   };
 }

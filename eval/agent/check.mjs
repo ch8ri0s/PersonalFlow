@@ -574,6 +574,23 @@ function tail(text, n = 4000) {
   return s.length > n ? `…${s.slice(-n)}` : s;
 }
 
+/** Env var names that may hold credentials; never passed to check commands. */
+const SECRET_ENV =
+  /(TOKEN|SECRET|PASSWORD|PASSPHRASE|CREDENTIAL|API_?KEY|PRIVATE_KEY|^ANTHROPIC_|^CLAUDE_CODE_)/i;
+
+/**
+ * The environment for check commands. They execute code the agent wrote (the
+ * hidden test, typecheck, eslint), and their output tail is uploaded as an
+ * artifact, so nothing credential-shaped may be in scope.
+ */
+export function scrubbedEnv(env = process.env) {
+  const out = {};
+  for (const [key, value] of Object.entries(env)) {
+    if (!SECRET_ENV.test(key)) out[key] = value;
+  }
+  return { ...out, CI: 'true', SKIP_REBUILD: 'true', FORCE_COLOR: '0' };
+}
+
 /** Default command executor; injectable for tests and dry runs. */
 export function spawnCommand(argv, { cwd, timeoutMs }) {
   const started = Date.now();
@@ -581,7 +598,7 @@ export function spawnCommand(argv, { cwd, timeoutMs }) {
     cwd,
     encoding: 'utf8',
     timeout: timeoutMs,
-    env: { ...process.env, CI: 'true', SKIP_REBUILD: 'true', FORCE_COLOR: '0' },
+    env: scrubbedEnv(),
     maxBuffer: 64 * 1024 * 1024,
   });
   return {

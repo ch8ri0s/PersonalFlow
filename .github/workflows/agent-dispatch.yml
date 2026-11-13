@@ -78,10 +78,14 @@ jobs:
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
           node-version: ${{ env.NODE_VERSION }}
-          cache: npm
-      - name: Cache node_modules (node ABI)
+      # Restore only, never save: this job runs an agent that can write to
+      # node_modules, and it runs in the dev context, whose caches every PR's
+      # CI can read. A cache saved here could poison the trusted CI jobs that
+      # share this key. For the same reason setup-node's npm cache (which
+      # saves in a post step) is not enabled.
+      - name: Restore node_modules cache (read-only)
         id: nm
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: node_modules
           key: nm-node-${{ runner.os }}-node${{ env.NODE_VERSION }}-${{ hashFiles('package-lock.json') }}

@@ -217,7 +217,7 @@ describe('Shell shortcuts and page context (Story 86.4)', () => {
       );
     });
 
-    it('Classic /: no active nav route, dashboard page, no entity', async () => {
+    it('Classic /: Dashboard is the active nav route, dashboard page, no entity', async () => {
       useUIStore.setState({ aiAssistantOpen: true });
       renderHarness('/');
       await screen.findByTestId('home-page');
@@ -227,7 +227,7 @@ describe('Shell shortcuts and page context (Story 86.4)', () => {
       expect(chat).toHaveAttribute('data-entity-id', '');
       expect(screen.getByTestId('classic-sidebar')).toHaveAttribute(
         'data-active-nav-route',
-        'null'
+        '/dashboard'
       );
     });
 

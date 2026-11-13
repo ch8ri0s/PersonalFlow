@@ -2529,9 +2529,18 @@ severity: medium
 reason: This code compensates for a weak, in-process local model (regex intent routing, extraction fallbacks, JSON repair and retry, truncation sized for Gemma-1B). With the assistant as the front end, the host model does this work, so a better model makes these layers redundant instead of better. Until retirement: bug and security fixes only, no new stories. Retire each piece once a FR-17 skill or a Cut 1 tool covers its use case and the matching Epic 81 golden prompt passes. Keep Gemma-1B text generation only behind a flag for the Zero-Cloud Profile (Epic 84).
 status: open
 
-### DW-288: Add a server-side task tool (e.g. `prepare-meeting` evidence bundle) only if an Epic 81 golden prompt shows a skill over primitive tools falls short
+### DW-288: AI Agent Access cannot promise "never email, phone or notes" until Story 72.4's response filter ships
 
-origin: sprint change proposal 2026-10-27 (MCP-first future-proof check), decision D4, approved by Olivier 2026-10-27
+origin: review of PR #965 (Story 69.9 AI Agent Access panel), decision D1 by Olivier, 2026-10-16 (first numbered DW-217 on the unmerged review-fix commit 91f66a557; renumbered on recovery because dev already uses DW-217..DW-286 and an open branch holds DW-287)
+location: src/renderer/src/components/settings/panels/MCPSettingsSection.parts.tsx
+source_spec: `spec-69-9-manage-ai-agent-access-from-one-settings-panel.md`
+severity: medium
+reason: No default response filter exists: `find-contacts` returns `emails` for every contact (`baseContact` in `src/mcp/utils.ts`) and `get-contact` returns phone numbers and notes. Story 69.9 therefore ships truthful copy (the consent dialog lists what assistants receive today; the demystifier sample equals real `mapEntityToContact` output). When Story 72.4's per-host redaction lands, restore a never-receives list in the consent dialog (en/fr), rebuild `agentAccessDemystifierFixture.ts` from the filtered output, and update the drift test in `tests/unit/renderer/components/settings/panels/MCPSettingsSection.test.tsx`.
+status: open
+
+### DW-289: Add a server-side task tool (e.g. `prepare-meeting` evidence bundle) only if an Epic 81 golden prompt shows a skill over primitive tools falls short
+
+origin: sprint change proposal 2026-10-27 (MCP-first future-proof check), decision D4, approved by Olivier 2026-10-27 (first numbered DW-288 on this branch; renumbered on merge because dev already uses DW-288)
 location: src/mcp/plugins/*
 source_spec: `_bmad-output/planning-artifacts/reviews/sprint-change-proposal-2026-10-27-mcp-first.md`
 severity: low
@@ -2622,6 +2631,44 @@ status: open
   evidence: Found while building 32.8 and reproduced on the base commit 8dec6132b: under tsx the import chain reaches `src/utils/electronLogger.ts`, which fails with "'electron' does not provide an export named 'app'". `skillSync.test.ts` still guards drift, but the documented regeneration command is broken.
   status: open
 
+- source_spec: `_bmad-output/implementation-artifacts/spec-69-9-manage-ai-agent-access-from-one-settings-panel.md`
+  summary: The AI Agent Access demystifier drift test compares its sample against `mapEntityToContact` only, not the real `find-contacts` handler output (envelope `{ contacts, total }` is pinned against itself).
+  evidence: `tests/unit/renderer/components/settings/panels/MCPSettingsSection.test.tsx` drift gate asserts `total === real.length` from the fixture; a change to `src/mcp/plugins/contacts/tools/findContacts.ts`'s envelope or mapper would stay green. Settle by running the real handler over a stub search service returning `AGENT_ACCESS_SAMPLE_ENTITIES` — natural home is the Story 69.3 catalog rebuild that deletes the fixture. Severity medium (unverified impact; today's envelope matches).
+
+- source_spec: `_bmad-output/implementation-artifacts/spec-87-6-hover-and-keyboard-expand-the-rail-by-pushing-content.md`
+  summary: Focus leaving the sidebar through a `[data-shell-popover]` (Epic 88 activity popover) must call `focusLeft`, or the latch sticks.
+  evidence: `useSidebarIntents` listens for `focusout` on the aside only; settle when 88.3 lands the first `data-shell-popover` and test sidebar → popover → content.
+- source_spec: `_bmad-output/implementation-artifacts/spec-87-6-hover-and-keyboard-expand-the-rail-by-pushing-content.md`
+  summary: A focused sidebar control that unmounts (footer ActivitySection on collapse, rail content swap) leaves `focusInside`/`focusLatch` true.
+  evidence: No `focusout` fires on unmount; settle when 88.2 replaces the footer card, by re-checking `root.contains(document.activeElement)` after state changes.
+
+- source_spec: `_bmad-output/implementation-artifacts/spec-87-9-the-command-pill-and-an-ordered-top-bar.md`
+  summary: Rail nav items (`RailNavItem`, Story 87.4) still draw their focus ring as a box-shadow with `outline-none` instead of the global 2px `:focus-visible` outline the top bar now uses.
+  evidence: The box-shadow ring disappears in forced-colors mode; settle by moving it to the global outline while keeping the nav's `overflow-y-auto` padding clear of clipping (87.9 review pass 1, finding 4).
+
+- source_spec: `_bmad-output/implementation-artifacts/spec-87-10-the-same-rail-in-graph-mode.md`
+  summary: While an activity runs with labels showing, the footer ActivitySection buttons come before Settings in Tab order, against the decided "Settings, then status row" sequence.
+  evidence: `RailFooter` renders ActivitySection and OfflineIndicator before Settings; resolve when Epic 88 (88.2/88.3) replaces the footer with the compact status row.
+
+- source_spec: `_bmad-output/implementation-artifacts/spec-87-12-keyboard-into-and-out-of-the-linkedin-profile-view.md`
+  summary: The LinkedIn view's bare Esc is always forwarded to the app, so LinkedIn's own overlays (messaging, typeahead) can no longer be closed with Esc, and the "LinkedIn profile" stop gives no hint that Esc is the way out.
+  evidence: Story 87.12 AC forwards Esc unconditionally and UX defines no hint copy; decide in UX whether to forward only an Esc the page did not handle and whether to add a stop description.
+
+## Deferred from: implementation of 54-3-resync-first-hardening-and-photos (2026-10-31)
+
+- source_spec: `_bmad-output/implementation-artifacts/spec-54-3-resync-first-hardening-and-photos.md`
+  summary: Contact-detail-page survivorship for the Outlook photo. Story 54.3 makes an Outlook `avatar_url` fill-only in the read-time golden view (it wins only when the contact has no stored photo and no other source supplies one), which the contact list and search read. Nothing detail-page-specific was designed: no provenance display for the photo, no pin/override control, and no rule for what the contact form does with a displayed Outlook photo on save.
+  evidence: Owner decision 7 (Story 54.3): detail-page survivorship deferred, no re-consent prompt. The rule lives in `SurvivorshipService` (`FILL_ONLY_FIELDS`) and is applied by `EntityProjectionService.applySurvivorship` (`projectContact`/`projectContacts`/`projectMixed`). The follow-up must decide the detail-page behaviour and check that saving the contact form does not persist a displayed Outlook photo into the contact's own `avatar_url` — that would make it "stored" and stop it yielding to a later LinkedIn photo.
+  status: open
+- source_spec: `_bmad-output/implementation-artifacts/spec-54-3-resync-first-hardening-and-photos.md`
+  summary: Unverified — Graph may not change a contact's `changeKey` when only its photo changes. Story 54.3 keys "photo pending" on the stored `photo_change_key` differing from the engine's `remote_version` (the `changeKey`), so a photo-only edit would then be picked up only at the contact's next field edit or full resync.
+  evidence: maybe-false, low. Stated as a known cost in the spec's Design Notes. Settle it on a live tenant: change only a contact's photo in Outlook, run Sync now, and check whether its contacts-delta entry and `changeKey` change.
+  status: open
+- source_spec: `_bmad-output/implementation-artifacts/spec-54-3-resync-first-hardening-and-photos.md`
+  summary: Unverified — nested-folder discovery assumes `GET /me/contactFolders/{defaultFolderId}/childFolders` works for the default Contacts folder and lists the top-level folders, and that `contactFolders/delta` lists only those top-level folders. When the default folder id is known, a known folder missing from the discovered tree triggers a full-account re-walk, so a listing that silently omits a folder would re-walk on every run (safe, but costly).
+  evidence: maybe-false, medium if true. `OutlookSyncConnector.discoverNestedFolders`. Settle it by recording one live `childFolders` listing for the default folder and for a nested folder on a real mailbox.
+  status: open
+
 ## Deferred from: review of Story 69.3 agent catalog (2026-10-27)
 
 - source_spec: `_bmad-output/implementation-artifacts/spec-69-3-define-every-agent-command-once-in-a-catalog.md`
@@ -2633,9 +2680,10 @@ status: open
   summary: The MCP audit records a handler's `isError` result (for example "Contact not found") as `succeeded`, with no `error_code`.
   evidence: `recordInvocation` in `src/mcp/audit.ts` sets `outcome` only from thrown errors. Handlers return `errorResponse(...)`. This predates 69.3. Fix it with the typed outcome union of Story 71.2.
   status: open
+  update: 2026-11-13, merge of dev (Story 69.9) into the 69.3 branch: an `isError` result is now recorded as `failed`, and a typed refusal (`TOOL_OFF`, `MCP_DISABLED`) also carries its `error_code`. An untyped handler error ("Contact not found") still has no `error_code`; that part stays for Story 71.2.
 
 - source_spec: `_bmad-output/implementation-artifacts/spec-69-3-define-every-agent-command-once-in-a-catalog.md`
   summary: Nothing tests that `server.ts` `main()` wraps `registerTool` for audit before `registerCatalog`; swapping the two lines would silently stop auditing.
   evidence: No test imports `src/mcp/server`. `catalogTestServer.ts` repeats the order itself. Extract a `createMcpServer(services, gate)` shared by `main()` and the test server, or close this in 70.2 when the dispatcher replaces `main()`.
   status: open
-
+  update: 2026-11-13, merge of dev (Story 69.9): `main()` now calls `setupServerTools` (`src/mcp/serverSetup.ts`), which owns the order audit → `mcp_enabled` gate → `registerCatalog` → plugin prompts; `tests/unit/mcp/mcpEnabledGate.test.ts` asserts every catalog tool is gated and audited through it. The one line in `main()` that calls `setupServerTools` is still untested.

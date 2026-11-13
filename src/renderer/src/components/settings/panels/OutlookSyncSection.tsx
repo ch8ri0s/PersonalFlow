@@ -9,7 +9,8 @@
  * outcome is a polite live region, and every state is spelled out in text,
  * never conveyed by color alone. While busy the button stays focusable
  * (`aria-disabled`, not `disabled`, which would drop keyboard focus) and a
- * click on it does nothing.
+ * click on it does nothing. Below it, the read-only sync-health readout
+ * (Story 54.3) reloads after every run.
  */
 import React from 'react';
 import { RefreshCw } from 'lucide-react';
@@ -17,6 +18,7 @@ import { Button, Separator } from '../../../ui';
 import { useTranslation } from '../../../hooks';
 import type { OutlookSyncSkipReason } from '../../../ipc/operations/outlookOperations';
 import { useOutlookSync, type OutlookSyncNotice } from './hooks/useOutlookSync';
+import { OutlookSyncHealthBlock } from './OutlookSyncHealthBlock';
 
 type Translate = (key: string, params?: Record<string, unknown>) => string;
 
@@ -46,6 +48,8 @@ function noticeText(notice: OutlookSyncNotice, tSettings: Translate): string {
           });
     case 'aborted':
       return tSettings('integrations.outlook.sync.aborted');
+    case 'emptyListing':
+      return tSettings('integrations.outlook.sync.emptyListing');
     case 'skipped':
       return tSettings(
         SKIP_KEYS.get(notice.reason) ??
@@ -112,6 +116,7 @@ export const OutlookSyncSection: React.FC = () => {
         >
           {notice ? noticeText(notice, tSettings) : ''}
         </p>
+        <OutlookSyncHealthBlock refreshKey={notice} />
       </section>
     </>
   );

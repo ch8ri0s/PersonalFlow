@@ -5,8 +5,8 @@
  *
  * - It renders the view mode's `railRegistry` entry: the Classic rail, or the
  *   Graph rail through `React.lazy`.
- * - While the lazy Graph rail loads, an empty placeholder holds the current
- *   rail width, so the content beside it does not shift.
+ * - While the lazy Graph rail loads, an empty placeholder fills the sidebar
+ *   frame, which alone sets the width (Story 87.3, AD-114).
  * - A rail that throws (or whose chunk fails to load) shows
  *   `shell.railLoadError` with Retry, which remounts the rail content — with
  *   a fresh `React.lazy`, since a lazy component keeps a rejected import — so
@@ -16,8 +16,8 @@
  * - The error clears when the view mode changes, so the other mode's rail
  *   gets its own chance.
  *
- * Until Epic 87 splits the rail frame from its content, the fallback stands
- * in for the whole sidebar column.
+ * The sidebar frame renders this inside its `<nav>`, so the fallback replaces
+ * only the rail content: the brand mark and footer stay (Story 87.3).
  */
 import React, { Suspense, lazy, useCallback, useState } from 'react';
 import { ArrowLeft, RotateCcw } from 'lucide-react';
@@ -27,31 +27,29 @@ import {
   selectNavRailState,
   selectViewMode,
 } from '../stores/uiStore';
+import type { NavRailState } from '../stores/uiStore';
 import { ResetErrorBoundary } from './ResetErrorBoundary';
 import { railRegistry } from './railRegistry';
 import type { RailRegistry } from './railRegistry';
 
-/** The rail's width: the collapsed rail or the pinned sidebar. */
-const railWidthClass = (collapsed: boolean): string =>
-  collapsed ? 'w-16' : 'w-64';
+/** Fills the sidebar frame; only the frame sets a width or a background. */
+const FILL_CLASS = 'w-full h-full';
 
-const railColumnClass = (collapsed: boolean): string =>
-  `${railWidthClass(collapsed)} shrink-0 h-full bg-sidebar rounded-b-2xl`;
-
-/** Empty, at the current rail width, while lazy rail content loads. */
-const RailLoading: React.FC<{ collapsed: boolean }> = ({ collapsed }) => (
+/** Empty, filling the frame, while lazy rail content loads. */
+const RailLoading: React.FC = () => (
   <div
     aria-hidden="true"
-    className={railColumnClass(collapsed)}
+    className={FILL_CLASS}
     data-testid="shell-rail-loading"
   />
 );
 
 const buttonClass =
-  'inline-flex items-center justify-center gap-2 rounded-md text-sm text-muted-foreground hover:text-foreground hover:bg-sidebar-accent transition-colors';
+  'inline-flex items-center justify-center gap-2 rounded-shell-lg text-shell-status-row text-shell-nav-fg-muted hover:text-shell-nav-fg hover:bg-shell-nav-hover-bg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-shell-focus-ring focus-visible:ring-offset-2 focus-visible:ring-offset-shell-sidebar-bg';
 
 interface RailErrorFallbackProps {
-  collapsed: boolean;
+  /** The sidebar state, shown verbatim as `data-state`. */
+  navRailState: NavRailState;
   /** Graph mode: also offer Back to Classic. */
   isGraph: boolean;
   onRetry: () => void;
@@ -59,36 +57,40 @@ interface RailErrorFallbackProps {
 }
 
 const RailErrorFallback: React.FC<RailErrorFallbackProps> = ({
-  collapsed,
+  navRailState,
   isGraph,
   onRetry,
   onBackToClassic,
 }) => {
   const { t } = useTranslation();
+  const collapsed = navRailState === 'rail';
   const message = t('shell.railLoadError');
   const retryLabel = t('shell.railRetry');
   const backLabel = t('graph.backToClassic');
   // Collapsed, the buttons are icon-only, named by their label.
   const iconOnlyLabel = (label: string) => (collapsed ? label : undefined);
-  const sizeClass = collapsed ? 'p-3' : 'w-full px-3 py-2';
+  const sizeClass = collapsed
+    ? 'h-shell-nav-item-height w-shell-rail-item'
+    : 'h-shell-nav-item-height w-full px-3';
 
   return (
     <div
       role="alert"
-      className={`${railColumnClass(collapsed)} flex flex-col items-center gap-2 px-2 pt-4 text-center`}
+      className={`${FILL_CLASS} flex flex-col items-center gap-2 pt-2 text-center`}
       data-testid="shell-rail-error"
-      data-state={collapsed ? 'rail' : 'pinned'}
+      data-state={navRailState}
     >
       {collapsed ? (
         <span className="sr-only">{message}</span>
       ) : (
-        <p className="text-sm text-muted-foreground">{message}</p>
+        <p className="text-shell-status-row text-shell-nav-fg-muted">
+          {message}
+        </p>
       )}
       <button
         type="button"
         onClick={onRetry}
         aria-label={iconOnlyLabel(retryLabel)}
-        title={iconOnlyLabel(retryLabel)}
         className={`${buttonClass} ${sizeClass}`}
         data-testid="shell-rail-retry"
       >
@@ -100,7 +102,6 @@ const RailErrorFallback: React.FC<RailErrorFallbackProps> = ({
           type="button"
           onClick={onBackToClassic}
           aria-label={iconOnlyLabel(backLabel)}
-          title={iconOnlyLabel(backLabel)}
           className={`${buttonClass} ${sizeClass}`}
           data-testid="shell-rail-back-to-classic"
         >
@@ -121,7 +122,7 @@ export const RailBoundary: React.FC<RailBoundaryProps> = ({
   registry = railRegistry,
 }) => {
   const viewMode = useUIStore(selectViewMode);
-  const collapsed = useUIStore(selectNavRailState) === 'rail';
+  const navRailState = useUIStore(selectNavRailState);
   const navigateClassic = useUIStore((state) => state.navigateClassic);
   // Each Retry is a new reset key, so the boundary clears and the rail content
   // mounts afresh, and a new lazy Graph rail, so a failed import is retried.
@@ -142,14 +143,14 @@ export const RailBoundary: React.FC<RailBoundaryProps> = ({
       logMessage="Shell rail error"
       fallback={
         <RailErrorFallback
-          collapsed={collapsed}
+          navRailState={navRailState}
           isGraph={viewMode === 'graph'}
           onRetry={retry}
           onBackToClassic={backToClassic}
         />
       }
     >
-      <Suspense fallback={<RailLoading collapsed={collapsed} />}>
+      <Suspense fallback={<RailLoading />}>
         <Rail />
       </Suspense>
     </ResetErrorBoundary>

@@ -40,18 +40,10 @@ import {
   readMcpEnabled,
   setMcpWriterLockDbPath,
 } from './consent';
-import { installAuditLogging } from './audit';
 import type { ToolCategory } from './consent';
-import type { MCPPlugin, ServiceContainer, ServiceKey } from './types';
+import { setupServerTools } from './serverSetup';
 import { parseSkillCommand, runSkillCommand } from './skill/skillCli';
-import { registerCatalog } from './catalog/registerCatalog';
 import { MCP_SERVER_INFO } from './serverInfo';
-
-// Import plugins
-import { ContactsPlugin } from './plugins/contacts/contacts.plugin';
-import { RelationshipsPlugin } from './plugins/relationships/relationships.plugin';
-import { MaintenancePlugin } from './plugins/maintenance/maintenance.plugin';
-import { GraphPlugin } from './plugins/graph/graph.plugin';
 
 /** Parse --db-path from CLI args. */
 function parseCliDbPath(): string | undefined {
@@ -60,55 +52,6 @@ function parseCliDbPath(): string | undefined {
     return process.argv[idx + 1];
   }
   return undefined;
-}
-
-/** Check if all required services are available. */
-function hasRequiredServices(
-  plugin: MCPPlugin,
-  services: ServiceContainer
-): boolean {
-  return plugin.requiredServices.every(
-    // eslint-disable-next-line security/detect-object-injection
-    (key: ServiceKey) => services[key] != null
-  );
-}
-
-/** Load all plugins and register their prompts. Tools come from the catalog. */
-async function loadPlugins(
-  server: McpServer,
-  services: ServiceContainer
-): Promise<MCPPlugin[]> {
-  const allPlugins: MCPPlugin[] = [
-    new ContactsPlugin(),
-    new RelationshipsPlugin(),
-    new MaintenancePlugin(),
-    new GraphPlugin(),
-  ];
-
-  const loaded: MCPPlugin[] = [];
-
-  for (const plugin of allPlugins) {
-    if (!hasRequiredServices(plugin, services)) {
-      console.error(
-        // eslint-disable-next-line security/detect-object-injection
-        `[warn] Skipping plugin "${plugin.name}" — missing required services: ${plugin.requiredServices.filter((k: ServiceKey) => services[k] == null).join(', ')}`
-      );
-      continue;
-    }
-
-    try {
-      await plugin.initialize(services);
-      plugin.register(server);
-      loaded.push(plugin);
-    } catch (err) {
-      console.error(
-        `[warn] Failed to initialize plugin "${plugin.name}":`,
-        err
-      );
-    }
-  }
-
-  return loaded;
 }
 
 /** Main entry point. */
@@ -167,14 +110,10 @@ async function main(): Promise<void> {
   // Phase 2: Create MCP server
   const server = new McpServer({ ...MCP_SERVER_INFO });
 
-  // Phase 2.5: Audit every tool invocation (#744). Must run BEFORE the
-  // catalog registers, since it works by wrapping `server.registerTool`.
-  installAuditLogging(server, services.auditLogService);
-
-  // Phase 3: Register the agent catalog (profile `full` until --profile
-  // lands with 69.12), then load plugins for their prompts.
-  const tools = registerCatalog(server, services, gate, 'full');
-  const plugins = await loadPlugins(server, services);
+  // Phase 2.5–3: audit wrapper, per-call `mcp_enabled` gate, the agent
+  // catalog (profile `full` until --profile lands with 69.12), then plugins
+  // for their prompts — in that order (see src/mcp/serverSetup.ts).
+  const { tools, plugins } = await setupServerTools(server, services, gate);
 
   console.error(
     `PersonalFLOW MCP Server ${MCP_SERVER_INFO.version} ready — ${tools.length} tools (profile full); ${plugins.length} plugins loaded (${plugins.map((p) => p.name).join(', ')}); tool categories enabled: ${enabledCategories.join(', ') || 'none'}`

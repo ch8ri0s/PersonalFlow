@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: EUPL-1.2
+import { isHiddenEntityType } from '../../../types/kg/hiddenKinds';
 import { BaseService } from '../../BaseService';
 import type { ServiceResult } from '../../../utils/ServiceResultBuilder';
 import type { IDatabaseAccess } from '../../../types/IDatabaseAccess';
@@ -40,10 +41,10 @@ export interface SearchResult<T = Entity> {
  * Handles vector-based semantic search operations using embeddings
  */
 export class SemanticSearchService extends BaseService {
-  private transformersService?: TransformersService;
-  private vectorRepository?: IVectorRepository;
-  private entityRepository: EntityRepository;
-  private relationRepository: RelationRepository;
+  private readonly transformersService?: TransformersService;
+  private readonly vectorRepository?: IVectorRepository;
+  private readonly entityRepository: EntityRepository;
+  private readonly relationRepository: RelationRepository;
 
   constructor(
     db: IDatabaseAccess,
@@ -249,6 +250,9 @@ export class SemanticSearchService extends BaseService {
     entity: Entity,
     entityTypes?: EntityType[]
   ): boolean {
+    if (isHiddenEntityType(entity.type)) {
+      return false;
+    }
     if (!entityTypes || entityTypes.length === 0) {
       return true;
     }

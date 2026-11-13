@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: EUPL-1.2
+import { withoutHiddenRelations } from '../../../types/kg/hiddenKinds';
 import { BaseService } from '../../BaseService';
 import type { ServiceResult } from '../../../utils/ServiceResultBuilder';
 import type { IDatabaseAccess } from '../../../types/IDatabaseAccess';
@@ -48,7 +49,10 @@ const PATH_CACHE_TTL_MS = 60000; // 60 seconds - moderate TTL to balance freshne
  *       for immediate cache freshness, or rely on TTL expiration.
  */
 class PathCache {
-  private cache = new Map<string, { result: PathResult; timestamp: number }>();
+  private readonly cache = new Map<
+    string,
+    { result: PathResult; timestamp: number }
+  >();
   private readonly maxSize: number;
   private readonly ttlMs: number;
 
@@ -165,7 +169,7 @@ export interface EntityNetwork {
  */
 export class NetworkSearchService extends BaseService {
   private graphConnectionRepo: GraphConnectionRepository | null = null;
-  private pathCache: PathCache;
+  private readonly pathCache: PathCache;
   private entityRepo: EntityRepository | null = null;
   private relationRepo: RelationRepository | null = null;
 
@@ -302,19 +306,20 @@ export class NetworkSearchService extends BaseService {
   ): Relation[] {
     const repo = this.getRelationRepo();
 
+    // Hidden kinds (task_for) never take part in graph traversal.
+    const allRelations = withoutHiddenRelations(
+      repo.getEntityRelationsByDirection(entityId, 'both')
+    );
+
     if (relationTypes && relationTypes.length > 0) {
       // Use queryRelations for filtered bidirectional search is not ideal
       // since it only supports single from/to. Use findByEntityId instead.
-      const allRelations = repo.getEntityRelationsByDirection(entityId, 'both');
       return allRelations.filter((r) =>
         relationTypes.includes(r.relation_type)
       ) as unknown as Relation[];
     }
 
-    return repo.getEntityRelationsByDirection(
-      entityId,
-      'both'
-    ) as unknown as Relation[];
+    return allRelations as unknown as Relation[];
   }
 
   private processRelations(params: {
@@ -516,9 +521,8 @@ export class NetworkSearchService extends BaseService {
    * Helper: Get connections for path finding via RelationRepository
    */
   private getConnectionsForPathFinding(entityId: string): Relation[] {
-    return this.getRelationRepo().getEntityRelationsByDirection(
-      entityId,
-      'both'
+    return withoutHiddenRelations(
+      this.getRelationRepo().getEntityRelationsByDirection(entityId, 'both')
     ) as unknown as Relation[];
   }
 

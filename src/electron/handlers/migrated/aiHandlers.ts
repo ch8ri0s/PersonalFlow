@@ -16,6 +16,11 @@ export function registerAiHandlers(
   factory: IPCHandlerFactory,
   services: AiHandlerServices
 ): void {
+  const requiresIntelligenceService = {
+    service: () => services.kgIntelligenceService,
+    error: 'Intelligence service not available',
+  };
+
   // AI: Get Local Model Info
   factory.register({
     channel: 'ai:getLocalModelInfo',
@@ -74,16 +79,9 @@ export function registerAiHandlers(
     channel: 'ai:generateEmbedding',
     schema: schemas.ai.generateEmbedding,
     rateLimit: { maxRequests: 100, windowMs: 60000 }, // 100 per minute (hardware limited)
-    handler: async (params) => {
-      if (!services.kgIntelligenceService) {
-        return {
-          success: false,
-          error: 'Intelligence service not available',
-          code: 'SERVICE_UNAVAILABLE' as const,
-        };
-      }
-
-      return await services.kgIntelligenceService.generateEmbedding({
+    requires: requiresIntelligenceService,
+    handler: async (params, _event, _context, kgIntelligenceService) => {
+      return await kgIntelligenceService.generateEmbedding({
         text: params.text,
       });
     },
@@ -94,16 +92,9 @@ export function registerAiHandlers(
     channel: 'ai:extractEntities',
     schema: schemas.ai.extractEntities,
     rateLimit: { maxRequests: 20, windowMs: 60000 }, // 20 per minute (expensive)
-    handler: async (params) => {
-      if (!services.kgIntelligenceService) {
-        return {
-          success: false,
-          error: 'Intelligence service not available',
-          code: 'SERVICE_UNAVAILABLE' as const,
-        };
-      }
-
-      return await services.kgIntelligenceService.extractEntities({
+    requires: requiresIntelligenceService,
+    handler: async (params, _event, _context, kgIntelligenceService) => {
+      return await kgIntelligenceService.extractEntities({
         text: params.text,
         html: params.html,
         entity_types: params.entity_types,
@@ -119,16 +110,9 @@ export function registerAiHandlers(
     channel: 'ai:generateText',
     schema: schemas.ai.generateText,
     rateLimit: { maxRequests: 30, windowMs: 60000 }, // 30 per minute (expensive)
-    handler: async (params) => {
-      if (!services.kgIntelligenceService) {
-        return {
-          success: false,
-          error: 'Intelligence service not available',
-          code: 'SERVICE_UNAVAILABLE' as const,
-        };
-      }
-
-      return await services.kgIntelligenceService.generateText({
+    requires: requiresIntelligenceService,
+    handler: async (params, _event, _context, kgIntelligenceService) => {
+      return await kgIntelligenceService.generateText({
         prompt: params.prompt,
         ...params.options,
       });
@@ -140,18 +124,11 @@ export function registerAiHandlers(
     channel: 'ai:analyzeDuplicates',
     schema: schemas.ai.analyzeDuplicates,
     rateLimit: { maxRequests: 20, windowMs: 60000 }, // 20 per minute (expensive)
-    handler: async (params) => {
-      if (!services.kgIntelligenceService) {
-        return {
-          success: false,
-          error: 'Intelligence service not available',
-          code: 'SERVICE_UNAVAILABLE' as const,
-        };
-      }
-
+    requires: requiresIntelligenceService,
+    handler: async (params, _event, _context, kgIntelligenceService) => {
       // Use the intelligence service for duplicate analysis
       // This would use embeddings and LLM analysis for better duplicate detection
-      return await services.kgIntelligenceService.analyzeDuplicates(
+      return await kgIntelligenceService.analyzeDuplicates(
         params.entity1,
         params.entity2,
         params.entity_type
@@ -164,16 +141,9 @@ export function registerAiHandlers(
     channel: 'ai:enrichEntity',
     schema: schemas.ai.enrichEntity,
     rateLimit: { maxRequests: 20, windowMs: 60000 }, // 20 per minute (expensive)
-    handler: async (params) => {
-      if (!services.kgIntelligenceService) {
-        return {
-          success: false,
-          error: 'Intelligence service not available',
-          code: 'SERVICE_UNAVAILABLE' as const,
-        };
-      }
-
-      return await services.kgIntelligenceService.enrichEntity({
+    requires: requiresIntelligenceService,
+    handler: async (params, _event, _context, kgIntelligenceService) => {
+      return await kgIntelligenceService.enrichEntity({
         entity_id: params.entity_id,
         enrichment_type: params.enrichment_type,
       });
@@ -185,17 +155,10 @@ export function registerAiHandlers(
     channel: 'ai:parseHtml',
     schema: schemas.ai.parseHtml,
     rateLimit: { maxRequests: 50, windowMs: 60000 }, // 50 per minute
-    handler: async (params) => {
-      if (!services.kgIntelligenceService) {
-        return {
-          success: false,
-          error: 'Intelligence service not available',
-          code: 'SERVICE_UNAVAILABLE' as const,
-        };
-      }
-
+    requires: requiresIntelligenceService,
+    handler: async (params, _event, _context, kgIntelligenceService) => {
       // Use intelligence service's HTML parsing capabilities
-      return await services.kgIntelligenceService.parseHtmlContent({
+      return await kgIntelligenceService.parseHtmlContent({
         html: params.html,
         url: params.url,
         parse_type: params.parse_type || 'auto',
@@ -208,16 +171,9 @@ export function registerAiHandlers(
     channel: 'ai:getStats',
     schema: schemas.ai.getStats,
     rateLimit: { maxRequests: 100, windowMs: 60000 }, // 100 per minute
-    handler: async () => {
-      if (!services.kgIntelligenceService) {
-        return {
-          success: false,
-          error: 'Intelligence service not available',
-          code: 'SERVICE_UNAVAILABLE' as const,
-        };
-      }
-
-      const stats = await services.kgIntelligenceService.getProcessingStats();
+    requires: requiresIntelligenceService,
+    handler: async (_params, _event, _context, kgIntelligenceService) => {
+      const stats = await kgIntelligenceService.getProcessingStats();
 
       return {
         success: true,

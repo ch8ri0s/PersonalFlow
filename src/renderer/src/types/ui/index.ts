@@ -54,4 +54,4 @@ export type {
 // =============================================================================
 // Layout Types
 // =============================================================================
-export type { HeaderProps, SidebarProps } from './layout';
+export type { HeaderProps } from './layout';

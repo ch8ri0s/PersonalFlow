@@ -206,7 +206,10 @@ describe('installAuditLogging', () => {
     const [, description, metadata] = audit.logEvent.mock.calls[0];
     const meta = JSON.parse(metadata.metadata_json);
     expect(meta.error_code).toBe('TOOL_OFF');
-    expect(description).toContain('TOOL_OFF');
+    // A refusal returned nothing to the agent: recorded like a throw (69.9).
+    expect(meta.outcome).toBe('failed');
+    expect(meta.result_bytes).toBe(0);
+    expect(description).toContain('failed (TOOL_OFF)');
   });
 });
 

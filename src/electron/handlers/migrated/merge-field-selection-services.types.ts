@@ -24,6 +24,7 @@
  */
 
 import type { EntityService } from '../../../services/kg/EntityService.types';
+import type { GraphChangePort } from '../../../services/kg/graphChange';
 import type { DuplicatesFacade } from '../../../services/kg/workflows/duplicates';
 
 export interface MergeFieldSelectionHandlerServices {
@@ -65,4 +66,11 @@ export interface MergeFieldSelectionHandlerServices {
    * of PR 3c (deepening series final cleanup).
    */
   duplicatesFacade: DuplicatesFacade | null;
+
+  /**
+   * AD-28 outward channel. `merge:execute-with-selections` emits after a
+   * successful N-way merge so UnifiedDataFacade drops the cached survivor
+   * and live lists drop the soft-deleted duplicates. Absent in test bags.
+   */
+  graphChangePort?: GraphChangePort | null;
 }

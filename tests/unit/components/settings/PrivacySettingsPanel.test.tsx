@@ -7,9 +7,7 @@ import PrivacySettingsPanel from '../../../../src/renderer/src/components/settin
 vi.mock(
   '../../../../src/renderer/src/components/settings/panels/DataStoragePanel',
   () => ({
-    default: () => (
-      <div data-testid="data-storage-panel">DataStoragePanel</div>
-    ),
+    default: () => <div data-testid="data-storage-panel">DataStoragePanel</div>,
   })
 );
 
@@ -25,7 +23,14 @@ vi.mock(
 vi.mock(
   '../../../../src/renderer/src/components/settings/privacy/AuditLogView',
   () => ({
-    default: () => <div data-testid="audit-log-view">AuditLogView</div>,
+    default: ({ highlightedEntryId }: { highlightedEntryId?: string }) => (
+      <div
+        data-testid="audit-log-view"
+        data-highlighted={highlightedEntryId ?? ''}
+      >
+        AuditLogView
+      </div>
+    ),
   })
 );
 
@@ -38,8 +43,12 @@ describe('PrivacySettingsPanel', () => {
     it('renders 3 collapsible section triggers', () => {
       render(<PrivacySettingsPanel />);
 
-      expect(screen.getByTestId('privacy-section-data-storage')).toBeInTheDocument();
-      expect(screen.getByTestId('privacy-section-analytics')).toBeInTheDocument();
+      expect(
+        screen.getByTestId('privacy-section-data-storage')
+      ).toBeInTheDocument();
+      expect(
+        screen.getByTestId('privacy-section-analytics')
+      ).toBeInTheDocument();
       expect(screen.getByTestId('privacy-section-audit')).toBeInTheDocument();
     });
 
@@ -56,8 +65,12 @@ describe('PrivacySettingsPanel', () => {
     it('all sections are collapsed by default', () => {
       render(<PrivacySettingsPanel />);
 
-      expect(screen.queryByTestId('data-storage-panel')).not.toBeInTheDocument();
-      expect(screen.queryByTestId('telemetry-settings')).not.toBeInTheDocument();
+      expect(
+        screen.queryByTestId('data-storage-panel')
+      ).not.toBeInTheDocument();
+      expect(
+        screen.queryByTestId('telemetry-settings')
+      ).not.toBeInTheDocument();
       expect(screen.queryByTestId('audit-log-view')).not.toBeInTheDocument();
     });
 
@@ -99,7 +112,9 @@ describe('PrivacySettingsPanel', () => {
       // Open analytics → data-storage should collapse
       const analyticsSection = screen.getByTestId('privacy-section-analytics');
       fireEvent.click(analyticsSection.querySelector('button')!);
-      expect(screen.queryByTestId('data-storage-panel')).not.toBeInTheDocument();
+      expect(
+        screen.queryByTestId('data-storage-panel')
+      ).not.toBeInTheDocument();
       expect(screen.getByTestId('telemetry-settings')).toBeInTheDocument();
     });
 
@@ -111,7 +126,42 @@ describe('PrivacySettingsPanel', () => {
       expect(screen.getByTestId('data-storage-panel')).toBeInTheDocument();
 
       fireEvent.click(trigger.querySelector('button')!);
-      expect(screen.queryByTestId('data-storage-panel')).not.toBeInTheDocument();
+      expect(
+        screen.queryByTestId('data-storage-panel')
+      ).not.toBeInTheDocument();
+    });
+  });
+
+  // Story 69.9: the Settings page passes a deep-link request down, because
+  // this panel is unmounted while the Integrations tab is active.
+  describe('deep-link request', () => {
+    it('mounts with the requested section open and the entry handed down', () => {
+      render(
+        <PrivacySettingsPanel
+          openSectionRequest="audit"
+          highlightedAuditEntryId="audit-7"
+          requestId={1}
+        />
+      );
+
+      expect(screen.getByTestId('audit-log-view')).toHaveAttribute(
+        'data-highlighted',
+        'audit-7'
+      );
+    });
+
+    it('re-opens the section on a repeated request after the user closed it', () => {
+      const { rerender } = render(
+        <PrivacySettingsPanel openSectionRequest="audit" requestId={1} />
+      );
+      const trigger = screen.getByTestId('privacy-section-audit');
+      fireEvent.click(trigger.querySelector('button')!);
+      expect(screen.queryByTestId('audit-log-view')).not.toBeInTheDocument();
+
+      rerender(
+        <PrivacySettingsPanel openSectionRequest="audit" requestId={2} />
+      );
+      expect(screen.getByTestId('audit-log-view')).toBeInTheDocument();
     });
   });
 

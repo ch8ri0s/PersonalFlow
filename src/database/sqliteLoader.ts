@@ -10,32 +10,7 @@
  */
 
 import type BetterSqlite3 from 'better-sqlite3';
-
-/**
- * Detect if running in Electron environment
- */
-function isElectron(): boolean {
-  // Check for process.versions.electron
-  if (
-    typeof process !== 'undefined' &&
-    process.versions &&
-    process.versions.electron
-  ) {
-    return true;
-  }
-
-  // Check for window.process.type (renderer process)
-  if (typeof window !== 'undefined' && (window as any).process?.type) {
-    return true;
-  }
-
-  // Check for ELECTRON_RUN_AS_NODE
-  if (process.env.ELECTRON_RUN_AS_NODE) {
-    return true;
-  }
-
-  return false;
-}
+import { isElectron } from '../utils/environmentDetection';
 
 /**
  * Detect if running in test environment

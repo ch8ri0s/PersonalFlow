@@ -15,14 +15,23 @@
  * `registerCatalog.ts` (PO decision 2026-10-28). No delete tool is reachable
  * from a host; the category is the off-by-default control over ending
  * relationships until Epic 71's per-host, per-tool grants replace it.
+ *
+ * Above the categories sits the master switch `mcp_enabled`: checked once at
+ * boot (server.ts) and again on EVERY tool call via `installMcpEnabledGate`,
+ * which refuses with a typed `MCP_DISABLED` error (Story 69.9, D2). It wraps
+ * `registerTool` outside the catalog's category gate, so a call with agent
+ * access off is refused before any category is consulted.
  */
 
+import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { SettingsService } from '../services/kg/SettingsService';
+import { coerceMcpConsentValue } from '../services/kg/settings/appSettings/mcpConsentDefaults';
 import { holdsWriterLock } from '../database/dbWriterLock';
 import {
   agentErrorResult,
   type AgentErrorResult,
 } from '../shared/agentSurface/agentSurfaceTypes';
+import { typedErrorResponse } from './utils';
 
 export type ToolCategory = 'read' | 'write' | 'delete';
 
@@ -84,15 +93,9 @@ export interface ToolGate {
 /**
  * Interpret a stored setting value tolerantly: raw boolean or a
  * `{ value: boolean }` record; anything else falls back to the default.
+ * One implementation shared with the settings handlers' consent audit.
  */
-function coerceConsentValue(raw: unknown, fallback: boolean): boolean {
-  if (raw === true || raw === false) return raw;
-  if (raw && typeof raw === 'object' && 'value' in raw) {
-    const inner = (raw as { value: unknown }).value;
-    if (inner === true || inner === false) return inner;
-  }
-  return fallback;
-}
+const coerceConsentValue = coerceMcpConsentValue;
 
 /**
  * Read the master `mcp_enabled` switch. Unlike the per-category consent reads
@@ -204,4 +207,58 @@ export async function checkGate(
     'TOOL_OFF',
     `This action (${category}) was disabled in PersonalFLOW Settings → AI Agent Access.`
   );
+}
+
+/** Message an assistant receives when the master switch is off. */
+export const MCP_DISABLED_MESSAGE =
+  'Agent access is turned off in PersonalFLOW (Settings → Integrations → AI Agent Access). Tell the user; do not retry until they turn it back on.';
+
+/** Message when the master switch cannot be read — the call is refused. */
+export const MCP_ENABLED_UNREADABLE_MESSAGE =
+  'PersonalFLOW could not confirm that agent access is on, so this call was refused. Ask the user to check Settings → Integrations → AI Agent Access.';
+
+/**
+ * Per-call master-switch check (Story 69.9, D2). Returns an `MCP_DISABLED`
+ * error response when `mcp_enabled` is off — or unreadable, since this gate
+ * fails closed exactly like the boot gate — and null when the call may run.
+ */
+export async function checkMcpEnabled(
+  settingsService: SettingsService
+): Promise<ReturnType<typeof typedErrorResponse> | null> {
+  try {
+    if (await readMcpEnabled(settingsService)) return null;
+    return typedErrorResponse('MCP_DISABLED', MCP_DISABLED_MESSAGE);
+  } catch {
+    return typedErrorResponse('MCP_DISABLED', MCP_ENABLED_UNREADABLE_MESSAGE);
+  }
+}
+
+type ToolHandler = (...handlerArgs: any[]) => Promise<unknown>;
+
+/**
+ * Wrap `server.registerTool` so EVERY tool re-checks `mcp_enabled` before it
+ * runs. Turning agent access off in the running app therefore takes effect on
+ * the assistant's next call, without restarting the server.
+ *
+ * Must be called BEFORE the catalog registers — the same hook
+ * `installAuditLogging` uses. Installed after the audit wrapper, the refused call is still audited.
+ */
+export function installMcpEnabledGate(
+  server: McpServer,
+  settingsService: SettingsService
+): void {
+  const originalRegisterTool = server.registerTool.bind(server);
+
+  (server as any).registerTool = (
+    name: string,
+    config: unknown,
+    handler: ToolHandler
+  ) => {
+    const gatedHandler = async (...handlerArgs: any[]) => {
+      const disabled = await checkMcpEnabled(settingsService);
+      if (disabled) return disabled;
+      return handler(...handlerArgs);
+    };
+    return originalRegisterTool(name, config as any, gatedHandler as any);
+  };
 }

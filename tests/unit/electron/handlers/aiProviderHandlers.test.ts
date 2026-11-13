@@ -67,6 +67,7 @@ const mockServices = {
 
 // Import after mocks
 import { registerAiProviderHandlers } from '../../../../src/electron/handlers/migrated/aiProviderHandlers';
+import { bindServiceRequirement } from '../../../../src/electron/handlers/serviceRequirement';
 
 describe('aiProviderHandlers', () => {
   let handlers: Record<string, any>;
@@ -82,7 +83,7 @@ describe('aiProviderHandlers', () => {
     handlers = {};
     for (const call of mockRegister.mock.calls) {
       const config = call[0];
-      handlers[config.channel] = config.handler;
+      handlers[config.channel] = bindServiceRequirement(config);
     }
   });
 
@@ -266,7 +267,7 @@ describe('aiProviderHandlers', () => {
 
     const handlerMap: Record<string, any> = {};
     for (const call of mockRegister.mock.calls) {
-      handlerMap[call[0].channel] = call[0].handler;
+      handlerMap[call[0].channel] = bindServiceRequirement(call[0]);
     }
 
     const result = await handlerMap['ai:saveApiKey'](

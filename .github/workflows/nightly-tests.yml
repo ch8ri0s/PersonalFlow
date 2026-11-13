@@ -153,8 +153,9 @@ jobs:
   # Mutation testing over the full allowlisted core (stryker.config.json):
   # deduplication similarity/clustering/scoring/merge, IPC key transforms,
   # normalization utils. Measures whether the tests would actually catch
-  # injected bugs ("test the tests"). The scope is pure TS with globally
-  # mocked native deps, so no postinstall/rebuild is needed.
+  # injected bugs ("test the tests"). Mutated files are pure TS, but several
+  # dedup tests in the include set open real SQLite, so the Node-ABI
+  # better-sqlite3 binding is rebuilt (no electron postinstall needed).
   # Thresholds (high/low/break) live in stryker.config.json.
   mutation:
     name: Mutation Testing (core scope)
@@ -169,6 +170,7 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
       - run: npm ci --prefer-offline --ignore-scripts
+      - run: npm run rebuild:node
       - name: Run Stryker (full allowlisted scope)
         run: npm run mutation
         env:

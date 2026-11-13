@@ -5,6 +5,7 @@
  * Composed by `RelationRepositoryFacade`. Phase 2.6 split.
  */
 
+import { visibleRelationTypeSql } from '../../types/kg/hiddenKinds';
 import { BaseRelationSliceRepository } from './BaseRelationSliceRepository';
 import type {
   Relation,
@@ -226,7 +227,7 @@ export class RelationQueryRepository extends BaseRelationSliceRepository {
    * (strength lives in the properties JSON), so ordering was undefined /
    * unsupported. This honors the INTENT by sorting in JS on
    * `properties.strength ?? 0`. `strength` is surfaced on each returned
-   * relation for parity with the previous RowTransformers mapping.
+   * relation for parity with RelationDatabaseHelper.rowToRelation.
    */
   findActiveForEntity(
     entityId: string,
@@ -305,6 +306,7 @@ export class RelationQueryRepository extends BaseRelationSliceRepository {
         FROM relations
         WHERE (from_entity_id IN (${placeholders}) OR to_entity_id IN (${placeholders}))
           AND is_current = 1
+          AND ${visibleRelationTypeSql()}
         ORDER BY created_at DESC
       `;
 

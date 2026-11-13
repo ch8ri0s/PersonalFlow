@@ -9,12 +9,7 @@ export type SortDirection = 'asc' | 'desc';
 
 // Contact sort field
 export type ContactSortField =
-  | 'name'
-  | 'email'
-  | 'company'
-  | 'updated_at'
-  | 'last_contacted'
-  | 'tags';
+  'name' | 'email' | 'company' | 'updated_at' | 'last_contacted' | 'tags';
 
 // Sort state
 export interface SortState {

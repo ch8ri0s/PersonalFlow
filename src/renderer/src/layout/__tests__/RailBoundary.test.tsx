@@ -4,7 +4,8 @@
  *
  * RailBoundary (Story 86.7, AD-110): the view mode's rail — the Classic one,
  * or the Graph one through `React.lazy` — inside Suspense with an empty
- * placeholder at the current rail width, plus an error boundary whose
+ * placeholder filling the sidebar frame (which alone sets the width, Story
+ * 87.3), plus an error boundary whose
  * fallback shows `shell.railLoadError` with Retry (remounts the rail content,
  * with a fresh lazy Graph rail, so a failed chunk is imported again) and, in
  * Graph mode, Back to Classic (`navigateClassic()`). Collapsed, only the
@@ -107,20 +108,22 @@ describe('RailBoundary', () => {
       useUIStore.setState({ viewMode: 'graph' });
     });
 
-    it('holds the pinned rail width with an empty placeholder', () => {
+    it('fills the sidebar frame with an empty placeholder', () => {
       renderRail();
 
       const placeholder = screen.getByTestId('shell-rail-loading');
-      expect(placeholder).toHaveClass('w-64', 'h-full', 'shrink-0');
+      expect(placeholder).toHaveClass('w-full', 'h-full');
       expect(placeholder).toHaveAttribute('aria-hidden', 'true');
       expect(placeholder).toBeEmptyDOMElement();
     });
 
-    it('holds the collapsed rail width when the rail is collapsed', () => {
+    it('sets no width of its own on the rail either: the frame owns it (Story 87.3)', () => {
       useUIStore.setState({ sidebarMode: 'rail' });
       renderRail();
 
-      expect(screen.getByTestId('shell-rail-loading')).toHaveClass('w-16');
+      const placeholder = screen.getByTestId('shell-rail-loading');
+      expect(placeholder).toHaveClass('w-full', 'h-full');
+      expect(placeholder.className).not.toMatch(/\bw-(16|64)\b|bg-|rounded/);
     });
   });
 
@@ -131,7 +134,10 @@ describe('RailBoundary', () => {
 
       const fallback = screen.getByRole('alert');
       expect(fallback).toHaveAttribute('data-testid', 'shell-rail-error');
-      expect(fallback).toHaveClass('w-64', 'h-full');
+      expect(fallback).toHaveClass('w-full', 'h-full');
+      expect(fallback.className).not.toMatch(
+        /\bw-(16|64)\b|bg-sidebar|rounded/
+      );
       expect(fallback).toHaveTextContent('The navigation could not be loaded.');
       expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument();
       expect(
@@ -190,13 +196,29 @@ describe('RailBoundary', () => {
       expect(navigateClassic).toHaveBeenCalledWith();
     });
 
+    it('shows a hover-expanded state verbatim, with labels (Story 87.6)', () => {
+      useUIStore.setState({
+        sidebarMode: 'rail',
+        hoverExpanded: true,
+        viewportNarrow: false,
+      });
+      rail.failing = true;
+      renderRail();
+
+      const fallback = screen.getByTestId('shell-rail-error');
+      expect(fallback).toHaveAttribute('data-state', 'hover-expanded');
+      expect(screen.getByTestId('shell-rail-retry')).toHaveTextContent('Retry');
+      useUIStore.setState({ hoverExpanded: false });
+    });
+
     it('collapsed, shows only the named icon buttons', async () => {
       useUIStore.setState({ viewMode: 'graph', sidebarMode: 'rail' });
       rail.failing = true;
       renderRail();
 
       const fallback = await screen.findByTestId('shell-rail-error');
-      expect(fallback).toHaveClass('w-16');
+      // The frame sets the width; the fallback fills it.
+      expect(fallback).toHaveClass('w-full', 'h-full');
       expect(fallback).toHaveAttribute('data-state', 'rail');
       const retry = screen.getByTestId('shell-rail-retry');
       const back = screen.getByTestId('shell-rail-back-to-classic');

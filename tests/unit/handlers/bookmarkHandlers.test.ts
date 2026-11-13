@@ -14,6 +14,7 @@ import {
   makeMockFactory,
   expectRegisteredChannels,
 } from './helpers/handlerTestKit';
+import { bindServiceRequirement } from '../../../src/electron/handlers/serviceRequirement';
 
 // Mock PathBookmarkService
 const mockPathBookmarkInstance = {
@@ -139,7 +140,10 @@ describe('Bookmark IPC Handlers', () => {
       const localHandlers = new Map<string, any>();
       const localFactory = {
         register: vi.fn((config: any) => {
-          localHandlers.set(config.channel, config);
+          localHandlers.set(config.channel, {
+            ...config,
+            handler: bindServiceRequirement(config),
+          });
         }),
         handle: vi.fn(),
         unregister: vi.fn(),

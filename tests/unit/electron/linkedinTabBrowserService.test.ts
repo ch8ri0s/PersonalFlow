@@ -23,7 +23,8 @@ const electronMockState = vi.hoisted(() => {
   const navigationHandlers: {
     didNavigate: null | ((event: unknown, url: string) => void);
     didNavigateInPage: null | ((event: unknown, url: string) => void);
-  } = { didNavigate: null, didNavigateInPage: null };
+    beforeInput: null | ((event: unknown, input: unknown) => void);
+  } = { didNavigate: null, didNavigateInPage: null, beforeInput: null };
 
   const state = {
     cookieStore,
@@ -71,11 +72,16 @@ vi.mock('electron', () => {
         // Story 44.3: tests override this per-case via mockResolvedValueOnce
         // / mockRejectedValueOnce on the WebContentsView's webContents.
         executeJavaScript: vi.fn().mockResolvedValue(null),
+        // Story 87.12: keyboard focus into / out of the view.
+        focus: vi.fn(),
+        isFocused: vi.fn().mockReturnValue(false),
         on: vi.fn().mockImplementation((event: string, handler: any) => {
           if (event === 'did-navigate') {
             electronMockState.navigationHandlers.didNavigate = handler;
           } else if (event === 'did-navigate-in-page') {
             electronMockState.navigationHandlers.didNavigateInPage = handler;
+          } else if (event === 'before-input-event') {
+            electronMockState.navigationHandlers.beforeInput = handler;
           }
         }),
       };
@@ -100,7 +106,10 @@ vi.mock('electron', () => {
   };
 });
 
-import { LinkedInTabBrowserService } from '../../../src/electron/services/linkedinTabBrowserService';
+import {
+  LinkedInTabBrowserService,
+  matchForwardedKey,
+} from '../../../src/electron/services/linkedinTabBrowserService';
 
 const PARTITION = 'persist:linkedin-tab';
 const LOGIN_URL = 'https://www.linkedin.com/login';
@@ -125,6 +134,11 @@ function makeFakeWindow() {
       }),
     },
     isDestroyed: vi.fn().mockReturnValue(false),
+    // Story 87.12: the app window's own webContents (refocus target).
+    webContents: {
+      focus: vi.fn(),
+      isDestroyed: vi.fn().mockReturnValue(false),
+    },
     on: vi.fn().mockImplementation((event: string, handler: any) => {
       listeners[event] ??= [];
       listeners[event].push(handler);
@@ -167,6 +181,7 @@ describe('LinkedInTabBrowserService', () => {
     electronMockState.capturedWebPreferences = null;
     electronMockState.navigationHandlers.didNavigate = null;
     electronMockState.navigationHandlers.didNavigateInPage = null;
+    electronMockState.navigationHandlers.beforeInput = null;
     electronMockState.clearStorageData.mockClear();
     electronMockState.cookiesGet.mockClear();
     electronMockState.fromPartition.mockClear();
@@ -727,6 +742,179 @@ describe('LinkedInTabBrowserService', () => {
       // No attach() call.
       const result = await service.readProfileFields();
       expect(result).toEqual(ALL_NULL);
+    });
+  });
+
+  // ── Story 87.12 — keyboard into and out of the profile view ─────────
+  describe('keyboard focus (Story 87.12)', () => {
+    type Input = {
+      type: string;
+      key: string;
+      shift?: boolean;
+      control?: boolean;
+      alt?: boolean;
+      meta?: boolean;
+      isAutoRepeat?: boolean;
+      isComposing?: boolean;
+    };
+    const primary = process.platform === 'darwin' ? 'meta' : 'control';
+    const other = process.platform === 'darwin' ? 'control' : 'meta';
+
+    function input(i: Input) {
+      return {
+        shift: false,
+        control: false,
+        alt: false,
+        meta: false,
+        isAutoRepeat: false,
+        ...i,
+      };
+    }
+
+    async function setup() {
+      const win = makeFakeWindow();
+      await service.attach(win as any, bounds());
+      const view = win.contentView.children[0];
+      const forwarded: string[] = [];
+      const order: string[] = [];
+      win.webContents.focus.mockImplementation(() => order.push('focus'));
+      service.on('key-forwarded', ({ key }) => {
+        forwarded.push(key);
+        order.push(`emit:${key}`);
+      });
+      const send = (i: Input) => {
+        const event = { preventDefault: vi.fn() };
+        electronMockState.navigationHandlers.beforeInput?.(event, input(i));
+        return event;
+      };
+      return { win, view, forwarded, order, send };
+    }
+
+    it('registers a before-input-event filter on the view', async () => {
+      await setup();
+      expect(electronMockState.navigationHandlers.beforeInput).toBeTypeOf(
+        'function'
+      );
+    });
+
+    it.each([
+      [{ type: 'keyDown', key: 'Escape' }, 'escape'],
+      [{ type: 'keyDown', key: 'k', [primary]: true }, 'cmd-k'],
+      [{ type: 'keyDown', key: 'K', [primary]: true }, 'cmd-k'],
+      [
+        { type: 'keyDown', key: 'A', [primary]: true, shift: true },
+        'cmd-shift-a',
+      ],
+    ])(
+      'forwards %o as %s with preventDefault after refocusing the app',
+      async (i, key) => {
+        const { forwarded, order, send } = await setup();
+        const event = send(i as Input);
+        expect(event.preventDefault).toHaveBeenCalledTimes(1);
+        expect(forwarded).toEqual([key]);
+        expect(order).toEqual(['focus', `emit:${key}`]);
+      }
+    );
+
+    it.each([
+      { type: 'keyDown', key: 'Tab' },
+      { type: 'keyDown', key: 'Tab', shift: true },
+      { type: 'keyDown', key: 'b', [primary]: true },
+      { type: 'keyDown', key: 'k', [other]: true },
+      { type: 'keyDown', key: 'k', [primary]: true, shift: true },
+      { type: 'keyDown', key: 'k', [primary]: true, alt: true },
+      { type: 'keyDown', key: 'k', [primary]: true, [other]: true },
+      { type: 'keyDown', key: 'a', [primary]: true },
+      { type: 'keyDown', key: 'a', shift: true, [other]: true },
+      { type: 'keyDown', key: 'Escape', shift: true },
+      { type: 'keyDown', key: 'Escape', [primary]: true },
+      { type: 'keyDown', key: 'x' },
+      { type: 'keyDown', key: 'Enter' },
+      { type: 'char', key: 'k', [primary]: true },
+    ])('passes %o through untouched', async (i) => {
+      const { win, forwarded, send } = await setup();
+      const event = send(i as Input);
+      expect(event.preventDefault).not.toHaveBeenCalled();
+      expect(forwarded).toEqual([]);
+      expect(win.webContents.focus).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      { type: 'keyDown', key: 'Escape' },
+      { type: 'keyDown', key: 'k', [primary]: true },
+      { type: 'keyDown', key: 'a', [primary]: true, shift: true },
+      { type: 'keyUp', key: 'Escape' },
+    ])('ignores %o during an IME composition', async (i) => {
+      const { win, forwarded, send } = await setup();
+      const event = send({ ...(i as Input), isComposing: true });
+      expect(event.preventDefault).not.toHaveBeenCalled();
+      expect(forwarded).toEqual([]);
+      expect(win.webContents.focus).not.toHaveBeenCalled();
+    });
+
+    it('prevents the matching keyUp without emitting again', async () => {
+      const { win, forwarded, send } = await setup();
+      const event = send({ type: 'keyUp', key: 'Escape' });
+      expect(event.preventDefault).toHaveBeenCalledTimes(1);
+      expect(forwarded).toEqual([]);
+      expect(win.webContents.focus).not.toHaveBeenCalled();
+    });
+
+    it('does not re-emit an auto-repeated keyDown', async () => {
+      const { forwarded, send } = await setup();
+      const event = send({
+        type: 'keyDown',
+        key: 'Escape',
+        isAutoRepeat: true,
+      });
+      expect(event.preventDefault).toHaveBeenCalledTimes(1);
+      expect(forwarded).toEqual([]);
+    });
+
+    it('uses ⌘ on darwin and Ctrl elsewhere', () => {
+      const k = (mods: Partial<Input>) =>
+        input({ type: 'keyDown', key: 'k', ...mods });
+      expect(matchForwardedKey(k({ meta: true }), 'darwin')).toBe('cmd-k');
+      expect(matchForwardedKey(k({ control: true }), 'darwin')).toBeNull();
+      expect(matchForwardedKey(k({ control: true }), 'win32')).toBe('cmd-k');
+      expect(matchForwardedKey(k({ control: true }), 'linux')).toBe('cmd-k');
+      expect(matchForwardedKey(k({ meta: true }), 'linux')).toBeNull();
+      const a = input({
+        type: 'keyDown',
+        key: 'a',
+        shift: true,
+        control: true,
+      });
+      expect(matchForwardedKey(a, 'win32')).toBe('cmd-shift-a');
+      expect(matchForwardedKey(a, 'darwin')).toBeNull();
+    });
+
+    it('focus() focuses the attached view webContents', async () => {
+      const { view } = await setup();
+      service.focus();
+      expect(view.webContents.focus).toHaveBeenCalledTimes(1);
+    });
+
+    it('focus() throws NOT_ATTACHED when no view is attached', async () => {
+      expect(() => service.focus()).toThrow('NOT_ATTACHED');
+      const { view } = await setup();
+      service.detach();
+      expect(() => service.focus()).toThrow('NOT_ATTACHED');
+      expect(view.webContents.focus).not.toHaveBeenCalled();
+    });
+
+    it('detach() of a focused view refocuses the app webContents', async () => {
+      const { win, view } = await setup();
+      view.webContents.isFocused.mockReturnValue(true);
+      service.detach();
+      expect(win.contentView.removeChildView).toHaveBeenCalledWith(view);
+      expect(win.webContents.focus).toHaveBeenCalledTimes(1);
+    });
+
+    it('detach() of an unfocused view does not move focus', async () => {
+      const { win } = await setup();
+      service.detach();
+      expect(win.webContents.focus).not.toHaveBeenCalled();
     });
   });
 });

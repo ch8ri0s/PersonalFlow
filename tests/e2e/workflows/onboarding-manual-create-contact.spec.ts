@@ -109,9 +109,7 @@ test.describe('Onboarding manual create-contact full path @regression @workflows
     await goToDashboard.click();
 
     // ── Main app shell ─────────────────────────────────────────────────
-    const sidebar = mainWindow.locator(
-      '[data-testid="sidebar-expanded"], [data-testid="sidebar-collapsed"]'
-    );
+    const sidebar = mainWindow.locator('[data-testid="sidebar"]');
     await expect(sidebar.first()).toBeVisible({ timeout: 15_000 });
 
     // ── KG persistence check: list contacts and match the unique suffix ─

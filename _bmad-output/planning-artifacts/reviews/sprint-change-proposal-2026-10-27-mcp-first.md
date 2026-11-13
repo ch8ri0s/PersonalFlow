@@ -76,7 +76,7 @@ New renderer work goes to the Review Console, consent and per-host grants, Agent
 
 ### D4 — Task-level server tools only when evals show a skill over primitives falls short
 
-The reviewer proposed server-side composites (`prepare-meeting`, `who-can-introduce-me-to`) that return evidence bundles. This is deferred, not adopted. FR-17 already ships these flows as skills the host composes over primitive tools, and that shape gets better with every model. A composite is added only when an Epic 81 golden prompt fails because of round-trips, context size or lost provenance, and the composite fixes that failure. Tracked as DW-288.
+The reviewer proposed server-side composites (`prepare-meeting`, `who-can-introduce-me-to`) that return evidence bundles. This is deferred, not adopted. FR-17 already ships these flows as skills the host composes over primitive tools, and that shape gets better with every model. A composite is added only when an Epic 81 golden prompt fails because of round-trips, context size or lost provenance, and the composite fixes that failure. Tracked as DW-289.
 
 ## 4. Edits applied with this proposal
 
@@ -85,6 +85,6 @@ The reviewer proposed server-side composites (`prepare-meeting`, `who-can-introd
 - PRD FR-10 and the program's FR-10 summary: the D2 rule and a testable consequence.
 - `epic-79-trusted-agent-direct-writes.md` Story 79.2: amendment note and AC.
 - `sprint-status.yaml`: epic-79 comment.
-- `deferred-work.md`: DW-287 (D1), DW-288 (D4).
+- `deferred-work.md`: DW-287 (D1), DW-289 (D4).
 
 No code changes. D1 and D3 are scope rules for sprint planning; D2 binds Story 79.2 when it is built.

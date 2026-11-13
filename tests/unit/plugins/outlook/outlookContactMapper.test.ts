@@ -67,9 +67,16 @@ describe('$select', () => {
     for (const field of OUTLOOK_CONTACT_CONTENT_FIELDS) {
       expect(disclosed).toContain(category[field]);
     }
+    // Photos are disclosed but fetched outside `$select` (`/photo/$value`,
+    // Story 54.3); the account email comes from `User.Read`.
     expect(new Set(Object.values(category))).toEqual(
-      new Set(disclosed.filter((label) => label !== 'accountEmail'))
+      new Set(
+        disclosed.filter(
+          (label) => label !== 'accountEmail' && label !== 'contactPhotos'
+        )
+      )
     );
+    expect(disclosed).toContain('contactPhotos');
   });
 });
 

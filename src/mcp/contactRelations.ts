@@ -95,7 +95,7 @@ export function methodValuesFromRelations(
 }
 
 export async function loadOutgoingMethods(
-  services: ServiceContainer,
+  services: Pick<ServiceContainer, 'relationshipService' | 'entityService'>,
   contactId: string,
   relationType: 'has_email' | 'has_phone'
 ): Promise<ContactMethodRow[]> {

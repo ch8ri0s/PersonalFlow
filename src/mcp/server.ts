@@ -43,6 +43,7 @@ import {
 import type { ToolCategory } from './consent';
 import { setupServerTools } from './serverSetup';
 import { parseSkillCommand, runSkillCommand } from './skill/skillCli';
+import { MCP_SERVER_INFO } from './serverInfo';
 
 /** Parse --db-path from CLI args. */
 function parseCliDbPath(): string | undefined {
@@ -70,7 +71,7 @@ async function main(): Promise<void> {
   // Phase 1: Initialize services (headless — no Electron)
   console.error('PersonalFLOW MCP Server starting...');
   const services = await headlessInit(cliDbPath);
-  // AD-2: write/delete tools consult `{db}.writer.lock` via checkGate.
+  // AD-2: write tools consult `{db}.writer.lock` via checkGate.
   setMcpWriterLockDbPath(services.db.getDbPath());
   if (!services.db.holdsWriterLock()) {
     console.error(
@@ -98,23 +99,24 @@ async function main(): Promise<void> {
     process.exit(1);
   }
 
-  // Phase 1.6: Load per-category tool consent (Settings → AI Agent Access)
+  // Phase 1.6: Load the interim per-category consent gate (Settings → AI
+  // Agent Access). It is consulted at call time only — registration lists
+  // the whole profile regardless (Story 69.3). The snapshot below feeds the
+  // boot log line and nothing else.
   const gate = await loadToolGate(services.settingsService);
-  const categories: ToolCategory[] = ['read', 'write', 'delete'];
+  const categories: ToolCategory[] = ['read', 'write'];
   const enabledCategories = categories.filter((c) => gate.allows(c));
 
   // Phase 2: Create MCP server
-  const server = new McpServer({
-    name: 'personalflow',
-    version: '0.1.0',
-  });
+  const server = new McpServer({ ...MCP_SERVER_INFO });
 
-  // Phase 2.5–3: audit wrapper, per-call `mcp_enabled` gate, then plugins —
-  // in that order (see src/mcp/serverSetup.ts).
-  const plugins = await setupServerTools(server, services, gate);
+  // Phase 2.5–3: audit wrapper, per-call `mcp_enabled` gate, the agent
+  // catalog (profile `full` until --profile lands with 69.12), then plugins
+  // for their prompts — in that order (see src/mcp/serverSetup.ts).
+  const { tools, plugins } = await setupServerTools(server, services, gate);
 
   console.error(
-    `PersonalFLOW MCP Server ready — ${plugins.length} plugins loaded (${plugins.map((p) => p.name).join(', ')}); tool categories enabled: ${enabledCategories.join(', ') || 'none'}`
+    `PersonalFLOW MCP Server ${MCP_SERVER_INFO.version} ready — ${tools.length} tools (profile full); ${plugins.length} plugins loaded (${plugins.map((p) => p.name).join(', ')}); tool categories enabled: ${enabledCategories.join(', ') || 'none'}`
   );
 
   // Phase 4: Connect via stdio transport

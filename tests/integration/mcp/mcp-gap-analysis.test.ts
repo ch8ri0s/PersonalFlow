@@ -30,7 +30,7 @@ import { CoreServiceRegistry } from '../../../src/core/composition/CoreServiceRe
 import { InsightsService } from '../../../src/services/kg/intelligence/InsightsService';
 import { headlessInit } from '../../../src/mcp/headlessInit';
 import { loadToolGate, setMcpWriterLockDbPath } from '../../../src/mcp/consent';
-import { MaintenancePlugin } from '../../../src/mcp/plugins/maintenance/maintenance.plugin';
+import { registerCatalog } from '../../../src/mcp/catalog/registerCatalog';
 import { writerLockPath } from '../../../src/database/dbWriterLock';
 import type { ServiceContainer } from '../../../src/mcp/types';
 
@@ -237,9 +237,7 @@ describe('MCP gap-analysis — read-only (another process holds the lock)', () =
 
     const server = new McpServer({ name: 'personalflow', version: 'test' });
     const gate = await loadToolGate(services.settingsService);
-    const plugin = new MaintenancePlugin();
-    await plugin.initialize(services);
-    plugin.register(server, gate);
+    registerCatalog(server, services, gate, 'full');
     const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
     client = new Client({ name: 'test-agent', version: 'test' });
     await server.connect(serverSide);

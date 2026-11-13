@@ -73,6 +73,43 @@ describe('MCP packaging', () => {
     ).toEqual([]);
   });
 
+  it('stamps type and the package version into dist-mcp/package.json', () => {
+    // The packaged server cannot read the root package.json (it stays inside
+    // app.asar), so `dist-mcp/package.json` is its only version source
+    // (src/mcp/serverInfo.ts). Run the script's stamp step in a temp dir.
+    const { execSync } = require_('node:child_process');
+    const realFs = require_('node:fs');
+    const os = require_('node:os');
+    const nodePath = require_('node:path');
+
+    const buildMcp: string = packageJson.scripts['build:mcp'];
+    const stamp = buildMcp.split('&&').slice(1).join('&&').trim();
+    expect(stamp).toMatch(/^node -e /);
+
+    const dir = realFs.mkdtempSync(nodePath.join(os.tmpdir(), 'pf-mcp-stamp-'));
+    try {
+      realFs.writeFileSync(
+        nodePath.join(dir, 'package.json'),
+        JSON.stringify({ name: 'personalflow', version: packageJson.version })
+      );
+      realFs.mkdirSync(nodePath.join(dir, 'dist-mcp'));
+      execSync(stamp, { cwd: dir, stdio: 'pipe' });
+
+      const written = JSON.parse(
+        realFs.readFileSync(
+          nodePath.join(dir, 'dist-mcp', 'package.json'),
+          'utf8'
+        )
+      );
+      expect(written).toEqual({
+        type: 'commonjs',
+        version: packageJson.version,
+      });
+    } finally {
+      realFs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   it('flips production Electron fuses via electron-builder (not a hand afterPack)', () => {
     // NODE_ENV=test is not "development", so production fuses are exported.
     // Unsigned (Dev) packs clear electronFuses in electron-builder.config.cjs.

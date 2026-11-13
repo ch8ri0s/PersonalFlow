@@ -2520,6 +2520,15 @@ severity: low
 reason: Monica (the closest open-source personal CRM) announced a from-scratch v3 for the end of 2026. Its public prototypes (monicahq/rachel: `contact_parameters` key/value table with a contact reference; monicahq/geller: NativePHP pull-mirror sync that deletes local rows missing remotely) and its 2026-09-02 "Modeling relationships" post overlap PersonalFLOW's planned `personal_relation` type, `relationship_kinds` vocabulary and partial-date design. When v3 ships, check: (1) how it stores relationship history and unknown start/end dates, (2) whether it stores or computes inferred kinship, (3) how it handles locale-specific kinship labels, (4) its sync and import story (CardDAV, Google, Microsoft), and (5) its migration format. Fold anything better into the architecture draft before milestone 2 is built. Watch https://monicahq.com/en/v3/ and the monicahq GitHub org.
 status: open
 
+### DW-287: Freeze the in-app AI layers and retire each one once the MCP path covers its use case
+
+origin: sprint change proposal 2026-10-27 (MCP-first future-proof check), decision D1, approved by Olivier 2026-10-27
+location: src/services/kg/chat/*, src/shared/chat/intentClassifier.ts, src/services/kg/intelligence/{NLQueryService,NLQueryExecutor,nl-query-prompts}.ts, src/services/kg/transformers/helpers/{jsonExtractor,validateAndRetry,truncationLimits}.ts, InsightsService / RelationshipInferenceService narrative layers, renderer AI chat panel (Epic 38)
+source_spec: `_bmad-output/planning-artifacts/reviews/sprint-change-proposal-2026-10-27-mcp-first.md`
+severity: medium
+reason: This code compensates for a weak, in-process local model (regex intent routing, extraction fallbacks, JSON repair and retry, truncation sized for Gemma-1B). With the assistant as the front end, the host model does this work, so a better model makes these layers redundant instead of better. Until retirement: bug and security fixes only, no new stories. Retire each piece once a FR-17 skill or a Cut 1 tool covers its use case and the matching Epic 81 golden prompt passes. Keep Gemma-1B text generation only behind a flag for the Zero-Cloud Profile (Epic 84).
+status: open
+
 ### DW-288: AI Agent Access cannot promise "never email, phone or notes" until Story 72.4's response filter ships
 
 origin: review of PR #965 (Story 69.9 AI Agent Access panel), decision D1 by Olivier, 2026-10-16 (first numbered DW-217 on the unmerged review-fix commit 91f66a557; renumbered on recovery because dev already uses DW-217..DW-286 and an open branch holds DW-287)
@@ -2527,6 +2536,15 @@ location: src/renderer/src/components/settings/panels/MCPSettingsSection.parts.t
 source_spec: `spec-69-9-manage-ai-agent-access-from-one-settings-panel.md`
 severity: medium
 reason: No default response filter exists: `find-contacts` returns `emails` for every contact (`baseContact` in `src/mcp/utils.ts`) and `get-contact` returns phone numbers and notes. Story 69.9 therefore ships truthful copy (the consent dialog lists what assistants receive today; the demystifier sample equals real `mapEntityToContact` output). When Story 72.4's per-host redaction lands, restore a never-receives list in the consent dialog (en/fr), rebuild `agentAccessDemystifierFixture.ts` from the filtered output, and update the drift test in `tests/unit/renderer/components/settings/panels/MCPSettingsSection.test.tsx`.
+status: open
+
+### DW-289: Add a server-side task tool (e.g. `prepare-meeting` evidence bundle) only if an Epic 81 golden prompt shows a skill over primitive tools falls short
+
+origin: sprint change proposal 2026-10-27 (MCP-first future-proof check), decision D4, approved by Olivier 2026-10-27 (first numbered DW-288 on this branch; renumbered on merge because dev already uses DW-288)
+location: src/mcp/plugins/*
+source_spec: `_bmad-output/planning-artifacts/reviews/sprint-change-proposal-2026-10-27-mcp-first.md`
+severity: low
+reason: The future-proof reviewer proposed composite tools (`prepare-meeting`, `who-can-introduce-me-to`, `log-what-happened`) returning evidence bundles (observations with source, date and stable ids). FR-17 already ships these flows as host-composed skills over the primitive tools, a shape that improves with every model. When the Epic 81 golden prompts run, check brief-me and find-an-intro-path for round-trip count, context size and lost provenance per host and model. Add a composite only for a prompt that fails for one of those reasons, and only if the composite fixes it; it must go through `AgentReadScope` and the dispatcher like any read tool.
 status: open
 
 ## Deferred from: implementation of 54-2-per-folder-delta-sync-into-the-engine (2026-10-14; merged from dev on 2026-10-16)
@@ -2650,3 +2668,22 @@ status: open
   summary: Unverified — nested-folder discovery assumes `GET /me/contactFolders/{defaultFolderId}/childFolders` works for the default Contacts folder and lists the top-level folders, and that `contactFolders/delta` lists only those top-level folders. When the default folder id is known, a known folder missing from the discovered tree triggers a full-account re-walk, so a listing that silently omits a folder would re-walk on every run (safe, but costly).
   evidence: maybe-false, medium if true. `OutlookSyncConnector.discoverNestedFolders`. Settle it by recording one live `childFolders` listing for the default folder and for a nested folder on a real mailbox.
   status: open
+
+## Deferred from: review of Story 69.3 agent catalog (2026-10-27)
+
+- source_spec: `_bmad-output/implementation-artifacts/spec-69-3-define-every-agent-command-once-in-a-catalog.md`
+  summary: `remove-relation` (now end-only) still accepts any relation type and any `ended_on` string; AD-23 limits ending to temporal types with a date in `[valid_from, today]`.
+  evidence: `RelationshipCRUDService.endRelation` (`src/services/kg/relationship/RelationshipCRUDService.ts:375`) validates neither. This predates 69.3, but 69.3 moved the tool from the delete gate (default off) to the write gate (default on), so the exposure grew. Owned by Epic 77 (`epic-77-agents-propose-i-decide.md:217`). Pull it forward if Epic 77 slips.
+  status: open
+
+- source_spec: `_bmad-output/implementation-artifacts/spec-69-3-define-every-agent-command-once-in-a-catalog.md`
+  summary: The MCP audit records a handler's `isError` result (for example "Contact not found") as `succeeded`, with no `error_code`.
+  evidence: `recordInvocation` in `src/mcp/audit.ts` sets `outcome` only from thrown errors. Handlers return `errorResponse(...)`. This predates 69.3. Fix it with the typed outcome union of Story 71.2.
+  status: open
+  update: 2026-11-13, merge of dev (Story 69.9) into the 69.3 branch: an `isError` result is now recorded as `failed`, and a typed refusal (`TOOL_OFF`, `MCP_DISABLED`) also carries its `error_code`. An untyped handler error ("Contact not found") still has no `error_code`; that part stays for Story 71.2.
+
+- source_spec: `_bmad-output/implementation-artifacts/spec-69-3-define-every-agent-command-once-in-a-catalog.md`
+  summary: Nothing tests that `server.ts` `main()` wraps `registerTool` for audit before `registerCatalog`; swapping the two lines would silently stop auditing.
+  evidence: No test imports `src/mcp/server`. `catalogTestServer.ts` repeats the order itself. Extract a `createMcpServer(services, gate)` shared by `main()` and the test server, or close this in 70.2 when the dispatcher replaces `main()`.
+  status: open
+  update: 2026-11-13, merge of dev (Story 69.9): `main()` now calls `setupServerTools` (`src/mcp/serverSetup.ts`), which owns the order audit → `mcp_enabled` gate → `registerCatalog` → plugin prompts; `tests/unit/mcp/mcpEnabledGate.test.ts` asserts every catalog tool is gated and audited through it. The one line in `main()` that calls `setupServerTools` is still untested.

@@ -56,7 +56,7 @@
     "build:electron": "node scripts/rebuild-native.cjs electron && npm run copy-native-deps && electron-vite build",
     "build:renderer": "electron-vite build --mode=renderer",
     "build:extension-bundle": "node -e \"import('./scripts/build-extension-bundle.mjs').then(m => m.runCli())\"",
-    "build:mcp": "tsc -p tsconfig.mcp.json && echo '{\"type\":\"commonjs\"}' > dist-mcp/package.json",
+    "build:mcp": "tsc -p tsconfig.mcp.json && node -e \"require('fs').writeFileSync('dist-mcp/package.json', JSON.stringify({ type: 'commonjs', version: require('./package.json').version }) + '\\n')\"",
     "build:extension-zip": "node scripts/build-extension-zip.cjs",
     "build:publish": "cross-env NODE_ENV=production npm run prepare-icon && node scripts/rebuild-native.cjs electron && npm run copy-native-deps && electron-vite build && npm run build:mcp && node scripts/run-electron-builder.cjs --publish=always",
     "build:draft": "cross-env NODE_ENV=production npm run prepare-icon && node scripts/rebuild-native.cjs electron && npm run copy-native-deps && electron-vite build && npm run build:mcp && node scripts/run-electron-builder.cjs --publish=draft",

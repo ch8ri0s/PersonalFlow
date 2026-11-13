@@ -15,14 +15,45 @@ on:
   issues:
     types: [labeled]
 
+# Keyed on the label as well as the issue. An issue created with several
+# labels fires one `labeled` run per label in the same second, and a
+# concurrency group holds at most one running and one pending run: a newer
+# arrival cancels the pending one (GitHub docs, "Using concurrency"). With a
+# group per issue only, a sibling run for another label — which would have
+# skipped at the job `if:` — could cancel the pending `agent:go` run. The
+# docs do not say whether a job skipped by `if:` joins a job-level group, so
+# the label is put in the group name instead: other labels land in their own
+# groups and can never cancel or queue behind an agent run, while two
+# `agent:go` dispatches for the same issue still share one group and never
+# run at the same time (the second waits; cancel-in-progress stays false so
+# a re-label never kills a run that is already writing code).
 concurrency:
-  group: agent-dispatch-${{ github.event.issue.number }}
+  group: agent-dispatch-${{ github.event.issue.number }}-${{ github.event.label.name }}
   cancel-in-progress: false
+
+# Same values as optimized-unified-ci-cd.yml, so installs, the node_modules
+# cache key and test memory match what the Tests job does.
+env:
+  NODE_VERSION: '22.x'
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'
+  NODE_OPTIONS: '--max-old-space-size=4096'
+  npm_config_audit: 'false'
+  npm_config_fund: 'false'
 
 jobs:
   dispatch:
     if: github.event.label.name == 'agent:go'
-    runs-on: ${{ fromJSON(vars.PF_LINUX_RUNS_ON || '["self-hosted","pf-linux"]') }}
+    # GitHub-hosted on purpose: the repo has no self-hosted runners, so the
+    # old `vars.PF_LINUX_RUNS_ON || self-hosted` fallback could only hang.
+    # ubuntu-latest also ships python3, which the .claude/settings.json hooks
+    # run with.
+    runs-on: ubuntu-latest
+    # Budget: setup is ~2 min (full checkout, `npm ci --ignore-scripts` ~45s,
+    # `rebuild:node` ~8s on a cache miss). One local verify pass is typecheck
+    # ~40s + lint ~60s + affected tests, bounded by the full unit suite at
+    # 7–11 min on a hosted 2-core runner (CI/CD `Tests` job, Nov 2026 runs).
+    # 90 min leaves room for model time and two or three fix-and-verify loops;
+    # --max-turns below bounds the cost of a run that loops without progress.
     timeout-minutes: 90
     permissions:
       contents: write
@@ -39,28 +70,116 @@ jobs:
           ref: dev
           fetch-depth: 0
 
+      # Node + dependencies, mirroring the CI/CD `Tests` job: install without
+      # lifecycle scripts (the postinstall builds Electron-ABI natives), then
+      # `rebuild:node` so better-sqlite3 loads under plain Node and the
+      # real-SQLite tests can run. SHAs are the commits CI's `@v5` / `@v4`
+      # tags resolve to, pinned here like the other actions in this file.
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      # Restore only, never save: this job runs an agent that can write to
+      # node_modules, and it runs in the dev context, whose caches every PR's
+      # CI can read. A cache saved here could poison the trusted CI jobs that
+      # share this key. For the same reason setup-node's npm cache (which
+      # saves in a post step) is not enabled.
+      - name: Restore node_modules cache (read-only)
+        id: nm
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: node_modules
+          key: nm-node-${{ runner.os }}-node${{ env.NODE_VERSION }}-${{ hashFiles('package-lock.json') }}
+      - run: npm ci --prefer-offline --ignore-scripts
+        if: steps.nm.outputs.cache-hit != 'true'
+      - run: npm run rebuild:node
+        if: steps.nm.outputs.cache-hit != 'true'
+
       - name: Run Claude Code on the issue
         # Same vetted SHA as claude-code-review.yml (v1.0.112).
         uses: anthropics/claude-code-action@2cc1ac1331eac7a6a96d716dd204dd2888d0fcd2 # v1.0.112
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          # track_progress forces the action's tag mode: a tracking comment on
+          # the issue, and the action itself creates the working branch from
+          # base_branch before Claude starts (Claude is told never to create
+          # another one). These three inputs make that branch follow the
+          # project's git-flow: feature/issue-<n>-<first words of title>.
           track_progress: true
+          base_branch: dev
+          branch_prefix: feature/
+          branch_name_template: '{{prefix}}issue-{{entityNumber}}-{{description}}'
+          # Tool permissions. Tag mode already grants Read/Glob/Grep, git
+          # add/commit/rm, the action's push wrapper (scripts/git-push.sh —
+          # `origin <ref>` only, no flags) and acceptEdits, which auto-allows
+          # file edits inside the checkout and nothing outside it. Edit/Write
+          # are deliberately NOT listed: per the action, listing them grants
+          # write access to the whole runner.
+          # The allow list adds only the commands the prompt names. The deny
+          # list is needed because the committed .claude/settings.json (loaded
+          # as a project setting source) allows `Bash(git:*)` and `Bash(gh:*)`;
+          # deny rules win over allow rules. Raw `git push` is denied so every
+          # push goes through the wrapper. Branch protection on dev/main (PR
+          # required, ten required checks; this token is not an admin) is the
+          # backstop for anything these patterns miss.
+          # Each rule is single-quoted and comma-free: the action parses this
+          # with shell-quote and splits tool lists on commas.
+          claude_args: |
+            --max-turns 200
+            --allowedTools
+            'Bash(gh issue view:*)'
+            'Bash(git status:*)'
+            'Bash(git diff:*)'
+            'Bash(git log:*)'
+            'Bash(git show:*)'
+            'Bash(npm run typecheck:*)'
+            'Bash(npm run lint:*)'
+            'Bash(npm run test:affected:*)'
+            'Bash(npm run check:repo-coverage:*)'
+            'Bash(npx vitest:*)'
+            'Bash(gh pr create:*)'
+            'Bash(gh pr view:*)'
+            --disallowedTools
+            'Bash(gh pr merge:*)'
+            'Bash(gh pr review:*)'
+            'Bash(gh api:*)'
+            'Bash(gh repo:*)'
+            'Bash(gh ruleset:*)'
+            'Bash(gh workflow:*)'
+            'Bash(gh run:*)'
+            'Bash(gh release:*)'
+            'Bash(gh secret:*)'
+            'Bash(gh variable:*)'
+            'Bash(gh auth:*)'
+            'Bash(git push:*)'
+            'Bash(git remote:*)'
+            'Bash(git config:*)'
+            'Bash(git -*)'
+            'Bash(*git-push.sh origin dev*)'
+            'Bash(*git-push.sh origin main*)'
+            'Bash(*git-push.sh origin *:dev*)'
+            'Bash(*git-push.sh origin *:main*)'
+            'Bash(*git-push.sh origin *:refs/*)'
+            'Bash(*git-push.sh origin +*)'
+            'Bash(*git-push.sh origin refs/*)'
+            'Bash(*git-push.sh origin HEAD*)'
           prompt: |
             You are the implementation agent of PersonalFLOW's Kanban pipeline.
             Your task is GitHub issue #${{ github.event.issue.number }}.
 
             Procedure — follow it exactly:
-            1. Read the issue in full (`gh issue view ${{ github.event.issue.number }} --comments`).
+            1. Read the issue in full (it is in the context above; refresh with
+               `gh issue view ${{ github.event.issue.number }} --comments` if needed).
                It is an "Agent task" card with a user story, EARS acceptance
                criteria, and an out-of-scope section.
             2. Gate check: if any acceptance criterion is missing, ambiguous,
-               or not objectively testable, do NOT implement. Post one issue
-               comment listing precise questions, then stop.
-            3. Create branch `feature/issue-${{ github.event.issue.number }}-<short-slug>`
-               from origin/dev and implement strictly within the criteria and
-               out-of-scope limits. Follow CLAUDE.md: snake_case backend /
-               camelCase frontend, i18n keys for all user-facing strings,
-               accessibility checklist, options-object pattern.
+               or not objectively testable, do NOT implement. Update your
+               tracking comment with precise questions, then stop.
+            3. You are already on branch `feature/issue-${{ github.event.issue.number }}-<slug>`,
+               created from dev by the workflow; do not create another branch.
+               Implement strictly within the criteria and out-of-scope limits.
+               Follow CLAUDE.md: snake_case backend / camelCase frontend, i18n
+               keys for all user-facing strings, accessibility checklist,
+               options-object pattern.
             4. Tests are part of the implementation, not an afterthought:
                - unit tests for every new code path
                - property-based tests (fast-check; see
@@ -70,11 +189,15 @@ jobs:
                  (npm run check:repo-coverage)
             5. Verify before pushing — all of these must pass locally:
                npm run typecheck && npm run lint && npm run test:affected
-            6. Push the branch and open a PR targeting `dev` that:
+               Dependencies are already installed; do not run npm install.
+            6. Commit, push the branch with the push wrapper (never `git push`),
+               then open a PR targeting `dev` with `gh pr create --base dev` that:
                - contains `Closes #${{ github.event.issue.number }}`
                - fills .github/PULL_REQUEST_TEMPLATE.md completely, including
                  the acceptance-criteria -> test mapping table: every EARS
                  criterion maps to at least one concrete test (file + test name)
+               Put the PR URL in your tracking comment instead of a
+               "Create a PR" link.
             7. Do not merge, do not approve, do not modify branch protection.
 
       - name: Remove dispatch label (allows re-dispatch later)

@@ -15,9 +15,6 @@ SHELL_SEPARATORS = {"&&", "||", ";", "|", "&", "\n", "(", ")"}
 # git global options that consume the following token as their value.
 GIT_OPTS_WITH_VALUE = {"-C", "-c", "--git-dir", "--work-tree", "--namespace"}
 
-# Commands that run another command; the real command follows them.
-WRAPPERS = {"env", "command", "builtin", "exec", "time", "nohup", "sudo", "nice", "xargs"}
-
 # Shells whose -c argument is itself a command line to inspect.
 SHELLS = {"sh", "bash", "zsh", "dash", "ksh"}
 
@@ -77,66 +74,83 @@ def base(word):
     return word.rsplit("/", 1)[-1]
 
 
-def alias_expansion(name, cwd):
-    """Return the words a configured git alias expands to, or None."""
+def alias_value(name, cwd):
+    """Return the raw value of a configured git alias, or None."""
     try:
-        value = subprocess.check_output(
+        return subprocess.check_output(
             ["git", "config", "--get", f"alias.{name}"],
             stderr=subprocess.DEVNULL, text=True, cwd=cwd, timeout=2,
-        ).strip()
+        ).strip() or None
     except Exception:
         return None
-    if not value or value.startswith("!"):
-        return None
-    try:
-        return shlex.split(value)
-    except ValueError:
-        return None
+
+
+# Environment assignments that redirect git to other config or another repo.
+SUSPECT_ENV = re.compile(r"^(GIT_CONFIG[A-Z_]*|GIT_DIR|GIT_WORK_TREE)=")
 
 
 def find_pushes(command_line, cwd, depth=0):
     """Yield ("push", args) for each `git push`, or ("suspect", why) when a
     command could push in a way this guard cannot resolve."""
-    if depth > 3:
+    if depth > 4:
+        yield ("suspect", "deeply nested command")
         return
     for words in split_commands(tokenize(command_line)):
-        i = 0
-        # Skip env assignments and wrapper commands (env FOO=1 nohup git push ...)
-        while i < len(words) and (
-            ASSIGNMENT.match(words[i])
-            or base(words[i]) in WRAPPERS
-            or (i > 0 and base(words[i - 1]) in WRAPPERS and words[i].startswith("-"))
-        ):
-            i += 1
-        if i >= len(words):
-            continue
-        head = base(words[i])
-        if head in SHELLS or head == "eval":
-            # sh -c '<command line>' / eval '<command line>': inspect the payload.
-            rest = words[i + 1:]
+        heads = [base(w) for w in words]
+        # sh -c '<command line>' / eval '<command line>': inspect the payload.
+        for k, head in enumerate(heads):
             if head == "eval":
-                payloads = [" ".join(rest)] if rest else []
-            else:
-                payloads = [rest[k + 1] for k, w in enumerate(rest[:-1])
-                            if w.startswith("-") and not w.startswith("--") and "c" in w]
-            for payload in payloads:
-                yield from find_pushes(payload, cwd, depth + 1)
+                yield from find_pushes(" ".join(words[k + 1:]), cwd, depth + 1)
+            elif head in SHELLS:
+                rest = words[k + 1:]
+                for j, w in enumerate(rest[:-1]):
+                    if w.startswith("-") and not w.startswith("--") and "c" in w:
+                        yield from find_pushes(rest[j + 1], cwd, depth + 1)
+        # Find git wherever it sits in the simple command, so wrappers
+        # (env, timeout 30, sudo -u x), shell keywords (then, do, {, !) and
+        # anything else in front of it cannot hide it.
+        if "git" not in heads:
             continue
-        if head != "git":
-            continue
-        i += 1
+        g = heads.index("git")
+        if any(SUSPECT_ENV.match(w) for w in words[:g]):
+            yield ("suspect", "GIT_CONFIG/GIT_DIR override")
+        i = g + 1
         while i < len(words) and words[i].startswith("-"):
-            if words[i] == "-c" and i + 1 < len(words) and SUSPECT_CONFIG.match(words[i + 1]):
+            opt = words[i]
+            if opt.startswith("--config-env"):
+                yield ("suspect", "git --config-env")
+            if opt == "-c" and i + 1 < len(words) and SUSPECT_CONFIG.match(words[i + 1]):
                 yield ("suspect", f"git -c {words[i + 1].split('=', 1)[0]}")
-            i += 2 if words[i] in GIT_OPTS_WITH_VALUE else 1
+            i += 2 if opt in GIT_OPTS_WITH_VALUE or opt == "--config-env" else 1
         if i >= len(words):
             continue
-        if words[i] == "push":
-            yield ("push", words[i + 1:])
-            continue
-        expansion = alias_expansion(words[i], cwd)
-        if expansion and expansion[0] == "push":
-            yield ("push", expansion[1:] + words[i + 1:])
+        sub, rest = words[i], words[i + 1:]
+        # Resolve aliases, following chains a few levels.
+        for _ in range(4):
+            if sub == "push":
+                break
+            value = alias_value(sub, cwd)
+            if value is None:
+                break
+            if value.startswith("!"):
+                # Shell alias: its body is a command line of its own.
+                yield from find_pushes(value[1:] + " " + " ".join(rest), cwd, depth + 1)
+                sub = None
+                break
+            try:
+                expansion = shlex.split(value)
+            except ValueError:
+                yield ("suspect", f"alias {sub}")
+                sub = None
+                break
+            while expansion and expansion[0].startswith("-"):
+                expansion = expansion[2:] if expansion[0] in GIT_OPTS_WITH_VALUE else expansion[1:]
+            if not expansion:
+                sub = None
+                break
+            sub, rest = expansion[0], expansion[1:] + rest
+        if sub == "push":
+            yield ("push", rest)
 
 
 def normalize_ref(ref):
@@ -223,8 +237,13 @@ try:
             protected_targets |= targets
             is_force_push = is_force_push or force
 except Exception:
-    # Fail open: a parser bug must never block every Bash call.
-    sys.exit(0)
+    # A parser bug must never block every Bash call, so most commands fail
+    # open. One that names both git and push is the case this guard exists
+    # for: ask the human rather than wave it through.
+    if re.search(r"\bpush\b", command):
+        suspects.append("command the guard could not parse")
+    else:
+        sys.exit(0)
 
 # Block any push (including force push) to main/dev
 if protected_targets:
@@ -293,9 +312,9 @@ if suspects:
             "hookEventName": "PreToolUse",
             "permissionDecision": "ask",
             "permissionDecisionReason": (
-                "This git command overrides alias or push configuration ("
+                "The push guard cannot tell where this git command pushes ("
                 + ", ".join(sorted(set(suspects)))
-                + "), so the push guard cannot tell where it pushes. "
+                + "). "
                 "main and dev must only change through a pull request."
             ),
         }

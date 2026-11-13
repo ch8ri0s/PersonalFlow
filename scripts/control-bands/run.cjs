@@ -242,9 +242,15 @@ async function main(argv, deps = {}) {
 }
 
 if (require.main === module) {
-  main(process.argv.slice(2)).then((code) => {
-    process.exitCode = code;
-  });
+  main(process.argv.slice(2))
+    .then((code) => {
+      process.exitCode = code;
+    })
+    .catch((error) => {
+      // main() reports its own failures; this covers an unexpected throw.
+      process.stderr.write(`control-bands: ${error?.stack || error}\n`);
+      process.exitCode = 1;
+    });
 }
 
 module.exports = { runControlBands, parseArgs, main, mapLimit };

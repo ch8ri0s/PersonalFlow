@@ -126,7 +126,8 @@ function ruleFires(rule, recent) {
 function applyRules(severities, ruleIds) {
   const recent = [];
   return severities.map((s) => {
-    if (s === null || s === undefined) return [];
+    // `== null` on purpose: a not-ready point may arrive as null or undefined.
+    if (s == null) return [];
     recent.push(s);
     return ruleIds.filter((id) => ruleFires(RULES[id], recent));
   });

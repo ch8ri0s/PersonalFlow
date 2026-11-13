@@ -134,6 +134,10 @@ const config = {
     '**/*.node',
     '**/node_modules/onnxruntime-node/**/*',
     '**/node_modules/@huggingface/transformers/**/*',
+    // sqlite-vec's vec0.<dylib|dll|so> is dlopen()ed by SQLite, which cannot
+    // read inside app.asar. vector-extension-loader.ts loads it from
+    // app.asar.unpacked; verify-packaged-{mac,win}-app.cjs assert it is there.
+    '**/node_modules/sqlite-vec-*/**/*',
     '**/database/migrations/**/*',
     // Spawned by external MCP clients, which cannot read inside app.asar.
     // `resolveMcpServerPath()` maps app.asar -> app.asar.unpacked to match.
@@ -188,6 +192,7 @@ const config = {
       '**/*.node',
       '**/node_modules/onnxruntime-node/**/*',
       '**/node_modules/@huggingface/transformers/**/*',
+      '**/node_modules/sqlite-vec-*/**/*',
       '**/database/migrations/**/*'
     ],
 
@@ -234,6 +239,7 @@ const config = {
       '**/*.node',
       '**/node_modules/onnxruntime-node/**/*',
       '**/node_modules/@huggingface/transformers/**/*',
+      '**/node_modules/sqlite-vec-*/**/*',
       '**/database/migrations/**/*'
     ],
     extraResources: [
@@ -272,6 +278,7 @@ const config = {
       '**/*.node',
       '**/node_modules/onnxruntime-node/**/*',
       '**/node_modules/@huggingface/transformers/**/*',
+      '**/node_modules/sqlite-vec-*/**/*',
       '**/database/migrations/**/*'
     ],
     extraResources: [

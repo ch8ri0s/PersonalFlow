@@ -27,7 +27,7 @@ function nothingToSwitch(cache, target) {
   const prebuilt = cache.allInstalledPrebuilt();
   if (!prebuilt) return false;
   log(
-    `Nothing to switch to ${target}: ${prebuilt.join(', ')} ship prebuilt Node-API binaries ` +
+    `Nothing to switch to ${target}: ${prebuilt.join(', ')} ship(s) prebuilt Node-API binaries ` +
       `(${cache.prebuiltBinding(prebuilt[0])}) that load under both Node and Electron`
   );
   return true;

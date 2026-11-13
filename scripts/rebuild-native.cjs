@@ -482,7 +482,7 @@ if (require.main === module) {
   const prebuilt = requested === 'verify' ? null : allPrebuiltModules(requested);
   if (prebuilt && process.env.SKIP_REBUILD !== 'true') {
     log(
-      `Nothing to rebuild: ${prebuilt.join(', ')} each ship a prebuilt Node-API binary ` +
+      `Nothing to rebuild: ${prebuilt.join(', ')} ship(s) a prebuilt Node-API binary ` +
         `(${prebuiltBinding(prebuilt[0])}) that loads under both Node and Electron`
     );
     process.exit(0);

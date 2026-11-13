@@ -128,7 +128,7 @@ files. All five accepted solutions (the merged diff, limited to
 #980 stubs are committed, as the worked example.
 
 Writing the migration case turned up a guide drift: `src/database/CLAUDE.md`
-says timestamps are zero-padded to `000000`, but 15 shipped migrations
+says timestamps are zero-padded to `000000`, but shipped migrations
 (including #981's own `20261018200000-…`) use `010000`–`300000` slots. The
 check therefore enforces only the 14-digit + kebab-case shape. Fix the guide
 or the convention, and then tighten the regex.

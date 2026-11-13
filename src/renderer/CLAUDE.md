@@ -24,7 +24,7 @@ Multi-step modals MUST collect data through the step flow:
 
 ## Data & IPC
 
-- Call the backend via a typed client from `src/renderer/src/ipc/clients` (ESLint's `no-restricted-syntax` blocks raw `window.kg.*` outside `src/renderer/src/ipc/**`); handle `{ data, error }` — check `error.code` (e.g. `NOT_FOUND`) and toast + navigate; never assume `data`.
+- Call the backend via a typed client from `src/renderer/src/ipc/clients` (ESLint's `no-restricted-syntax` blocks raw `window.kg.*` outside `src/renderer/src/ipc/**`); handle the `ServiceResult` `{ success, data, error, code }` — check `result.success`; on failure `error` is a message string and the machine code is the sibling `result.code` (e.g. `NOT_FOUND`), so branch on `result.code`, then toast + navigate; never assume `data`.
 - **`window.api` does not exist.** `preload.ts` exposes exactly two globals: `kg` (the full API) and `electron` (`{ platform }` only — no `invoke`). A `.d.ts` declaring anything else is wrong, not a contract; verify against the `contextBridge.exposeInMainWorld` calls before believing it.
 - Live views must react to `kg:change` broadcasts. If a mutation doesn't refresh a view, the handler probably forgot to broadcast (see `src/services/CLAUDE.md`) — fix the broadcast, don't poll.
 - Renderer caches must not gate fetches; a cache is a fallback, not a guard.

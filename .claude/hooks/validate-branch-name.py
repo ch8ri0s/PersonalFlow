@@ -1,4 +1,11 @@
 #!/usr/bin/env python3
+# INTENTIONALLY NOT REGISTERED in .claude/settings.json -- do not "fix" this by wiring it.
+# It only allows feature/, release/, hotfix/ plus exact main/dev, but the repo's real
+# branch practice is wider: the remote carries hundreds of fix/, claude/, refactor/,
+# cursor/, quality/, docs/, chore/, e2e/, ci/, olivier/ ... branches (agent tooling
+# creates many of them). Wiring it as a PreToolUse hook would block that normal work.
+# Kept as a reference for the strict Git Flow convention; widen the allowlist first
+# if it is ever registered.
 import json
 import sys
 import re

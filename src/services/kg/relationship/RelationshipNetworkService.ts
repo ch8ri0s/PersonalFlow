@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: EUPL-1.2
+import { withoutHiddenRelations } from '../../../types/kg/hiddenKinds';
 import { BaseService } from '../../BaseService';
 import type { ServiceResult } from '../../../utils/ServiceResultBuilder';
 import type { IDatabaseAccess } from '../../../types/IDatabaseAccess';
@@ -39,8 +40,8 @@ import {
  * Refactored to use helper modules for reduced complexity.
  */
 export class RelationshipNetworkService extends BaseService {
-  private crudService: RelationshipCRUDService;
-  private stmtCache: Map<string, any> = new Map();
+  private readonly crudService: RelationshipCRUDService;
+  private readonly stmtCache: Map<string, any> = new Map();
 
   constructor(db: IDatabaseAccess) {
     super('RelationshipNetworkService', db);
@@ -103,7 +104,7 @@ export class RelationshipNetworkService extends BaseService {
         }
 
         const filteredRelations = this.filterRelationsByType(
-          relationsResult.data,
+          withoutHiddenRelations(relationsResult.data),
           relationType
         );
         const relatedEntityIds = this.extractRelatedEntityIds(
@@ -243,7 +244,7 @@ export class RelationshipNetworkService extends BaseService {
       return;
     }
 
-    for (const relation of relationsResult.data) {
+    for (const relation of withoutHiddenRelations(relationsResult.data)) {
       if (!visited.has(relation.to_entity_id)) {
         queue.push({
           entityId: relation.to_entity_id,

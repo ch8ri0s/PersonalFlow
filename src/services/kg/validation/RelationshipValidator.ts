@@ -501,6 +501,12 @@ export class RelationshipValidator extends BaseService {
       to_types: ['MeetingID'],
     });
 
+    // task_for: Task -> Contact | Company (M9)
+    this.typeCompatibilityRules.set('task_for', {
+      from_types: ['Task'],
+      to_types: ['Contact', 'Company'],
+    });
+
     // tagged_with: Any entity -> Tag
     this.typeCompatibilityRules.set('tagged_with', {
       from_types: [

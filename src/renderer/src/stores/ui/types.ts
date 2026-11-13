@@ -232,6 +232,13 @@ export interface NavRailSlice {
   commitTransitioning: (transitioning: boolean) => void;
 }
 
+export interface TaskComposerSlice {
+  /** The quick-create task dialog; `recordIds` are preselected records. */
+  taskComposer: { open: boolean; recordIds: string[] };
+  openTaskComposer: (recordIds?: string[]) => void;
+  closeTaskComposer: () => void;
+}
+
 export interface ModalSlice {
   // Global Add Contact modal
   showGlobalAddModal: boolean;
@@ -336,6 +343,7 @@ export type UIStore = ViewModeSlice &
   NavRailSlice &
   StatusSlice &
   ModalSlice &
+  TaskComposerSlice &
   LoadingSlice &
   PaginationSlice;
 

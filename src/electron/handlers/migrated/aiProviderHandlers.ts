@@ -257,6 +257,16 @@ export function registerAiProviderHandlers(
   factory: IPCHandlerFactory,
   services: AiProviderHandlerServices
 ): void {
+  const requiresSettingsService = {
+    service: () => services.kgSettingsService,
+    error: 'Settings service not available',
+  };
+
+  const requiresSecureConfigService = {
+    service: () => getSecureConfigService(services),
+    error: 'Database not available',
+  };
+
   // AI Provider: Save API Key
   factory.register({
     channel: 'ai:saveApiKey',
@@ -309,15 +319,8 @@ export function registerAiProviderHandlers(
     channel: 'ai:hasApiKey',
     schema: noParamsSchema,
     rateLimit: { maxRequests: 60, windowMs: 60000 },
-    handler: async () => {
-      const secureConfig = getSecureConfigService(services);
-      if (!secureConfig) {
-        return {
-          success: false,
-          error: 'Database not available',
-          code: 'SERVICE_UNAVAILABLE' as const,
-        };
-      }
+    requires: requiresSecureConfigService,
+    handler: async (_params, _event, _context, secureConfig) => {
       const result: Record<string, boolean> = {};
       for (const provider of VALID_PROVIDERS) {
         const creds = await secureConfig.getIntegrationCredentials(
@@ -334,15 +337,8 @@ export function registerAiProviderHandlers(
     channel: 'ai:deleteApiKey',
     schema: providerParamSchema,
     rateLimit: { maxRequests: 20, windowMs: 60000 },
-    handler: async (params) => {
-      const secureConfig = getSecureConfigService(services);
-      if (!secureConfig) {
-        return {
-          success: false,
-          error: 'Database not available',
-          code: 'SERVICE_UNAVAILABLE' as const,
-        };
-      }
+    requires: requiresSecureConfigService,
+    handler: async (params, _event, _context, secureConfig) => {
       await secureConfig.deleteIntegrationCredentials(
         integrationId(params.provider)
       );
@@ -372,15 +368,8 @@ export function registerAiProviderHandlers(
     channel: 'ai:getMaskedApiKey',
     schema: providerParamSchema,
     rateLimit: { maxRequests: 60, windowMs: 60000 },
-    handler: async (params) => {
-      const secureConfig = getSecureConfigService(services);
-      if (!secureConfig) {
-        return {
-          success: false,
-          error: 'Database not available',
-          code: 'SERVICE_UNAVAILABLE' as const,
-        };
-      }
+    requires: requiresSecureConfigService,
+    handler: async (params, _event, _context, secureConfig) => {
       const creds = await secureConfig.getIntegrationCredentials(
         integrationId(params.provider)
       );
@@ -608,25 +597,22 @@ export function registerAiProviderHandlers(
     channel: 'ai:redownloadLocalModel',
     schema: noParamsSchema,
     rateLimit: { maxRequests: 3, windowMs: 60000 },
-    handler: async () => {
-      if (!services.kgSettingsService) {
-        return {
-          success: false,
-          error: 'Settings service not available',
-          code: 'SERVICE_UNAVAILABLE' as const,
-        };
-      }
-      if (!services.aiProviderManager) {
-        return {
-          success: false,
-          error: 'AI provider manager not available',
-          code: 'SERVICE_UNAVAILABLE' as const,
-        };
-      }
-
+    requires: [
+      requiresSettingsService,
+      {
+        service: () => services.aiProviderManager,
+        error: 'AI provider manager not available',
+      },
+    ],
+    handler: async (
+      _params,
+      _event,
+      _context,
+      [kgSettingsService, aiProviderManager]
+    ) => {
       // Clear deletion flag up-front so concurrent reads see the expected state.
       // If the download fails later we restore it.
-      await services.kgSettingsService.setSetting({
+      await kgSettingsService.setSetting({
         key: 'ai.localModelDeleted',
         value: 'false',
         category: 'ai',
@@ -642,7 +628,7 @@ export function registerAiProviderHandlers(
       try {
         logger.info('Local model download started');
         broadcast({ status: 'initiate' });
-        const result = await services.aiProviderManager.downloadLocalTextModel(
+        const result = await aiProviderManager.downloadLocalTextModel(
           (event: unknown) => broadcast(event)
         );
         broadcast({ status: 'ready', modelId: result.modelId });
@@ -653,7 +639,7 @@ export function registerAiProviderHandlers(
         };
       } catch (error) {
         // Restore deletion flag on failure so the UI reflects reality
-        await services.kgSettingsService.setSetting({
+        await kgSettingsService.setSetting({
           key: 'ai.localModelDeleted',
           value: 'true',
           category: 'ai',
@@ -675,15 +661,8 @@ export function registerAiProviderHandlers(
     channel: 'ai:resetUsage',
     schema: noParamsSchema,
     rateLimit: { maxRequests: 10, windowMs: 60000 },
-    handler: async () => {
-      if (!services.kgSettingsService) {
-        return {
-          success: false,
-          error: 'Settings service not available',
-          code: 'SERVICE_UNAVAILABLE' as const,
-        };
-      }
-
+    requires: requiresSettingsService,
+    handler: async (_params, _event, _context, kgSettingsService) => {
       const usageKeys = [
         'ai.usage.anthropic.promptTokens',
         'ai.usage.anthropic.completionTokens',
@@ -693,16 +672,20 @@ export function registerAiProviderHandlers(
         'ai.usage.mistral.completionTokens',
       ];
 
-      for (const key of usageKeys) {
-        await services.kgSettingsService.setSetting({
-          key,
-          value: '0',
-          category: 'ai',
-          description: 'Token usage counter (reset)',
-        });
-      }
+      // Each counter is a distinct Setting entity and every write commits in
+      // its own synchronous transaction, so the resets are independent.
+      await Promise.all(
+        usageKeys.map((key) =>
+          kgSettingsService.setSetting({
+            key,
+            value: '0',
+            category: 'ai',
+            description: 'Token usage counter (reset)',
+          })
+        )
+      );
 
-      await services.kgSettingsService.setSetting({
+      await kgSettingsService.setSetting({
         key: 'ai.usage.resetDate',
         value: new Date().toISOString(),
         category: 'ai',

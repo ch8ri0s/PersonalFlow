@@ -230,7 +230,7 @@ describe.each<{ sidebarMode: SidebarMode; width: string; legacy: string }>([
         )
     );
     expect(segments).toEqual([
-      ['dashboard', 'contacts', 'companies', 'network'],
+      ['dashboard', 'contacts', 'companies', 'tasks', 'network'],
       ['duplicates', 'suggestions', 'recheck-queue'],
       ['bookmarks'],
     ]);

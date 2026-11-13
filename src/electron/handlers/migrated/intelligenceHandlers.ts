@@ -14,25 +14,23 @@ export function registerIntelligenceHandlers(
   factory: IPCHandlerFactory,
   services: IntelligenceHandlerServices
 ): void {
+  const requiresIntelligenceService = {
+    service: () => services.kgIntelligenceService,
+    error: 'Intelligence service not available',
+  };
+
   // ===== GENERATE TEXT =====
   factory.register({
     channel: 'kg:intelligence:generateText',
     schema: schemas.intelligence.generateText,
     rateLimit: { maxRequests: 30, windowMs: 60000 }, // 30 per minute
-    handler: async (params) => {
+    requires: requiresIntelligenceService,
+    handler: async (params, _event, _context, kgIntelligenceService) => {
       logger.debug('Intelligence: Generating text', {
         promptLength: params.prompt.length,
       });
 
-      if (!services.kgIntelligenceService) {
-        return {
-          success: false,
-          error: 'Intelligence service not available',
-          code: 'SERVICE_UNAVAILABLE' as const,
-        };
-      }
-
-      return await services.kgIntelligenceService.generateText(
+      return await kgIntelligenceService.generateText(
         params.prompt,
         params.options
       );
@@ -44,20 +42,13 @@ export function registerIntelligenceHandlers(
     channel: 'kg:intelligence:enrichEntity',
     schema: schemas.intelligence.enrichEntity,
     rateLimit: { maxRequests: 20, windowMs: 60000 }, // 20 per minute
-    handler: async (params) => {
+    requires: requiresIntelligenceService,
+    handler: async (params, _event, _context, kgIntelligenceService) => {
       logger.debug('Intelligence: Enriching entity', {
         entity_id: params.entity_id,
       });
 
-      if (!services.kgIntelligenceService) {
-        return {
-          success: false,
-          error: 'Intelligence service not available',
-          code: 'SERVICE_UNAVAILABLE' as const,
-        };
-      }
-
-      return await services.kgIntelligenceService.enrichEntity(
+      return await kgIntelligenceService.enrichEntity(
         params.entity_id,
         params.options
       );
@@ -71,24 +62,17 @@ export function registerIntelligenceHandlers(
     channel: 'kg:intelligence:gapAnalysis',
     schema: schemas.intelligence.gapAnalysis,
     rateLimit: { maxRequests: 60, windowMs: 60000 }, // 60 per minute
-    handler: async (params) => {
+    requires: requiresIntelligenceService,
+    handler: async (params, _event, _context, kgIntelligenceService) => {
       logger.debug('Intelligence: Analyzing profile gaps', {
         entity_id: params.entity_id,
       });
 
-      if (!services.kgIntelligenceService) {
-        return {
-          success: false,
-          error: 'Intelligence service not available',
-          code: 'SERVICE_UNAVAILABLE' as const,
-        };
-      }
-
       return params.include_dismissed
-        ? await services.kgIntelligenceService.gapAnalysis(params.entity_id, {
+        ? await kgIntelligenceService.gapAnalysis(params.entity_id, {
             include_dismissed: true,
           })
-        : await services.kgIntelligenceService.gapAnalysis(params.entity_id);
+        : await kgIntelligenceService.gapAnalysis(params.entity_id);
     },
   });
 
@@ -99,21 +83,14 @@ export function registerIntelligenceHandlers(
     channel: 'kg:intelligence:gapReview',
     schema: schemas.intelligence.gapReview,
     rateLimit: { maxRequests: 60, windowMs: 60000 }, // 60 per minute
-    handler: async (params) => {
+    requires: requiresIntelligenceService,
+    handler: async (params, _event, _context, kgIntelligenceService) => {
       logger.debug('Intelligence: Building gap review page', {
         page: params.page,
         page_size: params.page_size,
       });
 
-      if (!services.kgIntelligenceService) {
-        return {
-          success: false,
-          error: 'Intelligence service not available',
-          code: 'SERVICE_UNAVAILABLE' as const,
-        };
-      }
-
-      return await services.kgIntelligenceService.gapReview({
+      return await kgIntelligenceService.gapReview({
         page: params.page,
         page_size: params.page_size,
         focus_entity_ids: params.focus_entity_ids,
@@ -129,22 +106,15 @@ export function registerIntelligenceHandlers(
     channel: 'kg:intelligence:gapDisposition',
     schema: schemas.intelligence.gapDisposition,
     rateLimit: { maxRequests: 60, windowMs: 60000 }, // 60 per minute
-    handler: async (params, _event, context) => {
+    requires: requiresIntelligenceService,
+    handler: async (params, _event, context, kgIntelligenceService) => {
       logger.debug('Intelligence: Recording gap disposition', {
         entity_id: params.entity_id,
         gap_type: params.gap_type,
         action: params.action,
       });
 
-      if (!services.kgIntelligenceService) {
-        return {
-          success: false,
-          error: 'Intelligence service not available',
-          code: 'SERVICE_UNAVAILABLE' as const,
-        };
-      }
-
-      const result = await services.kgIntelligenceService.recordGapDisposition({
+      const result = await kgIntelligenceService.recordGapDisposition({
         ...params,
         created_by: context?.userId || 'local-user',
       });
@@ -164,7 +134,8 @@ export function registerIntelligenceHandlers(
     channel: 'kg:intelligence:extractEntities',
     schema: schemas.intelligence.extractEntities,
     rateLimit: { maxRequests: 30, windowMs: 60000 }, // 30 per minute
-    handler: async (params) => {
+    requires: requiresIntelligenceService,
+    handler: async (params, _event, _context, kgIntelligenceService) => {
       logger.debug('Intelligence: Extracting entities', {
         hasText: !!params.text,
         hasHtml: !!params.html,
@@ -172,16 +143,8 @@ export function registerIntelligenceHandlers(
         useLLM: params.use_llm,
       });
 
-      if (!services.kgIntelligenceService) {
-        return {
-          success: false,
-          error: 'Intelligence service not available',
-          code: 'SERVICE_UNAVAILABLE' as const,
-        };
-      }
-
       // Pass the full params object which includes text, html, options, etc.
-      return await services.kgIntelligenceService.extractEntities(
+      return await kgIntelligenceService.extractEntities(
         params.text || '',
         params.options || params
       );
@@ -193,20 +156,13 @@ export function registerIntelligenceHandlers(
     channel: 'kg:intelligence:generateEmbedding',
     schema: schemas.intelligence.generateEmbedding,
     rateLimit: { maxRequests: 100, windowMs: 60000 }, // 100 per minute (cheap operation)
-    handler: async (params) => {
+    requires: requiresIntelligenceService,
+    handler: async (params, _event, _context, kgIntelligenceService) => {
       logger.debug('Intelligence: Generating embedding', {
         textLength: params.text.length,
       });
 
-      if (!services.kgIntelligenceService) {
-        return {
-          success: false,
-          error: 'Intelligence service not available',
-          code: 'SERVICE_UNAVAILABLE' as const,
-        };
-      }
-
-      return await services.kgIntelligenceService.generateEmbedding({
+      return await kgIntelligenceService.generateEmbedding({
         text: params.text,
       });
     },
@@ -217,18 +173,11 @@ export function registerIntelligenceHandlers(
     channel: 'kg:intelligence:extraction:status',
     schema: schemas.intelligence.extractionQueueStatus,
     rateLimit: { maxRequests: 100, windowMs: 60000 }, // Status checks are cheap
-    handler: async () => {
+    requires: requiresIntelligenceService,
+    handler: async (_params, _event, _context, kgIntelligenceService) => {
       logger.debug('Intelligence: Getting extraction queue status');
 
-      if (!services.kgIntelligenceService) {
-        return {
-          success: false,
-          error: 'Intelligence service not available',
-          code: 'SERVICE_UNAVAILABLE' as const,
-        };
-      }
-
-      return await services.kgIntelligenceService.getExtractionQueueStatus();
+      return await kgIntelligenceService.getExtractionQueueStatus();
     },
   });
 
@@ -237,21 +186,14 @@ export function registerIntelligenceHandlers(
     channel: 'kg:intelligence:extraction:enqueue',
     schema: schemas.intelligence.extractionEnqueue,
     rateLimit: { maxRequests: 30, windowMs: 60000 }, // 30 per minute
-    handler: async (params) => {
+    requires: requiresIntelligenceService,
+    handler: async (params, _event, _context, kgIntelligenceService) => {
       logger.debug('Intelligence: Enqueueing extraction request', {
         textLength: params.text.length,
         priority: params.priority,
       });
 
-      if (!services.kgIntelligenceService) {
-        return {
-          success: false,
-          error: 'Intelligence service not available',
-          code: 'SERVICE_UNAVAILABLE' as const,
-        };
-      }
-
-      return await services.kgIntelligenceService.enqueueExtraction(
+      return await kgIntelligenceService.enqueueExtraction(
         {
           text: params.text,
           entity_types: params.entity_types,
@@ -267,22 +209,13 @@ export function registerIntelligenceHandlers(
     channel: 'kg:intelligence:extraction:cancel',
     schema: schemas.intelligence.extractionCancel,
     rateLimit: { maxRequests: 30, windowMs: 60000 },
-    handler: async (params) => {
+    requires: requiresIntelligenceService,
+    handler: async (params, _event, _context, kgIntelligenceService) => {
       logger.debug('Intelligence: Cancelling extraction request', {
         requestId: params.request_id,
       });
 
-      if (!services.kgIntelligenceService) {
-        return {
-          success: false,
-          error: 'Intelligence service not available',
-          code: 'SERVICE_UNAVAILABLE' as const,
-        };
-      }
-
-      return await services.kgIntelligenceService.cancelExtraction(
-        params.request_id
-      );
+      return await kgIntelligenceService.cancelExtraction(params.request_id);
     },
   });
 
@@ -291,22 +224,13 @@ export function registerIntelligenceHandlers(
     channel: 'kg:intelligence:extraction:result',
     schema: schemas.intelligence.extractionResult,
     rateLimit: { maxRequests: 60, windowMs: 60000 },
-    handler: async (params) => {
+    requires: requiresIntelligenceService,
+    handler: async (params, _event, _context, kgIntelligenceService) => {
       logger.debug('Intelligence: Getting extraction result', {
         requestId: params.request_id,
       });
 
-      if (!services.kgIntelligenceService) {
-        return {
-          success: false,
-          error: 'Intelligence service not available',
-          code: 'SERVICE_UNAVAILABLE' as const,
-        };
-      }
-
-      return await services.kgIntelligenceService.getExtractionResult(
-        params.request_id
-      );
+      return await kgIntelligenceService.getExtractionResult(params.request_id);
     },
   });
 
@@ -315,18 +239,11 @@ export function registerIntelligenceHandlers(
     channel: 'kg:intelligence:embedding:status',
     schema: schemas.intelligence.embeddingQueueStatus,
     rateLimit: { maxRequests: 100, windowMs: 60000 }, // Status checks are cheap
-    handler: async () => {
+    requires: requiresIntelligenceService,
+    handler: (_params, _event, _context, kgIntelligenceService) => {
       logger.debug('Intelligence: Getting embedding queue status');
 
-      if (!services.kgIntelligenceService) {
-        return {
-          success: false,
-          error: 'Intelligence service not available',
-          code: 'SERVICE_UNAVAILABLE' as const,
-        };
-      }
-
-      return services.kgIntelligenceService.getEmbeddingQueueStatus();
+      return Promise.resolve(kgIntelligenceService.getEmbeddingQueueStatus());
     },
   });
 
@@ -335,19 +252,12 @@ export function registerIntelligenceHandlers(
     channel: 'kg:intelligence:embedding:enqueue',
     schema: schemas.intelligence.embeddingEnqueue,
     rateLimit: { maxRequests: 50, windowMs: 60000 }, // 50 per minute
-    handler: async (params) => {
+    requires: requiresIntelligenceService,
+    handler: async (params, _event, _context, kgIntelligenceService) => {
       logger.debug('Intelligence: Enqueueing embedding request', {
         entity_id: params.entity_id,
         priority: params.priority,
       });
-
-      if (!services.kgIntelligenceService) {
-        return {
-          success: false,
-          error: 'Intelligence service not available',
-          code: 'SERVICE_UNAVAILABLE' as const,
-        };
-      }
 
       // Get entity first
       const entityResult = await services.kgEntityService?.getEntity(
@@ -357,7 +267,7 @@ export function registerIntelligenceHandlers(
         throw new Error(`Entity not found: ${params.entity_id}`);
       }
 
-      return await services.kgIntelligenceService.queueEntityEmbedding(
+      return await kgIntelligenceService.queueEntityEmbedding(
         entityResult.data,
         params.priority
       );
@@ -369,21 +279,14 @@ export function registerIntelligenceHandlers(
     channel: 'kg:intelligence:embedding:cancel',
     schema: schemas.intelligence.embeddingCancel,
     rateLimit: { maxRequests: 30, windowMs: 60000 },
-    handler: async (params) => {
+    requires: requiresIntelligenceService,
+    handler: (params, _event, _context, kgIntelligenceService) => {
       logger.debug('Intelligence: Cancelling embedding request', {
         requestId: params.request_id,
       });
 
-      if (!services.kgIntelligenceService) {
-        return {
-          success: false,
-          error: 'Intelligence service not available',
-          code: 'SERVICE_UNAVAILABLE' as const,
-        };
-      }
-
-      return services.kgIntelligenceService.cancelEmbeddingRequest(
-        params.request_id
+      return Promise.resolve(
+        kgIntelligenceService.cancelEmbeddingRequest(params.request_id)
       );
     },
   });
@@ -393,22 +296,13 @@ export function registerIntelligenceHandlers(
     channel: 'kg:intelligence:embedding:result',
     schema: schemas.intelligence.embeddingResult,
     rateLimit: { maxRequests: 60, windowMs: 60000 },
-    handler: async (params) => {
+    requires: requiresIntelligenceService,
+    handler: async (params, _event, _context, kgIntelligenceService) => {
       logger.debug('Intelligence: Getting embedding result', {
         requestId: params.request_id,
       });
 
-      if (!services.kgIntelligenceService) {
-        return {
-          success: false,
-          error: 'Intelligence service not available',
-          code: 'SERVICE_UNAVAILABLE' as const,
-        };
-      }
-
-      return await services.kgIntelligenceService.getEmbeddingResult(
-        params.request_id
-      );
+      return await kgIntelligenceService.getEmbeddingResult(params.request_id);
     },
   });
 
@@ -417,18 +311,11 @@ export function registerIntelligenceHandlers(
     channel: 'kg:intelligence:ai:status',
     schema: schemas.intelligence.aiStatus,
     rateLimit: { maxRequests: 60, windowMs: 60000 }, // Status checks are cheap
-    handler: async () => {
+    requires: requiresIntelligenceService,
+    handler: async (_params, _event, _context, kgIntelligenceService) => {
       logger.debug('Intelligence: Getting AI provider status');
 
-      if (!services.kgIntelligenceService) {
-        return {
-          success: false,
-          error: 'Intelligence service not available',
-          code: 'SERVICE_UNAVAILABLE' as const,
-        };
-      }
-
-      return await services.kgIntelligenceService.getAIStatus();
+      return await kgIntelligenceService.getAIStatus();
     },
   });
 
@@ -437,20 +324,13 @@ export function registerIntelligenceHandlers(
     channel: 'kg:intelligence:embedding:coverage',
     schema: schemas.intelligence.embeddingCoverage,
     rateLimit: { maxRequests: 30, windowMs: 60000 },
-    handler: async (params) => {
+    requires: requiresIntelligenceService,
+    handler: async (params, _event, _context, kgIntelligenceService) => {
       logger.debug('Intelligence: Getting embedding coverage', {
         entityTypes: params?.entity_types,
       });
 
-      if (!services.kgIntelligenceService) {
-        return {
-          success: false,
-          error: 'Intelligence service not available',
-          code: 'SERVICE_UNAVAILABLE' as const,
-        };
-      }
-
-      return await services.kgIntelligenceService.getEmbeddingCoverage(
+      return await kgIntelligenceService.getEmbeddingCoverage(
         params?.entity_types
       );
     },
@@ -461,22 +341,15 @@ export function registerIntelligenceHandlers(
     channel: 'kg:intelligence:embedding:backfill',
     schema: schemas.intelligence.embeddingBackfill,
     rateLimit: { maxRequests: 5, windowMs: 60000 }, // Limited to prevent abuse
-    handler: async (params) => {
+    requires: requiresIntelligenceService,
+    handler: async (params, _event, _context, kgIntelligenceService) => {
       logger.info('Intelligence: Starting embedding backfill', {
         entityTypes: params?.entity_types,
         batchSize: params?.batch_size,
         maxTotal: params?.max_total,
       });
 
-      if (!services.kgIntelligenceService) {
-        return {
-          success: false,
-          error: 'Intelligence service not available',
-          code: 'SERVICE_UNAVAILABLE' as const,
-        };
-      }
-
-      return await services.kgIntelligenceService.backfillEmbeddings({
+      return await kgIntelligenceService.backfillEmbeddings({
         entityTypes: params?.entity_types,
         batchSize: params?.batch_size,
         maxTotal: params?.max_total,
@@ -559,16 +432,9 @@ export function registerIntelligenceHandlers(
     channel: 'kg:intelligence:backfillCareerHistory',
     schema: schemas.intelligence.backfillCareerHistory,
     rateLimit: { maxRequests: 20, windowMs: 60000 },
-    handler: async (params) => {
-      if (!services.kgIntelligenceService) {
-        return {
-          success: false,
-          error: 'Intelligence service not available',
-          code: 'SERVICE_UNAVAILABLE' as const,
-        };
-      }
-
-      const result = await services.kgIntelligenceService.backfillCareerHistory(
+    requires: requiresIntelligenceService,
+    handler: async (params, _event, _context, kgIntelligenceService) => {
+      const result = await kgIntelligenceService.backfillCareerHistory(
         params.contact_id,
         { experiences: params.experiences },
         { source: params.source, confidence: params.confidence }

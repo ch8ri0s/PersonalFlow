@@ -133,6 +133,11 @@ export function registerActivityHandlers(
   factory: IPCHandlerFactory,
   services: ActivityHandlerServices
 ): void {
+  const requiresActivityRegistryService = {
+    service: () => services.activityRegistryService,
+    error: 'Activity registry service not available',
+  };
+
   // Wire progress listener to IPC
   setupActivityProgressListener(services);
 
@@ -141,17 +146,10 @@ export function registerActivityHandlers(
     channel: 'activity:getActive',
     schema: schemas.activity.getActive,
     rateLimit: { maxRequests: 60, windowMs: 60000 },
-    handler: async () => {
-      const registry = services.activityRegistryService;
-      if (!registry) {
-        return {
-          success: false,
-          error: 'Activity registry service not available',
-          code: 'SERVICE_UNAVAILABLE' as const,
-        };
-      }
+    requires: requiresActivityRegistryService,
+    handler: (_params, _event, _context, registry) => {
       const activities = registry.getActiveActivities().map(transformActivity);
-      return { success: true, data: activities };
+      return Promise.resolve({ success: true, data: activities });
     },
   });
 
@@ -160,19 +158,12 @@ export function registerActivityHandlers(
     channel: 'activity:getRecent',
     schema: schemas.activity.getRecent,
     rateLimit: { maxRequests: 60, windowMs: 60000 },
-    handler: async (params) => {
-      const registry = services.activityRegistryService;
-      if (!registry) {
-        return {
-          success: false,
-          error: 'Activity registry service not available',
-          code: 'SERVICE_UNAVAILABLE' as const,
-        };
-      }
+    requires: requiresActivityRegistryService,
+    handler: (params, _event, _context, registry) => {
       const activities = registry
         .getRecentActivities(params?.limit ?? 10)
         .map(transformActivity);
-      return { success: true, data: activities };
+      return Promise.resolve({ success: true, data: activities });
     },
   });
 
@@ -181,17 +172,10 @@ export function registerActivityHandlers(
     channel: 'activity:cancel',
     schema: schemas.activity.cancel,
     rateLimit: { maxRequests: 30, windowMs: 60000 },
-    handler: async (params) => {
-      const registry = services.activityRegistryService;
-      if (!registry) {
-        return {
-          success: false,
-          error: 'Activity registry service not available',
-          code: 'SERVICE_UNAVAILABLE' as const,
-        };
-      }
+    requires: requiresActivityRegistryService,
+    handler: (params, _event, _context, registry) => {
       const cancelled = registry.cancelActivity(params.activity_id);
-      return { success: true, data: { cancelled } };
+      return Promise.resolve({ success: true, data: { cancelled } });
     },
   });
 
@@ -200,21 +184,14 @@ export function registerActivityHandlers(
     channel: 'activity:retry',
     schema: schemas.activity.retry,
     rateLimit: { maxRequests: 10, windowMs: 60000 },
-    handler: async (params) => {
-      const registry = services.activityRegistryService;
-      if (!registry) {
-        return {
-          success: false,
-          error: 'Activity registry service not available',
-          code: 'SERVICE_UNAVAILABLE' as const,
-        };
-      }
+    requires: requiresActivityRegistryService,
+    handler: (params, _event, _context, registry) => {
       const newActivity = registry.retryActivity(params.activity_id);
       if (!newActivity) {
-        return {
+        return Promise.resolve({
           success: false,
           error: 'Activity not found or not in failed state',
-        };
+        });
       }
 
       // Re-invoke the workflow in the background (fire-and-forget)
@@ -230,7 +207,10 @@ export function registerActivityHandlers(
         );
       });
 
-      return { success: true, data: transformActivity(newActivity) };
+      return Promise.resolve({
+        success: true,
+        data: transformActivity(newActivity),
+      });
     },
   });
 

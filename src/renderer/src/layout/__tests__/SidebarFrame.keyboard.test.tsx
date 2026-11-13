@@ -102,6 +102,7 @@ const ORDER = [
   'dashboard',
   'contacts',
   'companies',
+  'tasks',
   'network',
   'duplicates',
   'suggestions',
@@ -307,7 +308,7 @@ describe('arrow, Home and End keys', () => {
     press('ArrowDown');
     press('ArrowDown');
 
-    expect(focused()).toBe(navLink('network'));
+    expect(focused()).toBe(navLink('tasks'));
     expect(tabStops()).toEqual([navLink('contacts')]);
   });
 

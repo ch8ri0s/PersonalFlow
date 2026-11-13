@@ -517,7 +517,9 @@ test.describe('Graph view interactions @regression @graph', () => {
     await graph.waitForSeedEdges(seed.contact);
     await graph.waitForStableLayout();
 
-    await graph.clickNodeById(seed.contact);
+    // Await the detail overlay the click opens: it mounts after the chip and
+    // would otherwise land over the mode toggle mid-switch (see helper).
+    await graph.clickNodeAndAwaitDetail(seed.contact);
     await expect(graph.focusChip).toContainText('Nora Vale', {
       timeout: 10_000,
     });
@@ -549,7 +551,7 @@ test.describe('Graph view interactions @regression @graph', () => {
     await graph.waitForSeedEdges(seed.currentCo);
     await graph.waitForStableLayout();
 
-    await graph.clickNodeById(seed.currentCo);
+    await graph.clickNodeAndAwaitDetail(seed.currentCo);
     await expect(graph.focusChip).toContainText('Nexus Current AG', {
       timeout: 10_000,
     });
@@ -698,19 +700,15 @@ test.describe('Graph view interactions @regression @graph', () => {
 
     // Isolate the current employer — the former employer is not adjacent and
     // drops out of the painted set.
-    await graph.clickNodeById(seed.currentCo);
+    await graph.clickNodeAndAwaitDetail(seed.currentCo);
     await expect(graph.isolateHint).toBeVisible({ timeout: 10_000 });
     await expect.poll(() => graph.isolateStateOf(seed.formerCo)).toBe('out');
     await expect.poll(() => graph.isNodeRendered(seed.formerCo)).toBe(false);
 
     // The node click also opened the detail overlay, which sits over the
-    // graph controls (top-right, higher z) at CI window sizes and would
-    // intercept the Reset click. Close it via its X button — unlike Escape,
-    // that preserves the isolate/focus state this test is about. Wait for it
-    // first: the overlay mounts once its entity loads, and the helper skips
-    // silently when it is not visible yet — the overlay then appears late and
-    // its X covers Reset.
-    await expect(graph.nodeDetailOverlay).toBeVisible({ timeout: 10_000 });
+    // graph controls (top-right, higher z) and would intercept the Reset
+    // click. Close it via its X button — unlike Escape, that preserves the
+    // isolate/focus state this test is about.
     await graph.closeNodeDetailOverlay();
     await expect(graph.isolateHint).toBeVisible();
 

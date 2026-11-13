@@ -8,7 +8,7 @@
  *
  * Story 87.5: LinkedIn is no longer a tab — it opens in the LinkedIn column
  * beside the details (`linkedin/LinkedInColumn`), so the strip is
- * Information, Company, Notes and Activity.
+ * Information, Company, Notes, Activity and Tasks.
  *
  * Sibling tab components are imported from their leaf modules rather than the
  * `components/ContactDetail` barrel, since this file sits inside that barrel's
@@ -22,6 +22,7 @@ import { ContactInfoTab } from './tabs/ContactInfoTab';
 import { ContactActivityTab } from './tabs/ContactActivityTab';
 import { CompanyTab } from './CompanyTab';
 import { EntityNotesTab } from '../Notes';
+import { RecordTasksTab } from '../tasks/RecordTasksTab';
 import {
   ProfileGapsPanel,
   type ProfileGapActions,
@@ -94,7 +95,7 @@ export const ContactDetailTabs: React.FC<ContactDetailTabsProps> = ({
     data-testid="contact-detail-tabs"
   >
     <TabsList
-      className="grid w-full grid-cols-4 mb-6"
+      className="grid w-full grid-cols-5 mb-6"
       data-testid="contact-tabs-list"
     >
       <TabsTrigger value="information" data-testid="contact-tab-information">
@@ -119,6 +120,9 @@ export const ContactDetailTabs: React.FC<ContactDetailTabsProps> = ({
       </TabsTrigger>
       <TabsTrigger value="activity" data-testid="contact-tab-activity">
         {t('contacts.activity.tabLabel')}
+      </TabsTrigger>
+      <TabsTrigger value="tasks" data-testid="contact-tab-tasks">
+        {t('tasks.tab.label')}
       </TabsTrigger>
     </TabsList>
 
@@ -178,6 +182,10 @@ export const ContactDetailTabs: React.FC<ContactDetailTabsProps> = ({
         isActive={activeTab === 'activity'}
         notes={notes}
       />
+    </TabsContent>
+
+    <TabsContent value="tasks" data-testid="contact-tasks-tab">
+      <RecordTasksTab recordId={contactId} />
     </TabsContent>
   </Tabs>
 );

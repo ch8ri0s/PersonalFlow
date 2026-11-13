@@ -12,6 +12,7 @@
  * - Status announcements (`announce`, AD-111) → ./ui/statusSlice
  * - Global modals (add contact / company / confirm), command palette,
  *   modal / layer presence counters      → ./ui/modalSlice
+ * - Task quick-create dialog (`t`)          → ./ui/taskComposerSlice
  * - Global loading overlay                  → ./ui/loadingSlice
  * - Table pagination (persisted)            → ./ui/paginationSlice
  *
@@ -32,6 +33,7 @@ import { createNavRailSlice } from './ui/navRailSlice';
 import { createPaginationSlice } from './ui/paginationSlice';
 import { createSidebarSlice } from './ui/sidebarSlice';
 import { createStatusSlice } from './ui/statusSlice';
+import { createTaskComposerSlice } from './ui/taskComposerSlice';
 import { createViewModeSlice } from './ui/viewModeSlice';
 
 import type { UIStore } from './ui/types';
@@ -94,6 +96,7 @@ export const useUIStore = create<UIStore>()(
       ...createNavRailSlice(...a),
       ...createStatusSlice(...a),
       ...createModalSlice(...a),
+      ...createTaskComposerSlice(...a),
       ...createLoadingSlice(...a),
       ...createPaginationSlice(...a),
     }),

@@ -915,7 +915,7 @@ describe('ContactDetail Page', () => {
       rememberLinkedInColumn(false);
     });
 
-    it('shows Information, Company, Notes and Activity tabs — no LinkedIn tab', async () => {
+    it('shows Information, Company, Notes, Activity and Tasks tabs — no LinkedIn tab', async () => {
       renderContactDetail();
       await screen.findByTestId('contact-tab-information');
       expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual(
@@ -926,7 +926,8 @@ describe('ContactDetail Page', () => {
           expect.stringContaining('Activity'),
         ])
       );
-      expect(screen.getAllByRole('tab')).toHaveLength(4);
+      expect(screen.getByTestId('contact-tab-tasks')).toBeInTheDocument();
+      expect(screen.getAllByRole('tab')).toHaveLength(5);
       expect(screen.queryByTestId('contact-tab-linkedin')).toBeNull();
     });
 

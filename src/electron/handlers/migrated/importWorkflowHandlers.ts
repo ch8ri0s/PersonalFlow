@@ -12,26 +12,21 @@ export function registerImportWorkflowHandlers(
   factory: IPCHandlerFactory,
   services: ImportWorkflowHandlerServices
 ): void {
+  const requiresWorkflowService = {
+    service: () => services.kgWorkflowService,
+    error: 'Workflow service not available',
+  };
+
   // ===== IMPORT WORKFLOW =====
   factory.register({
     channel: 'kg:workflow:import',
     schema: schemas.workflow.import,
     rateLimit: { maxRequests: 5, windowMs: 60000 }, // 5 per minute (imports are expensive)
-    handler: async (params) => {
+    requires: requiresWorkflowService,
+    handler: async (params, _event, _context, kgWorkflowService) => {
       logger.debug('Workflow: Importing data', { format: params.format });
 
-      if (!services.kgWorkflowService) {
-        return {
-          success: false,
-          error: 'Workflow service not available',
-          code: 'SERVICE_UNAVAILABLE' as const,
-        };
-      }
-
-      return await services.kgWorkflowService.importData(
-        params.data,
-        params.format
-      );
+      return await kgWorkflowService.importData(params.data, params.format);
     },
   });
 
@@ -40,18 +35,11 @@ export function registerImportWorkflowHandlers(
     channel: 'kg:workflow:deduplicateAll',
     schema: schemas.workflow.deduplicateAll.optional(),
     rateLimit: { maxRequests: 2, windowMs: 60000 }, // 2 per minute (very expensive)
-    handler: async (params) => {
+    requires: requiresWorkflowService,
+    handler: async (params, _event, _context, kgWorkflowService) => {
       logger.debug('Workflow: Deduplicating all entities', params);
 
-      if (!services.kgWorkflowService) {
-        return {
-          success: false,
-          error: 'Workflow service not available',
-          code: 'SERVICE_UNAVAILABLE' as const,
-        };
-      }
-
-      return await services.kgWorkflowService.deduplicateAllEntities();
+      return await kgWorkflowService.deduplicateAllEntities();
     },
   });
 

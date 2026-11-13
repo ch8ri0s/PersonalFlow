@@ -22,6 +22,8 @@
  *   stays on the item. `pinned` never collapses on `Esc`. There is no
  *   sidebar-local `Esc` handler, and Graph's capture-phase handler runs
  *   first — an `Esc` it consumed (`defaultPrevented`) is ignored.
+ * - Plain `t` opens the task composer (M9) — the one non-chord shortcut, so it
+ *   is skipped in text entry and while a modal or the palette is open.
  *
  * Keys match case-insensitively (CapsLock, Shift); an auto-repeat (a held
  * chord) is ignored. ⌘K and ⌘⇧A fire from any target, text fields included
@@ -101,6 +103,22 @@ export function isSidebarEscape(
   );
 }
 
+/**
+ * Plain `t` opens the task composer (M9). Unlike the chords above it must not
+ * steal a letter from text entry, so it is skipped while typing, while any
+ * modal or the command palette is open, and for any modifier or key repeat.
+ */
+export function matchNewTaskShortcut(event: KeyboardEvent): boolean {
+  if (event.defaultPrevented || event.repeat) return false;
+  if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) {
+    return false;
+  }
+  if (typeof event.key !== 'string' || event.key.toLowerCase() !== 't') {
+    return false;
+  }
+  return !isTextEntryTarget(event.target);
+}
+
 export function useShellShortcuts(
   sidebarRef?: React.RefObject<HTMLElement | null>
 ): void {
@@ -108,6 +126,7 @@ export function useShellShortcuts(
     (state) => state.toggleCommandPalette
   );
   const toggleAiAssistant = useUIStore((state) => state.toggleAiAssistant);
+  const openTaskComposer = useUIStore((state) => state.openTaskComposer);
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -122,7 +141,16 @@ export function useShellShortcuts(
         return;
       }
       const shortcut = matchShellShortcut(event);
-      if (shortcut === null) return;
+      if (shortcut === null) {
+        if (
+          matchNewTaskShortcut(event) &&
+          !selectModalOpen(useUIStore.getState())
+        ) {
+          event.preventDefault();
+          openTaskComposer();
+        }
+        return;
+      }
       event.preventDefault();
       if (shortcut === 'commandPalette') {
         toggleCommandPalette();
@@ -133,7 +161,7 @@ export function useShellShortcuts(
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [toggleCommandPalette, toggleAiAssistant, sidebarRef]);
+  }, [toggleCommandPalette, toggleAiAssistant, openTaskComposer, sidebarRef]);
 }
 
 export default useShellShortcuts;

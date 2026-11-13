@@ -13,6 +13,7 @@ import {
   Lightbulb,
   ShieldAlert,
   Bookmark,
+  CheckSquare,
 } from 'lucide-react';
 import type { NavSection, NavItem } from './navShared';
 
@@ -23,7 +24,7 @@ const ICON_SIZE = 16;
 
 /**
  * The Classic rail's nav items, by group (EXPERIENCE › Surfaces and nav
- * groups): VIEWS = Dashboard, Contacts, Companies, Network; SMART LISTS =
+ * groups): VIEWS = Dashboard, Contacts, Companies, Tasks, Network; SMART LISTS =
  * Duplicates, AI Suggestions, Re-check Queue; LIBRARY = Bookmarks. Settings
  * lives in the frame's footer. `badges.duplicates` is the resolved pending
  * count, or absent while it loads.
@@ -49,6 +50,12 @@ export function buildNavItems(
       path: '/companies',
       label: tNavigation('companies'),
       icon: <Building2 size={ICON_SIZE} />,
+      section: 'views',
+    },
+    {
+      path: '/tasks',
+      label: tNavigation('tasks'),
+      icon: <CheckSquare size={ICON_SIZE} />,
       section: 'views',
     },
     {

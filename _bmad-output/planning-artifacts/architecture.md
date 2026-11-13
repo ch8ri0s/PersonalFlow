@@ -480,7 +480,7 @@ Seed distilled 2026-09-02 from `package.json`. The manifest wins if this table d
 | Name                            | Version        |
 | ------------------------------- | -------------- |
 | Electron                        | ^42.0.0        |
-| Node engines                    | >=22.13.0      |
+| Node engines                    | >=22.14.0      |
 | TypeScript                      | ^6.0.2         |
 | React                           | ^19.1.0        |
 | electron-vite                   | ^5.0.0         |

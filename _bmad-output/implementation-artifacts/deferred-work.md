@@ -2635,3 +2635,18 @@ status: open
 - source_spec: `_bmad-output/implementation-artifacts/spec-87-12-keyboard-into-and-out-of-the-linkedin-profile-view.md`
   summary: The LinkedIn view's bare Esc is always forwarded to the app, so LinkedIn's own overlays (messaging, typeahead) can no longer be closed with Esc, and the "LinkedIn profile" stop gives no hint that Esc is the way out.
   evidence: Story 87.12 AC forwards Esc unconditionally and UX defines no hint copy; decide in UX whether to forward only an Esc the page did not handle and whether to add a stop description.
+
+## Deferred from: implementation of 54-3-resync-first-hardening-and-photos (2026-10-31)
+
+- source_spec: `_bmad-output/implementation-artifacts/spec-54-3-resync-first-hardening-and-photos.md`
+  summary: Contact-detail-page survivorship for the Outlook photo. Story 54.3 makes an Outlook `avatar_url` fill-only in the read-time golden view (it wins only when the contact has no stored photo and no other source supplies one), which the contact list and search read. Nothing detail-page-specific was designed: no provenance display for the photo, no pin/override control, and no rule for what the contact form does with a displayed Outlook photo on save.
+  evidence: Owner decision 7 (Story 54.3): detail-page survivorship deferred, no re-consent prompt. The rule lives in `SurvivorshipService` (`FILL_ONLY_FIELDS`) and is applied by `EntityProjectionService.applySurvivorship` (`projectContact`/`projectContacts`/`projectMixed`). The follow-up must decide the detail-page behaviour and check that saving the contact form does not persist a displayed Outlook photo into the contact's own `avatar_url` — that would make it "stored" and stop it yielding to a later LinkedIn photo.
+  status: open
+- source_spec: `_bmad-output/implementation-artifacts/spec-54-3-resync-first-hardening-and-photos.md`
+  summary: Unverified — Graph may not change a contact's `changeKey` when only its photo changes. Story 54.3 keys "photo pending" on the stored `photo_change_key` differing from the engine's `remote_version` (the `changeKey`), so a photo-only edit would then be picked up only at the contact's next field edit or full resync.
+  evidence: maybe-false, low. Stated as a known cost in the spec's Design Notes. Settle it on a live tenant: change only a contact's photo in Outlook, run Sync now, and check whether its contacts-delta entry and `changeKey` change.
+  status: open
+- source_spec: `_bmad-output/implementation-artifacts/spec-54-3-resync-first-hardening-and-photos.md`
+  summary: Unverified — nested-folder discovery assumes `GET /me/contactFolders/{defaultFolderId}/childFolders` works for the default Contacts folder and lists the top-level folders, and that `contactFolders/delta` lists only those top-level folders. When the default folder id is known, a known folder missing from the discovered tree triggers a full-account re-walk, so a listing that silently omits a folder would re-walk on every run (safe, but costly).
+  evidence: maybe-false, medium if true. `OutlookSyncConnector.discoverNestedFolders`. Settle it by recording one live `childFolders` listing for the default folder and for a nested folder on a real mailbox.
+  status: open

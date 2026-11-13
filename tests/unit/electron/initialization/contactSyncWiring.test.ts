@@ -19,6 +19,11 @@ vi.mock('../../../../src/electron/handlers/utils/kgChangeBroadcast', () => ({
   broadcastKgChange: (...args: unknown[]) => broadcastKgChange(...args),
 }));
 
+const mockEncode = vi.fn((_bytes: Uint8Array) => 'data:image/jpeg;base64,X');
+vi.mock('../../../../src/electron/initialization/contactPhotoEncoder', () => ({
+  toJpegDataUri: (bytes: Uint8Array) => mockEncode(bytes),
+}));
+
 import {
   buildContactSyncAccess,
   runFirstSyncDedupSweep,
@@ -334,5 +339,28 @@ describe('buildContactSyncAccess', () => {
     const later = await runOne(access, 'g1');
     expect(later).toMatchObject({ applied: 1, failed: 0 });
     expect(recorder.requests).toHaveLength(1);
+  });
+
+  it('downscales photos through the nativeImage encoder and broadcasts once after a photo pass that stored any (Story 54.3)', async () => {
+    const { contactCreator } = makeRecordingContactCreator(fixture.rawDb);
+    const access = buildContactSyncAccess('outlook', {
+      db: fixture.db,
+      getContactWorkflow: () => contactCreator,
+    })!;
+    await runOne(access, 'g1');
+    broadcastKgChange.mockClear();
+    const bytes = new Uint8Array([1, 2, 3]);
+
+    expect(access.setPhoto('outlook:u-1', 'g1', 'v-g1', bytes)).toBe(true);
+    expect(mockEncode).toHaveBeenCalledWith(bytes);
+    expect(broadcastKgChange).not.toHaveBeenCalled();
+
+    access.notifyPhotosStored('outlook:u-1', 0);
+    expect(broadcastKgChange).not.toHaveBeenCalled();
+    access.notifyPhotosStored('outlook:u-1', 1);
+    expect(broadcastKgChange.mock.calls.map(([e]) => e.entityType)).toEqual([
+      'contact',
+      'company',
+    ]);
   });
 });

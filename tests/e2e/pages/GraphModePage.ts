@@ -234,7 +234,7 @@ export class GraphModePage extends BasePage {
     await this.canvas.waitFor({ timeout: 15_000 });
   }
 
-  /** Pick the mode via the sidebar view-mode cards (two modes since 61.6e). */
+  /** Pick the mode via the Graph rail view-mode radios (Story 87.10). */
   async selectViewMode(mode: 'workRelationships' | 'tagLinked'): Promise<void> {
     await this.page
       .locator(`[data-testid="graph-sidebar-viewmode-${mode}"]`)
@@ -255,9 +255,13 @@ export class GraphModePage extends BasePage {
     const option = this.page.locator(`[data-testid="${testId}"]`);
     await option.waitFor({ state: 'visible' });
     // On narrow CI windows the node-detail overlay can physically cover the
-    // mode toggle and intercept the click. Close it via its X button first.
-    await this.closeNodeDetailOverlay();
-    await option.click();
+    // mode toggle and intercept the click. It can also open just after a
+    // one-shot visibility check (slow runners), so close it and click until
+    // the click lands.
+    await expect(async () => {
+      await this.closeNodeDetailOverlay();
+      await option.click({ timeout: 2_000 });
+    }).toPass({ timeout: 20_000 });
     // Confirm the click landed. Without this a missed click surfaces later as
     // an unrelated timeout in whatever assertion follows.
     await expect(option).toHaveAttribute('aria-pressed', 'true');

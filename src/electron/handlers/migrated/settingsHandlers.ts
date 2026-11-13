@@ -274,25 +274,25 @@ export function registerSettingsHandlers(
   factory: IPCHandlerFactory,
   services: SettingsHandlerServices
 ): void {
+  const requiresSettingsService = {
+    service: () => services.kgSettingsService,
+    error: 'Settings service not available',
+  };
+
+  const requiresNoteFileService = {
+    service: () => services.noteFileService,
+    error: 'NoteFileService not available',
+  };
+
   // Get Setting
   factory.register({
     channel: 'kg:settings:get',
     schema: schemas.settings.get,
     rateLimit: { maxRequests: 500, windowMs: 60000 },
-    handler: async (params) => {
+    requires: requiresSettingsService,
+    handler: async (params, _event, _context, kgSettingsService) => {
       logger.debug('Getting setting', params);
-      const result = await services.kgSettingsService?.getSetting(
-        params.key,
-        params.user_id
-      );
-      if (!result) {
-        return {
-          success: false,
-          error: 'Settings service not available',
-          code: 'SERVICE_UNAVAILABLE' as const,
-        };
-      }
-      return result;
+      return await kgSettingsService.getSetting(params.key, params.user_id);
     },
   });
 
@@ -301,7 +301,8 @@ export function registerSettingsHandlers(
     channel: 'kg:settings:update',
     schema: schemas.settings.update,
     rateLimit: { maxRequests: 100, windowMs: 60000 },
-    handler: async (params) => {
+    requires: requiresSettingsService,
+    handler: async (params, _event, _context, kgSettingsService) => {
       // Check if it's a single key-value update or bulk update
       if (isSingleSettingUpdate(params)) {
         logger.debug('Settings update (single key)', { key: params.key });
@@ -319,7 +320,7 @@ export function registerSettingsHandlers(
           key,
           next,
         })),
-        write: async () => services.kgSettingsService?.updateSettings(params),
+        write: async () => kgSettingsService.updateSettings(params),
       });
       if (!result) return SERVICE_UNAVAILABLE_RESULT;
       if (!result.success) return result;
@@ -384,7 +385,8 @@ export function registerSettingsHandlers(
     channel: 'kg:settings:delete',
     schema: schemas.settings.get, // Reuse get schema (key + user_id)
     rateLimit: { maxRequests: 50, windowMs: 60000 },
-    handler: async (params) => {
+    requires: requiresSettingsService,
+    handler: async (params, _event, _context, kgSettingsService) => {
       logger.debug('Deleting setting', params);
       // A deleted mcp_* key falls back to its default — audited as a change
       // when that default differs from what was enforced before.
@@ -393,7 +395,7 @@ export function registerSettingsHandlers(
         userId: params.user_id,
         writes: [{ key: params.key, next: undefined }],
         write: async () =>
-          services.kgSettingsService?.deleteSetting(params.key, params.user_id),
+          kgSettingsService.deleteSetting(params.key, params.user_id),
       });
       return result ?? SERVICE_UNAVAILABLE_RESULT;
     },
@@ -404,19 +406,10 @@ export function registerSettingsHandlers(
     channel: 'kg:settings:getAll',
     schema: schemas.settings.getAll,
     rateLimit: { maxRequests: 100, windowMs: 60000 },
-    handler: async (params) => {
+    requires: requiresSettingsService,
+    handler: async (params, _event, _context, kgSettingsService) => {
       logger.debug('Getting all settings', params);
-      const result = await services.kgSettingsService?.getAllSettings(
-        params?.user_id
-      );
-      if (!result) {
-        return {
-          success: false,
-          error: 'Settings service not available',
-          code: 'SERVICE_UNAVAILABLE' as const,
-        };
-      }
-      return result;
+      return await kgSettingsService.getAllSettings(params?.user_id);
     },
   });
 
@@ -425,23 +418,16 @@ export function registerSettingsHandlers(
     channel: 'kg:settings:getDatabaseInfo',
     schema: schemas.settings.getAll, // No params needed, reuse empty-ish schema
     rateLimit: { maxRequests: 60, windowMs: 60000 },
-    handler: async () => {
+    requires: requiresSettingsService,
+    handler: async (_params, _event, _context, kgSettingsService) => {
       // Path, command and env all come from one resolver so the settings UI
       // cannot drift from reality again (#737).
       const { serverPath } = resolveMcpLaunchConfig(paths.dbPath);
-      const result = await services.kgSettingsService?.getDatabaseInfo(
+      return await kgSettingsService.getDatabaseInfo(
         paths.dbPath,
         serverPath,
         buildMcpClientConfigJson(paths.dbPath)
       );
-      if (!result) {
-        return {
-          success: false,
-          error: 'Settings service not available',
-          code: 'SERVICE_UNAVAILABLE' as const,
-        };
-      }
-      return result;
     },
   });
 
@@ -468,16 +454,9 @@ export function registerSettingsHandlers(
     channel: 'kg:settings:getEncryptionStatus',
     schema: schemas.settings.getAll, // No params needed
     rateLimit: { maxRequests: 60, windowMs: 60000 },
-    handler: async () => {
-      const result = await services.kgSettingsService?.getEncryptionStatus();
-      if (!result) {
-        return {
-          success: false,
-          error: 'Settings service not available',
-          code: 'SERVICE_UNAVAILABLE' as const,
-        };
-      }
-      return result;
+    requires: requiresSettingsService,
+    handler: async (_params, _event, _context, kgSettingsService) => {
+      return await kgSettingsService.getEncryptionStatus();
     },
   });
 
@@ -494,18 +473,12 @@ export function registerSettingsHandlers(
     channel: 'kg:settings:getNotesPath',
     schema: schemas.settings.getAll, // No params needed
     rateLimit: { maxRequests: 60, windowMs: 60000 },
-    handler: async () => {
-      if (!services.noteFileService) {
-        return {
-          success: false,
-          error: 'NoteFileService not available',
-          code: 'SERVICE_UNAVAILABLE' as const,
-        };
-      }
-      return {
+    requires: requiresNoteFileService,
+    handler: (_params, _event, _context, noteFileService) => {
+      return Promise.resolve({
         success: true,
-        data: { notes_path: services.noteFileService.getNotesDir() },
-      };
+        data: { notes_path: noteFileService.getNotesDir() },
+      });
     },
   });
 
@@ -545,18 +518,12 @@ export function registerSettingsHandlers(
     channel: 'kg:settings:showNotesFolder',
     schema: schemas.settings.getAll, // No params needed
     rateLimit: { maxRequests: 10, windowMs: 60000 },
-    handler: async () => {
-      if (!services.noteFileService) {
-        return {
-          success: false,
-          error: 'NoteFileService not available',
-          code: 'SERVICE_UNAVAILABLE' as const,
-        };
-      }
-      const notesPath = services.noteFileService.getNotesDir();
+    requires: requiresNoteFileService,
+    handler: (_params, _event, _context, noteFileService) => {
+      const notesPath = noteFileService.getNotesDir();
       logger.info('Opening notes folder', { notesPath });
       shell.openPath(notesPath);
-      return { success: true, data: true };
+      return Promise.resolve({ success: true, data: true });
     },
   });
 

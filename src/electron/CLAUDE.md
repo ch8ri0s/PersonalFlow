@@ -41,4 +41,19 @@ export function createMyFeatureHandlers(services: HandlerServices) {
 }
 ```
 
+A handler that needs a possibly-unwired service declares it with `requires` instead of hand-writing `if (!services.x) return { …, code: 'SERVICE_UNAVAILABLE' }`. The factory checks it before the handler runs and passes the service, typed non-null, as the fourth argument (`src/electron/handlers/serviceRequirement.ts`: one requirement, `allServices({ a, b })` for one message, or an ordered array for one message per service). Mock factories in tests must store `bindServiceRequirement(config)` as the handler — `makeMockFactory()` already does.
+
+```typescript
+factory.register({
+  channel: 'kg:foo:get',
+  schema: schemas.foo.get,
+  requires: {
+    service: () => services.fooService,
+    error: 'Foo service not available',
+  },
+  handler: async (params, _event, _context, fooService) =>
+    fooService.get(params.id),
+});
+```
+
 Handlers must not contain business logic — delegate to services. Ensure registration happens before window creation or the renderer's first invoke rejects.

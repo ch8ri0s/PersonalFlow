@@ -197,6 +197,7 @@ exports[`IPC Contract Integrity > channel snapshot > registered channel list mat
   "kg:linkedin-tab:destroy",
   "kg:linkedin-tab:detach",
   "kg:linkedin-tab:enrich",
+  "kg:linkedin-tab:focus",
   "kg:linkedin-tab:navigate-search",
   "kg:linkedin-tab:resize",
   "kg:linkedin-tab:sign-out",

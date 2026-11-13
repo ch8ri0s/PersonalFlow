@@ -204,7 +204,18 @@ i18n.use(initReactI18next).init({
           scanProgressStatusWithStage: '{{stage}} — {{percent}}% complete',
         },
         linkedinTab: {
-          tabLabel: 'LinkedIn',
+          column: {
+            open: 'Enrich',
+            openLabel: 'Enrich from LinkedIn',
+            title: 'LinkedIn',
+            close: 'Close LinkedIn column',
+            offline: 'LinkedIn needs a connection. Saved data is unchanged.',
+            profileStop: 'LinkedIn profile',
+          },
+          review: {
+            found_one: '{{count}} suggested update from LinkedIn',
+            found_other: '{{count}} suggested updates from LinkedIn',
+          },
           connect: {
             headline: 'Connect your LinkedIn account',
             explanation:
@@ -931,19 +942,36 @@ i18n.use(initReactI18next).init({
           companies: 'Companies',
           duplicates: 'Duplicates',
           suggestions: 'AI Suggestions',
+          recheckQueue: 'Re-check Queue',
           network: 'Network',
           bookmarks: 'Bookmarks',
           settings: 'Settings',
+          itemWithCount_one: '{{label}}, {{count}} pending',
+          itemWithCount_other: '{{label}}, {{count}} pending',
           badge: {
             pending: '{{count}} pending',
-            pendingDuplicates: '{{count}} pending duplicate',
-            pendingDuplicates_plural: '{{count}} pending duplicates',
+            pendingDuplicates_one: '{{count}} pending duplicate',
+            pendingDuplicates_other: '{{count}} pending duplicates',
+            pendingRecheck_one: '{{count}} pending re-check',
+            pendingRecheck_other: '{{count}} pending re-checks',
           },
         },
         sidebar: {
           sectionViews: 'Views',
           sectionSmartLists: 'Smart Lists',
-          aboutPersonalCRM: 'About PersonalCRM',
+          sectionLibrary: 'Library',
+          navLandmark: 'Navigation',
+          region: 'Sidebar',
+          pin: 'Pin sidebar',
+          unpin: 'Unpin sidebar',
+          pinTooNarrow: 'Window too narrow to pin',
+          pinBlockedByColumn: 'Close the LinkedIn column to pin',
+          pinned: 'Sidebar pinned',
+          unpinned: 'Sidebar unpinned',
+          expandOnHover: 'Expand sidebar on hover',
+          expandOnHoverDescription:
+            'Expand the rail when the pointer rests on it or keyboard focus enters it',
+          firstRunHint: 'Hover the rail for labels · Pin with {{shortcut}}',
           profileSettings: 'Profile Settings',
           logout: 'Log out',
         },
@@ -1109,8 +1137,13 @@ i18n.use(initReactI18next).init({
             nodes: 'Nodes',
             links: 'Links',
             entityTypes: 'Entity Types',
-            collapse: 'Collapse sidebar',
-            expand: 'Expand sidebar',
+            viewMode: 'View Mode',
+            viewModeGroup: 'Graph view mode',
+            workRelationships: 'Work Relationships',
+            workRelationshipsDesc: 'Explore company connections',
+            tagLinked: 'Tag Linked',
+            tagLinkedDesc: 'View by contact tags',
+            networkStats: 'Network Statistics',
           },
           hint: {
             clickInstruction:
@@ -1485,10 +1518,23 @@ i18n.use(initReactI18next).init({
           loadError: 'Failed to load sync conflicts',
           tryAgain: 'Try again',
         },
+        // Story 87.9 — the top bar's names, mirrored from en.json.
+        accessibility: {
+          toggleTheme: 'Toggle theme',
+          aiAssistant: 'AI Assistant',
+          notifications: 'Notifications',
+          openCommandPalette: 'Open command palette',
+          searchOrCreate: 'Search or create…',
+        },
         // Story 86.7: the rail and graph load-error fallbacks.
         shell: {
+          skipToContent: 'Skip to content',
           railLoadError: 'The navigation could not be loaded.',
           railRetry: 'Retry',
+          closedChatForLinkedIn:
+            'Assistant panel closed to make room for LinkedIn',
+          closedLinkedInForChat:
+            'LinkedIn column closed to make room for the assistant',
         },
         graph: {
           loadError: 'The graph could not be loaded.',

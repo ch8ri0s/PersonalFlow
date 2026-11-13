@@ -12,6 +12,7 @@ import {
   makeMockFactory,
   expectRegisteredChannels,
 } from './helpers/handlerTestKit';
+import { bindServiceRequirement } from '../../../src/electron/handlers/serviceRequirement';
 
 describe('Relation IPC Handlers', () => {
   let factory: IPCHandlerFactory;
@@ -113,7 +114,10 @@ describe('Relation IPC Handlers', () => {
 
       factory = {
         register: vi.fn((config) => {
-          registeredHandlers.set(config.channel, config);
+          registeredHandlers.set(config.channel, {
+            ...config,
+            handler: bindServiceRequirement(config),
+          });
         }),
       } as any;
 
@@ -314,7 +318,10 @@ describe('Relation IPC Handlers', () => {
 
       factory = {
         register: vi.fn((config) => {
-          registeredHandlers.set(config.channel, config);
+          registeredHandlers.set(config.channel, {
+            ...config,
+            handler: bindServiceRequirement(config),
+          });
         }),
       } as any;
 

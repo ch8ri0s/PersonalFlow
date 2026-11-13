@@ -67,11 +67,11 @@ export type PaginationTable = 'contacts' | 'companies';
 export type SidebarMode = 'rail' | 'pinned';
 
 /**
- * The derived sidebar state returned by `selectNavRailState`. The sidebar
- * root exposes these strings as `data-state` from Story 87.2; Epic 87 also
- * adds `hover-expanded` and the narrow-window rule (Story 87.6).
+ * The derived sidebar state returned by `selectNavRailState`, verbatim the
+ * sidebar root's `data-state` (AD-104). `hover-expanded` and `pinned` share
+ * the 264px expanded layout; only `hover-expanded` is elevated.
  */
-export type NavRailState = 'rail' | 'pinned';
+export type NavRailState = 'rail' | 'hover-expanded' | 'pinned';
 
 // =============================================================================
 // Slice interfaces
@@ -152,6 +152,7 @@ export interface DrawerSlice {
 
 export interface SidebarSlice {
   detailsSidebarOpen: boolean;
+  /** True only while the LinkedIn column is mounted (Story 87.5). */
   enhancementSidebarOpen: boolean;
   aiSidebarOpen: boolean;
   aiAssistantOpen: boolean;
@@ -160,7 +161,6 @@ export interface SidebarSlice {
   setAiSidebarOpen: (open: boolean) => void;
   setAiAssistantOpen: (open: boolean) => void;
   toggleDetailsSidebar: () => void;
-  toggleEnhancementSidebar: () => void;
   toggleAiSidebar: () => void;
   toggleAiAssistant: () => void;
 }
@@ -168,8 +168,68 @@ export interface SidebarSlice {
 export interface NavRailSlice {
   /** Persisted through `persistedPref` as `personalflow:sidebarMode`. */
   sidebarMode: SidebarMode;
-  /** Flip `sidebarMode` between `rail` and `pinned`; its only writer. */
+  /**
+   * Persisted as `personalflow:sidebarExpandOnHover` (default `true`, never
+   * written): pointer, hot-zone and focus expansion are allowed.
+   */
+  expandOnHover: boolean;
+  /**
+   * Persisted as `personalflow:railHintSeen` (any stored value reads `true`):
+   * the first-run `RailHint` was shown or ruled out (Story 87.11).
+   */
+  railHintSeen: boolean;
+
+  // Facts, recorded by intents (AD-105) — never read to decide layout.
+  /** The pointer is over the sidebar or its left-edge hot-zone. */
+  pointerInside: boolean;
+  /** Focus is inside the sidebar (or a shell popover it owns). */
+  focusInside: boolean;
+  /** Open holds (activity popover, Epic 88); never below 0. */
+  holdCount: number;
+  /** Bumped by every keyboard (`:focus-visible`) entry from outside. */
+  keyboardEntrySeq: number;
+  /** Bumped by every sidebar `Esc` collapse request. */
+  escapeSeq: number;
+
+  // Committed by `useNavRailController` only.
+  hoverExpanded: boolean;
+  focusLatch: boolean;
+  /** The root's own `width` transition is running. */
+  transitioning: boolean;
+
+  /** `window.innerWidth < NAV_PIN_MIN_WIDTH`; changed only by `viewportResized`. */
+  viewportNarrow: boolean;
+  /** `window.innerWidth < NAV_DEFAULT_PINNED_MIN_WIDTH`; changed only by `viewportResized`. */
+  viewportCompact: boolean;
+
+  /**
+   * Flip `sidebarMode` between `rail` and `pinned`; its only writer. While
+   * pinning is blocked (`selectPinBlockReason`) it changes nothing and
+   * announces the reason; otherwise it writes the pref and announces
+   * `sidebar.pinned` / `sidebar.unpinned` (Story 87.8).
+   */
   togglePinned: () => void;
+  /** Write `expandOnHover` through (Story 87.11's Settings toggle). */
+  setExpandOnHover: (enabled: boolean) => void;
+  /** Mark the first-run hint seen; the only writer of `railHintSeen`. */
+  dismissHint: () => void;
+
+  // Intents — facts only.
+  pointerEntered: () => void;
+  pointerLeft: () => void;
+  focusEntered: (fromOutside: boolean, focusVisible: boolean) => void;
+  focusLeft: () => void;
+  escapePressed: () => void;
+  holdOpen: () => void;
+  /** Release one hold; never goes below 0. */
+  releaseHold: () => void;
+  /** The controller's `resize` listener: recompute the viewport flags. */
+  viewportResized: (width: number) => void;
+
+  // Commits — `useNavRailController` only.
+  commitHoverExpanded: (expanded: boolean) => void;
+  commitFocusLatch: (latched: boolean) => void;
+  commitTransitioning: (transitioning: boolean) => void;
 }
 
 export interface TaskComposerSlice {
@@ -227,6 +287,33 @@ export interface ModalSlice {
   decrementLayerCount: () => void;
 }
 
+/** Why the pin / Menu button cannot pin right now (`selectPinBlockReason`). */
+export type PinBlockReason = 'too-narrow' | 'linkedin-column';
+
+/** Interpolation params of an announcement's translation key. */
+export type AnnouncementParams = Record<string, string | number>;
+
+/**
+ * One status-region announcement (AD-111): a fully qualified translation key
+ * (`sidebar.pinned`), its params, and a fresh `id` per call so repeating the
+ * same key is still a change.
+ */
+export interface Announcement {
+  id: number;
+  key: string;
+  params: AnnouncementParams | undefined;
+}
+
+/**
+ * Status announcements (Story 87.8, AD-111). Stored only: nothing renders
+ * `announcement` until Story 88.1 mounts the status region.
+ */
+export interface StatusSlice {
+  announcement: Announcement | null;
+  /** Store `{ id, key, params }` with a fresh `id`; `key` is fully qualified. */
+  announce: (key: string, params?: AnnouncementParams) => void;
+}
+
 export interface LoadingSlice {
   globalLoading: boolean;
   loadingMessage: string | null;
@@ -254,6 +341,7 @@ export type UIStore = ViewModeSlice &
   DrawerSlice &
   SidebarSlice &
   NavRailSlice &
+  StatusSlice &
   ModalSlice &
   TaskComposerSlice &
   LoadingSlice &

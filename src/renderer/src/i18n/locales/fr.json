@@ -124,7 +124,7 @@
     "notifications": "Notifications",
     "profileMenu": "Profil",
     "openCommandPalette": "Ouvrir la palette de commandes",
-    "searchOrCreate": "Rechercher ou créer...",
+    "searchOrCreate": "Rechercher ou créer…",
     "addContact": "Ajouter un contact",
     "aiAssistant": "Assistant IA",
     "previousEntity": "Entité précédente",
@@ -194,11 +194,22 @@
     "duplicates": "Doublons",
     "mergeHistory": "Historique des fusions",
     "suggestions": "Suggestions IA",
-    "aboutPersonalCRM": "À propos de PersonalCRM",
     "profileSettings": "Paramètres de Profil",
     "logout": "Se déconnecter",
     "sectionViews": "Vues",
-    "sectionSmartLists": "Listes Intelligentes"
+    "sectionSmartLists": "Listes Intelligentes",
+    "sectionLibrary": "Bibliothèque",
+    "navLandmark": "Navigation",
+    "region": "Barre latérale",
+    "pin": "Épingler la barre latérale",
+    "unpin": "Détacher la barre latérale",
+    "pinTooNarrow": "Fenêtre trop étroite pour épingler",
+    "pinBlockedByColumn": "Fermez la colonne LinkedIn pour épingler",
+    "pinned": "Barre latérale épinglée",
+    "unpinned": "Barre latérale détachée",
+    "expandOnHover": "Déployer la barre latérale au survol",
+    "expandOnHoverDescription": "Déployer la barre quand le pointeur s'y arrête ou que le focus clavier y entre",
+    "firstRunHint": "Survolez la barre pour les libellés · Épinglez avec {{shortcut}}"
   },
   "dashboard": {
     "title": "Tableau de bord",
@@ -3017,10 +3028,14 @@
     "viewAll": "Voir tout",
     "clearHistory": "Effacer l'historique",
     "removeFromHistory": "Supprimer de l'historique",
+    "itemWithCount_one": "{{label}}, {{count}} en attente",
+    "itemWithCount_other": "{{label}}, {{count}} en attente",
     "badge": {
       "pending": "{{count}} en attente",
-      "pendingDuplicates": "{{count}} doublon en attente",
-      "pendingDuplicates_plural": "{{count}} doublons en attente"
+      "pendingDuplicates_one": "{{count}} doublon en attente",
+      "pendingDuplicates_other": "{{count}} doublons en attente",
+      "pendingRecheck_one": "{{count}} revérification en attente",
+      "pendingRecheck_other": "{{count}} revérifications en attente"
     },
     "errors": {
       "fetchFailed": "Échec du chargement de l'historique de navigation",
@@ -3369,8 +3384,6 @@
       "label": "Canevas du Graphe de Connaissances"
     },
     "sidebar": {
-      "title": "Vue Réseau",
-      "subtitle": "Explorateur de relations CRM",
       "stats": "Statistiques du graphe",
       "nodes": "Nœuds",
       "links": "Liens",
@@ -3380,9 +3393,8 @@
       "workRelationshipsDesc": "Explorer les connexions d'entreprise",
       "tagLinked": "Lié par tag",
       "tagLinkedDesc": "Voir par tags de contacts",
-      "networkStats": "Statistiques du réseau",
-      "collapse": "Réduire le panneau latéral",
-      "expand": "Développer le panneau latéral"
+      "viewModeGroup": "Mode d'affichage du graphe",
+      "networkStats": "Statistiques du réseau"
     },
     "legend": {
       "title": "Types d'entités",
@@ -3809,7 +3821,18 @@
     }
   },
   "linkedinTab": {
-    "tabLabel": "LinkedIn",
+    "column": {
+      "open": "Enrichir",
+      "openLabel": "Enrichir depuis LinkedIn",
+      "title": "LinkedIn",
+      "close": "Fermer la colonne LinkedIn",
+      "offline": "LinkedIn nécessite une connexion. Les données enregistrées sont inchangées.",
+      "profileStop": "Profil LinkedIn"
+    },
+    "review": {
+      "found_one": "{{count}} mise à jour suggérée depuis LinkedIn",
+      "found_other": "{{count}} mises à jour suggérées depuis LinkedIn"
+    },
     "connect": {
       "headline": "Connectez votre compte LinkedIn",
       "explanation": "Consultez le profil LinkedIn de ce contact directement dans l'application. Votre session reste active entre les redémarrages.",
@@ -3945,8 +3968,11 @@
     "tryAgain": "Réessayer"
   },
   "shell": {
+    "skipToContent": "Aller au contenu",
     "railLoadError": "La navigation n'a pas pu être chargée.",
-    "railRetry": "Réessayer"
+    "railRetry": "Réessayer",
+    "closedChatForLinkedIn": "Panneau de l'assistant fermé pour faire place à LinkedIn",
+    "closedLinkedInForChat": "Colonne LinkedIn fermée pour faire place à l'assistant"
   },
   "graph": {
     "loadError": "Le graphe n'a pas pu être chargé.",

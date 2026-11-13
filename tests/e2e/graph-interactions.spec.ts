@@ -328,7 +328,8 @@ test.describe('Graph view interactions @regression @graph', () => {
     await graph.nodeDetailOverlay.waitFor({ timeout: 10_000 });
     // The card is a native non-modal <dialog open>: its classes must undo the
     // user-agent dialog styles, so it stays a 300px card in the top-right
-    // corner of the canvas, unpadded, in the app's text colour.
+    // corner of the canvas, unpadded, in the app's text colour — parked below
+    // the graph controls bar rather than over it.
     const card = await graph.nodeDetailOverlay.evaluate((el) => {
       const box = el.getBoundingClientRect();
       const parent = (el as HTMLElement).offsetParent?.getBoundingClientRect();
@@ -342,7 +343,7 @@ test.describe('Graph view interactions @regression @graph', () => {
         padding: style.paddingLeft,
         colorMatchesBody: style.color === getComputedStyle(document.body).color,
         width: Math.round(box.width),
-        // `top-4` / `right-4` are 1rem (the app's root font size).
+        // `top-16` is 4rem, `right-4` 1rem (in the app's root font size).
         topInRem: parent ? (box.top - parent.top) / rem : null,
         rightInRem: parent ? (parent.right - box.right) / rem : null,
       };
@@ -353,7 +354,7 @@ test.describe('Graph view interactions @regression @graph', () => {
       padding: '0px',
       colorMatchesBody: true,
       width: 300,
-      topInRem: 1,
+      topInRem: 4,
       rightInRem: 1,
     });
     await expect(graph.nodeDetailOverlay).toContainText('Nexus-VIP');

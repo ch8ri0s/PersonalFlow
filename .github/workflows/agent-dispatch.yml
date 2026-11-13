@@ -149,8 +149,20 @@ jobs:
             'Bash(git push:*)'
             'Bash(git remote:*)'
             'Bash(git config:*)'
-            'Bash(*git-push.sh origin dev)'
-            'Bash(*git-push.sh origin main)'
+            'Bash(git -c:*)'
+            'Bash(git -C:*)'
+            'Bash(git --git-dir:*)'
+            'Bash(git --work-tree:*)'
+            'Bash(git --exec-path:*)'
+            'Bash(git --config-env:*)'
+            'Bash(*git-push.sh origin dev*)'
+            'Bash(*git-push.sh origin main*)'
+            'Bash(*git-push.sh origin *:dev*)'
+            'Bash(*git-push.sh origin *:main*)'
+            'Bash(*git-push.sh origin *:refs/*)'
+            'Bash(*git-push.sh origin +*)'
+            'Bash(*git-push.sh origin refs/*)'
+            'Bash(*git-push.sh origin HEAD*)'
           prompt: |
             You are the implementation agent of PersonalFLOW's Kanban pipeline.
             Your task is GitHub issue #${{ github.event.issue.number }}.

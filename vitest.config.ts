@@ -225,6 +225,11 @@ export default defineConfig({
             // vi.mock()s the same MacContactsBridge module path with a
             // different factory — see node-db-isolated below.
             'tests/integration/plugins/consent-revoke-gate.test.ts',
+            // vi.mock()s contactPhotoEncoder, but outlook-contact-sync-readback
+            // loads contactSyncWiring (and the real encoder) first under the
+            // shared registry, so the mock never applies and no photo stores
+            // — see node-db-isolated below.
+            'tests/integration/outlook-resync.integration.test.ts',
           ],
         },
       },
@@ -246,6 +251,7 @@ export default defineConfig({
             'tests/integration/gmail/onboarding-quick-scan.test.ts',
             'tests/integration/gmail/ClassifierPerformance.test.ts',
             'tests/integration/plugins/consent-revoke-gate.test.ts',
+            'tests/integration/outlook-resync.integration.test.ts',
           ],
         },
       },

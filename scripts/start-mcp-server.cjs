@@ -13,8 +13,8 @@
  * Diagnostics go to stderr only.
  */
 
-const { spawn } = require('child_process');
-const path = require('path');
+const { spawn } = require('node:child_process');
+const path = require('node:path');
 
 const root = path.join(__dirname, '..');
 const serverPath = path.join(root, 'dist-mcp', 'mcp', 'server.js');

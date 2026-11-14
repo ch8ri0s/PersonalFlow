@@ -828,6 +828,59 @@ jobs:
               || true
           fi
 
+      # electron-builder is configured with `mac.identity: null`, so it never
+      # signs and never imports CSC_LINK into a keychain; scripts/
+      # sign-macos-app.cjs signs by certificate hash instead. On a runner whose
+      # keychains do not already hold that certificate, every codesign call
+      # then fails with "no identity found" (dry run 43474454047). Import it
+      # into a throwaway keychain here, and delete that keychain afterwards.
+      #
+      # The existing search list is preserved, because the macOS leg can run
+      # on a self-hosted machine with a login keychain in use.
+      - name: Import Apple signing certificate
+        if: matrix.platform == 'macOS'
+        env:
+          APPLE_CERTIFICATE_P12: ${{ secrets.APPLE_CERTIFICATE_P12 }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+        run: |
+          if [ -z "$APPLE_CERTIFICATE_P12" ]; then
+            echo "::warning::APPLE_CERTIFICATE_P12 is not set; relying on a certificate already in the runner's keychains"
+            exit 0
+          fi
+
+          KEYCHAIN_PATH="$RUNNER_TEMP/pf-signing-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT.keychain-db"
+          P12_PATH="$RUNNER_TEMP/pf-signing-$GITHUB_RUN_ID.p12"
+          KEYCHAIN_PASSWORD="$(openssl rand -base64 32)"
+          echo "::add-mask::$KEYCHAIN_PASSWORD"
+          trap 'rm -f "$P12_PATH"' EXIT
+
+          printf '%s' "$APPLE_CERTIFICATE_P12" | base64 --decode > "$P12_PATH"
+
+          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+          # Recorded before anything can fail, so the cleanup step always
+          # finds the keychain to delete.
+          echo "PF_SIGNING_KEYCHAIN=$KEYCHAIN_PATH" >> "$GITHUB_ENV"
+          # Stay unlocked for the whole job (notarization can take 30+ min).
+          security set-keychain-settings -lut 21600 "$KEYCHAIN_PATH"
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+          security import "$P12_PATH" -P "$APPLE_CERTIFICATE_PASSWORD" \
+            -f pkcs12 -k "$KEYCHAIN_PATH" -T /usr/bin/codesign
+          # Without this, codesign blocks on a GUI "allow access" prompt.
+          security set-key-partition-list -S apple-tool:,apple: \
+            -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH" >/dev/null
+
+          # Prepend to the user search list, keeping what is already there.
+          EXISTING=()
+          while IFS= read -r line; do
+            line="${line#"${line%%[![:space:]]*}"}"
+            line="${line#\"}"; line="${line%\"}"
+            [ -n "$line" ] && EXISTING+=("$line")
+          done < <(security list-keychains -d user)
+          security list-keychains -d user -s "$KEYCHAIN_PATH" "${EXISTING[@]}"
+
+          echo "Code signing identities now available:"
+          security find-identity -v -p codesigning
+
       # On a published release this uploads to the artifacts repo
       # (`--publish=always`). On a manual dispatch it packages only
       # (`build:signed` -> `--publish=never`), so the packaging path — which is
@@ -872,6 +925,15 @@ jobs:
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          # A release leg that cannot notarize must fail, not skip: without
+          # this, scripts/notarize-macos-artifacts.cjs only warns when the
+          # Apple credentials are missing and the DMG ships un-notarized.
+          NOTARIZE_REQUIRED: ${{ matrix.platform == 'macOS' && '1' || '' }}
+
+      # `security delete-keychain` also removes it from the search list.
+      - name: Remove the temporary signing keychain
+        if: always() && matrix.platform == 'macOS' && env.PF_SIGNING_KEYCHAIN != ''
+        run: security delete-keychain "$PF_SIGNING_KEYCHAIN" || true
 
       - name: Verify packaged mac bundle
         if: matrix.platform == 'macOS'

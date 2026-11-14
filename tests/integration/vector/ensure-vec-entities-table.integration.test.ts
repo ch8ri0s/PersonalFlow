@@ -28,7 +28,6 @@ import path from 'node:path';
 import * as sqliteVec from 'sqlite-vec';
 import type BetterSqlite3 from 'better-sqlite3';
 import { getDatabaseConstructor } from '../../../src/database/sqliteLoader';
-import { logger } from '../../../src/utils/logger';
 import {
   ensureVecEntitiesTable,
   VEC_ENTITIES_DDL,
@@ -122,8 +121,10 @@ describe('ensureVecEntitiesTable (raw connection)', () => {
     ).toEqual([{ entity_id: 'kept', is_current: 1 }]);
   });
 
-  it('does not throw, creates nothing, and logs once when the extension is not loaded', () => {
-    const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
+  // The "warns once" half is asserted in the unit test: node-db shares one
+  // module registry across files (isolate:false), so the logger this file
+  // imports is not reliably the instance the helper logs to.
+  it('does not throw and creates nothing when the extension is not loaded', () => {
     db = openMemoryDb(false);
 
     const result = ensureVecEntitiesTable(db, {
@@ -133,8 +134,6 @@ describe('ensureVecEntitiesTable (raw connection)', () => {
 
     expect(result).toBe('skipped_no_extension');
     expect(vecTableSql(db)).toBeNull();
-    expect(warn).toHaveBeenCalledTimes(1);
-    expect(warn.mock.calls[0][0]).toContain('sqlite-vec not loaded');
   });
 
   it('runs no DDL on a read-only connection', () => {
@@ -251,13 +250,11 @@ describe('MainDatabaseService.initialize() repairs vec_entities on open', () => 
       .run('ent-ada', embedding(0.3));
     raw.close();
 
-    // Next launch with the extension: no migration is pending, yet the table
-    // must appear.
-    const info = vi.spyOn(logger, 'info');
+    // Next launch with the extension: both vec migrations are already
+    // recorded (asserted above), yet the table must appear.
     const second = new MainDatabaseService(db_path);
     await second.initialize();
     try {
-      expect(info).toHaveBeenCalledWith('No pending migrations');
       expect(vecTableSql(second.db)).toBe(
         'CREATE VIRTUAL TABLE vec_entities\n      USING vec0(entity_id TEXT PRIMARY KEY, embedding FLOAT[384], is_current INTEGER)'
       );
@@ -276,9 +273,8 @@ describe('MainDatabaseService.initialize() repairs vec_entities on open', () => 
     }
   });
 
-  it('opens without the extension, logs the degraded state once, and creates no table', async () => {
+  it('opens without the extension and creates no table', async () => {
     await seedRecordedButMissing();
-    const warn = vi.spyOn(logger, 'warn');
 
     // The loader resolves vec0 under <cwd>/node_modules (no resourcesPath
     // under plain Node), so an empty cwd is a genuine "extension not found".
@@ -289,16 +285,11 @@ describe('MainDatabaseService.initialize() repairs vec_entities on open', () => 
     await expect(service.initialize()).resolves.toBeUndefined();
     process.chdir(repo_cwd);
     try {
-      expect(
-        warn.mock.calls.some(([message]) =>
-          String(message).includes('sqlite-vec extension not found')
-        )
-      ).toBe(true);
-      expect(vecTableSql(service.db)).toBeNull();
-      const degraded = warn.mock.calls.filter(([message]) =>
-        String(message).includes('sqlite-vec not loaded')
+      // The extension really did not load on this connection.
+      expect(() => service.db.prepare('SELECT vec_version()').all()).toThrow(
+        /no such function: vec_version/
       );
-      expect(degraded).toHaveLength(1);
+      expect(vecTableSql(service.db)).toBeNull();
     } finally {
       await service.close();
     }

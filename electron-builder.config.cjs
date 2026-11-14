@@ -65,13 +65,9 @@ const config = {
     // process cannot read a file inside app.asar.
     'dist-mcp/**/*',
     'package.json',
-    // Exclude problematic native binaries
     // NOTE: onnxruntime-node native binary MUST be included — it was previously
     // excluded here, which broke the app at launch with
     // "Cannot find module '../bin/napi-v6/darwin/arm64/onnxruntime_binding.node'".
-    // better-sqlite3's .node is excluded here and re-added via mac extraFiles
-    // below (see `extraFiles` in `mac`) to ensure it lands in app.asar.unpacked.
-    '!node_modules/better-sqlite3/build/Release/better_sqlite3.node',
     // Exclude dev-only auto-updater config (must not ship in prod builds)
     '!dev-app-update.yml',
     // --- Size optimizations ---
@@ -205,15 +201,6 @@ const config = {
       NSContactsUsageDescription: 'PersonalFLOW needs access to your contacts to import and sync your address book.'
     },
 
-    // Extra files to copy
-    extraFiles: [
-      {
-        from: 'node_modules/better-sqlite3/build/Release',
-        to: 'Resources/app.asar.unpacked/node_modules/better-sqlite3/build/Release',
-        filter: ['*.node']
-      }
-    ],
-
     // Extra resources (non-ASAR) bundled into Contents/Resources
     extraResources: [
       // Bundle the signed ContactsHelper binary at Contents/Resources/ContactsHelper
@@ -298,11 +285,12 @@ const config = {
   // unsigned local packs stay debuggable.
   //
   // runAsNode MUST stay enabled: packaged MCP launch runs this binary with
-  // ELECTRON_RUN_AS_NODE=1 so better-sqlite3-multiple-ciphers (Electron ABI)
-  // can load. AD-14 inference uses utilityProcess and does not need this fuse;
-  // MCP still does (src/electron/mcp/mcpLaunchConfig.ts). Disabling the fuse
-  // makes ELECTRON_RUN_AS_NODE a no-op, so Claude Desktop / Cursor spawn the
-  // GUI app instead of the MCP stdio server.
+  // ELECTRON_RUN_AS_NODE=1 so the MCP server runs on the app's own runtime
+  // (no system Node.js needed on the user's machine). AD-14 inference uses
+  // utilityProcess and does not need this fuse; MCP still does
+  // (src/electron/mcp/mcpLaunchConfig.ts). Disabling the fuse makes
+  // ELECTRON_RUN_AS_NODE a no-op, so Claude Desktop / Cursor spawn the GUI app
+  // instead of the MCP stdio server.
   electronFuses: {
     runAsNode: true,
     enableNodeCliInspectArguments: false,

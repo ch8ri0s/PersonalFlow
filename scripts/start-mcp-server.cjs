@@ -10,10 +10,10 @@
  *   node /path/to/PersonalFlow/scripts/start-mcp-server.cjs
  *
  * Stdout is piped directly to preserve the JSON-RPC protocol.
- * All rebuild output goes to stderr only.
+ * Diagnostics go to stderr only.
  */
 
-const { execFileSync, spawn } = require('child_process');
+const { spawn } = require('child_process');
 const path = require('path');
 
 const root = path.join(__dirname, '..');
@@ -24,9 +24,9 @@ const sqliteModule = path.join(root, 'node_modules', 'better-sqlite3-multiple-ci
  * Check that better-sqlite3-multiple-ciphers loads under this Node.js.
  *
  * Loads the package through its own loader rather than a hard-coded binary
- * path: v13+ picks prebuilds/<platform>-<arch>.node (Node-API, loads under any
- * Node >= 22.14), older versions build/Release/better_sqlite3.node. Opening an
- * in-memory database proves the binding initialises; no file is touched.
+ * path: it picks prebuilds/<platform>-<arch>.node (Node-API, loads under any
+ * Node >= 22.14). Opening an in-memory database proves the binding
+ * initialises; no file is touched.
  */
 function isNativeModuleCompatible() {
   try {
@@ -38,34 +38,14 @@ function isNativeModuleCompatible() {
   }
 }
 
-// Rebuild if needed — use process.execPath so it targets the right ABI
+// v13+ ships a Node-API prebuild, so there is nothing to rebuild: if it does
+// not load, the install is broken.
 if (!isNativeModuleCompatible()) {
   process.stderr.write(
-    `[start-mcp-server] Rebuilding native module for Node.js ${process.version} (ABI ${process.versions.modules})...\n`
+    `[start-mcp-server] better-sqlite3-multiple-ciphers does not load under Node.js ${process.version}.\n` +
+      'Reinstall dependencies: npm ci\n'
   );
-  try {
-    execFileSync(
-      process.execPath,
-      [path.join(__dirname, 'native-cache-manager.cjs'), 'ensure', 'node'],
-      { stdio: ['ignore', 'ignore', 'inherit'], cwd: root }
-    );
-  } catch (e) {
-    process.stderr.write(
-      `[start-mcp-server] Rebuild failed: ${e.message}\nRun manually: npm run rebuild:node\n`
-    );
-    process.exit(1);
-  }
-
-  if (!isNativeModuleCompatible()) {
-    process.stderr.write(
-      '[start-mcp-server] Rebuild did not resolve ABI mismatch.\n' +
-      'The native-cache-manager may have rebuilt for a different Node.js version.\n' +
-      'Run: node scripts/rebuild-native.cjs node\n'
-    );
-    process.exit(1);
-  }
-
-  process.stderr.write('[start-mcp-server] Rebuild complete.\n');
+  process.exit(1);
 }
 
 // Spawn the MCP server — inherit stdio for JSON-RPC

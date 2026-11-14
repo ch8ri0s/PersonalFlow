@@ -32,7 +32,7 @@ Routing rule: integration `.ts` files → `node-db`; `.tsx` → `happy-dom`. Put
 ## Running
 
 ```bash
-npm run test:dev            # fast local (SKIP_REBUILD=true)
+npm run test:dev            # fast local (`vitest run`, no coverage)
 npx vitest run <path>       # single file
 npm test -- -t "name"       # single test by name
 npm run test:integration    # the suite PR CI skips

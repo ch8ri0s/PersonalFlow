@@ -68,7 +68,7 @@ _Critical rules and patterns AI agents must follow when implementing code in Per
 
 ### Testing Rules
 
-- Unit tests are **native-module-free**: import `better-sqlite3` as type only, mock the db handle (`{pragma, prepare}`), split pure compute from DB reads — red→green must not require `npm run rebuild:node`.
+- Unit tests are **native-module-free**: import `better-sqlite3` as type only, mock the db handle (`{pragma, prepare}`), split pure compute from DB reads — red→green must not depend on a real SQLite binding.
 - **Never run `--coverage` on the blocking renderer suite** — v8 instrumentation flakes `userEvent`/`waitFor` tests; coverage lives in a separate non-blocking CI job.
 - Stryker mutation baseline on the dedup domain: **49.84%, `break=45`** — do not regress; coverage-on-new-code gate applies (ADR-014).
 - Extension changes: re-run `build:extension-bundle` and `extension-bundle-sync.test.ts`.

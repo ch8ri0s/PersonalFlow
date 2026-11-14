@@ -77,8 +77,6 @@ jobs:
           key: nm-node-${{ runner.os }}-node${{ env.NODE_VERSION }}-${{ hashFiles('package-lock.json') }}
       - run: npm ci --prefer-offline --ignore-scripts
         if: steps.nm.outputs.cache-hit != 'true'
-      - run: npm run rebuild:node
-        if: steps.nm.outputs.cache-hit != 'true'
 
       - name: Install Claude Code CLI
         if: inputs.stub == ''

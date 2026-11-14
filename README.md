@@ -100,25 +100,13 @@ PersonalFLOW is a versatile tool designed for managing personal and professional
    npm run test:e2e           # End-to-end tests with Playwright
    ```
 
-## Node.js Version Management
+## Native Modules
 
-PersonalFLOW automatically handles native module rebuilds for Electron compatibility.
-
-### Automatic Rebuilding
-
-- **Before development**: Native modules are rebuilt for Electron
-- **Before tests**: Native modules are rebuilt for your current Node.js version
-- **No manual intervention needed!**
-
-### Manual Commands (if needed)
-
-```bash
-# Rebuild for Electron development
-npm run rebuild
-
-# Check native module status
-npm run rebuild:verify
-```
+The encrypted SQLite driver (`better-sqlite3-multiple-ciphers`) ships prebuilt
+Node-API binaries that load under both Node.js and Electron, so nothing is
+rebuilt after `npm ci`, before tests, or before `npm run dev`. `npm start` and
+`npm run dev` first run `scripts/verify-native-modules.cjs`, which checks that
+the driver loads on this machine.
 
 ## Development Commands
 
@@ -195,11 +183,10 @@ path and environment for your install — copy it rather than writing one by han
 It differs between a packaged app and a source checkout:
 
 - **Packaged app** — launches the app's own binary with `ELECTRON_RUN_AS_NODE=1`.
-  The database driver is a native module compiled for Electron's ABI, so a plain
-  `node` process cannot load it.
+  This needs no Node.js installed on the user's machine.
 - **Source checkout** — uses `node` against `dist-mcp/mcp/server.js`. Build it
   first with `npm run build:mcp`, or use `scripts/start-mcp-server.cjs`, which
-  reconciles the native module with your local Node ABI before starting.
+  checks that the database driver loads before starting.
 
 ## Command Line (`pflow`)
 

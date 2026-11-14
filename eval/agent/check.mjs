@@ -617,7 +617,7 @@ export function scrubbedEnv(env = process.env) {
   for (const [key, value] of Object.entries(env)) {
     if (!SECRET_ENV.test(key)) out[key] = value;
   }
-  return { ...out, CI: 'true', SKIP_REBUILD: 'true', FORCE_COLOR: '0' };
+  return { ...out, CI: 'true', FORCE_COLOR: '0' };
 }
 
 /** Default command executor; injectable for tests and dry runs. */

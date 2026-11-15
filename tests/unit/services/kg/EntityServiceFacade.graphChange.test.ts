@@ -270,16 +270,18 @@ describe('EntityServiceFacade graph-change emission (Story 80.2)', () => {
 
   describe('deleteEntity', () => {
     it('emits deleted with the type read before the soft-delete', async () => {
-      const contact = await seedContact();
+      const company = (await facade.createEntity('Company', { name: 'Gone' }))
+        .data!;
+      recording.clear();
 
-      const result = await facade.deleteEntity(contact.id);
+      const result = await facade.deleteEntity(company.id);
 
       expect(result.success).toBe(true);
       expect(recording.changes).toEqual([
         {
-          entity_type: 'Contact',
+          entity_type: 'Company',
           operation: 'deleted',
-          entity_ids: [contact.id],
+          entity_ids: [company.id],
         },
       ]);
     });

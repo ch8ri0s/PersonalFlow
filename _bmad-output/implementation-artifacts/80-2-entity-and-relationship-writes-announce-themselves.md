@@ -2,7 +2,7 @@
 title: 'Story 80.2 — Entity and relationship writes announce themselves'
 type: 'feature'
 created: '2026-11-15'
-status: 'in-progress'
+status: 'done'
 baseline_revision: '384fba813c7182731c4b8ced95fe9ecbfb5d9500'
 review_loop_iteration: 0
 followup_review_recommended: false
@@ -95,6 +95,23 @@ deferred: []
 
 ## Review Triage Log
 
+### 2026-11-15 — Review pass
+
+No subagent tool was available in this workflow run (the orchestrator authorized inline execution), so the four review layers (blind hunter, edge-case hunter, verification gap, intent alignment) were run inline by the implementing session against the diff from `baseline_revision`. That is weaker than independent reviewers; a human or `/code-review` pass on the PR is recommended.
+
+- verdicts: 9 findings — high 0, medium 0, low 4, false 5, maybe-false 0 (plus 1 intent-alignment note)
+- findings:
+  - `[false]` `[reject]` blind: `updateEntity` announces nothing when the update succeeds without `data` — `EntityUpdateService.update` runs inside `safeExecute`, which returns the updated entity as `data` on every success path.
+  - `[low]` `[reject]` edge: `markVerified` announces nothing if the post-stamp `getEntity` read fails although the stamp landed — a read of a row written microseconds earlier on the same connection; no everyday path, and the fix would add a fallback branch.
+  - `[false]` `[reject]` edge: a `void` restore emission could land after the surrounding transaction committed and be lost — `emitRestore` is awaited inside `restoreEntity` / `restoreSoftDeletedEntityById`; rollback tests for both pass.
+  - `[false]` `[reject]` edge: `deleteRelation` pre-read could throw and abort the delete — `RelationshipCRUDService.getRelation` returns a `ServiceResult` via `withRetryAndContext`; a missing relation yields `data: null` and the delete then fails as before (unit test "emits nothing when the relation does not exist").
+  - `[low]` `[reject]` edge: each relation write now does one extra `SELECT *` on its two endpoints (embedding BLOB included) to resolve types — two primary-key reads per write, negligible next to the write's own validation reads; a lighter repository method would add public surface plus a repository test.
+  - `[false]` `[reject]` deletion check: removing `entityHandlers`' `getEntity?.()` pre-read loses the 401 error-code behaviour pinned by `error-scenarios.test.ts` — the handler now returns `deleteEntity`'s result untouched; `tests/unit/handlers/error-scenarios.test.ts` passes.
+  - `[false]` `[reject]` deletion check: `bulk-import:execute` used to refresh `merged` rows, now dropped — `BulkImportEngine` writes merges through `entityService.updateEntity` (BulkImportEngine.ts:243), which announces `updated`.
+  - `[low]` `[reject]` verification gap: the `kg:workflow:*` handler tests do not assert the absence of a handler broadcast — the ratchet (`check:graph-change-ratchet`, total 24) fails CI if a direct call comes back, and the workflow emission itself is asserted in `tests/integration/graph-change-entity-writes.test.ts`.
+  - `[low]` `[reject]` verification gap: the operation for bulk-import rows that were updated changed from `created` to `updated` — renderer listeners only distinguish `deleted` from the rest (`useGapReview.recompute.ts:178`, `useProfileGaps.ts:435`); the list caches invalidate per type.
+  - `[note]` intent alignment: the diff implements the reading "facade-level emission, handlers delegate" with the deliberate system-type silence; AC4's e2e half was not run (Playwright needs a built app) — recorded as residual risk below, not a code finding.
+
 ## Design Notes
 
 Emission placement: the Electron port is `withAfterCommitDelivery(createElectronGraphChangePort())`, so outside a scope it schedules a flush on `setImmediate`. Handler code that ran between the service call and the old broadcast (observation write, manual-edit source-record tap) is synchronous, so it still completes before the renderer is told. Inside `withTransaction` (contact workflow, bulk import batches) the scope holds every facade emission until COMMIT.
@@ -111,3 +128,36 @@ Restore keeps operation `created` because that is what `contact:bulkRestore` bro
 - `npx vitest run tests/unit/services/kg tests/unit/handlers tests/unit/electron tests/unit/core tests/unit/architecture` -- expected: pass
 - `npm run test:integration` -- expected: pass (or only pre-existing failures, verified red on origin/dev)
 - `npm run check:circular` and `npm run check:repo-coverage` -- expected: pass
+
+## Auto Run Result
+
+Status: done (implementation, inline review, verification). Branch `feature/80-2-entity-relation-writes-emit`.
+
+**Summary.** `EntityServiceFacade` and `RelationshipServiceFacade` take the `GraphChangePort` (options bag, default no-op) and announce each successful write inside their own await chain, so the `TransactionManager` scope delivers after COMMIT and drops on ROLLBACK. Entity: create / createWithDuplicateCheck → `created`, update / markVerified → `updated` (real type), soft-delete → `deleted` (type from the pre-delete snapshot), both restores → `created`. Relation create / update / end / soft-delete → `updated` on each endpoint, grouped by endpoint type. System/config types (`Setting`, `Preference`, `Consent`, `Integration`, `SyncState`, `SyncConfig`, `AuditLog`, `UserSession`) are deliberately silent (pinned by a test). `CoreServiceRegistry.initKGCore` passes `infra.graphChangePort` into `initializeCoreKgServices`. The 13 handler calls are gone; ratchet 37 → 24.
+
+**Files changed.**
+
+- `src/services/kg/graphChange/entityGraphChange.ts` (+ `index.ts`) — silent-type policy and per-type grouping helper.
+- `src/services/kg/EntityServiceFacade.ts` — port option and emissions; restore emission awaited.
+- `src/services/kg/RelationshipServiceFacade.ts` — port option and endpoint emissions.
+- `src/services/kg/relationship/RelationshipCRUDService.ts` — `getEntityTypes(ids)`.
+- `src/electron/initialization/core-services.ts`, `src/core/composition/CoreServiceRegistry.ts` — port threading.
+- `src/electron/handlers/migrated/{entityHandlers,contact/contactCRUDHandlers,contact/contactBulkOperationsHandlers,contact/contactTagHandlers,company/companyTaggingHandlers,bulkImport/executionHandlers}.ts` — direct broadcasts (and the delete pre-read) removed.
+- `scripts/graph-change-ratchet-baseline.json` — six entries removed, total 24.
+- Tests: new `EntityServiceFacade.graphChange`, `RelationshipServiceFacade.graphChange`, `core-services.graphChange` (unit) and `graph-change-entity-writes` (integration); rewritten handler tests; `CoreServiceRegistry.test.ts`; helpers `facade-factory.ts`, `kg-core-schema.ts`, `kg-test-setup.ts`.
+
+**Review.** 9 findings, 0 patches, 0 deferred, 9 rejected (5 false, 4 low) — reasons in the triage log. Review layers ran inline (no subagent tool). `followup_review_recommended: false` (no patched entries).
+
+**Verification.**
+
+- `npm run typecheck` — pass. `npm run lint` — pass (0 errors, 0 warnings after one fix).
+- `npm run check:graph-change-ratchet` — pass, 24. `npm run check:circular` — no cycles. `npm run check:repo-coverage` — pass.
+- Unit (`node` project, services/handlers/electron/core/architecture/mcp/plugins): 10686 passed; 8 failures all environmental and unrelated — `dependency-cve-floor` (installed versions in the shared parent `node_modules`) and `OfflineQueueService` (`better-sqlite3-multiple-ciphers` built for NODE_MODULE_VERSION 146, Node needs 147).
+- `npm run test:integration`: 2176 passed; 16 failures in `database-encryption-persistence` and `vector/ensure-vec-entities-table`, same native-module ABI mismatch, unrelated to this change. All `tests/integration/kg/**`, `graph-change-entity-writes` and `observation-audit-trail` pass.
+- Diff coverage vs origin/dev (subset lcov): 98.2% of changed executable lines.
+
+**Residual risks.**
+
+- e2e (Playwright) not run; renderer listeners verified only through the payload contract (`webContents.send('kg:change', …)` in `core-services.graphChange.test.ts`).
+- 80.3's unmigrated handlers (merge, suggestions, chat, LinkedIn tab, email-tag, integration sync) now double-announce until 80.3 removes their calls; the adapter coalesces per tick.
+- Relation writes cost one extra two-row entity read to resolve endpoint types.

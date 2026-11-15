@@ -30,7 +30,7 @@ deferred: []
 - Payload is ids and types only; `entity_type` is the stored PascalCase type (the Electron adapter lowercases).
 - Operations: create/createWithDuplicateCheck → `created`; update and markVerified → `updated` with the entity's real type; soft-delete → `deleted` with the type read before the delete; restore (both restore methods) → `created` (today's renderer contract for a restored row).
 - A relation write (create, update, end, soft-delete) emits `updated` for each endpoint entity, grouped by that endpoint's type — never a `relation` cache key nobody listens to. Endpoints that no longer resolve (already soft-deleted) are skipped.
-- Deliberate type policy: system/config entity types (`Setting`, `Preference`, `Consent`, `Integration`, `SyncState`, `SyncConfig`, `AuditLog`, `UserSession`) are not announced — no renderer listens to them and settings/audit writes would otherwise broadcast on every save. Every other type is announced. Pinned by a test.
+- Deliberate type policy: system/config entity types (`Setting`, `Preference`, `Consent`, `Integration`, `SyncState`, `SyncConfig`, `AuditLog`, `Session`) are not announced — no renderer listens to them and settings/audit writes would otherwise broadcast on every save. Every other type is announced. Pinned by a test.
 - The port defaults to `NOOP_GRAPH_CHANGE_PORT`, so MCP, CLI, scripts and tests that build facades without it still work.
 - Services keep importing no `electron`; port imports in constructors are type-only where possible.
 
@@ -133,7 +133,7 @@ Restore keeps operation `created` because that is what `contact:bulkRestore` bro
 
 Status: review (implementation, inline review, verification). Branch `feature/80-2-entity-relation-writes-emit`.
 
-**Summary.** `EntityServiceFacade` and `RelationshipServiceFacade` take the `GraphChangePort` (options bag, default no-op) and announce each successful write inside their own await chain, so the `TransactionManager` scope delivers after COMMIT and drops on ROLLBACK. Entity: create / createWithDuplicateCheck → `created`, update / markVerified → `updated` (real type), soft-delete → `deleted` (type from the pre-delete snapshot), both restores → `created`. Relation create / update / end / soft-delete → `updated` on each endpoint, grouped by endpoint type. System/config types (`Setting`, `Preference`, `Consent`, `Integration`, `SyncState`, `SyncConfig`, `AuditLog`, `UserSession`) are deliberately silent (pinned by a test). `CoreServiceRegistry.initKGCore` passes `infra.graphChangePort` into `initializeCoreKgServices`. The 13 handler calls are gone; ratchet 37 → 24.
+**Summary.** `EntityServiceFacade` and `RelationshipServiceFacade` take the `GraphChangePort` (options bag, default no-op) and announce each successful write inside their own await chain, so the `TransactionManager` scope delivers after COMMIT and drops on ROLLBACK. Entity: create / createWithDuplicateCheck → `created`, update / markVerified → `updated` (real type), soft-delete → `deleted` (type from the pre-delete snapshot), both restores → `created`. Relation create / update / end / soft-delete → `updated` on each endpoint, grouped by endpoint type. System/config types (`Setting`, `Preference`, `Consent`, `Integration`, `SyncState`, `SyncConfig`, `AuditLog`, `Session`) are deliberately silent (pinned by a test). `CoreServiceRegistry.initKGCore` passes `infra.graphChangePort` into `initializeCoreKgServices`. The 13 handler calls are gone; ratchet 37 → 24.
 
 **Files changed.**
 

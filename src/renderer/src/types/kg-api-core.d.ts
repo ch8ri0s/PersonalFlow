@@ -26,12 +26,7 @@ export interface ServiceReadinessStatus {
   totalServices: number;
 }
 
-/**
- * Payload of `window.kg.storageStats()` (`kg:system:storageStats`, Story 40.4).
- * Fields are snake_case because the preload passes the IPC result through
- * untransformed — this mirrors `StorageStats` in
- * src/electron/handlers/migrated/storageStats.ts.
- */
+/** snake_case: preload passes the `kg:system:storageStats` result through untransformed (mirrors `StorageStats`). */
 export interface StorageStatsResult {
   total_db_bytes: number;
   observations_bytes: number;

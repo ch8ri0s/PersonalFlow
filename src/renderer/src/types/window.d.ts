@@ -19,6 +19,7 @@
 import type {
   ServiceResult,
   ServiceReadinessStatus,
+  StorageStatsResult,
   UnsubscribeFunction,
   EntityOperations,
   RelationOperations,
@@ -212,6 +213,8 @@ interface ChatOperations {
 interface KGApi {
   // System operations
   isServicesReady: () => Promise<ServiceResult<ServiceReadinessStatus>>;
+  // Exposed at the top level: `system` below is the kg:system:operation fn.
+  storageStats: () => Promise<ServiceResult<StorageStatsResult>>;
   system: (action: string, data?: any) => Promise<ServiceResult>;
 
   // Generic invoke (handles all legacy API calls)

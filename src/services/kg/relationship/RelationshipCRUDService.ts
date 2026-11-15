@@ -30,18 +30,18 @@ import type {
  * Extracted from RelationshipService following the facade pattern.
  */
 export class RelationshipCRUDService extends BaseService {
-  private stmtCache: Map<string, any> = new Map();
-  private validator: RelationshipValidator;
+  private readonly stmtCache: Map<string, any> = new Map();
+  private readonly validator: RelationshipValidator;
   private validationEnabled: boolean = true;
-  private eventEmitter: RelationshipEventEmitter;
+  private readonly eventEmitter: RelationshipEventEmitter;
   private eventsEnabled: boolean = true;
   private validationHelper: RelationValidationHelper;
-  private builderHelper: RelationBuilderHelper;
-  private dbHelper: RelationDatabaseHelper;
-  private batchHelper: BatchOperationsHelper;
-  private queryHelper: QueryOperationsHelper;
-  private relationRepo: RelationRepository;
-  private entityRepo: EntityRepository;
+  private readonly builderHelper: RelationBuilderHelper;
+  private readonly dbHelper: RelationDatabaseHelper;
+  private readonly batchHelper: BatchOperationsHelper;
+  private readonly queryHelper: QueryOperationsHelper;
+  private readonly relationRepo: RelationRepository;
+  private readonly entityRepo: EntityRepository;
 
   constructor(db: IDatabaseAccess) {
     super('RelationshipCRUDService', db as any);
@@ -133,6 +133,19 @@ export class RelationshipCRUDService extends BaseService {
    */
   clearStatementCache(): void {
     this.stmtCache.clear();
+  }
+
+  /**
+   * Types of the given entities, keyed by id. Only current (not soft-deleted)
+   * rows resolve; missing ids are absent from the map. Used to announce a
+   * relation write on its endpoints (AD-28; Story 80.2).
+   */
+  getEntityTypes(ids: readonly string[]): Map<string, string> {
+    const types = new Map<string, string>();
+    for (const entity of this.entityRepo.batchGetByIds([...ids])) {
+      types.set(entity.id, entity.type);
+    }
+    return types;
   }
 
   /**

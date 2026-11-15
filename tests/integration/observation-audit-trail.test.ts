@@ -24,11 +24,8 @@ import { bindServiceRequirement } from '../../src/electron/handlers/serviceRequi
 import { ObservationRepository } from '../../src/repositories/ObservationRepository';
 import type { IDatabaseAccess } from '../../src/types/IDatabaseAccess';
 
-// Mock the kg:change broadcaster — the handler emits a `kg:change` after
-// success; not under test here.
-vi.mock('../../src/electron/handlers/utils/kgChangeBroadcast', () => ({
-  broadcastKgChange: vi.fn(),
-}));
+// No kg:change mock: since Story 80.2 the entity handler never broadcasts —
+// the entity service announces its own writes through the GraphChangePort.
 
 interface HandlerConfig {
   channel: string;

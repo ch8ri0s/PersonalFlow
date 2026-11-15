@@ -1,6 +1,6 @@
 # Story 40.4: Observation Storage Growth Guard
 
-Status: done
+Status: review
 
 ## Story
 
@@ -170,4 +170,4 @@ claude-opus-4-7 (original story draft); claude-opus-5-5 (reconciliation, PR `fea
 
 PR #487: `src/electron/handlers/migrated/storageStats.ts`, `src/electron/handlers/migrated/systemHandlers.ts`, `src/main/preload/system.ts`, `src/main/preload.ts`, `tests/unit/handlers/storageStats.test.ts`, `tests/unit/handlers/systemHandlers.test.ts`, `tests/unit/architecture/__snapshots__/ipc-contract-integrity.test.ts.snap`, `docs/05-implementation/40-4-observation-storage-growth-guard/`.
 
-Reconciliation PR: `src/electron/handlers/migrated/systemHandlers.ts` (rate limit), `src/renderer/src/types/kg-api-core.d.ts`, `src/renderer/src/types/window.d.ts`, this story file, `_bmad-output/implementation-artifacts/spec-40-4-storage-stats-reconcile.md`.
+Reconciliation PR: `src/electron/handlers/migrated/systemHandlers.ts` (rate limit), `src/renderer/src/types/kg-api-core.d.ts`, `src/renderer/src/types/window.d.ts`, this story file, `_bmad-output/implementation-artifacts/spec-40-4-observation-storage-growth-guard.md`.

@@ -399,7 +399,7 @@ development_status:
   40-1-call-site-inventory-and-latency-baseline-for-entity-writes: done # merged #979 (ce2caee82, ancestor of dev, 2026-10-18); merged by owner, no recorded code review. Inventory (7 writers) + baseline p95 0.43-0.71 ms @16k + NFR1 budget 5 ms p95, docs/05-implementation/40-1-entity-write-inventory/
   40-2-emit-observations-on-entity-property-writes: done # merged #981 (ef6534e9f, ancestor of dev, 2026-10-18); merged by owner, no recorded code review. writeEntityWithAudit + field_update rows (ADR-0048 shape, Contact/Company only) + idx_observations_entity_type_observed; audited p95 0.62-0.95 ms vs 5 ms budget; depends on #979 + ADR-0048 (#975)
   40-3-observability-for-entity-write-latency: ready-for-dev
-  40-4-observation-storage-growth-guard: ready-for-dev
+  40-4-observation-storage-growth-guard: review # PR #1046 (2026-11-15): kg:system:storageStats already shipped on dev; this PR adds the renderer typings + 30/60s rate limit and reconciles the story (spec-40-4-observation-storage-growth-guard.md)
   epic-40-retrospective: optional
 
   # Epic 41: Field-Strategy Registry Refactor (4 stories)

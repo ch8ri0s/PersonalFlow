@@ -427,7 +427,7 @@ export function registerIntelligenceHandlers(
     // The service announces the contact, and the facades announce each
     // created company and works_at endpoint (AD-28).
     handler: async (params, _event, _context, kgIntelligenceService) =>
-      kgIntelligenceService.backfillCareerHistory(
+      await kgIntelligenceService.backfillCareerHistory(
         params.contact_id,
         { experiences: params.experiences },
         { source: params.source, confidence: params.confidence }

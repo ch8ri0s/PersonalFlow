@@ -4,8 +4,8 @@
 # curl). It registers itself from env vars on start and, with EPHEMERAL=true,
 # takes exactly one job and exits — compose restarts it as a fresh runner.
 #
-# Added here: the toolchain that `npm run rebuild:node` (better-sqlite3 via
-# node-gyp) needs, plus ripgrep for Preflight's legacy-markers scan
+# Added here: a node-gyp toolchain (fallback source build for a native
+# package that has no prebuild for this host), plus ripgrep for Preflight's legacy-markers scan
 # (scripts/check-legacy-markers.cjs shells out to `rg`). No Linux job runs
 # Electron/Playwright — all E2E runs on the macOS runner — so no xvfb or
 # browser deps are installed.

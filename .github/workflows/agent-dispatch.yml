@@ -48,8 +48,8 @@ jobs:
     # ubuntu-latest also ships python3, which the .claude/settings.json hooks
     # run with.
     runs-on: ubuntu-latest
-    # Budget: setup is ~2 min (full checkout, `npm ci --ignore-scripts` ~45s,
-    # `rebuild:node` ~8s on a cache miss). One local verify pass is typecheck
+    # Budget: setup is ~2 min (full checkout, `npm ci --ignore-scripts` ~45s
+    # on a cache miss). One local verify pass is typecheck
     # ~40s + lint ~60s + affected tests, bounded by the full unit suite at
     # 7–11 min on a hosted 2-core runner (CI/CD `Tests` job, Nov 2026 runs).
     # 90 min leaves room for model time and two or three fix-and-verify loops;
@@ -71,9 +71,9 @@ jobs:
           fetch-depth: 0
 
       # Node + dependencies, mirroring the CI/CD `Tests` job: install without
-      # lifecycle scripts (the postinstall builds Electron-ABI natives), then
-      # `rebuild:node` so better-sqlite3 loads under plain Node and the
-      # real-SQLite tests can run. SHAs are the commits CI's `@v5` / `@v4`
+      # lifecycle scripts. The SQLite drivers ship Node-API prebuilds in their
+      # tarballs, so better-sqlite3 loads under plain Node and the real-SQLite
+      # tests can run. SHAs are the commits CI's `@v5` / `@v4`
       # tags resolve to, pinned here like the other actions in this file.
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
@@ -90,8 +90,6 @@ jobs:
           path: node_modules
           key: nm-node-${{ runner.os }}-node${{ env.NODE_VERSION }}-${{ hashFiles('package-lock.json') }}
       - run: npm ci --prefer-offline --ignore-scripts
-        if: steps.nm.outputs.cache-hit != 'true'
-      - run: npm run rebuild:node
         if: steps.nm.outputs.cache-hit != 'true'
 
       - name: Run Claude Code on the issue

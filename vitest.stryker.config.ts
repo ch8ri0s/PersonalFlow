@@ -14,9 +14,9 @@ import { resolve } from 'path';
  * normalization utils). All of these run in the node environment with the
  * globally mocked electron from vitest.setup.node.ts. better-sqlite3 is
  * mocked globally too, but several dedup tests `vi.unmock` it to run SQL
- * predicates against a real in-memory database, so the Node-ABI binding
- * must be built: CI mutation jobs run `npm run rebuild:node` after
- * `npm ci --ignore-scripts`.
+ * predicates against a real in-memory database. The driver's Node-API
+ * prebuild ships in its tarball, so CI mutation jobs' `npm ci
+ * --ignore-scripts` already leaves a loadable binding.
  */
 export default defineConfig({
   test: {

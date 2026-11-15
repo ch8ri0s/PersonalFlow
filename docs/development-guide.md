@@ -53,9 +53,7 @@ cd PersonalFlow
 npm install
 ```
 
-The `postinstall` script automatically runs:
-- `electron-builder install-app-deps` -- installs native dependencies for Electron
-- `node scripts/rebuild-native.cjs electron` -- rebuilds native modules (better-sqlite3, keytar, onnxruntime-node) against Electron's Node.js headers
+Nothing is compiled after install. The SQLite drivers (`better-sqlite3-multiple-ciphers`, and `better-sqlite3` for tests) and `onnxruntime-node` ship prebuilt Node-API binaries that load under both Node.js and Electron.
 
 ### Start Development
 
@@ -796,42 +794,17 @@ npm run quality:gate
    xcode-select --install
    ```
 
-3. Force a clean rebuild of native modules:
+3. Reinstall from scratch:
    ```bash
-   npm run native:clean
-   npm run rebuild:all
+   rm -rf node_modules
+   npm ci
    ```
 
-4. If the issue persists, clear the native module cache:
-   ```bash
-   npm run native:cache:clear
-   npm install
-   ```
+### Native Module Fails to Load
 
-### Native Module ABI Mismatch
+**Symptom:** `npm start` / `npm run dev` stops at `[verify-native]`, or a runtime error such as `Failed to load better-sqlite3-multiple-ciphers`.
 
-**Symptom:** Runtime error like `NODE_MODULE_VERSION mismatch` or `was compiled against a different Node.js version`.
-
-This happens when native modules are compiled for Node.js but Electron needs a different ABI version (or vice versa).
-
-**Solution:**
-
-```bash
-# For Electron runtime
-npm run rebuild:electron
-
-# For Node.js runtime (tests)
-npm run rebuild:node
-
-# Rebuild both
-npm run rebuild:all
-
-# Use the cache manager for switching
-npm run native:switch:electron    # Switch to Electron binaries
-npm run native:switch:node        # Switch to Node.js binaries
-```
-
-The `pretest` script automatically ensures native modules are built for Node.js before running tests.
+The drivers ship one Node-API binary per platform (`prebuilds/<platform>-<arch>.node`) and need Node.js >= 22.14 (Node-API 10). There is no per-ABI rebuild to run: the same binary loads under Node and Electron. Check `node --version`, then reinstall with `npm ci`. Run `node scripts/verify-native-modules.cjs` to see which binary loaded or why it failed.
 
 ### Vite Dev Server Not Starting
 

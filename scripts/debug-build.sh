@@ -48,7 +48,7 @@ security find-certificate -c "Developer ID Application" -a | grep "Developer ID 
 echo ""
 
 # Step 1: Generate icons
-log "Step 1/5: Generating application icons..."
+log "Step 1/3: Generating application icons..."
 START_TIME=$(date +%s)
 npm run prepare-icon || error "Icon generation failed"
 END_TIME=$(date +%s)
@@ -56,26 +56,8 @@ ELAPSED=$((END_TIME - START_TIME))
 log "✅ Icons generated in ${ELAPSED}s"
 echo ""
 
-# Step 2: Rebuild native modules
-log "Step 2/5: Rebuilding native modules..."
-START_TIME=$(date +%s)
-node scripts/rebuild-native.cjs electron || error "Native module rebuild failed"
-END_TIME=$(date +%s)
-ELAPSED=$((END_TIME - START_TIME))
-log "✅ Native modules rebuilt in ${ELAPSED}s"
-echo ""
-
-# Step 3: Copy native dependencies
-log "Step 3/5: Copying native dependencies..."
-START_TIME=$(date +%s)
-npm run copy-native-deps || error "Copy native deps failed"
-END_TIME=$(date +%s)
-ELAPSED=$((END_TIME - START_TIME))
-log "✅ Native dependencies copied in ${ELAPSED}s"
-echo ""
-
-# Step 4: Build Electron app
-log "Step 4/5: Building Electron application..."
+# Step 2: Build Electron app
+log "Step 2/3: Building Electron application..."
 START_TIME=$(date +%s)
 electron-vite build || error "Electron build failed"
 END_TIME=$(date +%s)
@@ -83,8 +65,8 @@ ELAPSED=$((END_TIME - START_TIME))
 log "✅ Electron app built in ${ELAPSED}s"
 echo ""
 
-# Step 5: Package with electron-builder
-log "Step 5/5: Packaging application..."
+# Step 3: Package with electron-builder
+log "Step 3/3: Packaging application..."
 echo "  This step may take several minutes..."
 echo "  Watching for timestamp server issues..."
 START_TIME=$(date +%s)

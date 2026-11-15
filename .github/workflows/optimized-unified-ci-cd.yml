@@ -238,8 +238,9 @@ jobs:
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
-      # node_modules (incl. node-ABI rebuilt natives) cached on the exact
-      # lockfile hash — a hit skips `npm ci` (~45s) AND `rebuild:node` (~3min).
+      # node_modules cached on the exact lockfile hash — a hit skips `npm ci`.
+      # The SQLite drivers ship Node-API prebuilds inside their tarballs, so
+      # `--ignore-scripts` still installs a binding that loads under Node.
       - name: Cache node_modules (node ABI)
         id: nm
         uses: actions/cache@v4
@@ -247,8 +248,6 @@ jobs:
           path: node_modules
           key: nm-node-${{ runner.os }}-node${{ env.NODE_VERSION }}-${{ hashFiles('package-lock.json') }}
       - run: npm ci --prefer-offline --ignore-scripts
-        if: steps.nm.outputs.cache-hit != 'true'
-      - run: npm run rebuild:node
         if: steps.nm.outputs.cache-hit != 'true'
       - name: Run tests
         run: npm run test:ci:unit
@@ -289,8 +288,6 @@ jobs:
           path: node_modules
           key: nm-node-${{ runner.os }}-node${{ env.NODE_VERSION }}-${{ hashFiles('package-lock.json') }}
       - run: npm ci --prefer-offline --ignore-scripts
-        if: steps.nm.outputs.cache-hit != 'true'
-      - run: npm run rebuild:node
         if: steps.nm.outputs.cache-hit != 'true'
 
       # FAST PATH (soundness argument): run only the unit tests RELATED (via
@@ -369,11 +366,10 @@ jobs:
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
-      - run: npm ci --prefer-offline --ignore-scripts
       # Several dedup tests in the Stryker include set open real SQLite
-      # (`vi.unmock('better-sqlite3')`), so the Node-ABI binding must exist.
-      # Without it Stryker's initial dry run fails before mutating anything.
-      - run: npm run rebuild:node
+      # (`vi.unmock('better-sqlite3')`). The driver's Node-API prebuild ships
+      # in its tarball, so `--ignore-scripts` still leaves a loadable binding.
+      - run: npm ci --prefer-offline --ignore-scripts
       - name: PR-scoped mutation run
         run: npm run mutation:diff
         env:
@@ -410,8 +406,6 @@ jobs:
           path: node_modules
           key: nm-node-${{ runner.os }}-node${{ env.NODE_VERSION }}-${{ hashFiles('package-lock.json') }}
       - run: npm ci --prefer-offline --ignore-scripts
-        if: steps.nm.outputs.cache-hit != 'true'
-      - run: npm run rebuild:node
         if: steps.nm.outputs.cache-hit != 'true'
       # Both SQLite projects: node-db-isolated holds the integration files whose
       # vi.mock() factories collide under node-db's isolate:false (among them
@@ -482,9 +476,7 @@ jobs:
           test -d dist || { echo "Renderer missing"; exit 1; }
 
       # The E2E shards launch exactly this bundle (dist-electron/main/index.js
-      # + the renderer in dist/, plus the electron-ABI better_sqlite3.node that
-      # copy-native-deps puts in dist-electron/). One day is enough: only
-      # this run reads it.
+      # + the renderer in dist/). One day is enough: only this run reads it.
       - name: Upload Electron bundle for E2E
         if: needs.preflight.outputs.should_run_e2e == 'true'
         uses: actions/upload-artifact@v4
@@ -527,17 +519,16 @@ jobs:
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
-      # node_modules with electron-ABI natives (built by postinstall) cached
-      # on the lockfile hash — a hit skips the ~3min scripted `npm ci`.
+      # node_modules (with the electron binary its install script downloads)
+      # cached on the lockfile hash — a hit skips the scripted `npm ci`.
       - name: Cache node_modules (electron ABI)
         id: nm
         uses: actions/cache@v4
         with:
           path: node_modules
           key: nm-electron-${{ runner.os }}-node${{ env.NODE_VERSION }}-${{ hashFiles('package-lock.json') }}
-      # `npm ci` (no --ignore-scripts) runs the project's postinstall:
-      # `electron-builder install-app-deps && rebuild-native.cjs electron`.
-      # Required so Playwright can launch the real electron binary.
+      # `npm ci` without --ignore-scripts, so electron's own install script
+      # downloads the binary Playwright launches.
       - run: npm ci --prefer-offline
         if: steps.nm.outputs.cache-hit != 'true'
       - name: Cache Playwright browsers
@@ -545,14 +536,6 @@ jobs:
         with:
           path: ${{ runner.os == 'macOS' && '~/Library/Caches/ms-playwright' || '~/.cache/ms-playwright' }}
           key: pw-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
-      # Cache the compiled native-module builds keyed on the lockfile so any
-      # `native-cache-manager ensure` ABI switch is a tar-restore, never a
-      # from-source compile of better-sqlite3(-multiple-ciphers).
-      - name: Cache native module builds (.native-cache)
-        uses: actions/cache@v4
-        with:
-          path: .native-cache
-          key: ${{ runner.os }}-native-cache-${{ hashFiles('package-lock.json') }}
       # On Linux, --with-deps apt-installs Chromium's shared libraries (which
       # Electron needs too) plus xvfb for the virtual display below.
       - run: npx --no-install playwright install ${{ runner.os == 'Linux' && '--with-deps' || '' }} chromium
@@ -580,7 +563,6 @@ jobs:
       # e2e-slow job instead.
       - name: Run e2e (electron project, shard ${{ matrix.shard }}/3)
         run: |
-          node scripts/native-cache-manager.cjs ensure electron
           # Electron is headed; on Linux it needs a virtual X display.
           XVFB=""
           [ "$RUNNER_OS" = "Linux" ] && XVFB="xvfb-run -a"
@@ -615,17 +597,10 @@ jobs:
 
   # --- Playwright e2e (chrome-extension project — its OWN parallel job) ---
   # The chrome-extension spec drives the LinkedIn extension against the local
-  # HTTP server backed by an in-memory KG (better-sqlite3, node ABI). It never
-  # launches the real Electron binary, so — unlike the electron shards — it
-  # needs node-ABI natives, NOT electron-ABI ones, and no `electron-vite build`.
-  # Previously it ran sequentially on e2e-shard 1 AFTER that shard's electron
-  # tests, and each run had to `native-cache-manager ensure node` (an ABI
-  # switch that compiled better-sqlite3(-multiple-ciphers) from source because
-  # .native-cache was never persisted) — making shard 1 ~14m37s vs ~7m37s for
-  # the other shards. Splitting it into this parallel job removes that ~6-7min
-  # tail from the E2E critical path. Here we build node-ABI natives directly
-  # (rebuild:node) and cache node_modules on the lockfile hash, so no ABI
-  # switch is ever needed.
+  # HTTP server backed by an in-memory KG (better-sqlite3 under plain Node). It
+  # never launches the real Electron binary, so it needs neither the electron
+  # download nor `electron-vite build`. It runs as its own parallel job so it
+  # stays off the electron shards' critical path.
   e2e-extension:
     name: E2E Extension
     runs-on: ${{ github.event.pull_request.head.repo.fork && 'ubuntu-latest' || fromJSON((github.event_name == 'pull_request' && vars.PF_E2E_RUNS_ON) || vars.PF_MACOS_RUNS_ON || '["self-hosted","pf-macos"]') }}
@@ -638,9 +613,8 @@ jobs:
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
-      # node_modules with node-ABI natives cached on the lockfile hash. A hit
-      # skips both `npm ci` and the one-time `rebuild:node` compile. On Linux
-      # this is the same cache entry the `tests` job builds (same recipe).
+      # node_modules cached on the lockfile hash. A hit skips `npm ci`. On
+      # Linux this is the same cache entry the `tests` job builds (same recipe).
       - name: Cache node_modules (node ABI)
         id: nm
         uses: actions/cache@v4
@@ -648,8 +622,6 @@ jobs:
           path: node_modules
           key: nm-node-${{ runner.os }}-node${{ env.NODE_VERSION }}-${{ hashFiles('package-lock.json') }}
       - run: npm ci --prefer-offline --ignore-scripts
-        if: steps.nm.outputs.cache-hit != 'true'
-      - run: npm run rebuild:node
         if: steps.nm.outputs.cache-hit != 'true'
       - name: Cache Playwright browsers
         uses: actions/cache@v4
@@ -664,8 +636,7 @@ jobs:
       - name: TypeScript (e2e specs)
         run: npm run typecheck:e2e
 
-      # Node-ABI natives are already in place (no `native-cache-manager ensure`
-      # switch). register-electron-stub remaps the `electron` import so the
+      # register-electron-stub remaps the `electron` import so the
       # server harness runs under plain Node.
       # Extensions load only in headed Chromium, hence xvfb on Linux.
       - name: Run e2e (chrome-extension project)
@@ -883,9 +854,8 @@ jobs:
 
       # On a published release this uploads to the artifacts repo
       # (`--publish=always`). On a manual dispatch it packages only
-      # (`build:signed` -> `--publish=never`), so the packaging path — which is
-      # where the Windows native rebuild fails — can be exercised without
-      # minting a version or touching the artifacts repo.
+      # (`build:signed` -> `--publish=never`), so the packaging path can be
+      # exercised without minting a version or touching the artifacts repo.
       - name: Build and publish
         run: |
           if [ "${{ github.event_name }}" = "release" ]; then

@@ -165,7 +165,6 @@ function generateUsageInstructions() {
 ## Troubleshooting:
 
 - Re-setup: npm run setup-ai
-- Check status: npm run debug-rebuilds
 - Clear cache: rm -rf ai-models-cache && npm run setup-ai
 `;
 

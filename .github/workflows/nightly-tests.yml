@@ -56,13 +56,8 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
       - run: npm ci --prefer-offline --ignore-scripts
-      # `--ignore-scripts` blocks electron's own postinstall (binary
-      # download), which leaves node_modules/electron unusable for any
-      # test that touches main-process code. Re-run only the project's
-      # own postinstall (electron-builder install-app-deps + native
-      # rebuild) — transitive scripts stay blocked.
-      - run: npm run postinstall
-      - run: npm run rebuild:node
+      # `--ignore-scripts` is enough for real-SQLite tests: the SQLite
+      # drivers ship Node-API prebuilds inside their tarballs.
       - name: Run all tests with coverage
         run: npm run test:ci:full
         env:
@@ -88,8 +83,6 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
       - run: npm ci --prefer-offline --ignore-scripts
-      - run: npm run postinstall
-      - run: npm run rebuild:node
       - name: Run performance tests
         run: npm run test:perf
         env:
@@ -101,7 +94,7 @@ jobs:
   # PR gate's shards (`--grep-invert "@visual|@slow"`) because external-
   # service flakiness must not block merges. Nightly is their only CI home.
   # Mirrors the PR pipeline's e2e-shards setup (macOS, electron-ABI
-  # node_modules cache, .native-cache, Playwright browser cache).
+  # node_modules cache, Playwright browser cache).
   e2e-slow:
     name: E2E Slow (live-network)
     runs-on: ${{ fromJSON(vars.PF_MACOS_RUNS_ON || '["self-hosted","pf-macos"]') }}
@@ -127,16 +120,10 @@ jobs:
         with:
           path: ~/Library/Caches/ms-playwright
           key: pw-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
-      - name: Cache native module builds (.native-cache)
-        uses: actions/cache@v4
-        with:
-          path: .native-cache
-          key: ${{ runner.os }}-native-cache-${{ hashFiles('package-lock.json') }}
       - run: npx --no-install playwright install chromium
       - run: npx --no-install electron-vite build
       - name: Run @slow e2e specs (still excluding @visual)
         run: |
-          node scripts/native-cache-manager.cjs ensure electron
           npx --no-install playwright test --project=electron --grep @slow --grep-invert @visual
         env:
           CI: true
@@ -154,8 +141,8 @@ jobs:
   # deduplication similarity/clustering/scoring/merge, IPC key transforms,
   # normalization utils. Measures whether the tests would actually catch
   # injected bugs ("test the tests"). Mutated files are pure TS, but several
-  # dedup tests in the include set open real SQLite, so the Node-ABI
-  # better-sqlite3 binding is rebuilt (no electron postinstall needed).
+  # dedup tests in the include set open real SQLite; the driver's Node-API
+  # prebuild ships in its tarball, so `npm ci --ignore-scripts` is enough.
   # Thresholds (high/low/break) live in stryker.config.json.
   mutation:
     name: Mutation Testing (core scope)
@@ -170,7 +157,6 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
       - run: npm ci --prefer-offline --ignore-scripts
-      - run: npm run rebuild:node
       - name: Run Stryker (full allowlisted scope)
         run: npm run mutation
         env:

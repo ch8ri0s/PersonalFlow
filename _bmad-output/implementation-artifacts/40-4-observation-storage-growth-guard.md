@@ -32,7 +32,7 @@ so that NFR3 (≤ 10% of DB after 12 months) can be verified and the ADR's re-op
 
 - [x] Task 2: Expose in preload and `window.d.ts` (AC: #2)
   - [x] Add `storageStats: () => Promise<any>` to `src/main/preload/system.ts` `systemAPI`
-  - [x] Add `storageStats: () => Promise<any>` to `KGApi.system` in `src/renderer/src/types/window.d.ts`
+  - [x] Add `storageStats: () => Promise<ServiceResult<StorageStatsResult>>` at the top level of `KGApi` in `src/renderer/src/types/window.d.ts` — not `KGApi.system`, which is already the `kg:system:operation` function
   - [x] Wire the IPC invoke call: `ipcRenderer.invoke('kg:system:storageStats')`
 
 - [x] Task 3: Unit tests (AC: #5)

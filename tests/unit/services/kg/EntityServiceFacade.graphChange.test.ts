@@ -156,11 +156,21 @@ describe('EntityServiceFacade graph-change emission (Story 80.2)', () => {
         'Consent',
         'Integration',
         'Preference',
+        'Session',
         'Setting',
         'SyncConfig',
         'SyncState',
-        'UserSession',
       ]);
+    });
+
+    it('does not announce session writes (UserSessionService stores type Session)', async () => {
+      const result = await facade.createEntity('Session', {
+        token: 'tok',
+        last_accessed_at: '2026-11-15T00:00:00.000Z',
+      });
+
+      expect(result.success).toBe(true);
+      expect(recording.changes).toEqual([]);
     });
   });
 

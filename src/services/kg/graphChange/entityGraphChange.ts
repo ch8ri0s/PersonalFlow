@@ -20,7 +20,7 @@ export const GRAPH_CHANGE_SILENT_ENTITY_TYPES: ReadonlySet<string> = new Set([
   'SyncState',
   'SyncConfig',
   'AuditLog',
-  'UserSession',
+  'Session',
 ]);
 
 export interface ChangedEntityRef {

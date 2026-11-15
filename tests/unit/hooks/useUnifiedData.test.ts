@@ -445,7 +445,7 @@ describe('useUnifiedData', () => {
         },
       ]);
       await vi.advanceTimersByTimeAsync(100);
-      expect(mockQuery.mock.calls.length).toBe(callsAfter);
+      expect(mockQuery.mock.calls).toHaveLength(callsAfter);
     });
 
     it('should not subscribe when realtime is false', async () => {

@@ -78,6 +78,10 @@ import {
 } from './intelligence/linkedin/CareerHistoryBackfillService';
 import type { AuditLogService } from './privacy/AuditLogService';
 import type { IEntityRepository } from '../../repositories/interfaces/IEntityRepository';
+import {
+  NOOP_GRAPH_CHANGE_PORT,
+  type GraphChangePort,
+} from './graphChange/GraphChangePort';
 
 /**
  * Facade for IntelligenceService that delegates to specialized services
@@ -88,6 +92,7 @@ export class IntelligenceServiceFacade extends BaseService {
   private readonly relationshipInferenceService: RelationshipInferenceService;
   private readonly duplicationIntelligenceService: DuplicationIntelligenceService;
   private readonly insightsService: InsightsService;
+  private readonly graphChangePort: GraphChangePort;
 
   // eslint-disable-next-line max-params
   constructor(
@@ -104,9 +109,16 @@ export class IntelligenceServiceFacade extends BaseService {
     llmDeps?: {
       llmRegistry?: LLMProviderRegistry;
       settingsService?: SettingsService;
+      /**
+       * AD-28 (Story 80.3): outward channel for writes this facade makes
+       * outside the entity / relationship facades (gap dispositions,
+       * career-backfill observations and suggestions). Defaults to no-op.
+       */
+      graphChangePort?: GraphChangePort;
     }
   ) {
     super('IntelligenceService', db as any);
+    this.graphChangePort = llmDeps?.graphChangePort ?? NOOP_GRAPH_CHANGE_PORT;
 
     // EmbeddingService now routes all persistence through the canonical
     // repository layer, so entityRepository is required (no direct-SQL
@@ -157,7 +169,8 @@ export class IntelligenceServiceFacade extends BaseService {
       db,
       entityService,
       searchService,
-      relationshipService
+      relationshipService,
+      this.graphChangePort
     );
   }
 
@@ -313,12 +326,22 @@ export class IntelligenceServiceFacade extends BaseService {
         const deps = {
           companyRelationManager,
           relationshipService: this.relationshipService,
-          suggestionRepo: new AISuggestionRepositoryFacade(db),
+          suggestionRepo: new AISuggestionRepositoryFacade(db, {
+            graphChangePort: this.graphChangePort,
+          }),
           observationRepo: new ObservationRepository(db),
           entityService: this.entityService, // review P6 — resolve existing company names
         } as unknown as BackfillDeps;
         const service = new CareerHistoryBackfillService(deps);
-        return service.backfill(contactId, profile, options);
+        const result = await service.backfill(contactId, profile, options);
+        // Companies and works_at endpoints are announced by the facades; the
+        // provenance observations are not, so announce the contact (AD-28).
+        this.graphChangePort.emit({
+          entity_type: 'Contact',
+          operation: 'updated',
+          entity_ids: [contactId],
+        });
+        return result;
       },
       { service: this.serviceName, operation: 'backfillCareerHistory' }
     );

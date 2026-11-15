@@ -19,12 +19,10 @@ import {
   makeMockFactory,
   expectRegisteredChannels,
 } from './helpers/handlerTestKit';
-import { broadcastKgChange } from '../../../src/electron/handlers/utils/kgChangeBroadcast';
-
-// Capture kg:change broadcasts (no BrowserWindow in unit tests otherwise).
-vi.mock('../../../src/electron/handlers/utils/kgChangeBroadcast', () => ({
-  broadcastKgChange: vi.fn(),
-}));
+// Story 80.3 (AD-28): these handlers no longer broadcast — the gap
+// disposition and career backfill announce themselves from the services
+// (tests/unit/services/kg/intelligence/InsightsService.graphChange.test.ts,
+// tests/integration/kg/gapDisposition.test.ts).
 
 describe('Intelligence IPC Handlers', () => {
   let factory: IPCHandlerFactory;
@@ -446,17 +444,6 @@ describe('Intelligence IPC Handlers', () => {
       });
     });
 
-    it('is read-only: it never broadcasts kg:change', async () => {
-      vi.mocked(broadcastKgChange).mockClear();
-      mockServices.kgIntelligenceService!.gapAnalysis = vi
-        .fn()
-        .mockResolvedValue({ success: true, data: [] });
-
-      await registeredHandlers.get(channel).handler({ entity_id: 'contact-1' });
-
-      expect(broadcastKgChange).not.toHaveBeenCalled();
-    });
-
     it('rate-limits to 60 requests per minute', () => {
       const { rateLimit } = registeredHandlers.get(channel);
       expect(rateLimit.maxRequests).toBe(60);
@@ -557,15 +544,15 @@ describe('Intelligence IPC Handlers', () => {
       });
     });
 
-    it('is read-only: it never broadcasts kg:change', async () => {
-      vi.mocked(broadcastKgChange).mockClear();
+    it('passes a service failure through unchanged', async () => {
+      const failure = { success: false, error: 'boom' };
       mockServices.kgIntelligenceService!.gapReview = vi
         .fn()
-        .mockResolvedValue({ success: false, error: 'boom' });
+        .mockResolvedValue(failure);
 
-      await registeredHandlers.get(channel).handler({});
-
-      expect(broadcastKgChange).not.toHaveBeenCalled();
+      await expect(registeredHandlers.get(channel).handler({})).resolves.toBe(
+        failure
+      );
     });
   });
 
@@ -581,11 +568,7 @@ describe('Intelligence IPC Handlers', () => {
       reverts_id: null,
     };
 
-    beforeEach(() => {
-      vi.mocked(broadcastKgChange).mockClear();
-    });
-
-    it('forwards the disposition with the caller and broadcasts kg:change for the contact', async () => {
+    it('forwards the disposition with the caller', async () => {
       mockServices.kgIntelligenceService!.recordGapDisposition = vi
         .fn()
         .mockResolvedValue({ success: true, data: record });
@@ -609,14 +592,9 @@ describe('Intelligence IPC Handlers', () => {
         action: 'dismiss',
         created_by: 'user-7',
       });
-      expect(broadcastKgChange).toHaveBeenCalledWith({
-        entityType: 'Contact',
-        operation: 'updated',
-        entityId: 'contact-1',
-      });
     });
 
-    it('does not broadcast when the write fails (non-Contact id)', async () => {
+    it('passes a failed write through unchanged (non-Contact id)', async () => {
       const failure = {
         success: false,
         error: 'gapAnalysis applies to contacts only',
@@ -633,7 +611,6 @@ describe('Intelligence IPC Handlers', () => {
       });
 
       expect(result).toBe(failure);
-      expect(broadcastKgChange).not.toHaveBeenCalled();
     });
 
     it('returns SERVICE_UNAVAILABLE when the service is absent', async () => {
@@ -644,7 +621,6 @@ describe('Intelligence IPC Handlers', () => {
         action: 'dismiss',
       });
       expect(result).toMatchObject({ code: 'SERVICE_UNAVAILABLE' });
-      expect(broadcastKgChange).not.toHaveBeenCalled();
     });
 
     it('validates the schema: gap type, action and snooze_days only with snooze', () => {
@@ -1532,26 +1508,26 @@ describe('Intelligence IPC Handlers', () => {
       });
     });
 
-    it('broadcasts a Company `created` kg:change for each newly-created employer (plus the Contact update)', async () => {
-      vi.mocked(broadcastKgChange).mockClear();
+    it('returns the service result untouched (the service and facades announce the writes)', async () => {
+      const serviceResult = {
+        success: true,
+        data: {
+          created: 2,
+          skipped: 0,
+          conflicts: 0,
+          skippedCurrent: 0,
+          skippedNoCompany: 0,
+          createdCompanyIds: ['co-1', 'co-2'],
+        },
+      };
       mockServices.kgIntelligenceService!.backfillCareerHistory = vi
         .fn()
-        .mockResolvedValue({
-          success: true,
-          data: {
-            created: 2,
-            skipped: 0,
-            conflicts: 0,
-            skippedCurrent: 0,
-            skippedNoCompany: 0,
-            createdCompanyIds: ['co-1', 'co-2'],
-          },
-        });
+        .mockResolvedValue(serviceResult);
 
       const handlerConfig = registeredHandlers.get(
         'kg:intelligence:backfillCareerHistory'
       );
-      await handlerConfig.handler({
+      const result = await handlerConfig.handler({
         contact_id: 'jane',
         experiences: [
           { company: 'Acme', start_date: '2018', end_date: '2020' },
@@ -1560,22 +1536,7 @@ describe('Intelligence IPC Handlers', () => {
         confidence: 0.9,
       });
 
-      // The Contact refresh + one Company `created` per newly-minted employer.
-      expect(broadcastKgChange).toHaveBeenCalledWith({
-        entityType: 'Contact',
-        operation: 'updated',
-        entityId: 'jane',
-      });
-      expect(broadcastKgChange).toHaveBeenCalledWith({
-        entityType: 'Company',
-        operation: 'created',
-        entityId: 'co-1',
-      });
-      expect(broadcastKgChange).toHaveBeenCalledWith({
-        entityType: 'Company',
-        operation: 'created',
-        entityId: 'co-2',
-      });
+      expect(result).toBe(serviceResult);
     });
   });
 });

@@ -3,7 +3,7 @@
  * Story 80.1 (AD-28, AD-20) — ratchet on direct `kg:change` emission.
  *
  * Services emit through `GraphChangePort`; the Electron adapter is the only
- * place allowed to broadcast. Until Stories 80.2 / 80.3 migrate the existing
+ * place allowed to broadcast. Stories 80.2 / 80.3 migrated the existing
  * call sites, a baseline holds the measured per-file count of direct
  * `broadcastKgChange(` calls and `sendToRenderer('kg:change', …)` calls. The
  * count may only shrink, and a shrink must lower the baseline in the same PR.
@@ -161,6 +161,33 @@ describe('evaluateRatchet', () => {
 });
 
 describe('the committed baseline matches the source tree', () => {
+  it('scans a real tree: a direct call under src/ is counted, a test file and the adapter are not', () => {
+    // Guards the zero end state against a vacuous pass (a scanner that walks
+    // nothing would also report `{}`).
+    const fs = require('node:fs') as typeof import('node:fs');
+    const os = require('node:os') as typeof import('node:os');
+    const root = fs.mkdtempSync(join(os.tmpdir(), 'graph-change-ratchet-'));
+    try {
+      const write = (rel: string, body: string) => {
+        fs.mkdirSync(join(root, rel, '..'), { recursive: true });
+        fs.writeFileSync(join(root, rel), body);
+      };
+      write('src/feature/writer.ts', "broadcastKgChange({ entityType: 'x' });");
+      write(
+        'src/plugins/p/index.ts',
+        "await ctx.electron.sendToRenderer('kg:change', {});"
+      );
+      write('src/feature/writer.test.ts', 'broadcastKgChange({});');
+      write(ratchet.ADAPTER_FILES[0], 'broadcastKgChange({});');
+      expect(ratchet.scanSources(root)).toEqual({
+        'src/feature/writer.ts': 1,
+        'src/plugins/p/index.ts': 1,
+      });
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
   it('excludes only the Electron adapter files from the scan', () => {
     expect([...ratchet.ADAPTER_FILES].sort()).toEqual([
       'src/electron/graphChange/ElectronGraphChangePort.ts',
@@ -170,10 +197,11 @@ describe('the committed baseline matches the source tree', () => {
 
   it('AC-011/AC-012: the observed direct calls equal scripts/graph-change-ratchet-baseline.json', () => {
     const observed = ratchet.scanSources(ROOT);
-    // Guard against a vacuous pass: the measured tree is not empty today.
-    expect(Object.keys(observed).length).toBeGreaterThan(0);
-
     const { readFileSync } = require('node:fs') as typeof import('node:fs');
+    // Story 80.3 reached the end state: nothing outside the adapter calls
+    // directly (`{ files: {}, total: 0 }`).
+    expect(observed).toEqual({});
+
     const raw = readFileSync(join(ROOT, ratchet.BASELINE_PATH), 'utf8');
     const result = ratchet.evaluateRatchet(raw, observed);
     expect(result.errors).toEqual([]);

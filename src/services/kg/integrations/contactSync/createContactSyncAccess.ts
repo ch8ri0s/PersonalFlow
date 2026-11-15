@@ -58,6 +58,7 @@ import {
   createContactSyncEntityResolver,
   type ContactSyncContactCreator,
 } from './contactSyncEntityResolver';
+import type { GraphChangePort } from '../../graphChange/GraphChangePort';
 
 /** One engine run over a single delta stream. */
 export interface ContactSyncRequest {
@@ -109,8 +110,11 @@ export interface ContactSyncAccessDeps {
   connector: SourceConnector;
   /** `source` stamped on a created contact (a contact-form source value). */
   entitySource: string;
-  /** `kg:change` port: called when a run changed contact data. */
-  onContactsChanged?: (source: string) => void;
+  /**
+   * AD-28 (Story 80.3): announces a run (or photo pass) that changed contact
+   * data. Omitted → nothing is announced (MCP, CLI, tests).
+   */
+  graphChangePort?: GraphChangePort;
   /** Called once per source after its first cursor-saving, applying run. */
   onFirstSync?: (source: string) => Promise<void> | void;
   /**
@@ -171,11 +175,30 @@ function composeEngine(
   return { engine, sink };
 }
 
-function notifyChanged(deps: ContactSyncAccessDeps, source: string): void {
+/**
+ * Entity types a changing sync run can touch, announced once each: the
+ * contact workflow also find-or-creates the `works_at` Company, and the
+ * renderer refreshes per type (it subscribes to no Email / Phone type).
+ */
+const CONTACT_SYNC_CHANGED_TYPES = ['Contact', 'Company'] as const;
+
+function notifyChanged(deps: ContactSyncAccessDeps): void {
+  const port = deps.graphChangePort;
+  if (!port) return;
   try {
-    deps.onContactsChanged?.(source);
+    for (const entity_type of CONTACT_SYNC_CHANGED_TYPES) {
+      // The engine applies raw records and aggregate recomputes without
+      // collecting entity ids; the renderer invalidates per type, so a
+      // synthetic per-connector id keeps the payload non-empty.
+      port.emit({
+        entity_type,
+        operation: 'updated',
+        entity_ids: [`${deps.connector}-sync`],
+      });
+    }
   } catch (error) {
-    logger.warn('Contact sync change broadcast failed', {
+    // A failing listener never fails the committed sync run.
+    logger.warn('Contact sync change announcement failed', {
       connector: deps.connector,
       error: describeError(error),
     });
@@ -245,7 +268,7 @@ export function createContactSyncAccess(
         cursorStore.save(source, summary.newToken);
       }
       if (summary.applied > 0 || sink.autoResolvedCount > 0) {
-        notifyChanged(deps, source);
+        notifyChanged(deps);
       }
       if (
         cursorBefore === null &&
@@ -288,7 +311,7 @@ export function createContactSyncAccess(
 
     notifyPhotosStored(source, count) {
       assertInScope(source);
-      if (count > 0) notifyChanged(deps, source);
+      if (count > 0) notifyChanged(deps);
     },
 
     getHealth(source) {

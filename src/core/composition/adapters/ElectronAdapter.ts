@@ -100,6 +100,7 @@ export class ElectronAdapter {
       kgSettingsService: settingsService,
       secureConfigService,
       consentService,
+      graphChangePort: infrastructure.graphChangePort,
     });
 
     const intelligence: IntelligenceServices = {
@@ -117,7 +118,10 @@ export class ElectronAdapter {
       db.db ? { db: db.db } : null
     );
     const noteFileService = new NoteFileService(options.notesPath);
-    const suggestionRepository = new AISuggestionRepository(db as any);
+    // AD-28 (Story 80.3): every suggestion write announces itself.
+    const suggestionRepository = new AISuggestionRepository(db as any, {
+      graphChangePort: infrastructure.graphChangePort,
+    });
 
     // Phase 6: Integrations
     const integrations = await initializeIntegrationServices(db, {
@@ -129,6 +133,7 @@ export class ElectronAdapter {
       suggestionRepository,
       activityRegistryService,
       consentService,
+      graphChangePort: infrastructure.graphChangePort,
     });
 
     // Phase 3 (extended): Workflows with AI dependencies

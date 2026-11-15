@@ -16,6 +16,7 @@ import type { IDatabaseAccess } from '../../../types/IDatabaseAccess';
 import type { AISuggestionRepository } from '../../../repositories/AISuggestionRepository';
 import type { ActivityRegistryService } from '../../../services/kg/orchestration/ActivityRegistryService';
 import type { SecureStorage } from '../../core/types';
+import type { GraphChangePort } from '../../../services/kg/graphChange/GraphChangePort';
 import type { GmailConsentGate } from '../services/gmailConsentGate';
 
 /**
@@ -43,6 +44,12 @@ export interface GmailHandlerServices {
   activityRegistryService: ActivityRegistryService | null;
   /** Raw DB access — used by skip-cache and scan suggestion lookups. */
   db: IDatabaseAccess | null;
+  /**
+   * The host's graph-change port (`PluginContext.graphChangePort`, AD-28):
+   * a suggestion dismissed from the Gmail flow announces itself through it.
+   * Optional so narrow test bags keep compiling (no-op when absent).
+   */
+  graphChangePort?: GraphChangePort | null;
   /** Secure storage for OAuth tokens and sensitive credentials. */
   secureStorage: SecureStorage;
   /**

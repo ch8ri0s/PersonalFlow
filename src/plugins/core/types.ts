@@ -23,6 +23,7 @@ import type { AuditLogService } from '../../services/kg/privacy/AuditLogService'
 import type { ConsentService } from '../../services/kg/privacy/ConsentService';
 import type { ActivityRegistryService } from '../../services/kg/orchestration/ActivityRegistryService';
 import type { IDatabaseAccess } from '../../types/IDatabaseAccess';
+import type { GraphChangePort } from '../../services/kg/graphChange/GraphChangePort';
 import type { ConnectorRegistry } from '../../services/kg/integrations/connectors/ConnectorRegistry';
 import type { ContactWorkflowService } from '../../services/kg/workflows/ContactWorkflowService';
 import type {
@@ -361,6 +362,14 @@ export interface PluginContext {
   readonly httpServer: HttpServerAccess;
   /** Electron shell & window utilities. */
   readonly electron: ElectronAccess;
+  /**
+   * AD-28 / AD-8 (Story 80.3) — the host's outward channel for committed
+   * graph changes. A plugin whose writes bypass the entity / relationship
+   * facades (sync passes updating counters, raw records) announces them
+   * here; it never constructs a port or imports the Electron adapter, and
+   * never sends `kg:change` through `electron.sendToRenderer`.
+   */
+  readonly graphChangePort: GraphChangePort;
   /** Secure config — read-only access to encrypted OAuth credentials. */
   readonly secureConfig: SecureConfigAccess;
   /**

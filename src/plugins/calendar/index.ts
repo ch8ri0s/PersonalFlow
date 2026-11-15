@@ -50,6 +50,7 @@ import {
 } from './services/CalendarAutoSyncScheduler';
 import { registerCalendarHandlers } from './handlers/calendarHandlers';
 import type { CalendarHandlerServices } from './handlers/handler-services.types';
+import { announceCalendarSync } from './calendarSyncAnnouncement';
 import { createGmailConsentGate } from '../gmail/services/gmailConsentGate';
 import {
   wrapWithGmailConsentGate,
@@ -278,9 +279,7 @@ export class CalendarPlugin implements Plugin {
     return {
       coordinator: this._coordinator,
       scheduler: this._scheduler,
-      broadcastKgChange: ctx
-        ? (payload) => ctx.electron.sendToRenderer('kg:change', payload)
-        : null,
+      graphChangePort: ctx?.graphChangePort ?? null,
     };
   }
 
@@ -295,16 +294,11 @@ export class CalendarPlugin implements Plugin {
         const coordinator = this._coordinator;
         if (!coordinator) return { synced: 0, errors: 0 };
         const totals = await coordinator.syncAllConnected();
-        // Invalidate the renderer's contact cache so meeting_count and
-        // last_interaction_date update in live list views without a manual
-        // refresh. One broadcast per sync pass is sufficient — the renderer
-        // clears the entire 'contact' type-level cache on any kg:change.
+        // meeting_count / last_interaction_date changed outside the entity
+        // facade: announce contacts once per pass (AD-28) so live list views
+        // update without a manual refresh.
         if (totals.synced > 0) {
-          await ctx.electron.sendToRenderer('kg:change', {
-            entityType: 'contact',
-            operation: 'updated',
-            entityId: 'calendar-sync',
-          });
+          announceCalendarSync(ctx.graphChangePort);
         }
         return { synced: totals.synced, errors: totals.errors };
       },

@@ -53,7 +53,7 @@ The p99 tail (about 6 ms) is stable across runs. It is most likely WAL checkpoin
 
 Rationale: 5 ms is about 7× the worst measured baseline p95 (0.71 ms). That covers slower CI and user hardware (about 3×) and SQLCipher page encryption, plus 40.2's extra cost of one `observations` insert per changed field in the same transaction. It stays at less than a third of a 16 ms frame, so an inline edit still feels instant. A regression of an order of magnitude fails the harness.
 
-The budget lives in code as `NFR1_P95_BUDGET_MS` (`tests/performance/utils/entityWriteBudget.ts`). The harness asserts `p95_ms <= NFR1_P95_BUDGET_MS`, so Story 40.2 re-runs the same harness against the audited path.
+The budget lives in code as `NFR1_P95_BUDGET_MS` in `src/services/kg/audit/EntityAuditWriter.ts` (Story 40.3 logs per-write overruns against it), re-exported by `tests/performance/utils/entityWriteBudget.ts`. The harness asserts `p95_ms <= NFR1_P95_BUDGET_MS`, so Story 40.2 re-runs the same harness against the audited path.
 
 ## Story 40.2 re-run (audited path)
 

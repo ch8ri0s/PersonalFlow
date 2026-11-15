@@ -14,9 +14,11 @@ import { createMigratedDatabase } from '../../../../helpers/migratedDatabase';
 import { createTransactionEnabledDatabaseWrapper } from '../../../../helpers/facade-factory';
 import { TransactionManager } from '../../../../../src/services/kg/TransactionManager';
 import {
+  NFR1_P95_BUDGET_MS,
   writeEntityWithAudit,
   type EntityAuditWrite,
 } from '../../../../../src/services/kg/audit/EntityAuditWriter';
+import { logger } from '../../../../../src/utils/logger';
 
 const ID = '00000000-0000-4000-8000-000000000001';
 
@@ -281,5 +283,121 @@ describe('writeEntityWithAudit (Story 40.2)', () => {
     );
 
     expect(observations()).toHaveLength(0);
+  });
+
+  describe('latency logging (Story 40.3)', () => {
+    const debug = vi.mocked(logger.debug);
+    const warn = vi.mocked(logger.warn);
+
+    /** First performance.now() call returns 0, later calls `elapsedMs`. */
+    function elapse(elapsedMs: number): void {
+      let calls = 0;
+      vi.spyOn(performance, 'now').mockImplementation(() =>
+        calls++ === 0 ? 0 : elapsedMs
+      );
+    }
+
+    function twoFieldWrite(): string[] {
+      seed('Contact', { a: 1, b: 2 });
+      return writeEntityWithAudit(txn, write({ a: 1, b: 2 }, { a: 9, b: 8 }));
+    }
+
+    beforeEach(() => {
+      debug.mockClear();
+      warn.mockClear();
+    });
+
+    afterEach(() => vi.restoreAllMocks());
+
+    it('logs a fast write at debug with ids and counts only', () => {
+      elapse(1.234);
+
+      twoFieldWrite();
+
+      expect(warn).not.toHaveBeenCalled();
+      expect(debug).toHaveBeenCalledTimes(1);
+      expect(debug).toHaveBeenCalledWith('writeEntityWithAudit', {
+        op: 'writeEntityWithAudit',
+        entity_id: ID,
+        field_count: 2,
+        duration_ms: 1.23,
+      });
+    });
+
+    it('logs a write exactly at the budget at debug', () => {
+      elapse(NFR1_P95_BUDGET_MS);
+
+      twoFieldWrite();
+
+      expect(warn).not.toHaveBeenCalled();
+      expect(debug).toHaveBeenCalledWith(
+        'writeEntityWithAudit',
+        expect.objectContaining({ duration_ms: NFR1_P95_BUDGET_MS })
+      );
+    });
+
+    it('upgrades a write over the budget to warn with budget_ms and overrun_ms', () => {
+      elapse(12.345);
+
+      twoFieldWrite();
+
+      expect(debug).not.toHaveBeenCalled();
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(warn).toHaveBeenCalledWith(
+        'writeEntityWithAudit exceeded NFR1 budget',
+        {
+          op: 'writeEntityWithAudit',
+          entity_id: ID,
+          field_count: 2,
+          duration_ms: 12.35,
+          budget_ms: 5,
+          overrun_ms: 7.35,
+        }
+      );
+    });
+
+    it('logs calls that audit no field with field_count 0', () => {
+      elapse(0.5);
+      seed('Integration', { access_token: 'old' });
+
+      writeEntityWithAudit(
+        txn,
+        write(
+          { access_token: 'old' },
+          { access_token: 'new' },
+          { entityType: 'Integration' }
+        )
+      );
+
+      expect(debug).toHaveBeenCalledWith(
+        'writeEntityWithAudit',
+        expect.objectContaining({ field_count: 0, duration_ms: 0.5 })
+      );
+    });
+
+    it('does not log when the update matches no entity', () => {
+      elapse(99);
+      seed('Contact', { a: 1 });
+      const missing = '00000000-0000-4000-8000-0000000000ff';
+
+      expect(() =>
+        writeEntityWithAudit(
+          txn,
+          write(
+            { a: 1 },
+            { a: 2 },
+            {
+              update: {
+                sql: `UPDATE entities SET properties = ? WHERE id = ?`,
+                params: ['{}', missing],
+              },
+            }
+          )
+        )
+      ).toThrow(/matched no entity/);
+
+      expect(debug).not.toHaveBeenCalled();
+      expect(warn).not.toHaveBeenCalled();
+    });
   });
 });

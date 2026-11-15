@@ -141,11 +141,7 @@ export class RelationshipCRUDService extends BaseService {
    * relation write on its endpoints (AD-28; Story 80.2).
    */
   getEntityTypes(ids: readonly string[]): Map<string, string> {
-    const types = new Map<string, string>();
-    for (const entity of this.entityRepo.batchGetByIds([...ids])) {
-      types.set(entity.id, entity.type);
-    }
-    return types;
+    return this.entityRepo.getTypesByIds(ids);
   }
 
   /**

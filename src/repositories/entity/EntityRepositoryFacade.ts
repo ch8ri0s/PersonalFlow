@@ -129,6 +129,9 @@ export class EntityRepositoryFacade
   batchGetByIds(ids: string[]): Entity[] {
     return this.queryRepo.batchGetByIds(ids);
   }
+  getTypesByIds(ids: readonly string[]): Map<string, string> {
+    return this.queryRepo.getTypesByIds(ids);
+  }
   entityExists(id: string): boolean {
     return this.queryRepo.entityExists(id);
   }

@@ -101,6 +101,25 @@ describe('EntityQueryRepository — Phase 2 (findByJsonProperty/findByExactName/
     db.close();
   });
 
+  describe('getTypesByIds', () => {
+    it('returns the stored type of current entities and omits missing or soft-deleted ids', () => {
+      seedEntity({ id: 'c1', type: 'Contact' });
+      seedEntity({ id: 'co1', type: 'Company' });
+      seedEntity({ id: 'gone', type: 'Contact', is_current: 0 });
+
+      const types = repo.getTypesByIds(['c1', 'co1', 'gone', 'missing', 'c1']);
+
+      expect([...types.entries()]).toEqual([
+        ['c1', 'Contact'],
+        ['co1', 'Company'],
+      ]);
+    });
+
+    it('returns an empty map for no ids', () => {
+      expect(repo.getTypesByIds([]).size).toBe(0);
+    });
+  });
+
   describe('findByJsonProperty', () => {
     it('matches an exact json_extract path value and filters by type + is_current', () => {
       seedEntity({

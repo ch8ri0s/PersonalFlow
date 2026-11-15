@@ -25,6 +25,7 @@ import {
 import { createKgCoreSchema } from '../../../helpers/kg-core-schema';
 import { TransactionManager } from '../../../../src/services/kg/TransactionManager';
 import {
+  NOOP_GRAPH_CHANGE_PORT,
   createRecordingGraphChangePort,
   withAfterCommitDelivery,
   GRAPH_CHANGE_SILENT_ENTITY_TYPES,
@@ -409,6 +410,8 @@ describe('EntityServiceFacade graph-change emission (Story 80.2)', () => {
     const result = await plain.createEntity('Company', { name: 'Quiet' });
 
     expect(result.success).toBe(true);
-    expect(recording.changes).toEqual([]);
+    expect(
+      (plain as unknown as Record<string, unknown>)['graphChangePort']
+    ).toBe(NOOP_GRAPH_CHANGE_PORT);
   });
 });

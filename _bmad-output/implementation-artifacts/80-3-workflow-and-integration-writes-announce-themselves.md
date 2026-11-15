@@ -2,7 +2,7 @@
 title: 'Story 80.3 — Workflow and integration writes announce themselves'
 type: 'feature'
 created: '2026-11-15'
-status: 'done'
+status: 'in-review'
 baseline_revision: '4ea7081689689708936e5b2bbecde6687b281be2'
 review_loop_iteration: 0
 followup_review_recommended: false
@@ -130,7 +130,7 @@ Repository-level suggestion emission is the only choke point that covers every c
 
 ## Auto Run Result
 
-Status: done (implementation, inline review, verification). Branch `feature/80-3-workflow-integration-writes-emit`, stacked on `feature/80-2-entity-relation-writes-emit`.
+Status: review (implementation, inline review, verification). Branch `feature/80-3-workflow-integration-writes-emit`, stacked on `feature/80-2-entity-relation-writes-emit`.
 
 **Summary.** The last 24 direct `broadcastKgChange` / plugin `sendToRenderer('kg:change')` calls are gone; ratchet 24 → 0 (`{ "files": {}, "total": 0 }`, no exception). Merge, undo-merge, chat apply / confirm, chat tag writes, LinkedIn apply-diff / capture reconcile and the email-tag run needed only deletions: their writes already go through 80.2's self-emitting facades (proven with a recording port on real SQLite). Writes that bypass the facades now announce from their owner: `AISuggestionRepositoryFacade` (every create / status change / delete → `entity_type: 'suggestion'`, the one choke point all creation paths share), `SuggestionWorkflowService` conflict approvals (contact `updated`, approval writes scoped to COMMIT), `InsightsService.recordGapDisposition`, `IntelligenceServiceFacade.backfillCareerHistory`, and `createContactSyncAccess`. Plugins receive the host port as `PluginContext.graphChangePort` (type-only import in `plugins/core/types.ts`); Calendar's `broadcastKgChange` handler field became `graphChangePort`, and LinkedIn DMA queues through the host suggestion repository instead of building its own.
 

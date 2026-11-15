@@ -26,6 +26,22 @@ export interface ServiceReadinessStatus {
   totalServices: number;
 }
 
+/**
+ * Payload of `window.kg.storageStats()` (`kg:system:storageStats`, Story 40.4).
+ * Fields are snake_case because the preload passes the IPC result through
+ * untransformed — this mirrors `StorageStats` in
+ * src/electron/handlers/migrated/storageStats.ts.
+ */
+export interface StorageStatsResult {
+  total_db_bytes: number;
+  observations_bytes: number;
+  observations_ratio: number;
+  observations_row_count: number;
+  /** Present iff observations_ratio > 0.1 (NFR3). */
+  warning?: 'NFR3_BREACH';
+  message?: string;
+}
+
 // Entity types
 export type EntityType =
   | 'User'

@@ -21,8 +21,8 @@ import {
 } from './helpers/handlerTestKit';
 // Story 80.3 (AD-28): these handlers no longer broadcast — the gap
 // disposition and career backfill announce themselves from the services
-// (tests/unit/services/kg/intelligence/InsightsService.graphChange.test.ts,
-// tests/integration/kg/gapDisposition.test.ts).
+// (tests/unit/services/kg/intelligence/gapDisposition.test.ts,
+// tests/unit/services/kg/IntelligenceServiceFacade.graphChange.test.ts).
 
 describe('Intelligence IPC Handlers', () => {
   let factory: IPCHandlerFactory;

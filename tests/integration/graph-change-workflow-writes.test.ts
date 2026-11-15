@@ -161,6 +161,37 @@ describe('workflow writes announce themselves (Story 80.3)', () => {
       );
     });
 
+    it('undo still announces the survivor when its pre-merge snapshot is missing', async () => {
+      const survivor = await create('Contact', {
+        first_name: 'Ada',
+        last_name: 'Lovelace',
+      });
+      const duplicate = await create('Contact', {
+        first_name: 'Ada',
+        last_name: 'Lovelace',
+      });
+      const merged = await env.entityMergeService.mergeEntities({
+        primary_entity_id: survivor,
+        duplicate_entity_ids: [duplicate],
+        merge_strategy: 'properties',
+      });
+      expect(merged.success).toBe(true);
+      env.db
+        .prepare('DELETE FROM contact_snapshots WHERE entity_id = ?')
+        .run(survivor);
+      recording.clear();
+
+      const undone = await env.entityMergeService.undoMerge(
+        merged.data!.merge_history_id!,
+        'user-1'
+      );
+
+      expect(undone.success).toBe(true);
+      expect(idsFor(recording.changes, 'Contact', 'updated')).toEqual([
+        survivor,
+      ]);
+    });
+
     it('a merge that rolls back announces nothing', async () => {
       const survivor = await create('Contact', {
         first_name: 'Alan',

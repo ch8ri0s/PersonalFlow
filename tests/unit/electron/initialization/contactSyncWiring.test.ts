@@ -382,6 +382,8 @@ describe('buildContactSyncAccess', () => {
     })!;
 
     await expect(runOne(access, 'g1')).resolves.toMatchObject({ applied: 1 });
-    expect(port.changes).toEqual([]);
+    // Without a port the emission sites (sync apply, photo pass) must be safe
+    // no-ops; there is nothing to record, so assert they do not throw.
+    expect(() => access.notifyPhotosStored('outlook:u-1', 1)).not.toThrow();
   });
 });

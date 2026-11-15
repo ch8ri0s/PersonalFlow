@@ -145,6 +145,7 @@ export class ElectronAdapter {
       transactionManager,
       validationService,
       opikService: integrations.opikService,
+      graphChangePort: infrastructure.graphChangePort,
     });
 
     // Note: `duplicatesFacade` is composed AFTER initializeCSVImportServices()

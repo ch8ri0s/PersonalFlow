@@ -18,6 +18,7 @@
  */
 import { randomUUID } from 'node:crypto';
 import type { IDatabaseAccess } from '../../../types/IDatabaseAccess';
+import { logger } from '../../../utils/logger';
 import type {
   FieldUpdateData,
   FieldUpdateSource,
@@ -81,10 +82,52 @@ export function diffProperties(
     .sort(byCodeUnit);
 }
 
+/**
+ * NFR1: p95 budget for one entity property write, in ms (Epic 40 Story
+ * 40.1). Baseline and rationale:
+ * docs/05-implementation/40-1-entity-write-inventory/inventory.md, which the
+ * inventory guard test keeps in step with this constant.
+ */
+export const NFR1_P95_BUDGET_MS = 5;
+
+const LATENCY_OP = 'writeEntityWithAudit';
+
+function roundMs(ms: number): number {
+  return Math.round(ms * 100) / 100;
+}
+
+/**
+ * NFR7 (Story 40.3): one log entry per successful write, ids and counts only
+ * (never field names or values: observations hold contact data). A single
+ * call over the p95 budget is a signal, not a violation, so it warns.
+ */
+function logWriteLatency(
+  entityId: string,
+  fieldCount: number,
+  durationMs: number
+): void {
+  const entry = {
+    op: LATENCY_OP,
+    entity_id: entityId,
+    field_count: fieldCount,
+    duration_ms: roundMs(durationMs),
+  };
+  if (durationMs > NFR1_P95_BUDGET_MS) {
+    logger.warn(`${LATENCY_OP} exceeded NFR1 budget`, {
+      ...entry,
+      budget_ms: NFR1_P95_BUDGET_MS,
+      overrun_ms: roundMs(durationMs - NFR1_P95_BUDGET_MS),
+    });
+    return;
+  }
+  logger.debug(LATENCY_OP, entry);
+}
+
 export function writeEntityWithAudit(
   txn: IDatabaseAccess,
   write: EntityAuditWrite
 ): string[] {
+  const startedAt = performance.now();
   const changed = isAuditedEntityType(write.entityType)
     ? diffProperties(write.before, write.after)
     : [];
@@ -120,5 +163,10 @@ export function writeEntityWithAudit(
       `writeEntityWithAudit: update matched no entity ${write.entityId}`
     );
   }
+  logWriteLatency(
+    write.entityId,
+    changed.length,
+    performance.now() - startedAt
+  );
   return changed;
 }

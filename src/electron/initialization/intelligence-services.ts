@@ -23,6 +23,7 @@ import { IntelligenceServiceFacade } from '../../services/kg/IntelligenceService
 import { LLMProviderRegistry } from '../../services/ai/LLMProviderRegistry';
 import type { SecureConfigService } from '../../services/kg/SecureConfigService';
 import type { ConsentService } from '../../services/kg/privacy/ConsentService';
+import type { GraphChangePort } from '../../services/kg/graphChange/GraphChangePort';
 import type { IEntityRepository } from '../../repositories/interfaces/IEntityRepository';
 import type { IVectorRepository } from '../../repositories/interfaces/IVectorRepository';
 import {
@@ -46,6 +47,8 @@ export async function initializeIntelligenceServices(
     kgSettingsService: import('../../services/kg/SettingsService').SettingsService;
     secureConfigService: SecureConfigService;
     consentService: ConsentService;
+    /** AD-28: announces gap dispositions and career-backfill writes. */
+    graphChangePort?: GraphChangePort;
   }
 ): Promise<{
   transformersService: TransformersService;
@@ -164,6 +167,7 @@ export async function initializeIntelligenceServices(
     {
       llmRegistry: llmRegistry ?? undefined,
       settingsService: dependencies.kgSettingsService,
+      graphChangePort: dependencies.graphChangePort,
     }
   );
   await kgIntelligenceService.initialize();

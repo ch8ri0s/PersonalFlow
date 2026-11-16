@@ -34,22 +34,27 @@ const onCompanySelect = (companyId: string) => { ... };
 
 ## IPC Communication Patterns
 
+`window.api` does not exist. Call the backend through a typed client from `src/renderer/src/ipc/clients` (ESLint blocks raw `window.kg.*` outside `src/renderer/src/ipc/**`); the clients transform keys at the bridge (AD-5). `ServiceResult.error` is a string — see `src/renderer/src/ipc/createIPCClient.ts`.
+
 ### Using IPC Hooks
 
 ```typescript
+import { contactClient } from '../ipc/clients';
+
 // Custom hook for IPC calls
-function useEntityCreate() {
+function useContactCreate() {
+  const { t } = useTranslation();
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const createEntity = useCallback(
-    async (type: EntityType, data: Record<string, unknown>) => {
+  const createContact = useCallback(
+    async (data: CreateContactInput) => {
       setIsLoading(true);
       setError(null);
       try {
-        const result = await window.api.invoke('entity:create', { type, data });
-        if (!result.success) {
-          setError(result.error?.message || 'Creation failed');
+        const result = await contactClient.create(data);
+        if (!result.success || !result.data) {
+          setError(result.error || t('contacts.errors.createFailed'));
           return null;
         }
         return result.data;
@@ -57,10 +62,10 @@ function useEntityCreate() {
         setIsLoading(false);
       }
     },
-    []
+    [t]
   );
 
-  return { createEntity, isLoading, error };
+  return { createContact, isLoading, error };
 }
 ```
 
@@ -68,14 +73,15 @@ function useEntityCreate() {
 
 ```typescript
 // Always handle ServiceResult pattern from backend
+const toast = useToast(); // hooks/app/useToast
 const handleSubmit = async () => {
-  const result = await window.api.invoke('workflow:create-contact', formData);
+  const result = await contactClient.create(formData);
 
   if (result.success) {
-    toast.success('Contact created');
+    toast.success(t('contacts.created'));
     onClose();
   } else {
-    toast.error(result.error?.message || 'Failed to create contact');
+    toast.error(result.error || t('contacts.errors.createFailed'));
   }
 };
 ```
@@ -86,8 +92,8 @@ const handleSubmit = async () => {
 
 ```typescript
 import { useState, useCallback } from 'react';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
+import { useTranslation } from 'react-i18next';
+import { Button, Input } from '../../ui'; // ui barrel: src/renderer/src/ui
 
 interface ContactFormProps {
   initialData?: Partial<ContactFormData>;
@@ -96,6 +102,7 @@ interface ContactFormProps {
 }
 
 export function ContactForm({ initialData, onSubmit, onCancel }: ContactFormProps) {
+  const { t } = useTranslation();
   const [formData, setFormData] = useState<ContactFormData>({
     firstName: initialData?.firstName || '',
     lastName: initialData?.lastName || '',
@@ -118,15 +125,15 @@ export function ContactForm({ initialData, onSubmit, onCancel }: ContactFormProp
       <Input
         value={formData.firstName}
         onChange={(e) => setFormData(prev => ({ ...prev, firstName: e.target.value }))}
-        placeholder="First name"
+        placeholder={t('contacts.fields.firstName')}
       />
       {/* ... */}
       <div className="flex justify-end gap-2">
         <Button variant="outline" onClick={onCancel} disabled={isSubmitting}>
-          Cancel
+          {t('common.cancel')}
         </Button>
         <Button type="submit" disabled={isSubmitting}>
-          {isSubmitting ? 'Saving...' : 'Save'}
+          {isSubmitting ? t('common.saving') : t('common.save')}
         </Button>
       </div>
     </form>
@@ -140,9 +147,10 @@ export function ContactForm({ initialData, onSubmit, onCancel }: ContactFormProp
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogHeader,
   DialogTitle,
-} from '@/components/ui/dialog';
+} from '../../ui';
 
 interface ContactModalProps {
   isOpen: boolean;
@@ -151,13 +159,17 @@ interface ContactModalProps {
 }
 
 export function ContactModal({ isOpen, onClose, contactId }: ContactModalProps) {
+  const { t } = useTranslation();
   return (
     <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="sm:max-w-[600px]">
         <DialogHeader>
           <DialogTitle>
-            {contactId ? 'Edit Contact' : 'New Contact'}
+            {contactId ? t('contacts.edit') : t('contacts.new')}
           </DialogTitle>
+          <DialogDescription className="sr-only">
+            {t('contacts.modalDescription')}
+          </DialogDescription>
         </DialogHeader>
         <ContactForm
           contactId={contactId}
@@ -183,7 +195,7 @@ const sortedContacts = useMemo(() =>
 
 // Memoize callbacks for IPC handlers
 const handleSearch = useCallback(async (query: string) => {
-  const result = await window.api.invoke('search:semantic', { query });
+  const result = await searchClient.semantic({ query });
   setResults(result.data || []);
 }, []);
 
@@ -196,24 +208,29 @@ const ContactCard = memo(function ContactCard({ contact }: ContactCardProps) {
 ### Virtual Scrolling for Large Lists
 
 ```typescript
-import { FixedSizeList } from 'react-window';
+import { useVirtualizer } from '@tanstack/react-virtual'; // react-window is not a dependency
 
 function ContactList({ contacts }: { contacts: Contact[] }) {
-  const Row = ({ index, style }: { index: number; style: React.CSSProperties }) => (
-    <div style={style}>
-      <ContactCard contact={contacts[index]} />
-    </div>
-  );
+  const parentRef = useRef<HTMLDivElement>(null);
+  const virtualizer = useVirtualizer({
+    count: contacts.length,
+    getScrollElement: () => parentRef.current,
+    estimateSize: () => 72,
+  });
 
   return (
-    <FixedSizeList
-      height={600}
-      itemCount={contacts.length}
-      itemSize={72}
-      width="100%"
-    >
-      {Row}
-    </FixedSizeList>
+    <div ref={parentRef} style={{ height: 600, overflow: 'auto' }}>
+      <div style={{ height: virtualizer.getTotalSize(), position: 'relative' }}>
+        {virtualizer.getVirtualItems().map((row) => (
+          <div
+            key={contacts[row.index].id}
+            style={{ position: 'absolute', top: 0, width: '100%', transform: `translateY(${row.start}px)` }}
+          >
+            <ContactCard contact={contacts[row.index]} />
+          </div>
+        ))}
+      </div>
+    </div>
   );
 }
 ```
@@ -221,25 +238,26 @@ function ContactList({ contacts }: { contacts: Contact[] }) {
 ### Debounced Search
 
 ```typescript
-import { useDebouncedCallback } from 'use-debounce';
+import { useDebounce } from '../hooks/ui/useDebounce'; // use-debounce is not a dependency
+import { searchClient } from '../ipc/clients';
 
 function SearchInput() {
+  const { t } = useTranslation();
   const [query, setQuery] = useState('');
+  const debouncedQuery = useDebounce(query, 300);
 
-  const debouncedSearch = useDebouncedCallback(async (searchQuery: string) => {
-    if (searchQuery.length < 2) return;
-    const result = await window.api.invoke('search:semantic', { query: searchQuery });
-    setResults(result.data || []);
-  }, 300);
+  useEffect(() => {
+    if (debouncedQuery.length < 2) return;
+    void searchClient.semantic({ query: debouncedQuery }).then((result) => {
+      setResults(result.data || []);
+    });
+  }, [debouncedQuery]);
 
   return (
     <Input
       value={query}
-      onChange={(e) => {
-        setQuery(e.target.value);
-        debouncedSearch(e.target.value);
-      }}
-      placeholder="Search contacts..."
+      onChange={(e) => setQuery(e.target.value)}
+      placeholder={t('search.contactsPlaceholder')}
     />
   );
 }
@@ -247,12 +265,12 @@ function SearchInput() {
 
 ## UI Component Library
 
-Use shadcn/ui components from `@/components/ui/`:
+Use shadcn/ui components from the `src/renderer/src/ui/` barrel (primitives under `ui/shadcn/`) — enumerate `ui/index.ts` for the current exports:
 
 - `Button`, `Input`, `Select`, `Checkbox`, `Switch`
-- `Dialog`, `Sheet`, `Popover`, `Tooltip`
+- `Dialog`, `Popover`, `Tooltip`
 - `Table`, `Card`, `Badge`, `Avatar`
-- `Toast` (via sonner), `Form` (with react-hook-form)
+- Toasts via `useToast()` (`hooks/app/useToast`, built on react-hot-toast), `Form` (`ui/Form.tsx`)
 
 ## File Structure
 
@@ -262,9 +280,9 @@ src/renderer/src/
 │   ├── ContactModal/
 │   ├── CompanyDetail/
 │   └── DuplicateManagement/
-├── hooks/               # Custom hooks
-│   ├── useContact.ts
+├── hooks/               # Custom hooks (enumerate; e.g. app/, ui/, domain/)
 │   └── useDuplicateDetection.ts
+├── ipc/                 # Typed IPC clients (clients.ts)
 ├── pages/               # Route pages
 ├── stores/              # Zustand stores
 └── ui/                  # shadcn/ui components

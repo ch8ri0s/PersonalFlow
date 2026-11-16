@@ -282,6 +282,7 @@ export class GmailPlugin
       suggestionRepository: ctx.suggestionRepository,
       activityRegistryService: ctx.activityRegistryService,
       db: ctx.db,
+      graphChangePort: ctx.graphChangePort,
       secureStorage: ctx.secureStorage,
       consentGate: this._consentGate,
     };

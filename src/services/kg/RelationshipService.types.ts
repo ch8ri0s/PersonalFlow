@@ -27,6 +27,8 @@ export type RelationType =
   | 'invited_to'
   // Inferred connections (promoted from co-attendance / shared signals)
   | 'met_at'
+  // Task relationships (M9): Task -> Contact | Company. Hidden from graph views.
+  | 'task_for'
   // Tag relationships
   | 'tagged_with'
   | 'categorized_as'

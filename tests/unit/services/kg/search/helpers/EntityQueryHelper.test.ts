@@ -39,7 +39,7 @@ const MINIMAL_SCHEMA = `
   );
 `;
 
-// Mirrors DuplicateSearchService.rowToEntity (the bound callback the service
+// Mirrors RowTransformers.rowToEntity (the callback DuplicateSearchService
 // passes in). Kept local so the helper test does not depend on service internals.
 function rowToEntity(row: any): Entity {
   return {

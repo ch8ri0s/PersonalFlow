@@ -8,7 +8,7 @@
  * Phase 2.2a split — extracted from companyHandlers.ts.
  */
 import { BrowserWindow } from 'electron';
-import { IPCHandlerFactory } from '../../ipcHandlerFactory';
+import { IPCHandlerFactory, allServices } from '../../ipcHandlerFactory';
 import type { CompanyHandlerServices } from '../company-services.types';
 import { schemas } from '../../../validation/schemas';
 import { logger } from '../../../../utils/logger';
@@ -84,19 +84,20 @@ export function registerCompanyEnrichmentHandlers(
     schema: schemas.company.bulkEnrichment,
     rateLimit: { maxRequests: 5, windowMs: 60000 },
 
+    requires: {
+      service: () =>
+        allServices({
+          kgEntityService: services.kgEntityService,
+          kgIntelligenceService: services.kgIntelligenceService,
+        }),
+      error: 'Required services not available',
+    },
+
     handler: async (params: any) => {
       logger.info('Starting bulk company enrichment', {
         company_ids: params.company_ids?.length || 0,
         selected_company_ids: params.selected_company_ids?.length || 0,
       });
-
-      if (!services.kgEntityService || !services.kgIntelligenceService) {
-        return {
-          success: false,
-          error: 'Required services not available',
-          code: 'SERVICE_UNAVAILABLE' as const,
-        };
-      }
 
       const companyIds =
         params.company_ids || params.selected_company_ids || [];

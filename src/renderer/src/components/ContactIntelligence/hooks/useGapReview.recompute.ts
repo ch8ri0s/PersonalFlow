@@ -13,6 +13,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { RefObject } from 'react';
 import { dataService, type Change } from '../../../services/UnifiedDataService';
+import { changedIds } from '../../../services/unifiedData/changeTouches';
 import type {
   GapDispositionAction,
   GapReviewItemView,
@@ -173,9 +174,11 @@ export function useGapRecompute({
     return dataService.subscribe('contact', (changes: Change[]) => {
       const listed = new Set(itemsRef.current.map((i) => i.entityId));
       for (const change of changes) {
-        if (!listed.has(change.entityId)) continue;
-        // A deleted contact just leaves; it did not have its gaps fixed.
-        enqueue(change.entityId, undefined, change.operation === 'deleted');
+        for (const id of changedIds(change)) {
+          if (!listed.has(id)) continue;
+          // A deleted contact just leaves; it did not have its gaps fixed.
+          enqueue(id, undefined, change.operation === 'deleted');
+        }
       }
     });
   }, [enqueue, itemsRef]);

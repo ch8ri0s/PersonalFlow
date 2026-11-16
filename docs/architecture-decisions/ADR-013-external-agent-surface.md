@@ -1,7 +1,7 @@
 # ADR-013: External Agent Surface — Naming the Outbound Boundary
 
-**Status:** Proposed. The 2026-10-03 amendment below moves this to Accepted once it is signed off before PRD Cut 1 merges (PRD FR-34).
-**Date:** 2026-05-19 (amended 2026-07-17, 2026-10-03)
+**Status:** Accepted (2026-10-27, Olivier). Amendments 2026-10-03 and 2026-10-04 accepted; see `_bmad-output/planning-artifacts/reviews/adr-013-signoff-brief-2026-10-27.md`.
+**Date:** 2026-05-19 (amended 2026-07-17, 2026-10-03, 2026-10-04; 2026-10-27 note narrowing `direct` in Amendment 2026-10-03 §3)
 **Deciders:** Architecture Team
 **Related:** ADR-006 (Data Connector Architecture), ADR-007 (Host-Governed Connector Runtime), ADR-008 (Architecture Governance), ADR-011 (Plugin and Data Connector Layered Extension Model), ADR-012 (Vector Index as Internal Projection)
 **Companion docs:** `docs/00-vision/2026-05-19-mcp-exposed-kg-discovery.md`, `docs/05-implementation/2026-05-19-mcp-exposed-kg-implementation-plan.md`, `docs/05-implementation/2026-05-19-mcp-exposed-kg-security-spec.md`, `docs/05-implementation/2026-05-19-mcp-exposed-kg-architecture-spec.md`
@@ -166,7 +166,7 @@ Decisions recorded:
 
 ## Amendment (2026-10-03): the running app serves agents; proposal-first writes; per-host consent
 
-**Status of this amendment:** drafted 2026-10-03, pending Olivier's sign-off. It is binding for PRD Cut 1 design work now and is accepted before Cut 1 merges (PRD FR-34). On acceptance, the header Status moves to Accepted.
+**Status of this amendment:** drafted 2026-10-03; accepted by Olivier on 2026-10-27 (PRD FR-34), with the 2026-10-27 narrowing note in §3. The header Status is Accepted.
 
 **Relation to the 2026-10-04 amendment below:** the interim fix (PR #905: `merge-contacts` unregistered, read-only MCP when not the writer) landed after this amendment was drafted. It is the stopgap this amendment's transport and write model replace; both stay in force until Cut 1 ships.
 
@@ -195,7 +195,7 @@ The surface has **one host-facing port: MCP over stdio**.
 
 - **The proxy.** MCP terminates in a thin proxy. It serves MCP `2025-11-25` and `2026-07-28` (the current revision, which negotiates the protocol version per request).
 - **The app-side ingress.** The proxy reaches the running app (the Ledger Process, Electron main) through one ingress:
-  - on macOS and Linux, a Unix domain socket with mode `0600`;
+  - on macOS and Linux, a Unix domain socket with mode `0600` (its `0700` parent directory and the short `os.tmpdir()` fallback when the path would exceed `sun_path` are specified in Story 70.1);
   - on Windows, a named pipe. Its name includes the user SID plus a random part, and it is first-instance only with a current-user DACL.
 - **The wire.** The ingress speaks a small versioned internal JSON-RPC (`hello`, `catalog`, `call`, `status`, and a ledger-to-proxy `notify`). It is neither MCP nor the `kg:*` IPC namespace. §Consequences "No new IPC channel" still holds for preload IPC.
 - **Where the work runs.** Tool dispatch, consent, validation and audit run **in-process in Electron main**. The boundary property becomes: "out-of-process from the host; served by the Ledger Process, which is assumed running".
@@ -255,6 +255,8 @@ The Sensitive flag is a new satellite table, written only through renderer IPC.
 | `merge` | `off` / `propose` | `propose-merge` only, with its own per-host grant line, default off. Never direct. |
 | `dismiss-proposal` | — | |
 
+_Narrowed 2026-10-27 (Olivier):_ `direct` applies only to `add-note` and `record-interaction` on an existing contact. Every other write stays `propose` under any grant. See spine AD-23 and `_bmad-output/planning-artifacts/reviews/sprint-change-proposal-2026-10-27-mcp-first.md` (D2).
+
 "Propose" is a write sub-class:
 - it mutates only the review queues;
 - its reversibility is dismissal;
@@ -264,7 +266,7 @@ The Sensitive flag is a new satellite table, written only through renderer IPC.
 **New tools:**
 - `propose-contact`;
 - `propose-batch`, up to 500 items, with a per-session pending cap;
-- `add-interaction`, a write;
+- `add-interaction`, a write (registered under the shipped name `record-interaction`; spine AD-23 erratum, Olivier 2026-10-05);
 - `emit-envelope`;
 - `propose-merge`;
 - `dismiss-proposal`, which dismisses by id and reports the Inbox count. **Accepting proposals stays in the Review Console** (PRD FR-30 narrowed by Olivier on 2026-10-03, to close the propose-then-accept escalation);
@@ -302,7 +304,7 @@ All three choices of 2026-07-17 are reversed (PRD Q11, resolved by Olivier on 20
 | Asymmetric propagation: a grant needs an MCP server restart; read tools are gated at registration only | Grants and revokes apply on the **next call**, with no restart. The gate is evaluated per call from an in-memory cache. Current hosts ignore `notifications/tools/list_changed`, so `tools/list` lists the full catalog of the artefact's declared profile, and a tool that is off is refused at call time with `TOOL_OFF`. |
 | `merge-contacts` classified write, with the undo window as its reversibility | Merge is **not an ordinary write**, and has its own gate: a separate per-host grant line, with agents only able to `propose-merge`. No grant makes it direct, and it executes only in the Review Console. |
 
-**Gate chain:** `mcp_enabled` (still the outermost switch, still default-off), then the host grant, then the tool mode, then the declared profile, then the response filter.
+**Gate chain:** `mcp_enabled` (still the outermost switch, still default-off), then the host grant, then the tool mode, then the declared profile (spine AD-25). The response filter is not part of the gate: it runs after the tool, in the dispatcher order of §2 (spine AD-22).
 
 **Related consent rules:**
 - **Defaults.** Delete has no host surface. Write defaults to `propose` (this closes the 2026-07-17 "write default stays ON").
@@ -318,7 +320,7 @@ All three choices of 2026-07-17 are reversed (PRD Q11, resolved by Olivier on 20
 ### 5. Layer separation (§6 table and Alternatives stay valid)
 
 The Agent Sensor is an **in-bound plugin** registered with `PluginRegistry`. It implements `IEmailHeaderEmittingPlugin` and `IScanCapablePlugin`.
-- `emit-envelope` and `add-interaction` call into it through a pack service.
+- `emit-envelope` and `add-interaction` (registered as `record-interaction`, spine AD-23 erratum) call into it through a pack service.
 - Every write it causes is an agent proposal, with a `source_ref` minted by the ledger.
 - The External Agent Surface implements no plugin contract. "Promote the MCP server to a Plugin" remains rejected.
 
@@ -348,7 +350,7 @@ The revision overrides three of the spec's own recommendations:
 
 It also records host identity over stdio as an accepted limit, and adds a top-five threat list. The list covers at least:
 - host impersonation;
-- token replay;
+- key replay (the per-launch key and HMAC `hello` of §1 replace the token file);
 - prompt injection through host-read content (including stored injection across hosts);
 - exfiltration through host conversation logs;
 - Windows pipe squatting.

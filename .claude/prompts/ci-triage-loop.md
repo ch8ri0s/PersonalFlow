@@ -92,8 +92,6 @@ Work these in order:
   before trusting the red. Do not chase a ghost.
 - Run the **exact CI command** (e.g. `npm run test:e2e:ci`,
   `npx vitest run --project <p>`), not a convenient subset.
-- After any e2e run, reset native modules before node tests
-  (`node scripts/native-cache-manager.cjs ensure node`).
 - For "module X loaded unexpectedly / collides" bugs, trace import origin with an
   ESM `resolve` hook (log `context.parentURL` when the specifier matches), not
   grep alone — the static graph rarely tells the whole story.

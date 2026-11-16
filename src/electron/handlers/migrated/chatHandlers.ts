@@ -18,11 +18,9 @@ import {
   createTagRelations,
   stageExtractionContacts,
   resolveStagedLinkItem,
-  approveSuggestionWithBroadcast,
   resolveBatchEventNote,
   buildBatchConfirmResponse,
 } from './chatHandlerHelpers';
-import { broadcastKgChange } from '../utils/kgChangeBroadcast';
 
 // Several handlers below access a 3rd `context` argument that the factory
 // passes as `requestContext` at runtime (ipcHandlerFactory.ts: handler(params, event, requestContext)).
@@ -154,14 +152,9 @@ export function registerChatHandlers(
       const userId = context.userId || 'local-user';
 
       if (params.action === 'confirm') {
-        // Guardrail: entity mutations must broadcast kg:change so the
-        // contact list / graph refresh after a chat-created contact —
-        // the helper approves AND broadcasts.
-        return approveSuggestionWithBroadcast(
-          svc,
-          params.suggestion_id,
-          userId
-        );
+        // The approval's entity writes and the suggestion status change
+        // announce themselves (facades + suggestion repository, AD-28).
+        return svc.approveSuggestion(params.suggestion_id, userId);
       }
       return svc.dismissSuggestion(params.suggestion_id, userId);
     }) as ContextualHandler,
@@ -347,31 +340,14 @@ export function registerChatHandlers(
       // #13: forward user_id so the composite owner key lookup
       // inside applyEnrichment enforces session + user + target
       // ownership on apply.
-      const applied = await svc.applyEnrichment(
+      // Enrichment writes through the entity / relationship facades, which
+      // announce the updated contact and any created entity (AD-28).
+      return svc.applyEnrichment(
         params.enrichment_id,
         params.target_entity_id,
         params.session_id,
         { user_id: userId }
       );
-      // Guardrail (Epic 38 close-out): enrichment mutates the target
-      // contact (field updates / relations) and may create Company
-      // entities — broadcast kg:change so list/detail/graph views
-      // refresh. Previously nothing was emitted and views stayed stale.
-      if (applied.success) {
-        broadcastKgChange({
-          entityType: 'contact',
-          operation: 'updated',
-          entityId: params.target_entity_id,
-        });
-        for (const created of applied.created_entities ?? []) {
-          broadcastKgChange({
-            entityType: 'company',
-            operation: 'created',
-            entityId: created.entity_id,
-          });
-        }
-      }
-      return applied;
     }) as ContextualHandler,
   });
 

@@ -23,7 +23,8 @@ import {
   vi,
 } from 'vitest';
 import { connect, type Socket } from 'net';
-import { existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync, statSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import {
@@ -42,6 +43,16 @@ vi.unmock('fs');
 vi.mock('../../../../src/utils/logger', () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
 }));
+
+/** Binds `path` in a child process that exits without closing it. */
+function leaveStaleSocket(path: string): void {
+  const result = spawnSync(process.execPath, [
+    '-e',
+    "require('net').createServer().listen(process.argv[1], () => process.exit(0))",
+    path,
+  ]);
+  expect(result.status).toBe(0);
+}
 
 interface JsonRpcResponse {
   jsonrpc: string;
@@ -116,6 +127,27 @@ class BrokerClient {
     return this.receive();
   }
 
+  /** Half-closes: the server sees end-of-stream but can still answer. */
+  end(): void {
+    this.socket.end();
+  }
+
+  waitClosed(timeoutMs = 3000): Promise<void> {
+    if (this.socket.destroyed || this.socket.readableEnded) {
+      return Promise.resolve();
+    }
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(
+        () => reject(new Error('connection stayed open')),
+        timeoutMs
+      );
+      this.socket.once('close', () => {
+        clearTimeout(timer);
+        resolve();
+      });
+    });
+  }
+
   close(): void {
     this.socket.destroy();
   }
@@ -186,26 +218,43 @@ describe('ExtensionIntentSocketServer', () => {
   });
 
   it('start() clears a stale socket left by a crashed run', async () => {
-    // The socket file is still on disk from the run above.
-    const restarted = new ExtensionIntentSocketServer({
-      socketPath,
-      services: {} as never,
-      execute: execute as any,
-    });
     await server.stop();
-    // Simulate the crash case: file present, nothing listening.
-    const first = new ExtensionIntentSocketServer({
+    // A real crash: a process binds the path and exits without closing, so
+    // the socket file survives and connect() answers ECONNREFUSED.
+    leaveStaleSocket(socketPath);
+    expect(existsSync(socketPath)).toBe(true);
+
+    const restarted = new ExtensionIntentSocketServer({
       socketPath,
       services: {} as never,
       execute,
     });
-    await first.start();
-    // Leak it: no stop(), so the file survives.
-    (first as unknown as { server: null }).server = null;
-
     expect(await restarted.start()).toBe(true);
     await restarted.stop();
-    await first.stop();
+  });
+
+  it('start() never unlinks a socket a live process still listens on', async () => {
+    // Probe-then-unlink (Story 70.1): connect() succeeds, so the socket
+    // belongs to someone and must be left alone.
+    const second = new ExtensionIntentSocketServer({
+      socketPath,
+      services: {} as never,
+      execute,
+    });
+
+    expect(await second.start()).toBe(false);
+    expect(existsSync(socketPath)).toBe(true);
+    const client = await BrokerClient.connect(socketPath);
+    expect((await client.request({ intent_type: 'ping' })).result).toEqual({
+      success: true,
+      contact_id: 'c-1',
+      is_new: true,
+    });
+    client.close();
+  });
+
+  it('tightens the socket to owner-only after listen', () => {
+    expect(statSync(socketPath).mode & 0o777).toBe(0o600);
   });
 
   it('executes an intent and returns a JSON-RPC result with a matching id', async () => {
@@ -338,6 +387,38 @@ describe('ExtensionIntentSocketServer', () => {
       expect((await client.receive()).id).toBe(expected);
     }
     client.close();
+  });
+
+  it('answers a final unterminated frame when the broker ends its side', async () => {
+    const client = await BrokerClient.connect(socketPath);
+    client.sendRaw(
+      JSON.stringify({
+        jsonrpc: '2.0',
+        method: 'kg:extension-intent',
+        params: { intent_type: 'ping' },
+        id: 'last',
+      })
+    );
+    client.end();
+
+    const response = await client.receive();
+    expect(response.id).toBe('last');
+    expect(response.result).toMatchObject({ success: true });
+    await client.waitClosed();
+  });
+
+  it('answers a frame over 1 MiB with -32600 and closes the connection', async () => {
+    const client = await BrokerClient.connect(socketPath);
+    client.sendRaw('x'.repeat(1024 * 1024 + 10));
+
+    const response = await client.receive();
+    expect(response.error).toEqual({
+      code: JSON_RPC_ERRORS.INVALID_REQUEST,
+      message: 'Request frame too large',
+    });
+    expect(response.id).toBeNull();
+    await client.waitClosed();
+    expect(execute).not.toHaveBeenCalled();
   });
 
   it('reassembles a frame split across writes', async () => {

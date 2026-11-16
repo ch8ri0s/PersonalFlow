@@ -5,6 +5,10 @@
  */
 
 import type { NetworkTraversalOptions } from '../../RelationshipService.types';
+import {
+  visibleEntityTypeSql,
+  visibleRelationTypeSql,
+} from '../../../../types/kg/hiddenKinds';
 
 export interface EntityNetworkQuery {
   query: string;
@@ -83,6 +87,8 @@ function buildBasePart(): string {
           n.depth < ?
           AND r.is_current = 1
           AND e.is_current = 1
+          AND ${visibleRelationTypeSql('r.relation_type')}
+          AND ${visibleEntityTypeSql('e.type')}
           -- Cycle detection: prevent revisiting nodes in the current path
           AND NOT EXISTS (
             SELECT 1 FROM json_each(n.path)

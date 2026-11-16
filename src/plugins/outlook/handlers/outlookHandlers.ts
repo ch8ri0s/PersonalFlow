@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: LicenseRef-PersonalFLOW-Commercial
 /**
  * Outlook IPC handlers — Story 54.1 (connect / status / disconnect) and
- * Story 54.2 (`outlook:sync` — manual "Sync now" — and `outlook:getSyncStatus`).
+ * Story 54.2 (`outlook:sync` — manual "Sync now" — and `outlook:getSyncStatus`)
+ * and Story 54.3 (`outlook:getSyncHealth` — the read-only health readout).
  *
  * Registered through `ctx.ipcFactory` (Zod schema + rate limit per channel).
  * Payloads are snake_case. There is deliberately no `outlook:completeOAuth`:
@@ -22,6 +23,7 @@ import type {
   OutlookSyncRunner,
   OutlookSyncStatusData,
 } from '../sync/OutlookSyncRunner';
+import type { OutlookSyncHealthData } from '../sync/outlookSyncHealth';
 
 /** The slice of the OAuth service the handlers drive. */
 export type OutlookHandlerOAuth = Pick<
@@ -38,7 +40,7 @@ export type OutlookHandlerOAuth = Pick<
 /** The slice of the sync runner the handlers drive. */
 export type OutlookHandlerSync = Pick<
   OutlookSyncRunner,
-  'runNow' | 'getStatus'
+  'runNow' | 'getStatus' | 'getHealth'
 >;
 
 export interface OutlookHandlerServices {
@@ -230,6 +232,21 @@ function registerAll(
     },
   });
   registered.push('outlook:getSyncStatus');
+
+  // Story 54.3 — read-only sync health (null data when not connected).
+  factory.register({
+    channel: 'outlook:getSyncHealth',
+    schema: emptyPayloadSchema,
+    rateLimit: { maxRequests: 60, windowMs: 60000 }, // 60 per minute
+    handler: (): Promise<ServiceResult<OutlookSyncHealthData | null>> => {
+      const runner = services.outlookSyncRunner;
+      if (!runner) {
+        return Promise.resolve({ success: false, error: SYNC_UNAVAILABLE });
+      }
+      return runner.getHealth();
+    },
+  });
+  registered.push('outlook:getSyncHealth');
 }
 
 /**

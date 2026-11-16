@@ -13,6 +13,7 @@ import {
   expectRegisteredChannels,
 } from './helpers/handlerTestKit';
 import { broadcastKgChange } from '../../../src/electron/handlers/utils/kgChangeBroadcast';
+import { bindServiceRequirement } from '../../../src/electron/handlers/serviceRequirement';
 
 // Replace the real broadcast (which needs a live BrowserWindow) with a spy so
 // we can assert mutation handlers emit the correct kg:change payload — the
@@ -193,7 +194,7 @@ describe('Entity IPC Handlers', () => {
   });
 
   describe('kg:entity:markVerified Handler (Story 55.1)', () => {
-    it('stamps last_verified_at and broadcasts kg:change on success', async () => {
+    it('stamps last_verified_at and leaves kg:change to the service (Story 80.2)', async () => {
       mockServices.kgEntityService!.markVerified = vi.fn().mockResolvedValue({
         success: true,
         data: { lastVerifiedAt: '2026-07-12T00:00:00.000Z' },
@@ -207,11 +208,9 @@ describe('Entity IPC Handlers', () => {
       expect(mockServices.kgEntityService!.markVerified).toHaveBeenCalledWith(
         'entity-123'
       );
-      expect(broadcastKgChange).toHaveBeenCalledWith({
-        entityType: 'Contact',
-        operation: 'updated',
-        entityId: 'entity-123',
-      });
+      // EntityServiceFacade.markVerified announces the change with the real
+      // entity type (EntityServiceFacade.graphChange.test.ts).
+      expect(broadcastKgChange).not.toHaveBeenCalled();
     });
 
     it('does NOT broadcast when the entity is missing', async () => {
@@ -343,7 +342,10 @@ describe('Entity IPC Handlers', () => {
       const handlers = new Map<string, any>();
       const obsFactory = {
         register: vi.fn().mockImplementation((cfg: any) => {
-          handlers.set(cfg.channel, cfg);
+          handlers.set(cfg.channel, {
+            ...cfg,
+            handler: bindServiceRequirement(cfg),
+          });
         }),
       } as any;
       registerEntityHandlers(obsFactory, {
@@ -451,7 +453,10 @@ describe('Entity IPC Handlers', () => {
       const handlers = new Map<string, any>();
       const srFactory = {
         register: vi.fn().mockImplementation((cfg: any) => {
-          handlers.set(cfg.channel, cfg);
+          handlers.set(cfg.channel, {
+            ...cfg,
+            handler: bindServiceRequirement(cfg),
+          });
         }),
       } as any;
       registerEntityHandlers(srFactory, {
@@ -610,7 +615,10 @@ describe('Entity IPC Handlers', () => {
       const handlers = new Map<string, any>();
       const provFactory = {
         register: vi.fn().mockImplementation((cfg: any) => {
-          handlers.set(cfg.channel, cfg);
+          handlers.set(cfg.channel, {
+            ...cfg,
+            handler: bindServiceRequirement(cfg),
+          });
         }),
       } as any;
       registerEntityHandlers(provFactory, {
@@ -706,7 +714,10 @@ describe('Entity IPC Handlers', () => {
       const handlers = new Map<string, any>();
       const srFactory = {
         register: vi.fn().mockImplementation((cfg: any) => {
-          handlers.set(cfg.channel, cfg);
+          handlers.set(cfg.channel, {
+            ...cfg,
+            handler: bindServiceRequirement(cfg),
+          });
         }),
       } as any;
       // Only contactSourceRecordRepository wired — no
@@ -997,30 +1008,51 @@ describe('Entity IPC Handlers', () => {
     });
   });
 
-  describe('kg:change broadcast on mutations', () => {
+  // Story 80.2 (AD-28): the entity service announces its own committed
+  // writes through the GraphChangePort, so these handlers only delegate.
+  // The emission itself is proven in EntityServiceFacade.graphChange.test.ts
+  // and, end to end without a handler, in
+  // tests/integration/graph-change-entity-writes.test.ts.
+  describe('kg:change is owned by the entity service (Story 80.2)', () => {
     const broadcastMock = vi.mocked(broadcastKgChange);
 
     beforeEach(() => {
       broadcastMock.mockClear();
     });
 
-    it('emits a created event after a successful create', async () => {
-      mockServices.kgEntityService!.createEntity = vi.fn().mockResolvedValue({
+    it('does not broadcast after a successful create', async () => {
+      const serviceResult = {
         success: true,
         data: { id: 'entity-123', type: 'Contact' },
-      });
+      };
+      mockServices.kgEntityService!.createEntity = vi
+        .fn()
+        .mockResolvedValue(serviceResult);
 
-      await registeredHandlers.get('kg:entity:create').handler({
+      const result = await registeredHandlers.get('kg:entity:create').handler({
         type: 'Contact',
         data: { first_name: 'John' },
       });
 
-      expect(broadcastMock).toHaveBeenCalledTimes(1);
-      expect(broadcastMock).toHaveBeenCalledWith({
-        entityType: 'Contact',
-        operation: 'created',
-        entityId: 'entity-123',
-      });
+      expect(result).toEqual(serviceResult);
+      expect(broadcastMock).not.toHaveBeenCalled();
+    });
+
+    it('does not broadcast after a successful update', async () => {
+      const entity = { id: 'entity-123', type: 'Contact', properties: {} };
+      mockServices.kgEntityService!.getEntity = vi
+        .fn()
+        .mockResolvedValue({ success: true, data: entity });
+      mockServices.kgEntityService!.updateEntity = vi
+        .fn()
+        .mockResolvedValue({ success: true, data: entity });
+
+      const result = await registeredHandlers
+        .get('kg:entity:update')
+        .handler({ id: 'entity-123', data: { properties: { a: 1 } } });
+
+      expect(result.success).toBe(true);
+      expect(broadcastMock).not.toHaveBeenCalled();
     });
 
     it('does NOT broadcast when the create fails', async () => {
@@ -1037,25 +1069,20 @@ describe('Entity IPC Handlers', () => {
       expect(broadcastMock).not.toHaveBeenCalled();
     });
 
-    it('emits a deleted event with the type resolved before deletion', async () => {
-      mockServices.kgEntityService!.getEntity = vi.fn().mockResolvedValue({
-        success: true,
-        data: { id: 'entity-123', type: 'Contact' },
-      });
+    it('delegates delete without a type pre-read and does not broadcast', async () => {
+      mockServices.kgEntityService!.getEntity = vi.fn();
       mockServices.kgEntityService!.deleteEntity = vi
         .fn()
         .mockResolvedValue({ success: true });
 
-      await registeredHandlers
+      const result = await registeredHandlers
         .get('kg:entity:delete')
         .handler({ id: 'entity-123' });
 
-      expect(broadcastMock).toHaveBeenCalledTimes(1);
-      expect(broadcastMock).toHaveBeenCalledWith({
-        entityType: 'Contact',
-        operation: 'deleted',
-        entityId: 'entity-123',
-      });
+      expect(result).toEqual({ success: true });
+      // The service reads the type before the soft-delete now.
+      expect(mockServices.kgEntityService!.getEntity).not.toHaveBeenCalled();
+      expect(broadcastMock).not.toHaveBeenCalled();
     });
 
     it('does NOT broadcast when the delete fails', async () => {

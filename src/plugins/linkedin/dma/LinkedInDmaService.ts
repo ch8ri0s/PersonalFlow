@@ -61,7 +61,6 @@ import {
   LinkedInDmaLifecycleEventRepository,
   type LinkedInDmaLifecycleEvent,
 } from '../../../repositories/LinkedInDmaLifecycleEventRepository';
-import { AISuggestionRepositoryFacade } from '../../../repositories/aiSuggestion/AISuggestionRepositoryFacade';
 import { LinkedInDmaSnapshotClient } from './LinkedInDmaSnapshotClient';
 import {
   LinkedInDmaSnapshotIngest,
@@ -479,11 +478,11 @@ export class LinkedInDmaService {
         searchService: this.ctx.searchService,
         // Story 59.3: after a complete snapshot seals, diff it against each
         // connection's last complete-snapshot observation and emit
-        // job-change review events. Relative-import precedent (this file,
-        // above): plugins may construct a repository over `ctx.db` via a
-        // relative import; they may not import repositories directly.
+        // job-change review events. Story 80.3 (AD-28): queue them through
+        // the host's suggestion repository so each suggestion announces
+        // itself (a repository built here would hold no graph-change port).
         jobChangeEmitter: new LinkedInDmaJobChangeEmitter({
-          suggestionRepo: new AISuggestionRepositoryFacade(this.ctx.db),
+          suggestionRepo: this.ctx.suggestionRepository,
         }),
       });
 

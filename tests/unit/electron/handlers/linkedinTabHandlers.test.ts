@@ -25,7 +25,10 @@ import {
   type LinkedInTabHandlerServices,
 } from '../../../../src/electron/handlers/migrated/linkedinTabHandlers';
 import type { IPCHandlerFactory } from '../../../../src/electron/handlers/ipcHandlerFactory';
+import { schemas } from '../../../../src/electron/validation/schemas';
+import { logger } from '../../../../src/utils/logger';
 import type { LinkedInTabBrowserService } from '../../../../src/electron/services/linkedinTabBrowserService';
+import { LINKEDIN_TAB_KEY_FORWARDED_EVENT } from '../../../../src/shared/linkedinTabKeyForwarding';
 
 interface RegisteredHandler {
   channel: string;
@@ -65,6 +68,7 @@ function makeService(opts?: {
       .fn()
       .mockReturnValue(opts?.currentUrl ?? 'https://www.linkedin.com/feed/'),
     setBounds: vi.fn(),
+    focus: vi.fn(),
     on: vi.fn(),
     off: vi.fn(),
   } as unknown as LinkedInTabBrowserService;
@@ -395,5 +399,107 @@ describe('registerLinkedInTabHandlers — enrich (P3)', () => {
     const result = await handler.handler({ contactId: 'c-1' });
     expect(result.success).toBe(false);
     expect(result.error).toBe('LINKEDIN_TAB_ENRICH_FAILED');
+  });
+});
+
+describe('registerLinkedInTabHandlers — keyboard focus (Story 87.12)', () => {
+  const services = {
+    kgEntityService: null,
+    contactHydrationService: null,
+    kgEntityWriteService: null,
+    kgRelationshipService: null,
+    observationRepository: null,
+    transactionManager: null,
+    kgIntelligenceService: null,
+  } as unknown as LinkedInTabHandlerServices;
+
+  function register(service = makeService(), win = makeMainWindow()) {
+    const { factory, handlers } = makeFactory();
+    registerLinkedInTabHandlers(factory, service, win, services);
+    return { handlers, service, win };
+  }
+
+  it('kg:linkedin-tab:focus focuses the view and returns success', async () => {
+    const { handlers, service } = register();
+    const focus = handlers.get('kg:linkedin-tab:focus');
+    expect(focus?.rateLimit).toEqual({ maxRequests: 60, windowMs: 60_000 });
+    const result = await focus!.handler({});
+    expect(result).toEqual({ success: true, data: null });
+    expect(service.focus).toHaveBeenCalledTimes(1);
+  });
+
+  it('kg:linkedin-tab:focus returns NOT_ATTACHED when no view is attached', async () => {
+    const service = makeService();
+    (service.focus as ReturnType<typeof vi.fn>).mockImplementation(() => {
+      throw new Error('NOT_ATTACHED');
+    });
+    const { handlers } = register(service);
+    const result = await handlers.get('kg:linkedin-tab:focus')!.handler({});
+    expect(result).toEqual({ success: false, error: 'NOT_ATTACHED' });
+  });
+
+  it.each([new Error('boom'), new Error(''), 'not-an-error'])(
+    'kg:linkedin-tab:focus maps an unexpected failure (%o) to LINKEDIN_TAB_FOCUS_FAILED',
+    async (thrown) => {
+      const service = makeService();
+      (service.focus as ReturnType<typeof vi.fn>).mockImplementation(() => {
+        throw thrown;
+      });
+      const { handlers } = register(service);
+      const result = await handlers.get('kg:linkedin-tab:focus')!.handler({});
+      expect(result).toEqual({
+        success: false,
+        error: 'LINKEDIN_TAB_FOCUS_FAILED',
+      });
+      expect(logger.error).toHaveBeenCalledWith(
+        'kg:linkedin-tab:focus failed',
+        thrown
+      );
+    }
+  );
+
+  it('kg:linkedin-tab:focus has a strict empty schema', () => {
+    expect(schemas.linkedInTab.focus.safeParse({}).success).toBe(true);
+    expect(schemas.linkedInTab.focus.safeParse({ extra: 1 }).success).toBe(
+      false
+    );
+  });
+
+  function keyForwardedListener(service: LinkedInTabBrowserService) {
+    const call = (service.on as ReturnType<typeof vi.fn>).mock.calls.find(
+      ([event]) => event === 'key-forwarded'
+    );
+    if (!call) throw new Error('key-forwarded listener not registered');
+    return call[1] as (payload: { key: string }) => void;
+  }
+
+  it('forwards key-forwarded to the renderer as linkedin-tab:key-forwarded', () => {
+    const { service, win } = register();
+    keyForwardedListener(service)({ key: 'cmd-k' });
+    expect(win.webContents.send).toHaveBeenCalledWith(
+      LINKEDIN_TAB_KEY_FORWARDED_EVENT,
+      { key: 'cmd-k' }
+    );
+  });
+
+  it('does not send to a destroyed window', () => {
+    const win = makeMainWindow();
+    (win.isDestroyed as ReturnType<typeof vi.fn>).mockReturnValue(true);
+    const { service } = register(makeService(), win);
+    keyForwardedListener(service)({ key: 'escape' });
+    expect(win.webContents.send).not.toHaveBeenCalled();
+  });
+
+  it('swallows a send failure', () => {
+    const win = makeMainWindow();
+    (win.webContents.send as ReturnType<typeof vi.fn>).mockImplementation(
+      () => {
+        throw new Error('gone');
+      }
+    );
+    const { service } = register(makeService(), win);
+    expect(() =>
+      keyForwardedListener(service)({ key: 'escape' })
+    ).not.toThrow();
   });
 });

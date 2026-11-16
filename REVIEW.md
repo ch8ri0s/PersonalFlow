@@ -12,7 +12,7 @@ The project-specific review checklist. Used by the `/code-review` command, human
 
 ## 2. Knowledge Graph correctness
 
-- [ ] Every mutation path that bypasses `dataService.query` (merge, undo, importers, plugins) broadcasts `kg:change` via `broadcastKgChange()` with **lowercase** `entityType` (manual — stale live views otherwise)
+- [ ] Every mutation path that bypasses `dataService.query` (merge, undo, importers, plugins) emits `{ entity_type, operation, entity_ids }` through the injected `GraphChangePort` (AD-28; plugins via `PluginContext.graphChangePort`) — never a direct `broadcastKgChange()` / `sendToRenderer('kg:change')` (CI: `check:graph-change-ratchet`; manual — stale live views otherwise)
 - [ ] Soft delete only: `is_current` + `valid_to`; never hard-delete entities/relations (manual)
 - [ ] `ServiceResult.data` guarded with `|| !data` — it is not a discriminated union (manual)
 - [ ] No hardcoded entity-type strings; use constants/types (manual)

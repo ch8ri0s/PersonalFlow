@@ -22,8 +22,8 @@ import {
   calculateSimilarity,
   createSearchTextFromProperties,
   identifyMatchingFields,
-  rowToEntity,
 } from './duplicateSearch/scoring';
+import { RowTransformers } from './helpers/RowTransformers';
 
 export type {
   DuplicateSearchOptions,
@@ -47,12 +47,12 @@ import type {
  * Exit condition: all callers migrated.
  */
 export class DuplicateSearchService extends BaseService {
-  private transformersService?: TransformersService;
-  private vectorRepository?: IVectorRepository;
-  private opikService?: OpikService;
-  private similarityHelper: StringSimilarityHelper;
-  private queryHelper: EntityQueryHelper;
-  private relationRepository: RelationRepository;
+  private readonly transformersService?: TransformersService;
+  private readonly vectorRepository?: IVectorRepository;
+  private readonly opikService?: OpikService;
+  private readonly similarityHelper: StringSimilarityHelper;
+  private readonly queryHelper: EntityQueryHelper;
+  private readonly relationRepository: RelationRepository;
 
   constructor(
     db: IDatabaseAccess,
@@ -501,7 +501,7 @@ export class DuplicateSearchService extends BaseService {
     return this.queryHelper.findByEmail(
       this.db as IDatabaseAccess,
       email,
-      this.rowToEntity.bind(this)
+      RowTransformers.rowToEntity
     );
   }
 
@@ -509,7 +509,7 @@ export class DuplicateSearchService extends BaseService {
     return this.queryHelper.findByPhone(
       this.db as IDatabaseAccess,
       phone,
-      this.rowToEntity.bind(this)
+      RowTransformers.rowToEntity
     );
   }
 
@@ -521,7 +521,7 @@ export class DuplicateSearchService extends BaseService {
       this.db as IDatabaseAccess,
       name,
       entityType,
-      this.rowToEntity.bind(this)
+      RowTransformers.rowToEntity
     );
   }
 
@@ -535,7 +535,7 @@ export class DuplicateSearchService extends BaseService {
     return this.queryHelper.getEntitiesByIds(
       this.db as IDatabaseAccess,
       entityIds,
-      this.rowToEntity.bind(this)
+      RowTransformers.rowToEntity
     );
   }
 
@@ -548,9 +548,5 @@ export class DuplicateSearchService extends BaseService {
 
   protected async initializeService(): Promise<void> {
     // No additional initialization needed
-  }
-
-  private rowToEntity(row: any): Entity {
-    return rowToEntity(row);
   }
 }

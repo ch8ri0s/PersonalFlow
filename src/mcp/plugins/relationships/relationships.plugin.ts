@@ -1,35 +1,21 @@
 // SPDX-License-Identifier: EUPL-1.2
 /**
- * Relationships Plugin — Link contacts and explore network.
- * Tools: link-contacts, get-network, remove-relation
- * Story 32.3
+ * Relationships Plugin — linking contacts and exploring the network.
+ *
+ * It has no prompts. Its tools (get-network, link-contacts, remove-relation)
+ * are defined in the agent catalog (`src/mcp/catalog/`) and registered by
+ * `registerCatalog`; their handlers live in `./tools/`. Story 32.3 + 69.3
  */
 
-import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { BasePlugin } from '../base.plugin';
-import type { ServiceKey, ToolGate } from '../../types';
-
-import { registerLinkContacts } from './tools/linkContacts';
-import { registerGetNetwork } from './tools/getNetwork';
-import { registerRemoveRelation } from './tools/removeRelation';
+import type { ServiceKey } from '../../types';
 
 export class RelationshipsPlugin extends BasePlugin {
   readonly name = 'relationships';
   readonly version = '0.1.0';
-  readonly requiredServices: readonly ServiceKey[] = [
-    'entityService',
-    'relationshipService',
-  ];
+  readonly requiredServices: readonly ServiceKey[] = [];
 
-  register(server: McpServer, gate: ToolGate): void {
-    if (gate.allows('read')) {
-      registerGetNetwork(server, this.services);
-    }
-    if (gate.allows('write')) {
-      registerLinkContacts(server, this.services, gate);
-    }
-    if (gate.allows('delete')) {
-      registerRemoveRelation(server, this.services, gate);
-    }
+  register(): void {
+    // No prompts.
   }
 }

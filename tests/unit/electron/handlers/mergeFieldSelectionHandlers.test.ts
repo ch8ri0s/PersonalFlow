@@ -7,12 +7,17 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { IPCHandlerFactory } from '../../../../src/electron/handlers/ipcHandlerFactory';
 import { registerMergeFieldSelectionHandlers } from '../../../../src/electron/handlers/migrated/mergeFieldSelectionHandlers';
+import {
+  createRecordingGraphChangePort,
+  type RecordingGraphChangePort,
+} from '../../../../src/services/kg/graphChange';
 import type { Services } from '../../../../src/types/services';
 
 describe('mergeFieldSelectionHandlers', () => {
   let factory: IPCHandlerFactory;
   let mockServices: Partial<Services>;
   let registeredHandlers: Map<string, any>;
+  let graphChangePort: RecordingGraphChangePort;
 
   // Mock duplicate group repository
   const mockDuplicateGroupRepo = {
@@ -30,6 +35,7 @@ describe('mergeFieldSelectionHandlers', () => {
   };
 
   beforeEach(() => {
+    graphChangePort = createRecordingGraphChangePort();
     // Create mock services
     mockServices = {
       kgEntityService: {
@@ -45,6 +51,7 @@ describe('mergeFieldSelectionHandlers', () => {
         },
       } as any,
       db: {} as any,
+      graphChangePort,
     };
 
     // Create factory and capture registered handlers
@@ -430,6 +437,103 @@ describe('mergeFieldSelectionHandlers', () => {
       expect(result.data.merged_entity_id).toBe('contact-1');
       expect(result.data.merge_history_id).toBe('merge_123');
       expect(result.data.deleted_entity_count).toBe(1);
+      expect(graphChangePort.changes).toEqual([
+        {
+          entity_type: 'contact',
+          operation: 'updated',
+          entity_ids: ['contact-1'],
+        },
+        {
+          entity_type: 'contact',
+          operation: 'deleted',
+          entity_ids: ['contact-2'],
+        },
+      ]);
+    });
+
+    it('does not emit graph changes when the merge fails', async () => {
+      const handler = registeredHandlers.get('merge:execute-with-selections');
+
+      (mockServices.duplicatesFacade as any).merge.mergeWithFieldSelections = vi
+        .fn()
+        .mockResolvedValue({
+          success: false,
+          error: 'merge refused',
+        });
+
+      const result = await handler.handler(
+        {
+          duplicate_group_id: 'group-1',
+          representative_entity_id: 'contact-1',
+          duplicate_entity_ids: ['contact-2', 'contact-3'],
+          field_selections: {
+            first_name: 'John',
+            last_name: 'Doe',
+            company_id: null,
+            selected_email_ids: [],
+            selected_phone_ids: [],
+          },
+        },
+        {},
+        { userId: 'test-user' }
+      );
+
+      expect(result.success).toBe(false);
+      expect(graphChangePort.changes).toEqual([]);
+    });
+
+    it('still succeeds when no GraphChangePort is injected', async () => {
+      const localHandlers = new Map<string, any>();
+      const localFactory = {
+        register: vi.fn((config: any) => {
+          localHandlers.set(config.channel, config);
+        }),
+      } as any;
+      registerMergeFieldSelectionHandlers(
+        localFactory,
+        {
+          kgEntityService: { getEntity: vi.fn() },
+          kgRelationshipService: { getEntityRelations: vi.fn() },
+          duplicatesFacade: {
+            merge: {
+              mergeWithFieldSelections: vi.fn().mockResolvedValue({
+                success: true,
+                data: {
+                  merged_entity_id: 'contact-1',
+                  merge_history_id: 'merge_123',
+                  deleted_entity_count: 1,
+                  deleted_relation_count: 0,
+                },
+              }),
+            },
+          },
+        } as any,
+        {
+          duplicateGroupRepo: mockDuplicateGroupRepo as any,
+          mergeFieldSelectionService: mockMergeFieldSelectionService as any,
+        }
+      );
+
+      const handler = localHandlers.get('merge:execute-with-selections');
+      const result = await handler.handler(
+        {
+          duplicate_group_id: 'group-1',
+          representative_entity_id: 'contact-1',
+          duplicate_entity_ids: ['contact-2'],
+          field_selections: {
+            first_name: 'John',
+            last_name: 'Doe',
+            company_id: null,
+            selected_email_ids: [],
+            selected_phone_ids: [],
+          },
+        },
+        {},
+        { userId: 'test-user' }
+      );
+
+      expect(result.success).toBe(true);
+      expect(result.data.merged_entity_id).toBe('contact-1');
     });
 
     it('should fail validation when first_name is missing', async () => {

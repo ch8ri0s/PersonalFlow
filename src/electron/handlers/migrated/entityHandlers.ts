@@ -9,7 +9,6 @@ import type { EntityHandlerServices } from './entity-services.types';
 import { schemas, validateUpdateDataByType } from '../../validation/schemas';
 import { logger } from '../../../utils/logger';
 import { isCompany, isContact } from '../../../services/kg/entityType';
-import { broadcastKgChange } from '../utils/kgChangeBroadcast';
 import { writeManualEditSourceRecord } from '../../../services/kg/workflows/contactWorkflow/manualEditSourceRecordTap';
 
 /**
@@ -37,37 +36,25 @@ export function registerEntityHandlers(
   factory: IPCHandlerFactory,
   services: EntityHandlerServices
 ): void {
+  const requiresEntityService = {
+    service: () => services.kgEntityService,
+    error: 'Entity service not available',
+  };
+
   // Entity Create
   factory.register({
     channel: 'kg:entity:create',
     schema: schemas.entity.create,
     rateLimit: { maxRequests: 100, windowMs: 60000 }, // 100 per minute
-    handler: async (params) => {
+    requires: requiresEntityService,
+    handler: async (params, _event, _context, kgEntityService) => {
       logger.debug('Creating entity', { type: params.type });
 
-      if (!services.kgEntityService) {
-        return {
-          success: false,
-          error: 'Entity service not available',
-          code: 'SERVICE_UNAVAILABLE',
-        };
-      }
-
-      const result = await services.kgEntityService.createEntity(
+      // kg:change is announced by the entity service itself (AD-28).
+      return await kgEntityService.createEntity(
         params.type as any,
         params.data
       );
-      // System-wide kg:change emit — live list views (contact list,
-      // dashboard, graph) refresh without each caller wiring its own
-      // post-mutation broadcast.
-      if (result.success && result.data?.id) {
-        broadcastKgChange({
-          entityType: params.type,
-          operation: 'created',
-          entityId: result.data.id,
-        });
-      }
-      return result;
     },
   });
 
@@ -76,21 +63,14 @@ export function registerEntityHandlers(
     channel: 'kg:entity:createWithDuplicateCheck',
     schema: schemas.entity.createWithDuplicateCheck,
     rateLimit: { maxRequests: 50, windowMs: 60000 }, // 50 per minute (more expensive operation)
-    handler: async (params) => {
+    requires: requiresEntityService,
+    handler: async (params, _event, _context, kgEntityService) => {
       logger.debug('Creating entity with duplicate check', {
         type: params.type,
         skipCheck: params.options?.skip_duplicate_check,
       });
 
-      if (!services.kgEntityService) {
-        return {
-          success: false,
-          error: 'Entity service not available',
-          code: 'SERVICE_UNAVAILABLE',
-        };
-      }
-
-      return await services.kgEntityService.createEntityWithDuplicateCheck(
+      return await kgEntityService.createEntityWithDuplicateCheck(
         params.type as any,
         params.data,
         params.options
@@ -103,18 +83,11 @@ export function registerEntityHandlers(
     channel: 'kg:entity:get',
     schema: schemas.entity.get,
     rateLimit: { maxRequests: 1000, windowMs: 60000 }, // 1000 per minute
-    handler: async (params) => {
+    requires: requiresEntityService,
+    handler: async (params, _event, _context, kgEntityService) => {
       logger.debug('Getting entity', { id: params.id });
 
-      if (!services.kgEntityService) {
-        return {
-          success: false,
-          error: 'Entity service not available',
-          code: 'SERVICE_UNAVAILABLE',
-        };
-      }
-
-      const result = await services.kgEntityService.getEntity(params.id);
+      const result = await kgEntityService.getEntity(params.id);
 
       // Transform Contact/Company entities to frontend-ready shapes
       if (result.success && result.data && services.entityProjectionService) {
@@ -146,28 +119,10 @@ export function registerEntityHandlers(
     channel: 'kg:entity:markVerified',
     schema: schemas.entity.markVerified,
     rateLimit: { maxRequests: 100, windowMs: 60000 },
-    handler: async (params) => {
-      if (!services.kgEntityService) {
-        return {
-          success: false,
-          error: 'Entity service not available',
-          code: 'SERVICE_UNAVAILABLE',
-        };
-      }
-
-      const result = await services.kgEntityService.markVerified(params.id);
-
-      // Broadcast so open list/detail views refresh the freshness state.
-      // Only on success — a not-found must not masquerade as a change.
-      if (result.success) {
-        broadcastKgChange({
-          entityType: 'Contact',
-          operation: 'updated',
-          entityId: params.id,
-        });
-      }
-
-      return result;
+    requires: requiresEntityService,
+    handler: async (params, _event, _context, kgEntityService) => {
+      // The service announces the freshness change (AD-28), only on success.
+      return await kgEntityService.markVerified(params.id);
     },
   });
 
@@ -176,19 +131,12 @@ export function registerEntityHandlers(
     channel: 'kg:entity:update',
     schema: schemas.entity.update,
     rateLimit: { maxRequests: 100, windowMs: 60000 },
-    handler: async (params) => {
+    requires: requiresEntityService,
+    handler: async (params, _event, _context, kgEntityService) => {
       logger.debug('Updating entity', { id: params.id });
 
-      if (!services.kgEntityService) {
-        return {
-          success: false,
-          error: 'Entity service not available',
-          code: 'SERVICE_UNAVAILABLE',
-        };
-      }
-
       // Resolve entity type from DB for authoritative validation
-      const entityResult = await services.kgEntityService.getEntity(params.id);
+      const entityResult = await kgEntityService.getEntity(params.id);
       if (!entityResult.success || !entityResult.data) {
         return {
           success: false,
@@ -211,7 +159,7 @@ export function registerEntityHandlers(
       }
 
       // Story 40.2: an IPC edit is a user edit in the field_update log.
-      const updateResult = await services.kgEntityService.updateEntity(
+      const updateResult = await kgEntityService.updateEntity(
         params.id,
         params.data,
         { source: 'user' }
@@ -219,9 +167,10 @@ export function registerEntityHandlers(
       if (updateResult.success) {
         // Optional audit observation (P10 — Story 44.2 deferred-work).
         // Callers attach `params.observation` to record a structured
-        // audit trail alongside the update. Write happens BEFORE the
-        // kg:change broadcast so the renderer's cache invalidation
-        // sees a coherent state. Failure logs at warn but never breaks
+        // audit trail alongside the update. The service's kg:change is
+        // flushed at the end of the tick, after this synchronous write, so
+        // the renderer's refetch sees a coherent state. Failure logs at
+        // warn but never breaks
         // the update return path — the caller's mutation already
         // committed.
         if (params.observation && services.observationRepository) {
@@ -246,22 +195,13 @@ export function registerEntityHandlers(
         }
         // Story 52.1 Phase B — raw source-record tap. A manual field edit
         // on a Contact records a `manual` connector row in the raw
-        // source-record layer. Write happens BEFORE the kg:change
-        // broadcast, mirroring the observation write above.
+        // source-record layer, mirroring the observation write above.
         writeManualSourceRecord(
           services,
           entityResult.data,
           params.id,
           params.data
         );
-        // System-wide kg:change emit (Story 44.2 deferred-work P1).
-        // entityResult.data.type carries the canonical PascalCase form;
-        // the helper lowercases for the renderer cache contract.
-        broadcastKgChange({
-          entityType: entityResult.data.type,
-          operation: 'updated',
-          entityId: params.id,
-        });
       }
       return updateResult;
     },
@@ -272,44 +212,14 @@ export function registerEntityHandlers(
     channel: 'kg:entity:delete',
     schema: schemas.entity.delete,
     rateLimit: { maxRequests: 50, windowMs: 60000 }, // 50 per minute
-    handler: async (params) => {
+    requires: requiresEntityService,
+    handler: async (params, _event, _context, kgEntityService) => {
       logger.debug('Deleting entity', { id: params.id });
 
-      if (!services.kgEntityService) {
-        return {
-          success: false,
-          error: 'Entity service not available',
-          code: 'SERVICE_UNAVAILABLE',
-        };
-      }
-
-      // Resolve the type BEFORE delete so the broadcast payload still
-      // carries the entityType after the row is soft-deleted. Optional-
-      // chained at the METHOD call (`getEntity?.(...)`) so a partial
-      // mock that only stubs `deleteEntity` silently skips the broadcast
-      // rather than throwing TypeError: getEntity is not a function —
-      // which `safeExecute` would then wrap as `code: 'INTERNAL_ERROR'`
-      // and swallow the service's real error code (regression caught by
-      // `tests/unit/handlers/error-scenarios.test.ts` "should handle
-      // unauthorized access attempts" expecting `code: 401`).
-      const beforeDelete = await services.kgEntityService.getEntity?.(
-        params.id
-      );
-      const entityType = beforeDelete?.success
-        ? (beforeDelete.data?.type ?? null)
-        : null;
-
-      const deleteResult = await services.kgEntityService.deleteEntity(
-        params.id
-      );
-      if (deleteResult.success && entityType) {
-        broadcastKgChange({
-          entityType,
-          operation: 'deleted',
-          entityId: params.id,
-        });
-      }
-      return deleteResult;
+      // The service reads the type before the soft-delete and announces
+      // the deletion itself (AD-28); the handler only delegates, so the
+      // service's own error code reaches the caller unchanged.
+      return await kgEntityService.deleteEntity(params.id);
     },
   });
 
@@ -318,18 +228,11 @@ export function registerEntityHandlers(
     channel: 'kg:entity:getCascadeImpact',
     schema: schemas.entity.getCascadeImpact,
     rateLimit: { maxRequests: 100, windowMs: 60000 },
-    handler: async (params) => {
+    requires: requiresEntityService,
+    handler: async (params, _event, _context, kgEntityService) => {
       logger.debug('Getting cascade impact for entity', { id: params.id });
 
-      if (!services.kgEntityService) {
-        return {
-          success: false,
-          error: 'Entity service not available',
-          code: 'SERVICE_UNAVAILABLE',
-        };
-      }
-
-      return await services.kgEntityService.getCascadeImpact(params.id);
+      return await kgEntityService.getCascadeImpact(params.id);
     },
   });
 
@@ -338,24 +241,14 @@ export function registerEntityHandlers(
     channel: 'kg:entity:restore',
     schema: schemas.entity.restore,
     rateLimit: { maxRequests: 50, windowMs: 60000 },
-    handler: async (params) => {
+    requires: requiresEntityService,
+    handler: async (params, _event, _context, kgEntityService) => {
       logger.debug('Restoring entity', {
         id: params.id,
         deleted_at: params.deleted_at,
       });
 
-      if (!services.kgEntityService) {
-        return {
-          success: false,
-          error: 'Entity service not available',
-          code: 'SERVICE_UNAVAILABLE',
-        };
-      }
-
-      return await services.kgEntityService.restoreEntity(
-        params.id,
-        params.deleted_at
-      );
+      return await kgEntityService.restoreEntity(params.id, params.deleted_at);
     },
   });
 
@@ -364,18 +257,11 @@ export function registerEntityHandlers(
     channel: 'kg:entity:search',
     schema: schemas.entity.search,
     rateLimit: { maxRequests: 200, windowMs: 60000 },
-    handler: async (params) => {
+    requires: requiresEntityService,
+    handler: async (params, _event, _context, kgEntityService) => {
       logger.debug('Searching entities', params);
 
-      if (!services.kgEntityService) {
-        return {
-          success: false,
-          error: 'Entity service not available',
-          code: 'SERVICE_UNAVAILABLE',
-        };
-      }
-
-      const result = await services.kgEntityService.searchEntities(params);
+      const result = await kgEntityService.searchEntities(params);
 
       // Transform Contact and Company entities to frontend-ready shapes
       if (
@@ -406,22 +292,13 @@ export function registerEntityHandlers(
     channel: 'kg:entity:getBatch',
     schema: schemas.entity.batchGet,
     rateLimit: { maxRequests: 50, windowMs: 60000 },
-    handler: async (params) => {
+    requires: requiresEntityService,
+    handler: async (params, _event, _context, kgEntityService) => {
       logger.debug('Getting batch entities', {
         count: params.ids.length,
       });
 
-      if (!services.kgEntityService) {
-        return {
-          success: false,
-          error: 'Entity service not available',
-          code: 'SERVICE_UNAVAILABLE',
-        };
-      }
-
-      const result = await services.kgEntityService.getEntitiesByIds(
-        params.ids
-      );
+      const result = await kgEntityService.getEntitiesByIds(params.ids);
 
       // Transform Contact and Company entities to frontend-ready shapes
       if (result.success && result.data && services.entityProjectionService) {
@@ -443,18 +320,11 @@ export function registerEntityHandlers(
     channel: 'kg:entity:query',
     schema: schemas.entity.query,
     rateLimit: { maxRequests: 200, windowMs: 60000 },
-    handler: async (params) => {
+    requires: requiresEntityService,
+    handler: async (params, _event, _context, kgEntityService) => {
       logger.debug('Querying entities', params);
 
-      if (!services.kgEntityService) {
-        return {
-          success: false,
-          error: 'Entity service not available',
-          code: 'SERVICE_UNAVAILABLE',
-        };
-      }
-
-      const result = await services.kgEntityService.queryEntities(params);
+      const result = await kgEntityService.queryEntities(params);
 
       // Transform Contact and Company entities to frontend-ready shapes
       if (
@@ -485,21 +355,14 @@ export function registerEntityHandlers(
     channel: 'kg:entity:navigation',
     schema: schemas.entity.navigation,
     rateLimit: { maxRequests: 1000, windowMs: 60000 }, // High limit for navigation
-    handler: async (params) => {
+    requires: requiresEntityService,
+    handler: async (params, _event, _context, kgEntityService) => {
       logger.debug('Getting entity navigation', {
         current_id: params.current_id,
         type: params.type,
       });
 
-      if (!services.kgEntityService) {
-        return {
-          success: false,
-          error: 'Entity service not available',
-          code: 'SERVICE_UNAVAILABLE',
-        };
-      }
-
-      return await services.kgEntityService.getEntityNavigation(
+      return await kgEntityService.getEntityNavigation(
         params.current_id,
         params.type as any
       );

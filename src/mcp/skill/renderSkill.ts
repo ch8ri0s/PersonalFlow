@@ -4,8 +4,8 @@
  *
  * Pure function of (template, catalog, options): the sync test regenerates and
  * compares bytes, so any ordering that depended on registration order would
- * turn that guard into a coin flip. Tools are therefore sorted by (plugin,
- * name) rather than left in collection order.
+ * turn that guard into a coin flip. Tools are therefore sorted by name and
+ * prompts by (plugin, name) rather than left in collection order.
  */
 
 import type {
@@ -32,6 +32,12 @@ function cell(text: string): string {
   );
 }
 
+/** Explicit codepoint comparison: see `byPluginThenName`. */
+function byName(a: { name: string }, b: { name: string }): number {
+  if (a.name === b.name) return 0;
+  return a.name < b.name ? -1 : 1;
+}
+
 function byPluginThenName(
   a: { plugin: string; name: string },
   b: { plugin: string; name: string }
@@ -45,8 +51,8 @@ function byPluginThenName(
 
 function toolTable(tools: SkillTool[]): string {
   const rows = [...tools]
-    .sort(byPluginThenName)
-    .map((t) => `| \`${t.name}\` | ${t.category} | ${cell(t.description)} |`);
+    .sort(byName)
+    .map((t) => `| \`${t.name}\` | ${t.class} | ${cell(t.description)} |`);
 
   return ['| Tool | Access | Description |', '|---|---|---|', ...rows].join(
     '\n'

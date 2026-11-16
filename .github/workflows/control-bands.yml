@@ -1,0 +1,86 @@
+name: Control Bands
+
+# Delivery control bands — detection and tier 1 (log) only.
+#
+# A deterministic script (scripts/control-bands/run.cjs, no model involved)
+# scores ci_pass_rate, nightly_pass and pr_cycle_hours against trailing
+# baselines with Western Electric rules 1–4, using the tiers declared in
+# scripts/control-bands/bands.yaml. Breaches are logged to the job summary
+# and a JSON artifact. Tiers 2 (diagnose) and 3 (propose) are declared but
+# NOT wired: this workflow never invokes Claude, opens issues or PRs, or
+# writes to the repository. A breach does not fail the job.
+# Design: docs/05-implementation/2026-11-13-delivery-control-bands.md
+
+on:
+  schedule:
+    # 06:30 UTC — after Nightly Tests (03:00 UTC, ~20 min) has concluded.
+    - cron: '30 6 * * *'
+  workflow_dispatch:
+    inputs:
+      days:
+        description: Reporting window in days
+        required: false
+        default: '60'
+
+permissions: {}
+
+concurrency:
+  group: control-bands
+  cancel-in-progress: true
+
+env:
+  NODE_VERSION: '22.x'
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'
+  npm_config_audit: 'false'
+  npm_config_fund: 'false'
+
+jobs:
+  detect:
+    runs-on: ubuntu-latest
+    # Install ~1 min on a cache miss; the script makes a few hundred read-only
+    # API calls (job lists only for suspicious runs), ~2 min.
+    timeout-minutes: 15
+    permissions:
+      actions: read
+      pull-requests: read
+      contents: read
+    steps:
+      # Same pinned SHAs as agent-dispatch.yml.
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      # Restore only, never save (no cache writes). The script needs js-yaml
+      # from node_modules; lifecycle scripts are skipped (no native builds).
+      - name: Restore node_modules cache (read-only)
+        id: nm
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: node_modules
+          key: nm-node-${{ runner.os }}-node${{ env.NODE_VERSION }}-${{ hashFiles('package-lock.json') }}
+      - run: npm ci --prefer-offline --ignore-scripts
+        if: steps.nm.outputs.cache-hit != 'true'
+
+      - name: Detect band breaches
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          DAYS: ${{ inputs.days || '60' }}
+        run: >-
+          npm run control-bands --
+          --days "$DAYS"
+          --repo "$GH_REPO"
+          --no-cache
+          --json control-bands-report.json
+          --markdown control-bands-summary.md
+
+      - name: Publish summary
+        run: cat control-bands-summary.md >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: control-bands-report
+          path: control-bands-report.json
+          retention-days: 90

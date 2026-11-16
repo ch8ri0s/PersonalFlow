@@ -24,8 +24,11 @@ import { IPCHandlerFactory } from '../../ipcHandlerFactory';
 import { logger } from '../../../../utils/logger';
 import { schemas } from '../../../validation/schemas';
 import type { BulkImportHandlerServices } from '../bulk-import-services.types';
-import { applyColumnMappings, parseCsvFromSession } from './bulkImportHelpers';
-import { broadcastKgChange } from '../../utils/kgChangeBroadcast';
+import {
+  applyColumnMappings,
+  parseCsvFromSession,
+  bulkImportRequirements,
+} from './bulkImportHelpers';
 
 /**
  * Story 10.1 post-review W3: track in-flight bulk imports so the
@@ -43,6 +46,8 @@ export function registerBulkImportExecutionHandlers(
   factory: IPCHandlerFactory,
   services: BulkImportHandlerServices
 ): void {
+  const requirements = bulkImportRequirements(services);
+
   /**
    * T096: Execute CSV import
    */
@@ -50,34 +55,15 @@ export function registerBulkImportExecutionHandlers(
     channel: 'bulk-import:execute',
     schema: schemas.bulkImport.execute,
     rateLimit: { maxRequests: 3, windowMs: 60000 },
-    handler: async (params) => {
+    requires: [
+      requirements.bulkImport,
+      requirements.csvParser,
+      requirements.entity,
+    ],
+    handler: async (params, _event, _context, [bulkImportService]) => {
       logger.debug('[bulk-import:execute] Executing import', {
         session_id: params.session_id,
       });
-
-      if (!services.bulkImportService) {
-        return {
-          success: false,
-          error: 'Bulk Import service not available',
-          code: 'SERVICE_UNAVAILABLE' as const,
-        };
-      }
-
-      if (!services.csvParserService) {
-        return {
-          success: false,
-          error: 'CSV Parser service not available',
-          code: 'SERVICE_UNAVAILABLE' as const,
-        };
-      }
-
-      if (!services.entityService) {
-        return {
-          success: false,
-          error: 'Entity service not available',
-          code: 'SERVICE_UNAVAILABLE' as const,
-        };
-      }
 
       // 1. Load session + re-parse full CSV (execute is strict — no
       //    fallback filename; helper throws if missing).
@@ -103,7 +89,7 @@ export function registerBulkImportExecutionHandlers(
 
       let result;
       try {
-        result = await services.bulkImportService.bulkImport({
+        result = await bulkImportService.bulkImport({
           items,
           batch_size: params.import_options.batch_size || 100,
           auto_deduplicate:
@@ -122,28 +108,9 @@ export function registerBulkImportExecutionHandlers(
         throw new Error(result.error || 'Import failed');
       }
 
-      // Refresh live list views. A bulk import can create/update
-      // hundreds of entities, but the renderer's UnifiedDataFacade
-      // invalidates its cache per entity TYPE (not per id) — so one
-      // broadcast per distinct affected type is enough. Emitting one per
-      // row would clear the same cache hundreds of times and trigger a
-      // refetch storm. Without any broadcast, imported contacts stay
-      // invisible in the Contacts list until the user reloads.
-      const affectedEntities = [
-        ...(result.data?.created ?? []),
-        ...(result.data?.updated ?? []),
-        ...(result.data?.merged ?? []),
-      ];
-      const broadcastTypes = new Set<string>();
-      for (const entity of affectedEntities) {
-        if (broadcastTypes.has(entity.type)) continue;
-        broadcastTypes.add(entity.type);
-        broadcastKgChange({
-          entityType: entity.type,
-          operation: 'created',
-          entityId: entity.id,
-        });
-      }
+      // Live list views refresh from the entity service's own kg:change
+      // (AD-28): each batch's writes are delivered after its COMMIT and the
+      // adapter coalesces a tick into one broadcast per type and operation.
 
       return {
         success: true,
@@ -162,16 +129,9 @@ export function registerBulkImportExecutionHandlers(
     channel: 'bulk-import:get-progress',
     schema: schemas.bulkImport.getProgress,
     rateLimit: { maxRequests: 60, windowMs: 60000 },
-    handler: async (params) => {
-      if (!services.entityService) {
-        return {
-          success: false,
-          error: 'Entity service not available',
-          code: 'SERVICE_UNAVAILABLE' as const,
-        };
-      }
-
-      const result = await services.entityService.getEntity(params.session_id);
+    requires: requirements.entity,
+    handler: async (params, _event, _context, entityService) => {
+      const result = await entityService.getEntity(params.session_id);
 
       if (!result.success || !result.data) {
         throw new Error(result.error || 'Session not found');

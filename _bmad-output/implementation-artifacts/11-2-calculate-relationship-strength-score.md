@@ -1,6 +1,10 @@
 # Story 11.2: Calculate Relationship Strength Score
 
-Status: review
+---
+final_revision: ae1af685c9dc4c997e7f934b809fc265fc62e3ad
+---
+
+Status: done
 
 > Shipped as a Facts-First slice. Standing intent: `docs/05-implementation/11-2-relationship-strength-score/frame.md`;
 > contract and facts (AC-001..AC-018): `contract.md` / `facts.yaml` beside it.

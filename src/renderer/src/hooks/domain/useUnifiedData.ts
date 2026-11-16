@@ -19,6 +19,7 @@ import {
   QueryResult,
   Change,
 } from '../../services/UnifiedDataService';
+import { changeTouches } from '../../services/unifiedData/changeTouches';
 import { useServiceReadiness } from '../app/useServiceReadiness';
 import { logger } from '../../utils/logger';
 
@@ -175,7 +176,7 @@ function isChangeRelevant(change: Change, query: UnifiedQuery): boolean {
 
   // If we're fetching a specific ID, only update if that ID changed
   if (query.id) {
-    return change.entityId === query.id;
+    return changeTouches(change, query.id);
   }
 
   // For list queries, any change to the entity type is relevant

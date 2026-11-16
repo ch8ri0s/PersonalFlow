@@ -11,11 +11,7 @@
 // ============================================================================
 
 export type ImportSessionStatus =
-  | 'pending'
-  | 'processing'
-  | 'completed'
-  | 'cancelled'
-  | 'failed';
+  'pending' | 'processing' | 'completed' | 'cancelled' | 'failed';
 
 export interface ImportSession {
   id: string;
@@ -90,7 +86,7 @@ export const PERSONALFLOW_FIELD_TO_KG: Record<PersonalFlowField, string> = {
 };
 
 export function toKgImportField(field: string): string {
-  if (Object.prototype.hasOwnProperty.call(PERSONALFLOW_FIELD_TO_KG, field)) {
+  if (Object.hasOwn(PERSONALFLOW_FIELD_TO_KG, field)) {
     return PERSONALFLOW_FIELD_TO_KG[field as PersonalFlowField];
   }
   return field;
@@ -129,9 +125,7 @@ export interface ColumnMappingConfig {
 // ============================================================================
 
 export type ValidationErrorType =
-  | 'missing_required'
-  | 'invalid_format'
-  | 'duplicate_in_csv';
+  'missing_required' | 'invalid_format' | 'duplicate_in_csv';
 
 export interface ValidationError {
   row_number: number;
@@ -329,10 +323,7 @@ export interface StartImportResponse {
   };
   error?: {
     code:
-      | 'INVALID_SESSION'
-      | 'NO_MAPPING'
-      | 'VALIDATION_FAILED'
-      | 'IMPORT_ERROR';
+      'INVALID_SESSION' | 'NO_MAPPING' | 'VALIDATION_FAILED' | 'IMPORT_ERROR';
     message: string;
   };
 }

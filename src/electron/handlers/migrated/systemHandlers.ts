@@ -398,6 +398,7 @@ export function registerSystemHandlers(
   factory.register({
     channel: 'kg:system:storageStats',
     schema: undefined,
+    rateLimit: { maxRequests: 30, windowMs: 60000 },
     handler: async () => {
       try {
         if (!services.db) {

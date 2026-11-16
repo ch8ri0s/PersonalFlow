@@ -21,20 +21,15 @@ test.describe.skip('Component Screenshots @regression @visual', () => {
     const sidebar = new SidebarPage(mainWindow);
     await sidebar.assertVisible();
 
-    // Ensure sidebar is expanded
-    const isExpanded = await sidebar.isExpanded();
-    if (!isExpanded) {
-      await sidebar.toggle();
-    }
+    // The 1200px e2e window opens on the rail: pin to show labels.
+    await sidebar.pin();
 
     await mainWindow.waitForTimeout(500);
 
-    const sidebarElement = mainWindow.locator(
-      '[data-testid="sidebar-expanded"]'
-    );
+    const sidebarElement = sidebar.expanded;
     await expect(sidebarElement).toBeVisible();
 
-    await expect(sidebarElement).toHaveScreenshot('sidebar-expanded.png', {
+    await expect(sidebarElement).toHaveScreenshot('sidebar-pinned.png', {
       maxDiffPixelRatio: 0.02,
       timeout: 15_000,
     });
@@ -46,26 +41,21 @@ test.describe.skip('Component Screenshots @regression @visual', () => {
     const sidebar = new SidebarPage(mainWindow);
     await sidebar.assertVisible();
 
-    // Ensure sidebar is collapsed
-    const isExpanded = await sidebar.isExpanded();
-    if (isExpanded) {
-      await sidebar.toggle();
-    }
+    // Ensure sidebar is on the rail
+    await sidebar.unpin();
 
     await mainWindow.waitForTimeout(500);
 
-    const sidebarElement = mainWindow.locator(
-      '[data-testid="sidebar-collapsed"]'
-    );
+    const sidebarElement = sidebar.collapsed;
     await expect(sidebarElement).toBeVisible();
 
-    await expect(sidebarElement).toHaveScreenshot('sidebar-collapsed.png', {
+    await expect(sidebarElement).toHaveScreenshot('sidebar-rail.png', {
       maxDiffPixelRatio: 0.02,
       timeout: 15_000,
     });
 
-    // Restore expanded state for other tests
-    await sidebar.toggle();
+    // Restore the pinned state for other tests
+    await sidebar.pin();
   });
 
   test('should match screenshot for contact creation modal', async ({
@@ -96,10 +86,12 @@ test.describe.skip('Component Screenshots @regression @visual', () => {
     await mainWindow.keyboard.press('Escape');
   });
 
-  test.skip('should match screenshot for settings tabs', async ({ mainWindow }) => {
-    // TODO: This test is flaky — SettingsPage navigation doesn't consistently reach
-    // the tabs container. The test needs investigation into the navigation flow.
+  test('should match screenshot for settings tabs', async ({ mainWindow }) => {
     // Other visual regression tests (sidebar, contact modal) are stable.
+    test.skip(
+      true,
+      'Flaky: SettingsPage navigation does not consistently reach the tabs container; the navigation flow needs investigation.'
+    );
     const settingsPage = new SettingsPage(mainWindow);
     await settingsPage.navigate();
     await settingsPage.assertLoaded();

@@ -29,7 +29,7 @@ import { MainDatabaseService } from '../../../src/main/db/MainDatabaseService';
 import { headlessInit } from '../../../src/mcp/headlessInit';
 import { installAuditLogging } from '../../../src/mcp/audit';
 import { loadToolGate, setMcpWriterLockDbPath } from '../../../src/mcp/consent';
-import { ContactsPlugin } from '../../../src/mcp/plugins/contacts/contacts.plugin';
+import { registerCatalog } from '../../../src/mcp/catalog/registerCatalog';
 import {
   readWriterLock,
   writerLockPath,
@@ -130,9 +130,12 @@ describe('MCP database access under the AD-2 writer lock', () => {
       setMcpWriterLockDbPath(services.db.getDbPath());
       const server = new McpServer({ name: 'personalflow', version: 'test' });
       installAuditLogging(server, services.auditLogService);
-      const plugin = new ContactsPlugin();
-      await plugin.initialize(services);
-      plugin.register(server, await loadToolGate(services.settingsService));
+      registerCatalog(
+        server,
+        services,
+        await loadToolGate(services.settingsService),
+        'full'
+      );
 
       const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
       client = new Client({ name: 'test-agent', version: 'test' });

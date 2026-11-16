@@ -10,7 +10,6 @@ import { logger } from '../../../../utils/logger';
 import { sanitizeTagList } from '../../../../services/kg/utils/tagUtils';
 import { TagNormalizationService } from '../../../../services/kg/workflows/TagNormalizationService';
 import { isContact } from '../../../../services/kg/entityType';
-import { broadcastKgChange } from '../../utils/kgChangeBroadcast';
 
 /**
  * Concurrency limit for parallel batch operations
@@ -120,21 +119,8 @@ export function registerContactBulkOperationsHandlers(
       const successCount = results.filter((r) => r.success).length;
       const failedCount = results.filter((r) => !r.success).length;
 
-      // System-wide kg:change emit — mirrors the single kg:entity:delete
-      // handler. Without it the renderer's UnifiedData cache is never
-      // invalidated and the contacts list keeps showing the deleted rows
-      // until a manual reload. One event per deleted contact; the
-      // renderer's subscription manager debounces the burst into a single
-      // refetch.
-      for (const r of results) {
-        if (r.success) {
-          broadcastKgChange({
-            entityType: 'contact',
-            operation: 'deleted',
-            entityId: r.id,
-          });
-        }
-      }
+      // Each successful deleteEntity announces its own kg:change (AD-28);
+      // the adapter merges a tick's ids into one broadcast.
 
       logger.info('Bulk delete completed', {
         total: params.contact_ids.length,
@@ -288,20 +274,8 @@ export function registerContactBulkOperationsHandlers(
       const successCount = results.filter((r) => r.success).length;
       const failedCount = results.filter((r) => !r.success).length;
 
-      // Live list views refresh via kg:change — mirrors the bulkDelete
-      // broadcast above. One event per updated contact; the renderer's
-      // subscription manager debounces the burst into a single refetch.
-      // Without this, the contacts list keeps rendering the pre-update
-      // tags until a manual reload.
-      for (const r of results) {
-        if (r.success) {
-          broadcastKgChange({
-            entityType: 'contact',
-            operation: 'updated',
-            entityId: r.id,
-          });
-        }
-      }
+      // Each successful updateEntity / tag-relation write announces its own
+      // kg:change (AD-28); the adapter merges a tick's ids.
 
       logger.info('Bulk update tags completed', {
         total: params.contact_ids.length,
@@ -501,16 +475,8 @@ export function registerContactBulkOperationsHandlers(
             snapshot.deleted_at
           );
 
-          if (restoreResult.success) {
-            // Restored rows must reappear in live list views without a
-            // reload — same kg:change contract as the delete broadcast.
-            broadcastKgChange({
-              entityType: 'contact',
-              operation: 'created',
-              entityId: snapshot.id,
-            });
-          }
-
+          // A successful restoreEntity announces `created` itself (AD-28),
+          // so restored rows reappear in live list views.
           results.push({
             id: snapshot.id,
             success: restoreResult.success,

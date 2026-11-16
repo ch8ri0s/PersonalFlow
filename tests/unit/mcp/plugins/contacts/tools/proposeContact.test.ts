@@ -1,13 +1,32 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 import {
-  registerProposeContact,
   toDiscoveredContact,
   corporateDomainFor,
   AGENT_PROPOSAL_SOURCE,
+  createProposeContactHandler,
 } from '../../../../../../src/mcp/plugins/contacts/tools/proposeContact';
 import type { ToolGate } from '../../../../../../src/mcp/types';
-import { allow_gate, deny_gate, captureTool } from '../mcpToolTestHelpers';
+import {
+  allow_gate,
+  deny_gate,
+  captureTool,
+  catalogRegistrar,
+} from '../mcpToolTestHelpers';
+
+/**
+ * Registers this one tool through the real catalog path (Story 69.3), with
+ * the pipeline loader injected into the handler factory.
+ */
+const registerProposeContact = (
+  server: any,
+  services: any,
+  gate: ToolGate,
+  loadPipeline: any
+) =>
+  catalogRegistrar('propose-contact', (s) =>
+    createProposeContactHandler(s, loadPipeline)
+  )(server, services, gate);
 
 /** Pipeline outcome with every counter at zero unless overridden. */
 function pipelineResult(

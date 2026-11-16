@@ -675,10 +675,15 @@ describe('contactTagHandlers', () => {
       });
     });
 
-    // ===== kg:change BROADCAST (LIVE VIEW REFRESH) =====
+    // ===== kg:change (LIVE VIEW REFRESH) — owned by the services =====
+    // Story 80.2: the tags write (updateEntity) announces the Contact/Company
+    // and each tag relation its endpoints, through the GraphChangePort
+    // (EntityServiceFacade / RelationshipServiceFacade graphChange tests and
+    // tests/integration/graph-change-entity-writes.test.ts). The handler only
+    // delegates and never broadcasts itself.
 
-    describe('kg:change broadcast', () => {
-      it('should broadcast an updated event with lowercase entityType after a successful tag update', async () => {
+    describe('kg:change (service-owned)', () => {
+      it('should write the tags through the entity service without broadcasting itself', async () => {
         const handler = registeredHandlers.get('contact:updateTags');
 
         (
@@ -695,15 +700,14 @@ describe('contactTagHandlers', () => {
         });
 
         expect(result.success).toBe(true);
-        expect(broadcastKgChange).toHaveBeenCalledTimes(1);
-        expect(broadcastKgChange).toHaveBeenCalledWith({
-          entityType: 'contact',
-          operation: 'updated',
-          entityId: 'contact-123',
-        });
+        expect(mockServices.kgEntityService!.updateEntity).toHaveBeenCalledWith(
+          'contact-123',
+          { tags: ['client'] }
+        );
+        expect(broadcastKgChange).not.toHaveBeenCalled();
       });
 
-      it('should broadcast entityType "company" when tagging a Company entity', async () => {
+      it('should tag a Company entity through the entity service without broadcasting itself', async () => {
         const handler = registeredHandlers.get('contact:updateTags');
 
         (
@@ -727,11 +731,11 @@ describe('contactTagHandlers', () => {
           operation: 'add',
         });
 
-        expect(broadcastKgChange).toHaveBeenCalledWith({
-          entityType: 'company',
-          operation: 'updated',
-          entityId: 'company-9',
-        });
+        expect(mockServices.kgEntityService!.updateEntity).toHaveBeenCalledWith(
+          'company-9',
+          { tags: ['partner'] }
+        );
+        expect(broadcastKgChange).not.toHaveBeenCalled();
       });
 
       it('should not broadcast when updateEntity fails', async () => {

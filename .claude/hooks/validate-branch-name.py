@@ -1,4 +1,11 @@
 #!/usr/bin/env python3
+# INTENTIONALLY NOT REGISTERED in .claude/settings.json -- do not "fix" this by wiring it.
+# It only allows feature/, release/, hotfix/ plus exact main/dev, but the repo's real
+# branch practice is wider: the remote carries hundreds of fix/, claude/, refactor/,
+# cursor/, quality/, docs/, chore/, e2e/, ci/, olivier/ ... branches (agent tooling
+# creates many of them). Wiring it as a PreToolUse hook would block that normal work.
+# Kept as a reference for the strict Git Flow convention; widen the allowlist first
+# if it is ever registered.
 import json
 import sys
 import re
@@ -24,8 +31,9 @@ if not match:
 
 branch_name = match.group(1)
 
-# Allow main and develop branches
-if branch_name in ["main", "develop"]:
+# Allow the protected main (production) and dev (integration) branch names
+# (exact match: names like "dev-tools" fall through to the Git Flow checks)
+if branch_name in ["main", "dev"]:
     sys.exit(0)
 
 # Validate Git Flow naming convention

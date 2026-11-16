@@ -44,6 +44,11 @@ import { EntityQueryBuilder } from './query/EntityQueryBuilder';
 import { EntityCacheService } from './cache/EntityCacheService';
 import { ContactListService } from './contacts/ContactListService';
 import { EntityValidationService } from './validation/EntityValidationService';
+import {
+  NOOP_GRAPH_CHANGE_PORT,
+  type GraphChangePort,
+} from './graphChange/GraphChangePort';
+import { emitEntityChanges } from './graphChange/entityGraphChange';
 
 /**
  * Version-history persistence used by getEntityHistory.
@@ -56,6 +61,12 @@ export interface EntityHistoryStore {
 export interface EntityServiceFacadeOptions {
   entityRepository: EntityHistoryStore;
   entityEventEmitter?: EntityEventEmitter;
+  /**
+   * Outward channel for committed writes (AD-28; Story 80.2). The Electron
+   * composition injects the after-commit-wrapped `kg:change` adapter; every
+   * other composition gets the no-op port.
+   */
+  graphChangePort?: GraphChangePort;
 }
 
 /**
@@ -73,6 +84,7 @@ export interface EntityServiceFacadeOptions {
 export class EntityServiceFacade extends BaseService implements EntityService {
   private readonly entityRepository: EntityHistoryStore;
   private readonly entityEventEmitter: EntityEventEmitter;
+  private readonly graphChangePort: GraphChangePort;
 
   // eslint-disable-next-line max-params -- Facade pattern requires multiple specialized services
   constructor(
@@ -89,6 +101,20 @@ export class EntityServiceFacade extends BaseService implements EntityService {
     this.entityRepository = options.entityRepository;
     this.entityEventEmitter =
       options.entityEventEmitter ?? new EntityEventEmitter();
+    this.graphChangePort = options.graphChangePort ?? NOOP_GRAPH_CHANGE_PORT;
+  }
+
+  /**
+   * Announce a committed write through the port (AD-28). Called inside the
+   * write method's own await chain, so a surrounding `TransactionManager`
+   * scope buffers it until COMMIT and drops it on ROLLBACK.
+   */
+  private announce(
+    operation: 'created' | 'updated' | 'deleted',
+    entity: { id: string; type: string } | null | undefined
+  ): void {
+    if (!entity) return;
+    emitEntityChanges(this.graphChangePort, operation, [entity]);
   }
 
   /**
@@ -175,6 +201,7 @@ export class EntityServiceFacade extends BaseService implements EntityService {
     // Emit after successful create (Story 45.1 / FR-SE1, FR-SE2 post-commit semantics).
     // Use void — emit must not block the IPC response (NFR-SE1).
     if (result.success && result.data) {
+      this.announce('created', result.data);
       void this.entityEventEmitter.emitAsync('created', {
         entity: result.data,
         timestamp: new Date(),
@@ -208,7 +235,13 @@ export class EntityServiceFacade extends BaseService implements EntityService {
       maxDuplicates?: number;
     }
   ): Promise<ServiceResult<DuplicateCheckCreateResult>> {
-    return this.entityCRUD.createWithDuplicateCheck(type, data, options);
+    const result = await this.entityCRUD.createWithDuplicateCheck(
+      type,
+      data,
+      options
+    );
+    if (result.success) this.announce('created', result.data?.entity);
+    return result;
   }
 
   async getEntity(id: string): Promise<ServiceResult<Entity | null>> {
@@ -289,6 +322,7 @@ export class EntityServiceFacade extends BaseService implements EntityService {
       beforeResult.success && beforeResult.data ? beforeResult.data : undefined;
 
     const result = await this.entityCRUD.update(id, updateData, updateOptions);
+    if (result.success) this.announce('updated', result.data);
 
     // Emit after successful update (Story 45.1 / FR-SE1).
     // Use void — emit must not block the IPC response (NFR-SE1).
@@ -310,7 +344,8 @@ export class EntityServiceFacade extends BaseService implements EntityService {
    * (defaults to now) via the dedicated write path, leaving `updated_at`
    * untouched. Used by explicit "mark verified" actions and by the LinkedIn
    * embedded-tab/capture apply paths. Does NOT emit an edit event or write an
-   * audit observation of an edit — verification is not a field change.
+   * audit observation of an edit — verification is not a field change. It is
+   * announced as `updated` so open views refresh the freshness state.
    */
   async markVerified(
     id: string,
@@ -325,6 +360,8 @@ export class EntityServiceFacade extends BaseService implements EntityService {
         code: 'ENTITY_NOT_FOUND',
       };
     }
+    const after = await this.getEntity(id);
+    if (after.success) this.announce('updated', after.data);
     return { success: true, data: { lastVerifiedAt: when } };
   }
 
@@ -342,6 +379,9 @@ export class EntityServiceFacade extends BaseService implements EntityService {
       beforeResult.success && beforeResult.data ? beforeResult.data : undefined;
 
     const result = await this.entityCRUD.delete(id, { userId });
+    // The type comes from the pre-delete snapshot: the row is gone from
+    // current reads once the soft-delete lands.
+    if (result.success) this.announce('deleted', oldEntity);
 
     // Emit after successful soft-delete (Story 45.1 post-commit semantics).
     // Use void — emit must not block the IPC response (NFR-SE1). `oldEntity`
@@ -373,7 +413,7 @@ export class EntityServiceFacade extends BaseService implements EntityService {
   ): Promise<ServiceResult<boolean>> {
     const result = await this.entityCRUD.restore(id, deletedAt, { userId });
     if (result.success) {
-      this.emitRestoreAsUpdate(id, userId);
+      await this.emitRestore(id, userId);
     }
     return result;
   }
@@ -390,26 +430,35 @@ export class EntityServiceFacade extends BaseService implements EntityService {
   ): Promise<ServiceResult<boolean>> {
     const result = await this.entityCRUD.restoreSoftDeletedById(id, { userId });
     if (result.success) {
-      this.emitRestoreAsUpdate(id, userId);
+      await this.emitRestore(id, userId);
     }
     return result;
   }
 
-  /** Undo must reach write-back taps the same way delete does. Soft-delete
-   * emits `deleted` (Story 53.7); restore has no dedicated event kind, so
-   * reuse `updated` with the revived entity. AppleWriteBackTap treats that
-   * as a revive of a tombstoned apple source record. */
-  private emitRestoreAsUpdate(id: string, userId?: string): void {
-    void this.getEntity(id)
-      .then((after) => {
-        if (!after.success || !after.data) return;
-        void this.entityEventEmitter.emitAsync('updated', {
-          entity: after.data,
-          userId,
-          timestamp: new Date(),
-        });
-      })
-      .catch(() => undefined);
+  /**
+   * Announce a restore. Outward (AD-28) it is `created`: the row reappears
+   * in list views, the contract `contact:bulkRestore` always broadcast.
+   * In-domain, undo must reach write-back taps the same way delete does.
+   * Soft-delete emits `deleted` (Story 53.7); restore has no dedicated event
+   * kind, so reuse `updated` with the revived entity. AppleWriteBackTap
+   * treats that as a revive of a tombstoned apple source record.
+   *
+   * Awaited (not `void`) so the port emission stays inside a surrounding
+   * transaction scope; a lookup failure never fails the committed restore.
+   */
+  private async emitRestore(id: string, userId?: string): Promise<void> {
+    try {
+      const after = await this.getEntity(id);
+      if (!after.success || !after.data) return;
+      this.announce('created', after.data);
+      void this.entityEventEmitter.emitAsync('updated', {
+        entity: after.data,
+        userId,
+        timestamp: new Date(),
+      });
+    } catch {
+      // Best-effort: the restore already committed.
+    }
   }
 
   async entityExists(id: string): Promise<ServiceResult<boolean>> {

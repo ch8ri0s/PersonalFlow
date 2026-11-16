@@ -30,6 +30,8 @@ interface ContextOptions {
   consent?: { granted: boolean; revoked_at?: string | null };
   /** Story 54.2 — the host-composed contact sync (null when unwired). */
   contactSync?: PluginContext['contactSync'];
+  /** Story 54.3 — values the plugin-scoped `ctx.settings.get` returns. */
+  pluginSettings?: Record<string, string>;
 }
 
 const GRANTED = { granted: true, revoked_at: null };
@@ -125,7 +127,10 @@ function createMockElectronContext(options: ContextOptions = {}) {
     relationshipService: {},
     searchService: {},
     transactionManager: {},
-    settings: { get: vi.fn(), set: vi.fn() },
+    settings: {
+      get: vi.fn(async (key: string) => options.pluginSettings?.[key] ?? null),
+      set: vi.fn(),
+    },
     ipcFactory,
     settingsService,
     suggestionRepository: {},
@@ -215,13 +220,14 @@ beforeEach(() => {
 const OUTLOOK_CHANNELS = [
   'outlook:disconnect',
   'outlook:getStatus',
+  'outlook:getSyncHealth',
   'outlook:getSyncStatus',
   'outlook:startOAuth',
   'outlook:sync',
 ];
 
 describe('OutlookPlugin.onLoad', () => {
-  it('registers the connector and the five outlook channels', async () => {
+  it('registers the connector and the six outlook channels', async () => {
     const m = createMockElectronContext();
     const plugin = new OutlookPlugin();
 
@@ -366,8 +372,11 @@ describe('OutlookPlugin — activation consent', () => {
 });
 
 describe('OutlookPlugin — contact sync (Story 54.2)', () => {
-  function connectedContext(contactSync: PluginContext['contactSync']) {
-    const m = createMockElectronContext({ contactSync });
+  function connectedContext(
+    contactSync: PluginContext['contactSync'],
+    pluginSettings?: Record<string, string>
+  ) {
+    const m = createMockElectronContext({ contactSync, pluginSettings });
     m.entities.set('int-1', {
       id: 'int-1',
       properties: {
@@ -412,7 +421,30 @@ describe('OutlookPlugin — contact sync (Story 54.2)', () => {
       }
     );
     const lastCompletedAt = vi.fn(() => '2026-10-09T08:00:00.000Z');
-    const m = connectedContext({ runSync, lastCompletedAt } as never);
+    const getHealth = vi.fn(() => ({
+      last_completed_at: '2026-10-09T08:00:00.000Z',
+      cursor: null,
+      open_conflicts: 1,
+      quarantined: 0,
+      photos_pending: 4,
+    }));
+    const m = connectedContext(
+      {
+        runSync,
+        lastCompletedAt,
+        liveRecordCount: vi.fn(() => 0),
+        listPhotoPending: vi.fn(() => []),
+        setPhoto: vi.fn(() => false),
+        notifyPhotosStored: vi.fn(),
+        getHealth,
+      } as never,
+      {
+        // The last resync the runner recorded for this account (Story 54.3).
+        lastResyncSource: 'outlook:graph-user-1',
+        lastResyncReason: 'token-expired',
+        lastResyncAt: '2026-10-14T07:00:00.000Z',
+      }
+    );
     await new OutlookPlugin().onLoad(m.ctx);
 
     const result = await invokeChannel(m, 'outlook:sync');
@@ -436,6 +468,19 @@ describe('OutlookPlugin — contact sync (Story 54.2)', () => {
       in_progress: false,
     });
     expect(lastCompletedAt).toHaveBeenCalledWith('outlook:graph-user-1');
+    // Story 54.3 — the health readout reaches the host through the plugin.
+    expect((await invokeChannel(m, 'outlook:getSyncHealth')).data).toEqual({
+      last_completed_at: '2026-10-09T08:00:00.000Z',
+      has_cursor: false,
+      folders_with_delta_link: 0,
+      open_conflicts: 1,
+      quarantined: 0,
+      photos_pending: 4,
+      // Read through `ctx.settings`, handed to the runner by `onLoad`.
+      last_resync_at: '2026-10-14T07:00:00.000Z',
+      last_resync_reason: 'token-expired',
+    });
+    expect(getHealth).toHaveBeenCalledWith('outlook:graph-user-1');
   });
 
   it('reports sync unavailable without a host contactSync', async () => {

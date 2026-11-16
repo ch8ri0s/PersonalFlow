@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: EUPL-1.2
 /**
  * contactSyncWiring — Story 54.2 composition root: only plugins that own a
- * contact delta stream get `contactSync`; a changing run broadcasts
- * `kg:change`; a source's first sync runs the historical dedup sweep once
+ * contact delta stream get `contactSync`; a changing run announces itself
+ * through the composition root's `GraphChangePort` (Story 80.3); a source's first sync runs the historical dedup sweep once
  * under the shared dedup job slot, and steps aside — never aborting — when a
  * sweep is already active.
  */
@@ -14,9 +14,9 @@ vi.mock('../../../../src/utils/logger', () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
 }));
 
-const broadcastKgChange = vi.fn();
-vi.mock('../../../../src/electron/handlers/utils/kgChangeBroadcast', () => ({
-  broadcastKgChange: (...args: unknown[]) => broadcastKgChange(...args),
+const mockEncode = vi.fn((_bytes: Uint8Array) => 'data:image/jpeg;base64,X');
+vi.mock('../../../../src/electron/initialization/contactPhotoEncoder', () => ({
+  toJpegDataUri: (bytes: Uint8Array) => mockEncode(bytes),
 }));
 
 import {
@@ -32,6 +32,10 @@ import {
   isDedupJobActive,
 } from '../../../../src/electron/handlers/migrated/dedupJobControllers';
 import { logger } from '../../../../src/utils/logger';
+import {
+  createRecordingGraphChangePort,
+  type RecordingGraphChangePort,
+} from '../../../../src/services/kg/graphChange';
 import { FakeConnector } from '../../services/kg/sync/fakes/FakeConnector';
 import {
   createContactSyncTestDb,
@@ -57,8 +61,11 @@ function makeRunner(): HistoricalSweepRunner & {
   };
 }
 
+let port: RecordingGraphChangePort;
+
 beforeEach(async () => {
   vi.clearAllMocks();
+  port = createRecordingGraphChangePort();
   // The job registry is module-level: drain anything a test left behind.
   cancelDedupJobs();
   for (const kind of ['find_all', 'historical_sweep'] as const) {
@@ -111,7 +118,7 @@ describe('runFirstSyncDedupSweep', () => {
     ['auto-merged', { autoMerged: 1, queued: 0 }],
     ['queued', { autoMerged: 0, queued: 2 }],
   ])(
-    'broadcasts kg:change for contacts when the sweep %s anything',
+    'announces contacts when the sweep %s anything',
     async (_label, counts) => {
       const runner = makeRunner();
       runner.runHistoricalSweep.mockResolvedValueOnce({
@@ -125,14 +132,15 @@ describe('runFirstSyncDedupSweep', () => {
         },
       });
 
-      await runFirstSyncDedupSweep('outlook:u-1', runner);
+      await runFirstSyncDedupSweep('outlook:u-1', runner, port);
 
-      expect(broadcastKgChange).toHaveBeenCalledTimes(1);
-      expect(broadcastKgChange).toHaveBeenCalledWith({
-        entityType: 'contact',
-        operation: 'updated',
-        entityId: 'outlook-sync-dedup',
-      });
+      expect(port.changes).toEqual([
+        {
+          entity_type: 'Contact',
+          operation: 'updated',
+          entity_ids: ['outlook-sync-dedup'],
+        },
+      ]);
     }
   );
 
@@ -150,9 +158,9 @@ describe('runFirstSyncDedupSweep', () => {
       },
     });
 
-    await runFirstSyncDedupSweep('outlook:u-1', runner);
+    await runFirstSyncDedupSweep('outlook:u-1', runner, port);
 
-    expect(broadcastKgChange).not.toHaveBeenCalled();
+    expect(port.changes).toEqual([]);
   });
 
   it('releases the job slot even when the sweep throws', async () => {
@@ -211,13 +219,14 @@ describe('buildContactSyncAccess', () => {
     ).rejects.toThrow(/outside the "outlook:" scope/);
   });
 
-  it('a first sync broadcasts kg:change and starts the dedup sweep exactly once', async () => {
+  it('a first sync announces contacts and starts the dedup sweep exactly once', async () => {
     const runner = makeRunner();
     setContactSyncSweepRunner(runner);
     const { contactCreator } = makeRecordingContactCreator(fixture.rawDb);
     const access = buildContactSyncAccess('outlook', {
       db: fixture.db,
       getContactWorkflow: () => contactCreator,
+      graphChangePort: port,
     })!;
     const run = (ident: string, token: string) =>
       access.runSync({
@@ -239,40 +248,45 @@ describe('buildContactSyncAccess', () => {
     await run('g1', 'cursor-1');
     await run('g2', 'cursor-2');
 
-    expect(broadcastKgChange).toHaveBeenCalledWith({
-      entityType: 'contact',
+    expect(port.changes).toContainEqual({
+      entity_type: 'Contact',
       operation: 'updated',
-      entityId: 'outlook-sync',
+      entity_ids: ['outlook-sync'],
     });
     await vi.waitFor(() =>
       expect(runner.runHistoricalSweep).toHaveBeenCalledTimes(1)
     );
+    // The sweep (one auto-merge) announces through the same port.
+    await vi.waitFor(() =>
+      expect(port.changes).toContainEqual({
+        entity_type: 'Contact',
+        operation: 'updated',
+        entity_ids: ['outlook-sync-dedup'],
+      })
+    );
   });
 
-  it('a changing run broadcasts kg:change once per type it can create — contacts and their works_at companies', async () => {
+  it('a changing run announces once per type it can create — contacts and their works_at companies', async () => {
     const { contactCreator } = makeRecordingContactCreator(fixture.rawDb);
     const access = buildContactSyncAccess('outlook', {
       db: fixture.db,
       getContactWorkflow: () => contactCreator,
+      graphChangePort: port,
     })!;
 
     await runOne(access, 'g1');
 
-    expect(broadcastKgChange.mock.calls).toEqual([
-      [
-        {
-          entityType: 'contact',
-          operation: 'updated',
-          entityId: 'outlook-sync',
-        },
-      ],
-      [
-        {
-          entityType: 'company',
-          operation: 'updated',
-          entityId: 'outlook-sync',
-        },
-      ],
+    expect(port.changes).toEqual([
+      {
+        entity_type: 'Contact',
+        operation: 'updated',
+        entity_ids: ['outlook-sync'],
+      },
+      {
+        entity_type: 'Company',
+        operation: 'updated',
+        entity_ids: ['outlook-sync'],
+      },
     ]);
   });
 
@@ -334,5 +348,42 @@ describe('buildContactSyncAccess', () => {
     const later = await runOne(access, 'g1');
     expect(later).toMatchObject({ applied: 1, failed: 0 });
     expect(recorder.requests).toHaveLength(1);
+  });
+
+  it('downscales photos through the nativeImage encoder and announces once after a photo pass that stored any (Story 54.3)', async () => {
+    const { contactCreator } = makeRecordingContactCreator(fixture.rawDb);
+    const access = buildContactSyncAccess('outlook', {
+      db: fixture.db,
+      getContactWorkflow: () => contactCreator,
+      graphChangePort: port,
+    })!;
+    await runOne(access, 'g1');
+    port.clear();
+    const bytes = new Uint8Array([1, 2, 3]);
+
+    expect(access.setPhoto('outlook:u-1', 'g1', 'v-g1', bytes)).toBe(true);
+    expect(mockEncode).toHaveBeenCalledWith(bytes);
+    expect(port.changes).toEqual([]);
+
+    access.notifyPhotosStored('outlook:u-1', 0);
+    expect(port.changes).toEqual([]);
+    access.notifyPhotosStored('outlook:u-1', 1);
+    expect(port.changes.map((c) => c.entity_type)).toEqual([
+      'Contact',
+      'Company',
+    ]);
+  });
+
+  it('announces nothing without a port (MCP / CLI compositions)', async () => {
+    const { contactCreator } = makeRecordingContactCreator(fixture.rawDb);
+    const access = buildContactSyncAccess('outlook', {
+      db: fixture.db,
+      getContactWorkflow: () => contactCreator,
+    })!;
+
+    await expect(runOne(access, 'g1')).resolves.toMatchObject({ applied: 1 });
+    // Without a port the emission sites (sync apply, photo pass) must be safe
+    // no-ops; there is nothing to record, so assert they do not throw.
+    expect(() => access.notifyPhotosStored('outlook:u-1', 1)).not.toThrow();
   });
 });

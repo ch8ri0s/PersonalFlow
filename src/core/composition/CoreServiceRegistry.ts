@@ -264,7 +264,9 @@ export class CoreServiceRegistry {
       await initializeCoreKgServices(
         infra.db,
         infra.transactionManager,
-        infra.repositoryManager.getEntityRepository() as EntityRepository
+        infra.repositoryManager.getEntityRepository() as EntityRepository,
+        // AD-28 (Story 80.2): the facades announce their own committed writes.
+        { graphChangePort: infra.graphChangePort }
       );
 
     return {

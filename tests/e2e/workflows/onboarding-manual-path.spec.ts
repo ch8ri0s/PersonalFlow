@@ -87,9 +87,7 @@ test.describe('Onboarding manual path @regression @workflows @onboarding @manual
     // ── Assert main app shell is rendered (onboarding is done) ─────────
     // completeOnboarding() is called by handleSkip before navigating to
     // /dashboard, so isCompleted becomes true and the sidebar renders.
-    const sidebar = mainWindow.locator(
-      '[data-testid="sidebar-expanded"], [data-testid="sidebar-collapsed"]'
-    );
+    const sidebar = mainWindow.locator('[data-testid="sidebar"]');
     await expect(sidebar.first()).toBeVisible({ timeout: 15_000 });
 
     // ── Assert onboarding completion is persisted in the DB ────────────

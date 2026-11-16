@@ -9,6 +9,7 @@ import type { MergeHistoryRepository } from '../../../repositories/MergeHistoryR
 import type { ContactSnapshotRepository } from '../../../repositories/ContactSnapshotRepository';
 import type { FieldProvenanceRepository } from '../../../repositories/FieldProvenanceRepository';
 import type { TransactionManager } from '../TransactionManager';
+import type { GraphChangePort } from '../graphChange/GraphChangePort';
 import type {
   QueryRelationOptions,
   Relation,
@@ -26,8 +27,7 @@ export interface EntityServiceLike {
   ): Promise<ServiceResult<Entity>>;
   updateEntity(
     idOrOptions:
-      | string
-      | { id: string; data: Record<string, unknown>; userId?: string },
+      string | { id: string; data: Record<string, unknown>; userId?: string },
     updates?: Record<string, unknown>
   ): Promise<ServiceResult<Entity>>;
   deleteEntity(
@@ -51,10 +51,7 @@ export interface RelationshipServiceLike {
   getEntityRelations(
     entityId: string,
     directionOrOptions?:
-      | 'incoming'
-      | 'outgoing'
-      | 'both'
-      | Partial<QueryRelationOptions>
+      'incoming' | 'outgoing' | 'both' | Partial<QueryRelationOptions>
   ): Promise<ServiceResult<Relation[]>>;
   createRelation(options: {
     from: string;
@@ -109,4 +106,6 @@ export interface EntityMergeServiceDependencies {
   fieldProvenanceRepo: FieldProvenanceRepository;
   /** Canonical duplicate-finding pipeline (Epic A3.1 — required). */
   deduplicationService: DeduplicationServiceLike;
+  /** Announces the survivor after undo (AD-28). Defaults to the no-op port. */
+  graphChangePort?: GraphChangePort;
 }

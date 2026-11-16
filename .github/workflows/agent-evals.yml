@@ -1,0 +1,123 @@
+name: Agent Config Evals
+
+# Continuous evals for the CODING AGENT's configuration (CLAUDE.md, nested
+# src/**/CLAUDE.md, .claude/{skills,agents,commands,hooks,settings.json}) —
+# not the product's LLM prompts, which nightly-prompt-eval.yml covers.
+# Design: eval/agent/README.md.
+#
+# Each case replays a real past task: a worktree at the PR's parent commit,
+# the configuration under test overlaid from this checkout, `claude -p` with a
+# narrow tool list and a turn cap, then deterministic checks (the PR's own
+# tests, typecheck, eslint, diff assertions). No LLM judge.
+#
+# Triggers: manual + weekly ONLY, for now. The next step is a pull_request
+# trigger filtered to `paths: ['CLAUDE.md', '**/CLAUDE.md', '.claude/**']`,
+# once a few scheduled runs have shown what a run costs and how flaky the
+# pass rate is between identical runs (README "From scaffold to gate").
+# Until then this must stay off the PR path, like the prompt eval.
+#
+# REPORT-ONLY: a low pass rate does not fail this job. It fails only on a
+# harness error (invalid case, git failure, crashed runner).
+
+on:
+  schedule:
+    - cron: '0 4 * * 1' # Monday 04:00 UTC, after the prompt eval (03:00)
+  workflow_dispatch:
+    inputs:
+      case:
+        description: 'Run one case id (empty = all cases)'
+        required: false
+        default: ''
+      stub:
+        description: 'Stub dir instead of the model, e.g. eval/agent/stubs/good (free pipeline check)'
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: agent-evals
+  cancel-in-progress: true
+
+env:
+  NODE_VERSION: '22.x'
+  # Pinned, so a CLI upgrade is a reviewed change that can move the pass rate.
+  CLAUDE_CODE_VERSION: '2.1.310'
+
+jobs:
+  agent-evals:
+    name: Agent config evals (report-only)
+    runs-on: ubuntu-latest
+    # 5 cases x (agent <= 30 min cap + checks ~3 min), sequential, plus
+    # install. Typical runs should take 40-70 min; the cap catches a hang.
+    timeout-minutes: 150
+    steps:
+      # Full history: cases check out old base commits and read the merged
+      # PR's tests (hidden tests) by sha.
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      # Node + dependencies, mirroring the CI/CD `Tests` job, pinned by SHA
+      # like agent-dispatch.yml.
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      # Restore only, never save: the agent under test can write to
+      # node_modules (it is symlinked into each case worktree). A cache saved
+      # here could poison the trusted CI jobs that share this key. For the
+      # same reason setup-node's npm cache (which saves in a post step) is off.
+      - name: Restore node_modules cache (read-only)
+        id: nm
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: node_modules
+          key: nm-node-${{ runner.os }}-node${{ env.NODE_VERSION }}-${{ hashFiles('package-lock.json') }}
+      - run: npm ci --prefer-offline --ignore-scripts
+        if: steps.nm.outputs.cache-hit != 'true'
+
+      - name: Install Claude Code CLI
+        if: inputs.stub == ''
+        # --ignore-scripts keeps lifecycle scripts of the package and its
+        # dependencies from running during install. The CLI's own installer
+        # (its postinstall, which places the native binary) is then run
+        # explicitly, so that one script is the only one executed.
+        run: |
+          npm install -g --ignore-scripts "@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}"
+          cd "$(npm root -g)/@anthropic-ai/claude-code"
+          node install.cjs
+          claude --version
+
+      - name: Validate cases (dry run, no model)
+        run: npm run eval:agent -- --dry-run
+
+      - name: Run agent evals
+        env:
+          # Read by the claude CLI from the environment; never echoed.
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ inputs.stub == '' && secrets.CLAUDE_CODE_OAUTH_TOKEN || '' }}
+          CASE: ${{ inputs.case }}
+          STUB: ${{ inputs.stub }}
+        run: |
+          args=()
+          if [ -n "$CASE" ]; then args+=(--case "$CASE"); fi
+          if [ -n "$STUB" ]; then args+=(--stub "$STUB"); fi
+          npm run eval:agent -- "${args[@]}"
+
+      - name: Summarise
+        if: always()
+        run: |
+          if [ -f eval/agent/out/summary.md ]; then
+            cat eval/agent/out/summary.md >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "No summary produced (the runner failed before writing results)." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: agent-eval-results
+          path: eval/agent/out/
+          retention-days: 90
+          if-no-files-found: warn

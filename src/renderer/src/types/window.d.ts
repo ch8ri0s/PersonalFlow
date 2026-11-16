@@ -19,6 +19,7 @@
 import type {
   ServiceResult,
   ServiceReadinessStatus,
+  StorageStatsResult,
   UnsubscribeFunction,
   EntityOperations,
   RelationOperations,
@@ -212,6 +213,8 @@ interface ChatOperations {
 interface KGApi {
   // System operations
   isServicesReady: () => Promise<ServiceResult<ServiceReadinessStatus>>;
+  // Exposed at the top level: `system` below is the kg:system:operation fn.
+  storageStats: () => Promise<ServiceResult<StorageStatsResult>>;
   system: (action: string, data?: any) => Promise<ServiceResult>;
 
   // Generic invoke (handles all legacy API calls)
@@ -312,6 +315,11 @@ declare global {
     electron: ElectronPlatformAPI;
     /** Leftover tests may assign a mock. Preload does not expose `api`. */
     api?: unknown;
+    /**
+     * Set to `true` by the e2e fixture's init script before app scripts run
+     * (Story 87.11); never exposed by preload. Suppresses the first-run hint.
+     */
+    __E2E__?: boolean;
   }
 
   // Sonar prefers `globalThis` over `window` for the renderer-side

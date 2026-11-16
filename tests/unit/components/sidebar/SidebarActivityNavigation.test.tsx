@@ -3,8 +3,9 @@
  * @vitest-environment happy-dom
  *
  * Story 86.9 (AD-116) — the Classic sidebar reaches shell routes only
- * through `navigateClassic`: the expanded sidebar's activity cards open
- * their page through it (no `useNavigate`).
+ * through `navigateClassic`: the footer's activity cards (labels visible)
+ * open their page through it (no `useNavigate`), and so does Settings
+ * (Story 87.3).
  *
  * The real uiStore runs with a fake registered router standing in for
  * AppRoutes'; the activity section is a stub that fires `onNavigate` the way
@@ -61,17 +62,11 @@ vi.mock(
   })
 );
 
-import { ExpandedSidebar } from '../../../../src/renderer/src/components/sidebar/Expanded';
+import { RailFooter } from '../../../../src/renderer/src/components/sidebar/RailFooter';
 import { useUIStore } from '../../../../src/renderer/src/stores/uiStore';
 import type { ClassicRouter } from '../../../../src/renderer/src/stores/uiStore';
 
 const routerNavigate = vi.fn<ClassicRouter['navigate']>();
-
-const sidebarProps = {
-  collapsed: false,
-  onCollapse: vi.fn(),
-  activeNavRoute: '/settings',
-};
 
 describe('Classic sidebar navigation (Story 86.9)', () => {
   let unregister: () => void;
@@ -99,7 +94,7 @@ describe('Classic sidebar navigation (Story 86.9)', () => {
     });
     render(
       <MemoryRouter>
-        <ExpandedSidebar {...sidebarProps} />
+        <RailFooter navRailState="pinned" />
       </MemoryRouter>
     );
 
@@ -109,5 +104,24 @@ describe('Classic sidebar navigation (Story 86.9)', () => {
     expect(useUIStore.getState().viewMode).toBe('classic');
     // Classic mode: the destination keeps its page.
     expect(useUIStore.getState().paginationState.contacts.pageIndex).toBe(5);
+  });
+
+  it('opens Settings through navigateClassic, in both sidebar states', () => {
+    const { rerender } = render(
+      <MemoryRouter>
+        <RailFooter navRailState="rail" />
+      </MemoryRouter>
+    );
+    fireEvent.click(screen.getByTestId('sidebar-nav-link-settings'));
+    rerender(
+      <MemoryRouter>
+        <RailFooter navRailState="pinned" />
+      </MemoryRouter>
+    );
+    fireEvent.click(screen.getByTestId('sidebar-nav-link-settings'));
+
+    expect(routerNavigate).toHaveBeenCalledTimes(2);
+    expect(routerNavigate).toHaveBeenNthCalledWith(1, '/settings');
+    expect(routerNavigate).toHaveBeenNthCalledWith(2, '/settings');
   });
 });

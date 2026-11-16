@@ -1,5 +1,15 @@
 <!--
-Version Change: 1.0.0 → 1.1.0 (WORKFLOW METADATA EXCEPTION)
+Version Change: 1.1.0 → 1.2.0 (ALIGN WITH ARCHITECTURE SPINE)
+Modified Sections: Principle I (satellite tables), Principle VIII (local models),
+  Service Architecture Standards, IPC Handler Standards, Knowledge Graph Schema,
+  Constitutional Authority
+Reason: the "7 services / 7 handler files / 3 tables ONLY" model was withdrawn by
+  _bmad-output/planning-artifacts/architecture.md (AD-1, AD-4, AD-7, AD-17 and the
+  "Withdrawn (2026-02-04)" table). Spec-kit plans still gate on this file
+  (.specify/templates/plan-template.md "Constitution Check"), so it is corrected
+  in place rather than retired.
+
+Previous: 1.0.0 → 1.1.0 (WORKFLOW METADATA EXCEPTION)
 Modified Principles: I. Knowledge Graph First - Added workflow metadata exception
 Added Sections: Approved Workflow Tables list under Principle I
 Removed Sections: None
@@ -12,11 +22,13 @@ Follow-up TODOs: Review future features for similar workflow metadata patterns
 
 # PersonalFlow CRM Constitution
 
+> **Precedence:** the architecture spine [`_bmad-output/planning-artifacts/architecture.md`](../../_bmad-output/planning-artifacts/architecture.md) (AD-1 and up) wins wherever this file disagrees with it. This file holds the strategic principles that spec-kit plans check against; the spine holds the binding architecture rules. Do not implement anything the spine lists under "Withdrawn".
+
 ## Core Principles
 
 ### I. Knowledge Graph First
 
-**Everything is an entity.** All data MUST be stored in the Knowledge Graph architecture (entities, relations, observations tables). No data SHALL bypass the graph structure through separate tables or ad-hoc storage mechanisms.
+**Everything is an entity.** Durable CRM data MUST be stored in the Knowledge Graph (`entities`, `relations`, `observations`) plus migration-backed satellite tables (spine AD-1, AD-17). No relational CRM schema SHALL be introduced beside the graph, and no data SHALL bypass it through ad-hoc storage mechanisms.
 
 **Exception - Workflow Metadata Tables**: Specialized tables MAY be created for workflow orchestration, audit trails, and batch processing when:
 1. The data is transient/operational rather than core business entities
@@ -24,7 +36,7 @@ Follow-up TODOs: Review future features for similar workflow metadata patterns
 3. The tables do NOT duplicate entity data but reference entities by ID
 4. A constitutional justification is documented in the feature's plan.md Complexity Tracking section
 
-**Approved Workflow Tables** (v1.1.0): duplicate_groups, duplicate_group_members, merge_history, contact_snapshots
+**Satellite tables**: the current set is whatever `src/database/migrations/` creates (enumerate it; do not keep a list here). The v1.1.0 examples were duplicate_groups, duplicate_group_members, merge_history, contact_snapshots.
 
 **Rationale**: Eliminates data duplication, ensures flexibility, enables rich relationship traversal, and maintains a single source of truth. The Knowledge Graph architecture is the foundational pattern that enables PersonalFlow's flexibility and scalability.
 
@@ -85,49 +97,37 @@ Follow-up TODOs: Review future features for similar workflow metadata patterns
 
 ### VIII. Local-First AI
 
-**AI processing MUST be local by default.** Use Transformers.js models (Flan-T5-base, all-MiniLM-L6-v2) for entity extraction, embeddings, and deduplication. External AI APIs (GPT-4/Claude) are OPTIONAL and MUST be explicitly opt-in.
+**AI processing MUST be local by default.** Use local models (Transformers.js / ONNX; current models are named in the spine's Stack section) for entity extraction, embeddings, and deduplication, run outside the writer process (spine AD-14). External AI APIs (GPT-4/Claude) are OPTIONAL and MUST be explicitly opt-in.
 
 **Rationale**: Aligns with privacy-first principles. Users should not be forced to send data to external services for core CRM functionality.
 
 ## Service Architecture Standards
 
-### Core Services (7 Services)
+### Facades, Specialists, Repositories
 
-**EntityService**: Handles ALL entity types (Contact, Company, Email, Phone, Meeting, etc.) with unified CRUD operations.
+There is no fixed service count. The "7 services" model is withdrawn (spine, "Withdrawn (2026-02-04)"). Enumerate `src/services/kg/` rather than trusting a list.
 
-**RelationshipService**: Manages ALL relationship types with graph traversal capabilities.
+**Facades**: `*ServiceFacade` classes (entity, relationship, search, and others) are the entry points handlers and other services call.
 
-**SearchService**: Provides unified search across entity types (by name, email, semantic, duplicates).
+**Specialists**: focused services behind the facades and under `src/services/kg/workflows/` (deduplication, merge, import, and others) each own one job.
 
-**IntelligenceService**: Orchestrates AI pipeline (entity extraction, enrichment, deduplication).
+**Repositories**: all SQL lives in `src/repositories/` (Principle III).
 
-**SettingsService**: Manages user settings and preferences (stored as entities).
+**Plugins**: integrations live in `src/plugins/` and receive capabilities through `PluginContext`; they do not construct core services (spine AD-8, AD-9).
 
-**UserService**: Handles user management and authentication.
+**Composition**: services are wired in the composition root `src/core/composition/`, not a DI container (spine AD-7).
 
-**Integration Services**: LinkedIn, Opik, PostHog integrations with modular connector architecture.
+**Errors**: domain services throw typed errors; IPC handlers convert them to `ServiceResult` (spine AD-6).
 
-### Workflow Services (SOLID Extraction)
-
-**ContactWorkflowService**: High-level contact workflows and orchestration.
-
-**ContactRelationService**: Contact relationship management (email, phone, company, tags).
-
-**EntityMergeService**: Entity merging and deduplication logic.
-
-**BulkImportService**: Large-scale data import operations.
-
-**WorkflowExecutionService**: Generic workflow execution engine.
-
-**Rule**: Workflow services MUST NOT exceed 1,000 lines. Extract specialized services when threshold approached.
+**Rule**: Services SHOULD NOT exceed 1,000 lines. Extract specialized services when the threshold is approached.
 
 ## IPC Handler Standards
 
 ### Unified Handler Pattern
 
-**7 handler files ONLY**: entityHandlers, relationHandlers, searchHandlers, workflowHandlers, settingsHandlers, userHandlers, intelligenceHandlers.
+**No fixed handler-file count**: handlers live in `src/electron/handlers/migrated/`; enumerate the directory.
 
-**Factory pattern REQUIRED**: All handlers MUST use `createIpcHandlerFactory` with channel prefix, service instance, and Zod schemas.
+**Factory pattern REQUIRED**: All handlers MUST register through `IPCHandlerFactory` with Zod schemas, and each new channel MUST be added to the security allowlist, the preload module, and the contract-integrity snapshot in the same change (spine AD-4; checker `npm run validate:ipc`).
 
 **Validation MANDATORY**: All IPC requests MUST be validated with Zod schemas before processing.
 
@@ -137,9 +137,9 @@ Follow-up TODOs: Review future features for similar workflow metadata patterns
 
 ### Knowledge Graph Schema
 
-**3 core tables ONLY**: entities, relations, observations.
+**Core tables**: entities, relations, observations, plus migration-backed satellite tables (spine AD-1, AD-17). The "3 tables ONLY" rule is withdrawn.
 
-**No additional tables** without constitutional amendment justification.
+**New tables** MUST ship as migrations and MUST NOT duplicate entity data; justify them in the feature's plan.md (Principle I).
 
 **Foreign keys MUST be enabled**: `PRAGMA foreign_keys = ON` in all database connections.
 
@@ -237,7 +237,7 @@ Follow-up TODOs: Review future features for similar workflow metadata patterns
 
 ### Constitutional Authority
 
-This constitution supersedes all other development practices and guidelines. When conflicts arise between this constitution and other documentation, the constitution takes precedence.
+This constitution supersedes informal development practices, with one exception: the architecture spine (`_bmad-output/planning-artifacts/architecture.md`) takes precedence over this file where they conflict. Fix this file when such a conflict is found.
 
 ### Amendment Process
 
@@ -269,4 +269,4 @@ This constitution supersedes all other development practices and guidelines. Whe
 
 Runtime development guidance for AI assistants (Claude Code) is maintained in `CLAUDE.md`. This file provides tactical implementation patterns while the constitution defines strategic principles.
 
-**Version**: 1.1.0 | **Ratified**: 2025-11-04 | **Last Amended**: 2025-01-29
+**Version**: 1.2.0 | **Ratified**: 2025-11-04 | **Last Amended**: 2026-11-13

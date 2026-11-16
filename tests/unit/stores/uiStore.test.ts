@@ -220,11 +220,6 @@ describe('uiStore', () => {
           () => useUIStore.getState().detailsSidebarOpen,
         ],
         [
-          'toggleEnhancementSidebar',
-          () => useUIStore.getState().toggleEnhancementSidebar(),
-          () => useUIStore.getState().enhancementSidebarOpen,
-        ],
-        [
           'toggleAiSidebar',
           () => useUIStore.getState().toggleAiSidebar(),
           () => useUIStore.getState().aiSidebarOpen,
@@ -250,6 +245,13 @@ describe('uiStore', () => {
           expect(getFlag()).toBe(false);
         }
       );
+    });
+
+    it('has no enhancement toggle: the LinkedIn column owner is the only writer (Story 87.5)', () => {
+      expect(
+        (useUIStore.getState() as unknown as Record<string, unknown>)
+          .toggleEnhancementSidebar
+      ).toBeUndefined();
     });
 
     describe('multiple sidebars can be open simultaneously', () => {

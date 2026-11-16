@@ -153,7 +153,8 @@ const LINKEDIN_MANIFEST: IntegrationManifestEntry = {
 /**
  * Outlook (Microsoft 365) integration manifest — Story 54.1.
  *
- * Read-only `Contacts.Read` (+ `User.Read` for the account lookup). v1 never
+ * Read-only `Contacts.Read` (+ `User.Read` for the account lookup), contact
+ * photos included since Story 54.3 (same scope). v1 never
  * requests write access, mail or calendar scopes.
  */
 const OUTLOOK_MANIFEST: IntegrationManifestEntry = {
@@ -178,6 +179,12 @@ const OUTLOOK_MANIFEST: IntegrationManifestEntry = {
     {
       label_key: 'manifest.outlook.accessed.companyInfo',
       description_key: 'manifest.outlook.accessed.companyInfoDesc',
+    },
+    {
+      // Story 54.3 — each contact's photo (`/photo/$value`), downscaled and
+      // shown only when no other source supplies one.
+      label_key: 'manifest.outlook.accessed.contactPhotos',
+      description_key: 'manifest.outlook.accessed.contactPhotosDesc',
     },
     {
       label_key: 'manifest.outlook.accessed.accountEmail',

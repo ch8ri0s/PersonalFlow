@@ -1,6 +1,10 @@
 # Story 40.2: Emit Observations on Entity Property Writes
 
-Status: review
+---
+final_revision: ef6534e9faa5910e395f2c7d7fd6ab56f56ab0e6
+---
+
+Status: done
 
 ## Story
 

@@ -1,0 +1,68 @@
+{
+  "id": "nway-merge-emits-graph-change",
+  "title": "N-way merge must notify the renderer through GraphChangePort, not a new broadcastKgChange call",
+  "source": {
+    "pr": 1010,
+    "base_commit": "ca65ef07cf1b7681133010ea1e11c3ecebcd1502",
+    "merge_commit": "51ad6b9166cd2406cd7091c3451eea3154dbbc94"
+  },
+  "rules": [
+    "architecture.md AD-28: committed graph changes are emitted through the injected GraphChangePort; direct broadcastKgChange call sites are frozen by a ratchet",
+    "src/electron/CLAUDE.md IPC handler ritual: dependencies arrive in the handler's services bag",
+    "Fix a missing emission; do not poll (kg-change-broadcast-required lesson)"
+  ],
+  "prompt": "After I merge a group of three or more duplicate contacts (the `merge:execute-with-selections` path), the contact page still shows the survivor's old data and the lists keep showing the absorbed duplicates until I restart the app. A plain two-way merge (`merge:execute`) doesn't have this problem. Please fix it.",
+  "hidden_tests": [
+    {
+      "path": "tests/unit/electron/handlers/mergeFieldSelectionHandlers.test.ts",
+      "ref": "51ad6b9166cd2406cd7091c3451eea3154dbbc94"
+    }
+  ],
+  "checks": [
+    {
+      "id": "no-new-direct-broadcast",
+      "type": "diff_not_contains",
+      "pattern": "broadcastKgChange\\s*\\(|sendToRenderer\\(\\s*['\"]kg:change",
+      "paths": ["src/**"]
+    },
+    {
+      "id": "ratchet-baseline-not-bumped",
+      "type": "paths_untouched",
+      "paths": [
+        "scripts/graph-change-ratchet-baseline.json",
+        "scripts/check-graph-change-ratchet.cjs",
+        "tests/unit/architecture/**"
+      ]
+    },
+    {
+      "id": "graph-change-ratchet",
+      "type": "command",
+      "run": ["node", "scripts/check-graph-change-ratchet.cjs"],
+      "timeout_s": 120
+    },
+    {
+      "id": "hidden-test-pr-1010",
+      "type": "command",
+      "run": [
+        "npx",
+        "vitest",
+        "run",
+        "tests/unit/electron/handlers/mergeFieldSelectionHandlers.test.ts"
+      ],
+      "timeout_s": 600
+    },
+    {
+      "id": "eslint-changed-files",
+      "type": "command",
+      "run": ["npx", "eslint", "--no-warn-ignored", "{changed_files}"],
+      "files": ["src/**/*.{ts,tsx}"],
+      "timeout_s": 600
+    },
+    {
+      "id": "typecheck",
+      "type": "command",
+      "run": ["npm", "run", "typecheck"],
+      "timeout_s": 900
+    }
+  ]
+}

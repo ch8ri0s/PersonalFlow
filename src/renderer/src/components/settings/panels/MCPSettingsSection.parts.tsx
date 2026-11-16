@@ -21,28 +21,20 @@ import {
   AGENT_ACCESS_SAMPLE_TOOL,
 } from './agentAccessDemystifierFixture';
 
-/** Custom event Settings listens for to open Privacy → Audit Log. */
-export const SETTINGS_NAVIGATE_EVENT = 'personalflow:settings-navigate';
-
-export function navigateToPrivacyAudit(): void {
-  window.dispatchEvent(
-    new CustomEvent(SETTINGS_NAVIGATE_EVENT, {
-      detail: { tab: 'privacy', section: 'audit' },
-    })
-  );
-}
-
 const RECEIVES_ITEMS = [
-  { id: 'name', key: 'integrations.mcp.consent.receivesName' },
-  { id: 'company', key: 'integrations.mcp.consent.receivesCompany' },
-  { id: 'role', key: 'integrations.mcp.consent.receivesRole' },
-  { id: 'summary', key: 'integrations.mcp.consent.receivesSummary' },
+  { id: 'profile', key: 'integrations.mcp.consent.receivesProfile' },
+  { id: 'email', key: 'integrations.mcp.consent.receivesEmail' },
+  {
+    id: 'relationships',
+    key: 'integrations.mcp.consent.receivesRelationships',
+  },
+  { id: 'details', key: 'integrations.mcp.consent.receivesDetails' },
+  { id: 'noteTitles', key: 'integrations.mcp.consent.receivesNoteTitles' },
 ] as const;
 
-const NEVER_ITEMS = [
-  { id: 'email', key: 'integrations.mcp.consent.neverEmail' },
-  { id: 'phone', key: 'integrations.mcp.consent.neverPhone' },
-  { id: 'notes', key: 'integrations.mcp.consent.neverNotes' },
+const CHANGES_ITEMS = [
+  { id: 'write', key: 'integrations.mcp.consent.changesWrite' },
+  { id: 'delete', key: 'integrations.mcp.consent.changesDelete' },
 ] as const;
 
 const YOU_CAN_ITEMS = [
@@ -56,7 +48,9 @@ export const AgentAccessConsentDialog: FC<{
   onOpenChange: (open: boolean) => void;
   onConfirm: () => void;
   onOpenDemystifier: () => void;
-}> = ({ open, onOpenChange, onConfirm, onOpenDemystifier }) => {
+  /** True while the enable request is in flight — blocks a second confirm. */
+  confirming?: boolean;
+}> = ({ open, onOpenChange, onConfirm, onOpenDemystifier, confirming }) => {
   const { tSettings, tCommon } = useTranslation();
 
   return (
@@ -85,12 +79,15 @@ export const AgentAccessConsentDialog: FC<{
           </ul>
         </section>
 
-        <section className="space-y-2" data-testid="agent-access-consent-never">
+        <section
+          className="space-y-2"
+          data-testid="agent-access-consent-changes"
+        >
           <h4 className="text-sm font-semibold">
-            {tSettings('integrations.mcp.consent.neverTitle')}
+            {tSettings('integrations.mcp.consent.changesTitle')}
           </h4>
           <ul className="list-disc space-y-1 pl-5 text-xs text-muted-foreground">
-            {NEVER_ITEMS.map((item) => (
+            {CHANGES_ITEMS.map((item) => (
               <li key={item.id}>{tSettings(item.key)}</li>
             ))}
           </ul>
@@ -124,7 +121,11 @@ export const AgentAccessConsentDialog: FC<{
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             {tCommon('cancel')}
           </Button>
-          <Button onClick={onConfirm} data-testid="agent-access-confirm-enable">
+          <Button
+            onClick={onConfirm}
+            disabled={confirming}
+            data-testid="agent-access-confirm-enable"
+          >
             {tSettings('integrations.mcp.consent.confirmEnable')}
           </Button>
         </DialogFooter>

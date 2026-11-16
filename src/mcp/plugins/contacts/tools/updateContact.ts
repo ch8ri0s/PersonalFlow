@@ -13,11 +13,11 @@
  * company and tags.
  */
 
-import * as z from 'zod/v4';
-import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import type { ServiceContainer } from '../../../types';
-import { checkGate } from '../../../consent';
-import type { ToolGate } from '../../../consent';
+import { UPDATE_CONTACT, type AgentToolArgs } from '../../../catalog/entries';
+import type {
+  AgentHandlerServices,
+  AgentToolHandler,
+} from '../../../catalog/handlerTypes';
 import {
   textResponse,
   errorResponse,
@@ -32,29 +32,7 @@ import {
 import { TagNormalizationService } from '../../../../services/kg/workflows/TagNormalizationService';
 import type { Entity } from '../../../../services/kg/EntityService.types';
 
-const inputSchema = {
-  id: z.string().describe('Contact entity ID to update'),
-  first_name: z.string().optional().describe('Updated first name'),
-  last_name: z.string().optional().describe('Updated last name'),
-  emails: z.array(z.string()).optional().describe('Replace all emails'),
-  phones: z.array(z.string()).optional().describe('Replace all phones'),
-  company: z
-    .string()
-    .optional()
-    .describe(
-      'Change company — finds or creates the Company and rotates works_at (same path as the app)'
-    ),
-  job_title: z.string().optional().describe('Updated job title'),
-  tags: z
-    .array(z.string())
-    .optional()
-    .describe(
-      'Replace all tags — dual-writes properties.tags and tagged_with relations'
-    ),
-  linkedin_url: z.string().optional().describe('Updated LinkedIn URL'),
-};
-
-type UpdateArgs = z.infer<z.ZodObject<typeof inputSchema>>;
+type UpdateArgs = AgentToolArgs<typeof UPDATE_CONTACT>;
 
 function normalizeEmail(value: string): string {
   return value.trim().toLowerCase();
@@ -103,7 +81,7 @@ type MethodOps = Pick<
 >;
 
 async function applyMethodReplace(opts: {
-  services: ServiceContainer;
+  services: AgentHandlerServices;
   contactId: string;
   relationType: 'has_email' | 'has_phone';
   wanted: string[];
@@ -142,7 +120,7 @@ async function applyMethodReplace(opts: {
 }
 
 async function buildMethodOps(
-  services: ServiceContainer,
+  services: AgentHandlerServices,
   contactId: string,
   emails: string[] | undefined,
   phones: string[] | undefined
@@ -189,7 +167,7 @@ function buildUpdateResponse(
  * profile still shows the previous company.
  */
 async function applyCompanyChange(
-  services: ServiceContainer,
+  services: AgentHandlerServices,
   contact: Entity,
   companyName: string
 ): Promise<string | null> {
@@ -218,7 +196,7 @@ async function applyCompanyChange(
  * `tagged_with` edges. The list/graph filters read the edges.
  */
 async function applyTagRelations(
-  services: ServiceContainer,
+  services: AgentHandlerServices,
   contactId: string
 ): Promise<string | null> {
   try {
@@ -236,67 +214,53 @@ async function applyTagRelations(
   }
 }
 
-export function registerUpdateContact(
-  server: McpServer,
-  services: ServiceContainer,
-  gate: ToolGate
-): void {
-  server.registerTool(
-    'update-contact',
-    {
-      title: 'Update Contact',
-      description:
-        'Update one or more fields on an existing PersonalFLOW contact.',
-      inputSchema: z.object(inputSchema),
-    },
-    async (args) => {
-      try {
-        const denied = await checkGate(gate, 'write');
-        if (denied) return denied;
+export function createUpdateContactHandler(
+  services: AgentHandlerServices
+): AgentToolHandler<typeof UPDATE_CONTACT> {
+  return async (args) => {
+    try {
+      const { id, emails, phones, ...scalars } = args;
+      const contact_data = buildContactData(scalars);
+      const methodOps = await buildMethodOps(services, id, emails, phones);
 
-        const { id, emails, phones, ...scalars } = args;
-        const contact_data = buildContactData(scalars);
-        const methodOps = await buildMethodOps(services, id, emails, phones);
+      const result = await services.contactWorkflowService.updateContact(id, {
+        ...(contact_data ? { contact_data } : {}),
+        ...methodOps,
+      });
 
-        const result = await services.contactWorkflowService.updateContact(id, {
-          ...(contact_data ? { contact_data } : {}),
-          ...methodOps,
-        });
-
-        if (!result.success || !result.data?.contact) {
-          return errorResponse(
-            `Error updating contact: ${result.error || 'Not found'}`
-          );
-        }
-
-        const contact = result.data.contact;
-        if (scalars.company !== undefined) {
-          const companyError = await applyCompanyChange(
-            services,
-            contact,
-            scalars.company
-          );
-          if (companyError) {
-            return errorResponse(`Error updating company: ${companyError}`);
-          }
-        }
-        if (scalars.tags !== undefined) {
-          const tagError = await applyTagRelations(services, id);
-          if (tagError) {
-            return errorResponse(`Error updating tags: ${tagError}`);
-          }
-        }
-
-        return buildUpdateResponse(contact, {
-          emails,
-          phones,
-          ...scalars,
-        });
-      } catch (error: any) {
+      if (!result.success || !result.data?.contact) {
         return errorResponse(
-          `Error: ${error.message || 'Failed to update contact'}`
+          `Error updating contact: ${result.error || 'Not found'}`
         );
       }
+
+      const contact = result.data.contact;
+      if (scalars.company !== undefined) {
+        const companyError = await applyCompanyChange(
+          services,
+          contact,
+          scalars.company
+        );
+        if (companyError) {
+          return errorResponse(`Error updating company: ${companyError}`);
+        }
+      }
+      if (scalars.tags !== undefined) {
+        const tagError = await applyTagRelations(services, id);
+        if (tagError) {
+          return errorResponse(`Error updating tags: ${tagError}`);
+        }
+      }
+
+      return buildUpdateResponse(contact, {
+        emails,
+        phones,
+        ...scalars,
+      });
+    } catch (error: any) {
+      return errorResponse(
+        `Error: ${error.message || 'Failed to update contact'}`
+      );
     }
-  );
+  };
 }

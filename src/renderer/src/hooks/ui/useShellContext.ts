@@ -12,7 +12,7 @@
  *   detail but keeps `selectedNodeId`, so the id alone can be stale); in
  *   Classic the contact on a contact-detail path; else `null`.
  * - `activeNavRoute` — the nav route of the Classic pathname (`/contacts/42` →
- *   `/contacts`), `null` on `/` and in Graph mode.
+ *   `/contacts`; `/` → `/dashboard`, Story 87.3), `null` in Graph mode.
  *
  * Graph mode derives nothing from the pathname: the URL keeps the last Classic
  * location while the graph is shown, so it says nothing about the graph.

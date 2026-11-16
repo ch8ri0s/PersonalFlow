@@ -129,6 +129,8 @@ export const linkedInTabDetachSchema = z.object({}).strict();
 export const linkedInTabDestroySchema = z.object({}).strict();
 export const linkedInTabStatusSchema = z.object({}).strict();
 export const linkedInTabSignOutSchema = z.object({}).strict();
+// Story 87.12 — move keyboard focus into the embedded view.
+export const linkedInTabFocusSchema = z.object({}).strict();
 
 export const linkedInTabResizeSchema = z
   .object({
@@ -368,6 +370,7 @@ export const linkedInSchemas = {
 export const linkedInTabSchemas = {
   attach: linkedInTabAttachSchema,
   detach: linkedInTabDetachSchema,
+  focus: linkedInTabFocusSchema,
   destroy: linkedInTabDestroySchema,
   status: linkedInTabStatusSchema,
   signOut: linkedInTabSignOutSchema,

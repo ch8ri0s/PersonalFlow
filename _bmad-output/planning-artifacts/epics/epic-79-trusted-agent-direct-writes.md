@@ -70,6 +70,7 @@ _Covers: FR-9, FR-14 (undo inline), AR-17; AD-24._
 ### Story 79.2: Let a trusted agent write directly, command by command
 
 _Amended 2026-10-05 (AD-25): Direct is granted per host and per tool in `agent_host_grants`; there is no global control. Content merged with draft 71.9._
+_Amended 2026-10-27 (AD-23, `../reviews/sprint-change-proposal-2026-10-27-mcp-first.md` D2): Direct is offered only for additive kinds on an existing contact (`add-note`, `record-interaction`)._
 
 As Marcus,
 I want to let one assistant write directly for specific tools,
@@ -79,12 +80,16 @@ So that I can trade speed for review where I choose.
 
 **Given** session undo (79.1) in the build
 **When** a host's settings (71.4) render
-**Then** **Direct** is offered for each write-class tool whose applier records `before_json` (FR-10)
+**Then** **Direct** is offered only for `add-note` and `record-interaction`, the additive write tools whose applier records `before_json` (FR-10, AD-23)
 **And** a test removes the session-undo capability and asserts the option disappears (NFR-8)
 
-**Given** merge and `propose-only` tools
+**Given** merge, `propose-only` tools, `add-contact`, `update-contact`, `link-contacts` and the end branch of `remove-relation`
 **When** the settings render
 **Then** they never offer Direct, and clears or list shrinks stay proposals under any mode (AD-23)
+
+**Given** a `direct` grant for `add-note` or `record-interaction`
+**When** a host calls it on an id that is not an existing contact inside `AgentReadScope`
+**Then** the call is refused as not-found, nothing is auto-approved, and a test pins the refusal; a grant row that names any other tool in `direct` mode is rejected by the dispatcher's gate (AD-23)
 
 **Given** the user selects **Direct** for a tool on a host
 **When** they confirm
@@ -98,4 +103,4 @@ So that I can trade speed for review where I choose.
 **When** it renders
 **Then** it meets NFR-12
 
-_Covers: FR-10 (Direct per tool), NFR-8; AD-23, AD-25._
+_Covers: FR-10 (Direct per tool, additive kinds only), NFR-8; AD-23, AD-25._

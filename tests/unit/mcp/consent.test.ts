@@ -10,8 +10,10 @@ import {
   CONSENT_DEFAULTS,
   setMcpWriterLockDbPath,
   WRITER_LOCK_DENIED_MESSAGE,
+  END_RELATION_OFF_MESSAGE,
 } from '../../../src/mcp/consent';
 import { acquireElectronWriterLock } from '../../../src/database/dbWriterLock';
+import { readAgentErrorCode } from '../../../src/shared/agentSurface/agentSurfaceTypes';
 
 function makeSettingsService(values: Record<string, unknown>) {
   return {
@@ -35,11 +37,37 @@ describe('MCP consent gate', () => {
     setMcpWriterLockDbPath(null);
   });
 
-  it('applies defaults when settings are missing (read/write on, delete off)', async () => {
+  it('applies defaults when settings are missing (read/write on)', async () => {
     const gate = await loadToolGate(makeSettingsService({}));
     expect(gate.allows('read')).toBe(true);
     expect(gate.allows('write')).toBe(true);
-    expect(gate.allows('delete')).toBe(false);
+  });
+
+  it('reads delete (mcp_allow_delete), off by default, for remove-relation only', async () => {
+    // Interim override (PO decision 2026-10-28): remove-relation also needs
+    // mcp_allow_delete until Epic 71's per-host, per-tool grants land.
+    expect(CONSENT_DEFAULTS.delete).toBe(false);
+    expect(CONSENT_SETTING_KEYS.delete).toBe('mcp_allow_delete');
+
+    const off = await loadToolGate(makeSettingsService({}));
+    expect(off.allows('delete')).toBe(false);
+    expect(await off.check('delete')).toBe(false);
+
+    const on = await loadToolGate(
+      makeSettingsService({ mcp_allow_delete: true })
+    );
+    expect(on.allows('delete')).toBe(true);
+    expect(await on.check('delete')).toBe(true);
+  });
+
+  it('refuses delete with a TOOL_OFF that names ending relationships', async () => {
+    const gate = await loadToolGate(makeSettingsService({}));
+    const denied = await checkGate(gate, 'delete');
+    expect(readAgentErrorCode(denied)).toBe('TOOL_OFF');
+    expect(denied?.content[0].text).toContain(
+      JSON.stringify(END_RELATION_OFF_MESSAGE).slice(1, -1)
+    );
+    expect(denied?.content[0].text).not.toContain('Settings →');
   });
 
   it('applies defaults when the settings service throws', async () => {
@@ -50,7 +78,7 @@ describe('MCP consent gate', () => {
     } as any;
     const gate = await loadToolGate(service);
     expect(gate.allows('read')).toBe(CONSENT_DEFAULTS.read);
-    expect(gate.allows('delete')).toBe(CONSENT_DEFAULTS.delete);
+    expect(gate.allows('write')).toBe(CONSENT_DEFAULTS.write);
   });
 
   it('respects explicit false values', async () => {
@@ -58,12 +86,10 @@ describe('MCP consent gate', () => {
       makeSettingsService({
         mcp_allow_read: false,
         mcp_allow_write: false,
-        mcp_allow_delete: true,
       })
     );
     expect(gate.allows('read')).toBe(false);
     expect(gate.allows('write')).toBe(false);
-    expect(gate.allows('delete')).toBe(true);
   });
 
   it('coerces { value: boolean } wrapped settings', async () => {
@@ -92,18 +118,18 @@ describe('MCP consent gate', () => {
   });
 
   it('check() re-reads the setting on every call', async () => {
-    const service = makeSettingsService({ mcp_allow_delete: true });
+    const service = makeSettingsService({ mcp_allow_read: true });
     const gate = await loadToolGate(service);
     const initial_calls = service.getSetting.mock.calls.length;
 
-    await gate.check('delete');
-    await gate.check('delete');
+    await gate.check('read');
+    await gate.check('read');
 
     expect(service.getSetting.mock.calls).toHaveLength(initial_calls + 2);
     expect(
       service.getSetting.mock.calls
         .slice(-2)
-        .every((c: unknown[]) => c[0] === CONSENT_SETTING_KEYS.delete)
+        .every((c: unknown[]) => c[0] === CONSENT_SETTING_KEYS.read)
     ).toBe(true);
   });
 
@@ -112,17 +138,18 @@ describe('MCP consent gate', () => {
     expect(await checkGate(gate, 'write')).toBeNull();
   });
 
-  it('checkGate returns an error response when revoked', async () => {
+  it('checkGate returns a typed TOOL_OFF result when revoked', async () => {
     const gate = await loadToolGate(
-      makeSettingsService({ mcp_allow_delete: false })
+      makeSettingsService({ mcp_allow_read: false })
     );
-    const denied = await checkGate(gate, 'delete');
+    const denied = await checkGate(gate, 'read');
     expect(denied).not.toBeNull();
     expect(denied?.isError).toBe(true);
+    expect(readAgentErrorCode(denied)).toBe('TOOL_OFF');
     expect(denied?.content[0].text).toContain('disabled in PersonalFLOW');
   });
 
-  it('denies write/delete when Electron holds the writer lock', async () => {
+  it('denies write when Electron holds the writer lock', async () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pf-consent-lock-'));
     const dbPath = path.join(dir, 'database.db');
     fs.writeFileSync(dbPath, '');
@@ -137,11 +164,13 @@ describe('MCP consent gate', () => {
       const gate = await loadToolGate(makeSettingsService({}));
       expect(gate.allows('read')).toBe(true);
       expect(gate.allows('write')).toBe(false);
-      expect(gate.allows('delete')).toBe(false);
 
       const denied = await checkGate(gate, 'write');
       expect(denied?.isError).toBe(true);
-      expect(denied?.content[0].text).toBe(WRITER_LOCK_DENIED_MESSAGE);
+      expect(readAgentErrorCode(denied)).toBe('TOOL_OFF');
+      expect(denied?.content[0].text).toContain(
+        JSON.stringify(WRITER_LOCK_DENIED_MESSAGE).slice(1, -1)
+      );
       expect(await checkGate(gate, 'read')).toBeNull();
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });

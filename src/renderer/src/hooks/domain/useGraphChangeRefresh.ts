@@ -19,7 +19,8 @@
  * screen. The caller reports each load through the returned `trackLoad`; a
  * refresh that comes due while one is in flight runs once it lands.
  *
- * Relation-only edits broadcast no `kg:change` today, so they do not refresh.
+ * Relation writes announce both endpoint entities (AD-28, Story 80.2), so a
+ * relation-only edit refreshes through its endpoints' entity types.
  */
 
 import { useCallback, useEffect, useRef } from 'react';

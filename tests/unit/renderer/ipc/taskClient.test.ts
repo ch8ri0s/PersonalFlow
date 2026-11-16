@@ -59,3 +59,77 @@ describe('taskClient.parseDue', () => {
     expect(result.data).toBeNull();
   });
 });
+
+describe('taskClient CRUD (AC-406)', () => {
+  const wireTask = {
+    id: 't1',
+    content: 'Call Anna',
+    due_at: 100,
+    due_has_time: true,
+    completed_at: null,
+    reminder_at: 50,
+    record_ids: ['c1'],
+  };
+  const uiTask = {
+    id: 't1',
+    content: 'Call Anna',
+    dueAt: 100,
+    dueHasTime: true,
+    completedAt: null,
+    reminderAt: 50,
+    recordIds: ['c1'],
+  };
+
+  it('create sends snake_case and returns camelCase', async () => {
+    invoke.mockResolvedValue({ success: true, data: wireTask });
+    const result = await taskClient.create({
+      content: 'Call Anna',
+      dueAt: 100,
+      dueHasTime: true,
+      reminderAt: 50,
+      recordIds: ['c1'],
+    });
+    expect(invoke).toHaveBeenCalledWith('kg:task:create', {
+      content: 'Call Anna',
+      due_at: 100,
+      due_has_time: true,
+      reminder_at: 50,
+      record_ids: ['c1'],
+    });
+    expect(result.data).toEqual(uiTask);
+  });
+
+  it('update nests a snake_case patch', async () => {
+    invoke.mockResolvedValue({ success: true, data: wireTask });
+    await taskClient.update({
+      id: 't1',
+      patch: { completed: true, dueAt: null, recordIds: ['c2'] },
+    });
+    expect(invoke).toHaveBeenCalledWith('kg:task:update', {
+      id: 't1',
+      patch: { completed: true, due_at: null, record_ids: ['c2'] },
+    });
+  });
+
+  it('delete sends the id', async () => {
+    invoke.mockResolvedValue({ success: true, data: { deleted: true } });
+    const result = await taskClient.delete({ id: 't1' });
+    expect(invoke).toHaveBeenCalledWith('kg:task:delete', { id: 't1' });
+    expect(result.data).toEqual({ deleted: true });
+  });
+
+  it('list sends snake_case filters and returns camelCase tasks', async () => {
+    invoke.mockResolvedValue({ success: true, data: [wireTask] });
+    const result = await taskClient.list({
+      bucket: 'today',
+      recordId: 'c1',
+      includeCompleted: true,
+    });
+    expect(invoke).toHaveBeenCalledWith('kg:task:list', {
+      bucket: 'today',
+      record_id: 'c1',
+      include_completed: true,
+    });
+    expect(result.data).toEqual([uiTask]);
+  });
+});

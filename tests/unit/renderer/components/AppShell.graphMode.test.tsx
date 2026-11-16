@@ -11,7 +11,7 @@
  *
  * - the Graph slot: `data-slot-mode="graph"`, unpadded and `relative` (the
  *   load-error panel is positioned inside it), holding the lazy canvas; no
- *   Classic page, no content-area palette trigger, no drawer;
+ *   Classic page, no drawer; the top-bar command pill shows (Story 87.9);
  * - a Classic → Graph → Classic round trip keeps the top bar, the rail
  *   frame, `<main>`, the AI panel (and its typed draft) and the overlays
  *   mounted once — only the rail content remounts — and the URL where it
@@ -92,7 +92,7 @@ describe('AppShell in Graph mode (Story 86.7)', () => {
   });
 
   describe('the Graph slot', () => {
-    it('renders the canvas in an unpadded, relative data-slot-mode="graph" slot, with no Classic page and no palette trigger', async () => {
+    it('renders the canvas in an unpadded, relative data-slot-mode="graph" slot, with no Classic page and the top-bar pill still shown', async () => {
       useUIStore.setState({ viewMode: 'graph' });
       renderShellAt('/contacts');
 
@@ -110,19 +110,25 @@ describe('AppShell in Graph mode (Story 86.7)', () => {
 
       expect(screen.queryByTestId('contacts-page')).not.toBeInTheDocument();
       expect(pageMounts.count).toBe(0);
-      expect(
-        screen.queryByTestId('content-command-palette-trigger')
-      ).not.toBeInTheDocument();
+      // Story 87.9 (UX-DR84 overridden): the pill shows in Graph mode too,
+      // in the top bar, and opens the same palette.
+      const pill = screen.getByTestId('topbar-command-pill');
+      expect(getMain()).not.toContainElement(pill);
+      fireEvent.click(pill);
+      expect(useUIStore.getState().commandPaletteOpen).toBe(true);
     });
 
-    it('renders the top bar, the Graph rail in the rail frame and the overlays around it', async () => {
+    it('renders the top bar, the Graph rail in the sidebar frame and the overlays around it', async () => {
       useUIStore.setState({ viewMode: 'graph' });
       renderShellAt('/contacts');
       await waitForOverlays();
 
-      expect(screen.getByTestId('shell-rail-frame')).toContainElement(
+      expect(screen.getByTestId('sidebar')).toContainElement(
         await screen.findByTestId('graph-sidebar')
       );
+      // Story 87.10: the same frame brand and footer as in Classic mode.
+      expect(screen.getByTestId('sidebar-brand')).toBeInTheDocument();
+      expect(screen.getByTestId('mock-rail-footer')).toBeInTheDocument();
       expect(screen.getByTestId('mock-topbar')).toBeInTheDocument();
       expect(screen.queryByTestId('classic-sidebar')).not.toBeInTheDocument();
     });
@@ -143,13 +149,13 @@ describe('AppShell in Graph mode (Story 86.7)', () => {
   });
 
   describe('a mode round trip keeps the chrome', () => {
-    it('mounts the top bar, the rail frame, <main>, the AI panel and the overlays once, keeps the chat draft, and remounts only the rail content', async () => {
+    it('mounts the top bar, the sidebar frame, <main>, the AI panel and the overlays once, keeps the chat draft, and remounts only the rail content', async () => {
       useUIStore.setState({ aiAssistantOpen: true });
       renderShellAt('/contacts');
       await waitForOverlays();
       await screen.findByTestId('contacts-page');
       const main = getMain();
-      const frame = screen.getByTestId('shell-rail-frame');
+      const frame = screen.getByTestId('sidebar');
       const draft =
         screen.getByTestId<HTMLTextAreaElement>('mock-ai-chat-draft');
       fireEvent.change(draft, { target: { value: 'Who works at Acme?' } });
@@ -157,7 +163,7 @@ describe('AppShell in Graph mode (Story 86.7)', () => {
       fireEvent.click(screen.getByTestId('view-mode-graph'));
       await screen.findByTestId('mock-graph-canvas');
       await screen.findByTestId('graph-sidebar');
-      expect(screen.getByTestId('shell-rail-frame')).toBe(frame);
+      expect(screen.getByTestId('sidebar')).toBe(frame);
       expect(
         screen.getByTestId<HTMLTextAreaElement>('mock-ai-chat-draft')
       ).toBe(draft);
@@ -166,7 +172,7 @@ describe('AppShell in Graph mode (Story 86.7)', () => {
       await screen.findByTestId('contacts-page');
 
       expect(getMain()).toBe(main);
-      expect(screen.getByTestId('shell-rail-frame')).toBe(frame);
+      expect(screen.getByTestId('sidebar')).toBe(frame);
       expect(frame).toContainElement(screen.getByTestId('classic-sidebar'));
       expect(screen.getByTestId('mock-ai-chat-draft')).toBe(draft);
       expect(draft.value).toBe('Who works at Acme?');
@@ -202,9 +208,10 @@ describe('AppShell in Graph mode (Story 86.7)', () => {
       );
       expect(useUIStore.getState().viewMode).toBe('classic');
       expect(slotOf('classic')).toHaveClass('p-4');
-      expect(
-        screen.getByTestId('content-command-palette-trigger')
-      ).toBeInTheDocument();
+      expect(screen.getByTestId('topbar-command-pill')).toBeInTheDocument();
+      expect(getMain()).not.toContainElement(
+        screen.getByTestId('topbar-command-pill')
+      );
     });
 
     it('unmounts the graph at once when switching to a page that is still loading', async () => {
@@ -224,14 +231,15 @@ describe('AppShell in Graph mode (Story 86.7)', () => {
   });
 
   describe('a Graph rail that throws', () => {
-    it('is caught by the rail boundary in the rail frame; the chrome stays, and Back to Classic returns to the Classic rail', async () => {
+    it('is caught by the rail boundary inside the sidebar frame nav; the chrome stays, and Back to Classic returns to the Classic rail', async () => {
       shellRailFailure.graph = true;
       vi.spyOn(console, 'error').mockImplementation(() => undefined);
       useUIStore.setState({ viewMode: 'graph' });
       renderShellAt('/contacts');
 
       const fallback = await screen.findByTestId('shell-rail-error');
-      expect(screen.getByTestId('shell-rail-frame')).toContainElement(fallback);
+      expect(screen.getByRole('navigation')).toContainElement(fallback);
+      expect(screen.getByTestId('sidebar')).toContainElement(fallback);
       expect(screen.getByTestId('mock-topbar')).toBeInTheDocument();
       expect(getMain()).toContainElement(
         await screen.findByTestId('mock-graph-canvas')

@@ -19,6 +19,8 @@ An assistant reads and writes the live graph while the app is open or in the tra
 
 _Amended 2026-10-05 (AD-21): descriptor file and HMAC `hello` replace the token file; ledger-minted sessions; current-user DACL on Windows._
 
+_Amended 2026-10-27 (ADR-013 sign-off): 32-byte CSPRNG single-use nonces with mutual proof; endpoint hardening fails closed; a failed `hello` is audited as an unauthenticated record (security spec §0.11 items 7–9)._
+
 As a user running PersonalFLOW with agent access enabled,
 I want the app to accept assistant connections only from processes I configured, over a connection only my user account can open,
 So that a stray local process can't read my graph and no network port is ever opened.
@@ -64,6 +66,19 @@ So that a stray local process can't read my graph and no network port is ever op
 **Given** the running app
 **When** a test enumerates its listeners
 **Then** no TCP listener exists for agents (AD-21)
+
+**Given** the HMAC challenge (amended 2026-10-27)
+**When** `hello` runs
+**Then** each challenge uses a fresh 32-byte nonce from a CSPRNG, and the ledger also proves possession of the key to the proxy (mutual proof)
+**And** a response that reuses an already-consumed nonce is refused as replayed, closes the connection, and is audited
+
+**Given** a failed `hello` (amended 2026-10-27)
+**When** it is audited
+**Then** the record carries `host_id` marked unauthenticated and no `session_id`, and repeated failures are coalesced like other refusals
+
+**Given** endpoint hardening (amended 2026-10-27)
+**When** the ledger cannot prove itself to the proxy, first-instance pipe creation fails, or the Linux `os.tmpdir()` fallback directory has the wrong owner or a mode other than `0700`
+**Then** the proxy or ledger refuses to serve (fail closed) and the app shows a notice; it never falls back to a weaker endpoint
 
 _Covers: FR-3, AR-2, AR-3, AR-33; AD-21._
 

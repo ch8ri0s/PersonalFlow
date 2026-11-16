@@ -124,7 +124,7 @@
     "notifications": "Notifications",
     "profileMenu": "Profil",
     "openCommandPalette": "Ouvrir la palette de commandes",
-    "searchOrCreate": "Rechercher ou créer...",
+    "searchOrCreate": "Rechercher ou créer…",
     "addContact": "Ajouter un contact",
     "aiAssistant": "Assistant IA",
     "previousEntity": "Entité précédente",
@@ -194,11 +194,22 @@
     "duplicates": "Doublons",
     "mergeHistory": "Historique des fusions",
     "suggestions": "Suggestions IA",
-    "aboutPersonalCRM": "À propos de PersonalCRM",
     "profileSettings": "Paramètres de Profil",
     "logout": "Se déconnecter",
     "sectionViews": "Vues",
-    "sectionSmartLists": "Listes Intelligentes"
+    "sectionSmartLists": "Listes Intelligentes",
+    "sectionLibrary": "Bibliothèque",
+    "navLandmark": "Navigation",
+    "region": "Barre latérale",
+    "pin": "Épingler la barre latérale",
+    "unpin": "Détacher la barre latérale",
+    "pinTooNarrow": "Fenêtre trop étroite pour épingler",
+    "pinBlockedByColumn": "Fermez la colonne LinkedIn pour épingler",
+    "pinned": "Barre latérale épinglée",
+    "unpinned": "Barre latérale détachée",
+    "expandOnHover": "Déployer la barre latérale au survol",
+    "expandOnHoverDescription": "Déployer la barre quand le pointeur s'y arrête ou que le focus clavier y entre",
+    "firstRunHint": "Survolez la barre pour les libellés · Épinglez avec {{shortcut}}"
   },
   "dashboard": {
     "title": "Tableau de bord",
@@ -982,56 +993,99 @@
           "partialSetAside_one": "Synchronisation terminée, mais {{count}} contact n'a pas pu être enregistré. Il ne sera plus retenté automatiquement.",
           "partialSetAside_other": "Synchronisation terminée, mais {{count}} contacts n'ont pas pu être enregistrés. Les nouvelles tentatives automatiques ont cessé pour {{setAside}} d'entre eux.",
           "aborted": "Synchronisation interrompue : Outlook n'a renvoyé aucun contact de façon inattendue, rien n'a été modifié.",
+          "emptyListing": "Synchronisation interrompue : Outlook n’a renvoyé aucun contact alors que des contacts avaient déjà été synchronisés ; rien n’a été modifié. Une nouvelle tentative aura lieu à la prochaine synchronisation. Si vous avez vidé vos contacts Outlook volontairement, utilisez « Supprimer les données synchronisées ».",
           "failed": "Échec de la synchronisation. Vérifiez votre connexion et réessayez.",
           "skippedNotConnected": "Connectez votre compte Outlook pour synchroniser vos contacts.",
           "skippedConsent": "L'accès à Outlook n'est pas autorisé. Donnez votre consentement pour synchroniser vos contacts.",
           "skippedReauth": "Votre connexion Microsoft a expiré. Reconnectez Outlook pour synchroniser vos contacts."
+        },
+        "health": {
+          "title": "État de la synchronisation",
+          "loading": "Chargement de l’état de la synchronisation…",
+          "unavailable": "L’état de la synchronisation n’est pas disponible pour le moment.",
+          "lastSync": "Dernière synchronisation terminée",
+          "never": "Jamais",
+          "cursor": "Position de synchronisation",
+          "cursorPresent": "Enregistrée — la prochaine synchronisation ne récupère que les modifications",
+          "cursorAbsent": "Aucune — la prochaine synchronisation relit tous les contacts",
+          "folders": "Dossiers de contacts suivis",
+          "conflicts": "Conflits à examiner",
+          "quarantined": "Contacts ignorés après des échecs répétés",
+          "photosPending": "Photos en attente de téléchargement",
+          "lastResync": "Dernière resynchronisation complète",
+          "lastResyncNever": "Aucune",
+          "lastResyncValue": "{{time}} — {{reason}}",
+          "resyncReasonTokenExpired": "La position de synchronisation Outlook a expiré",
+          "resyncReasonFolderRemoved": "Un dossier de contacts a été supprimé",
+          "resyncReasonUnknown": "Raison inconnue"
         }
       },
       "mcp": {
         "title": "Accès agent IA",
-        "description": "Laissez des assistants IA consulter et proposer des mises à jour de vos contacts — entièrement sur votre appareil jusqu'à ce qu'ils envoient une réponse.",
+        "description": "Laissez les assistants IA que vous connectez rechercher, lire et mettre à jour vos contacts.",
         "dataFlowSentence": "PersonalFLOW n'envoie rien lui-même. Tout ce qu'un assistant lit est envoyé au fournisseur d'IA de cet assistant.",
-        "enableConfirmation": "L'accès agent est activé. Connectez un assistant avec l'extrait de configuration ci-dessous.",
-        "enableConfirmationWithAudit": "L'accès agent est activé. Enregistré comme entrée d'audit {{id}}.",
+        "enableConfirmation": "L'accès agent est activé. Connectez un assistant avec la configuration ci-dessous.",
+        "enableConfirmationWithAudit": "L'accès agent est activé. Enregistré dans le journal d'audit à {{time}}.",
         "enableConfirmationAuditFailed": "L'accès agent est activé, mais l'entrée d'audit n'a pas pu être enregistrée.",
-        "disableNote": "L'accès agent est désactivé. Les assistants reçoivent MCP_DISABLED à leur prochain appel.",
-        "viewAuditEntry": "Voir l'entrée d'audit {{id}}",
+        "disableNote": "L'accès agent est désactivé. Les assistants connectés sont refusés dès leur prochain appel (ils reçoivent MCP_DISABLED).",
+        "disableNoteWithAudit": "L'accès agent est désactivé. Les assistants connectés sont refusés dès leur prochain appel. Enregistré dans le journal d'audit à {{time}}.",
+        "disableNoteAuditFailed": "L'accès agent est désactivé, mais l'entrée d'audit n'a pas pu être enregistrée. Les assistants connectés sont refusés dès leur prochain appel.",
+        "updateFailed": "Impossible de modifier l'accès agent. Rien n'a été changé. Réessayez.",
+        "viewAuditEntry": "Voir l'entrée d'audit",
         "agentActivityLink": "Activité des agents",
         "configTitle": "Configuration de l'assistant",
-        "binaryPath": "Binaire du serveur",
-        "dbPath": "Chemin de la base de données",
-        "mcpJsonTitle": "mcp.json Claude Code",
-        "mcpJsonHint": "Ajoutez ceci à votre fichier mcp.json ou .mcp.json de Claude Code :",
+        "binaryPath": "Chemin du programme",
+        "dbPath": "Emplacement de la base de données",
+        "mcpJsonTitle": "Configuration pour Claude Code",
+        "mcpJsonHint": "Ajoutez ceci au fichier de configuration de Claude Code :",
         "copyButton": "Copier",
         "copiedMessage": "Copié dans le presse-papiers",
         "enabled": "Activé",
         "disabled": "Désactivé",
         "toggleLabel": "Activer l'accès agent",
+        "permissions": {
+          "title": "Ce que les assistants peuvent faire",
+          "read": {
+            "label": "Lire les contacts",
+            "description": "Rechercher et lire les contacts, entreprises, relations et notes"
+          },
+          "write": {
+            "label": "Créer et modifier",
+            "description": "Ajouter ou modifier des contacts, ajouter des notes, enregistrer des interactions et relier des contacts (activé par défaut)"
+          },
+          "delete": {
+            "label": "Supprimer",
+            "description": "Supprimer des contacts et mettre fin à des relations (désactivé par défaut)"
+          },
+          "enabledNote": "Activé. Un assistant déjà connecté obtient ces actions après s'être reconnecté à PersonalFLOW.",
+          "disabledNote": "Désactivé. Les assistants sont refusés dès leur prochain appel.",
+          "readDisabledNote": "Désactivé. La lecture s'arrête à la prochaine reconnexion d'un assistant. Pour couper un assistant connecté tout de suite, désactivez l'accès agent ci-dessus.",
+          "updateFailed": "Impossible d'enregistrer ce changement. Réessayez."
+        },
         "consent": {
           "title": "Activer l'accès agent IA ?",
-          "description": "Un assistant que vous connectez peut lire des résumés de contacts depuis votre graphe local. Rien ne quitte votre machine tant que cet assistant ne l'envoie pas à son fournisseur d'IA.",
-          "receivesTitle": "Ce qu'un assistant reçoit par défaut",
-          "receivesName": "Nom",
-          "receivesCompany": "Entreprise",
-          "receivesRole": "Rôle / titre",
-          "receivesSummary": "Court résumé",
-          "neverTitle": "Ce qu'il ne reçoit jamais par défaut",
-          "neverEmail": "Adresses e-mail",
-          "neverPhone": "Numéros de téléphone",
-          "neverNotes": "Notes et observations libres",
+          "description": "Un assistant que vous connectez peut lire vos contacts, adresses e-mail comprises, et peut ajouter ou modifier des contacts par défaut. Rien ne quitte votre appareil tant que cet assistant ne l'envoie pas à son fournisseur d'IA.",
+          "receivesTitle": "Ce qu'un assistant peut lire",
+          "receivesProfile": "Noms, entreprises, postes et tags",
+          "receivesEmail": "Adresses e-mail, dans chaque résultat de recherche",
+          "receivesRelationships": "Relations entre contacts lorsqu'il explore votre réseau",
+          "receivesDetails": "Numéros de téléphone, profil LinkedIn et notes lorsqu'il ouvre un contact",
+          "receivesNoteTitles": "Titres des notes, qui peuvent apparaître dans les résultats de recherche",
+          "changesTitle": "Ce qu'il peut modifier par défaut",
+          "changesWrite": "Ajouter et modifier des contacts, ajouter des notes, enregistrer des interactions et relier des contacts. Vous pouvez le désactiver sous Ce que les assistants peuvent faire.",
+          "changesDelete": "Supprimer des contacts ou mettre fin à des relations reste désactivé tant que vous ne l'autorisez pas.",
           "youCanTitle": "Vous pouvez",
-          "youCanTurnOff": "Désactiver l'accès agent à tout moment",
-          "youCanActivity": "Voir chaque appel dans Activité des agents",
+          "youCanTurnOff": "Désactiver l'accès agent à tout moment. Les assistants sont refusés dès leur prochain appel.",
+          "youCanActivity": "Consulter les appels d'assistants enregistrés dans Activité des agents. Les appels effectués pendant que PersonalFLOW est ouvert ne sont pas encore enregistrés.",
           "youCanExport": "Exporter vos données",
           "whatAssistantSees": "Que voit mon assistant ?",
           "confirmEnable": "Activer l'accès agent"
         },
         "demystifier": {
           "title": "Que voit mon assistant ?",
-          "description": "Exemple d'appel {{tool}} et le JSON filtré que PersonalFLOW renvoie sous le droit par défaut.",
+          "description": "Un exemple d'appel {{tool}} et le JSON exact que PersonalFLOW renvoie aujourd'hui. Rien n'est encore filtré : les adresses e-mail sont incluses, et l'ouverture d'un contact renvoie aussi les numéros de téléphone et les notes.",
           "requestLabel": "Requête",
-          "responseLabel": "Réponse filtrée"
+          "responseLabel": "Réponse"
         }
       },
       "consentBlockedLabel": "Bloqué par le consentement",
@@ -1143,10 +1197,17 @@
         "tokenStatePresent": "Présent",
         "tokenStateResyncPending": "Resynchronisation complète en attente",
         "pendingConflicts": "Conflits en attente",
-        "quarantined": "Éléments en quarantaine"
+        "quarantined": "Éléments en quarantaine",
+        "folders": "Dossiers suivis",
+        "photosPending": "Photos en attente",
+        "lastResync": "Dernière resynchronisation complète",
+        "resyncTokenExpired": "position de synchronisation expirée",
+        "resyncFolderRemoved": "dossier supprimé",
+        "resyncUnknown": "raison inconnue"
       },
       "connectors": {
         "appleContacts": "Contacts Apple",
+        "outlook": "Outlook",
         "gmail": "Gmail",
         "linkedin": "LinkedIn",
         "calendar": "Agenda"
@@ -1443,6 +1504,8 @@
     "manifest.outlook.accessed.phoneNumbersDesc": "Tous les numéros de téléphone enregistrés sur chaque contact Outlook",
     "manifest.outlook.accessed.companyInfo": "Entreprise et poste",
     "manifest.outlook.accessed.companyInfoDesc": "Nom de l'organisation et intitulé du poste pour le suivi de l'emploi",
+    "manifest.outlook.accessed.contactPhotos": "Photos des contacts",
+    "manifest.outlook.accessed.contactPhotosDesc": "La photo enregistrée sur chaque contact Outlook, affichée uniquement si le contact n’a pas de photo d’une autre source",
     "manifest.outlook.accessed.accountEmail": "L'e-mail de votre compte",
     "manifest.outlook.accessed.accountEmailDesc": "L'adresse e-mail et le nom du compte Microsoft avec lequel vous vous connectez, pour identifier la connexion",
     "manifest.outlook.notAccessed.emailMessages": "Messages e-mail",
@@ -2995,16 +3058,21 @@
     "viewAll": "Voir tout",
     "clearHistory": "Effacer l'historique",
     "removeFromHistory": "Supprimer de l'historique",
+    "itemWithCount_one": "{{label}}, {{count}} en attente",
+    "itemWithCount_other": "{{label}}, {{count}} en attente",
     "badge": {
       "pending": "{{count}} en attente",
-      "pendingDuplicates": "{{count}} doublon en attente",
-      "pendingDuplicates_plural": "{{count}} doublons en attente"
+      "pendingDuplicates_one": "{{count}} doublon en attente",
+      "pendingDuplicates_other": "{{count}} doublons en attente",
+      "pendingRecheck_one": "{{count}} revérification en attente",
+      "pendingRecheck_other": "{{count}} revérifications en attente"
     },
     "errors": {
       "fetchFailed": "Échec du chargement de l'historique de navigation",
       "clearFailed": "Échec de l'effacement de l'historique de navigation",
       "removeFailed": "Échec de la suppression de l'élément de l'historique"
-    }
+    },
+    "tasks": "Tâches"
   },
   "recheckQueue": {
     "title": "File de revérification",
@@ -3346,8 +3414,6 @@
       "label": "Canevas du Graphe de Connaissances"
     },
     "sidebar": {
-      "title": "Vue Réseau",
-      "subtitle": "Explorateur de relations CRM",
       "stats": "Statistiques du graphe",
       "nodes": "Nœuds",
       "links": "Liens",
@@ -3357,9 +3423,8 @@
       "workRelationshipsDesc": "Explorer les connexions d'entreprise",
       "tagLinked": "Lié par tag",
       "tagLinkedDesc": "Voir par tags de contacts",
-      "networkStats": "Statistiques du réseau",
-      "collapse": "Réduire le panneau latéral",
-      "expand": "Développer le panneau latéral"
+      "viewModeGroup": "Mode d'affichage du graphe",
+      "networkStats": "Statistiques du réseau"
     },
     "legend": {
       "title": "Types d'entités",
@@ -3786,7 +3851,18 @@
     }
   },
   "linkedinTab": {
-    "tabLabel": "LinkedIn",
+    "column": {
+      "open": "Enrichir",
+      "openLabel": "Enrichir depuis LinkedIn",
+      "title": "LinkedIn",
+      "close": "Fermer la colonne LinkedIn",
+      "offline": "LinkedIn nécessite une connexion. Les données enregistrées sont inchangées.",
+      "profileStop": "Profil LinkedIn"
+    },
+    "review": {
+      "found_one": "{{count}} mise à jour suggérée depuis LinkedIn",
+      "found_other": "{{count}} mises à jour suggérées depuis LinkedIn"
+    },
     "connect": {
       "headline": "Connectez votre compte LinkedIn",
       "explanation": "Consultez le profil LinkedIn de ce contact directement dans l'application. Votre session reste active entre les redémarrages.",
@@ -3922,8 +3998,11 @@
     "tryAgain": "Réessayer"
   },
   "shell": {
+    "skipToContent": "Aller au contenu",
     "railLoadError": "La navigation n'a pas pu être chargée.",
-    "railRetry": "Réessayer"
+    "railRetry": "Réessayer",
+    "closedChatForLinkedIn": "Panneau de l'assistant fermé pour faire place à LinkedIn",
+    "closedLinkedInForChat": "Colonne LinkedIn fermée pour faire place à l'assistant"
   },
   "graph": {
     "loadError": "Le graphe n'a pas pu être chargé.",
@@ -4125,5 +4204,74 @@
     },
     "recompute": "Recalculer",
     "recomputeFailed": "Impossible de recalculer le score"
+  },
+  "tasks": {
+    "title": "Tâches",
+    "description": "Suivis liés à vos contacts et entreprises",
+    "newTask": "Nouvelle tâche",
+    "loading": "Chargement des tâches...",
+    "buckets": {
+      "overdue": "En retard",
+      "today": "Aujourd'hui",
+      "upcoming": "À venir",
+      "none": "Sans échéance",
+      "completed": "Terminées"
+    },
+    "empty": {
+      "all": "Aucune tâche pour l'instant. Appuyez sur T pour en ajouter une.",
+      "record": "Aucune tâche pour cette fiche pour l'instant."
+    },
+    "composer": {
+      "title": "Nouvelle tâche",
+      "description": "Ajoutez un suivi et liez-le à des contacts ou des entreprises.",
+      "content": "Que faut-il faire ?",
+      "contentPlaceholder": "Appeler Anna au sujet de la proposition",
+      "due": "Échéance",
+      "duePlaceholder": "demain, ven, dans 3 jours, 2026-11-03 14:30",
+      "dueHint": "Comprend aujourd'hui, demain, un jour de la semaine, dans N jours, ou une date comme 2026-11-03.",
+      "duePreview": "Échéance {{date}}",
+      "dueUnrecognized": "Cette date n'est pas encore comprise",
+      "records": "Lié à",
+      "recordSearchLabel": "Rechercher des contacts et des entreprises",
+      "recordSearchPlaceholder": "Saisissez un nom",
+      "recordResults": "Fiches correspondantes",
+      "noRecordMatches": "Aucune fiche correspondante",
+      "removeRecord": "Retirer {{name}}",
+      "create": "Créer la tâche",
+      "creating": "Création...",
+      "created": "Tâche créée",
+      "createFailed": "Impossible de créer la tâche",
+      "cancel": "Annuler"
+    },
+    "item": {
+      "markComplete": "Marquer « {{content}} » comme faite",
+      "markIncomplete": "Marquer « {{content}} » comme non faite",
+      "delete": "Supprimer « {{content}} »",
+      "linkedRecord": "Ouvrir {{name}}"
+    },
+    "due": {
+      "today": "Aujourd'hui",
+      "tomorrow": "Demain",
+      "yesterday": "Hier",
+      "dateTime": "{{date}} à {{time}}"
+    },
+    "tab": {
+      "label": "Tâches",
+      "add": "Ajouter une tâche"
+    },
+    "dashboard": {
+      "cardTitle": "Tâches à faire",
+      "stat": "Tâches en retard ou pour aujourd'hui",
+      "statUnavailable": "Nombre de tâches indisponible",
+      "overdue": "{{count}} en retard",
+      "today": "{{count}} pour aujourd'hui",
+      "none": "Rien à faire. Appuyez sur T pour ajouter une tâche.",
+      "viewAll": "Voir toutes les tâches"
+    },
+    "errors": {
+      "load": "Impossible de charger les tâches",
+      "update": "Impossible de mettre à jour la tâche",
+      "delete": "Impossible de supprimer la tâche"
+    }
   }
 }

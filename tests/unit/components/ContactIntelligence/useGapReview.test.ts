@@ -264,6 +264,33 @@ describe('useGapReview — recompute (AC7, AC8)', () => {
     expect(result.current.announcement).toBeNull();
   });
 
+  it('refreshes every contact of a coalesced kg:change, not only the first id', async () => {
+    mockGapReview.mockResolvedValueOnce(
+      page([item('a', ['missing_email']), item('b', ['missing_phone'])])
+    );
+    await loaded();
+    mockGapReview.mockClear();
+    mockGapReview.mockResolvedValue(
+      page([], {
+        focus: [
+          { entityId: 'a', item: null },
+          { entityId: 'b', item: null },
+        ],
+      })
+    );
+
+    act(() => {
+      for (const cb of subscribers)
+        cb([{ entityId: 'a', entityIds: ['a', 'b'], operation: 'deleted' }]);
+    });
+    await settle();
+
+    expect(mockGapReview).toHaveBeenCalledWith({
+      page: 1,
+      focusEntityIds: ['a', 'b'],
+    });
+  });
+
   it('keeps the last known list, marks the contacts and drops the cause when a recompute fails', async () => {
     mockGapReview.mockResolvedValueOnce(page([item('a', ['missing_email'])]));
     const { result } = await loaded();

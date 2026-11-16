@@ -1,6 +1,11 @@
 # Story 40.3: Observability for Entity Write Latency
 
-Status: review
+---
+
+final_revision: 1abfbb58a6c598d782ab5a15c63b6cb91cfd5a0a
+---
+
+Status: done
 
 ## Story
 

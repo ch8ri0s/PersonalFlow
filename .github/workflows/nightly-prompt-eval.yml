@@ -29,7 +29,7 @@ env:
 jobs:
   prompt-eval:
     name: Ratcheted Prompt Eval (gemma-3-1b-it-ONNX q4)
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(vars.PF_LINUX_RUNS_ON || '["self-hosted","pf-linux"]') }}
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v5
@@ -66,11 +66,8 @@ jobs:
             gemma-3-1b-it-ONNX-q4-${{ hashFiles('scripts/download-gemma-model.cjs', 'eval/prompts/scripts/modelCache.mjs') }}-
 
       - run: npm ci --prefer-offline --ignore-scripts
-      # `--ignore-scripts` blocks electron's own postinstall (binary
-      # download); re-run only the project's own postinstall + native
-      # rebuild, matching nightly-tests.yml.
-      - run: npm run postinstall
-      - run: npm run rebuild:node
+      # `--ignore-scripts` is enough for real-SQLite tests: the SQLite
+      # drivers ship Node-API prebuilds inside their tarballs.
 
       # A run cancelled mid-download (concurrency.cancel-in-progress above)
       # can persist a PARTIAL models/ dir — the next run then restores it via

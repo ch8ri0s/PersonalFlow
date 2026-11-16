@@ -11,6 +11,7 @@
 
 import type { CalendarSyncCoordinator } from '../../calendar-core/CalendarSyncCoordinator';
 import type { CalendarAutoSyncScheduler } from '../services/CalendarAutoSyncScheduler';
+import type { GraphChangePort } from '../../../services/kg/graphChange/GraphChangePort';
 
 export interface CalendarHandlerServices {
   /** Multi-provider dispatch: list accounts/calendars, sync, probe status. */
@@ -18,16 +19,10 @@ export interface CalendarHandlerServices {
   /** Periodic auto-sync scheduler — null when the plugin is unloaded. */
   scheduler: CalendarAutoSyncScheduler | null;
   /**
-   * Broadcast a `kg:change` to the renderer (wired from
-   * `ctx.electron.sendToRenderer` by the plugin). Called after a manual
-   * `calendar:syncNow` that touched data, mirroring the scheduler-path
-   * broadcast in ../index.ts so contact lists refresh. Null when unavailable.
+   * The host's graph-change port (`PluginContext.graphChangePort`, AD-28).
+   * A manual `calendar:syncNow` that touched data announces contacts through
+   * it, like the scheduler path in ../index.ts. Null when the plugin is
+   * unloaded.
    */
-  broadcastKgChange:
-    | ((payload: {
-        entityType: string;
-        operation: string;
-        entityId: string;
-      }) => Promise<void>)
-    | null;
+  graphChangePort: GraphChangePort | null;
 }

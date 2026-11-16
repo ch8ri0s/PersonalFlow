@@ -5,12 +5,7 @@
  */
 
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import type {
-  MCPPlugin,
-  ServiceContainer,
-  ServiceKey,
-  ToolGate,
-} from '../types';
+import type { MCPPlugin, ServiceContainer, ServiceKey } from '../types';
 
 export abstract class BasePlugin implements MCPPlugin {
   abstract readonly name: string;
@@ -25,7 +20,7 @@ export abstract class BasePlugin implements MCPPlugin {
     this.initialized = true;
   }
 
-  abstract register(server: McpServer, gate: ToolGate): void;
+  abstract register(server: McpServer): void;
 
   async healthCheck(): Promise<{ ok: boolean; message?: string }> {
     if (!this.initialized) {

@@ -74,7 +74,9 @@ export const UpdateNotification: React.FC<UpdateNotificationProps> = ({
 
   return (
     <div
-      className={`fixed top-4 right-4 z-50 max-w-md ${className}`}
+      // Story 87.5: right-4 measured from the LinkedIn column's left edge
+      // while it is open (`--linkedin-column-inset`, 0px otherwise).
+      className={`fixed top-4 right-[calc(var(--linkedin-column-inset,0px)+1rem)] z-50 max-w-md ${className}`}
       data-testid={dataTestId || 'update-notification'}
     >
       {/* Surface uses the same popover tokens as Popover/Dialog so the

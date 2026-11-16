@@ -205,7 +205,7 @@ async function switchToFilterMode(
   page: Page,
   mode: 'work' | 'tags'
 ): Promise<void> {
-  // GraphSidebar view-mode buttons (see ViewModeSelector testids)
+  // Graph rail view-mode radios (graph-mode/GraphRail.tsx, Story 87.10)
   const testIdMap: Record<string, string> = {
     work: 'workRelationships',
     tags: 'tagLinked',

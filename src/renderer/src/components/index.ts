@@ -5,7 +5,7 @@
 
 // Export main layout components
 export { default as Header } from './Header';
-export { Sidebar } from './sidebar';
+export { SidebarFrame } from './sidebar/SidebarFrame';
 
 // Export contact-related components
 export { ContactModal } from './ContactModal';

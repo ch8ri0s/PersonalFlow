@@ -23,7 +23,7 @@ import {
   createRelationshipServiceFacade,
 } from '../../helpers/facade-factory';
 import { InsightsService } from '../../../src/services/kg/intelligence/InsightsService';
-import { registerCrmSummary } from '../../../src/mcp/plugins/maintenance/tools/crmSummary';
+import { createCrmSummaryHandler } from '../../../src/mcp/plugins/maintenance/tools/crmSummary';
 import type { ServiceContainer } from '../../../src/mcp/types';
 import type { GapType } from '../../../src/services/kg/IntelligenceService.types';
 import { MS_PER_DAY } from '../../../src/services/kg/integrations/recencyConstants';
@@ -146,19 +146,10 @@ async function rollupTotals(): Promise<Record<GapType, number>> {
 }
 
 async function crmSummaryOrphans(): Promise<number> {
-  let handler: (args: object) => Promise<any> = async () => undefined;
-  const server = {
-    registerTool: (_name: string, _config: unknown, h: typeof handler) => {
-      handler = h;
-    },
-  };
-  registerCrmSummary(
-    server as never,
-    {
-      db: dbWrapper,
-      entityService: entities,
-    } as unknown as ServiceContainer
-  );
+  const handler = createCrmSummaryHandler({
+    db: dbWrapper,
+    entityService: entities,
+  } as unknown as ServiceContainer);
   const response = await handler({});
   expect(response.isError).toBeUndefined();
   return JSON.parse(response.content[0].text).orphan_contacts;

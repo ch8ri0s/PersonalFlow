@@ -13,59 +13,20 @@
  * Principle 6): the gap engine is deterministic and on-device.
  */
 
-import * as z from 'zod/v4';
-import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import type { ServiceContainer } from '../../../types';
+import {
+  GAP_ANALYSIS,
+  GAP_ANALYSIS_DEFAULT_PAGE_SIZE,
+} from '../../../catalog/entries';
+import type {
+  AgentHandlerServices,
+  AgentToolHandler,
+} from '../../../catalog/handlerTypes';
 import type {
   GapReviewItem,
   GapSignal,
 } from '../../../../services/kg/IntelligenceService.types';
 import type { InsightsService } from '../../../../services/kg/intelligence/InsightsService';
-import { GAP_REVIEW_MAX_PAGE } from '../../../../shared/gapReviewLimits';
-import { RECENCY_HALF_LIFE_DAYS } from '../../../../services/kg/integrations/recencyConstants';
 import { textResponse, errorResponse } from '../../../utils';
-
-/** MCP pages are smaller than the app's 50 by default, for response size. */
-const DEFAULT_PAGE_SIZE = 25;
-const MAX_PAGE_SIZE = 50;
-
-const inputSchema = {
-  contact_id: z
-    .string()
-    .min(1)
-    .optional()
-    .describe("One contact's gaps (omit for graph-wide counts and the list)"),
-  page: z
-    .number()
-    .int()
-    .min(1)
-    .max(GAP_REVIEW_MAX_PAGE)
-    .optional()
-    .describe('Graph-wide list page, 1-based (default 1)'),
-  page_size: z
-    .number()
-    .int()
-    .min(1)
-    .max(MAX_PAGE_SIZE)
-    .optional()
-    .describe(
-      `Contacts per graph-wide page (default ${DEFAULT_PAGE_SIZE}, max ${MAX_PAGE_SIZE})`
-    ),
-};
-
-const DESCRIPTION =
-  'Report what PersonalFLOW does not know. Gap types: missing_email, ' +
-  'missing_phone, missing_company_relation, missing_linkedin, ' +
-  `stale_interaction (no interaction in ${RECENCY_HALF_LIFE_DAYS} days), ` +
-  'orphan (no relations), ' +
-  "incomplete_role. With contact_id: that contact's open gaps, highest " +
-  'severity first. Without: per gap type {total, open} counts and a page of ' +
-  "contacts with open gaps, prioritized — the same figures as the app's " +
-  'What to Fix list. Gaps the user dismissed or snoozed are left out (open ' +
-  'excludes them, total counts them). Like What to Fix, the list skips a ' +
-  'contact whose only open gap is missing_linkedin and that has no role or ' +
-  'company; it still counts in missing_linkedin and appears per contact. ' +
-  'Read-only, deterministic, no AI.';
 
 /** A signal inside a listed contact: its `entity_id` is the item's own. */
 function withoutEntityId(signal: GapSignal): Omit<GapSignal, 'entity_id'> {
@@ -128,41 +89,30 @@ async function graphGaps(
   });
 }
 
-export function registerGapAnalysis(
-  server: McpServer,
-  services: ServiceContainer
-): void {
-  server.registerTool(
-    'gap-analysis',
-    {
-      title: 'Gap Analysis',
-      description: DESCRIPTION,
-      inputSchema: z.object(inputSchema),
-    },
-    async (args) => {
-      try {
-        const { insightsService } = services;
-        if (!insightsService) {
-          return errorResponse('Gap analysis is unavailable on this server');
-        }
-        if (args.contact_id !== undefined) {
-          if (args.page !== undefined || args.page_size !== undefined) {
-            return errorResponse(
-              'page and page_size apply only without contact_id'
-            );
-          }
-          return await contactGaps(insightsService, args.contact_id);
-        }
-        return await graphGaps(
-          insightsService,
-          args.page ?? 1,
-          args.page_size ?? DEFAULT_PAGE_SIZE
-        );
-      } catch (error: any) {
-        return errorResponse(
-          `Error: ${error.message || 'Gap analysis failed'}`
-        );
+export function createGapAnalysisHandler(
+  services: AgentHandlerServices
+): AgentToolHandler<typeof GAP_ANALYSIS> {
+  return async (args) => {
+    try {
+      const insightsService = services.insightsService;
+      if (!insightsService) {
+        return errorResponse('Gap analysis is unavailable on this server');
       }
+      if (args.contact_id !== undefined) {
+        if (args.page !== undefined || args.page_size !== undefined) {
+          return errorResponse(
+            'page and page_size apply only without contact_id'
+          );
+        }
+        return await contactGaps(insightsService, args.contact_id);
+      }
+      return await graphGaps(
+        insightsService,
+        args.page ?? 1,
+        args.page_size ?? GAP_ANALYSIS_DEFAULT_PAGE_SIZE
+      );
+    } catch (error: any) {
+      return errorResponse(`Error: ${error.message || 'Gap analysis failed'}`);
     }
-  );
+  };
 }

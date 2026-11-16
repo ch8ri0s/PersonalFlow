@@ -208,15 +208,17 @@ export default [
       'no-unused-vars': 'off',
 
       // TypeScript rules
+      // Both type-safety rules are errors. Pre-existing violations are frozen
+      // per file in eslint-suppressions.json and may only shrink.
       '@typescript-eslint/no-unused-vars': [
-        'warn',
+        'error',
         {
           argsIgnorePattern: '^_',
           varsIgnorePattern: '^_',
           caughtErrorsIgnorePattern: '^_',
         },
       ],
-      '@typescript-eslint/no-explicit-any': 'off',
+      '@typescript-eslint/no-explicit-any': 'error',
       '@typescript-eslint/no-require-imports': 'off',
       '@typescript-eslint/explicit-module-boundary-types': 'off',
 
@@ -703,49 +705,9 @@ export default [
     },
   },
 
-  // Relaxed rules for intelligence/analytics panels and complex modals
-  {
-    files: [
-      'src/renderer/src/components/intelligence/**/*',
-      'src/renderer/src/components/ContactIntelligence/**/*',
-      'src/renderer/src/components/ContactEnhancement/**/*',
-      'src/renderer/src/components/ContactEnrichment/**/*',
-      'src/renderer/src/components/ContactMethods/**/*',
-      'src/renderer/src/components/debug/**/*',
-      'src/renderer/src/components/DuplicateManagement/**/*',
-      'src/renderer/src/components/dialogs/**/*',
-      'src/renderer/src/components/ContactModal/**/*',
-      'src/renderer/src/components/ContactTable/**/*',
-      'src/renderer/src/components/ContactsModal.tsx',
-      'src/renderer/src/components/Drawer/**/*',
-      'src/renderer/src/components/EngagementMetrics.tsx',
-      'src/renderer/src/components/FeedbackWidget.tsx',
-      'src/renderer/src/components/RelationshipGraph/**/*',
-      'src/renderer/src/components/ServiceStatusDebug.tsx',
-      'src/renderer/src/components/SidePanel/**/*',
-      'src/renderer/src/components/Toolbar/**/*',
-      'src/renderer/src/components/UpdateNotification.tsx',
-      'src/renderer/src/components/contact/**/*',
-      'src/renderer/src/components/settings/panels/**/*',
-      'src/renderer/src/pages/**/*',
-      'src/renderer/src/hooks/**/*',
-      'src/renderer/src/stores/**/*',
-      'src/renderer/src/ui/VirtualizedDataTable/**/*',
-      'src/services/kg/crud/**/*',
-      'src/services/kg/workflows/deduplication/orchestration/**/*',
-      'src/services/kg/workflows/deduplication/DedupeKeyService.ts',
-      'src/services/kg/workflows/ContactWorkflowService.ts',
-    ],
-    rules: {
-      'max-lines': ['error', { max: 700, skipComments: true, skipBlankLines: true }],
-      'max-lines-per-function': ['error', { max: 650, skipComments: true, skipBlankLines: true }],
-      'complexity': ['error', { max: 45 }],
-      'sonarjs/cognitive-complexity': ['error', 15], // SonarCloud parity (was 35)
-      'max-nested-callbacks': ['error', { max: 4 }],
-      'max-depth': ['error', { max: 7 }],
-      'react/jsx-max-depth': 'off',
-    },
-  },
+  // No directory-wide size/complexity relaxations. Pre-existing violations are
+  // frozen per file in eslint-suppressions.json and may only shrink
+  // (`npm run lint:prune`). Fix new code instead of widening a glob here.
 
   // Global ignores (replaces .eslintignore)
   {

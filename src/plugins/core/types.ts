@@ -23,6 +23,7 @@ import type { AuditLogService } from '../../services/kg/privacy/AuditLogService'
 import type { ConsentService } from '../../services/kg/privacy/ConsentService';
 import type { ActivityRegistryService } from '../../services/kg/orchestration/ActivityRegistryService';
 import type { IDatabaseAccess } from '../../types/IDatabaseAccess';
+import type { GraphChangePort } from '../../services/kg/graphChange/GraphChangePort';
 import type { ConnectorRegistry } from '../../services/kg/integrations/connectors/ConnectorRegistry';
 import type { ContactWorkflowService } from '../../services/kg/workflows/ContactWorkflowService';
 import type {
@@ -257,6 +258,49 @@ export interface PluginContactSyncAccess {
   runSync(request: PluginContactSyncRequest): Promise<SyncRunSummary>;
   /** ISO time of the last fully successful run of `source`, or null. */
   lastCompletedAt(source: string): string | null;
+  /**
+   * Live (non-tombstoned) raw records `source` holds — Story 54.3: a full
+   * listing of zero while this is above zero blocks the run.
+   */
+  liveRecordCount(source: string): number;
+  /**
+   * Up to `limit` live records whose photo is pending: their stored photo
+   * change key differs from the engine's `remote_version` (Story 54.3).
+   */
+  listPhotoPending(source: string, limit: number): PluginPhotoPending[];
+  /**
+   * Store a fetched contact photo on its raw record (fill-only display,
+   * excluded from change detection). `bytes === null` means "no photo"
+   * (404); the change key is recorded either way so it is not refetched.
+   * True when the record's stored photo changed.
+   */
+  setPhoto(
+    source: string,
+    ident: string,
+    changeKey: string,
+    bytes: Uint8Array | null
+  ): boolean;
+  /** Broadcast `kg:change` once after a photo pass that stored photos. */
+  notifyPhotosStored(source: string, count: number): void;
+  /** Read-only sync-health counters for `source` (Story 54.3). */
+  getHealth(source: string): PluginContactSyncHealth;
+}
+
+/** One photo-pending record (Story 54.3). */
+export interface PluginPhotoPending {
+  readonly ident: string;
+  /** The engine's `remote_version` (Graph `changeKey`) to record. */
+  readonly change_key: string;
+}
+
+/** Host-side sync-health counters for one source (Story 54.3). */
+export interface PluginContactSyncHealth {
+  readonly last_completed_at: string | null;
+  /** The persisted cursor (the plugin's own format), or null. */
+  readonly cursor: string | null;
+  readonly open_conflicts: number;
+  readonly quarantined: number;
+  readonly photos_pending: number;
 }
 
 // ---------------------------------------------------------------------------
@@ -318,6 +362,14 @@ export interface PluginContext {
   readonly httpServer: HttpServerAccess;
   /** Electron shell & window utilities. */
   readonly electron: ElectronAccess;
+  /**
+   * AD-28 / AD-8 (Story 80.3) — the host's outward channel for committed
+   * graph changes. A plugin whose writes bypass the entity / relationship
+   * facades (sync passes updating counters, raw records) announces them
+   * here; it never constructs a port or imports the Electron adapter, and
+   * never sends `kg:change` through `electron.sendToRenderer`.
+   */
+  readonly graphChangePort: GraphChangePort;
   /** Secure config — read-only access to encrypted OAuth credentials. */
   readonly secureConfig: SecureConfigAccess;
   /**

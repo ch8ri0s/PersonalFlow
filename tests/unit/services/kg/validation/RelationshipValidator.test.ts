@@ -26,6 +26,13 @@ const ENTITY_ROWS: Record<string, Record<string, unknown>> = {
     name: 'Rocket Co',
     properties: '{}',
   },
+  'task-1': {
+    id: 'task-1',
+    type: 'Task',
+    name: 'Call Ada',
+    properties: '{}',
+  },
+  'tag-1': { id: 'tag-1', type: 'Tag', name: 'vip', properties: '{}' },
 };
 
 function makeMockDb(): IDatabaseAccess {
@@ -107,5 +114,40 @@ describe('RelationshipValidator — works_at title keys', () => {
         w.includes('missing job_title')
       )
     ).toBe(false);
+  });
+});
+
+describe('RelationshipValidator — task_for (M9, AD-15)', () => {
+  let validator: RelationshipValidator;
+
+  beforeEach(async () => {
+    validator = new RelationshipValidator(makeMockDb());
+    (validator as unknown as { initialized: boolean }).initialized = true;
+    await (
+      validator as unknown as { initializeService(): Promise<void> }
+    ).initializeService();
+  });
+
+  const check = async (from: string, to: string) => {
+    const result = await validator.validateRelationship({
+      from_entity_id: from,
+      to_entity_id: to,
+      relation_type: 'task_for',
+    } as never);
+    expect(result.success).toBe(true);
+    return result.data!;
+  };
+
+  it('accepts Task -> Contact and Task -> Company', async () => {
+    expect((await check('task-1', 'contact-1')).valid).toBe(true);
+    expect((await check('task-1', 'company-1')).valid).toBe(true);
+  });
+
+  it('rejects a Task linked to a Tag', async () => {
+    expect((await check('task-1', 'tag-1')).valid).toBe(false);
+  });
+
+  it('rejects task_for from a non-Task entity', async () => {
+    expect((await check('contact-1', 'company-1')).valid).toBe(false);
   });
 });

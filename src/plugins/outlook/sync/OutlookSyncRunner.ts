@@ -25,10 +25,24 @@
  * the entity and its keychain key), during the run — e.g. inside a
  * Retry-After sleep — fails it before another Graph call, so another
  * mailbox is never read into this source and no cursor is saved.
+ *
+ * Story 54.3:
+ *  - the connector gets the source's live-record count, so an empty full
+ *    listing fails the run instead of tombstoning everything (the failure
+ *    carries `code: OUTLOOK_EMPTY_LISTING` to the card);
+ *  - a run that re-walked the account records its time and reason under
+ *    the `lastResync*` plugin settings (the health readout shows them);
+ *  - after the result, a photo pass runs in the background — single-flight,
+ *    at most 50 photos, never delaying or failing the sync result;
+ *  - `getHealth()` is the read-only readout behind `outlook:getSyncHealth`.
  */
 import { logger } from '../../../utils/logger';
 import type { ServiceResult } from '../../../utils/ServiceResultBuilder';
-import type { PluginContactSyncAccess, SyncRunSummary } from '../../core/types';
+import type {
+  PluginContactSyncAccess,
+  PluginSettingsAccessor,
+  SyncRunSummary,
+} from '../../core/types';
 import {
   CONSENT_REQUIRED_CODE,
   CONSENT_UNAVAILABLE_CODE,
@@ -43,7 +57,20 @@ import {
   OutlookGraphClient,
   type OutlookGraphClientOptions,
 } from '../services/graph/OutlookGraphClient';
-import { OutlookSyncConnector } from './OutlookSyncConnector';
+import {
+  OutlookPhotoFetcher,
+  type OutlookPhotoPassResult,
+} from '../services/graph/OutlookPhotoFetcher';
+import {
+  OUTLOOK_EMPTY_LISTING_CODE,
+  OutlookEmptyListingError,
+  OutlookSyncConnector,
+} from './OutlookSyncConnector';
+import {
+  getOutlookSyncHealth,
+  recordOutlookResync,
+  type OutlookSyncHealthData,
+} from './outlookSyncHealth';
 
 export const OUTLOOK_SOURCE_PREFIX = 'outlook:';
 
@@ -96,6 +123,10 @@ export interface OutlookSyncRunnerDeps {
   contactSync: PluginContactSyncAccess | null;
   /** Test seam: Graph client tuning (fetch, sleep, timeouts). */
   graphOptions?: Omit<OutlookGraphClientOptions, 'getAccessToken'>;
+  /** Plugin-scoped settings: where the last resync is recorded. */
+  settings?: PluginSettingsAccessor | null;
+  /** Photos per background pass (default 50). */
+  photosPerRun?: number;
 }
 
 /** The account a run was started for. */
@@ -150,6 +181,7 @@ const skip = (
 
 export class OutlookSyncRunner {
   private inFlight: Promise<ServiceResult<OutlookSyncData>> | null = null;
+  private photoPass: Promise<OutlookPhotoPassResult | null> | null = null;
 
   constructor(private readonly deps: OutlookSyncRunnerDeps) {}
 
@@ -165,6 +197,31 @@ export class OutlookSyncRunner {
 
   isRunning(): boolean {
     return this.inFlight !== null;
+  }
+
+  /** The background photo pass in flight, or null (test/diagnostic seam). */
+  photoPassInFlight(): Promise<OutlookPhotoPassResult | null> | null {
+    return this.photoPass;
+  }
+
+  /** Read-only sync health of the connected account; null when none. */
+  async getHealth(): Promise<ServiceResult<OutlookSyncHealthData | null>> {
+    try {
+      const source = await this.connectedSource();
+      if (!source || !this.deps.contactSync) {
+        return { success: true, data: null };
+      }
+      return {
+        success: true,
+        data: await getOutlookSyncHealth(
+          this.deps.contactSync,
+          this.deps.settings ?? null,
+          source
+        ),
+      };
+    } catch (error) {
+      return { success: false, error: describeError(error) };
+    }
   }
 
   /** Last completion time (from the cursor store) + whether a run is on. */
@@ -230,11 +287,23 @@ export class OutlookSyncRunner {
       ...this.deps.graphOptions,
       getAccessToken: () => this.requireBoundToken(account),
     });
+    const built: { connector: OutlookSyncConnector | null } = {
+      connector: null,
+    };
     const summary: SyncRunSummary = await contactSync.runSync({
       source,
-      makeConnector: (cursor) =>
-        new OutlookSyncConnector({ source, graph, cursor }),
+      makeConnector: (cursor) => {
+        built.connector = new OutlookSyncConnector({
+          source,
+          graph,
+          cursor,
+          liveRecordCount: contactSync.liveRecordCount(source),
+        });
+        return built.connector;
+      },
     });
+    await this.recordResync(source, built.connector);
+    this.startPhotoPass(contactSync, source, graph);
     logger.info('Outlook contact sync finished', {
       applied: summary.applied,
       conflicts: summary.conflicts,
@@ -253,6 +322,57 @@ export class OutlookSyncRunner {
       aborted: summary.aborted !== null,
       quarantined_new: summary.quarantinedNew,
     };
+  }
+
+  /** Persist a re-walk's time and reason; never fails the run. */
+  private async recordResync(
+    source: string,
+    connector: OutlookSyncConnector | null
+  ): Promise<void> {
+    const reason = connector?.resyncReason() ?? null;
+    const settings = this.deps.settings;
+    if (!reason || !settings) return;
+    logger.info('Outlook sync re-walked the account', { reason });
+    try {
+      await recordOutlookResync(settings, source, reason);
+    } catch (error) {
+      logger.warn('Failed to record the Outlook resync', {
+        error: describeError(error),
+      });
+    }
+  }
+
+  /**
+   * Start the background photo pass unless one is already running. It is
+   * never awaited by the sync result, and a failure is only logged.
+   */
+  private startPhotoPass(
+    contactSync: PluginContactSyncAccess,
+    source: string,
+    reader: OutlookGraphClient
+  ): void {
+    if (this.photoPass) return;
+    const pass = new OutlookPhotoFetcher({
+      source,
+      reader,
+      contactSync,
+      limit: this.deps.photosPerRun,
+    })
+      .run()
+      .then((result) => {
+        logger.info('Outlook photo pass finished', { ...result });
+        return result;
+      })
+      .catch((error: unknown) => {
+        logger.warn('Outlook photo pass failed', {
+          error: error instanceof Error ? error.name : 'unknown',
+        });
+        return null;
+      })
+      .finally(() => {
+        this.photoPass = null;
+      });
+    this.photoPass = pass;
   }
 
   /**
@@ -303,6 +423,9 @@ export class OutlookSyncRunner {
     return {
       success: false,
       error: describeError(error) || 'Outlook contact sync failed',
+      ...(error instanceof OutlookEmptyListingError
+        ? { code: OUTLOOK_EMPTY_LISTING_CODE }
+        : {}),
     };
   }
 

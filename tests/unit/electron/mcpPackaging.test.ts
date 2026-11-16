@@ -31,6 +31,9 @@ import {
   resolveMcpServerPath,
 } from '../../../src/electron/mcp/mcpLaunchConfig';
 
+import { paths } from '../../../src/config/applicationPaths';
+import { resolveLedgerEndpoint } from '../../../src/electron/main/agentLedger/endpointPath';
+
 const builderConfig = require_('../../../electron-builder.config.cjs');
 const packageJson = require_('../../../package.json');
 
@@ -71,6 +74,43 @@ describe('MCP packaging', () => {
         ? ''
         : `These scripts package the app without building the MCP server first: ${missing.join(', ')}`
     ).toEqual([]);
+  });
+
+  it('stamps type and the package version into dist-mcp/package.json', () => {
+    // The packaged server cannot read the root package.json (it stays inside
+    // app.asar), so `dist-mcp/package.json` is its only version source
+    // (src/mcp/serverInfo.ts). Run the script's stamp step in a temp dir.
+    const { execSync } = require_('node:child_process');
+    const realFs = require_('node:fs');
+    const os = require_('node:os');
+    const nodePath = require_('node:path');
+
+    const buildMcp: string = packageJson.scripts['build:mcp'];
+    const stamp = buildMcp.split('&&').slice(1).join('&&').trim();
+    expect(stamp).toMatch(/^node -e /);
+
+    const dir = realFs.mkdtempSync(nodePath.join(os.tmpdir(), 'pf-mcp-stamp-'));
+    try {
+      realFs.writeFileSync(
+        nodePath.join(dir, 'package.json'),
+        JSON.stringify({ name: 'personalflow', version: packageJson.version })
+      );
+      realFs.mkdirSync(nodePath.join(dir, 'dist-mcp'));
+      execSync(stamp, { cwd: dir, stdio: 'pipe' });
+
+      const written = JSON.parse(
+        realFs.readFileSync(
+          nodePath.join(dir, 'dist-mcp', 'package.json'),
+          'utf8'
+        )
+      );
+      expect(written).toEqual({
+        type: 'commonjs',
+        version: packageJson.version,
+      });
+    } finally {
+      realFs.rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   it('flips production Electron fuses via electron-builder (not a hand afterPack)', () => {
@@ -171,6 +211,27 @@ describe('resolveMcpLaunchConfig', () => {
     expect(config.env.PERSONALFLOW_MCP).toBe('1');
     expect(config.env.ELECTRON_USER_DATA).toBe('/db');
     expect(config.packaged).toBe(true);
+  });
+
+  it('passes the agent ledger descriptor path as a launch argument, never env (Story 70.1)', () => {
+    const config = resolveMcpLaunchConfig('/db/personalflow.db');
+
+    expect(config.args).toEqual([
+      config.serverPath,
+      '--descriptor',
+      paths.agentLedgerDescriptorPath,
+    ]);
+    expect(JSON.stringify(config.env)).not.toContain('descriptor');
+  });
+
+  it('points the proxy at the descriptor the ledger writes, wherever the database lives', () => {
+    const ledger = resolveLedgerEndpoint({ userDataPath: paths.userDataPath });
+    for (const dbPath of [undefined, '/elsewhere/custom/personalflow.db']) {
+      const { args } = resolveMcpLaunchConfig(dbPath);
+      expect(args[args.indexOf('--descriptor') + 1]).toBe(
+        ledger.descriptorPath
+      );
+    }
   });
 
   it('omits the db path when none is known but still marks the process as MCP', () => {

@@ -6,7 +6,7 @@
  *
  * Phase 2.2a split — extracted from companyHandlers.ts.
  */
-import { IPCHandlerFactory } from '../../ipcHandlerFactory';
+import { IPCHandlerFactory, allServices } from '../../ipcHandlerFactory';
 import type { CompanyHandlerServices } from '../company-services.types';
 import { schemas } from '../../../validation/schemas';
 import { logger } from '../../../../utils/logger';
@@ -90,27 +90,32 @@ export function registerCompanyContactsHandlers(
     channel: 'company:getContacts',
     schema: schemas.company.getContacts,
     rateLimit: { maxRequests: 100, windowMs: 60000 },
-    handler: async (params: {
-      company_id: string;
-      include_former?: boolean;
-    }) => {
+    requires: {
+      service: () =>
+        allServices({
+          kgEntityService: services.kgEntityService,
+          kgRelationshipService: services.kgRelationshipService,
+        }),
+      error: 'Required services not available',
+    },
+    handler: async (
+      params: {
+        company_id: string;
+        include_former?: boolean;
+      },
+      _event,
+      _context,
+      { kgEntityService, kgRelationshipService }
+    ) => {
       logger.debug('Getting contacts for company', {
         company_id: params.company_id,
         include_former: params.include_former,
       });
 
-      if (!services.kgEntityService || !services.kgRelationshipService) {
-        return {
-          success: false,
-          error: 'Required services not available',
-          code: 'SERVICE_UNAVAILABLE' as const,
-        };
-      }
-
       const { company_id: companyId, include_former: includeFormer = true } =
         params;
 
-      const companyResult = await services.kgEntityService.getEntity(companyId);
+      const companyResult = await kgEntityService.getEntity(companyId);
       if (!companyResult.success || !companyResult.data) {
         return {
           success: false,
@@ -118,11 +123,10 @@ export function registerCompanyContactsHandlers(
         };
       }
 
-      const relationsResult =
-        await services.kgRelationshipService.queryRelations({
-          to_entity_id: companyId,
-          relation_type: 'works_at',
-        });
+      const relationsResult = await kgRelationshipService.queryRelations({
+        to_entity_id: companyId,
+        relation_type: 'works_at',
+      });
 
       if (!relationsResult.success || !relationsResult.data) {
         return {
@@ -157,8 +161,7 @@ export function registerCompanyContactsHandlers(
       }
 
       const contactIds = relations.map((r: Relation) => r.from_entity_id);
-      const contactsResult =
-        await services.kgEntityService.getEntitiesByIds(contactIds);
+      const contactsResult = await kgEntityService.getEntitiesByIds(contactIds);
 
       if (!contactsResult.success || !contactsResult.data) {
         return {

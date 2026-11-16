@@ -1,6 +1,11 @@
 # Story 40.3: Observability for Entity Write Latency
 
-Status: ready-for-dev
+---
+
+final_revision: 1abfbb58a6c598d782ab5a15c63b6cb91cfd5a0a
+---
+
+Status: done
 
 ## Story
 
@@ -20,17 +25,17 @@ so that I can verify the NFR1 budget is holding after Story 40.2 ships and spot 
 
 ## Tasks / Subtasks
 
-- [ ] Task 1: Add timing instrumentation to `EntityAuditWriter` (AC: #1, #2, #3)
-  - [ ] Import `logger` from `src/utils/logger.ts`
-  - [ ] Add `private readonly nfr1BudgetMs: number` constant (read from Story 40.1 inventory; default to a conservative 50ms if not set)
-  - [ ] Wrap the write body with `performance.now()` start/end
-  - [ ] On completion: if `duration_ms < budget` → `logger.debug(...)`, else → `logger.warn(...)`
+- [x] Task 1: Add timing instrumentation to `EntityAuditWriter` (AC: #1, #2, #3)
+  - [x] Import `logger` from `src/utils/logger.ts`
+  - [x] Budget constant — as built: module-level `export const NFR1_P95_BUDGET_MS = 5` (there is no class; 40.1 recorded 5 ms p95, not 50 ms)
+  - [x] Wrap the write body with `performance.now()` start/end
+  - [x] On completion: `duration_ms <= budget` → `logger.debug(...)`, `> budget` → `logger.warn(...)` (exactly at budget stays debug, per "exceeds")
 
-- [ ] Task 2: Unit tests for logging (AC: #4)
-  - [ ] In `tests/unit/services/kg/audit/EntityAuditWriter.test.ts` (from Story 40.2):
-    - [ ] Test: fast write → `logger.debug` called with correct `{ op, entity_id, field_count, duration_ms }`
-    - [ ] Test: slow write (mock `performance.now` to return large delta) → `logger.warn` called with `{ budget_ms, overrun_ms }`
-  - [ ] Mock `logger` as a vi.fn() spy
+- [x] Task 2: Unit tests for logging (AC: #4)
+  - [x] In `tests/unit/services/kg/audit/EntityAuditWriter.test.ts` (from Story 40.2):
+    - [x] Test: fast write → `logger.debug` called with correct `{ op, entity_id, field_count, duration_ms }`
+    - [x] Test: slow write (mock `performance.now` to return large delta) → `logger.warn` called with `{ budget_ms, overrun_ms }`
+  - [x] Logger: asserted through the global `vi.fn()` mock in `tests/setup/vitest.setup.base.ts`
 
 ## Dev Notes
 
@@ -85,10 +90,23 @@ vi.spyOn(performance, 'now').mockImplementation(() =>
 
 ### Agent Model Used
 
-claude-opus-4-7
+claude-opus-5-5 (bmad-build-auto)
 
 ### Debug Log References
 
+- Perf harness re-run (`tests/performance/entity-update-latency.perf.test.ts`): p50 0.379 ms, p95 1.058 ms, p99 5.571 ms at 16,000 entities, budget 5 ms p95.
+
 ### Completion Notes List
 
+- Built from [spec-40-3-observability-for-entity-write-latency.md](spec-40-3-observability-for-entity-write-latency.md) (baseline 384fba813c7182731c4b8ced95fe9ecbfb5d9500).
+- Stale story text corrected: no `EntityAuditWriter` class exists (the writer is the module function `writeEntityWithAudit`), and the NFR1 budget is 5 ms p95 from the 40.1 inventory, not a 50 ms default in `.scratch/`. The constant now lives in `EntityAuditWriter.ts`; `tests/performance/utils/entityWriteBudget.ts` re-exports it, so the inventory guard and perf harness read the same value.
+- The log is emitted only after the UPDATE matched one row, with ids and counts only (no field names or values). Durations rounded to 2 decimals.
+- Deferred: packaged builds drop `debug` entries (logger level `info`), so production logs show only overruns; p50/p95 is computable from dev sessions.
+
 ### File List
+
+- src/services/kg/audit/EntityAuditWriter.ts
+- tests/performance/utils/entityWriteBudget.ts
+- tests/unit/services/kg/audit/EntityAuditWriter.test.ts
+- docs/05-implementation/40-1-entity-write-inventory/inventory.md
+- _bmad-output/implementation-artifacts/spec-40-3-observability-for-entity-write-latency.md

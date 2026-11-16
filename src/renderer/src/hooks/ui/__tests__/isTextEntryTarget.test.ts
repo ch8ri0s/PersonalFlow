@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: EUPL-1.2
 /**
  * isTextEntryTarget — the one "is the user typing" check (Story 86.2): the
- * target or an ancestor matches `input, textarea, [contenteditable="true"],
- * [role="textbox"], [role="combobox"], select, .ProseMirror`.
+ * target or an ancestor matches `input, textarea, [contenteditable]` (any
+ * value but `false`), `[role="textbox"], [role="combobox"], select,
+ * .ProseMirror`, or the target is `isContentEditable` (Story 87.8).
  */
 import { afterEach, describe, expect, it } from 'vitest';
 
@@ -30,6 +31,11 @@ describe('isTextEntryTarget', () => {
       [
         '[contenteditable="true"]',
         '<div contenteditable="true" data-target></div>',
+      ],
+      ['[contenteditable=""]', '<div contenteditable="" data-target></div>'],
+      [
+        '[contenteditable="plaintext-only"]',
+        '<div contenteditable="plaintext-only" data-target></div>',
       ],
       ['[role="textbox"]', '<div role="textbox" data-target></div>'],
       ['[role="combobox"]', '<div role="combobox" data-target></div>'],
@@ -61,6 +67,12 @@ describe('isTextEntryTarget', () => {
     ])('%s', (_label, html) => {
       expect(isTextEntryTarget(mount(html))).toBe(true);
     });
+  });
+
+  it('matches an element whose isContentEditable is true', () => {
+    const target = mount('<span data-target>x</span>');
+    Object.defineProperty(target, 'isContentEditable', { value: true });
+    expect(isTextEntryTarget(target)).toBe(true);
   });
 
   describe('rejects everything else', () => {

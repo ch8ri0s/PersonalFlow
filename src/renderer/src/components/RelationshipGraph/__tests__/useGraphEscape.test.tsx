@@ -4,10 +4,11 @@
  * useGraphEscape — the graph's one Escape handler (Story 86.10).
  *
  * One test per row of the story's I/O matrix that the hook decides on its
- * own: each yield case (modal, palette, store-counted layer, Radix layer with
- * and without a tooltip, shell side panel, shell popover, menu, disclosure,
- * non-graph dialog), the search overlay taking the whole press, the one-press
- * clear, "nothing to clear", and the held / IME Escape. The store is the real
+ * own: each yield case (modal, palette, store-counted layer, Radix layer,
+ * an open tooltip — Story 87.8: its Esc comes first — shell side panel,
+ * shell popover, menu, disclosure, non-graph dialog), the search overlay
+ * taking the whole press, the one-press clear, "nothing to clear", and the
+ * held / IME Escape. The store is the real
  * `uiStore`; the clears are spies. The Radix rules are also checked against
  * the real `ui` primitives (an open `DropdownMenu`, an open `Tooltip`), so a
  * Radix upgrade that moves the popper wrapper or the hidden tooltip role
@@ -282,9 +283,19 @@ describe('useGraphEscape', () => {
       expectUntouched(clears, pressEscape());
     });
 
-    it('only a Radix tooltip open: the graph still clears', () => {
+    it('only a Radix tooltip open: the graph defers (Story 87.8)', () => {
       mount(
         '<div data-radix-popper-content-wrapper><div><span role="tooltip">Hint</span></div></div>'
+      );
+      const clears = makeClears();
+      renderHook(() => useGraphEscape(clears));
+
+      expectUntouched(clears, pressEscape());
+    });
+
+    it('a tooltip fading out (data-state=closed) no longer holds the graph', () => {
+      mount(
+        '<div data-radix-popper-content-wrapper><span role="tooltip" data-state="closed">Hint</span></div>'
       );
       const clears = makeClears();
       renderHook(() => useGraphEscape(clears));
@@ -397,12 +408,12 @@ describe('useGraphEscape', () => {
       unmount();
     });
 
-    it('an open ui Tooltip with something to clear: the graph clears', () => {
+    it('an open ui Tooltip: the 1st Esc closes it only, the 2nd clears the graph', () => {
       const clears = makeClears();
       renderHook(() => useGraphEscape(clears));
       const { unmount } = render(
         <TooltipProvider>
-          <Tooltip open>
+          <Tooltip defaultOpen>
             <TooltipTrigger>hover me</TooltipTrigger>
             <TooltipContent>first-run hint</TooltipContent>
           </Tooltip>
@@ -413,11 +424,22 @@ describe('useGraphEscape', () => {
       );
       expect(wrapper?.querySelector('[role="tooltip"]')).not.toBeNull();
 
-      const event = pressEscape();
+      let first = new KeyboardEvent('keydown');
+      act(() => {
+        first = pressEscape();
+      });
+
+      expect(clears.clearFocus).not.toHaveBeenCalled();
+      expect(clears.clearIsolation).not.toHaveBeenCalled();
+      // Radix consumed it, closing the tooltip.
+      expect(first.defaultPrevented).toBe(true);
+      expect(document.querySelector('[role="tooltip"]')).toBeNull();
+
+      const second = pressEscape();
 
       expect(clears.clearFocus).toHaveBeenCalledTimes(1);
       expect(clears.clearIsolation).toHaveBeenCalledTimes(1);
-      expect(event.defaultPrevented).toBe(true);
+      expect(second.defaultPrevented).toBe(true);
       unmount();
     });
   });

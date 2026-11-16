@@ -19,10 +19,6 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 vi.unmock('better-sqlite3');
 vi.unmock('better-sqlite3-multiple-ciphers');
 
-vi.mock('../../../src/electron/handlers/utils/kgChangeBroadcast', () => ({
-  broadcastKgChange: vi.fn(),
-}));
-
 import Database from 'better-sqlite3';
 import type BetterSqlite3 from 'better-sqlite3';
 import { createMigrator } from '../../../src/database/migrationConfig';

@@ -25,8 +25,8 @@ _Critical rules and patterns AI agents must follow when implementing code in Per
 
 ## Technology Stack & Versions
 
-- **Electron ^42.0.0** · **React ^19.1.0** · **TypeScript ^6.0.2** (strict) · Node **≥22.13** · electron-vite ^5.0.0
-- **better-sqlite3-multiple-ciphers ^12.11.1** (encrypted SQLite, WAL) · Electron `safeStorage` via `src/utils/keychain.ts` (not keytar)
+- **Electron ^42.0.0** · **React ^19.1.0** · **TypeScript ^6.0.2** (strict) · Node **≥22.14** · electron-vite ^5.0.0
+- **better-sqlite3-multiple-ciphers ^13.0.3** (encrypted SQLite, WAL) · Electron `safeStorage` via `src/utils/keychain.ts` (not keytar)
 - **@huggingface/transformers ^4.1.0** (NOT the legacy `@xenova/transformers` package) · Vercel `ai` SDK ^7.0.5 · local models: `onnx-community/gemma-3-1b-it-ONNX` (q4, generation), `Xenova/all-MiniLM-L6-v2` (384-dim embeddings) · `AIProviderManager` modes: `local` (default) / `ollama`
 - Tailwind ^4.2.1 + shadcn/ui · Zod ^4.3.6 · Vitest ^4.1.6 · i18next ^26.3.1 · ESLint ^9 flat config (`--max-warnings=0`)
 - ⚠️ **Version drift**: `package.json` is the truth; never trust prose counts/versions. Architecture spine stack table last distilled 2026-09-02.
@@ -68,7 +68,7 @@ _Critical rules and patterns AI agents must follow when implementing code in Per
 
 ### Testing Rules
 
-- Unit tests are **native-module-free**: import `better-sqlite3` as type only, mock the db handle (`{pragma, prepare}`), split pure compute from DB reads — red→green must not require `npm run rebuild:node`.
+- Unit tests are **native-module-free**: import `better-sqlite3` as type only, mock the db handle (`{pragma, prepare}`), split pure compute from DB reads — red→green must not depend on a real SQLite binding.
 - **Never run `--coverage` on the blocking renderer suite** — v8 instrumentation flakes `userEvent`/`waitFor` tests; coverage lives in a separate non-blocking CI job.
 - Stryker mutation baseline on the dedup domain: **49.84%, `break=45`** — do not regress; coverage-on-new-code gate applies (ADR-014).
 - Extension changes: re-run `build:extension-bundle` and `extension-bundle-sync.test.ts`.

@@ -11,6 +11,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
 import {
+  isPinShortcut,
   matchShellShortcut,
   useShellShortcuts,
 } from '../../../../src/renderer/src/hooks/ui/useShellShortcuts';
@@ -301,5 +302,229 @@ describe('matchShellShortcut', () => {
     const event = { metaKey: true, key: undefined } as unknown as KeyboardEvent;
 
     expect(matchShellShortcut(event)).toBeNull();
+  });
+
+  describe('t — new task (M9)', () => {
+    const composerOpen = () => useUIStore.getState().taskComposer.open;
+
+    beforeEach(() => {
+      useUIStore.setState({
+        taskComposer: { open: false, recordIds: [] },
+      });
+    });
+
+    it('opens the task composer on a plain t and prevents default', () => {
+      renderHook(() => useShellShortcuts());
+      const event = pressKey({ key: 't' });
+      expect(composerOpen()).toBe(true);
+      expect(event.defaultPrevented).toBe(true);
+    });
+
+    it('matches case-insensitively (CapsLock)', () => {
+      renderHook(() => useShellShortcuts());
+      pressKey({ key: 'T' });
+      expect(composerOpen()).toBe(true);
+    });
+
+    it.each([
+      ['Cmd+T', { key: 't', metaKey: true }],
+      ['Ctrl+T', { key: 't', ctrlKey: true }],
+      ['Alt+T', { key: 't', altKey: true }],
+      ['Shift+T', { key: 'T', shiftKey: true }],
+      ['a held key', { key: 't', repeat: true }],
+      ['another key', { key: 'x' }],
+    ])('ignores %s', (_label, init) => {
+      renderHook(() => useShellShortcuts());
+      pressKey(init);
+      expect(composerOpen()).toBe(false);
+    });
+
+    it.each([
+      ['input', () => document.createElement('input')],
+      ['textarea', () => document.createElement('textarea')],
+      ['select', () => document.createElement('select')],
+      [
+        'contenteditable',
+        () => {
+          const el = document.createElement('div');
+          el.setAttribute('contenteditable', 'true');
+          return el;
+        },
+      ],
+      [
+        'textbox role',
+        () => {
+          const el = document.createElement('div');
+          el.setAttribute('role', 'textbox');
+          return el;
+        },
+      ],
+    ])('does not fire while typing in a %s', (_label, make) => {
+      renderHook(() => useShellShortcuts());
+      const field = make();
+      document.body.appendChild(field);
+      pressKey({ key: 't' }, field);
+      expect(composerOpen()).toBe(false);
+    });
+
+    it('does not fire while a modal or the command palette is open', () => {
+      renderHook(() => useShellShortcuts());
+      useUIStore.setState({ modalCount: 1 });
+      pressKey({ key: 't' });
+      expect(composerOpen()).toBe(false);
+
+      useUIStore.setState({ modalCount: 0, commandPaletteOpen: true });
+      pressKey({ key: 't' });
+      expect(composerOpen()).toBe(false);
+    });
+
+    it('leaves an event content already handled alone', () => {
+      renderHook(() => useShellShortcuts());
+      const handler = (e: Event) => e.preventDefault();
+      document.addEventListener('keydown', handler);
+      pressKey({ key: 't' });
+      document.removeEventListener('keydown', handler);
+      expect(composerOpen()).toBe(false);
+    });
+
+    it('opens with no preselected record', () => {
+      renderHook(() => useShellShortcuts());
+      pressKey({ key: 't' });
+      expect(useUIStore.getState().taskComposer.recordIds).toEqual([]);
+    });
+  });
+});
+
+describe('⌘B / Ctrl+B — the sidebar pin (Story 87.8)', () => {
+  const sidebarMode = () => useUIStore.getState().sidebarMode;
+
+  beforeEach(() => {
+    localStorage.clear();
+    useUIStore.setState({
+      sidebarMode: 'rail',
+      announcement: null,
+      enhancementSidebarOpen: false,
+      modalCount: 0,
+      commandPaletteOpen: false,
+    });
+    useUIStore.getState().viewportResized(1200);
+  });
+
+  afterEach(() => {
+    document.body.replaceChildren();
+  });
+
+  it.each([
+    ['Ctrl+B', { key: 'b', ctrlKey: true }],
+    ['⌘B', { key: 'b', metaKey: true }],
+    ['CapsLock', { key: 'B', ctrlKey: true }],
+  ] as const)(
+    '%s pins, prevents default and pressing again unpins',
+    (_l, init) => {
+      renderHook(() => useShellShortcuts());
+
+      const event = pressKey(init);
+      expect(event.defaultPrevented).toBe(true);
+      expect(sidebarMode()).toBe('pinned');
+      expect(useUIStore.getState().announcement?.key).toBe('sidebar.pinned');
+
+      pressKey(init);
+      expect(sidebarMode()).toBe('rail');
+      expect(useUIStore.getState().announcement?.key).toBe('sidebar.unpinned');
+    }
+  );
+
+  it('below 1024px it leaves the mode, announces too-narrow and still prevents default', () => {
+    useUIStore.getState().viewportResized(1023);
+    renderHook(() => useShellShortcuts());
+
+    const event = pressKey({ key: 'b', ctrlKey: true });
+    expect(event.defaultPrevented).toBe(true);
+    expect(sidebarMode()).toBe('rail');
+    expect(useUIStore.getState().announcement?.key).toBe(
+      'sidebar.pinTooNarrow'
+    );
+  });
+
+  it('while the LinkedIn column holds the rail it announces blocked-by-column', () => {
+    useUIStore.setState({ enhancementSidebarOpen: true });
+    renderHook(() => useShellShortcuts());
+
+    pressKey({ key: 'b', metaKey: true });
+    expect(sidebarMode()).toBe('rail');
+    expect(useUIStore.getState().announcement?.key).toBe(
+      'sidebar.pinBlockedByColumn'
+    );
+  });
+
+  it.each([
+    ['Alt held', { key: 'b', ctrlKey: true, altKey: true }],
+    ['Shift held', { key: 'b', ctrlKey: true, shiftKey: true }],
+    ['both Meta and Ctrl', { key: 'b', ctrlKey: true, metaKey: true }],
+    ['no modifier', { key: 'b' }],
+    ['an auto-repeat', { key: 'b', ctrlKey: true, repeat: true }],
+    ['an IME composition', { key: 'b', ctrlKey: true, isComposing: true }],
+    ['another key', { key: 'n', ctrlKey: true }],
+  ] as const)('ignores %s', (_label, init) => {
+    renderHook(() => useShellShortcuts());
+
+    const event = pressKey(init);
+    expect(event.defaultPrevented).toBe(false);
+    expect(sidebarMode()).toBe('rail');
+    expect(useUIStore.getState().announcement).toBeNull();
+  });
+
+  it.each([
+    ['a text field', () => document.createElement('input')],
+    [
+      'a rich-text editor',
+      () => {
+        const editor = document.createElement('div');
+        editor.className = 'ProseMirror';
+        editor.setAttribute('contenteditable', 'true');
+        const inner = document.createElement('p');
+        editor.append(inner);
+        document.body.append(editor);
+        return inner;
+      },
+    ],
+  ])('ignores Ctrl+B from %s, so the editor still bolds', (_label, make) => {
+    const target = make();
+    if (!target.isConnected) document.body.append(target);
+    renderHook(() => useShellShortcuts());
+
+    const event = pressKey({ key: 'b', ctrlKey: true }, target);
+    expect(event.defaultPrevented).toBe(false);
+    expect(sidebarMode()).toBe('rail');
+  });
+
+  it('ignores it while a modal or the palette is open', () => {
+    renderHook(() => useShellShortcuts());
+
+    useUIStore.setState({ modalCount: 1 });
+    expect(pressKey({ key: 'b', ctrlKey: true }).defaultPrevented).toBe(false);
+    useUIStore.setState({ modalCount: 0, commandPaletteOpen: true });
+    expect(pressKey({ key: 'b', ctrlKey: true }).defaultPrevented).toBe(false);
+    expect(sidebarMode()).toBe('rail');
+  });
+
+  it('ignores an event already defaultPrevented', () => {
+    renderHook(() => useShellShortcuts());
+    const event = new KeyboardEvent('keydown', {
+      key: 'b',
+      ctrlKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    event.preventDefault();
+    act(() => {
+      window.dispatchEvent(event);
+    });
+    expect(sidebarMode()).toBe('rail');
+  });
+
+  it('isPinShortcut rejects a keydown without a string key', () => {
+    const event = { ctrlKey: true, key: undefined } as unknown as KeyboardEvent;
+    expect(isPinShortcut(event)).toBe(false);
   });
 });

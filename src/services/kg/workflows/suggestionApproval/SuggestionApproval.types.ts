@@ -11,6 +11,7 @@
 import type { Entity } from '../../EntityService.types';
 import type { Relation } from '../../RelationshipService.types';
 import type { AISuggestion } from '../../../../repositories/AISuggestionRepository';
+import type { GraphChangePort } from '../../graphChange/GraphChangePort';
 import type { JobChangeHintSuppressionWriterLike } from '../../../../repositories/JobChangeHintSuppressionRepository.types';
 
 /**
@@ -88,18 +89,6 @@ export type LinkedInDmaJobChangeApplier = (
   payload: Record<string, unknown>
 ) => Promise<{ success: boolean; error?: string }>;
 
-/**
- * Story 50.6 patch — broadcast a `kg:change` event after a
- * `linkedin_field_conflict` approval mutates the graph (works_at rotation
- * / contact-scalar update). Kept as a minimal callback (rather than
- * importing the main-process `broadcastKgChange`) so this shared
- * workflow-dependencies file stays free of an electron/main-process
- * coupling — the handler wires it to `broadcastKgChange`. `undefined` when
- * unwired (tests / non-electron callers) → the broadcast is skipped, never
- * a hard failure.
- */
-export type FieldConflictBroadcaster = (entityId: string) => void;
-
 export interface SuggestionApprovalDependencies {
   entityService: {
     createEntity(
@@ -142,12 +131,12 @@ export interface SuggestionApprovalDependencies {
    */
   linkedInDmaJobChangeApplier?: LinkedInDmaJobChangeApplier;
   /**
-   * Story 50.6 patch — invoked with the contact's `entity_id` after a
-   * successful `linkedin_field_conflict` approval so the renderer refreshes
-   * (project rule: every graph mutation broadcasts `kg:change`). Not called
-   * on failure. `undefined` when unwired.
+   * AD-28 (Story 80.3) — outward channel for committed changes. The
+   * service's suggestion repository announces every suggestion write
+   * (`entity_type: 'suggestion'`), and a confirmed conflict approval
+   * announces the contact it rotated. Omitted → the no-op port.
    */
-  fieldConflictBroadcaster?: FieldConflictBroadcaster;
+  graphChangePort?: GraphChangePort;
   /**
    * Story 55.6 — writes a permanent `(contact_id, sender_domain)` suppression
    * when a `job_change` hint is dismissed, so the same mismatch never

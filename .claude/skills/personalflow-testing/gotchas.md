@@ -87,9 +87,9 @@ screen.getByRole('tab', { name: 'Tab Name' });
 
 BaseRepository accesses DB via `(this.db as any).db.prepare()`. Tests wrapping real DB must pass `{ db: realSqliteDb }` as dbService.
 
-## Native Module Cache
+## Native Modules
 
-`pretest` runs `native-cache-manager.cjs ensure node` to switch native modules to Node.js ABI. Detection uses actual `require()` to verify modules load (not config.gypi which can be stale after prebuild installs).
+No ABI switch exists or is needed: better-sqlite3 and better-sqlite3-multiple-ciphers v13+ ship Node-API prebuilds that load under Node (tests) and Electron (app, e2e) alike, even after `npm ci --ignore-scripts`. A load failure means a broken install — reinstall with `npm ci`.
 
 ## NetworkSearchService Return Shape
 

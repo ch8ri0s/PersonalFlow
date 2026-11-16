@@ -1,6 +1,7 @@
 /**
  * Contact Detail Page Object
- * Handles the contact detail view with tabs, edit, and delete.
+ * Handles the contact detail view with tabs, edit, delete, and the LinkedIn
+ * column opened by "Enrich" (Story 87.5 — it replaced the LinkedIn tab).
  */
 import { Page, Locator, expect } from '@playwright/test';
 import { BasePage } from './BasePage';
@@ -33,6 +34,46 @@ export class ContactDetailPage extends BasePage {
   /** Tab: Notes. */
   get notesTab(): Locator {
     return this.page.locator('[data-testid="contact-tab-notes"]');
+  }
+
+  /** The contact-details pane (header + tabs), left of the LinkedIn column. */
+  get detailsPane(): Locator {
+    return this.page.locator('[data-testid="contact-detail-pane"]');
+  }
+
+  /** "Enrich" — toggles the LinkedIn column. */
+  get enrichButton(): Locator {
+    return this.page.locator('[data-testid="contact-enrich-btn"]');
+  }
+
+  /** The LinkedIn column (mounted only while open). */
+  get linkedInColumn(): Locator {
+    return this.page.locator('[data-testid="linkedin-column"]');
+  }
+
+  /** The LinkedIn column's close button. */
+  get linkedInColumnClose(): Locator {
+    return this.page.locator('[data-testid="linkedin-column-close"]');
+  }
+
+  /** Open the LinkedIn column with "Enrich" and wait for its full width. */
+  async openLinkedInColumn(): Promise<void> {
+    await this.enrichButton.click();
+    await expect(this.linkedInColumn).toBeVisible();
+    await expect(this.enrichButton).toHaveAttribute('aria-expanded', 'true');
+    // The width animates for 180ms; wait until it settles.
+    await expect
+      .poll(async () => {
+        const box = await this.linkedInColumn.boundingBox();
+        return box ? Math.round(box.width) : 0;
+      })
+      .toBeGreaterThanOrEqual(349);
+  }
+
+  /** Close the LinkedIn column with its close button. */
+  async closeLinkedInColumn(): Promise<void> {
+    await this.linkedInColumnClose.click();
+    await expect(this.linkedInColumn).toHaveCount(0);
   }
 
   /** Edit button. */

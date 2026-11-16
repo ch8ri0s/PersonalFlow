@@ -11,6 +11,7 @@ import {
   makeMockFactory,
   expectRegisteredChannels,
 } from './helpers/handlerTestKit';
+import { bindServiceRequirement } from '../../../src/electron/handlers/serviceRequirement';
 
 describe('Import Workflow IPC Handlers', () => {
   let factory: IPCHandlerFactory;
@@ -67,7 +68,10 @@ describe('Import Workflow IPC Handlers', () => {
       const localHandlers = new Map<string, any>();
       const localFactory = {
         register: vi.fn((config: any) => {
-          localHandlers.set(config.channel, config);
+          localHandlers.set(config.channel, {
+            ...config,
+            handler: bindServiceRequirement(config),
+          });
         }),
       } as any;
 
@@ -107,7 +111,10 @@ describe('Import Workflow IPC Handlers', () => {
       const localHandlers = new Map<string, any>();
       const localFactory = {
         register: vi.fn((config: any) => {
-          localHandlers.set(config.channel, config);
+          localHandlers.set(config.channel, {
+            ...config,
+            handler: bindServiceRequirement(config),
+          });
         }),
       } as any;
 

@@ -11,10 +11,6 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 vi.unmock('better-sqlite3');
 
-vi.mock('../../../../src/electron/handlers/utils/kgChangeBroadcast', () => ({
-  broadcastKgChange: vi.fn(),
-}));
-
 // The real singleton registers a protocol handler with Electron's `app`.
 vi.mock('../../../../src/electron/oauth/OAuthRedirectHandler', () => ({
   OAuthRedirectHandler: { getInstance: () => ({}) },
@@ -25,6 +21,11 @@ import {
   setContactWorkflowService,
 } from '../../../../src/electron/initialization/integration-services';
 import type { IDatabaseAccess } from '../../../../src/types/IDatabaseAccess';
+import {
+  NOOP_GRAPH_CHANGE_PORT,
+  createRecordingGraphChangePort,
+  type GraphChangePort,
+} from '../../../../src/services/kg/graphChange';
 import { FakeConnector } from '../../services/kg/sync/fakes/FakeConnector';
 import {
   createContactSyncTestDb,
@@ -34,7 +35,11 @@ import {
 
 const SOURCE = 'outlook:graph-user-1';
 
-function contextFor(pluginName: string, db: IDatabaseAccess) {
+function contextFor(
+  pluginName: string,
+  db: IDatabaseAccess,
+  graphChangePort?: GraphChangePort
+) {
   return buildElectronContext(pluginName, {
     kgEntityService: {} as never,
     kgRelationshipService: {} as never,
@@ -47,6 +52,7 @@ function contextFor(pluginName: string, db: IDatabaseAccess) {
     consentService: {} as never,
     db,
     pluginRegistry: {} as never,
+    graphChangePort,
   });
 }
 
@@ -115,5 +121,27 @@ describe('buildElectronContext — contactSync (Story 54.2)', () => {
       last_name: 'g1',
       source: 'outlook',
     });
+  });
+
+  it('hands plugins the host graph-change port, and the outlook sync announces through it (AD-28 / AD-8)', async () => {
+    const port = createRecordingGraphChangePort();
+    const context = contextFor('outlook', fixture.db, port);
+    expect(context.graphChangePort).toBe(port);
+
+    const recorder = makeRecordingContactCreator(fixture.rawDb);
+    setContactWorkflowService(recorder.contactCreator as never);
+    await syncOne(context.contactSync!, 'g1');
+
+    expect(port.changes).toContainEqual({
+      entity_type: 'Contact',
+      operation: 'updated',
+      entity_ids: ['outlook-sync'],
+    });
+  });
+
+  it('falls back to the no-op port when the host passes none', () => {
+    expect(contextFor('calendar', fixture.db).graphChangePort).toBe(
+      NOOP_GRAPH_CHANGE_PORT
+    );
   });
 });

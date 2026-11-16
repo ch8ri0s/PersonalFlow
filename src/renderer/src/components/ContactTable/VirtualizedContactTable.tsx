@@ -15,7 +15,7 @@ import { BulkAddTagsDialog, TagOperation } from './BulkAddTagsDialog';
 import { BulkRemoveTagsDialog } from './BulkRemoveTagsDialog';
 import { BulkExportDialog, ExportFormat } from './BulkExportDialog';
 import { useContactBulkOperations } from '../../hooks/domain/useContactBulkOperations';
-import { useStrengthMap } from '../../hooks/domain/useRelationshipStrength';
+import { useContactRowSignals } from './useContactRowSignals';
 import { useTranslation, useToast, useDisplayDensity } from '../../hooks';
 import {
   ROW_HEIGHT_AVATAR_COMFORTABLE,
@@ -432,8 +432,8 @@ export const VirtualizedContactTable: React.FC<
     [switchToGraph, setGraphViewMode, setGraphCenterEntity, toast, tContacts]
   );
 
-  // Story 11.2: stored relationship scores for the visible page
-  const strengthByContactId = useStrengthMap(contacts.map((c) => c.id));
+  // Story 11.2 scores + Story 72.1 Sensitive locks for the visible page
+  const rowSignals = useContactRowSignals(contacts);
 
   // Get column definitions from hook
   const baseColumns = useContactTableColumns({
@@ -445,7 +445,7 @@ export const VirtualizedContactTable: React.FC<
     trackContactAction: analytics.trackContactAction,
     onTagClick: handleTagClick,
     highlightMap,
-    strengthByContactId,
+    ...rowSignals,
   });
   const columns = useMemo(
     () => withRecordColumns(baseColumns, extraColumns),

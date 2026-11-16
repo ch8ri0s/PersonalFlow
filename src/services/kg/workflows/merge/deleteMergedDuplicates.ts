@@ -11,10 +11,11 @@ import type { Entity } from '../../EntityService.types';
 import type { EntityServiceLike } from '../EntityMergeService.types';
 import { DatabaseError } from '../../../../utils/errors';
 import { reassignDuplicateSourceRecords } from './reassignSourceRecords';
+import { carrySensitivity } from './carrySensitivity';
 
 /**
- * Re-home each duplicate's source records onto `primaryId`, then soft-delete
- * the duplicate. Throws on a failed delete so the merge transaction rolls
+ * Carry the Sensitive flag onto `primaryId` (Story 72.1), then re-home each
+ * duplicate's source records onto it and soft-delete the duplicate. Throws on a failed delete so the merge transaction rolls
  * back instead of committing a live "duplicate".
  */
 export async function deleteMergedDuplicates(opts: {
@@ -25,6 +26,14 @@ export async function deleteMergedDuplicates(opts: {
 }): Promise<{ deleted: string[]; warnings: string[] }> {
   const deleted: string[] = [];
   const warnings: string[] = [];
+
+  // Story 72.1: the winner is Sensitive if any input was. Here, after the
+  // snapshots, so the winner's snapshot keeps its own pre-merge flag.
+  carrySensitivity({
+    db: opts.db,
+    duplicateIds: opts.duplicates.map((duplicate) => duplicate.id),
+    primaryId: opts.primaryId,
+  });
 
   for (const duplicate of opts.duplicates) {
     reassignDuplicateSourceRecords(opts.db, duplicate.id, opts.primaryId);

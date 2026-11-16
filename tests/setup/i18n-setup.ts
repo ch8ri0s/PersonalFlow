@@ -20,6 +20,8 @@ i18n.use(initReactI18next).init({
       translation: {
         // Tasks (M9): the real catalog, so component tests assert real copy
         tasks: enLocale.tasks,
+        // Story 72.1: "Keep private from AI assistants" — the real catalog
+        aiPrivacy: enLocale.aiPrivacy,
         // Import essential translations for tests
         common: {
           save: 'Save',

@@ -48,6 +48,13 @@ export interface ContactSnapshot {
    * whenever nothing moved — undo treats absence as "nothing to move back".
    */
   moved_interaction_ids?: string[];
+
+  /**
+   * Merge snapshots only (Story 72.1): the entity's own pre-merge Sensitive
+   * flag, so undo restores it. Absent on snapshots written before 72.1 (or
+   * without the satellite) — undo then leaves the flag untouched.
+   */
+  sensitive?: boolean;
 }
 
 /**
@@ -64,6 +71,8 @@ export interface CreateContactSnapshotData {
   expires_at?: string | null;
   /** See {@link ContactSnapshot.moved_interaction_ids}. */
   moved_interaction_ids?: string[];
+  /** See {@link ContactSnapshot.sensitive}. */
+  sensitive?: boolean;
 }
 
 /**
@@ -76,45 +85,65 @@ export interface CreateContactSnapshotData {
  */
 export const MOVED_INTERACTION_IDS_KEY = '__moved_interaction_ids';
 
-/** Serialize relationships plus the reserved moved-interaction-ids key. */
+/**
+ * Story 72.1: the entity's pre-merge Sensitive flag rides under this reserved
+ * key, for the same reason as {@link MOVED_INTERACTION_IDS_KEY}.
+ */
+export const SENSITIVE_KEY = '__sensitive';
+
+/** Serialize relationships plus the reserved keys (moved ids, sensitive). */
 export function serializeSnapshotRelationships(
   data: Pick<
     CreateContactSnapshotData,
-    'snapshot_relationships' | 'moved_interaction_ids'
+    'snapshot_relationships' | 'moved_interaction_ids' | 'sensitive'
   >
 ): string | null {
+  const reserved: Record<string, unknown> = {};
   const moved = data.moved_interaction_ids ?? [];
-  if (moved.length === 0) {
+  if (moved.length > 0) reserved[MOVED_INTERACTION_IDS_KEY] = moved;
+  if (typeof data.sensitive === 'boolean') {
+    reserved[SENSITIVE_KEY] = data.sensitive;
+  }
+  if (Object.keys(reserved).length === 0) {
     return data.snapshot_relationships
       ? JSON.stringify(data.snapshot_relationships)
       : null;
   }
-  return JSON.stringify({
-    ...data.snapshot_relationships,
-    [MOVED_INTERACTION_IDS_KEY]: moved,
-  });
+  return JSON.stringify({ ...data.snapshot_relationships, ...reserved });
 }
 
 /**
  * Inverse of {@link serializeSnapshotRelationships}: split the stored JSON
- * back into the relation groups and the moved interaction ids.
+ * back into the relation groups and the reserved keys.
  */
 export function parseSnapshotRelationships(raw: string | null | undefined): {
   snapshot_relationships: Record<string, any[]> | null;
   moved_interaction_ids?: string[];
+  sensitive?: boolean;
 } {
   if (!raw) return { snapshot_relationships: null };
   const parsed = JSON.parse(raw) as Record<string, any[]> | null;
-  if (!parsed || !Object.hasOwn(parsed, MOVED_INTERACTION_IDS_KEY)) {
+  if (
+    !parsed ||
+    (!Object.hasOwn(parsed, MOVED_INTERACTION_IDS_KEY) &&
+      !Object.hasOwn(parsed, SENSITIVE_KEY))
+  ) {
     return { snapshot_relationships: parsed };
   }
-  const { [MOVED_INTERACTION_IDS_KEY]: moved, ...relationships } = parsed;
+  const {
+    [MOVED_INTERACTION_IDS_KEY]: moved,
+    [SENSITIVE_KEY]: sensitive,
+    ...relationships
+  } = parsed as Record<string, unknown>;
   const ids = Array.isArray(moved)
     ? moved.filter((id): id is string => typeof id === 'string')
     : [];
   return {
-    snapshot_relationships: relationships,
+    snapshot_relationships: relationships as NonNullable<
+      ContactSnapshot['snapshot_relationships']
+    >,
     ...(ids.length > 0 ? { moved_interaction_ids: ids } : {}),
+    ...(typeof sensitive === 'boolean' ? { sensitive } : {}),
   };
 }
 

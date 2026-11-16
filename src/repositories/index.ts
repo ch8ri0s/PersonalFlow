@@ -62,3 +62,4 @@ export { AttributeDefinitionRepository } from './AttributeDefinitionRepository';
 export { EntityAttributeValueRepository } from './EntityAttributeValueRepository';
 export { RecordQueryRepository } from './RecordQueryRepository';
 export { SavedViewRepository } from './SavedViewRepository';
+export { EntitySensitivityRepository } from './EntitySensitivityRepository';

@@ -112,3 +112,10 @@ export type {
   AppOperations,
   KgChangeOperations,
 } from './miscOperations';
+
+// Entity Sensitivity Operations (Story 72.1)
+export type {
+  SensitivityOperations,
+  EntitySensitivity,
+  SetSensitivityResult,
+} from './sensitivityOperations';

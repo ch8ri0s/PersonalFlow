@@ -4273,5 +4273,16 @@
       "update": "Could not update the task",
       "delete": "Could not delete the task"
     }
+  },
+  "aiPrivacy": {
+    "toggleLabel": "Keep private from AI assistants",
+    "explanation": "When on, this record and everything attached to it (notes, interactions, relationships) are invisible to every AI assistant connected to PersonalFLOW.",
+    "triggerLabelOn": "AI privacy: private from AI assistants. Change setting",
+    "triggerLabelOff": "AI privacy: visible to AI assistants. Change setting",
+    "stateOn": "Private from AI assistants",
+    "stateOff": "Visible to AI assistants",
+    "lockLabel": "Private from AI assistants",
+    "loading": "Loading AI privacy setting",
+    "saveError": "Could not change the AI privacy setting. Try again."
   }
 }

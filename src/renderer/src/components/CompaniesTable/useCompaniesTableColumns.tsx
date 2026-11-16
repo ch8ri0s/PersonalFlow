@@ -17,7 +17,11 @@ interface UseCompaniesTableColumnsOptions {
   onViewContacts: (company: { id: string; name: string }) => void;
   tCompanies: (key: string) => string;
   tContacts: (key: string) => string;
+  /** Story 72.1: visible companies kept private from AI assistants (lock). */
+  sensitiveIds?: ReadonlySet<string>;
 }
+
+const NO_SENSITIVE: ReadonlySet<string> = new Set();
 
 /**
  * Build the column definitions for the companies VirtualizedDataTable.
@@ -31,6 +35,7 @@ export function useCompaniesTableColumns({
   onViewContacts,
   tCompanies,
   tContacts,
+  sensitiveIds = NO_SENSITIVE,
 }: UseCompaniesTableColumnsOptions): DataTableColumnDef<DisplayCompany>[] {
   return useMemo<DataTableColumnDef<DisplayCompany>[]>(
     () => [
@@ -51,7 +56,11 @@ export function useCompaniesTableColumns({
         accessorKey: 'name',
         header: tContacts('company'),
         cell: ({ row }) => (
-          <NameCell company={row.original} onNavigate={onNavigate} />
+          <NameCell
+            company={row.original}
+            onNavigate={onNavigate}
+            sensitive={sensitiveIds.has(row.original.id)}
+          />
         ),
       },
       {
@@ -97,6 +106,7 @@ export function useCompaniesTableColumns({
       onViewContacts,
       tCompanies,
       tContacts,
+      sensitiveIds,
     ]
   );
 }

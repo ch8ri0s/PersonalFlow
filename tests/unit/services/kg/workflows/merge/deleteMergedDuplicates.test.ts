@@ -19,7 +19,8 @@ describe('deleteMergedDuplicates', () => {
     });
 
     const result = await deleteMergedDuplicates({
-      db: { prepare: vi.fn(() => ({ run })) } as never,
+      // `all` answers the satellite probe: no entity_sensitivity table here.
+      db: { prepare: vi.fn(() => ({ run, all: () => [] })) } as never,
       entityService: { deleteEntity },
       duplicates: [dup('d1'), dup('d2')],
       primaryId: 'p1',
@@ -48,5 +49,33 @@ describe('deleteMergedDuplicates', () => {
       })
     ).rejects.toBeInstanceOf(DatabaseError);
     expect(deleteEntity).toHaveBeenCalledTimes(1);
+  });
+
+  it('carries a duplicate Sensitive flag onto the winner before deleting (Story 72.1)', async () => {
+    const callOrder: string[] = [];
+    const prepare = vi.fn((sql: string) => ({
+      // Satellite probe finds the table; d1 is the sensitive duplicate.
+      all: () =>
+        sql.includes('sqlite_master') ? [{ 1: 1 }] : [{ entity_id: 'd1' }],
+      run: (...args: unknown[]) => {
+        if (sql.includes('INSERT INTO entity_sensitivity')) {
+          callOrder.push(`mark:${String(args[0])}`);
+        }
+        return { changes: 1 };
+      },
+    }));
+    const deleteEntity = vi.fn(async (id: string) => {
+      callOrder.push(`delete:${id}`);
+      return { success: true, data: { deleted: true, entityId: id } };
+    });
+
+    await deleteMergedDuplicates({
+      db: { prepare } as never,
+      entityService: { deleteEntity },
+      duplicates: [dup('d1')],
+      primaryId: 'p1',
+    });
+
+    expect(callOrder).toEqual(['mark:p1', 'delete:d1']);
   });
 });

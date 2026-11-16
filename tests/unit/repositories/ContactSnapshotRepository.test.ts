@@ -15,6 +15,7 @@ import {
   MOVED_INTERACTION_IDS_KEY,
   parseSnapshotRelationships,
   serializeSnapshotRelationships,
+  SENSITIVE_KEY,
 } from '../../../src/repositories/ContactSnapshotRepository';
 import type {
   CreateContactSnapshotData,
@@ -340,6 +341,72 @@ describe('ContactSnapshotRepository', () => {
       ]);
 
       expect(created.moved_interaction_ids).toEqual(['ci-9']);
+    });
+  });
+
+  describe('sensitive (Story 72.1)', () => {
+    const rawRelationships = (id: string) =>
+      (
+        db
+          .prepare(
+            'SELECT snapshot_relationships FROM contact_snapshots WHERE id = ?'
+          )
+          .get(id) as { snapshot_relationships: string | null }
+      ).snapshot_relationships;
+
+    it.each([true, false])(
+      'round-trips sensitive=%s under the reserved key, stripped on read',
+      async (sensitive) => {
+        const snapshot = await repository.create({
+          id: `snap_sensitive_${sensitive}`,
+          entity_id: 'contact_1',
+          entity_type: 'Contact',
+          snapshot_data: {},
+          snapshot_relationships: { works_at: [] },
+          merge_history_id: 'merge_s',
+          sensitive,
+        });
+
+        expect(snapshot.sensitive).toBe(sensitive);
+        expect(snapshot.snapshot_relationships).toEqual({ works_at: [] });
+        expect(JSON.parse(rawRelationships(snapshot.id)!)).toEqual({
+          works_at: [],
+          [SENSITIVE_KEY]: sensitive,
+        });
+      }
+    );
+
+    it('stores the flag alongside moved interaction ids without relationships', async () => {
+      const snapshot = await repository.create({
+        id: 'snap_sensitive_moved',
+        entity_id: 'contact_loser',
+        entity_type: 'Contact',
+        snapshot_data: {},
+        moved_interaction_ids: ['ci-1'],
+        sensitive: true,
+      });
+      expect(snapshot).toMatchObject({
+        sensitive: true,
+        moved_interaction_ids: ['ci-1'],
+        snapshot_relationships: {},
+      });
+    });
+
+    it('leaves the field absent on a snapshot without it (pre-72.1)', async () => {
+      const legacy = await repository.create({
+        id: 'snap_no_flag',
+        entity_id: 'contact_2',
+        entity_type: 'Contact',
+        snapshot_data: {},
+      });
+      expect(rawRelationships('snap_no_flag')).toBeNull();
+      expect(legacy).not.toHaveProperty('sensitive');
+    });
+
+    it('drops a malformed reserved value', () => {
+      expect(
+        parseSnapshotRelationships(JSON.stringify({ [SENSITIVE_KEY]: 'yes' }))
+      ).toEqual({ snapshot_relationships: {} });
     });
   });
 

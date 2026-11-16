@@ -42,6 +42,7 @@ import {
 } from './merge/mergeFieldSelectionProperties';
 import { deleteMergedDuplicates } from './merge/deleteMergedDuplicates';
 import { rehomeDuplicates } from './merge/carryOverAttributeValues';
+import { readSensitivity } from './merge/carrySensitivity';
 import type { GraphChangePort } from '../graphChange/GraphChangePort';
 import type {
   EntityServiceLike,
@@ -53,13 +54,7 @@ import type {
 } from './EntityMergeService.types';
 
 // Re-export types for backward compatibility
-export type {
-  EntityServiceLike,
-  RelationshipServiceLike,
-  EntityMergeOptions,
-  EntityMergeResult,
-  EntityMergeServiceDependencies,
-} from './EntityMergeService.types';
+export type * from './EntityMergeService.types';
 
 export class EntityMergeService extends BaseService {
   private readonly entityService: EntityServiceLike;
@@ -97,7 +92,8 @@ export class EntityMergeService extends BaseService {
     this.snapshotService = new MergeSnapshotService(
       this.entityService,
       this.relationshipService,
-      this.snapshotRepo
+      this.snapshotRepo,
+      (entityId) => readSensitivity(db, entityId)
     );
     this.historyService = new MergeHistoryService(
       this.mergeHistoryRepo,

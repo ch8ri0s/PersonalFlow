@@ -23,6 +23,7 @@ import type { DetailPageHeaderAction } from '../DetailPage/DetailPageHeader';
 import { AddTagDialog } from './components/AddTagDialog';
 import { LINKEDIN_COLUMN_ID } from '../../config/shellIds';
 import type { Contact } from '../../types/contacts';
+import { buildSensitivityAction } from '../privacy/buildSensitivityAction';
 
 type Translate = (key: string, options?: Record<string, unknown>) => string;
 
@@ -82,6 +83,7 @@ export const buildContactDetailHeaderActions = ({
   enrich,
 }: ContactDetailHeaderActionsOptions): DetailPageHeaderAction[] => [
   ...(enrich ? [buildEnrichAction(t, enrich)] : []),
+  buildSensitivityAction(t, contactId, 'contact'),
   {
     label: t('contacts.addNote'),
     icon: <FileText className={ICON_CLASS} />,

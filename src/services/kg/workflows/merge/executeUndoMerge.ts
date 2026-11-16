@@ -22,6 +22,7 @@ import {
 } from './mergeRelationshipRevert';
 import { restoreCarriedAttributeValues } from './carryOverAttributeValues';
 import { restoreDuplicateInteractions } from './reassignInteractions';
+import { restoreSensitivityFromSnapshots } from './carrySensitivity';
 import type { GraphChangePort } from '../../graphChange/GraphChangePort';
 import { emitEntityChanges } from '../../graphChange/entityGraphChange';
 
@@ -130,6 +131,11 @@ export async function executeUndoMerge(opts: {
     snapshots,
     currentProperties: mergedProperties,
   });
+
+  // Story 72.1: every snapshotted entity, survivor included, gets its own
+  // pre-merge Sensitive flag back (losers kept their rows through the soft
+  // delete). Snapshots older than 72.1 record no flag: left untouched.
+  restoreSensitivityFromSnapshots({ db: opts.db, snapshots });
 
   await opts.mergeHistoryRepo.markAsUndone(
     opts.mergeHistoryId,

@@ -24,6 +24,7 @@ import { useCompaniesTableAnalytics } from './hooks/useCompaniesTableAnalytics';
 import { normalizeCompany, type DisplayCompany } from './normalizeCompany';
 import { toggleSelectionId } from './selection';
 import { useCompaniesTableColumns } from './useCompaniesTableColumns';
+import { useSensitiveIds } from '../../hooks/domain/useSensitiveIds';
 import {
   CompaniesTableLoading,
   CompaniesTableError,
@@ -151,6 +152,11 @@ export const VirtualizedCompaniesTable = forwardRef<
       onViewContacts: handleViewContacts,
       tCompanies,
       tContacts,
+      // Story 72.1: lock beside the name of companies private from AI assistants
+      sensitiveIds: useSensitiveIds(
+        companies.map((c) => c.id),
+        'company'
+      ),
     });
 
     if (loading) {

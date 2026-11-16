@@ -129,6 +129,23 @@ describe('agent tool bindings', () => {
     }
   });
 
+  it('never reaches the Sensitive-flag write path (Story 72.1, AD-22)', () => {
+    const forbidden =
+      /\b(entitySensitivity\w*|EntitySensitivity\w*|entity_sensitivity|setSensitive|kg:sensitivity|sensitivityClient)\b/;
+    const offenders = TOOL_FILES.filter((f) => forbidden.test(code(f))).map(
+      (f) => relative(REPO_ROOT, f)
+    );
+
+    expect(offenders).toEqual([]);
+    for (const entry of AGENT_CATALOG) {
+      expect(
+        (entry.requires as readonly string[]).filter((r) =>
+          /sensitivity/i.test(r)
+        )
+      ).toEqual([]);
+    }
+  });
+
   it('has no plugin registering a tool outside the catalog', () => {
     const offenders = walk(PLUGINS_DIR)
       .filter((f) => /\.registerTool\s*\(/.test(code(f)))

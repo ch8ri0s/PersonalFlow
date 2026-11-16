@@ -267,6 +267,25 @@ export class GraphModePage extends BasePage {
     await expect(option).toHaveAttribute('aria-pressed', 'true');
   }
 
+  /**
+   * Whether a pointer at the centre of `testId` would hit that element (or a
+   * descendant) — i.e. no overlay sits on top of it. A real hit-test via
+   * `elementFromPoint`, so it reflects stacking and the actual rendered
+   * layout, which a geometry-free unit test (happy-dom) cannot see.
+   */
+  async receivesPointerAtCenter(testId: string): Promise<boolean> {
+    return this.page.evaluate((id) => {
+      const el = document.querySelector(`[data-testid="${id}"]`);
+      if (!el) return false;
+      const r = el.getBoundingClientRect();
+      const hit = document.elementFromPoint(
+        r.left + r.width / 2,
+        r.top + r.height / 2
+      );
+      return hit !== null && el.contains(hit);
+    }, testId);
+  }
+
   /** Distinct relation types of every edge whose endpoints are both visible. */
   async getVisibleEdgeTypes(): Promise<string[]> {
     return this.page.evaluate(() => {

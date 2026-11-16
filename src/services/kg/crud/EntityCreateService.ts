@@ -93,10 +93,12 @@ function resolveCalendarMeetingWrite(
   options?: EntityCreateOptions
 ): ResolvedEntityWrite {
   const properties = data.properties as Record<string, unknown>;
+  const fallbackTitle =
+    typeof properties.title === 'string' ? properties.title : '';
   const name =
     typeof data.name === 'string' && data.name.trim().length > 0
       ? data.name
-      : String(properties.title ?? '');
+      : fallbackTitle;
   return {
     validationData: {
       title: name,
@@ -120,8 +122,8 @@ export class EntityCreateService extends BaseServiceDB {
 
   constructor(
     db: IDatabaseAccess,
-    private validationService: EntityValidationService,
-    private cacheService?: EntityCacheService
+    private readonly validationService: EntityValidationService,
+    private readonly cacheService?: EntityCacheService
   ) {
     super('EntityCreateService', db as any);
   }

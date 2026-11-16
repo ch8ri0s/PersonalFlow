@@ -22,11 +22,16 @@ import type {
   ImportConflict,
 } from '../../../types/sync';
 import type { ActivityRegistryService } from '../../../services/kg/orchestration/ActivityRegistryService';
+import type { ContactSourceRecordRepository } from '../../../repositories/ContactSourceRecordRepository';
 import { MacContactsBridge } from '../native/MacContactsBridge';
 import { logger } from '../../../utils/logger';
 import * as contactMethodSync from './AppleContactsContactMethodSync';
 import * as companyHandler from './AppleContactsCompanyHandler';
-import { buildAppleContactBaseline } from './contact-baseline';
+import {
+  appleContactToEnginePayload,
+  buildAppleContactBaseline,
+} from './contact-baseline';
+import { APPLE_SOURCE_CONNECTOR } from '../sync/AppleLocalStore';
 
 /** Dependencies required by import/sync operations */
 export interface ImportSyncDeps {
@@ -45,6 +50,55 @@ export interface ImportSyncDeps {
     status?: string;
     direction?: string;
   }) => Promise<ServiceResult<SyncState[]>>;
+  /**
+   * Story 53.6+ engine raw layer. Settings / Welcome import must upsert an
+   * `apple` source record so `makeDefaultEntityResolver` reuses the contact
+   * instead of minting a duplicate on the next engine pass. Optional so
+   * pre-engine unit tests that don't wire the repo keep working.
+   */
+  sourceRecordRepo?: Pick<ContactSourceRecordRepository, 'upsert'>;
+}
+
+/**
+ * Bind a Settings/Welcome-imported Contact onto `contact_source_records` so
+ * the live engine reuses it. Failures are logged, not thrown: the KG contact
+ * is already written, and a hard fail here would mark a successful import as
+ * an error without rolling that write back.
+ */
+function linkImportedAppleContact(
+  deps: ImportSyncDeps,
+  contactId: string,
+  appleContact: AppleContact
+): void {
+  if (!deps.sourceRecordRepo) return;
+  const observedAt = Date.now();
+  try {
+    deps.sourceRecordRepo.upsert(
+      {
+        entityId: contactId,
+        connector: APPLE_SOURCE_CONNECTOR,
+        source: APPLE_SOURCE_CONNECTOR,
+        remoteId: appleContact.identifier,
+        payload: appleContactToEnginePayload(appleContact),
+        provenance: {
+          source: APPLE_SOURCE_CONNECTOR,
+          method: 'settings-import',
+          observed_at: observedAt,
+        },
+        observedAt,
+      },
+      APPLE_SOURCE_CONNECTOR
+    );
+  } catch (error) {
+    logger.warn(
+      'Failed to link imported Apple contact onto the engine raw layer',
+      {
+        contactId,
+        identifier: appleContact.identifier,
+        error: error instanceof Error ? error.message : String(error),
+      }
+    );
+  }
 }
 
 /** Update existing contact when email match found (AC #2).
@@ -306,6 +360,7 @@ async function processImportContact(
       metadata: { field_snapshot: baseline.field_snapshot },
     };
     await deps.saveSyncState(syncState);
+    linkImportedAppleContact(deps, contactId, appleContact);
 
     result.total_processed++;
   } catch (error) {
@@ -514,6 +569,7 @@ export async function mapAppleContact(
       };
 
       await deps.saveSyncState(syncState);
+      linkImportedAppleContact(deps, contact.id, appleContact);
 
       return { success: true, data: contact };
     });

@@ -565,6 +565,7 @@ export class AppleContactsSyncService extends BaseServiceDB {
       saveSyncState: (state) =>
         syncState.saveSyncState(this.syncStateDeps, state),
       getSyncStates: (filter) => this.getSyncStates(filter),
+      sourceRecordRepo: this.sourceRecordRepo,
     };
   }
 

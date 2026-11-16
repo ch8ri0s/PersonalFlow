@@ -798,3 +798,118 @@ describe('composeAppleSyncEngine (Story 53.5 Task 4)', () => {
     });
   });
 });
+
+describe('makeDefaultEntityResolver — Settings Import source record', () => {
+  let rawDb: Database.Database;
+  let db: IDatabaseAccess;
+
+  beforeEach(async () => {
+    vi.spyOn(console, 'log').mockImplementation(() => {});
+    rawDb = new Database(':memory:');
+    rawDb.pragma('foreign_keys = ON');
+    rawDb.exec(`
+      CREATE TABLE entities (
+        id TEXT PRIMARY KEY,
+        type TEXT NOT NULL,
+        is_current INTEGER NOT NULL DEFAULT 1,
+        properties TEXT
+      );
+    `);
+    await upContactSourceRecords(rawDb);
+    await upSourceOnContactSourceRecords(rawDb);
+    db = makeDbAccess(rawDb);
+  });
+
+  afterEach(() => {
+    rawDb.close();
+    vi.restoreAllMocks();
+  });
+
+  it('reuses the imported entity for the same ident instead of minting a duplicate', async () => {
+    rawDb
+      .prepare(
+        "INSERT INTO entities (id, type, is_current) VALUES ('imported-entity', 'Contact', 1)"
+      )
+      .run();
+    const repo = new ContactSourceRecordRepository(db);
+    repo.upsert(
+      {
+        entityId: 'imported-entity',
+        connector: APPLE_SOURCE_CONNECTOR,
+        source: APPLE_SOURCE_CONNECTOR,
+        remoteId: 'apple-unified-1',
+        payload: {
+          ident: 'apple-unified-1',
+          first_name: 'Ada',
+          last_name: 'Lovelace',
+          methods: [{ method_type: 'email', value: 'ada@example.com' }],
+        },
+        provenance: {
+          source: APPLE_SOURCE_CONNECTOR,
+          method: 'settings-import',
+        },
+        observedAt: Date.now(),
+      },
+      APPLE_SOURCE_CONNECTOR
+    );
+
+    const entityService = makeFakeEntityService(rawDb);
+    const resolver = makeDefaultEntityResolver(repo, entityService);
+
+    const id = await resolver.resolveEntityId('apple-unified-1', {
+      ident: 'apple-unified-1',
+      first_name: 'Ada',
+      last_name: 'Lovelace',
+      methods: [{ method_type: 'email', value: 'ada@example.com' }],
+    });
+
+    expect(id).toBe('imported-entity');
+    expect(rawDb.prepare('SELECT COUNT(*) AS n FROM entities').get()).toEqual({
+      n: 1,
+    });
+  });
+
+  it('re-binds a per-container ident to the imported entity via email (Patch B)', async () => {
+    rawDb
+      .prepare(
+        "INSERT INTO entities (id, type, is_current) VALUES ('imported-entity', 'Contact', 1)"
+      )
+      .run();
+    const repo = new ContactSourceRecordRepository(db);
+    repo.upsert(
+      {
+        entityId: 'imported-entity',
+        connector: APPLE_SOURCE_CONNECTOR,
+        source: APPLE_SOURCE_CONNECTOR,
+        remoteId: 'apple-unified-1',
+        payload: {
+          ident: 'apple-unified-1',
+          first_name: 'Ada',
+          last_name: 'Lovelace',
+          methods: [{ method_type: 'email', value: 'ada@example.com' }],
+        },
+        provenance: {
+          source: APPLE_SOURCE_CONNECTOR,
+          method: 'settings-import',
+        },
+        observedAt: Date.now(),
+      },
+      APPLE_SOURCE_CONNECTOR
+    );
+
+    const entityService = makeFakeEntityService(rawDb);
+    const resolver = makeDefaultEntityResolver(repo, entityService);
+
+    const id = await resolver.resolveEntityId('apple-container-9', {
+      ident: 'apple-container-9',
+      first_name: 'Ada',
+      last_name: 'Lovelace',
+      methods: [{ method_type: 'email', value: 'ada@example.com' }],
+    });
+
+    expect(id).toBe('imported-entity');
+    expect(rawDb.prepare('SELECT COUNT(*) AS n FROM entities').get()).toEqual({
+      n: 1,
+    });
+  });
+});

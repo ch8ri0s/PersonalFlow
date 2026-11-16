@@ -24,6 +24,7 @@ import type { BulkImportDuplication } from '../helpers/BulkImportDuplication';
 import type { BulkImportItem, BulkImportOptions } from '../helpers/types';
 import type { ActivityRegistryService } from '../../orchestration/ActivityRegistryService';
 import type { BulkImportResult, BulkImportProgress } from './BulkImportTypes';
+import { normalizeMappedContactData } from '../../../../types/bulkImport';
 import { validateItem } from './BulkImportValidation';
 
 /**
@@ -182,6 +183,9 @@ export class BulkImportEngine {
     batchEntities: Entity[]
   ): Promise<void> {
     try {
+      if (item.data && typeof item.data === 'object') {
+        item.data = normalizeMappedContactData(item.data);
+      }
       validateItem(item, globalIndex);
 
       if (options.auto_deduplicate ?? true) {

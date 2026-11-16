@@ -207,6 +207,31 @@ describe('BulkImportService', () => {
       expect(result.data?.created.length).toBe(1);
     });
 
+    it('should accept Contact with UI camelCase firstName/lastName and persist snake_case', async () => {
+      const items = [
+        createImportItem('Contact', { firstName: 'Jane', lastName: 'Doe' }),
+      ];
+
+      mockEntityService.createEntity.mockResolvedValue({
+        success: true,
+        data: createTestEntity('Contact', {
+          properties: { first_name: 'Jane', last_name: 'Doe' },
+        }),
+      });
+
+      const result = await bulkImportService.bulkImport({ items });
+
+      expect(result.success).toBe(true);
+      expect(result.data?.created.length).toBe(1);
+      expect(result.data?.errors).toEqual([]);
+      expect(mockEntityService.createEntity).toHaveBeenCalledWith(
+        expect.objectContaining({
+          type: 'Contact',
+          data: { first_name: 'Jane', last_name: 'Doe' },
+        })
+      );
+    });
+
     it('should reject Company without name', async () => {
       const items = [
         createImportItem('Company', { website: 'https://example.com' }), // No name

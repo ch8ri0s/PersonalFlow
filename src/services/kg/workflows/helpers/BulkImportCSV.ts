@@ -7,6 +7,7 @@
 import { safeExecute } from '../../../../utils/modernErrorHandling';
 import type { ServiceResult } from '../../../../utils/ServiceResultBuilder';
 import type { Entity } from '../../EntityService.types';
+import { toKgImportField } from '../../../../types/bulkImport';
 import type { BulkImportItem, BulkImportOptions } from './types';
 import type { BulkImportResult } from '../bulkImport/BulkImportTypes';
 
@@ -376,7 +377,7 @@ export class BulkImportCSV {
         const mappedField = mappingMap.get(csvColumn);
         const value = row[csvColumn];
         if (mappedField && value) {
-          contactData[mappedField] = value;
+          contactData[toKgImportField(mappedField)] = value;
         }
       }
 

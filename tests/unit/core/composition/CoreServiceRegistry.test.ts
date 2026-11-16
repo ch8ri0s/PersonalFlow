@@ -297,6 +297,20 @@ describe('CoreServiceRegistry', () => {
     expect(services.infrastructure.graphChangePort).toBe(port);
   });
 
+  // Story 80.2: the entity and relationship facades announce their own
+  // writes, so the injected port must reach initializeCoreKgServices.
+  it('passes the injected GraphChangePort to the core KG facades', async () => {
+    const port = { emit: vi.fn() };
+    await registry.bootstrap({ dbPath: '/tmp/test.db', graphChangePort: port });
+
+    expect(mockInitializeCoreKgServices).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.anything(),
+      expect.anything(),
+      { graphChangePort: port }
+    );
+  });
+
   it('bootstrap returns SharedServices with all domain containers', async () => {
     const services = await registry.bootstrap({ dbPath: '/tmp/test.db' });
 

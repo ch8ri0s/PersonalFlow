@@ -15,6 +15,7 @@ import type {
   TimelineKind,
 } from '../../ipc/operations/timelineOperations';
 import { dataService } from '../../services/UnifiedDataService';
+import { changeTouches } from '../../services/unifiedData/changeTouches';
 
 export const TIMELINE_PAGE_SIZE = 25;
 
@@ -100,7 +101,7 @@ export function useRecordTimeline(options: {
   useEffect(() => {
     if (!enabled) return undefined;
     return dataService.subscribe('contact', (changes) => {
-      if (changes.some((change) => change.entityId === entityId)) {
+      if (changes.some((change) => changeTouches(change, entityId))) {
         void fetchPage(null);
       }
     });

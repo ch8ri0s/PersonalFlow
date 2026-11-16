@@ -10,7 +10,6 @@ import { IPCHandlerFactory, allServices } from '../../ipcHandlerFactory';
 import type { CompanyHandlerServices } from '../company-services.types';
 import { schemas } from '../../../validation/schemas';
 import { logger } from '../../../../utils/logger';
-import { broadcastKgChange } from '../../utils/kgChangeBroadcast';
 
 export function registerCompanyTaggingHandlers(
   factory: IPCHandlerFactory,
@@ -131,15 +130,10 @@ export function registerCompanyTaggingHandlers(
           const tagRelationResult =
             await kgRelationshipService.createRelation(tagRelation); // NOSONAR S9382
 
+          // The relationship service announces the tagged contact and the
+          // tag as `updated` (AD-28).
           if (tagRelationResult.success) {
             taggedCount++;
-            // Refresh live views (contact list, graph) — the tagged
-            // contact now carries a new tagged_with relation.
-            broadcastKgChange({
-              entityType: 'Contact',
-              operation: 'updated',
-              entityId: contactId,
-            });
           }
         }
       }

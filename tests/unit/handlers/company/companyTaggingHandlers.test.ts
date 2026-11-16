@@ -391,7 +391,10 @@ describe('companyTaggingHandlers', () => {
       expect(result.data.totalContacts).toBe(1);
     });
 
-    it('broadcasts kg:change for each newly tagged contact', async () => {
+    // Story 80.2: RelationshipServiceFacade.createRelation announces the
+    // tagged contact and the tag as `updated` (RelationshipServiceFacade
+    // graphChange test); the handler never broadcasts itself.
+    it('creates a relation only for the untagged contact and does not broadcast itself', async () => {
       services.kgRelationshipService.queryRelations
         .mockResolvedValueOnce({
           success: true,
@@ -417,14 +420,17 @@ describe('companyTaggingHandlers', () => {
         tag_name: 'Tech Team',
       });
 
-      // Only the newly-tagged contact (contact-2) should broadcast —
+      // Only the newly-tagged contact (contact-2) gets a relation write —
       // contact-1 was already tagged and skipped.
-      expect(broadcastKgChange).toHaveBeenCalledTimes(1);
-      expect(broadcastKgChange).toHaveBeenCalledWith({
-        entityType: 'Contact',
-        operation: 'updated',
-        entityId: 'contact-2',
-      });
+      expect(
+        services.kgRelationshipService.createRelation
+      ).toHaveBeenCalledTimes(1);
+      expect(
+        services.kgRelationshipService.createRelation
+      ).toHaveBeenCalledWith(
+        expect.objectContaining({ from: 'contact-2', type: 'tagged_with' })
+      );
+      expect(broadcastKgChange).not.toHaveBeenCalled();
     });
 
     it('does not broadcast when createRelation fails', async () => {

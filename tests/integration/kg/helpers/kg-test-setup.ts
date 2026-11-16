@@ -30,6 +30,7 @@ import { ContactSnapshotRepository } from '../../../../src/repositories/ContactS
 import { FieldProvenanceRepository } from '../../../../src/repositories/FieldProvenanceRepository';
 import type { IDatabaseAccess } from '../../../../src/types/IDatabaseAccess';
 import type { DatabaseService } from '../../../../src/types/services';
+import type { GraphChangePort } from '../../../../src/services/kg/graphChange';
 
 // Full KG schema from migration
 export const KG_SCHEMA = `
@@ -200,9 +201,14 @@ export interface KGTestEnvironment {
 }
 
 /**
- * Setup KG test environment with in-memory database
+ * Setup KG test environment with in-memory database.
+ *
+ * @param options.graphChangePort - Port the entity and relationship facades
+ *   announce committed writes through (Story 80.2); defaults to the no-op.
  */
-export async function setupKGTestEnvironment(): Promise<KGTestEnvironment> {
+export async function setupKGTestEnvironment(
+  options: { graphChangePort?: GraphChangePort } = {}
+): Promise<KGTestEnvironment> {
   // Create in-memory database with foreign keys enabled
   // Note: better-sqlite3 requires foreign_keys to be set immediately after connection
   const db = new Database(':memory:');
@@ -271,10 +277,14 @@ export async function setupKGTestEnvironment(): Promise<KGTestEnvironment> {
 
   // Initialize core KG services using facade factory pattern
   // This ensures all specialized sub-services are properly initialized
-  const entityService = createEntityServiceFacade(db);
+  const entityService = createEntityServiceFacade(db, undefined, {
+    graphChangePort: options.graphChangePort,
+  });
   await entityService.initialize();
 
-  const relationshipService = createRelationshipServiceFacade(db);
+  const relationshipService = createRelationshipServiceFacade(db, {
+    graphChangePort: options.graphChangePort,
+  });
   await relationshipService.initialize();
 
   const searchService = createSearchServiceFacade(db);

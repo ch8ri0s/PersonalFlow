@@ -29,7 +29,6 @@ import {
   parseCsvFromSession,
   bulkImportRequirements,
 } from './bulkImportHelpers';
-import { broadcastKgChange } from '../../utils/kgChangeBroadcast';
 
 /**
  * Story 10.1 post-review W3: track in-flight bulk imports so the
@@ -109,28 +108,9 @@ export function registerBulkImportExecutionHandlers(
         throw new Error(result.error || 'Import failed');
       }
 
-      // Refresh live list views. A bulk import can create/update
-      // hundreds of entities, but the renderer's UnifiedDataFacade
-      // invalidates its cache per entity TYPE (not per id) — so one
-      // broadcast per distinct affected type is enough. Emitting one per
-      // row would clear the same cache hundreds of times and trigger a
-      // refetch storm. Without any broadcast, imported contacts stay
-      // invisible in the Contacts list until the user reloads.
-      const affectedEntities = [
-        ...(result.data?.created ?? []),
-        ...(result.data?.updated ?? []),
-        ...(result.data?.merged ?? []),
-      ];
-      const broadcastTypes = new Set<string>();
-      for (const entity of affectedEntities) {
-        if (broadcastTypes.has(entity.type)) continue;
-        broadcastTypes.add(entity.type);
-        broadcastKgChange({
-          entityType: entity.type,
-          operation: 'created',
-          entityId: entity.id,
-        });
-      }
+      // Live list views refresh from the entity service's own kg:change
+      // (AD-28): each batch's writes are delivered after its COMMIT and the
+      // adapter coalesces a tick into one broadcast per type and operation.
 
       return {
         success: true,

@@ -9,6 +9,7 @@ import type { IDatabaseAccess } from '../../types/IDatabaseAccess';
 import type { EntityService } from '../../services/kg/EntityService.types';
 import type { RelationshipService } from '../../services/kg/RelationshipService.types';
 import type { SearchService } from '../../services/kg/SearchService.types';
+import type { GraphChangePort } from '../../services/kg/graphChange/GraphChangePort';
 
 import { EntityServiceFacade } from '../../services/kg/EntityServiceFacade';
 import { EntityQueryBuilder } from '../../services/kg/query/EntityQueryBuilder';
@@ -28,13 +29,23 @@ import { SearchServiceFacade } from '../../services/kg/SearchServiceFacade';
 import { TransactionManager } from '../../services/kg/TransactionManager';
 import { EntityRepository } from '../../repositories/EntityRepository';
 
+export interface CoreKgServicesOptions {
+  /**
+   * Outward channel the entity and relationship facades announce committed
+   * writes through (AD-28; Story 80.2). Omitted → the facades use the no-op
+   * port (MCP headless, CLI, scripts, tests).
+   */
+  graphChangePort?: GraphChangePort;
+}
+
 /**
  * Initialize core KG services (Entity, Relationship, Search)
  */
 export async function initializeCoreKgServices(
   db: IDatabaseAccess,
   transactionManager: TransactionManager,
-  entityRepository: EntityRepository
+  entityRepository: EntityRepository,
+  options: CoreKgServicesOptions = {}
 ): Promise<{
   kgEntityService: EntityService;
   kgRelationshipService: RelationshipService;
@@ -120,7 +131,7 @@ export async function initializeCoreKgServices(
     entityCacheService,
     contactListService,
     entityValidationService,
-    { entityRepository }
+    { entityRepository, graphChangePort: options.graphChangePort }
   );
   await kgEntityService.initialize();
   logger.info(
@@ -131,9 +142,9 @@ export async function initializeCoreKgServices(
   );
 
   // Phase 6: Initialize RelationshipServiceFacade
-  const kgRelationshipService = new RelationshipServiceFacade(
-    db
-  ) as unknown as RelationshipService;
+  const kgRelationshipService = new RelationshipServiceFacade(db, {
+    graphChangePort: options.graphChangePort,
+  }) as unknown as RelationshipService;
   await kgRelationshipService.initialize();
   logger.info(
     '✓ RelationshipServiceFacade initialized (backward compatible with RelationshipService)'

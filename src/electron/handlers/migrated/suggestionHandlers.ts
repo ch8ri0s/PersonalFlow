@@ -33,7 +33,6 @@ import {
 } from '../../../services/kg/intelligence/linkedin/employmentOverlap';
 import { applyConfirmedConflict } from '../../services/linkedinCaptureReconcile';
 import { applyDmaJobChange } from '../../services/linkedinDmaJobChangeApply';
-import { broadcastKgChange } from '../utils/kgChangeBroadcast';
 
 let suggestionService: SuggestionApprovalService | null = null;
 
@@ -260,15 +259,9 @@ function getSuggestionService(
           observationRepository: new ObservationRepository(db),
           transactionManager: new TransactionManager(db),
         }),
-      // Story 50.6 patch: a confirmed field-conflict rotates works_at /
-      // updates a contact scalar — broadcast kg:change so the renderer
-      // refreshes, mirroring buildCaptureReconciler's post-apply broadcast.
-      fieldConflictBroadcaster: (entityId) =>
-        broadcastKgChange({
-          entityType: 'Contact',
-          operation: 'updated',
-          entityId,
-        }),
+      // AD-28 (Story 80.3): suggestion writes and confirmed conflict
+      // approvals announce themselves through the composition root's port.
+      graphChangePort: services.graphChangePort ?? undefined,
       // Story 59.3: approving a LinkedIn-DMA job-change suggestion (standalone
       // or coalesced into a 55.6 hint) applies the observed company/position
       // through the SAME shared diff/apply engine as the field-conflict

@@ -1,18 +1,5 @@
 {
-  "_comment": "Story 80.1 (AD-28) ratchet: direct broadcastKgChange( and sendToRenderer('kg:change') calls outside the Electron adapter. Counts may only shrink; lower them here in the PR that removes calls (node scripts/check-graph-change-ratchet.cjs --print). Measured 2026-10-18 on origin/dev 3a282fd0a. Story 80.2 (2026-11-15): entity/relationship/tag/bulk-import writes now emit from the facades; six handler files removed (37 -> 24).",
-  "files": {
-    "src/electron/handlers/migrated/chatHandlerHelpers.ts": 5,
-    "src/electron/handlers/migrated/chatHandlers.ts": 2,
-    "src/electron/handlers/migrated/emailTagWorkflowHandlers.ts": 1,
-    "src/electron/handlers/migrated/intelligenceHandlers.ts": 3,
-    "src/electron/handlers/migrated/linkedinTabHandlers.ts": 1,
-    "src/electron/handlers/migrated/mergeHandlers.ts": 4,
-    "src/electron/handlers/migrated/suggestionHandlers.ts": 1,
-    "src/electron/initialization/contactSyncWiring.ts": 2,
-    "src/electron/initialization/integration-services.ts": 1,
-    "src/plugins/apple-contacts/index.ts": 1,
-    "src/plugins/calendar/handlers/calendarHandlers.ts": 1,
-    "src/plugins/calendar/index.ts": 2
-  },
-  "total": 24
+  "_comment": "Story 80.1 (AD-28) ratchet: direct broadcastKgChange( and sendToRenderer('kg:change') calls outside the Electron adapter. Counts may only shrink; lower them here in the PR that removes calls (node scripts/check-graph-change-ratchet.cjs --print). Measured 2026-10-18 on origin/dev 3a282fd0a. Story 80.2 (2026-11-15): entity/relationship/tag/bulk-import writes emit from the facades (37 -> 24). Story 80.3 (2026-11-15): workflow, suggestion, chat, intelligence, LinkedIn, email-tag, contact-sync and plugin writes emit through the GraphChangePort (24 -> 0). End state: only the adapter files (ElectronGraphChangePort.ts, kgChangeBroadcast.ts) broadcast; no exception remains.",
+  "files": {},
+  "total": 0
 }

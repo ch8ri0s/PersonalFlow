@@ -338,6 +338,7 @@ export async function setupKGTestEnvironment(
     snapshotRepo,
     fieldProvenanceRepo,
     deduplicationService,
+    graphChangePort: options.graphChangePort,
   });
   await entityMergeService.initialize();
 

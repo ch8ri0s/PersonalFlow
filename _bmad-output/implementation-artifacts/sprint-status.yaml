@@ -765,7 +765,7 @@ development_status:
   epic-80: in-progress # backlog→in-progress 2026-11-13: 80-1 merged to dev (#984). Every Change Shows Up Live (4 stories); GraphChangePort, AD-28; 80-2..80-4 finish before 77-6
   80-1-graph-change-port-with-after-commit-delivery: done # merged #984 (adf97097f, ancestor of dev, 2026-10-19); merged by owner, no recorded code review. 2026-10-18: GraphChangePort + after-commit scope in TransactionManager + coalescing Electron adapter + ratchet (37) + services-no-electron lint; no call site migrated (80.2/80.3)
   80-2-entity-and-relationship-writes-announce-themselves: review # PR #1048 (2026-11-15): entity/relation facades, bulk contact ops, tagging and bulk import emit kg:change through GraphChangePort after commit; handler-level calls removed and ratchet baseline lowered
-  80-3-workflow-and-integration-writes-announce-themselves: backlog
+  80-3-workflow-and-integration-writes-announce-themselves: review # PR #1049 (2026-11-15), stacked on #1048: merge/undo-merge, suggestions, chat/intelligence, email-tag, LinkedIn tab, integration and calendar sync writes emit through GraphChangePort; handler sendToRenderer(kg:change) calls removed
   80-4-suggestions-inbox-updates-live: backlog
   epic-80-retrospective: optional
   epic-81: backlog # Skill Pack v1 with an Eval Harness (4 stories); Cut 2; depends on 69-11, 69-12

@@ -20,6 +20,8 @@ import {
   type RelationshipReverter,
 } from './mergeRelationshipRevert';
 import { restoreDuplicateInteractions } from './reassignInteractions';
+import type { GraphChangePort } from '../../graphChange/GraphChangePort';
+import { emitEntityChanges } from '../../graphChange/entityGraphChange';
 
 /** Just enough of EntityService to read the survivor's live properties. */
 interface EntityReader {
@@ -36,6 +38,8 @@ export async function executeUndoMerge(opts: {
   mergeHistoryId: string;
   userId: string;
   reason?: string;
+  /** Announces the survivor; delivered after COMMIT by the caller's scope. */
+  graphChangePort?: GraphChangePort;
 }): Promise<{ restored_entities: Entity[]; deleted_entity_id: string }> {
   const mergeHistory = await opts.validationService.validateMergeHistoryForUndo(
     opts.mergeHistoryId
@@ -82,6 +86,18 @@ export async function executeUndoMerge(opts: {
     snapshots,
     opts.userId
   );
+
+  // The revert announces the survivor through the facade, except when its
+  // snapshot is missing (it then only logs) — yet its interactions were
+  // still rewritten above. Announce it here too; the adapter coalesces.
+  const survivorType = targetBeforeRevert.success
+    ? targetBeforeRevert.data?.type
+    : undefined;
+  if (opts.graphChangePort && survivorType) {
+    emitEntityChanges(opts.graphChangePort, 'updated', [
+      { id: mergeHistory.target_entity_id, type: survivorType },
+    ]);
+  }
 
   // Transferred emails/phones/works_at live on the survivor as new
   // edges. Property revert cannot drop them; without this tap undo

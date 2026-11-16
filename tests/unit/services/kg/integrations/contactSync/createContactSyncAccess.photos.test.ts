@@ -47,7 +47,7 @@ function contact(
 
 describe('createContactSyncAccess — photos and health (Story 54.3)', () => {
   let fixture: ContactSyncTestDb;
-  let onContactsChanged: ReturnType<typeof vi.fn>;
+  let emit: ReturnType<typeof vi.fn>;
   let toJpegDataUri: ReturnType<typeof vi.fn>;
   let access: ContactSyncAccess;
   let lastConnector: FakeConnector | null;
@@ -72,7 +72,7 @@ describe('createContactSyncAccess — photos and health (Story 54.3)', () => {
   beforeEach(async () => {
     vi.spyOn(console, 'log').mockImplementation(() => {});
     fixture = await createContactSyncTestDb();
-    onContactsChanged = vi.fn();
+    emit = vi.fn();
     toJpegDataUri = vi.fn(() => DATA_URI);
     lastConnector = null;
     access = createContactSyncAccess({
@@ -80,7 +80,7 @@ describe('createContactSyncAccess — photos and health (Story 54.3)', () => {
       contactCreator: makeRecordingContactCreator(fixture.rawDb).contactCreator,
       connector: 'outlook',
       entitySource: 'outlook',
-      onContactsChanged,
+      graphChangePort: { emit },
       toJpegDataUri,
     });
   });
@@ -205,7 +205,7 @@ describe('createContactSyncAccess — photos and health (Story 54.3)', () => {
   it('hash exclusion: after setPhoto, an engine run with the same contact applies nothing and never uploads', async () => {
     await runWith([contact('a', 'Ada')]);
     access.setPhoto(SOURCE, 'a', 'ck-a', PHOTO);
-    onContactsChanged.mockClear();
+    emit.mockClear();
 
     // A replay of the same contact (and an empty incremental run).
     const replay = await runWith([contact('a', 'Ada')]);
@@ -215,7 +215,7 @@ describe('createContactSyncAccess — photos and health (Story 54.3)', () => {
       expect(summary).toMatchObject({ applied: 0, conflicts: 0, failed: 0 });
     }
     expect(lastConnector!.uploads).toEqual([]);
-    expect(onContactsChanged).not.toHaveBeenCalled();
+    expect(emit).not.toHaveBeenCalled();
     expect(payloadOf('a').avatar_url).toBe(DATA_URI);
   });
 
@@ -237,13 +237,28 @@ describe('createContactSyncAccess — photos and health (Story 54.3)', () => {
     ]);
   });
 
-  it('notifyPhotosStored broadcasts once when something was stored, never for zero', () => {
+  it('notifyPhotosStored announces once when something was stored, never for zero', () => {
     access.notifyPhotosStored(SOURCE, 0);
-    expect(onContactsChanged).not.toHaveBeenCalled();
+    expect(emit).not.toHaveBeenCalled();
 
     access.notifyPhotosStored(SOURCE, 3);
-    expect(onContactsChanged).toHaveBeenCalledTimes(1);
-    expect(onContactsChanged).toHaveBeenCalledWith(SOURCE);
+    // One announcement per type the run can touch, synthetic connector id.
+    expect(emit.mock.calls).toEqual([
+      [
+        {
+          entity_type: 'Contact',
+          operation: 'updated',
+          entity_ids: ['outlook-sync'],
+        },
+      ],
+      [
+        {
+          entity_type: 'Company',
+          operation: 'updated',
+          entity_ids: ['outlook-sync'],
+        },
+      ],
+    ]);
   });
 
   it('getHealth reads the cursor, completion time, open conflicts, quarantine and photo backlog of this source', async () => {

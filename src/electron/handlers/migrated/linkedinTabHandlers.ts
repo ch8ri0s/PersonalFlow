@@ -50,7 +50,6 @@ function readContactScalars(
   };
 }
 import type { ServiceResult } from '../../../utils/ServiceResultBuilder';
-import { broadcastKgChange } from '../utils/kgChangeBroadcast';
 import { LINKEDIN_TAB_KEY_FORWARDED_EVENT } from '../../../shared/linkedinTabKeyForwarding';
 
 /**
@@ -566,7 +565,9 @@ export function registerLinkedInTabHandlers(
         observationRepository: services.observationRepository,
         transactionManager: services.transactionManager,
       };
-      const result = await applyProfileDiff(
+      // applyProfileDiff writes through the entity / relationship facades
+      // and ends with markVerified, so the contact is announced (AD-28).
+      return applyProfileDiff(
         {
           contactId: params.contactId,
           applyCompany: params.applyCompany,
@@ -576,19 +577,6 @@ export function registerLinkedInTabHandlers(
         },
         deps
       );
-      // Broadcast kg:change after a successful apply so renderer live
-      // views refresh. Uses the shared helper so payload field names
-      // stay in sync with the canonical `Change` shape — earlier this
-      // site used `action` instead of the canonical `operation`, which
-      // the renderer silently ignored.
-      if (result.success) {
-        broadcastKgChange({
-          entityType: 'Contact',
-          operation: 'updated',
-          entityId: params.contactId,
-        });
-      }
-      return result;
     },
   });
 

@@ -8,7 +8,6 @@ import { IPCHandlerFactory } from '../ipcHandlerFactory';
 import type { IntelligenceHandlerServices } from './intelligence-services.types';
 import { schemas } from '../../validation/schemas';
 import { logger } from '../../../utils/logger';
-import { broadcastKgChange } from '../utils/kgChangeBroadcast';
 
 export function registerIntelligenceHandlers(
   factory: IPCHandlerFactory,
@@ -100,8 +99,8 @@ export function registerIntelligenceHandlers(
 
   // ===== GAP DISPOSITION (Story 49.4) =====
   // Dismiss, snooze or clear one gap. The service validates the contact and
-  // the gap and appends the observation; a success broadcasts kg:change for
-  // the contact so every open Profile Gaps panel refetches.
+  // the gap, appends the observation and announces the contact (AD-28) so
+  // every open Profile Gaps panel refetches.
   factory.register({
     channel: 'kg:intelligence:gapDisposition',
     schema: schemas.intelligence.gapDisposition,
@@ -114,18 +113,10 @@ export function registerIntelligenceHandlers(
         action: params.action,
       });
 
-      const result = await kgIntelligenceService.recordGapDisposition({
+      return await kgIntelligenceService.recordGapDisposition({
         ...params,
         created_by: context?.userId || 'local-user',
       });
-      if (result.success) {
-        broadcastKgChange({
-          entityType: 'Contact',
-          operation: 'updated',
-          entityId: params.entity_id,
-        });
-      }
-      return result;
     },
   });
 
@@ -433,34 +424,14 @@ export function registerIntelligenceHandlers(
     schema: schemas.intelligence.backfillCareerHistory,
     rateLimit: { maxRequests: 20, windowMs: 60000 },
     requires: requiresIntelligenceService,
-    handler: async (params, _event, _context, kgIntelligenceService) => {
-      const result = await kgIntelligenceService.backfillCareerHistory(
+    // The service announces the contact, and the facades announce each
+    // created company and works_at endpoint (AD-28).
+    handler: async (params, _event, _context, kgIntelligenceService) =>
+      await kgIntelligenceService.backfillCareerHistory(
         params.contact_id,
         { experiences: params.experiences },
         { source: params.source, confidence: params.confidence }
-      );
-
-      // Broadcast kg:change so open contact/timeline views refresh after the
-      // backfilled works_at relations land (MEMORY: mutations must broadcast).
-      if (result.success) {
-        broadcastKgChange({
-          entityType: 'Contact',
-          operation: 'updated',
-          entityId: params.contact_id,
-        });
-        // A backfill can mint new Company entities for previously-unknown
-        // employers — broadcast each so live company-list / graph views refresh
-        // too (a single Contact `updated` event left them stale).
-        for (const companyId of result.data?.createdCompanyIds ?? []) {
-          broadcastKgChange({
-            entityType: 'Company',
-            operation: 'created',
-            entityId: companyId,
-          });
-        }
-      }
-      return result;
-    },
+      ),
   });
 
   logger.info('✅ Core intelligence handlers registered with factory pattern');

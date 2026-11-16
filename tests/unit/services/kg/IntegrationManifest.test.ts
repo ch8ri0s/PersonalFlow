@@ -199,12 +199,13 @@ describe('IntegrationManifest', () => {
       );
     });
 
-    it('lists contact fields plus the account email as accessed', () => {
+    it('lists contact fields, contact photos (Story 54.3) and the account email as accessed', () => {
       expect(outlook.accessed_data.map((f) => f.label_key)).toEqual([
         'manifest.outlook.accessed.contactNames',
         'manifest.outlook.accessed.emailAddresses',
         'manifest.outlook.accessed.phoneNumbers',
         'manifest.outlook.accessed.companyInfo',
+        'manifest.outlook.accessed.contactPhotos',
         'manifest.outlook.accessed.accountEmail',
       ]);
     });

@@ -14,26 +14,24 @@ export function registerMergeWorkflowHandlers(
   factory: IPCHandlerFactory,
   services: MergeWorkflowHandlerServices
 ): void {
+  const requiresDuplicatesFacade = {
+    service: () => services.duplicatesFacade,
+    error: 'Entity merge service not available',
+  };
+
   // ===== MERGE ENTITIES WORKFLOW =====
   factory.register({
     channel: 'kg:workflow:mergeEntities',
     schema: schemas.workflow.mergeEntities,
     rateLimit: { maxRequests: 20, windowMs: 60000 }, // 20 per minute
-    handler: async (params) => {
+    requires: requiresDuplicatesFacade,
+    handler: async (params, _event, _context, duplicatesFacade) => {
       logger.debug('Workflow: Merging entities', {
         primary_entity_id: params.primary_entity_id,
         duplicateCount: params.duplicate_entity_ids.length,
       });
 
-      if (!services.duplicatesFacade) {
-        return {
-          success: false,
-          error: 'Entity merge service not available',
-          code: 'SERVICE_UNAVAILABLE' as const,
-        };
-      }
-
-      return await services.duplicatesFacade?.merge.mergeEntities(params);
+      return await duplicatesFacade?.merge.mergeEntities(params);
     },
   });
 
@@ -42,21 +40,14 @@ export function registerMergeWorkflowHandlers(
     channel: 'kg:workflow:previewMerge',
     schema: schemas.workflow.previewMerge,
     rateLimit: { maxRequests: 50, windowMs: 60000 }, // 50 per minute (previews are cheap)
-    handler: async (params) => {
+    requires: requiresDuplicatesFacade,
+    handler: async (params, _event, _context, duplicatesFacade) => {
       logger.debug('Workflow: Previewing merge', {
         primary_entity_id: params.primary_entity_id,
         duplicateCount: params.duplicate_entity_ids.length,
       });
 
-      if (!services.duplicatesFacade) {
-        return {
-          success: false,
-          error: 'Entity merge service not available',
-          code: 'SERVICE_UNAVAILABLE' as const,
-        };
-      }
-
-      return await services.duplicatesFacade?.merge.previewMerge(params);
+      return await duplicatesFacade?.merge.previewMerge(params);
     },
   });
 
@@ -65,21 +56,14 @@ export function registerMergeWorkflowHandlers(
     channel: 'kg:workflow:findMergeCandidates',
     schema: schemas.workflow.findMergeCandidates,
     rateLimit: { maxRequests: 30, windowMs: 60000 }, // 30 per minute
-    handler: async (params) => {
+    requires: requiresDuplicatesFacade,
+    handler: async (params, _event, _context, duplicatesFacade) => {
       logger.debug('Workflow: Finding merge candidates', {
         entity_id: params.entity_id,
         threshold: params.threshold,
       });
 
-      if (!services.duplicatesFacade) {
-        return {
-          success: false,
-          error: 'Entity merge service not available',
-          code: 'SERVICE_UNAVAILABLE' as const,
-        };
-      }
-
-      return await services.duplicatesFacade?.merge.findMergeCandidates(
+      return await duplicatesFacade?.merge.findMergeCandidates(
         params.entity_id,
         params.threshold || 0.8
       );
@@ -91,21 +75,17 @@ export function registerMergeWorkflowHandlers(
     channel: 'contact:checkDuplicates',
     schema: schemas.workflow.checkDuplicates,
     rateLimit: { maxRequests: 50, windowMs: 60000 }, // 50 per minute
-    handler: async (params) => {
+    requires: {
+      service: () => services.kgSearchService,
+      error: 'Search service not available',
+    },
+    handler: async (params, _event, _context, kgSearchService) => {
       logger.debug('Legacy: Checking contact duplicates', {
         first_name: params.first_name,
         last_name: params.last_name,
         hasEmails: !!params.emails?.length,
         hasPhones: !!params.phones?.length,
       });
-
-      if (!services.kgSearchService) {
-        return {
-          success: false,
-          error: 'Search service not available',
-          code: 'SERVICE_UNAVAILABLE' as const,
-        };
-      }
 
       // Transform input to SearchService format
       const properties: Record<string, any> = {
@@ -124,7 +104,7 @@ export function registerMergeWorkflowHandlers(
       if (params.company) properties.company = params.company;
 
       // Call SearchService to find duplicates
-      const searchResult = await services.kgSearchService.findDuplicates({
+      const searchResult = await kgSearchService.findDuplicates({
         entity_type: 'Contact',
         properties,
         similarity_threshold: 0.7,

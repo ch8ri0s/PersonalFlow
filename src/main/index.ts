@@ -38,9 +38,18 @@ import {
   shutdownHandlers,
 } from '../electron/handlers/registerHandlers';
 import {
+  startTaskReminders,
+  stopTaskReminders,
+} from '../electron/taskReminders';
+import {
   startMacosExtensionBridge,
   stopMacosExtensionBridge,
 } from '../electron/main/macosExtensionBridge';
+import {
+  discardAgentLedgerFilesSync,
+  startAgentLedger,
+  stopAgentLedger,
+} from '../electron/main/agentLedger';
 import { ObservationRepository } from '../repositories/ObservationRepository';
 import {
   registerEarlyOnboardingHandler,
@@ -361,6 +370,14 @@ async function registerServiceHandlers(window: BrowserWindow): Promise<void> {
   // where renderer calls kg:settings:getAll before handler exists)
   notifyRendererServicesReady(window);
 
+  // M9 — task reminders: arm the desktop reminder scheduler now that the
+  // task handlers can serve (and notify) it. Non-fatal.
+  startTaskReminders(services as any).catch((error) => {
+    logger.warn('Task reminders failed to start', {
+      error: error instanceof Error ? error.message : String(error),
+    });
+  });
+
   logger.info('Main window and services initialization complete');
 
   // Silent update check after handlers are ready (AC1: silent check on startup)
@@ -388,6 +405,17 @@ async function registerServiceHandlers(window: BrowserWindow): Promise<void> {
         error: error instanceof Error ? error.message : String(error),
       });
     });
+
+  // Story 70.1 — agent ledger. Bound only now (services ready), and only when
+  // `mcp_enabled` is on and this process holds the single-instance lock;
+  // `startAgentLedger` checks both and never throws. Turning the setting on
+  // or off later binds or unbinds it from the settings handler.
+  void startAgentLedger({
+    getSettingsService: () => getServices()?.kgSettingsService ?? null,
+    getAuditLogService: () => getServices()?.auditLogService ?? null,
+  }).then((status) => {
+    logger.info('Agent ledger status', { ...status });
+  });
 }
 
 /**
@@ -448,6 +476,19 @@ function performSilentUpdateCheck(
   services: Services,
   _window: BrowserWindow
 ): void {
+  // E2E: the startup check hits the live release feed on every app launch.
+  // Only the @slow auto-update spec wants that, and it sets FORCE_APP_VERSION.
+  // Everywhere else it is network noise, and on Linux CI (no Linux feed is
+  // published) its update-error trips the specs' no-console-errors assertion.
+  if (
+    process.env.TESTING === 'true' &&
+    !app.isPackaged &&
+    !process.env.FORCE_APP_VERSION
+  ) {
+    logger.info('E2E: startup update check skipped (FORCE_APP_VERSION unset)');
+    return;
+  }
+
   // Delay to let UI fully render before checking
   setTimeout(async () => {
     try {
@@ -644,9 +685,31 @@ app.on('window-all-closed', () => {
 });
 
 /**
+ * Story 70.1 — runs first in `before-quit`, with no await before it: Electron
+ * does not wait for that handler, so the descriptor (with its key) and the
+ * socket are removed synchronously. Then sessions are notified `shutdown` and
+ * closed without holding up the other shutdown steps.
+ */
+function stopAgentLedgerOnQuit(): void {
+  try {
+    discardAgentLedgerFilesSync();
+  } catch (error) {
+    logger.error('Error removing agent ledger files', {
+      error: error instanceof Error ? error.message : String(error),
+    });
+  }
+  void stopAgentLedger().catch((error: unknown) => {
+    logger.error('Error stopping agent ledger', {
+      error: error instanceof Error ? error.message : String(error),
+    });
+  });
+}
+
+/**
  * Perform cleanup before the app exits
  */
 app.on('before-quit', async (_event) => {
+  stopAgentLedgerOnQuit();
   logger.info('Application shutting down...');
   try {
     stopOAuthCallbackServer();
@@ -659,6 +722,13 @@ app.on('before-quit', async (_event) => {
     await stopMacosExtensionBridge();
   } catch (error) {
     logger.error('Error stopping macOS extension bridge', {
+      error: error instanceof Error ? error.message : String(error),
+    });
+  }
+  try {
+    stopTaskReminders();
+  } catch (error) {
+    logger.error('Error stopping task reminders', {
       error: error instanceof Error ? error.message : String(error),
     });
   }

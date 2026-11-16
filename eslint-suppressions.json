@@ -1,15 +1,79 @@
 {
+  ".storybook/main.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 2
+    }
+  },
+  ".storybook/preview.tsx": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 2
+    }
+  },
+  "src/cli/commands/add-note.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 2
+    }
+  },
+  "src/cli/commands/create-contact.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 5
+    }
+  },
+  "src/cli/commands/network.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 9
+    }
+  },
+  "src/cli/commands/search.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 2
+    }
+  },
+  "src/cli/index.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 3
+    }
+  },
   "src/cli/lib/input.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    },
     "unicorn/prefer-string-replace-all": {
       "count": 1
     }
   },
   "src/config/ai.config.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 2
+    },
     "@typescript-eslint/prefer-readonly": {
       "count": 1
     }
   },
+  "src/config/initializationConfig.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    }
+  },
+  "src/core/composition/adapters/ElectronAdapter.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    }
+  },
+  "src/core/composition/legacyBridge.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 36
+    }
+  },
+  "src/database/migrationCli.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 7
+    }
+  },
   "src/database/migrationConfig.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 4
+    },
     "@typescript-eslint/prefer-readonly": {
       "count": 2
     },
@@ -17,27 +81,162 @@
       "count": 2
     }
   },
+  "src/database/migrationsTest.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 6
+    }
+  },
+  "src/database/scripts/deduplicate-dev-entities.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    }
+  },
+  "src/database/scripts/migrate-dev-to-kg.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 4
+    }
+  },
+  "src/database/seeds/test-seed.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 8
+    }
+  },
   "src/database/sqliteLoader.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    },
     "@typescript-eslint/prefer-optional-chain": {
       "count": 1
     }
   },
   "src/electron/appSetup.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 3
+    },
     "@typescript-eslint/prefer-optional-chain": {
       "count": 1
     }
   },
+  "src/electron/handlers/earlyHandlers.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    }
+  },
+  "src/electron/handlers/handler-group-services.types.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 3
+    }
+  },
   "src/electron/handlers/ipcHandlerFactory.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 12
+    },
     "@typescript-eslint/prefer-readonly": {
       "count": 4
     }
   },
+  "src/electron/handlers/migrated/ChatHandlerRuntime.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 5
+    }
+  },
+  "src/electron/handlers/migrated/ai-services.types.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    }
+  },
+  "src/electron/handlers/migrated/analyticsHandlers.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 4
+    }
+  },
+  "src/electron/handlers/migrated/bookmark-services.types.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 2
+    }
+  },
+  "src/electron/handlers/migrated/bulk-import-services.types.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 5
+    }
+  },
+  "src/electron/handlers/migrated/bulkImport/bulkImportHelpers.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 5
+    }
+  },
+  "src/electron/handlers/migrated/chatHandlerHelpers.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 2
+    }
+  },
   "src/electron/handlers/migrated/chatHandlers.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 24
+    },
     "@typescript-eslint/no-redundant-type-constituents": {
       "count": 5
     }
   },
+  "src/electron/handlers/migrated/company-services.types.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 4
+    }
+  },
+  "src/electron/handlers/migrated/company/companyEnrichmentHandlers.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 5
+    }
+  },
+  "src/electron/handlers/migrated/company/companySearchHandlers.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 2
+    }
+  },
+  "src/electron/handlers/migrated/company/companyTaggingHandlers.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    }
+  },
+  "src/electron/handlers/migrated/contact-intelligence-services.types.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 2
+    }
+  },
+  "src/electron/handlers/migrated/contact-workflow-services.types.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 2
+    }
+  },
+  "src/electron/handlers/migrated/contact/contact-bulk-operations-services.types.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    }
+  },
+  "src/electron/handlers/migrated/contact/contact-company-services.types.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    }
+  },
+  "src/electron/handlers/migrated/contact/contact-detail-services.types.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    }
+  },
+  "src/electron/handlers/migrated/contact/contact-tag-services.types.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    }
+  },
+  "src/electron/handlers/migrated/contact/contactBatchHandlers.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 11
+    }
+  },
   "src/electron/handlers/migrated/contact/contactBulkOperationsHandlers.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 5
+    },
     "@typescript-eslint/no-redundant-type-constituents": {
       "count": 1
     },
@@ -48,34 +247,169 @@
       "count": 1
     }
   },
+  "src/electron/handlers/migrated/contact/contactCRUDHandlers.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    }
+  },
   "src/electron/handlers/migrated/contact/contactDetailHandlers.ts": {
     "sonarjs/cognitive-complexity": {
       "count": 2
     }
   },
   "src/electron/handlers/migrated/contact/contactNotesHandlers.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 6
+    },
     "sonarjs/cognitive-complexity": {
+      "count": 1
+    }
+  },
+  "src/electron/handlers/migrated/contact/contactQueryHandlers.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 18
+    }
+  },
+  "src/electron/handlers/migrated/contactIntelligenceHandlers.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 4
+    }
+  },
+  "src/electron/handlers/migrated/duplicate-services.types.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    }
+  },
+  "src/electron/handlers/migrated/entity-services.types.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    }
+  },
+  "src/electron/handlers/migrated/entityHandlers.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 3
+    }
+  },
+  "src/electron/handlers/migrated/export-services.types.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 2
+    }
+  },
+  "src/electron/handlers/migrated/exportHandlers.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 2
+    }
+  },
+  "src/electron/handlers/migrated/extension-intent-services.types.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 2
+    }
+  },
+  "src/electron/handlers/migrated/import-workflow-services.types.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    }
+  },
+  "src/electron/handlers/migrated/intelligence-services.types.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 3
+    }
+  },
+  "src/electron/handlers/migrated/merge-field-selection-services.types.ts": {
+    "@typescript-eslint/no-explicit-any": {
       "count": 1
     }
   },
   "src/electron/handlers/migrated/mergeFieldSelectionHandlers.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 2
+    },
     "sonarjs/cognitive-complexity": {
       "count": 1
     }
   },
+  "src/electron/handlers/migrated/mergeWorkflowHandlers.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 2
+    }
+  },
+  "src/electron/handlers/migrated/relationHandlers.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 2
+    }
+  },
+  "src/electron/handlers/migrated/settingsHandlers.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 5
+    }
+  },
+  "src/electron/handlers/migrated/suggestion-services.types.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 2
+    }
+  },
+  "src/electron/handlers/migrated/systemHandlers.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 20
+    }
+  },
   "src/electron/handlers/migrated/updateHandlers.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    },
     "@typescript-eslint/prefer-optional-chain": {
       "count": 1
     }
   },
+  "src/electron/handlers/registerHandlers.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    }
+  },
+  "src/electron/handlers/utils/ServiceUtils.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 12
+    }
+  },
+  "src/electron/handlers/utils/ValidationUtils.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 11
+    }
+  },
+  "src/electron/handlers/utils/helpers/argConversion.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 4
+    }
+  },
+  "src/electron/initialization/integration-services.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 2
+    }
+  },
+  "src/electron/initialization/workflow-services.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    }
+  },
   "src/electron/oauth/OAuthRedirectHandler.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 4
+    },
     "@typescript-eslint/prefer-readonly": {
       "count": 2
     }
   },
   "src/electron/serviceInitialization.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 12
+    },
     "@typescript-eslint/no-redundant-type-constituents": {
       "count": 1
+    }
+  },
+  "src/electron/serviceManager.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 8
     }
   },
   "src/electron/services/linkedinTabUrls.ts": {
@@ -83,12 +417,33 @@
       "count": 1
     }
   },
+  "src/electron/validation/entitySchemas.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 3
+    }
+  },
+  "src/electron/windowManager.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 2
+    }
+  },
   "src/main/db/MainDatabaseService.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 11
+    },
     "@typescript-eslint/prefer-optional-chain": {
       "count": 1
     }
   },
+  "src/main/index.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 8
+    }
+  },
   "src/main/initialization/InitializationManager.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 3
+    },
     "@typescript-eslint/prefer-optional-chain": {
       "count": 1
     },
@@ -96,32 +451,262 @@
       "count": 1
     }
   },
+  "src/main/preload/activity.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 2
+    }
+  },
+  "src/main/preload/contact.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    }
+  },
+  "src/main/preload/entity.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 7
+    }
+  },
+  "src/main/preload/events.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 3
+    }
+  },
+  "src/main/preload/gmailScan.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 2
+    }
+  },
+  "src/main/preload/helpers/listenerRegistry.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 2
+    }
+  },
+  "src/main/preload/helpers/log.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 3
+    }
+  },
+  "src/main/preload/helpers/transforms.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 12
+    }
+  },
+  "src/main/preload/intelligence.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 3
+    }
+  },
+  "src/main/preload/invoke.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 4
+    }
+  },
+  "src/main/preload/merge.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    }
+  },
+  "src/main/preload/relation.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 2
+    }
+  },
+  "src/main/preload/settings.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 2
+    }
+  },
+  "src/main/preload/system.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    }
+  },
+  "src/main/preload/user.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 2
+    }
+  },
+  "src/main/preload/workflow.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 3
+    }
+  },
+  "src/mcp/audit.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 5
+    }
+  },
+  "src/mcp/catalog/registerCatalog.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 7
+    }
+  },
+  "src/mcp/consent.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 5
+    }
+  },
+  "src/mcp/headlessInit.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 7
+    }
+  },
+  "src/mcp/plugins/contacts/tools/addContact.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 5
+    }
+  },
+  "src/mcp/plugins/contacts/tools/addNote.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 3
+    }
+  },
+  "src/mcp/plugins/contacts/tools/deleteContact.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 5
+    }
+  },
   "src/mcp/plugins/contacts/tools/findContacts.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 4
+    },
     "@typescript-eslint/prefer-optional-chain": {
       "count": 1
     }
   },
-  "src/mcp/server.ts": {
-    "@typescript-eslint/prefer-optional-chain": {
+  "src/mcp/plugins/contacts/tools/getContact.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 10
+    }
+  },
+  "src/mcp/plugins/contacts/tools/proposeContact.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 6
+    }
+  },
+  "src/mcp/plugins/contacts/tools/recordInteraction.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 2
+    }
+  },
+  "src/mcp/plugins/contacts/tools/updateContact.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 4
+    }
+  },
+  "src/mcp/plugins/graph/tools/commonConnections.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 3
+    }
+  },
+  "src/mcp/plugins/graph/tools/findPath.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 4
+    }
+  },
+  "src/mcp/plugins/graph/tools/getRelations.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 4
+    }
+  },
+  "src/mcp/plugins/graph/tools/queryEntities.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 4
+    }
+  },
+  "src/mcp/plugins/graph/tools/searchGraph.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 3
+    }
+  },
+  "src/mcp/plugins/maintenance/tools/crmSummary.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 6
+    }
+  },
+  "src/mcp/plugins/maintenance/tools/findDuplicates.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 3
+    }
+  },
+  "src/mcp/plugins/maintenance/tools/gapAnalysis.ts": {
+    "@typescript-eslint/no-explicit-any": {
       "count": 1
+    }
+  },
+  "src/mcp/plugins/relationships/tools/getNetwork.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 9
+    }
+  },
+  "src/mcp/plugins/relationships/tools/linkContacts.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 4
+    }
+  },
+  "src/mcp/plugins/relationships/tools/removeRelation.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 2
+    }
+  },
+  "src/mcp/utils.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 10
     }
   },
   "src/plugins/apple-contacts/agent/AppleContactsSyncAgent.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 14
+    },
     "@typescript-eslint/prefer-readonly": {
       "count": 6
     }
   },
+  "src/plugins/apple-contacts/connector/AppleContactsConnector.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 8
+    }
+  },
+  "src/plugins/apple-contacts/handlers/macContactHandlers.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 18
+    }
+  },
+  "src/plugins/apple-contacts/index.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 6
+    }
+  },
+  "src/plugins/apple-contacts/native/MacContactsBridge.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 8
+    }
+  },
   "src/plugins/apple-contacts/repositories/AppleSyncStateRepository.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 9
+    },
     "@typescript-eslint/prefer-readonly": {
       "count": 1
     }
   },
   "src/plugins/apple-contacts/repositories/WriteBackQueueRepository.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 5
+    },
     "@typescript-eslint/prefer-readonly": {
       "count": 1
     }
   },
+  "src/plugins/apple-contacts/services/AppleContactsAutoSyncScheduler.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    }
+  },
   "src/plugins/apple-contacts/services/AppleContactsContactMethodSync.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 11
+    },
     "unicorn/prefer-string-replace-all": {
       "count": 2
     }
@@ -131,9 +716,27 @@
       "count": 4
     }
   },
+  "src/plugins/apple-contacts/services/AppleContactsImportSync.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    }
+  },
   "src/plugins/apple-contacts/services/AppleContactsPerformance.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 12
+    },
     "@typescript-eslint/prefer-optional-chain": {
       "count": 2
+    }
+  },
+  "src/plugins/apple-contacts/services/AppleContactsSyncService.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    }
+  },
+  "src/plugins/apple-contacts/services/AppleContactsWriteBack.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 3
     }
   },
   "src/plugins/calendar-core/eventToMeeting.ts": {
@@ -146,9 +749,27 @@
       "count": 1
     }
   },
+  "src/plugins/core/types.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 2
+    }
+  },
   "src/plugins/gmail/GmailConnector.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 2
+    },
     "@typescript-eslint/prefer-readonly": {
       "count": 1
+    }
+  },
+  "src/plugins/gmail/handlers/handler-services.types.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 4
+    }
+  },
+  "src/plugins/gmail/index.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 4
     }
   },
   "src/plugins/gmail/scanning/GmailScanAdapter.ts": {
@@ -165,8 +786,21 @@
     }
   },
   "src/plugins/gmail/services/GmailScanSkipCache.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    },
     "@typescript-eslint/prefer-readonly": {
       "count": 1
+    }
+  },
+  "src/plugins/gmail/services/GmailService.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 2
+    }
+  },
+  "src/plugins/gmail/services/gmailApiClient.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 2
     }
   },
   "src/plugins/gmail/services/gmailScan/messageProcessor.ts": {
@@ -175,11 +809,72 @@
     }
   },
   "src/plugins/linkedin/LinkedInConnector.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 2
+    },
     "@typescript-eslint/prefer-readonly": {
       "count": 1
     }
   },
+  "src/plugins/linkedin/diagnostics/captureDiagnosticsContract.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 2
+    }
+  },
+  "src/plugins/linkedin/dma/LinkedInDmaConnector.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 2
+    }
+  },
+  "src/plugins/linkedin/handlers/linkedinHandlers.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 2
+    }
+  },
+  "src/plugins/linkedin/index.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    }
+  },
+  "src/plugins/linkedin/linkedinDeepLinkHandler.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    }
+  },
+  "src/plugins/linkedin/server/linkedinApiHandlers.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 11
+    }
+  },
+  "src/plugins/linkedin/server/linkedinApiServer.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 7
+    }
+  },
+  "src/plugins/linkedin/server/linkedinCaptureDeps.types.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 6
+    }
+  },
+  "src/plugins/linkedin/server/linkedinImportRouting.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 21
+    }
+  },
+  "src/plugins/linkedin/services/LinkedInService.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    }
+  },
+  "src/renderer/components/LinkedInDebugInterface.tsx": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    }
+  },
   "src/renderer/services/FrontendLogger.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 6
+    },
     "@typescript-eslint/no-redundant-type-constituents": {
       "count": 1
     },
@@ -187,17 +882,141 @@
       "count": 4
     }
   },
+  "src/renderer/src/components/AIAssistant/AIAssistantPanel.tsx": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 2
+    }
+  },
+  "src/renderer/src/components/AIAssistant/components/AIContextualChat.tsx": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    }
+  },
+  "src/renderer/src/components/AIAssistant/components/AIProcessingDashboard.tsx": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 2
+    }
+  },
+  "src/renderer/src/components/AIAssistant/components/ProcessingStepCard.tsx": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    }
+  },
+  "src/renderer/src/components/AIAssistant/components/utils/chatQuerySuggestions.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 4
+    }
+  },
+  "src/renderer/src/components/AIAssistant/components/utils/processingStepsGenerator.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    }
+  },
+  "src/renderer/src/components/AIAssistant/hooks/chatMessageBuilders.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 10
+    }
+  },
+  "src/renderer/src/components/AIAssistant/hooks/useChatMessages.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    }
+  },
+  "src/renderer/src/components/AIAssistant/hooks/useReportInsights.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 4
+    }
+  },
   "src/renderer/src/components/AIAssistant/panels/CompanyIntelligencePanel.tsx": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 3
+    },
     "@typescript-eslint/prefer-optional-chain": {
       "count": 2
     }
   },
+  "src/renderer/src/components/AIAssistant/ui/AIContextBar.tsx": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    }
+  },
+  "src/renderer/src/components/BulkImport/ImportExecution.tsx": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    }
+  },
+  "src/renderer/src/components/BulkImport/hooks/useColumnMapping.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 2
+    }
+  },
+  "src/renderer/src/components/BulkImport/hooks/useImportExecution.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    }
+  },
+  "src/renderer/src/components/BulkImport/hooks/useImportHistory.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 3
+    }
+  },
+  "src/renderer/src/components/CommandPalette/useCommandPaletteLogic.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 3
+    }
+  },
+  "src/renderer/src/components/CompaniesTable/__stories__/VirtualizedCompaniesTable.stories.tsx": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    }
+  },
+  "src/renderer/src/components/CompaniesTable/hooks/useCompaniesTableAnalytics.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 3
+    }
+  },
+  "src/renderer/src/components/CompaniesTable/normalizeCompany.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    }
+  },
+  "src/renderer/src/components/Company/BulkEnrichmentDialog.tsx": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    }
+  },
+  "src/renderer/src/components/Company/CompanyExtractionDialog/useCompanyExtraction.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 4
+    }
+  },
   "src/renderer/src/components/Company/FieldComparison.tsx": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 6
+    },
     "unicorn/prefer-string-replace-all": {
       "count": 1
     }
   },
+  "src/renderer/src/components/Company/MergeStrategySelector.tsx": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    }
+  },
+  "src/renderer/src/components/Company/SmartMergeDialog.tsx": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 10
+    }
+  },
+  "src/renderer/src/components/Company/hooks/useBulkEnrichment.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 4
+    }
+  },
   "src/renderer/src/components/CompanyDetail/AddNoteDialog.tsx": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    },
     "unicorn/prefer-string-replace-all": {
       "count": 1
     }
@@ -207,64 +1026,42 @@
       "count": 1
     }
   },
-  "src/renderer/src/components/CompanyInsightsPanel/hooks/useNetworkAnalysis.ts": {
-    "unicorn/prefer-string-replace-all": {
-      "count": 1
-    }
-  },
-  "src/renderer/src/components/ContactEnhancement/RelationshipDiscovery.types.ts": {
-    "@typescript-eslint/no-redundant-type-constituents": {
-      "count": 5
-    }
-  },
-  "src/renderer/src/components/ContactEnhancement/components/FieldDiffRow.tsx": {
-    "unicorn/prefer-string-replace-all": {
-      "count": 1
-    }
-  },
-  "src/renderer/src/components/ContactEnhancement/components/LinkedInSearchTab.tsx": {
-    "complexity": {
-      "count": 1
-    }
-  },
-  "src/renderer/src/components/ContactEnhancement/components/PortalSuggestedTab.tsx": {
-    "unicorn/prefer-string-replace-all": {
-      "count": 1
-    }
-  },
-  "src/renderer/src/components/ContactEnhancement/components/RelationshipItem.tsx": {
-    "unicorn/prefer-string-replace-all": {
-      "count": 1
-    }
-  },
-  "src/renderer/src/components/ContactEnhancement/components/SidebarContent.tsx": {
-    "complexity": {
-      "count": 1
-    }
-  },
-  "src/renderer/src/components/ContactEnhancement/components/SuggestedUpdatesTab.tsx": {
-    "unicorn/prefer-string-replace-all": {
-      "count": 1
-    }
-  },
-  "src/renderer/src/components/ContactEnhancement/components/SuggestionHeader.tsx": {
-    "unicorn/prefer-string-replace-all": {
+  "src/renderer/src/components/CompanyInsightsPanel/components/RecommendedActionsCard.tsx": {
+    "@typescript-eslint/no-explicit-any": {
       "count": 2
     }
   },
-  "src/renderer/src/components/ContactEnhancement/hooks/useLinkedInSearch.ts": {
-    "max-lines-per-function": {
+  "src/renderer/src/components/CompanyInsightsPanel/hooks/useCompanyInsights.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 4
+    }
+  },
+  "src/renderer/src/components/CompanyInsightsPanel/hooks/useCompanyMetrics.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 3
+    }
+  },
+  "src/renderer/src/components/CompanyInsightsPanel/hooks/useLocalInsights.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 3
+    }
+  },
+  "src/renderer/src/components/CompanyInsightsPanel/hooks/useNetworkAnalysis.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    },
+    "unicorn/prefer-string-replace-all": {
       "count": 1
     }
   },
-  "src/renderer/src/components/ContactEnhancement/hooks/usePortalDarkMode.ts": {
-    "@typescript-eslint/prefer-optional-chain": {
-      "count": 1
+  "src/renderer/src/components/CompanyInsightsPanel/types.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 4
     }
   },
-  "src/renderer/src/components/ContactEnhancement/index.ts": {
-    "@typescript-eslint/no-redundant-type-constituents": {
-      "count": 5
+  "src/renderer/src/components/CompanyTracking/CompanyDetail.tsx": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 2
     }
   },
   "src/renderer/src/components/ContactEnrichment/EnrichmentHistoryPanel.tsx": {
@@ -287,6 +1084,9 @@
     }
   },
   "src/renderer/src/components/ContactIntelligence/ContactIntelligencePanel.tsx": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 6
+    },
     "complexity": {
       "count": 1
     },
@@ -302,12 +1102,28 @@
       "count": 1
     }
   },
+  "src/renderer/src/components/ContactIntelligence/DuplicateMergeModal.tsx": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 3
+    }
+  },
+  "src/renderer/src/components/ContactIntelligence/GmailContactModal.tsx": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    }
+  },
   "src/renderer/src/components/ContactIntelligence/GmailSuggestionsPanel.tsx": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    },
     "@typescript-eslint/no-redundant-type-constituents": {
       "count": 1
     }
   },
   "src/renderer/src/components/ContactIntelligence/ProfileDataPanel.tsx": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    },
     "@typescript-eslint/no-redundant-type-constituents": {
       "count": 1
     },
@@ -320,12 +1136,30 @@
       "count": 1
     }
   },
+  "src/renderer/src/components/ContactIntelligence/__stories__/ContactIntelligence.stories.tsx": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 8
+    }
+  },
+  "src/renderer/src/components/ContactIntelligence/components/ContactOverviewCard.tsx": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    }
+  },
+  "src/renderer/src/components/ContactIntelligence/components/FieldComparisonRow.tsx": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 4
+    }
+  },
   "src/renderer/src/components/ContactIntelligence/components/GmailConnectionStatus.tsx": {
     "complexity": {
       "count": 1
     }
   },
   "src/renderer/src/components/ContactIntelligence/components/GmailPanelAlerts.tsx": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    },
     "@typescript-eslint/no-redundant-type-constituents": {
       "count": 1
     }
@@ -335,7 +1169,25 @@
       "count": 1
     }
   },
+  "src/renderer/src/components/ContactIntelligence/components/MergeContactOverview.tsx": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    }
+  },
+  "src/renderer/src/components/ContactIntelligence/components/MergeFieldComparison.tsx": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 14
+    }
+  },
+  "src/renderer/src/components/ContactIntelligence/components/MergeModalContent.tsx": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 14
+    }
+  },
   "src/renderer/src/components/ContactIntelligence/hooks/useBulkAdd.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 2
+    },
     "complexity": {
       "count": 1
     },
@@ -347,13 +1199,24 @@
     }
   },
   "src/renderer/src/components/ContactIntelligence/hooks/useContactEnhancement.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 10
+    },
     "@typescript-eslint/prefer-optional-chain": {
       "count": 1
     }
   },
   "src/renderer/src/components/ContactIntelligence/hooks/useContactIntelligenceAnalytics.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 15
+    },
     "max-lines-per-function": {
       "count": 1
+    }
+  },
+  "src/renderer/src/components/ContactIntelligence/hooks/useContactModalState.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 9
     }
   },
   "src/renderer/src/components/ContactIntelligence/hooks/useContactNameParsing.ts": {
@@ -365,6 +1228,9 @@
     }
   },
   "src/renderer/src/components/ContactIntelligence/hooks/useDuplicateDetection.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 3
+    },
     "max-lines-per-function": {
       "count": 1
     }
@@ -375,16 +1241,35 @@
     }
   },
   "src/renderer/src/components/ContactIntelligence/hooks/useGmailSuggestions.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 2
+    },
     "max-lines-per-function": {
       "count": 1
     }
   },
   "src/renderer/src/components/ContactIntelligence/types.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 8
+    },
     "@typescript-eslint/no-redundant-type-constituents": {
       "count": 4
     }
   },
+  "src/renderer/src/components/ContactIntelligence/types/contactIntelligenceTypes.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 34
+    }
+  },
+  "src/renderer/src/components/ContactIntelligence/utils/bulkAddHelpers.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 3
+    }
+  },
   "src/renderer/src/components/ContactIntelligence/utils/contactIntelligenceUtils.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 7
+    },
     "@typescript-eslint/prefer-optional-chain": {
       "count": 1
     },
@@ -395,6 +1280,16 @@
   "src/renderer/src/components/ContactMethods/ContactMethodsList.tsx": {
     "max-lines-per-function": {
       "count": 1
+    }
+  },
+  "src/renderer/src/components/ContactModal/types.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    }
+  },
+  "src/renderer/src/components/ContactTable.analytics.tsx": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 2
     }
   },
   "src/renderer/src/components/ContactTable/BulkActionsToolbar.tsx": {
@@ -418,6 +1313,11 @@
       "count": 1
     }
   },
+  "src/renderer/src/components/ContactTable/__stories__/VirtualizedContactTable.stories.tsx": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    }
+  },
   "src/renderer/src/components/ContactTable/hooks/useBulkExportDownload.ts": {
     "unicorn/prefer-string-replace-all": {
       "count": 1
@@ -437,16 +1337,25 @@
     }
   },
   "src/renderer/src/components/ContactsModal.tsx": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 4
+    },
     "max-lines-per-function": {
       "count": 1
     }
   },
   "src/renderer/src/components/DataSource/components/DataSourcePanelAlerts.tsx": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    },
     "@typescript-eslint/no-redundant-type-constituents": {
       "count": 1
     }
   },
   "src/renderer/src/components/Drawer/ContextualDrawer.tsx": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    },
     "complexity": {
       "count": 1
     },
@@ -457,9 +1366,29 @@
       "count": 1
     }
   },
+  "src/renderer/src/components/Drawer/DrawerEntityAI.tsx": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    }
+  },
+  "src/renderer/src/components/Drawer/DrawerEntityDetails.tsx": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    }
+  },
+  "src/renderer/src/components/Drawer/DrawerEntityNotes.tsx": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    }
+  },
   "src/renderer/src/components/DuplicateManagement/BatchSessionSummary.tsx": {
     "max-lines-per-function": {
       "count": 1
+    }
+  },
+  "src/renderer/src/components/DuplicateManagement/DiffHighlighter.tsx": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 5
     }
   },
   "src/renderer/src/components/DuplicateManagement/DuplicateWarningModal.tsx": {
@@ -476,6 +1405,9 @@
     }
   },
   "src/renderer/src/components/DuplicateManagement/MergePreviewPanel.tsx": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 3
+    },
     "max-lines-per-function": {
       "count": 1
     }
@@ -532,8 +1464,28 @@
       "count": 1
     }
   },
+  "src/renderer/src/components/ErrorBoundary/ErrorBoundary.tsx": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    }
+  },
   "src/renderer/src/components/FeedbackWidget.tsx": {
     "complexity": {
+      "count": 1
+    }
+  },
+  "src/renderer/src/components/Header.tsx": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    }
+  },
+  "src/renderer/src/components/Notes/NoteEditor.tsx": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 2
+    }
+  },
+  "src/renderer/src/components/Notes/wikiLinkSuggestion.ts": {
+    "@typescript-eslint/no-explicit-any": {
       "count": 1
     }
   },
@@ -572,6 +1524,9 @@
     }
   },
   "src/renderer/src/components/RelationshipGraph/SigmaGraphCanvas.tsx": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 3
+    },
     "max-lines": {
       "count": 1
     },
@@ -588,11 +1543,17 @@
     }
   },
   "src/renderer/src/components/RelationshipGraph/types.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 2
+    },
     "@typescript-eslint/no-redundant-type-constituents": {
       "count": 3
     }
   },
   "src/renderer/src/components/ServiceStatusDebug.tsx": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 2
+    },
     "complexity": {
       "count": 1
     },
@@ -609,6 +1570,9 @@
     }
   },
   "src/renderer/src/components/UpdateNotification.tsx": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    },
     "complexity": {
       "count": 1
     },
@@ -625,11 +1589,27 @@
     }
   },
   "src/renderer/src/components/contact/StreamlinedContactAdvanced.tsx": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 3
+    },
     "max-lines-per-function": {
       "count": 1
     }
   },
+  "src/renderer/src/components/contact/StreamlinedContactForm.tsx": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 13
+    }
+  },
+  "src/renderer/src/components/contact/StreamlinedMergeDialog.helpers.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 4
+    }
+  },
   "src/renderer/src/components/contact/StreamlinedMergeDialog.tsx": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 2
+    },
     "max-lines": {
       "count": 1
     },
@@ -637,17 +1617,46 @@
       "count": 1
     }
   },
+  "src/renderer/src/components/contact/StreamlinedMergeDialog.types.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 2
+    }
+  },
+  "src/renderer/src/components/contact/StreamlinedMergeDialogFieldValue.tsx": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    }
+  },
+  "src/renderer/src/components/debug/ContactCreationDebugPanel.tsx": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 4
+    }
+  },
   "src/renderer/src/components/debug/tabs/DeduplicationTab.tsx": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 3
+    },
     "complexity": {
       "count": 1
     }
   },
   "src/renderer/src/components/debug/tabs/FormDataTab.tsx": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    },
     "complexity": {
       "count": 1
     }
   },
+  "src/renderer/src/components/debug/tabs/ValidationTab.tsx": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 2
+    }
+  },
   "src/renderer/src/components/debug/tabs/WorkflowTab.tsx": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 3
+    },
     "complexity": {
       "count": 1
     }
@@ -668,6 +1677,9 @@
     }
   },
   "src/renderer/src/components/settings/panels/AISettingsPanel.tsx": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 2
+    },
     "@typescript-eslint/prefer-optional-chain": {
       "count": 1
     },
@@ -708,11 +1720,17 @@
     }
   },
   "src/renderer/src/components/settings/panels/GeneralSettingsPanel.tsx": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 2
+    },
     "max-lines-per-function": {
       "count": 1
     }
   },
   "src/renderer/src/components/settings/panels/HardwareProfileCard.tsx": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 3
+    },
     "sonarjs/cognitive-complexity": {
       "count": 1
     }
@@ -762,6 +1780,9 @@
     }
   },
   "src/renderer/src/components/settings/panels/hooks/useAppleSync.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 3
+    },
     "complexity": {
       "count": 1
     },
@@ -770,6 +1791,9 @@
     }
   },
   "src/renderer/src/components/settings/panels/useAIProvidersPanel.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 8
+    },
     "complexity": {
       "count": 1
     },
@@ -777,12 +1801,25 @@
       "count": 1
     }
   },
+  "src/renderer/src/components/settings/privacy/AuditLogView.tsx": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 2
+    }
+  },
   "src/renderer/src/components/shared/ConnectionPath.tsx": {
     "unicorn/prefer-string-replace-all": {
       "count": 2
     }
   },
+  "src/renderer/src/config/toastConfig.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    }
+  },
   "src/renderer/src/hooks/activity/useActivityCenter.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 2
+    },
     "complexity": {
       "count": 1
     },
@@ -796,9 +1833,32 @@
       "count": 2
     }
   },
+  "src/renderer/src/hooks/ai/useEmbeddingStatus.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 4
+    }
+  },
+  "src/renderer/src/hooks/ai/useExtractionStatus.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 4
+    }
+  },
+  "src/renderer/src/hooks/ai/useHardwareRecommendation.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 2
+    }
+  },
   "src/renderer/src/hooks/ai/useSuggestions.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 8
+    },
     "max-lines-per-function": {
       "count": 1
+    }
+  },
+  "src/renderer/src/hooks/app/useAnalytics.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 6
     }
   },
   "src/renderer/src/hooks/app/useConnectors.ts": {
@@ -814,7 +1874,20 @@
       "count": 1
     }
   },
+  "src/renderer/src/hooks/app/useLinkedInFirstImport.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    }
+  },
+  "src/renderer/src/hooks/app/useServiceReadiness.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    }
+  },
   "src/renderer/src/hooks/app/useSettings.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 6
+    },
     "complexity": {
       "count": 1
     },
@@ -829,6 +1902,9 @@
     }
   },
   "src/renderer/src/hooks/app/useToast.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    },
     "@typescript-eslint/no-redundant-type-constituents": {
       "count": 1
     },
@@ -849,13 +1925,31 @@
       "count": 1
     }
   },
+  "src/renderer/src/hooks/domain/useCompanyDetail.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    }
+  },
+  "src/renderer/src/hooks/domain/useCompanyIntelligence.duplicateScan.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 2
+    }
+  },
   "src/renderer/src/hooks/domain/useCompanyIntelligence.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 11
+    },
     "max-lines-per-function": {
       "count": 1
     }
   },
   "src/renderer/src/hooks/domain/useConnectionDegrees.ts": {
     "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/renderer/src/hooks/domain/useConnectionPath.ts": {
+    "@typescript-eslint/no-explicit-any": {
       "count": 1
     }
   },
@@ -881,6 +1975,9 @@
     }
   },
   "src/renderer/src/hooks/domain/useContactForm.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 6
+    },
     "max-lines-per-function": {
       "count": 1
     },
@@ -888,11 +1985,34 @@
       "count": 1
     }
   },
+  "src/renderer/src/hooks/domain/useContactTextSearch.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 2
+    }
+  },
+  "src/renderer/src/hooks/domain/useDuplicateCount.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    }
+  },
   "src/renderer/src/hooks/domain/useDuplicateDetection.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 10
+    },
     "complexity": {
       "count": 2
     },
     "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/renderer/src/hooks/domain/useDuplicateDetection.types.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    }
+  },
+  "src/renderer/src/hooks/domain/useEntityNotes.ts": {
+    "@typescript-eslint/no-explicit-any": {
       "count": 1
     }
   },
@@ -909,9 +2029,19 @@
       "count": 1
     }
   },
+  "src/renderer/src/hooks/domain/useLastInteraction.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    }
+  },
   "src/renderer/src/hooks/domain/useNavigationHistory.ts": {
     "max-lines-per-function": {
       "count": 1
+    }
+  },
+  "src/renderer/src/hooks/domain/useNetworkSearch.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 4
     }
   },
   "src/renderer/src/hooks/domain/useSavedPaths.ts": {
@@ -920,6 +2050,9 @@
     }
   },
   "src/renderer/src/hooks/domain/useStreamlinedContactForm.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 2
+    },
     "max-lines-per-function": {
       "count": 1
     }
@@ -933,6 +2066,9 @@
     }
   },
   "src/renderer/src/hooks/domain/useTagRecommendations.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 4
+    },
     "complexity": {
       "count": 1
     },
@@ -940,19 +2076,73 @@
       "count": 1
     }
   },
+  "src/renderer/src/hooks/domain/useUnifiedData.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 4
+    }
+  },
   "src/renderer/src/hooks/integrations/useDataSourceSuggestions.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 2
+    },
     "complexity": {
       "count": 1
     }
   },
+  "src/renderer/src/hooks/mergeOperations/types.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 6
+    }
+  },
+  "src/renderer/src/hooks/mergeOperations/useMergeExecution.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    }
+  },
+  "src/renderer/src/hooks/mergeOperations/useMergeHistory.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 2
+    }
+  },
   "src/renderer/src/hooks/mergeOperations/useMergeOperations.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    },
     "@typescript-eslint/no-redundant-type-constituents": {
       "count": 1
     }
   },
+  "src/renderer/src/hooks/mergeOperations/useMergePreview.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 2
+    }
+  },
   "src/renderer/src/hooks/mergeOperations/useMergeSnapshots.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 5
+    },
     "@typescript-eslint/no-redundant-type-constituents": {
       "count": 2
+    }
+  },
+  "src/renderer/src/hooks/mergeOperations/useMergeUndo.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 2
+    }
+  },
+  "src/renderer/src/hooks/privacy/useAuditLog.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    }
+  },
+  "src/renderer/src/hooks/privacy/useNetworkAllowlist.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    }
+  },
+  "src/renderer/src/hooks/privacy/useTelemetry.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 3
     }
   },
   "src/renderer/src/hooks/shared/useEntityInlineEdit.ts": {
@@ -963,9 +2153,42 @@
       "count": 8
     }
   },
+  "src/renderer/src/hooks/ui/useAsync.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 2
+    }
+  },
   "src/renderer/src/hooks/ui/useFormValidation.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 3
+    },
     "unicorn/prefer-string-replace-all": {
       "count": 1
+    }
+  },
+  "src/renderer/src/hooks/useEncryption.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    }
+  },
+  "src/renderer/src/hooks/useNetworkStatus.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    }
+  },
+  "src/renderer/src/ipc/chatClient.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    }
+  },
+  "src/renderer/src/ipc/clients.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 3
+    }
+  },
+  "src/renderer/src/ipc/createIPCClient.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 2
     }
   },
   "src/renderer/src/ipc/createIPCEventClient.ts": {
@@ -973,7 +2196,20 @@
       "count": 1
     }
   },
+  "src/renderer/src/ipc/operations/contactOperations.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 20
+    }
+  },
+  "src/renderer/src/ipc/operations/graphOperations.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 19
+    }
+  },
   "src/renderer/src/pages/BookmarkDetail.tsx": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    },
     "max-lines-per-function": {
       "count": 1
     }
@@ -1000,18 +2236,54 @@
     }
   },
   "src/renderer/src/pages/ErrorBoundaryTest.tsx": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    },
     "max-lines-per-function": {
       "count": 1
     }
   },
   "src/renderer/src/pages/ImportContacts.tsx": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 5
+    },
     "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/renderer/src/pages/Network/components/SearchInput.tsx": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    }
+  },
+  "src/renderer/src/pages/Network/helpers/searchHelper.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    }
+  },
+  "src/renderer/src/pages/OAuthCallback.tsx": {
+    "@typescript-eslint/no-explicit-any": {
       "count": 1
     }
   },
   "src/renderer/src/pages/Welcome.tsx": {
     "max-lines-per-function": {
       "count": 1
+    }
+  },
+  "src/renderer/src/pages/companies/useCompaniesLogic.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 3
+    }
+  },
+  "src/renderer/src/pages/contacts/helpers/contactDataMapper.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 2
+    }
+  },
+  "src/renderer/src/pages/contacts/helpers/contactOperations.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 7
     }
   },
   "src/renderer/src/pages/contacts/index.tsx": {
@@ -1022,7 +2294,15 @@
       "count": 1
     }
   },
+  "src/renderer/src/pages/contacts/useContactsCRUD.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    }
+  },
   "src/renderer/src/pages/contacts/useContactsLogic.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 2
+    },
     "max-lines-per-function": {
       "count": 1
     }
@@ -1051,8 +2331,31 @@
       "count": 1
     }
   },
+  "src/renderer/src/pages/onboarding/__stories__/OnboardingComplete.stories.tsx": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 3
+    }
+  },
+  "src/renderer/src/pages/settings/integrationServices.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    }
+  },
   "src/renderer/src/pages/settings/useSettingsLogic.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 2
+    },
     "max-lines-per-function": {
+      "count": 2
+    }
+  },
+  "src/renderer/src/services/AnalyticsService.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 14
+    }
+  },
+  "src/renderer/src/services/domain/CompanyService.ts": {
+    "@typescript-eslint/no-explicit-any": {
       "count": 2
     }
   },
@@ -1061,9 +2364,47 @@
       "count": 2
     }
   },
+  "src/renderer/src/services/unifiedData/ContactRelationshipsTransformer.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 38
+    }
+  },
+  "src/renderer/src/services/unifiedData/EntityOperationRouter.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    }
+  },
   "src/renderer/src/services/unifiedData/QueryResultProcessor.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 3
+    },
     "@typescript-eslint/no-redundant-type-constituents": {
       "count": 3
+    }
+  },
+  "src/renderer/src/services/unifiedData/UnifiedDataCache.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 3
+    }
+  },
+  "src/renderer/src/services/unifiedData/UnifiedDataFacade.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 10
+    }
+  },
+  "src/renderer/src/services/unifiedData/UnifiedDataFacade.types.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    }
+  },
+  "src/renderer/src/services/unifiedData/UnifiedDataSubscriptionManager.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    }
+  },
+  "src/renderer/src/services/unifiedData/WorkflowOperationRouter.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
     }
   },
   "src/renderer/src/stores/contactFormStore.ts": {
@@ -1071,9 +2412,59 @@
       "count": 1
     }
   },
+  "src/renderer/src/stores/ui/types.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 4
+    }
+  },
+  "src/renderer/src/types/aiContext.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 11
+    }
+  },
+  "src/renderer/src/types/kg-api-core.d.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 26
+    }
+  },
+  "src/renderer/src/types/kg-api-domains.d.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 12
+    }
+  },
+  "src/renderer/src/types/system.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 2
+    }
+  },
+  "src/renderer/src/types/window.d.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 31
+    }
+  },
+  "src/renderer/src/ui/RadioGroup.tsx": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 2
+    }
+  },
+  "src/renderer/src/ui/TableShared.calculations.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 5
+    }
+  },
   "src/renderer/src/ui/TableShared.tsx": {
     "@typescript-eslint/prefer-optional-chain": {
       "count": 1
+    }
+  },
+  "src/renderer/src/ui/TableShared.types.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 2
+    }
+  },
+  "src/renderer/src/ui/VirtualizedDataTable/calculations.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 10
     }
   },
   "src/renderer/src/ui/VirtualizedDataTable/index.tsx": {
@@ -1081,12 +2472,33 @@
       "count": 1
     }
   },
+  "src/renderer/src/ui/__stories__/VirtualizedDataTable.stories.tsx": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    }
+  },
+  "src/renderer/src/utils/ai/sorting.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    }
+  },
+  "src/renderer/src/utils/analytics.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 10
+    }
+  },
   "src/renderer/src/utils/api.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 4
+    },
     "@typescript-eslint/prefer-optional-chain": {
       "count": 2
     }
   },
   "src/renderer/src/utils/companyAutocomplete.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    },
     "@typescript-eslint/prefer-optional-chain": {
       "count": 2
     },
@@ -1099,9 +2511,42 @@
       "count": 1
     }
   },
+  "src/renderer/src/utils/contactTransformers.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 4
+    }
+  },
+  "src/renderer/src/utils/contactValidation.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 6
+    }
+  },
+  "src/renderer/src/utils/converters/contactMethodConverter.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 4
+    }
+  },
   "src/renderer/src/utils/converters/fieldExtractor.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 4
+    },
     "@typescript-eslint/prefer-optional-chain": {
       "count": 1
+    }
+  },
+  "src/renderer/src/utils/converters/meetingIdConverter.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    }
+  },
+  "src/renderer/src/utils/converters/nameConverter.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    }
+  },
+  "src/renderer/src/utils/converters/notesGenerator.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 3
     }
   },
   "src/renderer/src/utils/duplicateDetection.ts": {
@@ -1119,19 +2564,65 @@
       "count": 1
     }
   },
+  "src/renderer/src/utils/logger.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 5
+    }
+  },
   "src/renderer/src/utils/phoneFormatter.ts": {
     "@typescript-eslint/prefer-optional-chain": {
       "count": 2
     }
   },
   "src/renderer/src/utils/relationshipTransformers.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 4
+    },
     "@typescript-eslint/no-redundant-type-constituents": {
       "count": 35
     }
   },
+  "src/renderer/src/utils/suggestionDataConverter.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 4
+    }
+  },
+  "src/renderer/src/utils/validation/changeDetection.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 10
+    }
+  },
+  "src/renderer/src/utils/validation/contactMethodValidation.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    }
+  },
   "src/repositories/BaseRepository.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 25
+    },
     "unicorn/prefer-string-replace-all": {
       "count": 1
+    }
+  },
+  "src/repositories/ContactSnapshotRepository.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 20
+    }
+  },
+  "src/repositories/DuplicateGroupRepository.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 10
+    }
+  },
+  "src/repositories/GapRollupRepository.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    }
+  },
+  "src/repositories/MergeHistoryRepository.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 12
     }
   },
   "src/repositories/ObservationRepository.ts": {
@@ -1140,16 +2631,65 @@
     }
   },
   "src/repositories/RepositoryManager.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    },
     "@typescript-eslint/prefer-readonly": {
       "count": 1
     }
   },
   "src/repositories/WorkflowExecutionRepository.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 2
+    },
     "@typescript-eslint/prefer-readonly": {
       "count": 1
     }
   },
+  "src/repositories/entity/EntityCRUDRepository.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 2
+    }
+  },
+  "src/repositories/entity/EntityEmbeddingRepository.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 3
+    }
+  },
+  "src/repositories/entity/EntityLifecycleRepository.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 4
+    }
+  },
+  "src/repositories/entity/EntityQueryRepository.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 20
+    }
+  },
+  "src/repositories/entity/EntityRepositoryFacade.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 2
+    }
+  },
+  "src/repositories/entity/EntityTagRepository.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 3
+    }
+  },
+  "src/repositories/helpers/EntityEmbeddingHelper.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 2
+    }
+  },
+  "src/repositories/helpers/EntityMapperHelper.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    }
+  },
   "src/repositories/helpers/EntitySearchHelper.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 6
+    },
     "unicorn/prefer-string-raw": {
       "count": 3
     },
@@ -1157,17 +2697,96 @@
       "count": 3
     }
   },
+  "src/repositories/helpers/RelationEntityHelper.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 2
+    }
+  },
+  "src/repositories/helpers/RelationMapperHelper.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    }
+  },
+  "src/repositories/helpers/RelationQueryHelper.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 6
+    }
+  },
+  "src/repositories/helpers/RelationSearchHelper.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 12
+    }
+  },
+  "src/repositories/interfaces/IEntityRepository.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 3
+    }
+  },
+  "src/repositories/interfaces/IRelationRepository.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 4
+    }
+  },
+  "src/repositories/interfaces/IRepository.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 11
+    }
+  },
+  "src/repositories/interfaces/IVectorRepository.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 3
+    }
+  },
+  "src/repositories/relation/RelationBatchRepository.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 3
+    }
+  },
+  "src/repositories/relation/RelationCRUDRepository.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 3
+    }
+  },
+  "src/repositories/relation/RelationGraphRepository.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 3
+    }
+  },
+  "src/repositories/relation/RelationQueryRepository.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 8
+    }
+  },
+  "src/repositories/vector/SqliteVecRepository.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 3
+    }
+  },
   "src/scripts/test-caching-performance.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    },
     "sonarjs/cognitive-complexity": {
       "count": 1
     }
   },
+  "src/services/BaseService.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 8
+    }
+  },
   "src/services/LoggingServiceMixin.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 14
+    },
     "@typescript-eslint/prefer-readonly": {
       "count": 1
     }
   },
   "src/services/MetricsCollectionService.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    },
     "@typescript-eslint/prefer-readonly": {
       "count": 2
     }
@@ -1191,16 +2810,40 @@
     }
   },
   "src/services/ai/HardwareCompatibilityService.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 10
+    },
     "@typescript-eslint/prefer-readonly": {
       "count": 1
     }
   },
   "src/services/ai/OllamaProvider.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 2
+    },
     "@typescript-eslint/prefer-readonly": {
       "count": 1
     }
   },
+  "src/services/ai/TransformersProvider.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    }
+  },
+  "src/services/ai/helpers/TransformersHelpers.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    }
+  },
+  "src/services/ai/types.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    }
+  },
   "src/services/company/CompanyDeduplicationService.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 6
+    },
     "@typescript-eslint/prefer-optional-chain": {
       "count": 2
     },
@@ -1232,27 +2875,62 @@
       "count": 1
     }
   },
+  "src/services/database/security/DatabaseEncryptionService.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    }
+  },
+  "src/services/database/security/helpers/DatabaseMigrationHelper.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 16
+    }
+  },
   "src/services/kg/AIWorkflowService.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 11
+    },
     "@typescript-eslint/prefer-readonly": {
       "count": 9
     }
   },
   "src/services/kg/DatabaseAccess.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 7
+    },
     "@typescript-eslint/prefer-readonly": {
       "count": 2
     }
   },
   "src/services/kg/EntityEmbeddingService.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 2
+    },
     "@typescript-eslint/prefer-readonly": {
       "count": 4
     }
   },
+  "src/services/kg/EntityProjectionService.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 5
+    }
+  },
+  "src/services/kg/EntityService.types.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 7
+    }
+  },
   "src/services/kg/EntityServiceFacade.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 13
+    },
     "@typescript-eslint/no-redundant-type-constituents": {
       "count": 1
     }
   },
   "src/services/kg/HTMLParserService.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 2
+    },
     "@typescript-eslint/prefer-readonly": {
       "count": 1
     },
@@ -1261,46 +2939,113 @@
     }
   },
   "src/services/kg/IntelligenceService.types.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 4
+    },
     "@typescript-eslint/no-redundant-type-constituents": {
       "count": 1
     }
   },
+  "src/services/kg/IntelligenceServiceFacade.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 6
+    }
+  },
+  "src/services/kg/NavigationTrackingService.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    }
+  },
   "src/services/kg/NoteFileService.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    },
     "unicorn/prefer-string-replace-all": {
       "count": 6
     }
   },
   "src/services/kg/PathBookmarkService.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 5
+    },
     "@typescript-eslint/prefer-readonly": {
       "count": 2
     }
   },
   "src/services/kg/PlatformSecureStorage.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    },
     "@typescript-eslint/prefer-readonly": {
       "count": 1
     }
   },
   "src/services/kg/RelationshipService.types.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 11
+    },
     "@typescript-eslint/no-redundant-type-constituents": {
       "count": 9
     }
   },
   "src/services/kg/RelationshipServiceFacade.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 7
+    },
     "@typescript-eslint/no-redundant-type-constituents": {
       "count": 5
     }
   },
+  "src/services/kg/SearchService.types.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 8
+    }
+  },
   "src/services/kg/SearchServiceFacade.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 8
+    },
     "@typescript-eslint/prefer-readonly": {
       "count": 5
     }
   },
+  "src/services/kg/SecureConfigService.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 2
+    }
+  },
   "src/services/kg/StructuredOutputValidator.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 9
+    },
     "@typescript-eslint/prefer-readonly": {
       "count": 1
     }
   },
+  "src/services/kg/TransactionManager.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 6
+    }
+  },
+  "src/services/kg/UserService.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 7
+    }
+  },
+  "src/services/kg/UserService.types.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 6
+    }
+  },
+  "src/services/kg/UserSessionService.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 2
+    }
+  },
   "src/services/kg/ValidationService.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 14
+    },
     "@typescript-eslint/no-redundant-type-constituents": {
       "count": 1
     },
@@ -1308,8 +3053,21 @@
       "count": 1
     }
   },
+  "src/services/kg/batch/EntityBatchService.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 4
+    }
+  },
   "src/services/kg/cache/EntityCacheService.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 4
+    },
     "@typescript-eslint/prefer-readonly": {
+      "count": 2
+    }
+  },
+  "src/services/kg/chat/ChatEnhancedExtraction.ts": {
+    "@typescript-eslint/no-explicit-any": {
       "count": 2
     }
   },
@@ -1318,12 +3076,45 @@
       "count": 1
     }
   },
+  "src/services/kg/chat/ChatEnrichmentService.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 9
+    }
+  },
+  "src/services/kg/chat/ChatExtractionService.types.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 3
+    }
+  },
+  "src/services/kg/contacts/ContactDetailRead.types.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    }
+  },
+  "src/services/kg/contacts/ContactHydrationService.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 3
+    }
+  },
+  "src/services/kg/contacts/ContactListService.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 6
+    }
+  },
   "src/services/kg/contacts/phoneNumberUtils.ts": {
     "@typescript-eslint/prefer-optional-chain": {
       "count": 1
     }
   },
+  "src/services/kg/crud/EntityCRUDFacade.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    }
+  },
   "src/services/kg/crud/EntityCreateService.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 2
+    },
     "@typescript-eslint/prefer-readonly": {
       "count": 2
     },
@@ -1332,21 +3123,43 @@
     }
   },
   "src/services/kg/crud/EntityLifecycleService.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    },
     "@typescript-eslint/prefer-readonly": {
       "count": 2
     }
   },
   "src/services/kg/crud/EntityReadService.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 3
+    },
     "@typescript-eslint/prefer-readonly": {
       "count": 1
     }
   },
+  "src/services/kg/crud/EntityUpdateService.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    }
+  },
+  "src/services/kg/embedding/EntityEventHandlers.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    }
+  },
   "src/services/kg/events/RelationshipEventEmitter.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 6
+    },
     "unicorn/prefer-string-replace-all": {
       "count": 1
     }
   },
   "src/services/kg/export/ExportService.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 3
+    },
     "@typescript-eslint/prefer-readonly": {
       "count": 2
     },
@@ -1355,6 +3168,36 @@
     },
     "unicorn/prefer-string-replace-all": {
       "count": 5
+    }
+  },
+  "src/services/kg/helpers/UserAuthHelper.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 3
+    }
+  },
+  "src/services/kg/helpers/UserCRUDHelper.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 4
+    }
+  },
+  "src/services/kg/helpers/UserQueryHelper.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 4
+    }
+  },
+  "src/services/kg/helpers/UserServiceHelpers.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 4
+    }
+  },
+  "src/services/kg/helpers/UserSessionCRUDHelper.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 2
+    }
+  },
+  "src/services/kg/helpers/UserStatisticsHelper.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 12
     }
   },
   "src/services/kg/integrations/CompanyExtractionService.ts": {
@@ -1368,6 +3211,9 @@
     }
   },
   "src/services/kg/integrations/ContactSuggestionPipeline.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    },
     "@typescript-eslint/prefer-readonly": {
       "count": 3
     }
@@ -1381,11 +3227,27 @@
     }
   },
   "src/services/kg/integrations/OpikService.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 8
+    },
     "@typescript-eslint/prefer-readonly": {
       "count": 6
     }
   },
+  "src/services/kg/integrations/PostHogService.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 2
+    }
+  },
+  "src/services/kg/integrations/connectors/BaseDataConnector.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 5
+    }
+  },
   "src/services/kg/integrations/connectors/ConnectorAnalyticsService.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 16
+    },
     "@typescript-eslint/prefer-readonly": {
       "count": 1
     }
@@ -1393,6 +3255,21 @@
   "src/services/kg/integrations/connectors/ConnectorRegistry.ts": {
     "@typescript-eslint/prefer-readonly": {
       "count": 1
+    }
+  },
+  "src/services/kg/integrations/connectors/typeGuards.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 4
+    }
+  },
+  "src/services/kg/integrations/connectors/types.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 9
+    }
+  },
+  "src/services/kg/integrations/opik/OpikService.types.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 10
     }
   },
   "src/services/kg/integrations/scanning/DataSourceScanOrchestrator.ts": {
@@ -1404,6 +3281,9 @@
     }
   },
   "src/services/kg/integrations/scanning/ScanSkipCache.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    },
     "@typescript-eslint/prefer-readonly": {
       "count": 4
     }
@@ -1414,6 +3294,9 @@
     }
   },
   "src/services/kg/intelligence/DuplicationIntelligenceService.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 12
+    },
     "@typescript-eslint/prefer-optional-chain": {
       "count": 1
     },
@@ -1427,11 +3310,17 @@
     }
   },
   "src/services/kg/intelligence/EmbeddingService.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 2
+    },
     "@typescript-eslint/prefer-readonly": {
       "count": 4
     }
   },
   "src/services/kg/intelligence/EntityExtractionService.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 9
+    },
     "unicorn/prefer-string-replace-all": {
       "count": 1
     }
@@ -1441,17 +3330,36 @@
       "count": 1
     }
   },
+  "src/services/kg/intelligence/GapAnalysisService.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 7
+    }
+  },
+  "src/services/kg/intelligence/InsightsService.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 22
+    }
+  },
   "src/services/kg/intelligence/RelationshipInferenceService.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 16
+    },
     "@typescript-eslint/prefer-readonly": {
       "count": 2
     }
   },
   "src/services/kg/intelligence/embedding/change-detector.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 3
+    },
     "@typescript-eslint/prefer-optional-chain": {
       "count": 1
     }
   },
   "src/services/kg/intelligence/embedding/text-builder.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    },
     "unicorn/prefer-string-replace-all": {
       "count": 1
     }
@@ -1464,7 +3372,25 @@
       "count": 1
     }
   },
+  "src/services/kg/intelligence/gapReview.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    }
+  },
+  "src/services/kg/intelligence/gapRollup.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    }
+  },
+  "src/services/kg/intelligence/helpers/EntityExtractionHelpers.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 4
+    }
+  },
   "src/services/kg/intelligence/helpers/HTMLExtractionHelpers.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 4
+    },
     "@typescript-eslint/no-redundant-type-constituents": {
       "count": 1
     }
@@ -1483,31 +3409,54 @@
     }
   },
   "src/services/kg/parsers/HTMLParsingHelpers.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 2
+    },
     "@typescript-eslint/no-redundant-type-constituents": {
       "count": 1
     }
   },
   "src/services/kg/parsers/LinkedInParser.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 2
+    },
     "@typescript-eslint/prefer-optional-chain": {
       "count": 1
     }
   },
   "src/services/kg/privacy/AuditLogService.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    },
     "@typescript-eslint/prefer-readonly": {
       "count": 1
     }
   },
   "src/services/kg/privacy/ConsentService.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    },
     "@typescript-eslint/prefer-readonly": {
       "count": 2
     }
   },
   "src/services/kg/privacy/TelemetryService.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    },
     "@typescript-eslint/prefer-readonly": {
       "count": 4
     }
   },
+  "src/services/kg/query/EntityQueryBuilder.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 7
+    }
+  },
   "src/services/kg/relationship/RelationshipCRUDService.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 7
+    },
     "@typescript-eslint/no-redundant-type-constituents": {
       "count": 1
     },
@@ -1519,6 +3468,9 @@
     }
   },
   "src/services/kg/relationship/RelationshipHelperService.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 4
+    },
     "@typescript-eslint/no-redundant-type-constituents": {
       "count": 5
     },
@@ -1527,21 +3479,83 @@
     }
   },
   "src/services/kg/relationship/RelationshipNetworkService.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 10
+    },
     "@typescript-eslint/prefer-readonly": {
       "count": 2
     }
   },
   "src/services/kg/relationship/RelationshipQueryService.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 7
+    },
     "@typescript-eslint/no-redundant-type-constituents": {
       "count": 1
+    }
+  },
+  "src/services/kg/relationship/helpers/BatchOperationsHelper.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    }
+  },
+  "src/services/kg/relationship/helpers/EntityBatchFetcher.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 5
+    }
+  },
+  "src/services/kg/relationship/helpers/EntityNetworkQueryBuilder.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 4
+    }
+  },
+  "src/services/kg/relationship/helpers/EntityTransformer.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 4
+    }
+  },
+  "src/services/kg/relationship/helpers/EntityValidator.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 4
+    }
+  },
+  "src/services/kg/relationship/helpers/NetworkCTEQueryBuilder.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 3
+    }
+  },
+  "src/services/kg/relationship/helpers/NetworkGraphBuilder.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    }
+  },
+  "src/services/kg/relationship/helpers/NetworkGraphProcessor.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 12
     }
   },
   "src/services/kg/relationship/helpers/QueryOperationsHelper.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 2
+    },
     "@typescript-eslint/no-redundant-type-constituents": {
       "count": 1
     }
   },
+  "src/services/kg/relationship/helpers/RelationBuilderHelper.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 4
+    }
+  },
+  "src/services/kg/relationship/helpers/RelationDatabaseHelper.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 6
+    }
+  },
   "src/services/kg/relationship/helpers/RelationValidationHelper.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    },
     "@typescript-eslint/no-redundant-type-constituents": {
       "count": 1
     }
@@ -1555,11 +3569,17 @@
     }
   },
   "src/services/kg/search/DuplicateSearchService.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 7
+    },
     "@typescript-eslint/prefer-readonly": {
       "count": 6
     }
   },
   "src/services/kg/search/EntitySearchService.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 2
+    },
     "@typescript-eslint/prefer-readonly": {
       "count": 2
     },
@@ -1568,6 +3588,9 @@
     }
   },
   "src/services/kg/search/FullTextSearchService.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 10
+    },
     "@typescript-eslint/prefer-optional-chain": {
       "count": 1
     },
@@ -1578,37 +3601,148 @@
       "count": 2
     }
   },
+  "src/services/kg/search/HybridSearchService.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    }
+  },
   "src/services/kg/search/NetworkSearchService.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 5
+    },
     "@typescript-eslint/prefer-readonly": {
       "count": 2
     }
   },
   "src/services/kg/search/SemanticSearchService.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 6
+    },
     "@typescript-eslint/prefer-readonly": {
       "count": 4
     }
   },
+  "src/services/kg/search/duplicateSearch/scoring.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 7
+    }
+  },
+  "src/services/kg/search/duplicateSearch/types.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 2
+    }
+  },
+  "src/services/kg/search/helpers/CompanyDashboardHelper.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 3
+    }
+  },
   "src/services/kg/search/helpers/EntityQueryHelper.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 10
+    },
     "unicorn/prefer-string-replace-all": {
       "count": 1
     }
   },
   "src/services/kg/search/helpers/EntitySearchHelpers.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 5
+    },
     "unicorn/prefer-string-replace-all": {
       "count": 1
     }
   },
+  "src/services/kg/search/helpers/RowTransformers.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    }
+  },
+  "src/services/kg/settings/SettingsServiceFacade.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 11
+    }
+  },
+  "src/services/kg/settings/appSettings/AppSettingsService.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 10
+    }
+  },
+  "src/services/kg/settings/appSettings/AppSettingsService.types.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 7
+    }
+  },
+  "src/services/kg/settings/gdpr/GdprConsentService.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 2
+    }
+  },
+  "src/services/kg/settings/gdpr/GdprConsentService.types.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 3
+    }
+  },
+  "src/services/kg/settings/helpers/extractEntities.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 2
+    }
+  },
+  "src/services/kg/settings/preferences/UserPreferencesService.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 5
+    }
+  },
+  "src/services/kg/settings/preferences/UserPreferencesService.types.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 3
+    }
+  },
+  "src/services/kg/transformers/TransformersFacade.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 2
+    }
+  },
+  "src/services/kg/transformers/TransformersFacade.types.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    }
+  },
+  "src/services/kg/transformers/extraction/EntityExtractionService.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    }
+  },
+  "src/services/kg/transformers/pipeline/TransformersPipelineManager.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 8
+    }
+  },
   "src/services/kg/users/UserEmailService.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 7
+    },
     "@typescript-eslint/prefer-readonly": {
       "count": 3
     }
   },
   "src/services/kg/validation/EntityValidationService.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 16
+    },
     "unicorn/prefer-string-replace-all": {
       "count": 1
     }
   },
+  "src/services/kg/validation/EntityValidators.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 8
+    }
+  },
   "src/services/kg/validation/RelationshipValidator.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 16
+    },
     "@typescript-eslint/no-redundant-type-constituents": {
       "count": 1
     },
@@ -1617,16 +3751,40 @@
     }
   },
   "src/services/kg/validation/ValidationHelpers.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 3
+    },
     "unicorn/prefer-string-replace-all": {
       "count": 4
     }
   },
+  "src/services/kg/validators/JSONParserHelpers.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    }
+  },
   "src/services/kg/validators/SanitizationHelpers.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 7
+    },
     "unicorn/prefer-string-replace-all": {
       "count": 11
     }
   },
+  "src/services/kg/validators/StructuredOutputSchemas.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    }
+  },
+  "src/services/kg/validators/StructuredOutputValidationHelpers.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 3
+    }
+  },
   "src/services/kg/workflows/BulkImportService.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 12
+    },
     "@typescript-eslint/no-redundant-type-constituents": {
       "count": 1
     },
@@ -1634,12 +3792,28 @@
       "count": 8
     }
   },
+  "src/services/kg/workflows/DuplicateDetectionService.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 2
+    }
+  },
+  "src/services/kg/workflows/EntityMergeService.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    }
+  },
   "src/services/kg/workflows/TagNormalizationService.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    },
     "@typescript-eslint/prefer-readonly": {
       "count": 2
     }
   },
   "src/services/kg/workflows/WorkflowExecutionService.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 44
+    },
     "@typescript-eslint/prefer-readonly": {
       "count": 6
     },
@@ -1648,6 +3822,9 @@
     }
   },
   "src/services/kg/workflows/bulkImport/BulkImportEngine.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 3
+    },
     "@typescript-eslint/no-redundant-type-constituents": {
       "count": 1
     },
@@ -1655,12 +3832,110 @@
       "count": 1
     }
   },
+  "src/services/kg/workflows/contactRelation/ContactRelationFacade.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 9
+    }
+  },
+  "src/services/kg/workflows/contactRelation/company/CompanyRelationManager.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 7
+    }
+  },
+  "src/services/kg/workflows/contactRelation/company/CompanyRelationManager.types.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 3
+    }
+  },
+  "src/services/kg/workflows/contactRelation/crud/GenericRelationCrud.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 5
+    }
+  },
+  "src/services/kg/workflows/contactRelation/crud/GenericRelationCrud.types.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    }
+  },
+  "src/services/kg/workflows/contactRelation/factories/ContactInfoEntityFactory.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 4
+    }
+  },
+  "src/services/kg/workflows/contactRelation/factories/ContactInfoEntityFactory.types.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    }
+  },
+  "src/services/kg/workflows/contactRelation/orchestrator/ContactRelationsOrchestrator.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 4
+    }
+  },
+  "src/services/kg/workflows/contactRelation/orchestrator/ContactRelationsOrchestrator.types.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 3
+    }
+  },
+  "src/services/kg/workflows/contactWorkflow/ContactWorkflowFacade.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 3
+    }
+  },
+  "src/services/kg/workflows/contactWorkflow/ContactWorkflowFacade.types.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 3
+    }
+  },
+  "src/services/kg/workflows/contactWorkflow/creation/ContactCreationWorkflow.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 3
+    }
+  },
+  "src/services/kg/workflows/contactWorkflow/note/ContactNoteWorkflow.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 3
+    }
+  },
+  "src/services/kg/workflows/contactWorkflow/update/ContactUpdateWorkflow.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    }
+  },
+  "src/services/kg/workflows/deduplication/CompanyDeduplicationStrategy.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    }
+  },
   "src/services/kg/workflows/deduplication/DedupeKeyService.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    },
     "@typescript-eslint/prefer-optional-chain": {
       "count": 1
     },
     "max-lines": {
       "count": 1
+    }
+  },
+  "src/services/kg/workflows/deduplication/DeduplicationService.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 3
+    }
+  },
+  "src/services/kg/workflows/deduplication/interfaces.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 2
+    }
+  },
+  "src/services/kg/workflows/deduplication/orchestration/DeduplicationOrchestrator.types.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    }
+  },
+  "src/services/kg/workflows/deduplication/orchestration/DeduplicationOrchestratorHelpers.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 4
     }
   },
   "src/services/kg/workflows/duplicateReview/DetectionPipeline.ts": {
@@ -1684,32 +3959,70 @@
     }
   },
   "src/services/kg/workflows/helpers/BulkImportCSV.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 11
+    },
     "@typescript-eslint/prefer-readonly": {
       "count": 3
     }
   },
   "src/services/kg/workflows/helpers/BulkImportDuplication.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 4
+    },
     "@typescript-eslint/prefer-readonly": {
       "count": 2
     }
   },
+  "src/services/kg/workflows/helpers/types.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    }
+  },
   "src/services/kg/workflows/merge/MergeHistoryService.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    },
     "@typescript-eslint/prefer-readonly": {
       "count": 3
     }
   },
   "src/services/kg/workflows/merge/MergeOperationsService.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 7
+    },
     "@typescript-eslint/prefer-readonly": {
       "count": 1
     }
   },
   "src/services/kg/workflows/merge/MergeSnapshotService.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    },
     "@typescript-eslint/prefer-readonly": {
       "count": 3
     }
   },
   "src/services/kg/workflows/merge/MergeValidationService.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    },
     "@typescript-eslint/prefer-readonly": {
+      "count": 2
+    }
+  },
+  "src/services/kg/workflows/suggestionApproval/SuggestionApprovalServiceFacade.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 2
+    }
+  },
+  "src/services/kg/workflows/suggestionApproval/SuggestionAuditService.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    }
+  },
+  "src/services/metrics/metricExporters.ts": {
+    "@typescript-eslint/no-explicit-any": {
       "count": 2
     }
   },
@@ -1721,7 +4034,25 @@
       "count": 1
     }
   },
+  "src/services/transformers/entityToCompany.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 2
+    }
+  },
+  "src/services/transformers/entityToContact.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 7
+    }
+  },
+  "src/services/transformers/parseEntityProperties.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 3
+    }
+  },
   "src/services/update/SimpleVersionCheckService.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 2
+    },
     "@typescript-eslint/prefer-optional-chain": {
       "count": 1
     },
@@ -1762,19 +4093,128 @@
       "count": 1
     }
   },
+  "src/types/IDatabaseAccess.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 6
+    }
+  },
+  "src/types/RequestContext.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 2
+    }
+  },
+  "src/types/bulkImport.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 2
+    }
+  },
+  "src/types/contactModal.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 2
+    }
+  },
   "src/types/errors.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 6
+    },
     "@typescript-eslint/no-redundant-type-constituents": {
       "count": 1
     }
   },
+  "src/types/gmail.dto.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 2
+    }
+  },
+  "src/types/ipc.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 30
+    }
+  },
+  "src/types/kg/entity.types.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 5
+    }
+  },
+  "src/types/logger.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 8
+    }
+  },
   "src/types/serviceManager.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 34
+    },
     "@typescript-eslint/no-redundant-type-constituents": {
       "count": 35
     }
   },
+  "src/types/services/ai.types.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 12
+    }
+  },
+  "src/types/services/analytics.types.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 7
+    }
+  },
+  "src/types/services/database.types.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 10
+    }
+  },
+  "src/types/services/duplicates.types.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 3
+    }
+  },
+  "src/types/services/integration.types.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 16
+    }
+  },
   "src/types/services/monitoring.types.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 5
+    },
     "@typescript-eslint/no-redundant-type-constituents": {
       "count": 1
+    }
+  },
+  "src/types/services/security.types.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    }
+  },
+  "src/types/services/settings.types.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 12
+    }
+  },
+  "src/types/services/user.types.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 4
+    }
+  },
+  "src/types/shared/ContactSuggestion.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    }
+  },
+  "src/types/sync.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 2
+    }
+  },
+  "src/types/vcard-parser.d.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 3
+    }
+  },
+  "src/types/yaml-config.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 2
     }
   },
   "src/utils/AsyncMutex.ts": {
@@ -1783,12 +4223,28 @@
     }
   },
   "src/utils/MetricsUtils.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 4
+    },
     "@typescript-eslint/prefer-readonly": {
       "count": 1
     }
   },
+  "src/utils/MonitoringDecorator.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 28
+    }
+  },
   "src/utils/RateLimiterManager.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 10
+    },
     "@typescript-eslint/prefer-readonly": {
+      "count": 1
+    }
+  },
+  "src/utils/ServiceResultBuilder.ts": {
+    "@typescript-eslint/no-explicit-any": {
       "count": 1
     }
   },
@@ -1807,17 +4263,46 @@
       "count": 5
     }
   },
+  "src/utils/dbHelpers.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 6
+    }
+  },
   "src/utils/electronLogger.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 12
+    },
     "@typescript-eslint/prefer-optional-chain": {
       "count": 2
+    }
+  },
+  "src/utils/ensureDatabaseConsistency.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    }
+  },
+  "src/utils/entityTextUtils.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 8
     }
   },
   "src/utils/environmentDetection.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 3
+    },
     "@typescript-eslint/prefer-optional-chain": {
       "count": 2
     }
   },
+  "src/utils/errors.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 8
+    }
+  },
   "src/utils/euPhoneFormats.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    },
     "unicorn/prefer-string-replace-all": {
       "count": 2
     }
@@ -1842,12 +4327,25 @@
       "count": 4
     }
   },
+  "src/utils/ipcErrorHandler.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 3
+    }
+  },
   "src/utils/keychain.ts": {
     "@typescript-eslint/prefer-readonly": {
       "count": 1
     }
   },
+  "src/utils/logging/LoggingMiddleware.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 12
+    }
+  },
   "src/utils/logging/StructuredLogger.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 5
+    },
     "@typescript-eslint/prefer-readonly": {
       "count": 1
     }
@@ -1863,8 +4361,16 @@
     }
   },
   "src/utils/metrics/MetricsMiddleware.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 4
+    },
     "@typescript-eslint/prefer-readonly": {
       "count": 3
+    }
+  },
+  "src/utils/modernErrorHandling.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 5
     }
   },
   "src/utils/normalizationUtils.ts": {
@@ -1876,6 +4382,9 @@
     }
   },
   "src/utils/performanceMonitor.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 10
+    },
     "@typescript-eslint/prefer-readonly": {
       "count": 1
     },
@@ -1884,6 +4393,9 @@
     }
   },
   "src/utils/piiSanitizer.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 25
+    },
     "@typescript-eslint/prefer-optional-chain": {
       "count": 4
     },
@@ -1897,8 +4409,21 @@
     }
   },
   "src/utils/rateLimiter.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 6
+    },
     "@typescript-eslint/prefer-readonly": {
       "count": 3
+    }
+  },
+  "src/utils/requestContext.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 3
+    }
+  },
+  "src/utils/retry.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 5
     }
   },
   "src/utils/retryMetrics.ts": {
@@ -1915,6 +4440,9 @@
     }
   },
   "src/utils/security/errorSanitization.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 2
+    },
     "unicorn/prefer-string-replace-all": {
       "count": 11
     }
@@ -1928,11 +4456,29 @@
     }
   },
   "src/utils/securityValidation.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 3
+    },
     "unicorn/prefer-string-raw": {
       "count": 2
     },
     "unicorn/prefer-string-replace-all": {
       "count": 4
+    }
+  },
+  "src/utils/serviceDecorators.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 3
+    }
+  },
+  "src/utils/serviceErrorHandler.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 2
+    }
+  },
+  "src/utils/typeGuards.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 3
     }
   },
   "src/utils/validation/sanitization.ts": {

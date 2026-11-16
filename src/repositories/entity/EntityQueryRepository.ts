@@ -5,6 +5,7 @@
  * `EntityRepositoryFacade`. Phase 2.7 split.
  */
 
+import { visibleEntityTypeSql } from '../../types/kg/hiddenKinds';
 import { BaseEntitySliceRepository } from './BaseEntitySliceRepository';
 import type { Entity } from '../../types/kg/entity.types';
 import type { EntitySearchOptions } from '../interfaces/IEntityRepository';
@@ -196,6 +197,28 @@ export class EntityQueryRepository extends BaseEntitySliceRepository {
   }
 
   /**
+   * Stored type of each current entity in `ids`, without loading the row
+   * (no properties parse, no embedding BLOB). Missing ids are absent.
+   */
+  getTypesByIds(ids: readonly string[]): Map<string, string> {
+    const types = new Map<string, string>();
+    const uniqueIds = Array.from(new Set(ids));
+    const chunkSize = 500;
+
+    for (let i = 0; i < uniqueIds.length; i += chunkSize) {
+      const chunk = uniqueIds.slice(i, i + chunkSize);
+      const placeholders = chunk.map(() => '?').join(',');
+      const rows = this.executeQuery<{ id: string; type: string }>(
+        `SELECT id, type FROM entities WHERE id IN (${placeholders}) AND is_current = 1`,
+        chunk
+      );
+      for (const row of rows) types.set(row.id, row.type);
+    }
+
+    return types;
+  }
+
+  /**
    * Check if an entity exists and is active.
    * Migrated from RelationValidationHelper.verifyEntitiesExist (simplified).
    */
@@ -236,6 +259,7 @@ export class EntityQueryRepository extends BaseEntitySliceRepository {
       WHERE e.is_current = 1
         AND e.confidence >= ?
         AND (e.name LIKE ? OR json_extract(e.properties, '$') LIKE ?)
+        AND ${visibleEntityTypeSql('e.type')}
     `;
 
     const params: any[] = [

@@ -1,88 +1,61 @@
 // SPDX-License-Identifier: EUPL-1.2
 /**
- * remove-relation tool — End or soft-delete a relation.
+ * remove-relation tool — End a relation on the date it ended.
  *
- * Two semantics on a temporal knowledge graph:
- * - `ended_on` provided → endRelation: the relationship genuinely ended on
- *   that date (history preserved, point-in-time queries keep working).
- * - bare call → deleteRelation: the relation was wrong / never true
- *   (soft-deleted as a correction).
+ * On a temporal knowledge graph a relationship that lapsed is *ended*, not
+ * removed: `endRelation` keeps the history, so point-in-time queries keep
+ * working. Ending is a write (Story 69.3, AD-23).
+ *
+ * Removing a relation outright (a correction: "this was never true") is not
+ * available to hosts. A call without `ended_on` gets a typed INVALID_INPUT
+ * that points the user to the app.
  */
 
-import * as z from 'zod/v4';
-import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import type { ServiceContainer } from '../../../types';
-import { checkGate } from '../../../consent';
-import type { ToolGate } from '../../../consent';
+import { REMOVE_RELATION } from '../../../catalog/entries';
+import type {
+  AgentHandlerServices,
+  AgentToolHandler,
+} from '../../../catalog/handlerTypes';
+import { agentErrorResult } from '../../../../shared/agentSurface/agentSurfaceTypes';
 import { textResponse, errorResponse } from '../../../utils';
 
-const inputSchema = {
-  relation_id: z.string().describe('Relation ID to remove'),
-  ended_on: z
-    .string()
-    .optional()
-    .describe(
-      'ISO date (YYYY-MM-DD) the relationship ended. Provide it when the relationship genuinely ended (preserves history); omit it only when the relation was incorrect and should be removed as a correction.'
-    ),
-};
+export const REMOVE_RELATION_NEEDS_END_DATE =
+  'ended_on is required: remove-relation ends a relationship on the date it ended. Deleting a relation is done in the PersonalFLOW app.';
 
-export function registerRemoveRelation(
-  server: McpServer,
-  services: ServiceContainer,
-  gate: ToolGate
-): void {
-  server.registerTool(
-    'remove-relation',
-    {
-      title: 'Remove Relation',
-      description:
-        'Remove a relationship between entities. With ended_on it marks the relationship as ended on that date (history preserved); without it the relation is soft-deleted as a correction.',
-      inputSchema: z.object(inputSchema),
-    },
-    async (args) => {
-      try {
-        const denied = await checkGate(gate, 'delete');
-        if (denied) return denied;
+export function createRemoveRelationHandler(
+  services: AgentHandlerServices
+): AgentToolHandler<typeof REMOVE_RELATION> {
+  return async (args) => {
+    try {
+      const { relation_id, ended_on } = args;
 
-        const { relation_id, ended_on } = args;
-
-        if (ended_on) {
-          const result = await (
-            services.relationshipService as any
-          ).endRelation(relation_id, ended_on);
-          if (!result.success) {
-            return errorResponse(
-              `Error ending relation: ${result.error || 'Failed'}`
-            );
-          }
-          return textResponse({
-            removed: true,
-            mode: 'ended',
-            relation_id,
-            ended_on,
-            note: 'Relationship marked as ended — history preserved for point-in-time queries.',
-          });
-        }
-
-        const result = await (
-          services.relationshipService as any
-        ).deleteRelation(relation_id);
-        if (!result.success) {
-          return errorResponse(
-            `Error deleting relation: ${result.error || 'Failed'}`
-          );
-        }
-        return textResponse({
-          removed: true,
-          mode: 'deleted',
-          relation_id,
-          note: 'Relation soft-deleted as a correction.',
-        });
-      } catch (error: any) {
-        return errorResponse(
-          `Error: ${error.message || 'Failed to remove relation'}`
+      if (!ended_on?.trim()) {
+        return agentErrorResult(
+          'INVALID_INPUT',
+          REMOVE_RELATION_NEEDS_END_DATE
         );
       }
+
+      const result = await (services.relationshipService as any).endRelation(
+        relation_id,
+        ended_on
+      );
+      if (!result.success) {
+        return errorResponse(
+          `Error ending relation: ${result.error || 'Failed'}`
+        );
+      }
+      return textResponse({
+        removed: true,
+        mode: 'ended',
+        relation_id,
+        ended_on,
+        note: 'Relationship marked as ended — history preserved for point-in-time queries.',
+      });
+    } catch (error: any) {
+      return errorResponse(
+        `Error: ${error.message || 'Failed to end relation'}`
+      );
     }
-  );
+  };
 }

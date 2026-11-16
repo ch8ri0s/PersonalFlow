@@ -14,16 +14,14 @@ import type { SkillCatalog } from '../../../../src/mcp/skill/collectSkillCatalog
 const catalog: SkillCatalog = {
   tools: [
     {
-      name: 'delete-contact',
-      description: 'Soft-delete a contact.',
-      category: 'delete',
-      plugin: 'contacts',
+      name: 'propose-contact',
+      description: 'Queue a suggestion.',
+      class: 'propose-only',
     },
     {
       name: 'find-contacts',
       description: 'Search contacts.',
-      category: 'read',
-      plugin: 'contacts',
+      class: 'read',
     },
   ],
   prompts: [
@@ -38,15 +36,15 @@ const catalog: SkillCatalog = {
 const TEMPLATE = 'v{{VERSION}}\n{{TOOL_TABLE}}\n---\n{{PROMPT_TABLE}}\n';
 
 describe('renderSkill', () => {
-  it('lists every tool with the access level it requires', () => {
+  it('lists every tool with its class', () => {
     const out = renderSkill(TEMPLATE, catalog, { version: '1.2.3' });
 
     expect(out).toContain('find-contacts');
     expect(out).toContain('Search contacts.');
-    expect(out).toContain('delete-contact');
-    // The access level is the whole point of the column: an agent must be able
-    // to tell the user *why* a tool is missing from its connection.
-    expect(out).toMatch(/delete-contact.*\bdelete\b/);
+    expect(out).toContain('propose-contact');
+    // The class is the whole point of the column: an agent must be able to
+    // tell the user *why* a call came back TOOL_OFF.
+    expect(out).toMatch(/propose-contact.*\bpropose-only\b/);
     expect(out).toMatch(/find-contacts.*\bread\b/);
   });
 
@@ -97,8 +95,7 @@ describe('renderSkill', () => {
         {
           name: 'find-contacts',
           description: 'Line one\n   continued  after   gaps.',
-          category: 'read',
-          plugin: 'contacts',
+          class: 'read',
         },
       ],
       prompts: [],

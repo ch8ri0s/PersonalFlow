@@ -1,6 +1,10 @@
 # Story 40.1: Call-Site Inventory & Latency Baseline for Entity Writes
 
-Status: review
+---
+final_revision: ce2caee82a2fc1adf826f762e8aa970e6f03fa30
+---
+
+Status: done
 
 ## Story
 

@@ -15,6 +15,8 @@
  * - a non-modal layer is open: a popover or menu counted in the store
  *   (`selectLayerOpen`), or a Radix layer other than a tooltip (a popper
  *   wrapper without `[role="tooltip"]`: dropdown menu, select, popover);
+ * - a shell tooltip is open (Story 87.8): Radix closes it on this Escape,
+ *   and the graph acts only on the next press;
  * - the event target is inside a shell side panel (the AI chat, the
  *   contextual drawer), a shell popover, a menu, the hidden-count disclosure
  *   or a dialog that is not a graph overlay.
@@ -80,6 +82,18 @@ function isNonTooltipRadixLayerOpen(): boolean {
   );
 }
 
+/**
+ * True while a Radix tooltip is open (not fading out): its own Escape closes
+ * it first, so the graph defers to the next press (Story 87.8).
+ */
+function isTooltipOpen(): boolean {
+  return (
+    document.querySelector(
+      `${RADIX_POPPER_WRAPPER} ${TOOLTIP}:not([data-state="closed"])`
+    ) !== null
+  );
+}
+
 /** True when `target` sits inside a layer that owns its own Escape. */
 function isInFrontLayer(target: EventTarget | null): boolean {
   return target instanceof Element && target.closest(FRONT_LAYER) !== null;
@@ -92,6 +106,7 @@ function escapeBelongsToFrontLayer(event: KeyboardEvent): boolean {
     selectModalOpen(state) ||
     selectLayerOpen(state) ||
     isNonTooltipRadixLayerOpen() ||
+    isTooltipOpen() ||
     isInFrontLayer(event.target)
   );
 }

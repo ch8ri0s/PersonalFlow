@@ -42,6 +42,24 @@
  * refetched in full (`/me/contacts/{id}`); only a real 404 there counts as
  * removed. A contact still without a `changeKey` fails that one item.
  *
+ * Nested folders (Story 54.3): `contactFolders/delta` lists only the folders
+ * directly inside the default one, so every run also lists the child folders
+ * of every folder it walks (`/me/contactFolders/{id}/childFolders`, paged,
+ * recursive). A newly found nested folder is walked from empty; its link
+ * lives in the same `folders` map. When the default folder is known, the
+ * walked tree is the whole mailbox: a known folder missing from it was
+ * removed, which re-walks the account like a removed top-level folder.
+ *
+ * Resync reason (Story 54.3): `resyncReason()` reports why an incremental
+ * run became a full re-walk — `token-expired` (410 / `syncStateNotFound`)
+ * or `folder-removed` — and null for an initial sync or a plain delta run.
+ *
+ * Empty-listing guard (Story 54.3, owner decision 2): a full pass that lists
+ * zero contacts while the source still holds live records fails the run
+ * before anything is written (`OutlookEmptyListingError`): nothing is
+ * tombstoned and the old cursor is kept. A genuinely emptied mailbox is
+ * cleared with "Delete synced data" instead.
+ *
  * Read-only v1: `upload`/`deleteRemote` throw `NotSupportedInReadOnlyMode`.
  * TODO(Story 54.4): Outlook write-back.
  */
@@ -54,6 +72,7 @@ import type {
 import {
   GraphGoneError,
   GraphRequestError,
+  type GraphChildFolder,
   type OutlookGraphReader,
 } from '../services/graph/OutlookGraphClient';
 import {
@@ -93,9 +112,30 @@ export class NotSupportedInReadOnlyMode extends Error {
   }
 }
 
+/** Why an incremental run had to re-walk every folder from empty. */
+export type OutlookResyncReason = 'token-expired' | 'folder-removed';
+
+/** `Error.code` of `OutlookEmptyListingError` (crosses IPC as `code`). */
+export const OUTLOOK_EMPTY_LISTING_CODE = 'OUTLOOK_EMPTY_LISTING';
+
+/**
+ * A full listing came back with zero contacts while the source still holds
+ * live records: the run fails before writing (owner decision 2).
+ */
+export class OutlookEmptyListingError extends Error {
+  readonly code = OUTLOOK_EMPTY_LISTING_CODE;
+
+  constructor(readonly liveRecords: number) {
+    super(
+      'Outlook returned no contacts although contacts were synced before; nothing was changed'
+    );
+    this.name = 'OutlookEmptyListingError';
+  }
+}
+
 /** Raised inside a walk to restart the run from empty. */
 class RewalkRequired extends Error {
-  constructor(reason: string) {
+  constructor(readonly reason: OutlookResyncReason) {
     super(`Outlook delta re-walk required: ${reason}`);
     this.name = 'RewalkRequired';
   }
@@ -220,23 +260,33 @@ export interface OutlookSyncConnectorDeps {
   graph: OutlookGraphReader;
   /** The persisted cursor (`null` on the first sync). */
   cursor: string | null;
+  /**
+   * Live raw records the source holds (host count, read when the run
+   * starts). A full pass listing zero contacts while this is above zero
+   * fails the run. Default 0 (no guard).
+   */
+  liveRecordCount?: number;
 }
 
 export class OutlookSyncConnector implements SyncConnector {
   readonly source: string;
   private readonly graph: OutlookGraphReader;
   private readonly start: OutlookSyncCursor | null;
+  private readonly liveRecordCount: number;
   private fullResync = false;
+  private resync: OutlookResyncReason | null = null;
   private newToken: string | undefined;
 
   constructor(deps: OutlookSyncConnectorDeps) {
     this.source = deps.source;
     this.graph = deps.graph;
     this.start = parseOutlookCursor(deps.cursor);
+    this.liveRecordCount = deps.liveRecordCount ?? 0;
   }
 
   async *listChanges(): AsyncIterable<ConnectorEvent> {
     this.newToken = undefined;
+    this.resync = null;
     // Ids the incremental pass yields live — kept if it has to be abandoned.
     const yieldedLive = new Set<string>();
     if (!this.start) {
@@ -252,12 +302,19 @@ export class OutlookSyncConnector implements SyncConnector {
       ) {
         throw error;
       }
+      this.resync =
+        error instanceof RewalkRequired ? error.reason : 'token-expired';
       yield* this.pass(null, yieldedLive);
     }
   }
 
   isFullResync(): boolean {
     return this.fullResync;
+  }
+
+  /** Why this run re-walked every folder, or null (Story 54.3). */
+  resyncReason(): OutlookResyncReason | null {
+    return this.resync;
   }
 
   getNewToken(): string | undefined {
@@ -297,6 +354,13 @@ export class OutlookSyncConnector implements SyncConnector {
       yield* this.walkFolder(folderId, link, state, plan.defaultFolderId);
     }
 
+    // Owner decision 2: an empty full listing never sweeps a populated
+    // source. The engine drains every event before writing, so failing here
+    // writes nothing and keeps the old cursor.
+    if (from === null && state.live.size === 0 && this.liveRecordCount > 0) {
+      throw new OutlookEmptyListingError(this.liveRecordCount);
+    }
+
     // Netted removals: an id seen live anywhere this pass is a move.
     for (const id of state.removed) {
       if (!state.live.has(id)) yield { kind: 'deleted', ident: id };
@@ -324,7 +388,7 @@ export class OutlookSyncConnector implements SyncConnector {
     const delta = await this.readFolderDelta(from?.folders_delta ?? null);
     const known = new Map(Object.entries(from?.folders ?? {}));
     if (delta.removed.some((id) => known.has(id))) {
-      throw new RewalkRequired('a folder was removed');
+      throw new RewalkRequired('folder-removed');
     }
     const defaultFolderId = await this.resolveDefaultFolderId(delta, known);
     const walk = new Map<string, string | null>();
@@ -335,7 +399,85 @@ export class OutlookSyncConnector implements SyncConnector {
     for (const folder of delta.live) {
       if (!walk.has(folder.id)) walk.set(folder.id, null);
     }
+    await this.discoverNestedFolders(walk, known, {
+      defaultFolderId,
+      liveInDelta: delta.live.map((folder) => folder.id),
+    });
     return { walk, defaultFolderId, foldersDelta: delta.foldersDelta };
+  }
+
+  /**
+   * Add every nested folder under the planned ones (breadth-first, walked
+   * from empty when new). When the default folder is known the listing
+   * reaches every folder of the mailbox, so on an incremental pass a known
+   * folder it no longer reaches — and the folder delta does not list live
+   * either — was removed: re-walk the account.
+   */
+  private async discoverNestedFolders(
+    walk: Map<string, string | null>,
+    known: ReadonlyMap<string, string>,
+    tree: { defaultFolderId: string | null; liveInDelta: string[] }
+  ): Promise<void> {
+    const { defaultFolderId } = tree;
+    const reached = new Set<string>(tree.liveInDelta);
+    if (defaultFolderId) reached.add(defaultFolderId);
+    const queue = [...walk.keys()];
+    const listed = new Set<string>();
+    for (let next = queue.shift(); next !== undefined; next = queue.shift()) {
+      if (listed.has(next)) continue;
+      listed.add(next);
+      // Breadth-first: each listing feeds the queue the next one reads, and
+      // the walk stays one Graph request at a time.
+      const children = await this.listChildren(next, defaultFolderId); // NOSONAR S9382
+      if (children === null) {
+        walk.delete(next); // confirmed deleted during a full pass
+        continue;
+      }
+      for (const child of children) {
+        reached.add(child.id);
+        if (!walk.has(child.id)) walk.set(child.id, null);
+        queue.push(child.id);
+      }
+    }
+    this.assertKnownFoldersReached(known, reached, defaultFolderId);
+  }
+
+  /** Incremental pass, default folder known: an unreached known folder is gone. */
+  private assertKnownFoldersReached(
+    known: ReadonlyMap<string, string>,
+    reached: ReadonlySet<string>,
+    defaultFolderId: string | null
+  ): void {
+    if (this.fullResync || !defaultFolderId) return;
+    for (const id of known.keys()) {
+      if (!reached.has(id)) throw new RewalkRequired('folder-removed');
+    }
+  }
+
+  /**
+   * The child folders of one folder, or null when a FULL pass finds the
+   * (non-default) folder itself gone. On an incremental pass a vanished or
+   * expired folder re-walks the account; anything else fails the run.
+   */
+  private async listChildren(
+    folderId: string,
+    defaultFolderId: string | null
+  ): Promise<GraphChildFolder[] | null> {
+    try {
+      return await this.graph.listChildFolders(folderId);
+    } catch (error) {
+      if (!isGoneOrMissingFolder(error)) throw error;
+      if (!this.fullResync) {
+        throw new RewalkRequired(
+          error instanceof GraphGoneError ? 'token-expired' : 'folder-removed'
+        );
+      }
+      if (folderId === defaultFolderId || error instanceof GraphGoneError) {
+        throw error;
+      }
+      if (await this.graph.folderExists(folderId)) throw error;
+      return null;
+    }
   }
 
   /**
@@ -414,7 +556,11 @@ export class OutlookSyncConnector implements SyncConnector {
     defaultFolderId: string | null
   ): Promise<void> {
     if (!isGoneOrMissingFolder(error)) throw error;
-    if (!this.fullResync) throw new RewalkRequired('a folder link failed');
+    if (!this.fullResync) {
+      throw new RewalkRequired(
+        error instanceof GraphGoneError ? 'token-expired' : 'folder-removed'
+      );
+    }
     if (folderId === defaultFolderId || error instanceof GraphGoneError) {
       throw error;
     }

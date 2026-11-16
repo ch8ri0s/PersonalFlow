@@ -1,6 +1,10 @@
 # Story 11.3: View Interaction Timeline
 
-Status: review
+---
+final_revision: f6e5aa78c4742567a0de4af04e5200291f0ffc34
+---
+
+Status: done
 
 ## Story
 

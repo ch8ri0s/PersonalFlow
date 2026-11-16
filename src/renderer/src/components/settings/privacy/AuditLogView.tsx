@@ -22,7 +22,14 @@ import { logger } from '../../../utils/logger';
 import AuditLogRow from './AuditLogRow';
 import AuditLogFilterBar from './AuditLogFilterBar';
 
-export const AuditLogView: React.FC = () => {
+export interface AuditLogViewProps {
+  /** Entry to mark `aria-current` (deep link from AI Agent Access). */
+  highlightedEntryId?: string;
+}
+
+export const AuditLogView: React.FC<AuditLogViewProps> = ({
+  highlightedEntryId,
+}) => {
   const { tSettings } = useTranslation();
   const toast = useToast();
   const {
@@ -133,7 +140,11 @@ export const AuditLogView: React.FC = () => {
           <>
             <div className="border rounded-md" data-testid="audit-log-entries">
               {entries.map((entry) => (
-                <AuditLogRow key={entry.id} entry={entry} />
+                <AuditLogRow
+                  key={entry.id}
+                  entry={entry}
+                  highlighted={entry.id === highlightedEntryId}
+                />
               ))}
             </div>
 

@@ -210,6 +210,7 @@ function createMockElectronContext(
     oauth: {} as any,
     httpServer: {} as any,
     electron: {} as any,
+    graphChangePort: { emit: vi.fn() },
     secureConfig: {} as any,
     ...overrides,
   };
@@ -448,11 +449,14 @@ describe('AppleContactsPlugin', () => {
     });
   });
 
-  describe('kg:change broadcast after an engine sync run (hardening B2)', () => {
-    // Project rule: mutations must broadcast. The engine sync writes contacts
-    // through AppleLocalStore (bypassing dataService.query), so a completed
-    // pass that applied changes must ping the renderer or open views stay
-    // stale until a manual refresh.
+  describe('graph-change announcement after an engine sync run (hardening B2, AD-28)', () => {
+    // Project rule: mutations must announce themselves. The engine sync writes
+    // contacts through AppleLocalStore (bypassing the entity facade), so a
+    // completed pass that applied changes must emit through the host's
+    // `ctx.graphChangePort` (never `sendToRenderer('kg:change')`, AD-8) or
+    // open views stay stale until a manual refresh.
+    const neverSendToRenderer = vi.fn().mockResolvedValue(undefined);
+
     function setupDarwin(): void {
       Object.defineProperty(process, 'platform', {
         value: 'darwin',
@@ -461,7 +465,7 @@ describe('AppleContactsPlugin', () => {
       });
     }
 
-    async function loadPluginCapturingScheduler(sendToRenderer: any): Promise<{
+    async function loadPluginCapturingScheduler(emit: any): Promise<{
       detectChanges: () => Promise<unknown>;
     }> {
       let capturedDeps: any = null;
@@ -474,7 +478,8 @@ describe('AppleContactsPlugin', () => {
       };
       const plugin = new AppleContactsPlugin();
       const ctx = createMockElectronContext({
-        electron: { sendToRenderer } as any,
+        electron: { sendToRenderer: neverSendToRenderer } as any,
+        graphChangePort: { emit },
       });
       await plugin.onLoad(ctx);
       return {
@@ -482,11 +487,10 @@ describe('AppleContactsPlugin', () => {
       };
     }
 
-    it('broadcasts kg:change when a sync pass applied > 0 changes', async () => {
+    it('announces contacts when a sync pass applied > 0 changes', async () => {
       setupDarwin();
-      const sendToRenderer = vi.fn().mockResolvedValue(undefined);
-      const { detectChanges } =
-        await loadPluginCapturingScheduler(sendToRenderer);
+      const emit = vi.fn();
+      const { detectChanges } = await loadPluginCapturingScheduler(emit);
 
       vi.mocked(runAppleSyncOnce).mockResolvedValueOnce({
         applied: 2,
@@ -499,19 +503,19 @@ describe('AppleContactsPlugin', () => {
       const result = await detectChanges();
 
       expect(result).toEqual({ success: true, data: { total: 3 } });
-      expect(sendToRenderer).toHaveBeenCalledTimes(1);
-      expect(sendToRenderer).toHaveBeenCalledWith('kg:change', {
-        entityType: 'contact',
+      expect(emit).toHaveBeenCalledTimes(1);
+      expect(emit).toHaveBeenCalledWith({
+        entity_type: 'Contact',
         operation: 'updated',
-        entityId: 'apple-sync',
+        entity_ids: ['apple-sync'],
       });
+      expect(neverSendToRenderer).not.toHaveBeenCalled();
     });
 
-    it('does not broadcast when the sync pass applied nothing', async () => {
+    it('announces nothing when the sync pass applied nothing', async () => {
       setupDarwin();
-      const sendToRenderer = vi.fn().mockResolvedValue(undefined);
-      const { detectChanges } =
-        await loadPluginCapturingScheduler(sendToRenderer);
+      const emit = vi.fn();
+      const { detectChanges } = await loadPluginCapturingScheduler(emit);
 
       vi.mocked(runAppleSyncOnce).mockResolvedValueOnce({
         applied: 0,
@@ -524,7 +528,7 @@ describe('AppleContactsPlugin', () => {
       const result = await detectChanges();
 
       expect(result).toEqual({ success: true, data: { total: 0 } });
-      expect(sendToRenderer).not.toHaveBeenCalled();
+      expect(emit).not.toHaveBeenCalled();
     });
 
     // Review P4 (MED): a prefer_local/prefer_remote policy run mutates
@@ -532,9 +536,9 @@ describe('AppleContactsPlugin', () => {
     // incrementing summary.conflicts (never summary.applied) -- gating the
     // broadcast on applied > 0 alone silently dropped it for every
     // auto-resolved conflict.
-    it('broadcasts kg:change when applied === 0 but a conflict was auto-resolved this run', async () => {
+    it('announces contacts when applied === 0 but a conflict was auto-resolved this run', async () => {
       setupDarwin();
-      const sendToRenderer = vi.fn().mockResolvedValue(undefined);
+      const emit = vi.fn();
       mocks.composeEngineImpl = () =>
         Promise.resolve({
           engine: { run: vi.fn() },
@@ -543,8 +547,7 @@ describe('AppleContactsPlugin', () => {
           refreshConflictPolicy: vi.fn().mockResolvedValue(undefined),
           conflictSink: { autoResolvedCount: 1 },
         });
-      const { detectChanges } =
-        await loadPluginCapturingScheduler(sendToRenderer);
+      const { detectChanges } = await loadPluginCapturingScheduler(emit);
 
       vi.mocked(runAppleSyncOnce).mockResolvedValueOnce({
         applied: 0,
@@ -557,21 +560,21 @@ describe('AppleContactsPlugin', () => {
       const result = await detectChanges();
 
       expect(result).toEqual({ success: true, data: { total: 1 } });
-      expect(sendToRenderer).toHaveBeenCalledTimes(1);
-      expect(sendToRenderer).toHaveBeenCalledWith('kg:change', {
-        entityType: 'contact',
+      expect(emit).toHaveBeenCalledTimes(1);
+      expect(emit).toHaveBeenCalledWith({
+        entity_type: 'Contact',
         operation: 'updated',
-        entityId: 'apple-sync',
+        entity_ids: ['apple-sync'],
       });
+      expect(neverSendToRenderer).not.toHaveBeenCalled();
     });
 
-    it('does not broadcast a review-only run that left a conflict open (no auto-resolution)', async () => {
+    it('announces nothing for a review-only run that left a conflict open (no auto-resolution)', async () => {
       setupDarwin();
-      const sendToRenderer = vi.fn().mockResolvedValue(undefined);
+      const emit = vi.fn();
       // Default composeEngineImpl composition's conflictSink.autoResolvedCount
       // stays 0 -- nothing was auto-resolved, the conflict is just open.
-      const { detectChanges } =
-        await loadPluginCapturingScheduler(sendToRenderer);
+      const { detectChanges } = await loadPluginCapturingScheduler(emit);
 
       vi.mocked(runAppleSyncOnce).mockResolvedValueOnce({
         applied: 0,
@@ -584,22 +587,21 @@ describe('AppleContactsPlugin', () => {
       const result = await detectChanges();
 
       expect(result).toEqual({ success: true, data: { total: 1 } });
-      expect(sendToRenderer).not.toHaveBeenCalled();
+      expect(emit).not.toHaveBeenCalled();
     });
 
     // An empty-side rail held the pass (nothing written): the reason --
     // including DW-46's full-resync-empty -- must reach the log.
     it.each(['storage-empty', 'full-resync-empty'] as const)(
-      'a %s abort reports failure, broadcasts nothing, and logs its reason',
+      'a %s abort reports failure, announces nothing, and logs its reason',
       async (reason) => {
         setupDarwin();
-        const sendToRenderer = vi.fn().mockResolvedValue(undefined);
+        const emit = vi.fn();
         const warn = vi
           .spyOn(logger, 'warn')
           .mockImplementation(() => undefined);
         try {
-          const { detectChanges } =
-            await loadPluginCapturingScheduler(sendToRenderer);
+          const { detectChanges } = await loadPluginCapturingScheduler(emit);
 
           vi.mocked(runAppleSyncOnce).mockResolvedValueOnce({
             applied: 0,
@@ -612,7 +614,7 @@ describe('AppleContactsPlugin', () => {
           const result = await detectChanges();
 
           expect(result).toEqual({ success: false });
-          expect(sendToRenderer).not.toHaveBeenCalled();
+          expect(emit).not.toHaveBeenCalled();
           expect(warn).toHaveBeenCalledWith(
             'Apple engine sync aborted (empty-side safety rail)',
             { reason, side: 'remote' }
@@ -638,7 +640,7 @@ describe('AppleContactsPlugin', () => {
     ])('engine gate — %s', (_label, decision) => {
       it(`skips the engine pass entirely and logs code ${decision}`, async () => {
         setupDarwin();
-        const sendToRenderer = vi.fn().mockResolvedValue(undefined);
+        const emit = vi.fn();
         const checkMacContactsConsent = vi.fn().mockResolvedValue(decision);
         mocks.syncServiceImpl = () => ({
           setSettingsService: vi.fn(),
@@ -653,8 +655,7 @@ describe('AppleContactsPlugin', () => {
         const info = vi
           .spyOn(logger, 'info')
           .mockImplementation(() => undefined);
-        const { detectChanges } =
-          await loadPluginCapturingScheduler(sendToRenderer);
+        const { detectChanges } = await loadPluginCapturingScheduler(emit);
         vi.mocked(runAppleSyncOnce).mockClear();
         // onLoad's change-watch start consults (and logs) the same gate.
         checkMacContactsConsent.mockClear();
@@ -665,7 +666,7 @@ describe('AppleContactsPlugin', () => {
         expect(result).toEqual({ success: false });
         expect(checkMacContactsConsent).toHaveBeenCalledTimes(1);
         expect(runAppleSyncOnce).not.toHaveBeenCalled();
-        expect(sendToRenderer).not.toHaveBeenCalled();
+        expect(emit).not.toHaveBeenCalled();
         // The code is LOGGED because it cannot be returned here.
         const refusalLogs = info.mock.calls.filter((call) =>
           String(call[0]).includes('mac_contacts consent refused')
@@ -684,7 +685,7 @@ describe('AppleContactsPlugin', () => {
       setupDarwin();
       vi.useFakeTimers();
       try {
-        const sendToRenderer = vi.fn().mockResolvedValue(undefined);
+        const emit = vi.fn();
         const checkMacContactsConsent = vi
           .fn()
           .mockResolvedValue('CONSENT_REQUIRED');
@@ -698,7 +699,7 @@ describe('AppleContactsPlugin', () => {
             .mockResolvedValue({ success: true, data: { connected: true } }),
           checkMacContactsConsent,
         });
-        await loadPluginCapturingScheduler(sendToRenderer);
+        await loadPluginCapturingScheduler(emit);
         vi.mocked(runAppleSyncOnce).mockClear();
 
         // The tap receives a `triggerSync` dep, not an upload port — proof it
@@ -775,12 +776,11 @@ describe('AppleContactsPlugin', () => {
 
       it('logs the deferred count when the gate held local changes back, and stays quiet otherwise', async () => {
         setupDarwin();
-        const sendToRenderer = vi.fn().mockResolvedValue(undefined);
+        const emit = vi.fn();
         const info = vi
           .spyOn(logger, 'info')
           .mockImplementation(() => undefined);
-        const { detectChanges } =
-          await loadPluginCapturingScheduler(sendToRenderer);
+        const { detectChanges } = await loadPluginCapturingScheduler(emit);
         const deferredLogs = () =>
           info.mock.calls.filter((call) =>
             String(call[0]).includes('deferred local changes')

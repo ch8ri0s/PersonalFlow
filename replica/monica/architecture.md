@@ -21,13 +21,13 @@ Hard constraints from the architecture spine (`_bmad-output/planning-artifacts/a
 - **AD-17.** Migrations own the schema. The SQL below is a draft. It ships as files in `src/database/migrations/`; there is deliberately no `replica/monica/schema.sql`, the same as the attio and spark siblings.
 - **AD-4, AD-5, AD-6.** IPC is factory-registered and Zod-validated, uses snake_case behind the bridge and camelCase in React, and returns `ServiceResult`.
 - **ADR-0046.** Single-user by construction. Monica's vaults, per-user channels and permissions are not rebuilt. No owner columns, no row-level security.
-- **ADR-0048 (Story 40.2).** Entity property writes go through one audit choke point, `writeEntityWithAudit` (`src/services/kg/audit/EntityAuditWriter.ts`). The satellites below are not entity properties. Each one gets a single owning service that emits `kg:change` and writes its own `field_update` history with `ObservationRepository.appendFieldUpdate`, as ADR-0047 custom attributes do. (An earlier draft cited "ADR-0049", which exists only as an untracked local draft.)
+- **ADR-0049 (Story 40.2).** Entity property writes go through one audit choke point, `writeEntityWithAudit` (`src/services/kg/audit/EntityAuditWriter.ts`). The satellites below are not entity properties. Each one gets a single owning service that emits `kg:change` and writes its own `field_update` history with `ObservationRepository.appendFieldUpdate`, as ADR-0047 custom attributes do.
 - **Clean room.** Monica is AGPL-3.0. Nothing below is derived from its code beyond concepts listed in the recon.
 
 > **Corrected 2026-10-19 against the code.** Writing the milestone 1 spec found 15 places where this draft disagreed with the code. They are listed with evidence in `spec-89-1-birthdays-end-to-end.md` § Architecture corrections (commit `22c2d2617`, branch `claude/elastic-shamir-142981`). The main ones are folded in below, marked C1–C15:
 >
-> - C1: "ADR-0050" does not exist on any ref. The scheduler is `TaskReminderScheduler` in open PR #989, task-only, governed by **AD-19**.
-> - C2: the audit choke point is `writeEntityWithAudit` (ADR-0048), not "ADR-0049".
+> - C1: the scheduler ADR was cited as "ADR-0050", a number three uncommitted drafts shared. It is now **ADR-0058**: `TaskReminderScheduler` (PR #989, merged), task-only, governed by **AD-19**.
+> - C2: the audit choke point is `writeEntityWithAudit`. Its record is ADR-0049, uncommitted at the time of this correction and committed since; ADR-0048 fixes the `field_update` observation shape.
 > - C3–C5: there is no `birthday` entity property; Apple birthdays live in `contact_source_records.payload`.
 > - C6: merge re-homing is `rehomeDuplicates`, not a `MergeOperationsService` list.
 > - C7, C8: missed-fire collapse and time-zone detection were redesigned.

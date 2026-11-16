@@ -100,6 +100,17 @@ vi.mock('../../../src/main/db/helpers/vector-extension-loader', () => ({
   }),
 }));
 
+const mockEnsureVec = vi.hoisted(() =>
+  vi.fn((..._args: unknown[]) => {
+    calls.push('ensure-vec');
+    return 'skipped_no_extension';
+  })
+);
+
+vi.mock('../../../src/main/db/helpers/vec-entities-table', () => ({
+  ensureVecEntitiesTable: mockEnsureVec,
+}));
+
 const mockAcquire = vi.hoisted(() => vi.fn());
 const mockRelease = vi.hoisted(() => vi.fn());
 
@@ -155,6 +166,16 @@ describe('MainDatabaseService — AD-2 read-only MCP', () => {
       expect(calls).not.toContain('migrate');
     });
 
+    it('never lets the vec_entities repair run DDL on the read-only connection', async () => {
+      await boot('mcp', false).initialize();
+
+      expect(mockEnsureVec).toHaveBeenCalledTimes(1);
+      expect(mockEnsureVec.mock.calls[0][1]).toEqual({
+        vector_extension_loaded: false,
+        writable: false,
+      });
+    });
+
     it('skips the write-requiring pragmas but keeps the per-connection ones', async () => {
       await boot('mcp', false).initialize();
 
@@ -208,6 +229,18 @@ describe('MainDatabaseService — AD-2 read-only MCP', () => {
       expect(pragmas).toContain('journal_mode = WAL');
       expect(pragmas).toContain('optimize');
       expect(calls).toContain('migrate');
+    });
+
+    it('runs the vec_entities repair after migrations on the writable connection', async () => {
+      await boot('mcp', true).initialize();
+
+      expect(calls.indexOf('ensure-vec')).toBeGreaterThan(
+        calls.indexOf('migrate')
+      );
+      expect(mockEnsureVec.mock.calls[0][1]).toEqual({
+        vector_extension_loaded: false,
+        writable: true,
+      });
     });
 
     it('releases the lock it took when the open fails', async () => {

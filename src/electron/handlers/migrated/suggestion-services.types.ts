@@ -21,6 +21,7 @@
  */
 
 import type { IDatabaseAccess } from '../../../types/IDatabaseAccess';
+import type { GraphChangePort } from '../../../services/kg/graphChange';
 
 export interface SuggestionHandlerServices {
   /**
@@ -54,4 +55,11 @@ export interface SuggestionHandlerServices {
    * that are out of scope for this pass.
    */
   kgRelationshipService: any;
+
+  /**
+   * AD-28 (Story 80.3): the composition root's graph-change port, handed to
+   * `SuggestionApprovalService` so suggestion writes and confirmed conflict
+   * approvals announce themselves. Absent in test bags → no-op port.
+   */
+  graphChangePort?: GraphChangePort | null;
 }

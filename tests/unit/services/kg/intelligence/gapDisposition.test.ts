@@ -31,6 +31,10 @@ import {
 import { GapAnalysisService } from '../../../../../src/services/kg/intelligence/GapAnalysisService';
 import { InsightsService } from '../../../../../src/services/kg/intelligence/InsightsService';
 import {
+  createRecordingGraphChangePort,
+  type RecordingGraphChangePort,
+} from '../../../../../src/services/kg/graphChange';
+import {
   INCOMING_EVIDENCE_KEY,
   LINKEDIN_EVIDENCE_KEY,
 } from '../../../../../src/repositories/GapDispositionRepository';
@@ -865,6 +869,7 @@ describe('GapDispositionRecorder', () => {
 describe('InsightsService: rollup open count and recordGapDisposition', () => {
   let rawDb: Database.Database;
   let service: InsightsService;
+  let port: RecordingGraphChangePort;
 
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ['Date'] });
@@ -880,11 +885,13 @@ describe('InsightsService: rollup open count and recordGapDisposition', () => {
       properties: {},
       created_at: '2026-01-01 00:00:00',
     };
+    port = createRecordingGraphChangePort();
     service = new InsightsService(
       gapRollupDbAccess(rawDb),
       { getEntity: vi.fn(async () => ({ success: true, data: contact })) },
       null,
-      { getEntityRelations: vi.fn(async () => ({ success: true, data: [] })) }
+      { getEntityRelations: vi.fn(async () => ({ success: true, data: [] })) },
+      port
     );
   });
 
@@ -903,6 +910,11 @@ describe('InsightsService: rollup open count and recordGapDisposition', () => {
       action: 'dismiss',
     });
     expect(written.success).toBe(true);
+    // Story 80.3 (AD-28): the disposition is an observation, not a facade
+    // write, so the service announces the contact itself.
+    expect(port.changes).toEqual([
+      { entity_type: 'Contact', operation: 'updated', entity_ids: ['c1'] },
+    ]);
 
     const after = (await service.gapRollup()).data!.counts;
     expect(after.missing_email).toEqual({ total: 2, open: 1 });
@@ -920,5 +932,6 @@ describe('InsightsService: rollup open count and recordGapDisposition', () => {
     expect(
       rawDb.prepare(`SELECT COUNT(*) AS n FROM observations`).get()
     ).toEqual({ n: 0 });
+    expect(port.changes).toEqual([]);
   });
 });

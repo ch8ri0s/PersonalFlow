@@ -17,7 +17,6 @@ import {
   resolveTagEntityIds,
   createTagRelations,
   createEventNoteWithRelations,
-  approveSuggestionWithBroadcast,
   resolveBatchEventNote,
   buildBatchConfirmResponse,
   type ChatHelperServices,
@@ -45,10 +44,10 @@ vi.mock('../../../../src/services/kg/chat/ChatLinkStaging', () => ({
     clearStagedLinkSuggestionMock(...args),
 }));
 
-const broadcastKgChangeMock = vi.fn();
-vi.mock('../../../../src/electron/handlers/utils/kgChangeBroadcast', () => ({
-  broadcastKgChange: (...args: unknown[]) => broadcastKgChangeMock(...args),
-}));
+// Story 80.3 (AD-28): these helpers no longer broadcast. Tag creation,
+// tagged_with relations and suggestion approval write through the entity /
+// relationship facades and the suggestion repository, which announce the
+// change themselves — proven in tests/integration/graph-change-workflow-writes.test.ts.
 
 // Not instantiated directly by any test (callers pass duck-typed service
 // objects), but chatHandlerHelpers.ts imports the real (heavy) facade as a
@@ -322,7 +321,7 @@ describe('resolveStagedLinkItem', () => {
 });
 
 describe('processBatchItems', () => {
-  it('resolves a staged link item without calling the suggestion service or broadcasting', async () => {
+  it('resolves a staged link item without calling the suggestion service', async () => {
     getStagedLinkSuggestionMock.mockReturnValue({
       existing_entity_id: 'ent-1',
       entity_name: 'Jane',
@@ -346,10 +345,9 @@ describe('processBatchItems', () => {
       },
     ]);
     expect(svc.approveSuggestion).not.toHaveBeenCalled();
-    expect(broadcastKgChangeMock).not.toHaveBeenCalled();
   });
 
-  it('confirms a persisted suggestion and broadcasts kg:change with the created entity', async () => {
+  it('confirms a persisted suggestion and reports the created entity', async () => {
     const svc = {
       approveSuggestion: vi.fn().mockResolvedValue({
         success: true,
@@ -374,36 +372,9 @@ describe('processBatchItems', () => {
         entity_name: 'Jane Roe',
       },
     ]);
-    expect(broadcastKgChangeMock).toHaveBeenCalledWith({
-      entityType: 'Contact',
-      operation: 'created',
-      entityId: 'ent-2',
-    });
   });
 
-  it('defaults the broadcast entityType to "contact" when the entity has no type', async () => {
-    const svc = {
-      approveSuggestion: vi.fn().mockResolvedValue({
-        success: true,
-        data: { entity: { id: 'ent-3' } },
-      }),
-      dismissSuggestion: vi.fn(),
-    };
-
-    await processBatchItems(
-      [{ suggestion_id: 'sugg-3', action: 'confirm' }],
-      svc as any,
-      'user-1'
-    );
-
-    expect(broadcastKgChangeMock).toHaveBeenCalledWith({
-      entityType: 'contact',
-      operation: 'created',
-      entityId: 'ent-3',
-    });
-  });
-
-  it('treats an undefined approveSuggestion result as success (result?.success ?? true) and skips the broadcast', async () => {
+  it('treats an undefined approveSuggestion result as success (result?.success ?? true)', async () => {
     const svc = {
       approveSuggestion: vi.fn().mockResolvedValue(undefined),
       dismissSuggestion: vi.fn(),
@@ -418,22 +389,29 @@ describe('processBatchItems', () => {
     expect(results).toEqual([
       { suggestion_id: 'sugg-4', action: 'confirm', success: true },
     ]);
-    expect(broadcastKgChangeMock).not.toHaveBeenCalled();
   });
 
-  it('does not broadcast when approveSuggestion succeeds without an entity id', async () => {
+  it('reports no entity when approveSuggestion succeeds without an entity id', async () => {
     const svc = {
       approveSuggestion: vi.fn().mockResolvedValue({ success: true, data: {} }),
       dismissSuggestion: vi.fn(),
     };
 
-    await processBatchItems(
+    const results = await processBatchItems(
       [{ suggestion_id: 'sugg-5', action: 'confirm' }],
       svc as any,
       'user-1'
     );
 
-    expect(broadcastKgChangeMock).not.toHaveBeenCalled();
+    expect(results).toEqual([
+      {
+        suggestion_id: 'sugg-5',
+        action: 'confirm',
+        success: true,
+        entity_id: undefined,
+        entity_name: undefined,
+      },
+    ]);
   });
 
   it('dismisses a non-staged suggestion via the suggestion service', async () => {
@@ -625,7 +603,7 @@ describe('resolveTagEntityIds', () => {
     expect(result).toEqual([]);
   });
 
-  it('creates a new tag, broadcasts kg:change, and includes the new id', async () => {
+  it('creates a new tag and includes the new id', async () => {
     const services = makeServices();
     (services.kgEntityService!.createEntity as any).mockResolvedValue({
       success: true,
@@ -642,14 +620,9 @@ describe('resolveTagEntityIds', () => {
       name: 'Fresh Tag',
       color: generateTagColor('Fresh Tag'),
     });
-    expect(broadcastKgChangeMock).toHaveBeenCalledWith({
-      entityType: 'tag',
-      operation: 'created',
-      entityId: 'tag-new',
-    });
   });
 
-  it('does not add a tag id or broadcast when createEntity reports failure', async () => {
+  it('does not add a tag id when createEntity reports failure', async () => {
     const services = makeServices();
     (services.kgEntityService!.createEntity as any).mockResolvedValue({
       success: false,
@@ -661,10 +634,9 @@ describe('resolveTagEntityIds', () => {
     );
 
     expect(result).toEqual([]);
-    expect(broadcastKgChangeMock).not.toHaveBeenCalled();
   });
 
-  it('swallows a createEntity rejection and does not broadcast', async () => {
+  it('swallows a createEntity rejection', async () => {
     const services = makeServices();
     (services.kgEntityService!.createEntity as any).mockRejectedValue(
       new Error('db down')
@@ -676,7 +648,6 @@ describe('resolveTagEntityIds', () => {
     );
 
     expect(result).toEqual([]);
-    expect(broadcastKgChangeMock).not.toHaveBeenCalled();
   });
 
   it('drops a tag whose name is empty after normalization without calling createEntity', async () => {
@@ -754,50 +725,6 @@ describe('createTagRelations', () => {
     await createTagRelations(['ent-1', 'ent-2'], ['tag-1'], services);
 
     expect(createRelation).toHaveBeenCalledTimes(2);
-  });
-
-  it('broadcasts kg:change once per entity that gained a tagged_with relation', async () => {
-    const createRelation = vi.fn().mockResolvedValue({ success: true });
-    const services = {
-      kgRelationshipService: { createRelation },
-    } as unknown as ChatHelperServices;
-
-    await createTagRelations(['ent-1', 'ent-2'], ['tag-1', 'tag-2'], services);
-
-    // Per ENTITY, not per (entity, tag) pair: 2 entities × 2 tags = 4
-    // relations but only 2 invalidations.
-    expect(broadcastKgChangeMock).toHaveBeenCalledTimes(2);
-    expect(broadcastKgChangeMock).toHaveBeenCalledWith({
-      entityType: 'contact',
-      operation: 'updated',
-      entityId: 'ent-1',
-    });
-    expect(broadcastKgChangeMock).toHaveBeenCalledWith({
-      entityType: 'contact',
-      operation: 'updated',
-      entityId: 'ent-2',
-    });
-  });
-
-  it('does not broadcast for an entity whose every relation creation failed', async () => {
-    const createRelation = vi
-      .fn()
-      .mockImplementation(async ({ from }: { from: string }) => {
-        if (from === 'ent-bad') throw new Error('constraint violation');
-        return { success: true };
-      });
-    const services = {
-      kgRelationshipService: { createRelation },
-    } as unknown as ChatHelperServices;
-
-    await createTagRelations(['ent-bad', 'ent-ok'], ['tag-1'], services);
-
-    expect(broadcastKgChangeMock).toHaveBeenCalledTimes(1);
-    expect(broadcastKgChangeMock).toHaveBeenCalledWith({
-      entityType: 'contact',
-      operation: 'updated',
-      entityId: 'ent-ok',
-    });
   });
 });
 
@@ -973,129 +900,6 @@ describe('createEventNoteWithRelations', () => {
     // the note itself was already created — a per-entity observation
     // failure must not roll back the returned path.
     expect(result).toBe('p.md');
-  });
-});
-
-describe('approveSuggestionWithBroadcast', () => {
-  it('returns the raw (undefined) result and skips the broadcast when approveSuggestion resolves undefined', async () => {
-    const svc = { approveSuggestion: vi.fn().mockResolvedValue(undefined) };
-
-    const result = await approveSuggestionWithBroadcast(
-      svc as any,
-      'sugg-1',
-      'user-1'
-    );
-
-    expect(result).toBeUndefined();
-    expect(broadcastKgChangeMock).not.toHaveBeenCalled();
-  });
-
-  it('returns the result and skips the broadcast when approval failed', async () => {
-    const svc = {
-      approveSuggestion: vi
-        .fn()
-        .mockResolvedValue({ success: false, error: 'nope' }),
-    };
-
-    const result = await approveSuggestionWithBroadcast(
-      svc as any,
-      'sugg-1',
-      'user-1'
-    );
-
-    expect(result).toEqual({ success: false, error: 'nope' });
-    expect(broadcastKgChangeMock).not.toHaveBeenCalled();
-  });
-
-  it('skips the broadcast when approval succeeded but no entity id was created', async () => {
-    const svc = {
-      approveSuggestion: vi.fn().mockResolvedValue({ success: true, data: {} }),
-    };
-
-    await approveSuggestionWithBroadcast(svc as any, 'sugg-1', 'user-1');
-
-    expect(broadcastKgChangeMock).not.toHaveBeenCalled();
-  });
-
-  it('broadcasts the created entity, defaulting entityType to "contact" when missing', async () => {
-    const svc = {
-      approveSuggestion: vi.fn().mockResolvedValue({
-        success: true,
-        data: { entity: { id: 'ent-1' } },
-      }),
-    };
-
-    const result = await approveSuggestionWithBroadcast(
-      svc as any,
-      'sugg-1',
-      'user-1'
-    );
-
-    expect(svc.approveSuggestion).toHaveBeenCalledWith('sugg-1', 'user-1');
-    expect(broadcastKgChangeMock).toHaveBeenCalledTimes(1);
-    expect(broadcastKgChangeMock).toHaveBeenCalledWith({
-      entityType: 'contact',
-      operation: 'created',
-      entityId: 'ent-1',
-    });
-    expect(result).toEqual({
-      success: true,
-      data: { entity: { id: 'ent-1' } },
-    });
-  });
-
-  it('also broadcasts email and company side-entities when present, in order', async () => {
-    const svc = {
-      approveSuggestion: vi.fn().mockResolvedValue({
-        success: true,
-        data: {
-          entity: { id: 'ent-1', type: 'Contact' },
-          emailEntity: { id: 'email-1', type: 'Email' },
-          companyEntity: { id: 'company-1', type: 'Company' },
-        },
-      }),
-    };
-
-    await approveSuggestionWithBroadcast(svc as any, 'sugg-1', 'user-1');
-
-    expect(broadcastKgChangeMock).toHaveBeenCalledTimes(3);
-    expect(broadcastKgChangeMock).toHaveBeenNthCalledWith(1, {
-      entityType: 'Contact',
-      operation: 'created',
-      entityId: 'ent-1',
-    });
-    expect(broadcastKgChangeMock).toHaveBeenNthCalledWith(2, {
-      entityType: 'Email',
-      operation: 'created',
-      entityId: 'email-1',
-    });
-    expect(broadcastKgChangeMock).toHaveBeenNthCalledWith(3, {
-      entityType: 'Company',
-      operation: 'created',
-      entityId: 'company-1',
-    });
-  });
-
-  it('defaults a side-entity type to "entity" and skips one with no id', async () => {
-    const svc = {
-      approveSuggestion: vi.fn().mockResolvedValue({
-        success: true,
-        data: {
-          entity: { id: 'ent-1' },
-          emailEntity: { id: 'email-1' }, // no type -> defaults to 'entity'
-          companyEntity: {}, // no id -> must be skipped entirely
-        },
-      }),
-    };
-
-    await approveSuggestionWithBroadcast(svc as any, 'sugg-1', 'user-1');
-
-    expect(broadcastKgChangeMock).toHaveBeenCalledTimes(2);
-    expect(broadcastKgChangeMock).toHaveBeenNthCalledWith(2, {
-      entityType: 'entity',
-      operation: 'created',
-      entityId: 'email-1',
-    });
   });
 });
 

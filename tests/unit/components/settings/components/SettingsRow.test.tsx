@@ -47,8 +47,29 @@ describe('SettingsRow', () => {
 
     const label = screen.getByText('Test Label');
     const description = screen.getByText('Test description');
-    
+
     expect(label).toHaveClass('text-foreground', 'font-medium');
     expect(description).toHaveClass('text-sm', 'text-muted-foreground');
+  });
+});
+describe('SettingsRow descriptionId', () => {
+  it('gives the description the id a control can point at', () => {
+    render(
+      <SettingsRow label="L" description="D" descriptionId="row-desc">
+        <div>Child</div>
+      </SettingsRow>
+    );
+
+    expect(screen.getByText('D')).toHaveAttribute('id', 'row-desc');
+  });
+
+  it('leaves the description without an id by default', () => {
+    render(
+      <SettingsRow label="L" description="D">
+        <div>Child</div>
+      </SettingsRow>
+    );
+
+    expect(screen.getByText('D')).not.toHaveAttribute('id');
   });
 });

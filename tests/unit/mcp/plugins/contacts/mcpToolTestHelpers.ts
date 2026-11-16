@@ -1,5 +1,8 @@
 import { vi } from 'vitest';
 import type { ServiceContainer, ToolGate } from '../../../../../src/mcp/types';
+import { getCatalogEntry } from '../../../../../src/mcp/catalog';
+import type { AgentToolName } from '../../../../../src/mcp/catalog';
+import { registerCatalogEntry } from '../../../../../src/mcp/catalog/registerCatalog';
 
 /** Gate that lets every category through. */
 export const allow_gate: ToolGate = {
@@ -12,6 +15,26 @@ export const deny_gate: ToolGate = {
   allows: () => true,
   check: async () => false,
 };
+
+/**
+ * A `register(server, services, gate)` function for one catalog tool, built on
+ * the real catalog path (`registerCatalogEntry`): the static definition comes
+ * from the catalog and the handler sits behind the call-time class gate.
+ *
+ * `createHandler` overrides the handler binding (e.g. to inject a stub).
+ */
+export function catalogRegistrar(
+  name: AgentToolName,
+  createHandler?: (services: any) => (args: any) => Promise<any>
+): ToolRegistrar {
+  return (server, services, gate = allow_gate) =>
+    registerCatalogEntry(server, {
+      entry: getCatalogEntry(name),
+      services: services as any,
+      gate,
+      createHandler,
+    });
+}
 
 type ToolRegistrar = (
   server: any,

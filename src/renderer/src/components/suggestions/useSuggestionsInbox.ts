@@ -330,8 +330,6 @@ export function useSuggestionsInbox(): UseSuggestionsInboxReturn {
     refresh: refreshSuggestions,
   } = useSuggestions({
     initialQueryOptions: queryOptions,
-    autoRefresh: true,
-    refreshIntervalMs: 60000,
   });
 
   const { scanTriggeredRef, triggerGmailScan } =

@@ -24,6 +24,7 @@ vi.mock('../../../../src/renderer/src/ipc/clients', () => ({
 vi.mock('../../../../src/renderer/src/services/UnifiedDataService', () => ({
   dataService: {
     notifyExternalChange: vi.fn(),
+    subscribe: vi.fn(() => () => {}),
   },
 }));
 

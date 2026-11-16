@@ -4,6 +4,12 @@
  *
  * React hook for managing AI suggestions in the Suggestions Inbox.
  * Implements human-in-the-loop pattern for AI actions.
+ *
+ * Stays current without polling (Story 80.4): every suggestion write
+ * broadcasts `kg:change` with `entityType: 'suggestion'`, and the hook
+ * refetches the list and counts once per delivered batch. Those refetches are
+ * silent (no loading state, a failure keeps the list on screen) and list
+ * loads are latest-wins.
  */
 
 import { useState, useCallback, useEffect, useRef } from 'react';
@@ -11,6 +17,7 @@ import { useToast } from '../app/useToast';
 import { useTranslation } from '../app/useTranslation';
 import { dataService } from '../../services/UnifiedDataService';
 import { suggestionClient } from '../../ipc/clients';
+import { logger } from '../../utils/logger';
 
 /**
  * Suggestion types that can be extracted by AI
@@ -28,10 +35,7 @@ export type SuggestionType =
  * Status of a suggestion in the approval workflow
  */
 export type SuggestionStatus =
-  | 'pending'
-  | 'approved'
-  | 'dismissed'
-  | 'deferred';
+  'pending' | 'approved' | 'dismissed' | 'deferred';
 
 /**
  * AI Suggestion entity
@@ -97,8 +101,6 @@ export interface SuggestionQueryOptions {
 }
 
 interface UseSuggestionsOptions {
-  autoRefresh?: boolean;
-  refreshIntervalMs?: number;
   initialQueryOptions?: SuggestionQueryOptions;
 }
 
@@ -126,11 +128,7 @@ interface UseSuggestionsReturn {
 export function useSuggestions(
   options: UseSuggestionsOptions = {}
 ): UseSuggestionsReturn {
-  const {
-    autoRefresh = false,
-    refreshIntervalMs = 30000,
-    initialQueryOptions = { status: 'pending' },
-  } = options;
+  const { initialQueryOptions = { status: 'pending' } } = options;
 
   const [suggestions, setSuggestions] = useState<Suggestion[]>([]);
   const [counts, setCounts] = useState<SuggestionCounts | null>(null);
@@ -149,48 +147,86 @@ export function useSuggestions(
   tSuggestionsRef.current = tSuggestions;
   const toastRef = useRef(toastService);
   toastRef.current = toastService;
+  // Latest-wins guards: only the newest list / counts request may write state.
+  const listRequestSeq = useRef(0);
+  const countsRequestSeq = useRef(0);
+  // True while a foreground load has not been answered. A live refetch that
+  // overtakes it takes over its duty to report a failure.
+  const foregroundPending = useRef(false);
+
+  /**
+   * Load the list. A silent load (a live refetch) shows no loading state and
+   * keeps the current list and error when it fails. A response that a newer
+   * request has overtaken is dropped.
+   */
+  const loadList = useCallback(
+    async (opts: SuggestionQueryOptions, silent: boolean) => {
+      const seq = ++listRequestSeq.current;
+      if (!silent) {
+        foregroundPending.current = true;
+        setIsLoading(true);
+        setError(null);
+      }
+
+      let nextSuggestions: Suggestion[] | null = null;
+      let nextError: string | null = null;
+      try {
+        const result = (await suggestionClient.list(opts as any)) as any;
+
+        if (result.success && result.data) {
+          nextSuggestions = result.data;
+        } else {
+          nextError = result.error || tSuggestionsRef.current('fetchFailed');
+        }
+      } catch (err) {
+        nextError =
+          err instanceof Error
+            ? err.message
+            : tSuggestionsRef.current('fetchFailed');
+      }
+
+      if (seq !== listRequestSeq.current) return;
+      const reportFailure = foregroundPending.current;
+      foregroundPending.current = false;
+      if (nextSuggestions) {
+        setSuggestions(nextSuggestions);
+        setError(null);
+      } else if (reportFailure) {
+        setError(nextError);
+      } else {
+        logger.warn('Live suggestion refetch failed; keeping the list', {
+          error: nextError,
+        });
+      }
+      setIsLoading(false);
+    },
+    []
+  );
 
   /**
    * Fetch suggestions with given options
    */
   const fetchSuggestions = useCallback(
     async (newOptions?: SuggestionQueryOptions) => {
-      setIsLoading(true);
-      setError(null);
-
-      const opts = newOptions || queryOptionsRef.current;
       if (newOptions) {
+        // Update the ref now: a live refetch can run before the next render.
+        queryOptionsRef.current = newOptions;
         setQueryOptions(newOptions);
       }
-
-      try {
-        const result = (await suggestionClient.list(opts as any)) as any;
-
-        if (result.success && result.data) {
-          setSuggestions(result.data);
-        } else {
-          setError(result.error || tSuggestionsRef.current('fetchFailed'));
-        }
-      } catch (err) {
-        const message =
-          err instanceof Error
-            ? err.message
-            : tSuggestionsRef.current('fetchFailed');
-        setError(message);
-      } finally {
-        setIsLoading(false);
-      }
+      await loadList(newOptions || queryOptionsRef.current, false);
     },
-    []
+    [loadList]
   );
 
   /**
    * Fetch suggestion counts
    */
   const fetchCounts = useCallback(async () => {
+    const seq = ++countsRequestSeq.current;
     try {
       const result = (await suggestionClient.counts({})) as any;
 
+      if (seq !== countsRequestSeq.current) return;
       if (result.success && result.data) {
         setCounts(result.data);
       }
@@ -454,16 +490,13 @@ export function useSuggestions(
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Auto-refresh
+  // Live updates: one silent refetch per delivered `suggestion` change batch.
   useEffect(() => {
-    if (!autoRefresh) return;
-
-    const intervalId = setInterval(() => {
-      refresh();
-    }, refreshIntervalMs);
-
-    return () => clearInterval(intervalId);
-  }, [autoRefresh, refreshIntervalMs, refresh]);
+    return dataService.subscribe('suggestion', () => {
+      void loadList(queryOptionsRef.current, true);
+      void fetchCounts();
+    });
+  }, [loadList, fetchCounts]);
 
   return {
     suggestions,

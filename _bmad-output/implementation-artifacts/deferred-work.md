@@ -2688,7 +2688,6 @@ status: open
   status: open
   update: 2026-11-13, merge of dev (Story 69.9): `main()` now calls `setupServerTools` (`src/mcp/serverSetup.ts`), which owns the order audit → `mcp_enabled` gate → `registerCatalog` → plugin prompts; `tests/unit/mcp/mcpEnabledGate.test.ts` asserts every catalog tool is gated and audited through it. The one line in `main()` that calls `setupServerTools` is still untested.
 
-
 - source_spec: `_bmad-output/implementation-artifacts/spec-70-1-personalflow-listens-for-agents-on-a-private-local-connection.md`
   summary: Story 70.1, Windows half: named pipe (user SID plus random part, first-instance only) with a current-user DACL set from the ledger side by a native helper, plus the second-account test that proves another user cannot open the pipe.
   evidence: Olivier split 70.1 on 2026-10-28. The repo has no FFI or native helper for Win32 security APIs, and the second-account test needs a Windows machine. Until the Windows half ships, the ledger refuses to listen on Windows (fail closed) rather than accept the default DACL (AD-21, Story 70.1 AC "never accepted silently"). Pick the helper (for example koffi FFI, or a small N-API addon) and build it on Windows.
@@ -2716,3 +2715,14 @@ status: open
   evidence: This fails closed (DoS, no disclosure) and only applies when userData exceeds `sun_path`. The fix (random `mkdtemp` name, found through the descriptor, cleaned on stop) changes the frozen 70.1 intent, so it needs Olivier's call.
   status: open
 
+## Deferred from: review of Story 80.4 Suggestions Inbox updates live (2026-11-16)
+
+- source_spec: `_bmad-output/implementation-artifacts/spec-80-4-suggestions-inbox-updates-live.md`
+  summary: The Inbox selection is not pruned when selected suggestions disappear from the list in a background refetch.
+  evidence: `useSelectionState` in `src/renderer/src/components/suggestions/useSuggestionsInbox.ts` keeps `selectedIds` until a filter change, so the bulk bar count and the `bulkApprove(ids)` payload can hold ids no longer on screen. Polling had the same gap once a minute; live refetches make it more frequent.
+  status: open
+
+- source_spec: `_bmad-output/implementation-artifacts/spec-80-4-suggestions-inbox-updates-live.md`
+  summary: `suggestions.refreshIntervalMs` in `src/config/ai.config.ts` is defined, env-parsed and printed as "Inbox refresh interval" but nothing reads it and the interval no longer exists.
+  evidence: `grep -rn refreshIntervalMs src` finds only `ai.config.ts` (lines 142, 240, 472, 509) after Story 80.4 removed the hook option.
+  status: open

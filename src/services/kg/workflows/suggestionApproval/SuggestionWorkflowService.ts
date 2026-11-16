@@ -22,13 +22,14 @@ import type {
   AISuggestionRepository,
 } from '../../../../repositories/AISuggestionRepository';
 import { safeExecute } from '../../../../utils/modernErrorHandling';
+import type { GraphChangePort } from '../../graphChange/GraphChangePort';
+import { openGraphChangeScope } from '../../graphChange/graphChangeScope';
 import { logger } from '../../../../utils/logger';
 import type { ServiceResult } from '../../../../utils/ServiceResultBuilder';
 import type {
   ApprovalResult,
   BulkOperationResult,
   FieldConflictApplier,
-  FieldConflictBroadcaster,
   EmploymentConflictApplier,
   LinkedInDmaJobChangeApplier,
   SuggestionApprovalDependencies,
@@ -60,7 +61,7 @@ export class SuggestionWorkflowService {
   private readonly entityService: SuggestionApprovalDependencies['entityService'];
   private readonly relationshipService?: SuggestionApprovalDependencies['relationshipService'];
   private readonly fieldConflictApplier?: FieldConflictApplier;
-  private readonly fieldConflictBroadcaster?: FieldConflictBroadcaster;
+  private readonly graphChangePort?: GraphChangePort;
   private readonly employmentConflictApplier?: EmploymentConflictApplier;
   private readonly linkedInDmaJobChangeApplier?: LinkedInDmaJobChangeApplier;
   private readonly jobChangeHintSuppressionRepo: SuggestionApprovalDependencies['jobChangeHintSuppressionRepo'];
@@ -74,7 +75,7 @@ export class SuggestionWorkflowService {
     this.entityService = dependencies.entityService;
     this.relationshipService = dependencies.relationshipService;
     this.fieldConflictApplier = dependencies.fieldConflictApplier;
-    this.fieldConflictBroadcaster = dependencies.fieldConflictBroadcaster;
+    this.graphChangePort = dependencies.graphChangePort;
     this.employmentConflictApplier = dependencies.employmentConflictApplier;
     this.linkedInDmaJobChangeApplier = dependencies.linkedInDmaJobChangeApplier;
     this.jobChangeHintSuppressionRepo =
@@ -107,16 +108,19 @@ export class SuggestionWorkflowService {
         // The IDatabaseAccess transaction methods are synchronous (return `void`)
         // — the legacy code had `await` keywords here as a defensive idiom; they
         // were no-ops and Sonar flagged them on this PR's new code surface.
+        // AD-28: hold the applier's graph changes until COMMIT; a rolled-back
+        // approval must not announce the contact it never created.
+        const changeScope = openGraphChangeScope();
         this.db?.beginTransaction();
         try {
-          const result = await this.executeApproval(
-            suggestion,
-            suggestionId,
-            userId
+          const result = await changeScope.run(() =>
+            this.executeApproval(suggestion, suggestionId, userId)
           );
           this.db?.commitTransaction();
+          changeScope.commit();
           return result;
         } catch (error) {
+          changeScope.discard();
           this.db?.rollbackTransaction();
           throw error;
         }
@@ -160,7 +164,7 @@ export class SuggestionWorkflowService {
         label: 'linkedin_field_conflict',
         broadcastKey: 'entity_id',
         suggestionRepo: this.suggestionRepo,
-        broadcaster: this.fieldConflictBroadcaster,
+        graphChangePort: this.graphChangePort,
       });
     }
 
@@ -176,7 +180,7 @@ export class SuggestionWorkflowService {
         label: 'employment_conflict',
         broadcastKey: 'contact_id',
         suggestionRepo: this.suggestionRepo,
-        broadcaster: this.fieldConflictBroadcaster,
+        graphChangePort: this.graphChangePort,
       });
     }
 
@@ -201,13 +205,13 @@ export class SuggestionWorkflowService {
         // to the same contact on a standalone payload (see
         // LinkedInDmaJobChangeEmitter.ts), but a payload coalesced into a
         // 55.6 hint only carries `contact_id` at the top level — keying on
-        // 'entity_id' would silently skip the kg:change broadcast for every
+        // 'entity_id' would silently skip the contact announcement for every
         // coalesced approval (services/CLAUDE.md: "mutations must
         // broadcast" — a real employment rotation must never leave live
         // views stale). 'contact_id' covers both payload shapes.
         broadcastKey: 'contact_id',
         suggestionRepo: this.suggestionRepo,
-        broadcaster: this.fieldConflictBroadcaster,
+        graphChangePort: this.graphChangePort,
       });
     }
 

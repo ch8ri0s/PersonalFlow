@@ -112,6 +112,7 @@ export class EntityValidationService extends BaseService {
       Note: () => extractNoteName(data),
       Setting: () => data.key || 'Unknown Setting',
       Tag: () => data.name || 'Unnamed Tag',
+      Task: () => data.name || 'Untitled task',
     };
 
     const extractor = nameExtractors[type];
@@ -269,7 +270,7 @@ export class EntityValidationService extends BaseService {
 
   private toSnakeCase(str: string): string {
     return str
-      .replace(/([A-Z])/g, '_$1')
+      .replaceAll(/([A-Z])/g, '_$1')
       .toLowerCase()
       .replace(/^_/, '');
   }

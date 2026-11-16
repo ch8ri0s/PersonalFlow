@@ -33,12 +33,7 @@ import {
 } from '../../../ipc/operations/linkedinTabOperations';
 
 export type CheckUpdatesState =
-  | 'idle'
-  | 'checking'
-  | 'preview'
-  | 'applying'
-  | 'selector-failure'
-  | 'error';
+  'idle' | 'checking' | 'preview' | 'applying' | 'selector-failure' | 'error';
 
 export type DiffField = 'company' | 'job_title' | 'headline' | 'location';
 

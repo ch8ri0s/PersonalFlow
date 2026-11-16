@@ -36,7 +36,7 @@ function created(ident: string, first_name: string): ConnectorEvent {
 describe('createContactSyncAccess', () => {
   let fixture: ContactSyncTestDb;
   let recorder: ReturnType<typeof makeRecordingContactCreator>;
-  let onContactsChanged: ReturnType<typeof vi.fn>;
+  let emit: ReturnType<typeof vi.fn>;
   let onFirstSync: ReturnType<typeof vi.fn>;
 
   function access() {
@@ -46,7 +46,7 @@ describe('createContactSyncAccess', () => {
       contactCreator: recorder.contactCreator,
       connector: 'outlook',
       entitySource: 'outlook',
-      onContactsChanged,
+      graphChangePort: { emit },
       onFirstSync,
     });
   }
@@ -70,7 +70,7 @@ describe('createContactSyncAccess', () => {
     vi.spyOn(console, 'log').mockImplementation(() => {});
     fixture = await createContactSyncTestDb();
     recorder = makeRecordingContactCreator(fixture.rawDb, { refuse: ['Zed'] });
-    onContactsChanged = vi.fn();
+    emit = vi.fn();
     onFirstSync = vi.fn(async () => {});
   });
 
@@ -142,17 +142,32 @@ describe('createContactSyncAccess', () => {
     }
   });
 
-  it('broadcasts kg:change only when the run applied something', async () => {
+  it('announces contacts and companies only when the run applied something', async () => {
     await runWith([created('g1', 'Ada')], 'cursor-1');
-    expect(onContactsChanged).toHaveBeenCalledTimes(1);
-    expect(onContactsChanged).toHaveBeenCalledWith(SOURCE);
+    // One announcement per type the run can touch, synthetic connector id.
+    expect(emit.mock.calls).toEqual([
+      [
+        {
+          entity_type: 'Contact',
+          operation: 'updated',
+          entity_ids: ['outlook-sync'],
+        },
+      ],
+      [
+        {
+          entity_type: 'Company',
+          operation: 'updated',
+          entity_ids: ['outlook-sync'],
+        },
+      ],
+    ]);
 
     await runWith([created('g1', 'Ada')], 'cursor-2'); // unchanged → REFRESH
-    expect(onContactsChanged).toHaveBeenCalledTimes(1);
+    expect(emit).toHaveBeenCalledTimes(2);
   });
 
-  it('a broken broadcast never fails the run', async () => {
-    onContactsChanged.mockImplementation(() => {
+  it('a failing graph-change listener never fails the run', async () => {
+    emit.mockImplementation(() => {
       throw new Error('no window');
     });
     await expect(runWith([created('g1', 'Ada')], 'c1')).resolves.toMatchObject({

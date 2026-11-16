@@ -29,6 +29,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { intelligenceDirectClient } from '../../../ipc/clients';
 import { dataService, type Change } from '../../../services/UnifiedDataService';
+import { changeTouches } from '../../../services/unifiedData/changeTouches';
 import {
   filterKnownGaps,
   splitDispositions,
@@ -432,7 +433,7 @@ export function useProfileGaps(
       // A delete of this contact would only flash the error state.
       const relevant = changes.some(
         (change) =>
-          change.entityId === contactId && change.operation !== 'deleted'
+          changeTouches(change, contactId) && change.operation !== 'deleted'
       );
       if (relevant) {
         void load();

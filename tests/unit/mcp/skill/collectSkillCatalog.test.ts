@@ -2,33 +2,39 @@
 /**
  * Skill catalog collection.
  *
- * The generated SKILL.md documents the MCP tool surface, so the catalog it is
- * built from must be the *real* registration, not a hand-kept list that drifts
- * the moment tool eighteen lands. These tests pin that the catalog is derived
- * from the plugins actually registering, and that every tool carries the access
- * category the consent gate enforces.
+ * The generated SKILL.md documents the agent tool surface, so its tools come
+ * from the agent catalog — the same definition registration and audit read
+ * (Story 69.3) — and each carries its catalog class.
  */
 import { describe, it, expect } from 'vitest';
 import { collectSkillCatalog } from '../../../../src/mcp/skill/collectSkillCatalog';
-import { MCP_TOOL_CATEGORIES } from '../../../../src/mcp/audit';
+import { AGENT_CATALOG } from '../../../../src/mcp/catalog';
 
 describe('collectSkillCatalog', () => {
-  it('collects every tool the plugins register', () => {
+  it('collects every catalog tool of the full profile', () => {
     const { tools } = collectSkillCatalog();
     const names = tools.map((t) => t.name).sort();
 
-    // Tied to the map audit.test.ts already guards in both directions, so a
-    // new tool cannot be documented-but-uncategorised or vice versa.
-    expect(names).toEqual([...MCP_TOOL_CATEGORIES.keys()].sort());
+    expect(names).toEqual(AGENT_CATALOG.map((e) => e.name).sort());
   });
 
-  it('labels each tool with the access category the consent gate enforces', () => {
+  it('labels each tool with its catalog class', () => {
     const { tools } = collectSkillCatalog();
-    const byName = new Map(tools.map((t) => [t.name, t.category]));
+    const byName = new Map(tools.map((t) => [t.name, t.class]));
 
+    for (const entry of AGENT_CATALOG) {
+      expect(byName.get(entry.name)).toBe(entry.class);
+    }
     expect(byName.get('find-contacts')).toBe('read');
     expect(byName.get('add-contact')).toBe('write');
-    expect(byName.get('delete-contact')).toBe('delete');
+    expect(byName.get('propose-contact')).toBe('propose-only');
+  });
+
+  it('documents no retired tool', () => {
+    const names = collectSkillCatalog().tools.map((t) => t.name);
+
+    expect(names).not.toContain('delete-contact');
+    expect(names).not.toContain('merge-contacts');
   });
 
   it('carries a non-empty description for every tool', () => {

@@ -52,6 +52,8 @@ _Covers: FR-13 (marking), AR-11, UX-DR1 (Sensitive flag); AD-22._
 
 _Amended 2026-10-05 (AD-22, D4): untrusted-text marking is the primary mechanism; pattern stripping stays as defense in depth._
 
+_Amended 2026-10-27 (ADR-013 sign-off): `authored_by` is generic ("another assistant") for another host's text and names the reading host only for its own (AD-22 erratum, security spec §0.11 item 4)._
+
 As a user who pastes emails and web text into notes,
 I want text that came from outside to reach an assistant only as data, with instruction-like patterns removed,
 So that a malicious email I saved cannot hijack my assistant.
@@ -61,6 +63,11 @@ So that a malicious email I saved cannot hijack my assistant.
 **Given** the response filter
 **When** it returns free text authored by agents or taken from external content (notes, observations including `interaction` observations, imported text)
 **Then** each value is returned as `{ text, origin, authored_by }`, declared as data in the typed envelope and never as instructions (AD-22)
+
+**Given** a note written by host A (amended 2026-10-27)
+**When** host B reads it
+**Then** `authored_by` is the generic value "another assistant" and no field names host A
+**And** when host A reads the same note, `authored_by` names host A
 
 **Given** any such string, before it is wrapped
 **When** the stripping stage runs
@@ -87,6 +94,7 @@ _Covers: CA-7, AR-12 (untrusted text); AD-22._
 ### Story 72.4: Choose what agents never see
 
 _Amended 2026-10-05 (AD-25, AD-22): per-host redaction in `agent_host_grants`, new defaults, and Summaries Only; no global redaction setting._
+_Amended 2026-10-16 (Story 69.9 review, D1): owns the "never receives email, phone or notes by default" promise. When the filter ships, the AI Agent Access consent dialog regains its never-receives list and the demystifier sample is rebuilt from the filtered output (deferred-work DW-288)._
 
 As a privacy-conscious user,
 I want to choose, per assistant, which kinds of data it never receives,

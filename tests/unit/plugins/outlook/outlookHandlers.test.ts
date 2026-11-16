@@ -74,7 +74,7 @@ beforeEach(() => {
 });
 
 describe('registration', () => {
-  it('registers exactly the five outlook channels with empty-object schemas and rate limits', () => {
+  it('registers exactly the six outlook channels with empty-object schemas and rate limits', () => {
     const { channels, configs } = setup(makeService(null));
     expect(channels).toEqual([
       'outlook:getStatus',
@@ -82,6 +82,7 @@ describe('registration', () => {
       'outlook:disconnect',
       'outlook:sync',
       'outlook:getSyncStatus',
+      'outlook:getSyncHealth',
     ]);
     expect(channels).not.toContain('outlook:completeOAuth');
     for (const channel of channels) {
@@ -93,6 +94,9 @@ describe('registration', () => {
     expect(configs.get('outlook:getStatus')!.rateLimit?.maxRequests).toBe(60);
     expect(configs.get('outlook:sync')!.rateLimit?.maxRequests).toBe(10);
     expect(configs.get('outlook:getSyncStatus')!.rateLimit?.maxRequests).toBe(
+      60
+    );
+    expect(configs.get('outlook:getSyncHealth')!.rateLimit?.maxRequests).toBe(
       60
     );
   });
@@ -302,6 +306,7 @@ describe('outlook:sync / outlook:getSyncStatus (Story 54.2)', () => {
     runner: {
       runNow: ReturnType<typeof vi.fn>;
       getStatus: ReturnType<typeof vi.fn>;
+      getHealth?: ReturnType<typeof vi.fn>;
     } | null
   ) {
     const { factory, configs } = makeFactory();
@@ -339,9 +344,37 @@ describe('outlook:sync / outlook:getSyncStatus (Story 54.2)', () => {
     });
   });
 
-  it('fails both channels cleanly without a runner', async () => {
+  it('delegates the sync-health read to the runner (Story 54.3)', async () => {
+    const data = {
+      last_completed_at: null,
+      has_cursor: true,
+      folders_with_delta_link: 2,
+      open_conflicts: 0,
+      quarantined: 1,
+      photos_pending: 3,
+      last_resync_at: '2026-10-14T08:00:00.000Z',
+      last_resync_reason: 'token-expired',
+    };
+    const runner = {
+      runNow: vi.fn(),
+      getStatus: vi.fn(),
+      getHealth: vi.fn().mockResolvedValue({ success: true, data }),
+    };
+    const call = setupSync(runner);
+    expect(await call('outlook:getSyncHealth')).toEqual({
+      success: true,
+      data,
+    });
+    expect(runner.runNow).not.toHaveBeenCalled();
+  });
+
+  it('fails every sync channel cleanly without a runner', async () => {
     const call = setupSync(null);
-    for (const channel of ['outlook:sync', 'outlook:getSyncStatus']) {
+    for (const channel of [
+      'outlook:sync',
+      'outlook:getSyncStatus',
+      'outlook:getSyncHealth',
+    ]) {
       expect(await call(channel)).toEqual({
         success: false,
         error: 'Outlook contact sync not available',

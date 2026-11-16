@@ -8,9 +8,11 @@
  * - Graph view sub-state + refresh trigger  → ./ui/graphSlice
  * - Drawer (entity detail panel)            → ./ui/drawerSlice
  * - Sidebars (details / enhancement / AI)   → ./ui/sidebarSlice
- * - Left nav rail (rail / pinned, persisted) → ./ui/navRailSlice
+ * - Left nav rail (rail / hover-expanded / pinned) → ./ui/navRailSlice
+ * - Status announcements (`announce`, AD-111) → ./ui/statusSlice
  * - Global modals (add contact / company / confirm), command palette,
  *   modal / layer presence counters      → ./ui/modalSlice
+ * - Task quick-create dialog (`t`)          → ./ui/taskComposerSlice
  * - Global loading overlay                  → ./ui/loadingSlice
  * - Table pagination (persisted)            → ./ui/paginationSlice
  *
@@ -30,6 +32,8 @@ import { createModalSlice } from './ui/modalSlice';
 import { createNavRailSlice } from './ui/navRailSlice';
 import { createPaginationSlice } from './ui/paginationSlice';
 import { createSidebarSlice } from './ui/sidebarSlice';
+import { createStatusSlice } from './ui/statusSlice';
+import { createTaskComposerSlice } from './ui/taskComposerSlice';
 import { createViewModeSlice } from './ui/viewModeSlice';
 
 import type { UIStore } from './ui/types';
@@ -42,12 +46,17 @@ export type {
   GraphStats,
   NavRailSlice,
   NavRailState,
+  Announcement,
+  AnnouncementParams,
+  PinBlockReason,
   PaginationSort,
   SidebarMode,
   TablePaginationState,
   UIStore,
   ViewMode,
 } from './ui/types';
+
+export { PIN_BLOCKED_ANNOUNCEMENT } from './ui/navRailSlice';
 
 export {
   paginationStateSchema,
@@ -60,12 +69,21 @@ export {
   selectGlobalAddCompanyModal,
   selectGlobalAddModal,
   selectGlobalLoading,
+  selectExpandOnHover,
   selectGraphMode,
   selectLayerOpen,
+  selectLinkedInHoldsRail,
   selectModalOpen,
   selectNavRailState,
+  selectAnnouncement,
+  selectPinAvailable,
+  selectPinBlockReason,
+  selectPinPressed,
+  selectRailHintSeen,
+  selectSidebarTransitioning,
   selectSidebars,
   selectViewMode,
+  selectViewportCompact,
 } from './ui/selectors';
 
 export const useUIStore = create<UIStore>()(
@@ -76,7 +94,9 @@ export const useUIStore = create<UIStore>()(
       ...createDrawerSlice(...a),
       ...createSidebarSlice(...a),
       ...createNavRailSlice(...a),
+      ...createStatusSlice(...a),
       ...createModalSlice(...a),
+      ...createTaskComposerSlice(...a),
       ...createLoadingSlice(...a),
       ...createPaginationSlice(...a),
     }),

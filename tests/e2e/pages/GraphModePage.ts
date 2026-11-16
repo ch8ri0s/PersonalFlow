@@ -141,6 +141,24 @@ export class GraphModePage extends BasePage {
   }
 
   /**
+   * Graph-mode node click that waits for the node detail overlay it opens.
+   *
+   * The click sets `nodeDetailOpen` synchronously, but the overlay is a
+   * `React.lazy` chunk and mounts later than the focus chip — on a 2-core CI
+   * runner, hundreds of ms later. `closeNodeDetailOverlay` is a zero-wait
+   * no-op when the overlay is not up yet, so a caller that clicks a node and
+   * then a top-right graph control (mode toggle, Reset) raced the overlay:
+   * it skipped the close, then the overlay mounted over the control and
+   * intercepted every click attempt until the 30s timeout.
+   *
+   * Graph shell only — the classic Network page has no node detail overlay.
+   */
+  async clickNodeAndAwaitDetail(nodeId: string): Promise<void> {
+    await this.clickNodeById(nodeId);
+    await expect(this.nodeDetailOverlay).toBeVisible({ timeout: 10_000 });
+  }
+
+  /**
    * Fire Sigma's `clickStage` — a click on the empty background, which clears
    * click-to-isolate and restores the full view.
    */
@@ -191,8 +209,7 @@ export class GraphModePage extends BasePage {
       const graph = (window as any).__pfGraph;
       if (!graph?.hasNode?.(id)) return null;
       return (graph.getNodeAttribute(id, 'isolateState') ?? null) as
-        | string
-        | null;
+        string | null;
     }, nodeId);
   }
 
@@ -217,7 +234,7 @@ export class GraphModePage extends BasePage {
     await this.canvas.waitFor({ timeout: 15_000 });
   }
 
-  /** Pick the mode via the sidebar view-mode cards (two modes since 61.6e). */
+  /** Pick the mode via the Graph rail view-mode radios (Story 87.10). */
   async selectViewMode(mode: 'workRelationships' | 'tagLinked'): Promise<void> {
     await this.page
       .locator(`[data-testid="graph-sidebar-viewmode-${mode}"]`)
@@ -238,9 +255,13 @@ export class GraphModePage extends BasePage {
     const option = this.page.locator(`[data-testid="${testId}"]`);
     await option.waitFor({ state: 'visible' });
     // On narrow CI windows the node-detail overlay can physically cover the
-    // mode toggle and intercept the click. Close it via its X button first.
-    await this.closeNodeDetailOverlay();
-    await option.click();
+    // mode toggle and intercept the click. It can also open just after a
+    // one-shot visibility check (slow runners), so close it and click until
+    // the click lands.
+    await expect(async () => {
+      await this.closeNodeDetailOverlay();
+      await option.click({ timeout: 2_000 });
+    }).toPass({ timeout: 20_000 });
     // Confirm the click landed. Without this a missed click surfaces later as
     // an unrelated timeout in whatever assertion follows.
     await expect(option).toHaveAttribute('aria-pressed', 'true');
@@ -452,7 +473,9 @@ export class GraphModePage extends BasePage {
   /** Close the node detail overlay via its X button — the realistic user
    * action, and unlike Escape (#719: one Escape clears isolation + focus +
    * overlay together) it preserves the isolate/focus state a test may still
-   * be asserting on. No-op when the overlay is not open. */
+   * be asserting on. No-op when the overlay is not open — a zero-wait check,
+   * so after a node click use `clickNodeAndAwaitDetail` first, or the overlay
+   * can mount after this returns. */
   async closeNodeDetailOverlay(): Promise<void> {
     if (!(await this.nodeDetailOverlay.isVisible().catch(() => false))) return;
     await this.nodeDetailOverlay

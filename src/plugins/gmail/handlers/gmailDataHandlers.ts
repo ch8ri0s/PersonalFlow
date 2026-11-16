@@ -80,6 +80,7 @@ export function registerGmailDataHandlers(
       const approvalService = new SuggestionApprovalService(services.db, {
         entityService: services.kgEntityService,
         relationshipService: services.kgRelationshipService ?? undefined,
+        graphChangePort: services.graphChangePort ?? undefined,
       });
 
       return await approvalService.dismissSuggestion(

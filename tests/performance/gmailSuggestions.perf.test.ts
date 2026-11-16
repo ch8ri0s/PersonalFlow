@@ -176,17 +176,39 @@ describe('Gmail Suggestions Performance Benchmarks', () => {
       expect(baselineEmails).toHaveLength(500);
       expect(incrementalEmails).toHaveLength(100);
 
-      // Baseline scan
-      const baselineStart = performance.now();
-      mockRankingService.rankContacts(generateMockContacts(50));
-      const baselineTime = performance.now() - baselineStart;
+      // A single rankContacts call takes ~0.05 ms, so one timing per side
+      // compared timer jitter / GC / JIT warm-up, not work (it flaked with
+      // 0.0489 vs 0.0365 ms). Instead, time batches of calls well above timer
+      // resolution, interleave the two sides so drift hits both equally,
+      // and compare medians.
+      const callsPerSample = 200;
+      const samples = 15;
+      const timeBatch = (contactCount: number): number => {
+        const contacts = generateMockContacts(contactCount);
+        const start = performance.now();
+        for (let i = 0; i < callsPerSample; i++) {
+          mockRankingService.rankContacts(contacts);
+        }
+        return performance.now() - start;
+      };
+      const median = (values: number[]): number => {
+        const sorted = [...values].sort((a, b) => a - b);
+        return sorted[Math.floor(sorted.length / 2)];
+      };
 
-      // Incremental scan should be much faster
-      const incrementalStart = performance.now();
-      mockRankingService.rankContacts(generateMockContacts(10));
-      const incrementalTime = performance.now() - incrementalStart;
+      timeBatch(50); // warm-up so neither side pays JIT compilation
+      timeBatch(10);
+      const baselineSamples: number[] = [];
+      const incrementalSamples: number[] = [];
+      for (let s = 0; s < samples; s++) {
+        baselineSamples.push(timeBatch(50));
+        incrementalSamples.push(timeBatch(10));
+      }
+      const baselineTime = median(baselineSamples);
+      const incrementalTime = median(incrementalSamples);
 
-      expect(incrementalTime).toBeLessThan(baselineTime * 0.5); // 50% faster
+      // Incremental (10 contacts) must be at least 2x cheaper than full (50)
+      expect(incrementalTime).toBeLessThan(baselineTime * 0.5);
 
       console.log(
         `Baseline: ${baselineTime.toFixed(2)}ms, Incremental: ${incrementalTime.toFixed(2)}ms`

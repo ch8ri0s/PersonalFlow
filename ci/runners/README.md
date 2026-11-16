@@ -79,11 +79,65 @@ only, for example Linux back to hosted while macOS stays on the Mac.
   that workflow's secrets. This is acceptable only because:
   - the repo is private, so only collaborators can push branches or open PRs;
   - fork PR workflows are off (step 1 above);
-  - the PR-triggered macOS jobs send fork PRs to `macos-latest` in their
-    `runs-on`, so a fork never reaches the Mac even if fork workflows were
-    enabled;
+  - every job a pull_request-family event (`pull_request`,
+    `pull_request_target`, `pull_request_review`,
+    `pull_request_review_comment`) can start routes fork PRs to a hosted
+    runner in its `runs-on` (the **fork guard**, below);
   - no workflow uses `pull_request_target`. Never add one that checks out PR
     code on these runners.
+
+### Fork guard
+
+PR-reachable jobs put a fork check in front of the variable lookup:
+
+```yaml
+runs-on: ${{ github.event.pull_request.head.repo.fork && 'ubuntu-latest' || fromJSON(vars.PF_LINUX_RUNS_ON || '["self-hosted","pf-linux"]') }}
+runs-on: ${{ github.event.pull_request.head.repo.fork && 'macos-latest' || fromJSON(vars.PF_MACOS_RUNS_ON || '["self-hosted","pf-macos"]') }}
+```
+
+On a fork PR the expression yields the hosted label. On every other event
+`github.event.pull_request` is empty, so the expression falls through to the
+usual lookup. This matters because the Linux containers are not clean between
+jobs: the writable layer, including the work dir, survives each restart (see
+[`linux/docker-compose.yml`](linux/docker-compose.yml)). Fork code that ran
+there could leave files behind for the next trusted job.
+
+`tests/unit/architecture/fork-pr-runner-ci-gate.test.ts` parses every workflow
+and fails when a PR-reachable job targets a self-hosted label without the
+guard. Jobs that only a release can start (`release`, `release-extension`,
+`release-notes`, `release-promote`) are exempt, and the test checks that their
+`if:` still requires `github.event_name == 'release'`.
+
+**`issue_comment` needs a lookup.** An `@claude` comment on a PR arrives as
+`issue_comment`, whose payload has no `pull_request` object, so the guard above
+would evaluate to self-hosted even on a fork PR. `claude.yml` therefore runs a
+`pr-origin` job first. It reads the PR's head repository through the API, with
+no checkout, and the `claude` job routes on its output:
+
+```yaml
+runs-on: ${{ needs.pr-origin.outputs.fork != 'false' && 'ubuntu-latest' || fromJSON(vars.PF_LINUX_RUNS_ON || '["self-hosted","pf-linux"]') }}
+```
+
+The `!= 'false'` check fails closed. An empty output, a failed lookup or a
+deleted fork all route to the hosted runner. The test rejects the event-payload
+guard in any workflow triggered by `issue_comment`, and it accepts the
+`needs.<job>.outputs.fork` guard only when that resolver job runs no actions.
+
+**The guard is defence in depth, not the boundary.** For `pull_request` events
+GitHub reads the workflow file from the PR's merge commit, so a fork PR can
+edit `runs-on` in its own copy of the workflow. What actually keeps fork code
+off the Mac is that fork workflows don't run without your approval:
+
+- keep **Run workflows from fork pull requests** off (step 1 above); and
+- if you ever turn it on, or make the repo public, also turn on approval for
+  outside contributors. On a public repo that is Settings → Actions → General →
+  "Approval for running fork pull request workflows from contributors" →
+  **Require approval for all outside collaborators**. On a private repo it is
+  the **Require approval for fork pull request workflows** checkbox. Then read
+  a fork PR's workflow changes before you approve its run.
+
+You change these settings yourself; nothing in the repo changes them.
+
 - **Comment- and label-triggered workflows:**
   - `claude.yml` runs on `@claude` in issue and PR comments and reviews.
   - `agent-dispatch.yml` runs when the `agent:go` label is applied.
@@ -93,7 +147,8 @@ only, for example Linux back to hosted while macOS stays on the Mac.
   these two workflows first.
 
 - **Linux containers** don't mount the Docker socket and run with
-  `no-new-privileges`. Each one is ephemeral: one job, then it re-registers.
+  `no-new-privileges`. Each runner registration is ephemeral (one job, then it
+  re-registers), but the container's filesystem persists across those restarts.
 - **The macOS runner is not sandboxed.** It runs as a macOS user with that
   user's keychain and home directory. Use a dedicated standard user; see
   [`macos/README.md`](macos/README.md#isolation--read-before-installing).

@@ -15,11 +15,14 @@ import { IPCHandlerFactory } from '../../ipcHandlerFactory';
 import { logger } from '../../../../utils/logger';
 import { schemas } from '../../../validation/schemas';
 import type { BulkImportHandlerServices } from '../bulk-import-services.types';
+import { bulkImportRequirements } from './bulkImportHelpers';
 
 export function registerBulkImportSessionHandlers(
   factory: IPCHandlerFactory,
   services: BulkImportHandlerServices
 ): void {
+  const requirements = bulkImportRequirements(services);
+
   /**
    * T141: Get import history
    */
@@ -27,16 +30,9 @@ export function registerBulkImportSessionHandlers(
     channel: 'bulk-import:get-history',
     schema: schemas.bulkImport.getHistory,
     rateLimit: { maxRequests: 20, windowMs: 60000 },
-    handler: async (params) => {
-      if (!services.bulkImportService) {
-        return {
-          success: false,
-          error: 'Bulk Import service not available',
-          code: 'SERVICE_UNAVAILABLE' as const,
-        };
-      }
-
-      const result = await services.bulkImportService.getImportHistory(params);
+    requires: requirements.bulkImport,
+    handler: async (params, _event, _context, bulkImportService) => {
+      const result = await bulkImportService.getImportHistory(params);
 
       if (!result.success) {
         throw new Error(result.error || 'Failed to get history');
@@ -53,16 +49,9 @@ export function registerBulkImportSessionHandlers(
     channel: 'bulk-import:get-session',
     schema: schemas.bulkImport.getSession,
     rateLimit: { maxRequests: 20, windowMs: 60000 },
-    handler: async (params) => {
-      if (!services.entityService) {
-        return {
-          success: false,
-          error: 'Entity service not available',
-          code: 'SERVICE_UNAVAILABLE' as const,
-        };
-      }
-
-      const result = await services.entityService.getEntity(params.session_id);
+    requires: requirements.entity,
+    handler: async (params, _event, _context, entityService) => {
+      const result = await entityService.getEntity(params.session_id);
 
       if (!result.success || !result.data) {
         throw new Error(result.error || 'Session not found');
@@ -79,23 +68,18 @@ export function registerBulkImportSessionHandlers(
     channel: 'bulk-import:detect-duplicates',
     schema: schemas.bulkImport.detectDuplicates,
     rateLimit: { maxRequests: 20, windowMs: 60000 },
-    handler: async (params) => {
+    requires: {
+      service: () => services.duplicateDetectionService,
+      error: 'Duplicate Detection service not available',
+    },
+    handler: async (params, _event, _context, duplicateDetectionService) => {
       logger.debug('[bulk-import:detect-duplicates] Detecting duplicates', {
         row_count: params.rows.length,
       });
 
-      if (!services.duplicateDetectionService) {
-        return {
-          success: false,
-          error: 'Duplicate Detection service not available',
-          code: 'SERVICE_UNAVAILABLE' as const,
-        };
-      }
-
-      const result =
-        await services.duplicateDetectionService.batchDetectDuplicates(
-          params.rows
-        );
+      const result = await duplicateDetectionService.batchDetectDuplicates(
+        params.rows
+      );
 
       if (!result.success) {
         throw new Error(result.error || 'Duplicate detection failed');

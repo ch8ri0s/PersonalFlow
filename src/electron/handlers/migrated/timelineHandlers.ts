@@ -34,17 +34,11 @@ export function registerTimelineHandlers(
     channel: 'kg:timeline:get',
     schema: GetTimelineSchema,
     rateLimit: { maxRequests: 120, windowMs: 60000 },
-    handler: (params) => {
-      const service = services.recordTimelineService;
-      return Promise.resolve(
-        service
-          ? service.getTimeline(params)
-          : {
-              success: false as const,
-              error: 'Timeline service not available',
-              code: 'SERVICE_UNAVAILABLE' as const,
-            }
-      );
+    requires: {
+      service: () => services.recordTimelineService,
+      error: 'Timeline service not available',
     },
+    handler: (params, _event, _context, service) =>
+      Promise.resolve(service.getTimeline(params)),
   });
 }

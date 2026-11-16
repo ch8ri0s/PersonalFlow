@@ -126,7 +126,6 @@ Hard stops (never edit):
 - `tests/e2e/pages/`
 - `playwright.config.ts`
 - `tests/e2e/helpers/seed-data.ts`
-- `scripts/native-cache-manager.cjs`
 
 If a hard stop matches → skip, pick next item.
 

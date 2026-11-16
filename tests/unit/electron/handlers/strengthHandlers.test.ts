@@ -3,6 +3,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { z } from 'zod';
 import { registerStrengthHandlers } from '../../../../src/electron/handlers/migrated/strengthHandlers';
+import { bindServiceRequirement } from '../../../../src/electron/handlers/serviceRequirement';
 
 interface Registered {
   schema: z.ZodTypeAny;
@@ -12,7 +13,8 @@ interface Registered {
 function setup(services: any) {
   const map = new Map<string, Registered>();
   const factory = {
-    register: (c: any) => map.set(c.channel, c),
+    register: (c: any) =>
+      map.set(c.channel, { ...c, handler: bindServiceRequirement(c) }),
   };
   registerStrengthHandlers(factory as any, services);
   return map;

@@ -502,14 +502,15 @@ export class AppleContactsPlugin implements Plugin {
           { deferred: summary.deferred }
         );
       }
-      // One broadcast per applied-or-auto-resolved pass is sufficient -- the
-      // renderer clears the whole 'contact' type-level cache on any kg:change.
+      // One announcement per applied-or-auto-resolved pass (AD-28): the
+      // engine writes raw records without collecting entity ids, and the
+      // renderer clears the whole contact type, so a synthetic id is enough.
       const autoResolvedCount = composition.conflictSink.autoResolvedCount;
       if (summary.applied > 0 || autoResolvedCount > 0) {
-        await ctx.electron.sendToRenderer('kg:change', {
-          entityType: 'contact',
+        ctx.graphChangePort.emit({
+          entity_type: 'Contact',
           operation: 'updated',
-          entityId: 'apple-sync',
+          entity_ids: ['apple-sync'],
         });
       }
 

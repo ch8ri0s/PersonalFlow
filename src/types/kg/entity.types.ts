@@ -23,6 +23,8 @@ export type EntityType =
   | 'Call'
   | 'Note'
   | 'Activity'
+  // Task entities (M9): hidden from graph views, path finding, dedup and search
+  | 'Task'
   // Configuration entities
   | 'Setting'
   | 'Preference'

@@ -1,7 +1,13 @@
 // SPDX-License-Identifier: EUPL-1.2
 /**
  * Sidebar slice — the four right-hand panels (details, enhancement, AI,
- * AI assistant), each with an explicit setter and a toggle.
+ * AI assistant), each with an explicit setter; all but `enhancement` also
+ * have a toggle.
+ *
+ * `enhancementSidebarOpen` is the contact-detail LinkedIn column's flag
+ * (Story 87.5, AD-109): its one writer is the column owner
+ * (`useLinkedInColumn`), through `setEnhancementSidebarOpen`, so it has no
+ * toggle.
  */
 
 import type { SidebarSlice, UISliceCreator } from './types';
@@ -29,15 +35,6 @@ export const createSidebarSlice: UISliceCreator<SidebarSlice> = (set) => ({
       (state) => ({ detailsSidebarOpen: !state.detailsSidebarOpen }),
       false,
       'toggleDetailsSidebar'
-    ),
-
-  toggleEnhancementSidebar: () =>
-    set(
-      (state) => ({
-        enhancementSidebarOpen: !state.enhancementSidebarOpen,
-      }),
-      false,
-      'toggleEnhancementSidebar'
     ),
 
   toggleAiSidebar: () =>

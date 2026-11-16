@@ -26,6 +26,17 @@ export interface ServiceReadinessStatus {
   totalServices: number;
 }
 
+/** snake_case: preload passes the `kg:system:storageStats` result through untransformed (mirrors `StorageStats`). */
+export interface StorageStatsResult {
+  total_db_bytes: number;
+  observations_bytes: number;
+  observations_ratio: number;
+  observations_row_count: number;
+  /** Present iff observations_ratio > 0.1 (NFR3). */
+  warning?: 'NFR3_BREACH';
+  message?: string;
+}
+
 // Entity types
 export type EntityType =
   | 'User'

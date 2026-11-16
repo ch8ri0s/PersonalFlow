@@ -4,22 +4,16 @@
  */
 import { Page } from '@playwright/test';
 import { assertNoRawTranslationKeys } from '../helpers/i18n-scanner';
+import { navLinkSelector } from './SidebarPage';
 
 export abstract class BasePage {
   constructor(protected readonly page: Page) {}
 
   /** Navigate to a route via the sidebar link. */
   async clickNavLink(route: string): Promise<void> {
-    // Sidebar nav links use pattern:
-    //   sidebar-{expanded|collapsed}-content-nav-link-{route}
-    // The `-content` segment comes from Sidebar/index.tsx passing
-    // `data-testid={${dataTestId}-expanded-content}` to ExpandedSidebar,
-    // which then cascades the prefix down to every nav item.
-    const link = this.page
-      .locator(
-        `[data-testid="sidebar-expanded-content-nav-link-${route}"], [data-testid="sidebar-collapsed-content-nav-link-${route}"]`
-      )
-      .first();
+    // Story 87.2: nav links are `sidebar-nav-link-<route>` in every
+    // sidebar state (rail and pinned alike).
+    const link = this.page.locator(navLinkSelector(route)).first();
     await link.click();
     // Hash URL is file://.../index.html#/contacts — the `#` is not
     // preceded by a path separator, so the glob `**/#/...` never

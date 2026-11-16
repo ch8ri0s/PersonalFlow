@@ -5,6 +5,7 @@
  */
 
 import type { NetworkQueryOptions } from '../../RelationshipService.types';
+import { visibleRelationTypeSql } from '../../../../types/kg/hiddenKinds';
 
 export interface CTEQueryResult {
   cteQuery: string;
@@ -78,6 +79,7 @@ function buildRecursiveCTE(
   return `${directionClause}
         WHERE n.depth < ?
           AND r.is_current = 1
+          AND ${visibleRelationTypeSql('r.relation_type')}
       `;
 }
 

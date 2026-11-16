@@ -16,9 +16,10 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { outlookClient } from '../../../../ipc/clients';
 import type { ServiceResult } from '../../../../ipc/createIPCClient';
-import type {
-  OutlookSyncOutcome,
-  OutlookSyncSkipReason,
+import {
+  OUTLOOK_EMPTY_LISTING_CODE,
+  type OutlookSyncOutcome,
+  type OutlookSyncSkipReason,
 } from '../../../../ipc/operations/outlookOperations';
 import { publishOutlookSyncCompletion } from '../../../../hooks/app/outlookSyncCompletionStore';
 import { useToast } from '../../../../hooks/app/useToast';
@@ -33,6 +34,8 @@ export type OutlookSyncNotice =
   /** `setAside` of the `failed` items were quarantined: no retry for them. */
   | { kind: 'partial'; failed: number; setAside: number }
   | { kind: 'aborted' }
+  /** Outlook listed no contacts at all: the run was blocked, nothing changed. */
+  | { kind: 'emptyListing' }
   | { kind: 'skipped'; reason: OutlookSyncSkipReason }
   | { kind: 'failed' };
 
@@ -40,6 +43,9 @@ export function toOutlookSyncNotice(
   result: ServiceResult<OutlookSyncOutcome>
 ): OutlookSyncNotice {
   const outcome = result.data;
+  if (!result.success && result.code === OUTLOOK_EMPTY_LISTING_CODE) {
+    return { kind: 'emptyListing' };
+  }
   if (!result.success || !outcome) return { kind: 'failed' };
   if (outcome.status === 'skipped') {
     return { kind: 'skipped', reason: outcome.reason };

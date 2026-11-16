@@ -11,13 +11,16 @@ vi.unmock('better-sqlite3');
 
 import Database from 'better-sqlite3';
 
-import { registerCrmSummary } from '../../../../../../src/mcp/plugins/maintenance/tools/crmSummary';
+import { catalogRegistrar } from '../../contacts/mcpToolTestHelpers';
 import type { ServiceContainer } from '../../../../../../src/mcp/types';
 import {
   createGapRollupSchema,
   gapRollupDbAccess,
   gapRollupSeeder,
 } from '../../../../../helpers/gapRollupTestDb';
+
+/** Registers this one tool through the real catalog path (Story 69.3). */
+const registerCrmSummary = catalogRegistrar('crm-summary');
 
 describe('crm-summary tool', () => {
   let mock_server: any;

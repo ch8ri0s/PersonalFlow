@@ -22,6 +22,9 @@
  * read `webContents.getURL()` and listen to navigation events. No
  * scripts are injected in Story 44.1. (Story 44.3 may use
  * `executeJavaScript` in the isolated world — explicit opt-in only.)
+ * Story 87.12 keyboard access injects nothing either: `focus()` calls
+ * `webContents.focus()`, and a main-side `before-input-event` filter
+ * forwards only Esc, ⌘K and ⌘⇧A out of the view.
  *
  * Why partition `persist:linkedin-tab`:
  * -------------------------------------------------------------------------
@@ -55,6 +58,7 @@ import {
   buildProfileExtractionScriptFromBundle,
   buildContentBlobScriptFromBundle,
 } from './linkedinDomSelectors';
+import type { LinkedInTabForwardedKey } from '../../shared/linkedinTabKeyForwarding';
 
 /**
  * Relative path to the committed shared-extractor bundle, built by
@@ -134,9 +138,50 @@ function isTrackedLinkedInUrl(url: string): boolean {
 const LOGGED_IN_URL_PATTERN =
   /^https:\/\/(?:www\.)?linkedin\.com\/(?:feed|in\/[^/?#]+|mynetwork|messaging|notifications|jobs)/;
 
+export type { LinkedInTabForwardedKey };
+
 export interface LinkedInTabEvents {
   'sign-in-detected': (payload: { url: string }) => void;
   navigation: (payload: { url: string; isInPage: boolean }) => void;
+  'key-forwarded': (payload: { key: LinkedInTabForwardedKey }) => void;
+}
+
+/** Narrow shape of Electron's `before-input-event` `Input`. */
+export interface LinkedInTabInputLike {
+  type: string;
+  key: string;
+  shift: boolean;
+  control: boolean;
+  alt: boolean;
+  meta: boolean;
+  isAutoRepeat?: boolean;
+  /** An IME composition is in progress: never treat it as a shortcut. */
+  isComposing?: boolean;
+}
+
+const hasAnyModifier = (input: LinkedInTabInputLike): boolean =>
+  input.shift || input.control || input.alt || input.meta;
+
+/**
+ * Story 87.12 — map one `before-input-event` input to the app shortcut it
+ * stands for, or `null` when it must reach the view untouched. The
+ * platform's primary modifier is ⌘ on darwin and Ctrl elsewhere; the
+ * other one must not be held.
+ */
+export function matchForwardedKey(
+  input: LinkedInTabInputLike,
+  platform: NodeJS.Platform = process.platform
+): LinkedInTabForwardedKey | null {
+  if (input.isComposing) return null;
+  const key = input.key.toLowerCase();
+  if (key === 'escape') return hasAnyModifier(input) ? null : 'escape';
+  const isMac = platform === 'darwin';
+  const primary = isMac ? input.meta : input.control;
+  const secondary = isMac ? input.control : input.meta;
+  if (!primary || secondary || input.alt) return null;
+  if (key === 'k' && !input.shift) return 'cmd-k';
+  if (key === 'a' && input.shift) return 'cmd-shift-a';
+  return null;
 }
 
 export interface LinkedInProfileFieldRead {
@@ -171,6 +216,8 @@ export interface LinkedInTabBrowserServiceLike {
   signOut(): Promise<void>;
   getCurrentUrl(): string | null;
   setBounds(bounds: Rectangle): void;
+  /** Story 87.12 — focus the attached view; throws `NOT_ATTACHED`. */
+  focus(): void;
   /**
    * Story 44.3 — narrow opt-in DOM read. Runs ONE
    * `webContents.executeJavaScript` in the isolated world against a
@@ -279,7 +326,13 @@ export class LinkedInTabBrowserService
     }
 
     if (!this.attachedWindow.isDestroyed()) {
+      // Story 87.12 — a view holding keyboard focus would leave the app
+      // webContents unfocused once removed; hand focus back first.
+      const viewHadFocus = this.isViewFocused();
       this.attachedWindow.contentView.removeChildView(this.view);
+      if (viewHadFocus) {
+        this.focusAppWebContents();
+      }
     }
 
     this.detachResizeListener();
@@ -445,6 +498,25 @@ export class LinkedInTabBrowserService
   }
 
   /**
+   * Story 87.12 — move keyboard focus into the attached view. Throws
+   * `NOT_ATTACHED` when no view is attached to a live window. No script
+   * is injected; Tab / Shift+Tab stay native inside the view.
+   */
+  focus(): void {
+    const view = this.view;
+    const window = this.attachedWindow;
+    if (
+      !view ||
+      !window ||
+      window.isDestroyed() ||
+      view.webContents.isDestroyed()
+    ) {
+      throw new Error('NOT_ATTACHED');
+    }
+    view.webContents.focus();
+  }
+
+  /**
    * Update the view's bounds (called on window resize and when the
    * renderer container's bounding rect changes).
    */
@@ -580,7 +652,50 @@ export class LinkedInTabBrowserService
       handleNavigation(url, true);
     });
 
+    // Story 87.12 — forward only Esc, ⌘K and ⌘⇧A (Ctrl on Windows/Linux)
+    // out of the view. The matching keyUp is swallowed too so the page
+    // never sees half a chord; auto-repeat is not re-emitted.
+    view.webContents.on('before-input-event', (event, input) => {
+      this.handleViewInput(event, input as LinkedInTabInputLike);
+    });
+
     return view;
+  }
+
+  private handleViewInput(
+    event: { preventDefault: () => void },
+    input: LinkedInTabInputLike
+  ): void {
+    if (input.type !== 'keyDown' && input.type !== 'keyUp') return;
+    const key = matchForwardedKey(input);
+    if (key === null) return;
+    event.preventDefault();
+    if (input.type !== 'keyDown' || input.isAutoRepeat) return;
+    this.focusAppWebContents();
+    this.emit('key-forwarded', { key });
+  }
+
+  private isViewFocused(): boolean {
+    const view = this.view;
+    if (!view || view.webContents.isDestroyed()) return false;
+    try {
+      return view.webContents.isFocused();
+    } catch {
+      return false;
+    }
+  }
+
+  /** Focus the attached window's own (app) webContents, if still alive. */
+  private focusAppWebContents(): void {
+    const window = this.attachedWindow;
+    if (!window || window.isDestroyed()) return;
+    try {
+      if (!window.webContents.isDestroyed()) window.webContents.focus();
+    } catch (error) {
+      logger.debug('LinkedInTabBrowserService: app refocus failed', {
+        error: (error as Error).message,
+      });
+    }
   }
 
   /**

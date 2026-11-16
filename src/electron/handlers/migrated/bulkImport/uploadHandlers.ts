@@ -15,12 +15,17 @@ import { IPCHandlerFactory } from '../../ipcHandlerFactory';
 import { logger } from '../../../../utils/logger';
 import { schemas } from '../../../validation/schemas';
 import type { BulkImportHandlerServices } from '../bulk-import-services.types';
-import { assertPathWithinHome } from './bulkImportHelpers';
+import {
+  assertPathWithinHome,
+  bulkImportRequirements,
+} from './bulkImportHelpers';
 
 export function registerBulkImportUploadHandlers(
   factory: IPCHandlerFactory,
   services: BulkImportHandlerServices
 ): void {
+  const requirements = bulkImportRequirements(services);
+
   /**
    * T026: Upload and parse CSV file
    */
@@ -28,28 +33,18 @@ export function registerBulkImportUploadHandlers(
     channel: 'bulk-import:upload-csv',
     schema: schemas.bulkImport.uploadCsv,
     rateLimit: { maxRequests: 10, windowMs: 60000 },
-    handler: async (params) => {
+    requires: [requirements.csvParser, requirements.bulkImport],
+    handler: async (
+      params,
+      _event,
+      _context,
+      [csvParserService, bulkImportService]
+    ) => {
       logger.debug('[bulk-import:upload-csv] Uploading CSV file', {
         file_path: params.file_path,
         file_name: params.file_name,
         has_content: !!params.file_content,
       });
-
-      if (!services.csvParserService) {
-        return {
-          success: false,
-          error: 'CSV Parser service not available',
-          code: 'SERVICE_UNAVAILABLE' as const,
-        };
-      }
-
-      if (!services.bulkImportService) {
-        return {
-          success: false,
-          error: 'Bulk Import service not available',
-          code: 'SERVICE_UNAVAILABLE' as const,
-        };
-      }
 
       // Validate file path is within home directory (defence-in-depth)
       let safe_file_path: string | undefined;
@@ -89,14 +84,14 @@ export function registerBulkImportUploadHandlers(
       let parseResult;
       if (params.file_content && params.file_name) {
         // Parse from content (browser File API)
-        parseResult = await services.csvParserService.parseCSVContent(
+        parseResult = await csvParserService.parseCSVContent(
           params.file_content,
           params.file_name,
           params.max_preview_rows || 5
         );
       } else if (safe_file_path) {
         // Parse from file path (traditional)
-        parseResult = await services.csvParserService.parseCSVFile({
+        parseResult = await csvParserService.parseCSVFile({
           file_path: safe_file_path,
           max_preview_rows: params.max_preview_rows || 5,
           detect_encoding: true,
@@ -119,13 +114,12 @@ export function registerBulkImportUploadHandlers(
           ? await fs.readFile(safe_file_path, 'utf8')
           : undefined);
 
-      const sessionResult =
-        await services.bulkImportService.createImportSession({
-          filename: parseResult.data.filename,
-          file_size: parseResult.data.file_size,
-          total_rows: parseResult.data.total_rows,
-          csv_content: csvContentForSession,
-        });
+      const sessionResult = await bulkImportService.createImportSession({
+        filename: parseResult.data.filename,
+        file_size: parseResult.data.file_size,
+        total_rows: parseResult.data.total_rows,
+        csv_content: csvContentForSession,
+      });
 
       if (!sessionResult.success || !sessionResult.data) {
         throw new Error(

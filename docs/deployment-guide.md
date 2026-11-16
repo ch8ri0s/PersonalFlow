@@ -50,12 +50,12 @@ macOS  Windows  Linux
 | Bundling     | Rollup (via Vite) | Module bundling with tree-shaking            |
 | Transpiling  | esbuild          | Fast TypeScript/JSX transformation            |
 | Packaging    | electron-builder | Platform-specific installers and distribution |
-| Native Deps  | @electron/rebuild | Recompile native modules for Electron ABI    |
+| Native Deps  | Node-API prebuilds | SQLite + ONNX binaries load under Node and Electron; nothing is recompiled |
 
 ### Build Commands
 
 ```bash
-# Full production build (icon generation + native rebuild + compile + package)
+# Full production build (icon generation + compile + package)
 npm run build
 
 # Build Electron app only (no packaging step)
@@ -189,20 +189,7 @@ Native modules and certain large dependencies are unpacked from the ASAR archive
 
 ### Native Module Handling
 
-After `npm install`, the `postinstall` script automatically rebuilds native modules:
-
-```bash
-# Automatic (runs on npm install)
-electron-builder install-app-deps && node scripts/rebuild-native.cjs electron
-
-# Manual rebuild commands
-npm run rebuild                # Rebuild for Electron ABI
-npm run rebuild:node           # Rebuild for Node.js ABI (testing)
-npm run rebuild:all            # Rebuild for both ABIs
-npm run rebuild:force          # Clean cache and rebuild
-```
-
-The project uses a native module cache (`scripts/native-cache-manager.cjs`) to avoid unnecessary rebuilds when switching between Electron and Node.js ABIs for testing.
+Nothing is rebuilt after `npm install` or before a build. `better-sqlite3-multiple-ciphers` ships one prebuilt Node-API binary per platform (`prebuilds/<platform>-<arch>.node`), which loads under both Node.js and Electron. `electron-builder.config.cjs` keeps only the target platform's binary in each package, and `scripts/verify-packaged-win-app.cjs` checks it is present in the Windows build.
 
 ---
 
@@ -690,7 +677,6 @@ The CI pipeline includes:
 | `NODE_ENV`                            | `development` | Enable development features           |
 | `ELECTRON_PRELOAD_TS`                 | `1`           | Enable TypeScript preload support     |
 | `VITE_DEV_SERVER_PORT`                | `3003`        | Vite dev server port                  |
-| `BETTER_SQLITE3_SKIP_PREBUILD_DOWNLOAD`| `0`          | Allow prebuild downloads              |
 
 ### CI/CD Environment
 
@@ -715,23 +701,11 @@ The CI pipeline includes:
 
 ### Build Issues
 
-#### Native module rebuild failures
+#### Native module fails to load
 
-**Symptom**: Build fails with errors related to `better-sqlite3`, `keytar`, or `onnxruntime-node`.
+**Symptom**: `npm start` / `npm run dev` stops at `[verify-native]`, or the build or app reports it cannot load `better-sqlite3-multiple-ciphers`.
 
-**Solution**:
-```bash
-# Clean native module cache and rebuild
-npm run native:clean
-npm run rebuild:force
-
-# Or rebuild specifically for Electron
-npm run rebuild:electron
-
-# Verify native modules load correctly
-npm run native:test
-npm run native:test:electron
-```
+**Solution**: there is no per-ABI rebuild. Check `node --version` (the prebuilds need Node.js >= 22.14), reinstall with `npm ci`, then run `node scripts/verify-native-modules.cjs` to see which binary loaded or why it failed.
 
 #### CJS shim injection errors
 
@@ -788,9 +762,8 @@ cross-env NODE_ENV=development npm run build:electron
 #### Tests pass locally but fail in CI
 
 **Common causes**:
-1. **Native module ABI mismatch**: CI rebuilds for a different Node.js/Electron ABI. Ensure the `pretest` script runs: `node scripts/native-cache-manager.cjs ensure node`
-2. **Memory limits**: CI runners have limited memory. Set `NODE_OPTIONS='--max-old-space-size=8192'` for test execution
-3. **Platform differences**: Some tests may behave differently on Linux (CI) vs macOS (local). Check the test matrix in the workflow file
+1. **Memory limits**: CI runners have limited memory. Set `NODE_OPTIONS='--max-old-space-size=8192'` for test execution
+2. **Platform differences**: Some tests may behave differently on Linux (CI) vs macOS (local). Check the test matrix in the workflow file
 
 #### Workflow not running for a push
 

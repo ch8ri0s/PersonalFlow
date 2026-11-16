@@ -82,8 +82,8 @@
     },
     {
       "kind": "missing-story-file",
-      "keys": ["69-9-manage-ai-agent-access-from-one-settings-panel"],
-      "reason": "The panel shell shipped directly as 87fc4b862 (2026-10-16, feat(settings): ship Story 69.9 AI Agent Access panel shell) without a story or spec file; the tracker records review truthfully. Remove this exception when the story file is authored or the row moves on."
+      "key": "70-7-decision-records-accepted",
+      "reason": "Docs-only sign-off story: its deliverables are ADR-013's Accepted status (2026-10-27), the revised MCP security spec (docs/05-implementation/2026-05-19-mcp-exposed-kg-security-spec.md, revision 2026-10-27) and the sign-off brief _bmad-output/planning-artifacts/reviews/adr-013-signoff-brief-2026-10-27.md. No story or spec file was written (PR #1012)."
     }
   ]
 }

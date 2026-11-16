@@ -6,54 +6,20 @@
  * the entire contact graph and leave no trace, so "what did the agent see
  * about my contacts?" was unanswerable. These tests pin the two properties
  * that make the audit trail trustworthy — every invocation is recorded, and
- * no contact data is recorded.
+ * no contact data is recorded. The catalog-vs-registration drift guard that
+ * used to live here is in tests/unit/mcp/catalog/ (Story 69.3).
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { createRequire } from 'node:module';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 
-// The shared setup mocks `fs` globally, with `readdirSync` returning `[]`
-// (tests/setup/vitest.setup.base.ts). That would make the source scan below
-// find zero tools and every assertion over it pass vacuously. Loading fs
-// through CJS `require` bypasses the ESM module mock, so this test reads the
-// real tree. The `>= 15` floor further down is the backstop if that ever
-// stops being true.
-const require_ = createRequire(import.meta.url);
-const { readdirSync, readFileSync, statSync } = require_('node:fs');
 import {
-  MCP_TOOL_CATEGORIES,
+  NOT_AVAILABLE_TO_HOSTS_REASON,
   createReadOnlyAuditSink,
   installAuditLogging,
+  recordUnavailableToolCall,
   summarizeArgs,
   summarizeResultSize,
 } from '../../../src/mcp/audit';
-
-// Resolved from this file rather than process.cwd(), which vitest does not
-// guarantee to be the repo root.
-const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), '../../..');
-const PLUGINS_DIR = join(REPO_ROOT, 'src/mcp/plugins');
-
-/** Tool names as actually registered in the plugin sources. */
-function registeredToolNames(
-  dir: string,
-  found = new Set<string>()
-): Set<string> {
-  for (const entry of readdirSync(dir)) {
-    const full = join(dir, entry);
-    if (statSync(full).isDirectory()) {
-      registeredToolNames(full, found);
-    } else if (entry.endsWith('.ts')) {
-      const source = readFileSync(full, 'utf8');
-      for (const match of source.matchAll(
-        /registerTool\(\s*['"]([a-z0-9-]+)['"]/g
-      )) {
-        found.add(match[1]);
-      }
-    }
-  }
-  return found;
-}
+import { agentErrorResult } from '../../../src/shared/agentSurface/agentSurfaceTypes';
 
 /** Minimal stand-in for McpServer — only registerTool matters here. */
 function makeServer() {
@@ -71,36 +37,6 @@ function makeAuditSink(overrides: { success?: boolean } = {}) {
     logEvent: vi.fn().mockResolvedValue({ success: overrides.success ?? true }),
   };
 }
-
-describe('MCP tool categories', () => {
-  it('classifies every tool the plugins register', () => {
-    const registered = [...registeredToolNames(PLUGINS_DIR)].sort();
-
-    // Guard the guard: if the registration shape changes, an empty set would
-    // make the assertion below pass while checking nothing.
-    expect(registered.length).toBeGreaterThanOrEqual(15);
-
-    const unclassified = registered.filter(
-      (name) => !MCP_TOOL_CATEGORIES.has(name)
-    );
-
-    expect(
-      unclassified,
-      unclassified.length === 0
-        ? ''
-        : `These MCP tools have no entry in MCP_TOOL_CATEGORIES, so their audit entries would be mislabelled: ${unclassified.join(', ')}`
-    ).toEqual([]);
-  });
-
-  it('has no entries for tools that no longer exist', () => {
-    const registered = registeredToolNames(PLUGINS_DIR);
-    const stale = [...MCP_TOOL_CATEGORIES.keys()].filter(
-      (name) => !registered.has(name)
-    );
-
-    expect(stale, `Stale category entries: ${stale.join(', ')}`).toEqual([]);
-  });
-});
 
 describe('summarizeArgs', () => {
   it('records key names and coarse types, never values', () => {
@@ -167,7 +103,7 @@ describe('installAuditLogging', () => {
 
     const meta = JSON.parse(metadata.metadata_json);
     expect(meta.tool).toBe('find-contacts');
-    expect(meta.category).toBe('read');
+    expect(meta.class).toBe('read');
     expect(meta.outcome).toBe('succeeded');
     expect(meta.arg_shape).toEqual({ query: 'string(3)' });
   });
@@ -196,17 +132,17 @@ describe('installAuditLogging', () => {
 
   it('records a failed invocation and rethrows', async () => {
     installAuditLogging(server as any, audit as any);
-    server.registerTool('delete-contact', {}, async () => {
+    server.registerTool('add-contact', {}, async () => {
       throw new Error('boom');
     });
 
     await expect(
-      server.handlers.get('delete-contact')!({ id: 'c-1' })
+      server.handlers.get('add-contact')!({ first_name: 'Ada' })
     ).rejects.toThrow('boom');
 
     const meta = JSON.parse(audit.logEvent.mock.calls[0][2].metadata_json);
     expect(meta.outcome).toBe('failed');
-    expect(meta.category).toBe('delete');
+    expect(meta.class).toBe('write');
     expect(meta.result_bytes).toBe(0);
   });
 
@@ -235,16 +171,81 @@ describe('installAuditLogging', () => {
     ).resolves.toEqual({ id: 'c-1' });
   });
 
-  it('audits a tool registered after installation without extra work', async () => {
-    // The property that keeps this from rotting: instrumentation wraps
-    // registerTool, so tool number eighteen is covered automatically.
+  it('takes the class from the catalog (propose-only)', async () => {
     installAuditLogging(server as any, audit as any);
-    server.registerTool('brand-new-tool', {}, async () => ({ ok: true }));
+    server.registerTool('propose-contact', {}, async () => ({ content: [] }));
 
-    await server.handlers.get('brand-new-tool')!({});
+    await server.handlers.get('propose-contact')!({ email: 'a@b.test' });
+
+    const meta = JSON.parse(audit.logEvent.mock.calls[0][2].metadata_json);
+    expect(meta.class).toBe('propose-only');
+    expect(audit.logEvent.mock.calls[0][1]).toContain('(propose-only)');
+  });
+
+  it('throws when a tool that is not in the catalog is registered', () => {
+    // No `?? 'read'` fallback: an uncatalogued tool must not reach a host
+    // with a guessed class (Story 69.3).
+    installAuditLogging(server as any, audit as any);
+
+    expect(() =>
+      server.registerTool('brand-new-tool', {}, async () => ({ ok: true }))
+    ).toThrow(/not in the catalog/);
+    expect(() =>
+      server.registerTool('delete-contact', {}, async () => ({ ok: true }))
+    ).toThrow(/not in the catalog/);
+  });
+
+  it('records the code of a typed refusal', async () => {
+    installAuditLogging(server as any, audit as any);
+    server.registerTool('add-note', {}, async () =>
+      agentErrorResult('TOOL_OFF', 'off')
+    );
+
+    await server.handlers.get('add-note')!({ contact_id: 'c-1' });
+
+    const [, description, metadata] = audit.logEvent.mock.calls[0];
+    const meta = JSON.parse(metadata.metadata_json);
+    expect(meta.error_code).toBe('TOOL_OFF');
+    // A refusal returned nothing to the agent: recorded like a throw (69.9).
+    expect(meta.outcome).toBe('failed');
+    expect(meta.result_bytes).toBe(0);
+    expect(description).toContain('failed (TOOL_OFF)');
+  });
+});
+
+describe('recordUnavailableToolCall', () => {
+  it('records the reason and the name shape, never the name', async () => {
+    const audit = makeAuditSink();
+
+    await recordUnavailableToolCall(audit as any, {
+      name: 'delete-contact',
+      args: { id: 'c-secret-id' },
+    });
 
     expect(audit.logEvent).toHaveBeenCalledTimes(1);
-    expect(audit.logEvent.mock.calls[0][1]).toContain('brand-new-tool');
+    const serialized = JSON.stringify(audit.logEvent.mock.calls[0]);
+    expect(serialized).not.toContain('delete-contact');
+    expect(serialized).not.toContain('c-secret-id');
+
+    const meta = JSON.parse(audit.logEvent.mock.calls[0][2].metadata_json);
+    expect(meta).toMatchObject({
+      tool_name_shape: 'string(14)',
+      outcome: 'refused',
+      reason: NOT_AVAILABLE_TO_HOSTS_REASON,
+      error_code: 'NOT_AVAILABLE_TO_HOSTS',
+      arg_shape: { id: 'string(11)' },
+    });
+    expect(NOT_AVAILABLE_TO_HOSTS_REASON).toBe('not available to hosts');
+  });
+
+  it('does not throw when the sink fails', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const audit = makeAuditSink();
+    audit.logEvent.mockRejectedValue(new Error('gone'));
+
+    await expect(
+      recordUnavailableToolCall(audit as any, { name: 'x', args: undefined })
+    ).resolves.toBeUndefined();
   });
 });
 

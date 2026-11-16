@@ -244,7 +244,8 @@ metrics carry a wider tolerance band than ±0.05 above.
 
 Runs ONLY on `schedule` (weekday 3am UTC) or `workflow_dispatch` — never on
 the PR path (AC4). Mirrors `nightly-tests.yml`'s setup: checkout, Node 22.x,
-`npm ci --prefer-offline --ignore-scripts` + `postinstall` + `rebuild:node`.
+`npm ci --prefer-offline --ignore-scripts` (the SQLite drivers ship Node-API
+prebuilds, so nothing is rebuilt).
 The Gemma model is restored from an `actions/cache` entry keyed on the model
 id/dtype and the downloader script's contents (AC5); on a cache miss — OR
 when a restored cache is present but incomplete (e.g. a prior run cancelled

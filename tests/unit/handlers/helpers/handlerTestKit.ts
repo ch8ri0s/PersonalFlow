@@ -16,6 +16,7 @@
  */
 import { expect, vi } from 'vitest';
 import type { IPCHandlerFactory } from '../../../../src/electron/handlers/ipcHandlerFactory';
+import { bindServiceRequirement } from '../../../../src/electron/handlers/serviceRequirement';
 
 // Handler config objects are intentionally loose here: each handler file has its
 // own schema/rateLimit shape and tests never depend on the static type.
@@ -36,14 +37,20 @@ export interface MockFactoryKit {
  * Build the standard mock `IPCHandlerFactory` used across handler unit tests.
  * `factory.register` records each config into the returned `registeredHandlers`
  * map keyed by channel, so behavior tests can pull a handler back out via
- * `registeredHandlers.get('channel').handler(payload)`.
+ * `registeredHandlers.get('channel').handler(payload)`. The stored handler has
+ * the config's `requires` guard applied (see `bindServiceRequirement`).
  */
 export function makeMockFactory(): MockFactoryKit {
   const registeredHandlers = new Map<string, RegisteredHandlerConfig>();
 
   const factory = {
     register: vi.fn((config: RegisteredHandlerConfig) => {
-      registeredHandlers.set(config.channel, config);
+      // Bind the config's `requires` guard exactly as the real factory does,
+      // so `.handler(params)` sees the same SERVICE_UNAVAILABLE short-circuit.
+      registeredHandlers.set(config.channel, {
+        ...config,
+        handler: bindServiceRequirement(config as any),
+      });
     }),
     handle: vi.fn(),
     unregister: vi.fn(),

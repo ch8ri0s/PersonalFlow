@@ -19,6 +19,7 @@ import { ContactRelationService } from '../../services/kg/workflows/ContactRelat
 import { DuplicateReviewService } from '../../services/kg/workflows/DuplicateReviewService';
 import { DeduplicationService } from '../../services/kg/workflows/deduplication/DeduplicationService';
 import { TransactionManager } from '../../services/kg/TransactionManager';
+import type { GraphChangePort } from '../../services/kg/graphChange/GraphChangePort';
 import { ValidationService } from '../../services/kg/ValidationService';
 import { DuplicateGroupRepository } from '../../repositories/DuplicateGroupRepository';
 import { AggregationRuleRepository } from '../../repositories/AggregationRuleRepository';
@@ -48,6 +49,7 @@ export async function initializeWorkflowServices(
     transactionManager: TransactionManager;
     validationService: ValidationService;
     opikService: OpikService;
+    graphChangePort?: GraphChangePort;
   }
 ): Promise<{
   kgWorkflowService: AIWorkflowService;
@@ -120,6 +122,7 @@ export async function initializeWorkflowServices(
     snapshotRepo,
     fieldProvenanceRepo,
     deduplicationService,
+    graphChangePort: dependencies.graphChangePort,
   });
   await kgEntityMergeService.initialize();
   logger.info('EntityMergeService initialized');

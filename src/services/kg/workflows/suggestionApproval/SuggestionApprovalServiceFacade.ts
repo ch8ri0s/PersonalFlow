@@ -46,7 +46,9 @@ export class SuggestionApprovalServiceFacade extends BaseService {
     dependencies: SuggestionApprovalDependencies
   ) {
     super('SuggestionApprovalService', db as any);
-    const suggestionRepo = new AISuggestionRepository(db);
+    const suggestionRepo = new AISuggestionRepository(db, {
+      graphChangePort: dependencies.graphChangePort,
+    });
 
     this.blocklist = new SuggestionBlocklistService(db);
     this.query = new SuggestionQueryService(suggestionRepo);

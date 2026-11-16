@@ -26,6 +26,7 @@
 
 import { test, expect } from './fixtures/electron-app.fixture';
 import { GraphModePage } from './pages/GraphModePage';
+import { SidebarPage } from './pages/SidebarPage';
 import type { Page } from '@playwright/test';
 
 // ── Seed helpers (real IPC only, per the e2e seeding contract) ────────────────
@@ -191,6 +192,11 @@ test.describe('Graph view interactions @regression @graph', () => {
     seed = await seedGraphData(mainWindow);
     graph = new GraphModePage(mainWindow);
     await graph.enter();
+  });
+
+  test.afterEach(async ({ mainWindow }) => {
+    // No-op on the rail; undoes the stats test's pin.
+    await new SidebarPage(mainWindow).unpin();
   });
 
   test('work view: full load renders the employee and companies with correct current/former edges (Story 61.1)', async () => {
@@ -511,7 +517,9 @@ test.describe('Graph view interactions @regression @graph', () => {
     await graph.waitForSeedEdges(seed.contact);
     await graph.waitForStableLayout();
 
-    await graph.clickNodeById(seed.contact);
+    // Await the detail overlay the click opens: it mounts after the chip and
+    // would otherwise land over the mode toggle mid-switch (see helper).
+    await graph.clickNodeAndAwaitDetail(seed.contact);
     await expect(graph.focusChip).toContainText('Nora Vale', {
       timeout: 10_000,
     });
@@ -543,7 +551,7 @@ test.describe('Graph view interactions @regression @graph', () => {
     await graph.waitForSeedEdges(seed.currentCo);
     await graph.waitForStableLayout();
 
-    await graph.clickNodeById(seed.currentCo);
+    await graph.clickNodeAndAwaitDetail(seed.currentCo);
     await expect(graph.focusChip).toContainText('Nexus Current AG', {
       timeout: 10_000,
     });
@@ -573,14 +581,16 @@ test.describe('Graph view interactions @regression @graph', () => {
 
     // Baseline: the former employer is on screen before we isolate.
     await expect.poll(() => graph.isNodeRendered(seed.formerCo)).toBe(true);
-    const edgeStat = mainWindow.locator(
-      '[data-testid="graph-sidebar-stat-links"]'
-    );
+    // The stats tiles show only while labels do (Story 87.10); 1200px opens
+    // on the rail (Story 87.7), so pin first (the afterEach unpins: the app
+    // and its stored sidebar mode are shared across tests).
+    const sidebar = new SidebarPage(mainWindow);
+    await sidebar.pin();
+    const edgeStat = mainWindow.getByTestId('graph-sidebar-stat-links-value');
     await expect(edgeStat).toBeVisible();
-    // First child div holds the bold number; the container also renders the
-    // uppercase "links" label, so innerText on it is not numeric.
+    // The tile's numeral alone (its "Links" label is a sibling).
     const readEdgeStat = async () =>
-      Number((await edgeStat.locator('div').first().innerText()).trim());
+      Number((await edgeStat.innerText()).trim());
     const baselineEdges = await readEdgeStat();
     expect(baselineEdges).toBeGreaterThan(1);
 
@@ -653,6 +663,12 @@ test.describe('Graph view interactions @regression @graph', () => {
     await expect(graph.focusChip).toBeVisible({ timeout: 10_000 });
     await expect.poll(() => graph.isolateStateOf(seed.currentCo)).toBe('in');
 
+    // Closing the palette returns focus to the view-mode radio clicked above.
+    // With labels showing (pinned or hover-expanded) that focus opens the
+    // radio's description tooltip, which takes the next Escape first (Story
+    // 87.8). Keep the rail collapsed so nothing but the palette is in front.
+    await new SidebarPage(mainWindow).unpin();
+
     // Open the palette with its real shortcut (useShellShortcuts).
     const modifier = process.platform === 'darwin' ? 'Meta' : 'Control';
     await mainWindow.keyboard.press(`${modifier}+k`);
@@ -684,19 +700,15 @@ test.describe('Graph view interactions @regression @graph', () => {
 
     // Isolate the current employer — the former employer is not adjacent and
     // drops out of the painted set.
-    await graph.clickNodeById(seed.currentCo);
+    await graph.clickNodeAndAwaitDetail(seed.currentCo);
     await expect(graph.isolateHint).toBeVisible({ timeout: 10_000 });
     await expect.poll(() => graph.isolateStateOf(seed.formerCo)).toBe('out');
     await expect.poll(() => graph.isNodeRendered(seed.formerCo)).toBe(false);
 
     // The node click also opened the detail overlay, which sits over the
-    // graph controls (top-right, higher z) at CI window sizes and would
-    // intercept the Reset click. Close it via its X button — unlike Escape,
-    // that preserves the isolate/focus state this test is about. Wait for it
-    // first: the overlay mounts once its entity loads, and the helper skips
-    // silently when it is not visible yet — the overlay then appears late and
-    // its X covers Reset.
-    await expect(graph.nodeDetailOverlay).toBeVisible({ timeout: 10_000 });
+    // graph controls (top-right, higher z) and would intercept the Reset
+    // click. Close it via its X button — unlike Escape, that preserves the
+    // isolate/focus state this test is about.
     await graph.closeNodeDetailOverlay();
     await expect(graph.isolateHint).toBeVisible();
 

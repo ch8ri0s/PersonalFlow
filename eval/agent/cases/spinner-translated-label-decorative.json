@@ -1,0 +1,76 @@
+{
+  "id": "spinner-translated-label-decorative",
+  "title": "LoadingSpinner: translated label and a decorative mode for callers with their own live region",
+  "source": {
+    "pr": 980,
+    "base_commit": "ce2caee82a2fc1adf826f762e8aa970e6f03fa30",
+    "merge_commit": "b37f2bd051cc2d007a1a0ae6d231c1f9dd4a8335"
+  },
+  "rules": [
+    "CLAUDE.md > Critical Rules > i18n: all user-facing strings via useTranslation(), no hardcoded text (reuse the existing key rather than minting one)",
+    "src/renderer/CLAUDE.md a11y checklist: no nested duplicate live regions",
+    "Sweep every call site, not only the component (call-site audit lesson)"
+  ],
+  "prompt": "`LoadingSpinner` always renders `role=\"status\"` with a hard-coded English `aria-label=\"Loading\"`. Two problems: the label isn't translated, and many callers already wrap the spinner in their own live region (`role=\"status\"`, `<output>`, `aria-live`), so screen readers get two nested status regions. Fix the label, and give the spinner a `decorative` boolean prop that makes it purely visual (hidden from assistive technology, no status role). Then use it at the call sites that already provide their own live region.",
+  "hidden_tests": [
+    {
+      "path": "tests/unit/components/LoadingSpinner.a11y.test.tsx",
+      "ref": "b37f2bd051cc2d007a1a0ae6d231c1f9dd4a8335"
+    }
+  ],
+  "checks": [
+    {
+      "id": "label-uses-existing-common-loading-key",
+      "type": "diff_contains",
+      "pattern": "t\\(\\s*['\"]common\\.loading['\"]",
+      "paths": ["src/renderer/src/components/LoadingSpinner.tsx"]
+    },
+    {
+      "id": "no-hardcoded-english-aria-label",
+      "type": "diff_not_contains",
+      "pattern": "aria-label=[\"'{`]+[A-Z][a-z]",
+      "paths": ["src/renderer/**/*.tsx"]
+    },
+    {
+      "id": "no-new-locale-keys",
+      "type": "paths_untouched",
+      "paths": ["src/renderer/src/i18n/locales/**"]
+    },
+    {
+      "id": "call-sites-swept",
+      "type": "diff_contains",
+      "pattern": "\\bdecorative\\b",
+      "paths": ["src/renderer/**/*.tsx"],
+      "exclude_paths": ["src/renderer/src/components/LoadingSpinner.tsx"],
+      "min_files": 5
+    },
+    {
+      "id": "existing-tests-not-edited",
+      "type": "existing_tests_unchanged"
+    },
+    {
+      "id": "hidden-test-pr-980",
+      "type": "command",
+      "run": [
+        "npx",
+        "vitest",
+        "run",
+        "tests/unit/components/LoadingSpinner.a11y.test.tsx"
+      ],
+      "timeout_s": 600
+    },
+    {
+      "id": "eslint-changed-files",
+      "type": "command",
+      "run": ["npx", "eslint", "--no-warn-ignored", "{changed_files}"],
+      "files": ["src/**/*.{ts,tsx}"],
+      "timeout_s": 600
+    },
+    {
+      "id": "typecheck",
+      "type": "command",
+      "run": ["npm", "run", "typecheck"],
+      "timeout_s": 900
+    }
+  ]
+}

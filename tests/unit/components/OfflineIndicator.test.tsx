@@ -69,5 +69,23 @@ describe('OfflineIndicator', () => {
     render(<OfflineIndicator />);
 
     expect(screen.getByText('indicator')).toBeInTheDocument();
+    expect(screen.getByText('indicator')).not.toHaveClass('sr-only');
+  });
+
+  it('compact: shows the icon only, keeping the text for assistive tech', () => {
+    mockIsOnline = false;
+    render(<OfflineIndicator compact />);
+
+    expect(screen.getByTestId('wifi-off-icon')).toBeInTheDocument();
+    expect(screen.getByText('indicator')).toHaveClass('sr-only');
+    expect(screen.getByTestId('offline-indicator')).toHaveAttribute(
+      'role',
+      'status'
+    );
+  });
+
+  it('compact: renders nothing when online', () => {
+    const { container } = render(<OfflineIndicator compact />);
+    expect(container.innerHTML).toBe('');
   });
 });

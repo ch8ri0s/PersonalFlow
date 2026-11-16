@@ -16,7 +16,6 @@ import type {
   SyncResult,
   ContactData,
   InteractionData,
-  RateLimitInfo,
 } from '../../../services/kg/integrations/connectors/types';
 import type { ServiceResult } from '../../../utils/ServiceResultBuilder';
 import type { AppleContactsSyncService } from '../services/AppleContactsSyncService';
@@ -324,22 +323,6 @@ export class AppleContactsConnector extends BaseDataConnector {
    */
   async disconnect(_integrationId: string): Promise<ServiceResult<void>> {
     return this.appleSyncService.disconnect();
-  }
-
-  /**
-   * Get rate limit info (no rate limits for local system access)
-   */
-  async getRateLimitInfo(
-    _integrationId: string
-  ): Promise<ServiceResult<RateLimitInfo>> {
-    return {
-      success: true,
-      data: {
-        remaining: Infinity,
-        limit: Infinity,
-        resetAt: new Date(Date.now() + 3600000), // 1 hour from now
-      },
-    };
   }
 
   /**

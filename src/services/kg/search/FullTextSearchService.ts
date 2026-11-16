@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: EUPL-1.2
+import { visibleEntityTypeSql } from '../../../types/kg/hiddenKinds';
 import { BaseService } from '../../BaseService';
 import type { ServiceResult } from '../../../utils/ServiceResultBuilder';
 import type { IDatabaseAccess } from '../../../types/IDatabaseAccess';
 import type { Entity, EntityType } from '../EntityService.types';
 import { logger } from '../../../utils/logger';
 import { safeExecute } from '../../../utils/modernErrorHandling';
+import { RowTransformers } from './helpers/RowTransformers';
 
 export interface SearchResult<T = Entity> {
   entity: T;
@@ -114,6 +116,7 @@ export class FullTextSearchService extends BaseService {
       SELECT * FROM entities
       WHERE is_current = 1
         AND (name LIKE ? COLLATE NOCASE OR properties LIKE ? COLLATE NOCASE)
+        AND ${visibleEntityTypeSql()}
     `;
 
     const params: any[] = [pattern, pattern];
@@ -130,7 +133,7 @@ export class FullTextSearchService extends BaseService {
     const rows = stmt.all(...params) as any[];
 
     return rows.map((row) => ({
-      entity: this.rowToEntity(row),
+      entity: RowTransformers.rowToEntity(row),
       score: 0,
     }));
   }
@@ -171,6 +174,7 @@ export class FullTextSearchService extends BaseService {
           JOIN entities e ON e.id = f.id
           WHERE entities_fts MATCH ?
             AND e.is_current = 1
+            AND ${visibleEntityTypeSql('e.type')}
         `;
 
           const params: any[] = [ftsQuery];
@@ -190,7 +194,7 @@ export class FullTextSearchService extends BaseService {
           const rows = stmt.all(...params) as any[];
 
           return rows.map((row) => ({
-            entity: this.rowToEntity(row),
+            entity: RowTransformers.rowToEntity(row),
             score: row.rank,
           }));
         } catch (ftsError) {
@@ -332,25 +336,5 @@ export class FullTextSearchService extends BaseService {
         error as Record<string, any>
       );
     }
-  }
-
-  private rowToEntity(row: any): Entity {
-    return {
-      id: row.id,
-      type: row.type,
-      name: row.name,
-      properties: JSON.parse(row.properties || '{}'),
-      embedding: row.embedding,
-      confidence: row.confidence,
-      source: row.source,
-      valid_from: row.valid_from,
-      valid_to: row.valid_to,
-      is_current: row.is_current,
-      created_at: row.created_at,
-      updated_at: row.updated_at,
-      deleted_at: row.deleted_at || null,
-      created_by: row.created_by,
-      updated_by: row.updated_by,
-    };
   }
 }

@@ -19,21 +19,19 @@ export function registerNavigationHandlers(
   factory: IPCHandlerFactory,
   services: NavigationHandlerServices
 ): void {
+  const requiresNavigationTrackingService = {
+    service: () => services.navigationTrackingService,
+    error: 'Navigation tracking service not available',
+  };
+
   // Track Visit
   factory.register({
     channel: 'navigation:trackVisit',
     schema: schemas.navigation.trackVisit,
     rateLimit: { maxRequests: 500, windowMs: 60000 },
-    handler: async (params) => {
+    requires: requiresNavigationTrackingService,
+    handler: async (params, _event, _context, navigationService) => {
       logger.debug('Tracking navigation visit', params);
-      const navigationService = services.navigationTrackingService;
-      if (!navigationService) {
-        return {
-          success: false,
-          error: 'Navigation tracking service not available',
-          code: 'SERVICE_UNAVAILABLE' as const,
-        };
-      }
       return await navigationService.trackVisit(
         params.entity_id,
         params.entity_type,
@@ -47,16 +45,9 @@ export function registerNavigationHandlers(
     channel: 'navigation:getRecent',
     schema: schemas.navigation.getRecent,
     rateLimit: { maxRequests: 500, windowMs: 60000 },
-    handler: async (params) => {
+    requires: requiresNavigationTrackingService,
+    handler: async (params, _event, _context, navigationService) => {
       logger.debug('Getting recent navigation entries', params);
-      const navigationService = services.navigationTrackingService;
-      if (!navigationService) {
-        return {
-          success: false,
-          error: 'Navigation tracking service not available',
-          code: 'SERVICE_UNAVAILABLE' as const,
-        };
-      }
       return await navigationService.getRecent(
         params?.limit,
         params?.entity_type
@@ -69,16 +60,9 @@ export function registerNavigationHandlers(
     channel: 'navigation:getFrequent',
     schema: schemas.navigation.getFrequent,
     rateLimit: { maxRequests: 500, windowMs: 60000 },
-    handler: async (params) => {
+    requires: requiresNavigationTrackingService,
+    handler: async (params, _event, _context, navigationService) => {
       logger.debug('Getting frequent navigation entries', params);
-      const navigationService = services.navigationTrackingService;
-      if (!navigationService) {
-        return {
-          success: false,
-          error: 'Navigation tracking service not available',
-          code: 'SERVICE_UNAVAILABLE' as const,
-        };
-      }
       return await navigationService.getFrequent(
         params?.limit,
         params?.entity_type
@@ -91,16 +75,9 @@ export function registerNavigationHandlers(
     channel: 'navigation:clearHistory',
     schema: schemas.navigation.clearHistory,
     rateLimit: { maxRequests: 10, windowMs: 60000 },
-    handler: async () => {
+    requires: requiresNavigationTrackingService,
+    handler: async (_params, _event, _context, navigationService) => {
       logger.info('Clearing navigation history');
-      const navigationService = services.navigationTrackingService;
-      if (!navigationService) {
-        return {
-          success: false,
-          error: 'Navigation tracking service not available',
-          code: 'SERVICE_UNAVAILABLE' as const,
-        };
-      }
       return await navigationService.clearHistory();
     },
   });
@@ -110,16 +87,9 @@ export function registerNavigationHandlers(
     channel: 'navigation:removeEntry',
     schema: schemas.navigation.removeEntry,
     rateLimit: { maxRequests: 100, windowMs: 60000 },
-    handler: async (params) => {
+    requires: requiresNavigationTrackingService,
+    handler: async (params, _event, _context, navigationService) => {
       logger.debug('Removing navigation entry', params);
-      const navigationService = services.navigationTrackingService;
-      if (!navigationService) {
-        return {
-          success: false,
-          error: 'Navigation tracking service not available',
-          code: 'SERVICE_UNAVAILABLE' as const,
-        };
-      }
       return await navigationService.removeEntry(params.entity_id);
     },
   });

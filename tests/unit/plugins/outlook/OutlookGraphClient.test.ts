@@ -22,8 +22,12 @@ import {
   GraphThrottledError,
   MAX_RETRY_AFTER_MS,
   OUTLOOK_DEFAULT_FOLDER_PROBE_PATH,
+  GRAPH_PHOTO_TOO_LARGE_CODE,
+  MAX_PHOTO_BYTES,
   OutlookGraphClient,
+  childFoldersPath,
   contactFolderPath,
+  contactPhotoPath,
   parseRetryAfterMs,
   toGraphUrl,
 } from '../../../../src/plugins/outlook/services/graph/OutlookGraphClient';
@@ -550,5 +554,144 @@ describe('concurrency and timeouts', () => {
     expect(error).toBeInstanceOf(GraphRequestError);
     expect(error.status).toBe(0);
     expect(fetchImpl).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('getPhoto (Story 54.3)', () => {
+  function binary(
+    status: number,
+    bytes: Uint8Array,
+    headers: Record<string, string> = {}
+  ): Response {
+    return new Response(bytes, {
+      status,
+      headers: { 'content-type': 'image/jpeg', ...headers },
+    });
+  }
+
+  it('GETs /me/contacts/{id}/photo/$value as binary with immutable ids and the bearer token', async () => {
+    const bytes = new Uint8Array([1, 2, 3]);
+    const fetchImpl = vi.fn(async () => binary(200, bytes));
+    const { client } = makeClient(fetchImpl);
+
+    expect(Array.from((await client.getPhoto('c/1'))!)).toEqual([1, 2, 3]);
+    const [url, init] = fetchImpl.mock.calls[0] as unknown as [
+      string,
+      RequestInit,
+    ];
+    expect(url).toBe(`${GRAPH_BASE_URL}/me/contacts/c%2F1/photo/$value`);
+    expect(url).toBe(`${GRAPH_BASE_URL}${contactPhotoPath('c/1')}`);
+    expect(init.headers).toMatchObject({
+      Authorization: 'Bearer token-1',
+      Accept: 'image/*',
+      Prefer: GRAPH_IMMUTABLE_ID_PREFER,
+    });
+    expect(init.signal).toBeInstanceOf(AbortSignal);
+  });
+
+  it('answers null ONLY on a 404 (no photo); other failures throw', async () => {
+    const missing = makeClient(
+      vi.fn(async () => json(404, { error: { code: 'ErrorItemNotFound' } }))
+    );
+    expect(await missing.client.getPhoto('c1')).toBeNull();
+
+    const denied = makeClient(
+      vi.fn(async () => json(403, { error: { code: 'ErrorAccessDenied' } }))
+    );
+    await expect(denied.client.getPhoto('c1')).rejects.toBeInstanceOf(
+      GraphRequestError
+    );
+  });
+
+  it('honours Retry-After on a 429 like every Graph request', async () => {
+    const fetchImpl = vi
+      .fn()
+      .mockResolvedValueOnce(json(429, {}, { 'Retry-After': '3' }))
+      .mockResolvedValueOnce(binary(200, new Uint8Array([9])));
+    const { client, sleep } = makeClient(fetchImpl);
+
+    expect(Array.from((await client.getPhoto('c1'))!)).toEqual([9]);
+    expect(sleep).toHaveBeenCalledWith(3000);
+  });
+
+  it('a Retry-After over 5 minutes fails as GraphThrottledError', async () => {
+    const { client } = makeClient(
+      vi.fn(async () => json(429, {}, { 'Retry-After': '600' }))
+    );
+    await expect(client.getPhoto('c1')).rejects.toBeInstanceOf(
+      GraphThrottledError
+    );
+  });
+
+  it('rejects a photo over 4 MB — by its Content-Length, before reading the body', async () => {
+    const { client } = makeClient(
+      vi.fn(async () =>
+        binary(200, new Uint8Array([1]), {
+          'Content-Length': String(MAX_PHOTO_BYTES + 1),
+        })
+      )
+    );
+    await expect(client.getPhoto('c1')).rejects.toMatchObject({
+      code: GRAPH_PHOTO_TOO_LARGE_CODE,
+    });
+  });
+
+  it('rejects a photo body over 4 MB even without a Content-Length', async () => {
+    const big = new Uint8Array(MAX_PHOTO_BYTES + 1);
+    const { client } = makeClient(vi.fn(async () => binary(200, big)));
+    await expect(client.getPhoto('c1')).rejects.toMatchObject({
+      code: GRAPH_PHOTO_TOO_LARGE_CODE,
+    });
+  });
+
+  it('a photo body that cannot be read is retried', async () => {
+    const broken = {
+      ok: true,
+      status: 200,
+      headers: new Headers(),
+      arrayBuffer: () => Promise.reject(new Error('reset')),
+    } as unknown as Response;
+    const fetchImpl = vi
+      .fn()
+      .mockResolvedValueOnce(broken)
+      .mockResolvedValueOnce(binary(200, new Uint8Array([7])));
+    const { client } = makeClient(fetchImpl);
+
+    expect(Array.from((await client.getPhoto('c1'))!)).toEqual([7]);
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('listChildFolders (Story 54.3)', () => {
+  it('pages through /me/contactFolders/{id}/childFolders and drops entries without an id', async () => {
+    const fetchImpl = vi.fn(async (url: string) =>
+      url.includes('childFolders')
+        ? json(200, {
+            value: [{ id: 'S1', parentFolderId: 'F1' }, { id: '' }, null],
+            '@odata.nextLink': `${GRAPH_BASE_URL}/page2`,
+          })
+        : json(200, { value: [{ id: 'S2', parentFolderId: 'F1' }] })
+    );
+    const { client } = makeClient(fetchImpl);
+
+    expect(await client.listChildFolders('F1')).toEqual([
+      { id: 'S1', parentFolderId: 'F1' },
+      { id: 'S2', parentFolderId: 'F1' },
+    ]);
+    expect((fetchImpl.mock.calls[0] as unknown as [string])[0]).toBe(
+      `${GRAPH_BASE_URL}${childFoldersPath('F1')}`
+    );
+    expect(childFoldersPath('F/1')).toBe(
+      '/me/contactFolders/F%2F1/childFolders?$select=id,parentFolderId'
+    );
+  });
+
+  it('a 404 surfaces as a GraphRequestError (the folder is gone)', async () => {
+    const { client } = makeClient(
+      vi.fn(async () => json(404, { error: { code: 'ErrorItemNotFound' } }))
+    );
+    await expect(client.listChildFolders('F1')).rejects.toMatchObject({
+      status: 404,
+    });
   });
 });

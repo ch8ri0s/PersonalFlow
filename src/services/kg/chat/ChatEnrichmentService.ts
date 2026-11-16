@@ -424,8 +424,8 @@ export class ChatEnrichmentService {
   ): Promise<
     ServiceResult<void> & {
       drift?: EnrichmentDriftDetail[];
-      /** Newly-created relation targets (e.g. Company entities) — lets
-       * the IPC handler broadcast kg:change for them. */
+      /** Newly-created relation targets (e.g. Company entities); the entity
+       * facade announces them itself (AD-28). */
       created_entities?: Array<{ entity_id: string; name: string }>;
     }
   > {
@@ -503,8 +503,8 @@ export class ChatEnrichmentService {
       // Falls back to targetEntityId when ownership wasn't enforced,
       // matching the pre-review clear contract.
       clearStagedEnrichment(enrichmentId, ownerKey ?? targetEntityId);
-      // Epic 38 close-out: surface newly-created relation targets
-      // (companies) so the handler can broadcast kg:change for them.
+      // Surface newly-created relation targets (companies) to the caller;
+      // the entity facade already announced them (AD-28).
       return {
         success: true,
         created_entities: relResult.newlyCreated,

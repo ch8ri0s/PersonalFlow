@@ -18,6 +18,7 @@ import {
   performEncryptionMigration,
 } from './helpers/encryption-helpers';
 import { loadVectorExtension } from './helpers/vector-extension-loader';
+import { ensureVecEntitiesTable } from './helpers/vec-entities-table';
 import {
   applyStandardPragmas,
   openDatabaseConnection,
@@ -114,6 +115,13 @@ export class MainDatabaseService implements IDatabaseAccess {
           'Skipping migrations — another process holds the writer lock (AD-2)'
         );
       }
+
+      // After migrations: repair vec_entities if a vec migration was recorded
+      // while the extension was absent (capability-gated skips are permanent).
+      ensureVecEntitiesTable(this._db!, {
+        vector_extension_loaded: this.vectorSearchEnabled,
+        writable: this.writerLockHeld && !this.readOnly,
+      });
     } catch (error) {
       logger.error('Failed to initialize database', error as Error);
       // MCP took the lock before opening; don't leave it held by a process

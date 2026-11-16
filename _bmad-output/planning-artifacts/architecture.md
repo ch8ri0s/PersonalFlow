@@ -242,6 +242,7 @@ flowchart TB
     - Keyed by `(host_id, session_id)` and checked before the gate.
     - Defaults: 60 read and 20 write calls per minute per host.
     - Per-session ceilings on distinct entities returned, bytes, and traversals (security spec §2.2), failing closed.
+    - Erratum (Olivier, 2026-10-27): one per-minute budget per host, shared by all of that host's sessions; the per-session ceilings are also carried per host, so a reconnect neither resets nor multiplies them.
     - Refused-call audit is coalesced.
   - **Services.** Tools receive only `AgentSurfaceServices`, built by one builder from the `ElectronAdapter` registry; that builder is the approved construction site and replaces `McpAdapter.bootstrap()`.
     - **Adds:** suggestion workflow, `ContactSuggestionPipeline`, `JobChangeHintService`, contact interactions, the suggestion blocklist, and the Agent Sensor service.
@@ -254,6 +255,7 @@ flowchart TB
     - Tools return a typed envelope that declares every returned entity ref.
     - The filter applies Redaction Rules (default: email, phone, notes, and observations), Summaries Only, and strips other hosts' provenance.
     - Free text authored by agents or taken from external content is returned as `{ text, origin, authored_by }`, marked as data and never as instructions.
+    - Erratum (Olivier, 2026-10-27): `authored_by` names the reading host only for its own text; text authored by another host carries a generic value ("another assistant"), consistent with stripping other hosts' provenance.
     - Field redaction never happens inside services.
   - **Enforcement.** An architecture test pins the projection and forbids imports from `src/mcp/**` and the dispatcher into repositories or `src/database/**`.
 
@@ -270,7 +272,7 @@ flowchart TB
 - **Rule:**
   - **Write classes.**
     - `read`.
-    - `write`: `add-contact`, `update-contact`, `add-note`, `link-contacts`, `add-interaction`, `end-relation`. Erratum (Olivier, 2026-10-05): the registered names are the shipped `record-interaction` and `remove-relation` with its end branch only, kept for host-catalog stability; `add-interaction` and `end-relation` name the same tools. These are routed through proposals (kinds `new_contact`, `update_contact`, `add_observation`, `new_relation`, …), not retired, so existing host catalogs stay stable. Mode is `off` / `propose` / `direct`, default `propose`, with `direct` starting off. `direct` means the proposal is auto-approved; there is no other agent write path. Clearing a non-empty field or shrinking a list is always `propose`, whatever the grant.
+    - `write`: `add-contact`, `update-contact`, `add-note`, `link-contacts`, `add-interaction`, `end-relation`. Erratum (Olivier, 2026-10-05): the registered names are the shipped `record-interaction` and `remove-relation` with its end branch only, kept for host-catalog stability; `add-interaction` and `end-relation` name the same tools. These are routed through proposals (kinds `new_contact`, `update_contact`, `add_observation`, `new_relation`, …), not retired, so existing host catalogs stay stable. Mode is `off` / `propose` / `direct`, default `propose`, with `direct` starting off. `direct` means the proposal is auto-approved; there is no other agent write path. Clearing a non-empty field or shrinking a list is always `propose`, whatever the grant. `direct` can be granted only to additive kinds on an existing contact inside `AgentReadScope`: `add-note` (`add_observation`) and `record-interaction`. `add-contact`, `update-contact`, `link-contacts` and the end branch of `remove-relation` stay `propose` under any grant (Olivier, 2026-10-27, `reviews/sprint-change-proposal-2026-10-27-mcp-first.md` D2).
     - `propose-only`: `propose-contact`, `propose-batch` (≤500), `emit-envelope`.
     - `merge`: `propose-merge` only. It has its own per-host grant line (off or propose, default off), separate from the write grant. No grant makes merge direct.
     - `dismiss-proposal`: dismisses by id and reports the Inbox count. Accepting a proposal happens only in the Review Console (FR-30 narrowed, 2026-10-03).
@@ -330,7 +332,7 @@ flowchart TB
     - `tools/list` lists the profile's full catalog whatever the grant, because hosts ignore `notifications/tools/list_changed`. A tool that is off is refused with `TOOL_OFF` ("enable in PersonalFLOW"). Tool registration is a pure, complete enumeration: registration reads neither services nor the gate.
   - **Unknown hosts.** An unknown `host_id` gets a disabled pending grant and a notice. Its calls are refused with `HOST_NOT_ENABLED` until the user enables it.
   - **Notices.** The first call of every session raises a native notice naming the host (FR-15).
-  - **Agent Activity.** Calls are logged through `AuditLogService` with `{ host_id, session_id, tool, outcome, reason, entity_ids_returned, params_hash }` and never raw params.
+  - **Agent Activity.** Calls are logged through `AuditLogService` with `{ at, host_id, session_id, profile, tool, outcome, reason, entity_ids_returned, params_hash }` and never raw params. Erratum (Olivier, 2026-10-27): `at` (timestamp) and the session's declared `profile` (full/slim, AD-27) added.
   - **Replaces the security spec's per-call prompt.** Static Redaction Rules and the Sensitive flag replace the per-call sensitive-field escalation prompt (security spec §2.3 / §7.4) in v1.
   - **Upgrade.** An install with `mcp_enabled` on migrates to one grant, "Unnamed host (before upgrade)", bound to `legacy-unnamed`: read on, write mapped to `propose`, delete dropped [ASSUMPTION: deviates from FR-11's literal wording]. The `mcp_allow_*` settings retire.
 
@@ -478,12 +480,12 @@ Seed distilled 2026-09-02 from `package.json`. The manifest wins if this table d
 | Name                            | Version        |
 | ------------------------------- | -------------- |
 | Electron                        | ^42.0.0        |
-| Node engines                    | >=22.13.0      |
+| Node engines                    | >=22.14.0      |
 | TypeScript                      | ^6.0.2         |
 | React                           | ^19.1.0        |
 | electron-vite                   | ^5.0.0         |
 | Vite                            | ^7.1.7         |
-| better-sqlite3-multiple-ciphers | ^12.11.1       |
+| better-sqlite3-multiple-ciphers | ^13.0.3        |
 | sqlite-vec                      | ^0.1.7-alpha.2 |
 | electron-updater                | ^6.6.2         |
 | Zod                             | ^4.3.6         |

@@ -12,6 +12,7 @@ import { ErrorMessage } from '../components/ErrorMessage';
 import { RecentEntitiesList } from '../components/Recent/RecentEntitiesList';
 import { PageHeader } from '../components/molecules/PageHeader';
 import StatCard from '../components/molecules/StatCard';
+import { DueTasksCard } from '../components/tasks/DueTasksCard';
 
 interface DashboardMetrics {
   totalContacts: number;
@@ -113,6 +114,10 @@ export const Dashboard: React.FC = () => {
           onClick={() => navigate('/recheck-queue?tab=what-to-fix')}
           data-testid="stat-profile-gaps"
         />
+      </div>
+
+      <div className="mb-8">
+        <DueTasksCard />
       </div>
 
       <div className="grid grid-cols-1 gap-6">

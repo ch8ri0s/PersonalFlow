@@ -9,9 +9,12 @@ vi.mock('@modelcontextprotocol/sdk/server/mcp.js', () => ({
   McpServer: vi.fn(),
 }));
 
-import { registerFindDuplicates } from '../../../../../../src/mcp/plugins/maintenance/tools/findDuplicates';
+import { catalogRegistrar } from '../../contacts/mcpToolTestHelpers';
 import type { ServiceContainer } from '../../../../../../src/mcp/types';
 import type { DuplicateSuggestion } from '../../../../../../src/types/duplicate';
+
+/** Registers this one tool through the real catalog path (Story 69.3). */
+const registerFindDuplicates = catalogRegistrar('find-duplicates');
 
 // The tool used to call `scanForDuplicates` / `findDuplicatesForEntity`,
 // which do not exist, and this test mocked exactly those — so every real call

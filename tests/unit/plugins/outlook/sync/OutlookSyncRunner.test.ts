@@ -75,7 +75,21 @@ function setup(
   const contactSync =
     options.contactSync === 'none'
       ? null
-      : (options.contactSync ?? { runSync, lastCompletedAt });
+      : (options.contactSync ?? {
+          runSync,
+          lastCompletedAt,
+          liveRecordCount: vi.fn(() => 0),
+          listPhotoPending: vi.fn(() => []),
+          setPhoto: vi.fn(() => false),
+          notifyPhotosStored: vi.fn(),
+          getHealth: vi.fn(() => ({
+            last_completed_at: null,
+            cursor: null,
+            open_conflicts: 0,
+            quarantined: 0,
+            photos_pending: 0,
+          })),
+        });
   const runner = new OutlookSyncRunner({
     oauth,
     entityService: entityService as never,
@@ -397,6 +411,7 @@ describe('account binding (a run serves only the account it started for)', () =>
       if (path.endsWith('/me/contacts')) {
         return Response.json({ value: [{ parentFolderId: `DEF-${mailbox}` }] });
       }
+      if (path.endsWith('/childFolders')) return Response.json({ value: [] });
       if (path.includes(`/contactFolders/DEF-${mailbox}/contacts/delta`)) {
         return Response.json({
           value: [graphContact(mailbox, 1), graphContact(mailbox, 2)],

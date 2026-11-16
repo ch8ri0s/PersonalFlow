@@ -40,6 +40,10 @@ import { GapDispositionRecorder } from './GapDispositionRecorder';
 import { computeGapRollup } from './gapRollup';
 import { computeGapReview } from './gapReview';
 import { hasLinkedin, hasPhone } from './gapPresence';
+import {
+  NOOP_GRAPH_CHANGE_PORT,
+  type GraphChangePort,
+} from '../graphChange/GraphChangePort';
 
 export class InsightsService extends BaseService {
   private readonly observationRepo: ObservationRepository;
@@ -47,6 +51,7 @@ export class InsightsService extends BaseService {
   private readonly gapRollupRepo: GapRollupRepository;
   private readonly gapDispositionRepo: GapDispositionRepository;
   private readonly gapDispositionRecorder: GapDispositionRecorder;
+  private readonly graphChangePort: GraphChangePort;
 
   constructor(
     db: IDatabaseAccess,
@@ -54,9 +59,12 @@ export class InsightsService extends BaseService {
     private readonly searchService: any, // Will be injected
     // Used only to build GapAnalysisService (Epic 49); typed so the narrowed
     // reader contract is checked here, not just inside GapAnalysisService.
-    relationshipService: Pick<RelationshipService, 'getEntityRelations'>
+    relationshipService: Pick<RelationshipService, 'getEntityRelations'>,
+    /** AD-28 (Story 80.3): announces the contact a gap disposition touched. */
+    graphChangePort: GraphChangePort = NOOP_GRAPH_CHANGE_PORT
   ) {
     super('InsightsService', db as any);
+    this.graphChangePort = graphChangePort;
     this.observationRepo = new ObservationRepository(db);
     this.gapDispositionRepo = new GapDispositionRepository(db);
     this.gapAnalysisService = new GapAnalysisService(
@@ -146,7 +154,17 @@ export class InsightsService extends BaseService {
     options: RecordGapDispositionOptions
   ): Promise<ServiceResult<GapDispositionRecord>> {
     return safeExecute(
-      async () => this.gapDispositionRecorder.record(options),
+      async () => {
+        const record = await this.gapDispositionRecorder.record(options);
+        // The disposition is an observation, not a facade write: announce
+        // the contact so every open Profile Gaps panel refetches.
+        this.graphChangePort.emit({
+          entity_type: 'Contact',
+          operation: 'updated',
+          entity_ids: [options.entity_id],
+        });
+        return record;
+      },
       { service: this.serviceName, operation: 'recordGapDisposition' }
     );
   }

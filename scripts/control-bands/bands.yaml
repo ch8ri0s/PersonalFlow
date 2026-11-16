@@ -1,0 +1,106 @@
+# SPDX-License-Identifier: EUPL-1.2
+#
+# Delivery control bands — version-controlled response tiers
+# (AI-native SDLC playbook, "Maintenance and closing the loop").
+#
+# Read by scripts/control-bands/run.cjs; validated by config.cjs, which
+# rejects any unknown key and any wired tier other than `log`. There are no
+# defaults: every field below is required. Design and tuning notes:
+# docs/05-implementation/2026-11-13-delivery-control-bands.md
+#
+# Rules (stats.cjs), evaluated on the bad side only:
+#   we1  1 point beyond 3σ               → tier 3 (propose)
+#   we2  2 of 3 consecutive beyond 2σ    → tier 2 (diagnose)
+#   we3  4 of 5 consecutive beyond 1σ    → tier 1 (log)
+#   we4  8 consecutive on the bad side   → tier 1 (log)
+# A point's tier is the σ zone of the strongest rule it fired.
+#
+# window       trailing baseline length, in ELIGIBLE periods (not calendar
+#              days — outage days are skipped, not averaged in)
+# min_baseline eligible periods needed before a point is scored at all
+# min_sample   outcomes a period needs to be eligible; below it the period is
+#              reported as insufficient_sample and neither scored nor used in
+#              any baseline
+# min_sigma    σ floor, in the scored unit (ln-hours for scale: log), so a
+#              flat baseline does not turn every small dip into a 3σ event
+
+version: 1
+
+# Extra days fetched before the reporting window to warm the baselines up.
+history_days: 60
+
+# Infrastructure classification (classify.cjs). Runs matching these are not
+# signal: they are counted and reported, never scored.
+infra:
+  # failure, every executed job at zero steps, each done within this many
+  # seconds → zero_step_failure (Actions billing lapse, Sep / Oct 2026)
+  zero_step_max_seconds: 15
+  # failures at most this long get their job list fetched to check the above
+  suspect_failure_max_seconds: 120
+  # cancelled after at least this long with zero steps → queue_timeout (no
+  # self-hosted runner picked the job up, Oct 19 – Nov 10 2026); a shorter
+  # cancellation is a superseded / manual one and is excluded as benign
+  queue_timeout_hours: 20
+
+# Shared tier block. Only tier 1 is wired; 2 and 3 are declared so the
+# contract is reviewable now, and config.cjs refuses `wired: true` on them
+# until the agent step exists.
+x-tiers: &tiers
+  log:
+    action: log
+    wired: true
+    note: Breach is written to the JSON report and the job summary. Nothing else happens.
+  diagnose:
+    action: diagnose
+    wired: false
+    note: NOT WIRED. Intended - headless Claude, read-only, writes intent.md to the triage queue.
+    mode: read-only
+    tools: [Read, Grep, Glob, 'Bash(gh run view:*)', 'Bash(gh api:*)']
+  propose:
+    action: propose
+    wired: false
+    note: NOT WIRED. Intended - open a PR into the normal review gate, or trigger a pre-approved runbook.
+    routes: [pull_request]
+
+metrics:
+  ci_pass_rate:
+    description: CI/CD workflow pass rate per UTC day, success / (success + failure); cancelled, skipped and infrastructure runs excluded
+    source: workflow_daily_pass_rate
+    workflow: CI/CD
+    direction: low
+    window: 20
+    min_baseline: 7
+    min_sample: 4
+    min_sigma: 0.05
+    scale: linear
+    rules: [we1, we2, we3, we4]
+    tiers: *tiers
+
+  nightly_pass:
+    description: Nightly Tests outcome per scheduled run (1 = success, 0 = failure); infrastructure runs excluded
+    source: workflow_run_outcome
+    workflow: Nightly Tests
+    event: schedule
+    direction: low
+    window: 10
+    min_baseline: 5
+    min_sample: 1
+    # A 0/1 series after a clean streak has σ = 0. With 0.35 one failure
+    # after all-green scores 2.9σ (no we1); two of three failing fire we2.
+    min_sigma: 0.35
+    scale: linear
+    rules: [we1, we2, we3, we4]
+    tiers: *tiers
+
+  pr_cycle_hours:
+    description: Median hours from PR opened to merged, per UTC merge day, for PRs merged into dev (scored on ln-hours)
+    source: merged_pr_cycle_hours
+    base: dev
+    direction: high
+    window: 20
+    min_baseline: 7
+    min_sample: 2
+    min_sigma: 0.25
+    scale: log
+    rules: [we1, we2, we3, we4]
+    tiers: *tiers

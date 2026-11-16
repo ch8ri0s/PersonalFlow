@@ -4,14 +4,15 @@
  * `linkedin_field_conflict` (Story 50.5) and `employment_conflict`
  * (Story 56.3). Both confirm a value that disagreed with the graph and apply
  * it through an injected applier rather than the generic create-entity path:
- * apply → flip to `approved` → broadcast kg:change.
+ * apply → flip to `approved` → announce the contact through the port.
  *
  * Extracted from `SuggestionWorkflowService` (which is at its max-lines cap)
  * as a free function — behaviour is identical to the former private method.
  *
  * Applier-failure or status-flip-failure throws, leaving the suggestion
- * `pending` (data-safe). The broadcast fires only after full success and is
- * skipped when the broadcaster is unwired (tests / non-electron callers).
+ * `pending` (data-safe). The contact is announced (AD-28) only after full
+ * success; an unwired port (tests / non-electron callers) is the no-op port.
+ * The approval itself is announced by the suggestion repository.
  *
  * No extra `entity_created` audit row is written — nothing is created (the
  * contact, and any confirmed company, already exist). `approve()` wrote the
@@ -26,9 +27,12 @@ import type {
 import type {
   ApprovalResult,
   FieldConflictApplier,
-  FieldConflictBroadcaster,
   EmploymentConflictApplier,
 } from './SuggestionApproval.types';
+import {
+  NOOP_GRAPH_CHANGE_PORT,
+  type GraphChangePort,
+} from '../../graphChange/GraphChangePort';
 
 export interface ConflictApplierApprovalArgs {
   suggestion: AISuggestion;
@@ -39,7 +43,7 @@ export interface ConflictApplierApprovalArgs {
   label: string;
   broadcastKey: 'entity_id' | 'contact_id';
   suggestionRepo: AISuggestionRepository;
-  broadcaster?: FieldConflictBroadcaster;
+  graphChangePort?: GraphChangePort;
 }
 
 export async function approveViaConflictApplier(
@@ -54,7 +58,7 @@ export async function approveViaConflictApplier(
     label,
     broadcastKey,
     suggestionRepo,
-    broadcaster,
+    graphChangePort = NOOP_GRAPH_CHANGE_PORT,
   } = args;
 
   if (!applier) {
@@ -75,13 +79,17 @@ export async function approveViaConflictApplier(
     throw new Error('Failed to update suggestion status');
   }
 
-  // Project rule: every graph mutation broadcasts kg:change so the renderer
-  // refreshes (works_at rotation / contact-scalar update / created works_at).
-  const broadcastId = (suggestion.payload as Record<string, unknown>)[
+  // AD-28: announce the contact whose employment / scalars the applier
+  // changed (works_at rotation / contact-scalar update / created works_at).
+  const contactId = (suggestion.payload as Record<string, unknown>)[
     broadcastKey
   ];
-  if (broadcaster && typeof broadcastId === 'string') {
-    broadcaster(broadcastId);
+  if (typeof contactId === 'string') {
+    graphChangePort.emit({
+      entity_type: 'Contact',
+      operation: 'updated',
+      entity_ids: [contactId],
+    });
   }
 
   return { suggestion: approvedSuggestion };

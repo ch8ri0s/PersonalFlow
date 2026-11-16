@@ -122,7 +122,7 @@ FR identifiers are the PRD's own (FR-1 to FR-36). Where `architecture-overrides-
   - The Inbox can be filtered "from agents".
   - Provenance is visible on the contact detail page for agent-sourced fields.
 - **FR-9 Undo an agent session:** The user reverts one host session's Direct Writes from Agent Activity. Entities edited later, and proposals the user accepted, are listed as "kept". ⟶ override: a Direct Write is an auto-approved proposal, and undo reverts those auto-approved proposals from their stored before-values. Console approvals are kept.
-- **FR-10 Direct Write per tool:** Direct Write is granted per tool, per host, and is off by default.
+- **FR-10 Direct Write per tool:** Direct Write is granted per tool, per host, and is off by default. Since 2026-10-27 it is offered only for `add-note` and `record-interaction` on an existing contact (sprint change proposal 2026-10-27 D2).
   - With it off, writes return "queued as proposal".
   - There is no delete tool. Unknown tool names are refused and logged "not available to hosts".
   - Ending a relationship with an end date is a write, not a delete. ⟶ override: `propose-merge` exists, with its own per-host grant line. It feeds the duplicate review queue (`duplicate_groups`) and is never direct.

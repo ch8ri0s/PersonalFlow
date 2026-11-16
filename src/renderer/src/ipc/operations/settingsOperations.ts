@@ -29,6 +29,26 @@ export interface DatabaseInfo {
   version?: string;
 }
 
+/** How a consent write was audited: a new entry, a no-op, or a failed write. */
+export type ConsentAuditStatus = 'recorded' | 'unchanged' | 'failed';
+
+/** `kg:settings:update` data for a single `mcp_*` key. */
+export interface McpSettingUpdateData {
+  setting: unknown;
+  /** Null when nothing was recorded — see `audit_status` for why. */
+  audit_entry_id: string | null;
+  audit_status: ConsentAuditStatus;
+}
+
+/** `kg:settings:update` data for a bulk write that included `mcp_*` keys. */
+export interface McpBulkSettingsUpdateData {
+  settings: unknown;
+  audit_entry_ids: Record<string, string | null>;
+}
+
+export type SettingUpdateData =
+  McpSettingUpdateData | McpBulkSettingsUpdateData | Record<string, unknown>;
+
 /**
  * Encryption status
  */
@@ -52,19 +72,12 @@ export interface SettingsOperations {
   }) => Promise<ServiceResult<unknown>>;
 
   /** Update a setting (single key-value or bulk object). Channel: kg:settings:update.
-   * For mcp_* keys, data is `{ setting, audit_entry_id }` (Story 69.9). */
+   * Plain keys return the service's own data (the stored setting, or the bulk
+   * map). `mcp_*` keys add the consent audit outcome (Story 69.9) — snake_case,
+   * since this client is deliberately untransformed. */
   update: (
     params: { key: string; value: unknown } | Record<string, unknown>
-  ) => Promise<
-    ServiceResult<
-      | void
-      | { setting: unknown; audit_entry_id: string | null }
-      | {
-          settings: unknown;
-          audit_entry_ids: Record<string, string | null>;
-        }
-    >
-  >;
+  ) => Promise<ServiceResult<SettingUpdateData>>;
 
   /** Batch update multiple settings. Channel: kg:settings:batchUpdate */
   batchUpdate: (params: {

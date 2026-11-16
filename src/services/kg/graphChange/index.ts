@@ -12,3 +12,8 @@ export {
   openGraphChangeScope,
   type GraphChangeScope,
 } from './graphChangeScope';
+export {
+  GRAPH_CHANGE_SILENT_ENTITY_TYPES,
+  emitEntityChanges,
+  type ChangedEntityRef,
+} from './entityGraphChange';

@@ -244,3 +244,36 @@ node` (CLI). Run `codegraph sync` after pull or at session start; a stale
 - **Trigger:** a regex like `^(.*?)\s*(?:at\s+|t)?\s*(\d{1,2}):(\d{2})$` meant to accept an ISO `T` ("2026-07-04T14:30") and "at 9:05".
 - **Rule:** The lazy group stops at `sa`, the optional `t` takes the last letter of "sat", and "sat 9:00" parses as unknown. Anchor the ISO separator with a lookbehind on a digit (`(?<=\d)t`) and require whitespace for the word forms. Add a test whose weekday ends in the separator letter.
 - **Evidence:** caught by the "sat 9:00" test written after the first green run; the original 18 tests all passed.
+
+## 2026-10-18 · M9 tasks (slice m9-2 Task entity + task_for)
+
+### [graph] A new entity kind that must stay out of the graph needs the exclusion at every traversal site, and one real-SQLite test that wires them all
+
+- **Trigger:** adding a kind/relation (`Task`, `task_for`) that lives in `entities`/`relations` but must not appear in graph views, path finding, network stats, dedup or global search.
+- **Rule:** There is no single chokepoint. Traversal reads `relations` in about a dozen independent places (`NetworkCTEQueryBuilder`, `EntityNetworkQueryBuilder`, `RelationQueryRepository.getGraphEdgesForEntities`, `RelationStatsRepository`, `GraphConnectionRepository` (7 CTEs), `NetworkSearchService.fetchEntityRelations` and `getConnectionsForPathFinding`, `RelationshipNetworkService.traverseRelations/findPath`) and entities in the three search paths (`searchScored`, FTS and its LIKE fallback, semantic). Do NOT filter inside `RelationRepository.getEntityRelationsByDirection`: merge uses it and must still carry the relation to the survivor. Keep the list in `src/types/kg/hiddenKinds.ts` and add one integration test (`tests/integration/kg/task-graph-exclusions.test.ts`) with a fixture whose only A-B route is through the hidden kind.
+- **Evidence:** the fixture failed 11 of 12 tests before the patches; `EntityNetworkQueryBuilder` stayed unpatched until a dedicated assertion was added (the first 12 tests did not touch it).
+
+## 2026-10-18 · M9 tasks (slice m9-3 reminder scheduler)
+
+### [testing] A main-process scheduler needs its Electron surface behind a port; the global electron mock lacks Notification and powerMonitor
+
+- **Trigger:** unit-testing code that imports `Notification` or `powerMonitor` from `electron` (`tests/setup/vitest.setup.base.ts` mocks only app, ipc, dialog, safeStorage, net, shell).
+- **Rule:** Keep the scheduler pure (ports for tasks, notifier, Activity Center, watermark; `createTaskReminderRuntime.ts` has no electron import) and bind Electron in one thin file. A per-file `vi.mock('electron')` is pre-empted by the global `Module.require` patch, but `Object.assign(electronNamespace, { Notification, powerMonitor })` on `import * as electron from 'electron'` works because named imports resolve at access time.
+- **Evidence:** `tests/unit/electron/taskReminders.test.ts`.
+
+### [scheduling] "Missed while closed" needs a persisted watermark, not per-task state
+
+- **Rule:** Fire reminders with `reminder_at` in `(watermark, now]` and advance the watermark to `now` after each pass. It makes firing idempotent across restarts and defines the boot-time collapse ("N tasks overdue") without writing to the task (a task write would re-trigger the scheduler and broadcast `kg:change`). Clamp the timer to 2^31-1 ms and re-evaluate when it fires early.
+- **Evidence:** `TaskReminderScheduler.test.ts` ("does not fire the missed reminders a second time", "never arms a timer longer than the setTimeout limit").
+
+## 2026-10-18 · M9 tasks (slice m9-4 UI)
+
+### [ui] A plain-letter shortcut cannot reuse the shell's chord rules
+
+- **Trigger:** adding `t` (new task) to `useShellShortcuts`, whose ⌘K / ⌘⇧A chords deliberately fire from any target, text fields included.
+- **Rule:** Keep the single `window` listener, but match the letter separately (`matchNewTaskShortcut`): no modifiers (Shift included), no key repeat, not `defaultPrevented`, not in `input` / `textarea` / `select` / `contenteditable` / `role=textbox`, and not while `selectModalOpen` (any modal or the palette). Do not widen `matchShellShortcut`: `CommandPalette` relies on it returning only `'commandPalette'`.
+- **Evidence:** `tests/unit/hooks/ui/useShellShortcuts.test.ts` ("t - new task").
+
+### [ui] A new live-view entity kind needs its `kg:change` subscription type added by hand
+
+- **Rule:** The handler broadcasts `entityType: 'task'` (lowercased). `dataService.subscribe` only accepts `SubscribableEntityType`, so `'task'` had to be added next to `'tag'` in `UnifiedDataFacade.types.ts`; the backend `kg:subscribe` is a no-op, so nothing else is needed. Server-computed fields that depend on "today" (the due `bucket`) belong on the record, so every view groups identically.

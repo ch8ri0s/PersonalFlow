@@ -48,6 +48,7 @@ import type { HTMLParserService } from '../../src/services/kg/HTMLParserService'
 import type { StructuredOutputValidator } from '../../src/services/kg/StructuredOutputValidator';
 import type { TransformersService } from '../../src/services/kg/TransformersService';
 import type { IVectorRepository } from '../../src/repositories/interfaces/IVectorRepository';
+import type { GraphChangePort } from '../../src/services/kg/graphChange';
 
 /**
  * Test fixture for the contact_list_cache table in its MIGRATED shape
@@ -353,12 +354,15 @@ export function createTransactionEnabledDatabaseWrapper(
  *   (e.g. `createTransactionEnabledDatabaseWrapper(db)`), so their manual
  *   transactions and the facade's own nest on ONE depth counter, as on the
  *   production `MainDatabaseService`. Defaults to `createDatabaseWrapper(db)`.
+ * @param options.graphChangePort - Port the facade announces writes through
+ *   (Story 80.2); defaults to the facade's no-op port.
  */
 export function createEntityServiceFacade(
   db: Database.Database,
   dbWrapper: ReturnType<typeof createDatabaseWrapper> = createDatabaseWrapper(
     db
-  )
+  ),
+  options: { graphChangePort?: GraphChangePort } = {}
 ): EntityServiceFacade {
   const transactionManager = new TransactionManager(dbWrapper);
 
@@ -407,7 +411,10 @@ export function createEntityServiceFacade(
     entityCache,
     contactList,
     entityValidation,
-    { entityRepository: new EntityRepository(dbWrapper) }
+    {
+      entityRepository: new EntityRepository(dbWrapper),
+      graphChangePort: options.graphChangePort,
+    }
   );
 }
 
@@ -415,12 +422,18 @@ export function createEntityServiceFacade(
  * Create RelationshipServiceFacade with all specialized services
  */
 export function createRelationshipServiceFacade(
-  db: Database.Database
+  db: Database.Database,
+  options: {
+    graphChangePort?: GraphChangePort;
+    dbWrapper?: ReturnType<typeof createDatabaseWrapper>;
+  } = {}
 ): RelationshipServiceFacade {
-  const dbWrapper = createDatabaseWrapper(db);
+  const dbWrapper = options.dbWrapper ?? createDatabaseWrapper(db);
 
   // Create facade (it creates its own specialized services internally)
-  return new RelationshipServiceFacade(dbWrapper);
+  return new RelationshipServiceFacade(dbWrapper, {
+    graphChangePort: options.graphChangePort,
+  });
 }
 
 /**

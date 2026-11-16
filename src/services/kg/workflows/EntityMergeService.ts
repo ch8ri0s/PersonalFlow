@@ -42,6 +42,7 @@ import {
 } from './merge/mergeFieldSelectionProperties';
 import { deleteMergedDuplicates } from './merge/deleteMergedDuplicates';
 import { rehomeDuplicates } from './merge/carryOverAttributeValues';
+import type { GraphChangePort } from '../graphChange/GraphChangePort';
 import type {
   EntityServiceLike,
   RelationshipServiceLike,
@@ -72,6 +73,7 @@ export class EntityMergeService extends BaseService {
   private readonly snapshotService: MergeSnapshotService;
   private readonly historyService: MergeHistoryService;
   private readonly operationsService: MergeOperationsService;
+  private readonly graphChangePort?: GraphChangePort;
 
   constructor(
     db: IDatabaseAccess,
@@ -85,6 +87,7 @@ export class EntityMergeService extends BaseService {
     this.mergeHistoryRepo = dependencies.mergeHistoryRepo;
     this.snapshotRepo = dependencies.snapshotRepo;
     this.fieldProvenanceRepo = dependencies.fieldProvenanceRepo;
+    this.graphChangePort = dependencies.graphChangePort;
 
     // Initialize helper services
     this.validationService = new MergeValidationService(
@@ -420,6 +423,7 @@ export class EntityMergeService extends BaseService {
             mergeHistoryId,
             userId,
             reason,
+            graphChangePort: this.graphChangePort,
           })
         ),
       { service: this.serviceName, operation: 'undoMerge' }

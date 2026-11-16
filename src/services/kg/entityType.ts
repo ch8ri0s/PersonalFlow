@@ -22,6 +22,7 @@ export const ENTITY_KINDS = [
   'Skill',
   'Meeting',
   'Note',
+  'Task',
 ] as const;
 
 export type EntityKind = (typeof ENTITY_KINDS)[number];
@@ -36,3 +37,4 @@ export const isTag = (e: TypeHolder): boolean => e?.type === 'Tag';
 export const isSkill = (e: TypeHolder): boolean => e?.type === 'Skill';
 export const isMeeting = (e: TypeHolder): boolean => e?.type === 'Meeting';
 export const isNote = (e: TypeHolder): boolean => e?.type === 'Note';
+export const isTask = (e: TypeHolder): boolean => e?.type === 'Task';

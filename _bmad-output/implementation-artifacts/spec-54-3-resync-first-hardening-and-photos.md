@@ -2,7 +2,9 @@
 title: 'Story 54.3 — Outlook resync-first hardening, nested folders, contact photos and sync health'
 type: 'feature'
 created: '2026-10-14'
-status: 'ready-for-dev'
+status: 'done'
+final_revision: '5ef1616c30156756e253c03924b4d7b6401bf7a7'
+baseline_commit: '274e1ee01579e9561b2b3b294f52e3b1909554db'
 route: 'dispatch'
 review_loop_iteration: 0
 context:
@@ -148,22 +150,22 @@ The work:
 
 **Execution:**
 
-- [ ] `OutlookGraphClient.ts` -- binary `getPhoto(contactId): Promise<Uint8Array | null>` (404 → null, 4 MB cap, limiter/retry/timeout reused); `listChildFolders(folderId)` (paged) -- photos, nested folders.
-- [ ] `OutlookSyncConnector.ts` -- nested-folder discovery each run; `resyncReason()`; empty-full-listing guard (needs the host live-record count, passed in by the runner) -- decisions 2 and 6.
-- [ ] `src/plugins/core/types.ts`, `createContactSyncAccess.ts`, `SourceRecordLocalStore.ts`, `ContactSourceRecordRepository.ts` -- `liveRecordCount(source)`, `listPhotoPending(source, limit)`, `setPhoto(source, ident, changeKey, bytes|null)`, `getHealth(source)`; payload stripping and carry-over; payload-field setter -- photos and health.
-- [ ] `contactSyncWiring.ts` -- `toJpegDataUri` via `nativeImage`; `kg:change` after a photo pass that stored something.
-- [ ] `SurvivorshipService.ts` (+ strategy registry) -- `avatar_url` from `outlook` is fill-only -- decision 3.
-- [ ] `src/plugins/outlook/services/graph/OutlookPhotoFetcher.ts` (new) + `OutlookSyncRunner.ts` -- background capped photo pass after the result, single-flight; persist last resync time and reason -- decisions 4 and 5.
-- [ ] `outlookHandlers.ts`, `index.ts`, renderer (`OutlookSyncSection.tsx` health block, `ConnectorSyncHealthList.tsx` Outlook row, `outlookOperations.ts`), en/fr locales, IPC snapshot/count tests -- health readout.
-- [ ] `IntegrationManifest.ts` + en/fr -- photo disclosure.
-- [ ] `_bmad-output/implementation-artifacts/deferred-work.md` -- detail-page survivorship entry.
-- [ ] Tests:
+- [x] `OutlookGraphClient.ts` -- binary `getPhoto(contactId): Promise<Uint8Array | null>` (404 → null, 4 MB cap, limiter/retry/timeout reused); `listChildFolders(folderId)` (paged) -- photos, nested folders.
+- [x] `OutlookSyncConnector.ts` -- nested-folder discovery each run; `resyncReason()`; empty-full-listing guard (needs the host live-record count, passed in by the runner) -- decisions 2 and 6.
+- [x] `src/plugins/core/types.ts`, `createContactSyncAccess.ts`, `SourceRecordLocalStore.ts`, `ContactSourceRecordRepository.ts` -- `liveRecordCount(source)`, `listPhotoPending(source, limit)`, `setPhoto(source, ident, changeKey, bytes|null)`, `getHealth(source)`; payload stripping and carry-over; payload-field setter -- photos and health.
+- [x] `contactSyncWiring.ts` -- `toJpegDataUri` via `nativeImage`; `kg:change` after a photo pass that stored something.
+- [x] `SurvivorshipService.ts` (+ strategy registry) -- `avatar_url` from `outlook` is fill-only -- decision 3.
+- [x] `src/plugins/outlook/services/graph/OutlookPhotoFetcher.ts` (new) + `OutlookSyncRunner.ts` -- background capped photo pass after the result, single-flight; persist last resync time and reason -- decisions 4 and 5.
+- [x] `outlookHandlers.ts`, `index.ts`, renderer (`OutlookSyncSection.tsx` health block, `ConnectorSyncHealthList.tsx` Outlook row, `outlookOperations.ts`), en/fr locales, IPC snapshot/count tests -- health readout.
+- [x] `IntegrationManifest.ts` + en/fr -- photo disclosure.
+- [x] `_bmad-output/implementation-artifacts/deferred-work.md` -- detail-page survivorship entry.
+- [x] Tests:
   - every matrix row;
   - `tests/integration/outlook-resync.integration.test.ts` (real SQLite: mid-stream 410, shared spy, KG-only survivor, long offline gap both variants);
   - `FakeGraphMailbox` photo and `childFolders` routes;
   - hash-exclusion test proving an engine run never attempts an upload after `setPhoto`;
   - the survivorship fill-only test.
-- [ ] Story file `54-3-…md` + `sprint-status.yaml` -- `review` → `done` together.
+- [x] Story file `54-3-…md` + `sprint-status.yaml` -- `review` → `done` together.
 
 **Acceptance Criteria:**
 
@@ -172,9 +174,44 @@ The work:
 
 ## Implementation Notes
 
+- **Host surface.** `PluginContactSyncAccess` gained `liveRecordCount`, `listPhotoPending`, `setPhoto`, `getHealth`, plus `notifyPhotosStored(source, count)` — the one-shot `kg:change` after a photo pass that stored something (it reuses the wiring's existing `onContactsChanged` broadcast, so the graph-change ratchet is unchanged).
+- **Empty-listing guard.** Thrown by the connector at the end of a full pass (`OutlookEmptyListingError`, `code: OUTLOOK_EMPTY_LISTING`); the engine drains all events before writing, so nothing is written and the cursor is kept. The runner forwards the code and the card shows `integrations.outlook.sync.emptyListing`.
+- **Nested folders.** Discovery lists the child folders of every planned folder, the default included, breadth-first. With the default folder known, that tree is the whole mailbox, so a known folder missing from it re-walks the account (`folder-removed`). A `childFolders` 404/410 on an incremental pass re-walks; on a full pass a non-default folder confirmed gone is dropped.
+- **Photo pass.** `OutlookPhotoFetcher` stops on throttling (`GraphThrottledError`, or a 429/503 the client's retries could not clear) and on any non-Graph error (no token, account changed); other Graph errors are left pending. A >4 MB photo is rejected (left pending).
+- **Survivorship.** `avatar_url` from connector `outlook` is fill-only (`FILL_ONLY_FIELDS`); `photo_change_key` is never projected into the golden view.
+- **Health.** Readout combines host counters with the cursor's folder count and the `lastResyncAt` / `lastResyncReason` / `lastResyncSource` plugin settings (a resync recorded for another account is ignored).
+
 ## Spec Change Log
 
 ## Review Triage Log
+
+Iteration 0 — layers: blind-hunter (BH, 14), edge-case-hunter (EC, 7), verification-gap (VG, 2).
+
+| #    | Finding                                                                                                                  | Verdict | Evidence                                                                                                                                                                                                                                                                                             | Route                 |
+| ---- | ------------------------------------------------------------------------------------------------------------------------ | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------- |
+| BH1  | Persistently failing photos sort first by `remote_id` and starve the 50-per-run backlog                                  | medium  | `listPhotoPending` is `ORDER BY r.remote_id LIMIT ?`; a left-pending failure (spec: "left pending") is re-listed first every run, so the intent's "backlog drains over later runs" fails once ≥50 such idents sort first. Order is free per spec; a non-deterministic order removes the starvation.  | patch (P1)            |
+| EC1  | Same as BH1 (PhotoTooLarge / persistent 4xx never recorded)                                                              | medium  | Same root cause as BH1. Recording them as "no photo" would contradict the frozen "any other per-photo error … left pending"; the ordering fix keeps that rule and drains the backlog.                                                                                                                | patch (P1, with BH1)  |
+| EC7  | AC "second run zero photo requests" violated by pending failures                                                         | false   | The AC's scenario is a mailbox with photos and no changes, which the integration test covers and passes; failed fetches are a different scenario the frozen intent says to retry.                                                                                                                    | reject                |
+| BH2  | Oversized photo without Content-Length is re-downloaded every run                                                        | low     | Real only when Graph omits Content-Length on `/photo/$value`, which it does not do in normal use; fixing needs a new permanent-failure branch. Rare + added complexity.                                                                                                                              | reject                |
+| EC2  | Outage / 401 / 5xx keeps the pass going through all 50 photos                                                            | low     | True, but the pass is background, capped at 50 and the frozen intent says non-throttle errors are "logged … left pending"; stopping on them adds branches beyond the spec.                                                                                                                           | reject                |
+| BH3  | Undecodable bytes delete an already-stored photo                                                                         | low     | Happens only when the contact's changeKey changed and the new photo is undecodable; the spec defines undecodable → null (no photo). Dropping a stale photo of a changed contact is the specified outcome.                                                                                            | reject                |
+| BH4  | Empty-listing guard only catches exactly zero, not partial listings                                                      | false   | Owner decision 2 scopes the guard to an empty full listing; a partial-listing threshold is not part of the intent.                                                                                                                                                                                   | reject                |
+| BH5  | A manual sync during a photo pass runs a second `RequestLimiter`                                                         | low     | True (one client per run), but throttling ends the photo pass and the run retries; a shared limiter is new plumbing.                                                                                                                                                                                 | reject                |
+| BH6  | Photo pass keeps running after plugin unload                                                                             | low     | After disconnect the bound-token check throws a non-Graph error and ends the pass; `setPhoto` on a deleted record returns false. Residual effect is at most one late `kg:change`.                                                                                                                    | reject                |
+| BH7  | `OutlookSyncHealthBlock` shared `mounted` ref lets a stale response overwrite a newer one                                | low     | Cleanup sets the ref false and the next effect sets it true before the old promise settles. Direct correction (per-effect flag, as `OutlookSyncHealthRow` does).                                                                                                                                     | patch (P2)            |
+| EC4  | Same as BH7                                                                                                              | low     | Same root cause.                                                                                                                                                                                                                                                                                     | patch (P2, with BH7)  |
+| BH8  | Photos-pending count is stale right after a sync                                                                         | low     | True (block reloads on the sync notice, the photo pass starts after); cosmetic and the fix needs a new completion signal.                                                                                                                                                                            | reject                |
+| BH9  | Diagnostics shows "sync position expired" for a null/unknown reason                                                      | low     | `ConnectorSyncHealthList` maps every non-`folder-removed` value to `resyncTokenExpired`; the detail block has an unknown key. Direct correction.                                                                                                                                                     | patch (P3)            |
+| EC5  | Same as BH9                                                                                                              | low     | Same root cause.                                                                                                                                                                                                                                                                                     | patch (P3, with BH9)  |
+| BH10 | Tracking files contradict (task ticked before done; `in-review` vs `review`)                                             | false   | `in-review` is this workflow's spec state and `review` the sprint vocabulary; the remaining fix would edit this build's spec.                                                                                                                                                                        | reject                |
+| BH11 | `avatar_url` added to `SINGLE_FIELDS` is a no-op with a misleading comment                                               | low     | `defaultStrategyName` already returns `single` for unlisted fields; the comment implies the merge path enforces fill-only. Fix is a deletion.                                                                                                                                                        | patch (P4)            |
+| BH12 | `OUTLOOK_EMPTY_LISTING_CODE` defined twice with no equality check                                                        | medium  | Plugin and renderer each hold a literal; a rename on one side silently turns the blocked-run notice into a generic failure and every test still passes.                                                                                                                                              | patch (P5)            |
+| VG2  | Same as BH12 (pre-verified gap)                                                                                          | medium  | Same root cause.                                                                                                                                                                                                                                                                                     | patch (P5, with BH12) |
+| BH13 | Inline tombstone SQL duplicates `NOT_TOMBSTONED`; conflict count loads every row                                         | low     | True; the alias differs (`r.`), and open conflicts per source are few. No named harm in everyday use.                                                                                                                                                                                                | reject                |
+| BH14 | Resync settings written in three calls; a run failing after a re-walk records nothing                                    | low     | A partial failure needs a settings write to throw mid-sequence; a failed run not recording the resync only leaves the readout one run behind.                                                                                                                                                        | reject                |
+| EC3  | An Outlook photo once filled becomes "stored" and blocks later Outlook photo changes                                     | false   | Survivorship is read-time: `ContactWorkflowFacade`, `manualEditSourceRecordTap` and `mergeProvenanceHelpers` keep only provenance, so the Outlook value is never written into `existingProperties` on the sync path. The form-save path is the deferred detail-page item (decision 7).               | reject                |
+| EC6  | A folder `contactFolders/delta` lists live but `childFolders` traversal misses is treated as removed → re-walk every run | medium  | `assertKnownFoldersReached` only counts the default folder and traversed children as reached, ignoring `delta.live`; contradictory signals resolve to the destructive path. Removed top-level folders are already caught by `delta.removed`, so counting `delta.live` as reached loses no detection. | patch (P6)            |
+| VG1  | `settings: ctx.settings` wiring in `OutlookPlugin` is untested                                                           | medium  | Pre-verified gap: deleting the line leaves every test green and the readout permanently shows no resync.                                                                                                                                                                                             | patch (P7)            |
 
 ## Design Notes
 

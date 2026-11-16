@@ -1,6 +1,6 @@
 feature,area,priority,original,clone,notes
 Partial dates (day / month / year each optional; age only with year),dates,must,yes,partial,"PersonalFLOW pads partial dates for validation; check UI never shows the pad as real (Monica: ContactImportantDate)"
-Birthday and important-date reminders on month+day (year unknown),reminders,must,yes,partial,"birthday imported via Apple; reminder scheduler is ADR-0050 (tasks) — unverified for dates"
+Birthday and important-date reminders on month+day (year unknown),reminders,must,yes,partial,"birthday imported via Apple; reminder scheduler is ADR-0058 (tasks) — unverified for dates"
 Relationship types with forward + reverse label in one stored edge,relationships,must,yes,partial,"KG relations exist; reverse-label vocabulary unverified"
 Relationship history (ex-partner; start/end often unknown),relationships,must,no,partial,"Monica v5 lacks it; v3 post wants it; PersonalFLOW relations have valid_from/is_current"
 Several concurrent relationships between the same two people,relationships,must,partial,unverified,"Monica allows several rows; v3 post treats it as required"
@@ -18,7 +18,7 @@ Groups with roles (family: parent / child),groups,should,yes,no,"tags are the on
 Life events grouped in a timeline event with many participants,activities,should,yes,no,"cost, payer, distance, places optional; good KG event node"
 Calls log (direction / answered / duration / reason / emotion),activities,should,yes,partial,"PersonalFLOW interactions come from mail/calendar; manual call log unverified"
 Notes with emotion,activities,should,yes,partial,"notes exist as observations; emotion tag no"
-Tasks per contact with due date,tasks,should,yes,partial,"ADR-0050 task reminders"
+Tasks per contact with due date,tasks,should,yes,partial,"ADR-0058 task reminders"
 Quick facts (short free-text under user-defined headings),record page,should,yes,no,"vault_quick_facts_templates × contact"
 Configurable contact sheet (template → tabs → ordered modules),record page,should,yes,no,"overlaps attio typed-records architecture"
 Per-vault tab visibility toggles,record page,should,yes,no,"hide journal / companies / reports etc."

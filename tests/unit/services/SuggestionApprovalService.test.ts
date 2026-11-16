@@ -11,6 +11,7 @@ vi.unmock('better-sqlite3');
 import Database from 'better-sqlite3';
 import { SuggestionApprovalService } from '../../../src/services/kg/workflows/SuggestionApprovalService';
 import type { CreateSuggestionInput } from '../../../src/repositories/AISuggestionRepository';
+import { createRecordingGraphChangePort } from '../../../src/services/kg/graphChange';
 
 // Create in-memory database with required tables
 function createTestDatabase(): Database.Database {
@@ -857,56 +858,66 @@ describe('SuggestionApprovalService', () => {
       expect(stillPending.data?.status).toBe('pending');
     });
 
-    it('broadcasts kg:change once with the entity_id after a successful approval (patch)', async () => {
+    it('announces the contact and the approved suggestion through the port after a successful approval (AD-28)', async () => {
       const fieldConflictApplier = vi.fn().mockResolvedValue({ success: true });
-      const fieldConflictBroadcaster = vi.fn();
-      const svcWithBroadcaster = new SuggestionApprovalService(
+      const graphChangePort = createRecordingGraphChangePort();
+      const svcWithPort = new SuggestionApprovalService(
         createMockDatabaseService(db),
         {
           entityService: mockEntityService,
           relationshipService: mockRelationshipService,
           fieldConflictApplier,
-          fieldConflictBroadcaster,
+          graphChangePort,
         }
       );
 
-      const created = await createFieldConflictSuggestion(svcWithBroadcaster);
-      const result = await svcWithBroadcaster.approveSuggestion(
+      const created = await createFieldConflictSuggestion(svcWithPort);
+      graphChangePort.clear();
+      const result = await svcWithPort.approveSuggestion(
         created.data!.id,
         'user-1'
       );
 
       expect(result.success).toBe(true);
-      expect(fieldConflictBroadcaster).toHaveBeenCalledTimes(1);
-      expect(fieldConflictBroadcaster).toHaveBeenCalledWith(
-        'contact-existing-1'
-      );
+      expect(graphChangePort.changes).toEqual([
+        {
+          entity_type: 'suggestion',
+          operation: 'updated',
+          entity_ids: [created.data!.id],
+        },
+        {
+          entity_type: 'Contact',
+          operation: 'updated',
+          entity_ids: ['contact-existing-1'],
+        },
+      ]);
     });
 
-    it('does NOT broadcast when the applier reports failure (patch)', async () => {
+    it('announces nothing when the applier reports failure', async () => {
       const fieldConflictApplier = vi.fn().mockResolvedValue({
         success: false,
         error: 'LINKEDIN_TAB_APPLY_DIFF_FAILED',
       });
-      const fieldConflictBroadcaster = vi.fn();
-      const svcWithBroadcaster = new SuggestionApprovalService(
+      const graphChangePort = createRecordingGraphChangePort();
+      const svcWithPort = new SuggestionApprovalService(
         createMockDatabaseService(db),
         {
           entityService: mockEntityService,
           relationshipService: mockRelationshipService,
           fieldConflictApplier,
-          fieldConflictBroadcaster,
+          graphChangePort,
         }
       );
 
-      const created = await createFieldConflictSuggestion(svcWithBroadcaster);
-      const result = await svcWithBroadcaster.approveSuggestion(
+      const created = await createFieldConflictSuggestion(svcWithPort);
+      graphChangePort.clear();
+      const result = await svcWithPort.approveSuggestion(
         created.data!.id,
         'user-1'
       );
 
       expect(result.success).toBe(false);
-      expect(fieldConflictBroadcaster).not.toHaveBeenCalled();
+      expect(graphChangePort.changes).toEqual([]);
     });
 
     it('leaves ordinary contact-suggestion approval untouched (no kind field)', async () => {

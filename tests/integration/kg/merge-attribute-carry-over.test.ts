@@ -133,4 +133,47 @@ describe('Merge carries custom attribute values over (ADR-0047, AC-060)', () => 
     // The soft-deleted loser keeps its own rows (ADR-0047: soft delete keeps them).
     expect(values.listForEntity(loser)).toHaveLength(2);
   });
+
+  it('undo removes the copied survivor values and leaves the loser rows', async () => {
+    const score = defs.create({
+      entity_type: 'Contact',
+      title: 'Score',
+      field_type: 'number',
+    });
+    const survivor = await createContact('Survivor');
+    const loser = await createContact('Loser');
+    writer.setValues({
+      entity_id: loser,
+      values: { [score.id]: 5 },
+      set_by: 'user',
+    });
+
+    const merged = await env.entityMergeService.mergeEntities({
+      primary_entity_id: survivor,
+      duplicate_entity_ids: [loser],
+      merge_strategy: 'properties',
+    });
+    expect(merged.success).toBe(true);
+    const mergeId = merged.data?.merge_history_id;
+    expect(mergeId).toBeDefined();
+    expect(values.get(survivor, score.id)).toMatchObject({
+      value_number: 5,
+      set_by: `merge:${mergeId}`,
+    });
+
+    const undone = await env.entityMergeService.undoMerge(mergeId!, 'test-user');
+    expect(undone.success).toBe(true);
+    expect(values.get(survivor, score.id)).toBeNull();
+    expect(values.get(loser, score.id)).toMatchObject({
+      value_number: 5,
+      set_by: 'user',
+    });
+    expect(fieldUpdates(survivor).at(-1)).toEqual({
+      field: `attr:${score.id}`,
+      list_id: null,
+      old_value: 5,
+      new_value: null,
+      source: `undo:${mergeId}`,
+    });
+  });
 });

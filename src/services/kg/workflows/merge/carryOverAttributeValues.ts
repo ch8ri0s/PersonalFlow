@@ -14,7 +14,9 @@
  * handle has no `prepare` (unit-test doubles) or the satellite table does not
  * exist (older test harnesses), like `reassignInteractions.ts`.
  *
- * Not yet: undo removing the copied values (follow-up; tracked in the PR).
+ * Undo deletes survivor rows still attributed to `merge:<id>` (a later user
+ * edit restamps `set_by` and is left alone) and appends a clearing
+ * `field_update` with `source: 'undo:<id>'`.
  */
 import { randomUUID } from 'node:crypto';
 import type { IDatabaseAccess } from '../../../../types/IDatabaseAccess';
@@ -97,4 +99,48 @@ export function carryOverAttributeValues(opts: {
     }
   }
   return copied;
+}
+
+/**
+ * Undo counterpart of {@link carryOverAttributeValues}: drop survivor rows
+ * this merge copied, then record each clear in history. Must run while the
+ * undo transaction is open. A value the user (or a later merge) restamped
+ * is left in place — same "stay where they are" rule as interaction undo.
+ *
+ * @returns the attribute ids removed from the survivor.
+ */
+export function restoreCarriedAttributeValues(opts: {
+  db: IDatabaseAccess | undefined;
+  primaryId: string;
+  mergeHistoryId: string;
+  now?: () => number;
+}): string[] {
+  if (!hasSatellite(opts.db)) return [];
+
+  const values = new EntityAttributeValueRepository(opts.db);
+  const observations = new ObservationRepository(opts.db);
+  const source = `merge:${opts.mergeHistoryId}`;
+  const undoSource = `undo:${opts.mergeHistoryId}` as const;
+  const at = (opts.now ?? Date.now)();
+  const observed_at = new Date(at).toISOString();
+  const removed: string[] = [];
+
+  for (const value of values.listForEntity(opts.primaryId)) {
+    if (value.set_by !== source) continue;
+    values.delete(opts.primaryId, value.attribute_id);
+    observations.appendFieldUpdate({
+      id: randomUUID(),
+      entity_id: opts.primaryId,
+      observed_at,
+      data: {
+        field: `attr:${value.attribute_id}`,
+        list_id: null,
+        old_value: historyValue(value),
+        new_value: null,
+        source: undoSource,
+      },
+    });
+    removed.push(value.attribute_id);
+  }
+  return removed;
 }

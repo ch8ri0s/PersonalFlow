@@ -398,8 +398,8 @@ development_status:
   epic-40: in-progress # backlog→in-progress 2026-11-13: 40-1 and 40-2 merged to dev (#979, #981); 40-3, 40-4 ready-for-dev
   40-1-call-site-inventory-and-latency-baseline-for-entity-writes: done # merged #979 (ce2caee82, ancestor of dev, 2026-10-18); merged by owner, no recorded code review. Inventory (7 writers) + baseline p95 0.43-0.71 ms @16k + NFR1 budget 5 ms p95, docs/05-implementation/40-1-entity-write-inventory/
   40-2-emit-observations-on-entity-property-writes: done # merged #981 (ef6534e9f, ancestor of dev, 2026-10-18); merged by owner, no recorded code review. writeEntityWithAudit + field_update rows (ADR-0048 shape, Contact/Company only) + idx_observations_entity_type_observed; audited p95 0.62-0.95 ms vs 5 ms budget; depends on #979 + ADR-0048 (#975)
-  40-3-observability-for-entity-write-latency: review # PR #1047 (2026-11-15): writeEntityWithAudit logs debug {op, entity_id, field_count, duration_ms}, warn with budget_ms/overrun_ms above NFR1_P95_BUDGET_MS=5 (spec-40-3-observability-for-entity-write-latency.md)
-  40-4-observation-storage-growth-guard: review # PR #1046 (2026-11-15): kg:system:storageStats already shipped on dev; this PR adds the renderer typings + 30/60s rate limit and reconciles the story (spec-40-4-observation-storage-growth-guard.md)
+  40-3-observability-for-entity-write-latency: done # merged #1047 (1abfbb58a, ancestor of dev, 2026-11-15): writeEntityWithAudit logs debug {op, entity_id, field_count, duration_ms}, warn with budget_ms/overrun_ms above NFR1_P95_BUDGET_MS=5 (spec-40-3-observability-for-entity-write-latency.md)
+  40-4-observation-storage-growth-guard: done # merged #1046 (9f3a968a2, ancestor of dev, 2026-11-15): kg:system:storageStats already shipped on dev; this PR adds the renderer typings + 30/60s rate limit and reconciles the story (spec-40-4-observation-storage-growth-guard.md)
   epic-40-retrospective: optional
 
   # Epic 41: Field-Strategy Registry Refactor (4 stories)
@@ -764,8 +764,8 @@ development_status:
   # write; 81–84 are Cut 2 (82 and 83 run bmad-ux before dev); 85 is Cut 3.
   epic-80: in-progress # backlog→in-progress 2026-11-13: 80-1 merged to dev (#984). Every Change Shows Up Live (4 stories); GraphChangePort, AD-28; 80-2..80-4 finish before 77-6
   80-1-graph-change-port-with-after-commit-delivery: done # merged #984 (adf97097f, ancestor of dev, 2026-10-19); merged by owner, no recorded code review. 2026-10-18: GraphChangePort + after-commit scope in TransactionManager + coalescing Electron adapter + ratchet (37) + services-no-electron lint; no call site migrated (80.2/80.3)
-  80-2-entity-and-relationship-writes-announce-themselves: review # PR #1048 (2026-11-15): entity/relation facades, bulk contact ops, tagging and bulk import emit kg:change through GraphChangePort after commit; handler-level calls removed and ratchet baseline lowered
-  80-3-workflow-and-integration-writes-announce-themselves: review # PR #1049 (2026-11-15), stacked on #1048: merge/undo-merge, suggestions, chat/intelligence, email-tag, LinkedIn tab, integration and calendar sync writes emit through GraphChangePort; handler sendToRenderer(kg:change) calls removed
+  80-2-entity-and-relationship-writes-announce-themselves: done # merged #1048 (87e49ca75, ancestor of dev, 2026-11-16; code-reviewed, coalesced-kg:change renderer fix included): entity/relation facades, bulk contact ops, tagging and bulk import emit kg:change through GraphChangePort after commit; handler-level calls removed and ratchet baseline lowered
+  80-3-workflow-and-integration-writes-announce-themselves: done # merged #1049 (f4698a330, ancestor of dev, 2026-11-16; code-reviewed), stacked on #1048: merge/undo-merge, suggestions, chat/intelligence, email-tag, LinkedIn tab, integration and calendar sync writes emit through GraphChangePort; handler sendToRenderer(kg:change) calls removed
   80-4-suggestions-inbox-updates-live: backlog
   epic-80-retrospective: optional
   epic-81: backlog # Skill Pack v1 with an Eval Harness (4 stories); Cut 2; depends on 69-11, 69-12

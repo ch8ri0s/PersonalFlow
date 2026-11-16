@@ -1,6 +1,11 @@
 # Story 40.4: Observation Storage Growth Guard
 
-Status: review
+---
+
+final_revision: 9f3a968a20f7961642b3b776231ae1e249cac64b
+---
+
+Status: done
 
 ## Story
 

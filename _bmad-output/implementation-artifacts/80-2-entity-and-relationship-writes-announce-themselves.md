@@ -1,8 +1,9 @@
 ---
 title: 'Story 80.2 — Entity and relationship writes announce themselves'
+final_revision: 87e49ca75333cb26eabb9797023f59d236a663ae
 type: 'feature'
 created: '2026-11-15'
-status: 'in-review'
+status: 'done'
 baseline_revision: '384fba813c7182731c4b8ced95fe9ecbfb5d9500'
 review_loop_iteration: 0
 followup_review_recommended: false
@@ -131,7 +132,7 @@ Restore keeps operation `created` because that is what `contact:bulkRestore` bro
 
 ## Auto Run Result
 
-Status: review (implementation, inline review, verification). Branch `feature/80-2-entity-relation-writes-emit`.
+Status: done (implementation, inline review, verification). Branch `feature/80-2-entity-relation-writes-emit`.
 
 **Summary.** `EntityServiceFacade` and `RelationshipServiceFacade` take the `GraphChangePort` (options bag, default no-op) and announce each successful write inside their own await chain, so the `TransactionManager` scope delivers after COMMIT and drops on ROLLBACK. Entity: create / createWithDuplicateCheck → `created`, update / markVerified → `updated` (real type), soft-delete → `deleted` (type from the pre-delete snapshot), both restores → `created`. Relation create / update / end / soft-delete → `updated` on each endpoint, grouped by endpoint type. System/config types (`Setting`, `Preference`, `Consent`, `Integration`, `SyncState`, `SyncConfig`, `AuditLog`, `Session`) are deliberately silent (pinned by a test). `CoreServiceRegistry.initKGCore` passes `infra.graphChangePort` into `initializeCoreKgServices`. The 13 handler calls are gone; ratchet 37 → 24.
 

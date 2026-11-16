@@ -1,0 +1,220 @@
+diff --git a/src/renderer/src/components/CompaniesTable/CompaniesTableStates.tsx b/src/renderer/src/components/CompaniesTable/CompaniesTableStates.tsx
+index 14e932bf5..12a50381d 100644
+--- a/src/renderer/src/components/CompaniesTable/CompaniesTableStates.tsx
++++ b/src/renderer/src/components/CompaniesTable/CompaniesTableStates.tsx
+@@ -14,7 +14,7 @@ export const CompaniesTableLoading: React.FC = () => (
+     aria-busy="true"
+   >
+     <div className="text-center">
+-      <LoadingSpinner size="md" centered={false} />
++      <LoadingSpinner size="md" centered={false} decorative />
+       <p className="text-[var(--color-gray-600)] dark:text-[var(--color-gray-400)] mt-4">
+         Loading companies...
+       </p>
+diff --git a/src/renderer/src/components/ContactIntelligence/ProfileGapsStates.tsx b/src/renderer/src/components/ContactIntelligence/ProfileGapsStates.tsx
+index dba542c39..8b4db3b91 100644
+--- a/src/renderer/src/components/ContactIntelligence/ProfileGapsStates.tsx
++++ b/src/renderer/src/components/ContactIntelligence/ProfileGapsStates.tsx
+@@ -100,7 +100,7 @@ export const GapsLoading: React.FC = () => {
+       className="flex items-center py-4"
+       data-testid="profile-gaps-loading"
+     >
+-      <LoadingSpinner size="sm" centered={false} />
++      <LoadingSpinner size="sm" centered={false} decorative />
+       <span className="text-sm text-muted-foreground ml-2">
+         {t('gaps.loading')}
+       </span>
+diff --git a/src/renderer/src/components/ContactIntelligence/WhatToFixParts.tsx b/src/renderer/src/components/ContactIntelligence/WhatToFixParts.tsx
+index 7b0b5157d..69740be91 100644
+--- a/src/renderer/src/components/ContactIntelligence/WhatToFixParts.tsx
++++ b/src/renderer/src/components/ContactIntelligence/WhatToFixParts.tsx
+@@ -89,7 +89,7 @@ export const ReviewStatusNotice: React.FC<{
+         className="flex items-center py-4"
+         data-testid="what-to-fix-loading"
+       >
+-        <LoadingSpinner size="sm" centered={false} />
++        <LoadingSpinner size="sm" centered={false} decorative />
+         <span className="ml-2 text-sm text-muted-foreground">
+           {t('gaps.review.loading')}
+         </span>
+diff --git a/src/renderer/src/components/DuplicateManagement/ManualMergeDialog.tsx b/src/renderer/src/components/DuplicateManagement/ManualMergeDialog.tsx
+index c84497b27..e5806e6f8 100644
+--- a/src/renderer/src/components/DuplicateManagement/ManualMergeDialog.tsx
++++ b/src/renderer/src/components/DuplicateManagement/ManualMergeDialog.tsx
+@@ -193,7 +193,7 @@ export const ManualMergeDialog: React.FC<ManualMergeDialogProps> = ({
+             role="status"
+             aria-live="polite"
+           >
+-            <LoadingSpinner size="md" centered={false} />
++            <LoadingSpinner size="md" centered={false} decorative />
+           </div>
+         )}
+ 
+diff --git a/src/renderer/src/components/DuplicateManagement/components/BatchReviewStates.tsx b/src/renderer/src/components/DuplicateManagement/components/BatchReviewStates.tsx
+index 69574e6c1..2585b62c2 100644
+--- a/src/renderer/src/components/DuplicateManagement/components/BatchReviewStates.tsx
++++ b/src/renderer/src/components/DuplicateManagement/components/BatchReviewStates.tsx
+@@ -78,7 +78,7 @@ export const BatchReviewLoading: React.FC = () => (
+     data-testid="batch-review-loading"
+   >
+     <div className="text-center">
+-      <LoadingSpinner size="md" centered={false} />
++      <LoadingSpinner size="md" centered={false} decorative />
+       <p
+         className="mt-4 text-sm text-muted-foreground"
+         data-testid="batch-review-loading-text"
+diff --git a/src/renderer/src/components/DuplicateManagement/components/DuplicateListStates.tsx b/src/renderer/src/components/DuplicateManagement/components/DuplicateListStates.tsx
+index 3d3d50faf..0bf50535c 100644
+--- a/src/renderer/src/components/DuplicateManagement/components/DuplicateListStates.tsx
++++ b/src/renderer/src/components/DuplicateManagement/components/DuplicateListStates.tsx
+@@ -84,7 +84,7 @@ export const DuplicateListLoading: React.FC = () => {
+       data-testid="duplicates-list-loading-spinner"
+     >
+       <div className="text-center">
+-        <LoadingSpinner size="md" centered={false} />
++        <LoadingSpinner size="md" centered={false} decorative />
+         <p
+           className="mt-4 text-sm text-muted-foreground"
+           data-testid="duplicates-list-loading-text"
+diff --git a/src/renderer/src/components/DuplicateManagement/components/mergeHistory/LoadingState.tsx b/src/renderer/src/components/DuplicateManagement/components/mergeHistory/LoadingState.tsx
+index 55fcea02d..837d3d78a 100644
+--- a/src/renderer/src/components/DuplicateManagement/components/mergeHistory/LoadingState.tsx
++++ b/src/renderer/src/components/DuplicateManagement/components/mergeHistory/LoadingState.tsx
+@@ -18,7 +18,7 @@ export const LoadingState: React.FC = () => {
+       data-testid="merge-history-loading"
+     >
+       <div className="text-center">
+-        <LoadingSpinner size="md" centered={false} />
++        <LoadingSpinner size="md" centered={false} decorative />
+         <p
+           className="mt-4 text-sm text-muted-foreground"
+           data-testid="merge-history-loading-text"
+diff --git a/src/renderer/src/components/LoadingSpinner.tsx b/src/renderer/src/components/LoadingSpinner.tsx
+index 3ed836004..4efe55086 100644
+--- a/src/renderer/src/components/LoadingSpinner.tsx
++++ b/src/renderer/src/components/LoadingSpinner.tsx
+@@ -1,5 +1,6 @@
+ // SPDX-License-Identifier: EUPL-1.2
+ import React from 'react';
++import { useTranslation } from 'react-i18next';
+ import { cn } from '../utils/cn';
+ 
+ type SpinnerSize = 'xs' | 'sm' | 'md' | 'lg' | 'xl';
+@@ -13,6 +14,12 @@ interface LoadingSpinnerProps {
+   centered?: boolean;
+   /** Optional loading message displayed below the spinner */
+   message?: string;
++  /**
++   * Render as a purely visual element (aria-hidden, no status role). Use when
++   * the caller already provides a named live region (role="status", <output>,
++   * aria-live) so screen readers don't announce two nested regions.
++   */
++  decorative?: boolean;
+   'data-testid'?: string;
+ }
+ 
+@@ -32,8 +39,10 @@ export const LoadingSpinner: React.FC<LoadingSpinnerProps> = ({
+   className,
+   centered = true,
+   message,
++  decorative = false,
+   'data-testid': dataTestId,
+ }) => {
++  const { t } = useTranslation();
+   const config = sizeConfig[size];
+ 
+   const dots = Array.from({ length: config.count }, (_, i) => {
+@@ -62,8 +71,9 @@ export const LoadingSpinner: React.FC<LoadingSpinnerProps> = ({
+         'relative text-[var(--color-brand-600)] dark:text-[var(--color-brand-400)]',
+         className
+       )}
+-      role="status"
+-      aria-label="Loading"
++      {...(decorative
++        ? { 'aria-hidden': true }
++        : { role: 'status', 'aria-label': t('common.loading') })}
+       data-testid={dataTestId || 'loading-spinner'}
+     >
+       {dots}
+diff --git a/src/renderer/src/components/export/ExportStatusViews.tsx b/src/renderer/src/components/export/ExportStatusViews.tsx
+index b701875c1..526363ab3 100644
+--- a/src/renderer/src/components/export/ExportStatusViews.tsx
++++ b/src/renderer/src/components/export/ExportStatusViews.tsx
+@@ -31,7 +31,7 @@ export const ProgressView: React.FC<ProgressViewProps> = ({ progress }) => {
+       aria-live="polite"
+     >
+       <div className="flex items-center justify-center">
+-        <LoadingSpinner size="md" centered={false} />
++        <LoadingSpinner size="md" centered={false} decorative />
+       </div>
+       <div className="text-center">
+         <p className="font-medium">
+diff --git a/src/renderer/src/pages/onboarding/LinkedInOnboarding.tsx b/src/renderer/src/pages/onboarding/LinkedInOnboarding.tsx
+index 0a1eafdb9..e16062451 100644
+--- a/src/renderer/src/pages/onboarding/LinkedInOnboarding.tsx
++++ b/src/renderer/src/pages/onboarding/LinkedInOnboarding.tsx
+@@ -296,6 +296,7 @@ export const LinkedInOnboarding: React.FC = () => {
+               <LoadingSpinner
+                 size="xl"
+                 centered={false}
++                decorative
+                 className="mx-auto mb-4"
+               />
+               <h2 className="text-2xl font-semibold text-foreground mb-2">
+diff --git a/tests/unit/components/LoadingSpinner.a11y.test.tsx b/tests/unit/components/LoadingSpinner.a11y.test.tsx
+new file mode 100644
+index 000000000..95704d3de
+--- /dev/null
++++ b/tests/unit/components/LoadingSpinner.a11y.test.tsx
+@@ -0,0 +1,51 @@
++// SPDX-License-Identifier: EUPL-1.2
++/**
++ * LoadingSpinner a11y contract:
++ *  - the default status label is translated (common.loading), not hard-coded
++ *  - `decorative` renders aria-hidden with no status role, so callers that own
++ *    a named live region do not end up with nested/duplicate regions
++ */
++// @vitest-environment happy-dom
++import { describe, it, expect } from 'vitest';
++import React from 'react';
++import { render, screen } from '@testing-library/react';
++import { LoadingSpinner } from '../../../src/renderer/src/components/LoadingSpinner';
++import { setupI18n } from '../../setup/i18n-setup';
++import en from '../../../src/renderer/src/i18n/locales/en.json';
++import fr from '../../../src/renderer/src/i18n/locales/fr.json';
++
++setupI18n();
++
++describe('LoadingSpinner accessibility', () => {
++  it('labels the default status region with the translated common.loading', () => {
++    render(<LoadingSpinner />);
++    expect(
++      screen.getByRole('status', { name: en.common.loading })
++    ).toBeInTheDocument();
++  });
++
++  it('ships common.loading in every locale', () => {
++    expect(en.common.loading).toBeTruthy();
++    expect(fr.common.loading).toBeTruthy();
++  });
++
++  it('exposes no status role when decorative', () => {
++    render(<LoadingSpinner decorative />);
++    expect(screen.queryByRole('status')).not.toBeInTheDocument();
++    const spinner = screen.getByTestId('loading-spinner');
++    expect(spinner).toHaveAttribute('aria-hidden', 'true');
++    expect(spinner).not.toHaveAttribute('role');
++    expect(spinner).not.toHaveAttribute('aria-label');
++  });
++
++  it('yields exactly one named status region inside a caller-owned <output>', () => {
++    render(
++      <output aria-label="Loading reconnect suggestions">
++        <LoadingSpinner decorative />
++      </output>
++    );
++    const regions = screen.getAllByRole('status');
++    expect(regions).toHaveLength(1);
++    expect(regions[0]).toHaveAccessibleName('Loading reconnect suggestions');
++  });
++});

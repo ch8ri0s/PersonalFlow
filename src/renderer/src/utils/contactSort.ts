@@ -9,12 +9,7 @@ export type SortDirection = 'asc' | 'desc';
 
 // Contact sort field
 export type ContactSortField =
-  | 'name'
-  | 'email'
-  | 'company'
-  | 'updated_at'
-  | 'last_contacted'
-  | 'tags';
+  'name' | 'email' | 'company' | 'updated_at' | 'last_contacted' | 'tags';
 
 // Sort state
 export interface SortState {
@@ -40,7 +35,7 @@ export function getStoredSort(): SortState | null {
     if (!sortJson) return null;
 
     const sort = JSON.parse(sortJson);
-    if (sort && sort.field && sort.direction) {
+    if (sort?.field && sort.direction) {
       return sort as SortState;
     }
 

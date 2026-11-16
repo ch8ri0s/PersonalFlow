@@ -8,8 +8,11 @@ vi.mock('@modelcontextprotocol/sdk/server/mcp.js', () => ({
   McpServer: vi.fn(),
 }));
 
-import { registerGetContact } from '../../../../../../src/mcp/plugins/contacts/tools/getContact';
+import { catalogRegistrar } from '../mcpToolTestHelpers';
 import type { ServiceContainer } from '../../../../../../src/mcp/types';
+
+/** Registers this one tool through the real catalog path (Story 69.3). */
+const registerGetContact = catalogRegistrar('get-contact');
 
 describe('get-contact tool', () => {
   let mock_server: any;

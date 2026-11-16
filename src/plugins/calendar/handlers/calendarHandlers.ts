@@ -18,6 +18,7 @@ import type { IPCHandlerFactory } from '../../../electron/handlers/ipcHandlerFac
 import type { CalendarHandlerServices } from './handler-services.types';
 import { schemas } from '../../../electron/validation/schemas';
 import type { CalendarList } from '../../calendar-core/types';
+import { announceCalendarSync } from '../calendarSyncAnnouncement';
 
 // ---------------------------------------------------------------------------
 // Response shapes (kept local — these are IPC payloads, not domain types)
@@ -174,15 +175,8 @@ export function registerCalendarHandlers(
         return { success: false, error: 'Calendar service not available' };
       }
       const totals = await services.coordinator.syncAllConnected();
-      // Mutations must broadcast: invalidate the renderer's contact cache so
-      // meeting_count / last_interaction_date refresh after a manual sync.
-      // Payload mirrors the scheduler-path broadcast in ../index.ts exactly.
-      if (totals.synced > 0 && services.broadcastKgChange) {
-        await services.broadcastKgChange({
-          entityType: 'contact',
-          operation: 'updated',
-          entityId: 'calendar-sync',
-        });
+      if (totals.synced > 0) {
+        announceCalendarSync(services.graphChangePort);
       }
       return { success: true, data: totals };
     },

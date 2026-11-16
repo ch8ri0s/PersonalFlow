@@ -2,120 +2,82 @@
 /**
  * @vitest-environment happy-dom
  *
- * ClassicRail (Story 86.4, AD-112/AD-113): the real sidebar, fed the shell's
- * `activeNavRoute`, marks exactly the nav item of the current route with
- * `aria-current="page"` — pinned (Expanded) and rail (Collapsed) alike — and
- * a rail click navigates without moving focus off the clicked item.
+ * ClassicRail (Stories 86.4, 87.3; AD-112/AD-113): the `classic` registry
+ * entry renders the three nav groups only — no root, brand or footer (the
+ * sidebar frame owns them) — fed the shell's `activeNavRoute` and the
+ * nav-rail state, so exactly the item of the current route carries
+ * `aria-current="page"` and the legacy link ids follow the state.
  *
- * The sidebar's data hooks and its footer widgets are stubbed; the uiStore,
- * the router, the sidebar and its nav items are real.
+ * The data hook is stubbed; the uiStore, the router and the groups are real.
  */
 import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
-import { MemoryRouter, Routes, Route, useLocation } from 'react-router-dom';
+import { render, screen } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
 import '@testing-library/jest-dom';
 
-vi.mock('../../hooks', () => ({
-  useTranslation: () => ({
-    tNavigation: (key: string) => key,
-    tSidebar: (key: string) => key,
-    t: (key: string) => key,
-  }),
-}));
 vi.mock('../../hooks/domain/useDuplicateCount', () => ({
-  useDuplicateCount: () => ({ count: 0 }),
-}));
-vi.mock('../../hooks/activity/useActivityCenter', () => ({
-  useActivityCenter: () => ({
-    activities: [],
-    activeCount: 0,
-    cancelActivity: vi.fn(),
-    retryActivity: vi.fn(),
-    dismissActivity: vi.fn(),
-    getStageTimestamps: vi.fn(),
-  }),
-}));
-vi.mock('../../components/OfflineIndicator', () => ({
-  OfflineIndicator: () => null,
-}));
-vi.mock('../../components/activity/ActivitySection', () => ({
-  ActivitySection: () => null,
+  useDuplicateCount: () => ({ count: 0, isLoading: false }),
 }));
 
 import { ClassicRail } from '../ClassicRail';
 import { useUIStore } from '../../stores/uiStore';
 import type { SidebarMode } from '../../stores/uiStore';
 
-const LocationProbe: React.FC = () => {
-  const { pathname } = useLocation();
-  return <div data-testid="location" data-pathname={pathname} />;
-};
-
 const renderRail = (pathname: string) =>
   render(
     <MemoryRouter initialEntries={[pathname]}>
       <ClassicRail />
-      <Routes>
-        <Route path="*" element={<LocationProbe />} />
-      </Routes>
     </MemoryRouter>
   );
 
 const currentItems = () =>
   Array.from(document.querySelectorAll('[aria-current]'));
 
-const modes: Array<{ sidebarMode: SidebarMode; prefix: string }> = [
-  { sidebarMode: 'pinned', prefix: 'sidebar-expanded-content' },
-  { sidebarMode: 'rail', prefix: 'sidebar-collapsed-content' },
-];
+describe.each<{ sidebarMode: SidebarMode; legacyPrefix: string }>([
+  { sidebarMode: 'pinned', legacyPrefix: 'sidebar-expanded-content' },
+  { sidebarMode: 'rail', legacyPrefix: 'sidebar-collapsed-content' },
+])('ClassicRail ($sidebarMode)', ({ sidebarMode, legacyPrefix }) => {
+  beforeEach(() => {
+    localStorage.clear();
+    useUIStore.setState({ viewMode: 'classic', sidebarMode });
+  });
 
-describe.each(modes)(
-  'ClassicRail ($sidebarMode)',
-  ({ sidebarMode, prefix }) => {
-    const navLink = (route: string) =>
-      screen.getByTestId(`${prefix}-nav-link-${route}`);
+  it('renders only the nav groups: no sidebar root, brand or Settings', () => {
+    const { container } = renderRail('/contacts');
 
-    beforeEach(() => {
-      localStorage.clear();
-      useUIStore.setState({ viewMode: 'classic', sidebarMode });
-    });
+    expect(container.firstElementChild).toBe(
+      screen.getByTestId('sidebar-groups')
+    );
+    expect(screen.queryByTestId('sidebar')).not.toBeInTheDocument();
+    expect(screen.queryByRole('img')).not.toBeInTheDocument();
+    expect(
+      screen.queryByTestId('sidebar-nav-link-settings')
+    ).not.toBeInTheDocument();
+  });
 
-    it('marks Contacts aria-current="page" on /contacts/42, and only it', () => {
-      renderRail('/contacts/42');
+  it('keeps the legacy link id matching the state as a hidden inert first child', () => {
+    renderRail('/contacts');
 
-      expect(navLink('contacts')).toHaveAttribute('aria-current', 'page');
-      expect(navLink('contacts')).toHaveClass('bg-[var(--action-primary)]');
-      expect(currentItems()).toEqual([navLink('contacts')]);
-      expect(navLink('companies')).not.toHaveAttribute('aria-current');
-    });
+    const link = screen.getByTestId('sidebar-nav-link-contacts');
+    expect(link.firstElementChild).toBe(
+      screen.getByTestId(`${legacyPrefix}-nav-link-contacts`)
+    );
+  });
 
-    it('marks no item current on /', () => {
-      renderRail('/');
+  it('marks Contacts current on /contacts/42, and only it', () => {
+    renderRail('/contacts/42');
 
-      expect(currentItems()).toHaveLength(0);
-    });
+    expect(currentItems()).toEqual([
+      screen.getByTestId('sidebar-nav-link-contacts'),
+    ]);
+  });
 
-    it('marks the bottom-section Settings item current on /settings', () => {
-      renderRail('/settings');
+  it('marks Dashboard current on /', () => {
+    renderRail('/');
 
-      expect(currentItems()).toEqual([navLink('settings')]);
-    });
-
-    it('moves aria-current with a rail click, and focus stays on the clicked item', () => {
-      renderRail('/contacts');
-      const companies = navLink('companies');
-      companies.focus();
-
-      fireEvent.click(companies);
-
-      expect(screen.getByTestId('location')).toHaveAttribute(
-        'data-pathname',
-        '/companies'
-      );
-      expect(navLink('companies')).toHaveAttribute('aria-current', 'page');
-      expect(navLink('contacts')).not.toHaveAttribute('aria-current');
-      expect(document.activeElement).toBe(companies);
-    });
-  }
-);
+    expect(currentItems()).toEqual([
+      screen.getByTestId('sidebar-nav-link-dashboard'),
+    ]);
+  });
+});

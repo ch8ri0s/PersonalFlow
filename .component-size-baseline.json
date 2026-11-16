@@ -20,12 +20,6 @@
         "lines": 135
       }
     ],
-    "src/renderer/src/components/ContactEnhancement/hooks/useLinkedInSearch.ts": [
-      {
-        "name": "useLinkedInSearch",
-        "lines": 158
-      }
-    ],
     "src/renderer/src/components/ContactIntelligence/hooks/useBulkAdd.ts": [
       {
         "name": "useBulkAdd",

@@ -14,10 +14,11 @@ const PRIMARY_BUTTON_SELECTOR =
   'button[type="submit"], button:has-text("Next"), button:has-text("Create"), button:has-text("Save")';
 
 /**
- * Upper bound on a single content read inside the poll. Short on purpose: a
- * read that cannot complete this fast means the element is detached (or
- * mid-remount), which the poll handles by re-checking visibility rather than
- * by waiting. It must stay well under the poll's own timeout.
+ * Upper bound on a single auto-waiting read (`textContent`, `isEnabled`)
+ * inside a poll. Short on purpose: a read that cannot complete this fast
+ * means the element is detached (or mid-remount), which the poll handles by
+ * re-checking visibility rather than by waiting. It must stay well under the
+ * poll's own timeout.
  */
 const DETACH_PROBE_MS = 1_000;
 
@@ -58,9 +59,25 @@ export async function submitMultiStepModal(
             buttonState = 'gone';
             return buttonState;
           }
-          buttonState = (await btn.isEnabled().catch(() => false))
-            ? 'ready'
-            : 'disabled';
+          // Unlike `isVisible()`, `isEnabled()` waits for the element to
+          // attach. The final step's submit unmounts the dialog in the gap
+          // between the visibility check above and this read, so an
+          // unbounded read pends on the detached button. That pend is
+          // capped at the Electron page default (30 s, since the fixture's
+          // `_electron.launch()` page does not inherit the config's
+          // `actionTimeout`), which outlives this whole poll. The poll then
+          // fails after 15 s reporting 'disabled' for a modal that already
+          // closed. Bound the read and re-check visibility instead.
+          const enabled = await btn
+            .isEnabled({ timeout: DETACH_PROBE_MS })
+            .catch(() => null);
+          if (enabled === null) {
+            buttonState = (await modal.isVisible().catch(() => false))
+              ? 'disabled'
+              : 'closed';
+            return buttonState;
+          }
+          buttonState = enabled ? 'ready' : 'disabled';
           return buttonState;
         },
         { timeout, intervals: [50, 100, 200] }

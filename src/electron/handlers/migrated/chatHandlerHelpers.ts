@@ -44,7 +44,6 @@ import type {
   ExtractedField,
 } from '../../../services/kg/chat/ChatExtractionService';
 import type { ChatSessionService } from '../../../services/kg/chat/ChatSessionService';
-import { broadcastKgChange } from '../utils/kgChangeBroadcast';
 
 /** Result of processing a single batch item */
 export interface BatchItemResult {
@@ -196,15 +195,6 @@ export async function processBatchItems(
           entity_id: entity?.id,
           entity_name: (entity as { name?: string } | undefined)?.name,
         });
-        // Live list views must refresh after a chat-created contact
-        // (project guardrail: mutations broadcast kg:change).
-        if (result?.success && entity?.id) {
-          broadcastKgChange({
-            entityType: (entity as { type?: string }).type ?? 'contact',
-            operation: 'created',
-            entityId: entity.id,
-          });
-        }
       } else {
         await svc.dismissSuggestion(item.suggestion_id, userId);
         results.push({
@@ -272,13 +262,7 @@ async function resolveSingleTag(
       color: generateTagColor(normalizedName),
     });
     if (createResult.success && createResult.data) {
-      // Guardrail: entity mutations broadcast kg:change so tag lists
-      // refresh after a chat-created tag.
-      broadcastKgChange({
-        entityType: 'tag',
-        operation: 'created',
-        entityId: createResult.data.id,
-      });
+      // The entity facade announces the created tag (AD-28).
       return createResult.data.id;
     }
   } catch (error) {
@@ -313,8 +297,9 @@ export async function createTagRelations(
   services: ChatHelperServices
 ): Promise<void> {
   if (!services.kgRelationshipService) return;
+  // Each created relation announces both endpoints through the
+  // relationship facade (AD-28), so live tag chips refresh.
   for (const entityId of entityIds) {
-    let tagged = false;
     for (const tagId of tagIds) {
       try {
         await services.kgRelationshipService.createRelation({
@@ -322,7 +307,6 @@ export async function createTagRelations(
           to: tagId,
           type: 'tagged_with',
         });
-        tagged = true;
       } catch (error) {
         logger.warn('Chat: Failed to create tagged_with relation', {
           entityId,
@@ -330,17 +314,6 @@ export async function createTagRelations(
           error: error instanceof Error ? error.message : String(error),
         });
       }
-    }
-    // Live views must refresh their tag chips after chat-created relations
-    // (project guardrail: mutations broadcast kg:change). One broadcast per
-    // entity that gained at least one tag — not per pair — so an N-tag
-    // confirm doesn't spam N invalidations for the same contact.
-    if (tagged) {
-      broadcastKgChange({
-        entityType: 'contact',
-        operation: 'updated',
-        entityId,
-      });
     }
   }
 }
@@ -411,36 +384,6 @@ export async function createEventNoteWithRelations(options: {
   }
 
   return noteResult.data.relative_path;
-}
-
-/**
- * Approve a persisted suggestion and broadcast `kg:change` for the
- * created entity (plus any email/company side-entities) so the contact
- * list / graph refresh after a chat-created contact.
- */
-export async function approveSuggestionWithBroadcast(
-  svc: SuggestionApprovalService,
-  suggestionId: string,
-  userId: string
-) {
-  const result = await svc.approveSuggestion(suggestionId, userId);
-  if (!result?.success || !result.data?.entity?.id) return result;
-
-  broadcastKgChange({
-    entityType: result.data.entity.type ?? 'contact',
-    operation: 'created',
-    entityId: result.data.entity.id,
-  });
-  for (const extra of [result.data.emailEntity, result.data.companyEntity]) {
-    if (extra?.id) {
-      broadcastKgChange({
-        entityType: extra.type ?? 'entity',
-        operation: 'created',
-        entityId: extra.id,
-      });
-    }
-  }
-  return result;
 }
 
 /**

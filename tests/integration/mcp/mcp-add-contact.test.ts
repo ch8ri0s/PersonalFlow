@@ -24,7 +24,7 @@ import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 
 import { headlessInit } from '../../../src/mcp/headlessInit';
 import { loadToolGate, setMcpWriterLockDbPath } from '../../../src/mcp/consent';
-import { ContactsPlugin } from '../../../src/mcp/plugins/contacts/contacts.plugin';
+import { registerCatalog } from '../../../src/mcp/catalog/registerCatalog';
 import type { ServiceContainer } from '../../../src/mcp/types';
 
 const ENV_KEYS = [
@@ -172,9 +172,7 @@ describe('MCP contact write tools', () => {
 
     const server = new McpServer({ name: 'personalflow', version: 'test' });
     const gate = await loadToolGate(services.settingsService);
-    const plugin = new ContactsPlugin();
-    await plugin.initialize(services);
-    plugin.register(server, gate);
+    registerCatalog(server, services, gate, 'full');
     const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
     client = new Client({ name: 'test-agent', version: 'test' });
     await server.connect(serverSide);

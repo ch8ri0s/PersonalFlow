@@ -37,31 +37,45 @@ definition of missing data; do not invent your own.
 
 ## Access levels
 
-Tools are grouped into three consent categories, each independently switchable
-by the user in **PersonalFLOW → Settings → AI Agent Access**:
+Every tool has a class, shown in the Access column below. The user decides
+what assistants may do in **PersonalFLOW → Settings → Integrations → AI Agent
+Access → What assistants may do**:
 
-| Category | Default | Covers |
-|---|---|---|
-| `read` | on | Search, lookup, traversal — never modifies |
-| `write` | on | Create and update contacts, notes, relations |
-| `delete` | **off** | Soft-delete contacts, remove relations |
+| Class | Covers |
+|---|---|
+| `read` | Search, lookup, traversal — never modifies |
+| `write` | Create and update contacts, notes and relations; end a relation (also needs a separate permission, off by default) |
+| `propose-only` | Queue a suggestion the user reviews in the app — never writes the graph |
 
-**A tool you cannot see is a tool the user switched off.** If a task needs a
-tool that is not on this connection, do not report a broken server and do not
-look for a workaround — say plainly which category is disabled, and offer
-either to raise it in Settings → AI Agent Access or to make the change in the
-app directly. The master switch (`mcp_enabled`) is off by default, so a
-connection existing at all means the user opted in deliberately.
+**Every tool is listed, whether or not its access is on.** A tool whose access
+is off answers with a `TOOL_OFF` error when you call it. Do not report a broken
+server and do not look for a workaround — say plainly that the access is off,
+and offer either to turn it on under Settings → Integrations → AI Agent Access
+→ What assistants may do, or to make the change in the PersonalFLOW app
+instead. The master switch (`mcp_enabled`) is off by default, so a connection
+existing at all means the user opted in deliberately.
+
+**`MCP_DISABLED` means the user turned agent access off.** Every tool re-checks
+the master switch on each call, so a tool that worked a moment ago can return an
+error whose JSON carries `"code": "MCP_DISABLED"`. Stop calling tools, tell the
+user agent access is off, and do not retry until they turn it back on.
+
+**Ending a relationship (`remove-relation`) is off by default.** Besides
+`write` access it needs a separate permission, so it answers `TOOL_OFF` until
+the user allows it. Say so, and offer to end the relationship in the
+PersonalFLOW app instead.
+
+Merging and deleting are never available to an assistant. A call to a tool not
+on this list returns `NOT_AVAILABLE_TO_HOSTS`.
 
 Every call you make is recorded in PersonalFLOW's audit log — scope only, never
 contact data. The user can see what you looked at.
 
 **While the PersonalFLOW app is open, this server is read-only.** The app is
 the only process allowed to write the database. If it was open when this
-server started, `write` and `delete` tools are missing from the connection and
-audit entries are not recorded; if it opened later, those tools refuse with a
-message saying so. Either way, the fix is closing the app, not changing
-Settings.
+server started, audit entries are not recorded. Whenever it is open, `write`
+and `propose-only` tools answer `TOOL_OFF` with a message saying so. The fix is
+closing the app, not changing Settings.
 
 ## Tools
 
@@ -125,32 +139,24 @@ and the `triage-inbox` prompt walks through them:
 Work from headers. Skip newsletters, notifications and noreply aliases without
 comment, and never pass a company you inferred from a domain as fact.
 
-## Relations end; they are rarely deleted
+## Relations end; they are not deleted
 
-This is the distinction most worth getting right. When someone leaves a job or a
-relationship lapses:
+When someone leaves a job or a relationship lapses, call **`remove-relation`
+with `ended_on`**: it marks the relation ended on that date and keeps the
+history — the user can still see that Ada worked at Bletchley from 1939 to
+1945. `ended_on` is required; a call without it returns `INVALID_INPUT`.
+Ending relationships is off by default (see Access levels): a `TOOL_OFF`
+answer means the user has not allowed it, not that the call was wrong.
 
-- **`remove-relation` with `ended_on`** marks the relation ended on that date.
-  The history is preserved — the user can still see that Ada worked at Bletchley
-  from 1939 to 1945. **This is almost always what you want.**
-- **`remove-relation` without `ended_on`** soft-deletes the relation as a
-  *correction* — it asserts the relationship was never true.
+If a relation was simply wrong, it is removed in the PersonalFLOW app, not by
+you. Say so and let the user do it.
 
-Deleting a relation because it ended destroys exactly the history that makes a
-CRM worth keeping. Only omit `ended_on` when the relation was genuinely a
-mistake.
+## Merging and deleting happen in the app
 
-## Deleting needs confirmation
-
-`delete-contact` is a deliberate two-step. Called without `confirm: true` it
-**does not delete** — it returns the cascade impact (relations ended,
-observations retained). Always run the preview, show the user what will be
-affected, and only pass `confirm: true` after they agree. Deletes are soft and
-restorable from the app, but the user should still be the one deciding.
-
-There is no merge tool. When you spot duplicates, present the candidates and
-let the user merge them in PersonalFLOW's duplicate review — do not imitate a
-merge with `update-contact` and `delete-contact`.
+There is no merge tool and no delete tool. When you spot duplicates, present
+the candidates and let the user merge them in PersonalFLOW's duplicate review —
+do not imitate a merge with `update-contact`. When a contact should go, tell
+the user; they delete it in the app.
 
 ## Prompts
 

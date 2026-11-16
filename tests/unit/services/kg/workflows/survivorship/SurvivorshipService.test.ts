@@ -375,4 +375,95 @@ describe('SurvivorshipService', () => {
       expect(result.provenance.find((p) => p.field === 'bio')).toBeUndefined();
     });
   });
+
+  describe('Story 54.3: an Outlook photo is fill-only', () => {
+    const OUTLOOK_PHOTO = 'data:image/jpeg;base64,OUTLOOK';
+    const outlook = (payload: Record<string, unknown>) =>
+      sourceRecord({
+        connector: 'outlook',
+        source: 'outlook:u1',
+        payload,
+        observedAt: 9000,
+      });
+
+    it('fills avatar_url when neither the contact nor another source has one', () => {
+      const result = new SurvivorshipService().computeGoldenView(
+        'e1',
+        [outlook({ first_name: 'Ada', avatar_url: OUTLOOK_PHOTO })],
+        { existingProperties: { first_name: 'Ada' } }
+      );
+
+      expect(result.values.avatar_url).toBe(OUTLOOK_PHOTO);
+    });
+
+    it('a LinkedIn photo still wins, although Outlook ranks above LinkedIn', () => {
+      const result = new SurvivorshipService().computeGoldenView(
+        'e1',
+        [
+          outlook({ first_name: 'Ada', avatar_url: OUTLOOK_PHOTO }),
+          sourceRecord({
+            connector: 'linkedin',
+            payload: { avatar_url: 'https://media.licdn.example/ada.jpg' },
+            observedAt: 1000,
+          }),
+        ],
+        { existingProperties: {} }
+      );
+
+      expect(result.values.avatar_url).toBe(
+        'https://media.licdn.example/ada.jpg'
+      );
+      expect(result.provenance).toContainEqual(
+        expect.objectContaining({ field: 'avatar_url', source: 'linkedin' })
+      );
+    });
+
+    it("the contact's own stored photo wins over the Outlook one", () => {
+      const result = new SurvivorshipService().computeGoldenView(
+        'e1',
+        [outlook({ avatar_url: OUTLOOK_PHOTO })],
+        { existingProperties: { avatar_url: 'file:///own.jpg' } }
+      );
+
+      expect(result.values.avatar_url).toBe('file:///own.jpg');
+    });
+
+    it('a pinned photo wins over the Outlook one', () => {
+      const result = new SurvivorshipService().computeGoldenView(
+        'e1',
+        [outlook({ avatar_url: OUTLOOK_PHOTO })],
+        { existingProperties: {}, pins: [pin('avatar_url', 'pinned.jpg')] }
+      );
+
+      expect(result.values.avatar_url).toBe('pinned.jpg');
+    });
+
+    it('fill-only applies to avatar_url only: other Outlook fields keep their rank', () => {
+      const result = new SurvivorshipService().computeGoldenView(
+        'e1',
+        [
+          outlook({ job_title: 'Engineer' }),
+          sourceRecord({
+            connector: 'linkedin',
+            payload: { job_title: 'Analyst' },
+            observedAt: 1000,
+          }),
+        ],
+        { existingProperties: { job_title: 'Old' } }
+      );
+
+      expect(result.values.job_title).toBe('Engineer');
+    });
+
+    it('the photo change key is bookkeeping, never projected into the golden view', () => {
+      const result = new SurvivorshipService().computeGoldenView(
+        'e1',
+        [outlook({ first_name: 'Ada', photo_change_key: 'ck-1' })],
+        { existingProperties: {} }
+      );
+
+      expect(result.values).not.toHaveProperty('photo_change_key');
+      expect(result.values.first_name).toBe('Ada');
+    });
+  });
 });

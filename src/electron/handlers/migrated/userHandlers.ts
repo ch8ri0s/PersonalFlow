@@ -12,23 +12,26 @@ export function registerUserHandlers(
   factory: IPCHandlerFactory,
   services: UserHandlerServices
 ): void {
+  const requiresUserEmailService = {
+    service: () => services.kgUserEmailService,
+    error: 'User email service not available',
+  };
+
+  const requiresUserService = {
+    service: () => services.kgUserService,
+    error: 'User service not available',
+  };
+
   // ===== GET CURRENT USER =====
   factory.register({
     channel: 'kg:user:getCurrent',
     schema: schemas.user.getCurrent,
     rateLimit: { maxRequests: 100, windowMs: 60000 }, // 100 per minute
-    handler: async () => {
+    requires: requiresUserService,
+    handler: async (_params, _event, _context, kgUserService) => {
       logger.debug('User: Getting current user');
 
-      if (!services.kgUserService) {
-        return {
-          success: false,
-          error: 'User service not available',
-          code: 'SERVICE_UNAVAILABLE' as const,
-        };
-      }
-
-      return await services.kgUserService.getCurrentUser();
+      return await kgUserService.getCurrentUser();
     },
   });
 
@@ -37,18 +40,11 @@ export function registerUserHandlers(
     channel: 'kg:user:update',
     schema: schemas.user.update,
     rateLimit: { maxRequests: 20, windowMs: 60000 }, // 20 per minute
-    handler: async (params) => {
+    requires: requiresUserService,
+    handler: async (params, _event, _context, kgUserService) => {
       logger.debug('User: Updating user', { hasData: !!params.data });
 
-      if (!services.kgUserService) {
-        return {
-          success: false,
-          error: 'User service not available',
-          code: 'SERVICE_UNAVAILABLE' as const,
-        };
-      }
-
-      const currentUser = await services.kgUserService.getCurrentUser();
+      const currentUser = await kgUserService.getCurrentUser();
       if (!currentUser.success || !currentUser.data) {
         return {
           success: false,
@@ -57,10 +53,7 @@ export function registerUserHandlers(
         };
       }
 
-      return await services.kgUserService.updateUser(
-        currentUser.data.id,
-        params.data
-      );
+      return await kgUserService.updateUser(currentUser.data.id, params.data);
     },
   });
 
@@ -69,18 +62,11 @@ export function registerUserHandlers(
     channel: 'kg:user:getPreferences',
     schema: schemas.user.getPreferences,
     rateLimit: { maxRequests: 100, windowMs: 60000 }, // 100 per minute
-    handler: async () => {
+    requires: requiresUserService,
+    handler: async (_params, _event, _context, kgUserService) => {
       logger.debug('User: Getting preferences');
 
-      if (!services.kgUserService) {
-        return {
-          success: false,
-          error: 'User service not available',
-          code: 'SERVICE_UNAVAILABLE' as const,
-        };
-      }
-
-      return await services.kgUserService.getUserPreferences();
+      return await kgUserService.getUserPreferences();
     },
   });
 
@@ -89,23 +75,13 @@ export function registerUserHandlers(
     channel: 'kg:user:setPreference',
     schema: schemas.user.setPreference,
     rateLimit: { maxRequests: 50, windowMs: 60000 }, // 50 per minute
-    handler: async (params) => {
+    requires: requiresUserService,
+    handler: async (params, _event, _context, kgUserService) => {
       logger.debug('User: Setting preference', {
         key: params.key,
       });
 
-      if (!services.kgUserService) {
-        return {
-          success: false,
-          error: 'User service not available',
-          code: 'SERVICE_UNAVAILABLE' as const,
-        };
-      }
-
-      return await services.kgUserService.setUserPreference(
-        params.key,
-        params.value
-      );
+      return await kgUserService.setUserPreference(params.key, params.value);
     },
   });
 
@@ -114,18 +90,11 @@ export function registerUserHandlers(
     channel: 'kg:user:getOnboarding',
     schema: schemas.user.getOnboarding,
     rateLimit: { maxRequests: 100, windowMs: 60000 }, // 100 per minute
-    handler: async () => {
+    requires: requiresUserService,
+    handler: async (_params, _event, _context, kgUserService) => {
       logger.debug('User: Getting onboarding status');
 
-      if (!services.kgUserService) {
-        return {
-          success: false,
-          error: 'User service not available',
-          code: 'SERVICE_UNAVAILABLE' as const,
-        };
-      }
-
-      return await services.kgUserService.getOnboardingStatus();
+      return await kgUserService.getOnboardingStatus();
     },
   });
 
@@ -134,21 +103,14 @@ export function registerUserHandlers(
     channel: 'kg:user:updateOnboarding',
     schema: schemas.user.updateOnboarding,
     rateLimit: { maxRequests: 20, windowMs: 60000 }, // 20 per minute
-    handler: async (params) => {
+    requires: requiresUserService,
+    handler: async (params, _event, _context, kgUserService) => {
       logger.debug('User: Updating onboarding status', {
         step: params.step,
         completed: params.completed,
       });
 
-      if (!services.kgUserService) {
-        return {
-          success: false,
-          error: 'User service not available',
-          code: 'SERVICE_UNAVAILABLE' as const,
-        };
-      }
-
-      return await services.kgUserService.updateOnboardingStatus(
+      return await kgUserService.updateOnboardingStatus(
         params.step,
         params.completed
       );
@@ -160,15 +122,9 @@ export function registerUserHandlers(
     channel: 'kg:user:getEmails',
     schema: schemas.user.getEmails,
     rateLimit: { maxRequests: 100, windowMs: 60000 },
-    handler: async () => {
-      if (!services.kgUserEmailService) {
-        return {
-          success: false,
-          error: 'User email service not available',
-          code: 'SERVICE_UNAVAILABLE' as const,
-        };
-      }
-      return await services.kgUserEmailService.list();
+    requires: requiresUserEmailService,
+    handler: async (_params, _event, _context, kgUserEmailService) => {
+      return await kgUserEmailService.list();
     },
   });
 
@@ -177,15 +133,9 @@ export function registerUserHandlers(
     channel: 'kg:user:addEmail',
     schema: schemas.user.addEmail,
     rateLimit: { maxRequests: 20, windowMs: 60000 },
-    handler: async (params) => {
-      if (!services.kgUserEmailService) {
-        return {
-          success: false,
-          error: 'User email service not available',
-          code: 'SERVICE_UNAVAILABLE' as const,
-        };
-      }
-      return await services.kgUserEmailService.add({
+    requires: requiresUserEmailService,
+    handler: async (params, _event, _context, kgUserEmailService) => {
+      return await kgUserEmailService.add({
         address: params.address,
         type: params.type,
         is_primary: params.is_primary,
@@ -198,15 +148,9 @@ export function registerUserHandlers(
     channel: 'kg:user:updateEmail',
     schema: schemas.user.updateEmail,
     rateLimit: { maxRequests: 20, windowMs: 60000 },
-    handler: async (params) => {
-      if (!services.kgUserEmailService) {
-        return {
-          success: false,
-          error: 'User email service not available',
-          code: 'SERVICE_UNAVAILABLE' as const,
-        };
-      }
-      return await services.kgUserEmailService.update({
+    requires: requiresUserEmailService,
+    handler: async (params, _event, _context, kgUserEmailService) => {
+      return await kgUserEmailService.update({
         email_id: params.email_id,
         address: params.address,
         type: params.type,
@@ -220,15 +164,9 @@ export function registerUserHandlers(
     channel: 'kg:user:removeEmail',
     schema: schemas.user.removeEmail,
     rateLimit: { maxRequests: 20, windowMs: 60000 },
-    handler: async (params) => {
-      if (!services.kgUserEmailService) {
-        return {
-          success: false,
-          error: 'User email service not available',
-          code: 'SERVICE_UNAVAILABLE' as const,
-        };
-      }
-      return await services.kgUserEmailService.remove(params.email_id);
+    requires: requiresUserEmailService,
+    handler: async (params, _event, _context, kgUserEmailService) => {
+      return await kgUserEmailService.remove(params.email_id);
     },
   });
 

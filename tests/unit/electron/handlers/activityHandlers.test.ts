@@ -18,6 +18,7 @@ import type {
   ActivityProgressEvent,
 } from '../../../../src/services/kg/orchestration/ActivityRegistry.types';
 import { logger } from '../../../../src/utils/logger';
+import { bindServiceRequirement } from '../../../../src/electron/handlers/serviceRequirement';
 
 // Mock logger before any imports that use it
 vi.mock('../../../../src/utils/logger', () => ({
@@ -114,7 +115,10 @@ describe('activityHandlers', () => {
 
     mockFactory = {
       register: vi.fn().mockImplementation((config) => {
-        registeredHandlers.set(config.channel, config);
+        registeredHandlers.set(config.channel, {
+          ...config,
+          handler: bindServiceRequirement(config),
+        });
       }),
     } as any;
 

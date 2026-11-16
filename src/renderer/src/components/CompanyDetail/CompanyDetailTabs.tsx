@@ -5,6 +5,7 @@ import { Badge, Tabs, TabsContent, TabsList, TabsTrigger } from '../../ui';
 import { CompanyInfoTab } from './tabs/CompanyInfoTab';
 import { CompanyContactsTab } from './tabs/CompanyContactsTab';
 import { CompanyNotesTab } from './tabs/CompanyNotesTab';
+import { RecordTasksTab } from '../tasks/RecordTasksTab';
 import type { NoteData } from './AddNoteDialog';
 import type { Company } from '../../types/domain/company';
 import type { Note } from '../../types/entities';
@@ -76,7 +77,7 @@ export const CompanyDetailTabs: React.FC<CompanyDetailTabsProps> = ({
         data-testid="company-detail-tabs"
       >
         <TabsList
-          className="grid w-full grid-cols-3 mb-6"
+          className="grid w-full grid-cols-4 mb-6"
           data-testid="company-tabs-list"
         >
           <TabsTrigger
@@ -98,6 +99,9 @@ export const CompanyDetailTabs: React.FC<CompanyDetailTabsProps> = ({
               count={notes.length}
               isActive={activeTab === 'notes'}
             />
+          </TabsTrigger>
+          <TabsTrigger value="tasks" data-testid="company-tab-tasks">
+            {t('tasks.tab.label')}
           </TabsTrigger>
         </TabsList>
 
@@ -129,6 +133,9 @@ export const CompanyDetailTabs: React.FC<CompanyDetailTabsProps> = ({
             onEditNote={onEditNote}
             onNoteDeleted={onNoteDeleted}
           />
+        </TabsContent>
+        <TabsContent value="tasks" data-testid="company-tasks-tab">
+          <RecordTasksTab recordId={company.id} />
         </TabsContent>
       </Tabs>
     </div>

@@ -1,7 +1,8 @@
-import { vi, describe, it, expect } from 'vitest';
+import { vi, describe, it, expect, beforeEach } from 'vitest';
 import React from 'react';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, act } from '@testing-library/react';
 import GeneralSettingsPanel from '../../../../../src/renderer/src/components/settings/panels/GeneralSettingsPanel';
+import { useUIStore } from '../../../../../src/renderer/src/stores/uiStore';
 
 const mockSettings = {
   language: 'en' as const,
@@ -321,5 +322,93 @@ describe('GeneralSettingsPanel', () => {
     expect(screen.getAllByText('Language').length).toBeGreaterThan(0);
     expect(screen.getByText('Display Density')).toBeInTheDocument();
     expect(screen.getByText('Table Pagination')).toBeInTheDocument();
+  });
+
+  // Story 87.11 — "Expand sidebar on hover", bound to the nav rail slice
+  describe('expand sidebar on hover', () => {
+    beforeEach(() => {
+      localStorage.clear();
+      useUIStore.setState({ expandOnHover: true });
+    });
+
+    const renderPanel = (testId?: string) =>
+      render(
+        <GeneralSettingsPanel
+          settings={mockSettings}
+          onSettingsChange={() => {}}
+          data-testid={testId}
+        />
+      );
+
+    it('renders the row with its label and description', () => {
+      renderPanel();
+
+      const row = screen.getByTestId(
+        'general-settings-panel-expand-on-hover-row'
+      );
+      expect(row).toHaveTextContent('Expand sidebar on hover');
+      expect(row).toHaveTextContent(
+        'Expand the rail when the pointer rests on it or keyboard focus enters it'
+      );
+    });
+
+    it('reads the slice: checked when on, unchecked when off', () => {
+      const { unmount } = renderPanel();
+      const switchOn = screen.getByTestId(
+        'general-settings-panel-expand-on-hover-switch'
+      );
+      expect(switchOn).toHaveAttribute('aria-checked', 'true');
+      expect(switchOn).toHaveAccessibleName('Expand sidebar on hover');
+      expect(switchOn).toHaveAccessibleDescription(
+        'Expand the rail when the pointer rests on it or keyboard focus enters it'
+      );
+      unmount();
+
+      useUIStore.setState({ expandOnHover: false });
+      renderPanel();
+      expect(
+        screen.getByTestId('general-settings-panel-expand-on-hover-switch')
+      ).toHaveAttribute('aria-checked', 'false');
+    });
+
+    it('writes through setExpandOnHover and persists it', () => {
+      renderPanel();
+      const toggle = screen.getByTestId(
+        'general-settings-panel-expand-on-hover-switch'
+      );
+
+      fireEvent.click(toggle);
+      expect(useUIStore.getState().expandOnHover).toBe(false);
+      expect(localStorage.getItem('personalflow:sidebarExpandOnHover')).toBe(
+        'false'
+      );
+      expect(toggle).toHaveAttribute('aria-checked', 'false');
+
+      fireEvent.click(toggle);
+      expect(useUIStore.getState().expandOnHover).toBe(true);
+      expect(localStorage.getItem('personalflow:sidebarExpandOnHover')).toBe(
+        'true'
+      );
+    });
+
+    it('follows a slice change made elsewhere (no local copy)', () => {
+      renderPanel();
+      act(() => useUIStore.getState().setExpandOnHover(false));
+
+      expect(
+        screen.getByTestId('general-settings-panel-expand-on-hover-switch')
+      ).toHaveAttribute('aria-checked', 'false');
+    });
+
+    it('prefixes its test ids with the panel test id', () => {
+      renderPanel('custom');
+
+      expect(
+        screen.getByTestId('custom-expand-on-hover-row')
+      ).toBeInTheDocument();
+      expect(
+        screen.getByTestId('custom-expand-on-hover-switch')
+      ).toBeInTheDocument();
+    });
   });
 });

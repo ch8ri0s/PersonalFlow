@@ -8,8 +8,9 @@
 //     resources/
 //       app.asar
 //       app.asar.unpacked/
-//         node_modules/better-sqlite3-multiple-ciphers/build/Release/better_sqlite3.node
+//         node_modules/better-sqlite3-multiple-ciphers/prebuilds/win32-x64.node
 //         node_modules/onnxruntime-node/bin/napi-v6/win32/x64/onnxruntime_binding.node
+//         node_modules/sqlite-vec-windows-x64/vec0.dll
 //       extensions/linkedin/manifest.json
 //
 // Usage:
@@ -79,12 +80,21 @@ const required = [
     hint: 'Main application ASAR',
   },
   {
-    rel: 'resources/app.asar.unpacked/node_modules/better-sqlite3-multiple-ciphers/build/Release/better_sqlite3.node',
+    // v13+ ships Node-API prebuilds; its loader (lib/binding.js) picks
+    // prebuilds/<platform>-<arch>.node. electron-builder.config.cjs keeps only
+    // the target's file, and Windows builds are x64 (as for onnxruntime below).
+    rel: 'resources/app.asar.unpacked/node_modules/better-sqlite3-multiple-ciphers/prebuilds/win32-x64.node',
     hint: 'Encrypted SQLite native module — DB will fail to open without it (silent app launch but no data)',
   },
   {
     rel: 'resources/app.asar.unpacked/node_modules/onnxruntime-node/bin/napi-v6/win32/x64/onnxruntime_binding.node',
     hint: 'ONNX runtime native binary — local AI inference (entity extraction, embeddings) silently fails without it',
+  },
+  {
+    // SQLite dlopen()s this — it must be on the real filesystem, not in app.asar.
+    // vector-extension-loader.ts loads it from exactly this path.
+    rel: 'resources/app.asar.unpacked/node_modules/sqlite-vec-windows-x64/vec0.dll',
+    hint: 'sqlite-vec loadable library — vector/semantic search is silently disabled without it',
   },
   {
     rel: 'resources/extensions/linkedin/manifest.json',

@@ -30,7 +30,7 @@ export const MCP_CONSENT_DEFAULT_SETTINGS = [
     value: true,
     category: 'integrations',
     description:
-      'Allow MCP tools that create or update data (add/update contacts, notes, links, merges)',
+      'Allow MCP tools that create or update data (add/update contacts, notes, links, interactions, suggestions); ending relationships also needs mcp_allow_delete',
     is_user_configurable: true,
   },
   {
@@ -38,7 +38,44 @@ export const MCP_CONSENT_DEFAULT_SETTINGS = [
     value: false,
     category: 'integrations',
     description:
-      'Allow MCP tools that delete data (delete contacts, remove relations) — off by default',
+      'Allow assistants to end relationships (remove-relation) — off by default; replaced by per-assistant permissions later',
     is_user_configurable: true,
   },
 ];
+
+/** The `mcp_*` keys that gate assistant access and must leave an audit trail. */
+export const MCP_CONSENT_KEYS: readonly string[] =
+  MCP_CONSENT_DEFAULT_SETTINGS.map((setting) => setting.key);
+
+const MCP_CONSENT_KEY_DEFAULTS: ReadonlyMap<string, boolean> = new Map(
+  MCP_CONSENT_DEFAULT_SETTINGS.map((setting) => [setting.key, setting.value])
+);
+
+export function isMcpConsentKey(key: string): boolean {
+  return MCP_CONSENT_KEY_DEFAULTS.has(key);
+}
+
+/** Seeded default for an `mcp_*` key (false for an unknown key). */
+export function mcpConsentDefault(key: string): boolean {
+  return MCP_CONSENT_KEY_DEFAULTS.get(key) ?? false;
+}
+
+/**
+ * Interpret a stored consent value the way the MCP server enforces it: a raw
+ * boolean or a `{ value: boolean }` record; anything else (a missing row, the
+ * string `"false"`, a number) falls back to the given default.
+ *
+ * Shared by the MCP gate (`src/mcp/consent.ts`) and the settings handlers'
+ * consent audit, so an audit row always describes what the gate will do.
+ */
+export function coerceMcpConsentValue(
+  raw: unknown,
+  fallback: boolean
+): boolean {
+  if (raw === true || raw === false) return raw;
+  if (raw && typeof raw === 'object' && 'value' in raw) {
+    const inner = (raw as { value: unknown }).value;
+    if (inner === true || inner === false) return inner;
+  }
+  return fallback;
+}

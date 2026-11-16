@@ -1,0 +1,117 @@
+// SPDX-License-Identifier: EUPL-1.2
+/**
+ * Agent surface vocabulary shared by every process that speaks to an AI
+ * assistant: the MCP server today, the stdio proxy (70.5), the dispatcher
+ * (70.2) and the artefact renderers later (Story 69.3).
+ *
+ * Pure TypeScript with no imports, on purpose: the proxy is built from a
+ * snapshot and must be able to import this file without pulling in a service,
+ * a repository or the database layer.
+ */
+
+/**
+ * Closed set of assistant hosts PersonalFLOW knows how to connect.
+ *
+ * `legacy-unnamed` is reserved for a connection made before hosts were named
+ * (an install artefact without `--host`). It is never offered as a choice.
+ */
+export const ASSISTANT_HOST_IDS = [
+  'claude-desktop',
+  'claude-code',
+  'codex-cli',
+  'chatgpt-desktop',
+  'cursor',
+  'goose',
+  'hermes',
+  'lm-studio',
+  'anythingllm',
+  'legacy-unnamed',
+] as const;
+
+export type AssistantHostId = (typeof ASSISTANT_HOST_IDS)[number];
+
+/** The reserved host id; see {@link ASSISTANT_HOST_IDS}. */
+export const LEGACY_UNNAMED_HOST_ID =
+  'legacy-unnamed' satisfies AssistantHostId;
+
+export function isAssistantHostId(value: unknown): value is AssistantHostId {
+  return (
+    typeof value === 'string' &&
+    (ASSISTANT_HOST_IDS as readonly string[]).includes(value)
+  );
+}
+
+/**
+ * Typed error codes an assistant can receive. An agent call that cannot run
+ * returns one of these as a typed result, never an empty success.
+ */
+export const AGENT_ERROR_CODES = [
+  'LEDGER_NOT_RUNNING',
+  'MCP_DISABLED',
+  'HOST_NOT_ENABLED',
+  'CONSENT_REVOKED',
+  'TOOL_OFF',
+  'NOT_AVAILABLE_TO_HOSTS',
+  'RATE_LIMITED',
+  'PROTOCOL_MISMATCH',
+  'TIMEOUT',
+  'INVALID_INPUT',
+] as const;
+
+export type AgentErrorCode = (typeof AGENT_ERROR_CODES)[number];
+
+export function isAgentErrorCode(value: unknown): value is AgentErrorCode {
+  return (
+    typeof value === 'string' &&
+    (AGENT_ERROR_CODES as readonly string[]).includes(value)
+  );
+}
+
+/** Body of a typed agent error, as serialized into the result text. */
+export interface AgentErrorBody {
+  error: { code: AgentErrorCode; message: string };
+}
+
+/**
+ * A tool result carrying a typed error. Structurally an MCP `CallToolResult`
+ * with `isError: true`; the single text block is the JSON of
+ * {@link AgentErrorBody}, so a host shows a readable message and a program can
+ * still branch on `code`.
+ */
+export interface AgentErrorResult {
+  content: { type: 'text'; text: string }[];
+  isError: true;
+}
+
+export function agentErrorResult(
+  code: AgentErrorCode,
+  message: string
+): AgentErrorResult {
+  const body: AgentErrorBody = { error: { code, message } };
+  return {
+    content: [{ type: 'text', text: JSON.stringify(body) }],
+    isError: true,
+  };
+}
+
+/**
+ * The typed error code a result carries, or null when it is not a typed agent
+ * error (a success, or an untyped error message).
+ */
+export function readAgentErrorCode(result: unknown): AgentErrorCode | null {
+  if (typeof result !== 'object' || result === null) return null;
+  const { isError, content } = result as {
+    isError?: unknown;
+    content?: unknown;
+  };
+  if (isError !== true || !Array.isArray(content)) return null;
+  const first = content[0] as { type?: unknown; text?: unknown } | undefined;
+  if (first?.type !== 'text' || typeof first.text !== 'string') return null;
+  try {
+    const parsed = JSON.parse(first.text) as Partial<AgentErrorBody>;
+    const code = parsed?.error?.code;
+    return isAgentErrorCode(code) ? code : null;
+  } catch {
+    return null;
+  }
+}

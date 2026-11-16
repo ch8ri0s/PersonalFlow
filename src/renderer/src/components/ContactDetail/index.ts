@@ -6,8 +6,10 @@
 
 // Tabs
 export { ContactInfoTab } from './tabs/ContactInfoTab';
-export { LinkedInTab } from './tabs/LinkedInTab';
 export { CompanyTab } from './CompanyTab';
+
+// LinkedIn column (Story 87.5)
+export { LinkedInColumn } from './linkedin/LinkedInColumn';
 
 // Tag components
 export { TagBadge } from './components/TagBadge';

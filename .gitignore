@@ -34,7 +34,8 @@ dist-mcp/
 build/
 out/
 
-# Native module caches
+# Native module caches from the retired per-ABI rebuild scripts. Kept so a
+# stale local copy stays out of `git status`; safe to delete by hand.
 .native-cache/
 node_modules/.native-modules-cache.json
 

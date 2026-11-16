@@ -1,7 +1,7 @@
 ---
 epicNumber: 11
 title: 'Relationship Intelligence (Growth)'
-status: 'validated'
+status: 'in-progress'
 dependencies: []
 sourceFile: 'archive/epics-monolith-backup-2026-04-26.md'
 ---

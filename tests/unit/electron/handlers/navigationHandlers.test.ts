@@ -6,6 +6,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { registerNavigationHandlers } from '../../../../src/electron/handlers/migrated/navigationHandlers';
 import type { IPCHandlerFactory } from '../../../../src/electron/handlers/ipcHandlerFactory';
 import type { Services } from '../../../../src/types/serviceManager';
+import { bindServiceRequirement } from '../../../../src/electron/handlers/serviceRequirement';
 
 // Mock logger
 vi.mock('../../../../src/utils/logger', () => ({
@@ -28,7 +29,10 @@ describe('navigationHandlers', () => {
 
     mockFactory = {
       register: vi.fn().mockImplementation((config) => {
-        registeredHandlers.set(config.channel, config);
+        registeredHandlers.set(config.channel, {
+          ...config,
+          handler: bindServiceRequirement(config),
+        });
       }),
     } as any;
 

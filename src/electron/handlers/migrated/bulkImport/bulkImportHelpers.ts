@@ -25,6 +25,27 @@ import { toKgImportField } from '../../../../types/bulkImport';
 import type { BulkImportHandlerServices } from '../bulk-import-services.types';
 
 /**
+ * `requires` entries shared by the bulk-import handler files — one message per
+ * service, checked by IPCHandlerFactory before the handler runs.
+ */
+export function bulkImportRequirements(services: BulkImportHandlerServices) {
+  return {
+    bulkImport: {
+      service: () => services.bulkImportService,
+      error: 'Bulk Import service not available',
+    },
+    csvParser: {
+      service: () => services.csvParserService,
+      error: 'CSV Parser service not available',
+    },
+    entity: {
+      service: () => services.entityService,
+      error: 'Entity service not available',
+    },
+  };
+}
+
+/**
  * Validates that a file path is within the user's home directory.
  * Uses realpathSync to resolve symlinks before checking (prevents symlink attacks).
  * Defence-in-depth: complements the Zod schema refine in schemas.ts.

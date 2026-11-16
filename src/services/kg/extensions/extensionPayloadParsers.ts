@@ -4,9 +4,12 @@
  *
  * Pure functions, no service or database access: an extension hands over a URL
  * (plus whatever page metadata it scraped) or a vCard, and these turn it into
- * the `{ name, properties }` shape `ExtensionIntentService` writes as a
- * Contact. Nothing here fetches anything — enrichment is the app's job, not
- * the intent path's, which must answer inside the broker's 5-second window.
+ * a flat property bag for `createEntity({ type, data, source })`.
+ * `EntityCreateService` stores `data` as `entities.properties` and derives
+ * `entities.name` from it — a nested `{ name, properties }` envelope would
+ * persist as `properties.properties.*` and name the contact "Unnamed Contact".
+ * Nothing here fetches anything — enrichment is the app's job, not the intent
+ * path's, which must answer inside the broker's 5-second window.
  *
  * snake_case throughout: these properties land straight in the Knowledge Graph.
  */
@@ -149,4 +152,50 @@ export function parseVCard(vcard: string): ParsedContactPayload | null {
   if (names.first) properties.first_name = names.first;
   if (names.last) properties.last_name = names.last;
   return { name, properties };
+}
+
+/**
+ * Flatten a parsed contact into the `data` bag `EntityCreateService` persists.
+ *
+ * `full_name` is what `extractEntityName` reads first for Contact. URL shares
+ * have no structured N/FN fields, so we also infer `first_name` / `last_name`
+ * from the display name; vCard structured names in `parsed.properties` win.
+ */
+export function toContactCreateData(
+  parsed: ParsedContactPayload
+): Record<string, unknown> {
+  const parts = parsed.name.trim().split(/\s+/).filter(Boolean);
+  const inferred: Record<string, unknown> = {};
+  if (parts[0]) inferred.first_name = parts[0];
+  if (parts.length > 1) inferred.last_name = parts.slice(1).join(' ');
+
+  return {
+    ...inferred,
+    ...parsed.properties,
+    full_name: parsed.name,
+  };
+}
+
+export interface NoteCreateFields {
+  text: string;
+  source_app?: string | null;
+  selection_context?: string | null;
+}
+
+/**
+ * Flatten shared text into the `data` bag a Note entity expects.
+ * `transformToNote` reads `properties.content` / `properties.title`.
+ */
+export function toNoteCreateData(
+  fields: NoteCreateFields
+): Record<string, unknown> {
+  const title = fields.text.slice(0, 80);
+  return {
+    name: title,
+    title,
+    content: fields.text,
+    source_app: fields.source_app ?? null,
+    selection_context: fields.selection_context ?? null,
+    captured_at: new Date().toISOString(),
+  };
 }

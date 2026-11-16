@@ -495,6 +495,26 @@ describe('EntityServiceFacade - Comprehensive Coverage', () => {
       expect(result.data?.source).toBe('csv_import');
     });
 
+    it('persists Note title/content on the property bag and names the entity from them', async () => {
+      const result = await facade.createEntity({
+        type: 'Note',
+        data: {
+          title: 'Shared clip',
+          content: 'Met Ada at the Analytical Engine meetup',
+        },
+        source: 'macos_extension',
+      });
+
+      expect(result.success).toBe(true);
+      expect(result.data?.name).toBe('Shared clip');
+      expect(result.data?.source).toBe('macos_extension');
+      expect(result.data?.properties.title).toBe('Shared clip');
+      expect(result.data?.properties.content).toBe(
+        'Met Ada at the Analytical Engine meetup'
+      );
+      expect(result.data?.properties.properties).toBeUndefined();
+    });
+
     it('emits a "created" event after createEntity success with the new entity in the payload', async () => {
       const emitter = new EntityEventEmitter();
       const facadeWithEmitter = createFacade(emitter);
@@ -1334,6 +1354,21 @@ describe('EntityServiceFacade - Comprehensive Coverage', () => {
       });
 
       expect(name).toBe('Test Company');
+    });
+
+    it('should extract entity name from Note title, name, or content', () => {
+      expect(facade.extractEntityName('Note', { title: 'Standup notes' })).toBe(
+        'Standup notes'
+      );
+      expect(facade.extractEntityName('Note', { name: 'Shared clip' })).toBe(
+        'Shared clip'
+      );
+      expect(
+        facade.extractEntityName('Note', {
+          content: 'Met Ada at the Analytical Engine meetup',
+        })
+      ).toBe('Met Ada at the Analytical Engine meetup');
+      expect(facade.extractEntityName('Note', {})).toBe('Untitled Note');
     });
 
     it('should sanitize entity data', () => {

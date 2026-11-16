@@ -96,10 +96,14 @@ describe('registerExtensionIntentHandlers', () => {
     );
 
     expect(result.success).toBe(true);
-    expect(services.kgEntityService.createEntity).toHaveBeenCalledWith(
-      'Contact',
-      expect.any(Object)
-    );
+    expect(services.kgEntityService.createEntity).toHaveBeenCalledWith({
+      type: 'Contact',
+      data: expect.objectContaining({
+        linkedin_url: 'https://www.linkedin.com/in/ada',
+        full_name: 'ada',
+      }),
+      source: 'macos_extension',
+    });
   });
 });
 

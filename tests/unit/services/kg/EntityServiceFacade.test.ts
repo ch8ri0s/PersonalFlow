@@ -348,6 +348,54 @@ describe('EntityServiceFacade - Comprehensive Coverage', () => {
       expect(result.data?.name).toBe('Quarterly Review');
     });
 
+    it('creates a calendar-shaped Meeting without snake-casing sync keys', async () => {
+      const result = await facade.createEntity('Meeting', {
+        name: 'Design review',
+        properties: {
+          externalId: 'evt-1',
+          calendarAccountId: 'acct-1',
+          calendarExternalId: 'cal-primary',
+          provider: 'google',
+          startAt: '2026-05-01T10:00:00Z',
+          endAt: '2026-05-01T11:00:00Z',
+          isAllDay: false,
+        },
+        source: 'calendar:google',
+      });
+
+      expect(result.success).toBe(true);
+      expect(result.data?.name).toBe('Design review');
+      expect(result.data?.source).toBe('calendar:google');
+      expect(result.data?.properties).toMatchObject({
+        externalId: 'evt-1',
+        calendarAccountId: 'acct-1',
+        startAt: '2026-05-01T10:00:00Z',
+      });
+      expect(result.data?.properties).not.toHaveProperty('external_id');
+    });
+
+    it('creates an all-day calendar Meeting with a date-only startAt', async () => {
+      const result = await facade.createEntity('Meeting', {
+        name: 'Holiday',
+        properties: {
+          externalId: 'evt-all-day',
+          calendarAccountId: 'acct-1',
+          startAt: '2026-12-25',
+          endAt: '2026-12-26',
+          isAllDay: true,
+        },
+        source: 'calendar:google',
+      });
+
+      expect(result.success).toBe(true);
+      expect(result.data?.name).toBe('Holiday');
+      expect(result.data?.properties).toMatchObject({
+        externalId: 'evt-all-day',
+        startAt: '2026-12-25',
+        isAllDay: true,
+      });
+    });
+
     it('should generate UUID for new entities', async () => {
       const result = await facade.createEntity('Contact', {
         first_name: 'Test',

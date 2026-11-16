@@ -10,9 +10,11 @@
  * empty relationships and empty emails.
  */
 
-import * as z from 'zod/v4';
-import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import type { ServiceContainer } from '../../../types';
+import { GET_CONTACT } from '../../../catalog/entries';
+import type {
+  AgentHandlerServices,
+  AgentToolHandler,
+} from '../../../catalog/handlerTypes';
 import {
   textResponse,
   errorResponse,
@@ -24,13 +26,9 @@ import {
   methodValuesFromRelations,
 } from '../../../contactRelations';
 
-const inputSchema = {
-  id: z.string().describe('Contact entity ID'),
-};
-
 /** Resolve an entity; name lookup failure is non-fatal. */
 async function loadEntity(
-  services: ServiceContainer,
+  services: AgentHandlerServices,
   entity_id: string
 ): Promise<any> {
   try {
@@ -43,7 +41,7 @@ async function loadEntity(
 
 /** Map a single network relation to a simplified relationship object. */
 async function mapRelation(
-  services: ServiceContainer,
+  services: AgentHandlerServices,
   rel: any,
   contact_id: string
 ): Promise<Record<string, any>> {
@@ -68,7 +66,7 @@ async function mapRelation(
 
 /** Fetch every current relation for a contact. Empty on failure. */
 async function fetchRelations(
-  services: ServiceContainer,
+  services: AgentHandlerServices,
   id: string
 ): Promise<any[]> {
   try {
@@ -86,7 +84,7 @@ async function fetchRelations(
  * exist (legacy rows and unit-test fixtures).
  */
 async function hydrateContactMethods(
-  services: ServiceContainer,
+  services: AgentHandlerServices,
   contact_id: string,
   relations: any[],
   entity: any
@@ -113,7 +111,7 @@ async function hydrateContactMethods(
 
 /** Read a single note entity's content from disk or properties. */
 async function readNoteContent(
-  services: ServiceContainer,
+  services: AgentHandlerServices,
   noteEntity: any
 ): Promise<string | null> {
   const filePath = noteEntity.properties?.file_path;
@@ -130,7 +128,7 @@ async function readNoteContent(
 
 /** Fetch notes content for a contact via has_note relations. */
 async function fetchNotes(
-  services: ServiceContainer,
+  services: AgentHandlerServices,
   id: string
 ): Promise<{ notes: string; noteCount: number }> {
   try {
@@ -167,59 +165,49 @@ async function fetchNotes(
   }
 }
 
-export function registerGetContact(
-  server: McpServer,
-  services: ServiceContainer
-): void {
-  server.registerTool(
-    'get-contact',
-    {
-      title: 'Get Contact',
-      description:
-        'Get a full contact profile from PersonalFLOW — all fields, relationships, and markdown notes.',
-      inputSchema: z.object(inputSchema),
-    },
-    async (args) => {
-      try {
-        const { id } = args;
+export function createGetContactHandler(
+  services: AgentHandlerServices
+): AgentToolHandler<typeof GET_CONTACT> {
+  return async (args) => {
+    try {
+      const { id } = args;
 
-        const entityResult = await services.entityService.getEntity(id);
-        if (!entityResult.success || !entityResult.data) {
-          return errorResponse(`Contact not found: ${id}`);
-        }
-
-        const entity = entityResult.data;
-        const relations = await fetchRelations(services, id);
-        const networkRels = relations.filter(isNetworkRelation);
-        const [relationships, methods, notesResult] = await Promise.all([
-          Promise.all(networkRels.map((rel) => mapRelation(services, rel, id))),
-          hydrateContactMethods(services, id, relations, entity),
-          fetchNotes(services, id),
-        ]);
-        const { notes, noteCount } = notesResult;
-
-        const contact = mapEntityToContact(entity, {
-          phones: true,
-          linkedin: true,
-          created_at: true,
-        });
-        contact.emails = methods.emails;
-        contact.phones = methods.phones;
-
-        return textResponse({
-          contact,
-          relationships,
-          notes,
-          stats: {
-            total_relationships: relationships.length,
-            total_notes: noteCount,
-          },
-        });
-      } catch (error: any) {
-        return errorResponse(
-          `Error: ${error.message || 'Failed to get contact'}`
-        );
+      const entityResult = await services.entityService.getEntity(id);
+      if (!entityResult.success || !entityResult.data) {
+        return errorResponse(`Contact not found: ${id}`);
       }
+
+      const entity = entityResult.data;
+      const relations = await fetchRelations(services, id);
+      const networkRels = relations.filter(isNetworkRelation);
+      const [relationships, methods, notesResult] = await Promise.all([
+        Promise.all(networkRels.map((rel) => mapRelation(services, rel, id))),
+        hydrateContactMethods(services, id, relations, entity),
+        fetchNotes(services, id),
+      ]);
+      const { notes, noteCount } = notesResult;
+
+      const contact = mapEntityToContact(entity, {
+        phones: true,
+        linkedin: true,
+        created_at: true,
+      });
+      contact.emails = methods.emails;
+      contact.phones = methods.phones;
+
+      return textResponse({
+        contact,
+        relationships,
+        notes,
+        stats: {
+          total_relationships: relationships.length,
+          total_notes: noteCount,
+        },
+      });
+    } catch (error: any) {
+      return errorResponse(
+        `Error: ${error.message || 'Failed to get contact'}`
+      );
     }
-  );
+  };
 }

@@ -26,6 +26,16 @@ const timestampServers = [
 ];
 const timestampServer = process.env.TIMESTAMP_SERVER || timestampServers[0];
 
+// Keep only the target's prebuilt SQLite binary. better-sqlite3-multiple-ciphers
+// ships one Node-API binary per platform (prebuilds/<platform>-<arch>.node);
+// shipping all eight would add the other platforms' files to every bundle and
+// hand foreign ELF/PE files to the macOS signing hook. electron-builder expands
+// ${arch} per packed arch (x64, arm64). A mac `universal` build would expand
+// it to "universal" and drop both darwin files, so it would need its own rule.
+const sqlitePrebuildFilter = (platform) => [
+  `!node_modules/better-sqlite3-multiple-ciphers/prebuilds/!(${platform}-\${arch}).node`
+];
+
 // Base configuration
 const config = {
   appId: 'com.personalflow.crm',
@@ -55,13 +65,9 @@ const config = {
     // process cannot read a file inside app.asar.
     'dist-mcp/**/*',
     'package.json',
-    // Exclude problematic native binaries
     // NOTE: onnxruntime-node native binary MUST be included — it was previously
     // excluded here, which broke the app at launch with
     // "Cannot find module '../bin/napi-v6/darwin/arm64/onnxruntime_binding.node'".
-    // better-sqlite3's .node is excluded here and re-added via mac extraFiles
-    // below (see `extraFiles` in `mac`) to ensure it lands in app.asar.unpacked.
-    '!node_modules/better-sqlite3/build/Release/better_sqlite3.node',
     // Exclude dev-only auto-updater config (must not ship in prod builds)
     '!dev-app-update.yml',
     // --- Size optimizations ---
@@ -80,7 +86,14 @@ const config = {
     // engine). They leak into `dependencies` but have no runtime callers.
     '!node_modules/@tailwindcss/**/*',
     '!node_modules/lightningcss/**/*',
-    '!node_modules/lightningcss-*/**/*'
+    '!node_modules/lightningcss-*/**/*',
+    // better-sqlite3-multiple-ciphers v13+ is Node-API: at run time its loader
+    // (lib/binding.js) needs only lib/ and prebuilds/<platform>-<arch>.node.
+    // deps/ (SQLite + cipher C sources), src/ (C++) and build/ (node-gyp
+    // scratch, and the place a stale pre-v13 binary would sit) are build
+    // inputs/outputs. The other platforms' prebuilds are dropped per platform
+    // in mac/win/linux `files` (after the config object).
+    '!node_modules/better-sqlite3-multiple-ciphers/{build,deps,src}/**/*'
   ],
 
   // Fail the build early if required macOS prebuilts (Swift ContactsHelper)
@@ -117,6 +130,10 @@ const config = {
     '**/*.node',
     '**/node_modules/onnxruntime-node/**/*',
     '**/node_modules/@huggingface/transformers/**/*',
+    // sqlite-vec's vec0.<dylib|dll|so> is dlopen()ed by SQLite, which cannot
+    // read inside app.asar. vector-extension-loader.ts loads it from
+    // app.asar.unpacked; verify-packaged-{mac,win}-app.cjs assert it is there.
+    '**/node_modules/sqlite-vec-*/**/*',
     '**/database/migrations/**/*',
     // Spawned by external MCP clients, which cannot read inside app.asar.
     // `resolveMcpServerPath()` maps app.asar -> app.asar.unpacked to match.
@@ -171,6 +188,7 @@ const config = {
       '**/*.node',
       '**/node_modules/onnxruntime-node/**/*',
       '**/node_modules/@huggingface/transformers/**/*',
+      '**/node_modules/sqlite-vec-*/**/*',
       '**/database/migrations/**/*'
     ],
 
@@ -182,15 +200,6 @@ const config = {
       NSLocationUsageDescription: 'This app does not use location services.',
       NSContactsUsageDescription: 'PersonalFLOW needs access to your contacts to import and sync your address book.'
     },
-
-    // Extra files to copy
-    extraFiles: [
-      {
-        from: 'node_modules/better-sqlite3/build/Release',
-        to: 'Resources/app.asar.unpacked/node_modules/better-sqlite3/build/Release',
-        filter: ['*.node']
-      }
-    ],
 
     // Extra resources (non-ASAR) bundled into Contents/Resources
     extraResources: [
@@ -217,6 +226,7 @@ const config = {
       '**/*.node',
       '**/node_modules/onnxruntime-node/**/*',
       '**/node_modules/@huggingface/transformers/**/*',
+      '**/node_modules/sqlite-vec-*/**/*',
       '**/database/migrations/**/*'
     ],
     extraResources: [
@@ -255,6 +265,7 @@ const config = {
       '**/*.node',
       '**/node_modules/onnxruntime-node/**/*',
       '**/node_modules/@huggingface/transformers/**/*',
+      '**/node_modules/sqlite-vec-*/**/*',
       '**/database/migrations/**/*'
     ],
     extraResources: [
@@ -274,11 +285,12 @@ const config = {
   // unsigned local packs stay debuggable.
   //
   // runAsNode MUST stay enabled: packaged MCP launch runs this binary with
-  // ELECTRON_RUN_AS_NODE=1 so better-sqlite3-multiple-ciphers (Electron ABI)
-  // can load. AD-14 inference uses utilityProcess and does not need this fuse;
-  // MCP still does (src/electron/mcp/mcpLaunchConfig.ts). Disabling the fuse
-  // makes ELECTRON_RUN_AS_NODE a no-op, so Claude Desktop / Cursor spawn the
-  // GUI app instead of the MCP stdio server.
+  // ELECTRON_RUN_AS_NODE=1 so the MCP server runs on the app's own runtime
+  // (no system Node.js needed on the user's machine). AD-14 inference uses
+  // utilityProcess and does not need this fuse; MCP still does
+  // (src/electron/mcp/mcpLaunchConfig.ts). Disabling the fuse makes
+  // ELECTRON_RUN_AS_NODE a no-op, so Claude Desktop / Cursor spawn the GUI app
+  // instead of the MCP stdio server.
   electronFuses: {
     runAsNode: true,
     enableNodeCliInspectArguments: false,
@@ -310,6 +322,15 @@ const config = {
     confinement: 'classic'
   }
 };
+
+// Per-platform `files` = the shared list + that platform's SQLite prebuild
+// filter. The shared list must be repeated: electron-builder 26 builds the app
+// file set from the platform's `files` alone when one is set (measured: with
+// only the filter here, app.asar picked up the whole repo — src/, tests/,
+// .claude/ — and grew by ~139 MB).
+config.mac.files = [...config.files, ...sqlitePrebuildFilter('darwin')];
+config.win.files = [...config.files, ...sqlitePrebuildFilter('win32')];
+config.linux.files = [...config.files, ...sqlitePrebuildFilter('linux')];
 
 // Development-specific overrides
 if (isDevelopment) {

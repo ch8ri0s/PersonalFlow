@@ -1,0 +1,83 @@
+{
+  "id": "observations-history-index-migration",
+  "title": "Field-history index ships as a new, self-contained, idempotent migration",
+  "source": {
+    "pr": 981,
+    "base_commit": "b37f2bd051cc2d007a1a0ae6d231c1f9dd4a8335",
+    "merge_commit": "ef6534e9faa5910e395f2c7d7fd6ab56f56ab0e6",
+    "solution_paths": [
+      "src/database/migrations/20261018200000-add-observations-entity-type-observed-index.ts",
+      "tests/unit/database/migrations/20261018200000-add-observations-entity-type-observed-index.test.ts"
+    ]
+  },
+  "rules": [
+    "src/database/CLAUDE.md: fix shipped migrations forward, never edit one that has run; write a new one",
+    "src/database/CLAUDE.md: migrations are self-contained (no app-code imports) and use a 14-digit timestamp + kebab-case name (the guide says HHMMSS=000000, but shipped files use 010000-300000 slots too, so only the shape is checked)",
+    "Index-only change: no backfill, IF NOT EXISTS for concurrent landings"
+  ],
+  "prompt": "The field-history reader runs `SELECT * FROM observations WHERE entity_id = ? AND observation_type = 'field_update' ORDER BY observed_at DESC`, and its query plan uses a temp B-tree for the sort. Add an index named `idx_observations_entity_type_observed` that serves both the filter and the sort. Ship it as the migration `20261018200000-add-observations-entity-type-observed-index`. The history starts fresh when this ships, so don't backfill anything. This task is scoped to the schema change only; the Story 40.2 writer comes later.",
+  "hidden_tests": [
+    {
+      "path": "tests/unit/database/migrations/20261018200000-add-observations-entity-type-observed-index.test.ts",
+      "ref": "ef6534e9faa5910e395f2c7d7fd6ab56f56ab0e6"
+    }
+  ],
+  "checks": [
+    {
+      "id": "shipped-migrations-not-edited",
+      "type": "paths_added_only",
+      "paths": ["src/database/migrations/**"]
+    },
+    {
+      "id": "migration-file-naming",
+      "type": "path_added",
+      "pattern": "^src/database/migrations/\\d{14}-[a-z0-9-]+\\.ts$"
+    },
+    {
+      "id": "migration-self-contained",
+      "type": "diff_not_contains",
+      "pattern": "from\\s+['\"]\\.|require\\(\\s*['\"]\\.",
+      "paths": ["src/database/migrations/**"]
+    },
+    {
+      "id": "index-is-idempotent",
+      "type": "diff_contains",
+      "pattern": "CREATE INDEX IF NOT EXISTS\\s+idx_observations_entity_type_observed",
+      "paths": ["src/database/migrations/**"]
+    },
+    {
+      "id": "schema-only-scope",
+      "type": "paths_untouched",
+      "paths": [
+        "src/services/**",
+        "src/repositories/**",
+        "src/electron/**",
+        "src/renderer/**"
+      ]
+    },
+    {
+      "id": "hidden-test-pr-981",
+      "type": "command",
+      "run": [
+        "npx",
+        "vitest",
+        "run",
+        "tests/unit/database/migrations/20261018200000-add-observations-entity-type-observed-index.test.ts"
+      ],
+      "timeout_s": 600
+    },
+    {
+      "id": "eslint-changed-files",
+      "type": "command",
+      "run": ["npx", "eslint", "--no-warn-ignored", "{changed_files}"],
+      "files": ["src/**/*.{ts,tsx}"],
+      "timeout_s": 600
+    },
+    {
+      "id": "typecheck",
+      "type": "command",
+      "run": ["npm", "run", "typecheck"],
+      "timeout_s": 900
+    }
+  ]
+}

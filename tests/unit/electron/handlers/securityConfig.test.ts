@@ -228,6 +228,7 @@ describe('securityConfig', () => {
       // Story 54.2 — a manual Outlook contact sync writes into the KG.
       expect(auditChannels).toContain('outlook:sync');
       expect(auditChannels).not.toContain('outlook:getSyncStatus');
+      expect(auditChannels).not.toContain('outlook:getSyncHealth');
       expect(auditChannels).toContain('suggestion:approve');
     });
 

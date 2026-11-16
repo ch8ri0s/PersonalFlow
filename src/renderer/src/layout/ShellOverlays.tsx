@@ -31,6 +31,12 @@ const CompanyModal = lazy(() =>
   }))
 );
 
+const TaskComposerDialog = lazy(() =>
+  import('../components/tasks/TaskComposerDialog').then((m) => ({
+    default: m.TaskComposerDialog,
+  }))
+);
+
 const UpdateNotification = lazy(() =>
   import('../components/UpdateNotification').then((m) => ({
     default: m.UpdateNotification,
@@ -94,6 +100,10 @@ export const ShellOverlays: React.FC = () => {
           onOpenChange={(open) => !open && setShowGlobalAddCompanyModal(false)}
           initialData={globalAddCompanyModalInitialData}
         />
+      </Suspense>
+
+      <Suspense fallback={<div />}>
+        <TaskComposerDialog />
       </Suspense>
 
       <Suspense fallback={<div />}>

@@ -44,7 +44,10 @@ import {
   reconcileCapture,
   type CaptureContactData,
 } from '../services/linkedinCaptureReconcile';
-import { broadcastKgChange } from '../handlers/utils/kgChangeBroadcast';
+import {
+  NOOP_GRAPH_CHANGE_PORT,
+  type GraphChangePort,
+} from '../../services/kg/graphChange/GraphChangePort';
 import { buildContactSyncAccess } from './contactSyncWiring';
 import { startRelationshipScoreScheduler } from './relationship-score-wiring';
 import keychain from '../../utils/keychain';
@@ -86,6 +89,11 @@ export async function initializeIntegrationServices(
     suggestionRepository: AISuggestionRepository;
     activityRegistryService: ActivityRegistryService | null;
     consentService: ConsentService;
+    /**
+     * AD-28: handed to every plugin as `PluginContext.graphChangePort` and
+     * to the host contact sync. Omitted → the no-op port.
+     */
+    graphChangePort?: GraphChangePort;
   }
 ): Promise<{
   opikService: OpikService;
@@ -104,6 +112,7 @@ export async function initializeIntegrationServices(
     suggestionRepository,
     activityRegistryService,
     consentService,
+    graphChangePort = NOOP_GRAPH_CHANGE_PORT,
   } = dependencies;
 
   // --- Story 34.2/35.1/36.1: Gmail, LinkedIn, Apple Contacts all via PluginRegistry ---
@@ -169,6 +178,7 @@ export async function initializeIntegrationServices(
       consentService,
       db,
       pluginRegistry,
+      graphChangePort,
     })
   );
 
@@ -200,27 +210,16 @@ function buildCaptureReconciler(deps: {
 }): CaptureReconciliationAccess {
   const observationRepository = new ObservationRepository(deps.db);
   return {
-    reconcileCapture: async (contactId, capture) => {
-      const result = await reconcileCapture(
-        contactId,
-        capture as CaptureContactData,
-        {
-          entityService: deps.kgEntityService,
-          relationService: deps.kgRelationshipService,
-          observationRepository,
-          transactionManager: deps.transactionManager,
-          suggestionQueue: deps.suggestionRepository,
-        }
-      );
-      if (result.success && (result.data?.appliedFields.length ?? 0) > 0) {
-        broadcastKgChange({
-          entityType: 'Contact',
-          operation: 'updated',
-          entityId: contactId,
-        });
-      }
-      return result;
-    },
+    // Applied fields are written through the entity / relationship facades,
+    // which announce the contact (AD-28).
+    reconcileCapture: (contactId, capture) =>
+      reconcileCapture(contactId, capture as CaptureContactData, {
+        entityService: deps.kgEntityService,
+        relationService: deps.kgRelationshipService,
+        observationRepository,
+        transactionManager: deps.transactionManager,
+        suggestionQueue: deps.suggestionRepository,
+      }),
   };
 }
 
@@ -245,8 +244,11 @@ export function buildElectronContext(
     consentService: ConsentService;
     db: IDatabaseAccess;
     pluginRegistry: PluginRegistry;
+    /** AD-28: the host port; plugins receive it, never construct one. */
+    graphChangePort?: GraphChangePort;
   }
 ): PluginContext {
+  const graphChangePort = deps.graphChangePort ?? NOOP_GRAPH_CHANGE_PORT;
   const baseContext = createPluginContext(pluginName, {
     entityService: deps.kgEntityService,
     relationshipService: deps.kgRelationshipService,
@@ -279,7 +281,9 @@ export function buildElectronContext(
     contactSync: buildContactSyncAccess(pluginName, {
       db: deps.db,
       getContactWorkflow: () => _lazyContactWorkflowService,
+      graphChangePort,
     }),
+    graphChangePort,
     get contactWorkflowService() {
       if (!_lazyContactWorkflowService) {
         throw new Error(

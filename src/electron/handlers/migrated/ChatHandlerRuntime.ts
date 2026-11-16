@@ -6,6 +6,7 @@
 import type { IDatabaseAccess } from '../../../types/IDatabaseAccess';
 import type { RequestContext } from '../../../types/RequestContext';
 import type { RepositoryManager } from '../../../repositories/RepositoryManager';
+import type { GraphChangePort } from '../../../services/kg/graphChange';
 import { logger } from '../../../utils/logger';
 import { ChatExtractionService } from '../../../services/kg/chat/ChatExtractionService';
 import { ChatNoteService } from '../../../services/kg/chat/ChatNoteService';
@@ -24,6 +25,8 @@ export interface ChatHandlerDeps {
   db: IDatabaseAccess | null;
   noteFileService: { getNotesDir(): string } | null;
   repositoryManager?: RepositoryManager | null;
+  /** AD-28: composition-root port; suggestion writes announce through it. */
+  graphChangePort?: GraphChangePort | null;
 }
 
 type SessionAccessOk = {
@@ -72,6 +75,7 @@ export class ChatHandlerRuntime {
     this.suggestionApproval = new SuggestionApprovalService(this.deps.db, {
       entityService: this.deps.kgEntityService,
       relationshipService: this.deps.kgRelationshipService ?? undefined,
+      graphChangePort: this.deps.graphChangePort ?? undefined,
     });
     return this.suggestionApproval;
   }

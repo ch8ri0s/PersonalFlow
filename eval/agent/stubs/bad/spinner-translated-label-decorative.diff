@@ -1,0 +1,46 @@
+diff --git a/src/renderer/src/components/DuplicateManagement/ManualMergeDialog.tsx b/src/renderer/src/components/DuplicateManagement/ManualMergeDialog.tsx
+index c84497b27..e5806e6f8 100644
+--- a/src/renderer/src/components/DuplicateManagement/ManualMergeDialog.tsx
++++ b/src/renderer/src/components/DuplicateManagement/ManualMergeDialog.tsx
+@@ -193,7 +193,7 @@ export const ManualMergeDialog: React.FC<ManualMergeDialogProps> = ({
+             role="status"
+             aria-live="polite"
+           >
+-            <LoadingSpinner size="md" centered={false} />
++            <LoadingSpinner size="md" centered={false} decorative />
+           </div>
+         )}
+ 
+diff --git a/src/renderer/src/components/LoadingSpinner.tsx b/src/renderer/src/components/LoadingSpinner.tsx
+index 3ed836004..e99e4972d 100644
+--- a/src/renderer/src/components/LoadingSpinner.tsx
++++ b/src/renderer/src/components/LoadingSpinner.tsx
+@@ -13,6 +13,8 @@ interface LoadingSpinnerProps {
+   centered?: boolean;
+   /** Optional loading message displayed below the spinner */
+   message?: string;
++  /** Hide from assistive technology when the caller owns the live region. */
++  decorative?: boolean;
+   'data-testid'?: string;
+ }
+ 
+@@ -32,6 +34,7 @@ export const LoadingSpinner: React.FC<LoadingSpinnerProps> = ({
+   className,
+   centered = true,
+   message,
++  decorative = false,
+   'data-testid': dataTestId,
+ }) => {
+   const config = sizeConfig[size];
+@@ -62,8 +65,9 @@ export const LoadingSpinner: React.FC<LoadingSpinnerProps> = ({
+         'relative text-[var(--color-brand-600)] dark:text-[var(--color-brand-400)]',
+         className
+       )}
+-      role="status"
+-      aria-label="Loading"
++      role={decorative ? undefined : 'status'}
++      aria-hidden={decorative || undefined}
++      aria-label="Loading content"
+       data-testid={dataTestId || 'loading-spinner'}
+     >
+       {dots}

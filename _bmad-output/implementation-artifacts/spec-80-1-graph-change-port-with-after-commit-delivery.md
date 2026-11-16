@@ -2,7 +2,8 @@
 title: 'Story 80.1 — Graph-change port with after-commit delivery'
 type: 'feature'
 created: '2026-10-18'
-status: 'review'
+status: 'done'
+final_revision: 'adf97097f0d05593c088179822ba9181f37aa67f'
 route: 'softcom-native'
 context:
   - '{project-root}/_bmad-output/planning-artifacts/epics/epic-80-every-change-shows-up-live.md'

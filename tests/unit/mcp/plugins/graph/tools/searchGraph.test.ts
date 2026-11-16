@@ -8,8 +8,11 @@ vi.mock('@modelcontextprotocol/sdk/server/mcp.js', () => ({
   McpServer: vi.fn(),
 }));
 
-import { registerSearchGraph } from '../../../../../../src/mcp/plugins/graph/tools/searchGraph';
+import { catalogRegistrar } from '../../contacts/mcpToolTestHelpers';
 import type { ServiceContainer } from '../../../../../../src/mcp/types';
+
+/** Registers this one tool through the real catalog path (Story 69.3). */
+const registerSearchGraph = catalogRegistrar('search-graph');
 
 describe('search-graph tool', () => {
   let mock_server: any;

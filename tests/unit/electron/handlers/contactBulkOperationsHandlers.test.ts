@@ -637,10 +637,15 @@ describe('contactBulkOperationsHandlers - dual-write tag scenarios', () => {
     });
   });
 
-  // ─── Bulk tag update: kg:change broadcast (live list refresh) ───────────────
+  // ─── Bulk tag update: kg:change comes from the services (Story 80.2) ────────
+  // Each per-contact updateEntity / tag-relation write is announced by the
+  // entity and relationship facades (EntityServiceFacade.graphChange.test.ts,
+  // RelationshipServiceFacade.graphChange.test.ts, and end to end in
+  // tests/integration/graph-change-entity-writes.test.ts). The handler only
+  // routes each selected id to those writes and never broadcasts itself.
 
-  describe('contact:bulkUpdateTags kg:change broadcast', () => {
-    it('should broadcast one updated event per successfully updated contact — and only for selected ids', async () => {
+  describe('contact:bulkUpdateTags kg:change (service-owned)', () => {
+    it('should update only the selected contacts through the entity service and never broadcast itself', async () => {
       const handler = registeredHandlers.get('contact:bulkUpdateTags');
 
       const contacts = [makeContact('c1', []), makeContact('c2', [])];
@@ -662,22 +667,21 @@ describe('contactBulkOperationsHandlers - dual-write tag scenarios', () => {
       });
 
       expect(result.success).toBe(true);
-      // Exactly one event per selected contact — payload shape mirrors the
-      // bulkDelete broadcast the renderer's cache invalidator consumes.
-      expect(broadcastKgChange).toHaveBeenCalledTimes(2);
-      expect(broadcastKgChange).toHaveBeenCalledWith({
-        entityType: 'contact',
-        operation: 'updated',
-        entityId: 'c1',
-      });
-      expect(broadcastKgChange).toHaveBeenCalledWith({
-        entityType: 'contact',
-        operation: 'updated',
-        entityId: 'c2',
-      });
+      expect(mockServices.kgEntityService!.updateEntity).toHaveBeenCalledTimes(
+        2
+      );
+      expect(mockServices.kgEntityService!.updateEntity).toHaveBeenCalledWith(
+        'c1',
+        { tags: ['live'] }
+      );
+      expect(mockServices.kgEntityService!.updateEntity).toHaveBeenCalledWith(
+        'c2',
+        { tags: ['live'] }
+      );
+      expect(broadcastKgChange).not.toHaveBeenCalled();
     });
 
-    it('should broadcast after a remove operation too (graph/list stay in sync live)', async () => {
+    it('should route a remove operation through the entity service too', async () => {
       const handler = registeredHandlers.get('contact:bulkUpdateTags');
       const contact = makeContact('c1', ['stale']);
 
@@ -696,15 +700,14 @@ describe('contactBulkOperationsHandlers - dual-write tag scenarios', () => {
         operation: 'remove',
       });
 
-      expect(broadcastKgChange).toHaveBeenCalledTimes(1);
-      expect(broadcastKgChange).toHaveBeenCalledWith({
-        entityType: 'contact',
-        operation: 'updated',
-        entityId: 'c1',
-      });
+      expect(mockServices.kgEntityService!.updateEntity).toHaveBeenCalledWith(
+        'c1',
+        { tags: [] }
+      );
+      expect(broadcastKgChange).not.toHaveBeenCalled();
     });
 
-    it('should not broadcast for contacts whose tag update failed', async () => {
+    it('should not write contacts whose lookup failed', async () => {
       const handler = registeredHandlers.get('contact:bulkUpdateTags');
 
       // c1 succeeds, c2 not found, c3 succeeds
@@ -725,10 +728,13 @@ describe('contactBulkOperationsHandlers - dual-write tag scenarios', () => {
       });
 
       expect(result.data.successful).toBe(2);
-      expect(broadcastKgChange).toHaveBeenCalledTimes(2);
-      expect(broadcastKgChange).not.toHaveBeenCalledWith(
-        expect.objectContaining({ entityId: 'c2' })
+      expect(mockServices.kgEntityService!.updateEntity).toHaveBeenCalledTimes(
+        2
       );
+      expect(
+        mockServices.kgEntityService!.updateEntity
+      ).not.toHaveBeenCalledWith('c2', expect.anything());
+      expect(broadcastKgChange).not.toHaveBeenCalled();
     });
 
     it('should not broadcast when the entity service is unavailable or no contacts were selected', async () => {
@@ -757,7 +763,7 @@ describe('contactBulkOperationsHandlers - dual-write tag scenarios', () => {
   // ─── Bulk delete: snapshots + kg:change broadcast ───────────────────────────
 
   describe('contact:bulkDelete', () => {
-    it('should capture snake_case (id, deleted_at) snapshots and broadcast kg:change per deleted contact', async () => {
+    it('should capture snake_case (id, deleted_at) snapshots and leave kg:change to the entity service', async () => {
       const handler = registeredHandlers.get('contact:bulkDelete');
 
       mockServices.kgEntityService!.deleteEntity = vi
@@ -784,21 +790,17 @@ describe('contactBulkOperationsHandlers - dual-write tag scenarios', () => {
         ])
       );
 
-      // Live list views refresh via kg:change — one event per deleted row.
-      expect(broadcastKgChange).toHaveBeenCalledTimes(2);
-      expect(broadcastKgChange).toHaveBeenCalledWith({
-        entityType: 'contact',
-        operation: 'deleted',
-        entityId: 'c1',
-      });
-      expect(broadcastKgChange).toHaveBeenCalledWith({
-        entityType: 'contact',
-        operation: 'deleted',
-        entityId: 'c2',
-      });
+      // Each deleteEntity announces `deleted` itself (Story 80.2).
+      expect(mockServices.kgEntityService!.deleteEntity).toHaveBeenCalledWith(
+        'c1'
+      );
+      expect(mockServices.kgEntityService!.deleteEntity).toHaveBeenCalledWith(
+        'c2'
+      );
+      expect(broadcastKgChange).not.toHaveBeenCalled();
     });
 
-    it('should not broadcast kg:change for contacts whose delete failed', async () => {
+    it('should report per-contact delete failures without broadcasting', async () => {
       const handler = registeredHandlers.get('contact:bulkDelete');
 
       mockServices.kgEntityService!.deleteEntity = vi
@@ -818,10 +820,8 @@ describe('contactBulkOperationsHandlers - dual-write tag scenarios', () => {
 
       expect(result.data.successful).toBe(2);
       expect(result.data.failed).toBe(1);
-      expect(broadcastKgChange).toHaveBeenCalledTimes(2);
-      expect(broadcastKgChange).not.toHaveBeenCalledWith(
-        expect.objectContaining({ entityId: 'c2' })
-      );
+      expect(result.data.snapshots).toHaveLength(2);
+      expect(broadcastKgChange).not.toHaveBeenCalled();
     });
 
     it('should not broadcast when the entity service is unavailable', async () => {
@@ -839,7 +839,7 @@ describe('contactBulkOperationsHandlers - dual-write tag scenarios', () => {
   // ─── Bulk restore: (id, deleted_at) matching + kg:change broadcast ──────────
 
   describe('contact:bulkRestore', () => {
-    it('should restore each snapshot by (id, deleted_at) and broadcast kg:change per restored contact', async () => {
+    it('should restore each snapshot by (id, deleted_at) and leave kg:change to the entity service', async () => {
       const handler = registeredHandlers.get('contact:bulkRestore');
 
       mockServices.kgEntityService!.restoreEntity = vi
@@ -868,20 +868,11 @@ describe('contactBulkOperationsHandlers - dual-write tag scenarios', () => {
         '2026-08-08T10:00:00.002Z'
       );
 
-      expect(broadcastKgChange).toHaveBeenCalledTimes(2);
-      expect(broadcastKgChange).toHaveBeenCalledWith({
-        entityType: 'contact',
-        operation: 'created',
-        entityId: 'c1',
-      });
-      expect(broadcastKgChange).toHaveBeenCalledWith({
-        entityType: 'contact',
-        operation: 'created',
-        entityId: 'c2',
-      });
+      // restoreEntity announces `created` itself (Story 80.2).
+      expect(broadcastKgChange).not.toHaveBeenCalled();
     });
 
-    it('should isolate per-snapshot failures and only broadcast for restored contacts', async () => {
+    it('should isolate per-snapshot failures without broadcasting', async () => {
       const handler = registeredHandlers.get('contact:bulkRestore');
 
       mockServices.kgEntityService!.restoreEntity = vi
@@ -907,12 +898,7 @@ describe('contactBulkOperationsHandlers - dual-write tag scenarios', () => {
         { id: 'c3', success: false, error: 'Connection lost' },
       ]);
 
-      expect(broadcastKgChange).toHaveBeenCalledTimes(1);
-      expect(broadcastKgChange).toHaveBeenCalledWith({
-        entityType: 'contact',
-        operation: 'created',
-        entityId: 'c1',
-      });
+      expect(broadcastKgChange).not.toHaveBeenCalled();
     });
 
     it('should return error when entity service is not available', async () => {

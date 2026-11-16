@@ -16,6 +16,11 @@
     "emitDecoratorMetadata": false,
     "outDir": "dist-electron/main",
     "baseUrl": ".",
+    "paths": {
+      "better-sqlite3-multiple-ciphers": [
+        "./node_modules/better-sqlite3-multiple-ciphers/index.d.ts"
+      ]
+    },
     "ignoreDeprecations": "6.0",
     "allowJs": true,
     "checkJs": false,

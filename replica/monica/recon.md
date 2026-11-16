@@ -325,7 +325,7 @@ Sync-token primary-key and FK fixes landed twice in one day (#7756, #7757). Coll
 4. **Households.** Shared address + `is_past_address`, and groups with roles (parent/child). This maps onto relations to an Address or Household entity.
 5. **Life events as multi-participant event nodes** (trip, move, wedding) with optional cost, payer and places. A natural new kind in the knowledge graph next to meetings.
 6. **Contact sheet as data** (template → tabs → modules, per-vault tab visibility). Relevant to the typed-records architecture in `replica/attio`.
-7. **Reminder delivery model.** A materialised next-occurrence row per channel plus a send log; a channel auto-disables after N failures. Compare with ADR-0050's single-timer scheduler and its watermark.
+7. **Reminder delivery model.** A materialised next-occurrence row per channel plus a send log; a channel auto-disables after N failures. Compare with ADR-0058's single-timer scheduler and its watermark.
 8. **CardDAV server for PersonalFLOW?** Out of scope for a desktop app, but a **read-only local CardDAV export** of a filtered set would let iOS/macOS see PersonalFLOW contacts. Low priority; noted.
 9. **Do not borrow:** local-wins conflict handling, remote ids on the entity row, position-matched multi-value fields, capabilities cached forever, payload logging, CLI-only account setup.
 

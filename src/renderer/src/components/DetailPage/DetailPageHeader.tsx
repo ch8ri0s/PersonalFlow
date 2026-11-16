@@ -7,19 +7,49 @@
 import React from 'react';
 import { ArrowLeft, ChevronLeft, ChevronRight } from 'lucide-react';
 import { Button, Badge } from '../ui';
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from '../../ui/Tooltip';
+import { cn } from '../../utils/cn';
 import { InlineEditField } from '../shared/InlineEditField';
 import { LastInteractionDate } from '../shared/LastInteractionDate';
 import type { LastInteraction } from '../../hooks/domain/useLastInteraction';
 
-interface DetailPageHeaderAction {
+/** What a custom `render` gets to honour the header's icon-only mode. */
+export interface DetailPageHeaderRenderContext {
+  /** Story 87.5: render the action icon-only (the pane is narrow). */
+  iconOnly: boolean;
+  /** Wraps a trigger in the shell tooltip when the action needs one. */
+  withTooltip: (trigger: React.ReactElement) => React.ReactNode;
+}
+
+export interface DetailPageHeaderAction {
   label: string;
   icon: React.ReactNode;
   onClick: () => void;
   variant?: 'default' | 'outline' | 'destructive';
   className?: string;
   'data-testid'?: string;
+  /** Accessible name when it differs from the visible label (Story 87.5). */
+  ariaLabel?: string;
+  /** Tooltip text; when set the tooltip always shows, not only icon-only. */
+  tooltip?: string;
+  /** Disclosure state (`aria-expanded`) for a button that opens a region. */
+  ariaExpanded?: boolean;
+  /** `aria-controls` — pass it only while the controlled region is mounted. */
+  ariaControls?: string;
+  /** Pressed look (`bg-accent`) while the controlled region is open. */
+  pressed?: boolean;
+  /** Ref to the rendered button (focus return target). */
+  buttonRef?: React.Ref<HTMLButtonElement>;
   /** Optional custom render function — replaces the default Button with arbitrary content (e.g. a Popover) */
-  render?: (action: DetailPageHeaderAction) => React.ReactNode;
+  render?: (
+    action: DetailPageHeaderAction,
+    context: DetailPageHeaderRenderContext
+  ) => React.ReactNode;
 }
 
 interface DetailPageHeaderProps {
@@ -40,6 +70,13 @@ interface DetailPageHeaderProps {
 
   // Content (passed as children)
   children: React.ReactNode;
+
+  /**
+   * Story 87.5: every action renders icon-only at the same height, keeping
+   * its accessible name and showing the shell tooltip (the page sets it
+   * while its pane is narrower than `--shell-header-icon-only-threshold`).
+   */
+  iconOnly?: boolean;
 
   // Testing
   'data-testid'?: string;
@@ -101,6 +138,71 @@ const NavigationControls: React.FC<NavigationControlsProps> = ({
   );
 };
 
+/** The shell tooltip around a header action; content equals the name. */
+/**
+ * The shell tooltip around a header action; content equals the name. Always
+ * rendered — only `enabled` changes — so crossing the icon-only threshold
+ * never remounts the (possibly focused) button.
+ */
+const HeaderActionTooltip: React.FC<{
+  label: string;
+  enabled: boolean;
+  children: React.ReactElement;
+}> = ({ label, enabled, children }) => {
+  const [open, setOpen] = React.useState(false);
+  return (
+    <Tooltip open={enabled && open} onOpenChange={setOpen}>
+      <TooltipTrigger asChild>{children}</TooltipTrigger>
+      <TooltipContent side="bottom">
+        <span aria-hidden="true">{label}</span>
+      </TooltipContent>
+    </Tooltip>
+  );
+};
+
+const HeaderActionItem: React.FC<{
+  action: DetailPageHeaderAction;
+  iconOnly: boolean;
+}> = ({ action, iconOnly }) => {
+  const name = action.ariaLabel ?? action.label;
+  const tooltipText = action.tooltip ?? name;
+  const withTooltip = (trigger: React.ReactElement): React.ReactNode => (
+    <HeaderActionTooltip
+      label={tooltipText}
+      enabled={action.tooltip !== undefined || iconOnly}
+    >
+      {trigger}
+    </HeaderActionTooltip>
+  );
+  if (action.render)
+    return <>{action.render(action, { iconOnly, withTooltip })}</>;
+  return (
+    <>
+      {withTooltip(
+        <Button
+          ref={action.buttonRef}
+          variant={action.variant || 'outline'}
+          size="sm"
+          onClick={action.onClick}
+          className={cn(
+            iconOnly && 'w-8 px-0 has-[>svg]:px-0',
+            action.pressed && 'bg-accent text-accent-foreground dark:bg-accent',
+            action.className
+          )}
+          aria-label={iconOnly || action.ariaLabel ? name : undefined}
+          aria-expanded={action.ariaExpanded}
+          aria-controls={action.ariaControls}
+          data-icon-only={iconOnly ? '' : undefined}
+          data-testid={action['data-testid']}
+        >
+          {action.icon}
+          {!iconOnly && action.label}
+        </Button>
+      )}
+    </>
+  );
+};
+
 export const DetailPageHeader: React.FC<DetailPageHeaderProps> = ({
   backLabel,
   onBack,
@@ -112,12 +214,13 @@ export const DetailPageHeader: React.FC<DetailPageHeaderProps> = ({
   currentPosition,
   totalItems,
   children,
+  iconOnly = false,
   'data-testid': dataTestId,
 }) => {
   return (
     <div className="border-b" data-testid={dataTestId}>
       {/* Top row: Back button, Actions, Navigation */}
-      <div className="flex items-center justify-between px-6 py-3">
+      <div className="flex items-center justify-between gap-2 px-6 py-3">
         {/* Left: Back button */}
         <Button
           variant="ghost"
@@ -129,28 +232,20 @@ export const DetailPageHeader: React.FC<DetailPageHeaderProps> = ({
           {backLabel}
         </Button>
 
-        {/* Right: Actions and Navigation */}
-        <div className="flex items-center gap-2">
-          {/* Action buttons */}
-          {actions.map((action) =>
-            action.render ? (
-              <React.Fragment key={action.label}>
-                {action.render(action)}
-              </React.Fragment>
-            ) : (
-              <Button
-                key={action.label}
-                variant={action.variant || 'outline'}
-                size="sm"
-                onClick={action.onClick}
-                className={action.className}
-                data-testid={action['data-testid']}
-              >
-                {action.icon}
-                {action.label}
-              </Button>
-            )
-          )}
+        {/* Right: Actions and Navigation (never wraps) */}
+        <div className="flex shrink-0 flex-nowrap items-center gap-2">
+          {/* Action buttons. A local provider (same 300ms delay as the
+              shell's) keeps the header usable outside the shell, e.g. in
+              tests and stories. */}
+          <TooltipProvider delayDuration={300}>
+            {actions.map((action) => (
+              <HeaderActionItem
+                key={action['data-testid'] ?? action.label}
+                action={action}
+                iconOnly={iconOnly}
+              />
+            ))}
+          </TooltipProvider>
 
           <NavigationControls
             onPrevious={onPrevious}

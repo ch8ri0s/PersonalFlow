@@ -1,9 +1,15 @@
 // SPDX-License-Identifier: EUPL-1.2
 /**
- * Loaded contact-detail chrome: header, tabs, delete/edit/note dialogs.
- * Fetching lives in useContactDetailPageData — this is the view.
+ * Loaded contact-detail chrome: header, tabs, delete/edit/note dialogs, and
+ * the LinkedIn column (Story 87.5). Fetching lives in
+ * useContactDetailPageData — this is the view.
+ *
+ * Layout: a flex row of the contact-details pane (header + tabs, `flex-1
+ * min-w-0`) and, while mounted, the in-flow LinkedIn column on its right
+ * (`sticky top-0`; `<main>` keeps scrolling the page). The pane is what the header's 760px icon-only rule
+ * measures.
  */
-import React, { type Dispatch, type SetStateAction } from 'react';
+import React, { useState, type Dispatch, type SetStateAction } from 'react';
 import { Briefcase } from 'lucide-react';
 import { Avatar, AvatarFallback, AvatarImage } from '../../ui';
 import { DetailPageHeader, EntityCard } from '../DetailPage/DetailPageHeader';
@@ -25,6 +31,12 @@ import { getContactInitials } from './contactDisplayName';
 import { buildContactDetailHeaderActions } from './contactDetailHeaderActions';
 import { buildContactModalInitialData } from './buildContactModalInitialData';
 import { RelationshipStrengthChip } from '../RelationshipStrength';
+import { LinkedInColumn } from './linkedin/LinkedInColumn';
+import {
+  useLinkedInColumn,
+  type LinkedInColumnApi,
+} from './linkedin/useLinkedInColumn';
+import { usePaneIconOnly } from './linkedin/usePaneIconOnly';
 
 type Translate = (key: string, options?: Record<string, unknown>) => string;
 
@@ -103,98 +115,83 @@ const ContactDetailSubtitle = ({
   );
 };
 
-export const ContactDetailLoadedView: React.FC<{
-  model: ContactDetailLoadedViewModel;
-}> = ({ model: m }) => (
-  <div className="flex flex-col min-h-full" data-testid="contact-detail-page">
-    <DetailPageHeader
-      backLabel={m.t('contacts.backToContacts')}
-      onBack={m.onBack}
-      actions={buildContactDetailHeaderActions({
-        t: m.t,
-        contactId: m.contactId,
-        contact: m.contact,
-        isAddTagDialogOpen: m.isAddTagDialogOpen,
-        setIsAddTagDialogOpen: m.setIsAddTagDialogOpen,
-        onAddNote: m.openNoteDialog,
-        onAddTag: m.onAddTag,
-        onTagsUpdated: () => {
-          void m.onRefresh();
-        },
-        onRequestDelete: () => m.handleDeleteDialogOpenChange(true),
-        onEdit: m.onEdit,
-      })}
-      onPrevious={m.navigateToPrevious}
-      onNext={m.navigateToNext}
-      hasPrevious={m.hasPrevious}
-      hasNext={m.hasNext}
-      currentPosition={m.currentPosition}
-      totalItems={m.totalItems}
-      data-testid="contact-detail-header"
-    >
-      <EntityCard
-        avatar={
-          <Avatar className="h-16 w-16" data-testid="contact-avatar">
-            <AvatarImage
-              src={m.contact.avatarUrl || undefined}
-              alt={m.displayName}
-            />
-            <AvatarFallback
-              className="text-lg bg-muted"
-              data-testid="contact-avatar-fallback"
-            >
-              {getContactInitials(m.contact)}
-            </AvatarFallback>
-          </Avatar>
-        }
-        name={m.displayName}
-        onNameSave={m.onNameSave}
-        status="active"
-        subtitle={
-          m.jobTitle ? (
-            <ContactDetailSubtitle
-              jobTitle={m.jobTitle}
-              companyName={m.company?.name}
-            />
-          ) : undefined
-        }
-        subtitleText={m.jobTitle || ''}
-        onSubtitleSave={m.onJobTitleSave}
-        tags={m.contact.tags || []}
-        lastInteraction={m.lastInteraction}
-        data-testid="contact-entity-card"
-      />
-      <div className="mt-3">
-        <RelationshipStrengthChip contactId={m.contactId} />
-      </div>
-    </DetailPageHeader>
+type ViewProps = { model: ContactDetailLoadedViewModel };
 
-    <div className="p-6" data-testid="contact-detail-content">
-      <ContactDetailTabs
-        activeTab={m.activeTab}
-        onTabChange={m.setActiveTab}
-        contactId={m.contactId}
-        contact={m.contact}
-        setContact={m.setContact}
-        displayName={m.displayName}
-        company={m.company}
-        employment={m.employment}
-        employmentHistory={m.employmentHistory}
-        onEdit={m.onEdit}
-        onRefresh={m.onRefresh}
-        notes={m.notes}
-        isLoadingNotes={m.isLoadingNotes}
-        isNoteDialogOpen={m.isNoteDialogOpen}
-        onOpenNoteDialog={m.openNoteDialog}
-        onCloseNoteDialog={m.closeNoteDialog}
-        onNoteAdded={m.handleNoteAdded}
-        onNoteDeleted={m.handleNoteDeleted}
-        onEditNote={m.openEditNoteDialog}
-        profileGapActions={m.profileGapActions}
-        t={m.t}
-      />
+const ContactDetailHeaderSection: React.FC<
+  ViewProps & { column: LinkedInColumnApi; iconOnly: boolean }
+> = ({ model: m, column, iconOnly }) => (
+  <DetailPageHeader
+    backLabel={m.t('contacts.backToContacts')}
+    onBack={m.onBack}
+    iconOnly={iconOnly}
+    actions={buildContactDetailHeaderActions({
+      t: m.t,
+      contactId: m.contactId,
+      contact: m.contact,
+      isAddTagDialogOpen: m.isAddTagDialogOpen,
+      setIsAddTagDialogOpen: m.setIsAddTagDialogOpen,
+      onAddNote: m.openNoteDialog,
+      onAddTag: m.onAddTag,
+      onTagsUpdated: () => {
+        void m.onRefresh();
+      },
+      onRequestDelete: () => m.handleDeleteDialogOpenChange(true),
+      onEdit: m.onEdit,
+      enrich: {
+        isOpen: column.isOpen,
+        isMounted: column.isMounted,
+        onToggle: column.toggle,
+        buttonRef: column.enrichButtonRef,
+      },
+    })}
+    onPrevious={m.navigateToPrevious}
+    onNext={m.navigateToNext}
+    hasPrevious={m.hasPrevious}
+    hasNext={m.hasNext}
+    currentPosition={m.currentPosition}
+    totalItems={m.totalItems}
+    data-testid="contact-detail-header"
+  >
+    <EntityCard
+      avatar={
+        <Avatar className="h-16 w-16" data-testid="contact-avatar">
+          <AvatarImage
+            src={m.contact.avatarUrl || undefined}
+            alt={m.displayName}
+          />
+          <AvatarFallback
+            className="text-lg bg-muted"
+            data-testid="contact-avatar-fallback"
+          >
+            {getContactInitials(m.contact)}
+          </AvatarFallback>
+        </Avatar>
+      }
+      name={m.displayName}
+      onNameSave={m.onNameSave}
+      status="active"
+      subtitle={
+        m.jobTitle ? (
+          <ContactDetailSubtitle
+            jobTitle={m.jobTitle}
+            companyName={m.company?.name}
+          />
+        ) : undefined
+      }
+      subtitleText={m.jobTitle || ''}
+      onSubtitleSave={m.onJobTitleSave}
+      tags={m.contact.tags || []}
+      lastInteraction={m.lastInteraction}
+      data-testid="contact-entity-card"
+    />
+    <div className="mt-3">
+      <RelationshipStrengthChip contactId={m.contactId} />
     </div>
+  </DetailPageHeader>
+);
 
+const ContactDetailDialogs: React.FC<ViewProps> = ({ model: m }) => (
+  <>
     <ContactDeleteDialog
       open={m.deleteDialogOpen}
       onOpenChange={m.handleDeleteDialogOpenChange}
@@ -247,5 +244,87 @@ export const ContactDetailLoadedView: React.FC<{
       onNoteUpdated={m.handleNoteUpdated}
       onCloseAutoFocus={m.onNoteDialogCloseAutoFocus}
     />
-  </div>
+  </>
 );
+
+/**
+ * Story 44.2 (D2) / 44.3: the column keeps the page's Contact in sync after
+ * Save URL, and re-fetches after a diff apply (fire-and-forget; a failure is
+ * logged, never thrown out of the callback).
+ */
+const ContactLinkedInColumn: React.FC<
+  ViewProps & { column: LinkedInColumnApi }
+> = ({ model: m, column }) => (
+  <LinkedInColumn
+    column={column}
+    contactId={m.contact.id}
+    contactLinkedInUrl={m.contact.linkedinUrl ?? m.contact.linkedin ?? null}
+    onUrlSaved={(url) =>
+      m.setContact((prev) => (prev ? { ...prev, linkedinUrl: url } : prev))
+    }
+    onContactRefreshed={() => {
+      Promise.resolve(m.onRefresh()).catch((error) => {
+        logger.warn('ContactDetail: refetch after LinkedIn diff failed', {
+          error: (error as Error).message,
+        });
+      });
+    }}
+  />
+);
+
+export const ContactDetailLoadedView: React.FC<ViewProps> = ({ model: m }) => {
+  const column = useLinkedInColumn();
+  const [paneNode, setPaneNode] = useState<HTMLDivElement | null>(null);
+  const iconOnly = usePaneIconOnly(paneNode);
+
+  return (
+    // `<main id="shell-main">` stays the vertical scroller: the row grows
+    // with the details, and the column is `sticky top-0` inside it.
+    <div
+      className="flex min-h-full items-start"
+      data-testid="contact-detail-page"
+    >
+      <div
+        ref={setPaneNode}
+        className="flex min-w-0 flex-1 flex-col"
+        data-testid="contact-detail-pane"
+      >
+        <ContactDetailHeaderSection
+          model={m}
+          column={column}
+          iconOnly={iconOnly}
+        />
+
+        <div className="p-6" data-testid="contact-detail-content">
+          <ContactDetailTabs
+            activeTab={m.activeTab}
+            onTabChange={m.setActiveTab}
+            contactId={m.contactId}
+            contact={m.contact}
+            setContact={m.setContact}
+            displayName={m.displayName}
+            company={m.company}
+            employment={m.employment}
+            employmentHistory={m.employmentHistory}
+            onEdit={m.onEdit}
+            onRefresh={m.onRefresh}
+            notes={m.notes}
+            isLoadingNotes={m.isLoadingNotes}
+            isNoteDialogOpen={m.isNoteDialogOpen}
+            onOpenNoteDialog={m.openNoteDialog}
+            onCloseNoteDialog={m.closeNoteDialog}
+            onNoteAdded={m.handleNoteAdded}
+            onNoteDeleted={m.handleNoteDeleted}
+            onEditNote={m.openEditNoteDialog}
+            profileGapActions={m.profileGapActions}
+            t={m.t}
+          />
+        </div>
+      </div>
+
+      {column.isMounted && <ContactLinkedInColumn model={m} column={column} />}
+
+      <ContactDetailDialogs model={m} />
+    </div>
+  );
+};

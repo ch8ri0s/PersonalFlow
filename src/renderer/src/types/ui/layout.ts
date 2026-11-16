@@ -2,7 +2,7 @@
 /**
  * UI Layout Types
  *
- * Types specific to layout components like header, sidebar, etc.
+ * Types specific to layout components like the header.
  * These types are not shared with the backend.
  */
 
@@ -18,21 +18,4 @@ export interface HeaderProps {
   toggleDarkMode: () => void;
   toggleSidebar: () => void;
   dataTestId?: string;
-}
-
-// =============================================================================
-// Sidebar Types
-// =============================================================================
-
-/**
- * Props for Sidebar component
- */
-export interface SidebarProps {
-  collapsed: boolean;
-  /**
-   * The shell's `activeNavRoute` (`useShellContext`, Story 86.4): the one
-   * input that decides which nav item is current. `null` marks none.
-   */
-  activeNavRoute: string | null;
-  onCollapse: () => void;
 }

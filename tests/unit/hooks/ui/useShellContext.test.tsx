@@ -98,7 +98,8 @@ describe('getShellContext — Classic', () => {
       {
         currentPage: 'dashboard',
         selectedEntityId: null,
-        activeNavRoute: null,
+        // Story 87.3: the index route renders Dashboard.
+        activeNavRoute: '/dashboard',
       },
     ],
   ])('%s', (pathname, expected) => {
@@ -166,7 +167,8 @@ describe('getNavRoute', () => {
     ['/contacts', '/contacts'],
     ['/contacts/', '/contacts'],
     ['/recheck-queue', '/recheck-queue'],
-    ['/', null],
+    ['/', '/dashboard'],
+    ['/dashboard', '/dashboard'],
     ['', null],
   ])('%s → %s', (path, expected) => {
     expect(getNavRoute(path)).toBe(expected);
@@ -195,10 +197,10 @@ describe('useShellContext', () => {
     });
   });
 
-  it('Classic / → no active nav route', () => {
+  it('Classic / → /dashboard, the page the index route renders (Story 87.3)', () => {
     const { result } = renderAt('/');
 
-    expect(result.current.activeNavRoute).toBeNull();
+    expect(result.current.activeNavRoute).toBe('/dashboard');
   });
 
   it('Graph mode with node n7 opened on /contacts/42 → graph, n7, no nav route', () => {

@@ -20,14 +20,12 @@ vi.unmock('better-sqlite3');
 import Database from 'better-sqlite3';
 
 import { registerEntityHandlers } from '../../src/electron/handlers/migrated/entityHandlers';
+import { bindServiceRequirement } from '../../src/electron/handlers/serviceRequirement';
 import { ObservationRepository } from '../../src/repositories/ObservationRepository';
 import type { IDatabaseAccess } from '../../src/types/IDatabaseAccess';
 
-// Mock the kg:change broadcaster — the handler emits a `kg:change` after
-// success; not under test here.
-vi.mock('../../src/electron/handlers/utils/kgChangeBroadcast', () => ({
-  broadcastKgChange: vi.fn(),
-}));
+// No kg:change mock: since Story 80.2 the entity handler never broadcasts —
+// the entity service announces its own writes through the GraphChangePort.
 
 interface HandlerConfig {
   channel: string;
@@ -126,7 +124,10 @@ function registerUpdateHandler(services: MockServicesHandle): HandlerConfig {
   const handlers = new Map<string, HandlerConfig>();
   const factory = {
     register: vi.fn((cfg: HandlerConfig) => {
-      handlers.set(cfg.channel, cfg);
+      handlers.set(cfg.channel, {
+        ...cfg,
+        handler: bindServiceRequirement(cfg as any),
+      });
     }),
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
   } as any;

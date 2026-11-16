@@ -1,11 +1,16 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-import {
-  registerRecordInteraction,
-  normalizeInstant,
-} from '../../../../../../src/mcp/plugins/contacts/tools/recordInteraction';
+import { normalizeInstant } from '../../../../../../src/mcp/plugins/contacts/tools/recordInteraction';
 import type { ToolGate } from '../../../../../../src/mcp/types';
-import { allow_gate, deny_gate, captureTool } from '../mcpToolTestHelpers';
+import {
+  allow_gate,
+  deny_gate,
+  captureTool,
+  catalogRegistrar,
+} from '../mcpToolTestHelpers';
+
+/** Registers this one tool through the real catalog path (Story 69.3). */
+const registerRecordInteraction = catalogRegistrar('record-interaction');
 
 const contact_entity = {
   id: 'c-1',

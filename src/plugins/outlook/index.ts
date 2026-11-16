@@ -78,6 +78,7 @@ export class OutlookPlugin implements Plugin {
         oauth: this.oauthService,
         entityService: ctx.entityService,
         contactSync: ctx.contactSync,
+        settings: ctx.settings,
       });
 
       this.registeredChannels.push(

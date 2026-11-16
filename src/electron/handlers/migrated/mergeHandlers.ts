@@ -2,7 +2,6 @@
 import { IPCHandlerFactory } from '../ipcHandlerFactory';
 import type { MergeHandlerServices } from './merge-services.types';
 import { logger } from '../../../utils/logger';
-import { broadcastKgChange } from '../utils/kgChangeBroadcast';
 import {
   MergePreviewRequestSchema,
   MergeExecuteRequestSchema,
@@ -147,29 +146,10 @@ export function registerMergeHandlers(
           merged_count: result.data?.merged_count,
         });
 
-        // Broadcast kg:change so the renderer's UnifiedDataFacade
-        // invalidates its cache: the primary entity was updated with the
-        // merged properties/relations, and each duplicate was soft
-        // deleted. Without this the merged contact shows stale data and
-        // the absorbed duplicates linger in live list views until reload.
-        // The undo path already broadcasts symmetrically. Use the merged
-        // entity's own type so Company merges refresh the right list (the
-        // duplicates share the primary's type — merge requires it).
-        if (result.success && result.data) {
-          const entityType = result.data.merged_entity.type;
-          broadcastKgChange({
-            entityType,
-            operation: 'updated',
-            entityId: result.data.merged_entity.id,
-          });
-          for (const duplicateId of duplicate_entity_ids) {
-            broadcastKgChange({
-              entityType,
-              operation: 'deleted',
-              entityId: duplicateId,
-            });
-          }
-        }
+        // The survivor's update and each duplicate's soft-delete go through
+        // the entity facade inside the merge transaction, so they are
+        // announced (with the merged entity's own type) after COMMIT and
+        // never for a rolled-back merge (AD-28).
 
         // Adapt response format to match contract expectations
         return {
@@ -311,29 +291,9 @@ export function registerMergeHandlers(
           restored_entity_ids: result.data?.restored_entities?.length || 0,
         });
 
-        // Broadcast kg:change for each restored/reverted contact so the
-        // renderer's UnifiedDataFacade subscription invalidates its cache
-        // and any live list views (Contacts page, etc.) refetch. Without
-        // this the user sees stale post-merge data until they navigate to
-        // a different route and back. List-query subscriptions only need
-        // entityType to match; per-id subscriptions also key on entityId.
-        if (result.success && result.data) {
-          for (const entity of result.data.restored_entities ?? []) {
-            broadcastKgChange({
-              entityType: 'Contact',
-              operation: 'created',
-              entityId: entity.id,
-            });
-          }
-          if (result.data.deleted_entity_id) {
-            broadcastKgChange({
-              entityType: 'Contact',
-              operation: 'updated',
-              entityId: result.data.deleted_entity_id,
-            });
-          }
-        }
-
+        // Restoring each duplicate and reverting the survivor go through the
+        // entity facade inside the undo transaction: announced after COMMIT
+        // as `created` / `updated` (AD-28).
         return result;
       } catch (error) {
         logger.error('Error undoing merge:', error as Error);

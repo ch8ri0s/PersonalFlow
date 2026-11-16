@@ -15,7 +15,6 @@
 import { ConsentGatedError } from '../../../services/kg/privacy/consentInterlock';
 import { IPCHandlerFactory } from '../ipcHandlerFactory';
 import { logger } from '../../../utils/logger';
-import { broadcastKgChange } from '../utils/kgChangeBroadcast';
 import { isEmailHeaderEmitter } from '../../../plugins/core/emailHeaderEmitter';
 import type { Plugin, PluginStatus } from '../../../plugins/core/types';
 import {
@@ -160,13 +159,8 @@ export function registerEmailTagWorkflowHandlers(
       );
 
       const total = mergeStats(gmailStats, calendarStats);
-      if (total.suggestionsCreated > 0) {
-        broadcastKgChange({
-          entityType: 'suggestion',
-          operation: 'created',
-          entityId: 'email_metadata',
-        });
-      }
+      // Each suggestion the runner queues is announced by the host
+      // suggestion repository (`entity_type: 'suggestion'`, AD-28).
 
       logger.info('email/calendar tag extraction run complete', {
         gmail: gmailStats,

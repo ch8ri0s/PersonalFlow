@@ -278,7 +278,10 @@ describe('executionHandlers', () => {
       ).rejects.toThrow('Import aborted by user');
     });
 
-    it('broadcasts kg:change once per distinct entity type, using the FIRST entity id of each type', async () => {
+    // Story 80.2: the import writes through EntityServiceFacade, which
+    // announces each batch after its COMMIT (graph-change-entity-writes
+    // integration test); the handler no longer broadcasts.
+    it('returns the import result without broadcasting kg:change itself', async () => {
       setupParsableSession();
       (services.bulkImportService.bulkImport as any).mockResolvedValue({
         success: true,
@@ -296,23 +299,16 @@ describe('executionHandlers', () => {
       });
 
       const config = registeredHandlers.get('bulk-import:execute')!;
-      await config.handler({
+      const result = await config.handler({
         session_id: 'session-123',
         mappings: sampleMappings,
         import_options: {},
       });
 
-      expect(broadcastKgChange).toHaveBeenCalledTimes(2);
-      expect(broadcastKgChange).toHaveBeenNthCalledWith(1, {
-        entityType: 'Contact',
-        operation: 'created',
-        entityId: 'contact-1', // first Contact, not contact-2 or contact-3
-      });
-      expect(broadcastKgChange).toHaveBeenNthCalledWith(2, {
-        entityType: 'Company',
-        operation: 'created',
-        entityId: 'company-1',
-      });
+      expect(result.success).toBe(true);
+      expect(result.data.session_id).toBe('session-123');
+      expect(result.data.created).toHaveLength(3);
+      expect(broadcastKgChange).not.toHaveBeenCalled();
     });
 
     it('does not broadcast when created/updated/merged are all empty or missing', async () => {

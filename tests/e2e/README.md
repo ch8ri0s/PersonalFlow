@@ -70,7 +70,7 @@ All selectors live in page objects, never in spec files. Every page object exten
 
 ### `BasePage` methods
 
-- `clickNavLink(route)` — sidebar navigation (handles collapsed and expanded states via `[data-testid="sidebar-{expanded|collapsed}-content-nav-link-{route}"]`)
+- `clickNavLink(route)` — sidebar navigation (`[data-testid="sidebar-nav-link-{route}"]`, the same id in every sidebar state; read the state from the `sidebar` root's `data-state`)
 - `getCurrentRoute()` — parses the hash router URL
 - `dismissModals()` — presses Escape and waits for any `[role="dialog"]` to hide
 - `waitForLoaded(testId)` — waits for the container to exist and any `{testId}-loading` indicator to disappear
@@ -130,7 +130,7 @@ Failure artifacts:
 
 Common issues:
 
-- **Native binding error (`NODE_MODULE_VERSION` mismatch)** → `node scripts/native-cache-manager.cjs ensure electron` to rebuild native modules for the Electron ABI.
+- **Native binding error** → the SQLite driver ships a Node-API prebuild that loads under Node and Electron, so there is nothing to rebuild; run `node scripts/verify-native-modules.cjs`, and reinstall with `npm ci` if it fails.
 - **Stuck on welcome screen** → `bypassOnboarding` needs a hard reload after the IPC call; verify the fixture still does this.
 - **All screens blank** → `isDev` gating in `windowManager.ts` must treat `TESTING=true` as non-dev so Electron loads `dist/index.html` instead of the Vite dev server.
 

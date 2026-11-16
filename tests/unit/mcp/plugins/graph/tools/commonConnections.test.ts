@@ -8,8 +8,11 @@ vi.mock('@modelcontextprotocol/sdk/server/mcp.js', () => ({
   McpServer: vi.fn(),
 }));
 
-import { registerCommonConnections } from '../../../../../../src/mcp/plugins/graph/tools/commonConnections';
+import { catalogRegistrar } from '../../contacts/mcpToolTestHelpers';
 import type { ServiceContainer } from '../../../../../../src/mcp/types';
+
+/** Registers this one tool through the real catalog path (Story 69.3). */
+const registerCommonConnections = catalogRegistrar('common-connections');
 
 describe('common-connections tool', () => {
   let mock_server: any;

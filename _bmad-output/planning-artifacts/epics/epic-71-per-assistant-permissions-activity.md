@@ -21,6 +21,8 @@ Each Assistant Host has its own Consent Grant (AD-25). A new host waits, disable
 
 _Amended 2026-10-05 (AD-25): the Agent Activity shape; no spool; the ledger is the only writer._
 
+_Amended 2026-10-27 (ADR-013 sign-off): the AD-25 tuple gains `at` and `profile`; `outcome`/`reason` are one closed union; refusals coalesce in one 10 s window keyed by `(host, reason)` (security spec §0.11 items 2, 5, 6)._
+
 As a user who wants to know what my assistants did,
 I want each call recorded with the host, the session, the tool, the outcome and the records it returned — but never my contact data,
 So that I can answer "what did Claude look at?" without the audit log becoming a second copy of my contacts.
@@ -29,7 +31,7 @@ So that I can answer "what did Claude look at?" without the audit log becoming a
 
 **Given** any call through the dispatcher, completed or refused
 **When** it is audited
-**Then** an `AuditLog` entry is written through `AuditLogService` with `{ host_id, session_id, tool, outcome, reason, entity_ids_returned, params_hash }` and never raw params (AD-25)
+**Then** an `AuditLog` entry is written through `AuditLogService` with `{ at, host_id, session_id, profile, tool, outcome, reason, entity_ids_returned, params_hash }` and never raw params (AD-25, erratum 2026-10-27)
 **And** it uses `event_type: 'data_access'` with `metadata_json.action: 'agent_call'`, so the closed `AuditEventType` union does not change
 
 **Given** `params_hash`
@@ -39,6 +41,18 @@ So that I can answer "what did Claude look at?" without the audit log becoming a
 **Given** refused calls
 **When** the same host is refused for the same reason repeatedly
 **Then** entries are coalesced per window (AD-22), and a refused call appears in Agent Activity within 1 s (NFR-4)
+
+**Given** an audited call (amended 2026-10-27)
+**When** the record is exported
+**Then** it carries its own timestamp `at` and the `profile` (full/slim) the session declared at `hello`, without needing the `AuditLog` entity's timestamp
+
+**Given** `outcome` and `reason` (amended 2026-10-27)
+**When** a record is written
+**Then** each value comes from one closed union in a constants module (the AR-29 codes plus `queue_full`, `session_ceiling`, `invalid`, `not_available_to_hosts`), and a value outside it fails typecheck and the audit test
+
+**Given** refused calls from one host (amended 2026-10-27)
+**When** they repeat within 10 s
+**Then** they are coalesced in one window keyed by `(host, reason)`, for every refusal reason; a different reason or host opens its own window
 
 **Given** every catalog tool
 **When** the audit-privacy test runs with sentinel values in every string parameter
@@ -140,6 +154,8 @@ _Covers: FR-11, FR-12, UX-DR1; AD-25. The Sensitive toggle is 72.1._
 
 _Amended 2026-10-05 (AD-25, PRD FR-14): host-keyed entries, "what did the agent see", weekly counter, adjustable retention; content from draft 70.9._
 
+_Amended 2026-10-27 (ADR-013 sign-off): Cut 1 ships the fixed 90 days; this story makes retention adjustable within 30–365 days (security spec §0.11 item 3)._
+
 As a user,
 I want an Agent Activity view that tells me in plain sentences what each assistant did and saw,
 So that I can check my assistants' work and stop one without reading raw logs.
@@ -168,6 +184,10 @@ So that I can check my assistants' work and stop one without reading raw logs.
 **Then** the new value replaces the hard-coded 90-day default in `AuditLogService` (NFR-6)
 **And** `AuditLogService.cleanupOldEntries` runs at startup and daily (it has no caller today)
 
+**Given** the retention setting (amended 2026-10-27)
+**When** the user enters a value
+**Then** it is accepted only within 30–365 days, default 90; a value outside the bounds is refused and the previous value is kept
+
 **Given** the panel in en and fr
 **When** it renders
 **Then** sentences have parity, rows key on the entry id, and paging keeps `check:components` within limits (NFR-12)
@@ -177,6 +197,8 @@ _Covers: FR-14, NFR-6, NFR-9, UX-DR2. The "Undo this session" action is added by
 ### Story 71.8: Runaway agents are stopped, and sessions expire
 
 _Amended 2026-10-05 (AD-22, AD-21): limits keyed by host and session. A session ends with its proxy connection, so the idle and lifetime expiry of the old story are dropped; the key is kept._
+
+_Amended 2026-10-27 (ADR-013 sign-off): one rate-limit budget per host, shared by all its sessions; the ceilings are carried per host, so a reconnect neither resets nor multiplies them (AD-22 erratum, security spec §0.11 item 1)._
 
 As a user,
 I want PersonalFLOW to stop an assistant that floods it with calls or pulls far more data than a task needs,
@@ -190,7 +212,15 @@ So that a misbehaving or compromised assistant cannot copy my whole network.
 
 **Given** per-session ceilings on distinct entities returned, bytes and traversals (security spec §2.2 values)
 **When** a session reaches one
-**Then** further calls return `RATE_LIMITED` with reason `session_ceiling` until the session ends; a new connection starts a new session
+**Then** further calls return `RATE_LIMITED` with reason `session_ceiling`; a new connection starts a new session but not a new ceiling (amended 2026-10-27, below)
+
+**Given** a host with two open sessions (amended 2026-10-27)
+**When** they call in the same minute
+**Then** their calls draw on one per-host budget, so together they get 60 reads and 20 writes per minute, not twice that
+
+**Given** a host that has used part of its budget or reached a ceiling (amended 2026-10-27)
+**When** it disconnects and reconnects
+**Then** the new session continues from the host's existing counts: the per-minute budget is not reset and the distinct-entity, byte and traversal ceilings still apply
 
 **Given** the limiter
 **When** its store throws (fault injected through its interface in tests)

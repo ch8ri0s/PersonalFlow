@@ -18,8 +18,7 @@
  * navigate; `handleCloseAutoFocus` is the palette's `onCloseAutoFocus`.
  */
 import * as React from 'react';
-
-const SHELL_MAIN_ID = 'shell-main';
+import { SHELL_MAIN_ID } from '../../config/shellIds';
 
 export interface PaletteCloseFocus {
   /** Records that the current close navigates. */

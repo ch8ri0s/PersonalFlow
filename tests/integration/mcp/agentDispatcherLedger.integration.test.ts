@@ -15,24 +15,27 @@ vi.unmock('better-sqlite3');
 vi.unmock('fs');
 vi.unmock('node:fs');
 
-vi.mock('../../../../../src/utils/logger', () => ({
+vi.mock('../../../src/utils/logger', () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
 }));
 
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { CoreServiceRegistry } from '../../../../../src/core/composition/CoreServiceRegistry';
-import { headlessInit } from '../../../../../src/mcp/headlessInit';
-import type { ServiceContainer } from '../../../../../src/mcp/types';
-import { AgentLedgerServer } from '../../../../../src/electron/main/agentLedger/agentLedgerServer';
-import { resolveLedgerEndpoint } from '../../../../../src/electron/main/agentLedger/endpointPath';
-import { createAgentDispatcher } from '../../../../../src/electron/main/agentDispatcher/agentDispatcher';
-import { createFindContactsHandler } from '../../../../../src/mcp/plugins/contacts/tools/findContacts';
-import { createCrmSummaryHandler } from '../../../../../src/mcp/plugins/maintenance/tools/crmSummary';
-import { readAgentErrorCode } from '../../../../../src/shared/agentSurface/agentSurfaceTypes';
-import { LedgerTestClient, readKey } from '../agentLedger/ledgerTestClient';
-import { recordingAuditSink } from './dispatcherTestKit';
+import { CoreServiceRegistry } from '../../../src/core/composition/CoreServiceRegistry';
+import { headlessInit } from '../../../src/mcp/headlessInit';
+import type { ServiceContainer } from '../../../src/mcp/types';
+import { AgentLedgerServer } from '../../../src/electron/main/agentLedger/agentLedgerServer';
+import { resolveLedgerEndpoint } from '../../../src/electron/main/agentLedger/endpointPath';
+import { createAgentDispatcher } from '../../../src/electron/main/agentDispatcher/agentDispatcher';
+import { createFindContactsHandler } from '../../../src/mcp/plugins/contacts/tools/findContacts';
+import { createCrmSummaryHandler } from '../../../src/mcp/plugins/maintenance/tools/crmSummary';
+import { readAgentErrorCode } from '../../../src/shared/agentSurface/agentSurfaceTypes';
+import {
+  LedgerTestClient,
+  readKey,
+} from '../../unit/electron/main/agentLedger/ledgerTestClient';
+import { recordingAuditSink } from '../../unit/electron/main/agentDispatcher/dispatcherTestKit';
 
 const ENV_KEYS = [
   'PERSONALFLOW_MCP',

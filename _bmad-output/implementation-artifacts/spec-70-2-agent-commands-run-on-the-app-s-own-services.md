@@ -166,7 +166,7 @@ interface AgentCallAuditor {
   - **Interim reaches:** `InterimRepositoryReach` lives in `src/mcp/types.ts`, the file that already imports the repository types (exit 70.8).
   - **Main bundle:** `npm run build:electron` builds, and `dist-electron/main/index.js` contains the dispatcher and the catalog handlers.
   - **Guard tests:** each of the five fail-closed guards was removed in turn, and tests failed every time. Only the repository test was written red-first; the dispatcher tests were written right after the code.
-  - **Real-socket test:** `agentDispatcherLedger.integration.test.ts` lives in the `node` unit project and runs `vi.unmock` on SQLite. Keep it out of Stryker's `--ignore-scripts` include set.
+  - **Real-socket test:** `tests/integration/mcp/agentDispatcherLedger.integration.test.ts` runs in the `node-db` project (sequential, real SQLite), beside the other MCP integration tests. It was moved there from `tests/unit/` after PR review (2026-11-17); on PRs it runs in the related-integration job, not the unit job.
   - **Nightly job:** the new `agent-dispatch-perf` job has not run in CI yet.
 
 - 2026-11-17, review pass 1 patches:

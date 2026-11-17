@@ -127,6 +127,26 @@ function genericFailure(): AgentToolResult {
   };
 }
 
+/**
+ * Run a pre-tool seam (limiter, gate). A throw fails closed: the error name
+ * is logged, never its text, and the call is refused with the generic
+ * failure result.
+ */
+async function checkSeam(
+  seam: 'limiter' | 'gate',
+  check: () => Promise<AgentErrorResult | null>
+): Promise<AgentToolResult | null> {
+  try {
+    return await check();
+  } catch (error) {
+    logger.error('Agent dispatcher: seam failed', {
+      seam,
+      error: error instanceof Error ? error.name : typeof error,
+    });
+    return genericFailure();
+  }
+}
+
 /** Build the ledger call handler that serves agent tools from main. */
 export function createAgentDispatcher(
   options: CreateAgentDispatcherOptions
@@ -178,26 +198,6 @@ export function createAgentDispatcher(
       status: 'failed',
     });
     return refusal;
-  }
-
-  /**
-   * Run a pre-tool seam (limiter, gate). A throw fails closed: the error name
-   * is logged, never its text, and the call is refused with the generic
-   * failure result.
-   */
-  async function checkSeam(
-    seam: 'limiter' | 'gate',
-    check: () => Promise<AgentErrorResult | null>
-  ): Promise<AgentToolResult | null> {
-    try {
-      return await check();
-    } catch (error) {
-      logger.error('Agent dispatcher: seam failed', {
-        seam,
-        error: error instanceof Error ? error.name : typeof error,
-      });
-      return genericFailure();
-    }
   }
 
   /** Tool then filter; a throw in either is a generic failure. */

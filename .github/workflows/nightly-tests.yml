@@ -156,7 +156,9 @@ jobs:
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
-      - run: npm ci --prefer-offline
+      # No lifecycle scripts at install (S6505); the next step builds only the
+      # two SQLite drivers this benchmark needs.
+      - run: npm ci --prefer-offline --ignore-scripts
       - name: Build native SQLite modules for Node
         run: npm rebuild better-sqlite3 better-sqlite3-multiple-ciphers
       - name: Run the agent dispatch benchmark

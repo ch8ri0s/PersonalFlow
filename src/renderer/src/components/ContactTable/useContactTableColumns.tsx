@@ -11,6 +11,7 @@ import { useTranslation as useI18next } from 'react-i18next';
 import { useTranslation } from '../../hooks';
 import { buildStrengthColumn } from './strengthColumn';
 import type { RelationshipStrength } from '../../ipc/operations/strengthOperations';
+import { SensitiveLockIndicator } from '../privacy/SensitiveLockIndicator';
 import {
   MoreHorizontal,
   Mail,
@@ -63,9 +64,12 @@ interface UseContactTableColumnsProps {
   highlightMap?: Map<string, HighlightRanges>;
   /** Story 11.2: stored relationship scores for the visible page, by contact id. */
   strengthByContactId?: ReadonlyMap<string, RelationshipStrength>;
+  /** Story 72.1: visible contacts kept private from AI assistants (lock). */
+  sensitiveIds?: ReadonlySet<string>;
 }
 
 const NO_STRENGTH: ReadonlyMap<string, RelationshipStrength> = new Map();
+const NO_SENSITIVE: ReadonlySet<string> = new Set();
 
 export const useContactTableColumns = ({
   navigate,
@@ -77,6 +81,7 @@ export const useContactTableColumns = ({
   onTagClick,
   highlightMap,
   strengthByContactId = NO_STRENGTH,
+  sensitiveIds = NO_SENSITIVE,
 }: UseContactTableColumnsProps): DataTableColumnDef<Contact>[] => {
   const { tContacts, tAccessibility } = useTranslation();
   const { t: tStrength } = useI18next();
@@ -106,7 +111,7 @@ export const useContactTableColumns = ({
               <Link
                 data-testid={`virtualized-contact-table-name-${contact.id}`}
                 to={`/contacts/${contact.id}`}
-                className="font-medium text-foreground hover:text-action-primary text-left transition-colors"
+                className="inline-flex items-center gap-1 font-medium text-foreground hover:text-action-primary text-left transition-colors"
                 onClick={(e) => {
                   if (e.metaKey || e.ctrlKey) {
                     e.preventDefault();
@@ -121,6 +126,7 @@ export const useContactTableColumns = ({
                 ) : (
                   displayName
                 )}
+                {sensitiveIds.has(contact.id) && <SensitiveLockIndicator />}
               </Link>
               {contact.displayName && contact.displayName !== displayName && (
                 <span className="text-xs text-muted-foreground">
@@ -478,6 +484,7 @@ export const useContactTableColumns = ({
       tAccessibility,
       tStrength,
       strengthByContactId,
+      sensitiveIds,
     ]
   );
 };

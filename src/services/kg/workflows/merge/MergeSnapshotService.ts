@@ -128,10 +128,16 @@ function newSnapshotId(): string {
 }
 
 export class MergeSnapshotService {
+  /**
+   * @param sensitivityOf Story 72.1: the entity's current Sensitive flag,
+   *   recorded per snapshot so undo restores it; `undefined` (or no reader)
+   *   records nothing and undo then leaves the flag untouched.
+   */
   constructor(
     private readonly entityService: EntityServiceLike,
     private readonly relationshipService: RelationshipServiceLike,
-    private readonly snapshotRepo: ContactSnapshotRepository
+    private readonly snapshotRepo: ContactSnapshotRepository,
+    private readonly sensitivityOf?: (entityId: string) => boolean | undefined
   ) {}
 
   /**
@@ -176,6 +182,7 @@ export class MergeSnapshotService {
         snapshot_reason: 'pre_merge',
         merge_history_id: mergeHistoryId,
         expires_at: null,
+        sensitive: this.sensitivityOf?.(primary.id),
       });
       snapshotIds.push(primarySnapshot.id);
     } catch (error) {
@@ -209,6 +216,7 @@ export class MergeSnapshotService {
         merge_history_id: mergeHistoryId,
         expires_at: null,
         moved_interaction_ids: movedInteractionIds,
+        sensitive: this.sensitivityOf?.(duplicate.id),
       });
       return snapshot.id;
     } catch (error) {

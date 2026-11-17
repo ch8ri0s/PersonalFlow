@@ -221,6 +221,57 @@ describe('MergeSnapshotService - TDD', () => {
       expect(byEntity.get('primary-mi')).toBeUndefined();
     });
 
+    it('records every entity its own pre-merge Sensitive flag (Story 72.1)', async () => {
+      const sensitivityOf = vi.fn((id: string) =>
+        id === 'dupe-s' ? true : id === 'primary-s' ? false : undefined
+      );
+      const withFlags = new MergeSnapshotService(
+        mockEntityService,
+        mockRelationshipService,
+        mockSnapshotRepo as unknown as ContactSnapshotRepository,
+        sensitivityOf
+      );
+      mockRelationshipService.getEntityRelations.mockResolvedValue({
+        data: [],
+      });
+      mockSnapshotRepo.create.mockImplementation(async (data) => data);
+
+      await withFlags.createMergeSnapshots(
+        createTestEntity('primary-s', 'P', {}),
+        [
+          createTestEntity('dupe-s', 'D', {}),
+          createTestEntity('dupe-x', 'X', {}),
+        ],
+        'merge-s'
+      );
+
+      const byEntity = new Map(
+        mockSnapshotRepo.create.mock.calls.map(([data]) => [
+          data.entity_id,
+          data.sensitive,
+        ])
+      );
+      expect(byEntity.get('primary-s')).toBe(false);
+      expect(byEntity.get('dupe-s')).toBe(true);
+      // No satellite reading: no flag recorded, so undo leaves it alone.
+      expect(byEntity.get('dupe-x')).toBeUndefined();
+    });
+
+    it('records no Sensitive flag without a reader', async () => {
+      mockRelationshipService.getEntityRelations.mockResolvedValue({
+        data: [],
+      });
+      mockSnapshotRepo.create.mockImplementation(async (data) => data);
+      await service.createMergeSnapshots(
+        createTestEntity('primary-n', 'P', {}),
+        [createTestEntity('dupe-n', 'D', {})],
+        'merge-n'
+      );
+      for (const [data] of mockSnapshotRepo.create.mock.calls) {
+        expect(data.sensitive).toBeUndefined();
+      }
+    });
+
     it('should handle relationship service errors gracefully', async () => {
       const primary = createTestEntity('primary-3', 'Bob', {
         first_name: 'Bob',

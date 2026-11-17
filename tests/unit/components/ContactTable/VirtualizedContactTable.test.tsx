@@ -1,5 +1,11 @@
 import React from 'react';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import {
+  render,
+  screen,
+  fireEvent,
+  waitFor,
+  within,
+} from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, afterEach, describe, it, expect, vi } from 'vitest';
 import { VirtualizedContactTable } from '../../../../src/renderer/src/components/ContactTable/VirtualizedContactTable';
@@ -32,6 +38,15 @@ vi.mock('../../../../src/renderer/src/hooks/app/useToast', async (original) => {
       successWithUndo: vi.fn(),
     }),
   };
+});
+
+// Story 72.1: the Sensitive ids for the visible page.
+const mockGetMany = vi.hoisted(() =>
+  vi.fn().mockResolvedValue({ success: true, data: [] })
+);
+vi.mock('../../../../src/renderer/src/ipc/clients', async (original) => {
+  const actual = await original<Record<string, unknown>>();
+  return { ...actual, sensitivityClient: { getMany: mockGetMany } };
 });
 
 // Mock the hooks
@@ -842,5 +857,29 @@ describe('VirtualizedContactTable', () => {
 
     // Component should render with enhance callback (complex dropdown interactions skipped)
     expect(screen.getByRole('table')).toBeInTheDocument();
+  });
+
+  it('shows the AI-privacy lock beside the name of sensitive rows only (Story 72.1)', async () => {
+    mockGetMany.mockResolvedValue({ success: true, data: ['1'] });
+    render(
+      <MemoryRouter>
+        <VirtualizedContactTable {...defaultProps} />
+      </MemoryRouter>
+    );
+
+    // Re-query inside waitFor: the name cell re-renders once the ids arrive.
+    await waitFor(() =>
+      expect(
+        within(
+          screen.getByTestId('virtualized-contact-table-name-1')
+        ).getByTestId('sensitive-lock-indicator')
+      ).toBeInTheDocument()
+    );
+    expect(mockGetMany).toHaveBeenCalledWith({ entityIds: ['1', '2'] });
+    expect(
+      within(
+        screen.getByTestId('virtualized-contact-table-name-2')
+      ).queryByTestId('sensitive-lock-indicator')
+    ).toBeNull();
   });
 });

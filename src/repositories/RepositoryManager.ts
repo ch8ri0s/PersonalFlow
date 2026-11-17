@@ -21,6 +21,7 @@ import { FieldProvenanceRepository } from './FieldProvenanceRepository';
 import { FieldPinRepository } from './FieldPinRepository';
 import { ContactInteractionRepository } from './ContactInteractionRepository';
 import { RelationshipScoreRepository } from './RelationshipScoreRepository';
+import { EntitySensitivityRepository } from './EntitySensitivityRepository';
 import { RecordTimelineRepository } from './RecordTimelineRepository';
 import { GapRollupRepository } from './GapRollupRepository';
 import { CrmSummaryRepository } from './CrmSummaryRepository';
@@ -229,6 +230,14 @@ export class RepositoryManager {
     return this.lazyHandlerRepo(
       'relationshipScore',
       () => new RelationshipScoreRepository(this.db)
+    );
+  }
+
+  /** Story 72.1: the `entity_sensitivity` satellite (AD-22). */
+  getEntitySensitivityRepository(): EntitySensitivityRepository {
+    return this.lazyHandlerRepo(
+      'entitySensitivity',
+      () => new EntitySensitivityRepository(this.db)
     );
   }
 

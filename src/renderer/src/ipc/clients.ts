@@ -109,6 +109,7 @@ import type {
   ViewOperations,
 } from './operations/recordsOperations';
 import type { StrengthOperations } from './operations/strengthOperations';
+import type { SensitivityOperations } from './operations/sensitivityOperations';
 import type { TimelineOperations } from './operations/timelineOperations';
 import type { TaskOperations } from './operations/taskOperations';
 
@@ -755,6 +756,18 @@ export const activityDirectClient =
  */
 export const privacyClient = createIPCClient<PrivacyOperations>(
   'kg:privacy',
+  defaultConfig
+);
+
+/**
+ * Entity Sensitivity Client (Story 72.1)
+ *
+ * kg:sensitivity:* (get / set / getMany) — the "Keep private from AI
+ * assistants" flag. Rides the generic `window.kg.invoke` bridge, which the
+ * `kg:` allowlist prefix already covers.
+ */
+export const sensitivityClient = createIPCClient<SensitivityOperations>(
+  'kg:sensitivity',
   defaultConfig
 );
 

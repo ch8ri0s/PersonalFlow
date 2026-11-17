@@ -4273,5 +4273,17 @@
       "update": "Impossible de mettre à jour la tâche",
       "delete": "Impossible de supprimer la tâche"
     }
+  },
+  "aiPrivacy": {
+    "toggleLabel": "Masquer aux assistants IA",
+    "explanation": "Lorsque cette option est activée, cette fiche et tout ce qui y est rattaché (notes, interactions, relations) sont invisibles pour tous les assistants IA connectés à PersonalFLOW.",
+    "triggerLabelOn": "Confidentialité IA : masqué aux assistants IA. Modifier le réglage",
+    "triggerLabelOff": "Confidentialité IA : visible par les assistants IA. Modifier le réglage",
+    "stateOn": "Masqué aux assistants IA",
+    "stateOff": "Visible par les assistants IA",
+    "lockLabel": "Masqué aux assistants IA",
+    "loading": "Chargement du réglage de confidentialité IA",
+    "loadError": "Réglage de confidentialité IA indisponible. Impossible de le charger.",
+    "saveError": "Impossible de modifier le réglage de confidentialité IA. Réessayez."
   }
 }

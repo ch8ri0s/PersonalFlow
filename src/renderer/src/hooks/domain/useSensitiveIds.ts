@@ -42,7 +42,8 @@ function chunksOf(ids: readonly string[]): string[][] {
 async function fetchChunk(chunk: string[]): Promise<string[] | null> {
   try {
     const result = await sensitivityClient.getMany({ entityIds: chunk });
-    return result.success && result.data ? result.data : null;
+    // A reply whose data is not a list is a failed read, never a crash.
+    return result.success && Array.isArray(result.data) ? result.data : null;
   } catch {
     return null;
   }

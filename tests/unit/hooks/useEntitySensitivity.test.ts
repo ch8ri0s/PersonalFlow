@@ -176,6 +176,20 @@ describe('useSensitiveIds', () => {
     );
   });
 
+  it('treats a successful reply whose data is not a list as a failed read', async () => {
+    // A generic IPC mock (or a malformed reply) resolves `data` to a non-array.
+    mockClient.getMany.mockResolvedValue({ success: true, data: {} });
+    const { result, unmount } = renderHook(() =>
+      useSensitiveIds(['a'], 'contact')
+    );
+    await waitFor(() => expect(mockClient.getMany).toHaveBeenCalledTimes(1));
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(result.current.size).toBe(0);
+    unmount();
+  });
+
   it('skips the call for an empty list', async () => {
     const { result } = renderHook(() => useSensitiveIds([], 'contact'));
     await waitFor(() => expect(result.current.size).toBe(0));

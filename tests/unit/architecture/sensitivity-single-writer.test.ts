@@ -64,7 +64,9 @@ describe(
       const rel = relPath(file);
       return (
         rel.startsWith('src/mcp/') ||
-        rel.startsWith('src/electron/main/agentLedger/')
+        rel.startsWith('src/electron/main/agentLedger/') ||
+        // In-bound plugins, including the Agent Sensor (AD-23).
+        rel.startsWith('src/plugins/')
       );
     });
 
@@ -140,6 +142,18 @@ describe(
         .map(relPath);
 
       expect(callers).toEqual([
+        'src/electron/handlers/migrated/sensitivityHandlers.ts',
+      ]);
+    });
+
+    it('names the kg:sensitivity:set channel only in its handler', () => {
+      const files = srcFiles
+        .filter((file) =>
+          /['"`]kg:sensitivity:set['"`]/.test(stripComments(readFileUtf8(file)))
+        )
+        .map(relPath);
+
+      expect(files).toEqual([
         'src/electron/handlers/migrated/sensitivityHandlers.ts',
       ]);
     });

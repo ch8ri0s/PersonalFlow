@@ -63,8 +63,15 @@ export function useSensitiveIds(
     setSensitiveIds(next);
   }, []);
 
+  const clearRetry = useCallback(() => {
+    if (retryTimer.current) clearTimeout(retryTimer.current);
+    retryTimer.current = null;
+  }, []);
+
   const load = useCallback(
     async (isRetry = false) => {
+      // A newer load supersedes any pending retry (no orphaned timers).
+      clearRetry();
       seq.current += 1;
       const ticket = seq.current;
       const all = key === '' ? [] : key.split('\n');
@@ -99,16 +106,18 @@ export function useSensitiveIds(
         }, SENSITIVITY_RETRY_MS);
       }
     },
-    [key, publish]
+    [key, publish, clearRetry]
   );
 
   useEffect(() => {
     void load();
     return () => {
-      if (retryTimer.current) clearTimeout(retryTimer.current);
-      retryTimer.current = null;
+      // Invalidate an in-flight load too, so it can neither publish nor arm
+      // a retry after the ids change or the hook unmounts.
+      seq.current += 1;
+      clearRetry();
     };
-  }, [load]);
+  }, [load, clearRetry]);
 
   useEffect(() => {
     if (key === '') return undefined;

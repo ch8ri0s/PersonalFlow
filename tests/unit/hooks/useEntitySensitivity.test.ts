@@ -215,6 +215,27 @@ describe('useSensitiveIds', () => {
     expect(result.current.has('a0')).toBe(true);
   });
 
+  it('a new load clears a pending retry, and unmount stops every retry', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      mockClient.getMany.mockResolvedValue({ success: false, error: 'busy' });
+      const { unmount } = renderHook(() => useSensitiveIds(['a'], 'contact'));
+      await waitFor(() => expect(mockClient.getMany).toHaveBeenCalledTimes(1));
+
+      // A kg:change load also fails while the first retry is pending.
+      emit('contact', 'a');
+      await waitFor(() => expect(mockClient.getMany).toHaveBeenCalledTimes(2));
+
+      unmount();
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(SENSITIVITY_RETRY_MS * 3);
+      });
+      expect(mockClient.getMany).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('retries a failed chunk once after a short delay', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {

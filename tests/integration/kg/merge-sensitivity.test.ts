@@ -24,6 +24,7 @@ import {
   ContactSnapshotRepository,
   SENSITIVE_KEY,
 } from '../../../src/repositories/ContactSnapshotRepository';
+import { createRecordingGraphChangePort } from '../../../src/services/kg/graphChange/GraphChangePort';
 import { HistoricalDedupSweep } from '../../../src/services/kg/workflows/deduplication/HistoricalDedupSweep';
 
 describe('Merge carries the Sensitive flag; undo restores it (Story 72.1)', () => {
@@ -254,5 +255,71 @@ describe('Merge carries the Sensitive flag; undo restores it (Story 72.1)', () =
     expect(result.success).toBe(false);
     expect(isSensitive(survivor)).toBe(false);
     expect(isSensitive(loser)).toBe(true);
+  });
+});
+
+/**
+ * Epic 80 composition: merge and undo already announce the survivor through
+ * the GraphChangePort, after commit. A flag the merge carries (or the undo
+ * re-marks) rides on those emits: the list lock refetches on the survivor's
+ * `Contact/updated`, with no extra sensitivity emit from the merge path.
+ */
+describe('Merge/undo sensitivity changes reach the renderer (Story 72.1 x Epic 80)', () => {
+  let env: KGTestEnvironment;
+  let port: ReturnType<typeof createRecordingGraphChangePort>;
+  let sensitivity: EntitySensitivityRepository;
+
+  beforeEach(async () => {
+    port = createRecordingGraphChangePort();
+    env = await setupKGTestEnvironment({ graphChangePort: port });
+    upEntitySensitivity(env.db as never);
+    sensitivity = new EntitySensitivityRepository(env.dbService);
+  });
+
+  afterEach(async () => {
+    await teardownKGTestEnvironment(env);
+  });
+
+  async function createContact(firstName: string): Promise<string> {
+    const result = await env.entityService.createEntity({
+      type: 'Contact',
+      name: `${firstName} Private`,
+      data: { first_name: firstName, last_name: 'Private' },
+    });
+    if (!result.success || !result.data) throw new Error('create failed');
+    return result.data.id;
+  }
+
+  const touched = (id: string) =>
+    port.changes.some(
+      (c) =>
+        c.entity_type.toLowerCase() === 'contact' &&
+        c.operation === 'updated' &&
+        c.entity_ids.includes(id)
+    );
+
+  it('a merge that carries the flag announces the survivor; so does the undo', async () => {
+    const survivor = await createContact('Survivor');
+    const loser = await createContact('Loser');
+    sensitivity.mark(loser, '2026-11-16T00:00:00.000Z');
+    port.clear();
+
+    const merged = await env.entityMergeService.mergeEntities({
+      primary_entity_id: survivor,
+      duplicate_entity_ids: [loser],
+      merge_strategy: 'properties',
+    });
+    expect(merged.success).toBe(true);
+    expect(sensitivity.isSensitive(survivor)).toBe(true);
+    expect(touched(survivor)).toBe(true);
+
+    port.clear();
+    const undone = await env.entityMergeService.undoMerge(
+      merged.data!.merge_history_id!,
+      'test-user'
+    );
+    expect(undone.success).toBe(true);
+    expect(touched(survivor)).toBe(true);
+    expect(sensitivity.isSensitive(loser)).toBe(true);
   });
 });

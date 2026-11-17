@@ -112,14 +112,14 @@ jobs:
         uses: actions/cache@v4
         with:
           path: node_modules
-          key: nm-electron-${{ runner.os }}-node${{ env.NODE_VERSION }}-${{ hashFiles('package-lock.json') }}
+          key: nm-electron-${{ runner.os }}-${{ runner.arch }}-node${{ env.NODE_VERSION }}-${{ hashFiles('package-lock.json') }}
       - run: npm ci --prefer-offline
         if: steps.nm.outputs.cache-hit != 'true'
       - name: Cache Playwright browsers
         uses: actions/cache@v4
         with:
           path: ~/Library/Caches/ms-playwright
-          key: pw-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+          key: pw-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package-lock.json') }}
       - run: npx --no-install playwright install chromium
       - run: npx --no-install electron-vite build
       - name: Run @slow e2e specs (still excluding @visual)

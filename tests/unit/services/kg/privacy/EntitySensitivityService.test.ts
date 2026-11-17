@@ -224,6 +224,31 @@ describe('EntitySensitivityService', () => {
     expect(auditRows()).toHaveLength(2);
   });
 
+  it('a concurrent toggle whose audit fails rolls back alone', async () => {
+    const realLogEvent = auditLogService.logEvent.bind(auditLogService);
+    vi.spyOn(auditLogService, 'logEvent')
+      .mockImplementationOnce(realLogEvent)
+      // Slow failure: without the mutex the first toggle would commit while
+      // this one's transaction is still open on the shared depth counter.
+      .mockImplementationOnce(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        return { success: false, error: 'second audit down' };
+      });
+
+    const [first, second] = await Promise.all([
+      service.setSensitive({ entity_id: ids.contact, sensitive: true }),
+      service.setSensitive({ entity_id: ids.company, sensitive: true }),
+    ]);
+
+    expect(first.success).toBe(true);
+    expect(second.success).toBe(false);
+    expect(flagRows()).toEqual([{ entity_id: ids.contact }]);
+    const audits = auditRows();
+    expect(audits).toHaveLength(1);
+    expect(JSON.parse(audits[0].metadata_json).entity_id).toBe(ids.contact);
+    expect(db.inTransaction).toBe(false);
+  });
+
   it('reads one flag and the sensitive subset of a batch', async () => {
     await service.setSensitive({ entity_id: ids.company, sensitive: true });
 

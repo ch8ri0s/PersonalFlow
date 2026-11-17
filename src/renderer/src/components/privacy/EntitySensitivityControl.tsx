@@ -8,7 +8,7 @@
  */
 import React, { useCallback, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Lock, LockOpen } from 'lucide-react';
+import { Lock, LockOpen, ShieldQuestion } from 'lucide-react';
 import { Popover, PopoverContent, PopoverTrigger, Switch } from '../../ui';
 import { cn } from '../../utils/cn';
 import { useToast } from '../../hooks/app/useToast';
@@ -41,6 +41,8 @@ export const EntitySensitivityControl: React.FC<
   const switchId = useId();
   const explanationId = useId();
   const isOn = sensitive === true;
+  // First load failed: the flag is unknown — never present it as "visible".
+  const isUnknown = sensitive === null && !isLoading;
 
   const handleChange = useCallback(
     async (next: boolean) => {
@@ -50,18 +52,29 @@ export const EntitySensitivityControl: React.FC<
     [setSensitive, toast, t]
   );
 
-  const Icon = isOn ? Lock : LockOpen;
+  let Icon = isOn ? Lock : LockOpen;
+  let triggerLabel = isOn
+    ? 'aiPrivacy.triggerLabelOn'
+    : 'aiPrivacy.triggerLabelOff';
+  let stateText = isOn ? 'aiPrivacy.stateOn' : 'aiPrivacy.stateOff';
+  if (isUnknown) {
+    Icon = ShieldQuestion;
+    triggerLabel = 'aiPrivacy.loadError';
+    stateText = 'aiPrivacy.loadError';
+  } else if (isLoading) {
+    stateText = 'aiPrivacy.loading';
+  }
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
+      {/* The in-house PopoverTrigger manages no ARIA state, so the
+          disclosure state is set here; the content is a labelled group,
+          not a dialog, so no aria-haspopup. */}
       <PopoverTrigger
         className={cn(TRIGGER_CLASS, isOn && 'bg-accent')}
-        aria-label={t(
-          isOn ? 'aiPrivacy.triggerLabelOn' : 'aiPrivacy.triggerLabelOff'
-        )}
-        aria-haspopup="dialog"
+        aria-label={t(triggerLabel)}
         aria-expanded={open}
-        data-state={isOn ? 'on' : 'off'}
+        data-state={isUnknown ? 'unknown' : isOn ? 'on' : 'off'}
         data-testid={testId ?? 'entity-sensitivity-trigger'}
       >
         <Icon className="h-4 w-4" aria-hidden="true" />
@@ -83,9 +96,8 @@ export const EntitySensitivityControl: React.FC<
             <Switch
               id={switchId}
               checked={isOn}
-              disabled={isLoading || isSaving}
+              disabled={isLoading || isSaving || isUnknown}
               onCheckedChange={(next) => void handleChange(next)}
-              aria-label={t('aiPrivacy.toggleLabel')}
               aria-describedby={explanationId}
               data-testid="entity-sensitivity-switch"
             />
@@ -94,9 +106,7 @@ export const EntitySensitivityControl: React.FC<
             {t('aiPrivacy.explanation')}
           </p>
           <p className="text-xs text-muted-foreground" aria-live="polite">
-            {isLoading
-              ? t('aiPrivacy.loading')
-              : t(isOn ? 'aiPrivacy.stateOn' : 'aiPrivacy.stateOff')}
+            {t(stateText)}
           </p>
         </div>
       </PopoverContent>

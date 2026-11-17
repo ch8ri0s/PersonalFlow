@@ -15,8 +15,9 @@ import { carrySensitivity } from './carrySensitivity';
 
 /**
  * Carry the Sensitive flag onto `primaryId` (Story 72.1), then re-home each
- * duplicate's source records onto it and soft-delete the duplicate. Throws on a failed delete so the merge transaction rolls
- * back instead of committing a live "duplicate".
+ * duplicate's source records onto it and soft-delete the duplicate. Throws
+ * on a failed delete so the merge transaction rolls back instead of
+ * committing a live "duplicate".
  */
 export async function deleteMergedDuplicates(opts: {
   db: IDatabaseAccess;

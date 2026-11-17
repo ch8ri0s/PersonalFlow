@@ -34,6 +34,7 @@ import { useEntitySensitivity } from '../../../src/renderer/src/hooks/domain/use
 import {
   useSensitiveIds,
   SENSITIVITY_BATCH,
+  SENSITIVITY_RETRY_MS,
 } from '../../../src/renderer/src/hooks/domain/useSensitiveIds';
 
 const emit = (type: string, entityId: string, entityIds?: string[]) =>
@@ -194,10 +195,48 @@ describe('useSensitiveIds', () => {
     await waitFor(() => expect(result.current.has('a')).toBe(true));
   });
 
-  it('treats a failed batch as no locks', async () => {
-    mockClient.getMany.mockResolvedValue({ success: false, error: 'x' });
-    const { result } = renderHook(() => useSensitiveIds(['a'], 'contact'));
-    await waitFor(() => expect(mockClient.getMany).toHaveBeenCalled());
-    expect(result.current.size).toBe(0);
+  it('a failed chunk keeps its prior locks while a successful chunk updates', async () => {
+    const first = Array.from({ length: SENSITIVITY_BATCH }, (_, i) => `a${i}`);
+    const ids = [...first, 'b0'];
+    // Initial load: a0 and b0 are sensitive.
+    mockClient.getMany
+      .mockResolvedValueOnce({ success: true, data: ['a0'] })
+      .mockResolvedValueOnce({ success: true, data: ['b0'] });
+    const { result } = renderHook(() => useSensitiveIds(ids, 'contact'));
+    await waitFor(() => expect(result.current.size).toBe(2));
+
+    // Refetch: the first chunk fails, the second reports b0 unmarked.
+    mockClient.getMany
+      .mockResolvedValueOnce({ success: false, error: 'busy' })
+      .mockResolvedValueOnce({ success: true, data: [] });
+    emit('contact', 'b0');
+
+    await waitFor(() => expect(result.current.has('b0')).toBe(false));
+    expect(result.current.has('a0')).toBe(true);
+  });
+
+  it('retries a failed chunk once after a short delay', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      mockClient.getMany
+        .mockResolvedValueOnce({ success: false, error: 'busy' })
+        .mockResolvedValueOnce({ success: true, data: ['a'] })
+        .mockResolvedValue({ success: false, error: 'never again' });
+      const { result } = renderHook(() => useSensitiveIds(['a'], 'contact'));
+      await waitFor(() => expect(mockClient.getMany).toHaveBeenCalledTimes(1));
+      expect(result.current.size).toBe(0);
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(SENSITIVITY_RETRY_MS);
+      });
+      await waitFor(() => expect(result.current.has('a')).toBe(true));
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(SENSITIVITY_RETRY_MS * 3);
+      });
+      expect(mockClient.getMany).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

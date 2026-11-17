@@ -4283,6 +4283,7 @@
     "stateOff": "Visible to AI assistants",
     "lockLabel": "Private from AI assistants",
     "loading": "Loading AI privacy setting",
+    "loadError": "AI privacy setting unavailable. Could not load it.",
     "saveError": "Could not change the AI privacy setting. Try again."
   }
 }

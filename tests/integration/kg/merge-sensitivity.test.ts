@@ -6,8 +6,9 @@
  * `entity_sensitivity` satellite built by its real migration. Covers every
  * merge choke point — `mergeEntities` (UI merge), `mergeWithFieldSelections`
  * (N-way), and the dedup auto-merge (`HistoricalDedupSweep`, which goes
- * through `mergeEntities`) — plus undo restoring each entity's OWN flag, and
- * a failed merge rolling the carry-over back.
+ * through `mergeEntities`) — plus undo, which never lowers privacy (amended
+ * 2026-11-16: it re-marks pre-merge `true` flags and never unmarks), and a
+ * failed merge rolling the carry-over back.
  */
 import { vi, describe, it, expect, beforeEach, afterEach } from 'vitest';
 vi.unmock('better-sqlite3');
@@ -75,7 +76,7 @@ describe('Merge carries the Sensitive flag; undo restores it (Story 72.1)', () =
     expect(result.success).toBe(true);
   }
 
-  it('mergeEntities: a sensitive loser makes the winner sensitive; undo restores both', async () => {
+  it('mergeEntities: a sensitive loser makes the winner sensitive; undo keeps both sensitive', async () => {
     const survivor = await createContact('Survivor');
     const loser = await createContact('Loser');
     mark(loser);
@@ -100,7 +101,36 @@ describe('Merge carries the Sensitive flag; undo restores it (Story 72.1)', () =
 
     await undo(mergeHistoryId);
 
+    // Undo never lowers privacy: a winner sensitive only via the carry-over
+    // stays sensitive.
+    expect(isSensitive(survivor)).toBe(true);
+    expect(isSensitive(loser)).toBe(true);
+  });
+
+  it('undo never unmarks a winner the user marked sensitive after the merge', async () => {
+    const survivor = await createContact('Survivor');
+    const loser = await createContact('Loser');
+
+    const mergeHistoryId = await mergeEntities(survivor, [loser]);
     expect(isSensitive(survivor)).toBe(false);
+    mark(survivor); // user toggles privacy on after the merge
+
+    await undo(mergeHistoryId);
+
+    expect(isSensitive(survivor)).toBe(true);
+    expect(isSensitive(loser)).toBe(false);
+  });
+
+  it("undo re-marks a loser's own pre-merge true flag even if its row went missing", async () => {
+    const survivor = await createContact('Survivor');
+    const loser = await createContact('Loser');
+    mark(loser);
+
+    const mergeHistoryId = await mergeEntities(survivor, [loser]);
+    sensitivity.unmark(loser); // the loser's row is gone while merged
+
+    await undo(mergeHistoryId);
+
     expect(isSensitive(loser)).toBe(true);
   });
 
@@ -113,7 +143,7 @@ describe('Merge carries the Sensitive flag; undo restores it (Story 72.1)', () =
     expect(isSensitive(survivor)).toBe(false);
   });
 
-  it('mergeWithFieldSelections N-way: winner sensitive; undo gives each entity its own flag', async () => {
+  it('mergeWithFieldSelections N-way: winner sensitive; undo re-marks true flags and never unmarks', async () => {
     const survivor = await createContact('Survivor');
     const loser1 = await createContact('LoserOne');
     const loser2 = await createContact('LoserTwo');
@@ -137,7 +167,7 @@ describe('Merge carries the Sensitive flag; undo restores it (Story 72.1)', () =
 
     await undo(result.data!.merge_history_id!);
 
-    expect(isSensitive(survivor)).toBe(false);
+    expect(isSensitive(survivor)).toBe(true);
     expect(isSensitive(loser1)).toBe(false);
     expect(isSensitive(loser2)).toBe(true);
   });

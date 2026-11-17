@@ -7,8 +7,11 @@
  *   `deleteMergedDuplicates`, i.e. inside the merge transaction and AFTER the
  *   snapshots, so the winner's snapshot records its own pre-merge flag and a
  *   merge rollback discards the carry-over with everything else.
- * - Undo: every snapshotted entity, winner included, gets its own pre-merge
- *   flag back. Snapshots older than 72.1 carry no flag: left untouched.
+ * - Undo never lowers privacy (amended 2026-11-16, Olivier): every
+ *   snapshotted entity whose pre-merge flag was `true` is re-marked, and no
+ *   entity is ever unmarked. A winner that is sensitive only because of the
+ *   merge, or that the user marked after it, stays sensitive. Snapshots older
+ *   than 72.1 carry no flag: left untouched.
  *
  * Per the 72.1 decision (Q2), these flag changes write NO `consent_change`
  * audit — only direct user toggles are audited.
@@ -59,7 +62,7 @@ export function carrySensitivity(opts: {
   return true;
 }
 
-/** Undo: restore each snapshotted entity to its own pre-merge flag. */
+/** Undo: re-mark each entity whose pre-merge flag was `true`; never unmark. */
 export function restoreSensitivityFromSnapshots(opts: {
   db: IDatabaseAccess | undefined;
   snapshots: ReadonlyArray<{ entity_id: string; sensitive?: boolean }>;
@@ -71,8 +74,6 @@ export function restoreSensitivityFromSnapshots(opts: {
   for (const snapshot of opts.snapshots) {
     if (snapshot.sensitive === true) {
       repository.mark(snapshot.entity_id, markedAt);
-    } else if (snapshot.sensitive === false) {
-      repository.unmark(snapshot.entity_id);
     }
   }
 }

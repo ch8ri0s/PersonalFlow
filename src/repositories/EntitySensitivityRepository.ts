@@ -4,7 +4,8 @@ import type { IDatabaseAccess } from '../types/IDatabaseAccess';
 /**
  * Story 72.1 (AD-22): store + read side for the `entity_sensitivity`
  * satellite. Row presence means the entity is Sensitive (private from every
- * AI assistant); unmarking deletes the row.
+ * AI assistant); unmarking deletes the row. The FK cascade only applies if
+ * the entity row is ever hard-deleted: rows of soft-deleted entities remain.
  *
  * Writers are pinned (`tests/unit/architecture/sensitivity-single-writer.test.ts`):
  * only `EntitySensitivityService` (user toggle) and the merge carry-over /

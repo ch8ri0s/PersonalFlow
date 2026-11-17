@@ -55,7 +55,30 @@ describe('EntitySensitivityControl', () => {
     vi.clearAllMocks();
     mockHook.state.sensitive = false;
     mockHook.state.isLoading = false;
+    mockHook.state.error = null;
     mockHook.state.setSensitive.mockResolvedValue(true);
+  });
+
+  it('renders an unknown state, not "visible", when the first load fails', () => {
+    mockHook.state.sensitive = null;
+    mockHook.state.error = 'boom';
+    render(<EntitySensitivityControl entityId="c1" entityKind="contact" />);
+    const trigger = screen.getByTestId('entity-sensitivity-trigger');
+    expect(trigger).toHaveAttribute('aria-label', en.loadError);
+    expect(trigger).toHaveAttribute('data-state', 'unknown');
+
+    fireEvent.click(trigger);
+    expect(screen.getByRole('switch')).toBeDisabled();
+    expect(screen.getByText(en.loadError)).toBeInTheDocument();
+    expect(screen.queryByText(en.stateOff)).toBeNull();
+  });
+
+  it('names the popover group and the switch by the visible label only', () => {
+    render(<EntitySensitivityControl entityId="c1" entityKind="contact" />);
+    fireEvent.click(screen.getByTestId('entity-sensitivity-trigger'));
+    const toggle = screen.getByRole('switch', { name: en.toggleLabel });
+    expect(toggle).not.toHaveAttribute('aria-label');
+    expect(screen.getByRole('group', { name: en.toggleLabel })).toBeTruthy();
   });
 
   it('shows the current state in the trigger aria-label', () => {

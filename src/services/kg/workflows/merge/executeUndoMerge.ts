@@ -132,9 +132,9 @@ export async function executeUndoMerge(opts: {
     currentProperties: mergedProperties,
   });
 
-  // Story 72.1: every snapshotted entity, survivor included, gets its own
-  // pre-merge Sensitive flag back (losers kept their rows through the soft
-  // delete). Snapshots older than 72.1 record no flag: left untouched.
+  // Story 72.1: undo never lowers privacy — every snapshotted entity whose
+  // pre-merge Sensitive flag was true is re-marked and none is unmarked.
+  // Snapshots older than 72.1 record no flag: left untouched.
   restoreSensitivityFromSnapshots({ db: opts.db, snapshots });
 
   await opts.mergeHistoryRepo.markAsUndone(

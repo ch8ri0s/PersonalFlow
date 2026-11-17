@@ -29,7 +29,7 @@ context:
 - Only `Contact` and `Company` entities that are current can be flagged. Anything else returns a validation error.
 - Setting the value it already has is a no-op: no audit, no emit.
 - The flag write and its audit entry share one transaction, so a failed audit rolls the flag back. The audit row uses `integration: 'entity_sensitivity'` (kept distinct from integration consent history), a generic description, and `metadata_json` `{entity_id, sensitive}` only.
-- Merge: the winner is sensitive if any input was. Undo restores every snapshotted entity, winner included, to its own pre-merge flag. Snapshots older than this story leave flags untouched.
+- Merge: the winner is sensitive if any input was. Undo never lowers privacy (amended 2026-11-16): it re-marks every snapshotted entity whose pre-merge flag was `true` and never unmarks, so a winner that is sensitive only because of the merge, or that the user marked after the merge, stays sensitive. Snapshots older than this story leave flags untouched.
 - en and fr i18n keys; `aria-label`; text alternative on the lock; stable React keys.
 
 **Never:**
@@ -42,14 +42,15 @@ context:
 
 ## I/O & Edge-Case Matrix
 
-| Scenario                            | Input / State                                        | Expected                                        | Error                                      |
-| ----------------------------------- | ---------------------------------------------------- | ----------------------------------------------- | ------------------------------------------ |
-| Mark                                | `set {entity_id, sensitive:true}`, unflagged Contact | row inserted, 1 audit, 1 emit `Contact/updated` | N/A                                        |
-| Unmark                              | `sensitive:false`, flagged Company                   | row deleted, audit, emit `Company/updated`      | N/A                                        |
-| Unchanged                           | set to current value                                 | success, no audit, no emit                      | N/A                                        |
-| Wrong type / missing / soft-deleted | Note id, unknown id                                  | no write                                        | validation/not-found `ServiceResult` error |
-| Audit fails                         | `logEvent` returns failure                           | flag unchanged                                  | error returned                             |
-| Batch read                          | `getMany` with >500 ids                              | —                                               | Zod rejects                                |
+| Scenario                            | Input / State                                                                      | Expected                                                             | Error                                      |
+| ----------------------------------- | ---------------------------------------------------------------------------------- | -------------------------------------------------------------------- | ------------------------------------------ |
+| Mark                                | `set {entity_id, sensitive:true}`, unflagged Contact                               | row inserted, 1 audit, 1 emit `Contact/updated`                      | N/A                                        |
+| Unmark                              | `sensitive:false`, flagged Company                                                 | row deleted, audit, emit `Company/updated`                           | N/A                                        |
+| Unchanged                           | set to current value                                                               | success, no audit, no emit                                           | N/A                                        |
+| Wrong type / missing / soft-deleted | Note id, unknown id                                                                | no write                                                             | validation/not-found `ServiceResult` error |
+| Audit fails                         | `logEvent` returns failure                                                         | flag unchanged                                                       | error returned                             |
+| Undo after merge                    | winner unflagged pre-merge, then sensitive (carry-over or user toggle after merge) | winner stays sensitive; losers with a pre-merge `true` are re-marked | N/A                                        |
+| Batch read                          | `getMany` with >500 ids                                                            | —                                                                    | Zod rejects                                |
 
 ## Decisions (Olivier, 2026-11-16, step-02 checkpoint)
 
@@ -57,6 +58,7 @@ context:
 - Q1 toggle UI: Option A — lock icon button that opens a popover with a Switch and the always-visible explanation.
 - Q2 merge audit: Option A — merge and undo-merge flag changes do NOT write a `consent_change`; only direct toggles are audited.
 - Q3 turning privacy off: Option A — no confirmation; saves immediately, toast on failure.
+- Intent amendment (Olivier, 2026-11-16, review pass 1 intent gap B1/E5): Option A — undo-merge never lowers privacy. Undo restores `true` flags but never unmarks; a winner that is sensitive only because of the merge stays sensitive after undo. Apply as a patch on top of the committed code (no revert).
 
 </frozen-after-approval>
 
@@ -86,8 +88,8 @@ context:
 - [x] `src/services/kg/privacy/EntitySensitivityService.ts` + unit test -- add `getSensitivity`, `getSensitiveIds`, `setSensitive` (validate, no-op if unchanged, write + audit in one transaction, then emit) -- covers the I/O matrix
 - [x] `src/electron/handlers/migrated/sensitivityHandlers.ts` (+ services type), registration in `registerHandlerGroups.ts`, handler test, IPC snapshot -- add `kg:sensitivity:get|set|getMany` (Zod; `getMany` capped at 500) -- the renderer-only write path
 - [x] `src/renderer/src/ipc/operations/sensitivityOperations.ts`, `operations/index.ts`, `clients.ts` -- add `sensitivityClient`
-- [x] `src/services/kg/workflows/merge/carrySensitivity.ts`, `deleteMergedDuplicates.ts`, `MergeSnapshotService.ts`, `ContactSnapshotRepository.ts`, `executeUndoMerge.ts` -- carry the flag to the winner, record a `__sensitive` reserved key per snapshot, restore each entity's flag on undo
-- [x] `tests/integration/kg/merge-sensitivity.test.ts` -- one test each for `mergeEntities`, `mergeWithFieldSelections`, dedup auto-merge (`HistoricalDedupSweep`), and undo (N-way: each entity gets its own flag back), plus rollback
+- [x] `src/services/kg/workflows/merge/carrySensitivity.ts`, `deleteMergedDuplicates.ts`, `MergeSnapshotService.ts`, `ContactSnapshotRepository.ts`, `executeUndoMerge.ts` -- carry the flag to the winner, record a `__sensitive` reserved key per snapshot, re-mark each entity whose pre-merge flag was `true` on undo (never unmark)
+- [x] `tests/integration/kg/merge-sensitivity.test.ts` -- one test each for `mergeEntities`, `mergeWithFieldSelections`, dedup auto-merge (`HistoricalDedupSweep`), and undo (N-way: losers' pre-merge `true` flags come back; the winner is never unmarked), plus rollback
 - [x] `tests/unit/mcp/catalog/catalogBindings.test.ts`, `tests/unit/architecture/sensitivity-single-writer.test.ts` -- no tool or ledger file references sensitivity writes; the repository's `mark`/`unmark` callers are pinned to the service and `carrySensitivity`/undo
 - [x] `src/renderer/src/hooks/domain/useEntitySensitivity.ts`, `useSensitiveIds.ts`, `components/privacy/EntitySensitivityControl.tsx`, `components/privacy/SensitiveLockIndicator.tsx` + tests -- add the hooks (refetch on `contact`/`company` change) and components
 - [x] `ContactDetail/contactDetailHeaderActions.tsx`, new `CompanyDetail/companyDetailHeaderActions.tsx` (extracted from `CompanyDetailViewHeader.tsx`; shrink its baseline entry) -- add the toggle action to both
@@ -100,7 +102,7 @@ context:
 - Given a contact or company detail page, when the header actions render, then a "Keep private from AI assistants" control shows its current state, its explanation that the entity and everything attached to it are invisible to every assistant, and an `aria-label`, in en and fr.
 - Given the user changes the toggle, when it saves, then `kg:sensitivity:set` persists the flag, the views refresh through `kg:change`, and exactly one `consent_change` holds only `{entity_id, sensitive}`.
 - Given the Agent Surface code, when the architecture tests run, then no tool or ledger path can write the flag.
-- Given a merge (UI, field-selection, or dedup auto-merge) with any sensitive input, when it commits, then the winner is sensitive; and given undo, then each entity's own flag is restored.
+- Given a merge (UI, field-selection, or dedup auto-merge) with any sensitive input, when it commits, then the winner is sensitive; and given undo, then every entity whose pre-merge flag was `true` is sensitive again and no entity is unmarked by the undo.
 - Given contact and company lists, when sensitive rows render, then a lock icon with a text alternative appears beside the name.
 
 ## Implementation Notes
@@ -119,6 +121,8 @@ context:
 - _The `node_modules` used is the main checkout's._ The worktree has no `node_modules` of its own, and resolution walks up to the main checkout. `package-lock.json` is identical, so this resolution is trustworthy.
 
 ## Spec Change Log
+
+- **2026-11-16, review pass 1 → iteration 2 (intent_gap B1/E5, resolved by Olivier).** Trigger: undo-merge wrote every snapshot value, so a survivor marked Sensitive after the merge was silently unmarked and became visible to assistants again. Amended: the frozen `Always` merge bullet, a new I/O row "Undo after merge", the merge AC, and the merge tasks, so undo never unmarks (Option A). Known-bad state avoided: a privacy flag lowered by undo with no audit. KEEP: carry-over in `deleteMergedDuplicates` after the snapshots; the `__sensitive` snapshot key; no audit for merge or undo flag changes (Q2); losers keep their own rows through the soft delete. Code was not reverted (human instruction); the change is a patch on top.
 
 ## Review Triage Log
 

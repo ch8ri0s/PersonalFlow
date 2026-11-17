@@ -7,8 +7,10 @@ import type Database from 'better-sqlite3-multiple-ciphers';
  * Row presence means the entity (a Contact or Company) is Sensitive: kept
  * private from every AI assistant on the External Agent Surface. Unmarking
  * deletes the row. It is a satellite, not an entity property, so no property
- * merge, importer or agent write can set or clear it by accident; the FK
- * cascade removes it with the entity (GDPR erase). Story 72.5 builds
+ * merge, importer or agent write can set or clear it by accident. The FK
+ * cascade removes the row only if the entity row is ever hard-deleted;
+ * entities are soft-deleted today, so a soft-deleted entity keeps its row
+ * (and merge undo relies on that). Story 72.5 builds
  * `AgentReadScope` from this table.
  */
 

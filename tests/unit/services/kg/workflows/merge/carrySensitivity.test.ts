@@ -87,8 +87,8 @@ describe('carrySensitivity', () => {
     expect(readSensitivity(undefined, 'p')).toBeUndefined();
   });
 
-  it('undo restores each snapshotted entity to its own flag', () => {
-    // Post-merge state: winner carried d1's flag; d2 was never sensitive.
+  it('undo never lowers privacy: a false snapshot never unmarks', () => {
+    // Post-merge state: winner carried d1's flag; the user then marked d2.
     mark('d1');
     mark('p');
     mark('d2');
@@ -102,7 +102,7 @@ describe('carrySensitivity', () => {
       ],
     });
 
-    expect(flagged()).toEqual(['d1']);
+    expect(flagged()).toEqual(['d1', 'd2', 'p']);
   });
 
   it('undo re-marks an entity whose snapshot says sensitive', () => {

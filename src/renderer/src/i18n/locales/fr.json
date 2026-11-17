@@ -4283,6 +4283,7 @@
     "stateOff": "Visible par les assistants IA",
     "lockLabel": "Masqué aux assistants IA",
     "loading": "Chargement du réglage de confidentialité IA",
+    "loadError": "Réglage de confidentialité IA indisponible. Impossible de le charger.",
     "saveError": "Impossible de modifier le réglage de confidentialité IA. Réessayez."
   }
 }

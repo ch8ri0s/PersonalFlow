@@ -23,6 +23,7 @@ import {
   registerSyncConflictHandlerGroup,
   registerTimelineHandlerGroup,
   registerPrivacyAndExportHandlers,
+  registerSensitivityHandlerGroup,
 } from './registerHandlerGroups';
 import { registerRecordsHandlerGroup } from './registerRecordsHandlerGroup';
 
@@ -312,6 +313,7 @@ function registerIntegrationHandlers(
   registerRecordsHandlerGroup(factory, services);
   registerTimelineHandlerGroup(factory, services);
   registerPrivacyAndExportHandlers(factory, services);
+  registerSensitivityHandlerGroup(factory, services);
 }
 
 function registerFactoryHandlers(

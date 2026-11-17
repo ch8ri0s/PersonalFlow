@@ -36,6 +36,10 @@ import {
   type MergeFieldSelectionHandlerDependencies,
 } from './migrated/mergeFieldSelectionHandlers';
 import { registerExtensionIntentHandlers } from './migrated/kg-extension-intent';
+import { registerSensitivityHandlers } from './migrated/sensitivityHandlers';
+import { EntitySensitivityRepository } from '../../repositories/EntitySensitivityRepository';
+import { EntitySensitivityService } from '../../services/kg/privacy/EntitySensitivityService';
+import { NOOP_GRAPH_CHANGE_PORT } from '../../services/kg/graphChange';
 
 export function registerAndLog<TServices>(
   name: string,
@@ -250,4 +254,33 @@ export function registerPrivacyAndExportHandlers(
       services
     );
   }
+}
+
+/**
+ * Story 72.1: `kg:sensitivity:*` — the renderer-only write path for the
+ * "Keep private from AI assistants" flag. The service audits through the
+ * host AuditLogService (same connection, so flag + audit commit together)
+ * and announces through the composition root's GraphChangePort. Without a
+ * db the channels still register and answer SERVICE_UNAVAILABLE.
+ */
+export function registerSensitivityHandlerGroup(
+  factory: IPCHandlerFactory,
+  services: HandlerGroupServices
+): void {
+  const repository = handlerRepo(
+    services,
+    (rm) => rm.getEntitySensitivityRepository(),
+    (db) => new EntitySensitivityRepository(db)
+  );
+  registerAndLog('Sensitivity handlers', factory, registerSensitivityHandlers, {
+    entitySensitivityService:
+      services.db && repository
+        ? new EntitySensitivityService({
+            db: services.db,
+            repository,
+            auditLogService: services.auditLogService,
+            graphChangePort: services.graphChangePort ?? NOOP_GRAPH_CHANGE_PORT,
+          })
+        : null,
+  });
 }

@@ -8,12 +8,6 @@
         "lines": 148
       }
     ],
-    "src/renderer/src/components/CompanyDetail/CompanyDetailViewHeader.tsx": [
-      {
-        "name": "getInitials",
-        "lines": 117
-      }
-    ],
     "src/renderer/src/components/CompanyModal/useCompanyForm.ts": [
       {
         "name": "useCompanyForm",

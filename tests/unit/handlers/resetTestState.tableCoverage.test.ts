@@ -87,6 +87,7 @@ const WIPED_TABLES = [
   'entities',
   'entity_attribute_values',
   'entity_field_provenance',
+  'entity_sensitivity',
   'gmail_scan_history',
   'gmail_scan_state',
   'integrations',

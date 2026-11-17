@@ -28,13 +28,19 @@ import {
   type MovedInteractionIds,
 } from './reassignInteractions';
 
-function hasSatellite(db: IDatabaseAccess | undefined): db is IDatabaseAccess {
+/**
+ * True when `db` is a real handle holding the satellite `table`. Merge steps
+ * skip on unit-test doubles (no `prepare`) and older test harnesses (table
+ * absent). Also used by `carrySensitivity.ts`.
+ */
+export function hasSatellite(
+  db: IDatabaseAccess | undefined,
+  table = 'entity_attribute_values'
+): db is IDatabaseAccess {
   if (!db || typeof db.prepare !== 'function') return false;
   const rows: unknown = db
-    .prepare(
-      `SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'entity_attribute_values'`
-    )
-    .all();
+    .prepare(`SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?`)
+    .all(table);
   return Array.isArray(rows) && rows.length > 0;
 }
 

@@ -2726,3 +2726,10 @@ status: open
   summary: `suggestions.refreshIntervalMs` in `src/config/ai.config.ts` is defined, env-parsed and printed as "Inbox refresh interval" but nothing reads it and the interval no longer exists.
   evidence: `grep -rn refreshIntervalMs src` finds only `ai.config.ts` (lines 142, 240, 472, 509) after Story 80.4 removed the hook option.
   status: open
+
+## Deferred from: review of Story 72.1 Mark a contact or company as sensitive (2026-11-17)
+
+- source_spec: `_bmad-output/implementation-artifacts/spec-72-1-mark-a-contact-or-company-as-sensitive.md`
+  summary: The Settings audit log shows the raw `entity_sensitivity` integration slug and the English-only stored description for sensitivity `consent_change` rows, and names no record.
+  evidence: `AuditLogRow` prints `entry.integration` raw for every integration (pre-existing, e.g. `mcp`), and every `AuditLogService.logEvent` caller stores an English description. A localized label per integration value (and an optional link from the metadata `entity_id` to the record) would fix it for all writers.
+  status: open

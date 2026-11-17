@@ -30,7 +30,7 @@ export function useEntitySensitivity(
   entityId: string | undefined,
   entityKind: SensitivityEntityKind
 ): UseEntitySensitivityResult {
-  const [sensitive, setSensitiveState] = useState<boolean | null>(null);
+  const [sensitive, setSensitive] = useState<boolean | null>(null);
   const [isLoading, setIsLoading] = useState(Boolean(entityId));
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -43,7 +43,7 @@ export function useEntitySensitivity(
     const result = await sensitivityClient.get({ entityId });
     if (ticket !== seq.current) return;
     if (result.success && result.data) {
-      setSensitiveState(result.data.sensitive);
+      setSensitive(result.data.sensitive);
       setError(null);
     } else {
       setError(result.error ?? 'unknown error');
@@ -52,7 +52,7 @@ export function useEntitySensitivity(
   }, [entityId]);
 
   useEffect(() => {
-    setSensitiveState(null);
+    setSensitive(null);
     setIsLoading(Boolean(entityId));
     void load();
   }, [entityId, load]);
@@ -66,7 +66,7 @@ export function useEntitySensitivity(
     });
   }, [entityId, entityKind, load]);
 
-  const setSensitive = useCallback(
+  const saveSensitive = useCallback(
     async (next: boolean) => {
       if (!entityId) return false;
       setIsSaving(true);
@@ -81,7 +81,7 @@ export function useEntitySensitivity(
         }
         // Invalidate any in-flight read so it cannot revert the saved value.
         seq.current += 1;
-        setSensitiveState(result.data.sensitive);
+        setSensitive(result.data.sensitive);
         setError(null);
         return true;
       } finally {
@@ -91,5 +91,5 @@ export function useEntitySensitivity(
     [entityId]
   );
 
-  return { sensitive, isLoading, isSaving, error, setSensitive };
+  return { sensitive, isLoading, isSaving, error, setSensitive: saveSensitive };
 }

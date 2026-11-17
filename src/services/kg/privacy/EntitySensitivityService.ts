@@ -84,33 +84,31 @@ function errorMessage(error: unknown): string {
 export class EntitySensitivityService {
   constructor(private readonly deps: EntitySensitivityServiceDeps) {}
 
-  async getSensitivity(
-    entityId: string
-  ): Promise<ServiceResult<EntitySensitivity>> {
+  getSensitivity(entityId: string): Promise<ServiceResult<EntitySensitivity>> {
     try {
-      return {
+      return Promise.resolve({
         success: true,
         data: {
           entity_id: entityId,
           sensitive: this.deps.repository.isSensitive(entityId),
         },
-      };
+      });
     } catch (error) {
-      return failure(errorMessage(error), 'DATABASE_ERROR');
+      return Promise.resolve(failure(errorMessage(error), 'DATABASE_ERROR'));
     }
   }
 
   /** The Sensitive subset of `entityIds` (batch read behind the list locks). */
-  async getSensitiveIds(
+  getSensitiveIds(
     entityIds: readonly string[]
   ): Promise<ServiceResult<string[]>> {
     try {
-      return {
+      return Promise.resolve({
         success: true,
         data: this.deps.repository.getSensitiveIds(entityIds),
-      };
+      });
     } catch (error) {
-      return failure(errorMessage(error), 'DATABASE_ERROR');
+      return Promise.resolve(failure(errorMessage(error), 'DATABASE_ERROR'));
     }
   }
 

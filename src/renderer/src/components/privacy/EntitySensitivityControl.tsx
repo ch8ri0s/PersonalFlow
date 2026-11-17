@@ -64,6 +64,8 @@ export const EntitySensitivityControl: React.FC<
   } else if (isLoading) {
     stateText = 'aiPrivacy.loading';
   }
+  let dataState = isOn ? 'on' : 'off';
+  if (isUnknown) dataState = 'unknown';
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
@@ -74,16 +76,15 @@ export const EntitySensitivityControl: React.FC<
         className={cn(TRIGGER_CLASS, isOn && 'bg-accent')}
         aria-label={t(triggerLabel)}
         aria-expanded={open}
-        data-state={isUnknown ? 'unknown' : isOn ? 'on' : 'off'}
+        data-state={dataState}
         data-testid={testId ?? 'entity-sensitivity-trigger'}
       >
         <Icon className="h-4 w-4" aria-hidden="true" />
       </PopoverTrigger>
       <PopoverContent align="end" className="w-80 p-4">
-        <div
-          role="group"
+        <fieldset
           aria-labelledby={`${switchId}-label`}
-          className="space-y-2"
+          className="min-w-0 space-y-2"
         >
           <div className="flex items-center justify-between gap-3">
             <label
@@ -108,7 +109,7 @@ export const EntitySensitivityControl: React.FC<
           <p className="text-xs text-muted-foreground" aria-live="polite">
             {t(stateText)}
           </p>
-        </div>
+        </fieldset>
       </PopoverContent>
     </Popover>
   );

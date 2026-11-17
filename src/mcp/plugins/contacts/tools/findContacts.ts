@@ -22,7 +22,7 @@ export function createFindContactsHandler(
     try {
       const { query, tag, company, limit = 20 } = args;
 
-      const searchResult = await (services.searchService as any).search({
+      const searchResult = await services.searchService.search({
         query,
         entity_types: ['Contact'],
         limit,
@@ -41,9 +41,8 @@ export function createFindContactsHandler(
       // Client-side filter by company name if provided
       if (company) {
         const lowerCompany = company.toLowerCase();
-        contacts = contacts.filter(
-          (c: any) =>
-            c.company && c.company.toLowerCase().includes(lowerCompany)
+        contacts = contacts.filter((c: any) =>
+          c.company?.toLowerCase().includes(lowerCompany)
         );
       }
 

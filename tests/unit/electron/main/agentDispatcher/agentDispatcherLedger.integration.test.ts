@@ -1,0 +1,198 @@
+// SPDX-License-Identifier: EUPL-1.2
+/**
+ * The dispatcher behind a real ledger (Story 70.2): a proxy-shaped client on
+ * a real Unix socket runs `hello`, then `catalog` and read `call`s against a
+ * seeded SQLite database through real services. A read returns exactly what
+ * the in-process handler returns on the same services (FR-1 read).
+ *
+ * The services come from the real composition root (`headlessInit`, the
+ * same pack type the Electron builder produces); nothing here is mocked
+ * below the dispatcher except the audit sink, which records.
+ */
+import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
+
+vi.unmock('better-sqlite3');
+vi.unmock('fs');
+vi.unmock('node:fs');
+
+vi.mock('../../../../../src/utils/logger', () => ({
+  logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
+}));
+
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { CoreServiceRegistry } from '../../../../../src/core/composition/CoreServiceRegistry';
+import { headlessInit } from '../../../../../src/mcp/headlessInit';
+import type { ServiceContainer } from '../../../../../src/mcp/types';
+import { AgentLedgerServer } from '../../../../../src/electron/main/agentLedger/agentLedgerServer';
+import { resolveLedgerEndpoint } from '../../../../../src/electron/main/agentLedger/endpointPath';
+import { createAgentDispatcher } from '../../../../../src/electron/main/agentDispatcher/agentDispatcher';
+import { createFindContactsHandler } from '../../../../../src/mcp/plugins/contacts/tools/findContacts';
+import { createCrmSummaryHandler } from '../../../../../src/mcp/plugins/maintenance/tools/crmSummary';
+import { readAgentErrorCode } from '../../../../../src/shared/agentSurface/agentSurfaceTypes';
+import { LedgerTestClient, readKey } from '../agentLedger/ledgerTestClient';
+import { recordingAuditSink } from './dispatcherTestKit';
+
+const ENV_KEYS = [
+  'PERSONALFLOW_MCP',
+  'DATABASE_ENCRYPTION',
+  'PERSONALFLOW_NOTES_DIR',
+] as const;
+
+async function seed(dbPath: string): Promise<void> {
+  const registry = new CoreServiceRegistry();
+  const shared = await registry.bootstrap({ dbPath });
+  const entities = shared.kgCore.entityService;
+  for (const [first, last] of [
+    ['Ada', 'Lovelace'],
+    ['Grace', 'Hopper'],
+    ['Alan', 'Turing'],
+  ]) {
+    const result = await entities.createEntity({
+      type: 'Contact',
+      name: `${first} ${last}`,
+      data: { first_name: first, last_name: last },
+    } as never);
+    expect(result.success, result.error).toBe(true);
+  }
+  const enabled = await shared.userSettings.settingsService.setSetting({
+    key: 'mcp_enabled',
+    value: true,
+  });
+  expect(enabled.success, enabled.error).toBe(true);
+  await registry.shutdown();
+}
+
+describe('agent dispatcher over the ledger socket (seeded DB)', () => {
+  let tmpDir: string;
+  let services: ServiceContainer;
+  let server: AgentLedgerServer;
+  let client: LedgerTestClient;
+  let audit: ReturnType<typeof recordingAuditSink>;
+  const savedEnv: Partial<Record<(typeof ENV_KEYS)[number], string>> = {};
+
+  beforeAll(async () => {
+    for (const key of ENV_KEYS) savedEnv[key] = process.env[key];
+    tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'pf-dispatch-'));
+    const dbPath = path.join(tmpDir, 'database.db');
+    process.env.DATABASE_ENCRYPTION = 'false';
+    process.env.PERSONALFLOW_NOTES_DIR = path.join(tmpDir, 'notes');
+    delete process.env.PERSONALFLOW_MCP;
+    await seed(dbPath);
+
+    process.env.PERSONALFLOW_MCP = '1';
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    services = await headlessInit(dbPath);
+
+    audit = recordingAuditSink();
+    const dispatcher = createAgentDispatcher({
+      services: { ...services, auditLogService: audit.sink },
+      getSettingsService: () => services.settingsService,
+    });
+    const endpoint = resolveLedgerEndpoint({
+      userDataPath: path.join(tmpDir, 'ud'),
+    });
+    server = new AgentLedgerServer({
+      endpoint,
+      audit: () => audit.sink,
+      callHandler: () => dispatcher,
+    });
+    await server.start();
+    client = await LedgerTestClient.connect(endpoint.socketPath);
+    await client.hello(readKey(endpoint.descriptorPath));
+  }, 60_000);
+
+  afterAll(async () => {
+    client?.close();
+    await server?.stop();
+    await services?.db.close();
+    vi.restoreAllMocks();
+    for (const key of ENV_KEYS) {
+      // eslint-disable-next-line security/detect-object-injection
+      const value = savedEnv[key];
+      // eslint-disable-next-line security/detect-object-injection
+      if (value === undefined) delete process.env[key];
+      // eslint-disable-next-line security/detect-object-injection
+      else process.env[key] = value;
+    }
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  });
+
+  it('lists the served read tools in catalog', async () => {
+    const frame = await client.request('catalog');
+    const names = (frame.result?.tools as { name: string }[]).map(
+      (t) => t.name
+    );
+    expect(names).toContain('find-contacts');
+    expect(names).toContain('crm-summary');
+    expect(names).not.toContain('add-contact');
+  });
+
+  it('a read call returns live data, the same as the in-process handler', async () => {
+    const frame = await client.request('call', {
+      name: 'find-contacts',
+      arguments: { query: 'Ada' },
+    });
+    const inProcess = await createFindContactsHandler(services)({
+      query: 'Ada',
+    });
+    expect(frame.result).toEqual(inProcess);
+    const body = JSON.parse(
+      (frame.result?.content as { text: string }[])[0].text
+    );
+    expect(
+      body.contacts.map((c: { first_name: string }) => c.first_name)
+    ).toContain('Ada');
+
+    const entry = audit.records.at(-1)!;
+    expect(entry.meta).toMatchObject({
+      tool: 'find-contacts',
+      outcome: 'succeeded',
+      host_id: 'claude-code',
+      profile: 'full',
+    });
+    expect(entry.raw).not.toContain('Ada');
+  });
+
+  it('crm-summary runs its counts through the service, not raw SQL in the tool', async () => {
+    const frame = await client.request('call', { name: 'crm-summary' });
+    const inProcess = await createCrmSummaryHandler(services)({});
+    expect(frame.result).toEqual(inProcess);
+    const body = JSON.parse(
+      (frame.result?.content as { text: string }[])[0].text
+    );
+    expect(body.total_contacts).toBe(3);
+    expect(body.orphan_contacts).toBe(3);
+  });
+
+  it('refuses a write-class tool and keeps the connection open', async () => {
+    const frame = await client.request('call', {
+      name: 'add-contact',
+      arguments: { first_name: 'Mallory' },
+    });
+    expect(readAgentErrorCode(frame.result)).toBe('NOT_AVAILABLE_TO_HOSTS');
+    const again = await client.request('call', { name: 'crm-summary' });
+    expect(again.result?.isError).toBeUndefined();
+  });
+
+  it('turning mcp_enabled off refuses the next call on the open session', async () => {
+    await services.settingsService.setSetting({
+      key: 'mcp_enabled',
+      value: false,
+    });
+    try {
+      const frame = await client.request('call', {
+        name: 'find-contacts',
+        arguments: { query: 'Ada' },
+      });
+      expect(readAgentErrorCode(frame.result)).toBe('MCP_DISABLED');
+      expect(client.closed).toBe(false);
+    } finally {
+      await services.settingsService.setSetting({
+        key: 'mcp_enabled',
+        value: true,
+      });
+    }
+  });
+});

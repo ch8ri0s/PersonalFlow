@@ -137,6 +137,36 @@ jobs:
             playwright-report/
           retention-days: 7
 
+  # Story 70.2 benchmark: agent reads over the ledger socket on a 10k-contact
+  # database (read <= 2 s; dispatch <= 50 ms p95 over the in-process handler).
+  # macOS, where the app's ledger runs; not a PR gate, and not gating here
+  # either (continue-on-error) — a regression shows as a failed step in the
+  # nightly. Native modules are built for Node (vitest), not Electron, so it
+  # does not share the e2e job's electron-ABI node_modules cache.
+  agent-dispatch-perf:
+    name: Agent Dispatch Benchmark (macOS)
+    runs-on: ${{ fromJSON(vars.PF_MACOS_RUNS_ON || '["self-hosted","pf-macos"]') }}
+    needs: changes
+    if: needs.changes.outputs.fresh == 'true'
+    continue-on-error: true
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - run: npm ci --prefer-offline
+      - name: Build native SQLite modules for Node
+        run: npm rebuild better-sqlite3 better-sqlite3-multiple-ciphers
+      - name: Run the agent dispatch benchmark
+        run: npx --no-install vitest run tests/performance/agentDispatch.perf.test.ts --reporter=verbose
+        env:
+          CI: true
+          NODE_ENV: test
+          # The suite skips itself everywhere else (test:perf, test:ci:full).
+          PF_AGENT_DISPATCH_PERF: '1'
+
   # Mutation testing over the full allowlisted core (stryker.config.json):
   # deduplication similarity/clustering/scoring/merge, IPC key transforms,
   # normalization utils. Measures whether the tests would actually catch

@@ -19,9 +19,7 @@ export function createAddNoteHandler(
       const { contact_id, content, heading } = args;
 
       // Verify contact exists and get name
-      const entityResult = await (services.entityService as any).getEntity(
-        contact_id
-      );
+      const entityResult = await services.entityService.getEntity(contact_id);
       if (!entityResult.success || !entityResult.data) {
         return errorResponse(`Contact not found: ${contact_id}`);
       }
@@ -34,7 +32,7 @@ export function createAddNoteHandler(
       // 1. Creating Note entity
       // 2. Creating has_note relation
       // 3. Writing .md file via NoteFileService
-      const result = await (services.contactWorkflowService as any).addNote({
+      const result = await services.contactWorkflowService.addNote({
         contactId: contact_id,
         content,
         title: noteTitle,

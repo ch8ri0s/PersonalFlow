@@ -2758,3 +2758,20 @@ status: open
   summary: The global bound of 32 pending agent calls (`RATE_LIMITED` / `queue_full`, audited at most once per host per 10 s) belongs to Story 70.4, not 70.2.
   evidence: The 70.1 deferral above says "Story 70.2's dispatcher must enforce the 32-call bound", but Epic 70 assigns queueing and yielding to Story 70.4 ("Agent bursts never freeze the app"); 70.2's spec excludes it. Per-connection calls already run one at a time (`ledgerConnection.ts` queue).
   status: open
+
+## Deferred from: review of Story 70.2 Agent commands run on the app's own services (2026-11-17)
+
+- source_spec: `_bmad-output/implementation-artifacts/spec-70-2-agent-commands-run-on-the-app-s-own-services.md`
+  summary: Agent tools return their own caught error text (`errorResponse(error.message)`, e.g. `crm-summary`'s `Error: no such table: …`) to the host, so SQL or path details can reach an agent over the ledger.
+  evidence: Pre-existing in every tool under `src/mcp/plugins/**/tools` and on the headless path. The 70.2 dispatcher hides only thrown messages. Scrub or genericize returned `isError` text in the Story 72.4 response filter, or in the tools.
+  status: open
+
+- source_spec: `_bmad-output/implementation-artifacts/spec-70-2-agent-commands-run-on-the-app-s-own-services.md`
+  summary: Nothing tests that `src/main/index.ts` calls `installAgentDispatcher()` at services-ready, or that `buildAgentSurfaceServices` works on a real `ElectronServices` tree.
+  evidence: No harness loads `registerServiceHandlers`. The integration test and the benchmark build the dispatcher by hand over `headlessInit` services, and the builder test uses fakes. Removing the install line keeps CI green. Cover it in Story 70.5's end-to-end test, together with the 70.1 `startAgentLedger` wiring deferral.
+  status: open
+
+- source_spec: `_bmad-output/implementation-artifacts/spec-70-2-agent-commands-run-on-the-app-s-own-services.md`
+  summary: `CrmSummaryRepository` excludes soft-deleted contacts (`deleted_at IS NULL`) only from the orphan count; the missing-info and top-tags counts still include them.
+  evidence: The SQL moved verbatim from `crmSummary.ts` in Story 70.2. The orphan predicate must stay equal to `GapRollupRepository` (`gapRollupParity.test.ts`); decide whether the other two predicates should drop deleted contacts as well.
+  status: open

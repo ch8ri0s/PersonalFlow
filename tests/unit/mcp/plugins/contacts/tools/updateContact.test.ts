@@ -17,15 +17,6 @@ const normalizeEntityTags = vi.hoisted(() =>
   })
 );
 
-vi.mock(
-  '../../../../../../src/services/kg/workflows/TagNormalizationService',
-  () => ({
-    TagNormalizationService: class {
-      normalizeEntityTags = normalizeEntityTags;
-    },
-  })
-);
-
 import { catalogRegistrar } from '../mcpToolTestHelpers';
 import type {
   ServiceContainer,
@@ -75,7 +66,7 @@ describe('update-contact tool', () => {
         findOrCreateCompany: vi.fn(),
         createWorksAtRelation: vi.fn(),
       } as any,
-      db: {},
+      tagNormalizationService: { normalizeEntityTags } as any,
     };
 
     registerUpdateContact(

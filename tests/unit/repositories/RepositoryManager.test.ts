@@ -251,6 +251,9 @@ describe('RepositoryManager', () => {
       expect(manager.getGapRollupRepository()).toBe(
         manager.getGapRollupRepository()
       );
+      expect(manager.getCrmSummaryRepository()).toBe(
+        manager.getCrmSummaryRepository()
+      );
       expect(manager.getRelationshipScoreRepository()).toBe(
         manager.getRelationshipScoreRepository()
       );

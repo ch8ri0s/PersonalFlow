@@ -2,7 +2,7 @@
 title: "Story 70.2 — Agent commands run on the app's own services"
 type: 'feature'
 created: '2026-11-17'
-status: 'in-progress'
+status: 'in-review'
 baseline_commit: 'da9b5f12c71d7a2b85304a23ad34b6c2860d2791'
 route: 'dispatch'
 review_loop_iteration: 0
@@ -106,14 +106,14 @@ context:
 
 **Execution:**
 
-- [ ] `src/repositories/CrmSummaryRepository.ts`, `src/services/kg/intelligence/CrmSummaryService.ts` -- move the four `crm-summary` queries behind `getCrmSummaryCounts(): ServiceResult<…>`, with the same SQL and results. The repo-coverage gate needs a repository test.
-- [ ] `src/mcp/catalog/{types,handlerTypes,registerCatalog}.ts`, `src/mcp/plugins/maintenance/tools/crmSummary.ts`, `src/mcp/plugins/contacts/tools/updateContact.ts`, `src/mcp/headlessInit.ts`, `src/mcp/types.ts` -- add the pack members, drop `db` from tool-facing types, rewire both tools, export `runInterimClassGate`. Headless builds the new members.
-- [ ] `src/mcp/audit.ts` -- export `recordAgentCall`, which carries the optional `host_id`, `session_id`, `profile` and `at`. Headless audit entries keep their current fields.
-- [ ] `src/core/composition/agentSurface/buildAgentSurfaceServices.ts` -- `ElectronServices` → `AgentHandlerServices`, with no `as any`.
-- [ ] `src/electron/main/agentDispatcher/{dispatcherSeams,agentDispatcher,ledgerCatalog,installAgentDispatcher}.ts` -- the seams with their interim defaults, the pipeline, the served catalog and JSON Schema, and the installer. Wire it in `src/main/index.ts`.
-- [ ] `tests/unit/electron/main/agentDispatcher/*.test.ts` -- every I/O matrix row, the pipeline order (spies), a catalog JSON Schema parity test against headless `tools/list`, and a real-UDS integration test: `hello`, then `catalog` and a read `call` against a seeded DB.
-- [ ] `tests/unit/architecture/agent-surface-boundary.test.ts` -- `src/mcp/**` and `src/electron/main/agentDispatcher/**` import nothing from `repositories`, `database` or `main/db`, apart from the shrink-only allowlist. The builder, dispatcher and tool files contain no `as any`. `AgentSurfaceServices` keys contain no db, repository, intelligence, integration or csv member. Shrink `catalogBindings` to 2 pairs.
-- [ ] `tests/performance/agentDispatch.perf.test.ts`, `.github/workflows/nightly-tests.yml` -- the 10k-contact benchmark over the ledger socket (read ≤ 2 s; dispatch ≤ 50 ms p95 over the in-process handler). Add one new non-gating nightly job on the existing macOS runner label (`vars.PF_MACOS_RUNS_ON`, default `["self-hosted","pf-macos"]`), with native modules built, running only this file. Leave every other job unchanged.
+- [x] `src/repositories/CrmSummaryRepository.ts`, `src/services/kg/intelligence/CrmSummaryService.ts` -- move the four `crm-summary` queries behind `getCrmSummaryCounts(): ServiceResult<…>`, with the same SQL and results. The repo-coverage gate needs a repository test.
+- [x] `src/mcp/catalog/{types,handlerTypes,registerCatalog}.ts`, `src/mcp/plugins/maintenance/tools/crmSummary.ts`, `src/mcp/plugins/contacts/tools/updateContact.ts`, `src/mcp/headlessInit.ts`, `src/mcp/types.ts` -- add the pack members, drop `db` from tool-facing types, rewire both tools, export `runInterimClassGate`. Headless builds the new members.
+- [x] `src/mcp/audit.ts` -- export `recordAgentCall`, which carries the optional `host_id`, `session_id`, `profile` and `at`. Headless audit entries keep their current fields.
+- [x] `src/core/composition/agentSurface/buildAgentSurfaceServices.ts` -- `ElectronServices` → `AgentHandlerServices`, with no `as any`.
+- [x] `src/electron/main/agentDispatcher/{dispatcherSeams,agentDispatcher,ledgerCatalog,installAgentDispatcher}.ts` -- the seams with their interim defaults, the pipeline, the served catalog and JSON Schema, and the installer. Wire it in `src/main/index.ts`.
+- [x] `tests/unit/electron/main/agentDispatcher/*.test.ts` -- every I/O matrix row, the pipeline order (spies), a catalog JSON Schema parity test against headless `tools/list`, and a real-UDS integration test: `hello`, then `catalog` and a read `call` against a seeded DB.
+- [x] `tests/unit/architecture/agent-surface-boundary.test.ts` -- `src/mcp/**` and `src/electron/main/agentDispatcher/**` import nothing from `repositories`, `database` or `main/db`, apart from the shrink-only allowlist. The builder, dispatcher and tool files contain no `as any`. `AgentSurfaceServices` keys contain no db, repository, intelligence, integration or csv member. Shrink `catalogBindings` to 2 pairs.
+- [x] `tests/performance/agentDispatch.perf.test.ts`, `.github/workflows/nightly-tests.yml` -- the 10k-contact benchmark over the ledger socket (read ≤ 2 s; dispatch ≤ 50 ms p95 over the in-process handler). Add one new non-gating nightly job on the existing macOS runner label (`vars.PF_MACOS_RUNS_ON`, default `["self-hosted","pf-macos"]`), with native modules built, running only this file. Leave every other job unchanged.
 
 **Acceptance Criteria:**
 
@@ -149,12 +149,56 @@ interface AgentCallAuditor {
 - `SKIP_REBUILD=true npx vitest run tests/unit/electron/main tests/unit/mcp tests/unit/architecture` -- expected: green
 - `npm run test:mcp && npx vitest run tests/integration/mcp` -- expected: green
 - `npm run typecheck && npm run lint && npm run check:circular && npm run check:repo-coverage` -- expected: clean
+- `npm run build:electron` (or the repo's main-bundle build) -- expected: builds, which proves main can bundle the catalog handlers
+
+**Environment:** this worktree's `node_modules` is an overlay. It symlinks the main checkout's packages and holds node-ABI copies of the two SQLite packages. Run tests with `npx vitest run …` directly. Never use the `npm run test:unit` / `test:integration` / `test:e2e` wrappers or `native-cache-manager`: they switch the shared native ABI under the user's running app. Do not commit, push, or edit `sprint-status.yaml`.
 
 ## Implementation Notes
 
 - 2026-11-17, planning: `epic-70-context.md` (compiled 2026-10-28) is older than `architecture.md`, which changed on 2026-11-13. Step-01 A.2 therefore marks it invalid. It was kept anyway, with the orchestrator's agreement. The only architecture change since compile is two version rows (Node ≥22.14, better-sqlite3-multiple-ciphers ^13). The other planning edits that day were status flips in epics 11, 40 and 80 and in the epics index. None of them changes Epic 70 content.
 - 2026-11-17, planning: deferrals moved to other stories are recorded in `deferred-work.md`: benchmark through the proxy and `start-personalflow` → 70.5; pack additions → 77.6, 78.1 and the Agent Sensor story; global 32-call bound → 70.4.
 
+- 2026-11-17, build (implementation subagent `impl-70-2`):
+  - **Builder:** `buildAgentSurfaceServices` is async (it awaits `InsightsService.initialize()`). `installAgentDispatcher` reads `getElectronServices` by default, which keeps `src/main/index.ts` under its 500-line limit. It installs at services-ready whatever `mcp_enabled` says; the per-call gate decides.
+  - **Catalog:** the `inputSchema` comes from the SDK's own `toJsonSchemaCompat` with the options headless `tools/list` uses. The parity test confirms it matches.
+  - **Audit:** `catalog` requests are not audited; every `call` outcome is. A malformed envelope is audited through the new `recordInvalidAgentCall`.
+  - **Casts:** the "no `as any` in tool files" check removed about 20 casts from every tool file. The change is type-only. The remaining narrow casts are `as EntityType` in `queryEntities`/`searchGraph` and one `as unknown as` in `defaultAgentHandlerFactory` (arguments are always parsed first).
+  - **Interim reaches:** `InterimRepositoryReach` lives in `src/mcp/types.ts`, the file that already imports the repository types (exit 70.8).
+  - **Main bundle:** `npm run build:electron` builds, and `dist-electron/main/index.js` contains the dispatcher and the catalog handlers.
+  - **Guard tests:** each of the five fail-closed guards was removed in turn, and tests failed every time. Only the repository test was written red-first; the dispatcher tests were written right after the code.
+  - **Real-socket test:** `agentDispatcherLedger.integration.test.ts` lives in the `node` unit project and runs `vi.unmock` on SQLite. Keep it out of Stryker's `--ignore-scripts` include set.
+  - **Nightly job:** the new `agent-dispatch-perf` job has not run in CI yet.
+
+- 2026-11-17, review pass 1 patches:
+  - The benchmark is gated on `PF_AGENT_DISPATCH_PERF`, so only the new nightly job runs it.
+  - Overhead is the p95 of paired per-call differences.
+  - A throw from the limiter or the gate fails closed: it returns the generic result and is audited as `failed`.
+- 2026-11-17, final verification:
+  - **Gates:** typecheck, lint, check:repo-coverage, check:components, check:circular, check:graph-change-ratchet and check:sprint-status are clean. test:mcp passes (327), as do `tests/integration/mcp` (36) and `build:electron`. The benchmark with `PF_AGENT_DISPATCH_PERF=1` passes.
+  - **Full unit suite (`test:ci:unit`):** 20308 passed and 2 failed, with no unhandled errors.
+  - **The 2 failures:** `sqlite-prebuild-packaging.test.ts` and `verify-native-modules.test.ts` read the installed SQLite driver. The shared `node_modules` holds `better-sqlite3-multiple-ciphers` 12.11.1, while the lockfile pins 13.0.3, so the v13 `prebuilds/` and `lib/win32-x64.js` they assert on are absent. This is environmental and unrelated to this change; CI installs from the lockfile.
+
 ## Spec Change Log
 
 ## Review Triage Log
+
+Pass 1 (2026-11-17): Blind Hunter (BH), Edge Case Hunter (EC), Verification Gap (VG). Duplicate findings are merged by root cause.
+
+| #   | Finding                                                                                                                          | Verdict | Evidence                                                                                                                                                                                                                        | Route  |
+| --- | -------------------------------------------------------------------------------------------------------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ |
+| 1   | The benchmark also runs in the Linux `performance` job and in the gating `full-tests` job (BH, EC, VG)                           | high    | `vitest.config.ts:14,211` include `tests/performance/**/*.perf.test.*`. `test:perf` runs after `npm ci --ignore-scripts` (no native SQLite), and `test:ci:full` runs everything. The spec asks for one non-gating job           | patch  |
+| 2   | A throw from the limiter or the gate (including `loadToolGate`) is never audited and gives `INTERNAL_ERROR` (BH, EC×2)           | medium  | `agentDispatcher.ts` awaits `limiter.check` / `gate.check` outside a try. Today's defaults barely throw, but the 71.3 and 71.8 seams will. This contradicts "every outcome is audited"                                          | patch  |
+| 3   | Benchmark overhead is p95 minus p95, not a paired p95; the "cold read" label is wrong (BH)                                       | low     | Fix is a direct correction in test code                                                                                                                                                                                         | patch  |
+| 4   | A tool's own `isError` text (e.g. `crm-summary`'s `Error: ${counts.error}`, the SQLite message) reaches the host (BH, VG)        | medium  | Pre-existing: every tool returns `errorResponse(error.message)`, and headless did the same before. The dispatcher hides throws as the spec requires. Scrubbing returned text belongs to the 72.4 response filter                | defer  |
+| 5   | Nothing tests the `installAgentDispatcher()` call in `src/main/index.ts` or the real `ElectronServices` pack end to end (VG, BH) | medium  | No harness loads `registerServiceHandlers`; the 70.1 `startAgentLedger` wiring beside it is untested the same way (existing deferral). The builder is type-checked against `ElectronServices`. Owner: the 70.5 end-to-end story | defer  |
+| 6   | `CrmSummaryRepository` filters `deleted_at` only in the orphan count (BH)                                                        | low     | Pre-existing SQL, moved verbatim as the spec requires                                                                                                                                                                           | defer  |
+| 7   | Audit records `succeeded` when a revoke landing mid-call swaps the result for `CONSENT_REVOKED` (BH, EC)                         | low     | A rare race: the tool did run. The fix needs plumbing from the ledger into the auditor. 71.2 owns the audit record                                                                                                              | reject |
+| 8   | `crm-summary` runs synchronous whole-table queries on the main thread (BH)                                                       | low     | The frozen intent gives yielding and heavy-tool chunking to 70.4                                                                                                                                                                | reject |
+| 9   | A second `InsightsService` is built at every startup, even with `mcp_enabled` off (BH)                                           | low     | One object plus `initialize()`. Making it lazy adds branches for negligible cost                                                                                                                                                | reject |
+| 10  | The dispatcher is never uninstalled; after teardown `getElectronServices` warns on every call (BH)                               | low     | The ledger stops on `before-quit` before services are torn down, so no call reaches a torn-down tree in normal use                                                                                                              | reject |
+| 11  | `catalog` is neither gated nor audited (BH)                                                                                      | false   | 69.3's rule is that a tool that is off stays listed and is refused when called. With `mcp_enabled` off the ledger unbinds (70.1). The spec audits calls                                                                         | reject |
+| 12  | The nightly benchmark can regress unnoticed (BH)                                                                                 | low     | Non-gating was Olivier's decision (Q4). A failed step still shows in the nightly run                                                                                                                                            | reject |
+| 13  | The boundary test checks relative imports only and misses `<any>` (BH)                                                           | low     | `src/mcp` and the dispatcher use relative imports only, and no alias reaches those layers today. Adding alias handling adds complexity for a case nobody writes                                                                 | reject |
+| 14  | The spec's Environment note is session-specific, and the status went `in-review` with an empty log (BH)                          | low     | The fix would edit this build's spec. The workflow sets `in-review` before the review runs                                                                                                                                      | reject |
+| 15  | The strict envelope refuses MCP `_meta` (EC)                                                                                     | false   | The ledger wire is internal and not MCP (AD-21). This story defines the envelope, and no proxy exists yet; 70.5 maps `tools/call` onto it                                                                                       | reject |
+| 16  | A failed install is not retried; the ledger stays "not served yet" (EC)                                                          | low     | The installer runs at services-ready, where services exist by definition. Only a builder throw leaves the default, and that is logged. A retry would add state for an undemonstrated case                                       | reject |

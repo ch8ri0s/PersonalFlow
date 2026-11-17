@@ -27,6 +27,8 @@ import { UnifiedDedupMatcher } from '../services/kg/workflows/deduplication/scor
 import { AggregationRuleService } from '../services/kg/workflows/deduplication/AggregationRuleService';
 import { AggregateRecomputeService } from '../services/kg/workflows/deduplication/AggregateRecomputeService';
 import { InsightsService } from '../services/kg/intelligence/InsightsService';
+import { CrmSummaryService } from '../services/kg/intelligence/CrmSummaryService';
+import { TagNormalizationService } from '../services/kg/workflows/TagNormalizationService';
 
 /**
  * Resolve the database path from multiple sources.
@@ -114,6 +116,17 @@ async function toServiceContainer(mcp: McpServices): Promise<ServiceContainer> {
 
   const insightsService = await buildInsightsService(mcp);
 
+  // Story 70.2: the two tools that ran SQL / built a db-backed service now
+  // receive these members instead of `db`.
+  const crmSummaryService = new CrmSummaryService(
+    mcp.infrastructure.repositoryManager.getCrmSummaryRepository()
+  );
+  const tagNormalizationService = new TagNormalizationService(
+    mcp.infrastructure.db,
+    mcp.kgCore.entityService,
+    mcp.kgCore.relationshipService
+  );
+
   return {
     db: mcp.infrastructure.db,
     repositoryManager: mcp.infrastructure.repositoryManager,
@@ -128,6 +141,8 @@ async function toServiceContainer(mcp: McpServices): Promise<ServiceContainer> {
     contactWorkflowService: mcp.workflows.contactWorkflowService,
     contactRelationService: mcp.workflows.contactRelationService,
     auditLogService,
+    crmSummaryService,
+    tagNormalizationService,
     aiSuggestionRepository,
     insightsService,
   };

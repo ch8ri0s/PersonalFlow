@@ -49,9 +49,7 @@ export function createRecordInteractionHandler(
         );
       }
 
-      const entityResult = await (services.entityService as any).getEntity(
-        contact_id
-      );
+      const entityResult = await services.entityService.getEntity(contact_id);
       const entity = entityResult?.success ? entityResult.data : null;
       if (entity?.type !== 'Contact') {
         return errorResponse(`Contact not found: ${contact_id}`);

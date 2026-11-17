@@ -23,6 +23,7 @@ import { ContactInteractionRepository } from './ContactInteractionRepository';
 import { RelationshipScoreRepository } from './RelationshipScoreRepository';
 import { RecordTimelineRepository } from './RecordTimelineRepository';
 import { GapRollupRepository } from './GapRollupRepository';
+import { CrmSummaryRepository } from './CrmSummaryRepository';
 import { GapDispositionRepository } from './GapDispositionRepository';
 import { JobChangeHintSuppressionRepository } from './JobChangeHintSuppressionRepository';
 import { DuplicateGroupRepository } from './DuplicateGroupRepository';
@@ -243,6 +244,14 @@ export class RepositoryManager {
     return this.lazyHandlerRepo(
       'gapRollup',
       () => new GapRollupRepository(this.db)
+    );
+  }
+
+  /** `crm-summary` metric reads (Story 70.2). */
+  getCrmSummaryRepository(): CrmSummaryRepository {
+    return this.lazyHandlerRepo(
+      'crmSummary',
+      () => new CrmSummaryRepository(this.db)
     );
   }
 

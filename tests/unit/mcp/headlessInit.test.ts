@@ -20,7 +20,10 @@ const mockShutdownRegistry = vi.hoisted(() =>
 const fakeMcpServices = vi.hoisted(() => ({
   infrastructure: {
     db: { fake: 'db', isReadOnly: vi.fn(() => false) },
-    repositoryManager: { fake: 'repoManager' },
+    repositoryManager: {
+      fake: 'repoManager',
+      getCrmSummaryRepository: vi.fn(() => ({ fake: 'crmSummaryRepo' })),
+    },
     transactionManager: { fake: 'txManager' },
     validationService: {},
     htmlParserService: {},
@@ -185,6 +188,20 @@ describe('MCP headlessInit', () => {
       expect(container).toHaveProperty('entityMergeService');
       expect(container).toHaveProperty('contactWorkflowService');
       expect(container).toHaveProperty('contactRelationService');
+    });
+
+    it('builds the two Story 70.2 members the tools use instead of db', async () => {
+      const container = await headlessInit('/tmp/test.db');
+
+      expect(
+        fakeMcpServices.infrastructure.repositoryManager.getCrmSummaryRepository
+      ).toHaveBeenCalled();
+      expect(typeof container.crmSummaryService.getCrmSummaryCounts).toBe(
+        'function'
+      );
+      expect(typeof container.tagNormalizationService.normalizeEntityTags).toBe(
+        'function'
+      );
     });
 
     it('bootstraps CoreServiceRegistry with dbPath and busyTimeout', async () => {

@@ -24,6 +24,8 @@ import {
 } from '../../helpers/facade-factory';
 import { InsightsService } from '../../../src/services/kg/intelligence/InsightsService';
 import { createCrmSummaryHandler } from '../../../src/mcp/plugins/maintenance/tools/crmSummary';
+import { CrmSummaryService } from '../../../src/services/kg/intelligence/CrmSummaryService';
+import { CrmSummaryRepository } from '../../../src/repositories/CrmSummaryRepository';
 import type { ServiceContainer } from '../../../src/mcp/types';
 import type { GapType } from '../../../src/services/kg/IntelligenceService.types';
 import { MS_PER_DAY } from '../../../src/services/kg/integrations/recencyConstants';
@@ -147,7 +149,9 @@ async function rollupTotals(): Promise<Record<GapType, number>> {
 
 async function crmSummaryOrphans(): Promise<number> {
   const handler = createCrmSummaryHandler({
-    db: dbWrapper,
+    crmSummaryService: new CrmSummaryService(
+      new CrmSummaryRepository(dbWrapper)
+    ),
     entityService: entities,
   } as unknown as ServiceContainer);
   const response = await handler({});

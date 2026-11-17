@@ -19,6 +19,8 @@ import type { DuplicateDetectionService } from '../../services/kg/workflows/Dupl
 import type { ContactWorkflowService } from '../../services/kg/workflows/ContactWorkflowService';
 import type { ContactRelationService } from '../../services/kg/workflows/ContactRelationService';
 import type { InsightsService } from '../../services/kg/intelligence/InsightsService';
+import type { CrmSummaryService } from '../../services/kg/intelligence/CrmSummaryService';
+import type { TagNormalizationService } from '../../services/kg/workflows/TagNormalizationService';
 import type { AuditLogSink } from '../auditSink';
 
 /**
@@ -56,8 +58,9 @@ export interface AgentToolAnnotations {
  * no repository, no `IDatabaseAccess`. `entityMergeService` is deliberately
  * absent — no tool reachable from a host merges.
  *
- * The headless `ServiceContainer` must structurally satisfy this interface
- * (asserted in `src/mcp/types.ts`).
+ * Built in Electron main by `buildAgentSurfaceServices` (Story 70.2). The
+ * headless `ServiceContainer` must also structurally satisfy this interface
+ * (asserted in `src/mcp/types.ts`) until 70.8 retires it.
  */
 export interface AgentSurfaceServices {
   entityService: EntityService;
@@ -67,6 +70,10 @@ export interface AgentSurfaceServices {
   duplicateDetectionService: DuplicateDetectionService;
   contactWorkflowService: ContactWorkflowService;
   contactRelationService: ContactRelationService;
+  /** Whole-graph metrics behind `crm-summary` (Story 70.2: no SQL in tools). */
+  crmSummaryService: Pick<CrmSummaryService, 'getCrmSummaryCounts'>;
+  /** `tagged_with` sync behind `update-contact` (Story 70.2). */
+  tagNormalizationService: Pick<TagNormalizationService, 'normalizeEntityTags'>;
   /** Records every agent call, including refused ones. */
   auditLogService: AuditLogSink;
   /** Optional: when the gap engine fails to build, `gap-analysis` says so. */

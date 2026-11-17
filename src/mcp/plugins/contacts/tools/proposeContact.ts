@@ -131,15 +131,13 @@ async function findExistingContact(
   email: string
 ): Promise<Record<string, any> | null> {
   const resolver = new KgContactEmailResolver(
-    services.searchService as any,
-    services.relationshipService as any
+    services.searchService,
+    services.relationshipService
   );
   const contactId = await resolver.resolveContactIdByEmail(email);
   if (!contactId) return null;
 
-  const entityResult = await (services.entityService as any).getEntity(
-    contactId
-  );
+  const entityResult = await services.entityService.getEntity(contactId);
   const entity = entityResult?.success ? entityResult.data : null;
   // A contact we cannot hydrate is still a contact: report the id rather than
   // falling through and proposing someone who is already in the graph.

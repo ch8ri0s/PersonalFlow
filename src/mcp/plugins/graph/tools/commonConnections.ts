@@ -19,9 +19,10 @@ export function createCommonConnectionsHandler(
     try {
       const { entity_id_a, entity_id_b } = args;
 
-      const result = await (
-        services.relationshipService as any
-      ).findCommonConnections(entity_id_a, entity_id_b);
+      const result = await services.relationshipService.findCommonConnections(
+        entity_id_a,
+        entity_id_b
+      );
 
       if (!result.success || !result.data) {
         return textResponse({ connections: [], total: 0 });

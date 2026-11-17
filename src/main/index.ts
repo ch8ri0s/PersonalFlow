@@ -50,6 +50,7 @@ import {
   startAgentLedger,
   stopAgentLedger,
 } from '../electron/main/agentLedger';
+import { installAgentDispatcher } from '../electron/main/agentDispatcher/installAgentDispatcher';
 import { ObservationRepository } from '../repositories/ObservationRepository';
 import {
   registerEarlyOnboardingHandler,
@@ -416,6 +417,7 @@ async function registerServiceHandlers(window: BrowserWindow): Promise<void> {
   }).then((status) => {
     logger.info('Agent ledger status', { ...status });
   });
+  void installAgentDispatcher(); // Story 70.2: serve agent tools
 }
 
 /**

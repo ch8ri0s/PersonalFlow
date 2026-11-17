@@ -2726,3 +2726,35 @@ status: open
   summary: `suggestions.refreshIntervalMs` in `src/config/ai.config.ts` is defined, env-parsed and printed as "Inbox refresh interval" but nothing reads it and the interval no longer exists.
   evidence: `grep -rn refreshIntervalMs src` finds only `ai.config.ts` (lines 142, 240, 472, 509) after Story 80.4 removed the hook option.
   status: open
+
+## Deferred from: planning of Story 70.2 Agent commands run on the app's own services (2026-11-17)
+
+- source_spec: `_bmad-output/implementation-artifacts/spec-70-2-agent-commands-run-on-the-app-s-own-services.md`
+  summary: Benchmark agent reads end to end through the stdio proxy (10k contacts, read ≤ 2 s, proxy overhead) once the proxy exists; Story 70.5 owns it.
+  evidence: Epic 70 Story 70.2 AC asks for the benchmark "through the proxy", but the proxy is Story 70.5. Olivier (2026-11-17, Q4) chose to measure 70.2 over the ledger socket in a nightly macOS job and move the proxy number to 70.5.
+  status: open
+
+- source_spec: `_bmad-output/implementation-artifacts/spec-70-2-agent-commands-run-on-the-app-s-own-services.md`
+  summary: Serve `start-personalflow` on the proxy side (Story 70.5); the ledger catalog cannot list it.
+  evidence: The 70.2 AC says `tools/list` returns "the read tools plus `start-personalflow`", but no catalog entry exists (`grep -rn start-personalflow src tests` is empty) and architecture.md AD-21 makes it a proxy-side launcher that runs only while the app is down.
+  status: open
+
+- source_spec: `_bmad-output/implementation-artifacts/spec-70-2-agent-commands-run-on-the-app-s-own-services.md`
+  summary: Add the suggestion workflow, `ContactSuggestionPipeline` (no longer constructed inside `propose-contact`) and the suggestion blocklist to `AgentSurfaceServices` with Story 77.6, which serves the proposal tools.
+  evidence: AD-22 lists these as pack additions, but no served read tool uses them; Olivier (2026-11-17, Q3) deferred each to the story that binds its tool. `proposeContact.ts:47-48` still loads the pipeline lazily.
+  status: open
+
+- source_spec: `_bmad-output/implementation-artifacts/spec-70-2-agent-commands-run-on-the-app-s-own-services.md`
+  summary: Add contact interactions to `AgentSurfaceServices` with Story 78.1, retiring `record-interaction`'s `repositoryManager` reach.
+  evidence: Olivier (2026-11-17, Q3); the `catalogBindings` allowlist keeps `record-interaction` → `repositoryManager` with exit 78.1.
+  status: open
+
+- source_spec: `_bmad-output/implementation-artifacts/spec-70-2-agent-commands-run-on-the-app-s-own-services.md`
+  summary: Add the Agent Sensor (a `PluginRegistry` plugin per architecture.md AD-23) and `JobChangeHintService` to the agent pack in the stories that first bind a tool to them.
+  evidence: No Agent Sensor code exists in `src`; `JobChangeHintService` is constructed only in `registerHandlerGroups.ts:90` and no catalog tool uses it. Olivier (2026-11-17, Q3).
+  status: open
+
+- source_spec: `_bmad-output/implementation-artifacts/spec-70-2-agent-commands-run-on-the-app-s-own-services.md`
+  summary: The global bound of 32 pending agent calls (`RATE_LIMITED` / `queue_full`, audited at most once per host per 10 s) belongs to Story 70.4, not 70.2.
+  evidence: The 70.1 deferral above says "Story 70.2's dispatcher must enforce the 32-call bound", but Epic 70 assigns queueing and yielding to Story 70.4 ("Agent bursts never freeze the app"); 70.2's spec excludes it. Per-connection calls already run one at a time (`ledgerConnection.ts` queue).
+  status: open

@@ -25,6 +25,7 @@ import { readAgentErrorCode } from '../../../../../src/shared/agentSurface/agent
 import {
   FULL_CONTEXT,
   fakeSettings,
+  memoryKeychain,
   recordingAuditSink,
   stubPack,
 } from './dispatcherTestKit';
@@ -60,12 +61,14 @@ describe('installAgentDispatcher', () => {
     } as unknown as ElectronServices;
     let installed: AgentLedgerCallHandler | null = null;
 
+    const { keychain, store } = memoryKeychain();
     expect(
       await installAgentDispatcher({
         getElectronServices: () => tree,
         install: (handler) => {
           installed = handler;
         },
+        keychain,
       })
     ).toBe(true);
     expect(buildPack).toHaveBeenCalledWith(tree);
@@ -74,12 +77,56 @@ describe('installAgentDispatcher', () => {
     expect(readAgentErrorCode(await installed!.call(FULL_CONTEXT, call))).toBe(
       'MCP_DISABLED'
     );
-    // Services torn down later: the gate fails closed.
-    tree = null;
     expect(readAgentErrorCode(await installed!.call(FULL_CONTEXT, call))).toBe(
       'MCP_DISABLED'
     );
+    // Same host and reason within 10 s: one row, the repeat coalesced.
+    expect(audit.records).toHaveLength(1);
+    expect(audit.records[0].meta).toMatchObject({
+      action: 'agent_call',
+      outcome: 'refused',
+      reason: 'MCP_DISABLED',
+    });
+    // The per-install key was minted in the keychain it was given.
+    expect([...store.keys()]).toEqual([
+      'personalflow-agent-audit:params-hash-key',
+    ]);
+    installed!.flush?.();
+    await vi.waitFor(() => expect(audit.records).toHaveLength(2));
+    expect(audit.records[1].meta.coalesced).toBe(1);
+
+    // Services torn down later: no sink, so the call fails closed before
+    // the gate or the tool, and nothing is written.
+    tree = null;
+    const result = await installed!.call(FULL_CONTEXT, call);
+    expect((result as { isError?: boolean }).isError).toBe(true);
+    expect(readAgentErrorCode(result)).toBeNull();
+    const gateReads = (settings.service.getSetting as ReturnType<typeof vi.fn>)
+      .mock.calls.length;
+    await installed!.call(FULL_CONTEXT, call);
+    expect(settings.service.getSetting).toHaveBeenCalledTimes(gateReads);
     expect(audit.records).toHaveLength(2);
+  });
+
+  it('fails closed when the key cannot be stored', async () => {
+    const settings = fakeSettings({ mcp_enabled: true });
+    const tree = {
+      userSettings: { settingsService: settings.service },
+    } as unknown as ElectronServices;
+    const { keychain, state } = memoryKeychain();
+    state.failSave = true;
+    let installed: AgentLedgerCallHandler | null = null;
+    await installAgentDispatcher({
+      getElectronServices: () => tree,
+      install: (handler) => {
+        installed = handler;
+      },
+      keychain,
+    });
+    const result = await installed!.call(FULL_CONTEXT, { name: 'crm-summary' });
+    expect((result as { isError?: boolean }).isError).toBe(true);
+    expect(readAgentErrorCode(result)).toBeNull();
+    expect(audit.records).toHaveLength(0);
   });
 
   it('leaves the default handler in place when the pack fails to build', async () => {

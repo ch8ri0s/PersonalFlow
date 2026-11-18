@@ -366,4 +366,65 @@ describe('KeychainService safeStorage Tests', () => {
       expect(decryptCallsAfter).toBe(decryptCallsBefore);
     });
   });
+
+  describe('Failed load does not overwrite the store', () => {
+    const storePath = '/tmp/test-personalflow/credentials.enc';
+    const otherAccount = 'other@example.com';
+
+    it('refuses to save when the existing store cannot be decrypted', async () => {
+      await keychain.setPassword(testService, testAccount, testPassword);
+      const storeBefore = mockFs[storePath];
+      vi.mocked(safeStorage.decryptString).mockImplementationOnce(() => {
+        throw new Error('decrypt failed');
+      });
+
+      await expect(
+        keychain.setPassword(testService, otherAccount, 'new-secret')
+      ).rejects.toThrow('Failed to save password to keychain');
+
+      expect(mockFs[storePath]).toBe(storeBefore);
+      // The next load succeeds again: the first credential is still there.
+      expect(await keychain.getPassword(testService, testAccount)).toBe(
+        testPassword
+      );
+      expect(await keychain.getPassword(testService, otherAccount)).toBeNull();
+    });
+
+    it('refuses to save when encryption is unavailable', async () => {
+      await keychain.setPassword(testService, testAccount, testPassword);
+      const storeBefore = mockFs[storePath];
+      vi.mocked(safeStorage.isEncryptionAvailable).mockReturnValueOnce(false);
+
+      await expect(
+        keychain.setPassword(testService, otherAccount, 'new-secret')
+      ).rejects.toThrow('Failed to save password to keychain');
+
+      expect(mockFs[storePath]).toBe(storeBefore);
+    });
+
+    it('does not rewrite the store when a delete cannot load it', async () => {
+      await keychain.setPassword(testService, testAccount, testPassword);
+      const storeBefore = mockFs[storePath];
+      vi.mocked(safeStorage.decryptString).mockImplementationOnce(() => {
+        throw new Error('decrypt failed');
+      });
+
+      expect(await keychain.deletePassword(testService, testAccount)).toBe(
+        false
+      );
+
+      expect(mockFs[storePath]).toBe(storeBefore);
+      expect(await keychain.getPassword(testService, testAccount)).toBe(
+        testPassword
+      );
+    });
+
+    it('still saves when no store file exists yet', async () => {
+      await keychain.setPassword(testService, testAccount, testPassword);
+
+      expect(await keychain.getPassword(testService, testAccount)).toBe(
+        testPassword
+      );
+    });
+  });
 });

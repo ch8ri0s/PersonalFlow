@@ -1,8 +1,9 @@
 ---
 title: "Story 70.2 — Agent commands run on the app's own services"
+final_revision: e1fe264dc8212383135ec3fcd3281040a039330b
 type: 'feature'
 created: '2026-11-17'
-status: 'in-review'
+status: 'done'
 baseline_commit: 'da9b5f12c71d7a2b85304a23ad34b6c2860d2791'
 route: 'dispatch'
 review_loop_iteration: 0

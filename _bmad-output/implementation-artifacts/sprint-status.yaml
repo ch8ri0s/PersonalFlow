@@ -672,7 +672,7 @@ development_status:
   epic-69-retrospective: optional
   epic-70: in-progress # Agents keep working while PersonalFLOW is open (7 stories). Reconciled 2026-10-05 into ../planning-artifacts/epics/program-assistant-front-end.md (stdio proxy, ledger socket, dispatcher, tray); 70-7 lands first, 70-8 after Epic 77; retired 70-3 (pflow over the socket — AD-21). No implementation commits.
   70-1-personalflow-listens-for-agents-on-a-private-local-connection: done
-  70-2-agent-commands-run-on-the-app-s-own-services: review
+  70-2-agent-commands-run-on-the-app-s-own-services: done # merged #1053 (e1fe264dc, ancestor of dev, 2026-11-18)
   70-4-agent-bursts-never-freeze-the-app: backlog
   70-5-claude-desktop-cursor-and-other-mcp-agents-use-the-running-app-too: backlog
   70-6-turning-access-off-quitting-or-updating-is-handled-cleanly: backlog
@@ -688,7 +688,7 @@ development_status:
   71-9-a-host-s-first-call-in-a-session-raises-a-notice: backlog
   epic-71-retrospective: optional
   epic-72: in-progress # Sensitive contacts stay private from agents (4 stories). Reconciled 2026-10-05 into ../planning-artifacts/epics/program-assistant-front-end.md (entity_sensitivity, AgentReadScope, redaction, untrusted-text marking — now in the Cut 1 read train, AD-22); retired 72-2. No implementation commits.
-  72-1-mark-a-contact-or-company-as-sensitive: review
+  72-1-mark-a-contact-or-company-as-sensitive: done # merged #1052 (62974ca01, ancestor of dev, 2026-11-17)
   72-3-hidden-instructions-in-my-data-never-reach-an-agent: backlog
   72-4-choose-what-agents-never-see: backlog
   72-5-sensitive-and-system-entities-are-invisible-to-agents: backlog
@@ -766,7 +766,7 @@ development_status:
   80-1-graph-change-port-with-after-commit-delivery: done # merged #984 (adf97097f, ancestor of dev, 2026-10-19); merged by owner, no recorded code review. 2026-10-18: GraphChangePort + after-commit scope in TransactionManager + coalescing Electron adapter + ratchet (37) + services-no-electron lint; no call site migrated (80.2/80.3)
   80-2-entity-and-relationship-writes-announce-themselves: done # merged #1048 (87e49ca75, ancestor of dev, 2026-11-16; code-reviewed, coalesced-kg:change renderer fix included): entity/relation facades, bulk contact ops, tagging and bulk import emit kg:change through GraphChangePort after commit; handler-level calls removed and ratchet baseline lowered
   80-3-workflow-and-integration-writes-announce-themselves: done # merged #1049 (f4698a330, ancestor of dev, 2026-11-16; code-reviewed), stacked on #1048: merge/undo-merge, suggestions, chat/intelligence, email-tag, LinkedIn tab, integration and calendar sync writes emit through GraphChangePort; handler sendToRenderer(kg:change) calls removed
-  80-4-suggestions-inbox-updates-live: review # 2026-11-16: implemented on feature/80-4-suggestions-inbox-updates-live (bmad-build oneshot, 1 review pass); useSuggestions subscribes to suggestion kg:change, polling removed
+  80-4-suggestions-inbox-updates-live: done # merged #1051 (da9b5f12c, ancestor of dev, 2026-11-17; bmad-build oneshot, 1 review pass): useSuggestions subscribes to suggestion kg:change, polling removed
   epic-80-retrospective: optional
   epic-81: backlog # Skill Pack v1 with an Eval Harness (4 stories); Cut 2; depends on 69-11, 69-12
   81-1-meeting-and-relationship-skills: backlog

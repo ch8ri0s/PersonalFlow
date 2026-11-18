@@ -1,8 +1,9 @@
 ---
 title: 'Story 80.4 — Suggestions Inbox updates live'
+final_revision: da9b5f12c71d7a2b85304a23ad34b6c2860d2791
 type: 'feature'
 created: '2026-11-16'
-status: 'in-review'
+status: 'done'
 route: 'oneshot'
 review_loop_iteration: 0
 context:

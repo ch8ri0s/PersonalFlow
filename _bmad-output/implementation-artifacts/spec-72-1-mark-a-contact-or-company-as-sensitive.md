@@ -1,8 +1,9 @@
 ---
 title: 'Story 72.1: Mark a contact or company as sensitive'
+final_revision: 62974ca0154f04264e9939e37833d9f29a473f88
 type: 'feature'
 created: '2026-11-16'
-status: 'in-review'
+status: 'done'
 baseline_commit: '4957720dcd788529d69ec592345afb05c6417270'
 route: 'dispatch'
 review_loop_iteration: 1

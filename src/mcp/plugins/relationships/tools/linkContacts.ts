@@ -17,7 +17,7 @@ async function loadContact(
   entity_id: string
 ): Promise<{ id: string; name: string } | null> {
   try {
-    const res = await (services.entityService as any).getEntity(entity_id);
+    const res = await services.entityService.getEntity(entity_id);
     if (!res.success || res.data?.type !== 'Contact') return null;
     const p = res.data.properties || {};
     const name = `${p.first_name || ''} ${p.last_name || ''}`.trim();
@@ -70,14 +70,12 @@ export function createLinkContactsHandler(
       // (CreateRelationOptions). Passing from_entity_id / to_entity_id /
       // relation_type left those fields undefined, so every call failed
       // the entity-existence check with "from_entity_id undefined".
-      const result = await (services.relationshipService as any).createRelation(
-        {
-          from: from_id,
-          to: to_id,
-          type,
-          properties: context ? { context } : {},
-        }
-      );
+      const result = await services.relationshipService.createRelation({
+        from: from_id,
+        to: to_id,
+        type,
+        properties: context ? { context } : {},
+      });
 
       if (!result.success || !result.data) {
         return errorResponse(

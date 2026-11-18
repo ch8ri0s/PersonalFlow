@@ -1,0 +1,84 @@
+// SPDX-License-Identifier: EUPL-1.2
+/**
+ * The agent service pack (Story 70.2, AD-22): the one approved composition
+ * site that turns the live `ElectronServices` tree into what the ledger
+ * dispatcher's tools receive.
+ *
+ * Service members only, plus the two interim repository reaches with their
+ * exit stories (`repositoryManager` → 78.1, `aiSuggestionRepository` → 77.6).
+ * Nothing from `intelligence`, `integrations` or `csvImport` as a group, no
+ * `db` and no `IDatabaseAccess` reaches a tool:
+ *
+ * - `duplicateDetectionService` is picked out of `csvImport`, not the group.
+ * - `InsightsService` lives only inside `IntelligenceServiceFacade`, which
+ *   pulls in the AI provider. Built here from `db`, the KG core and the
+ *   graph-change port, as `headlessInit` builds it, so the pack never touches
+ *   `IntelligenceServices`. A failure leaves it undefined; `gap-analysis`
+ *   then reports itself unavailable.
+ * - `CrmSummaryService` and `TagNormalizationService` keep `crm-summary` and
+ *   `update-contact` off the database handle.
+ *
+ * Call sites: `installAgentDispatcher` only (guarded by
+ * `tests/unit/architecture/composition-root-gate.test.ts`).
+ */
+
+import type { ElectronServices } from '../types';
+import type { AgentHandlerServices } from '../../../mcp/catalog/handlerTypes';
+import { InsightsService } from '../../../services/kg/intelligence/InsightsService';
+import { CrmSummaryService } from '../../../services/kg/intelligence/CrmSummaryService';
+import { TagNormalizationService } from '../../../services/kg/workflows/TagNormalizationService';
+import { logger } from '../../../utils/logger';
+
+async function buildInsightsService(
+  services: ElectronServices
+): Promise<InsightsService | undefined> {
+  const { db, graphChangePort } = services.infrastructure;
+  const { entityService, searchService, relationshipService } = services.kgCore;
+  try {
+    const insightsService = new InsightsService(
+      db,
+      entityService,
+      searchService,
+      relationshipService,
+      graphChangePort
+    );
+    await insightsService.initialize();
+    return insightsService;
+  } catch (error) {
+    logger.warn('Agent surface: gap analysis unavailable', {
+      error: error instanceof Error ? error.message : String(error),
+    });
+    return undefined;
+  }
+}
+
+/** Build the agent service pack from the live Electron service tree. */
+export async function buildAgentSurfaceServices(
+  services: ElectronServices
+): Promise<AgentHandlerServices> {
+  const { db, repositoryManager } = services.infrastructure;
+  const { entityService, relationshipService, searchService } = services.kgCore;
+
+  return {
+    entityService,
+    relationshipService,
+    searchService,
+    noteFileService: services.noteFileService,
+    duplicateDetectionService: services.csvImport.duplicateDetectionService,
+    contactWorkflowService: services.workflows.contactWorkflowService,
+    contactRelationService: services.workflows.contactRelationService,
+    auditLogService: services.privacy.auditLogService,
+    crmSummaryService: new CrmSummaryService(
+      repositoryManager.getCrmSummaryRepository()
+    ),
+    tagNormalizationService: new TagNormalizationService(
+      db,
+      entityService,
+      relationshipService
+    ),
+    insightsService: await buildInsightsService(services),
+    // Interim reaches (exit 78.1 / 77.6).
+    repositoryManager,
+    aiSuggestionRepository: services.suggestionRepository,
+  };
+}

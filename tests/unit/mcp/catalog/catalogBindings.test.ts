@@ -4,7 +4,7 @@
  *
  * - The reaches past the service layer (`services.db`,
  *   `services.repositoryManager`, `services.aiSuggestionRepository`) under
- *   `src/mcp/plugins/** /tools` equal exactly the four allowlisted pairs. The
+ *   `src/mcp/plugins/** /tools` equal exactly the two allowlisted pairs. The
  *   allowlist may only shrink; a new reach fails here.
  * - Every service a tool file reads is declared in its entry's `requires`, and
  *   vice versa.
@@ -34,12 +34,14 @@ const PLUGINS_DIR = join(REPO_ROOT, 'src/mcp/plugins');
  * May only shrink.
  */
 const NON_SERVICE_ALLOWLIST: ReadonlyArray<[string, string, string]> = [
-  ['crm-summary', 'db', '70.2'],
   ['propose-contact', 'aiSuggestionRepository', '77.6'],
   ['record-interaction', 'repositoryManager', '78.1'],
-  ['update-contact', 'db', '70.2'],
 ];
-const NON_SERVICE_MEMBERS = new Set(NON_SERVICE_ALLOWLIST.map((p) => p[1]));
+const NON_SERVICE_MEMBERS = new Set([
+  ...NON_SERVICE_ALLOWLIST.map((p) => p[1]),
+  // Story 70.2 removed every `db` reach; a new one must still fail here.
+  'db',
+]);
 
 function walk(dir: string, out: string[] = []): string[] {
   for (const entry of readdirSync(dir)) {
@@ -80,7 +82,7 @@ describe('agent tool bindings', () => {
     expect(TOOL_FILES.length).toBeGreaterThanOrEqual(AGENT_CATALOG.length);
   });
 
-  it('reaches past the services only through the four allowlisted pairs', () => {
+  it('reaches past the services only through the two allowlisted pairs', () => {
     const found: Array<[string, string]> = [];
     for (const entry of AGENT_CATALOG) {
       for (const member of membersRead(code(toolFileFor(entry.name)))) {

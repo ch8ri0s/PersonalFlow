@@ -160,6 +160,7 @@ export const UPDATE_CONTACT = defineAgentTool({
     'relationshipService',
     'contactWorkflowService',
     'contactRelationService',
+    'tagNormalizationService',
   ],
 });
 
@@ -406,7 +407,7 @@ export const CRM_SUMMARY = defineAgentTool({
   profiles: FULL,
   annotations: READ,
   directEligible: false,
-  requires: ['entityService'],
+  requires: ['entityService', 'crmSummaryService'],
 });
 
 export const GAP_ANALYSIS = defineAgentTool({

@@ -18,6 +18,8 @@ import {
   gapRollupDbAccess,
   gapRollupSeeder,
 } from '../../../../../helpers/gapRollupTestDb';
+import { CrmSummaryRepository } from '../../../../../../src/repositories/CrmSummaryRepository';
+import { CrmSummaryService } from '../../../../../../src/services/kg/intelligence/CrmSummaryService';
 
 /** Registers this one tool through the real catalog path (Story 69.3). */
 const registerCrmSummary = catalogRegistrar('crm-summary');
@@ -27,9 +29,13 @@ describe('crm-summary tool', () => {
   let mock_services: Partial<ServiceContainer>;
   let tool_handler: any;
 
-  const mock_prepare = vi.fn();
-  const mock_get = vi.fn();
-  const mock_all = vi.fn();
+  // The metric reads, behind the real service (Story 70.2: no SQL in tools).
+  const reads = {
+    getRelationshipCount: vi.fn(),
+    getOrphanCount: vi.fn(),
+    getMissingInfoCount: vi.fn(),
+    getTopTags: vi.fn(),
+  };
 
   beforeEach(() => {
     vi.clearAllMocks();
@@ -39,9 +45,10 @@ describe('crm-summary tool', () => {
       }),
     };
 
-    mock_prepare.mockReturnValue({ get: mock_get, all: mock_all });
-    mock_get.mockReturnValue({ count: 0 });
-    mock_all.mockReturnValue([]);
+    reads.getRelationshipCount.mockReturnValue(0);
+    reads.getOrphanCount.mockReturnValue(0);
+    reads.getMissingInfoCount.mockReturnValue(0);
+    reads.getTopTags.mockReturnValue([]);
 
     mock_services = {
       entityService: {
@@ -50,9 +57,7 @@ describe('crm-summary tool', () => {
           data: { total: 0, entities: [] },
         }),
       } as any,
-      db: {
-        db: { prepare: mock_prepare },
-      } as any,
+      crmSummaryService: new CrmSummaryService(reads),
     };
     registerCrmSummary(mock_server, mock_services as ServiceContainer);
   });
@@ -74,12 +79,11 @@ describe('crm-summary tool', () => {
         },
       }); // recent
 
-    mock_get
-      .mockReturnValueOnce({ count: 100 }) // relationships
-      .mockReturnValueOnce({ count: 5 }) // orphans
-      .mockReturnValueOnce({ count: 12 }); // missing info
+    reads.getRelationshipCount.mockReturnValue(100);
+    reads.getOrphanCount.mockReturnValue(5);
+    reads.getMissingInfoCount.mockReturnValue(12);
 
-    mock_all.mockReturnValue([
+    reads.getTopTags.mockReturnValue([
       { tag: 'vip', count: 15 },
       { tag: 'tech', count: 10 },
     ]);
@@ -139,7 +143,7 @@ describe('crm-summary tool', () => {
   });
 
   it('reports a failed metric query as an error, never as 0', async () => {
-    mock_get.mockImplementation(() => {
+    reads.getRelationshipCount.mockImplementation(() => {
       throw new Error('no such table: relations');
     });
 
@@ -149,7 +153,7 @@ describe('crm-summary tool', () => {
   });
 
   it('reports a failed orphan query as an error', async () => {
-    mock_get.mockReturnValueOnce({ count: 1 }).mockImplementation(() => {
+    reads.getOrphanCount.mockImplementation(() => {
       throw new Error('orphan query failed');
     });
 
@@ -159,12 +163,9 @@ describe('crm-summary tool', () => {
   });
 
   it('reports a failed missing-info query as an error', async () => {
-    mock_get
-      .mockReturnValueOnce({ count: 1 })
-      .mockReturnValueOnce({ count: 1 })
-      .mockImplementation(() => {
-        throw new Error('missing-info query failed');
-      });
+    reads.getMissingInfoCount.mockImplementation(() => {
+      throw new Error('missing-info query failed');
+    });
 
     const result = await tool_handler({});
     expect(result.isError).toBe(true);
@@ -172,7 +173,7 @@ describe('crm-summary tool', () => {
   });
 
   it('reports a failed tags query as an error', async () => {
-    mock_all.mockImplementation(() => {
+    reads.getTopTags.mockImplementation(() => {
       throw new Error('tags query failed');
     });
 
@@ -222,7 +223,9 @@ describe('crm-summary tool on real SQLite', () => {
             data: { total: 0, entities: [] },
           }),
         },
-        db: gapRollupDbAccess(rawDb),
+        crmSummaryService: new CrmSummaryService(
+          new CrmSummaryRepository(gapRollupDbAccess(rawDb))
+        ),
       } as unknown as ServiceContainer
     );
   });

@@ -7,24 +7,20 @@
  * in `registerCatalog`.
  */
 
-import type { ServiceContainer } from '../types';
+import type { InterimRepositoryReach } from '../types';
 import type { AgentToolArgs } from './entries';
 import type { AgentSurfaceServices, AgentToolEntry } from './types';
 
 /**
- * Interim reaches past the service layer, each with its exit story. The
+ * Interim reaches past the service layer, each with its exit story. No `db`
+ * (Story 70.2 moved `crm-summary` and `update-contact` behind services). The
  * allowlist in `tests/unit/mcp/catalog/catalogBindings.test.ts` pins exactly
- * these four (tool, member) pairs and may only shrink:
+ * these two (tool, member) pairs and may only shrink:
  *
  * - `record-interaction` → `repositoryManager` (exit: 78.1)
- * - `update-contact` → `db` (exit: 70.2)
- * - `crm-summary` → `db` (exit: 70.2)
  * - `propose-contact` → `aiSuggestionRepository` (exit: 77.6)
  */
-export type InterimNonServiceReach = Pick<
-  ServiceContainer,
-  'db' | 'repositoryManager' | 'aiSuggestionRepository'
->;
+export type InterimNonServiceReach = InterimRepositoryReach;
 
 /** What a handler factory receives. */
 export type AgentHandlerServices = AgentSurfaceServices &

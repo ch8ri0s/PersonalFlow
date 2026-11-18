@@ -191,6 +191,32 @@ describe('Composition Root Gate', () => {
     });
   });
 
+  /**
+   * Story 70.2 (AD-22) — the agent service pack has one builder and one
+   * caller: the dispatcher installer. A second call site would be a second
+   * composition of what agent tools receive.
+   */
+  it('buildAgentSurfaceServices( is only called from the dispatcher installer', () => {
+    const DEFINITION =
+      'src/core/composition/agentSurface/buildAgentSurfaceServices.ts';
+    const INSTALLER =
+      'src/electron/main/agentDispatcher/installAgentDispatcher.ts';
+    const callers = allSourceFiles
+      .filter((file) =>
+        readFileSync(file, 'utf-8')
+          .replace(/\/\*[\s\S]*?\*\//g, '')
+          .replace(/^\s*\/\/.*$/gm, '')
+          .replace(/export async function buildAgentSurfaceServices\(/, '')
+          .includes('buildAgentSurfaceServices(')
+      )
+      .map((file) => relative(PROJECT_ROOT, file));
+
+    expect(allSourceFiles.map((f) => relative(PROJECT_ROOT, f))).toContain(
+      DEFINITION
+    );
+    expect(callers).toEqual([INSTALLER]);
+  });
+
   it('no direct MainDatabaseService construction in handlers', () => {
     const handlerDir = join(SRC_DIR, 'electron/handlers');
     let handlerFiles: string[] = [];

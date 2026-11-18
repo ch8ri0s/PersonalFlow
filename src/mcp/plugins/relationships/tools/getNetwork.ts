@@ -112,9 +112,7 @@ export function createGetNetworkHandler(
       const max_depth = depth;
 
       // Get the center contact
-      const entityResult = await (services.entityService as any).getEntity(
-        contact_id
-      );
+      const entityResult = await services.entityService.getEntity(contact_id);
       if (!entityResult.success || !entityResult.data) {
         return errorResponse(`Contact not found: ${contact_id}`);
       }

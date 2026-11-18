@@ -4,6 +4,7 @@
  */
 
 import { QUERY_ENTITIES } from '../../../catalog/entries';
+import type { EntityType } from '../../../../services/kg/EntityService.types';
 import type {
   AgentHandlerServices,
   AgentToolHandler,
@@ -41,8 +42,9 @@ export function createQueryEntitiesHandler(
       const effective_limit = Math.min(Math.max(1, limit), MAX_RESULTS);
       const needs_filtering = Boolean(name || company);
 
-      const result = await (services.entityService as any).queryEntities(
-        { ...(type ? { type } : {}), is_current: true },
+      const result = await services.entityService.queryEntities(
+        // An agent may name any type; an unknown one simply matches nothing.
+        { ...(type ? { type: type as EntityType } : {}), is_current: true },
         { limit: needs_filtering ? FILTER_FETCH_LIMIT : effective_limit }
       );
 

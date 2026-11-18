@@ -171,7 +171,8 @@ async function processPostCreation(
   const entity = result.data?.contact;
   let note_created = false;
   const company_created = !!(
-    args.company && (result.data as any)?.company_created
+    args.company &&
+    (result.data as { company_created?: unknown } | undefined)?.company_created
   );
 
   if (entity?.id && (args.note || args.how_we_met)) {

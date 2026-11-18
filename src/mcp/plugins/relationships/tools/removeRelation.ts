@@ -36,7 +36,7 @@ export function createRemoveRelationHandler(
         );
       }
 
-      const result = await (services.relationshipService as any).endRelation(
+      const result = await services.relationshipService.endRelation(
         relation_id,
         ended_on
       );

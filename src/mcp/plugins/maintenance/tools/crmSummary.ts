@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: EUPL-1.2
 /**
  * crm-summary tool — Dashboard overview of PersonalFLOW CRM health.
- * Story 32.4
+ * Story 32.4. Story 70.2: the SQL moved behind `CrmSummaryService`.
  */
 
 import { CRM_SUMMARY } from '../../../catalog/entries';
@@ -10,99 +10,6 @@ import type {
   AgentToolHandler,
 } from '../../../catalog/handlerTypes';
 import { textResponse, errorResponse } from '../../../utils';
-
-/*
- * The helpers below hold no try/catch: a query error reaches the tool's
- * error response instead of reporting 0, which reads as a healthy base.
- */
-
-/**
- * The `properties` array at `key`, or NULL when properties is not valid JSON
- * or the value is not an array (a string `emails` or `tags` occurs in real
- * data, see `entityToContact`). Nested CASE, not AND, so `json_type` never
- * runs on invalid JSON and raises.
- */
-function arraySql(key: string): string {
-  return `CASE WHEN json_valid(e.properties) THEN
-            CASE WHEN json_type(e.properties, '$.${key}') = 'array'
-              THEN json_extract(e.properties, '$.${key}') END
-          END`;
-}
-
-/** Entry count of the `properties` array at `key`; 0 when not an array. */
-function arrayLengthSql(key: string): string {
-  return `COALESCE(json_array_length(${arraySql(key)}), 0)`;
-}
-
-/** Get total relationship count via direct DB query. */
-function getRelationshipCount(services: AgentHandlerServices): number {
-  const db = services.db as any;
-  const row = db.db
-    .prepare('SELECT COUNT(*) as count FROM relations WHERE is_current = 1')
-    .get();
-  return row?.count || 0;
-}
-
-/**
- * Get count of contacts with no relationships: no current relation names the
- * contact as either endpoint. This is the `orphan` gap predicate of
- * `GapRollupRepository` (Epic 49, Story 49.2); the tool keeps its own copy of
- * the SQL so it does not import a repository, and `gapRollupParity.test.ts`
- * holds `orphan_contacts` equal to the rollup's `orphan.total`.
- */
-function getOrphanCount(services: AgentHandlerServices): number {
-  const db = services.db as any;
-  const row = db.db
-    .prepare(
-      `SELECT COUNT(*) as count FROM entities e
-       WHERE e.type = 'Contact' AND e.is_current = 1 AND e.deleted_at IS NULL
-       AND e.id NOT IN (
-         SELECT from_entity_id FROM relations WHERE is_current = 1
-         UNION
-         SELECT to_entity_id FROM relations WHERE is_current = 1
-       )`
-    )
-    .get();
-  return row?.count || 0;
-}
-
-/**
- * Get count of contacts missing both email and phone, read from properties
- * only: no entries in either array, where invalid JSON or a non-array value
- * counts as no entries. A separate predicate from the Epic 49 `missing_email` /
- * `missing_phone` gap types (which also read relations and ignore blank
- * values); it is not a gap type and the rollup does not reproduce it.
- */
-function getMissingInfoCount(services: AgentHandlerServices): number {
-  const db = services.db as any;
-  const row = db.db
-    .prepare(
-      `SELECT COUNT(*) as count FROM entities e
-       WHERE e.type = 'Contact' AND e.is_current = 1
-       AND ${arrayLengthSql('emails')} = 0
-       AND ${arrayLengthSql('phones')} = 0`
-    )
-    .get();
-  return row?.count || 0;
-}
-
-/** Get top 5 most-used tags. */
-function getTopTags(
-  services: AgentHandlerServices
-): { tag: string; count: number }[] {
-  const db = services.db as any;
-  const rows = db.db
-    .prepare(
-      `SELECT je.value as tag, COUNT(*) as count
-       FROM entities e, json_each(${arraySql('tags')}) je
-       WHERE e.type = 'Contact' AND e.is_current = 1
-       GROUP BY je.value
-       ORDER BY count DESC
-       LIMIT 5`
-    )
-    .all();
-  return rows.map((r: any) => ({ tag: r.tag, count: r.count }));
-}
 
 export function createCrmSummaryHandler(
   services: AgentHandlerServices
@@ -137,6 +44,15 @@ export function createCrmSummaryHandler(
         );
       }
 
+      // Whole-graph counts (relations, orphans, missing info, top tags) come
+      // from the service: a failed read is an error response, never a 0.
+      const counts = services.crmSummaryService.getCrmSummaryCounts();
+      if (!counts.success || !counts.data) {
+        return errorResponse(
+          `Error: ${counts.error || 'Failed to generate summary'}`
+        );
+      }
+
       const totalContacts = contactsResult.data?.total ?? 0;
       const totalCompanies = companiesResult.data?.total ?? 0;
       const recentContacts = (recentResult.data?.entities ?? []).map((e) => ({
@@ -149,16 +65,15 @@ export function createCrmSummaryHandler(
       return textResponse({
         total_contacts: totalContacts,
         total_companies: totalCompanies,
-        total_relationships: getRelationshipCount(services),
+        total_relationships: counts.data.total_relationships,
         recent_contacts: recentContacts,
-        top_tags: getTopTags(services),
-        orphan_contacts: getOrphanCount(services),
-        contacts_missing_info: getMissingInfoCount(services),
+        top_tags: counts.data.top_tags,
+        orphan_contacts: counts.data.orphan_contacts,
+        contacts_missing_info: counts.data.contacts_missing_info,
       });
-    } catch (error: any) {
-      return errorResponse(
-        `Error: ${error.message || 'Failed to generate summary'}`
-      );
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : '';
+      return errorResponse(`Error: ${message || 'Failed to generate summary'}`);
     }
   };
 }

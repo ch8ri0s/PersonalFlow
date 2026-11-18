@@ -29,7 +29,6 @@ import {
   loadOutgoingMethods,
   type ContactMethodRow,
 } from '../../../contactRelations';
-import { TagNormalizationService } from '../../../../services/kg/workflows/TagNormalizationService';
 import type { Entity } from '../../../../services/kg/EntityService.types';
 
 type UpdateArgs = AgentToolArgs<typeof UPDATE_CONTACT>;
@@ -88,8 +87,13 @@ async function applyMethodReplace(opts: {
   normalize: (value: string) => string;
   ops: MethodOps;
 }): Promise<void> {
+  const { services } = opts;
+  // Named explicitly: these two services are what `loadOutgoingMethods` reads.
   const existing = await loadOutgoingMethods(
-    opts.services,
+    {
+      entityService: services.entityService,
+      relationshipService: services.relationshipService,
+    },
     opts.contactId,
     opts.relationType
   );
@@ -200,12 +204,7 @@ async function applyTagRelations(
   contactId: string
 ): Promise<string | null> {
   try {
-    const tagNorm = new TagNormalizationService(
-      services.db,
-      services.entityService,
-      services.relationshipService
-    );
-    await tagNorm.normalizeEntityTags(contactId);
+    await services.tagNormalizationService.normalizeEntityTags(contactId);
     return null;
   } catch (error) {
     return error instanceof Error

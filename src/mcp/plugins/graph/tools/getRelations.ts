@@ -33,9 +33,10 @@ export function createGetRelationsHandler(
     try {
       const { entity_id, direction = 'both' } = args;
 
-      const result = await (
-        services.relationshipService as any
-      ).getEntityRelations(entity_id, direction);
+      const result = await services.relationshipService.getEntityRelations(
+        entity_id,
+        direction
+      );
 
       if (!result.success || !result.data) {
         return errorResponse(

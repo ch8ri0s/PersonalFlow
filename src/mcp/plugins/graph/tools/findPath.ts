@@ -18,7 +18,7 @@ export function createFindPathHandler(
       const { from_id, to_id, max_depth = 3 } = args;
       const depth = Math.min(Math.max(1, max_depth), FIND_PATH_MAX_DEPTH);
 
-      const result = await (services.relationshipService as any).findPath(
+      const result = await services.relationshipService.findPath(
         from_id,
         to_id,
         depth

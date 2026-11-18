@@ -23,6 +23,20 @@ import type { MainDatabaseService } from '../main/db/MainDatabaseService';
 import type { RepositoryManager } from '../repositories/RepositoryManager';
 import type { AISuggestionRepository } from '../repositories/AISuggestionRepository';
 import type { InsightsService } from '../services/kg/intelligence/InsightsService';
+import type { CrmSummaryService } from '../services/kg/intelligence/CrmSummaryService';
+import type { TagNormalizationService } from '../services/kg/workflows/TagNormalizationService';
+
+/**
+ * The two interim repository reaches an agent tool still has (Story 70.2):
+ * `record-interaction` → `repositoryManager` (exit 78.1) and
+ * `propose-contact` → `aiSuggestionRepository` (exit 77.6). Named here, where
+ * the repository types are already imported (exit 70.8), so the tool-facing
+ * types never name `ServiceContainer` or `db`.
+ */
+export interface InterimRepositoryReach {
+  repositoryManager: RepositoryManager;
+  aiSuggestionRepository: AISuggestionRepository;
+}
 
 /**
  * Container holding all initialized services available to plugins.
@@ -50,6 +64,10 @@ export interface ServiceContainer {
    * process is read-only under another writer (AD-2).
    */
   auditLogService: AuditLogSink;
+  /** `crm-summary` metrics (Story 70.2). */
+  crmSummaryService: CrmSummaryService;
+  /** `update-contact` tag sync (Story 70.2). */
+  tagNormalizationService: TagNormalizationService;
   /** Review queue the propose-contact tool writes into (AD-10). */
   aiSuggestionRepository: AISuggestionRepository;
   /**

@@ -4,6 +4,7 @@
  */
 
 import { SEARCH_GRAPH } from '../../../catalog/entries';
+import type { EntityType } from '../../../../services/kg/EntityService.types';
 import type {
   AgentHandlerServices,
   AgentToolHandler,
@@ -20,9 +21,12 @@ export function createSearchGraphHandler(
       const { query, entity_types, limit = 10 } = args;
       const top_k = Math.min(Math.max(1, limit), MAX_RESULTS);
 
-      const result = await (services.searchService as any).hybridSearch({
+      const result = await services.searchService.hybridSearch({
         query,
-        ...(entity_types?.length ? { entity_types } : {}),
+        // An agent may name any type; an unknown one simply matches nothing.
+        ...(entity_types?.length
+          ? { entity_types: entity_types as EntityType[] }
+          : {}),
         top_k,
       });
 

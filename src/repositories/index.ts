@@ -44,6 +44,10 @@ export {
   type GapRollupNoteRow,
 } from './GapRollupRepository';
 export {
+  CrmSummaryRepository,
+  type CrmSummaryTagCount,
+} from './CrmSummaryRepository';
+export {
   GapDispositionRepository,
   type MergeAncestorRow,
   type RelationWriteRow,

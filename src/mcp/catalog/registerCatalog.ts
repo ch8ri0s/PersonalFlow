@@ -23,7 +23,10 @@ import { CallToolRequestSchema } from '@modelcontextprotocol/sdk/types.js';
 import { checkGate } from '../consent';
 import type { ToolCategory, ToolGate } from '../consent';
 import { recordUnavailableToolCall } from '../audit';
-import { agentErrorResult } from '../../shared/agentSurface/agentSurfaceTypes';
+import {
+  agentErrorResult,
+  type AgentErrorResult,
+} from '../../shared/agentSurface/agentSurfaceTypes';
 import { catalogForProfile } from './index';
 import type { AgentCatalogEntry, AgentToolName } from './entries';
 import { AGENT_TOOL_HANDLERS } from './handlers';
@@ -86,23 +89,35 @@ function lazyHandler(
 }
 
 /**
- * Wrap a handler with the interim call-time gate: the class category, then
- * any `INTERIM_EXTRA_GATES` for the tool. The first refusal wins.
+ * The interim call-time gate (until Epic 71's grants): the class category,
+ * then any `INTERIM_EXTRA_GATES` for the tool. The first refusal wins; null
+ * when the call may run. Shared by the headless wrapper below and the ledger
+ * dispatcher's interim gate (Story 70.2), so the logic exists once.
  */
+export async function runInterimClassGate(
+  entry: Pick<AgentCatalogEntry, 'name' | 'class'>,
+  gate: ToolGate
+): Promise<AgentErrorResult | null> {
+  const categories: readonly ToolCategory[] = [
+    CLASS_TO_GATE_CATEGORY[entry.class],
+    ...(INTERIM_EXTRA_GATES[entry.name as AgentToolName] ?? []),
+  ];
+  for (const category of categories) {
+    const refused = await checkGate(gate, category);
+    if (refused) return refused;
+  }
+  return null;
+}
+
+/** Wrap a handler with {@link runInterimClassGate}. */
 function gated(
   entry: AgentCatalogEntry,
   gate: ToolGate,
   handler: (args: unknown) => Promise<AgentToolResult>
 ): (args: unknown) => Promise<AgentToolResult> {
-  const categories: readonly ToolCategory[] = [
-    CLASS_TO_GATE_CATEGORY[entry.class],
-    ...(INTERIM_EXTRA_GATES[entry.name as AgentToolName] ?? []),
-  ];
   return async (args) => {
-    for (const category of categories) {
-      const refused = await checkGate(gate, category);
-      if (refused) return refused;
-    }
+    const refused = await runInterimClassGate(entry, gate);
+    if (refused) return refused;
     return handler(args);
   };
 }

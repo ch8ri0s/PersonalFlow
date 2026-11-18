@@ -1,0 +1,137 @@
+// SPDX-License-Identifier: EUPL-1.2
+/**
+ * buildAgentSurfaceServices (Story 70.2): ElectronServices → the agent pack.
+ * Service members only, plus the two interim repository reaches.
+ */
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+
+const insightsInit = vi.hoisted(() => vi.fn());
+const insightsCtor = vi.hoisted(() => vi.fn());
+
+vi.mock('../../../../src/services/kg/intelligence/InsightsService', () => ({
+  InsightsService: class {
+    constructor(...args: unknown[]) {
+      insightsCtor(...args);
+    }
+    initialize = insightsInit;
+  },
+}));
+vi.mock('../../../../src/utils/logger', () => ({
+  logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
+}));
+
+import { buildAgentSurfaceServices } from '../../../../src/core/composition/agentSurface/buildAgentSurfaceServices';
+import type { ElectronServices } from '../../../../src/core/composition/types';
+
+function fakeElectronServices() {
+  const crmRepo = {
+    getRelationshipCount: vi.fn(() => 3),
+    getOrphanCount: vi.fn(() => 1),
+    getMissingInfoCount: vi.fn(() => 2),
+    getTopTags: vi.fn(() => []),
+  };
+  const tree = {
+    infrastructure: {
+      db: { name: 'db' },
+      graphChangePort: { name: 'port' },
+      repositoryManager: {
+        name: 'repositoryManager',
+        getCrmSummaryRepository: vi.fn(() => crmRepo),
+      },
+    },
+    kgCore: {
+      entityService: { name: 'entity' },
+      relationshipService: { name: 'relationship' },
+      searchService: { name: 'search' },
+    },
+    workflows: {
+      contactWorkflowService: { name: 'contactWorkflow' },
+      contactRelationService: { name: 'contactRelation' },
+      entityMergeService: { name: 'merge' },
+    },
+    csvImport: { duplicateDetectionService: { name: 'dupes' } },
+    intelligence: { intelligenceService: { name: 'intelligence' } },
+    integrations: { pluginRegistry: { name: 'plugins' } },
+    privacy: { auditLogService: { name: 'audit' } },
+    noteFileService: { name: 'notes' },
+    suggestionRepository: { name: 'suggestions' },
+    userSettings: { settingsService: { name: 'settings' } },
+  };
+  return { tree: tree as unknown as ElectronServices, raw: tree, crmRepo };
+}
+
+describe('buildAgentSurfaceServices', () => {
+  beforeEach(() => {
+    insightsInit.mockReset().mockResolvedValue(undefined);
+    insightsCtor.mockReset();
+  });
+
+  it('holds exactly the pack members, picked from the right groups', async () => {
+    const { tree, raw } = fakeElectronServices();
+    const pack = await buildAgentSurfaceServices(tree);
+
+    expect(Object.keys(pack).sort()).toEqual(
+      [
+        'aiSuggestionRepository',
+        'auditLogService',
+        'contactRelationService',
+        'contactWorkflowService',
+        'crmSummaryService',
+        'duplicateDetectionService',
+        'entityService',
+        'insightsService',
+        'noteFileService',
+        'relationshipService',
+        'repositoryManager',
+        'searchService',
+        'tagNormalizationService',
+      ].sort()
+    );
+    expect(pack.duplicateDetectionService).toBe(
+      raw.csvImport.duplicateDetectionService
+    );
+    expect(pack.auditLogService).toBe(raw.privacy.auditLogService);
+    expect(pack.aiSuggestionRepository).toBe(raw.suggestionRepository);
+    expect(pack.repositoryManager).toBe(raw.infrastructure.repositoryManager);
+    expect(pack.entityService).toBe(raw.kgCore.entityService);
+    expect(Object.values(pack)).not.toContain(raw.infrastructure.db);
+    expect(Object.values(pack)).not.toContain(
+      raw.intelligence.intelligenceService
+    );
+  });
+
+  it('serves crm-summary counts through the CRM summary repository', async () => {
+    const { tree } = fakeElectronServices();
+    const pack = await buildAgentSurfaceServices(tree);
+    expect(pack.crmSummaryService.getCrmSummaryCounts()).toEqual({
+      success: true,
+      data: {
+        total_relationships: 3,
+        orphan_contacts: 1,
+        contacts_missing_info: 2,
+        top_tags: [],
+      },
+    });
+  });
+
+  it('builds its own InsightsService from db, KG core and the graph-change port', async () => {
+    const { tree, raw } = fakeElectronServices();
+    const pack = await buildAgentSurfaceServices(tree);
+    expect(insightsCtor).toHaveBeenCalledWith(
+      raw.infrastructure.db,
+      raw.kgCore.entityService,
+      raw.kgCore.searchService,
+      raw.kgCore.relationshipService,
+      raw.infrastructure.graphChangePort
+    );
+    expect(insightsInit).toHaveBeenCalled();
+    expect(pack.insightsService).toBeDefined();
+  });
+
+  it('leaves insightsService undefined when it fails to initialize', async () => {
+    insightsInit.mockRejectedValue(new Error('no gap tables'));
+    const { tree } = fakeElectronServices();
+    const pack = await buildAgentSurfaceServices(tree);
+    expect(pack.insightsService).toBeUndefined();
+  });
+});

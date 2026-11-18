@@ -139,6 +139,15 @@ interface SeamRefusal {
   threw: boolean;
 }
 
+/** The audited status of a tool run: a throw wins over an error result. */
+function toolStatus(
+  threw: boolean,
+  isError: boolean
+): 'threw' | 'failed' | 'succeeded' {
+  if (threw) return 'threw';
+  return isError ? 'failed' : 'succeeded';
+}
+
 /**
  * Run a pre-tool seam (limiter, gate). A throw fails closed: the error name
  * is logged, never its text, and the call is refused with the generic
@@ -312,11 +321,7 @@ export function createAgentDispatcher(
       entry,
       args: rawArgs,
       result,
-      status: threw
-        ? 'threw'
-        : result.isError === true
-          ? 'failed'
-          : 'succeeded',
+      status: toolStatus(threw, result.isError === true),
     });
     return result;
   }

@@ -45,13 +45,22 @@ export function canonicalJson(value: unknown): string {
   return JSON.stringify(sortKeys(value)) ?? 'null';
 }
 
+/**
+ * Code-unit order, the order a bare `sort()` uses. Not `localeCompare`: its
+ * result depends on the runtime's locale data, and the hash must not.
+ */
+function compareCodeUnits(a: string, b: string): number {
+  if (a < b) return -1;
+  return a > b ? 1 : 0;
+}
+
 function sortKeys(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(sortKeys);
   if (typeof value !== 'object' || value === null) return value;
   // Null prototype: an own `__proto__` key (JSON.parse makes one) stays a
   // key instead of setting the prototype and dropping out of the hash.
   const sorted = Object.create(null) as Record<string, unknown>;
-  for (const key of Object.keys(value).sort()) {
+  for (const key of Object.keys(value).sort(compareCodeUnits)) {
     sorted[key] = sortKeys((value as Record<string, unknown>)[key]);
   }
   return sorted;

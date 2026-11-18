@@ -7,7 +7,7 @@ Auto-fix keep working because the jobs still run in GitHub Actions.
 
 | Pool  | Where                     | Label      | Setup                       | Jobs                                                                               |
 | ----- | ------------------------- | ---------- | --------------------------- | ---------------------------------------------------------------------------------- |
-| Linux | Docker on the Mac (arm64) | `pf-linux` | [`linux/`](linux/README.md) | 19 jobs: all CI gates, Claude workflows, release helpers, Linux nightlies          |
+| Linux | Docker on the Mac (arm64) | `pf-linux` | [`linux/`](linux/README.md) | 20 jobs: all CI gates, Claude workflows, release helpers, Linux nightlies          |
 | macOS | Native on the Mac         | `pf-macos` | [`macos/`](macos/README.md) | `build`, E2E shards + extension, nightly e2e-slow, visual baselines, macOS release |
 
 **Not covered:** the `windows-latest` entry of the `release` matrix. It stays on

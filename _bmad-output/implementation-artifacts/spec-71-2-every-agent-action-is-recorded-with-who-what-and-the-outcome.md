@@ -1,8 +1,9 @@
 ---
 title: 'Story 71.2: Every agent action is recorded with who, what and the outcome'
+final_revision: 3aa669733a93d2329334fa7987832fbfa06a9f02
 type: 'feature'
 created: '2026-11-18'
-status: 'in-review'
+status: 'done'
 baseline_commit: 'b2dbfc759cbf8afce06fc894ec1d3c9d71ce9c76'
 route: 'dispatch'
 review_loop_iteration: 0

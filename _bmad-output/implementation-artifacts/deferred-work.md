@@ -51,7 +51,7 @@ location: tsconfig.eslint.json
 severity: low
 reason: `tsconfig.eslint.json` gained `eval/**/*.ts` (covers the provider), but the four scorers, `testcases.mjs`, and `run-eval.mjs` are `.mjs` and the flat config lints no `.mjs` anywhere in the repo. Consistent with existing convention; the PR-path smoke test covers scorer behavior. Revisit if a repo-wide `.mjs` lint block is ever added.
 status: open
-triaged: 2026-11-19 still open — eslint.config.js still lints only **/_.{ts,tsx,js,jsx} (line 139); eval/prompts/scorers/_.mjs, testcases.mjs, ratchet.mjs and eval/agent/\*.mjs stay outside lint scope; tsconfig.eslint.json:19 covers eval/**/*.ts only.
+triaged: 2026-11-19 still open — eslint.config.js still lints only `**/*.{ts,tsx,js,jsx}` (line 139); `eval/prompts/scorers/*.mjs`, testcases.mjs, ratchet.mjs and `eval/agent/*.mjs` stay outside lint scope; tsconfig.eslint.json:19 covers `eval/**/*.ts` only.
 
 ### DW-7: MED — `TransformersProvider.isAvailable()` always-true blinds `capabilities` to a broken pipeline
 
@@ -721,7 +721,7 @@ source_spec: `_bmad-output/implementation-artifacts/spec-61-2-tag-mode-mode-togg
 severity: low
 reason: `src/renderer/src/hooks/domain/__tests__/useGraphSeed.test.ts` was already failing at baseline revision `90fbaa4b7`, so a prior story merged a red renderer test that Story 61.2 incidentally repaired under an unrelated heading. Evidence: At `90fbaa4b7` the `workRelationships` branch of `useGraphSeed.ts` fetched Contacts **and** Companies ("Story 61.1 closes that gap, making the two branches identical fetches"), while the test at that revision asserted `expect(mockGetByType).not.toHaveBeenCalledWith({type:'Contact', lightweight:true})` and `seedNodes` `toHaveLength(2)`. The file is matched by the happy-dom vitest project (`src/renderer/**/*.{test,spec}.{js,ts,jsx,tsx}`, `vitest.config.ts:265`), so it does run. Either the 61.1/61.3 "all tests green" claims were untrue or the PR gate did not execute this project — both are worth settling before trusting the next green run, and the same class of stale assertion may sit elsewhere in that directory.
 status: done 2026-11-19
-resolution: triage 2026-11-19: useGraphSeed test was repaired in 61.2 and CI's test:ci:unit runs 'src/**/_.{test,spec}._' (package.json:151, optimized-unified-ci-cd.yml:256), so renderer tests are gated.
+resolution: triage 2026-11-19: useGraphSeed test was repaired in 61.2 and CI's test:ci:unit runs `src/**/*.{test,spec}.*` (package.json:151, optimized-unified-ci-cd.yml:256), so renderer tests are gated.
 
 ### DW-76: ForceAtlas2 per-mode tuning stops short of the mass model — in Tag mode no node carries hub mass, so the one FA2 parameter that makes a hub behave like a hub is the only one not made mode-aware
 
@@ -819,7 +819,7 @@ source_spec: `_bmad-output/implementation-artifacts/spec-61-5-declutter-and-disc
 severity: low
 reason: Two near-duplicate `useExpandCollapseGraph.helpers` test suites exist in parallel (`src/renderer/src/hooks/domain/__tests__/` and `tests/unit/hooks/`) and drift independently. Evidence: Both files test the same module with overlapping Company/Tag-mode assertions but divergent fixtures, so a behaviour change requires editing both and a fix applied to one can silently leave the other asserting the old contract. Pre-existing duplication, surfaced (not caused) by Story 61.5, which had to rewrite both suites in lockstep.
 status: open
-triaged: 2026-11-19 still open — Both suites still exist: src/renderer/src/hooks/domain/**tests**/useExpandCollapseGraph.helpers.test.ts and tests/unit/hooks/useExpandCollapseGraph.helpers.test.ts.
+triaged: 2026-11-19 still open — Both suites still exist: `src/renderer/src/hooks/domain/__tests__/useExpandCollapseGraph.helpers.test.ts` and `tests/unit/hooks/useExpandCollapseGraph.helpers.test.ts`.
 
 ### DW-86: Company-mode contact visibility depends solely on a `works_at` edge, so the 5000-row-per-type cap on `kg:entity:getByType` can hide contacts and report it as "no employer info" — a claim about the…
 
@@ -1849,7 +1849,7 @@ source_spec: `_bmad-output/implementation-artifacts/epic-61-retro-2026-08-24.md`
 severity: low
 reason: retrospective action item from sprint-status.yaml (epic 61; owner dev loop; sprint-status status open)
 status: open
-triaged: 2026-11-19 still open — Duplicate suites still exist: src/renderer/src/hooks/domain/**tests**/useExpandCollapseGraph.helpers.test.ts and tests/unit/hooks/useExpandCollapseGraph.helpers.test.ts.
+triaged: 2026-11-19 still open — Duplicate suites still exist: `src/renderer/src/hooks/domain/__tests__/useExpandCollapseGraph.helpers.test.ts` and `tests/unit/hooks/useExpandCollapseGraph.helpers.test.ts`.
 
 ### DW-192: Stabilize the consent disclosure lifecycle and add an Electron fresh-DB disclosure and detail-refresh regression
 
@@ -2821,12 +2821,12 @@ triaged: 2026-11-19 still open — Watch item: replica/monica/architecture.md st
 ### DW-287: Freeze the in-app AI layers and retire each one once the MCP path covers its use case
 
 origin: sprint change proposal 2026-10-27 (MCP-first future-proof check), decision D1, approved by Olivier 2026-10-27
-location: src/services/kg/chat/_, src/shared/chat/intentClassifier.ts, src/services/kg/intelligence/{NLQueryService,NLQueryExecutor,nl-query-prompts}.ts, src/services/kg/transformers/helpers/{jsonExtractor,validateAndRetry,truncationLimits}.ts, InsightsService / RelationshipInferenceService narrative layers, renderer AI chat panel (Epic 38)
+location: src/services/kg/chat/*, src/shared/chat/intentClassifier.ts, src/services/kg/intelligence/{NLQueryService,NLQueryExecutor,nl-query-prompts}.ts, src/services/kg/transformers/helpers/{jsonExtractor,validateAndRetry,truncationLimits}.ts, InsightsService / RelationshipInferenceService narrative layers, renderer AI chat panel (Epic 38)
 source_spec: `_bmad-output/planning-artifacts/reviews/sprint-change-proposal-2026-10-27-mcp-first.md`
 severity: low
 reason: This code compensates for a weak, in-process local model (regex intent routing, extraction fallbacks, JSON repair and retry, truncation sized for Gemma-1B). With the assistant as the front end, the host model does this work, so a better model makes these layers redundant instead of better. Until retirement: bug and security fixes only, no new stories. Retire each piece once a FR-17 skill or a Cut 1 tool covers its use case and the matching Epic 81 golden prompt passes. Keep Gemma-1B text generation only behind a flag for the Zero-Cloud Profile (Epic 84).
 status: open
-triaged: 2026-11-19 still open — Standing freeze policy: src/services/kg/chat/_, intentClassifier.ts, NLQueryService.ts, jsonExtractor/validateAndRetry/truncationLimits all still present; retirement gated on Epic 81 golden prompts (backlog).
+triaged: 2026-11-19 still open — Standing freeze policy: `src/services/kg/chat/*`, intentClassifier.ts, NLQueryService.ts, jsonExtractor/validateAndRetry/truncationLimits all still present; retirement gated on Epic 81 golden prompts (backlog).
 
 ### DW-288: AI Agent Access cannot promise "never email, phone or notes" until Story 72.4's response filter ships
 

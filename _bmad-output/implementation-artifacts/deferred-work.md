@@ -2699,6 +2699,7 @@ status: open
   evidence: `recordInvocation` in `src/mcp/audit.ts` sets `outcome` only from thrown errors. Handlers return `errorResponse(...)`. This predates 69.3. Fix it with the typed outcome union of Story 71.2.
   status: open
   update: 2026-11-13, merge of dev (Story 69.9) into the 69.3 branch: an `isError` result is now recorded as `failed`, and a typed refusal (`TOOL_OFF`, `MCP_DISABLED`) also carries its `error_code`. An untyped handler error ("Contact not found") still has no `error_code`; that part stays for Story 71.2.
+  update: 2026-11-18, Story 71.2: closed for the ledger path. The dispatcher's AD-25 row records an untyped `isError` result as `failed` / `tool_error` (`src/electron/main/agentDispatcher/agentCallAuditor.ts`). The headless `src/mcp/server.ts` path keeps its legacy shape until Story 70.8 retires it, so the entry stays open for that path only.
 
 - source_spec: `_bmad-output/implementation-artifacts/spec-69-3-define-every-agent-command-once-in-a-catalog.md`
   summary: Nothing tests that `server.ts` `main()` wraps `registerTool` for audit before `registerCatalog`; swapping the two lines would silently stop auditing.
@@ -2799,4 +2800,26 @@ status: open
 - source_spec: `_bmad-output/implementation-artifacts/spec-70-2-agent-commands-run-on-the-app-s-own-services.md`
   summary: `CrmSummaryRepository` excludes soft-deleted contacts (`deleted_at IS NULL`) only from the orphan count; the missing-info and top-tags counts still include them.
   evidence: The SQL moved verbatim from `crmSummary.ts` in Story 70.2. The orphan predicate must stay equal to `GapRollupRepository` (`gapRollupParity.test.ts`); decide whether the other two predicates should drop deleted contacts as well.
+  status: open
+
+## Deferred from: review of Story 71.2 Every agent action is recorded with who, what and the outcome (2026-11-18)
+
+- source_spec: `_bmad-output/implementation-artifacts/spec-71-2-every-agent-action-is-recorded-with-who-what-and-the-outcome.md`
+  summary: Only `find-contacts` has a test that runs a real tool's payload through its `entity_ids_returned` extractor; the other ten served read tools are checked against hand-copied payload fixtures, so a renamed payload key would silently record `[]`.
+  evidence: `tests/unit/electron/main/agentDispatcher/returnedEntityIds.test.ts` uses a hand-written `READ_PAYLOADS`; `tests/integration/mcp/agentDispatcherLedger.integration.test.ts` asserts the ids for `find-contacts` only. The fixtures match the tool code today. Add one seeded-DB case per read tool when Story 71.6 first reads these ids.
+  status: open
+
+- source_spec: `_bmad-output/implementation-artifacts/spec-71-2-every-agent-action-is-recorded-with-who-what-and-the-outcome.md`
+  summary: `get-contact` returns note text and email/phone values, but those entities' ids are not in its payload, so `entity_ids_returned` lists only the contact and its related contacts.
+  evidence: `src/mcp/plugins/contacts/tools/getContact.ts:198-206` returns `notes` and `contact.emails`/`phones` without entity ids. Recording them needs the tool to expose those ids (a payload change, not this story); decide in Story 72.4 (redaction) or 71.6 ("what did the agent see").
+  status: open
+
+- source_spec: `_bmad-output/implementation-artifacts/spec-71-2-every-agent-action-is-recorded-with-who-what-and-the-outcome.md`
+  summary: A malformed stored params-hash key makes every agent call fail closed with the generic "could not complete" result, with no user-visible cause, no typed code and no way to reset the key.
+  evidence: `src/electron/main/agentDispatcher/paramsHash.ts` `loadOrCreateKey` logs and returns null, never overwriting a malformed key (deliberately, to avoid silent key rotation). Rare (needs a corrupted credential store), but unrecoverable without editing `credentials.enc`. Needs a reset action plus a notice; owner Story 71.6 (Agent Activity) or 82.x (onboarding).
+  status: open
+
+- source_spec: `_bmad-output/implementation-artifacts/spec-71-2-every-agent-action-is-recorded-with-who-what-and-the-outcome.md`
+  summary: Coalesced refusal summaries flushed at ledger stop are written fire-and-forget, and quit does not await `stopAgentLedger()`, so a summary can be lost if the database closes first.
+  evidence: `agentCallAuditor.ts` `onSummary` → `void writeSummary(...)`; `agentLedgerServer.stop()` calls `flush` synchronously, the same pattern as the 70.1 hello `LedgerAuditor.flush()`; `src/main/index.ts` `stopAgentLedgerOnQuit` does not await. Owner: Story 70.6 (quitting is handled cleanly).
   status: open

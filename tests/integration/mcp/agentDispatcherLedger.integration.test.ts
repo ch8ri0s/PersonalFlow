@@ -35,7 +35,10 @@ import {
   LedgerTestClient,
   readKey,
 } from '../../unit/electron/main/agentLedger/ledgerTestClient';
-import { recordingAuditSink } from '../../unit/electron/main/agentDispatcher/dispatcherTestKit';
+import {
+  recordingAuditSink,
+  testAuditor,
+} from '../../unit/electron/main/agentDispatcher/dispatcherTestKit';
 
 const ENV_KEYS = [
   'PERSONALFLOW_MCP',
@@ -92,6 +95,7 @@ describe('agent dispatcher over the ledger socket (seeded DB)', () => {
     const dispatcher = createAgentDispatcher({
       services: { ...services, auditLogService: audit.sink },
       getSettingsService: () => services.settingsService,
+      auditor: testAuditor(audit.sink),
     });
     const endpoint = resolveLedgerEndpoint({
       userDataPath: path.join(tmpDir, 'ud'),
@@ -150,11 +154,18 @@ describe('agent dispatcher over the ledger socket (seeded DB)', () => {
 
     const entry = audit.records.at(-1)!;
     expect(entry.meta).toMatchObject({
+      action: 'agent_call',
       tool: 'find-contacts',
       outcome: 'succeeded',
+      reason: null,
       host_id: 'claude-code',
       profile: 'full',
     });
+    // The entities the agent saw, by id: the same ids the payload carried.
+    const shown = body.contacts.map((c: { id: string }) => c.id);
+    expect(shown.length).toBeGreaterThan(0);
+    expect(entry.meta.entity_ids_returned).toEqual(shown);
+    expect(entry.meta.params_hash).toMatch(/^[0-9a-f]{64}$/);
     expect(entry.raw).not.toContain('Ada');
   });
 

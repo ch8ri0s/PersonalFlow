@@ -7,11 +7,20 @@ import { vi } from 'vitest';
 import type { AgentHandlerServices } from '../../../../../src/mcp/catalog/handlerTypes';
 import type { SettingsService } from '../../../../../src/services/kg/SettingsService';
 import type { AgentLedgerCallContext } from '../../../../../src/electron/main/agentLedger';
+import type { AuditLogSink } from '../../../../../src/mcp/auditSink';
+import type { CoalescerScheduler } from '../../../../../src/electron/main/agentLedger/refusalCoalescer';
+import { createAgentCallAuditor } from '../../../../../src/electron/main/agentDispatcher/agentCallAuditor';
+import {
+  createParamsHasher,
+  type ParamsHashKeychain,
+} from '../../../../../src/electron/main/agentDispatcher/paramsHash';
 
 export interface AuditRecord {
   description: string;
   meta: Record<string, unknown>;
   raw: string;
+  event_type: string;
+  integration: string | undefined;
 }
 
 export function recordingAuditSink() {
@@ -19,12 +28,18 @@ export function recordingAuditSink() {
   const sink = {
     logEvent: vi.fn(
       async (
-        _type: 'data_access',
+        event_type: 'data_access',
         description: string,
-        metadata?: { metadata_json?: string }
+        metadata?: { metadata_json?: string; integration?: string }
       ) => {
         const raw = metadata?.metadata_json ?? '{}';
-        records.push({ description, meta: JSON.parse(raw), raw });
+        records.push({
+          description,
+          meta: JSON.parse(raw),
+          raw,
+          event_type,
+          integration: metadata?.integration,
+        });
         return { success: true };
       }
     ),
@@ -59,6 +74,68 @@ export function stubPack(
     auditLogService: audit,
     ...overrides,
   } as unknown as AgentHandlerServices;
+}
+
+/**
+ * An in-memory keychain shaped like `src/utils/keychain.ts`:
+ * `state.failSave` makes every save refuse; `state.failLoad` mimics a store
+ * that failed to load — reads come back null (empty) and saves refuse.
+ */
+export function memoryKeychain(initial: Record<string, string> = {}) {
+  const store = new Map(Object.entries(initial));
+  const state = { failSave: false, failLoad: false };
+  const keychain = {
+    getPassword: vi.fn(async (service: string, account: string) => {
+      if (state.failLoad) return null;
+      return store.get(`${service}:${account}`) ?? null;
+    }),
+    setPassword: vi.fn(
+      async (service: string, account: string, password: string) => {
+        if (state.failSave || state.failLoad) {
+          throw new Error('Failed to save password to keychain');
+        }
+        store.set(`${service}:${account}`, password);
+      }
+    ),
+  };
+  return { keychain, store, state };
+}
+
+/** The real AD-25 auditor over a recording sink and an in-memory key. */
+export function testAuditor(
+  sink: AuditLogSink | null,
+  options: {
+    keychain?: ParamsHashKeychain;
+    now?: () => number;
+    schedule?: CoalescerScheduler;
+  } = {}
+) {
+  return createAgentCallAuditor({
+    getAuditLog: () => sink,
+    hasher: createParamsHasher({
+      keychain: options.keychain ?? memoryKeychain().keychain,
+    }),
+    now: options.now,
+    schedule: options.schedule,
+  });
+}
+
+/** A manual scheduler: `fire()` runs every pending timer. */
+export function manualScheduler() {
+  const pending = new Set<() => void>();
+  const schedule: CoalescerScheduler = (run) => {
+    pending.add(run);
+    return () => pending.delete(run);
+  };
+  return {
+    schedule,
+    pending,
+    fire() {
+      const runs = [...pending];
+      pending.clear();
+      for (const run of runs) run();
+    },
+  };
 }
 
 export const FULL_CONTEXT: AgentLedgerCallContext = {

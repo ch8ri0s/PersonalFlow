@@ -179,6 +179,13 @@ export class AgentLedgerServer {
     this.listener = null;
     this.sessions.closeAll(type);
     this.auditor.flush();
+    try {
+      this.options.callHandler().flush?.();
+    } catch (error) {
+      logger.warn('Agent ledger: call handler flush failed', {
+        error: error instanceof Error ? error.name : typeof error,
+      });
+    }
     this.discardDescriptor();
     this.key = null;
     if (listener) {

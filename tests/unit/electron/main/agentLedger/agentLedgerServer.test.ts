@@ -668,6 +668,25 @@ describe('AgentLedgerServer', () => {
       await client.waitClosed();
     });
 
+    it('stop() flushes the call handler once (pending audit summaries)', async () => {
+      const flush = vi.fn();
+      handler = { catalog: async () => ({}), call: async () => ({}), flush };
+      await server.stop();
+      expect(flush).toHaveBeenCalledTimes(1);
+    });
+
+    it('stop() survives a handler without flush, or a throwing one', async () => {
+      await expect(server.stop()).resolves.toBeUndefined();
+      handler = {
+        catalog: async () => ({}),
+        call: async () => ({}),
+        flush: () => {
+          throw new Error('boom');
+        },
+      };
+      await expect(server.stop()).resolves.toBeUndefined();
+    });
+
     it('routes catalog and call to the injected handler with the session context', async () => {
       const catalog = vi.fn(async () => ({ tools: [] }));
       const call = vi.fn(async () => ({ content: [] }));

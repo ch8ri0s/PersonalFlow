@@ -130,7 +130,7 @@ export function installAuditLogging(
         failed = true;
         throw error;
       } finally {
-        await recordAgentCall(auditLog, {
+        await recordInvocation(auditLog, {
           name,
           toolClass,
           args,
@@ -153,38 +153,11 @@ function isErrorResult(result: unknown): boolean {
 }
 
 /**
- * Who made an agent call, for the ledger's dispatcher (Story 70.2). The
- * headless server has no session, so its entries carry none of these.
- * Identifiers and a timestamp only, never a value the agent sent.
+ * Record one invocation of a catalogued tool by the headless server. The
+ * ledger dispatcher writes its own AD-25 record (Story 71.2,
+ * `src/electron/main/agentDispatcher/agentCallAuditor.ts`).
  */
-export interface AgentCallAuditContext {
-  host_id: string;
-  session_id: string;
-  profile: string;
-  /** ISO time the call was received. */
-  at: string;
-}
-
-/** How a call ended, as the audit entry records it. */
-export type AgentCallAuditOutcome = 'succeeded' | 'failed' | 'invalid';
-
-function contextFields(
-  context: AgentCallAuditContext | undefined
-): Record<string, string> {
-  if (!context) return {};
-  const { host_id, session_id, profile, at } = context;
-  return { host_id, session_id, profile, at };
-}
-
-/**
- * Record one invocation of a catalogued tool. Shared by the headless audit
- * wrapper and the ledger dispatcher's default auditor (Story 70.2), so both
- * write the same `data_access` shape; the dispatcher adds `context`.
- *
- * `outcome: 'invalid'` marks arguments that failed the tool's schema: the
- * handler never ran.
- */
-export async function recordAgentCall(
+async function recordInvocation(
   auditLog: AuditLogSink,
   invocation: {
     name: string;
@@ -192,19 +165,13 @@ export async function recordAgentCall(
     args: unknown;
     result: unknown;
     failed: boolean;
-    outcome?: 'invalid';
-    context?: AgentCallAuditContext;
   }
 ): Promise<void> {
   const { name, toolClass, args, result } = invocation;
   // A refusal (`isError: true`, e.g. TOOL_OFF, MCP_DISABLED or a consent
   // denial) returned nothing to the agent, so it is recorded like a throw.
-  const failed =
-    invocation.failed ||
-    invocation.outcome === 'invalid' ||
-    isErrorResult(result);
-  const outcome: AgentCallAuditOutcome =
-    invocation.outcome ?? (failed ? 'failed' : 'succeeded');
+  const failed = invocation.failed || isErrorResult(result);
+  const outcome = failed ? 'failed' : 'succeeded';
   // A typed refusal is a result, not a throw: record its code so the entry
   // says why the call was refused. A throw leaves no result, so no code.
   const error_code = readAgentErrorCode(result);
@@ -220,29 +187,6 @@ export async function recordAgentCall(
       // Key names and coarse types only — never values. See module docblock.
       arg_shape: summarizeArgs(args),
       result_bytes: failed ? 0 : summarizeResultSize(result),
-      ...contextFields(invocation.context),
-    },
-  });
-}
-
-/**
- * Record a call whose envelope was not `{ name: string, arguments?: object }`
- * (Story 70.2): no tool was resolved, so only the coarse type of the params
- * is stored.
- */
-export async function recordInvalidAgentCall(
-  auditLog: AuditLogSink,
-  call: { params: unknown; context?: AgentCallAuditContext }
-): Promise<void> {
-  const params_shape = summarizeArgs({ params: call.params }).params ?? 'empty';
-  await writeEntry(auditLog, 'invalid call', {
-    description: 'AI agent sent a malformed tool call — refused',
-    metadata: {
-      params_shape,
-      outcome: 'invalid',
-      reason: 'invalid call envelope',
-      error_code: 'INVALID_INPUT',
-      ...contextFields(call.context),
     },
   });
 }
@@ -257,7 +201,7 @@ export async function recordInvalidAgentCall(
  */
 export async function recordUnavailableToolCall(
   auditLog: AuditLogSink,
-  call: { name: unknown; args: unknown; context?: AgentCallAuditContext }
+  call: { name: unknown; args: unknown }
 ): Promise<void> {
   const name_shape = summarizeArgs({ name: call.name }).name ?? 'empty';
   await writeEntry(auditLog, 'unavailable tool', {
@@ -268,7 +212,6 @@ export async function recordUnavailableToolCall(
       reason: NOT_AVAILABLE_TO_HOSTS_REASON,
       error_code: 'NOT_AVAILABLE_TO_HOSTS',
       arg_shape: summarizeArgs(call.args),
-      ...contextFields(call.context),
     },
   });
 }

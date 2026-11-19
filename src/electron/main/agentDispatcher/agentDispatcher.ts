@@ -3,19 +3,23 @@
  * The agent dispatcher (Story 70.2, AD-22): the one place in main that runs
  * an agent `call`. Every call goes through the same fixed pipeline:
  *
- *   validate → rate limit → gate → tool → response filter → audit
+ *   validate → audit ready → rate limit → gate → tool → response filter →
+ *   audit
  *
  * - validate: the envelope `{ name: string, arguments?: object }` is parsed
  *   strictly (`INVALID_INPUT`); a name outside the served set is refused
- *   `NOT_AVAILABLE_TO_HOSTS` and only its shape is audited; the arguments
- *   are re-validated against the entry's Zod input (`INVALID_INPUT`) — the
+ *   `NOT_AVAILABLE_TO_HOSTS` and stored as `tool: null`; the arguments are
+ *   re-validated against the entry's Zod input (`INVALID_INPUT`) — the
  *   proxy is not a trust boundary, and the handler never sees an invalid
  *   argument.
- * - rate limit, gate, filter, audit: injected seams with interim defaults
- *   (`dispatcherSeams.ts`).
+ * - audit ready: a call the auditor cannot record (no sink, no HMAC key) is
+ *   refused before its tool runs (fail closed, Story 71.2).
+ * - rate limit, gate, filter: injected seams with interim defaults
+ *   (`dispatcherSeams.ts`); audit: the injected AD-25 auditor
+ *   (`agentCallAuditor.ts`).
  * - tool: the 69.3 `AGENT_TOOL_HANDLERS` factory, bound lazily, one instance
  *   per tool. A throw becomes a generic `isError` result with no error text,
- *   audited `failed`; the connection stays open.
+ *   audited `failed` / `internal_error`; the connection stays open.
  *
  * Every outcome is audited, refusals and throws included. The auditor never
  * throws into the pipeline. The dispatcher never broadcasts: services emit
@@ -41,7 +45,6 @@ import type {
 import type { SettingsService } from '../../../services/kg/SettingsService';
 import {
   allowAllRateLimiter,
-  createInterimCallAuditor,
   createInterimCallGate,
   passThroughResponseFilter,
   type AgentCallAuditor,
@@ -68,8 +71,11 @@ export interface CreateAgentDispatcherOptions {
   /** Defaults to the interim gate over `getSettingsService`. */
   gate?: AgentCallGate;
   filter?: AgentResponseFilter;
-  /** Defaults to the interim auditor writing to `services.auditLogService`. */
-  auditor?: AgentCallAuditor;
+  /**
+   * The AD-25 auditor (`createAgentCallAuditor`). Required: there is no
+   * interim default, and a call it is not ready to record never runs.
+   */
+  auditor: AgentCallAuditor;
   /**
    * Where the interim gate reads `mcp_enabled` and consent. Omitted, the
    * default gate refuses every call `MCP_DISABLED` (fail closed).
@@ -127,6 +133,21 @@ function genericFailure(): AgentToolResult {
   };
 }
 
+/** A pre-tool seam's refusal; `threw` when the seam itself failed. */
+interface SeamRefusal {
+  result: AgentToolResult;
+  threw: boolean;
+}
+
+/** The audited status of a tool run: a throw wins over an error result. */
+function toolStatus(
+  threw: boolean,
+  isError: boolean
+): 'threw' | 'failed' | 'succeeded' {
+  if (threw) return 'threw';
+  return isError ? 'failed' : 'succeeded';
+}
+
 /**
  * Run a pre-tool seam (limiter, gate). A throw fails closed: the error name
  * is logged, never its text, and the call is refused with the generic
@@ -135,15 +156,16 @@ function genericFailure(): AgentToolResult {
 async function checkSeam(
   seam: 'limiter' | 'gate',
   check: () => Promise<AgentErrorResult | null>
-): Promise<AgentToolResult | null> {
+): Promise<SeamRefusal | null> {
   try {
-    return await check();
+    const refusal = await check();
+    return refusal ? { result: refusal, threw: false } : null;
   } catch (error) {
     logger.error('Agent dispatcher: seam failed', {
       seam,
       error: error instanceof Error ? error.name : typeof error,
     });
-    return genericFailure();
+    return { result: genericFailure(), threw: true };
   }
 }
 
@@ -157,8 +179,7 @@ export function createAgentDispatcher(
   const gate =
     options.gate ??
     createInterimCallGate(options.getSettingsService ?? (() => null));
-  const auditor =
-    options.auditor ?? createInterimCallAuditor(() => services.auditLogService);
+  const { auditor } = options;
   const createHandler = options.createHandler ?? defaultAgentHandlerFactory;
   const bound = new Map<string, BoundAgentToolHandler>();
 
@@ -184,20 +205,41 @@ export function createAgentDispatcher(
     }
   }
 
+  /**
+   * Fail closed: a call the auditor cannot record (no sink, no HMAC key)
+   * never runs. Nothing can be written, so the refusal is logged.
+   */
+  async function auditorReady(entry: AgentCatalogEntry): Promise<boolean> {
+    let ready = false;
+    try {
+      ready = await auditor.ready();
+    } catch (error) {
+      logger.error('Agent dispatcher: audit readiness check failed', {
+        error: error instanceof Error ? error.name : typeof error,
+      });
+    }
+    if (!ready) {
+      logger.warn('Agent dispatcher: audit unavailable, call refused', {
+        tool: entry.name,
+      });
+    }
+    return ready;
+  }
+
   async function refuse(
     ctx: AgentDispatchContext,
     entry: AgentCatalogEntry,
     args: unknown,
-    refusal: AgentToolResult
+    refusal: SeamRefusal
   ): Promise<AgentToolResult> {
     await audit(ctx, {
       kind: 'tool',
       entry,
       args,
-      result: refusal,
-      status: 'failed',
+      result: refusal.result,
+      status: refusal.threw ? 'threw' : 'failed',
     });
-    return refusal;
+    return refusal.result;
   }
 
   /** Tool then filter; a throw in either is a generic failure. */
@@ -259,24 +301,27 @@ export function createAgentDispatcher(
       return invalid;
     }
 
-    // 2. Rate limit.
+    // 2. Audit ready: no record possible, no call (fail closed).
+    if (!(await auditorReady(entry))) return genericFailure();
+
+    // 3. Rate limit.
     const limited = await checkSeam('limiter', () => limiter.check(ctx, entry));
     if (limited) return refuse(ctx, entry, rawArgs, limited);
 
-    // 3. Gate.
+    // 4. Gate.
     const refused = await checkSeam('gate', () => gate.check(ctx, entry));
     if (refused) return refuse(ctx, entry, rawArgs, refused);
 
-    // 4-5. Tool, then response filter.
+    // 5-6. Tool, then response filter.
     const { result, threw } = await runTool(ctx, entry, parsed.data);
 
-    // 6. Audit.
+    // 7. Audit.
     await audit(ctx, {
       kind: 'tool',
       entry,
       args: rawArgs,
       result,
-      status: threw || result.isError === true ? 'failed' : 'succeeded',
+      status: toolStatus(threw, result.isError === true),
     });
     return result;
   }
@@ -284,5 +329,6 @@ export function createAgentDispatcher(
   return {
     catalog: (context) => Promise.resolve(ledgerCatalog(context.profile)),
     call,
+    flush: () => auditor.flush?.(),
   };
 }

@@ -18,6 +18,8 @@ export interface AgentLedgerCallContext {
 export interface AgentLedgerCallHandler {
   catalog(context: AgentLedgerCallContext): Promise<unknown>;
   call(context: AgentLedgerCallContext, params: unknown): Promise<unknown>;
+  /** Writes pending audit summaries now; the ledger calls it on stop. */
+  flush?(): void;
 }
 
 export const NOT_SERVED_YET_MESSAGE =

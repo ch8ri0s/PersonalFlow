@@ -13,13 +13,18 @@ import { getElectronServices } from '../../serviceManager';
 import { logger } from '../../../utils/logger';
 import { setAgentLedgerCallHandler } from '../agentLedger';
 import type { AgentLedgerCallHandler } from '../agentLedger';
+import keychain from '../../../utils/keychain';
+import { createAgentCallAuditor } from './agentCallAuditor';
 import { createAgentDispatcher } from './agentDispatcher';
+import { createParamsHasher, type ParamsHashKeychain } from './paramsHash';
 
 export interface InstallAgentDispatcherOptions {
   /** Defaults to the service manager's `getElectronServices`. */
   getElectronServices?: () => ElectronServices | null;
   /** Defaults to the ledger's `setAgentLedgerCallHandler`. */
   install?: (handler: AgentLedgerCallHandler | null) => void;
+  /** Where the `params_hash` key lives; defaults to the AD-12 keychain. */
+  keychain?: ParamsHashKeychain;
 }
 
 /** Builds the pack and installs the dispatcher. Resolves true when installed. */
@@ -41,6 +46,13 @@ export async function installAgentDispatcher(
         // Re-read through the live tree on every call (fail closed).
         getSettingsService: () =>
           getServices()?.userSettings.settingsService ?? null,
+        auditor: createAgentCallAuditor({
+          // No live service tree, no sink: calls then fail closed.
+          getAuditLog: () => (getServices() ? pack.auditLogService : null),
+          hasher: createParamsHasher({
+            keychain: options.keychain ?? keychain,
+          }),
+        }),
       })
     );
     logger.info('Agent dispatcher installed');

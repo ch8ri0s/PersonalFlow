@@ -32,6 +32,7 @@ import { AgentLedgerServer } from '../../src/electron/main/agentLedger/agentLedg
 import { resolveLedgerEndpoint } from '../../src/electron/main/agentLedger/endpointPath';
 import { createAgentDispatcher } from '../../src/electron/main/agentDispatcher/agentDispatcher';
 import { AGENT_TOOL_HANDLERS } from '../../src/mcp/catalog/handlers';
+import { testAuditor } from '../unit/electron/main/agentDispatcher/dispatcherTestKit';
 import {
   LedgerTestClient,
   readKey,
@@ -121,6 +122,7 @@ describe.skipIf(!process.env.PF_AGENT_DISPATCH_PERF)(
       const dispatcher = createAgentDispatcher({
         services,
         getSettingsService: () => services.settingsService,
+        auditor: testAuditor(services.auditLogService),
       });
       const endpoint = resolveLedgerEndpoint({
         userDataPath: path.join(tmpDir, 'ud'),

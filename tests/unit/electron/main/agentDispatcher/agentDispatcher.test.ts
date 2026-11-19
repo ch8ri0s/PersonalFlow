@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: EUPL-1.2
 /**
- * Agent dispatcher (Story 70.2): every row of the spec's I/O matrix, the
- * fixed pipeline order, and one fail-closed test per guard.
+ * Agent dispatcher (Stories 70.2, 71.2): every row of the I/O matrices, the
+ * fixed pipeline order, one fail-closed test per guard, and the AD-25 record
+ * each call leaves.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
@@ -21,9 +22,13 @@ import type {
   AgentRateLimiter,
   AgentResponseFilter,
 } from '../../../../../src/electron/main/agentDispatcher/dispatcherSeams';
-import { LEDGER_SERVED_CLASSES } from '../../../../../src/electron/main/agentDispatcher/ledgerCatalog';
+import {
+  LEDGER_SERVED_CLASSES,
+  ledgerCatalog,
+} from '../../../../../src/electron/main/agentDispatcher/ledgerCatalog';
 import {
   AGENT_CATALOG,
+  getCatalogEntry,
   type AgentCatalogEntry,
 } from '../../../../../src/mcp/catalog';
 import {
@@ -34,12 +39,28 @@ import type { AgentLedgerCallHandler } from '../../../../../src/electron/main/ag
 import {
   FULL_CONTEXT,
   fakeSettings,
+  manualScheduler,
+  memoryKeychain,
   parseText,
   recordingAuditSink,
   stubPack,
+  testAuditor,
 } from './dispatcherTestKit';
 
 const OK = { content: [{ type: 'text' as const, text: '{"ok":true}' }] };
+const HEX_64 = /^[0-9a-f]{64}$/;
+const TUPLE_KEYS = [
+  'action',
+  'at',
+  'entity_ids_returned',
+  'host_id',
+  'outcome',
+  'params_hash',
+  'profile',
+  'reason',
+  'session_id',
+  'tool',
+];
 
 describe('createAgentDispatcher', () => {
   let audit: ReturnType<typeof recordingAuditSink>;
@@ -47,6 +68,13 @@ describe('createAgentDispatcher', () => {
   let handler: ReturnType<typeof vi.fn>;
   let createHandler: ReturnType<typeof vi.fn>;
   let dispatcher: AgentLedgerCallHandler;
+  let clock: number;
+
+  /** Every call lands in a fresh coalescing window unless a test pins it. */
+  function steppingClock(): number {
+    clock += 20_000;
+    return clock;
+  }
 
   function build(
     overrides: {
@@ -60,11 +88,16 @@ describe('createAgentDispatcher', () => {
       services: stubPack(audit.sink),
       getSettingsService: () => settings.service,
       createHandler: createHandler as unknown as AgentHandlerFactory,
+      auditor: testAuditor(audit.sink, {
+        now: steppingClock,
+        schedule: manualScheduler().schedule,
+      }),
       ...overrides,
     });
   }
 
   beforeEach(() => {
+    clock = 0;
     audit = recordingAuditSink();
     settings = fakeSettings({ mcp_enabled: true });
     handler = vi.fn().mockResolvedValue(OK);
@@ -73,7 +106,7 @@ describe('createAgentDispatcher', () => {
   });
 
   describe('happy read', () => {
-    it('returns the handler result and audits one success with host, session and profile', async () => {
+    it('returns the handler result and writes one AD-25 row', async () => {
       const result = await dispatcher.call(FULL_CONTEXT, {
         name: 'find-contacts',
         arguments: { query: 'Ann' },
@@ -82,18 +115,59 @@ describe('createAgentDispatcher', () => {
       expect(result).toEqual(OK);
       expect(handler).toHaveBeenCalledWith({ query: 'Ann' });
       expect(audit.records).toHaveLength(1);
-      expect(audit.records[0].meta).toMatchObject({
-        tool: 'find-contacts',
-        class: 'read',
-        outcome: 'succeeded',
-        arg_shape: { query: 'string(3)' },
+      const [row] = audit.records;
+      expect(row.event_type).toBe('data_access');
+      expect(row.integration).toBe('mcp');
+      expect(Object.keys(row.meta).sort()).toEqual(TUPLE_KEYS);
+      expect(row.meta).toMatchObject({
+        action: 'agent_call',
         host_id: 'claude-code',
         session_id: 'session-1',
         profile: 'full',
+        tool: 'find-contacts',
+        outcome: 'succeeded',
+        reason: null,
+        entity_ids_returned: [],
       });
-      expect(new Date(audit.records[0].meta.at as string).toISOString()).toBe(
-        audit.records[0].meta.at
+      expect(row.meta.params_hash).toMatch(HEX_64);
+      expect(new Date(row.meta.at as string).toISOString()).toBe(row.meta.at);
+    });
+
+    it('records the entity ids the (filtered) payload returned', async () => {
+      const ids = [
+        '0b5c7e0a-1f2d-4c3b-9a8e-7d6c5b4a3f21',
+        '1c6d8f1b-2e3f-4d4c-8b9f-8e7d6c5b4a32',
+        '2d7e9a2c-3f4a-4e5d-9caf-9f8e7d6c5b43',
+      ];
+      handler.mockResolvedValue({
+        content: [
+          {
+            type: 'text',
+            text: JSON.stringify({
+              contacts: ids.map((id) => ({ id, first_name: 'Ann' })),
+              total: 3,
+            }),
+          },
+        ],
+      });
+      dispatcher = build({
+        filter: {
+          // The filter drops the last contact: it was never shown.
+          apply: async (_ctx, _entry, raw) => {
+            const body = JSON.parse(raw.content[0].text);
+            body.contacts = body.contacts.slice(0, 2);
+            return { content: [{ type: 'text', text: JSON.stringify(body) }] };
+          },
+        },
+      });
+      await dispatcher.call(FULL_CONTEXT, {
+        name: 'find-contacts',
+        arguments: { query: 'Ann' },
+      });
+      expect(audit.records[0].meta.entity_ids_returned).toEqual(
+        ids.slice(0, 2)
       );
+      expect(audit.records[0].raw).not.toContain('Ann');
     });
 
     it('binds each handler lazily, once per tool', async () => {
@@ -145,15 +219,20 @@ describe('createAgentDispatcher', () => {
       expect(handler).not.toHaveBeenCalled();
       expect(audit.records[0].meta).toMatchObject({
         outcome: 'refused',
-        error_code: 'NOT_AVAILABLE_TO_HOSTS',
-        tool_name_shape: 'string(13)',
+        reason: 'NOT_AVAILABLE_TO_HOSTS',
+        tool: null,
         profile: 'slim',
       });
+    });
+
+    it('is never audited', async () => {
+      await dispatcher.catalog(FULL_CONTEXT);
+      expect(audit.records).toHaveLength(0);
     });
   });
 
   describe('unknown and write-class names', () => {
-    it('refuses an unknown name and audits its shape only', async () => {
+    it('refuses an unknown name and stores it as tool: null', async () => {
       const result = await dispatcher.call(FULL_CONTEXT, {
         name: 'delete-contact',
         arguments: { id: 'c-1' },
@@ -161,10 +240,14 @@ describe('createAgentDispatcher', () => {
       expect(readAgentErrorCode(result)).toBe('NOT_AVAILABLE_TO_HOSTS');
       expect(audit.records).toHaveLength(1);
       expect(audit.records[0].raw).not.toContain('delete-contact');
+      expect(audit.records[0].description).not.toContain('delete-contact');
       expect(audit.records[0].meta).toMatchObject({
-        tool_name_shape: 'string(14)',
-        arg_shape: { id: 'string(3)' },
+        tool: null,
+        outcome: 'refused',
+        reason: 'NOT_AVAILABLE_TO_HOSTS',
+        entity_ids_returned: [],
       });
+      expect(audit.records[0].meta.params_hash).toMatch(HEX_64);
     });
 
     const nonRead = AGENT_CATALOG.filter((e) => e.class !== 'read');
@@ -190,7 +273,7 @@ describe('createAgentDispatcher', () => {
         expect(readAgentErrorCode(result)).toBe('NOT_AVAILABLE_TO_HOSTS');
         expect(createHandler).not.toHaveBeenCalled();
         expect(handler).not.toHaveBeenCalled();
-        expect(audit.records[0].raw).not.toContain(name);
+        expect(audit.records[0].meta.tool).toBeNull();
       }
     );
   });
@@ -206,10 +289,11 @@ describe('createAgentDispatcher', () => {
       expect(handler).not.toHaveBeenCalled();
       expect(audit.records[0].meta).toMatchObject({
         tool: 'find-contacts',
-        outcome: 'invalid',
-        error_code: 'INVALID_INPUT',
-        result_bytes: 0,
+        outcome: 'refused',
+        reason: 'INVALID_INPUT',
+        entity_ids_returned: [],
       });
+      expect(audit.records[0].raw).not.toContain('limit');
     });
 
     it('re-validates per entry: a required argument missing is refused', async () => {
@@ -242,11 +326,12 @@ describe('createAgentDispatcher', () => {
       expect(handler).not.toHaveBeenCalled();
       expect(audit.records).toHaveLength(1);
       expect(audit.records[0].meta).toMatchObject({
-        outcome: 'invalid',
-        error_code: 'INVALID_INPUT',
+        tool: null,
+        outcome: 'refused',
+        reason: 'INVALID_INPUT',
         session_id: 'session-1',
       });
-      expect(audit.records[0].meta).not.toHaveProperty('tool');
+      expect(audit.records[0].meta.params_hash).toMatch(HEX_64);
     });
   });
 
@@ -260,8 +345,10 @@ describe('createAgentDispatcher', () => {
       expect(readAgentErrorCode(result)).toBe('MCP_DISABLED');
       expect(handler).not.toHaveBeenCalled();
       expect(audit.records[0].meta).toMatchObject({
-        outcome: 'failed',
-        error_code: 'MCP_DISABLED',
+        outcome: 'refused',
+        reason: 'MCP_DISABLED',
+        tool: 'find-contacts',
+        entity_ids_returned: [],
       });
     });
 
@@ -295,6 +382,7 @@ describe('createAgentDispatcher', () => {
       dispatcher = createAgentDispatcher({
         services: stubPack(audit.sink),
         createHandler: createHandler as unknown as AgentHandlerFactory,
+        auditor: testAuditor(audit.sink),
       });
       const result = await dispatcher.call(FULL_CONTEXT, {
         name: 'crm-summary',
@@ -311,7 +399,11 @@ describe('createAgentDispatcher', () => {
       });
       expect(readAgentErrorCode(result)).toBe('TOOL_OFF');
       expect(handler).not.toHaveBeenCalled();
-      expect(audit.records[0].meta).toMatchObject({ error_code: 'TOOL_OFF' });
+      expect(audit.records[0].meta).toMatchObject({
+        outcome: 'refused',
+        reason: 'TOOL_OFF',
+        entity_ids_returned: [],
+      });
     });
   });
 
@@ -319,7 +411,7 @@ describe('createAgentDispatcher', () => {
     const SECRET = 'SEAM_SECRET_91c2';
 
     it.each(['limiter', 'gate'] as const)(
-      'a throwing %s: generic result, tool never runs, one audit entry',
+      'a throwing %s: generic result, tool never runs, failed / internal_error',
       async (seam) => {
         const throwing = {
           check: vi.fn().mockRejectedValue(new Error(SECRET)),
@@ -341,6 +433,7 @@ describe('createAgentDispatcher', () => {
         expect(audit.records[0].meta).toMatchObject({
           tool: 'crm-summary',
           outcome: 'failed',
+          reason: 'internal_error',
         });
         expect(audit.records[0].raw).not.toContain(SECRET);
       }
@@ -375,14 +468,14 @@ describe('createAgentDispatcher', () => {
       expect(gate.check).not.toHaveBeenCalled();
       expect(handler).not.toHaveBeenCalled();
       expect(audit.records[0].meta).toMatchObject({
-        error_code: 'RATE_LIMITED',
-        outcome: 'failed',
+        reason: 'RATE_LIMITED',
+        outcome: 'refused',
       });
     });
   });
 
-  describe('handler throws', () => {
-    it('returns a generic isError result with no error text and audits failed', async () => {
+  describe('handler throws or errors', () => {
+    it('a throw: generic isError result, no error text, failed / internal_error', async () => {
       handler.mockRejectedValue(new Error('SQLITE_SECRET /Users/x/db.sqlite'));
       const result = await dispatcher.call(FULL_CONTEXT, {
         name: 'crm-summary',
@@ -395,6 +488,7 @@ describe('createAgentDispatcher', () => {
       expect(audit.records[0].meta).toMatchObject({
         tool: 'crm-summary',
         outcome: 'failed',
+        reason: 'internal_error',
       });
       expect(audit.records[0].raw).not.toContain('SQLITE_SECRET');
     });
@@ -410,6 +504,7 @@ describe('createAgentDispatcher', () => {
       });
       expect(JSON.stringify(result)).not.toContain('FILTER_SECRET');
       expect((result as { isError?: boolean }).isError).toBe(true);
+      expect(audit.records[0].meta.reason).toBe('internal_error');
     });
 
     it('keeps serving after a throw', async () => {
@@ -420,20 +515,40 @@ describe('createAgentDispatcher', () => {
       ).toEqual(OK);
     });
 
-    it('audits an isError handler result as failed', async () => {
+    it('an untyped isError result is failed / tool_error, never coalesced', async () => {
+      const pinned = manualScheduler();
+      dispatcher = build({
+        auditor: testAuditor(audit.sink, {
+          now: () => 1_000,
+          schedule: pinned.schedule,
+        }),
+      });
       handler.mockResolvedValue({
-        content: [{ type: 'text', text: 'Error: nope' }],
+        content: [{ type: 'text', text: 'Error: SECRET_TOOL_TEXT' }],
         isError: true,
       });
-      await dispatcher.call(FULL_CONTEXT, { name: 'crm-summary' });
-      expect(audit.records[0].meta.outcome).toBe('failed');
+      for (let i = 0; i < 3; i += 1) {
+        await dispatcher.call(FULL_CONTEXT, { name: 'crm-summary' });
+      }
+      expect(audit.records).toHaveLength(3);
+      for (const record of audit.records) {
+        expect(record.meta).toMatchObject({
+          outcome: 'failed',
+          reason: 'tool_error',
+        });
+        expect(record.raw).not.toContain('SECRET_TOOL_TEXT');
+      }
+      expect(pinned.pending.size).toBe(0);
     });
   });
 
   describe('auditor seam', () => {
     it('never throws into the pipeline', async () => {
       dispatcher = build({
-        auditor: { record: vi.fn().mockRejectedValue(new Error('disk full')) },
+        auditor: {
+          ready: async () => true,
+          record: vi.fn().mockRejectedValue(new Error('disk full')),
+        },
       });
       expect(
         await dispatcher.call(FULL_CONTEXT, { name: 'crm-summary' })
@@ -443,14 +558,94 @@ describe('createAgentDispatcher', () => {
       );
     });
 
-    it('defaults to the pack audit sink', async () => {
+    it('passes flush through to the auditor', () => {
+      const flush = vi.fn();
+      dispatcher = build({
+        auditor: { ready: async () => true, record: vi.fn(), flush },
+      });
+      dispatcher.flush?.();
+      expect(flush).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('fail closed when the call cannot be recorded', () => {
+    async function expectRefusedBeforeTool(): Promise<void> {
+      const limiter = { check: vi.fn().mockResolvedValue(null) };
+      const gate = { check: vi.fn().mockResolvedValue(null) };
+      const result = await createAgentDispatcher({
+        services: stubPack(audit.sink),
+        getSettingsService: () => settings.service,
+        createHandler: createHandler as unknown as AgentHandlerFactory,
+        limiter,
+        gate,
+        auditor: currentAuditor,
+      }).call(FULL_CONTEXT, { name: 'crm-summary' });
+      expect(result).toEqual({
+        content: [{ type: 'text', text: HANDLER_FAILED_MESSAGE }],
+        isError: true,
+      });
+      expect(limiter.check).not.toHaveBeenCalled();
+      expect(gate.check).not.toHaveBeenCalled();
+      expect(handler).not.toHaveBeenCalled();
+    }
+
+    let currentAuditor: AgentCallAuditor;
+
+    it('no audit sink: the tool never runs, nothing is written', async () => {
+      currentAuditor = testAuditor(null);
+      await expectRefusedBeforeTool();
+    });
+
+    it('the key cannot be saved: the tool never runs, nothing is written', async () => {
+      const { keychain, state } = memoryKeychain();
+      state.failSave = true;
+      currentAuditor = testAuditor(audit.sink, { keychain });
+      await expectRefusedBeforeTool();
+      expect(audit.records).toHaveLength(0);
+    });
+
+    it('the key cannot be loaded: the tool never runs, nothing is written', async () => {
+      const { keychain, state } = memoryKeychain();
+      state.failLoad = true;
+      currentAuditor = testAuditor(audit.sink, { keychain });
+      await expectRefusedBeforeTool();
+      expect(audit.records).toHaveLength(0);
+    });
+
+    it('a throwing readiness check fails closed', async () => {
+      currentAuditor = {
+        record: vi.fn(),
+        ready: vi.fn().mockRejectedValue(new Error('x')),
+      };
+      await expectRefusedBeforeTool();
+      expect(currentAuditor.record).not.toHaveBeenCalled();
+    });
+
+    it('a validation refusal is still answered while the key is unavailable', async () => {
+      const { keychain, state } = memoryKeychain();
+      state.failSave = true;
+      dispatcher = build({ auditor: testAuditor(audit.sink, { keychain }) });
+      expect(readAgentErrorCode(await dispatcher.call(FULL_CONTEXT, 42))).toBe(
+        'INVALID_INPUT'
+      );
+      expect(audit.records).toHaveLength(0);
+    });
+
+    it('recovers once the key becomes available', async () => {
+      const { keychain, state } = memoryKeychain();
+      state.failSave = true;
+      dispatcher = build({ auditor: testAuditor(audit.sink, { keychain }) });
       await dispatcher.call(FULL_CONTEXT, { name: 'crm-summary' });
-      expect(audit.sink.logEvent).toHaveBeenCalledTimes(1);
+      state.failSave = false;
+      expect(
+        await dispatcher.call(FULL_CONTEXT, { name: 'crm-summary' })
+      ).toEqual(OK);
+      expect(audit.records).toHaveLength(1);
     });
   });
 
   describe('pipeline order', () => {
-    it('runs limiter → gate → tool → filter → audit, exactly once each', async () => {
+    it('runs ready → limiter → gate → tool → filter → audit, exactly once each', async () => {
       const order: string[] = [];
       handler.mockImplementation(async () => {
         order.push('tool');
@@ -476,26 +671,40 @@ describe('createAgentDispatcher', () => {
           },
         },
         auditor: {
+          ready: async () => {
+            order.push('ready');
+            return true;
+          },
           record: async () => {
             order.push('audit');
           },
         },
       });
       await dispatcher.call(FULL_CONTEXT, { name: 'crm-summary' });
-      expect(order).toEqual(['limit', 'gate', 'tool', 'filter', 'audit']);
+      expect(order).toEqual([
+        'ready',
+        'limit',
+        'gate',
+        'tool',
+        'filter',
+        'audit',
+      ]);
     });
 
-    it('validates before the limiter: an invalid call never reaches it', async () => {
+    it('validates before the readiness check and the limiter', async () => {
       const limiter = { check: vi.fn().mockResolvedValue(null) };
-      dispatcher = build({ limiter });
+      const ready = vi.fn().mockResolvedValue(true);
+      const record = vi.fn().mockResolvedValue(undefined);
+      dispatcher = build({ limiter, auditor: { ready, record } });
       await dispatcher.call(FULL_CONTEXT, 42);
       await dispatcher.call(FULL_CONTEXT, { name: 'add-note' });
       await dispatcher.call(FULL_CONTEXT, {
         name: 'find-contacts',
         arguments: {},
       });
+      expect(ready).not.toHaveBeenCalled();
       expect(limiter.check).not.toHaveBeenCalled();
-      expect(audit.records).toHaveLength(3);
+      expect(record).toHaveBeenCalledTimes(3);
     });
 
     it('gives the seams the session context and the served entry', async () => {
@@ -524,61 +733,207 @@ describe('createAgentDispatcher', () => {
     });
   });
 
-  describe('audit never stores argument values', () => {
+  describe('refusal coalescing', () => {
+    it('five same refusals in 10 s: one row now, one summary of 4 at window end', async () => {
+      const timers = manualScheduler();
+      let now = 0;
+      dispatcher = build({
+        auditor: testAuditor(audit.sink, {
+          now: () => now,
+          schedule: timers.schedule,
+        }),
+      });
+      settings.values.mcp_allow_read = false;
+      const call = { name: 'find-contacts', arguments: { query: 'Ann' } };
+
+      await dispatcher.call(FULL_CONTEXT, call);
+      // Written before the call returned.
+      expect(audit.records).toHaveLength(1);
+      for (let i = 1; i < 5; i += 1) {
+        now = i * 1_000;
+        await dispatcher.call(FULL_CONTEXT, call);
+      }
+      expect(audit.records).toHaveLength(1);
+
+      // Another reason and another host each get their own window.
+      settings.values.mcp_allow_read = true;
+      settings.values.mcp_enabled = false;
+      await dispatcher.call(FULL_CONTEXT, call);
+      settings.values.mcp_enabled = true;
+      settings.values.mcp_allow_read = false;
+      await dispatcher.call({ ...FULL_CONTEXT, host_id: 'cursor' }, call);
+      expect(audit.records).toHaveLength(3);
+
+      timers.fire();
+      await vi.waitFor(() => expect(audit.records).toHaveLength(4));
+      const summary = audit.records[3];
+      expect(Object.keys(summary.meta).sort()).toEqual(
+        [...TUPLE_KEYS, 'coalesced'].sort()
+      );
+      expect(summary.meta).toMatchObject({
+        action: 'agent_call',
+        host_id: 'claude-code',
+        outcome: 'refused',
+        reason: 'TOOL_OFF',
+        coalesced: 4,
+        session_id: null,
+        tool: null,
+        params_hash: null,
+        profile: 'full',
+        entity_ids_returned: [],
+      });
+      // The latest folded call's time, not the window's first.
+      expect(
+        Date.parse(summary.meta.at as string) >=
+          Date.parse(audit.records[0].meta.at as string)
+      ).toBe(true);
+    });
+
+    it('ledger stop: each pending summary is written once', async () => {
+      const timers = manualScheduler();
+      dispatcher = build({
+        auditor: testAuditor(audit.sink, {
+          now: () => 0,
+          schedule: timers.schedule,
+        }),
+      });
+      settings.values.mcp_allow_read = false;
+      const call = { name: 'find-contacts', arguments: { query: 'Ann' } };
+      for (let i = 0; i < 3; i += 1) {
+        await dispatcher.call(FULL_CONTEXT, call);
+        await dispatcher.call({ ...FULL_CONTEXT, host_id: 'goose' }, call);
+      }
+      expect(audit.records).toHaveLength(2);
+
+      dispatcher.flush?.();
+      dispatcher.flush?.();
+      timers.fire();
+      await vi.waitFor(() => expect(audit.records).toHaveLength(4));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(audit.records).toHaveLength(4);
+      expect(
+        audit.records.slice(2).map((r) => [r.meta.host_id, r.meta.coalesced])
+      ).toEqual([
+        ['claude-code', 2],
+        ['goose', 2],
+      ]);
+    });
+
+    it('never coalesces successes or throws', async () => {
+      dispatcher = build({
+        auditor: testAuditor(audit.sink, { now: () => 0 }),
+      });
+      await dispatcher.call(FULL_CONTEXT, { name: 'crm-summary' });
+      await dispatcher.call(FULL_CONTEXT, { name: 'crm-summary' });
+      handler.mockRejectedValue(new Error('x'));
+      await dispatcher.call(FULL_CONTEXT, { name: 'crm-summary' });
+      await dispatcher.call(FULL_CONTEXT, { name: 'crm-summary' });
+      expect(audit.records.map((r) => r.meta.outcome)).toEqual([
+        'succeeded',
+        'succeeded',
+        'failed',
+        'failed',
+      ]);
+    });
+  });
+
+  describe('no row ever holds caller text (NFR-6)', () => {
     const SENTINEL = 'SENTINEL_7f3a';
 
-    it('across every outcome, no entry contains a sentinel', async () => {
-      const args = {
-        query: `${SENTINEL}-q`,
-        tag: `${SENTINEL}-t`,
-        company: `${SENTINEL}-c`,
-      };
-      // success
-      await dispatcher.call(FULL_CONTEXT, {
-        name: 'find-contacts',
-        arguments: args,
-      });
-      // invalid args (bad type alongside sentinels)
-      await dispatcher.call(FULL_CONTEXT, {
-        name: 'find-contacts',
-        arguments: { ...args, limit: `${SENTINEL}-l` },
-      });
-      // unavailable name carrying sentinels
-      await dispatcher.call(FULL_CONTEXT, {
-        name: `${SENTINEL}-name`,
-        arguments: args,
-      });
-      // write-class name
-      await dispatcher.call(FULL_CONTEXT, {
-        name: 'add-note',
-        arguments: { contact_id: `${SENTINEL}-id`, content: `${SENTINEL}-x` },
-      });
-      // bad envelope carrying sentinels
-      await dispatcher.call(FULL_CONTEXT, {
-        name: `${SENTINEL}-n`,
-        bad: SENTINEL,
-      });
-      await dispatcher.call(FULL_CONTEXT, `${SENTINEL}-raw`);
-      // gate refusal
-      settings.values.mcp_enabled = false;
-      await dispatcher.call(FULL_CONTEXT, {
-        name: 'find-contacts',
-        arguments: args,
-      });
-      settings.values.mcp_enabled = true;
-      // handler throw with the sentinel in its message
-      handler.mockRejectedValueOnce(new Error(SENTINEL));
-      await dispatcher.call(FULL_CONTEXT, {
-        name: 'find-contacts',
-        arguments: args,
-      });
-
-      expect(audit.records).toHaveLength(8);
-      for (const record of audit.records) {
-        expect(record.raw).not.toContain(SENTINEL);
-        expect(record.description).not.toContain(SENTINEL);
+    /** A value for a JSON Schema node, with the sentinel in every string. */
+    function sample(schema: Record<string, any>): unknown {
+      if (Array.isArray(schema.enum)) return schema.enum[0];
+      switch (schema.type) {
+        case 'string':
+          return `${SENTINEL}-s`;
+        case 'number':
+        case 'integer':
+          return schema.minimum ?? 1;
+        case 'boolean':
+          return true;
+        case 'array':
+          return [sample(schema.items ?? { type: 'string' })];
+        default:
+          return `${SENTINEL}-x`;
       }
+    }
+
+    function sentinelArgs(name: string): Record<string, unknown> {
+      const tool = ledgerCatalog('full').tools.find((t) => t.name === name)!;
+      const properties = (tool.inputSchema.properties ?? {}) as Record<
+        string,
+        Record<string, any>
+      >;
+      const args: Record<string, unknown> = {
+        [`${SENTINEL}_key`]: `${SENTINEL}-v`,
+      };
+      for (const [key, schema] of Object.entries(properties)) {
+        // eslint-disable-next-line security/detect-object-injection -- schema keys
+        args[key] = sample(schema);
+      }
+      return args;
+    }
+
+    const served = ledgerCatalog('full').tools.map((t) => t.name);
+
+    it('serves tools to test against', () => {
+      expect(served.length).toBeGreaterThan(5);
     });
+
+    it.each(served)(
+      '%s: sentinel args, an echoing payload and every outcome leave no sentinel',
+      async (name) => {
+        const args = sentinelArgs(name);
+        const entry = getCatalogEntry(name);
+        expect(entry.input.safeParse(args).success).toBe(true);
+        // The tool echoes caller text back, under the keys ids live in.
+        handler.mockImplementation(async (parsed: Record<string, unknown>) => ({
+          content: [
+            {
+              type: 'text',
+              text: JSON.stringify({
+                id: SENTINEL,
+                contact_id: SENTINEL,
+                contacts: [{ id: SENTINEL }],
+                results: [{ id: SENTINEL }],
+                entities: [{ id: SENTINEL }],
+                relations: [{ from: SENTINEL, to: SENTINEL }],
+                echo: parsed,
+              }),
+            },
+          ],
+        }));
+
+        await dispatcher.call(FULL_CONTEXT, { name, arguments: args });
+        handler.mockResolvedValueOnce({
+          content: [{ type: 'text', text: `Error: ${SENTINEL}` }],
+          isError: true,
+        });
+        await dispatcher.call(FULL_CONTEXT, { name, arguments: args });
+        handler.mockRejectedValueOnce(new Error(SENTINEL));
+        await dispatcher.call(FULL_CONTEXT, { name, arguments: args });
+        settings.values.mcp_enabled = false;
+        await dispatcher.call(FULL_CONTEXT, { name, arguments: args });
+        settings.values.mcp_enabled = true;
+        await dispatcher.call(FULL_CONTEXT, {
+          name,
+          arguments: { ...args, limit: SENTINEL, id: 7 },
+        });
+        await dispatcher.call(FULL_CONTEXT, {
+          name: `${SENTINEL}-name`,
+          arguments: args,
+        });
+        await dispatcher.call(FULL_CONTEXT, { name: SENTINEL, bad: SENTINEL });
+        await dispatcher.call(FULL_CONTEXT, `${SENTINEL}-raw`);
+
+        expect(audit.records.length).toBeGreaterThanOrEqual(7);
+        expect(audit.records[0].meta.outcome).toBe('succeeded');
+        for (const record of audit.records) {
+          expect(record.raw).not.toContain(SENTINEL);
+          expect(record.description).not.toContain(SENTINEL);
+        }
+      }
+    );
   });
 
   describe('default handler factory', () => {

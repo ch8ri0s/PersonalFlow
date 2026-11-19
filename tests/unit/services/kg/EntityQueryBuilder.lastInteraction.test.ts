@@ -63,14 +63,38 @@ describe('EntityQueryBuilder — interaction-recency sort (Story 55.5)', () => {
   afterAll(() => realDb.close());
 
   it('buildOrderClause emits the portable NULL-last CASE ordering (no NULLS LAST, DESC timestamp)', () => {
-    const clause = (builder as any).buildOrderClause({
-      order_by: 'last_interaction',
-      order_direction: 'ASC', // direction must be IGNORED
-    });
-    expect(clause).toBe(
-      'ORDER BY (CASE WHEN last_interaction_at IS NULL THEN 1 ELSE 0 END), last_interaction_at DESC, name ASC'
+    for (const order_direction of [undefined, 'DESC', 'desc']) {
+      const clause = (builder as any).buildOrderClause({
+        order_by: 'last_interaction',
+        order_direction,
+      });
+      expect(clause).toBe(
+        'ORDER BY (CASE WHEN last_interaction_at IS NULL THEN 1 ELSE 0 END), last_interaction_at DESC, name ASC'
+      );
+      expect(clause).not.toMatch(/NULLS (FIRST|LAST)/i);
+    }
+  });
+
+  it('an explicit ASC emits the exact reverse: never-interacted FIRST, ASC timestamp (DW-61)', () => {
+    for (const order_direction of ['ASC', 'asc']) {
+      const clause = (builder as any).buildOrderClause({
+        order_by: 'last_interaction',
+        order_direction,
+      });
+      expect(clause).toBe(
+        'ORDER BY (CASE WHEN last_interaction_at IS NULL THEN 0 ELSE 1 END), last_interaction_at ASC, name ASC'
+      );
+    }
+  });
+
+  it('orders least-recent-first with never-interacted (NULL) FIRST when ASC is requested (DW-61)', async () => {
+    const result = await builder.buildEntityQuery(
+      { type: 'Contact' },
+      { order_by: 'last_interaction', order_direction: 'ASC' }
     );
-    expect(clause).not.toMatch(/NULLS (FIRST|LAST)/i);
+    expect(result.success).toBe(true);
+    const ids = result.data!.entities.map((e: any) => e.id);
+    expect(ids).toEqual(['c-never', 'c-old', 'c-mid', 'c-recent']);
   });
 
   it('orders most-recent-first with never-interacted (NULL) LAST', async () => {

@@ -72,16 +72,40 @@ describe('EntityQueryBuilder — verification-staleness sort (Story 55.3)', () =
 
   afterAll(() => realDb.close());
 
-  it('buildOrderClause emits the portable NULL-first CASE ordering (no NULLS FIRST, no direction)', () => {
-    const clause = (builder as any).buildOrderClause({
-      order_by: 'verification_staleness',
-      order_direction: 'DESC', // direction must be IGNORED
-    });
-    expect(clause).toBe(
-      'ORDER BY (CASE WHEN last_verified_at IS NULL THEN 0 ELSE 1 END), last_verified_at ASC, name ASC'
+  it('buildOrderClause emits the portable NULL-first CASE ordering (no NULLS FIRST, no DESC)', () => {
+    for (const order_direction of [undefined, 'ASC', 'asc']) {
+      const clause = (builder as any).buildOrderClause({
+        order_by: 'verification_staleness',
+        order_direction,
+      });
+      expect(clause).toBe(
+        'ORDER BY (CASE WHEN last_verified_at IS NULL THEN 0 ELSE 1 END), last_verified_at ASC, name ASC'
+      );
+      expect(clause).not.toMatch(/NULLS (FIRST|LAST)/i);
+      expect(clause).not.toMatch(/\bDESC\b/);
+    }
+  });
+
+  it('an explicit DESC emits the exact reverse: never-verified LAST, DESC timestamp (DW-58)', () => {
+    for (const order_direction of ['DESC', 'desc']) {
+      const clause = (builder as any).buildOrderClause({
+        order_by: 'verification_staleness',
+        order_direction,
+      });
+      expect(clause).toBe(
+        'ORDER BY (CASE WHEN last_verified_at IS NULL THEN 1 ELSE 0 END), last_verified_at DESC, name ASC'
+      );
+    }
+  });
+
+  it('orders most-recently-verified first with never-verified (NULL) LAST when DESC is requested (DW-58)', async () => {
+    const result = await builder.buildEntityQuery(
+      { type: 'Contact' },
+      { order_by: 'verification_staleness', order_direction: 'DESC' }
     );
-    expect(clause).not.toMatch(/NULLS (FIRST|LAST)/i);
-    expect(clause).not.toMatch(/\bDESC\b/);
+    expect(result.success).toBe(true);
+    const ids = result.data!.entities.map((e: any) => e.id);
+    expect(ids).toEqual(['c-recent', 'c-old', 'c-veryold', 'c-never']);
   });
 
   it('orders stalest-first with never-verified (NULL) FIRST', async () => {

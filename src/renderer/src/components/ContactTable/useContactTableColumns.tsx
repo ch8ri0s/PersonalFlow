@@ -307,6 +307,10 @@ export const useContactTableColumns = ({
         // — never color alone (a11y).
         id: 'verification_staleness',
         header: tContacts('lastVerified'),
+        // First click asks for ASC = stalest first (the server default); the
+        // second click's DESC is the server's true reverse (DW-58). Pinned so
+        // TanStack's data-driven auto direction can't flip the first click.
+        sortDescFirst: false,
         accessorFn: (contact) => contact.lastVerifiedAt ?? null,
         cell: ({ row }) => {
           const contact = row.original;
@@ -351,6 +355,10 @@ export const useContactTableColumns = ({
         // by icon + TEXT + aria-label — never color alone (a11y).
         id: 'last_interaction',
         header: tContacts('lastInteraction'),
+        // First click asks for DESC = most recent first (the server default);
+        // the second click's ASC is the server's true reverse (DW-61). Without
+        // this, ISO-string values make TanStack start at ASC (oldest first).
+        sortDescFirst: true,
         accessorFn: (contact) => contact.lastInteractionAt ?? null,
         cell: ({ row }) => {
           const contact = row.original;

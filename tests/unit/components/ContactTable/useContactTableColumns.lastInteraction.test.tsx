@@ -78,6 +78,21 @@ describe('useContactTableColumns — Last interaction column (Story 55.5)', () =
     expect(col.header).toBe('Last interaction');
   });
 
+  it('starts its sort toggle at DESC (most recent first) so the arrow matches the rows (DW-61)', () => {
+    const columns = getColumns();
+    const col: any = columns.find((c: any) => c.id === 'last_interaction');
+    expect(col.sortDescFirst).toBe(true);
+  });
+
+  it('starts the Last verified sort toggle at ASC (stalest first) (DW-58)', () => {
+    const columns = getColumns();
+    const col: any = columns.find(
+      (c: any) => c.id === 'verification_staleness'
+    );
+    expect(col).toBeDefined();
+    expect(col.sortDescFirst).toBe(false);
+  });
+
   it('labels an email interaction "Emailed <date>" with a matching aria-label', () => {
     const { getByTestId } = renderCell(
       baseContact({

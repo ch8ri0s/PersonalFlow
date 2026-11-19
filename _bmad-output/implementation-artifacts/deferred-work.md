@@ -482,7 +482,8 @@ origin: migrated from legacy ledger ("Deferred from: code review of 53-2-conflic
 location: n/a
 source_spec: `_bmad-output/implementation-artifacts/spec-55-3-staleness-everywhere-it-matters.md`
 reason: The "Last Verified" contact-table column shows a directional sort arrow, but the server `verification_staleness` sort is fixed stalest-first and ignores direction — clicking to reverse flips the arrow, not the rows. Evidence: `buildOrderClause` hardcodes the staleness ordering; the column header toggle is a server no-op. Minor UX polish — either make the column non-toggleable or add a true descending variant.
-status: open
+resolution: fixed: EntityQueryBuilder.buildOrderClause honors an explicit DESC for `verification_staleness` with the exact reverse ordering (most recently verified first, never-verified last; ASC or no direction keeps stalest-first), and the Last verified column pins `sortDescFirst: false` so its first click stays stalest-first; builder + column tests updated.
+status: done 2026-11-19
 
 ### DW-59: Interactions recorded for a merged-away/soft-deleted contact bump (or fail to bump) the dead entity row and are never re-parented to the surviving contact — `entities.last_interaction_at` (and 55.4's…
 
@@ -508,7 +509,8 @@ origin: migrated from legacy ledger ("Deferred from: code review of 53-2-conflic
 location: n/a
 source_spec: `_bmad-output/implementation-artifacts/spec-55-5-sort-by-last-interaction-becomes-real.md`
 reason: The "Last interaction" contact-table column exposes a sort affordance, but the server `last_interaction` sort is fixed most-recent-first and ignores direction — toggling to ascending is a silent no-op. Evidence: `buildOrderClause` hardcodes the ordering (mirrors 55.3's `verification_staleness`). Same deferred UX-polish class as 55.3's "Last verified" column arrow.
-status: open
+resolution: fixed: EntityQueryBuilder.buildOrderClause honors an explicit ASC for `last_interaction` with the exact reverse ordering (least recent first, never-interacted first; DESC or no direction keeps most-recent-first), and the Last interaction column pins `sortDescFirst: true` so TanStack's string auto-direction no longer starts the toggle at ASC; builder + column tests updated.
+status: done 2026-11-19
 
 ### DW-62: RESOLVED (2026-07-13) — the 55.6 job-change heuristic-efficacy decision (above) was resolved to company→domain matching and implemented
 
@@ -2402,7 +2404,8 @@ location: src/renderer/src/i18n/locales/en.json:1726
 source_spec: `spec-dw-172-gmail-revoke-copy-honesty.md`
 severity: medium
 reason: en.json revokeConfirmExportOrDeleteMac and fr.json revokeConfirmExportOrDeleteMac are unchanged. Contacts → Export only exports (pages/contacts/ContactActions.tsx export item). The DW-172 intent explicitly says to leave the Mac variant alone, so this is pre-existing and out of scope. The new real-catalog test pins the Mac string byte for byte, so a future reword must update that row.
-status: open
+resolution: fixed: the Mac revoke clause (en + fr) now says only "export" for the export path, and the real-catalog test applies the DW-172 no-delete-verb check to both the Gmail and the Mac clause.
+status: done 2026-11-19
 
 ### DW-273: The Mac Contacts revoke clause says "via Delete Imported Contacts in this dialog", but that button lives in the parent IntegrationDetailDialog, not in the revoke confirmation where the sentence is
 
@@ -2411,7 +2414,8 @@ location: src/renderer/src/i18n/locales/en.json:1726
 source_spec: `spec-dw-172-gmail-revoke-copy-honesty.md`
 severity: low
 reason: RevokeConfirmDialog in IntegrationConsentRow.tsx shows only Cancel and Revoke consent. The Delete Imported Contacts control is in IntegrationDetailDialog.tsx. This is pre-existing Mac copy that the intent excludes from DW-172.
-status: open
+resolution: fixed: the Mac revoke clause (en + fr) now points to Delete Imported Contacts "in the Integration Details window" (IntegrationDetailDialog, which hosts the revoke confirmation) instead of "in this dialog".
+status: done 2026-11-19
 
 ### DW-274: The "Contacts → Export" breadcrumb in both revoke clauses is approximate. The real path is Contacts page → Actions menu → Export Contacts.
 
@@ -2420,7 +2424,8 @@ location: src/renderer/src/pages/contacts/ContactActions.tsx:63
 source_spec: `spec-dw-172-gmail-revoke-copy-honesty.md`
 severity: low
 reason: pages/contacts/ContactActions.tsx renders export as the contact-actions-export-item inside the tCommon('actions') dropdown. The label is pre-existing in both the Gmail and Mac strings, and the DW-172 intent prescribes it verbatim.
-status: open
+resolution: fixed: both revoke clauses (en + fr) name the real path Contacts → Actions → Export Contacts (fr: Contacts → Actions → Exporter des Contacts), matching ContactActions.tsx labels; pinned-copy tests updated.
+status: done 2026-11-19
 
 ### DW-275: The retrospective workflow never runs check:epic-close itself; it is only documented in the root CLAUDE.md Commands line and the script header.
 

@@ -406,9 +406,14 @@ export class EntityQueryBuilder extends BaseServiceDB {
     // filter/tile/insight, which all treat NULL as most-stale), tie-broken by
     // name. Dedicated branch (NOT a SORT_FIELD_MAP entry, which always appends
     // a direction). The CASE form is version-safe — no reliance on `NULLS
-    // FIRST`. Direction is ignored: this ordering is inherently stalest-first
-    // regardless of the header toggle.
+    // FIRST`. ASC (or no direction) is the stalest-first default; an explicit
+    // DESC is its exact reverse — most recently verified first, never-verified
+    // LAST — so the column header toggle reorders the rows (DW-58). Name stays
+    // the ASC tie-break either way.
     if (options.order_by === 'verification_staleness') {
+      if (this.explicitDirection(options) === 'DESC') {
+        return 'ORDER BY (CASE WHEN last_verified_at IS NULL THEN 1 ELSE 0 END), last_verified_at DESC, name ASC';
+      }
       return 'ORDER BY (CASE WHEN last_verified_at IS NULL THEN 0 ELSE 1 END), last_verified_at ASC, name ASC';
     }
 
@@ -417,9 +422,14 @@ export class EntityQueryBuilder extends BaseServiceDB {
     // mirror of the verification_staleness branch, flipped: NULL sorts to the
     // END and the timestamp is DESC. Dedicated branch (NOT a SORT_FIELD_MAP
     // entry, which always appends a direction). Portable CASE form — no
-    // reliance on `NULLS LAST`. Direction is ignored: this ordering is
-    // inherently most-recent-first regardless of the header toggle.
+    // reliance on `NULLS LAST`. DESC (or no direction) is the most-recent-first
+    // default; an explicit ASC is its exact reverse — least recent first,
+    // never-interacted FIRST — so the column header toggle reorders the rows
+    // (DW-61). Name stays the ASC tie-break either way.
     if (options.order_by === 'last_interaction') {
+      if (this.explicitDirection(options) === 'ASC') {
+        return 'ORDER BY (CASE WHEN last_interaction_at IS NULL THEN 0 ELSE 1 END), last_interaction_at ASC, name ASC';
+      }
       return 'ORDER BY (CASE WHEN last_interaction_at IS NULL THEN 1 ELSE 0 END), last_interaction_at DESC, name ASC';
     }
 
@@ -439,6 +449,14 @@ export class EntityQueryBuilder extends BaseServiceDB {
     const direction = dir === 'ASC' ? 'ASC' : 'DESC';
     const sortExpr = this.SORT_FIELD_MAP[options.order_by] ?? options.order_by;
     return `ORDER BY ${sortExpr} ${direction}`;
+  }
+
+  /** The caller's sort direction, normalized; undefined when none was sent. */
+  private explicitDirection(
+    options: EntityQueryOptions
+  ): 'ASC' | 'DESC' | undefined {
+    const dir = options.order_direction?.toUpperCase();
+    return dir === 'ASC' || dir === 'DESC' ? dir : undefined;
   }
 
   private buildLimitClause(options?: EntityQueryOptions): string {

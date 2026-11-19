@@ -932,7 +932,8 @@ origin: migrated from legacy ledger ("Deferred from: code review of 61-6a-i-dele
 location: docs/04-specification/05-network-graph-architecture.md
 source_spec: `_bmad-output/implementation-artifacts/spec-61-6a-iii-cleanup-attrs-reset-tests.md`
 reason: `docs/04-specification/05-network-graph-architecture.md` still specifies a `kg:graph:expand` IPC channel and a `networkGraphService.expandNode` that have never existed, and the epic retiring expand-on-click is the moment to mark it superseded. Evidence: `:331` and `:585`. `grep -rn expandNode src/services src/electron` returns nothing — the doc was aspirational even before Epic 61, so this is pre-existing, not caused by this diff. It matters now because this is a canonical `docs/04-specification/` file and the repo's source-of-truth discipline says code wins over prose: leaving it invites a future agent to "restore" a feature the epic deliberately deleted. Same class as the `docs/05-implementation/adr/0002-…` drift already ledgered by 61-6a-ii.
-status: open
+resolution: fixed: docs/04-specification/05-network-graph-architecture.md now opens with a dated PARTLY SUPERSEDED banner naming the never-implemented expand-on-click design (`kg:graph:expand`, `expandNode`, the `expanding` state, the on-demand e2e), with inline SUPERSEDED comments on the two code blocks.
+status: done 2026-11-19
 
 ### DW-112: The hook is still called `useExpandCollapseGraph` after expand/collapse is fully gone, so its own corrected docstring now contradicts its filename and exported type names
 
@@ -1808,7 +1809,8 @@ location: src/renderer/src/hooks/privacy/useIntegrationManifest.ts:141
 source_spec: `spec-dw-consent-disclosure-lifecycle.md`
 severity: low
 reason: grep over src/renderer/src finds no caller outside its own module (IntegrationDataAccess and IntegrationDetailDialog both use the single-manifest hook). Pre-existing, not introduced by DW-192.
-status: open
+resolution: fixed: deleted `useIntegrationManifests` and its `UseIntegrationManifestsReturn` type from hooks/privacy/useIntegrationManifest.ts after re-verifying zero callers in src/ and tests/ on dev; the `kg:privacy:getIntegrationManifests` IPC channel is untouched.
+status: done 2026-11-19
 note: 2026-10-15. Its source spec belonged to a sweep bundle dropped in the rebuild onto dev; re-verify against dev's implementation before building.
 
 ### DW-206: Integration statuses and the consent snapshot still commit independently, so a status can briefly render against the initial (empty, unsealed → allow) or previous snapshot.
@@ -2110,7 +2112,8 @@ origin: migrated from legacy ledger ("Deferred from: dev ledger entries merged d
 location: src/electron/handlers/migrated/tagHandlers.ts
 source_spec: `_bmad-output/implementation-artifacts/spec-86-5-the-graph-stays-current-after-a-create.md`
 reason: Make `tagHandlers.ts` broadcast `kg:change` for tag create/rename/delete so the Tag graph refreshes on every tag edit. Evidence: `src/electron/handlers/migrated/tagHandlers.ts` has no broadcast; only tags created through `kg:entity:create` emit `tag`.
-status: open
+resolution: already resolved: tagHandlers.ts registers only the read channels `tag:list` and `tag:search`; no main-process handler registers `tag:create`/`tag:update`/`tag:delete` and no renderer code calls them, so every tag write goes through `kg:entity:*`, whose entity service announces `kg:change` itself (AD-28).
+status: done 2026-11-19
 
 ### DW-240: Make `navigateClassic(path)` from Graph mode land the URL and the mode change in one render, so the page at the old URL never mounts
 
@@ -2276,7 +2279,8 @@ location: src/plugins/apple-contacts/services/AppleContactsWriteBack.ts:280
 source_spec: `spec-dw-apple-writeback-consent-fidelity.md`
 severity: low
 reason: PRIVACY_CONSENT_REQUIRED_ERROR and PRIVACY_CONSENT_UNAVAILABLE_ERROR both start "Privacy consent for mac_contacts", and useAppleSync shows result.error in toasts and setError. The siblings read "Consent for Gmail ..." / "Consent for ${displayName} ...". Both Apple messages used this subject before this change; this bundle kept it, as replay hunk 60dc29295 did.
-status: open
+resolution: fixed: PRIVACY_CONSENT_REQUIRED_ERROR / PRIVACY_CONSENT_UNAVAILABLE_ERROR now read "Consent for Apple Contacts is missing or has been withdrawn" / "Could not verify consent for Apple Contacts", matching the Gmail refusals and the UI's integration name; unit and integration tests updated.
+status: done 2026-11-19
 
 ### DW-260: Once started, the Apple change-history watch keeps running for the rest of the session after mac_contacts consent is withdrawn.
 
@@ -2488,7 +2492,8 @@ location: src/renderer/src/pages/onboarding/GmailOnboardingPanels.tsx:41
 source_spec: `spec-dw-202-gmail-scan-consent-cta.md`
 severity: low
 reason: GmailOnboardingErrorPanel (used for every onboarding error) renders the message in a plain <p>, with no role="alert" or aria-live. GmailScanSummary's error box is the same. The new Manage consent disclosure follows the WAI-ARIA disclosure pattern, but the error text that introduces it is never announced. This predates DW-202.
-status: open
+resolution: fixed: the GmailScanSummary error box and the GmailOnboardingErrorPanel title + message now sit in a `role="alert"` region, so screen readers announce the failure; tests assert the alert carries the error text.
+status: done 2026-11-19
 
 ### DW-282: Editing a contact never refreshes its dedup blocking keys, so a contact whose email or phone changes keeps its old `email_norm`/`phone_e164` keys.
 
@@ -2520,7 +2525,8 @@ origin: follow-up noted while fixing DW-59 on branch `fix/deferred-work-priority
 location: src/electron/handlers/migrated/mergeFieldSelectionHandlers.ts:253
 severity: low
 reason: `merge:execute` and `merge:undo` broadcast `kg:change` for the survivor and each merged-away contact (`mergeHandlers.ts:160-166`, `:322-329`). The field-selection merge used by `NWayMergeView` (`merge:execute-with-selections`) broadcasts nothing, so the contact list, the graph and any open contact page keep showing the merged-away contacts and the survivor's old fields until they refetch for another reason. Fix: broadcast the same `kg:change` payloads through `broadcastKgChange` after a successful merge.
-status: open
+resolution: already resolved: `merge:execute-with-selections` now calls `emitNWayMergeGraphChanges` (mergeFieldSelectionHandlers.ts), which emits `updated` for the survivor and `deleted` for the merged-away contacts through GraphChangePort (AD-28); the `broadcastKgChange` route this entry proposed is now forbidden by the ratchet.
+status: done 2026-11-19
 
 ### DW-286: Re-read Monica v3's data model and relationship design when it ships, and compare with the people-layer draft
 

@@ -38,10 +38,13 @@ export const GmailOnboardingErrorPanel: React.FC<
         className="w-16 h-16 mx-auto mb-4 text-destructive"
         aria-hidden="true"
       />
-      <h2 className="text-2xl font-semibold text-foreground mb-2">
-        {t('onboarding.gmail.error.title')}
-      </h2>
-      <p className="text-muted-foreground mb-6">{message}</p>
+      {/* DW-281: an alert, so screen readers announce the failed step. */}
+      <div role="alert">
+        <h2 className="text-2xl font-semibold text-foreground mb-2">
+          {t('onboarding.gmail.error.title')}
+        </h2>
+        <p className="text-muted-foreground mb-6">{message}</p>
+      </div>
       {showConsentCta && (
         <div className="mb-6">
           <GmailScanConsentCta />

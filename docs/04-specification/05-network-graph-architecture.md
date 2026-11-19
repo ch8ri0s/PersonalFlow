@@ -1,5 +1,7 @@
 # PersonalFLOW - Network Graph Visualization Architecture
 
+> **PARTLY SUPERSEDED (2026-11-19).** The expand-on-click design in this file — the `kg:graph:expand` IPC channel, `networkGraphService.expandNode`, the store's `expandNode` action and `expanding` loading state, and the "expand nodes on demand" e2e test — was never implemented, and Epic 61 deliberately retired expand-on-click. Do not restore it from this document; code wins over this prose (see the Source-of-Truth Map in the root `CLAUDE.md`).
+
 ## Executive Summary
 
 This document defines the complete architecture for the network graph visualization feature in PersonalFLOW. The design leverages the Knowledge Graph architecture to provide performant, scalable visualization of entity relationships with support for 100+ nodes, real-time filtering, and interactive exploration.
@@ -322,6 +324,7 @@ export const graphHandlers = {
     },
   },
 
+  // SUPERSEDED: never implemented; expand-on-click was retired in Epic 61.
   'kg:graph:expand': {
     schema: z.object({
       nodeId: z.string().uuid(),
@@ -582,6 +585,7 @@ export const useGraphStore = create<GraphStore>((set, get) => ({
     }
   },
 
+  // SUPERSEDED: never implemented; expand-on-click was retired in Epic 61.
   expandNode: async (nodeId: string) => {
     const { loading } = get();
     set({

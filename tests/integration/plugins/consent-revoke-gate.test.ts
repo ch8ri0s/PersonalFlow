@@ -120,7 +120,7 @@ const WRITE_BACK_SETTING_KEY = 'macContacts.writeBackEnabled';
 const LAST_IMPORT_SETTING_KEY = 'macContacts.lastImportAt';
 /** The Apple read-gate refusal message (Story 62.4, DW-164). */
 const REQUIRED_ERROR =
-  'Privacy consent for mac_contacts is missing or has been withdrawn';
+  'Consent for Apple Contacts is missing or has been withdrawn';
 
 describe('Consent-revoke gate — mac_contacts connector (GAP #11)', () => {
   let db: Database.Database;
@@ -443,8 +443,7 @@ describe('Consent-revoke gate — mac_contacts connector (GAP #11)', () => {
     const drain = await syncService.processWriteBackQueue();
     expect(drain).toEqual({
       success: false,
-      error:
-        'Privacy consent for mac_contacts is missing or has been withdrawn',
+      error: 'Consent for Apple Contacts is missing or has been withdrawn',
       code: 'CONSENT_REQUIRED',
     });
 
@@ -453,15 +452,13 @@ describe('Consent-revoke gate — mac_contacts connector (GAP #11)', () => {
     const single = await syncService.syncContactToApple(contactId);
     expect(single).toEqual({
       success: false,
-      error:
-        'Privacy consent for mac_contacts is missing or has been withdrawn',
+      error: 'Consent for Apple Contacts is missing or has been withdrawn',
       code: 'CONSENT_REQUIRED',
     });
     const importRun = await syncService.syncFromApple({});
     expect(importRun).toEqual({
       success: false,
-      error:
-        'Privacy consent for mac_contacts is missing or has been withdrawn',
+      error: 'Consent for Apple Contacts is missing or has been withdrawn',
       code: 'CONSENT_REQUIRED',
     });
 

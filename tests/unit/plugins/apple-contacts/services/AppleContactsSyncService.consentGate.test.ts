@@ -38,8 +38,8 @@ import { CONSENT_BACKFILL_SEAL_KEY } from '../../../../../src/services/kg/privac
 import { MockPlatformChecker } from '../../../../../src/utils/PlatformChecker';
 
 const PRIVACY_ERROR =
-  'Privacy consent for mac_contacts is missing or has been withdrawn';
-const UNAVAILABLE_ERROR = 'Privacy consent for mac_contacts could not be read';
+  'Consent for Apple Contacts is missing or has been withdrawn';
+const UNAVAILABLE_ERROR = 'Could not verify consent for Apple Contacts';
 const WRITE_BACK_KEY = 'macContacts.writeBackEnabled';
 
 /** Persisted Consent entity rows the fake entity service serves. */

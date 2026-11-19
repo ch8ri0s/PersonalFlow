@@ -275,10 +275,12 @@ export interface OpenConflictLookupPort {
  * withdrawal, so the wording claims neither alone — it pairs with
  * `PRIVACY_CONSENT_UNAVAILABLE_ERROR` and shares the "missing or has been
  * withdrawn" wording of the Gmail and plugin activation refusals (DW-167).
+ * It names the integration by its display name, never the internal
+ * `mac_contacts` id, because renderer toasts show it verbatim (DW-259).
  * Every main-process Apple-touching operation rejects with this clean
  * ServiceResult error — never a throw that would crash sync scheduling. */
 export const PRIVACY_CONSENT_REQUIRED_ERROR =
-  'Privacy consent for mac_contacts is missing or has been withdrawn';
+  'Consent for Apple Contacts is missing or has been withdrawn';
 
 /**
  * Turn a refusing {@link ConsentDecision} into the `ServiceResult` every gated

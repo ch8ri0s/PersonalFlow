@@ -670,8 +670,7 @@ describe('syncContactToApple', () => {
 
     expect(result).toEqual({
       success: false,
-      error:
-        'Privacy consent for mac_contacts is missing or has been withdrawn',
+      error: 'Consent for Apple Contacts is missing or has been withdrawn',
       code: 'CONSENT_REQUIRED',
     });
     expect(checkMacContactsConsent).toHaveBeenCalledTimes(1);
@@ -688,7 +687,7 @@ describe('syncContactToApple', () => {
 
     expect(result).toEqual({
       success: false,
-      error: 'Privacy consent for mac_contacts could not be read',
+      error: 'Could not verify consent for Apple Contacts',
       code: 'CONSENT_UNAVAILABLE',
     });
     expect(mockBridge.update).not.toHaveBeenCalled();
@@ -730,7 +729,7 @@ describe('AC6 — consent × writeBackEnabled at both write entrypoints', () => 
   const WRITE_BACK_OFF = { success: false, error: 'Write-back is not enabled' };
   const CONSENT_REFUSED = {
     success: false,
-    error: 'Privacy consent for mac_contacts is missing or has been withdrawn',
+    error: 'Consent for Apple Contacts is missing or has been withdrawn',
     code: 'CONSENT_REQUIRED',
   };
 
@@ -813,8 +812,7 @@ describe('processWriteBackQueue', () => {
 
     expect(result).toEqual({
       success: false,
-      error:
-        'Privacy consent for mac_contacts is missing or has been withdrawn',
+      error: 'Consent for Apple Contacts is missing or has been withdrawn',
       code: 'CONSENT_REQUIRED',
     });
     // No dequeue, no completion/failure marking: the entry survives the

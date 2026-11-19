@@ -279,6 +279,10 @@ describe('GmailScanSummary — consent-stopped scan (DW-202)', () => {
       );
 
       expect(screen.getByText('Rate limit exceeded')).toBeInTheDocument();
+      // DW-281: the failure is announced to screen readers.
+      expect(screen.getByRole('alert')).toHaveTextContent(
+        'Rate limit exceeded'
+      );
       expect(
         screen.queryByText(
           enText('settings.integrations.consentRequiredMessage')

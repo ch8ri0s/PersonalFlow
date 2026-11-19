@@ -28,7 +28,7 @@ function makeDeps(
 }
 
 const CONSENT_REFUSAL_ERROR =
-  'Privacy consent for mac_contacts is missing or has been withdrawn';
+  'Consent for Apple Contacts is missing or has been withdrawn';
 
 describe('drainWriteBackQueueIfEnabled', () => {
   beforeEach(() => {

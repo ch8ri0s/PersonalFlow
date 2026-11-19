@@ -48,7 +48,7 @@ export type ConsentDecision =
  * consults it.
  */
 export const PRIVACY_CONSENT_UNAVAILABLE_ERROR =
-  'Privacy consent for mac_contacts could not be read';
+  'Could not verify consent for Apple Contacts';
 
 /**
  * The narrow settings surface the seal reader needs. Structural rather than

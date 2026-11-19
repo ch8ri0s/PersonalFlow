@@ -35,7 +35,11 @@ const GmailScanError = ({
 
   return (
     <div className="space-y-3">
-      <div className="rounded-md bg-error-50 p-3 dark:bg-error-950/20">
+      {/* DW-281: an alert, so screen readers announce the failure. */}
+      <div
+        role="alert"
+        className="rounded-md bg-error-50 p-3 dark:bg-error-950/20"
+      >
         <p className="text-sm font-medium text-error-700 dark:text-error-300">
           {t('gmail.scan.error', { defaultValue: 'Scan failed' })}
         </p>

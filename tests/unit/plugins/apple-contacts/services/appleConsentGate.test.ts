@@ -208,7 +208,7 @@ describe('evaluateMacContactsConsent — unreadable inputs fail CLOSED', () => {
 
   it('exports a message distinct from the CONSENT_REQUIRED one', async () => {
     expect(PRIVACY_CONSENT_UNAVAILABLE_ERROR).toBe(
-      'Privacy consent for mac_contacts could not be read'
+      'Could not verify consent for Apple Contacts'
     );
     const { PRIVACY_CONSENT_REQUIRED_ERROR } =
       await import('../../../../../src/plugins/apple-contacts/services/AppleContactsWriteBack');

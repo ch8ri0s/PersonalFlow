@@ -162,7 +162,7 @@ describe('AppleContactsSyncPanel', () => {
     // the backend English that names the internal mac_contacts id.
     it('shows the translated consent copy when the backend refuses', async () => {
       const backendRefusal =
-        'Privacy consent for mac_contacts is missing or has been withdrawn';
+        'Consent for Apple Contacts is missing or has been withdrawn';
       mockNotDetermined(true, {
         success: false,
         error: backendRefusal,

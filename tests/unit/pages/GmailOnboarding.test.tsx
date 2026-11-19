@@ -9,6 +9,7 @@ import {
   fireEvent,
   waitFor,
   act,
+  within,
 } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { spyOnNavigateClassic } from '../renderer/components/helpers/shellStore';
@@ -474,6 +475,10 @@ describe('GmailOnboarding', () => {
 
       expect(screen.getByText('Connection Failed')).toBeInTheDocument();
       expect(screen.getByText('OAuth denied')).toBeInTheDocument();
+      // DW-281: the failed step is announced to screen readers.
+      expect(
+        within(screen.getByTestId('gmail-onboarding-error')).getByRole('alert')
+      ).toHaveTextContent('OAuth denied');
     });
 
     it('shows error state when OAuth throws', async () => {

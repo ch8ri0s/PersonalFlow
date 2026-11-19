@@ -1169,6 +1169,9 @@ i18n.use(initReactI18next).init({
             escHint: 'Esc to exit',
             clear: 'Clear focus',
           },
+          isolate: {
+            hint: "Showing one node's connections — click the background to show all",
+          },
           declutter: {
             summary: '{{label}} — {{reason}}',
             contactsHidden_one: '{{count}} contact not shown',
@@ -1542,15 +1545,18 @@ i18n.use(initReactI18next).init({
           loadError: 'The graph could not be loaded.',
           backToClassic: 'Back to Classic',
         },
-      },
-      provenance: {
-        badge: {
-          ariaLabel: 'Source: {{source}}, set on {{date}}',
-          tooltip: 'Set on {{date}}',
-        },
-        preAuditMarker: {
-          label: 'Imported before provenance log',
-          ariaLabel: 'No source recorded — entity predates provenance log',
+        // Epic 39 provenance badge + pre-audit marker, mirrored from en.json.
+        // Must live inside `translation` (the default namespace) or tests
+        // rendering SourceProvenanceBadge/PreAuditMarker get raw keys (DW-45).
+        provenance: {
+          badge: {
+            ariaLabel: 'Source: {{source}}, set on {{date}}',
+            tooltip: 'Set on {{date}}',
+          },
+          preAuditMarker: {
+            label: 'Imported before provenance log',
+            ariaLabel: 'No source recorded — entity predates provenance log',
+          },
         },
       },
     },

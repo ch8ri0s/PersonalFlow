@@ -28,6 +28,9 @@ renderer for the Knowledge Graph, and **remove ReactFlow** entirely.
   ReactFlow component and its helpers (`GraphExportButton`, `GraphLayoutSelector`,
   `GraphSizeWarning`, `knowledgeGraphHelpers`, the parallel `useGraphData` copies) are
   deleted.
+  _Later note (2026-11-19): `SigmaEventHandlers` was removed in Epic 61 along with
+  expand-on-click. Sigma pointer-event wiring now lives in
+  `RelationshipGraph/sigmaEventBindings.ts`, split out of `SigmaGraphCanvas`._
 - Graph state lives in Graphology; visual filtering is applied as a **lens** inside
   Sigma's `edgeReducer`/`nodeReducer` rather than by mutating the underlying graph.
 - Domain classification (relation type, entity kind) is stored in **dedicated

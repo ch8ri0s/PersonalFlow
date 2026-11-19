@@ -1,5 +1,7 @@
 # Performance Optimization Implementation Plan
 
+> HISTORICAL (2025-11) — do not cite as current. Companion plan to the stamped `PERFORMANCE_ANALYSIS.md`; its 4-minute-startup narrative is stale, so re-verify any hook it names (e.g. `useServiceReadiness`) against current code before acting on it.
+
 ## Problem Summary
 
 The PersonalFlow Electron app experiences a **4-minute delay** during renderer startup, blocking the Dashboard from displaying data. The root cause is a synchronous blocking pattern in the `useServiceReadiness` hook combined with multiple `useUnifiedData` hooks waiting for services.

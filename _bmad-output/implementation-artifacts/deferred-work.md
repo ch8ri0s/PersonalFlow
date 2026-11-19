@@ -327,7 +327,8 @@ status: open
 origin: migrated from legacy ledger ("Deferred from: code review of 58-2-trust-map-and-root-sweep (2026-07-10)"), 2026-10-06
 location: PERFORMANCE_OPTIMIZATION_PLAN.md
 reason: `PERFORMANCE_OPTIMIZATION_PLAN.md` and `NATIVE_MODULES_QUICK_START.md` remain at the repo root with no HISTORICAL stamp; the former opens with the same stale 4-minute-startup narrative the stamped `PERFORMANCE_ANALYSIS.md` was quarantined for. Same class as Epic 58's targets, outside the story's literal file list — stamp or relocate in a follow-up sweep.
-status: open
+resolution: fixed: stamped PERFORMANCE_OPTIMIZATION_PLAN.md HISTORICAL (2025-11), matching PERFORMANCE_ANALYSIS.md; NATIVE_MODULES_QUICK_START.md no longer exists at the repo root.
+status: done 2026-11-19
 
 ### DW-41: LOW — trust map hardcodes dedup thresholds it points at
 
@@ -370,7 +371,8 @@ origin: migrated from legacy ledger ("Deferred from: code review of 53-2-conflic
 location: tests/setup/i18n-setup.ts
 source_spec: `_bmad-output/implementation-artifacts/53-2-conflicts-as-first-class-data.md`
 reason: tests/setup/i18n-setup.ts's provenance block sits as a sibling of translation instead of nested inside it, so any test rendering SourceProvenanceBadge/PreAuditMarker with real i18n gets raw keys instead of translated text. Evidence: Pre-existing Epic 39 bug, not caused by this story -- confirmed by diffing against the unmodified 53.1 baseline. Only the new syncConflicts.\* fixture keys added by this story were placed correctly (nested inside translation); the pre-existing provenance block's placement was deliberately left untouched to keep this PR's diff scoped to Story 53.2.
-status: open
+resolution: fixed: moved the `provenance` block inside `resources.en.translation` in tests/setup/i18n-setup.ts, so SourceProvenanceBadge/PreAuditMarker renders under the shared test i18n resolve real copy instead of raw keys.
+status: done 2026-11-19
 
 ### DW-46: SyncEngine trusts the `isFullResync` signal unconditionally — a connector reporting a full resync while transiently returning zero remote items would mass-sweep/tombstone every previously-synced…
 
@@ -771,7 +773,8 @@ origin: migrated from legacy ledger ("Deferred from: code review of 61-6a-i-dele
 location: useExpandCollapseGraph.helpers.ts:28
 source_spec: `_bmad-output/implementation-artifacts/spec-61-6a-i-delete-dead-layout-modules.md`
 reason: Three exported layered-layout constants survive the deletion of the layered layout itself — `LAYERED_Y_BANDS`, `LAYERED_X_GAP`, `LAYERED_GRAPH_HEIGHT`. Evidence: `useExpandCollapseGraph.helpers.ts:28`, `:34`, `:36` — zero references across `src/`, `tests/`, `extensions/`, `scripts/` (verified post-deletion). `LAYERED_GRAPH_HEIGHT`'s own comment reads "used for layered layout Y assignment (legacy, kept for compat)" — compat with the function this story deleted, and `LAYERED_Y_BANDS` still advertises Tag=300/Company=-300 bands that no longer describe anything ForceAtlas2 does. Dead **before** this change, so triaged defer rather than patch, and the intent contract's "only `runLayeredLayout`" clause forbade taking them here. Natural home: 61-6a-iii (vestigial-state cleanup), which already owns that file.
-status: open
+resolution: fixed: deleted `LAYERED_Y_BANDS`, `LAYERED_X_GAP` and `LAYERED_GRAPH_HEIGHT` from useExpandCollapseGraph.helpers.ts after re-verifying zero references across src/, tests/, extensions/ and scripts/.
+status: done 2026-11-19
 
 ### DW-94: `spreadHorizontally` and `runHubSpokeLayout` are dead exports kept green only by their own tests — the same deadness signature this story deleted — and `spreadHorizontally` is the sole reason an…
 
@@ -892,7 +895,8 @@ origin: migrated from legacy ledger ("Deferred from: code review of 61-6a-i-dele
 location: scripts/diff-coverage.cjs:64
 source_spec: `_bmad-output/implementation-artifacts/spec-61-6a-ii-delete-expand-collapse-undo.md`
 reason: Three stale references to deleted expansion machinery survive outside the files this spec scoped. Evidence: (1) `scripts/diff-coverage.cjs:64` still lists `SigmaEventHandlers.tsx` in the ADR-014 exclusion regex for a file that no longer exists — harmless but worth pruning, and deliberately not touched here because editing a CI gate script for a cosmetic entry is a worse risk than the drift. (2) `docs/05-implementation/adr/0002-sigma-graphology-knowledge-graph-rendering.md:27` documents `SigmaGraphCanvas` + `SigmaEventHandlers` as the rendering architecture, naming a deleted file. (3) `tests/e2e/pages/GraphModePage.ts:369-371` — `doubleClickNode`'s JSDoc justifies its fast cadence with "the first click starts an async expansion that can reposition nodes"; no click starts a fetch anymore. 61-6a-iii owns the e2e slice and should take (3) alongside `expandNode()`.
-status: open
+resolution: fixed: (1) dropped `SigmaEventHandlers` from the scripts/diff-coverage.cjs exclusion regex; (2) appended a dated later-note to ADR-0002 pointing at `RelationshipGraph/sigmaEventBindings.ts` instead of rewriting the accepted decision; (3) already resolved: `GraphModePage.doubleClickNode()` no longer carries the stale expansion JSDoc.
+status: done 2026-11-19
 
 ### DW-108: The `nodeReducer`'s `isLoading` / `isExpanded` badge branches are now unreachable and must be removed with the attributes in 61-6a-iii
 
@@ -1192,7 +1196,8 @@ resolution: RESOLVED 2026-08-09 in PR #734: all ten built (6 e2e specs + 4 integ
 origin: migrated from legacy ledger ("Deferred from: e2e no-BS remediation + product-bug merge train (PRs #722–#726) (2026-08-08)"), 2026-10-06
 location: tests/setup/i18n-setup.ts
 reason: LOW — `graphMode.isolate.hint` missing from the i18n test mock (`tests/setup/i18n-setup.ts`) — unit renders show the raw key unnoticed (identity-translator trap); key exists in both locales.
-status: open
+resolution: fixed: added `graphMode.isolate.hint` (mirrored from en.json) to the graphMode block of tests/setup/i18n-setup.ts.
+status: done 2026-11-19
 
 ### DW-144: LOW — `isolateActiveRef` can desync from `isolateSelection`'s clear-on-unknown-id
 
@@ -2022,7 +2027,8 @@ origin: migrated from legacy ledger ("Deferred from: dev ledger entries merged d
 location: src/renderer/src/components/sidebar/Expanded.tsx:24 + src/renderer/src/components/sidebar/GraphSidebar.tsx
 source_spec: `_bmad-output/implementation-artifacts/spec-86-1-sidebar-state-survives-a-mode-switch.md`
 reason: Remove the dead `onCollapse` prop from `SidebarProps`, `ExpandedSidebar`, `CollapsedSidebar` and `GraphSidebar` (no sidebar ever calls it). Evidence: `components/sidebar/Expanded.tsx:25` and `GraphSidebar.tsx:185` destructure it as `_onCollapse`; it predates Story 86.1. Story 87.3 replaces these sidebars, which is the natural place to drop it.
-status: open
+resolution: already resolved: the sidebar replacement removed Expanded.tsx and GraphSidebar.tsx; `grep -rn onCollapse src tests` returns 0 hits.
+status: done 2026-11-19
 
 ### DW-230: De-duplicate the ~11 layout `vi.mock` stubs shared by the shell test and `SidebarModeSwitch.test.tsx`
 

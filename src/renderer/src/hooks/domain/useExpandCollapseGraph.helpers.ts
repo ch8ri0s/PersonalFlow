@@ -24,16 +24,6 @@ import {
 /** Radius (graph units) for deterministic initial position of new nodes.
  * Larger radius ensures contacts spread apart from company nodes. */
 export const INITIAL_POSITION_RADIUS = 200;
-/** Fallback Y positions (Sigma Y-up: positive = top). Tags top, Contacts middle, Companies bottom. */
-export const LAYERED_Y_BANDS: Record<string, number> = {
-  Tag: 300,
-  Contact: 0,
-  Company: -300,
-};
-/** Minimum horizontal gap between nodes in the same band */
-export const LAYERED_X_GAP = 60;
-/** Graph coordinate space height used for layered layout Y assignment (legacy, kept for compat) */
-export const LAYERED_GRAPH_HEIGHT = 10;
 /** Mass multiplier for Company nodes in hub-spoke (All/Work) layout */
 export const COMPANY_MASS = 5;
 /** Number of force-layout ticks for partial layout after expand */

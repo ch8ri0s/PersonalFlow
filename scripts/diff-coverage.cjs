@@ -65,7 +65,7 @@ const EXCLUDE_RE = [
   /^src\/database\/migrations\//,
   /^src\/renderer\/src\/main\.tsx$/,
   // Sigma.js / WebGL canvas renderers -- e2e/visual-covered, not unit-testable
-  /^src\/renderer\/src\/components\/RelationshipGraph\/(SigmaGraphCanvas|SigmaEventHandlers|drawCommunityHalos|drawDashedEdges)\.(ts|tsx)$/,
+  /^src\/renderer\/src\/components\/RelationshipGraph\/(SigmaGraphCanvas|drawCommunityHalos|drawDashedEdges)\.(ts|tsx)$/,
   /^src\/renderer\/src\/graph-mode\/GraphModeCanvas\.tsx$/,
 ];
 const inScope = (f) => INCLUDE_RE.test(f) && !EXCLUDE_RE.some((re) => re.test(f));

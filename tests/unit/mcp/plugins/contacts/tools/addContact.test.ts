@@ -21,8 +21,7 @@ import type {
 const registerAddContact = catalogRegistrar('add-contact');
 
 const allow_gate: ToolGate = {
-  allows: () => true,
-  check: async () => true,
+  check: async () => null,
 };
 
 function createdContact(id = 'c-1') {

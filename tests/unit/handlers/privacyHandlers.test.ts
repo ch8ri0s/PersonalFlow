@@ -82,6 +82,8 @@ describe('Privacy IPC Handlers', () => {
         'kg:privacy:getConsents',
         'kg:privacy:grantConsent',
         'kg:privacy:revokeConsent',
+        'kg:privacy:getAgentHostGrant',
+        'kg:privacy:updateAgentHostGrant',
         'kg:privacy:declineConsent',
         'kg:privacy:getConsent',
         'kg:privacy:getConsentHistory',
@@ -418,8 +420,9 @@ describe('Privacy IPC Handlers', () => {
       const result = await handler.handler({});
 
       expect(result.success).toBe(true);
-      expect(result.data).toHaveLength(5);
+      expect(result.data).toHaveLength(6);
       const types = result.data.map((m: any) => m.integration_type);
+      expect(types).toContain('agent_host');
       expect(types).toContain('gmail');
       expect(types).toContain('mac_contacts');
       expect(types).toContain('linkedin');
@@ -528,6 +531,145 @@ describe('Privacy IPC Handlers', () => {
 
       expect(result.success).toBe(true);
       expect(result.data.allowed).toBe(false);
+    });
+  });
+
+  describe('Assistant Host grants (Story 71.3)', () => {
+    let grants: Record<string, ReturnType<typeof vi.fn>>;
+
+    const VIEW = {
+      host_id: 'claude-code',
+      state: 'enabled',
+      display_name: null,
+      tool_modes: [
+        { tool: 'find-contacts', mode: 'on', tool_class: 'read' },
+        { tool: 'add-note', mode: 'propose', tool_class: 'write' },
+      ],
+      merge_mode: 'off',
+      redacted_fields: ['email'],
+      summaries_only: false,
+    };
+
+    beforeEach(() => {
+      grants = {
+        enableHost: vi.fn().mockResolvedValue({ success: true, data: VIEW }),
+        revokeHost: vi.fn().mockResolvedValue({
+          success: true,
+          data: { ...VIEW, state: 'revoked' },
+        }),
+        getGrant: vi.fn().mockResolvedValue({ success: true, data: VIEW }),
+        updateGrant: vi.fn().mockResolvedValue({ success: true, data: VIEW }),
+      };
+      ({ factory: mockFactory, registeredHandlers } = makeMockFactory());
+      registerPrivacyHandlers(mockFactory, {
+        ...mockServices,
+        agentHostGrantService: grants as any,
+      } as any);
+    });
+
+    const call = (channel: string, params: unknown) => {
+      const registered = registeredHandlers.get(channel);
+      return registered.handler(registered.schema.parse(params));
+    };
+
+    it('the schemas require host_id for agent_host and refuse it elsewhere', () => {
+      const grant = schemas.privacy.grantConsent;
+      expect(grant.safeParse({ integration_type: 'agent_host' }).success).toBe(
+        false
+      );
+      expect(
+        grant.safeParse({ integration_type: 'agent_host', host_id: 'cursor' })
+          .success
+      ).toBe(true);
+      expect(
+        grant.safeParse({ integration_type: 'gmail', host_id: 'cursor' })
+          .success
+      ).toBe(false);
+      expect(
+        schemas.privacy.revokeConsent.safeParse({
+          integration_type: 'agent_host',
+          host_id: 'not-a-host',
+        }).success
+      ).toBe(false);
+    });
+
+    it('grantConsent / revokeConsent for agent_host route to the grant writer', async () => {
+      const granted = await call('kg:privacy:grantConsent', {
+        integration_type: 'agent_host',
+        host_id: 'claude-code',
+      });
+      expect(grants.enableHost).toHaveBeenCalledWith('claude-code');
+      expect(granted.data.state).toBe('enabled');
+
+      const revoked = await call('kg:privacy:revokeConsent', {
+        integration_type: 'agent_host',
+        host_id: 'claude-code',
+      });
+      expect(grants.revokeHost).toHaveBeenCalledWith('claude-code');
+      expect(revoked.data.state).toBe('revoked');
+      expect(
+        (mockServices.kgEntityService as any).createEntity
+      ).not.toHaveBeenCalled();
+    });
+
+    it('a failed host write throws like the other consent writes', async () => {
+      grants.enableHost.mockResolvedValueOnce({ success: false, error: 'x' });
+      await expect(
+        call('kg:privacy:grantConsent', {
+          integration_type: 'agent_host',
+          host_id: 'cursor',
+        })
+      ).rejects.toThrow('x');
+    });
+
+    it('getAgentHostGrant returns tool modes as an array, never a tool-keyed map', async () => {
+      const result = await call('kg:privacy:getAgentHostGrant', {
+        host_id: 'claude-code',
+      });
+      expect(grants.getGrant).toHaveBeenCalledWith('claude-code');
+      expect(Array.isArray(result.data.tool_modes)).toBe(true);
+      expect(result.data.tool_modes[0]).toEqual({
+        tool: 'find-contacts',
+        mode: 'on',
+        tool_class: 'read',
+      });
+    });
+
+    it('updateAgentHostGrant takes an array of { tool, mode } and refuses a map', async () => {
+      const params = {
+        host_id: 'claude-code',
+        tool_modes: [{ tool: 'add-note', mode: 'off' }],
+      };
+      await call('kg:privacy:updateAgentHostGrant', params);
+      expect(grants.updateGrant).toHaveBeenCalledWith(params);
+      const schema = schemas.privacy.updateAgentHostGrant;
+      expect(
+        schema.safeParse({
+          host_id: 'claude-code',
+          tool_modes: { 'add-note': 'off' },
+        }).success
+      ).toBe(false);
+      expect(
+        schema.safeParse({ host_id: 'claude-code', merge_mode: 'direct' })
+          .success
+      ).toBe(false);
+    });
+
+    it('without the grant writer the grant channels are unavailable', async () => {
+      ({ factory: mockFactory, registeredHandlers } = makeMockFactory());
+      registerPrivacyHandlers(mockFactory, mockServices);
+      const result = await call('kg:privacy:getAgentHostGrant', {
+        host_id: 'claude-code',
+      });
+      expect(result.success).toBe(false);
+      const grant = await call('kg:privacy:grantConsent', {
+        integration_type: 'agent_host',
+        host_id: 'claude-code',
+      });
+      expect(grant).toMatchObject({
+        success: false,
+        code: 'SERVICE_UNAVAILABLE',
+      });
     });
   });
 });

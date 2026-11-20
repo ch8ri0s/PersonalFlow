@@ -105,6 +105,7 @@ export type {
   UserDirectOperations,
   ActivityDirectOperations,
   PrivacyOperations,
+  AgentHostGrant,
   AnalyticsOperations,
   BulkImportOperations,
   ExportOperations,

@@ -19,6 +19,8 @@ import { CoreServiceRegistry } from '../core/composition/CoreServiceRegistry';
 import { McpAdapter } from '../core/composition/adapters/McpAdapter';
 import { DuplicateDetectionService } from '../services/kg/workflows/DuplicateDetectionService';
 import { AuditLogService } from '../services/kg/privacy/AuditLogService';
+import { ConsentService } from '../services/kg/privacy/ConsentService';
+import type { EntityServiceFacade } from '../services/kg/EntityServiceFacade';
 import { createReadOnlyAuditSink, type AuditLogSink } from './audit';
 import { AggregationRuleRepository } from '../repositories/AggregationRuleRepository';
 import { ContactSourceRecordRepository } from '../repositories/ContactSourceRecordRepository';
@@ -127,6 +129,14 @@ async function toServiceContainer(mcp: McpServices): Promise<ServiceContainer> {
     mcp.kgCore.relationshipService
   );
 
+  // Story 71.3: the per-call host gate reads the `legacy-unnamed` Consent.
+  // No audit service on purpose: every ConsentService write audits, so this
+  // instance cannot write (the headless server never writes a grant).
+  const consentService = new ConsentService(
+    mcp.infrastructure.db,
+    mcp.kgCore.entityService as unknown as EntityServiceFacade
+  );
+
   return {
     db: mcp.infrastructure.db,
     repositoryManager: mcp.infrastructure.repositoryManager,
@@ -145,6 +155,7 @@ async function toServiceContainer(mcp: McpServices): Promise<ServiceContainer> {
     tagNormalizationService,
     aiSuggestionRepository,
     insightsService,
+    consentService,
   };
 }
 

@@ -252,7 +252,7 @@ const MCPSettingsSection: FC = () => {
           </p>
 
           {/* Interim category switches (D3) — Story 71.4's matrix replaces them */}
-          <MCPPermissionToggles />
+          <MCPPermissionToggles agentAccessEnabled={mcpEnabled} />
 
           {/* Host matrix slot — Story 71.4 fills this */}
           <div data-testid="agent-host-settings-slot" />

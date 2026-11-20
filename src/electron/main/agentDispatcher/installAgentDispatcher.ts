@@ -16,6 +16,7 @@ import type { AgentLedgerCallHandler } from '../agentLedger';
 import keychain from '../../../utils/keychain';
 import { createAgentCallAuditor } from './agentCallAuditor';
 import { createAgentDispatcher } from './agentDispatcher';
+import { createHostGrantGate } from './hostGrantGate';
 import { createParamsHasher, type ParamsHashKeychain } from './paramsHash';
 
 export interface InstallAgentDispatcherOptions {
@@ -44,8 +45,12 @@ export async function installAgentDispatcher(
       createAgentDispatcher({
         services: pack,
         // Re-read through the live tree on every call (fail closed).
-        getSettingsService: () =>
-          getServices()?.userSettings.settingsService ?? null,
+        gate: createHostGrantGate({
+          getSettingsService: () =>
+            getServices()?.userSettings.settingsService ?? null,
+          getGrantService: () =>
+            getServices()?.privacy?.agentHostGrantService ?? null,
+        }),
         auditor: createAgentCallAuditor({
           // No live service tree, no sink: calls then fail closed.
           getAuditLog: () => (getServices() ? pack.auditLogService : null),

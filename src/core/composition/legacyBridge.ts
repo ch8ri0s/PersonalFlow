@@ -82,6 +82,7 @@ export function toLegacyServices(electron: ElectronServices): Services {
     consentService: electron.privacy.consentService as any,
     auditLogService: electron.privacy.auditLogService as any,
     secureConfigService: electron.privacy.secureConfigService as any,
+    agentHostGrantService: electron.privacy.agentHostGrantService,
     // Gmail services are now managed by GmailPlugin (Story 34.2).
     gmailService: null,
     gmailScanService: null,

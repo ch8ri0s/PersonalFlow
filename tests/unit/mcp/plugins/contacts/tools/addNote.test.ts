@@ -19,8 +19,7 @@ import type {
 const registerAddNote = catalogRegistrar('add-note');
 
 const allow_gate: ToolGate = {
-  allows: () => true,
-  check: async () => true,
+  check: async () => null,
 };
 
 describe('add-note tool', () => {

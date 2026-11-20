@@ -9,7 +9,10 @@ vi.mock('@modelcontextprotocol/sdk/server/mcp.js', () => ({
 }));
 
 import { catalogRegistrar } from '../../contacts/mcpToolTestHelpers';
-import { readAgentErrorCode } from '../../../../../../src/shared/agentSurface/agentSurfaceTypes';
+import {
+  agentErrorResult,
+  readAgentErrorCode,
+} from '../../../../../../src/shared/agentSurface/agentSurfaceTypes';
 import type {
   ServiceContainer,
   ToolGate,
@@ -19,8 +22,7 @@ import type {
 const registerRemoveRelation = catalogRegistrar('remove-relation');
 
 const allow_gate: ToolGate = {
-  allows: () => true,
-  check: async () => true,
+  check: async () => null,
 };
 
 describe('remove-relation tool', () => {
@@ -102,10 +104,9 @@ describe('remove-relation tool', () => {
     expect(result.content[0].text).toContain('relation not found');
   });
 
-  it('refuses with TOOL_OFF when write consent is revoked at runtime', async () => {
+  it('refuses with TOOL_OFF when the gate turns the tool off at runtime', async () => {
     const revoked_gate: ToolGate = {
-      allows: () => true,
-      check: async () => false,
+      check: async () => agentErrorResult('TOOL_OFF', 'off'),
     };
     registerRemoveRelation(
       mock_server,
@@ -124,17 +125,16 @@ describe('remove-relation tool', () => {
     ).not.toHaveBeenCalled();
   });
 
-  it('is gated as a write, then on mcp_allow_delete (interim override)', async () => {
-    const asked: string[] = [];
+  it('asks the gate once, with its own name and class (Story 71.3)', async () => {
+    const asked: unknown[] = [];
     registerRemoveRelation(mock_server, mock_services as ServiceContainer, {
-      allows: () => true,
-      check: async (category) => {
-        asked.push(category);
-        return true;
+      check: async (tool) => {
+        asked.push(tool);
+        return null;
       },
     });
 
     await tool_handler({ relation_id: 'r-1', ended_on: '2026-06-30' });
-    expect(asked).toEqual(['write', 'delete']);
+    expect(asked).toEqual([{ name: 'remove-relation', class: 'write' }]);
   });
 });

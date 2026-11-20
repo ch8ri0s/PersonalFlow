@@ -25,6 +25,7 @@ import type { AISuggestionRepository } from '../repositories/AISuggestionReposit
 import type { InsightsService } from '../services/kg/intelligence/InsightsService';
 import type { CrmSummaryService } from '../services/kg/intelligence/CrmSummaryService';
 import type { TagNormalizationService } from '../services/kg/workflows/TagNormalizationService';
+import type { ConsentService } from '../services/kg/privacy/ConsentService';
 
 /**
  * The two interim repository reaches an agent tool still has (Story 70.2):
@@ -77,6 +78,12 @@ export interface ServiceContainer {
    * would hide that plugin's other tools too.
    */
   insightsService?: InsightsService;
+  /**
+   * Story 71.3: reads the `legacy-unnamed` host's Consent for the per-call
+   * host gate. Built without an audit service, so it cannot write. Absent →
+   * every tool call is refused "could not confirm" (fail closed).
+   */
+  consentService?: ConsentService;
 }
 
 /**
@@ -124,4 +131,4 @@ export interface MCPPlugin {
 }
 
 export type { McpServices } from '../core/composition/types';
-export type { ToolCategory, ToolGate } from './consent';
+export type { GatedTool, ToolGate } from './consent';

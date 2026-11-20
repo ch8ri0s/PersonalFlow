@@ -5,6 +5,8 @@
  */
 import { z } from 'zod';
 import { uuidSchema, safeFilePathSchema, urlSchema } from './commonSchemas';
+import { ASSISTANT_HOST_IDS } from '../../shared/agentSurface/agentSurfaceTypes';
+import { MERGE_MODES } from '../../shared/agentSurface/agentHostGrant';
 
 // ===== UPDATE OPERATION SCHEMAS =====
 export const updateCheckSchema = z.object({
@@ -82,18 +84,75 @@ const integrationTypeSchema = z.enum([
   'mac_contacts',
   'linkedin',
   'outlook',
+  // Story 71.3: an Assistant Host. Grant / revoke need `host_id`; the
+  // generic reads refuse it in ConsentService.
+  'agent_host',
 ]);
+
+const assistantHostIdSchema = z.enum(ASSISTANT_HOST_IDS);
+
+/** `host_id` is required for `agent_host` and refused for anything else. */
+function hostIdMatchesIntegration(
+  value: { integration_type: string; host_id?: string },
+  ctx: z.RefinementCtx
+): void {
+  const isHost = value.integration_type === 'agent_host';
+  if (isHost && value.host_id === undefined) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['host_id'],
+      message: 'host_id is required for agent_host',
+    });
+  }
+  if (!isHost && value.host_id !== undefined) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['host_id'],
+      message: 'host_id is only valid for agent_host',
+    });
+  }
+}
 
 export const privacyGetConsentsSchema = z.object({}).optional();
 
-export const privacyGrantConsentSchema = z.object({
-  integration_type: integrationTypeSchema,
-  scopes: z.array(z.string()).optional(),
+export const privacyGrantConsentSchema = z
+  .object({
+    integration_type: integrationTypeSchema,
+    host_id: assistantHostIdSchema.optional(),
+    scopes: z.array(z.string()).optional(),
+  })
+  .superRefine(hostIdMatchesIntegration);
+
+export const privacyRevokeConsentSchema = z
+  .object({
+    integration_type: integrationTypeSchema,
+    host_id: assistantHostIdSchema.optional(),
+  })
+  .superRefine(hostIdMatchesIntegration);
+
+// Story 71.3: one Assistant Host's grant. Tool modes cross the bridge as an
+// array of `{ tool, mode }` — never a tool-keyed map, whose `find-contacts`
+// style keys the bridge's deep camelCase transform would rewrite.
+export const privacyGetAgentHostGrantSchema = z.object({
+  host_id: assistantHostIdSchema,
 });
 
-export const privacyRevokeConsentSchema = z.object({
-  integration_type: integrationTypeSchema,
-});
+export const privacyUpdateAgentHostGrantSchema = z
+  .object({
+    host_id: assistantHostIdSchema,
+    tool_modes: z
+      .array(
+        z
+          .object({ tool: z.string().max(64), mode: z.string().max(16) })
+          .strict()
+      )
+      .max(200)
+      .optional(),
+    merge_mode: z.enum(MERGE_MODES).optional(),
+    redacted_fields: z.array(z.string().min(1).max(64)).max(32).optional(),
+    summaries_only: z.boolean().optional(),
+  })
+  .strict();
 
 // Story 62.2 (FR20) — audit-only decline. Mirrors revokeConsent's shape and
 // carries the disclosed scopes so the audit row records WHAT was declined.
@@ -298,6 +357,8 @@ export const privacySchemas = {
   getConsents: privacyGetConsentsSchema,
   grantConsent: privacyGrantConsentSchema,
   revokeConsent: privacyRevokeConsentSchema,
+  getAgentHostGrant: privacyGetAgentHostGrantSchema,
+  updateAgentHostGrant: privacyUpdateAgentHostGrantSchema,
   declineConsent: privacyDeclineConsentSchema,
   getConsent: privacyGetConsentSchema,
   getConsentHistory: privacyGetConsentHistorySchema,

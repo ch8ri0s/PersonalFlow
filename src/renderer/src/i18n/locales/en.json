@@ -1361,12 +1361,14 @@
             "description": "Add or update contacts, add notes, record interactions and link contacts (on by default)"
           },
           "delete": {
-            "label": "Delete",
-            "description": "Delete contacts and end relationships (off by default)"
+            "label": "End relationships",
+            "description": "Let assistants mark a relationship as ended; it stays in the history (off by default)"
           },
-          "enabledNote": "Turned on. An assistant that is already connected gets these actions after it reconnects to PersonalFLOW.",
+          "enabledNote": "Turned on. Assistants can do this from their next call.",
           "disabledNote": "Turned off. Assistants are refused this from their next call.",
-          "readDisabledNote": "Turned off. Reading stops when an assistant next reconnects. To cut off a connected assistant now, turn agent access off above.",
+          "readDisabledNote": "Turned off. Assistants are refused reading from their next call.",
+          "noHostNote": "Nothing to set yet: turn agent access on above, and these switches then apply to assistants connected without a name.",
+          "noHostEnabledNote": "These switches are not set up yet because agent access was turned on before per-assistant permissions existed. Turn agent access off and on again above to set them up.",
           "updateFailed": "Could not save this change. Try again."
         },
         "consent": {

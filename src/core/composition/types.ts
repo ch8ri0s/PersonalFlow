@@ -73,6 +73,7 @@ import type { ConnectorAnalyticsService } from '../../services/kg/integrations/c
 import type { AISuggestionRepository } from '../../repositories/AISuggestionRepository';
 import type { PluginRegistry } from '../../plugins/core/PluginRegistry';
 import type { ConsentService } from '../../services/kg/privacy/ConsentService';
+import type { AgentHostGrantService } from '../../services/kg/privacy/AgentHostGrantService';
 import type { AuditLogService } from '../../services/kg/privacy/AuditLogService';
 import type { SecureConfigService } from '../../services/kg/SecureConfigService';
 
@@ -216,6 +217,11 @@ export interface PrivacyHostServices {
   consentService: ConsentService;
   auditLogService: AuditLogService;
   secureConfigService: SecureConfigService;
+  /**
+   * Story 71.3: the single writer of per-host grants, given to the privacy
+   * and settings handlers and the dispatcher install.
+   */
+  agentHostGrantService: AgentHostGrantService;
 }
 
 /** Full Electron service set — overrides workflows with extended version. */

@@ -1,105 +1,127 @@
 // SPDX-License-Identifier: EUPL-1.2
 /**
- * MCPPermissionToggles — "What assistants may do": the read / write / delete
- * switches behind the `mcp_allow_*` keys the agent server still enforces
- * (`src/mcp/consent.ts`). Restored inside the AI Agent Access panel (Story
- * 69.9, D3) until Story 71.4's per-host matrix replaces them.
+ * MCPPermissionToggles — "What assistants may do": three switches over the
+ * `legacy-unnamed` host's grant (Story 71.3, decision B), inside the AI
+ * Agent Access panel until Story 71.4's per-host matrix replaces them.
  *
- * Enforcement differs per direction, and the notes say so:
- * - turning a category ON needs the assistant to reconnect (tools are
- *   registered when the server starts);
- * - turning write/delete OFF is refused on the next call (call-time re-check);
- * - turning read OFF only drops read tools on reconnect — the master switch
- *   above is the immediate off.
+ * - Read → every read tool `on` / `off`;
+ * - Write → every write and propose-only tool `propose` / `off`;
+ * - End relationships (the `delete` key) → `remove-relation` `propose` / `off`.
+ *
+ * A switch shows on when no tool of its group is `off`. Changes apply from
+ * the assistant's next call. With no legacy grant yet the switches are
+ * disabled and a note says why, worded by the master switch: turn agent
+ * access on, or (on already, from before per-assistant permissions) turn it
+ * off and on again. The grant is refetched whenever `agentAccessEnabled`
+ * changes, so turning access on in the same panel enables the switches.
+ * Reads and writes go through `privacyClient`.
  */
-import { FC, useState, useCallback, useEffect } from 'react';
+import {
+  FC,
+  useState,
+  useCallback,
+  useEffect,
+  useMemo,
+  type Dispatch,
+  type SetStateAction,
+} from 'react';
 import { Switch } from '../../../ui';
 import { useTranslation } from '../../../hooks';
-import { settingsClient } from '../../../ipc/clients';
+import { privacyClient } from '../../../ipc/clients';
+import type { AgentHostGrant } from '../../../ipc/operations';
+import {
+  isToggleGroupOn,
+  toggleGroupWrites,
+  type ToggleGroup,
+} from '../../../../../shared/agentSurface/agentHostGrant';
+import { LEGACY_UNNAMED_HOST_ID } from '../../../../../shared/agentSurface/agentSurfaceTypes';
 
-type Category = 'read' | 'write' | 'delete';
+const LEGACY_HOST = LEGACY_UNNAMED_HOST_ID;
 
-/** Mirrors `CONSENT_DEFAULTS` in src/mcp/consent.ts. */
-const CATEGORIES: ReadonlyArray<{
-  id: Category;
-  key: string;
-  fallback: boolean;
+/** Each switch: its i18n / test id (unchanged from 69.9) and its group. */
+const SWITCHES: ReadonlyArray<{
+  id: 'read' | 'write' | 'delete';
+  group: ToggleGroup;
 }> = [
-  { id: 'read', key: 'mcp_allow_read', fallback: true },
-  { id: 'write', key: 'mcp_allow_write', fallback: true },
-  { id: 'delete', key: 'mcp_allow_delete', fallback: false },
+  { id: 'read', group: 'read' },
+  { id: 'write', group: 'write' },
+  { id: 'delete', group: 'end_relationships' },
 ];
 
-/** Interpret a stored setting value (raw boolean or { value }) tolerantly. */
-function coerceBoolean(data: unknown, fallback: boolean): boolean {
-  if (data === true || data === false) return data;
-  if (data && typeof data === 'object' && 'value' in data) {
-    const inner = (data as { value: unknown }).value;
-    if (inner === true || inner === false) return inner;
-  }
-  return fallback;
-}
-
-async function loadSetting(key: string, fallback: boolean): Promise<boolean> {
-  try {
-    const result = await settingsClient.get({ key });
-    if (result?.success) return coerceBoolean(result.data, fallback);
-  } catch {
-    // Best-effort — defaults mirror the agent server's own defaults
-  }
-  return fallback;
-}
-
-function noteKeyFor(category: Category, checked: boolean): string {
+function noteKeyFor(group: ToggleGroup, checked: boolean): string {
   if (checked) return 'integrations.mcp.permissions.enabledNote';
-  return category === 'read'
+  return group === 'read'
     ? 'integrations.mcp.permissions.readDisabledNote'
     : 'integrations.mcp.permissions.disabledNote';
 }
 
-const MCPPermissionToggles: FC = () => {
-  const { tSettings } = useTranslation();
-  const [values, setValues] = useState<Record<Category, boolean>>({
-    read: true,
-    write: true,
-    delete: false,
-  });
-  const [pending, setPending] = useState<Category | null>(null);
-  const [note, setNote] = useState<string | null>(null);
+async function loadGrant(): Promise<AgentHostGrant | null> {
+  try {
+    const result = await privacyClient.getAgentHostGrant({
+      hostId: LEGACY_HOST,
+    });
+    if (result?.success && result.data) return result.data;
+  } catch {
+    // Unknown grant: the switches stay disabled.
+  }
+  return null;
+}
 
+/** The legacy grant, (re)loaded on mount and whenever agent access flips. */
+function useLegacyHostGrant(
+  agentAccessEnabled: boolean
+): [AgentHostGrant | null, Dispatch<SetStateAction<AgentHostGrant | null>>] {
+  const [grant, setGrant] = useState<AgentHostGrant | null>(null);
   useEffect(() => {
     let isMounted = true;
-    const load = async () => {
-      const [read, write, del] = await Promise.all(
-        CATEGORIES.map((c) => loadSetting(c.key, c.fallback))
-      );
-      if (isMounted) setValues({ read, write, delete: del });
-    };
-    void load();
+    void loadGrant().then((loaded) => {
+      if (isMounted) setGrant(loaded);
+    });
     return () => {
       isMounted = false;
     };
-  }, []);
+  }, [agentAccessEnabled]);
+  return [grant, setGrant];
+}
+
+export interface MCPPermissionTogglesProps {
+  /** The master `mcp_enabled` switch, as the panel shows it. */
+  agentAccessEnabled: boolean;
+}
+
+const MCPPermissionToggles: FC<MCPPermissionTogglesProps> = ({
+  agentAccessEnabled,
+}) => {
+  const { tSettings } = useTranslation();
+  const [grant, setGrant] = useLegacyHostGrant(agentAccessEnabled);
+  const [pending, setPending] = useState<ToggleGroup | null>(null);
+  const [note, setNote] = useState<string | null>(null);
+
+  const hasLegacyGrant = grant !== null && grant.state !== 'none';
+  const entries = useMemo(() => grant?.toolModes ?? [], [grant]);
 
   const handleToggle = useCallback(
-    async (category: Category, key: string, checked: boolean) => {
-      setPending(category);
+    async (group: ToggleGroup, checked: boolean) => {
+      setPending(group);
       setNote(null);
       try {
-        const result = await settingsClient.update({ key, value: checked });
-        if (!result?.success) {
+        const result = await privacyClient.updateAgentHostGrant({
+          hostId: LEGACY_HOST,
+          toolModes: toggleGroupWrites(group, checked, entries),
+        });
+        if (!result?.success || !result.data) {
           setNote(tSettings('integrations.mcp.permissions.updateFailed'));
           return;
         }
-        setValues((prev) => ({ ...prev, [category]: checked }));
-        setNote(tSettings(noteKeyFor(category, checked)));
+        setGrant(result.data);
+        setNote(tSettings(noteKeyFor(group, checked)));
       } catch {
         setNote(tSettings('integrations.mcp.permissions.updateFailed'));
       } finally {
         setPending(null);
       }
     },
-    [tSettings]
+    [entries, setGrant, tSettings]
   );
 
   return (
@@ -107,10 +129,22 @@ const MCPPermissionToggles: FC = () => {
       <h4 className="text-sm font-medium text-foreground">
         {tSettings('integrations.mcp.permissions.title')}
       </h4>
-      {CATEGORIES.map(({ id, key }) => {
+      {!hasLegacyGrant && (
+        <p
+          className="text-xs text-muted-foreground"
+          data-testid="mcp-permission-no-host"
+        >
+          {tSettings(
+            agentAccessEnabled
+              ? 'integrations.mcp.permissions.noHostEnabledNote'
+              : 'integrations.mcp.permissions.noHostNote'
+          )}
+        </p>
+      )}
+      {SWITCHES.map(({ id, group }) => {
         const label = tSettings(`integrations.mcp.permissions.${id}.label`);
         return (
-          <div key={key} className="flex items-center justify-between gap-4">
+          <div key={id} className="flex items-center justify-between gap-4">
             <div>
               <p className="text-sm text-foreground">{label}</p>
               <p className="text-xs text-muted-foreground">
@@ -119,11 +153,11 @@ const MCPPermissionToggles: FC = () => {
             </div>
             <Switch
               id={`mcp-allow-${id}-toggle`}
-              checked={values[id]}
+              checked={hasLegacyGrant && isToggleGroupOn(group, entries)}
               onCheckedChange={(checked: boolean) =>
-                void handleToggle(id, key, checked)
+                void handleToggle(group, checked)
               }
-              disabled={pending !== null}
+              disabled={!hasLegacyGrant || pending !== null}
               aria-label={label}
               data-testid={`mcp-allow-${id}-toggle`}
             />

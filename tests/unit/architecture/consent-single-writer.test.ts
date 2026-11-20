@@ -2,6 +2,9 @@
 /**
  * NFR4 — activation-consent single-writer property (Story 62.2 AC14, Story 62.5 AC9).
  *
+ * Story 71.3 adds Assistant Host consents (`agent_host`, keyed per host):
+ * written only by AgentHostGrantService through ConsentService's host methods.
+ *
  * Epic 62 turns "the user clicked Allow" into an auditable claim. Activation
  * consents (`integration_type`-keyed) may only be granted via ConsentService
  * → privacyHandlers / backfill → useConsent → the disclosure gate and the
@@ -211,6 +214,9 @@ describe('consent grant single-writer property (NFR4)', WHOLE_TREE_SCAN, () => {
     const offenders: string[] = [];
     for (const file of srcFiles) {
       if (file.endsWith(join('privacy', 'ConsentService.ts'))) continue;
+      // Story 71.3 split ConsentService's pure helpers out (file-size limit);
+      // their only literal is the `granted: false` absent-record shape.
+      if (file.endsWith(join('privacy', 'consentRecords.ts'))) continue;
       const raw = readFileUtf8(file);
       const stripped = stripComments(raw);
       const sourceFile = ts.createSourceFile(
@@ -234,6 +240,32 @@ describe('consent grant single-writer property (NFR4)', WHOLE_TREE_SCAN, () => {
     }
 
     expect(offenders).toEqual([]);
+  });
+
+  it('Story 71.3: Assistant Host consents are written only by AgentHostGrantService', () => {
+    // `agent_host` is keyed on (agent_host, host_id); the generic
+    // grantConsent refuses it, and privacyHandlers routes an agent_host grant
+    // to AgentHostGrantService.enableHost. The host writes themselves have one
+    // caller (see agent-host-grants-single-writer.test.ts for the full pin).
+    const hostWriters = srcFiles
+      .filter((file) => !file.endsWith(join('privacy', 'ConsentService.ts')))
+      .filter((file) =>
+        /\.\s*(grantHostConsent|revokeHostConsent)\s*\(/.test(
+          stripComments(readFileUtf8(file))
+        )
+      )
+      .map(relPath)
+      .sort();
+    expect(hostWriters).toEqual([
+      'src/services/kg/privacy/AgentHostGrantService.ts',
+    ]);
+    const handlers = stripComments(
+      readFileUtf8(
+        join(SRC_ROOT, 'electron/handlers/migrated/privacyHandlers.ts')
+      )
+    );
+    expect(handlers).toMatch(/integration_type === 'agent_host'/);
+    expect(handlers).toMatch(/\.enableHost\(/);
   });
 
   it('the dead parallel writer consentGate.ts stays deleted (AC14)', () => {

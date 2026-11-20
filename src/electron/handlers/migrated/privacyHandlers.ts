@@ -16,6 +16,9 @@ import { schemas } from '../../validation/schemas';
 import { logger } from '../../../utils/logger';
 import type { ConsentService } from '../../../services/kg/privacy/ConsentService';
 import type { AuditLogService } from '../../../services/kg/privacy/AuditLogService';
+import type { AgentHostGrantService } from '../../../services/kg/privacy/AgentHostGrantService';
+import type { AssistantHostId } from '../../../shared/agentSurface/agentSurfaceTypes';
+import type { ServiceResult } from '../../../utils/ServiceResultBuilder';
 import { TelemetryService } from '../../../services/kg/privacy/TelemetryService';
 import { SecureConfigService } from '../../../services/kg/SecureConfigService';
 import {
@@ -77,6 +80,43 @@ export function registerPrivacyHandlers(
   // Expose the getter for other handler modules
   sharedGetAuditLogService = getAuditLogService;
 
+  /**
+   * Story 71.3: the single per-host grant writer. `agent_host` consents and
+   * grant configuration go through it, never through ConsentService's
+   * generic methods (which refuse `agent_host`).
+   */
+  const requiresAgentHostGrants = {
+    service: () => services.agentHostGrantService ?? null,
+    error: 'Agent host grants not available',
+  };
+
+  /**
+   * Route an `agent_host` grant / revoke to the writer. The schema refine
+   * already requires `host_id` for `agent_host`.
+   */
+  async function writeAgentHostConsent(
+    action: 'grant' | 'revoke',
+    hostId: AssistantHostId
+  ) {
+    const grants: AgentHostGrantService | null | undefined =
+      services.agentHostGrantService;
+    if (!grants) {
+      return {
+        success: false,
+        error: 'Agent host grants not available',
+        code: 'SERVICE_UNAVAILABLE' as const,
+      };
+    }
+    const result =
+      action === 'grant'
+        ? await grants.enableHost(hostId)
+        : await grants.revokeHost(hostId);
+    if (!result.success) {
+      throw new Error(result.error || `Failed to ${action} agent host consent`);
+    }
+    return result;
+  }
+
   let telemetryService: TelemetryService | null = null;
   let telemetryInitPromise: Promise<TelemetryService> | null = null;
 
@@ -137,7 +177,13 @@ export function registerPrivacyHandlers(
     channel: 'kg:privacy:grantConsent',
     schema: schemas.privacy.grantConsent,
     rateLimit: { maxRequests: 20, windowMs: 60000 },
-    handler: async (params) => {
+    handler: async (params): Promise<ServiceResult<unknown>> => {
+      if (params.integration_type === 'agent_host') {
+        return writeAgentHostConsent(
+          'grant',
+          params.host_id as AssistantHostId
+        );
+      }
       const result = await getConsentService().grantConsent(
         params.integration_type,
         params.scopes,
@@ -173,7 +219,13 @@ export function registerPrivacyHandlers(
     channel: 'kg:privacy:revokeConsent',
     schema: schemas.privacy.revokeConsent,
     rateLimit: { maxRequests: 20, windowMs: 60000 },
-    handler: async (params) => {
+    handler: async (params): Promise<ServiceResult<unknown>> => {
+      if (params.integration_type === 'agent_host') {
+        return writeAgentHostConsent(
+          'revoke',
+          params.host_id as AssistantHostId
+        );
+      }
       const result = await getConsentService().revokeConsent(
         params.integration_type
       );
@@ -182,6 +234,26 @@ export function registerPrivacyHandlers(
       }
       return result;
     },
+  });
+
+  // Story 71.3: one Assistant Host's grant (state, tool modes as an array).
+  factory.register({
+    channel: 'kg:privacy:getAgentHostGrant',
+    schema: schemas.privacy.getAgentHostGrant,
+    rateLimit: { maxRequests: 200, windowMs: 60000 },
+    requires: requiresAgentHostGrants,
+    handler: async (params, _event, _context, grants) =>
+      grants.getGrant(params.host_id),
+  });
+
+  // Story 71.3: change one Assistant Host's grant configuration.
+  factory.register({
+    channel: 'kg:privacy:updateAgentHostGrant',
+    schema: schemas.privacy.updateAgentHostGrant,
+    rateLimit: { maxRequests: 60, windowMs: 60000 },
+    requires: requiresAgentHostGrants,
+    handler: async (params, _event, _context, grants) =>
+      grants.updateGrant(params),
   });
 
   // Get consent state for a specific integration

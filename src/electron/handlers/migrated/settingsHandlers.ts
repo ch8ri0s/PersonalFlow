@@ -47,7 +47,8 @@ function isSingleSettingUpdate(
 }
 
 /**
- * Story 69.9 — consent audit for the `mcp_*` keys.
+ * Story 69.9 — consent audit for the `mcp_enabled` key (Story 71.3 retired
+ * the `mcp_*` category keys: they are ordinary settings now, never audited).
  *
  * Every settings writer (update single/bulk, batchUpdate, set, delete) goes
  * through `writeSettingWithConsentAudit`, so no channel can change agent
@@ -144,6 +145,35 @@ function onMcpConsentWritten(keys: readonly string[]): void {
   if (!keys.includes('mcp_enabled')) return;
   void notifyMcpEnabledChanged();
 }
+
+/**
+ * Story 71.3 (decision A) — agent access was turned on: when no
+ * `legacy-unnamed` grant exists, create it with the enabled-host defaults
+ * (the service audits it `consent_change`). An existing row, whatever its
+ * state, is never touched. A failure is logged and never fails the setting
+ * write: the next on-write retries.
+ */
+async function onAgentAccessTurnedOn(
+  services: SettingsHandlerServices
+): Promise<void> {
+  const grants = services.agentHostGrantService;
+  if (!grants) {
+    logger.warn('Legacy agent host grant not created: service unavailable');
+    return;
+  }
+  try {
+    const result = await grants.enableLegacyOnAgentAccess();
+    if (!result?.success) {
+      logger.warn('Legacy agent host grant not created', {
+        error: result?.error,
+      });
+    }
+  } catch (error) {
+    logger.warn('Legacy agent host grant not created', {
+      error: error instanceof Error ? error.message : String(error),
+    });
+  }
+}
 /**
  * Run a settings write and audit every `mcp_*` key whose enforced value it
  * changed. Previous values are read before the write; keys whose write did not
@@ -180,6 +210,12 @@ async function writeSettingWithConsentAudit<R extends ServiceResultLike>(
   const persistedWrites = consentWrites.filter((pending) =>
     persisted ? persisted(result, pending.index) : result.success
   );
+  const turnedOn = persistedWrites.some(
+    (pending) =>
+      pending.key === 'mcp_enabled' &&
+      coerceMcpConsentValue(pending.next, mcpConsentDefault(pending.key))
+  );
+  if (turnedOn) await onAgentAccessTurnedOn(services);
   onMcpConsentWritten(persistedWrites.map((pending) => pending.key));
   const outcomes = await Promise.all(
     persistedWrites.map((pending) =>

@@ -20,6 +20,7 @@
 import type { IDatabaseAccess } from '../../../types/IDatabaseAccess';
 import type { NoteFileService } from '../../../services/kg/NoteFileService';
 import type { SettingsService } from '../../../services/kg/SettingsService';
+import type { AgentHostGrantService } from '../../../services/kg/privacy/AgentHostGrantService';
 
 export interface SettingsHandlerServices {
   /** Raw database access — used by `kg:settings:exportDatabase` to issue
@@ -40,4 +41,13 @@ export interface SettingsHandlerServices {
    *  `kg:settings:changeNotesPath` (updateNotesDir), and
    *  `kg:settings:showNotesFolder` (getNotesDir). */
   noteFileService: NoteFileService | null;
+  /**
+   * Story 71.3 (decision A): when an `mcp_enabled` write persists as on and
+   * no `legacy-unnamed` grant exists, the handler calls
+   * `enableLegacyOnAgentAccess()` — its only use of this service.
+   */
+  agentHostGrantService?: Pick<
+    AgentHostGrantService,
+    'enableLegacyOnAgentAccess'
+  > | null;
 }

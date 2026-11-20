@@ -5,27 +5,15 @@
  * pipeline:
  *
  * - rate limit → 71.8 (default: allow every call);
- * - gate → 71.3 (default: `mcp_enabled`, then the 69.3 class gate);
- * - response filter → 72.4 / 72.5 (default: pass through);
+ * - response filter → 72.4 / 72.5 (default: pass through).
  *
- * The auditor has no interim default: 71.2's `createAgentCallAuditor`
- * (`agentCallAuditor.ts`) writes the AD-25 record and is always injected.
+ * The gate and the auditor have no interim default: 71.3's
+ * `createHostGrantGate` (`hostGrantGate.ts`) and 71.2's
+ * `createAgentCallAuditor` (`agentCallAuditor.ts`) are always injected.
  */
-import {
-  agentErrorResult,
-  type AgentErrorResult,
-} from '../../../shared/agentSurface/agentSurfaceTypes';
-import {
-  loadToolGate,
-  readMcpEnabled,
-  MCP_DISABLED_MESSAGE,
-  MCP_ENABLED_UNREADABLE_MESSAGE,
-  type ToolGate,
-} from '../../../mcp/consent';
+import type { AgentErrorResult } from '../../../shared/agentSurface/agentSurfaceTypes';
 import type { AgentCatalogEntry } from '../../../mcp/catalog';
-import { runInterimClassGate } from '../../../mcp/catalog/registerCatalog';
 import type { AgentToolResult } from '../../../mcp/catalog/handlerTypes';
-import type { SettingsService } from '../../../services/kg/SettingsService';
 import type { AgentCallReason } from '../../../shared/agentSurface/agentCallAudit';
 import type { AgentLedgerCallContext } from '../agentLedger/ledgerCallHandler';
 
@@ -106,40 +94,3 @@ export const allowAllRateLimiter: AgentRateLimiter = {
 export const passThroughResponseFilter: AgentResponseFilter = {
   apply: (_ctx, _entry, result) => Promise.resolve(result),
 };
-
-/**
- * Interim gate (until 71.3). Re-reads `mcp_enabled` on every call and fails
- * closed: off, unreadable or no settings service gives `MCP_DISABLED`. Then
- * the 69.3 class gate (`runInterimClassGate`), whose refusal is `TOOL_OFF`.
- *
- * The consent `ToolGate` is built once: its `check` re-reads the live
- * setting per call. The writer-lock path is null in main, so no write
- * refusal comes from the lock.
- */
-export function createInterimCallGate(
-  getSettingsService: () => SettingsService | null
-): AgentCallGate {
-  let toolGate: ToolGate | null = null;
-  let toolGateFor: SettingsService | null = null;
-
-  return {
-    async check(_ctx, entry) {
-      const settings = getSettingsService();
-      if (!settings) {
-        return agentErrorResult('MCP_DISABLED', MCP_ENABLED_UNREADABLE_MESSAGE);
-      }
-      try {
-        if (!(await readMcpEnabled(settings))) {
-          return agentErrorResult('MCP_DISABLED', MCP_DISABLED_MESSAGE);
-        }
-      } catch {
-        return agentErrorResult('MCP_DISABLED', MCP_ENABLED_UNREADABLE_MESSAGE);
-      }
-      if (!toolGate || toolGateFor !== settings) {
-        toolGate = await loadToolGate(settings);
-        toolGateFor = settings;
-      }
-      return runInterimClassGate(entry, toolGate);
-    },
-  };
-}

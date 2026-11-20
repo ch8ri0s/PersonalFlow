@@ -23,6 +23,7 @@ import type { PostHogService } from '../../../services/kg/integrations/PostHogSe
 import type { ConsentService } from '../../../services/kg/privacy/ConsentService';
 import type { AuditLogService } from '../../../services/kg/privacy/AuditLogService';
 import type { SecureConfigService } from '../../../services/kg/SecureConfigService';
+import type { AgentHostGrantService } from '../../../services/kg/privacy/AgentHostGrantService';
 
 export interface PrivacyHandlerServices {
   /**
@@ -46,4 +47,10 @@ export interface PrivacyHandlerServices {
   kgEntityService: EntityServiceFacade | null;
   /** PostHog analytics integration — forwarded to TelemetryService. */
   postHogAnalyticsService: PostHogService | null;
+  /**
+   * Story 71.3: the single per-host grant writer. `agent_host` grant /
+   * revoke and the two grant channels route here. Absent → those channels
+   * answer SERVICE_UNAVAILABLE.
+   */
+  agentHostGrantService?: AgentHostGrantService | null;
 }

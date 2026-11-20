@@ -24,6 +24,7 @@ import type { AgentLedgerCallHandler } from '../../../../../src/electron/main/ag
 import { readAgentErrorCode } from '../../../../../src/shared/agentSurface/agentSurfaceTypes';
 import {
   FULL_CONTEXT,
+  fakeGrants,
   fakeSettings,
   memoryKeychain,
   recordingAuditSink,
@@ -106,6 +107,27 @@ describe('installAgentDispatcher', () => {
     await installed!.call(FULL_CONTEXT, call);
     expect(settings.service.getSetting).toHaveBeenCalledTimes(gateReads);
     expect(audit.records).toHaveLength(2);
+  });
+
+  it("gates on the live tree's per-host grants (Story 71.3)", async () => {
+    const settings = fakeSettings({ mcp_enabled: true });
+    const grants = fakeGrants();
+    grants.states['claude-code'] = 'revoked';
+    const tree = {
+      userSettings: { settingsService: settings.service },
+      privacy: { agentHostGrantService: grants.service },
+    } as unknown as ElectronServices;
+    let installed: AgentLedgerCallHandler | null = null;
+    await installAgentDispatcher({
+      getElectronServices: () => tree,
+      install: (handler) => {
+        installed = handler;
+      },
+      keychain: memoryKeychain().keychain,
+    });
+    const result = await installed!.call(FULL_CONTEXT, { name: 'crm-summary' });
+    expect(readAgentErrorCode(result)).toBe('CONSENT_REVOKED');
+    expect(grants.service.loadState).toHaveBeenCalledWith('claude-code');
   });
 
   it('fails closed when the key cannot be stored', async () => {

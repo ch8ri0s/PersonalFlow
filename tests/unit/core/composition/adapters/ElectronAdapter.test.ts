@@ -153,6 +153,7 @@ vi.mock('../../../../../src/utils/logger', () => ({
 // ---------------------------------------------------------------------------
 import { ElectronAdapter } from '../../../../../src/core/composition/adapters/ElectronAdapter';
 import type { SharedServices } from '../../../../../src/core/composition/types';
+import { AGENT_CATALOG } from '../../../../../src/mcp/catalog';
 
 // ---------------------------------------------------------------------------
 // Fixtures
@@ -162,7 +163,10 @@ const fakeShared: SharedServices = {
     db: { db: { prepare: vi.fn() } } as any,
     transactionManager: {} as any,
     validationService: {} as any,
-    repositoryManager: {} as any,
+    repositoryManager: {
+      // An unknown host: `getGrant` resolves every tool at its default.
+      getAgentHostGrantRepository: vi.fn(() => ({ get: vi.fn(() => null) })),
+    } as any,
     htmlParserService: {} as any,
     structuredOutputValidator: {} as any,
   },
@@ -186,6 +190,22 @@ const fakeShared: SharedServices = {
 };
 
 describe('ElectronAdapter', () => {
+  it('builds one AgentHostGrantService over the whole agent catalog (Story 71.3)', async () => {
+    const result = await new ElectronAdapter().bootstrap(fakeShared, {
+      notesPath: '/mock/test-notes',
+    });
+    const grant =
+      await result.privacy.agentHostGrantService.getGrant('claude-code');
+    expect(grant.success).toBe(true);
+    expect(grant.data?.tool_modes.map((t) => [t.tool, t.tool_class])).toEqual(
+      AGENT_CATALOG.map((entry) => [entry.name, entry.class])
+    );
+    // An empty tool list would hide IG1: remove-relation must resolve off.
+    expect(
+      grant.data?.tool_modes.find((t) => t.tool === 'remove-relation')?.mode
+    ).toBe('off');
+  });
+
   it('returns ElectronServices with all domains populated', async () => {
     const adapter = new ElectronAdapter();
     const result = await adapter.bootstrap(fakeShared, {

@@ -10,7 +10,8 @@
  *    `mcp_enabled` and is refused with `MCP_DISABLED` when off. Installed
  *    after the audit wrapper, so a refused call is still audited.
  * 3. `registerCatalog` (Story 69.3) — every tool of the profile, each behind
- *    the call-time category gate (`TOOL_OFF`). Registration reads no gate.
+ *    the call-time host gate (Story 71.3: `HOST_NOT_ENABLED`,
+ *    `CONSENT_REVOKED`, `TOOL_OFF`). Registration reads no gate.
  * 4. Plugins register their prompts. Tools come from the catalog only.
  */
 /* eslint-disable no-console -- stdio MCP process: stderr is the only

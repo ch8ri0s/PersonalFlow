@@ -17,6 +17,7 @@ import type { EntityProjectionService } from '../services/kg/EntityProjectionSer
 import type { PluginRegistry } from '../plugins/core/PluginRegistry';
 import type { RepositoryManager } from '../repositories/RepositoryManager';
 import type { ConsentService } from '../services/kg/privacy/ConsentService';
+import type { AgentHostGrantService } from '../services/kg/privacy/AgentHostGrantService';
 import type { AuditLogService } from '../services/kg/privacy/AuditLogService';
 import type { SecureConfigService } from '../services/kg/SecureConfigService';
 
@@ -84,6 +85,8 @@ export interface Services {
   auditLogService: AuditLogService | null;
   /** Host SecureConfigService — credentials + telemetry config. */
   secureConfigService: SecureConfigService | null;
+  /** Story 71.3: the single per-host grant writer (ElectronAdapter.privacy). */
+  agentHostGrantService?: AgentHostGrantService | null;
   gmailService: any | null; // Gmail integration
   gmailScanService: any | null; // GmailScanService - managed by GmailPlugin (Story 34.2)
   linkedInService: any | null; // LinkedIn - managed by LinkedInPlugin (Story 35.1)

@@ -2553,6 +2553,7 @@ origin: Notis.ai / Composio integration-layer comparison, 2026-11-19 (recommenda
 location: src/mcp/plugins/contacts/tools/
 source_spec: `_bmad-output/planning-artifacts/epics/epic-77-agents-propose-i-decide.md`
 severity: medium
+update: 2026-11-20, Story 71.3: `CONSENT_DEFAULTS` no longer exists. The headless write tools now run when the `legacy-unnamed` grant gives them `propose` (the default once agent access is on, except `remove-relation`, which defaults to `off`), as direct writes under divergence C (DW-292). The attribution gap below is unchanged.
 reason: Notis refuses a write whose caller has not declared an agent name, so every write is attributable and never reads as the user's own. PersonalFLOW plans the same in two halves. The audit half is done: since Story 71.2 the ledger dispatcher writes the AD-25 tuple `{ at, host_id, session_id, profile, tool, outcome, reason, entity_ids_returned, params_hash }` (`src/electron/main/agentDispatcher/agentCallAuditor.ts`), with `host_id` from the self-asserted `--host` in `hello`. The data half is still open: Story 77.1 (the `{ host_id, session_id, tool, origin, at }` stamp in `payload.provenance`) and Story 77.6 (`created_by` = `agent:<host_id>`) are backlog. Until they ship: (1) six `write`-class tools (`add-contact`, `update-contact`, `add-note`, `record-interaction`, `link-contacts`, `remove-relation`) write directly once `mcp_enabled` is on, because `CONSENT_DEFAULTS.write` is `true` in `src/mcp/consent.ts`; (2) none of them stamps the host on what it writes, and only `record-interaction` stamps a source, the generic `'agent'`. A record written by an agent therefore cannot be traced to its host from the graph itself, only by joining the audit's `entity_ids_returned`. (3) The headless server path (`src/mcp/server.ts` → `setupServerTools` → `installAuditLogging` in `src/mcp/audit.ts`) still records "AI agent invoked MCP tool …" with no host, by design since it has no session. Options: (a) leave it, since 77.1/77.6 close it and AD-23 turns host writes into proposals; (b) until then, stamp `source_context: agent:<host_id>` on the observations the six write tools create, reusing the dispatcher's `host_id`. Do NOT add a `dry_run` parameter to the write tools. AD-23 makes host writes proposals by default, which is a stronger preview than a dry run; revisit only if Story 79.2 Direct Write ships without one.
 status: open
 
@@ -2563,6 +2564,51 @@ location: src/plugins/calendar-core/ConnectorRegistry.ts
 source_spec: `_bmad-output/planning-artifacts/architecture.md` (AD-9)
 severity: low
 reason: Composio describes each integration in three pieces: an auth config (the client and its scopes), a connected account (one user's grant), and a toolkit (what it can do). PersonalFLOW spreads the same facts over five unrelated descriptors: `ConnectorMetadata` (`src/services/kg/integrations/connectors/types.ts`: auth method, credentials, capabilities), `INTEGRATION_MANIFESTS` (`src/services/kg/privacy/IntegrationManifest.ts`: what is read and what is not, for consent), the OAuth profiles in `src/plugins/oauth-core/providers.ts` (endpoints, scopes), `SyncConnector.ConnectorCapabilities` (`src/services/kg/sync/SyncConnector.types.ts`), and calendar-core's `CalendarProviderId` connectors. Two concrete drifts follow. (1) AD-9 forbids "inventing a third registry for the same job", yet `src/plugins/calendar-core/ConnectorRegistry.ts` is a second class named `ConnectorRegistry`, a provider map that is not the data-source catalog. (2) `GOOGLE_OAUTH_PROFILE.scopes` lists only calendar read, while the scopes actually requested come from `src/plugins/gmail/services/oauth/gmailOAuthHelpers.ts`. The `providers.ts` comment admits the gap, and nothing stops the consent manifest and the real grant from diverging. Proposed shape: one typed descriptor per `integration_type`, holding auth profile, requested scopes, consent disclosure keys and capabilities, which the existing five read from; the "connected account" stays the existing `integration` entity. Decide first whether calendar-core's map is renamed (e.g. `CalendarProviderRegistry`) or AD-9 is amended to allow per-plugin provider maps. Add a drift test asserting that each manifest's disclosed scopes match the scopes the OAuth flow requests.
+status: open
+
+### DW-292: The headless MCP server runs `propose`-mode write tools as direct writes until Epic 77 / Story 70.8
+
+origin: Story 71.3 (per-host grants), named temporary divergence C, 2026-11-19
+location: src/mcp/hostGrantGate.ts
+source_spec: `_bmad-output/implementation-artifacts/spec-71-3-approve-each-agent-the-first-time-it-connects.md`
+severity: medium
+reason: Story 71.3 gives every Assistant Host a per-tool mode, and an enabled host's write and propose-only tools default to `propose`. On the ledger path no write tool is served yet (`LEDGER_SERVED_CLASSES` is `['read']`), so the label is not yet exercised there. On the headless MCP server (the `legacy-unnamed` host) a write tool whose mode is `propose` or `direct` runs exactly as before Story 71.3: it writes the graph directly, still behind the AD-2 writer lock. Only `off` refuses. So on this path `propose` does not yet mean "queued for review", and the 69.9 "Write" switch shown on means direct writes. Exit: Story 77.6 (write tools served from the ledger as proposals) or Story 70.8 (the headless server retired behind the proxy), whichever lands first; at that point `propose` must route to the review queue on every path.
+status: open
+
+### DW-293: A pending or revoked Assistant Host has no way to be enabled from the UI
+
+origin: Story 71.3 review pass 1 (finding 5), 2026-11-20
+location: src/services/kg/privacy/AgentHostGrantService.ts (`enableLegacyOnAgentAccess`), src/mcp/hostGrantMessages.ts
+source_spec: `_bmad-output/implementation-artifacts/spec-71-3-approve-each-agent-the-first-time-it-connects.md`
+severity: low
+reason: `enableLegacyOnAgentAccess` never touches an existing row, and no renderer code calls `privacyClient.grantConsent({ integrationType: 'agent_host', hostId })`. A `legacy-unnamed` row left pending (a ledger `hello` as `legacy-unnamed`) or revoked (the revoke IPC), and any named host left pending by `ensurePendingGrant`, therefore cannot be enabled from the app, although `HOST_NOT_ENABLED_MESSAGE` and SKILL.md tell assistants to have the user "enable it in Settings". No 71.3 UI path reaches these states. Owner: Story 71.4 (Enable / Ignore in the host matrix).
+status: open
+
+### DW-294: Grant-update audit rows use `metadata_json.action: 'update'`, which the consent audit decoder does not know
+
+origin: Story 71.3 review pass 1 (finding 11), 2026-11-20
+location: src/services/kg/privacy/AgentHostGrantService.ts (`auditUpdate`), src/services/kg/privacy/consentAuditMetadata.ts
+source_spec: `_bmad-output/implementation-artifacts/spec-71-3-approve-each-agent-the-first-time-it-connects.md`
+severity: medium
+reason: `ConsentAuditAction` / `decodeConsentAuditMetadata` accept only grant, revoke, grandfather and decline, so a generic `consent_change` reader would list these rows as unreadable (`CORRUPT_CONSENT_AUDIT_ROW`). Nothing reads `agent_host` history today (`getConsentHistory` refuses it), and per-host rows are told apart only by `host_id` inside `metadata_json`. Decide the history read and the action vocabulary when Story 71.4 (host matrix) or 71.6 (Agent Activity) first reads them.
+status: open
+
+### DW-295: Unverified — the ledger gate's grant cache is cleared only by `AgentHostGrantService` writes
+
+origin: Story 71.3 review pass 1 (finding 12, maybe-false), 2026-11-20
+location: src/electron/main/agentDispatcher/hostGrantGate.ts
+source_spec: `_bmad-output/implementation-artifacts/spec-71-3-approve-each-agent-the-first-time-it-connects.md`
+severity: medium (unverified)
+reason: The gate caches each host snapshot until `AgentHostGrantService.onChange` fires. If any in-process path deletes or rewrites `Consent` entities or `agent_host_grants` rows outside that service while the ledger runs (a GDPR delete-all, a restore), a stale `enabled` snapshot would keep serving calls until restart. To settle: enumerate the in-process deleters of `Consent` / `agent_host_grants` (e.g. the GDPR delete path) and whether the ledger keeps running across them; if one exists, invalidate on its completion or on `kg:change` for `Consent`.
+status: open
+
+### DW-296: Revoking a pending Assistant Host reports success and writes nothing
+
+origin: Story 71.3 review pass 1 (finding 20), 2026-11-20
+location: src/services/kg/privacy/ConsentService.ts (`writeRevoke` for `agent_host`)
+source_spec: `_bmad-output/implementation-artifacts/spec-71-3-approve-each-agent-the-first-time-it-connects.md`
+severity: low
+reason: A pending host has a grant row but no `Consent` entity, so `revokeHostConsent` returns the absent shape: no audit row, and the host stays `pending` (still refused `HOST_NOT_ENABLED`, so never wider). Reachable only through the revoke IPC, which no 71.3 UI calls. Decide in Story 71.4 whether "Ignore" / revoke on a pending host records a revoked Consent.
 status: open
 
 ## Deferred from: implementation of 54-2-per-folder-delta-sync-into-the-engine (2026-10-14; merged from dev on 2026-10-16)
@@ -2717,7 +2763,8 @@ status: open
 - source_spec: `_bmad-output/implementation-artifacts/spec-70-1-personalflow-listens-for-agents-on-a-private-local-connection.md`
   summary: A revoked host can start a fresh `hello` and get a new session; `revokeHost` only flags live sessions.
   evidence: `agentSessionRegistry.revokeHost` and `ledgerConnection.onHelloStart` consult no revocation or grant state. No caller exists until Epic 71's per-host grants; Epic 71 must make `hello` check the grant (refuse `HOST_NOT_ENABLED` / `CONSENT_REVOKED`).
-  status: open
+  resolution: Story 71.3 closes it at call time instead of at `hello` (AD-25: `hello` and `tools/list` stay unchanged). The ledger gate (`src/electron/main/agentDispatcher/hostGrantGate.ts`) checks the host grant on every `call`, so a revoked host's fresh session is refused `CONSENT_REVOKED` on its first call.
+  status: done 2026-11-19
 
 - source_spec: `_bmad-output/implementation-artifacts/spec-70-1-personalflow-listens-for-agents-on-a-private-local-connection.md`
   summary: The per-connection frame queue is unbounded while the call handler is slow.

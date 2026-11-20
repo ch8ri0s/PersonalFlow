@@ -8,10 +8,10 @@
  * `list_changed`, so a tool that is off stays listed and is refused when
  * called, with a typed `TOOL_OFF`.
  *
- * The interim gate (until the per-host grants of Epic 71) maps the entry's
- * class to the old consent category and runs at call time, in one wrapper:
- * `read` → read, `write` / `propose-only` → write. `INTERIM_EXTRA_GATES` adds
- * categories a named tool must also pass (today: `remove-relation` → delete).
+ * The call-time gate runs in one wrapper per tool. Since Story 71.3 it is
+ * the per-host grant gate (`src/mcp/hostGrantGate.ts`): the headless server
+ * is the `legacy-unnamed` host, and each tool's mode in that host's grant
+ * decides (`off` → `TOOL_OFF`).
  *
  * A call to any name the profile does not register — a retired tool such as
  * `delete-contact` or `merge-contacts`, or anything else — is refused with
@@ -20,13 +20,9 @@
 
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { CallToolRequestSchema } from '@modelcontextprotocol/sdk/types.js';
-import { checkGate } from '../consent';
-import type { ToolCategory, ToolGate } from '../consent';
+import type { ToolGate } from '../consent';
 import { recordUnavailableToolCall } from '../audit';
-import {
-  agentErrorResult,
-  type AgentErrorResult,
-} from '../../shared/agentSurface/agentSurfaceTypes';
+import { agentErrorResult } from '../../shared/agentSurface/agentSurfaceTypes';
 import { catalogForProfile } from './index';
 import type { AgentCatalogEntry, AgentToolName } from './entries';
 import { AGENT_TOOL_HANDLERS } from './handlers';
@@ -35,34 +31,7 @@ import type {
   AgentToolHandler,
   AgentToolResult,
 } from './handlerTypes';
-import type { AgentProfile, AgentToolClass } from './types';
-
-/** Interim class → consent category mapping (until Epic 71's grants). */
-export const CLASS_TO_GATE_CATEGORY: Readonly<
-  Record<AgentToolClass, ToolCategory>
-> = {
-  read: 'read',
-  write: 'write',
-  'propose-only': 'write',
-};
-
-/**
- * Interim per-tool override: categories a tool must pass AFTER its class
- * category, in order. The class (and the catalog) are unchanged.
- *
- * `remove-relation` (class `write`, end-only) also needs `mcp_allow_delete`
- * (seeded off): ending a relationship keeps an off-by-default control, as it
- * had before Story 69.3 moved the tool to the default-on write gate (PO
- * decision 2026-10-28). The write gate runs first, so the writer-lock refusal
- * still applies.
- *
- * Exit: remove this map when Epic 71's per-host, per-tool grants land.
- */
-export const INTERIM_EXTRA_GATES: Readonly<
-  Partial<Record<AgentToolName, readonly ToolCategory[]>>
-> = {
-  'remove-relation': ['delete'],
-};
+import type { AgentProfile } from './types';
 
 export const NOT_AVAILABLE_TO_HOSTS_MESSAGE =
   'This tool is not available to assistants. Merging and deleting are done in the PersonalFLOW app.';
@@ -88,35 +57,14 @@ function lazyHandler(
   };
 }
 
-/**
- * The interim call-time gate (until Epic 71's grants): the class category,
- * then any `INTERIM_EXTRA_GATES` for the tool. The first refusal wins; null
- * when the call may run. Shared by the headless wrapper below and the ledger
- * dispatcher's interim gate (Story 70.2), so the logic exists once.
- */
-export async function runInterimClassGate(
-  entry: Pick<AgentCatalogEntry, 'name' | 'class'>,
-  gate: ToolGate
-): Promise<AgentErrorResult | null> {
-  const categories: readonly ToolCategory[] = [
-    CLASS_TO_GATE_CATEGORY[entry.class],
-    ...(INTERIM_EXTRA_GATES[entry.name as AgentToolName] ?? []),
-  ];
-  for (const category of categories) {
-    const refused = await checkGate(gate, category);
-    if (refused) return refused;
-  }
-  return null;
-}
-
-/** Wrap a handler with {@link runInterimClassGate}. */
+/** Wrap a handler with the call-time gate: its refusal wins over the tool. */
 function gated(
   entry: AgentCatalogEntry,
   gate: ToolGate,
   handler: (args: unknown) => Promise<AgentToolResult>
 ): (args: unknown) => Promise<AgentToolResult> {
   return async (args) => {
-    const refused = await runInterimClassGate(entry, gate);
+    const refused = await gate.check({ name: entry.name, class: entry.class });
     if (refused) return refused;
     return handler(args);
   };
@@ -167,7 +115,7 @@ function installUnavailableToolRefusal(
 
 /**
  * Register one catalog entry: its static definition, its handler bound lazily,
- * behind the call-time class gate. `createHandler` defaults to the entry's
+ * behind the call-time gate. `createHandler` defaults to the entry's
  * binding in `AGENT_TOOL_HANDLERS`; tests pass one to inject stubs.
  */
 export function registerCatalogEntry(

@@ -16,7 +16,13 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { privacyClient } from '../ipc/clients';
 
-export type IntegrationType = 'gmail' | 'mac_contacts' | 'linkedin' | 'outlook';
+/**
+ * Mirrors the IPC enum. `agent_host` (Story 71.3) is an Assistant Host: its
+ * grant / revoke need a `hostId`, so the panel goes through
+ * `privacyClient` with one, never through this hook's methods.
+ */
+export type IntegrationType =
+  'gmail' | 'mac_contacts' | 'linkedin' | 'outlook' | 'agent_host';
 
 /**
  * Provenance of a consent record (Story 62.1). `grandfathered` means the

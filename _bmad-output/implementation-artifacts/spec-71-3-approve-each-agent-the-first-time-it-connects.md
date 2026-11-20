@@ -36,7 +36,7 @@ context:
   - `revoked_at` set → `revoked`.
   - `none` and `pending` give `HOST_NOT_ENABLED`; `revoked` gives `CONSENT_REVOKED`.
 - Enabled-host defaults: read tools `on`, write and propose-only tools `propose` except `remove-relation`, which is `off` (IG1 below); Direct never a default; merge line `off`; `redacted_fields` = email, phone, notes, observations; `summaries_only` false. A tool missing from `tool_modes` takes its default.
-- **IG1: ending relationships off by default (orchestrator default, pending user confirmation, 2026-11-20).** `remove-relation` defaults to `off` on every new grant: named hosts, pending rows, and the `legacy-unnamed` grant created when access is turned on. It is one per-tool override in the shared vocabulary, and the End relationships switch turns it on. Reason: it keeps the recorded product decision of 2026-10-28 (ending relationships off by default) and the "never wider than today" rule. Under divergence C, `propose` writes directly on the headless path.
+- **IG1: ending relationships off by default (user decision, confirmed 2026-11-20).** `remove-relation` defaults to `off` on every new grant: named hosts, pending rows, and the `legacy-unnamed` grant created when access is turned on. It is one per-tool override in the shared vocabulary, and the End relationships switch turns it on. Reason: it keeps the recorded product decision of 2026-10-28 (ending relationships off by default) and the "never wider than today" rule. Under divergence C, `propose` writes directly on the headless path.
 - Fresh install: no host enabled and `mcp_enabled` off. A grant change applies to the next call with no restart: main uses a cache cleared on every write, headless re-reads on every call.
 - **Single writer (Q2a, A).** `AgentHostGrantService` is the only writer of `agent_host_grants` and of host `Consent` lifecycle. Callers, pinned by an architecture test:
   - the consent settings handler (`privacyHandlers`);
@@ -213,7 +213,7 @@ Bridge shape for 71.3 and 71.4: `{ host_id, state, display_name, tool_modes: [{ 
 
 - 2026-11-20, loopback 1 (review pass 1, findings 1, 2, 3, 17: two intent gaps).
   - **User decision (green field):** no upgrade path. This supersedes answers 1 and 4 and removes IG2 with the upgrade step. The race in findings 2 and 3 cannot recur, because `enableLegacyOnAgentAccess` is the only creator of the legacy row.
-  - **IG1:** `remove-relation` defaults to `off`. This is the orchestrator's default, pending user confirmation.
+  - **IG1:** `remove-relation` defaults to `off`. Confirmed by the user on 2026-11-20.
   - **Amended:**
     - frozen block: the defaults, the IG1 rule, the writer-caller list (three callers), the green-field rule and its accepted consequence, full retirement with no reader, and two new matrix rows;
     - tasks: removal, IG1 and the seven pass-1 patches;

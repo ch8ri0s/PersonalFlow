@@ -115,6 +115,11 @@ Create in `/.scratch/` (git-ignored) during development. Move to `/docs/04-speci
 - **Autonomous bug fixing**: When given a bug report, investigate logs/errors/tests and fix autonomously — don't ask for hand-holding
 - **Self-improvement**: After any user correction, update MEMORY.md with a rule that prevents repeating the mistake
 
+### Pragmatic Programmer principles
+
+- **Fix small problems as soon as you see them** (no broken windows). A stale comment, a dead import, a wrong i18n key, a typo or an obviously wrong line in a file you are already touching gets fixed in the same change, not logged. Only problems that are too big, risky or out of scope for the current change go to `deferred-work.md` as a DW entry.
+- **Prototype to learn, tracer bullets to ship.** A prototype answers one question (does this API behave as assumed, is this layout usable, is this query fast enough) and is thrown away: keep it in `.scratch/` or a throwaway branch, never merge it. Shipping work is built as a tracer bullet: a thin, production-quality slice that runs end to end through the real layers (UI → typed IPC client → handler → service → repository → SQLite), with tests, then widened. Don't build one layer fully before the path works end to end.
+
 ---
 
 > Documentation: [`/docs/04-specification/`](/docs/04-specification/) (specs) | [`/docs/05-implementation/`](/docs/05-implementation/) (impl details)

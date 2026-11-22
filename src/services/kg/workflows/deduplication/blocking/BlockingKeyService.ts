@@ -95,8 +95,12 @@ function sourcePayloadElements(
  */
 export class BlockingKeyService {
   private readonly repo: BlockingKeyRepository;
-  private readonly contactRelationRepo?: BlockingKeyServiceDeps['contactRelationRepo'];
-  private readonly sourceRecordRepo?: BlockingKeyServiceDeps['sourceRecordRepo'];
+  private readonly contactRelationRepo?: NonNullable<
+    BlockingKeyServiceDeps['contactRelationRepo']
+  >;
+  private readonly sourceRecordRepo?: NonNullable<
+    BlockingKeyServiceDeps['sourceRecordRepo']
+  >;
   private readonly emailNormalizer = new EmailNormalizer();
   private readonly phoneNormalizer = new PhoneNormalizer();
   private readonly nameNormalizer = new NameNormalizer();

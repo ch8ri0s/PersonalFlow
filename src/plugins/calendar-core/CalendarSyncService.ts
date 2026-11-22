@@ -38,6 +38,10 @@ import {
 } from './meetingEntity';
 import type { CalendarInteractionStoreLike } from '../../repositories/ContactInteractionRepository.types';
 import { logger } from '../../utils/logger';
+import type { EntityKind } from '../../services/kg/entityType';
+
+/** KG entity kind every synced calendar event is stored as. */
+const MEETING_KIND = 'Meeting' satisfies EntityKind;
 
 function requireWrite<T>(
   result: { success: boolean; data?: T; error?: string },
@@ -227,7 +231,7 @@ export class CalendarSyncService {
       outcome.updated += 1;
     } else {
       const created = requireWrite(
-        await this.deps.entityService.createEntity('Meeting', {
+        await this.deps.entityService.createEntity(MEETING_KIND, {
           name: meetingInput.name,
           properties,
           source: meetingInput.source,
@@ -362,7 +366,7 @@ export class CalendarSyncService {
     cancelledMeetingId: string | undefined
   ): Promise<boolean> {
     const result = await this.deps.entityService.queryEntities({
-      type: 'Meeting',
+      type: MEETING_KIND,
       is_current: true,
       properties: { externalId },
     });
@@ -386,7 +390,7 @@ export class CalendarSyncService {
   ): Promise<{ id: string } | null> {
     const result = await this.deps.entityService.queryEntities(
       {
-        type: 'Meeting',
+        type: MEETING_KIND,
         is_current: true,
         properties: {
           externalId,

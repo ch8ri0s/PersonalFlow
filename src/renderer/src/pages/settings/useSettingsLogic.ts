@@ -379,6 +379,7 @@ export function useSettingsLogic(
       await refreshIntegration(serviceId);
     },
     onConsentChange: loadAllStatuses,
+    onConsentGranted: integrationStatus.refreshConsentStatus,
   };
 
   const handleTabChange = useCallback(

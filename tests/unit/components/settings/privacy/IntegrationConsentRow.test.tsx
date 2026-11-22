@@ -165,6 +165,7 @@ function fullHookReturn(consents: unknown[]) {
     consents,
     isLoading: false,
     error: null,
+    loadError: null,
     grantConsent,
     revokeConsent,
     hasConsent: vi.fn(),
@@ -186,6 +187,62 @@ beforeEach(() => {
 });
 
 describe('IntegrationConsentRow', () => {
+  // DW-225 — a failed load of the whole list is not "Not granted": the row
+  // reads "could not verify" and keeps Revoke reachable.
+  it('renders every row unavailable with Revoke and Review-and-allow when the list load fails', () => {
+    mockUseConsent.mockReturnValue({
+      ...fullHookReturn([]),
+      error: 'Failed to load consent states',
+      loadError: 'Failed to load consent states',
+    });
+    render(<IntegrationConsentRow integrationType="gmail" />);
+
+    expect(screen.getByTestId('integration-consent-badge')).toHaveTextContent(
+      'integrationConsent.stateUnavailable'
+    );
+    expect(screen.getByTestId('integration-consent-status')).toHaveTextContent(
+      'integrationConsent.unavailable'
+    );
+    expect(screen.getByTestId('integration-consent-revoke')).toBeEnabled();
+    expect(
+      screen.getByTestId('integration-consent-review-and-allow')
+    ).toBeEnabled();
+    expect(
+      screen.getByTestId('integration-consent-status').textContent
+    ).not.toContain('integrationConsent.notGranted');
+    // The raw load error is not repeated under the "could not verify" copy.
+    expect(screen.queryByTestId('integration-consent-error')).toBeNull();
+    expect(document.body.textContent).not.toContain(
+      'Failed to load consent states'
+    );
+  });
+
+  it.each([
+    ['absent', [], 'integrationConsent.stateNotGranted'],
+    [
+      'granted',
+      [consentFixture({ granted: true, grantedAt: '2025-01-01T00:00:00Z' })],
+      'integrationConsent.stateGranted',
+    ],
+  ])(
+    'a failed write keeps a %s row in its real state and shows the error',
+    (_label, consents, badgeKey) => {
+      mockUseConsent.mockReturnValue({
+        ...fullHookReturn(consents),
+        error: 'Failed to grant consent',
+        loadError: null,
+      });
+      render(<IntegrationConsentRow integrationType="gmail" />);
+
+      expect(screen.getByTestId('integration-consent-badge')).toHaveTextContent(
+        badgeKey
+      );
+      expect(screen.getByTestId('integration-consent-error')).toHaveTextContent(
+        'Failed to grant consent'
+      );
+    }
+  );
+
   it('renders Revoke when consent is granted', () => {
     mockUseConsent.mockReturnValue(
       fullHookReturn([

@@ -11,6 +11,11 @@
  *
  * This is the only renderer writer of `granted: true` from a user action
  * (NFR4) — it delegates to `useConsent().grantConsent`.
+ *
+ * `onConsentGranted` runs once a grant is written, before the connect action,
+ * so a caller can re-read consent state that a stale snapshot would otherwise
+ * misreport (DW-252). It is fire-and-forget: a failure is logged and never
+ * blocks the connect.
  */
 import { createElement, useCallback, useEffect, useRef, useState } from 'react';
 import type { ReactElement } from 'react';
@@ -40,6 +45,27 @@ export type {
   ConsentGatedConnectAction,
   ConsentGatedConnectResult,
 } from './consentGatedConnectRunner';
+
+export interface UseConsentGatedConnectOptions {
+  /** Called after a grant from the disclosure dialog is written. */
+  onConsentGranted?: () => void | Promise<void>;
+}
+
+/** Run the post-grant callback without letting it block or break connect. */
+function notifyConsentGranted(
+  onConsentGranted: UseConsentGatedConnectOptions['onConsentGranted'],
+  integrationType: string
+): void {
+  if (!onConsentGranted) return;
+  void Promise.resolve()
+    .then(onConsentGranted)
+    .catch((error: unknown) => {
+      logger.warn('Consent refresh after grant failed', {
+        integrationType,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    });
+}
 
 export interface UseConsentGatedConnectReturn {
   /** Gate a Connect click. Runs `action` directly when consent is granted. */
@@ -104,7 +130,9 @@ function renderConsentDialog(
   });
 }
 
-export function useConsentGatedConnect(): UseConsentGatedConnectReturn {
+export function useConsentGatedConnect({
+  onConsentGranted,
+}: UseConsentGatedConnectOptions = {}): UseConsentGatedConnectReturn {
   const { tSettings } = useTranslation();
   const { grantConsent } = useConsent();
   const confirmConsentRecorded = useConsentRecordedToast();
@@ -174,6 +202,8 @@ export function useConsentGatedConnect(): UseConsentGatedConnectReturn {
       }
       return;
     }
+    // The grant is written whatever happens to this dialog next.
+    notifyConsentGranted(onConsentGranted, target.integrationType);
     if (!mountedRef.current || decisionId !== gate.decisionId) return;
     gate.pending = null;
     setIsGranting(false);
@@ -182,7 +212,14 @@ export function useConsentGatedConnect(): UseConsentGatedConnectReturn {
       confirmConsentRecorded,
       connectInFlight: gate.connectInFlight,
     });
-  }, [pending, gate, grantConsent, tSettings, confirmConsentRecorded]);
+  }, [
+    pending,
+    gate,
+    grantConsent,
+    tSettings,
+    confirmConsentRecorded,
+    onConsentGranted,
+  ]);
 
   const handleCancel = useCallback(() => {
     if (!pending || isAllowInFlight(gate)) return;

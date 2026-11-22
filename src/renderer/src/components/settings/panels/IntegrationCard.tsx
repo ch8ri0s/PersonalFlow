@@ -10,7 +10,7 @@ import {
   CardHeader,
   CardTitle,
 } from '../../../ui';
-import { IntegrationService } from '../types';
+import type { IntegrationService, IntegrationStatus } from '../types';
 import { useTranslation } from '../../../hooks';
 import { formatRelativeTime } from '../../../utils/dateFormatters';
 import LinkedInExtensionCard from './LinkedInExtensionCard';
@@ -64,6 +64,19 @@ const buildMacContactsStatusLine = ({
   return t('settings.integrations.macContacts.lastSyncOp', {
     time: formatRelativeTime(status.lastSync?.toISOString() ?? ''),
   });
+};
+
+/**
+ * Consent-block copy: unreadable → "could not be read"; withdrawn → "consent
+ * was withdrawn"; otherwise the consent was never given (DW-258).
+ */
+const consentBlockMessageKey = (status: IntegrationStatus): string => {
+  if (status.consentBlockReason === CONSENT_UNAVAILABLE_CODE) {
+    return 'integrations.consentUnavailableMessage';
+  }
+  return status.consentWithdrawn
+    ? 'integrations.consentRequiredMessage'
+    : 'integrations.consentNotGrantedMessage';
 };
 
 const ComingSoonCard: FC<{ service: IntegrationService }> = ({ service }) => {
@@ -164,11 +177,7 @@ const ConnectedIntegrationButton: FC<{
               className="text-sm text-muted-foreground mt-1"
               data-testid={`${id}-consent-blocked-message`}
             >
-              {tSettings(
-                status.consentBlockReason === CONSENT_UNAVAILABLE_CODE
-                  ? 'integrations.consentUnavailableMessage'
-                  : 'integrations.consentRequiredMessage'
-              )}
+              {tSettings(consentBlockMessageKey(status))}
             </p>
           )}
           {macContactsStatusLine ? (

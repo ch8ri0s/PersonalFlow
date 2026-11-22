@@ -63,6 +63,8 @@ export interface IntegrationDetailDialogProps {
   onResetImports?: () => void;
   /** Story 62.6 AC3 — re-poll integration statuses after consent grant/revoke. */
   onConsentChange?: () => void;
+  /** DW-252 — re-read the consent snapshot after a disclosure grant. */
+  onConsentGranted?: () => Promise<void>;
   /** Focus the governing consent control when opened from its card affordance. */
   focusConsent?: boolean;
 }
@@ -75,6 +77,7 @@ const IntegrationDetailDialog: FC<IntegrationDetailDialogProps> = ({
   onDisconnect,
   onResetImports,
   onConsentChange,
+  onConsentGranted,
   focusConsent = false,
 }) => {
   const { tCompanies, tSettings, tCommon } = useTranslation();
@@ -307,7 +310,7 @@ const IntegrationDetailDialog: FC<IntegrationDetailDialogProps> = ({
           {isMacContacts && (
             <>
               <Separator />
-              <AppleContactsSyncPanel />
+              <AppleContactsSyncPanel onConsentGranted={onConsentGranted} />
             </>
           )}
 

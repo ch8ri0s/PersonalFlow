@@ -73,6 +73,7 @@ export function registerAnalyticsHandlers(
       const page = redactPagePath(params.page);
       postHogService.capture('$pageview', {
         $current_url: page,
+        $pathname: page,
         ...sanitizeAnalyticsProperties(params.properties),
       });
 

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: EUPL-1.2
 import React, { useEffect, useCallback } from 'react';
-import { analytics, trackEvent, trackPage } from '../../utils/analytics';
+import { analytics, trackEvent } from '../../utils/analytics';
 import { logger } from '../../utils/logger';
 
 /**
@@ -8,12 +8,6 @@ import { logger } from '../../utils/logger';
  * Provides convenient methods for tracking user interactions
  */
 export const useAnalytics = () => {
-  // Track page view on mount
-  useEffect(() => {
-    const pageName = window.location.pathname.replace('/', '') || 'home';
-    trackPage(pageName);
-  }, []);
-
   // Memoized tracking functions
   const track = useCallback(
     (event: string, properties?: Record<string, any>) => {

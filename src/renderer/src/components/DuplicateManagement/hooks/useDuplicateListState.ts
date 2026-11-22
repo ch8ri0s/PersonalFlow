@@ -31,10 +31,13 @@ const THRESHOLD_SCAN_DEBOUNCE_MS = 500;
  */
 export const DEFAULT_CONFIDENCE_MIN = 0.65;
 
+/** Entity kinds the list can be narrowed to, or every kind. */
+export type DuplicateEntityTypeFilter = 'Contact' | 'Company' | 'all';
+
 /** The list's filters and page — what a remount must not lose. */
 export interface DuplicateListFilterState {
   status: DuplicateStatus | 'all';
-  entityType: 'Contact' | 'Company' | 'all';
+  entityType: DuplicateEntityTypeFilter;
   confidenceMin: number;
   page: number;
 }
@@ -72,9 +75,8 @@ export const useDuplicateListState = ({
   const [statusFilter, setStatusFilter] = useState<DuplicateStatus | 'all'>(
     initialFilters?.status ?? 'all'
   );
-  const [entityTypeFilter, setEntityTypeFilter] = useState<
-    'Contact' | 'Company' | 'all'
-  >(initialFilters?.entityType ?? 'all');
+  const [entityTypeFilter, setEntityTypeFilter] =
+    useState<DuplicateEntityTypeFilter>(initialFilters?.entityType ?? 'all');
   const [confidenceMin, setConfidenceMin] = useState<number>(
     initialFilters?.confidenceMin ?? DEFAULT_CONFIDENCE_MIN
   );
@@ -188,7 +190,7 @@ export const useDuplicateListState = ({
   );
 
   const handleEntityTypeFilterChange = useCallback(
-    (value: 'Contact' | 'Company' | 'all') => {
+    (value: DuplicateEntityTypeFilter) => {
       setEntityTypeFilter(value);
       setCurrentPage(0);
     },

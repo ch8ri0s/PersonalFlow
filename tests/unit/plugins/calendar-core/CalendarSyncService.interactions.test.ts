@@ -15,16 +15,39 @@ import type { CalendarSyncStateStore } from '../../../../src/plugins/calendar-co
 import { MEETING_ATTENDED_BY_RELATION } from '../../../../src/plugins/calendar-core/meetingEntity';
 import type {
   RecordInteractionInput,
-  InteractionRecorderLike,
+  CalendarInteractionStoreLike,
 } from '../../../../src/repositories/ContactInteractionRepository.types';
+import { logger } from '../../../../src/utils/logger';
 
-class FakeInteractionRecorder implements InteractionRecorderLike {
+class FakeInteractionRecorder implements CalendarInteractionStoreLike {
   readonly calls: RecordInteractionInput[] = [];
+  readonly removeCalls: Array<[string, string]> = [];
+  readonly recomputed: string[] = [];
   private readonly rows = new Map<string, RecordInteractionInput>();
   recordInteraction(input: RecordInteractionInput): void {
     this.calls.push(input);
     const key = `${input.contact_id}|${input.source}|${input.source_ref}`;
     if (!this.rows.has(key)) this.rows.set(key, input);
+  }
+  removeBySourceRef(source: string, sourceRef: string): string[] {
+    this.removeCalls.push([source, sourceRef]);
+    const removed = new Set<string>();
+    for (const [key, row] of this.rows) {
+      if (row.source === source && row.source_ref === sourceRef) {
+        this.rows.delete(key);
+        removed.add(row.contact_id);
+      }
+    }
+    return [...removed];
+  }
+  recomputeLastInteraction(contactId: string): void {
+    this.recomputed.push(contactId);
+  }
+  seed(input: RecordInteractionInput): void {
+    this.rows.set(
+      `${input.contact_id}|${input.source}|${input.source_ref}`,
+      input
+    );
   }
   get rowCount(): number {
     return this.rows.size;
@@ -38,8 +61,12 @@ class FakeInteractionRecorder implements InteractionRecorderLike {
  * A recorder that throws on its FIRST call (transient DB error), then records
  * normally. Proves the sync loop's best-effort isolation.
  */
-class ThrowOnceRecorder implements InteractionRecorderLike {
+class ThrowOnceRecorder implements CalendarInteractionStoreLike {
   readonly calls: RecordInteractionInput[] = [];
+  removeBySourceRef(): string[] {
+    return [];
+  }
+  recomputeLastInteraction(): void {}
   private readonly rows = new Map<string, RecordInteractionInput>();
   private threw = false;
   recordInteraction(input: RecordInteractionInput): void {
@@ -312,5 +339,222 @@ describe('CalendarSyncService — interaction recording (Story 55.4)', () => {
     });
     expect(outcome.attendeesLinked).toBe(1);
     expect(recorder.rowCount).toBe(0);
+  });
+});
+
+describe('CalendarSyncService — cancelled events clear interactions (DW-54)', () => {
+  const cursor = { kind: 'google-sync-token', token: 't' } as any;
+  const row = (
+    contactId: string,
+    overrides: Partial<RecordInteractionInput> = {}
+  ): RecordInteractionInput => ({
+    contact_id: contactId,
+    source: 'calendar',
+    interaction_type: 'meeting',
+    occurred_at: '2026-05-01T10:00:00Z',
+    source_ref: 'evt-1',
+    ...overrides,
+  });
+
+  function makeDeps(
+    repo: CalendarInteractionStoreLike,
+    events: CalendarEvent[],
+    existingMeetingId: string | null
+  ) {
+    const entitySvc = makeEntityService();
+    entitySvc.queryEntities = vi.fn(async () => ({
+      success: true,
+      data: {
+        entities: existingMeetingId ? [{ id: existingMeetingId }] : [],
+        total: existingMeetingId ? 1 : 0,
+        limit: 1,
+        offset: 0,
+      },
+    }));
+    const store = makeStore();
+    const saveCursor = vi.spyOn(store, 'saveCursor');
+    const svc = new CalendarSyncService({
+      entityService: entitySvc,
+      relationshipService: makeRelationshipService().service,
+      searchService: makeSearchService({}),
+      syncStateStore: store,
+      connector: makeConnector({
+        events,
+        nextCursor: cursor,
+        isFullResync: false,
+      }),
+      interactionRepo: repo,
+    });
+    return { svc, entitySvc, saveCursor };
+  }
+
+  const sync = (svc: CalendarSyncService) =>
+    svc.syncCalendar({
+      accountId: 'acct-1',
+      calendarExternalId: 'cal-primary',
+    });
+
+  it('known meeting: soft-deletes it, removes its calendar rows and recomputes each attendee', async () => {
+    const repo = new FakeInteractionRecorder();
+    repo.seed(row('contact-a'));
+    repo.seed(row('contact-b'));
+    // Untouched: another channel with the same ref, and another event.
+    repo.seed(row('contact-a', { source: 'gmail', interaction_type: 'email' }));
+    repo.seed(row('contact-a', { source_ref: 'evt-2' }));
+    const { svc, entitySvc } = makeDeps(
+      repo,
+      [makeEvent({ isCancelled: true })],
+      'meeting-1'
+    );
+
+    const outcome = await sync(svc);
+
+    expect(entitySvc.deleteEntity).toHaveBeenCalledWith('meeting-1');
+    expect(outcome.cancelled).toBe(1);
+    expect(repo.removeCalls).toEqual([['calendar', 'evt-1']]);
+    expect(repo.recomputed.sort()).toEqual(['contact-a', 'contact-b']);
+    expect(
+      repo
+        .rows_()
+        .map((r) => `${r.source}|${r.source_ref}`)
+        .sort()
+    ).toEqual(['calendar|evt-2', 'gmail|evt-1']);
+  });
+
+  it('unknown meeting: stray rows are still removed and recomputed, cancelled count unchanged', async () => {
+    const repo = new FakeInteractionRecorder();
+    repo.seed(row('contact-a'));
+    const { svc, entitySvc } = makeDeps(
+      repo,
+      [makeEvent({ isCancelled: true })],
+      null
+    );
+
+    const outcome = await sync(svc);
+
+    expect(entitySvc.deleteEntity).not.toHaveBeenCalled();
+    expect(outcome.cancelled).toBe(0);
+    expect(repo.removeCalls).toEqual([['calendar', 'evt-1']]);
+    expect(repo.recomputed).toEqual(['contact-a']);
+    expect(repo.rowCount).toBe(0);
+  });
+
+  it('nothing recorded: removal finds no rows and recomputes nobody', async () => {
+    const repo = new FakeInteractionRecorder();
+    const { svc } = makeDeps(repo, [makeEvent({ isCancelled: true })], null);
+
+    await sync(svc);
+
+    expect(repo.removeCalls).toEqual([['calendar', 'evt-1']]);
+    expect(repo.recomputed).toEqual([]);
+  });
+
+  it('removal throwing is logged, and the pass continues and saves the cursor', async () => {
+    const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
+    const repo = new FakeInteractionRecorder();
+    repo.seed(row('contact-b', { source_ref: 'evt-2' }));
+    const original = repo.removeBySourceRef.bind(repo);
+    repo.removeBySourceRef = vi.fn((source: string, ref: string) => {
+      if (ref === 'evt-1') throw new Error('disk I/O error');
+      return original(source, ref);
+    });
+    const { svc, saveCursor } = makeDeps(
+      repo,
+      [
+        makeEvent({ externalId: 'evt-1', isCancelled: true }),
+        makeEvent({ externalId: 'evt-2', isCancelled: true }),
+      ],
+      null
+    );
+
+    const outcome = await sync(svc);
+
+    expect(outcome.synced).toBe(2);
+    expect(warn).toHaveBeenCalledWith(
+      'CalendarSyncService: cancelled-event interaction cleanup failed',
+      expect.objectContaining({ externalId: 'evt-1', error: 'disk I/O error' })
+    );
+    expect(repo.recomputed).toEqual(['contact-b']);
+    expect(saveCursor).toHaveBeenCalledWith('acct-1', 'cal-primary', cursor);
+    warn.mockRestore();
+  });
+
+  it('two accounts sharing an externalId: keeps rows while a live copy exists elsewhere, removes them once none is left', async () => {
+    const repo = new FakeInteractionRecorder();
+    repo.seed(row('contact-a'));
+    // Live Meetings by account; the cancelling account (acct-1) owns meeting-1.
+    const live = new Map<string, string>([
+      ['meeting-1', 'acct-1'],
+      ['meeting-2', 'acct-2'],
+    ]);
+    const { svc, entitySvc } = makeDeps(
+      repo,
+      [makeEvent({ isCancelled: true })],
+      null
+    );
+    entitySvc.queryEntities = vi.fn(async (filter: any) => {
+      const entities = [...live]
+        .filter(
+          ([, account]) =>
+            filter.properties.calendarAccountId === undefined ||
+            filter.properties.calendarAccountId === account
+        )
+        .map(([id, account]) => ({
+          id,
+          properties: { externalId: 'evt-1', calendarAccountId: account },
+        }));
+      return {
+        success: true,
+        data: { entities, total: entities.length, limit: 1, offset: 0 },
+      };
+    });
+    entitySvc.deleteEntity = vi.fn(async (id: string) => {
+      live.delete(id);
+      return { success: true, data: {} };
+    });
+
+    // acct-2 still holds a live copy → nothing removed.
+    await sync(svc);
+    expect(entitySvc.deleteEntity).toHaveBeenCalledWith('meeting-1');
+    expect(repo.removeCalls).toEqual([]);
+    expect(repo.rowCount).toBe(1);
+
+    // acct-2's copy is gone too → its cancellation removes the rows.
+    const second = new CalendarSyncService({
+      entityService: entitySvc,
+      relationshipService: makeRelationshipService().service,
+      searchService: makeSearchService({}),
+      syncStateStore: makeStore(),
+      connector: makeConnector({
+        events: [makeEvent({ isCancelled: true })],
+        nextCursor: cursor,
+        isFullResync: false,
+      }),
+      interactionRepo: repo,
+    });
+    await second.syncCalendar({
+      accountId: 'acct-2',
+      calendarExternalId: 'cal-primary',
+    });
+    expect(entitySvc.deleteEntity).toHaveBeenCalledWith('meeting-2');
+    expect(repo.removeCalls).toEqual([['calendar', 'evt-1']]);
+    expect(repo.recomputed).toEqual(['contact-a']);
+    expect(repo.rowCount).toBe(0);
+  });
+
+  it('is a no-op on cancellation when no interaction store is wired', async () => {
+    const entitySvc = makeEntityService();
+    const svc = new CalendarSyncService({
+      entityService: entitySvc,
+      relationshipService: makeRelationshipService().service,
+      searchService: makeSearchService({}),
+      syncStateStore: makeStore(),
+      connector: makeConnector({
+        events: [makeEvent({ isCancelled: true })],
+        nextCursor: cursor,
+        isFullResync: false,
+      }),
+    });
+    await expect(sync(svc)).resolves.toMatchObject({ synced: 1, cancelled: 0 });
   });
 });

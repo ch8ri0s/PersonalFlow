@@ -36,7 +36,7 @@ import {
   MEETING_ATTENDED_BY_RELATION,
   type MeetingProperties,
 } from './meetingEntity';
-import type { InteractionRecorderLike } from '../../repositories/ContactInteractionRepository.types';
+import type { CalendarInteractionStoreLike } from '../../repositories/ContactInteractionRepository.types';
 import { logger } from '../../utils/logger';
 
 function requireWrite<T>(
@@ -64,8 +64,11 @@ export interface CalendarSyncServiceDeps {
    * attendee-contact records a `('calendar','meeting')` interaction alongside
    * (and independent of) the existing `participated_in` relation write. Absent
    * in pre-55.4 wiring, leaving the relation-only behavior unchanged.
+   *
+   * DW-54: on a cancelled event the same store drops that event's calendar
+   * rows and recomputes each affected contact's `last_interaction_*`.
    */
-  interactionRepo?: InteractionRecorderLike;
+  interactionRepo?: CalendarInteractionStoreLike;
 }
 
 export interface SyncCalendarOptions {
@@ -172,6 +175,8 @@ export class CalendarSyncService {
     );
 
     // Cancellation: soft-delete if we know about it; silently skip otherwise.
+    // Either way, drop the event's interaction rows (DW-54) so a never-held
+    // meeting stops counting as anyone's last interaction.
     if (event.isCancelled === true) {
       if (existing) {
         requireWrite(
@@ -180,6 +185,7 @@ export class CalendarSyncService {
         );
         outcome.cancelled += 1;
       }
+      await this.clearCancelledInteractions(event, accountId, existing?.id);
       return;
     }
 
@@ -301,6 +307,76 @@ export class CalendarSyncService {
         });
       }
     }
+  }
+
+  /**
+   * DW-54 — remove every `('calendar', externalId)` interaction row for a
+   * cancelled event and recompute `last_interaction_*` for each contact that
+   * lost one. Runs whether or not the Meeting was known locally, so stray rows
+   * are cleared too. Only calendar rows with this exact ref are touched.
+   * Best-effort like {@link recordAttendeeInteractions}: a DB error is logged
+   * and the sync pass continues. No-op when no interaction store is wired.
+   */
+  private async clearCancelledInteractions(
+    event: CalendarEvent,
+    accountId: string,
+    cancelledMeetingId: string | undefined
+  ): Promise<void> {
+    const repo = this.deps.interactionRepo;
+    if (!repo) return;
+    try {
+      // Google gives every invitee's copy the same event id, and a removed
+      // attendee's copy arrives cancelled: keep the rows while another
+      // connected account still holds a live Meeting for this event.
+      if (
+        await this.isLiveInOtherAccount(
+          event.externalId,
+          accountId,
+          cancelledMeetingId
+        )
+      ) {
+        return;
+      }
+      const contactIds = repo.removeBySourceRef('calendar', event.externalId);
+      for (const contactId of contactIds) {
+        repo.recomputeLastInteraction(contactId);
+      }
+    } catch (error) {
+      logger.warn(
+        'CalendarSyncService: cancelled-event interaction cleanup failed',
+        {
+          externalId: event.externalId,
+          error: error instanceof Error ? error.message : String(error),
+        }
+      );
+    }
+  }
+
+  /**
+   * True when a current Meeting for `externalId` exists under a calendar
+   * account other than `accountId` (ignoring the Meeting just cancelled).
+   */
+  private async isLiveInOtherAccount(
+    externalId: string,
+    accountId: string,
+    cancelledMeetingId: string | undefined
+  ): Promise<boolean> {
+    const result = await this.deps.entityService.queryEntities({
+      type: 'Meeting',
+      is_current: true,
+      properties: { externalId },
+    });
+    if (!result.success) {
+      throw new Error(
+        result.error || `Failed to look up Meetings for event ${externalId}`
+      );
+    }
+    return (result.data?.entities ?? []).some((meeting) => {
+      if (meeting.id === cancelledMeetingId) return false;
+      const props = meeting.properties as
+        { calendarAccountId?: unknown } | undefined;
+      return props?.calendarAccountId !== accountId;
+    });
   }
 
   /** Look up a previously-synced Meeting by externalId + calendarAccountId. */

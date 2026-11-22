@@ -9,8 +9,7 @@ const alertVariants = cva(
   {
     variants: {
       variant: {
-        default:
-          'bg-[var(--surface-contrast)] text-[var(--color-gray-800)] dark:text-[var(--color-gray-200)]',
+        default: 'bg-[var(--surface-contrast)] text-[var(--color-gray-800)]',
         destructive:
           'bg-[var(--color-error-50)] dark:bg-[var(--color-error-900)]/20 text-[var(--color-error-800)] dark:text-[var(--color-error-200)] [&>svg]:text-[var(--color-error-500)] dark:[&>svg]:text-[var(--color-error-400)]',
         success:

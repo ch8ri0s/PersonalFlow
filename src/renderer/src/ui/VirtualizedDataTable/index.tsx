@@ -33,6 +33,12 @@ export interface VirtualizedDataTableProps<TData extends RowData> {
   data: TData[];
   searchColumn?: string;
   searchPlaceholder?: string;
+  /**
+   * Server-side search: called with the search box's term whenever it
+   * changes. When set, the table no longer filters `data` by `searchColumn`
+   * itself — the caller supplies the matching rows.
+   */
+  onSearchTermChange?: (term: string) => void;
   pagination?: boolean;
   pageSize?: number;
   emptyMessage?: string;
@@ -87,6 +93,7 @@ export const VirtualizedDataTable = <TData extends RowData>({
   data,
   searchColumn,
   searchPlaceholder = 'Search...',
+  onSearchTermChange,
   pagination = true,
   pageSize: defaultPageSize = 50,
   emptyMessage = 'No results found.',
@@ -165,6 +172,7 @@ export const VirtualizedDataTable = <TData extends RowData>({
     rowSelection: externalRowSelection,
     onRowSelectionChange: externalOnRowSelectionChange,
     manualSorting: isServerSide,
+    manualFiltering: onSearchTermChange !== undefined,
     getRowId,
   });
 
@@ -172,6 +180,11 @@ export const VirtualizedDataTable = <TData extends RowData>({
   const currentSearchTerm = searchColumn
     ? (columnFilters.find((f) => f.id === searchColumn)?.value as string) || ''
     : '';
+
+  // Server-side search: hand the term to the caller (see `onSearchTermChange`).
+  useEffect(() => {
+    onSearchTermChange?.(currentSearchTerm);
+  }, [currentSearchTerm, onSearchTermChange]);
 
   // Save column sizing when it changes
   const columnSizing = table.state.columnSizing;

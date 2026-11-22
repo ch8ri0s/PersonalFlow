@@ -11,6 +11,7 @@ import { PageHeader } from '../components/molecules/PageHeader';
 import { TaskList } from '../components/tasks/TaskList';
 import { useTaskDisplay } from '../components/tasks/useTaskDisplay';
 import { useTasks } from '../hooks/domain/useTasks';
+import { useConfirmTaskDelete } from '../components/tasks/useConfirmTaskDelete';
 import { analyticsService } from '../services/AnalyticsService';
 import { useUIStore } from '../stores/uiStore';
 import type { Task, TaskBucket } from '../ipc/operations/taskOperations';
@@ -23,6 +24,7 @@ const Tasks: React.FC = () => {
     useTasks({ includeCompleted: true });
   const openTaskComposer = useUIStore((state) => state.openTaskComposer);
   const display = useTaskDisplay(tasks);
+  const confirmRemove = useConfirmTaskDelete(remove);
 
   useEffect(() => {
     void analyticsService.trackPageView('tasks');
@@ -89,7 +91,7 @@ const Tasks: React.FC = () => {
               tasks={group.tasks}
               {...display}
               onToggle={(task) => void toggleComplete(task)}
-              onDelete={(task) => void remove(task.id)}
+              onDelete={confirmRemove}
               emptyMessage=""
             />
           </section>

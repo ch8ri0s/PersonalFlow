@@ -114,6 +114,11 @@ describe('RecordTasksTab', () => {
     await userEvent.click(
       screen.getByRole('button', { name: 'Delete "Task a"' })
     );
+    // Deleting asks first: nothing is removed until the dialog is confirmed.
+    expect(remove).not.toHaveBeenCalled();
+    const confirmation = useUIStore.getState().confirmationOptions;
+    expect(confirmation?.message).toContain('Task a');
+    await confirmation?.onConfirm();
     expect(remove).toHaveBeenCalledWith('a');
   });
 

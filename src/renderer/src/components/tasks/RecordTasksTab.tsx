@@ -12,6 +12,7 @@ import { useTasks } from '../../hooks/domain/useTasks';
 import { useUIStore } from '../../stores/uiStore';
 import { TaskList } from './TaskList';
 import { useTaskDisplay } from './useTaskDisplay';
+import { useConfirmTaskDelete } from './useConfirmTaskDelete';
 
 export interface RecordTasksTabProps {
   recordId: string;
@@ -21,6 +22,7 @@ export const RecordTasksTab: React.FC<RecordTasksTabProps> = ({ recordId }) => {
   const { t } = useTranslation();
   const { tasks, loading, error, mutationError, toggleComplete, remove } =
     useTasks({ recordId, includeCompleted: true });
+  const confirmRemove = useConfirmTaskDelete(remove);
   const openTaskComposer = useUIStore((state) => state.openTaskComposer);
   const display = useTaskDisplay(tasks);
 
@@ -63,7 +65,7 @@ export const RecordTasksTab: React.FC<RecordTasksTabProps> = ({ recordId }) => {
           {...display}
           showRecords={false}
           onToggle={(task) => void toggleComplete(task)}
-          onDelete={(task) => void remove(task.id)}
+          onDelete={confirmRemove}
           emptyMessage={t('tasks.empty.record')}
         />
       )}

@@ -47,6 +47,8 @@ interface VirtualizedContactTableProps {
   onEditContact?: (contact: Contact) => void;
   /** Callback when user wants to create contact from search term (empty state) */
   onCreateFromSearch?: (searchTerm: string) => void;
+  /** Server-side search: receives the search box's term (see VirtualizedDataTable). */
+  onSearchTermChange?: (term: string) => void;
   /** Callback when bulk operation completes (for refresh) */
   onBulkOperationComplete?: () => void;
   /** Map of contact IDs to their highlight ranges for search result highlighting */
@@ -81,6 +83,7 @@ export const VirtualizedContactTable: React.FC<
   onEnhanceContact,
   onEditContact,
   onCreateFromSearch,
+  onSearchTermChange,
   onBulkOperationComplete,
   highlightMap,
   totalContacts,
@@ -500,6 +503,7 @@ export const VirtualizedContactTable: React.FC<
         data={contacts}
         searchColumn="name"
         searchPlaceholder={tContacts('searchPlaceholder')}
+        onSearchTermChange={onSearchTermChange}
         virtualized={false}
         estimatedRowHeight={estimatedRowHeight}
         serverRowCount={totalContacts}
@@ -535,7 +539,11 @@ export const VirtualizedContactTable: React.FC<
           onClose={() => actions.setDeleteModalContact(null)}
           onConfirm={() => {
             if (actions.deleteModalContact) {
-              actions.confirmDeleteContact(actions.deleteModalContact);
+              // A failed delete is reported by the page (toast) and keeps
+              // this dialog open; nothing more to do with the rejection.
+              actions
+                .confirmDeleteContact(actions.deleteModalContact)
+                .catch(() => undefined);
             }
           }}
           title={tContacts('deleteModalTitle')}

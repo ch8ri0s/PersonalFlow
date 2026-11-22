@@ -4,11 +4,9 @@ import { RowSelectionState } from '@tanstack/react-table';
 import { Contact, ContactUpdateResponse } from '../../types/contacts';
 import { logger } from '../../utils/logger';
 import { useNavigate } from 'react-router-dom';
-import { VirtualizedDataTable } from '../ui';
+import { VirtualizedDataTable, ConfirmationModal } from '../ui';
 import { useContactTableActions } from './hooks/useContactTableActions';
 import { useContactTableAnalytics } from '../ContactTable.analytics';
-import { ConfirmationModal } from '../ui';
-import { useColumnPersistence } from '../../hooks';
 import { BulkActionsToolbar } from './BulkActionsToolbar';
 import { BulkDeleteDialog } from './BulkDeleteDialog';
 import { BulkAddTagsDialog, TagOperation } from './BulkAddTagsDialog';
@@ -16,12 +14,18 @@ import { BulkRemoveTagsDialog } from './BulkRemoveTagsDialog';
 import { BulkExportDialog, ExportFormat } from './BulkExportDialog';
 import { useContactBulkOperations } from '../../hooks/domain/useContactBulkOperations';
 import { useContactRowSignals } from './useContactRowSignals';
-import { useTranslation, useToast, useDisplayDensity } from '../../hooks';
+import {
+  useTranslation,
+  useToast,
+  useDisplayDensity,
+  useColumnPersistence,
+} from '../../hooks';
 import {
   ROW_HEIGHT_AVATAR_COMFORTABLE,
   ROW_HEIGHT_AVATAR_COMPACT,
 } from '../../ui/VirtualizedDataTable/helpers';
 import { downloadExportFile } from './hooks/useBulkExportDownload';
+import { useBulkAvailableTags } from './hooks/useBulkAvailableTags';
 import {
   useContactTableColumns,
   getDisplayName,
@@ -30,7 +34,6 @@ import type { HighlightRanges } from '../../hooks/domain/useContactTextSearch';
 import { useUIStore } from '../../stores/uiStore';
 import { TagService } from '../../services/domain/TagService';
 import { LoadingSpinner } from '../LoadingSpinner';
-import { contactClient } from '../../ipc/clients';
 import type { DataTableColumnDef } from '../../ui/VirtualizedDataTable/tableFeatures';
 import { withRecordColumns } from '../records/useRecordColumns';
 
@@ -119,7 +122,9 @@ export const VirtualizedContactTable: React.FC<
   const [bulkRemoveTagsDialogOpen, setBulkRemoveTagsDialogOpen] =
     useState(false);
   const [bulkExportDialogOpen, setBulkExportDialogOpen] = useState(false);
-  const [availableTags, setAvailableTags] = useState<string[]>([]);
+  const availableTags = useBulkAvailableTags(
+    bulkTagsDialogOpen || bulkRemoveTagsDialogOpen
+  );
 
   // Bulk operations hook
   const bulkOps = useContactBulkOperations();
@@ -186,25 +191,6 @@ export const VirtualizedContactTable: React.FC<
       setRowSelection({});
     }
   }, [serverPagination?.pageIndex]);
-
-  // Fetch available tags when tags dialog opens
-  useEffect(() => {
-    if (bulkTagsDialogOpen || bulkRemoveTagsDialogOpen) {
-      contactClient
-        .getAvailableTags({ limit: 50 })
-        .then((result: { success: boolean; data?: { tags: string[] } }) => {
-          if (result?.success && result.data?.tags) {
-            setAvailableTags(result.data.tags);
-          }
-        })
-        .catch((err) => {
-          // Log error for debugging, but don't block the UI
-          logger.warn('Failed to fetch available tags for bulk operations', {
-            error: err instanceof Error ? err.message : String(err),
-          });
-        });
-    }
-  }, [bulkTagsDialogOpen, bulkRemoveTagsDialogOpen]);
 
   // Bulk delete handler with undo support
   const handleBulkDelete = useCallback(async () => {

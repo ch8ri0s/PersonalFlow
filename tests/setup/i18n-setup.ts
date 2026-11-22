@@ -22,6 +22,8 @@ i18n.use(initReactI18next).init({
         tasks: enLocale.tasks,
         // Story 72.1: "Keep private from AI assistants" — the real catalog
         aiPrivacy: enLocale.aiPrivacy,
+        // Saved paths (bookmarks): the real catalog, incl. the delete confirmation
+        savedPaths: enLocale.savedPaths,
         // Import essential translations for tests
         common: {
           save: 'Save',
@@ -1504,7 +1506,7 @@ i18n.use(initReactI18next).init({
           sourceLabel: 'Source',
           fieldLabel: 'Field',
           baseValue: 'Base',
-          localValue: 'PersonalFlow',
+          localValue: 'PersonalFLOW',
           remoteValue: '{{source}}',
           emptyValue: '(empty)',
           acceptLocal: 'Keep PersonalFLOW value',

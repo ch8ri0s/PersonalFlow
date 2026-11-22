@@ -107,6 +107,12 @@ export default defineConfig({
       // the Outlook plugin uses PKCE only.
       'process.env.MICROSOFT_CLIENT_ID': JSON.stringify(process.env.MICROSOFT_CLIENT_ID || ''),
       'process.env.MICROSOFT_TENANT': JSON.stringify(process.env.MICROSOFT_TENANT || ''),
+      // PostHog project key is a public, write-only ingestion key (designed to
+      // ship in clients). Runtime dotenv only loads from the cwd, which a
+      // packaged app does not have — without this define an opted-in user's
+      // events are never sent. Capture still requires explicit opt-in.
+      'process.env.POSTHOG_API_KEY': JSON.stringify(process.env.POSTHOG_API_KEY || ''),
+      'process.env.POSTHOG_HOST': JSON.stringify(process.env.POSTHOG_HOST || ''),
     },
     resolve: {
       alias: {

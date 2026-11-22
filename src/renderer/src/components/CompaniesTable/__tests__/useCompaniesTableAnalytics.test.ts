@@ -38,66 +38,21 @@ describe('useCompaniesTableAnalytics', () => {
     });
   });
 
-  describe('initialization and page view tracking', () => {
-    it('should track page view on mount', () => {
-      renderHook(() => useCompaniesTableAnalytics(defaultProps));
-
-      expect(mockInvoke).toHaveBeenCalledWith('analytics:page', {
-        page: '/companies',
-        properties: {
-          companyCount: 2,
-          currentPage: 1,
-          itemsPerPage: 10,
-          hasSearch: false,
-          hasFilters: false,
-          sortField: 'name',
-          sortDirection: 'asc',
-        },
-      });
-    });
-
-    it('should track page view with search query', () => {
-      renderHook(() =>
-        useCompaniesTableAnalytics({
-          ...defaultProps,
-          searchQuery: 'test query',
-        })
+  describe('page views', () => {
+    // $pageview is emitted once per route by usePageViewTracking; a table
+    // hook keyed on search/sort state used to emit one per keystroke.
+    it('never emits a page view, whatever the table state', () => {
+      const { rerender } = renderHook(
+        (props) => useCompaniesTableAnalytics(props),
+        { initialProps: defaultProps }
       );
+      rerender({ ...defaultProps, searchQuery: 'a' });
+      rerender({ ...defaultProps, searchQuery: 'ab' });
 
-      expect(mockInvoke).toHaveBeenCalledWith('analytics:page', {
-        page: '/companies',
-        properties: {
-          companyCount: 2,
-          currentPage: 1,
-          itemsPerPage: 10,
-          hasSearch: true,
-          hasFilters: false,
-          sortField: 'name',
-          sortDirection: 'asc',
-        },
-      });
-    });
-
-    it('should track page view with filters', () => {
-      renderHook(() =>
-        useCompaniesTableAnalytics({
-          ...defaultProps,
-          appliedFilters: { industry: 'Technology' },
-        })
+      expect(mockInvoke).not.toHaveBeenCalledWith(
+        'analytics:page',
+        expect.anything()
       );
-
-      expect(mockInvoke).toHaveBeenCalledWith('analytics:page', {
-        page: '/companies',
-        properties: {
-          companyCount: 2,
-          currentPage: 1,
-          itemsPerPage: 10,
-          hasSearch: false,
-          hasFilters: true,
-          sortField: 'name',
-          sortDirection: 'asc',
-        },
-      });
     });
   });
 

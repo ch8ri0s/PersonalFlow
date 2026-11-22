@@ -142,7 +142,8 @@ gbrain's `code_*` surfaces overlap CodeGraph but are thinner — CodeGraph stays
 
 ## CodeGraph
 
-General usage is in the global `~/.claude/CLAUDE.md`. Project-specific traps:
+- One tool: `codegraph_explore` (MCP) or `codegraph explore "<question or symbols>"` / `codegraph node <symbol|file>` (shell).
+- Reach for it **before** grep/find when locating code or checking who calls what. One call returns verbatim line-numbered source plus call paths and blast radius.
 
 - It reports what it found, not what it missed. For negative or exhaustive claims ("nothing else calls X", "this is dead"), confirm with grep before asserting.
 - **Check freshness first.** The file watcher only runs while the CodeGraph daemon is alive, and it exits after 5 minutes idle — so anything landing while it is down (`git pull`, another worktree, overnight work) is silently missed. A stale index does not error; it answers "no indexed file matches" for code that exists. Run `codegraph sync` (incremental, ~1s) after pulling or at session start; `codegraph status` shows the current state.

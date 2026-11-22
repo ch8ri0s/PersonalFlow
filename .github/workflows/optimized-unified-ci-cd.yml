@@ -539,9 +539,12 @@ jobs:
         with:
           path: ${{ runner.os == 'macOS' && '~/Library/Caches/ms-playwright' || '~/.cache/ms-playwright' }}
           key: pw-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package-lock.json') }}
-      # On Linux, --with-deps apt-installs Chromium's shared libraries (which
-      # Electron needs too) plus xvfb for the virtual display below.
-      - run: npx --no-install playwright install ${{ runner.os == 'Linux' && '--with-deps' || '' }} chromium
+      # On GitHub-hosted Linux, --with-deps apt-installs Chromium's shared
+      # libraries (which Electron needs too) plus xvfb for the virtual display
+      # below. Self-hosted pf-linux runners cannot sudo (no-new-privileges), so
+      # their image bakes those in (ci/runners/linux/Dockerfile) and the flag
+      # is dropped there.
+      - run: npx --no-install playwright install ${{ runner.os == 'Linux' && runner.environment == 'github-hosted' && '--with-deps' || '' }} chromium
       # Reuse the Build job's bundle rather than running electron-vite three
       # times (once per shard). The download is allowed to fail, because
       # artifact storage is GitHub-hosted and can be refused separately from
@@ -631,7 +634,7 @@ jobs:
         with:
           path: ${{ runner.os == 'macOS' && '~/Library/Caches/ms-playwright' || '~/.cache/ms-playwright' }}
           key: pw-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package-lock.json') }}
-      - run: npx --no-install playwright install ${{ runner.os == 'Linux' && '--with-deps' || '' }} chromium
+      - run: npx --no-install playwright install ${{ runner.os == 'Linux' && runner.environment == 'github-hosted' && '--with-deps' || '' }} chromium
       # Typecheck BOTH Playwright suites (tests/e2e + tests/e2e-extension)
       # here rather than in the shard matrix: this job runs exactly once per
       # PR whenever e2e is triggered, so spec type errors gate merges (via the

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: EUPL-1.2
 import React from 'react';
 import { describe, expect, it } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen } from '../../../../src/utils/test-utils';
 
 import StatCard from '../../../../src/renderer/src/components/molecules/StatCard';
 

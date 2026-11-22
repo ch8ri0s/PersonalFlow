@@ -14,6 +14,7 @@ import {
 } from '../../utils/noteTransformers';
 import type { Company } from '../../types/domain/company';
 import type { Note } from '../../types/entities';
+import { useRecordChangeRefresh } from './useRecordChangeRefresh';
 
 /**
  * Contact with employment data (camelCase for frontend)
@@ -48,15 +49,50 @@ interface UseCompanyDetailResult {
   error: Error | null;
   refetch: () => void;
   refetchNotes: () => void;
-  handleEdit: () => void;
   handleDelete: () => Promise<void>;
   handleAddContact: () => void;
   showAddContactModal: boolean;
   setShowAddContactModal: React.Dispatch<React.SetStateAction<boolean>>;
 }
 
+interface CompanyContacts {
+  contacts: ContactWithEmployment[];
+  totalCurrent: number;
+  totalFormer: number;
+}
+
+/** Contacts with employment data; a failure is logged and reads as none. */
+async function fetchCompanyContacts(
+  companyId: string
+): Promise<CompanyContacts> {
+  const result = await companyClient.getContacts({
+    companyId,
+    includeFormer: true,
+  });
+  if (!result.success || !result.data) {
+    // Non-critical error - log but don't fail the whole page
+    logger.warn('Failed to load contacts for company', {
+      companyId,
+      error: result.error,
+    });
+    return { contacts: [], totalCurrent: 0, totalFormer: 0 };
+  }
+  const data = result.data as unknown as Partial<CompanyContacts>;
+  return {
+    contacts: data.contacts || [],
+    totalCurrent: data.totalCurrent || 0,
+    totalFormer: data.totalFormer || 0,
+  };
+}
+
+export interface UseCompanyDetailOptions {
+  /** Runs after a successful delete (the page navigates back to the list). */
+  onDeleted?: () => void;
+}
+
 export function useCompanyDetail(
-  companyId: string | undefined
+  companyId: string | undefined,
+  { onDeleted }: UseCompanyDetailOptions = {}
 ): UseCompanyDetailResult {
   const { t } = useTranslation();
   const toast = useToast();
@@ -70,72 +106,58 @@ export function useCompanyDetail(
   const [error, setError] = useState<Error | null>(null);
   const [showAddContactModal, setShowAddContactModal] = useState(false);
 
-  const loadCompanyData = useCallback(async () => {
-    if (!companyId) {
-      setError(new Error('No company ID provided'));
-      setIsLoading(false);
-      return;
-    }
-
-    try {
-      setIsLoading(true);
-      setError(null);
-
-      // Load company details using typed API
-      const companyResult = await entityDirectClient.get({ id: companyId });
-
-      if (!companyResult.success) {
-        throw new Error(
-          companyResult.error || t('companies.errorLoadingDetails')
-        );
+  // `silent` reloads (a `kg:change` refresh) keep the page on screen: no
+  // spinner, and a failure leaves the last good data without a toast.
+  const loadCompanyData = useCallback(
+    async (silent = false) => {
+      if (!companyId) {
+        setError(new Error('No company ID provided'));
+        setIsLoading(false);
+        return;
       }
 
-      if (!companyResult.data) {
-        throw new Error(t('companies.notFound'));
-      }
+      try {
+        if (!silent) {
+          setIsLoading(true);
+          setError(null);
+        }
 
-      const companyData = companyResult.data as Company;
-      setCompany(companyData);
+        // Load company details using typed API
+        const companyResult = await entityDirectClient.get({ id: companyId });
 
-      // Load contacts with employment data using dedicated handler
-      const contactsResult = await companyClient.getContacts({
-        companyId,
-        includeFormer: true,
-      });
+        if (!companyResult.success) {
+          throw new Error(
+            companyResult.error || t('companies.errorLoadingDetails')
+          );
+        }
 
-      if (contactsResult.success && contactsResult.data) {
-        const contactData = contactsResult.data as any;
-        const {
-          contacts: contactList,
-          totalCurrent: current,
-          totalFormer: former,
-        } = contactData;
-        setContacts(contactList || []);
-        setTotalCurrent(current || 0);
-        setTotalFormer(former || 0);
-      } else {
-        // Non-critical error - log but don't fail the whole page
-        logger.warn('Failed to load contacts for company', {
+        if (!companyResult.data) {
+          throw new Error(t('companies.notFound'));
+        }
+
+        const companyData = companyResult.data as Company;
+        setCompany(companyData);
+
+        const employees = await fetchCompanyContacts(companyId);
+        setContacts(employees.contacts);
+        setTotalCurrent(employees.totalCurrent);
+        setTotalFormer(employees.totalFormer);
+      } catch (err) {
+        const errorObj = err instanceof Error ? err : new Error(String(err));
+        logger.error('Error loading company data', {
           companyId,
-          error: contactsResult.error,
+          error: errorObj.message,
+          stack: errorObj.stack,
         });
-        setContacts([]);
-        setTotalCurrent(0);
-        setTotalFormer(0);
+        if (silent) return;
+        setError(errorObj);
+        toast.error(errorObj.message);
+      } finally {
+        if (!silent) setIsLoading(false);
       }
-    } catch (err) {
-      const errorObj = err instanceof Error ? err : new Error(String(err));
-      logger.error('Error loading company data', {
-        companyId,
-        error: errorObj.message,
-        stack: errorObj.stack,
-      });
-      setError(errorObj);
-      toast.error(errorObj.message);
-    } finally {
-      setIsLoading(false);
-    }
-  }, [companyId, t, toast]);
+    },
+    [companyId, t, toast]
+  );
 
   const loadNotes = useCallback(async () => {
     if (!companyId) return;
@@ -179,14 +201,13 @@ export function useCompanyDetail(
     loadCompanyData();
   }, [loadCompanyData]);
 
+  useRecordChangeRefresh('company', companyId, () => {
+    void loadCompanyData(true);
+  });
+
   useEffect(() => {
     loadNotes();
   }, [loadNotes]);
-
-  const handleEdit = useCallback(() => {
-    // TODO: Implement edit functionality
-    toast.success(t('companies.editFunctionalityComingSoon'));
-  }, [t, toast]);
 
   const handleDelete = useCallback(async () => {
     if (!companyId) return;
@@ -196,8 +217,7 @@ export function useCompanyDetail(
         throw new Error(result.error || t('companies.deleteError'));
       }
       toast.success(t('companies.companyDeleted'));
-      // Navigate back to companies list
-      window.location.hash = '#/companies';
+      onDeleted?.();
     } catch (err) {
       const errorObj = err instanceof Error ? err : new Error(String(err));
       logger.error('Error deleting company', {
@@ -206,7 +226,7 @@ export function useCompanyDetail(
       });
       toast.error(errorObj.message);
     }
-  }, [companyId, t, toast]);
+  }, [companyId, onDeleted, t, toast]);
 
   const handleAddContact = useCallback(() => {
     setShowAddContactModal(true);
@@ -228,9 +248,8 @@ export function useCompanyDetail(
     isLoading,
     isLoadingNotes,
     error,
-    refetch: loadCompanyData,
+    refetch: () => void loadCompanyData(),
     refetchNotes: loadNotes,
-    handleEdit,
     handleDelete,
     handleAddContact,
     showAddContactModal,

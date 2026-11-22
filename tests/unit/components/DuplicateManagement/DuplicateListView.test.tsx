@@ -142,7 +142,9 @@ describe('DuplicateListView Integration Tests', () => {
       renderComponent();
 
       // Header should be present
-      expect(screen.getByText('Duplicate Management')).toBeInTheDocument();
+      expect(
+        screen.getByRole('heading', { name: 'Duplicates' })
+      ).toBeInTheDocument();
 
       // Filters container should be present
       await waitFor(() => {

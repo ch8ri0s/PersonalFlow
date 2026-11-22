@@ -14,6 +14,7 @@ const CompanyDetail: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const { t } = useTranslation();
+  const goToCompanies = useCallback(() => navigate('/companies'), [navigate]);
 
   // Use custom hook for all data fetching and state management
   const {
@@ -30,12 +31,11 @@ const CompanyDetail: React.FC = () => {
     error,
     refetch,
     refetchNotes,
-    handleEdit,
     handleDelete,
     handleAddContact,
     showAddContactModal,
     setShowAddContactModal,
-  } = useCompanyDetail(id);
+  } = useCompanyDetail(id, { onDeleted: goToCompanies });
 
   const handleCloseAddContactModal = useCallback(() => {
     setShowAddContactModal(false);
@@ -88,7 +88,6 @@ const CompanyDetail: React.FC = () => {
           notes={notes}
           isLoading={isLoading}
           isLoadingNotes={isLoadingNotes}
-          onEdit={handleEdit}
           onDelete={handleDelete}
           onAddContact={handleAddContact}
           onNotesRefresh={refetchNotes}

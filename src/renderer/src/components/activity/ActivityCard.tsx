@@ -38,8 +38,7 @@ function getArtifactLink(
     activity.workflowType === 'suggestion_pipeline'
   ) {
     const count = (ctx.suggestionsCreated ?? ctx.suggestions_created) as
-      | number
-      | undefined;
+      number | undefined;
     if (count != null && count > 0) {
       return {
         count,
@@ -54,8 +53,7 @@ function getArtifactLink(
     activity.workflowType === 'data_source_scan'
   ) {
     const count = (ctx.contactsCreated ?? ctx.contacts_created) as
-      | number
-      | undefined;
+      number | undefined;
     if (count != null && count > 0) {
       return { count, i18nKey: 'activity.createdContacts', path: '/contacts' };
     }
@@ -129,7 +127,9 @@ const RunningDetails: React.FC<{
         <span>
           {t('activity.itemsProgress', {
             processed: activity.itemsProcessed,
-            total: activity.itemsTotal,
+            // The total is an early estimate for some jobs (Gmail discovery
+            // counts as it pages): never show "500/201".
+            total: Math.max(activity.itemsTotal, activity.itemsProcessed),
           })}
         </span>
       )}

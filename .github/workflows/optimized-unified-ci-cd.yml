@@ -539,11 +539,10 @@ jobs:
         with:
           path: ${{ runner.os == 'macOS' && '~/Library/Caches/ms-playwright' || '~/.cache/ms-playwright' }}
           key: pw-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package-lock.json') }}
-      # On GitHub-hosted Linux, --with-deps apt-installs Chromium's shared
-      # libraries (which Electron needs too) plus xvfb for the virtual display
-      # below. Self-hosted pf-linux runners cannot sudo (no-new-privileges), so
-      # their image bakes those in (ci/runners/linux/Dockerfile) and the flag
-      # is dropped there.
+      # On Linux, --with-deps apt-installs Chromium's shared libraries (which
+      # Electron needs too) plus xvfb for the virtual display below. Only on
+      # GitHub-hosted runners: self-hosted pf-linux containers run with
+      # no-new-privileges (sudo is blocked) and ship these deps preinstalled.
       - run: npx --no-install playwright install ${{ runner.os == 'Linux' && runner.environment == 'github-hosted' && '--with-deps' || '' }} chromium
       # Reuse the Build job's bundle rather than running electron-vite three
       # times (once per shard). The download is allowed to fail, because
@@ -885,6 +884,10 @@ jobs:
           GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
           GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
           GOOGLE_REDIRECT_URI: ${{ secrets.GOOGLE_REDIRECT_URI }}
+          # Baked in by electron.vite.config.js `define`; empty when the
+          # secret is unset, which leaves telemetry inert even after opt-in.
+          POSTHOG_API_KEY: ${{ secrets.POSTHOG_API_KEY }}
+          POSTHOG_HOST: ${{ secrets.POSTHOG_HOST }}
           # Signing certs are scoped per platform. electron-builder's Windows
           # signer reads WIN_CSC_LINK and falls back to CSC_LINK when it is
           # unset, so an unscoped CSC_LINK made the Windows leg Authenticode-

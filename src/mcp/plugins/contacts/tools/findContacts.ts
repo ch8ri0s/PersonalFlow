@@ -18,25 +18,15 @@ import {
 export function createFindContactsHandler(
   services: AgentHandlerServices
 ): AgentToolHandler<typeof FIND_CONTACTS> {
-  return async (args) => {
+  return async (args, { scope }) => {
     try {
-      const { query, tag, company, limit = 20 } = args;
+      const { query, company, limit = 20 } = args;
 
-      const searchResult = await services.searchService.search({
-        query,
-        entity_types: ['Contact'],
-        limit,
-        ...(tag ? { tags: [tag] } : {}),
-      });
-
-      if (!searchResult.success || !searchResult.data) {
-        return textResponse({ contacts: [], total: 0 });
-      }
-
-      let contacts = searchResult.data.map((result: any) => {
-        const entity = result.entity || result;
-        return mapEntityToContact(entity);
-      });
+      // Story 72.5: scoped in SQL; a contact whose company is hidden comes
+      // back without it (D2), so the company filter below cannot match it.
+      let contacts = (
+        await services.agentReadService.searchContacts(scope, { query, limit })
+      ).map((entity) => mapEntityToContact(entity));
 
       // Client-side filter by company name if provided
       if (company) {

@@ -234,7 +234,10 @@ describe.each([
       })) as ToolResult;
 
       expect(result.isError).toBe(true);
-      expect(result.content[0].text).toContain('Contact not found');
+      // Story 72.5: the pre-tool id check answers for every unknown id.
+      expect(result.content[0].text).toBe(
+        'No PersonalFLOW record with id `no-such-contact` was found.'
+      );
     });
   });
 
@@ -311,7 +314,10 @@ describe.each([
       })) as ToolResult;
 
       expect(result.isError).toBe(true);
-      expect(result.content[0].text).toContain('Contact not found');
+      // Story 72.5: the pre-tool id check answers for every unknown id.
+      expect(result.content[0].text).toBe(
+        'No PersonalFLOW record with id `no-such-contact` was found.'
+      );
     });
   });
 });

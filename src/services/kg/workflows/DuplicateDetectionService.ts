@@ -11,6 +11,7 @@
 
 import { BaseService } from '../../BaseService';
 import type { DatabaseService } from '../../../types/services';
+import type { AgentReadScope } from '../../../types/kg/agentReadScopeToken';
 import type { RepositoryManager } from '../../../repositories/RepositoryManager';
 import type { ServiceResult } from '../../../utils/ServiceResultBuilder';
 import type { Entity } from '../../../types/kg';
@@ -520,9 +521,12 @@ export class DuplicateDetectionService extends BaseService {
   // ============================================================================
 
   async runFullScan(
-    options: DuplicateScanOptions = {}
+    options: DuplicateScanOptions = {},
+    agent_scope?: AgentReadScope
   ): Promise<ServiceResult<DuplicateScanResult>> {
-    return this.scanService.runFullScan(options);
+    return agent_scope
+      ? this.scanService.runFullScan(options, agent_scope)
+      : this.scanService.runFullScan(options);
   }
 
   /**

@@ -7,7 +7,7 @@
  *   `src/mcp/plugins/** /tools` equal exactly the two allowlisted pairs. The
  *   allowlist may only shrink; a new reach fails here.
  * - Every service a tool file reads is declared in its entry's `requires`, and
- *   vice versa.
+ *   vice versa; no entry requires a raw read service (Story 72.5).
  * - No tool reaches `entityMergeService`, `deleteEntity`, `deleteRelation` or
  *   `mergeEntities`.
  * - No plugin calls `registerTool` itself: registration goes through the
@@ -114,6 +114,29 @@ describe('agent tool bindings', () => {
         [...entry.requires].sort()
       );
     }
+  });
+
+  it('binds every read to agentReadService, never a raw read service (Story 72.5)', () => {
+    const RAW_READ = [
+      'entityService',
+      'searchService',
+      'noteFileService',
+      'duplicateDetectionService',
+      'crmSummaryService',
+      'insightsService',
+    ];
+    for (const entry of AGENT_CATALOG) {
+      for (const member of entry.requires) {
+        expect(RAW_READ, `${entry.name} requires ${member}`).not.toContain(
+          member
+        );
+      }
+    }
+    expect(
+      AGENT_CATALOG.filter((e) =>
+        (e.requires as readonly string[]).includes('agentReadService')
+      )
+    ).toHaveLength(17);
   });
 
   it('never reaches a merge or a delete', () => {

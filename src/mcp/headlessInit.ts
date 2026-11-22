@@ -31,6 +31,7 @@ import { AggregateRecomputeService } from '../services/kg/workflows/deduplicatio
 import { InsightsService } from '../services/kg/intelligence/InsightsService';
 import { CrmSummaryService } from '../services/kg/intelligence/CrmSummaryService';
 import { TagNormalizationService } from '../services/kg/workflows/TagNormalizationService';
+import { AgentReadService } from '../services/kg/agentSurface/AgentReadService';
 
 /**
  * Resolve the database path from multiple sources.
@@ -137,7 +138,22 @@ async function toServiceContainer(mcp: McpServices): Promise<ServiceContainer> {
     mcp.kgCore.entityService as unknown as EntityServiceFacade
   );
 
+  // Story 72.5: every tool read goes through the scoped read service. Its
+  // scope probes `entity_sensitivity` per call (no migrations run here), so
+  // a database the app has not migrated yet refuses every tool.
+  const agentReadService = new AgentReadService({
+    db: mcp.infrastructure.db,
+    entityService: mcp.kgCore.entityService,
+    relationshipService: mcp.kgCore.relationshipService,
+    searchService: mcp.kgCore.searchService,
+    duplicateDetectionService,
+    crmSummaryService,
+    noteFileService: mcp.noteFileService,
+    insightsService,
+  });
+
   return {
+    agentReadService,
     db: mcp.infrastructure.db,
     repositoryManager: mcp.infrastructure.repositoryManager,
     transactionManager: mcp.infrastructure.transactionManager,

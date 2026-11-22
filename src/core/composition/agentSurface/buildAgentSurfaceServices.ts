@@ -17,6 +17,10 @@
  *   then reports itself unavailable.
  * - `CrmSummaryService` and `TagNormalizationService` keep `crm-summary` and
  *   `update-contact` off the database handle.
+ * - Story 72.5: the read services (entity, search, duplicate scan, CRM
+ *   summary, notes, gap engine) are wrapped in one `AgentReadService`, whose
+ *   every method takes the call's `AgentReadScope`. Only that service and
+ *   the write members (narrowed to their write methods) reach a tool.
  *
  * Call sites: `installAgentDispatcher` only (guarded by
  * `tests/unit/architecture/composition-root-gate.test.ts`).
@@ -27,6 +31,7 @@ import type { AgentHandlerServices } from '../../../mcp/catalog/handlerTypes';
 import { InsightsService } from '../../../services/kg/intelligence/InsightsService';
 import { CrmSummaryService } from '../../../services/kg/intelligence/CrmSummaryService';
 import { TagNormalizationService } from '../../../services/kg/workflows/TagNormalizationService';
+import { AgentReadService } from '../../../services/kg/agentSurface/AgentReadService';
 import { logger } from '../../../utils/logger';
 
 async function buildInsightsService(
@@ -59,24 +64,32 @@ export async function buildAgentSurfaceServices(
   const { db, repositoryManager } = services.infrastructure;
   const { entityService, relationshipService, searchService } = services.kgCore;
 
-  return {
+  // Story 72.5: every tool read goes through the scoped read service; the
+  // raw read services stay inside it and never reach a tool.
+  const agentReadService = new AgentReadService({
+    db,
     entityService,
     relationshipService,
     searchService,
-    noteFileService: services.noteFileService,
     duplicateDetectionService: services.csvImport.duplicateDetectionService,
-    contactWorkflowService: services.workflows.contactWorkflowService,
-    contactRelationService: services.workflows.contactRelationService,
-    auditLogService: services.privacy.auditLogService,
     crmSummaryService: new CrmSummaryService(
       repositoryManager.getCrmSummaryRepository()
     ),
+    noteFileService: services.noteFileService,
+    insightsService: await buildInsightsService(services),
+  });
+
+  return {
+    agentReadService,
+    relationshipService,
+    contactWorkflowService: services.workflows.contactWorkflowService,
+    contactRelationService: services.workflows.contactRelationService,
+    auditLogService: services.privacy.auditLogService,
     tagNormalizationService: new TagNormalizationService(
       db,
       entityService,
       relationshipService
     ),
-    insightsService: await buildInsightsService(services),
     // Interim reaches (exit 78.1 / 77.6).
     repositoryManager,
     aiSuggestionRepository: services.suggestionRepository,

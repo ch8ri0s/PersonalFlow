@@ -11,6 +11,10 @@
  * `ContactWorkflowService.updateContact` the same way the app does,
  * then mirrors `contact:changeCompany` / `contact:updateTags` for
  * company and tags.
+ *
+ * Story 72.5: existing contact methods are read through the agent scope,
+ * and a `company` with the key of a hidden Company (D3) is refused before
+ * any write with the existing company-failure text.
  */
 
 import { UPDATE_CONTACT, type AgentToolArgs } from '../../../catalog/entries';
@@ -26,10 +30,68 @@ import {
 import { normalizePhoneToE164 } from '../../../../services/kg/contacts/phoneNumberUtils';
 import type { ContactUpdateOptions } from '../../../../services/kg/workflows/contactWorkflow/ContactWorkflowFacade.types';
 import {
-  loadOutgoingMethods,
+  contactMethodValue,
   type ContactMethodRow,
 } from '../../../contactRelations';
 import type { Entity } from '../../../../services/kg/EntityService.types';
+import type { AgentReadScope } from '../../../../types/kg/agentReadScopeToken';
+
+/** The existing text of the company failure, reused for a D3 collision. */
+export const COMPANY_FAILURE_MESSAGE =
+  'Error updating company: Failed to find or create company';
+
+/**
+ * D3: a non-blank `company` that collides with a private record — it has the
+ * key of a hidden Company, or the contact's own company is hidden.
+ */
+async function collidesWithHiddenCompany(
+  services: AgentHandlerServices,
+  scope: AgentReadScope,
+  contactId: string,
+  company: string | undefined
+): Promise<boolean> {
+  if (!company?.trim()) return false;
+  const reads = services.agentReadService;
+  return (
+    reads.findCompanyCollision(scope, company) ||
+    (await reads.hasHiddenCompany(scope, contactId))
+  );
+}
+
+/** A contact's in-scope email or phone rows (Story 72.5). */
+async function loadOutgoingMethods(
+  services: AgentHandlerServices,
+  scope: AgentReadScope,
+  contactId: string,
+  relationType: 'has_email' | 'has_phone'
+): Promise<ContactMethodRow[]> {
+  const reads = services.agentReadService;
+  const rels = await reads.getEntityRelations(scope, contactId, 'outgoing');
+  if (!rels.success || !rels.data) return [];
+  const methodRels = rels.data.filter(
+    (rel) => rel.relation_type === relationType
+  );
+  const loaded = await reads.getEntities(
+    scope,
+    methodRels.map((rel) => rel.to_entity_id)
+  );
+  const byId = new Map(
+    loaded.map((e) => [
+      e.id,
+      {
+        id: e.id,
+        name: e.name ?? undefined,
+        properties: e.properties ?? undefined,
+      },
+    ])
+  );
+  const rows: ContactMethodRow[] = [];
+  for (const rel of methodRels) {
+    const value = contactMethodValue(byId.get(rel.to_entity_id), relationType);
+    if (value) rows.push({ id: rel.to_entity_id, value });
+  }
+  return rows;
+}
 
 type UpdateArgs = AgentToolArgs<typeof UPDATE_CONTACT>;
 
@@ -81,19 +143,16 @@ type MethodOps = Pick<
 
 async function applyMethodReplace(opts: {
   services: AgentHandlerServices;
+  scope: AgentReadScope;
   contactId: string;
   relationType: 'has_email' | 'has_phone';
   wanted: string[];
   normalize: (value: string) => string;
   ops: MethodOps;
 }): Promise<void> {
-  const { services } = opts;
-  // Named explicitly: these two services are what `loadOutgoingMethods` reads.
   const existing = await loadOutgoingMethods(
-    {
-      entityService: services.entityService,
-      relationshipService: services.relationshipService,
-    },
+    opts.services,
+    opts.scope,
     opts.contactId,
     opts.relationType
   );
@@ -125,16 +184,18 @@ async function applyMethodReplace(opts: {
 
 async function buildMethodOps(
   services: AgentHandlerServices,
+  scope: AgentReadScope,
   contactId: string,
-  emails: string[] | undefined,
-  phones: string[] | undefined
+  methods: { emails?: string[]; phones?: string[] }
 ): Promise<MethodOps> {
+  const { emails, phones } = methods;
   const ops: MethodOps = {};
   // Emails first, then phones: both mutate the same `ops` in a fixed order, so
   // these stay sequential (not Promise.all) and unrolled (not a loop).
   if (emails !== undefined) {
     await applyMethodReplace({
       services,
+      scope,
       contactId,
       relationType: 'has_email',
       wanted: emails,
@@ -145,6 +206,7 @@ async function buildMethodOps(
   if (phones !== undefined) {
     await applyMethodReplace({
       services,
+      scope,
       contactId,
       relationType: 'has_phone',
       wanted: phones,
@@ -216,11 +278,22 @@ async function applyTagRelations(
 export function createUpdateContactHandler(
   services: AgentHandlerServices
 ): AgentToolHandler<typeof UPDATE_CONTACT> {
-  return async (args) => {
+  return async (args, { scope }) => {
     try {
       const { id, emails, phones, ...scalars } = args;
+      // D3: checked before any write; nothing is saved on a collision —
+      // a hidden target company, or a contact whose own company is hidden
+      // (a new company would end that private employment).
+      if (
+        await collidesWithHiddenCompany(services, scope, id, scalars.company)
+      ) {
+        return errorResponse(COMPANY_FAILURE_MESSAGE);
+      }
       const contact_data = buildContactData(scalars);
-      const methodOps = await buildMethodOps(services, id, emails, phones);
+      const methodOps = await buildMethodOps(services, scope, id, {
+        emails,
+        phones,
+      });
 
       const result = await services.contactWorkflowService.updateContact(id, {
         ...(contact_data ? { contact_data } : {}),
@@ -251,7 +324,13 @@ export function createUpdateContactHandler(
         }
       }
 
-      return buildUpdateResponse(contact, {
+      // D2: the response shows the contact as the scope does (a hidden
+      // employer's company text is never echoed back).
+      const shown = (await services.agentReadService.getEntity(scope, id)) ?? {
+        ...contact,
+        properties: { ...contact.properties, company: null },
+      };
+      return buildUpdateResponse(shown, {
         emails,
         phones,
         ...scalars,

@@ -152,9 +152,10 @@ describe('agent dispatcher over the ledger socket (seeded DB)', () => {
       name: 'find-contacts',
       arguments: { query: 'Ada' },
     });
-    const inProcess = await createFindContactsHandler(services)({
-      query: 'Ada',
-    });
+    const inProcess = await createFindContactsHandler(services)(
+      { query: 'Ada' },
+      { scope: services.agentReadService.buildScope() }
+    );
     expect(frame.result).toEqual(inProcess);
     const body = JSON.parse(
       (frame.result?.content as { text: string }[])[0].text
@@ -182,7 +183,10 @@ describe('agent dispatcher over the ledger socket (seeded DB)', () => {
 
   it('crm-summary runs its counts through the service, not raw SQL in the tool', async () => {
     const frame = await client.request('call', { name: 'crm-summary' });
-    const inProcess = await createCrmSummaryHandler(services)({});
+    const inProcess = await createCrmSummaryHandler(services)(
+      {},
+      { scope: services.agentReadService.buildScope() }
+    );
     expect(frame.result).toEqual(inProcess);
     const body = JSON.parse(
       (frame.result?.content as { text: string }[])[0].text

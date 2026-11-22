@@ -12,6 +12,7 @@ vi.mock('@modelcontextprotocol/sdk/server/mcp.js', () => ({
 }));
 
 import { catalogRegistrar } from '../mcpToolTestHelpers';
+import { HANDLER_FAILED_MESSAGE } from '../../../../../../src/shared/agentSurface/agentSurfaceTypes';
 import type {
   ServiceContainer,
   ToolGate,
@@ -135,6 +136,16 @@ describe('add-contact tool', () => {
       },
     });
 
+    // The duplicate is in scope: the scoped re-read finds it.
+    (mock_services.entityService as any).getEntity.mockResolvedValue({
+      success: true,
+      data: {
+        id: 'c-2',
+        type: 'Contact',
+        properties: { first_name: 'Marie', last_name: 'Dumont' },
+      },
+    });
+
     const result = await tool_handler({
       first_name: 'Marie',
       emails: ['marie@example.com'],
@@ -252,8 +263,10 @@ describe('add-contact tool', () => {
       duplicate_handling: 'create_anyway',
     });
 
+    // Story 72.5 (D3): every failure answers with the generic failure text,
+    // so a collision with a private record reads like a genuine failure.
     expect(result.isError).toBe(true);
-    expect(result.content[0].text).toContain('DB connection lost');
+    expect(result.content[0].text).toBe(HANDLER_FAILED_MESSAGE);
   });
 
   it('builds email and phone arrays in correct format', async () => {

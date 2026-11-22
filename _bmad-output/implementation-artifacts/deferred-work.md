@@ -3265,3 +3265,21 @@ location: src/renderer/src/ipc/operations/tagOperations.ts:70-90
 severity: low
 reason: tagHandlers.ts registers only tag:list and tag:search; TagService.create/update/delete have no production caller today, so this is dead client surface that would fail at runtime if anyone wired it. Delete the three methods or add handlers when tag CRUD is designed.
 status: open
+
+### DW-298: `update-contact` and `add-note` accept any visible entity id, not only a Contact
+
+origin: Story 72.5 review pass 1 (finding 9), 2026-11-22
+location: src/services/kg/workflows/contactWorkflow/update/ContactUpdateWorkflow.ts, src/mcp/plugins/contacts/tools/addNote.ts
+source_spec: `_bmad-output/implementation-artifacts/spec-72-5-sensitive-and-system-entities-are-invisible-to-agents.md`
+severity: medium
+reason: Story 72.5's pre-tool check now refuses hidden ids (Sensitive, attached to a Sensitive record, system types, non-current), but a visible Company, Tag, Email, Phone, Note or Meeting id still passes. `ContactUpdateWorkflow.updateContact` has no type guard, so `update-contact` can overwrite a Company's properties; `addNote.ts` only checks that the entity exists, so a note can hang off a Tag. `record-interaction` and `link-contacts` already require `type === 'Contact'`. Pre-existing (not caused by 72.5). Fix: refuse a non-Contact id with the tools' existing "Contact not found" text, in the handler or the workflow; or fold it into Story 77.6 when these writes become proposals.
+status: open
+
+### DW-299: Unverified — cost of the agent-scoped SQL and of the per-call D7 contact scan at 10k contacts
+
+origin: Story 72.5 review pass 1 (finding 10, maybe-false), 2026-11-22
+location: src/types/kg/agentReadScope.ts (`agentScopedEntitySql`, `agentScopedRelationSql`, `agentConnectedIdsSql`), src/repositories/AgentScopeRepository.ts (`getContactCompanyTexts`), src/services/kg/agentSurface/companyKey.ts
+source_spec: `_bmad-output/implementation-artifacts/spec-72-5-sensitive-and-system-entities-are-invisible-to-agents.md`
+severity: medium (unverified)
+reason: Every scoped relation row runs about six correlated subqueries (both endpoints, each with the Sensitive and attachment `NOT EXISTS`), the scoped CRM-summary and gap-rollup reads apply them across whole tables, and once any Company is Sensitive every agent call scans every current contact's `company` / `company_name` and folds it in JS. Nothing measured it; the repository already records a 740 ms regression in this rollup at 10k contacts. Settle with the Story 70.2 ledger benchmark (10k contacts, read ≤ 2 s) run with a Sensitive contact, a Sensitive Company and the scope on, plus `EXPLAIN QUERY PLAN` on the scoped relation read; medium if a read tool exceeds the budget.
+status: open

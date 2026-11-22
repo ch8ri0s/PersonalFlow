@@ -2,6 +2,10 @@
 import { BaseService } from '../../BaseService';
 import type { ServiceResult } from '../../../utils/ServiceResultBuilder';
 import type { IDatabaseAccess } from '../../../types/IDatabaseAccess';
+import {
+  agentScopedEntitySql,
+  type AgentReadScope,
+} from '../../../types/kg/agentReadScope';
 import { safeExecute } from '../../../utils/modernErrorHandling';
 import { batchCheckRelationExists } from './helpers/batchCheckRelationExists';
 import { sqliteToBool } from '../../../utils/sqliteBooleans';
@@ -264,7 +268,8 @@ export class RelationshipQueryService extends BaseService {
   async findCommonConnections(
     entity1Id: string,
     entity2Id: string,
-    relationTypes?: (RelationType | string)[]
+    relationTypes?: (RelationType | string)[],
+    agent_scope?: AgentReadScope
   ): Promise<ServiceResult<any[]>> {
     return safeExecute(
       async () => {
@@ -294,6 +299,9 @@ export class RelationshipQueryService extends BaseService {
           query += ` AND r1.relation_type IN (${placeholders})`;
           params.push(...relationTypes);
         }
+
+        // Story 72.5: the shared entity must be in the agent scope.
+        if (agent_scope) query += ` AND ${agentScopedEntitySql('e')}`;
 
         // Canonical IDatabaseAccess primitive — no raw better-sqlite3 handle.
         return await this.db!.all(query, params);

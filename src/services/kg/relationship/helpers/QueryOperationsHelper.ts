@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: EUPL-1.2
 import type { RelationRepository } from '../../../../repositories/RelationRepository';
+import type { AgentReadScope } from '../../../../types/kg/agentReadScopeToken';
 import type {
   Relation,
   QueryRelationOptions,
@@ -30,11 +31,13 @@ export class QueryOperationsHelper {
     relationRepo: RelationRepository,
     entityId: string,
     direction: 'incoming' | 'outgoing' | 'both',
-    _rowToRelation: (row: any) => Relation
+    _rowToRelation: (row: any) => Relation,
+    agent_scope?: AgentReadScope
   ): Promise<Relation[]> {
     return relationRepo.getEntityRelationsByDirection(
       entityId,
-      direction
+      direction,
+      agent_scope
     ) as unknown as Relation[];
   }
 

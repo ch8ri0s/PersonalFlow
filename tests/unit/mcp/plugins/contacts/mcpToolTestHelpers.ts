@@ -4,6 +4,7 @@ import { getCatalogEntry } from '../../../../../src/mcp/catalog';
 import type { AgentToolName } from '../../../../../src/mcp/catalog';
 import { registerCatalogEntry } from '../../../../../src/mcp/catalog/registerCatalog';
 import { agentErrorResult } from '../../../../../src/shared/agentSurface/agentSurfaceTypes';
+import { withLegacyAgentReads } from '../legacyAgentReads';
 
 /** Gate that lets every tool through. */
 export const allow_gate: ToolGate = {
@@ -21,15 +22,18 @@ export const deny_gate: ToolGate = {
  * from the catalog and the handler sits behind the call-time gate.
  *
  * `createHandler` overrides the handler binding (e.g. to inject a stub).
+ *
+ * Story 72.5: unless the test passes its own `agentReadService`, the tool
+ * reads through `legacyAgentReads` over the test's per-service mocks.
  */
 export function catalogRegistrar(
   name: AgentToolName,
-  createHandler?: (services: any) => (args: any) => Promise<any>
+  createHandler?: (services: any) => (args: any, context: any) => Promise<any>
 ): ToolRegistrar {
   return (server, services, gate = allow_gate) =>
     registerCatalogEntry(server, {
       entry: getCatalogEntry(name),
-      services: services as any,
+      services: withLegacyAgentReads(services as any),
       gate,
       createHandler,
     });

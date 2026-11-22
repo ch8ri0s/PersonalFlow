@@ -36,13 +36,16 @@ function matchesFilters(
 export function createQueryEntitiesHandler(
   services: AgentHandlerServices
 ): AgentToolHandler<typeof QUERY_ENTITIES> {
-  return async (args) => {
+  return async (args, { scope }) => {
     try {
       const { type, name, company, limit = 20 } = args;
       const effective_limit = Math.min(Math.max(1, limit), MAX_RESULTS);
       const needs_filtering = Boolean(name || company);
 
-      const result = await services.entityService.queryEntities(
+      // Story 72.5: scoped in SQL (a system type matches nothing), and a
+      // hidden employer's company text is gone before the company filter.
+      const result = await services.agentReadService.queryEntities(
+        scope,
         // An agent may name any type; an unknown one simply matches nothing.
         { ...(type ? { type: type as EntityType } : {}), is_current: true },
         { limit: needs_filtering ? FILTER_FETCH_LIMIT : effective_limit }

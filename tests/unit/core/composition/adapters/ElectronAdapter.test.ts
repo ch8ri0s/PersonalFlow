@@ -14,6 +14,7 @@ const {
   mockInitCSV,
   mockSetContactSyncSweepRunner,
   mockSetContactWorkflowService,
+  mockSetContactDedupChecker,
 } = vi.hoisted(() => {
   const mockIntelligenceResult = {
     kgIntelligenceService: { id: 'intelligenceService' },
@@ -41,7 +42,10 @@ const {
   const mockWorkflowResult = {
     kgWorkflowService: { id: 'workflowService' },
     kgEntityMergeService: { id: 'entityMergeService' },
-    kgContactWorkflowService: { id: 'contactWorkflowService' },
+    kgContactWorkflowService: {
+      id: 'contactWorkflowService',
+      setDuplicateDetectionService: vi.fn(),
+    },
     kgContactRelationService: { id: 'contactRelationService' },
     kgDuplicateReviewService: { id: 'duplicateReviewService' },
     contactHydrationService: { id: 'contactHydrationService' },
@@ -66,6 +70,7 @@ const {
     mockInitCSV: vi.fn().mockResolvedValue(mockCSVResult),
     mockSetContactSyncSweepRunner: vi.fn(),
     mockSetContactWorkflowService: vi.fn(),
+    mockSetContactDedupChecker: vi.fn(),
   };
 });
 
@@ -98,6 +103,13 @@ vi.mock('../../../../../src/electron/serviceInitialization', () => ({
 vi.mock('../../../../../src/electron/initialization/contactSyncWiring', () => ({
   setContactSyncSweepRunner: mockSetContactSyncSweepRunner,
 }));
+
+vi.mock(
+  '../../../../../src/electron/initialization/contactDedupWiring',
+  () => ({
+    setContactDedupChecker: mockSetContactDedupChecker,
+  })
+);
 
 // Mock SecureConfigService and ConsentService (used by ElectronAdapter for LLM registry DI)
 vi.mock('../../../../../src/services/kg/SecureConfigService', () => ({
@@ -299,6 +311,18 @@ describe('ElectronAdapter', () => {
 
     expect(mockSetContactSyncSweepRunner).toHaveBeenCalledOnce();
     expect(mockSetContactSyncSweepRunner.mock.calls[0][0]).toBe(
+      mockCSVResult.duplicateDetectionService
+    );
+  });
+
+  it('wires the targeted duplicate check into the contact workflow and the plugin contactDedup port (DW-282)', async () => {
+    const adapter = new ElectronAdapter();
+    await adapter.bootstrap(fakeShared, { notesPath: '/mock/test-notes' });
+
+    expect(
+      mockWorkflowResult.kgContactWorkflowService.setDuplicateDetectionService
+    ).toHaveBeenCalledWith(mockCSVResult.duplicateDetectionService);
+    expect(mockSetContactDedupChecker).toHaveBeenCalledWith(
       mockCSVResult.duplicateDetectionService
     );
   });

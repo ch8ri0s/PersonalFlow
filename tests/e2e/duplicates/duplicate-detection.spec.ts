@@ -10,15 +10,15 @@
  *
  * Deletion note: a former "create similar contacts via the UI wizard, then
  * check the duplicates page" test was removed because it could not assert
- * anything real: UI-driven contact creation only runs the fire-and-forget
- * background check (ContactCreationWorkflow.runBackgroundDuplicateCheck →
- * DuplicateScanService.checkSingleContact), which writes to the
- * duplicate_suggestions table and emits NO event (explicit TODO in the
- * workflow). The Duplicates page lists duplicate_GROUPS
- * (kg.duplicate.getGroups), which only kg.duplicate.findAll populates —
- * exactly what seedDuplicates does for the surviving test below. Waiting
- * for a duplicate-card after UI creation would therefore hang forever;
- * the old test "passed" only because it asserted mere tab visibility.
+ * anything real at the time: the fire-and-forget background check wrote the
+ * legacy duplicate_suggestions table, while the Duplicates page lists
+ * duplicate_GROUPS (kg.duplicate.getGroups); the old test "passed" only
+ * because it asserted mere tab visibility. Since DW-282 the background check
+ * (ContactCreationWorkflow.runBackgroundDuplicateCheck →
+ * DuplicateDetectionService.checkContacts) queues review groups in
+ * duplicate_groups, covered by
+ * tests/integration/kg/dedup-edited-and-new-contacts.test.ts; a UI-driven
+ * e2e for that path has not been re-added.
  */
 import { test, expect } from '../fixtures/electron-app.fixture';
 import { DuplicatesPage } from '../pages';

@@ -10,6 +10,7 @@ function makeMockRepo(): BlockingKeyRepository {
     getByEntity: vi.fn(),
     deleteByEntity: vi.fn(),
     getCandidates: vi.fn().mockReturnValue([]),
+    findCurrentContactProperties: vi.fn().mockReturnValue(null),
   } as unknown as BlockingKeyRepository;
 }
 
@@ -247,6 +248,206 @@ describe('BlockingKeyService', () => {
         expect.objectContaining({ emailNorm: 'a@b.com' })
       );
       expect(result).toEqual(['entity-2']);
+    });
+  });
+
+  describe('recomputeForEntity (DW-282)', () => {
+    type Row = {
+      relation_type: string;
+      relation_properties: string | null;
+      entity_name: string | null;
+      entity_properties: string | null;
+    };
+
+    function setup(options: {
+      properties?: Record<string, unknown> | null;
+      missing?: boolean;
+      relations?: Row[];
+      sourcePayloads?: unknown[];
+    }) {
+      const repo = makeMockRepo();
+      (repo.findCurrentContactProperties as any).mockReturnValue(
+        options.missing
+          ? null
+          : {
+              properties:
+                options.properties === null
+                  ? null
+                  : JSON.stringify(options.properties ?? {}),
+            }
+      );
+      const contactRelationRepo = {
+        findHydrationRowsForContacts: vi.fn(() =>
+          (options.relations ?? []).map((row) => ({
+            contact_id: 'c1',
+            entity_id: 'x',
+            ...row,
+          }))
+        ),
+      };
+      const sourceRecordRepo = {
+        getByEntity: vi.fn(() =>
+          (options.sourcePayloads ?? []).map((payload) => ({ payload }))
+        ),
+      };
+      const service = new BlockingKeyService({
+        repo,
+        contactRelationRepo,
+        sourceRecordRepo: sourceRecordRepo as any,
+      });
+      const upserted = () => (repo.upsert as any).mock.calls[0]?.[1];
+      return { service, repo, contactRelationRepo, upserted };
+    }
+
+    const emailRow = (address: string, isPrimary = false): Row => ({
+      relation_type: 'has_email',
+      relation_properties: JSON.stringify({ is_primary: isPrimary }),
+      entity_name: address,
+      entity_properties: JSON.stringify({ address }),
+    });
+    const phoneRow = (number: string): Row => ({
+      relation_type: 'has_phone',
+      relation_properties: '{}',
+      entity_name: number,
+      entity_properties: JSON.stringify({ number }),
+    });
+
+    it('keys an email added through an Email entity (edit adds email)', () => {
+      const { service, upserted } = setup({
+        properties: { first_name: 'Ada', last_name: 'Lovelace' },
+        relations: [emailRow('x@y.ch')],
+      });
+
+      expect(service.recomputeForEntity('c1')).toBe(true);
+      expect(upserted().emailNorm).toBe('x@y.ch');
+      expect(upserted().nameDm).not.toBeNull();
+    });
+
+    it('keys the current phone after an edit replaced it', () => {
+      const { service, upserted } = setup({
+        properties: { first_name: 'Ada' },
+        relations: [phoneRow('+41 79 222 33 44')],
+      });
+
+      service.recomputeForEntity('c1');
+
+      expect(upserted().phoneE164).toBe('+41792223344');
+    });
+
+    it('prefers the primary-flagged Email entity', () => {
+      const { service, upserted } = setup({
+        properties: {},
+        relations: [emailRow('second@y.ch'), emailRow('main@y.ch', true)],
+      });
+
+      service.recomputeForEntity('c1');
+
+      expect(upserted().emailNorm).toBe('main@y.ch');
+    });
+
+    it('stored properties win over Email entities and source records', () => {
+      const { service, upserted } = setup({
+        properties: { email: 'props@y.ch', phone: '+41 79 111 22 33' },
+        relations: [emailRow('rel@y.ch')],
+        sourcePayloads: [{ email: 'src@y.ch' }],
+      });
+
+      service.recomputeForEntity('c1');
+
+      expect(upserted().emailNorm).toBe('props@y.ch');
+      expect(upserted().phoneE164).toBe('+41791112233');
+    });
+
+    it('falls back to the source-record methods (Apple engine contact)', () => {
+      const { service, upserted } = setup({
+        properties: { first_name: 'Ada', last_name: 'Lovelace' },
+        sourcePayloads: [
+          {
+            methods: [
+              { method_type: 'phone', value: '079 123 45 67' },
+              { method_type: 'email', value: 'apple@y.ch' },
+            ],
+          },
+        ],
+      });
+
+      service.recomputeForEntity('c1');
+
+      expect(upserted().emailNorm).toBe('apple@y.ch');
+      expect(upserted().phoneE164).toBe('+41791234567');
+    });
+
+    it('reads the creation shape of a source-record payload', () => {
+      const { service, upserted } = setup({
+        properties: {},
+        sourcePayloads: [
+          null,
+          { emails: [{ address: 'form@y.ch' }], phone: '079 123 45 67' },
+        ],
+      });
+
+      service.recomputeForEntity('c1');
+
+      expect(upserted().emailNorm).toBe('form@y.ch');
+      expect(upserted().phoneE164).toBe('+41791234567');
+    });
+
+    it('recomputes the same keys when only a title changed', () => {
+      const { service, repo } = setup({
+        properties: { first_name: 'Ada', email: 'a@y.ch', title: 'CTO' },
+      });
+
+      service.recomputeForEntity('c1');
+      service.recomputeForEntity('c1');
+
+      const calls = (repo.upsert as any).mock.calls;
+      expect(calls[0][1]).toEqual(calls[1][1]);
+      expect(calls[0][1].emailNorm).toBe('a@y.ch');
+    });
+
+    it('skips a missing or non-current contact without writing', () => {
+      const { service, repo } = setup({ missing: true });
+
+      expect(service.recomputeForEntity('gone')).toBe(false);
+      expect(repo.upsert).not.toHaveBeenCalled();
+    });
+
+    it('handles a contact with null properties', () => {
+      const { service, upserted } = setup({
+        properties: null,
+        relations: [emailRow('x@y.ch')],
+      });
+
+      service.recomputeForEntity('c1');
+
+      expect(upserted().emailNorm).toBe('x@y.ch');
+    });
+
+    it('works without the optional relation/source-record repos', () => {
+      const repo = makeMockRepo();
+      (repo.findCurrentContactProperties as any).mockReturnValue({
+        properties: JSON.stringify({ emails: [{ address: 'p@y.ch' }] }),
+      });
+      const service = new BlockingKeyService({ repo });
+
+      service.recomputeForEntity('c1');
+
+      expect(repo.upsert).toHaveBeenCalledWith(
+        'c1',
+        expect.objectContaining({ emailNorm: 'p@y.ch', phoneE164: null })
+      );
+    });
+
+    it('does not read relations when properties already carry email and phone', () => {
+      const { service, contactRelationRepo } = setup({
+        properties: { email: 'a@y.ch', phone: '079 123 45 67' },
+      });
+
+      service.recomputeForEntity('c1');
+
+      expect(
+        contactRelationRepo.findHydrationRowsForContacts
+      ).not.toHaveBeenCalled();
     });
   });
 });

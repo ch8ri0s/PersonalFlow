@@ -75,6 +75,24 @@ export class BlockingKeyRepository {
     return row ? this.toKeys(row) : null;
   }
 
+  /**
+   * DW-282: the stored `properties` JSON of a current Contact — the
+   * starting point when keys are recomputed from stored state rather than
+   * from an incoming payload. `null` when the entity is missing, soft-deleted
+   * or not a Contact (the caller then skips it); `{ properties: null }` when
+   * the contact exists with no properties.
+   */
+  findCurrentContactProperties(
+    entityId: string
+  ): { properties: string | null } | null {
+    const stmt = this.db.prepare(`
+      SELECT properties FROM entities
+      WHERE id = ? AND type = 'Contact' AND is_current = 1
+    `);
+    const row = stmt.get(entityId) as { properties: string | null } | undefined;
+    return row ?? null;
+  }
+
   deleteByEntity(entityId: string): void {
     const stmt = this.db.prepare(
       `DELETE FROM contact_blocking_keys WHERE entity_id = ?`

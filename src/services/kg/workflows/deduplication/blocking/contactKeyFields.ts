@@ -145,6 +145,24 @@ function stringField(value: unknown): string | undefined {
 }
 
 /**
+ * Parse an entity's `properties` JSON column into a plain object. Missing,
+ * malformed or non-object JSON yields `{}` so one bad row never throws.
+ */
+export function parseContactProperties(
+  raw: string | null | undefined
+): Record<string, unknown> {
+  if (!raw) return {};
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+      ? (parsed as Record<string, unknown>)
+      : {};
+  } catch {
+    return {};
+  }
+}
+
+/**
  * The flat contact fields blocking and matching need, read from an entity's
  * parsed `properties` JSON.
  */

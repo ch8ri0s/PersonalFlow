@@ -17,6 +17,7 @@ import {
   extractEmail,
   extractLinkedInUrl,
   extractPhone,
+  parseContactProperties,
   HAS_BLOCKABLE_EMAIL_SQL,
   HAS_BLOCKABLE_PHONE_SQL,
 } from '../../../../../../../src/services/kg/workflows/deduplication/blocking/contactKeyFields';
@@ -385,5 +386,20 @@ describe('JS extraction / SQL predicate parity (real SQLite)', () => {
       }),
       { numRuns: 500 }
     );
+  });
+});
+
+describe('parseContactProperties (DW-282)', () => {
+  it('parses an object and degrades everything else to {}', () => {
+    expect(parseContactProperties('{"first_name":"Ada"}')).toEqual({
+      first_name: 'Ada',
+    });
+    expect(parseContactProperties(null)).toEqual({});
+    expect(parseContactProperties(undefined)).toEqual({});
+    expect(parseContactProperties('')).toEqual({});
+    expect(parseContactProperties('{not json')).toEqual({});
+    expect(parseContactProperties('[1,2]')).toEqual({});
+    expect(parseContactProperties('"text"')).toEqual({});
+    expect(parseContactProperties('null')).toEqual({});
   });
 });

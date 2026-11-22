@@ -137,4 +137,9 @@ describe('redactPagePath', () => {
     expect(redactPagePath('/settings/privacy')).toBe('/settings/privacy');
     expect(redactPagePath('/')).toBe('/');
   });
+
+  it('adds a leading slash so legacy bare names aggregate with routes', () => {
+    expect(redactPagePath('contacts')).toBe('/contacts');
+    expect(redactPagePath('')).toBe('/');
+  });
 });

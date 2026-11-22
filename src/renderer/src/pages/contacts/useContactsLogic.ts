@@ -12,7 +12,6 @@ import { useContactTextSearch } from '../../hooks/domain/useContactTextSearch';
 import type { ContactSearchResult } from '../../hooks/domain/useContactTextSearch';
 import { useContactsCRUD } from './useContactsCRUD';
 import { logger } from '../../utils/logger';
-import { analyticsService } from '../../services/AnalyticsService';
 import { Company } from '../../types/entities';
 import { parseNameFromSearch } from '../../utils/nameParser';
 import { useUIStore } from '../../stores/uiStore';
@@ -173,11 +172,6 @@ export function useContactsLogic(): UseContactsLogicReturn {
     hasSearched,
     clearSearch,
   } = useContactTextSearch({ debounceMs: 100, limit: 50 });
-
-  // Track contacts page view on mount
-  useEffect(() => {
-    analyticsService.trackPageView('contacts');
-  }, []);
 
   // Look up company name when filter is set but name is not known
   useEffect(() => {

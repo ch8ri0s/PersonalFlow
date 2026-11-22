@@ -62,6 +62,7 @@ import { AppShell } from './AppShell';
 import { useTheme } from '../hooks/app/useTheme';
 import { useOnboarding } from '../hooks/app/useOnboarding';
 import { useClassicRouterRegistration } from './useClassicRouterRegistration';
+import { usePageViewTracking } from '../hooks/app/usePageViewTracking';
 
 // Lightweight loading component for faster initial render. Used outside the
 // shell only — inside it, the shell's slot boundary shows its own spinner.
@@ -102,6 +103,7 @@ export const AppRoutes: React.FC = () => {
   const devBypass = useDevWelcomeBypass();
   // Story 86.6: give `navigateClassic` the router, once, in both view modes.
   useClassicRouterRegistration();
+  usePageViewTracking();
 
   // Both view modes route the same way (Story 86.7): the shell-less routes
   // render outside the shell, so a stored Graph mode never blocks the OAuth

@@ -133,14 +133,17 @@ export function sanitizeAnalyticsProperties(
 
 /**
  * Replace identifier-looking segments of a route with `:id` so page views
- * describe the screen ("/contacts/:id") and not which record was opened.
+ * describe the screen ("/contacts/:id") and not which record was opened,
+ * and give every route a leading slash so call sites agree on one name.
  *
  * @param page - route or URL path as reported by the renderer
  * @returns the route with entity identifiers redacted
  */
 export function redactPagePath(page: string): string {
-  return page
+  const redacted = page
     .split('/')
     .map((segment) => (isIdentifierSegment(segment) ? ':id' : segment))
     .join('/');
+  // One spelling per screen: "contacts" and "/contacts" must aggregate together.
+  return redacted.startsWith('/') ? redacted : `/${redacted}`;
 }

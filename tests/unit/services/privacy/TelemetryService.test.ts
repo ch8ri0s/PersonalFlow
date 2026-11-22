@@ -180,7 +180,8 @@ describe('TelemetryService', () => {
       expect(result.data?.provider_configured).toBe(true);
       expect(postHogService.start).toHaveBeenCalledWith(
         'phc_test_key',
-        'https://app.posthog.com'
+        'https://eu.i.posthog.com',
+        { distinctId: expect.any(String) }
       );
     });
 
@@ -201,7 +202,8 @@ describe('TelemetryService', () => {
 
       expect(postHogService.start).toHaveBeenCalledWith(
         'phc_test_key',
-        'https://eu.posthog.com'
+        'https://eu.posthog.com',
+        { distinctId: expect.any(String) }
       );
     });
   });
@@ -294,7 +296,8 @@ describe('TelemetryService', () => {
 
       expect(postHogService.start).toHaveBeenCalledWith(
         'phc_test_key',
-        'https://app.posthog.com'
+        'https://eu.i.posthog.com',
+        { distinctId: expect.any(String) }
       );
     });
   });
@@ -661,6 +664,133 @@ describe('TelemetryService', () => {
 
       const result = await service.setTelemetryEnabled(true);
       expect(result.success).toBe(true);
+    });
+  });
+
+  // =========================================================================
+  // Anonymous install id + lifecycle events (stats must be usable)
+  // =========================================================================
+  describe('analytics install id and lifecycle events', () => {
+    const buildService = () =>
+      new TelemetryService(
+        db,
+        entityService,
+        auditLogService,
+        postHogService,
+        secureConfigService
+      );
+
+    it('mints a UUID install id on first opt-in, persists it and uses it as distinctId', async () => {
+      await buildService().setTelemetryEnabled(true);
+
+      const created = vi.mocked(entityService.createEntity).mock
+        .calls[0][1] as {
+        analytics_id: string;
+      };
+      expect(created.analytics_id).toMatch(
+        /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
+      );
+      expect(postHogService.start).toHaveBeenCalledWith(
+        'phc_test_key',
+        'https://eu.i.posthog.com',
+        { distinctId: created.analytics_id }
+      );
+    });
+
+    it('captures telemetry_opted_in once on a real opt-in', async () => {
+      entityService = createMockEntityService(DISABLED_SETTING);
+      await buildService().setTelemetryEnabled(true);
+
+      expect(postHogService.capture).toHaveBeenCalledWith('telemetry_opted_in');
+    });
+
+    it('reuses the stored install id and does not re-emit telemetry_opted_in when already enabled', async () => {
+      entityService = createMockEntityService({
+        ...ENABLED_SETTING,
+        properties: {
+          ...ENABLED_SETTING.properties,
+          analytics_id: 'install-1',
+        },
+      });
+      await buildService().setTelemetryEnabled(true);
+
+      expect(postHogService.start).toHaveBeenCalledWith(
+        'phc_test_key',
+        'https://eu.i.posthog.com',
+        { distinctId: 'install-1' }
+      );
+      expect(postHogService.capture).not.toHaveBeenCalled();
+    });
+
+    it('forgets the install id on opt-out', async () => {
+      entityService = createMockEntityService({
+        ...ENABLED_SETTING,
+        properties: {
+          ...ENABLED_SETTING.properties,
+          analytics_id: 'install-1',
+        },
+      });
+      await buildService().setTelemetryEnabled(false);
+
+      const update = vi.mocked(entityService.updateEntity).mock.calls[0][1] as {
+        properties: { analytics_id: string | null };
+      };
+      expect(update.properties.analytics_id).toBeNull();
+    });
+
+    it('captures app_launched with the stored id at boot', async () => {
+      entityService = createMockEntityService({
+        ...ENABLED_SETTING,
+        properties: {
+          ...ENABLED_SETTING.properties,
+          analytics_id: 'install-1',
+        },
+      });
+      await buildService().initialize();
+
+      expect(postHogService.start).toHaveBeenCalledWith(
+        'phc_test_key',
+        'https://eu.i.posthog.com',
+        { distinctId: 'install-1' }
+      );
+      expect(postHogService.capture).toHaveBeenCalledWith('app_launched');
+      expect(entityService.updateEntity).not.toHaveBeenCalled();
+    });
+
+    it('backfills an install id at boot for installs that opted in before ids existed', async () => {
+      entityService = createMockEntityService(ENABLED_SETTING);
+      await buildService().initialize();
+
+      const update = vi.mocked(entityService.updateEntity).mock.calls[0];
+      const props = (update[1] as { properties: Record<string, unknown> })
+        .properties;
+      expect(update[0]).toBe('setting-telemetry-1');
+      expect(props.analytics_id).toEqual(expect.any(String));
+      // Backfill must keep the original consent timestamp.
+      expect(props.opted_in_at).toBe('2026-01-01T00:00:00.000Z');
+      expect(postHogService.start).toHaveBeenCalledWith(
+        'phc_test_key',
+        'https://eu.i.posthog.com',
+        { distinctId: props.analytics_id }
+      );
+    });
+
+    it('does not capture app_launched when PostHog fails to start', async () => {
+      entityService = createMockEntityService(ENABLED_SETTING);
+      vi.mocked(postHogService.start).mockResolvedValueOnce({
+        success: false,
+        error: 'boom',
+      });
+      await buildService().initialize();
+
+      expect(postHogService.capture).not.toHaveBeenCalled();
+    });
+
+    it('discloses the install identifier in the data description', () => {
+      const appInfo = buildService()
+        .getTelemetryDataDescription()
+        .categories.find((c) => c.name === 'app_info');
+      expect(appInfo?.examples.join(' ')).toContain('installation identifier');
     });
   });
 });

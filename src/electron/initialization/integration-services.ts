@@ -17,6 +17,7 @@ import type { SettingsService } from '../../services/kg/SettingsService';
 
 import { OpikService } from '../../services/kg/integrations/OpikService';
 import { PostHogService } from '../../services/kg/integrations/PostHogService';
+import { buildAnalyticsContext } from '../analytics/analyticsContext';
 import { NavigationTrackingService } from '../../services/kg/NavigationTrackingService';
 import { TransactionManager } from '../../services/kg/TransactionManager';
 import { NetworkStatusService } from '../../services/NetworkStatusService';
@@ -117,7 +118,9 @@ export async function initializeIntegrationServices(
 
   // --- Story 34.2/35.1/36.1: Gmail, LinkedIn, Apple Contacts all via PluginRegistry ---
   const opikService = new OpikService(kgEntityService, kgSettingsService, db);
-  const postHogService = new PostHogService();
+  const postHogService = new PostHogService({
+    default_super_properties: buildAnalyticsContext(),
+  });
 
   const navigationTrackingService = new NavigationTrackingService(db);
 

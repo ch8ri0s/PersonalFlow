@@ -1132,7 +1132,7 @@ describe('useIntegrationStatus — consent state fidelity', () => {
         await result.current.refreshIntegration(serviceId);
       });
 
-      expect(mockGetConsents.mock.calls.length).toBe(readsBefore + 1);
+      expect(mockGetConsents.mock.calls).toHaveLength(readsBefore + 1);
       const { read, load } = lastReadThenLoad(STATUS_CHANNEL[serviceId]);
       expect(read).toBeLessThan(load);
       expect(result.current[key]).toMatchObject({
@@ -1151,7 +1151,7 @@ describe('useIntegrationStatus — consent state fidelity', () => {
       await result.current.refreshIntegration('calendar');
     });
 
-    expect(mockGetConsents.mock.calls.length).toBe(readsBefore);
+    expect(mockGetConsents.mock.calls).toHaveLength(readsBefore);
   });
 
   it('a failed snapshot read on a card refresh marks the card unavailable', async () => {
@@ -1189,7 +1189,7 @@ describe('useIntegrationStatus — consent state fidelity', () => {
       await flushAsync();
     });
 
-    expect(mockGetConsents.mock.calls.length).toBe(readsBefore + 1);
+    expect(mockGetConsents.mock.calls).toHaveLength(readsBefore + 1);
     const { read, load } = lastReadThenLoad('gmail:getStatus');
     expect(read).toBeLessThan(load);
     expect(result.current.gmailStatus?.consentBlocked).toBe(false);
@@ -1215,7 +1215,7 @@ describe('useIntegrationStatus — consent state fidelity', () => {
       await flushAsync();
     });
 
-    expect(mockGetConsents.mock.calls.length).toBe(readsBefore + 1);
+    expect(mockGetConsents.mock.calls).toHaveLength(readsBefore + 1);
     const { read, load } = lastReadThenLoad('outlook:getStatus');
     expect(read).toBeLessThan(load);
     expect(result.current.outlookStatus?.consentBlocked).toBe(false);
@@ -1246,7 +1246,7 @@ describe('useIntegrationStatus — consent state fidelity', () => {
     });
 
     expect(mockInvoke).toHaveBeenCalledWith('gmail:startOAuth', {});
-    expect(mockGetConsents.mock.calls.length).toBe(readsBefore + 1);
+    expect(mockGetConsents.mock.calls).toHaveLength(readsBefore + 1);
     const { read, load } = lastReadThenLoad('gmail:getStatus');
     expect(read).toBeLessThan(load);
     expect(result.current.gmailStatus?.consentBlocked).toBe(false);

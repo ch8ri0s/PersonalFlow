@@ -21,8 +21,7 @@ export interface IntegrationStatuses {
 
 /**
  * The integration cards for Settings → Integrations, in display order. Mac
- * Contacts only on macOS; Outlook only when its OAuth app is configured or an
- * account is already connected.
+ * Contacts only on macOS.
  */
 export const createIntegrationServices = (
   tSettings: (key: string) => string,
@@ -69,19 +68,15 @@ export const createIntegrationServices = (
     status: calendarStatus || { connected: false },
   });
 
-  // Outlook only when its OAuth app is configured (packaged builds do not
-  // inject MICROSOFT_CLIENT_ID today, and a card that cannot connect is worse
-  // than none) — or when an account is already connected: an unconfigured
-  // build must still let it be disconnected and its consent withdrawn.
-  if (outlookStatus?.configured === true || outlookStatus?.connected === true) {
-    services.push({
-      id: 'outlook',
-      name: tSettings('integrationServices.outlook.name'),
-      icon: BookUser,
-      description: tSettings('integrationServices.outlook.description'),
-      status: outlookStatus,
-    });
-  }
+  // Outlook is always listed: the Microsoft application (client) id is no
+  // longer fixed at build time, the approval dialog asks for it on Connect.
+  services.push({
+    id: 'outlook',
+    name: tSettings('integrationServices.outlook.name'),
+    icon: BookUser,
+    description: tSettings('integrationServices.outlook.description'),
+    status: outlookStatus || { connected: false },
+  });
 
   return services;
 };

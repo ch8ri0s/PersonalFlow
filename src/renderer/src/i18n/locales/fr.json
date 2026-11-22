@@ -1536,6 +1536,7 @@
         "title": "Application Microsoft",
         "description": "La synchronisation Outlook se connecte via une inscription d'application Microsoft Entra que vous contrôlez. Saisissez son ID d'application (client).",
         "clientIdLabel": "ID d'application (client)",
+        "clientIdPlaceholder": "00000000-0000-0000-0000-000000000000",
         "clientIdInvalid": "Saisissez un ID d'application valide, par exemple 00000000-0000-0000-0000-000000000000.",
         "tenantLabel": "Locataire (facultatif)",
         "tenantHelp": "Un ID de locataire ou un domaine. Laissez vide pour autoriser tout compte Microsoft.",

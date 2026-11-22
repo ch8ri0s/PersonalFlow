@@ -54,7 +54,9 @@ export const OutlookAppRegistrationFields: FC<
           disabled={disabled}
           autoComplete="off"
           spellCheck={false}
-          placeholder="00000000-0000-0000-0000-000000000000"
+          placeholder={tSettings(
+            'consentDialog.outlookSetup.clientIdPlaceholder'
+          )}
           aria-invalid={showInvalid}
           aria-describedby={showInvalid ? clientIdErrorId : undefined}
           onChange={(event) =>

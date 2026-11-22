@@ -500,6 +500,8 @@ i18n.use(initReactI18next).init({
         },
         settings: {
           title: 'Settings',
+          // Shipped strings, not a hand copy — a copy drifts (Story 69.9).
+          consentDialog: enLocale.settings.consentDialog,
           general: 'General',
           privacy: 'Privacy',
           integrations: {

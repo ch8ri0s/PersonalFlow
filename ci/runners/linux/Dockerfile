@@ -57,7 +57,8 @@ RUN set -eux; \
   cd "${work}"; \
   curl --proto '=https' --tlsv1.2 -fsSLO "https://nodejs.org/dist/v${BUILD_NODE_VERSION}/${node_tar}"; \
   curl --proto '=https' --tlsv1.2 -fsSLO "https://nodejs.org/dist/v${BUILD_NODE_VERSION}/SHASUMS256.txt"; \
-  grep " ${node_tar}\$" SHASUMS256.txt | sha256sum -c -; \
+  grep " ${node_tar}\$" SHASUMS256.txt > node.sha256; \
+  sha256sum -c node.sha256; \
   tar -xJf "${node_tar}"; \
   export PATH="${work}/node-v${BUILD_NODE_VERSION}-linux-${node_arch}/bin:${PATH}"; \
   npm install --no-save --ignore-scripts --no-audit --no-fund "playwright-core@${PLAYWRIGHT_VERSION}"; \

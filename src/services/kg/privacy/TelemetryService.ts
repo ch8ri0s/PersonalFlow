@@ -123,7 +123,7 @@ interface TelemetrySettingWrite {
   enabled: boolean;
   now: string;
   /** Anonymous install id while opted in; null once opted out. */
-  analyticsId: string | null;
+  analytics_id: string | null;
 }
 
 export class TelemetryService extends BaseService {
@@ -148,11 +148,11 @@ export class TelemetryService extends BaseService {
       if (result.success && result.data === true) {
         const credentials = await this.getPostHogCredentials();
         if (credentials) {
-          const analyticsId = await this.ensureAnalyticsId();
+          const analytics_id = await this.ensureAnalyticsId();
           const started = await this.postHogService.start(
             credentials.api_key,
             credentials.host,
-            this.buildStartOptions(analyticsId)
+            this.buildStartOptions(analytics_id)
           );
           if (started?.success) {
             this.postHogService.capture(APP_LAUNCHED_EVENT);
@@ -202,19 +202,19 @@ export class TelemetryService extends BaseService {
         const now = new Date().toISOString();
         const existing = await this.findTelemetrySetting();
         const wasEnabled = existing?.properties?.value === true;
-        const analyticsId = resolveAnalyticsId(enabled, existing);
+        const analytics_id = resolveAnalyticsId(enabled, existing);
 
         if (existing) {
           await this.updateExistingSetting(existing, {
             enabled,
             now,
-            analyticsId,
+            analytics_id,
           });
         } else {
-          await this.createNewSetting({ enabled, now, analyticsId });
+          await this.createNewSetting({ enabled, now, analytics_id });
         }
 
-        await this.applyConsentToProvider({ analyticsId, wasEnabled });
+        await this.applyConsentToProvider({ analytics_id, wasEnabled });
 
         await this.logConsentChange(enabled);
 
@@ -281,20 +281,20 @@ export class TelemetryService extends BaseService {
 
   /**
    * Start or stop PostHog to match the consent decision just persisted.
-   * A null `analyticsId` means consent was withdrawn. Never fails the caller.
+   * A null `analytics_id` means consent was withdrawn. Never fails the caller.
    */
   private async applyConsentToProvider({
-    analyticsId,
+    analytics_id,
     wasEnabled,
   }: {
-    analyticsId: string | null;
+    analytics_id: string | null;
     wasEnabled: boolean;
   }): Promise<void> {
     if (!this.postHogService) {
       return;
     }
     try {
-      if (!analyticsId) {
+      if (!analytics_id) {
         if (this.postHogService.isClientLoaded()) {
           this.postHogService.stop();
         }
@@ -307,7 +307,7 @@ export class TelemetryService extends BaseService {
       const started = await this.postHogService.start(
         credentials.api_key,
         credentials.host,
-        this.buildStartOptions(analyticsId)
+        this.buildStartOptions(analytics_id)
       );
       if (started?.success && !wasEnabled) {
         this.postHogService.capture(TELEMETRY_OPTED_IN_EVENT);
@@ -320,8 +320,8 @@ export class TelemetryService extends BaseService {
     }
   }
 
-  private buildStartOptions(analyticsId: string): { distinctId: string } {
-    return { distinctId: analyticsId };
+  private buildStartOptions(analytics_id: string): { distinctId: string } {
+    return { distinctId: analytics_id };
   }
 
   /**
@@ -334,10 +334,10 @@ export class TelemetryService extends BaseService {
     if (typeof current === 'string' && current.length > 0) {
       return current;
     }
-    const analyticsId = randomUUID();
+    const analytics_id = randomUUID();
     if (existing) {
       const updateResult = await this.entityService.updateEntity(existing.id, {
-        properties: { ...existing.properties, analytics_id: analyticsId },
+        properties: { ...existing.properties, analytics_id: analytics_id },
       });
       if (!updateResult.success) {
         logger.warn('Failed to persist analytics install id', {
@@ -345,7 +345,7 @@ export class TelemetryService extends BaseService {
         });
       }
     }
-    return analyticsId;
+    return analytics_id;
   }
 
   /**
@@ -395,14 +395,14 @@ export class TelemetryService extends BaseService {
    */
   private async updateExistingSetting(
     existing: Entity,
-    { enabled, now, analyticsId }: TelemetrySettingWrite
+    { enabled, now, analytics_id }: TelemetrySettingWrite
   ): Promise<void> {
     const updateResult = await this.entityService.updateEntity(existing.id, {
       properties: {
         key: TELEMETRY_SETTING_KEY,
         value: enabled,
         category: 'privacy',
-        analytics_id: analyticsId,
+        analytics_id: analytics_id,
         opted_in_at: enabled ? now : existing.properties?.opted_in_at || null,
         opted_out_at: !enabled
           ? now
@@ -423,13 +423,13 @@ export class TelemetryService extends BaseService {
   private async createNewSetting({
     enabled,
     now,
-    analyticsId,
+    analytics_id,
   }: TelemetrySettingWrite): Promise<void> {
     const createResult = await this.entityService.createEntity('Setting', {
       key: TELEMETRY_SETTING_KEY,
       value: enabled,
       category: 'privacy',
-      analytics_id: analyticsId,
+      analytics_id: analytics_id,
       description: 'Anonymous usage telemetry opt-in preference',
       opted_in_at: enabled ? now : null,
       opted_out_at: !enabled ? now : null,

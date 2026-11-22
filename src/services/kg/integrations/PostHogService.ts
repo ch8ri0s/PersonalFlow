@@ -29,7 +29,7 @@ export interface PostHogStartOptions {
    */
   distinctId?: string;
   /** Properties attached to every captured event (app version, OS, ...). */
-  superProperties?: Record<string, unknown>;
+  super_properties?: Record<string, unknown>;
 }
 
 export interface PostHogServiceOptions {
@@ -37,17 +37,17 @@ export interface PostHogServiceOptions {
    * Process-wide properties (app version, OS, environment) attached to every
    * event. Built in the Electron layer — services import no Electron (AD-28).
    */
-  defaultSuperProperties?: Record<string, unknown>;
+  default_super_properties?: Record<string, unknown>;
 }
 
 export class PostHogService {
   private client: PostHog | null = null;
   private distinctId: string = ANONYMOUS_DISTINCT_ID;
-  private superProperties: Record<string, unknown> = {};
-  private readonly defaultSuperProperties: Record<string, unknown>;
+  private super_properties: Record<string, unknown> = {};
+  private readonly default_super_properties: Record<string, unknown>;
 
   constructor(options: PostHogServiceOptions = {}) {
-    this.defaultSuperProperties = { ...options.defaultSuperProperties };
+    this.default_super_properties = { ...options.default_super_properties };
   }
 
   /**
@@ -72,9 +72,9 @@ export class PostHogService {
         disableGeoip: true,
       });
       this.distinctId = options.distinctId || ANONYMOUS_DISTINCT_ID;
-      this.superProperties = {
-        ...this.defaultSuperProperties,
-        ...options.superProperties,
+      this.super_properties = {
+        ...this.default_super_properties,
+        ...options.super_properties,
       };
       logger.info('PostHogService started');
       return { success: true, data: true };
@@ -152,7 +152,7 @@ export class PostHogService {
       this.client.capture({
         distinctId: this.distinctId,
         event,
-        properties: { ...this.superProperties, ...properties },
+        properties: { ...this.super_properties, ...properties },
       });
     } catch (error) {
       logger.error('PostHogService capture error', error as Error);
@@ -177,6 +177,6 @@ export class PostHogService {
 
   private resetIdentity(): void {
     this.distinctId = ANONYMOUS_DISTINCT_ID;
-    this.superProperties = {};
+    this.super_properties = {};
   }
 }

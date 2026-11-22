@@ -61,7 +61,7 @@ export interface PostHogAnalyticsService {
     host: string,
     options?: {
       distinctId?: string;
-      superProperties?: Record<string, unknown>;
+      super_properties?: Record<string, unknown>;
     }
   ): Promise<ServiceResult<boolean>>;
   stop(): void;

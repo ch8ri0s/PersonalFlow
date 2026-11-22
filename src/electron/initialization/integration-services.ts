@@ -119,7 +119,7 @@ export async function initializeIntegrationServices(
   // --- Story 34.2/35.1/36.1: Gmail, LinkedIn, Apple Contacts all via PluginRegistry ---
   const opikService = new OpikService(kgEntityService, kgSettingsService, db);
   const postHogService = new PostHogService({
-    defaultSuperProperties: buildAnalyticsContext(),
+    default_super_properties: buildAnalyticsContext(),
   });
 
   const navigationTrackingService = new NavigationTrackingService(db);

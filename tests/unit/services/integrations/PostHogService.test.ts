@@ -250,10 +250,10 @@ describe('PostHogService', () => {
 
     it('merges constructor defaults, start() super properties, then event properties', async () => {
       service = new PostHogService({
-        defaultSuperProperties: { $app_version: '2.0.4', $os: 'Mac OS X' },
+        default_super_properties: { $app_version: '2.0.4', $os: 'Mac OS X' },
       });
       await service.start('key', 'https://host.com', {
-        superProperties: { $os: 'Linux' },
+        super_properties: { $os: 'Linux' },
       });
       service.capture('evt', { $app_version: 'override', count: 3 });
 
@@ -268,7 +268,7 @@ describe('PostHogService', () => {
       mockPostHogInstance.shutdown.mockResolvedValue(undefined);
       await service.start('key', 'https://host.com', {
         distinctId: 'install-1',
-        superProperties: { a: 1 },
+        super_properties: { a: 1 },
       });
       service.stop();
       await service.start('key', 'https://host.com');

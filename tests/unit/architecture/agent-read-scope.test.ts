@@ -87,7 +87,7 @@ describe('agent read scope architecture (Story 72.5)', () => {
   ];
 
   it('scans every tool handler (guard against a vacuous pass)', () => {
-    expect(TOOL_FILES.length).toBe(18);
+    expect(TOOL_FILES).toHaveLength(18);
   });
 
   it('no tool handler calls a raw read', () => {

@@ -139,9 +139,17 @@ export function agentScopedEntityIdSql(
  * endpoints in scope.
  */
 export function agentScopedRelationSql(alias: string): string {
+  const fromInScope = agentScopedEntityIdSql(
+    alias + '.from_entity_id',
+    alias + '_fe'
+  );
+  const toInScope = agentScopedEntityIdSql(
+    alias + '.to_entity_id',
+    alias + '_te'
+  );
   return `(${alias}.is_current = 1 AND ${alias}.deleted_at IS NULL
-    AND ${agentScopedEntityIdSql(`${alias}.from_entity_id`, `${alias}_fe`)}
-    AND ${agentScopedEntityIdSql(`${alias}.to_entity_id`, `${alias}_te`)})`;
+    AND ${fromInScope}
+    AND ${toInScope})`;
 }
 
 /**

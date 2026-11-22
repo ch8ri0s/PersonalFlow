@@ -44,8 +44,10 @@ import type {
   GapSignal,
 } from '../IntelligenceService.types';
 import type { CrmSummaryCounts } from '../intelligence/CrmSummaryService';
-import type { DuplicateSuggestion } from '../../../types/duplicate';
-import type { DuplicateScanOptions } from '../../../types/duplicate';
+import type {
+  DuplicateScanOptions,
+  DuplicateSuggestion,
+} from '../../../types/duplicate';
 import {
   AGENT_COMPANY_PROPERTY_KEYS,
   type AgentReadScope,
@@ -410,7 +412,7 @@ export class AgentReadService {
     if (hidden.size === 0) return entities;
     return entities.map((entity) => {
       if (!hidden.has(entity.id)) return entity;
-      const properties = { ...(entity.properties ?? {}) };
+      const properties = { ...entity.properties };
       for (const key of AGENT_COMPANY_PROPERTY_KEYS) {
         delete properties[key];
       }

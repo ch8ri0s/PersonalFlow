@@ -23,6 +23,7 @@ import {
 import { AgentReadService } from '../../../../../src/services/kg/agentSurface/AgentReadService';
 import { CrmSummaryService } from '../../../../../src/services/kg/intelligence/CrmSummaryService';
 import { CrmSummaryRepository } from '../../../../../src/repositories/CrmSummaryRepository';
+import { AgentScopeRepository } from '../../../../../src/repositories/AgentScopeRepository';
 import { InsightsService } from '../../../../../src/services/kg/intelligence/InsightsService';
 import type { AgentReadScope } from '../../../../../src/types/kg/agentReadScope';
 import type { DuplicateSuggestion } from '../../../../../src/types/duplicate';
@@ -71,6 +72,7 @@ describe('AgentReadService (Story 72.5)', () => {
     }
     return new AgentReadService({
       db: wrapper,
+      scopeRepository: new AgentScopeRepository(wrapper),
       entityService,
       relationshipService,
       searchService,

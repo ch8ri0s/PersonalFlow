@@ -53,13 +53,15 @@ import {
   type AgentReadScope,
 } from '../../../types/kg/agentReadScope';
 import { EntityQueryRepository } from '../../../repositories/entity/EntityQueryRepository';
-import { AgentScopeRepository } from '../../../repositories/AgentScopeRepository';
+import type { AgentScopeRepository } from '../../../repositories/AgentScopeRepository';
 import { KgContactEmailResolver } from '../workflows/email-metadata/KgEmailMetadataAdapters';
 import { buildAgentReadScope, isHiddenCompanyName } from './companyKey';
 
 /** The services an `AgentReadService` delegates to, narrowed to their reads. */
 export interface AgentReadServiceDeps {
   db: IDatabaseAccess;
+  /** From `RepositoryManager.getAgentScopeRepository()`. */
+  scopeRepository: AgentScopeRepository;
   entityService: Pick<EntityService, 'queryEntities'>;
   relationshipService: Pick<
     RelationshipService,
@@ -114,7 +116,7 @@ export class AgentReadService {
 
   constructor(private readonly deps: AgentReadServiceDeps) {
     this.entityQueryRepo = new EntityQueryRepository(deps.db);
-    this.scopeRepo = new AgentScopeRepository(deps.db);
+    this.scopeRepo = deps.scopeRepository;
   }
 
   /**

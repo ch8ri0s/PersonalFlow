@@ -143,6 +143,8 @@ async function toServiceContainer(mcp: McpServices): Promise<ServiceContainer> {
   // a database the app has not migrated yet refuses every tool.
   const agentReadService = new AgentReadService({
     db: mcp.infrastructure.db,
+    scopeRepository:
+      mcp.infrastructure.repositoryManager.getAgentScopeRepository(),
     entityService: mcp.kgCore.entityService,
     relationshipService: mcp.kgCore.relationshipService,
     searchService: mcp.kgCore.searchService,

@@ -68,6 +68,7 @@ export async function buildAgentSurfaceServices(
   // raw read services stay inside it and never reach a tool.
   const agentReadService = new AgentReadService({
     db,
+    scopeRepository: repositoryManager.getAgentScopeRepository(),
     entityService,
     relationshipService,
     searchService,

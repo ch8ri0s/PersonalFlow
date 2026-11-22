@@ -48,6 +48,7 @@ function fakeElectronServices() {
       repositoryManager: {
         name: 'repositoryManager',
         getCrmSummaryRepository: vi.fn(() => crmRepo),
+        getAgentScopeRepository: vi.fn(() => ({})),
       },
     },
     kgCore: {

@@ -1,6 +1,6 @@
 # Services — Backend Conventions
 
-Backend layer: `snake_case` for all properties, parameters, and object keys (the preload layer transforms to camelCase for the renderer). Full naming guide: `/docs/04-specification/patterns/naming-conventions.md`.
+Backend layer: `snake_case` for all properties, parameters, and object keys (the typed IPC clients in `src/renderer/src/ipc/` and residual preload helpers convert to camelCase for the renderer — never convert inside a service, AD-5). Full naming guide: `/docs/04-specification/patterns/naming-conventions.md`.
 
 ## Service architecture (what actually exists)
 
@@ -40,10 +40,9 @@ Throw from services; handlers convert to `ServiceResult` errors.
 
 ## Testing services
 
-Unit tests colocate under `__tests__/` (mocked deps, vitest `node` project). Integration tests live in `tests/integration/` (REAL SQLite, `node-db` project) and **do not run on PR CI** — see `tests/CLAUDE.md`. Test data uses `snake_case`.
+Unit tests colocate under `__tests__/` (mocked deps, vitest `node` project). Integration tests live in `tests/integration/` (REAL SQLite, `node-db` project); PR CI runs only a related subset (blocking) and nightly runs the full suite — see `tests/CLAUDE.md`. Test data uses `snake_case`.
 
 ## Troubleshooting
 
-- **SQLITE_CORRUPT** (dev): `rm ~/Library/Application\ Support/PersonalFlow/database-dev.db && npm run migration:up`
-- **SQLITE_LOCKED**: use the singleton — `DatabaseManager.getInstance()`
+- **SQLITE_CORRUPT / SQLITE_LOCKED**: see `src/database/CLAUDE.md` (dev DB reset, `DatabaseManager.getInstance()`)
 - **Ollama connection failed**: falls back to Transformers.js automatically

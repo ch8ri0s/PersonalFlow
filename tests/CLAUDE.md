@@ -35,7 +35,7 @@ Routing rule: integration `.ts` files → `node-db`; `.tsx` → `happy-dom`. Put
 npm run test:dev            # fast local (`vitest run`, no coverage)
 npx vitest run <path>       # single file
 npm test -- -t "name"       # single test by name
-npm run test:integration    # the suite PR CI skips
+npm run test:integration    # full suite (PR CI runs only the related subset)
 npm run test:e2e            # Playwright (tests/e2e/, tests/e2e-extension/)
 ```
 

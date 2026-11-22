@@ -11,7 +11,7 @@ Local traps for `src/services/kg/**`. General backend conventions: `../CLAUDE.md
 - `merge/GoldenRecordBuilder.test.ts` (+ property tests)
 - `thresholdSingleSource.test.ts`
 
-**Not covered by the unit PR job alone** — full SQLite pipeline tests under `tests/integration/**` (and fixtures in `tests/fixtures/dedup/`) are excluded from `test:ci:unit`. PRs run a related subset via **Integration (related)** (blocking — QA-01). Nightly runs the full suite. Related graph coverage can still miss a path, so run locally when touching this dir:
+**Not covered by the unit PR job alone** — full SQLite pipeline tests under `tests/integration/**` (fixtures in `tests/fixtures/dedup/`); the CI split is described in `tests/CLAUDE.md`. Related coverage can miss a path, so run locally when touching this dir:
 
 ```bash
 npm run test:integration   # run locally before opening a PR that touches this dir
@@ -21,7 +21,7 @@ There are no colocated `*.test.ts` files next to the production sources under `w
 
 ## Canonical files (these win over any other value in the tree)
 
-- **Dedup thresholds** → `workflows/deduplication/config/DeduplicationConfig.ts` (auto-merge `0.93` / review `0.65` / no-match `0.65`). Any other threshold anywhere is a legacy default.
+- **Dedup thresholds** → `workflows/deduplication/config/DeduplicationConfig.ts` is the public entry; the values live in `config/defaults.ts` (`DEFAULT_DEDUP_CONFIG`: auto-merge `0.93` / review `0.65` / no-match `0.65` — no-match equal to review is intentional, see `config/types.ts`). Any other threshold anywhere is a legacy default.
 - **Merge semantics** → `workflows/merge/MergeOperationsService.ts` decides the stored VALUES. `workflows/deduplication/merge/GoldenRecordBuilder.ts` is a pure computation (no DB access) whose output `mergeProvenanceHelpers.ts` persists as provenance rows — provenance can describe a different value than what was stored; MergeOperationsService wins for stored values.
 - **IPC contracts** for dedup/merge → `src/contracts/dedup/` and `specs/NNN-*/contracts/*.contract.ts`.
 - **Phonetic encoding** → `workflows/deduplication/scoring/phoneticMatching.ts` uses `natural.DoubleMetaphone`, matching `BlockingKeyService.ts` and `FellegiSunterMatcher.ts`. Commit `08bad3b81` swapped it in for a hand-rolled Simplified Double Metaphone — same similarity bands (1.0 exact primary / 0.8 cross primary-alternate / 0.7 alternate-alternate), different codes. Known shift, not a bug: some prior matches now score lower (`meier`/`meyer`, `maier`/`mayer` 1.0→0.8, e.g. a same-first-name Meier/Meyer pair drops from auto-merge territory), others now score higher (`chris`/`kris`, `yves`/`ives`, etc. 0→1.0 — "Yves/Ives Schaer" jumps enough to auto-merge on names alone). Pinned by the phonetic corpus test covering `scoring/phoneticMatching.ts` — if these numbers move again, check that test first.

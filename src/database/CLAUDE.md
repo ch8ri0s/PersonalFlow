@@ -4,8 +4,8 @@
 
 ## Migration conventions
 
-- **File naming**: `YYYYMMDD000000-name.ts` — timestamp zero-padded to midnight, matching every existing file. ⚠️ The scaffold script (`new-migration.sh` in the personalflow-backend skill) emits real-second timestamps — rename its output to the `000000` convention before committing.
-- **Self-contained**: migrations must not import app code (they run standalone under `ELECTRON_RUN_AS_NODE=1` + `TS_NODE_TRANSPILE_ONLY=1` — type errors are NOT caught there; `npm run typecheck` still must pass).
+- **File naming**: `YYYYMMDDHHMMSS-name.ts` — only the 14-digit timestamp shape (`^\d{14}-`) matters. Many files end in `000000`, but ~a third use real times and two share one timestamp; do not rename or enforce a `000000` suffix.
+- **Self-contained**: migrations may only `import type` from app code (plus Node built-ins / npm packages). The app runner (`migrationConfig.ts` `loadMigration`) loads them via native `import('file://…ts')`, whose resolver cannot follow an extensionless relative value-import → `ERR_MODULE_NOT_FOUND` aborts startup. The `migration:*` CLI runs under ts-node (`TS_NODE_TRANSPILE_ONLY=1`), which hides that failure and skips type errors — `npm run typecheck` still must pass.
 - **Fix shipped migrations forward** — never edit a migration that has run on any real DB; write a new one.
 - Sync `up`/`down` functions over a better-sqlite3 `Database`:
 

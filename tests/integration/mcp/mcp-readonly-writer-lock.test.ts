@@ -28,7 +28,8 @@ import { CoreServiceRegistry } from '../../../src/core/composition/CoreServiceRe
 import { MainDatabaseService } from '../../../src/main/db/MainDatabaseService';
 import { headlessInit } from '../../../src/mcp/headlessInit';
 import { installAuditLogging } from '../../../src/mcp/audit';
-import { loadToolGate, setMcpWriterLockDbPath } from '../../../src/mcp/consent';
+import { setMcpWriterLockDbPath } from '../../../src/mcp/consent';
+import { headlessGate, seedLegacyGrant } from './legacyHostGrant';
 import { registerCatalog } from '../../../src/mcp/catalog/registerCatalog';
 import {
   readWriterLock,
@@ -92,6 +93,7 @@ describe('MCP database access under the AD-2 writer lock', () => {
       data: { first_name: 'Ada', last_name: 'Lovelace' },
     } as any);
     expect(created.success).toBe(true);
+    await seedLegacyGrant(shared);
     await seed.shutdown();
   });
 
@@ -130,12 +132,7 @@ describe('MCP database access under the AD-2 writer lock', () => {
       setMcpWriterLockDbPath(services.db.getDbPath());
       const server = new McpServer({ name: 'personalflow', version: 'test' });
       installAuditLogging(server, services.auditLogService);
-      registerCatalog(
-        server,
-        services,
-        await loadToolGate(services.settingsService),
-        'full'
-      );
+      registerCatalog(server, services, headlessGate(services), 'full');
 
       const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
       client = new Client({ name: 'test-agent', version: 'test' });

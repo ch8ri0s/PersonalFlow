@@ -23,7 +23,8 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 
 import { headlessInit } from '../../../src/mcp/headlessInit';
-import { loadToolGate, setMcpWriterLockDbPath } from '../../../src/mcp/consent';
+import { setMcpWriterLockDbPath } from '../../../src/mcp/consent';
+import { headlessGate, seedLegacyGrant } from './legacyHostGrant';
 import { registerCatalog } from '../../../src/mcp/catalog/registerCatalog';
 import type { ServiceContainer } from '../../../src/mcp/types';
 
@@ -170,8 +171,9 @@ describe('MCP contact write tools', () => {
     expect(seeded.success).toBe(true);
     existingId = seeded.data!.contact!.id;
 
+    await seedLegacyGrant(services);
     const server = new McpServer({ name: 'personalflow', version: 'test' });
-    const gate = await loadToolGate(services.settingsService);
+    const gate = headlessGate(services);
     registerCatalog(server, services, gate, 'full');
     const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
     client = new Client({ name: 'test-agent', version: 'test' });

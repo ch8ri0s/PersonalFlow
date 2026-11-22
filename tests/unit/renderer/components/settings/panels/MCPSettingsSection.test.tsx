@@ -404,71 +404,39 @@ describe('MCPSettingsSection (Story 69.9)', () => {
     }
   });
 
-  describe('What assistants may do (interim toggles, D3)', () => {
-    it('shows the stored mcp_allow_* state', async () => {
-      mockIpc({ allow: { mcp_allow_delete: true, mcp_allow_write: false } });
+  describe('What assistants may do (Story 71.3: the legacy-unnamed grant)', () => {
+    it('reads the legacy grant through kg:privacy, never an mcp_allow_* setting', async () => {
       await renderPanel();
-
       await waitFor(() =>
-        expect(screen.getByTestId('mcp-allow-delete-toggle')).toHaveAttribute(
-          'aria-checked',
-          'true'
+        expect(mockInvoke).toHaveBeenCalledWith(
+          'kg:privacy:getAgentHostGrant',
+          {
+            host_id: 'legacy-unnamed',
+          }
         )
       );
-      expect(screen.getByTestId('mcp-allow-write-toggle')).toHaveAttribute(
-        'aria-checked',
-        'false'
+      const settingKeys = mockInvoke.mock.calls
+        .filter(([channel]) => channel === 'kg:settings:get')
+        .map(([, params]) => (params as { key?: string })?.key);
+      expect(settingKeys.some((key) => key?.startsWith('mcp_allow'))).toBe(
+        false
       );
-      expect(screen.getByTestId('mcp-allow-read-toggle')).toHaveAttribute(
-        'aria-checked',
-        'true'
-      );
-    });
-
-    it('writes the key and explains when it takes effect', async () => {
-      mockIpc({ update: { success: true, data: {} } });
-      await renderPanel();
-
-      await act(async () => {
-        fireEvent.click(screen.getByTestId('mcp-allow-write-toggle'));
-      });
-      expect(mockInvoke).toHaveBeenCalledWith('kg:settings:update', {
-        key: 'mcp_allow_write',
-        value: false,
-      });
-      expect(screen.getByTestId('mcp-permission-note')).toHaveTextContent(
-        enMcp.permissions.disabledNote
-      );
-
-      await act(async () => {
-        fireEvent.click(screen.getByTestId('mcp-allow-read-toggle'));
-      });
-      expect(screen.getByTestId('mcp-permission-note')).toHaveTextContent(
-        enMcp.permissions.readDisabledNote
-      );
-
-      await act(async () => {
-        fireEvent.click(screen.getByTestId('mcp-allow-delete-toggle'));
-      });
-      expect(screen.getByTestId('mcp-permission-note')).toHaveTextContent(
-        enMcp.permissions.enabledNote
+      // No legacy grant in this mock and agent access on: the switches are
+      // disabled, and the note says to turn agent access off and on again.
+      expect(screen.getByTestId('mcp-allow-read-toggle')).toBeDisabled();
+      expect(screen.getByTestId('mcp-permission-no-host')).toHaveTextContent(
+        enMcp.permissions.noHostEnabledNote
       );
     });
 
-    it('leaves the switch unchanged and says so when the write fails', async () => {
-      mockIpc({ update: { success: false, error: 'nope' } });
-      await renderPanel();
-
-      await act(async () => {
-        fireEvent.click(screen.getByTestId('mcp-allow-delete-toggle'));
-      });
-      expect(screen.getByTestId('mcp-allow-delete-toggle')).toHaveAttribute(
-        'aria-checked',
-        'false'
-      );
-      expect(screen.getByTestId('mcp-permission-note')).toHaveTextContent(
-        enMcp.permissions.updateFailed
-      );
+    it('promises call-time effect, not a reconnect, in en and fr', () => {
+      for (const locale of [en, fr]) {
+        const permissions = locale.settings.integrations.mcp.permissions;
+        expect(permissions.enabledNote).not.toMatch(/reconn/i);
+        expect(permissions.readDisabledNote).not.toMatch(/reconn/i);
+        expect(permissions.noHostNote.length).toBeGreaterThan(0);
+        expect(permissions.noHostEnabledNote.length).toBeGreaterThan(0);
+      }
     });
   });
 

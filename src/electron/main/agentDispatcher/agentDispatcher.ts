@@ -14,8 +14,10 @@
  *   argument.
  * - audit ready: a call the auditor cannot record (no sink, no HMAC key) is
  *   refused before its tool runs (fail closed, Story 71.2).
- * - rate limit, gate, filter: injected seams with interim defaults
- *   (`dispatcherSeams.ts`); audit: the injected AD-25 auditor
+ * - rate limit, filter: injected seams with interim defaults
+ *   (`dispatcherSeams.ts`); gate: the injected per-host gate
+ *   (`hostGrantGate.ts`, Story 71.3: `mcp_enabled` → host grant → tool mode
+ *   → profile; a gate throw fails closed); audit: the injected AD-25 auditor
  *   (`agentCallAuditor.ts`).
  * - tool: the 69.3 `AGENT_TOOL_HANDLERS` factory, bound lazily, one instance
  *   per tool. A throw becomes a generic `isError` result with no error text,
@@ -42,10 +44,8 @@ import type {
   AgentLedgerCallContext,
   AgentLedgerCallHandler,
 } from '../agentLedger/ledgerCallHandler';
-import type { SettingsService } from '../../../services/kg/SettingsService';
 import {
   allowAllRateLimiter,
-  createInterimCallGate,
   passThroughResponseFilter,
   type AgentCallAuditor,
   type AgentCallGate,
@@ -68,19 +68,17 @@ export type AgentHandlerFactory = (
 export interface CreateAgentDispatcherOptions {
   services: AgentHandlerServices;
   limiter?: AgentRateLimiter;
-  /** Defaults to the interim gate over `getSettingsService`. */
-  gate?: AgentCallGate;
+  /**
+   * The per-host gate (`createHostGrantGate`, Story 71.3). Required: there
+   * is no interim default.
+   */
+  gate: AgentCallGate;
   filter?: AgentResponseFilter;
   /**
    * The AD-25 auditor (`createAgentCallAuditor`). Required: there is no
    * interim default, and a call it is not ready to record never runs.
    */
   auditor: AgentCallAuditor;
-  /**
-   * Where the interim gate reads `mcp_enabled` and consent. Omitted, the
-   * default gate refuses every call `MCP_DISABLED` (fail closed).
-   */
-  getSettingsService?: () => SettingsService | null;
   /** Defaults to the entry's `AGENT_TOOL_HANDLERS` factory. */
   createHandler?: AgentHandlerFactory;
 }
@@ -175,11 +173,7 @@ export function createAgentDispatcher(
 ): AgentLedgerCallHandler {
   const limiter = options.limiter ?? allowAllRateLimiter;
   const filter = options.filter ?? passThroughResponseFilter;
-  const { services } = options;
-  const gate =
-    options.gate ??
-    createInterimCallGate(options.getSettingsService ?? (() => null));
-  const { auditor } = options;
+  const { services, gate, auditor } = options;
   const createHandler = options.createHandler ?? defaultAgentHandlerFactory;
   const bound = new Map<string, BoundAgentToolHandler>();
 

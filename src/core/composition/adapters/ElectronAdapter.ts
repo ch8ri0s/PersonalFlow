@@ -41,6 +41,8 @@ import { AISuggestionRepository } from '../../../repositories/AISuggestionReposi
 import { SecureConfigService } from '../../../services/kg/SecureConfigService';
 import { ConsentService } from '../../../services/kg/privacy/ConsentService';
 import { AuditLogService } from '../../../services/kg/privacy/AuditLogService';
+import { AgentHostGrantService } from '../../../services/kg/privacy/AgentHostGrantService';
+import { AGENT_CATALOG } from '../../../mcp/catalog/entries';
 import type { EntityServiceFacade } from '../../../services/kg/EntityServiceFacade';
 
 import type {
@@ -83,10 +85,21 @@ export class ElectronAdapter {
       auditLogService
     );
     await consentService.initialize();
+    // Story 71.3: one per-host grant writer, beside the one ConsentService.
+    const agentHostGrantService = new AgentHostGrantService({
+      repository: repositoryManager.getAgentHostGrantRepository(),
+      consentService,
+      auditLogService,
+      tools: AGENT_CATALOG.map((entry) => ({
+        name: entry.name,
+        class: entry.class,
+      })),
+    });
     const privacy: PrivacyHostServices = {
       consentService,
       auditLogService,
       secureConfigService,
+      agentHostGrantService,
     };
 
     // Phase 5: Intelligence (AI)

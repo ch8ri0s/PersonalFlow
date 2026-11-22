@@ -70,6 +70,7 @@ const mockSuggestionRepository = { __mock: 'suggestionRepository' } as any;
 const mockConsentService = { __mock: 'consentService' } as any;
 const mockAuditLogService = { __mock: 'auditLogService' } as any;
 const mockSecureConfigService = { __mock: 'secureConfigService' } as any;
+const mockAgentHostGrantService = { __mock: 'agentHostGrantService' } as any;
 
 const mockElectronServices: ElectronServices = {
   infrastructure: {
@@ -130,6 +131,7 @@ const mockElectronServices: ElectronServices = {
     consentService: mockConsentService,
     auditLogService: mockAuditLogService,
     secureConfigService: mockSecureConfigService,
+    agentHostGrantService: mockAgentHostGrantService,
   },
   noteFileService: mockNoteFileService,
   activityRegistryService: mockActivityRegistryService,
@@ -394,6 +396,7 @@ describe('toLegacyServices', () => {
         'consentService',
         'auditLogService',
         'secureConfigService',
+        'agentHostGrantService',
         'gmailService',
         'gmailScanService',
         'linkedInService',

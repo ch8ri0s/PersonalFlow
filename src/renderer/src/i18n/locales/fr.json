@@ -1054,12 +1054,14 @@
             "description": "Ajouter ou modifier des contacts, ajouter des notes, enregistrer des interactions et relier des contacts (activé par défaut)"
           },
           "delete": {
-            "label": "Supprimer",
-            "description": "Supprimer des contacts et mettre fin à des relations (désactivé par défaut)"
+            "label": "Mettre fin aux relations",
+            "description": "Permettre aux assistants de marquer une relation comme terminée ; elle reste dans l'historique (désactivé par défaut)"
           },
-          "enabledNote": "Activé. Un assistant déjà connecté obtient ces actions après s'être reconnecté à PersonalFLOW.",
+          "enabledNote": "Activé. Les assistants peuvent le faire dès leur prochain appel.",
           "disabledNote": "Désactivé. Les assistants sont refusés dès leur prochain appel.",
-          "readDisabledNote": "Désactivé. La lecture s'arrête à la prochaine reconnexion d'un assistant. Pour couper un assistant connecté tout de suite, désactivez l'accès agent ci-dessus.",
+          "readDisabledNote": "Désactivé. La lecture est refusée aux assistants dès leur prochain appel.",
+          "noHostNote": "Rien à régler pour l'instant : activez l'accès agent ci-dessus, et ces interrupteurs s'appliqueront aux assistants connectés sans nom.",
+          "noHostEnabledNote": "Ces interrupteurs ne sont pas encore configurés, car l'accès agent a été activé avant l'existence des autorisations par assistant. Désactivez puis réactivez l'accès agent ci-dessus pour les configurer.",
           "updateFailed": "Impossible d'enregistrer ce changement. Réessayez."
         },
         "consent": {

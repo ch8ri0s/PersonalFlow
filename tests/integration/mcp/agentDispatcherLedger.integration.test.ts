@@ -28,6 +28,9 @@ import type { ServiceContainer } from '../../../src/mcp/types';
 import { AgentLedgerServer } from '../../../src/electron/main/agentLedger/agentLedgerServer';
 import { resolveLedgerEndpoint } from '../../../src/electron/main/agentLedger/endpointPath';
 import { createAgentDispatcher } from '../../../src/electron/main/agentDispatcher/agentDispatcher';
+import { createHostGrantGate } from '../../../src/electron/main/agentDispatcher/hostGrantGate';
+import type { AgentHostGrantService } from '../../../src/services/kg/privacy/AgentHostGrantService';
+import { grantServiceFor } from './legacyHostGrant';
 import { createFindContactsHandler } from '../../../src/mcp/plugins/contacts/tools/findContacts';
 import { createCrmSummaryHandler } from '../../../src/mcp/plugins/maintenance/tools/crmSummary';
 import { readAgentErrorCode } from '../../../src/shared/agentSurface/agentSurfaceTypes';
@@ -67,6 +70,9 @@ async function seed(dbPath: string): Promise<void> {
     value: true,
   });
   expect(enabled.success, enabled.error).toBe(true);
+  // Story 71.3: the user enabled this host in the app.
+  const host = await grantServiceFor(shared).enableHost('claude-code');
+  expect(host.success, host.error).toBe(true);
   await registry.shutdown();
 }
 
@@ -76,6 +82,7 @@ describe('agent dispatcher over the ledger socket (seeded DB)', () => {
   let server: AgentLedgerServer;
   let client: LedgerTestClient;
   let audit: ReturnType<typeof recordingAuditSink>;
+  let grants: AgentHostGrantService;
   const savedEnv: Partial<Record<(typeof ENV_KEYS)[number], string>> = {};
 
   beforeAll(async () => {
@@ -92,9 +99,13 @@ describe('agent dispatcher over the ledger socket (seeded DB)', () => {
     services = await headlessInit(dbPath);
 
     audit = recordingAuditSink();
+    grants = grantServiceFor(services);
     const dispatcher = createAgentDispatcher({
       services: { ...services, auditLogService: audit.sink },
-      getSettingsService: () => services.settingsService,
+      gate: createHostGrantGate({
+        getSettingsService: () => services.settingsService,
+        getGrantService: () => grants,
+      }),
       auditor: testAuditor(audit.sink),
     });
     const endpoint = resolveLedgerEndpoint({
@@ -208,5 +219,40 @@ describe('agent dispatcher over the ledger socket (seeded DB)', () => {
         value: true,
       });
     }
+  });
+
+  it('Story 71.3: a tool turned off, then the host revoked, apply to the next call without a restart', async () => {
+    const call = () =>
+      client.request('call', {
+        name: 'find-contacts',
+        arguments: { query: 'Ada' },
+      });
+    expect((await call()).result?.isError).toBeUndefined();
+
+    const off = await grants.updateGrant({
+      host_id: 'claude-code',
+      tool_modes: [{ tool: 'find-contacts', mode: 'off' }],
+    });
+    expect(off.success, off.error).toBe(true);
+    expect(readAgentErrorCode((await call()).result)).toBe('TOOL_OFF');
+    await grants.updateGrant({
+      host_id: 'claude-code',
+      tool_modes: [{ tool: 'find-contacts', mode: 'on' }],
+    });
+    expect((await call()).result?.isError).toBeUndefined();
+
+    await grants.revokeHost('claude-code');
+    try {
+      expect(readAgentErrorCode((await call()).result)).toBe('CONSENT_REVOKED');
+      expect(audit.records.at(-1)!.meta).toMatchObject({
+        outcome: 'refused',
+        reason: 'CONSENT_REVOKED',
+        host_id: 'claude-code',
+      });
+      expect(client.closed).toBe(false);
+    } finally {
+      await grants.enableHost('claude-code');
+    }
+    expect((await call()).result?.isError).toBeUndefined();
   });
 });

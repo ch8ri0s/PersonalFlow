@@ -17,6 +17,7 @@ import type { DuplicatesFacade } from '../../services/kg/workflows/duplicates';
 import type { ConsentService } from '../../services/kg/privacy/ConsentService';
 import type { AuditLogService } from '../../services/kg/privacy/AuditLogService';
 import type { SecureConfigService } from '../../services/kg/SecureConfigService';
+import type { AgentHostGrantService } from '../../services/kg/privacy/AgentHostGrantService';
 
 export interface HandlerGroupServices {
   db: IDatabaseAccess | null;
@@ -32,6 +33,8 @@ export interface HandlerGroupServices {
   consentService: ConsentService | null;
   auditLogService: AuditLogService | null;
   secureConfigService: SecureConfigService | null;
+  /** Story 71.3: the per-host grant writer, forwarded to the privacy handlers. */
+  agentHostGrantService?: AgentHostGrantService | null;
   /** AD-28: the composition root's graph-change port (absent in test bags). */
   graphChangePort?: GraphChangePort | null;
 }

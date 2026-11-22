@@ -316,6 +316,8 @@ export {
   privacyGetConsentsSchema,
   privacyGrantConsentSchema,
   privacyRevokeConsentSchema,
+  privacyGetAgentHostGrantSchema,
+  privacyUpdateAgentHostGrantSchema,
   privacyDeclineConsentSchema,
   privacyGetConsentSchema,
   privacyGetConsentHistorySchema,

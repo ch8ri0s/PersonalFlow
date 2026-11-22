@@ -35,12 +35,8 @@ import './stdioGuard.install';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { headlessInit } from './headlessInit';
-import {
-  loadToolGate,
-  readMcpEnabled,
-  setMcpWriterLockDbPath,
-} from './consent';
-import type { ToolCategory } from './consent';
+import { readMcpEnabled, setMcpWriterLockDbPath } from './consent';
+import { createHeadlessHostGateFromServices } from './hostGrantGate';
 import { setupServerTools } from './serverSetup';
 import { parseSkillCommand, runSkillCommand } from './skill/skillCli';
 import { MCP_SERVER_INFO } from './serverInfo';
@@ -71,7 +67,7 @@ async function main(): Promise<void> {
   // Phase 1: Initialize services (headless — no Electron)
   console.error('PersonalFLOW MCP Server starting...');
   const services = await headlessInit(cliDbPath);
-  // AD-2: write tools consult `{db}.writer.lock` via checkGate.
+  // AD-2: write tools consult `{db}.writer.lock` via checkWriterLock.
   setMcpWriterLockDbPath(services.db.getDbPath());
   if (!services.db.holdsWriterLock()) {
     console.error(
@@ -99,13 +95,19 @@ async function main(): Promise<void> {
     process.exit(1);
   }
 
-  // Phase 1.6: Load the interim per-category consent gate (Settings → AI
-  // Agent Access). It is consulted at call time only — registration lists
-  // the whole profile regardless (Story 69.3). The snapshot below feeds the
-  // boot log line and nothing else.
-  const gate = await loadToolGate(services.settingsService);
-  const categories: ToolCategory[] = ['read', 'write'];
-  const enabledCategories = categories.filter((c) => gate.allows(c));
+  // Phase 1.6: the per-host gate (Story 71.3). This server is the
+  // `legacy-unnamed` host; its grant is re-read on every call (no cache, no
+  // write), so a change in the app applies to the next call. Registration
+  // lists the whole profile regardless (Story 69.3). The state below feeds
+  // the boot log line and nothing else.
+  const gate = createHeadlessHostGateFromServices({
+    consentService: services.consentService,
+    agentHostGrantRepository: {
+      get: (hostId) =>
+        services.repositoryManager.getAgentHostGrantRepository().get(hostId),
+    },
+  });
+  const hostState = await gate.describe();
 
   // Phase 2: Create MCP server
   const server = new McpServer({ ...MCP_SERVER_INFO });
@@ -116,7 +118,7 @@ async function main(): Promise<void> {
   const { tools, plugins } = await setupServerTools(server, services, gate);
 
   console.error(
-    `PersonalFLOW MCP Server ${MCP_SERVER_INFO.version} ready — ${tools.length} tools (profile full); ${plugins.length} plugins loaded (${plugins.map((p) => p.name).join(', ')}); tool categories enabled: ${enabledCategories.join(', ') || 'none'}`
+    `PersonalFLOW MCP Server ${MCP_SERVER_INFO.version} ready — ${tools.length} tools (profile full); ${plugins.length} plugins loaded (${plugins.map((p) => p.name).join(', ')}); host legacy-unnamed: ${hostState}`
   );
 
   // Phase 4: Connect via stdio transport

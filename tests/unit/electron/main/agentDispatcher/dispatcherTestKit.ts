@@ -10,6 +10,7 @@ import type { AgentLedgerCallContext } from '../../../../../src/electron/main/ag
 import type { AuditLogSink } from '../../../../../src/mcp/auditSink';
 import type { CoalescerScheduler } from '../../../../../src/electron/main/agentLedger/refusalCoalescer';
 import { createAgentCallAuditor } from '../../../../../src/electron/main/agentDispatcher/agentCallAuditor';
+import { AGENT_CATALOG } from '../../../../../src/mcp/catalog';
 import {
   createParamsHasher,
   type ParamsHashKeychain,
@@ -148,3 +149,74 @@ export function parseText(result: unknown): unknown {
   const text = (result as { content: { text: string }[] }).content[0].text;
   return JSON.parse(text);
 }
+
+/**
+ * Story 71.3: an in-memory `AgentHostGrantService` slice for the ledger gate.
+ * Every host is `enabled` unless `states` says otherwise; all hosts share one
+ * live `modes` object (a missing tool takes its class default).
+ * `readOff(true)` switches every read tool off, as the old read category did.
+ */
+export function fakeGrants() {
+  const modes: Record<string, string> = {};
+  const states: Record<string, 'none' | 'pending' | 'enabled' | 'revoked'> = {};
+  const listeners = new Set<(host: string) => void>();
+  const ensured: string[] = [];
+  const state = { unreadable: false };
+  const row = () => ({
+    host_id: 'x',
+    display_name: null,
+    tool_modes: modes,
+    merge_mode: 'off' as const,
+    redacted_fields: [],
+    summaries_only: false,
+    created_at: 't',
+    updated_at: 't',
+  });
+  const service = {
+    loadState: vi.fn(async (host: string) => {
+      if (state.unreadable) throw new Error('grant store unreadable');
+      // eslint-disable-next-line security/detect-object-injection -- test fixture
+      const current = states[host] ?? 'enabled';
+      return current === 'none'
+        ? { state: 'none' as const, row: null }
+        : { state: current, row: row() };
+    }),
+    ensurePendingGrant: vi.fn(async (host: string) => {
+      ensured.push(host);
+      // eslint-disable-next-line security/detect-object-injection -- test fixture
+      states[host] = 'pending';
+      for (const listener of listeners) listener(host);
+    }),
+    onChange: vi.fn((listener: (host: string) => void) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    }),
+  };
+  /** Simulate a committed grant write made in the app. */
+  function change(host: string): void {
+    for (const listener of listeners) listener(host);
+  }
+  function readOff(off: boolean): void {
+    for (const name of READ_TOOL_NAMES) {
+      // eslint-disable-next-line security/detect-object-injection -- test fixture
+      if (off) modes[name] = 'off';
+      // eslint-disable-next-line security/detect-object-injection -- test fixture
+      else delete modes[name];
+    }
+  }
+  const listenerCount = () => listeners.size;
+  return {
+    service,
+    modes,
+    states,
+    ensured,
+    state,
+    change,
+    readOff,
+    listenerCount,
+  };
+}
+
+const READ_TOOL_NAMES = AGENT_CATALOG.filter((e) => e.class === 'read').map(
+  (e) => e.name
+);

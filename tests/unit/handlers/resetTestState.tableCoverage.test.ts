@@ -60,6 +60,7 @@ const HANDLER_PATH = join(
  */
 const WIPED_TABLES = [
   '_cutover_53_6_migration_sync_status',
+  'agent_host_grants',
   'aggregation_rules',
   'ai_suggestion_audit',
   'ai_suggestions',

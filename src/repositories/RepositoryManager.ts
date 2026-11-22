@@ -22,6 +22,7 @@ import { FieldPinRepository } from './FieldPinRepository';
 import { ContactInteractionRepository } from './ContactInteractionRepository';
 import { RelationshipScoreRepository } from './RelationshipScoreRepository';
 import { EntitySensitivityRepository } from './EntitySensitivityRepository';
+import { AgentHostGrantRepository } from './AgentHostGrantRepository';
 import { RecordTimelineRepository } from './RecordTimelineRepository';
 import { GapRollupRepository } from './GapRollupRepository';
 import { CrmSummaryRepository } from './CrmSummaryRepository';
@@ -238,6 +239,14 @@ export class RepositoryManager {
     return this.lazyHandlerRepo(
       'entitySensitivity',
       () => new EntitySensitivityRepository(this.db)
+    );
+  }
+
+  /** Story 71.3: the `agent_host_grants` satellite (AD-25). */
+  getAgentHostGrantRepository(): AgentHostGrantRepository {
+    return this.lazyHandlerRepo(
+      'agentHostGrant',
+      () => new AgentHostGrantRepository(this.db)
     );
   }
 

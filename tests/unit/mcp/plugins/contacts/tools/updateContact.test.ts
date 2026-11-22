@@ -27,8 +27,7 @@ import type {
 const registerUpdateContact = catalogRegistrar('update-contact');
 
 const allow_gate: ToolGate = {
-  allows: () => true,
-  check: async () => true,
+  check: async () => null,
 };
 
 describe('update-contact tool', () => {

@@ -252,6 +252,16 @@ const MCP_MANIFEST: IntegrationManifestEntry = {
   learn_more_content_key: 'manifest.mcp.learnMore',
 };
 
+/**
+ * Story 71.3: an Assistant Host (`IntegrationType` `agent_host`). Every host
+ * reads and writes through the same agent surface, so it reuses the `mcp`
+ * keys instead of a second copy of the same disclosure.
+ */
+const AGENT_HOST_MANIFEST: IntegrationManifestEntry = {
+  ...MCP_MANIFEST,
+  integration_type: 'agent_host',
+};
+
 /** Registry of all integration manifests indexed by integration type */
 export const INTEGRATION_MANIFESTS: Record<string, IntegrationManifestEntry> = {
   gmail: GMAIL_MANIFEST,
@@ -259,6 +269,7 @@ export const INTEGRATION_MANIFESTS: Record<string, IntegrationManifestEntry> = {
   linkedin: LINKEDIN_MANIFEST,
   outlook: OUTLOOK_MANIFEST,
   mcp: MCP_MANIFEST,
+  agent_host: AGENT_HOST_MANIFEST,
 };
 
 /**

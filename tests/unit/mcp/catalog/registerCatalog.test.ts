@@ -7,10 +7,11 @@
  * - Registration is pure: it reads neither the services nor the gate.
  * - Retired and unknown names are refused with NOT_AVAILABLE_TO_HOSTS and
  *   audited "not available to hosts" exactly once.
- * - With read consent off, the full profile is still listed and a read call
- *   returns TOOL_OFF.
- * - remove-relation also needs mcp_allow_delete (interim override, PO decision
- *   2026-10-28), checked after the write gate; no other tool consults it.
+ * - With a tool off in the `legacy-unnamed` grant, the full profile is still
+ *   listed and a call returns TOOL_OFF (Story 71.3 host gate).
+ * - The host gate is asked once per call with the tool's name and class; the
+ *   end-relationship tool has its own mode, and the writer lock still
+ *   refuses writes.
  * - serverInfo.version is package.json's version.
  */
 import { describe, it, expect, vi, afterEach } from 'vitest';
@@ -24,17 +25,14 @@ import { fileURLToPath } from 'node:url';
 
 import { AGENT_CATALOG } from '../../../../src/mcp/catalog';
 import { AGENT_TOOL_HANDLERS } from '../../../../src/mcp/catalog/handlers';
+import { registerCatalog } from '../../../../src/mcp/catalog/registerCatalog';
 import {
-  INTERIM_EXTRA_GATES,
-  registerCatalog,
-} from '../../../../src/mcp/catalog/registerCatalog';
-import {
-  END_RELATION_OFF_MESSAGE,
-  loadToolGate,
   setMcpWriterLockDbPath,
   WRITER_LOCK_DENIED_MESSAGE,
-  type ToolCategory,
+  type GatedTool,
 } from '../../../../src/mcp/consent';
+import { END_RELATION_OFF_MESSAGE } from '../../../../src/mcp/hostGrantMessages';
+import { createHeadlessHostGate } from '../../../../src/mcp/hostGrantGate';
 import { acquireElectronWriterLock } from '../../../../src/database/dbWriterLock';
 import {
   MCP_SERVER_INFO,
@@ -55,6 +53,25 @@ const { tmpdir } = require_('node:os');
 const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), '../../../..');
 
 const CATALOG_NAMES = AGENT_CATALOG.map((e) => e.name).sort();
+
+/** A headless host gate over a fixed `legacy-unnamed` grant. */
+function enabledGate(toolModes: Record<string, string>) {
+  return createHeadlessHostGate({
+    readState: async () => ({
+      state: 'enabled',
+      row: {
+        host_id: 'legacy-unnamed',
+        display_name: null,
+        tool_modes: toolModes,
+        merge_mode: 'off',
+        redacted_fields: [],
+        summaries_only: false,
+        created_at: 't',
+        updated_at: 't',
+      },
+    }),
+  });
+}
 
 /** A value whose every property access throws — proves nothing reads it. */
 function untouchable(label: string): any {
@@ -160,15 +177,8 @@ describe('calls through a real server', () => {
     }
   );
 
-  it('lists the full profile and refuses a read with TOOL_OFF when read consent is off', async () => {
-    const settingsService = {
-      getSetting: vi.fn(async (key: string) =>
-        key === 'mcp_allow_read'
-          ? { success: true, data: false }
-          : { success: false, error: 'not found' }
-      ),
-    };
-    const gate = await loadToolGate(settingsService as any);
+  it('lists the full profile and refuses a read with TOOL_OFF when the tool is off', async () => {
+    const gate = enabledGate({ 'find-contacts': 'off' });
     const searchService = { search: vi.fn() };
     running = await startCatalogServer({ gate, services: { searchService } });
 
@@ -191,14 +201,13 @@ describe('calls through a real server', () => {
     });
   });
 
-  it('gates propose-only as a write', async () => {
-    const asked: string[] = [];
+  it('asks the gate with the tool name and its class (propose-only)', async () => {
+    const asked: GatedTool[] = [];
     running = await startCatalogServer({
       gate: {
-        allows: () => true,
-        check: async (category) => {
-          asked.push(category);
-          return false;
+        check: async (tool) => {
+          asked.push(tool);
+          return enabledGate({ 'propose-contact': 'off' }).check(tool);
         },
       },
     });
@@ -209,7 +218,7 @@ describe('calls through a real server', () => {
     });
 
     expect(readAgentErrorCode(result)).toBe('TOOL_OFF');
-    expect(asked).toEqual(['write']);
+    expect(asked).toEqual([{ name: 'propose-contact', class: 'propose-only' }]);
   });
 
   it('returns INVALID_INPUT for remove-relation without ended_on', async () => {
@@ -248,7 +257,7 @@ describe('calls through a real server', () => {
   });
 });
 
-describe('remove-relation interim delete gate', () => {
+describe('legacy-unnamed host gate through a real server (Story 71.3)', () => {
   let running: CatalogTestServer | null = null;
 
   afterEach(async () => {
@@ -257,26 +266,17 @@ describe('remove-relation interim delete gate', () => {
     running = null;
   });
 
-  /** A real gate over stored values; missing keys fall back to the defaults. */
-  function gateOver(values: Record<string, boolean>) {
-    return loadToolGate({
-      getSetting: vi.fn(async (key: string) =>
-        key in values
-          ? // eslint-disable-next-line security/detect-object-injection -- test fixture
-            { success: true, data: values[key] }
-          : { success: false, error: 'not found' }
-      ),
-    } as any);
-  }
+  /** A new grant: no stored modes, so every tool takes its default. */
+  const DEFAULTS: Record<string, string> = {};
 
   async function endRelation(
-    values: Record<string, boolean>
+    gate: ReturnType<typeof createHeadlessHostGate>
   ): Promise<{ result: any; endRelation: ReturnType<typeof vi.fn> }> {
     const relationshipService = {
       endRelation: vi.fn().mockResolvedValue({ success: true }),
     };
     running = await startCatalogServer({
-      gate: await gateOver(values),
+      gate,
       services: { relationshipService },
     });
     const result = await running.client.callTool({
@@ -286,16 +286,10 @@ describe('remove-relation interim delete gate', () => {
     return { result, endRelation: relationshipService.endRelation };
   }
 
-  it('declares the override for remove-relation only', () => {
-    expect(INTERIM_EXTRA_GATES).toEqual({ 'remove-relation': ['delete'] });
-    // The catalog class is unchanged.
-    expect(AGENT_CATALOG.find((e) => e.name === 'remove-relation')?.class).toBe(
-      'write'
+  it('refuses remove-relation with TOOL_OFF on a new grant (IG1: off by default)', async () => {
+    const { result, endRelation: end } = await endRelation(
+      enabledGate(DEFAULTS)
     );
-  });
-
-  it('refuses with TOOL_OFF when write is on and delete is off (the default)', async () => {
-    const { result, endRelation: end } = await endRelation({});
 
     expect(readAgentErrorCode(result)).toBe('TOOL_OFF');
     expect(JSON.stringify(result.content)).toContain(
@@ -309,32 +303,44 @@ describe('remove-relation interim delete gate', () => {
     });
   });
 
-  it('runs when write and delete are both on', async () => {
-    const { result, endRelation: end } = await endRelation({
-      mcp_allow_write: true,
-      mcp_allow_delete: true,
-    });
+  it('runs a propose-mode write directly (divergence C until 77.6 / 70.8)', async () => {
+    const { result, endRelation: end } = await endRelation(
+      enabledGate({ 'remove-relation': 'propose' })
+    );
 
     expect(result.isError).toBeFalsy();
     expect(end).toHaveBeenCalledWith('r-1', '2026-06-30');
   });
 
-  it('refuses on the write gate first when write is off', async () => {
-    const { result, endRelation: end } = await endRelation({
-      mcp_allow_write: false,
-      mcp_allow_delete: true,
+  it.each([
+    ['pending', 'HOST_NOT_ENABLED'],
+    ['none', 'HOST_NOT_ENABLED'],
+    ['revoked', 'CONSENT_REVOKED'],
+  ] as const)('a %s host is refused %s', async (state, code) => {
+    const gate = createHeadlessHostGate({
+      readState: async () =>
+        (state === 'none'
+          ? { state: 'none', row: null }
+          : {
+              state,
+              row: {
+                host_id: 'legacy-unnamed',
+                display_name: null,
+                tool_modes: {},
+                merge_mode: 'off',
+                redacted_fields: [],
+                summaries_only: false,
+                created_at: 't',
+                updated_at: 't',
+              },
+            }) as any,
     });
-
-    expect(readAgentErrorCode(result)).toBe('TOOL_OFF');
-    const text = JSON.stringify(result.content);
-    expect(text).toContain('(write)');
-    expect(text).not.toContain(
-      JSON.stringify(END_RELATION_OFF_MESSAGE).slice(1, -1)
-    );
+    const { result, endRelation: end } = await endRelation(gate);
+    expect(readAgentErrorCode(result)).toBe(code);
     expect(end).not.toHaveBeenCalled();
   });
 
-  it('keeps the writer-lock refusal ahead of the delete gate', async () => {
+  it('keeps the writer-lock refusal for an enabled write tool', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'pf-remove-relation-lock-'));
     const dbPath = join(dir, 'database.db');
     writeFileSync(dbPath, '');
@@ -346,9 +352,9 @@ describe('remove-relation interim delete gate', () => {
       });
       setMcpWriterLockDbPath(dbPath);
 
-      const { result, endRelation: end } = await endRelation({
-        mcp_allow_delete: true,
-      });
+      const { result, endRelation: end } = await endRelation(
+        enabledGate({ 'remove-relation': 'propose' })
+      );
 
       expect(readAgentErrorCode(result)).toBe('TOOL_OFF');
       expect(JSON.stringify(result.content)).toContain(
@@ -360,7 +366,7 @@ describe('remove-relation interim delete gate', () => {
     }
   });
 
-  it('asks write then delete for remove-relation, and only the class category for every other tool', async () => {
+  it('asks the gate exactly once per call, with each tool name and class', async () => {
     // Capture each registered callback and call it directly: input validation
     // would otherwise stop most tools before the gate when given no valid args.
     const callbacks = new Map<string, (args: unknown) => Promise<unknown>>();
@@ -372,13 +378,12 @@ describe('remove-relation interim delete gate', () => {
         setRequestHandler: vi.fn(),
       },
     };
-    let asked: ToolCategory[] = [];
+    let asked: GatedTool[] = [];
+    const upgraded = enabledGate(DEFAULTS);
     const gate = {
-      allows: () => true,
-      // Delete is off; everything else is on.
-      check: async (category: ToolCategory) => {
-        asked.push(category);
-        return category !== 'delete';
+      check: async (tool: GatedTool) => {
+        asked.push(tool);
+        return upgraded.check(tool);
       },
     };
     const services = new Proxy(
@@ -399,17 +404,12 @@ describe('remove-relation interim delete gate', () => {
       } catch {
         // The handler ran and touched the stub services: the gate let it by.
       }
-      const expected =
-        entry.class === 'read'
-          ? ['read']
-          : entry.name === 'remove-relation'
-            ? ['write', 'delete']
-            : ['write'];
-      expect(asked, entry.name).toEqual(expected);
+      expect(asked, entry.name).toEqual([
+        { name: entry.name, class: entry.class },
+      ]);
       if (entry.name === 'remove-relation') {
         expect(readAgentErrorCode(result), entry.name).toBe('TOOL_OFF');
       } else {
-        // mcp_allow_delete off never stops another tool.
         expect(readAgentErrorCode(result), entry.name).not.toBe('TOOL_OFF');
       }
     }

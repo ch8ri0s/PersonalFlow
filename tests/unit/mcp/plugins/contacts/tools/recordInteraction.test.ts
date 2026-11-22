@@ -163,7 +163,7 @@ describe('record-interaction tool', () => {
     const result = await call({}, deny_gate);
 
     expect(result.isError).toBe(true);
-    expect(result.content[0].text).toContain('disabled');
+    expect(result.content[0].text).toContain('TOOL_OFF');
     expect(mock_repo.recordInteraction).not.toHaveBeenCalled();
   });
 

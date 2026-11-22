@@ -36,8 +36,10 @@ import {
   readAgentErrorCode,
 } from '../../../../../src/shared/agentSurface/agentSurfaceTypes';
 import type { AgentLedgerCallHandler } from '../../../../../src/electron/main/agentLedger';
+import { createHostGrantGate } from '../../../../../src/electron/main/agentDispatcher/hostGrantGate';
 import {
   FULL_CONTEXT,
+  fakeGrants,
   fakeSettings,
   manualScheduler,
   memoryKeychain,
@@ -65,6 +67,7 @@ const TUPLE_KEYS = [
 describe('createAgentDispatcher', () => {
   let audit: ReturnType<typeof recordingAuditSink>;
   let settings: ReturnType<typeof fakeSettings>;
+  let grants: ReturnType<typeof fakeGrants>;
   let handler: ReturnType<typeof vi.fn>;
   let createHandler: ReturnType<typeof vi.fn>;
   let dispatcher: AgentLedgerCallHandler;
@@ -86,7 +89,7 @@ describe('createAgentDispatcher', () => {
   ): AgentLedgerCallHandler {
     return createAgentDispatcher({
       services: stubPack(audit.sink),
-      getSettingsService: () => settings.service,
+      gate: hostGate(),
       createHandler: createHandler as unknown as AgentHandlerFactory,
       auditor: testAuditor(audit.sink, {
         now: steppingClock,
@@ -96,10 +99,19 @@ describe('createAgentDispatcher', () => {
     });
   }
 
+  /** The real Story 71.3 gate over the fake settings and grants. */
+  function hostGate(): AgentCallGate {
+    return createHostGrantGate({
+      getSettingsService: () => settings.service,
+      getGrantService: () => grants.service as any,
+    });
+  }
+
   beforeEach(() => {
     clock = 0;
     audit = recordingAuditSink();
     settings = fakeSettings({ mcp_enabled: true });
+    grants = fakeGrants();
     handler = vi.fn().mockResolvedValue(OK);
     createHandler = vi.fn(() => handler);
     dispatcher = build();
@@ -335,7 +347,7 @@ describe('createAgentDispatcher', () => {
     });
   });
 
-  describe('interim gate', () => {
+  describe('host grant gate (Story 71.3)', () => {
     it('refuses MCP_DISABLED when mcp_enabled is off', async () => {
       settings.values.mcp_enabled = false;
       const result = await dispatcher.call(FULL_CONTEXT, {
@@ -381,6 +393,10 @@ describe('createAgentDispatcher', () => {
     it('fails closed with no settings service at all', async () => {
       dispatcher = createAgentDispatcher({
         services: stubPack(audit.sink),
+        gate: createHostGrantGate({
+          getSettingsService: () => null,
+          getGrantService: () => grants.service as any,
+        }),
         createHandler: createHandler as unknown as AgentHandlerFactory,
         auditor: testAuditor(audit.sink),
       });
@@ -391,8 +407,8 @@ describe('createAgentDispatcher', () => {
       expect(handler).not.toHaveBeenCalled();
     });
 
-    it('refuses TOOL_OFF when read consent is off', async () => {
-      settings.values.mcp_allow_read = false;
+    it('refuses TOOL_OFF when the tool is off in the host grant', async () => {
+      grants.readOff(true);
       const result = await dispatcher.call(FULL_CONTEXT, {
         name: 'find-contacts',
         arguments: { query: 'Ann' },
@@ -574,7 +590,6 @@ describe('createAgentDispatcher', () => {
       const gate = { check: vi.fn().mockResolvedValue(null) };
       const result = await createAgentDispatcher({
         services: stubPack(audit.sink),
-        getSettingsService: () => settings.service,
         createHandler: createHandler as unknown as AgentHandlerFactory,
         limiter,
         gate,
@@ -743,7 +758,7 @@ describe('createAgentDispatcher', () => {
           schedule: timers.schedule,
         }),
       });
-      settings.values.mcp_allow_read = false;
+      grants.readOff(true);
       const call = { name: 'find-contacts', arguments: { query: 'Ann' } };
 
       await dispatcher.call(FULL_CONTEXT, call);
@@ -756,11 +771,11 @@ describe('createAgentDispatcher', () => {
       expect(audit.records).toHaveLength(1);
 
       // Another reason and another host each get their own window.
-      settings.values.mcp_allow_read = true;
+      grants.readOff(false);
       settings.values.mcp_enabled = false;
       await dispatcher.call(FULL_CONTEXT, call);
       settings.values.mcp_enabled = true;
-      settings.values.mcp_allow_read = false;
+      grants.readOff(true);
       await dispatcher.call({ ...FULL_CONTEXT, host_id: 'cursor' }, call);
       expect(audit.records).toHaveLength(3);
 
@@ -797,7 +812,7 @@ describe('createAgentDispatcher', () => {
           schedule: timers.schedule,
         }),
       });
-      settings.values.mcp_allow_read = false;
+      grants.readOff(true);
       const call = { name: 'find-contacts', arguments: { query: 'Ann' } };
       for (let i = 0; i < 3; i += 1) {
         await dispatcher.call(FULL_CONTEXT, call);

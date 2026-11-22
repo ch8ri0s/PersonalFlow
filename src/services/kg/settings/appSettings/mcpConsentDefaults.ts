@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: EUPL-1.2
 /**
- * Default settings for the External Agent Surface (MCP) consent gates.
+ * Default settings for the External Agent Surface (MCP) consent gate.
  *
- * `mcp_enabled` is the surface-level switch; the three `mcp_allow_*` keys
- * gate tool categories (ADR-013 amendment 2026-07-17). The MCP server reads
- * the same keys via `src/mcp/consent.ts` — keep defaults in sync with
- * CONSENT_DEFAULTS there.
+ * `mcp_enabled` is the surface-level switch, read by both agent paths
+ * (`src/mcp/consent.ts`). Story 71.3 retired the per-category settings:
+ * what each assistant may do is its per-host grant (`agent_host_grants`),
+ * and nothing reads the old category values (no upgrade path).
  */
 
 export const MCP_CONSENT_DEFAULT_SETTINGS = [
@@ -17,33 +17,9 @@ export const MCP_CONSENT_DEFAULT_SETTINGS = [
       'Enable AI agent access via MCP (Model Context Protocol) server',
     is_user_configurable: true,
   },
-  {
-    key: 'mcp_allow_read',
-    value: true,
-    category: 'integrations',
-    description:
-      'Allow MCP tools that read the knowledge graph (search, query, traversal)',
-    is_user_configurable: true,
-  },
-  {
-    key: 'mcp_allow_write',
-    value: true,
-    category: 'integrations',
-    description:
-      'Allow MCP tools that create or update data (add/update contacts, notes, links, interactions, suggestions); ending relationships also needs mcp_allow_delete',
-    is_user_configurable: true,
-  },
-  {
-    key: 'mcp_allow_delete',
-    value: false,
-    category: 'integrations',
-    description:
-      'Allow assistants to end relationships (remove-relation) — off by default; replaced by per-assistant permissions later',
-    is_user_configurable: true,
-  },
 ];
 
-/** The `mcp_*` keys that gate assistant access and must leave an audit trail. */
+/** The keys that gate assistant access and must leave an audit trail. */
 export const MCP_CONSENT_KEYS: readonly string[] =
   MCP_CONSENT_DEFAULT_SETTINGS.map((setting) => setting.key);
 

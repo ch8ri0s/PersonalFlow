@@ -77,6 +77,10 @@ export class EntityQueryBuilder extends BaseServiceDB {
     'integration_type',
     'consent_type',
     'granted',
+    // Story 71.3 — Assistant Host consents key on `(agent_host, host_id)`.
+    // Absent here, the host filter was dropped and every host's lookup
+    // matched any `agent_host` Consent (one host's grant enabling another).
+    'host_id',
     // Story 62.6 AC7 — AuditLog filters used by ConsentService.getConsentHistory
     // and AuditLogService.getAuditLog / countEntities. Absent here, both were
     // silently dropped and every AuditLog row was returned (filters decorative).

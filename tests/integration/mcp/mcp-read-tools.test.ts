@@ -29,7 +29,8 @@ import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 
 import { CoreServiceRegistry } from '../../../src/core/composition/CoreServiceRegistry';
 import { headlessInit } from '../../../src/mcp/headlessInit';
-import { loadToolGate, setMcpWriterLockDbPath } from '../../../src/mcp/consent';
+import { setMcpWriterLockDbPath } from '../../../src/mcp/consent';
+import { headlessGate, seedLegacyGrant } from './legacyHostGrant';
 import { registerCatalog } from '../../../src/mcp/catalog/registerCatalog';
 import { writerLockPath } from '../../../src/database/dbWriterLock';
 import type { ServiceContainer } from '../../../src/mcp/types';
@@ -118,6 +119,7 @@ async function seed(dbPath: string): Promise<Seeded> {
   await link(grace, alan, 'knows');
   await link(ada, company, 'works_at');
 
+  await seedLegacyGrant(shared);
   await registry.shutdown();
   return { ada, adaDuplicate, grace, alan, company };
 }
@@ -170,7 +172,7 @@ describe.each([
     setMcpWriterLockDbPath(services.db.getDbPath());
 
     const server = new McpServer({ name: 'personalflow', version: 'test' });
-    const gate = await loadToolGate(services.settingsService);
+    const gate = headlessGate(services);
     registerCatalog(server, services, gate, 'full');
     const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
     client = new Client({ name: 'test-agent', version: 'test' });

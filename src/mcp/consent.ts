@@ -1,26 +1,18 @@
 // SPDX-License-Identifier: EUPL-1.2
 /**
- * MCP Tool Consent Gate — interim per-category authorization for agent tools.
+ * MCP consent primitives shared by both agent paths.
  *
- * Story 69.3: registration no longer reads this gate. Every tool of the
- * declared profile is listed; the single call-time wrapper in
- * `src/mcp/catalog/registerCatalog.ts` maps the tool's catalog class to a
- * category (`read` → read, `write` / `propose-only` → write) and asks
- * `checkGate`, which re-reads the live setting so a change in PersonalFLOW
- * Settings takes effect on the next call, without a restart. A refused call
- * returns a typed `TOOL_OFF` result.
- *
- * `delete` (`mcp_allow_delete`, off by default) is checked for one tool only:
- * `remove-relation`, through the interim override `INTERIM_EXTRA_GATES` in
- * `registerCatalog.ts` (PO decision 2026-10-28). No delete tool is reachable
- * from a host; the category is the off-by-default control over ending
- * relationships until Epic 71's per-host, per-tool grants replace it.
- *
- * Above the categories sits the master switch `mcp_enabled`: checked once at
- * boot (server.ts) and again on EVERY tool call via `installMcpEnabledGate`,
- * which refuses with a typed `MCP_DISABLED` error (Story 69.9, D2). It wraps
- * `registerTool` outside the catalog's category gate, so a call with agent
- * access off is refused before any category is consulted.
+ * - `mcp_enabled`, the master switch: checked once at boot (server.ts) and
+ *   again on EVERY headless tool call via `installMcpEnabledGate`, which
+ *   refuses with a typed `MCP_DISABLED` error (Story 69.9, D2). The ledger
+ *   gate (`src/electron/main/agentDispatcher/hostGrantGate.ts`) reads it per
+ *   call with `readMcpEnabled` too.
+ * - The AD-2 writer lock: a headless write tool runs only while this process
+ *   holds `{db}.writer.lock` (`checkWriterLock`).
+ * - {@link ToolGate}: the call-time gate the catalog wrapper asks. Since
+ *   Story 71.3 it is the per-host grant gate (`src/mcp/hostGrantGate.ts`,
+ *   host `legacy-unnamed`): host grant → tool mode → writer lock. The
+ *   retired per-category settings are read by no gate.
  */
 
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
@@ -31,9 +23,8 @@ import {
   agentErrorResult,
   type AgentErrorResult,
 } from '../shared/agentSurface/agentSurfaceTypes';
+import type { AgentToolClassName } from '../shared/agentSurface/agentHostGrant';
 import { typedErrorResponse } from './utils';
-
-export type ToolCategory = 'read' | 'write' | 'delete';
 
 /** Setting key for the master MCP switch (Settings → AI Agent Access). */
 export const MCP_ENABLED_SETTING_KEY = 'mcp_enabled';
@@ -44,20 +35,6 @@ export const MCP_ENABLED_SETTING_KEY = 'mcp_enabled';
  * `src/services/kg/settings/appSettings/mcpConsentDefaults.ts`.
  */
 export const MCP_ENABLED_DEFAULT = false;
-
-/** Setting key backing each tool category. */
-export const CONSENT_SETTING_KEYS: Record<ToolCategory, string> = {
-  read: 'mcp_allow_read',
-  write: 'mcp_allow_write',
-  delete: 'mcp_allow_delete',
-};
-
-/** Defaults applied when a setting is missing or unreadable. */
-export const CONSENT_DEFAULTS: Record<ToolCategory, boolean> = {
-  read: true,
-  write: true,
-  delete: false,
-};
 
 /**
  * DB path for AD-2 writer-lock checks during write tool calls.
@@ -73,33 +50,38 @@ export function getMcpWriterLockDbPath(): string | null {
   return writerLockDbPath;
 }
 
-/** `TOOL_OFF` message when `mcp_allow_delete` refuses `remove-relation`. */
-export const END_RELATION_OFF_MESSAGE =
-  'Ending relationships is switched off in PersonalFLOW (it is off by default). End the relationship in the PersonalFLOW app instead.';
-
 export const WRITER_LOCK_DENIED_MESSAGE =
   'PersonalFLOW is open (or another writer holds the database). Close the app to allow agent writes, or use read-only tools.';
 
-export interface ToolGate {
-  /**
-   * Snapshot taken at server startup. Used only for the boot log line —
-   * registration must never read the gate (Story 69.3).
-   */
-  allows(category: ToolCategory): boolean;
-  /** Call-time check against the live settings store. */
-  check(category: ToolCategory): Promise<boolean>;
+/** The tool a gate is asked about: its catalog name and class. */
+export interface GatedTool {
+  name: string;
+  class: AgentToolClassName;
 }
 
 /**
- * Interpret a stored setting value tolerantly: raw boolean or a
- * `{ value: boolean }` record; anything else falls back to the default.
- * One implementation shared with the settings handlers' consent audit.
+ * The call-time gate of the headless catalog wrapper: a typed refusal, or
+ * null when the call may run. Registration never reads it (Story 69.3).
  */
-const coerceConsentValue = coerceMcpConsentValue;
+export interface ToolGate {
+  check(tool: GatedTool): Promise<AgentErrorResult | null>;
+}
 
 /**
- * Read the master `mcp_enabled` switch. Unlike the per-category consent reads
- * below, this gate FAILS CLOSED:
+ * AD-2: a write while this process does not hold the writer lock is refused
+ * `TOOL_OFF` (the tool is off for this session). Re-reads the lock file on
+ * every call, so Electron taking the lock mid-session denies the next write
+ * without a restart. Null when the lock is held or no lock path is set.
+ */
+export function checkWriterLock(): AgentErrorResult | null {
+  if (writerLockDbPath != null && !holdsWriterLock(writerLockDbPath, 'mcp')) {
+    return agentErrorResult('TOOL_OFF', WRITER_LOCK_DENIED_MESSAGE);
+  }
+  return null;
+}
+
+/**
+ * Read the master `mcp_enabled` switch. FAILS CLOSED:
  *
  * - stored `true` (raw boolean or `{ value: true }`) → enabled
  * - stored `false` or row missing (`data: null`)     → disabled (the seeded
@@ -117,96 +99,7 @@ export async function readMcpEnabled(
       `Unable to read the '${MCP_ENABLED_SETTING_KEY}' setting — refusing to serve (fail closed)`
     );
   }
-  return coerceConsentValue(result.data, MCP_ENABLED_DEFAULT);
-}
-
-async function readConsent(
-  settingsService: SettingsService,
-  category: ToolCategory
-): Promise<boolean> {
-  // eslint-disable-next-line security/detect-object-injection -- ToolCategory is a closed union
-  const fallback = CONSENT_DEFAULTS[category];
-  try {
-    const result = await settingsService.getSetting(
-      // eslint-disable-next-line security/detect-object-injection -- ToolCategory is a closed union
-      CONSENT_SETTING_KEYS[category]
-    );
-    if (!result?.success) return fallback;
-    return coerceConsentValue(result.data, fallback);
-  } catch {
-    // Settings unreadable (e.g. first run) — mirror server.ts tolerance
-    return fallback;
-  }
-}
-
-/**
- * Build the tool gate from current settings. `allows()` uses the startup
- * snapshot; `check()` re-reads the single setting from SQLite per call so
- * revocation from the running Electron app is honored immediately.
- *
- * When `writerLockDbPath` is set, write also requires this MCP process to
- * hold `{dbPath}.writer.lock` (AD-2). `allows()` uses the lock state at
- * startup; `check()` / `checkGate()` re-read the file so Electron stealing the
- * lock mid-session denies writes without a server restart.
- */
-export async function loadToolGate(
-  settingsService: SettingsService
-): Promise<ToolGate> {
-  const snapshot: Record<ToolCategory, boolean> = {
-    read: await readConsent(settingsService, 'read'),
-    write: await readConsent(settingsService, 'write'),
-    delete: await readConsent(settingsService, 'delete'),
-  };
-
-  const canMutateAtStartup =
-    writerLockDbPath == null || holdsWriterLock(writerLockDbPath, 'mcp');
-
-  return {
-    allows(category: ToolCategory): boolean {
-      if (category === 'write' && !canMutateAtStartup) {
-        return false;
-      }
-      // eslint-disable-next-line security/detect-object-injection
-      return snapshot[category];
-    },
-    async check(category: ToolCategory): Promise<boolean> {
-      if (
-        category === 'write' &&
-        writerLockDbPath != null &&
-        !holdsWriterLock(writerLockDbPath, 'mcp')
-      ) {
-        return false;
-      }
-      return readConsent(settingsService, category);
-    },
-  };
-}
-
-/**
- * Call-time consent check. Returns a typed `TOOL_OFF` result when the
- * category is switched off or, for writes, when this process does not hold
- * the writer lock (the tool is off for this session); null when the call may
- * proceed.
- */
-export async function checkGate(
-  gate: ToolGate,
-  category: ToolCategory
-): Promise<AgentErrorResult | null> {
-  if (
-    category === 'write' &&
-    writerLockDbPath != null &&
-    !holdsWriterLock(writerLockDbPath, 'mcp')
-  ) {
-    return agentErrorResult('TOOL_OFF', WRITER_LOCK_DENIED_MESSAGE);
-  }
-  if (await gate.check(category)) return null;
-  if (category === 'delete') {
-    return agentErrorResult('TOOL_OFF', END_RELATION_OFF_MESSAGE);
-  }
-  return agentErrorResult(
-    'TOOL_OFF',
-    `This action (${category}) was disabled in PersonalFLOW Settings → AI Agent Access.`
-  );
+  return coerceMcpConsentValue(result.data, MCP_ENABLED_DEFAULT);
 }
 
 /** Message an assistant receives when the master switch is off. */

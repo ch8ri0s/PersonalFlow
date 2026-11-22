@@ -18,8 +18,7 @@ import type {
 const registerLinkContacts = catalogRegistrar('link-contacts');
 
 const allow_gate: ToolGate = {
-  allows: () => true,
-  check: async () => true,
+  check: async () => null,
 };
 
 describe('link-contacts tool', () => {

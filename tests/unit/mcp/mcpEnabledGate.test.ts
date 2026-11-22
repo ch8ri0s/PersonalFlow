@@ -61,8 +61,7 @@ const FULL_PROFILE_NAMES = catalogForProfile('full')
   .sort();
 
 const allowAllGate = {
-  allows: () => true,
-  check: async () => true,
+  check: async () => null,
 };
 
 function registerRealCatalog(server: ReturnType<typeof makeServer>) {
@@ -207,7 +206,7 @@ describe('setupServerTools (server.ts wiring)', () => {
     const sink = { logEvent: vi.fn().mockResolvedValue({ success: true }) };
     // Every required service is present (so no plugin is skipped); tool
     // bodies never run because the mcp_enabled gate refuses first — before
-    // the catalog's category gate is consulted.
+    // the catalog's host gate is consulted.
     const services = new Proxy({} as Record<string, unknown>, {
       get: (_target, key) => {
         if (key === 'settingsService') return live.service;
@@ -216,11 +215,11 @@ describe('setupServerTools (server.ts wiring)', () => {
       },
     }) as any;
 
-    const categoryGate = { allows: () => true, check: vi.fn(async () => true) };
+    const hostGate = { check: vi.fn(async () => null) };
     const { tools, plugins } = await setupServerTools(
       server as any,
       services,
-      categoryGate
+      hostGate
     );
     expect(plugins.map((p) => p.name)).toEqual([
       'contacts',
@@ -237,7 +236,7 @@ describe('setupServerTools (server.ts wiring)', () => {
       expect(errorCode(result), name).toBe('MCP_DISABLED');
     }
 
-    expect(categoryGate.check).not.toHaveBeenCalled();
+    expect(hostGate.check).not.toHaveBeenCalled();
 
     expect(sink.logEvent).toHaveBeenCalledTimes(server.handlers.size);
     for (const call of sink.logEvent.mock.calls) {

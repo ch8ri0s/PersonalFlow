@@ -1,0 +1,347 @@
+// SPDX-License-Identifier: EUPL-1.2
+/**
+ * Story 71.3: AgentHostGrantService (the single writer) and the shared state
+ * reader. A real `agent_host_grants` table on in-memory SQLite, a real
+ * ConsentService over a filtering fake entity store, and BEGIN / COMMIT /
+ * ROLLBACK on the same SQLite handle, so a rolled-back row is really gone.
+ */
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+vi.unmock('better-sqlite3');
+vi.unmock('better-sqlite3-multiple-ciphers');
+vi.mock('../../../../../src/utils/logger', () => ({
+  logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
+}));
+import Database from 'better-sqlite3';
+
+import { AgentHostGrantRepository } from '../../../../../src/repositories/AgentHostGrantRepository';
+import { up } from '../../../../../src/database/migrations/20261118000000-add-agent-host-grants';
+import { ConsentService } from '../../../../../src/services/kg/privacy/ConsentService';
+import { AgentHostGrantService } from '../../../../../src/services/kg/privacy/AgentHostGrantService';
+import { loadAgentHostGrantState } from '../../../../../src/services/kg/privacy/agentHostGrantState';
+import { AGENT_CATALOG } from '../../../../../src/mcp/catalog';
+import {
+  createFakeEntityStore,
+  type FakeEntityStore,
+} from '../../../../helpers/fakeEntityStore';
+
+const TOOLS = AGENT_CATALOG.map((e) => ({ name: e.name, class: e.class }));
+
+describe('AgentHostGrantService', () => {
+  let raw: Database.Database;
+  let repo: AgentHostGrantRepository;
+  let store: FakeEntityStore;
+  let audit: { logEvent: ReturnType<typeof vi.fn> };
+  let service: AgentHostGrantService;
+  let changes: string[];
+
+  beforeEach(() => {
+    raw = new Database(':memory:');
+    up(raw as never);
+    const db = {
+      isConnected: () => true,
+      prepare: (sql: string) => raw.prepare(sql),
+      beginTransaction: () => raw.exec('BEGIN'),
+      commit: () => raw.exec('COMMIT'),
+      rollback: () => raw.exec('ROLLBACK'),
+    };
+    repo = new AgentHostGrantRepository(db as never);
+    store = createFakeEntityStore();
+    audit = { logEvent: vi.fn().mockResolvedValue({ success: true }) };
+    const consentService = new ConsentService(
+      db as any,
+      store.entityService as any,
+      audit as any
+    );
+    service = new AgentHostGrantService({
+      repository: repo,
+      consentService,
+      auditLogService: audit as any,
+      tools: TOOLS,
+      now: () => '2026-11-19T10:00:00.000Z',
+    });
+    changes = [];
+    service.onChange((host) => changes.push(host));
+  });
+  afterEach(() => raw.close());
+
+  const rows = () => raw.prepare(`SELECT * FROM agent_host_grants`).all();
+  const state = async (
+    host: Parameters<AgentHostGrantService['loadState']>[0]
+  ) => (await service.loadState(host)).state;
+
+  it('getGrant of an unknown host: state none, every tool at its default, as an array', async () => {
+    const grant = await service.getGrant('cursor');
+    expect(grant.data?.state).toBe('none');
+    expect(grant.data?.tool_modes).toHaveLength(TOOLS.length);
+    expect(grant.data?.tool_modes[0]).toEqual({
+      tool: TOOLS[0].name,
+      mode: TOOLS[0].class === 'read' ? 'on' : 'propose',
+      tool_class: TOOLS[0].class,
+    });
+    expect(grant.data?.redacted_fields).toEqual([
+      'email',
+      'phone',
+      'notes',
+      'observations',
+    ]);
+  });
+
+  it('enableHost: a row with the enabled-host defaults plus a granted Consent; notifies', async () => {
+    const grant = await service.enableHost('claude-code');
+    expect(grant.data).toMatchObject({
+      host_id: 'claude-code',
+      state: 'enabled',
+      merge_mode: 'off',
+      summaries_only: false,
+    });
+    const modeOf = (tool: string) =>
+      grant.data?.tool_modes.find((t) => t.tool === tool)?.mode;
+    expect(modeOf('add-note')).toBe('propose');
+    expect(modeOf('find-contacts')).toBe('on');
+    // IG1: ending relationships is off on every new grant.
+    expect(modeOf('remove-relation')).toBe('off');
+    expect(grant.data?.display_name).toBeNull();
+    expect(rows()).toHaveLength(1);
+    expect(changes).toEqual(['claude-code']);
+  });
+
+  it('a pending row also resolves remove-relation off', async () => {
+    await service.ensurePendingGrant('codex-cli');
+    const grant = await service.getGrant('codex-cli');
+    expect(
+      grant.data?.tool_modes.find((t) => t.tool === 'remove-relation')?.mode
+    ).toBe('off');
+  });
+
+  it('the End relationships switch turns remove-relation on', async () => {
+    await service.enableHost('claude-code');
+    const grant = await service.updateGrant({
+      host_id: 'claude-code',
+      tool_modes: [{ tool: 'remove-relation', mode: 'propose' }],
+    });
+    expect(
+      grant.data?.tool_modes.find((t) => t.tool === 'remove-relation')?.mode
+    ).toBe('propose');
+  });
+
+  it('has no upgrade path (green field)', () => {
+    expect('upgradeLegacy' in service).toBe(false);
+  });
+
+  it('enableHost keeps an existing pending row and its configuration', async () => {
+    await service.ensurePendingGrant('cursor');
+    await service.updateGrant({
+      host_id: 'cursor',
+      tool_modes: [{ tool: 'find-contacts', mode: 'off' }],
+    });
+    await service.enableHost('cursor');
+    const grant = await service.getGrant('cursor');
+    expect(grant.data?.state).toBe('enabled');
+    expect(
+      grant.data?.tool_modes.find((t) => t.tool === 'find-contacts')?.mode
+    ).toBe('off');
+  });
+
+  it('a failed enable rolls the new row back with the Consent', async () => {
+    audit.logEvent.mockResolvedValueOnce({ success: false, error: 'disk' });
+    const result = await service.enableHost('goose');
+    expect(result.success).toBe(false);
+    expect(rows()).toEqual([]);
+    expect(await state('goose')).toBe('none');
+    expect(changes).toEqual([]);
+  });
+
+  it('revokeHost: revoked on the next read; another host is untouched', async () => {
+    await service.enableHost('claude-code');
+    await service.enableHost('cursor');
+    await service.revokeHost('cursor');
+    expect(await state('cursor')).toBe('revoked');
+    expect(await state('claude-code')).toBe('enabled');
+    expect(changes).toEqual(['claude-code', 'cursor', 'cursor']);
+  });
+
+  it('re-enabling a revoked host enables it again', async () => {
+    await service.enableHost('cursor');
+    await service.revokeHost('cursor');
+    await service.enableHost('cursor');
+    expect(await state('cursor')).toBe('enabled');
+  });
+
+  it('ensurePendingGrant: one disabled pending row, never a second, never touching it', async () => {
+    await service.ensurePendingGrant('codex-cli');
+    expect(await state('codex-cli')).toBe('pending');
+    await service.ensurePendingGrant('codex-cli');
+    expect(rows()).toHaveLength(1);
+    expect(changes).toEqual(['codex-cli']);
+    expect(audit.logEvent).not.toHaveBeenCalled();
+  });
+
+  describe('updateGrant', () => {
+    beforeEach(async () => {
+      await service.enableHost('claude-code');
+      audit.logEvent.mockClear();
+      changes = [];
+    });
+
+    it('merges tool modes and settings, audits a PII-free consent_change, notifies', async () => {
+      const result = await service.updateGrant({
+        host_id: 'claude-code',
+        tool_modes: [{ tool: 'add-note', mode: 'off' }],
+        merge_mode: 'propose',
+        summaries_only: true,
+      });
+      expect(result.success).toBe(true);
+      expect(repo.get('claude-code')).toMatchObject({
+        tool_modes: { 'add-note': 'off' },
+        merge_mode: 'propose',
+        summaries_only: true,
+      });
+      const [eventType, , meta] = audit.logEvent.mock.calls[0];
+      expect(eventType).toBe('consent_change');
+      expect(meta.integration).toBe('agent_host');
+      expect(JSON.parse(meta.metadata_json)).toEqual({
+        action: 'update',
+        host_id: 'claude-code',
+        tool_modes: [{ tool: 'add-note', mode: 'off' }],
+        merge_mode: 'propose',
+        summaries_only: true,
+      });
+      expect(changes).toEqual(['claude-code']);
+    });
+
+    it.each([
+      [{ tool: 'no-such-tool', mode: 'off' }, 'Unknown tool'],
+      [{ tool: 'find-contacts', mode: 'propose' }, 'Invalid mode'],
+      [{ tool: 'add-note', mode: 'direct' }, 'Direct mode'],
+    ])('refuses %o', async (toolMode, message) => {
+      const result = await service.updateGrant({
+        host_id: 'claude-code',
+        tool_modes: [toolMode],
+      });
+      expect(result.success).toBe(false);
+      expect(result.error).toContain(message);
+      expect(repo.get('claude-code')?.tool_modes).toEqual({});
+    });
+
+    it('refuses a malformed input and an unknown host', async () => {
+      expect(
+        (await service.updateGrant({ host_id: 'claude-code', extra: 1 }))
+          .success
+      ).toBe(false);
+      const unknown = await service.updateGrant({
+        host_id: 'hermes',
+        summaries_only: true,
+      });
+      expect(unknown).toMatchObject({ success: false, code: 'NOT_FOUND' });
+    });
+
+    it('a failed audit rolls the row change back', async () => {
+      audit.logEvent.mockResolvedValueOnce({ success: false });
+      const result = await service.updateGrant({
+        host_id: 'claude-code',
+        tool_modes: [{ tool: 'add-note', mode: 'off' }],
+      });
+      expect(result.success).toBe(false);
+      expect(repo.get('claude-code')?.tool_modes).toEqual({});
+      expect(changes).toEqual([]);
+    });
+  });
+
+  describe('legacy-unnamed', () => {
+    it('enableLegacyOnAgentAccess: creates the grant with the defaults, audited', async () => {
+      const result = await service.enableLegacyOnAgentAccess();
+      expect(result.data).toBe('created');
+      expect(repo.get('legacy-unnamed')).toMatchObject({
+        display_name: null,
+        tool_modes: {},
+        merge_mode: 'off',
+        redacted_fields: ['email', 'phone', 'notes', 'observations'],
+        summaries_only: false,
+      });
+      expect(await state('legacy-unnamed')).toBe('enabled');
+      const view = await service.getGrant('legacy-unnamed');
+      expect(view.data?.display_name).toBeNull();
+      expect(
+        view.data?.tool_modes.find((t) => t.tool === 'remove-relation')?.mode
+      ).toBe('off');
+      expect(audit.logEvent).toHaveBeenCalledWith(
+        'consent_change',
+        expect.any(String),
+        expect.objectContaining({ integration: 'agent_host' })
+      );
+    });
+
+    it.each(['pending', 'revoked'] as const)(
+      'enableLegacyOnAgentAccess never touches an existing %s row',
+      async (existing) => {
+        if (existing === 'pending') {
+          await service.ensurePendingGrant('legacy-unnamed');
+        } else {
+          await service.enableLegacyOnAgentAccess();
+          await service.revokeHost('legacy-unnamed');
+        }
+        audit.logEvent.mockClear();
+        const result = await service.enableLegacyOnAgentAccess();
+        expect(result.data).toBe('exists');
+        expect(await state('legacy-unnamed')).toBe(existing);
+        expect(audit.logEvent).not.toHaveBeenCalled();
+      }
+    );
+
+    it('a store that cannot be read fails, writing nothing', async () => {
+      raw.exec('DROP TABLE agent_host_grants');
+      const result = await service.enableLegacyOnAgentAccess();
+      expect(result.success).toBe(false);
+      expect(store.entities).toEqual([]);
+    });
+  });
+});
+
+describe('loadAgentHostGrantState', () => {
+  const row = { host_id: 'cursor' } as any;
+  const consent = (data: Record<string, unknown> | null, success = true) =>
+    vi.fn(async () => ({ success, data }) as any);
+
+  it('no row → none, without reading the Consent', async () => {
+    const getHostConsent = consent({});
+    const snapshot = await loadAgentHostGrantState(
+      { getRow: () => null, getHostConsent },
+      'cursor'
+    );
+    expect(snapshot).toEqual({ state: 'none', row: null });
+    expect(getHostConsent).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [{ granted: false, revoked_at: null }, 'pending'],
+    [{ granted: true, revoked_at: null }, 'enabled'],
+    [{ granted: false, revoked_at: '2026-11-19T10:00:00Z' }, 'revoked'],
+    [{ granted: true, revoked_at: 'INVALID_REVOKED_AT' }, 'revoked'],
+  ])('%o → %s', async (data, expected) => {
+    const snapshot = await loadAgentHostGrantState(
+      { getRow: () => row, getHostConsent: consent(data) },
+      'cursor'
+    );
+    expect(snapshot.state).toBe(expected);
+  });
+
+  it('throws when the Consent or the row cannot be read', async () => {
+    await expect(
+      loadAgentHostGrantState(
+        { getRow: () => row, getHostConsent: consent(null, false) },
+        'cursor'
+      )
+    ).rejects.toThrow(/could not be read/);
+    await expect(
+      loadAgentHostGrantState(
+        {
+          getRow: () => {
+            throw new Error('no such table');
+          },
+          getHostConsent: consent({}),
+        },
+        'cursor'
+      )
+    ).rejects.toThrow('no such table');
+  });
+});

@@ -57,6 +57,7 @@ export const defaultIPCSecurityConfig: IPCSecurityConfig = {
     'kg:privacy:grantConsent',
     'kg:privacy:revokeConsent',
     'kg:privacy:declineConsent',
+    'kg:privacy:updateAgentHostGrant',
     'kg:privacy:setTelemetryEnabled',
     'kg:privacy:exportAuditLog',
     'kg:settings:exportDatabase',

@@ -135,6 +135,21 @@ export interface ActivityDirectOperations {
 // Privacy Operations (kg:privacy:* via invoke)
 // =============================================================================
 
+/** Story 71.3: an Assistant Host's grant, as the renderer receives it. */
+export interface AgentHostGrant {
+  hostId: string;
+  state: 'none' | 'pending' | 'enabled' | 'revoked';
+  displayName: string | null;
+  toolModes: {
+    tool: string;
+    mode: string;
+    toolClass: 'read' | 'write' | 'propose-only';
+  }[];
+  mergeMode: 'off' | 'propose';
+  redactedFields: string[];
+  summariesOnly: boolean;
+}
+
 /**
  * Privacy operations available through IPC.
  * Each method corresponds to an IPC channel: kg:privacy:${methodName}
@@ -152,17 +167,38 @@ export interface PrivacyOperations {
   /** Get all current consent records */
   getConsents: () => Promise<ServiceResult<unknown>>;
 
-  /** Grant consent for an integration scope. Provenance is derived by main. */
+  /** Grant consent for an integration scope. Provenance is derived by main.
+   * `hostId` is required for `agent_host` (Story 71.3). */
   grantConsent: (params: {
     integrationType: string;
+    hostId?: string;
     scopes?: string[];
     expires?: string;
   }) => Promise<ServiceResult<unknown>>;
 
-  /** Revoke consent for an integration scope */
+  /** Revoke consent for an integration scope. `hostId` is required for
+   * `agent_host` (Story 71.3) and refused for anything else. */
   revokeConsent: (params: {
     integrationType: string;
+    hostId?: string;
   }) => Promise<ServiceResult<unknown>>;
+
+  /** Story 71.3: one Assistant Host's grant. Tool modes come back as an
+   * array (`toolModes: [{ tool, mode, toolClass }]`), never a tool-keyed map:
+   * the bridge's deep camelCase transform would rewrite `find-contacts`. */
+  getAgentHostGrant: (params: {
+    hostId: string;
+  }) => Promise<ServiceResult<AgentHostGrant>>;
+
+  /** Story 71.3: change one Assistant Host's grant. Given tool modes are
+   * merged into the stored ones. */
+  updateAgentHostGrant: (params: {
+    hostId: string;
+    toolModes?: { tool: string; mode: string }[];
+    mergeMode?: 'off' | 'propose';
+    redactedFields?: string[];
+    summariesOnly?: boolean;
+  }) => Promise<ServiceResult<AgentHostGrant>>;
 
   /** Record that the user declined a consent disclosure (Story 62.2).
    * Audit-only: writes a `decline` audit entry and no Consent record, so a

@@ -19,43 +19,47 @@ import { extractEntitiesFromResult } from '../../../utils/extractEntities';
 import { AsyncMutex } from '../../../utils/AsyncMutex';
 import { TransactionManager } from '../TransactionManager';
 import { decodeConsentRecord } from './consentInterlock';
+import type { AssistantHostId } from '../../../shared/agentSurface/agentSurfaceTypes';
 import {
-  decodeConsentAuditMetadata,
-  type ConsentAuditAction,
-} from './consentAuditMetadata';
+  type ConsentAuditEntry,
+  type ConsentDecline,
+  type ConsentSource,
+  type HostConsent,
+  type IntegrationConsent,
+  type IntegrationType,
+} from './ConsentService.types';
+import {
+  AUDIT_ACTION_VERB,
+  DEFAULT_SCOPES,
+  DUPLICATE_CONSENT_MARKER,
+  absentConsent,
+  consentLockKey,
+  hostKeyOf,
+  isMoreRecentlyStamped,
+  normalizeConsentSource,
+  normalizeRevokedAt,
+  parseConsentDate,
+  refuseAgentHost,
+  requireHostId,
+  toConsentAuditEntry,
+  unreadableConsent,
+} from './consentRecords';
+import type { ConsentAuditAction } from './consentAuditMetadata';
 
 export type { ConsentAuditAction } from './consentAuditMetadata';
-
-/** Known integration types */
-export type IntegrationType =
-  | 'gmail'
-  | 'mac_contacts'
-  | 'linkedin'
-  | 'outlook'
-  | 'ai_cloud_anthropic'
-  | 'ai_cloud_openai'
-  | 'ai_cloud_mistral';
-
-/**
- * How a consent record came to exist (Story 62.1, FR18).
- *
- * `user_granted` means a human clicked Allow. `grandfathered` means the
- * startup backfill inferred consent from an integration that was already
- * connected before consent-on-activation existed — the app must never claim
- * the user clicked something they did not.
- */
-export type ConsentSource = 'user_granted' | 'grandfathered';
-
-/**
- * Past participle per action. Replaces the `${action}ed` template, which
- * rendered "grandfathereded" and "declineed".
- */
-const AUDIT_ACTION_VERB: Record<ConsentAuditAction, string> = {
-  grant: 'granted',
-  revoke: 'revoked',
-  grandfather: 'grandfathered',
-  decline: 'declined',
-};
+export type {
+  ConsentAuditEntry,
+  ConsentDecline,
+  ConsentSource,
+  HostConsent,
+  IntegrationConsent,
+  IntegrationType,
+} from './ConsentService.types';
+export { AGENT_HOST_INTEGRATION } from './ConsentService.types';
+export {
+  CORRUPT_CONSENT_AUDIT_MARKER,
+  DUPLICATE_CONSENT_MARKER,
+} from './consentRecords';
 
 /**
  * Serialises check-then-write per `integration_type`. MODULE level on purpose:
@@ -101,199 +105,6 @@ const consentWriteMutex = new AsyncMutex();
 /** Global {@link consentWriteMutex} key serialising every consent transaction. */
 const CONSENT_TRANSACTION_KEY = 'consent:transaction';
 
-/**
- * Records written before Story 62.1 carry no `source`. They pre-date the
- * backfill, so they can only have come from an explicit in-app grant.
- */
-function normalizeConsentSource(value: unknown): ConsentSource {
-  return value === 'grandfathered' ? 'grandfathered' : 'user_granted';
-}
-
-/** Parse a consent date string; null when absent or unparseable. */
-function parseConsentDate(value: unknown): string | null {
-  return typeof value === 'string' && !Number.isNaN(Date.parse(value))
-    ? value
-    : null;
-}
-
-/**
- * FR30: a non-null revoked_at that fails Date.parse must still refuse when
- * granted is true. Nulling it would make the interlock allow — keep a sentinel.
- */
-function normalizeRevokedAt(value: unknown): string | null {
-  if (typeof value === 'string' && value.length > 0) {
-    return parseConsentDate(value) ?? 'INVALID_REVOKED_AT';
-  }
-  if (value != null) return 'INVALID_REVOKED_AT';
-  return null;
-}
-
-/**
- * Greppable marker logged when more than one live `Consent` row matches a
- * single `integration_type` (Story 62.3 AC12, FR31).
- */
-export const DUPLICATE_CONSENT_MARKER = 'DUPLICATE_CONSENT_RECORDS';
-
-/**
- * Greppable marker logged on every history read, once per `consent_change`
- * AuditLog row whose `metadata_json` does not decode (DW-183). The row is
- * still returned by `getConsentHistory`, flagged `unreadable: true` — never
- * as a `grant`.
- */
-export const CORRUPT_CONSENT_AUDIT_MARKER = 'CORRUPT_CONSENT_AUDIT_ROW';
-
-/** Epoch millis for a stamp, or -Infinity when absent/unparseable. */
-function stampMillis(value: unknown): number {
-  if (value instanceof Date) {
-    const t = value.getTime();
-    return Number.isNaN(t) ? Number.NEGATIVE_INFINITY : t;
-  }
-  if (typeof value !== 'string') return Number.NEGATIVE_INFINITY;
-  const parsed = Date.parse(value);
-  return Number.isNaN(parsed) ? Number.NEGATIVE_INFINITY : parsed;
-}
-
-/**
- * How recently a Consent row was stamped: `max(revoked_at, granted_at,
- * created_at)`. `revokeConsent` writes no `granted_at`, so a null there on a
- * revoked row is expected rather than a defect to go fix.
- */
-function consentRecency(entity: Entity): number {
-  return Math.max(
-    stampMillis(entity.properties?.revoked_at),
-    stampMillis(entity.properties?.granted_at),
-    stampMillis(entity.created_at)
-  );
-}
-
-/**
- * Newest stamp wins. Ties break on `id` STRING comparison — `localeCompare`
- * is locale-sensitive and therefore not deterministic across machines.
- */
-function isMoreRecentlyStamped(candidate: Entity, best: Entity): boolean {
-  const candidateStamp = consentRecency(candidate);
-  const bestStamp = consentRecency(best);
-  if (candidateStamp !== bestStamp) return candidateStamp > bestStamp;
-  return candidate.id > best.id;
-}
-
-/** Consent state for a single integration */
-export interface IntegrationConsent {
-  integration_type: IntegrationType;
-  granted: boolean;
-  scopes: string[];
-  granted_at: string | null;
-  revoked_at: string | null;
-  /** Provenance of the grant (Story 62.1). */
-  source: ConsentSource;
-  /**
-   * Set only by {@link ConsentService.getAllConsents} on a placeholder for an
-   * integration whose stored row could not be read (Epic 62 retro item 23).
-   * Its `granted: false` is NOT a decision. The renderer's status cards (via
-   * `consentBlocked.ts`) and the Settings consent row map the marker to
-   * `CONSENT_UNAVAILABLE` / "Could not verify", matching that integration's
-   * own gate. `useConsent().hasConsent` does not read the marker and treats
-   * the placeholder as not granted; it has no production caller, since the
-   * connect disclosure gate reads `privacyClient.hasConsent` fresh.
-   */
-  unreadable?: boolean;
-}
-
-/** Outcome of an audit-only decline (Story 62.2). No Consent entity exists. */
-export interface ConsentDecline {
-  integration_type: IntegrationType;
-  scopes: string[];
-  declined_at: string;
-}
-
-/** Audit log entry for consent changes */
-export interface ConsentAuditEntry {
-  id: string;
-  integration_type: IntegrationType;
-  /** `null` only on an {@link ConsentAuditEntry.unreadable} row. */
-  action: ConsentAuditAction | null;
-  scopes: string[];
-  timestamp: string;
-  /**
-   * Set only by {@link ConsentService.getConsentHistory} on a row whose stored
-   * `metadata_json` could not be decoded (DW-183): missing, not a JSON object,
-   * an unknown action, or scopes that are not a string array. Its
-   * `action: null` and `scopes: []` are NOT a recorded decision — they only
-   * fill the shape. The row is kept, not dropped: a missing corrupt `revoke`
-   * after a `grant` would make the trail read as "still granted".
-   */
-  unreadable?: boolean;
-}
-
-/** Default scopes per integration */
-const DEFAULT_SCOPES: Record<IntegrationType, string[]> = {
-  gmail: ['read_emails', 'read_contacts', 'read_calendar'],
-  mac_contacts: ['read_contacts', 'write_contacts'],
-  linkedin: ['read_profile', 'read_connections'],
-  outlook: ['read_contacts'],
-  ai_cloud_anthropic: ['text_generation'],
-  ai_cloud_openai: ['text_generation'],
-  ai_cloud_mistral: ['text_generation'],
-};
-
-/** The record synthesised when no Consent entity exists for an integration. */
-function absentConsent(integrationType: IntegrationType): IntegrationConsent {
-  return {
-    integration_type: integrationType,
-    granted: false,
-    scopes: [],
-    granted_at: null,
-    revoked_at: null,
-    source: 'user_granted',
-  };
-}
-
-/**
- * The bulk-list placeholder for an integration whose stored row could not be
- * read: the absent shape plus `unreadable: true`, which is the part readers
- * must act on — `granted: false` only fills the shape.
- */
-function unreadableConsent(
-  integrationType: IntegrationType
-): IntegrationConsent {
-  return { ...absentConsent(integrationType), unreadable: true };
-}
-
-/**
- * Project a stored `consent_change` AuditLog row onto the history shape. A
- * row whose metadata does not decode is kept as an `unreadable` entry and
- * logged with {@link CORRUPT_CONSENT_AUDIT_MARKER} — ids only, never the raw
- * metadata content.
- */
-function toConsentAuditEntry(
-  entity: Entity,
-  integrationType: IntegrationType
-): ConsentAuditEntry {
-  const timestamp = entity.properties?.timestamp || entity.created_at;
-  const metadata = decodeConsentAuditMetadata(entity.properties?.metadata_json);
-  if (metadata) {
-    return {
-      id: entity.id,
-      integration_type: integrationType,
-      action: metadata.action,
-      scopes: metadata.scopes,
-      timestamp,
-    };
-  }
-  logger.warn(
-    `${CORRUPT_CONSENT_AUDIT_MARKER}: consent audit row ${entity.id} for ${integrationType} has unreadable metadata; listing it as unreadable`,
-    { audit_id: entity.id, integration_type: integrationType }
-  );
-  return {
-    id: entity.id,
-    integration_type: integrationType,
-    action: null,
-    scopes: [],
-    timestamp,
-    unreadable: true,
-  };
-}
-
 export class ConsentService extends BaseService {
   constructor(
     db: IDatabaseAccess,
@@ -321,7 +132,8 @@ export class ConsentService extends BaseService {
         // The guard AND the write live inside one critical section — the
         // "already exists?" check is worthless if a concurrent call can slip
         // between it and the write (Story 62.1 AC12).
-        return this.runConsentWrite(integrationType, () =>
+        refuseAgentHost(integrationType);
+        return this.runConsentWrite(consentLockKey(integrationType), () =>
           this.writeGrant(integrationType, scopes, source)
         );
       },
@@ -339,12 +151,14 @@ export class ConsentService extends BaseService {
   private async writeGrant(
     integrationType: IntegrationType,
     scopes: string[] | undefined,
-    source: ConsentSource
+    source: ConsentSource,
+    hostId?: AssistantHostId
   ): Promise<IntegrationConsent> {
     const resolvedScopes = scopes || DEFAULT_SCOPES[integrationType] || [];
     const now = new Date().toISOString();
+    const hostKey = hostKeyOf(hostId);
 
-    const existing = await this.findConsentEntity(integrationType);
+    const existing = await this.findConsentEntity(integrationType, hostId);
 
     // AC3 — provenance never downgrades. A `grandfathered` write against an
     // existing record leaves it untouched and reports success: the update
@@ -365,6 +179,7 @@ export class ConsentService extends BaseService {
 
     const properties = {
       integration_type: integrationType,
+      ...hostKey,
       granted: true,
       scopes: resolvedScopes,
       granted_at: now,
@@ -392,11 +207,13 @@ export class ConsentService extends BaseService {
     await this.createAuditEntry(
       integrationType,
       source === 'grandfathered' ? 'grandfather' : 'grant',
-      resolvedScopes
+      resolvedScopes,
+      hostId
     );
 
     return {
       integration_type: integrationType,
+      ...hostKey,
       granted: true,
       scopes: resolvedScopes,
       granted_at: now,
@@ -413,10 +230,12 @@ export class ConsentService extends BaseService {
     integrationType: IntegrationType
   ): Promise<ServiceResult<IntegrationConsent>> {
     return safeExecute(
-      async () =>
-        this.runConsentWrite(integrationType, () =>
+      async () => {
+        refuseAgentHost(integrationType);
+        return this.runConsentWrite(consentLockKey(integrationType), () =>
           this.writeRevoke(integrationType)
-        ),
+        );
+      },
       {
         service: this.serviceName,
         operation: 'revokeConsent',
@@ -426,19 +245,22 @@ export class ConsentService extends BaseService {
 
   /** Revoke body. Callers MUST run it through {@link runConsentWrite}. */
   private async writeRevoke(
-    integrationType: IntegrationType
+    integrationType: IntegrationType,
+    hostId?: AssistantHostId
   ): Promise<IntegrationConsent> {
     const now = new Date().toISOString();
-    const existing = await this.findConsentEntity(integrationType);
+    const hostKey = hostKeyOf(hostId);
+    const existing = await this.findConsentEntity(integrationType, hostId);
 
     if (!existing) {
-      return absentConsent(integrationType);
+      return { ...absentConsent(integrationType), ...hostKey };
     }
 
     const previousScopes = existing.properties?.scopes || [];
     const updateResult = await this.entityService.updateEntity(existing.id, {
       properties: {
         integration_type: integrationType,
+        ...hostKey,
         granted: false,
         scopes: [],
         revoked_at: now,
@@ -448,10 +270,16 @@ export class ConsentService extends BaseService {
       throw new Error(updateResult.error || 'Failed to revoke consent');
     }
 
-    await this.createAuditEntry(integrationType, 'revoke', previousScopes);
+    await this.createAuditEntry(
+      integrationType,
+      'revoke',
+      previousScopes,
+      hostId
+    );
 
     return {
       integration_type: integrationType,
+      ...hostKey,
       granted: false,
       scopes: [],
       granted_at: existing.properties?.granted_at || null,
@@ -507,6 +335,7 @@ export class ConsentService extends BaseService {
   ): Promise<ServiceResult<ConsentDecline>> {
     return safeExecute(
       async () => {
+        refuseAgentHost(integrationType);
         const resolvedScopes = scopes || DEFAULT_SCOPES[integrationType] || [];
 
         await this.createAuditEntry(integrationType, 'decline', resolvedScopes);
@@ -541,25 +370,35 @@ export class ConsentService extends BaseService {
   ): Promise<ServiceResult<IntegrationConsent>> {
     return safeExecute(
       async () => {
-        const existing = await this.findConsentEntity(integrationType);
-
-        if (!existing) {
-          return absentConsent(integrationType);
-        }
-
-        if (decodeConsentRecord(existing.properties) === null) {
-          throw new Error(
-            `Consent record for ${integrationType} is unreadable: not an object or granted is not a boolean`
-          );
-        }
-
-        return this.toIntegrationConsent(existing, integrationType);
+        refuseAgentHost(integrationType);
+        return this.readConsent(integrationType);
       },
       {
         service: this.serviceName,
         operation: 'getConsent',
       }
     );
+  }
+
+  /** Strict read shared by {@link getConsent} and {@link getHostConsent}. */
+  private async readConsent(
+    integrationType: IntegrationType,
+    hostId?: AssistantHostId
+  ): Promise<IntegrationConsent> {
+    const hostKey = hostKeyOf(hostId);
+    const existing = await this.findConsentEntity(integrationType, hostId);
+    if (!existing) {
+      return { ...absentConsent(integrationType), ...hostKey };
+    }
+    if (decodeConsentRecord(existing.properties) === null) {
+      throw new Error(
+        `Consent record for ${integrationType} is unreadable: not an object or granted is not a boolean`
+      );
+    }
+    return {
+      ...this.toIntegrationConsent(existing, integrationType),
+      ...hostKey,
+    };
   }
 
   /**
@@ -576,7 +415,10 @@ export class ConsentService extends BaseService {
   async getAllConsents(): Promise<ServiceResult<IntegrationConsent[]>> {
     return safeExecute(
       async () => {
-        const integrations = Object.keys(DEFAULT_SCOPES) as IntegrationType[];
+        // `agent_host` is not an integration of the Privacy panel (71.3).
+        const integrations = (
+          Object.keys(DEFAULT_SCOPES) as IntegrationType[]
+        ).filter((integration) => integration !== 'agent_host');
         const consents: IntegrationConsent[] = [];
 
         for (const integration of integrations) {
@@ -620,6 +462,7 @@ export class ConsentService extends BaseService {
   ): Promise<ServiceResult<ConsentAuditEntry[]>> {
     return safeExecute(
       async () => {
+        refuseAgentHost(integrationType);
         const rows = await this.queryConsentAuditRows(integrationType);
         return rows.map((entity) =>
           toConsentAuditEntry(entity, integrationType)
@@ -650,6 +493,76 @@ export class ConsentService extends BaseService {
     );
   }
 
+  // ==================== Assistant Host consent (Story 71.3) ====================
+  // One Consent per host, keyed on `(agent_host, host_id)`, audited with
+  // `host_id` in the metadata, locked per host. Only AgentHostGrantService
+  // calls these (pinned by agent-host-grants-single-writer.test.ts).
+
+  /**
+   * Enable a host: grant its Consent (`revoked_at: null`) and audit it, in
+   * one transaction under the host lock. `options.prepare` runs first in the
+   * same transaction, so the paired `agent_host_grants` row commits or rolls
+   * back with the grant.
+   */
+  async grantHostConsent(
+    hostId: AssistantHostId,
+    options: { prepare?: () => void } = {}
+  ): Promise<ServiceResult<HostConsent>> {
+    return this.hostWrite('grantHostConsent', hostId, (id) => {
+      options.prepare?.();
+      return this.writeGrant('agent_host', undefined, 'user_granted', id);
+    });
+  }
+
+  /** Revoke a host: stamp `revoked_at` and audit. No Consent → absent. */
+  async revokeHostConsent(
+    hostId: AssistantHostId
+  ): Promise<ServiceResult<HostConsent>> {
+    return this.hostWrite('revokeHostConsent', hostId, (id) =>
+      this.writeRevoke('agent_host', id)
+    );
+  }
+
+  /** One host's consent; strict like {@link getConsent} (fails closed). */
+  async getHostConsent(
+    hostId: AssistantHostId
+  ): Promise<ServiceResult<HostConsent>> {
+    return safeExecute(
+      async () =>
+        (await this.readConsent(
+          'agent_host',
+          requireHostId(hostId)
+        )) as HostConsent,
+      { service: this.serviceName, operation: 'getHostConsent' }
+    );
+  }
+
+  /**
+   * Run `body` under the host lock in one transaction, serialised with every
+   * other consent transaction (a grant row and its audit, written together).
+   */
+  async runHostGrantWrite<T>(
+    hostId: AssistantHostId,
+    body: () => Promise<T>
+  ): Promise<T> {
+    const host = requireHostId(hostId);
+    return this.runConsentWrite(consentLockKey('agent_host', host), body);
+  }
+
+  private hostWrite(
+    operation: string,
+    hostId: AssistantHostId,
+    write: (id: AssistantHostId) => Promise<IntegrationConsent>
+  ): Promise<ServiceResult<HostConsent>> {
+    return safeExecute(
+      async () =>
+        (await this.runHostGrantWrite(hostId, () =>
+          write(hostId)
+        )) as HostConsent,
+      { service: this.serviceName, operation }
+    );
+  }
+
   // ==================== Private Helpers ====================
 
   /**
@@ -668,12 +581,10 @@ export class ConsentService extends BaseService {
    * file I/O while the write transaction is open.
    */
   private async runConsentWrite<T>(
-    integrationType: IntegrationType,
+    lockKey: string,
     body: () => Promise<T>
   ): Promise<T> {
-    const releaseIntegration = await consentWriteMutex.acquire(
-      `consent:${integrationType}`
-    );
+    const releaseIntegration = await consentWriteMutex.acquire(lockKey);
     try {
       const releaseTransaction = await consentWriteMutex.acquire(
         CONSENT_TRANSACTION_KEY
@@ -722,11 +633,16 @@ export class ConsentService extends BaseService {
    * `deleted_at IS NULL`, so superseded entity versions never surface here.
    */
   private async findConsentEntity(
-    integrationType: IntegrationType
+    integrationType: IntegrationType,
+    hostId?: AssistantHostId
   ): Promise<Entity | null> {
+    // `host_id` is allowlisted in EntityQueryBuilder: an unlisted key would be
+    // dropped silently and the lookup would widen to every host's row.
     const queryResult = await this.entityService.queryEntities({
       type: 'Consent',
-      properties: { integration_type: integrationType },
+      properties: hostId
+        ? { integration_type: integrationType, host_id: hostId }
+        : { integration_type: integrationType },
     });
 
     // AC5/FR25: a failed query must NOT look like "absent" (which sealed
@@ -784,7 +700,8 @@ export class ConsentService extends BaseService {
   private async createAuditEntry(
     integrationType: IntegrationType,
     action: ConsentAuditAction,
-    scopes: string[]
+    scopes: string[],
+    hostId?: AssistantHostId
   ): Promise<void> {
     if (!this.auditLogService) {
       throw new Error('AuditLogService is unavailable');
@@ -792,14 +709,15 @@ export class ConsentService extends BaseService {
 
     const result = await this.auditLogService.logEvent(
       'consent_change',
-      `Consent ${AUDIT_ACTION_VERB[action]} for ${integrationType}`,
+      hostId
+        ? `Consent ${AUDIT_ACTION_VERB[action]} for ${integrationType} ${hostId}`
+        : `Consent ${AUDIT_ACTION_VERB[action]} for ${integrationType}`,
       {
         integration: integrationType,
         processed_locally: true,
-        metadata_json: JSON.stringify({
-          action,
-          scopes,
-        }),
+        metadata_json: JSON.stringify(
+          hostId ? { action, scopes, host_id: hostId } : { action, scopes }
+        ),
       }
     );
     if (result?.success !== true) {

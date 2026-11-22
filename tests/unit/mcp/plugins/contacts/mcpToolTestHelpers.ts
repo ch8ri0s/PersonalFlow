@@ -3,23 +3,22 @@ import type { ServiceContainer, ToolGate } from '../../../../../src/mcp/types';
 import { getCatalogEntry } from '../../../../../src/mcp/catalog';
 import type { AgentToolName } from '../../../../../src/mcp/catalog';
 import { registerCatalogEntry } from '../../../../../src/mcp/catalog/registerCatalog';
+import { agentErrorResult } from '../../../../../src/shared/agentSurface/agentSurfaceTypes';
 
-/** Gate that lets every category through. */
+/** Gate that lets every tool through. */
 export const allow_gate: ToolGate = {
-  allows: () => true,
-  check: async () => true,
+  check: async () => null,
 };
 
-/** Gate whose runtime check refuses every category (registration still allowed). */
+/** Gate whose runtime check refuses every tool (registration still allowed). */
 export const deny_gate: ToolGate = {
-  allows: () => true,
-  check: async () => false,
+  check: async () => agentErrorResult('TOOL_OFF', 'off'),
 };
 
 /**
  * A `register(server, services, gate)` function for one catalog tool, built on
  * the real catalog path (`registerCatalogEntry`): the static definition comes
- * from the catalog and the handler sits behind the call-time class gate.
+ * from the catalog and the handler sits behind the call-time gate.
  *
  * `createHandler` overrides the handler binding (e.g. to inject a stub).
  */

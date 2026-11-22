@@ -37,32 +37,42 @@ definition of missing data; do not invent your own.
 
 ## Access levels
 
-Every tool has a class, shown in the Access column below. The user decides
-what assistants may do in **PersonalFLOW → Settings → Integrations → AI Agent
-Access → What assistants may do**:
+Every tool has a class, shown in the Access column below:
 
 | Class | Covers |
 |---|---|
 | `read` | Search, lookup, traversal — never modifies |
-| `write` | Create and update contacts, notes and relations; end a relation (also needs a separate permission, off by default) |
+| `write` | Create and update contacts, notes and relations; end a relation |
 | `propose-only` | Queue a suggestion the user reviews in the app — never writes the graph |
 
-**Every tool is listed, whether or not its access is on.** A tool whose access
-is off answers with a `TOOL_OFF` error when you call it. Do not report a broken
-server and do not look for a workaround — say plainly that the access is off,
-and offer either to turn it on under Settings → Integrations → AI Agent Access
-→ What assistants may do, or to make the change in the PersonalFLOW app
-instead. The master switch (`mcp_enabled`) is off by default, so a connection
-existing at all means the user opted in deliberately.
+**Each assistant has its own permissions.** The user enables every assistant
+separately in **PersonalFLOW → Settings → Integrations → AI Agent Access**, and
+sets, per assistant, which tools are on or off. A new assistant starts
+disabled: there is no approval prompt, the user enables it in the app. A change
+the user makes applies from your next call, with no reconnect.
+
+- **`HOST_NOT_ENABLED`** — this assistant has not been enabled yet. Tell the
+  user to enable it under Settings → Integrations → AI Agent Access, and do not
+  retry until they have.
+- **`CONSENT_REVOKED`** — the user revoked this assistant. Stop calling tools
+  and tell the user; do not retry until they enable it again.
+- **`TOOL_OFF`** — this tool is off for this assistant. Do not report a broken
+  server and do not look for a workaround — say plainly that the tool is off,
+  and offer either to turn it on under Settings → Integrations → AI Agent
+  Access → What assistants may do, or to make the change in the PersonalFLOW
+  app instead.
+
+**Every tool is listed, whether or not it is on for you.** The master switch
+(`mcp_enabled`) is off by default, so a connection existing at all means the
+user opted in deliberately.
 
 **`MCP_DISABLED` means the user turned agent access off.** Every tool re-checks
 the master switch on each call, so a tool that worked a moment ago can return an
 error whose JSON carries `"code": "MCP_DISABLED"`. Stop calling tools, tell the
 user agent access is off, and do not retry until they turn it back on.
 
-**Ending a relationship (`remove-relation`) is off by default.** Besides
-`write` access it needs a separate permission, so it answers `TOOL_OFF` until
-the user allows it. Say so, and offer to end the relationship in the
+**Ending a relationship (`remove-relation`) has its own switch.** When it
+answers `TOOL_OFF`, say so, and offer to end the relationship in the
 PersonalFLOW app instead.
 
 Merging and deleting are never available to an assistant. A call to a tool not
@@ -164,7 +174,7 @@ When someone leaves a job or a relationship lapses, call **`remove-relation`
 with `ended_on`**: it marks the relation ended on that date and keeps the
 history — the user can still see that Ada worked at Bletchley from 1939 to
 1945. `ended_on` is required; a call without it returns `INVALID_INPUT`.
-Ending relationships is off by default (see Access levels): a `TOOL_OFF`
+Ending relationships has its own switch (see Access levels): a `TOOL_OFF`
 answer means the user has not allowed it, not that the call was wrong.
 
 If a relation was simply wrong, it is removed in the PersonalFLOW app, not by

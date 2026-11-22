@@ -15,8 +15,13 @@ import {
 
 describe('IntegrationManifest', () => {
   describe('Registry completeness', () => {
-    it('should have manifests for all 5 integration types', () => {
-      expect(Object.keys(INTEGRATION_MANIFESTS)).toHaveLength(5);
+    it('should have manifests for all 6 integration types', () => {
+      expect(Object.keys(INTEGRATION_MANIFESTS)).toHaveLength(6);
+      // Story 71.3: an Assistant Host reuses the mcp disclosure keys.
+      expect(INTEGRATION_MANIFESTS.agent_host).toEqual({
+        ...INTEGRATION_MANIFESTS.mcp,
+        integration_type: 'agent_host',
+      });
       expect(INTEGRATION_MANIFESTS).toHaveProperty('gmail');
       expect(INTEGRATION_MANIFESTS).toHaveProperty('mac_contacts');
       expect(INTEGRATION_MANIFESTS).toHaveProperty('linkedin');
@@ -173,9 +178,9 @@ describe('IntegrationManifest', () => {
   });
 
   describe('getAllIntegrationManifests()', () => {
-    it('should return array of all 5 manifests', () => {
+    it('should return array of all 6 manifests', () => {
       const result = getAllIntegrationManifests();
-      expect(result).toHaveLength(5);
+      expect(result).toHaveLength(6);
     });
 
     it('should include all integration types', () => {

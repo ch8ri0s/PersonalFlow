@@ -14,8 +14,7 @@ import { MCP_SERVER_INFO } from '../../../../src/mcp/serverInfo';
 import type { ToolGate } from '../../../../src/mcp/consent';
 
 export const ALLOW_ALL: ToolGate = {
-  allows: () => true,
-  check: async () => true,
+  check: async () => null,
 };
 
 export interface CatalogTestServer {

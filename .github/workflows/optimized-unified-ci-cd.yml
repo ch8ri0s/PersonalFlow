@@ -882,6 +882,10 @@ jobs:
           GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
           GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
           GOOGLE_REDIRECT_URI: ${{ secrets.GOOGLE_REDIRECT_URI }}
+          # Baked in by electron.vite.config.js `define`; empty when the
+          # secret is unset, which leaves telemetry inert even after opt-in.
+          POSTHOG_API_KEY: ${{ secrets.POSTHOG_API_KEY }}
+          POSTHOG_HOST: ${{ secrets.POSTHOG_HOST }}
           # Signing certs are scoped per platform. electron-builder's Windows
           # signer reads WIN_CSC_LINK and falls back to CSC_LINK when it is
           # unset, so an unscoped CSC_LINK made the Windows leg Authenticode-

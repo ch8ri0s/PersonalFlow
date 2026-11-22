@@ -62,7 +62,8 @@ describe('PostHogService', () => {
       expect(result).toEqual({ success: true, data: true });
       expect(mockPostHogConstructor).toHaveBeenCalledWith('phc_test_key', {
         host: 'https://app.posthog.com',
-        flushInterval: 30000,
+        flushInterval: 10000,
+        disableGeoip: true,
       });
       expect(mockLogger.info).toHaveBeenCalledWith('PostHogService started');
     });
@@ -232,6 +233,89 @@ describe('PostHogService', () => {
       expect(proto).not.toContain('checkOrCreateConsent');
       expect(proto).not.toContain('hasConsent');
       expect(proto).not.toContain('revokeConsent');
+    });
+  });
+
+  describe('install id and super properties', () => {
+    it('uses the distinctId passed to start()', async () => {
+      await service.start('key', 'https://host.com', {
+        distinctId: 'install-1',
+      });
+      service.capture('evt');
+
+      expect(mockPostHogInstance.capture).toHaveBeenCalledWith(
+        expect.objectContaining({ distinctId: 'install-1' })
+      );
+    });
+
+    it('merges constructor defaults, start() super properties, then event properties', async () => {
+      service = new PostHogService({
+        defaultSuperProperties: { $app_version: '2.0.4', $os: 'Mac OS X' },
+      });
+      await service.start('key', 'https://host.com', {
+        superProperties: { $os: 'Linux' },
+      });
+      service.capture('evt', { $app_version: 'override', count: 3 });
+
+      expect(mockPostHogInstance.capture).toHaveBeenCalledWith({
+        distinctId: 'anonymous',
+        event: 'evt',
+        properties: { $app_version: 'override', $os: 'Linux', count: 3 },
+      });
+    });
+
+    it('drops start() super properties and id after stop()', async () => {
+      mockPostHogInstance.shutdown.mockResolvedValue(undefined);
+      await service.start('key', 'https://host.com', {
+        distinctId: 'install-1',
+        superProperties: { a: 1 },
+      });
+      service.stop();
+      await service.start('key', 'https://host.com');
+      service.capture('evt');
+
+      expect(mockPostHogInstance.capture).toHaveBeenCalledWith({
+        distinctId: 'anonymous',
+        event: 'evt',
+        properties: {},
+      });
+    });
+  });
+
+  describe('shutdown()', () => {
+    it('awaits client.shutdown with the timeout so the last batch is delivered', async () => {
+      mockPostHogInstance.shutdown.mockResolvedValue(undefined);
+      await service.start('key', 'https://host.com');
+
+      await service.shutdown(1500);
+
+      expect(mockPostHogInstance.shutdown).toHaveBeenCalledWith(1500);
+      expect(service.isClientLoaded()).toBe(false);
+    });
+
+    it('uses a bounded default timeout', async () => {
+      mockPostHogInstance.shutdown.mockResolvedValue(undefined);
+      await service.start('key', 'https://host.com');
+
+      await service.shutdown();
+
+      expect(mockPostHogInstance.shutdown).toHaveBeenCalledWith(3000);
+    });
+
+    it('is a no-op when not started', async () => {
+      await service.shutdown();
+      expect(mockPostHogInstance.shutdown).not.toHaveBeenCalled();
+    });
+
+    it('logs and swallows shutdown errors', async () => {
+      await service.start('key', 'https://host.com');
+      mockPostHogInstance.shutdown.mockRejectedValueOnce(new Error('offline'));
+
+      await expect(service.shutdown()).resolves.toBeUndefined();
+      expect(mockLogger.error).toHaveBeenCalledWith(
+        'PostHogService shutdown error',
+        expect.any(Error)
+      );
     });
   });
 });

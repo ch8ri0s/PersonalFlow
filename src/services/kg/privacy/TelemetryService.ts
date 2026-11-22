@@ -7,6 +7,7 @@
  *
  * Story 6-10: No Telemetry by Default
  */
+import { randomUUID } from 'node:crypto';
 import { BaseService } from '../../BaseService';
 import type { ServiceResult } from '../../../utils/ServiceResultBuilder';
 import type { IDatabaseAccess } from '../../../types/IDatabaseAccess';
@@ -39,8 +40,21 @@ export interface TelemetryDataCategory {
   examples: string[];
 }
 
+/**
+ * PostHog EU Cloud: analytics data stays in the EU when no host is configured.
+ * A key from a US project must set POSTHOG_HOST explicitly.
+ */
+const DEFAULT_POSTHOG_HOST = 'https://eu.i.posthog.com';
+
 /** The setting key for telemetry preference */
 const TELEMETRY_SETTING_KEY = 'telemetry_enabled';
+
+/**
+ * Lifecycle events emitted by the main process itself, so daily/weekly active
+ * installs and the opt-in rate are measurable even when no screen is tracked.
+ */
+const APP_LAUNCHED_EVENT = 'app_launched';
+const TELEMETRY_OPTED_IN_EVENT = 'telemetry_opted_in';
 
 /** Telemetry data description - honest and specific */
 const TELEMETRY_DATA_DESCRIPTION: TelemetryDataDescription = {
@@ -61,6 +75,7 @@ const TELEMETRY_DATA_DESCRIPTION: TelemetryDataDescription = {
         'App version number',
         'Operating system type (macOS, Windows, Linux)',
         'Electron version',
+        'A random installation identifier, discarded when you opt out',
       ],
     },
     {
@@ -86,13 +101,38 @@ const TELEMETRY_DATA_DESCRIPTION: TelemetryDataDescription = {
     'No personal contact data, names, emails, or relationship information is ever collected. All data is anonymous and cannot be linked to your identity.',
 };
 
+/**
+ * Install id to persist for a consent decision. Opting out forgets it; a later
+ * opt-in mints a new one, so past and future activity cannot be joined.
+ */
+function resolveAnalyticsId(
+  enabled: boolean,
+  existing: Entity | null
+): string | null {
+  if (!enabled) {
+    return null;
+  }
+  const current = existing?.properties?.analytics_id;
+  return typeof current === 'string' && current.length > 0
+    ? current
+    : randomUUID();
+}
+
+/** Values written to the telemetry Setting entity on a consent change. */
+interface TelemetrySettingWrite {
+  enabled: boolean;
+  now: string;
+  /** Anonymous install id while opted in; null once opted out. */
+  analyticsId: string | null;
+}
+
 export class TelemetryService extends BaseService {
   constructor(
     db: IDatabaseAccess,
-    private entityService: EntityServiceFacade,
-    private auditLogService?: AuditLogService,
-    private postHogService?: PostHogAnalyticsService,
-    private secureConfigService?: SecureConfigService
+    private readonly entityService: EntityServiceFacade,
+    private readonly auditLogService?: AuditLogService,
+    private readonly postHogService?: PostHogAnalyticsService,
+    private readonly secureConfigService?: SecureConfigService
   ) {
     super('TelemetryService', db as any);
   }
@@ -108,10 +148,15 @@ export class TelemetryService extends BaseService {
       if (result.success && result.data === true) {
         const credentials = await this.getPostHogCredentials();
         if (credentials) {
-          await this.postHogService.start(
+          const analyticsId = await this.ensureAnalyticsId();
+          const started = await this.postHogService.start(
             credentials.api_key,
-            credentials.host
+            credentials.host,
+            this.buildStartOptions(analyticsId)
           );
+          if (started?.success) {
+            this.postHogService.capture(APP_LAUNCHED_EVENT);
+          }
           logger.info('PostHog started via boot-time reconciliation');
         } else {
           logger.info('Telemetry enabled but PostHog API key not configured');
@@ -156,34 +201,20 @@ export class TelemetryService extends BaseService {
       async () => {
         const now = new Date().toISOString();
         const existing = await this.findTelemetrySetting();
+        const wasEnabled = existing?.properties?.value === true;
+        const analyticsId = resolveAnalyticsId(enabled, existing);
 
         if (existing) {
-          await this.updateExistingSetting(existing, enabled, now);
+          await this.updateExistingSetting(existing, {
+            enabled,
+            now,
+            analyticsId,
+          });
         } else {
-          await this.createNewSetting(enabled, now);
+          await this.createNewSetting({ enabled, now, analyticsId });
         }
 
-        // Start or stop PostHog based on consent decision
-        if (this.postHogService) {
-          try {
-            if (enabled) {
-              const credentials = await this.getPostHogCredentials();
-              if (credentials) {
-                await this.postHogService.start(
-                  credentials.api_key,
-                  credentials.host
-                );
-              }
-            } else if (this.postHogService.isClientLoaded()) {
-              this.postHogService.stop();
-            }
-          } catch (error) {
-            // Log but don't fail the main operation
-            logger.warn('Failed to start/stop PostHog provider', {
-              error: (error as Error).message,
-            });
-          }
-        }
+        await this.applyConsentToProvider({ analyticsId, wasEnabled });
 
         await this.logConsentChange(enabled);
 
@@ -249,6 +280,75 @@ export class TelemetryService extends BaseService {
   // ==================== Private Helpers ====================
 
   /**
+   * Start or stop PostHog to match the consent decision just persisted.
+   * A null `analyticsId` means consent was withdrawn. Never fails the caller.
+   */
+  private async applyConsentToProvider({
+    analyticsId,
+    wasEnabled,
+  }: {
+    analyticsId: string | null;
+    wasEnabled: boolean;
+  }): Promise<void> {
+    if (!this.postHogService) {
+      return;
+    }
+    try {
+      if (!analyticsId) {
+        if (this.postHogService.isClientLoaded()) {
+          this.postHogService.stop();
+        }
+        return;
+      }
+      const credentials = await this.getPostHogCredentials();
+      if (!credentials) {
+        return;
+      }
+      const started = await this.postHogService.start(
+        credentials.api_key,
+        credentials.host,
+        this.buildStartOptions(analyticsId)
+      );
+      if (started?.success && !wasEnabled) {
+        this.postHogService.capture(TELEMETRY_OPTED_IN_EVENT);
+      }
+    } catch (error) {
+      // Log but don't fail the main operation
+      logger.warn('Failed to start/stop PostHog provider', {
+        error: (error as Error).message,
+      });
+    }
+  }
+
+  private buildStartOptions(analyticsId: string): { distinctId: string } {
+    return { distinctId: analyticsId };
+  }
+
+  /**
+   * Return the persisted anonymous install id, minting one for installs that
+   * opted in before ids existed (they would otherwise all report as one user).
+   */
+  private async ensureAnalyticsId(): Promise<string> {
+    const existing = await this.findTelemetrySetting();
+    const current = existing?.properties?.analytics_id;
+    if (typeof current === 'string' && current.length > 0) {
+      return current;
+    }
+    const analyticsId = randomUUID();
+    if (existing) {
+      const updateResult = await this.entityService.updateEntity(existing.id, {
+        properties: { ...existing.properties, analytics_id: analyticsId },
+      });
+      if (!updateResult.success) {
+        logger.warn('Failed to persist analytics install id', {
+          error: updateResult.error,
+        });
+      }
+    }
+    return analyticsId;
+  }
+
+  /**
    * Check if the analytics provider (PostHog) is configured.
    * Returns only a boolean — never exposes the actual API key or host.
    */
@@ -285,7 +385,7 @@ export class TelemetryService extends BaseService {
 
     const host =
       (await this.secureConfigService.getOAuthCredential('posthog', 'host')) ||
-      'https://app.posthog.com';
+      DEFAULT_POSTHOG_HOST;
 
     return { api_key, host };
   }
@@ -295,14 +395,14 @@ export class TelemetryService extends BaseService {
    */
   private async updateExistingSetting(
     existing: Entity,
-    enabled: boolean,
-    now: string
+    { enabled, now, analyticsId }: TelemetrySettingWrite
   ): Promise<void> {
     const updateResult = await this.entityService.updateEntity(existing.id, {
       properties: {
         key: TELEMETRY_SETTING_KEY,
         value: enabled,
         category: 'privacy',
+        analytics_id: analyticsId,
         opted_in_at: enabled ? now : existing.properties?.opted_in_at || null,
         opted_out_at: !enabled
           ? now
@@ -320,11 +420,16 @@ export class TelemetryService extends BaseService {
   /**
    * Create a new telemetry setting entity
    */
-  private async createNewSetting(enabled: boolean, now: string): Promise<void> {
+  private async createNewSetting({
+    enabled,
+    now,
+    analyticsId,
+  }: TelemetrySettingWrite): Promise<void> {
     const createResult = await this.entityService.createEntity('Setting', {
       key: TELEMETRY_SETTING_KEY,
       value: enabled,
       category: 'privacy',
+      analytics_id: analyticsId,
       description: 'Anonymous usage telemetry opt-in preference',
       opted_in_at: enabled ? now : null,
       opted_out_at: !enabled ? now : null,

@@ -93,7 +93,8 @@ describe('PostHogService — Lifecycle (Story 28.5)', () => {
       expect(mockPostHogConstructor).toHaveBeenCalledTimes(1);
       expect(mockPostHogConstructor).toHaveBeenCalledWith('key-1', {
         host: 'https://host-1.com',
-        flushInterval: 30000,
+        flushInterval: 10000,
+        disableGeoip: true,
       });
 
       service.stop();
@@ -102,7 +103,8 @@ describe('PostHogService — Lifecycle (Story 28.5)', () => {
       expect(mockPostHogConstructor).toHaveBeenCalledTimes(2);
       expect(mockPostHogConstructor).toHaveBeenLastCalledWith('key-2', {
         host: 'https://host-2.com',
-        flushInterval: 30000,
+        flushInterval: 10000,
+        disableGeoip: true,
       });
       expect(service.isClientLoaded()).toBe(true);
     });

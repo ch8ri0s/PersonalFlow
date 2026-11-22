@@ -3,7 +3,7 @@
  * Tasks page (M9) — every task, open ones grouped by due bucket (overdue,
  * today, upcoming, no due date) and completed ones last.
  */
-import React, { useEffect } from 'react';
+import React from 'react';
 import { Plus } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '../ui';
@@ -11,7 +11,6 @@ import { PageHeader } from '../components/molecules/PageHeader';
 import { TaskList } from '../components/tasks/TaskList';
 import { useTaskDisplay } from '../components/tasks/useTaskDisplay';
 import { useTasks } from '../hooks/domain/useTasks';
-import { analyticsService } from '../services/AnalyticsService';
 import { useUIStore } from '../stores/uiStore';
 import type { Task, TaskBucket } from '../ipc/operations/taskOperations';
 
@@ -23,10 +22,6 @@ const Tasks: React.FC = () => {
     useTasks({ includeCompleted: true });
   const openTaskComposer = useUIStore((state) => state.openTaskComposer);
   const display = useTaskDisplay(tasks);
-
-  useEffect(() => {
-    void analyticsService.trackPageView('tasks');
-  }, []);
 
   const open = tasks.filter((task) => task.completedAt === null);
   const completed = tasks.filter((task) => task.completedAt !== null);

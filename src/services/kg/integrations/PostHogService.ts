@@ -5,23 +5,61 @@
  * Minimal analytics transport with no consent logic.
  * Consent is managed by TelemetryService (Story 28.2).
  *
- * 4 public methods: start, stop, capture, identify.
+ * Public surface: start, stop, shutdown, capture, identify, flush.
  */
 
 import type { PostHog } from 'posthog-node';
 import { logger } from '../../../utils/logger';
 import type { ServiceResult } from '../../../utils/ServiceResultBuilder';
 
+/** Fallback when no install id is supplied — every install would collapse into one person. */
+const ANONYMOUS_DISTINCT_ID = 'anonymous';
+
+/** Events are batched; a short interval keeps short sessions from being lost on quit. */
+const FLUSH_INTERVAL_MS = 10000;
+
+/** Upper bound on how long app quit may wait for the final flush. */
+const DEFAULT_SHUTDOWN_TIMEOUT_MS = 3000;
+
+export interface PostHogStartOptions {
+  /**
+   * Random per-install identifier (never derived from user data). Without it
+   * every install shares one distinct id, so unique users, retention and
+   * funnels cannot be computed.
+   */
+  distinctId?: string;
+  /** Properties attached to every captured event (app version, OS, ...). */
+  superProperties?: Record<string, unknown>;
+}
+
+export interface PostHogServiceOptions {
+  /**
+   * Process-wide properties (app version, OS, environment) attached to every
+   * event. Built in the Electron layer — services import no Electron (AD-28).
+   */
+  defaultSuperProperties?: Record<string, unknown>;
+}
+
 export class PostHogService {
   private client: PostHog | null = null;
-  private distinctId: string = 'anonymous';
+  private distinctId: string = ANONYMOUS_DISTINCT_ID;
+  private superProperties: Record<string, unknown> = {};
+  private readonly defaultSuperProperties: Record<string, unknown>;
+
+  constructor(options: PostHogServiceOptions = {}) {
+    this.defaultSuperProperties = { ...options.defaultSuperProperties };
+  }
 
   /**
    * Lazy-load posthog-node and create the client.
    * Idempotent — returns early if already started.
    * Returns ServiceResult<boolean> indicating success/failure.
    */
-  async start(apiKey: string, host: string): Promise<ServiceResult<boolean>> {
+  async start(
+    apiKey: string,
+    host: string,
+    options: PostHogStartOptions = {}
+  ): Promise<ServiceResult<boolean>> {
     if (this.client !== null) {
       return { success: true, data: true };
     }
@@ -29,8 +67,15 @@ export class PostHogService {
       const { PostHog } = await import('posthog-node');
       this.client = new PostHog(apiKey, {
         host,
-        flushInterval: 30000,
+        flushInterval: FLUSH_INTERVAL_MS,
+        // The consent notice promises data "cannot be linked to your identity".
+        disableGeoip: true,
       });
+      this.distinctId = options.distinctId || ANONYMOUS_DISTINCT_ID;
+      this.superProperties = {
+        ...this.defaultSuperProperties,
+        ...options.superProperties,
+      };
       logger.info('PostHogService started');
       return { success: true, data: true };
     } catch (error) {
@@ -44,17 +89,36 @@ export class PostHogService {
   }
 
   /**
-   * Destroy the client and cancel background timers.
-   * No data is flushed — pending events are discarded.
+   * Destroy the client and cancel background timers (consent withdrawn).
+   * Not awaited: callers must not block on network after an opt-out.
    */
   stop(): void {
     if (this.client) {
-      // Shutdown cancels internal flush timer; catch to discard pending events
+      // Shutdown cancels internal flush timer; swallow network errors
       this.client.shutdown().catch(() => {});
       this.client = null;
     }
-    this.distinctId = 'anonymous';
+    this.resetIdentity();
     logger.info('PostHogService stopped');
+  }
+
+  /**
+   * App quit: deliver queued events (bounded by `timeoutMs`), then release
+   * the client. Without this, every event of the last batch window — the
+   * whole of a short session — is lost.
+   */
+  async shutdown(
+    timeoutMs: number = DEFAULT_SHUTDOWN_TIMEOUT_MS
+  ): Promise<void> {
+    const client = this.client;
+    if (!client) return;
+    this.client = null;
+    this.resetIdentity();
+    try {
+      await client.shutdown(timeoutMs);
+    } catch (error) {
+      logger.error('PostHogService shutdown error', error as Error);
+    }
   }
 
   /**
@@ -80,6 +144,7 @@ export class PostHogService {
   /**
    * Capture an analytics event. No-op when client is not started.
    * Must remain synchronous — analyticsHandlers depend on this.
+   * Event properties win over super properties on key collision.
    */
   capture(event: string, properties?: Record<string, any>): void {
     if (!this.client) return;
@@ -87,7 +152,7 @@ export class PostHogService {
       this.client.capture({
         distinctId: this.distinctId,
         event,
-        properties,
+        properties: { ...this.superProperties, ...properties },
       });
     } catch (error) {
       logger.error('PostHogService capture error', error as Error);
@@ -108,5 +173,10 @@ export class PostHogService {
     } catch (error) {
       logger.error('PostHogService identify error', error as Error);
     }
+  }
+
+  private resetIdentity(): void {
+    this.distinctId = ANONYMOUS_DISTINCT_ID;
+    this.superProperties = {};
   }
 }

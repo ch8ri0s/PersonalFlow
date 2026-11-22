@@ -56,8 +56,17 @@ export interface AnalyticsService extends BaseService {
 
 // PostHog Analytics Service interface — dumb pipe (no consent logic)
 export interface PostHogAnalyticsService {
-  start(apiKey: string, host: string): Promise<ServiceResult<boolean>>;
+  start(
+    apiKey: string,
+    host: string,
+    options?: {
+      distinctId?: string;
+      superProperties?: Record<string, unknown>;
+    }
+  ): Promise<ServiceResult<boolean>>;
   stop(): void;
+  /** App quit: flush queued events (bounded), then release the client. */
+  shutdown?(timeoutMs?: number): Promise<void>;
   capture(event: string, properties?: Record<string, any>): void;
   identify(userId: string, properties?: Record<string, any>): void;
   flush(): Promise<void>;

@@ -4,7 +4,7 @@
 
 ## Migration conventions
 
-- **File naming**: `YYYYMMDDHHMMSS-name.ts` — only the 14-digit timestamp shape (`^\d{14}-`) matters. Many files end in `000000`, but ~a third use real times and two share one timestamp; do not rename or enforce a `000000` suffix.
+- **File naming**: `YYYYMMDDHHMMSS-name.ts` — only the 14-digit timestamp shape (`^\d{14}-`) matters. Many files end in `000000`, but ~a third use real times; timestamps are not unique (four collision groups, nine files total, including one triple at `20260712000000`). Do not rename or enforce a `000000` suffix.
 - **Self-contained**: migrations may only `import type` from app code (plus Node built-ins / npm packages). The app runner (`migrationConfig.ts` `loadMigration`) loads them via native `import('file://…ts')`, whose resolver cannot follow an extensionless relative value-import → `ERR_MODULE_NOT_FOUND` aborts startup. The `migration:*` CLI runs under ts-node (`TS_NODE_TRANSPILE_ONLY=1`), which hides that failure and skips type errors — `npm run typecheck` still must pass.
 - **Fix shipped migrations forward** — never edit a migration that has run on any real DB; write a new one.
 - Sync `up`/`down` functions over a better-sqlite3 `Database`:

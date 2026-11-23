@@ -130,6 +130,108 @@ describe('installAgentDispatcher', () => {
     expect(grants.service.loadState).toHaveBeenCalledWith('claude-code');
   });
 
+  describe('installs the grant response filter on a shared snapshot store (Story 72.4)', () => {
+    const ADDRESS = 'alex@acme.example';
+
+    /** Install over a live tree whose one contact has an email address. */
+    async function installWith(
+      redaction: Partial<ReturnType<typeof fakeGrants>['redaction']>
+    ) {
+      const settings = fakeSettings({ mcp_enabled: true });
+      const grants = fakeGrants();
+      Object.assign(grants.redaction, redaction);
+      buildPack.mockResolvedValue(
+        stubPack(audit.sink, {
+          searchService: {
+            search: vi.fn(async () => ({
+              success: true,
+              data: [
+                {
+                  id: '11111111-1111-4111-8111-111111111111',
+                  type: 'Contact',
+                  properties: {
+                    first_name: 'Alex',
+                    emails: [{ address: ADDRESS }],
+                  },
+                },
+              ],
+            })),
+          },
+        } as never)
+      );
+      const tree = {
+        userSettings: { settingsService: settings.service },
+        privacy: { agentHostGrantService: grants.service },
+      } as unknown as ElectronServices;
+      let installed: AgentLedgerCallHandler | null = null;
+      await installAgentDispatcher({
+        getElectronServices: () => tree,
+        install: (handler) => {
+          installed = handler;
+        },
+        keychain: memoryKeychain().keychain,
+      });
+      return async () => {
+        const result = await installed!.call(FULL_CONTEXT, {
+          name: 'find-contacts',
+          arguments: { query: 'Alex' },
+        });
+        expect(result._meta).toEqual({ via: 'PersonalFLOW' });
+        return {
+          text: result.content[0].text,
+          body: JSON.parse(result.content[0].text),
+        };
+      };
+    }
+
+    it('a default host gets no email, and the grant (not the strictest fallback) applies', async () => {
+      const call = await installWith({
+        redacted_fields: ['email', 'phone', 'notes', 'observations'],
+      });
+      const { text, body } = await call();
+      expect(text).not.toContain(ADDRESS);
+      expect(body.omitted_fields).toEqual([
+        'email',
+        'phone',
+        'notes',
+        'observations',
+      ]);
+      // A missing snapshot would give Summaries Only (no first_name).
+      expect(body.summaries_only).toBe(false);
+      expect(body.contacts[0].first_name).toBe('Alex');
+    });
+
+    it('a host that redacts nothing receives the email', async () => {
+      const call = await installWith({ redacted_fields: [] });
+      const { body } = await call();
+      expect(body.contacts[0].emails).toEqual([ADDRESS]);
+      expect(body.omitted_fields).toEqual([]);
+    });
+
+    it('a malformed grant is reported once on logger.warn, without its raw value', async () => {
+      const { logger } = await import('../../../../../src/utils/logger');
+      const warn = vi.mocked(logger.warn);
+      warn.mockClear();
+      const call = await installWith({
+        redacted_fields: { malformed: 'oops-raw' },
+        summaries_only: false,
+      });
+      const first = await call();
+      await call();
+      expect(first.body.omitted_fields).toEqual([
+        'email',
+        'phone',
+        'notes',
+        'observations',
+      ]);
+      const lines = warn.mock.calls
+        .map((args) => String(args[0]))
+        .filter((line) => line.includes('malformed'));
+      expect(lines).toHaveLength(1);
+      expect(lines[0]).not.toContain('oops-raw');
+    });
+  });
+
   it('fails closed when the key cannot be stored', async () => {
     const settings = fakeSettings({ mcp_enabled: true });
     const tree = {

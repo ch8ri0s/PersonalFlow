@@ -4,7 +4,7 @@
  * an agent `call`. Every call goes through the same fixed pipeline:
  *
  *   validate → audit ready → rate limit → gate → scope → tool → response
- *   filter → audit
+ *   filter → audit → marker
  *
  * - validate: the envelope `{ name: string, arguments?: object }` is parsed
  *   strictly (`INVALID_INPUT`); a name outside the served set is refused
@@ -14,8 +14,9 @@
  *   argument.
  * - audit ready: a call the auditor cannot record (no sink, no HMAC key) is
  *   refused before its tool runs (fail closed, Story 71.2).
- * - rate limit, filter: injected seams with interim defaults
- *   (`dispatcherSeams.ts`); gate: the injected per-host gate
+ * - rate limit, filter: injected seams (`dispatcherSeams.ts`); the filter is
+ *   72.4's grant response filter (redaction, Summaries Only, provenance,
+ *   envelope); gate: the injected per-host gate
  *   (`hostGrantGate.ts`, Story 71.3: `mcp_enabled` → host grant → tool mode
  *   → profile; a gate throw fails closed); audit: the injected AD-25 auditor
  *   (`agentCallAuditor.ts`).
@@ -27,6 +28,8 @@
  * - tool: the 69.3 `AGENT_TOOL_HANDLERS` factory, bound lazily, one instance
  *   per tool. A throw becomes a generic `isError` result with no error text,
  *   audited `failed` / `internal_error`; the connection stays open.
+ *
+ * - marker (Story 72.4): every return carries `_meta: { via: "PersonalFLOW" }`.
  *
  * Every outcome is audited, refusals and throws included. The auditor never
  * throws into the pipeline. The dispatcher never broadcasts: services emit
@@ -47,6 +50,7 @@ import type {
   AgentToolResult,
 } from '../../../mcp/catalog/handlerTypes';
 import { checkScopedArguments } from '../../../mcp/catalog/scopeCheck';
+import { withAgentMarker } from '../../../mcp/catalog/responseFilter';
 import type { AgentReadScope } from '../../../types/kg/agentReadScopeToken';
 import { logger } from '../../../utils/logger';
 import type {
@@ -298,7 +302,7 @@ export function createAgentDispatcher(
     }
   }
 
-  async function call(
+  async function dispatch(
     context: AgentLedgerCallContext,
     params: unknown
   ): Promise<AgentToolResult> {
@@ -369,6 +373,17 @@ export function createAgentDispatcher(
       status: toolStatus(threw, result.isError === true),
     });
     return result;
+  }
+
+  /**
+   * Story 72.4: every return, refusals and failures included, carries the
+   * "via PersonalFLOW" `_meta` marker. Audits read the unmarked result.
+   */
+  async function call(
+    context: AgentLedgerCallContext,
+    params: unknown
+  ): Promise<AgentToolResult> {
+    return withAgentMarker(await dispatch(context, params));
   }
 
   return {

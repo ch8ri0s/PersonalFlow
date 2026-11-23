@@ -71,6 +71,23 @@ describe('createHeadlessHostGate', () => {
     expect(await gate.describe()).toBe(state);
   });
 
+  it('admit hands over the row the check read, and no row with a refusal (Story 72.4)', async () => {
+    let current = { ...row(), summaries_only: true };
+    const readState = vi.fn(async () => ({
+      state: 'enabled' as const,
+      row: current,
+    }));
+    const gate = createHeadlessHostGate({ readState });
+    const admitted = await gate.admit!(READ);
+    expect(admitted).toEqual({ refusal: null, grant: current });
+    current = row({ 'find-contacts': 'off' });
+    const refused = await gate.admit!(READ);
+    expect(refused.grant).toBeNull();
+    expect(readAgentErrorCode(refused.refusal)).toBe('TOOL_OFF');
+    // One fresh read per admission (no cache).
+    expect(readState).toHaveBeenCalledTimes(2);
+  });
+
   it('no legacy grant (access on before per-assistant permissions): the message says to turn agent access off and on again', async () => {
     const gate = createHeadlessHostGate({
       readState: async () => ({ state: 'none', row: null }),

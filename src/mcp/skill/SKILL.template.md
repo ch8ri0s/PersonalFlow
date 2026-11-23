@@ -90,6 +90,34 @@ not visible either. Do not guess at or search for what might be hidden, and
 never tell the user a record is private: you cannot tell a private record from
 a missing one, and neither can anyone reading your reply.
 
+## What a response contains
+
+Each assistant has its own settings for what it never receives. By default
+email addresses, phone numbers, notes and observations are left out: a contact
+comes back without `emails` or `phones`, `get-contact` without `notes`, and an
+`Email`, `Phone` or `Note` record keeps only its `id` and `type`. A name or a
+free-text value (relation context, gap descriptions) that contains an email
+address or phone number of an omitted kind comes back as `null`. Counts and
+totals still include those records. In **Summaries Only** mode every record is
+reduced to `id`, `type`, `name`, `company` and a one-line `summary`, and free
+text (relation context, gap descriptions) is left out too.
+
+Every successful response is a JSON object that keeps the tool's own keys and
+adds:
+
+- `via`: always `"PersonalFLOW"`;
+- `entity_refs`: `[{ id, type }]` for every record the response returns
+  (`type` is `null` when the response does not say);
+- `omitted_fields`: the kinds of data this assistant never receives — the
+  same list on every response, whether or not a record had such a value;
+- `summaries_only`: whether Summaries Only is on.
+
+Every result, errors included, also carries the MCP `_meta` field
+`{ "via": "PersonalFLOW" }`. A missing field is not a gap to fill: do not ask
+the user for an email address or phone number the response omitted, and do
+not try to recover it another way. If the user wants you to see a kind of data,
+they change it in PersonalFLOW.
+
 Every call you make is recorded in PersonalFLOW's audit log — scope only, never
 contact data. The user can see what you looked at.
 

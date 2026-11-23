@@ -20,17 +20,35 @@ import {
   AGENT_ACCESS_SAMPLE_RESPONSE_JSON,
   AGENT_ACCESS_SAMPLE_TOOL,
 } from './agentAccessDemystifierFixture';
+import {
+  DEFAULT_REDACTED_FIELDS,
+  type RedactionField,
+} from '../../../../../shared/agentSurface/agentHostGrant';
 
+/** What an assistant reads under the default grant (Story 72.4 filter). */
 const RECEIVES_ITEMS = [
   { id: 'profile', key: 'integrations.mcp.consent.receivesProfile' },
-  { id: 'email', key: 'integrations.mcp.consent.receivesEmail' },
   {
     id: 'relationships',
     key: 'integrations.mcp.consent.receivesRelationships',
   },
   { id: 'details', key: 'integrations.mcp.consent.receivesDetails' },
-  { id: 'noteTitles', key: 'integrations.mcp.consent.receivesNoteTitles' },
 ] as const;
+
+/**
+ * What an assistant never receives by default: one line per redaction kind
+ * of a new grant (Story 72.4, DW-288). Exhaustive over the vocabulary.
+ */
+const NEVER_KEYS: Readonly<Record<RedactionField, string>> = {
+  email: 'integrations.mcp.consent.neverEmail',
+  phone: 'integrations.mcp.consent.neverPhone',
+  notes: 'integrations.mcp.consent.neverNotes',
+  observations: 'integrations.mcp.consent.neverObservations',
+};
+const NEVER_ITEMS = DEFAULT_REDACTED_FIELDS.map((field) => ({
+  id: field,
+  key: NEVER_KEYS[field],
+}));
 
 const CHANGES_ITEMS = [
   { id: 'write', key: 'integrations.mcp.consent.changesWrite' },
@@ -74,6 +92,17 @@ export const AgentAccessConsentDialog: FC<{
           </h4>
           <ul className="list-disc space-y-1 pl-5 text-xs text-muted-foreground">
             {RECEIVES_ITEMS.map((item) => (
+              <li key={item.id}>{tSettings(item.key)}</li>
+            ))}
+          </ul>
+        </section>
+
+        <section className="space-y-2" data-testid="agent-access-consent-never">
+          <h4 className="text-sm font-semibold">
+            {tSettings('integrations.mcp.consent.neverTitle')}
+          </h4>
+          <ul className="list-disc space-y-1 pl-5 text-xs text-muted-foreground">
+            {NEVER_ITEMS.map((item) => (
               <li key={item.id}>{tSettings(item.key)}</li>
             ))}
           </ul>

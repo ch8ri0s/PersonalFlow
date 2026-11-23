@@ -16,7 +16,11 @@ import type { AgentToolName } from '../../../../src/mcp/catalog';
 import { createProposeContactHandler } from '../../../../src/mcp/plugins/contacts/tools/proposeContact';
 import { HANDLER_FAILED_MESSAGE } from '../../../../src/shared/agentSurface/agentSurfaceTypes';
 import { PRIVACY_UNCONFIRMED_MESSAGE } from '../../../../src/mcp/catalog/registerCatalog';
-import { catalogRegistrar, captureTool } from './contacts/mcpToolTestHelpers';
+import {
+  catalogRegistrar,
+  captureTool,
+  withoutEnvelope,
+} from './contacts/mcpToolTestHelpers';
 import { legacyAgentReads } from './legacyAgentReads';
 
 const HIDDEN = 'hidden-id';
@@ -28,6 +32,7 @@ const notFound = (id: string) => ({
     },
   ],
   isError: true,
+  _meta: { via: 'PersonalFLOW' },
 });
 
 /** A service bag where every member and method is a spy that must not run. */
@@ -139,6 +144,7 @@ describe('pre-tool id check on every tool that takes an id', () => {
     expect(await handler({})).toEqual({
       content: [{ type: 'text', text: PRIVACY_UNCONFIRMED_MESSAGE }],
       isError: true,
+      _meta: { via: 'PersonalFLOW' },
     });
     expect(calls).toEqual([]);
   });
@@ -156,6 +162,7 @@ describe('pre-tool id check on every tool that takes an id', () => {
     expect(await handler({ id: 'some-id' })).toEqual({
       content: [{ type: 'text', text: PRIVACY_UNCONFIRMED_MESSAGE }],
       isError: true,
+      _meta: { via: 'PersonalFLOW' },
     });
     expect(calls).toEqual([]);
   });
@@ -211,6 +218,7 @@ describe('add-contact (D3, D6)', () => {
       expect(result).toEqual({
         content: [{ type: 'text', text: HANDLER_FAILED_MESSAGE }],
         isError: true,
+        _meta: { via: 'PersonalFLOW' },
       });
       const logged = stderr.mock.calls.map((c) => c.join(' ')).join('\n');
       expect(logged).toContain('add-contact failed: TypeError');
@@ -246,6 +254,7 @@ describe('add-contact (D3, D6)', () => {
     expect(collided).toEqual({
       content: [{ type: 'text', text: HANDLER_FAILED_MESSAGE }],
       isError: true,
+      _meta: { via: 'PersonalFLOW' },
     });
     expect(JSON.stringify(collided)).toBe(JSON.stringify(failed));
     // Only the dry run ran: nothing was written.
@@ -282,6 +291,7 @@ describe('add-contact (D3, D6)', () => {
       expect(result).toEqual({
         content: [{ type: 'text', text: HANDLER_FAILED_MESSAGE }],
         isError: true,
+        _meta: { via: 'PersonalFLOW' },
       });
       expect(collision.createContact).not.toHaveBeenCalled();
     }
@@ -365,6 +375,7 @@ describe('update-contact (D3)', () => {
         },
       ],
       isError: true,
+      _meta: { via: 'PersonalFLOW' },
     });
     expect(JSON.stringify(collided)).toBe(JSON.stringify(failed));
     expect(
@@ -455,7 +466,7 @@ describe('propose-contact (D3)', () => {
     });
 
     expect(JSON.stringify(collided)).toBe(JSON.stringify(dismissed));
-    expect(JSON.parse(collided.content[0].text)).toEqual({
+    expect(withoutEnvelope(JSON.parse(collided.content[0].text))).toEqual({
       status: 'already_pending_or_dismissed',
       email: 'carl@secret.example',
       message:

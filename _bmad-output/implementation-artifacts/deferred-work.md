@@ -2846,7 +2846,8 @@ location: src/renderer/src/components/settings/panels/MCPSettingsSection.parts.t
 source_spec: `spec-69-9-manage-ai-agent-access-from-one-settings-panel.md`
 severity: low
 reason: No default response filter exists: `find-contacts` returns `emails` for every contact (`baseContact` in `src/mcp/utils.ts`) and `get-contact` returns phone numbers and notes. Story 69.9 therefore ships truthful copy (the consent dialog lists what assistants receive today; the demystifier sample equals real `mapEntityToContact` output). When Story 72.4's per-host redaction lands, restore a never-receives list in the consent dialog (en/fr), rebuild `agentAccessDemystifierFixture.ts` from the filtered output, and update the drift test in `tests/unit/renderer/components/settings/panels/MCPSettingsSection.test.tsx`.
-status: open
+status: closed
+resolved: 2026-11-23, Story 72.4 (spec-72-4-choose-what-agents-never-see.md): the consent dialog lists what assistants never receive by default (en/fr), `agentAccessDemystifierFixture.ts` equals `applyResponseFilter` output under the default grant, and the drift test runs the real filter.
 triaged: 2026-11-19 still open — No MCP response filter yet: src/mcp/utils.ts:57-66 baseContact still returns emails; 72-4 is backlog, so never-receives copy stays withheld. (owner: 72-4-choose-what-agents-never-see)
 
 ### DW-289: Add a server-side task tool (e.g. `prepare-meeting` evidence bundle) only if an Epic 81 golden prompt shows a skill over primitive tools falls short
@@ -3416,4 +3417,22 @@ location: src/types/kg/agentReadScope.ts (`agentScopedEntitySql`, `agentScopedRe
 source_spec: `_bmad-output/implementation-artifacts/spec-72-5-sensitive-and-system-entities-are-invisible-to-agents.md`
 severity: medium (unverified)
 reason: Every scoped relation row runs about six correlated subqueries (both endpoints, each with the Sensitive and attachment `NOT EXISTS`), the scoped CRM-summary and gap-rollup reads apply them across whole tables, and once any Company is Sensitive every agent call scans every current contact's `company` / `company_name` and folds it in JS. Nothing measured it; the repository already records a 740 ms regression in this rollup at 10k contacts. Settle with the Story 70.2 ledger benchmark (10k contacts, read ≤ 2 s) run with a Sensitive contact, a Sensitive Company and the scope on, plus `EXPLAIN QUERY PLAN` on the scoped relation read; medium if a read tool exceeds the budget.
+status: open
+
+### DW-313: A visible contact whose employer is private can name that company through its email domain
+
+origin: Story 72.4 decision D6 (user decision 2026-11-23, option A), carrying Story 72.5 residual R6
+location: src/mcp/catalog/responseFilter/, src/services/kg/agentSurface/AgentReadService.ts
+source_spec: `_bmad-output/implementation-artifacts/spec-72-4-choose-what-agents-never-see.md`
+severity: low
+reason: Story 72.5 blanks the company of a visible contact whose employer is Sensitive (D2/D7/D8), but its email addresses still carry the company's domain (`alex@acme.example`). Under the default grant `email` is redacted, so nothing crosses; a host whose redaction the user widened to leave `email` out receives the address and its domain. Accepted residual (R1 of 72.4): un-redacting email is the user's explicit choice. Exit, if wanted: a scope rule in `AgentReadService` that drops such a contact's addresses whose domain key equals a hidden Company's key, whatever the grant.
+status: open
+
+### DW-314: Agent tool error texts can carry service error messages, which the response filter never redacts
+
+origin: Story 72.4 review pass 1 (Blind Hunter), 2026-11-23
+location: src/mcp/plugins/*/tools/ (e.g. `errorResponse(`Error: ${error.message}`)` in get-contact, record-interaction, remove-relation, crm-summary; `Error proposing contact: ${result.error}` in propose-contact)
+source_spec: `_bmad-output/implementation-artifacts/spec-72-4-choose-what-agents-never-see.md`
+severity: medium
+reason: Story 72.4's filter (approved spec) never redacts `isError` results; it only adds the marker. Several handlers interpolate a service error message into the text, and a validation or SQL error can quote an input or stored value (an address, a phone number). Pre-existing (not caused by 72.4). Fix: make every tool error a fixed text (the ledger already maps throws to `HANDLER_FAILED_MESSAGE`), with the cause logged by error name only, and add an architecture test that no handler interpolates `error.message` / `result.error` into a result.
 status: open

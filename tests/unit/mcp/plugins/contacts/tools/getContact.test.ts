@@ -105,6 +105,7 @@ describe('get-contact tool', () => {
         success: true,
         data: {
           id: 'c-2',
+          type: 'Contact',
           properties: { first_name: 'Pierre', last_name: 'Martin' },
         },
       });
@@ -144,6 +145,9 @@ describe('get-contact tool', () => {
     expect(data.relationships[0].type).toBe('knows');
     expect(data.relationships[0].direction).toBe('outgoing');
     expect(data.relationships[0].contact.first_name).toBe('Pierre');
+    // Story 72.4: the inline ref carries its type, so the envelope declares it.
+    expect(data.relationships[0].contact.type).toBe('Contact');
+    expect(data.entity_refs).toContainEqual({ id: 'c-2', type: 'Contact' });
     expect(data.relationships[0].context).toBe('College');
   });
 

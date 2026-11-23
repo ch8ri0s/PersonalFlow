@@ -2545,7 +2545,7 @@
       "noHistoryGlobal": "No merge operations have been performed yet",
       "errorLoading": "Error loading merge history",
       "loadingHistory": "Loading merge history...",
-      "fieldsMerged": "Fields merged",
+      "fieldsMerged": "Fields merged:",
       "fields": "{{count}} field",
       "fields_one": "{{count}} field",
       "fields_other": "{{count}} fields",

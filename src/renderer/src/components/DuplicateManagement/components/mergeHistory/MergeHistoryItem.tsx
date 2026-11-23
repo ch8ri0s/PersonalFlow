@@ -69,7 +69,7 @@ export const MergeHistoryItem: React.FC<MergeHistoryItemProps> = ({
           {fieldCount > 0 && (
             <div className="mt-3 text-sm text-muted-foreground">
               <span className="font-medium">
-                {t('duplicates.mergeHistory.fieldsMerged')}:
+                {t('duplicates.mergeHistory.fieldsMerged')}
               </span>{' '}
               {t('duplicates.mergeHistory.fields', { count: fieldCount })}
             </div>

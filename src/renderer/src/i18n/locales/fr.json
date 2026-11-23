@@ -2540,7 +2540,7 @@
       "noHistoryGlobal": "Aucune opération de fusion n'a encore été effectuée",
       "errorLoading": "Erreur lors du chargement de l'historique des fusions",
       "loadingHistory": "Chargement de l'historique des fusions...",
-      "fieldsMerged": "Champs fusionnés",
+      "fieldsMerged": "Champs fusionnés :",
       "fields": "{{count}} champ",
       "fields_one": "{{count}} champ",
       "fields_other": "{{count}} champs",

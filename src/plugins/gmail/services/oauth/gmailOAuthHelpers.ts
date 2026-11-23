@@ -101,6 +101,21 @@ export function buildGmailOAuthConfig(credentials?: {
 }
 
 /**
+ * Fail fast on a missing client_id — Vite `define` injects '' when
+ * GOOGLE_CLIENT_ID is unset at build time, which would otherwise produce a
+ * malformed auth URL and Google would reject with "Error 400: invalid_request".
+ */
+export function assertGmailClientIdConfigured(config: OAuthConfig): void {
+  if (config.client_id) return;
+  throw new Error(
+    'Gmail OAuth is not configured: GOOGLE_CLIENT_ID is empty. ' +
+      'Create .env.local at the repo root with GOOGLE_CLIENT_ID and ' +
+      'GOOGLE_CLIENT_SECRET, then fully restart `npm run dev` ' +
+      '(Vite injects these at build time).'
+  );
+}
+
+/**
  * Build the Google authorization URL for the desktop-app OAuth flow.
  * Delegates to the shared builder with Google's offline/consent params.
  */

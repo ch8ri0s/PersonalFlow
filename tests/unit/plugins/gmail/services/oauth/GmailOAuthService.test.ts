@@ -23,9 +23,17 @@ import type { EntityService } from '../../../../../../src/services/kg/EntityServ
 import type { SettingsService } from '../../../../../../src/services/kg/SettingsService';
 import type { SecureStorage } from '../../../../../../src/plugins/core/types';
 import { withGoogleClientIdEnv } from '../../../../../helpers/withGoogleClientIdEnv';
-import { LOOPBACK_BUSY_MESSAGE } from '../../../../../../src/shared/oauthLoopback';
+import {
+  LOOPBACK_BUSY_MESSAGE,
+  LOOPBACK_SERVER_TIMEOUT_MS,
+} from '../../../../../../src/shared/oauthLoopback';
+import {
+  GMAIL_OAUTH_TIMEOUT_CODE,
+  GMAIL_OAUTH_TIMEOUT_ERROR,
+} from '../../../../../../src/shared/ipcChannelAllowlist';
 import type { GmailConsentGate } from '../../../../../../src/plugins/gmail/services/gmailConsentGate';
 import { CONSENT_REQUIRED_CODE } from '../../../../../../src/services/kg/privacy/consentInterlock';
+import { shell } from 'electron';
 
 vi.mock('electron', () => ({
   shell: { openExternal: vi.fn().mockResolvedValue(undefined) },
@@ -1066,7 +1074,7 @@ describe('GmailOAuthService', () => {
     });
 
     it('leaves a busy loopback slot running — it belongs to another flow', async () => {
-      const { service } = buildHarness();
+      const { service, entityService } = buildHarness();
       const redirectHandler = (service as unknown as { redirectHandler: any })
         .redirectHandler;
       (
@@ -1080,6 +1088,12 @@ describe('GmailOAuthService', () => {
 
       expect(result.success).toBe(false);
       expect(redirectHandler.stopLoopbackServer).not.toHaveBeenCalled();
+      // DW-278 — the slot is checked first: no entity read or write, no
+      // attempt recorded, so a live attempt elsewhere is left alone.
+      expect(entityService.queryEntities).not.toHaveBeenCalled();
+      expect(entityService.updateEntity).not.toHaveBeenCalled();
+      expect(redirectHandler.registerCallback).not.toHaveBeenCalled();
+      expect(redirectHandler.unregisterCallback).not.toHaveBeenCalled();
     });
 
     it('stops the loopback server it started when a later step fails', async () => {
@@ -1791,6 +1805,358 @@ describe('GmailOAuthService', () => {
         expect(redirectMock(h).unregisterCallback).toHaveBeenCalledWith(state);
         expect(redirectMock(h).stopLoopbackServer).toHaveBeenCalledTimes(1);
         expect(failed).toHaveBeenCalledTimes(1);
+      });
+
+      // ──────────────────────────────────────────────────────────────────
+      // DW-278 — a failed start releases only its own attempt.
+      // ──────────────────────────────────────────────────────────────────
+      it('busy slot while an attempt is live: second start fails, the live attempt still completes', async () => {
+        const h = buildLiveHarness();
+        const first = await startAttempt(h, { firstTime: true });
+        const redirect = redirectMock(h);
+        redirect.startLoopbackServer.mockRejectedValueOnce(
+          new Error(LOOPBACK_BUSY_MESSAGE)
+        );
+        redirect.unregisterCallback.mockClear();
+        vi.mocked(h.entityService.updateEntity).mockClear();
+        vi.mocked(h.entityService.queryEntities).mockClear();
+
+        const second = await h.service.startOAuthFlow({
+          client_id: 'cid',
+          client_secret: 'secret',
+        });
+
+        expect(second.success).toBe(false);
+        expect(second.error).toBe(LOOPBACK_BUSY_MESSAGE);
+        expect(h.entityService.queryEntities).not.toHaveBeenCalled();
+        expect(h.entityService.updateEntity).not.toHaveBeenCalled();
+        expect(redirect.unregisterCallback).not.toHaveBeenCalled();
+        expect(redirect.stopLoopbackServer).not.toHaveBeenCalled();
+        expect(stateRecordExists(h, first.state)).toBe(true);
+        routeGoogleFetch();
+        await expect(
+          first.loopback({ code: 'auth-code', state: first.state })
+        ).resolves.toBeUndefined();
+        expect(h.entity.properties.status).toBe('connected');
+      });
+
+      it('browser fails to open: releases only this attempt, settles the entity, stops its server', async () => {
+        const h = buildLiveHarness();
+        h.entity.properties = { ...h.entity.properties, status: 'pending' };
+        const redirect = redirectMock(h);
+        redirect.startLoopbackServer.mockResolvedValue(
+          'http://127.0.0.1:54321/callback'
+        );
+        vi.mocked(shell.openExternal).mockRejectedValueOnce(
+          new Error('no default browser')
+        );
+        const failed = vi.fn();
+        h.service.onOAuthFailed(failed);
+
+        const result = await h.service.startOAuthFlow({
+          client_id: 'cid',
+          client_secret: 'secret',
+        });
+
+        expect(result.success).toBe(false);
+        expect(result.error).toContain('Failed to open OAuth URL in browser');
+        const [state] = redirect.registerCallback.mock.calls.at(-1) as [string];
+        expect(redirect.unregisterCallback).toHaveBeenCalledWith(state);
+        expect(stateRecordExists(h, state)).toBe(false);
+        expect(h.entity.properties.status).toBe('error');
+        expect(redirect.stopLoopbackServer).toHaveBeenCalledTimes(1);
+        // A start failure is returned, not signalled as a loopback outcome.
+        expect(failed).not.toHaveBeenCalled();
+      });
+
+      it('browser fails to open on a reconnect: the entity goes back to connected', async () => {
+        const h = buildLiveHarness();
+        redirectMock(h).startLoopbackServer.mockResolvedValue(
+          'http://127.0.0.1:54321/callback'
+        );
+        vi.mocked(shell.openExternal).mockRejectedValueOnce(
+          new Error('no default browser')
+        );
+
+        const result = await h.service.startOAuthFlow({
+          client_id: 'cid',
+          client_secret: 'secret',
+        });
+
+        expect(result.success).toBe(false);
+        expect(h.entity.properties.status).toBe('connected');
+        expect(statusWrites(h)).not.toContain('error');
+      });
+
+      it.each([
+        ['first connect', 'pending', 'error'],
+        ['reconnect', 'connected', 'connected'],
+      ] as const)(
+        'client-secret keychain write fails on a %s: the entity is settled, never left pending',
+        async (_label, before, after) => {
+          const h = buildLiveHarness();
+          h.entity.properties = { ...h.entity.properties, status: before };
+          redirectMock(h).startLoopbackServer.mockResolvedValue(
+            'http://127.0.0.1:54321/callback'
+          );
+          vi.mocked(h.secureStorage.setPassword).mockRejectedValueOnce(
+            new Error('keychain locked')
+          );
+
+          const result = await h.service.startOAuthFlow({
+            client_id: 'cid',
+            client_secret: 'secret',
+          });
+
+          expect(result).toEqual({ success: false, error: 'keychain locked' });
+          expect(h.entity.properties.status).toBe(after);
+          expect(redirectMock(h).stopLoopbackServer).toHaveBeenCalledTimes(1);
+        }
+      );
+
+      it('entity write fails: stops its server and leaves no attempt state behind', async () => {
+        const h = buildLiveHarness();
+        const redirect = redirectMock(h);
+        redirect.startLoopbackServer.mockResolvedValue(
+          'http://127.0.0.1:54321/callback'
+        );
+        vi.mocked(h.entityService.queryEntities).mockRejectedValueOnce(
+          new Error('db locked')
+        );
+
+        const result = await h.service.startOAuthFlow({
+          client_id: 'cid',
+          client_secret: 'secret',
+        });
+
+        expect(result).toEqual({ success: false, error: 'db locked' });
+        expect(redirect.stopLoopbackServer).toHaveBeenCalledTimes(1);
+        expect(redirect.registerCallback).not.toHaveBeenCalled();
+        expect(h.settingsService.setSetting).not.toHaveBeenCalled();
+        expect(
+          [...h.keychain.keys()].some((key) =>
+            key.startsWith('PersonalFlow-Gmail-OAuth-State:')
+          )
+        ).toBe(false);
+      });
+
+      // ──────────────────────────────────────────────────────────────────
+      // DW-277 — the abandon timer ends an attempt nobody answered.
+      // ──────────────────────────────────────────────────────────────────
+      describe('abandon timer (DW-277)', () => {
+        beforeEach(() => {
+          vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+        });
+
+        afterEach(() => {
+          vi.clearAllTimers();
+          vi.useRealTimers();
+        });
+
+        it('fires once at the loopback timeout: releases, leaves the server to the host, signals the timeout', async () => {
+          const h = buildLiveHarness();
+          const { state } = await startAttempt(h, { firstTime: true });
+          const redirect = redirectMock(h);
+          const failed = vi.fn();
+          h.service.onOAuthFailed(failed);
+
+          await vi.advanceTimersByTimeAsync(LOOPBACK_SERVER_TIMEOUT_MS - 1);
+          expect(failed).not.toHaveBeenCalled();
+          await vi.advanceTimersByTimeAsync(1);
+          await vi.waitFor(() => expect(failed).toHaveBeenCalledTimes(1));
+
+          expect(failed).toHaveBeenCalledWith({
+            integration_id: INTEGRATION_ID,
+            oauth_state: state,
+            error: GMAIL_OAUTH_TIMEOUT_ERROR,
+            code: GMAIL_OAUTH_TIMEOUT_CODE,
+          });
+          expect(redirect.unregisterCallback).toHaveBeenCalledWith(state);
+          expect(stateRecordExists(h, state)).toBe(false);
+          expect(h.entity.properties.status).toBe('error');
+          // The host auto-stops its own server at the same mark.
+          expect(redirect.stopLoopbackServer).not.toHaveBeenCalled();
+
+          await vi.advanceTimersByTimeAsync(LOOPBACK_SERVER_TIMEOUT_MS);
+          expect(failed).toHaveBeenCalledTimes(1);
+        });
+
+        it('an approved sign-in whose exchange runs past the deadline still completes, never times out', async () => {
+          const h = buildLiveHarness();
+          routeGoogleFetch();
+          const fetchMock = global.fetch as ReturnType<typeof vi.fn>;
+          const route = fetchMock.getMockImplementation() as (
+            url: string
+          ) => Promise<unknown>;
+          let releaseToken!: () => void;
+          const tokenHeld = new Promise<void>((resolve) => {
+            releaseToken = resolve;
+          });
+          fetchMock.mockImplementation(async (url: string) => {
+            if (String(url).includes('/token')) await tokenHeld;
+            return route(url);
+          });
+          const { state, loopback } = await startAttempt(h, {
+            firstTime: true,
+          });
+          const failed = vi.fn();
+          const completed = vi.fn();
+          h.service.onOAuthFailed(failed);
+          h.service.onOAuthCompleted(completed);
+
+          const pending = loopback({ code: 'auth-code', state });
+          await vi.advanceTimersByTimeAsync(LOOPBACK_SERVER_TIMEOUT_MS + 1000);
+          releaseToken();
+          await expect(pending).resolves.toBeUndefined();
+
+          expect(failed).not.toHaveBeenCalledWith(
+            expect.objectContaining({ code: GMAIL_OAUTH_TIMEOUT_CODE })
+          );
+          expect(failed).not.toHaveBeenCalled();
+          expect(h.entity.properties.status).toBe('connected');
+          expect(completed).toHaveBeenCalledTimes(1);
+        });
+
+        it('a failed second Connect (busy slot) leaves the live attempt armed: it times out exactly once', async () => {
+          const h = buildLiveHarness();
+          const first = await startAttempt(h, { firstTime: true });
+          redirectMock(h).startLoopbackServer.mockRejectedValueOnce(
+            new Error(LOOPBACK_BUSY_MESSAGE)
+          );
+          const second = await h.service.startOAuthFlow({
+            client_id: 'cid',
+            client_secret: 'secret',
+          });
+          expect(second.success).toBe(false);
+          const failed = vi.fn();
+          h.service.onOAuthFailed(failed);
+
+          await vi.advanceTimersByTimeAsync(LOOPBACK_SERVER_TIMEOUT_MS);
+          await vi.waitFor(() => expect(failed).toHaveBeenCalledTimes(1));
+          await vi.advanceTimersByTimeAsync(LOOPBACK_SERVER_TIMEOUT_MS);
+
+          expect(failed).toHaveBeenCalledTimes(1);
+          expect(failed).toHaveBeenCalledWith(
+            expect.objectContaining({
+              oauth_state: first.state,
+              code: GMAIL_OAUTH_TIMEOUT_CODE,
+            })
+          );
+          expect(h.entity.properties.status).toBe('error');
+        });
+
+        it('a second Connect on a connected account keeps its reconnect status: timeout puts connected back', async () => {
+          const h = buildLiveHarness();
+          await startAttempt(h);
+          // The first start already flipped the entity to `pending`.
+          expect(h.entity.properties.status).toBe('pending');
+          const second = await startAttempt(h);
+          const failed = vi.fn();
+          h.service.onOAuthFailed(failed);
+
+          await vi.advanceTimersByTimeAsync(LOOPBACK_SERVER_TIMEOUT_MS);
+          await vi.waitFor(() => expect(failed).toHaveBeenCalledTimes(1));
+
+          expect(failed).toHaveBeenCalledWith(
+            expect.objectContaining({ oauth_state: second.state })
+          );
+          expect(h.entity.properties.status).toBe('connected');
+          expect(statusWrites(h)).not.toContain('error');
+        });
+
+        it('dispose (plugin unload) cancels pending timers: nothing fires afterwards', async () => {
+          const h = buildLiveHarness();
+          await startAttempt(h, { firstTime: true });
+          const failed = vi.fn();
+          h.service.onOAuthFailed(failed);
+          vi.mocked(h.entityService.updateEntity).mockClear();
+
+          h.service.dispose();
+          await vi.advanceTimersByTimeAsync(LOOPBACK_SERVER_TIMEOUT_MS * 2);
+
+          expect(failed).not.toHaveBeenCalled();
+          expect(h.entityService.updateEntity).not.toHaveBeenCalled();
+        });
+
+        it("is unref'd so a pending sign-in never keeps the app alive", async () => {
+          const unref = vi.fn();
+          const realSetTimeout = globalThis.setTimeout;
+          const spy = vi.spyOn(globalThis, 'setTimeout').mockImplementation(((
+            fn: () => void,
+            ms?: number
+          ) => {
+            const handle = realSetTimeout(fn, ms);
+            if (ms === LOOPBACK_SERVER_TIMEOUT_MS) {
+              return Object.assign(handle, { unref });
+            }
+            return handle;
+          }) as typeof setTimeout);
+          const h = buildLiveHarness();
+          await startAttempt(h, { firstTime: true });
+          spy.mockRestore();
+
+          expect(unref).toHaveBeenCalledTimes(1);
+        });
+
+        it.each([
+          ['a denial', { code: '', error: 'access_denied' }],
+          ['a success', { code: 'auth-code' }],
+        ] as const)(
+          'is cleared by %s: no timeout afterwards',
+          async (_label, data) => {
+            const h = buildLiveHarness();
+            routeGoogleFetch();
+            const { state, loopback } = await startAttempt(h, {
+              firstTime: true,
+            });
+            const failed = vi.fn();
+            h.service.onOAuthFailed(failed);
+
+            await loopback({ ...data, state }).catch(() => undefined);
+            failed.mockClear();
+            await vi.advanceTimersByTimeAsync(LOOPBACK_SERVER_TIMEOUT_MS);
+
+            expect(failed).not.toHaveBeenCalled();
+          }
+        );
+
+        it('is cleared by Disconnect: no timeout, disconnected stands', async () => {
+          const h = buildLiveHarness();
+          (global.fetch as ReturnType<typeof vi.fn>).mockResolvedValue({
+            ok: true,
+          });
+          await startAttempt(h);
+          const failed = vi.fn();
+          h.service.onOAuthFailed(failed);
+
+          await h.service.disconnect(INTEGRATION_ID);
+          await vi.advanceTimersByTimeAsync(LOOPBACK_SERVER_TIMEOUT_MS);
+
+          expect(failed).not.toHaveBeenCalled();
+          expect(h.entity.properties.status).toBe('disconnected');
+        });
+
+        it('is cleared when a newer attempt replaces it: only the newer one times out', async () => {
+          const h = buildLiveHarness();
+          const first = await startAttempt(h, { firstTime: true });
+          await vi.advanceTimersByTimeAsync(LOOPBACK_SERVER_TIMEOUT_MS / 2);
+          const second = await startAttempt(h, { firstTime: true });
+          const failed = vi.fn();
+          h.service.onOAuthFailed(failed);
+
+          expect(redirectMock(h).unregisterCallback).toHaveBeenCalledWith(
+            first.state
+          );
+          expect(stateRecordExists(h, first.state)).toBe(false);
+          await vi.advanceTimersByTimeAsync(LOOPBACK_SERVER_TIMEOUT_MS / 2);
+          expect(failed).not.toHaveBeenCalled();
+
+          await vi.advanceTimersByTimeAsync(LOOPBACK_SERVER_TIMEOUT_MS / 2);
+          await vi.waitFor(() => expect(failed).toHaveBeenCalledTimes(1));
+          expect(failed).toHaveBeenCalledWith(
+            expect.objectContaining({ oauth_state: second.state })
+          );
+        });
       });
 
       it('success is unchanged: completion signalled, no failure, host stops the server', async () => {

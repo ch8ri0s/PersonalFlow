@@ -2030,6 +2030,7 @@
     "gmailSessionExpiredDescription": "Impossible de renouveler votre jeton. Veuillez vous reconnecter.",
     "gmailReauthRequired": "Autorisation Gmail expirée",
     "gmailReauthDescription": "Ouverture de la connexion Gmail pour reconnecter votre compte...",
+    "gmailSignInTimedOut": "La connexion à Gmail a expiré. Réessayez de vous connecter.",
     "integrationConnected": "{{service}} connecté",
     "integrationSetupSuccess": "Votre intégration a été configurée avec succès",
     "integrationConnectionFailed": "Échec de la connexion",

@@ -7,7 +7,8 @@
  * seconds later with no return value the renderer can await. Without this
  * bridge the UI stays stuck on the stale "not connected" snapshot.
  *
- * DW-201 — a denial or failed callback arrives as `gmail:oauth:failed`. It
+ * DW-201 — a denial, failed callback or (DW-277) a sign-in with no callback
+ * before the loopback window closed arrives as `gmail:oauth:failed`. It
  * gets an error toast, drops the attempt's consent marker, and is published so
  * route-level connect flows stop waiting.
  *
@@ -19,7 +20,10 @@
 import { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { logger } from '../../utils/logger';
-import { GMAIL_OAUTH_FAILED_EVENT } from '../../../../shared/ipcChannelAllowlist';
+import {
+  GMAIL_OAUTH_FAILED_EVENT,
+  GMAIL_OAUTH_TIMEOUT_CODE,
+} from '../../../../shared/ipcChannelAllowlist';
 import { useToast } from './useToast';
 import { useConsentRecordedToast } from '../privacy/useConsentRecordedToast';
 import { discardPendingOAuthConsentGrant } from '../privacy/pendingConsentGrant';
@@ -91,10 +95,14 @@ export function useGmailOAuthCompleted(): void {
         handledAttemptsRef.current.add(data.oauth_state);
         discardPendingOAuthConsentGrant('gmail', data.oauth_state);
         // `error` is main-process English: show translated copy only.
+        // DW-277 — a closed Google tab ends as a timeout with its own copy.
+        const description =
+          data.code === GMAIL_OAUTH_TIMEOUT_CODE
+            ? t('companies.gmailSignInTimedOut')
+            : (consentRefusalMessage(data.code, t) ??
+              t('companies.integrationConnectionFailed'));
         toast.error(t('companies.failedToConnect', { service: 'Gmail' }), {
-          description:
-            consentRefusalMessage(data.code, t) ??
-            t('companies.integrationConnectionFailed'),
+          description,
         });
         publishGmailOAuthFailure({
           integrationId: data.integration_id ?? '',

@@ -514,7 +514,8 @@ location: n/a
 source_spec: `_bmad-output/implementation-artifacts/spec-55-4-interaction-timestamps-from-gmail-and-calendar.md`
 severity: medium
 reason: A later-cancelled/soft-deleted calendar meeting leaves its `contact_interactions` row behind, overstating last-interaction recency. Evidence: `CalendarSyncService.processEvent` soft-deletes the Meeting on cancellation but never removes the already-recorded interaction row; `getLatestInteraction` would still report the never-happened meeting. Same lifecycle gap the existing `participated_in` relation has; out of 55.4's "record interactions" scope.
-status: open
+status: done 2026-11-22
+resolution: fixed on branch `fix/dw-54-55-last-interaction-recency` (spec-dw-54-55-last-interaction-recency.md): a cancelled event now removes its `('calendar', externalId)` rows via `ContactInteractionRepository.removeBySourceRef` and recomputes each attendee's `last_interaction_*`, unless another connected account still holds a live Meeting for that event; forward-only by decision (no cleanup of rows left by earlier cancellations).
 triaged: 2026-11-19 still open — CalendarSyncService.ts:175-182 soft-deletes the cancelled Meeting but never removes its contact_interactions row, so getLatestInteraction still reports the cancelled meeting.
 
 ### DW-55: Soft-deleted/merged contacts still surface interactions — FK CASCADE doesn't fire on soft-delete, merge doesn't re-parent losing-contact interaction rows, and `getLatestInteraction` has no…
@@ -524,7 +525,8 @@ location: n/a
 source_spec: `_bmad-output/implementation-artifacts/spec-55-4-interaction-timestamps-from-gmail-and-calendar.md`
 severity: medium
 reason: Soft-deleted/merged contacts still surface interactions — FK CASCADE doesn't fire on soft-delete, merge doesn't re-parent losing-contact interaction rows, and `getLatestInteraction` has no `is_current` filter. Evidence: PersonalFlow deletes via `is_current=0` (never triggers `ON DELETE CASCADE`); a merged/soft-deleted contact keeps returning interactions to the 55.2 ranker / 55.5 cache. Merge re-parenting + `is_current` filtering is a broader lifecycle concern than 55.4's durable-records scope; downstream consumers (55.5 cache population) filter `is_current` anyway.
-status: open
+status: done 2026-11-22
+resolution: fixed on branch `fix/dw-54-55-last-interaction-recency`: `getLatestInteraction` (bounded and unbounded) now answers only for a contact with `is_current = 1 AND deleted_at IS NULL`, still an index seek; the merge half was already fixed by DW-59, and the gap rollup stays unguarded because its consumer is restricted to the live contact population.
 triaged: 2026-11-19 still open — Merge half fixed (db78055ac, DW-59); ContactInteractionRepository.getLatestInteraction (ContactInteractionRepository.ts:105-125) still has no is_current/soft-delete guard.
 progress: 2026-10-16: the merge half is fixed with DW-59 (`db78055ac`), so a merged contact's interactions now move to the survivor and back on undo. Still open: `ContactInteractionRepository.getLatestInteraction` has no `is_current` guard, and the gap-rollup latest-interaction query does not filter soft-deleted (non-merged) contacts; a plain soft delete leaves its rows behind by design of the FK.
 

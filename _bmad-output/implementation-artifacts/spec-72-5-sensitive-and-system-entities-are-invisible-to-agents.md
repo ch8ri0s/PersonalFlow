@@ -1,8 +1,9 @@
 ---
 title: 'Story 72.5: Sensitive and system entities are invisible to agents'
+final_revision: 100bf87722f04d35d786bed3618a016f26b708d9
 type: 'feature'
 created: '2026-11-22'
-status: 'in-review'
+status: 'done'
 baseline_commit: '14f548d610fa2f90a8a47750d26bc9cccd5282f7'
 route: 'dispatch'
 review_loop_iteration: 1

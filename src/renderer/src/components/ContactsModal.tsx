@@ -204,7 +204,7 @@ const ContactsModal: React.FC<ContactsModalProps> = ({
 
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center space-x-2">
-                        <h3 className="text-sm font-medium text-[var(--color-gray-900)] dark:text-[var(--color-gray-100)] truncate">
+                        <h3 className="text-sm font-medium text-[var(--color-gray-900)] truncate">
                           {getContactDisplayName(contact)}
                         </h3>
                         {contact.is_primary && (

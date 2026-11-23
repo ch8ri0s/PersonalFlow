@@ -45,17 +45,9 @@ const MergeHistory: React.FC = () => {
     }
   }, [showUndoDialog, selectedMerge, canUndoMerge]);
 
-  const handleUndoRequest = useCallback((mergeId: string) => {
-    // Find the merge by ID from the history
-    // The MergeHistoryView passes the ID, we need to get the full merge object
-    // For now, we'll open the dialog with just the ID
-    setSelectedMerge((prev) => {
-      if (prev?.id === mergeId) {
-        setShowUndoDialog(true);
-        return prev;
-      }
-      return prev;
-    });
+  const handleUndoRequest = useCallback((merge: MergeHistoryType) => {
+    setSelectedMerge(merge);
+    setShowUndoDialog(true);
   }, []);
 
   const handleSelectMerge = useCallback((merge: MergeHistoryType) => {

@@ -117,7 +117,10 @@ export class FullTextSearchService extends BaseService {
   /**
    * Sanitize a query string for FTS5 MATCH syntax.
    * Wraps each token in double quotes to avoid FTS5 operator interpretation
-   * (e.g. `-`, `OR`, `AND`, `NOT`, `*`, parentheses).
+   * (e.g. `-`, `OR`, `AND`, `NOT`, `*`, parentheses), then marks it as a
+   * prefix (`"sch"*`) so a search box matches while the word is still being
+   * typed: "sch" finds "Schaer". The `*` sits outside the quotes, so a `*`
+   * the user typed stays a literal.
    */
   private sanitizeFtsQuery(query: string): string {
     const trimmed = query.trim();
@@ -126,7 +129,7 @@ export class FullTextSearchService extends BaseService {
     // Split into tokens and quote each one so FTS5 treats them as literals.
     // Escape any embedded double-quotes within each token.
     const tokens = trimmed.split(/\s+/).filter(Boolean);
-    return tokens.map((token) => `"${token.replaceAll('"', '""')}"`).join(' ');
+    return tokens.map((token) => `"${token.replaceAll('"', '""')}"*`).join(' ');
   }
 
   /**

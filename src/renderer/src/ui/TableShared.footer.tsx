@@ -29,7 +29,7 @@ export const TableFooter: React.FC<TableFooterProps> = ({
       <tr>
         {showCheckbox && <td className="py-3 px-4"></td>}
         <td className="py-3 px-4">
-          <span className="text-xs font-medium text-[var(--color-gray-700)] dark:text-[var(--color-gray-300)]">
+          <span className="text-xs font-medium text-[var(--color-gray-700)]">
             {totalCount} total
           </span>
         </td>

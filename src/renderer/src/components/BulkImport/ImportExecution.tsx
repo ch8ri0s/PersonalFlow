@@ -42,6 +42,10 @@ interface ImportExecutionProps {
   };
   onImportComplete: (result: ImportResult) => void;
   onBack: () => void;
+  /** Leave the summary for the contacts list. */
+  onViewContacts: () => void;
+  /** Leave the summary to start over with a new file. */
+  onImportAnother: () => void;
   'data-testid'?: string;
 }
 
@@ -51,6 +55,8 @@ export const ImportExecution: React.FC<ImportExecutionProps> = ({
   importOptions,
   onImportComplete,
   onBack,
+  onViewContacts,
+  onImportAnother,
   'data-testid': dataTestId,
 }) => {
   const { isImporting, result, error, startTime, startImport, setIsImporting } =
@@ -101,7 +107,14 @@ export const ImportExecution: React.FC<ImportExecutionProps> = ({
 
   // Import complete
   if (result) {
-    return <ImportCompleteState result={result} data-testid={dataTestId} />;
+    return (
+      <ImportCompleteState
+        result={result}
+        onViewContacts={onViewContacts}
+        onImportAnother={onImportAnother}
+        data-testid={dataTestId}
+      />
+    );
   }
 
   return null;

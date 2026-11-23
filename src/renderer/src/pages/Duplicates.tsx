@@ -205,14 +205,9 @@ const Duplicates: React.FC = () => {
   );
 
   // Merge history handlers
-  const handleUndoRequest = useCallback((mergeId: string) => {
-    setSelectedMerge((prev) => {
-      if (prev?.id === mergeId) {
-        setShowUndoDialog(true);
-        return prev;
-      }
-      return prev;
-    });
+  const handleUndoRequest = useCallback((merge: MergeHistoryType) => {
+    setSelectedMerge(merge);
+    setShowUndoDialog(true);
   }, []);
 
   const handleSelectMerge = useCallback((merge: MergeHistoryType) => {

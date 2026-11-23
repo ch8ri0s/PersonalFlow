@@ -31,12 +31,9 @@ vi.mock('react-i18next', () => ({
 }));
 
 // Mock dateFormatters
-vi.mock(
-  '../../../../src/renderer/src/utils/dateFormatters',
-  () => ({
-    formatRelativeTime: (date: string) => `${date} (relative)`,
-  })
-);
+vi.mock('../../../../src/renderer/src/utils/dateFormatters', () => ({
+  formatRelativeTime: (date: string) => `${date} (relative)`,
+}));
 
 import { SavedPathItem } from '../../../../src/renderer/src/components/Bookmarks/SavedPathItem';
 import type { SavedPathSummary } from '../../../../src/renderer/src/types/domain/savedPath';
@@ -160,6 +157,23 @@ describe('SavedPathItem', () => {
       fireEvent.keyDown(item, { key: ' ' });
 
       expect(onView).toHaveBeenCalledWith('path-1');
+    });
+
+    it('leaves Enter and Space on the delete button to the button', () => {
+      const onView = vi.fn();
+
+      render(
+        <SavedPathItem path={mockPath} onView={onView} onDelete={vi.fn()} />
+      );
+
+      const deleteButton = screen.getByRole('button', {
+        name: 'savedPaths.delete',
+      });
+      // The row must neither open the path nor cancel the button's own
+      // activation.
+      expect(fireEvent.keyDown(deleteButton, { key: 'Enter' })).toBe(true);
+      expect(fireEvent.keyDown(deleteButton, { key: ' ' })).toBe(true);
+      expect(onView).not.toHaveBeenCalled();
     });
 
     it('should call onDelete when delete button clicked', async () => {

@@ -107,6 +107,9 @@ export const SavedPathItem = ({
   };
 
   const handleKeyDown = (e: React.KeyboardEvent): void => {
+    // Keys pressed on a control inside the row (the delete button) are that
+    // control's: only the row itself opens the path.
+    if (e.target !== e.currentTarget) return;
     if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault();
       onView?.(path.id);

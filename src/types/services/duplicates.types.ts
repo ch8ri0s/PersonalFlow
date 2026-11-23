@@ -133,6 +133,29 @@ export interface DuplicateDetectionServiceInterface extends BaseService {
   checkSingleContact(
     options: SingleContactCheckOptions
   ): Promise<ServiceResult<SingleContactCheckResult>>;
+  /**
+   * DW-282: targeted, review-only (by default) duplicate check for the given
+   * contacts through the unified matcher; writes `duplicate_groups`.
+   */
+  checkContacts(
+    entityIds: readonly string[],
+    options?: { autoMerge?: boolean; signal?: AbortSignal }
+  ): Promise<ServiceResult<ContactDuplicateCheckResult>>;
+}
+
+/**
+ * Counts reported by a historical dedup sweep and by the targeted duplicate
+ * check it backs (DW-282) — `HistoricalDedupSweepResult` is an alias of this.
+ */
+export interface ContactDuplicateCheckResult {
+  scanned: number;
+  queued: number;
+  autoMerged: number;
+  skippedKeepSeparate: number;
+  /** Candidates dropped because a contact exceeded maxCandidatesPerContact. */
+  truncatedCandidates: number;
+  /** PERF-02: true when the run stopped early because `signal` was aborted. */
+  cancelled: boolean;
 }
 
 /**

@@ -16,6 +16,10 @@ import { safeExecute } from '../../../utils/modernErrorHandling';
 import { logger } from '../../../utils/logger';
 import { ValidationError } from '../../../utils/errors';
 import { stalenessCutoffIso } from '../staleness/stalenessConstants';
+import {
+  agentScopedEntityIdSql,
+  type AgentReadScope,
+} from '../../../types/kg/agentReadScope';
 import type {
   Entity,
   EntityType,
@@ -158,12 +162,15 @@ export class EntityQueryBuilder extends BaseServiceDB {
    */
   async buildEntityQuery(
     filters: EntityQueryFilter,
-    options?: EntityQueryOptions
+    options?: EntityQueryOptions,
+    agent_scope?: AgentReadScope
   ): Promise<ServiceResult<EntityQueryResult>> {
     return safeExecute(
       async () => {
-        const { sql: whereClause, params: whereParams } =
-          this.buildWhereClause(filters);
+        const { sql: whereClause, params: whereParams } = this.buildWhereClause(
+          filters,
+          agent_scope
+        );
 
         const orderClause = this.buildOrderClause(options);
         const limitClause = this.buildLimitClause(options);
@@ -187,7 +194,9 @@ export class EntityQueryBuilder extends BaseServiceDB {
               : row.properties || {},
         }));
 
-        const countResult = await this.countEntities(filters);
+        const countResult = agent_scope
+          ? await this.countEntities(filters, agent_scope)
+          : await this.countEntities(filters);
         const total = countResult.success ? (countResult.data ?? 0) : 0;
 
         return {
@@ -208,12 +217,15 @@ export class EntityQueryBuilder extends BaseServiceDB {
    * Count entities matching filters
    */
   async countEntities(
-    filters: EntityQueryFilter
+    filters: EntityQueryFilter,
+    agent_scope?: AgentReadScope
   ): Promise<ServiceResult<number>> {
     return safeExecute(
       async () => {
-        const { sql: whereClause, params: whereParams } =
-          this.buildWhereClause(filters);
+        const { sql: whereClause, params: whereParams } = this.buildWhereClause(
+          filters,
+          agent_scope
+        );
 
         const query = `SELECT COUNT(*) as count FROM entities ${whereClause}`;
         const result = this.executeQuery<{ count: number }>(query, whereParams);
@@ -229,7 +241,10 @@ export class EntityQueryBuilder extends BaseServiceDB {
   /**
    * Build WHERE clause from filters
    */
-  private buildWhereClause(filters: EntityQueryFilter): {
+  private buildWhereClause(
+    filters: EntityQueryFilter,
+    agent_scope?: AgentReadScope
+  ): {
     sql: string;
     params: any[];
   } {
@@ -274,6 +289,10 @@ export class EntityQueryBuilder extends BaseServiceDB {
 
     this.appendStalenessCondition(filters, conditions, params);
     this.appendCompanyCondition(filters, conditions, params);
+    // Story 72.5: an agent read sees only in-scope entities.
+    if (agent_scope) {
+      conditions.push(agentScopedEntityIdSql('entities.id', 'aqe'));
+    }
 
     const sql =
       conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';

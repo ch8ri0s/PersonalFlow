@@ -33,6 +33,7 @@ import {
 } from '../../../electron/initialization/integration-services';
 import { initializeWorkflowServices } from '../../../electron/initialization/workflow-services';
 import { setContactSyncSweepRunner } from '../../../electron/initialization/contactSyncWiring';
+import { setContactDedupChecker } from '../../../electron/initialization/contactDedupWiring';
 import { initializeCSVImportServices } from '../../../electron/serviceInitialization';
 import { createDuplicatesFacade } from '../../../services/kg/workflows/duplicates';
 import { NoteFileService } from '../../../services/kg/NoteFileService';
@@ -211,6 +212,13 @@ export class ElectronAdapter {
     // Story 54.2: plugins loaded in Phase 6, before duplicate detection
     // existed — hand the first-sync dedup sweep its runner now.
     setContactSyncSweepRunner(csvImport.duplicateDetectionService);
+    // DW-282: the background duplicate check after a facade create and the
+    // plugins' `contactDedup` port both run the targeted, review-only check
+    // through duplicate detection, which only exists from this phase on.
+    workflowResult.kgContactWorkflowService.setDuplicateDetectionService(
+      csvImport.duplicateDetectionService
+    );
+    setContactDedupChecker(csvImport.duplicateDetectionService);
 
     // Compose the workflow-tier duplicates facade now that all three
     // underlying services are in scope (review + merge from workflowResult,

@@ -53,7 +53,9 @@ const IntegrationsPanel: FC<IntegrationsPanelProps> = ({
   const { t, tCompanies, tCommon } = useTranslation();
 
   // Consent disclosure gate (Story 62.2 AC1) — owns its own dialog state
-  const { requestConnect, consentDialog } = useConsentGatedConnect();
+  const { requestConnect, consentDialog } = useConsentGatedConnect({
+    onConsentGranted: actions.onConsentGranted,
+  });
 
   // Detail dialog state
   const [detailService, setDetailService] = useState<IntegrationService | null>(
@@ -287,6 +289,7 @@ const IntegrationsPanel: FC<IntegrationsPanelProps> = ({
         onConsentChange={() => {
           void actions.onConsentChange?.();
         }}
+        onConsentGranted={actions.onConsentGranted}
         onTriggerImport={
           currentDetailService?.id === 'macContacts'
             ? handleMacContactsImport

@@ -9,6 +9,9 @@
  * to "connected as …" without a manual refresh. (The toast and the consent
  * confirmation are the bridge's, so they fire once whatever is mounted.)
  *
+ * DW-252: an OAuth completion first awaits `refreshConsentSnapshot` (when
+ * given), so the card is re-stamped from a fresh consent read.
+ *
  * Story 54.2: it also reloads when a "Sync now" completes
  * (`outlookSyncCompletionStore`), so the card's last-sync time is current.
  *
@@ -27,7 +30,9 @@ export interface UseOutlookIntegrationStatusReturn {
   clearOutlookStatus: () => void;
 }
 
-export function useOutlookIntegrationStatus(): UseOutlookIntegrationStatusReturn {
+export function useOutlookIntegrationStatus(
+  refreshConsentSnapshot?: () => Promise<void>
+): UseOutlookIntegrationStatusReturn {
   const [outlookStatus, setOutlookStatus] = useState<IntegrationStatus | null>(
     null
   );
@@ -49,9 +54,12 @@ export function useOutlookIntegrationStatus(): UseOutlookIntegrationStatusReturn
   useEffect(
     () =>
       subscribeToOutlookOAuthCompletion(() => {
-        void loadOutlookStatus();
+        void (async () => {
+          await refreshConsentSnapshot?.();
+          await loadOutlookStatus();
+        })();
       }),
-    [loadOutlookStatus]
+    [loadOutlookStatus, refreshConsentSnapshot]
   );
 
   useEffect(

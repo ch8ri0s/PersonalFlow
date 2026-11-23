@@ -46,6 +46,11 @@ function makeService(
       success: true,
       data: { auth_url: 'https://x', state: 's-1', integration_id: 'int-1' },
     }),
+    setAppRegistration: vi.fn().mockResolvedValue({
+      success: true,
+      data: { client_id_source: 'user' },
+    }),
+    getAppRegistration: vi.fn().mockResolvedValue(null),
     isConfigured: vi.fn().mockResolvedValue(true),
     getIntegration: vi.fn().mockResolvedValue(integration),
     hasStoredCredentials: vi.fn().mockResolvedValue(true),
@@ -62,11 +67,14 @@ const CONNECTED = {
 
 function setup(service: ReturnType<typeof makeService> | null) {
   const { factory, configs } = makeFactory();
+  const onAppRegistrationSaved = vi.fn();
   const channels = registerOutlookHandlers(factory as never, {
     outlookOAuthService: service,
+    onAppRegistrationSaved,
   });
-  const call = (channel: string) => configs.get(channel)!.handler({});
-  return { channels, configs, factory, call };
+  const call = (channel: string, params: unknown = {}) =>
+    configs.get(channel)!.handler(params);
+  return { channels, configs, factory, call, onAppRegistrationSaved };
 }
 
 beforeEach(() => {
@@ -74,11 +82,13 @@ beforeEach(() => {
 });
 
 describe('registration', () => {
-  it('registers exactly the six outlook channels with empty-object schemas and rate limits', () => {
+  it('registers exactly the eight outlook channels with schemas and rate limits', () => {
     const { channels, configs } = setup(makeService(null));
     expect(channels).toEqual([
       'outlook:getStatus',
       'outlook:startOAuth',
+      'outlook:setAppRegistration',
+      'outlook:getAppRegistration',
       'outlook:disconnect',
       'outlook:sync',
       'outlook:getSyncStatus',
@@ -87,9 +97,15 @@ describe('registration', () => {
     expect(channels).not.toContain('outlook:completeOAuth');
     for (const channel of channels) {
       const config = configs.get(channel)!;
-      expect(config.schema?.safeParse({}).success).toBe(true);
+      // Every channel takes an empty payload except the registration write.
+      expect(config.schema?.safeParse({}).success).toBe(
+        channel !== 'outlook:setAppRegistration'
+      );
       expect(config.rateLimit?.windowMs).toBe(60000);
     }
+    expect(
+      configs.get('outlook:setAppRegistration')!.rateLimit?.maxRequests
+    ).toBe(10);
     expect(configs.get('outlook:startOAuth')!.rateLimit?.maxRequests).toBe(5);
     expect(configs.get('outlook:getStatus')!.rateLimit?.maxRequests).toBe(60);
     expect(configs.get('outlook:sync')!.rateLimit?.maxRequests).toBe(10);
@@ -247,6 +263,110 @@ describe('outlook:startOAuth', () => {
   it('fails without a service', async () => {
     const { call } = setup(null);
     expect(await call('outlook:startOAuth')).toEqual({
+      success: false,
+      error: 'Outlook service not available',
+    });
+  });
+});
+
+describe('outlook:setAppRegistration', () => {
+  const PAYLOAD = {
+    client_id: '11111111-2222-3333-4444-555555555555',
+    tenant: 'common',
+  };
+
+  it('validates the payload shape', () => {
+    const { configs } = setup(makeService(null));
+    const schema = configs.get('outlook:setAppRegistration')!.schema!;
+    expect(schema.safeParse(PAYLOAD).success).toBe(true);
+    expect(
+      schema.safeParse({ client_id: '11111111-2222-3333-4444-555555555555' })
+        .success
+    ).toBe(true);
+    expect(schema.safeParse({ client_id: '   ' }).success).toBe(false);
+    expect(schema.safeParse({ client_id: 'x'.repeat(65) }).success).toBe(false);
+    expect(schema.safeParse({ tenant: 'common' }).success).toBe(false);
+  });
+
+  it('saves through the service and tells the plugin', async () => {
+    const service = makeService(null);
+    const { call, onAppRegistrationSaved } = setup(service);
+
+    expect(await call('outlook:setAppRegistration', PAYLOAD)).toEqual({
+      success: true,
+      data: { client_id_source: 'user' },
+    });
+    expect(service.setAppRegistration).toHaveBeenCalledWith(PAYLOAD);
+    expect(onAppRegistrationSaved).toHaveBeenCalledTimes(1);
+  });
+
+  it('returns a refusal unchanged and does not notify the plugin', async () => {
+    const service = makeService(null);
+    service.setAppRegistration.mockResolvedValueOnce({
+      success: false,
+      error: 'bad id',
+    });
+    const { call, onAppRegistrationSaved } = setup(service);
+
+    expect(await call('outlook:setAppRegistration', PAYLOAD)).toEqual({
+      success: false,
+      error: 'bad id',
+    });
+    expect(onAppRegistrationSaved).not.toHaveBeenCalled();
+  });
+
+  it('fails without a service', async () => {
+    const { call } = setup(null);
+    expect(await call('outlook:setAppRegistration', PAYLOAD)).toEqual({
+      success: false,
+      error: 'Outlook service not available',
+    });
+  });
+});
+
+describe('outlook:getAppRegistration', () => {
+  it('returns what the user entered, marked as theirs', async () => {
+    const service = makeService(null);
+    service.getAppRegistration.mockResolvedValueOnce({
+      client_id: '11111111-2222-3333-4444-555555555555',
+      tenant: 'organizations',
+    });
+    const { call, configs } = setup(service);
+
+    expect(await call('outlook:getAppRegistration')).toEqual({
+      success: true,
+      data: {
+        client_id_source: 'user',
+        client_id: '11111111-2222-3333-4444-555555555555',
+        tenant: 'organizations',
+      },
+    });
+    expect(
+      configs.get('outlook:getAppRegistration')!.rateLimit?.maxRequests
+    ).toBe(60);
+  });
+
+  it('reports a build-time id by its source only, never its value', async () => {
+    const { call } = setup(makeService(null));
+    expect(await call('outlook:getAppRegistration')).toEqual({
+      success: true,
+      data: { client_id_source: 'build' },
+    });
+  });
+
+  it('reports no source when no id is known', async () => {
+    const service = makeService(null);
+    service.isConfigured.mockResolvedValueOnce(false);
+    const { call } = setup(service);
+    expect(await call('outlook:getAppRegistration')).toEqual({
+      success: true,
+      data: { client_id_source: null },
+    });
+  });
+
+  it('fails without a service', async () => {
+    const { call } = setup(null);
+    expect(await call('outlook:getAppRegistration')).toEqual({
       success: false,
       error: 'Outlook service not available',
     });

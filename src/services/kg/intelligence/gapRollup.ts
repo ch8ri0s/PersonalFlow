@@ -20,6 +20,7 @@
  * review list (`gapReview.ts`) orders and pages its result.
  */
 
+import type { AgentReadScope } from '../../../types/kg/agentReadScopeToken';
 import type {
   GapRollupContactRow,
   GapRollupRepository,
@@ -162,4 +163,26 @@ export function computeGapRollup(
     ])
   ) as Record<GapType, GapRollupCount>;
   return { counts };
+}
+
+/** The agent read scope a rollup can be bound to (Story 72.5). */
+export type GapScope = AgentReadScope;
+
+/**
+ * The rollup reads bound to an agent scope (Story 72.5): with a scope, the
+ * rollup and the review list count only in-scope contacts, relations and
+ * notes; without one, the repository is returned as is.
+ */
+export function scopedGapReads(
+  repo: GapRollupReads,
+  agent_scope?: GapScope
+): GapRollupReads {
+  if (!agent_scope) return repo;
+  return {
+    getContacts: () => repo.getContacts(agent_scope),
+    getConnectedContactIds: () => repo.getConnectedContactIds(agent_scope),
+    getPresenceRelations: () => repo.getPresenceRelations(agent_scope),
+    getNoteTimestamps: () => repo.getNoteTimestamps(agent_scope),
+    getLatestInteractions: (notAfter) => repo.getLatestInteractions(notAfter),
+  };
 }

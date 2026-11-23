@@ -23,7 +23,10 @@ export interface GmailOAuthFailure {
   integration_id: string;
   oauth_state: string;
   error: string;
-  /** Machine code when the failure has one (e.g. `CONSENT_REQUIRED`). */
+  /**
+   * Machine code when the failure has one (e.g. `CONSENT_REQUIRED`, or
+   * `GMAIL_OAUTH_TIMEOUT` when no callback ever arrived).
+   */
   code?: string;
 }
 

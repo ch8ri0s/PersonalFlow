@@ -25,6 +25,8 @@ export const REMOVE_RELATION_NEEDS_END_DATE =
 export function createRemoveRelationHandler(
   services: AgentHandlerServices
 ): AgentToolHandler<typeof REMOVE_RELATION> {
+  // The relation and both its endpoints were checked against the agent scope
+  // before this runs (`relation_id_args`, Story 72.5).
   return async (args) => {
     try {
       const { relation_id, ended_on } = args;

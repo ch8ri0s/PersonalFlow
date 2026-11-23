@@ -155,6 +155,13 @@ describe('RepositoryManager', () => {
       expect(relationRepo.findById).toBeDefined();
     });
 
+    it('should get the agent scope repository, one instance per manager', () => {
+      const scopeRepo = manager.getAgentScopeRepository();
+
+      expect(typeof scopeRepo.isRelationInScope).toBe('function');
+      expect(manager.getAgentScopeRepository()).toBe(scopeRepo);
+    });
+
     it('should return null for vector repository when not configured', () => {
       const vectorRepo = manager.getVectorRepository();
 

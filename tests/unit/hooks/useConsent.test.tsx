@@ -128,6 +128,7 @@ describe('useConsent — latest-request sequencing', () => {
         revokedAt: null,
       });
       expect(result.current.error).toBeNull();
+      expect(result.current.loadError).toBeNull();
       expect(result.current.isLoading).toBe(false);
     }
   );
@@ -160,6 +161,7 @@ describe('useConsent — latest-request sequencing', () => {
       });
 
       expect(result.current.error).toBe('consent store down');
+      expect(result.current.loadError).toBe('consent store down');
       expect(result.current.consents).toEqual([]);
       expect(result.current.isLoading).toBe(false);
     }
@@ -204,5 +206,69 @@ describe('useConsent — latest-request sequencing', () => {
     // The reveal re-runs the mount fetch, which is still held.
     expect(result.current.consents).toEqual([]);
     expect(result.current.isLoading).toBe(true);
+  });
+});
+
+// DW-225 — `loadError` reports only a failed list read, so a failed write is
+// never mistaken for an unreadable list.
+describe('useConsent — loadError', () => {
+  it('sets loadError (and error) when the list read fails', async () => {
+    mockInvoke.mockResolvedValue({ success: false, error: 'store down' });
+    const { result } = renderHook(() => useConsent());
+
+    await waitFor(() => {
+      expect(result.current.isLoading).toBe(false);
+    });
+
+    expect(result.current.loadError).toBe('store down');
+    expect(result.current.error).toBe('store down');
+  });
+
+  it.each([
+    ['grantConsent', 'kg:privacy:grantConsent'],
+    ['revokeConsent', 'kg:privacy:revokeConsent'],
+  ] as const)(
+    'a failed %s sets error but not loadError',
+    async (method, writeChannel) => {
+      mockInvoke.mockImplementation(async (channel: string) => {
+        if (channel === 'kg:privacy:getConsents') {
+          return { success: true, data: [GRANTED_GMAIL] };
+        }
+        if (channel === writeChannel) {
+          return { success: false, error: 'write refused' };
+        }
+        throw new Error(`unexpected channel ${channel}`);
+      });
+      const { result } = renderHook(() => useConsent());
+      await waitFor(() => {
+        expect(result.current.isLoading).toBe(false);
+      });
+
+      await act(async () => {
+        await expect(result.current[method]('gmail')).rejects.toThrow(
+          'write refused'
+        );
+      });
+
+      expect(result.current.error).toBe('write refused');
+      expect(result.current.loadError).toBeNull();
+      expect(result.current.consents[0]?.granted).toBe(true);
+    }
+  );
+
+  it('clears loadError once a later read succeeds', async () => {
+    mockInvoke.mockResolvedValueOnce({ success: false, error: 'store down' });
+    const { result } = renderHook(() => useConsent());
+    await waitFor(() => {
+      expect(result.current.loadError).toBe('store down');
+    });
+
+    mockInvoke.mockResolvedValueOnce({ success: true, data: [GRANTED_GMAIL] });
+    await act(async () => {
+      await result.current.refresh();
+    });
+
+    expect(result.current.loadError).toBeNull();
+    expect(result.current.consents).toHaveLength(1);
   });
 });

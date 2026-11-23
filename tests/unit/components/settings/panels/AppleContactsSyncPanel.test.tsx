@@ -190,8 +190,10 @@ describe('AppleContactsSyncPanel', () => {
         mockNotDetermined(false);
       });
 
-      async function clickGrantAccess(): Promise<void> {
-        render(<AppleContactsSyncPanel />);
+      async function clickGrantAccess(
+        onConsentGranted?: () => Promise<void>
+      ): Promise<void> {
+        render(<AppleContactsSyncPanel onConsentGranted={onConsentGranted} />);
         await waitFor(() => {
           expect(screen.getByText('Grant Access')).toBeTruthy();
         });
@@ -237,6 +239,22 @@ describe('AppleContactsSyncPanel', () => {
           'kg:privacy:grantConsent',
           expect.objectContaining({ integration_type: 'mac_contacts' })
         );
+      });
+
+      // DW-252 — the grant refreshes the Integrations cards' consent snapshot.
+      it('runs onConsentGranted once after Allow', async () => {
+        const onConsentGranted = vi.fn().mockResolvedValue(undefined);
+        await clickGrantAccess(onConsentGranted);
+
+        fireEvent.click(screen.getByTestId('integration-consent-allow'));
+
+        await waitFor(() => {
+          expect(window.kg.invoke).toHaveBeenCalledWith(
+            'macContacts:requestPermission',
+            {}
+          );
+        });
+        expect(onConsentGranted).toHaveBeenCalledTimes(1);
       });
 
       it('records a decline and requests nothing on Cancel', async () => {

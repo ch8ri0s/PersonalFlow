@@ -38,11 +38,15 @@ export async function createIntegrationEntity(
   });
 
   // Store client_secret securely in keychain (not in plaintext SQLite)
-  if (config.client_secret && result.success && result.data) {
-    await secureStorage.setPassword(
-      GMAIL_CLIENT_SECRET_KEYCHAIN_SERVICE,
-      result.data.id,
-      config.client_secret
+  const clientSecret = config.client_secret;
+  if (clientSecret && result.success && result.data) {
+    const integrationId = result.data.id;
+    await settleIfThrows(entityService, integrationId, false, () =>
+      secureStorage.setPassword(
+        GMAIL_CLIENT_SECRET_KEYCHAIN_SERVICE,
+        integrationId,
+        clientSecret
+      )
     );
   }
 
@@ -81,11 +85,14 @@ export async function resolveGmailIntegrationEntity(
       scopes: config.scopes,
       status: 'pending',
     });
-    if (config.client_secret) {
-      await secureStorage.setPassword(
-        GMAIL_CLIENT_SECRET_KEYCHAIN_SERVICE,
-        integration.id,
-        config.client_secret
+    const clientSecret = config.client_secret;
+    if (clientSecret) {
+      await settleIfThrows(entityService, integration.id, wasConnected, () =>
+        secureStorage.setPassword(
+          GMAIL_CLIENT_SECRET_KEYCHAIN_SERVICE,
+          integration.id,
+          clientSecret
+        )
       );
     }
     logger.info('Reusing existing Integration entity', {
@@ -101,6 +108,36 @@ export async function resolveGmailIntegrationEntity(
     ),
     wasConnected: false,
   };
+}
+
+/**
+ * DW-277 — run a step that follows the `pending` write. If it throws, no
+ * attempt exists yet to settle the entity, so put the status back here
+ * (best-effort, logged) and rethrow.
+ */
+async function settleIfThrows(
+  entityService: EntityService,
+  integration_id: string,
+  wasConnected: boolean,
+  step: () => Promise<void>
+): Promise<void> {
+  try {
+    await step();
+  } catch (error) {
+    await markGmailAttemptFailed(
+      entityService,
+      integration_id,
+      wasConnected
+    ).catch((settleError: unknown) => {
+      logger.error('Failed to settle Gmail integration after a failed start', {
+        error:
+          settleError instanceof Error
+            ? settleError.message
+            : String(settleError),
+      });
+    });
+    throw error;
+  }
 }
 
 /**

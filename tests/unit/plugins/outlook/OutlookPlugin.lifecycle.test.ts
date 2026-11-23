@@ -171,19 +171,20 @@ type MockContext = ReturnType<typeof createMockElectronContext>;
 /** Invoke a registered outlook channel handler; returns its full result. */
 async function invokeChannel(
   m: MockContext,
-  channel: string
+  channel: string,
+  params: unknown = {}
 ): Promise<{ success: boolean; data?: any; error?: string; code?: string }> {
   const config = m.ipcFactory.register.mock.calls.find(
     ([c]) => c.channel === channel
   )![0] as unknown as {
-    handler: () => Promise<{
+    handler: (params: unknown) => Promise<{
       success: boolean;
       data?: any;
       error?: string;
       code?: string;
     }>;
   };
-  return config.handler();
+  return config.handler(params);
 }
 
 /** Invoke the registered `outlook:startOAuth` handler; returns its data. */
@@ -219,15 +220,17 @@ beforeEach(() => {
 
 const OUTLOOK_CHANNELS = [
   'outlook:disconnect',
+  'outlook:getAppRegistration',
   'outlook:getStatus',
   'outlook:getSyncHealth',
   'outlook:getSyncStatus',
+  'outlook:setAppRegistration',
   'outlook:startOAuth',
   'outlook:sync',
 ];
 
 describe('OutlookPlugin.onLoad', () => {
-  it('registers the connector and the six outlook channels', async () => {
+  it('registers the connector and the eight outlook channels', async () => {
     const m = createMockElectronContext();
     const plugin = new OutlookPlugin();
 
@@ -277,7 +280,7 @@ describe('OutlookPlugin.onLoad', () => {
 
 describe('OutlookPlugin — client id unset', () => {
   it.each([undefined, ''])(
-    'client id %p: no connector registered, status configured:false, startOAuth names MICROSOFT_CLIENT_ID',
+    'client id %p: no connector registered, status configured:false, startOAuth asks for the application ID',
     async (clientId) => {
       const m = createMockElectronContext({ clientId });
       const plugin = new OutlookPlugin();
@@ -296,7 +299,7 @@ describe('OutlookPlugin — client id unset', () => {
       });
       const start = await invokeChannel(m, 'outlook:startOAuth');
       expect(start.success).toBe(false);
-      expect(start.error).toContain('MICROSOFT_CLIENT_ID');
+      expect(start.error).toContain('application (client) ID');
       expect(m.oauth.startLoopbackServer).not.toHaveBeenCalled();
 
       // Unload must not try to unregister a connector it never registered.
@@ -304,6 +307,57 @@ describe('OutlookPlugin — client id unset', () => {
       expect(m.connectorRegistry.unregister).not.toHaveBeenCalled();
     }
   );
+});
+
+describe('OutlookPlugin — application ID entered at connect time', () => {
+  const REGISTRATION = { client_id: '11111111-2222-3333-4444-555555555555' };
+
+  it('registers the connector once the id is saved, and only once', async () => {
+    routeFetch();
+    const m = createMockElectronContext({ clientId: undefined });
+    const plugin = new OutlookPlugin();
+    await plugin.onLoad(m.ctx);
+    expect(m.connectorRegistry.register).not.toHaveBeenCalled();
+
+    const saved = await invokeChannel(
+      m,
+      'outlook:setAppRegistration',
+      REGISTRATION
+    );
+
+    expect(saved).toEqual({
+      success: true,
+      data: { client_id_source: 'user' },
+    });
+    expect(m.connectorRegistry.register).toHaveBeenCalledTimes(1);
+    expect((await invokeChannel(m, 'outlook:getStatus')).data).toMatchObject({
+      configured: true,
+      connected: false,
+    });
+    expect((await invokeChannel(m, 'outlook:getAppRegistration')).data).toEqual(
+      { client_id_source: 'user', ...REGISTRATION }
+    );
+    expect((await invokeChannel(m, 'outlook:startOAuth')).success).toBe(true);
+
+    // Saving again must not register a second connector.
+    await invokeChannel(m, 'outlook:setAppRegistration', REGISTRATION);
+    expect(m.connectorRegistry.register).toHaveBeenCalledTimes(1);
+
+    await plugin.onUnload();
+    expect(m.connectorRegistry.unregister).toHaveBeenCalledTimes(1);
+  });
+
+  it('registers nothing when the id is refused', async () => {
+    const m = createMockElectronContext({ clientId: undefined });
+    await new OutlookPlugin().onLoad(m.ctx);
+
+    const refused = await invokeChannel(m, 'outlook:setAppRegistration', {
+      client_id: 'not-a-guid',
+    });
+
+    expect(refused.success).toBe(false);
+    expect(m.connectorRegistry.register).not.toHaveBeenCalled();
+  });
 });
 
 describe('OutlookPlugin — activation consent', () => {

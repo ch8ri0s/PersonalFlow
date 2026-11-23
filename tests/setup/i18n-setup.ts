@@ -502,6 +502,8 @@ i18n.use(initReactI18next).init({
         },
         settings: {
           title: 'Settings',
+          // Shipped strings, not a hand copy — a copy drifts (Story 69.9).
+          consentDialog: enLocale.settings.consentDialog,
           general: 'General',
           privacy: 'Privacy',
           integrations: {
@@ -700,6 +702,13 @@ i18n.use(initReactI18next).init({
             },
             // Shipped strings, not a hand copy — a copy drifts (Story 69.9).
             mcp: enLocale.settings.integrations.mcp,
+            // Consent block copy on the Integrations cards (DW-258), shipped strings.
+            consentRequiredMessage:
+              enLocale.settings.integrations.consentRequiredMessage,
+            consentNotGrantedMessage:
+              enLocale.settings.integrations.consentNotGrantedMessage,
+            consentUnavailableMessage:
+              enLocale.settings.integrations.consentUnavailableMessage,
           },
           items: {
             mcpServer: {

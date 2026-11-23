@@ -12,6 +12,7 @@ import { installAuditLogging } from '../../../../src/mcp/audit';
 import { registerCatalog } from '../../../../src/mcp/catalog/registerCatalog';
 import { MCP_SERVER_INFO } from '../../../../src/mcp/serverInfo';
 import type { ToolGate } from '../../../../src/mcp/consent';
+import { withLegacyAgentReads } from '../plugins/legacyAgentReads';
 
 export const ALLOW_ALL: ToolGate = {
   check: async () => null,
@@ -34,7 +35,13 @@ export async function startCatalogServer(
   };
   const server = new McpServer({ ...MCP_SERVER_INFO });
   installAuditLogging(server, audit);
-  registerCatalog(server, services as any, options.gate ?? ALLOW_ALL, 'full');
+  // Story 72.5: tools read through an agent read service over the stubs.
+  registerCatalog(
+    server,
+    withLegacyAgentReads(services) as any,
+    options.gate ?? ALLOW_ALL,
+    'full'
+  );
 
   const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
   const client = new Client({ name: 'catalog-test', version: 'test' });

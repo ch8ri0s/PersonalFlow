@@ -157,6 +157,7 @@ export interface GraphEdgeRelation {
 // Import ServiceResult for use in downstream consumers
 import type { ServiceResult } from '../../utils/ServiceResultBuilder';
 import type { RequestContext } from '../../types/RequestContext';
+import type { AgentReadScope } from '../../types/kg/agentReadScopeToken';
 
 // Re-export ServiceResult for convenience
 export type { ServiceResult };
@@ -242,7 +243,8 @@ export interface RelationshipService {
   ): Promise<ServiceResult<Relation[]>>;
   getEntityRelations(
     entityId: string,
-    direction?: 'incoming' | 'outgoing' | 'both'
+    direction?: 'incoming' | 'outgoing' | 'both',
+    agent_scope?: AgentReadScope
   ): Promise<ServiceResult<Relation[]>>;
   relationExists(
     from: string,
@@ -268,7 +270,8 @@ export interface RelationshipService {
   findPath(
     fromEntityId: string,
     toEntityId: string,
-    maxDepth?: number
+    maxDepth?: number,
+    agent_scope?: AgentReadScope
   ): Promise<ServiceResult<Relation[][]>>;
   getNetwork(
     options: NetworkQueryOptions
@@ -358,7 +361,8 @@ export interface RelationshipService {
   findCommonConnections(
     entity1Id: string,
     entity2Id: string,
-    relationTypes?: (RelationType | string)[]
+    relationTypes?: (RelationType | string)[],
+    agent_scope?: AgentReadScope
   ): Promise<ServiceResult<any[]>>;
 
   // Story 56.2 — point-in-time employment queries (FR-AR40)

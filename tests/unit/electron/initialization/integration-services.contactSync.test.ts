@@ -20,6 +20,7 @@ import {
   buildElectronContext,
   setContactWorkflowService,
 } from '../../../../src/electron/initialization/integration-services';
+import { setContactDedupChecker } from '../../../../src/electron/initialization/contactDedupWiring';
 import type { IDatabaseAccess } from '../../../../src/types/IDatabaseAccess';
 import {
   NOOP_GRAPH_CHANGE_PORT,
@@ -143,5 +144,31 @@ describe('buildElectronContext — contactSync (Story 54.2)', () => {
     expect(contextFor('calendar', fixture.db).graphChangePort).toBe(
       NOOP_GRAPH_CHANGE_PORT
     );
+  });
+
+  it('wires contactDedup only for apple-contacts, through the host graph-change port (DW-282)', async () => {
+    for (const plugin of ['gmail', 'linkedin', 'outlook', 'calendar']) {
+      expect(contextFor(plugin, fixture.db).contactDedup).toBeNull();
+    }
+    const port = createRecordingGraphChangePort();
+    const checker = {
+      checkContacts: vi.fn(async () => ({
+        success: true,
+        data: { queued: 1 },
+      })),
+    };
+    setContactDedupChecker(checker as never);
+    try {
+      const { contactDedup } = contextFor('apple-contacts', fixture.db, port);
+
+      await contactDedup!.checkNewContacts(['c-1']);
+
+      expect(checker.checkContacts).toHaveBeenCalledWith(['c-1'], {
+        autoMerge: false,
+      });
+      expect(port.changes).toHaveLength(1);
+    } finally {
+      setContactDedupChecker(null);
+    }
   });
 });

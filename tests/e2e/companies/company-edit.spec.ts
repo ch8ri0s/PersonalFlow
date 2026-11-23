@@ -1,14 +1,10 @@
 /**
  * Company Edit Tests
  *
- * Rewritten 2026-08 (e2e audit): the header "Edit" button on the company
- * detail page is a stub — useCompanyDetail.handleEdit only shows a
- * "coming soon" toast (src/renderer/src/hooks/domain/useCompanyDetail.ts).
- * The REAL editing path is the InlineEditField fields on the Information
- * tab (CompanyInfoTab), which persist via kg:entity:update. The old tests
- * here waited for an edit modal that can never appear and silently fell
- * back to asserting #root visibility; they are replaced with tests that
- * drive the actual inline-edit flow.
+ * The company detail page has no header "Edit" button: the stub that only
+ * showed a "coming soon" toast was removed. Editing goes through the
+ * InlineEditField fields on the Information tab (CompanyInfoTab), which
+ * persist via kg:entity:update — that is the flow these tests drive.
  *
  * @tags @regression @company @edit
  */
@@ -83,23 +79,21 @@ test.describe('Company Edit @regression @company', () => {
     logCapture.assertNoFatalErrors();
   });
 
-  test('header edit button shows the coming-soon toast (no edit modal exists)', async ({
+  test('has no header edit button; editing is inline only', async ({
     mainWindow,
   }) => {
     await createAndNavigateToCompany(mainWindow);
 
-    const editButton = mainWindow.locator(
-      '[data-testid="company-edit-button"]'
-    );
-    await expect(editButton).toBeVisible();
-    await editButton.click();
-
-    // Pin the current product behavior: handleEdit is a TODO stub that
-    // toasts "Edit functionality will be implemented soon". When the real
-    // edit UI ships, this test must be replaced with coverage of it.
+    // The inline field is the editing entry point...
     await expect(
-      mainWindow.getByText('Edit functionality will be implemented soon')
+      mainWindow.locator('[data-testid="company-location-field"]')
     ).toBeVisible({ timeout: 5000 });
+
+    // ...and the stub header button must not come back without a real
+    // edit UI behind it.
+    await expect(
+      mainWindow.locator('[data-testid="company-edit-button"]')
+    ).toHaveCount(0);
   });
 
   test('should edit company location inline and save on Enter', async ({

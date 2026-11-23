@@ -24,7 +24,6 @@ import { ValidationService } from '../../services/kg/ValidationService';
 import { DuplicateGroupRepository } from '../../repositories/DuplicateGroupRepository';
 import { AggregationRuleRepository } from '../../repositories/AggregationRuleRepository';
 import { ContactSourceRecordRepository } from '../../repositories/ContactSourceRecordRepository';
-import { BlockingKeyRepository } from '../../repositories/BlockingKeyRepository';
 import { MergeHistoryRepository } from '../../repositories/MergeHistoryRepository';
 import { ContactSnapshotRepository } from '../../repositories/ContactSnapshotRepository';
 import { FieldProvenanceRepository } from '../../repositories/FieldProvenanceRepository';
@@ -33,7 +32,7 @@ import { ContactHydrationService } from '../../services/kg/contacts/ContactHydra
 import { UnifiedDedupMatcher } from '../../services/kg/workflows/deduplication/scoring/UnifiedDedupMatcher';
 import { AggregationRuleService } from '../../services/kg/workflows/deduplication/AggregationRuleService';
 import { AggregateRecomputeService } from '../../services/kg/workflows/deduplication/AggregateRecomputeService';
-import { BlockingKeyService } from '../../services/kg/workflows/deduplication/blocking/BlockingKeyService';
+import { createStoredStateBlockingKeyService } from '../../services/kg/workflows/deduplication/blocking/createStoredStateBlockingKeyService';
 import { HistoricalDedupSweep } from '../../services/kg/workflows/deduplication/HistoricalDedupSweep';
 
 /**
@@ -180,9 +179,13 @@ export async function initializeWorkflowServices(
   // Not invoked here — the composition root wires it into
   // `DuplicateDetectionService.setHistoricalDedupSweep()` (a later init
   // phase) so it's reachable via `runHistoricalSweep()`.
-  const blockingKeyService = new BlockingKeyService({
-    repo: new BlockingKeyRepository(db),
-  });
+  // DW-282: the targeted per-contact check recomputes keys and scores pairs
+  // from stored state, so the service also reads Email/Phone relations and
+  // source records.
+  const blockingKeyService = createStoredStateBlockingKeyService(
+    db,
+    contactSourceRecordRepo
+  );
   const historicalDedupSweep = new HistoricalDedupSweep({
     db,
     matcher: unifiedDedupMatcher,

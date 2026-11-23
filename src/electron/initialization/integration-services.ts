@@ -50,6 +50,7 @@ import {
   type GraphChangePort,
 } from '../../services/kg/graphChange/GraphChangePort';
 import { buildContactSyncAccess } from './contactSyncWiring';
+import { buildContactDedupPort } from './contactDedupWiring';
 import { startRelationshipScoreScheduler } from './relationship-score-wiring';
 import keychain from '../../utils/keychain';
 import { OAuthRedirectHandler } from '../oauth/OAuthRedirectHandler';
@@ -286,6 +287,9 @@ export function buildElectronContext(
       getContactWorkflow: () => _lazyContactWorkflowService,
       graphChangePort,
     }),
+    // DW-282 — the host duplicate check for contacts a plugin creates
+    // outside the contact facade (null for every other plugin).
+    contactDedup: buildContactDedupPort(pluginName, { graphChangePort }),
     graphChangePort,
     get contactWorkflowService() {
       if (!_lazyContactWorkflowService) {

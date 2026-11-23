@@ -157,6 +157,14 @@ export interface AppleSyncEngineComposition {
    * -local; {@link runAppleSyncOnce} resets it at the start of every run.
    */
   conflictSink: PolicyDrivenConflictSink;
+  /**
+   * DW-282: the ids of the Contacts the engine's resolver provisioned since
+   * the last drain, cleared by the call. The resolver creates them outside
+   * the contact facade (first/last name only; emails/phones live in the
+   * source records), so the caller hands them to the host duplicate check
+   * (`PluginContext.contactDedup`) after the run has written their records.
+   */
+  drainCreatedEntityIds: () => string[];
 }
 
 /** Extract normalized (trimmed/lowercased), non-empty email values from an
@@ -273,10 +281,15 @@ function findExistingEntityByNaturalKey(
  * integration test suite to drive the REAL production resolver rather than a
  * bespoke fake (Story 53.6 review: the cutover test must prove the actual
  * fix, not a re-implementation of it).
+ *
+ * DW-282: when `createdIds` is given, every entity the resolver provisions
+ * is recorded there (never a reused/natural-key match) so the composition
+ * can hand the new contacts to the host duplicate check after the run.
  */
 export function makeDefaultEntityResolver(
   sourceRecordRepo: ContactSourceRecordRepository,
-  entityService: EntityService
+  entityService: EntityService,
+  createdIds?: Set<string>
 ): AppleEntityResolver {
   return {
     async resolveEntityId(ident, payload) {
@@ -302,6 +315,7 @@ export function makeDefaultEntityResolver(
           }`
         );
       }
+      createdIds?.add(result.data.id);
       return result.data.id;
     },
   };
@@ -386,9 +400,11 @@ export async function composeAppleSyncEngine(
     resolutionService,
     policyConfig,
   });
+  const createdEntityIds = new Set<string>();
   const entityResolver = makeDefaultEntityResolver(
     sourceRecordRepo,
-    deps.entityService
+    deps.entityService,
+    createdEntityIds
   );
   const localStore = new AppleLocalStore(
     sourceRecordRepo,
@@ -447,6 +463,11 @@ export async function composeAppleSyncEngine(
     cursorStore,
     refreshConflictPolicy,
     conflictSink: sink,
+    drainCreatedEntityIds: () => {
+      const ids = [...createdEntityIds];
+      createdEntityIds.clear();
+      return ids;
+    },
   };
 }
 

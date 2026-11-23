@@ -15,15 +15,75 @@ import {
 import { normalizeCompanyName } from '../../../../../utils/normalizationUtils';
 import { normalizeLinkedInUrl } from '../../../../../utils/contactHelpers';
 import type { BlockingKeyRepository } from '../../../../../repositories/BlockingKeyRepository';
+import type { ContactRelationRepository } from '../../../../../repositories/ContactRelationRepository';
+import type { ContactSourceRecordRepository } from '../../../../../repositories/ContactSourceRecordRepository';
 import type { ContactBlockingKeys } from '../../../../../types/contact-blocking-key';
 import {
+  extractContactFields,
   extractEmail,
   extractPhone,
+  parseContactProperties,
   type BlockingKeyComputeInput,
 } from './contactKeyFields';
 
 export interface BlockingKeyServiceDeps {
   repo: BlockingKeyRepository;
+  /**
+   * DW-282: reads the contact's current `has_email` / `has_phone` Email and
+   * Phone entities. Optional — without it, `recomputeForEntity` reads only
+   * the stored properties (and source records, when wired).
+   */
+  contactRelationRepo?: Pick<
+    ContactRelationRepository,
+    'findHydrationRowsForContacts'
+  >;
+  /**
+   * DW-282: reads the contact's raw source records (e.g. Apple engine
+   * contacts keep their emails/phones only there). Optional.
+   */
+  sourceRecordRepo?: Pick<ContactSourceRecordRepository, 'getByEntity'>;
+}
+
+/** One email/phone list element in the shape `contactKeyFields` reads. */
+interface KeyListElement {
+  value: string;
+  is_primary: boolean;
+}
+
+function stringOf(value: unknown): string | undefined {
+  return typeof value === 'string' && value.trim() !== '' ? value : undefined;
+}
+
+/**
+ * Email/phone list elements from a raw source-record payload. Payloads come
+ * in two shapes: the contact-form / creation shape (`email`/`emails[]`,
+ * `phone`/`phones[]`, written by the facade create tap) and the engine
+ * `methods[]` shape (`{ method_type, value, is_primary? }`, Apple/Outlook).
+ */
+function sourcePayloadElements(
+  payload: unknown,
+  methodType: 'email' | 'phone'
+): unknown[] {
+  if (!payload || typeof payload !== 'object') return [];
+  const record = payload as Record<string, unknown>;
+  const elements: unknown[] = [];
+  const singular = record[methodType];
+  if (typeof singular === 'string') elements.push(singular);
+  const plural = record[`${methodType}s`];
+  if (Array.isArray(plural)) elements.push(...plural);
+  const methods = record.methods;
+  if (Array.isArray(methods)) {
+    for (const method of methods) {
+      if (
+        method &&
+        typeof method === 'object' &&
+        (method as { method_type?: unknown }).method_type === methodType
+      ) {
+        elements.push(method);
+      }
+    }
+  }
+  return elements;
 }
 
 /**
@@ -35,6 +95,12 @@ export interface BlockingKeyServiceDeps {
  */
 export class BlockingKeyService {
   private readonly repo: BlockingKeyRepository;
+  private readonly contactRelationRepo?: NonNullable<
+    BlockingKeyServiceDeps['contactRelationRepo']
+  >;
+  private readonly sourceRecordRepo?: NonNullable<
+    BlockingKeyServiceDeps['sourceRecordRepo']
+  >;
   private readonly emailNormalizer = new EmailNormalizer();
   private readonly phoneNormalizer = new PhoneNormalizer();
   private readonly nameNormalizer = new NameNormalizer();
@@ -42,6 +108,8 @@ export class BlockingKeyService {
 
   constructor(deps: BlockingKeyServiceDeps) {
     this.repo = deps.repo;
+    this.contactRelationRepo = deps.contactRelationRepo;
+    this.sourceRecordRepo = deps.sourceRecordRepo;
   }
 
   /**
@@ -65,9 +133,89 @@ export class BlockingKeyService {
     this.repo.upsert(entityId, keys);
   }
 
+  /**
+   * DW-282: the key input for a contact's STORED state — its properties,
+   * then (filling gaps only) the emails/phones of its current `has_email` /
+   * `has_phone` entities, then those of its raw source records. Stored
+   * properties always win. `null` when the contact is missing, soft-deleted
+   * or not a Contact.
+   */
+  loadStoredFields(contactId: string): BlockingKeyComputeInput | null {
+    const row = this.repo.findCurrentContactProperties(contactId);
+    if (!row) return null;
+    const fields = extractContactFields(parseContactProperties(row.properties));
+    if (fields.email && fields.phone) return fields;
+
+    const related = this.relatedElements(contactId);
+    const sources = this.sourceRecordElements(contactId);
+    fields.email ??=
+      extractEmail({ emails: related.emails }) ??
+      extractEmail({ emails: sources.emails });
+    fields.phone ??=
+      extractPhone({ phones: related.phones }) ??
+      extractPhone({ phones: sources.phones });
+    return fields;
+  }
+
+  /**
+   * DW-282: recompute and persist the contact's keys from its stored state
+   * (see {@link loadStoredFields}) instead of from an incoming payload, so an
+   * edit that adds/changes an email or phone — through properties or through
+   * Email/Phone entities — and an auto-merge survivor both end up keyed on
+   * what is actually stored. Replace-not-merge upsert. Returns false (and
+   * writes nothing) for a missing or non-current contact.
+   */
+  recomputeForEntity(contactId: string): boolean {
+    const fields = this.loadStoredFields(contactId);
+    if (!fields) return false;
+    this.upsertForEntity(contactId, fields);
+    return true;
+  }
+
   getCandidates(entityId: string, input: BlockingKeyComputeInput): string[] {
     const keys = this.computeKeys(input);
     return this.repo.getCandidates(entityId, keys);
+  }
+
+  private relatedElements(contactId: string): {
+    emails: KeyListElement[];
+    phones: KeyListElement[];
+  } {
+    const emails: KeyListElement[] = [];
+    const phones: KeyListElement[] = [];
+    if (!this.contactRelationRepo) return { emails, phones };
+    const rows = this.contactRelationRepo.findHydrationRowsForContacts(
+      [contactId],
+      ['has_email', 'has_phone']
+    );
+    for (const row of rows) {
+      const entityProps = parseContactProperties(row.entity_properties);
+      const relationProps = parseContactProperties(row.relation_properties);
+      const isPrimary = Boolean(relationProps.is_primary);
+      if (row.relation_type === 'has_email') {
+        const value =
+          stringOf(entityProps.address) ?? stringOf(row.entity_name);
+        if (value) emails.push({ value, is_primary: isPrimary });
+      } else if (row.relation_type === 'has_phone') {
+        const value = stringOf(entityProps.number) ?? stringOf(row.entity_name);
+        if (value) phones.push({ value, is_primary: isPrimary });
+      }
+    }
+    return { emails, phones };
+  }
+
+  private sourceRecordElements(contactId: string): {
+    emails: unknown[];
+    phones: unknown[];
+  } {
+    const emails: unknown[] = [];
+    const phones: unknown[] = [];
+    if (!this.sourceRecordRepo) return { emails, phones };
+    for (const record of this.sourceRecordRepo.getByEntity(contactId)) {
+      emails.push(...sourcePayloadElements(record.payload, 'email'));
+      phones.push(...sourcePayloadElements(record.payload, 'phone'));
+    }
+    return { emails, phones };
   }
 
   private computeEmailKey(email?: string): string | null {

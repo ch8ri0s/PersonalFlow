@@ -51,6 +51,12 @@ export class DuplicateDetectionService extends BaseService {
    * the sweep needs. `runHistoricalSweep` is a no-op error when unset.
    */
   private historicalDedupSweep?: HistoricalDedupSweep;
+  /**
+   * DW-282: tail of the `checkContacts` queue. Targeted checks run one after
+   * another so two overlapping checks cannot both queue the same pair across
+   * the awaits between the pending-group lookup and the insert.
+   */
+  private checkContactsTail: Promise<unknown> = Promise.resolve();
 
   /**
    * Story 52.4 Phase 3: optional `unifiedMatcher` forwarded straight to the
@@ -567,6 +573,51 @@ export class DuplicateDetectionService extends BaseService {
         service: this.serviceName,
         operation: 'runHistoricalSweep',
         context: 'runHistoricalSweep',
+      }
+    );
+  }
+
+  /**
+   * DW-282: the automatic per-contact duplicate check. Runs the historical
+   * sweep in targeted mode for `entityIds` — keys recomputed from stored
+   * state, the unified matcher run against the whole base, likely pairs
+   * written to the review queue (`duplicate_groups`). Review-only by default
+   * (`autoMerge: false`): an automatic check never merges, whatever the
+   * score. Calls are serialized: each runs after the previous one settled.
+   */
+  async checkContacts(
+    entityIds: readonly string[],
+    options: { autoMerge?: boolean; signal?: AbortSignal } = {}
+  ): Promise<ServiceResult<HistoricalDedupSweepResult>> {
+    const run = this.checkContactsTail.then(() =>
+      this.runCheckContacts(entityIds, options)
+    );
+    // safeExecute never rejects, but keep the chain alive regardless.
+    this.checkContactsTail = run.catch(() => undefined);
+    return run;
+  }
+
+  private async runCheckContacts(
+    entityIds: readonly string[],
+    options: { autoMerge?: boolean; signal?: AbortSignal }
+  ): Promise<ServiceResult<HistoricalDedupSweepResult>> {
+    return safeExecute(
+      async () => {
+        if (!this.historicalDedupSweep) {
+          throw new Error(
+            'HistoricalDedupSweep not wired — call setHistoricalDedupSweep() first'
+          );
+        }
+        return this.historicalDedupSweep.run({
+          entityIds,
+          autoMerge: options.autoMerge ?? false,
+          signal: options.signal,
+        });
+      },
+      {
+        service: this.serviceName,
+        operation: 'checkContacts',
+        context: 'checkContacts',
       }
     );
   }

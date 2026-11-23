@@ -2778,7 +2778,8 @@ origin: follow-up left by branch `fix/deferred-work-priority-items` (PR #969, `9
 location: src/services/kg/workflows/contactWorkflow/ContactWorkflowFacade.ts:238-258
 severity: medium
 reason: `ContactWorkflowFacade.createContact` calls `recordBlockingKeys` (:129, :218-223), but `updateContact` (:238-258) records only the source record. An edit that adds or changes an email or phone leaves the contact's `contact_blocking_keys` row on the old values, so the dedup sweep never pairs it with a contact sharing the new one. Two related gaps: `add_emails`/`add_phones` write Email/Phone entities that the properties-based null-key repair in `HistoricalDedupSweep` cannot see, and an auto-merge at create time rewrites the survivor's keys from the incoming payload only (:129 keys `result.data.contact.id`, the survivor). Fix shape: call `recordBlockingKeys` after a successful update with the merged stored properties, not the partial update payload.
-status: open
+status: done 2026-11-22
+resolution: branch `fix/dw-282-dedup-sees-edited-and-synced-contacts` — keys are recomputed from stored state (properties, Email/Phone entities, source records) after every facade create (survivor id on auto-merge) and update via `BlockingKeyService.recomputeForEntity`; the sweep backfill uses it too. Remaining gaps logged as DW-298..DW-306.
 triaged: 2026-11-19 still open — ContactWorkflowFacade.updateContact (:238-257) still records only the source record; recordBlockingKeys is called only on create (:129), so edited emails/phones keep stale blocking keys.
 
 ### DW-283: A full resync that lists only a few of many synced contacts still sweeps all the others; the DW-46 guard covers only an empty listing.
@@ -2962,7 +2963,8 @@ status: open
 - source_spec: `_bmad-output/implementation-artifacts/spec-54-2-per-folder-delta-sync-into-the-engine.md`
   summary: Contacts created by sync runs after an account's first sync are only dedup-checked by the legacy `checkSingleContact`. It writes `duplicate_suggestions`, which no screen has read since Story 4.1 removed its IPC, so they never reach the review queue.
   evidence: Review action B7 (verdict out of scope). The gap predates 54.2 (`ContactCreationWorkflow.runBackgroundDuplicateCheck`), and Apple has the same gap. Automatic dedup of later-run sync contacts is new scope beyond the frozen "sweep once" intent.
-  status: open
+  status: done 2026-11-22
+  resolution: branch `fix/dw-282-dedup-sees-edited-and-synced-contacts` — the background check after a facade create now runs `DuplicateDetectionService.checkContacts` (targeted historical sweep, review-only) into `duplicate_groups`; Apple engine runs check the contacts they create through `PluginContext.contactDedup`. Headless MCP left as DW-304.
   severity: medium
   triaged: 2026-11-19 still open — Later-run sync contacts still go only through DuplicateScanService.checkSingleContact (line 470), which writes legacy duplicate_suggestions (line 408). No review-queue reader exists.
 - source_spec: `_bmad-output/implementation-artifacts/spec-54-2-per-folder-delta-sync-into-the-engine.md`
@@ -3264,4 +3266,76 @@ origin: deferred-work triage (DW-239 verification), 2026-11-19
 location: src/renderer/src/ipc/operations/tagOperations.ts:70-90
 severity: low
 reason: tagHandlers.ts registers only tag:list and tag:search; TagService.create/update/delete have no production caller today, so this is dead client surface that would fail at runtime if anyone wired it. Delete the three methods or add handlers when tag CRUD is designed.
+status: open
+
+### DW-298: Email/phone edits keep a stale dedup key when properties and Email/Phone entities disagree
+
+origin: review of branch `fix/dw-282-dedup-sees-edited-and-synced-contacts` (spec-dw-282-dedup-sees-edited-and-synced-contacts.md), 2026-11-22
+location: src/services/kg/workflows/deduplication/blocking/BlockingKeyService.ts (loadStoredFields)
+severity: medium
+reason: `ContactUpdateWorkflow` writes `contact_data` to properties only and `add/update/remove_emails|phones` to entities only, so the two stores diverge. `loadStoredFields` lets properties win and uses entities only to fill gaps, so an `update_phones` on a contact whose `properties.phone` holds the old number keeps the old key; flipping precedence would make `contact_data` edits stale instead. Needs one source of truth for a contact's primary email/phone (or keep properties in sync on entity edits).
+status: open
+
+### DW-299: Contacts keyed before DW-282 are never re-keyed from stored state
+
+origin: review of branch `fix/dw-282-dedup-sees-edited-and-synced-contacts` (spec-dw-282-dedup-sees-edited-and-synced-contacts.md), 2026-11-22
+location: src/services/kg/workflows/deduplication/HistoricalDedupSweep.ts (backfill selection)
+severity: medium
+reason: The backfill selects only rows whose properties hold a blockable email/phone, so Apple engine contacts (emails/phones only in source records) and contacts edited through Email/Phone entities before this change keep properties-only keys until they are edited or recreated; a new duplicate of them finds no candidate. Needs a one-time recompute of every current contact. Company and LinkedIn keys are also never filled from source records.
+status: open
+
+### DW-300: The full "Find duplicates" sweep blocks and scores on properties only while the targeted check uses stored state
+
+origin: review of branch `fix/dw-282-dedup-sees-edited-and-synced-contacts` (spec-dw-282-dedup-sees-edited-and-synced-contacts.md), 2026-11-22
+location: src/services/kg/workflows/deduplication/HistoricalDedupSweep.ts (fieldsOf)
+severity: medium
+reason: Targeted mode fills email/phone from Email/Phone entities and source records; the full sweep (first-sync and manual) still reads properties only, so the same pair can score differently and a contact whose email lives only in an entity is not paired on it by "Find duplicates". Switching the full sweep changes first-sync auto-merge scoring, so it needs a deliberate decision and a sensitivity check.
+status: open
+
+### DW-301: Merges from the review queue or a sweep auto-merge do not recompute the survivor's blocking keys
+
+origin: review of branch `fix/dw-282-dedup-sees-edited-and-synced-contacts` (spec-dw-282-dedup-sees-edited-and-synced-contacts.md), 2026-11-22
+location: src/services/kg/workflows/merge (EntityMergeService / MergeOperationsService)
+severity: medium
+reason: Merging moves the loser's Email/Phone relations onto the survivor but leaves its `contact_blocking_keys` row as it was. DW-282 fixed only the create-time auto-merge survivor. Call `BlockingKeyService.recomputeForEntity(survivorId)` after a committed merge.
+status: open
+
+### DW-302: Apple engine runs that update an existing contact's source record do not re-key it
+
+origin: review of branch `fix/dw-282-dedup-sees-edited-and-synced-contacts` (spec-dw-282-dedup-sees-edited-and-synced-contacts.md), 2026-11-22
+location: src/plugins/apple-contacts/sync/composeAppleSyncEngine.ts
+severity: medium
+reason: Only contacts the resolver creates are handed to `PluginContext.contactDedup`; a later run that adds an email/phone to an existing contact's `methods[]` writes outside the facade and leaves its keys stale.
+status: open
+
+### DW-303: A group queued by the background check after a facade create is not announced to the renderer
+
+origin: review of branch `fix/dw-282-dedup-sees-edited-and-synced-contacts` (spec-dw-282-dedup-sees-edited-and-synced-contacts.md), 2026-11-22
+location: src/services/kg/workflows/contactWorkflow/creation/ContactCreationWorkflow.ts (runBackgroundDuplicateCheck)
+severity: low
+reason: The Apple port emits a graph-change refresh when it queues a group; the facade path only logs, because the creation workflow has no graph-change port. The Duplicates queue/badge shows the group only on its next fetch.
+status: open
+
+### DW-304: The headless MCP server never runs the automatic duplicate check
+
+origin: review of branch `fix/dw-282-dedup-sees-edited-and-synced-contacts` (spec-dw-282-dedup-sees-edited-and-synced-contacts.md), 2026-11-22
+location: src/mcp/headlessInit.ts, src/core/composition/CoreServiceRegistry.ts:375
+severity: medium
+reason: `ContactWorkflowFacade.setDuplicateDetectionService` is called only by `ElectronAdapter`; the headless composition wires neither it nor the historical sweep, so contacts created through the standalone MCP server get no check (the in-app agent surface is covered).
+status: open
+
+### DW-305: Unverified — Apple-created contact ids may be dropped when an engine run finishes before the dedup checker is set
+
+origin: review of branch `fix/dw-282-dedup-sees-edited-and-synced-contacts` (spec-dw-282-dedup-sees-edited-and-synced-contacts.md), 2026-11-22
+location: src/electron/initialization/contactDedupWiring.ts (checker null branch), src/plugins/apple-contacts/index.ts
+severity: medium
+reason: `drainCreatedEntityIds()` clears the ids before the port checks whether `setContactDedupChecker` has run; if an Apple run at startup completes before `ElectronAdapter` sets it, those contacts are never checked. Settle by tracing plugin load order against the adapter's duplicate-detection init.
+status: open
+
+### DW-306: The legacy `checkSingleContact` / `duplicate_suggestions` path has no caller left
+
+origin: review of branch `fix/dw-282-dedup-sees-edited-and-synced-contacts` (spec-dw-282-dedup-sees-edited-and-synced-contacts.md), 2026-11-22
+location: src/services/kg/workflows/DuplicateScanService.ts
+severity: low
+reason: DW-282 moved the background check to `checkContacts`; the legacy scan and its table are now dead code (the spec forbade deleting them in that change). Remove them with a migration for the table.
 status: open

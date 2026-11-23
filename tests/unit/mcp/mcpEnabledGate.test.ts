@@ -162,6 +162,8 @@ describe('installMcpEnabledGate', () => {
       const result = await handler({}, {});
       expect(result.isError, `${name} must be refused`).toBe(true);
       expect(errorCode(result), name).toBe('MCP_DISABLED');
+      // Story 72.4: the refusal carries the "via PersonalFLOW" marker.
+      expect(result._meta, name).toEqual({ via: 'PersonalFLOW' });
     }
   });
 

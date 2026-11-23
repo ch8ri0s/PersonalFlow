@@ -16,7 +16,11 @@ import type {
   AgentHandlerServices,
   AgentToolHandler,
 } from '../../../catalog/handlerTypes';
-import { textResponse, errorResponse } from '../../../utils';
+import {
+  textResponse,
+  errorResponse,
+  recordNotFoundResponse,
+} from '../../../utils';
 
 export {
   INTERACTION_TYPES,
@@ -32,7 +36,7 @@ export function normalizeInstant(value: string): string | null {
 export function createRecordInteractionHandler(
   services: AgentHandlerServices
 ): AgentToolHandler<typeof RECORD_INTERACTION> {
-  return async (args) => {
+  return async (args, { scope }) => {
     try {
       const {
         contact_id,
@@ -49,9 +53,15 @@ export function createRecordInteractionHandler(
         );
       }
 
-      const entityResult = await services.entityService.getEntity(contact_id);
-      const entity = entityResult?.success ? entityResult.data : null;
-      if (entity?.type !== 'Contact') {
+      // Story 72.5: read through the agent scope.
+      const entity = await services.agentReadService.getEntity(
+        scope,
+        contact_id
+      );
+      // Story 72.5: nothing visible answers like the pre-check; a visible
+      // record that is not a Contact keeps the tool's own text.
+      if (!entity) return recordNotFoundResponse(contact_id);
+      if (entity.type !== 'Contact') {
         return errorResponse(`Contact not found: ${contact_id}`);
       }
 

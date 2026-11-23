@@ -11,7 +11,11 @@ vi.mock('@modelcontextprotocol/sdk/server/mcp.js', () => ({
   McpServer: vi.fn(),
 }));
 
-import { catalogRegistrar } from '../mcpToolTestHelpers';
+import {
+  allow_gate as openGate,
+  catalogRegistrar,
+} from '../mcpToolTestHelpers';
+import { HANDLER_FAILED_MESSAGE } from '../../../../../../src/shared/agentSurface/agentSurfaceTypes';
 import type {
   ServiceContainer,
   ToolGate,
@@ -20,9 +24,8 @@ import type {
 /** Registers this one tool through the real catalog path (Story 69.3). */
 const registerAddContact = catalogRegistrar('add-contact');
 
-const allow_gate: ToolGate = {
-  check: async () => null,
-};
+/** Story 72.4: the shared open gate (nothing redacted, Summaries Only off). */
+const allow_gate: ToolGate = openGate;
 
 function createdContact(id = 'c-1') {
   return {
@@ -132,6 +135,16 @@ describe('add-contact tool', () => {
         ],
         warnings: ['Found 1 exact duplicate(s) via hash match'],
         requires_confirmation: true,
+      },
+    });
+
+    // The duplicate is in scope: the scoped re-read finds it.
+    (mock_services.entityService as any).getEntity.mockResolvedValue({
+      success: true,
+      data: {
+        id: 'c-2',
+        type: 'Contact',
+        properties: { first_name: 'Marie', last_name: 'Dumont' },
       },
     });
 
@@ -252,8 +265,10 @@ describe('add-contact tool', () => {
       duplicate_handling: 'create_anyway',
     });
 
+    // Story 72.5 (D3): every failure answers with the generic failure text,
+    // so a collision with a private record reads like a genuine failure.
     expect(result.isError).toBe(true);
-    expect(result.content[0].text).toContain('DB connection lost');
+    expect(result.content[0].text).toBe(HANDLER_FAILED_MESSAGE);
   });
 
   it('builds email and phone arrays in correct format', async () => {

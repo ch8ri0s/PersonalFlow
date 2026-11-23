@@ -43,6 +43,7 @@ import {
   fakeSettings,
   manualScheduler,
   memoryKeychain,
+  marked,
   parseText,
   recordingAuditSink,
   stubPack,
@@ -124,8 +125,11 @@ describe('createAgentDispatcher', () => {
         arguments: { query: 'Ann' },
       });
 
-      expect(result).toEqual(OK);
-      expect(handler).toHaveBeenCalledWith({ query: 'Ann' });
+      expect(result).toEqual(marked(OK));
+      expect(handler).toHaveBeenCalledWith(
+        { query: 'Ann' },
+        { scope: expect.anything() }
+      );
       expect(audit.records).toHaveLength(1);
       const [row] = audit.records;
       expect(row.event_type).toBe('data_access');
@@ -199,7 +203,7 @@ describe('createAgentDispatcher', () => {
 
     it('treats a missing arguments object as {}', async () => {
       await dispatcher.call(FULL_CONTEXT, { name: 'crm-summary' });
-      expect(handler).toHaveBeenCalledWith({});
+      expect(handler).toHaveBeenCalledWith({}, { scope: expect.anything() });
     });
   });
 
@@ -322,7 +326,10 @@ describe('createAgentDispatcher', () => {
         name: 'find-contacts',
         arguments: { query: 'Ann', extra: 'dropped' },
       });
-      expect(handler).toHaveBeenCalledWith({ query: 'Ann' });
+      expect(handler).toHaveBeenCalledWith(
+        { query: 'Ann' },
+        { scope: expect.anything() }
+      );
     });
 
     it.each([
@@ -366,7 +373,7 @@ describe('createAgentDispatcher', () => {
 
     it('re-reads mcp_enabled on every call: off, then unreadable, after a call that ran', async () => {
       const call = { name: 'find-contacts', arguments: { query: 'Ann' } };
-      expect(await dispatcher.call(FULL_CONTEXT, call)).toEqual(OK);
+      expect(await dispatcher.call(FULL_CONTEXT, call)).toEqual(marked(OK));
 
       settings.values.mcp_enabled = false;
       expect(
@@ -438,10 +445,12 @@ describe('createAgentDispatcher', () => {
         const result = await dispatcher.call(FULL_CONTEXT, {
           name: 'crm-summary',
         });
-        expect(result).toEqual({
-          content: [{ type: 'text', text: HANDLER_FAILED_MESSAGE }],
-          isError: true,
-        });
+        expect(result).toEqual(
+          marked({
+            content: [{ type: 'text', text: HANDLER_FAILED_MESSAGE }],
+            isError: true,
+          })
+        );
         expect(JSON.stringify(result)).not.toContain(SECRET);
         expect(createHandler).not.toHaveBeenCalled();
         expect(handler).not.toHaveBeenCalled();
@@ -496,10 +505,12 @@ describe('createAgentDispatcher', () => {
       const result = await dispatcher.call(FULL_CONTEXT, {
         name: 'crm-summary',
       });
-      expect(result).toEqual({
-        content: [{ type: 'text', text: HANDLER_FAILED_MESSAGE }],
-        isError: true,
-      });
+      expect(result).toEqual(
+        marked({
+          content: [{ type: 'text', text: HANDLER_FAILED_MESSAGE }],
+          isError: true,
+        })
+      );
       expect(JSON.stringify(result)).not.toContain('SQLITE_SECRET');
       expect(audit.records[0].meta).toMatchObject({
         tool: 'crm-summary',
@@ -528,7 +539,7 @@ describe('createAgentDispatcher', () => {
       await dispatcher.call(FULL_CONTEXT, { name: 'crm-summary' });
       expect(
         await dispatcher.call(FULL_CONTEXT, { name: 'crm-summary' })
-      ).toEqual(OK);
+      ).toEqual(marked(OK));
     });
 
     it('an untyped isError result is failed / tool_error, never coalesced', async () => {
@@ -568,7 +579,7 @@ describe('createAgentDispatcher', () => {
       });
       expect(
         await dispatcher.call(FULL_CONTEXT, { name: 'crm-summary' })
-      ).toEqual(OK);
+      ).toEqual(marked(OK));
       expect(readAgentErrorCode(await dispatcher.call(FULL_CONTEXT, 42))).toBe(
         'INVALID_INPUT'
       );
@@ -595,10 +606,12 @@ describe('createAgentDispatcher', () => {
         gate,
         auditor: currentAuditor,
       }).call(FULL_CONTEXT, { name: 'crm-summary' });
-      expect(result).toEqual({
-        content: [{ type: 'text', text: HANDLER_FAILED_MESSAGE }],
-        isError: true,
-      });
+      expect(result).toEqual(
+        marked({
+          content: [{ type: 'text', text: HANDLER_FAILED_MESSAGE }],
+          isError: true,
+        })
+      );
       expect(limiter.check).not.toHaveBeenCalled();
       expect(gate.check).not.toHaveBeenCalled();
       expect(handler).not.toHaveBeenCalled();
@@ -654,7 +667,7 @@ describe('createAgentDispatcher', () => {
       state.failSave = false;
       expect(
         await dispatcher.call(FULL_CONTEXT, { name: 'crm-summary' })
-      ).toEqual(OK);
+      ).toEqual(marked(OK));
       expect(audit.records).toHaveLength(1);
     });
   });
@@ -735,6 +748,9 @@ describe('createAgentDispatcher', () => {
       expect(typeof ctx.at).toBe('string');
       expect(entry.name).toBe('crm-summary');
       expect(filter.apply.mock.calls[0][2]).toEqual(OK);
+      // Story 72.4: the filter sees the very context object the gate saw,
+      // which is how it finds the grant snapshot the gate admitted.
+      expect(filter.apply.mock.calls[0][0]).toBe(ctx);
     });
 
     it('returns what the filter returns', async () => {
@@ -744,7 +760,7 @@ describe('createAgentDispatcher', () => {
       dispatcher = build({ filter: { apply: async () => filtered } });
       expect(
         await dispatcher.call(FULL_CONTEXT, { name: 'crm-summary' })
-      ).toEqual(filtered);
+      ).toEqual(marked(filtered));
     });
   });
 

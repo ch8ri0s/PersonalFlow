@@ -58,7 +58,7 @@ export const Pagination: React.FC<PaginationProps> = ({
 
       {/* Desktop view */}
       <div className="hidden sm:flex sm:flex-1 sm:items-center sm:justify-between">
-        <div className="flex-1 text-sm text-[var(--color-gray-700)] dark:text-[var(--color-gray-300)]">
+        <div className="flex-1 text-sm text-[var(--color-gray-700)]">
           {selectedRowsCount > 0 ? (
             <span>
               <span className="font-medium">{selectedRowsCount}</span> of{' '}
@@ -98,7 +98,7 @@ export const Pagination: React.FC<PaginationProps> = ({
             <ChevronLeft className="h-4 w-4" aria-hidden="true" />
           </Button>
           <div className="flex items-center gap-1">
-            <span className="text-sm font-medium text-[var(--color-gray-900)] dark:text-[var(--color-gray-100)]">
+            <span className="text-sm font-medium text-[var(--color-gray-900)]">
               Page {pageIndex + 1} of {totalPages.toLocaleString()}
             </span>
           </div>

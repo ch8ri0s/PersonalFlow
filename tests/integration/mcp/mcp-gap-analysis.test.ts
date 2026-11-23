@@ -300,6 +300,11 @@ describe('MCP gap-analysis — read-only (another process holds the lock)', () =
             recommended_action: expect.any(String),
           }),
         ],
+        // Story 72.4: the envelope of the default legacy grant.
+        via: 'PersonalFLOW',
+        entity_refs: [{ id: ids.barbara, type: 'Contact' }],
+        omitted_fields: ['email', 'phone', 'notes', 'observations'],
+        summaries_only: false,
       });
     });
 
@@ -307,6 +312,10 @@ describe('MCP gap-analysis — read-only (another process holds the lock)', () =
       expect(await call('gap-analysis', { contact_id: ids.complete })).toEqual({
         contact_id: ids.complete,
         gaps: [],
+        via: 'PersonalFLOW',
+        entity_refs: [{ id: ids.complete, type: 'Contact' }],
+        omitted_fields: ['email', 'phone', 'notes', 'observations'],
+        summaries_only: false,
       });
     });
 

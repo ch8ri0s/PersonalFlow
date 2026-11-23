@@ -15,6 +15,7 @@ import type {
   SearchService,
 } from './SearchService.types';
 import type { RequestContext } from '../../types/RequestContext';
+import type { AgentReadScope } from '../../types/kg/agentReadScopeToken';
 import type { TransformersService } from './TransformersService';
 import type { IVectorRepository } from '../../repositories/interfaces/IVectorRepository';
 import type { OpikService } from './integrations/OpikService';
@@ -93,11 +94,11 @@ export type {
  * Maintains 100% backward compatibility with existing SearchService API
  */
 export class SearchServiceFacade extends BaseService implements SearchService {
-  private fullTextSearchService: FullTextSearchService;
-  private semanticSearchService: SemanticSearchService;
-  private duplicateSearchService: DuplicateSearchService;
-  private networkSearchService: NetworkSearchService;
-  private entitySearchService: EntitySearchService;
+  private readonly fullTextSearchService: FullTextSearchService;
+  private readonly semanticSearchService: SemanticSearchService;
+  private readonly duplicateSearchService: DuplicateSearchService;
+  private readonly networkSearchService: NetworkSearchService;
+  private readonly entitySearchService: EntitySearchService;
   private readonly hybridSearchService: HybridSearchService;
 
   constructor(
@@ -178,9 +179,12 @@ export class SearchServiceFacade extends BaseService implements SearchService {
    */
   async hybridSearch(
     options: HybridSearchOptions,
-    context?: RequestContext
+    context?: RequestContext,
+    agent_scope?: AgentReadScope
   ): Promise<ServiceResult<HybridSearchResult[]>> {
-    return this.hybridSearchService.hybridSearch(options, context);
+    return agent_scope
+      ? this.hybridSearchService.hybridSearch(options, context, agent_scope)
+      : this.hybridSearchService.hybridSearch(options, context);
   }
 
   /**

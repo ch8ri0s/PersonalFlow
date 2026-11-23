@@ -337,7 +337,7 @@ describe('useAppleSync consent refusals (DW-204)', () => {
 
   describe.each(SITES)('$name', (site) => {
     it.each([
-      ['CONSENT_REQUIRED', 'settings.integrations.consentRequiredMessage'],
+      ['CONSENT_REQUIRED', 'settings.integrations.consentInactiveMessage'],
       [
         'CONSENT_UNAVAILABLE',
         'settings.integrations.consentUnavailableMessage',
@@ -462,7 +462,7 @@ describe('useAppleSync write-back drain results (DW-257/DW-261)', () => {
   });
 
   it.each([
-    ['CONSENT_REQUIRED', 'settings.integrations.consentRequiredMessage'],
+    ['CONSENT_REQUIRED', 'settings.integrations.consentInactiveMessage'],
     ['CONSENT_UNAVAILABLE', 'settings.integrations.consentUnavailableMessage'],
   ])(
     'processQueue halted mid-batch by %s shows the consent copy',

@@ -1,0 +1,393 @@
+// SPDX-License-Identifier: EUPL-1.2
+/**
+ * Story 72.5 — AgentReadService over real SQLite and the real KG facades:
+ * every method keeps hidden entities (non-current, system type, Sensitive,
+ * attached to a Sensitive entity) and the relations touching them out, and
+ * applies the D2 company rule.
+ */
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+
+vi.unmock('better-sqlite3');
+vi.mock('../../../../../src/utils/logger', () => ({
+  logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
+  logError: vi.fn(),
+}));
+
+import type Database from 'better-sqlite3';
+import {
+  createDatabaseWrapper,
+  createEntityServiceFacade,
+  createRelationshipServiceFacade,
+  createSearchServiceFacade,
+} from '../../../../helpers/facade-factory';
+import { AgentReadService } from '../../../../../src/services/kg/agentSurface/AgentReadService';
+import { CrmSummaryService } from '../../../../../src/services/kg/intelligence/CrmSummaryService';
+import { CrmSummaryRepository } from '../../../../../src/repositories/CrmSummaryRepository';
+import { AgentScopeRepository } from '../../../../../src/repositories/AgentScopeRepository';
+import { InsightsService } from '../../../../../src/services/kg/intelligence/InsightsService';
+import type { AgentReadScope } from '../../../../../src/types/kg/agentReadScope';
+import type { DuplicateSuggestion } from '../../../../../src/types/duplicate';
+import { createAgentScopeDb, HIDDEN_IDS } from './agentScopeFixture';
+
+function pair(a: string, b: string, fields: string[]): DuplicateSuggestion {
+  return {
+    id: `${a}-${b}`,
+    contact1_id: a,
+    contact2_id: b,
+    confidence: 0.8,
+    match_reasons: fields.map((field) => ({
+      type: field === 'company' ? 'company_match' : 'name_fuzzy',
+      field,
+    })),
+  } as unknown as DuplicateSuggestion;
+}
+
+describe('AgentReadService (Story 72.5)', () => {
+  let raw: Database.Database;
+  let service: AgentReadService;
+  let scope: AgentReadScope;
+  const runFullScan = vi.fn();
+  const readNote = vi.fn();
+
+  async function build(withInsights = true) {
+    const wrapper = createDatabaseWrapper(raw);
+    const entityService = createEntityServiceFacade(raw, wrapper);
+    const relationshipService = createRelationshipServiceFacade(raw, {
+      dbWrapper: wrapper,
+    });
+    const searchService = createSearchServiceFacade(raw);
+    await entityService.initialize();
+    await relationshipService.initialize();
+    await searchService.initialize();
+    raw.exec(`INSERT INTO entities_fts(entities_fts) VALUES('rebuild')`);
+    let insightsService: InsightsService | undefined;
+    if (withInsights) {
+      insightsService = new InsightsService(
+        wrapper,
+        entityService,
+        searchService,
+        relationshipService
+      );
+      await insightsService.initialize();
+    }
+    return new AgentReadService({
+      db: wrapper,
+      scopeRepository: new AgentScopeRepository(wrapper),
+      entityService,
+      relationshipService,
+      searchService,
+      duplicateDetectionService: { runFullScan },
+      crmSummaryService: new CrmSummaryService(
+        new CrmSummaryRepository(wrapper)
+      ),
+      noteFileService: { readNote },
+      insightsService,
+    });
+  }
+
+  beforeEach(async () => {
+    runFullScan.mockReset();
+    readNote.mockReset();
+    raw = createAgentScopeDb();
+    service = await build();
+    scope = service.buildScope();
+  });
+
+  afterEach(() => raw.close());
+
+  describe('scope', () => {
+    it('carries the hidden Company keys and the D7 legacy-text contacts', () => {
+      expect([...scope.hidden_company_keys].sort()).toEqual([
+        'acme',
+        'societe generale',
+      ]);
+      // `vera` also carries "Acme" as text; `lea` has only legacy text.
+      expect([...scope.legacy_hidden_company_contact_ids].sort()).toEqual([
+        'lea',
+        'vera',
+      ]);
+    });
+
+    it('is empty when no Company is Sensitive, and reads no contact text', () => {
+      raw.exec(`DELETE FROM entity_sensitivity WHERE entity_id <> 'carl'`);
+      const empty = service.buildScope();
+      expect(empty.hidden_company_keys).toEqual([]);
+      expect(empty.legacy_hidden_company_contact_ids).toEqual([]);
+    });
+
+    it('throws when privacy settings cannot be read (fail closed)', () => {
+      raw.exec('DROP TABLE entity_sensitivity');
+      expect(() => service.buildScope()).toThrow(/entity_sensitivity/);
+    });
+  });
+
+  it('filters ids to the agent scope', async () => {
+    const all = raw
+      .prepare('SELECT id FROM entities')
+      .all()
+      .map((r: any) => r.id as string);
+    const visible = await service.filterInScope(scope, all);
+    for (const id of HIDDEN_IDS) expect(visible.has(id)).toBe(false);
+    expect([...visible].sort()).toEqual(
+      all.filter((id) => !(HIDDEN_IDS as readonly string[]).includes(id)).sort()
+    );
+    expect(await service.isInScope(scope, 'ada')).toBe(true);
+    expect(await service.filterInScope(scope, [])).toEqual(new Set());
+  });
+
+  it('accepts a relation only when current with both endpoints in scope', async () => {
+    expect(await service.relationInScope(scope, 'r-ada-dora')).toBe(true);
+    expect(await service.relationInScope(scope, 'r-ada-carl')).toBe(false);
+    expect(await service.relationInScope(scope, 'r-vera-acme')).toBe(false);
+    expect(await service.relationInScope(scope, 'r-ended')).toBe(false);
+    expect(await service.relationInScope(scope, 'nope')).toBe(false);
+  });
+
+  it('loads entities in order and strips a hidden employer (D2, D7)', async () => {
+    const loaded = await service.getEntities(scope, [
+      'vera',
+      'carl',
+      'lea',
+      'ada',
+      'vera',
+    ]);
+    expect(loaded.map((e) => e.id)).toEqual(['vera', 'lea', 'ada']);
+    expect(loaded[0].properties).toEqual({
+      first_name: 'Vera',
+      last_name: 'Employed',
+      job_title: 'Engineer',
+    });
+    expect(loaded[1].properties).toEqual({
+      first_name: 'Lea',
+      last_name: 'Legacy',
+    });
+    expect(loaded[2].properties?.company).toBe('Open Co');
+    expect(await service.getEntity(scope, 'audit')).toBeNull();
+    expect(await service.getEntities(scope, [])).toEqual([]);
+  });
+
+  it('searchContacts never returns a private contact nor matches a hidden company', async () => {
+    const carl = await service.searchContacts(scope, {
+      query: 'Carl',
+      limit: 10,
+    });
+    expect(carl.map((e) => e.id)).toEqual(['walt']);
+    expect(
+      await service.searchContacts(scope, { query: 'Acme', limit: 10 })
+    ).toEqual([]);
+    expect(
+      await service.searchContacts(scope, { query: 'generale', limit: 10 })
+    ).toEqual([]);
+    const vera = await service.searchContacts(scope, {
+      query: 'Vera',
+      limit: 10,
+    });
+    expect(vera.map((e) => e.id)).toEqual(['vera']);
+    expect(vera[0].properties?.company).toBeUndefined();
+  });
+
+  it('hybridSearch scopes the full-text retriever (no semantic service here)', async () => {
+    const zanzibar = await service.hybridSearch(scope, {
+      query: 'Zanzibar',
+      top_k: 10,
+    });
+    expect(zanzibar.success).toBe(false);
+    const secret = await service.hybridSearch(scope, {
+      query: 'Secret',
+      top_k: 10,
+    });
+    expect(secret.data?.map((h) => h.entity.id)).toEqual(['walt']);
+    const vera = await service.hybridSearch(scope, {
+      query: 'Vera',
+      top_k: 10,
+    });
+    expect(vera.data?.map((h) => h.entity.id)).toEqual(['vera']);
+    expect(vera.data?.[0].entity.properties?.company).toBeUndefined();
+  });
+
+  it('queryEntities counts in scope and returns no system type', async () => {
+    const audit = await service.queryEntities(scope, { type: 'AuditLog' });
+    expect(audit.data).toMatchObject({ entities: [], total: 0 });
+    const contacts = await service.queryEntities(
+      scope,
+      { type: 'Contact' },
+      { limit: 50 }
+    );
+    expect(contacts.data?.total).toBe(7);
+    expect(contacts.data?.entities.map((e) => e.id).sort()).toEqual(
+      ['ada', 'bob', 'dora', 'eve', 'lea', 'vera', 'walt'].sort()
+    );
+    const vera = contacts.data?.entities.find((e) => e.id === 'vera');
+    expect(vera?.properties?.company).toBeUndefined();
+  });
+
+  it('getEntityRelations returns only relations with both ends in scope', async () => {
+    const ada = await service.getEntityRelations(scope, 'ada');
+    expect(ada.data?.map((r) => r.id).sort()).toEqual(
+      ['r-ada-dora', 'r-ada-email', 'r-ada-note', 'r-ada-openco'].sort()
+    );
+    const out = await service.getEntityRelations(scope, 'dora', 'outgoing');
+    expect(out.data?.map((r) => r.id).sort()).toEqual(
+      ['r-dora-bob', 'r-dora-openco'].sort()
+    );
+    const incoming = await service.getEntityRelations(scope, 'bob', 'incoming');
+    expect(incoming.data?.map((r) => r.id)).toEqual(['r-dora-bob']);
+  });
+
+  it('findPath routes around a private node', async () => {
+    const toEve = await service.findPath(scope, 'ada', 'eve', 4);
+    expect(toEve.data).toEqual([]);
+    const toBob = await service.findPath(scope, 'ada', 'bob', 3);
+    expect(toBob.data?.map((p) => p.map((r) => r.id))).toEqual([
+      ['r-ada-dora', 'r-dora-bob'],
+    ]);
+  });
+
+  it('findCommonConnections keeps only shared entities in scope', async () => {
+    const common = await service.findCommonConnections(scope, 'ada', 'dora');
+    expect((common.data as Array<{ id: string }>).map((row) => row.id)).toEqual(
+      ['openco']
+    );
+  });
+
+  it('runDuplicateScan drops a company-matched pair whose company is hidden (D2)', async () => {
+    runFullScan.mockResolvedValue({
+      success: true,
+      data: {
+        suggestions: [
+          pair('vera', 'bob', ['company', 'name']),
+          pair('lea', 'dora', ['company']),
+          pair('vera', 'dora', ['name']),
+          pair('ada', 'bob', ['company']),
+        ],
+      },
+    });
+    const result = await service.runDuplicateScan(scope, {
+      similarity_threshold: 0.4,
+    });
+    expect(runFullScan).toHaveBeenCalledWith(
+      { similarity_threshold: 0.4, persist: false },
+      scope
+    );
+    expect(result.data?.map((p) => p.id)).toEqual(['vera-dora', 'ada-bob']);
+  });
+
+  it('runDuplicateScan reports a failed scan', async () => {
+    runFullScan.mockResolvedValue({ success: false, error: 'boom' });
+    expect(await service.runDuplicateScan(scope, {})).toEqual({
+      success: false,
+      error: 'boom',
+    });
+  });
+
+  it('crm-summary counts leave out hidden records', () => {
+    const counts = service.getCrmSummaryCounts(scope);
+    expect(counts.data).toEqual({
+      // ada-dora, dora-bob, ada-openco, dora-openco, ada-note, ada-email
+      total_relationships: 6,
+      // vera's only relation is to a hidden company; lea, walt, eve have none
+      orphan_contacts: 4,
+      contacts_missing_info: 7,
+      top_tags: [{ tag: 'vip', count: 1 }],
+    });
+  });
+
+  it('gap reads cover in-scope contacts only, and say when the engine is missing', async () => {
+    expect(service.hasGapEngine(scope)).toBe(true);
+    const rollup = await service.gapRollup(scope);
+    expect(rollup.error).toBeUndefined();
+    expect(rollup.data?.counts.orphan.total).toBe(4);
+    const review = await service.gapReview(scope, { page: 1, page_size: 50 });
+    const listed = review.data?.items.map((i) => i.entity_id) ?? [];
+    expect(listed).not.toContain('carl');
+    const vera = await service.gapAnalysis(scope, 'vera');
+    expect(vera.data?.map((g) => g.gap_type)).toContain('orphan');
+
+    const bare = await build(false);
+    expect(bare.hasGapEngine(scope)).toBe(false);
+    for (const result of [
+      await bare.gapRollup(scope),
+      await bare.gapReview(scope, { page: 1, page_size: 10 }),
+      await bare.gapAnalysis(scope, 'ada'),
+    ]) {
+      expect(result).toEqual({
+        success: false,
+        error: 'Gap analysis is unavailable on this server',
+      });
+    }
+  });
+
+  it('gap rules never see a hidden employer’s company text (review #5)', async () => {
+    // `lea` has no role and only legacy text naming a hidden Company (D7):
+    // to an agent she has no company, so her gap is `incomplete_role`.
+    const lea = await service.gapAnalysis(scope, 'lea');
+    const leaTypes = lea.data?.map((g) => g.gap_type) ?? [];
+    expect(leaTypes).toContain('incomplete_role');
+    expect(leaTypes).not.toContain('missing_company_relation');
+
+    const review = await service.gapReview(scope, { page: 1, page_size: 50 });
+    const item = review.data?.items.find((i) => i.entity_id === 'lea');
+    const itemTypes = (item?.gaps ?? []).map((g) => g.gap_type);
+    expect(itemTypes).toContain('incomplete_role');
+    expect(itemTypes).not.toContain('missing_company_relation');
+
+    // The app's own (unscoped) reading is unchanged.
+    const appView = await service['deps'].insightsService!.gapAnalysis('lea');
+    expect(appView.data?.map((g) => g.gap_type)).toContain(
+      'missing_company_relation'
+    );
+  });
+
+  it('reads note text only for an in-scope note', async () => {
+    const [adaNote] = await service.getEntities(scope, ['note-a']);
+    expect(await service.readNoteContent(scope, adaNote)).toBe('Ada memo');
+    const carlNote = raw
+      .prepare(`SELECT id, properties FROM entities WHERE id = 'note-c'`)
+      .get() as any;
+    expect(
+      await service.readNoteContent(scope, {
+        ...carlNote,
+        properties: JSON.parse(carlNote.properties),
+      })
+    ).toBeNull();
+
+    readNote.mockResolvedValueOnce({ content: 'from disk' });
+    expect(
+      await service.readNoteContent(scope, {
+        ...adaNote,
+        properties: { file_path: 'a.md' },
+      })
+    ).toBe('from disk');
+    readNote.mockRejectedValueOnce(new Error('gone'));
+    expect(
+      await service.readNoteContent(scope, {
+        ...adaNote,
+        properties: { file_path: 'b.md' },
+      })
+    ).toBeNull();
+  });
+
+  it('resolves an email owner as visible, hidden or none (D3)', async () => {
+    expect(
+      await service.resolveContactIdByEmail(scope, 'ada@visible.example')
+    ).toEqual({ status: 'visible', id: 'ada' });
+    expect(
+      await service.resolveContactIdByEmail(
+        scope,
+        'carl.private@secret.example'
+      )
+    ).toEqual({ status: 'hidden' });
+    expect(
+      await service.resolveContactIdByEmail(scope, 'nobody@example.com')
+    ).toEqual({ status: 'none' });
+  });
+
+  it('finds a company collision by the agent company key (D3)', () => {
+    expect(service.findCompanyCollision(scope, '  ACME ')).toBe(true);
+    expect(service.findCompanyCollision(scope, 'Societe   Generale')).toBe(
+      true
+    );
+    expect(service.findCompanyCollision(scope, 'Acme SA')).toBe(false);
+    expect(service.findCompanyCollision(scope, '   ')).toBe(false);
+  });
+});

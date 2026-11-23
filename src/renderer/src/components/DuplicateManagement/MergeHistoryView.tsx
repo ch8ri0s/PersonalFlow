@@ -10,7 +10,8 @@ import { useMergeHistoryData } from './components/mergeHistory/useMergeHistoryDa
 
 interface MergeHistoryViewProps {
   entityId?: string;
-  onUndoRequest?: (mergeId: string) => void;
+  /** The Undo button of one row: receives that row's merge. */
+  onUndoRequest?: (merge: MergeHistory) => void;
   onSelectMerge?: (merge: MergeHistory) => void;
 }
 
@@ -52,7 +53,8 @@ export const MergeHistoryView: React.FC<MergeHistoryViewProps> = ({
   });
 
   const handleUndoClick = (mergeId: string) => {
-    onUndoRequest?.(mergeId);
+    const merge = displayData.find((item) => item.id === mergeId);
+    if (merge) onUndoRequest?.(merge);
   };
 
   const handleSelectMerge = (merge: MergeHistory) => {

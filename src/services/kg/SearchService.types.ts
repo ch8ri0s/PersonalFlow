@@ -12,6 +12,7 @@ import type { ServiceResult } from '../../utils/ServiceResultBuilder';
 import type { Entity, EntityType } from './EntityService.types';
 import type { Relation } from './RelationshipService.types';
 import type { RequestContext } from '../../types/RequestContext';
+import type { AgentReadScope } from '../../types/kg/agentReadScopeToken';
 
 // ── Network / path / degree result types. Canonical home is this leaf module;
 // the search services and repositories that produce them re-import from here.
@@ -174,7 +175,8 @@ export interface SearchService {
   ): Promise<ServiceResult<SearchResult[]>>;
   hybridSearch(
     options: HybridSearchOptions,
-    context?: RequestContext
+    context?: RequestContext,
+    agent_scope?: AgentReadScope
   ): Promise<ServiceResult<HybridSearchResult[]>>;
   findByProperty(
     entity_type: EntityType,

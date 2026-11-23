@@ -11,7 +11,9 @@
  * `isLoading`, so an older read's response or failure never overwrites a
  * newer one, and no read commits after unmount (Epic 62 retro finding 7a).
  * `grantConsent` / `revokeConsent` still set `error` directly when the write
- * itself fails; that is outside the sequencing.
+ * itself fails; that is outside the sequencing. `loadError` carries only the
+ * list-read failure, so a write failure is never mistaken for an unreadable
+ * list (DW-225).
  */
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { privacyClient } from '../ipc/clients';
@@ -54,7 +56,14 @@ export interface IntegrationConsent {
 export interface UseConsentReturn {
   consents: IntegrationConsent[];
   isLoading: boolean;
+  /** Last failure of either a list read or a grant/revoke write. */
   error: string | null;
+  /**
+   * Failure of the latest list read only (DW-225). A grant/revoke write
+   * failure never sets it, so a caller can show "could not verify" for an
+   * unreadable list without flipping rows on a failed write.
+   */
+  loadError: string | null;
   grantConsent: (
     integrationType: IntegrationType,
     scopes?: string[]
@@ -106,6 +115,7 @@ export function useConsent(): UseConsentReturn {
   const [consents, setConsents] = useState<IntegrationConsent[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const requestIdRef = useRef(0);
 
   useEffect(() => {
@@ -125,6 +135,7 @@ export function useConsent(): UseConsentReturn {
     if (requestId !== requestIdRef.current) return;
     setConsents(read.consents);
     setError(read.error);
+    setLoadError(read.error);
     setIsLoading(false);
   }, []);
 
@@ -189,6 +200,7 @@ export function useConsent(): UseConsentReturn {
     consents,
     isLoading,
     error,
+    loadError,
     grantConsent,
     revokeConsent,
     hasConsent: hasConsentFn,

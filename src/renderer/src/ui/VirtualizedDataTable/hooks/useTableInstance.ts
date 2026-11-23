@@ -34,6 +34,11 @@ interface UseTableInstanceProps<TData extends RowData> {
   /** When true, disables client-side sorting (for server-side sorting) */
   manualSorting?: boolean;
   /**
+   * When true, column filters do not filter `data`: the search term is
+   * applied by whoever supplies `data` (server-side search).
+   */
+  manualFiltering?: boolean;
+  /**
    * Optional row id resolver. Without this, TanStack Table defaults row ids
    * to the page-relative row index, which breaks row selection semantics
    * across server-side page changes (selection keys stop referring to the
@@ -54,6 +59,7 @@ export const useTableInstance = <TData extends RowData>({
   rowSelection: externalRowSelection,
   onRowSelectionChange: externalOnRowSelectionChange,
   manualSorting,
+  manualFiltering,
   getRowId,
 }: UseTableInstanceProps<TData>) => {
   const [columnFilters, setColumnFilters] = useState<ColumnFiltersState>([]);
@@ -75,6 +81,7 @@ export const useTableInstance = <TData extends RowData>({
     // The sorted row model is always registered (v9 features must be stable);
     // `manualSorting` makes it pass server-sorted rows through untouched.
     manualSorting: manualSorting ?? false,
+    manualFiltering: manualFiltering ?? false,
     // No `autoResetPageIndex: false` needed: pagination is managed externally
     // (server-side via Zustand, client-side via usePaginationState), so
     // `rowPaginationFeature` is not registered and TanStack never resets a

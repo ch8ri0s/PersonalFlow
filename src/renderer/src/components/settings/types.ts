@@ -6,8 +6,7 @@ import type {
 } from '../../../../services/kg/privacy/consentInterlock';
 
 export type ConsentBlockReason =
-  | typeof CONSENT_REQUIRED_CODE
-  | typeof CONSENT_UNAVAILABLE_CODE;
+  typeof CONSENT_REQUIRED_CODE | typeof CONSENT_UNAVAILABLE_CODE;
 
 export interface Message {
   type: 'success' | 'error' | 'info';
@@ -31,6 +30,12 @@ export interface IntegrationStatus {
   consentBlocked?: boolean;
   /** Distinguishes missing/withdrawn consent from an unreadable consent store. */
   consentBlockReason?: ConsentBlockReason;
+  /**
+   * True when the consent record carries a revocation stamp: consent was
+   * withdrawn, not merely never given (DW-258). Renderer-only wording input;
+   * the block decision stays `consentBlockReason`.
+   */
+  consentWithdrawn?: boolean;
   // Apple Contacts specific — populated from settings on load
   contactCount?: number;
   lastImportAt?: string;
@@ -58,6 +63,11 @@ export interface IntegrationActions {
   onRefresh: (serviceId: string) => Promise<void>;
   /** Story 62.6 AC3 — reload statuses + consent after grant/revoke. */
   onConsentChange?: () => Promise<void>;
+  /**
+   * Re-read the consent snapshot the cards are stamped from, after a grant
+   * written by the connect disclosure (DW-252).
+   */
+  onConsentGranted?: () => Promise<void>;
 }
 
 export interface IntegrationsPanelProps {

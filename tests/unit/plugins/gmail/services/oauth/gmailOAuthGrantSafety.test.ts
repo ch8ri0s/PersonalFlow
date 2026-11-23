@@ -22,6 +22,7 @@ import {
   commitGmailGrant,
   loadIntegration,
   releaseFailedAttempt,
+  replaceLiveAttempt,
   type GmailGrantSafety,
 } from '../../../../../../src/plugins/gmail/services/oauth/gmailOAuthGrantSafety';
 import {
@@ -61,6 +62,7 @@ function buildSafety(
       delete: vi.fn().mockResolvedValue(undefined),
     } as never,
     unregisterCallback: vi.fn(),
+    clearAbandonTimer: vi.fn(),
     liveStateByIntegration: new Map([['int-1', 'state-1']]),
     cancelledIntegrations: new Set(),
     ...overrides,
@@ -75,6 +77,7 @@ describe('gmailOAuthGrantSafety', () => {
       expect(safety.cancelledIntegrations.has('int-1')).toBe(true);
       expect(safety.liveStateByIntegration.has('int-1')).toBe(false);
       expect(safety.unregisterCallback).toHaveBeenCalledWith('state-1');
+      expect(safety.clearAbandonTimer).toHaveBeenCalledWith('state-1');
       expect(safety.oauthStateStore.delete).toHaveBeenCalledWith('state-1');
     });
 
@@ -83,6 +86,67 @@ describe('gmailOAuthGrantSafety', () => {
       await abandonLiveAttempt(safety, 'int-1');
       expect(safety.cancelledIntegrations.has('int-1')).toBe(true);
       expect(safety.unregisterCallback).not.toHaveBeenCalled();
+      expect(safety.clearAbandonTimer).not.toHaveBeenCalled();
+    });
+  });
+
+  // DW-278 — a new attempt that holds the loopback slot replaces the old one.
+  describe('replaceLiveAttempt', () => {
+    it('points the integration at the new state and drops the replaced one', async () => {
+      const safety = buildSafety({
+        cancelledIntegrations: new Set(['int-1']),
+      });
+      // DW-310 — the dropped state is returned so the caller can report it.
+      await expect(
+        replaceLiveAttempt(safety, 'int-1', 'state-2')
+      ).resolves.toBe('state-1');
+      expect(safety.liveStateByIntegration.get('int-1')).toBe('state-2');
+      expect(safety.cancelledIntegrations.has('int-1')).toBe(false);
+      expect(safety.unregisterCallback).toHaveBeenCalledWith('state-1');
+      expect(safety.clearAbandonTimer).toHaveBeenCalledWith('state-1');
+      expect(safety.oauthStateStore.delete).toHaveBeenCalledWith('state-1');
+    });
+
+    it('never marks the integration cancelled, so a running refresh survives', async () => {
+      const safety = buildSafety();
+      let cancelledDuringDrop: boolean | undefined;
+      vi.mocked(safety.oauthStateStore.delete).mockImplementation(async () => {
+        cancelledDuringDrop = safety.cancelledIntegrations.has('int-1');
+      });
+      await replaceLiveAttempt(safety, 'int-1', 'state-2');
+      expect(cancelledDuringDrop).toBe(false);
+    });
+
+    it('drops nothing when there was no earlier attempt', async () => {
+      const safety = buildSafety({ liveStateByIntegration: new Map() });
+      await expect(
+        replaceLiveAttempt(safety, 'int-1', 'state-2')
+      ).resolves.toBe(null);
+      expect(safety.liveStateByIntegration.get('int-1')).toBe('state-2');
+      expect(safety.unregisterCallback).not.toHaveBeenCalled();
+      expect(safety.oauthStateStore.delete).not.toHaveBeenCalled();
+    });
+
+    it('returns null when the same state is set again', async () => {
+      const safety = buildSafety();
+      await expect(
+        replaceLiveAttempt(safety, 'int-1', 'state-1')
+      ).resolves.toBe(null);
+      expect(safety.unregisterCallback).not.toHaveBeenCalled();
+    });
+
+    it('logs, never throws, when the replaced state record cannot be deleted', async () => {
+      const safety = buildSafety();
+      vi.mocked(safety.oauthStateStore.delete).mockRejectedValue(
+        new Error('settings gone')
+      );
+      await expect(
+        replaceLiveAttempt(safety, 'int-1', 'state-2')
+      ).resolves.toBe('state-1');
+      expect(logger.warn).toHaveBeenCalledWith(
+        'Failed to drop replaced Gmail OAuth state',
+        { error: 'settings gone' }
+      );
     });
   });
 
@@ -169,6 +233,8 @@ describe('gmailOAuthGrantSafety', () => {
       );
       expect(createConsentEntity).toHaveBeenCalled();
       expect(safety.liveStateByIntegration.has('int-1')).toBe(false);
+      // DW-277 — a granted attempt can no longer time out.
+      expect(safety.clearAbandonTimer).toHaveBeenCalledWith('state-1');
     });
 
     it('restores the previous grant when mark-connected fails', async () => {
@@ -216,9 +282,12 @@ describe('gmailOAuthGrantSafety', () => {
     it('settles a live attempt and drops its live state, callback and record', async () => {
       const safety = buildSafety();
 
-      await releaseFailedAttempt(safety, { ...attempt, wasConnected: true });
+      await expect(
+        releaseFailedAttempt(safety, { ...attempt, wasConnected: true })
+      ).resolves.toBe(true);
 
       expect(safety.unregisterCallback).toHaveBeenCalledWith('state-1');
+      expect(safety.clearAbandonTimer).toHaveBeenCalledWith('state-1');
       expect(safety.liveStateByIntegration.has('int-1')).toBe(false);
       expect(markGmailAttemptFailed).toHaveBeenCalledWith(
         safety.entityService,
@@ -235,11 +304,12 @@ describe('gmailOAuthGrantSafety', () => {
         liveStateByIntegration: new Map([['int-1', 'state-2']]),
       });
 
-      await releaseFailedAttempt(safety, attempt);
+      await expect(releaseFailedAttempt(safety, attempt)).resolves.toBe(false);
 
       expect(markGmailAttemptFailed).not.toHaveBeenCalled();
       expect(safety.liveStateByIntegration.get('int-1')).toBe('state-2');
       expect(safety.unregisterCallback).toHaveBeenCalledWith('state-1');
+      expect(safety.clearAbandonTimer).toHaveBeenCalledWith('state-1');
       expect(safety.oauthStateStore.delete).toHaveBeenCalledWith('state-1');
     });
 
@@ -265,9 +335,7 @@ describe('gmailOAuthGrantSafety', () => {
         } as never,
       });
 
-      await expect(
-        releaseFailedAttempt(safety, attempt)
-      ).resolves.toBeUndefined();
+      await expect(releaseFailedAttempt(safety, attempt)).resolves.toBe(true);
 
       expect(safety.unregisterCallback).toHaveBeenCalledWith('state-1');
       expect(logger.error).toHaveBeenCalledWith(

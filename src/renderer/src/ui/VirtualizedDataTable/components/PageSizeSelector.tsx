@@ -27,7 +27,7 @@ export const PageSizeSelector: React.FC<PageSizeSelectorProps> = ({
         <Button
           variant="outline"
           size="sm"
-          className="text-[var(--color-gray-700)] dark:text-[var(--color-gray-300)] border-[var(--color-gray-300)] dark:border-[var(--color-gray-700)] hover:bg-[var(--hover-bg)] dark:hover:bg-[var(--hover-bg-dark)]"
+          className="text-[var(--color-gray-700)] border-[var(--color-gray-300)] dark:border-[var(--color-gray-700)] hover:bg-[var(--hover-bg)] dark:hover:bg-[var(--hover-bg-dark)]"
         >
           {t('pagination.perPage', { count: currentPageSize })}
         </Button>

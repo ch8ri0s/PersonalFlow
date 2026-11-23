@@ -23,6 +23,7 @@ import type {
   EntityWithRelations,
 } from '../interfaces/IRelationRepository';
 import type { IDatabaseAccess } from '../../types/IDatabaseAccess';
+import type { AgentReadScope } from '../../types/kg/agentReadScopeToken';
 import { RelationCRUDRepository } from './RelationCRUDRepository';
 import { RelationQueryRepository } from './RelationQueryRepository';
 import { RelationGraphRepository } from './RelationGraphRepository';
@@ -129,9 +130,14 @@ export class RelationRepositoryFacade
   }
   getEntityRelationsByDirection(
     entityId: string,
-    direction: 'incoming' | 'outgoing' | 'both'
+    direction: 'incoming' | 'outgoing' | 'both',
+    agent_scope?: AgentReadScope
   ): Relation[] {
-    return this.queryRepo.getEntityRelationsByDirection(entityId, direction);
+    return this.queryRepo.getEntityRelationsByDirection(
+      entityId,
+      direction,
+      agent_scope
+    );
   }
   relationExists(from: string, to: string, type: string): boolean {
     return this.queryRepo.relationExists(from, to, type);

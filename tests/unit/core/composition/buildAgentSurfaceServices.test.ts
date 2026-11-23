@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: EUPL-1.2
 /**
  * buildAgentSurfaceServices (Story 70.2): ElectronServices → the agent pack.
- * Service members only, plus the two interim repository reaches.
+ * Service members only, plus the two interim repository reaches. Story
+ * 72.5: the read services are wrapped in one `AgentReadService`.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
@@ -14,6 +15,16 @@ vi.mock('../../../../src/services/kg/intelligence/InsightsService', () => ({
       insightsCtor(...args);
     }
     initialize = insightsInit;
+  },
+}));
+const readServiceCtor = vi.hoisted(() => vi.fn());
+vi.mock('../../../../src/services/kg/agentSurface/AgentReadService', () => ({
+  AgentReadService: class {
+    readonly deps: unknown;
+    constructor(deps: unknown) {
+      this.deps = deps;
+      readServiceCtor(deps);
+    }
   },
 }));
 vi.mock('../../../../src/utils/logger', () => ({
@@ -37,6 +48,7 @@ function fakeElectronServices() {
       repositoryManager: {
         name: 'repositoryManager',
         getCrmSummaryRepository: vi.fn(() => crmRepo),
+        getAgentScopeRepository: vi.fn(() => ({})),
       },
     },
     kgCore: {
@@ -64,6 +76,7 @@ describe('buildAgentSurfaceServices', () => {
   beforeEach(() => {
     insightsInit.mockReset().mockResolvedValue(undefined);
     insightsCtor.mockReset();
+    readServiceCtor.mockReset();
   });
 
   it('holds exactly the pack members, picked from the right groups', async () => {
@@ -72,38 +85,47 @@ describe('buildAgentSurfaceServices', () => {
 
     expect(Object.keys(pack).sort()).toEqual(
       [
+        'agentReadService',
         'aiSuggestionRepository',
         'auditLogService',
         'contactRelationService',
         'contactWorkflowService',
-        'crmSummaryService',
-        'duplicateDetectionService',
-        'entityService',
-        'insightsService',
-        'noteFileService',
         'relationshipService',
         'repositoryManager',
-        'searchService',
         'tagNormalizationService',
       ].sort()
-    );
-    expect(pack.duplicateDetectionService).toBe(
-      raw.csvImport.duplicateDetectionService
     );
     expect(pack.auditLogService).toBe(raw.privacy.auditLogService);
     expect(pack.aiSuggestionRepository).toBe(raw.suggestionRepository);
     expect(pack.repositoryManager).toBe(raw.infrastructure.repositoryManager);
-    expect(pack.entityService).toBe(raw.kgCore.entityService);
     expect(Object.values(pack)).not.toContain(raw.infrastructure.db);
+    expect(Object.values(pack)).not.toContain(raw.kgCore.entityService);
+    expect(Object.values(pack)).not.toContain(raw.kgCore.searchService);
     expect(Object.values(pack)).not.toContain(
       raw.intelligence.intelligenceService
     );
   });
 
+  it('wraps the read services in one AgentReadService', async () => {
+    const { tree, raw } = fakeElectronServices();
+    await buildAgentSurfaceServices(tree);
+    expect(readServiceCtor).toHaveBeenCalledTimes(1);
+    const deps = readServiceCtor.mock.calls[0][0];
+    expect(deps).toMatchObject({
+      db: raw.infrastructure.db,
+      entityService: raw.kgCore.entityService,
+      relationshipService: raw.kgCore.relationshipService,
+      searchService: raw.kgCore.searchService,
+      duplicateDetectionService: raw.csvImport.duplicateDetectionService,
+      noteFileService: raw.noteFileService,
+    });
+  });
+
   it('serves crm-summary counts through the CRM summary repository', async () => {
     const { tree } = fakeElectronServices();
-    const pack = await buildAgentSurfaceServices(tree);
-    expect(pack.crmSummaryService.getCrmSummaryCounts()).toEqual({
+    await buildAgentSurfaceServices(tree);
+    const deps = readServiceCtor.mock.calls.at(-1)![0];
+    expect(deps.crmSummaryService.getCrmSummaryCounts()).toEqual({
       success: true,
       data: {
         total_relationships: 3,
@@ -116,7 +138,7 @@ describe('buildAgentSurfaceServices', () => {
 
   it('builds its own InsightsService from db, KG core and the graph-change port', async () => {
     const { tree, raw } = fakeElectronServices();
-    const pack = await buildAgentSurfaceServices(tree);
+    await buildAgentSurfaceServices(tree);
     expect(insightsCtor).toHaveBeenCalledWith(
       raw.infrastructure.db,
       raw.kgCore.entityService,
@@ -125,13 +147,15 @@ describe('buildAgentSurfaceServices', () => {
       raw.infrastructure.graphChangePort
     );
     expect(insightsInit).toHaveBeenCalled();
-    expect(pack.insightsService).toBeDefined();
+    expect(readServiceCtor.mock.calls.at(-1)![0].insightsService).toBeDefined();
   });
 
   it('leaves insightsService undefined when it fails to initialize', async () => {
     insightsInit.mockRejectedValue(new Error('no gap tables'));
     const { tree } = fakeElectronServices();
-    const pack = await buildAgentSurfaceServices(tree);
-    expect(pack.insightsService).toBeUndefined();
+    await buildAgentSurfaceServices(tree);
+    expect(
+      readServiceCtor.mock.calls.at(-1)![0].insightsService
+    ).toBeUndefined();
   });
 });

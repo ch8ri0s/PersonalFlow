@@ -7,6 +7,10 @@
  * manifest lists are rendered by `IntegrationDataAccess` rather than a
  * second copy of that markup.
  *
+ * When the integration still needs a value from the user before it can
+ * connect (`setup` — Outlook's Microsoft application id), the dialog collects
+ * it here and hands it to `onAllow`.
+ *
  * Purely presentational — `useConsentGatedConnect` owns the open state, the
  * grant write and the error string, so this component never touches IPC.
  */
@@ -23,6 +27,13 @@ import {
 } from '../../../ui';
 import { useTranslation } from '../../../hooks/app/useTranslation';
 import IntegrationDataAccess from './IntegrationDataAccess';
+import OutlookAppRegistrationFields from './OutlookAppRegistrationFields';
+import {
+  EMPTY_CONNECT_SETUP_VALUES,
+  isConnectSetupComplete,
+  type ConnectSetup,
+  type ConnectSetupValues,
+} from '../../../hooks/privacy/connectSetup';
 
 /**
  * The three "You can" statements FR37 requires — all three, or AC3 fails.
@@ -123,7 +134,10 @@ export interface IntegrationConsentDialogProps {
   isGranting: boolean;
   /** Consent-specific failure message; keeps the dialog open (AC6) */
   error: string | null;
-  onAllow: () => void;
+  /** A value the integration needs before connecting, collected here. */
+  setup?: ConnectSetup | null;
+  /** Receives the collected setup values when `setup` is set. */
+  onAllow: (setupValues?: ConnectSetupValues) => void;
   onCancel: () => void;
 }
 
@@ -132,12 +146,19 @@ export const IntegrationConsentDialog: FC<IntegrationConsentDialogProps> = ({
   integrationType,
   isGranting,
   error,
+  setup,
   onAllow,
   onCancel,
 }) => {
   const { tSettings } = useTranslation();
   const manifest = useOpenScopedManifestReadiness(open, integrationType);
-  const canAllow = !isGranting && manifest.isReady;
+  const [setupValues, setSetupValues] = useState(
+    setup?.initialValues ?? EMPTY_CONNECT_SETUP_VALUES
+  );
+  const canAllow =
+    !isGranting &&
+    manifest.isReady &&
+    isConnectSetupComplete(setup?.kind, setupValues);
 
   return (
     <Dialog
@@ -165,6 +186,14 @@ export const IntegrationConsentDialog: FC<IntegrationConsentDialogProps> = ({
 
         <YouCanSection integrationType={integrationType} />
 
+        {setup?.kind === 'outlookAppRegistration' && (
+          <OutlookAppRegistrationFields
+            values={setupValues}
+            disabled={isGranting}
+            onChange={setSetupValues}
+          />
+        )}
+
         {error && (
           <p
             className="text-xs text-destructive"
@@ -186,7 +215,7 @@ export const IntegrationConsentDialog: FC<IntegrationConsentDialogProps> = ({
           </Button>
           <Button
             disabled={!canAllow}
-            onClick={onAllow}
+            onClick={() => onAllow(setup ? setupValues : undefined)}
             data-testid="integration-consent-allow"
           >
             {isGranting && (

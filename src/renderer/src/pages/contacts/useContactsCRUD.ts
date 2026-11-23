@@ -7,6 +7,8 @@
 import { useCallback, useState } from 'react';
 import { Contact } from '../../types';
 import { useUnifiedMutation } from '../../hooks/domain/useUnifiedData';
+import { useToast } from '../../hooks/app/useToast';
+import { useTranslation } from '../../hooks';
 import {
   executeDeleteContact,
   executeCreateContact,
@@ -35,6 +37,8 @@ export function useContactsCRUD({
   const { mutate: deleteContact } = useUnifiedMutation();
   const [submitting, setSubmitting] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
+  const toast = useToast();
+  const { tContacts } = useTranslation();
 
   const handleDeleteContact = useCallback(
     async (contactId: string) => {
@@ -44,9 +48,10 @@ export function useContactsCRUD({
         trackFeatureUsage,
         clearCache,
         refetch,
+        notifyError: () => toast.error(tContacts('deleteFailed')),
       });
     },
-    [deleteContact, clearCache, refetch, trackFeatureUsage]
+    [deleteContact, clearCache, refetch, trackFeatureUsage, toast, tContacts]
   );
 
   const handleCreateContact = useCallback(

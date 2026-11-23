@@ -13,12 +13,14 @@ import { textResponse, errorResponse } from '../../../utils';
 export function createFindPathHandler(
   services: AgentHandlerServices
 ): AgentToolHandler<typeof FIND_PATH> {
-  return async (args) => {
+  return async (args, { scope }) => {
     try {
       const { from_id, to_id, max_depth = 3 } = args;
       const depth = Math.min(Math.max(1, max_depth), FIND_PATH_MAX_DEPTH);
 
-      const result = await services.relationshipService.findPath(
+      // Story 72.5: a hidden node is never expanded.
+      const result = await services.agentReadService.findPath(
+        scope,
         from_id,
         to_id,
         depth

@@ -62,7 +62,7 @@ export const GmailScanProgress = ({
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
-        <p className="text-sm font-medium text-gray-700 dark:text-gray-300">
+        <p className="text-sm font-medium text-gray-700">
           {t('gmail.scan.scanning', {
             defaultValue: `Scanning ${progress.totalEmails.toLocaleString()} emails...`,
             count: progress.totalEmails,

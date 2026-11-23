@@ -22,7 +22,6 @@
  * location.
  */
 
-import { shell } from 'electron';
 import { logger } from '../../../../utils/logger.js';
 import type { ServiceResult } from '../../../../utils/ServiceResultBuilder';
 import type { EntityService } from '../../../../services/kg/EntityService.types';
@@ -31,6 +30,7 @@ import type { SecureStorage } from '../../../core/types';
 import { OAuthRedirectHandler } from '../../../../electron/oauth/OAuthRedirectHandler.js';
 import type { OAuthCallbackData } from '../../../../electron/oauth/OAuthRedirectHandler.js';
 import {
+  assertGmailClientIdConfigured,
   buildAuthUrl,
   buildGmailOAuthConfig,
   exchangeCodeForTokens,
@@ -50,6 +50,8 @@ import {
   type GmailOAuthCompletionListener,
   type GmailOAuthFailureListener,
 } from './gmailOAuthEvents';
+import { GmailOAuthAbandonTimers } from './gmailOAuthAbandonTimer';
+import { openGmailAuthUrl } from './openGmailAuthUrl';
 import {
   markIntegrationDisconnected,
   reconcileMissingCredentials,
@@ -65,6 +67,7 @@ import {
   commitGmailGrant,
   loadIntegration,
   releaseFailedAttempt,
+  replaceLiveAttempt,
   type GmailGrantSafety,
   type GmailLoopbackAttempt,
 } from './gmailOAuthGrantSafety';
@@ -84,6 +87,14 @@ export class GmailOAuthService {
   private readonly liveStateByIntegration = new Map<string, string>();
   /** Disconnect / unload wins over a callback or refresh that is mid-flight. */
   private readonly cancelledIntegrations = new Set<string>();
+  /**
+   * DW-277 — `state` → timer that ends an attempt whose callback never came
+   * (the Google tab was closed). Cleared by every other ending.
+   */
+  private readonly abandonTimers = new GmailOAuthAbandonTimers(() => ({
+    safety: this.grantSafety(),
+    events: this.events,
+  }));
 
   /**
    * Loopback outcome listeners. The RFC 8252 flow finishes entirely in the
@@ -150,7 +161,7 @@ export class GmailOAuthService {
    * Start OAuth flow for Gmail using Google Desktop app OAuth
    *
    * Google OAuth Requirements:
-   * - Uses system browser via shell.openExternal (RFC 8252 Section 8.12)
+   * - Uses system browser via {@link openGmailAuthUrl} (RFC 8252 Section 8.12)
    * - Uses PKCE with S256 for additional security (RFC 8252 Section 8.1)
    * - Uses loopback redirect (http://127.0.0.1:PORT)
    * - Includes client_secret (required by Google Desktop app OAuth)
@@ -169,25 +180,33 @@ export class GmailOAuthService {
       integration_id: string;
     }>
   > {
-    let trackedIntegrationId: string | undefined;
     // The host has ONE loopback slot. A busy error means another sign-in
-    // (e.g. Outlook) holds it, so only a server this flow started is ours.
+    // (Outlook, or an earlier Gmail Connect) holds it, so only a server this
+    // flow started is ours.
     let startedLoopback = false;
+    let attempt: GmailLoopbackAttempt | undefined;
     try {
       // Get OAuth config for Gmail
       const config = buildGmailOAuthConfig(credentials);
 
-      // Fail fast on missing client_id — Vite `define` injects '' when
-      // GOOGLE_CLIENT_ID is unset at build time, which would otherwise produce
-      // a malformed auth URL and Google would reject with "Error 400: invalid_request".
-      if (!config.client_id) {
-        throw new Error(
-          'Gmail OAuth is not configured: GOOGLE_CLIENT_ID is empty. ' +
-            'Create .env.local at the repo root with GOOGLE_CLIENT_ID and ' +
-            'GOOGLE_CLIENT_SECRET, then fully restart `npm run dev` ' +
-            '(Vite injects these at build time).'
-        );
-      }
+      // Fail fast: no loopback, no entity, no browser when unconfigured.
+      assertGmailClientIdConfigured(config);
+
+      // DW-278 — loopback first (as Outlook does): a busy slot throws before
+      // the Integration entity or any live attempt is touched, so an earlier
+      // attempt still waiting for the user can complete.
+      // RFC 8252 Section 8.3: Google does NOT support custom URI schemes —
+      // MUST use http://127.0.0.1 with a dynamic port.
+      const redirectUri = await this.redirectHandler.startLoopbackServer({
+        port: 0,
+        host: '127.0.0.1',
+      });
+      startedLoopback = true;
+
+      // Generate secure state and PKCE (RFC 8252 Section 8.1)
+      const state = generateSecureToken();
+      const codeVerifier = generateCodeVerifier();
+      const codeChallenge = await generateCodeChallenge(codeVerifier);
 
       // Reuse existing Integration entity or create a new one
       const { integration, wasConnected } = await resolveGmailIntegrationEntity(
@@ -196,10 +215,27 @@ export class GmailOAuthService {
         config
       );
 
-      // Generate secure state and PKCE (RFC 8252 Section 8.1)
-      const state = generateSecureToken();
-      const codeVerifier = generateCodeVerifier();
-      const codeChallenge = await generateCodeChallenge(codeVerifier);
+      // The slot was free, so any earlier attempt's server is gone and its
+      // callback can never arrive: this attempt replaces it. From here on a
+      // failure releases exactly this attempt (and settles the entity).
+      // A replaced attempt already flipped a connected entity to `pending`:
+      // carry its `wasConnected` so this one settles back to `connected`.
+      const replaced = this.liveStateByIntegration.get(integration.id) ?? '';
+      const carried = this.abandonTimers.attemptFor(replaced)?.wasConnected;
+      const dropped = await replaceLiveAttempt(
+        this.grantSafety(),
+        integration.id,
+        state
+      );
+      // DW-310 — the dropped attempt ends quietly so the renderer clears its
+      // pending-consent marker instead of waiting forever.
+      if (dropped) this.events.emitReplaced(integration.id, dropped);
+      attempt = {
+        integrationId: integration.id,
+        state,
+        wasConnected: wasConnected || carried === true,
+      };
+      const ownAttempt = attempt;
 
       // Store state in temporary Setting entity
       await this.oauthStateStore.store(state, {
@@ -208,26 +244,14 @@ export class GmailOAuthService {
         initiated_at: new Date(),
         expires_at: new Date(Date.now() + 10 * 60 * 1000), // 10 minutes
       });
-      // A new attempt un-cancels Disconnect and is the one Disconnect
-      // must be able to find later (Settings keys are keyed by `state`).
-      this.cancelledIntegrations.delete(integration.id);
-      this.liveStateByIntegration.set(integration.id, state);
-      trackedIntegrationId = integration.id;
-
-      // RFC 8252 Section 8.3: Use loopback interface for Google OAuth
-      // Google does NOT support custom URI schemes - MUST use http://127.0.0.1
-      // Start loopback server with dynamic port
-      const redirectUri = await this.redirectHandler.startLoopbackServer({
-        port: 0, // Dynamic port assignment
-        host: '127.0.0.1',
-      });
-      startedLoopback = true;
 
       // Register callback handler
-      const attempt = { integrationId: integration.id, state, wasConnected };
       this.redirectHandler.registerCallback(state, (callbackData) =>
-        this.onLoopbackCallback(attempt, callbackData)
+        this.onLoopbackCallback(ownAttempt, callbackData)
       );
+      // DW-277 — no callback by the time the host closes the loopback window
+      // (the Google tab was closed): end the attempt and tell the renderer.
+      this.abandonTimers.arm(ownAttempt);
 
       // Update config with RFC 8252 compliant redirect URI
       const rfc8252Config = {
@@ -248,23 +272,7 @@ export class GmailOAuthService {
       const authUrl = buildAuthUrl(rfc8252Config, state, codeChallenge);
 
       // RFC 8252 Section 8.12: Open in external browser (not embedded webview)
-      try {
-        await shell.openExternal(authUrl);
-        logger.info('Gmail OAuth URL opened in system browser (RFC 8252)', {
-          authUrl: authUrl.substring(0, 100) + '...',
-          redirectUri,
-        });
-      } catch (browserError) {
-        logger.error('Failed to open OAuth URL in browser:', {
-          error:
-            browserError instanceof Error
-              ? browserError.message
-              : String(browserError),
-        });
-        throw new Error(
-          'Failed to open OAuth URL in browser. Please ensure you have a default browser configured.'
-        );
-      }
+      await openGmailAuthUrl(authUrl, redirectUri);
 
       return {
         success: true,
@@ -275,9 +283,10 @@ export class GmailOAuthService {
         },
       };
     } catch (error) {
-      if (trackedIntegrationId) {
-        await abandonLiveAttempt(this.grantSafety(), trackedIntegrationId);
-      }
+      // DW-278 — release only this attempt (callback, timer, state record;
+      // the entity settles only while it is still the live one). Never the
+      // integration-keyed abandon: that would kill another live attempt.
+      if (attempt) await releaseFailedAttempt(this.grantSafety(), attempt);
       // Clean up the loopback server only if this flow started it: stopping a
       // busy slot would kill another flow's in-flight sign-in.
       if (startedLoopback) this.redirectHandler.stopLoopbackServer();
@@ -665,6 +674,7 @@ export class GmailOAuthService {
     data: OAuthCallbackData
   ): Promise<void> {
     this.redirectHandler.unregisterCallback(attempt.state);
+    this.abandonTimers.clear(attempt.state);
     if (data.error || !data.code) {
       const reason = data.error ?? 'missing_code';
       logger.warn('Gmail OAuth was not granted', {
@@ -708,6 +718,11 @@ export class GmailOAuthService {
     throw new Error(failure.error);
   }
 
+  /** Plugin unload: no pending attempt may time out on a released service. */
+  dispose(): void {
+    this.abandonTimers.clearAll();
+  }
+
   private grantSafety(): GmailGrantSafety {
     return {
       entityService: this.entityService,
@@ -715,6 +730,7 @@ export class GmailOAuthService {
       oauthStateStore: this.oauthStateStore,
       unregisterCallback: (state) =>
         this.redirectHandler.unregisterCallback(state),
+      clearAbandonTimer: (state) => this.abandonTimers.clear(state),
       liveStateByIntegration: this.liveStateByIntegration,
       cancelledIntegrations: this.cancelledIntegrations,
     };

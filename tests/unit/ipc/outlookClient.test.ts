@@ -90,4 +90,43 @@ describe('outlookClient', () => {
       reason: 'not_connected',
     });
   });
+
+  it('getAppRegistration: returns the entered registration in camelCase', async () => {
+    invoke.mockResolvedValue({
+      success: true,
+      data: {
+        client_id_source: 'user',
+        client_id: '11111111-2222-3333-4444-555555555555',
+      },
+    });
+
+    const result = await outlookClient.getAppRegistration();
+
+    expect(invoke).toHaveBeenCalledWith('outlook:getAppRegistration', {});
+    expect(result.data).toEqual({
+      clientIdSource: 'user',
+      clientId: '11111111-2222-3333-4444-555555555555',
+    });
+  });
+
+  it('setAppRegistration: sends a snake_case payload and returns camelCase', async () => {
+    invoke.mockResolvedValue({
+      success: true,
+      data: { client_id_source: 'user' },
+    });
+
+    const result = await outlookClient.setAppRegistration({
+      clientId: '11111111-2222-3333-4444-555555555555',
+      tenant: 'organizations',
+    });
+
+    expect(invoke).toHaveBeenCalledWith('outlook:setAppRegistration', {
+      client_id: '11111111-2222-3333-4444-555555555555',
+      tenant: 'organizations',
+    });
+    expect(result).toEqual({
+      success: true,
+      data: { clientIdSource: 'user' },
+    });
+  });
 });

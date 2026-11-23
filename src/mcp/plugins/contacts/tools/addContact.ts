@@ -8,6 +8,13 @@
  * that returns matches without writing; `create_anyway` skips dedup and
  * creates. The workflow option is `skip_deduplication`, not the
  * Electron-handler flag `skip_duplicate_check`.
+ *
+ * Story 72.5 (D3): a call that collides with a private record writes nothing
+ * and gets the generic failure text — the same text every genuine failure of
+ * this tool returns (duplicate check, create, throw): a `check` whose
+ * duplicates include an out-of-scope contact, or a `company` with the key of
+ * a hidden Company (both modes). `create_anyway` still skips the duplicate
+ * check (D6), so no private record is read.
  */
 
 import { ADD_CONTACT, type AgentToolArgs } from '../../../catalog/entries';
@@ -16,6 +23,8 @@ import type {
   AgentToolHandler,
 } from '../../../catalog/handlerTypes';
 import type { ContactCreationWorkflowOptions } from '../../../../services/kg/workflows/contactWorkflow/ContactWorkflowFacade.types';
+import type { AgentReadScope } from '../../../../types/kg/agentReadScopeToken';
+import { HANDLER_FAILED_MESSAGE } from '../../../../shared/agentSurface/agentSurfaceTypes';
 import {
   textResponse,
   errorResponse,
@@ -77,11 +86,35 @@ function buildContactData(args: AddContactArgs): ContactData {
   return contact_data;
 }
 
-/** Handle the duplicate-found response from ContactWorkflowService. */
-function handleDuplicateResponse(result: CreateResult): ToolText {
-  const dupes = (result.data?.duplicates_found ?? []).map((entity) =>
-    mapEntityToContact(entity)
-  );
+/**
+ * The one answer for every failure of this tool, collisions included (D3).
+ * A genuine failure logs its cause to stderr by name only (never the text,
+ * which can carry contact data); a collision passes no cause.
+ */
+function addContactFailure(cause?: unknown): ToolError {
+  if (cause !== undefined) {
+    const name =
+      cause instanceof Error ? cause.name : `service error (${typeof cause})`;
+    // eslint-disable-next-line no-console -- stderr: stdout is the MCP transport
+    console.error(`[agent] add-contact failed: ${name}`);
+  }
+  return errorResponse(HANDLER_FAILED_MESSAGE);
+}
+
+/**
+ * Handle the duplicate-found response from ContactWorkflowService. D3: when
+ * a duplicate is out of scope, the generic failure; otherwise the in-scope
+ * duplicates, re-read through the scope (D2 company rule).
+ */
+async function handleDuplicateResponse(
+  services: AgentHandlerServices,
+  scope: AgentReadScope,
+  result: CreateResult
+): Promise<ToolText | ToolError> {
+  const ids = (result.data?.duplicates_found ?? []).map((entity) => entity.id);
+  const visible = await services.agentReadService.getEntities(scope, ids);
+  if (visible.length !== new Set(ids).size) return addContactFailure();
+  const dupes = visible.map((entity) => mapEntityToContact(entity));
 
   return textResponse({
     duplicates_found: dupes,
@@ -97,6 +130,7 @@ function handleDuplicateResponse(result: CreateResult): ToolText {
  */
 async function checkForDuplicates(
   services: AgentHandlerServices,
+  scope: AgentReadScope,
   contact_data: ContactData
 ): Promise<ToolText | ToolError | null> {
   const checkResult = await services.contactWorkflowService.createContact({
@@ -108,13 +142,11 @@ async function checkForDuplicates(
   });
 
   if (!checkResult.success) {
-    return errorResponse(
-      `Error checking for duplicates: ${checkResult.error || 'Unknown error'}`
-    );
+    return addContactFailure(checkResult.error ?? null);
   }
 
   if ((checkResult.data?.duplicates_found?.length ?? 0) > 0) {
-    return handleDuplicateResponse(checkResult);
+    return handleDuplicateResponse(services, scope, checkResult);
   }
 
   return null;
@@ -216,31 +248,35 @@ function buildSuccessResponse(
 export function createAddContactHandler(
   services: AgentHandlerServices
 ): AgentToolHandler<typeof ADD_CONTACT> {
-  return async (args) => {
+  return async (args, { scope }) => {
     try {
       const { duplicate_handling = 'check' } = args;
       const contact_data = buildContactData(args);
 
+      // D3: a company that resolves to a hidden Company writes nothing.
+      if (
+        args.company &&
+        services.agentReadService.findCompanyCollision(scope, args.company)
+      ) {
+        return addContactFailure();
+      }
+
       if (duplicate_handling === 'check') {
-        const blocked = await checkForDuplicates(services, contact_data);
+        const blocked = await checkForDuplicates(services, scope, contact_data);
         if (blocked) return blocked;
       }
 
       const result = await persistContact(services, contact_data);
       if (!result.success || !result.data?.contact) {
-        return errorResponse(
-          `Error creating contact: ${result.error || 'Unknown error'}`
-        );
+        return addContactFailure(result.error ?? null);
       }
 
       const { entity, company_created, note_created } =
         await processPostCreation(services, result, args);
 
       return buildSuccessResponse(entity, args, company_created, note_created);
-    } catch (error: any) {
-      return errorResponse(
-        `Error: ${error.message || 'Failed to create contact'}`
-      );
+    } catch (error) {
+      return addContactFailure(error);
     }
   };
 }

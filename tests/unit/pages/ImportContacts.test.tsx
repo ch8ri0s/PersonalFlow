@@ -87,6 +87,7 @@ vi.mock(
   '../../../src/renderer/src/components/BulkImport/ValidationResults',
   () => ({
     ValidationResults: ({
+      validationResult,
       onStartValidation,
       onProceedToImport,
       onBack,
@@ -99,7 +100,10 @@ vi.mock(
       onProceedToImport: () => void;
       onBack: () => void;
     }) => (
-      <div data-testid="validation-results">
+      <div
+        data-testid="validation-results"
+        data-has-result={validationResult ? 'yes' : 'no'}
+      >
         <button data-testid="start-validation" onClick={onStartValidation}>
           Validate
         </button>
@@ -154,15 +158,31 @@ vi.mock(
   () => ({
     ImportExecution: ({
       onBack,
+      onImportComplete,
+      onImportAnother,
     }: {
       sessionId: string;
       mappings: any[];
       importOptions: any;
       onImportComplete: (result: any) => void;
       onBack: () => void;
+      onViewContacts: () => void;
+      onImportAnother: () => void;
     }) => (
       <div data-testid="import-execution">
         <span>Importing...</span>
+        <button
+          data-testid="execution-complete"
+          onClick={() => onImportComplete({ successful: 2 })}
+        >
+          Complete
+        </button>
+        <button
+          data-testid="execution-import-another"
+          onClick={onImportAnother}
+        >
+          Import another
+        </button>
         <button data-testid="execution-back" onClick={onBack}>
           Back
         </button>
@@ -507,6 +527,70 @@ describe('ImportContacts Page', () => {
       await waitFor(() => {
         expect(screen.getByTestId('import-execution')).toBeInTheDocument();
       });
+    });
+
+    it('keeps the summary after the import and starts the next file without the old validation', async () => {
+      const upload = {
+        success: true,
+        data: {
+          session_id: 'test-session-123',
+          parse_result: {
+            filename: 'test.csv',
+            total_rows: 2,
+            preview_rows: [{ 'First Name': 'John' }],
+          },
+        },
+      };
+      (window.kg.invoke as ReturnType<typeof vi.fn>)
+        .mockResolvedValueOnce(upload)
+        .mockResolvedValueOnce({ success: true, data: { saved_count: 1 } })
+        .mockResolvedValueOnce({
+          success: true,
+          data: {
+            session_id: 'test-session-123',
+            valid_count: 2,
+            error_count: 0,
+            duplicate_count: 0,
+            errors: [],
+            validated_at: new Date().toISOString(),
+          },
+        })
+        .mockResolvedValueOnce(upload)
+        .mockResolvedValueOnce({ success: true, data: { saved_count: 1 } });
+
+      renderImportContacts();
+
+      fireEvent.click(screen.getByTestId('upload-file-button'));
+      await waitFor(() => screen.getByTestId('column-mapping-interface'));
+      fireEvent.click(screen.getByTestId('confirm-mappings'));
+      await waitFor(() => screen.getByTestId('validation-results'));
+      fireEvent.click(screen.getByTestId('start-validation'));
+      await waitFor(() =>
+        expect(screen.getByTestId('validation-results')).toHaveAttribute(
+          'data-has-result',
+          'yes'
+        )
+      );
+      fireEvent.click(screen.getByTestId('proceed-to-import'));
+      await waitFor(() => screen.getByTestId('import-options-panel'));
+      fireEvent.click(screen.getByTestId('start-import'));
+      await waitFor(() => screen.getByTestId('import-execution'));
+
+      // The import finishing must not leave the step that shows its summary.
+      fireEvent.click(screen.getByTestId('execution-complete'));
+      expect(screen.getByTestId('import-execution')).toBeInTheDocument();
+
+      // A second file starts from a clean slate.
+      fireEvent.click(screen.getByTestId('execution-import-another'));
+      await waitFor(() => screen.getByTestId('upload-file-button'));
+      fireEvent.click(screen.getByTestId('upload-file-button'));
+      await waitFor(() => screen.getByTestId('column-mapping-interface'));
+      fireEvent.click(screen.getByTestId('confirm-mappings'));
+      await waitFor(() => screen.getByTestId('validation-results'));
+      expect(screen.getByTestId('validation-results')).toHaveAttribute(
+        'data-has-result',
+        'no'
+      );
     });
   });
 

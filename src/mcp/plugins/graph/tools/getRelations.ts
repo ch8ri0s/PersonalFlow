@@ -29,11 +29,13 @@ function mapRelation(r: any): Record<string, any> {
 export function createGetRelationsHandler(
   services: AgentHandlerServices
 ): AgentToolHandler<typeof GET_RELATIONS> {
-  return async (args) => {
+  return async (args, { scope }) => {
     try {
       const { entity_id, direction = 'both' } = args;
 
-      const result = await services.relationshipService.getEntityRelations(
+      // Story 72.5: only relations whose both endpoints are in scope.
+      const result = await services.agentReadService.getEntityRelations(
+        scope,
         entity_id,
         direction
       );

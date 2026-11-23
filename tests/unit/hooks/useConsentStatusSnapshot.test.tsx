@@ -87,17 +87,43 @@ async function refreshWith(
   });
 }
 
+/**
+ * Render the hook and let its mount read (DW-251) commit. The default mocks
+ * answer it with a clean, empty, unsealed read, so later held reads start
+ * from a loaded snapshot and never race the mount read for a mock.
+ */
+async function mountSnapshot() {
+  const rendered = renderHook(() => useConsentStatusSnapshot());
+  await act(async () => {
+    await flushAsync();
+  });
+  return rendered;
+}
+
 beforeEach(() => {
   vi.resetAllMocks();
+  mockGetConsents.mockResolvedValue(rows([]));
+  mockSettingsGet.mockResolvedValue(seal(null));
 });
 
 describe('useConsentStatusSnapshot', () => {
-  it('starts empty and readable, and reads the seal under the interlock key', async () => {
+  it('starts not loaded, reads on mount, and reads the seal under the interlock key', async () => {
     const { result } = renderHook(() => useConsentStatusSnapshot());
+    // Not read yet is not a clean read (DW-251).
     expect(result.current.snapshot).toEqual({
       consents: [],
       sealPresent: false,
       readFailed: false,
+      loaded: false,
+    });
+    await act(async () => {
+      await flushAsync();
+    });
+    expect(result.current.snapshot).toEqual({
+      consents: [],
+      sealPresent: false,
+      readFailed: false,
+      loaded: true,
     });
 
     await refreshWith(result, rows([GRANTED_GMAIL]), seal(true));
@@ -109,11 +135,24 @@ describe('useConsentStatusSnapshot', () => {
       consents: [GRANTED_GMAIL],
       sealPresent: true,
       readFailed: false,
+      loaded: true,
+    });
+  });
+
+  it('marks a failed mount read loaded AND failed, never a clean read', async () => {
+    mockGetConsents.mockRejectedValue(new Error('privacy IPC down'));
+    const { result } = await mountSnapshot();
+
+    expect(result.current.snapshot).toEqual({
+      consents: [],
+      sealPresent: false,
+      readFailed: true,
+      loaded: true,
     });
   });
 
   it('never shows a new seal beside old rows while the rows are still loading', async () => {
-    const { result } = renderHook(() => useConsentStatusSnapshot());
+    const { result } = await mountSnapshot();
     await refreshWith(result, rows([]), seal(null));
     const firstSnapshot = result.current.snapshot;
 
@@ -137,11 +176,12 @@ describe('useConsentStatusSnapshot', () => {
       consents: [GRANTED_GMAIL],
       sealPresent: true,
       readFailed: false,
+      loaded: true,
     });
   });
 
   it('keeps the newer refresh when an older one lands last', async () => {
-    const { result } = renderHook(() => useConsentStatusSnapshot());
+    const { result } = await mountSnapshot();
     const [older, newer] = holdRefreshes(2);
 
     act(() => {
@@ -159,6 +199,7 @@ describe('useConsentStatusSnapshot', () => {
       consents: [GRANTED_GMAIL],
       sealPresent: true,
       readFailed: false,
+      loaded: true,
     });
   });
 
@@ -167,7 +208,9 @@ describe('useConsentStatusSnapshot', () => {
     // last. Parallel reads could pair a pre-grant (absent) row with the
     // post-seal seal and stamp a grandfathered card CONSENT_REQUIRED; reading
     // the seal first means a sealed read is always followed by the grants.
-    const { result } = renderHook(() => useConsentStatusSnapshot());
+    const { result } = await mountSnapshot();
+    mockSettingsGet.mockClear();
+    mockGetConsents.mockClear();
     const [held] = holdRefreshes(1);
     let refreshDone: Promise<void> | undefined;
     await act(async () => {
@@ -189,6 +232,7 @@ describe('useConsentStatusSnapshot', () => {
       consents: [GRANTED_GMAIL],
       sealPresent: true,
       readFailed: false,
+      loaded: true,
     });
   });
 
@@ -199,7 +243,7 @@ describe('useConsentStatusSnapshot', () => {
   ])(
     'reports a seal read that %s after a sealed read as failed AND unsealed',
     async (_label, failingSealRead) => {
-      const { result } = renderHook(() => useConsentStatusSnapshot());
+      const { result } = await mountSnapshot();
       await refreshWith(result, rows([GRANTED_GMAIL]), seal(true));
 
       mockGetConsents.mockResolvedValueOnce(rows([REVOKED_GMAIL]));
@@ -213,6 +257,7 @@ describe('useConsentStatusSnapshot', () => {
         consents: [REVOKED_GMAIL],
         sealPresent: false,
         readFailed: true,
+        loaded: true,
       });
     }
   );
@@ -227,7 +272,7 @@ describe('useConsentStatusSnapshot', () => {
   ])(
     'reports a consent read that %s as failed with no rows from an older read',
     async (_label, failingConsentRead) => {
-      const { result } = renderHook(() => useConsentStatusSnapshot());
+      const { result } = await mountSnapshot();
       await refreshWith(result, rows([GRANTED_GMAIL]), seal(true));
 
       mockGetConsents.mockImplementationOnce(failingConsentRead);
@@ -240,12 +285,13 @@ describe('useConsentStatusSnapshot', () => {
         consents: [],
         sealPresent: true,
         readFailed: true,
+        loaded: true,
       });
     }
   );
 
   it('defaults a missing consent source to user_granted', async () => {
-    const { result } = renderHook(() => useConsentStatusSnapshot());
+    const { result } = await mountSnapshot();
     const { source: _omitted, ...withoutSource } = GRANTED_GMAIL;
 
     await refreshWith(result, rows([withoutSource]), seal(null));
@@ -265,6 +311,10 @@ describe('useConsentStatusSnapshot', () => {
     const { result, rerender } = renderHook(() => useConsentStatusSnapshot(), {
       wrapper,
     });
+    await act(async () => {
+      await flushAsync();
+    });
+    const mounted = result.current.snapshot;
     const [held] = holdRefreshes(1);
     act(() => {
       void result.current.refresh();
@@ -277,10 +327,7 @@ describe('useConsentStatusSnapshot', () => {
     mode = 'visible';
     rerender();
 
-    expect(result.current.snapshot).toEqual({
-      consents: [],
-      sealPresent: false,
-      readFailed: false,
-    });
+    // Still the mount read's snapshot, not the held read's revoked rows.
+    expect(result.current.snapshot).toBe(mounted);
   });
 });

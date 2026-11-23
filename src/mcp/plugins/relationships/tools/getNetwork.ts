@@ -9,27 +9,16 @@ import type {
   AgentHandlerServices,
   AgentToolHandler,
 } from '../../../catalog/handlerTypes';
-import { textResponse, errorResponse, mapEntitySummary } from '../../../utils';
+import {
+  textResponse,
+  errorResponse,
+  mapEntitySummary,
+  recordNotFoundResponse,
+} from '../../../utils';
 import { isNetworkRelation } from '../../../contactRelations';
+import type { AgentReadScope } from '../../../../types/kg/agentReadScopeToken';
 
-/**
- * Resolve an entity ID to a summary. Connections are not only contacts —
- * works_at points at a Company — so the summary carries the entity type.
- */
-async function resolveContactInfo(
-  services: AgentHandlerServices,
-  entity_id: string
-): Promise<Record<string, any>> {
-  try {
-    const res = await services.entityService.getEntity(entity_id);
-    if (res.success && res.data) {
-      return mapEntitySummary(res.data);
-    }
-  } catch {
-    // Name resolution failure is non-fatal
-  }
-  return { id: entity_id };
-}
+type Reads = AgentHandlerServices['agentReadService'];
 
 /** Extract the "other" entity ID from a relation given one side. */
 function getOtherId(rel: any, source_id: string): string {
@@ -38,15 +27,21 @@ function getOtherId(rel: any, source_id: string): string {
     : rel.from_entity_id;
 }
 
-/** Process relations at a given depth, adding new connections. */
-async function processRelations(
-  services: AgentHandlerServices,
-  relations: any[],
-  source_id: string,
-  seen_ids: Set<string>,
-  degree: number
-): Promise<any[]> {
-  // Collect new IDs first
+/**
+ * Process relations at a given depth, adding new connections. Connections
+ * are not only contacts — works_at points at a Company — so each summary
+ * carries the entity type. Relations arrive scoped (both endpoints in the
+ * agent scope, Story 72.5), so `seen_ids` never records a hidden entity.
+ */
+async function processRelations(opts: {
+  reads: Reads;
+  scope: AgentReadScope;
+  relations: any[];
+  source_id: string;
+  seen_ids: Set<string>;
+  degree: number;
+}): Promise<any[]> {
+  const { reads, scope, relations, source_id, seen_ids, degree } = opts;
   const new_entries: { rel: any; other_id: string }[] = [];
   for (const rel of relations) {
     if (!isNetworkRelation(rel)) continue;
@@ -58,24 +53,29 @@ async function processRelations(
 
   if (new_entries.length === 0) return [];
 
-  // Resolve all contact infos in parallel
-  const contact_infos = await Promise.all(
-    new_entries.map((entry) => resolveContactInfo(services, entry.other_id))
+  const loaded = await reads.getEntities(
+    scope,
+    new_entries.map((entry) => entry.other_id)
   );
+  const byId = new Map(loaded.map((e) => [e.id, e]));
 
-  return new_entries.map((entry, idx) => ({
-    contact: contact_infos[idx], // eslint-disable-line security/detect-object-injection
-    relationship: {
-      type: entry.rel.relation_type,
-      context: entry.rel.properties?.context || null,
-    },
-    degree,
-  }));
+  return new_entries.map((entry) => {
+    const entity = byId.get(entry.other_id);
+    return {
+      contact: entity ? mapEntitySummary(entity) : { id: entry.other_id },
+      relationship: {
+        type: entry.rel.relation_type,
+        context: entry.rel.properties?.context || null,
+      },
+      degree,
+    };
+  });
 }
 
 /** Fetch degree-2 connections for all degree-1 contacts. */
 async function fetchDegree2Connections(
-  services: AgentHandlerServices,
+  reads: Reads,
+  scope: AgentReadScope,
   degree1_ids: string[],
   seen_ids: Set<string>
 ): Promise<any[]> {
@@ -83,18 +83,19 @@ async function fetchDegree2Connections(
 
   for (const d1_id of degree1_ids) {
     try {
-      const d2_rel_result =
-        await services.relationshipService.getEntityRelations(d1_id);
+      const d2_rel_result = await reads.getEntityRelations(scope, d1_id);
       if (!d2_rel_result.success || !d2_rel_result.data) continue;
 
-      const new_connections = await processRelations(
-        services,
-        d2_rel_result.data,
-        d1_id,
-        seen_ids,
-        2
+      connections.push(
+        ...(await processRelations({
+          reads,
+          scope,
+          relations: d2_rel_result.data,
+          source_id: d1_id,
+          seen_ids,
+          degree: 2,
+        }))
       );
-      connections.push(...new_connections);
     } catch {
       // D2 fetch failure for one contact is non-fatal
     }
@@ -106,39 +107,41 @@ async function fetchDegree2Connections(
 export function createGetNetworkHandler(
   services: AgentHandlerServices
 ): AgentToolHandler<typeof GET_NETWORK> {
-  return async (args) => {
+  const reads = services.agentReadService;
+  return async (args, { scope }) => {
     try {
       const { contact_id, depth = 1 } = args;
       const max_depth = depth;
 
       // Get the center contact
-      const entityResult = await services.entityService.getEntity(contact_id);
-      if (!entityResult.success || !entityResult.data) {
-        return errorResponse(`Contact not found: ${contact_id}`);
+      const center = await reads.getEntity(scope, contact_id);
+      if (!center) {
+        return recordNotFoundResponse(contact_id);
       }
 
-      const center_props = entityResult.data.properties || {};
+      const center_props = center.properties || {};
       const seen_ids = new Set<string>([contact_id]);
 
       // Get degree-1 connections
-      const rel_result =
-        await services.relationshipService.getEntityRelations(contact_id);
+      const rel_result = await reads.getEntityRelations(scope, contact_id);
       const degree1_relations =
         rel_result.success && rel_result.data ? rel_result.data : [];
 
-      const connections = await processRelations(
-        services,
-        degree1_relations,
-        contact_id,
+      const connections = await processRelations({
+        reads,
+        scope,
+        relations: degree1_relations,
+        source_id: contact_id,
         seen_ids,
-        1
-      );
+        degree: 1,
+      });
 
       // Get degree-2 connections if requested
       if (max_depth >= 2) {
         const degree1_ids = [...seen_ids].filter((id) => id !== contact_id);
         const degree2_connections = await fetchDegree2Connections(
-          services,
+          reads,
+          scope,
           degree1_ids,
           seen_ids
         );

@@ -94,6 +94,7 @@ _Covers: CA-7, AR-12 (untrusted text); AD-22._
 ### Story 72.4: Choose what agents never see
 
 _Amended 2026-10-05 (AD-25, AD-22): per-host redaction in `agent_host_grants`, new defaults, and Summaries Only; no global redaction setting._
+_Amended 2026-11-23 (user decision, spec-72-4 D7): a malformed `summaries_only` resolves to on, not to the default off._
 _Amended 2026-10-16 (Story 69.9 review, D1): owns the "never receives email, phone or notes by default" promise. When the filter ships, the AI Agent Access consent dialog regains its never-receives list and the demystifier sample is rebuilt from the filtered output (deferred-work DW-288)._
 
 As a privacy-conscious user,
@@ -122,15 +123,22 @@ So that sensitive kinds of data stay on my machine even for contacts I have not 
 **When** it is saved
 **Then** it applies to the host's next call and is audited as `consent_change`
 
-**Given** a malformed stored value
+**Given** a malformed stored value (amended by user decision 2026-11-23)
 **When** the filter loads it
-**Then** the defaults apply and the error is logged once
+**Then** a malformed `redacted_fields` resolves to the four default kinds (email, phone, notes, observations), a malformed `summaries_only` resolves to Summaries Only on (the strict side), and the error is logged once
+
+**Given** any response
+**When** it is returned
+**Then** it is a typed envelope declaring every returned entity ref, carries the "via PersonalFLOW" marker, and has other hosts' provenance stripped
+
+_Moved from 72.5 by user decision 2026-11-22 (D4)._
 
 _Covers: FR-12, FR-13 (redaction, Summaries Only), AR-12; AD-22, AD-25._
 
 ### Story 72.5: Sensitive and system entities are invisible to agents
 
 _New 2026-10-05 (was draft 70.5); replaces 72.2._
+_Amended 2026-11-22 (D4, user decision): the typed-envelope acceptance criterion (typed envelope, "via PersonalFLOW" marker, other hosts' provenance stripped) moved to Story 72.4._
 
 As Sarah, a user with sensitive relationships,
 I want sensitive contacts never to leave my machine through any assistant, not even by name,
@@ -150,9 +158,5 @@ So that I can trust what an assistant sees.
 **Given** the system types
 **When** any tool is called, including `query-entities` with `type: "AuditLog"`
 **Then** none is returned; today `query-entities` accepts any type string
-
-**Given** any response
-**When** it is returned
-**Then** it is a typed envelope declaring every returned entity ref, carries the "via PersonalFLOW" marker, and has other hosts' provenance stripped
 
 _Covers: FR-13, AR-10, AR-12; AD-22._

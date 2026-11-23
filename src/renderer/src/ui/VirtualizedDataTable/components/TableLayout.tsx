@@ -133,7 +133,7 @@ export const TableLayout = <TData extends RowData>({
       />
 
       {showVirtualizedInfo && (
-        <div className="flex items-center justify-between px-4 py-3 text-sm text-[var(--color-gray-700)] dark:text-[var(--color-gray-300)] bg-[var(--surface-default)] border-t border-[var(--color-gray-200)] dark:border-[var(--color-gray-700)]">
+        <div className="flex items-center justify-between px-4 py-3 text-sm text-[var(--color-gray-700)] bg-[var(--surface-default)] border-t border-[var(--color-gray-200)] dark:border-[var(--color-gray-700)]">
           <span>
             {table.getFilteredSelectedRowModel().rows.length > 0
               ? t('table.selectedOfTotal', {

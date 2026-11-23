@@ -140,12 +140,11 @@ test.describe('Contact Search @regression @contact', () => {
       lastName
     );
 
-    // Runtime-verified 2026-08: the live search path DOES prefix-match — a
-    // 3-char prefix of a unique name returns the contact (despite
-    // sanitizeFtsQuery's quoted tokens; do not "fix" this to expect 0 from
-    // static reading of FullTextSearchService alone). Pin the incremental
-    // narrowing behavior: the contact is already visible at the prefix
-    // stage, and the full unique name narrows to exactly that one row.
+    // The search box queries the full-text index, which prefix-matches each
+    // typed word (`"dyn"*`, see FullTextSearchService.sanitizeFtsQuery). Pin
+    // the incremental narrowing behavior: the contact is already visible at
+    // the prefix stage, and the full unique name narrows to exactly that one
+    // row.
     await contactsPage.search(firstName.substring(0, 3), {
       expectedChange: (count) => count >= 1,
     });

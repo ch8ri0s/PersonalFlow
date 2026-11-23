@@ -24,6 +24,13 @@ import {
   CONSENT_UNAVAILABLE_CODE,
 } from '../../../../../../src/services/kg/privacy/consentInterlock';
 import { withGoogleClientIdEnv } from '../../../../../helpers/withGoogleClientIdEnv';
+import { LOOPBACK_SERVER_TIMEOUT_MS } from '../../../../../../src/shared/oauthLoopback';
+import {
+  GMAIL_OAUTH_REPLACED_CODE,
+  GMAIL_OAUTH_REPLACED_ERROR,
+  GMAIL_OAUTH_TIMEOUT_CODE,
+  GMAIL_OAUTH_TIMEOUT_ERROR,
+} from '../../../../../../src/shared/ipcChannelAllowlist';
 
 vi.mock('electron', () => ({
   app: {
@@ -351,5 +358,144 @@ describe('Gmail loopback OAuth — page served to the browser (DW-201)', () => {
     expect(h.completed).toHaveBeenCalledTimes(1);
     expect(h.failed).not.toHaveBeenCalled();
     expect(tokenCalls).toBe(1);
+  });
+
+  // ──────────────────────────────────────────────────────────────────────
+  // DW-277 — the user closes the Google tab: no callback ever arrives. The
+  // host auto-stops its server; the attempt must end too.
+  // ──────────────────────────────────────────────────────────────────────
+  describe('no callback before the loopback window closes (DW-277)', () => {
+    async function closeTheWindow(): Promise<void> {
+      await vi.advanceTimersByTimeAsync(LOOPBACK_SERVER_TIMEOUT_MS);
+    }
+
+    it('tab closed → Integration error, attempt released, one timeout failure', async () => {
+      const h = buildHarness(granted);
+      const { state } = await startAttempt(h);
+      expect(h.entity.properties.status).toBe('pending');
+
+      await closeTheWindow();
+      await vi.waitFor(() => expect(h.failed).toHaveBeenCalled());
+
+      expect(h.entity.properties.status).toBe('error');
+      expect(h.settings.has(`oauth_state_${state}`)).toBe(false);
+      expect(
+        OAuthRedirectHandler.getInstance().getCurrentLoopbackRedirectUri()
+      ).toBeNull();
+      expect(h.failed).toHaveBeenCalledTimes(1);
+      expect(h.failed).toHaveBeenCalledWith({
+        integration_id: INTEGRATION_ID,
+        oauth_state: state,
+        error: GMAIL_OAUTH_TIMEOUT_ERROR,
+        code: GMAIL_OAUTH_TIMEOUT_CODE,
+      });
+      expect(h.completed).not.toHaveBeenCalled();
+
+      // Emitted once: nothing else fires later.
+      await closeTheWindow();
+      expect(h.failed).toHaveBeenCalledTimes(1);
+    });
+
+    it('reconnect tab closed → Integration back to connected', async () => {
+      const h = buildHarness(granted);
+      h.entity.properties = { ...h.entity.properties, status: 'connected' };
+      await startAttempt(h);
+      expect(h.entity.properties.status).toBe('pending');
+
+      await closeTheWindow();
+      await vi.waitFor(() => expect(h.failed).toHaveBeenCalledTimes(1));
+
+      expect(h.entity.properties.status).toBe('connected');
+    });
+
+    it('callback just in time → normal success; the timeout never fires', async () => {
+      const h = buildHarness(granted);
+      routeGoogleFetch(true);
+      const { state, callbackUrl } = await startAttempt(h);
+      await vi.advanceTimersByTimeAsync(LOOPBACK_SERVER_TIMEOUT_MS - 1000);
+
+      const res = await httpGet(`${callbackUrl}?code=auth-code&state=${state}`);
+      expect(res.status).toBe(200);
+      await closeTheWindow();
+
+      expect(h.entity.properties.status).toBe('connected');
+      expect(h.completed).toHaveBeenCalledTimes(1);
+      expect(h.failed).not.toHaveBeenCalled();
+    });
+
+    it('Disconnect during the window → no timeout failure, disconnected stands', async () => {
+      const h = buildHarness(granted);
+      await startAttempt(h);
+
+      await h.service.disconnect(INTEGRATION_ID);
+      await closeTheWindow();
+
+      expect(h.failed).not.toHaveBeenCalled();
+      expect(h.entity.properties.status).toBe('disconnected');
+    });
+
+    it('a newer attempt replaces the first → only the newer one can time out', async () => {
+      const h = buildHarness(granted);
+      const first = await startAttempt(h);
+      // The first server is gone (here: stopped early), so a new Connect
+      // gets the slot and replaces the first attempt.
+      OAuthRedirectHandler.getInstance().stopLoopbackServer();
+      await vi.advanceTimersByTimeAsync(LOOPBACK_SERVER_TIMEOUT_MS / 2);
+      const second = await startAttempt(h);
+
+      // DW-310 — the replaced attempt ends quietly, once, with its own code.
+      expect(h.failed).toHaveBeenCalledTimes(1);
+      expect(h.failed).toHaveBeenCalledWith({
+        integration_id: h.entity.id,
+        oauth_state: first.state,
+        error: GMAIL_OAUTH_REPLACED_ERROR,
+        code: GMAIL_OAUTH_REPLACED_CODE,
+      });
+
+      // The first attempt's mark passes: no timeout fires for it.
+      await vi.advanceTimersByTimeAsync(LOOPBACK_SERVER_TIMEOUT_MS / 2);
+      expect(h.failed).toHaveBeenCalledTimes(1);
+      expect(h.settings.has(`oauth_state_${first.state}`)).toBe(false);
+      expect(h.entity.properties.status).toBe('pending');
+
+      await vi.advanceTimersByTimeAsync(LOOPBACK_SERVER_TIMEOUT_MS / 2);
+      await vi.waitFor(() => expect(h.failed).toHaveBeenCalledTimes(2));
+      expect(h.failed).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          oauth_state: second.state,
+          code: GMAIL_OAUTH_TIMEOUT_CODE,
+        })
+      );
+      expect(h.entity.properties.status).toBe('error');
+    });
+  });
+
+  // ──────────────────────────────────────────────────────────────────────
+  // DW-278 — a second Connect while the first still holds the loopback slot
+  // fails on its own and leaves the first attempt able to complete.
+  // ──────────────────────────────────────────────────────────────────────
+  it('busy slot → second start fails, entity and first attempt untouched, first still completes', async () => {
+    const h = buildHarness(granted);
+    routeGoogleFetch(true);
+    const { state, callbackUrl } = await startAttempt(h);
+    const entityBefore = { ...h.entity.properties };
+
+    const second = await h.service.startOAuthFlow({
+      client_id: 'cid',
+      client_secret: 'secret',
+    });
+
+    expect(second.success).toBe(false);
+    expect(h.entity.properties).toEqual(entityBefore);
+    expect(h.settings.has(`oauth_state_${state}`)).toBe(true);
+    expect(
+      OAuthRedirectHandler.getInstance().getCurrentLoopbackRedirectUri()
+    ).toBe(callbackUrl);
+
+    const res = await httpGet(`${callbackUrl}?code=auth-code&state=${state}`);
+    expect(res.status).toBe(200);
+    expect(h.entity.properties.status).toBe('connected');
+    expect(h.completed).toHaveBeenCalledTimes(1);
+    expect(h.failed).not.toHaveBeenCalled();
   });
 });

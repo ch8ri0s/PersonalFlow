@@ -25,6 +25,16 @@ import { logger } from '../../../../../utils/logger';
 import { isCompany } from '../../../entityType';
 import type { CompanyRelationManagerServices } from './CompanyRelationManager.types';
 
+/**
+ * The company-identity rule `findOrCreateCompany` uses (compared with
+ * `toLowerCase`) to decide that two names are one Company: trim and collapse
+ * internal whitespace runs. Pure; Story 72.5 builds the agent company key
+ * from it.
+ */
+export function normalizeCompanyIdentity(name: string): string {
+  return name.trim().replaceAll(/\s+/g, ' ');
+}
+
 export class CompanyRelationManager {
   private readonly entityService: any;
   private readonly relationshipService: any;
@@ -100,7 +110,7 @@ export class CompanyRelationManager {
    * Trims whitespace and collapses internal whitespace runs.
    */
   private normalizeCompanyName(name: string): string {
-    return name.trim().replaceAll(/\s+/g, ' ');
+    return normalizeCompanyIdentity(name);
   }
 
   /**

@@ -12,7 +12,10 @@ import {
   applyResponseFilter,
   type ResponseFilterSettings,
 } from '../../../../../src/mcp/catalog/responseFilter';
-import { containsPhoneNumber } from '../../../../../src/mcp/catalog/responseFilter/redaction';
+import {
+  containsEmailAddress,
+  containsPhoneNumber,
+} from '../../../../../src/mcp/catalog/responseFilter/redaction';
 import { textResponse } from '../../../../../src/mcp/utils';
 import { DEFAULT_REDACTED_FIELDS } from '../../../../../src/shared/agentSurface/agentHostGrant';
 import { IDS, TOOL_FIXTURES } from './toolFixtures';
@@ -178,7 +181,6 @@ describe('D8: free text carrying a redacted kind is dropped whole', () => {
     const kept = [
       'Met at the conference in 2019',
       'Introduced on 2026-11-23, again on 23.11.2026',
-      'Worked together 2018-2024; 12 projects, 350 people',
       'Ticket 4521 closed after 3 weeks',
       'Last seen 2026-11-01T09:30:00.000Z',
       'Ratio 1:2, budget 120000',
@@ -210,6 +212,20 @@ describe('D8: free text carrying a redacted kind is dropped whole', () => {
 });
 
 describe('Unicode forms of an address (security review)', () => {
+  it.each([
+    ['an ideographic full stop', 'kim@example\u3002org'],
+    ['a half-width ideographic full stop', 'kim@example\uff61org'],
+    ['a full-width full stop', 'kim@example\uff0eorg'],
+    ['a soft hyphen in the address', 'kim@exa\u00admple.org'],
+  ])('%s still reads as an address', (_label, text) => {
+    expect(containsEmailAddress(`write to ${text} soon`)).toBe(true);
+  });
+
+  it('plain text with an @ but no dot after it is kept', () => {
+    expect(containsEmailAddress('meet @ the office, 3pm')).toBe(false);
+    expect(containsEmailAddress('ping @kim tomorrow')).toBe(false);
+  });
+
   it('a full-width @ in free text is dropped while email is redacted', () => {
     const c = FIELD_CASES[0];
     const text = 'Write to kim＠example．org';
@@ -236,7 +252,6 @@ describe('containsPhoneNumber', () => {
     '2026-11-23',
     '23.11.2026',
     '2026-11-23T09:30:00.000Z',
-    '2018-2024',
     '12 projects and 350 people',
     'room 4521',
     '123-4567',
@@ -260,12 +275,37 @@ describe('containsPhoneNumber', () => {
     expect(containsPhoneNumber(`note: ${text}`)).toBe(true);
   });
 
-  it.each(['23/11/2026', '2026-11-23 09:30', '11/23/2026, 3 people'])(
-    'still keeps the date %s',
+  it.each(['23/11/2026', '2026-11-23', 'in 2019', 'at 09:30:00.000'])(
+    'still keeps a lone date, time, year or short count: %s',
     (text) => {
       expect(containsPhoneNumber(text)).toBe(false);
     }
   );
+
+  it.each([
+    '2018-2024',
+    '2026-11-23 09:30',
+    '11/23/2026, 3 people',
+    'Worked together 2018-2024; 12 projects',
+    '2026-11-23T09:30:00+01:00',
+  ])('over-matches (documented, strict side): %s', (text) => {
+    expect(containsPhoneNumber(text)).toBe(true);
+  });
+
+  it.each([
+    ['a soft hyphen inside the number', '079\u00ad123\u00ad45\u00ad67'],
+    ['a zero-width space inside the number', '0791\u200b234567'],
+    ['a variation selector inside the number', '07912\ufe0f34567'],
+    ['a combining grapheme joiner', '0791\u034f234567'],
+    [
+      'astral (Adlam) digits',
+      '\u{1E950}\u{1E957}\u{1E959}\u{1E951}\u{1E952}\u{1E953}\u{1E954}\u{1E955}\u{1E956}',
+    ],
+    ['a date-shaped run after +', '+2026.11.23'],
+    ['a date followed by more digits', '2026-11-23 0791234'],
+  ])('fails closed on %s (security review, round 3)', (_label, text) => {
+    expect(containsPhoneNumber(`note ${text} end`)).toBe(true);
+  });
 
   it('is false for non-strings', () => {
     expect(containsPhoneNumber(41791234567)).toBe(false);

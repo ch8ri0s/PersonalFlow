@@ -27,18 +27,11 @@ export const MergeHistoryItem: React.FC<MergeHistoryItemProps> = ({
     onUndoClick(merge.id);
   };
 
-  const handleKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === 'Enter' || e.key === ' ') {
-      e.preventDefault();
-      onSelectMerge(merge);
-    }
-  };
-
   const fieldCount = merge.field_selections
     ? Object.keys(merge.field_selections).length
     : 0;
 
-  // One accessible name for the card: status and counts included, which the
+  // One accessible name for the card's button: status and counts included, which the
   // visible heading alone does not carry.
   const ariaLabel = t(
     merge.is_undone
@@ -55,14 +48,18 @@ export const MergeHistoryItem: React.FC<MergeHistoryItemProps> = ({
 
   return (
     <article
-      onClick={() => onSelectMerge(merge)}
-      onKeyDown={handleKeyDown}
-      className="rounded-lg border bg-card p-4 shadow-sm transition-colors hover:bg-muted/30 cursor-pointer focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2"
+      className="relative rounded-lg border bg-card p-4 shadow-sm transition-colors hover:bg-muted/30"
       data-testid={`merge-history-item-${merge.id}`}
-      role="button"
-      tabIndex={0}
-      aria-label={ariaLabel}
     >
+      {/* The whole card opens the merge: a real button stretched over it,
+          with Undo raised above so the two never nest. */}
+      <button
+        type="button"
+        onClick={() => onSelectMerge(merge)}
+        aria-label={ariaLabel}
+        className="absolute inset-0 rounded-lg cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
+        data-testid={`merge-history-open-${merge.id}`}
+      />
       <div className="flex items-start justify-between">
         <div className="flex-1">
           <MergeItemHeader merge={merge} />
@@ -81,7 +78,7 @@ export const MergeHistoryItem: React.FC<MergeHistoryItemProps> = ({
           <MergeItemUndoInfo merge={merge} />
         </div>
 
-        <div className="ml-4 flex items-center gap-2">
+        <div className="relative z-10 ml-4 flex items-center gap-2">
           <MergeItemActions
             mergeId={merge.id}
             isUndone={merge.is_undone}

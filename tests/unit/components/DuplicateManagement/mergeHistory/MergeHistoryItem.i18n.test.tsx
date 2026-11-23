@@ -61,9 +61,12 @@ describe('MergeHistoryItem', () => {
   it('gives the card one accessible name carrying status and count', () => {
     renderItem(buildMerge());
 
-    const card = screen.getByTestId('merge-history-item-merge-1');
-    expect(card).not.toHaveAttribute('aria-labelledby');
-    expect(card.getAttribute('aria-label')).toMatch(
+    const open = screen.getByTestId('merge-history-open-merge-1');
+    expect(open.tagName).toBe('BUTTON');
+    expect(
+      screen.getByTestId('merge-history-item-merge-1')
+    ).not.toHaveAttribute('role');
+    expect(open.getAttribute('aria-label')).toMatch(
       /^Merge into Ada Lovelace from .+, completed, 2 entities merged\./
     );
   });
@@ -80,12 +83,14 @@ describe('MergeHistoryItem', () => {
     expect(onSelectMerge).not.toHaveBeenCalled();
   });
 
-  it('opens the card from the keyboard', () => {
+  it('opens the merge through a real button that does not contain Undo', () => {
     const { onSelectMerge } = renderItem(buildMerge());
 
-    fireEvent.keyDown(screen.getByTestId('merge-history-item-merge-1'), {
-      key: 'Enter',
-    });
+    const open = screen.getByTestId('merge-history-open-merge-1');
+    expect(open).not.toContainElement(
+      screen.getByTestId('merge-history-undo-button-merge-1')
+    );
+    fireEvent.click(open);
 
     expect(onSelectMerge).toHaveBeenCalledTimes(1);
   });
@@ -108,9 +113,11 @@ describe('MergeHistoryItem', () => {
     expect(card).toHaveTextContent('bulk_import');
     expect(card).toHaveTextContent(/Undone on .+ by olivier/);
     expect(card).toHaveTextContent('Reason: Wrong person');
-    expect(card.getAttribute('aria-label')).toMatch(
-      /^Merge into unknown entity from .+, undone,/
-    );
+    expect(
+      screen
+        .getByTestId('merge-history-open-merge-1')
+        .getAttribute('aria-label')
+    ).toMatch(/^Merge into unknown entity from .+, undone,/);
     expect(
       screen.getByTestId('merge-history-undone-badge-merge-1')
     ).toHaveAttribute('aria-label', 'This merge has been undone');

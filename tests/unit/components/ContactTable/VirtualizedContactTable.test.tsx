@@ -49,15 +49,21 @@ vi.mock('../../../../src/renderer/src/ipc/clients', async (original) => {
   return { ...actual, sensitivityClient: { getMany: mockGetMany } };
 });
 
+// Delete-dialog state of the mocked actions hook; tests may override it.
+const tableActions = vi.hoisted(() => ({
+  deleteModalContact: null as null | Record<string, unknown>,
+  confirmDeleteContact: vi.fn(),
+}));
+
 // Mock the hooks
 vi.mock(
   '../../../../src/renderer/src/components/ContactTable/hooks/useContactTableActions',
   () => ({
     useContactTableActions: () => ({
       deleteContact: vi.fn(),
-      deleteModalContact: null,
+      deleteModalContact: tableActions.deleteModalContact,
       setDeleteModalContact: vi.fn(),
-      confirmDeleteContact: vi.fn(),
+      confirmDeleteContact: tableActions.confirmDeleteContact,
       updateContactField: vi.fn(),
       enhanceContact: vi.fn(),
     }),
@@ -242,6 +248,37 @@ describe('VirtualizedContactTable', () => {
 
   afterEach(() => {
     vi.clearAllMocks();
+  });
+
+  it('keeps working when the confirmed delete fails', async () => {
+    tableActions.deleteModalContact = {
+      id: 'c1',
+      firstName: 'Ada',
+      lastName: 'Lovelace',
+    };
+    tableActions.confirmDeleteContact = vi
+      .fn()
+      .mockRejectedValue(new Error('delete failed'));
+    try {
+      render(
+        <MemoryRouter>
+          <VirtualizedContactTable {...defaultProps} />
+        </MemoryRouter>
+      );
+
+      fireEvent.click(screen.getByText('Confirm'));
+
+      expect(tableActions.confirmDeleteContact).toHaveBeenCalledWith(
+        tableActions.deleteModalContact
+      );
+      // The rejection is handled: the table is still on screen.
+      await waitFor(() =>
+        expect(screen.getByRole('table')).toBeInTheDocument()
+      );
+    } finally {
+      tableActions.deleteModalContact = null;
+      tableActions.confirmDeleteContact = vi.fn();
+    }
   });
 
   it('should render without crashing', () => {

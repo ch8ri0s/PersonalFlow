@@ -1,6 +1,6 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import React from 'react';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { ImportCompleteState } from '../../../../src/renderer/src/components/BulkImport/components/ImportCompleteState';
 
 /**
@@ -13,6 +13,8 @@ describe('ImportCompleteState', () => {
   it('shows the totals from a camelCase result without errors', () => {
     render(
       <ImportCompleteState
+        onViewContacts={vi.fn()}
+        onImportAnother={vi.fn()}
         result={{
           totalProcessed: 10,
           successful: 10,
@@ -39,6 +41,8 @@ describe('ImportCompleteState', () => {
   it('shows the partial-failure warning and camelCase error rows', () => {
     render(
       <ImportCompleteState
+        onViewContacts={vi.fn()}
+        onImportAnother={vi.fn()}
         result={{
           totalProcessed: 10,
           successful: 8,
@@ -67,5 +71,27 @@ describe('ImportCompleteState', () => {
     expect(
       screen.getByTestId('import-execution-complete-error-row-7').textContent
     ).toContain('Missing first name');
+  });
+
+  it('leaves through the callbacks, never through window.location', () => {
+    const onViewContacts = vi.fn();
+    const onImportAnother = vi.fn();
+    render(
+      <ImportCompleteState
+        onViewContacts={onViewContacts}
+        onImportAnother={onImportAnother}
+        result={{ totalProcessed: 1, successful: 1, failed: 0, errors: [] }}
+      />
+    );
+
+    fireEvent.click(
+      screen.getByTestId('import-execution-complete-view-contacts')
+    );
+    fireEvent.click(
+      screen.getByTestId('import-execution-complete-import-another')
+    );
+
+    expect(onViewContacts).toHaveBeenCalledTimes(1);
+    expect(onImportAnother).toHaveBeenCalledTimes(1);
   });
 });

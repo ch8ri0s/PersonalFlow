@@ -82,4 +82,31 @@ describe('VirtualizedDataTable - column filtering', () => {
       expect(screen.queryByText('Beta Industries')).not.toBeInTheDocument();
     });
   });
+
+  it('hands the term to onSearchTermChange and leaves the rows unfiltered (server-side search)', async () => {
+    const onSearchTermChange = vi.fn();
+    render(
+      <VirtualizedDataTable
+        data={data}
+        columns={columns}
+        searchColumn="name"
+        searchPlaceholder="Search contacts..."
+        onSearchTermChange={onSearchTermChange}
+        pagination={false}
+        virtualized={false}
+        getRowId={(row) => row.id}
+      />
+    );
+
+    fireEvent.change(screen.getByPlaceholderText('Search contacts...'), {
+      target: { value: 'acme' },
+    });
+
+    await waitFor(() => {
+      expect(onSearchTermChange).toHaveBeenLastCalledWith('acme');
+    });
+    // The caller supplies the matching rows; the table must not drop any.
+    expect(screen.getByText('Acme Corp')).toBeInTheDocument();
+    expect(screen.getByText('Beta Industries')).toBeInTheDocument();
+  });
 });

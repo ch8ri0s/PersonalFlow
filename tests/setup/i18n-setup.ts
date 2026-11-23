@@ -22,6 +22,8 @@ i18n.use(initReactI18next).init({
         tasks: enLocale.tasks,
         // Story 72.1: "Keep private from AI assistants" — the real catalog
         aiPrivacy: enLocale.aiPrivacy,
+        // Saved paths (bookmarks): the real catalog, incl. the delete confirmation
+        savedPaths: enLocale.savedPaths,
         // Import essential translations for tests
         common: {
           save: 'Save',
@@ -726,7 +728,7 @@ i18n.use(initReactI18next).init({
           lightMode: 'Light',
           darkMode: 'Dark',
           systemMode: 'System',
-          themeDescription: 'Choose how PersonalFlow appears',
+          themeDescription: 'Choose how PersonalFLOW appears',
           displayDensity: 'Display Density',
           displayDensityDescription:
             'Adjust spacing between interface elements',
@@ -1511,15 +1513,15 @@ i18n.use(initReactI18next).init({
             'Both sides changed the same item differently. Choose which value to keep for each field.',
           emptyTitle: 'No sync conflicts',
           emptyDescription:
-            'Conflicts appear here when a connector and PersonalFlow both changed the same contact differently.',
+            'Conflicts appear here when a connector and PersonalFLOW both changed the same contact differently.',
           cardAriaLabel: 'Sync conflict for {{source}}',
           sourceLabel: 'Source',
           fieldLabel: 'Field',
           baseValue: 'Base',
-          localValue: 'PersonalFlow',
+          localValue: 'PersonalFLOW',
           remoteValue: '{{source}}',
           emptyValue: '(empty)',
-          acceptLocal: 'Keep PersonalFlow value',
+          acceptLocal: 'Keep PersonalFLOW value',
           acceptRemote: 'Keep {{source}} value',
           fieldChoiceAriaLabel: 'Choose value for {{field}}',
           applyResolution: 'Apply Resolution',

@@ -1,8 +1,9 @@
 ---
 title: 'Story 72.4: Choose what agents never see'
+final_revision: f1a9a1601bab1ab2041925f036b834f435c034d8
 type: 'feature'
 created: '2026-11-23'
-status: 'in-review'
+status: 'done'
 baseline_commit: 'c7840d58eea4e20c066f4a0dee31ee4226b735ad'
 route: 'dispatch'
 review_loop_iteration: 0

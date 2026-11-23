@@ -26,6 +26,7 @@ import {
 } from '../ui/Tooltip';
 import { SavedPathsList } from '../components/Bookmarks';
 import { useSavedPaths } from '../hooks/domain/useSavedPaths';
+import { useConfirmationModal } from '../hooks/ui/useConfirmationModal';
 import { cn } from '../lib/utils';
 
 /**
@@ -167,6 +168,8 @@ const FilterControls = ({
 const Bookmarks: React.FC = () => {
   const navigate = useNavigate();
 
+  const { t } = useTranslation();
+
   // State
   const [searchQuery, setSearchQuery] = useState('');
   const [showBrokenOnly, setShowBrokenOnly] = useState(false);
@@ -214,17 +217,31 @@ const Bookmarks: React.FC = () => {
     [navigate]
   );
 
-  // Handle delete path
+  // Handle delete path: confirmed first, the delete cannot be undone.
+  const { confirm } = useConfirmationModal();
   const handleDeletePath = useCallback(
-    async (pathId: string) => {
-      setDeletingPathId(pathId);
-      try {
-        await deletePath(pathId);
-      } finally {
-        setDeletingPathId(null);
-      }
+    (pathId: string) => {
+      const path = savedPaths.find((p) => p.id === pathId);
+      confirm({
+        title: t('savedPaths.deleteConfirmTitle'),
+        message: t('savedPaths.deleteConfirmMessage', {
+          from: path?.startEntityName ?? '',
+          to: path?.endEntityName ?? '',
+        }),
+        confirmText: t('common.delete'),
+        cancelText: t('common.cancel'),
+        variant: 'danger',
+        onConfirm: async () => {
+          setDeletingPathId(pathId);
+          try {
+            await deletePath(pathId);
+          } finally {
+            setDeletingPathId(null);
+          }
+        },
+      });
     },
-    [deletePath]
+    [confirm, deletePath, savedPaths, t]
   );
 
   // Toggle broken only filter

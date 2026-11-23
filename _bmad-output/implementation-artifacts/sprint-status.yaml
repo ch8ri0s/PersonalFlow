@@ -395,7 +395,7 @@ development_status:
   epic-39-retrospective: optional
 
   # Epic 40: Universal Audit Log for Contact Changes (4 stories)
-  epic-40: in-progress # backlog→in-progress 2026-11-13: 40-1 and 40-2 merged to dev (#979, #981); 40-3, 40-4 ready-for-dev
+  epic-40: done # CLOSED 2026-11-23 (approved by Olivier): 40-1..40-4 all merged to dev (#979, #981, #1047, #1046), check:epic-close 40 clean apart from this row and the epic file; retrospective optional. PRIOR NOTE — backlog→in-progress 2026-11-13: 40-1 and 40-2 merged to dev (#979, #981); 40-3, 40-4 ready-for-dev
   40-1-call-site-inventory-and-latency-baseline-for-entity-writes: done # merged #979 (ce2caee82, ancestor of dev, 2026-10-18); merged by owner, no recorded code review. Inventory (7 writers) + baseline p95 0.43-0.71 ms @16k + NFR1 budget 5 ms p95, docs/05-implementation/40-1-entity-write-inventory/
   40-2-emit-observations-on-entity-property-writes: done # merged #981 (ef6534e9f, ancestor of dev, 2026-10-18); merged by owner, no recorded code review. writeEntityWithAudit + field_update rows (ADR-0048 shape, Contact/Company only) + idx_observations_entity_type_observed; audited p95 0.62-0.95 ms vs 5 ms budget; depends on #979 + ADR-0048 (#975)
   40-3-observability-for-entity-write-latency: done # merged #1047 (1abfbb58a, ancestor of dev, 2026-11-15): writeEntityWithAudit logs debug {op, entity_id, field_count, duration_ms}, warn with budget_ms/overrun_ms above NFR1_P95_BUDGET_MS=5 (spec-40-3-observability-for-entity-write-latency.md)
@@ -690,8 +690,8 @@ development_status:
   epic-72: in-progress # Sensitive contacts stay private from agents (4 stories). Reconciled 2026-10-05 into ../planning-artifacts/epics/program-assistant-front-end.md (entity_sensitivity, AgentReadScope, redaction, untrusted-text marking — now in the Cut 1 read train, AD-22); retired 72-2. No implementation commits.
   72-1-mark-a-contact-or-company-as-sensitive: done # merged #1052 (62974ca01, ancestor of dev, 2026-11-17)
   72-3-hidden-instructions-in-my-data-never-reach-an-agent: backlog
-  72-4-choose-what-agents-never-see: review # built 2026-11-23 by bmad-build (spec-72-4-choose-what-agents-never-see.md): per-host response filter on both agent paths (redaction, Summaries Only, provenance, typed envelope + _meta marker), D7 malformed values, DW-288 closed; review pass 1: 11 patches, DW-313..314; flip review→done with the spec once the PR merges
-  72-5-sensitive-and-system-entities-are-invisible-to-agents: review # built 2026-11-22 by bmad-build (spec-72-5-sensitive-and-system-entities-are-invisible-to-agents.md): agent read scope on both paths (Sensitive, attached, system types, hidden employer D2/D7/D8), pre-tool id check, D3 collisions; review pass 1: intent gap resolved as D8 by Olivier, 7 patches, DW-315..316; flip review→done with the spec once the PR merges
+  72-4-choose-what-agents-never-see: done # merged #1078 (f1a9a1601, ancestor of dev, 2026-11-23)
+  72-5-sensitive-and-system-entities-are-invisible-to-agents: done # merged #1065 (100bf8772, ancestor of dev, 2026-11-23); its review deferrals are DW-315..316 (renumbered from duplicate DW-307..308)
   epic-72-retrospective: optional
   epic-73: backlog # Hand off a contact to your AI agent (2 stories). Reconciled 2026-10-05 into ../planning-artifacts/epics/program-assistant-front-end.md (hand-off after Cut 2; 73-3 is the AD-26 .mcpb Bundle); retired 73-2 (recipes fold into Epic 81). No implementation commits.
   73-1-hand-off-a-contact-or-company-to-my-ai-agent: backlog
@@ -762,7 +762,7 @@ development_status:
   # Assigned 2026-10-05 by the reconciliation (ceiling was 79). Canonical doc:
   # ../planning-artifacts/epics/program-assistant-front-end.md. Epic 80 precedes any agent
   # write; 81–84 are Cut 2 (82 and 83 run bmad-ux before dev); 85 is Cut 3.
-  epic-80: in-progress # backlog→in-progress 2026-11-13: 80-1 merged to dev (#984). Every Change Shows Up Live (4 stories); GraphChangePort, AD-28; 80-2..80-4 finish before 77-6
+  epic-80: done # CLOSED 2026-11-23 (approved by Olivier): 80-1..80-4 all merged to dev (#984, #1048, #1049, #1051), check:epic-close 80 clean apart from this row and the epic file; retrospective optional. PRIOR NOTE — backlog→in-progress 2026-11-13: 80-1 merged to dev (#984). Every Change Shows Up Live (4 stories); GraphChangePort, AD-28; 80-2..80-4 finish before 77-6
   80-1-graph-change-port-with-after-commit-delivery: done # merged #984 (adf97097f, ancestor of dev, 2026-10-19); merged by owner, no recorded code review. 2026-10-18: GraphChangePort + after-commit scope in TransactionManager + coalescing Electron adapter + ratchet (37) + services-no-electron lint; no call site migrated (80.2/80.3)
   80-2-entity-and-relationship-writes-announce-themselves: done # merged #1048 (87e49ca75, ancestor of dev, 2026-11-16; code-reviewed, coalesced-kg:change renderer fix included): entity/relation facades, bulk contact ops, tagging and bulk import emit kg:change through GraphChangePort after commit; handler-level calls removed and ratchet baseline lowered
   80-3-workflow-and-integration-writes-announce-themselves: done # merged #1049 (f4698a330, ancestor of dev, 2026-11-16; code-reviewed), stacked on #1048: merge/undo-merge, suggestions, chat/intelligence, email-tag, LinkedIn tab, integration and calendar sync writes emit through GraphChangePort; handler sendToRenderer(kg:change) calls removed

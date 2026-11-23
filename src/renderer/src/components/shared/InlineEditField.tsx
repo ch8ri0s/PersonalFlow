@@ -43,7 +43,7 @@ const getInputClassName = (
   inputClassName: string
 ): string => {
   const baseClassName =
-    'w-full text-sm bg-transparent text-[var(--color-gray-900)] dark:text-[var(--color-gray-100)] border-transparent';
+    'w-full text-sm bg-transparent text-[var(--color-gray-900)] border-transparent';
   const focusStyles = error
     ? 'focus:bg-[var(--color-error-50)] border-[var(--color-error-300)]'
     : 'focus:bg-[var(--surface-subtle)]';
@@ -56,7 +56,7 @@ const getDisplayClassName = (
   disabled: boolean
 ): string => {
   const baseClassName =
-    'py-1.5 px-2 rounded-md w-full text-sm text-[var(--color-gray-900)] dark:text-[var(--color-gray-100)] select-none';
+    'py-1.5 px-2 rounded-md w-full text-sm text-[var(--color-gray-900)] select-none';
   const interactiveStyles = disabled
     ? 'cursor-default'
     : 'cursor-text hover:bg-[var(--hover-bg)] transition-colors duration-150';

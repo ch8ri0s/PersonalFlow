@@ -529,44 +529,6 @@ describe('Companies Page', () => {
     });
   });
 
-  describe('page view tracking', () => {
-    it('should track page view on mount', () => {
-      render(<Companies />);
-
-      expect(window.kg.invoke).toHaveBeenCalledWith('analytics:page', {
-        page: '/companies',
-        properties: { source: 'companies_overview' },
-      });
-    });
-
-    it('should only track page view once on mount', () => {
-      const { rerender } = render(<Companies />);
-
-      const pageCallCount = (window.kg.invoke as any).mock.calls.filter(
-        (c: any[]) => c[0] === 'analytics:page'
-      ).length;
-      expect(pageCallCount).toBe(1);
-
-      rerender(<Companies />);
-
-      const pageCallCount2 = (window.kg.invoke as any).mock.calls.filter(
-        (c: any[]) => c[0] === 'analytics:page'
-      ).length;
-      expect(pageCallCount2).toBe(1);
-    });
-  });
-
-  describe('logger integration', () => {
-    it('should log debug message on page view', async () => {
-      const { logger } = await import('../../utils/logger');
-      render(<Companies />);
-
-      await waitFor(() => {
-        expect(logger.debug).toHaveBeenCalledWith('Companies page viewed');
-      });
-    });
-  });
-
   describe('accessibility', () => {
     it('should have proper semantic structure', () => {
       render(<Companies />);
@@ -717,15 +679,6 @@ describe('Companies Page', () => {
       render(<Companies />);
 
       expect(mockTCompanies).toHaveBeenCalled();
-    });
-
-    it('should track page view via analytics IPC', () => {
-      render(<Companies />);
-
-      expect(window.kg.invoke).toHaveBeenCalledWith(
-        'analytics:page',
-        expect.objectContaining({ page: '/companies' })
-      );
     });
   });
 

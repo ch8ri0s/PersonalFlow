@@ -22,11 +22,15 @@ interface ImportResult {
 
 interface ImportCompleteStateProps {
   result: ImportResult;
+  onViewContacts: () => void;
+  onImportAnother: () => void;
   'data-testid'?: string;
 }
 
 export const ImportCompleteState: React.FC<ImportCompleteStateProps> = ({
   result,
+  onViewContacts,
+  onImportAnother,
   'data-testid': dataTestId,
 }) => {
   const hasErrors = result.failed > 0;
@@ -100,15 +104,17 @@ export const ImportCompleteState: React.FC<ImportCompleteStateProps> = ({
       {/* Action buttons */}
       <div className="flex justify-between pt-4">
         <button
+          type="button"
           data-testid="import-execution-complete-view-contacts"
-          onClick={() => (window.location.href = '/contacts')}
+          onClick={onViewContacts}
           className="px-4 py-2 border border rounded-lg text-sm font-medium text-foreground bg-background hover:bg-muted/50"
         >
           View Contacts
         </button>
         <button
+          type="button"
           data-testid="import-execution-complete-import-another"
-          onClick={() => window.location.reload()}
+          onClick={onImportAnother}
           className="px-4 py-2 rounded-lg text-sm font-medium text-action-primary-foreground bg-action-primary hover:bg-action-primary/90"
         >
           Import Another File

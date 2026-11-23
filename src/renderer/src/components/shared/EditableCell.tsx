@@ -37,7 +37,7 @@ function getInputClassName(
   inputClassName: string
 ): string {
   const baseClassName =
-    'h-7 w-full py-0 text-xs bg-transparent text-[var(--color-gray-900)] dark:text-[var(--color-gray-100)] border-transparent';
+    'h-7 w-full py-0 text-xs bg-transparent text-[var(--color-gray-900)] border-transparent';
   const focusStyles = saveError
     ? 'focus:bg-[var(--color-error-50)]'
     : 'focus:bg-[var(--surface-subtle)]';

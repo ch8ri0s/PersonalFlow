@@ -2,8 +2,8 @@
 title: 'Story 72.4: Choose what agents never see'
 type: 'feature'
 created: '2026-11-23'
-status: 'ready-for-dev'
-baseline_commit: 'c7840d58e'
+status: 'in-progress'
+baseline_commit: 'c7840d58eea4e20c066f4a0dee31ee4226b735ad'
 route: 'dispatch'
 review_loop_iteration: 0
 context:
@@ -199,6 +199,16 @@ Field redaction lives only in that filter. Once it ships, the 69.9 consent dialo
 - `SKIP_REBUILD=true npx vitest run tests/unit/mcp tests/unit/electron/main tests/unit/architecture tests/unit/repositories tests/unit/services/kg/privacy tests/unit/renderer/components/settings` -- expected: green
 - `npm run test:mcp && npx vitest run tests/integration/mcp` -- expected: green
 - `npm run typecheck && npm run lint && npm run check:circular && npm run check:repo-coverage && npm run check:components && node scripts/validate-ipc-contracts.cjs` -- expected: clean (known `TS7016` on `database.types.ts` excepted)
+
+**Environment:**
+
+- Work only inside the git worktree `/Users/olivier/Projects/PersonalFlow/.claude/worktrees/agent-ad0a02c162ab7ce7a` (branch `feature/72-4-choose-what-agents-never-see`). Use absolute paths under it; never write under `/Users/olivier/Projects/PersonalFlow/src` or any other path of the main checkout or other worktrees.
+- `node_modules` is a symlink to the main checkout: never run `npm install`, never commit the symlink. Run unit tests with `SKIP_REBUILD=true npx vitest run …`.
+- Write the red test first for each surface, see it fail for the right reason, then implement. Assert real values (keys present and absent, counts unchanged).
+- Read the nested `CLAUDE.md` of each layer before editing it (`src/services/`, `src/repositories/`, `src/electron/`, `src/renderer/`, `tests/`). Files stay under 500 lines (split, never a lint override); options object above 4 parameters; type-only imports of services in production code; all UI strings through i18n (en and fr). `*.snap` files are gitignored: avoid new snapshots, or report them.
+- Do not commit, push, or edit `sprint-status.yaml` or `deferred-work.md` (the orchestrator does). Do not edit a shipped migration.
+- Known environmental noise to leave alone and report: `npm run typecheck` error `src/types/services/database.types.ts(5,49): TS7016 … 'better-sqlite3-multiple-ciphers'`; unit failures in `dependency-cve-floor`, `sqlite-types-resolution`, `sqlite-prebuild-packaging`, `verify-native-modules`, `ChatMessageRepository`, `OfflineQueueRepository`, `OfflineQueueService`. Any other failure is yours. If real-SQLite integration tests cannot load the native module, say so rather than reporting them as passed.
+- Diff coverage on changed lines must reach 80% from unit tests alone (integration tests do not count toward it).
 
 ## Implementation Notes
 

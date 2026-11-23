@@ -2757,7 +2757,8 @@ location: src/renderer/src/components/suggestions/useSuggestionsInbox.ts:154
 source_spec: `spec-dw-202-gmail-scan-consent-cta.md`
 severity: medium
 reason: useSuggestionsInbox.ts useGmailScanTrigger (Refresh button, plus auto-trigger on an empty inbox) polls gmailScanClient.progress() and treats status 'error' as finished. It only refreshes suggestions; a failed gmail:refresh result only does console.warn. A user who withdrew Gmail consent (Story 62.5) presses Refresh and sees nothing. This predates DW-202: the inbox never showed any scan error, and it reads no transform DW-202 changed. A fix needs an error state in the inbox and the consent copy plus GmailScanConsentCta there.
-status: open
+status: done 2026-11-23
+resolution: The Suggestions inbox scan trigger keeps a consent refusal code, taken from the progress `error_code`. The new `ScanConsentBanner` (a `role=alert`) shows the translated copy plus Manage consent. Other scan failures stay silent, and the banner clears only when a refresh is accepted. Branch `fix/dw-gmail-consent-messages`.
 triaged: 2026-11-19 still open — useSuggestionsInbox.ts:139-175 useGmailScanTrigger still only console.warns a failed gmail:refresh (:161) and treats 'error' as done; no error state or GmailScanConsentCta in the inbox.
 
 ### DW-280: The Activity Center shows raw backend English ("Consent for Gmail is missing or has been withdrawn") for a consent-stopped Gmail scan.
@@ -2777,7 +2778,8 @@ location: src/renderer/src/pages/onboarding/GmailOnboardingPanels.tsx:41
 source_spec: `spec-dw-202-gmail-scan-consent-cta.md`
 severity: medium
 reason: GmailOnboardingErrorPanel (used for every onboarding error) renders the message in a plain <p>, with no role="alert" or aria-live. GmailScanSummary's error box is the same. The new Manage consent disclosure follows the WAI-ARIA disclosure pattern, but the error text that introduces it is never announced. This predates DW-202.
-status: open
+status: done 2026-11-23
+resolution: `role=alert` added on the GmailScanSummary error box and on the onboarding error panel's title and message. Branch `fix/dw-gmail-consent-messages`.
 triaged: 2026-11-19 still open — GmailOnboardingPanels.tsx:44 renders the error in a plain <p> with no role=alert/aria-live; GmailScanSummary.tsx:38-40 error box likewise has no live region.
 
 ### DW-282: Editing a contact never refreshes its dedup blocking keys, so a contact whose email or phone changes keeps its old `email_norm`/`phone_e164` keys.
@@ -2844,7 +2846,8 @@ location: src/renderer/src/components/settings/panels/MCPSettingsSection.parts.t
 source_spec: `spec-69-9-manage-ai-agent-access-from-one-settings-panel.md`
 severity: low
 reason: No default response filter exists: `find-contacts` returns `emails` for every contact (`baseContact` in `src/mcp/utils.ts`) and `get-contact` returns phone numbers and notes. Story 69.9 therefore ships truthful copy (the consent dialog lists what assistants receive today; the demystifier sample equals real `mapEntityToContact` output). When Story 72.4's per-host redaction lands, restore a never-receives list in the consent dialog (en/fr), rebuild `agentAccessDemystifierFixture.ts` from the filtered output, and update the drift test in `tests/unit/renderer/components/settings/panels/MCPSettingsSection.test.tsx`.
-status: open
+status: closed
+resolved: 2026-11-23, Story 72.4 (spec-72-4-choose-what-agents-never-see.md): the consent dialog lists what assistants never receive by default (en/fr), `agentAccessDemystifierFixture.ts` equals `applyResponseFilter` output under the default grant, and the drift test runs the real filter.
 triaged: 2026-11-19 still open — No MCP response filter yet: src/mcp/utils.ts:57-66 baseContact still returns emails; 72-4 is backlog, so never-receives copy stays withheld. (owner: 72-4-choose-what-agents-never-see)
 
 ### DW-289: Add a server-side task tool (e.g. `prepare-meeting` evidence bundle) only if an Epic 81 golden prompt shows a skill over primitive tools falls short
@@ -3346,6 +3349,7 @@ origin: review of branch `fix/dw-282-dedup-sees-edited-and-synced-contacts` (spe
 location: src/services/kg/workflows/DuplicateScanService.ts
 severity: low
 reason: DW-282 moved the background check to `checkContacts`; the legacy scan and its table are now dead code (the spec forbade deleting them in that change). Remove them with a migration for the table.
+
 ### DW-307: Consent changes made by another process never refresh the Settings consent snapshot
 
 origin: review of branch `fix/dw-consent-ui-states` (spec-dw-225-251-252-258-consent-state-fidelity.md), 2026-11-22
@@ -3360,7 +3364,8 @@ origin: review of branch `fix/dw-consent-ui-states` (spec-dw-225-251-252-258-con
 location: src/renderer/src/utils/consentRefusalMessage.ts:20-21
 severity: medium
 reason: consentRefusalMessage maps every CONSENT_REQUIRED to integrations.consentRequiredMessage ("Access stopped because consent was withdrawn"), used by useAppleSync.errors.ts, useAppleSync.writeBack.ts, GmailScanSummary.tsx, useGmailOAuthCompleted.ts and GmailOnboarding.tsx. DW-258 fixed only the card, which has the consent record; these sites need record context (or the consent snapshot) to pick consentNotGrantedMessage.
-status: open
+status: done 2026-11-23
+resolution: `consentRefusalMessage` maps CONSENT_REQUIRED to the neutral `settings.integrations.consentInactiveMessage` ("not active"), which is true whether consent was withdrawn or never given. The Settings card keeps its record-aware copy. Branch `fix/dw-gmail-consent-messages`.
 
 ### DW-309: Unverified — a Gmail Connect in the second after a served callback may replace an attempt whose token exchange is still running
 
@@ -3376,7 +3381,8 @@ origin: review of branch `fix/dw-gmail-oauth-lifecycle` (spec-dw-277-278-gmail-o
 location: src/plugins/gmail/services/oauth/gmailOAuthGrantSafety.ts (replaceLiveAttempt)
 severity: low
 reason: replaceLiveAttempt drops the old attempt silently, so the renderer pending-consent marker and any waiter keyed on that oauth_state never resolve. Predates DW-278. Emit gmail:oauth:failed (a replaced code) for the dropped state, or clear the marker when a newer attempt starts.
-status: open
+status: done 2026-11-23
+resolution: `replaceLiveAttempt` returns the dropped state. `GmailOAuthEvents.emitReplaced` emits gmail:oauth:failed with GMAIL_OAUTH_REPLACED. The renderer only discards the pending-consent marker: no toast, and nothing published, so the newer attempt's loading state is untouched. This is reachable only when the old loopback server is already gone, since a pending attempt makes a new Connect fail with LOOPBACK_BUSY. Branch `fix/dw-gmail-consent-messages`.
 
 ### DW-311: The Gmail onboarding wizard shows the generic error for a timed-out sign-in
 
@@ -3384,6 +3390,15 @@ origin: review of branch `fix/dw-gmail-oauth-lifecycle` (spec-dw-277-278-gmail-o
 location: src/renderer/src/pages/onboarding/GmailOnboarding.tsx:103-116
 severity: low
 reason: Failures map through consentRefusalMessage ?? onboarding.gmail.error.message, so GMAIL_OAUTH_TIMEOUT_CODE shows the generic copy while the toast shows companies.gmailSignInTimedOut. Map the timeout code there too.
+status: done 2026-11-23
+resolution: GmailOnboarding maps GMAIL_OAUTH_TIMEOUT_CODE to `companies.gmailSignInTimedOut`. Branch `fix/dw-gmail-consent-messages`.
+
+### DW-312: The Suggestions inbox consent banner stays after consent is granted through its own Manage consent row
+
+origin: review of branch `fix/dw-gmail-consent-messages` (spec-dw-279-281-308-310-311-gmail-consent-failure-messages.md), 2026-11-23
+location: src/renderer/src/components/suggestions/ScanConsentBanner.tsx, src/renderer/src/components/integrations/GmailScan/GmailScanConsentCta.tsx
+severity: low
+reason: `scanConsentCode` clears only when a later refresh is accepted, so after granting consent in the banner's disclosure the banner still says access is stopped until the user presses Refresh. GmailScanSummary's error box behaves the same. The fix needs a consent-granted callback through GmailScanConsentCta (clear the code or rescan).
 status: open
 
 ### DW-307: `update-contact` and `add-note` accept any visible entity id, not only a Contact
@@ -3402,4 +3417,22 @@ location: src/types/kg/agentReadScope.ts (`agentScopedEntitySql`, `agentScopedRe
 source_spec: `_bmad-output/implementation-artifacts/spec-72-5-sensitive-and-system-entities-are-invisible-to-agents.md`
 severity: medium (unverified)
 reason: Every scoped relation row runs about six correlated subqueries (both endpoints, each with the Sensitive and attachment `NOT EXISTS`), the scoped CRM-summary and gap-rollup reads apply them across whole tables, and once any Company is Sensitive every agent call scans every current contact's `company` / `company_name` and folds it in JS. Nothing measured it; the repository already records a 740 ms regression in this rollup at 10k contacts. Settle with the Story 70.2 ledger benchmark (10k contacts, read ≤ 2 s) run with a Sensitive contact, a Sensitive Company and the scope on, plus `EXPLAIN QUERY PLAN` on the scoped relation read; medium if a read tool exceeds the budget.
+status: open
+
+### DW-313: A visible contact whose employer is private can name that company through its email domain
+
+origin: Story 72.4 decision D6 (user decision 2026-11-23, option A), carrying Story 72.5 residual R6
+location: src/mcp/catalog/responseFilter/, src/services/kg/agentSurface/AgentReadService.ts
+source_spec: `_bmad-output/implementation-artifacts/spec-72-4-choose-what-agents-never-see.md`
+severity: low
+reason: Story 72.5 blanks the company of a visible contact whose employer is Sensitive (D2/D7/D8), but its email addresses still carry the company's domain (`alex@acme.example`). Under the default grant `email` is redacted, so nothing crosses; a host whose redaction the user widened to leave `email` out receives the address and its domain. Accepted residual (R1 of 72.4): un-redacting email is the user's explicit choice. Exit, if wanted: a scope rule in `AgentReadService` that drops such a contact's addresses whose domain key equals a hidden Company's key, whatever the grant.
+status: open
+
+### DW-314: Agent tool error texts can carry service error messages, which the response filter never redacts
+
+origin: Story 72.4 review pass 1 (Blind Hunter), 2026-11-23
+location: src/mcp/plugins/*/tools/ (e.g. `errorResponse(`Error: ${error.message}`)` in get-contact, record-interaction, remove-relation, crm-summary; `Error proposing contact: ${result.error}` in propose-contact)
+source_spec: `_bmad-output/implementation-artifacts/spec-72-4-choose-what-agents-never-see.md`
+severity: medium
+reason: Story 72.4's filter (approved spec) never redacts `isError` results; it only adds the marker. Several handlers interpolate a service error message into the text, and a validation or SQL error can quote an input or stored value (an address, a phone number). Pre-existing (not caused by 72.4). Fix: make every tool error a fixed text (the ledger already maps throws to `HANDLER_FAILED_MESSAGE`), with the cause logged by error name only, and add an architecture test that no handler interpolates `error.message` / `result.error` into a result.
 status: open

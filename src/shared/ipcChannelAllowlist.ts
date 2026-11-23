@@ -104,6 +104,16 @@ export const GMAIL_OAUTH_TIMEOUT_ERROR =
   'Gmail sign-in timed out. Try connecting again.';
 
 /**
+ * DW-310 — `code` of a {@link GMAIL_OAUTH_FAILED_EVENT} for an attempt that a
+ * newer Gmail Connect replaced. Quiet: the renderer drops the attempt's
+ * pending-consent marker and re-reads status, with no toast or error panel.
+ */
+export const GMAIL_OAUTH_REPLACED_CODE = 'GMAIL_OAUTH_REPLACED';
+/** Main-process English `error` sent with {@link GMAIL_OAUTH_REPLACED_CODE}. */
+export const GMAIL_OAUTH_REPLACED_ERROR =
+  'Gmail sign-in was replaced by a newer attempt.';
+
+/**
  * Push events the renderer may subscribe to via ipcRenderer.on().
  * Live list is what preload used to keep only in VALID_EVENT_CHANNELS.
  */

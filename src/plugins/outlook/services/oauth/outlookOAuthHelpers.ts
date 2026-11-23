@@ -53,15 +53,41 @@ const GRAPH_ME_URL =
 const USER_INFO_TIMEOUT_MS = 15_000;
 
 /**
- * Error surfaced when `MICROSOFT_CLIENT_ID` is missing. Vite `define` injects
- * an empty string at build time when the variable is unset, so the check has
- * to treat '' as missing.
+ * Error surfaced when no Microsoft application (client) id is known: none
+ * entered when approving the sync, and no build-time `MICROSOFT_CLIENT_ID`
+ * fallback (Vite `define` injects '' when unset, so '' counts as missing).
  */
 export const OUTLOOK_NOT_CONFIGURED_ERROR =
-  'Outlook OAuth is not configured: MICROSOFT_CLIENT_ID is empty. ' +
-  'Create .env.local at the repo root with MICROSOFT_CLIENT_ID (and ' +
-  'optionally MICROSOFT_TENANT), then fully restart `npm run dev` ' +
-  '(Vite injects these at build time).';
+  'Outlook is not set up yet: enter your Microsoft application (client) ID ' +
+  'when connecting Outlook.';
+
+/** A Microsoft application (client) id is a GUID. */
+const CLIENT_ID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export const OUTLOOK_INVALID_CLIENT_ID_ERROR =
+  'The Microsoft application (client) ID must be a GUID, for example ' +
+  '00000000-0000-0000-0000-000000000000.';
+
+export const OUTLOOK_INVALID_TENANT_ERROR =
+  'The tenant must be a tenant ID, a domain name, or one of common, ' +
+  'organizations, consumers.';
+
+export const OUTLOOK_REGISTRATION_WHILE_CONNECTED_ERROR =
+  'Disconnect Outlook before changing the Microsoft application ID.';
+
+/** The trimmed, lower-cased client id, or null when it is not a GUID. */
+export function normalizeOutlookClientId(
+  raw: string | null | undefined
+): string | null {
+  const trimmed = raw?.trim() ?? '';
+  return CLIENT_ID_PATTERN.test(trimmed) ? trimmed.toLowerCase() : null;
+}
+
+/** True when `raw` is safe to interpolate as the tenant URL segment. */
+export function isValidOutlookTenant(raw: string): boolean {
+  return TENANT_PATTERN.test(raw);
+}
 
 /**
  * Normalize the configured tenant. The value is interpolated into the

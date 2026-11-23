@@ -65,8 +65,17 @@ vi.mock('../../../../src/renderer/src/ipc/clients', () => ({
   },
 }));
 
-// Ordered log of the two writes whose sequence AC5 pins down.
+// Ordered log of the writes whose sequence AC5 pins down.
 const callOrder: string[] = [];
+
+// Connect-time setup (Outlook's Microsoft application id). Null by default:
+// nothing to collect, so the gate behaves exactly as it did before.
+const readConnectSetup = vi.fn();
+const saveConnectSetup = vi.fn();
+vi.mock('../../../../src/renderer/src/hooks/privacy/connectSetup', () => ({
+  readConnectSetup: (serviceId: string) => readConnectSetup(serviceId),
+  saveConnectSetup: (...args: unknown[]) => saveConnectSetup(...args),
+}));
 const grantConsent = vi.fn(async (integrationType: string) => {
   callOrder.push(`grant:${integrationType}`);
 });
@@ -94,14 +103,30 @@ vi.mock(
       integrationType,
       isGranting,
       error,
+      setup,
       onAllow,
       onCancel,
     }: any) => (
-      <div data-testid="consent-dialog" data-integration-type={integrationType}>
+      <div
+        data-testid="consent-dialog"
+        data-integration-type={integrationType}
+        data-setup={setup?.kind ?? ''}
+      >
         <span data-testid="dialog-granting">{String(isGranting)}</span>
         {error && <span data-testid="dialog-error">{error}</span>}
-        <button data-testid="dialog-allow" onClick={onAllow}>
+        <button data-testid="dialog-allow" onClick={() => onAllow()}>
           allow
+        </button>
+        <button
+          data-testid="dialog-allow-with-setup"
+          onClick={() =>
+            onAllow({
+              clientId: '11111111-2222-3333-4444-555555555555',
+              tenant: 'organizations',
+            })
+          }
+        >
+          allow with setup
         </button>
         <button data-testid="dialog-cancel" onClick={onCancel}>
           cancel
@@ -150,6 +175,11 @@ beforeEach(() => {
   resetPendingConsentGrants();
   hasConsent.mockResolvedValue(consentReply(true));
   declineConsent.mockResolvedValue({ success: true });
+  readConnectSetup.mockResolvedValue(null);
+  saveConnectSetup.mockImplementation(async () => {
+    callOrder.push('setup');
+    return null;
+  });
 });
 
 describe('useConsentGatedConnect', () => {
@@ -872,6 +902,138 @@ describe('useConsentGatedConnect', () => {
 
       expect(consumePendingOAuthConsentGrant('gmail', 'oauth-state-1')).toBe(
         true
+      );
+    });
+  });
+
+  describe('connect-time setup (the Outlook application ID)', () => {
+    const SETUP_VALUES = {
+      clientId: '11111111-2222-3333-4444-555555555555',
+      tenant: 'organizations',
+    };
+
+    async function openOutlookDialog(): Promise<void> {
+      render(<Harness serviceId="outlook" />);
+      fireEvent.click(screen.getByTestId('connect-button'));
+      await waitFor(() =>
+        expect(screen.getByTestId('consent-dialog')).toBeInTheDocument()
+      );
+    }
+
+    beforeEach(() => {
+      readConnectSetup.mockResolvedValue({
+        kind: 'outlookAppRegistration',
+        initialValues: { clientId: '', tenant: '' },
+      });
+    });
+
+    it('opens the dialog for setup even when consent is already granted', async () => {
+      await openOutlookDialog();
+
+      expect(readConnectSetup).toHaveBeenCalledWith('outlook');
+      expect(screen.getByTestId('consent-dialog')).toHaveAttribute(
+        'data-setup',
+        'outlookAppRegistration'
+      );
+      expect(connect).not.toHaveBeenCalled();
+    });
+
+    it('passes no setup to the dialog when the service needs none', async () => {
+      readConnectSetup.mockResolvedValue(null);
+      hasConsent.mockResolvedValue(consentReply(false));
+      await openOutlookDialog();
+
+      expect(screen.getByTestId('consent-dialog')).toHaveAttribute(
+        'data-setup',
+        ''
+      );
+    });
+
+    it('saves the setup, then grants, then connects', async () => {
+      hasConsent.mockResolvedValue(consentReply(false));
+      await openOutlookDialog();
+
+      fireEvent.click(screen.getByTestId('dialog-allow-with-setup'));
+      await waitFor(() => expect(connect).toHaveBeenCalledWith('outlook'));
+
+      expect(saveConnectSetup).toHaveBeenCalledWith(
+        'outlookAppRegistration',
+        SETUP_VALUES,
+        'consentDialog.outlookSetup.saveFailed'
+      );
+      expect(callOrder).toEqual(['setup', 'grant:outlook', 'connect:outlook']);
+      expect(screen.queryByTestId('consent-dialog')).toBeNull();
+    });
+
+    it('with consent already granted: saves and connects, writes no grant and confirms none', async () => {
+      await openOutlookDialog();
+
+      fireEvent.click(screen.getByTestId('dialog-allow-with-setup'));
+      await waitFor(() => expect(connect).toHaveBeenCalledWith('outlook'));
+
+      expect(callOrder).toEqual(['setup', 'connect:outlook']);
+      expect(grantConsent).not.toHaveBeenCalled();
+      expect(consentRecordedToasts()).toHaveLength(0);
+      expect(consumePendingOAuthConsentGrant('outlook', 'oauth-state-1')).toBe(
+        false
+      );
+    });
+
+    it('a refused setup shows its message, writes no grant, connects nothing, and can be retried', async () => {
+      hasConsent.mockResolvedValue(consentReply(false));
+      saveConnectSetup.mockResolvedValueOnce('The ID must be a GUID');
+      await openOutlookDialog();
+
+      fireEvent.click(screen.getByTestId('dialog-allow-with-setup'));
+      await waitFor(() =>
+        expect(screen.getByTestId('dialog-error')).toHaveTextContent(
+          'The ID must be a GUID'
+        )
+      );
+      expect(screen.getByTestId('dialog-granting')).toHaveTextContent('false');
+      expect(grantConsent).not.toHaveBeenCalled();
+      expect(connect).not.toHaveBeenCalled();
+
+      fireEvent.click(screen.getByTestId('dialog-allow-with-setup'));
+      await waitFor(() => expect(connect).toHaveBeenCalledWith('outlook'));
+      expect(callOrder).toEqual(['setup', 'grant:outlook', 'connect:outlook']);
+    });
+
+    it('an Allow that carries no setup values saves nothing and connects nothing', async () => {
+      await openOutlookDialog();
+
+      fireEvent.click(screen.getByTestId('dialog-allow'));
+      await waitFor(() =>
+        expect(screen.getByTestId('dialog-error')).toHaveTextContent(
+          'consentDialog.outlookSetup.saveFailed'
+        )
+      );
+      expect(saveConnectSetup).not.toHaveBeenCalled();
+      expect(connect).not.toHaveBeenCalled();
+    });
+
+    it('cancelling a setup-only dialog records no consent decline', async () => {
+      await openOutlookDialog();
+
+      fireEvent.click(screen.getByTestId('dialog-cancel'));
+
+      await waitFor(() =>
+        expect(screen.queryByTestId('consent-dialog')).toBeNull()
+      );
+      expect(declineConsent).not.toHaveBeenCalled();
+      expect(connect).not.toHaveBeenCalled();
+    });
+
+    it('cancelling still records a decline when consent was not granted', async () => {
+      hasConsent.mockResolvedValue(consentReply(false));
+      await openOutlookDialog();
+
+      fireEvent.click(screen.getByTestId('dialog-cancel'));
+
+      await waitFor(() =>
+        expect(declineConsent).toHaveBeenCalledWith({
+          integrationType: 'outlook',
+        })
       );
     });
   });

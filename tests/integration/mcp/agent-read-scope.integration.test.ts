@@ -37,6 +37,7 @@ import { PRIVACY_UNCONFIRMED_MESSAGE } from '../../../src/mcp/catalog/registerCa
 import { buildAgentSurfaceServices } from '../../../src/core/composition/agentSurface/buildAgentSurfaceServices';
 import { createAgentDispatcher } from '../../../src/electron/main/agentDispatcher/agentDispatcher';
 import { HANDLER_FAILED_MESSAGE } from '../../../src/shared/agentSurface/agentSurfaceTypes';
+import { applyResponseFilter } from '../../../src/mcp/catalog/responseFilter';
 import type { ServiceContainer, ToolGate } from '../../../src/mcp/types';
 import type { ElectronServices } from '../../../src/core/composition/types';
 import type { AgentLedgerCallHandler } from '../../../src/electron/main/agentLedger';
@@ -52,7 +53,27 @@ const ENV_KEYS = [
   'PERSONALFLOW_NOTES_DIR',
 ] as const;
 
-const ALLOW_ALL: ToolGate = { check: async () => null };
+/**
+ * Story 72.4: both paths admit with a grant that redacts nothing, so these
+ * scope tests see each tool's full payload (plus the envelope); the
+ * response filter has its own integration test.
+ */
+const OPEN_GRANT = {
+  host_id: 'legacy-unnamed',
+  redacted_fields: [] as string[],
+  summaries_only: false,
+};
+const ALLOW_ALL: ToolGate = {
+  check: async () => null,
+  admit: async () => ({ refusal: null, grant: OPEN_GRANT }),
+};
+const OPEN_FILTER = {
+  apply: async (_ctx: unknown, entry: { name: string }, result: never) =>
+    applyResponseFilter(entry, result, {
+      redacted_fields: [],
+      summaries_only: false,
+    }),
+};
 
 type ToolResult = { isError?: boolean; content: Array<{ text: string }> };
 
@@ -76,6 +97,22 @@ interface Seeded {
   auditLog: string;
   setting: string;
   adaCarl: string;
+}
+
+/**
+ * Story 72.4: a success payload without the response filter's envelope
+ * (checked present), so the scope assertions pin the tool's own keys.
+ */
+function payloadOf(result: ToolResult): Record<string, any> {
+  const {
+    via,
+    entity_refs: _refs,
+    omitted_fields: _omitted,
+    summaries_only: _summaries,
+    ...payload
+  } = JSON.parse(result.content[0].text);
+  expect(via).toBe('PersonalFLOW');
+  return payload;
 }
 
 const notFound = (id: string) =>
@@ -251,7 +288,7 @@ describe('agent read scope (Story 72.5) — both paths, real SQLite', () => {
   const bothJson = async (name: string, args: Record<string, unknown>) => {
     const result = await both(name, args);
     expect(result.isError, result.content[0]?.text).toBeFalsy();
-    return JSON.parse(result.content[0].text);
+    return payloadOf(result);
   };
 
   const hiddenIds = () => [
@@ -304,6 +341,7 @@ describe('agent read scope (Story 72.5) — both paths, real SQLite', () => {
     ledger = createAgentDispatcher({
       services: { ...pack, auditLogService: audit.sink },
       gate: ALLOW_ALL as never,
+      filter: OPEN_FILTER as never,
       auditor: testAuditor(audit.sink),
     });
   }, 120_000);
@@ -352,10 +390,12 @@ describe('agent read scope (Story 72.5) — both paths, real SQLite', () => {
       expect(hidden).toEqual({
         content: [{ type: 'text', text: notFound(ids.carl) }],
         isError: true,
+        _meta: { via: 'PersonalFLOW' },
       });
       expect(unknown).toEqual({
         content: [{ type: 'text', text: notFound(random) }],
         isError: true,
+        _meta: { via: 'PersonalFLOW' },
       });
     }
     const path2 = await both('find-path', {
@@ -548,7 +588,7 @@ describe('agent read scope (Story 72.5) — both paths, real SQLite', () => {
         duplicate_handling: 'create_anyway',
       });
       expect(result.isError).toBeFalsy();
-      const body = JSON.parse(result.content[0].text);
+      const body = payloadOf(result);
       expect({ ...body, contact: { ...body.contact, id: 'X' } }).toEqual({
         contact: {
           id: 'X',
@@ -579,6 +619,7 @@ describe('agent read scope (Story 72.5) — both paths, real SQLite', () => {
       expect(removal).toEqual({
         content: [{ type: 'text', text: notFound(ids.adaCarl) }],
         isError: true,
+        _meta: { via: 'PersonalFLOW' },
       });
       for (const [name, args, missing] of [
         ['update-contact', { id: ids.carl, job_title: 'x' }, ids.carl],
@@ -603,6 +644,7 @@ describe('agent read scope (Story 72.5) — both paths, real SQLite', () => {
         expect(result).toEqual({
           content: [{ type: 'text', text: notFound(missing) }],
           isError: true,
+          _meta: { via: 'PersonalFLOW' },
         });
       }
       expect({ relations: relations(), entities: entities() }).toEqual(before);
@@ -620,6 +662,7 @@ describe('agent read scope (Story 72.5) — both paths, real SQLite', () => {
       expect(dup).toEqual({
         content: [{ type: 'text', text: HANDLER_FAILED_MESSAGE }],
         isError: true,
+        _meta: { via: 'PersonalFLOW' },
       });
 
       const company = await headless('add-contact', {
@@ -643,6 +686,7 @@ describe('agent read scope (Story 72.5) — both paths, real SQLite', () => {
           },
         ],
         isError: true,
+        _meta: { via: 'PersonalFLOW' },
       });
       expect(
         count(
@@ -654,7 +698,7 @@ describe('agent read scope (Story 72.5) — both paths, real SQLite', () => {
       const proposal = await headless('propose-contact', {
         email: 'carl.private@secret.example',
       });
-      expect(JSON.parse(proposal.content[0].text)).toEqual({
+      expect(payloadOf(proposal)).toEqual({
         status: 'already_pending_or_dismissed',
         email: 'carl.private@secret.example',
         message:
@@ -686,6 +730,7 @@ describe('agent read scope (Story 72.5) — both paths, real SQLite', () => {
           },
         ],
         isError: true,
+        _meta: { via: 'PersonalFLOW' },
       });
       expect(currentAcme()).toBe(1);
       expect(
@@ -721,6 +766,7 @@ describe('agent read scope (Story 72.5) — both paths, real SQLite', () => {
       expect(result).toEqual({
         content: [{ type: 'text', text: PRIVACY_UNCONFIRMED_MESSAGE }],
         isError: true,
+        _meta: { via: 'PersonalFLOW' },
       });
     }
     const ledgerResult = await viaLedger('find-contacts', { query: 'Ada' });

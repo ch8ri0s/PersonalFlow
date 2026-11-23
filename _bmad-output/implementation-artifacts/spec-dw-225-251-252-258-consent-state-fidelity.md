@@ -15,6 +15,7 @@ context:
 ## Intent
 
 **Problem:** Settings → Integrations and the consent rows misreport consent:
+
 - **DW-225.** A failed load of the whole consent list shows every integration as "Not granted", with Review-and-allow and no Revoke.
 - **DW-251.** The consent snapshot starts out equal to a clean read and has no mount read, so a revoked integration looks unblocked until `loadAllStatuses` runs.
 - **DW-252.** The snapshot is only refreshed by `loadAllStatuses`. A card refresh, an OAuth completion or a grant from the connect flow re-stamps the card from a stale snapshot.
@@ -25,29 +26,31 @@ context:
 ## Boundaries & Constraints
 
 **Always:**
+
 - Revoke stays reachable whenever consent cannot be verified.
 - Every new user-facing string goes through `useTranslation()` with keys in both `en.json` and `fr.json`.
 - The consent decision itself (`classifyConsentAccess`, `deriveConsentBlockReason`) is unchanged; only what the renderer displays and when it re-reads changes.
 - A grant or revoke failure is not a load failure: it must not flip rows to "could not verify".
 
 **Never:**
+
 - No change to `GRAPH_CHANGE_SILENT_ENTITY_TYPES` and no new IPC broadcast channel. Consent writes made by another process (headless MCP) are out of scope; the next `loadAllStatuses` or card refresh picks them up.
 - No change to main-process consent services, handlers or gates.
 - No new consent reason code in `consentInterlock.ts`; the withdrawn/never-granted split is renderer-only.
 
 ## I/O & Edge-Case Matrix
 
-| Scenario | Input / State | Expected Output / Behavior | Error Handling |
-|----------|--------------|---------------------------|----------------|
-| List load fails | `useConsent` load errors, no rows | Every row shows "Could not verify" with Revoke and Review-and-allow | N/A |
-| Write fails | Grant/revoke rejects after a good load | Rows keep their real state; existing error message shown | existing |
-| Before first read | Snapshot not loaded yet | Card shows no consent block banner and stamps nothing from the empty snapshot; the hook reads on mount | N/A |
-| Withdrawn | Record has `revokedAt` | Card says consent was withdrawn (current copy) | N/A |
-| Never granted | Sealed, no record or record without `revokedAt` | Card says consent has not been given yet, with Manage consent | N/A |
-| Unreadable | Snapshot `readFailed` | Unchanged "could not be read" copy | N/A |
-| Card refresh | `reloadStatusFor` on gmail, macContacts or outlook | Snapshot refreshed, then the card re-stamped | snapshot read failure → unavailable |
-| OAuth done | Gmail or Outlook OAuth completion | Snapshot refreshed with the status reload | same |
-| Connect grant | `useConsentGatedConnect` grants then connects | Snapshot refreshed after the grant | same |
+| Scenario          | Input / State                                      | Expected Output / Behavior                                                                             | Error Handling                      |
+| ----------------- | -------------------------------------------------- | ------------------------------------------------------------------------------------------------------ | ----------------------------------- |
+| List load fails   | `useConsent` load errors, no rows                  | Every row shows "Could not verify" with Revoke and Review-and-allow                                    | N/A                                 |
+| Write fails       | Grant/revoke rejects after a good load             | Rows keep their real state; existing error message shown                                               | existing                            |
+| Before first read | Snapshot not loaded yet                            | Card shows no consent block banner and stamps nothing from the empty snapshot; the hook reads on mount | N/A                                 |
+| Withdrawn         | Record has `revokedAt`                             | Card says consent was withdrawn (current copy)                                                         | N/A                                 |
+| Never granted     | Sealed, no record or record without `revokedAt`    | Card says consent has not been given yet, with Manage consent                                          | N/A                                 |
+| Unreadable        | Snapshot `readFailed`                              | Unchanged "could not be read" copy                                                                     | N/A                                 |
+| Card refresh      | `reloadStatusFor` on gmail, macContacts or outlook | Snapshot refreshed, then the card re-stamped                                                           | snapshot read failure → unavailable |
+| OAuth done        | Gmail or Outlook OAuth completion                  | Snapshot refreshed with the status reload                                                              | same                                |
+| Connect grant     | `useConsentGatedConnect` grants then connects      | Snapshot refreshed after the grant                                                                     | same                                |
 
 </frozen-after-approval>
 
@@ -67,6 +70,7 @@ context:
 ## Tasks & Acceptance
 
 **Execution:**
+
 - [x] `useConsent.ts` -- add `loadError` -- separates load from write failures (DW-225).
 - [x] `IntegrationConsentRow.tsx` -- list load failure → `'unavailable'` -- Revoke reachable (DW-225).
 - [x] `useConsentStatusSnapshot.ts` -- `loaded` flag + mount read -- DW-251.
@@ -76,6 +80,7 @@ context:
 - [x] Unit tests covering every matrix row.
 
 **Acceptance Criteria:**
+
 - Given a revoked Gmail consent, when Settings opens, then the Gmail card shows the withdrawn block as soon as the first snapshot read commits, without waiting for any other status loader.
 - Given the change, `npm run typecheck`, `npm run lint` and the listed tests pass.
 
@@ -91,25 +96,26 @@ context:
 
 Layers: blind-hunter (10), edge-case-hunter (4), verification-gap (2 gaps + 1 other). Duplicates merged per root cause.
 
-| # | Finding (layers) | Verdict | Route | Evidence |
-|---|---|---|---|---|
-| 1 | Apple Contacts disclosure grant in the Settings detail dialog skips the snapshot refresh (BH, ECH x2, VG) | medium | patch | `AppleContactsSyncPanel.tsx:59` calls `useConsentGatedConnect()` without `onConsentGranted`; it renders in `IntegrationDetailDialog` on the same page, so the macContacts card keeps a stale block. Callback threaded through the dialog. |
-| 2 | Snapshot refresh and status load run in parallel while a comment and a test title claim snapshot-first (BH) | low | patch | `reloadStatusFor` used `Promise.all`; the OAuth reloads used two `void` calls. The memoised stamp re-renders when the snapshot lands, so only a brief stale frame, but the claim was false. Now sequenced. |
-| 3 | Gmail OAUTH_REAUTH_REQUIRED refresh path reloads status without the snapshot (ECH) | medium | patch | `handleGmailReauth` path in `useIntegrationStatus.ts` calls `loadGmailStatus` only. Now refreshes the snapshot first. |
-| 4 | `loaders[serviceId]` object-literal lookup by free string and a bare `false` in `Promise.all` (BH) | low | patch | Prototype keys resolve to `Object.prototype` functions (object-injection pattern). Replaced with a switch and a plain `if`. |
-| 5 | IntegrationsPanel → gate `onConsentGranted` hand-off untested (BH, VG) | medium | patch | VG mutation: replacing it with `undefined` kept 2,564 tests green. Panel test added. |
-| 6 | Never-granted row with a present record lacking `revokedAt` untested (BH) | low | patch | Hook test covered only the absent record. Case added. |
-| 7 | List-load failure shows "could not verify" plus the raw load error (BH) | low | patch | `useConsent` sets both `error` and `loadError`; `displayError = error ?? hookError` showed both. Hook error hidden when `loadError` is set. |
-| 8 | `loadError` not cleared when a re-read starts (ECH) | false | reject | Intended: the row stays "could not verify" (Revoke reachable) until the re-read finishes instead of flashing "Not granted"; cleared on the next good read (tested). |
-| 9 | Snapshot read twice on Settings mount (BH) | low | reject | Mount read + `loadAllStatuses`; the latest-request guard keeps one result. One extra local IPC; removing either would reopen DW-251 or the `onConsentChange` refresh. |
-| 10 | Ledger not updated; DW-252's `kg:change` broadcast part would be lost (BH) | medium | defer | Ledger closes happen at commit (step 5); the cross-process broadcast part is out of scope by the Never boundary and gets its own DW entry. |
-| 11 | `types.ts` union reflowed (BH) | false | reject | Prettier output on a touched file. |
-| 12 | Spec Implementation Notes empty and Code Map line numbers shifted (BH) | low | reject | Notes filled at commit; Code Map is planning-time reference, not a contract. |
-| 13 | `consentRefusalMessage.ts` still says "withdrawn" for every CONSENT_REQUIRED on Apple sync, Gmail scan, OAuth and onboarding surfaces (VG other) | medium | defer | DW-258's wording problem outside the card; those sites lack the consent record, so the split needs record context there. DW entry. |
+| #   | Finding (layers)                                                                                                                                 | Verdict | Route  | Evidence                                                                                                                                                                                                                                  |
+| --- | ------------------------------------------------------------------------------------------------------------------------------------------------ | ------- | ------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | Apple Contacts disclosure grant in the Settings detail dialog skips the snapshot refresh (BH, ECH x2, VG)                                        | medium  | patch  | `AppleContactsSyncPanel.tsx:59` calls `useConsentGatedConnect()` without `onConsentGranted`; it renders in `IntegrationDetailDialog` on the same page, so the macContacts card keeps a stale block. Callback threaded through the dialog. |
+| 2   | Snapshot refresh and status load run in parallel while a comment and a test title claim snapshot-first (BH)                                      | low     | patch  | `reloadStatusFor` used `Promise.all`; the OAuth reloads used two `void` calls. The memoised stamp re-renders when the snapshot lands, so only a brief stale frame, but the claim was false. Now sequenced.                                |
+| 3   | Gmail OAUTH_REAUTH_REQUIRED refresh path reloads status without the snapshot (ECH)                                                               | medium  | patch  | `handleGmailReauth` path in `useIntegrationStatus.ts` calls `loadGmailStatus` only. Now refreshes the snapshot first.                                                                                                                     |
+| 4   | `loaders[serviceId]` object-literal lookup by free string and a bare `false` in `Promise.all` (BH)                                               | low     | patch  | Prototype keys resolve to `Object.prototype` functions (object-injection pattern). Replaced with a switch and a plain `if`.                                                                                                               |
+| 5   | IntegrationsPanel → gate `onConsentGranted` hand-off untested (BH, VG)                                                                           | medium  | patch  | VG mutation: replacing it with `undefined` kept 2,564 tests green. Panel test added.                                                                                                                                                      |
+| 6   | Never-granted row with a present record lacking `revokedAt` untested (BH)                                                                        | low     | patch  | Hook test covered only the absent record. Case added.                                                                                                                                                                                     |
+| 7   | List-load failure shows "could not verify" plus the raw load error (BH)                                                                          | low     | patch  | `useConsent` sets both `error` and `loadError`; `displayError = error ?? hookError` showed both. Hook error hidden when `loadError` is set.                                                                                               |
+| 8   | `loadError` not cleared when a re-read starts (ECH)                                                                                              | false   | reject | Intended: the row stays "could not verify" (Revoke reachable) until the re-read finishes instead of flashing "Not granted"; cleared on the next good read (tested).                                                                       |
+| 9   | Snapshot read twice on Settings mount (BH)                                                                                                       | low     | reject | Mount read + `loadAllStatuses`; the latest-request guard keeps one result. One extra local IPC; removing either would reopen DW-251 or the `onConsentChange` refresh.                                                                     |
+| 10  | Ledger not updated; DW-252's `kg:change` broadcast part would be lost (BH)                                                                       | medium  | defer  | Ledger closes happen at commit (step 5); the cross-process broadcast part is out of scope by the Never boundary and gets its own DW entry.                                                                                                |
+| 11  | `types.ts` union reflowed (BH)                                                                                                                   | false   | reject | Prettier output on a touched file.                                                                                                                                                                                                        |
+| 12  | Spec Implementation Notes empty and Code Map line numbers shifted (BH)                                                                           | low     | reject | Notes filled at commit; Code Map is planning-time reference, not a contract.                                                                                                                                                              |
+| 13  | `consentRefusalMessage.ts` still says "withdrawn" for every CONSENT_REQUIRED on Apple sync, Gmail scan, OAuth and onboarding surfaces (VG other) | medium  | defer  | DW-258's wording problem outside the card; those sites lack the consent record, so the split needs record context there. DW entry.                                                                                                        |
 
 ## Verification
 
 **Commands:**
+
 - `npm run typecheck` -- expected: no errors
 - `npm run lint` -- expected: no errors
 - `npx vitest run tests/unit/hooks/useConsent.test.tsx tests/unit/hooks/useConsentStatusSnapshot.test.tsx tests/unit/hooks/useIntegrationStatus.test.ts tests/unit/hooks/privacy tests/unit/components/settings tests/unit/utils/consentBlocked.test.ts tests/unit/hooks/useSettingsLogic.test.ts` -- expected: all pass

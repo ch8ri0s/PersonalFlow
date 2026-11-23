@@ -6,7 +6,10 @@
 import { z } from 'zod';
 import { uuidSchema, safeFilePathSchema, urlSchema } from './commonSchemas';
 import { ASSISTANT_HOST_IDS } from '../../shared/agentSurface/agentSurfaceTypes';
-import { MERGE_MODES } from '../../shared/agentSurface/agentHostGrant';
+import {
+  MERGE_MODES,
+  REDACTION_FIELDS,
+} from '../../shared/agentSurface/agentHostGrant';
 
 // ===== UPDATE OPERATION SCHEMAS =====
 export const updateCheckSchema = z.object({
@@ -149,7 +152,14 @@ export const privacyUpdateAgentHostGrantSchema = z
       .max(200)
       .optional(),
     merge_mode: z.enum(MERGE_MODES).optional(),
-    redacted_fields: z.array(z.string().min(1).max(64)).max(32).optional(),
+    // Story 72.4: only the closed redaction vocabulary.
+    redacted_fields: z
+      .array(z.enum(REDACTION_FIELDS))
+      .max(REDACTION_FIELDS.length)
+      .refine((fields) => new Set(fields).size === fields.length, {
+        message: 'Each redaction kind may appear once',
+      })
+      .optional(),
     summaries_only: z.boolean().optional(),
   })
   .strict();

@@ -6,10 +6,40 @@ import { registerCatalogEntry } from '../../../../../src/mcp/catalog/registerCat
 import { agentErrorResult } from '../../../../../src/shared/agentSurface/agentSurfaceTypes';
 import { withLegacyAgentReads } from '../legacyAgentReads';
 
-/** Gate that lets every tool through. */
+/**
+ * Gate that lets every tool through. Story 72.4: it admits with a grant that
+ * redacts nothing and has Summaries Only off, so tool tests see each
+ * handler's full payload (plus the envelope); the filter has its own tests.
+ */
 export const allow_gate: ToolGate = {
   check: async () => null,
+  admit: async () => ({
+    refusal: null,
+    grant: {
+      host_id: 'legacy-unnamed',
+      redacted_fields: [],
+      summaries_only: false,
+    },
+  }),
 };
+
+/**
+ * Story 72.4: a success payload without the envelope keys the response
+ * filter adds (`via`, `entity_refs`, `omitted_fields`, `summaries_only`),
+ * for tests that pin a handler's own payload.
+ */
+export function withoutEnvelope(
+  body: Record<string, unknown>
+): Record<string, unknown> {
+  const {
+    via: _via,
+    entity_refs: _refs,
+    omitted_fields: _omitted,
+    summaries_only: _summaries,
+    ...payload
+  } = body;
+  return payload;
+}
 
 /** Gate whose runtime check refuses every tool (registration still allowed). */
 export const deny_gate: ToolGate = {

@@ -11,7 +11,10 @@ vi.mock('@modelcontextprotocol/sdk/server/mcp.js', () => ({
   McpServer: vi.fn(),
 }));
 
-import { catalogRegistrar } from '../mcpToolTestHelpers';
+import {
+  allow_gate as openGate,
+  catalogRegistrar,
+} from '../mcpToolTestHelpers';
 import { HANDLER_FAILED_MESSAGE } from '../../../../../../src/shared/agentSurface/agentSurfaceTypes';
 import type {
   ServiceContainer,
@@ -21,9 +24,8 @@ import type {
 /** Registers this one tool through the real catalog path (Story 69.3). */
 const registerAddContact = catalogRegistrar('add-contact');
 
-const allow_gate: ToolGate = {
-  check: async () => null,
-};
+/** Story 72.4: the shared open gate (nothing redacted, Summaries Only off). */
+const allow_gate: ToolGate = openGate;
 
 function createdContact(id = 'c-1') {
   return {

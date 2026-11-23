@@ -146,8 +146,8 @@ export async function fetchOutlookStatus(): Promise<IntegrationStatus | null> {
     const result = await globalThis.kg.invoke('outlook:getStatus', {});
     if (!result.success || !result.data) return null;
     return {
-      // Strict: only an explicit `true` shows the card (packaged builds ship
-      // without MICROSOFT_CLIENT_ID).
+      // Strict: only an explicit `true` counts as set up. Otherwise the
+      // approval dialog asks for the Microsoft application ID on Connect.
       configured: result.data.configured === true,
       connected: result.data.connected,
       authenticated: result.data.authenticated,

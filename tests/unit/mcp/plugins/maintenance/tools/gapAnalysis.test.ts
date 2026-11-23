@@ -5,7 +5,10 @@ vi.mock('@modelcontextprotocol/sdk/server/mcp.js', () => ({
   McpServer: vi.fn(),
 }));
 
-import { catalogRegistrar } from '../../contacts/mcpToolTestHelpers';
+import {
+  catalogRegistrar,
+  withoutEnvelope,
+} from '../../contacts/mcpToolTestHelpers';
 import type { ServiceContainer } from '../../../../../../src/mcp/types';
 import type {
   GapRollup,
@@ -87,7 +90,7 @@ describe('gap-analysis tool', () => {
   const ok = async (args: Record<string, unknown>) => {
     const result = await tool_handler(args);
     expect(result.isError, result.content[0]?.text).toBeFalsy();
-    return JSON.parse(result.content[0].text);
+    return withoutEnvelope(JSON.parse(result.content[0].text));
   };
 
   beforeEach(() => {

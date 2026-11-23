@@ -500,6 +500,8 @@ i18n.use(initReactI18next).init({
         },
         settings: {
           title: 'Settings',
+          // Shipped strings, not a hand copy — a copy drifts (Story 69.9).
+          consentDialog: enLocale.settings.consentDialog,
           general: 'General',
           privacy: 'Privacy',
           integrations: {
@@ -705,6 +707,9 @@ i18n.use(initReactI18next).init({
               enLocale.settings.integrations.consentNotGrantedMessage,
             consentUnavailableMessage:
               enLocale.settings.integrations.consentUnavailableMessage,
+            // DW-308 — neutral refusal copy outside the Integrations card.
+            consentInactiveMessage:
+              enLocale.settings.integrations.consentInactiveMessage,
           },
           items: {
             mcpServer: {

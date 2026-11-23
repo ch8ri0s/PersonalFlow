@@ -58,8 +58,27 @@ export interface OutlookSyncHealth {
 /** `code` of a run blocked because Outlook listed no contacts at all. */
 export const OUTLOOK_EMPTY_LISTING_CODE = 'OUTLOOK_EMPTY_LISTING';
 
+/** The Microsoft app registration the user enters when approving the sync. */
+export interface OutlookAppRegistrationParams {
+  clientId: string;
+  /** Tenant ID or domain; omitted means any Microsoft account. */
+  tenant?: string;
+}
+
+/** The app registration in use; the id is present only when user-entered. */
+export interface OutlookAppRegistrationInfo {
+  clientIdSource: 'user' | 'build' | null;
+  clientId?: string;
+  tenant?: string;
+}
+
 /** Channel pattern: outlook:${methodName}. */
 export interface OutlookOperations {
+  getAppRegistration: () => Promise<ServiceResult<OutlookAppRegistrationInfo>>;
+  /** Keep the Microsoft application (client) id used to sign in. */
+  setAppRegistration: (
+    params: OutlookAppRegistrationParams
+  ) => Promise<ServiceResult<{ clientIdSource: 'user' | 'build' }>>;
   sync: () => Promise<ServiceResult<OutlookSyncOutcome>>;
   getSyncStatus: () => Promise<ServiceResult<OutlookSyncStatus>>;
   /** `data` is null when no account is connected. */

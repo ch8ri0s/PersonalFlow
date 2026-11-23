@@ -34,6 +34,8 @@ const { allowRenders } = vi.hoisted(() => ({ allowRenders: [] as boolean[] }));
 
 vi.mock('../../../../../src/renderer/src/ui', () => ({
   Skeleton: (props: any) => <div data-testid="skeleton" {...props} />,
+  Input: (props: any) => <input {...props} />,
+  Label: ({ children, ...props }: any) => <label {...props}>{children}</label>,
   Alert: ({ children, ...props }: any) => <div {...props}>{children}</div>,
   AlertDescription: ({ children }: any) => <div>{children}</div>,
   Button: ({ children, onClick, disabled, ...props }: any) => {
@@ -347,6 +349,98 @@ describe('IntegrationConsentDialog', () => {
       screen.getByTestId('integration-consent-data-access-error')
     ).toBeInTheDocument();
     expect(screen.getByTestId('integration-consent-allow')).toBeDisabled();
+  });
+
+  describe('connect-time setup (the Outlook application ID)', () => {
+    const CLIENT_ID = '11111111-2222-3333-4444-555555555555';
+    const setupProps = {
+      integrationType: 'outlook',
+      setup: {
+        kind: 'outlookAppRegistration',
+        initialValues: { clientId: '', tenant: '' },
+      },
+    };
+
+    it('shows no application fields when no setup is needed', () => {
+      renderDialog();
+
+      expect(screen.queryByTestId('outlook-app-registration')).toBeNull();
+      fireEvent.click(screen.getByTestId('integration-consent-allow'));
+      expect(onAllow).toHaveBeenCalledWith(undefined);
+    });
+
+    it('keeps Allow disabled until the application ID is a GUID', () => {
+      renderDialog(setupProps);
+
+      const allow = screen.getByTestId('integration-consent-allow');
+      const clientId = screen.getByTestId('outlook-app-registration-client-id');
+      expect(allow).toBeDisabled();
+
+      fireEvent.change(clientId, { target: { value: 'not-a-guid' } });
+      expect(allow).toBeDisabled();
+      expect(
+        screen.getByTestId('outlook-app-registration-client-id-invalid')
+      ).toHaveTextContent('consentDialog.outlookSetup.clientIdInvalid');
+      expect(clientId).toHaveAttribute('aria-invalid', 'true');
+
+      fireEvent.change(clientId, { target: { value: CLIENT_ID } });
+      expect(allow).not.toBeDisabled();
+      expect(
+        screen.queryByTestId('outlook-app-registration-client-id-invalid')
+      ).toBeNull();
+    });
+
+    it('starts from the previously entered registration, ready to allow or correct', () => {
+      renderDialog({
+        integrationType: 'outlook',
+        setup: {
+          kind: 'outlookAppRegistration',
+          initialValues: { clientId: CLIENT_ID, tenant: 'organizations' },
+        },
+      });
+
+      expect(
+        screen.getByTestId('outlook-app-registration-client-id')
+      ).toHaveValue(CLIENT_ID);
+      expect(screen.getByTestId('outlook-app-registration-tenant')).toHaveValue(
+        'organizations'
+      );
+      expect(
+        screen.getByTestId('integration-consent-allow')
+      ).not.toBeDisabled();
+    });
+
+    it('hands the entered application ID and tenant to onAllow', () => {
+      renderDialog(setupProps);
+
+      fireEvent.change(
+        screen.getByTestId('outlook-app-registration-client-id'),
+        { target: { value: CLIENT_ID } }
+      );
+      fireEvent.change(screen.getByTestId('outlook-app-registration-tenant'), {
+        target: { value: 'contoso.onmicrosoft.com' },
+      });
+      fireEvent.click(screen.getByTestId('integration-consent-allow'));
+
+      expect(onAllow).toHaveBeenCalledWith({
+        clientId: CLIENT_ID,
+        tenant: 'contoso.onmicrosoft.com',
+      });
+    });
+
+    it('labels both fields and locks them while the grant is being written', () => {
+      renderDialog({ ...setupProps, isGranting: true });
+
+      expect(
+        screen.getByLabelText('consentDialog.outlookSetup.clientIdLabel')
+      ).toBeDisabled();
+      expect(
+        screen.getByLabelText('consentDialog.outlookSetup.tenantLabel')
+      ).toBeDisabled();
+      expect(
+        screen.getByText('consentDialog.outlookSetup.tenantHelp')
+      ).toBeInTheDocument();
+    });
   });
 
   it('treats dismissing the dialog as a cancel, never as an allow', () => {

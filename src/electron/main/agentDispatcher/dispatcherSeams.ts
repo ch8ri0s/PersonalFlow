@@ -5,7 +5,9 @@
  * pipeline:
  *
  * - rate limit → 71.8 (default: allow every call);
- * - response filter → 72.4 / 72.5 (default: pass through).
+ * - response filter → 72.4: {@link createGrantResponseFilter}, injected by
+ *   `installAgentDispatcher` (the pass-through default only serves tests
+ *   that exercise the pipeline itself).
  *
  * The gate and the auditor have no interim default: 71.3's
  * `createHostGrantGate` (`hostGrantGate.ts`) and 71.2's
@@ -16,6 +18,11 @@ import type { AgentCatalogEntry } from '../../../mcp/catalog';
 import type { AgentToolResult } from '../../../mcp/catalog/handlerTypes';
 import type { AgentCallReason } from '../../../shared/agentSurface/agentCallAudit';
 import type { AgentLedgerCallContext } from '../agentLedger/ledgerCallHandler';
+import {
+  applyResponseFilter,
+  createGrantSettingsResolver,
+} from '../../../mcp/catalog/responseFilter';
+import type { HostGrantSnapshots } from './hostGrantSnapshots';
 
 /** The ledger session plus the time the call was received. */
 export interface AgentDispatchContext extends AgentLedgerCallContext {
@@ -90,7 +97,37 @@ export const allowAllRateLimiter: AgentRateLimiter = {
   check: () => Promise.resolve(null),
 };
 
-/** Interim response filter (until 72.4 / 72.5): results pass unchanged. */
+/**
+ * Pass-through response filter: results pass unchanged. Production injects
+ * {@link createGrantResponseFilter}; this default serves pipeline tests.
+ */
 export const passThroughResponseFilter: AgentResponseFilter = {
   apply: (_ctx, _entry, result) => Promise.resolve(result),
 };
+
+export interface GrantResponseFilterOptions {
+  /** Shared with the gate: holds the snapshot each call was admitted with. */
+  snapshots: Pick<HostGrantSnapshots, 'forCall'>;
+  /** Where a malformed stored setting is reported (once per host and value). */
+  report: (message: string) => void;
+}
+
+/**
+ * Story 72.4: the ledger's response filter. Applies the calling host's
+ * redaction settings from the grant snapshot the gate admitted this same
+ * call with (`hostGrantSnapshots.ts`); with no snapshot it applies the
+ * strictest settings (fail closed). Never throws: a filter failure becomes
+ * the generic failure.
+ */
+export function createGrantResponseFilter(
+  options: GrantResponseFilterOptions
+): AgentResponseFilter {
+  const resolve = createGrantSettingsResolver(options.report);
+  return {
+    apply: (ctx, entry, result) => {
+      const snapshot = options.snapshots.forCall(ctx);
+      const settings = resolve(snapshot?.row ?? null);
+      return Promise.resolve(applyResponseFilter(entry, result, settings));
+    },
+  };
+}

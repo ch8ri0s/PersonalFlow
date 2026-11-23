@@ -52,13 +52,32 @@ export function grantServiceFor(
   });
 }
 
-/** Agent access turned on in the app: the legacy grant with its defaults. */
+/**
+ * Agent access turned on in the app: the legacy grant with its defaults.
+ * `redaction` then changes its Story 72.4 settings through the audited
+ * writer, as the 71.4 host matrix would (e.g. `{ redacted_fields: [] }` for
+ * a test that pins a tool's full payload).
+ */
 export async function seedLegacyGrant(
-  source: SharedServices | ServiceContainer
+  source: SharedServices | ServiceContainer,
+  redaction?: {
+    redacted_fields?: ('email' | 'phone' | 'notes' | 'observations')[];
+    summaries_only?: boolean;
+  }
 ): Promise<void> {
-  const result = await grantServiceFor(source).enableLegacyOnAgentAccess();
+  const grants = grantServiceFor(source);
+  const result = await grants.enableLegacyOnAgentAccess();
   if (!result.success) {
     throw new Error(`legacy grant not seeded: ${result.error}`);
+  }
+  if (redaction) {
+    const updated = await grants.updateGrant({
+      host_id: 'legacy-unnamed',
+      ...redaction,
+    });
+    if (!updated.success) {
+      throw new Error(`legacy grant not updated: ${updated.error}`);
+    }
   }
 }
 

@@ -29,6 +29,10 @@ import { AgentLedgerServer } from '../../../src/electron/main/agentLedger/agentL
 import { resolveLedgerEndpoint } from '../../../src/electron/main/agentLedger/endpointPath';
 import { createAgentDispatcher } from '../../../src/electron/main/agentDispatcher/agentDispatcher';
 import { createHostGrantGate } from '../../../src/electron/main/agentDispatcher/hostGrantGate';
+import { createGrantResponseFilter } from '../../../src/electron/main/agentDispatcher/dispatcherSeams';
+import { createHostGrantSnapshots } from '../../../src/electron/main/agentDispatcher/hostGrantSnapshots';
+import { applyResponseFilter } from '../../../src/mcp/catalog/responseFilter';
+import { DEFAULT_REDACTED_FIELDS } from '../../../src/shared/agentSurface/agentHostGrant';
 import type { AgentHostGrantService } from '../../../src/services/kg/privacy/AgentHostGrantService';
 import { grantServiceFor } from './legacyHostGrant';
 import { createFindContactsHandler } from '../../../src/mcp/plugins/contacts/tools/findContacts';
@@ -42,6 +46,12 @@ import {
   recordingAuditSink,
   testAuditor,
 } from '../../unit/electron/main/agentDispatcher/dispatcherTestKit';
+
+/** A new grant's redaction settings (Story 72.4). */
+const DEFAULT_SETTINGS = {
+  redacted_fields: DEFAULT_REDACTED_FIELDS,
+  summaries_only: false,
+};
 
 const ENV_KEYS = [
   'PERSONALFLOW_MCP',
@@ -100,12 +110,16 @@ describe('agent dispatcher over the ledger socket (seeded DB)', () => {
 
     audit = recordingAuditSink();
     grants = grantServiceFor(services);
+    // Story 72.4: wired as installAgentDispatcher wires it (shared snapshots).
+    const snapshots = createHostGrantSnapshots();
     const dispatcher = createAgentDispatcher({
       services: { ...services, auditLogService: audit.sink },
       gate: createHostGrantGate({
         getSettingsService: () => services.settingsService,
         getGrantService: () => grants,
+        snapshots,
       }),
+      filter: createGrantResponseFilter({ snapshots, report: () => {} }),
       auditor: testAuditor(audit.sink),
     });
     const endpoint = resolveLedgerEndpoint({
@@ -156,7 +170,16 @@ describe('agent dispatcher over the ledger socket (seeded DB)', () => {
       { query: 'Ada' },
       { scope: services.agentReadService.buildScope() }
     );
-    expect(frame.result).toEqual(inProcess);
+    // Story 72.4: the enabled host's default grant filters the payload, and
+    // the `_meta` marker survives the ledger hop.
+    expect(frame.result).toEqual(
+      applyResponseFilter(
+        { name: 'find-contacts' },
+        inProcess,
+        DEFAULT_SETTINGS
+      )
+    );
+    expect(frame.result?._meta).toEqual({ via: 'PersonalFLOW' });
     const body = JSON.parse(
       (frame.result?.content as { text: string }[])[0].text
     );
@@ -187,7 +210,9 @@ describe('agent dispatcher over the ledger socket (seeded DB)', () => {
       {},
       { scope: services.agentReadService.buildScope() }
     );
-    expect(frame.result).toEqual(inProcess);
+    expect(frame.result).toEqual(
+      applyResponseFilter({ name: 'crm-summary' }, inProcess, DEFAULT_SETTINGS)
+    );
     const body = JSON.parse(
       (frame.result?.content as { text: string }[])[0].text
     );

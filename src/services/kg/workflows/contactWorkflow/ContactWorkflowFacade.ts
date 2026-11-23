@@ -22,6 +22,7 @@ import type { ServiceResult } from '../../../../utils/ServiceResultBuilder';
 import type { Entity } from '../../EntityService.types';
 import { logger } from '../../../../utils/logger';
 import type { NoteFileService } from '../../NoteFileService';
+import type { DuplicateDetectionServiceInterface } from '../../../../types/services';
 import type {
   ContactCreationWorkflowOptions,
   ContactCreationResult,
@@ -35,8 +36,8 @@ import { ContactNoteWorkflow } from './note/ContactNoteWorkflow';
 import { ContactSourceRecordRepository } from '../../../../repositories/ContactSourceRecordRepository';
 import { FieldPinRepository } from '../../../../repositories/FieldPinRepository';
 import { buildCreateSourceRecordInput } from './sourceRecordTap';
-import { BlockingKeyRepository } from '../../../../repositories/BlockingKeyRepository';
-import { BlockingKeyService } from '../deduplication/blocking/BlockingKeyService';
+import type { BlockingKeyService } from '../deduplication/blocking/BlockingKeyService';
+import { createStoredStateBlockingKeyService } from '../deduplication/blocking/createStoredStateBlockingKeyService';
 import { FieldProvenanceRepository } from '../../../../repositories/FieldProvenanceRepository';
 import { SurvivorshipService } from '../survivorship/SurvivorshipService';
 
@@ -58,9 +59,13 @@ export class ContactWorkflowFacade extends BaseService {
     super('ContactWorkflowService', services.db as any);
     this.validationService = services.validationService;
     this.sourceRecordRepo = new ContactSourceRecordRepository(services.db);
-    this.blockingKeyService = new BlockingKeyService({
-      repo: new BlockingKeyRepository(services.db),
-    });
+    // DW-282: keys are recomputed from the contact's stored state
+    // (properties + Email/Phone entities + source records), so the service
+    // reads relations and source records too.
+    this.blockingKeyService = createStoredStateBlockingKeyService(
+      services.db,
+      this.sourceRecordRepo
+    );
     this.fieldProvenanceRepo = new FieldProvenanceRepository(services.db);
     this.fieldPinRepo = new FieldPinRepository(services.db);
     this.survivorshipService = new SurvivorshipService();
@@ -91,6 +96,17 @@ export class ContactWorkflowFacade extends BaseService {
       relationshipService: services.relationshipService,
       searchService: services.searchService,
     });
+  }
+
+  /**
+   * DW-282: wire the duplicate detection service the background duplicate
+   * check after a create calls (injected after construction: the
+   * composition root builds it in a later init phase).
+   */
+  setDuplicateDetectionService(
+    service: Pick<DuplicateDetectionServiceInterface, 'checkContacts'>
+  ): void {
+    this.creationWorkflow.setDuplicateDetectionService(service);
   }
 
   /**
@@ -126,7 +142,10 @@ export class ContactWorkflowFacade extends BaseService {
         result.data.contact.id,
         options.contact_data
       );
-      this.recordBlockingKeys(result.data.contact.id, options.contact_data);
+      // DW-282: keyed from the STORED contact (after the source-record tap
+      // above), not the incoming payload — on an auto-merge `contact` is the
+      // survivor, whose stored emails/phones the payload does not carry.
+      this.recordBlockingKeys(result.data.contact.id, 'createContact');
     }
 
     return result;
@@ -210,20 +229,21 @@ export class ContactWorkflowFacade extends BaseService {
   }
 
   /**
-   * Best-effort tap: populate indexed blocking keys for a newly created
-   * contact so dedup candidate generation can find it via `idx_cbk_*`
-   * lookups. Swallows all errors — a blocking-key write failure must never
-   * surface to the caller of `createContact`.
+   * Best-effort tap: recompute the indexed blocking keys of a created or
+   * updated contact from its stored state (DW-282) so dedup candidate
+   * generation finds it via `idx_cbk_*` lookups with its current
+   * emails/phones. Swallows all errors — a blocking-key write failure must
+   * never surface to the caller of `createContact` / `updateContact`.
    */
   private recordBlockingKeys(
     contactId: string,
-    contactData: ContactCreationWorkflowOptions['contact_data']
+    operation: 'createContact' | 'updateContact'
   ): void {
     try {
-      this.blockingKeyService.upsertForEntity(contactId, contactData);
+      this.blockingKeyService.recomputeForEntity(contactId);
     } catch (error) {
       logger.warn(
-        'ContactWorkflowFacade.createContact: blocking-key write failed',
+        `ContactWorkflowFacade.${operation}: blocking-key write failed`,
         {
           contactId,
           error: (error as Error).message,
@@ -252,6 +272,13 @@ export class ContactWorkflowFacade extends BaseService {
         contactId,
         options.contact_data as ContactCreationWorkflowOptions['contact_data']
       );
+    }
+
+    // DW-282: an edit can add or change an email/phone through properties
+    // or through Email/Phone entities (`add_emails` / `add_phones`); keys
+    // written at create time would otherwise go stale.
+    if (result.success) {
+      this.recordBlockingKeys(contactId, 'updateContact');
     }
 
     return result;

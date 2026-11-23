@@ -225,6 +225,7 @@ describe('Merge carries the Sensitive flag; undo restores it (Story 72.1)', () =
       } as never,
       blockingKeyService: {
         upsertForEntity: () => undefined,
+        recomputeForEntity: () => true,
         getCandidates: (id: string) => (id === first ? [second] : []),
       } as never,
       duplicateGroupRepo: {} as never,

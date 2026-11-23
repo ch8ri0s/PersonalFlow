@@ -1,7 +1,7 @@
 ---
 epicNumber: 80
 title: 'Every Change Shows Up Live'
-status: 'in-progress'
+status: 'done'
 program: 'assistant-front-end'
 programFile: './program-assistant-front-end.md'
 sourceFile: '_bmad-output/planning-artifacts/epics-assistant-front-end.md@f41f55a07'

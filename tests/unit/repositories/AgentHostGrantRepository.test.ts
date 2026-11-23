@@ -2,7 +2,8 @@
 /**
  * Story 71.3 — the `agent_host_grants` migration and AgentHostGrantRepository
  * against real SQLite: columns and constraints, insert-if-absent, whole-row
- * upsert, and corrupt JSON throwing (fail closed).
+ * upsert, a corrupt gate column throwing (fail closed), and the two
+ * redaction columns decoding leniently (Story 72.4, D7).
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 vi.unmock('better-sqlite3');
@@ -145,14 +146,60 @@ describe('AgentHostGrantRepository', () => {
     ['tool_modes', 'not json'],
     ['tool_modes', '["a"]'],
     ['tool_modes', '{"find-contacts": 1}'],
-    ['redacted_fields', '{}'],
-    ['redacted_fields', '[1]'],
   ])('throws on a corrupt %s (%s)', (column, value) => {
     repo.insertPending(pending('cursor'));
     raw
       .prepare(`UPDATE agent_host_grants SET ${column} = ? WHERE host_id = ?`)
       .run(value, 'cursor');
     expect(() => repo.get('cursor')).toThrow(column);
+  });
+
+  // Story 72.4 (D7): the two redaction columns decode leniently; the
+  // response filter resolves null to the strict defaults and logs it.
+  it.each(['x', '{}', '[1]', 'null'])(
+    'decodes a malformed redacted_fields (%s) as null instead of throwing',
+    (value) => {
+      repo.insertPending(pending('cursor'));
+      raw
+        .prepare(
+          `UPDATE agent_host_grants SET redacted_fields = ? WHERE host_id = ?`
+        )
+        .run(value, 'cursor');
+      const row = repo.get('cursor');
+      expect(row?.redacted_fields).toBeNull();
+      expect(row?.summaries_only).toBe(false);
+      expect(repo.list()).toHaveLength(1);
+    }
+  );
+
+  it('keeps an unknown kind in a well-formed array (the filter judges kinds)', () => {
+    repo.insertPending(pending('cursor'));
+    raw
+      .prepare(
+        `UPDATE agent_host_grants SET redacted_fields = ? WHERE host_id = ?`
+      )
+      .run('["email","foo"]', 'cursor');
+    expect(repo.get('cursor')?.redacted_fields).toEqual(['email', 'foo']);
+  });
+
+  it.each([7, -1, 'yes'])(
+    'decodes a malformed summaries_only (%s) as null instead of throwing',
+    (value) => {
+      repo.insertPending(pending('cursor'));
+      raw
+        .prepare(
+          `UPDATE agent_host_grants SET summaries_only = ? WHERE host_id = ?`
+        )
+        .run(value, 'cursor');
+      const row = repo.get('cursor');
+      expect(row?.summaries_only).toBeNull();
+      expect(row?.redacted_fields).toEqual(['email', 'phone']);
+    }
+  );
+
+  it('decodes a stored 1 as Summaries Only on', () => {
+    repo.insertPending({ ...pending('cursor'), summaries_only: true });
+    expect(repo.get('cursor')?.summaries_only).toBe(true);
   });
 
   it('throws when the table is missing (headless servers run no migrations)', () => {

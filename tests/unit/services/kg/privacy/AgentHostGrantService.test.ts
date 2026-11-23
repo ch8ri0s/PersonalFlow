@@ -235,6 +235,74 @@ describe('AgentHostGrantService', () => {
       expect(unknown).toMatchObject({ success: false, code: 'NOT_FOUND' });
     });
 
+    // Story 72.4: the closed redaction vocabulary.
+    it.each([[['emails']], [['email', 'foo']], [['']]])(
+      'refuses redacted_fields outside the vocabulary (%o)',
+      async (fields) => {
+        const result = await service.updateGrant({
+          host_id: 'claude-code',
+          redacted_fields: fields,
+        });
+        expect(result).toMatchObject({
+          success: false,
+          code: 'VALIDATION_ERROR',
+        });
+        expect(repo.get('claude-code')?.redacted_fields).toEqual([
+          'email',
+          'phone',
+          'notes',
+          'observations',
+        ]);
+        expect(audit.logEvent).not.toHaveBeenCalled();
+      }
+    );
+
+    it('stores a valid redaction change (deduplicated) and audits it', async () => {
+      const result = await service.updateGrant({
+        host_id: 'claude-code',
+        redacted_fields: ['phone', 'email', 'phone'],
+      });
+      expect(result.data?.redacted_fields).toEqual(['email', 'phone']);
+      expect(repo.get('claude-code')?.redacted_fields).toEqual([
+        'email',
+        'phone',
+      ]);
+      expect(audit.logEvent).toHaveBeenCalledWith(
+        'consent_change',
+        expect.any(String),
+        expect.objectContaining({ integration: 'agent_host' })
+      );
+    });
+
+    it('shows malformed stored values as what they resolve to (D7)', async () => {
+      raw
+        .prepare(
+          `UPDATE agent_host_grants SET redacted_fields = 'x', summaries_only = 7`
+        )
+        .run();
+      const view = await service.getGrant('claude-code');
+      expect(view.data?.redacted_fields).toEqual([
+        'email',
+        'phone',
+        'notes',
+        'observations',
+      ]);
+      expect(view.data?.summaries_only).toBe(true);
+    });
+
+    it('an unrelated update rewrites malformed columns as their strict resolution', async () => {
+      raw
+        .prepare(
+          `UPDATE agent_host_grants SET redacted_fields = '["email","foo"]', summaries_only = 7`
+        )
+        .run();
+      await service.updateGrant({ host_id: 'claude-code', merge_mode: 'off' });
+      expect(repo.get('claude-code')).toMatchObject({
+        redacted_fields: ['email', 'phone', 'notes', 'observations'],
+        summaries_only: true,
+      });
+    });
+
     it('a failed audit rolls the row change back', async () => {
       audit.logEvent.mockResolvedValueOnce({ success: false });
       const result = await service.updateGrant({

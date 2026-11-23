@@ -17,7 +17,10 @@ const normalizeEntityTags = vi.hoisted(() =>
   })
 );
 
-import { catalogRegistrar } from '../mcpToolTestHelpers';
+import {
+  allow_gate as openGate,
+  catalogRegistrar,
+} from '../mcpToolTestHelpers';
 import type {
   ServiceContainer,
   ToolGate,
@@ -26,9 +29,8 @@ import type {
 /** Registers this one tool through the real catalog path (Story 69.3). */
 const registerUpdateContact = catalogRegistrar('update-contact');
 
-const allow_gate: ToolGate = {
-  check: async () => null,
-};
+/** Story 72.4: the shared open gate (nothing redacted, Summaries Only off). */
+const allow_gate: ToolGate = openGate;
 
 describe('update-contact tool', () => {
   let mock_server: any;

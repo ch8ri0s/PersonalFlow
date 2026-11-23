@@ -28,8 +28,11 @@ import {
 import {
   DEFAULT_REDACTED_FIELDS,
   MERGE_MODES,
+  REDACTION_FIELDS,
   isToolModeForClass,
+  parseRedactionSettings,
   resolveToolMode,
+  type RedactionField,
   type AgentHostState,
   type AgentMergeMode,
   type AgentToolClassName,
@@ -56,7 +59,7 @@ export interface AgentHostGrantView {
   display_name: string | null;
   tool_modes: AgentHostToolModeView[];
   merge_mode: AgentMergeMode;
-  redacted_fields: string[];
+  redacted_fields: RedactionField[];
   summaries_only: boolean;
 }
 
@@ -69,7 +72,11 @@ export const UpdateAgentHostGrantSchema = z
       .max(200)
       .optional(),
     merge_mode: z.enum(MERGE_MODES).optional(),
-    redacted_fields: z.array(z.string().min(1).max(64)).max(32).optional(),
+    // Story 72.4: only the closed redaction vocabulary.
+    redacted_fields: z
+      .array(z.enum(REDACTION_FIELDS))
+      .max(REDACTION_FIELDS.length * 2)
+      .optional(),
     summaries_only: z.boolean().optional(),
   })
   .strict();
@@ -302,12 +309,21 @@ export class AgentHostGrantService {
     for (const { tool, mode } of update.tool_modes ?? []) {
       toolModes[tool] = mode;
     }
+    // A malformed stored value is rewritten as what it resolves to (72.4,
+    // D7: default kinds / Summaries Only on), so the effective settings of
+    // the columns this update leaves alone never widen.
+    const stored = parseRedactionSettings(row);
     this.options.repository.upsert({
       ...row,
       tool_modes: toolModes,
       merge_mode: update.merge_mode ?? row.merge_mode,
-      redacted_fields: update.redacted_fields ?? row.redacted_fields,
-      summaries_only: update.summaries_only ?? row.summaries_only,
+      redacted_fields: update.redacted_fields
+        ? parseRedactionSettings({
+            redacted_fields: update.redacted_fields,
+            summaries_only: false,
+          }).redacted_fields
+        : stored.redacted_fields,
+      summaries_only: update.summaries_only ?? stored.summaries_only,
       updated_at: this.now(),
     });
     await this.auditUpdate(update);
@@ -345,6 +361,13 @@ export class AgentHostGrantService {
   ): AgentHostGrantView {
     const row = snapshot.row;
     const stored = row?.tool_modes ?? {};
+    // Story 72.4 (D7): a malformed stored value shows as what it resolves to.
+    const redaction = row
+      ? parseRedactionSettings(row)
+      : {
+          redacted_fields: [...DEFAULT_REDACTED_FIELDS],
+          summaries_only: false,
+        };
     return {
       host_id: hostId,
       state: snapshot.state,
@@ -355,8 +378,8 @@ export class AgentHostGrantService {
         tool_class: tool.class,
       })),
       merge_mode: row?.merge_mode ?? 'off',
-      redacted_fields: row?.redacted_fields ?? [...DEFAULT_REDACTED_FIELDS],
-      summaries_only: row?.summaries_only ?? false,
+      redacted_fields: redaction.redacted_fields,
+      summaries_only: redaction.summaries_only,
     };
   }
 

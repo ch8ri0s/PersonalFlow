@@ -1374,13 +1374,16 @@
         },
         "consent": {
           "title": "Enable AI agent access?",
-          "description": "An assistant you connect can read your contacts, including email addresses, and can add or update contacts by default. Nothing leaves your device until that assistant sends it to its AI provider.",
+          "description": "An assistant you connect can read names, companies, job titles and relationships, and can add or update contacts by default. By default it never receives email addresses, phone numbers or notes. Nothing leaves your device until that assistant sends it to its AI provider.",
           "receivesTitle": "What an assistant can read",
           "receivesProfile": "Names, companies, job titles and tags",
-          "receivesEmail": "Email addresses, in every search result",
-          "receivesRelationships": "Relationships between contacts when it explores your network",
-          "receivesDetails": "Phone numbers, LinkedIn profile and notes when it opens a contact",
-          "receivesNoteTitles": "Note titles, which can appear in search results",
+          "receivesRelationships": "Relationships between contacts, with their context, when it explores your network",
+          "receivesDetails": "The LinkedIn profile link when it opens a contact",
+          "neverTitle": "What it never receives by default",
+          "neverEmail": "Email addresses",
+          "neverPhone": "Phone numbers",
+          "neverNotes": "Notes and note titles",
+          "neverObservations": "Observations recorded about a contact",
           "changesTitle": "What it can change by default",
           "changesWrite": "Add and update contacts, add notes, record interactions and link contacts. You can turn this off under What assistants may do.",
           "changesDelete": "Deleting contacts or ending relationships stays off until you allow it.",
@@ -1393,7 +1396,7 @@
         },
         "demystifier": {
           "title": "What does my assistant see?",
-          "description": "A sample {{tool}} call and the exact JSON PersonalFLOW returns today. Nothing is filtered out yet: email addresses are included, and opening a contact also returns phone numbers and notes.",
+          "description": "A sample {{tool}} call and the exact JSON PersonalFLOW returns with the default settings: email addresses, phone numbers and notes are left out, and the response names them under omitted_fields.",
           "requestLabel": "Request",
           "responseLabel": "Response"
         }

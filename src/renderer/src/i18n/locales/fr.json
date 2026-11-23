@@ -1066,13 +1066,16 @@
         },
         "consent": {
           "title": "Activer l'accès agent IA ?",
-          "description": "Un assistant que vous connectez peut lire vos contacts, adresses e-mail comprises, et peut ajouter ou modifier des contacts par défaut. Rien ne quitte votre appareil tant que cet assistant ne l'envoie pas à son fournisseur d'IA.",
+          "description": "Un assistant que vous connectez peut lire les noms, entreprises, postes et relations, et peut ajouter ou modifier des contacts par défaut. Par défaut, il ne reçoit jamais les adresses e-mail, les numéros de téléphone ni les notes. Rien ne quitte votre appareil tant que cet assistant ne l'envoie pas à son fournisseur d'IA.",
           "receivesTitle": "Ce qu'un assistant peut lire",
           "receivesProfile": "Noms, entreprises, postes et tags",
-          "receivesEmail": "Adresses e-mail, dans chaque résultat de recherche",
-          "receivesRelationships": "Relations entre contacts lorsqu'il explore votre réseau",
-          "receivesDetails": "Numéros de téléphone, profil LinkedIn et notes lorsqu'il ouvre un contact",
-          "receivesNoteTitles": "Titres des notes, qui peuvent apparaître dans les résultats de recherche",
+          "receivesRelationships": "Relations entre contacts, avec leur contexte, lorsqu'il explore votre réseau",
+          "receivesDetails": "Le lien vers le profil LinkedIn lorsqu'il ouvre un contact",
+          "neverTitle": "Ce qu'il ne reçoit jamais par défaut",
+          "neverEmail": "Adresses e-mail",
+          "neverPhone": "Numéros de téléphone",
+          "neverNotes": "Notes et titres des notes",
+          "neverObservations": "Observations enregistrées sur un contact",
           "changesTitle": "Ce qu'il peut modifier par défaut",
           "changesWrite": "Ajouter et modifier des contacts, ajouter des notes, enregistrer des interactions et relier des contacts. Vous pouvez le désactiver sous Ce que les assistants peuvent faire.",
           "changesDelete": "Supprimer des contacts ou mettre fin à des relations reste désactivé tant que vous ne l'autorisez pas.",
@@ -1085,7 +1088,7 @@
         },
         "demystifier": {
           "title": "Que voit mon assistant ?",
-          "description": "Un exemple d'appel {{tool}} et le JSON exact que PersonalFLOW renvoie aujourd'hui. Rien n'est encore filtré : les adresses e-mail sont incluses, et l'ouverture d'un contact renvoie aussi les numéros de téléphone et les notes.",
+          "description": "Un exemple d'appel {{tool}} et le JSON exact que PersonalFLOW renvoie avec les réglages par défaut : les adresses e-mail, les numéros de téléphone et les notes sont omis, et la réponse les nomme sous omitted_fields.",
           "requestLabel": "Requête",
           "responseLabel": "Réponse"
         }

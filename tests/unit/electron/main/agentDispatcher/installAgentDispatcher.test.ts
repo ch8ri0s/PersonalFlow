@@ -130,6 +130,61 @@ describe('installAgentDispatcher', () => {
     expect(grants.service.loadState).toHaveBeenCalledWith('claude-code');
   });
 
+  it('installs the grant response filter: a default host gets no email (Story 72.4)', async () => {
+    const settings = fakeSettings({ mcp_enabled: true });
+    const grants = fakeGrants();
+    grants.redaction.redacted_fields = [
+      'email',
+      'phone',
+      'notes',
+      'observations',
+    ];
+    buildPack.mockResolvedValue(
+      stubPack(audit.sink, {
+        searchService: {
+          search: vi.fn(async () => ({
+            success: true,
+            data: [
+              {
+                id: '11111111-1111-4111-8111-111111111111',
+                type: 'Contact',
+                properties: {
+                  first_name: 'Alex',
+                  emails: [{ address: 'alex@acme.example' }],
+                },
+              },
+            ],
+          })),
+        },
+      } as never)
+    );
+    const tree = {
+      userSettings: { settingsService: settings.service },
+      privacy: { agentHostGrantService: grants.service },
+    } as unknown as ElectronServices;
+    let installed: AgentLedgerCallHandler | null = null;
+    await installAgentDispatcher({
+      getElectronServices: () => tree,
+      install: (handler) => {
+        installed = handler;
+      },
+      keychain: memoryKeychain().keychain,
+    });
+    const result = await installed!.call(FULL_CONTEXT, {
+      name: 'find-contacts',
+      arguments: { query: 'Alex' },
+    });
+    expect(result._meta).toEqual({ via: 'PersonalFLOW' });
+    const text = result.content[0].text;
+    expect(text).not.toContain('alex@acme.example');
+    expect(JSON.parse(text).omitted_fields).toEqual([
+      'email',
+      'phone',
+      'notes',
+      'observations',
+    ]);
+  });
+
   it('fails closed when the key cannot be stored', async () => {
     const settings = fakeSettings({ mcp_enabled: true });
     const tree = {

@@ -36,13 +36,83 @@ export type AgentToolMode = ReadToolMode | WriteToolMode;
 export const MERGE_MODES = ['off', 'propose'] as const;
 export type AgentMergeMode = (typeof MERGE_MODES)[number];
 
-/** The fields redacted for an enabled host by default (enforced by 72.4). */
-export const DEFAULT_REDACTED_FIELDS: readonly string[] = [
+/**
+ * The redaction kinds (Story 72.4): a closed set. Grant writes accept only
+ * these; the response filter (`src/mcp/catalog/responseFilter/`) is the only
+ * place that removes what each kind names.
+ */
+export const REDACTION_FIELDS = [
   'email',
   'phone',
   'notes',
   'observations',
+] as const;
+export type RedactionField = (typeof REDACTION_FIELDS)[number];
+
+/** The fields redacted for an enabled host by default: every kind (AD-22). */
+export const DEFAULT_REDACTED_FIELDS: readonly RedactionField[] = [
+  ...REDACTION_FIELDS,
 ];
+
+/** True when `value` is one of {@link REDACTION_FIELDS}. */
+export function isRedactionField(value: unknown): value is RedactionField {
+  return (
+    typeof value === 'string' &&
+    (REDACTION_FIELDS as readonly string[]).includes(value)
+  );
+}
+
+/** A host's resolved redaction settings, and which stored columns were malformed. */
+export interface RedactionSettings {
+  redacted_fields: RedactionField[];
+  summaries_only: boolean;
+  malformed: ('redacted_fields' | 'summaries_only')[];
+}
+
+function decodeRedactedFieldsValue(raw: unknown): RedactionField[] | null {
+  let value = raw;
+  if (typeof value === 'string') {
+    try {
+      value = JSON.parse(value) as unknown;
+    } catch {
+      return null;
+    }
+  }
+  if (!Array.isArray(value) || !value.every(isRedactionField)) return null;
+  return REDACTION_FIELDS.filter((field) => value.includes(field));
+}
+
+function decodeSummariesOnlyValue(raw: unknown): boolean | null {
+  if (typeof raw === 'boolean') return raw;
+  if (raw === 0 || raw === 1) return raw === 1;
+  return null;
+}
+
+/**
+ * The one reading of a host's stored `redacted_fields` / `summaries_only`
+ * (Story 72.4, D7). `redacted_fields` may be the decoded array or its JSON
+ * text; `summaries_only` a boolean or the stored 0/1. A malformed
+ * `redacted_fields` (not JSON, not a string array, an unknown kind, absent)
+ * resolves to {@link DEFAULT_REDACTED_FIELDS}; a malformed `summaries_only`
+ * (not 0/1) resolves to ON, the strict side. Never throws.
+ */
+export function parseRedactionSettings(raw: {
+  redacted_fields: unknown;
+  summaries_only: unknown;
+}): RedactionSettings {
+  const malformed: RedactionSettings['malformed'] = [];
+  let fields = decodeRedactedFieldsValue(raw.redacted_fields);
+  if (fields === null) {
+    malformed.push('redacted_fields');
+    fields = [...DEFAULT_REDACTED_FIELDS];
+  }
+  let summaries = decodeSummariesOnlyValue(raw.summaries_only);
+  if (summaries === null) {
+    malformed.push('summaries_only');
+    summaries = true;
+  }
+  return { redacted_fields: fields, summaries_only: summaries, malformed };
+}
 
 /** The four lifecycle states of a host (no row → `none`). */
 export const AGENT_HOST_STATES = [

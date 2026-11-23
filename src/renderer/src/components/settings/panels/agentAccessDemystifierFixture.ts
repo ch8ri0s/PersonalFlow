@@ -1,15 +1,16 @@
 // SPDX-License-Identifier: EUPL-1.2
 /**
- * "What does my assistant see?" sample for Story 69.9.
+ * "What does my assistant see?" sample for Story 69.9, rebuilt by Story 72.4
+ * (DW-288) from the response filter's real output.
  *
- * Shows what `find-contacts` returns TODAY — there is no default response
- * filter yet (that is Story 72.4), so the sample includes email addresses.
- * `AGENT_ACCESS_SAMPLE_RESPONSE.contacts` must equal the real
- * `mapEntityToContact` output for `AGENT_ACCESS_SAMPLE_ENTITIES`; the
- * MCPSettingsSection test runs the real mapper and fails on any drift.
- *
- * After Story 69.3's catalog lands, rebuild this from catalog + response
- * filter and delete the module (CA-8).
+ * Shows what `find-contacts` returns to an assistant with the default grant
+ * settings: email addresses, phone numbers, notes and observations are
+ * redacted, and the typed envelope declares the returned entities and the
+ * omitted kinds. `AGENT_ACCESS_SAMPLE_RESPONSE` must equal
+ * `applyResponseFilter` run on the real `mapEntityToContact` output for
+ * `AGENT_ACCESS_SAMPLE_ENTITIES` under the defaults; the MCPSettingsSection
+ * test runs both and fails on any drift. The renderer does not import the
+ * filter itself: this module stays a static sample.
  */
 
 export const AGENT_ACCESS_SAMPLE_TOOL = 'find-contacts' as const;
@@ -58,9 +59,9 @@ export const AGENT_ACCESS_SAMPLE_REQUEST = {
 } as const;
 
 /**
- * The JSON `find-contacts` returns for the seeded entities (the text content
- * of the tool result). Phone numbers are absent because `find-contacts` does
- * not include them; `get-contact` does, together with notes.
+ * The JSON `find-contacts` returns for the seeded entities under the default
+ * grant (the text content of the tool result): no email addresses, and the
+ * envelope keys after the tool's own.
  */
 export const AGENT_ACCESS_SAMPLE_RESPONSE = {
   contacts: [
@@ -71,7 +72,6 @@ export const AGENT_ACCESS_SAMPLE_RESPONSE = {
       company: 'Acme Corp',
       job_title: 'VP Engineering',
       tags: ['partner'],
-      emails: ['alex.rivera@acme.example'],
     },
     {
       id: 'ent_sample_002',
@@ -80,10 +80,16 @@ export const AGENT_ACCESS_SAMPLE_RESPONSE = {
       company: 'Acme Corp',
       job_title: 'Product Lead',
       tags: [],
-      emails: ['sam@acme.example'],
     },
   ],
   total: 2,
+  via: 'PersonalFLOW',
+  entity_refs: [
+    { id: 'ent_sample_001', type: 'Contact' },
+    { id: 'ent_sample_002', type: 'Contact' },
+  ],
+  omitted_fields: ['email', 'phone', 'notes', 'observations'],
+  summaries_only: false,
 } as const;
 
 export const AGENT_ACCESS_SAMPLE_REQUEST_JSON = JSON.stringify(

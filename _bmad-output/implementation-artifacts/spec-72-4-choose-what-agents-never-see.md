@@ -144,35 +144,35 @@ Field redaction lives only in that filter. Once it ships, the 69.9 consent dialo
 
 **Execution:**
 
-- [ ] `src/shared/agentSurface/agentHostGrant.ts`
+- [x] `src/shared/agentSurface/agentHostGrant.ts`
   - Add `REDACTION_FIELDS`, `RedactionField` and `parseRedactionSettings(raw)` returning `{ redacted_fields, summaries_only, malformed }`.
   - Pure; it is the single source for every layer.
-- [ ] `AgentHostGrantRepository.ts` and its `.types.ts`
+- [x] `AgentHostGrantRepository.ts` and its `.types.ts`
   - Lenient decode for the two columns.
   - Repository test cases for the malformed values.
-- [ ] `AgentHostGrantService.ts` and `featureSchemas.ts`
+- [x] `AgentHostGrantService.ts` and `featureSchemas.ts`
   - Enum-validated `redacted_fields`.
   - `toView` resolves malformed values to the defaults.
-- [ ] `src/mcp/catalog/responseFilter/` (new)
+- [x] `src/mcp/catalog/responseFilter/` (new)
   - `toolProjections.ts`: exhaustive over `AgentToolName`; record locations, record kind and allowlisted keys.
   - `redaction.ts`: the kind → key rules.
   - `summaries.ts`: the projection and the one-line rule.
   - `provenance.ts`: the denylist.
   - `envelope.ts`: `entity_refs`, `via`, `omitted_fields`, `summaries_only`, `_meta`.
   - `applyResponseFilter(entry, result, settings)`: pure, never throws into the caller. If it throws, the call returns the generic failure, never the raw data.
-- [ ] `hostGrantGate.ts`, a shared snapshot module and `dispatcherSeams.ts`
+- [x] `hostGrantGate.ts`, a shared snapshot module and `dispatcherSeams.ts`
   - `createGrantResponseFilter`, which reads the call's snapshot.
   - Marker on every dispatcher return.
-- [ ] `registerCatalog.ts` and `src/mcp/hostGrantGate.ts`
+- [x] `registerCatalog.ts` and `src/mcp/hostGrantGate.ts`
   - The same filter and marker on the headless path.
-- [ ] Renderer `MCPSettingsSection.parts.tsx` and the fixture, plus en/fr
+- [x] Renderer `MCPSettingsSection.parts.tsx` and the fixture, plus en/fr
   - Add the never-receives list ("by default").
   - Rebuild the demystifier sample from `applyResponseFilter` output under the defaults.
   - Move the drift test to the real filter.
   - Close DW-288.
-- [ ] `SKILL.template.md` plus regeneration
+- [x] `SKILL.template.md` plus regeneration
   - Document the envelope keys and the omitted fields.
-- [ ] Tests, red first
+- [x] Tests, red first
   - Per-tool filter unit tests over each tool's real fixture, for each kind, for Summaries Only and for undeclared keys.
   - Dispatcher and headless wiring.
   - Malformed values: `redacted_fields` → four defaults, `summaries_only` → ON, logged once.
@@ -211,6 +211,17 @@ Field redaction lives only in that filter. Once it ships, the 69.9 consent dialo
 - Diff coverage on changed lines must reach 80% from unit tests alone (integration tests do not count toward it).
 
 ## Implementation Notes
+
+- 2026-11-23, build (base `dc26f04d2`):
+  - **Vocabulary.** `REDACTION_FIELDS`, `RedactionField`, `isRedactionField` and `parseRedactionSettings` in `agentHostGrant.ts`; `DEFAULT_REDACTED_FIELDS` is now typed `RedactionField[]`. `parseRedactionSettings` accepts the decoded array or its JSON text and the 0/1 integer or a boolean.
+  - **Storage.** `AgentHostGrantRow.redacted_fields` / `summaries_only` are `| null` when malformed (a well-formed array with an unknown kind is kept as is; `parseRedactionSettings` judges kinds). `upsert` takes the new non-null `AgentHostGrantWrite`. `updateGrant` rewrites a malformed column it leaves alone as its strict resolution (defaults / ON), so the effective settings never widen; `toView` shows the resolution.
+  - **Filter.** `src/mcp/catalog/responseFilter/`: `shapes.ts` (the declaration vocabulary and the entity-record allowlist), `toolProjections.ts`, `redaction.ts`, `summaries.ts`, `provenance.ts`, `envelope.ts`, `settings.ts` (the logging resolver), `applyResponseFilter.ts`. The payload's own key order is kept. An unknown tool, a non-JSON or non-object payload, or any throw returns the generic failure plus the marker.
+  - **Log once (D7).** One resolver per ledger install / per headless server, keyed by host, column and raw value. The repository hands over `null` for a value it could not decode, so two different undecodable raw values of one column log once; values that decode (unknown kinds, other integers) are keyed by their value. The line names the host and the column only.
+  - **Ledger.** `hostGrantSnapshots.ts` holds the cache (moved out of the gate) and a per-call `WeakMap` keyed by the dispatch context: the gate remembers the snapshot it admitted a call with and `createGrantResponseFilter` (in `dispatcherSeams.ts`) reads exactly that one; with none it applies the strictest settings. `installAgentDispatcher` wires both with one store. The dispatcher marks every return in a final step; audits read the unmarked result. The `passThroughResponseFilter` default is kept for pipeline tests only.
+  - **Headless.** `ToolGate` gains an optional `admit()` (verdict plus the grant row it read); `createHeadlessHostGate` implements it from the same fresh read. `gated()` filters with that row; a gate without `admit` gets the strictest settings. `installMcpEnabledGate` and the unavailable-tool refusal also carry the marker. `_meta` is verified to survive the MCP SDK and the ledger socket.
+  - **Renderer.** The consent dialog lists what an assistant reads and, under `agent-access-consent-never`, one line per default kind; `receivesEmail` / `receivesNoteTitles` are removed (en, fr). The demystifier sample is the filter's real output under the defaults; the drift test runs `applyResponseFilter` over `mapEntityToContact`.
+  - **Tests updated deliberately.** Result-equality assertions gained the marker (dispatcher, scope, tool tests); the shared tool-test `allow_gate` admits with an open grant (nothing redacted, Summaries Only off) so handler tests keep pinning full payloads; integration tests that pin full payloads seed the legacy grant with `redacted_fields: []` through the audited writer; the single-writer test names `hostGrantSnapshots.ts` as the ledger reader.
+  - **Epic AC (D7)** was already amended in `efbf59a91`. `deferred-work.md` (R1 entry, DW-288 close) is left to the orchestrator.
 
 ## Spec Change Log
 

@@ -1,0 +1,172 @@
+// SPDX-License-Identifier: EUPL-1.2
+/**
+ * Story 72.4: what each tool's success payload may carry across the agent
+ * surface, keyed by `AgentToolName` so a new tool fails to compile until it
+ * is declared (the same pattern as `RETURNED_ENTITY_ID_EXTRACTORS`). Each
+ * entry mirrors its handler under `src/mcp/plugins/*\/tools/`; a key it does
+ * not list is dropped by the response filter.
+ */
+import type { AgentToolName } from '../entries';
+import {
+  arr,
+  freeText,
+  obj,
+  record,
+  ref,
+  value,
+  type ObjectShape,
+} from './shapes';
+
+/** A contact mapped by `mapEntityToContact` (no `type` key). */
+const contact = record({ defaultType: 'Contact' });
+/** Any entity: `mapEntitySummary`, or an inline `{ id, name, … }` ref. */
+const entity = record();
+
+const v = value();
+
+const gapSignal = obj({
+  entity_id: ref('Contact'),
+  gap_type: v,
+  severity: v,
+  description: freeText(),
+  recommended_action: freeText(),
+  confidence: v,
+  days_since: v,
+  disposition: v,
+});
+
+export const TOOL_PROJECTIONS: {
+  readonly [TName in AgentToolName]: ObjectShape;
+} = {
+  'find-contacts': obj({ contacts: arr(contact), total: v }),
+  'get-contact': obj({
+    contact,
+    relationships: arr(
+      obj({
+        type: v,
+        direction: v,
+        contact: entity,
+        context: freeText(),
+      })
+    ),
+    notes: freeText('notes'),
+    stats: obj({ total_relationships: v, total_notes: v }),
+  }),
+  'search-graph': obj({
+    results: arr(record({ extra: { score: v } })),
+    total: v,
+  }),
+  'query-entities': obj({ entities: arr(entity), total: v, truncated: v }),
+  'get-relations': obj({
+    relations: arr(
+      obj({
+        id: v,
+        type: v,
+        from: ref(),
+        to: ref(),
+        properties: freeText(),
+        is_current: v,
+        valid_from: v,
+        valid_to: v,
+      })
+    ),
+    total: v,
+    truncated: v,
+  }),
+  'find-path': obj({
+    paths: arr(arr(obj({ type: v, from: ref(), to: ref() }))),
+    found: v,
+  }),
+  'common-connections': obj({
+    connections: arr(entity),
+    total: v,
+    truncated: v,
+  }),
+  'find-duplicates': obj({
+    pairs: arr(
+      obj({ contacts: arr(contact), confidence: v, match_reasons: v })
+    ),
+    total_pairs: v,
+    truncated: v,
+  }),
+  'crm-summary': obj({
+    total_contacts: v,
+    total_companies: v,
+    total_relationships: v,
+    recent_contacts: arr(contact),
+    top_tags: v,
+    orphan_contacts: v,
+    contacts_missing_info: v,
+  }),
+  'gap-analysis': obj({
+    contact_id: ref('Contact'),
+    gaps: arr(gapSignal),
+    counts: v,
+    contacts: arr(
+      obj({
+        entity_id: ref('Contact'),
+        display_name: v,
+        last_interaction_at: v,
+        gaps: arr(gapSignal),
+      })
+    ),
+    total_contacts: v,
+    page: v,
+    page_size: v,
+    has_more: v,
+  }),
+  'get-network': obj({
+    center: contact,
+    connections: arr(
+      obj({
+        contact: entity,
+        relationship: obj({ type: v, context: freeText() }),
+        degree: v,
+      })
+    ),
+    total: v,
+  }),
+  'add-contact': obj({
+    contact,
+    company_created: v,
+    note_created: v,
+    duplicates_found: arr(contact),
+    message: v,
+  }),
+  'update-contact': obj({ contact }),
+  'add-note': obj({ success: v, contact }),
+  'record-interaction': obj({
+    success: v,
+    contact,
+    recorded: obj({
+      source: v,
+      interaction_type: v,
+      occurred_at: v,
+      source_ref: freeText(),
+    }),
+    latest_interaction: v,
+  }),
+  'propose-contact': obj({
+    status: v,
+    email: value({ redact: 'email' }),
+    suggestion_id: v,
+    message: v,
+    contact,
+  }),
+  'link-contacts': obj({
+    relation: obj({
+      id: v,
+      type: v,
+      from: entity,
+      to: entity,
+      context: freeText(),
+    }),
+  }),
+  'remove-relation': obj({
+    removed: v,
+    mode: v,
+    relation_id: v,
+    ended_on: v,
+    note: v,
+  }),
+};

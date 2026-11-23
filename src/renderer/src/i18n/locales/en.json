@@ -1400,6 +1400,7 @@
       },
       "consentBlockedLabel": "Blocked by consent",
       "consentRequiredMessage": "Access stopped because consent was withdrawn. Restore consent to resume sync.",
+      "consentInactiveMessage": "Access is stopped because consent for this integration is not active.",
       "consentUnavailableMessage": "Access is paused because consent for this integration could not be read. Use Manage consent to allow or revoke it.",
       "consentNotGrantedMessage": "Consent for this integration has not been given yet. Use Manage consent to allow it.",
       "manageConsent": "Manage consent",

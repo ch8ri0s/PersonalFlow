@@ -222,7 +222,14 @@ export class GmailOAuthService {
       // carry its `wasConnected` so this one settles back to `connected`.
       const replaced = this.liveStateByIntegration.get(integration.id) ?? '';
       const carried = this.abandonTimers.attemptFor(replaced)?.wasConnected;
-      await replaceLiveAttempt(this.grantSafety(), integration.id, state);
+      const dropped = await replaceLiveAttempt(
+        this.grantSafety(),
+        integration.id,
+        state
+      );
+      // DW-310 — the dropped attempt ends quietly so the renderer clears its
+      // pending-consent marker instead of waiting forever.
+      if (dropped) this.events.emitReplaced(integration.id, dropped);
       attempt = {
         integrationId: integration.id,
         state,

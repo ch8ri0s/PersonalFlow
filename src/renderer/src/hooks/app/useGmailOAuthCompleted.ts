@@ -12,6 +12,11 @@
  * gets an error toast, drops the attempt's consent marker, and is published so
  * route-level connect flows stop waiting.
  *
+ * DW-310 — an attempt a newer Connect replaced arrives with
+ * `GMAIL_OAUTH_REPLACED`: only its marker is dropped. It gets no toast and is
+ * not published — the user's newer attempt is still running, and a status
+ * re-read would clear that attempt's `loading`.
+ *
  * Mounted once at the application root so route changes cannot miss the
  * outcome. Each attempt (keyed by its OAuth `state`) is handled once, whether
  * it completed or failed. Route-level status hooks subscribe to the normalized
@@ -22,6 +27,7 @@ import { useTranslation } from 'react-i18next';
 import { logger } from '../../utils/logger';
 import {
   GMAIL_OAUTH_FAILED_EVENT,
+  GMAIL_OAUTH_REPLACED_CODE,
   GMAIL_OAUTH_TIMEOUT_CODE,
 } from '../../../../shared/ipcChannelAllowlist';
 import { useToast } from './useToast';
@@ -91,9 +97,13 @@ export function useGmailOAuthCompleted(): void {
         }
         if (handledAttemptsRef.current.has(data.oauth_state)) return;
 
-        logger.warn('Gmail OAuth failed (loopback)', { code: data.code });
         handledAttemptsRef.current.add(data.oauth_state);
         discardPendingOAuthConsentGrant('gmail', data.oauth_state);
+        if (data.code === GMAIL_OAUTH_REPLACED_CODE) {
+          logger.info('Gmail OAuth attempt replaced by a newer Connect');
+          return;
+        }
+        logger.warn('Gmail OAuth failed (loopback)', { code: data.code });
         // `error` is main-process English: show translated copy only.
         // DW-277 — a closed Google tab ends as a timeout with its own copy.
         const description =

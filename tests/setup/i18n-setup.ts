@@ -705,6 +705,9 @@ i18n.use(initReactI18next).init({
               enLocale.settings.integrations.consentNotGrantedMessage,
             consentUnavailableMessage:
               enLocale.settings.integrations.consentUnavailableMessage,
+            // DW-308 — neutral refusal copy outside the Integrations card.
+            consentInactiveMessage:
+              enLocale.settings.integrations.consentInactiveMessage,
           },
           items: {
             mcpServer: {

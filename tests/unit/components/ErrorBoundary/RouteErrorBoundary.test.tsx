@@ -239,4 +239,31 @@ describe('RouteErrorBoundary', () => {
 
     expect(screen.getByTestId('item-page')).toHaveAttribute('data-id', 'bad');
   });
+
+  it('keeps the raw error out of the page outside development', () => {
+    failing.ids.add('bad');
+    renderRoutes('/items/bad');
+
+    const fallback = screen.getByTestId('route-error-fallback');
+    expect(fallback).toHaveTextContent('Page Error');
+    expect(fallback).not.toHaveTextContent('item bad exploded');
+    expect(fallback).not.toHaveTextContent('Error Details');
+    expect(
+      screen.getByRole('button', { name: 'Reload Application' })
+    ).toBeInTheDocument();
+  });
+
+  it('shows the raw error to developers', () => {
+    vi.stubEnv('NODE_ENV', 'development');
+    try {
+      failing.ids.add('bad');
+      renderRoutes('/items/bad');
+
+      const fallback = screen.getByTestId('route-error-fallback');
+      expect(fallback).toHaveTextContent('Error Details');
+      expect(fallback).toHaveTextContent('item bad exploded');
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
 });

@@ -150,10 +150,6 @@ vi.mock(
   '../../../../src/renderer/src/components/settings/privacy/AuditLogFilterBar',
   () => ({ default: stub('audit-log-filter-bar') })
 );
-vi.mock(
-  '../../../../src/renderer/src/components/settings/modals/PromptManagementModal',
-  () => ({ default: stub('prompt-modal') })
-);
 
 const mockInvoke = window.kg.invoke as ReturnType<typeof vi.fn>;
 

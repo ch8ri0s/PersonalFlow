@@ -18,6 +18,67 @@ import { usePaletteCloseFocus } from './usePaletteCloseFocus';
 import { searchClient, intelligenceDirectClient } from '../../ipc/clients';
 import { isCompany, isContact } from '../../../../services/kg/entityType';
 
+/**
+ * "Go to" commands and the route each one opens. Mirrors the Classic rail
+ * (`buildNavItems`) plus Settings; Network is left out because it switches to
+ * Graph mode instead of opening a page.
+ */
+const GO_TO_COMMANDS: ReadonlyArray<{
+  id: string;
+  labelKey: string;
+  route: string;
+}> = [
+  {
+    id: 'dashboard',
+    labelKey: 'commandPalette.commands.goToDashboard',
+    route: '/dashboard',
+  },
+  {
+    id: 'contacts',
+    labelKey: 'commandPalette.commands.goToContacts',
+    route: '/contacts',
+  },
+  {
+    id: 'companies',
+    labelKey: 'commandPalette.commands.goToCompanies',
+    route: '/companies',
+  },
+  {
+    id: 'tasks',
+    labelKey: 'commandPalette.commands.goToTasks',
+    route: '/tasks',
+  },
+  {
+    id: 'duplicates',
+    labelKey: 'commandPalette.commands.goToDuplicates',
+    route: '/duplicates',
+  },
+  {
+    id: 'suggestions',
+    labelKey: 'commandPalette.commands.goToSuggestions',
+    route: '/suggestions',
+  },
+  {
+    id: 'recheck-queue',
+    labelKey: 'commandPalette.commands.goToRecheckQueue',
+    route: '/recheck-queue',
+  },
+  {
+    id: 'bookmarks',
+    labelKey: 'commandPalette.commands.goToBookmarks',
+    route: '/bookmarks',
+  },
+  {
+    id: 'settings',
+    labelKey: 'commandPalette.commands.settings',
+    route: '/settings',
+  },
+];
+
+const COMMAND_ROUTES = new Map(
+  GO_TO_COMMANDS.map((command) => [command.id, command.route])
+);
+
 // Available commands when user types "/"
 export const COMMANDS: CommandItem[] = [
   {
@@ -30,37 +91,11 @@ export const COMMANDS: CommandItem[] = [
     labelKey: 'commandPalette.commands.createCompany',
     action: () => {},
   },
-  {
-    id: 'recent',
-    labelKey: 'commandPalette.commands.recent',
+  ...GO_TO_COMMANDS.map(({ id, labelKey }) => ({
+    id,
+    labelKey,
     action: () => {},
-  },
-  {
-    id: 'activity',
-    labelKey: 'commandPalette.commands.activity',
-    action: () => {},
-  },
-  {
-    id: 'settings',
-    labelKey: 'commandPalette.commands.settings',
-    shortcut: 'S',
-    action: () => {},
-  },
-  {
-    id: 'dashboard',
-    labelKey: 'commandPalette.commands.goToDashboard',
-    action: () => {},
-  },
-  {
-    id: 'contacts',
-    labelKey: 'commandPalette.commands.goToContacts',
-    action: () => {},
-  },
-  {
-    id: 'companies',
-    labelKey: 'commandPalette.commands.goToCompanies',
-    action: () => {},
-  },
+  })),
 ];
 
 /**
@@ -365,19 +400,9 @@ export const useCommandPaletteLogic = (
         useUIStore.getState().setShowGlobalAddCompanyModal(true);
         return;
       }
-      if (command.id === 'recent' || command.id === 'activity') {
-        // Recent/activity commands navigate to dashboard
-        navigate('/dashboard');
-        return;
-      }
-      const routes: Record<string, string> = {
-        settings: '/settings',
-        dashboard: '/dashboard',
-        contacts: '/contacts',
-        companies: '/companies',
-      };
-      if (routes[command.id]) {
-        navigate(routes[command.id]);
+      const route = COMMAND_ROUTES.get(command.id);
+      if (route) {
+        navigate(route);
       } else {
         command.action();
       }

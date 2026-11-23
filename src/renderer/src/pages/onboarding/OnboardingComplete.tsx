@@ -16,6 +16,11 @@ import { useTranslation } from '../../hooks/app/useTranslation';
 import { useOnboarding } from '../../hooks/app/useOnboarding';
 import { useUIStore } from '../../stores/uiStore';
 
+/** Translucent card surface that follows the active theme. */
+const GLASS_CARD_STYLE = {
+  background: 'color-mix(in srgb, var(--card) 65%, transparent)',
+} as const;
+
 /**
  * Connection revelation data — companies with multiple contacts
  */
@@ -64,7 +69,7 @@ const GmailStats: React.FC<GmailStatsProps> = ({
     <div className="grid grid-cols-3 gap-4">
       <div
         className="flex flex-col items-center p-4 rounded-lg border border-border backdrop-blur-sm"
-        style={{ background: 'rgba(255, 255, 255, 0.65)' }}
+        style={GLASS_CARD_STYLE}
       >
         <Users className="w-6 h-6 text-foreground mb-2" aria-hidden="true" />
         <span className="text-2xl font-bold text-foreground">{contacts}</span>
@@ -74,7 +79,7 @@ const GmailStats: React.FC<GmailStatsProps> = ({
       </div>
       <div
         className="flex flex-col items-center p-4 rounded-lg border border-border backdrop-blur-sm"
-        style={{ background: 'rgba(255, 255, 255, 0.65)' }}
+        style={GLASS_CARD_STYLE}
       >
         <Building2
           className="w-6 h-6 text-foreground mb-2"
@@ -87,7 +92,7 @@ const GmailStats: React.FC<GmailStatsProps> = ({
       </div>
       <div
         className="flex flex-col items-center p-4 rounded-lg border border-border backdrop-blur-sm"
-        style={{ background: 'rgba(255, 255, 255, 0.65)' }}
+        style={GLASS_CARD_STYLE}
       >
         <Link2 className="w-6 h-6 text-foreground mb-2" aria-hidden="true" />
         <span className="text-2xl font-bold text-foreground">
@@ -113,7 +118,7 @@ const ManualStats: React.FC<ManualStatsProps> = ({ contacts, t }) => (
     </h2>
     <div
       className="flex items-center justify-center gap-3 p-6 rounded-lg border border-border backdrop-blur-sm"
-      style={{ background: 'rgba(255, 255, 255, 0.65)' }}
+      style={GLASS_CARD_STYLE}
     >
       <Users className="w-8 h-8 text-foreground" aria-hidden="true" />
       <span className="text-lg text-foreground">
@@ -148,7 +153,7 @@ const LinkedInStats: React.FC<LinkedInStatsProps> = ({
     <div className="grid grid-cols-2 gap-4">
       <div
         className="flex flex-col items-center p-4 rounded-lg border border-border backdrop-blur-sm"
-        style={{ background: 'rgba(255, 255, 255, 0.65)' }}
+        style={GLASS_CARD_STYLE}
       >
         <Users className="w-6 h-6 text-foreground mb-2" aria-hidden="true" />
         <span className="text-2xl font-bold text-foreground">{contacts}</span>
@@ -160,7 +165,7 @@ const LinkedInStats: React.FC<LinkedInStatsProps> = ({
       </div>
       <div
         className="flex flex-col items-center p-4 rounded-lg border border-border backdrop-blur-sm"
-        style={{ background: 'rgba(255, 255, 255, 0.65)' }}
+        style={GLASS_CARD_STYLE}
       >
         <Building2
           className="w-6 h-6 text-foreground mb-2"
@@ -188,7 +193,7 @@ const LinkedInNextStepsCard: React.FC<NextStepsCardProps> = ({ t }) => (
     <div className="space-y-2">
       <div
         className="flex items-center gap-3 p-3 rounded-lg border border-border"
-        style={{ background: 'rgba(255, 255, 255, 0.65)' }}
+        style={GLASS_CARD_STYLE}
       >
         <LinkedInIcon
           className="w-5 h-5 text-foreground flex-shrink-0"
@@ -200,7 +205,7 @@ const LinkedInNextStepsCard: React.FC<NextStepsCardProps> = ({ t }) => (
       </div>
       <div
         className="flex items-center gap-3 p-3 rounded-lg border border-border"
-        style={{ background: 'rgba(255, 255, 255, 0.65)' }}
+        style={GLASS_CARD_STYLE}
       >
         <Mail
           className="w-5 h-5 text-foreground flex-shrink-0"
@@ -212,7 +217,7 @@ const LinkedInNextStepsCard: React.FC<NextStepsCardProps> = ({ t }) => (
       </div>
       <div
         className="flex items-center gap-3 p-3 rounded-lg border border-border"
-        style={{ background: 'rgba(255, 255, 255, 0.65)' }}
+        style={GLASS_CARD_STYLE}
       >
         <Globe
           className="w-5 h-5 text-foreground flex-shrink-0"
@@ -245,7 +250,7 @@ const ConnectionRevelationCard: React.FC<ConnectionRevelationCardProps> = ({
           <div
             key={connection.company}
             className="flex items-center gap-3 p-3 rounded-lg border border-border"
-            style={{ background: 'rgba(255, 255, 255, 0.65)' }}
+            style={GLASS_CARD_STYLE}
           >
             <Building2
               className="w-5 h-5 text-foreground flex-shrink-0"
@@ -278,7 +283,7 @@ const NextStepsCard: React.FC<NextStepsCardProps> = ({ t }) => (
     <div className="space-y-2">
       <div
         className="flex items-center gap-3 p-3 rounded-lg border border-border"
-        style={{ background: 'rgba(255, 255, 255, 0.65)' }}
+        style={GLASS_CARD_STYLE}
       >
         <UserPlus
           className="w-5 h-5 text-foreground flex-shrink-0"
@@ -290,7 +295,7 @@ const NextStepsCard: React.FC<NextStepsCardProps> = ({ t }) => (
       </div>
       <div
         className="flex items-center gap-3 p-3 rounded-lg border border-border"
-        style={{ background: 'rgba(255, 255, 255, 0.65)' }}
+        style={GLASS_CARD_STYLE}
       >
         <Mail
           className="w-5 h-5 text-foreground flex-shrink-0"
@@ -302,7 +307,7 @@ const NextStepsCard: React.FC<NextStepsCardProps> = ({ t }) => (
       </div>
       <div
         className="flex items-center gap-3 p-3 rounded-lg border border-border"
-        style={{ background: 'rgba(255, 255, 255, 0.65)' }}
+        style={GLASS_CARD_STYLE}
       >
         <Globe
           className="w-5 h-5 text-foreground flex-shrink-0"
@@ -381,7 +386,9 @@ export const OnboardingComplete: React.FC = () => {
       <div className="mb-8 text-center" data-testid="celebration-header">
         <div
           className="w-20 h-20 rounded-full flex items-center justify-center mx-auto mb-4 animate-bounce"
-          style={{ background: 'rgba(30, 61, 89, 0.08)' }}
+          style={{
+            background: 'color-mix(in srgb, var(--foreground) 8%, transparent)',
+          }}
         >
           <CheckCircle
             className="w-10 h-10 text-foreground"

@@ -19,11 +19,8 @@ import type {
   IntegrationService,
   IntegrationActions,
 } from '../../components/settings/types';
-import type { PromptCategory } from '../../components/settings/modals/PromptManagementModal';
 import type { Settings } from '../../hooks/app/useSettings';
-import { updatePromptInCategory } from './helpers/promptHelpers';
 import { createIntegrationServices } from './integrationServices';
-import { settingsClient } from '../../ipc/clients';
 
 export interface SettingsTab {
   id: string;
@@ -164,13 +161,6 @@ function buildSettingsItems(tSettings: (key: string) => string) {
       tabId: 'ai',
     },
     {
-      id: 'prompts',
-      title: tSettings('items.prompts.title'),
-      description: tSettings('items.prompts.description'),
-      keywords: ['prompt', 'template', 'customize'],
-      tabId: 'ai',
-    },
-    {
       id: 'deduplication',
       title: tSettings('items.deduplication.title'),
       description: tSettings('items.deduplication.description'),
@@ -206,50 +196,6 @@ function buildSettingsItems(tSettings: (key: string) => string) {
   ];
 }
 
-// Default AI prompts configuration
-const DEFAULT_PROMPTS: PromptCategory[] = [
-  {
-    name: 'Contact Enhancement',
-    description: 'Prompts for enriching contact information',
-    prompts: {
-      linkedin_profile: {
-        name: 'LinkedIn Profile Analysis',
-        description: 'Extract structured data from LinkedIn profiles',
-        version: '1.0.0',
-        template:
-          'Analyze the following LinkedIn profile and extract: name, job title, company, location, skills, and summary. Format the output as JSON.',
-      },
-      company_research: {
-        name: 'Company Research',
-        description: 'Research company information',
-        version: '1.0.0',
-        template:
-          'Research the following company and provide: industry, size, founded year, headquarters, and key products/services. Format as JSON.',
-      },
-    },
-  },
-  {
-    name: 'Communication',
-    description: 'Prompts for drafting communications',
-    prompts: {
-      email_draft: {
-        name: 'Email Draft',
-        description: 'Generate professional email drafts',
-        version: '1.0.0',
-        template:
-          'Draft a professional email with the following details: [Purpose], [Tone], [Key Points]. Keep it concise and action-oriented.',
-      },
-      follow_up: {
-        name: 'Follow-up Message',
-        description: 'Generate follow-up messages',
-        version: '1.0.0',
-        template:
-          'Create a follow-up message referencing: [Previous Interaction], [Next Steps]. Keep it friendly and professional.',
-      },
-    },
-  },
-];
-
 /** Shape of a searchable settings item */
 interface SettingsSearchItem {
   id: string;
@@ -262,8 +208,6 @@ interface SettingsSearchItem {
 export interface UseSettingsLogicReturn {
   // State
   activeTab: string;
-  showPromptModal: boolean;
-  selectedPromptCategory: string | null;
 
   // Settings data
   settings: Settings;
@@ -279,8 +223,6 @@ export interface UseSettingsLogicReturn {
 
   // Handlers
   setActiveTab: (tab: string) => void;
-  setShowPromptModal: (show: boolean) => void;
-  setSelectedPromptCategory: (category: string | null) => void;
   updateSetting: (key: keyof Settings, value: Settings[keyof Settings]) => void;
   updateSettings: (changes: Partial<Settings>) => void;
   connectIntegration: (
@@ -301,15 +243,6 @@ export interface UseSettingsLogicReturn {
   // Integration services
   integrationServices: IntegrationService[];
   integrationActions: IntegrationActions;
-
-  // Prompt management
-  availablePrompts: PromptCategory[];
-  handleSavePrompt: (
-    category: string,
-    key: string,
-    template: string
-  ) => Promise<void>;
-  handleResetPrompts: () => Promise<void>;
 }
 
 export function useSettingsLogic(
@@ -346,12 +279,6 @@ export function useSettingsLogic(
 
   // Local state
   const [activeTab, setActiveTab] = useState<string>('general');
-  const [showPromptModal, setShowPromptModal] = useState(false);
-  const [selectedPromptCategory, setSelectedPromptCategory] = useState<
-    string | null
-  >(null);
-  const [availablePrompts, setAvailablePrompts] =
-    useState<PromptCategory[]>(DEFAULT_PROMPTS);
 
   // Load integration statuses on mount
   useEffect(() => {
@@ -415,61 +342,9 @@ export function useSettingsLogic(
     [setThemeMode]
   );
 
-  // Prompt management functions
-  const handleSavePrompt = useCallback(
-    async (category: string, key: string, template: string) => {
-      try {
-        // Save to settings via IPC
-        const settingsKey = `ai_prompts_${category}_${key}`;
-        const result = await settingsClient.update({
-          [settingsKey]: template,
-        });
-
-        if (result.success) {
-          // Update local state
-          setAvailablePrompts((prev) =>
-            updatePromptInCategory(prev, category, key, template)
-          );
-
-          analyticsService.trackEvent('prompt_saved', { category, key });
-        } else {
-          throw new Error(result.error || 'Failed to save prompt');
-        }
-      } catch (error) {
-        logger.error('Failed to save prompt:', error as Record<string, any>);
-        throw error;
-      }
-    },
-    []
-  );
-
-  const handleResetPrompts = useCallback(async () => {
-    try {
-      // Reset to defaults via IPC (delete custom prompt settings)
-      const result = await settingsClient.update({
-        ai_prompts_reset: true,
-      });
-
-      if (result.success) {
-        // Reset local state to defaults
-        setAvailablePrompts(DEFAULT_PROMPTS);
-        analyticsService.trackEvent('prompts_reset');
-        showMessage('success', tSettings('prompts.resetSuccess'));
-      } else {
-        throw new Error(result.error || 'Failed to reset prompts');
-      }
-    } catch (error) {
-      logger.error('Failed to reset prompts:', error as Record<string, any>);
-      showMessage('error', tSettings('prompts.resetError'));
-      throw error;
-    }
-  }, [showMessage, tSettings]);
-
   return {
     // State
     activeTab,
-    showPromptModal,
-    selectedPromptCategory,
 
     // Settings data
     settings,
@@ -485,8 +360,6 @@ export function useSettingsLogic(
 
     // Handlers
     setActiveTab: handleTabChange,
-    setShowPromptModal,
-    setSelectedPromptCategory,
     updateSetting: handleUpdateSetting,
     updateSettings,
     connectIntegration,
@@ -505,10 +378,5 @@ export function useSettingsLogic(
     // Integration services
     integrationServices,
     integrationActions,
-
-    // Prompt management
-    availablePrompts,
-    handleSavePrompt,
-    handleResetPrompts,
   };
 }

@@ -382,8 +382,9 @@ describe('CommandPalette', () => {
 
       expect(screen.getByText('/create contact')).toBeInTheDocument();
       expect(screen.getByText('/create company')).toBeInTheDocument();
-      expect(screen.getByText('/recent')).toBeInTheDocument();
-      expect(screen.getByText('/activity')).toBeInTheDocument();
+      expect(screen.queryByText('/recent')).not.toBeInTheDocument();
+      expect(screen.getByTestId('command-item-tasks')).toBeInTheDocument();
+      expect(screen.getByTestId('command-item-bookmarks')).toBeInTheDocument();
       expect(screen.getByText('Settings')).toBeInTheDocument();
     });
 

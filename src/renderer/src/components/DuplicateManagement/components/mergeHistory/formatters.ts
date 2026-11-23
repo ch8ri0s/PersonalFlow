@@ -17,7 +17,7 @@ export const formatDate = (dateStr: string): string => {
 export const getStatusBadgeConfig = (
   merge: MergeHistory
 ): {
-  label: string;
+  labelKey: string;
   Icon: React.ComponentType<{ className?: string }>;
   className: string;
 } => {
@@ -26,14 +26,14 @@ export const getStatusBadgeConfig = (
 
   if (merge.is_undone) {
     return {
-      label: 'Undone',
+      labelKey: 'duplicates.mergeHistory.item.statusUndone',
       Icon: FaUndo,
       className: `${baseClasses} bg-gray-100 text-gray-800`,
     };
   }
 
   return {
-    label: 'Completed',
+    labelKey: 'duplicates.mergeHistory.item.statusCompleted',
     Icon: FaCheck,
     className: `${baseClasses} bg-success-100 text-success-800`,
   };
@@ -44,24 +44,32 @@ export const getStatusBadgeConfig = (
  */
 export const getStrategyBadgeConfig = (
   strategy: string
-): { label: string; className: string } => {
+): { labelKey?: string; label: string; className: string } => {
   const baseClasses =
     'inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium';
 
-  const strategyConfig: Record<string, { bg: string; label: string }> = {
-    manual: { bg: 'bg-info-100 text-info-700', label: 'Manual' },
-    auto: { bg: 'bg-purple-100 text-purple-800', label: 'Automatic' },
-    ai_assisted: { bg: 'bg-indigo-100 text-indigo-800', label: 'AI Assisted' },
+  const strategyConfig: Record<string, { bg: string; labelKey: string }> = {
+    manual: {
+      bg: 'bg-info-100 text-info-700',
+      labelKey: 'duplicates.mergeHistory.item.strategyManual',
+    },
+    auto: {
+      bg: 'bg-purple-100 text-purple-800',
+      labelKey: 'duplicates.mergeHistory.item.strategyAuto',
+    },
+    ai_assisted: {
+      bg: 'bg-indigo-100 text-indigo-800',
+      labelKey: 'duplicates.mergeHistory.item.strategyAiAssisted',
+    },
   };
 
-  const config = strategyConfig[strategy] || {
-    bg: 'bg-gray-100 text-gray-800',
-    label: strategy,
-  };
+  const config = strategyConfig[strategy];
 
+  // An unknown strategy has no translation: show its raw name.
   return {
-    label: config.label,
-    className: `${baseClasses} ${config.bg}`,
+    labelKey: config?.labelKey,
+    label: strategy,
+    className: `${baseClasses} ${config?.bg ?? 'bg-gray-100 text-gray-800'}`,
   };
 };
 
@@ -70,13 +78,14 @@ export const getStrategyBadgeConfig = (
  */
 export const formatListWithEllipsis = (
   items: string[],
-  maxDisplay: number = 3
+  maxDisplay: number = 3,
+  formatMore: (remaining: number) => string = (remaining) => `+${remaining}`
 ): string => {
   const displayed = items.slice(0, maxDisplay).join(', ');
   const remaining = items.length - maxDisplay;
 
   if (remaining > 0) {
-    return `${displayed} +${remaining} more`;
+    return `${displayed} ${formatMore(remaining)}`;
   }
 
   return displayed;

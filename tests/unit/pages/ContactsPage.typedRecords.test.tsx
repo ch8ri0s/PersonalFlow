@@ -58,7 +58,6 @@ vi.mock('../../../src/renderer/src/pages/contacts/useContactsLogic', () => ({
     submitting: false,
     localError: null,
     companyFilter: null,
-    companyFilterName: null,
     handleCompanyFilterChange: vi.fn(),
     verificationStale: false,
     toggleVerificationStale: vi.fn(),

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: EUPL-1.2
 import React from 'react';
+import { useTranslation } from 'react-i18next';
 
 interface MergeHistoryPaginationProps {
   currentPage: number;
@@ -20,6 +21,7 @@ export const MergeHistoryPagination: React.FC<MergeHistoryPaginationProps> = ({
   onPreviousPage,
   onNextPage,
 }) => {
+  const { t } = useTranslation();
   const startItem = currentPage * pageSize + 1;
   const endItem = Math.min((currentPage + 1) * pageSize, totalCount);
 
@@ -29,7 +31,11 @@ export const MergeHistoryPagination: React.FC<MergeHistoryPaginationProps> = ({
       data-testid="merge-history-pagination"
     >
       <div className="text-sm text-muted-foreground">
-        Showing {startItem} to {endItem} of {totalCount}
+        {t('pagination.showingRange', {
+          start: startItem,
+          end: endItem,
+          total: totalCount,
+        })}
       </div>
       <div className="flex gap-2">
         <button
@@ -38,7 +44,7 @@ export const MergeHistoryPagination: React.FC<MergeHistoryPaginationProps> = ({
           className="rounded-md border bg-background px-4 py-2 text-sm font-medium disabled:opacity-50 disabled:cursor-not-allowed hover:bg-muted"
           data-testid="merge-history-pagination-prev"
         >
-          Previous
+          {t('common.previous')}
         </button>
         <button
           onClick={onNextPage}
@@ -46,7 +52,7 @@ export const MergeHistoryPagination: React.FC<MergeHistoryPaginationProps> = ({
           className="rounded-md border bg-background px-4 py-2 text-sm font-medium disabled:opacity-50 disabled:cursor-not-allowed hover:bg-muted"
           data-testid="merge-history-pagination-next"
         >
-          Next
+          {t('common.next')}
         </button>
       </div>
     </div>

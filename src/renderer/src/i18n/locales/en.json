@@ -1034,10 +1034,6 @@
         "title": "AI Model",
         "description": "View the built-in local AI model"
       },
-      "prompts": {
-        "title": "Prompt Management",
-        "description": "Customize prompts used for AI processing"
-      },
       "deduplication": {
         "title": "Deduplication",
         "description": "Configure duplicate detection thresholds"
@@ -1429,10 +1425,6 @@
     "enableCloudSync": "Enable Cloud Synchronization",
     "syncDescription": "Sync your data across devices using cloud storage",
     "syncFrequency": "Sync Frequency (minutes)",
-    "prompts": {
-      "resetSuccess": "Prompts reset to defaults successfully",
-      "resetError": "Failed to reset prompts"
-    },
     "enableAI": "Enable AI Features",
     "aiDescription": "Use AI to enhance your contact management",
     "localModel": "Local Model",
@@ -1645,27 +1637,13 @@
     "requestPermission": "Request Permission",
     "failedToLoadStatus": "Failed to load status",
     "permissionRequestFailed": "Permission request failed",
-    "promptManagement": "Prompt Management",
     "customPrompts": "Custom Prompts",
-    "resetToDefaults": "Reset to Defaults",
     "promptSaved": "Prompt saved successfully",
     "failedToSavePrompt": "Failed to save prompt",
     "promptsReset": "All prompts have been reset to defaults",
     "failedToResetPrompts": "Failed to reset prompts",
     "installedLocalModel": "Installed Local Model:",
     "builtInLocalModel": "Built-in local model for AI tasks",
-    "customizeAiProcessing": "Customize how AI processes your data",
-    "modifyPrompts": "Modify prompts for contact analysis, email classification, and other AI features",
-    "managePrompts": "Manage Prompts",
-    "availablePromptCategories": "Available Prompt Categories",
-    "contactAnalysisEnrichment": "Contact Analysis & Enrichment",
-    "emailClassification": "Email Classification",
-    "companyIntelligence": "Company Intelligence",
-    "meetingSummarization": "Meeting Summarization",
-    "customizationOptions": "Customization Options",
-    "editPromptTemplates": "Edit prompt templates",
-    "adjustAiBehavior": "Adjust AI behavior",
-    "exportImportPrompts": "Export/Import prompts",
     "cloudSyncComingSoon": "Cloud synchronization will be available in a future update",
     "syncWithMacOS": "Sync your contacts with macOS Contacts app",
     "appleContactsNotAvailable": "Apple Contacts Not Available",
@@ -2215,7 +2193,6 @@
     }
   },
   "intelligence": {
-    "duplicateDetection": "Duplicate Detection",
     "contactsScanned": "contacts scanned",
     "scan": "Scan",
     "scanning": "Scanning...",
@@ -2559,7 +2536,35 @@
       "fieldsMerged": "Fields merged",
       "fields": "{{count}} field",
       "fields_one": "{{count}} field",
-      "fields_other": "{{count}} fields"
+      "fields_other": "{{count}} fields",
+      "item": {
+        "title": "{{type}} Merge",
+        "titleNamed": "{{type}} Merge: {{name}}",
+        "statusUndone": "Undone",
+        "statusCompleted": "Completed",
+        "strategyManual": "Manual",
+        "strategyAuto": "Automatic",
+        "strategyAiAssisted": "AI Assisted",
+        "unknownUser": "Unknown user",
+        "unknownEntity": "unknown entity",
+        "entitiesMerged_one": "{{count}} entity merged",
+        "entitiesMerged_other": "{{count}} entities merged",
+        "more": "+{{count}} more",
+        "source": "Source:",
+        "mergedInto": "Merged into:",
+        "undoneOn": "Undone on {{date}}",
+        "undoneOnBy": "Undone on {{date}} by {{user}}",
+        "undoReason": "Reason: {{reason}}",
+        "undo": "Undo",
+        "undoAria": "Undo this merge operation",
+        "undoneAria": "This merge has been undone",
+        "undoUnavailable": "Undo not available",
+        "undoUnavailableAria": "Undo is not available for this merge",
+        "ariaCompleted_one": "Merge into {{name}} from {{date}}, completed, {{count}} entity merged. Press Enter to view details.",
+        "ariaCompleted_other": "Merge into {{name}} from {{date}}, completed, {{count}} entities merged. Press Enter to view details.",
+        "ariaUndone_one": "Merge into {{name}} from {{date}}, undone, {{count}} entity merged. Press Enter to view details.",
+        "ariaUndone_other": "Merge into {{name}} from {{date}}, undone, {{count}} entities merged. Press Enter to view details."
+      }
     },
     "mergeItem": {
       "statusCompleted": "completed",
@@ -2590,7 +2595,9 @@
       "undoMerge": "Undo Merge",
       "undoing": "Undoing...",
       "postMergeWarningTitle": "Post-Merge Changes Detected",
-      "postMergeWarningDescription": "The merged contact has been modified since the merge. Undoing will discard these post-merge changes and restore the original contacts."
+      "postMergeWarningDescription": "The merged contact has been modified since the merge. Undoing will discard these post-merge changes and restore the original contacts.",
+      "dialogDescription_one": "Are you sure you want to undo this merge? This will restore {{count}} original entity.",
+      "dialogDescription_other": "Are you sure you want to undo this merge? This will restore {{count}} original entities."
     },
     "preview": {
       "title": "Merge Preview",
@@ -2852,7 +2859,14 @@
     "asyncError": "Async Operation Error",
     "operationFailed": "The operation could not be completed",
     "contactSupport": "Contact Support",
-    "reportIssue": "Report Issue"
+    "reportIssue": "Report Issue",
+    "pageErrorTitle": "Page Error",
+    "pageLoadProblem": "There was a problem loading this page",
+    "errorDetails": "Error Details",
+    "goHome": "Go Home",
+    "reloadApplication": "Reload Application",
+    "componentStackTrace": "Component Stack Trace",
+    "pageLoadProblemNamed": "There was a problem loading the {{page}} page"
   },
   "toasts": {
     "contactCreated": "Contact created successfully",
@@ -3018,12 +3032,15 @@
     "commands": {
       "createContact": "/create contact",
       "createCompany": "/create company",
-      "recent": "/recent",
-      "activity": "/activity",
       "settings": "Settings",
       "goToDashboard": "Go to Dashboard",
       "goToContacts": "Go to Contacts",
-      "goToCompanies": "Go to Companies"
+      "goToCompanies": "Go to Companies",
+      "goToTasks": "Go to Tasks",
+      "goToDuplicates": "Go to Duplicates",
+      "goToSuggestions": "Go to AI Suggestions",
+      "goToRecheckQueue": "Go to Re-check Queue",
+      "goToBookmarks": "Go to Bookmarks"
     },
     "keyboard": {
       "toNavigate": "to navigate",
@@ -3037,6 +3054,9 @@
       "daysAgo": "{{count}} days ago",
       "weeksAgo": "{{count}} weeks ago",
       "monthsAgo": "{{count}} months ago"
+    },
+    "badges": {
+      "new": "New"
     }
   },
   "navigation": {
@@ -3568,7 +3588,8 @@
       },
       "skip": "Skip for now",
       "skipAriaLabel": "Skip onboarding and go to dashboard",
-      "languageSelector": "Select language"
+      "languageSelector": "Select language",
+      "systemLanguage": "System"
     },
     "manual": {
       "title": "Add Your First Contact",

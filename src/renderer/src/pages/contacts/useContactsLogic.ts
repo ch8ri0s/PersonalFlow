@@ -7,16 +7,13 @@
 import { useState, useCallback, useMemo, useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Contact } from '../../types';
-import { useContacts, useAnalytics, useCompany } from '../../hooks';
+import { useContacts, useAnalytics } from '../../hooks';
 import { useContactTextSearch } from '../../hooks/domain/useContactTextSearch';
 import type { ContactSearchResult } from '../../hooks/domain/useContactTextSearch';
 import { useContactsCRUD } from './useContactsCRUD';
-import { logger } from '../../utils/logger';
 import { analyticsService } from '../../services/AnalyticsService';
-import { Company } from '../../types/entities';
 import { parseNameFromSearch } from '../../utils/nameParser';
 import { useUIStore } from '../../stores/uiStore';
-import { contactClient } from '../../ipc/clients';
 
 export interface UseContactsLogicReturn {
   // Data
@@ -33,11 +30,7 @@ export interface UseContactsLogicReturn {
 
   // Company filter
   companyFilter: string | null;
-  companyFilterName: string | null;
-  handleCompanyFilterChange: (
-    companyId: string | null,
-    companyName?: string
-  ) => void;
+  handleCompanyFilterChange: (companyId: string | null) => void;
 
   // Story 55.3: "unverified 6+ months" staleness filter
   verificationStale: boolean;
@@ -63,47 +56,18 @@ export interface UseContactsLogicReturn {
   handleAddContact: () => void;
   handleEditContact: (contact: Contact) => void;
   handleDeleteContact: (contactId: string) => Promise<void>;
-  handleCreateContact: (contactData: Partial<Contact>) => Promise<void>;
-  handleUpdateContact: (
-    contactId: string,
-    updates: Partial<Contact>
-  ) => Promise<void>;
   handleCloseModals: () => void;
   handleExport: () => void;
   showExportDialog: boolean;
   setShowExportDialog: (open: boolean) => void;
-  handleImport: (file: File) => Promise<void>;
   refetch: () => void;
-  onCloseModals: () => void;
-  onCreateContact: (data: Partial<Contact>) => Promise<void>;
-  onUpdateContact: (id: string, data: Partial<Contact>) => Promise<void>;
   /** Handler for creating contact from search term (empty state) */
   handleCreateFromSearch: (searchTerm: string) => void;
-}
-
-// Helper function for import
-async function importContacts(file: File): Promise<number> {
-  const fileContent = await file.text();
-  const response = await contactClient.import({
-    data: fileContent,
-    format: file.name.endsWith('.csv') ? 'csv' : 'json',
-  });
-
-  if (!response.success) {
-    throw new Error(response.error || 'Import failed');
-  }
-
-  const imported = response.data.imported;
-  logger.info(`Imported ${imported} contacts`);
-  return imported;
 }
 
 export function useContactsLogic(): UseContactsLogicReturn {
   const [searchParams, setSearchParams] = useSearchParams();
   const companyFilter = searchParams.get('company');
-  const [companyFilterName, setCompanyFilterName] = useState<string | null>(
-    null
-  );
 
   // Server-side pagination state from Zustand store (persists across route changes)
   const paginationState = useUIStore((state) => state.paginationState.contacts);
@@ -157,10 +121,6 @@ export function useContactsLogic(): UseContactsLogicReturn {
   const contacts = rawContacts ?? [];
   const totalContacts = meta?.total ?? contacts.length;
 
-  // Targeted single-entity lookup for the filter chip's company name — NOT
-  // an unbounded useCompanies() fetch of every company just to resolve one
-  // name. Reuses useCompany()'s own skip-when-empty-id + cache behavior.
-  const { data: companyFilterEntity } = useCompany(companyFilter ?? '');
   const { trackFeatureUsage } = useAnalytics();
 
   // Text search (Story 3.1)
@@ -179,16 +139,9 @@ export function useContactsLogic(): UseContactsLogicReturn {
     analyticsService.trackPageView('contacts');
   }, []);
 
-  // Look up company name when filter is set but name is not known
-  useEffect(() => {
-    if (companyFilter && !companyFilterName && companyFilterEntity) {
-      setCompanyFilterName((companyFilterEntity as Company).name);
-    }
-  }, [companyFilter, companyFilterName, companyFilterEntity]);
-
   // Handle company filter changes — reset pagination on filter change
   const handleCompanyFilterChange = useCallback(
-    (companyId: string | null, companyName?: string) => {
+    (companyId: string | null) => {
       setPaginationFor('contacts', { ...paginationState, pageIndex: 0 });
       if (companyId) {
         setSearchParams(
@@ -198,7 +151,6 @@ export function useContactsLogic(): UseContactsLogicReturn {
           },
           { replace: true }
         );
-        setCompanyFilterName(companyName || null);
         trackFeatureUsage('contacts_filtered_by_company');
       } else {
         setSearchParams(
@@ -208,7 +160,6 @@ export function useContactsLogic(): UseContactsLogicReturn {
           },
           { replace: true }
         );
-        setCompanyFilterName(null);
       }
     },
     [paginationState, setPaginationFor, setSearchParams, trackFeatureUsage]
@@ -246,15 +197,10 @@ export function useContactsLogic(): UseContactsLogicReturn {
     submitting,
     localError,
     handleDeleteContact,
-    handleCreateContact,
-    handleUpdateContact,
   } = useContactsCRUD({
     refetch,
     clearCache,
     trackFeatureUsage,
-    setShowAddModal,
-    setShowEditModal,
-    setEditingContact,
   });
 
   const handleAddContact = useCallback(() => {
@@ -298,20 +244,6 @@ export function useContactsLogic(): UseContactsLogicReturn {
     setShowExportDialog(true);
   }, [trackFeatureUsage]);
 
-  const handleImport = useCallback(
-    async (file: File) => {
-      try {
-        trackFeatureUsage('contacts_import_started');
-        const count = await importContacts(file);
-        trackFeatureUsage('contacts_imported', { count });
-        await refetch();
-      } catch (err) {
-        logger.error('Import error:', err as Record<string, any>);
-      }
-    },
-    [refetch, trackFeatureUsage]
-  );
-
   return {
     contacts,
     loading,
@@ -322,7 +254,6 @@ export function useContactsLogic(): UseContactsLogicReturn {
     pagination,
     setPagination,
     companyFilter,
-    companyFilterName,
     handleCompanyFilterChange,
     verificationStale,
     toggleVerificationStale,
@@ -342,17 +273,11 @@ export function useContactsLogic(): UseContactsLogicReturn {
     handleAddContact,
     handleEditContact,
     handleDeleteContact,
-    handleCreateContact,
-    handleUpdateContact,
     handleCloseModals,
     handleExport,
     showExportDialog,
     setShowExportDialog,
-    handleImport,
     refetch,
-    onCloseModals: handleCloseModals,
-    onCreateContact: handleCreateContact,
-    onUpdateContact: handleUpdateContact,
     handleCreateFromSearch,
   };
 }

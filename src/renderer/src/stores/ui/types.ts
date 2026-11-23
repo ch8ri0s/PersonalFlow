@@ -97,7 +97,6 @@ export interface ClassicRouter {
 
 export interface ViewModeSlice {
   viewMode: ViewMode;
-  setViewMode: (mode: ViewMode) => void;
   /** Enter Graph mode, persisted. It never navigates: the URL stays. */
   switchToGraph: () => void;
   /**

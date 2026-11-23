@@ -55,10 +55,10 @@ Functions with >4 parameters must use an options object (ESLint `max-params` rul
 
 When code and prose disagree, trust the code path named here — not a count, a snapshot, or an older doc. Enumerate directories; never trust a hardcoded file count.
 
-- **Architecture spine** → `_bmad-output/planning-artifacts/architecture.md` (re-distilled 2026-09-02, AD-1..AD-20). Nested `CLAUDE.md` files are layer-local traps and must not contradict those ADs. The 2026-02-04 Electron-38 snapshot of this file is superseded. `docs/04-specification/00-architecture-overview.md` and `01-service-architecture.md` remain **SUPERSEDED**.
+- **Architecture spine** → `_bmad-output/planning-artifacts/architecture.md` (re-distilled 2026-09-02, amended since; AD-1..AD-28). Nested `CLAUDE.md` files are layer-local traps and must not contradict those ADs. The 2026-02-04 Electron-38 snapshot of this file is superseded. `docs/04-specification/00-architecture-overview.md` and `01-service-architecture.md` remain **SUPERSEDED**.
 - **Schema** → `src/database/migrations/` is canonical (enumerate the directory — don't trust a count). The root `knowledge-graph-schema.sql` is **DEAD/removed** (it described a schema that never ran — wrong table names, columns, and type enum); never read it.
 - **Live LLM prompts** → inline strings in `src/services/kg/transformers/extraction/*`, `src/services/kg/intelligence/linkedin/LinkedInProfileLLMExtractor.ts`, and `src/services/kg/intelligence/nl-query-prompts.ts`. `src/prompts/*.yaml` + `PromptLoader` are **DEAD/removed** — there is no YAML-driven prompt system, and `src/electron/ai-worker/` no longer exists.
-- **Dedup thresholds & merge semantics** → canonical files and the provenance-vs-stored-values split are documented in `src/services/kg/CLAUDE.md`; the short version: `DeduplicationConfig.ts` (auto-merge `0.93` / review `0.65`) and `MergeOperationsService.ts` win over any other value or doc in the tree.
+- **Dedup thresholds & merge semantics** → canonical files and the provenance-vs-stored-values split are documented in `src/services/kg/CLAUDE.md`; the short version: `DeduplicationConfig.ts` (public entry; values live in `config/defaults.ts` — auto-merge `0.93` / review `0.65`) and `MergeOperationsService.ts` win over any other value or doc in the tree.
 - **Service layout** → facades + factory handlers + repositories — enumerate `src/services/kg/`, `src/electron/handlers/migrated/`, `src/repositories/`. Do not implement the old "7 services / 3 tables" model.
 - **Root `*_ANALYSIS.md`** (`TECHNICAL_DEBT_ANALYSIS.md`, `TEST_DEBT_ANALYSIS.md`, `PERFORMANCE_ANALYSIS.md`) → **HISTORICAL (2025-11)**; do not cite as current.
 - **`instructions/`** → **HISTORICAL** early brief (REST / LangChain). See `instructions/README.md`. Live guidance is this file + nested `src/**/CLAUDE.md`.
@@ -90,7 +90,7 @@ Pattern detail lives in the nested guide for the layer it applies to — modal s
 
 Enumerate `package.json` scripts — they are the truth. Non-obvious ones: `test:dev` (fast local runs: plain `vitest run`), `lint:prune` (prunes stale eslint suppressions — two suppression files exist), `test:integration` (PR CI runs a related, **blocking** subset — still run the full suite locally when unsure), `check:epic-close` (run `npm run check:epic-close -- <epic>` before an epic retrospective: reconciles story/spec/tracker/epic-file statuses and checks each done story's `final_revision` reached dev; on demand, not CI).
 
-**CI gates a PR must clear** (beyond typecheck/lint): diff coverage ≥80% on changed lines (ADR-014, enforcing — `scripts/diff-coverage.cjs`); `check:repo-coverage` (every repository class needs a test); `check:components` (component size limits); `check:circular` (madge); related integration (`Integration (related)`, enforcing); Stryker `mutation:diff` with `MUTATION_ENFORCE=1` (enforcing on allowlisted hot paths). Details: `tests/CLAUDE.md`.
+**CI gates a PR must clear** (beyond typecheck/lint): the list and the unit-vs-integration CI split live in `tests/CLAUDE.md` — read it before assuming a test runs (or not) on PRs.
 
 ### Git Flow
 
@@ -101,7 +101,7 @@ Protected branches: `main` (production), `dev` (integration) — no direct push.
 
 ### Issue Tracking & Review
 
-- Follow-up work is tracked in `_bmad-output/implementation-artifacts/deferred-work.md` and `sprint-status.yaml`. Beads (`bd`) was removed on 2026-10-15; its issues, including the still-open ones, are archived in `beads-archive.md` in the same directory, so `PersonalFlow-xxx` IDs resolve there. End-of-session "Landing the Plane" ritual: see `AGENTS.md`.
+- Follow-up tracking (`deferred-work.md`, `sprint-status.yaml`, the Beads archive where `PersonalFlow-xxx` IDs resolve) and the end-of-session "Landing the Plane" ritual: see `AGENTS.md`.
 - Code review checklist: **`REVIEW.md`** (repo root) — used by `/code-review`, human reviewers, and CI reviewers.
 
 ### Planning Documents
@@ -144,6 +144,7 @@ gbrain's `code_*` surfaces overlap CodeGraph but are thinner — CodeGraph stays
 
 - One tool: `codegraph_explore` (MCP) or `codegraph explore "<question or symbols>"` / `codegraph node <symbol|file>` (shell).
 - Reach for it **before** grep/find when locating code or checking who calls what. One call returns verbatim line-numbered source plus call paths and blast radius.
+
 - It reports what it found, not what it missed. For negative or exhaustive claims ("nothing else calls X", "this is dead"), confirm with grep before asserting.
 - **Check freshness first.** The file watcher only runs while the CodeGraph daemon is alive, and it exits after 5 minutes idle — so anything landing while it is down (`git pull`, another worktree, overnight work) is silently missed. A stale index does not error; it answers "no indexed file matches" for code that exists. Run `codegraph sync` (incremental, ~1s) after pulling or at session start; `codegraph status` shows the current state.
 

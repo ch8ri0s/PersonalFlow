@@ -41,7 +41,8 @@ export function createFindContactsHandler(
         const lowerTag = tag.trim().toLowerCase();
         contacts = contacts.filter((c: any) =>
           (Array.isArray(c.tags) ? c.tags : []).some(
-            (t: unknown) => typeof t === 'string' && t.toLowerCase() === lowerTag
+            (t: unknown) =>
+              typeof t === 'string' && t.toLowerCase() === lowerTag
           )
         );
       }

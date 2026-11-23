@@ -1,6 +1,6 @@
 # Electron Main Process — IPC Handlers
 
-Main-process code: `snake_case`. The preload layer does the snake_case↔camelCase transform — handlers speak snake_case, the renderer sees camelCase.
+Main-process code: `snake_case`. The snake_case↔camelCase conversion happens at the bridge — the typed IPC clients in `src/renderer/src/ipc/` plus residual preload helpers (AD-5); handlers speak snake_case, the renderer sees camelCase.
 
 ## Adding an IPC handler — the 5-step ritual
 
@@ -10,8 +10,8 @@ Missing any step fails silently (channel unreachable or payload dropped):
    ⚠️ `/src/electron/contracts/` does NOT exist — older skills/docs citing it are wrong.
 2. **Handler** in `handlers/migrated/` — factory pattern, Zod-validate input at the boundary, return `ServiceResult`.
 3. **Register** via `registerAndLog()` in `handlers/registerHandlers.ts`.
-4. **Preload + allowlist**: add the invoke prefix (or exact channel) **once** in `src/shared/ipcChannelAllowlist.ts`. Preload (`channels.ts`), `channelRegistry.ts`, and `securityConfig.channelWhitelist` all derive from that file. Also add the matching channel module in `src/main/preload/` (one file per family: `entity.ts`, `merge.ts`, `duplicate.ts`, …). The preload module owns the payload key transform — keys must be camelCase on the renderer side or they're dropped silently.
-5. **Update the handler-count assertion** in the registration test, or CI fails.
+4. **Preload + allowlist**: add the invoke prefix (or exact channel) **once** in `src/shared/ipcChannelAllowlist.ts`. Preload (`channels.ts`), `channelRegistry.ts`, and `securityConfig.channelWhitelist` all derive from that file. Also add the matching channel module in `src/main/preload/` (one file per family: `entity.ts`, `merge.ts`, `duplicate.ts`, …). Keys must reach the renderer as camelCase (typed client or preload helper transform) or they're dropped silently.
+5. **Cover the new group in `tests/unit/handlers/registerHandlers.test.ts`**: mock its `register…Handlers` module and assert it with `toHaveBeenCalledTimes(1)` — there is no global handler count; each group is asserted individually.
 
 Checker: `node scripts/validate-ipc-contracts.cjs`.
 

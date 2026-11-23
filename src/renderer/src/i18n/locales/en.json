@@ -857,6 +857,7 @@
     "gmailSessionExpiredDescription": "Could not refresh your token. Please reconnect.",
     "gmailReauthRequired": "Gmail authorization expired",
     "gmailReauthDescription": "Opening Gmail sign-in to reconnect your account...",
+    "gmailSignInTimedOut": "Gmail sign-in timed out. Try connecting again.",
     "integrationConnected": "{{service}} connected",
     "integrationSetupSuccess": "Your integration has been set up successfully",
     "integrationConnectionFailed": "Connection failed",

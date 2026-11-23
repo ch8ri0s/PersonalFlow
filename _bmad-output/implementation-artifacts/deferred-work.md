@@ -2729,7 +2729,8 @@ location: src/plugins/gmail/services/oauth/GmailOAuthService.ts startOAuthFlow (
 source_spec: `spec-dw-gmail-oauth-failure-signaling.md`
 severity: medium
 reason: OAuthRedirectHandler auto-stops the loopback server after LOOPBACK_SERVER_TIMEOUT_MS but never invokes or unregisters the callback. Gmail has no equivalent of Outlook's scheduleAbandonCleanup, so no gmail:oauth:failed is emitted. useGmailStatus keeps loading:true, and GmailOnboarding polls gmail:getStatus until it unmounts or the user presses Cancel. This predates DW-201, which covers callbacks that fail; here no callback ever arrives.
-status: open
+status: done 2026-11-23
+resolution: branch `fix/dw-gmail-oauth-lifecycle` — every Gmail sign-in attempt now has an abandon timer (LOOPBACK_SERVER_TIMEOUT_MS, unref, cleared on callback, disconnect, replacement and plugin unload); on expiry the Integration is settled (connected if it was, else error) and gmail:oauth:failed is emitted with GMAIL_OAUTH_TIMEOUT_CODE. Follow-ups DW-309..DW-311.
 triaged: 2026-11-19 still open — GmailOAuthService.ts startOAuthFlow (:193-279) still has no abandon timer/scheduleAbandonCleanup; loopback auto-stop never emits gmail:oauth:failed, so Integration stays pending.
 
 ### DW-278: A Gmail startOAuthFlow that fails after flipping the Integration to `pending` cancels the still-live earlier attempt and leaves the status unsettled. The usual cause is a second Connect hitting the
@@ -2739,7 +2740,8 @@ location: src/plugins/gmail/services/oauth/GmailOAuthService.ts startOAuthFlow c
 source_spec: `spec-dw-gmail-oauth-failure-signaling.md`
 severity: medium
 reason: resolveGmailIntegrationEntity writes `pending` and liveStateByIntegration is re-pointed before startLoopbackServer, so a busy slot or an openExternal failure happens after both. The catch then runs abandonLiveAttempt, which adds the id to cancelledIntegrations and drops the live state. The first attempt's callback stays registered: an approval then fails as invalid state, and a denial leaves `pending`, because releaseFailedAttempt sees a cancelled attempt. Refresh is blocked until the next start. Outlook avoids this by acquiring the loopback before touching any entity or attempt state.
-status: open
+status: done 2026-11-23
+resolution: branch `fix/dw-gmail-oauth-lifecycle` — startOAuthFlow acquires the loopback server before touching the Integration or attempt state, and a failed start releases only its own attempt; a keychain failure after the pending write restores the status.
 triaged: 2026-11-19 still open — GmailOAuthService.ts still writes pending (:193) and re-points liveStateByIntegration (:214) before startLoopbackServer (:220); catch runs abandonLiveAttempt (:279), cancelling the live earlier attempt.
 
 ### DW-279: The Suggestions inbox Gmail scan trigger, the one in-app scan surface users can reach, never surfaces a consent-stopped scan: no translated copy and no Manage consent button.
@@ -3338,4 +3340,28 @@ origin: review of branch `fix/dw-282-dedup-sees-edited-and-synced-contacts` (spe
 location: src/services/kg/workflows/DuplicateScanService.ts
 severity: low
 reason: DW-282 moved the background check to `checkContacts`; the legacy scan and its table are now dead code (the spec forbade deleting them in that change). Remove them with a migration for the table.
+status: open
+
+### DW-309: Unverified — a Gmail Connect in the second after a served callback may replace an attempt whose token exchange is still running
+
+origin: review of branch `fix/dw-gmail-oauth-lifecycle` (spec-dw-277-278-gmail-oauth-attempt-lifecycle.md), 2026-11-23
+location: src/plugins/gmail/services/oauth/gmailOAuthGrantSafety.ts (replaceLiveAttempt), src/electron/oauth/OAuthRedirectHandler.ts:360-379
+severity: medium
+reason: If the host frees the loopback slot before onLoopbackCallback finishes the token exchange, a new start gets the slot, re-points the live attempt and deletes the old state record, so an approved grant mid-exchange is lost. Settle by tracing whether the host awaits the handler before stopping its server; if not, refuse replacement while a callback is in flight.
+status: open
+
+### DW-310: A replaced Gmail sign-in attempt ends without a failure for its oauth_state
+
+origin: review of branch `fix/dw-gmail-oauth-lifecycle` (spec-dw-277-278-gmail-oauth-attempt-lifecycle.md), 2026-11-23
+location: src/plugins/gmail/services/oauth/gmailOAuthGrantSafety.ts (replaceLiveAttempt)
+severity: low
+reason: replaceLiveAttempt drops the old attempt silently, so the renderer pending-consent marker and any waiter keyed on that oauth_state never resolve. Predates DW-278. Emit gmail:oauth:failed (a replaced code) for the dropped state, or clear the marker when a newer attempt starts.
+status: open
+
+### DW-311: The Gmail onboarding wizard shows the generic error for a timed-out sign-in
+
+origin: review of branch `fix/dw-gmail-oauth-lifecycle` (spec-dw-277-278-gmail-oauth-attempt-lifecycle.md), 2026-11-23
+location: src/renderer/src/pages/onboarding/GmailOnboarding.tsx:103-116
+severity: low
+reason: Failures map through consentRefusalMessage ?? onboarding.gmail.error.message, so GMAIL_OAUTH_TIMEOUT_CODE shows the generic copy while the toast shows companies.gmailSignInTimedOut. Map the timeout code there too.
 status: open

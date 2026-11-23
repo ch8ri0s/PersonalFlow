@@ -28,23 +28,24 @@ import {
   GAP_ANALYSIS_MAX_PAGE_SIZE,
   INTERACTION_SOURCES,
   INTERACTION_TYPES,
-  LINK_RELATION_TYPES,
 } from './vocabularies';
 
 export * from './vocabularies';
 
-/** Keeps each entry's literal name and input shape in its type. */
-function defineAgentTool<
-  const TName extends string,
-  TShape extends z.ZodRawShape,
->(entry: AgentToolEntry<TName, TShape>): AgentToolEntry<TName, TShape> {
-  return entry;
-}
+import {
+  ADDITIVE,
+  defineAgentTool,
+  DESTRUCTIVE,
+  FULL,
+  READ,
+} from './defineAgentTool';
+import {
+  GET_NETWORK,
+  LINK_CONTACTS,
+  REMOVE_RELATION,
+} from './relationshipEntries';
 
-const READ = { readOnlyHint: true } as const;
-const ADDITIVE = { readOnlyHint: false, destructiveHint: false } as const;
-const DESTRUCTIVE = { readOnlyHint: false, destructiveHint: true } as const;
-const FULL = ['full'] as const;
+export { GET_NETWORK, LINK_CONTACTS, REMOVE_RELATION };
 
 // ── contacts ───────────────────────────────────────────────────────────────
 
@@ -67,7 +68,7 @@ export const FIND_CONTACTS = defineAgentTool({
   profiles: FULL,
   annotations: READ,
   directEligible: false,
-  requires: ['searchService'],
+  requires: ['agentReadService'],
 });
 
 export const GET_CONTACT = defineAgentTool({
@@ -82,7 +83,8 @@ export const GET_CONTACT = defineAgentTool({
   profiles: FULL,
   annotations: READ,
   directEligible: false,
-  requires: ['entityService', 'relationshipService', 'noteFileService'],
+  requires: ['agentReadService'],
+  entity_id_args: ['id'],
 });
 
 export const ADD_CONTACT = defineAgentTool({
@@ -123,7 +125,7 @@ export const ADD_CONTACT = defineAgentTool({
   profiles: FULL,
   annotations: ADDITIVE,
   directEligible: false,
-  requires: ['contactWorkflowService'],
+  requires: ['agentReadService', 'contactWorkflowService'],
 });
 
 export const UPDATE_CONTACT = defineAgentTool({
@@ -156,12 +158,12 @@ export const UPDATE_CONTACT = defineAgentTool({
   annotations: DESTRUCTIVE,
   directEligible: false,
   requires: [
-    'entityService',
-    'relationshipService',
+    'agentReadService',
     'contactWorkflowService',
     'contactRelationService',
     'tagNormalizationService',
   ],
+  entity_id_args: ['id'],
 });
 
 export const ADD_NOTE = defineAgentTool({
@@ -181,7 +183,8 @@ export const ADD_NOTE = defineAgentTool({
   profiles: FULL,
   annotations: ADDITIVE,
   directEligible: true,
-  requires: ['entityService', 'contactWorkflowService'],
+  requires: ['agentReadService', 'contactWorkflowService'],
+  entity_id_args: ['contact_id'],
 });
 
 export const RECORD_INTERACTION = defineAgentTool({
@@ -215,7 +218,8 @@ export const RECORD_INTERACTION = defineAgentTool({
   profiles: FULL,
   annotations: ADDITIVE,
   directEligible: true,
-  requires: ['entityService'],
+  requires: ['agentReadService'],
+  entity_id_args: ['contact_id'],
 });
 
 export const PROPOSE_CONTACT = defineAgentTool({
@@ -260,7 +264,7 @@ export const PROPOSE_CONTACT = defineAgentTool({
   profiles: FULL,
   annotations: ADDITIVE,
   directEligible: false,
-  requires: ['entityService', 'relationshipService', 'searchService'],
+  requires: ['agentReadService'],
 });
 
 // ── graph ──────────────────────────────────────────────────────────────────
@@ -284,7 +288,7 @@ export const SEARCH_GRAPH = defineAgentTool({
   profiles: FULL,
   annotations: READ,
   directEligible: false,
-  requires: ['searchService'],
+  requires: ['agentReadService'],
 });
 
 export const QUERY_ENTITIES = defineAgentTool({
@@ -311,7 +315,7 @@ export const QUERY_ENTITIES = defineAgentTool({
   profiles: FULL,
   annotations: READ,
   directEligible: false,
-  requires: ['entityService'],
+  requires: ['agentReadService'],
 });
 
 export const GET_RELATIONS = defineAgentTool({
@@ -330,7 +334,8 @@ export const GET_RELATIONS = defineAgentTool({
   profiles: FULL,
   annotations: READ,
   directEligible: false,
-  requires: ['relationshipService'],
+  requires: ['agentReadService'],
+  entity_id_args: ['entity_id'],
 });
 
 export const FIND_PATH = defineAgentTool({
@@ -350,7 +355,8 @@ export const FIND_PATH = defineAgentTool({
   profiles: FULL,
   annotations: READ,
   directEligible: false,
-  requires: ['relationshipService'],
+  requires: ['agentReadService'],
+  entity_id_args: ['from_id', 'to_id'],
 });
 
 export const COMMON_CONNECTIONS = defineAgentTool({
@@ -366,7 +372,8 @@ export const COMMON_CONNECTIONS = defineAgentTool({
   profiles: FULL,
   annotations: READ,
   directEligible: false,
-  requires: ['relationshipService'],
+  requires: ['agentReadService'],
+  entity_id_args: ['entity_id_a', 'entity_id_b'],
 });
 
 // ── maintenance ────────────────────────────────────────────────────────────
@@ -394,7 +401,8 @@ export const FIND_DUPLICATES = defineAgentTool({
   profiles: FULL,
   annotations: READ,
   directEligible: false,
-  requires: ['entityService', 'duplicateDetectionService'],
+  requires: ['agentReadService'],
+  entity_id_args: ['contact_id'],
 });
 
 export const CRM_SUMMARY = defineAgentTool({
@@ -407,13 +415,13 @@ export const CRM_SUMMARY = defineAgentTool({
   profiles: FULL,
   annotations: READ,
   directEligible: false,
-  requires: ['entityService', 'crmSummaryService'],
+  requires: ['agentReadService'],
 });
 
 export const GAP_ANALYSIS = defineAgentTool({
   name: 'gap-analysis',
   title: 'Gap Analysis',
-  description: `Report what PersonalFLOW does not know. Gap types: missing_email, missing_phone, missing_company_relation, missing_linkedin, stale_interaction (no interaction in ${RECENCY_HALF_LIFE_DAYS} days), orphan (no relations), incomplete_role. With contact_id: that contact's open gaps, highest severity first. Without: per gap type {total, open} counts and a page of contacts with open gaps, prioritized — the same figures as the app's What to Fix list. Gaps the user dismissed or snoozed are left out (open excludes them, total counts them). Like What to Fix, the list skips a contact whose only open gap is missing_linkedin and that has no role or company; it still counts in missing_linkedin and appears per contact. Read-only, deterministic, no AI.`,
+  description: `Report what PersonalFLOW does not know. Gap types: missing_email, missing_phone, missing_company_relation, missing_linkedin, stale_interaction (no interaction in ${RECENCY_HALF_LIFE_DAYS} days), orphan (no relations), incomplete_role. With contact_id: that contact's open gaps, highest severity first. Without: per gap type {total, open} counts and a page of contacts with open gaps, prioritized — the figures for records assistants may see. Gaps the user dismissed or snoozed are left out (open excludes them, total counts them). Like What to Fix, the list skips a contact whose only open gap is missing_linkedin and that has no role or company; it still counts in missing_linkedin and appears per contact. Read-only, deterministic, no AI.`,
   input: z.object({
     contact_id: z
       .string()
@@ -441,79 +449,8 @@ export const GAP_ANALYSIS = defineAgentTool({
   profiles: FULL,
   annotations: READ,
   directEligible: false,
-  requires: ['insightsService'],
-});
-
-// ── relationships ──────────────────────────────────────────────────────────
-
-export const GET_NETWORK = defineAgentTool({
-  name: 'get-network',
-  title: 'Get Network',
-  description:
-    'Show who a PersonalFLOW contact knows — direct connections (depth 1) or extended network (depth 2).',
-  input: z.object({
-    contact_id: z.string().describe('Contact entity ID'),
-    depth: z
-      .number()
-      .int()
-      .min(1)
-      .max(2)
-      .optional()
-      .describe(
-        'Network depth: 1 (direct) or 2 (friends-of-friends). Default: 1'
-      ),
-  }),
-  class: 'read',
-  profiles: FULL,
-  annotations: READ,
-  directEligible: false,
-  requires: ['entityService', 'relationshipService'],
-});
-
-export const LINK_CONTACTS = defineAgentTool({
-  name: 'link-contacts',
-  title: 'Link Contacts',
-  description:
-    'Create a typed relationship between two PersonalFLOW contacts with optional context.',
-  input: z.object({
-    from_id: z.string().describe('Source contact entity ID'),
-    to_id: z.string().describe('Target contact entity ID'),
-    type: z.enum(LINK_RELATION_TYPES).describe('Relationship type'),
-    context: z
-      .string()
-      .optional()
-      .describe(
-        'Context for the relationship (e.g., "Met at Web Summit 2025")'
-      ),
-  }),
-  class: 'write',
-  profiles: FULL,
-  annotations: ADDITIVE,
-  directEligible: false,
-  requires: ['entityService', 'relationshipService'],
-});
-
-export const REMOVE_RELATION = defineAgentTool({
-  name: 'remove-relation',
-  title: 'End Relation',
-  description:
-    'End a relationship between entities on the date it ended (ended_on, required). History is preserved for point-in-time queries. Deleting a relation is done in the PersonalFLOW app.',
-  input: z.object({
-    relation_id: z.string().describe('Relation ID to end'),
-    // Optional in the schema so a call without it reaches the handler and
-    // gets a typed INVALID_INPUT explaining where deleting happens.
-    ended_on: z
-      .string()
-      .optional()
-      .describe(
-        'Required. ISO date (YYYY-MM-DD) the relationship ended. History is preserved.'
-      ),
-  }),
-  class: 'write',
-  profiles: FULL,
-  annotations: DESTRUCTIVE,
-  directEligible: false,
-  requires: ['relationshipService'],
+  requires: ['agentReadService'],
+  entity_id_args: ['contact_id'],
 });
 
 /**

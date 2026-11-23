@@ -39,7 +39,7 @@ function buildWorkflow() {
     contactRelationService: {
       createContactRelations: vi.fn().mockResolvedValue([]),
     },
-    duplicateDetectionService: { checkSingleContact: vi.fn() },
+    duplicateDetectionService: { checkContacts: vi.fn() },
   } as unknown as ContactCreationWorkflowServices;
   return new ContactCreationWorkflow(services);
 }

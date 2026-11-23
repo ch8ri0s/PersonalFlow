@@ -28,6 +28,18 @@
  *     the pair, and either skip (keep-separate), auto-merge (safe band),
  *     or queue for review.
  *
+ * **Targeted mode** (DW-282, `entityIds`): the automatic per-contact check
+ * after a create (and after an Apple engine run) sweeps only the given
+ * contacts. Their keys are first recomputed from stored state
+ * (`BlockingKeyService.recomputeForEntity`), every candidate except the
+ * contact itself is considered whatever the id order (the full sweep's
+ * `B.id > A.id` rule would drop the pair with an older, higher-id contact),
+ * and pairs are scored on the stored state (properties + Email/Phone
+ * entities + source records) so a contact whose email lives only in a
+ * source record still matches on it. Scoring, same-source / keep-separate
+ * rules, the fan-out cap and the queue idempotency are the full sweep's.
+ * The backfill phase is skipped.
+ *
  * Resumability/idempotency: `findPendingGroupByEntityIds` guards the queue
  * write (a pair already queued is left alone) and `EntityMergeService`
  * soft-deletes the loser of an auto-merge (`is_current = 0`), which drops it
@@ -47,6 +59,7 @@
  */
 import { randomUUID } from 'node:crypto';
 import type { IDatabaseAccess } from '../../../../types/IDatabaseAccess';
+import type { ContactDuplicateCheckResult } from '../../../../types/services/duplicates.types';
 import { logger } from '../../../../utils/logger';
 import type { DuplicateGroupRepository } from '../../../../repositories/DuplicateGroupRepository';
 import type { ContactSourceRecordRepository } from '../../../../repositories/ContactSourceRecordRepository';
@@ -59,8 +72,10 @@ import type { FsComparisonRecord } from './scoring/FellegiSunterMatcher';
 import type { BlockingKeyService } from './blocking/BlockingKeyService';
 import {
   extractContactFields,
+  parseContactProperties,
   HAS_BLOCKABLE_EMAIL_SQL,
   HAS_BLOCKABLE_PHONE_SQL,
+  type BlockingKeyComputeInput,
 } from './blocking/contactKeyFields';
 
 const DEFAULT_BATCH_SIZE = 500;
@@ -104,23 +119,32 @@ export interface HistoricalDedupSweepOptions {
    * idempotent, so a cancelled run simply resumes on the next invocation.
    */
   signal?: AbortSignal;
+  /**
+   * DW-282 targeted mode: sweep only these contacts (keys recomputed first,
+   * candidates considered whatever the id order, backfill skipped). Omit
+   * for the full corpus sweep.
+   */
+  entityIds?: readonly string[];
 }
 
-export interface HistoricalDedupSweepResult {
-  scanned: number;
-  queued: number;
-  autoMerged: number;
-  skippedKeepSeparate: number;
-  /** Candidates dropped because a contact exceeded maxCandidatesPerContact. */
-  truncatedCandidates: number;
-  /** PERF-02: true when the run stopped early because `signal` was aborted. */
-  cancelled: boolean;
-}
+/** One shape for the sweep and the targeted check it backs (DW-282). */
+export type HistoricalDedupSweepResult = ContactDuplicateCheckResult;
 
 interface ContactRow {
   id: string;
   properties: string | null;
   embedding?: Buffer | null;
+}
+
+/** Per-run state threaded through the sweep of each contact. */
+interface SweepRun {
+  autoMerge: boolean;
+  maxCandidates: number;
+  /** Entities soft-deleted by an auto-merge earlier in this run. */
+  removed: Set<string>;
+  result: HistoricalDedupSweepResult;
+  /** DW-282: targeted mode — any id order, stored-state scoring. */
+  targeted: boolean;
 }
 
 /**
@@ -132,18 +156,6 @@ interface ContactRow {
 function bufferToFloat32(buf: Buffer | null | undefined): Float32Array | null {
   if (!buf || buf.byteLength % 4 !== 0) return null;
   return new Float32Array(buf.buffer, buf.byteOffset, buf.byteLength / 4);
-}
-
-function parseProperties(raw: string | null): Record<string, unknown> {
-  if (!raw) return {};
-  try {
-    const parsed: unknown = JSON.parse(raw);
-    return parsed && typeof parsed === 'object'
-      ? (parsed as Record<string, unknown>)
-      : {};
-  } catch {
-    return {};
-  }
 }
 
 /**
@@ -189,17 +201,29 @@ export class HistoricalDedupSweep {
       truncatedCandidates: 0,
       cancelled: false,
     };
+    // Entities soft-deleted by an auto-merge earlier in THIS run — the
+    // outer `is_current = 1` fetch already excludes them from later pages,
+    // but a candidate id can still surface via a stale blocking-key row, so
+    // both the outer loop and the candidate loop consult this set too.
+    const removed = new Set<string>();
+    const run: SweepRun = {
+      autoMerge,
+      maxCandidates,
+      removed,
+      result,
+      targeted: options.entityIds !== undefined,
+    };
+
+    if (options.entityIds) {
+      await this.sweepTargeted(options.entityIds, run, signal);
+      return result;
+    }
 
     await this.backfillBlockingKeys(batchSize, signal);
     if (signal?.aborted) {
       result.cancelled = true;
       return result;
     }
-    // Entities soft-deleted by an auto-merge earlier in THIS run — the
-    // outer `is_current = 1` fetch already excludes them from later pages,
-    // but a candidate id can still surface via a stale blocking-key row, so
-    // both the outer loop and the candidate loop consult this set too.
-    const removed = new Set<string>();
 
     let afterId = '';
     for (;;) {
@@ -214,11 +238,42 @@ export class HistoricalDedupSweep {
       for (const row of batch) {
         result.scanned++;
         if (removed.has(row.id)) continue;
-        await this.sweepContact(row, autoMerge, maxCandidates, removed, result);
+        await this.sweepContact(row, run);
       }
     }
 
     return result;
+  }
+
+  /**
+   * DW-282 targeted mode: refresh each contact's keys from its stored state,
+   * then sweep it against the whole base. Per-contact isolation: one failing
+   * contact never stops the others.
+   */
+  private async sweepTargeted(
+    entityIds: readonly string[],
+    run: SweepRun,
+    signal?: AbortSignal
+  ): Promise<void> {
+    for (const id of new Set(entityIds)) {
+      if (signal?.aborted) {
+        run.result.cancelled = true;
+        return;
+      }
+      run.result.scanned++;
+      if (run.removed.has(id)) continue;
+      try {
+        this.deps.blockingKeyService.recomputeForEntity(id);
+        const row = await this.getContactRow(id);
+        if (!row) continue; // missing or soft-deleted since it was created
+        await this.sweepContact(row, run);
+      } catch (error) {
+        logger.error('HistoricalDedupSweep: targeted check failed for entity', {
+          entityId: id,
+          error: error instanceof Error ? error.message : String(error),
+        });
+      }
+    }
   }
 
   /**
@@ -249,8 +304,10 @@ export class HistoricalDedupSweep {
         // retried next run.
         // (Story 52.7 review)
         try {
-          const fields = extractContactFields(parseProperties(row.properties));
-          this.deps.blockingKeyService.upsertForEntity(row.id, fields);
+          // DW-282: recompute from stored state (properties, then Email/Phone
+          // entities and source records filling gaps) — a properties-only
+          // rewrite would wipe a key those other sources supplied.
+          this.deps.blockingKeyService.recomputeForEntity(row.id);
         } catch (error) {
           logger.error(
             'HistoricalDedupSweep: blocking-key backfill failed for entity',
@@ -286,25 +343,25 @@ export class HistoricalDedupSweep {
     return (row as ContactRow | undefined) ?? null;
   }
 
-  private async sweepContact(
-    a: ContactRow,
-    autoMerge: boolean,
-    maxCandidates: number,
-    removed: Set<string>,
-    result: HistoricalDedupSweepResult
-  ): Promise<void> {
-    const fields = extractContactFields(parseProperties(a.properties));
+  private async sweepContact(a: ContactRow, run: SweepRun): Promise<void> {
+    const { maxCandidates, removed, result } = run;
+    const fields = this.fieldsOf(a, run);
     const candidateIds = this.deps.blockingKeyService.getCandidates(
       a.id,
       fields
     );
 
-    // Each unordered pair is scored exactly once: only when the candidate's id
-    // sorts after A's (A is always visited first in ascending-id order, so the
-    // reverse pairing was already handled — or will be — from the candidate's
-    // own perspective as "A").
+    // Full sweep: each unordered pair is scored exactly once — only when the
+    // candidate's id sorts after A's (A is always visited first in
+    // ascending-id order, so the reverse pairing was already handled — or
+    // will be — from the candidate's own perspective as "A").
+    // Targeted mode (DW-282): only A is visited, so every candidate counts
+    // whatever its id; the queue write stays idempotent either way.
     const eligible = candidateIds.filter(
-      (candidateId) => candidateId > a.id && !removed.has(candidateId)
+      (candidateId) =>
+        candidateId !== a.id &&
+        (run.targeted || candidateId > a.id) &&
+        !removed.has(candidateId)
     );
 
     // Cap fan-out per contact (Task 3.2). A common blocking key must not
@@ -323,23 +380,35 @@ export class HistoricalDedupSweep {
 
     for (const candidateId of toProcess) {
       if (removed.has(candidateId)) continue;
-      await this.processPair(a, candidateId, autoMerge, removed, result);
+      await this.processPair(a, candidateId, run);
     }
+  }
+
+  /**
+   * The fields a contact is blocked and scored on: its properties for the
+   * full sweep (unchanged behaviour); its stored state — properties, then
+   * Email/Phone entities and source records filling gaps — in targeted mode.
+   */
+  private fieldsOf(row: ContactRow, run: SweepRun): BlockingKeyComputeInput {
+    if (run.targeted) {
+      const stored = this.deps.blockingKeyService.loadStoredFields(row.id);
+      if (stored) return stored;
+    }
+    return extractContactFields(parseContactProperties(row.properties));
   }
 
   /** One bad pair must never abort the sweep — errors are caught here. */
   private async processPair(
     a: ContactRow,
     bId: string,
-    autoMerge: boolean,
-    removed: Set<string>,
-    result: HistoricalDedupSweepResult
+    run: SweepRun
   ): Promise<void> {
+    const { autoMerge, removed, result } = run;
     try {
       const b = await this.getContactRow(bId);
       if (!b) return; // soft-deleted or missing since blocking key was written
 
-      const scored = this.scorePair(a, b);
+      const scored = this.scorePair(a, b, run);
 
       if (scored.keepSeparate) {
         result.skippedKeepSeparate++;
@@ -393,18 +462,23 @@ export class HistoricalDedupSweep {
     }
   }
 
-  private scorePair(a: ContactRow, b: ContactRow): UnifiedMatchResult {
+  private scorePair(
+    a: ContactRow,
+    b: ContactRow,
+    run: SweepRun
+  ): UnifiedMatchResult {
     // Pass ids only. A single most-recent connector as `aSource`/`bSource`
     // would short-circuit UnifiedDedupMatcher.resolveSameSource into a
     // string compare and skip the connector-set intersection.
-    return this.deps.matcher.scorePair(this.toFsRecord(a), this.toFsRecord(b), {
-      aId: a.id,
-      bId: b.id,
-    });
+    return this.deps.matcher.scorePair(
+      this.toFsRecord(a, run),
+      this.toFsRecord(b, run),
+      { aId: a.id, bId: b.id }
+    );
   }
 
-  private toFsRecord(row: ContactRow): FsComparisonRecord {
-    const fields = extractContactFields(parseProperties(row.properties));
+  private toFsRecord(row: ContactRow, run: SweepRun): FsComparisonRecord {
+    const fields = this.fieldsOf(row, run);
     return {
       entityId: row.id,
       email: fields.email ?? null,

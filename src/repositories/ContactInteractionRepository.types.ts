@@ -34,3 +34,18 @@ export interface LatestInteraction {
 export interface InteractionRecorderLike {
   recordInteraction(input: RecordInteractionInput): void;
 }
+
+/**
+ * DW-54: the calendar-sync port. Extends the narrow recorder (kept narrow so
+ * Gmail-side mocks need not grow) with what a cancelled event needs: drop the
+ * event's rows, then recompute each affected contact's denormalized
+ * `entities.last_interaction_*`.
+ */
+export interface CalendarInteractionStoreLike extends InteractionRecorderLike {
+  /**
+   * Delete every row with this `(source, source_ref)` and return the distinct
+   * contact ids that lost a row.
+   */
+  removeBySourceRef(source: string, sourceRef: string): string[];
+  recomputeLastInteraction(contactId: string): void;
+}

@@ -1122,6 +1122,43 @@ describe('IntegrationsPanel', () => {
       ).toBe(true);
     });
 
+    // DW-252 — the panel forwards actions.onConsentGranted into the gate.
+    it('refreshes the consent snapshot once after the grant on Allow', async () => {
+      const onConsentGranted = vi.fn().mockResolvedValue(undefined);
+      (window.kg.invoke as ReturnType<typeof vi.fn>).mockImplementation(
+        (channel: string) => {
+          if (channel === 'kg:privacy:hasConsent') {
+            return Promise.resolve({ success: true, data: false });
+          }
+          return Promise.resolve({ success: true, data: null });
+        }
+      );
+
+      render(
+        <IntegrationsPanel
+          services={[mockGmailService]}
+          actions={{ ...mockActions, onConsentGranted }}
+          onShowMessage={mockOnShowMessage}
+        />
+      );
+
+      fireEvent.click(
+        screen.getByRole('button', { name: /Connect to Gmail/i })
+      );
+      await waitFor(() =>
+        expect(
+          screen.getByTestId('integration-consent-dialog')
+        ).toBeInTheDocument()
+      );
+      fireEvent.click(screen.getByTestId('integration-consent-allow'));
+
+      await waitFor(() => expect(onConsentGranted).toHaveBeenCalledTimes(1));
+      await waitFor(() =>
+        expect(mockActions.onConnect).toHaveBeenCalledWith('gmail')
+      );
+      expect(onConsentGranted).toHaveBeenCalledTimes(1);
+    });
+
     it('records a decline and connects nothing on Cancel', async () => {
       render(
         <IntegrationsPanel
@@ -1274,14 +1311,21 @@ describe('IntegrationsPanel', () => {
       ['unconfigured', { configured: false, connected: false }],
       ['not reported', { connected: false }],
       ['not loaded', null],
-    ])('renders no Outlook card when %s', (_label, outlookStatus) => {
-      renderWithOutlook(outlookStatus);
+    ])(
+      'still renders the Outlook card when %s: the application ID is entered at connect time',
+      (_label, outlookStatus) => {
+        renderWithOutlook(outlookStatus);
 
-      expect(screen.queryByTestId('outlook-connect-button')).toBeNull();
-      expect(screen.queryByText('integrationServices.outlook.name')).toBeNull();
-      // The rest of the list is unaffected.
-      expect(screen.getByTestId('gmail-connect-button')).toBeInTheDocument();
-    });
+        expect(
+          screen.getByTestId('outlook-connect-button')
+        ).toBeInTheDocument();
+        expect(
+          screen.getByText('integrationServices.outlook.name')
+        ).toBeInTheDocument();
+        // The rest of the list is unaffected.
+        expect(screen.getByTestId('gmail-connect-button')).toBeInTheDocument();
+      }
+    );
 
     it('shows "connected as" for a connected account', () => {
       renderWithOutlook({

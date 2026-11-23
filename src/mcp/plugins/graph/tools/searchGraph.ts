@@ -16,12 +16,15 @@ const MAX_RESULTS = 25;
 export function createSearchGraphHandler(
   services: AgentHandlerServices
 ): AgentToolHandler<typeof SEARCH_GRAPH> {
-  return async (args) => {
+  return async (args, { scope }) => {
     try {
       const { query, entity_types, limit = 10 } = args;
       const top_k = Math.min(Math.max(1, limit), MAX_RESULTS);
 
-      const result = await services.searchService.hybridSearch({
+      // Story 72.5: both retrievers filter by the agent scope in SQL, before
+      // fusion and top_k; a hidden-employer contact matches only on its
+      // name or company-blind properties (D2).
+      const result = await services.agentReadService.hybridSearch(scope, {
         query,
         // An agent may name any type; an unknown one simply matches nothing.
         ...(entity_types?.length

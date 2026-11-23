@@ -144,7 +144,9 @@ describe('record-interaction tool', () => {
     const result = await call({ contact_id: 'nope' });
 
     expect(result.isError).toBe(true);
-    expect(result.content[0].text).toContain('Contact not found: nope');
+    expect(result.content[0].text).toBe(
+      'No PersonalFLOW record with id `nope` was found.'
+    );
     expect(mock_repo.recordInteraction).not.toHaveBeenCalled();
   });
 

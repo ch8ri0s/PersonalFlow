@@ -9,17 +9,26 @@ import type {
   AgentHandlerServices,
   AgentToolHandler,
 } from '../../../catalog/handlerTypes';
-import { textResponse, errorResponse } from '../../../utils';
+import {
+  textResponse,
+  errorResponse,
+  recordNotFoundResponse,
+} from '../../../utils';
+import type { AgentReadScope } from '../../../../types/kg/agentReadScopeToken';
 
 /** Load a Contact entity, or null when missing / not a Contact. */
 async function loadContact(
   services: AgentHandlerServices,
+  scope: AgentReadScope,
   entity_id: string
-): Promise<{ id: string; name: string } | null> {
+): Promise<{ id: string; name: string } | 'missing' | null> {
   try {
-    const res = await services.entityService.getEntity(entity_id);
-    if (!res.success || res.data?.type !== 'Contact') return null;
-    const p = res.data.properties || {};
+    // Story 72.5: read through the agent scope. Nothing visible → 'missing'
+    // (answered like the pre-check); a visible non-Contact → null.
+    const entity = await services.agentReadService.getEntity(scope, entity_id);
+    if (!entity) return 'missing';
+    if (entity.type !== 'Contact') return null;
+    const p = entity.properties || {};
     const name = `${p.first_name || ''} ${p.last_name || ''}`.trim();
     return { id: entity_id, name: name || entity_id };
   } catch {
@@ -51,17 +60,19 @@ function buildLinkResponse(opts: {
 export function createLinkContactsHandler(
   services: AgentHandlerServices
 ): AgentToolHandler<typeof LINK_CONTACTS> {
-  return async (args) => {
+  return async (args, { scope }) => {
     try {
       const { from_id, to_id, type, context } = args;
 
       const [fromContact, toContact] = await Promise.all([
-        loadContact(services, from_id),
-        loadContact(services, to_id),
+        loadContact(services, scope, from_id),
+        loadContact(services, scope, to_id),
       ]);
+      if (fromContact === 'missing') return recordNotFoundResponse(from_id);
       if (!fromContact) {
         return errorResponse(`Contact not found: ${from_id}`);
       }
+      if (toContact === 'missing') return recordNotFoundResponse(to_id);
       if (!toContact) {
         return errorResponse(`Contact not found: ${to_id}`);
       }

@@ -858,6 +858,7 @@
     "gmailSessionExpiredDescription": "Could not refresh your token. Please reconnect.",
     "gmailReauthRequired": "Gmail authorization expired",
     "gmailReauthDescription": "Opening Gmail sign-in to reconnect your account...",
+    "gmailSignInTimedOut": "Gmail sign-in timed out. Try connecting again.",
     "integrationConnected": "{{service}} connected",
     "integrationSetupSuccess": "Your integration has been set up successfully",
     "integrationConnectionFailed": "Connection failed",
@@ -1401,6 +1402,7 @@
       "consentBlockedLabel": "Blocked by consent",
       "consentRequiredMessage": "Access stopped because consent was withdrawn. Restore consent to resume sync.",
       "consentUnavailableMessage": "Access is paused because consent for this integration could not be read. Use Manage consent to allow or revoke it.",
+      "consentNotGrantedMessage": "Consent for this integration has not been given yet. Use Manage consent to allow it.",
       "manageConsent": "Manage consent",
       "manageConsentAria": "Manage consent for {{name}}"
     },
@@ -1840,6 +1842,16 @@
       "allow": "Allow and connect",
       "cancel": "Cancel",
       "granting": "Recording consent…",
+      "outlookSetup": {
+        "title": "Microsoft application",
+        "description": "Outlook sync signs in through a Microsoft Entra app registration that you control. Enter its application (client) ID.",
+        "clientIdLabel": "Application (client) ID",
+        "clientIdPlaceholder": "00000000-0000-0000-0000-000000000000",
+        "clientIdInvalid": "Enter a valid application ID, for example 00000000-0000-0000-0000-000000000000.",
+        "tenantLabel": "Tenant (optional)",
+        "tenantHelp": "A tenant ID or domain. Leave empty to allow any Microsoft account.",
+        "saveFailed": "PersonalFLOW could not save the Microsoft application ID, so nothing was connected. Please try again."
+      },
       "grantFailed": "PersonalFLOW could not record your consent, so nothing was connected. Please try again.",
       "consentRecordedTitle": "Consent recorded",
       "consentRecordedDescription": "Your consent was recorded in the audit log, under {{path}}."

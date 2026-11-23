@@ -9,6 +9,7 @@
  */
 
 import type { ServiceResult } from '../../../utils/ServiceResultBuilder';
+import type { AgentReadScope } from '../../../types/kg/agentReadScopeToken';
 import type {
   CrmSummaryRepository,
   CrmSummaryTagCount,
@@ -34,15 +35,21 @@ export interface CrmSummaryCounts {
 export class CrmSummaryService {
   constructor(private readonly reader: CrmSummaryReader) {}
 
-  getCrmSummaryCounts(): ServiceResult<CrmSummaryCounts> {
+  /**
+   * Story 72.5: with an agent scope, every count leaves out out-of-scope
+   * entities and relations.
+   */
+  getCrmSummaryCounts(
+    agent_scope?: AgentReadScope
+  ): ServiceResult<CrmSummaryCounts> {
     try {
       return {
         success: true,
         data: {
-          total_relationships: this.reader.getRelationshipCount(),
-          orphan_contacts: this.reader.getOrphanCount(),
-          contacts_missing_info: this.reader.getMissingInfoCount(),
-          top_tags: this.reader.getTopTags(),
+          total_relationships: this.reader.getRelationshipCount(agent_scope),
+          orphan_contacts: this.reader.getOrphanCount(agent_scope),
+          contacts_missing_info: this.reader.getMissingInfoCount(agent_scope),
+          top_tags: this.reader.getTopTags(agent_scope),
         },
       };
     } catch (error) {

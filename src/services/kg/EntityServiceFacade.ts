@@ -11,6 +11,7 @@
 import { BaseService } from '../BaseService';
 import type { ServiceResult } from '../../utils/ServiceResultBuilder';
 import type { IDatabaseAccess } from '../../types/IDatabaseAccess';
+import type { AgentReadScope } from '../../types/kg/agentReadScopeToken';
 import type {
   Entity,
   EntityType,
@@ -469,9 +470,12 @@ export class EntityServiceFacade extends BaseService implements EntityService {
 
   async queryEntities(
     filters: EntityQueryFilter,
-    options?: EntityQueryOptions
+    options?: EntityQueryOptions,
+    agent_scope?: AgentReadScope
   ): Promise<ServiceResult<EntityQueryResult>> {
-    return this.entityQuery.buildEntityQuery(filters, options);
+    return agent_scope
+      ? this.entityQuery.buildEntityQuery(filters, options, agent_scope)
+      : this.entityQuery.buildEntityQuery(filters, options);
   }
 
   /**

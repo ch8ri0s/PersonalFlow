@@ -47,6 +47,7 @@ import type {
 } from '../../types/kg/entity.types';
 import type { Relation } from './RelationshipService.types';
 import type { ServiceResult } from '../../utils/ServiceResultBuilder';
+import type { AgentReadScope } from '../../types/kg/agentReadScopeToken';
 import type { TypedEventHandler } from './events/BaseTypedEventEmitter';
 
 // Re-export all types for backward compatibility
@@ -185,7 +186,8 @@ export interface EntityService {
   // Query
   queryEntities(
     filters: EntityQueryFilter,
-    options?: EntityQueryOptions
+    options?: EntityQueryOptions,
+    agent_scope?: AgentReadScope
   ): Promise<ServiceResult<EntityQueryResult>>;
   searchEntities(
     filters: EntityQueryFilter,

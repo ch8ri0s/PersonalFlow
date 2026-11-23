@@ -6,6 +6,10 @@
  */
 
 import { visibleRelationTypeSql } from '../../types/kg/hiddenKinds';
+import {
+  agentScopedRelationSql,
+  type AgentReadScope,
+} from '../../types/kg/agentReadScope';
 import { BaseRelationSliceRepository } from './BaseRelationSliceRepository';
 import type {
   Relation,
@@ -196,12 +200,21 @@ export class RelationQueryRepository extends BaseRelationSliceRepository {
    */
   getEntityRelationsByDirection(
     entityId: string,
-    direction: 'incoming' | 'outgoing' | 'both'
+    direction: 'incoming' | 'outgoing' | 'both',
+    agent_scope?: AgentReadScope
   ): Relation[] {
     let sql: string;
     const params: any[] = [];
 
-    if (direction === 'outgoing') {
+    if (agent_scope) {
+      // Story 72.5: current relations whose both endpoints are in scope.
+      let endpoint = '(r.from_entity_id = ? OR r.to_entity_id = ?)';
+      if (direction === 'outgoing') endpoint = 'r.from_entity_id = ?';
+      if (direction === 'incoming') endpoint = 'r.to_entity_id = ?';
+      sql = `SELECT r.* FROM relations r WHERE ${endpoint} AND ${agentScopedRelationSql('r')}`;
+      params.push(entityId);
+      if (direction === 'both') params.push(entityId);
+    } else if (direction === 'outgoing') {
       sql =
         'SELECT * FROM relations WHERE from_entity_id = ? AND is_current = 1';
       params.push(entityId);

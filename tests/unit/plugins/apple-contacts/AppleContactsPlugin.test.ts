@@ -122,6 +122,7 @@ vi.mock(
         refreshConflictPolicy: vi.fn().mockResolvedValue(undefined),
         // Story 53.7 review P4: the broadcast gate reads this per run.
         conflictSink: { autoResolvedCount: 0 },
+        drainCreatedEntityIds: vi.fn(() => []),
       });
     }),
     runAppleSyncOnce: vi.fn().mockResolvedValue({
@@ -546,6 +547,7 @@ describe('AppleContactsPlugin', () => {
           tokenStore: { load: vi.fn(), save: vi.fn() },
           refreshConflictPolicy: vi.fn().mockResolvedValue(undefined),
           conflictSink: { autoResolvedCount: 1 },
+          drainCreatedEntityIds: vi.fn(() => []),
         });
       const { detectChanges } = await loadPluginCapturingScheduler(emit);
 
@@ -567,6 +569,82 @@ describe('AppleContactsPlugin', () => {
         entity_ids: ['apple-sync'],
       });
       expect(neverSendToRenderer).not.toHaveBeenCalled();
+    });
+
+    describe('duplicate check for engine-created contacts (DW-282)', () => {
+      async function loadWith(
+        createdIds: string[],
+        contactDedup: PluginContext['contactDedup']
+      ): Promise<() => Promise<unknown>> {
+        mocks.composeEngineImpl = () =>
+          Promise.resolve({
+            engine: { run: vi.fn() },
+            connector: { upload: vi.fn(), deleteRemote: vi.fn() },
+            tokenStore: { load: vi.fn(), save: vi.fn() },
+            refreshConflictPolicy: vi.fn().mockResolvedValue(undefined),
+            conflictSink: { autoResolvedCount: 0 },
+            drainCreatedEntityIds: vi.fn(() => createdIds),
+          });
+        let capturedDeps: any = null;
+        mocks.schedulerImpl = (deps: any) => {
+          capturedDeps = deps;
+          return {
+            start: vi.fn().mockResolvedValue(undefined),
+            stop: vi.fn(),
+          };
+        };
+        const plugin = new AppleContactsPlugin();
+        await plugin.onLoad(createMockElectronContext({ contactDedup }));
+        return () => capturedDeps.changeService.detectChanges();
+      }
+
+      it('hands the contacts the run created to the host check without holding the run', async () => {
+        setupDarwin();
+        // Never settles: the run result must not wait for the check.
+        const checkNewContacts = vi.fn(() => new Promise<void>(() => {}));
+        const detectChanges = await loadWith(['new-1', 'new-2'], {
+          checkNewContacts,
+        });
+        vi.mocked(runAppleSyncOnce).mockResolvedValueOnce({
+          applied: 2,
+          conflicts: 0,
+          skipped: 0,
+          failed: 0,
+          aborted: null,
+        } as any);
+
+        const result = await detectChanges();
+
+        expect(result).toEqual({ success: true, data: { total: 2 } });
+        expect(checkNewContacts).toHaveBeenCalledWith(['new-1', 'new-2']);
+      });
+
+      it('skips the check when the run created no contact', async () => {
+        setupDarwin();
+        const checkNewContacts = vi.fn().mockResolvedValue(undefined);
+        const detectChanges = await loadWith([], { checkNewContacts });
+
+        await detectChanges();
+
+        expect(checkNewContacts).not.toHaveBeenCalled();
+      });
+
+      it('completes the run as before when no port is wired', async () => {
+        setupDarwin();
+        const detectChanges = await loadWith(['new-1'], null);
+        vi.mocked(runAppleSyncOnce).mockResolvedValueOnce({
+          applied: 1,
+          conflicts: 0,
+          skipped: 0,
+          failed: 0,
+          aborted: null,
+        } as any);
+
+        await expect(detectChanges()).resolves.toEqual({
+          success: true,
+          data: { total: 1 },
+        });
+      });
     });
 
     it('announces nothing for a review-only run that left a conflict open (no auto-resolution)', async () => {
@@ -750,6 +828,7 @@ describe('AppleContactsPlugin', () => {
             tokenStore: { load: vi.fn(), save: vi.fn() },
             refreshConflictPolicy: vi.fn().mockResolvedValue(undefined),
             conflictSink: { autoResolvedCount: 0 },
+            drainCreatedEntityIds: vi.fn(() => []),
           });
         };
         const plugin = new AppleContactsPlugin();

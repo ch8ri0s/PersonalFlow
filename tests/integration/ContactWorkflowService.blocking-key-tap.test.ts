@@ -38,6 +38,7 @@ import { createTransactionEnabledDatabaseWrapper } from '../helpers/facade-facto
 import type { DatabaseService } from '../../src/types/services';
 import { KG_SCHEMA } from '../setup/testSchema';
 import { BlockingKeyRepository } from '../../src/repositories/BlockingKeyRepository';
+import { ContactCreationWorkflow } from '../../src/services/kg/workflows/contactWorkflow/creation/ContactCreationWorkflow';
 
 vi.unmock('better-sqlite3');
 
@@ -313,5 +314,92 @@ describe('ContactWorkflowService - Blocking Key Tap (Story 52.3 Phase B)', () =>
     expect(result.data!.contact!.id).toBeTruthy();
 
     upsertSpy.mockRestore();
+  });
+
+  // ── DW-282: keys recomputed from the STORED contact ─────────────────────
+
+  test('DW-282: an auto-merge at create keys the survivor from its stored state, not the payload', async () => {
+    db.prepare(
+      `INSERT INTO entities (id, type, name, properties, is_current)
+       VALUES ('survivor-1', 'Contact', 'Sam Survivor', ?, 1)`
+    ).run(
+      JSON.stringify({
+        first_name: 'Sam',
+        last_name: 'Survivor',
+        email: 'sam.stored@example.com',
+        phone: '+41791112233',
+      })
+    );
+    vi.spyOn(
+      ContactCreationWorkflow.prototype,
+      'createContact'
+    ).mockResolvedValue({
+      success: true,
+      data: {
+        contact: { id: 'survivor-1', type: 'Contact' },
+        auto_merged: true,
+      } as never,
+    });
+
+    const result = await workflow.createContact({
+      contact_data: {
+        first_name: 'Sam',
+        last_name: 'Survivor',
+        email: 'sam.incoming@example.com',
+      },
+    });
+
+    expect(result.success).toBe(true);
+    const keys = new BlockingKeyRepository(dbService).getByEntity('survivor-1');
+    expect(keys!.emailNorm).toBe('sam.stored@example.com');
+    expect(keys!.phoneE164).toBe('+41791112233');
+  });
+
+  test('DW-282: an update that replaces the phone re-keys it; a title-only update keeps the same keys', async () => {
+    const created = await workflow.createContact({
+      contact_data: {
+        first_name: 'Una',
+        last_name: 'Update',
+        phone: '+41791110000',
+      },
+      skip_deduplication: true,
+      create_relations: false,
+    });
+    const contactId = created.data!.contact!.id;
+    const repo = new BlockingKeyRepository(dbService);
+    expect(repo.getByEntity(contactId)!.phoneE164).toBe('+41791110000');
+
+    const phoneUpdate = await workflow.updateContact(contactId, {
+      contact_data: { phone: '+41792220000' },
+    } as never);
+    expect(phoneUpdate.success).toBe(true);
+    const afterPhone = repo.getByEntity(contactId)!;
+    expect(afterPhone.phoneE164).toBe('+41792220000');
+
+    const titleUpdate = await workflow.updateContact(contactId, {
+      contact_data: { title: 'CTO' },
+    } as never);
+    expect(titleUpdate.success).toBe(true);
+    const afterTitle = repo.getByEntity(contactId)!;
+    expect({ ...afterTitle }).toEqual({ ...afterPhone });
+  });
+
+  test('DW-282: a key write failure never breaks updateContact', async () => {
+    const created = await workflow.createContact({
+      contact_data: { first_name: 'Rita', last_name: 'Resilient' },
+      skip_deduplication: true,
+    });
+    const upsertSpy = vi
+      .spyOn(BlockingKeyRepository.prototype, 'upsert')
+      .mockImplementation(() => {
+        throw new Error('simulated blocking-key write failure');
+      });
+
+    const result = await workflow.updateContact(created.data!.contact!.id, {
+      contact_data: { title: 'Engineer' },
+    } as never);
+
+    expect(result.success).toBe(true);
+    expect(upsertSpy).toHaveBeenCalled();
   });
 });

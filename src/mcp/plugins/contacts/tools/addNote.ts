@@ -9,22 +9,28 @@ import type {
   AgentHandlerServices,
   AgentToolHandler,
 } from '../../../catalog/handlerTypes';
-import { textResponse, errorResponse } from '../../../utils';
+import {
+  textResponse,
+  errorResponse,
+  recordNotFoundResponse,
+} from '../../../utils';
 
 export function createAddNoteHandler(
   services: AgentHandlerServices
 ): AgentToolHandler<typeof ADD_NOTE> {
-  return async (args) => {
+  return async (args, { scope }) => {
     try {
       const { contact_id, content, heading } = args;
 
-      // Verify contact exists and get name
-      const entityResult = await services.entityService.getEntity(contact_id);
-      if (!entityResult.success || !entityResult.data) {
-        return errorResponse(`Contact not found: ${contact_id}`);
+      // Verify contact exists (in the agent scope, Story 72.5) and get name
+      const entity = await services.agentReadService.getEntity(
+        scope,
+        contact_id
+      );
+      if (!entity) {
+        return recordNotFoundResponse(contact_id);
       }
 
-      const entity = entityResult.data;
       const props = entity.properties || {};
       const noteTitle = heading || new Date().toISOString().split('T')[0];
 

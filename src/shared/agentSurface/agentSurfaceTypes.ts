@@ -42,6 +42,15 @@ export function isAssistantHostId(value: unknown): value is AssistantHostId {
 }
 
 /**
+ * The generic failure text of an agent tool call: the dispatcher's answer
+ * when a tool or seam throws, and `add-contact`'s answer for every failure
+ * (Story 72.5, D3), so a collision with a private record reads exactly like
+ * a genuine failure.
+ */
+export const HANDLER_FAILED_MESSAGE =
+  'PersonalFLOW could not complete this tool call. Try again; if it keeps failing, tell the user.';
+
+/**
  * Typed error codes an assistant can receive. An agent call that cannot run
  * returns one of these as a typed result, never an empty success.
  */

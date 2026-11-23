@@ -8,6 +8,10 @@
  * branch (story Task 4.1); for each gap type, `total` must equal the number
  * of contacts whose `gapAnalysis` includes it. `orphan` must also equal the
  * MCP `crm-summary` tool's `orphan_contacts` on the same database (AC4).
+ *
+ * Story 72.5: the tool now reads through the agent read scope, so its
+ * `orphan_contacts` is compared with the rollup under the same scope; the
+ * unscoped repository count still equals the unscoped rollup (UI paths).
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 
@@ -27,6 +31,10 @@ import { createCrmSummaryHandler } from '../../../src/mcp/plugins/maintenance/to
 import { CrmSummaryService } from '../../../src/services/kg/intelligence/CrmSummaryService';
 import { CrmSummaryRepository } from '../../../src/repositories/CrmSummaryRepository';
 import type { ServiceContainer } from '../../../src/mcp/types';
+import {
+  createAgentReadScope,
+  type AgentReadScope,
+} from '../../../src/types/kg/agentReadScope';
 import type { GapType } from '../../../src/services/kg/IntelligenceService.types';
 import { MS_PER_DAY } from '../../../src/services/kg/integrations/recencyConstants';
 
@@ -147,14 +155,19 @@ async function rollupTotals(): Promise<Record<GapType, number>> {
   ) as Record<GapType, number>;
 }
 
-async function crmSummaryOrphans(): Promise<number> {
+/** The crm-summary tool's `orphan_contacts`, read under `scope` (72.5). */
+async function crmSummaryOrphans(
+  scope: AgentReadScope = createAgentReadScope()
+): Promise<number> {
+  const crm = new CrmSummaryService(new CrmSummaryRepository(dbWrapper));
   const handler = createCrmSummaryHandler({
-    crmSummaryService: new CrmSummaryService(
-      new CrmSummaryRepository(dbWrapper)
-    ),
-    entityService: entities,
+    agentReadService: {
+      queryEntities: (s: AgentReadScope, filters: never, options: never) =>
+        entities.queryEntities(filters, options, s),
+      getCrmSummaryCounts: (s: AgentReadScope) => crm.getCrmSummaryCounts(s),
+    },
   } as unknown as ServiceContainer);
-  const response = await handler({});
+  const response = await handler({}, { scope });
   expect(response.isError).toBeUndefined();
   return JSON.parse(response.content[0].text).orphan_contacts;
 }
@@ -353,11 +366,45 @@ describe('gapRollup parity with gapAnalysis on a migrated database (Story 49.2)'
 
   it('matches crm-summary orphan_contacts (AC4)', async () => {
     seedEveryBranch();
+    const scope = createAgentReadScope();
 
-    const result = await insights.gapRollup();
+    const result = await insights.gapRollup(scope);
 
-    expect(result.data!.counts.orphan.total).toBe(await crmSummaryOrphans());
+    expect(result.data!.counts.orphan.total).toBe(
+      await crmSummaryOrphans(scope)
+    );
     expect(result.data!.counts.orphan.total).toBeGreaterThan(0);
+    // Unscoped (the app's What to Fix list): the repository agrees too.
+    expect((await insights.gapRollup()).data!.counts.orphan.total).toBe(
+      new CrmSummaryRepository(dbWrapper).getOrphanCount()
+    );
+  });
+
+  it('agrees with crm-summary under the agent scope when a contact is Sensitive (Story 72.5)', async () => {
+    seedEveryBranch();
+    insertEntity('t-secret', 'Contact');
+    insertEntity('t-only-secret', 'Contact');
+    db.prepare(
+      `INSERT INTO relations (id, from_entity_id, to_entity_id, relation_type, is_current)
+       VALUES ('r-only-secret', 't-only-secret', 't-secret', 'knows', 1)`
+    ).run();
+    db.prepare(
+      `INSERT INTO entity_sensitivity (entity_id, marked_at) VALUES ('t-secret', ?)`
+    ).run(isoDaysAgo(1));
+    const scope = createAgentReadScope();
+
+    const scoped = await insights.gapRollup(scope);
+
+    expect(scoped.data!.counts.orphan.total).toBe(
+      await crmSummaryOrphans(scope)
+    );
+    // The Sensitive contact's only neighbour is an orphan for agents only.
+    const gapTypes = async (agentScope?: AgentReadScope) =>
+      (
+        await insights.gapAnalysis('t-only-secret', undefined, agentScope)
+      ).data!.map((g) => g.gap_type);
+    expect(await gapTypes(scope)).toContain('orphan');
+    expect(await gapTypes()).not.toContain('orphan');
   });
 
   it('returns zero for every type on a base with no contacts (AC5)', async () => {

@@ -14,21 +14,17 @@ import { textResponse, errorResponse } from '../../../utils';
 export function createCrmSummaryHandler(
   services: AgentHandlerServices
 ): AgentToolHandler<typeof CRM_SUMMARY> {
-  return async (_args) => {
+  return async (_args, { scope }) => {
     try {
+      const reads = services.agentReadService;
       // `total` is the full match count (a separate COUNT), so a 1-row
       // page is enough for the two totals.
       const [contactsResult, companiesResult, recentResult] = await Promise.all(
         [
-          services.entityService.queryEntities(
-            { type: 'Contact' },
-            { limit: 1 }
-          ),
-          services.entityService.queryEntities(
-            { type: 'Company' },
-            { limit: 1 }
-          ),
-          services.entityService.queryEntities(
+          reads.queryEntities(scope, { type: 'Contact' }, { limit: 1 }),
+          reads.queryEntities(scope, { type: 'Company' }, { limit: 1 }),
+          reads.queryEntities(
+            scope,
             { type: 'Contact' },
             { limit: 5, order_by: 'created_at', order_direction: 'DESC' }
           ),
@@ -46,7 +42,8 @@ export function createCrmSummaryHandler(
 
       // Whole-graph counts (relations, orphans, missing info, top tags) come
       // from the service: a failed read is an error response, never a 0.
-      const counts = services.crmSummaryService.getCrmSummaryCounts();
+      // Story 72.5: every figure leaves out out-of-scope records.
+      const counts = reads.getCrmSummaryCounts(scope);
       if (!counts.success || !counts.data) {
         return errorResponse(
           `Error: ${counts.error || 'Failed to generate summary'}`

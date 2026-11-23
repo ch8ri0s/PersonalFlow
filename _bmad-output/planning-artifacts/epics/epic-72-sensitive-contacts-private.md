@@ -126,11 +126,18 @@ So that sensitive kinds of data stay on my machine even for contacts I have not 
 **When** the filter loads it
 **Then** the defaults apply and the error is logged once
 
+**Given** any response
+**When** it is returned
+**Then** it is a typed envelope declaring every returned entity ref, carries the "via PersonalFLOW" marker, and has other hosts' provenance stripped
+
+_Moved from 72.5 by user decision 2026-11-22 (D4)._
+
 _Covers: FR-12, FR-13 (redaction, Summaries Only), AR-12; AD-22, AD-25._
 
 ### Story 72.5: Sensitive and system entities are invisible to agents
 
 _New 2026-10-05 (was draft 70.5); replaces 72.2._
+_Amended 2026-11-22 (D4, user decision): the typed-envelope acceptance criterion (typed envelope, "via PersonalFLOW" marker, other hosts' provenance stripped) moved to Story 72.4._
 
 As Sarah, a user with sensitive relationships,
 I want sensitive contacts never to leave my machine through any assistant, not even by name,
@@ -150,9 +157,5 @@ So that I can trust what an assistant sees.
 **Given** the system types
 **When** any tool is called, including `query-entities` with `type: "AuditLog"`
 **Then** none is returned; today `query-entities` accepts any type string
-
-**Given** any response
-**When** it is returned
-**Then** it is a typed envelope declaring every returned entity ref, carries the "via PersonalFLOW" marker, and has other hosts' provenance stripped
 
 _Covers: FR-13, AR-10, AR-12; AD-22._

@@ -232,6 +232,8 @@ export class GmailPlugin
     if (this._gmailScanService) {
       this._gmailScanService.clearProgressCallbacks();
     }
+    // A pending sign-in must not time out on the released service.
+    this._gmailService?.dispose();
 
     this._gmailService = null;
     this._gmailScanService = null;

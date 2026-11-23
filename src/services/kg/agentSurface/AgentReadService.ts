@@ -1,0 +1,424 @@
+// SPDX-License-Identifier: EUPL-1.2
+/**
+ * AgentReadService (Story 72.5, AD-22) — every read an agent tool makes.
+ *
+ * Each method takes an {@link AgentReadScope} as its first, required
+ * argument and pushes it into the SQL or traversal of the service it
+ * delegates to, so a hidden entity (non-current, a type outside the D1
+ * allowlist, Sensitive, or attached to a Sensitive entity) and every relation
+ * touching one never leave the database. Only {@link buildScope}, which
+ * produces the scope, takes none.
+ *
+ * D2 output rule: a visible contact whose company is hidden (current
+ * `works_at` to a hidden entity, or D7 legacy text with a hidden Company's
+ * key) is returned without its company keys, so every tool shows
+ * `company: null` and no client-side company filter can match it.
+ *
+ * Type-only service imports: the agent pack is built in the composition
+ * root, which owns the concrete instances.
+ */
+
+import type { IDatabaseAccess } from '../../../types/IDatabaseAccess';
+import type { ServiceResult } from '../../../utils/ServiceResultBuilder';
+import type {
+  Entity,
+  EntityQueryFilter,
+  EntityQueryOptions,
+  EntityQueryResult,
+  EntityService,
+} from '../EntityService.types';
+import type {
+  Relation,
+  RelationshipService,
+} from '../RelationshipService.types';
+import type {
+  HybridSearchOptions,
+  HybridSearchResult,
+  SearchService,
+} from '../SearchService.types';
+import type {
+  GapAnalysisOptions,
+  GapReviewOptions,
+  GapReviewPage,
+  GapRollup,
+  GapSignal,
+} from '../IntelligenceService.types';
+import type { CrmSummaryCounts } from '../intelligence/CrmSummaryService';
+import type {
+  DuplicateScanOptions,
+  DuplicateSuggestion,
+} from '../../../types/duplicate';
+import {
+  AGENT_COMPANY_PROPERTY_KEYS,
+  type AgentReadScope,
+} from '../../../types/kg/agentReadScope';
+import { EntityQueryRepository } from '../../../repositories/entity/EntityQueryRepository';
+import type { AgentScopeRepository } from '../../../repositories/AgentScopeRepository';
+import { KgContactEmailResolver } from '../workflows/email-metadata/KgEmailMetadataAdapters';
+import { buildAgentReadScope, isHiddenCompanyName } from './companyKey';
+
+/** The services an `AgentReadService` delegates to, narrowed to their reads. */
+export interface AgentReadServiceDeps {
+  db: IDatabaseAccess;
+  /** From `RepositoryManager.getAgentScopeRepository()`. */
+  scopeRepository: AgentScopeRepository;
+  entityService: Pick<EntityService, 'queryEntities'>;
+  relationshipService: Pick<
+    RelationshipService,
+    | 'getEntityRelations'
+    | 'findPath'
+    | 'findCommonConnections'
+    | 'queryRelations'
+  >;
+  searchService: Pick<SearchService, 'hybridSearch' | 'findByEmail'>;
+  duplicateDetectionService: {
+    runFullScan(
+      options: DuplicateScanOptions,
+      agent_scope?: AgentReadScope
+    ): Promise<ServiceResult<{ suggestions: DuplicateSuggestion[] }>>;
+  };
+  crmSummaryService: {
+    getCrmSummaryCounts(
+      agent_scope?: AgentReadScope
+    ): ServiceResult<CrmSummaryCounts>;
+  };
+  noteFileService: { readNote(path: string): Promise<{ content?: string }> };
+  /** Absent when the gap engine failed to build; gap reads then say so. */
+  insightsService?: {
+    gapAnalysis(
+      entityId: string,
+      options?: GapAnalysisOptions,
+      agent_scope?: AgentReadScope
+    ): Promise<ServiceResult<GapSignal[]>>;
+    gapRollup(agent_scope?: AgentReadScope): Promise<ServiceResult<GapRollup>>;
+    gapReview(
+      options?: GapReviewOptions,
+      agent_scope?: AgentReadScope
+    ): Promise<ServiceResult<GapReviewPage>>;
+  };
+}
+
+/** Who owns an email address, as an agent may learn it (D3). */
+export type AgentEmailOwner =
+  { status: 'none' } | { status: 'visible'; id: string } | { status: 'hidden' };
+
+/** A gap read when the gap engine is not available. */
+const GAP_ENGINE_UNAVAILABLE = 'Gap analysis is unavailable on this server';
+
+/** True for a duplicate match reason that rests on the company. */
+function isCompanyReason(reason: { type?: string; field?: string }): boolean {
+  return reason.field === 'company' || reason.type === 'company_match';
+}
+
+export class AgentReadService {
+  private readonly entityQueryRepo: EntityQueryRepository;
+  private readonly scopeRepo: AgentScopeRepository;
+
+  constructor(private readonly deps: AgentReadServiceDeps) {
+    this.entityQueryRepo = new EntityQueryRepository(deps.db);
+    this.scopeRepo = deps.scopeRepository;
+  }
+
+  /**
+   * The scope of one agent call. Throws when privacy settings cannot be read
+   * (no `entity_sensitivity`): callers refuse the call, never read unscoped.
+   */
+  buildScope(): AgentReadScope {
+    return buildAgentReadScope(this.scopeRepo);
+  }
+
+  /** The subset of `ids` an agent may see. */
+  async filterInScope(
+    scope: AgentReadScope,
+    ids: readonly string[]
+  ): Promise<Set<string>> {
+    if (ids.length === 0) return new Set();
+    return new Set(this.entityQueryRepo.getTypesByIds(ids, scope).keys());
+  }
+
+  async isInScope(scope: AgentReadScope, id: string): Promise<boolean> {
+    return (await this.filterInScope(scope, [id])).has(id);
+  }
+
+  /** True when the relation is current and both endpoints are in scope. */
+  async relationInScope(
+    scope: AgentReadScope,
+    relationId: string
+  ): Promise<boolean> {
+    return this.scopeRepo.isRelationInScope(relationId, scope);
+  }
+
+  /** In-scope entities of `ids`, in `ids` order, with the D2 rule applied. */
+  async getEntities(
+    scope: AgentReadScope,
+    ids: readonly string[]
+  ): Promise<Entity[]> {
+    if (ids.length === 0) return [];
+    const byId = new Map(
+      this.entityQueryRepo.batchGetByIds([...ids], scope).map((e) => [e.id, e])
+    );
+    const ordered = [...new Set(ids)]
+      .map((id) => byId.get(id))
+      .filter((e): e is Entity => e !== undefined);
+    return this.applyCompanyRule(scope, ordered);
+  }
+
+  async getEntity(scope: AgentReadScope, id: string): Promise<Entity | null> {
+    return (await this.getEntities(scope, [id]))[0] ?? null;
+  }
+
+  /** `find-contacts`: scored keyword search over in-scope contacts (D2). */
+  async searchContacts(
+    scope: AgentReadScope,
+    options: { query: string; limit: number }
+  ): Promise<Entity[]> {
+    const rows = this.entityQueryRepo.searchScored(
+      { query: options.query, entity_types: ['Contact'], limit: options.limit },
+      scope
+    );
+    return this.applyCompanyRule(
+      scope,
+      rows.map((row) => row.entity)
+    );
+  }
+
+  /** `search-graph`: hybrid search, both retrievers scoped in SQL (D2). */
+  async hybridSearch(
+    scope: AgentReadScope,
+    options: HybridSearchOptions
+  ): Promise<ServiceResult<HybridSearchResult[]>> {
+    const result = await this.deps.searchService.hybridSearch(
+      options,
+      undefined,
+      scope
+    );
+    if (!result.success || !result.data) return result;
+    const entities = this.applyCompanyRule(
+      scope,
+      result.data.map((hit) => hit.entity)
+    );
+    return {
+      ...result,
+      data: result.data.map((hit, i) => ({
+        ...hit,
+        entity: entities[i] ?? hit.entity,
+      })),
+    };
+  }
+
+  /** `query-entities` / `crm-summary`: typed query, counted in scope (D2). */
+  async queryEntities(
+    scope: AgentReadScope,
+    filters: EntityQueryFilter,
+    options?: EntityQueryOptions
+  ): Promise<ServiceResult<EntityQueryResult>> {
+    const result = await this.deps.entityService.queryEntities(
+      filters,
+      options,
+      scope
+    );
+    if (!result.success || !result.data) return result;
+    return {
+      ...result,
+      data: {
+        ...result.data,
+        entities: this.applyCompanyRule(scope, result.data.entities),
+      },
+    };
+  }
+
+  /** Current relations of `id` whose both endpoints are in scope. */
+  getEntityRelations(
+    scope: AgentReadScope,
+    id: string,
+    direction: 'incoming' | 'outgoing' | 'both' = 'both'
+  ): Promise<ServiceResult<Relation[]>> {
+    return this.deps.relationshipService.getEntityRelations(
+      id,
+      direction,
+      scope
+    );
+  }
+
+  /** `find-path`: a hidden node is never expanded. */
+  findPath(
+    scope: AgentReadScope,
+    from: string,
+    to: string,
+    maxDepth: number
+  ): Promise<ServiceResult<Relation[][]>> {
+    return this.deps.relationshipService.findPath(from, to, maxDepth, scope);
+  }
+
+  /** `common-connections`: shared entities in scope. */
+  findCommonConnections(
+    scope: AgentReadScope,
+    a: string,
+    b: string
+  ): Promise<ServiceResult<unknown[]>> {
+    return this.deps.relationshipService.findCommonConnections(
+      a,
+      b,
+      undefined,
+      scope
+    );
+  }
+
+  /**
+   * `find-duplicates`: a read-only scan over in-scope candidates. D2: a pair
+   * matched on `company` where either contact's company is hidden is
+   * dropped, because its confidence (and maybe its presence) rests on it.
+   */
+  async runDuplicateScan(
+    scope: AgentReadScope,
+    options: { similarity_threshold?: number }
+  ): Promise<ServiceResult<DuplicateSuggestion[]>> {
+    const scan = await this.deps.duplicateDetectionService.runFullScan(
+      { similarity_threshold: options.similarity_threshold, persist: false },
+      scope
+    );
+    if (!scan.success || !scan.data) {
+      return { success: false, error: scan.error };
+    }
+    const companyMatched = scan.data.suggestions.filter((p) =>
+      p.match_reasons.some(isCompanyReason)
+    );
+    const hidden = this.entityQueryRepo.getAgentHiddenEmployerIds(
+      companyMatched.flatMap((p) => [p.contact1_id, p.contact2_id]),
+      scope
+    );
+    return {
+      success: true,
+      data: scan.data.suggestions.filter(
+        (p) =>
+          !(
+            p.match_reasons.some(isCompanyReason) &&
+            (hidden.has(p.contact1_id) || hidden.has(p.contact2_id))
+          )
+      ),
+    };
+  }
+
+  getCrmSummaryCounts(scope: AgentReadScope): ServiceResult<CrmSummaryCounts> {
+    return this.deps.crmSummaryService.getCrmSummaryCounts(scope);
+  }
+
+  /** False when the gap engine failed to build. */
+  hasGapEngine(_scope: AgentReadScope): boolean {
+    return this.deps.insightsService !== undefined;
+  }
+
+  async gapAnalysis(
+    scope: AgentReadScope,
+    contactId: string
+  ): Promise<ServiceResult<GapSignal[]>> {
+    const insights = this.deps.insightsService;
+    if (!insights) return { success: false, error: GAP_ENGINE_UNAVAILABLE };
+    // D2 / D7 / D8: a hidden company's text must not change which gap fires.
+    const hidden = this.entityQueryRepo
+      .getAgentHiddenEmployerIds([contactId], scope)
+      .has(contactId);
+    return insights.gapAnalysis(
+      contactId,
+      hidden
+        ? { ignore_property_keys: AGENT_COMPANY_PROPERTY_KEYS }
+        : undefined,
+      scope
+    );
+  }
+
+  async gapRollup(scope: AgentReadScope): Promise<ServiceResult<GapRollup>> {
+    const insights = this.deps.insightsService;
+    if (!insights) return { success: false, error: GAP_ENGINE_UNAVAILABLE };
+    return insights.gapRollup(scope);
+  }
+
+  async gapReview(
+    scope: AgentReadScope,
+    options: { page: number; page_size: number }
+  ): Promise<ServiceResult<GapReviewPage>> {
+    const insights = this.deps.insightsService;
+    if (!insights) return { success: false, error: GAP_ENGINE_UNAVAILABLE };
+    return insights.gapReview(options, scope);
+  }
+
+  /** A note's text: its file when it has one, else `properties.content`. */
+  async readNoteContent(
+    scope: AgentReadScope,
+    note: Entity
+  ): Promise<string | null> {
+    if (!(await this.isInScope(scope, note.id))) return null;
+    const filePath = note.properties?.file_path;
+    if (filePath) {
+      try {
+        const file = await this.deps.noteFileService.readNote(filePath);
+        return file?.content || null;
+      } catch {
+        return null;
+      }
+    }
+    return note.properties?.content || null;
+  }
+
+  /**
+   * The owner of `email` (D3): `hidden` when it is out of scope, so the
+   * caller can answer as for an address the user dismissed before.
+   */
+  async resolveContactIdByEmail(
+    scope: AgentReadScope,
+    email: string
+  ): Promise<AgentEmailOwner> {
+    const resolver = new KgContactEmailResolver(
+      this.deps.searchService,
+      this.deps.relationshipService
+    );
+    const id = await resolver.resolveContactIdByEmail(email);
+    if (!id) return { status: 'none' };
+    return (await this.isInScope(scope, id))
+      ? { status: 'visible', id }
+      : { status: 'hidden' };
+  }
+
+  /** D3: true when `companyName` has the key of a hidden Company. */
+  findCompanyCollision(scope: AgentReadScope, companyName: string): boolean {
+    return isHiddenCompanyName(scope, companyName);
+  }
+
+  /**
+   * D3: true when the contact's own company is hidden (current `works_at`
+   * to a hidden entity, or D7 legacy text): changing its company would end
+   * or overwrite a private record.
+   */
+  async hasHiddenCompany(
+    scope: AgentReadScope,
+    contactId: string
+  ): Promise<boolean> {
+    return this.entityQueryRepo
+      .getAgentHiddenEmployerIds([contactId], scope)
+      .has(contactId);
+  }
+
+  /** D2: strip the company keys of contacts whose company is hidden. */
+  private applyCompanyRule(
+    scope: AgentReadScope,
+    entities: Entity[]
+  ): Entity[] {
+    const contactIds = entities
+      .filter((e) => e.type === 'Contact')
+      .map((e) => e.id);
+    if (contactIds.length === 0) return entities;
+    const hidden = this.entityQueryRepo.getAgentHiddenEmployerIds(
+      contactIds,
+      scope
+    );
+    if (hidden.size === 0) return entities;
+    return entities.map((entity) => {
+      if (!hidden.has(entity.id)) return entity;
+      const properties = { ...entity.properties };
+      for (const key of AGENT_COMPANY_PROPERTY_KEYS) {
+        delete properties[key];
+      }
+      return { ...entity, properties };
+    });
+  }
+}

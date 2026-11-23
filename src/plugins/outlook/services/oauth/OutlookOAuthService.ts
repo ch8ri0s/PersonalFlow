@@ -45,8 +45,8 @@ import {
   buildOutlookOAuthConfig,
   buildOutlookOAuthProfile,
   getOutlookUserInfo,
-  resolveOutlookTenant,
 } from './outlookOAuthHelpers';
+import { OutlookAppRegistrationStore } from './OutlookAppRegistrationStore';
 import {
   OUTLOOK_OAUTH_STATE_TTL_MS,
   OutlookOAuthStateStore,
@@ -122,6 +122,7 @@ function toStoredBlob(tokens: OAuthTokens): OAuthTokens {
 export class OutlookOAuthService {
   private readonly stateStore = new OutlookOAuthStateStore(monotonicNow);
   private readonly tokenStore: OAuthTokenStore;
+  private readonly appRegistration: OutlookAppRegistrationStore;
   private readonly listeners = new Set<CompletionListener>();
   /** Per-state abandon timers — an attempt with no callback is cleaned up at TTL. */
   private readonly abandonTimers = new Map<
@@ -146,6 +147,7 @@ export class OutlookOAuthService {
       deps.secureStorage,
       OUTLOOK_OAUTH_KEYCHAIN_SERVICE
     );
+    this.appRegistration = new OutlookAppRegistrationStore(deps);
     this.loopback = new OutlookLoopbackSlot(
       deps.oauth,
       () => this.stateStore.liveStates().length > 0
@@ -165,10 +167,32 @@ export class OutlookOAuthService {
     return getOutlookIntegration(this.deps.entityService);
   }
 
-  /** True when the Microsoft public-client id is configured (non-empty). */
+  /**
+   * Keep the Microsoft app registration the user entered while approving the
+   * sync. Refused while an account is connected: its refresh token was issued
+   * to the previous client id and would stop refreshing.
+   */
+  async setAppRegistration(
+    input: Parameters<OutlookAppRegistrationStore['save']>[0]
+  ): ReturnType<OutlookAppRegistrationStore['save']> {
+    const result = await this.appRegistration.save(input, async () => {
+      const integration = await this.getIntegration();
+      return integration?.properties?.status === 'connected';
+    });
+    // The tenant may have changed: drop the per-tenant provider.
+    if (result.success) this.tokenProvider = null;
+    return result;
+  }
+
+  /** What the user entered, or null — never the build-time id. */
+  getAppRegistration(): ReturnType<OutlookAppRegistrationStore['get']> {
+    return this.appRegistration.get();
+  }
+
+  /** True when a Microsoft public-client id is known (entered or built in). */
   async isConfigured(): Promise<boolean> {
     try {
-      return Boolean(await this.resolveClientId());
+      return Boolean(await this.appRegistration.clientId());
     } catch (error) {
       logger.warn('Outlook client id lookup failed', {
         error: describeError(error),
@@ -197,11 +221,11 @@ export class OutlookOAuthService {
     let state: string | null = null;
     try {
       // Fail fast: no entity, no loopback, no browser when unconfigured.
-      const clientId = await this.resolveClientId();
+      const clientId = await this.appRegistration.clientId();
       if (!clientId) {
         return { success: false, error: OUTLOOK_NOT_CONFIGURED_ERROR };
       }
-      const tenant = await this.resolveTenant();
+      const tenant = await this.appRegistration.tenant();
 
       // Loopback first: when another flow (e.g. Gmail) holds the single slot,
       // this throws before anything is recorded — and the busy server is
@@ -320,7 +344,7 @@ export class OutlookOAuthService {
     let tokensStored = false;
     let previousTokens: OAuthTokens | null = null;
     try {
-      const clientId = await this.resolveClientId();
+      const clientId = await this.appRegistration.clientId();
       if (!clientId) throw new Error(OUTLOOK_NOT_CONFIGURED_ERROR);
       const config = buildOutlookOAuthConfig({
         client_id: clientId,
@@ -598,23 +622,9 @@ export class OutlookOAuthService {
     this.abandonTimers.set(state, timer);
   }
 
-  private async resolveClientId(): Promise<string | undefined> {
-    const clientId = await this.deps.secureConfig.getOAuthCredential(
-      'microsoft',
-      'client_id'
-    );
-    return clientId?.trim() || undefined;
-  }
-
-  private async resolveTenant(): Promise<string> {
-    return resolveOutlookTenant(
-      await this.deps.secureConfig.getOAuthCredential('microsoft', 'tenant')
-    );
-  }
-
   /** One provider per tenant (the tenant is process-constant in practice). */
   private async getTokenProvider(): Promise<OAuthTokenProvider> {
-    const tenant = await this.resolveTenant();
+    const tenant = await this.appRegistration.tenant();
     if (this.tokenProvider?.tenant === tenant) {
       return this.tokenProvider.provider;
     }
@@ -622,7 +632,7 @@ export class OutlookOAuthService {
       tokenStore: this.tokenStore,
       profile: buildOutlookOAuthProfile(tenant),
       getClientCredentials: async () => ({
-        client_id: await this.resolveClientId(),
+        client_id: await this.appRegistration.clientId(),
       }),
       onCredentialsMissing: (id) => this.reconcileMissingCredentials(id),
     });

@@ -481,11 +481,25 @@ describe('useIntegrationStatus — sequenced consent snapshot', () => {
     });
   });
 
+  /**
+   * Render and let the snapshot's mount read (DW-251) commit from its own
+   * queued clean read, so the reads each test queues next belong to it.
+   */
+  async function renderMounted() {
+    mockGetConsents.mockResolvedValueOnce({ success: true, data: [] });
+    mockSettingsGet.mockResolvedValueOnce({ success: true, data: null });
+    const rendered = renderHook(() => useIntegrationStatus());
+    await act(async () => {
+      await flushAsync();
+    });
+    return rendered;
+  }
+
   it('never renders the new seal beside the old rows while the rows are held', async () => {
+    const { result } = await renderMounted();
     // load 1: rows [], seal null → not blocked.
     mockGetConsents.mockResolvedValueOnce({ success: true, data: [] });
     mockSettingsGet.mockResolvedValueOnce({ success: true, data: null });
-    const { result } = renderHook(() => useIntegrationStatus());
     await act(async () => {
       await result.current.loadAllStatuses();
     });
@@ -518,9 +532,9 @@ describe('useIntegrationStatus — sequenced consent snapshot', () => {
   // on the pre-snapshot code; that a failed seal read reports
   // sealPresent: false is pinned only in useConsentStatusSnapshot.test.tsx.
   it('shows CONSENT_UNAVAILABLE when the seal read fails after a sealed read', async () => {
+    const { result } = await renderMounted();
     mockGetConsents.mockResolvedValue({ success: true, data: [GRANTED_GMAIL] });
     mockSettingsGet.mockResolvedValueOnce({ success: true, data: true });
-    const { result } = renderHook(() => useIntegrationStatus());
     await act(async () => {
       await result.current.loadAllStatuses();
     });
@@ -935,5 +949,322 @@ describe('useIntegrationStatus — Outlook (Story 54.1)', () => {
       connected: false,
       configured: true,
     });
+  });
+});
+
+// DW-251 / DW-252 / DW-258 — the cards never stamp from an unread snapshot,
+// every in-app consent re-check refreshes it, and withdrawn is told apart
+// from never granted.
+describe('useIntegrationStatus — consent state fidelity', () => {
+  const REVOKED_GMAIL = {
+    integrationType: 'gmail',
+    granted: false,
+    scopes: [],
+    grantedAt: '2026-10-01T00:00:00.000Z',
+    revokedAt: '2026-10-02T00:00:00.000Z',
+    source: 'user_granted',
+  };
+  const GRANTED_GMAIL = {
+    ...REVOKED_GMAIL,
+    granted: true,
+    revokedAt: null,
+  };
+  const REVOKED_OUTLOOK = { ...REVOKED_GMAIL, integrationType: 'outlook' };
+  let mockInvoke: ReturnType<typeof vi.fn>;
+
+  const consentRows = (data: unknown[]) => ({ success: true, data });
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    resetGmailOAuthCompletionStore();
+    resetOutlookOAuthCompletionStore();
+    resetOutlookSyncCompletionStore();
+    mockGetConsents.mockReset().mockResolvedValue(consentRows([]));
+    mockSettingsGet
+      .mockReset()
+      .mockResolvedValue({ success: true, data: true });
+    mockOutlookSyncStatus.mockResolvedValue({
+      success: true,
+      data: { lastCompletedAt: null, inProgress: false },
+    });
+    mockInvoke = vi.fn(async (channel: string) => {
+      if (
+        channel === 'gmail:getStatus' ||
+        channel === 'macContacts:getStatus'
+      ) {
+        return {
+          success: true,
+          data: { connected: true, authenticated: true },
+        };
+      }
+      if (channel === 'outlook:getStatus') {
+        return {
+          success: true,
+          data: { configured: true, connected: true, authenticated: true },
+        };
+      }
+      return { success: true, data: {} };
+    });
+    Object.defineProperty(globalThis, 'kg', {
+      value: { invoke: mockInvoke, on: vi.fn(() => () => {}) },
+      writable: true,
+      configurable: true,
+    });
+  });
+
+  async function renderMounted() {
+    const rendered = renderHook(() => useIntegrationStatus());
+    await act(async () => {
+      await flushAsync();
+    });
+    return rendered;
+  }
+
+  /** Call order of the latest consent read and the latest `channel` invoke. */
+  function lastReadThenLoad(channel: string) {
+    const consentOrders = mockGetConsents.mock.invocationCallOrder;
+    const loadOrders = mockInvoke.mock.calls
+      .map((call, index) => [
+        call[0],
+        mockInvoke.mock.invocationCallOrder[index],
+      ])
+      .filter(([name]) => name === channel)
+      .map(([, order]) => order as number);
+    return {
+      read: consentOrders[consentOrders.length - 1],
+      load: loadOrders[loadOrders.length - 1],
+    };
+  }
+
+  const STATUS_CHANNEL: Record<string, string> = {
+    gmail: 'gmail:getStatus',
+    macContacts: 'macContacts:getStatus',
+    outlook: 'outlook:getStatus',
+  };
+
+  it('stamps nothing before the first snapshot read commits', async () => {
+    const heldSeal = deferred<unknown>();
+    mockSettingsGet.mockImplementation(() => heldSeal.promise);
+    mockGetConsents.mockResolvedValue(consentRows([REVOKED_GMAIL]));
+    const { result } = await renderMounted();
+
+    // loadAllStatuses loads Gmail in parallel with its own (held) snapshot
+    // read, so the status lands before any snapshot read commits.
+    let loadDone: Promise<void> | undefined;
+    await act(async () => {
+      loadDone = result.current.loadAllStatuses();
+      await flushAsync();
+    });
+
+    expect(result.current.gmailStatus).toMatchObject({ connected: true });
+    expect(result.current.gmailStatus?.consentBlocked).toBeUndefined();
+    expect(result.current.gmailStatus?.consentBlockReason).toBeUndefined();
+    expect(result.current.gmailStatus?.consentWithdrawn).toBeUndefined();
+
+    await act(async () => {
+      heldSeal.resolve({ success: true, data: true });
+      await loadDone;
+      await flushAsync();
+    });
+    expect(result.current.gmailStatus).toMatchObject({
+      consentBlocked: true,
+      consentBlockReason: CONSENT_REQUIRED_CODE,
+      consentWithdrawn: true,
+    });
+  });
+
+  it('marks a sealed present-but-never-granted record as required but not withdrawn', async () => {
+    mockGetConsents.mockResolvedValue(
+      consentRows([{ ...GRANTED_GMAIL, granted: false, grantedAt: null }])
+    );
+    const { result } = await renderMounted();
+    await act(async () => {
+      await result.current.loadAllStatuses();
+    });
+
+    expect(result.current.gmailStatus).toMatchObject({
+      consentBlocked: true,
+      consentBlockReason: CONSENT_REQUIRED_CODE,
+      consentWithdrawn: false,
+    });
+  });
+
+  it('marks a sealed absent consent as required but not withdrawn', async () => {
+    const { result } = await renderMounted();
+    await act(async () => {
+      await result.current.loadAllStatuses();
+    });
+
+    expect(result.current.gmailStatus).toMatchObject({
+      consentBlocked: true,
+      consentBlockReason: CONSENT_REQUIRED_CODE,
+      consentWithdrawn: false,
+    });
+  });
+
+  it.each(['gmail', 'macContacts', 'outlook'])(
+    'a %s card refresh re-reads the consent snapshot before re-stamping',
+    async (serviceId) => {
+      mockGetConsents.mockResolvedValue(
+        consentRows([
+          GRANTED_GMAIL,
+          { ...GRANTED_GMAIL, integrationType: 'mac_contacts' },
+          { ...GRANTED_GMAIL, integrationType: 'outlook' },
+        ])
+      );
+      const { result } = await renderMounted();
+      await act(async () => {
+        await result.current.loadAllStatuses();
+      });
+      const key = `${serviceId}Status` as
+        'gmailStatus' | 'macContactsStatus' | 'outlookStatus';
+      expect(result.current[key]?.consentBlocked).toBe(false);
+
+      mockGetConsents.mockResolvedValue(
+        consentRows([
+          REVOKED_GMAIL,
+          { ...REVOKED_GMAIL, integrationType: 'mac_contacts' },
+          REVOKED_OUTLOOK,
+        ])
+      );
+      const readsBefore = mockGetConsents.mock.calls.length;
+      await act(async () => {
+        await result.current.refreshIntegration(serviceId);
+      });
+
+      expect(mockGetConsents.mock.calls).toHaveLength(readsBefore + 1);
+      const { read, load } = lastReadThenLoad(STATUS_CHANNEL[serviceId]);
+      expect(read).toBeLessThan(load);
+      expect(result.current[key]).toMatchObject({
+        consentBlocked: true,
+        consentBlockReason: CONSENT_REQUIRED_CODE,
+        consentWithdrawn: true,
+      });
+    }
+  );
+
+  it('a calendar card refresh does not re-read the consent snapshot', async () => {
+    const { result } = await renderMounted();
+    const readsBefore = mockGetConsents.mock.calls.length;
+
+    await act(async () => {
+      await result.current.refreshIntegration('calendar');
+    });
+
+    expect(mockGetConsents.mock.calls).toHaveLength(readsBefore);
+  });
+
+  it('a failed snapshot read on a card refresh marks the card unavailable', async () => {
+    mockGetConsents.mockResolvedValue(consentRows([GRANTED_GMAIL]));
+    const { result } = await renderMounted();
+    await act(async () => {
+      await result.current.loadAllStatuses();
+    });
+
+    mockGetConsents.mockResolvedValue({ success: false, error: 'down' });
+    await act(async () => {
+      await result.current.refreshIntegration('gmail');
+    });
+
+    expect(result.current.gmailStatus).toMatchObject({
+      consentBlocked: true,
+      consentBlockReason: CONSENT_UNAVAILABLE_CODE,
+    });
+  });
+
+  it('a Gmail OAuth completion re-reads the consent snapshot before the status', async () => {
+    const { result } = await renderMounted();
+    await act(async () => {
+      await result.current.loadAllStatuses();
+    });
+    mockGetConsents.mockResolvedValue(consentRows([GRANTED_GMAIL]));
+    const readsBefore = mockGetConsents.mock.calls.length;
+
+    await act(async () => {
+      publishGmailOAuthCompletion({
+        integrationId: 'gmail-1',
+        email: 'user@example.com',
+        oauthAttemptId: 'state-1',
+      });
+      await flushAsync();
+    });
+
+    expect(mockGetConsents.mock.calls).toHaveLength(readsBefore + 1);
+    const { read, load } = lastReadThenLoad('gmail:getStatus');
+    expect(read).toBeLessThan(load);
+    expect(result.current.gmailStatus?.consentBlocked).toBe(false);
+  });
+
+  it('an Outlook OAuth completion re-reads the consent snapshot before the status', async () => {
+    const { result } = await renderMounted();
+    await act(async () => {
+      await result.current.loadAllStatuses();
+    });
+    expect(result.current.outlookStatus?.consentBlocked).toBe(true);
+    mockGetConsents.mockResolvedValue(
+      consentRows([{ ...GRANTED_GMAIL, integrationType: 'outlook' }])
+    );
+    const readsBefore = mockGetConsents.mock.calls.length;
+
+    await act(async () => {
+      publishOutlookOAuthCompletion({
+        integrationId: 'int-1',
+        email: 'ada@contoso.com',
+        oauthAttemptId: 's-1',
+      });
+      await flushAsync();
+    });
+
+    expect(mockGetConsents.mock.calls).toHaveLength(readsBefore + 1);
+    const { read, load } = lastReadThenLoad('outlook:getStatus');
+    expect(read).toBeLessThan(load);
+    expect(result.current.outlookStatus?.consentBlocked).toBe(false);
+  });
+
+  it('the Gmail reauth refresh path re-reads the consent snapshot before the status', async () => {
+    const { result } = await renderMounted();
+    await act(async () => {
+      await result.current.loadAllStatuses();
+    });
+    mockInvoke.mockImplementation(async (channel: string) => {
+      if (channel === 'gmail:forceReloadCredentials') {
+        return { success: false, error: 'OAUTH_REAUTH_REQUIRED' };
+      }
+      if (channel === 'gmail:getStatus') {
+        return {
+          success: true,
+          data: { connected: true, authenticated: true },
+        };
+      }
+      return { success: true, data: {} };
+    });
+    mockGetConsents.mockResolvedValue(consentRows([GRANTED_GMAIL]));
+    const readsBefore = mockGetConsents.mock.calls.length;
+
+    await act(async () => {
+      await result.current.refreshIntegration('gmail');
+    });
+
+    expect(mockInvoke).toHaveBeenCalledWith('gmail:startOAuth', {});
+    expect(mockGetConsents.mock.calls).toHaveLength(readsBefore + 1);
+    const { read, load } = lastReadThenLoad('gmail:getStatus');
+    expect(read).toBeLessThan(load);
+    expect(result.current.gmailStatus?.consentBlocked).toBe(false);
+  });
+
+  it('refreshConsentStatus re-reads only the consent snapshot', async () => {
+    const { result } = await renderMounted();
+    await act(async () => {
+      await result.current.loadAllStatuses();
+    });
+    mockGetConsents.mockResolvedValue(consentRows([GRANTED_GMAIL]));
+    mockInvoke.mockClear();
+
+    await act(async () => {
+      await result.current.refreshConsentStatus();
+    });
+
+    expect(mockInvoke).not.toHaveBeenCalled();
+    expect(result.current.gmailStatus?.consentBlocked).toBe(false);
   });
 });

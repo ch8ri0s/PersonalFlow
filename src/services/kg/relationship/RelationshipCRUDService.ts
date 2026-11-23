@@ -2,6 +2,7 @@
 import { BaseService } from '../../BaseService';
 import type { ServiceResult } from '../../../utils/ServiceResultBuilder';
 import type { IDatabaseAccess } from '../../../types/IDatabaseAccess';
+import type { AgentReadScope } from '../../../types/kg/agentReadScopeToken';
 import { safeExecute } from '../../../utils/modernErrorHandling';
 import { v4 as uuidv4 } from 'uuid';
 import { RequestContext } from '../../../types/RequestContext';
@@ -457,7 +458,8 @@ export class RelationshipCRUDService extends BaseService {
    */
   async getEntityRelations(
     entityId: string,
-    direction: 'incoming' | 'outgoing' | 'both' = 'both'
+    direction: 'incoming' | 'outgoing' | 'both' = 'both',
+    agent_scope?: AgentReadScope
   ): Promise<ServiceResult<Relation[]>> {
     return safeExecute(
       async () => {
@@ -465,7 +467,8 @@ export class RelationshipCRUDService extends BaseService {
           this.relationRepo,
           entityId,
           direction,
-          this.dbHelper.rowToRelation.bind(this.dbHelper)
+          this.dbHelper.rowToRelation.bind(this.dbHelper),
+          agent_scope
         );
       },
       {

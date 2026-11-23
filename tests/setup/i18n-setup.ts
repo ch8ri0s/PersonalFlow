@@ -448,32 +448,7 @@ i18n.use(initReactI18next).init({
             refreshAria: 'Refresh duplicate detection',
             scanningAria: 'Refreshing duplicate groups...',
           },
-          undo: {
-            dialogTitle: 'Confirm Undo Merge',
-            closeDialog: 'Close dialog',
-            warningTitle: 'This action will:',
-            restoreEntities: 'Restore the original {{count}} entity',
-            deleteMergedEntity: 'Delete the merged entity',
-            restoreRelationships: 'Restore all original relationships',
-            mergeDetails: 'Merge Details',
-            entityType: 'Entity Type:',
-            mergedAt: 'Merged At:',
-            mergedBy: 'Merged By:',
-            unknown: 'Unknown',
-            strategy: 'Strategy:',
-            entitiesMerged: 'Entities Merged:',
-            mergedInto: 'Merged Into:',
-            reasonLabel: 'Reason for undo (optional)',
-            reasonPlaceholder: 'Enter a reason for undoing this merge...',
-            reasonDescription:
-              'Optionally provide a reason for undoing this merge operation.',
-            cancel: 'Cancel',
-            undoMerge: 'Undo Merge',
-            undoing: 'Undoing...',
-            postMergeWarningTitle: 'Post-Merge Changes Detected',
-            postMergeWarningDescription:
-              'The merged contact has been modified since the merge. Undoing will discard these post-merge changes and restore the original contacts.',
-          },
+          undo: enLocale.duplicates.undo,
         },
         merge: {
           success: {

@@ -117,7 +117,7 @@ const RadioGroupItem = React.forwardRef<HTMLInputElement, RadioGroupItemProps>(
           htmlFor={inputId}
           className={cn(
             // Base styles - circle indicator
-            'flex h-4 w-4 shrink-0 items-center justify-center rounded-full border border-input bg-background transition-colors cursor-pointer',
+            'flex h-4 w-4 shrink-0 items-center justify-center rounded-full border border-muted-foreground bg-background transition-colors cursor-pointer',
             // Focus ring
             'peer-focus-visible:ring-2 peer-focus-visible:ring-ring peer-focus-visible:ring-offset-2 peer-focus-visible:ring-offset-background',
             // Disabled

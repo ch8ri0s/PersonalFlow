@@ -34,7 +34,10 @@ import {
   type ContactMethodRow,
 } from '../../../contactRelations';
 import type { Entity } from '../../../../services/kg/EntityService.types';
-import type { AgentReadScope } from '../../../../types/kg/agentReadScopeToken';
+import {
+  AGENT_COMPANY_PROPERTY_KEYS,
+  type AgentReadScope,
+} from '../../../../types/kg/agentReadScope';
 
 /** The existing text of the company failure, reused for a D3 collision. */
 export const COMPANY_FAILURE_MESSAGE =
@@ -217,6 +220,20 @@ async function buildMethodOps(
   return ops;
 }
 
+/**
+ * The written contact with every company key removed (D2/D8): the fallback
+ * when the scoped re-read finds nothing, so no employer text is echoed.
+ */
+function withoutCompanyKeys(contact: Entity): Entity {
+  const hiddenKeys: readonly string[] = AGENT_COMPANY_PROPERTY_KEYS;
+  const properties = Object.fromEntries(
+    Object.entries(contact.properties ?? {}).filter(
+      ([key]) => !hiddenKeys.includes(key)
+    )
+  );
+  return { ...contact, properties };
+}
+
 function buildUpdateResponse(
   entity: any,
   updates: Omit<UpdateArgs, 'id'>
@@ -326,10 +343,9 @@ export function createUpdateContactHandler(
 
       // D2: the response shows the contact as the scope does (a hidden
       // employer's company text is never echoed back).
-      const shown = (await services.agentReadService.getEntity(scope, id)) ?? {
-        ...contact,
-        properties: { ...contact.properties, company: null },
-      };
+      const shown =
+        (await services.agentReadService.getEntity(scope, id)) ??
+        withoutCompanyKeys(contact);
       return buildUpdateResponse(shown, {
         emails,
         phones,

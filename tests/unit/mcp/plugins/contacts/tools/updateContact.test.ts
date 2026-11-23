@@ -121,6 +121,35 @@ describe('update-contact tool', () => {
     });
   });
 
+  it('echoes no company key when the scoped re-read finds nothing (D2/D8)', async () => {
+    (
+      mock_services.contactWorkflowService as any
+    ).updateContact.mockResolvedValue({
+      success: true,
+      data: {
+        contact: {
+          id: 'c-1',
+          properties: {
+            first_name: 'Vera',
+            job_title: 'CTO',
+            company: 'Acme',
+            company_name: 'Acme',
+            company_id: 'co-acme',
+            headline: 'CTO at Acme',
+            company_logo_url: 'https://cdn.test/acme-logo.png',
+          },
+        },
+      },
+    });
+
+    const result = await tool_handler({ id: 'c-1', job_title: 'CTO' });
+
+    expect(result).not.toHaveProperty('isError');
+    const text = result.content[0].text as string;
+    expect(JSON.parse(text).contact.company).toBeNull();
+    expect(text.toLowerCase()).not.toContain('acme');
+  });
+
   it('replaces emails via add/remove on has_email relations', async () => {
     (
       mock_services.relationshipService as any

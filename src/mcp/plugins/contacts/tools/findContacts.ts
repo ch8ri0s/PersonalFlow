@@ -20,7 +20,7 @@ export function createFindContactsHandler(
 ): AgentToolHandler<typeof FIND_CONTACTS> {
   return async (args, { scope }) => {
     try {
-      const { query, company, limit = 20 } = args;
+      const { query, tag, company, limit = 20 } = args;
 
       // Story 72.5: scoped in SQL; a contact whose company is hidden comes
       // back without it (D2), so the company filter below cannot match it.
@@ -33,6 +33,16 @@ export function createFindContactsHandler(
         const lowerCompany = company.toLowerCase();
         contacts = contacts.filter((c: any) =>
           c.company?.toLowerCase().includes(lowerCompany)
+        );
+      }
+
+      // Client-side filter by tag if provided (exact name, case-insensitive)
+      if (tag) {
+        const lowerTag = tag.trim().toLowerCase();
+        contacts = contacts.filter((c: any) =>
+          (Array.isArray(c.tags) ? c.tags : []).some(
+            (t: unknown) => typeof t === 'string' && t.toLowerCase() === lowerTag
+          )
         );
       }
 

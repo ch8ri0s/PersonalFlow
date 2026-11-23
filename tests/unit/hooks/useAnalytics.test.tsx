@@ -47,18 +47,10 @@ describe('useAnalytics', () => {
     vi.restoreAllMocks();
   });
 
-  it('should track page view on mount', () => {
+  it('does not emit page views (router-level usePageViewTracking owns them)', () => {
     renderHook(() => useAnalytics());
 
-    expect(vi.mocked(trackPage)).toHaveBeenCalledWith('contacts');
-  });
-
-  it('should track home page when pathname is empty', () => {
-    (global as any).window.location.pathname = '/';
-
-    renderHook(() => useAnalytics());
-
-    expect(vi.mocked(trackPage)).toHaveBeenCalledWith('home');
+    expect(vi.mocked(trackPage)).not.toHaveBeenCalled();
   });
 
   it('should provide track function', async () => {

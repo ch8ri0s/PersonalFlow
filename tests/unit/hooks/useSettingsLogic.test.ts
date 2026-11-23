@@ -346,6 +346,25 @@ describe('useSettingsLogic', () => {
     expect(mockConnectIntegration).toHaveBeenCalledWith('gmail');
   });
 
+  // DW-252 — a grant from the connect disclosure refreshes the consent
+  // snapshot the Integrations cards are stamped from.
+  it('wires onConsentGranted to the consent snapshot refresh', async () => {
+    const mockRefreshConsentStatus = vi.fn().mockResolvedValue(undefined);
+    (useIntegrationStatus as any).mockReturnValue({
+      ...(useIntegrationStatus as any)(),
+      refreshConsentStatus: mockRefreshConsentStatus,
+    });
+    const { result } = renderHook(() =>
+      useSettingsLogic('light', mockSetThemeMode)
+    );
+
+    await act(async () => {
+      await result.current.integrationActions.onConsentGranted?.();
+    });
+
+    expect(mockRefreshConsentStatus).toHaveBeenCalledTimes(1);
+  });
+
   it('should handle integration disconnection', async () => {
     const { result } = renderHook(() =>
       useSettingsLogic('light', mockSetThemeMode)

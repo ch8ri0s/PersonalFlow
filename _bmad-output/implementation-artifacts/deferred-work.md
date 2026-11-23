@@ -514,7 +514,8 @@ location: n/a
 source_spec: `_bmad-output/implementation-artifacts/spec-55-4-interaction-timestamps-from-gmail-and-calendar.md`
 severity: medium
 reason: A later-cancelled/soft-deleted calendar meeting leaves its `contact_interactions` row behind, overstating last-interaction recency. Evidence: `CalendarSyncService.processEvent` soft-deletes the Meeting on cancellation but never removes the already-recorded interaction row; `getLatestInteraction` would still report the never-happened meeting. Same lifecycle gap the existing `participated_in` relation has; out of 55.4's "record interactions" scope.
-status: open
+status: done 2026-11-22
+resolution: fixed on branch `fix/dw-54-55-last-interaction-recency` (spec-dw-54-55-last-interaction-recency.md): a cancelled event now removes its `('calendar', externalId)` rows via `ContactInteractionRepository.removeBySourceRef` and recomputes each attendee's `last_interaction_*`, unless another connected account still holds a live Meeting for that event; forward-only by decision (no cleanup of rows left by earlier cancellations).
 triaged: 2026-11-19 still open — CalendarSyncService.ts:175-182 soft-deletes the cancelled Meeting but never removes its contact_interactions row, so getLatestInteraction still reports the cancelled meeting.
 
 ### DW-55: Soft-deleted/merged contacts still surface interactions — FK CASCADE doesn't fire on soft-delete, merge doesn't re-parent losing-contact interaction rows, and `getLatestInteraction` has no…
@@ -524,7 +525,8 @@ location: n/a
 source_spec: `_bmad-output/implementation-artifacts/spec-55-4-interaction-timestamps-from-gmail-and-calendar.md`
 severity: medium
 reason: Soft-deleted/merged contacts still surface interactions — FK CASCADE doesn't fire on soft-delete, merge doesn't re-parent losing-contact interaction rows, and `getLatestInteraction` has no `is_current` filter. Evidence: PersonalFlow deletes via `is_current=0` (never triggers `ON DELETE CASCADE`); a merged/soft-deleted contact keeps returning interactions to the 55.2 ranker / 55.5 cache. Merge re-parenting + `is_current` filtering is a broader lifecycle concern than 55.4's durable-records scope; downstream consumers (55.5 cache population) filter `is_current` anyway.
-status: open
+status: done 2026-11-22
+resolution: fixed on branch `fix/dw-54-55-last-interaction-recency`: `getLatestInteraction` (bounded and unbounded) now answers only for a contact with `is_current = 1 AND deleted_at IS NULL`, still an index seek; the merge half was already fixed by DW-59, and the gap rollup stays unguarded because its consumer is restricted to the live contact population.
 triaged: 2026-11-19 still open — Merge half fixed (db78055ac, DW-59); ContactInteractionRepository.getLatestInteraction (ContactInteractionRepository.ts:105-125) still has no is_current/soft-delete guard.
 progress: 2026-10-16: the merge half is fixed with DW-59 (`db78055ac`), so a merged contact's interactions now move to the survivor and back on undo. Still open: `ContactInteractionRepository.getLatestInteraction` has no `is_current` guard, and the gap-rollup latest-interaction query does not filter soft-deleted (non-merged) contacts; a plain soft delete leaves its rows behind by design of the FK.
 
@@ -2209,7 +2211,8 @@ location: src/renderer/src/components/settings/privacy/IntegrationConsentRow.tsx
 source_spec: `_bmad-output/implementation-artifacts/spec-62-retro-23-strict-consent-decoder.md`
 severity: medium
 reason: `IntegrationConsentRow` renders a whole-list consent load failure (`useConsent` error, e.g. IPC or service unavailable) as "Not granted" with Review-and-allow, and hides Revoke for every integration (severity medium). Evidence: `deriveState(undefined)` returns `'absent'` while `loadError` is set (`src/renderer/src/components/settings/privacy/IntegrationConsentRow.tsx`); Revoke renders only for `'granted'`. This predates retro item 23, which removed the per-row path into it (`getAllConsents` no longer fails on one integration). The fix is a list-level "could not verify" state that keeps Revoke reachable.
-status: open
+status: done 2026-11-22
+resolution: branch `fix/dw-consent-ui-states` — a whole-list consent load failure now shows every row as "Could not verify" with Revoke and Review-and-allow (`useConsent.loadError`, separate from write errors).
 triaged: 2026-11-19 still open — IntegrationConsentRow.tsx:66-71 deriveState(undefined) still returns 'absent' when useConsent errors (loadError :288); no list-level could-not-verify state, so Revoke stays hidden on a whole-list load failure.
 
 ### DW-226: The production startup wiring of the consent backfill (`registerServiceHandlers` → `startConsentBackfill`) is untested
@@ -2469,7 +2472,8 @@ location: src/renderer/src/hooks/app/useConsentStatusSnapshot.ts
 source_spec: `_bmad-output/implementation-artifacts/spec-62-retro-24-consent-read-sequencing.md`
 severity: medium
 reason: Let the Integrations cards tell "consent never read" from "read and clean": add a `loaded` flag (or a `null` snapshot) to `useConsentStatusSnapshot`, and leave `consentBlocked` unstamped until the first refresh commits. Evidence: bmad-review (adversarial #3) and the build review (B5/E2). `INITIAL_SNAPSHOT` `{[], unsealed, readable}` equals a clean read, so a revoked card shows unblocked until `loadAllStatuses` commits. The old in-hook `useConsent()` had the same initial state, so this predates item 24. The hook also does no mount read and relies on `useSettingsLogic` calling `loadAllStatuses`, which its API does not document.
-status: open
+status: done 2026-11-22
+resolution: branch `fix/dw-consent-ui-states` — `useConsentStatusSnapshot` carries a `loaded` flag and reads on mount; cards are not stamped from the empty initial snapshot.
 triaged: 2026-11-19 still open — useConsentStatusSnapshot.ts:49-53 INITIAL_SNAPSHOT {[],false,false} still equals a clean read; no loaded flag or null snapshot, and no mount read (refresh only, :77-89).
 
 ### DW-252: Refresh the consent snapshot when a card is refreshed or consent changes elsewhere
@@ -2479,7 +2483,8 @@ location: src/renderer/src/hooks/app/useIntegrationStatus.ts (reloadStatusFor) +
 source_spec: `_bmad-output/implementation-artifacts/spec-62-retro-24-consent-read-sequencing.md`
 severity: medium
 reason: Refresh the consent snapshot when a card is refreshed or consent changes elsewhere. Call it from `reloadStatusFor` for consent-gated services, and/or broadcast `kg:change` from the privacy grant/revoke handlers and the backfill seal write, with the snapshot subscribed to it. Evidence: bmad-review (adversarial #4). Only `loadAllStatuses` refreshes the snapshot. The Refresh button, OAuth completion (`subscribeToGmailOAuthCompletion`) and consent writes from other surfaces or MCP re-stamp the card with whatever snapshot is current. `src/electron/handlers/migrated/privacyHandlers.ts` emits no `kg:change` (renderer CLAUDE.md: live views must react to `kg:change`). Predates item 24.
-status: open
+status: done 2026-11-22
+resolution: branch `fix/dw-consent-ui-states` — the snapshot is re-read (before the status) on card refresh for gmail/macContacts/outlook, Gmail reauth, Gmail and Outlook OAuth completion, and after a grant from the Integrations connect flow and the Apple detail panel. Cross-process consent writes (no `kg:change` for Consent) moved to DW-307.
 triaged: 2026-11-19 still open — useIntegrationStatus.ts:213-223 reloadStatusFor never calls refreshConsentSnapshot (only loadAllStatuses :196); privacyHandlers.ts emits no kg:change/GraphChangePort; snapshot subscribes to nothing.
 
 ### DW-253: Translate consent load errors instead of rendering `CONSENT_LOAD_ERROR` or raw exception text in `IntegrationConsentRow`
@@ -2537,7 +2542,8 @@ location: src/renderer/src/components/settings/panels/IntegrationCard.tsx:167
 source_spec: `spec-dw-apple-writeback-consent-fidelity.md`
 severity: medium
 reason: IntegrationCard.tsx:167-171 renders the shared key integrations.consentRequiredMessage (en.json:1273, fr.json:966) whenever consentBlockReason is not CONSENT_UNAVAILABLE, across integrations, so never-granted users read a withdrawal they never made. DW-167's ledger note asked to "align copy in 62.6 surfacing"; the backend wording is now honest, but this renderer copy still is not.
-status: open
+status: done 2026-11-22
+resolution: branch `fix/dw-consent-ui-states` — the card shows "consent was withdrawn" only when the record has `revokedAt`, otherwise the new `integrations.consentNotGrantedMessage`. Other refusal surfaces moved to DW-308.
 triaged: 2026-11-19 still open — IntegrationCard.tsx:167-171 still picks integrations.consentRequiredMessage (en.json:1399 'Access stopped because consent was withdrawn') for every non-UNAVAILABLE block, incl. never-granted.
 
 ### DW-259: Apple consent refusal messages name the internal identifier mac_contacts, which renderer toasts show verbatim, whereas the Gmail and plugin-activation refusals use display names.
@@ -2778,7 +2784,8 @@ origin: follow-up left by branch `fix/deferred-work-priority-items` (PR #969, `9
 location: src/services/kg/workflows/contactWorkflow/ContactWorkflowFacade.ts:238-258
 severity: medium
 reason: `ContactWorkflowFacade.createContact` calls `recordBlockingKeys` (:129, :218-223), but `updateContact` (:238-258) records only the source record. An edit that adds or changes an email or phone leaves the contact's `contact_blocking_keys` row on the old values, so the dedup sweep never pairs it with a contact sharing the new one. Two related gaps: `add_emails`/`add_phones` write Email/Phone entities that the properties-based null-key repair in `HistoricalDedupSweep` cannot see, and an auto-merge at create time rewrites the survivor's keys from the incoming payload only (:129 keys `result.data.contact.id`, the survivor). Fix shape: call `recordBlockingKeys` after a successful update with the merged stored properties, not the partial update payload.
-status: open
+status: done 2026-11-22
+resolution: branch `fix/dw-282-dedup-sees-edited-and-synced-contacts` — keys are recomputed from stored state (properties, Email/Phone entities, source records) after every facade create (survivor id on auto-merge) and update via `BlockingKeyService.recomputeForEntity`; the sweep backfill uses it too. Remaining gaps logged as DW-298..DW-306.
 triaged: 2026-11-19 still open — ContactWorkflowFacade.updateContact (:238-257) still records only the source record; recordBlockingKeys is called only on create (:129), so edited emails/phones keep stale blocking keys.
 
 ### DW-283: A full resync that lists only a few of many synced contacts still sweeps all the others; the DW-46 guard covers only an empty listing.
@@ -2962,7 +2969,8 @@ status: open
 - source_spec: `_bmad-output/implementation-artifacts/spec-54-2-per-folder-delta-sync-into-the-engine.md`
   summary: Contacts created by sync runs after an account's first sync are only dedup-checked by the legacy `checkSingleContact`. It writes `duplicate_suggestions`, which no screen has read since Story 4.1 removed its IPC, so they never reach the review queue.
   evidence: Review action B7 (verdict out of scope). The gap predates 54.2 (`ContactCreationWorkflow.runBackgroundDuplicateCheck`), and Apple has the same gap. Automatic dedup of later-run sync contacts is new scope beyond the frozen "sweep once" intent.
-  status: open
+  status: done 2026-11-22
+  resolution: branch `fix/dw-282-dedup-sees-edited-and-synced-contacts` — the background check after a facade create now runs `DuplicateDetectionService.checkContacts` (targeted historical sweep, review-only) into `duplicate_groups`; Apple engine runs check the contacts they create through `PluginContext.contactDedup`. Headless MCP left as DW-304.
   severity: medium
   triaged: 2026-11-19 still open — Later-run sync contacts still go only through DuplicateScanService.checkSingleContact (line 470), which writes legacy duplicate_suggestions (line 408). No review-queue reader exists.
 - source_spec: `_bmad-output/implementation-artifacts/spec-54-2-per-folder-delta-sync-into-the-engine.md`
@@ -3264,4 +3272,91 @@ origin: deferred-work triage (DW-239 verification), 2026-11-19
 location: src/renderer/src/ipc/operations/tagOperations.ts:70-90
 severity: low
 reason: tagHandlers.ts registers only tag:list and tag:search; TagService.create/update/delete have no production caller today, so this is dead client surface that would fail at runtime if anyone wired it. Delete the three methods or add handlers when tag CRUD is designed.
+status: open
+
+### DW-298: Email/phone edits keep a stale dedup key when properties and Email/Phone entities disagree
+
+origin: review of branch `fix/dw-282-dedup-sees-edited-and-synced-contacts` (spec-dw-282-dedup-sees-edited-and-synced-contacts.md), 2026-11-22
+location: src/services/kg/workflows/deduplication/blocking/BlockingKeyService.ts (loadStoredFields)
+severity: medium
+reason: `ContactUpdateWorkflow` writes `contact_data` to properties only and `add/update/remove_emails|phones` to entities only, so the two stores diverge. `loadStoredFields` lets properties win and uses entities only to fill gaps, so an `update_phones` on a contact whose `properties.phone` holds the old number keeps the old key; flipping precedence would make `contact_data` edits stale instead. Needs one source of truth for a contact's primary email/phone (or keep properties in sync on entity edits).
+status: open
+
+### DW-299: Contacts keyed before DW-282 are never re-keyed from stored state
+
+origin: review of branch `fix/dw-282-dedup-sees-edited-and-synced-contacts` (spec-dw-282-dedup-sees-edited-and-synced-contacts.md), 2026-11-22
+location: src/services/kg/workflows/deduplication/HistoricalDedupSweep.ts (backfill selection)
+severity: medium
+reason: The backfill selects only rows whose properties hold a blockable email/phone, so Apple engine contacts (emails/phones only in source records) and contacts edited through Email/Phone entities before this change keep properties-only keys until they are edited or recreated; a new duplicate of them finds no candidate. Needs a one-time recompute of every current contact. Company and LinkedIn keys are also never filled from source records.
+status: open
+
+### DW-300: The full "Find duplicates" sweep blocks and scores on properties only while the targeted check uses stored state
+
+origin: review of branch `fix/dw-282-dedup-sees-edited-and-synced-contacts` (spec-dw-282-dedup-sees-edited-and-synced-contacts.md), 2026-11-22
+location: src/services/kg/workflows/deduplication/HistoricalDedupSweep.ts (fieldsOf)
+severity: medium
+reason: Targeted mode fills email/phone from Email/Phone entities and source records; the full sweep (first-sync and manual) still reads properties only, so the same pair can score differently and a contact whose email lives only in an entity is not paired on it by "Find duplicates". Switching the full sweep changes first-sync auto-merge scoring, so it needs a deliberate decision and a sensitivity check.
+status: open
+
+### DW-301: Merges from the review queue or a sweep auto-merge do not recompute the survivor's blocking keys
+
+origin: review of branch `fix/dw-282-dedup-sees-edited-and-synced-contacts` (spec-dw-282-dedup-sees-edited-and-synced-contacts.md), 2026-11-22
+location: src/services/kg/workflows/merge (EntityMergeService / MergeOperationsService)
+severity: medium
+reason: Merging moves the loser's Email/Phone relations onto the survivor but leaves its `contact_blocking_keys` row as it was. DW-282 fixed only the create-time auto-merge survivor. Call `BlockingKeyService.recomputeForEntity(survivorId)` after a committed merge.
+status: open
+
+### DW-302: Apple engine runs that update an existing contact's source record do not re-key it
+
+origin: review of branch `fix/dw-282-dedup-sees-edited-and-synced-contacts` (spec-dw-282-dedup-sees-edited-and-synced-contacts.md), 2026-11-22
+location: src/plugins/apple-contacts/sync/composeAppleSyncEngine.ts
+severity: medium
+reason: Only contacts the resolver creates are handed to `PluginContext.contactDedup`; a later run that adds an email/phone to an existing contact's `methods[]` writes outside the facade and leaves its keys stale.
+status: open
+
+### DW-303: A group queued by the background check after a facade create is not announced to the renderer
+
+origin: review of branch `fix/dw-282-dedup-sees-edited-and-synced-contacts` (spec-dw-282-dedup-sees-edited-and-synced-contacts.md), 2026-11-22
+location: src/services/kg/workflows/contactWorkflow/creation/ContactCreationWorkflow.ts (runBackgroundDuplicateCheck)
+severity: low
+reason: The Apple port emits a graph-change refresh when it queues a group; the facade path only logs, because the creation workflow has no graph-change port. The Duplicates queue/badge shows the group only on its next fetch.
+status: open
+
+### DW-304: The headless MCP server never runs the automatic duplicate check
+
+origin: review of branch `fix/dw-282-dedup-sees-edited-and-synced-contacts` (spec-dw-282-dedup-sees-edited-and-synced-contacts.md), 2026-11-22
+location: src/mcp/headlessInit.ts, src/core/composition/CoreServiceRegistry.ts:375
+severity: medium
+reason: `ContactWorkflowFacade.setDuplicateDetectionService` is called only by `ElectronAdapter`; the headless composition wires neither it nor the historical sweep, so contacts created through the standalone MCP server get no check (the in-app agent surface is covered).
+status: open
+
+### DW-305: Unverified — Apple-created contact ids may be dropped when an engine run finishes before the dedup checker is set
+
+origin: review of branch `fix/dw-282-dedup-sees-edited-and-synced-contacts` (spec-dw-282-dedup-sees-edited-and-synced-contacts.md), 2026-11-22
+location: src/electron/initialization/contactDedupWiring.ts (checker null branch), src/plugins/apple-contacts/index.ts
+severity: medium
+reason: `drainCreatedEntityIds()` clears the ids before the port checks whether `setContactDedupChecker` has run; if an Apple run at startup completes before `ElectronAdapter` sets it, those contacts are never checked. Settle by tracing plugin load order against the adapter's duplicate-detection init.
+status: open
+
+### DW-306: The legacy `checkSingleContact` / `duplicate_suggestions` path has no caller left
+
+origin: review of branch `fix/dw-282-dedup-sees-edited-and-synced-contacts` (spec-dw-282-dedup-sees-edited-and-synced-contacts.md), 2026-11-22
+location: src/services/kg/workflows/DuplicateScanService.ts
+severity: low
+reason: DW-282 moved the background check to `checkContacts`; the legacy scan and its table are now dead code (the spec forbade deleting them in that change). Remove them with a migration for the table.
+
+### DW-307: Consent changes made by another process never refresh the Settings consent snapshot
+
+origin: review of branch `fix/dw-consent-ui-states` (spec-dw-225-251-252-258-consent-state-fidelity.md), 2026-11-22
+location: src/services/kg/graphChange/entityGraphChange.ts (GRAPH_CHANGE_SILENT_ENTITY_TYPES), src/electron/handlers/migrated/privacyHandlers.ts
+severity: low
+reason: Consent entities and the backfill seal setting are silent in kg:change by design, so a grant/revoke from the headless MCP server or any non-renderer writer only reaches the Integrations cards on the next loadAllStatuses or card refresh. The in-app paths are covered (DW-252). Fix shape: a dedicated consent-changed signal the snapshot subscribes to, or making Consent non-silent with a renderer filter.
+status: open
+
+### DW-308: Refusal messages outside the Integrations card still say consent was withdrawn when it was never given
+
+origin: review of branch `fix/dw-consent-ui-states` (spec-dw-225-251-252-258-consent-state-fidelity.md), 2026-11-22
+location: src/renderer/src/utils/consentRefusalMessage.ts:20-21
+severity: medium
+reason: consentRefusalMessage maps every CONSENT_REQUIRED to integrations.consentRequiredMessage ("Access stopped because consent was withdrawn"), used by useAppleSync.errors.ts, useAppleSync.writeBack.ts, GmailScanSummary.tsx, useGmailOAuthCompleted.ts and GmailOnboarding.tsx. DW-258 fixed only the card, which has the consent record; these sites need record context (or the consent snapshot) to pick consentNotGrantedMessage.
 status: open

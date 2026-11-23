@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: EUPL-1.2
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useState, useCallback } from 'react';
 import { VirtualizedCompaniesTable } from '../components/CompaniesTable';
 import {
   AlertDialog,
@@ -16,7 +16,6 @@ import {
 import { AlertTriangle, Building2, Loader2, Plus, Trash2 } from 'lucide-react';
 import { useTranslation } from '../hooks';
 import { logger } from '../utils/logger';
-import { analyticsService } from '../services/AnalyticsService';
 import { PageHeader } from '../components/molecules/PageHeader';
 import { TableCard } from '../components/organisms/TableCard';
 import { useCompaniesLogic } from './companies/useCompaniesLogic';
@@ -59,14 +58,6 @@ const Companies: React.FC = () => {
     },
     [pagination.pageSize]
   );
-
-  // Track page view on mount
-  useEffect(() => {
-    analyticsService.trackPageView('/companies', {
-      source: 'companies_overview',
-    });
-    logger.debug('Companies page viewed');
-  }, []);
 
   // Handle company creation success
   const handleCreateSuccess = useCallback(() => {
@@ -176,35 +167,33 @@ const Companies: React.FC = () => {
           </AlertDialogHeader>
 
           {/* Orphan company preview list */}
-          {orphanScan &&
-            orphanScan.companies &&
-            orphanScan.companies.length > 0 && (
-              <div
-                className="my-2 overflow-hidden"
-                data-testid="delete-orphans-preview"
-              >
-                <ScrollArea className="max-h-[200px] rounded-md border bg-muted/30 p-2">
-                  <ul className="space-y-1 overflow-hidden">
-                    {orphanScan.companies.map((company) => (
-                      <li
-                        key={company.id}
-                        className="flex items-center gap-2 text-sm text-muted-foreground min-w-0"
-                      >
-                        <Building2 className="h-3 w-3 flex-shrink-0" />
-                        <span className="truncate">{company.name}</span>
-                      </li>
-                    ))}
-                    {orphanScan.count > orphanScan.companies.length && (
-                      <li className="text-sm text-muted-foreground italic pt-1">
-                        {tCompanies('deleteOrphansAndMore', {
-                          count: orphanScan.count - orphanScan.companies.length,
-                        })}
-                      </li>
-                    )}
-                  </ul>
-                </ScrollArea>
-              </div>
-            )}
+          {orphanScan?.companies && orphanScan.companies.length > 0 && (
+            <div
+              className="my-2 overflow-hidden"
+              data-testid="delete-orphans-preview"
+            >
+              <ScrollArea className="max-h-[200px] rounded-md border bg-muted/30 p-2">
+                <ul className="space-y-1 overflow-hidden">
+                  {orphanScan.companies.map((company) => (
+                    <li
+                      key={company.id}
+                      className="flex items-center gap-2 text-sm text-muted-foreground min-w-0"
+                    >
+                      <Building2 className="h-3 w-3 flex-shrink-0" />
+                      <span className="truncate">{company.name}</span>
+                    </li>
+                  ))}
+                  {orphanScan.count > orphanScan.companies.length && (
+                    <li className="text-sm text-muted-foreground italic pt-1">
+                      {tCompanies('deleteOrphansAndMore', {
+                        count: orphanScan.count - orphanScan.companies.length,
+                      })}
+                    </li>
+                  )}
+                </ul>
+              </ScrollArea>
+            </div>
+          )}
 
           <AlertDialogFooter>
             <AlertDialogCancel

@@ -8,6 +8,7 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import IntegrationCard from '../../../../../src/renderer/src/components/settings/panels/IntegrationCard';
 import type { IntegrationService } from '../../../../../src/renderer/src/components/settings/types';
 import en from '../../../../../src/renderer/src/i18n/locales/en.json';
+import fr from '../../../../../src/renderer/src/i18n/locales/fr.json';
 import { Mail } from 'lucide-react';
 import {
   CONSENT_REQUIRED_CODE,
@@ -36,6 +37,7 @@ describe('IntegrationCard — consent blocked (Story 62.6)', () => {
           email: 'user@example.com',
           consentBlocked: true,
           consentBlockReason: CONSENT_REQUIRED_CODE,
+          consentWithdrawn: true,
         })}
         onConnect={vi.fn()}
         onViewDetails={onViewDetails}
@@ -106,13 +108,73 @@ describe('IntegrationCard — consent blocked (Story 62.6)', () => {
     );
   });
 
-  it('AC2 — four en message values are pairwise distinct by value', () => {
+  // DW-258 — a blocked card whose consent was never given must not claim it
+  // was withdrawn; it points at Manage consent instead.
+  it.each([false, undefined])(
+    'DW-258 — required but not withdrawn (%s) says consent has not been given yet',
+    (consentWithdrawn) => {
+      render(
+        <IntegrationCard
+          service={gmailService({
+            connected: true,
+            email: 'user@example.com',
+            consentBlocked: true,
+            consentBlockReason: CONSENT_REQUIRED_CODE,
+            consentWithdrawn,
+          })}
+          onConnect={vi.fn()}
+          onViewDetails={vi.fn()}
+        />
+      );
+
+      const message = screen.getByTestId('gmail-consent-blocked-message');
+      expect(message).toHaveTextContent(
+        en.settings.integrations.consentNotGrantedMessage
+      );
+      expect(message).not.toHaveTextContent(
+        en.settings.integrations.consentRequiredMessage
+      );
+      expect(screen.getByTestId('gmail-manage-consent')).toBeInTheDocument();
+    }
+  );
+
+  it('DW-258 — an unreadable consent keeps the unavailable copy even when withdrawn is set', () => {
+    render(
+      <IntegrationCard
+        service={gmailService({
+          connected: true,
+          email: 'user@example.com',
+          consentBlocked: true,
+          consentBlockReason: CONSENT_UNAVAILABLE_CODE,
+          consentWithdrawn: true,
+        })}
+        onConnect={vi.fn()}
+        onViewDetails={vi.fn()}
+      />
+    );
+
+    expect(
+      screen.getByTestId('gmail-consent-blocked-message')
+    ).toHaveTextContent(en.settings.integrations.consentUnavailableMessage);
+  });
+
+  it('DW-258 — the never-granted copy exists in fr and differs from en', () => {
+    expect(fr.settings.integrations.consentNotGrantedMessage).toBe(
+      "Le consentement pour cette intégration n'a pas encore été donné. Utilisez Gérer le consentement pour l'autoriser."
+    );
+    expect(fr.settings.integrations.consentNotGrantedMessage).not.toBe(
+      en.settings.integrations.consentNotGrantedMessage
+    );
+  });
+
+  it('AC2 — five en message values are pairwise distinct by value', () => {
     const values = [
       en.settings.integrations.consentRequiredMessage,
+      en.settings.integrations.consentNotGrantedMessage,
       en.settings.integrations.consentUnavailableMessage,
       en.companies.integrationConnectionFailed,
       en.companies.notConnectedTo,
     ];
-    expect(new Set(values).size).toBe(4);
+    expect(new Set(values).size).toBe(5);
   });
 });

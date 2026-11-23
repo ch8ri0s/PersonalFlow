@@ -16,9 +16,14 @@
  *
  * This is the only renderer writer of `granted: true` from a user action
  * (NFR4) — it delegates to `useConsent().grantConsent`.
+ *
+ * `onConsentGranted` runs once a grant is written, before the connect action,
+ * so a caller can re-read consent state that a stale snapshot would otherwise
+ * misreport (DW-252). It is fire-and-forget: a failure is logged and never
+ * blocks the connect.
  */
 import { createElement, useCallback, useEffect, useRef, useState } from 'react';
-import type { ReactElement } from 'react';
+import type { ReactElement, RefObject } from 'react';
 import { privacyClient } from '../../ipc/clients';
 import { logger } from '../../utils/logger';
 import {
@@ -37,6 +42,7 @@ import {
   runAllowedConnect,
   runDirectConnect,
   writeAllowDecision,
+  type ConnectGateState,
   type ConsentGatedConnectAction,
   type PendingConnect,
 } from './consentGatedConnectRunner';
@@ -47,6 +53,27 @@ export type {
   ConsentGatedConnectAction,
   ConsentGatedConnectResult,
 } from './consentGatedConnectRunner';
+
+export interface UseConsentGatedConnectOptions {
+  /** Called after a grant from the disclosure dialog is written. */
+  onConsentGranted?: () => void | Promise<void>;
+}
+
+/** Run the post-grant callback without letting it block or break connect. */
+function notifyConsentGranted(
+  onConsentGranted: UseConsentGatedConnectOptions['onConsentGranted'],
+  integrationType: string
+): void {
+  if (!onConsentGranted) return;
+  void Promise.resolve()
+    .then(onConsentGranted)
+    .catch((error: unknown) => {
+      logger.warn('Consent refresh after grant failed', {
+        integrationType,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    });
+}
 
 export interface UseConsentGatedConnectReturn {
   /** Gate a Connect click. Runs `action` directly when consent is granted. */
@@ -114,7 +141,25 @@ function renderConsentDialog(
   });
 }
 
-export function useConsentGatedConnect(): UseConsentGatedConnectReturn {
+/** On unmount, invalidate every read, decision and connect still in flight. */
+function useInvalidateOnUnmount(
+  gate: ConnectGateState,
+  mountedRef: RefObject<boolean>,
+  requestIdRef: RefObject<number>
+): void {
+  useEffect(() => {
+    return () => {
+      mountedRef.current = false;
+      requestIdRef.current += 1;
+      gate.decisionId += 1;
+      gate.connectInFlight.clear();
+    };
+  }, [gate, mountedRef, requestIdRef]);
+}
+
+export function useConsentGatedConnect({
+  onConsentGranted,
+}: UseConsentGatedConnectOptions = {}): UseConsentGatedConnectReturn {
   const { tSettings } = useTranslation();
   const { grantConsent } = useConsent();
   const confirmConsentRecorded = useConsentRecordedToast();
@@ -124,15 +169,7 @@ export function useConsentGatedConnect(): UseConsentGatedConnectReturn {
   const mountedRef = useRef(true);
   const requestIdRef = useRef(0);
   const [gate] = useState(createConnectGateState);
-
-  useEffect(() => {
-    return () => {
-      mountedRef.current = false;
-      requestIdRef.current += 1;
-      gate.decisionId += 1;
-      gate.connectInFlight.clear();
-    };
-  }, [gate]);
+  useInvalidateOnUnmount(gate, mountedRef, requestIdRef);
 
   const requestConnect = useCallback(
     async (serviceId: string, action: ConsentGatedConnectAction) => {
@@ -177,6 +214,9 @@ export function useConsentGatedConnect(): UseConsentGatedConnectReturn {
       const failure = await writeAllowDecision(target, setupValues, {
         grantConsent: (integrationType) =>
           grantConsent(integrationType as IntegrationType),
+        // The grant is written whatever happens to this dialog next.
+        onGranted: () =>
+          notifyConsentGranted(onConsentGranted, target.integrationType),
         isCurrent,
         setupFailedMessage: tSettings('consentDialog.outlookSetup.saveFailed'),
         grantFailedMessage: tSettings('consentDialog.grantFailed'),
@@ -197,7 +237,14 @@ export function useConsentGatedConnect(): UseConsentGatedConnectReturn {
         connectInFlight: gate.connectInFlight,
       });
     },
-    [pending, gate, grantConsent, tSettings, confirmConsentRecorded]
+    [
+      pending,
+      gate,
+      grantConsent,
+      tSettings,
+      confirmConsentRecorded,
+      onConsentGranted,
+    ]
   );
 
   const handleCancel = useCallback(() => {

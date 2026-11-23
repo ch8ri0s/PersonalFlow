@@ -303,6 +303,18 @@ export interface PluginContactSyncHealth {
   readonly photos_pending: number;
 }
 
+/**
+ * DW-282 — host duplicate check for contacts a plugin created OUTSIDE the
+ * contact workflow facade (e.g. the Apple engine resolver). The host
+ * recomputes their blocking keys from stored state (properties, Email/Phone
+ * entities, source records), then runs the unified matcher for them against
+ * the whole base and queues likely duplicates for review. Review-only: it
+ * never auto-merges. Best-effort: never throws.
+ */
+export interface ContactDedupPort {
+  checkNewContacts(entityIds: readonly string[]): Promise<void>;
+}
+
 // ---------------------------------------------------------------------------
 // PluginContext — the unified host-injected dependency bag
 // ---------------------------------------------------------------------------
@@ -385,6 +397,12 @@ export interface PluginContext {
    * delta stream (or before the host wires it).
    */
   readonly contactSync: PluginContactSyncAccess | null;
+  /**
+   * DW-282 — the host duplicate check for contacts the plugin created
+   * outside the contact facade. `null` for plugins that create none (or
+   * before the host wires it); callers then skip the check.
+   */
+  readonly contactDedup: ContactDedupPort | null;
   /**
    * Story 53.7 (AC1) — subscribe to post-commit KG entity mutations. Wired in
    * `PluginContextFactory` from the `EntityService` event bus; the returned

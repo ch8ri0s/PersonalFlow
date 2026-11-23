@@ -145,7 +145,8 @@ describe('Privacy Handlers - Telemetry (Story 6-10)', () => {
       expect(result.data.enabled).toBe(true);
       expect(mockServices.postHogAnalyticsService.start).toHaveBeenCalledWith(
         'phc_test_key_123',
-        'https://app.posthog.com'
+        'https://eu.i.posthog.com',
+        { distinctId: expect.stringMatching(/^[0-9a-f-]{36}$/) }
       );
     });
 

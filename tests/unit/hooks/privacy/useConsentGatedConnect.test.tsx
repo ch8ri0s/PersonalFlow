@@ -144,12 +144,14 @@ const connect = vi.fn(async (serviceId: string) => {
 function Harness({
   serviceId = 'gmail',
   action = connect,
+  onConsentGranted,
 }: {
   serviceId?: string;
   action?: (serviceId: string) => Promise<void | { oauthAttemptId?: string }>;
+  onConsentGranted?: () => void | Promise<void>;
 }) {
   const { requestConnect, consentDialog, isDialogOpen } =
-    useConsentGatedConnect();
+    useConsentGatedConnect({ onConsentGranted });
   return (
     <div>
       <button
@@ -480,6 +482,78 @@ describe('useConsentGatedConnect', () => {
 
       expect(connect).not.toHaveBeenCalled();
       expect(consumePendingConsentGrant('gmail')).toBe(false);
+    });
+  });
+
+  // DW-252 — a grant written by the disclosure refreshes the caller's
+  // consent snapshot, so the card is not re-stamped from a stale read.
+  describe('onConsentGranted', () => {
+    beforeEach(() => {
+      hasConsent.mockResolvedValue(consentReply(false));
+    });
+
+    async function allowFromDialog() {
+      fireEvent.click(screen.getByTestId('connect-button'));
+      await waitFor(() =>
+        expect(screen.getByTestId('consent-dialog')).toBeInTheDocument()
+      );
+      fireEvent.click(screen.getByTestId('dialog-allow'));
+    }
+
+    it('runs once after the grant is written', async () => {
+      const onConsentGranted = vi.fn(async () => {
+        callOrder.push('refresh');
+      });
+      render(<Harness onConsentGranted={onConsentGranted} />);
+
+      await allowFromDialog();
+
+      await waitFor(() => expect(connect).toHaveBeenCalledWith('gmail'));
+      await waitFor(() => expect(onConsentGranted).toHaveBeenCalledTimes(1));
+      expect(callOrder.indexOf('grant:gmail')).toBeLessThan(
+        callOrder.indexOf('refresh')
+      );
+    });
+
+    it('does not run when the grant fails', async () => {
+      grantConsent.mockRejectedValueOnce(new Error('write failed'));
+      const onConsentGranted = vi.fn();
+      render(<Harness onConsentGranted={onConsentGranted} />);
+
+      await allowFromDialog();
+
+      await waitFor(() =>
+        expect(screen.getByTestId('dialog-error')).toBeInTheDocument()
+      );
+      expect(onConsentGranted).not.toHaveBeenCalled();
+    });
+
+    it('does not run for an already-granted connect (no grant written)', async () => {
+      hasConsent.mockResolvedValue(consentReply(true));
+      const onConsentGranted = vi.fn();
+      render(<Harness onConsentGranted={onConsentGranted} />);
+
+      fireEvent.click(screen.getByTestId('connect-button'));
+
+      await waitFor(() => expect(connect).toHaveBeenCalledWith('gmail'));
+      expect(onConsentGranted).not.toHaveBeenCalled();
+    });
+
+    it('a failing refresh is logged and never blocks the connect', async () => {
+      const onConsentGranted = vi.fn(async () => {
+        throw new Error('snapshot read failed');
+      });
+      render(<Harness onConsentGranted={onConsentGranted} />);
+
+      await allowFromDialog();
+
+      await waitFor(() => expect(connect).toHaveBeenCalledWith('gmail'));
+      await waitFor(() =>
+        expect(logger.warn).toHaveBeenCalledWith(
+          'Consent refresh after grant failed',
+          expect.objectContaining({ error: 'snapshot read failed' })
+        )
+      );
     });
   });
 

@@ -178,6 +178,8 @@ export async function runGrantedConnect(
 
 export interface AllowDecisionDeps {
   grantConsent: (integrationType: string) => Promise<unknown>;
+  /** Runs once a grant is written; not when the grant was skipped or failed. */
+  onGranted?: () => void;
   /** False once the dialog was displaced or the hook unmounted. */
   isCurrent: () => boolean;
   setupFailedMessage: string;
@@ -212,7 +214,6 @@ export async function writeAllowDecision(
   if (target.hasConsent) return null;
   try {
     await deps.grantConsent(target.integrationType);
-    return null;
   } catch (error) {
     logger.error('Consent grant failed; connect aborted', {
       integrationType: target.integrationType,
@@ -220,6 +221,8 @@ export async function writeAllowDecision(
     });
     return deps.grantFailedMessage;
   }
+  deps.onGranted?.();
+  return null;
 }
 
 /** Connect after an Allow: confirm the grant only when one was written. */

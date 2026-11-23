@@ -13,6 +13,7 @@
  * preserved verbatim — this is structural only.
  */
 
+import { setImmediate } from 'node:timers';
 import type {
   ServiceResult,
   DuplicateDetectionServiceInterface,
@@ -49,6 +50,12 @@ import {
 // shared by all sub-services). They derive their method signatures from
 // the concrete facade classes via `Pick<...>`.
 
+/** The one duplicate-detection method the background check calls (DW-282). */
+type DuplicateChecker = Pick<
+  DuplicateDetectionServiceInterface,
+  'checkContacts'
+>;
+
 /**
  * Mutable context threaded through every stage of `createContact`.
  * Owns the destructured options and the accumulating `result`. Stages
@@ -79,7 +86,8 @@ export class ContactCreationWorkflow {
   private readonly contactRelationService: ContactRelationServiceLike;
   private readonly opikService?: OpikService;
   private readonly dedupeKeyService?: DedupeKeyService;
-  private readonly duplicateDetectionService?: DuplicateDetectionServiceInterface;
+  /** Late-bound (DW-282): see {@link setDuplicateDetectionService}. */
+  private duplicateDetectionService?: DuplicateChecker;
   private readonly unifiedMatcher?: UnifiedDedupMatcher;
 
   constructor(services: ContactCreationWorkflowServices) {
@@ -92,6 +100,16 @@ export class ContactCreationWorkflow {
     this.dedupeKeyService = services.dedupeKeyService;
     this.duplicateDetectionService = services.duplicateDetectionService;
     this.unifiedMatcher = services.unifiedMatcher;
+  }
+
+  /**
+   * DW-282: wire the duplicate detection service after construction. The
+   * composition root builds it in a later init phase than the contact
+   * workflow (see `ElectronAdapter`), so without this setter the background
+   * duplicate check never had a service to call.
+   */
+  setDuplicateDetectionService(service: DuplicateChecker): void {
+    this.duplicateDetectionService = service;
   }
 
   /**
@@ -162,6 +180,9 @@ export class ContactCreationWorkflow {
       const validationFailure = await this.runValidation(traceId, options);
       if (validationFailure) return validationFailure;
 
+      // Set only when a new contact was created (not check_only, not an
+      // auto-merge short-circuit); the check is launched after the commit.
+      const created: { ctx?: CreationContext } = {};
       const result = await this.transactionManager.withTransaction(
         async (_tx) => {
           const ctx = ContactCreationWorkflow.buildCreationContext(options);
@@ -188,13 +209,24 @@ export class ContactCreationWorkflow {
           // 3. Create related entities and relationships
           await this.createRelations(traceId, ctx);
 
-          // 4. Background duplicate detection (fire-and-forget)
-          this.runBackgroundDuplicateCheck(traceId, ctx);
+          // 4. Background duplicate detection — scheduled below, after the
+          // transaction committed.
+          created.ctx = ctx;
 
           await this.opikEndTrace(traceId, ctx.result);
           return ctx.result;
         }
       );
+
+      // DW-282: fire-and-forget, launched only after the commit and deferred
+      // with setImmediate so it never joins the creation transaction and runs
+      // after the facade's post-create taps (source record, blocking keys).
+      const committedCtx = created.ctx;
+      if (committedCtx) {
+        setImmediate(() =>
+          this.runBackgroundDuplicateCheck(traceId, committedCtx)
+        );
+      }
 
       return { success: true, data: result };
     } catch (error) {
@@ -669,6 +701,12 @@ export class ContactCreationWorkflow {
    * potential duplicates without blocking the creation transaction.
    * Errors are caught and logged for monitoring (Subtask 4.4). Skipped
    * when the caller passed `background_duplicate_check: false`.
+   *
+   * DW-282: runs the unified matcher for this contact against the whole
+   * base (`checkContacts`, targeted historical sweep) and writes the review
+   * queue (`duplicate_groups`) — no longer the legacy `checkSingleContact`,
+   * whose `duplicate_suggestions` nothing reads. Review-only: this automatic
+   * check never auto-merges, whatever the score.
    */
   private runBackgroundDuplicateCheck(
     traceId: string | undefined,
@@ -684,24 +722,16 @@ export class ContactCreationWorkflow {
     );
 
     this.duplicateDetectionService
-      .checkSingleContact({
-        contact_id: contact.id,
-        skip_recent_check: true, // Always check new contacts
-        time_window_days: 90, // Check last 90 days of contacts
-      })
+      .checkContacts([contact.id], { autoMerge: false })
       .then((dupResult) => {
-        if (
-          dupResult.success &&
-          dupResult.data &&
-          dupResult.data.duplicates_found > 0
-        ) {
-          // Subtask 4.4: Event emission for new duplicates
-          logger.info('Background duplicate check found matches', {
+        // An unsuccessful result is logged by the catch below.
+        if (!dupResult.success) throw new Error(dupResult.error);
+        if (dupResult.data && dupResult.data.queued > 0) {
+          // Subtask 4.4: matches are queued for review in duplicate_groups.
+          logger.info('Background duplicate check queued matches', {
             contactId: contact.id,
-            duplicatesFound: dupResult.data.duplicates_found,
+            queued: dupResult.data.queued,
           });
-          // Event system can listen to this log or we can emit an event here
-          // TODO: Emit event when event system is implemented
         }
       })
       .catch((error: Error) => {

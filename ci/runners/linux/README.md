@@ -38,8 +38,15 @@ the VPS.
 jq, curl) + `build-essential`, `python3`, `pkg-config` (node-gyp fallback when a
 native package has no prebuild for the host), and `ripgrep` for Preflight's
 legacy-markers scan. Node is installed per job by
-`actions/setup-node`, as on hosted runners. No xvfb / Playwright deps: no
-Linux job launches Electron or a browser — all E2E is on the macOS runner.
+`actions/setup-node`, as on hosted runners.
+
+E2E can run here too (repo variable `PF_E2E_RUNS_ON` = `["self-hosted","pf-linux"]`).
+Jobs cannot apt-install at run time (`no-new-privileges` disables sudo), so the
+image bakes in Playwright's `install-deps chromium` list (Chromium libraries,
+fonts, xvfb) plus the extra libraries Electron loads (GTK, libsecret, …), and
+workflows skip `--with-deps` on self-hosted runners. Bump `PLAYWRIGHT_VERSION`
+in the Dockerfile when `playwright` moves in `package-lock.json`, then rebuild
+(`docker compose up -d --build --force-recreate`).
 
 ## Set up (you run these)
 

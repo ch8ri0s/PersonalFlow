@@ -3,6 +3,8 @@
  * Outlook IPC handlers — Story 54.1 (connect / status / disconnect) and
  * Story 54.2 (`outlook:sync` — manual "Sync now" — and `outlook:getSyncStatus`)
  * and Story 54.3 (`outlook:getSyncHealth` — the read-only health readout).
+ * `outlook:setAppRegistration` keeps the Microsoft application (client) id
+ * the user enters while approving the sync.
  *
  * Registered through `ctx.ipcFactory` (Zod schema + rate limit per channel).
  * Payloads are snake_case. There is deliberately no `outlook:completeOAuth`:
@@ -17,6 +19,7 @@ import type {
   OutlookOAuthService,
   OutlookOAuthStartData,
 } from '../services/oauth/OutlookOAuthService';
+import type { OutlookClientIdSource } from '../services/oauth/OutlookAppRegistrationStore';
 import type { OutlookIntegrationEntity } from '../services/oauth/outlookOAuthEntities';
 import type {
   OutlookSyncData,
@@ -29,6 +32,8 @@ import type { OutlookSyncHealthData } from '../sync/outlookSyncHealth';
 export type OutlookHandlerOAuth = Pick<
   OutlookOAuthService,
   | 'startOAuthFlow'
+  | 'setAppRegistration'
+  | 'getAppRegistration'
   | 'isConfigured'
   | 'getIntegration'
   | 'hasStoredCredentials'
@@ -47,12 +52,18 @@ export interface OutlookHandlerServices {
   outlookOAuthService: OutlookHandlerOAuth | null;
   /** Story 54.2 — absent/null when the host wired no contact sync. */
   outlookSyncRunner?: OutlookHandlerSync | null;
+  /**
+   * Called after an app registration is saved, so the plugin can register
+   * the connector it skipped at load while no client id was known.
+   */
+  onAppRegistrationSaved?: () => void;
 }
 
 export interface OutlookStatusData {
   /**
-   * False when `MICROSOFT_CLIENT_ID` is unset (packaged builds do not inject
-   * it today) — the renderer then shows no Outlook card at all.
+   * False until a Microsoft application (client) id is known — entered while
+   * approving the sync, or the build-time development fallback. The renderer
+   * then asks for it in the approval dialog before connecting.
    */
   configured: boolean;
   connected: boolean;
@@ -69,6 +80,10 @@ export interface OutlookDisconnectData {
 }
 
 const emptyPayloadSchema = z.object({});
+const appRegistrationSchema = z.object({
+  client_id: z.string().trim().min(1).max(64),
+  tenant: z.string().trim().max(255).optional(),
+});
 const SERVICE_UNAVAILABLE = 'Outlook service not available';
 const SYNC_UNAVAILABLE = 'Outlook contact sync not available';
 
@@ -127,6 +142,32 @@ async function getOutlookStatus(
       integration_id: integration.id,
       email,
     },
+  };
+}
+
+/**
+ * The app registration in use, so the approval dialog can show back what the
+ * user entered and let them correct it. A build-time id is reported by its
+ * source only: it is not the user's to edit.
+ */
+export interface OutlookAppRegistrationData {
+  client_id_source: OutlookClientIdSource | null;
+  client_id?: string;
+  tenant?: string;
+}
+
+async function getOutlookAppRegistration(
+  service: OutlookHandlerOAuth | null
+): Promise<ServiceResult<OutlookAppRegistrationData>> {
+  if (!service) return { success: false, error: SERVICE_UNAVAILABLE };
+  const entered = await service.getAppRegistration();
+  if (entered) {
+    return { success: true, data: { client_id_source: 'user', ...entered } };
+  }
+  const builtIn = await service.isConfigured();
+  return {
+    success: true,
+    data: { client_id_source: builtIn ? 'build' : null },
   };
 }
 
@@ -193,6 +234,30 @@ function registerAll(
     },
   });
   registered.push('outlook:startOAuth');
+
+  factory.register({
+    channel: 'outlook:setAppRegistration',
+    schema: appRegistrationSchema,
+    rateLimit: { maxRequests: 10, windowMs: 60000 }, // 10 per minute
+    handler: async (
+      params
+    ): Promise<ServiceResult<{ client_id_source: OutlookClientIdSource }>> => {
+      const service = services.outlookOAuthService;
+      if (!service) return { success: false, error: SERVICE_UNAVAILABLE };
+      const result = await service.setAppRegistration(params);
+      if (result.success) services.onAppRegistrationSaved?.();
+      return result;
+    },
+  });
+  registered.push('outlook:setAppRegistration');
+
+  factory.register({
+    channel: 'outlook:getAppRegistration',
+    schema: emptyPayloadSchema,
+    rateLimit: { maxRequests: 60, windowMs: 60000 }, // 60 per minute
+    handler: () => getOutlookAppRegistration(services.outlookOAuthService),
+  });
+  registered.push('outlook:getAppRegistration');
 
   factory.register({
     channel: 'outlook:disconnect',

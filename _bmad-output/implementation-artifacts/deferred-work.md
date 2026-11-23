@@ -3346,6 +3346,7 @@ origin: review of branch `fix/dw-282-dedup-sees-edited-and-synced-contacts` (spe
 location: src/services/kg/workflows/DuplicateScanService.ts
 severity: low
 reason: DW-282 moved the background check to `checkContacts`; the legacy scan and its table are now dead code (the spec forbade deleting them in that change). Remove them with a migration for the table.
+
 ### DW-307: Consent changes made by another process never refresh the Settings consent snapshot
 
 origin: review of branch `fix/dw-consent-ui-states` (spec-dw-225-251-252-258-consent-state-fidelity.md), 2026-11-22

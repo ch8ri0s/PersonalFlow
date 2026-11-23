@@ -9,6 +9,11 @@
  * disclosure dialog. Allow writes the grant BEFORE the connect action runs;
  * Cancel records an audit-only decline and connects nothing.
  *
+ * A service may also need a value from the user before it can connect
+ * (Outlook's Microsoft application id — see `connectSetup`). That is read
+ * fresh too, and the same dialog collects it: Allow saves it BEFORE the grant
+ * is written, so a refused value connects nothing and records no consent.
+ *
  * This is the only renderer writer of `granted: true` from a user action
  * (NFR4) — it delegates to `useConsent().grantConsent`.
  *
@@ -18,7 +23,7 @@
  * blocks the connect.
  */
 import { createElement, useCallback, useEffect, useRef, useState } from 'react';
-import type { ReactElement } from 'react';
+import type { ReactElement, RefObject } from 'react';
 import { privacyClient } from '../../ipc/clients';
 import { logger } from '../../utils/logger';
 import {
@@ -34,12 +39,15 @@ import {
   isAllowInFlight,
   releasePendingConnect,
   replacePendingConnect,
+  runAllowedConnect,
   runDirectConnect,
-  runGrantedConnect,
+  writeAllowDecision,
+  type ConnectGateState,
   type ConsentGatedConnectAction,
   type PendingConnect,
 } from './consentGatedConnectRunner';
 import { useConsentRecordedToast } from './useConsentRecordedToast';
+import { readConnectSetup, type ConnectSetupValues } from './connectSetup';
 
 export type {
   ConsentGatedConnectAction,
@@ -118,16 +126,35 @@ function renderConsentDialog(
   props: {
     isGranting: boolean;
     error: string | null;
-    onAllow: () => void;
+    onAllow: (setupValues?: ConnectSetupValues) => void;
     onCancel: () => void;
   }
 ): ReactElement | null {
   if (!pending) return null;
   return createElement(IntegrationConsentDialog, {
+    // Per service: the setup fields start from THIS service's values.
+    key: pending.serviceId,
     open: true,
     integrationType: pending.integrationType,
+    setup: pending.setup,
     ...props,
   });
+}
+
+/** On unmount, invalidate every read, decision and connect still in flight. */
+function useInvalidateOnUnmount(
+  gate: ConnectGateState,
+  mountedRef: RefObject<boolean>,
+  requestIdRef: RefObject<number>
+): void {
+  useEffect(() => {
+    return () => {
+      mountedRef.current = false;
+      requestIdRef.current += 1;
+      gate.decisionId += 1;
+      gate.connectInFlight.clear();
+    };
+  }, [gate, mountedRef, requestIdRef]);
 }
 
 export function useConsentGatedConnect({
@@ -142,15 +169,7 @@ export function useConsentGatedConnect({
   const mountedRef = useRef(true);
   const requestIdRef = useRef(0);
   const [gate] = useState(createConnectGateState);
-
-  useEffect(() => {
-    return () => {
-      mountedRef.current = false;
-      requestIdRef.current += 1;
-      gate.decisionId += 1;
-      gate.connectInFlight.clear();
-    };
-  }, [gate]);
+  useInvalidateOnUnmount(gate, mountedRef, requestIdRef);
 
   const requestConnect = useCallback(
     async (serviceId: string, action: ConsentGatedConnectAction) => {
@@ -162,16 +181,19 @@ export function useConsentGatedConnect({
       gate.connectInFlight.add(serviceId);
       const requestId = ++requestIdRef.current;
       const integrationType = toIntegrationType(serviceId);
-      const hasConsent = await readFreshConsent(integrationType);
+      const [hasConsent, setup] = await Promise.all([
+        readFreshConsent(integrationType),
+        readConnectSetup(serviceId),
+      ]);
       if (!mountedRef.current || requestId !== requestIdRef.current) {
         gate.connectInFlight.delete(serviceId);
         return;
       }
-      if (hasConsent) {
+      if (hasConsent && !setup) {
         await runDirectConnect(serviceId, action, gate.connectInFlight);
         return;
       }
-      const next = { serviceId, integrationType, action };
+      const next = { serviceId, integrationType, action, setup, hasConsent };
       // A displaced dialog's in-flight Allow no longer owns the one on screen.
       setIsGranting(false);
       setGrantError(null);
@@ -180,59 +202,65 @@ export function useConsentGatedConnect({
     [gate]
   );
 
-  const handleAllow = useCallback(async () => {
-    if (!pending || isAllowInFlight(gate)) return;
-    const target = pending;
-    const decisionId = claimAllowDecision(gate);
-    setIsGranting(true);
-    setGrantError(null);
-    try {
-      await grantConsent(target.integrationType as IntegrationType);
-    } catch (error) {
-      // AC6: stay open, never invoke connect, never bubble to the call site's
-      // "failed to connect <service>" surface — this was a consent write.
-      logger.error('Consent grant failed; connect aborted', {
-        integrationType: target.integrationType,
-        error: error instanceof Error ? error.message : String(error),
+  const handleAllow = useCallback(
+    async (setupValues?: ConnectSetupValues) => {
+      if (!pending || isAllowInFlight(gate)) return;
+      const target = pending;
+      const decisionId = claimAllowDecision(gate);
+      const isCurrent = () =>
+        mountedRef.current && decisionId === gate.decisionId;
+      setIsGranting(true);
+      setGrantError(null);
+      const failure = await writeAllowDecision(target, setupValues, {
+        grantConsent: (integrationType) =>
+          grantConsent(integrationType as IntegrationType),
+        // The grant is written whatever happens to this dialog next.
+        onGranted: () =>
+          notifyConsentGranted(onConsentGranted, target.integrationType),
+        isCurrent,
+        setupFailedMessage: tSettings('consentDialog.outlookSetup.saveFailed'),
+        grantFailedMessage: tSettings('consentDialog.grantFailed'),
       });
-      if (mountedRef.current && decisionId === gate.decisionId) {
+      if (!isCurrent()) return;
+      if (failure) {
+        // Stay open and never invoke connect: nothing was connected.
         gate.allowInFlight = null;
-        setGrantError(tSettings('consentDialog.grantFailed'));
+        setGrantError(failure);
         setIsGranting(false);
+        return;
       }
-      return;
-    }
-    // The grant is written whatever happens to this dialog next.
-    notifyConsentGranted(onConsentGranted, target.integrationType);
-    if (!mountedRef.current || decisionId !== gate.decisionId) return;
-    gate.pending = null;
-    setIsGranting(false);
-    setPending(null);
-    await runGrantedConnect(target, {
+      gate.pending = null;
+      setIsGranting(false);
+      setPending(null);
+      await runAllowedConnect(target, {
+        confirmConsentRecorded,
+        connectInFlight: gate.connectInFlight,
+      });
+    },
+    [
+      pending,
+      gate,
+      grantConsent,
+      tSettings,
       confirmConsentRecorded,
-      connectInFlight: gate.connectInFlight,
-    });
-  }, [
-    pending,
-    gate,
-    grantConsent,
-    tSettings,
-    confirmConsentRecorded,
-    onConsentGranted,
-  ]);
+      onConsentGranted,
+    ]
+  );
 
   const handleCancel = useCallback(() => {
     if (!pending || isAllowInFlight(gate)) return;
     releasePendingConnect(gate, pending);
     setPending(null);
     setGrantError(null);
-    void recordDecline(pending.integrationType);
+    // Consent already granted: the dialog was only collecting setup, so
+    // closing it is not a consent decline.
+    if (!pending.hasConsent) void recordDecline(pending.integrationType);
   }, [pending, gate]);
 
   const consentDialog = renderConsentDialog(pending, {
     isGranting,
     error: grantError,
-    onAllow: () => void handleAllow(),
+    onAllow: (setupValues) => void handleAllow(setupValues),
     onCancel: handleCancel,
   });
 

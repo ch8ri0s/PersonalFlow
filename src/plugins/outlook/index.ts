@@ -61,16 +61,15 @@ export class OutlookPlugin implements Plugin {
         ),
       });
 
-      // No client id (packaged builds do not inject MICROSOFT_CLIENT_ID
-      // today) → no connector in the registry, so `connector:list` never
-      // advertises a data source that cannot connect.
+      // No client id yet (none entered while approving the sync, no
+      // build-time fallback) → no connector in the registry, so
+      // `connector:list` never advertises a data source that cannot connect.
+      // `outlook:setAppRegistration` registers it once the id is saved.
       if (await this.oauthService.isConfigured()) {
-        const connector = new OutlookConnector(this.oauthService);
-        ctx.connectorRegistry.register(connector);
-        this.connector = connector;
+        this.registerConnector();
       } else {
         logger.info(
-          'Outlook connector not registered — MICROSOFT_CLIENT_ID is not configured'
+          'Outlook connector not registered yet — no Microsoft application ID'
         );
       }
 
@@ -85,6 +84,7 @@ export class OutlookPlugin implements Plugin {
         ...registerOutlookHandlers(ctx.ipcFactory, {
           outlookOAuthService: this.oauthService,
           outlookSyncRunner: this.syncRunner,
+          onAppRegistrationSaved: () => this.registerConnector(),
         })
       );
 
@@ -157,6 +157,14 @@ export class OutlookPlugin implements Plugin {
             : 'Outlook health check failed',
       };
     }
+  }
+
+  /** Register the connector once; a no-op when it already is. */
+  private registerConnector(): void {
+    if (this.connector || !this.context || !this.oauthService) return;
+    const connector = new OutlookConnector(this.oauthService);
+    this.context.connectorRegistry.register(connector);
+    this.connector = connector;
   }
 
   /** Undo every registration made so far, then null the refs. */

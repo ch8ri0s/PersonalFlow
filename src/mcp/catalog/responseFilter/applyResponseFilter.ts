@@ -24,7 +24,7 @@ import { envelopePayload, withAgentMarker, type EntityRef } from './envelope';
 import { PROVENANCE_KEYS, stripKeysDeep } from './provenance';
 import {
   REDACTED_RECORD_KEYS,
-  containsEmailAddress,
+  dropTextCarryingRedactedKind,
   isRedactedRecordKey,
 } from './redaction';
 import type { ResponseFilterSettings } from './settings';
@@ -96,7 +96,7 @@ function projectRecord(
   if (ctx.summaries) {
     const summary = summarizeRecord(input, type);
     if (dropped('name')) delete summary.name;
-    else summary.name = maskEmailInName(summary.name, ctx);
+    else summary.name = maskRedactedKindInName(summary.name, ctx);
     return summary;
   }
   return projectKeys(
@@ -114,18 +114,23 @@ function projectValue(
 ): unknown {
   if (shape.freeText && ctx.summaries) return OMIT;
   if (shape.redact && ctx.redacted.has(shape.redact)) return OMIT;
-  if (shape.personName) return maskEmailInName(input, ctx);
-  return stripKeysDeep(input, ctx.denied);
+  if (shape.personName) return maskRedactedKindInName(input, ctx);
+  const stripped = stripKeysDeep(input, ctx.denied);
+  // D8: free text that carries a redacted kind is dropped whole.
+  return shape.freeText
+    ? dropTextCarryingRedactedKind(stripped, ctx.redacted)
+    : stripped;
 }
 
 /**
  * A name-bearing string that carries an email address (a contact with no
- * name falls back to its address, e.g. `gapReview`'s `display_name`) is
- * null while the `email` kind is redacted.
+ * name falls back to its address, e.g. `gapReview`'s `display_name`) or a
+ * phone number (a Meeting or Call titled with one) is null while that kind
+ * is redacted (D8).
  */
-function maskEmailInName(input: unknown, ctx: FilterContext): unknown {
-  return ctx.redacted.has('email') && containsEmailAddress(input)
-    ? null
+function maskRedactedKindInName(input: unknown, ctx: FilterContext): unknown {
+  return typeof input === 'string'
+    ? dropTextCarryingRedactedKind(input, ctx.redacted)
     : input;
 }
 

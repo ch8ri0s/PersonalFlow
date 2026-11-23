@@ -50,6 +50,15 @@ Field redaction lives only in that filter. Once it ships, the 69.9 consent dialo
   - A malformed `summaries_only` resolves to ON, the strict side.
   - The error is logged once per host and raw value.
   - The epic AC is amended in this PR with the note "amended by user decision 2026-11-23".
+- **D8 Free text never carries a redacted kind (user decision 2026-11-23, "Retire ces valeurs", after a security finding on PR #1078).**
+  - While `email` is redacted, any free-text value that contains an email-shaped string becomes `null`. The whole value is dropped, never partially masked. The detector is `containsEmailAddress`.
+  - While `phone` is redacted, any free-text value that contains a phone-shaped string becomes `null`. The detector is `containsPhoneNumber`: one linear pass, no regex.
+    - It matches a run of digits joined by single spaces, `-`, `.` or brackets, holding 9 to 15 digits, or 8 to 15 after a leading `+`. A leading date (`2026-11-23`, `23.11.2026`) is set aside first.
+    - It misses shorter numbers (`123-4567`), other separators (`/`), and numbers that are spelled out or split across lines.
+    - It over-matches other long digit runs: account numbers, or years separated by single spaces.
+  - It is applied at the `freeText` shape level, at any depth, string values inside free-form `properties` bags included. The fields covered today are relation `context` (get-contact, get-network, link-contacts), get-relations `properties`, record-interaction `source_ref`, gap `description` / `recommended_action`, `notes` while that kind is not redacted, `linkedin_url` and `created_at`.
+  - Name-bearing keys (`name`, `first_name`, `last_name`, `display_name`, the Summaries Only `name`) follow the same email and phone rule.
+  - Counts, record structure and `omitted_fields` (D3) are unchanged.
 
 **Named residuals (accepted):**
 
@@ -57,6 +66,8 @@ Field redaction lives only in that filter. Once it ships, the 69.9 consent dialo
 - **R2:** an agent can confirm a value it already knows by searching on it (for example `find-contacts` with an email address). The value itself is never returned.
 - **R3:** `gap-analysis` signals such as `missing_email` / `missing_phone` reveal whether a value exists, not the value.
 - **R4:** no proxy consumes ledger results until 70.5, so `_meta` surviving the ledger hop end to end is not exercised by a real host.
+- **R5 (D8):** the detectors miss what they do not match: obfuscated addresses ("kim at example dot org"), short or `/`-separated numbers, spelled-out or line-split numbers. Their over-matches only narrow what crosses.
+- **R6 (D8):** the `notes` kind does not reach free text. Relation context, gap texts and `source_ref` are note-like, and they still pass in default mode when they carry no address or number. User-written strings outside `freeText` and name-bearing keys are not scanned either: record `company`, `job_title`, `tags`, and crm-summary `top_tags`.
 
 ## Boundaries & Constraints
 
@@ -225,6 +236,8 @@ Field redaction lives only in that filter. Once it ships, the 69.9 consent dialo
 
 - 2026-11-23, review pass 1 patches (see Review Triage Log): email-shaped values in name-bearing keys (`personName` flag) become null under `email` redaction; redacted-kind keys are denied at any depth; headless `gated()` catches throws (generic failure plus marker) and marks SDK-produced results; the repository returns `{ malformed: <raw> }` for a malformed redaction column, so the resolver logs once per host, column and raw value (supersedes the `null` note above); `updateGrant` audits `repaired` columns; both grant schemas refuse duplicate kinds; get-contact inline contacts carry `type`, link-contacts endpoints default to Contact. Orchestrator: DW-288 closed, DW-313 (R1) and DW-314 written; `origin/dev` merged (2167e46dc).
 - Pre-existing, not caused here: `src/renderer/src/pages/__tests__/Companies.test.tsx` (4 page-view tests) fails on this branch; `Companies.tsx` has no `analytics:page` call and no file it imports is touched by this change.
+
+- 2026-11-23, D8 (orchestrator, after the user's decision): `containsPhoneNumber` and `dropTextCarryingRedactedKind` in `responseFilter/redaction.ts`; `projectValue` applies it to every `freeText` value after provenance stripping, and the name-bearing mask now uses it (email and phone). Red first: `tests/unit/mcp/catalog/responseFilter/freeTextRedaction.test.ts` (21 field cases failed with a stub detector, plus the record-name case and the 8 detector matches). SKILL template and generated docs gained one sentence; the demystifier sample (`find-contacts`) is unchanged; the consent copy promises no more than this (it names kinds, not detection), so it is unchanged.
 
 ## Spec Change Log
 

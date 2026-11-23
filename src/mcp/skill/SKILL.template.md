@@ -95,7 +95,9 @@ a missing one, and neither can anyone reading your reply.
 Each assistant has its own settings for what it never receives. By default
 email addresses, phone numbers, notes and observations are left out: a contact
 comes back without `emails` or `phones`, `get-contact` without `notes`, and an
-`Email`, `Phone` or `Note` record keeps only its `id` and `type`. Counts and
+`Email`, `Phone` or `Note` record keeps only its `id` and `type`. A name or a
+free-text value (relation context, gap descriptions) that contains an email
+address or phone number of an omitted kind comes back as `null`. Counts and
 totals still include those records. In **Summaries Only** mode every record is
 reduced to `id`, `type`, `name`, `company` and a one-line `summary`, and free
 text (relation context, gap descriptions) is left out too.

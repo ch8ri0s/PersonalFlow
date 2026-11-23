@@ -62,7 +62,11 @@ export const value = (
 /** A name-bearing value (see {@link ValueShape.personName}). */
 export const personName = (): ValueShape => value({ personName: true });
 
-/** Free text: dropped in Summaries Only (D5). */
+/**
+ * Free text: dropped in Summaries Only (D5); in default mode, any string in
+ * it (at any depth) that carries an email address or phone number of a
+ * redacted kind becomes null (D8, `dropTextCarryingRedactedKind`).
+ */
 export const freeText = (redact?: RedactionField): ValueShape =>
   value(redact ? { freeText: true, redact } : { freeText: true });
 

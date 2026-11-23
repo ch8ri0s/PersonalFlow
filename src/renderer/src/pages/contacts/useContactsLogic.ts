@@ -4,14 +4,13 @@
  * Manages contact state, CRUD operations, and modal handling
  */
 
-import { useState, useCallback, useMemo, useEffect } from 'react';
+import { useState, useCallback, useMemo } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Contact } from '../../types';
 import { useContacts, useAnalytics } from '../../hooks';
 import { useContactTextSearch } from '../../hooks/domain/useContactTextSearch';
 import type { ContactSearchResult } from '../../hooks/domain/useContactTextSearch';
 import { useContactsCRUD } from './useContactsCRUD';
-import { analyticsService } from '../../services/AnalyticsService';
 import { parseNameFromSearch } from '../../utils/nameParser';
 import { useUIStore } from '../../stores/uiStore';
 
@@ -134,11 +133,6 @@ export function useContactsLogic(): UseContactsLogicReturn {
     clearSearch,
   } = useContactTextSearch({ debounceMs: 100, limit: 50 });
 
-  // Track contacts page view on mount
-  useEffect(() => {
-    analyticsService.trackPageView('contacts');
-  }, []);
-
   // Handle company filter changes — reset pagination on filter change
   const handleCompanyFilterChange = useCallback(
     (companyId: string | null) => {
@@ -193,11 +187,7 @@ export function useContactsLogic(): UseContactsLogicReturn {
   >(undefined);
 
   // CRUD operations
-  const {
-    submitting,
-    localError,
-    handleDeleteContact,
-  } = useContactsCRUD({
+  const { submitting, localError, handleDeleteContact } = useContactsCRUD({
     refetch,
     clearCache,
     trackFeatureUsage,

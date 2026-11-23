@@ -18,11 +18,10 @@
  * from `relationship:getEngagementSuggestions` (Story 55.2); `?tab=reconnect`
  * deep-links to it.
  */
-import React, { useCallback, useEffect } from 'react';
+import React, { useCallback } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { ShieldAlert, ShieldQuestion, ChevronRight } from 'lucide-react';
 import { useTranslation, useContacts } from '../hooks';
-import { analyticsService } from '../services/AnalyticsService';
 import { PageHeader } from '../components/molecules/PageHeader';
 import { LoadingSpinner } from '../components/LoadingSpinner';
 import { ErrorMessage } from '../components/ErrorMessage';
@@ -167,10 +166,6 @@ export const ReCheckQueue: React.FC = () => {
   const [searchParams, setSearchParams] = useSearchParams();
   const requestedTab = searchParams.get('tab') ?? '';
   const tab = URL_TABS.has(requestedTab) ? requestedTab : VERIFICATION_TAB;
-
-  useEffect(() => {
-    void analyticsService.trackPageView('recheck-queue');
-  }, []);
 
   // Functional updates keep every other search param.
   const handleTabChange = useCallback(

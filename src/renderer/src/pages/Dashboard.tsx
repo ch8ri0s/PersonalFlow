@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: EUPL-1.2
-import React, { useEffect } from 'react';
+import React from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Users, Building2, ShieldAlert, ListChecks } from 'lucide-react';
 import { useTranslation } from '../hooks';
-import { analyticsService } from '../services/AnalyticsService';
 import { useRecentEntities } from '../hooks/domain/useRecentEntities';
 import { useStaleContactsCount } from '../hooks/domain/useStaleContactsCount';
 import { useGapReviewCount } from '../hooks/domain/useGapReviewCount';
@@ -22,11 +21,6 @@ interface DashboardMetrics {
 export const Dashboard: React.FC = () => {
   const navigate = useNavigate();
   const { tDashboard, tNavigation } = useTranslation();
-
-  // Track dashboard page view on mount
-  useEffect(() => {
-    analyticsService.trackPageView('dashboard');
-  }, []);
 
   // Use recent entities hook — also provides total counts, eliminating separate count queries
   const {

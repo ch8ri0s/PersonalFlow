@@ -183,6 +183,7 @@ describe('Analytics IPC Handlers (Story 28.3)', () => {
       expect(result.data.page).toBe('/dashboard');
       expect(mockPostHogService.capture).toHaveBeenCalledWith('$pageview', {
         $current_url: '/dashboard',
+        $pathname: '/dashboard',
         section: 'contacts',
       });
     });
@@ -198,6 +199,7 @@ describe('Analytics IPC Handlers (Story 28.3)', () => {
       expect(result.data.page).toBe('/contacts/:id');
       expect(mockPostHogService.capture).toHaveBeenCalledWith('$pageview', {
         $current_url: '/contacts/:id',
+        $pathname: '/contacts/:id',
       });
     });
 

@@ -53,22 +53,24 @@ export async function abandonLiveAttempt(
  * `startOAuthFlow` holds the loopback slot, so the attempt it replaces can no
  * longer receive a callback: its callback, timeout and state record go. The
  * cancel flag is lifted without ever being set, so a refresh running
- * meanwhile never reads this as a Disconnect. Never throws.
+ * meanwhile never reads this as a Disconnect. Never throws. Resolves the
+ * dropped attempt's state (DW-310), or `null` when none was replaced.
  */
 export async function replaceLiveAttempt(
   safety: GmailGrantSafety,
   integration_id: string,
   state: string
-): Promise<void> {
+): Promise<string | null> {
   safety.cancelledIntegrations.delete(integration_id);
   const previous = safety.liveStateByIntegration.get(integration_id);
   safety.liveStateByIntegration.set(integration_id, state);
-  if (!previous || previous === state) return;
+  if (!previous || previous === state) return null;
   await dropAttempt(
     safety,
     previous,
     'Failed to drop replaced Gmail OAuth state'
   );
+  return previous;
 }
 
 /** Unregister, untime and delete one attempt. Logs a failed delete. */

@@ -2757,7 +2757,8 @@ location: src/renderer/src/components/suggestions/useSuggestionsInbox.ts:154
 source_spec: `spec-dw-202-gmail-scan-consent-cta.md`
 severity: medium
 reason: useSuggestionsInbox.ts useGmailScanTrigger (Refresh button, plus auto-trigger on an empty inbox) polls gmailScanClient.progress() and treats status 'error' as finished. It only refreshes suggestions; a failed gmail:refresh result only does console.warn. A user who withdrew Gmail consent (Story 62.5) presses Refresh and sees nothing. This predates DW-202: the inbox never showed any scan error, and it reads no transform DW-202 changed. A fix needs an error state in the inbox and the consent copy plus GmailScanConsentCta there.
-status: open
+status: done 2026-11-23
+resolution: The Suggestions inbox scan trigger keeps a consent refusal code, taken from the progress `error_code`. The new `ScanConsentBanner` (a `role=alert`) shows the translated copy plus Manage consent. Other scan failures stay silent, and the banner clears only when a refresh is accepted. Branch `fix/dw-gmail-consent-messages`.
 triaged: 2026-11-19 still open — useSuggestionsInbox.ts:139-175 useGmailScanTrigger still only console.warns a failed gmail:refresh (:161) and treats 'error' as done; no error state or GmailScanConsentCta in the inbox.
 
 ### DW-280: The Activity Center shows raw backend English ("Consent for Gmail is missing or has been withdrawn") for a consent-stopped Gmail scan.
@@ -2777,7 +2778,8 @@ location: src/renderer/src/pages/onboarding/GmailOnboardingPanels.tsx:41
 source_spec: `spec-dw-202-gmail-scan-consent-cta.md`
 severity: medium
 reason: GmailOnboardingErrorPanel (used for every onboarding error) renders the message in a plain <p>, with no role="alert" or aria-live. GmailScanSummary's error box is the same. The new Manage consent disclosure follows the WAI-ARIA disclosure pattern, but the error text that introduces it is never announced. This predates DW-202.
-status: open
+status: done 2026-11-23
+resolution: `role=alert` added on the GmailScanSummary error box and on the onboarding error panel's title and message. Branch `fix/dw-gmail-consent-messages`.
 triaged: 2026-11-19 still open — GmailOnboardingPanels.tsx:44 renders the error in a plain <p> with no role=alert/aria-live; GmailScanSummary.tsx:38-40 error box likewise has no live region.
 
 ### DW-282: Editing a contact never refreshes its dedup blocking keys, so a contact whose email or phone changes keeps its old `email_norm`/`phone_e164` keys.
@@ -3361,7 +3363,8 @@ origin: review of branch `fix/dw-consent-ui-states` (spec-dw-225-251-252-258-con
 location: src/renderer/src/utils/consentRefusalMessage.ts:20-21
 severity: medium
 reason: consentRefusalMessage maps every CONSENT_REQUIRED to integrations.consentRequiredMessage ("Access stopped because consent was withdrawn"), used by useAppleSync.errors.ts, useAppleSync.writeBack.ts, GmailScanSummary.tsx, useGmailOAuthCompleted.ts and GmailOnboarding.tsx. DW-258 fixed only the card, which has the consent record; these sites need record context (or the consent snapshot) to pick consentNotGrantedMessage.
-status: open
+status: done 2026-11-23
+resolution: `consentRefusalMessage` maps CONSENT_REQUIRED to the neutral `settings.integrations.consentInactiveMessage` ("not active"), which is true whether consent was withdrawn or never given. The Settings card keeps its record-aware copy. Branch `fix/dw-gmail-consent-messages`.
 
 ### DW-309: Unverified — a Gmail Connect in the second after a served callback may replace an attempt whose token exchange is still running
 
@@ -3377,7 +3380,8 @@ origin: review of branch `fix/dw-gmail-oauth-lifecycle` (spec-dw-277-278-gmail-o
 location: src/plugins/gmail/services/oauth/gmailOAuthGrantSafety.ts (replaceLiveAttempt)
 severity: low
 reason: replaceLiveAttempt drops the old attempt silently, so the renderer pending-consent marker and any waiter keyed on that oauth_state never resolve. Predates DW-278. Emit gmail:oauth:failed (a replaced code) for the dropped state, or clear the marker when a newer attempt starts.
-status: open
+status: done 2026-11-23
+resolution: `replaceLiveAttempt` returns the dropped state. `GmailOAuthEvents.emitReplaced` emits gmail:oauth:failed with GMAIL_OAUTH_REPLACED. The renderer only discards the pending-consent marker: no toast, and nothing published, so the newer attempt's loading state is untouched. This is reachable only when the old loopback server is already gone, since a pending attempt makes a new Connect fail with LOOPBACK_BUSY. Branch `fix/dw-gmail-consent-messages`.
 
 ### DW-311: The Gmail onboarding wizard shows the generic error for a timed-out sign-in
 
@@ -3385,6 +3389,15 @@ origin: review of branch `fix/dw-gmail-oauth-lifecycle` (spec-dw-277-278-gmail-o
 location: src/renderer/src/pages/onboarding/GmailOnboarding.tsx:103-116
 severity: low
 reason: Failures map through consentRefusalMessage ?? onboarding.gmail.error.message, so GMAIL_OAUTH_TIMEOUT_CODE shows the generic copy while the toast shows companies.gmailSignInTimedOut. Map the timeout code there too.
+status: done 2026-11-23
+resolution: GmailOnboarding maps GMAIL_OAUTH_TIMEOUT_CODE to `companies.gmailSignInTimedOut`. Branch `fix/dw-gmail-consent-messages`.
+
+### DW-312: The Suggestions inbox consent banner stays after consent is granted through its own Manage consent row
+
+origin: review of branch `fix/dw-gmail-consent-messages` (spec-dw-279-281-308-310-311-gmail-consent-failure-messages.md), 2026-11-23
+location: src/renderer/src/components/suggestions/ScanConsentBanner.tsx, src/renderer/src/components/integrations/GmailScan/GmailScanConsentCta.tsx
+severity: low
+reason: `scanConsentCode` clears only when a later refresh is accepted, so after granting consent in the banner's disclosure the banner still says access is stopped until the user presses Refresh. GmailScanSummary's error box behaves the same. The fix needs a consent-granted callback through GmailScanConsentCta (clear the code or rescan).
 status: open
 
 ### DW-307: `update-contact` and `add-note` accept any visible entity id, not only a Contact

@@ -14,6 +14,7 @@ import {
   type SuggestionQueryOptions,
 } from '../../hooks/ai/useSuggestions';
 import { gmailClient, gmailScanClient } from '../../ipc/clients';
+import { isConsentRefusalCode } from '../../utils/consentRefusalMessage';
 
 const STORAGE_KEY = 'personalflow:suggestions:filters';
 
@@ -133,6 +134,8 @@ export interface UseSuggestionsInboxReturn {
   handleBulkDismissClick: () => void;
   executeBulkOperation: () => Promise<void>;
   refresh: () => void;
+  /** DW-279 — consent refusal code that stopped the last Gmail scan, if any. */
+  scanConsentCode: string | null;
 }
 
 /** Gmail scan trigger + polling, extracted to reduce main hook size. */
@@ -142,6 +145,7 @@ function useGmailScanTrigger(refreshSuggestions: () => void) {
   const pollIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const safetyTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const refreshDelayRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [scanConsentCode, setScanConsentCode] = useState<string | null>(null);
 
   useEffect(() => {
     return () => {
@@ -157,17 +161,25 @@ function useGmailScanTrigger(refreshSuggestions: () => void) {
     try {
       const result = await gmailClient.refresh({ force: true });
       if (!result.success) {
+        // A refusal for another reason keeps a still-valid consent banner.
+        if (isConsentRefusalCode(result.code)) setScanConsentCode(result.code);
         // eslint-disable-next-line no-console -- Diagnostic logging for DevTools visibility
         console.warn('[SuggestionsInbox] Gmail scan failed:', result.error);
         scanInProgressRef.current = false;
         return;
       }
+      setScanConsentCode(null);
 
       if (pollIntervalRef.current) clearInterval(pollIntervalRef.current);
       pollIntervalRef.current = setInterval(async () => {
         try {
           const pr = await gmailScanClient.progress();
           const s = pr?.data?.status;
+          // Raw snake_case: the gmailScan client applies no case transform.
+          const errorCode = pr?.data?.error_code;
+          if (s === 'error' && isConsentRefusalCode(errorCode)) {
+            setScanConsentCode(errorCode);
+          }
           if (
             s === 'completed' ||
             s === 'error' ||
@@ -199,7 +211,7 @@ function useGmailScanTrigger(refreshSuggestions: () => void) {
     }
   }, [refreshSuggestions]);
 
-  return { scanTriggeredRef, triggerGmailScan };
+  return { scanTriggeredRef, triggerGmailScan, scanConsentCode };
 }
 
 /** Action handlers for approve/dismiss/defer/bulk, extracted to reduce main hook size. */
@@ -332,7 +344,7 @@ export function useSuggestionsInbox(): UseSuggestionsInboxReturn {
     initialQueryOptions: queryOptions,
   });
 
-  const { scanTriggeredRef, triggerGmailScan } =
+  const { scanTriggeredRef, triggerGmailScan, scanConsentCode } =
     useGmailScanTrigger(refreshSuggestions);
 
   useEffect(() => {
@@ -409,5 +421,6 @@ export function useSuggestionsInbox(): UseSuggestionsInboxReturn {
     handleBulkDismissClick: sel.handleBulkDismissClick,
     executeBulkOperation,
     refresh,
+    scanConsentCode,
   };
 }

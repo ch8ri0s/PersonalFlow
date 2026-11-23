@@ -690,7 +690,7 @@ development_status:
   epic-72: in-progress # Sensitive contacts stay private from agents (4 stories). Reconciled 2026-10-05 into ../planning-artifacts/epics/program-assistant-front-end.md (entity_sensitivity, AgentReadScope, redaction, untrusted-text marking — now in the Cut 1 read train, AD-22); retired 72-2. No implementation commits.
   72-1-mark-a-contact-or-company-as-sensitive: done # merged #1052 (62974ca01, ancestor of dev, 2026-11-17)
   72-3-hidden-instructions-in-my-data-never-reach-an-agent: backlog
-  72-4-choose-what-agents-never-see: review # built 2026-11-23 by bmad-build (spec-72-4-choose-what-agents-never-see.md): per-host response filter on both agent paths (redaction, Summaries Only, provenance, typed envelope + _meta marker), D7 malformed values, DW-288 closed; review pass 1: 11 patches, DW-313..314; flip review→done with the spec once the PR merges
+  72-4-choose-what-agents-never-see: done # merged #1078 (f1a9a1601, ancestor of dev, 2026-11-23)
   72-5-sensitive-and-system-entities-are-invisible-to-agents: done # merged #1065 (100bf8772, ancestor of dev, 2026-11-23)
   epic-72-retrospective: optional
   epic-73: backlog # Hand off a contact to your AI agent (2 stories). Reconciled 2026-10-05 into ../planning-artifacts/epics/program-assistant-front-end.md (hand-off after Cut 2; 73-3 is the AD-26 .mcpb Bundle); retired 73-2 (recipes fold into Epic 81). No implementation commits.

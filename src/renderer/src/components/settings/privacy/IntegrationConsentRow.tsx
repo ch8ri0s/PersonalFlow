@@ -61,10 +61,16 @@ type TSettings = (key: string, vars?: Record<string, string>) => string;
  *
  * An unreadable row ({@link isUnreadableConsentRow}, the same predicate the
  * status cards use) is `unavailable` — never "Not granted", which would read
- * as a decision the user made (FR25). A missing row stays absent.
+ * as a decision the user made (FR25). A missing row stays absent, unless the
+ * whole list failed to load (`listLoadFailed`, DW-225): then the row's state
+ * is unknown, not "Not granted", and Revoke must stay reachable.
  */
-function deriveState(consent: IntegrationConsent | undefined): ConsentUiState {
+function deriveState(
+  consent: IntegrationConsent | undefined,
+  listLoadFailed: boolean
+): ConsentUiState {
   if (isUnreadableConsentRow(consent)) return 'unavailable';
+  if (listLoadFailed && !consent) return 'unavailable';
   const revokedAt = consent?.revokedAt;
   if (consent?.granted === true && revokedAt == null) return 'granted';
   if (revokedAt != null) return 'revoked';
@@ -285,7 +291,8 @@ const IntegrationConsentRow: FC<IntegrationConsentRowProps> = ({
     grantConsent,
     revokeConsent,
     isLoading,
-    error: loadError,
+    error: hookError,
+    loadError,
   } = useConsent();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -296,9 +303,11 @@ const IntegrationConsentRow: FC<IntegrationConsentRowProps> = ({
     () => consents.find((c) => c.integrationType === integrationType),
     [consents, integrationType]
   );
-  const uiState = deriveState(consent);
+  const uiState = deriveState(consent, loadError != null);
   const controlsDisabled = busy || isLoading;
-  const displayError = error ?? loadError;
+  // A list-load failure already reads "could not verify"; its raw text is not
+  // repeated. A row-level write error still shows.
+  const displayError = error ?? (loadError == null ? hookError : null);
   const statusText = statusLabel(uiState, consent, isLoading, tSettings);
   const badgeLabel = badgeLabelFor(uiState, tSettings);
   const BadgeIcon = badgeIconFor(uiState);

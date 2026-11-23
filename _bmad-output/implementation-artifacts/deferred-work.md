@@ -2211,7 +2211,8 @@ location: src/renderer/src/components/settings/privacy/IntegrationConsentRow.tsx
 source_spec: `_bmad-output/implementation-artifacts/spec-62-retro-23-strict-consent-decoder.md`
 severity: medium
 reason: `IntegrationConsentRow` renders a whole-list consent load failure (`useConsent` error, e.g. IPC or service unavailable) as "Not granted" with Review-and-allow, and hides Revoke for every integration (severity medium). Evidence: `deriveState(undefined)` returns `'absent'` while `loadError` is set (`src/renderer/src/components/settings/privacy/IntegrationConsentRow.tsx`); Revoke renders only for `'granted'`. This predates retro item 23, which removed the per-row path into it (`getAllConsents` no longer fails on one integration). The fix is a list-level "could not verify" state that keeps Revoke reachable.
-status: open
+status: done 2026-11-22
+resolution: branch `fix/dw-consent-ui-states` — a whole-list consent load failure now shows every row as "Could not verify" with Revoke and Review-and-allow (`useConsent.loadError`, separate from write errors).
 triaged: 2026-11-19 still open — IntegrationConsentRow.tsx:66-71 deriveState(undefined) still returns 'absent' when useConsent errors (loadError :288); no list-level could-not-verify state, so Revoke stays hidden on a whole-list load failure.
 
 ### DW-226: The production startup wiring of the consent backfill (`registerServiceHandlers` → `startConsentBackfill`) is untested
@@ -2471,7 +2472,8 @@ location: src/renderer/src/hooks/app/useConsentStatusSnapshot.ts
 source_spec: `_bmad-output/implementation-artifacts/spec-62-retro-24-consent-read-sequencing.md`
 severity: medium
 reason: Let the Integrations cards tell "consent never read" from "read and clean": add a `loaded` flag (or a `null` snapshot) to `useConsentStatusSnapshot`, and leave `consentBlocked` unstamped until the first refresh commits. Evidence: bmad-review (adversarial #3) and the build review (B5/E2). `INITIAL_SNAPSHOT` `{[], unsealed, readable}` equals a clean read, so a revoked card shows unblocked until `loadAllStatuses` commits. The old in-hook `useConsent()` had the same initial state, so this predates item 24. The hook also does no mount read and relies on `useSettingsLogic` calling `loadAllStatuses`, which its API does not document.
-status: open
+status: done 2026-11-22
+resolution: branch `fix/dw-consent-ui-states` — `useConsentStatusSnapshot` carries a `loaded` flag and reads on mount; cards are not stamped from the empty initial snapshot.
 triaged: 2026-11-19 still open — useConsentStatusSnapshot.ts:49-53 INITIAL_SNAPSHOT {[],false,false} still equals a clean read; no loaded flag or null snapshot, and no mount read (refresh only, :77-89).
 
 ### DW-252: Refresh the consent snapshot when a card is refreshed or consent changes elsewhere
@@ -2481,7 +2483,8 @@ location: src/renderer/src/hooks/app/useIntegrationStatus.ts (reloadStatusFor) +
 source_spec: `_bmad-output/implementation-artifacts/spec-62-retro-24-consent-read-sequencing.md`
 severity: medium
 reason: Refresh the consent snapshot when a card is refreshed or consent changes elsewhere. Call it from `reloadStatusFor` for consent-gated services, and/or broadcast `kg:change` from the privacy grant/revoke handlers and the backfill seal write, with the snapshot subscribed to it. Evidence: bmad-review (adversarial #4). Only `loadAllStatuses` refreshes the snapshot. The Refresh button, OAuth completion (`subscribeToGmailOAuthCompletion`) and consent writes from other surfaces or MCP re-stamp the card with whatever snapshot is current. `src/electron/handlers/migrated/privacyHandlers.ts` emits no `kg:change` (renderer CLAUDE.md: live views must react to `kg:change`). Predates item 24.
-status: open
+status: done 2026-11-22
+resolution: branch `fix/dw-consent-ui-states` — the snapshot is re-read (before the status) on card refresh for gmail/macContacts/outlook, Gmail reauth, Gmail and Outlook OAuth completion, and after a grant from the Integrations connect flow and the Apple detail panel. Cross-process consent writes (no `kg:change` for Consent) moved to DW-307.
 triaged: 2026-11-19 still open — useIntegrationStatus.ts:213-223 reloadStatusFor never calls refreshConsentSnapshot (only loadAllStatuses :196); privacyHandlers.ts emits no kg:change/GraphChangePort; snapshot subscribes to nothing.
 
 ### DW-253: Translate consent load errors instead of rendering `CONSENT_LOAD_ERROR` or raw exception text in `IntegrationConsentRow`
@@ -2539,7 +2542,8 @@ location: src/renderer/src/components/settings/panels/IntegrationCard.tsx:167
 source_spec: `spec-dw-apple-writeback-consent-fidelity.md`
 severity: medium
 reason: IntegrationCard.tsx:167-171 renders the shared key integrations.consentRequiredMessage (en.json:1273, fr.json:966) whenever consentBlockReason is not CONSENT_UNAVAILABLE, across integrations, so never-granted users read a withdrawal they never made. DW-167's ledger note asked to "align copy in 62.6 surfacing"; the backend wording is now honest, but this renderer copy still is not.
-status: open
+status: done 2026-11-22
+resolution: branch `fix/dw-consent-ui-states` — the card shows "consent was withdrawn" only when the record has `revokedAt`, otherwise the new `integrations.consentNotGrantedMessage`. Other refusal surfaces moved to DW-308.
 triaged: 2026-11-19 still open — IntegrationCard.tsx:167-171 still picks integrations.consentRequiredMessage (en.json:1399 'Access stopped because consent was withdrawn') for every non-UNAVAILABLE block, incl. never-granted.
 
 ### DW-259: Apple consent refusal messages name the internal identifier mac_contacts, which renderer toasts show verbatim, whereas the Gmail and plugin-activation refusals use display names.
@@ -3340,4 +3344,18 @@ origin: review of branch `fix/dw-282-dedup-sees-edited-and-synced-contacts` (spe
 location: src/services/kg/workflows/DuplicateScanService.ts
 severity: low
 reason: DW-282 moved the background check to `checkContacts`; the legacy scan and its table are now dead code (the spec forbade deleting them in that change). Remove them with a migration for the table.
+### DW-307: Consent changes made by another process never refresh the Settings consent snapshot
+
+origin: review of branch `fix/dw-consent-ui-states` (spec-dw-225-251-252-258-consent-state-fidelity.md), 2026-11-22
+location: src/services/kg/graphChange/entityGraphChange.ts (GRAPH_CHANGE_SILENT_ENTITY_TYPES), src/electron/handlers/migrated/privacyHandlers.ts
+severity: low
+reason: Consent entities and the backfill seal setting are silent in kg:change by design, so a grant/revoke from the headless MCP server or any non-renderer writer only reaches the Integrations cards on the next loadAllStatuses or card refresh. The in-app paths are covered (DW-252). Fix shape: a dedicated consent-changed signal the snapshot subscribes to, or making Consent non-silent with a renderer filter.
+status: open
+
+### DW-308: Refusal messages outside the Integrations card still say consent was withdrawn when it was never given
+
+origin: review of branch `fix/dw-consent-ui-states` (spec-dw-225-251-252-258-consent-state-fidelity.md), 2026-11-22
+location: src/renderer/src/utils/consentRefusalMessage.ts:20-21
+severity: medium
+reason: consentRefusalMessage maps every CONSENT_REQUIRED to integrations.consentRequiredMessage ("Access stopped because consent was withdrawn"), used by useAppleSync.errors.ts, useAppleSync.writeBack.ts, GmailScanSummary.tsx, useGmailOAuthCompleted.ts and GmailOnboarding.tsx. DW-258 fixed only the card, which has the consent record; these sites need record context (or the consent snapshot) to pick consentNotGrantedMessage.
 status: open

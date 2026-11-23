@@ -1122,6 +1122,43 @@ describe('IntegrationsPanel', () => {
       ).toBe(true);
     });
 
+    // DW-252 — the panel forwards actions.onConsentGranted into the gate.
+    it('refreshes the consent snapshot once after the grant on Allow', async () => {
+      const onConsentGranted = vi.fn().mockResolvedValue(undefined);
+      (window.kg.invoke as ReturnType<typeof vi.fn>).mockImplementation(
+        (channel: string) => {
+          if (channel === 'kg:privacy:hasConsent') {
+            return Promise.resolve({ success: true, data: false });
+          }
+          return Promise.resolve({ success: true, data: null });
+        }
+      );
+
+      render(
+        <IntegrationsPanel
+          services={[mockGmailService]}
+          actions={{ ...mockActions, onConsentGranted }}
+          onShowMessage={mockOnShowMessage}
+        />
+      );
+
+      fireEvent.click(
+        screen.getByRole('button', { name: /Connect to Gmail/i })
+      );
+      await waitFor(() =>
+        expect(
+          screen.getByTestId('integration-consent-dialog')
+        ).toBeInTheDocument()
+      );
+      fireEvent.click(screen.getByTestId('integration-consent-allow'));
+
+      await waitFor(() => expect(onConsentGranted).toHaveBeenCalledTimes(1));
+      await waitFor(() =>
+        expect(mockActions.onConnect).toHaveBeenCalledWith('gmail')
+      );
+      expect(onConsentGranted).toHaveBeenCalledTimes(1);
+    });
+
     it('records a decline and connects nothing on Cancel', async () => {
       render(
         <IntegrationsPanel

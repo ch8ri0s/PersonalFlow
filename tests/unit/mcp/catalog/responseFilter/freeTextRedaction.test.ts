@@ -209,6 +209,15 @@ describe('D8: free text carrying a redacted kind is dropped whole', () => {
   });
 });
 
+describe('Unicode forms of an address (security review)', () => {
+  it('a full-width @ in free text is dropped while email is redacted', () => {
+    const c = FIELD_CASES[0];
+    const text = 'Write to kim＠example．org';
+    expect(c.read(run(c.tool, EMAIL_ONLY, c.build(text)))).toBeNull();
+    expect(c.read(run(c.tool, NOTHING, c.build(text)))).toBe(text);
+  });
+});
+
 describe('containsPhoneNumber', () => {
   it.each([
     '+41 79 123 45 67',
@@ -236,6 +245,27 @@ describe('containsPhoneNumber', () => {
   ])('does not match %s', (text) => {
     expect(containsPhoneNumber(text)).toBe(false);
   });
+
+  it.each([
+    ['a number next to other digit groups', 'ref 2026 11 23 079 123 45 67'],
+    ['a run above 15 digits', '1234 5678 9012 3456 78'],
+    ['full-width digits and plus', '＋４１ ７９ １２３ ４５ ６７'],
+    ['no-break spaces', '079 123 45 67'],
+    ['narrow no-break spaces', '079 123 45 67'],
+    ['thin spaces', '079 123 45 67'],
+    ['slashes', '079/123/45/67'],
+    ['Arabic-Indic digits', '٠٧٩١٢٣٤٥٦٧'],
+    ['a non-breaking hyphen', '079‑123‑45‑67'],
+  ])('fails closed on %s (security review)', (_label, text) => {
+    expect(containsPhoneNumber(`note: ${text}`)).toBe(true);
+  });
+
+  it.each(['23/11/2026', '2026-11-23 09:30', '11/23/2026, 3 people'])(
+    'still keeps the date %s',
+    (text) => {
+      expect(containsPhoneNumber(text)).toBe(false);
+    }
+  );
 
   it('is false for non-strings', () => {
     expect(containsPhoneNumber(41791234567)).toBe(false);

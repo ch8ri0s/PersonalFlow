@@ -68,19 +68,30 @@ function trimTrailingPunctuation(token: string): string {
  */
 export function containsEmailAddress(value: unknown): boolean {
   if (typeof value !== 'string') return false;
-  return value.split(/\s+/).some((raw) => {
-    const token = trimTrailingPunctuation(raw);
-    const at = token.indexOf('@');
-    if (at <= 0) return false;
-    const dot = token.indexOf('.', at + 2);
-    return dot !== -1 && dot < token.length - 1;
-  });
+  // NFKC first: a full-width `＠` or `．` reads as `@` / `.` (security review).
+  return value
+    .normalize('NFKC')
+    .split(/\s+/)
+    .some((raw) => {
+      const token = trimTrailingPunctuation(raw);
+      const at = token.indexOf('@');
+      if (at <= 0) return false;
+      const dot = token.indexOf('.', at + 2);
+      return dot !== -1 && dot < token.length - 1;
+    });
 }
 
-const PHONE_SEPARATORS = ' -.()';
+/** Any decimal digit, in any script (`0`-`9`, `٠`-`٩`, …). One code unit. */
+const DIGIT = /^\p{Nd}$/u;
+/** Any whitespace, any dash, `.`, `/` and brackets (one code unit). */
+const SEPARATOR = /^[\s\p{Pd}./()]$/u;
 
-function isDigit(char: string | undefined): boolean {
-  return char !== undefined && char >= '0' && char <= '9';
+function isDigit(char: string): boolean {
+  return DIGIT.test(char);
+}
+
+function isSeparator(char: string): boolean {
+  return SEPARATOR.test(char);
 }
 
 /** A run of digit groups joined by phone separators, as scanned. */
@@ -91,25 +102,28 @@ interface DigitRun {
   seps: string[];
 }
 
-/** True when the first three groups read as a date (2026-11-23, 23.11.2026). */
+/**
+ * True when the first three groups read as a date (`2026-11-23`,
+ * `23.11.2026`, `23/11/2026`).
+ */
 function startsWithDate(run: DigitRun): boolean {
   const [a, b, c] = run.groups;
   if (c === undefined) return false;
   const joined = run.seps
     .slice(0, 2)
-    .every((sep) => sep === '-' || sep === '.');
+    .every((sep) => sep === '-' || sep === '.' || sep === '/');
   return joined && b === 2 && ((a === 4 && c === 2) || (a === 2 && c === 4));
 }
 
 /**
- * Phone-shaped (D8): 9 to 15 digits, or 8 to 15 after a leading `+`, once a
- * leading date (`2026-11-23`, `23.11.2026`) is set aside.
+ * Phone-carrying (D8): at least 9 digits, or 8 after a leading `+`, once a
+ * leading date is set aside. A run above 15 digits counts too (fail closed:
+ * a number written next to other digit groups is not let through).
  */
 function isPhoneRun(run: DigitRun): boolean {
   const groups = startsWithDate(run) ? run.groups.slice(3) : run.groups;
   const plus = run.plus && groups === run.groups;
   const digits = groups.reduce((sum, length) => sum + length, 0);
-  if (digits > 15) return false;
   return digits >= (plus ? 8 : 9);
 }
 
@@ -134,7 +148,7 @@ function scanRun(text: string, start: number): { run: DigitRun; end: number } {
         run.seps.push(pending.trim() || ' ');
       group += 1;
       pending = '';
-    } else if (PHONE_SEPARATORS.includes(char) && pending.length < 2) {
+    } else if (isSeparator(char) && pending.length < 2) {
       if (group > 0) run.groups.push(group);
       group = 0;
       pending += char;
@@ -149,18 +163,23 @@ function scanRun(text: string, start: number): { run: DigitRun; end: number } {
 
 /**
  * True when `value` is a string holding a phone-shaped number (D8).
- * Conservative and linear: one left-to-right pass, no regex.
+ * Conservative and linear: NFKC, then one left-to-right pass; the only
+ * regexes test a single character.
  *
- * - Matches: a run of digits joined by single spaces, `-`, `.` or brackets,
- *   with 9 to 15 digits, or 8 to 15 after a leading `+`
- *   (`+41 79 123 45 67`, `(555) 123-4567`, `0791234567`).
- * - Misses: numbers with fewer digits (`123-4567`), other separators (`/`),
- *   spelled-out or line-split numbers.
- * - Over-matches: any other long digit run (an account number, a list of
- *   years separated by single spaces); a leading date is set aside.
+ * - Matches: a run of digits (any script, full-width included) joined by at
+ *   most two separators in a row (any whitespace, any dash, `.`, `/`,
+ *   brackets) holding 9 or more digits, or 8 or more after a leading `+`
+ *   (`+41 79 123 45 67`, `(555) 123-4567`, `0791234567`, `079/123/45/67`).
+ * - Misses: numbers with fewer digits (`123-4567`), spelled-out numbers,
+ *   numbers split by other characters or across lines.
+ * - Over-matches: any other long digit run (an account or card number, an
+ *   epoch timestamp, a compact `20261123093000`, years separated by single
+ *   spaces); a leading date (`2026-11-23`, `23.11.2026`, `23/11/2026`) is
+ *   set aside, and a time after it (`09:30`) breaks the run.
  */
-export function containsPhoneNumber(value: unknown): boolean {
-  if (typeof value !== 'string') return false;
+export function containsPhoneNumber(input: unknown): boolean {
+  if (typeof input !== 'string') return false;
+  const value = input.normalize('NFKC');
   let i = 0;
   while (i < value.length) {
     const char = value.charAt(i);

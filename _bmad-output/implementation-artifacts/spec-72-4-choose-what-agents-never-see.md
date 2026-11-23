@@ -2,7 +2,7 @@
 title: 'Story 72.4: Choose what agents never see'
 type: 'feature'
 created: '2026-11-23'
-status: 'draft'
+status: 'ready-for-dev'
 baseline_commit: 'c7840d58e'
 route: 'dispatch'
 review_loop_iteration: 0
@@ -33,6 +33,31 @@ It reads the calling host's grant for this call and applies these steps in order
 
 Field redaction lives only in that filter. Once it ships, the 69.9 consent dialog and the demystifier sample are rebuilt from its real output.
 
+## Decisions
+
+**User decisions (2026-11-23, "Recommandations" on questions 1–6, then "Oui, amende"):**
+
+- **D1 No editing UI.** The 71.4 host matrix owns editing. The settings stay writable through `kg:privacy:updateAgentHostGrant`, which is audited. Stated consequence, not a gap: until 71.4 ships, users get only the defaults and cannot edit them in the app.
+- **D2 Envelope and marker.** Success payloads keep today's keys at the top level and gain `via: "PersonalFLOW"`, `entity_refs: [{id, type}]`, `omitted_fields` and `summaries_only`. Every result carries MCP `_meta: { via: "PersonalFLOW" }`, including errors and gate or scope refusals. There is no text prefix, so the text stays parseable JSON and the 72.5 not-found text is unchanged.
+- **D3 `omitted_fields`** always lists the host's configured redaction kinds, never only the kinds actually removed. A per-response list would reveal whether a contact has a phone or a note.
+- **D4 `summary`** appears only in Summaries Only. Default mode returns today's profile keys minus the redacted kinds.
+- **D5 Summaries Only for non-record data.**
+  - Kept: ids, counts, totals, relation `type` / `from` / `to` / `direction`, `confidence`, `match_reasons`, and gap `gap_type` / `severity`.
+  - Dropped, as free text: relation `context` / `properties`, gap `description` / `recommended_action`, `notes`, `created_at` and `linkedin_url`.
+- **D6 Email domains (72.5 R6)** are accepted as residual R1, with a DW entry. `email` is redacted by default, and un-redacting it is the user's explicit choice.
+- **D7 Malformed values (epic AC amended 2026-11-23).**
+  - A malformed `redacted_fields` resolves to the four default kinds.
+  - A malformed `summaries_only` resolves to ON, the strict side.
+  - The error is logged once per host and raw value.
+  - The epic AC is amended in this PR with the note "amended by user decision 2026-11-23".
+
+**Named residuals (accepted):**
+
+- **R1 (D6):** for a contact whose employer is private, the email domain can name that company when the host does not redact `email`. Tracked as a DW entry.
+- **R2:** an agent can confirm a value it already knows by searching on it (for example `find-contacts` with an email address). The value itself is never returned.
+- **R3:** `gap-analysis` signals such as `missing_email` / `missing_phone` reveal whether a value exists, not the value.
+- **R4:** no proxy consumes ledger results until 70.5, so `_meta` surviving the ledger hop end to end is not exercised by a real host.
+
 ## Boundaries & Constraints
 
 **Always:**
@@ -48,11 +73,11 @@ Field redaction lives only in that filter. Once it ships, the 69.9 consent dialo
 - **Summaries Only.**
   - Each entity record is reduced to `id, type, name, company` plus a rule-based `summary`. `summary` is built from `job_title` and `company`, falling back to the type name. It is built in the filter, with no service or Intelligence call.
   - Redaction then applies on top, so an `Email` record's `name` is still dropped when `email` is redacted.
-  - What happens to non-record data is decided by OQ5.
+  - Non-record data follows D5.
 - **Freshness.** The filter uses the grant snapshot the gate read for this same call: the ledger gate's cache, cleared on every committed grant write, or the headless gate's fresh read. A saved change applies to the next call. It is audited `consent_change` by the existing `AgentHostGrantService.updateGrant`.
 - **Malformed values.** A malformed stored `redacted_fields` (not JSON, not a string array, or containing an unknown kind) or `summaries_only` (not 0/1):
   - no longer makes the repository throw;
-  - makes the filter apply the defaults (`DEFAULT_REDACTED_FIELDS` / off);
+  - makes the filter apply `DEFAULT_REDACTED_FIELDS` for `redacted_fields`, and Summaries Only ON for `summaries_only` (D7);
   - is logged once per host and raw value (no PII);
   - leaves the call itself running.
 - **Provenance.** Host-identifying keys are stripped anywhere in a success payload, including relation `properties`: `created_by`, `updated_by`, `host_id`, `authored_by`, `source_host`, `agent_host`, `source_context`, `session_id`. No host is named today (DW-290), so all of them are stripped.
@@ -64,7 +89,7 @@ Field redaction lives only in that filter. Once it ships, the 69.9 consent dialo
 
 - No field redaction in `src/services/**`, `src/repositories/**` or `src/mcp/plugins/**`. An architecture test pins this.
 - No untrusted-text wrapping or pattern stripping (72.3).
-- No per-host editing UI (OQ1).
+- No per-host editing UI (D1).
 - No change to scope or gates, no new `AgentErrorCode` / `AuditEventType`, no migration.
 - No LLM call anywhere on the path.
 
@@ -78,34 +103,12 @@ Field redaction lives only in that filter. Once it ships, the 69.9 consent dialo
 | Nothing redacted     | `redacted_fields: []`                                   | today's keys, plus the envelope                              | —              |
 | Summaries Only       | `get-contact`, on                                       | `contact` = `{id,type,name,company,summary}`                 | —              |
 | Change between calls | user saves `summaries_only: true`                       | next call is projected; audit row `consent_change`           | —              |
-| Malformed value      | `redacted_fields = 'x'`                                 | defaults applied; one log line; call served                  | logged once    |
+| Malformed value      | `redacted_fields = 'x'`; `summaries_only = 7`           | four default kinds; Summaries Only ON; call served           | logged once    |
 | Headless             | `legacy-unnamed`, `add-contact`                         | echoed contact redacted like reads                           | —              |
 | Error                | not-found id                                            | text unchanged, `_meta` marker only                          | —              |
 | Undeclared key       | handler adds `foo` to a record                          | `foo` absent                                                 | —              |
 
 </frozen-after-approval>
-
-## Open Questions
-
-1. **Editing UI.** Should this story let the user change redaction and Summaries Only?
-   - **A (recommended).** No UI. The 71.4 host matrix owns editing. The settings are already writable through `kg:privacy:updateAgentHostGrant` (audited), and every host gets the safe defaults.
-   - **B.** A minimal editor in the 69.9 panel for the `legacy-unnamed` host only. The user can choose now, at the cost of a second editor that 71.4 later replaces.
-2. **Envelope and marker shape.**
-   - **A (recommended).** Additive keys at the top level of the existing JSON: `via: "PersonalFLOW"`, `entity_refs: [{id, type}]`, `omitted_fields`, `summaries_only`. Every result, errors and gate refusals included, carries MCP `_meta: { via: "PersonalFLOW" }`. No text prefix. Today's keys, the 72.5 not-found text and the audit extractors are unchanged.
-   - **B.** Nest the payload under `data`. This breaks every host prompt and the SKILL docs.
-   - **C.** The security spec's inline prefix `[via PersonalFLOW] ` before the JSON text. The text is then no longer parseable JSON.
-3. **What `omitted_fields` lists.**
-   - **A (recommended).** Always the host's configured redaction kinds. It never reveals whether this contact has a phone or a note.
-   - **B.** Only the kinds actually removed from this response. More precise, but it is a presence oracle.
-4. **`summary` outside Summaries Only.** FR-12 says a new host gets "name, company, role and summary".
-   - **A (recommended).** `summary` appears only in Summaries Only. Default mode returns today's profile keys minus the redacted kinds.
-   - **B.** Add the rule-based `summary` to every entity record in every mode.
-5. **Summaries Only for non-record data.**
-   - **A (recommended).** Keep ids, counts, totals, relation `type`/`from`/`to`/`direction`, `confidence`, `match_reasons` and gap `gap_type`/`severity`. Drop every free text: relation `context` / `properties`, gap `description` / `recommended_action`, `notes`, `created_at`, LinkedIn URL.
-   - **B.** In Summaries Only, refuse tools that return no entity records (`get-relations`, `find-path`, `gap-analysis`). Stricter, but those tools break.
-6. **72.5 residual R6: email domains.** A visible contact whose employer is private can reveal that company through its email domain when the host does not redact `email`.
-   - **A (recommended).** Accept it as a named residual with a DW entry. `email` is redacted by default, and un-redacting it is the user's explicit choice.
-   - **B.** Also drop such a contact's emails whatever the grant. That needs a scope rule in `AgentReadService`, a widening of 72.5.
 
 ## Code Map
 
@@ -172,7 +175,9 @@ Field redaction lives only in that filter. Once it ships, the 69.9 consent dialo
 - [ ] Tests, red first
   - Per-tool filter unit tests over each tool's real fixture, for each kind, for Summaries Only and for undeclared keys.
   - Dispatcher and headless wiring.
-  - Malformed value: logged once.
+  - Malformed values: `redacted_fields` → four defaults, `summaries_only` → ON, logged once.
+  - `_bmad-output/planning-artifacts/epics/epic-72-sensitive-contacts-private.md` -- amend the malformed-value AC (D7) with the note "amended by user decision 2026-11-23".
+  - `deferred-work.md` -- one DW entry for R1 (email domains).
   - Next call after `updateGrant`.
   - Architecture test `agent-response-filter.test.ts`: no import of the filter, and no `redacted_fields` / `summaries_only` reference, under `src/services`, `src/repositories` or `src/mcp/plugins`, except the grant service, repository and state files. The agent pack holds no Intelligence member.
   - Integration test over real SQLite: default host, then Summaries Only, both pack builders.
@@ -184,7 +189,7 @@ Field redaction lives only in that filter. Once it ships, the 69.9 consent dialo
 - Given Summaries Only, when any tool reads, then only `id, type, name, company, summary` cross for each entity record, and no service beyond the tool's own reads is called.
 - Given the codebase, when the architecture tests run, then redaction exists only in the response filter.
 - Given a saved change, when the host's next call runs, then it uses the new settings, and a `consent_change` audit row exists.
-- Given a malformed stored value, when the filter loads it, then the defaults apply and one log line is written.
+- Given a malformed stored `redacted_fields`, when the filter loads it, then the four default kinds apply; given a malformed `summaries_only`, then Summaries Only is ON; either way one log line is written per host and value (D7).
 - Given any response, when it is returned, then it carries `_meta.via`, and a success also declares `entity_refs` (every returned entity) and has no host-provenance key.
 
 ## Verification

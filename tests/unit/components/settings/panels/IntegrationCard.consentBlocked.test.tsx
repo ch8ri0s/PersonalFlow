@@ -159,7 +159,9 @@ describe('IntegrationCard — consent blocked (Story 62.6)', () => {
   });
 
   it('DW-258 — the never-granted copy exists in fr and differs from en', () => {
-    expect(fr.settings.integrations.consentNotGrantedMessage).toBeTruthy();
+    expect(fr.settings.integrations.consentNotGrantedMessage).toBe(
+      "Le consentement pour cette intégration n'a pas encore été donné. Utilisez Gérer le consentement pour l'autoriser."
+    );
     expect(fr.settings.integrations.consentNotGrantedMessage).not.toBe(
       en.settings.integrations.consentNotGrantedMessage
     );

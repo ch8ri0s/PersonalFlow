@@ -201,6 +201,42 @@ describe('composeAppleSyncEngine (Story 53.5 Task 4)', () => {
     });
   });
 
+  it('drainCreatedEntityIds returns the contacts the run provisioned, once (DW-282)', async () => {
+    const bridge = new MockAppleChangeHistoryBridge();
+    bridge.change({
+      type: 'add',
+      contact_id: 'c1',
+      contact: { first_name: 'Ann' },
+    });
+    bridge.change({
+      type: 'add',
+      contact_id: 'c2',
+      contact: { first_name: 'Bo' },
+    });
+
+    const composition = await composeAppleSyncEngine({
+      db,
+      bridge,
+      writePort: makeWritePort(),
+      settings: makeFakeSettings(),
+      entityService: makeFakeEntityService(rawDb),
+      checkMacContactsConsent: allowConsent,
+    });
+    expect(composition.drainCreatedEntityIds()).toEqual([]);
+
+    await runAppleSyncOnce(composition);
+
+    const entityIds = (
+      rawDb.prepare('SELECT id FROM entities ORDER BY id').all() as Array<{
+        id: string;
+      }>
+    ).map((row) => row.id);
+    expect(entityIds).toHaveLength(2);
+    expect([...composition.drainCreatedEntityIds()].sort()).toEqual(entityIds);
+    // Drained: a second call returns nothing until the next creation.
+    expect(composition.drainCreatedEntityIds()).toEqual([]);
+  });
+
   it('runAppleSyncOnce persists the token and advances the connector cursor after a clean run', async () => {
     const bridge = new MockAppleChangeHistoryBridge();
     bridge.change({ type: 'add', contact_id: 'c1', contact: {} });
@@ -867,6 +903,46 @@ describe('makeDefaultEntityResolver — Settings Import source record', () => {
     expect(rawDb.prepare('SELECT COUNT(*) AS n FROM entities').get()).toEqual({
       n: 1,
     });
+  });
+
+  it('records only the entities it provisions, never a reused one (DW-282)', async () => {
+    rawDb
+      .prepare(
+        "INSERT INTO entities (id, type, is_current) VALUES ('imported-entity', 'Contact', 1)"
+      )
+      .run();
+    const repo = new ContactSourceRecordRepository(db);
+    repo.upsert(
+      {
+        entityId: 'imported-entity',
+        connector: APPLE_SOURCE_CONNECTOR,
+        source: APPLE_SOURCE_CONNECTOR,
+        remoteId: 'apple-unified-1',
+        payload: { ident: 'apple-unified-1', first_name: 'Ada' },
+        provenance: { source: APPLE_SOURCE_CONNECTOR },
+        observedAt: Date.now(),
+      },
+      APPLE_SOURCE_CONNECTOR
+    );
+    const created = new Set<string>();
+    const resolver = makeDefaultEntityResolver(
+      repo,
+      makeFakeEntityService(rawDb),
+      created
+    );
+
+    const reused = await resolver.resolveEntityId('apple-unified-1', {
+      ident: 'apple-unified-1',
+      first_name: 'Ada',
+    });
+    const minted = await resolver.resolveEntityId('apple-new-2', {
+      ident: 'apple-new-2',
+      first_name: 'Grace',
+      last_name: 'Hopper',
+    });
+
+    expect(reused).toBe('imported-entity');
+    expect([...created]).toEqual([minted]);
   });
 
   it('re-binds a per-container ident to the imported entity via email (Patch B)', async () => {

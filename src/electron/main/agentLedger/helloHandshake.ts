@@ -17,15 +17,29 @@
  * Freshness: a `server_nonce` is good for {@link HELLO_FRESHNESS_MS} after it
  * is issued and for one answer only. Client nonces are single use as well.
  */
-import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { z } from 'zod';
 import { isAssistantHostId } from '../../../shared/agentSurface/agentSurfaceTypes';
 import type { AssistantHostId } from '../../../shared/agentSurface/agentSurfaceTypes';
 import { isAgentProfile } from '../../../mcp/catalog/types';
 import type { AgentProfile } from '../../../mcp/catalog/types';
+import {
+  LEDGER_PROTOCOL_VERSION,
+  computeProxyProof,
+  isWireNonce,
+  proofsMatch,
+} from '../../../shared/agentLedger/proof';
 
-/** Current wire protocol version (N). The ledger also accepts N − 1. */
-export const LEDGER_PROTOCOL_VERSION = 1;
+// The pure proof half lives in `src/shared/agentLedger/proof.ts` so the
+// proxy (Story 70.5) shares it; re-exported for the ledger's callers.
+export {
+  LEDGER_PROTOCOL_VERSION,
+  NONCE_BYTES,
+  computeLedgerProof,
+  computeProxyProof,
+  generateNonce,
+  isWireNonce,
+  proofsMatch,
+} from '../../../shared/agentLedger/proof';
 
 /** Protocol versions the ledger accepts: N and N − 1. */
 export const ACCEPTED_PROTOCOL_VERSIONS: readonly number[] = [
@@ -33,16 +47,11 @@ export const ACCEPTED_PROTOCOL_VERSIONS: readonly number[] = [
   LEDGER_PROTOCOL_VERSION - 1,
 ];
 
-/** Nonce length in bytes. */
-export const NONCE_BYTES = 32;
-
 /**
  * How long a connection has to finish `hello`, and how long an issued
  * `server_nonce` stays answerable.
  */
 export const HELLO_FRESHNESS_MS = 10_000;
-
-const HEX_32_BYTES = /^[0-9a-f]{64}$/;
 
 /** Why a `hello` was refused (audited; closed set, no free text). */
 export type HelloRefusalReason =
@@ -70,43 +79,6 @@ export const HelloProofSchema = z.object({
   server_nonce: z.string(),
   proxy_proof: z.string(),
 });
-
-/** 32 CSPRNG bytes, hex encoded. */
-export function generateNonce(): string {
-  return randomBytes(NONCE_BYTES).toString('hex');
-}
-
-export function isWireNonce(value: string): boolean {
-  return HEX_32_BYTES.test(value);
-}
-
-export function computeLedgerProof(
-  key: Buffer,
-  clientNonce: string,
-  serverNonce: string
-): string {
-  return hmacHex(key, `ledger|${clientNonce}|${serverNonce}`);
-}
-
-export function computeProxyProof(
-  key: Buffer,
-  serverNonce: string,
-  clientNonce: string
-): string {
-  return hmacHex(key, `proxy|${serverNonce}|${clientNonce}`);
-}
-
-function hmacHex(key: Buffer, message: string): string {
-  return createHmac('sha256', key).update(message, 'utf8').digest('hex');
-}
-
-/** Constant-time comparison with a length check first. */
-export function proofsMatch(expected: string, received: string): boolean {
-  const a = Buffer.from(expected, 'utf8');
-  const b = Buffer.from(received, 'utf8');
-  if (a.length !== b.length) return false;
-  return timingSafeEqual(a, b);
-}
 
 /**
  * Single-use nonce book for one ledger run (one key). Entries older than

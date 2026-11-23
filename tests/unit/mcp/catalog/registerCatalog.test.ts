@@ -468,9 +468,9 @@ describe('serverInfo', () => {
     });
   });
 
-  it('is what server.ts constructs its McpServer with', () => {
+  it('is what headlessServer.ts constructs its McpServer with', () => {
     const source: string = readFileSync(
-      join(REPO_ROOT, 'src/mcp/server.ts'),
+      join(REPO_ROOT, 'src/mcp/headlessServer.ts'),
       'utf8'
     );
     expect(source).toContain('new McpServer({ ...MCP_SERVER_INFO })');

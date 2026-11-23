@@ -13,10 +13,17 @@
  * Every refusal is fail closed and shows a non-blocking notice; nothing falls
  * back to a weaker endpoint. Main-process strings are English, as in the
  * existing `dialog` calls.
+ *
+ * Story 70.5 (D2): while `mcp_enabled` reads false (and this process holds
+ * the lock), the "agent access is off" marker sits beside the descriptor so
+ * a proxy can answer `MCP_DISABLED`. It is removed when the ledger binds,
+ * on quit (synchronously, with the descriptor) and on any unbind other than
+ * `disabled`; every reconcile rewrites or removes it, so a crash leftover is
+ * corrected on the next launch.
  */
 import { app, Notification } from 'electron';
 import { logger } from '../../../utils/logger';
-import { paths } from '../../../config/applicationPaths';
+import { agentLedgerPathsFor, paths } from '../../../config/applicationPaths';
 import { readMcpEnabled } from '../../../mcp/consent';
 import type { SettingsService } from '../../../services/kg/SettingsService';
 import type { AuditLogSink } from '../../../mcp/auditSink';
@@ -26,6 +33,7 @@ import {
   unlinkSocketFile,
 } from '../ipcSocket/socketEndpoint';
 import { removeDescriptor } from './descriptorFile';
+import { removeDisabledMarker, writeDisabledMarker } from './disabledMarker';
 import { AgentLedgerServer } from './agentLedgerServer';
 import { resolveLedgerEndpoint } from './endpointPath';
 import {
@@ -103,13 +111,17 @@ export function discardAgentLedgerFilesSync(): void {
   shuttingDown = true;
   server?.discardFilesSync();
   binding?.discardFilesSync();
-  if (context) removeLeftoverFiles(context);
+  if (context) {
+    removeLeftoverFiles(context);
+    syncDisabledMarker(context, false);
+  }
 }
 
 /** Unbinds (notifying sessions with `shutdown`) and forgets the context. */
 export function stopAgentLedger(): Promise<AgentLedgerStatus> {
   return schedule(async () => {
     await unbind('shutdown');
+    if (context) syncDisabledMarker(context, false);
     context = null;
     state = 'not_configured';
   });
@@ -171,9 +183,12 @@ async function reconcile(): Promise<void> {
     await unbind('disabled');
     // A crashed run may have left its descriptor (with a key) and socket.
     removeLeftoverFiles(options);
+    // D2: only a setting that reads false is "access off"; unreadable is not.
+    syncDisabledMarker(options, enabled === false);
     state = enabled === false ? 'disabled' : 'refused_settings';
     return;
   }
+  syncDisabledMarker(options, false);
   if (server?.isListening || shuttingDown) return;
 
   if ((options.platform ?? process.platform) === 'win32') {
@@ -281,6 +296,40 @@ function removeLeftoverFiles(options: StartAgentLedgerOptions): void {
     unlinkSocketFile(endpoint.socketPath);
   } catch (error) {
     logger.debug('Agent ledger leftover cleanup skipped', {
+      error: error instanceof Error ? error.message : String(error),
+    });
+  }
+}
+
+/**
+ * Writes (`present`) or removes the disabled marker (Story 70.5, D2). Only
+ * with the single-instance lock already held (never requested here), never
+ * on Windows, and never written once quit cleanup began. Never throws: a
+ * marker that cannot be written leaves proxies answering
+ * `LEDGER_NOT_RUNNING`, which is also a refusal.
+ */
+function syncDisabledMarker(
+  options: StartAgentLedgerOptions,
+  present: boolean
+): void {
+  if ((options.platform ?? process.platform) === 'win32') return;
+  try {
+    const held = options.hasSingleInstanceLock
+      ? options.hasSingleInstanceLock()
+      : app.hasSingleInstanceLock();
+    if (!held) return;
+    const { disabledMarkerPath } = agentLedgerPathsFor(
+      options.userDataPath ?? paths.userDataPath
+    );
+    if (present && !shuttingDown) {
+      writeDisabledMarker(disabledMarkerPath, {
+        expectedUid: options.expectedUid,
+      });
+    } else {
+      removeDisabledMarker(disabledMarkerPath);
+    }
+  } catch (error) {
+    logger.debug('Agent ledger disabled marker not updated', {
       error: error instanceof Error ? error.message : String(error),
     });
   }

@@ -99,34 +99,29 @@ describe('Settings Database IPC Handlers', () => {
 
       const result = await handler.handler();
 
-      expect(
-        mockServices.kgSettingsService!.getDatabaseInfo
-      ).toHaveBeenCalledWith(
-        '/mock/userData/database-dev.db',
-        expect.any(String),
-        expect.any(String)
-      );
-
-      // Third argument is the mcp.json snippet, rendered in the main process
-      // so the settings UI never rebuilds a path or command of its own (#737).
-      const [, serverPath, configJson] = (
+      // The snippets are rendered in the main process so the settings UI
+      // never rebuilds a path or command of its own (#737). Story 70.5: they
+      // launch the proxy, so none carries the database.
+      const [dbPath, mcp] = (
         mockServices.kgSettingsService!.getDatabaseInfo as ReturnType<
           typeof vi.fn
         >
       ).mock.calls[0];
-      const parsed = JSON.parse(configJson);
+      expect(dbPath).toBe('/mock/userData/database-dev.db');
+      const parsed = JSON.parse(mcp.config_json);
       // Story 70.1: the ledger descriptor travels as a launch argument.
       expect(parsed.mcpServers.personalflow.args).toEqual([
-        serverPath,
+        mcp.server_path,
         '--descriptor',
         '/mock/userData/agent-ledger/descriptor.json',
       ]);
-      expect(parsed.mcpServers.personalflow.env.PERSONALFLOW_DB_PATH).toBe(
-        '/mock/userData/database-dev.db'
-      );
-      expect(parsed.mcpServers.personalflow.env.PERSONALFLOW_MCP).toBe('1');
-      expect(parsed.mcpServers.personalflow.env.ELECTRON_USER_DATA).toBe(
-        '/mock/userData'
+      expect(mcp.config_json).not.toContain('PERSONALFLOW_DB_PATH');
+      expect(mcp.config_json).not.toContain('PERSONALFLOW_MCP');
+      expect(mcp.claude_code_snippet).toContain('--host claude-code');
+      expect(mcp.claude_code_snippet).toContain('--profile full');
+      expect(mcp.codex_snippet).toContain('"--host", "codex-cli"');
+      expect(mcp.codex_snippet).toContain(
+        '"--descriptor", "/mock/userData/agent-ledger/descriptor.json"'
       );
       expect(result.success).toBe(true);
       expect(result.data.database_path).toBe('/mock/userData/database-dev.db');

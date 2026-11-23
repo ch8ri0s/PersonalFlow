@@ -2,7 +2,7 @@
 title: 'Story 70.5 — Claude Desktop, Cursor and other MCP agents use the running app too'
 type: 'feature'
 created: '2026-11-23'
-status: 'in-progress'
+status: 'in-review'
 baseline_commit: '1f0d5b1917283d442266579717f6753e46d633c0'
 route: 'dispatch'
 review_loop_iteration: 0
@@ -101,18 +101,18 @@ context:
 
 **Execution:**
 
-- [ ] `src/shared/agentLedger/{proof,wire}.ts` -- extract the pure proof and wire constants; the ledger imports them.
-- [ ] `src/mcp/proxy/{descriptorReader,ledgerClient,toolRelay,startPersonalflow,proxyArgs,catalogSnapshot.json,main}.ts` -- the proxy as specified. `main.ts` imports the stdio guard first.
-- [ ] `scripts/{generate-mcp-proxy-snapshot.ts,build-mcp-proxy.cjs,check-mcp-proxy-bundle.cjs}`, `package.json` (pinned `@modelcontextprotocol/server@2.4.0`, `build:mcp`, `mcp:snapshot:gen`), `tsconfig.mcp.json` -- snapshot, bundle, bundle check.
-- [ ] `src/mcp/headlessServer.ts`, `scripts/start-mcp-server.cjs` -- headless move (D1).
-- [ ] `agentLedgerLifecycle.ts` + `applicationPaths.ts` -- disabled marker (D2).
-- [ ] `mcpLaunchConfig.ts`, `settingsHandlers.ts`, `SettingsService.ts`, `MCPSettingsSection*.tsx`, locales -- snippets.
-- [ ] `tests/unit/mcp/proxy/*.test.ts` -- every matrix row in-process (diff coverage counts in-process runs only), the hostile cases over a fake UDS ledger, and the stderr/stdout guard.
-- [ ] `tests/unit/mcp/proxy/catalogSnapshot.parity.test.ts`, `tests/unit/architecture/mcp-proxy-boundary.test.ts` -- snapshot parity; the proxy import graph reaches no forbidden layer.
-- [ ] `tests/integration/mcp/proxyLedger.e2e.integration.test.ts` -- builds the bundle and spawns it as a child. An MCP client over stdio negotiates `2025-11-25`, and a raw `2026-07-28` `server/discover` exchange runs. Then `tools/list` and a read against the real ledger server + dispatcher on a seeded DB: the answer matches the seed and carries `_meta.via` (closes 72.4 R4). App-down → `LEDGER_NOT_RUNNING`.
-- [ ] `tests/performance/agentDispatch.perf.test.ts` -- the proxy read case.
-- [ ] `deferred-work.md` -- close the 70.2 benchmark and `start-personalflow` entries; update the wiring entries (D5); add the 70.6 tray hand-off (D3).
-- [ ] `_bmad-output/planning-artifacts/epics/epic-70-agents-keep-working.md` (70.5 `start-personalflow` AC → "launches the app", with a pointer to 70.6 and "amended by user decision 2026-11-23") and `program-assistant-front-end.md` readiness note (default configs read-only until Epic 77 unless the explicit headless entry is configured, D1, same note).
+- [x] `src/shared/agentLedger/{proof,wire}.ts` -- extract the pure proof and wire constants; the ledger imports them.
+- [x] `src/mcp/proxy/{descriptorReader,ledgerClient,toolRelay,startPersonalflow,proxyArgs,catalogSnapshot.json,main}.ts` -- the proxy as specified. `main.ts` imports the stdio guard first.
+- [x] `scripts/{generate-mcp-proxy-snapshot.ts,build-mcp-proxy.cjs,check-mcp-proxy-bundle.cjs}`, `package.json` (pinned `@modelcontextprotocol/server@2.4.0`, `build:mcp`, `mcp:snapshot:gen`), `tsconfig.mcp.json` -- snapshot, bundle, bundle check.
+- [x] `src/mcp/headlessServer.ts`, `scripts/start-mcp-server.cjs` -- headless move (D1).
+- [x] `agentLedgerLifecycle.ts` + `applicationPaths.ts` -- disabled marker (D2).
+- [x] `mcpLaunchConfig.ts`, `settingsHandlers.ts`, `SettingsService.ts`, `MCPSettingsSection*.tsx`, locales -- snippets.
+- [x] `tests/unit/mcp/proxy/*.test.ts` -- every matrix row in-process (diff coverage counts in-process runs only), the hostile cases over a fake UDS ledger, and the stderr/stdout guard.
+- [x] `tests/unit/mcp/proxy/catalogSnapshot.parity.test.ts`, `tests/unit/architecture/mcp-proxy-boundary.test.ts` -- snapshot parity; the proxy import graph reaches no forbidden layer.
+- [x] `tests/integration/mcp/proxyLedger.e2e.integration.test.ts` -- builds the bundle and spawns it as a child. An MCP client over stdio negotiates `2025-11-25`, and a raw `2026-07-28` `server/discover` exchange runs. Then `tools/list` and a read against the real ledger server + dispatcher on a seeded DB: the answer matches the seed and carries `_meta.via` (closes 72.4 R4). App-down → `LEDGER_NOT_RUNNING`.
+- [x] `tests/performance/agentDispatch.perf.test.ts` -- the proxy read case.
+- [x] `deferred-work.md` -- close the 70.2 benchmark and `start-personalflow` entries; update the wiring entries (D5); add the 70.6 tray hand-off (D3).
+- [x] `_bmad-output/planning-artifacts/epics/epic-70-agents-keep-working.md` (70.5 `start-personalflow` AC → "launches the app", with a pointer to 70.6 and "amended by user decision 2026-11-23") and `program-assistant-front-end.md` readiness note (default configs read-only until Epic 77 unless the explicit headless entry is configured, D1, same note).
 
 **Acceptance Criteria:**
 
@@ -134,7 +134,54 @@ context:
 ## Implementation Notes
 
 - 2026-11-23, planning: SDK verified from the installed tarball. `@modelcontextprotocol/server` and `core` 2.4.0 are Apache-2.0; the MCP project is moving from MIT, and older contributions stay MIT. A live stdio probe (`serveStdio` + `McpServer`) answered `initialize` `2025-11-25`, plus `server/discover`, `tools/list` and `tools/call` with the `2026-07-28` per-request envelope (`supportedVersions: ["2026-07-28"]`). A tool result's `_meta.via` survived in both eras; under 2026 it is merged with `io.modelcontextprotocol/serverInfo`. The server's `dist` requires `@modelcontextprotocol/core/internal`, which the bundle must inline.
+- 2026-11-23, build (implementation subagent `impl-70-5`):
+  - **Proxy:** `src/mcp/proxy/` uses the 2.4.0 low-level `Server` behind `serveStdio`, with one `LedgerClient` per process.
+  - **Bundle:** `dist-mcp/mcp/server.js` measures 898,223 bytes (one file, CJS, node22).
+  - **Shared code:** proof and wire constants moved to `src/shared/agentLedger/`.
+  - **D2 marker:** written in `agentLedger/disabledMarker.ts` and sequenced in `agentLedgerLifecycle.ts`.
+  - **Snippets:** `getDatabaseInfo` takes an options object, because a fifth positional parameter would break `max-params`.
+  - **Performance harness:** it had been broken since 71.3, 72.4 and 72.5 (the old `createAgentDispatcher` signature). It is rewired like the integration test and gains the proxy read case.
+- 2026-11-23, orchestrator:
+  - **Dependency type:** `@modelcontextprotocol/server` moved to `devDependencies`. esbuild inlines it, so electron-builder need not ship it; the packaging test pins it there.
+  - **Lockfile:** it also gained the `hasInstallScript: true` field that npm writes for the root package's existing install script.
+- 2026-11-23, review pass 1 patches (rows 1-8 of the triage log):
+  - `start-personalflow` returns `MCP_DISABLED` and spawns nothing when access is off.
+  - The descriptor and marker are opened with `O_NONBLOCK` (FIFO case).
+  - The `--flag=value` form is parsed and validated.
+  - A failing `--install-skill` exits 1 with a fixed line.
+  - A timed-out call closes its connection.
+  - Both proxy guards forbid `src/electron/**`, except `ipcSocket/frameReader.ts`.
+  - New tests: the `start:mcp` target, and the marker round trip from writer to reader.
+  - Bundle after the patches: 898,940 bytes.
+- 2026-11-23, final verification:
+  - **Green:** typecheck, lint, check:circular, check:components, check:repo-coverage and check:sprint-status. `build:mcp` passes its bundle check. `tests/unit/{mcp,electron,architecture}` pass (183 files, 2427 tests). `npm run test:integration` passes (155 files, 2261 passed, 18 skipped). The renderer settings tests pass (44), and `validate:i18n` passes. The proxy benchmark (`PF_AGENT_DISPATCH_PERF=1`) passes 5 of 5.
+  - **Pre-existing, order-dependent failure:** `tests/unit/services/SettingsService.getDatabaseInfo.test.ts` fails when it runs in one vitest invocation with `tests/unit/handlers/settingsHandlers.database.test.ts`. The same pair fails the same way at the baseline `1f0d5b191`: 2 of its 3 then-existing cases, checked in a throwaway worktree. It passes alone (4 of 4). This change did not cause it.
 
 ## Spec Change Log
 
 ## Review Triage Log
+
+Pass 1 (2026-11-23): Blind Hunter (BH), Edge Case Hunter (EC), Verification Gap (VG). Duplicate findings are merged by root cause.
+
+| #   | Finding                                                                                                                | Verdict     | Evidence                                                                                                                                                                                            | Route          |
+| --- | ---------------------------------------------------------------------------------------------------------------------- | ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------- |
+| 1   | `start-personalflow` spawns a second instance and says "starting" while the app runs with access off (EC, BH, VG)      | medium      | `startPersonalflow` decides only on `isRunning()`, which is false with no ledger bound. The frozen matrix row "Access off → `MCP_DISABLED`, no spawn" forbids it                                    | patch          |
+| 2   | A timed-out call leaves the session open, so a stuck handler times out every later call with no reconnect (BH)         | medium      | `LedgerSession.request` drops only the pending id; the ledger serves one frame at a time (`ledgerConnection` queue)                                                                                 | patch          |
+| 3   | `--host=cursor` (equals form) is ignored and runs as `legacy-unnamed` (EC)                                             | medium      | `flagValue` matches the bare flag only; this breaks "never mapped to `legacy-unnamed`" and could reach the enabled legacy grant                                                                     | patch          |
+| 4   | A FIFO at the descriptor or marker path blocks the synchronous `open` and freezes the proxy (EC, BH)                   | low         | `openSync(O_RDONLY\|O_NOFOLLOW)` blocks on a FIFO before `isFile()`. The spec treats the descriptor as untrusted; adding `O_NONBLOCK` is a one-flag fix                                             | patch          |
+| 5   | A failing `--install-skill` throws an uncaught exception with a stack trace (EC, BH)                                   | low         | `runProxy` calls `runSkillCommand` without a catch. The fix is a direct wrap                                                                                                                        | patch          |
+| 6   | The proxy imports `src/electron/main/ipcSocket/frameReader`, and neither boundary guard forbids `src/electron/**` (BH) | low         | A future value import added to `frameReader` (logger, settings) would enter the bundle unflagged until the `electron` package itself appears                                                        | patch          |
+| 7   | Nothing tests that `start:mcp` spawns the headless entry (VG)                                                          | medium      | `grep start-mcp-server tests` is empty. D1's explicit headless path could silently become the proxy                                                                                                 | patch          |
+| 8   | Nothing ties the marker the app writes to the marker the proxy reads (VG, BH)                                          | medium      | Each side has its own tests, linked only by a constant and a hard-coded path. The e2e has no access-off case                                                                                        | patch          |
+| 9   | `notify disabled` keeps `MCP_DISABLED` after the app quits (EC, BH)                                                    | low         | Real, but D2 (frozen) says the flag holds "until a later reconnect succeeds". The proxy still refuses either way; the fix edits the approved spec                                                   | reject         |
+| 10  | `notify revoked` / `shutdown` are ignored by the proxy (EC)                                                            | false       | On revoke the ledger answers the next call `CONSENT_REVOKED` (`ledgerConnection`); on shutdown `closeAll` closes the socket and the session closes                                                  | reject         |
+| 11  | A JSON-RPC error on `call` reads as `LEDGER_NOT_RUNNING` (EC, BH)                                                      | low         | The ledger sends `INTERNAL_ERROR` only as a last resort, because the dispatcher catches its own throws (70.2). No code in the closed typed set fits. Rare, and the fix needs a new mapping decision | reject         |
+| 12  | A concurrent call shares the first caller's open deadline (EC)                                                         | low         | Concurrent calls start within milliseconds of each other; the difference is negligible                                                                                                              | reject         |
+| 13  | `connected()` ignores a socket `error` with no `close` (EC)                                                            | false       | A Node `net.Socket` always emits `close` after `error`                                                                                                                                              | reject         |
+| 14  | The marker is removed before the bind, so a failed bind reads as `LEDGER_NOT_RUNNING` (EC)                             | false       | With access on and no listener, "not running" is the true state; D2 never covers a failed bind                                                                                                      | reject         |
+| 15  | On Windows the snippets cannot connect, and the shell quoting is POSIX (EC, BH)                                        | low         | The cause is the pre-existing 70.1 Windows half, so the fix belongs there                                                                                                                           | defer (DW-316) |
+| 16  | The marker's temp file reuses the `.descriptor-` prefix (EC)                                                           | low         | Cosmetic; nothing cleans temp files by prefix                                                                                                                                                       | reject         |
+| 17  | The D1 read-only regression has no in-app notice (BH)                                                                  | low         | It was a user decision, and the user was told. The PR body states it; Cut 1 releases as a whole, so no release ships between 70.5 and Epic 77                                                       | reject         |
+| 18  | AppImage `process.execPath` is transient (BH)                                                                          | maybe-false | Pre-existing since #737; settled by packaging an AppImage                                                                                                                                           | defer (DW-317) |
+| 19  | The `TIMEOUT` message hardcodes "30 seconds" (BH)                                                                      | low         | It matches the production constant; only tests shorten the timeout                                                                                                                                  | reject         |
+| 20  | The panel still shows "Database location", and the renderer fallback builds its own command (BH)                       | low         | Both pre-existing; this diff only updates the fallback's arguments                                                                                                                                  | reject         |

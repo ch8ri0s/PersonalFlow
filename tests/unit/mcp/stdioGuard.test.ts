@@ -79,18 +79,19 @@ describe('installStdioGuard', () => {
   });
 });
 
-describe('server entry point', () => {
+describe.each([
+  ['headless server entry', 'src/mcp/headlessServer.ts', 3],
+  // Story 70.5: the proxy bundle that hosts spawn as dist-mcp/mcp/server.js.
+  ['proxy entry', 'src/mcp/proxy/main.ts', 1],
+])('%s', (_label, file, minImports) => {
   it('imports the stdio guard before any other module', () => {
     // Load-bearing ordering: imports are evaluated in source order, so the
     // guard only beats `natural`'s import-time dotenv call if it comes first.
     // An import sorter or a careless edit would silently reopen the bug.
-    const source: string = readFileSync(
-      join(REPO_ROOT, 'src/mcp/server.ts'),
-      'utf8'
-    );
+    const source: string = readFileSync(join(REPO_ROOT, file), 'utf8');
     const imports = [...source.matchAll(/^import .*$/gm)].map((m) => m[0]);
 
-    expect(imports.length).toBeGreaterThan(3);
+    expect(imports.length).toBeGreaterThan(minImports);
     expect(imports[0]).toContain('stdioGuard.install');
   });
 });

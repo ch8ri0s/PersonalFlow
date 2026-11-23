@@ -11,6 +11,7 @@ import { useConsentGatedConnect } from '../../hooks/privacy/useConsentGatedConne
 import { pollOAuthStatus } from './gmailOAuthPolling';
 import { subscribeToGmailOAuthFailure } from '../../hooks/app/gmailOAuthCompletionStore';
 import { consentRefusalMessage } from '../../utils/consentRefusalMessage';
+import { GMAIL_OAUTH_TIMEOUT_CODE } from '../../../../shared/ipcChannelAllowlist';
 import {
   GmailOnboardingErrorPanel,
   GmailOnboardingSummaryPanel,
@@ -33,6 +34,20 @@ interface LatestProgressState {
   errorMessage?: string;
   /** DW-202: consent refusal code when consent stopped the scan. */
   errorCode?: string;
+}
+
+/**
+ * Translated copy for a failed loopback attempt (`failure.error` is
+ * main-process English). DW-311 — a timed-out sign-in gets its own copy.
+ */
+function gmailFailureMessage(
+  code: string | undefined,
+  t: (key: string) => string
+): string {
+  if (code === GMAIL_OAUTH_TIMEOUT_CODE) {
+    return t('companies.gmailSignInTimedOut');
+  }
+  return consentRefusalMessage(code, t) ?? t('onboarding.gmail.error.message');
 }
 
 /**
@@ -109,10 +124,7 @@ export const GmailOnboarding: React.FC = () => {
         }
         // `failure.error` is main-process English: show translated copy only.
         if (mountedRef.current) {
-          setError(
-            consentRefusalMessage(failure.code, t) ??
-              t('onboarding.gmail.error.message')
-          );
+          setError(gmailFailureMessage(failure.code, t));
         }
       }),
     [t]

@@ -178,7 +178,7 @@ describe('AppleContactsSyncPanel', () => {
       await waitFor(() => {
         expect(
           screen.getByText(
-            'Access stopped because consent was withdrawn. Restore consent to resume sync.'
+            'Access is stopped because consent for this integration is not active.'
           )
         ).toBeTruthy();
       });

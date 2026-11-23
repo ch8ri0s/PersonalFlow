@@ -10,6 +10,10 @@
  * Payloads are main-side snake_case and keyed by the attempt's `oauth_state`.
  */
 import { logger } from '../../../../utils/logger.js';
+import {
+  GMAIL_OAUTH_REPLACED_CODE,
+  GMAIL_OAUTH_REPLACED_ERROR,
+} from '../../../../shared/ipcChannelAllowlist';
 
 /** A loopback attempt exchanged its code and the Integration is `connected`. */
 export interface GmailOAuthCompletion {
@@ -25,7 +29,8 @@ export interface GmailOAuthFailure {
   error: string;
   /**
    * Machine code when the failure has one (e.g. `CONSENT_REQUIRED`, or
-   * `GMAIL_OAUTH_TIMEOUT` when no callback ever arrived).
+   * `GMAIL_OAUTH_TIMEOUT` when no callback ever arrived, `GMAIL_OAUTH_REPLACED`
+   * when a newer Connect replaced the attempt).
    */
   code?: string;
 }
@@ -74,5 +79,19 @@ export class GmailOAuthEvents {
 
   emitFailed(data: GmailOAuthFailure): void {
     notifyAll(this.failedListeners, data, 'onOAuthFailed');
+  }
+
+  /**
+   * DW-310 — a newer Connect replaced the attempt `oauth_state`: end it
+   * quietly with {@link GMAIL_OAUTH_REPLACED_CODE} so the renderer drops its
+   * pending-consent marker instead of waiting forever.
+   */
+  emitReplaced(integration_id: string, oauth_state: string): void {
+    this.emitFailed({
+      integration_id,
+      oauth_state,
+      error: GMAIL_OAUTH_REPLACED_ERROR,
+      code: GMAIL_OAUTH_REPLACED_CODE,
+    });
   }
 }

@@ -1095,6 +1095,7 @@
       },
       "consentBlockedLabel": "Bloqué par le consentement",
       "consentRequiredMessage": "L'accès s'est arrêté car le consentement a été retiré. Rétablissez le consentement pour reprendre la synchronisation.",
+      "consentInactiveMessage": "L'accès est arrêté car le consentement pour cette intégration n'est pas actif.",
       "consentUnavailableMessage": "L'accès est suspendu car le consentement pour cette intégration n'a pas pu être lu. Utilisez Gérer le consentement pour l'autoriser ou le révoquer.",
       "consentNotGrantedMessage": "Le consentement pour cette intégration n'a pas encore été donné. Utilisez Gérer le consentement pour l'autoriser.",
       "manageConsent": "Gérer le consentement",

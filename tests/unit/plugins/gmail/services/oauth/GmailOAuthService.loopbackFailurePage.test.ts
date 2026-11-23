@@ -26,6 +26,8 @@ import {
 import { withGoogleClientIdEnv } from '../../../../../helpers/withGoogleClientIdEnv';
 import { LOOPBACK_SERVER_TIMEOUT_MS } from '../../../../../../src/shared/oauthLoopback';
 import {
+  GMAIL_OAUTH_REPLACED_CODE,
+  GMAIL_OAUTH_REPLACED_ERROR,
   GMAIL_OAUTH_TIMEOUT_CODE,
   GMAIL_OAUTH_TIMEOUT_ERROR,
 } from '../../../../../../src/shared/ipcChannelAllowlist';
@@ -441,15 +443,24 @@ describe('Gmail loopback OAuth — page served to the browser (DW-201)', () => {
       await vi.advanceTimersByTimeAsync(LOOPBACK_SERVER_TIMEOUT_MS / 2);
       const second = await startAttempt(h);
 
-      // The first attempt's mark passes: nothing fires.
+      // DW-310 — the replaced attempt ends quietly, once, with its own code.
+      expect(h.failed).toHaveBeenCalledTimes(1);
+      expect(h.failed).toHaveBeenCalledWith({
+        integration_id: h.entity.id,
+        oauth_state: first.state,
+        error: GMAIL_OAUTH_REPLACED_ERROR,
+        code: GMAIL_OAUTH_REPLACED_CODE,
+      });
+
+      // The first attempt's mark passes: no timeout fires for it.
       await vi.advanceTimersByTimeAsync(LOOPBACK_SERVER_TIMEOUT_MS / 2);
-      expect(h.failed).not.toHaveBeenCalled();
+      expect(h.failed).toHaveBeenCalledTimes(1);
       expect(h.settings.has(`oauth_state_${first.state}`)).toBe(false);
       expect(h.entity.properties.status).toBe('pending');
 
       await vi.advanceTimersByTimeAsync(LOOPBACK_SERVER_TIMEOUT_MS / 2);
-      await vi.waitFor(() => expect(h.failed).toHaveBeenCalledTimes(1));
-      expect(h.failed).toHaveBeenCalledWith(
+      await vi.waitFor(() => expect(h.failed).toHaveBeenCalledTimes(2));
+      expect(h.failed).toHaveBeenLastCalledWith(
         expect.objectContaining({
           oauth_state: second.state,
           code: GMAIL_OAUTH_TIMEOUT_CODE,

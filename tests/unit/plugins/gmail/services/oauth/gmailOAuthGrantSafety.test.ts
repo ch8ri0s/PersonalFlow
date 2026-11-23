@@ -96,7 +96,10 @@ describe('gmailOAuthGrantSafety', () => {
       const safety = buildSafety({
         cancelledIntegrations: new Set(['int-1']),
       });
-      await replaceLiveAttempt(safety, 'int-1', 'state-2');
+      // DW-310 — the dropped state is returned so the caller can report it.
+      await expect(
+        replaceLiveAttempt(safety, 'int-1', 'state-2')
+      ).resolves.toBe('state-1');
       expect(safety.liveStateByIntegration.get('int-1')).toBe('state-2');
       expect(safety.cancelledIntegrations.has('int-1')).toBe(false);
       expect(safety.unregisterCallback).toHaveBeenCalledWith('state-1');
@@ -116,10 +119,20 @@ describe('gmailOAuthGrantSafety', () => {
 
     it('drops nothing when there was no earlier attempt', async () => {
       const safety = buildSafety({ liveStateByIntegration: new Map() });
-      await replaceLiveAttempt(safety, 'int-1', 'state-2');
+      await expect(
+        replaceLiveAttempt(safety, 'int-1', 'state-2')
+      ).resolves.toBe(null);
       expect(safety.liveStateByIntegration.get('int-1')).toBe('state-2');
       expect(safety.unregisterCallback).not.toHaveBeenCalled();
       expect(safety.oauthStateStore.delete).not.toHaveBeenCalled();
+    });
+
+    it('returns null when the same state is set again', async () => {
+      const safety = buildSafety();
+      await expect(
+        replaceLiveAttempt(safety, 'int-1', 'state-1')
+      ).resolves.toBe(null);
+      expect(safety.unregisterCallback).not.toHaveBeenCalled();
     });
 
     it('logs, never throws, when the replaced state record cannot be deleted', async () => {
@@ -129,7 +142,7 @@ describe('gmailOAuthGrantSafety', () => {
       );
       await expect(
         replaceLiveAttempt(safety, 'int-1', 'state-2')
-      ).resolves.toBeUndefined();
+      ).resolves.toBe('state-1');
       expect(logger.warn).toHaveBeenCalledWith(
         'Failed to drop replaced Gmail OAuth state',
         { error: 'settings gone' }

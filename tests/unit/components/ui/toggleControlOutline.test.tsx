@@ -3,7 +3,7 @@
  */
 import React from 'react';
 import { describe, it, expect } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen } from '../../../../src/utils/test-utils';
 import '@testing-library/jest-dom';
 import { Checkbox } from '../../../../src/renderer/src/ui/shadcn/checkbox';
 import {

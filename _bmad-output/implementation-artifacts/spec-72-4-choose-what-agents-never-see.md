@@ -212,7 +212,7 @@ Field redaction lives only in that filter. Once it ships, the 69.9 consent dialo
 
 ## Implementation Notes
 
-- 2026-11-23, build (base `dc26f04d2`):
+- 2026-11-23, build (base `c7840d58e`):
   - **Vocabulary.** `REDACTION_FIELDS`, `RedactionField`, `isRedactionField` and `parseRedactionSettings` in `agentHostGrant.ts`; `DEFAULT_REDACTED_FIELDS` is now typed `RedactionField[]`. `parseRedactionSettings` accepts the decoded array or its JSON text and the 0/1 integer or a boolean.
   - **Storage.** `AgentHostGrantRow.redacted_fields` / `summaries_only` are `| null` when malformed (a well-formed array with an unknown kind is kept as is; `parseRedactionSettings` judges kinds). `upsert` takes the new non-null `AgentHostGrantWrite`. `updateGrant` rewrites a malformed column it leaves alone as its strict resolution (defaults / ON), so the effective settings never widen; `toView` shows the resolution.
   - **Filter.** `src/mcp/catalog/responseFilter/`: `shapes.ts` (the declaration vocabulary and the entity-record allowlist), `toolProjections.ts`, `redaction.ts`, `summaries.ts`, `provenance.ts`, `envelope.ts`, `settings.ts` (the logging resolver), `applyResponseFilter.ts`. The payload's own key order is kept. An unknown tool, a non-JSON or non-object payload, or any throw returns the generic failure plus the marker.
@@ -222,6 +222,9 @@ Field redaction lives only in that filter. Once it ships, the 69.9 consent dialo
   - **Renderer.** The consent dialog lists what an assistant reads and, under `agent-access-consent-never`, one line per default kind; `receivesEmail` / `receivesNoteTitles` are removed (en, fr). The demystifier sample is the filter's real output under the defaults; the drift test runs `applyResponseFilter` over `mapEntityToContact`.
   - **Tests updated deliberately.** Result-equality assertions gained the marker (dispatcher, scope, tool tests); the shared tool-test `allow_gate` admits with an open grant (nothing redacted, Summaries Only off) so handler tests keep pinning full payloads; integration tests that pin full payloads seed the legacy grant with `redacted_fields: []` through the audited writer; the single-writer test names `hostGrantSnapshots.ts` as the ledger reader.
   - **Epic AC (D7)** was already amended in `efbf59a91`. `deferred-work.md` (R1 entry, DW-288 close) is left to the orchestrator.
+
+- 2026-11-23, review pass 1 patches (see Review Triage Log): email-shaped values in name-bearing keys (`personName` flag) become null under `email` redaction; redacted-kind keys are denied at any depth; headless `gated()` catches throws (generic failure plus marker) and marks SDK-produced results; the repository returns `{ malformed: <raw> }` for a malformed redaction column, so the resolver logs once per host, column and raw value (supersedes the `null` note above); `updateGrant` audits `repaired` columns; both grant schemas refuse duplicate kinds; get-contact inline contacts carry `type`, link-contacts endpoints default to Contact. Orchestrator: DW-288 closed, DW-313 (R1) and DW-314 written; `origin/dev` merged (2167e46dc).
+- Pre-existing, not caused here: `src/renderer/src/pages/__tests__/Companies.test.tsx` (4 page-view tests) fails on this branch; `Companies.tsx` has no `analytics:page` call and no file it imports is touched by this change.
 
 ## Spec Change Log
 

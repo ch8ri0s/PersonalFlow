@@ -6,15 +6,24 @@
  * by code point after one shared pre-pass; every regex is a character
  * class tested once per code point or applied as a single global replace.
  *
- * Pre-pass ({@link normalizeForDetection}): NFKC, then delete format and
- * default-ignorable characters (`\p{Cf}`, U+034F, variation selectors),
- * then map the dot-like full stops (U+3002, U+FF61, U+FF0E) to `.`.
+ * Pre-pass ({@link normalizeForDetection}): NFKC, then delete every
+ * default-ignorable code point, format character and combining mark, then
+ * map the dot-like full stops (U+3002, U+FF61, U+FF0E) to `.`.
+ *
+ * Scope: contact details a person wrote into free text by accident or
+ * habit. Deliberate obfuscation of a value in the user's own data is out of
+ * scope (whoever obfuscates it already knows it) and is a documented
+ * residual (spec R5), not something to keep patching here.
  */
 
-/** Format / default-ignorable characters removed before detection. */
-const IGNORABLE = /[\p{Cf}͏︀-️\u{E0100}-\u{E01EF}]/gu;
+/**
+ * Removed before detection: default-ignorable code points (format
+ * characters, variation selectors, fillers such as U+3164) and combining
+ * marks, so none of them ends a run or counts toward the separator cap.
+ */
+const IGNORABLE = /[\p{Default_Ignorable_Code_Point}\p{Cf}\p{M}]/gu;
 /** Full stops that read as a domain dot. */
-const DOT_LIKE = /[。｡．]/g;
+const DOT_LIKE = /[\u3002\uFF61\uFF0E]/g;
 const LETTER = /^\p{L}$/u;
 const DIGIT = /^\p{Nd}$/u;
 const SPACE = /^\s$/u;
@@ -67,17 +76,20 @@ function isLoneDate(run: string): boolean {
   return lengths === '4-2-2' || lengths === '2-2-4';
 }
 
-/** Exactly one time of an ISO timestamp: `09:30`, `09:30:00`, `09:30:00.000`. */
+/**
+ * Exactly one time of an ISO timestamp: `09:30`, `09:30:00`, `09:30:00.000`
+ * (HH < 24, MM < 60, SS < 60, at most 3 fraction digits).
+ */
 function isLoneTime(run: string): boolean {
   const [clock, fraction, ...rest] = run.split('.');
   if (rest.length > 0) return false;
-  if (fraction !== undefined && !/^[0-9]{1,9}$/.test(fraction)) return false;
+  if (fraction !== undefined && !/^[0-9]{1,3}$/.test(fraction)) return false;
   const parts = clock.split(':');
-  return (
-    (parts.length === 2 || parts.length === 3) &&
-    parts.every((part) => /^[0-9]{2}$/.test(part)) &&
-    (fraction === undefined || parts.length === 3)
-  );
+  if (parts.length !== 2 && parts.length !== 3) return false;
+  if (fraction !== undefined && parts.length !== 3) return false;
+  if (!parts.every((part) => /^[0-9]{2}$/.test(part))) return false;
+  const [hours, ...rest60] = parts.map(Number);
+  return hours < 24 && rest60.every((value) => value < 60);
 }
 
 /** One scanned digit run: its text (first to last digit) and digit count. */

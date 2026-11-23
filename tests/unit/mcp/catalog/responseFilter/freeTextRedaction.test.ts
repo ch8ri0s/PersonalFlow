@@ -303,6 +303,11 @@ describe('containsPhoneNumber', () => {
     ],
     ['a date-shaped run after +', '+2026.11.23'],
     ['a date followed by more digits', '2026-11-23 0791234'],
+    ['a Hangul filler inside the number', '0791\u3164234567'],
+    ['a Mongolian variation selector inside the number', '0791\u180b234567'],
+    ['combining marks inside the number', '079\u0301 123\u0301 45 67'],
+    ['a clock with a phone-sized fraction', '09:30:00.791234567'],
+    ['an impossible clock', '79:12:34.567'],
   ])('fails closed on %s (security review, round 3)', (_label, text) => {
     expect(containsPhoneNumber(`note ${text} end`)).toBe(true);
   });

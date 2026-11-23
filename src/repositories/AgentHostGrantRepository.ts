@@ -2,6 +2,8 @@
 import type { IDatabaseAccess } from '../types/IDatabaseAccess';
 import type {
   AgentHostGrantRow,
+  AgentHostGrantWrite,
+  MalformedGrantValue,
   NewAgentHostGrant,
 } from './AgentHostGrantRepository.types';
 
@@ -10,8 +12,8 @@ interface AgentHostGrantDbRow {
   display_name: string | null;
   tool_modes: string;
   merge_mode: string;
-  redacted_fields: string;
-  summaries_only: number;
+  redacted_fields: unknown;
+  summaries_only: unknown;
   created_at: string;
   updated_at: string;
 }
@@ -44,20 +46,35 @@ function decodeToolModes(raw: string, hostId: string): Record<string, string> {
   return parsed as Record<string, string>;
 }
 
-function decodeRedactedFields(raw: string, hostId: string): string[] {
-  const parsed = parseJson(raw, 'redacted_fields', hostId);
-  if (
-    !Array.isArray(parsed) ||
-    !parsed.every((field) => typeof field === 'string')
-  ) {
-    throw new Error(
-      `agent_host_grants.redacted_fields for ${hostId} is not a string array`
-    );
+/**
+ * Story 72.4 (D7): lenient. A value that is not JSON or not a string array
+ * comes back as `{ malformed: <raw> }` (the response filter resolves it to
+ * the default kinds and logs it once per raw value); it never makes the read
+ * throw. Kinds are judged by `parseRedactionSettings`, not here.
+ */
+function decodeRedactedFields(raw: unknown): string[] | MalformedGrantValue {
+  if (typeof raw !== 'string') return { malformed: raw };
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    return Array.isArray(parsed) &&
+      parsed.every((field) => typeof field === 'string')
+      ? (parsed as string[])
+      : { malformed: raw };
+  } catch {
+    return { malformed: raw };
   }
-  return parsed as string[];
 }
 
-/** Decode one stored row. A corrupt column throws: the gate fails closed. */
+/** Story 72.4 (D7): lenient. Anything but 0/1 is `{ malformed: <raw> }` (filter: ON). */
+function decodeSummariesOnly(raw: unknown): boolean | MalformedGrantValue {
+  if (raw === 0 || raw === 1) return raw === 1;
+  return { malformed: raw };
+}
+
+/**
+ * Decode one stored row. A corrupt `tool_modes` or `merge_mode` throws (the
+ * gate fails closed); the two redaction columns decode leniently (72.4).
+ */
 function toRow(row: AgentHostGrantDbRow): AgentHostGrantRow {
   if (row.merge_mode !== 'off' && row.merge_mode !== 'propose') {
     throw new Error(
@@ -69,8 +86,8 @@ function toRow(row: AgentHostGrantDbRow): AgentHostGrantRow {
     display_name: row.display_name,
     tool_modes: decodeToolModes(row.tool_modes, row.host_id),
     merge_mode: row.merge_mode,
-    redacted_fields: decodeRedactedFields(row.redacted_fields, row.host_id),
-    summaries_only: row.summaries_only === 1,
+    redacted_fields: decodeRedactedFields(row.redacted_fields),
+    summaries_only: decodeSummariesOnly(row.summaries_only),
     created_at: row.created_at,
     updated_at: row.updated_at,
   };
@@ -91,7 +108,7 @@ function toRow(row: AgentHostGrantDbRow): AgentHostGrantRow {
 export class AgentHostGrantRepository {
   constructor(private readonly db: IDatabaseAccess) {}
 
-  /** The row for `hostId`, or null. Throws when a stored column is corrupt. */
+  /** The row for `hostId`, or null. Throws when a gate column is corrupt. */
   get(hostId: string): AgentHostGrantRow | null {
     const rows = this.db
       .prepare(`SELECT ${COLUMNS} FROM agent_host_grants WHERE host_id = ?`)
@@ -135,7 +152,7 @@ export class AgentHostGrantRepository {
    * Write `row` whole: insert it, or replace every configurable column of the
    * existing row (keeping its `created_at`).
    */
-  upsert(row: AgentHostGrantRow): void {
+  upsert(row: AgentHostGrantWrite): void {
     this.db
       .prepare(
         `INSERT INTO agent_host_grants (${COLUMNS})

@@ -17,7 +17,10 @@ const normalizeEntityTags = vi.hoisted(() =>
   })
 );
 
-import { catalogRegistrar } from '../mcpToolTestHelpers';
+import {
+  allow_gate as openGate,
+  catalogRegistrar,
+} from '../mcpToolTestHelpers';
 import type {
   ServiceContainer,
   ToolGate,
@@ -26,9 +29,8 @@ import type {
 /** Registers this one tool through the real catalog path (Story 69.3). */
 const registerUpdateContact = catalogRegistrar('update-contact');
 
-const allow_gate: ToolGate = {
-  check: async () => null,
-};
+/** Story 72.4: the shared open gate (nothing redacted, Summaries Only off). */
+const allow_gate: ToolGate = openGate;
 
 describe('update-contact tool', () => {
   let mock_server: any;
@@ -56,7 +58,10 @@ describe('update-contact tool', () => {
           .mockResolvedValue({ success: true, data: [] }),
       } as any,
       relationshipService: {
-        queryRelations: vi.fn().mockResolvedValue({ success: true, data: [] }),
+        // Story 72.5: existing methods are read through the scoped relations.
+        getEntityRelations: vi
+          .fn()
+          .mockResolvedValue({ success: true, data: [] }),
       } as any,
       contactWorkflowService: {
         updateContact: vi.fn(),
@@ -118,13 +123,48 @@ describe('update-contact tool', () => {
     });
   });
 
+  it('echoes no company key when the scoped re-read finds nothing (D2/D8)', async () => {
+    (
+      mock_services.contactWorkflowService as any
+    ).updateContact.mockResolvedValue({
+      success: true,
+      data: {
+        contact: {
+          id: 'c-1',
+          properties: {
+            first_name: 'Vera',
+            job_title: 'CTO',
+            company: 'Acme',
+            company_name: 'Acme',
+            company_id: 'co-acme',
+            headline: 'CTO at Acme',
+            company_logo_url: 'https://cdn.test/acme-logo.png',
+          },
+        },
+      },
+    });
+
+    const result = await tool_handler({ id: 'c-1', job_title: 'CTO' });
+
+    expect(result).not.toHaveProperty('isError');
+    const text = result.content[0].text as string;
+    expect(JSON.parse(text).contact.company).toBeNull();
+    expect(text.toLowerCase()).not.toContain('acme');
+  });
+
   it('replaces emails via add/remove on has_email relations', async () => {
-    (mock_services.relationshipService as any).queryRelations.mockResolvedValue(
-      {
-        success: true,
-        data: [{ to_entity_id: 'email-old' }],
-      }
-    );
+    (
+      mock_services.relationshipService as any
+    ).getEntityRelations.mockResolvedValue({
+      success: true,
+      data: [
+        {
+          relation_type: 'has_email',
+          from_entity_id: 'c-1',
+          to_entity_id: 'email-old',
+        },
+      ],
+    });
     (mock_services.entityService as any).getEntitiesByIds.mockResolvedValue({
       success: true,
       data: [{ id: 'email-old', properties: { address: 'old@acme.com' } }],
@@ -153,15 +193,23 @@ describe('update-contact tool', () => {
   });
 
   it('keeps a normalized email match and does not promote a new secondary email', async () => {
-    (mock_services.relationshipService as any).queryRelations.mockResolvedValue(
-      {
-        success: true,
-        data: [
-          { to_entity_id: 'email-primary' },
-          { to_entity_id: 'email-stale' },
-        ],
-      }
-    );
+    (
+      mock_services.relationshipService as any
+    ).getEntityRelations.mockResolvedValue({
+      success: true,
+      data: [
+        {
+          relation_type: 'has_email',
+          from_entity_id: 'c-1',
+          to_entity_id: 'email-primary',
+        },
+        {
+          relation_type: 'has_email',
+          from_entity_id: 'c-1',
+          to_entity_id: 'email-stale',
+        },
+      ],
+    });
     (mock_services.entityService as any).getEntitiesByIds.mockResolvedValue({
       success: true,
       data: [
@@ -201,12 +249,18 @@ describe('update-contact tool', () => {
   });
 
   it('replaces phones via add/remove on has_phone relations', async () => {
-    (mock_services.relationshipService as any).queryRelations.mockResolvedValue(
-      {
-        success: true,
-        data: [{ to_entity_id: 'phone-old' }],
-      }
-    );
+    (
+      mock_services.relationshipService as any
+    ).getEntityRelations.mockResolvedValue({
+      success: true,
+      data: [
+        {
+          relation_type: 'has_phone',
+          from_entity_id: 'c-1',
+          to_entity_id: 'phone-old',
+        },
+      ],
+    });
     (mock_services.entityService as any).getEntitiesByIds.mockResolvedValue({
       success: true,
       data: [{ id: 'phone-old', properties: { number: '+1111' } }],

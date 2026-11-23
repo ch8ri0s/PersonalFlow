@@ -4,6 +4,10 @@
 import { DatabaseService as DatabaseServiceBase } from '../../BaseService';
 import type { DatabaseService, ServiceResult } from '../../../types/services';
 import type { Entity } from '../../../types/kg';
+import {
+  agentScopedEntitySql,
+  type AgentReadScope,
+} from '../../../types/kg/agentReadScope';
 import type {
   DuplicateScanOptions,
   DuplicateScanResult,
@@ -102,7 +106,8 @@ export class DuplicateScanService extends DatabaseServiceBase {
    * Run full scan for duplicate detection across all contacts
    */
   async runFullScan(
-    options: DuplicateScanOptions = {}
+    options: DuplicateScanOptions = {},
+    agent_scope?: AgentReadScope
   ): Promise<ServiceResult<DuplicateScanResult>> {
     // Story 5.14: post-onboarding deep-scan prelude. Awaits Gmail full-scan
     // completion before falling through to the existing dedup pipeline so
@@ -132,7 +137,7 @@ export class DuplicateScanService extends DatabaseServiceBase {
           persist = true,
         } = options;
 
-        const contacts = await this.getAllContacts(entity_types);
+        const contacts = await this.getAllContacts(entity_types, agent_scope);
         const blocks = this.createBlocks(contacts);
         const suggestions = await this.processBlocks(
           blocks,
@@ -289,7 +294,10 @@ export class DuplicateScanService extends DatabaseServiceBase {
   /**
    * Get all contacts from database
    */
-  private async getAllContacts(entityTypes: string[]): Promise<Entity[]> {
+  private async getAllContacts(
+    entityTypes: string[],
+    agent_scope?: AgentReadScope
+  ): Promise<Entity[]> {
     const validTypes = ['Contact', 'Company'];
     const sanitizedTypes = entityTypes.filter((t) => validTypes.includes(t));
 
@@ -300,7 +308,15 @@ export class DuplicateScanService extends DatabaseServiceBase {
     }
 
     const placeholders = sanitizedTypes.map(() => '?').join(',');
-    const query = `
+    // Story 72.5: an agent scan never reads an out-of-scope candidate.
+    const query = agent_scope
+      ? `
+      SELECT e.* FROM entities e
+      WHERE e.type IN (${placeholders})
+        AND ${agentScopedEntitySql('e')}
+      ORDER BY e.id
+    `
+      : `
       SELECT * FROM entities
       WHERE type IN (${placeholders})
         AND is_current = 1

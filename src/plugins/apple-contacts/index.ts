@@ -438,6 +438,25 @@ export class AppleContactsPlugin implements Plugin {
   }
 
   /**
+   * DW-282: the engine resolver creates Contacts outside the contact facade
+   * (first/last name only, emails/phones in the source records), so they got
+   * no usable blocking keys and no duplicate check. After a consented run has
+   * written their source records, hand the ids it created to the host's
+   * review-only duplicate check. No port wired → no-op (ids are dropped, as
+   * before). Not awaited: a first run can create thousands of contacts, and
+   * the check must not hold the single-flight engine pass. The port never
+   * throws.
+   */
+  private checkCreatedContactsForDuplicates(
+    ctx: PluginContext,
+    composition: AppleSyncEngineComposition
+  ): void {
+    const createdIds = composition.drainCreatedEntityIds();
+    if (createdIds.length === 0 || !ctx.contactDedup) return;
+    void ctx.contactDedup.checkNewContacts(createdIds);
+  }
+
+  /**
    * One engine sync pass, wrapped by {@link AppleSyncRunner} for single-flight
    * coordination. Broadcasts `kg:change` when the pass applied changes OR
    * auto-resolved a conflict (the engine writes contacts through
@@ -530,6 +549,7 @@ export class AppleContactsPlugin implements Plugin {
         settingsService: ctx.settingsService,
         appleSyncService: this._appleSyncService!,
       });
+      this.checkCreatedContactsForDuplicates(ctx, composition);
       return {
         success: true,
         data: { total: summary.applied + summary.conflicts },

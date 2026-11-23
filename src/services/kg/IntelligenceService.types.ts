@@ -172,6 +172,12 @@ export interface GapAnalysisOptions {
    * `disposition`. Without it, hidden gaps are left out.
    */
   include_dismissed?: boolean;
+  /**
+   * Story 72.5 (D2 / D7 / D8): property keys the gap rules must not read —
+   * an agent call passes the company-bearing keys of a contact whose company
+   * is hidden, so the gap it gets never reveals that company text exists.
+   */
+  ignore_property_keys?: readonly string[];
 }
 
 /** One gap type's graph-wide count (Story 49.2). */

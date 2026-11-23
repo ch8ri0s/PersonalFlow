@@ -13,7 +13,6 @@ import { TableCard } from '../../components/organisms/TableCard';
 import { LoadingSpinner } from '../../components/LoadingSpinner';
 import { ErrorMessage } from '../../components/ErrorMessage';
 import { CompanyFilterDropdown } from '../../components/CompanyFilterDropdown';
-import { SearchEmptyState } from '../../components/contacts';
 import { ContactActions } from './ContactActions';
 import { ContactModals } from './ContactModals';
 import {
@@ -89,13 +88,18 @@ export const ContactsPage: React.FC = () => {
     showExportDialog,
     setShowExportDialog,
     handleCreateFromSearch,
-    // Text search (used by Command Palette and empty state)
+    // Text search, driven by the table's search box (`onSearchTermChange`)
     searchQuery,
-    searchResults,
-    isSearching,
+    setSearchQuery,
+    searchResults: allSearchResults,
     hasSearched,
-    clearSearch,
   } = contactsLogic;
+
+  // The full-text search also returns companies; this table lists contacts.
+  const searchResults = useMemo(
+    () => allSearchResults?.filter((r) => r.entity.type !== 'Company') ?? [],
+    [allSearchResults]
+  );
 
   // Sort change handler — updates Zustand store and resets to page 1
   const handleSortChange = useCallback(
@@ -135,14 +139,15 @@ export const ContactsPage: React.FC = () => {
   // Determine which contacts to show: search results or all contacts
   const displayContacts = useMemo(() => {
     if (records.filterActive) return records.filtered.contacts;
-    if (searchQuery && searchQuery.length > 0) {
-      return searchResultContacts;
-    }
+    // Until the first answer arrives, keep the current page on screen rather
+    // than flashing an empty table.
+    if (searchQuery && hasSearched) return searchResultContacts;
     return contacts;
   }, [
     records.filterActive,
     records.filtered.contacts,
     searchQuery,
+    hasSearched,
     searchResultContacts,
     contacts,
   ]);
@@ -152,18 +157,13 @@ export const ContactsPage: React.FC = () => {
   );
 
   // Determine loading state
-  const isLoadingContacts = loading || isSearching || records.filtered.loading;
+  // Not `isSearching`: the loading state replaces the table, search box
+  // included, which would drop focus on every keystroke.
+  const isLoadingContacts = loading || records.filtered.loading;
 
   const isSearchActive = Boolean(searchQuery && searchQuery.length > 0);
   // Typed-records filter mode renders in-memory rows, like text search.
   const isInMemory = isSearchActive || records.filterActive;
-
-  // Determine if we should show the empty search state (AC #4)
-  const showSearchEmptyState =
-    isSearchActive &&
-    hasSearched &&
-    !isSearching &&
-    displayContacts.length === 0;
 
   const resolveExportContactIds = useCallback(
     async (scope: ExportScope): Promise<string[]> => {
@@ -278,36 +278,20 @@ export const ContactsPage: React.FC = () => {
         data-testid="page-contacts-content"
       >
         <TableCard title="" data-testid="page-contacts-table-card">
-          {showSearchEmptyState ? (
-            <SearchEmptyState
-              searchQuery={searchQuery}
-              onCreateContact={handleCreateFromSearch}
-              onClearSearch={clearSearch}
-              noResultsMessage={t('accessibility.noResultsFound', {
-                defaultValue: 'No results found',
-              })}
-              clearSearchLabel={t('accessibility.clearSearch', {
-                defaultValue: 'Clear search',
-              })}
-              createContactLabel={t('accessibility.createAsNewContact', {
-                defaultValue: 'Create as new contact',
-              })}
-            />
-          ) : (
-            <VirtualizedContactTable
-              contacts={displayContacts ?? []}
-              onEditContact={handleEditContact}
-              onDeleteContact={handleDeleteContact}
-              onCreateFromSearch={handleCreateFromSearch}
-              isLoading={isLoadingContacts}
-              error={localError}
-              highlightMap={searchHighlightMap}
-              {...serverTableProps}
-              onSelectedIdsChange={setSelectedContactIds}
-              extraColumns={recordColumns}
-              data-testid="page-contacts-table"
-            />
-          )}
+          <VirtualizedContactTable
+            contacts={displayContacts ?? []}
+            onEditContact={handleEditContact}
+            onDeleteContact={handleDeleteContact}
+            onCreateFromSearch={handleCreateFromSearch}
+            onSearchTermChange={setSearchQuery}
+            isLoading={isLoadingContacts}
+            error={localError}
+            highlightMap={searchHighlightMap}
+            {...serverTableProps}
+            onSelectedIdsChange={setSelectedContactIds}
+            extraColumns={recordColumns}
+            data-testid="page-contacts-table"
+          />
         </TableCard>
       </div>
       <ContactModals {...contactsLogic} />

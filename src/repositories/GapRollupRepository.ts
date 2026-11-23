@@ -36,6 +36,14 @@ import { BaseRepository } from './BaseRepository';
 import type { IDatabaseAccess } from '../types/IDatabaseAccess';
 import type { Entity } from '../services/kg/EntityService.types';
 import type { Relation } from '../services/kg/RelationshipService.types';
+import {
+  agentCompanyBlindPropertiesSql,
+  agentConnectedIdsSql,
+  agentHiddenEmployerIdsSql,
+  agentScopedEntitySql,
+  agentScopedRelationSql,
+  type AgentReadScope,
+} from '../types/kg/agentReadScope';
 
 /** One current contact with the columns the gap rules read. */
 export interface GapRollupContactRow {
@@ -89,6 +97,11 @@ const CONNECTED_IDS_SQL = `
   UNION
   SELECT to_entity_id FROM relations WHERE is_current = 1`;
 
+/** ` AND <e in scope>` with an agent scope (Story 72.5), `''` without one. */
+function scopedContactClause(agent_scope?: AgentReadScope): string {
+  return agent_scope ? `\n         AND ${agentScopedEntitySql('e')}` : '';
+}
+
 /**
  * Parse relation properties as `mapRowToRelation` does (NULL → `{}`). Invalid
  * JSON reads as `{}` instead of throwing: `gapAnalysis` fails outright for
@@ -115,21 +128,38 @@ export class GapRollupRepository extends BaseRepository<Entity> {
     super(db, 'entities');
   }
 
-  /** Every current contact. */
-  getContacts(): GapRollupContactRow[] {
-    return this.executeQuery<GapRollupContactRow>(
-      `SELECT e.id, e.name, e.properties, e.created_at, e.last_interaction_at
+  /**
+   * Every current contact. Story 72.5: with an agent scope, in-scope
+   * contacts only, and a contact whose company is hidden (D2 / D7 / D8)
+   * comes without its company-bearing keys, so no gap rule reads them.
+   */
+  getContacts(agent_scope?: AgentReadScope): GapRollupContactRow[] {
+    if (!agent_scope) {
+      return this.executeQuery<GapRollupContactRow>(
+        `SELECT e.id, e.name, e.properties, e.created_at, e.last_interaction_at
        FROM entities e
-       WHERE ${CONTACT_POPULATION_SQL}`
+       WHERE ${CONTACT_POPULATION_SQL}${scopedContactClause(agent_scope)}`
+      );
+    }
+    const hidden = agentHiddenEmployerIdsSql(agent_scope);
+    return this.executeQuery<GapRollupContactRow>(
+      `SELECT e.id, e.name,
+         CASE WHEN e.id IN (${hidden.sql})
+           THEN ${agentCompanyBlindPropertiesSql('e')}
+           ELSE e.properties END AS properties,
+         e.created_at, e.last_interaction_at
+       FROM entities e
+       WHERE ${CONTACT_POPULATION_SQL}${scopedContactClause(agent_scope)}`,
+      hidden.params
     );
   }
 
   /** Ids of current contacts with at least one current relation, either direction. */
-  getConnectedContactIds(): string[] {
+  getConnectedContactIds(agent_scope?: AgentReadScope): string[] {
     return this.executeQuery<{ id: string }>(
       `SELECT e.id FROM entities e
-       WHERE ${CONTACT_POPULATION_SQL}
-         AND e.id IN (${CONNECTED_IDS_SQL})`
+       WHERE ${CONTACT_POPULATION_SQL}${scopedContactClause(agent_scope)}
+         AND e.id IN (${agent_scope ? agentConnectedIdsSql() : CONNECTED_IDS_SQL})`
     ).map((row) => row.id);
   }
 
@@ -137,7 +167,7 @@ export class GapRollupRepository extends BaseRepository<Entity> {
    * Current outgoing presence relations (email, phone, social profile,
    * employment, note) of every current contact, with parsed properties.
    */
-  getPresenceRelations(): Relation[] {
+  getPresenceRelations(agent_scope?: AgentReadScope): Relation[] {
     const placeholders = PRESENCE_RELATION_TYPES.map(() => '?').join(', ');
     return this.executeQuery<RelationRow>(
       `SELECT r.id, r.from_entity_id, r.to_entity_id, r.relation_type,
@@ -146,7 +176,11 @@ export class GapRollupRepository extends BaseRepository<Entity> {
        JOIN entities e ON e.id = r.from_entity_id
        WHERE r.is_current = 1
          AND r.relation_type IN (${placeholders})
-         AND ${CONTACT_POPULATION_SQL}`,
+         AND ${CONTACT_POPULATION_SQL}${
+           agent_scope
+             ? ` AND ${agentScopedEntitySql('e')} AND ${agentScopedRelationSql('r')}`
+             : ''
+         }`,
       [...PRESENCE_RELATION_TYPES]
     ).map((row) => ({
       id: row.id,
@@ -167,7 +201,7 @@ export class GapRollupRepository extends BaseRepository<Entity> {
    * every live entity (740 ms at 10k contacts); with it, the lookup seeks the
    * primary key.
    */
-  getNoteTimestamps(): GapRollupNoteRow[] {
+  getNoteTimestamps(agent_scope?: AgentReadScope): GapRollupNoteRow[] {
     return this.executeQuery<GapRollupNoteRow>(
       `SELECT r.from_entity_id AS contact_id, n.created_at
        FROM relations r
@@ -175,7 +209,11 @@ export class GapRollupRepository extends BaseRepository<Entity> {
        JOIN entities n ON n.id = r.to_entity_id AND +n.deleted_at IS NULL
        WHERE r.relation_type = 'has_note'
          AND r.is_current = 1
-         AND ${CONTACT_POPULATION_SQL}`
+         AND ${CONTACT_POPULATION_SQL}${
+           agent_scope
+             ? ` AND ${agentScopedEntitySql('e')} AND ${agentScopedEntitySql('n')}`
+             : ''
+         }`
     );
   }
 

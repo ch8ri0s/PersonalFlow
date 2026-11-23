@@ -29,6 +29,7 @@ import {
   relationDirectClient,
 } from '../ipc/clients';
 import { useToast } from '../hooks/app/useToast';
+import { useConfirmationModal } from '../hooks/ui/useConfirmationModal';
 import { LoadingSpinner } from '../components/LoadingSpinner';
 import { Button } from '../ui/shadcn/button';
 import {
@@ -214,8 +215,9 @@ const BookmarkDetail: React.FC = () => {
     }
   };
 
-  // Handle delete path
-  const handleDelete = async (): Promise<void> => {
+  const { confirm } = useConfirmationModal();
+
+  const deleteSavedPath = async (): Promise<void> => {
     if (!pathId) return;
 
     setIsDeleting(true);
@@ -233,6 +235,21 @@ const BookmarkDetail: React.FC = () => {
     } finally {
       setIsDeleting(false);
     }
+  };
+
+  // Handle delete path: confirmed first, the delete cannot be undone.
+  const handleDelete = (): void => {
+    confirm({
+      title: t('savedPaths.deleteConfirmTitle'),
+      message: t('savedPaths.deleteConfirmMessage', {
+        from: savedPath?.startEntity.name ?? '',
+        to: savedPath?.endEntity.name ?? '',
+      }),
+      confirmText: t('common.delete'),
+      cancelText: t('common.cancel'),
+      variant: 'danger',
+      onConfirm: deleteSavedPath,
+    });
   };
 
   // Handle entity click in path

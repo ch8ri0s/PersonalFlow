@@ -16,7 +16,9 @@ import type { AgentLedgerCallHandler } from '../agentLedger';
 import keychain from '../../../utils/keychain';
 import { createAgentCallAuditor } from './agentCallAuditor';
 import { createAgentDispatcher } from './agentDispatcher';
+import { createGrantResponseFilter } from './dispatcherSeams';
 import { createHostGrantGate } from './hostGrantGate';
+import { createHostGrantSnapshots } from './hostGrantSnapshots';
 import { createParamsHasher, type ParamsHashKeychain } from './paramsHash';
 
 export interface InstallAgentDispatcherOptions {
@@ -41,6 +43,9 @@ export async function installAgentDispatcher(
   }
   try {
     const pack = await buildAgentSurfaceServices(services);
+    // Story 72.4: the gate and the filter share the grant snapshots, so the
+    // filter applies the grant the gate admitted each call with.
+    const snapshots = createHostGrantSnapshots();
     install(
       createAgentDispatcher({
         services: pack,
@@ -50,6 +55,11 @@ export async function installAgentDispatcher(
             getServices()?.userSettings.settingsService ?? null,
           getGrantService: () =>
             getServices()?.privacy?.agentHostGrantService ?? null,
+          snapshots,
+        }),
+        filter: createGrantResponseFilter({
+          snapshots,
+          report: (message) => logger.warn(message),
         }),
         auditor: createAgentCallAuditor({
           // No live service tree, no sink: calls then fail closed.

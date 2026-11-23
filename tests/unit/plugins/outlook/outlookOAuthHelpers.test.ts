@@ -22,6 +22,8 @@ import {
   buildOutlookOAuthProfile,
   getOutlookUserInfo,
   resolveOutlookTenant,
+  isValidOutlookTenant,
+  normalizeOutlookClientId,
 } from '../../../../src/plugins/outlook/services/oauth/outlookOAuthHelpers';
 
 const originalFetch = global.fetch;
@@ -46,10 +48,47 @@ describe('constants', () => {
     expect(OUTLOOK_OAUTH_KEYCHAIN_SERVICE).toBe('personalflow-outlook-oauth');
   });
 
-  it('names MICROSOFT_CLIENT_ID, .env.local and the dev restart in the not-configured error', () => {
-    expect(OUTLOOK_NOT_CONFIGURED_ERROR).toContain('MICROSOFT_CLIENT_ID');
-    expect(OUTLOOK_NOT_CONFIGURED_ERROR).toContain('.env.local');
-    expect(OUTLOOK_NOT_CONFIGURED_ERROR).toContain('npm run dev');
+  it('points at the connect-time entry, not at a build variable, in the not-configured error', () => {
+    expect(OUTLOOK_NOT_CONFIGURED_ERROR).toBe(
+      'Outlook is not set up yet: enter your Microsoft application (client) ID when connecting Outlook.'
+    );
+    expect(OUTLOOK_NOT_CONFIGURED_ERROR).not.toContain('MICROSOFT_CLIENT_ID');
+  });
+});
+
+describe('normalizeOutlookClientId', () => {
+  it('trims and lower-cases a GUID', () => {
+    expect(
+      normalizeOutlookClientId('  ABCDEF12-3456-7890-ABCD-EF1234567890 ')
+    ).toBe('abcdef12-3456-7890-abcd-ef1234567890');
+  });
+
+  it.each([
+    undefined,
+    null,
+    '',
+    '   ',
+    'client-123',
+    '11111111-2222-3333-4444-55555555555',
+    '11111111-2222-3333-4444-555555555555x',
+    '{11111111-2222-3333-4444-555555555555}',
+  ])('rejects %p', (raw) => {
+    expect(normalizeOutlookClientId(raw)).toBeNull();
+  });
+});
+
+describe('isValidOutlookTenant', () => {
+  it.each([
+    'common',
+    'organizations',
+    'contoso.onmicrosoft.com',
+    '11111111-2222-3333-4444-555555555555',
+  ])('accepts %p', (tenant) => {
+    expect(isValidOutlookTenant(tenant)).toBe(true);
+  });
+
+  it.each(['evil/../x', 'a b', 'x?y=1', ''])('rejects %p', (tenant) => {
+    expect(isValidOutlookTenant(tenant)).toBe(false);
   });
 });
 

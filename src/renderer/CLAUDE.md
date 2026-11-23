@@ -32,7 +32,7 @@ Multi-step modals MUST collect data through the step flow:
 
 ## Gates & testing
 
-- `npm run check:components` enforces component size limits (ADR-0036) and runs as a PR gate in `optimized-unified-ci-cd.yml`. The 500-line **file** limit is enforced outright. The 100-line **function** limit is ratcheted: `.component-size-baseline.json` freezes the 42 pre-existing oversized functions, and the check fails on a NEW over-limit function or a baselined one GROWING. The baseline may only shrink — after reducing one, run `npm run check:components -- --update-baseline` (the check prints which entries are tightenable).
+- `npm run check:components` enforces component size limits (ADR-0036), locally and in the PR `Quality` job. The 500-line **file** limit counts code lines only (blank and comment lines excluded) and is enforced outright. The 100-line **function** limit is ratcheted: `.component-size-baseline.json` freezes the 42 pre-existing oversized functions, and the check fails on a NEW over-limit function or a baselined one GROWING. The baseline may only shrink — after reducing one, run `npm run check:components -- --update-baseline` (the check prints which entries are tightenable).
 - Component tests use the vitest `happy-dom` project; render helpers (real paths): see `tests/CLAUDE.md` § Helpers.
 - Storybook: `npm run storybook`. E2E: Playwright in `tests/e2e/` (`npm run test:e2e`).
 

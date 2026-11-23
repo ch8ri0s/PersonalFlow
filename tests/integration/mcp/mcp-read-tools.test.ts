@@ -119,7 +119,8 @@ async function seed(dbPath: string): Promise<Seeded> {
   await link(grace, alan, 'knows');
   await link(ada, company, 'works_at');
 
-  await seedLegacyGrant(shared);
+  // Story 72.4: these tests pin each tool's full payload (nothing redacted).
+  await seedLegacyGrant(shared, { redacted_fields: [] });
   await registry.shutdown();
   return { ada, adaDuplicate, grace, alan, company };
 }
@@ -234,7 +235,10 @@ describe.each([
       })) as ToolResult;
 
       expect(result.isError).toBe(true);
-      expect(result.content[0].text).toContain('Contact not found');
+      // Story 72.5: the pre-tool id check answers for every unknown id.
+      expect(result.content[0].text).toBe(
+        'No PersonalFLOW record with id `no-such-contact` was found.'
+      );
     });
   });
 
@@ -311,7 +315,10 @@ describe.each([
       })) as ToolResult;
 
       expect(result.isError).toBe(true);
-      expect(result.content[0].text).toContain('Contact not found');
+      // Story 72.5: the pre-tool id check answers for every unknown id.
+      expect(result.content[0].text).toBe(
+        'No PersonalFLOW record with id `no-such-contact` was found.'
+      );
     });
   });
 });

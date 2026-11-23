@@ -20,6 +20,13 @@ import {
   LOOPBACK_BUSY_MESSAGE as LOOPBACK_BUSY,
   LOOPBACK_SERVER_TIMEOUT_MS,
 } from '../../../../src/shared/oauthLoopback';
+import {
+  OUTLOOK_INVALID_CLIENT_ID_ERROR,
+  OUTLOOK_INVALID_TENANT_ERROR,
+  OUTLOOK_NOT_CONFIGURED_ERROR,
+  OUTLOOK_REGISTRATION_WHILE_CONNECTED_ERROR,
+} from '../../../../src/plugins/outlook/services/oauth/outlookOAuthHelpers';
+import { OUTLOOK_APP_REGISTRATION_KEYCHAIN_SERVICE } from '../../../../src/plugins/outlook/services/oauth/OutlookAppRegistrationStore';
 import { OutlookLoopbackSlot } from '../../../../src/plugins/outlook/services/oauth/OutlookLoopbackSlot';
 import type { ActivationConsentRefusal } from '../../../../src/plugins/core/activationConsent';
 
@@ -381,10 +388,10 @@ describe('Client id unset', () => {
     async (clientId) => {
       const h = buildHarness({ clientId });
       const result = await h.service.startOAuthFlow();
-      expect(result.success).toBe(false);
-      expect(result.error).toContain('MICROSOFT_CLIENT_ID');
-      expect(result.error).toContain('.env.local');
-      expect(result.error).toContain('npm run dev');
+      expect(result).toEqual({
+        success: false,
+        error: OUTLOOK_NOT_CONFIGURED_ERROR,
+      });
       expect(h.entityService.queryEntities).not.toHaveBeenCalled();
       expect(h.entityService.createEntity).not.toHaveBeenCalled();
       expect(h.oauth.startLoopbackServer).not.toHaveBeenCalled();
@@ -592,7 +599,7 @@ describe('Token exchange or /me fails', () => {
     h.secureConfig.getOAuthCredential.mockResolvedValue(undefined);
     const result = await h.service.handleCallback('c', start.state);
     expect(result.success).toBe(false);
-    expect(result.error).toContain('MICROSOFT_CLIENT_ID');
+    expect(result.error).toBe(OUTLOOK_NOT_CONFIGURED_ERROR);
     expect(h.entities.get('int-1')?.properties.status).toBe('error');
   });
 });
@@ -1073,6 +1080,124 @@ describe('isConfigured', () => {
   it('is false (never throws) when the credential read fails', async () => {
     const h = buildHarness();
     h.secureConfig.getOAuthCredential.mockRejectedValueOnce(new Error('x'));
+    expect(await h.service.isConfigured()).toBe(false);
+  });
+});
+
+describe('App registration entered at connect time', () => {
+  const USER_CLIENT_ID = '11111111-2222-3333-4444-555555555555';
+  const REGISTRATION_KEY = `${OUTLOOK_APP_REGISTRATION_KEYCHAIN_SERVICE}:default`;
+
+  function authUrl(h: Harness): URL {
+    return new URL(h.electron.openExternalUrl.mock.calls[0][0] as string);
+  }
+
+  it('stores the normalized id in the keychain and makes an unconfigured build connectable', async () => {
+    const h = buildHarness({ clientId: undefined });
+    expect(await h.service.isConfigured()).toBe(false);
+
+    const result = await h.service.setAppRegistration({
+      client_id: `  ${USER_CLIENT_ID.toUpperCase()} `,
+    });
+
+    expect(result).toEqual({
+      success: true,
+      data: { client_id_source: 'user' },
+    });
+    expect(JSON.parse(h.keychain.get(REGISTRATION_KEY)!)).toEqual({
+      client_id: USER_CLIENT_ID,
+    });
+    expect(await h.service.isConfigured()).toBe(true);
+    expect(await h.service.getAppRegistration()).toEqual({
+      client_id: USER_CLIENT_ID,
+    });
+
+    expect((await h.service.startOAuthFlow()).success).toBe(true);
+    const url = authUrl(h);
+    expect(url.searchParams.get('client_id')).toBe(USER_CLIENT_ID);
+    expect(url.pathname).toContain('/common/');
+  });
+
+  it('prefers the entered id and tenant over the build-time values', async () => {
+    const h = buildHarness({ clientId: 'build-client', tenant: 'consumers' });
+    await h.service.setAppRegistration({
+      client_id: USER_CLIENT_ID,
+      tenant: ' contoso.onmicrosoft.com ',
+    });
+
+    await h.service.startOAuthFlow();
+
+    const url = authUrl(h);
+    expect(url.searchParams.get('client_id')).toBe(USER_CLIENT_ID);
+    expect(url.pathname).toContain('/contoso.onmicrosoft.com/');
+  });
+
+  it('uses the default tenant, not the build tenant, when the entered registration has none', async () => {
+    const h = buildHarness({ clientId: 'build-client', tenant: 'consumers' });
+    await h.service.setAppRegistration({ client_id: USER_CLIENT_ID });
+
+    await h.service.startOAuthFlow();
+
+    expect(authUrl(h).pathname).toContain('/common/');
+  });
+
+  it('falls back to the build-time id when nothing was entered', async () => {
+    const h = buildHarness({ clientId: 'build-client' });
+    expect(await h.service.getAppRegistration()).toBeNull();
+    await h.service.startOAuthFlow();
+    expect(authUrl(h).searchParams.get('client_id')).toBe('build-client');
+  });
+
+  it('ignores an unreadable keychain blob and falls back to the build-time id', async () => {
+    const h = buildHarness({ clientId: 'build-client' });
+    h.keychain.set(REGISTRATION_KEY, '{not json');
+    await h.service.startOAuthFlow();
+    expect(authUrl(h).searchParams.get('client_id')).toBe('build-client');
+  });
+
+  it.each(['', 'client-123', '11111111-2222-3333-4444'])(
+    'rejects the non-GUID id %p without storing anything',
+    async (clientId) => {
+      const h = buildHarness({ clientId: undefined });
+      expect(
+        await h.service.setAppRegistration({ client_id: clientId })
+      ).toEqual({ success: false, error: OUTLOOK_INVALID_CLIENT_ID_ERROR });
+      expect(h.secureStorage.setPassword).not.toHaveBeenCalled();
+    }
+  );
+
+  it('rejects an unsafe tenant without storing anything', async () => {
+    const h = buildHarness({ clientId: undefined });
+    expect(
+      await h.service.setAppRegistration({
+        client_id: USER_CLIENT_ID,
+        tenant: 'evil/../x',
+      })
+    ).toEqual({ success: false, error: OUTLOOK_INVALID_TENANT_ERROR });
+    expect(h.secureStorage.setPassword).not.toHaveBeenCalled();
+  });
+
+  it('refuses to change the registration while an account is connected', async () => {
+    routeFetch();
+    const h = buildHarness();
+    await connectAccount(h);
+    h.secureStorage.setPassword.mockClear();
+
+    expect(
+      await h.service.setAppRegistration({ client_id: USER_CLIENT_ID })
+    ).toEqual({
+      success: false,
+      error: OUTLOOK_REGISTRATION_WHILE_CONNECTED_ERROR,
+    });
+    expect(h.secureStorage.setPassword).not.toHaveBeenCalled();
+  });
+
+  it('reports a keychain write failure instead of throwing', async () => {
+    const h = buildHarness({ clientId: undefined });
+    h.secureStorage.setPassword.mockRejectedValueOnce(new Error('locked'));
+    expect(
+      await h.service.setAppRegistration({ client_id: USER_CLIENT_ID })
+    ).toEqual({ success: false, error: 'locked' });
     expect(await h.service.isConfigured()).toBe(false);
   });
 });

@@ -68,3 +68,4 @@ export { RecordQueryRepository } from './RecordQueryRepository';
 export { SavedViewRepository } from './SavedViewRepository';
 export { EntitySensitivityRepository } from './EntitySensitivityRepository';
 export { AgentHostGrantRepository } from './AgentHostGrantRepository';
+export { AgentScopeRepository } from './AgentScopeRepository';

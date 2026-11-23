@@ -26,6 +26,7 @@ import type { InsightsService } from '../services/kg/intelligence/InsightsServic
 import type { CrmSummaryService } from '../services/kg/intelligence/CrmSummaryService';
 import type { TagNormalizationService } from '../services/kg/workflows/TagNormalizationService';
 import type { ConsentService } from '../services/kg/privacy/ConsentService';
+import type { AgentReadService } from '../services/kg/agentSurface/AgentReadService';
 
 /**
  * The two interim repository reaches an agent tool still has (Story 70.2):
@@ -44,6 +45,8 @@ export interface InterimRepositoryReach {
  * Plugins declare which services they need via `requiredServices`.
  */
 export interface ServiceContainer {
+  /** Every agent tool read, scoped per call (Story 72.5). */
+  agentReadService: AgentReadService;
   db: MainDatabaseService;
   repositoryManager: RepositoryManager;
   transactionManager: TransactionManager;

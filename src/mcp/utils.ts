@@ -34,6 +34,25 @@ export function errorResponse(message: string): {
 }
 
 /**
+ * Story 72.5: the one answer for an entity or relation id an agent may not
+ * see — unknown, non-current, of a hidden type, Sensitive, or attached to a
+ * Sensitive record. Untyped, and identical in every case, so the answer never
+ * tells a private record from a missing one.
+ */
+export const AGENT_RECORD_NOT_FOUND_TEMPLATE =
+  'No PersonalFLOW record with id `<id>` was found.';
+
+/** The not-found error response for `id` ({@link AGENT_RECORD_NOT_FOUND_TEMPLATE}). */
+export function recordNotFoundResponse(id: string): {
+  content: { type: 'text'; text: string }[];
+  isError: true;
+} {
+  return errorResponse(
+    AGENT_RECORD_NOT_FOUND_TEMPLATE.replace('<id>', () => id)
+  );
+}
+
+/**
  * Typed error codes a host can branch on. Only the codes this server emits
  * today are listed; the full AR-29 set lands with the shared host types.
  */

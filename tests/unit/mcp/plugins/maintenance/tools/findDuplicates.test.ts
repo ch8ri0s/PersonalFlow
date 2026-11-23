@@ -169,7 +169,9 @@ describe('find-duplicates tool', () => {
     const result = await tool_handler({ contact_id: 'missing' });
 
     expect(result.isError).toBe(true);
-    expect(result.content[0].text).toBe('Contact not found: missing');
+    expect(result.content[0].text).toBe(
+      'No PersonalFLOW record with id `missing` was found.'
+    );
     expect(runFullScan).not.toHaveBeenCalled();
   });
 

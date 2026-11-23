@@ -23,6 +23,7 @@ import { ContactInteractionRepository } from './ContactInteractionRepository';
 import { RelationshipScoreRepository } from './RelationshipScoreRepository';
 import { EntitySensitivityRepository } from './EntitySensitivityRepository';
 import { AgentHostGrantRepository } from './AgentHostGrantRepository';
+import { AgentScopeRepository } from './AgentScopeRepository';
 import { RecordTimelineRepository } from './RecordTimelineRepository';
 import { GapRollupRepository } from './GapRollupRepository';
 import { CrmSummaryRepository } from './CrmSummaryRepository';
@@ -247,6 +248,14 @@ export class RepositoryManager {
     return this.lazyHandlerRepo(
       'agentHostGrant',
       () => new AgentHostGrantRepository(this.db)
+    );
+  }
+
+  /** Story 72.5: the reads that build and check an agent's read scope. */
+  getAgentScopeRepository(): AgentScopeRepository {
+    return this.lazyHandlerRepo(
+      'agentScope',
+      () => new AgentScopeRepository(this.db)
     );
   }
 

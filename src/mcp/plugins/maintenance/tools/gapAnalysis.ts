@@ -25,7 +25,7 @@ import type {
   GapReviewItem,
   GapSignal,
 } from '../../../../services/kg/IntelligenceService.types';
-import type { InsightsService } from '../../../../services/kg/intelligence/InsightsService';
+import type { AgentReadScope } from '../../../../types/kg/agentReadScopeToken';
 import { textResponse, errorResponse } from '../../../utils';
 
 /** A signal inside a listed contact: its `entity_id` is the item's own. */
@@ -43,8 +43,14 @@ function toListedContact(item: GapReviewItem) {
   };
 }
 
-async function contactGaps(insights: InsightsService, contact_id: string) {
-  const result = await insights.gapAnalysis(contact_id);
+type Reads = AgentHandlerServices['agentReadService'];
+
+async function contactGaps(
+  reads: Reads,
+  scope: AgentReadScope,
+  contact_id: string
+) {
+  const result = await reads.gapAnalysis(scope, contact_id);
   if (!result.success || !result.data) {
     return errorResponse(
       `Gap analysis failed for contact ${contact_id}: ${result.error || 'not a current contact'}`
@@ -54,13 +60,14 @@ async function contactGaps(insights: InsightsService, contact_id: string) {
 }
 
 async function graphGaps(
-  insights: InsightsService,
-  page: number,
-  page_size: number
+  reads: Reads,
+  scope: AgentReadScope,
+  paging: { page: number; page_size: number }
 ) {
+  const { page } = paging;
   const [rollup, review] = await Promise.all([
-    insights.gapRollup(),
-    insights.gapReview({ page, page_size }),
+    reads.gapRollup(scope),
+    reads.gapReview(scope, paging),
   ]);
   if (!rollup.success || !rollup.data) {
     return errorResponse(
@@ -92,10 +99,10 @@ async function graphGaps(
 export function createGapAnalysisHandler(
   services: AgentHandlerServices
 ): AgentToolHandler<typeof GAP_ANALYSIS> {
-  return async (args) => {
+  return async (args, { scope }) => {
     try {
-      const insightsService = services.insightsService;
-      if (!insightsService) {
+      const reads = services.agentReadService;
+      if (!reads.hasGapEngine(scope)) {
         return errorResponse('Gap analysis is unavailable on this server');
       }
       if (args.contact_id !== undefined) {
@@ -104,13 +111,13 @@ export function createGapAnalysisHandler(
             'page and page_size apply only without contact_id'
           );
         }
-        return await contactGaps(insightsService, args.contact_id);
+        return await contactGaps(reads, scope, args.contact_id);
       }
-      return await graphGaps(
-        insightsService,
-        args.page ?? 1,
-        args.page_size ?? GAP_ANALYSIS_DEFAULT_PAGE_SIZE
-      );
+      // Story 72.5: counts and the list cover in-scope contacts only.
+      return await graphGaps(reads, scope, {
+        page: args.page ?? 1,
+        page_size: args.page_size ?? GAP_ANALYSIS_DEFAULT_PAGE_SIZE,
+      });
     } catch (error: any) {
       return errorResponse(`Error: ${error.message || 'Gap analysis failed'}`);
     }

@@ -35,12 +35,7 @@ import { ImportHistory } from '../components/BulkImport/ImportHistory';
 import { bulkImportClient } from '../ipc/clients';
 
 type ImportStep =
-  | 'upload'
-  | 'mapping'
-  | 'validation'
-  | 'options'
-  | 'execution'
-  | 'complete';
+  'upload' | 'mapping' | 'validation' | 'options' | 'execution' | 'complete';
 
 interface ImportSession {
   sessionId: string;
@@ -158,6 +153,7 @@ const ImportContacts: React.FC = () => {
   ) => {
     // Save mappings to session
     setMappings(configuredMappings);
+    clearValidation();
 
     // Save to backend
     try {
@@ -183,10 +179,19 @@ const ImportContacts: React.FC = () => {
     }
   };
 
+  // A validation result and import options belong to one file and one
+  // mapping: drop them whenever either changes, so the next file is never
+  // imported on the previous file's validation.
+  const clearValidation = () => {
+    setValidationResult(null);
+    setImportOptions(null);
+  };
+
   const handleBackToUpload = () => {
     setCurrentStep('upload');
     setSession(null);
     setMappings([]);
+    clearValidation();
   };
 
   const handleBackToMapping = () => {
@@ -254,8 +259,8 @@ const ImportContacts: React.FC = () => {
   };
 
   const handleImportComplete = (_result: ImportResult) => {
-    // Import complete - user can view results or start new import
-    setCurrentStep('upload');
+    // Stay on the execution step: it shows the import summary, with
+    // "View Contacts" and "Import Another File" to leave it.
   };
 
   const handleBackToValidation = () => {
@@ -433,6 +438,8 @@ const ImportContacts: React.FC = () => {
               importOptions={importOptions}
               onImportComplete={handleImportComplete}
               onBack={handleBackToOptions}
+              onViewContacts={() => navigate('/contacts')}
+              onImportAnother={handleBackToUpload}
             />
           )}
         </div>

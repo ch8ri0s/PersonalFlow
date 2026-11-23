@@ -219,4 +219,51 @@ describe('BlockingKeyRepository', () => {
       ).toEqual([]);
     });
   });
+
+  describe('findCurrentContactProperties (DW-282)', () => {
+    let propsDb: Database.Database;
+    let propsRepo: BlockingKeyRepository;
+
+    beforeEach(() => {
+      propsDb = new Database(':memory:');
+      propsDb.exec(`
+        CREATE TABLE entities (
+          id TEXT PRIMARY KEY,
+          type TEXT NOT NULL,
+          properties TEXT,
+          is_current INTEGER NOT NULL DEFAULT 1
+        );
+      `);
+      const insert = propsDb.prepare(
+        'INSERT INTO entities (id, type, properties, is_current) VALUES (?, ?, ?, ?)'
+      );
+      insert.run('c1', 'Contact', '{"first_name":"Ada"}', 1);
+      insert.run('c2', 'Contact', null, 1);
+      insert.run('c3', 'Contact', '{"first_name":"Old"}', 0);
+      insert.run('o1', 'Organization', '{"name":"Acme"}', 1);
+      propsRepo = new BlockingKeyRepository(makeDbAccess(propsDb));
+    });
+
+    afterEach(() => {
+      propsDb.close();
+    });
+
+    it('returns the stored properties of a current contact', () => {
+      expect(propsRepo.findCurrentContactProperties('c1')).toEqual({
+        properties: '{"first_name":"Ada"}',
+      });
+    });
+
+    it('returns a null-properties row for a contact without properties', () => {
+      expect(propsRepo.findCurrentContactProperties('c2')).toEqual({
+        properties: null,
+      });
+    });
+
+    it('returns null for a soft-deleted, non-contact or missing entity', () => {
+      expect(propsRepo.findCurrentContactProperties('c3')).toBeNull();
+      expect(propsRepo.findCurrentContactProperties('o1')).toBeNull();
+      expect(propsRepo.findCurrentContactProperties('missing')).toBeNull();
+    });
+  });
 });

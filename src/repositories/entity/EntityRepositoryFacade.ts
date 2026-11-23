@@ -13,6 +13,7 @@
 
 import { BaseRepository } from '../BaseRepository';
 import type { Entity } from '../../types/kg/entity.types';
+import type { AgentReadScope } from '../../types/kg/agentReadScopeToken';
 import type {
   IEntityRepository,
   EntityCreateData,
@@ -126,11 +127,26 @@ export class EntityRepositoryFacade
   getEntityTypes(): Promise<string[]> {
     return this.queryRepo.getEntityTypes();
   }
-  batchGetByIds(ids: string[]): Entity[] {
-    return this.queryRepo.batchGetByIds(ids);
+  batchGetByIds(ids: string[], agent_scope?: AgentReadScope): Entity[] {
+    return this.queryRepo.batchGetByIds(ids, agent_scope);
   }
-  getTypesByIds(ids: readonly string[]): Map<string, string> {
-    return this.queryRepo.getTypesByIds(ids);
+  getTypesByIds(
+    ids: readonly string[],
+    agent_scope?: AgentReadScope
+  ): Map<string, string> {
+    return this.queryRepo.getTypesByIds(ids, agent_scope);
+  }
+  batchGetAgentCompanyVisible(
+    ids: string[],
+    agent_scope: AgentReadScope
+  ): Entity[] {
+    return this.queryRepo.batchGetAgentCompanyVisible(ids, agent_scope);
+  }
+  getAgentHiddenEmployerIds(
+    ids: readonly string[],
+    agent_scope: AgentReadScope
+  ): Set<string> {
+    return this.queryRepo.getAgentHiddenEmployerIds(ids, agent_scope);
   }
   entityExists(id: string): boolean {
     return this.queryRepo.entityExists(id);

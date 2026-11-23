@@ -8,8 +8,9 @@
  * - `mcp_enabled` is re-read on every call; off or unreadable → `MCP_DISABLED`
  *   and no grant is read.
  * - The host grant comes from a cache cleared on every committed grant write
- *   (`AgentHostGrantService.onChange`), so a change made in the app applies
- *   to the next call without a restart. An unknown host (`none`) gets a
+ *   (`hostGrantSnapshots.ts`), so a change made in the app applies to the
+ *   next call without a restart; an admitted call's snapshot is remembered
+ *   for the response filter (Story 72.4). An unknown host (`none`) gets a
  *   disabled pending grant and `HOST_NOT_ENABLED` (except `legacy-unnamed`,
  *   whose grant only turning agent access on creates); `pending` →
  *   `HOST_NOT_ENABLED`; `revoked` → `CONSENT_REVOKED`. There is no prompt.
@@ -23,7 +24,6 @@ import {
   agentErrorResult,
   LEGACY_UNNAMED_HOST_ID,
   type AgentErrorResult,
-  type AssistantHostId,
 } from '../../../shared/agentSurface/agentSurfaceTypes';
 import { resolveToolMode } from '../../../shared/agentSurface/agentHostGrant';
 import {
@@ -41,8 +41,11 @@ import {
 } from '../../../mcp/hostGrantMessages';
 import type { SettingsService } from '../../../services/kg/SettingsService';
 import type { AgentHostGrantService } from '../../../services/kg/privacy/AgentHostGrantService';
-import type { AgentHostGrantSnapshot } from '../../../services/kg/privacy/agentHostGrantState';
 import type { AgentCallGate } from './dispatcherSeams';
+import {
+  createHostGrantSnapshots,
+  type HostGrantSnapshots,
+} from './hostGrantSnapshots';
 
 /** The slice of `AgentHostGrantService` the ledger gate reads. */
 export type HostGrantGateService = Pick<
@@ -53,43 +56,18 @@ export type HostGrantGateService = Pick<
 export interface HostGrantGateOptions {
   getSettingsService: () => SettingsService | null;
   getGrantService: () => HostGrantGateService | null;
+  /**
+   * The snapshot cache, shared with the response filter (Story 72.4) so it
+   * applies the grant this gate admitted the call with. Defaults to a
+   * private one.
+   */
+  snapshots?: HostGrantSnapshots;
 }
 
 export function createHostGrantGate(
   options: HostGrantGateOptions
 ): AgentCallGate {
-  const cache = new Map<AssistantHostId, AgentHostGrantSnapshot>();
-  /** Bumped by every grant change: a load that straddles one is not cached. */
-  let generation = 0;
-  let subscribedTo: HostGrantGateService | null = null;
-  let unsubscribe: (() => void) | null = null;
-
-  /** Follow the live grant service; a replaced one is unsubscribed. */
-  function subscribe(service: HostGrantGateService): void {
-    if (subscribedTo === service) return;
-    unsubscribe?.();
-    subscribedTo = service;
-    cache.clear();
-    generation += 1;
-    unsubscribe = service.onChange(() => {
-      cache.clear();
-      generation += 1;
-    });
-  }
-
-  async function snapshotFor(
-    service: HostGrantGateService,
-    hostId: AssistantHostId
-  ): Promise<AgentHostGrantSnapshot> {
-    const cached = cache.get(hostId);
-    if (cached) return cached;
-    const startedAt = generation;
-    const snapshot = await service.loadState(hostId);
-    if (snapshot.state !== 'none' && startedAt === generation) {
-      cache.set(hostId, snapshot);
-    }
-    return snapshot;
-  }
+  const snapshots = options.snapshots ?? createHostGrantSnapshots();
 
   async function mcpEnabledRefusal(): Promise<AgentErrorResult | null> {
     const settings = options.getSettingsService();
@@ -113,8 +91,7 @@ export function createHostGrantGate(
       // 2. Host grant. No service, no grant: throw (fail closed).
       const service = options.getGrantService();
       if (!service) throw new Error('Agent host grants are unavailable');
-      subscribe(service);
-      const snapshot = await snapshotFor(service, ctx.host_id);
+      const snapshot = await snapshots.read(service, ctx.host_id);
       if (snapshot.state === 'none') {
         // `legacy-unnamed` gets no pending row: turning agent access on is
         // the only creator of its grant (decision A), and a pending row would
@@ -155,6 +132,8 @@ export function createHostGrantGate(
           NOT_AVAILABLE_TO_HOSTS_MESSAGE
         );
       }
+      // Story 72.4: the response filter applies this very snapshot.
+      snapshots.remember(ctx, snapshot);
       return null;
     },
   };

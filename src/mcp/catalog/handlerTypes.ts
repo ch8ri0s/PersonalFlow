@@ -2,14 +2,15 @@
 /**
  * Handler-side types for agent tools (Story 69.3).
  *
- * A handler is a function of its parsed arguments, created from the services
- * it is bound to. It never sees the consent gate: the call-time gate wraps it
+ * A handler is a function of its parsed arguments and the call's agent read
+ * scope, created from the services it is bound to. It never sees the consent gate: the call-time gate wraps it
  * in `registerCatalog`.
  */
 
 import type { InterimRepositoryReach } from '../types';
 import type { AgentToolArgs } from './entries';
 import type { AgentSurfaceServices, AgentToolEntry } from './types';
+import type { AgentReadScope } from '../../types/kg/agentReadScopeToken';
 
 /**
  * Interim reaches past the service layer, each with its exit story. No `db`
@@ -30,10 +31,25 @@ export type AgentHandlerServices = AgentSurfaceServices &
 export interface AgentToolResult {
   content: { type: 'text'; text: string }[];
   isError?: boolean;
+  /**
+   * MCP result metadata. Story 72.4: every result leaving the agent surface
+   * carries `{ via: "PersonalFLOW" }` here (`responseFilter/envelope.ts`).
+   */
+  _meta?: Record<string, unknown>;
+}
+
+/**
+ * What every tool call carries besides its arguments (Story 72.5): the agent
+ * read scope, built once per call by the dispatcher or the headless gate,
+ * after the gate and the pre-tool id check.
+ */
+export interface AgentToolCallContext {
+  scope: AgentReadScope;
 }
 
 export type AgentToolHandler<TEntry extends AgentToolEntry> = (
-  args: AgentToolArgs<TEntry>
+  args: AgentToolArgs<TEntry>,
+  context: AgentToolCallContext
 ) => Promise<AgentToolResult>;
 
 export type AgentToolHandlerFactory<TEntry extends AgentToolEntry> = (

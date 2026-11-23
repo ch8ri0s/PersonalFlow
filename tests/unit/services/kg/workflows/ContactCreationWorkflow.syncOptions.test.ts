@@ -7,7 +7,8 @@
  *    other caller), but a contact with no name at all, or an over-long name,
  *    is still refused;
  *  - `background_duplicate_check: false`: no per-contact duplicate scan is
- *    queued (the default still queues one);
+ *    queued (the default still queues one — DW-282: a targeted, review-only
+ *    `checkContacts` run, never the legacy `checkSingleContact`);
  *  - the form accepts `source: 'outlook'`.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
@@ -22,9 +23,9 @@ function buildServices() {
     success: true,
     data: { id: 'new-contact-1', type: 'Contact', properties: {} },
   });
-  const checkSingleContact = vi
+  const checkContacts = vi
     .fn()
-    .mockResolvedValue({ success: true, data: { duplicates_found: 0 } });
+    .mockResolvedValue({ success: true, data: { queued: 0 } });
   const validationService = new ValidationService();
   const validateSpy = vi.spyOn(validationService, 'validateContactForm');
   const services = {
@@ -37,12 +38,16 @@ function buildServices() {
     contactRelationService: {
       createContactRelations: vi.fn().mockResolvedValue([]),
     },
-    duplicateDetectionService: { checkSingleContact },
+    duplicateDetectionService: { checkContacts },
   } as unknown as ContactCreationWorkflowServices;
-  return { services, createEntity, checkSingleContact, validateSpy };
+  return { services, createEntity, checkContacts, validateSpy };
 }
 
 type ContactData = ContactCreationWorkflowOptions['contact_data'];
+
+/** The background check is deferred with setImmediate after the commit. */
+const flushImmediate = () =>
+  new Promise<void>((resolve) => setImmediate(resolve));
 
 describe('ContactCreationWorkflow — contact-sync opt-ins', () => {
   let built: ReturnType<typeof buildServices>;
@@ -123,12 +128,95 @@ describe('ContactCreationWorkflow — contact-sync opt-ins', () => {
     expect(result.error).toMatch(/Invalid email/);
   });
 
-  it('queues the background duplicate scan by default', async () => {
+  it('queues the background duplicate scan by default — targeted and review-only (DW-282)', async () => {
     await create({ first_name: 'Ada', last_name: 'Lovelace' });
+    await flushImmediate();
 
-    expect(built.checkSingleContact).toHaveBeenCalledWith(
-      expect.objectContaining({ contact_id: 'new-contact-1' })
+    expect(built.checkContacts).toHaveBeenCalledWith(['new-contact-1'], {
+      autoMerge: false,
+    });
+  });
+
+  it('launches the background scan only after the transaction committed, deferred (DW-282)', async () => {
+    let inTransaction = false;
+    let calledInTransaction = false;
+    (
+      built.services.transactionManager.withTransaction as ReturnType<
+        typeof vi.fn
+      >
+    ).mockImplementationOnce(async (fn: (tx: unknown) => unknown) => {
+      inTransaction = true;
+      try {
+        return await fn({});
+      } finally {
+        inTransaction = false;
+      }
+    });
+    built.checkContacts.mockImplementation(async () => {
+      calledInTransaction = inTransaction;
+      return { success: true, data: { queued: 0 } };
+    });
+
+    await create({ first_name: 'Ada', last_name: 'Lovelace' });
+    // Deferred: not yet launched when createContact resolves.
+    expect(built.checkContacts).not.toHaveBeenCalled();
+
+    await flushImmediate();
+    expect(built.checkContacts).toHaveBeenCalledTimes(1);
+    expect(calledInTransaction).toBe(false);
+  });
+
+  it('launches no background scan for check_only (DW-282)', async () => {
+    await create(
+      { first_name: 'Ada', last_name: 'Lovelace' },
+      { check_only: true }
     );
+    await flushImmediate();
+
+    expect(built.checkContacts).not.toHaveBeenCalled();
+  });
+
+  it('a failing background check never fails the create (DW-282)', async () => {
+    built.checkContacts.mockRejectedValueOnce(new Error('matcher exploded'));
+
+    const result = await create({ first_name: 'Ada', last_name: 'Lovelace' });
+    await flushImmediate();
+
+    expect(result.success).toBe(true);
+    expect(result.data?.contact?.id).toBe('new-contact-1');
+  });
+
+  it('an unsuccessful background check result never fails the create (DW-282)', async () => {
+    built.checkContacts.mockResolvedValueOnce({
+      success: false,
+      error: 'HistoricalDedupSweep not wired',
+    });
+
+    const result = await create({ first_name: 'Ada', last_name: 'Lovelace' });
+    await flushImmediate();
+
+    expect(result.success).toBe(true);
+  });
+
+  it('a late-bound duplicate detection service is used (DW-282)', async () => {
+    const lateCheck = vi
+      .fn()
+      .mockResolvedValue({ success: true, data: { queued: 1 } });
+    const unwired = new ContactCreationWorkflow({
+      ...built.services,
+      duplicateDetectionService: undefined,
+    });
+    unwired.setDuplicateDetectionService({ checkContacts: lateCheck });
+
+    await unwired.createContact({
+      contact_data: { first_name: 'Ada', last_name: 'Lovelace' },
+      skip_deduplication: true,
+    });
+    await flushImmediate();
+
+    expect(lateCheck).toHaveBeenCalledWith(['new-contact-1'], {
+      autoMerge: false,
+    });
   });
 
   it('background_duplicate_check: false queues no scan', async () => {
@@ -136,9 +224,10 @@ describe('ContactCreationWorkflow — contact-sync opt-ins', () => {
       { first_name: 'Ada', last_name: 'Lovelace' },
       { background_duplicate_check: false }
     );
+    await flushImmediate();
 
     expect(result.success).toBe(true);
-    expect(built.checkSingleContact).not.toHaveBeenCalled();
+    expect(built.checkContacts).not.toHaveBeenCalled();
   });
 
   it('the contact form accepts source outlook (and still refuses an unknown source)', () => {

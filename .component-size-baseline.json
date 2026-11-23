@@ -95,7 +95,7 @@
     "src/renderer/src/components/suggestions/useSuggestionsInbox.ts": [
       {
         "name": "useSuggestionsInbox",
-        "lines": 113
+        "lines": 112
       }
     ],
     "src/renderer/src/hooks/activity/useActivityCenter.ts": [
@@ -119,7 +119,7 @@
     "src/renderer/src/hooks/app/useIntegrationStatus.ts": [
       {
         "name": "useIntegrationStatus",
-        "lines": 266
+        "lines": 261
       }
     ],
     "src/renderer/src/hooks/app/useToast.ts": [

@@ -3,6 +3,7 @@ import { BaseService } from '../../BaseService';
 import type { ServiceResult } from '../../../utils/ServiceResultBuilder';
 import type { IDatabaseAccess } from '../../../types/IDatabaseAccess';
 import type { RequestContext } from '../../../types/RequestContext';
+import type { AgentReadScope } from '../../../types/kg/agentReadScopeToken';
 import { logger } from '../../../utils/logger';
 import { logService } from '../../../utils/logging';
 import { trackSearchOperation } from '../../../utils/metrics';
@@ -65,7 +66,8 @@ export class HybridSearchService extends BaseService {
 
   async hybridSearch(
     options: HybridSearchOptions,
-    context?: RequestContext
+    context?: RequestContext,
+    agent_scope?: AgentReadScope
   ): Promise<ServiceResult<HybridSearchResult[]>> {
     const reqContext = context || this.createDefaultContext('hybridSearch');
     const startTime = performance.now();
@@ -81,35 +83,57 @@ export class HybridSearchService extends BaseService {
     });
 
     return this.withRetryAndContext(
-      async () => this.runPipeline(options, startTime, reqContext),
+      async () =>
+        this.runPipeline({ options, startTime, reqContext, agent_scope }),
       'hybridSearch',
       reqContext
     );
   }
 
-  private async runPipeline(
-    options: HybridSearchOptions,
-    startTime: number,
-    reqContext: RequestContext
-  ): Promise<HybridSearchResult[]> {
+  private async runPipeline(run: {
+    options: HybridSearchOptions;
+    startTime: number;
+    reqContext: RequestContext;
+    /** Story 72.5: both retrievers filter in SQL, before fusion and MMR. */
+    agent_scope?: AgentReadScope;
+  }): Promise<HybridSearchResult[]> {
+    const { options, startTime, reqContext, agent_scope } = run;
     const topK = options.top_k ?? 5;
     const mult = options.candidate_multiplier ?? 3;
     const candidatePool = topK * mult;
 
-    const [bm25Settled, vectorSettled] = await Promise.allSettled([
-      this.fts.fullTextSearch(
-        options.query,
-        options.entity_types,
-        candidatePool
-      ),
-      this.semantic.semanticSearch({
-        query: options.query,
-        entity_types: options.entity_types,
-        limit: candidatePool,
-        use_embeddings: true,
-        similarity_threshold: options.similarity_threshold,
-      }),
-    ]);
+    const semanticOptions = {
+      query: options.query,
+      entity_types: options.entity_types,
+      limit: candidatePool,
+      use_embeddings: true,
+      similarity_threshold: options.similarity_threshold,
+    };
+    // Unscoped calls keep their exact pre-72.5 arguments.
+    const [bm25Settled, vectorSettled] = await Promise.allSettled(
+      agent_scope
+        ? [
+            this.fts.fullTextSearch(
+              options.query,
+              options.entity_types,
+              candidatePool,
+              agent_scope
+            ),
+            this.semantic.semanticSearch(
+              semanticOptions,
+              undefined,
+              agent_scope
+            ),
+          ]
+        : [
+            this.fts.fullTextSearch(
+              options.query,
+              options.entity_types,
+              candidatePool
+            ),
+            this.semantic.semanticSearch(semanticOptions),
+          ]
+    );
 
     const bm25Ranked = extractRanked(bm25Settled);
     const vectorRanked = extractRanked(vectorSettled);

@@ -31,9 +31,9 @@ know whether you are working with 40 contacts or 4,000, which changes how you
 should search.
 
 For "what am I missing" or data-cleanup questions, call `gap-analysis`: with a
-`contact_id` it lists that contact's gaps, without one it returns the same
-counts and prioritized list as the app's What to Fix view. It is the only
-definition of missing data; do not invent your own.
+`contact_id` it lists that contact's gaps, without one it returns the counts
+and prioritized list of the What to Fix view, for the records you may see.
+It is the only definition of missing data; do not invent your own.
 
 ## Access levels
 
@@ -77,6 +77,46 @@ PersonalFLOW app instead.
 
 Merging and deleting are never available to an assistant. A call to a tool not
 on this list returns `NOT_AVAILABLE_TO_HOSTS`.
+
+## Private records
+
+Some records are private to the user. A contact or company the user keeps
+private from AI assistants — and everything attached to it: its notes,
+emails, phones and relationships — behaves exactly as if it did not exist. It
+never appears in search, queries, paths, networks, counts or duplicate pairs,
+and passing its id returns `No PersonalFLOW record with id … was found.`, the
+same answer as for an id that does not exist. Settings and audit records are
+not visible either. Do not guess at or search for what might be hidden, and
+never tell the user a record is private: you cannot tell a private record from
+a missing one, and neither can anyone reading your reply.
+
+## What a response contains
+
+Each assistant has its own settings for what it never receives. By default
+email addresses, phone numbers, notes and observations are left out: a contact
+comes back without `emails` or `phones`, `get-contact` without `notes`, and an
+`Email`, `Phone` or `Note` record keeps only its `id` and `type`. A name or a
+free-text value (relation context, gap descriptions) that contains an email
+address or phone number of an omitted kind comes back as `null`. Counts and
+totals still include those records. In **Summaries Only** mode every record is
+reduced to `id`, `type`, `name`, `company` and a one-line `summary`, and free
+text (relation context, gap descriptions) is left out too.
+
+Every successful response is a JSON object that keeps the tool's own keys and
+adds:
+
+- `via`: always `"PersonalFLOW"`;
+- `entity_refs`: `[{ id, type }]` for every record the response returns
+  (`type` is `null` when the response does not say);
+- `omitted_fields`: the kinds of data this assistant never receives — the
+  same list on every response, whether or not a record had such a value;
+- `summaries_only`: whether Summaries Only is on.
+
+Every result, errors included, also carries the MCP `_meta` field
+`{ "via": "PersonalFLOW" }`. A missing field is not a gap to fill: do not ask
+the user for an email address or phone number the response omitted, and do
+not try to recover it another way. If the user wants you to see a kind of data,
+they change it in PersonalFLOW.
 
 Every call you make is recorded in PersonalFLOW's audit log — scope only, never
 contact data. The user can see what you looked at.

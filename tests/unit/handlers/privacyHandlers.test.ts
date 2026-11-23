@@ -655,6 +655,32 @@ describe('Privacy IPC Handlers', () => {
       ).toBe(false);
     });
 
+    it('updateAgentHostGrant accepts only the redaction vocabulary (72.4)', () => {
+      const schema = schemas.privacy.updateAgentHostGrant;
+      expect(
+        schema.safeParse({
+          host_id: 'claude-code',
+          redacted_fields: ['email', 'observations'],
+        }).success
+      ).toBe(true);
+      expect(
+        schema.safeParse({ host_id: 'claude-code', redacted_fields: [] })
+          .success
+      ).toBe(true);
+      expect(
+        schema.safeParse({
+          host_id: 'claude-code',
+          redacted_fields: ['email', 'linkedin'],
+        }).success
+      ).toBe(false);
+      expect(
+        schema.safeParse({
+          host_id: 'claude-code',
+          redacted_fields: ['email', 'email'],
+        }).success
+      ).toBe(false);
+    });
+
     it('without the grant writer the grant channels are unavailable', async () => {
       ({ factory: mockFactory, registeredHandlers } = makeMockFactory());
       registerPrivacyHandlers(mockFactory, mockServices);

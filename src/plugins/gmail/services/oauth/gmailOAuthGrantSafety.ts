@@ -23,6 +23,8 @@ export interface GmailGrantSafety {
   tokenStore: GmailOAuthTokenStore;
   oauthStateStore: GmailOAuthStateStore;
   unregisterCallback: (state: string) => void;
+  /** DW-277 — cancel the attempt's no-callback timeout (no-op when none). */
+  clearAbandonTimer: (state: string) => void;
   liveStateByIntegration: Map<string, string>;
   cancelledIntegrations: Set<string>;
 }
@@ -39,13 +41,50 @@ export async function abandonLiveAttempt(
   const state = safety.liveStateByIntegration.get(integration_id);
   if (!state) return;
   safety.liveStateByIntegration.delete(integration_id);
+  await dropAttempt(
+    safety,
+    state,
+    'Failed to drop in-flight Gmail OAuth state'
+  );
+}
+
+/**
+ * DW-278 — make `state` the live attempt for the integration. Called only once
+ * `startOAuthFlow` holds the loopback slot, so the attempt it replaces can no
+ * longer receive a callback: its callback, timeout and state record go. The
+ * cancel flag is lifted without ever being set, so a refresh running
+ * meanwhile never reads this as a Disconnect. Never throws. Resolves the
+ * dropped attempt's state (DW-310), or `null` when none was replaced.
+ */
+export async function replaceLiveAttempt(
+  safety: GmailGrantSafety,
+  integration_id: string,
+  state: string
+): Promise<string | null> {
+  safety.cancelledIntegrations.delete(integration_id);
+  const previous = safety.liveStateByIntegration.get(integration_id);
+  safety.liveStateByIntegration.set(integration_id, state);
+  if (!previous || previous === state) return null;
+  await dropAttempt(
+    safety,
+    previous,
+    'Failed to drop replaced Gmail OAuth state'
+  );
+  return previous;
+}
+
+/** Unregister, untime and delete one attempt. Logs a failed delete. */
+async function dropAttempt(
+  safety: GmailGrantSafety,
+  state: string,
+  failureMessage: string
+): Promise<void> {
   safety.unregisterCallback(state);
+  safety.clearAbandonTimer(state);
   try {
     await safety.oauthStateStore.delete(state);
   } catch (error) {
-    logger.warn('Failed to drop in-flight Gmail OAuth state', {
-      error: describeError(error),
-    });
+    logger.warn(failureMessage, { error: describeError(error) });
   }
 }
 
@@ -63,14 +102,15 @@ export interface GmailLoopbackAttempt {
  * unregistered and the state record's delete always attempted. The status
  * settles only while this attempt is still the live one; otherwise Disconnect
  * or a newer attempt owns it. Never throws: the status write and state cleanup
- * are logged on failure.
+ * are logged on failure. Resolves whether the attempt was still the live one.
  */
 export async function releaseFailedAttempt(
   safety: GmailGrantSafety,
   attempt: GmailLoopbackAttempt
-): Promise<void> {
+): Promise<boolean> {
   const { integrationId, state, wasConnected } = attempt;
   safety.unregisterCallback(state);
+  safety.clearAbandonTimer(state);
   const stillLive =
     safety.liveStateByIntegration.get(integrationId) === state &&
     !safety.cancelledIntegrations.has(integrationId);
@@ -95,6 +135,7 @@ export async function releaseFailedAttempt(
       error: describeError(error),
     });
   }
+  return stillLive;
 }
 
 export function assertAttemptLive(
@@ -180,6 +221,7 @@ export async function commitGmailGrant(
 
     await safety.oauthStateStore.delete(state);
     safety.liveStateByIntegration.delete(integrationId);
+    safety.clearAbandonTimer(state);
     logger.debug('OAuth state cleaned up');
   } catch (error) {
     if (tokensStored) {

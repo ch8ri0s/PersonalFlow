@@ -17,6 +17,10 @@ import {
   resetGmailOAuthCompletionStore,
 } from '../../../src/renderer/src/hooks/app/gmailOAuthCompletionStore';
 import { transformScanProgressFromBackend } from '../../../src/main/preload/helpers/transforms';
+import {
+  GMAIL_OAUTH_TIMEOUT_CODE,
+  GMAIL_OAUTH_TIMEOUT_ERROR,
+} from '../../../src/shared/ipcChannelAllowlist';
 
 // ── Mocks ────────────────────────────────────────────────────────────────────
 
@@ -656,7 +660,7 @@ describe('GmailOnboarding', () => {
   describe('DW-202: a consent-stopped discovery scan', () => {
     const RAW = 'Consent for Gmail is missing or has been withdrawn';
     const CONSENT_REQUIRED_COPY =
-      'Access stopped because consent was withdrawn. Restore consent to resume sync.';
+      'Access is stopped because consent for this integration is not active.';
     const CONSENT_UNAVAILABLE_COPY =
       'Access is paused because consent for this integration could not be read. Use Manage consent to allow or revoke it.';
 
@@ -971,13 +975,42 @@ describe('GmailOnboarding', () => {
       await waitFor(() => {
         expect(
           screen.getByText(
-            'Access stopped because consent was withdrawn. Restore consent to resume sync.'
+            'Access is stopped because consent for this integration is not active.'
           )
         ).toBeInTheDocument();
       });
       // DW-202: the Manage consent CTA belongs to a consent-stopped scan only.
       expect(
         screen.queryByTestId('gmail-scan-manage-consent')
+      ).not.toBeInTheDocument();
+    });
+
+    // DW-311 — a timed-out sign-in shows its own copy, not the generic error.
+    it('shows the translated timeout copy for a timed-out sign-in', async () => {
+      render(<GmailOnboarding />);
+      await act(async () => {
+        fireEvent.click(screen.getByTestId('gmail-connect-button'));
+      });
+
+      act(() => {
+        publishGmailOAuthFailure({
+          integrationId: 'gmail-1',
+          oauthAttemptId: 'abc',
+          error: GMAIL_OAUTH_TIMEOUT_ERROR,
+          code: GMAIL_OAUTH_TIMEOUT_CODE,
+        });
+      });
+
+      // DW-281 — the error panel message is a live region.
+      await waitFor(() => {
+        expect(screen.getByRole('alert')).toHaveTextContent(
+          'Gmail sign-in timed out. Try connecting again.'
+        );
+      });
+      expect(
+        screen.queryByText(
+          'Something went wrong while connecting to Gmail. Please try again.'
+        )
       ).not.toBeInTheDocument();
     });
 

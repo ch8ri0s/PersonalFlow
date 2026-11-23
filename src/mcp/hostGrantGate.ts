@@ -31,6 +31,7 @@
 import {
   agentErrorResult,
   LEGACY_UNNAMED_HOST_ID,
+  type AgentErrorResult,
 } from '../shared/agentSurface/agentSurfaceTypes';
 import { resolveToolMode } from '../shared/agentSurface/agentHostGrant';
 import type { AgentHostState } from '../shared/agentSurface/agentHostGrant';
@@ -40,7 +41,12 @@ import type {
 } from '../services/kg/privacy/agentHostGrantState';
 import { loadAgentHostGrantState } from '../services/kg/privacy/agentHostGrantState';
 import type { ConsentService } from '../services/kg/privacy/ConsentService';
-import { checkWriterLock, type ToolGate } from './consent';
+import {
+  checkWriterLock,
+  type GateAdmission,
+  type GatedTool,
+  type ToolGate,
+} from './consent';
 import {
   CONSENT_REVOKED_MESSAGE,
   HOST_NOT_ENABLED_MESSAGE,
@@ -60,6 +66,31 @@ export interface HeadlessHostGateOptions {
   readState: () => Promise<AgentHostGrantSnapshot>;
 }
 
+/** The refusal for `tool` under `snapshot` (null: unreadable), or null. */
+function refusalFor(
+  tool: GatedTool,
+  snapshot: AgentHostGrantSnapshot | null
+): AgentErrorResult | null {
+  if (!snapshot) {
+    return agentErrorResult('HOST_NOT_ENABLED', HOST_UNCONFIRMED_MESSAGE);
+  }
+  if (snapshot.state === 'none') {
+    return agentErrorResult('HOST_NOT_ENABLED', LEGACY_HOST_NO_GRANT_MESSAGE);
+  }
+  if (snapshot.state === 'pending') {
+    return agentErrorResult('HOST_NOT_ENABLED', HOST_NOT_ENABLED_MESSAGE);
+  }
+  if (snapshot.state === 'revoked') {
+    return agentErrorResult('CONSENT_REVOKED', CONSENT_REVOKED_MESSAGE);
+  }
+  const mode = resolveToolMode(snapshot.row.tool_modes, tool.name, tool.class);
+  if (mode === 'off') {
+    return agentErrorResult('TOOL_OFF', toolOffMessage(tool.name));
+  }
+  // Divergence C: `propose` / `direct` writes run directly (lock-gated).
+  return tool.class === 'read' ? null : checkWriterLock();
+}
+
 export function createHeadlessHostGate(
   options: HeadlessHostGateOptions
 ): HeadlessHostGate {
@@ -71,34 +102,21 @@ export function createHeadlessHostGate(
     }
   }
 
+  /**
+   * The verdict and the grant row it was read from (Story 72.4): the
+   * response filter applies that very row's redaction settings.
+   */
+  async function admit(tool: GatedTool): Promise<GateAdmission> {
+    const snapshot = await read();
+    const refusal = refusalFor(tool, snapshot);
+    if (refusal) return { refusal, grant: null };
+    return { refusal: null, grant: snapshot?.row ?? null };
+  }
+
   return {
+    admit,
     async check(tool) {
-      const snapshot = await read();
-      if (!snapshot) {
-        return agentErrorResult('HOST_NOT_ENABLED', HOST_UNCONFIRMED_MESSAGE);
-      }
-      if (snapshot.state === 'none') {
-        return agentErrorResult(
-          'HOST_NOT_ENABLED',
-          LEGACY_HOST_NO_GRANT_MESSAGE
-        );
-      }
-      if (snapshot.state === 'pending') {
-        return agentErrorResult('HOST_NOT_ENABLED', HOST_NOT_ENABLED_MESSAGE);
-      }
-      if (snapshot.state === 'revoked') {
-        return agentErrorResult('CONSENT_REVOKED', CONSENT_REVOKED_MESSAGE);
-      }
-      const mode = resolveToolMode(
-        snapshot.row.tool_modes,
-        tool.name,
-        tool.class
-      );
-      if (mode === 'off') {
-        return agentErrorResult('TOOL_OFF', toolOffMessage(tool.name));
-      }
-      // Divergence C: `propose` / `direct` writes run directly (lock-gated).
-      return tool.class === 'read' ? null : checkWriterLock();
+      return (await admit(tool)).refusal;
     },
     async describe() {
       const snapshot = await read();

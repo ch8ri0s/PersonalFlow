@@ -39,7 +39,7 @@ export const GraphControls: React.FC<GraphControlsProps> = ({
 }) => {
   const { tAccessibility, tGraphMode } = useTranslation();
   const btn =
-    'h-10 w-10 inline-flex items-center justify-center rounded-[var(--radius-sm)] text-[var(--color-gray-700)] dark:text-[var(--color-gray-300)] u-focus-ring hover:bg-[var(--hover-bg)] dark:hover:bg-[var(--hover-bg-dark)]';
+    'h-10 w-10 inline-flex items-center justify-center rounded-[var(--radius-sm)] text-[var(--color-gray-700)] u-focus-ring hover:bg-[var(--hover-bg)] dark:hover:bg-[var(--hover-bg-dark)]';
 
   const showResetToSeed =
     onResetToSeed && visibleNodeCount !== undefined && visibleNodeCount > 25;

@@ -3,10 +3,19 @@ import { randomUUID } from 'node:crypto';
 import type { IDatabaseAccess } from '../types/IDatabaseAccess';
 import { emitContactInteractionInserted } from './contactInteractionEvents';
 import type {
-  InteractionRecorderLike,
+  CalendarInteractionStoreLike,
   LatestInteraction,
   RecordInteractionInput,
 } from './ContactInteractionRepository.types';
+
+/**
+ * DW-55: `getLatestInteraction` answers only for a live contact. Binds the
+ * contact id once more; a PK probe, so the interaction read stays a seek.
+ */
+const CURRENT_CONTACT_GUARD = `EXISTS (
+  SELECT 1 FROM entities e
+  WHERE e.id = ? AND e.is_current = 1 AND e.deleted_at IS NULL
+)`;
 
 /**
  * Story 55.4 (Epic 55 — Freshness Cockpit): thin store over
@@ -22,7 +31,7 @@ import type {
  * it inside `withTransaction`, a DB error propagates and rolls the enclosing
  * transaction back rather than being silently swallowed here.
  */
-export class ContactInteractionRepository implements InteractionRecorderLike {
+export class ContactInteractionRepository implements CalendarInteractionStoreLike {
   constructor(private readonly db: IDatabaseAccess) {}
 
   /**
@@ -101,6 +110,11 @@ export class ContactInteractionRepository implements InteractionRecorderLike {
    * later than it are skipped, so a caller that rejects far-future values as
    * corrupt still gets the newest valid row instead of none. Still an index
    * seek: the bound is a range on the indexed `occurred_at`.
+   *
+   * DW-55: only a current, non-deleted contact answers — a soft-deleted or
+   * merged-away contact's leftover rows return `null`. The guard is an
+   * `EXISTS` probe on the `entities` PK, so the read stays a seek on
+   * `idx_contact_interactions_latest`.
    */
   getLatestInteraction(
     contactId: string,
@@ -111,10 +125,11 @@ export class ContactInteractionRepository implements InteractionRecorderLike {
         SELECT occurred_at, interaction_type, source
         FROM contact_interactions
         WHERE contact_id = ? AND occurred_at <= ?
+          AND ${CURRENT_CONTACT_GUARD}
         ORDER BY occurred_at DESC
         LIMIT 1
       `);
-      const row = bounded.get(contactId, notAfter) as
+      const row = bounded.get(contactId, notAfter, contactId) as
         LatestInteraction | undefined;
       return row ?? null;
     }
@@ -122,11 +137,40 @@ export class ContactInteractionRepository implements InteractionRecorderLike {
       SELECT occurred_at, interaction_type, source
       FROM contact_interactions
       WHERE contact_id = ?
+        AND ${CURRENT_CONTACT_GUARD}
       ORDER BY occurred_at DESC
       LIMIT 1
     `);
-    const row = stmt.get(contactId) as LatestInteraction | undefined;
+    const row = stmt.get(contactId, contactId) as LatestInteraction | undefined;
     return row ?? null;
+  }
+
+  /**
+   * DW-54: delete every interaction row for one upstream item — e.g. all
+   * attendees' `('calendar', <externalId>)` rows when the event is cancelled —
+   * and return the distinct contact ids that lost a row. Only the exact
+   * `(source, source_ref)` pair is matched, so other channels are untouched.
+   *
+   * Announces each returned id via `emitContactInteractionInserted` (the
+   * relationship-score signal). Does NOT touch `entities.last_interaction_*`;
+   * callers follow up with {@link recomputeLastInteraction} per returned id.
+   * Un-caught:
+   * transaction-participating.
+   */
+  removeBySourceRef(source: string, sourceRef: string): string[] {
+    const stmt = this.db.prepare(`
+      DELETE FROM contact_interactions
+      WHERE source = ? AND source_ref = ?
+      RETURNING contact_id
+    `);
+    const rows = stmt.all(source, sourceRef) as Array<{ contact_id: string }>;
+    const contactIds = [...new Set(rows.map((row) => row.contact_id))];
+    // Story 11.2 signal, mirroring the insert choke point: each contact that
+    // lost a row needs its relationship score recomputed.
+    for (const contactId of contactIds) {
+      emitContactInteractionInserted(contactId);
+    }
+    return contactIds;
   }
 
   /**

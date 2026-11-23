@@ -12,6 +12,10 @@ import type { CoalescerScheduler } from '../../../../../src/electron/main/agentL
 import { createAgentCallAuditor } from '../../../../../src/electron/main/agentDispatcher/agentCallAuditor';
 import { AGENT_CATALOG } from '../../../../../src/mcp/catalog';
 import {
+  legacyAgentReads,
+  type LegacyAgentReadsOptions,
+} from '../../../mcp/plugins/legacyAgentReads';
+import {
   createParamsHasher,
   type ParamsHashKeychain,
 } from '../../../../../src/electron/main/agentDispatcher/paramsHash';
@@ -67,14 +71,21 @@ export function fakeSettings(
   return { service, values, state };
 }
 
+/**
+ * A stub pack. Story 72.5: unless overridden, `agentReadService` builds a
+ * scope and treats every id as in scope except `hidden`.
+ */
 export function stubPack(
   audit: ReturnType<typeof recordingAuditSink>['sink'],
-  overrides: Partial<AgentHandlerServices> = {}
+  overrides: Partial<AgentHandlerServices> = {},
+  options: LegacyAgentReadsOptions = {}
 ): AgentHandlerServices {
-  return {
+  const pack = {
     auditLogService: audit,
     ...overrides,
-  } as unknown as AgentHandlerServices;
+  } as Record<string, unknown>;
+  pack.agentReadService ??= legacyAgentReads(pack, options);
+  return pack as unknown as AgentHandlerServices;
 }
 
 /**
@@ -145,6 +156,11 @@ export const FULL_CONTEXT: AgentLedgerCallContext = {
   profile: 'full',
 };
 
+/** Story 72.4: what every dispatcher return looks like (the `_meta` marker). */
+export function marked<T extends object>(result: T) {
+  return { ...result, _meta: { via: 'PersonalFLOW' } };
+}
+
 export function parseText(result: unknown): unknown {
   const text = (result as { content: { text: string }[] }).content[0].text;
   return JSON.parse(text);
@@ -162,13 +178,18 @@ export function fakeGrants() {
   const listeners = new Set<(host: string) => void>();
   const ensured: string[] = [];
   const state = { unreadable: false };
-  const row = () => ({
-    host_id: 'x',
+  /** Story 72.4: the shared redaction columns (raw, so tests can corrupt them). */
+  const redaction: { redacted_fields: unknown; summaries_only: unknown } = {
+    redacted_fields: [],
+    summaries_only: false,
+  };
+  const row = (host = 'x') => ({
+    host_id: host,
     display_name: null,
     tool_modes: modes,
     merge_mode: 'off' as const,
-    redacted_fields: [],
-    summaries_only: false,
+    redacted_fields: redaction.redacted_fields as string[] | null,
+    summaries_only: redaction.summaries_only as boolean | null,
     created_at: 't',
     updated_at: 't',
   });
@@ -179,7 +200,7 @@ export function fakeGrants() {
       const current = states[host] ?? 'enabled';
       return current === 'none'
         ? { state: 'none' as const, row: null }
-        : { state: current, row: row() };
+        : { state: current, row: row(host) };
     }),
     ensurePendingGrant: vi.fn(async (host: string) => {
       ensured.push(host);
@@ -211,6 +232,7 @@ export function fakeGrants() {
     states,
     ensured,
     state,
+    redaction,
     change,
     readOff,
     listenerCount,

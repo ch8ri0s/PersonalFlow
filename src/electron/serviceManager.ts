@@ -353,11 +353,12 @@ async function shutdownIntegrationServices(services: Services): Promise<void> {
   ) {
     services.autoSyncScheduler.stop();
   }
-  if (
-    services.postHogAnalyticsService &&
-    typeof services.postHogAnalyticsService.stop === 'function'
-  ) {
-    services.postHogAnalyticsService.stop();
+  const postHog = services.postHogAnalyticsService;
+  if (postHog && typeof postHog.shutdown === 'function') {
+    // Quit (not opt-out): deliver the last batch instead of discarding it.
+    await postHog.shutdown();
+  } else if (postHog && typeof postHog.stop === 'function') {
+    postHog.stop();
   }
   if (
     services.opikService &&

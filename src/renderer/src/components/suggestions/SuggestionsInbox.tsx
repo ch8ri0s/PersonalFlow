@@ -25,6 +25,7 @@ import { BulkApproveConfirmDialog } from '../ai/BulkApproveConfirmDialog';
 import { ExtractionProgress } from '../ai/ExtractionProgress';
 import { cn } from '../../lib/utils';
 import { useTranslation } from 'react-i18next';
+import { useCallback, useRef, type RefObject } from 'react';
 import { LoadingSpinner } from '../LoadingSpinner';
 import { useSuggestionsInbox } from './useSuggestionsInbox';
 import { useTagScan } from './useTagScan';
@@ -108,6 +109,8 @@ interface FilterBarProps {
   pendingCount: number;
   isLoading: boolean;
   onRefresh: () => void;
+  /** DW-312 — focus target after a banner grant unmounts the focused control. */
+  refreshButtonRef?: RefObject<HTMLButtonElement | null>;
   onScan: () => void;
   isScanning: boolean;
 }
@@ -124,6 +127,7 @@ const FilterBar = ({
   pendingCount,
   isLoading,
   onRefresh,
+  refreshButtonRef,
   onScan,
   isScanning,
 }: FilterBarProps) => {
@@ -236,6 +240,7 @@ const FilterBar = ({
             : t('suggestions.scanForTags')}
         </Button>
         <Button
+          ref={refreshButtonRef}
           variant="ghost"
           size="sm"
           className="h-8"
@@ -341,6 +346,14 @@ const ErrorBanner = ({
 export const SuggestionsInbox = ({ className }: SuggestionsInboxProps) => {
   const inbox = useSuggestionsInbox();
   const { isScanning, scan: handleScan } = useTagScan(inbox.refresh);
+  const refreshButtonRef = useRef<HTMLButtonElement>(null);
+  const { clearScanConsentCode } = inbox;
+  // DW-312 — the grant unmounts the banner (and its focused Allow button):
+  // move focus to Refresh, the user's next step, instead of dropping to body.
+  const handleConsentGranted = useCallback(() => {
+    clearScanConsentCode();
+    refreshButtonRef.current?.focus();
+  }, [clearScanConsentCode]);
 
   return (
     <div className={cn('flex flex-col h-full', className)}>
@@ -366,6 +379,7 @@ export const SuggestionsInbox = ({ className }: SuggestionsInboxProps) => {
         pendingCount={inbox.counts?.pending ?? 0}
         isLoading={inbox.isLoading}
         onRefresh={inbox.refresh}
+        refreshButtonRef={refreshButtonRef}
         onScan={handleScan}
         isScanning={isScanning}
       />
@@ -385,7 +399,10 @@ export const SuggestionsInbox = ({ className }: SuggestionsInboxProps) => {
       {inbox.error && (
         <ErrorBanner error={inbox.error} onRetry={inbox.refresh} />
       )}
-      <ScanConsentBanner code={inbox.scanConsentCode} />
+      <ScanConsentBanner
+        code={inbox.scanConsentCode}
+        onConsentGranted={handleConsentGranted}
+      />
       {inbox.isLoading && inbox.suggestions.length === 0 && (
         <SuggestionsLoadingSpinner />
       )}

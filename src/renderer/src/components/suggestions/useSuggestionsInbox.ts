@@ -136,6 +136,8 @@ export interface UseSuggestionsInboxReturn {
   refresh: () => void;
   /** DW-279 — consent refusal code that stopped the last Gmail scan, if any. */
   scanConsentCode: string | null;
+  /** DW-312 — consent was granted from the banner's row: hide the banner (no rescan). */
+  clearScanConsentCode: () => void;
 }
 
 /** Gmail scan trigger + polling, extracted to reduce main hook size. */
@@ -211,7 +213,13 @@ function useGmailScanTrigger(refreshSuggestions: () => void) {
     }
   }, [refreshSuggestions]);
 
-  return { scanTriggeredRef, triggerGmailScan, scanConsentCode };
+  const clearScanConsentCode = useCallback(() => setScanConsentCode(null), []);
+
+  return {
+    scanTriggeredRef,
+    triggerGmailScan,
+    consent: { scanConsentCode, clearScanConsentCode },
+  };
 }
 
 /** Action handlers for approve/dismiss/defer/bulk, extracted to reduce main hook size. */
@@ -344,8 +352,8 @@ export function useSuggestionsInbox(): UseSuggestionsInboxReturn {
     initialQueryOptions: queryOptions,
   });
 
-  const { scanTriggeredRef, triggerGmailScan, scanConsentCode } =
-    useGmailScanTrigger(refreshSuggestions);
+  const scan = useGmailScanTrigger(refreshSuggestions);
+  const { scanTriggeredRef, triggerGmailScan } = scan;
 
   useEffect(() => {
     fetchSuggestions(queryOptions);
@@ -421,6 +429,6 @@ export function useSuggestionsInbox(): UseSuggestionsInboxReturn {
     handleBulkDismissClick: sel.handleBulkDismissClick,
     executeBulkOperation,
     refresh,
-    scanConsentCode,
+    ...scan.consent,
   };
 }

@@ -130,9 +130,12 @@ export class GmailConnector extends BaseDataConnector {
       );
 
       if (!messagesResult.success || !messagesResult.data) {
+        // DW-227 — keep the refusal code (e.g. CONSENT_REQUIRED) so a caller
+        // can tell a consent refusal from a fetch failure.
         return {
           success: false,
           error: messagesResult.error || 'Failed to fetch messages',
+          ...(messagesResult.code ? { code: messagesResult.code } : {}),
         };
       }
 

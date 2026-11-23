@@ -351,6 +351,88 @@ describe('ActivityRegistryService', () => {
         .get(activity.id) as any;
       expect(row.error_message).toBe('Unknown error');
     });
+
+    // DW-280 — the consent code reaches the activity record and the event.
+    it('stores errorCode in context.error_code and emits it on the event', () => {
+      const activity = service.registerActivity({
+        workflow_type: 'gmail_scan',
+        title: 'Scan',
+        context: { source: 'gmail' },
+      });
+      const events: ActivityProgressEvent[] = [];
+      service.addListener((event) => events.push(event));
+
+      service.failActivity(
+        activity.id,
+        'Consent for Gmail is missing or has been withdrawn',
+        'CONSENT_REQUIRED'
+      );
+
+      const row = db
+        .prepare('SELECT * FROM workflow_activities WHERE id = ?')
+        .get(activity.id) as any;
+      expect(JSON.parse(row.context)).toEqual({
+        source: 'gmail',
+        error_code: 'CONSENT_REQUIRED',
+      });
+      expect(events.at(-1)?.error_code).toBe('CONSENT_REQUIRED');
+      expect(service.getActivity(activity.id)?.context).toEqual({
+        source: 'gmail',
+        error_code: 'CONSENT_REQUIRED',
+      });
+    });
+
+    it('leaves context untouched and emits a null error_code without a code', () => {
+      const activity = service.registerActivity({
+        workflow_type: 'gmail_scan',
+        title: 'Scan',
+      });
+      const events: ActivityProgressEvent[] = [];
+      service.addListener((event) => events.push(event));
+
+      service.failActivity(activity.id, 'Network error');
+
+      const row = db
+        .prepare('SELECT * FROM workflow_activities WHERE id = ?')
+        .get(activity.id) as any;
+      expect(row.context).toBeNull();
+      expect(events.at(-1)?.error_code).toBeNull();
+    });
+  });
+
+  describe('retryActivity', () => {
+    it('does not copy the failed attempt error_code into the new activity', () => {
+      const activity = service.registerActivity({
+        workflow_type: 'gmail_scan',
+        title: 'Scan',
+        context: { source: 'gmail' },
+      });
+      service.failActivity(activity.id, 'Consent refused', 'CONSENT_REQUIRED');
+
+      const retried = service.retryActivity(activity.id);
+
+      expect(retried).not.toBeNull();
+      expect(retried?.context).toEqual({ source: 'gmail' });
+      const row = db
+        .prepare('SELECT * FROM workflow_activities WHERE id = ?')
+        .get(retried!.id) as any;
+      expect(JSON.parse(row.context)).toEqual({ source: 'gmail' });
+    });
+
+    it('persists a NULL context when error_code was the only key', () => {
+      const activity = service.registerActivity({
+        workflow_type: 'gmail_scan',
+        title: 'Scan',
+      });
+      service.failActivity(activity.id, 'Consent refused', 'CONSENT_REQUIRED');
+
+      const retried = service.retryActivity(activity.id);
+
+      const row = db
+        .prepare('SELECT * FROM workflow_activities WHERE id = ?')
+        .get(retried!.id) as any;
+      expect(row.context).toBeNull();
+    });
   });
 
   // ── Cancellation ───────────────────────────────────────────────────

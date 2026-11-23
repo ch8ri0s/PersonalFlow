@@ -120,6 +120,7 @@ export class AppleContactsConnector extends BaseDataConnector {
         return {
           success: false,
           error: permissionResult.error || 'Failed to request permission',
+          ...(permissionResult.code ? { code: permissionResult.code } : {}),
         };
       }
 
@@ -153,17 +154,27 @@ export class AppleContactsConnector extends BaseDataConnector {
   }
 
   /**
-   * Test connection to Apple Contacts
+   * Test connection to Apple Contacts.
+   *
+   * DW-228 — a withdrawn or unreadable `mac_contacts` consent is not a healthy
+   * connection: the consent refusal itself is returned (`success: false` with
+   * the `CONSENT_*` code), the same as `authenticate`, before any status read.
    */
   async testConnection(
     _integrationId: string
   ): Promise<ServiceResult<HealthCheckResult>> {
     try {
+      const decision = await this.appleSyncService.checkMacContactsConsent();
+      if (decision !== 'allow') {
+        return consentRefusal(decision);
+      }
+
       const statusResult = await this.appleSyncService.getStatus();
 
       if (!statusResult.success) {
         return this.createFailureResult(
-          statusResult.error || 'Failed to check status'
+          statusResult.error || 'Failed to check status',
+          statusResult.code
         );
       }
 
@@ -175,12 +186,17 @@ export class AppleContactsConnector extends BaseDataConnector {
   }
 
   /**
-   * Create failure result for health check
+   * Create failure result for health check. A `code` from the sync service is
+   * carried through (DW-228), as `createSyncFailure` does.
    */
-  private createFailureResult(error: string): ServiceResult<HealthCheckResult> {
+  private createFailureResult(
+    error: string,
+    code?: ServiceResult<HealthCheckResult>['code']
+  ): ServiceResult<HealthCheckResult> {
     return {
       success: false,
       error,
+      ...(code ? { code } : {}),
     };
   }
 

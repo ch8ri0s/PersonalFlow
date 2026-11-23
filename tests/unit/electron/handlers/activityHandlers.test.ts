@@ -19,6 +19,10 @@ import type {
 } from '../../../../src/services/kg/orchestration/ActivityRegistry.types';
 import { logger } from '../../../../src/utils/logger';
 import { bindServiceRequirement } from '../../../../src/electron/handlers/serviceRequirement';
+import {
+  CONSENT_REQUIRED_CODE,
+  ConsentGatedError,
+} from '../../../../src/services/kg/privacy/consentInterlock';
 
 // Mock logger before any imports that use it
 vi.mock('../../../../src/utils/logger', () => ({
@@ -240,7 +244,24 @@ describe('activityHandlers', () => {
         itemsProcessed: 33,
         estimatedRemainingSeconds: 60,
         errorMessage: null,
+        errorCode: null,
       });
+    });
+
+    // DW-280 — the failure code reaches the renderer on the live event.
+    it('should forward error_code as errorCode', () => {
+      const event = buildProgressEvent({
+        status: 'failed',
+        error_message: 'Consent for Gmail is missing or has been withdrawn',
+        error_code: 'CONSENT_REQUIRED',
+      });
+      capturedProgressListener!(event);
+
+      const sent = mockWebContentsSend.mock.calls[0][1] as Record<
+        string,
+        unknown
+      >;
+      expect(sent.errorCode).toBe('CONSENT_REQUIRED');
     });
 
     it('should transform snake_case event fields to camelCase', () => {
@@ -562,7 +583,30 @@ describe('activityHandlers', () => {
 
         expect(mockRegistry.failActivity).toHaveBeenCalledWith(
           'act-new',
-          'Network error'
+          'Network error',
+          undefined
+        );
+      });
+
+      // DW-280 — a retried scan stopped by consent keeps its code.
+      it('passes the consent code to failActivity when the retry is refused', async () => {
+        const handler = registeredHandlers.get('activity:retry');
+        const newActivity = buildActivity({
+          id: 'act-new',
+          workflow_type: 'gmail_scan',
+        });
+        mockRegistry.retryActivity.mockReturnValue(newActivity);
+        mockGmailScanService.startScan.mockRejectedValue(
+          new ConsentGatedError(CONSENT_REQUIRED_CODE, 'Consent required')
+        );
+
+        await handler.handler({ activity_id: 'act-1' });
+        await new Promise((r) => setTimeout(r, 0));
+
+        expect(mockRegistry.failActivity).toHaveBeenCalledWith(
+          'act-new',
+          'Consent required',
+          CONSENT_REQUIRED_CODE
         );
       });
 
@@ -580,7 +624,8 @@ describe('activityHandlers', () => {
 
         expect(mockRegistry.failActivity).toHaveBeenCalledWith(
           'act-new',
-          'Retry re-invocation failed'
+          'Retry re-invocation failed',
+          undefined
         );
       });
 
@@ -603,7 +648,8 @@ describe('activityHandlers', () => {
 
         expect(mockRegistry.failActivity).toHaveBeenCalledWith(
           'act-new',
-          'Gmail plugin not available'
+          'Gmail plugin not available',
+          undefined
         );
       });
 
@@ -625,7 +671,8 @@ describe('activityHandlers', () => {
 
         expect(mockRegistry.failActivity).toHaveBeenCalledWith(
           'act-new',
-          'Gmail plugin not available'
+          'Gmail plugin not available',
+          undefined
         );
       });
 
@@ -647,7 +694,8 @@ describe('activityHandlers', () => {
 
         expect(mockRegistry.failActivity).toHaveBeenCalledWith(
           'act-new',
-          'Gmail scan not available via plugin'
+          'Gmail scan not available via plugin',
+          undefined
         );
       });
     });

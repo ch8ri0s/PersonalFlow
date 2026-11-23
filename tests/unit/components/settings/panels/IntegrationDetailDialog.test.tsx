@@ -155,6 +155,24 @@ vi.mock(
   })
 );
 
+// DW-252 — record the props the dialog hands the (real) Apple panel.
+const applePanelProps = vi.fn();
+vi.mock(
+  '../../../../../src/renderer/src/components/settings/panels/AppleContactsSyncPanel',
+  async (importOriginal) => {
+    const actual =
+      await importOriginal<
+        typeof import('../../../../../src/renderer/src/components/settings/panels/AppleContactsSyncPanel')
+      >();
+    return {
+      AppleContactsSyncPanel: (props: Record<string, unknown>) => {
+        applePanelProps(props);
+        return React.createElement(actual.AppleContactsSyncPanel, props);
+      },
+    };
+  }
+);
+
 // Mock window.kg.invoke
 const mockInvoke = vi.fn();
 
@@ -318,6 +336,20 @@ describe('IntegrationDetailDialog', () => {
       );
       const email = screen.getByTestId('integration-detail-email');
       expect(email).toHaveTextContent('user@gmail.com');
+    });
+
+    it('threads onConsentGranted into the Apple Contacts panel (DW-252)', () => {
+      const onConsentGranted = vi.fn().mockResolvedValue(undefined);
+      render(
+        <IntegrationDetailDialog
+          {...defaultProps}
+          service={macContactsService}
+          onConsentGranted={onConsentGranted}
+        />
+      );
+      expect(applePanelProps).toHaveBeenLastCalledWith(
+        expect.objectContaining({ onConsentGranted })
+      );
     });
 
     it('does not display account email when not available', () => {

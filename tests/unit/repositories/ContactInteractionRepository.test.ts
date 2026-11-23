@@ -6,6 +6,7 @@ vi.unmock('better-sqlite3');
 
 import Database from 'better-sqlite3';
 import { ContactInteractionRepository } from '../../../src/repositories/ContactInteractionRepository';
+import { onContactInteractionInserted } from '../../../src/repositories/contactInteractionEvents';
 import type { IDatabaseAccess } from '../../../src/types/IDatabaseAccess';
 
 /**
@@ -53,6 +54,7 @@ describe('ContactInteractionRepository', () => {
       CREATE TABLE entities (
         id TEXT PRIMARY KEY,
         is_current INTEGER NOT NULL DEFAULT 1,
+        deleted_at TEXT,
         last_interaction_at TEXT,
         last_interaction_type TEXT
       );
@@ -737,6 +739,184 @@ describe('ContactInteractionRepository', () => {
           last_interaction_type: null,
         });
       });
+    });
+  });
+
+  // DW-55: a soft-deleted / merged-away contact has no "latest interaction".
+  describe('getLatestInteraction — current-contact guard (DW-55)', () => {
+    beforeEach(() => {
+      repo.recordInteraction({
+        contact_id: 'c1',
+        source: 'gmail',
+        interaction_type: 'email',
+        occurred_at: '2026-06-01T00:00:00.000Z',
+        source_ref: 'msg-1',
+      });
+    });
+
+    it('returns null for a contact with is_current = 0 (bounded and unbounded)', () => {
+      rawDb.prepare(`UPDATE entities SET is_current = 0 WHERE id = 'c1'`).run();
+      expect(repo.getLatestInteraction('c1')).toBeNull();
+      expect(
+        repo.getLatestInteraction('c1', '2027-01-01T00:00:00.000Z')
+      ).toBeNull();
+    });
+
+    it('returns null for a contact with deleted_at set (bounded and unbounded)', () => {
+      rawDb
+        .prepare(
+          `UPDATE entities SET deleted_at = '2026-07-01T00:00:00Z' WHERE id = 'c1'`
+        )
+        .run();
+      expect(repo.getLatestInteraction('c1')).toBeNull();
+      expect(
+        repo.getLatestInteraction('c1', '2027-01-01T00:00:00.000Z')
+      ).toBeNull();
+    });
+
+    it('returns null for rows whose contact has no entities row', () => {
+      rawDb.pragma('foreign_keys = OFF');
+      rawDb
+        .prepare(
+          `INSERT INTO contact_interactions
+             (id, contact_id, source, interaction_type, occurred_at, source_ref)
+           VALUES ('x', 'ghost', 'gmail', 'email', '2026-01-01T00:00:00.000Z', 'm')`
+        )
+        .run();
+      expect(repo.getLatestInteraction('ghost')).toBeNull();
+    });
+
+    it('still answers for a live contact, as an index seek', () => {
+      expect(repo.getLatestInteraction('c1')).toEqual({
+        occurred_at: '2026-06-01T00:00:00.000Z',
+        interaction_type: 'email',
+        source: 'gmail',
+      });
+      expect(
+        repo.getLatestInteraction('c1', '2027-01-01T00:00:00.000Z')
+      ).toMatchObject({ source: 'gmail' });
+      // Capture the repository's own SQL, then EXPLAIN exactly that.
+      const seen: string[] = [];
+      const access = makeDbAccess(rawDb);
+      const spying = new ContactInteractionRepository({
+        ...access,
+        prepare: (sql: string) => {
+          seen.push(sql);
+          return access.prepare(sql);
+        },
+      } as IDatabaseAccess);
+      spying.getLatestInteraction('c1');
+      spying.getLatestInteraction('c1', '2027-01-01T00:00:00.000Z');
+      expect(seen).toHaveLength(2);
+      const plan = [
+        ...(rawDb
+          .prepare(`EXPLAIN QUERY PLAN ${seen[0]}`)
+          .all('c1', 'c1') as Array<{ detail: string }>),
+        ...(rawDb
+          .prepare(`EXPLAIN QUERY PLAN ${seen[1]}`)
+          .all('c1', '2027-01-01T00:00:00.000Z', 'c1') as Array<{
+          detail: string;
+        }>),
+      ];
+      const details = plan.map((step) => step.detail).join(' | ');
+      expect(details).toContain('idx_contact_interactions_latest');
+      expect(details).not.toContain('USE TEMP B-TREE');
+    });
+  });
+
+  // DW-54: a cancelled calendar event drops its rows for every attendee.
+  describe('removeBySourceRef (DW-54)', () => {
+    const record = (
+      contactId: string,
+      source: string,
+      ref: string,
+      at = '2026-06-01T00:00:00.000Z'
+    ) =>
+      repo.recordInteraction({
+        contact_id: contactId,
+        source,
+        interaction_type: source === 'calendar' ? 'meeting' : 'email',
+        occurred_at: at,
+        source_ref: ref,
+      });
+
+    const remaining = () =>
+      (
+        rawDb
+          .prepare(
+            `SELECT contact_id || '|' || source || '|' || source_ref AS k
+             FROM contact_interactions ORDER BY k`
+          )
+          .all() as Array<{ k: string }>
+      ).map((row) => row.k);
+
+    it('removes only rows matching both source and ref, returning distinct contact ids', () => {
+      record('c1', 'calendar', 'evt-1');
+      record('c2', 'calendar', 'evt-1');
+      record('c1', 'gmail', 'evt-1');
+      record('c1', 'calendar', 'evt-2');
+
+      const emitted: string[] = [];
+      const off = onContactInteractionInserted((id) => emitted.push(id));
+      const ids = repo.removeBySourceRef('calendar', 'evt-1');
+      off();
+
+      expect([...ids].sort()).toEqual(['c1', 'c2']);
+      // Relationship-score signal: once per distinct contact that lost a row.
+      expect(emitted.sort()).toEqual(['c1', 'c2']);
+      expect(remaining()).toEqual(['c1|calendar|evt-2', 'c1|gmail|evt-1']);
+    });
+
+    it('returns [] and deletes nothing when no row carries the ref', () => {
+      record('c1', 'calendar', 'evt-1');
+      const emitted: string[] = [];
+      const off = onContactInteractionInserted((id) => emitted.push(id));
+      expect(repo.removeBySourceRef('calendar', 'evt-404')).toEqual([]);
+      off();
+      expect(emitted).toEqual([]);
+      expect(countRows(rawDb)).toBe(1);
+    });
+
+    it('with recompute, falls back to the next-newest row or NULL', () => {
+      record('c1', 'gmail', 'msg-old', '2026-01-01T00:00:00.000Z');
+      record('c1', 'calendar', 'evt-1', '2026-06-01T00:00:00.000Z');
+      record('c2', 'calendar', 'evt-1', '2026-06-01T00:00:00.000Z');
+
+      for (const id of repo.removeBySourceRef('calendar', 'evt-1')) {
+        repo.recomputeLastInteraction(id);
+      }
+
+      const read = (id: string) =>
+        rawDb
+          .prepare(
+            'SELECT last_interaction_at, last_interaction_type FROM entities WHERE id = ?'
+          )
+          .get(id);
+      expect(read('c1')).toEqual({
+        last_interaction_at: '2026-01-01T00:00:00.000Z',
+        last_interaction_type: 'email',
+      });
+      expect(read('c2')).toEqual({
+        last_interaction_at: null,
+        last_interaction_type: null,
+      });
+      expect(repo.getLatestInteraction('c1')?.source).toBe('gmail');
+      expect(repo.getLatestInteraction('c2')).toBeNull();
+    });
+
+    it('leaves a newer row from another source as the latest', () => {
+      record('c1', 'calendar', 'evt-1', '2026-06-01T00:00:00.000Z');
+      record('c1', 'gmail', 'msg-new', '2026-08-01T00:00:00.000Z');
+
+      for (const id of repo.removeBySourceRef('calendar', 'evt-1')) {
+        repo.recomputeLastInteraction(id);
+      }
+
+      expect(
+        rawDb
+          .prepare('SELECT last_interaction_at FROM entities WHERE id = ?')
+          .get('c1')
+      ).toEqual({ last_interaction_at: '2026-08-01T00:00:00.000Z' });
     });
   });
 });

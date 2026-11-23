@@ -18,6 +18,7 @@
  */
 
 import type { Entity, EntityService } from '../EntityService.types';
+import type { AgentReadScope } from '../../../types/kg/agentReadScopeToken';
 import type {
   Relation,
   RelationshipService,
@@ -322,6 +323,17 @@ function checkStaleInteraction({
   };
 }
 
+/** `properties` without `keys` (Story 72.5); the same object when none. */
+function withoutKeys<T extends object>(
+  properties: T,
+  keys: readonly string[] | undefined
+): T {
+  if (!keys || keys.length === 0) return properties;
+  return Object.fromEntries(
+    Object.entries(properties).filter(([key]) => !keys.includes(key))
+  ) as T;
+}
+
 /** Build a deterministic GapSignal (confidence 1.0; severity from the table). */
 function signal(
   entityId: string,
@@ -365,9 +377,10 @@ export class GapAnalysisService {
    */
   async analyze(
     entityId: string,
-    options?: GapAnalysisOptions
+    options?: GapAnalysisOptions,
+    agent_scope?: AgentReadScope
   ): Promise<GapSignal[]> {
-    return (await this.analyzeDetailed(entityId, options)).gaps;
+    return (await this.analyzeDetailed(entityId, options, agent_scope)).gaps;
   }
 
   /**
@@ -377,7 +390,9 @@ export class GapAnalysisService {
    */
   async analyzeDetailed(
     entityId: string,
-    options?: GapAnalysisOptions
+    options?: GapAnalysisOptions,
+    /** Story 72.5: an agent call reads only in-scope relations. */
+    agent_scope?: AgentReadScope
   ): Promise<{ gaps: GapSignal[]; lastInteractionMs: number | null }> {
     const stalenessDays = resolveStalenessDays(options);
 
@@ -396,7 +411,7 @@ export class GapAnalysisService {
       });
     }
 
-    const relations = await this.loadCurrentRelations(entityId);
+    const relations = await this.loadCurrentRelations(entityId, agent_scope);
     const now = Date.now();
     const lastMs = await this.latestInteractionMs(
       entity,
@@ -408,7 +423,10 @@ export class GapAnalysisService {
     const signals = evaluateGaps({
       entityId,
       entity,
-      properties: parseProperties(entity.properties),
+      properties: withoutKeys(
+        parseProperties(entity.properties),
+        options?.ignore_property_keys
+      ),
       relations,
       hasAnyRelation: relations.length > 0,
       lastMs,
@@ -435,11 +453,17 @@ export class GapAnalysisService {
   // ---- data loading -------------------------------------------------------
 
   /** All current relations touching the contact (either direction). */
-  private async loadCurrentRelations(entityId: string): Promise<Relation[]> {
-    const result = await this.relationshipService.getEntityRelations(
-      entityId,
-      'both'
-    );
+  private async loadCurrentRelations(
+    entityId: string,
+    agent_scope?: AgentReadScope
+  ): Promise<Relation[]> {
+    const result = agent_scope
+      ? await this.relationshipService.getEntityRelations(
+          entityId,
+          'both',
+          agent_scope
+        )
+      : await this.relationshipService.getEntityRelations(entityId, 'both');
     if (!result.success) {
       throw new Error(result.error ?? 'getEntityRelations failed');
     }

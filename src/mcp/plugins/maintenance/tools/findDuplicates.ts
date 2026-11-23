@@ -15,52 +15,56 @@ import type {
   AgentToolHandler,
 } from '../../../catalog/handlerTypes';
 import type { DuplicateSuggestion } from '../../../../types/duplicate';
+import type { AgentReadScope } from '../../../../types/kg/agentReadScopeToken';
 import {
   textResponse,
   errorResponse,
   mapEntityToContact,
+  recordNotFoundResponse,
 } from '../../../utils';
 
 /** Pairs returned per call; `total_pairs` still reports the full count. */
 const MAX_PAIRS = 50;
 
-/** Look up each contact once and map it to the shared contact summary. */
+/** Look up each contact once, in scope, and map it to the contact summary. */
 async function resolveContacts(
   services: AgentHandlerServices,
+  scope: AgentReadScope,
   pairs: DuplicateSuggestion[]
 ): Promise<Map<string, Record<string, any>>> {
   const ids = [
     ...new Set(pairs.flatMap((p) => [p.contact1_id, p.contact2_id])),
   ];
-  const results = await Promise.all(
-    ids.map((id) => services.entityService.getEntity(id))
+  const byId = new Map(
+    (await services.agentReadService.getEntities(scope, ids)).map((e) => [
+      e.id,
+      e,
+    ])
   );
   const contacts = new Map<string, Record<string, any>>();
-  ids.forEach((id, i) => {
-    // eslint-disable-next-line security/detect-object-injection -- index of ids
-    const entity = results[i]?.data;
+  for (const id of ids) {
+    const entity = byId.get(id);
     contacts.set(id, entity ? mapEntityToContact(entity) : { id });
-  });
+  }
   return contacts;
 }
 
 export function createFindDuplicatesHandler(
   services: AgentHandlerServices
 ): AgentToolHandler<typeof FIND_DUPLICATES> {
-  return async (args) => {
+  return async (args, { scope }) => {
     try {
       const { contact_id, threshold } = args;
+      const reads = services.agentReadService;
 
-      if (contact_id) {
-        const contact = await services.entityService.getEntity(contact_id);
-        if (!contact.success || !contact.data) {
-          return errorResponse(`Contact not found: ${contact_id}`);
-        }
+      if (contact_id && !(await reads.getEntity(scope, contact_id))) {
+        return recordNotFoundResponse(contact_id);
       }
 
-      const scan = await services.duplicateDetectionService.runFullScan({
+      // Story 72.5: candidates are scoped in SQL, and a pair matched on a
+      // hidden company is dropped (D2) before the count.
+      const scan = await reads.runDuplicateScan(scope, {
         similarity_threshold: threshold,
-        persist: false,
       });
       if (!scan.success || !scan.data) {
         return errorResponse(
@@ -68,7 +72,7 @@ export function createFindDuplicatesHandler(
         );
       }
 
-      const pairs = scan.data.suggestions
+      const pairs = scan.data
         .filter(
           (p) =>
             !contact_id ||
@@ -77,7 +81,7 @@ export function createFindDuplicatesHandler(
         )
         .sort((a, b) => b.confidence - a.confidence);
       const shown = pairs.slice(0, MAX_PAIRS);
-      const contacts = await resolveContacts(services, shown);
+      const contacts = await resolveContacts(services, scope, shown);
 
       return textResponse({
         pairs: shown.map((p) => ({

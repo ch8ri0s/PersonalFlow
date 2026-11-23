@@ -17,7 +17,14 @@ import { SyncStatesSection } from './SyncStatesSection';
 import { SyncHealthSection } from './SyncHealthSection';
 import { WriteBackSettings } from './WriteBackSettings';
 
-export const AppleContactsSyncPanel: React.FC = () => {
+export interface AppleContactsSyncPanelProps {
+  /** Re-read the cards' consent snapshot after a Grant Access grant (DW-252). */
+  onConsentGranted?: () => Promise<void>;
+}
+
+export const AppleContactsSyncPanel: React.FC<AppleContactsSyncPanelProps> = ({
+  onConsentGranted,
+}) => {
   const { t } = useTranslation();
   const {
     status,
@@ -56,7 +63,9 @@ export const AppleContactsSyncPanel: React.FC = () => {
   // Grant Access discloses mac_contacts consent first, exactly like the
   // Integrations card's Connect (Story 62.2). Called before the early returns
   // so the hook order never changes.
-  const { requestConnect, consentDialog } = useConsentGatedConnect();
+  const { requestConnect, consentDialog } = useConsentGatedConnect({
+    onConsentGranted,
+  });
 
   // AC6: Loading skeleton
   if (!status && !error) {

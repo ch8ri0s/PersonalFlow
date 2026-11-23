@@ -37,7 +37,7 @@ import { GapRollupRepository } from '../../../repositories/GapRollupRepository';
 import { GapDispositionRepository } from '../../../repositories/GapDispositionRepository';
 import { GapAnalysisService } from './GapAnalysisService';
 import { GapDispositionRecorder } from './GapDispositionRecorder';
-import { computeGapRollup } from './gapRollup';
+import { computeGapRollup, scopedGapReads, type GapScope } from './gapRollup';
 import { computeGapReview } from './gapReview';
 import { hasLinkedin, hasPhone } from './gapPresence';
 import {
@@ -93,10 +93,12 @@ export class InsightsService extends BaseService {
    */
   async gapAnalysis(
     entityId: string,
-    options?: GapAnalysisOptions
+    options?: GapAnalysisOptions,
+    agent_scope?: GapScope
   ): Promise<ServiceResult<GapSignal[]>> {
     return safeExecute(
-      async () => this.gapAnalysisService.analyze(entityId, options),
+      async () =>
+        this.gapAnalysisService.analyze(entityId, options, agent_scope),
       { service: this.serviceName, operation: 'gapAnalysis' }
     );
   }
@@ -106,13 +108,13 @@ export class InsightsService extends BaseService {
    * by `computeGapRollup` with the same rules as `gapAnalysis` and one clock.
    * A failed query fails the result, never zero counts.
    */
-  async gapRollup(): Promise<ServiceResult<GapRollup>> {
+  async gapRollup(scope?: GapScope): Promise<ServiceResult<GapRollup>> {
     return safeExecute(
       // safeExecute awaits inside its try, so a synchronous throw still fails
       // the result.
       () =>
         computeGapRollup(
-          this.gapRollupRepo,
+          scopedGapReads(this.gapRollupRepo, scope),
           this.gapDispositionRepo,
           Date.now()
         ),
@@ -130,11 +132,13 @@ export class InsightsService extends BaseService {
    * empty list.
    */
   async gapReview(
-    options: GapReviewOptions = {}
+    options: GapReviewOptions = {},
+    agent_scope?: GapScope
   ): Promise<ServiceResult<GapReviewPage>> {
+    const reads = scopedGapReads(this.gapRollupRepo, agent_scope);
     return safeExecute(
       () =>
-        computeGapReview(this.gapRollupRepo, this.gapDispositionRepo, {
+        computeGapReview(reads, this.gapDispositionRepo, {
           page: options.page,
           page_size: options.page_size,
           focus_entity_ids: options.focus_entity_ids,

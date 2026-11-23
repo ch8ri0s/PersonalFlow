@@ -352,4 +352,95 @@ describe('DuplicateDetectionService (deprecated wrapper contract)', () => {
       expect(scanService.setDeepScanDeps).toHaveBeenCalledWith(deps);
     });
   });
+
+  // --------------------------------------------------------------------------
+  // DW-282: the targeted, review-only per-contact check.
+  // --------------------------------------------------------------------------
+  describe('checkContacts (DW-282)', () => {
+    const sweepResult = {
+      scanned: 1,
+      queued: 1,
+      autoMerged: 0,
+      skippedKeepSeparate: 0,
+      truncatedCandidates: 0,
+      cancelled: false,
+    };
+
+    it('runs the historical sweep in targeted mode, review-only by default', async () => {
+      const run = vi.fn().mockResolvedValue(sweepResult);
+      service.setHistoricalDedupSweep({ run } as any);
+
+      const out = await service.checkContacts(['c-1', 'c-2']);
+
+      expect(run).toHaveBeenCalledWith({
+        entityIds: ['c-1', 'c-2'],
+        autoMerge: false,
+        signal: undefined,
+      });
+      expect(out).toEqual({ success: true, data: sweepResult });
+    });
+
+    it('forwards an explicit autoMerge and signal', async () => {
+      const run = vi.fn().mockResolvedValue(sweepResult);
+      service.setHistoricalDedupSweep({ run } as any);
+      const controller = new AbortController();
+
+      await service.checkContacts(['c-1'], {
+        autoMerge: true,
+        signal: controller.signal,
+      });
+
+      expect(run).toHaveBeenCalledWith({
+        entityIds: ['c-1'],
+        autoMerge: true,
+        signal: controller.signal,
+      });
+    });
+
+    it('returns a failed result (never throws) when the sweep is not wired', async () => {
+      const out = await service.checkContacts(['c-1']);
+
+      expect(out.success).toBe(false);
+      expect(out.error).toMatch(/not wired/);
+    });
+
+    it('serializes overlapping calls: the second starts after the first settled', async () => {
+      const events: string[] = [];
+      let releaseFirst!: () => void;
+      const run = vi
+        .fn()
+        .mockImplementationOnce(async () => {
+          events.push('first:start');
+          await new Promise<void>((resolve) => {
+            releaseFirst = resolve;
+          });
+          events.push('first:end');
+          throw new Error('first failed');
+        })
+        .mockImplementationOnce(async () => {
+          events.push('second:start');
+          return sweepResult;
+        });
+      service.setHistoricalDedupSweep({ run } as any);
+
+      const first = service.checkContacts(['c-1']);
+      const second = service.checkContacts(['c-2']);
+      await vi.waitFor(() => expect(events).toEqual(['first:start']));
+      releaseFirst();
+
+      expect((await first).success).toBe(false);
+      expect(await second).toEqual({ success: true, data: sweepResult });
+      expect(events).toEqual(['first:start', 'first:end', 'second:start']);
+    });
+
+    it('returns a failed result when the sweep throws', async () => {
+      service.setHistoricalDedupSweep({
+        run: vi.fn().mockRejectedValue(new Error('matcher exploded')),
+      } as any);
+
+      const out = await service.checkContacts(['c-1']);
+
+      expect(out.success).toBe(false);
+    });
+  });
 });

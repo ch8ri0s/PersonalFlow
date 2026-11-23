@@ -32,6 +32,7 @@ vi.mock('../../../../src/plugins/gmail/services/GmailService', () => ({
       }
       return {
         isConnected: vi.fn().mockResolvedValue(false),
+        dispose: vi.fn(),
       };
     }
   },
@@ -273,5 +274,31 @@ describe('GmailPlugin onLoad', () => {
       expect(ctx.connectorRegistry.unregister).toHaveBeenCalledWith('gmail');
       expect(plugin.scanService).toBeNull();
     });
+  });
+});
+
+// DW-277 — a pending sign-in must not time out on the released service.
+describe('GmailPlugin onUnload', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.gmailServiceImpl = null;
+    mocks.gmailScanServiceImpl = null;
+    mocks.registerHandlersImpl = null;
+    mocks.registerDataSourceHandlersImpl = null;
+    mocks.connectorImpl = null;
+  });
+
+  it('disposes the Gmail service before releasing it', async () => {
+    const dispose = vi.fn();
+    mocks.gmailServiceImpl = () => ({
+      isConnected: vi.fn().mockResolvedValue(false),
+      dispose,
+    });
+    const plugin = new GmailPlugin();
+    await plugin.onLoad(createMockElectronContext());
+
+    await plugin.onUnload();
+
+    expect(dispose).toHaveBeenCalledTimes(1);
   });
 });

@@ -31,9 +31,9 @@ know whether you are working with 40 contacts or 4,000, which changes how you
 should search.
 
 For "what am I missing" or data-cleanup questions, call `gap-analysis`: with a
-`contact_id` it lists that contact's gaps, without one it returns the same
-counts and prioritized list as the app's What to Fix view. It is the only
-definition of missing data; do not invent your own.
+`contact_id` it lists that contact's gaps, without one it returns the counts
+and prioritized list of the What to Fix view, for the records you may see.
+It is the only definition of missing data; do not invent your own.
 
 ## Access levels
 
@@ -77,6 +77,18 @@ PersonalFLOW app instead.
 
 Merging and deleting are never available to an assistant. A call to a tool not
 on this list returns `NOT_AVAILABLE_TO_HOSTS`.
+
+## Private records
+
+Some records are private to the user. A contact or company the user keeps
+private from AI assistants — and everything attached to it: its notes,
+emails, phones and relationships — behaves exactly as if it did not exist. It
+never appears in search, queries, paths, networks, counts or duplicate pairs,
+and passing its id returns `No PersonalFLOW record with id … was found.`, the
+same answer as for an id that does not exist. Settings and audit records are
+not visible either. Do not guess at or search for what might be hidden, and
+never tell the user a record is private: you cannot tell a private record from
+a missing one, and neither can anyone reading your reply.
 
 Every call you make is recorded in PersonalFLOW's audit log — scope only, never
 contact data. The user can see what you looked at.

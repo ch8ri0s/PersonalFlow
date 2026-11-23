@@ -1091,6 +1091,7 @@
       "consentBlockedLabel": "Bloqué par le consentement",
       "consentRequiredMessage": "L'accès s'est arrêté car le consentement a été retiré. Rétablissez le consentement pour reprendre la synchronisation.",
       "consentUnavailableMessage": "L'accès est suspendu car le consentement pour cette intégration n'a pas pu être lu. Utilisez Gérer le consentement pour l'autoriser ou le révoquer.",
+      "consentNotGrantedMessage": "Le consentement pour cette intégration n'a pas encore été donné. Utilisez Gérer le consentement pour l'autoriser.",
       "manageConsent": "Gérer le consentement",
       "manageConsentAria": "Gérer le consentement pour {{name}}"
     },
@@ -1512,6 +1513,16 @@
       "allow": "Autoriser et connecter",
       "cancel": "Annuler",
       "granting": "Enregistrement du consentement…",
+      "outlookSetup": {
+        "title": "Application Microsoft",
+        "description": "La synchronisation Outlook se connecte via une inscription d'application Microsoft Entra que vous contrôlez. Saisissez son ID d'application (client).",
+        "clientIdLabel": "ID d'application (client)",
+        "clientIdPlaceholder": "00000000-0000-0000-0000-000000000000",
+        "clientIdInvalid": "Saisissez un ID d'application valide, par exemple 00000000-0000-0000-0000-000000000000.",
+        "tenantLabel": "Locataire (facultatif)",
+        "tenantHelp": "Un ID de locataire ou un domaine. Laissez vide pour autoriser tout compte Microsoft.",
+        "saveFailed": "PersonalFLOW n'a pas pu enregistrer l'ID d'application Microsoft : rien n'a été connecté. Veuillez réessayer."
+      },
       "grantFailed": "PersonalFLOW n'a pas pu enregistrer votre consentement : rien n'a été connecté. Veuillez réessayer.",
       "consentRecordedTitle": "Consentement enregistré",
       "consentRecordedDescription": "Votre consentement a été enregistré dans le journal d'audit, sous {{path}}."
@@ -2008,6 +2019,7 @@
     "gmailSessionExpiredDescription": "Impossible de renouveler votre jeton. Veuillez vous reconnecter.",
     "gmailReauthRequired": "Autorisation Gmail expirée",
     "gmailReauthDescription": "Ouverture de la connexion Gmail pour reconnecter votre compte...",
+    "gmailSignInTimedOut": "La connexion à Gmail a expiré. Réessayez de vous connecter.",
     "integrationConnected": "{{service}} connecté",
     "integrationSetupSuccess": "Votre intégration a été configurée avec succès",
     "integrationConnectionFailed": "Échec de la connexion",

@@ -23,6 +23,7 @@ const fakeMcpServices = vi.hoisted(() => ({
     repositoryManager: {
       fake: 'repoManager',
       getCrmSummaryRepository: vi.fn(() => ({ fake: 'crmSummaryRepo' })),
+      getAgentScopeRepository: vi.fn(() => ({ fake: 'agentScopeRepo' })),
     },
     transactionManager: { fake: 'txManager' },
     validationService: {},

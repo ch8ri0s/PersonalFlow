@@ -13,6 +13,11 @@
  * is the `legacy-unnamed` host, and each tool's mode in that host's grant
  * decides (`off` → `TOOL_OFF`).
  *
+ * Story 72.5: after the gate, each call builds its agent read scope — which
+ * probes `entity_sensitivity`, so a database the app has not migrated yet
+ * refuses every tool (fail closed, never unscoped) — then checks every
+ * declared id argument against it, then runs the handler with the scope.
+ *
  * A call to any name the profile does not register — a retired tool such as
  * `delete-contact` or `merge-contacts`, or anything else — is refused with
  * `NOT_AVAILABLE_TO_HOSTS` and audited "not available to hosts".
@@ -23,15 +28,23 @@ import { CallToolRequestSchema } from '@modelcontextprotocol/sdk/types.js';
 import type { ToolGate } from '../consent';
 import { recordUnavailableToolCall } from '../audit';
 import { agentErrorResult } from '../../shared/agentSurface/agentSurfaceTypes';
+import { errorResponse } from '../utils';
+import { checkScopedArguments } from './scopeCheck';
+import type { AgentReadScope } from '../../types/kg/agentReadScopeToken';
 import { catalogForProfile } from './index';
 import type { AgentCatalogEntry, AgentToolName } from './entries';
 import { AGENT_TOOL_HANDLERS } from './handlers';
 import type {
   AgentHandlerServices,
+  AgentToolCallContext,
   AgentToolHandler,
   AgentToolResult,
 } from './handlerTypes';
 import type { AgentProfile } from './types';
+
+/** Story 72.5: privacy settings could not be read, so no tool runs. */
+export const PRIVACY_UNCONFIRMED_MESSAGE =
+  'PersonalFLOW could not confirm privacy settings: open PersonalFLOW once, then try again.';
 
 export const NOT_AVAILABLE_TO_HOSTS_MESSAGE =
   'This tool is not available to assistants. Merging and deleting are done in the PersonalFLOW app.';
@@ -49,24 +62,81 @@ type AnyHandlerFactory = (
 function lazyHandler(
   createHandler: AnyHandlerFactory,
   services: AgentHandlerServices
-): (args: unknown) => Promise<AgentToolResult> {
+): (args: unknown, context: AgentToolCallContext) => Promise<AgentToolResult> {
   let bound: AgentToolHandler<any> | null = null;
-  return (args) => {
+  return (args, context) => {
     bound ??= createHandler(services);
-    return bound(args as any);
+    return bound(args as any, context);
   };
 }
 
-/** Wrap a handler with the call-time gate: its refusal wins over the tool. */
+/**
+ * Log a scope failure to stderr (stdout is the MCP transport): the error
+ * name only, never its text, which can carry SQL or contact data.
+ */
+function logScopeFailure(step: 'scope' | 'id-check', error: unknown): void {
+  // eslint-disable-next-line no-console -- stderr: stdout is the MCP transport
+  console.error(
+    `[agent-scope] ${step} failed, call refused: ${
+      error instanceof Error ? error.name : typeof error
+    }`
+  );
+}
+
+/** The call's agent read scope, or null when privacy settings are unreadable. */
+function buildScope(services: AgentHandlerServices): AgentReadScope | null {
+  try {
+    return services.agentReadService.buildScope();
+  } catch (error) {
+    logScopeFailure('scope', error);
+    return null;
+  }
+}
+
+/**
+ * The pre-tool id check. A throw (a database error after the probe) refuses
+ * the call with the privacy-unconfirmed text instead of reaching the MCP SDK,
+ * which would answer with the raw error message.
+ */
+async function checkIds(
+  entry: AgentCatalogEntry,
+  args: unknown,
+  options: { services: AgentHandlerServices; scope: AgentReadScope }
+): Promise<AgentToolResult | null> {
+  try {
+    return await checkScopedArguments(
+      entry,
+      args,
+      options.services.agentReadService,
+      options.scope
+    );
+  } catch (error) {
+    logScopeFailure('id-check', error);
+    return errorResponse(PRIVACY_UNCONFIRMED_MESSAGE);
+  }
+}
+
+/**
+ * Wrap a handler with the call-time gate (its refusal wins over the tool),
+ * then the agent read scope and the pre-tool id check (Story 72.5).
+ */
 function gated(
   entry: AgentCatalogEntry,
-  gate: ToolGate,
-  handler: (args: unknown) => Promise<AgentToolResult>
+  options: { gate: ToolGate; services: AgentHandlerServices },
+  handler: (
+    args: unknown,
+    context: AgentToolCallContext
+  ) => Promise<AgentToolResult>
 ): (args: unknown) => Promise<AgentToolResult> {
+  const { gate, services } = options;
   return async (args) => {
     const refused = await gate.check({ name: entry.name, class: entry.class });
     if (refused) return refused;
-    return handler(args);
+    const scope = buildScope(services);
+    if (!scope) return errorResponse(PRIVACY_UNCONFIRMED_MESSAGE);
+    const outOfScope = await checkIds(entry, args, { services, scope });
+    if (outOfScope) return outOfScope;
+    return handler(args, { scope });
   };
 }
 
@@ -139,7 +209,11 @@ export function registerCatalogEntry(
       inputSchema: entry.input,
       annotations: { ...entry.annotations },
     },
-    gated(entry, gate, lazyHandler(createHandler, services)) as any
+    gated(
+      entry,
+      { gate, services },
+      lazyHandler(createHandler, services)
+    ) as any
   );
 }
 

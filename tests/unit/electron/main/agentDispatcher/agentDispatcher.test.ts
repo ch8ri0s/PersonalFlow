@@ -125,7 +125,10 @@ describe('createAgentDispatcher', () => {
       });
 
       expect(result).toEqual(OK);
-      expect(handler).toHaveBeenCalledWith({ query: 'Ann' });
+      expect(handler).toHaveBeenCalledWith(
+        { query: 'Ann' },
+        { scope: expect.anything() }
+      );
       expect(audit.records).toHaveLength(1);
       const [row] = audit.records;
       expect(row.event_type).toBe('data_access');
@@ -199,7 +202,7 @@ describe('createAgentDispatcher', () => {
 
     it('treats a missing arguments object as {}', async () => {
       await dispatcher.call(FULL_CONTEXT, { name: 'crm-summary' });
-      expect(handler).toHaveBeenCalledWith({});
+      expect(handler).toHaveBeenCalledWith({}, { scope: expect.anything() });
     });
   });
 
@@ -322,7 +325,10 @@ describe('createAgentDispatcher', () => {
         name: 'find-contacts',
         arguments: { query: 'Ann', extra: 'dropped' },
       });
-      expect(handler).toHaveBeenCalledWith({ query: 'Ann' });
+      expect(handler).toHaveBeenCalledWith(
+        { query: 'Ann' },
+        { scope: expect.anything() }
+      );
     });
 
     it.each([

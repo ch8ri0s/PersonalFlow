@@ -15,11 +15,13 @@ const MAX_RESULTS = 50;
 export function createCommonConnectionsHandler(
   services: AgentHandlerServices
 ): AgentToolHandler<typeof COMMON_CONNECTIONS> {
-  return async (args) => {
+  return async (args, { scope }) => {
     try {
       const { entity_id_a, entity_id_b } = args;
 
-      const result = await services.relationshipService.findCommonConnections(
+      // Story 72.5: shared entities in the agent scope only.
+      const result = await services.agentReadService.findCommonConnections(
+        scope,
         entity_id_a,
         entity_id_b
       );

@@ -14,7 +14,11 @@ import {
   subscribeToGmailOAuthCompletion,
   subscribeToGmailOAuthFailure,
 } from '../../../src/renderer/src/hooks/app/gmailOAuthCompletionStore';
-import { GMAIL_OAUTH_FAILED_EVENT } from '../../../src/shared/ipcChannelAllowlist';
+import {
+  GMAIL_OAUTH_FAILED_EVENT,
+  GMAIL_OAUTH_TIMEOUT_CODE,
+  GMAIL_OAUTH_TIMEOUT_ERROR,
+} from '../../../src/shared/ipcChannelAllowlist';
 import { useConsentRecordedToast } from '../../../src/renderer/src/hooks/privacy/useConsentRecordedToast';
 
 const toast = {
@@ -206,6 +210,32 @@ describe('useGmailOAuthCompleted', () => {
       expect(toast.error).toHaveBeenCalledWith('companies.failedToConnect', {
         description: 'companies.integrationConnectionFailed',
       });
+    });
+
+    // DW-277 — the Google tab was closed and the loopback window ran out.
+    it('shows the translated timeout copy for a timed-out sign-in and publishes it', () => {
+      const published = vi.fn();
+      subscribeToGmailOAuthFailure(published);
+      renderHook(() => useGmailOAuthCompleted());
+
+      act(() => {
+        failureHandler?.({
+          integration_id: 'gmail-1',
+          oauth_state: 'state-1',
+          error: GMAIL_OAUTH_TIMEOUT_ERROR,
+          code: GMAIL_OAUTH_TIMEOUT_CODE,
+        });
+      });
+
+      expect(toast.error).toHaveBeenCalledWith('companies.failedToConnect', {
+        description: 'companies.gmailSignInTimedOut',
+      });
+      expect(published).toHaveBeenCalledWith(
+        expect.objectContaining({
+          oauthAttemptId: 'state-1',
+          code: GMAIL_OAUTH_TIMEOUT_CODE,
+        })
+      );
     });
 
     it('ignores a failure without an attempt identity', () => {

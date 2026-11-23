@@ -23,6 +23,12 @@
  * read reports `sealPresent: false`, never the previous seal. Consent policy
  * stays in `classifyConsentAccess` (via `deriveConsentBlockReason`), and both
  * reads go through the strict decoders.
+ *
+ * `loaded` is false until the first refresh commits (success or `readFailed`):
+ * the empty initial snapshot is "not read yet", never a clean read, so a card
+ * must not stamp a consent decision from it (DW-251). The hook reads on mount,
+ * so a withdrawn consent shows as soon as that first read commits, without
+ * waiting for any status loader.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { settingsClient } from '../../ipc/clients';
@@ -38,6 +44,8 @@ export interface ConsentStatusSnapshot {
   consents: IntegrationConsent[];
   sealPresent: boolean;
   readFailed: boolean;
+  /** True once any refresh has committed; false for the initial snapshot. */
+  loaded: boolean;
 }
 
 export interface UseConsentStatusSnapshotReturn {
@@ -50,6 +58,7 @@ const INITIAL_SNAPSHOT: ConsentStatusSnapshot = {
   consents: [],
   sealPresent: false,
   readFailed: false,
+  loaded: false,
 };
 
 /** Read the backfill seal. Never throws: a rejected read is `unavailable`. */
@@ -84,8 +93,13 @@ export function useConsentStatusSnapshot(): UseConsentStatusSnapshotReturn {
       consents: rows.consents,
       sealPresent: seal === 'sealed',
       readFailed: rows.error !== null || seal === 'unavailable',
+      loaded: true,
     });
   }, []);
+
+  useEffect(() => {
+    void refresh();
+  }, [refresh]);
 
   return { snapshot, refresh };
 }

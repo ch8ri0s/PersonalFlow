@@ -23,7 +23,7 @@ import {
   mapEntityToContact,
 } from '../../../utils';
 import { isPublicEmailProvider } from '../../../../config/publicEmailProviders';
-import { KgContactEmailResolver } from '../../../../services/kg/workflows/email-metadata/KgEmailMetadataAdapters';
+import type { AgentReadScope } from '../../../../types/kg/agentReadScopeToken';
 import type { ContactSuggestionPipeline } from '../../../../services/kg/integrations/ContactSuggestionPipeline';
 import type { DiscoveredContact } from '../../../../services/kg/integrations/scanning/types';
 
@@ -38,9 +38,8 @@ export type SuggestionPipelineLike = Pick<
  * graph reaches the electron-log based logger, which must not be evaluated
  * when the tool catalog is collected outside Electron (`mcp:skill:gen`).
  *
- * `KgContactEmailResolver` and `isPublicEmailProvider` above are imported
- * eagerly on purpose — the first has only `import type` dependencies and the
- * second is a plain constant set, so neither reaches the logger.
+ * `isPublicEmailProvider` above is imported eagerly on purpose — it is a
+ * plain constant set, so it does not reach the logger.
  */
 async function loadDefaultPipeline(): Promise<SuggestionPipelineLike> {
   const mod =
@@ -128,20 +127,19 @@ export function toDiscoveredContact(
  */
 async function findExistingContact(
   services: AgentHandlerServices,
+  scope: AgentReadScope,
   email: string
-): Promise<Record<string, any> | null> {
-  const resolver = new KgContactEmailResolver(
-    services.searchService,
-    services.relationshipService
-  );
-  const contactId = await resolver.resolveContactIdByEmail(email);
-  if (!contactId) return null;
+): Promise<Record<string, any> | 'hidden' | null> {
+  const reads = services.agentReadService;
+  const owner = await reads.resolveContactIdByEmail(scope, email);
+  if (owner.status === 'none') return null;
+  // Story 72.5 (D3): an owner the agent may not see is never revealed.
+  if (owner.status === 'hidden') return 'hidden';
 
-  const entityResult = await services.entityService.getEntity(contactId);
-  const entity = entityResult?.success ? entityResult.data : null;
+  const entity = await reads.getEntity(scope, owner.id);
   // A contact we cannot hydrate is still a contact: report the id rather than
   // falling through and proposing someone who is already in the graph.
-  return entity ? mapEntityToContact(entity) : { id: contactId };
+  return entity ? mapEntityToContact(entity) : { id: owner.id };
 }
 
 /**
@@ -179,6 +177,24 @@ async function findPendingSuggestionId(
   }
 }
 
+/**
+ * The pipeline's dismissed-or-pending answer, word for word. Story 72.5
+ * (D3): also the answer for an address whose owner is private, the same
+ * response an address the user dismissed before gets.
+ */
+function alreadyPendingOrDismissed(email: string): {
+  status: string;
+  email: string;
+  message: string;
+} {
+  return {
+    status: 'already_pending_or_dismissed',
+    email,
+    message:
+      'A suggestion for this address is already pending, or the user dismissed one before. Not re-proposed.',
+  };
+}
+
 /** Turn the pipeline's counters into the tool's status + message. */
 function pipelineOutcome(
   data: {
@@ -189,12 +205,7 @@ function pipelineOutcome(
   email: string
 ): { status: string; email: string; message: string } {
   if (data.duplicates_skipped > 0) {
-    return {
-      status: 'already_pending_or_dismissed',
-      email,
-      message:
-        'A suggestion for this address is already pending, or the user dismissed one before. Not re-proposed.',
-    };
+    return alreadyPendingOrDismissed(email);
   }
   if (data.noise_filtered > 0) {
     return {
@@ -232,11 +243,18 @@ export function createProposeContactHandler(
     return pipelinePromise;
   };
 
-  return async (args) => {
+  return async (args, { scope }) => {
     try {
       const discovered = toDiscoveredContact(args);
 
-      const existing = await findExistingContact(services, discovered.email);
+      const existing = await findExistingContact(
+        services,
+        scope,
+        discovered.email
+      );
+      if (existing === 'hidden') {
+        return textResponse(alreadyPendingOrDismissed(discovered.email));
+      }
       if (existing) {
         return textResponse({
           status: 'already_contact',

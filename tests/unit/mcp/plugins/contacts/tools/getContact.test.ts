@@ -90,7 +90,9 @@ describe('get-contact tool', () => {
 
     const result = await tool_handler({ id: 'nonexistent' });
     expect(result.isError).toBe(true);
-    expect(result.content[0].text).toContain('Contact not found');
+    expect(result.content[0].text).toMatch(
+      /^No PersonalFLOW record with id `.+` was found\.$/
+    );
   });
 
   it('includes network relationships and hydrates emails from has_email', async () => {
@@ -146,25 +148,31 @@ describe('get-contact tool', () => {
   });
 
   it('includes notes from disk', async () => {
-    (mock_services.entityService as any).getEntity.mockResolvedValue({
-      success: true,
-      data: { id: 'c-1', properties: {} },
-    });
+    (mock_services.entityService as any).getEntity.mockImplementation(
+      async (id: string) => ({
+        success: true,
+        data:
+          id === 'note-1'
+            ? {
+                id: 'note-1',
+                type: 'Note',
+                properties: { file_path: '/notes/note1.md' },
+              }
+            : { id: 'c-1', type: 'Contact', properties: {} },
+      })
+    );
+    // Story 72.5: notes are reached through the contact's scoped relations.
     (
       mock_services.relationshipService as any
     ).getEntityRelations.mockResolvedValue({
       success: true,
-      data: [],
-    });
-    (mock_services.relationshipService as any).queryRelations.mockResolvedValue(
-      {
-        success: true,
-        data: [{ to_entity_id: 'note-1' }],
-      }
-    );
-    (mock_services.entityService as any).getEntitiesByIds.mockResolvedValue({
-      success: true,
-      data: [{ id: 'note-1', properties: { file_path: '/notes/note1.md' } }],
+      data: [
+        {
+          relation_type: 'has_note',
+          from_entity_id: 'c-1',
+          to_entity_id: 'note-1',
+        },
+      ],
     });
     (mock_services.noteFileService as any).readNote.mockResolvedValue({
       content: '# Meeting notes\nDiscussed project timeline.',
@@ -174,6 +182,7 @@ describe('get-contact tool', () => {
     const data = JSON.parse(result.content[0].text);
     expect(data.notes).toContain('Meeting notes');
     expect(data.stats.total_notes).toBe(1);
+    expect(data.relationships).toEqual([]);
   });
 
   it('gracefully handles relationship fetch failure', async () => {

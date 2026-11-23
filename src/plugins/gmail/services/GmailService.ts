@@ -93,6 +93,11 @@ export class GmailService {
 
   // ---- OAuth surface (delegated to GmailOAuthService) ----
 
+  /** Plugin unload: cancel pending sign-in timeouts (DW-277). */
+  dispose(): void {
+    this.oauth.dispose();
+  }
+
   async startOAuthFlow(credentials?: {
     client_id?: string;
     client_secret?: string;

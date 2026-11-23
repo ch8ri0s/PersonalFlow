@@ -89,6 +89,7 @@ describe('HistoricalDedupSweep', () => {
   let matcher: { scorePair: ReturnType<typeof vi.fn> };
   let blockingKeyService: {
     upsertForEntity: ReturnType<typeof vi.fn>;
+    recomputeForEntity: ReturnType<typeof vi.fn>;
     getCandidates: ReturnType<typeof vi.fn>;
   };
   let duplicateGroupRepo: {
@@ -109,6 +110,7 @@ describe('HistoricalDedupSweep', () => {
     matcher = { scorePair: vi.fn() };
     blockingKeyService = {
       upsertForEntity: vi.fn(),
+      recomputeForEntity: vi.fn().mockReturnValue(true),
       getCandidates: vi.fn((entityId: string) =>
         entityId === 'a1' ? ['a2'] : entityId === 'a2' ? ['a1'] : []
       ),
@@ -452,14 +454,10 @@ describe('HistoricalDedupSweep', () => {
 
     await buildSweep(db).run({ batchSize: 10 });
 
-    expect(blockingKeyService.upsertForEntity).toHaveBeenCalledWith(
-      'a1',
-      expect.objectContaining({ email: 'a@example.com', first_name: 'A' })
-    );
-    expect(blockingKeyService.upsertForEntity).toHaveBeenCalledWith(
-      'a2',
-      expect.objectContaining({ email: 'a@example.com', first_name: 'A' })
-    );
+    // DW-282: rekeyed from stored state, never a properties-only rewrite.
+    expect(blockingKeyService.recomputeForEntity).toHaveBeenCalledWith('a1');
+    expect(blockingKeyService.recomputeForEntity).toHaveBeenCalledWith('a2');
+    expect(blockingKeyService.upsertForEntity).not.toHaveBeenCalled();
   });
 
   it('does not re-backfill a contact that already has a blocking-key row', async () => {
@@ -478,7 +476,7 @@ describe('HistoricalDedupSweep', () => {
 
     await buildSweep(db).run({ batchSize: 10 });
 
-    expect(blockingKeyService.upsertForEntity).not.toHaveBeenCalled();
+    expect(blockingKeyService.recomputeForEntity).not.toHaveBeenCalled();
   });
 
   it('skips a "no_match" pair entirely (neither merged nor queued)', async () => {
@@ -600,7 +598,7 @@ describe('HistoricalDedupSweep', () => {
       expect(result.cancelled).toBe(true);
       expect(result.scanned).toBe(0);
       expect(db.all).not.toHaveBeenCalled();
-      expect(blockingKeyService.upsertForEntity).not.toHaveBeenCalled();
+      expect(blockingKeyService.recomputeForEntity).not.toHaveBeenCalled();
     });
 
     it('stops at the next batch boundary once aborted mid-run', async () => {
@@ -626,8 +624,9 @@ describe('HistoricalDedupSweep', () => {
     it('stops the blocking-key backfill once aborted', async () => {
       const { db } = fakeDb([contact('a1'), contact('a2'), contact('a3')]);
       const controller = new AbortController();
-      blockingKeyService.upsertForEntity.mockImplementation(() => {
+      blockingKeyService.recomputeForEntity.mockImplementation(() => {
         controller.abort();
+        return true;
       });
 
       const result = await buildSweep(db).run({
@@ -637,7 +636,194 @@ describe('HistoricalDedupSweep', () => {
 
       expect(result.cancelled).toBe(true);
       expect(result.scanned).toBe(0);
-      expect(blockingKeyService.upsertForEntity).toHaveBeenCalledTimes(1);
+      expect(blockingKeyService.recomputeForEntity).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('targeted mode (DW-282)', () => {
+    const reviewScore = {
+      ...baseScore,
+      overall: 0.75,
+      band: 'review',
+      sameSource: false,
+      keepSeparate: false,
+    };
+    let targeted: {
+      recomputeForEntity: ReturnType<typeof vi.fn>;
+      loadStoredFields: ReturnType<typeof vi.fn>;
+    };
+
+    beforeEach(() => {
+      targeted = {
+        recomputeForEntity: vi.fn().mockReturnValue(true),
+        loadStoredFields: vi.fn((id: string) => ({
+          email: 'shared@example.com',
+          first_name: id,
+        })),
+      };
+      Object.assign(blockingKeyService, targeted);
+    });
+
+    it('finds a pair with a LOWER-id older contact (no id-order rule)', async () => {
+      const { db } = fakeDb([contact('a1'), contact('b9')]);
+      blockingKeyService.getCandidates.mockImplementation((id: string) =>
+        id === 'b9' ? ['a1'] : []
+      );
+      matcher.scorePair.mockReturnValue(reviewScore);
+
+      const result = await buildSweep(db).run({
+        entityIds: ['b9'],
+        autoMerge: false,
+      });
+
+      expect(result.queued).toBe(1);
+      expect(
+        duplicateGroupRepo.findPendingGroupByEntityIds
+      ).toHaveBeenCalledWith(['b9', 'a1'], 'Contact');
+    });
+
+    it('finds a pair with a HIGHER-id older contact', async () => {
+      const { db } = fakeDb([contact('a1'), contact('z9')]);
+      blockingKeyService.getCandidates.mockImplementation((id: string) =>
+        id === 'a1' ? ['z9'] : []
+      );
+      matcher.scorePair.mockReturnValue(reviewScore);
+
+      const result = await buildSweep(db).run({ entityIds: ['a1'] });
+
+      expect(result.queued).toBe(1);
+    });
+
+    it('recomputes the contact keys first and skips the backfill phase', async () => {
+      const { db } = fakeDb([contact('a1'), contact('a2')]);
+      matcher.scorePair.mockReturnValue(reviewScore);
+
+      await buildSweep(db).run({ entityIds: ['a1'] });
+
+      expect(targeted.recomputeForEntity).toHaveBeenCalledWith('a1');
+      expect(blockingKeyService.upsertForEntity).not.toHaveBeenCalled();
+      expect(
+        (db.all as ReturnType<typeof vi.fn>).mock.calls.some(([sql]) =>
+          String(sql).includes('contact_blocking_keys')
+        )
+      ).toBe(false);
+    });
+
+    it('blocks and scores on the stored state, not the bare properties', async () => {
+      const { db } = fakeDb([contact('a1'), contact('a2')]);
+      matcher.scorePair.mockReturnValue(reviewScore);
+
+      await buildSweep(db).run({ entityIds: ['a1'] });
+
+      expect(blockingKeyService.getCandidates).toHaveBeenCalledWith(
+        'a1',
+        expect.objectContaining({ email: 'shared@example.com' })
+      );
+      const [aRecord, bRecord] = matcher.scorePair.mock.calls[0];
+      expect(aRecord).toMatchObject({ email: 'shared@example.com' });
+      expect(bRecord).toMatchObject({ email: 'shared@example.com' });
+    });
+
+    it('a high-confidence pair is only queued when autoMerge is false', async () => {
+      const { db } = fakeDb([contact('a1'), contact('a2')]);
+      matcher.scorePair.mockReturnValue({
+        ...baseScore,
+        band: 'auto',
+        sameSource: false,
+        keepSeparate: false,
+      });
+
+      const result = await buildSweep(db).run({
+        entityIds: ['a1'],
+        autoMerge: false,
+      });
+
+      expect(entityMergeService.mergeEntities).not.toHaveBeenCalled();
+      expect(result.queued).toBe(1);
+      expect(result.autoMerged).toBe(0);
+    });
+
+    it('never pairs a contact with itself', async () => {
+      const { db } = fakeDb([contact('a1')]);
+      blockingKeyService.getCandidates.mockReturnValue(['a1']);
+
+      await buildSweep(db).run({ entityIds: ['a1'] });
+
+      expect(matcher.scorePair).not.toHaveBeenCalled();
+    });
+
+    it('does not queue a second group for a pair already pending', async () => {
+      const { db } = fakeDb([contact('a1'), contact('a2')]);
+      duplicateGroupRepo.findPendingGroupByEntityIds.mockResolvedValue({
+        id: 'existing',
+      });
+      matcher.scorePair.mockReturnValue(reviewScore);
+
+      const result = await buildSweep(db).run({ entityIds: ['a2'] });
+
+      expect(duplicateGroupRepo.create).not.toHaveBeenCalled();
+      expect(result.queued).toBe(0);
+    });
+
+    it('queues nothing when no candidate scores above the review threshold', async () => {
+      const { db } = fakeDb([contact('a1'), contact('a2')]);
+      matcher.scorePair.mockReturnValue({
+        ...reviewScore,
+        overall: 0.2,
+        band: 'no_match',
+      });
+
+      const result = await buildSweep(db).run({ entityIds: ['a1'] });
+
+      expect(duplicateGroupRepo.create).not.toHaveBeenCalled();
+      expect(result.queued).toBe(0);
+    });
+
+    it('caps the candidate fan-out like the full sweep', async () => {
+      const { db } = fakeDb([
+        contact('a1'),
+        ...['b1', 'b2', 'b3'].map((id) => contact(id)),
+      ]);
+      blockingKeyService.getCandidates.mockReturnValue(['b1', 'b2', 'b3']);
+      matcher.scorePair.mockReturnValue(reviewScore);
+
+      const result = await buildSweep(db).run({
+        entityIds: ['a1'],
+        maxCandidatesPerContact: 2,
+      });
+
+      expect(result.truncatedCandidates).toBe(1);
+      expect(matcher.scorePair).toHaveBeenCalledTimes(2);
+    });
+
+    it('skips a missing contact and isolates a failing one', async () => {
+      const { db } = fakeDb([contact('a1'), contact('a2')]);
+      targeted.recomputeForEntity.mockImplementation((id: string) => {
+        if (id === 'boom') throw new Error('key write failed');
+        return true;
+      });
+      matcher.scorePair.mockReturnValue(reviewScore);
+
+      const result = await buildSweep(db).run({
+        entityIds: ['boom', 'gone', 'a1'],
+      });
+
+      expect(result.scanned).toBe(3);
+      expect(result.queued).toBe(1);
+    });
+
+    it('stops at an aborted signal', async () => {
+      const { db } = fakeDb([contact('a1'), contact('a2')]);
+      const controller = new AbortController();
+      controller.abort();
+
+      const result = await buildSweep(db).run({
+        entityIds: ['a1'],
+        signal: controller.signal,
+      });
+
+      expect(result.cancelled).toBe(true);
+      expect(targeted.recomputeForEntity).not.toHaveBeenCalled();
     });
   });
 });
@@ -856,6 +1042,45 @@ describe('HistoricalDedupSweep blocking-key repair (real SQLite)', () => {
 
     expect(upsertedIds()).toEqual(['c1']);
     expect(keysOf('c1')).toEqual({ email_norm: null, phone_e164: null });
+  });
+
+  it('DW-282: the backfill keys from stored state — an Email-entity email is not wiped by a properties-only rewrite', async () => {
+    seedContact('c1', JSON.stringify({ first_name: 'Grace' }));
+    const storedStateService = new RealBlockingKeyService({
+      repo: new BlockingKeyRepository(access),
+      contactRelationRepo: {
+        findHydrationRowsForContacts: () => [
+          {
+            contact_id: 'c1',
+            relation_type: 'has_email',
+            relation_properties: '{"is_primary":true}',
+            entity_id: 'e1',
+            entity_name: 'grace@navy.ch',
+            entity_properties: '{"address":"grace@navy.ch"}',
+          },
+        ],
+      },
+    });
+    const storedStateSweep = new HistoricalDedupSweep({
+      db: access,
+      matcher: { scorePair } as unknown as UnifiedDedupMatcher,
+      blockingKeyService: storedStateService,
+      duplicateGroupRepo: {
+        findPendingGroupByEntityIds: vi.fn().mockResolvedValue(null),
+        create: vi.fn(),
+        addMember: vi.fn(),
+      } as unknown as DuplicateGroupRepository,
+      entityMergeService: {
+        mergeEntities: vi.fn(),
+      } as unknown as EntityMergeService,
+    });
+
+    await storedStateSweep.run({ batchSize: 10 });
+
+    expect(keysOf('c1')).toEqual({
+      email_norm: 'grace@navy.ch',
+      phone_e164: null,
+    });
   });
 
   it('skips soft-deleted contacts', async () => {

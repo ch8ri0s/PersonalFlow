@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: EUPL-1.2
 /**
  * Story 11.2: tiny in-process port announcing "a contact_interactions row was
- * inserted for <contactId>".
+ * inserted or removed for <contactId>" (DW-54: removal of a cancelled
+ * meeting's rows fires it too, under the historical `Inserted` name).
  *
  * `ContactInteractionRepository` is constructed in several places (repository
  * manager, handlers, the calendar plugin), so the relationship-score scheduler
@@ -9,7 +10,7 @@
  * instances share. It fires BEFORE any enclosing transaction commits; the
  * scheduler's 30 s debounce is what makes that safe (the recompute runs long
  * after the commit). Listeners are isolated: one that throws never fails the
- * insert.
+ * write.
  */
 export type ContactInteractionListener = (contactId: string) => void;
 

@@ -44,14 +44,28 @@ describe('spreadHorizontally (PERF-01)', () => {
     expect(readXs(graph, ids)).toEqual([42]);
   });
 
-  it('stays sub-quadratic for dense stacks (smoke timing)', () => {
+  it('stays sub-quadratic for dense stacks (growth ratio)', () => {
+    // A wall-clock budget flakes on shared CI runners, so compare growth
+    // instead: 4x the nodes costs ~4.4x for sort+linear and ~16x for the old
+    // all-pairs pack. Best of 5 runs per size damps scheduler noise.
+    const bestOf = (n: number): number => {
+      let best = Number.POSITIVE_INFINITY;
+      for (let run = 0; run < 5; run++) {
+        const { graph, ids } = buildGraph(Array.from({ length: n }, () => 0));
+        const start = performance.now();
+        spreadHorizontally(graph, ids);
+        best = Math.min(best, performance.now() - start);
+      }
+      return best;
+    };
+    bestOf(500); // warm up the JIT before measuring
+    const small = bestOf(500);
+    const large = bestOf(2000);
+    expect(large / Math.max(small, 0.05)).toBeLessThan(10);
+
     const n = 800;
     const { graph, ids } = buildGraph(Array.from({ length: n }, () => 0));
-    const start = performance.now();
     spreadHorizontally(graph, ids);
-    const elapsed = performance.now() - start;
-    // All-pairs 20 passes at n=800 is ~6.4M ops; sort+linear should be well under 50ms.
-    expect(elapsed).toBeLessThan(50);
     const xs = readXs(graph, ids).toSorted((a, b) => a - b);
     expect(xs[n - 1]! - xs[0]!).toBeGreaterThanOrEqual(50 * (n - 1) - 1);
   });

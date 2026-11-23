@@ -114,6 +114,32 @@ describe('find-contacts tool', () => {
     expect(data.contacts[0].company).toBe('Acme');
   });
 
+  it('filters by tag client-side, exact name and case-insensitive', async () => {
+    (mock_services.searchService as any).search.mockResolvedValue({
+      success: true,
+      data: [
+        {
+          entity: {
+            id: 'c-1',
+            properties: { first_name: 'A', tags: ['Colleague', 'vip'] },
+          },
+        },
+        {
+          entity: {
+            id: 'c-2',
+            properties: { first_name: 'B', tags: ['colleagues'] },
+          },
+        },
+        { entity: { id: 'c-3', properties: { first_name: 'C' } } },
+      ],
+    });
+
+    const result = await tool_handler({ query: 'test', tag: ' colleague ' });
+    const data = JSON.parse(result.content[0].text);
+    expect(data.contacts.map((c: any) => c.id)).toEqual(['c-1']);
+    expect(data.total).toBe(1);
+  });
+
   it('respects limit parameter', async () => {
     const entities = Array.from({ length: 5 }, (_, i) => ({
       entity: { id: `c-${i}`, properties: { first_name: `Contact${i}` } },

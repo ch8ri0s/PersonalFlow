@@ -169,11 +169,10 @@ describe('useSettingsLogic', () => {
       useSettingsLogic('light', mockSetThemeMode)
     );
 
-    // Gmail, LinkedIn, Calendar — no Outlook card while it is unconfigured.
-    expect(result.current.integrationServices).toHaveLength(3);
-    expect(result.current.integrationServices[0].id).toBe('gmail');
-    expect(result.current.integrationServices[1].id).toBe('linkedin');
-    expect(result.current.integrationServices[2].id).toBe('calendar');
+    // Outlook is always listed: its application ID is entered at connect time.
+    expect(
+      result.current.integrationServices.map((service) => service.id)
+    ).toEqual(['gmail', 'linkedin', 'calendar', 'outlook']);
   });
 
   it('should include macOS Contacts on darwin platform', () => {
@@ -191,21 +190,24 @@ describe('useSettingsLogic', () => {
       useSettingsLogic('light', mockSetThemeMode)
     );
 
-    // Darwin: gmail, linkedin, macContacts, calendar
-    expect(result.current.integrationServices).toHaveLength(4);
-    expect(result.current.integrationServices[2]?.id).toBe('macContacts');
-    expect(result.current.integrationServices[3]?.id).toBe('calendar');
+    expect(
+      result.current.integrationServices.map((service) => service.id)
+    ).toEqual(['gmail', 'linkedin', 'macContacts', 'calendar', 'outlook']);
 
     global.window = originalWindow;
   });
 
   it.each([
-    ['null (not loaded yet)', null],
-    ['configured: false', { configured: false, connected: false }],
-    ['configured absent', { connected: false }],
+    ['null (not loaded yet)', null, { connected: false }],
+    [
+      'configured: false',
+      { configured: false, connected: false },
+      { configured: false, connected: false },
+    ],
+    ['configured absent', { connected: false }, { connected: false }],
   ])(
-    'shows no Outlook card when outlookStatus is %s',
-    (_label, outlookStatus) => {
+    'shows a disconnected Outlook card when outlookStatus is %s',
+    (_label, outlookStatus, expectedStatus) => {
       (useIntegrationStatus as any).mockReturnValue({
         gmailStatus: { connected: false },
         linkedinStatus: { connected: false },
@@ -222,14 +224,16 @@ describe('useSettingsLogic', () => {
       );
 
       expect(
-        result.current.integrationServices.map((service) => service.id)
-      ).not.toContain('outlook');
+        result.current.integrationServices.find(
+          (service) => service.id === 'outlook'
+        )?.status
+      ).toEqual(expectedStatus);
     }
   );
 
   it('keeps a connected Outlook card when the build is unconfigured', () => {
-    // Connected under a build that had MICROSOFT_CLIENT_ID: the card stays so
-    // the account can still be disconnected and its consent withdrawn.
+    // Connected, then the application ID went missing: the card stays so the
+    // account can still be disconnected and its consent withdrawn.
     (useIntegrationStatus as any).mockReturnValue({
       gmailStatus: { connected: false },
       linkedinStatus: { connected: false },
@@ -308,6 +312,25 @@ describe('useSettingsLogic', () => {
 
     // connectIntegration comes from useIntegrationStatus mock
     expect(mockConnectIntegration).toHaveBeenCalledWith('gmail');
+  });
+
+  // DW-252 — a grant from the connect disclosure refreshes the consent
+  // snapshot the Integrations cards are stamped from.
+  it('wires onConsentGranted to the consent snapshot refresh', async () => {
+    const mockRefreshConsentStatus = vi.fn().mockResolvedValue(undefined);
+    (useIntegrationStatus as any).mockReturnValue({
+      ...(useIntegrationStatus as any)(),
+      refreshConsentStatus: mockRefreshConsentStatus,
+    });
+    const { result } = renderHook(() =>
+      useSettingsLogic('light', mockSetThemeMode)
+    );
+
+    await act(async () => {
+      await result.current.integrationActions.onConsentGranted?.();
+    });
+
+    expect(mockRefreshConsentStatus).toHaveBeenCalledTimes(1);
   });
 
   it('should handle integration disconnection', async () => {

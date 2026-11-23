@@ -3,6 +3,7 @@ import { BaseService } from '../BaseService';
 import { logger } from '../../utils/logger';
 import type { ServiceResult } from '../../utils/ServiceResultBuilder';
 import type { IDatabaseAccess } from '../../types/IDatabaseAccess';
+import type { AgentReadScope } from '../../types/kg/agentReadScopeToken';
 import { RequestContext } from '../../types/RequestContext';
 import { CommonRelationshipHooks } from './events/RelationshipEventEmitter';
 import type { RelationshipEventHandler } from './events/RelationshipEventEmitter';
@@ -277,9 +278,14 @@ export class RelationshipServiceFacade
 
   async getEntityRelations(
     entityId: string,
-    direction: 'incoming' | 'outgoing' | 'both' = 'both'
+    direction: 'incoming' | 'outgoing' | 'both' = 'both',
+    agent_scope?: AgentReadScope
   ): Promise<ServiceResult<Relation[]>> {
-    return this.crudService.getEntityRelations(entityId, direction);
+    return this.crudService.getEntityRelations(
+      entityId,
+      direction,
+      agent_scope
+    );
   }
 
   async relationExists(
@@ -325,9 +331,15 @@ export class RelationshipServiceFacade
   async findPath(
     fromEntityId: string,
     toEntityId: string,
-    maxDepth: number = 3
+    maxDepth: number = 3,
+    agent_scope?: AgentReadScope
   ): Promise<ServiceResult<Relation[][]>> {
-    return this.networkService.findPath(fromEntityId, toEntityId, maxDepth);
+    return this.networkService.findPath(
+      fromEntityId,
+      toEntityId,
+      maxDepth,
+      agent_scope
+    );
   }
 
   async getNetwork(
@@ -508,12 +520,14 @@ export class RelationshipServiceFacade
   async findCommonConnections(
     entity1Id: string,
     entity2Id: string,
-    relationTypes?: (RelationType | string)[]
+    relationTypes?: (RelationType | string)[],
+    agent_scope?: AgentReadScope
   ): Promise<ServiceResult<any[]>> {
     return this.queryService.findCommonConnections(
       entity1Id,
       entity2Id,
-      relationTypes
+      relationTypes,
+      agent_scope
     );
   }
 

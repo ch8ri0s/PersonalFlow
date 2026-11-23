@@ -119,7 +119,7 @@
     "src/renderer/src/hooks/app/useIntegrationStatus.ts": [
       {
         "name": "useIntegrationStatus",
-        "lines": 266
+        "lines": 261
       }
     ],
     "src/renderer/src/hooks/app/useToast.ts": [

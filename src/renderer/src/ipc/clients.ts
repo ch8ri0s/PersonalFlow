@@ -917,11 +917,13 @@ export const linkedinClient = createIPCClient<LinkedInOperations>(
 
 /**
  * Outlook contact-sync client (Story 54.2) — `outlook:sync`,
- * `outlook:getSyncStatus` and (Story 54.3) `outlook:getSyncHealth`. All take
- * an empty payload; snake_case responses arrive camelCase.
+ * `outlook:getSyncStatus`, (Story 54.3) `outlook:getSyncHealth` and
+ * `outlook:setAppRegistration`. camelCase params are sent snake_case;
+ * snake_case responses arrive camelCase.
  */
 export const outlookClient = createIPCClient<OutlookOperations>('outlook', {
   ...integrationConfig,
+  transformToSnakeCase: true,
   transformToCamelCase: true,
 });
 

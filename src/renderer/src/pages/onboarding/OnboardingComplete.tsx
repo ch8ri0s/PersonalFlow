@@ -21,6 +21,41 @@ const GLASS_CARD_STYLE = {
   background: 'color-mix(in srgb, var(--card) 65%, transparent)',
 } as const;
 
+type IconComponent = React.ComponentType<{
+  className?: string;
+  'aria-hidden'?: boolean;
+}>;
+
+/** One import figure: an icon, the count and what it counts. */
+const StatTile: React.FC<{
+  icon: IconComponent;
+  value: number;
+  label: string;
+}> = ({ icon: Icon, value, label }) => (
+  <div
+    className="flex flex-col items-center p-4 rounded-lg border border-border backdrop-blur-sm"
+    style={GLASS_CARD_STYLE}
+  >
+    <Icon className="w-6 h-6 text-foreground mb-2" aria-hidden />
+    <span className="text-2xl font-bold text-foreground">{value}</span>
+    <span className="text-xs text-muted-foreground text-center">{label}</span>
+  </div>
+);
+
+/** One suggested next step: an icon and a line of text on a glass card. */
+const NextStepRow: React.FC<{
+  icon: IconComponent;
+  label: string;
+}> = ({ icon: Icon, label }) => (
+  <div
+    className="flex items-center gap-3 p-3 rounded-lg border border-border"
+    style={GLASS_CARD_STYLE}
+  >
+    <Icon className="w-5 h-5 text-foreground flex-shrink-0" aria-hidden />
+    <span className="text-sm text-foreground">{label}</span>
+  </div>
+);
+
 /**
  * Connection revelation data — companies with multiple contacts
  */
@@ -67,43 +102,27 @@ const GmailStats: React.FC<GmailStatsProps> = ({
       {t('onboarding.complete.gmailStats.title')}
     </h2>
     <div className="grid grid-cols-3 gap-4">
-      <div
-        className="flex flex-col items-center p-4 rounded-lg border border-border backdrop-blur-sm"
-        style={GLASS_CARD_STYLE}
-      >
-        <Users className="w-6 h-6 text-foreground mb-2" aria-hidden="true" />
-        <span className="text-2xl font-bold text-foreground">{contacts}</span>
-        <span className="text-xs text-muted-foreground text-center">
-          {t('onboarding.complete.gmailStats.contacts', { count: contacts })}
-        </span>
-      </div>
-      <div
-        className="flex flex-col items-center p-4 rounded-lg border border-border backdrop-blur-sm"
-        style={GLASS_CARD_STYLE}
-      >
-        <Building2
-          className="w-6 h-6 text-foreground mb-2"
-          aria-hidden="true"
-        />
-        <span className="text-2xl font-bold text-foreground">{companies}</span>
-        <span className="text-xs text-muted-foreground text-center">
-          {t('onboarding.complete.gmailStats.companies', { count: companies })}
-        </span>
-      </div>
-      <div
-        className="flex flex-col items-center p-4 rounded-lg border border-border backdrop-blur-sm"
-        style={GLASS_CARD_STYLE}
-      >
-        <Link2 className="w-6 h-6 text-foreground mb-2" aria-hidden="true" />
-        <span className="text-2xl font-bold text-foreground">
-          {relationships}
-        </span>
-        <span className="text-xs text-muted-foreground text-center">
-          {t('onboarding.complete.gmailStats.relationships', {
-            count: relationships,
-          })}
-        </span>
-      </div>
+      <StatTile
+        icon={Users}
+        value={contacts}
+        label={t('onboarding.complete.gmailStats.contacts', {
+          count: contacts,
+        })}
+      />
+      <StatTile
+        icon={Building2}
+        value={companies}
+        label={t('onboarding.complete.gmailStats.companies', {
+          count: companies,
+        })}
+      />
+      <StatTile
+        icon={Link2}
+        value={relationships}
+        label={t('onboarding.complete.gmailStats.relationships', {
+          count: relationships,
+        })}
+      />
     </div>
   </div>
 );
@@ -151,33 +170,20 @@ const LinkedInStats: React.FC<LinkedInStatsProps> = ({
       {t('onboarding.complete.linkedinStats.title')}
     </h2>
     <div className="grid grid-cols-2 gap-4">
-      <div
-        className="flex flex-col items-center p-4 rounded-lg border border-border backdrop-blur-sm"
-        style={GLASS_CARD_STYLE}
-      >
-        <Users className="w-6 h-6 text-foreground mb-2" aria-hidden="true" />
-        <span className="text-2xl font-bold text-foreground">{contacts}</span>
-        <span className="text-xs text-muted-foreground text-center">
-          {t('onboarding.complete.linkedinStats.contacts', {
-            count: contacts,
-          })}
-        </span>
-      </div>
-      <div
-        className="flex flex-col items-center p-4 rounded-lg border border-border backdrop-blur-sm"
-        style={GLASS_CARD_STYLE}
-      >
-        <Building2
-          className="w-6 h-6 text-foreground mb-2"
-          aria-hidden="true"
-        />
-        <span className="text-2xl font-bold text-foreground">{companies}</span>
-        <span className="text-xs text-muted-foreground text-center">
-          {t('onboarding.complete.linkedinStats.companies', {
-            count: companies,
-          })}
-        </span>
-      </div>
+      <StatTile
+        icon={Users}
+        value={contacts}
+        label={t('onboarding.complete.linkedinStats.contacts', {
+          count: contacts,
+        })}
+      />
+      <StatTile
+        icon={Building2}
+        value={companies}
+        label={t('onboarding.complete.linkedinStats.companies', {
+          count: companies,
+        })}
+      />
     </div>
   </div>
 );
@@ -191,42 +197,18 @@ const LinkedInNextStepsCard: React.FC<NextStepsCardProps> = ({ t }) => (
       {t('onboarding.complete.nextSteps.title')}
     </h3>
     <div className="space-y-2">
-      <div
-        className="flex items-center gap-3 p-3 rounded-lg border border-border"
-        style={GLASS_CARD_STYLE}
-      >
-        <LinkedInIcon
-          className="w-5 h-5 text-foreground flex-shrink-0"
-          aria-hidden="true"
-        />
-        <span className="text-sm text-foreground">
-          {t('onboarding.complete.linkedinNextSteps.keepBrowsing')}
-        </span>
-      </div>
-      <div
-        className="flex items-center gap-3 p-3 rounded-lg border border-border"
-        style={GLASS_CARD_STYLE}
-      >
-        <Mail
-          className="w-5 h-5 text-foreground flex-shrink-0"
-          aria-hidden="true"
-        />
-        <span className="text-sm text-foreground">
-          {t('onboarding.complete.linkedinNextSteps.tryGmail')}
-        </span>
-      </div>
-      <div
-        className="flex items-center gap-3 p-3 rounded-lg border border-border"
-        style={GLASS_CARD_STYLE}
-      >
-        <Globe
-          className="w-5 h-5 text-foreground flex-shrink-0"
-          aria-hidden="true"
-        />
-        <span className="text-sm text-foreground">
-          {t('onboarding.complete.nextSteps.exploreNetwork')}
-        </span>
-      </div>
+      <NextStepRow
+        icon={LinkedInIcon}
+        label={t('onboarding.complete.linkedinNextSteps.keepBrowsing')}
+      />
+      <NextStepRow
+        icon={Mail}
+        label={t('onboarding.complete.linkedinNextSteps.tryGmail')}
+      />
+      <NextStepRow
+        icon={Globe}
+        label={t('onboarding.complete.nextSteps.exploreNetwork')}
+      />
     </div>
   </div>
 );
@@ -281,42 +263,18 @@ const NextStepsCard: React.FC<NextStepsCardProps> = ({ t }) => (
       {t('onboarding.complete.nextSteps.title')}
     </h3>
     <div className="space-y-2">
-      <div
-        className="flex items-center gap-3 p-3 rounded-lg border border-border"
-        style={GLASS_CARD_STYLE}
-      >
-        <UserPlus
-          className="w-5 h-5 text-foreground flex-shrink-0"
-          aria-hidden="true"
-        />
-        <span className="text-sm text-foreground">
-          {t('onboarding.complete.nextSteps.addMore')}
-        </span>
-      </div>
-      <div
-        className="flex items-center gap-3 p-3 rounded-lg border border-border"
-        style={GLASS_CARD_STYLE}
-      >
-        <Mail
-          className="w-5 h-5 text-foreground flex-shrink-0"
-          aria-hidden="true"
-        />
-        <span className="text-sm text-foreground">
-          {t('onboarding.complete.nextSteps.connectGmail')}
-        </span>
-      </div>
-      <div
-        className="flex items-center gap-3 p-3 rounded-lg border border-border"
-        style={GLASS_CARD_STYLE}
-      >
-        <Globe
-          className="w-5 h-5 text-foreground flex-shrink-0"
-          aria-hidden="true"
-        />
-        <span className="text-sm text-foreground">
-          {t('onboarding.complete.nextSteps.exploreNetwork')}
-        </span>
-      </div>
+      <NextStepRow
+        icon={UserPlus}
+        label={t('onboarding.complete.nextSteps.addMore')}
+      />
+      <NextStepRow
+        icon={Mail}
+        label={t('onboarding.complete.nextSteps.connectGmail')}
+      />
+      <NextStepRow
+        icon={Globe}
+        label={t('onboarding.complete.nextSteps.exploreNetwork')}
+      />
     </div>
   </div>
 );

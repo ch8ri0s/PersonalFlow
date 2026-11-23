@@ -22,7 +22,11 @@ import type { AgentToolName } from '../entries';
 import type { AgentToolResult } from '../handlerTypes';
 import { envelopePayload, withAgentMarker, type EntityRef } from './envelope';
 import { PROVENANCE_KEYS, stripKeysDeep } from './provenance';
-import { isRedactedRecordKey } from './redaction';
+import {
+  REDACTED_RECORD_KEYS,
+  containsEmailAddress,
+  isRedactedRecordKey,
+} from './redaction';
 import type { ResponseFilterSettings } from './settings';
 import {
   ENTITY_RECORD_KEYS,
@@ -92,6 +96,7 @@ function projectRecord(
   if (ctx.summaries) {
     const summary = summarizeRecord(input, type);
     if (dropped('name')) delete summary.name;
+    else summary.name = maskEmailInName(summary.name, ctx);
     return summary;
   }
   return projectKeys(
@@ -109,7 +114,19 @@ function projectValue(
 ): unknown {
   if (shape.freeText && ctx.summaries) return OMIT;
   if (shape.redact && ctx.redacted.has(shape.redact)) return OMIT;
+  if (shape.personName) return maskEmailInName(input, ctx);
   return stripKeysDeep(input, ctx.denied);
+}
+
+/**
+ * A name-bearing string that carries an email address (a contact with no
+ * name falls back to its address, e.g. `gapReview`'s `display_name`) is
+ * null while the `email` kind is redacted.
+ */
+function maskEmailInName(input: unknown, ctx: FilterContext): unknown {
+  return ctx.redacted.has('email') && containsEmailAddress(input)
+    ? null
+    : input;
 }
 
 function projectRef(
@@ -180,9 +197,12 @@ export function filterPayload(
   const ctx: FilterContext = {
     summaries: settings.summaries_only,
     redacted,
+    // Inside every kept value (relation `properties`, any free-form bag):
+    // the host-provenance keys and the keys of each redacted kind.
     denied: new Set([
       ...PROVENANCE_KEYS,
-      ...(redacted.has('observations') ? ['observations'] : []),
+      // eslint-disable-next-line security/detect-object-injection -- closed vocabulary
+      ...[...redacted].flatMap((kind) => REDACTED_RECORD_KEYS[kind]),
     ]),
     refs: new Map(),
   };

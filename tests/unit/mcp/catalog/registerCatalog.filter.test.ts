@@ -10,8 +10,14 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 vi.unmock('fs');
 
 import { createHeadlessHostGate } from '../../../../src/mcp/hostGrantGate';
+import { getCatalogEntry } from '../../../../src/mcp/catalog';
+import { registerCatalogEntry } from '../../../../src/mcp/catalog/registerCatalog';
 import { DEFAULT_REDACTED_FIELDS } from '../../../../src/shared/agentSurface/agentHostGrant';
-import { readAgentErrorCode } from '../../../../src/shared/agentSurface/agentSurfaceTypes';
+import {
+  HANDLER_FAILED_MESSAGE,
+  readAgentErrorCode,
+} from '../../../../src/shared/agentSurface/agentSurfaceTypes';
+import { withLegacyAgentReads } from '../plugins/legacyAgentReads';
 import {
   startCatalogServer,
   type CatalogTestServer,
@@ -202,5 +208,91 @@ describe('headless response filter (Story 72.4)', () => {
       'notes',
       'observations',
     ]);
+  });
+});
+
+describe('headless failures and SDK answers carry the marker (Story 72.4 review)', () => {
+  let running: CatalogTestServer | null = null;
+
+  afterEach(async () => {
+    await running?.close();
+    running = null;
+  });
+
+  it('a throwing gate gives the generic failure, never the raw text', async () => {
+    const stderr = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      running = await startCatalogServer({
+        gate: {
+          check: async () => null,
+          admit: async () => {
+            throw new Error('SQLITE_SECRET /Users/x/db.sqlite');
+          },
+        },
+      });
+      const result = await running.client.callTool({
+        name: 'crm-summary',
+        arguments: {},
+      });
+      expect(result).toMatchObject({
+        isError: true,
+        content: [{ type: 'text', text: HANDLER_FAILED_MESSAGE }],
+        _meta: { via: 'PersonalFLOW' },
+      });
+      expect(JSON.stringify(result)).not.toContain('SQLITE_SECRET');
+      const logged = stderr.mock.calls.map((c) => c.join(' ')).join('\n');
+      expect(logged).toContain('crm-summary failed');
+      expect(logged).not.toContain('SQLITE_SECRET');
+    } finally {
+      stderr.mockRestore();
+    }
+  });
+
+  it('a throwing handler factory or handler gives the generic failure', async () => {
+    const stderr = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const factories = [
+        () => {
+          throw new TypeError('factory SECRET');
+        },
+        () => async () => {
+          throw new Error('handler SECRET');
+        },
+      ];
+      for (const createHandler of factories) {
+        let handler: ((args: unknown) => Promise<unknown>) | undefined;
+        registerCatalogEntry(
+          {
+            registerTool: (_name: string, _config: unknown, fn: never) => {
+              handler = fn;
+            },
+          } as never,
+          {
+            entry: getCatalogEntry('crm-summary'),
+            services: withLegacyAgentReads({}) as never,
+            gate: { check: async () => null },
+            createHandler: createHandler as never,
+          }
+        );
+        expect(await handler!({})).toEqual({
+          content: [{ type: 'text', text: HANDLER_FAILED_MESSAGE }],
+          isError: true,
+          _meta: { via: 'PersonalFLOW' },
+        });
+      }
+    } finally {
+      stderr.mockRestore();
+    }
+  });
+
+  it("the SDK's own argument-validation answer is marked", async () => {
+    running = await startCatalogServer();
+    // `id` is required: the SDK refuses before any of our wrappers run.
+    const result = await running.client.callTool({
+      name: 'get-contact',
+      arguments: {},
+    });
+    expect(result.isError).toBe(true);
+    expect(result._meta).toEqual({ via: 'PersonalFLOW' });
   });
 });

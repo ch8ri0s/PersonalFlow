@@ -155,9 +155,9 @@ describe('AgentHostGrantRepository', () => {
   });
 
   // Story 72.4 (D7): the two redaction columns decode leniently; the
-  // response filter resolves null to the strict defaults and logs it.
+  // response filter resolves { malformed } to the strict defaults and logs it.
   it.each(['x', '{}', '[1]', 'null'])(
-    'decodes a malformed redacted_fields (%s) as null instead of throwing',
+    'decodes a malformed redacted_fields (%s) as { malformed: raw } instead of throwing',
     (value) => {
       repo.insertPending(pending('cursor'));
       raw
@@ -166,7 +166,7 @@ describe('AgentHostGrantRepository', () => {
         )
         .run(value, 'cursor');
       const row = repo.get('cursor');
-      expect(row?.redacted_fields).toBeNull();
+      expect(row?.redacted_fields).toEqual({ malformed: value });
       expect(row?.summaries_only).toBe(false);
       expect(repo.list()).toHaveLength(1);
     }
@@ -183,7 +183,7 @@ describe('AgentHostGrantRepository', () => {
   });
 
   it.each([7, -1, 'yes'])(
-    'decodes a malformed summaries_only (%s) as null instead of throwing',
+    'decodes a malformed summaries_only (%s) as { malformed: raw } instead of throwing',
     (value) => {
       repo.insertPending(pending('cursor'));
       raw
@@ -192,7 +192,7 @@ describe('AgentHostGrantRepository', () => {
         )
         .run(value, 'cursor');
       const row = repo.get('cursor');
-      expect(row?.summaries_only).toBeNull();
+      expect(row?.summaries_only).toEqual({ malformed: value });
       expect(row?.redacted_fields).toEqual(['email', 'phone']);
     }
   );

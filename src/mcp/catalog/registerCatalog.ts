@@ -31,7 +31,10 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { CallToolRequestSchema } from '@modelcontextprotocol/sdk/types.js';
 import type { GateAdmission, GatedTool, ToolGate } from '../consent';
 import { recordUnavailableToolCall } from '../audit';
-import { agentErrorResult } from '../../shared/agentSurface/agentSurfaceTypes';
+import {
+  agentErrorResult,
+  HANDLER_FAILED_MESSAGE,
+} from '../../shared/agentSurface/agentSurfaceTypes';
 import { errorResponse } from '../utils';
 import { checkScopedArguments } from './scopeCheck';
 import {
@@ -88,6 +91,16 @@ function logScopeFailure(step: 'scope' | 'id-check', error: unknown): void {
   // eslint-disable-next-line no-console -- stderr: stdout is the MCP transport
   console.error(
     `[agent-scope] ${step} failed, call refused: ${
+      error instanceof Error ? error.name : typeof error
+    }`
+  );
+}
+
+/** Log a failed call to stderr by error name only (never its text). */
+function logCallFailure(tool: string, error: unknown): void {
+  // eslint-disable-next-line no-console -- stderr: stdout is the MCP transport
+  console.error(
+    `[agent] ${tool} failed, generic failure returned: ${
       error instanceof Error ? error.name : typeof error
     }`
   );
@@ -162,19 +175,26 @@ function gated(
 ): (args: unknown) => Promise<AgentToolResult> {
   const { gate, services, resolveSettings } = options;
   return async (args) => {
-    const admission = await admitCall(gate, {
-      name: entry.name,
-      class: entry.class,
-    });
-    if (admission.refusal) return withAgentMarker(admission.refusal);
-    const scope = buildScope(services);
-    if (!scope) {
-      return withAgentMarker(errorResponse(PRIVACY_UNCONFIRMED_MESSAGE));
+    try {
+      const admission = await admitCall(gate, {
+        name: entry.name,
+        class: entry.class,
+      });
+      if (admission.refusal) return withAgentMarker(admission.refusal);
+      const scope = buildScope(services);
+      if (!scope) {
+        return withAgentMarker(errorResponse(PRIVACY_UNCONFIRMED_MESSAGE));
+      }
+      const outOfScope = await checkIds(entry, args, { services, scope });
+      if (outOfScope) return withAgentMarker(outOfScope);
+      const raw = await handler(args, { scope });
+      return applyResponseFilter(entry, raw, resolveSettings(admission.grant));
+    } catch (error) {
+      // A throw from the gate, the handler factory or the handler never
+      // reaches the SDK, which would answer with its raw text (Story 72.4).
+      logCallFailure(entry.name, error);
+      return withAgentMarker(errorResponse(HANDLER_FAILED_MESSAGE));
     }
-    const outOfScope = await checkIds(entry, args, { services, scope });
-    if (outOfScope) return withAgentMarker(outOfScope);
-    const raw = await handler(args, { scope });
-    return applyResponseFilter(entry, raw, resolveSettings(admission.grant));
   };
 }
 
@@ -218,7 +238,11 @@ function installUnavailableToolRefusal(
           )
         );
       }
-      return (await sdkCallTool(request, extra)) as any;
+      // Story 72.4: what the SDK answers itself (argument validation) is
+      // marked too.
+      return withAgentMarker(
+        (await sdkCallTool(request, extra)) as object
+      ) as any;
     }
   );
 }

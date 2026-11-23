@@ -278,15 +278,25 @@ describe('applyResponseFilter: per-tool rules', () => {
         direction: 'outgoing',
         contact: {
           id: IDS.sam,
-          type: null,
+          type: 'Contact',
           name: 'Sam Okonkwo',
           company: null,
-          summary: 'Record',
+          summary: 'Contact',
         },
       },
     ]);
+    expect(body.entity_refs).toContainEqual({ id: IDS.sam, type: 'Contact' });
     expect(body.stats).toEqual({ total_relationships: 1, total_notes: 1 });
     expect(body.notes).toBeUndefined();
+  });
+
+  it('link-contacts: from / to are declared as Contact refs', () => {
+    const { body } = run('link-contacts', SUMMARIES);
+    expect(body.entity_refs).toEqual([
+      { id: IDS.alex, type: 'Contact' },
+      { id: IDS.sam, type: 'Contact' },
+    ]);
+    expect(body.relation.from.summary).toBe('Contact');
   });
 
   it('Summaries Only still drops the name of a redacted Email record', () => {
@@ -346,6 +356,88 @@ describe('applyResponseFilter: per-tool rules', () => {
     expect(body.contact.emails).toBeUndefined();
     expect(body.contact.phones).toBeUndefined();
     expect(body.note_created).toBe(true);
+  });
+});
+
+describe('applyResponseFilter: addresses in names and free-form bags (review)', () => {
+  const ADDRESS = 'ada@analytical.example';
+
+  it('gap-analysis: a contact whose display name falls back to its email leaks no address', () => {
+    const payload = {
+      counts: {},
+      contacts: [
+        {
+          entity_id: IDS.alex,
+          display_name: ADDRESS,
+          last_interaction_at: null,
+          gaps: [],
+        },
+      ],
+      total_contacts: 1,
+      page: 1,
+      page_size: 50,
+      has_more: false,
+    };
+    for (const settings of [DEFAULTS, { ...DEFAULTS, summaries_only: true }]) {
+      const { result, body } = run('gap-analysis', settings, payload);
+      expect(result.content[0].text).not.toContain(ADDRESS);
+      expect(body.contacts[0].display_name).toBeNull();
+    }
+    expect(
+      run('gap-analysis', NOTHING, payload).body.contacts[0]
+    ).toMatchObject({ display_name: ADDRESS });
+  });
+
+  it('search-graph: a record whose name is an address leaks no address, in either mode', () => {
+    const payload = {
+      results: [
+        {
+          type: 'Contact',
+          id: IDS.sam,
+          first_name: `<${ADDRESS}>.`,
+          last_name: '',
+          name: ADDRESS,
+          score: 1,
+        },
+        { id: IDS.acme, type: 'Company', name: 'Mail Inc.', score: 0.5 },
+      ],
+      total: 2,
+    };
+    for (const settings of [DEFAULTS, { ...DEFAULTS, summaries_only: true }]) {
+      const { result, body } = run('search-graph', settings, payload);
+      expect(result.content[0].text).not.toContain(ADDRESS);
+      expect(body.results[0].name).toBeNull();
+      expect(body.results[1].name).toBe('Mail Inc.');
+    }
+    const open = run('search-graph', NOTHING, payload).body.results[0];
+    expect(open.name).toBe(ADDRESS);
+  });
+
+  it('get-relations: redacted-kind keys inside properties go; kept when nothing is redacted', () => {
+    const payload = {
+      relations: [
+        {
+          id: IDS.relation,
+          type: 'knows',
+          from: IDS.alex,
+          to: IDS.sam,
+          properties: {
+            context: 'Fair',
+            email: 'a@b.example',
+            phones: ['+41 79 000 00 02'],
+            notes: 'n',
+          },
+        },
+      ],
+      total: 1,
+      truncated: false,
+    };
+    expect(
+      run('get-relations', DEFAULTS, payload).body.relations[0].properties
+    ).toEqual({ context: 'Fair' });
+    expect(
+      run('get-relations', NOTHING, payload).body.relations[0].properties
+    ).toEqual(payload.relations[0].properties);
   });
 });
 

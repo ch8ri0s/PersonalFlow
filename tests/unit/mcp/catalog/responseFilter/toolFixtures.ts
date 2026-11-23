@@ -100,6 +100,7 @@ export const TOOL_FIXTURES: {
         direction: 'outgoing',
         contact: tainted({
           id: IDS.sam,
+          type: 'Contact',
           first_name: 'Sam',
           last_name: 'Okonkwo',
           name: 'Sam Okonkwo',

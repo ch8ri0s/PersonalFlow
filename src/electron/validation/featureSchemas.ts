@@ -155,7 +155,10 @@ export const privacyUpdateAgentHostGrantSchema = z
     // Story 72.4: only the closed redaction vocabulary.
     redacted_fields: z
       .array(z.enum(REDACTION_FIELDS))
-      .max(REDACTION_FIELDS.length * 2)
+      .max(REDACTION_FIELDS.length)
+      .refine((fields) => new Set(fields).size === fields.length, {
+        message: 'Each redaction kind may appear once',
+      })
       .optional(),
     summaries_only: z.boolean().optional(),
   })

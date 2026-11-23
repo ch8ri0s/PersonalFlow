@@ -53,3 +53,26 @@ export function isRedactedRecordKey(
   // eslint-disable-next-line security/detect-object-injection -- own key checked above
   return redacted.has(NAME_KIND_BY_TYPE[type]);
 }
+
+/** `token` without trailing sentence punctuation (a manual loop: no regex). */
+function trimTrailingPunctuation(token: string): string {
+  let end = token.length;
+  while (end > 0 && '.,;:!?)]>"\''.includes(token[end - 1])) end -= 1;
+  return token.slice(0, end);
+}
+
+/**
+ * True when `value` is a string holding an email-shaped token
+ * (`local@domain.tld`). Linear: one pass over whitespace-separated tokens,
+ * no backtracking regex.
+ */
+export function containsEmailAddress(value: unknown): boolean {
+  if (typeof value !== 'string') return false;
+  return value.split(/\s+/).some((raw) => {
+    const token = trimTrailingPunctuation(raw);
+    const at = token.indexOf('@');
+    if (at <= 0) return false;
+    const dot = token.indexOf('.', at + 2);
+    return dot !== -1 && dot < token.length - 1;
+  });
+}

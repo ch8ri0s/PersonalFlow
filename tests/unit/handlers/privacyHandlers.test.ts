@@ -673,6 +673,12 @@ describe('Privacy IPC Handlers', () => {
           redacted_fields: ['email', 'linkedin'],
         }).success
       ).toBe(false);
+      expect(
+        schema.safeParse({
+          host_id: 'claude-code',
+          redacted_fields: ['email', 'email'],
+        }).success
+      ).toBe(false);
     });
 
     it('without the grant writer the grant channels are unavailable', async () => {

@@ -63,7 +63,8 @@ describe('parseRedactionSettings', () => {
     ['JSON that is not an array', '{}'],
     ['a non-string member', [1]],
     ['an unknown kind', ['email', 'foo']],
-    ['null (the repository could not decode it)', null],
+    ['null', null],
+    ['the repository malformed wrapper', { malformed: '["email"' }],
     ['undefined', undefined],
   ])(
     'resolves a malformed redacted_fields (%s) to the four defaults',

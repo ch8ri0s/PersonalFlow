@@ -75,7 +75,10 @@ export const UpdateAgentHostGrantSchema = z
     // Story 72.4: only the closed redaction vocabulary.
     redacted_fields: z
       .array(z.enum(REDACTION_FIELDS))
-      .max(REDACTION_FIELDS.length * 2)
+      .max(REDACTION_FIELDS.length)
+      .refine((fields) => new Set(fields).size === fields.length, {
+        message: 'Each redaction kind may appear once',
+      })
       .optional(),
     summaries_only: z.boolean().optional(),
   })
@@ -312,26 +315,36 @@ export class AgentHostGrantService {
     // A malformed stored value is rewritten as what it resolves to (72.4,
     // D7: default kinds / Summaries Only on), so the effective settings of
     // the columns this update leaves alone never widen.
+    // The audit names each column repaired this way.
     const stored = parseRedactionSettings(row);
+    const repaired = stored.malformed.filter(
+      (column) => update[column] === undefined
+    );
     this.options.repository.upsert({
       ...row,
       tool_modes: toolModes,
       merge_mode: update.merge_mode ?? row.merge_mode,
+      // Stored in vocabulary order.
       redacted_fields: update.redacted_fields
-        ? parseRedactionSettings({
-            redacted_fields: update.redacted_fields,
-            summaries_only: false,
-          }).redacted_fields
+        ? REDACTION_FIELDS.filter((field) =>
+            update.redacted_fields?.includes(field)
+          )
         : stored.redacted_fields,
       summaries_only: update.summaries_only ?? stored.summaries_only,
       updated_at: this.now(),
     });
-    await this.auditUpdate(update);
+    await this.auditUpdate(update, repaired);
     return true;
   }
 
-  /** A PII-free `consent_change`: tool names, modes and flags only. */
-  private async auditUpdate(update: UpdateAgentHostGrantInput): Promise<void> {
+  /**
+   * A PII-free `consent_change`: tool names, modes and flags only, plus the
+   * malformed columns this write repaired (72.4, D7), by name.
+   */
+  private async auditUpdate(
+    update: UpdateAgentHostGrantInput,
+    repaired: readonly string[]
+  ): Promise<void> {
     const audit = this.options.auditLogService;
     if (!audit) throw new Error('AuditLogService is unavailable');
     const { host_id: hostId, ...changes } = update;
@@ -345,6 +358,7 @@ export class AgentHostGrantService {
           action: 'update',
           host_id: hostId,
           ...changes,
+          ...(repaired.length > 0 ? { repaired } : {}),
         }),
       }
     );

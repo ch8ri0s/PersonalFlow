@@ -52,6 +52,24 @@ describe('createGrantSettingsResolver', () => {
     }
   });
 
+  it('keys the log on the raw value the repository keeps: two raw values, two lines', () => {
+    const report = vi.fn();
+    const resolve = createGrantSettingsResolver(report);
+    const grant = (raw: string) => ({
+      host_id: 'cursor',
+      redacted_fields: { malformed: raw },
+      summaries_only: false,
+    });
+    resolve(grant('x'));
+    resolve(grant('x'));
+    expect(report).toHaveBeenCalledTimes(1);
+    resolve(grant('{"oops"'));
+    expect(report).toHaveBeenCalledTimes(2);
+    for (const [line] of report.mock.calls) {
+      expect(line).not.toContain('oops');
+    }
+  });
+
   it('a null grant (no snapshot) resolves to the strictest settings', () => {
     const resolve = createGrantSettingsResolver(vi.fn());
     expect(resolve(null)).toBe(STRICTEST_FILTER_SETTINGS);

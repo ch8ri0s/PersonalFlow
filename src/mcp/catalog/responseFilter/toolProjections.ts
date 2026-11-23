@@ -11,6 +11,7 @@ import {
   arr,
   freeText,
   obj,
+  personName,
   record,
   ref,
   value,
@@ -105,7 +106,7 @@ export const TOOL_PROJECTIONS: {
     contacts: arr(
       obj({
         entity_id: ref('Contact'),
-        display_name: v,
+        display_name: personName(),
         last_interaction_at: v,
         gaps: arr(gapSignal),
       })
@@ -157,8 +158,8 @@ export const TOOL_PROJECTIONS: {
     relation: obj({
       id: v,
       type: v,
-      from: entity,
-      to: entity,
+      from: contact,
+      to: contact,
       context: freeText(),
     }),
   }),

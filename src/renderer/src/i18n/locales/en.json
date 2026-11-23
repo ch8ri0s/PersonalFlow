@@ -1374,7 +1374,7 @@
         },
         "consent": {
           "title": "Enable AI agent access?",
-          "description": "An assistant you connect can read names, companies, job titles and relationships, and can add or update contacts by default. By default it never receives email addresses, phone numbers or notes. Nothing leaves your device until that assistant sends it to its AI provider.",
+          "description": "An assistant you connect can read names, companies, job titles and relationships, and can add or update contacts by default. By default it never receives email addresses, phone numbers, notes or observations. Nothing leaves your device until that assistant sends it to its AI provider.",
           "receivesTitle": "What an assistant can read",
           "receivesProfile": "Names, companies, job titles and tags",
           "receivesRelationships": "Relationships between contacts, with their context, when it explores your network",
@@ -1396,7 +1396,7 @@
         },
         "demystifier": {
           "title": "What does my assistant see?",
-          "description": "A sample {{tool}} call and the exact JSON PersonalFLOW returns with the default settings: email addresses, phone numbers and notes are left out, and the response names them under omitted_fields.",
+          "description": "A sample {{tool}} call and the exact JSON PersonalFLOW returns with the default settings: email addresses, phone numbers, notes and observations are left out, and the response names them under omitted_fields.",
           "requestLabel": "Request",
           "responseLabel": "Response"
         }

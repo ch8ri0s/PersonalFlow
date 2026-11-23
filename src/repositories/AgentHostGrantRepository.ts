@@ -3,6 +3,7 @@ import type { IDatabaseAccess } from '../types/IDatabaseAccess';
 import type {
   AgentHostGrantRow,
   AgentHostGrantWrite,
+  MalformedGrantValue,
   NewAgentHostGrant,
 } from './AgentHostGrantRepository.types';
 
@@ -11,7 +12,7 @@ interface AgentHostGrantDbRow {
   display_name: string | null;
   tool_modes: string;
   merge_mode: string;
-  redacted_fields: string;
+  redacted_fields: unknown;
   summaries_only: unknown;
   created_at: string;
   updated_at: string;
@@ -47,26 +48,27 @@ function decodeToolModes(raw: string, hostId: string): Record<string, string> {
 
 /**
  * Story 72.4 (D7): lenient. A value that is not JSON or not a string array
- * decodes as null (the response filter resolves it to the default kinds and
- * logs it once); it never makes the read throw. Kinds are judged by
- * `parseRedactionSettings`, not here.
+ * comes back as `{ malformed: <raw> }` (the response filter resolves it to
+ * the default kinds and logs it once per raw value); it never makes the read
+ * throw. Kinds are judged by `parseRedactionSettings`, not here.
  */
-function decodeRedactedFields(raw: string): string[] | null {
+function decodeRedactedFields(raw: unknown): string[] | MalformedGrantValue {
+  if (typeof raw !== 'string') return { malformed: raw };
   try {
     const parsed: unknown = JSON.parse(raw);
     return Array.isArray(parsed) &&
       parsed.every((field) => typeof field === 'string')
       ? (parsed as string[])
-      : null;
+      : { malformed: raw };
   } catch {
-    return null;
+    return { malformed: raw };
   }
 }
 
-/** Story 72.4 (D7): lenient. Anything but 0/1 decodes as null (filter: ON). */
-function decodeSummariesOnly(raw: unknown): boolean | null {
+/** Story 72.4 (D7): lenient. Anything but 0/1 is `{ malformed: <raw> }` (filter: ON). */
+function decodeSummariesOnly(raw: unknown): boolean | MalformedGrantValue {
   if (raw === 0 || raw === 1) return raw === 1;
-  return null;
+  return { malformed: raw };
 }
 
 /**

@@ -20,6 +20,8 @@ export interface ValueShape {
   readonly kind: 'value';
   readonly freeText?: boolean;
   readonly redact?: RedactionField;
+  /** A person's name: null when it holds an address and `email` is redacted. */
+  readonly personName?: boolean;
 }
 
 export interface RefShape {
@@ -50,8 +52,15 @@ export type Shape =
   ValueShape | RefShape | ObjectShape | ArrayShape | RecordShape;
 
 export const value = (
-  options: { freeText?: boolean; redact?: RedactionField } = {}
+  options: {
+    freeText?: boolean;
+    redact?: RedactionField;
+    personName?: boolean;
+  } = {}
 ): ValueShape => ({ kind: 'value', ...options });
+
+/** A name-bearing value (see {@link ValueShape.personName}). */
+export const personName = (): ValueShape => value({ personName: true });
 
 /** Free text: dropped in Summaries Only (D5). */
 export const freeText = (redact?: RedactionField): ValueShape =>
@@ -80,9 +89,9 @@ export const record = (
 export const ENTITY_RECORD_KEYS: Readonly<Record<string, Shape>> = {
   id: ref(),
   type: value(),
-  name: value(),
-  first_name: value(),
-  last_name: value(),
+  name: personName(),
+  first_name: personName(),
+  last_name: personName(),
   company: value(),
   job_title: value(),
   tags: value(),

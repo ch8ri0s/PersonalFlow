@@ -10,15 +10,24 @@ export interface AgentHostGrantRow {
   tool_modes: Record<string, string>;
   merge_mode: 'off' | 'propose';
   /**
-   * Null when the stored value is malformed (Story 72.4, D7): the response
-   * filter then applies the default kinds. May hold an unknown kind, which
-   * `parseRedactionSettings` also treats as malformed.
+   * `{ malformed: <raw> }` when the stored value is malformed (Story 72.4,
+   * D7): the response filter then applies the default kinds and logs it once
+   * per raw value. May hold an unknown kind, which `parseRedactionSettings`
+   * also treats as malformed.
    */
-  redacted_fields: string[] | null;
-  /** Null when the stored value is not 0/1 (72.4, D7): the filter applies ON. */
-  summaries_only: boolean | null;
+  redacted_fields: string[] | MalformedGrantValue;
+  /** `{ malformed: <raw> }` when not 0/1 (72.4, D7): the filter applies ON. */
+  summaries_only: boolean | MalformedGrantValue;
   created_at: string;
   updated_at: string;
+}
+
+/**
+ * A stored redaction column that could not be decoded, with its raw value
+ * (Story 72.4, D7). The raw value keys the log-once; it is never printed.
+ */
+export interface MalformedGrantValue {
+  malformed: unknown;
 }
 
 /** A whole row as {@link AgentHostGrantRepository.upsert} writes it. */

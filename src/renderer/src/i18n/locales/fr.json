@@ -1066,7 +1066,7 @@
         },
         "consent": {
           "title": "Activer l'accès agent IA ?",
-          "description": "Un assistant que vous connectez peut lire les noms, entreprises, postes et relations, et peut ajouter ou modifier des contacts par défaut. Par défaut, il ne reçoit jamais les adresses e-mail, les numéros de téléphone ni les notes. Rien ne quitte votre appareil tant que cet assistant ne l'envoie pas à son fournisseur d'IA.",
+          "description": "Un assistant que vous connectez peut lire les noms, entreprises, postes et relations, et peut ajouter ou modifier des contacts par défaut. Par défaut, il ne reçoit jamais les adresses e-mail, les numéros de téléphone, les notes ni les observations. Rien ne quitte votre appareil tant que cet assistant ne l'envoie pas à son fournisseur d'IA.",
           "receivesTitle": "Ce qu'un assistant peut lire",
           "receivesProfile": "Noms, entreprises, postes et tags",
           "receivesRelationships": "Relations entre contacts, avec leur contexte, lorsqu'il explore votre réseau",
@@ -1088,7 +1088,7 @@
         },
         "demystifier": {
           "title": "Que voit mon assistant ?",
-          "description": "Un exemple d'appel {{tool}} et le JSON exact que PersonalFLOW renvoie avec les réglages par défaut : les adresses e-mail, les numéros de téléphone et les notes sont omis, et la réponse les nomme sous omitted_fields.",
+          "description": "Un exemple d'appel {{tool}} et le JSON exact que PersonalFLOW renvoie avec les réglages par défaut : les adresses e-mail, les numéros de téléphone, les notes et les observations sont omis, et la réponse les nomme sous omitted_fields.",
           "requestLabel": "Requête",
           "responseLabel": "Réponse"
         }

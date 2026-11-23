@@ -236,7 +236,7 @@ describe('AgentHostGrantService', () => {
     });
 
     // Story 72.4: the closed redaction vocabulary.
-    it.each([[['emails']], [['email', 'foo']], [['']]])(
+    it.each([[['emails']], [['email', 'foo']], [['']], [['phone', 'phone']]])(
       'refuses redacted_fields outside the vocabulary (%o)',
       async (fields) => {
         const result = await service.updateGrant({
@@ -257,10 +257,10 @@ describe('AgentHostGrantService', () => {
       }
     );
 
-    it('stores a valid redaction change (deduplicated) and audits it', async () => {
+    it('stores a valid redaction change and audits it', async () => {
       const result = await service.updateGrant({
         host_id: 'claude-code',
-        redacted_fields: ['phone', 'email', 'phone'],
+        redacted_fields: ['phone', 'email'],
       });
       expect(result.data?.redacted_fields).toEqual(['email', 'phone']);
       expect(repo.get('claude-code')?.redacted_fields).toEqual([
@@ -301,6 +301,20 @@ describe('AgentHostGrantService', () => {
         redacted_fields: ['email', 'phone', 'notes', 'observations'],
         summaries_only: true,
       });
+      // The audit names the repaired columns (never their values).
+      const meta = JSON.parse(audit.logEvent.mock.calls[0][2].metadata_json);
+      expect(meta.repaired).toEqual(['redacted_fields', 'summaries_only']);
+    });
+
+    it('a column the update sets is not reported as repaired', async () => {
+      raw.prepare(`UPDATE agent_host_grants SET summaries_only = 7`).run();
+      await service.updateGrant({
+        host_id: 'claude-code',
+        summaries_only: false,
+      });
+      expect(repo.get('claude-code')?.summaries_only).toBe(false);
+      const meta = JSON.parse(audit.logEvent.mock.calls[0][2].metadata_json);
+      expect(meta.repaired).toBeUndefined();
     });
 
     it('a failed audit rolls the row change back', async () => {

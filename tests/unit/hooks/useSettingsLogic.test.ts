@@ -88,8 +88,6 @@ describe('useSettingsLogic', () => {
     );
 
     expect(result.current.activeTab).toBe('general');
-    expect(result.current.showPromptModal).toBe(false);
-    expect(result.current.selectedPromptCategory).toBe(null);
     expect(result.current.settings).toEqual(mockSettings);
   });
 
@@ -147,36 +145,6 @@ describe('useSettingsLogic', () => {
       event: 'theme_changed',
       properties: { theme: 'dark' },
     });
-  });
-
-  it('should open and close prompt modal', () => {
-    const { result } = renderHook(() =>
-      useSettingsLogic('light', mockSetThemeMode)
-    );
-
-    act(() => {
-      result.current.setShowPromptModal(true);
-    });
-
-    expect(result.current.showPromptModal).toBe(true);
-
-    act(() => {
-      result.current.setShowPromptModal(false);
-    });
-
-    expect(result.current.showPromptModal).toBe(false);
-  });
-
-  it('should set selected prompt category', () => {
-    const { result } = renderHook(() =>
-      useSettingsLogic('light', mockSetThemeMode)
-    );
-
-    act(() => {
-      result.current.setSelectedPromptCategory('contacts');
-    });
-
-    expect(result.current.selectedPromptCategory).toBe('contacts');
   });
 
   it('should navigate to tab based on search results', async () => {

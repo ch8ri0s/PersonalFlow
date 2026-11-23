@@ -728,10 +728,6 @@
         "title": "Modèle IA",
         "description": "Consultez le modèle d'IA local intégré"
       },
-      "prompts": {
-        "title": "Gestion des prompts",
-        "description": "Personnalisez les prompts utilisés pour le traitement IA"
-      },
       "deduplication": {
         "title": "Déduplication",
         "description": "Configurez les seuils de détection des doublons"
@@ -1124,10 +1120,6 @@
     "enableCloudSync": "Activer la synchronisation cloud",
     "syncDescription": "Synchronisez vos données sur tous vos appareils via le stockage cloud",
     "syncFrequency": "Fréquence de synchronisation (minutes)",
-    "prompts": {
-      "resetSuccess": "Invites réinitialisées avec succès",
-      "resetError": "Échec de la réinitialisation des invites"
-    },
     "enableAI": "Activer les fonctionnalités IA",
     "aiDescription": "Utilisez l'IA pour améliorer votre gestion des contacts",
     "localModel": "Modèle Local",
@@ -1340,27 +1332,13 @@
     "requestPermission": "Demander la Permission",
     "failedToLoadStatus": "Échec du chargement du statut",
     "permissionRequestFailed": "Échec de la demande de permission",
-    "promptManagement": "Gestion des Prompts",
     "customPrompts": "Prompts Personnalisés",
-    "resetToDefaults": "Réinitialiser aux Valeurs par Défaut",
     "promptSaved": "Prompt enregistré avec succès",
     "failedToSavePrompt": "Échec de l'enregistrement du prompt",
     "promptsReset": "Tous les prompts ont été réinitialisés aux valeurs par défaut",
     "failedToResetPrompts": "Échec de la réinitialisation des prompts",
     "installedLocalModel": "Modèle Local Installé :",
     "builtInLocalModel": "Modèle local intégré pour les tâches IA",
-    "customizeAiProcessing": "Personnalisez la façon dont l'IA traite vos données",
-    "modifyPrompts": "Modifiez les prompts pour l'analyse de contacts, la classification des e-mails et d'autres fonctionnalités IA",
-    "managePrompts": "Gérer les Prompts",
-    "availablePromptCategories": "Catégories de Prompts Disponibles",
-    "contactAnalysisEnrichment": "Analyse et Enrichissement des Contacts",
-    "emailClassification": "Classification des E-mails",
-    "companyIntelligence": "Intelligence d'Entreprise",
-    "meetingSummarization": "Résumé des Réunions",
-    "customizationOptions": "Options de Personnalisation",
-    "editPromptTemplates": "Modifier les modèles de prompts",
-    "adjustAiBehavior": "Ajuster le comportement de l'IA",
-    "exportImportPrompts": "Exporter/Importer des prompts",
     "cloudSyncComingSoon": "La synchronisation cloud sera disponible dans une prochaine mise à jour",
     "syncWithMacOS": "Synchronisez vos contacts avec l'application Contacts de macOS",
     "appleContactsNotAvailable": "Contacts Apple Non Disponibles",
@@ -2222,7 +2200,6 @@
     }
   },
   "intelligence": {
-    "duplicateDetection": "Détection des Doublons",
     "contactsScanned": "contacts analysés",
     "scan": "Scanner",
     "scanning": "Analyse en cours...",
@@ -2566,7 +2543,35 @@
       "fieldsMerged": "Champs fusionnés",
       "fields": "{{count}} champ",
       "fields_one": "{{count}} champ",
-      "fields_other": "{{count}} champs"
+      "fields_other": "{{count}} champs",
+      "item": {
+        "title": "Fusion {{type}}",
+        "titleNamed": "Fusion {{type}} : {{name}}",
+        "statusUndone": "Annulée",
+        "statusCompleted": "Terminée",
+        "strategyManual": "Manuelle",
+        "strategyAuto": "Automatique",
+        "strategyAiAssisted": "Assistée par IA",
+        "unknownUser": "Utilisateur inconnu",
+        "unknownEntity": "entité inconnue",
+        "entitiesMerged_one": "{{count}} entité fusionnée",
+        "entitiesMerged_other": "{{count}} entités fusionnées",
+        "more": "+{{count}} de plus",
+        "source": "Source :",
+        "mergedInto": "Fusionné dans :",
+        "undoneOn": "Annulée le {{date}}",
+        "undoneOnBy": "Annulée le {{date}} par {{user}}",
+        "undoReason": "Motif : {{reason}}",
+        "undo": "Annuler",
+        "undoAria": "Annuler cette fusion",
+        "undoneAria": "Cette fusion a été annulée",
+        "undoUnavailable": "Annulation indisponible",
+        "undoUnavailableAria": "L'annulation n'est pas disponible pour cette fusion",
+        "ariaCompleted_one": "Fusion dans {{name}} du {{date}}, terminée, {{count}} entité fusionnée. Appuyez sur Entrée pour voir le détail.",
+        "ariaCompleted_other": "Fusion dans {{name}} du {{date}}, terminée, {{count}} entités fusionnées. Appuyez sur Entrée pour voir le détail.",
+        "ariaUndone_one": "Fusion dans {{name}} du {{date}}, annulée, {{count}} entité fusionnée. Appuyez sur Entrée pour voir le détail.",
+        "ariaUndone_other": "Fusion dans {{name}} du {{date}}, annulée, {{count}} entités fusionnées. Appuyez sur Entrée pour voir le détail."
+      }
     },
     "mergeItem": {
       "statusCompleted": "terminé",
@@ -2597,7 +2602,9 @@
       "undoMerge": "Annuler la Fusion",
       "undoing": "Annulation en cours...",
       "postMergeWarningTitle": "Modifications post-fusion détectées",
-      "postMergeWarningDescription": "Le contact fusionné a été modifié depuis la fusion. L'annulation supprimera ces modifications post-fusion et restaurera les contacts originaux."
+      "postMergeWarningDescription": "Le contact fusionné a été modifié depuis la fusion. L'annulation supprimera ces modifications post-fusion et restaurera les contacts originaux.",
+      "dialogDescription_one": "Voulez-vous vraiment annuler cette fusion ? {{count}} entité d'origine sera restaurée.",
+      "dialogDescription_other": "Voulez-vous vraiment annuler cette fusion ? {{count}} entités d'origine seront restaurées."
     },
     "preview": {
       "title": "Aperçu de la Fusion",
@@ -2859,7 +2866,14 @@
     "asyncError": "Erreur d'Opération Asynchrone",
     "operationFailed": "L'opération n'a pas pu être terminée",
     "contactSupport": "Contacter le Support",
-    "reportIssue": "Signaler un Problème"
+    "reportIssue": "Signaler un Problème",
+    "pageErrorTitle": "Erreur de page",
+    "pageLoadProblem": "Un problème est survenu lors du chargement de cette page",
+    "errorDetails": "Détails de l'erreur",
+    "goHome": "Retour à l'accueil",
+    "reloadApplication": "Recharger l'application",
+    "componentStackTrace": "Pile des composants",
+    "pageLoadProblemNamed": "Un problème est survenu lors du chargement de la page {{page}}"
   },
   "toasts": {
     "contactCreated": "Contact créé avec succès",
@@ -3030,12 +3044,15 @@
     "commands": {
       "createContact": "/create contact",
       "createCompany": "/create company",
-      "recent": "/recent",
-      "activity": "/activity",
       "settings": "Paramètres",
       "goToDashboard": "Aller au tableau de bord",
       "goToContacts": "Aller aux contacts",
-      "goToCompanies": "Aller aux entreprises"
+      "goToCompanies": "Aller aux entreprises",
+      "goToTasks": "Aller aux tâches",
+      "goToDuplicates": "Aller aux doublons",
+      "goToSuggestions": "Aller aux suggestions IA",
+      "goToRecheckQueue": "Aller à la file de revérification",
+      "goToBookmarks": "Aller aux favoris"
     },
     "keyboard": {
       "toNavigate": "pour naviguer",
@@ -3049,6 +3066,9 @@
       "daysAgo": "Il y a {{count}} jours",
       "weeksAgo": "Il y a {{count}} semaines",
       "monthsAgo": "Il y a {{count}} mois"
+    },
+    "badges": {
+      "new": "Nouveau"
     }
   },
   "navigation": {
@@ -3580,7 +3600,8 @@
       },
       "skip": "Passer pour l'instant",
       "skipAriaLabel": "Passer l'onboarding et aller au tableau de bord",
-      "languageSelector": "Choisir la langue"
+      "languageSelector": "Choisir la langue",
+      "systemLanguage": "Système"
     },
     "manual": {
       "title": "Ajouter votre premier contact",

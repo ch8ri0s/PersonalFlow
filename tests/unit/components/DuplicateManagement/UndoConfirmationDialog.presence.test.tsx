@@ -53,6 +53,16 @@ describe('UndoConfirmationDialog — modal presence', () => {
     expect(modalCount()).toBe(1);
   });
 
+  it('describes the undo with the number of entities it restores', () => {
+    render(renderDialog(true, merge));
+
+    expect(
+      screen.getByText(
+        'Are you sure you want to undo this merge? This will restore 2 original entities.'
+      )
+    ).toBeInTheDocument();
+  });
+
   it('does not count while open without a merge (nothing renders)', () => {
     render(renderDialog(true, null));
 

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: EUPL-1.2
 /**
  * ContactActions - Action buttons for the Contacts page
- * Handles add, import, export actions
+ * Import (navigates to the import page) and export actions
  */
 
 import React from 'react';
@@ -18,7 +18,6 @@ import { useTranslation } from '../../hooks';
 
 interface ContactActionsProps {
   onExport: () => void;
-  onImport?: (file: File) => void;
   disabled?: boolean;
 }
 

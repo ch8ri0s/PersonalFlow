@@ -38,9 +38,9 @@ const WHAT_TO_FIX_TAB = 'what-to-fix';
 const RECONNECT_TAB = 'reconnect';
 const URL_TABS: ReadonlySet<string> = new Set([WHAT_TO_FIX_TAB, RECONNECT_TAB]);
 
-function contactDisplayName(contact: Contact): string {
+function contactDisplayName(contact: Contact, unnamed: string): string {
   const full = `${contact.firstName || ''} ${contact.lastName || ''}`.trim();
-  return full || contact.displayName || contact.email || 'Unnamed Contact';
+  return full || contact.displayName || contact.email || unnamed;
 }
 
 /** The Story 55.3 verification queue: the stalest contacts first. */
@@ -118,7 +118,10 @@ const VerificationQueue: React.FC = () => {
               isNever || !dateText
                 ? tContacts('neverVerified')
                 : tContacts('verifiedStaleOn', { date: dateText });
-            const name = contactDisplayName(contact);
+            const name = contactDisplayName(
+              contact,
+              tContacts('unnamedContact')
+            );
 
             return (
               <li key={contact.id}>

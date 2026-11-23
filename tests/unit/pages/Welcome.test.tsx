@@ -49,6 +49,7 @@ vi.mock('../../../src/renderer/src/hooks/app/useTranslation', () => ({
         'onboarding.welcome.skipAriaLabel':
           'Skip onboarding and go to dashboard',
         'onboarding.welcome.languageSelector': 'Select language',
+        'onboarding.welcome.systemLanguage': 'System',
       };
       return translations[key] || key;
     },
@@ -192,6 +193,19 @@ describe('Welcome page', () => {
       render(<Welcome />);
       const selector = screen.getByTestId('language-selector');
       expect(selector).toHaveTextContent('System');
+    });
+
+    it('picks a language from the keyboard', () => {
+      render(<Welcome />);
+      fireEvent.click(screen.getByTestId('language-selector'));
+
+      const french = screen
+        .getAllByRole('option')
+        .find((option) => option.textContent === 'Français');
+      expect(french).toHaveAttribute('tabindex', '0');
+      fireEvent.keyDown(french as HTMLElement, { key: 'Enter' });
+
+      expect(mockSetLanguage).toHaveBeenCalledWith('fr');
     });
 
     it('opens dropdown when clicked and shows all options', () => {

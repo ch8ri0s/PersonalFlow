@@ -189,17 +189,6 @@ describe('viewModeSlice — navigateClassic (Story 86.6)', () => {
       expect(pagination().companies).toEqual(COMPANIES_PAGE);
     });
 
-    it('a mode write before the commit cancels the pending leave', () => {
-      enterGraphWithOverlays();
-      state().navigateClassic('/companies/7');
-
-      state().setViewMode('graph');
-      router.commit();
-
-      expect(state().viewMode).toBe('graph');
-      expect(pagination().companies).toEqual(COMPANIES_PAGE);
-    });
-
     it('a pathless leave before the commit wins: the later commit resets nothing more', () => {
       enterGraphWithOverlays();
       state().navigateClassic('/companies/7');

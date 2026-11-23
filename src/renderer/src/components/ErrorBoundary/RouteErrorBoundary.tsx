@@ -21,6 +21,7 @@
 
 import React, { Component, ErrorInfo, ReactNode, useCallback } from 'react';
 import { useLocation } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
 import { logger } from '../../utils/logger';
 import { useUIStore } from '../../stores/uiStore';
 import { Home, RefreshCw, AlertTriangle } from 'lucide-react';
@@ -58,6 +59,8 @@ interface RouteErrorBoundaryInnerProps extends RouteErrorBoundaryProps {
   resetKey: string;
   /** Classic mode on `/`, through `navigateClassic`. */
   navigateHome: () => void;
+  /** Translator from the wrapper: a class component cannot call the hook. */
+  t: (key: string, options?: Record<string, unknown>) => string;
 }
 
 class RouteErrorBoundaryInner extends Component<
@@ -134,7 +137,7 @@ class RouteErrorBoundaryInner extends Component<
 
   render(): ReactNode {
     const { hasError, error, errorInfo } = this.state;
-    const { children, routeName, fill = 'slot' } = this.props;
+    const { children, routeName, fill = 'slot', t } = this.props;
 
     if (hasError) {
       return (
@@ -148,19 +151,21 @@ class RouteErrorBoundaryInner extends Component<
                 <AlertTriangle className="w-8 h-8 text-destructive" />
               </div>
               <h1 className="text-2xl font-bold text-foreground mb-2">
-                Page Error
+                {t('errors.pageErrorTitle')}
               </h1>
               <p className="text-muted-foreground">
                 {routeName
-                  ? `There was a problem loading the ${routeName} page`
-                  : 'There was a problem loading this page'}
+                  ? t('errors.pageLoadProblemNamed', { page: routeName })
+                  : t('errors.pageLoadProblem')}
               </p>
             </div>
 
-            {error && (
+            {/* The raw error is for developers; production users get the
+                message above and the details go to the log. */}
+            {process.env.NODE_ENV === 'development' && error && (
               <div className="mb-6 p-4 bg-destructive/5 rounded-lg border border-destructive/20">
                 <h3 className="text-sm font-semibold text-destructive mb-2">
-                  Error Details
+                  {t('errors.errorDetails')}
                 </h3>
                 <p className="text-sm font-mono text-destructive/80 break-all">
                   {error.toString()}
@@ -171,7 +176,7 @@ class RouteErrorBoundaryInner extends Component<
             {process.env.NODE_ENV === 'development' && errorInfo && (
               <details className="mb-6 p-4 bg-muted rounded-lg">
                 <summary className="text-sm font-medium cursor-pointer hover:text-foreground">
-                  Component Stack Trace
+                  {t('errors.componentStackTrace')}
                 </summary>
                 <pre className="mt-3 text-xs overflow-auto max-h-60 whitespace-pre-wrap break-all">
                   {errorInfo.componentStack}
@@ -185,14 +190,14 @@ class RouteErrorBoundaryInner extends Component<
                 className="flex-1 inline-flex items-center justify-center gap-2 px-4 py-3 bg-primary text-primary-foreground rounded-lg hover:bg-primary/90 transition-colors font-medium"
               >
                 <RefreshCw className="w-4 h-4" />
-                Try Again
+                {t('errors.tryAgain')}
               </button>
               <button
                 onClick={this.handleGoHome}
                 className="flex-1 inline-flex items-center justify-center gap-2 px-4 py-3 bg-secondary text-secondary-foreground rounded-lg hover:bg-secondary/80 transition-colors font-medium"
               >
                 <Home className="w-4 h-4" />
-                Go Home
+                {t('errors.goHome')}
               </button>
             </div>
 
@@ -201,7 +206,7 @@ class RouteErrorBoundaryInner extends Component<
                 onClick={() => window.location.reload()}
                 className="text-sm text-muted-foreground hover:text-foreground underline"
               >
-                Reload Application
+                {t('errors.reloadApplication')}
               </button>
             </div>
           </div>
@@ -217,6 +222,7 @@ export const RouteErrorBoundary: React.FC<RouteErrorBoundaryProps> = (
   props
 ) => {
   const { key } = useLocation();
+  const { t } = useTranslation();
   const navigateClassic = useUIStore((state) => state.navigateClassic);
   const navigateHome = useCallback(
     () => navigateClassic(HOME_PATH),
@@ -228,6 +234,7 @@ export const RouteErrorBoundary: React.FC<RouteErrorBoundaryProps> = (
       {...props}
       resetKey={key}
       navigateHome={navigateHome}
+      t={t}
     />
   );
 };

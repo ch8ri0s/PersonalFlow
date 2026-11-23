@@ -31,9 +31,9 @@ know whether you are working with 40 contacts or 4,000, which changes how you
 should search.
 
 For "what am I missing" or data-cleanup questions, call `gap-analysis`: with a
-`contact_id` it lists that contact's gaps, without one it returns the same
-counts and prioritized list as the app's What to Fix view. It is the only
-definition of missing data; do not invent your own.
+`contact_id` it lists that contact's gaps, without one it returns the counts
+and prioritized list of the What to Fix view, for the records you may see.
+It is the only definition of missing data; do not invent your own.
 
 ## Access levels
 
@@ -78,6 +78,18 @@ PersonalFLOW app instead.
 Merging and deleting are never available to an assistant. A call to a tool not
 on this list returns `NOT_AVAILABLE_TO_HOSTS`.
 
+## Private records
+
+Some records are private to the user. A contact or company the user keeps
+private from AI assistants — and everything attached to it: its notes,
+emails, phones and relationships — behaves exactly as if it did not exist. It
+never appears in search, queries, paths, networks, counts or duplicate pairs,
+and passing its id returns `No PersonalFLOW record with id … was found.`, the
+same answer as for an id that does not exist. Settings and audit records are
+not visible either. Do not guess at or search for what might be hidden, and
+never tell the user a record is private: you cannot tell a private record from
+a missing one, and neither can anyone reading your reply.
+
 Every call you make is recorded in PersonalFLOW's audit log — scope only, never
 contact data. The user can see what you looked at.
 
@@ -98,7 +110,7 @@ closing the app, not changing Settings.
 | `find-contacts` | read | Search PersonalFLOW contacts by name, email, company, tag, or free text. |
 | `find-duplicates` | read | List candidate duplicate PersonalFLOW contacts as scored pairs. Read-only: the user merges them in the app. |
 | `find-path` | read | Find how two PersonalFLOW entities are connected — returns relationship paths between them (e.g. contact → company → contact). |
-| `gap-analysis` | read | Report what PersonalFLOW does not know. Gap types: missing_email, missing_phone, missing_company_relation, missing_linkedin, stale_interaction (no interaction in 90 days), orphan (no relations), incomplete_role. With contact_id: that contact's open gaps, highest severity first. Without: per gap type {total, open} counts and a page of contacts with open gaps, prioritized — the same figures as the app's What to Fix list. Gaps the user dismissed or snoozed are left out (open excludes them, total counts them). Like What to Fix, the list skips a contact whose only open gap is missing_linkedin and that has no role or company; it still counts in missing_linkedin and appears per contact. Read-only, deterministic, no AI. |
+| `gap-analysis` | read | Report what PersonalFLOW does not know. Gap types: missing_email, missing_phone, missing_company_relation, missing_linkedin, stale_interaction (no interaction in 90 days), orphan (no relations), incomplete_role. With contact_id: that contact's open gaps, highest severity first. Without: per gap type {total, open} counts and a page of contacts with open gaps, prioritized — the figures for records assistants may see. Gaps the user dismissed or snoozed are left out (open excludes them, total counts them). Like What to Fix, the list skips a contact whose only open gap is missing_linkedin and that has no role or company; it still counts in missing_linkedin and appears per contact. Read-only, deterministic, no AI. |
 | `get-contact` | read | Get a full contact profile from PersonalFLOW — all fields, relationships, and markdown notes. |
 | `get-network` | read | Show who a PersonalFLOW contact knows — direct connections (depth 1) or extended network (depth 2). |
 | `get-relations` | read | List the relationships of a PersonalFLOW entity (contact, company, …), optionally filtered by direction. |

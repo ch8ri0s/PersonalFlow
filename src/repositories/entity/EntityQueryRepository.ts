@@ -6,6 +6,14 @@
  */
 
 import { visibleEntityTypeSql } from '../../types/kg/hiddenKinds';
+import {
+  agentHiddenEmployerIdsSql,
+  type AgentReadScope,
+} from '../../types/kg/agentReadScope';
+import {
+  agentScopedByIdsSql,
+  agentScopedSearchScoredSql,
+} from './agentScopedEntityQueries';
 import { BaseEntitySliceRepository } from './BaseEntitySliceRepository';
 import type { Entity } from '../../types/kg/entity.types';
 import type { EntitySearchOptions } from '../interfaces/IEntityRepository';
@@ -174,7 +182,7 @@ export class EntityQueryRepository extends BaseEntitySliceRepository {
    * Batch fetch entities by IDs with chunking.
    * Migrated from EntityBatchFetcher.batchGetEntities.
    */
-  batchGetByIds(ids: string[]): Entity[] {
+  batchGetByIds(ids: string[], agent_scope?: AgentReadScope): Entity[] {
     if (ids.length === 0) return [];
 
     const uniqueIds = Array.from(new Set(ids));
@@ -186,7 +194,9 @@ export class EntityQueryRepository extends BaseEntitySliceRepository {
       const placeholders = chunk.map(() => '?').join(',');
 
       const rows = this.executeQuery<any>(
-        `SELECT * FROM entities WHERE id IN (${placeholders}) AND is_current = 1`,
+        agent_scope
+          ? agentScopedByIdsSql('e.*', placeholders)
+          : `SELECT * FROM entities WHERE id IN (${placeholders}) AND is_current = 1`,
         chunk
       );
 
@@ -197,10 +207,61 @@ export class EntityQueryRepository extends BaseEntitySliceRepository {
   }
 
   /**
+   * Story 72.5 (D2): the in-scope entities of `ids`, without the contacts
+   * whose company is hidden. Semantic hits use it: their stored vector can
+   * encode the company text.
+   */
+  batchGetAgentCompanyVisible(
+    ids: string[],
+    agent_scope: AgentReadScope
+  ): Entity[] {
+    if (ids.length === 0) return [];
+    const uniqueIds = Array.from(new Set(ids));
+    const hidden = agentHiddenEmployerIdsSql(agent_scope);
+    const entities: Entity[] = [];
+    for (let i = 0; i < uniqueIds.length; i += 500) {
+      const chunk = uniqueIds.slice(i, i + 500);
+      const placeholders = chunk.map(() => '?').join(',');
+      const rows = this.executeQuery<Record<string, unknown>>(
+        `${agentScopedByIdsSql('e.*', placeholders)} AND e.id NOT IN (${hidden.sql})`,
+        [...chunk, ...hidden.params]
+      );
+      entities.push(...rows.map((row) => mapRowToEntity(row)));
+    }
+    return entities;
+  }
+
+  /**
+   * Story 72.5 (D2): the ids in `ids` of contacts whose company is hidden
+   * (current `works_at` to a hidden entity, or D7 legacy company text).
+   */
+  getAgentHiddenEmployerIds(
+    ids: readonly string[],
+    agent_scope: AgentReadScope
+  ): Set<string> {
+    const found = new Set<string>();
+    const uniqueIds = Array.from(new Set(ids));
+    const hidden = agentHiddenEmployerIdsSql(agent_scope);
+    for (let i = 0; i < uniqueIds.length; i += 500) {
+      const chunk = uniqueIds.slice(i, i + 500);
+      const placeholders = chunk.map(() => '?').join(',');
+      const rows = this.executeQuery<{ id: string }>(
+        `SELECT h.from_entity_id AS id FROM (${hidden.sql}) h WHERE h.from_entity_id IN (${placeholders})`,
+        [...hidden.params, ...chunk]
+      );
+      for (const row of rows) found.add(row.id);
+    }
+    return found;
+  }
+
+  /**
    * Stored type of each current entity in `ids`, without loading the row
    * (no properties parse, no embedding BLOB). Missing ids are absent.
    */
-  getTypesByIds(ids: readonly string[]): Map<string, string> {
+  getTypesByIds(
+    ids: readonly string[],
+    agent_scope?: AgentReadScope
+  ): Map<string, string> {
     const types = new Map<string, string>();
     const uniqueIds = Array.from(new Set(ids));
     const chunkSize = 500;
@@ -209,7 +270,9 @@ export class EntityQueryRepository extends BaseEntitySliceRepository {
       const chunk = uniqueIds.slice(i, i + chunkSize);
       const placeholders = chunk.map(() => '?').join(',');
       const rows = this.executeQuery<{ id: string; type: string }>(
-        `SELECT id, type FROM entities WHERE id IN (${placeholders}) AND is_current = 1`,
+        agent_scope
+          ? agentScopedByIdsSql('e.id, e.type', placeholders)
+          : `SELECT id, type FROM entities WHERE id IN (${placeholders}) AND is_current = 1`,
         chunk
       );
       for (const row of rows) types.set(row.id, row.type);
@@ -238,7 +301,8 @@ export class EntityQueryRepository extends BaseEntitySliceRepository {
    * behavior (no wildcard escaping). Synchronous, mirroring batchGetByIds.
    */
   searchScored(
-    options: ScoredSearchOptions
+    options: ScoredSearchOptions,
+    agent_scope?: AgentReadScope
   ): Array<{ entity: Entity; score: number }> {
     const {
       query,
@@ -247,6 +311,19 @@ export class EntityQueryRepository extends BaseEntitySliceRepository {
       offset = 0,
       confidence_threshold = 0.1,
     } = options;
+    if (agent_scope) {
+      const scoped = agentScopedSearchScoredSql(
+        { query, entity_types, limit, offset, confidence_threshold },
+        agent_scope
+      );
+      return this.executeQuery<Record<string, unknown> & { score: number }>(
+        scoped.sql,
+        scoped.params
+      ).map((row) => ({
+        entity: mapRowToEntity(row),
+        score: row.score,
+      }));
+    }
 
     let sql = `
       SELECT DISTINCT e.*,

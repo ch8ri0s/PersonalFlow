@@ -238,7 +238,7 @@ exports[`tools/list as hosts see it > matches the snapshot of names, schemas, de
     "annotations": {
       "readOnlyHint": true,
     },
-    "description": "Report what PersonalFLOW does not know. Gap types: missing_email, missing_phone, missing_company_relation, missing_linkedin, stale_interaction (no interaction in 90 days), orphan (no relations), incomplete_role. With contact_id: that contact's open gaps, highest severity first. Without: per gap type {total, open} counts and a page of contacts with open gaps, prioritized — the same figures as the app's What to Fix list. Gaps the user dismissed or snoozed are left out (open excludes them, total counts them). Like What to Fix, the list skips a contact whose only open gap is missing_linkedin and that has no role or company; it still counts in missing_linkedin and appears per contact. Read-only, deterministic, no AI.",
+    "description": "Report what PersonalFLOW does not know. Gap types: missing_email, missing_phone, missing_company_relation, missing_linkedin, stale_interaction (no interaction in 90 days), orphan (no relations), incomplete_role. With contact_id: that contact's open gaps, highest severity first. Without: per gap type {total, open} counts and a page of contacts with open gaps, prioritized — the figures for records assistants may see. Gaps the user dismissed or snoozed are left out (open excludes them, total counts them). Like What to Fix, the list skips a contact whose only open gap is missing_linkedin and that has no role or company; it still counts in missing_linkedin and appears per contact. Read-only, deterministic, no AI.",
     "inputSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "properties": {

@@ -95,7 +95,9 @@ describe('add-note tool', () => {
     });
 
     expect(result.isError).toBe(true);
-    expect(result.content[0].text).toContain('Contact not found');
+    expect(result.content[0].text).toMatch(
+      /^No PersonalFLOW record with id `.+` was found\.$/
+    );
   });
 
   it('returns error when addNote service fails', async () => {

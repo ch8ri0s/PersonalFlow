@@ -3,6 +3,7 @@ import { withoutHiddenRelations } from '../../../types/kg/hiddenKinds';
 import { BaseService } from '../../BaseService';
 import type { ServiceResult } from '../../../utils/ServiceResultBuilder';
 import type { IDatabaseAccess } from '../../../types/IDatabaseAccess';
+import type { AgentReadScope } from '../../../types/kg/agentReadScopeToken';
 import { safeExecute } from '../../../utils/modernErrorHandling';
 
 // Import types from RelationshipService.types
@@ -170,7 +171,8 @@ export class RelationshipNetworkService extends BaseService {
   async findPath(
     fromEntityId: string,
     toEntityId: string,
-    maxDepth: number = 3
+    maxDepth: number = 3,
+    agent_scope?: AgentReadScope
   ): Promise<ServiceResult<Relation[][]>> {
     return safeExecute(
       async () => {
@@ -194,7 +196,7 @@ export class RelationshipNetworkService extends BaseService {
             continue;
           }
 
-          await this.exploreNeighbors(current, visited, queue);
+          await this.exploreNeighbors(current, visited, queue, agent_scope);
         }
 
         return paths;
@@ -233,11 +235,14 @@ export class RelationshipNetworkService extends BaseService {
   private async exploreNeighbors(
     current: { entityId: string; path: Relation[] },
     visited: Set<string>,
-    queue: { entityId: string; path: Relation[] }[]
+    queue: { entityId: string; path: Relation[] }[],
+    agent_scope?: AgentReadScope
   ): Promise<void> {
+    // Story 72.5: with a scope, a hidden node is never expanded.
     const relationsResult = await this.crudService.getEntityRelations(
       current.entityId,
-      'outgoing'
+      'outgoing',
+      agent_scope
     );
 
     if (!relationsResult.success || !relationsResult.data) {

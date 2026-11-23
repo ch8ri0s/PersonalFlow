@@ -3,8 +3,8 @@
  * The agent dispatcher (Story 70.2, AD-22): the one place in main that runs
  * an agent `call`. Every call goes through the same fixed pipeline:
  *
- *   validate → audit ready → rate limit → gate → tool → response filter →
- *   audit
+ *   validate → audit ready → rate limit → gate → scope → tool → response
+ *   filter → audit
  *
  * - validate: the envelope `{ name: string, arguments?: object }` is parsed
  *   strictly (`INVALID_INPUT`); a name outside the served set is refused
@@ -19,6 +19,11 @@
  *   (`hostGrantGate.ts`, Story 71.3: `mcp_enabled` → host grant → tool mode
  *   → profile; a gate throw fails closed); audit: the injected AD-25 auditor
  *   (`agentCallAuditor.ts`).
+ * - scope (Story 72.5): the call's `AgentReadScope` is built (a failure to
+ *   read privacy settings fails closed, like a seam throw), then every
+ *   entity / relation id argument the entry declares is checked against it
+ *   (`scopeCheck.ts`); an out-of-scope id gets the not-found text an unknown
+ *   id gets, audited `failed` / `tool_error`, and the tool never runs.
  * - tool: the 69.3 `AGENT_TOOL_HANDLERS` factory, bound lazily, one instance
  *   per tool. A throw becomes a generic `isError` result with no error text,
  *   audited `failed` / `internal_error`; the connection stays open.
@@ -30,6 +35,7 @@
 import * as z from 'zod/v4';
 import {
   agentErrorResult,
+  HANDLER_FAILED_MESSAGE,
   type AgentErrorResult,
 } from '../../../shared/agentSurface/agentSurfaceTypes';
 import type { AgentCatalogEntry, AgentToolName } from '../../../mcp/catalog';
@@ -37,8 +43,11 @@ import { AGENT_TOOL_HANDLERS } from '../../../mcp/catalog/handlers';
 import { NOT_AVAILABLE_TO_HOSTS_MESSAGE } from '../../../mcp/catalog/registerCatalog';
 import type {
   AgentHandlerServices,
+  AgentToolCallContext,
   AgentToolResult,
 } from '../../../mcp/catalog/handlerTypes';
+import { checkScopedArguments } from '../../../mcp/catalog/scopeCheck';
+import type { AgentReadScope } from '../../../types/kg/agentReadScopeToken';
 import { logger } from '../../../utils/logger';
 import type {
   AgentLedgerCallContext,
@@ -57,7 +66,10 @@ import {
 import { findServedEntry, ledgerCatalog } from './ledgerCatalog';
 
 /** A handler bound to its services; arguments are already validated. */
-export type BoundAgentToolHandler = (args: unknown) => Promise<AgentToolResult>;
+export type BoundAgentToolHandler = (
+  args: unknown,
+  context: AgentToolCallContext
+) => Promise<AgentToolResult>;
 
 /** Creates the handler for one tool from the pack. Tests inject stubs. */
 export type AgentHandlerFactory = (
@@ -86,8 +98,8 @@ export interface CreateAgentDispatcherOptions {
 export const INVALID_ENVELOPE_MESSAGE =
   'This tool call was malformed: it needs a tool name and, optionally, an arguments object.';
 
-export const HANDLER_FAILED_MESSAGE =
-  'PersonalFLOW could not complete this tool call. Try again; if it keeps failing, tell the user.';
+/** Re-exported: the text now lives in the shared agent-surface module. */
+export { HANDLER_FAILED_MESSAGE };
 
 const CallEnvelopeSchema = z
   .object({
@@ -167,6 +179,37 @@ async function checkSeam(
   }
 }
 
+/**
+ * Story 72.5: build the call's agent read scope, then check every entity /
+ * relation id argument the entry declares against it. A failure to read
+ * privacy settings fails closed like a throwing seam; an out-of-scope id is
+ * refused with the not-found result (audited `failed` / `tool_error`).
+ */
+async function scopeCall(
+  services: AgentHandlerServices,
+  entry: AgentCatalogEntry,
+  args: unknown
+): Promise<{ scope: AgentReadScope } | { refusal: SeamRefusal }> {
+  try {
+    const scope = services.agentReadService.buildScope();
+    const outOfScope = await checkScopedArguments(
+      entry,
+      args,
+      services.agentReadService,
+      scope
+    );
+    return outOfScope
+      ? { refusal: { result: outOfScope, threw: false } }
+      : { scope };
+  } catch (error) {
+    logger.error('Agent dispatcher: seam failed', {
+      seam: 'scope',
+      error: error instanceof Error ? error.name : typeof error,
+    });
+    return { refusal: { result: genericFailure(), threw: true } };
+  }
+}
+
 /** Build the ledger call handler that serves agent tools from main. */
 export function createAgentDispatcher(
   options: CreateAgentDispatcherOptions
@@ -240,10 +283,10 @@ export function createAgentDispatcher(
   async function runTool(
     ctx: AgentDispatchContext,
     entry: AgentCatalogEntry,
-    args: unknown
+    call: { args: unknown; scope: AgentReadScope }
   ): Promise<{ result: AgentToolResult; threw: boolean }> {
     try {
-      const raw = await handlerFor(entry)(args);
+      const raw = await handlerFor(entry)(call.args, { scope: call.scope });
       return { result: await filter.apply(ctx, entry, raw), threw: false };
     } catch (error) {
       // The message stays in main: it can carry SQL, paths or contact data.
@@ -306,10 +349,18 @@ export function createAgentDispatcher(
     const refused = await checkSeam('gate', () => gate.check(ctx, entry));
     if (refused) return refuse(ctx, entry, rawArgs, refused);
 
-    // 5-6. Tool, then response filter.
-    const { result, threw } = await runTool(ctx, entry, parsed.data);
+    // 5. Scope: build it, then check every declared id argument against it.
+    const scoped = await scopeCall(services, entry, parsed.data);
+    if ('refusal' in scoped) return refuse(ctx, entry, rawArgs, scoped.refusal);
+    const { scope } = scoped;
 
-    // 7. Audit.
+    // 6-7. Tool, then response filter.
+    const { result, threw } = await runTool(ctx, entry, {
+      args: parsed.data,
+      scope,
+    });
+
+    // 8. Audit.
     await audit(ctx, {
       kind: 'tool',
       entry,

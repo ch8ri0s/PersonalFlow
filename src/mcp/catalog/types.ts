@@ -11,16 +11,11 @@
  */
 
 import type * as z from 'zod/v4';
-import type { EntityService } from '../../services/kg/EntityService.types';
 import type { RelationshipService } from '../../services/kg/RelationshipService.types';
-import type { SearchService } from '../../services/kg/SearchService.types';
-import type { NoteFileService } from '../../services/kg/NoteFileService';
-import type { DuplicateDetectionService } from '../../services/kg/workflows/DuplicateDetectionService';
 import type { ContactWorkflowService } from '../../services/kg/workflows/ContactWorkflowService';
 import type { ContactRelationService } from '../../services/kg/workflows/ContactRelationService';
-import type { InsightsService } from '../../services/kg/intelligence/InsightsService';
-import type { CrmSummaryService } from '../../services/kg/intelligence/CrmSummaryService';
 import type { TagNormalizationService } from '../../services/kg/workflows/TagNormalizationService';
+import type { AgentReadService } from '../../services/kg/agentSurface/AgentReadService';
 import type { AuditLogSink } from '../auditSink';
 
 /**
@@ -58,26 +53,36 @@ export interface AgentToolAnnotations {
  * no repository, no `IDatabaseAccess`. `entityMergeService` is deliberately
  * absent — no tool reachable from a host merges.
  *
+ * Story 72.5: every read goes through `agentReadService`, whose methods all
+ * take the call's `AgentReadScope` first. The write members are narrowed to
+ * their write methods, so no raw read is reachable from a tool.
+ *
  * Built in Electron main by `buildAgentSurfaceServices` (Story 70.2). The
  * headless `ServiceContainer` must also structurally satisfy this interface
  * (asserted in `src/mcp/types.ts`) until 70.8 retires it.
  */
 export interface AgentSurfaceServices {
-  entityService: EntityService;
-  relationshipService: RelationshipService;
-  searchService: SearchService;
-  noteFileService: NoteFileService;
-  duplicateDetectionService: DuplicateDetectionService;
-  contactWorkflowService: ContactWorkflowService;
-  contactRelationService: ContactRelationService;
-  /** Whole-graph metrics behind `crm-summary` (Story 70.2: no SQL in tools). */
-  crmSummaryService: Pick<CrmSummaryService, 'getCrmSummaryCounts'>;
+  /** Every read a tool makes, scoped (Story 72.5). */
+  agentReadService: AgentReadService;
+  /** `link-contacts` / `remove-relation` writes. */
+  relationshipService: Pick<
+    RelationshipService,
+    'createRelation' | 'endRelation'
+  >;
+  /** Contact writes (`check_only` creates write nothing). */
+  contactWorkflowService: Pick<
+    ContactWorkflowService,
+    'createContact' | 'updateContact' | 'addNote'
+  >;
+  /** Company / works_at writers behind `update-contact`. */
+  contactRelationService: Pick<
+    ContactRelationService,
+    'findOrCreateCompany' | 'createWorksAtRelation'
+  >;
   /** `tagged_with` sync behind `update-contact` (Story 70.2). */
   tagNormalizationService: Pick<TagNormalizationService, 'normalizeEntityTags'>;
   /** Records every agent call, including refused ones. */
   auditLogService: AuditLogSink;
-  /** Optional: when the gap engine fails to build, `gap-analysis` says so. */
-  insightsService?: InsightsService;
 }
 
 export type AgentSurfaceServiceKey = keyof AgentSurfaceServices;
@@ -102,4 +107,12 @@ export interface AgentToolEntry<
   readonly directEligible: boolean;
   /** Services the handler is bound to. */
   readonly requires: readonly AgentSurfaceServiceKey[];
+  /**
+   * Story 72.5: arguments holding an entity id. Each is checked against the
+   * call's agent scope before the tool runs (`scopeCheck.ts`); an
+   * out-of-scope id answers exactly like an unknown one.
+   */
+  readonly entity_id_args?: readonly string[];
+  /** Story 72.5: arguments holding a relation id (current, both ends in scope). */
+  readonly relation_id_args?: readonly string[];
 }

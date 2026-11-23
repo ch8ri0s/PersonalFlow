@@ -12,6 +12,10 @@ import type { CoalescerScheduler } from '../../../../../src/electron/main/agentL
 import { createAgentCallAuditor } from '../../../../../src/electron/main/agentDispatcher/agentCallAuditor';
 import { AGENT_CATALOG } from '../../../../../src/mcp/catalog';
 import {
+  legacyAgentReads,
+  type LegacyAgentReadsOptions,
+} from '../../../mcp/plugins/legacyAgentReads';
+import {
   createParamsHasher,
   type ParamsHashKeychain,
 } from '../../../../../src/electron/main/agentDispatcher/paramsHash';
@@ -67,14 +71,21 @@ export function fakeSettings(
   return { service, values, state };
 }
 
+/**
+ * A stub pack. Story 72.5: unless overridden, `agentReadService` builds a
+ * scope and treats every id as in scope except `hidden`.
+ */
 export function stubPack(
   audit: ReturnType<typeof recordingAuditSink>['sink'],
-  overrides: Partial<AgentHandlerServices> = {}
+  overrides: Partial<AgentHandlerServices> = {},
+  options: LegacyAgentReadsOptions = {}
 ): AgentHandlerServices {
-  return {
+  const pack = {
     auditLogService: audit,
     ...overrides,
-  } as unknown as AgentHandlerServices;
+  } as Record<string, unknown>;
+  pack.agentReadService ??= legacyAgentReads(pack, options);
+  return pack as unknown as AgentHandlerServices;
 }
 
 /**

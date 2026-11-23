@@ -8,7 +8,7 @@
  * - The pack builder, the dispatcher and every agent tool file contain no
  *   `as any`.
  * - `AgentSurfaceServices` keys name no db, repository, intelligence,
- *   integration or csv member.
+ *   integration or csv member, and no raw read service (Story 72.5).
  *
  * Source scans read the real tree through CJS require because the shared
  * setup mocks `fs` (tests/setup/vitest.setup.base.ts).
@@ -130,9 +130,21 @@ describe('agent surface boundary', () => {
       )?.[1];
     expect(body, 'AgentSurfaceServices not found').toBeDefined();
     const keys = [...body!.matchAll(/^\s*(\w+)\??\s*:/gm)].map((m) => m[1]);
-    expect(keys.length).toBeGreaterThanOrEqual(10);
-    expect(keys).toContain('crmSummaryService');
+    // Story 72.5: every read is an `agentReadService` method; the raw read
+    // services live inside it and are no longer pack members.
+    expect(keys.length).toBeGreaterThanOrEqual(6);
+    expect(keys).toContain('agentReadService');
     expect(keys).toContain('tagNormalizationService');
+    for (const raw of [
+      'entityService',
+      'searchService',
+      'noteFileService',
+      'duplicateDetectionService',
+      'crmSummaryService',
+      'insightsService',
+    ]) {
+      expect(keys).not.toContain(raw);
+    }
     const forbidden = keys.filter((key) =>
       /^db$|database|repositor|intelligence|integration|csv/i.test(key)
     );

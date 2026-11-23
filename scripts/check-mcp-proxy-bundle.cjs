@@ -1,4 +1,3 @@
-#!/usr/bin/env node
 // SPDX-License-Identifier: EUPL-1.2
 /**
  * Bundle check for the stdio proxy (Story 70.5).
@@ -11,14 +10,14 @@
  * (catalog handlers, plugins, `headlessInit`). The check reads esbuild's metafile, so it sees
  * every module the bundler actually pulled in, type-only imports excluded.
  *
- *   node scripts/check-mcp-proxy-bundle.cjs [metafile.json]
+ * Library only: it takes the metafile and outputs in memory and reads no
+ * path from the command line.
  *
  * Used by `scripts/build-mcp-proxy.cjs` right after the build; exported for
  * `tests/unit/mcp/proxy/bundleCheck.test.ts`.
  */
 'use strict';
 
-const fs = require('node:fs');
 const path = require('node:path');
 
 /** Input paths (repo-relative, forward slashes) the bundle must not contain. */
@@ -89,24 +88,3 @@ function checkProxyBundle({ metafile, outputs }) {
 }
 
 module.exports = { checkProxyBundle, FORBIDDEN_INPUTS };
-
-if (require.main === module) {
-  const metafilePath = process.argv[2];
-  if (!metafilePath) {
-    process.stderr.write('usage: check-mcp-proxy-bundle.cjs <metafile.json>\n');
-    process.exit(2);
-  }
-  const metafile = JSON.parse(fs.readFileSync(metafilePath, 'utf8'));
-  const outputs = Object.keys(metafile.outputs).map((file) => ({
-    path: file,
-    text: fs.readFileSync(file, 'utf8'),
-  }));
-  const violations = checkProxyBundle({ metafile, outputs });
-  if (violations.length > 0) {
-    process.stderr.write(
-      `MCP proxy bundle check failed:\n${violations.map((v) => `  - ${v}`).join('\n')}\n`
-    );
-    process.exit(1);
-  }
-  process.stdout.write('MCP proxy bundle check passed.\n');
-}

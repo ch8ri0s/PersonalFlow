@@ -221,7 +221,9 @@
     "recentActivity": "Recent Activity",
     "loadingData": "Loading dashboard data...",
     "profileGaps": "Contacts with Profile Gaps",
-    "profileGapsUnavailable": "Profile gap count unavailable"
+    "profileGapsUnavailable": "Profile gap count unavailable",
+    "viewAllContacts": "View all contacts",
+    "shareOfContacts": "{{percent}}% of contacts"
   },
   "suggestions": {
     "title": "AI Suggestions",
@@ -707,7 +709,6 @@
     "loadingDetails": "Loading company details...",
     "errorLoadingDetails": "Failed to load company details",
     "errorOccurred": "An unexpected error occurred",
-    "editFunctionalityComingSoon": "Edit functionality will be implemented soon",
     "deleteFunctionalityComingSoon": "Delete functionality will be implemented soon",
     "relationshipType": "Relationship Type",
     "totalContacts": "Total Contacts",
@@ -2454,7 +2455,7 @@
     "scanProgressLabel": "Duplicate scan progress",
     "scanProgressStatus": "{{percent}}% complete",
     "scanProgressStatusWithStage": "{{stage}} — {{percent}}% complete",
-    "pageTitle": "Duplicate Management",
+    "pageTitle": "Duplicates",
     "pageDescription": "Review and merge potential duplicate contacts and companies",
     "merged": "Merged",
     "skipped": "Skipped",
@@ -2938,7 +2939,7 @@
   "savedPaths": {
     "title": "Saved Paths",
     "sectionTitle": "Saved Paths",
-    "pageTitle": "Saved Paths",
+    "pageTitle": "Bookmarks",
     "pageDescription": "Your bookmarked connection paths between contacts and companies",
     "viewAll": "View All",
     "saved": "Path saved successfully",
@@ -4190,6 +4191,11 @@
       "noHistory": "No changes yet",
       "cleared": "(cleared)",
       "failed": "Could not save the value: {{error}}"
+    },
+    "toolbar": {
+      "toggle": "Filters and views",
+      "activeCount_one": "{{count}} condition",
+      "activeCount_other": "{{count}} conditions"
     }
   },
   "relationshipStrength": {

@@ -221,7 +221,9 @@
     "recentActivity": "Activité récente",
     "loadingData": "Chargement des données du tableau de bord...",
     "profileGaps": "Contacts avec lacunes de profil",
-    "profileGapsUnavailable": "Nombre de lacunes de profil indisponible"
+    "profileGapsUnavailable": "Nombre de lacunes de profil indisponible",
+    "viewAllContacts": "Voir tous les contacts",
+    "shareOfContacts": "{{percent}} % des contacts"
   },
   "suggestions": {
     "title": "Suggestions IA",
@@ -1917,7 +1919,6 @@
     "loadingDetails": "Chargement des détails de l'entreprise...",
     "errorLoadingDetails": "Échec du chargement des détails de l'entreprise",
     "errorOccurred": "Une erreur inattendue s'est produite",
-    "editFunctionalityComingSoon": "La fonctionnalité de modification sera bientôt disponible",
     "deleteFunctionalityComingSoon": "La fonctionnalité de suppression sera bientôt disponible",
     "relationshipType": "Type de relation",
     "totalContacts": "Total des contacts",
@@ -2449,7 +2450,7 @@
     "scanProgressLabel": "Progression de l'analyse des doublons",
     "scanProgressStatus": "{{percent}} % terminé",
     "scanProgressStatusWithStage": "{{stage}} — {{percent}} % terminé",
-    "pageTitle": "Gestion des Doublons",
+    "pageTitle": "Doublons",
     "pageDescription": "Examinez et fusionnez les contacts et entreprises en double potentiels",
     "merged": "Fusionnés",
     "skipped": "Passés",
@@ -2938,7 +2939,7 @@
   "savedPaths": {
     "title": "Chemins enregistrés",
     "sectionTitle": "Chemins enregistrés",
-    "pageTitle": "Chemins enregistrés",
+    "pageTitle": "Favoris",
     "pageDescription": "Vos chemins de connexion favoris entre contacts et entreprises",
     "viewAll": "Voir tout",
     "saved": "Chemin enregistré avec succès",
@@ -4190,6 +4191,11 @@
       "noHistory": "Aucune modification",
       "cleared": "(effacé)",
       "failed": "Impossible d'enregistrer la valeur : {{error}}"
+    },
+    "toolbar": {
+      "toggle": "Filtres et vues",
+      "activeCount_one": "{{count}} condition",
+      "activeCount_other": "{{count}} conditions"
     }
   },
   "relationshipStrength": {

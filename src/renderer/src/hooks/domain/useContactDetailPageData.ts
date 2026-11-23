@@ -16,6 +16,7 @@ import type { Contact } from '../../types/contacts';
 import type { Company } from '../../types/entities';
 import type { EmploymentData } from '../../components/Employment';
 import type { LastInteraction } from './useLastInteraction';
+import { useRecordChangeRefresh } from './useRecordChangeRefresh';
 
 export interface EmploymentDataWithCompany extends EmploymentData {
   company?: Company;
@@ -89,6 +90,13 @@ export function useContactDetailPageData(
     };
     fetchContactDetails();
   }, [contactId, refetchContactDetails]);
+
+  // A sync or a merge can rewrite the contact while its page is open.
+  useRecordChangeRefresh('contact', contactId, () => {
+    refetchContactDetails().catch((err) => {
+      logger.warn('Live refresh of contact details failed', { error: err });
+    });
+  });
 
   return {
     contact,

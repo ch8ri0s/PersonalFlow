@@ -15,7 +15,7 @@
  *   `aiToggleRef` (`AiChatSidebar`, Story 38.5).
  */
 import React from 'react';
-import { Sun, Moon, Settings, Sparkles, Bell } from 'lucide-react';
+import { Sun, Moon, Monitor, Sparkles, Bell } from 'lucide-react';
 import { useTranslation } from '../../hooks';
 import {
   DropdownMenu,
@@ -54,7 +54,8 @@ const TopBarTooltip: React.FC<{
 const THEME_ICON: Record<ThemeMode, typeof Sun> = {
   light: Sun,
   dark: Moon,
-  system: Settings,
+  // Not a gear: the rail footer already uses it for the Settings page.
+  system: Monitor,
 };
 
 const THEME_OPTIONS: readonly {

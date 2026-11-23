@@ -149,6 +149,16 @@ const GeneralSettingsPanel: FC<GeneralSettingsPanelProps> = ({
       contactsPerPage: itemsPerPage,
       companiesPerPage: itemsPerPage,
     });
+    // The tables page on the server from the pagination store, which would
+    // otherwise keep its own size and make this setting look ignored.
+    const { paginationState, setPaginationFor } = useUIStore.getState();
+    (['contacts', 'companies'] as const).forEach((table) =>
+      setPaginationFor(table, {
+        ...paginationState[table],
+        pageIndex: 0,
+        pageSize: itemsPerPage,
+      })
+    );
   };
 
   const handleAutoUpdateChange = (checked: boolean) => {

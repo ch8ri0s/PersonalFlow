@@ -14,7 +14,7 @@ interface CompanyDetailViewHeaderProps {
   setIsAddTagDialogOpen: (open: boolean) => void;
   onBack: () => void;
   onAddNote: () => void;
-  onEdit: () => void;
+  onEdit?: () => void;
   onRequestDelete: () => void;
   onAddTag: () => void;
   navigateToPrevious: () => void;

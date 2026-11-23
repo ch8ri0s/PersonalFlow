@@ -10,6 +10,7 @@
 import React, { useRef, useCallback } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { useDuplicateListState } from './hooks';
+import type { DuplicateListFilterState } from './hooks/useDuplicateListState';
 import {
   DuplicateListError,
   DuplicateListLoading,
@@ -20,6 +21,7 @@ import {
 } from './components';
 import type { DuplicateGroup } from '../../../../contracts/dedup/duplicate-detection.contract';
 import { useTranslation } from '../../hooks';
+import { PageHeader } from '../molecules/PageHeader';
 
 /** Threshold for enabling virtualization */
 const VIRTUALIZATION_THRESHOLD = 50;
@@ -28,13 +30,18 @@ const ESTIMATED_ITEM_SIZE = 160;
 
 interface DuplicateListViewProps {
   onSelectGroup?: (group: DuplicateGroup) => void;
+  /** Filters to restore: the list unmounts while a group is reviewed. */
+  initialFilters?: DuplicateListFilterState;
+  onFiltersChange?: (filters: DuplicateListFilterState) => void;
 }
 
 export const DuplicateListView: React.FC<DuplicateListViewProps> = ({
   onSelectGroup,
+  initialFilters,
+  onFiltersChange,
 }) => {
   const { tDuplicates } = useTranslation();
-  const state = useDuplicateListState();
+  const state = useDuplicateListState({ initialFilters, onFiltersChange });
   const parentRef = useRef<HTMLDivElement>(null);
 
   // Use virtualization for large lists
@@ -131,14 +138,11 @@ export const DuplicateListView: React.FC<DuplicateListViewProps> = ({
   return (
     <div className="space-y-6" data-testid="duplicates-list-container">
       {/* Header */}
-      <div data-testid="duplicates-list-header">
-        <h1 className="text-3xl font-bold tracking-tight">
-          {tDuplicates('pageTitle')}
-        </h1>
-        <p className="mt-2 text-sm text-muted-foreground">
-          {tDuplicates('pageDescription')}
-        </p>
-      </div>
+      <PageHeader
+        title={tDuplicates('pageTitle')}
+        description={tDuplicates('pageDescription')}
+        data-testid="duplicates-list-header"
+      />
 
       {/* Filters */}
       <DuplicateListFilters
@@ -151,7 +155,7 @@ export const DuplicateListView: React.FC<DuplicateListViewProps> = ({
         onStatusFilterChange={state.handleStatusFilterChange}
         onEntityTypeFilterChange={state.handleEntityTypeFilterChange}
         onConfidenceChange={state.handleConfidenceChange}
-        onScan={state.handleScanForDuplicates}
+        onScan={state.handleRefresh}
         onCancelScan={state.handleCancelScan}
       />
 

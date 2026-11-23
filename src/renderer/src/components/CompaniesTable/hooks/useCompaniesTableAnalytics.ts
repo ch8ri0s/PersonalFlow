@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: EUPL-1.2
 /* eslint-disable max-lines-per-function */
-import { useCallback, useEffect } from 'react';
+import { useCallback } from 'react';
 import { logger } from '../../../utils/logger';
 import { analyticsService } from '../../../services/AnalyticsService';
 
@@ -17,43 +17,9 @@ interface CompaniesTableAnalyticsProps {
 export const useCompaniesTableAnalytics = ({
   companies,
   currentPage,
-  itemsPerPage,
   searchQuery,
   appliedFilters,
-  sortField,
-  sortDirection,
 }: CompaniesTableAnalyticsProps) => {
-  // Track page view when component mounts
-  useEffect(() => {
-    logger.debug('[CompaniesTable Analytics] Tracking page view', {
-      companyCount: companies.length,
-      currentPage,
-      itemsPerPage,
-      hasSearch: !!searchQuery,
-      hasFilters: Object.keys(appliedFilters).length > 0,
-      sortField,
-      sortDirection,
-    });
-
-    analyticsService.trackPageView('/companies', {
-      companyCount: companies.length,
-      currentPage,
-      itemsPerPage,
-      hasSearch: !!searchQuery,
-      hasFilters: Object.keys(appliedFilters).length > 0,
-      sortField,
-      sortDirection,
-    });
-  }, [
-    companies.length,
-    currentPage,
-    itemsPerPage,
-    searchQuery,
-    appliedFilters,
-    sortField,
-    sortDirection,
-  ]);
-
   // Track company view
   const trackCompanyView = useCallback(
     (companyId: string) => {

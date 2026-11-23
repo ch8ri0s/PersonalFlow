@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: EUPL-1.2
-/* eslint-disable max-lines-per-function */
-import { useCallback, useEffect } from 'react';
+import { useCallback } from 'react';
 import { Contact } from '../types/contacts';
 import { logger } from '../utils/logger';
 import { analyticsService } from '../services/AnalyticsService';
@@ -18,44 +17,10 @@ interface ContactTableAnalyticsProps {
 export const useContactTableAnalytics = ({
   contacts,
   currentPage,
-  itemsPerPage,
   searchQuery,
   appliedFilters,
-  sortField,
-  sortDirection,
 }: ContactTableAnalyticsProps) => {
   const contactCount = contacts?.length || 0;
-
-  // Track page view when component mounts
-  useEffect(() => {
-    logger.debug('[ContactTable Analytics] Tracking page view', {
-      contactCount,
-      currentPage,
-      itemsPerPage,
-      hasSearch: !!searchQuery,
-      hasFilters: Object.keys(appliedFilters).length > 0,
-      sortField,
-      sortDirection,
-    });
-
-    analyticsService.trackPageView('/contacts', {
-      contactCount: contactCount,
-      currentPage,
-      itemsPerPage,
-      hasSearch: !!searchQuery,
-      hasFilters: Object.keys(appliedFilters).length > 0,
-      sortField,
-      sortDirection,
-    });
-  }, [
-    contactCount,
-    currentPage,
-    itemsPerPage,
-    searchQuery,
-    appliedFilters,
-    sortField,
-    sortDirection,
-  ]);
 
   // Track contact view
   const trackContactView = useCallback(

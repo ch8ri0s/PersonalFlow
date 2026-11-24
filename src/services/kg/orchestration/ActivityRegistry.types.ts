@@ -86,6 +86,8 @@ export interface ActivityProgressEvent {
   items_processed: number;
   estimated_remaining_seconds: number | null;
   error_message: string | null;
+  /** DW-280 — machine failure code (e.g. `CONSENT_REQUIRED`), from `context.error_code`. */
+  error_code?: string | null;
 }
 
 /** Listener callback for activity progress events */

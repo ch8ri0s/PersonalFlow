@@ -402,12 +402,13 @@ export class DataSourceScanOrchestrator {
   }
 
   private setErrorStatus(error: unknown): void {
+    const errorMessage = error instanceof Error ? error.message : 'Scan failed';
+    const errorCode =
+      error instanceof ConsentGatedError ? error.code : undefined;
     if (this.scanProgress) {
       this.scanProgress.status = 'error';
-      this.scanProgress.error_message =
-        error instanceof Error ? error.message : 'Scan failed';
-      this.scanProgress.error_code =
-        error instanceof ConsentGatedError ? error.code : undefined;
+      this.scanProgress.error_message = errorMessage;
+      this.scanProgress.error_code = errorCode;
       this.emitProgress();
     }
 
@@ -415,7 +416,8 @@ export class DataSourceScanOrchestrator {
     if (this.activityRegistryService && this.activityId) {
       this.activityRegistryService.failActivity(
         this.activityId,
-        error instanceof Error ? error.message : 'Scan failed'
+        errorMessage,
+        errorCode
       );
       this.activityId = null;
     }

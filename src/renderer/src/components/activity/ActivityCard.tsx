@@ -24,6 +24,7 @@ import { ActivityDetailPanel } from './ActivityDetailPanel';
 import { cn } from '../../lib/utils';
 import type { ActivityItem } from '../../hooks/activity/useActivityCenter';
 import type { StageTimestamp } from './ActivityStepList';
+import { activityErrorMessage } from './activityErrorMessage';
 
 // ── Artifact link mapping ───────────────────────────────────────────────────
 
@@ -38,8 +39,7 @@ function getArtifactLink(
     activity.workflowType === 'suggestion_pipeline'
   ) {
     const count = (ctx.suggestionsCreated ?? ctx.suggestions_created) as
-      | number
-      | undefined;
+      number | undefined;
     if (count != null && count > 0) {
       return {
         count,
@@ -54,8 +54,7 @@ function getArtifactLink(
     activity.workflowType === 'data_source_scan'
   ) {
     const count = (ctx.contactsCreated ?? ctx.contacts_created) as
-      | number
-      | undefined;
+      number | undefined;
     if (count != null && count > 0) {
       return { count, i18nKey: 'activity.createdContacts', path: '/contacts' };
     }
@@ -212,7 +211,7 @@ const StatusDetails: React.FC<{
     return (
       <div className="flex items-center justify-between w-full">
         <span className="text-xs text-error-500 truncate flex-1">
-          {activity.errorMessage || t('activity.failed')}
+          {activityErrorMessage(activity, t)}
         </span>
         <div className="flex items-center gap-1 ml-2 shrink-0">
           {onDismiss && (

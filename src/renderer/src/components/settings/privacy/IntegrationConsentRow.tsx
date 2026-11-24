@@ -48,6 +48,8 @@ export interface IntegrationConsentRowProps {
   integrationType: IntegrationType;
   /** Story 62.6 AC3 — parent re-polls statuses via loadAllStatuses after grant/revoke. */
   onConsentChange?: () => void;
+  /** DW-312 — called only after a grant succeeds (never after a revoke). */
+  onConsentGranted?: () => void;
 }
 
 type ConsentUiState = 'granted' | 'revoked' | 'absent' | 'unavailable';
@@ -284,16 +286,11 @@ const ConsentActionButton: FC<ConsentActionButtonProps> = ({
 const IntegrationConsentRow: FC<IntegrationConsentRowProps> = ({
   integrationType,
   onConsentChange,
+  onConsentGranted,
 }) => {
   const { tSettings } = useTranslation();
-  const {
-    consents,
-    grantConsent,
-    revokeConsent,
-    isLoading,
-    error: hookError,
-    loadError,
-  } = useConsent();
+  const { consents, grantConsent, revokeConsent, isLoading, loadError } =
+    useConsent();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [revokeOpen, setRevokeOpen] = useState(false);
@@ -305,9 +302,6 @@ const IntegrationConsentRow: FC<IntegrationConsentRowProps> = ({
   );
   const uiState = deriveState(consent, loadError != null);
   const controlsDisabled = busy || isLoading;
-  // A list-load failure already reads "could not verify"; its raw text is not
-  // repeated. A row-level write error still shows.
-  const displayError = error ?? (loadError == null ? hookError : null);
   const statusText = statusLabel(uiState, consent, isLoading, tSettings);
   const badgeLabel = badgeLabelFor(uiState, tSettings);
   const BadgeIcon = badgeIconFor(uiState);
@@ -341,6 +335,7 @@ const IntegrationConsentRow: FC<IntegrationConsentRowProps> = ({
       await grantConsent(integrationType);
       setReviewOpen(false);
       onConsentChange?.();
+      onConsentGranted?.();
     } catch (err) {
       logger.error('Failed to grant integration consent', {
         integrationType,
@@ -350,7 +345,13 @@ const IntegrationConsentRow: FC<IntegrationConsentRowProps> = ({
     } finally {
       setBusy(false);
     }
-  }, [grantConsent, integrationType, onConsentChange, tSettings]);
+  }, [
+    grantConsent,
+    integrationType,
+    onConsentChange,
+    onConsentGranted,
+    tSettings,
+  ]);
 
   const handleCancelReview = useCallback(() => {
     setReviewOpen(false);
@@ -384,13 +385,16 @@ const IntegrationConsentRow: FC<IntegrationConsentRowProps> = ({
           >
             {statusText}
           </p>
-          {displayError && (
+          {/* Only the row's own translated write error shows. The hook's error
+              is raw backend text: a load failure already reads "could not
+              verify", and a failed write sets this translated `error`. */}
+          {error && (
             <p
               className="text-xs text-destructive mt-1"
               role="alert"
               data-testid="integration-consent-error"
             >
-              {displayError}
+              {error}
             </p>
           )}
         </div>

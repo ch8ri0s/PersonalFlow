@@ -95,6 +95,12 @@ export interface SuggestionApprovalDependencies {
       type: string,
       properties: Record<string, unknown>
     ): Promise<ServiceResult<Entity>>;
+    /** Story 77.6 — attribute the row to an agent actor (`created_by`). */
+    createEntity(options: {
+      type: string;
+      data: Record<string, unknown>;
+      userId?: string;
+    }): Promise<ServiceResult<Entity>>;
   };
   relationshipService?: {
     createRelation(options: {

@@ -4,16 +4,16 @@
  * transitions (`approveSuggestion` / `dismissSuggestion` /
  * `deferSuggestion`) and their bulk counterparts.
  *
- * Phase 2.9 split. Composes:
- *  - `AISuggestionRepository` for status flips + audit row writes
- *  - `entityService` (injected) for Contact/Company/Email entity
- *    creation on approval
- *  - `relationshipService` (injected, optional) for `has_email` /
- *    `works_at` relationships on approval
- *  - `SuggestionBlocklistService` for the `dismiss` / `bulkDismiss`
- *    email-blocklisting side-effect
- *  - Pure-function helpers (`extractCompanyInfo`,
- *    `extractEmailFromPayload`, `mapSuggestionTypeToEntityType`)
+ * Approval (Story 77.6, AD-23 / AD-24) is the one write path for a
+ * suggestion: one transaction resolves the row to its `SuggestionKind`, runs
+ * that kind's single applier (`suggestionAppliers.ts`), flips the status and
+ * records every created or changed row with its before-value in
+ * `ai_suggestion_audit`. Graph changes — the applier's and the repository's
+ * `suggestion` change — are held until COMMIT (AD-28).
+ *
+ * Composes `AISuggestionRepository` (status flips + audit rows),
+ * `SuggestionApprovalSnapshotRepository` (before-values for opaque appliers)
+ * and `SuggestionBlocklistService` (the dismiss blocklist side-effect).
  */
 
 import type { IDatabaseAccess } from '../../../../types/IDatabaseAccess';
@@ -21,65 +21,56 @@ import type {
   AISuggestion,
   AISuggestionRepository,
 } from '../../../../repositories/AISuggestionRepository';
+import { SuggestionApprovalSnapshotRepository } from '../../../../repositories/aiSuggestion/SuggestionApprovalSnapshotRepository';
 import { safeExecute } from '../../../../utils/modernErrorHandling';
-import type { GraphChangePort } from '../../graphChange/GraphChangePort';
+import { NOOP_GRAPH_CHANGE_PORT } from '../../graphChange/GraphChangePort';
 import { openGraphChangeScope } from '../../graphChange/graphChangeScope';
-import { logger } from '../../../../utils/logger';
 import type { ServiceResult } from '../../../../utils/ServiceResultBuilder';
 import type {
   ApprovalResult,
   BulkOperationResult,
-  FieldConflictApplier,
-  EmploymentConflictApplier,
-  LinkedInDmaJobChangeApplier,
   SuggestionApprovalDependencies,
 } from './SuggestionApproval.types';
-import {
-  extractCompanyInfo,
-  extractEmailFromPayload,
-  mapSuggestionTypeToEntityType,
-} from './SuggestionApprovalHelpers';
+import { extractEmailFromPayload } from './SuggestionApprovalHelpers';
 import type { SuggestionBlocklistService } from './SuggestionBlocklistService';
-import { approveViaConflictApplier } from './conflictApplierApproval';
-import {
-  approveJobChangeHint,
-  suppressJobChangeHint,
-} from './jobChangeHintApproval';
-
-import {
-  isTagLinkSuggestion,
-  isLinkedInFieldConflictSuggestion,
-  isEmploymentConflictSuggestion,
-  isJobChangeHintSuggestion,
-  isLinkedInDmaJobChangeSuggestion,
-  type TagLinkApprovalPayload,
-} from './suggestionApprovalGuards';
+import { suppressJobChangeHint } from './jobChangeHintApproval';
+import { isJobChangeHintSuggestion } from './suggestionApprovalGuards';
+import { SUGGESTION_APPLIERS } from './suggestionAppliers';
+import { resolveSuggestionKind } from './suggestionKinds';
 
 const SERVICE_NAME = 'SuggestionApprovalService';
 
+/** `agent:<host_id>` — the source an agent proposal carries (AD-24). */
+const AGENT_SOURCE = /^agent:\S+$/;
+
+/**
+ * Who the rows an approval writes are attributed to: the agent for an agent
+ * proposal (`created_by` / `updated_by = agent:<host_id>`), otherwise the
+ * reviewer. Legacy `mcp-agent` rows keep the reviewer.
+ */
+export function approvalActor(
+  suggestion: AISuggestion,
+  userId: string
+): string {
+  const source = suggestion.sourceContext;
+  return source && AGENT_SOURCE.test(source) ? source : userId;
+}
+
 export class SuggestionWorkflowService {
-  private readonly entityService: SuggestionApprovalDependencies['entityService'];
-  private readonly relationshipService?: SuggestionApprovalDependencies['relationshipService'];
-  private readonly fieldConflictApplier?: FieldConflictApplier;
-  private readonly graphChangePort?: GraphChangePort;
-  private readonly employmentConflictApplier?: EmploymentConflictApplier;
-  private readonly linkedInDmaJobChangeApplier?: LinkedInDmaJobChangeApplier;
   private readonly jobChangeHintSuppressionRepo: SuggestionApprovalDependencies['jobChangeHintSuppressionRepo'];
+  private readonly snapshots?: SuggestionApprovalSnapshotRepository;
 
   constructor(
     private readonly db: IDatabaseAccess | undefined,
     private readonly suggestionRepo: AISuggestionRepository,
     private readonly blocklist: SuggestionBlocklistService,
-    dependencies: SuggestionApprovalDependencies
+    private readonly dependencies: SuggestionApprovalDependencies
   ) {
-    this.entityService = dependencies.entityService;
-    this.relationshipService = dependencies.relationshipService;
-    this.fieldConflictApplier = dependencies.fieldConflictApplier;
-    this.graphChangePort = dependencies.graphChangePort;
-    this.employmentConflictApplier = dependencies.employmentConflictApplier;
-    this.linkedInDmaJobChangeApplier = dependencies.linkedInDmaJobChangeApplier;
     this.jobChangeHintSuppressionRepo =
       dependencies.jobChangeHintSuppressionRepo;
+    this.snapshots = db
+      ? new SuggestionApprovalSnapshotRepository(db)
+      : undefined;
   }
 
   /**
@@ -133,317 +124,24 @@ export class SuggestionWorkflowService {
   }
 
   /**
-   * Execute the approval workflow within a transaction boundary
+   * Execute the approval inside the transaction (AD-24): resolve the kind,
+   * run its one applier, flip the status, then record each row the applier
+   * created or changed — with its before-value — on its own audit row.
    */
   private async executeApproval(
     suggestion: AISuggestion,
     suggestionId: string,
     userId: string
   ): Promise<ApprovalResult> {
-    // Email-metadata tag-link suggestions (Epic 46) link an EXISTING contact to
-    // an EXISTING tag — no entity is created, only a `tagged_with` relation.
-    // Intercept before the generic create-entity path below.
-    if (isTagLinkSuggestion(suggestion)) {
-      return this.approveTagLink(suggestion, suggestionId, userId);
-    }
-
-    // Story 50.5: a `linkedin_field_conflict` suggestion confirms a
-    // capture value that disagreed with an already-stored field —
-    // approving it applies that value through the diff/apply engine
-    // (works_at rotation + provenance for company changes), NOT the
-    // generic create-entity path below. Intercept before
-    // mapSuggestionTypeToEntityType so no other suggestion type/flow is
-    // touched by this guard.
-    if (isLinkedInFieldConflictSuggestion(suggestion)) {
-      return approveViaConflictApplier({
-        suggestion,
-        suggestionId,
-        userId,
-        applier: this.fieldConflictApplier,
-        applierName: 'fieldConflictApplier',
-        label: 'linkedin_field_conflict',
-        broadcastKey: 'entity_id',
-        suggestionRepo: this.suggestionRepo,
-        graphChangePort: this.graphChangePort,
-      });
-    }
-
-    // Story 56.3: approving an `employment_conflict` creates the extracted
-    // historical works_at via the injected applier (not the generic path).
-    if (isEmploymentConflictSuggestion(suggestion)) {
-      return approveViaConflictApplier({
-        suggestion,
-        suggestionId,
-        userId,
-        applier: this.employmentConflictApplier,
-        applierName: 'employmentConflictApplier',
-        label: 'employment_conflict',
-        broadcastKey: 'contact_id',
-        suggestionRepo: this.suggestionRepo,
-        graphChangePort: this.graphChangePort,
-      });
-    }
-
-    // Story 59.3: a `job_change` suggestion carrying `payload.linkedin_dma`
-    // evidence (standalone OR coalesced into a 55.6 hint) confirms a
-    // DIRECTLY OBSERVED LinkedIn company/position change — approving it
-    // applies that value through the shared diff/apply engine (works_at
-    // rotation + provenance stamped `source: 'linkedin_dma'`), unlike a
-    // plain 55.6 hint below. MUST be checked before isJobChangeHintSuggestion
-    // — that guard is true for ANY `job_change` suggestion and would
-    // silently no-op a coalesced DMA event instead of applying it.
-    if (isLinkedInDmaJobChangeSuggestion(suggestion)) {
-      return approveViaConflictApplier({
-        suggestion,
-        suggestionId,
-        userId,
-        applier: this.linkedInDmaJobChangeApplier,
-        applierName: 'linkedInDmaJobChangeApplier',
-        label: 'linkedin_dma_job_change',
-        // Story 59.3 (post-adversarial-review fix): broadcast on
-        // 'contact_id', not 'entity_id'. The emitter always sets BOTH keys
-        // to the same contact on a standalone payload (see
-        // LinkedInDmaJobChangeEmitter.ts), but a payload coalesced into a
-        // 55.6 hint only carries `contact_id` at the top level — keying on
-        // 'entity_id' would silently skip the contact announcement for every
-        // coalesced approval (services/CLAUDE.md: "mutations must
-        // broadcast" — a real employment rotation must never leave live
-        // views stale). 'contact_id' covers both payload shapes.
-        broadcastKey: 'contact_id',
-        suggestionRepo: this.suggestionRepo,
-        graphChangePort: this.graphChangePort,
-      });
-    }
-
-    // Story 55.6: a `job_change` hint is a "verify on LinkedIn" nudge — it
-    // creates/mutates NO entity and NEVER edits `works_at`. Approving it only
-    // marks the suggestion approved; the user verifies on LinkedIn and the
-    // diff/apply engine (never this story) does any real employment change.
-    // Intercept before mapSuggestionTypeToEntityType so the generic
-    // create-entity path is bypassed (guarantees never-silent-edit).
-    if (isJobChangeHintSuggestion(suggestion)) {
-      return approveJobChangeHint(suggestionId, userId, this.suggestionRepo);
-    }
-
-    // Map suggestion type to entity type
-    const entityType = mapSuggestionTypeToEntityType(suggestion.suggestionType);
-
-    // Extract company info before creating the contact entity
-    const companyInfo = extractCompanyInfo(suggestion.payload);
-
-    // Remove company sub-object from contact payload before creating entity
-    const entityPayload = { ...suggestion.payload };
-    delete entityPayload.company;
-
-    // Create the entity from the payload
-    const entityResult = await this.entityService.createEntity(
-      entityType,
-      entityPayload
-    );
-
-    if (!entityResult.success || !entityResult.data) {
-      throw new Error(
-        `Failed to create entity: ${entityResult.error || 'Unknown error'}`
-      );
-    }
-
-    // Update suggestion status to approved
-    const approvedSuggestion = await this.suggestionRepo.approve(
-      suggestionId,
-      userId
-    );
-
-    if (!approvedSuggestion) {
-      throw new Error('Failed to update suggestion status');
-    }
-
-    // Record entity creation in audit
-    await this.suggestionRepo.createAuditEntry(
-      suggestionId,
-      'entity_created',
-      userId,
-      entityResult.data.id
-    );
-
-    const result: ApprovalResult = {
-      suggestion: approvedSuggestion,
-      entity: entityResult.data,
-    };
-
-    // Create Email entity + has_email relationship for contact suggestions
-    if (suggestion.suggestionType === 'contact') {
-      await this.createEmailRelationship(
-        result,
-        entityPayload,
-        entityResult.data.id,
-        userId,
-        suggestionId
-      );
-    }
-
-    // Create company and works_at relationship if applicable
-    if (companyInfo && suggestion.suggestionType === 'contact') {
-      await this.createCompanyRelationship(
-        result,
-        companyInfo,
-        entityResult.data.id,
-        userId,
-        suggestionId
-      );
-    }
-
-    return result;
-  }
-
-  /**
-   * Create Email entity + has_email relationship on contact approval
-   */
-  private async createEmailRelationship(
-    result: ApprovalResult,
-    payload: Record<string, unknown>,
-    contactEntityId: string,
-    userId: string,
-    suggestionId: string
-  ): Promise<void> {
-    if (!this.relationshipService) return;
-
-    const email = extractEmailFromPayload(payload, 'contact');
-    if (!email) return;
-
-    try {
-      // Create the Email entity
-      const emailResult = await this.entityService.createEntity('Email', {
-        address: email,
-        type: 'work',
-        is_verified: false,
-      });
-
-      if (!emailResult.success || !emailResult.data) return;
-
-      result.emailEntity = emailResult.data;
-
-      // Create has_email relationship: Contact -> Email
-      const relationResult = await this.relationshipService.createRelation({
-        from: contactEntityId,
-        to: emailResult.data.id,
-        type: 'has_email',
-        properties: { is_primary: true, type: 'work' },
-        source: 'suggestion_approval',
-        userId,
-      });
-
-      if (relationResult.success && relationResult.data) {
-        result.emailRelation = relationResult.data;
-      }
-    } catch (error) {
-      logger.warn('Failed to create email relationship during approval', {
-        suggestionId,
-        email,
-        error: error instanceof Error ? error.message : 'Unknown error',
-      });
-    }
-  }
-
-  /**
-   * Create company entity and works_at relationship on contact approval
-   */
-  private async createCompanyRelationship(
-    result: ApprovalResult,
-    companyInfo: NonNullable<ReturnType<typeof extractCompanyInfo>>,
-    contactEntityId: string,
-    userId: string,
-    suggestionId: string
-  ): Promise<void> {
-    if (!this.relationshipService) return;
-
-    try {
-      let companyId = companyInfo.matched_company_id;
-
-      // Create company entity if no existing match
-      if (!companyId && companyInfo.company_name) {
-        const companyResult = await this.entityService.createEntity('Company', {
-          name: companyInfo.company_name,
-          domain: companyInfo.domain,
-        });
-
-        if (companyResult.success && companyResult.data) {
-          companyId = companyResult.data.id;
-          result.companyEntity = companyResult.data;
-        }
-      }
-
-      if (!companyId) return;
-
-      // Create works_at relationship
-      const relationResult = await this.relationshipService.createRelation({
-        from: contactEntityId,
-        to: companyId,
-        type: 'works_at',
-        properties: { is_current: true, source: 'suggestion_approval' },
-        confidence: companyInfo.confidence,
-        source: 'suggestion_approval',
-        userId,
-      });
-
-      if (relationResult.success && relationResult.data) {
-        result.relation = relationResult.data;
-      }
-    } catch (error) {
-      logger.warn('Failed to create company relationship during approval', {
-        suggestionId,
-        error: error instanceof Error ? error.message : 'Unknown error',
-      });
-    }
-  }
-
-  /**
-   * Approve an email-metadata tag-link suggestion (Epic 46): create the
-   * `tagged_with` relation from the existing contact to the existing tag.
-   * No entity is created — both endpoints already exist in the graph.
-   */
-  private async approveTagLink(
-    suggestion: AISuggestion,
-    suggestionId: string,
-    userId: string
-  ): Promise<ApprovalResult> {
-    const payload = suggestion.payload as TagLinkApprovalPayload;
-    const contactId =
-      typeof payload.contactId === 'string' ? payload.contactId : '';
-    const tagId = typeof payload.tagId === 'string' ? payload.tagId : '';
-    if (!contactId || !tagId) {
-      throw new Error('tag_link suggestion missing contactId or tagId');
-    }
-    if (!this.relationshipService) {
-      throw new Error(
-        'relationshipService is required to approve a tag_link suggestion'
-      );
-    }
-
-    const sourceMessageIds = Array.isArray(payload.evidence)
-      ? payload.evidence
-          .map((e) => e?.messageId)
-          .filter((id): id is string => typeof id === 'string')
-      : [];
-
-    const relationResult = await this.relationshipService.createRelation({
-      from: contactId,
-      to: tagId,
-      type: 'tagged_with',
-      properties: {
-        source: 'email_metadata_v1',
-        source_message_ids: sourceMessageIds,
-        approved_by: userId,
-      },
-      source: 'email_metadata_v1',
-      userId,
+    const kind = resolveSuggestionKind(suggestion);
+    const outcome = await SUGGESTION_APPLIERS[kind]({
+      suggestion,
+      user_id: userId,
+      actor: approvalActor(suggestion, userId),
+      deps: this.dependencies,
+      snapshots: this.snapshots,
     });
 
-    if (!relationResult.success || !relationResult.data) {
-      throw new Error(
-        `Failed to create tagged_with relation: ${relationResult.error || 'Unknown error'}`
-      );
-    }
-
     const approvedSuggestion = await this.suggestionRepo.approve(
       suggestionId,
       userId
@@ -452,14 +150,26 @@ export class SuggestionWorkflowService {
       throw new Error('Failed to update suggestion status');
     }
 
-    await this.suggestionRepo.createAuditEntry(
-      suggestionId,
-      'entity_created',
-      userId,
-      relationResult.data.id
-    );
+    const contactIds = outcome.announce_contact_ids ?? [];
+    if (contactIds.length > 0) {
+      (this.dependencies.graphChangePort ?? NOOP_GRAPH_CHANGE_PORT).emit({
+        entity_type: 'Contact',
+        operation: 'updated',
+        entity_ids: contactIds,
+      });
+    }
 
-    return { suggestion: approvedSuggestion, relation: relationResult.data };
+    for (const row of outcome.touched) {
+      this.suggestionRepo.recordApprovalRow({
+        suggestion_id: suggestionId,
+        action: row.before === null ? 'entity_created' : 'entity_updated',
+        user_id: userId,
+        entity_id: row.entity_id,
+        before_json: row.before,
+      });
+    }
+
+    return { suggestion: approvedSuggestion, ...outcome.result };
   }
 
   /**

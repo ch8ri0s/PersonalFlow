@@ -8,7 +8,11 @@
  */
 
 /**
- * Suggestion types that can be extracted by AI
+ * Every value the `ai_suggestions.suggestion_type` CHECK accepts (mirrors
+ * migration 20261125000000). Accepting a value is not the same as being able
+ * to approve it: approval resolves a row to a `SuggestionKind`
+ * (`services/kg/workflows/suggestionApproval/suggestionKinds.ts`) and throws
+ * for any row with no applier.
  */
 export type SuggestionType =
   | 'contact'
@@ -18,17 +22,23 @@ export type SuggestionType =
   | 'phone'
   // Story 55.6 — a "possible job change — verify on LinkedIn" hint emitted
   // when an inbound corporate sender domain contradicts the recorded employer.
-  | 'job_change';
+  | 'job_change'
+  // Agent kinds (AD-23). Their appliers arrive with 77.4 / 77.5 / 78.1.
+  | 'new_contact'
+  | 'update_contact'
+  | 'new_relation'
+  | 'add_observation'
+  | 'end_relation'
+  | 'interaction'
+  // Accepted by the CHECK since 20260218100000; no producer, no applier.
+  | 'merge_duplicate'
+  | 'enrich_data';
 
 /**
  * Status of a suggestion in the approval workflow
  */
 export type SuggestionStatus =
-  | 'pending'
-  | 'approved'
-  | 'dismissed'
-  | 'deferred'
-  | 'archived';
+  'pending' | 'approved' | 'dismissed' | 'deferred' | 'archived';
 
 /**
  * Audit action types
@@ -39,7 +49,9 @@ export type AuditAction =
   | 'dismissed'
   | 'deferred'
   | 'archived'
-  | 'entity_created';
+  | 'entity_created'
+  // Story 77.6 — an approval changed an existing row; `before_json` holds it.
+  | 'entity_updated';
 
 /**
  * Database row representation (snake_case)
@@ -89,7 +101,21 @@ export interface AISuggestionAudit {
   userId?: string;
   entityId?: string;
   originalPayload?: Record<string, unknown>;
+  /** Story 77.6 — the row as it was before an approval changed it. */
+  beforeJson?: Record<string, unknown>;
   createdAt: string;
+}
+
+/**
+ * Story 77.6 — one row an approval created or changed, recorded on its own
+ * audit row. `before_json` is null for a created row.
+ */
+export interface ApprovalAuditRowInput {
+  suggestion_id: string;
+  action: 'entity_created' | 'entity_updated';
+  user_id: string;
+  entity_id: string;
+  before_json: Record<string, unknown> | null;
 }
 
 /**

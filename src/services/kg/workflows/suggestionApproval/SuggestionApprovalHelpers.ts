@@ -67,25 +67,3 @@ export function extractEmailFromPayload(
   }
   return null;
 }
-
-/**
- * Map suggestion type to entity type. Falls back to `'Contact'` for
- * unknown values, preserving legacy behaviour.
- */
-export function mapSuggestionTypeToEntityType(
-  suggestionType: SuggestionType
-): string {
-  const typeMap: Record<SuggestionType, string> = {
-    contact: 'Contact',
-    company: 'Company',
-    relationship: 'Relation',
-    email: 'Email',
-    phone: 'Phone',
-    // Story 55.6 — value is never consumed: a `job_change` hint is intercepted
-    // in executeApproval before mapSuggestionTypeToEntityType and creates no
-    // entity. Present only to satisfy the exhaustive Record.
-    job_change: 'Contact',
-  };
-
-  return typeMap[suggestionType] || 'Contact';
-}

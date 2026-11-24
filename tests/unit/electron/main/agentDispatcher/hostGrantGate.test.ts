@@ -12,6 +12,7 @@ vi.mock('../../../../../src/utils/logger', () => ({
 }));
 
 import { createHostGrantGate } from '../../../../../src/electron/main/agentDispatcher/hostGrantGate';
+import { createHostGrantSnapshots } from '../../../../../src/electron/main/agentDispatcher/hostGrantSnapshots';
 import type { AgentCallGate } from '../../../../../src/electron/main/agentDispatcher/dispatcherSeams';
 import { getCatalogEntry } from '../../../../../src/mcp/catalog';
 import {
@@ -43,6 +44,26 @@ describe('createHostGrantGate', () => {
 
   it('an enabled host with the tool on runs (null)', async () => {
     expect(await gate.check(AT, FIND)).toBeNull();
+  });
+
+  it('remembers the admitted snapshot for the call, and only for an admitted call (72.4)', async () => {
+    const snapshots = createHostGrantSnapshots();
+    gate = createHostGrantGate({
+      getSettingsService: () => settings.service,
+      getGrantService: () => grants.service as any,
+      snapshots,
+    });
+    const admitted = { ...AT };
+    expect(await gate.check(admitted, FIND)).toBeNull();
+    expect(snapshots.forCall(admitted)).toMatchObject({
+      state: 'enabled',
+      row: { host_id: 'claude-code' },
+    });
+    grants.modes['find-contacts'] = 'off';
+    grants.change('claude-code');
+    const refused = { ...AT };
+    expect(await code(refused)).toBe('TOOL_OFF');
+    expect(snapshots.forCall(refused)).toBeUndefined();
   });
 
   it('agent access off or unreadable: MCP_DISABLED and no grant is read', async () => {

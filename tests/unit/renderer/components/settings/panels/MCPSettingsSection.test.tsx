@@ -3,8 +3,9 @@
  * AI Agent Access panel (Story 69.9).
  *
  * Copy assertions read the SHIPPED locale files and the demystifier sample is
- * checked against the real `mapEntityToContact`, so these tests fail when the
- * product drifts — not when a copy of itself does.
+ * checked against the real `mapEntityToContact` run through the real response
+ * filter (Story 72.4), so these tests fail when the product drifts — not when
+ * a copy of itself does.
  */
 import React from 'react';
 import {
@@ -25,7 +26,12 @@ import {
   AGENT_ACCESS_SAMPLE_RESPONSE_JSON,
 } from '../../../../../../src/renderer/src/components/settings/panels/agentAccessDemystifierFixture';
 import { SETTINGS_NAVIGATE_EVENT } from '../../../../../../src/renderer/src/pages/settings/settingsNavigation';
-import { mapEntityToContact } from '../../../../../../src/mcp/utils';
+import {
+  mapEntityToContact,
+  textResponse,
+} from '../../../../../../src/mcp/utils';
+import { applyResponseFilter } from '../../../../../../src/mcp/catalog/responseFilter';
+import { DEFAULT_REDACTED_FIELDS } from '../../../../../../src/shared/agentSurface/agentHostGrant';
 import en from '../../../../../../src/renderer/src/i18n/locales/en.json';
 import fr from '../../../../../../src/renderer/src/i18n/locales/fr.json';
 
@@ -66,6 +72,10 @@ function mockIpc(options: {
           success: true,
           data: {
             database_path: '/Users/test/.personalflow/data/personalflow.db',
+            mcp_claude_code_snippet:
+              'claude mcp add --scope user personalflow -- node /app/dist-mcp/mcp/server.js --descriptor /ud/agent-ledger/descriptor.json --host claude-code --profile full',
+            mcp_codex_snippet:
+              '[mcp_servers.personalflow]\ncommand = "node"\nargs = ["/app/dist-mcp/mcp/server.js", "--descriptor", "/ud/agent-ledger/descriptor.json", "--host", "codex-cli", "--profile", "full"]',
             mcp_config_json: JSON.stringify({
               mcpServers: {
                 personalflow: {
@@ -212,7 +222,7 @@ describe('MCPSettingsSection (Story 69.9)', () => {
       );
     });
 
-    it('lists what assistants actually receive and can change today', async () => {
+    it('lists what assistants receive, never receive by default, and can change', async () => {
       await renderPanel();
       await act(async () => {
         fireEvent.click(screen.getByTestId('mcp-enabled-toggle'));
@@ -222,17 +232,29 @@ describe('MCPSettingsSection (Story 69.9)', () => {
       const receives = within(dialog).getByTestId(
         'agent-access-consent-receives'
       );
-      expect(receives).toHaveTextContent(enMcp.consent.receivesEmail);
+      expect(receives).toHaveTextContent(enMcp.consent.receivesProfile);
       expect(receives).toHaveTextContent(enMcp.consent.receivesDetails);
       expect(receives).toHaveTextContent(enMcp.consent.receivesRelationships);
-      expect(receives).toHaveTextContent(enMcp.consent.receivesNoteTitles);
       expect(
         within(dialog).getByTestId('agent-access-consent-changes')
       ).toHaveTextContent(enMcp.consent.changesWrite);
-      // The false "never receives email/phone/notes" promise is gone (72.4).
-      expect(
-        within(dialog).queryByTestId('agent-access-consent-never')
-      ).not.toBeInTheDocument();
+      // Story 72.4 (DW-288): the filter now keeps the "never receives by
+      // default" promise, one line per default redaction kind.
+      const never = within(dialog).getByTestId('agent-access-consent-never');
+      expect(never).toHaveTextContent(enMcp.consent.neverTitle);
+      expect(within(never).getAllByRole('listitem')).toHaveLength(
+        DEFAULT_REDACTED_FIELDS.length
+      );
+      for (const key of [
+        'neverEmail',
+        'neverPhone',
+        'neverNotes',
+        'neverObservations',
+      ] as const) {
+        // eslint-disable-next-line security/detect-object-injection -- fixed keys
+        expect(never).toHaveTextContent(enMcp.consent[key]);
+      }
+      expect(receives.textContent).not.toMatch(/email|phone/i);
     });
 
     it('sends exactly one update when Confirm is clicked twice', async () => {
@@ -471,6 +493,36 @@ describe('MCPSettingsSection (Story 69.9)', () => {
     expect(writeText.mock.calls[0][0]).toContain('personalflow');
   });
 
+  it('shows copyable Claude Code and Codex snippets from the main process (Story 70.5)', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.assign(navigator, { clipboard: { writeText } });
+    await renderPanel();
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('mcp-config-toggle'));
+    });
+
+    const claude = screen.getByTestId('mcp-claude-code-snippet');
+    const codex = screen.getByTestId('mcp-codex-snippet');
+    for (const flag of ['--host', '--profile', '--descriptor']) {
+      expect(claude.textContent).toContain(flag);
+      expect(codex.textContent).toContain(flag);
+    }
+    expect(claude.textContent).toContain('claude-code');
+    expect(codex.textContent).toContain('codex-cli');
+    expect(screen.getByTestId('mcp-named-host-note')).toHaveTextContent(
+      enMcp.namedHostNote
+    );
+    expect(screen.getByTestId('mcp-codex-copy-button')).toHaveAttribute(
+      'aria-label',
+      `Copy ${enMcp.codexTitle}`
+    );
+
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('mcp-claude-code-copy-button'));
+    });
+    expect(writeText).toHaveBeenCalledWith(claude.textContent);
+  });
+
   it('toggle has an accessible aria-label', async () => {
     await renderPanel();
     expect(screen.getByTestId('mcp-enabled-toggle')).toHaveAttribute(
@@ -492,21 +544,27 @@ describe('shipped data-flow sentence (AC: pinned en + fr)', () => {
 });
 
 describe('agentAccessDemystifierFixture', () => {
-  it('response contacts equal the real mapEntityToContact output (CA-8 drift gate)', () => {
-    const real = AGENT_ACCESS_SAMPLE_ENTITIES.map((entity) =>
+  /** What `find-contacts` really returns for the sample, through the filter. */
+  function filteredSample() {
+    const contacts = AGENT_ACCESS_SAMPLE_ENTITIES.map((entity) =>
       mapEntityToContact(entity)
     );
-    expect(AGENT_ACCESS_SAMPLE_RESPONSE.contacts).toEqual(real);
-    for (const [
-      index,
-      contact,
-    ] of AGENT_ACCESS_SAMPLE_RESPONSE.contacts.entries()) {
-      // eslint-disable-next-line security/detect-object-injection -- index from entries()
-      expect(Object.keys(contact).sort()).toEqual(
-        Object.keys(real[index]).sort()
-      );
-    }
-    expect(AGENT_ACCESS_SAMPLE_RESPONSE.total).toBe(real.length);
+    const result = applyResponseFilter(
+      { name: 'find-contacts' },
+      textResponse({ contacts, total: contacts.length }),
+      { redacted_fields: DEFAULT_REDACTED_FIELDS, summaries_only: false }
+    );
+    return JSON.parse(result.content[0].text);
+  }
+
+  it('the response equals the real response filter output under the defaults (drift gate, 72.4)', () => {
+    const real = filteredSample();
+    expect(AGENT_ACCESS_SAMPLE_RESPONSE).toEqual(real);
+    // Same keys in the same order, so the rendered JSON is the real text.
+    expect(AGENT_ACCESS_SAMPLE_RESPONSE_JSON).toBe(
+      JSON.stringify(real, null, 2)
+    );
+    expect(AGENT_ACCESS_SAMPLE_RESPONSE_JSON).not.toContain('@acme.example');
   });
 
   it('uses the MCP tools/call request shape', () => {
@@ -540,9 +598,6 @@ describe('agentAccessDemystifierFixture', () => {
             "job_title": "VP Engineering",
             "tags": [
               "partner"
-            ],
-            "emails": [
-              "alex.rivera@acme.example"
             ]
           },
           {
@@ -551,13 +606,28 @@ describe('agentAccessDemystifierFixture', () => {
             "last_name": "Okonkwo",
             "company": "Acme Corp",
             "job_title": "Product Lead",
-            "tags": [],
-            "emails": [
-              "sam@acme.example"
-            ]
+            "tags": []
           }
         ],
-        "total": 2
+        "total": 2,
+        "via": "PersonalFLOW",
+        "entity_refs": [
+          {
+            "id": "ent_sample_001",
+            "type": "Contact"
+          },
+          {
+            "id": "ent_sample_002",
+            "type": "Contact"
+          }
+        ],
+        "omitted_fields": [
+          "email",
+          "phone",
+          "notes",
+          "observations"
+        ],
+        "summaries_only": false
       }"
     `);
   });

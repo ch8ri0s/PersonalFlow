@@ -13,6 +13,10 @@
  * is the `legacy-unnamed` host, and each tool's mode in that host's grant
  * decides (`off` → `TOOL_OFF`).
  *
+ * Story 72.4: the handler's result then goes through the response filter
+ * (`responseFilter/`) with the redaction settings of the grant the gate
+ * read, and every return carries the "via PersonalFLOW" `_meta` marker.
+ *
  * Story 72.5: after the gate, each call builds its agent read scope — which
  * probes `entity_sensitivity`, so a database the app has not migrated yet
  * refuses every tool (fail closed, never unscoped) — then checks every
@@ -25,11 +29,20 @@
 
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { CallToolRequestSchema } from '@modelcontextprotocol/sdk/types.js';
-import type { ToolGate } from '../consent';
+import type { GateAdmission, GatedTool, ToolGate } from '../consent';
 import { recordUnavailableToolCall } from '../audit';
-import { agentErrorResult } from '../../shared/agentSurface/agentSurfaceTypes';
+import {
+  agentErrorResult,
+  HANDLER_FAILED_MESSAGE,
+} from '../../shared/agentSurface/agentSurfaceTypes';
 import { errorResponse } from '../utils';
 import { checkScopedArguments } from './scopeCheck';
+import {
+  applyResponseFilter,
+  createGrantSettingsResolver,
+  withAgentMarker,
+  type GrantSettingsResolver,
+} from './responseFilter';
 import type { AgentReadScope } from '../../types/kg/agentReadScopeToken';
 import { catalogForProfile } from './index';
 import type { AgentCatalogEntry, AgentToolName } from './entries';
@@ -83,6 +96,16 @@ function logScopeFailure(step: 'scope' | 'id-check', error: unknown): void {
   );
 }
 
+/** Log a failed call to stderr by error name only (never its text). */
+function logCallFailure(tool: string, error: unknown): void {
+  // eslint-disable-next-line no-console -- stderr: stdout is the MCP transport
+  console.error(
+    `[agent] ${tool} failed, generic failure returned: ${
+      error instanceof Error ? error.name : typeof error
+    }`
+  );
+}
+
 /** The call's agent read scope, or null when privacy settings are unreadable. */
 function buildScope(services: AgentHandlerServices): AgentReadScope | null {
   try {
@@ -116,27 +139,62 @@ async function checkIds(
   }
 }
 
+/** The gate's verdict and the grant it read; a gate without `admit` gives none. */
+async function admitCall(
+  gate: ToolGate,
+  tool: GatedTool
+): Promise<GateAdmission> {
+  if (gate.admit) return gate.admit(tool);
+  const refusal = await gate.check(tool);
+  return refusal ? { refusal, grant: null } : { refusal: null, grant: null };
+}
+
+/** Report a malformed stored setting on stderr (stdout is the MCP transport). */
+function reportToStderr(message: string): void {
+  // eslint-disable-next-line no-console -- stderr: stdout is the MCP transport
+  console.error(`[agent-filter] ${message}`);
+}
+
 /**
  * Wrap a handler with the call-time gate (its refusal wins over the tool),
- * then the agent read scope and the pre-tool id check (Story 72.5).
+ * then the agent read scope and the pre-tool id check (Story 72.5), then the
+ * response filter with the grant the gate read (Story 72.4). Every return
+ * carries the "via PersonalFLOW" marker.
  */
 function gated(
   entry: AgentCatalogEntry,
-  options: { gate: ToolGate; services: AgentHandlerServices },
+  options: {
+    gate: ToolGate;
+    services: AgentHandlerServices;
+    resolveSettings: GrantSettingsResolver;
+  },
   handler: (
     args: unknown,
     context: AgentToolCallContext
   ) => Promise<AgentToolResult>
 ): (args: unknown) => Promise<AgentToolResult> {
-  const { gate, services } = options;
+  const { gate, services, resolveSettings } = options;
   return async (args) => {
-    const refused = await gate.check({ name: entry.name, class: entry.class });
-    if (refused) return refused;
-    const scope = buildScope(services);
-    if (!scope) return errorResponse(PRIVACY_UNCONFIRMED_MESSAGE);
-    const outOfScope = await checkIds(entry, args, { services, scope });
-    if (outOfScope) return outOfScope;
-    return handler(args, { scope });
+    try {
+      const admission = await admitCall(gate, {
+        name: entry.name,
+        class: entry.class,
+      });
+      if (admission.refusal) return withAgentMarker(admission.refusal);
+      const scope = buildScope(services);
+      if (!scope) {
+        return withAgentMarker(errorResponse(PRIVACY_UNCONFIRMED_MESSAGE));
+      }
+      const outOfScope = await checkIds(entry, args, { services, scope });
+      if (outOfScope) return withAgentMarker(outOfScope);
+      const raw = await handler(args, { scope });
+      return applyResponseFilter(entry, raw, resolveSettings(admission.grant));
+    } catch (error) {
+      // A throw from the gate, the handler factory or the handler never
+      // reaches the SDK, which would answer with its raw text (Story 72.4).
+      logCallFailure(entry.name, error);
+      return withAgentMarker(errorResponse(HANDLER_FAILED_MESSAGE));
+    }
   };
 }
 
@@ -173,12 +231,18 @@ function installUnavailableToolRefusal(
           name,
           args,
         });
-        return agentErrorResult(
-          'NOT_AVAILABLE_TO_HOSTS',
-          NOT_AVAILABLE_TO_HOSTS_MESSAGE
+        return withAgentMarker(
+          agentErrorResult(
+            'NOT_AVAILABLE_TO_HOSTS',
+            NOT_AVAILABLE_TO_HOSTS_MESSAGE
+          )
         );
       }
-      return (await sdkCallTool(request, extra)) as any;
+      // Story 72.4: what the SDK answers itself (argument validation) is
+      // marked too.
+      return withAgentMarker(
+        (await sdkCallTool(request, extra)) as object
+      ) as any;
     }
   );
 }
@@ -195,9 +259,13 @@ export function registerCatalogEntry(
     services: AgentHandlerServices;
     gate: ToolGate;
     createHandler?: AnyHandlerFactory;
+    /** Story 72.4: resolves the admitted grant's settings (logs malformed ones). */
+    resolveSettings?: GrantSettingsResolver;
   }
 ): void {
   const { entry, services, gate } = options;
+  const resolveSettings =
+    options.resolveSettings ?? createGrantSettingsResolver(reportToStderr);
   const createHandler =
     options.createHandler ??
     (AGENT_TOOL_HANDLERS[entry.name as AgentToolName] as AnyHandlerFactory);
@@ -211,7 +279,7 @@ export function registerCatalogEntry(
     },
     gated(
       entry,
-      { gate, services },
+      { gate, services, resolveSettings },
       lazyHandler(createHandler, services)
     ) as any
   );
@@ -230,9 +298,11 @@ export function registerCatalog(
   profile: AgentProfile
 ): readonly AgentToolName[] {
   const entries = catalogForProfile(profile);
+  // One resolver per server: a malformed setting is logged once, not per tool.
+  const resolveSettings = createGrantSettingsResolver(reportToStderr);
 
   for (const entry of entries) {
-    registerCatalogEntry(server, { entry, services, gate });
+    registerCatalogEntry(server, { entry, services, gate, resolveSettings });
   }
 
   const names = entries.map((entry) => entry.name);

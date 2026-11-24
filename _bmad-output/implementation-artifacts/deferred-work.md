@@ -2172,7 +2172,8 @@ location: src/renderer/src/hooks/app/useSettings.ts
 source_spec: `_bmad-output/implementation-artifacts/spec-62-retro-19-24-consent-disclosure-lifecycle.md`
 severity: medium
 reason: A failed settings load is never shown to the user, because the `settings.loadFailed` message stored in `useSettings`'s `saveMessage` is rendered by no component. Evidence: `src/renderer/src/hooks/app/useSettings.ts` (`loadSettings` → `showMessage('error', …)`) sets it, and `useSettingsLogic.ts:272` returns it, but no `src/renderer` component reads `saveMessage`. This predates the change: the old spinner swap didn't show it either, and a failed load leaves defaults or stale settings on screen silently. Fix: toast the load failure or render the message, and pin it with a test.
-status: open
+status: done 2026-11-24
+resolution: `useSettings.showMessage` now raises a toast of the matching variant, so the failed settings load and every other caller (prompt reset, AI providers panel) reach the user; the unread `saveMessage` state is removed. (`spec-dw-221-233-234-236-shell-and-settings-errors.md`)
 triaged: 2026-11-19 still open — Still unrendered: useSettings.ts:188-199 showMessage('error', settings.loadFailed) only sets saveMessage state (:157-158); useSettingsLogic.ts:478 returns it but no renderer component reads saveMessage.
 
 ### DW-222: Async transactions on the single shared SQLite connection are not isolated, so a foreign write joins an open async `withTransaction` and is undone by its rollback
@@ -2292,7 +2293,8 @@ location: src/renderer/src/layout/AppShell.tsx
 source_spec: `_bmad-output/implementation-artifacts/spec-86-3-one-shell-for-classic-pages.md`
 severity: medium
 reason: Give the shell's top bar, side panels (AI chat, drawer) and lazy overlays their own error boundaries so a crash or chunk-load failure there no longer reaches the root boundary and replaces the window. Evidence: `layout/AppShell.tsx` renders `ShellTopBar`, `ShellSidePanels`, `ShellOverlays` unguarded, as `AppLayout` did; Story 86.7 covers only the rail content's boundary (AD-110).
-status: open
+status: done 2026-11-24
+resolution: The top bar, the AI chat panel (only while open) and the overlays each sit in a `ShellRegionBoundary` with a translated fallback and Retry (the top-bar fallback keeps the macOS drag region); overlays render nothing and clear on navigation, a failed overlay chunk stays failed until reload (user decision). (`spec-dw-221-233-234-236-shell-and-settings-errors.md`)
 triaged: 2026-11-19 still open — layout/AppShell.tsx:78-96 still renders ShellTopBar, ShellSidePanels and ShellOverlays with no error boundary around them; a crash or chunk-load failure there reaches the root boundary.
 
 ### DW-234: Translate `RouteErrorBoundary`'s fallback and stop showing or logging raw `error.toString()` in production
@@ -2302,7 +2304,8 @@ location: src/renderer/src/components/ErrorBoundary/RouteErrorBoundary.tsx
 source_spec: `_bmad-output/implementation-artifacts/spec-86-3-one-shell-for-classic-pages.md`
 severity: low
 reason: Translate `RouteErrorBoundary`'s fallback ("Page Error", "Try Again", "Go Home", "Reload Application", "Error Details") and stop showing/logging raw `error.toString()` in production (use `getSafeErrorContext`). Evidence: pre-existing literals and raw error text in `components/ErrorBoundary/RouteErrorBoundary.tsx`; keys `errors.tryAgain`, `errors.reloadApp`, `notFound.goHome` exist.
-status: open
+status: done 2026-11-24
+resolution: `RouteErrorBoundary`'s fallback is translated and announced (`role="alert"`); raw error text and the stack show in development only, and the log goes through `getSafeErrorContext`. (`spec-dw-221-233-234-236-shell-and-settings-errors.md`)
 triaged: 2026-11-19 still open — RouteErrorBoundary.tsx still hardcodes 'Page Error' (:151), 'Try Again' (:188), 'Go Home' (:195) and shows/logs raw error.toString() (:108,:166); no useTranslation or getSafeErrorContext.
 
 ### DW-235: Build the ESLint plugin block's `no-restricted-imports` patterns from `SRC_RESTRICTED_IMPORT_PATTERNS`; its hand copy lacks the `IEntityRepository` `Entity` ban
@@ -2322,7 +2325,8 @@ location: src/renderer/src/layout/ShellSidePanels.tsx
 source_spec: `_bmad-output/implementation-artifacts/spec-86-3-one-shell-for-classic-pages.md`
 severity: medium
 reason: Store the drawer's entity type with `selectedEntityId` instead of deriving it from the pathname. Evidence: `layout/ShellSidePanels.tsx` (carried from `AppLayout:265-277`): a drawer opened on a contact and kept open on `/companies` passes the contact id as an organization.
-status: open
+status: done 2026-11-24
+resolution: Moot: nothing in production opened the drawer, so it was deleted (`components/Drawer/`, `drawerSlice`, `useAppState`, the `ShellSidePanels` branch) on the user's decision. (`spec-dw-221-233-234-236-shell-and-settings-errors.md`)
 triaged: 2026-11-19 still open — layout/ShellSidePanels.tsx:58-59 still derives entityType from pathname.includes('/contacts'), so a drawer opened on a contact and kept open on /companies passes the contact id as organization.
 
 ### DW-237: When Epic 87's rail adds a Dashboard item, resolve `/` to the `/dashboard` nav route and enforce exactly one current nav item
@@ -2757,7 +2761,8 @@ location: src/renderer/src/components/suggestions/useSuggestionsInbox.ts:154
 source_spec: `spec-dw-202-gmail-scan-consent-cta.md`
 severity: medium
 reason: useSuggestionsInbox.ts useGmailScanTrigger (Refresh button, plus auto-trigger on an empty inbox) polls gmailScanClient.progress() and treats status 'error' as finished. It only refreshes suggestions; a failed gmail:refresh result only does console.warn. A user who withdrew Gmail consent (Story 62.5) presses Refresh and sees nothing. This predates DW-202: the inbox never showed any scan error, and it reads no transform DW-202 changed. A fix needs an error state in the inbox and the consent copy plus GmailScanConsentCta there.
-status: open
+status: done 2026-11-23
+resolution: The Suggestions inbox scan trigger keeps a consent refusal code, taken from the progress `error_code`. The new `ScanConsentBanner` (a `role=alert`) shows the translated copy plus Manage consent. Other scan failures stay silent, and the banner clears only when a refresh is accepted. Branch `fix/dw-gmail-consent-messages`.
 triaged: 2026-11-19 still open — useSuggestionsInbox.ts:139-175 useGmailScanTrigger still only console.warns a failed gmail:refresh (:161) and treats 'error' as done; no error state or GmailScanConsentCta in the inbox.
 
 ### DW-280: The Activity Center shows raw backend English ("Consent for Gmail is missing or has been withdrawn") for a consent-stopped Gmail scan.
@@ -2777,7 +2782,8 @@ location: src/renderer/src/pages/onboarding/GmailOnboardingPanels.tsx:41
 source_spec: `spec-dw-202-gmail-scan-consent-cta.md`
 severity: medium
 reason: GmailOnboardingErrorPanel (used for every onboarding error) renders the message in a plain <p>, with no role="alert" or aria-live. GmailScanSummary's error box is the same. The new Manage consent disclosure follows the WAI-ARIA disclosure pattern, but the error text that introduces it is never announced. This predates DW-202.
-status: open
+status: done 2026-11-23
+resolution: `role=alert` added on the GmailScanSummary error box and on the onboarding error panel's title and message. Branch `fix/dw-gmail-consent-messages`.
 triaged: 2026-11-19 still open — GmailOnboardingPanels.tsx:44 renders the error in a plain <p> with no role=alert/aria-live; GmailScanSummary.tsx:38-40 error box likewise has no live region.
 
 ### DW-282: Editing a contact never refreshes its dedup blocking keys, so a contact whose email or phone changes keeps its old `email_norm`/`phone_e164` keys.
@@ -2844,7 +2850,8 @@ location: src/renderer/src/components/settings/panels/MCPSettingsSection.parts.t
 source_spec: `spec-69-9-manage-ai-agent-access-from-one-settings-panel.md`
 severity: low
 reason: No default response filter exists: `find-contacts` returns `emails` for every contact (`baseContact` in `src/mcp/utils.ts`) and `get-contact` returns phone numbers and notes. Story 69.9 therefore ships truthful copy (the consent dialog lists what assistants receive today; the demystifier sample equals real `mapEntityToContact` output). When Story 72.4's per-host redaction lands, restore a never-receives list in the consent dialog (en/fr), rebuild `agentAccessDemystifierFixture.ts` from the filtered output, and update the drift test in `tests/unit/renderer/components/settings/panels/MCPSettingsSection.test.tsx`.
-status: open
+status: closed
+resolved: 2026-11-23, Story 72.4 (spec-72-4-choose-what-agents-never-see.md): the consent dialog lists what assistants never receive by default (en/fr), `agentAccessDemystifierFixture.ts` equals `applyResponseFilter` output under the default grant, and the drift test runs the real filter.
 triaged: 2026-11-19 still open — No MCP response filter yet: src/mcp/utils.ts:57-66 baseContact still returns emails; 72-4 is backlog, so never-receives copy stays withheld. (owner: 72-4-choose-what-agents-never-see)
 
 ### DW-289: Add a server-side task tool (e.g. `prepare-meeting` evidence bundle) only if an Epic 81 golden prompt shows a skill over primitive tools falls short
@@ -3146,6 +3153,7 @@ status: open
   status: open
   severity: low
   triaged: 2026-11-19 still open — src/main/index.ts:410-418 starts the ledger. Only unit tests cover the agentLedger modules; no e2e/smoke test asserts start-after-ready or the before-quit discard/stop.
+  updated: 2026-11-23 (Story 70.5, D5) — re-pointed to a Playwright launch smoke test. `tests/integration/mcp/proxyLedger.e2e.integration.test.ts` now covers everything below the `src/main/index.ts` call sites (built proxy bundle → real ledger server → dispatcher → seeded DB); only the call sites themselves (start after services ready, `discardAgentLedgerFilesSync` + `stopAgentLedger` in `before-quit`, and the D2 disabled marker they drive) remain, and they need the app launched for real.
 
 - source_spec: `_bmad-output/implementation-artifacts/spec-70-1-personalflow-listens-for-agents-on-a-private-local-connection.md`
   summary: The tmpdir fallback directory name (`pf-ledger-<sha256(userData)[:16]>`) is predictable, so another local user on a shared `/tmp` can pre-create it and keep agent access off.
@@ -3184,16 +3192,18 @@ status: open
 - source_spec: `_bmad-output/implementation-artifacts/spec-70-2-agent-commands-run-on-the-app-s-own-services.md`
   summary: Benchmark agent reads end to end through the stdio proxy (10k contacts, read ≤ 2 s, proxy overhead) once the proxy exists; Story 70.5 owns it.
   evidence: Epic 70 Story 70.2 AC asks for the benchmark "through the proxy", but the proxy is Story 70.5. Olivier (2026-11-17, Q4) chose to measure 70.2 over the ledger socket in a nightly macOS job and move the proxy number to 70.5.
-  status: open
+  status: done
   severity: low
   triaged: 2026-11-19 still open — owned by 70-5 (backlog); 70.2 benchmark runs over the ledger socket
+  resolution: 2026-11-23 Story 70.5 — `tests/performance/agentDispatch.perf.test.ts` (`PF_AGENT_DISPATCH_PERF`, nightly) builds the proxy bundle, spawns it under an MCP client and asserts a `find-contacts` read on the 10k-contact base in ≤ 2 s. The harness was also brought up to date with the 71.3 / 72.4 / 72.5 dispatcher (host grant gate, response filter, read scope), which had left every case failing.
 
 - source_spec: `_bmad-output/implementation-artifacts/spec-70-2-agent-commands-run-on-the-app-s-own-services.md`
   summary: Serve `start-personalflow` on the proxy side (Story 70.5); the ledger catalog cannot list it.
   evidence: The 70.2 AC says `tools/list` returns "the read tools plus `start-personalflow`", but no catalog entry exists (`grep -rn start-personalflow src tests` is empty) and architecture.md AD-21 makes it a proxy-side launcher that runs only while the app is down.
-  status: open
+  status: done
   severity: medium
   triaged: 2026-11-19 still open — no start-personalflow in src/tests; owned by 70-5 (backlog)
+  resolution: 2026-11-23 Story 70.5 — `src/mcp/proxy/startPersonalflow.ts`, listed by the proxy's `tools/list` after the snapshot. It reports "already running" when a ledger answers; otherwise it spawns `process.execPath` detached with `ELECTRON_RUN_AS_NODE` stripped (plain Node: `NOT_AVAILABLE_TO_HOSTS`). It launches the app with its window (D3); the tray / hidden start is DW-315.
 
 - source_spec: `_bmad-output/implementation-artifacts/spec-70-2-agent-commands-run-on-the-app-s-own-services.md`
   summary: Add the suggestion workflow, `ContactSuggestionPipeline` (no longer constructed inside `propose-contact`) and the suggestion blocklist to `AgentSurfaceServices` with Story 77.6, which serves the proposal tools.
@@ -3238,6 +3248,7 @@ status: open
   status: open
   severity: medium
   triaged: 2026-11-19 still open — src/main/index.ts:420 installAgentDispatcher() still untested; cover in 70-5 e2e
+  updated: 2026-11-23 (Story 70.5, D5) — re-pointed to a Playwright launch smoke test. The 70.5 e2e (`tests/integration/mcp/proxyLedger.e2e.integration.test.ts`) still builds the dispatcher by hand over `headlessInit` services: it proves the proxy → ledger → dispatcher path, not the `installAgentDispatcher()` call site or `buildAgentSurfaceServices` on a real `ElectronServices` tree, which need the app launched.
 
 - source_spec: `_bmad-output/implementation-artifacts/spec-70-2-agent-commands-run-on-the-app-s-own-services.md`
   summary: `CrmSummaryRepository` excludes soft-deleted contacts (`deleted_at IS NULL`) only from the orphan count; the missing-info and top-tags counts still include them.
@@ -3361,7 +3372,8 @@ origin: review of branch `fix/dw-consent-ui-states` (spec-dw-225-251-252-258-con
 location: src/renderer/src/utils/consentRefusalMessage.ts:20-21
 severity: medium
 reason: consentRefusalMessage maps every CONSENT_REQUIRED to integrations.consentRequiredMessage ("Access stopped because consent was withdrawn"), used by useAppleSync.errors.ts, useAppleSync.writeBack.ts, GmailScanSummary.tsx, useGmailOAuthCompleted.ts and GmailOnboarding.tsx. DW-258 fixed only the card, which has the consent record; these sites need record context (or the consent snapshot) to pick consentNotGrantedMessage.
-status: open
+status: done 2026-11-23
+resolution: `consentRefusalMessage` maps CONSENT_REQUIRED to the neutral `settings.integrations.consentInactiveMessage` ("not active"), which is true whether consent was withdrawn or never given. The Settings card keeps its record-aware copy. Branch `fix/dw-gmail-consent-messages`.
 
 ### DW-309: Unverified — a Gmail Connect in the second after a served callback may replace an attempt whose token exchange is still running
 
@@ -3377,7 +3389,8 @@ origin: review of branch `fix/dw-gmail-oauth-lifecycle` (spec-dw-277-278-gmail-o
 location: src/plugins/gmail/services/oauth/gmailOAuthGrantSafety.ts (replaceLiveAttempt)
 severity: low
 reason: replaceLiveAttempt drops the old attempt silently, so the renderer pending-consent marker and any waiter keyed on that oauth_state never resolve. Predates DW-278. Emit gmail:oauth:failed (a replaced code) for the dropped state, or clear the marker when a newer attempt starts.
-status: open
+status: done 2026-11-23
+resolution: `replaceLiveAttempt` returns the dropped state. `GmailOAuthEvents.emitReplaced` emits gmail:oauth:failed with GMAIL_OAUTH_REPLACED. The renderer only discards the pending-consent marker: no toast, and nothing published, so the newer attempt's loading state is untouched. This is reachable only when the old loopback server is already gone, since a pending attempt makes a new Connect fail with LOOPBACK_BUSY. Branch `fix/dw-gmail-consent-messages`.
 
 ### DW-311: The Gmail onboarding wizard shows the generic error for a timed-out sign-in
 
@@ -3385,6 +3398,15 @@ origin: review of branch `fix/dw-gmail-oauth-lifecycle` (spec-dw-277-278-gmail-o
 location: src/renderer/src/pages/onboarding/GmailOnboarding.tsx:103-116
 severity: low
 reason: Failures map through consentRefusalMessage ?? onboarding.gmail.error.message, so GMAIL_OAUTH_TIMEOUT_CODE shows the generic copy while the toast shows companies.gmailSignInTimedOut. Map the timeout code there too.
+status: done 2026-11-23
+resolution: GmailOnboarding maps GMAIL_OAUTH_TIMEOUT_CODE to `companies.gmailSignInTimedOut`. Branch `fix/dw-gmail-consent-messages`.
+
+### DW-312: The Suggestions inbox consent banner stays after consent is granted through its own Manage consent row
+
+origin: review of branch `fix/dw-gmail-consent-messages` (spec-dw-279-281-308-310-311-gmail-consent-failure-messages.md), 2026-11-23
+location: src/renderer/src/components/suggestions/ScanConsentBanner.tsx, src/renderer/src/components/integrations/GmailScan/GmailScanConsentCta.tsx
+severity: low
+reason: `scanConsentCode` clears only when a later refresh is accepted, so after granting consent in the banner's disclosure the banner still says access is stopped until the user presses Refresh. GmailScanSummary's error box behaves the same. The fix needs a consent-granted callback through GmailScanConsentCta (clear the code or rescan).
 status: open
 
 ### DW-307: `update-contact` and `add-note` accept any visible entity id, not only a Contact
@@ -3403,4 +3425,49 @@ location: src/types/kg/agentReadScope.ts (`agentScopedEntitySql`, `agentScopedRe
 source_spec: `_bmad-output/implementation-artifacts/spec-72-5-sensitive-and-system-entities-are-invisible-to-agents.md`
 severity: medium (unverified)
 reason: Every scoped relation row runs about six correlated subqueries (both endpoints, each with the Sensitive and attachment `NOT EXISTS`), the scoped CRM-summary and gap-rollup reads apply them across whole tables, and once any Company is Sensitive every agent call scans every current contact's `company` / `company_name` and folds it in JS. Nothing measured it; the repository already records a 740 ms regression in this rollup at 10k contacts. Settle with the Story 70.2 ledger benchmark (10k contacts, read ≤ 2 s) run with a Sensitive contact, a Sensitive Company and the scope on, plus `EXPLAIN QUERY PLAN` on the scoped relation read; medium if a read tool exceeds the budget.
+status: open
+
+### DW-313: A visible contact whose employer is private can name that company through its email domain
+
+origin: Story 72.4 decision D6 (user decision 2026-11-23, option A), carrying Story 72.5 residual R6
+location: src/mcp/catalog/responseFilter/, src/services/kg/agentSurface/AgentReadService.ts
+source_spec: `_bmad-output/implementation-artifacts/spec-72-4-choose-what-agents-never-see.md`
+severity: low
+reason: Story 72.5 blanks the company of a visible contact whose employer is Sensitive (D2/D7/D8), but its email addresses still carry the company's domain (`alex@acme.example`). Under the default grant `email` is redacted, so nothing crosses; a host whose redaction the user widened to leave `email` out receives the address and its domain. Accepted residual (R1 of 72.4): un-redacting email is the user's explicit choice. Exit, if wanted: a scope rule in `AgentReadService` that drops such a contact's addresses whose domain key equals a hidden Company's key, whatever the grant.
+status: open
+
+### DW-314: Agent tool error texts can carry service error messages, which the response filter never redacts
+
+origin: Story 72.4 review pass 1 (Blind Hunter), 2026-11-23
+location: src/mcp/plugins/*/tools/ (e.g. `errorResponse(`Error: ${error.message}`)` in get-contact, record-interaction, remove-relation, crm-summary; `Error proposing contact: ${result.error}` in propose-contact)
+source_spec: `_bmad-output/implementation-artifacts/spec-72-4-choose-what-agents-never-see.md`
+severity: medium
+reason: Story 72.4's filter (approved spec) never redacts `isError` results; it only adds the marker. Several handlers interpolate a service error message into the text, and a validation or SQL error can quote an input or stored value (an address, a phone number). Pre-existing (not caused by 72.4). Fix: make every tool error a fixed text (the ledger already maps throws to `HANDLER_FAILED_MESSAGE`), with the cause logged by error name only, and add an architecture test that no handler interpolates `error.message` / `result.error` into a result.
+status: open
+
+### DW-315: `start-personalflow` launches the app with its window; the tray and a hidden start belong to Story 70.6
+
+origin: Story 70.5 decision D3 (user decision 2026-11-23, option A)
+location: src/mcp/proxy/startPersonalflow.ts, src/main/index.ts
+source_spec: `_bmad-output/implementation-artifacts/spec-70-5-claude-desktop-cursor-and-other-mcp-agents-use-the-running-app-too.md`
+severity: low
+reason: Epic 70 wants `start-personalflow` to launch the app "to the tray". 70.5 launches it normally (window shown), because the tray does not exist until Story 70.6. When 70.6 lands the tray, give the app a hidden-start launch argument (window not shown, tray only) and have `startPersonalflow` pass it; keep `ELECTRON_RUN_AS_NODE` stripped and the single-instance handover. The epic AC carries the same pointer ("amended by user decision 2026-11-23").
+status: open
+
+### DW-316: On Windows the AI Agent Access panel shows proxy snippets that cannot connect yet
+
+origin: Story 70.5 review pass 1 (Edge Case Hunter, Blind Hunter), 2026-11-23
+location: src/electron/mcp/mcpLaunchConfig.ts (`buildClaudeCodeSnippet`, `shellQuote`), src/renderer/src/components/settings/panels/MCPSettingsSection.parts.tsx
+source_spec: `_bmad-output/implementation-artifacts/spec-70-5-claude-desktop-cursor-and-other-mcp-agents-use-the-running-app-too.md`
+severity: low
+reason: The ledger never listens on Windows (70.1 Windows half, deferred), so the proxy always answers `LEDGER_NOT_RUNNING` there (70.5 D6). The panel still renders the three snippets, and the Claude Code command uses POSIX single-quote escaping that cmd.exe / PowerShell do not understand for paths with spaces. Fix together with the Windows half: platform-specific quoting (or a "not yet available on Windows" note) and a test per platform.
+status: open
+
+### DW-317: Linux AppImage: the snippet command and `start-personalflow` use the transient `process.execPath`
+
+origin: Story 70.5 review pass 1 (Blind Hunter), 2026-11-23
+location: src/electron/mcp/mcpLaunchConfig.ts (`resolveMcpLaunchConfig` command), src/mcp/proxy/startPersonalflow.ts
+source_spec: `_bmad-output/implementation-artifacts/spec-70-5-claude-desktop-cursor-and-other-mcp-agents-use-the-running-app-too.md`
+severity: medium (unverified)
+reason: Pre-existing since #737: the packaged command is `process.execPath`. In an AppImage that is the `/tmp/.mount_*` path, which disappears when the app exits, so a copied config (and `start-personalflow`, whose only use is launching the app while it is down) would point at a missing binary. Unverified: settle it by packaging an AppImage and checking `process.execPath` vs `process.env.APPIMAGE`; if confirmed, prefer `APPIMAGE` when set.
 status: open

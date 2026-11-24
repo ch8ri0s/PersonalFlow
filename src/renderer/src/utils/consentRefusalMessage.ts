@@ -7,18 +7,28 @@
  * (`mac_contacts`). Surfaces show the Settings consent copy instead, keyed on
  * the refusal `code`. Anything that is not a consent refusal maps to `null`
  * so the caller keeps its own message.
+ *
+ * DW-308 — these surfaces do not read the consent record, so a
+ * `CONSENT_REQUIRED` refusal may mean withdrawn OR never given. The copy is
+ * the neutral "not active" message, true for both. The Settings Integrations
+ * card keeps its record-aware withdrawn / never-given copy (DW-258).
  */
 import {
   CONSENT_REQUIRED_CODE,
   CONSENT_UNAVAILABLE_CODE,
 } from '../../../services/kg/privacy/consentInterlock';
 
+/** True for a main-process consent refusal code (`CONSENT_REQUIRED` / `CONSENT_UNAVAILABLE`). */
+export function isConsentRefusalCode(code: unknown): code is string {
+  return code === CONSENT_REQUIRED_CODE || code === CONSENT_UNAVAILABLE_CODE;
+}
+
 export function consentRefusalMessage(
   code: string | undefined,
   t: (key: string) => string
 ): string | null {
   if (code === CONSENT_REQUIRED_CODE) {
-    return t('settings.integrations.consentRequiredMessage');
+    return t('settings.integrations.consentInactiveMessage');
   }
   if (code === CONSENT_UNAVAILABLE_CODE) {
     return t('settings.integrations.consentUnavailableMessage');

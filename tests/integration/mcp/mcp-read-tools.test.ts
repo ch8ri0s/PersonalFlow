@@ -119,7 +119,8 @@ async function seed(dbPath: string): Promise<Seeded> {
   await link(grace, alan, 'knows');
   await link(ada, company, 'works_at');
 
-  await seedLegacyGrant(shared);
+  // Story 72.4: these tests pin each tool's full payload (nothing redacted).
+  await seedLegacyGrant(shared, { redacted_fields: [] });
   await registry.shutdown();
   return { ada, adaDuplicate, grace, alan, company };
 }

@@ -49,6 +49,8 @@ function mapRelation(
     direction: is_outgoing ? 'outgoing' : 'incoming',
     contact: {
       id: other_id,
+      // Story 72.4: lets the envelope declare the ref's type.
+      type: other_entity?.type ?? null,
       first_name: props.first_name || '',
       last_name: props.last_name || '',
       name: other_entity?.name || props.name || null,

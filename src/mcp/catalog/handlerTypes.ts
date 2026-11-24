@@ -31,6 +31,11 @@ export type AgentHandlerServices = AgentSurfaceServices &
 export interface AgentToolResult {
   content: { type: 'text'; text: string }[];
   isError?: boolean;
+  /**
+   * MCP result metadata. Story 72.4: every result leaving the agent surface
+   * carries `{ via: "PersonalFLOW" }` here (`responseFilter/envelope.ts`).
+   */
+  _meta?: Record<string, unknown>;
 }
 
 /**

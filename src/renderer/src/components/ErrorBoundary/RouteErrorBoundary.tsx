@@ -13,6 +13,11 @@
  * `location.key`), so navigating away — or re-clicking the current page —
  * renders the page again.
  *
+ * The fallback is translated (DW-234): the title, message and buttons come
+ * from the catalog, the raw error text and component stack show in
+ * development only, and `componentDidCatch` logs through the safe-context
+ * helper. `routeName` names the route in the log line only.
+ *
  * @example
  * <RouteErrorBoundary>
  *   <ContactsPage />
@@ -21,9 +26,10 @@
 
 import React, { Component, ErrorInfo, ReactNode, useCallback } from 'react';
 import { useLocation } from 'react-router-dom';
-import { useTranslation } from 'react-i18next';
 import { logger } from '../../utils/logger';
 import { useUIStore } from '../../stores/uiStore';
+import { useTranslation } from '../../hooks/app/useTranslation';
+import { getSafeErrorContext } from '../../../../utils/security';
 import { Home, RefreshCw, AlertTriangle } from 'lucide-react';
 
 const HOME_PATH = '/';
@@ -59,9 +65,109 @@ interface RouteErrorBoundaryInnerProps extends RouteErrorBoundaryProps {
   resetKey: string;
   /** Classic mode on `/`, through `navigateClassic`. */
   navigateHome: () => void;
-  /** Translator from the wrapper: a class component cannot call the hook. */
-  t: (key: string, options?: Record<string, unknown>) => string;
 }
+
+interface RouteErrorFallbackProps {
+  fill: keyof typeof FILL_CLASS;
+  error: Error | null;
+  errorInfo: ErrorInfo | null;
+  onRetry: () => void;
+  onGoHome: () => void;
+}
+
+/**
+ * The translated fallback (DW-234). The raw error text and the component
+ * stack show in development only; production shows the copy alone.
+ */
+const RouteErrorFallback: React.FC<RouteErrorFallbackProps> = ({
+  fill,
+  error,
+  errorInfo,
+  onRetry,
+  onGoHome,
+}) => {
+  const { t } = useTranslation();
+  const isDevelopment = process.env.NODE_ENV === 'development';
+
+  return (
+    <div
+      className={`flex items-center justify-center ${FILL_CLASS[fill]} p-6`}
+      data-testid="route-error-fallback"
+    >
+      <div className="max-w-lg w-full">
+        <div role="alert" className="text-center mb-8">
+          <div className="inline-flex items-center justify-center w-16 h-16 rounded-full bg-destructive/10 mb-4">
+            <AlertTriangle
+              className="w-8 h-8 text-destructive"
+              aria-hidden="true"
+            />
+          </div>
+          <h1 className="text-2xl font-bold text-foreground mb-2">
+            {t('errors.pageError')}
+          </h1>
+          <p className="text-muted-foreground">{t('errors.pageNotFound')}</p>
+        </div>
+
+        {isDevelopment && error && (
+          <div
+            className="mb-6 p-4 bg-destructive/5 rounded-lg border border-destructive/20"
+            data-testid="route-error-details"
+          >
+            <h3 className="text-sm font-semibold text-destructive mb-2">
+              {t('errors.fullErrorDetails')}
+            </h3>
+            <p className="text-sm font-mono text-destructive/80 break-all">
+              {error.toString()}
+            </p>
+          </div>
+        )}
+
+        {isDevelopment && errorInfo && (
+          <details
+            className="mb-6 p-4 bg-muted rounded-lg"
+            data-testid="route-error-stack"
+          >
+            <summary className="text-sm font-medium cursor-pointer hover:text-foreground">
+              {t('errors.componentStack')}
+            </summary>
+            <pre className="mt-3 text-xs overflow-auto max-h-60 whitespace-pre-wrap break-all">
+              {errorInfo.componentStack}
+            </pre>
+          </details>
+        )}
+
+        <div className="flex flex-col sm:flex-row gap-3">
+          <button
+            type="button"
+            onClick={onRetry}
+            className="flex-1 inline-flex items-center justify-center gap-2 px-4 py-3 bg-primary text-primary-foreground rounded-lg hover:bg-primary/90 transition-colors font-medium"
+          >
+            <RefreshCw className="w-4 h-4" aria-hidden="true" />
+            {t('errors.tryAgain')}
+          </button>
+          <button
+            type="button"
+            onClick={onGoHome}
+            className="flex-1 inline-flex items-center justify-center gap-2 px-4 py-3 bg-secondary text-secondary-foreground rounded-lg hover:bg-secondary/80 transition-colors font-medium"
+          >
+            <Home className="w-4 h-4" aria-hidden="true" />
+            {t('notFound.goHome')}
+          </button>
+        </div>
+
+        <div className="mt-6 text-center">
+          <button
+            type="button"
+            onClick={() => window.location.reload()}
+            className="text-sm text-muted-foreground hover:text-foreground underline"
+          >
+            {t('errors.reloadApp')}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+};
 
 class RouteErrorBoundaryInner extends Component<
   RouteErrorBoundaryInnerProps,
@@ -107,9 +213,12 @@ class RouteErrorBoundaryInner extends Component<
   componentDidCatch(error: Error, errorInfo: ErrorInfo): void {
     const { routeName } = this.props;
 
+    // The English route name stays in the log line, out of the copy; the
+    // error goes through the safe-context helper, never as raw text.
     logger.error(`Route error in ${routeName || 'unknown route'}`, {
-      error: error.toString(),
-      componentStack: errorInfo.componentStack,
+      ...getSafeErrorContext(error, {
+        componentStack: errorInfo.componentStack ?? undefined,
+      }),
       routeName,
     });
 
@@ -137,80 +246,17 @@ class RouteErrorBoundaryInner extends Component<
 
   render(): ReactNode {
     const { hasError, error, errorInfo } = this.state;
-    const { children, routeName, fill = 'slot', t } = this.props;
+    const { children, fill = 'slot' } = this.props;
 
     if (hasError) {
       return (
-        <div
-          className={`flex items-center justify-center ${FILL_CLASS[fill]} p-6`}
-          data-testid="route-error-fallback"
-        >
-          <div className="max-w-lg w-full">
-            <div className="text-center mb-8">
-              <div className="inline-flex items-center justify-center w-16 h-16 rounded-full bg-destructive/10 mb-4">
-                <AlertTriangle className="w-8 h-8 text-destructive" />
-              </div>
-              <h1 className="text-2xl font-bold text-foreground mb-2">
-                {t('errors.pageErrorTitle')}
-              </h1>
-              <p className="text-muted-foreground">
-                {routeName
-                  ? t('errors.pageLoadProblemNamed', { page: routeName })
-                  : t('errors.pageLoadProblem')}
-              </p>
-            </div>
-
-            {/* The raw error is for developers; production users get the
-                message above and the details go to the log. */}
-            {process.env.NODE_ENV === 'development' && error && (
-              <div className="mb-6 p-4 bg-destructive/5 rounded-lg border border-destructive/20">
-                <h3 className="text-sm font-semibold text-destructive mb-2">
-                  {t('errors.errorDetails')}
-                </h3>
-                <p className="text-sm font-mono text-destructive/80 break-all">
-                  {error.toString()}
-                </p>
-              </div>
-            )}
-
-            {process.env.NODE_ENV === 'development' && errorInfo && (
-              <details className="mb-6 p-4 bg-muted rounded-lg">
-                <summary className="text-sm font-medium cursor-pointer hover:text-foreground">
-                  {t('errors.componentStackTrace')}
-                </summary>
-                <pre className="mt-3 text-xs overflow-auto max-h-60 whitespace-pre-wrap break-all">
-                  {errorInfo.componentStack}
-                </pre>
-              </details>
-            )}
-
-            <div className="flex flex-col sm:flex-row gap-3">
-              <button
-                onClick={this.handleRetry}
-                className="flex-1 inline-flex items-center justify-center gap-2 px-4 py-3 bg-primary text-primary-foreground rounded-lg hover:bg-primary/90 transition-colors font-medium"
-              >
-                <RefreshCw className="w-4 h-4" />
-                {t('errors.tryAgain')}
-              </button>
-              <button
-                onClick={this.handleGoHome}
-                className="flex-1 inline-flex items-center justify-center gap-2 px-4 py-3 bg-secondary text-secondary-foreground rounded-lg hover:bg-secondary/80 transition-colors font-medium"
-              >
-                <Home className="w-4 h-4" />
-                {t('errors.goHome')}
-              </button>
-            </div>
-
-            <div className="mt-6 text-center">
-              <button
-                onClick={() => window.location.reload()}
-                className="text-sm text-muted-foreground hover:text-foreground underline"
-              >
-                {t('errors.reloadApplication')}
-              </button>
-            </div>
-          </div>
-        </div>
+        <RouteErrorFallback
+          fill={fill}
+          error={error}
+          errorInfo={errorInfo}
+          onRetry={this.handleRetry}
+          onGoHome={this.handleGoHome}
+        />
       );
     }
 
@@ -222,7 +268,6 @@ export const RouteErrorBoundary: React.FC<RouteErrorBoundaryProps> = (
   props
 ) => {
   const { key } = useLocation();
-  const { t } = useTranslation();
   const navigateClassic = useUIStore((state) => state.navigateClassic);
   const navigateHome = useCallback(
     () => navigateClassic(HOME_PATH),
@@ -234,7 +279,6 @@ export const RouteErrorBoundary: React.FC<RouteErrorBoundaryProps> = (
       {...props}
       resetKey={key}
       navigateHome={navigateHome}
-      t={t}
     />
   );
 };

@@ -31,7 +31,6 @@ vi.mock('../../../../src/renderer/src/hooks/app/useSettings', () => ({
     settings: {},
     isLoading: false,
     isSaving: false,
-    saveMessage: null,
     updateSetting: vi.fn(),
     updateSettings: vi.fn(),
     showMessage: vi.fn(),

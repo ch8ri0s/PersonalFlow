@@ -25,6 +25,7 @@ import {
 } from '../shared/agentSurface/agentSurfaceTypes';
 import type { AgentToolClassName } from '../shared/agentSurface/agentHostGrant';
 import { typedErrorResponse } from './utils';
+import { withAgentMarker } from './catalog/responseFilter/envelope';
 
 /** Setting key for the master MCP switch (Settings → AI Agent Access). */
 export const MCP_ENABLED_SETTING_KEY = 'mcp_enabled';
@@ -65,7 +66,25 @@ export interface GatedTool {
  */
 export interface ToolGate {
   check(tool: GatedTool): Promise<AgentErrorResult | null>;
+  /**
+   * Story 72.4: the same verdict, plus the redaction columns of the grant
+   * the check read, so the response filter applies that very grant. A gate
+   * without it makes the catalog wrapper apply the strictest settings.
+   */
+  admit?(tool: GatedTool): Promise<GateAdmission>;
 }
+
+/** The redaction columns of the grant a gate admitted a call with. */
+export interface AdmittedGrant {
+  host_id: string;
+  redacted_fields: unknown;
+  summaries_only: unknown;
+}
+
+/** A gate's verdict with the grant it read (Story 72.4). */
+export type GateAdmission =
+  | { refusal: AgentErrorResult; grant: null }
+  | { refusal: null; grant: AdmittedGrant | null };
 
 /**
  * AD-2: a write while this process does not hold the writer lock is refused
@@ -149,7 +168,8 @@ export function installMcpEnabledGate(
   ) => {
     const gatedHandler = async (...handlerArgs: any[]) => {
       const disabled = await checkMcpEnabled(settingsService);
-      if (disabled) return disabled;
+      // Story 72.4: a refusal carries the "via PersonalFLOW" marker too.
+      if (disabled) return withAgentMarker(disabled);
       return handler(...handlerArgs);
     };
     return originalRegisterTool(name, config as any, gatedHandler as any);

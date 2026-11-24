@@ -523,7 +523,7 @@ The following requirement sets came from supplemental epic files. Their full tex
 ### Observation-Sourced Architecture (CRDT-Lite)
 
 - [Epic 39: Visible Provenance on Merged Contacts](./epic-39-visible-provenance.md) — _draft_
-- [Epic 40: Universal Audit Log for Contact Changes](./epic-40-universal-audit-log.md) — _in progress_ (40.1, 40.2 done)
+- [Epic 40: Universal Audit Log for Contact Changes](./epic-40-universal-audit-log.md) — **done** (40.1–40.4, closed 2026-11-23)
 - [Epic 41: Field-Strategy Registry Refactor](./epic-41-field-strategy-registry.md) — **superseded** (2026-07-06: absorbed into Epic 52.5 per-field survivorship; 41.4 manual-resolve carries into 52.6)
 - [Epic 42: Offline Rebuild & Forensics Tool](./epic-42-offline-rebuild-forensics.md) — _draft_
 - [Epic 43: Replay-Based Merge Undo](./epic-43-replay-based-merge-undo.md) — **deferred** (trigger: Epic 40 in production ≥4 weeks AND no NFR violations observed)
@@ -579,7 +579,7 @@ The following requirement sets came from supplemental epic files. Their full tex
   - [Epic 77: Agents Propose, I Decide](./epic-77-agents-propose-i-decide.md) — _draft_ (7 stories; one applier per kind with `before_json`, provenance, batch, writes as proposals, `propose-merge`)
   - [Epic 78: Agents Log What Happened](./epic-78-agents-log-what-happened.md) — _draft_ (3 stories; interactions as observation + signal row, frequency, Agent Sensor)
   - [Epic 79: Let a Trusted Agent Write Directly, and Take It Back](./epic-79-trusted-agent-direct-writes.md) — _draft_ (2 stories; auto-approval + session undo, then Direct per tool)
-  - [Epic 80: Every Change Shows Up Live](./epic-80-every-change-shows-up-live.md) — _in progress_ (4 stories, 80.1 done; `GraphChangePort`, AD-28)
+  - [Epic 80: Every Change Shows Up Live](./epic-80-every-change-shows-up-live.md) — **done** (4 stories, closed 2026-11-23; `GraphChangePort`, AD-28)
   - [Epic 81: Skill Pack v1 with an Eval Harness](./epic-81-skill-pack-eval-harness.md) — _draft_ (4 stories; Cut 2)
   - [Epic 82: Connect Your Assistant — Onboarding and Host Matrix](./epic-82-connect-your-assistant-onboarding.md) — _draft_ (4 stories; Cut 2; **run `bmad-ux` before dev**)
   - [Epic 83: Review Console Triage for an Agent-Fed Inbox](./epic-83-review-console-triage.md) — _draft_ (2 stories; Cut 2; **run `bmad-ux` before dev**)

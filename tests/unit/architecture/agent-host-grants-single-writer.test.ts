@@ -178,14 +178,16 @@ describe(
           exclude: (file) => file.startsWith('src/renderer/'),
         })
       ).toEqual([
-        'src/electron/main/agentDispatcher/hostGrantGate.ts',
+        // Story 72.4: the ledger gate's snapshot store, shared with the
+        // response filter (it only reads).
+        'src/electron/main/agentDispatcher/hostGrantSnapshots.ts',
         'src/services/kg/privacy/AgentHostGrantService.ts',
       ]);
       expect(callersOf('getAgentHostGrantRepository')).toEqual([
         // composition root: builds the one service
         'src/core/composition/adapters/ElectronAdapter.ts',
         // headless reader for its gate
-        'src/mcp/server.ts',
+        'src/mcp/headlessServer.ts',
       ]);
     });
 

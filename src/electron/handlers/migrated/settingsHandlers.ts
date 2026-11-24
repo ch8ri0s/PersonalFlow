@@ -6,8 +6,10 @@
 import { shell, dialog } from 'electron';
 import * as fs from 'node:fs';
 import {
+  buildClaudeCodeSnippet,
+  buildCodexSnippet,
   buildMcpClientConfigJson,
-  resolveMcpLaunchConfig,
+  resolveMcpServerPath,
 } from '../../mcp/mcpLaunchConfig';
 import { IPCHandlerFactory } from '../ipcHandlerFactory';
 import type { SettingsHandlerServices } from './settings-services.types';
@@ -470,12 +472,13 @@ export function registerSettingsHandlers(
     handler: async (_params, _event, _context, kgSettingsService) => {
       // Path, command and env all come from one resolver so the settings UI
       // cannot drift from reality again (#737).
-      const { serverPath } = resolveMcpLaunchConfig(paths.dbPath);
-      return await kgSettingsService.getDatabaseInfo(
-        paths.dbPath,
-        serverPath,
-        buildMcpClientConfigJson(paths.dbPath)
-      );
+      // Story 70.5: the snippets launch the proxy, so none carries the db.
+      return await kgSettingsService.getDatabaseInfo(paths.dbPath, {
+        server_path: resolveMcpServerPath(),
+        config_json: buildMcpClientConfigJson(),
+        claude_code_snippet: buildClaudeCodeSnippet(),
+        codex_snippet: buildCodexSnippet(),
+      });
     },
   });
 

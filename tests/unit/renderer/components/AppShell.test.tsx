@@ -11,6 +11,9 @@
  * `helpers/shellStubs` (they count their mounts); the real zustand uiStore,
  * the real `SlotBoundary` and the real `RouteErrorBoundary` are exercised.
  *
+ * Each other chrome region — the top bar, the side panels, the overlays —
+ * sits in its own boundary (DW-233): a crash in one leaves the rest usable.
+ *
  * Also keeps the double-submit regression pin (deferred-work 2026-08-09,
  * E-double-create) that lived in `AppLayout.test.tsx`: the global
  * contact-create callback is a pure post-create notification.
@@ -19,6 +22,7 @@ import {
   shellMounts,
   resetShellMounts,
   shellFormCreate,
+  shellRegionFailure,
   kgCreateCalls,
 } from './helpers/shellStubs';
 import React, { lazy, useState } from 'react';
@@ -63,6 +67,7 @@ import { useClassicRouterRegistration } from '../../../../src/renderer/src/layou
 import { RouteErrorBoundary } from '../../../../src/renderer/src/components/ErrorBoundary/RouteErrorBoundary';
 import { useUIStore } from '../../../../src/renderer/src/stores/uiStore';
 import { dataService } from '../../../../src/renderer/src/services/UnifiedDataService';
+import { logger } from '../../../../src/renderer/src/utils/logger';
 import type { ThemeMode } from '../../../../src/renderer/src/hooks/app/useTheme';
 
 // ── Test pages ──────────────────────────────────────────────────────────────
@@ -202,8 +207,6 @@ describe('AppShell — one shell for Classic pages', () => {
       viewMode: 'classic',
       sidebarMode: 'pinned',
       aiAssistantOpen: false,
-      drawerOpen: false,
-      selectedEntityId: null,
       commandPaletteOpen: false,
       showGlobalAddModal: false,
       showGlobalAddCompanyModal: false,
@@ -402,7 +405,7 @@ describe('AppShell — one shell for Classic pages', () => {
 
   describe('navigation keeps the chrome mounted', () => {
     it('mounts the top bar, rail, palette, panels and overlays once across /contacts → /companies → /contacts/:id', async () => {
-      useUIStore.setState({ aiAssistantOpen: true, drawerOpen: true });
+      useUIStore.setState({ aiAssistantOpen: true });
       renderShell('/contacts');
       await waitForOverlays();
       await screen.findByTestId('contacts-page');
@@ -421,7 +424,6 @@ describe('AppShell — one shell for Classic pages', () => {
         'sidebar',
         'commandPalette',
         'aiChat',
-        'drawer',
         'feedbackWidget',
         'updateNotification',
         'contactModal',
@@ -431,18 +433,14 @@ describe('AppShell — one shell for Classic pages', () => {
       }
     });
 
-    it('feeds the AI panel and the drawer the page context of the current route', async () => {
-      useUIStore.setState({ aiAssistantOpen: true, drawerOpen: true });
+    it('feeds the AI panel the page context of the current route', async () => {
+      useUIStore.setState({ aiAssistantOpen: true });
       renderShell('/contacts');
-      await screen.findByTestId('mock-drawer');
+      await screen.findByTestId('mock-ai-chat');
 
       expect(screen.getByTestId('mock-ai-chat')).toHaveAttribute(
         'data-current-page',
         'dashboard'
-      );
-      expect(screen.getByTestId('mock-drawer')).toHaveAttribute(
-        'data-entity-type',
-        'contact'
       );
 
       fireEvent.click(screen.getByTestId('to-contact-1'));
@@ -463,10 +461,6 @@ describe('AppShell — one shell for Classic pages', () => {
       expect(screen.getByTestId('mock-ai-chat')).toHaveAttribute(
         'data-current-page',
         'companies'
-      );
-      expect(screen.getByTestId('mock-drawer')).toHaveAttribute(
-        'data-entity-type',
-        'organization'
       );
     });
 
@@ -547,6 +541,120 @@ describe('AppShell — one shell for Classic pages', () => {
       expect(spinner).toHaveClass('h-full');
       expect(screen.getByTestId('mock-topbar')).toBeInTheDocument();
       expect(screen.getByTestId('classic-sidebar')).toBeInTheDocument();
+    });
+  });
+
+  describe('a crash in one shell region stays in that region (DW-233)', () => {
+    const REGION_FAILED = 'This part of the window failed to load.';
+
+    it('shows the translated fallback in the panel slot when the AI chat throws, with the top bar, rail and page usable', async () => {
+      shellRegionFailure.aiChat = true;
+      useUIStore.setState({ aiAssistantOpen: true });
+      renderShell('/contacts');
+
+      const fallback = await screen.findByTestId(
+        'shell-region-error-side-panels'
+      );
+      expect(fallback).toHaveAttribute('role', 'alert');
+      expect(fallback).toHaveTextContent(REGION_FAILED);
+      expect(screen.queryByTestId('mock-ai-chat')).not.toBeInTheDocument();
+      expect(getMain()).not.toContainElement(fallback);
+      expect(vi.mocked(logger.error)).toHaveBeenCalledWith(
+        'Shell side-panels error',
+        expect.objectContaining({ errorType: 'Error' })
+      );
+
+      // The top bar, the rail and the page content still work.
+      fireEvent.click(screen.getByTestId('sidebar-toggle-btn'));
+      expect(screen.getByTestId('classic-sidebar')).toHaveAttribute(
+        'data-collapsed',
+        'true'
+      );
+      fireEvent.click(screen.getByTestId('to-contact-1'));
+      expect(await screen.findByTestId('contact-page')).toBeInTheDocument();
+      expect(screen.getByTestId('mock-topbar')).toBeInTheDocument();
+    });
+
+    it('closing the AI chat with the top-bar toggle removes the panel fallback', async () => {
+      shellRegionFailure.aiChat = true;
+      useUIStore.setState({ aiAssistantOpen: true });
+      renderShell('/contacts');
+      await screen.findByTestId('shell-region-error-side-panels');
+
+      fireEvent.click(screen.getByTestId('mock-ai-toggle'));
+
+      expect(useUIStore.getState().aiAssistantOpen).toBe(false);
+      expect(
+        screen.queryByTestId('shell-region-error-side-panels')
+      ).not.toBeInTheDocument();
+    });
+
+    it('Retry remounts the side panels once the cause is gone', async () => {
+      shellRegionFailure.aiChat = true;
+      useUIStore.setState({ aiAssistantOpen: true });
+      renderShell('/contacts');
+      await screen.findByTestId('shell-region-error-side-panels');
+
+      shellRegionFailure.aiChat = false;
+      fireEvent.click(screen.getByTestId('shell-region-retry-side-panels'));
+
+      expect(await screen.findByTestId('mock-ai-chat')).toBeInTheDocument();
+      expect(
+        screen.queryByTestId('shell-region-error-side-panels')
+      ).not.toBeInTheDocument();
+    });
+
+    it('shows a compact fallback in the top-bar slot when the top bar throws; rail, content and panels keep working', async () => {
+      shellRegionFailure.topBar = true;
+      useUIStore.setState({ aiAssistantOpen: true });
+      renderShell('/contacts');
+
+      const fallback = await screen.findByTestId('shell-region-error-top-bar');
+      expect(fallback).toHaveTextContent(REGION_FAILED);
+      expect(fallback).toHaveTextContent('Try Again');
+      expect(screen.queryByTestId('mock-topbar')).not.toBeInTheDocument();
+      expect(screen.getByTestId('contacts-page')).toBeInTheDocument();
+      expect(screen.getByTestId('mock-ai-chat')).toBeInTheDocument();
+
+      fireEvent.click(screen.getByTestId('nav-companies'));
+      expect(await screen.findByTestId('companies-page')).toBeInTheDocument();
+    });
+
+    it('clears a region error on navigation', async () => {
+      shellRegionFailure.topBar = true;
+      renderShell('/contacts');
+      await screen.findByTestId('shell-region-error-top-bar');
+
+      shellRegionFailure.topBar = false;
+      fireEvent.click(screen.getByTestId('nav-companies'));
+
+      expect(await screen.findByTestId('mock-topbar')).toBeInTheDocument();
+    });
+
+    it('renders no overlays after an overlay throws, keeps the window working, and brings them back on the next navigation', async () => {
+      shellRegionFailure.overlay = true;
+      renderShell('/contacts');
+      await screen.findByTestId('contacts-page');
+
+      await waitFor(() =>
+        expect(vi.mocked(logger.error)).toHaveBeenCalledWith(
+          'Shell overlays error',
+          expect.anything()
+        )
+      );
+      expect(
+        screen.queryByTestId('mock-feedback-widget')
+      ).not.toBeInTheDocument();
+      expect(
+        screen.queryByTestId('shell-region-error-overlays')
+      ).not.toBeInTheDocument();
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+      expect(screen.getByTestId('mock-topbar')).toBeInTheDocument();
+
+      shellRegionFailure.overlay = false;
+      fireEvent.click(screen.getByTestId('nav-companies'));
+      await screen.findByTestId('companies-page');
+      await waitForOverlays();
     });
   });
 

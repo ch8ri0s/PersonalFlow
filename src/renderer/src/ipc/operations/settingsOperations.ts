@@ -26,6 +26,10 @@ export interface DatabaseInfo {
   mcp_server_path?: string;
   /** Ready-to-paste mcp.json snippet, rendered in the main process (#737). */
   mcp_config_json?: string;
+  /** Claude Code command, `--host claude-code` (Story 70.5). */
+  mcp_claude_code_snippet?: string;
+  /** Codex `config.toml` table, `--host codex-cli` (Story 70.5). */
+  mcp_codex_snippet?: string;
   version?: string;
 }
 

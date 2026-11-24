@@ -6,7 +6,6 @@
  * - View mode (classic / graph), leaving Graph mode (`navigateClassic`)
  *                                           → ./ui/viewModeSlice
  * - Graph view sub-state + refresh trigger  → ./ui/graphSlice
- * - Drawer (entity detail panel)            → ./ui/drawerSlice
  * - Sidebars (details / enhancement / AI)   → ./ui/sidebarSlice
  * - Left nav rail (rail / hover-expanded / pinned) → ./ui/navRailSlice
  * - Status announcements (`announce`, AD-111) → ./ui/statusSlice
@@ -25,7 +24,6 @@
 import { create } from 'zustand';
 import { devtools } from 'zustand/middleware';
 
-import { createDrawerSlice } from './ui/drawerSlice';
 import { createGraphSlice } from './ui/graphSlice';
 import { createLoadingSlice } from './ui/loadingSlice';
 import { createModalSlice } from './ui/modalSlice';
@@ -65,7 +63,6 @@ export {
 
 export {
   selectConfirmationModal,
-  selectDrawer,
   selectGlobalAddCompanyModal,
   selectGlobalAddModal,
   selectGlobalLoading,
@@ -91,7 +88,6 @@ export const useUIStore = create<UIStore>()(
     (...a) => ({
       ...createViewModeSlice(...a),
       ...createGraphSlice(...a),
-      ...createDrawerSlice(...a),
       ...createSidebarSlice(...a),
       ...createNavRailSlice(...a),
       ...createStatusSlice(...a),

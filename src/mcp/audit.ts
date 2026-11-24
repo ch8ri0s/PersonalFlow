@@ -1,5 +1,5 @@
 /* eslint-disable no-console -- stdio MCP process: stderr is the only
-   channel available for diagnostics, matching src/mcp/server.ts. */
+   channel available for diagnostics, matching src/mcp/headlessServer.ts. */
 // SPDX-License-Identifier: EUPL-1.2
 /**
  * Audit logging for MCP tool invocations (issue #744).

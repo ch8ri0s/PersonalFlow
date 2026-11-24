@@ -28,6 +28,7 @@ import { useTranslation } from 'react-i18next';
 import { LoadingSpinner } from '../LoadingSpinner';
 import { useSuggestionsInbox } from './useSuggestionsInbox';
 import { useTagScan } from './useTagScan';
+import { ScanConsentBanner } from './ScanConsentBanner';
 
 export interface SuggestionsInboxProps {
   className?: string;
@@ -384,6 +385,7 @@ export const SuggestionsInbox = ({ className }: SuggestionsInboxProps) => {
       {inbox.error && (
         <ErrorBanner error={inbox.error} onRetry={inbox.refresh} />
       )}
+      <ScanConsentBanner code={inbox.scanConsentCode} />
       {inbox.isLoading && inbox.suggestions.length === 0 && (
         <SuggestionsLoadingSpinner />
       )}

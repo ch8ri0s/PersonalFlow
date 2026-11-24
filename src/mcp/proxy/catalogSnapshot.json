@@ -1,0 +1,286 @@
+{
+  "full": {
+    "tools": [
+      {
+        "name": "find-contacts",
+        "title": "Find Contacts",
+        "description": "Search PersonalFLOW contacts by name, email, company, tag, or free text.",
+        "inputSchema": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "type": "object",
+          "properties": {
+            "query": {
+              "type": "string",
+              "description": "Free text search — searches name, email, company, tags, notes"
+            },
+            "tag": {
+              "description": "Filter by tag",
+              "type": "string"
+            },
+            "company": {
+              "description": "Filter by company name",
+              "type": "string"
+            },
+            "limit": {
+              "description": "Max results (default: 20)",
+              "type": "number"
+            }
+          },
+          "required": ["query"]
+        },
+        "annotations": {
+          "readOnlyHint": true
+        }
+      },
+      {
+        "name": "get-contact",
+        "title": "Get Contact",
+        "description": "Get a full contact profile from PersonalFLOW — all fields, relationships, and markdown notes.",
+        "inputSchema": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "Contact entity ID"
+            }
+          },
+          "required": ["id"]
+        },
+        "annotations": {
+          "readOnlyHint": true
+        }
+      },
+      {
+        "name": "search-graph",
+        "title": "Search Graph",
+        "description": "Hybrid full-text + semantic search across the PersonalFLOW knowledge graph (contacts, companies, notes, …). Returns ranked entity summaries with scores.",
+        "inputSchema": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "type": "object",
+          "properties": {
+            "query": {
+              "type": "string",
+              "description": "Natural-language or keyword query across the knowledge graph"
+            },
+            "entity_types": {
+              "description": "Restrict to entity types (e.g. [\"Contact\", \"Company\"])",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "limit": {
+              "description": "Max results (default 10, max 25)",
+              "type": "number"
+            }
+          },
+          "required": ["query"]
+        },
+        "annotations": {
+          "readOnlyHint": true
+        }
+      },
+      {
+        "name": "query-entities",
+        "title": "Query Entities",
+        "description": "Query PersonalFLOW knowledge-graph entities by type with optional name/company filters. Returns compact entity summaries.",
+        "inputSchema": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "type": "object",
+          "properties": {
+            "type": {
+              "description": "Entity type filter (e.g. Contact, Company, Tag, Note)",
+              "type": "string"
+            },
+            "name": {
+              "description": "Case-insensitive substring match on entity name",
+              "type": "string"
+            },
+            "company": {
+              "description": "Case-insensitive substring match on company (contacts)",
+              "type": "string"
+            },
+            "limit": {
+              "description": "Max results (default 20, max 50)",
+              "type": "number"
+            }
+          }
+        },
+        "annotations": {
+          "readOnlyHint": true
+        }
+      },
+      {
+        "name": "get-relations",
+        "title": "Get Relations",
+        "description": "List the relationships of a PersonalFLOW entity (contact, company, …), optionally filtered by direction.",
+        "inputSchema": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "type": "object",
+          "properties": {
+            "entity_id": {
+              "type": "string",
+              "description": "Entity ID whose relations to list"
+            },
+            "direction": {
+              "description": "Relation direction relative to the entity (default: both)",
+              "type": "string",
+              "enum": ["incoming", "outgoing", "both"]
+            }
+          },
+          "required": ["entity_id"]
+        },
+        "annotations": {
+          "readOnlyHint": true
+        }
+      },
+      {
+        "name": "find-path",
+        "title": "Find Path",
+        "description": "Find how two PersonalFLOW entities are connected — returns relationship paths between them (e.g. contact → company → contact).",
+        "inputSchema": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "type": "object",
+          "properties": {
+            "from_id": {
+              "type": "string",
+              "description": "Start entity ID"
+            },
+            "to_id": {
+              "type": "string",
+              "description": "Target entity ID"
+            },
+            "max_depth": {
+              "description": "Maximum path length (default 3, max 4)",
+              "type": "number"
+            }
+          },
+          "required": ["from_id", "to_id"]
+        },
+        "annotations": {
+          "readOnlyHint": true
+        }
+      },
+      {
+        "name": "common-connections",
+        "title": "Common Connections",
+        "description": "Find entities connected to BOTH given PersonalFLOW entities — shared contacts, companies, or tags.",
+        "inputSchema": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "type": "object",
+          "properties": {
+            "entity_id_a": {
+              "type": "string",
+              "description": "First entity ID"
+            },
+            "entity_id_b": {
+              "type": "string",
+              "description": "Second entity ID"
+            }
+          },
+          "required": ["entity_id_a", "entity_id_b"]
+        },
+        "annotations": {
+          "readOnlyHint": true
+        }
+      },
+      {
+        "name": "find-duplicates",
+        "title": "Find Duplicates",
+        "description": "List candidate duplicate PersonalFLOW contacts as scored pairs. Read-only: the user merges them in the app.",
+        "inputSchema": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "type": "object",
+          "properties": {
+            "contact_id": {
+              "description": "Only list pairs involving this contact (omit for all)",
+              "type": "string"
+            },
+            "threshold": {
+              "description": "Minimum match confidence 0.0-1.0 (default: the app's review threshold)",
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            }
+          }
+        },
+        "annotations": {
+          "readOnlyHint": true
+        }
+      },
+      {
+        "name": "crm-summary",
+        "title": "CRM Summary",
+        "description": "Get an overview of your PersonalFLOW CRM — total contacts, companies, relationships, recent additions, top tags, and data quality metrics.",
+        "inputSchema": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "type": "object",
+          "properties": {}
+        },
+        "annotations": {
+          "readOnlyHint": true
+        }
+      },
+      {
+        "name": "gap-analysis",
+        "title": "Gap Analysis",
+        "description": "Report what PersonalFLOW does not know. Gap types: missing_email, missing_phone, missing_company_relation, missing_linkedin, stale_interaction (no interaction in 90 days), orphan (no relations), incomplete_role. With contact_id: that contact's open gaps, highest severity first. Without: per gap type {total, open} counts and a page of contacts with open gaps, prioritized — the figures for records assistants may see. Gaps the user dismissed or snoozed are left out (open excludes them, total counts them). Like What to Fix, the list skips a contact whose only open gap is missing_linkedin and that has no role or company; it still counts in missing_linkedin and appears per contact. Read-only, deterministic, no AI.",
+        "inputSchema": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "type": "object",
+          "properties": {
+            "contact_id": {
+              "description": "One contact's gaps (omit for graph-wide counts and the list)",
+              "type": "string",
+              "minLength": 1
+            },
+            "page": {
+              "description": "Graph-wide list page, 1-based (default 1)",
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100000
+            },
+            "page_size": {
+              "description": "Contacts per graph-wide page (default 25, max 50)",
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50
+            }
+          }
+        },
+        "annotations": {
+          "readOnlyHint": true
+        }
+      },
+      {
+        "name": "get-network",
+        "title": "Get Network",
+        "description": "Show who a PersonalFLOW contact knows — direct connections (depth 1) or extended network (depth 2).",
+        "inputSchema": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "type": "object",
+          "properties": {
+            "contact_id": {
+              "type": "string",
+              "description": "Contact entity ID"
+            },
+            "depth": {
+              "description": "Network depth: 1 (direct) or 2 (friends-of-friends). Default: 1",
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2
+            }
+          },
+          "required": ["contact_id"]
+        },
+        "annotations": {
+          "readOnlyHint": true
+        }
+      }
+    ]
+  },
+  "slim": {
+    "tools": []
+  }
+}

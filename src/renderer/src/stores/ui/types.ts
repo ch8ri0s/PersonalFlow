@@ -142,13 +142,6 @@ export interface GraphSlice {
   setGraphStats: (stats: GraphStats) => void;
 }
 
-export interface DrawerSlice {
-  drawerOpen: boolean;
-  selectedEntityId: string | null;
-  toggleDrawer: (entityId?: string) => void;
-  closeDrawer: () => void;
-}
-
 export interface SidebarSlice {
   detailsSidebarOpen: boolean;
   /** True only while the LinkedIn column is mounted (Story 87.5). */
@@ -337,7 +330,6 @@ export interface PaginationSlice {
  */
 export type UIStore = ViewModeSlice &
   GraphSlice &
-  DrawerSlice &
   SidebarSlice &
   NavRailSlice &
   StatusSlice &

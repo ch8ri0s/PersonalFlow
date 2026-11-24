@@ -15,6 +15,7 @@ import { isAgentReadScope } from '../../../../../src/types/kg/agentReadScope';
 import {
   FULL_CONTEXT,
   manualScheduler,
+  marked,
   recordingAuditSink,
   stubPack,
   testAuditor,
@@ -105,15 +106,17 @@ describe('agent dispatcher scope step (Story 72.5)', () => {
       name: 'get-contact',
       arguments: { id: HIDDEN },
     });
-    expect(result).toEqual({
-      content: [
-        {
-          type: 'text',
-          text: `No PersonalFLOW record with id \`${HIDDEN}\` was found.`,
-        },
-      ],
-      isError: true,
-    });
+    expect(result).toEqual(
+      marked({
+        content: [
+          {
+            type: 'text',
+            text: `No PersonalFLOW record with id \`${HIDDEN}\` was found.`,
+          },
+        ],
+        isError: true,
+      })
+    );
     expect(handler).not.toHaveBeenCalled();
     const row = audit.records.at(-1)!;
     expect(row.meta).toMatchObject({
@@ -136,10 +139,12 @@ describe('agent dispatcher scope step (Story 72.5)', () => {
       name: 'find-contacts',
       arguments: { query: 'Ada' },
     });
-    expect(result).toEqual({
-      content: [{ type: 'text', text: HANDLER_FAILED_MESSAGE }],
-      isError: true,
-    });
+    expect(result).toEqual(
+      marked({
+        content: [{ type: 'text', text: HANDLER_FAILED_MESSAGE }],
+        isError: true,
+      })
+    );
     expect(order).toEqual(['gate', 'scope']);
     expect(handler).not.toHaveBeenCalled();
     expect(audit.records.at(-1)!.meta).toMatchObject({

@@ -11,7 +11,7 @@
  *
  * - the Graph slot: `data-slot-mode="graph"`, unpadded and `relative` (the
  *   load-error panel is positioned inside it), holding the lazy canvas; no
- *   Classic page, no drawer; the top-bar command pill shows (Story 87.9);
+ *   Classic page; the top-bar command pill shows (Story 87.9);
  * - a Classic → Graph → Classic round trip keeps the top bar, the rail
  *   frame, `<main>`, the AI panel (and its typed draft) and the overlays
  *   mounted once — only the rail content remounts — and the URL where it
@@ -131,20 +131,6 @@ describe('AppShell in Graph mode (Story 86.7)', () => {
       expect(screen.getByTestId('mock-rail-footer')).toBeInTheDocument();
       expect(screen.getByTestId('mock-topbar')).toBeInTheDocument();
       expect(screen.queryByTestId('classic-sidebar')).not.toBeInTheDocument();
-    });
-
-    it('shows a drawer opened in Classic beside Classic pages only', async () => {
-      useUIStore.setState({ drawerOpen: true });
-      renderShellAt('/contacts');
-      expect(await screen.findByTestId('mock-drawer')).toBeInTheDocument();
-
-      fireEvent.click(screen.getByTestId('view-mode-graph'));
-      await screen.findByTestId('mock-graph-canvas');
-      expect(screen.queryByTestId('mock-drawer')).not.toBeInTheDocument();
-      expect(useUIStore.getState().drawerOpen).toBe(true);
-
-      fireEvent.click(screen.getByTestId('view-mode-classic'));
-      expect(await screen.findByTestId('mock-drawer')).toBeInTheDocument();
     });
   });
 

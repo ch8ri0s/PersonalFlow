@@ -1,7 +1,7 @@
 ---
 epicNumber: 40
 title: 'Universal Audit Log for Contact Changes'
-status: 'in-progress'
+status: 'done'
 dependencies: []
 sourceFile: 'epics-observation-sourced.md'
 ---

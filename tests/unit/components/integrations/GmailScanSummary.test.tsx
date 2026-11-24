@@ -79,7 +79,7 @@ const EN = loadLocale('en');
 const FR = loadLocale('fr');
 
 const USED_KEYS = [
-  'settings.integrations.consentRequiredMessage',
+  'settings.integrations.consentInactiveMessage',
   'settings.integrations.consentUnavailableMessage',
   'settings.integrations.manageConsent',
   'gmail.scan.error',
@@ -160,9 +160,13 @@ describe('GmailScanSummary — consent-stopped scan (DW-202)', () => {
     renderSummary(errorProgress({ errorCode: 'CONSENT_REQUIRED' }));
 
     expect(
-      screen.getByText(enText('settings.integrations.consentRequiredMessage'))
+      screen.getByText(enText('settings.integrations.consentInactiveMessage'))
     ).toBeInTheDocument();
     expect(screen.queryByText(RAW)).not.toBeInTheDocument();
+    // DW-281 — the error box is a live region, announced to screen readers.
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      enText('settings.integrations.consentInactiveMessage')
+    );
     expect(screen.getByTestId('gmail-scan-manage-consent')).toHaveTextContent(
       enText('settings.integrations.manageConsent')
     );
@@ -279,9 +283,12 @@ describe('GmailScanSummary — consent-stopped scan (DW-202)', () => {
       );
 
       expect(screen.getByText('Rate limit exceeded')).toBeInTheDocument();
+      expect(screen.getByRole('alert')).toHaveTextContent(
+        'Rate limit exceeded'
+      );
       expect(
         screen.queryByText(
-          enText('settings.integrations.consentRequiredMessage')
+          enText('settings.integrations.consentInactiveMessage')
         )
       ).not.toBeInTheDocument();
       expect(

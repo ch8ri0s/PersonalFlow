@@ -59,7 +59,6 @@ describe('useSettingsLogic', () => {
       settings: mockSettings,
       isLoading: false,
       isSaving: false,
-      saveMessage: null,
       updateSetting: mockUpdateSetting,
       showMessage: mockShowMessage,
     });
@@ -364,7 +363,6 @@ describe('useSettingsLogic', () => {
       settings: mockSettings,
       isLoading: false,
       isSaving: true,
-      saveMessage: 'Saving...',
       updateSetting: mockUpdateSetting,
       showMessage: mockShowMessage,
     });
@@ -374,7 +372,8 @@ describe('useSettingsLogic', () => {
     );
 
     expect(result.current.isSaving).toBe(true);
-    expect(result.current.saveMessage).toBe('Saving...');
+    // DW-221: messages are toasts; nothing stored is passed through.
+    expect(result.current).not.toHaveProperty('saveMessage');
   });
 
   it('should reflect integration status from useIntegrationStatus', () => {

@@ -11,6 +11,10 @@
  * `location.key`, including a same-path or search-only one) — the same
  * boundary instance serves every sibling route, so without that an error
  * outlived the navigation away from the page that threw.
+ *
+ * DW-234: the fallback copy is translated, the raw error text and component
+ * stack show in development only, and the error is logged through the
+ * safe-context helper.
  */
 import React from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
@@ -103,16 +107,78 @@ describe('RouteErrorBoundary', () => {
     localStorage.clear();
   });
 
-  it('renders a slot-filling fallback naming the route', () => {
+  it('renders a slot-filling, translated fallback', () => {
     failing.ids.add('bad');
     renderRoutes('/items/bad');
 
     const fallback = screen.getByTestId('route-error-fallback');
     expect(fallback).toHaveClass('h-full');
     expect(fallback.className).not.toMatch(/min-h-\[calc\(100vh/);
-    expect(fallback).toHaveTextContent(
-      'There was a problem loading the Item page'
+    expect(
+      screen.getByRole('heading', { name: 'Page Error' })
+    ).toBeInTheDocument();
+    // Announced to screen readers.
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'This page could not be loaded'
     );
+    expect(fallback).toHaveTextContent('This page could not be loaded');
+    expect(
+      screen.getByRole('button', { name: 'Try Again' })
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Go Home' })).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Reload App' })
+    ).toBeInTheDocument();
+    // The English route name stays out of the copy.
+    expect(fallback).not.toHaveTextContent('Item');
+  });
+
+  it('shows no raw error text or component stack outside development (DW-234)', () => {
+    failing.ids.add('bad');
+    renderRoutes('/items/bad');
+
+    const fallback = screen.getByTestId('route-error-fallback');
+    expect(fallback).not.toHaveTextContent('item bad exploded');
+    expect(screen.queryByTestId('route-error-details')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('route-error-stack')).not.toBeInTheDocument();
+  });
+
+  it('adds the error details and the component stack in development', () => {
+    vi.stubEnv('NODE_ENV', 'development');
+    try {
+      failing.ids.add('bad');
+      renderRoutes('/items/bad');
+
+      expect(screen.getByTestId('route-error-details')).toHaveTextContent(
+        'Full Error Details (Development Only)'
+      );
+      expect(screen.getByTestId('route-error-details')).toHaveTextContent(
+        'item bad exploded'
+      );
+      expect(screen.getByTestId('route-error-stack')).toHaveTextContent(
+        'Component Stack (Development Only)'
+      );
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it('logs the error through the safe context, with the route name in the log only', () => {
+    failing.ids.add('bad');
+    vi.mocked(logger.error).mockClear();
+    renderRoutes('/items/bad');
+
+    expect(vi.mocked(logger.error)).toHaveBeenCalledWith(
+      'Route error in Item',
+      expect.objectContaining({
+        errorType: 'Error',
+        hash: expect.any(String),
+        routeName: 'Item',
+      })
+    );
+    const [, context] = vi.mocked(logger.error).mock.calls[0];
+    expect(context).not.toHaveProperty('error');
+    expect(context).not.toHaveProperty('componentStack');
   });
 
   it('fills the window with fill="screen", for shell-less routes', () => {
@@ -224,9 +290,7 @@ describe('RouteErrorBoundary', () => {
 
     // The navigation reset runs before the new page renders, so the new
     // page's error is kept, not cleared by a second render.
-    expect(screen.getByTestId('route-error-fallback')).toHaveTextContent(
-      'There was a problem loading the Item page'
-    );
+    expect(screen.getByTestId('route-error-fallback')).toBeInTheDocument();
     expect(vi.mocked(logger.error)).toHaveBeenCalledTimes(1);
   });
 
@@ -238,32 +302,5 @@ describe('RouteErrorBoundary', () => {
     fireEvent.click(screen.getByRole('button', { name: /try again/i }));
 
     expect(screen.getByTestId('item-page')).toHaveAttribute('data-id', 'bad');
-  });
-
-  it('keeps the raw error out of the page outside development', () => {
-    failing.ids.add('bad');
-    renderRoutes('/items/bad');
-
-    const fallback = screen.getByTestId('route-error-fallback');
-    expect(fallback).toHaveTextContent('Page Error');
-    expect(fallback).not.toHaveTextContent('item bad exploded');
-    expect(fallback).not.toHaveTextContent('Error Details');
-    expect(
-      screen.getByRole('button', { name: 'Reload Application' })
-    ).toBeInTheDocument();
-  });
-
-  it('shows the raw error to developers', () => {
-    vi.stubEnv('NODE_ENV', 'development');
-    try {
-      failing.ids.add('bad');
-      renderRoutes('/items/bad');
-
-      const fallback = screen.getByTestId('route-error-fallback');
-      expect(fallback).toHaveTextContent('Error Details');
-      expect(fallback).toHaveTextContent('item bad exploded');
-    } finally {
-      vi.unstubAllEnvs();
-    }
   });
 });

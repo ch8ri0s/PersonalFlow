@@ -171,7 +171,8 @@ describe('MCP contact write tools', () => {
     expect(seeded.success).toBe(true);
     existingId = seeded.data!.contact!.id;
 
-    await seedLegacyGrant(services);
+    // Story 72.4: these tests pin each tool's full payload (nothing redacted).
+    await seedLegacyGrant(services, { redacted_fields: [] });
     const server = new McpServer({ name: 'personalflow', version: 'test' });
     const gate = headlessGate(services);
     registerCatalog(server, services, gate, 'full');

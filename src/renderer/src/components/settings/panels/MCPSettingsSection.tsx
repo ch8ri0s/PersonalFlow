@@ -260,6 +260,14 @@ const MCPSettingsSection: FC = () => {
           >
             {tSettings('integrations.mcp.dataFlowSentence')}
           </p>
+          {mcpEnabled && (
+            <p
+              className="text-sm text-muted-foreground"
+              data-testid="mcp-keeps-running-in-tray"
+            >
+              {tSettings('integrations.mcp.keepsRunningInTray')}
+            </p>
+          )}
 
           {/* Interim category switches (D3) — Story 71.4's matrix replaces them */}
           <MCPPermissionToggles agentAccessEnabled={mcpEnabled} />

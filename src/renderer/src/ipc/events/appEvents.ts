@@ -8,4 +8,6 @@ export interface AppEvents {
   'app:networkStatusChanged': {
     is_online: boolean;
   };
+  /** Story 70.6: the tray's Agent Activity entry (no payload). */
+  'app:open-agent-activity': undefined;
 }

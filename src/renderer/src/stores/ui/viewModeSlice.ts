@@ -125,7 +125,11 @@ export const createViewModeSlice: UISliceCreator<ViewModeSlice> = (
    * first; leave Graph mode in the commit that renders `path`, or after
    * `LEAVE_COMMIT_TIMEOUT_MS` if the router never reports it.
    */
-  const deferLeave = (router: ClassicRouter, path: string): void => {
+  const deferLeave = (
+    router: ClassicRouter,
+    path: string,
+    state: unknown
+  ): void => {
     cancelPendingLeave();
     const leave = {};
     pendingLeave = leave;
@@ -142,17 +146,25 @@ export const createViewModeSlice: UISliceCreator<ViewModeSlice> = (
       );
       complete();
     }, LEAVE_COMMIT_TIMEOUT_MS);
-    router.navigate(path, complete);
+    if (state === undefined) router.navigate(path, complete);
+    else router.navigate(path, complete, state);
+  };
+
+  /** `router.navigate(path)`, with `state` only when one was given. */
+  const go = (router: ClassicRouter, path: string, state: unknown): void => {
+    if (state === undefined) router.navigate(path);
+    else router.navigate(path, undefined, state);
   };
 
   /** Navigate from Classic mode: no mode write, no new `graphMode`, no reset. */
   const navigateInClassic = (
     router: ClassicRouter | null,
-    path: string | undefined
+    path: string | undefined,
+    state: unknown
   ): void => {
     if (path === undefined) return;
     if (router) {
-      router.navigate(path);
+      go(router, path, state);
     } else {
       logger.warn(NAVIGATION_DROPPED_WARNING, { path });
     }
@@ -190,10 +202,10 @@ export const createViewModeSlice: UISliceCreator<ViewModeSlice> = (
       };
     },
 
-    navigateClassic: (path?: string) => {
+    navigateClassic: (path?: string, state?: unknown) => {
       const router = classicRouter;
       if (get().viewMode !== 'graph') {
-        navigateInClassic(router, path);
+        navigateInClassic(router, path, state);
         return;
       }
 
@@ -222,11 +234,11 @@ export const createViewModeSlice: UISliceCreator<ViewModeSlice> = (
         // mount the shell with the Graph slot and rail first. Leave, then
         // navigate.
         leaveGraph(path);
-        router.navigate(path);
+        go(router, path, state);
         return;
       }
 
-      deferLeave(router, path);
+      deferLeave(router, path, state);
     },
   };
 };

@@ -47,9 +47,18 @@ import {
 } from '../electron/main/macosExtensionBridge';
 import {
   discardAgentLedgerFilesSync,
+  isAgentAccessOn,
   startAgentLedger,
   stopAgentLedger,
 } from '../electron/main/agentLedger';
+import {
+  beginAppQuit,
+  claimPrimaryInstance,
+  createBackgroundMode,
+} from '../electron/main/appLifecycle/backgroundMode';
+import { createElectronTray } from '../electron/main/appLifecycle/electronTray';
+import { createQuitSequence } from '../electron/main/appLifecycle/quitSequence';
+import { isBackgroundLaunch } from '../shared/appLaunch';
 import { installAgentDispatcher } from '../electron/main/agentDispatcher/installAgentDispatcher';
 import { ObservationRepository } from '../repositories/ObservationRepository';
 import {
@@ -101,6 +110,13 @@ if (isDev && process.env.TESTING !== 'true') {
   app.commandLine.appendSwitch('remote-debugging-port', '9222');
 }
 
+// Story 70.6 — single instance, before any window, socket or ledger file: a
+// second launch (the user's, or `start-personalflow`) quits silently and the
+// running app takes it over (production only, as in InitializationManager).
+const isPrimaryInstance = claimPrimaryInstance(app, process.env);
+/** `--background` (start-personalflow): the window starts hidden. */
+const isBackgroundStart = isBackgroundLaunch(process.argv);
+
 // Version checking handled by SimpleVersionCheckService through IPC handlers
 // See src/services/update/SimpleVersionCheckService.ts
 
@@ -148,6 +164,27 @@ process.on(
 
 // Store the main window reference
 let mainWindow: BrowserWindow | null = null;
+
+// Story 70.6 — close to tray while agent access is on; background start.
+const backgroundMode = createBackgroundMode({
+  quit: () => app.quit(),
+  getLocale: () => app.getLocale(),
+  isAccessOn: isAgentAccessOn,
+  getWindow: getMainWindow,
+  createWindow: () => {
+    mainWindow = createWindow();
+    return mainWindow;
+  },
+  createTray: createElectronTray,
+  platform: process.platform,
+  background: isBackgroundStart,
+});
+
+if (isPrimaryInstance) {
+  app.on('second-instance', (_e, argv) =>
+    backgroundMode.handleSecondInstance(argv)
+  );
+}
 
 /**
  * Set up macOS dock icon for development mode
@@ -332,6 +369,8 @@ function initializeServicesInBackground(window: BrowserWindow): void {
         logger.error(
           'Failed to initialize services - some features may not work'
         );
+        // Story 70.6: never stay invisible after a failed background start.
+        backgroundMode.settleBackgroundStart(false);
         return;
       }
       return registerServiceHandlers(window);
@@ -341,6 +380,7 @@ function initializeServicesInBackground(window: BrowserWindow): void {
         message: (error as Error).message,
         stack: (error as Error).stack,
       });
+      backgroundMode.settleBackgroundStart(false);
     });
 }
 
@@ -354,6 +394,7 @@ async function registerServiceHandlers(window: BrowserWindow): Promise<void> {
 
   if (!services) {
     logger.error('Services not available after initialization');
+    backgroundMode.settleBackgroundStart(false);
     return;
   }
 
@@ -416,6 +457,8 @@ async function registerServiceHandlers(window: BrowserWindow): Promise<void> {
     getAuditLogService: () => getServices()?.auditLogService ?? null,
   }).then((status) => {
     logger.info('Agent ledger status', { ...status });
+    // Story 70.6: hidden behind the tray only when access is confirmed on.
+    backgroundMode.settleBackgroundStart(isAgentAccessOn());
   });
   void installAgentDispatcher(); // Story 70.2: serve agent tools
 }
@@ -534,6 +577,9 @@ function performSilentUpdateCheck(
  * Initialize the application when Electron is ready
  */
 app.whenReady().then(async () => {
+  // A secondary instance already called app.quit(): it creates no window
+  // and binds nothing.
+  if (!isPrimaryInstance) return;
   logger.info('Application starting...');
 
   // Enforce the network allowlist on main-process fetch before any service
@@ -576,10 +622,11 @@ app.whenReady().then(async () => {
     logger.info('Directories initialized successfully');
 
     // Create the main application window IMMEDIATELY for fast startup
-    mainWindow = createWindow();
+    mainWindow = createWindow({ show: !isBackgroundStart });
     if (!mainWindow) {
       throw new Error('Failed to create main window');
     }
+    backgroundMode.attachWindow(mainWindow);
     logger.info('Main window created successfully - UI ready for interaction');
 
     // Set up development dock icon if needed
@@ -668,84 +715,44 @@ app.whenReady().then(async () => {
  * Handle application activation (macOS)
  */
 app.on('activate', () => {
-  // On macOS, recreate the window when the dock icon is clicked
-  if (!getMainWindow()) {
-    createWindow();
-  }
+  // On macOS, the dock icon shows the window (hidden to the tray, or
+  // recreated after a close).
+  if (isPrimaryInstance) backgroundMode.handleActivate();
 });
 
 /**
- * Handle application exit
+ * Handle application exit. While agent access is on the main window hides
+ * instead of closing (Story 70.6), so this only runs with access off, where
+ * it keeps today's per-platform behaviour, and does nothing during a quit.
  */
 app.on('window-all-closed', () => {
   // Quit when all windows are closed, except on macOS
-  if (process.platform !== 'darwin') {
-    shutdownServices().finally(() => {
-      app.quit();
-    });
-  }
+  backgroundMode.handleWindowAllClosed(
+    () => void shutdownServices().finally(() => app.quit())
+  );
 });
 
 /**
- * Story 70.1 — runs first in `before-quit`, with no await before it: Electron
- * does not wait for that handler, so the descriptor (with its key) and the
- * socket are removed synchronously. Then sessions are notified `shutdown` and
- * closed without holding up the other shutdown steps.
+ * Story 70.6 — the ordered quit steps (see quitSequence.ts). Electron does
+ * not wait for this async handler (exit timing unchanged, Q1).
  */
-function stopAgentLedgerOnQuit(): void {
-  try {
-    discardAgentLedgerFilesSync();
-  } catch (error) {
-    logger.error('Error removing agent ledger files', {
-      error: error instanceof Error ? error.message : String(error),
-    });
-  }
-  void stopAgentLedger().catch((error: unknown) => {
-    logger.error('Error stopping agent ledger', {
-      error: error instanceof Error ? error.message : String(error),
-    });
-  });
-}
+const quitSequence = createQuitSequence({
+  beginAppQuit,
+  ledgerShutdownSync: discardAgentLedgerFilesSync,
+  stopLedger: stopAgentLedger,
+  steps: [
+    { name: 'OAuth callback server', run: stopOAuthCallbackServer },
+    { name: 'macOS extension bridge', run: stopMacosExtensionBridge },
+    { name: 'task reminders', run: stopTaskReminders },
+    { name: 'handlers', run: shutdownHandlers },
+  ],
+  shutdownServices,
+});
 
-/**
- * Perform cleanup before the app exits
- */
-app.on('before-quit', async (_event) => {
-  stopAgentLedgerOnQuit();
+/** Perform cleanup before the app exits */
+app.on('before-quit', () => {
+  // A secondary instance never touched the ledger or the services.
+  if (!isPrimaryInstance) return;
+  void quitSequence.run();
   logger.info('Application shutting down...');
-  try {
-    stopOAuthCallbackServer();
-  } catch (error) {
-    logger.error('Error stopping OAuth callback server', {
-      error: error instanceof Error ? error.message : String(error),
-    });
-  }
-  try {
-    await stopMacosExtensionBridge();
-  } catch (error) {
-    logger.error('Error stopping macOS extension bridge', {
-      error: error instanceof Error ? error.message : String(error),
-    });
-  }
-  try {
-    stopTaskReminders();
-  } catch (error) {
-    logger.error('Error stopping task reminders', {
-      error: error instanceof Error ? error.message : String(error),
-    });
-  }
-  try {
-    await shutdownHandlers();
-  } catch (error) {
-    logger.error('Error shutting down handlers', {
-      error: error instanceof Error ? error.message : String(error),
-    });
-  }
-  try {
-    await shutdownServices();
-  } catch (error) {
-    logger.error('Error shutting down services', {
-      error: error instanceof Error ? error.message : String(error),
-    });
-  }
 });

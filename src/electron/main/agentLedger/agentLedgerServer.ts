@@ -12,6 +12,12 @@
  *
  * There is no TCP listener and no fallback: when a check fails, `start()`
  * throws and nothing is served.
+ *
+ * Stop (Story 70.6): `stop('disabled')` drains (no new connection, every
+ * session told `disabled`, queued calls refused, executing calls finish,
+ * capped at 30 s) before closing; quit runs `beginShutdownSync()` first,
+ * synchronously, then `stop('shutdown')` closes the sessions and awaits the
+ * audit summary writes.
  */
 import type { Socket } from 'node:net';
 import { logger } from '../../../utils/logger';
@@ -27,8 +33,10 @@ import {
 import { LocalSocketListener } from '../ipcSocket/socketServerBase';
 import {
   AgentSessionRegistry,
+  type LedgerEndingType,
   type LedgerNotifyType,
 } from './agentSessionRegistry';
+import { LEDGER_CALL_TIMEOUT_MS } from '../../../shared/agentLedger/wire';
 import {
   generateLedgerKey,
   removeDescriptor,
@@ -55,6 +63,11 @@ export interface AgentLedgerServerOptions {
   helloTimeoutMs?: number;
   /** Uid the private directories must belong to (tests); defaults to ours. */
   expectedUid?: number | null;
+  /**
+   * Cap on the access-off drain of executing calls (Story 70.6, D3);
+   * defaults to the proxy's call timeout, `LEDGER_CALL_TIMEOUT_MS`.
+   */
+  drainTimeoutMs?: number;
 }
 
 export class AgentLedgerServer {
@@ -68,9 +81,15 @@ export class AgentLedgerServer {
   private readonly now: () => number;
   private key: Buffer | null = null;
   private aborted = false;
+  /** Set by {@link beginShutdownSync}. */
+  private shuttingDown = false;
+  /** Ends a running access-off drain early (quit). */
+  private cutDrain: (() => void) | null = null;
+  private readonly drainTimeoutMs: number;
 
   constructor(private readonly options: AgentLedgerServerOptions) {
     this.now = options.now ?? Date.now;
+    this.drainTimeoutMs = options.drainTimeoutMs ?? LEDGER_CALL_TIMEOUT_MS;
     this.nonces = new NonceLedger(this.now);
     this.auditor = new LedgerAuditor(options.audit, this.now);
   }
@@ -143,7 +162,7 @@ export class AgentLedgerServer {
         logger.error('Agent ledger socket error', { error: error.message });
       },
     });
-    // Visible before the bind resolves, so `discardFilesSync` can unlink it.
+    // Visible before the bind resolves, so `beginShutdownSync` can unlink it.
     this.listener = listener;
     const listening = await listener.listen();
     try {
@@ -168,37 +187,96 @@ export class AgentLedgerServer {
   }
 
   /**
-   * Synchronous cleanup for quit (Electron does not wait for an async
-   * `before-quit`): removes the descriptor and unlinks the socket this server
-   * bound, and makes an in-flight `start()` give up.
+   * Synchronous quit step (Story 70.6; Electron does not wait for an async
+   * `before-quit`). Every session, a draining one included, is sent `notify
+   * shutdown` and marked shutting down, and its queued calls are answered
+   * `LEDGER_NOT_RUNNING`; no connection is accepted any more; the
+   * descriptor is removed and the socket unlinked; an in-flight `start()`
+   * gives up and an access-off drain stops waiting. An executing call is not
+   * awaited (Q1). {@link stop} then closes the sessions.
    */
-  discardFilesSync(): void {
+  beginShutdownSync(): void {
     this.aborted = true;
-    this.discardDescriptor();
+    this.shuttingDown = true;
+    this.endSessions('shutdown');
+    this.stopAccepting();
     if (this.listener) unlinkSocketFile(this.options.endpoint.socketPath);
+    this.cutDrain?.();
   }
 
   /**
-   * Notifies every session (`shutdown` on quit, `disabled` when access is
-   * turned off), closes them, unbinds, and removes the socket and descriptor.
+   * Stops serving. `disabled` (access turned off) drains first: no new
+   * connection, descriptor removed, every session told `disabled`, queued
+   * calls answered `MCP_DISABLED`, then executing calls finish and write
+   * their replies, for at most {@link AgentLedgerServerOptions.drainTimeoutMs}.
+   * `shutdown` runs {@link beginShutdownSync} unless it already ran. Both then
+   * close the sessions, await the audit summary writes, unbind and unlink.
    */
   async stop(type: LedgerNotifyType = 'shutdown'): Promise<void> {
+    if (type === 'disabled' && !this.shuttingDown) {
+      this.stopAccepting();
+      this.endSessions('disabled');
+      await this.drainExecuting();
+    } else if (!this.shuttingDown) {
+      this.beginShutdownSync();
+    }
     const listener = this.listener;
     this.listener = null;
-    this.sessions.closeAll(type);
-    this.auditor.flush();
+    this.sessions.closeAll();
+    await this.flushAudit();
+    if (listener) {
+      await drain(listener, STOP_DRAIN_MS);
+      await listener.close();
+    }
+  }
+
+  /** No new connection: the listener stops accepting and the descriptor goes. */
+  private stopAccepting(): void {
+    this.key = null;
+    this.listener?.stopAccepting();
+    this.discardDescriptor();
+  }
+
+  /**
+   * Tells every session `type` and answers its queued calls (Story 70.6).
+   * The notify is written before the refusals.
+   */
+  private endSessions(type: LedgerEndingType): void {
+    for (const session of this.sessions.markEnding(type)) {
+      this.callQueue.dropSession(session.session_id);
+    }
+  }
+
+  /**
+   * Waits for every executing call to finish, capped at `drainTimeoutMs`;
+   * a quit ({@link beginShutdownSync}) stops the wait at once.
+   */
+  private async drainExecuting(): Promise<void> {
+    const idle = Promise.all(
+      this.sessions
+        .all()
+        .map((session) => this.callQueue.whenIdle(session.session_id))
+    );
+    let timer: NodeJS.Timeout | undefined;
+    const capped = new Promise<void>((resolve) => {
+      this.cutDrain = resolve;
+      timer = setTimeout(resolve, this.drainTimeoutMs);
+      timer.unref?.();
+    });
+    await Promise.race([idle, capped]);
+    clearTimeout(timer);
+    this.cutDrain = null;
+  }
+
+  /** Writes pending coalesced audit summaries and awaits the call handler's. */
+  private async flushAudit(): Promise<void> {
+    await this.auditor.flush();
     try {
-      this.options.callHandler().flush?.();
+      await this.options.callHandler().flush?.();
     } catch (error) {
       logger.warn('Agent ledger: call handler flush failed', {
         error: error instanceof Error ? error.name : typeof error,
       });
-    }
-    this.discardDescriptor();
-    this.key = null;
-    if (listener) {
-      await drain(listener, STOP_DRAIN_MS);
-      await listener.close();
     }
   }
 

@@ -28,6 +28,8 @@ export const AGENT_HELLO_REFUSED_ACTION = 'agent_hello_refused';
 
 export class LedgerAuditor {
   private readonly coalescer: RefusalCoalescer;
+  /** Writes not finished yet; {@link flush} awaits them (Story 70.6). */
+  private readonly pendingWrites = new Set<Promise<void>>();
 
   constructor(
     private readonly sink: () => AuditLogSink | null,
@@ -55,9 +57,13 @@ export class LedgerAuditor {
     });
   }
 
-  /** Writes every pending coalesced count now (ledger stop). */
-  flush(): void {
+  /**
+   * Writes every pending coalesced count now (ledger stop) and resolves once
+   * every audit write still in flight has finished. Never rejects.
+   */
+  async flush(): Promise<void> {
     this.coalescer.flushAll();
+    await Promise.all([...this.pendingWrites]);
   }
 
   /** One record for the refusals folded into a window. */
@@ -98,7 +104,7 @@ export class LedgerAuditor {
       });
       return;
     }
-    sink
+    const pending = sink
       .logEvent('data_access', description, {
         integration: 'mcp',
         processed_locally: true,
@@ -117,6 +123,8 @@ export class LedgerAuditor {
           action: metadata.action,
           error: error instanceof Error ? error.message : String(error),
         });
-      });
+      })
+      .finally(() => this.pendingWrites.delete(pending));
+    this.pendingWrites.add(pending);
   }
 }

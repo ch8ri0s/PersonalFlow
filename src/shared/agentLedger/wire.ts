@@ -30,6 +30,12 @@ export const LEDGER_RPC_ERRORS = {
 /** What a ledger-to-proxy `notify` frame can announce. */
 export type LedgerNotifyType = 'revoked' | 'disabled' | 'shutdown';
 
+/**
+ * How long one proxy call (connection and `hello` included) may take. The
+ * ledger caps its access-off drain at the same value (Story 70.6, D3).
+ */
+export const LEDGER_CALL_TIMEOUT_MS = 30_000;
+
 /** Cap on one wire frame, both directions: 1 MiB. */
 export const LEDGER_MAX_FRAME_BYTES = 1024 * 1024;
 

@@ -675,7 +675,7 @@ development_status:
   70-2-agent-commands-run-on-the-app-s-own-services: done # merged #1053 (e1fe264dc, ancestor of dev, 2026-11-18)
   70-4-agent-bursts-never-freeze-the-app: done # merged #1086 (db4043904, ancestor of dev, 2026-11-24)
   70-5-claude-desktop-cursor-and-other-mcp-agents-use-the-running-app-too: done # merged #1082 (16b07f249, ancestor of dev, 2026-11-24)
-  70-6-turning-access-off-quitting-or-updating-is-handled-cleanly: review
+  70-6-turning-access-off-quitting-or-updating-is-handled-cleanly: done # merged #1089 (280c23865, ancestor of dev, 2026-11-24)
   70-7-decision-records-accepted: done # lands first in Epic 70 (FR-34, FR-35); accepted by Olivier 2026-10-27 (ADR-013 Accepted; security spec revised)
   70-8-retire-the-headless-database-path: backlog # lands after Epic 77
   epic-70-retrospective: optional

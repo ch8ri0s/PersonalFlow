@@ -74,7 +74,6 @@ describe('Shell shortcuts and page context (Story 86.4)', () => {
       viewMode: 'classic',
       sidebarMode: 'pinned',
       aiAssistantOpen: false,
-      drawerOpen: false,
       commandPaletteOpen: false,
       modalCount: 0,
       showGlobalAddModal: false,

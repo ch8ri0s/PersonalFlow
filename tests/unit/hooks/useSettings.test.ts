@@ -19,11 +19,13 @@ vi.mock('../../../src/renderer/src/utils/logger', () => ({
 // Mock toast
 const mockToastSuccess = vi.fn();
 const mockToastError = vi.fn();
+const mockToastInfo = vi.fn();
 
 vi.mock('../../../src/renderer/src/hooks/app/useToast', () => ({
   useToast: () => ({
     success: mockToastSuccess,
     error: mockToastError,
+    info: mockToastInfo,
   }),
 }));
 
@@ -92,8 +94,23 @@ describe('useSettings', () => {
         expect(result.current.isLoading).toBe(false);
       });
 
-      expect(result.current.saveMessage?.type).toBe('error');
-      expect(result.current.saveMessage?.text).toBe('Failed to load settings');
+      // DW-221: the failure reaches the user as an error toast.
+      expect(mockToastError).toHaveBeenCalledWith('Failed to load settings');
+      expect(window.kg.invoke).toHaveBeenCalledTimes(1);
+    });
+
+    it('shows an error toast when the backend reports a failed load', async () => {
+      window.kg.invoke = vi
+        .fn()
+        .mockResolvedValue({ success: false, error: 'db locked' });
+
+      const { result } = renderHook(() => useSettings());
+
+      await waitFor(() => {
+        expect(result.current.isLoading).toBe(false);
+      });
+
+      expect(mockToastError).toHaveBeenCalledWith('Failed to load settings');
     });
 
     it('should map backend keys to UI keys correctly', async () => {
@@ -344,63 +361,39 @@ describe('useSettings', () => {
   });
 
   describe('Message Handling', () => {
-    it('should show custom message', async () => {
+    // DW-221: showMessage routes to the toast of the matching variant.
+    it.each([
+      ['success', mockToastSuccess],
+      ['error', mockToastError],
+      ['info', mockToastInfo],
+    ] as const)('shows a %s message as a %s toast', async (type, toastFn) => {
       const { result } = renderHook(() => useSettings());
 
       await waitFor(() => {
         expect(result.current.isLoading).toBe(false);
       });
+      vi.clearAllMocks();
 
       act(() => {
-        result.current.showMessage('success', 'Custom success message');
+        result.current.showMessage(type, 'Custom message');
       });
 
-      expect(result.current.saveMessage).toEqual({
-        type: 'success',
-        text: 'Custom success message',
-      });
+      expect(toastFn).toHaveBeenCalledTimes(1);
+      expect(toastFn).toHaveBeenCalledWith('Custom message');
+      for (const other of [mockToastSuccess, mockToastError, mockToastInfo]) {
+        if (other !== toastFn) expect(other).not.toHaveBeenCalled();
+      }
     });
 
-    it('should clear message', async () => {
+    it('no longer exposes a stored message', async () => {
       const { result } = renderHook(() => useSettings());
 
       await waitFor(() => {
         expect(result.current.isLoading).toBe(false);
       });
 
-      act(() => {
-        result.current.showMessage('error', 'Error message');
-      });
-
-      expect(result.current.saveMessage).toBeDefined();
-
-      act(() => {
-        result.current.clearMessage();
-      });
-
-      expect(result.current.saveMessage).toBeNull();
-    });
-
-    it('should auto-clear success messages after 3 seconds', async () => {
-      const { result } = renderHook(() => useSettings());
-
-      await waitFor(() => {
-        expect(result.current.isLoading).toBe(false);
-      });
-
-      act(() => {
-        result.current.showMessage('success', 'Auto-clear test');
-      });
-
-      expect(result.current.saveMessage?.type).toBe('success');
-
-      // Wait for auto-clear timeout (3 seconds + buffer)
-      await waitFor(
-        () => {
-          expect(result.current.saveMessage).toBeNull();
-        },
-        { timeout: 5000 }
-      );
+      expect(result.current).not.toHaveProperty('saveMessage');
+      expect(result.current).not.toHaveProperty('clearMessage');
     });
   });
 

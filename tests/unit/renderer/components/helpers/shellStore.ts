@@ -59,7 +59,6 @@ export function resetShellState(overrides: Partial<UIStore> = {}): void {
     enhancementSidebarOpen: false,
     layerCount: 0,
     aiAssistantOpen: false,
-    drawerOpen: false,
     commandPaletteOpen: false,
     modalCount: 0,
     showGlobalAddModal: false,

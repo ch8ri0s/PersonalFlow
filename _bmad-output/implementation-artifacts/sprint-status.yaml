@@ -674,7 +674,7 @@ development_status:
   70-1-personalflow-listens-for-agents-on-a-private-local-connection: done
   70-2-agent-commands-run-on-the-app-s-own-services: done # merged #1053 (e1fe264dc, ancestor of dev, 2026-11-18)
   70-4-agent-bursts-never-freeze-the-app: backlog
-  70-5-claude-desktop-cursor-and-other-mcp-agents-use-the-running-app-too: review # bmad-build 2026-11-23; PR open, review pass 1: 8 patched, 2 deferred (DW-316, DW-317), 10 rejected; flip to done with the spec after merge (spec-70-5-claude-desktop-cursor-and-other-mcp-agents-use-the-running-app-too.md, approved by Olivier 2026-11-23)
+  70-5-claude-desktop-cursor-and-other-mcp-agents-use-the-running-app-too: done # merged #1082 (16b07f249, ancestor of dev, 2026-11-24)
   70-6-turning-access-off-quitting-or-updating-is-handled-cleanly: backlog
   70-7-decision-records-accepted: done # lands first in Epic 70 (FR-34, FR-35); accepted by Olivier 2026-10-27 (ADR-013 Accepted; security spec revised)
   70-8-retire-the-headless-database-path: backlog # lands after Epic 77

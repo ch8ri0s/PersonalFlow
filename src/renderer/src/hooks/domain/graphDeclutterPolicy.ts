@@ -148,8 +148,12 @@ export function summarizeDeclutterSurvivors(
   return { hubSurvivorCount, contactSurvivorCount };
 }
 
-/** Which shell the graph host should render. */
-export type GraphEmptyDecision = 'canvas' | 'mode' | 'generic';
+/**
+ * Which shell the graph host should render. `'error'` is the failed first
+ * seed load (DW-79) — it is never produced by `decideGraphEmptyState`, which
+ * judges data, only by the disclosure hook, which also sees the seed error.
+ */
+export type GraphEmptyDecision = 'canvas' | 'mode' | 'generic' | 'error';
 
 /**
  * Decide the shell from **survivors**, not from how many hub entities were

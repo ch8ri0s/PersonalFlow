@@ -14,7 +14,9 @@
  *
  * Everything else is untouched: the first seed and a view-mode switch are
  * loads and frame the graph as before (so does a mode switch on a kept
- * graph), and explicit resets call the camera directly.
+ * graph), and explicit resets call the camera directly. Reset-to-seed is
+ * an explicit full-extent reset that goes through a `layoutVersion` bump, so
+ * it `release`s the kept graph first (DW-115/156).
  *
  * It also carries the outgoing selection — the isolated node, or the dimmed
  * one on a focused network — so the canvas can re-apply it once the kept
@@ -66,12 +68,25 @@ export interface CameraCarryOver {
   takeSelection: (graph: object) => string | null;
   /** The renderer died with no replacement: forget the capture and selection. */
   discard: () => void;
+  /**
+   * The user asked for the full extent (reset-to-seed): the kept graph's
+   * camera no longer wins, so the next `layoutVersion` bump may reframe, and
+   * the carried selection is dropped (the reset clears it anyway).
+   */
+  release: () => void;
 }
 
 export function createCameraCarryOver(): CameraCarryOver {
   let captured: CameraSnapshot | null = null;
   let kept: { graph: object; mode: string | undefined } | null = null;
   let selection: string | null = null;
+  // Two names on purpose: `release` forgets the kept graph and selection but
+  // keeps a pending capture (the renderer lives on); `discard` is a release
+  // that also drops the capture (the renderer died).
+  const release = () => {
+    kept = null;
+    selection = null;
+  };
 
   return {
     capture: (renderer) => {
@@ -102,8 +117,8 @@ export function createCameraCarryOver(): CameraCarryOver {
     },
     discard: () => {
       captured = null;
-      kept = null;
-      selection = null;
+      release();
     },
+    release,
   };
 }

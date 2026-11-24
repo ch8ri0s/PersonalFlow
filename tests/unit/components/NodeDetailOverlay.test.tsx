@@ -370,4 +370,139 @@ describe('NodeDetailOverlay', () => {
       useUIStore.getState().closeNodeDetail();
     });
   });
+
+  describe('Email / Phone open their owning contact (DW-244)', () => {
+    it.each([
+      ['Email', 'has_email', 'em-1'],
+      ['Phone', 'has_phone', 'ph-1'],
+    ])(
+      'opens the owning contact of a %s node, never its own id',
+      async (entityType, relationType, entityId) => {
+        useUIStore.getState().switchToGraph();
+        mockEntityGet.mockResolvedValue({
+          success: true,
+          data: { id: entityId, name: 'x@example.com' },
+        });
+        // Deep-camelCased row, like the invoke client returns.
+        mockRelationQuery.mockResolvedValue({
+          success: true,
+          data: [{ fromEntityId: 'c-owner', toEntityId: entityId }],
+        });
+
+        render(
+          <NodeDetailOverlay entityId={entityId} knownEntityType={entityType} />
+        );
+
+        await userEvent.click(
+          await screen.findByTestId('open-in-classic-button')
+        );
+        expect(mockRelationQuery).toHaveBeenCalledWith({
+          to_entity_id: entityId,
+          relation_type: relationType,
+          limit: 1,
+        });
+        expect(mockRouterNavigate).toHaveBeenCalledTimes(1);
+        expect(mockRouterNavigate.mock.calls[0]![0]).toBe('/contacts/c-owner');
+      }
+    );
+
+    it('resolves the owner for a lower-case type too', async () => {
+      useUIStore.getState().switchToGraph();
+      mockEntityGet.mockResolvedValue({
+        success: true,
+        data: { id: 'em-9', name: 'lower@example.com' },
+      });
+      mockRelationQuery.mockResolvedValue({
+        success: true,
+        data: [{ from_entity_id: 'c-low', to_entity_id: 'em-9' }],
+      });
+
+      render(<NodeDetailOverlay entityId="em-9" knownEntityType="email" />);
+
+      await userEvent.click(
+        await screen.findByTestId('open-in-classic-button')
+      );
+      expect(mockRelationQuery).toHaveBeenCalledWith({
+        to_entity_id: 'em-9',
+        relation_type: 'has_email',
+        limit: 1,
+      });
+      expect(mockRouterNavigate.mock.calls[0]![0]).toBe('/contacts/c-low');
+    });
+
+    it('a late owner for the previous Email never lands on the next one', async () => {
+      useUIStore.getState().switchToGraph();
+      mockEntityGet.mockImplementation(async ({ id }: { id: string }) => ({
+        success: true,
+        data: { id, name: `${id}@example.com` },
+      }));
+      let resolveA: (value: unknown) => void = () => {};
+      mockRelationQuery.mockImplementation(
+        ({ to_entity_id }: { to_entity_id: string }) =>
+          to_entity_id === 'em-a'
+            ? new Promise((resolve) => {
+                resolveA = resolve;
+              })
+            : Promise.resolve({
+                success: true,
+                data: [{ from_entity_id: 'c-b', to_entity_id: 'em-b' }],
+              })
+      );
+
+      const view = render(
+        <NodeDetailOverlay entityId="em-a" knownEntityType="Email" />
+      );
+      await waitFor(() =>
+        expect(mockRelationQuery).toHaveBeenCalledWith(
+          expect.objectContaining({ to_entity_id: 'em-a' })
+        )
+      );
+      view.rerender(
+        <NodeDetailOverlay entityId="em-b" knownEntityType="Email" />
+      );
+      const button = await screen.findByTestId('open-in-classic-button');
+
+      // A's lookup lands after B's.
+      await act(async () => {
+        resolveA({
+          success: true,
+          data: [{ from_entity_id: 'c-a', to_entity_id: 'em-a' }],
+        });
+      });
+
+      await userEvent.click(button);
+      expect(mockRouterNavigate).toHaveBeenCalledTimes(1);
+      expect(mockRouterNavigate.mock.calls[0]![0]).toBe('/contacts/c-b');
+    });
+
+    it('hides Open in Classic for an orphan Email (no owner relation)', async () => {
+      mockEntityGet.mockResolvedValue({
+        success: true,
+        data: { id: 'em-2', name: 'orphan@example.com' },
+      });
+      mockRelationQuery.mockResolvedValue({ success: true, data: [] });
+
+      render(<NodeDetailOverlay entityId="em-2" knownEntityType="Email" />);
+
+      await waitFor(() =>
+        expect(screen.getByText('orphan@example.com')).toBeInTheDocument()
+      );
+      expect(screen.queryByTestId('open-in-classic-button')).toBeNull();
+    });
+
+    it('hides Open in Classic when the owner lookup fails', async () => {
+      mockEntityGet.mockResolvedValue({
+        success: true,
+        data: { id: 'ph-2', name: '+41 00 000 00 00' },
+      });
+      mockRelationQuery.mockRejectedValue(new Error('ipc down'));
+
+      render(<NodeDetailOverlay entityId="ph-2" knownEntityType="Phone" />);
+
+      await waitFor(() =>
+        expect(screen.getByText('+41 00 000 00 00')).toBeInTheDocument()
+      );
+      expect(screen.queryByTestId('open-in-classic-button')).toBeNull();
+    });
+  });
 });

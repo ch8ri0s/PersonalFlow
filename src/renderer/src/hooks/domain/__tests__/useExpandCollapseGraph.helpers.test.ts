@@ -10,6 +10,7 @@ import { describe, it, expect } from 'vitest';
 import { MultiGraph } from 'graphology';
 import {
   countVisibleNodes,
+  isNodeVisible,
   countVisibleEdges,
   clearIsolate,
   markIsolate,
@@ -677,5 +678,78 @@ describe('computeTagHubSize', () => {
 
   it('clamps at the maximum for huge tags', () => {
     expect(computeTagHubSize(10_000)).toBe(TAG_HUB_MAX_SIZE);
+  });
+});
+
+// ── isNodeVisible (DW-126) ────────────────────────────────────────────────────
+
+describe('isNodeVisible', () => {
+  function visibilityGraph(): MultiGraph {
+    const g = new MultiGraph();
+    g.addNode('seed', { entityType: 'Contact', isSeed: true });
+    g.addNode('past', { entityType: 'Contact', isSeed: true });
+    g.addNode('co', { entityType: 'Company', isSeed: true });
+    g.addNode('friend', { entityType: 'Contact' });
+    g.addNode('hidden', { entityType: 'Contact', hidden: true });
+    g.addEdge('seed', 'co', { relationType: 'works_at', isCurrent: true });
+    g.addEdge('past', 'co', { relationType: 'works_at', isCurrent: false });
+    g.addEdge('friend', 'seed', { relationType: 'knows' });
+    return g;
+  }
+
+  it('an unknown node is not visible', () => {
+    expect(isNodeVisible(visibilityGraph(), 'nope')).toBe(false);
+  });
+
+  it('a declutter-hidden node is not visible', () => {
+    expect(isNodeVisible(visibilityGraph(), 'hidden')).toBe(false);
+  });
+
+  it('hiding past employment hides a contact whose only edge is former employment', () => {
+    const g = visibilityGraph();
+    expect(isNodeVisible(g, 'past')).toBe(true);
+    expect(isNodeVisible(g, 'past', { showOnlyCurrentEmployment: true })).toBe(
+      false
+    );
+    expect(isNodeVisible(g, 'seed', { showOnlyCurrentEmployment: true })).toBe(
+      true
+    );
+  });
+
+  it('a relation filter hides a non-seed node with no matching edge but never a seed', () => {
+    const g = visibilityGraph();
+    const opts = { filterByRelationType: ['works_at'] };
+    expect(isNodeVisible(g, 'friend', opts)).toBe(false);
+    expect(
+      isNodeVisible(g, 'friend', { filterByRelationType: ['knows'] })
+    ).toBe(true);
+    expect(
+      isNodeVisible(g, 'seed', { filterByRelationType: ['tagged_with'] })
+    ).toBe(true);
+  });
+
+  it('the isolate overlay wins: in is visible even when hidden, out is not', () => {
+    const g = visibilityGraph();
+    g.setNodeAttribute('hidden', 'isolateState', 'in');
+    g.setNodeAttribute('seed', 'isolateState', 'out');
+    expect(isNodeVisible(g, 'hidden')).toBe(true);
+    expect(isNodeVisible(g, 'seed')).toBe(false);
+  });
+
+  it('countVisibleNodes is isNodeVisible summed over every node', () => {
+    const g = visibilityGraph();
+    const opts = {
+      filterByRelationType: ['works_at'],
+      showOnlyCurrentEmployment: true,
+    };
+    const expected = g.filterNodes((id) => isNodeVisible(g, id, opts)).length;
+    expect(
+      countVisibleNodes(
+        g,
+        opts.filterByRelationType,
+        opts.showOnlyCurrentEmployment
+      )
+    ).toBe(expected);
+    expect(expected).toBe(2); // seed + co
   });
 });

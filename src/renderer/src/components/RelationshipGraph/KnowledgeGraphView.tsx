@@ -26,6 +26,7 @@ import { GraphModeEmptyState } from './GraphModeEmptyState';
 import { useGraphDeclutterDisclosure } from '../../hooks/domain/useGraphDeclutterDisclosure';
 import { useUIStore, selectGraphMode } from '../../stores/uiStore';
 import { useFocusCamera } from '../../hooks/domain/useFocusCamera';
+import { useClearHiddenFocus } from '../../hooks/domain/useClearHiddenFocus';
 import { useModeFocusHandoff } from '../../hooks/domain/useModeFocusHandoff';
 import type { FocusedEntitySnapshot } from '../../hooks/domain/useModeFocusHandoff';
 import { useGraphSeed } from '../../hooks/domain/useGraphSeed';
@@ -147,6 +148,8 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
     seedNodesMode,
     seedOrigin: modeSeedOrigin,
     error: seedError,
+    isLoading: seedLoading,
+    refetch: refetchSeed,
   } = useGraphSeed({
     viewMode: graphNodeMode,
     enabled: graphNodeModeHydrated && !centerEntityId,
@@ -215,6 +218,15 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
       graphKey: seedFrame.focusKey,
       onFocusCleared: handleFocusCleared,
     });
+
+  // A filter that hides the focused node drops the focus (DW-126).
+  useClearHiddenFocus({
+    focusedNodeId,
+    graphRef: sigmaGraphRef,
+    filterOptions: activeFilterOptions,
+    graphRevision: sigmaMirrorState,
+    clearFocus,
+  });
 
   // The graph's one Escape (Story 86.10): the search overlay alone, or
   // isolation, focus and node detail in one press.
@@ -301,6 +313,7 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
       seedNodes,
       seedNodesMode,
       seedError,
+      seedLoading,
       isFocusedNetwork: centerEntityId !== null,
       declutter: sigmaMirrorState?.declutter ?? null,
       graphRevision,
@@ -342,6 +355,15 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
     focusedEntityRef.current = null;
     // Exiting a focused ("select a contact") view returns to the mode's normal seed set.
     if (centerEntityId) setGraphCenterEntity(null);
+  };
+  /** Reset to seed view clears focus first, like `handleReset`, so the
+   * reset's layout bump is free to reframe the camera (DW-115/156). The
+   * focus clear skips its own camera reset: the bump's reframe is the one
+   * animation. */
+  const handleResetToSeed = () => {
+    clearFocus({ skipCamera: true });
+    focusedEntityRef.current = null;
+    resetToSeedRef.current?.();
   };
   const handleToggleLabels = () => setShowLabels((prev) => !prev);
   const handleTogglePastEmployment = () =>
@@ -424,7 +446,7 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
             onToggleLabels={handleToggleLabels}
             showLabels={showLabels}
             hasCenterNode={false}
-            onResetToSeed={() => resetToSeedRef.current?.()}
+            onResetToSeed={handleResetToSeed}
             visibleNodeCount={sigmaMirrorState?.visibleNodeCount}
             onTogglePastEmployment={handleTogglePastEmployment}
             showPastEmployment={showPastEmployment}
@@ -462,6 +484,8 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
           <GraphModeEmptyState
             decision={emptyDecision.state}
             mode={emptyDecision.mode}
+            onRetry={() => void refetchSeed()}
+            retrying={seedLoading}
           />
         </>
       )}

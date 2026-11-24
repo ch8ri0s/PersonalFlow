@@ -162,6 +162,25 @@ describe('useFocusCamera', () => {
     expect(onFocusCleared).toHaveBeenCalledTimes(1);
   });
 
+  it('clearFocus({ skipCamera }) clears and notifies but leaves the camera to the caller', () => {
+    const { ref, controller } = makeCameraRef();
+    const onFocusCleared = vi.fn();
+    const { result } = renderHook(() =>
+      useFocusCamera({ cameraRef: ref, layoutSettled: true, onFocusCleared })
+    );
+
+    act(() => result.current.requestFocus(NODE_A));
+    let cleared: boolean | undefined;
+    act(() => {
+      cleared = result.current.clearFocus({ skipCamera: true });
+    });
+
+    expect(cleared).toBe(true);
+    expect(result.current.focusedNodeId).toBeNull();
+    expect(controller.resetView).not.toHaveBeenCalled();
+    expect(onFocusCleared).toHaveBeenCalledTimes(1);
+  });
+
   it('clearFocus also clears a focus that is still queued', () => {
     const { ref, controller } = makeCameraRef();
     const { result, rerender } = renderHook(

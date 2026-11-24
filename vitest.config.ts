@@ -73,7 +73,6 @@ export default defineConfig({
         'src/database/migrations/**',
         // Sigma.js / WebGL canvas renderers -- e2e/visual-covered, not unit-testable
         'src/renderer/src/components/RelationshipGraph/SigmaGraphCanvas.tsx',
-        'src/renderer/src/components/RelationshipGraph/SigmaEventHandlers.tsx',
         'src/renderer/src/components/RelationshipGraph/drawCommunityHalos.ts',
         'src/renderer/src/components/RelationshipGraph/drawDashedEdges.ts',
         'src/renderer/src/graph-mode/GraphModeCanvas.tsx',

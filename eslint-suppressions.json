@@ -2016,14 +2016,6 @@
       "count": 1
     }
   },
-  "src/renderer/src/hooks/domain/useExpandCollapseGraph.helpers.ts": {
-    "max-lines": {
-      "count": 1
-    },
-    "sonarjs/cognitive-complexity": {
-      "count": 1
-    }
-  },
   "src/renderer/src/hooks/domain/useExpandCollapseGraph.ts": {
     "max-lines-per-function": {
       "count": 1

@@ -51,7 +51,7 @@ export function getDeclutterPolicy(mode: GraphNodeMode): DeclutterPolicy {
         // Relaxed from 2 → 1: a tag is worth showing as soon as one contact
         // carries it. The original ">= 2 distinct contacts" rule hid every
         // single-use tag, and via the Step-2 contact cascade in
-        // `applyMinConnectionsFilter` it then hid those contacts too — so a
+        // `applyDeclutterPolicy` it then hid those contacts too — so a
         // database whose tags are each used once rendered a fully blank tag
         // view ("empty despite existing tags"). `1` still declutters: a Tag
         // entity with zero tagged contacts stays hidden, as do untagged

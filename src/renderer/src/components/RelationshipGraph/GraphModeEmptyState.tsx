@@ -3,7 +3,9 @@
  * GraphModeEmptyState — what the graph host renders instead of the canvas when
  * the declutter policy left nothing to draw (Story 61.5).
  *
- * Two shells:
+ * Three shells:
+ * - `'error'`: the first seed load failed (DW-79) — a translated message and a
+ *   Retry that re-runs the load. The raw error text is never shown.
  * - `'mode'`: the mode has no surviving hubs, but the database is not empty —
  *   a mode-specific card with a working remedy CTA.
  * - `'generic'`: no contacts and no hubs at all — the pre-existing
@@ -15,10 +17,11 @@
  */
 
 import React from 'react';
-import { Building2, Tags } from 'lucide-react';
+import { AlertTriangle, Building2, Tags } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { useTranslation } from '../../hooks';
 import { EmptyState } from '../ui/EmptyState';
+import { Button } from '../../ui/shadcn/button';
 import { GraphEmptyState } from './GraphEmptyState';
 import { useGraphShellNavigation } from './useGraphShellNavigation';
 import type { GraphNodeMode } from '../../hooks/domain/useExpandCollapseGraph.positionCache';
@@ -42,17 +45,61 @@ export interface GraphModeEmptyStateProps {
   decision: GraphEmptyDecision;
   /** The mode the decision was COMPUTED for, not necessarily the live mode. */
   mode: GraphNodeMode;
+  /** Re-runs the failed seed load — the `'error'` shell's Retry (DW-79). */
+  onRetry?: () => void;
+  /** A retry is in flight: Retry is disabled so it cannot be stacked. */
+  retrying?: boolean;
 }
 
 export const GraphModeEmptyState: React.FC<GraphModeEmptyStateProps> = ({
   decision,
   mode,
+  onRetry,
+  retrying = false,
 }) => {
   const { tGraphMode } = useTranslation();
   const goToClassicRoute = useGraphShellNavigation();
 
   if (decision === 'generic') {
     return <GraphEmptyState />;
+  }
+
+  if (decision === 'error') {
+    // Not `EmptyState`: its container is a polite `status`, and a failed load
+    // is announced as an alert — on the text only, so the Retry button is not
+    // re-read with it.
+    return (
+      <div
+        className="flex h-full w-full flex-col items-center justify-center py-16 text-center"
+        data-testid="graph-mode-empty-state"
+      >
+        <div data-testid="graph-mode-empty-state-error">
+          <AlertTriangle
+            className="mx-auto mb-4 h-16 w-16 text-muted-foreground/40"
+            strokeWidth={1.5}
+            aria-hidden="true"
+          />
+          <div role="alert">
+            <h3 className="mb-2 text-xl font-semibold text-foreground">
+              {tGraphMode('emptyState.error.title')}
+            </h3>
+            <p className="mb-4 max-w-sm text-base text-muted-foreground">
+              {tGraphMode('emptyState.error.description')}
+            </p>
+          </div>
+          {onRetry && (
+            <Button
+              onClick={onRetry}
+              disabled={retrying}
+              className="mt-2"
+              data-testid="graph-mode-empty-state-error-retry"
+            >
+              {tGraphMode('emptyState.error.cta')}
+            </Button>
+          )}
+        </div>
+      </div>
+    );
   }
 
   const { icon, route } = MODE_EMPTY_STATES[mode];

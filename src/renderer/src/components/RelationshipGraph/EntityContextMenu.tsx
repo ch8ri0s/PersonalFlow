@@ -20,7 +20,8 @@ export interface EntityContextMenuProps {
   entity: EntityNodeData;
   onClose: () => void;
   onViewDetails: () => void;
-  onNavigate: () => void;
+  /** Omitted when navigation would do nothing (an orphan Email/Phone). */
+  onNavigate?: () => void;
   onEdit?: () => void;
   onDelete?: () => void;
 }
@@ -65,10 +66,12 @@ export const EntityContextMenu: React.FC<EntityContextMenuProps> = ({
         {tGraphMode('contextMenu.viewDetails')}
       </ContextMenuItem>
 
-      <ContextMenuItem onClick={onNavigate}>
-        <ExternalLink className="h-4 w-4" />
-        {tGraphMode('contextMenu.openIn', { type: entity.entityType })}
-      </ContextMenuItem>
+      {onNavigate && (
+        <ContextMenuItem onClick={onNavigate}>
+          <ExternalLink className="h-4 w-4" />
+          {tGraphMode('contextMenu.openIn', { type: entity.entityType })}
+        </ContextMenuItem>
+      )}
 
       {onEdit && (
         <ContextMenuItem onClick={onEdit}>

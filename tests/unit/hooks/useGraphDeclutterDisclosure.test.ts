@@ -120,7 +120,7 @@ describe('nextEmptyDecision', () => {
     expect(decision).toEqual(CANVAS_COMPANY);
   });
 
-  it('a seed-fetch error never produces the generic empty state', () => {
+  it('a seed-fetch error produces the error shell, never the generic empty state (DW-79)', () => {
     const decision = nextEmptyDecision(GENERIC_COMPANY, {
       mode: 'workRelationships',
       seedNodes: [],
@@ -130,6 +130,70 @@ describe('nextEmptyDecision', () => {
       declutter: null,
       rearmed: false,
     });
+    expect(decision).toEqual({ state: 'error', mode: 'workRelationships' });
+  });
+
+  it('holds the same error decision object while the error persists', () => {
+    const held: GraphEmptyStateDecision = {
+      state: 'error',
+      mode: 'workRelationships',
+    };
+    const decision = nextEmptyDecision(held, {
+      mode: 'workRelationships',
+      seedNodes: [],
+      seedNodesMode: null,
+      seedError: 'still down',
+      isFocusedNetwork: false,
+      declutter: null,
+      rearmed: true,
+    });
+    expect(decision).toBe(held);
+  });
+
+  it('a focused network never shows the error shell', () => {
+    const decision = nextEmptyDecision(CANVAS_COMPANY, {
+      mode: 'workRelationships',
+      seedNodes: [],
+      seedNodesMode: null,
+      seedError: 'network down',
+      isFocusedNetwork: true,
+      declutter: null,
+      rearmed: false,
+    });
+    expect(decision).toBe(CANVAS_COMPANY);
+  });
+
+  it('keeps the error shell while a Retry is in flight — no empty canvas in between', () => {
+    const held: GraphEmptyStateDecision = {
+      state: 'error',
+      mode: 'workRelationships',
+    };
+    const decision = nextEmptyDecision(held, {
+      mode: 'workRelationships',
+      seedNodes: [],
+      seedNodesMode: null,
+      seedError: null, // refetch() clears it before the load lands
+      seedLoading: true,
+      isFocusedNetwork: false,
+      declutter: null,
+      rearmed: true,
+    });
+    expect(decision).toBe(held);
+  });
+
+  it('once the error clears (Retry), falls back to the canvas to be measured again', () => {
+    const decision = nextEmptyDecision(
+      { state: 'error', mode: 'workRelationships' },
+      {
+        mode: 'workRelationships',
+        seedNodes: [],
+        seedNodesMode: null, // retry in flight
+        seedError: null,
+        isFocusedNetwork: false,
+        declutter: null,
+        rearmed: false,
+      }
+    );
     expect(decision).toEqual(CANVAS_COMPANY);
   });
 
@@ -263,6 +327,7 @@ describe('useGraphDeclutterDisclosure (hook wiring)', () => {
     seedNodes?: SigmaNodeAttributes[];
     seedNodesMode?: GraphNodeMode | null;
     seedError?: string | null;
+    seedLoading?: boolean;
     isFocusedNetwork?: boolean;
     declutter?: DeclutterMirrorSummary | null;
     graphRevision?: number;
@@ -279,6 +344,7 @@ describe('useGraphDeclutterDisclosure (hook wiring)', () => {
           seedNodes: props.seedNodes ?? [],
           seedNodesMode: props.seedNodesMode ?? null,
           seedError: props.seedError ?? null,
+          seedLoading: props.seedLoading ?? false,
           isFocusedNetwork: props.isFocusedNetwork ?? false,
           declutter: props.declutter ?? null,
           graphRevision: props.graphRevision ?? 0,
@@ -299,13 +365,41 @@ describe('useGraphDeclutterDisclosure (hook wiring)', () => {
     expect(h.result.current.emptyDecision.state).toBe('canvas');
   });
 
-  it('mandatory: a seed-fetch error does not produce the generic empty state', () => {
+  it('mandatory: a seed-fetch error produces the error shell, not the generic empty state', () => {
     const h = setup({
       mode: 'workRelationships',
       seedNodes: [],
       seedError: 'ENOTFOUND',
     });
-    expect(h.result.current.emptyDecision.state).toBe('canvas');
+    expect(h.result.current.emptyDecision.state).toBe('error');
+  });
+
+  it('Retry: error → load in flight → seeds land, ends on the canvas (DW-79)', () => {
+    const h = setup({
+      mode: 'workRelationships',
+      seedNodes: [],
+      seedError: 'ENOTFOUND',
+    });
+    expect(h.result.current.emptyDecision.state).toBe('error');
+
+    // refetch() clears the error before the load resolves: still the error
+    // shell while it is in flight.
+    h.rerender({
+      mode: 'workRelationships',
+      seedNodes: [],
+      seedError: null,
+      seedLoading: true,
+    });
+    expect(h.result.current.emptyDecision.state).toBe('error');
+
+    h.rerender({
+      mode: 'workRelationships',
+      seedNodes: [makeSeedNode('Company')],
+      seedNodesMode: 'workRelationships',
+      seedError: null,
+      declutter: makeSummary('workRelationships', { hubSurvivorCount: 1 }),
+    });
+    expect(h.result.current.emptyDecision).toEqual(CANVAS_COMPANY);
   });
 
   it('mandatory: a mode switch does not flip the decision until the new mode’s seeds arrive', () => {

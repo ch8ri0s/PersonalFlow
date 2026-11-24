@@ -1210,6 +1210,11 @@ i18n.use(initReactI18next).init({
                 'A tag appears here once a contact is tagged with it.',
               cta: 'Tag your contacts',
             },
+            error: {
+              title: "Couldn't load the graph",
+              description: 'Something went wrong while loading your network.',
+              cta: 'Retry',
+            },
           },
         },
         pagination: {

@@ -3571,7 +3571,8 @@
       "error": {
         "title": "Couldn't load the graph",
         "description": "Something went wrong while loading your network.",
-        "cta": "Retry"
+        "cta": "Retry",
+        "exitFocus": "Back to the full graph"
       }
     }
   },

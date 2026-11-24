@@ -21,6 +21,10 @@ import type { ServiceResult } from '../../../utils/ServiceResultBuilder';
 import type { AppleContactsSyncService } from '../services/AppleContactsSyncService';
 import { consentRefusal } from '../services/AppleContactsWriteBack';
 import { logger } from '../../../utils/logger';
+import {
+  consentCodeOf,
+  consentErrorCode,
+} from '../../../services/kg/privacy/consentInterlock';
 
 export class AppleContactsConnector extends BaseDataConnector {
   private readonly appleSyncService: AppleContactsSyncService;
@@ -136,6 +140,7 @@ export class AppleContactsConnector extends BaseDataConnector {
       return {
         success: false,
         error: (error as Error).message,
+        ...consentCodeOf(error),
       };
     }
   }
@@ -145,6 +150,10 @@ export class AppleContactsConnector extends BaseDataConnector {
    */
   async isAuthenticated(_integrationId: string): Promise<boolean> {
     try {
+      // DW-320 — no permission counts while `mac_contacts` consent is not
+      // `allow`, the same answer `testConnection` gives.
+      const decision = await this.appleSyncService.checkMacContactsConsent();
+      if (decision !== 'allow') return false;
       const statusResult = await this.appleSyncService.getStatus();
       return statusResult.success && (statusResult.data?.connected || false);
     } catch (error) {
@@ -181,7 +190,10 @@ export class AppleContactsConnector extends BaseDataConnector {
       return this.createHealthCheckResult(statusResult.data);
     } catch (error) {
       logger.error('Apple Contacts connection test error:', error as Error);
-      return this.createFailureResult((error as Error).message);
+      return this.createFailureResult(
+        (error as Error).message,
+        consentErrorCode(error)
+      );
     }
   }
 
@@ -236,7 +248,10 @@ export class AppleContactsConnector extends BaseDataConnector {
       return this.createSyncSuccess(syncResult.data);
     } catch (error) {
       logger.error('Apple Contacts fetch error:', error as Error);
-      return this.createSyncFailure((error as Error).message);
+      return this.createSyncFailure(
+        (error as Error).message,
+        consentErrorCode(error)
+      );
     }
   }
 
@@ -382,6 +397,7 @@ export class AppleContactsConnector extends BaseDataConnector {
       return {
         success: false,
         error: (error as Error).message,
+        ...consentCodeOf(error),
       };
     }
   }

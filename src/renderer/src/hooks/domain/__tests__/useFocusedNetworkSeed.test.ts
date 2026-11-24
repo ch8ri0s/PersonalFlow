@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 // SPDX-License-Identifier: EUPL-1.2
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { renderHook, waitFor } from '@testing-library/react';
+import { act, renderHook, waitFor } from '@testing-library/react';
 import { useFocusedNetworkSeed } from '../useFocusedNetworkSeed';
 
 const mockNetwork = vi.fn();
@@ -78,6 +78,46 @@ describe('useFocusedNetworkSeed', () => {
 
     await waitFor(() => expect(result.current.error).toBe('boom'));
     expect(result.current.seedNodes).toEqual([]);
+  });
+
+  // DW-322 — the view's Retry: refetch clears the error and reports loading
+  // until the network lands.
+  it('refetch clears a load error, is loading while in flight, then shows the network', async () => {
+    mockNetwork.mockResolvedValueOnce({ success: false, error: 'boom' });
+    const { result } = renderHook(() => useFocusedNetworkSeed('contact-1'));
+    await waitFor(() => expect(result.current.error).toBe('boom'));
+
+    let release: () => void = () => {};
+    mockNetwork.mockImplementationOnce(async () => {
+      await new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      return {
+        success: true,
+        data: {
+          nodes: [
+            {
+              entity: { id: 'contact-1', name: 'Alice', type: 'Contact' },
+              depth: 0,
+            },
+          ],
+          edges: [],
+        },
+      };
+    });
+    let pending: Promise<void> = Promise.resolve();
+    act(() => {
+      pending = result.current.refetch();
+    });
+    expect(result.current.error).toBeNull();
+    expect(result.current.isLoading).toBe(true);
+
+    await act(async () => {
+      release();
+      await pending;
+    });
+    expect(result.current.isLoading).toBe(false);
+    expect(result.current.seedNodes).toHaveLength(1);
   });
 
   it('refetches when entityId changes', async () => {

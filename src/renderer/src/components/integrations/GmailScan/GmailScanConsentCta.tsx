@@ -9,7 +9,8 @@
  * expects an OAuth attempt id and arms pending-grant markers. Restoring consent
  * does not rescan; the surface keeps its own Try Again / Retry.
  * `onConsentGranted` (DW-312) fires only after a successful grant from the row,
- * so a host can clear its consent-stopped state.
+ * so a host can clear its consent-stopped state. `onConsentChange` (DW-321)
+ * fires after any grant or revoke from the row, so a host can re-read consent.
  */
 import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -18,10 +19,12 @@ import IntegrationConsentRow from '../../settings/privacy/IntegrationConsentRow'
 
 export interface GmailScanConsentCtaProps {
   onConsentGranted?: () => void;
+  onConsentChange?: () => void;
 }
 
 export const GmailScanConsentCta = ({
   onConsentGranted,
+  onConsentChange,
 }: GmailScanConsentCtaProps = {}) => {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
@@ -45,6 +48,7 @@ export const GmailScanConsentCta = ({
           <IntegrationConsentRow
             integrationType="gmail"
             onConsentGranted={onConsentGranted}
+            onConsentChange={onConsentChange}
           />
         </div>
       )}

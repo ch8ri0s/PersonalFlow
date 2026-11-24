@@ -147,16 +147,26 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
     seedNodes: modeSeedNodes,
     seedNodesMode,
     seedOrigin: modeSeedOrigin,
-    error: seedError,
-    isLoading: seedLoading,
-    refetch: refetchSeed,
+    error: modeSeedError,
+    isLoading: modeSeedLoading,
+    refetch: refetchModeSeed,
   } = useGraphSeed({
     viewMode: graphNodeMode,
     enabled: graphNodeModeHydrated && !centerEntityId,
   });
-  const { seedNodes: focusedSeedNodes, seedOrigin: focusedSeedOrigin } =
-    useFocusedNetworkSeed(centerEntityId);
+  const {
+    seedNodes: focusedSeedNodes,
+    seedOrigin: focusedSeedOrigin,
+    error: focusedSeedError,
+    isLoading: focusedSeedLoading,
+    refetch: refetchFocusedSeed,
+  } = useFocusedNetworkSeed(centerEntityId);
   const seedNodes = centerEntityId ? focusedSeedNodes : modeSeedNodes;
+  // DW-322 — the error shell, its Retry and the retrying state follow the
+  // seed source on screen: a failed focused load is not an empty canvas.
+  const seedError = centerEntityId ? focusedSeedError : modeSeedError;
+  const seedLoading = centerEntityId ? focusedSeedLoading : modeSeedLoading;
+  const refetchSeed = centerEntityId ? refetchFocusedSeed : refetchModeSeed;
 
   /**
    * The focused node's id AND entity type, captured at focus time (61.4).
@@ -356,6 +366,12 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
     // Exiting a focused ("select a contact") view returns to the mode's normal seed set.
     if (centerEntityId) setGraphCenterEntity(null);
   };
+  /** DW-322 — the error shell's way out of a focused view that keeps failing:
+   * the canvas (and its exit control) is unmounted, so leave directly. */
+  const handleExitFocusedView = () => {
+    focusedEntityRef.current = null;
+    setGraphCenterEntity(null);
+  };
   /** Reset to seed view clears focus first, like `handleReset`, so the
    * reset's layout bump is free to reframe the camera (DW-115/156). The
    * focus clear skips its own camera reset: the bump's reframe is the one
@@ -486,6 +502,7 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
             mode={emptyDecision.mode}
             onRetry={() => void refetchSeed()}
             retrying={seedLoading}
+            onExitFocus={centerEntityId ? handleExitFocusedView : undefined}
           />
         </>
       )}

@@ -3490,7 +3490,8 @@ origin: review of branch `fix/dw-consent-followups` (`spec-dw-312-280-253-227-22
 location: src/plugins/gmail/GmailConnector.ts (inherited `BaseDataConnector.testConnection`, `authenticate`, `fetchData` catch), src/plugins/apple-contacts/connector/AppleContactsConnector.ts (`isAuthenticated`)
 severity: medium
 reason: `GmailConnector` inherits `BaseDataConnector.testConnection`, which reports `healthy: true` from `isAuthenticated` alone, so Gmail looks healthy while `gmail` consent is withdrawn — the gap DW-228 closed for Apple. `GmailConnector.authenticate` and the `fetchData` catch rebuild a thrown `ConsentGatedError` without its `code` (DW-227 fixed only the returned `getMessages` result). `AppleContactsConnector.isAuthenticated` (`connector:check`) ignores consent while `testConnection` now refuses. No production caller of `connector:test-connection` / `connector:check` today.
-status: open
+status: done 2026-11-24
+resolution: `GmailConnector.testConnection` reads the gmail consent gate once (new `GmailService.checkConsent`) and returns the refusal with its `CONSENT_*` code before credentials; `isAuthenticated` on both connectors is false while consent is refused; every connector catch keeps a thrown `ConsentGatedError` code via the shared `consentCodeOf`/`consentErrorCode` helpers in `consentInterlock.ts`. (`spec-dw-320-321-322-consent-and-graph-followups.md`)
 
 ### DW-321: A consent-stopped activity card shows the consent copy but offers no way to act on it
 
@@ -3498,7 +3499,8 @@ origin: review of branch `fix/dw-consent-followups` (`spec-dw-312-280-253-227-22
 location: src/renderer/src/components/activity/ActivityCard.tsx
 severity: medium
 reason: The `CONSENT_UNAVAILABLE` copy says to use Manage consent, but the card has no consent control or link to Settings → Privacy. Its Retry reruns straight into the same refusal. The text sits in a `truncate` span with no `title`, so the long consent copy is cut off. Fix: a consent CTA (or route) for a consent code, Retry suppressed or relabelled while consent is not `allow`, and the full text exposed.
-status: open
+status: done 2026-11-24
+resolution: A consent-stopped Gmail activity card manages consent in place (user decision): the expanded body offers Manage consent (the Gmail consent row); Retry follows the gmail consent record (hidden until granted, re-read on the row's changes); the full message is exposed to assistive tech; non-Gmail consent codes show the message only. (`spec-dw-320-321-322-consent-and-graph-followups.md`)
 
 ### DW-322: A failed focused-network (ego) graph load still shows an empty canvas with no message or Retry
 
@@ -3506,7 +3508,8 @@ origin: review of branch `fix/dw-graph-view` (`spec-dw-79-115-116-126-156-244-gr
 location: src/renderer/src/hooks/domain/useGraphDeclutterDisclosure.ts (`nextEmptyDecision` returns `canvas` for `isFocusedNetwork`), the focused-network seed hook
 severity: medium
 reason: DW-79 fixed the mode-seed path only. With `centerEntityId` set, `useGraphSeed` is disabled and the focused-network seed hook loads the graph; a failure there still leaves an empty canvas, the DW-79 symptom. Fix: surface that hook's error through the same `'error'` decision and Retry.
-status: open
+status: done 2026-11-24
+resolution: The focused-network seed's load error and loading state feed the `'error'` decision (now checked before the focused-network canvas shortcut); Retry reloads the focused network, and a second action returns to the full graph. (`spec-dw-320-321-322-consent-and-graph-followups.md`)
 
 ### DW-323: The heavy agent tools are not yet bound by the per-session ceilings
 

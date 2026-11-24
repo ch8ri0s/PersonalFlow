@@ -8,6 +8,7 @@
  * text, argument names, error text or sizes.
  *
  * - `outcome` / `reason`: a typed refusal code → `refused` with that code;
+ *   a call refused by the full call queue (70.4) → `refused` / `queue_full`;
  *   a throw → `failed` / `internal_error`; an untyped `isError` →
  *   `failed` / `tool_error`; otherwise `succeeded` / null.
  * - Refusals coalesce per `(host, reason)` in one 10 s window: the first is
@@ -95,6 +96,16 @@ function classify(outcome: AgentCallOutcome, hasher: ParamsHasher): Classified {
         entity_ids_returned: [],
         params_hash: hasher.hash(outcome.name, outcome.args),
       };
+    case 'busy': {
+      const tool = outcome.entry?.name ?? null;
+      return {
+        tool,
+        outcome: 'refused',
+        reason: 'queue_full',
+        entity_ids_returned: [],
+        params_hash: hasher.hash(tool ?? outcome.name, outcome.args),
+      };
+    }
     case 'tool': {
       const tool = outcome.entry.name;
       const params_hash = hasher.hash(tool, outcome.args);

@@ -78,7 +78,17 @@ export function isAgentErrorCode(value: unknown): value is AgentErrorCode {
 
 /** Body of a typed agent error, as serialized into the result text. */
 export interface AgentErrorBody {
-  error: { code: AgentErrorCode; message: string };
+  error: {
+    code: AgentErrorCode;
+    message: string;
+    /** A retry hint in milliseconds (Story 70.4: `RATE_LIMITED` / queue full). */
+    retry_after_ms?: number;
+  };
+}
+
+/** Optional fields of a typed agent error. */
+export interface AgentErrorOptions {
+  retry_after_ms?: number;
 }
 
 /**
@@ -94,13 +104,35 @@ export interface AgentErrorResult {
 
 export function agentErrorResult(
   code: AgentErrorCode,
-  message: string
+  message: string,
+  options: AgentErrorOptions = {}
 ): AgentErrorResult {
-  const body: AgentErrorBody = { error: { code, message } };
+  const body: AgentErrorBody = {
+    error:
+      options.retry_after_ms === undefined
+        ? { code, message }
+        : { code, message, retry_after_ms: options.retry_after_ms },
+  };
   return {
     content: [{ type: 'text', text: JSON.stringify(body) }],
     isError: true,
   };
+}
+
+/** Story 70.4: how long a host should wait before retrying a refused call. */
+export const QUEUE_FULL_RETRY_AFTER_MS = 1000;
+
+export const QUEUE_FULL_MESSAGE =
+  'PersonalFLOW is busy with other assistant calls. Retry in a few seconds.';
+
+/**
+ * The answer to a call refused because the ledger's call queue is full:
+ * `RATE_LIMITED` with a retry hint (Story 70.4).
+ */
+export function queueFullResult(): AgentErrorResult {
+  return agentErrorResult('RATE_LIMITED', QUEUE_FULL_MESSAGE, {
+    retry_after_ms: QUEUE_FULL_RETRY_AFTER_MS,
+  });
 }
 
 /**

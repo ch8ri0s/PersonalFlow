@@ -27,6 +27,7 @@ import type {
 } from '../../../../services/kg/IntelligenceService.types';
 import type { AgentReadScope } from '../../../../types/kg/agentReadScopeToken';
 import { textResponse, errorResponse } from '../../../utils';
+import { yieldToEventLoop } from '../../../../utils/yieldToEventLoop';
 
 /** A signal inside a listed contact: its `entity_id` is the item's own. */
 function withoutEntityId(signal: GapSignal): Omit<GapSignal, 'entity_id'> {
@@ -65,15 +66,17 @@ async function graphGaps(
   paging: { page: number; page_size: number }
 ) {
   const { page } = paging;
-  const [rollup, review] = await Promise.all([
-    reads.gapRollup(scope),
-    reads.gapReview(scope, paging),
-  ]);
+  // Story 70.4: two sequential passes with an event-loop turn between them,
+  // not one `Promise.all` that runs both whole-graph reads back to back.
+  // The counts and the page can therefore see consecutive graph states.
+  const rollup = await reads.gapRollup(scope);
   if (!rollup.success || !rollup.data) {
     return errorResponse(
       `Error computing gap counts: ${rollup.error || 'Failed'}`
     );
   }
+  await yieldToEventLoop();
+  const review = await reads.gapReview(scope, paging);
   if (!review.success || !review.data) {
     return errorResponse(
       `Error listing contacts with gaps: ${review.error || 'Failed'}`

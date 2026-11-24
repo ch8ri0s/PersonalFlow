@@ -9,6 +9,9 @@ import {
   agentErrorResult,
   isAgentErrorCode,
   isAssistantHostId,
+  QUEUE_FULL_MESSAGE,
+  QUEUE_FULL_RETRY_AFTER_MS,
+  queueFullResult,
   readAgentErrorCode,
 } from '../../../../src/shared/agentSurface/agentSurfaceTypes';
 
@@ -57,6 +60,31 @@ describe('agent surface types', () => {
       error: { code: 'TOOL_OFF', message: 'Read access is off' },
     });
     expect(readAgentErrorCode(result)).toBe('TOOL_OFF');
+  });
+
+  it('carries an optional retry hint (Story 70.4)', () => {
+    const result = agentErrorResult('RATE_LIMITED', 'busy', {
+      retry_after_ms: 250,
+    });
+    expect(JSON.parse(result.content[0].text)).toEqual({
+      error: { code: 'RATE_LIMITED', message: 'busy', retry_after_ms: 250 },
+    });
+  });
+
+  it('answers a full queue with RATE_LIMITED and a 1 s retry hint', () => {
+    const result = queueFullResult();
+    expect(QUEUE_FULL_RETRY_AFTER_MS).toBe(1000);
+    expect(JSON.parse(result.content[0].text)).toEqual({
+      error: {
+        code: 'RATE_LIMITED',
+        message: QUEUE_FULL_MESSAGE,
+        retry_after_ms: 1000,
+      },
+    });
+    expect(QUEUE_FULL_MESSAGE).toBe(
+      'PersonalFLOW is busy with other assistant calls. Retry in a few seconds.'
+    );
+    expect(readAgentErrorCode(result)).toBe('RATE_LIMITED');
   });
 
   it('reads no code from a success or an untyped error', () => {

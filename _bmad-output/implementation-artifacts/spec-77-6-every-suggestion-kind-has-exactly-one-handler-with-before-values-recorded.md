@@ -2,7 +2,7 @@
 title: 'Story 77.6 — Every suggestion kind has exactly one handler, with before-values recorded'
 type: 'feature'
 created: '2026-11-24'
-status: 'draft'
+status: 'in-progress'
 route: 'dispatch'
 review_loop_iteration: 0
 context:
@@ -20,15 +20,23 @@ context:
 
 ## Boundaries & Constraints
 
-**Always:** forward-only, self-contained ESM migration, idempotent (no-op when the CHECK already lists `end_relation`). The migration copies columns explicitly and keeps ids. It checks, inside the runner's transaction, that the audit row count and every `job_change_hint_suppressions.suggestion_id` link are the same after the rebuild; if not, it throws and the runner rolls back. Approval keeps its after-commit graph-change scope, and the `suggestion` change still comes from `AISuggestionRepositoryFacade.approve`. Console approvals keep their current results and tests.
+**Always:** forward-only, self-contained ESM migration, idempotent (no-op when the CHECK already lists `end_relation`). The migration copies columns explicitly and keeps ids. It finds the tables that reference `ai_suggestions` from the live schema (`PRAGMA foreign_key_list`), never from a hard-coded list. It saves CASCADE children whole and SET NULL children's links in TEMP tables, then restores them. It re-creates every index, trigger and view on the rebuilt table. Inside the runner's transaction it checks child row counts, restored links and `PRAGMA foreign_key_check`; on any mismatch it throws and the runner rolls back. Approval keeps its after-commit graph-change scope, and the `suggestion` change still comes from `AISuggestionRepositoryFacade.approve`. Console approvals keep their current results and tests.
 
 **Never:** build appliers for the agent kinds (77.4, 77.5, 78.1); no renderer or UI change; no backfill of old approvals; no new suggestion table; no edits to shipped migrations; no `PRAGMA foreign_keys` toggle inside the migration (it does nothing inside a transaction).
+
+**Decisions (owner, 2026-11-24, "Recommandations"):**
+
+- Q1 (a): `duplicate_groups` (its `detection_method` CHECK blocks 77.7's `agent:<host_id>`) is rebuilt by 77.7, not here. "No other story rebuilds those tables" means the three suggestion tables; the epic is amended to say so.
+- Q2 (a): the DB accepts all six agent kinds now. Each kind joins the TS union with its applier in 77.4, 77.5 or 78.1. Approving one before then throws and the row stays pending.
+- Q3 (a): no schema change on `contact_interactions` (`source` has no CHECK). A test proves an `agent:<host_id>` row inserts and is read back by `getLatestInteraction`.
+- Q4 (a): no new values for the envelope-derived kinds. The Agent Sensor reuses `tag_link` (`relationship`) and `job_change`, plus `interaction`.
+- One spec, one PR.
 
 ## I/O & Edge-Case Matrix
 
 | Scenario             | Input / State                                                                              | Expected                                                                                                                                      | Error handling                            |
 | -------------------- | ------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------- |
-| Rebuild with history | DB holding suggestions, audit rows, suppressions                                           | All rows, ids and links survive; `end_relation`/`interaction` insert; `before_json` exists                                                    | count mismatch → throw, rollback          |
+| Rebuild with history | DB holding suggestions, audit rows, suppression and blocklist links                        | All rows, ids and links survive; `end_relation`/`interaction` insert; `before_json` exists                                                    | count mismatch → throw, rollback          |
 | Re-run               | already migrated                                                                           | no-op                                                                                                                                         | —                                         |
 | Generic create       | `contact` with email + company                                                             | same entities and relations as today; one `entity_created` audit row per created row, `before_json` NULL                                      | —                                         |
 | Conflict applier     | `linkedin_field_conflict`                                                                  | `entity_updated` rows carry a JSON snapshot of the contact or `works_at` row before the change; rows the applier created get `entity_created` | applier failure → rollback, stays pending |
@@ -37,17 +45,10 @@ context:
 
 </frozen-after-approval>
 
-## Open Questions
-
-1. **`duplicate_groups` blocks 77.7.** `chk_detection_method` allows only `vector|fuzzy|manual` (`20251117000000-add-dedup-merge-tables.ts:32`), so 77.7's `agent:<host_id>` fails. That table has a CASCADE child and a NO ACTION child (`merge_history`). Options: (a) 77.7 owns that rebuild; AR-20 names only the three suggestion tables, so no two stories rebuild the same table (**recommended**); (b) fold it into this migration (bigger, riskier story); (c) 77.7 writes `manual` and keeps the host elsewhere (loses the agent marker).
-2. **Agent kinds without an applier.** Options: (a) the DB accepts all six now; a kind joins the TS union with its applier in 77.4/77.5/78.1; approving one before that throws (**recommended**); (b) build all six appliers here (duplicates three later stories).
-3. **`contact_interactions` needs no migration.** `source` has no CHECK (`20260713010000-add-contact-interactions.ts:35-43`), so `agent:<host_id>` is already accepted. Options: (a) no schema change; a test proves an `agent:h1` row inserts and is read by `getLatestInteraction` (**recommended**); (b) add a closed CHECK (`gmail|calendar|agent|agent:%`), which means rebuilding a third table.
-4. **"Envelope-derived kinds."** No planning doc names them. 78.3 says the Sensor feeds `EmailMetadataTagWorkflow` and `JobChangeHintService` unchanged, so its kinds are the existing `tag_link` (`relationship`) and `job_change`, plus `interaction`. Options: (a) add no new values (**recommended**); (b) reserve new names now.
-
 ## Code Map
 
 - `src/database/migrations/20260713020000-widen-suggestion-type-job-change.ts` -- pattern to copy (explicit columns, five indexes recreated). Its plain DROP also **cascade-deleted every audit row** on real DBs, because the runner keeps `foreign_keys = ON` (`connection-helpers.ts:41`, `migrationConfig.ts:191-200`; reproduced with a throwaway probe).
-- Inbound FKs on `ai_suggestions`: `ai_suggestion_audit` (CASCADE, `20260210000000:38`) and `job_change_hint_suppressions` (SET NULL, `20260713030000:23`). The blocklist FK was dropped by `20260214100000`. No triggers or FTS tables.
+- Inbound FKs on `ai_suggestions`, live (`PRAGMA foreign_key_list` on a DB built from the full migration chain): `ai_suggestion_audit` (CASCADE, `20260210000000:38`) and `job_change_hint_suppressions` (SET NULL, `20260713030000:23`). `dismissed_email_blocklist` was created with a SET NULL FK (`20260211000000:20`), but `20260214100000` rebuilt it without one. The migration handles it anyway, in case an install still has it, and the test seeds that shape. No triggers, views or FTS tables.
 - `src/services/kg/workflows/suggestionApproval/SuggestionWorkflowService.ts:88-296` -- transaction + scope (`:113-126`), guard chain (`:146-226`), generic create (`:228-295`).
 - `suggestionApprovalGuards.ts`, `conflictApplierApproval.ts`, `jobChangeHintApproval.ts`, `SuggestionApprovalHelpers.ts` -- current per-kind logic; the appliers are opaque `(payload) => {success}`.
 - `src/repositories/aiSuggestion/AISuggestion.types.ts:13-21` -- TS `SuggestionType` is narrower than the DB CHECK.

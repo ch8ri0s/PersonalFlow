@@ -15,7 +15,7 @@
  * 4. Plugins register their prompts. Tools come from the catalog only.
  */
 /* eslint-disable no-console -- stdio MCP process: stderr is the only
-   diagnostics channel, matching src/mcp/server.ts. */
+   diagnostics channel, matching src/mcp/headlessServer.ts. */
 
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { installAuditLogging } from './audit';

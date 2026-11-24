@@ -10,9 +10,12 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readFileSync,
   rmSync,
+  statSync,
   writeFileSync,
 } from 'node:fs';
+import { agentLedgerPathsFor } from '../../../../../src/config/applicationPaths';
 import { Server } from 'node:net';
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
@@ -317,5 +320,74 @@ describe('agent ledger lifecycle', () => {
       'TOOL_OFF'
     );
     client.close();
+  });
+
+  describe('disabled marker (Story 70.5, D2)', () => {
+    const marker = () => agentLedgerPathsFor(userDataPath).disabledMarkerPath;
+
+    it('writes {version: 1, pid} 0600, with no secret, while access is off', async () => {
+      await start();
+      expect(JSON.parse(readFileSync(marker(), 'utf8'))).toEqual({
+        version: 1,
+        pid: process.pid,
+      });
+      expect(statSync(marker()).mode & 0o777).toBe(0o600);
+      expect(statSync(endpoint().ledgerDirectory).mode & 0o777).toBe(0o700);
+    });
+
+    it('removes it when the ledger binds, rewrites it when access goes off', async () => {
+      await start();
+      enabled = true;
+      await notifyMcpEnabledChanged();
+      expect(existsSync(marker())).toBe(false);
+      enabled = false;
+      await notifyMcpEnabledChanged();
+      expect(existsSync(marker())).toBe(true);
+    });
+
+    it('removes it synchronously in before-quit', async () => {
+      await start();
+      discardAgentLedgerFilesSync();
+      expect(existsSync(marker())).toBe(false);
+    });
+
+    it('stop removes it too', async () => {
+      await start();
+      await stopAgentLedger();
+      expect(existsSync(marker())).toBe(false);
+    });
+
+    it("corrects a crashed run's leftover at boot (removed when access is on)", async () => {
+      mkdirSync(endpoint().ledgerDirectory, { recursive: true, mode: 0o700 });
+      writeFileSync(marker(), '{"version":1,"pid":1}', { mode: 0o600 });
+      enabled = true;
+      await start();
+      expect(existsSync(marker())).toBe(false);
+    });
+
+    it('writes nothing when the setting is unreadable, removes a leftover', async () => {
+      mkdirSync(endpoint().ledgerDirectory, { recursive: true, mode: 0o700 });
+      writeFileSync(marker(), '{}', { mode: 0o600 });
+      enabled = 'unreadable';
+      await start();
+      expect(existsSync(marker())).toBe(false);
+    });
+
+    it('never touches it without the single-instance lock or on Windows', async () => {
+      lock = false;
+      await start();
+      expect(existsSync(marker())).toBe(false);
+      lock = true;
+      await stopAgentLedger();
+      await start({ platform: 'win32' });
+      expect(existsSync(marker())).toBe(false);
+    });
+
+    it('is not written into a directory that is not private', async () => {
+      mkdirSync(endpoint().ledgerDirectory, { recursive: true });
+      chmodSync(endpoint().ledgerDirectory, 0o755);
+      expect((await start()).state).toBe('disabled');
+      expect(existsSync(marker())).toBe(false);
+    });
   });
 });

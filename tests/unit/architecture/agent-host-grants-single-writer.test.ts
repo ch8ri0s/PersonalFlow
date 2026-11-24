@@ -187,7 +187,7 @@ describe(
         // composition root: builds the one service
         'src/core/composition/adapters/ElectronAdapter.ts',
         // headless reader for its gate
-        'src/mcp/server.ts',
+        'src/mcp/headlessServer.ts',
       ]);
     });
 

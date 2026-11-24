@@ -9,8 +9,9 @@
  *   in-process handler call on the same services — stays ≤ 50 ms at p95.
  *
  * Measured with `LedgerTestClient` against a real `AgentLedgerServer` and the
- * real dispatcher over real services. The proxy end-to-end number belongs to
- * Story 70.5. Runs only where `PF_AGENT_DISPATCH_PERF` is set: the nightly
+ * real dispatcher over real services. Story 70.5 adds the proxy end-to-end
+ * case: the built stdio proxy bundle, spawned as a child and driven by an MCP
+ * client, reads in ≤ 2 s on the same base. Runs only where `PF_AGENT_DISPATCH_PERF` is set: the nightly
  * macOS `agent-dispatch-perf` job (non-gating). Every other run, including
  * `npm run test:perf` and `test:ci:full`, skips it.
  */
@@ -24,7 +25,10 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
+import { createRequire } from 'node:module';
 import Database from 'better-sqlite3';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { CoreServiceRegistry } from '../../src/core/composition/CoreServiceRegistry';
 import { headlessInit } from '../../src/mcp/headlessInit';
 import type { ServiceContainer } from '../../src/mcp/types';
@@ -32,11 +36,20 @@ import { AgentLedgerServer } from '../../src/electron/main/agentLedger/agentLedg
 import { resolveLedgerEndpoint } from '../../src/electron/main/agentLedger/endpointPath';
 import { createAgentDispatcher } from '../../src/electron/main/agentDispatcher/agentDispatcher';
 import { AGENT_TOOL_HANDLERS } from '../../src/mcp/catalog/handlers';
+import { createHostGrantGate } from '../../src/electron/main/agentDispatcher/hostGrantGate';
+import { createGrantResponseFilter } from '../../src/electron/main/agentDispatcher/dispatcherSeams';
+import { createHostGrantSnapshots } from '../../src/electron/main/agentDispatcher/hostGrantSnapshots';
+import { grantServiceFor } from '../integration/mcp/legacyHostGrant';
 import { testAuditor } from '../unit/electron/main/agentDispatcher/dispatcherTestKit';
 import {
   LedgerTestClient,
   readKey,
 } from '../unit/electron/main/agentLedger/ledgerTestClient';
+
+const require_ = createRequire(import.meta.url);
+const { buildMcpProxy } = require_(
+  path.join(__dirname, '../../scripts/build-mcp-proxy.cjs')
+);
 
 const CONTACTS = 10_000;
 const READ_BUDGET_MS = 2_000;
@@ -63,6 +76,9 @@ async function migrateAndEnable(dbPath: string): Promise<void> {
     value: true,
   });
   expect(enabled.success, enabled.error).toBe(true);
+  // Story 71.3: the user enabled this host in the app.
+  const host = await grantServiceFor(shared).enableHost('claude-code');
+  expect(host.success, host.error).toBe(true);
   await registry.shutdown();
 }
 
@@ -102,6 +118,8 @@ describe.skipIf(!process.env.PF_AGENT_DISPATCH_PERF)(
     let services: ServiceContainer;
     let server: AgentLedgerServer;
     let client: LedgerTestClient;
+    let bundle: string;
+    let descriptorPath: string;
     const savedEnv: Partial<Record<(typeof ENV_KEYS)[number], string>> = {};
 
     beforeAll(async () => {
@@ -119,9 +137,17 @@ describe.skipIf(!process.env.PF_AGENT_DISPATCH_PERF)(
       vi.spyOn(console, 'error').mockImplementation(() => {});
       services = await headlessInit(dbPath);
 
+      // Wired as installAgentDispatcher wires it (Stories 71.3, 72.4).
+      const grants = grantServiceFor(services);
+      const snapshots = createHostGrantSnapshots();
       const dispatcher = createAgentDispatcher({
         services,
-        getSettingsService: () => services.settingsService,
+        gate: createHostGrantGate({
+          getSettingsService: () => services.settingsService,
+          getGrantService: () => grants,
+          snapshots,
+        }),
+        filter: createGrantResponseFilter({ snapshots, report: () => {} }),
         auditor: testAuditor(services.auditLogService),
       });
       const endpoint = resolveLedgerEndpoint({
@@ -133,6 +159,10 @@ describe.skipIf(!process.env.PF_AGENT_DISPATCH_PERF)(
         callHandler: () => dispatcher,
       });
       await server.start();
+      descriptorPath = endpoint.descriptorPath;
+      bundle = path.join(tmpDir, 'dist-mcp', 'mcp', 'server.js');
+      const { violations } = await buildMcpProxy({ outfile: bundle });
+      expect(violations).toEqual([]);
       client = await LedgerTestClient.connect(endpoint.socketPath);
       await client.hello(readKey(endpoint.descriptorPath));
     }, 180_000);
@@ -179,9 +209,12 @@ describe.skipIf(!process.env.PF_AGENT_DISPATCH_PERF)(
     it('adds at most 50 ms p95 over the in-process handler', async () => {
       const args = { query: 'First4242', limit: 20 };
       const inProcess = AGENT_TOOL_HANDLERS['find-contacts'](services);
+      const inProcessContext = () => ({
+        scope: services.agentReadService.buildScope(),
+      });
 
       for (let i = 0; i < WARMUP; i++) {
-        await inProcess(args);
+        await inProcess(args, inProcessContext());
         await overSocket('find-contacts', args);
       }
 
@@ -189,7 +222,7 @@ describe.skipIf(!process.env.PF_AGENT_DISPATCH_PERF)(
       const overheads: number[] = [];
       for (let i = 0; i < SAMPLES; i++) {
         const start = performance.now();
-        await inProcess(args);
+        await inProcess(args, inProcessContext());
         const local = performance.now() - start;
         overheads.push((await overSocket('find-contacts', args)) - local);
       }
@@ -199,6 +232,33 @@ describe.skipIf(!process.env.PF_AGENT_DISPATCH_PERF)(
         `[agent-dispatch-bench] dispatch overhead p95 ${p95.toFixed(1)} ms`
       );
       expect(p95).toBeLessThanOrEqual(OVERHEAD_P95_BUDGET_MS);
+    }, 120_000);
+
+    it('Story 70.5: a find-contacts read through the stdio proxy finishes within 2 s', async () => {
+      const transport = new StdioClientTransport({
+        command: process.execPath,
+        args: [bundle, '--descriptor', descriptorPath, '--host', 'claude-code'],
+        stderr: 'pipe',
+      });
+      const mcp = new Client({ name: 'bench', version: '1.0.0' });
+      try {
+        await mcp.connect(transport);
+        // Warm the proxy's ledger session once (hello), as a host would.
+        await mcp.callTool({ name: 'crm-summary', arguments: {} });
+        const start = performance.now();
+        const result = await mcp.callTool({
+          name: 'find-contacts',
+          arguments: { query: 'First42', limit: 20 },
+        });
+        const ms = performance.now() - start;
+        expect(result.isError, JSON.stringify(result)).toBeFalsy();
+        console.info(
+          `[agent-dispatch-bench] find-contacts through the proxy: ${ms.toFixed(1)} ms`
+        );
+        expect(ms).toBeLessThanOrEqual(READ_BUDGET_MS);
+      } finally {
+        await mcp.close();
+      }
     }, 120_000);
   }
 );

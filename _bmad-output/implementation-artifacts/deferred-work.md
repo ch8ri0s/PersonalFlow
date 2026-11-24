@@ -3149,6 +3149,7 @@ status: open
   status: open
   severity: low
   triaged: 2026-11-19 still open — src/main/index.ts:410-418 starts the ledger. Only unit tests cover the agentLedger modules; no e2e/smoke test asserts start-after-ready or the before-quit discard/stop.
+  updated: 2026-11-23 (Story 70.5, D5) — re-pointed to a Playwright launch smoke test. `tests/integration/mcp/proxyLedger.e2e.integration.test.ts` now covers everything below the `src/main/index.ts` call sites (built proxy bundle → real ledger server → dispatcher → seeded DB); only the call sites themselves (start after services ready, `discardAgentLedgerFilesSync` + `stopAgentLedger` in `before-quit`, and the D2 disabled marker they drive) remain, and they need the app launched for real.
 
 - source_spec: `_bmad-output/implementation-artifacts/spec-70-1-personalflow-listens-for-agents-on-a-private-local-connection.md`
   summary: The tmpdir fallback directory name (`pf-ledger-<sha256(userData)[:16]>`) is predictable, so another local user on a shared `/tmp` can pre-create it and keep agent access off.
@@ -3187,16 +3188,18 @@ status: open
 - source_spec: `_bmad-output/implementation-artifacts/spec-70-2-agent-commands-run-on-the-app-s-own-services.md`
   summary: Benchmark agent reads end to end through the stdio proxy (10k contacts, read ≤ 2 s, proxy overhead) once the proxy exists; Story 70.5 owns it.
   evidence: Epic 70 Story 70.2 AC asks for the benchmark "through the proxy", but the proxy is Story 70.5. Olivier (2026-11-17, Q4) chose to measure 70.2 over the ledger socket in a nightly macOS job and move the proxy number to 70.5.
-  status: open
+  status: done
   severity: low
   triaged: 2026-11-19 still open — owned by 70-5 (backlog); 70.2 benchmark runs over the ledger socket
+  resolution: 2026-11-23 Story 70.5 — `tests/performance/agentDispatch.perf.test.ts` (`PF_AGENT_DISPATCH_PERF`, nightly) builds the proxy bundle, spawns it under an MCP client and asserts a `find-contacts` read on the 10k-contact base in ≤ 2 s. The harness was also brought up to date with the 71.3 / 72.4 / 72.5 dispatcher (host grant gate, response filter, read scope), which had left every case failing.
 
 - source_spec: `_bmad-output/implementation-artifacts/spec-70-2-agent-commands-run-on-the-app-s-own-services.md`
   summary: Serve `start-personalflow` on the proxy side (Story 70.5); the ledger catalog cannot list it.
   evidence: The 70.2 AC says `tools/list` returns "the read tools plus `start-personalflow`", but no catalog entry exists (`grep -rn start-personalflow src tests` is empty) and architecture.md AD-21 makes it a proxy-side launcher that runs only while the app is down.
-  status: open
+  status: done
   severity: medium
   triaged: 2026-11-19 still open — no start-personalflow in src/tests; owned by 70-5 (backlog)
+  resolution: 2026-11-23 Story 70.5 — `src/mcp/proxy/startPersonalflow.ts`, listed by the proxy's `tools/list` after the snapshot. It reports "already running" when a ledger answers; otherwise it spawns `process.execPath` detached with `ELECTRON_RUN_AS_NODE` stripped (plain Node: `NOT_AVAILABLE_TO_HOSTS`). It launches the app with its window (D3); the tray / hidden start is DW-315.
 
 - source_spec: `_bmad-output/implementation-artifacts/spec-70-2-agent-commands-run-on-the-app-s-own-services.md`
   summary: Add the suggestion workflow, `ContactSuggestionPipeline` (no longer constructed inside `propose-contact`) and the suggestion blocklist to `AgentSurfaceServices` with Story 77.6, which serves the proposal tools.
@@ -3241,6 +3244,7 @@ status: open
   status: open
   severity: medium
   triaged: 2026-11-19 still open — src/main/index.ts:420 installAgentDispatcher() still untested; cover in 70-5 e2e
+  updated: 2026-11-23 (Story 70.5, D5) — re-pointed to a Playwright launch smoke test. The 70.5 e2e (`tests/integration/mcp/proxyLedger.e2e.integration.test.ts`) still builds the dispatcher by hand over `headlessInit` services: it proves the proxy → ledger → dispatcher path, not the `installAgentDispatcher()` call site or `buildAgentSurfaceServices` on a real `ElectronServices` tree, which need the app launched.
 
 - source_spec: `_bmad-output/implementation-artifacts/spec-70-2-agent-commands-run-on-the-app-s-own-services.md`
   summary: `CrmSummaryRepository` excludes soft-deleted contacts (`deleted_at IS NULL`) only from the orphan count; the missing-info and top-tags counts still include them.
@@ -3435,4 +3439,31 @@ location: src/mcp/plugins/*/tools/ (e.g. `errorResponse(`Error: ${error.message}
 source_spec: `_bmad-output/implementation-artifacts/spec-72-4-choose-what-agents-never-see.md`
 severity: medium
 reason: Story 72.4's filter (approved spec) never redacts `isError` results; it only adds the marker. Several handlers interpolate a service error message into the text, and a validation or SQL error can quote an input or stored value (an address, a phone number). Pre-existing (not caused by 72.4). Fix: make every tool error a fixed text (the ledger already maps throws to `HANDLER_FAILED_MESSAGE`), with the cause logged by error name only, and add an architecture test that no handler interpolates `error.message` / `result.error` into a result.
+status: open
+
+### DW-315: `start-personalflow` launches the app with its window; the tray and a hidden start belong to Story 70.6
+
+origin: Story 70.5 decision D3 (user decision 2026-11-23, option A)
+location: src/mcp/proxy/startPersonalflow.ts, src/main/index.ts
+source_spec: `_bmad-output/implementation-artifacts/spec-70-5-claude-desktop-cursor-and-other-mcp-agents-use-the-running-app-too.md`
+severity: low
+reason: Epic 70 wants `start-personalflow` to launch the app "to the tray". 70.5 launches it normally (window shown), because the tray does not exist until Story 70.6. When 70.6 lands the tray, give the app a hidden-start launch argument (window not shown, tray only) and have `startPersonalflow` pass it; keep `ELECTRON_RUN_AS_NODE` stripped and the single-instance handover. The epic AC carries the same pointer ("amended by user decision 2026-11-23").
+status: open
+
+### DW-316: On Windows the AI Agent Access panel shows proxy snippets that cannot connect yet
+
+origin: Story 70.5 review pass 1 (Edge Case Hunter, Blind Hunter), 2026-11-23
+location: src/electron/mcp/mcpLaunchConfig.ts (`buildClaudeCodeSnippet`, `shellQuote`), src/renderer/src/components/settings/panels/MCPSettingsSection.parts.tsx
+source_spec: `_bmad-output/implementation-artifacts/spec-70-5-claude-desktop-cursor-and-other-mcp-agents-use-the-running-app-too.md`
+severity: low
+reason: The ledger never listens on Windows (70.1 Windows half, deferred), so the proxy always answers `LEDGER_NOT_RUNNING` there (70.5 D6). The panel still renders the three snippets, and the Claude Code command uses POSIX single-quote escaping that cmd.exe / PowerShell do not understand for paths with spaces. Fix together with the Windows half: platform-specific quoting (or a "not yet available on Windows" note) and a test per platform.
+status: open
+
+### DW-317: Linux AppImage: the snippet command and `start-personalflow` use the transient `process.execPath`
+
+origin: Story 70.5 review pass 1 (Blind Hunter), 2026-11-23
+location: src/electron/mcp/mcpLaunchConfig.ts (`resolveMcpLaunchConfig` command), src/mcp/proxy/startPersonalflow.ts
+source_spec: `_bmad-output/implementation-artifacts/spec-70-5-claude-desktop-cursor-and-other-mcp-agents-use-the-running-app-too.md`
+severity: medium (unverified)
+reason: Pre-existing since #737: the packaged command is `process.execPath`. In an AppImage that is the `/tmp/.mount_*` path, which disappears when the app exits, so a copied config (and `start-personalflow`, whose only use is launching the app while it is down) would point at a missing binary. Unverified: settle it by packaging an AppImage and checking `process.execPath` vs `process.env.APPIMAGE`; if confirmed, prefer `APPIMAGE` when set.
 status: open

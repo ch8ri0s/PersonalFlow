@@ -72,6 +72,10 @@ function mockIpc(options: {
           success: true,
           data: {
             database_path: '/Users/test/.personalflow/data/personalflow.db',
+            mcp_claude_code_snippet:
+              'claude mcp add --scope user personalflow -- node /app/dist-mcp/mcp/server.js --descriptor /ud/agent-ledger/descriptor.json --host claude-code --profile full',
+            mcp_codex_snippet:
+              '[mcp_servers.personalflow]\ncommand = "node"\nargs = ["/app/dist-mcp/mcp/server.js", "--descriptor", "/ud/agent-ledger/descriptor.json", "--host", "codex-cli", "--profile", "full"]',
             mcp_config_json: JSON.stringify({
               mcpServers: {
                 personalflow: {
@@ -487,6 +491,36 @@ describe('MCPSettingsSection (Story 69.9)', () => {
 
     expect(writeText).toHaveBeenCalledTimes(1);
     expect(writeText.mock.calls[0][0]).toContain('personalflow');
+  });
+
+  it('shows copyable Claude Code and Codex snippets from the main process (Story 70.5)', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.assign(navigator, { clipboard: { writeText } });
+    await renderPanel();
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('mcp-config-toggle'));
+    });
+
+    const claude = screen.getByTestId('mcp-claude-code-snippet');
+    const codex = screen.getByTestId('mcp-codex-snippet');
+    for (const flag of ['--host', '--profile', '--descriptor']) {
+      expect(claude.textContent).toContain(flag);
+      expect(codex.textContent).toContain(flag);
+    }
+    expect(claude.textContent).toContain('claude-code');
+    expect(codex.textContent).toContain('codex-cli');
+    expect(screen.getByTestId('mcp-named-host-note')).toHaveTextContent(
+      enMcp.namedHostNote
+    );
+    expect(screen.getByTestId('mcp-codex-copy-button')).toHaveAttribute(
+      'aria-label',
+      `Copy ${enMcp.codexTitle}`
+    );
+
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('mcp-claude-code-copy-button'));
+    });
+    expect(writeText).toHaveBeenCalledWith(claude.textContent);
   });
 
   it('toggle has an accessible aria-label', async () => {

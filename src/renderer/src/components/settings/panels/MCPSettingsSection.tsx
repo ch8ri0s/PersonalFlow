@@ -91,6 +91,11 @@ const MCPSettingsSection: FC = () => {
   const [dbPath, setDbPath] = useState('');
   const [mcpConfigJson, setMcpConfigJson] = useState('');
   const [mcpServerPath, setMcpServerPath] = useState('');
+  // Story 70.5: named-assistant snippets, rendered in the main process.
+  const [hostSnippets, setHostSnippets] = useState({
+    claudeCode: '',
+    codex: '',
+  });
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [statusAuditId, setStatusAuditId] = useState<string | null>(null);
   const [showConsent, setShowConsent] = useState(false);
@@ -123,6 +128,10 @@ const MCPSettingsSection: FC = () => {
           if (dbInfoResult.data.mcp_config_json) {
             setMcpConfigJson(dbInfoResult.data.mcp_config_json);
           }
+          setHostSnippets({
+            claudeCode: dbInfoResult.data.mcp_claude_code_snippet ?? '',
+            codex: dbInfoResult.data.mcp_codex_snippet ?? '',
+          });
         }
       } catch {
         // Best-effort — defaults are sensible
@@ -197,17 +206,18 @@ const MCPSettingsSection: FC = () => {
           mcpServers: {
             personalflow: {
               command: 'node',
-              args: ['<path-to-personalflow>/dist-mcp/mcp/server.js'],
-              env: {
-                PERSONALFLOW_DB_PATH: dbPath || '<your-database-path>',
-              },
+              args: [
+                '<path-to-personalflow>/dist-mcp/mcp/server.js',
+                '--descriptor',
+                '<path-to-agent-ledger-descriptor>',
+              ],
             },
           },
         },
         null,
         2
       ),
-    [dbPath, mcpConfigJson]
+    [mcpConfigJson]
   );
 
   return (
@@ -306,6 +316,8 @@ const MCPSettingsSection: FC = () => {
 
           <AgentAccessConfigSnippet
             mcpJsonSnippet={mcpJsonSnippet}
+            claudeCodeSnippet={hostSnippets.claudeCode}
+            codexSnippet={hostSnippets.codex}
             mcpServerPath={mcpServerPath}
             dbPath={dbPath}
           />

@@ -3161,10 +3161,11 @@ status: open
 - source_spec: `_bmad-output/implementation-artifacts/spec-70-1-personalflow-listens-for-agents-on-a-private-local-connection.md`
   summary: Nothing tests the `src/main/index.ts` ledger wiring (start after services ready, sync file discard and stop on `before-quit`).
   evidence: No test loads `src/main/index.ts`. Cover it in an e2e or launch smoke test.
-  status: open
+  status: done 2026-11-24
   severity: low
   triaged: 2026-11-19 still open — src/main/index.ts:410-418 starts the ledger. Only unit tests cover the agentLedger modules; no e2e/smoke test asserts start-after-ready or the before-quit discard/stop.
   updated: 2026-11-23 (Story 70.5, D5) — re-pointed to a Playwright launch smoke test. `tests/integration/mcp/proxyLedger.e2e.integration.test.ts` now covers everything below the `src/main/index.ts` call sites (built proxy bundle → real ledger server → dispatcher → seeded DB); only the call sites themselves (start after services ready, `discardAgentLedgerFilesSync` + `stopAgentLedger` in `before-quit`, and the D2 disabled marker they drive) remain, and they need the app launched for real.
+  resolution: 2026-11-24 Story 70.6 (D9) — `tests/e2e/smoke/agent-background.spec.ts` launches the dev build with its own userData: turning access on binds the ledger (descriptor written after services are ready), closing the window leaves the process alive with the window hidden, and `app.quit()` runs the quit sequence, which removes the descriptor. The quit ordering itself is unit-tested through `quitSequence.ts`.
 
 - source_spec: `_bmad-output/implementation-artifacts/spec-70-1-personalflow-listens-for-agents-on-a-private-local-connection.md`
   summary: The tmpdir fallback directory name (`pf-ledger-<sha256(userData)[:16]>`) is predictable, so another local user on a shared `/tmp` can pre-create it and keep agent access off.
@@ -3289,7 +3290,8 @@ status: open
 - source_spec: `_bmad-output/implementation-artifacts/spec-71-2-every-agent-action-is-recorded-with-who-what-and-the-outcome.md`
   summary: Coalesced refusal summaries flushed at ledger stop are written fire-and-forget, and quit does not await `stopAgentLedger()`, so a summary can be lost if the database closes first.
   evidence: `agentCallAuditor.ts` `onSummary` → `void writeSummary(...)`; `agentLedgerServer.stop()` calls `flush` synchronously, the same pattern as the 70.1 hello `LedgerAuditor.flush()`; `src/main/index.ts` `stopAgentLedgerOnQuit` does not await. Owner: Story 70.6 (quitting is handled cleanly).
-  status: open
+  resolution: 2026-11-24 Story 70.6 — `agentCallAuditor.flush()` and the hello `LedgerAuditor.flush()` return the writes still in flight; `AgentLedgerServer.stop()` awaits both, and the quit sequence (`src/electron/main/appLifecycle/quitSequence.ts`) awaits `stopAgentLedger()` before `shutdownServices()`. Electron itself still does not wait for the async `before-quit` (exit timing unchanged, Story 70.6 Q1).
+  status: done 2026-11-24
 
 ### DW-292: Renderer TagService/tagOperations expose tag:create, tag:update and tag:delete but no main-process handler serves them
 
@@ -3465,7 +3467,8 @@ location: src/mcp/proxy/startPersonalflow.ts, src/main/index.ts
 source_spec: `_bmad-output/implementation-artifacts/spec-70-5-claude-desktop-cursor-and-other-mcp-agents-use-the-running-app-too.md`
 severity: low
 reason: Epic 70 wants `start-personalflow` to launch the app "to the tray". 70.5 launches it normally (window shown), because the tray does not exist until Story 70.6. When 70.6 lands the tray, give the app a hidden-start launch argument (window not shown, tray only) and have `startPersonalflow` pass it; keep `ELECTRON_RUN_AS_NODE` stripped and the single-instance handover. The epic AC carries the same pointer ("amended by user decision 2026-11-23").
-status: open
+resolution: 2026-11-24 Story 70.6 — `startPersonalflow` spawns `process.execPath --background` (`BACKGROUND_ARG`, `src/shared/appLaunch.ts`), `ELECTRON_RUN_AS_NODE` still stripped. The app creates its window hidden and, once the first reconcile resolves, stays hidden behind the tray when agent access is on and shows the window otherwise (`settleBackgroundStart`, `src/electron/main/appLifecycle/backgroundMode.ts`). The single-instance lock is now taken before any window exists; a second launch quits silently and the running app stays hidden for `--background`.
+status: done 2026-11-24
 
 ### DW-316: On Windows the AI Agent Access panel shows proxy snippets that cannot connect yet
 
@@ -3533,4 +3536,31 @@ location: src/services/kg/workflows/DuplicateScanService.ts (`runFullScan` → `
 source_spec: `_bmad-output/implementation-artifacts/spec-70-4-agent-bursts-never-freeze-the-app.md`
 severity: low
 reason: The scan scores the contacts it read at the start. Deletes are soft (`is_current = 0`), so the foreign keys still resolve, and a contact deleted while the scan runs is stored as a `pending` suggestion. `getDuplicateSuggestions` does not filter on `is_current`. This could already happen for a delete committed between the scan's read and its write. Story 70.4's yields (every 250 pairs) widen that window; they do not create it. The agent tool runs with `persist: false` and stores nothing. Fix: filter non-current contacts in `getDuplicateSuggestions`, or re-check `is_current` before the upsert.
+status: open
+
+### DW-326: Quitting does not wait for an agent call that is executing; its reply can be lost
+
+origin: Story 70.6 decision Q1 (user decision 2026-11-24, option A)
+location: src/electron/main/appLifecycle/quitSequence.ts, src/electron/main/agentLedger/agentLedgerServer.ts (`beginShutdownSync`)
+source_spec: `_bmad-output/implementation-artifacts/spec-70-6-turning-access-off-quitting-or-updating-is-handled-cleanly.md`
+severity: low
+reason: On quit or update the ledger tells every session `shutdown`, refuses queued calls `LEDGER_NOT_RUNNING` and removes its files synchronously, but it does not wait for a call already executing: Electron does not wait for the async `before-quit`, and 70.6 keeps exit timing as it was. That call may finish and reply before exit; otherwise the proxy returns `LEDGER_NOT_RUNNING` for a call that may have run. Harmless while hosts are served only reads. The first write story of Epic 77 (writes as proposals) must revisit it: hold the quit (`event.preventDefault()` in `before-quit`, then `app.quit()` again) until the executing call completes, capped like the access-off drain. The same hold would also guarantee the coalesced audit summaries (71.2 entry, closed by 70.6 for ordering only): the ledger stop now finishes before `shutdownServices`, but Electron can still exit before either runs.
+status: open
+
+### DW-327: On a Linux desktop with no StatusNotifier host the tray is invisible, so a window closed while agent access is on cannot be reopened from it
+
+origin: Story 70.6 implementation, 2026-11-24
+location: src/electron/main/appLifecycle/electronTray.ts, src/electron/main/appLifecycle/backgroundMode.ts
+source_spec: `_bmad-output/implementation-artifacts/spec-70-6-turning-access-off-quitting-or-updating-is-handled-cleanly.md`
+severity: low
+reason: Electron's Linux tray needs a StatusNotifierItem / AppIndicator host (stock GNOME has none without an extension). There the window hides on close, the tray never appears, and the app keeps running and serving agents with nothing on screen. Relaunching PersonalFLOW shows the window again (the second launch hands over to the running instance), and quitting works from the window menu or by relaunch-then-quit. Options: detect a missing host (e.g. D-Bus `org.kde.StatusNotifierWatcher`) and fall back to today's close behaviour, or show a one-time notice on the first close-to-tray.
+status: open
+
+### DW-328: The macOS tray icon is the full-colour app icon, not a template image
+
+origin: Story 70.6 decision D7, 2026-11-24
+location: src/electron/main/appLifecycle/trayIconData.ts, src/electron/main/appLifecycle/electronTray.ts
+source_spec: `_bmad-output/implementation-artifacts/spec-70-6-turning-access-off-quitting-or-updating-is-handled-cleanly.md`
+severity: low
+reason: 70.6 embeds `assets/icon_16x16.png` / `icon_32x32.png` as the tray icon so packaging stays unchanged. On macOS a menu bar icon should be a monochrome template image (`setTemplateImage(true)`), which follows light and dark menu bars; the colour icon looks out of place. Add a template asset (black on transparent, 16 and 32 px) and use it on darwin.
 status: open

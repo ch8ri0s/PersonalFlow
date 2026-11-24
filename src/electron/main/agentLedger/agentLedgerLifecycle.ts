@@ -20,6 +20,15 @@
  * on quit (synchronously, with the descriptor) and on any unbind other than
  * `disabled`; every reconcile rewrites or removes it, so a crash leftover is
  * corrected on the next launch.
+ *
+ * Story 70.6:
+ *   - Turning access off writes the marker first (Q4: the marker is the one
+ *     source for "disabled"), then drains the server (`stop('disabled')`).
+ *   - {@link isAgentAccessOn} answers synchronously from the last reconcile,
+ *     for the main window's `close` (fail closed: false until a reconcile
+ *     read `true`).
+ *   - Quit runs {@link discardAgentLedgerFilesSync} first: every session,
+ *     a draining one included, is told `shutdown`; the files go.
  */
 import { app, Notification } from 'electron';
 import { logger } from '../../../utils/logger';
@@ -83,6 +92,10 @@ let context: StartAgentLedgerOptions | null = null;
 let server: AgentLedgerServer | null = null;
 /** A server whose `start()` is still in flight. */
 let binding: AgentLedgerServer | null = null;
+/** A server still draining an access-off `stop('disabled')`. */
+let stopping: AgentLedgerServer | null = null;
+/** True only when the last reconcile read `mcp_enabled === true`. */
+let accessOn = false;
 /** Set by `discardAgentLedgerFilesSync`: no bind may complete after it. */
 let shuttingDown = false;
 let state: AgentLedgerState = 'not_configured';
@@ -102,15 +115,21 @@ export function startAgentLedger(
 }
 
 /**
- * Synchronous quit cleanup, called first in `before-quit` (Electron does not
- * wait for an async handler): removes the descriptor and unlinks the ledger
- * socket, also for a bind still in flight, and stops any later bind. The
- * async {@link stopAgentLedger} then notifies sessions and closes them.
+ * Synchronous quit step, run first in `before-quit` (Electron does not wait
+ * for an async handler). For an update it runs after `quitAndInstall` closed
+ * the windows; only `beginAppQuit` runs before `quitAndInstall`. Every
+ * session (also of a server still draining an access-off) is sent `notify
+ * shutdown` and its queued calls are answered `LEDGER_NOT_RUNNING`; no new
+ * connection is accepted; the descriptor, the socket and the marker are
+ * removed, also for a bind still in flight; and no later bind can complete.
+ * The executing call is not awaited (Q1). The async {@link stopAgentLedger}
+ * then closes the sessions and awaits the audit summary writes.
  */
 export function discardAgentLedgerFilesSync(): void {
   shuttingDown = true;
-  server?.discardFilesSync();
-  binding?.discardFilesSync();
+  server?.beginShutdownSync();
+  stopping?.beginShutdownSync();
+  binding?.beginShutdownSync();
   if (context) {
     removeLeftoverFiles(context);
     syncDisabledMarker(context, false);
@@ -123,8 +142,18 @@ export function stopAgentLedger(): Promise<AgentLedgerStatus> {
     await unbind('shutdown');
     if (context) syncDisabledMarker(context, false);
     context = null;
+    accessOn = false;
     state = 'not_configured';
   });
+}
+
+/**
+ * True only when the last reconcile read `mcp_enabled === true` (Story 70.6,
+ * D2). False before services are ready, after stop, and when the setting is
+ * unreadable (fail closed): the window then closes as it always did.
+ */
+export function isAgentAccessOn(): boolean {
+  return accessOn;
 }
 
 /**
@@ -179,12 +208,16 @@ async function reconcile(): Promise<void> {
   if (!options) return;
 
   const enabled = await readEnabled(options);
+  accessOn = enabled === true;
   if (enabled !== true) {
+    // 70.6 Q4: the marker is written before any session is told
+    // `disabled`, so a proxy that re-opens reads `MCP_DISABLED`.
+    // D2: only a setting that reads false is "access off"; unreadable is not.
+    if (enabled === false) syncDisabledMarker(options, true);
     await unbind('disabled');
     // A crashed run may have left its descriptor (with a key) and socket.
     removeLeftoverFiles(options);
-    // D2: only a setting that reads false is "access off"; unreadable is not.
-    syncDisabledMarker(options, enabled === false);
+    if (enabled !== false) syncDisabledMarker(options, false);
     state = enabled === false ? 'disabled' : 'refused_settings';
     return;
   }
@@ -271,7 +304,14 @@ function createServer(
 async function unbind(type: 'disabled' | 'shutdown'): Promise<void> {
   const current = server;
   server = null;
-  if (current) await current.stop(type);
+  if (!current) return;
+  // Visible to `discardAgentLedgerFilesSync` while an access-off drains.
+  stopping = current;
+  try {
+    await current.stop(type);
+  } finally {
+    if (stopping === current) stopping = null;
+  }
 }
 
 /**
@@ -280,7 +320,7 @@ async function unbind(type: 'disabled' | 'shutdown'): Promise<void> {
  * here), so no live peer can own them; never on Windows.
  */
 function removeLeftoverFiles(options: StartAgentLedgerOptions): void {
-  if (server || binding) return;
+  if (server || binding || stopping) return;
   if ((options.platform ?? process.platform) === 'win32') return;
   try {
     const held = options.hasSingleInstanceLock

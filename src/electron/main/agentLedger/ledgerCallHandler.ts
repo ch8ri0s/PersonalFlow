@@ -27,8 +27,11 @@ export interface AgentLedgerCallHandler {
     context: AgentLedgerCallContext,
     params: unknown
   ): Promise<unknown>;
-  /** Writes pending audit summaries now; the ledger calls it on stop. */
-  flush?(): void;
+  /**
+   * Writes pending audit summaries now; the ledger calls it on stop and
+   * awaits the returned writes (Story 70.6).
+   */
+  flush?(): void | Promise<void>;
 }
 
 export const NOT_SERVED_YET_MESSAGE =

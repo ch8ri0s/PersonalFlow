@@ -25,6 +25,8 @@ export interface LocalSocketListenerOptions {
 
 export class LocalSocketListener {
   private server: Server | null = null;
+  /** Set once `server.close()` was called; resolves when it completes. */
+  private serverClosed: Promise<void> | null = null;
   private readonly sockets = new Set<Socket>();
   private readonly options: LocalSocketListenerOptions;
 
@@ -85,17 +87,29 @@ export class LocalSocketListener {
     return true;
   }
 
+  /**
+   * Stops accepting new connections and leaves the open ones alone (Story
+   * 70.6: access-off drains them first). {@link close} still destroys them.
+   */
+  stopAccepting(): void {
+    if (!this.server || this.serverClosed) return;
+    const server = this.server;
+    this.serverClosed = new Promise<void>((resolve) =>
+      server.close(() => resolve())
+    );
+  }
+
   /** Destroys every connection, closes the server and unlinks the socket. */
   async close(): Promise<void> {
-    const server = this.server;
+    this.stopAccepting();
+    const closed = this.serverClosed;
     this.server = null;
+    this.serverClosed = null;
 
     for (const socket of this.sockets) socket.destroy();
     this.sockets.clear();
 
-    if (server) {
-      await new Promise<void>((resolve) => server.close(() => resolve()));
-    }
+    if (closed) await closed;
     unlinkSocketFile(this.options.socketPath);
   }
 

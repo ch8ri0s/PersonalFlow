@@ -41,3 +41,26 @@ export function isSettingsNavigateDetail(
     (detail.entryId === undefined || typeof detail.entryId === 'string')
   );
 }
+
+/**
+ * Story 70.6 — router state that asks the Settings page to open Privacy →
+ * Audit Log once it is mounted (the tray's Agent Activity reaches Settings
+ * from any route, so no Settings listener exists when it navigates).
+ */
+export interface PrivacyAuditRouterState {
+  openPrivacyAudit: true;
+}
+
+export function privacyAuditRouterState(): PrivacyAuditRouterState {
+  return { openPrivacyAudit: true };
+}
+
+export function isPrivacyAuditRouterState(
+  value: unknown
+): value is PrivacyAuditRouterState {
+  return (
+    !!value &&
+    typeof value === 'object' &&
+    (value as Record<string, unknown>).openPrivacyAudit === true
+  );
+}

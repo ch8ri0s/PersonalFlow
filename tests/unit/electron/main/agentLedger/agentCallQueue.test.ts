@@ -185,4 +185,79 @@ describe('AgentCallQueue', () => {
   it('drops nothing for an unknown session', () => {
     expect(new AgentCallQueue().dropSession('nope')).toBe(0);
   });
+
+  describe('Story 70.6: answer-then-drop and the drain', () => {
+    it('answers each dropped call through its refusal callback, in order; the executing one is not refused', async () => {
+      const queue = new AgentCallQueue();
+      const gate = deferred();
+      const refused: number[] = [];
+      queue.tryEnqueue(
+        's1',
+        () => gate.promise,
+        () => refused.push(1)
+      );
+      for (let n = 2; n <= 4; n++) {
+        queue.tryEnqueue(
+          's1',
+          async () => undefined,
+          () => refused.push(n)
+        );
+      }
+      await settle();
+      expect(queue.isExecuting('s1')).toBe(true);
+      expect(queue.dropSession('s1')).toBe(3);
+      expect(refused).toEqual([2, 3, 4]);
+      expect(queue.pending).toBe(1);
+      gate.resolve();
+      await settle();
+      expect(queue.pending).toBe(0);
+      expect(queue.isExecuting('s1')).toBe(false);
+    });
+
+    it('a throwing refusal is logged; the other refusals still run and every slot is released', async () => {
+      const { logger } = await import('../../../../../src/utils/logger');
+      const queue = new AgentCallQueue();
+      const gate = deferred();
+      const refused = vi.fn();
+      queue.tryEnqueue('s1', () => gate.promise);
+      queue.tryEnqueue(
+        's1',
+        async () => undefined,
+        () => {
+          throw new Error('socket gone');
+        }
+      );
+      queue.tryEnqueue('s1', async () => undefined, refused);
+      await settle();
+      expect(queue.dropSession('s1')).toBe(2);
+      expect(refused).toHaveBeenCalledTimes(1);
+      expect(logger.error).toHaveBeenCalledWith(
+        'Agent ledger: queued call refusal threw',
+        { error: 'Error' }
+      );
+      gate.resolve();
+      await settle();
+      expect(queue.pending).toBe(0);
+    });
+
+    it('whenIdle resolves at once without a lane, and after the executing call otherwise', async () => {
+      const queue = new AgentCallQueue();
+      let idle = false;
+      await queue.whenIdle('none');
+
+      const gate = deferred();
+      queue.tryEnqueue('s1', () => gate.promise);
+      await settle();
+      void queue.whenIdle('s1').then(() => {
+        idle = true;
+      });
+      queue.dropSession('s1');
+      await settle();
+      expect(idle).toBe(false);
+      gate.resolve();
+      await settle();
+      expect(idle).toBe(true);
+      expect(queue.isExecuting('none')).toBe(false);
+    });
+  });
 });

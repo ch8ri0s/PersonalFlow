@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: EUPL-1.2
-/** `start-personalflow` (Story 70.5, D3). */
+/** `start-personalflow` (Story 70.5; background launch, Story 70.6 D5). */
 import { describe, it, expect, vi } from 'vitest';
 import { EventEmitter } from 'node:events';
 import type { ChildProcess } from 'node:child_process';
@@ -8,6 +8,7 @@ import {
   NO_APP_BINARY_MESSAGE,
   SPAWN_FAILED_MESSAGE,
   STARTING_MESSAGE,
+  BACKGROUND_ARG,
   appLaunchEnv,
   startPersonalflow,
 } from '../../../../src/mcp/proxy/startPersonalflow';
@@ -40,7 +41,7 @@ describe('startPersonalflow', () => {
     expect(spawn).not.toHaveBeenCalled();
   });
 
-  it('spawns the app binary detached, without ELECTRON_RUN_AS_NODE', async () => {
+  it('spawns the app binary detached with --background, without ELECTRON_RUN_AS_NODE', async () => {
     const spawn = vi.fn(() => fakeChild('spawn'));
     const result = await startPersonalflow({
       isRunning: async () => false,
@@ -54,7 +55,7 @@ describe('startPersonalflow', () => {
     });
     expect(spawn).toHaveBeenCalledWith(
       '/Applications/PersonalFLOW.app/Contents/MacOS/PersonalFLOW',
-      [],
+      ['--background'],
       { detached: true, stdio: 'ignore', env: { HOME: '/home/u' } }
     );
   });
@@ -109,5 +110,15 @@ describe('startPersonalflow', () => {
     expect(appLaunchEnv({ ELECTRON_RUN_AS_NODE: '1', A: 'b' })).toEqual({
       A: 'b',
     });
+  });
+});
+
+describe('BACKGROUND_ARG (Story 70.6)', () => {
+  it('is the flag Electron main reads for a hidden start', async () => {
+    const { isBackgroundLaunch } =
+      await import('../../../../src/shared/appLaunch');
+    expect(BACKGROUND_ARG).toBe('--background');
+    expect(isBackgroundLaunch(['/app', BACKGROUND_ARG])).toBe(true);
+    expect(isBackgroundLaunch(['/app'])).toBe(false);
   });
 });

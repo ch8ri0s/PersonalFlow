@@ -100,7 +100,7 @@ interface ColumnInfo {
 }
 
 function quote(identifier: string): string {
-  return `"${identifier.replaceAll('"', '""')}"`;
+  return `"${identifier.replace(/"/g, '""')}"`;
 }
 
 function tableExists(db: Database.Database, name: string): boolean {

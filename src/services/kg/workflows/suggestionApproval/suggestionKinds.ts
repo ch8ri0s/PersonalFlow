@@ -14,9 +14,8 @@
  * "create a Contact".
  *
  * Agent proposals (`source_context = 'agent:<host_id>'`) are held to the
- * strict side (AD-23): the LinkedIn field-conflict and employment-conflict
- * engines rewrite an existing contact, so those kinds are refused from an
- * agent source (`AgentKindNotAllowedError`).
+ * strict side (AD-23): they may resolve only to the kinds `AGENT_MAY_PROPOSE`
+ * allows; any other kind throws `AgentKindNotAllowedError`.
  *
  * Adding a kind here without an entry in the applier registry
  * (`suggestionAppliers.ts`) fails `npm run typecheck`.
@@ -74,10 +73,26 @@ export function isAgentSource(source: string | undefined): source is string {
   return !!source && AGENT_SOURCE.test(source);
 }
 
-const AGENT_REFUSED_KINDS: ReadonlySet<SuggestionKind> = new Set([
-  'linkedin_field_conflict',
-  'employment_conflict',
-]);
+/**
+ * Which kinds an `agent:<host_id>` proposal may resolve to — an allowlist,
+ * decided per kind (AD-23, strict side). `satisfies Record<SuggestionKind, …>`
+ * makes a new kind fail to compile until someone decides it here.
+ *
+ * Allowed: the kinds the Agent Surface and the Agent Sensor produce (a
+ * proposed contact, a tag link, a job-change hint). Refused: kinds no agent
+ * path produces, and every engine that rewrites an existing contact.
+ */
+export const AGENT_MAY_PROPOSE = {
+  contact: true,
+  tag_link: true,
+  job_change_hint: true,
+  company: false,
+  email: false,
+  phone: false,
+  linkedin_field_conflict: false,
+  employment_conflict: false,
+  linkedin_dma_job_change: false,
+} as const satisfies Record<SuggestionKind, boolean>;
 
 function payloadKind(suggestion: AISuggestion): string | undefined {
   const kind = (suggestion.payload as { kind?: unknown } | undefined)?.kind;
@@ -89,10 +104,7 @@ export function resolveSuggestionKind(
   suggestion: AISuggestion
 ): SuggestionKind {
   const kind = resolveByShape(suggestion);
-  if (
-    isAgentSource(suggestion.sourceContext) &&
-    AGENT_REFUSED_KINDS.has(kind)
-  ) {
+  if (isAgentSource(suggestion.sourceContext) && !AGENT_MAY_PROPOSE[kind]) {
     throw new AgentKindNotAllowedError(kind);
   }
   return kind;

@@ -8,8 +8,10 @@ import type { AISuggestion } from '../../../../../../src/repositories/AISuggesti
 import type { SuggestionType } from '../../../../../../src/repositories/AISuggestionRepository';
 import { SUGGESTION_TYPE_VALUES } from '../../../../../../src/database/migrations/20261125000000-widen-suggestion-kinds-and-audit-before-json';
 import {
+  AGENT_MAY_PROPOSE,
   AgentKindNotAllowedError,
   SUGGESTION_KINDS,
+  type SuggestionKind,
   UnknownSuggestionKindError,
   resolveSuggestionKind,
 } from '../../../../../../src/services/kg/workflows/suggestionApproval/suggestionKinds';
@@ -90,23 +92,71 @@ describe('resolveSuggestionKind', () => {
 });
 
 describe('agent proposals (strict side, AD-23)', () => {
-  it.each([
-    ['contact', { kind: 'linkedin_field_conflict', entity_id: 'c1' }],
-    ['relationship', { kind: 'employment_conflict', contact_id: 'c1' }],
-  ])('refuses a %s %j from an agent source', (type, payload) => {
-    expect(() =>
-      resolveSuggestionKind(suggestion(type, payload, 'agent:claude-desktop'))
-    ).toThrow(AgentKindNotAllowedError);
+  /**
+   * One stored row per kind, and the decision for an agent source. Typed as
+   * Record<SuggestionKind, …>, so adding a kind without deciding here fails
+   * to compile; the runtime loop below also proves the guard follows it.
+   */
+  const AGENT_DECISIONS: Record<
+    SuggestionKind,
+    { type: string; payload: Record<string, unknown>; allowed: boolean }
+  > = {
+    contact: { type: 'contact', payload: {}, allowed: true },
+    tag_link: {
+      type: 'relationship',
+      payload: { kind: 'tag_link' },
+      allowed: true,
+    },
+    job_change_hint: {
+      type: 'job_change',
+      payload: { contact_id: 'c1' },
+      allowed: true,
+    },
+    company: { type: 'company', payload: {}, allowed: false },
+    email: { type: 'email', payload: {}, allowed: false },
+    phone: { type: 'phone', payload: {}, allowed: false },
+    linkedin_field_conflict: {
+      type: 'contact',
+      payload: { kind: 'linkedin_field_conflict', entity_id: 'c1' },
+      allowed: false,
+    },
+    employment_conflict: {
+      type: 'relationship',
+      payload: { kind: 'employment_conflict', contact_id: 'c1' },
+      allowed: false,
+    },
+    linkedin_dma_job_change: {
+      type: 'job_change',
+      payload: { contact_id: 'c1', linkedin_dma: { new_company: 'Acme' } },
+      allowed: false,
+    },
+  };
+
+  it('decides every kind, matching AGENT_MAY_PROPOSE', () => {
+    expect(Object.keys(AGENT_DECISIONS).sort()).toEqual(
+      [...SUGGESTION_KINDS].sort()
+    );
+    for (const kind of SUGGESTION_KINDS) {
+      expect(AGENT_MAY_PROPOSE[kind]).toBe(AGENT_DECISIONS[kind].allowed);
+    }
   });
 
-  it.each([
-    ['contact', {}, 'contact'],
-    ['relationship', { kind: 'tag_link' }, 'tag_link'],
-    ['job_change', { contact_id: 'c1' }, 'job_change_hint'],
-  ])('lets an agent source propose %s %j', (type, payload, expected) => {
-    expect(
-      resolveSuggestionKind(suggestion(type, payload, 'agent:claude-desktop'))
-    ).toBe(expected);
+  it.each([...SUGGESTION_KINDS])('enforces the decision for %s', (kind) => {
+    const { type, payload, allowed } = AGENT_DECISIONS[kind];
+    // The fixture really is that kind when no agent is involved.
+    expect(resolveSuggestionKind(suggestion(type, payload, 'gmail_scan'))).toBe(
+      kind
+    );
+    const fromAgent = () =>
+      resolveSuggestionKind(suggestion(type, payload, 'agent:claude-desktop'));
+    if (allowed) {
+      expect(fromAgent()).toBe(kind);
+    } else {
+      expect(fromAgent).toThrow(AgentKindNotAllowedError);
+      expect(fromAgent).toThrow(
+        `An agent proposal cannot be a ${kind} suggestion; it stays pending`
+      );
+    }
   });
 
   it('still lets a legacy mcp-agent row carry a conflict kind (not an agent source)', () => {

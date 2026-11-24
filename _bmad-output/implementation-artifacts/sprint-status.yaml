@@ -745,7 +745,7 @@ development_status:
   77-3-propose-up-to-500-people-in-one-call: backlog
   77-4-adding-and-editing-contacts-wait-for-my-approval: backlog
   77-5-notes-and-relationships-wait-for-my-approval: backlog
-  77-6-every-suggestion-kind-has-exactly-one-handler-with-before-values-recorded: in-progress # lands first in Epic 77; owns the single Cut 1 migration (the three suggestion tables; duplicate_groups is 77.7's, owner 2026-11-24). Spec approved by Olivier 2026-11-24 (option a on Q1–Q4)
+  77-6-every-suggestion-kind-has-exactly-one-handler-with-before-values-recorded: review # lands first in Epic 77; owns the single Cut 1 migration (the three suggestion tables; duplicate_groups is 77.7's, owner 2026-11-24). Spec approved by Olivier 2026-11-24 (option a on Q1–Q4)
   77-7-assistants-propose-merges: backlog
   epic-77-retrospective: optional
   epic-78: backlog # Agents Log What Happened (3 stories); reconciled 2026-10-05 (interactions are an observation + signal row, AD-24); depends on 77-6, 77-1

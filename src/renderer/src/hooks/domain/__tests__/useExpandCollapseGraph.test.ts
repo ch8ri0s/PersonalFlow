@@ -761,3 +761,88 @@ describe('click-to-isolate', () => {
     ).toBeNull();
   });
 });
+
+describe('useExpandCollapseGraph — one camera reframe per seed load (DW-116)', () => {
+  it('a seed load bumps layoutVersion exactly once', async () => {
+    const seeds = [makeSeedNode('c1'), makeSeedNode('k1', 'Company')];
+    const versions: number[] = [];
+    const { result } = renderHook(() => {
+      const hook = useExpandCollapseGraph({
+        seedNodes: seeds,
+        viewMode: 'workRelationships',
+      });
+      versions.push(hook.mirrorState.layoutVersion);
+      return hook;
+    });
+
+    await waitFor(() =>
+      expect(result.current.mirrorState.seedEdgesLoaded).toBe(true)
+    );
+    // Let the declutter re-apply effect the seedEdgesLoaded flip fires run.
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+
+    expect(result.current.mirrorState.layoutVersion).toBe(1);
+    expect(Math.max(...versions)).toBe(1);
+  });
+
+  it('a mode round trip on the seeded graph still re-applies declutter and bumps', async () => {
+    const seeds = [makeSeedNode('c1'), makeSeedNode('k1', 'Company')];
+    const { result, rerender } = renderHook(
+      (props: Parameters<typeof useExpandCollapseGraph>[0]) =>
+        useExpandCollapseGraph(props),
+      {
+        initialProps: {
+          seedNodes: seeds,
+          viewMode: 'workRelationships',
+        } as Parameters<typeof useExpandCollapseGraph>[0],
+      }
+    );
+    await waitFor(() =>
+      expect(result.current.mirrorState.seedEdgesLoaded).toBe(true)
+    );
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    const versionBefore = result.current.mirrorState.layoutVersion;
+
+    await act(async () => {
+      rerender({ seedNodes: seeds, viewMode: 'tagLinked' as const });
+    });
+    await act(async () => {
+      rerender({ seedNodes: seeds, viewMode: 'workRelationships' as const });
+    });
+
+    // A→B→A: the mode-switch bump for each leg (2) plus the re-apply on the
+    // return leg (1). The outbound re-apply waits for a re-seed that never
+    // comes. A leftover seed flag would swallow the re-apply bump (→ +2).
+    expect(result.current.mirrorState.layoutVersion).toBe(versionBefore + 3);
+  });
+});
+
+describe('useExpandCollapseGraph — reset to seed view reframes (DW-115/156)', () => {
+  it('resetToSeedView bumps layoutVersion and clears the selection', async () => {
+    const seeds = [makeSeedNode('c1'), makeSeedNode('k1', 'Company')];
+    const { result } = renderHook(() =>
+      useExpandCollapseGraph({
+        seedNodes: seeds,
+        viewMode: 'workRelationships',
+      })
+    );
+    await waitFor(() =>
+      expect(result.current.mirrorState.seedEdgesLoaded).toBe(true)
+    );
+    act(() => {
+      result.current.selectNode(U('c1'));
+    });
+    const versionBefore = result.current.mirrorState.layoutVersion;
+
+    act(() => {
+      result.current.resetToSeedView();
+    });
+
+    expect(result.current.mirrorState.layoutVersion).toBe(versionBefore + 1);
+    expect(result.current.mirrorState.selectedNodeId).toBeNull();
+  });
+});

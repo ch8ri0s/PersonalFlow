@@ -253,8 +253,99 @@ export function bfsReachableFromSeeds(
   return survivors;
 }
 
+/** The render-layer filters `isNodeVisible` mirrors from the `nodeReducer`. */
+export interface NodeVisibilityOptions {
+  filterByRelationType?: string[];
+  showOnlyCurrentEmployment?: boolean;
+}
+
+/** Does any edge of `nodeId` carry one of `relationTypes`? */
+function hasEdgeOfType(
+  graph: MultiGraph,
+  nodeId: string,
+  relationTypes: string[]
+): boolean {
+  let found = false;
+  graph.forEachEdge(nodeId, (_edge, edgeAttrs) => {
+    if (found) return;
+    const relType = edgeAttrs.relationType as string | undefined;
+    if (relType && relationTypes.includes(relType)) found = true;
+  });
+  return found;
+}
+
+/** Does `nodeId` keep a visible edge other than a former employment? */
+function hasNonFormerEmploymentEdge(
+  graph: MultiGraph,
+  nodeId: string
+): boolean {
+  let found = false;
+  graph.forEachEdge(nodeId, (_edge, edgeAttrs) => {
+    if (found || edgeAttrs.hidden) return;
+    const isFormerEmployment =
+      edgeAttrs.relationType === 'works_at' && edgeAttrs.isCurrent === false;
+    if (!isFormerEmployment) found = true;
+  });
+  return found;
+}
+
 /**
- * Count visible (non-hidden) nodes in the graph.
+ * Is `nodeId` visible? The one per-node visibility rule (DW-126): it backs
+ * `countVisibleNodes` AND the focus check that clears a focus whose node a
+ * filter just hid, so the two can never disagree.
+ *
+ * Reads the graphology `hidden` attribute (declutter), the isolate overlay,
+ * and mirrors the nodeReducer's render-time filters, in its order. An unknown
+ * node is not visible.
+ */
+export function isNodeVisible(
+  graph: MultiGraph,
+  nodeId: string,
+  {
+    filterByRelationType,
+    showOnlyCurrentEmployment,
+  }: NodeVisibilityOptions = {}
+): boolean {
+  if (!graph.hasNode(nodeId)) return false;
+  const attrs = graph.getNodeAttributes(nodeId);
+  const isolateState = attrs.isolateState as IsolateState;
+  if (isolateState === 'in' || isolateState === 'out') {
+    return !isHiddenUnderIsolate(isolateState, false);
+  }
+  if (attrs.hidden) return false;
+
+  const relationFilter = filterByRelationType ?? [];
+  const entityType = attrs.entityType as string | undefined;
+  // Tag mode hides Email/Phone nodes (sigmaReducers.ts).
+  if (
+    relationFilter.includes('tagged_with') &&
+    (entityType === 'Email' || entityType === 'Phone')
+  ) {
+    return false;
+  }
+
+  // "Show past employment" toggle off (Story 61.1, AC6): a Contact whose only
+  // edge(s) are former employment is not visible — seeds included.
+  if (
+    showOnlyCurrentEmployment &&
+    entityType === 'Contact' &&
+    !hasNonFormerEmploymentEdge(graph, nodeId)
+  ) {
+    return false;
+  }
+
+  // A relation type filter hides nodes with no matching edge. Seed nodes are
+  // exempt — they're anchor points (mirrors the nodeReducer exemption), so a
+  // company-only seed set with zero seed-to-seed edges still reports its real
+  // visible count instead of 0.
+  if (relationFilter.length > 0 && !attrs.isSeed) {
+    return hasEdgeOfType(graph, nodeId, relationFilter);
+  }
+  return true;
+}
+
+/**
+ * Count visible nodes in the graph — `isNodeVisible` over every node.
  * When filterByRelationType is provided, also excludes nodes that have
  * no edges matching the filter (mirrors the nodeReducer visual filter).
  */
@@ -263,52 +354,10 @@ export function countVisibleNodes(
   filterByRelationType?: string[],
   showOnlyCurrentEmployment?: boolean
 ): number {
+  const options = { filterByRelationType, showOnlyCurrentEmployment };
   let count = 0;
-  graph.forEachNode((id, attrs) => {
-    const isolateState = attrs.isolateState as IsolateState;
-    if (isolateState === 'in' || isolateState === 'out') {
-      if (!isHiddenUnderIsolate(isolateState, false)) count++;
-      return;
-    }
-
-    if (attrs.hidden) return;
-
-    // "Show past employment" toggle off (Story 61.1, AC6) — mirrors the
-    // SigmaGraphCanvas nodeReducer's orphan-hide rule so stats stay accurate:
-    // a Contact whose only edge(s) are former employment is not visible.
-    if (showOnlyCurrentEmployment && attrs.entityType === 'Contact') {
-      let hasOtherVisibleEdge = false;
-      graph.forEachEdge(id, (_edge, edgeAttrs) => {
-        if (hasOtherVisibleEdge || edgeAttrs.hidden) return;
-        const isFormerEmployment =
-          edgeAttrs.relationType === 'works_at' &&
-          edgeAttrs.isCurrent === false;
-        if (!isFormerEmployment) hasOtherVisibleEdge = true;
-      });
-      if (!hasOtherVisibleEdge) return;
-    }
-
-    // When a relation type filter is active, skip nodes with no matching edges.
-    // Seed nodes are exempt — they're anchor points and are never hidden by the
-    // relation type filter (mirrors the SigmaGraphCanvas nodeReducer exemption),
-    // so a company-only seed set (e.g. Work Relationships) with zero seed-to-seed
-    // edges still reports its real visible count instead of 0.
-    if (
-      filterByRelationType &&
-      filterByRelationType.length > 0 &&
-      !attrs.isSeed
-    ) {
-      let hasMatchingEdge = false;
-      graph.forEachEdge(id, (_edge, edgeAttrs) => {
-        if (hasMatchingEdge) return;
-        const relType = edgeAttrs.relationType as string | undefined;
-        if (relType && filterByRelationType.includes(relType)) {
-          hasMatchingEdge = true;
-        }
-      });
-      if (!hasMatchingEdge) return;
-    }
-    count++;
+  graph.forEachNode((id) => {
+    if (isNodeVisible(graph, id, options)) count++;
   });
   return count;
 }

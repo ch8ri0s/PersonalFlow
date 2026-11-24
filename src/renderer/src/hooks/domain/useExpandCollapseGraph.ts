@@ -164,6 +164,19 @@ export interface UseExpandCollapseGraphReturn {
   resetToSeedView: () => void;
 }
 
+/** The mirror state of a graph nothing has been measured on yet. */
+function freshMirrorState(visibleNodeCount: number): GraphMirrorState {
+  return {
+    visibleNodeCount,
+    visibleEdgeCount: 0,
+    selectedNodeId: null,
+    seedEdgesLoaded: false,
+    declutter: null,
+    layoutVersion: 0,
+    layoutSettled: false,
+  };
+}
+
 // ── Hook ───────────────────────────────────────────────────────────────────────
 
 export function useExpandCollapseGraph({
@@ -207,15 +220,9 @@ export function useExpandCollapseGraph({
     filterOptionsRef.current = filterOptions;
   }, [filterOptions]);
 
-  const [mirrorState, setMirrorState] = useState<GraphMirrorState>({
-    visibleNodeCount: seedNodes.length,
-    visibleEdgeCount: 0,
-    selectedNodeId: null,
-    seedEdgesLoaded: false,
-    declutter: null,
-    layoutVersion: 0,
-    layoutSettled: false,
-  });
+  const [mirrorState, setMirrorState] = useState<GraphMirrorState>(() =>
+    freshMirrorState(seedNodes.length)
+  );
 
   // Ref-based gate for the re-apply effect. Unlike mirrorState.seedEdgesLoaded
   // (which is async state), this ref updates synchronously during render so the
@@ -240,6 +247,10 @@ export function useExpandCollapseGraph({
    * (and again, idempotently, at layout settle): a survivor summary must never
    * exist without the mode it was measured under. */
   const seededModeRef = useRef<GraphNodeMode | null>(null);
+  /** Set by `finishSeedPopulation`, which already bumped `layoutVersion`; the
+   * declutter re-apply effect its `seedEdgesLoaded` flip fires consumes it and
+   * skips its own bump, so a seed load runs ONE camera reframe (DW-116). */
+  const justSeededRef = useRef(false);
   const prevGraphRef = useRef<MultiGraph | null>(null);
   /** The replaced graph, if its layout had settled — a refresh carries its positions (86.5). */
   const settledOutgoingRef = useRef<MultiGraph | null>(null);
@@ -253,6 +264,7 @@ export function useExpandCollapseGraph({
     seedEdgesCompleteRef.current = true;
     declutterRanRef.current = false;
     seededModeRef.current = null;
+    justSeededRef.current = false; // a new seed cycle starts
   }
 
   /** Explicit focused-network flag, mirrored for the async layout callbacks. */
@@ -299,15 +311,7 @@ export function useExpandCollapseGraph({
 
   // Keep mirrorState in sync with graph changes (cosmetic reset — ref is the real gate).
   useEffect(() => {
-    setMirrorState({
-      visibleNodeCount: graph.order,
-      visibleEdgeCount: 0,
-      selectedNodeId: null,
-      seedEdgesLoaded: false,
-      declutter: null,
-      layoutVersion: 0,
-      layoutSettled: false,
-    });
+    setMirrorState(freshMirrorState(graph.order));
   }, [graph]);
 
   /** Sync mirror state from the current graph (defined early for use by useEffect). */
@@ -418,6 +422,9 @@ export function useExpandCollapseGraph({
     prevIsTagsModeRef.current = isTagsMode;
     // Only act on an actual mode change (not on initial mount)
     if (wasTagsMode === isTagsMode) return;
+    // A mode switch is never "right after a seed load": a flag left over by a
+    // re-apply run that never happened must not swallow this cycle's bump.
+    justSeededRef.current = false;
     if (graph.order === 0) return;
 
     // NOTE: no un-hide here. It used to clear stale per-mode hidden state so
@@ -515,6 +522,7 @@ export function useExpandCollapseGraph({
         // sees seedEdgesLoadedRef.current = true immediately.
         seedEdgesLoadedRef.current = true;
         seededModeRef.current = mode;
+        justSeededRef.current = true;
         // layoutSettled=true is the focus queue's drain signal (Story 61.3):
         // positions are final from here until an explicit re-layout trigger.
         syncMirror(undefined, true, true, true);
@@ -563,6 +571,10 @@ export function useExpandCollapseGraph({
   // on a new graph instance before edges are fetched, regardless of async state
   // batching between the graph-reset effect and the mode-switch layout effect.
   useEffect(() => {
+    // Consumed on the effect's very next run, whatever it does, so a stale
+    // flag can never swallow a later bump (the A→B→A round trip needs it).
+    const justSeeded = justSeededRef.current;
+    justSeededRef.current = false;
     if (!seedEdgesLoadedRef.current) return;
 
     // The mode changed but the re-seed has not landed yet: `useGraphSeed`
@@ -588,7 +600,10 @@ export function useExpandCollapseGraph({
     // Visibility just changed, and tag-hub radius counts only VISIBLE tagged
     // contacts — without this the hubs keep their pre-declutter counts.
     applyDegreeSizing(graph);
-    syncMirror(undefined, undefined, true);
+    // Right after a seed load `finishSeedPopulation` has already bumped the
+    // layout: a second bump would start a second, overlapping camera
+    // animation (DW-116).
+    syncMirror(undefined, undefined, !justSeeded);
     // mirrorState.seedEdgesLoaded is the React-state trigger for this effect.
     // seedEdgesLoadedRef.current is the synchronous gate (read inside effect body).
     // isTagsMode is included for the A→B→A round-trip described in the header
@@ -694,7 +709,10 @@ export function useExpandCollapseGraph({
     markBridges(graph);
     applyDegreeSizing(graph);
 
-    syncMirror(null);
+    // Bump the layout so the canvas's `layoutVersion` effect reframes the
+    // camera on the new extent (DW-115/156) — without it, a pan or an
+    // isolated neighbourhood leaves the user looking at empty canvas.
+    syncMirror(null, undefined, true);
   }, [graph, syncMirror, seedSignatureFor, runDeclutterPolicy]);
 
   return {

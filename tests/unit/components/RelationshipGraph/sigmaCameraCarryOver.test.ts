@@ -137,6 +137,24 @@ describe('createCameraCarryOver', () => {
     expect(carry.takeSelection(graph)).toBeNull();
   });
 
+  it('release lets a reset reframe a refresh-kept graph and drops the carried selection (DW-115/156)', () => {
+    const carry = createCameraCarryOver();
+    const kept = {};
+    carry.capture(fakeRenderer(VIEWED).renderer);
+    carry.noteSelection('n1');
+    carry.restore(fakeRenderer(DEFAULT).renderer, {
+      graph: kept,
+      mode: 'workRelationships',
+      keepCamera: true,
+    });
+    expect(carry.mayReframe(kept, 'workRelationships')).toBe(false);
+
+    carry.release();
+
+    expect(carry.mayReframe(kept, 'workRelationships')).toBe(true);
+    expect(carry.takeSelection(kept)).toBeNull();
+  });
+
   describe('selection carry', () => {
     function keptGraph(carry: ReturnType<typeof createCameraCarryOver>) {
       const graph = {};

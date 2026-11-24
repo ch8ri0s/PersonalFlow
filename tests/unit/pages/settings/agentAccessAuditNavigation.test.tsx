@@ -20,7 +20,9 @@ import {
   waitFor,
   within,
 } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
 import { SettingsPage } from '../../../../src/renderer/src/pages/settings';
+import { privacyAuditRouterState } from '../../../../src/renderer/src/pages/settings/settingsNavigation';
 
 const { stub } = vi.hoisted(() => ({
   stub: (testId: string) => () => <div data-testid={testId} />,
@@ -160,6 +162,16 @@ function searchInput(): HTMLInputElement {
   return screen.getByTestId('settings-search-input') as HTMLInputElement;
 }
 
+function renderPage(
+  initialEntries?: Parameters<typeof MemoryRouter>[0]['initialEntries']
+) {
+  return render(
+    <MemoryRouter initialEntries={initialEntries}>
+      <SettingsPage themeMode="light" setThemeMode={() => undefined} />
+    </MemoryRouter>
+  );
+}
+
 describe('AI Agent Access → Privacy audit deep link (Story 69.9)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -188,7 +200,7 @@ describe('AI Agent Access → Privacy audit deep link (Story 69.9)', () => {
 
   it('clears the search, opens Privacy → Audit Log and marks the entry aria-current', async () => {
     await act(async () => {
-      render(<SettingsPage themeMode="light" setThemeMode={() => undefined} />);
+      renderPage();
     });
 
     await act(async () => {
@@ -231,7 +243,7 @@ describe('AI Agent Access → Privacy audit deep link (Story 69.9)', () => {
 
   it('drops the deep-link target once the user leaves Privacy', async () => {
     await act(async () => {
-      render(<SettingsPage themeMode="light" setThemeMode={() => undefined} />);
+      renderPage();
     });
     await act(async () => {
       fireEvent.click(screen.getByTestId('page-settings-tab-integrations'));
@@ -262,7 +274,7 @@ describe('AI Agent Access → Privacy audit deep link (Story 69.9)', () => {
 
   it('Agent Activity opens the Audit Log without highlighting an entry', async () => {
     await act(async () => {
-      render(<SettingsPage themeMode="light" setThemeMode={() => undefined} />);
+      renderPage();
     });
     await act(async () => {
       fireEvent.click(screen.getByTestId('page-settings-tab-integrations'));
@@ -276,5 +288,29 @@ describe('AI Agent Access → Privacy audit deep link (Story 69.9)', () => {
     expect(audit.getByTestId('audit-log-entry-audit-7')).not.toHaveAttribute(
       'aria-current'
     );
+  });
+
+  it('Story 70.6: router state from the tray opens the Audit Log once the page mounts, once per entry', async () => {
+    const entry = {
+      pathname: '/settings',
+      state: privacyAuditRouterState(),
+      key: 'tray-1',
+    };
+    let view!: ReturnType<typeof renderPage>;
+    await act(async () => {
+      view = renderPage([entry]);
+    });
+
+    expect(await screen.findByTestId('audit-log-panel')).toBeInTheDocument();
+    expect(
+      screen.getByTestId('page-settings-privacy-panel')
+    ).toBeInTheDocument();
+
+    // The same location entry is not applied again on a remount.
+    view.unmount();
+    await act(async () => {
+      renderPage([entry]);
+    });
+    expect(screen.queryByTestId('audit-log-panel')).not.toBeInTheDocument();
   });
 });

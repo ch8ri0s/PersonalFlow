@@ -4,6 +4,7 @@ import { Toaster } from 'react-hot-toast';
 import { useStartupOptimization } from './hooks/app/useStartupOptimization';
 import { useGmailOAuthCompleted } from './hooks/app/useGmailOAuthCompleted';
 import { useOutlookOAuthCompleted } from './hooks/app/useOutlookOAuthCompleted';
+import { useOpenAgentActivity } from './hooks/app/useOpenAgentActivity';
 import { GlobalConfirmationModal } from './components/GlobalConfirmationModal';
 import { getToastConfig } from './config/toastConfig';
 import { useTheme } from './hooks/app/useTheme';
@@ -27,6 +28,7 @@ const App: React.FC = () => {
   const toastConfig = getToastConfig(isDarkMode);
   useGmailOAuthCompleted();
   useOutlookOAuthCompleted();
+  useOpenAgentActivity();
 
   // Defer i18n initialization to prevent blocking startup
   useEffect(() => {

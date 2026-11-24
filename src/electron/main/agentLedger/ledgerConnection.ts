@@ -18,6 +18,12 @@
  * overtake an earlier call's (the proxy matches replies by id). When the
  * connection closes, the session's queued calls are dropped; a call already
  * executing completes.
+ *
+ * Story 70.6: once the session was told `disabled` (access off) or
+ * `shutdown` (quit), its queued calls are answered `MCP_DISABLED` /
+ * `LEDGER_NOT_RUNNING` when the server drops them, and every later `call` is
+ * answered the same way inline, never queued. A call already executing still
+ * writes its reply.
  */
 import { randomUUID } from 'node:crypto';
 import type { Socket } from 'node:net';
@@ -27,6 +33,8 @@ import {
   queueFullResult,
 } from '../../../shared/agentSurface/agentSurfaceTypes';
 import type { AssistantHostId } from '../../../shared/agentSurface/agentSurfaceTypes';
+import { MCP_DISABLED_MESSAGE } from '../../../mcp/consent';
+import { withAgentMarker } from '../../../mcp/catalog/responseFilter/envelope';
 import { attachFrameReader, writeFrame } from '../ipcSocket/frameReader';
 import type { AgentCallQueue } from './agentCallQueue';
 import type {
@@ -69,6 +77,9 @@ export const CONSENT_REVOKED_MESSAGE =
   'Access for this assistant was turned off in PersonalFLOW.';
 export const PROTOCOL_MISMATCH_MESSAGE =
   'PersonalFLOW speaks a different agent protocol version. Restart the assistant to reconnect.';
+/** Story 70.6: a call on a session told `shutdown` (the app is quitting). */
+export const LEDGER_QUITTING_MESSAGE =
+  'PersonalFLOW is quitting, so its tools cannot answer. Open PersonalFLOW again (or call start-personalflow), then try again.';
 
 /** Reasons a peer may learn; proof and nonce failures stay generic. */
 const DISCLOSED_REASONS: ReadonlySet<HelloRefusalReason> = new Set([
@@ -225,7 +236,7 @@ export class LedgerConnection {
     clearTimeout(this.helloTimer);
     // Minted here; any session id the peer put on the wire is ignored.
     const session = this.createSession(state.hello);
-    this.deps.sessions.add(session);
+    const ending = this.deps.sessions.add(session);
     this.state = { stage: 'ready', session };
     this.deps.auditor.helloAccepted(session);
     writeFrame(
@@ -235,6 +246,9 @@ export class LedgerConnection {
         protocol: LEDGER_PROTOCOL_VERSION,
       })
     );
+    // Story 70.6: a hello that finished after access went off or quit began
+    // is told so right after its result; its calls are already refused.
+    if (ending) session.notify(ending);
   }
 
   private createSession(hello: HelloStart): AgentSession {
@@ -291,13 +305,22 @@ export class LedgerConnection {
     request: LedgerRequest,
     id: LedgerRequestId
   ): void {
-    // A revoked session is answered at once: never queued, never told to retry.
-    if (session.revoked) {
-      writeFrame(this.socket, resultFrame(id, revokedResult()));
+    // A revoked or ending session is answered at once: never queued, never
+    // told to retry (Story 70.6 for ending).
+    const refusal = refusalFor(session);
+    if (refusal) {
+      writeFrame(this.socket, resultFrame(id, refusal));
       return;
     }
-    const admitted = this.deps.callQueue.tryEnqueue(session.session_id, () =>
-      this.dispatch(session, request, id)
+    const admitted = this.deps.callQueue.tryEnqueue(
+      session.session_id,
+      () => this.dispatch(session, request, id),
+      // Dropped before it ran: an ending session answers why (Story 70.6);
+      // a closed connection has no reader, so nothing is written.
+      () => {
+        const dropped = refusalFor(session);
+        if (dropped) writeFrame(this.socket, resultFrame(id, dropped));
+      }
     );
     if (!admitted) void this.refuseBusy(session, request, id);
   }
@@ -327,8 +350,10 @@ export class LedgerConnection {
     request: LedgerRequest,
     id: LedgerRequestId
   ): Promise<void> {
-    if (session.revoked) {
-      writeFrame(this.socket, resultFrame(id, revokedResult()));
+    // Nothing starts once the session was revoked or told it is ending.
+    const refusal = refusalFor(session);
+    if (refusal) {
+      writeFrame(this.socket, resultFrame(id, refusal));
       return;
     }
     const context = contextOf(session);
@@ -429,6 +454,25 @@ function contextOf(session: AgentSession): AgentLedgerCallContext {
 
 function revokedResult(): unknown {
   return agentErrorResult('CONSENT_REVOKED', CONSENT_REVOKED_MESSAGE);
+}
+
+/**
+ * Why a call on `session` must not run (null when it may): a revoke wins,
+ * then the access-off or quit notice the session received (Story 70.6).
+ */
+function refusalFor(session: AgentSession): unknown {
+  if (session.revoked) return revokedResult();
+  if (session.ending === 'disabled') {
+    return withAgentMarker(
+      agentErrorResult('MCP_DISABLED', MCP_DISABLED_MESSAGE)
+    );
+  }
+  if (session.ending === 'shutdown') {
+    return withAgentMarker(
+      agentErrorResult('LEDGER_NOT_RUNNING', LEDGER_QUITTING_MESSAGE)
+    );
+  }
+  return null;
 }
 
 function statusOf(session: AgentSession): Record<string, unknown> {

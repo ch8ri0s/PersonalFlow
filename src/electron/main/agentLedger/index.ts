@@ -10,6 +10,7 @@ export {
   WINDOWS_NOT_SUPPORTED_NOTICE,
   discardAgentLedgerFilesSync,
   getAgentLedgerStatus,
+  isAgentAccessOn,
   notifyMcpEnabledChanged,
   revokeHost,
   setAgentLedgerCallHandler,

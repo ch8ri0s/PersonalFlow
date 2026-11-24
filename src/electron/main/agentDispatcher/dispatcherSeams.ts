@@ -101,8 +101,11 @@ export interface AgentCallAuditor {
    * (fail closed).
    */
   ready(): Promise<boolean>;
-  /** Writes every pending coalesced summary now (ledger stop). */
-  flush?(): void;
+  /**
+   * Writes every pending coalesced summary now (ledger stop); resolves once
+   * those writes have finished (Story 70.6).
+   */
+  flush?(): void | Promise<void>;
 }
 
 /** Interim rate limiter (until 71.8): every call is allowed. */

@@ -151,6 +151,36 @@ describe('Update IPC Handlers', () => {
 
       expect(autoUpdater.quitAndInstall).toHaveBeenCalledWith(false, true);
     });
+
+    it('Story 70.6: marks the app quitting before quitAndInstall closes the windows', async () => {
+      const { isAppQuitting, cancelAppQuit } =
+        await import('../../../src/electron/main/appLifecycle/backgroundMode');
+      cancelAppQuit();
+      let quittingAtInstall: boolean | null = null;
+      vi.mocked(autoUpdater.quitAndInstall).mockImplementation(() => {
+        quittingAtInstall = isAppQuitting();
+      });
+
+      await registeredHandlers.get('version:install').handler();
+      await new Promise((resolve) => process.nextTick(resolve));
+
+      expect(quittingAtInstall).toBe(true);
+      cancelAppQuit();
+    });
+
+    it('Story 70.6: a quitAndInstall that throws clears the quitting flag', async () => {
+      const { isAppQuitting, cancelAppQuit } =
+        await import('../../../src/electron/main/appLifecycle/backgroundMode');
+      cancelAppQuit();
+      vi.mocked(autoUpdater.quitAndInstall).mockImplementation(() => {
+        throw new Error('no update downloaded');
+      });
+
+      await registeredHandlers.get('version:install').handler();
+      await new Promise((resolve) => process.nextTick(resolve));
+
+      expect(isAppQuitting()).toBe(false);
+    });
   });
 
   describe('version:getStatus Handler', () => {

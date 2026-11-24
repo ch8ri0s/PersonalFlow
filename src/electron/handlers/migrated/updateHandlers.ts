@@ -10,6 +10,10 @@ const { autoUpdater } = electronUpdater;
 import { IPCHandlerFactory } from '../ipcHandlerFactory';
 import type { UpdateHandlerServices } from './update-services.types';
 import { logger } from '../../../utils/logger';
+import {
+  beginAppQuit,
+  cancelAppQuit,
+} from '../../main/appLifecycle/backgroundMode';
 import { SimpleVersionCheckService } from '../../../services/update/SimpleVersionCheckService';
 
 // Simple state management (singleton pattern for stateful auto-updater)
@@ -278,7 +282,18 @@ export function registerUpdateHandlers(
 
         // Schedule restart after response is sent
         process.nextTick(() => {
-          autoUpdater.quitAndInstall(false, true);
+          // Story 70.6 (D8): mark the quit before quitAndInstall closes the
+          // windows, so close-to-tray never holds the update back.
+          beginAppQuit();
+          try {
+            autoUpdater.quitAndInstall(false, true);
+          } catch (error) {
+            // No quit happened: close-to-tray and window-all-closed work again.
+            cancelAppQuit();
+            logger.error('quitAndInstall failed', {
+              error: error instanceof Error ? error.message : String(error),
+            });
+          }
         });
 
         return { success: true };

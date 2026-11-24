@@ -147,6 +147,21 @@ describe('MCPSettingsSection (Story 69.9)', () => {
     );
   });
 
+  it('Story 70.6: says the app keeps running in the system tray while access is on', async () => {
+    await renderPanel();
+    expect(
+      await screen.findByTestId('mcp-keeps-running-in-tray')
+    ).toHaveTextContent(enMcp.keepsRunningInTray);
+  });
+
+  it('Story 70.6: no system-tray sentence while access is off', async () => {
+    mockIpc({ enabled: false });
+    await renderPanel();
+    expect(
+      screen.queryByTestId('mcp-keeps-running-in-tray')
+    ).not.toBeInTheDocument();
+  });
+
   it('hosts agent-host and agent-activity slots', async () => {
     await renderPanel();
     expect(screen.getByTestId('agent-host-settings-slot')).toBeInTheDocument();

@@ -505,4 +505,154 @@ describe('LedgerClient', () => {
     await ledger.stopListening();
     expect(await makeClient().isRunning()).toBe(false);
   });
+
+  describe('Story 70.6: retire on notify, the Q4 flag rule, back after quit', () => {
+    function notify(
+      connection: { send(payload: unknown): void },
+      type: string
+    ): void {
+      connection.send({ jsonrpc: '2.0', method: 'notify', params: { type } });
+    }
+
+    it('a notify retires the session: its pending reply still resolves, the next call opens a fresh connection', async () => {
+      ledger.configure({
+        onCall: (frame, connection) => {
+          if (ledger.calls.length === 1) notify(connection, 'disabled');
+          connection.send({
+            jsonrpc: '2.0',
+            id: frame.id,
+            result: okResult(String(frame.params?.name)),
+          });
+        },
+      });
+      const c = makeClient();
+      expect(await c.call({ name: 'a' })).toEqual({
+        kind: 'result',
+        result: okResult('a'),
+      });
+      expect(await c.call({ name: 'b' })).toEqual({
+        kind: 'result',
+        result: okResult('b'),
+      });
+      expect(ledger.connections).toHaveLength(2);
+      expect(ledger.connections[1].frames.map((f) => f.method)).toEqual([
+        'hello',
+        'hello',
+        'call',
+      ]);
+    });
+
+    it('an unknown notify type changes nothing: the session keeps serving', async () => {
+      ledger.configure({
+        onCall: (frame, connection) => {
+          notify(connection, 'something-else');
+          connection.send({
+            jsonrpc: '2.0',
+            id: frame.id,
+            result: okResult('ok'),
+          });
+        },
+      });
+      const c = makeClient();
+      await c.call({ name: 'a' });
+      await c.call({ name: 'b' });
+      expect(ledger.connections).toHaveLength(1);
+    });
+
+    it('notify shutdown clears the disabled flag: quitting while access was off reads LEDGER_NOT_RUNNING', async () => {
+      ledger.configure({
+        onCall: (frame, connection) => {
+          notify(connection, 'disabled');
+          connection.send({
+            jsonrpc: '2.0',
+            id: frame.id,
+            result: okResult('first'),
+          });
+          notify(connection, 'shutdown');
+          connection.socket.end();
+        },
+      });
+      const c = makeClient();
+      await c.call({ name: 'x' });
+      await ledger.stopListening();
+      expect(c.isDisabled()).toBe(false);
+      expect(await c.call({ name: 'x' })).toEqual({
+        kind: 'refused',
+        code: 'LEDGER_NOT_RUNNING',
+      });
+    });
+
+    it('Q4: an open with neither descriptor nor live marker clears the flag; a live marker keeps MCP_DISABLED', async () => {
+      ledger.configure({
+        onCall: (frame, connection) => {
+          notify(connection, 'disabled');
+          connection.send({
+            jsonrpc: '2.0',
+            id: frame.id,
+            result: okResult('first'),
+          });
+          connection.socket.end();
+        },
+      });
+      const c = makeClient();
+      await c.call({ name: 'x' });
+      await ledger.stopListening();
+      execFileSync('rm', ['-f', ledger.descriptorPath]);
+
+      ledger.writeMarker({ version: 1, pid: process.pid });
+      expect(await c.call({ name: 'x' })).toEqual({
+        kind: 'refused',
+        code: 'MCP_DISABLED',
+      });
+
+      execFileSync('rm', [
+        '-f',
+        join(ledger.dir, 'agent-ledger-disabled.json'),
+      ]);
+      expect(await c.call({ name: 'x' })).toEqual({
+        kind: 'refused',
+        code: 'LEDGER_NOT_RUNNING',
+      });
+      expect(c.isDisabled()).toBe(false);
+    });
+
+    it('back after quit: the next call re-reads the descriptor (new key) and succeeds without a restart', async () => {
+      ledger.configure({
+        onCall: (frame, connection) => {
+          connection.send({
+            jsonrpc: '2.0',
+            id: frame.id,
+            result: okResult('before'),
+          });
+          notify(connection, 'shutdown');
+          connection.socket.end();
+        },
+      });
+      const c = makeClient();
+      await c.call({ name: 'a' });
+      await ledger.stopListening();
+      execFileSync('rm', ['-f', ledger.descriptorPath]);
+      expect(await c.call({ name: 'a' })).toEqual({
+        kind: 'refused',
+        code: 'LEDGER_NOT_RUNNING',
+      });
+
+      const relaunched = new FakeLedger();
+      try {
+        await relaunched.listen();
+        ledger.writeDescriptor({
+          version: 1,
+          endpoint: relaunched.socketPath,
+          key: relaunched.key.toString('hex'),
+        });
+        expect(await c.call({ name: 'b' })).toEqual({
+          kind: 'result',
+          result: okResult('b'),
+        });
+      } finally {
+        c.close();
+        await relaunched.dispose();
+      }
+    });
+  });
 });

@@ -1024,6 +1024,7 @@
         "title": "Accès agent IA",
         "description": "Laissez les assistants IA que vous connectez rechercher, lire et mettre à jour vos contacts.",
         "dataFlowSentence": "PersonalFLOW n'envoie rien lui-même. Tout ce qu'un assistant lit est envoyé au fournisseur d'IA de cet assistant.",
+        "keepsRunningInTray": "Tant que l'accès agent est activé, fermer la fenêtre laisse PersonalFLOW ouvert dans la zone de notification (la barre des menus sur macOS) pour que vos assistants puissent encore l'atteindre. Quittez-le depuis cet endroit.",
         "enableConfirmation": "L'accès agent est activé. Connectez un assistant avec la configuration ci-dessous.",
         "enableConfirmationWithAudit": "L'accès agent est activé. Enregistré dans le journal d'audit à {{time}}.",
         "enableConfirmationAuditFailed": "L'accès agent est activé, mais l'entrée d'audit n'a pas pu être enregistrée.",

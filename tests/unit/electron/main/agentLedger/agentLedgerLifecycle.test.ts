@@ -25,6 +25,7 @@ import {
   ENDPOINT_REFUSED_NOTICE,
   WINDOWS_NOT_SUPPORTED_NOTICE,
   getAgentLedgerStatus,
+  isAgentAccessOn,
   notifyMcpEnabledChanged,
   revokeHost,
   setAgentLedgerCallHandler,
@@ -388,6 +389,79 @@ describe('agent ledger lifecycle', () => {
       chmodSync(endpoint().ledgerDirectory, 0o755);
       expect((await start()).state).toBe('disabled');
       expect(existsSync(marker())).toBe(false);
+    });
+  });
+
+  describe('Story 70.6: access state, marker first, quit during a drain', () => {
+    const marker = () => agentLedgerPathsFor(userDataPath).disabledMarkerPath;
+
+    it('isAgentAccessOn is true only after a reconcile read true (fail closed)', async () => {
+      expect(isAgentAccessOn()).toBe(false);
+      enabled = true;
+      await start();
+      expect(isAgentAccessOn()).toBe(true);
+      enabled = 'unreadable';
+      await notifyMcpEnabledChanged();
+      expect(isAgentAccessOn()).toBe(false);
+      enabled = true;
+      await notifyMcpEnabledChanged();
+      expect(isAgentAccessOn()).toBe(true);
+      enabled = false;
+      await notifyMcpEnabledChanged();
+      expect(isAgentAccessOn()).toBe(false);
+      enabled = true;
+      await notifyMcpEnabledChanged();
+      await stopAgentLedger();
+      expect(isAgentAccessOn()).toBe(false);
+    });
+
+    it('writes the disabled marker before any session is told disabled', async () => {
+      enabled = true;
+      await start();
+      const client = await LedgerTestClient.connect(endpoint().socketPath);
+      await client.hello(readKey(endpoint().descriptorPath));
+
+      enabled = false;
+      const off = notifyMcpEnabledChanged();
+      expect(await client.receive()).toMatchObject({
+        params: { type: 'disabled' },
+      });
+      expect(existsSync(marker())).toBe(true);
+      await off;
+      expect(existsSync(marker())).toBe(true);
+    });
+
+    it('quit while an access-off drains: the draining sessions are told shutdown, the marker goes, nothing waits for the call', async () => {
+      let release!: () => void;
+      setAgentLedgerCallHandler({
+        catalog: async () => ({}),
+        call: () =>
+          new Promise((resolve) => {
+            release = () => resolve({ ok: true });
+          }),
+      });
+      enabled = true;
+      await start();
+      const client = await LedgerTestClient.connect(endpoint().socketPath);
+      await client.hello(readKey(endpoint().descriptorPath));
+      client.send('call', {}, 1);
+      await vi.waitFor(() => expect(release).toBeTypeOf('function'));
+
+      enabled = false;
+      const off = notifyMcpEnabledChanged();
+      expect(await client.receive()).toMatchObject({
+        params: { type: 'disabled' },
+      });
+
+      discardAgentLedgerFilesSync();
+      expect(existsSync(marker())).toBe(false);
+      expect(await client.receive()).toMatchObject({
+        params: { type: 'shutdown' },
+      });
+      await off;
+      await stopAgentLedger();
+      await client.waitClosed();
+      release();
     });
   });
 });

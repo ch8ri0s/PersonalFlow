@@ -31,7 +31,9 @@ describe('GraphModeEmptyState — error shell (DW-79)', () => {
       />
     );
 
-    expect(screen.getByTestId('graph-mode-empty-state-error')).toBeTruthy();
+    expect(
+      screen.getByTestId('graph-mode-empty-state-error')
+    ).toBeInTheDocument();
     // The message is an alert; the Retry button is not part of it.
     const alert = screen.getByRole('alert');
     expect(alert.textContent).toContain('t:emptyState.error.title');
@@ -39,7 +41,7 @@ describe('GraphModeEmptyState — error shell (DW-79)', () => {
     expect(alert.querySelector('button')).toBeNull();
     expect(
       screen.getByRole('button', { name: 't:emptyState.error.cta' })
-    ).toBeTruthy();
+    ).toBeInTheDocument();
   });
 
   it('Retry calls onRetry, and never routes away', () => {
@@ -82,7 +84,9 @@ describe('GraphModeEmptyState — error shell (DW-79)', () => {
   it('the mode card still renders its own remedy for the mode decision', () => {
     render(<GraphModeEmptyState decision="mode" mode="tagLinked" />);
 
-    expect(screen.getByTestId('graph-mode-empty-state-tagLinked')).toBeTruthy();
+    expect(
+      screen.getByTestId('graph-mode-empty-state-tagLinked')
+    ).toBeInTheDocument();
     expect(screen.queryByTestId('graph-mode-empty-state-error')).toBeNull();
   });
 });

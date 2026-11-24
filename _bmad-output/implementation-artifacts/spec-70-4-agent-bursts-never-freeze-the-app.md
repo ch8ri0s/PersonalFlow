@@ -2,7 +2,7 @@
 title: 'Story 70.4 — Agent bursts never freeze the app'
 type: 'feature'
 created: '2026-11-24'
-status: 'in-progress'
+status: 'in-review'
 baseline_commit: 'd85f7213ee196716e21dcbf1be1ef548d32c9a9f'
 route: 'dispatch'
 review_loop_iteration: 0
@@ -84,15 +84,15 @@ context:
 
 **Execution:**
 
-- [ ] `src/utils/yieldToEventLoop.ts` -- one `setImmediate` helper (from `node:timers`) -- every yield site shares it, and tests spy on it.
-- [ ] `src/electron/main/agentLedger/agentCallQueue.ts` (+ unit test) -- the lanes, the bound, the yield between calls, `dropSession` -- the core of AC 1, 2 and 5.
-- [ ] `ledgerConnection.ts`, `agentLedgerServer.ts`, `ledgerCallHandler.ts` -- route `call` frames into the queue, answer other frames inline, drop the lane on close -- wiring.
-- [ ] `agentDispatcher.ts`, `dispatcherSeams.ts`, `agentCallAuditor.ts`, `agentSurfaceTypes.ts` -- `refuseBusy`, the `busy` outcome, `retry_after_ms` -- the audited refusal.
-- [ ] `DuplicateScanService.ts`, `RelationshipNetworkService.ts`, the crm-summary chain, `gapAnalysis.ts` -- chunked yields -- AC 3.
-- [ ] tests: every matrix row; result-equality and yield-count tests for each heavy tool; a real-UDS test with 33 concurrent calls and a disconnect mid-burst; an architecture test that bans `utilityProcess` / `worker_threads` / DB openers under `agentLedger`, `agentDispatcher` and the chunked files.
-- [ ] `tests/performance/agentBurst.perf.test.ts`, `.github/workflows/nightly-tests.yml` -- a 10k varied-surname seed, 60 mixed reads (all served read tools, heavy ones included), `monitorEventLoopDelay` p95 ≤ 50 ms with the max reported, every call answered. Gated by `PF_AGENT_DISPATCH_PERF` and added to the existing job.
-- [ ] `deferred-work.md` -- close the two 70.4-owned entries (70.1 unbounded queue; 70.2 32-call bound). Add DW-318 (heavy tools bound by the per-session ceilings → 71.8, Q2) and DW-319 (one host can take all 32 slots → 71.8, D4). Re-check for id collisions before the PR.
-- [ ] `_bmad-output/planning-artifacts/epics/epic-70-agents-keep-working.md`, and the epic file that holds Story 71.8 -- amend 70.4's AC 3 in place: the "bounded by the per-session ceilings (71.8)" clause is delivered by 71.8, "amended by user decision 2026-11-24". Add the matching line to 71.8 (heavy tools `find-duplicates`, `crm-summary`, deep `find-path` bound by its ceilings) if it does not say so already. Nothing else is relaxed.
+- [x] `src/utils/yieldToEventLoop.ts` -- one `setImmediate` helper (from `node:timers`) -- every yield site shares it, and tests spy on it.
+- [x] `src/electron/main/agentLedger/agentCallQueue.ts` (+ unit test) -- the lanes, the bound, the yield between calls, `dropSession` -- the core of AC 1, 2 and 5.
+- [x] `ledgerConnection.ts`, `agentLedgerServer.ts`, `ledgerCallHandler.ts` -- route `call` frames into the queue, answer other frames inline, drop the lane on close -- wiring.
+- [x] `agentDispatcher.ts`, `dispatcherSeams.ts`, `agentCallAuditor.ts`, `agentSurfaceTypes.ts` -- `refuseBusy`, the `busy` outcome, `retry_after_ms` -- the audited refusal.
+- [x] `DuplicateScanService.ts`, `RelationshipNetworkService.ts`, the crm-summary chain, `gapAnalysis.ts` -- chunked yields -- AC 3.
+- [x] tests: every matrix row; result-equality and yield-count tests for each heavy tool; a real-UDS test with 33 concurrent calls and a disconnect mid-burst; an architecture test that bans `utilityProcess` / `worker_threads` / DB openers under `agentLedger`, `agentDispatcher` and the chunked files.
+- [x] `tests/performance/agentBurst.perf.test.ts`, `.github/workflows/nightly-tests.yml` -- a 10k varied-surname seed, 60 mixed reads (all served read tools, heavy ones included), `monitorEventLoopDelay` p95 ≤ 50 ms with the max reported, every call answered. Gated by `PF_AGENT_DISPATCH_PERF` and added to the existing job.
+- [x] `deferred-work.md` -- close the two 70.4-owned entries (70.1 unbounded queue; 70.2 32-call bound). Add DW-318 (heavy tools bound by the per-session ceilings → 71.8, Q2) and DW-319 (one host can take all 32 slots → 71.8, D4). Re-check for id collisions before the PR.
+- [x] `_bmad-output/planning-artifacts/epics/epic-70-agents-keep-working.md`, and the epic file that holds Story 71.8 -- amend 70.4's AC 3 in place: the "bounded by the per-session ceilings (71.8)" clause is delivered by 71.8, "amended by user decision 2026-11-24". Add the matching line to 71.8 (heavy tools `find-duplicates`, `crm-summary`, deep `find-path` bound by its ceilings) if it does not say so already. Nothing else is relaxed.
 
 **Acceptance Criteria:**
 
@@ -130,7 +130,21 @@ Decisions not dictated by the epic:
 - `PF_AGENT_DISPATCH_PERF=1 npx vitest run tests/performance/agentBurst.perf.test.ts` -- p95 ≤ 50 ms locally
 - `npm run typecheck && npm run lint && npm run check:circular && npm run check:components && npm run check:sprint-status` -- clean
 
+**Environment:**
+
+- This worktree's `node_modules` is a symlinked overlay, shared with other sessions. Run tests directly with `npx vitest run …`.
+- Never use the `npm run test:unit` / `test:integration` / `test:e2e` wrappers or `native-cache-manager`. They switch the shared native ABI.
+- Do not install dependencies. Do not commit, push, or edit `sprint-status.yaml`.
+
 ## Implementation Notes
+
+- **Persist path, contact deleted mid-scan (verified 2026-11-24).** The app deletes contacts softly (`is_current = 0`); the row stays. The app's scan (`DuplicateDetectionService.runFullScan`, `persist` defaults to true) scores its snapshot, then `storeDuplicateSuggestions` upserts each pair into `duplicate_suggestions`. The foreign keys (`contact1_id` / `contact2_id` → `entities(id) ON DELETE CASCADE`, migration `20260209000000`) still resolve for a soft-deleted row, so the pair is stored as `pending` and `getDuplicateSuggestions` returns it (it does not filter on `is_current`). This was already the outcome for a delete committed between the scan's read and its write; the yields widen that window, they do not create it. A hard delete (no service path does one; only a CASCADE could) would make the insert fail the FK check (connections enable `foreign_keys`), and `safeExecute` would turn the whole scan into a failure result. The agent tool runs with `persist: false` and writes nothing.
+- **Queue placement.** `tryEnqueue` starts an idle lane's first call synchronously; the yield falls between two calls of a lane, after a slot is released. A lane is deleted once it drains, and on drop when nothing runs.
+- **Revoke and over-cap.** A revoked session's calls already queued answer `CONSENT_REVOKED` at execution time (the unchanged `dispatch` check). A call that arrives on a revoked session is answered `CONSENT_REVOKED` at once in `admitCall`: never queued, never refused `queue_full`, never told to retry, and `refuseBusy` is not called, even when the queue is full.
+- **`refuseBusy` is optional** on `AgentLedgerCallHandler`, so the pre-70.2 default handler and test doubles keep working; without it the ledger answers the bare `queueFullResult()` (unaudited). A `refuseBusy` that throws still yields the bare refusal.
+- **`writeFrame`** now also skips a socket whose writable side has ended: the call that completes after its connection closed (matrix row "Disconnect") would otherwise raise "write after end".
+- **Local benchmark (2026-11-24, Apple Silicon, `PF_AGENT_DISPATCH_PERF=1`).** 60 calls in 19.4 s; event-loop lag p95 14.9 ms, max 171.8 ms. Slowest service time per tool: `find-duplicates` 3.3 s (about 150k pairs, yielding), `gap-analysis` 369 ms, `crm-summary` 218 ms. The max is one whole-graph statement (a gap rollup or a crm-summary count), which the spec forbids splitting. The first seed (surname prefixes with about 80 values, 700 email domains) put about 600k pairs in each scan and took 150 s for the same burst (p95 14.5 ms); the seed now has 324 name prefixes and 3000 domains.
+- **Benchmark logging.** The shared test setup swallows `console.info`, so the burst benchmark reports with `console.log`. The 70.2 benchmark (`agentDispatch.perf.test.ts`) still logs with `console.info`, so its numbers never reach the nightly log; not changed here.
 
 ## Spec Change Log
 

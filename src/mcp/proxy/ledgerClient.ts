@@ -17,8 +17,10 @@
  *   `TIMEOUT` and closes the connection (a stuck handler would block every
  *   later frame); the next call re-opens it. Nothing is ever retried, so a
  *   write is never retried either.
- * - Calls on one connection are answered in order (the ledger serves its
- *   frames one at a time).
+ * - Calls on one connection are answered in order: the ledger runs one
+ *   session's calls one at a time, in order (Story 70.4). Replies are still
+ *   matched by id, because a `catalog` or `status` reply can overtake a
+ *   queued call's.
  */
 import { connect as netConnect, type Socket } from 'node:net';
 import { attachFrameReader } from '../../electron/main/ipcSocket/frameReader';

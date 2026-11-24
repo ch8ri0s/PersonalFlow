@@ -280,8 +280,8 @@ describe('AgentReadService (Story 72.5)', () => {
     });
   });
 
-  it('crm-summary counts leave out hidden records', () => {
-    const counts = service.getCrmSummaryCounts(scope);
+  it('crm-summary counts leave out hidden records', async () => {
+    const counts = await service.getCrmSummaryCounts(scope);
     expect(counts.data).toEqual({
       // ada-dora, dora-bob, ada-openco, dora-openco, ada-note, ada-email
       total_relationships: 6,

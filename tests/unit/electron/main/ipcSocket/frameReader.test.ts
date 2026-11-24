@@ -10,6 +10,7 @@ import type { Socket } from 'node:net';
 import {
   MAX_FRAME_BYTES,
   attachFrameReader,
+  writeFrame,
 } from '../../../../../src/electron/main/ipcSocket/frameReader';
 
 function fakeSocket(): Socket & EventEmitter {
@@ -88,5 +89,32 @@ describe('attachFrameReader', () => {
     socket.emit('data', '{"last":1}');
     socket.emit('end');
     expect(frames).toEqual(['{"last":1}']);
+  });
+});
+
+describe('writeFrame', () => {
+  function writable(state: { destroyed: boolean; writableEnded: boolean }) {
+    const write = vi.fn();
+    return { socket: { ...state, write } as unknown as Socket, write };
+  }
+
+  it('writes one newline-terminated JSON frame on an open socket', () => {
+    const { socket, write } = writable({
+      destroyed: false,
+      writableEnded: false,
+    });
+    writeFrame(socket, { a: 1 });
+    expect(write).toHaveBeenCalledWith('{"a":1}\n');
+  });
+
+  it('drops the frame on an ended socket (Story 70.4) or a destroyed one', () => {
+    for (const state of [
+      { destroyed: false, writableEnded: true },
+      { destroyed: true, writableEnded: false },
+    ]) {
+      const { socket, write } = writable(state);
+      writeFrame(socket, { a: 1 });
+      expect(write).not.toHaveBeenCalled();
+    }
   });
 });

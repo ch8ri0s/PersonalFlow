@@ -80,7 +80,7 @@ export interface AgentReadServiceDeps {
   crmSummaryService: {
     getCrmSummaryCounts(
       agent_scope?: AgentReadScope
-    ): ServiceResult<CrmSummaryCounts>;
+    ): Promise<ServiceResult<CrmSummaryCounts>>;
   };
   noteFileService: { readNote(path: string): Promise<{ content?: string }> };
   /** Absent when the gap engine failed to build; gap reads then say so. */
@@ -299,7 +299,9 @@ export class AgentReadService {
     };
   }
 
-  getCrmSummaryCounts(scope: AgentReadScope): ServiceResult<CrmSummaryCounts> {
+  getCrmSummaryCounts(
+    scope: AgentReadScope
+  ): Promise<ServiceResult<CrmSummaryCounts>> {
     return this.deps.crmSummaryService.getCrmSummaryCounts(scope);
   }
 

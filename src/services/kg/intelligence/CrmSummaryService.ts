@@ -9,6 +9,7 @@
  */
 
 import type { ServiceResult } from '../../../utils/ServiceResultBuilder';
+import { yieldToEventLoop } from '../../../utils/yieldToEventLoop';
 import type { AgentReadScope } from '../../../types/kg/agentReadScopeToken';
 import type {
   CrmSummaryRepository,
@@ -38,18 +39,31 @@ export class CrmSummaryService {
   /**
    * Story 72.5: with an agent scope, every count leaves out out-of-scope
    * entities and relations.
+   *
+   * Story 70.4: the four whole-graph statements run one at a time with an
+   * event-loop turn between them, so the agent call never holds main for
+   * all four at once. Each statement runs to completion; the counts can
+   * therefore come from consecutive states of the graph.
    */
-  getCrmSummaryCounts(
+  async getCrmSummaryCounts(
     agent_scope?: AgentReadScope
-  ): ServiceResult<CrmSummaryCounts> {
+  ): Promise<ServiceResult<CrmSummaryCounts>> {
     try {
+      const total_relationships = this.reader.getRelationshipCount(agent_scope);
+      await yieldToEventLoop();
+      const orphan_contacts = this.reader.getOrphanCount(agent_scope);
+      await yieldToEventLoop();
+      const contacts_missing_info =
+        this.reader.getMissingInfoCount(agent_scope);
+      await yieldToEventLoop();
+      const top_tags = this.reader.getTopTags(agent_scope);
       return {
         success: true,
         data: {
-          total_relationships: this.reader.getRelationshipCount(agent_scope),
-          orphan_contacts: this.reader.getOrphanCount(agent_scope),
-          contacts_missing_info: this.reader.getMissingInfoCount(agent_scope),
-          top_tags: this.reader.getTopTags(agent_scope),
+          total_relationships,
+          orphan_contacts,
+          contacts_missing_info,
+          top_tags,
         },
       };
     } catch (error) {

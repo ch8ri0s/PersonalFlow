@@ -36,6 +36,7 @@ import {
 } from './descriptorFile';
 import type { LedgerEndpointPaths } from './endpointPath';
 import { NonceLedger } from './helloHandshake';
+import { AgentCallQueue } from './agentCallQueue';
 import { LedgerAuditor } from './ledgerAudit';
 import type { AgentLedgerCallHandler } from './ledgerCallHandler';
 import { LedgerConnection } from './ledgerConnection';
@@ -60,6 +61,8 @@ export class AgentLedgerServer {
   private listener: LocalSocketListener | null = null;
   private descriptorWritten = false;
   private readonly sessions = new AgentSessionRegistry();
+  /** Story 70.4: the one call queue every connection of this server shares. */
+  private readonly callQueue = new AgentCallQueue();
   private readonly nonces: NonceLedger;
   private readonly auditor: LedgerAuditor;
   private readonly now: () => number;
@@ -86,6 +89,11 @@ export class AgentLedgerServer {
 
   get sessionCount(): number {
     return this.sessions.size;
+  }
+
+  /** Agent calls queued or executing, across every session (Story 70.4). */
+  get pendingCallCount(): number {
+    return this.callQueue.pending;
   }
 
   /** The bound address: a filesystem path, never a port. */
@@ -211,6 +219,7 @@ export class AgentLedgerServer {
       sessions: this.sessions,
       auditor: this.auditor,
       callHandler: this.options.callHandler,
+      callQueue: this.callQueue,
       now: this.now,
       helloTimeoutMs: this.options.helloTimeoutMs,
     });

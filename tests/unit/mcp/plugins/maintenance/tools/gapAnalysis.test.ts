@@ -5,6 +5,15 @@ vi.mock('@modelcontextprotocol/sdk/server/mcp.js', () => ({
   McpServer: vi.fn(),
 }));
 
+const trace = vi.hoisted(() => ({ events: [] as string[] }));
+
+vi.mock('../../../../../../src/utils/yieldToEventLoop', () => ({
+  yieldToEventLoop: () => {
+    trace.events.push('yield');
+    return Promise.resolve();
+  },
+}));
+
 import {
   catalogRegistrar,
   withoutEnvelope,
@@ -192,6 +201,27 @@ describe('gap-analysis tool', () => {
   });
 
   describe('graph-wide', () => {
+    it('runs the rollup, yields, then runs the review page (Story 70.4)', async () => {
+      trace.events = [];
+      insights.gapRollup.mockImplementationOnce(async () => {
+        trace.events.push('rollup start');
+        await Promise.resolve();
+        trace.events.push('rollup end');
+        return { success: true, data: rollup() };
+      });
+      insights.gapReview.mockImplementationOnce(async () => {
+        trace.events.push('review');
+        return { success: true, data: reviewPage() };
+      });
+      await ok({});
+      expect(trace.events).toEqual([
+        'rollup start',
+        'rollup end',
+        'yield',
+        'review',
+      ]);
+    });
+
     it('combines counts and the first review page, without relation_provenance', async () => {
       const result = await ok({});
 
@@ -299,6 +329,16 @@ describe('gap-analysis tool', () => {
         expect(result.content[0].text).toContain('query failed');
       }
     );
+
+    it('never runs the review pass when the rollup failed (Story 70.4)', async () => {
+      insights.gapRollup.mockResolvedValueOnce({
+        success: false,
+        error: 'query failed',
+      });
+      const result = await tool_handler({});
+      expect(result.isError).toBe(true);
+      expect(insights.gapReview).not.toHaveBeenCalled();
+    });
   });
 
   describe('input schema', () => {

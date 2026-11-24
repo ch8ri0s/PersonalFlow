@@ -11,7 +11,6 @@ export {
   selectSidebars,
   selectConfirmationModal,
   selectGlobalLoading,
-  selectDrawer,
   selectGlobalAddModal,
   selectViewMode,
   selectGraphMode,

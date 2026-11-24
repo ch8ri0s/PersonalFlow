@@ -1542,11 +1542,16 @@ i18n.use(initReactI18next).init({
           openCommandPalette: 'Open command palette',
           searchOrCreate: 'Search or create…',
         },
-        // Story 86.7: the rail and graph load-error fallbacks.
+        // DW-234: the route error fallback reads the real catalogs.
+        errors: enLocale.errors,
+        notFound: enLocale.notFound,
+        // Story 86.7: the rail and graph load-error fallbacks; DW-233: the
+        // shell region fallback.
         shell: {
           skipToContent: 'Skip to content',
           railLoadError: 'The navigation could not be loaded.',
           railRetry: 'Retry',
+          regionFailed: 'This part of the window failed to load.',
           closedChatForLinkedIn:
             'Assistant panel closed to make room for LinkedIn',
           closedLinkedInForChat:

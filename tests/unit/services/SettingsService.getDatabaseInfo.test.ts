@@ -19,23 +19,26 @@ describe('SettingsService.getDatabaseInfo', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     const mockEntityService = {
-      queryEntities: vi.fn().mockResolvedValue({ success: true, data: { entities: [] } }),
+      queryEntities: vi
+        .fn()
+        .mockResolvedValue({ success: true, data: { entities: [] } }),
       createEntity: vi.fn(),
     };
-    settingsService = new SettingsService(
-      {} as any,
-      mockEntityService
-    );
+    settingsService = new SettingsService({} as any, mockEntityService);
   });
 
   it('should return database path, file size, and last modified', async () => {
     const mockDate = new Date('2026-02-15T10:00:00.000Z');
-    (fs.promises.stat as unknown as ReturnType<typeof vi.fn>).mockResolvedValue({
-      size: 52428800, // 50 MB
-      mtime: mockDate,
-    });
+    (fs.promises.stat as unknown as ReturnType<typeof vi.fn>).mockResolvedValue(
+      {
+        size: 52428800, // 50 MB
+        mtime: mockDate,
+      }
+    );
 
-    const result = await settingsService.getDatabaseInfo('/path/to/database.db');
+    const result = await settingsService.getDatabaseInfo(
+      '/path/to/database.db'
+    );
 
     expect(result.success).toBe(true);
     expect(result.data).toEqual({
@@ -45,12 +48,42 @@ describe('SettingsService.getDatabaseInfo', () => {
     });
   });
 
+  it('echoes the main-process MCP launch details as flat fields (Story 70.5)', async () => {
+    (fs.promises.stat as unknown as ReturnType<typeof vi.fn>).mockResolvedValue(
+      {
+        size: 1,
+        mtime: new Date('2026-02-15T10:00:00.000Z'),
+      }
+    );
+
+    const result = await settingsService.getDatabaseInfo(
+      '/path/to/database.db',
+      {
+        server_path: '/app/dist-mcp/mcp/server.js',
+        config_json: '{"mcpServers":{}}',
+        claude_code_snippet:
+          'claude mcp add personalflow -- node x --host claude-code',
+        codex_snippet: '[mcp_servers.personalflow]',
+      }
+    );
+
+    expect(result.data).toMatchObject({
+      mcp_server_path: '/app/dist-mcp/mcp/server.js',
+      mcp_config_json: '{"mcpServers":{}}',
+      mcp_claude_code_snippet:
+        'claude mcp add personalflow -- node x --host claude-code',
+      mcp_codex_snippet: '[mcp_servers.personalflow]',
+    });
+  });
+
   it('should return error when file does not exist', async () => {
     (fs.promises.stat as unknown as ReturnType<typeof vi.fn>).mockRejectedValue(
       new Error('ENOENT: no such file or directory')
     );
 
-    const result = await settingsService.getDatabaseInfo('/nonexistent/path.db');
+    const result = await settingsService.getDatabaseInfo(
+      '/nonexistent/path.db'
+    );
 
     expect(result.success).toBe(false);
     expect(result.error).toBeDefined();
@@ -58,10 +91,12 @@ describe('SettingsService.getDatabaseInfo', () => {
 
   it('should handle zero-byte database', async () => {
     const mockDate = new Date('2026-01-01T00:00:00.000Z');
-    (fs.promises.stat as unknown as ReturnType<typeof vi.fn>).mockResolvedValue({
-      size: 0,
-      mtime: mockDate,
-    });
+    (fs.promises.stat as unknown as ReturnType<typeof vi.fn>).mockResolvedValue(
+      {
+        size: 0,
+        mtime: mockDate,
+      }
+    );
 
     const result = await settingsService.getDatabaseInfo('/path/to/empty.db');
 

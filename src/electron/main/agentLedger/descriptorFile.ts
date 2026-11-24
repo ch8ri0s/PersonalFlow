@@ -17,21 +17,21 @@ import {
 } from 'node:fs';
 import { dirname, join } from 'node:path';
 
-/** Descriptor format version. */
-export const LEDGER_DESCRIPTOR_VERSION = 1;
+import {
+  DESCRIPTOR_FILE_MODE,
+  LEDGER_DESCRIPTOR_VERSION,
+  type LedgerDescriptor,
+} from '../../../shared/agentLedger/wire';
+
+// The on-disk shape is shared with the proxy's reader (Story 70.5).
+export {
+  DESCRIPTOR_FILE_MODE,
+  LEDGER_DESCRIPTOR_VERSION,
+} from '../../../shared/agentLedger/wire';
+export type { LedgerDescriptor } from '../../../shared/agentLedger/wire';
 
 /** Length of the per-launch key, in bytes. */
 export const LEDGER_KEY_BYTES = 32;
-
-/** Mode of the descriptor file. */
-export const DESCRIPTOR_FILE_MODE = 0o600;
-
-/** On-disk shape. `key` is the per-launch key, hex encoded. */
-export interface LedgerDescriptor {
-  version: typeof LEDGER_DESCRIPTOR_VERSION;
-  endpoint: string;
-  key: string;
-}
 
 /** 32 CSPRNG bytes. */
 export function generateLedgerKey(): Buffer {
@@ -52,21 +52,28 @@ export function writeDescriptor(
     endpoint: descriptor.endpoint,
     key: descriptor.key.toString('hex'),
   };
-  const tempPath = join(
-    dirname(descriptorPath),
-    `.descriptor-${randomUUID()}.tmp`
-  );
+  writePrivateFileAtomic(descriptorPath, `${JSON.stringify(body)}\n`);
+}
+
+/**
+ * Writes `text` to `targetPath` atomically with mode `0600`: a fresh temp
+ * file created with `wx` in the same (private) directory, then renamed over
+ * the target, so a symlink planted at the target is replaced rather than
+ * followed. Shared by the descriptor and the disabled marker (Story 70.5).
+ */
+export function writePrivateFileAtomic(targetPath: string, text: string): void {
+  const tempPath = join(dirname(targetPath), `.descriptor-${randomUUID()}.tmp`);
   const fd = openSync(tempPath, 'wx', DESCRIPTOR_FILE_MODE);
   try {
     try {
       // The umask may have cleared bits from the requested mode; set it on
-      // the descriptor itself (no path, so no race).
+      // the file itself (no path, so no race).
       fchmodSync(fd, DESCRIPTOR_FILE_MODE);
-      writeSync(fd, `${JSON.stringify(body)}\n`);
+      writeSync(fd, text);
     } finally {
       closeSync(fd);
     }
-    renameSync(tempPath, descriptorPath);
+    renameSync(tempPath, targetPath);
   } catch (error) {
     // Never leave a temp file behind: it may already hold key bytes.
     removeFile(tempPath);
@@ -84,7 +91,8 @@ export function removeDescriptor(descriptorPath: string): boolean {
   return removeFile(descriptorPath);
 }
 
-function removeFile(path: string): boolean {
+/** Removes a file. Never throws; true when a file was removed. */
+export function removeFile(path: string): boolean {
   try {
     unlinkSync(path);
     return true;

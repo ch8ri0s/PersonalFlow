@@ -20,6 +20,8 @@ Routing rule: integration `.ts` files → `node-db`; `.tsx` → `happy-dom`. Put
 
 - **Diff coverage ≥80% on changed lines** (ADR-014, `scripts/diff-coverage.cjs`, enforcing). CI also sets `DIFF_COVERAGE_STRICT=1` so changed `src/**` files absent from unit lcov fail (not a soft warning). Empty measurement is never treated as 100%.
 - `check:repo-coverage` — every repository class needs a test.
+- `check:components` — component size limits (500-line files outright, 100-line functions ratcheted; details in `src/renderer/CLAUDE.md`).
+- `check:circular` (madge) is **not** wired into CI or a git hook — run it locally when you touch imports.
 - Stryker `mutation:diff` on changed dedup/IPC/normalization files — **enforcing** via `MUTATION_ENFORCE=1` (QA-02).
 - Coverage thresholds are per-glob only (`src/utils/**`, `src/electron/oauth/**`) and CI-only — global thresholds are intentionally off because better-sqlite3/electron are globally mocked.
 
@@ -35,7 +37,7 @@ Routing rule: integration `.ts` files → `node-db`; `.tsx` → `happy-dom`. Put
 npm run test:dev            # fast local (`vitest run`, no coverage)
 npx vitest run <path>       # single file
 npm test -- -t "name"       # single test by name
-npm run test:integration    # the suite PR CI skips
+npm run test:integration    # full suite (PR CI runs only the related subset)
 npm run test:e2e            # Playwright (tests/e2e/, tests/e2e-extension/)
 ```
 

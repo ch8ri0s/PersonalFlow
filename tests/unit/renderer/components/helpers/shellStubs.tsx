@@ -30,16 +30,21 @@ function toggleStorePin(): void {
   useUIStore.getState().togglePinned();
 }
 
-const { shellMounts, shellFormCreate, shellRailFailure } = vi.hoisted(() => ({
-  shellMounts: {} as Record<string, number>,
-  // While `graph` is set, the Graph sidebar stub throws on render (Story
-  // 86.7), so a test can show the shell's rail boundary catching it.
-  shellRailFailure: { graph: false },
-  // Stands in for FormVariant's own workflow create (Story 86.5): the stub's
-  // submit calls it once before the post-create callback, so a test can prove
-  // a submit creates exactly once — and never again from a layout.
-  shellFormCreate: vi.fn(),
-}));
+const { shellMounts, shellFormCreate, shellRailFailure, shellRegionFailure } =
+  vi.hoisted(() => ({
+    shellMounts: {} as Record<string, number>,
+    // While `graph` is set, the Graph sidebar stub throws on render (Story
+    // 86.7), so a test can show the shell's rail boundary catching it.
+    shellRailFailure: { graph: false },
+    // DW-233: while a flag is set, that region's stub throws on render (the top
+    // bar, the AI chat panel, the command palette overlay), so a test can show
+    // the region's boundary containing it.
+    shellRegionFailure: { topBar: false, aiChat: false, overlay: false },
+    // Stands in for FormVariant's own workflow create (Story 86.5): the stub's
+    // submit calls it once before the post-create callback, so a test can prove
+    // a submit creates exactly once — and never again from a layout.
+    shellFormCreate: vi.fn(),
+  }));
 
 /** Counts one mount of `name` in `shellMounts`. */
 function useMountCount(name: string): void {
@@ -48,12 +53,15 @@ function useMountCount(name: string): void {
   }, [name]);
 }
 
-/** Clears the mount counts and the rail failure; call in `beforeEach`. */
+/** Clears the mount counts and the failures; call in `beforeEach`. */
 function resetShellMounts(): void {
   for (const name of Object.keys(shellMounts)) {
     delete shellMounts[name];
   }
   shellRailFailure.graph = false;
+  shellRegionFailure.topBar = false;
+  shellRegionFailure.aiChat = false;
+  shellRegionFailure.overlay = false;
 }
 
 /**
@@ -90,6 +98,7 @@ export {
   resetShellMounts,
   shellFormCreate,
   shellRailFailure,
+  shellRegionFailure,
   kgCreateCalls,
 };
 
@@ -126,6 +135,7 @@ vi.mock('../../../../../src/renderer/src/components/TopBar', async () => {
       onViewModeChange?: (mode: 'classic' | 'graph') => void;
     }) => {
       useMountCount('topBar');
+      if (shellRegionFailure.topBar) throw new Error('top bar exploded');
       return (
         <div data-testid="mock-topbar" data-theme-mode={themeMode}>
           <button
@@ -248,6 +258,7 @@ vi.mock('../../../../../src/renderer/src/components/AiChatSidebar', () => ({
     triggerRef?: React.RefObject<HTMLElement | null>;
   }) => {
     useMountCount('aiChat');
+    if (shellRegionFailure.aiChat) throw new Error('ai chat exploded');
     // Like the real panel (Story 38.5 AC #6): focus returns to the trigger
     // when the panel unmounts.
     useEffect(() => {
@@ -273,15 +284,10 @@ vi.mock('../../../../../src/renderer/src/components/AiChatSidebar', () => ({
     );
   },
 }));
-vi.mock('../../../../../src/renderer/src/components/Drawer', () => ({
-  ContextualDrawer: ({ entityType }: { entityType: string }) => {
-    useMountCount('drawer');
-    return <div data-testid="mock-drawer" data-entity-type={entityType} />;
-  },
-}));
 vi.mock('../../../../../src/renderer/src/components/CommandPalette', () => ({
   CommandPalette: ({ open }: { open: boolean }) => {
     useMountCount('commandPalette');
+    if (shellRegionFailure.overlay) throw new Error('palette exploded');
     return <div data-testid="mock-command-palette" data-open={String(open)} />;
   },
 }));

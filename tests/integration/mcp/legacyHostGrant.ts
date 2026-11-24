@@ -81,7 +81,7 @@ export async function seedLegacyGrant(
   }
 }
 
-/** The headless host gate exactly as `src/mcp/server.ts` builds it. */
+/** The headless host gate exactly as `src/mcp/headlessServer.ts` builds it. */
 export function headlessGate(services: ServiceContainer) {
   return createHeadlessHostGateFromServices({
     consentService: services.consentService,

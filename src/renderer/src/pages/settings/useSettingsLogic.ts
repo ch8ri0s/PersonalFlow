@@ -11,7 +11,6 @@ import {
   useSettingsSearch,
   useTranslation,
 } from '../../hooks';
-import type { Message } from '../../hooks/app/useSettings';
 import { logger } from '../../utils/logger';
 import { analyticsService } from '../../services/AnalyticsService';
 import type {
@@ -269,7 +268,6 @@ export interface UseSettingsLogicReturn {
   settings: Settings;
   isLoading: boolean;
   isSaving: boolean;
-  saveMessage: Message | null;
 
   // Integration status
   gmailStatus: IntegrationStatus | null;
@@ -320,7 +318,6 @@ export function useSettingsLogic(
     settings,
     isLoading,
     isSaving,
-    saveMessage,
     updateSetting,
     updateSettings,
     showMessage,
@@ -476,7 +473,6 @@ export function useSettingsLogic(
     settings,
     isLoading,
     isSaving,
-    saveMessage,
 
     // Integration status
     gmailStatus,

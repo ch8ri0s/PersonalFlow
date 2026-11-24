@@ -46,7 +46,6 @@ describe('Sidebar state across a Classic ↔ Graph mode switch', () => {
       viewMode: 'classic',
       sidebarMode: 'pinned',
       aiAssistantOpen: false,
-      drawerOpen: false,
       showGlobalAddModal: false,
       showGlobalAddCompanyModal: false,
     });

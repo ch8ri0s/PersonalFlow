@@ -10,7 +10,10 @@
  * global overlays, all under one `TooltipProvider`. A mode switch swaps two
  * contents only: the sidebar frame's (the view mode's `railRegistry` entry,
  * inside the rail boundary) and the content slot's (Classic pages through
- * `<Outlet />`, or the graph canvas). The drawer shows in Classic mode only.
+ * `<Outlet />`, or the graph canvas).
+ * The top bar, the AI chat panel (inside `ShellSidePanels`) and the overlays
+ * each sit in their own `ShellRegionBoundary` (DW-233), so a crash in one
+ * leaves the others, the rail and the content working.
  *
  * The shell only composes; each piece reads its own state, except the theme,
  * which `AppRoutes` passes in so the top bar and Settings share one `useTheme`
@@ -35,6 +38,7 @@ import { SkipToContent } from './SkipToContent';
 import { ShellContent } from './ShellContent';
 import { ShellSidePanels } from './ShellSidePanels';
 import { ShellOverlays } from './ShellOverlays';
+import { ShellRegionBoundary } from './ShellRegionBoundary';
 
 interface AppShellProps {
   /** `AppRoutes`' theme state — the same instance Settings writes. */
@@ -75,13 +79,15 @@ export const AppShell: React.FC<AppShellProps> = ({
           }}
         >
           {/* Top bar — full width, above the rail, content and AI chat */}
-          <ShellTopBar
-            aiToggleRef={aiChatTriggerRef}
-            themeMode={themeMode}
-            setThemeMode={setThemeMode}
-          />
+          <ShellRegionBoundary region="top-bar">
+            <ShellTopBar
+              aiToggleRef={aiChatTriggerRef}
+              themeMode={themeMode}
+              setThemeMode={setThemeMode}
+            />
+          </ShellRegionBoundary>
 
-          {/* Body row — Rail | Main content | Drawer | AI chat */}
+          {/* Body row — Rail | Main content | AI chat */}
           <div className="flex flex-1 overflow-hidden min-h-0 gap-1.5">
             {/* The sidebar frame stays across a mode switch; the rail content
                 inside its <nav> swaps (Story 87.3, AD-103). */}
@@ -93,7 +99,9 @@ export const AppShell: React.FC<AppShellProps> = ({
           </div>
         </div>
 
-        <ShellOverlays />
+        <ShellRegionBoundary region="overlays" fallback="none">
+          <ShellOverlays />
+        </ShellRegionBoundary>
       </div>
     </TooltipProvider>
   );

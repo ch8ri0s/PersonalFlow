@@ -103,11 +103,6 @@ export const selectGlobalLoading = (state: UIStore) => ({
   message: state.loadingMessage,
 });
 
-export const selectDrawer = (state: UIStore) => ({
-  isOpen: state.drawerOpen,
-  entityId: state.selectedEntityId,
-});
-
 export const selectGlobalAddModal = (state: UIStore) => ({
   isOpen: state.showGlobalAddModal,
   isSubmitting: state.submittingContact,

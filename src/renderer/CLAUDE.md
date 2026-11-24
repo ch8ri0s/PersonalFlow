@@ -1,6 +1,6 @@
 # Renderer — React Frontend
 
-App code lives in `src/renderer/src/**` (`components/`, `pages/`, `hooks/`, `stores/`, `ipc/`). Everything here is `camelCase` — the preload transform delivers camelCase from snake_case backend data. All user-facing strings via `useTranslation()`; stable React keys (never array indices).
+App code lives in `src/renderer/src/**` (`components/`, `pages/`, `hooks/`, `stores/`, `ipc/`). Everything here is `camelCase` — the typed IPC clients in `src/renderer/src/ipc/` (plus residual preload helpers) deliver camelCase from snake_case backend data (AD-5). All user-facing strings via `useTranslation()`; stable React keys (never array indices).
 
 ## Accessibility checklist (canonical — root `CLAUDE.md` points here)
 
@@ -33,7 +33,7 @@ Multi-step modals MUST collect data through the step flow:
 ## Gates & testing
 
 - `npm run check:components` enforces component size limits (ADR-0036), locally and in the PR `Quality` job. The 500-line **file** limit counts code lines only (blank and comment lines excluded) and is enforced outright. The 100-line **function** limit is ratcheted: `.component-size-baseline.json` freezes the 42 pre-existing oversized functions, and the check fails on a NEW over-limit function or a baselined one GROWING. The baseline may only shrink — after reducing one, run `npm run check:components -- --update-baseline` (the check prints which entries are tightenable).
-- Component tests use the vitest `happy-dom` project; render via `render` from `src/utils/test-utils.tsx` (a `customRender` re-export) or `src/renderer/src/test-utils/render.tsx`. `@tests/helpers/renderWithProviders` does NOT exist.
+- Component tests use the vitest `happy-dom` project; render helpers (real paths): see `tests/CLAUDE.md` § Helpers.
 - Storybook: `npm run storybook`. E2E: Playwright in `tests/e2e/` (`npm run test:e2e`).
 
 ## Troubleshooting

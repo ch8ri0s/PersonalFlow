@@ -69,6 +69,21 @@ export interface DatabaseInfo {
   mcp_server_path?: string;
   /** Ready-to-paste mcp.json snippet, rendered in the main process (#737). */
   mcp_config_json?: string;
+  /** Ready-to-paste Claude Code command (`--host claude-code`, Story 70.5). */
+  mcp_claude_code_snippet?: string;
+  /** Ready-to-paste Codex `config.toml` table (`--host codex-cli`, 70.5). */
+  mcp_codex_snippet?: string;
+}
+
+/**
+ * The MCP launch details `getDatabaseInfo` echoes back, all rendered in the
+ * main process by `mcpLaunchConfig.ts` (#737, Story 70.5).
+ */
+export interface McpLaunchInfo {
+  server_path?: string;
+  config_json?: string;
+  claude_code_snippet?: string;
+  codex_snippet?: string;
 }
 
 export interface EncryptionStatus {
@@ -368,8 +383,7 @@ export class SettingsServiceFacade extends BaseService {
    */
   async getDatabaseInfo(
     dbPath: string,
-    mcpServerPath?: string,
-    mcpConfigJson?: string
+    mcp: McpLaunchInfo = {}
   ): Promise<ServiceResult<DatabaseInfo>> {
     return safeExecute(
       async () => {
@@ -388,11 +402,17 @@ export class SettingsServiceFacade extends BaseService {
           database_path: resolvedPath,
           file_size_bytes: stats.size,
           last_modified: stats.mtime.toISOString(),
-          ...(mcpServerPath ? { mcp_server_path: mcpServerPath } : {}),
+          ...(mcp.server_path ? { mcp_server_path: mcp.server_path } : {}),
           // Rendered in the main process so the settings UI never rebuilds a
-          // path or command of its own (#737). Flat string, not a nested
+          // path or command of its own (#737). Flat strings, not a nested
           // object, so the preload key transform cannot drop fields.
-          ...(mcpConfigJson ? { mcp_config_json: mcpConfigJson } : {}),
+          ...(mcp.config_json ? { mcp_config_json: mcp.config_json } : {}),
+          ...(mcp.claude_code_snippet
+            ? { mcp_claude_code_snippet: mcp.claude_code_snippet }
+            : {}),
+          ...(mcp.codex_snippet
+            ? { mcp_codex_snippet: mcp.codex_snippet }
+            : {}),
         };
       },
       { service: this.serviceName, operation: 'getDatabaseInfo' }

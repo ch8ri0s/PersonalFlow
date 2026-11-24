@@ -175,7 +175,7 @@ So that PersonalFLOW works in chat without the app ever being opened by a second
 **Given** the ledger is not running
 **When** a data tool is called
 **Then** it returns `LEDGER_NOT_RUNNING`, and `tools/list` is served from the build-time catalog snapshot for the declared profile (FR-2)
-**And** `start-personalflow` launches the app to the tray only when called, with `ELECTRON_RUN_AS_NODE` stripped from the child environment; the proxy never launches the app at connect
+**And** `start-personalflow` launches the app only when called, with `ELECTRON_RUN_AS_NODE` stripped from the child environment; the proxy never launches the app at connect (amended by user decision 2026-11-23: 70.5 launches the app normally, window shown; the tray and a hidden start belong to Story 70.6, DW-315)
 
 **Given** `mcp_enabled` is off
 **When** any tool is called

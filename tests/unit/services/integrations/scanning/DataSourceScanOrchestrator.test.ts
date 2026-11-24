@@ -316,6 +316,44 @@ describe('DataSourceScanOrchestrator', () => {
       );
     });
 
+    // DW-280 — the consent code reaches the activity record.
+    it.each([
+      [
+        'a consent refusal',
+        new ConsentGatedError(CONSENT_REQUIRED_CODE, 'Consent required'),
+        CONSENT_REQUIRED_CODE,
+      ],
+      ['any other error', new Error('fatal crash'), undefined],
+    ])(
+      'fails the registered activity with the code for %s',
+      async (_label, error, expectedCode) => {
+        const registry = {
+          registerActivity: vi.fn().mockReturnValue({ id: 'act-1' }),
+          updateActivity: vi.fn(),
+          failActivity: vi.fn(),
+          completeActivity: vi.fn(),
+          cancelActivity: vi.fn(),
+        };
+        mockAdapter = createMockAdapter({
+          fetchPage: vi.fn().mockRejectedValue(error),
+          classifyError: vi.fn().mockReturnValue('fatal'),
+        });
+        orchestrator = new DataSourceScanOrchestrator(mockAdapter);
+        orchestrator.setActivityRegistry(registry as any);
+
+        await orchestrator.startScan();
+
+        await vi.waitFor(() => {
+          expect(registry.failActivity).toHaveBeenCalledTimes(1);
+        });
+        expect(registry.failActivity).toHaveBeenCalledWith(
+          'act-1',
+          error.message,
+          expectedCode
+        );
+      }
+    );
+
     it('applies backoff on rate_limited errors', async () => {
       let callCount = 0;
       const fetchPage = vi.fn().mockImplementation(async () => {

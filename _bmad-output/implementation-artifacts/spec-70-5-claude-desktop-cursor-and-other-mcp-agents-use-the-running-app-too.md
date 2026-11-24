@@ -1,8 +1,9 @@
 ---
 title: 'Story 70.5 — Claude Desktop, Cursor and other MCP agents use the running app too'
+final_revision: 16b07f2493c0496fe142b67412e1c1b21743f235
 type: 'feature'
 created: '2026-11-23'
-status: 'in-review'
+status: 'done'
 baseline_commit: '1f0d5b1917283d442266579717f6753e46d633c0'
 route: 'dispatch'
 review_loop_iteration: 0

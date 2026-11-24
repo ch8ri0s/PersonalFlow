@@ -192,8 +192,8 @@ describe('IntegrationConsentRow', () => {
   it('renders every row unavailable with Revoke and Review-and-allow when the list load fails', () => {
     mockUseConsent.mockReturnValue({
       ...fullHookReturn([]),
-      error: 'Failed to load consent states',
-      loadError: 'Failed to load consent states',
+      error: 'CONSENT_LOAD_FAILED',
+      loadError: 'CONSENT_LOAD_FAILED',
     });
     render(<IntegrationConsentRow integrationType="gmail" />);
 
@@ -212,9 +212,7 @@ describe('IntegrationConsentRow', () => {
     ).not.toContain('integrationConsent.notGranted');
     // The raw load error is not repeated under the "could not verify" copy.
     expect(screen.queryByTestId('integration-consent-error')).toBeNull();
-    expect(document.body.textContent).not.toContain(
-      'Failed to load consent states'
-    );
+    expect(document.body.textContent).not.toContain('CONSENT_LOAD_FAILED');
   });
 
   it.each([
@@ -225,7 +223,7 @@ describe('IntegrationConsentRow', () => {
       'integrationConsent.stateGranted',
     ],
   ])(
-    'a failed write keeps a %s row in its real state and shows the error',
+    'a failed write keeps a %s row in its real state and never shows the raw hook error',
     (_label, consents, badgeKey) => {
       mockUseConsent.mockReturnValue({
         ...fullHookReturn(consents),
@@ -237,11 +235,33 @@ describe('IntegrationConsentRow', () => {
       expect(screen.getByTestId('integration-consent-badge')).toHaveTextContent(
         badgeKey
       );
-      expect(screen.getByTestId('integration-consent-error')).toHaveTextContent(
+      expect(screen.queryByTestId('integration-consent-error')).toBeNull();
+      expect(document.body.textContent).not.toContain(
         'Failed to grant consent'
       );
     }
   );
+
+  it('shows the translated row error, not the raw hook text, after a failed revoke', async () => {
+    revokeConsent.mockRejectedValue(new Error('SQLITE_BUSY: database locked'));
+    mockUseConsent.mockReturnValue({
+      ...fullHookReturn([
+        consentFixture({ granted: true, grantedAt: '2025-01-01T00:00:00Z' }),
+      ]),
+      error: 'SQLITE_BUSY: database locked',
+    });
+    render(<IntegrationConsentRow integrationType="gmail" />);
+
+    fireEvent.click(screen.getByTestId('integration-consent-revoke'));
+    fireEvent.click(screen.getByTestId('integration-consent-revoke-confirm'));
+
+    await waitFor(() => {
+      expect(screen.getByTestId('integration-consent-error')).toHaveTextContent(
+        'integrationConsent.error'
+      );
+    });
+    expect(document.body.textContent).not.toContain('SQLITE_BUSY');
+  });
 
   it('renders Revoke when consent is granted', () => {
     mockUseConsent.mockReturnValue(
@@ -504,6 +524,76 @@ describe('IntegrationConsentRow', () => {
     // Prove the helper still works if something had marked it.
     markPendingConsentGrant('gmail', 'test-oauth-state');
     expect(consumePendingConsentGrant('gmail')).toBe(true);
+  });
+
+  // DW-312 — onConsentGranted fires only after a grant succeeds.
+  it('calls onConsentGranted after a successful grant', async () => {
+    const onConsentGranted = vi.fn();
+    const onConsentChange = vi.fn();
+    render(
+      <IntegrationConsentRow
+        integrationType="gmail"
+        onConsentChange={onConsentChange}
+        onConsentGranted={onConsentGranted}
+      />
+    );
+
+    fireEvent.click(screen.getByTestId('integration-consent-review-and-allow'));
+    fireEvent.click(screen.getByTestId('integration-consent-allow'));
+
+    await waitFor(() => {
+      expect(onConsentGranted).toHaveBeenCalledTimes(1);
+    });
+    expect(onConsentChange).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not call onConsentGranted when the grant fails', async () => {
+    grantConsent.mockRejectedValue(new Error('write refused'));
+    const onConsentGranted = vi.fn();
+    render(
+      <IntegrationConsentRow
+        integrationType="gmail"
+        onConsentGranted={onConsentGranted}
+      />
+    );
+
+    fireEvent.click(screen.getByTestId('integration-consent-review-and-allow'));
+    fireEvent.click(screen.getByTestId('integration-consent-allow'));
+
+    await waitFor(() => {
+      expect(grantConsent).toHaveBeenCalledWith('gmail');
+    });
+    await waitFor(() => {
+      expect(
+        screen.getByTestId('integration-consent-dialog-error')
+      ).toBeInTheDocument();
+    });
+    expect(onConsentGranted).not.toHaveBeenCalled();
+  });
+
+  it('does not call onConsentGranted after a revoke', async () => {
+    mockUseConsent.mockReturnValue(
+      fullHookReturn([
+        consentFixture({ granted: true, grantedAt: '2025-01-01T00:00:00Z' }),
+      ])
+    );
+    const onConsentGranted = vi.fn();
+    const onConsentChange = vi.fn();
+    render(
+      <IntegrationConsentRow
+        integrationType="gmail"
+        onConsentChange={onConsentChange}
+        onConsentGranted={onConsentGranted}
+      />
+    );
+
+    fireEvent.click(screen.getByTestId('integration-consent-revoke'));
+    fireEvent.click(screen.getByTestId('integration-consent-revoke-confirm'));
+
+    await waitFor(() => {
+      expect(onConsentChange).toHaveBeenCalledTimes(1);
+    });
+    expect(onConsentGranted).not.toHaveBeenCalled();
   });
 
   it('disables both controls while a write is in flight', async () => {

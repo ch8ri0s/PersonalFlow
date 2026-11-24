@@ -17,6 +17,7 @@
  */
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { privacyClient } from '../ipc/clients';
+import { logger } from '../utils/logger';
 
 /**
  * Mirrors the IPC enum. `agent_host` (Story 71.3) is an Assistant Host: its
@@ -73,18 +74,23 @@ export interface UseConsentReturn {
   refresh: () => Promise<void>;
 }
 
-const CONSENT_LOAD_ERROR = 'Failed to load consent states';
+/**
+ * Stable code for a failed consent-list read (DW-253). Never shown: the row
+ * reads "could not verify" when `loadError` is set. The raw cause is logged.
+ */
+export const CONSENT_LOAD_FAILED = 'CONSENT_LOAD_FAILED';
 
-/** One consent-list read: the rows, or `[]` with the reason it failed. */
+/** One consent-list read: the rows, or `[]` with `CONSENT_LOAD_FAILED`. */
 export interface ConsentRowsRead {
   consents: IntegrationConsent[];
-  error: string | null;
+  error: typeof CONSENT_LOAD_FAILED | null;
 }
 
 /**
  * Read and normalise the consent list. Never throws: a failed, rejected or
- * malformed read resolves `[]` with an `error`, so a caller can tell an
- * unreadable store from an empty one. Shared by `useConsent` and
+ * malformed read resolves `[]` with the `CONSENT_LOAD_FAILED` code, so a caller
+ * can tell an unreadable store from an empty one. The backend or exception
+ * text is logged, never returned. Shared by `useConsent` and
  * `useConsentStatusSnapshot`, which each sequence their own commits.
  */
 export async function readConsentRows(): Promise<ConsentRowsRead> {
@@ -102,12 +108,16 @@ export async function readConsentRows(): Promise<ConsentRowsRead> {
         error: null,
       };
     }
-    return { consents: [], error: result?.error || CONSENT_LOAD_ERROR };
+    logger.warn('Failed to load consent states', {
+      error: result?.error ?? 'malformed consent list response',
+      code: result?.code,
+    });
+    return { consents: [], error: CONSENT_LOAD_FAILED };
   } catch (err) {
-    return {
-      consents: [],
-      error: err instanceof Error ? err.message : CONSENT_LOAD_ERROR,
-    };
+    logger.warn('Failed to load consent states', {
+      error: err instanceof Error ? err.message : String(err),
+    });
+    return { consents: [], error: CONSENT_LOAD_FAILED };
   }
 }
 

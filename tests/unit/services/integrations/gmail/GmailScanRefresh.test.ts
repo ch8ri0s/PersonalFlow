@@ -1417,9 +1417,37 @@ describe('GmailScanService - Rate limit handling', () => {
       await vi.runAllTimersAsync();
 
       expect(registry.failActivity).toHaveBeenCalledTimes(1);
+      // DW-280 — the consent code reaches the activity record.
       expect(registry.failActivity).toHaveBeenCalledWith(
         'act-1',
-        'Consent for Gmail is missing or has been withdrawn'
+        'Consent for Gmail is missing or has been withdrawn',
+        CONSENT_REQUIRED_CODE
+      );
+    });
+
+    it('DW-280: a non-consent failure fails the activity without a code', async () => {
+      const registry = {
+        registerActivity: vi.fn().mockReturnValue({ id: 'act-1' }),
+        updateActivity: vi.fn(),
+        failActivity: vi.fn(),
+      };
+      service.setActivityRegistry(registry as any);
+      setupStandardEntityMocks(mockEntityService);
+      mockFetchMessageList.mockResolvedValueOnce({
+        messages: [{ id: 'msg-1' }],
+        resultSizeEstimate: 1,
+      });
+      (service as any).executeScan = vi
+        .fn()
+        .mockRejectedValue(new Error('Gmail API quota exceeded'));
+
+      await service.startScan();
+      await vi.runAllTimersAsync();
+
+      expect(registry.failActivity).toHaveBeenCalledWith(
+        'act-1',
+        'Gmail API quota exceeded',
+        undefined
       );
     });
   });

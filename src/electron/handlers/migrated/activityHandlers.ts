@@ -14,6 +14,7 @@ import type { ActivityHandlerServices } from './activity-services.types';
 import { schemas } from '../../validation/schemas';
 import { logger } from '../../../utils/logger';
 import { getMainWindow } from '../../windowManager';
+import { ConsentGatedError } from '../../../services/kg/privacy/consentInterlock';
 import type {
   ActivityProgressEvent,
   WorkflowActivity,
@@ -38,6 +39,7 @@ function transformProgressEvent(
     itemsProcessed: event.items_processed,
     estimatedRemainingSeconds: event.estimated_remaining_seconds,
     errorMessage: event.error_message,
+    errorCode: event.error_code ?? null,
   };
 }
 
@@ -203,7 +205,8 @@ export function registerActivityHandlers(
         });
         registry.failActivity(
           newActivity.id,
-          err instanceof Error ? err.message : 'Retry re-invocation failed'
+          err instanceof Error ? err.message : 'Retry re-invocation failed',
+          err instanceof ConsentGatedError ? err.code : undefined
         );
       });
 

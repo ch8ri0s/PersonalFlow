@@ -37,6 +37,8 @@ export interface ActivityItem {
   completedAt: string | null;
   estimatedRemainingSeconds: number | null;
   errorMessage: string | null;
+  /** DW-280 — machine failure code (e.g. `CONSENT_REQUIRED`), when one exists. */
+  errorCode: string | null;
   retryCount: number;
   context: Record<string, unknown> | null;
 }
@@ -90,6 +92,21 @@ interface BackendProgressEvent {
   itemsProcessed: number;
   estimatedRemainingSeconds: number | null;
   errorMessage: string | null;
+  errorCode?: string | null;
+}
+
+/**
+ * Persisted failure code: `failActivity` stores it in `context.error_code`.
+ * `activityDirectClient` deep-camelCases responses, so the history read
+ * delivers it as `context.errorCode`; `error_code` covers an untransformed row.
+ * (Retry strips the stored snake_case key server-side; the camelCase key only
+ * exists in the renderer.)
+ */
+function readContextErrorCode(
+  context: Record<string, unknown> | null
+): string | null {
+  const code = context?.errorCode ?? context?.error_code;
+  return typeof code === 'string' ? code : null;
 }
 
 /** Transform ActivitySummary (from getActive/getRecent) to frontend ActivityItem */
@@ -110,6 +127,7 @@ function transformSummary(raw: BackendActivitySummary): ActivityItem {
     completedAt: raw.completedAt,
     estimatedRemainingSeconds: raw.estimatedRemainingSeconds,
     errorMessage: raw.errorMessage,
+    errorCode: readContextErrorCode(raw.context),
     retryCount: raw.retryCount,
     context: raw.context,
   };
@@ -133,6 +151,7 @@ function transformProgressEvent(event: BackendProgressEvent): ActivityItem {
     completedAt: null,
     estimatedRemainingSeconds: event.estimatedRemainingSeconds,
     errorMessage: event.errorMessage,
+    errorCode: event.errorCode ?? null,
     retryCount: 0,
     context: null,
   };

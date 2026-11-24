@@ -674,7 +674,7 @@ development_status:
   70-1-personalflow-listens-for-agents-on-a-private-local-connection: done
   70-2-agent-commands-run-on-the-app-s-own-services: done # merged #1053 (e1fe264dc, ancestor of dev, 2026-11-18)
   70-4-agent-bursts-never-freeze-the-app: backlog
-  70-5-claude-desktop-cursor-and-other-mcp-agents-use-the-running-app-too: review # bmad-build 2026-11-23; PR open, review pass 1: 8 patched, 2 deferred (DW-316, DW-317), 10 rejected; flip to done with the spec after merge (spec-70-5-claude-desktop-cursor-and-other-mcp-agents-use-the-running-app-too.md, approved by Olivier 2026-11-23)
+  70-5-claude-desktop-cursor-and-other-mcp-agents-use-the-running-app-too: done # merged #1082 (16b07f249, ancestor of dev, 2026-11-24)
   70-6-turning-access-off-quitting-or-updating-is-handled-cleanly: backlog
   70-7-decision-records-accepted: done # lands first in Epic 70 (FR-34, FR-35); accepted by Olivier 2026-10-27 (ADR-013 Accepted; security spec revised)
   70-8-retire-the-headless-database-path: backlog # lands after Epic 77
@@ -691,7 +691,7 @@ development_status:
   72-1-mark-a-contact-or-company-as-sensitive: done # merged #1052 (62974ca01, ancestor of dev, 2026-11-17)
   72-3-hidden-instructions-in-my-data-never-reach-an-agent: backlog
   72-4-choose-what-agents-never-see: done # merged #1078 (f1a9a1601, ancestor of dev, 2026-11-23)
-  72-5-sensitive-and-system-entities-are-invisible-to-agents: done # merged #1065 (100bf8772, ancestor of dev, 2026-11-23)
+  72-5-sensitive-and-system-entities-are-invisible-to-agents: done # merged #1065 (100bf8772, ancestor of dev, 2026-11-23); its review deferrals are DW-318..319 (renumbered from duplicate DW-307..308)
   epic-72-retrospective: optional
   epic-73: backlog # Hand off a contact to your AI agent (2 stories). Reconciled 2026-10-05 into ../planning-artifacts/epics/program-assistant-front-end.md (hand-off after Cut 2; 73-3 is the AD-26 .mcpb Bundle); retired 73-2 (recipes fold into Epic 81). No implementation commits.
   73-1-hand-off-a-contact-or-company-to-my-ai-agent: backlog

@@ -75,11 +75,29 @@ const STALE_THRESHOLD_MS = 5 * 60 * 1000;
 /** Minimum interval between throttled IPC emissions per activity (1 second) */
 const THROTTLE_INTERVAL_MS = 1000;
 
+/** The failure code stored by `failActivity` in `context.error_code` (DW-280). */
+function readErrorCode(context: Record<string, unknown> | null): string | null {
+  const code = context?.error_code;
+  return typeof code === 'string' ? code : null;
+}
+
+/**
+ * A retry starts clean: the failed attempt's `error_code` is not copied. A
+ * context left empty is dropped, so it persists as NULL, not "{}".
+ */
+function contextWithoutErrorCode(
+  context: Record<string, unknown> | null
+): Record<string, unknown> | undefined {
+  if (!context) return undefined;
+  const { error_code: _dropped, ...rest } = context;
+  return Object.keys(rest).length > 0 ? rest : undefined;
+}
+
 export class ActivityRegistryService {
-  private activities = new Map<string, WorkflowActivity>();
-  private listeners: ActivityProgressListener[] = [];
-  private lastEmitTime = new Map<string, number>();
-  private db: Database.Database | null = null;
+  private readonly activities = new Map<string, WorkflowActivity>();
+  private readonly listeners: ActivityProgressListener[] = [];
+  private readonly lastEmitTime = new Map<string, number>();
+  private readonly db: Database.Database | null = null;
 
   constructor(dbService: { db: Database.Database } | null) {
     if (dbService?.db) {
@@ -176,14 +194,26 @@ export class ActivityRegistryService {
     });
   }
 
-  /** Mark activity as failed. Overrides notification_tier to 'persistent'. */
-  failActivity(activityId: string, errorMessage?: string): void {
+  /**
+   * Mark activity as failed. Overrides notification_tier to 'persistent'.
+   * `errorCode` (DW-280) — a machine code such as `CONSENT_REQUIRED` — is
+   * stored in `context.error_code` (no schema change) and emitted on the event,
+   * so the renderer can show translated copy instead of the backend message.
+   */
+  failActivity(
+    activityId: string,
+    errorMessage?: string,
+    errorCode?: string
+  ): void {
     const activity = this.activities.get(activityId);
     if (!activity) return;
 
     activity.status = 'failed';
     activity.notification_tier = 'persistent';
     activity.error_message = errorMessage ?? 'Unknown error';
+    if (errorCode) {
+      activity.context = { ...(activity.context ?? {}), error_code: errorCode };
+    }
     activity.completed_at = new Date().toISOString();
     activity.updated_at = activity.completed_at;
 
@@ -195,6 +225,7 @@ export class ActivityRegistryService {
     logger.info('ActivityRegistryService: activity failed', {
       id: activityId,
       error: errorMessage,
+      error_code: errorCode,
     });
   }
 
@@ -251,7 +282,7 @@ export class ActivityRegistryService {
       notification_tier:
         WORKFLOW_NOTIFICATION_TIERS[activity.workflow_type] ?? 'toast',
       total_stages: activity.total_stages,
-      context: activity.context ?? undefined,
+      context: contextWithoutErrorCode(activity.context),
     });
 
     // Increment retry count on the new activity
@@ -369,6 +400,7 @@ export class ActivityRegistryService {
       items_processed: activity.items_processed,
       estimated_remaining_seconds: activity.estimated_remaining_seconds,
       error_message: activity.error_message,
+      error_code: readErrorCode(activity.context),
     };
   }
 

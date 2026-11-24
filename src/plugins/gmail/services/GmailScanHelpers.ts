@@ -344,7 +344,8 @@ export function applyGmailScanError(opts: {
   if (activityRegistryService && activityId) {
     activityRegistryService.failActivity(
       activityId,
-      error instanceof Error ? error.message : 'Scan failed'
+      error instanceof Error ? error.message : 'Scan failed',
+      error instanceof ConsentGatedError ? error.code : undefined
     );
   }
   return null;

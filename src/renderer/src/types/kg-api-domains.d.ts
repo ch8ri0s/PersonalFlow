@@ -460,6 +460,8 @@ export interface ActivityProgressEvent {
   itemsProcessed: number;
   estimatedRemainingSeconds: number | null;
   errorMessage: string | null;
+  /** DW-280 — machine failure code (e.g. `CONSENT_REQUIRED`), when one exists. */
+  errorCode?: string | null;
 }
 
 // Activity operations (Stories 15.1, 15.3)

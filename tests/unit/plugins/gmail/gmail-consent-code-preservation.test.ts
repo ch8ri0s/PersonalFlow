@@ -24,6 +24,7 @@ import { GmailScanService } from '../../../../src/plugins/gmail/services/GmailSc
 import { GmailScanAdapter } from '../../../../src/plugins/gmail/scanning/GmailScanAdapter';
 import { GmailService } from '../../../../src/plugins/gmail/services/GmailService';
 import { registerGmailDataHandlers } from '../../../../src/plugins/gmail/handlers/gmailDataHandlers';
+import { GmailConnector } from '../../../../src/plugins/gmail/GmailConnector';
 
 describe('Story 62.6 AC6 — seven-site consent code preservation', () => {
   it.each([CONSENT_REQUIRED_CODE, CONSENT_UNAVAILABLE_CODE])(
@@ -150,5 +151,39 @@ describe('Story 62.6 AC6 — seven-site consent code preservation', () => {
         error: 'Failed to get access token for Gmail API',
       })
     ).not.toThrow(ConsentGatedError);
+  });
+});
+
+// DW-227 — GmailConnector.fetchData keeps the code of a refused getMessages.
+describe('GmailConnector.fetchData — getMessages code preservation (DW-227)', () => {
+  function connectorWith(messagesResult: unknown) {
+    const gmailService = {
+      getMessages: vi.fn().mockResolvedValue(messagesResult),
+    };
+    return new GmailConnector(gmailService as any);
+  }
+
+  it.each([CONSENT_REQUIRED_CODE, CONSENT_UNAVAILABLE_CODE])(
+    'returns the %s code of a refused getMessages',
+    async (code) => {
+      const connector = connectorWith({
+        success: false,
+        error: 'Consent for Gmail is missing or has been withdrawn',
+        code,
+      });
+
+      const result = await connector.fetchData({ integrationId: 'gmail-1' });
+
+      expect(result.success).toBe(false);
+      expect(result.code).toBe(code);
+    }
+  );
+
+  it('keeps a code-less failure code-less', async () => {
+    const connector = connectorWith({ success: false, error: 'quota' });
+
+    const result = await connector.fetchData({ integrationId: 'gmail-1' });
+
+    expect(result).toEqual({ success: false, error: 'quota' });
   });
 });

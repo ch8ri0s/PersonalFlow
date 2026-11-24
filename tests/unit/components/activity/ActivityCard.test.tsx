@@ -3,6 +3,10 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { ActivityCard } from '../../../../src/renderer/src/components/activity/ActivityCard';
 import type { ActivityItem } from '../../../../src/renderer/src/hooks/activity/useActivityCenter';
+import en from '../../../../src/renderer/src/i18n/locales/en.json';
+
+const BACKEND_CONSENT_ENGLISH =
+  'Consent for Gmail is missing or has been withdrawn';
 
 function makeActivity(overrides: Partial<ActivityItem> = {}): ActivityItem {
   return {
@@ -20,6 +24,7 @@ function makeActivity(overrides: Partial<ActivityItem> = {}): ActivityItem {
     completedAt: null,
     estimatedRemainingSeconds: 120,
     errorMessage: null,
+    errorCode: null,
     retryCount: 0,
     context: null,
     ...overrides,
@@ -224,6 +229,49 @@ describe('ActivityCard', () => {
       );
 
       expect(screen.getByText('Failed')).toBeInTheDocument();
+    });
+
+    // DW-280 — a consent-stopped activity shows the translated consent copy.
+    it.each([
+      ['CONSENT_REQUIRED', en.settings.integrations.consentInactiveMessage],
+      [
+        'CONSENT_UNAVAILABLE',
+        en.settings.integrations.consentUnavailableMessage,
+      ],
+    ])(
+      'shows the translated consent copy for %s, never the backend English',
+      (errorCode, copy) => {
+        render(
+          <ActivityCard
+            activity={makeActivity({
+              status: 'failed',
+              errorMessage: BACKEND_CONSENT_ENGLISH,
+              errorCode,
+            })}
+            onCancel={onCancel}
+            onNavigate={onNavigate}
+          />
+        );
+
+        expect(screen.getByText(copy)).toBeInTheDocument();
+        expect(screen.queryByText(BACKEND_CONSENT_ENGLISH)).toBeNull();
+      }
+    );
+
+    it('keeps the error message for a non-consent code', () => {
+      render(
+        <ActivityCard
+          activity={makeActivity({
+            status: 'failed',
+            errorMessage: 'Connection timeout',
+            errorCode: 'NETWORK_ERROR',
+          })}
+          onCancel={onCancel}
+          onNavigate={onNavigate}
+        />
+      );
+
+      expect(screen.getByText('Connection timeout')).toBeInTheDocument();
     });
   });
 

@@ -7,6 +7,8 @@
  * region, so screen readers announce it; the Manage consent disclosure sits
  * outside it, so expanding it does not re-announce.
  * Renders nothing for any code that is not a consent refusal.
+ * A grant from the disclosed consent row calls `onConsentGranted` (DW-312) so
+ * the inbox hides the banner; it never starts a scan — the user presses Refresh.
  */
 import { useTranslation } from 'react-i18next';
 import {
@@ -15,7 +17,13 @@ import {
 } from '../../utils/consentRefusalMessage';
 import { GmailScanConsentCta } from '../integrations/GmailScan/GmailScanConsentCta';
 
-export const ScanConsentBanner = ({ code }: { code: string | null }) => {
+export const ScanConsentBanner = ({
+  code,
+  onConsentGranted,
+}: {
+  code: string | null;
+  onConsentGranted?: () => void;
+}) => {
   const { t } = useTranslation();
   if (!isConsentRefusalCode(code)) return null;
   const message = consentRefusalMessage(code, t);
@@ -32,7 +40,7 @@ export const ScanConsentBanner = ({ code }: { code: string | null }) => {
       >
         <p className="text-sm">{message}</p>
       </div>
-      <GmailScanConsentCta />
+      <GmailScanConsentCta onConsentGranted={onConsentGranted} />
     </div>
   );
 };

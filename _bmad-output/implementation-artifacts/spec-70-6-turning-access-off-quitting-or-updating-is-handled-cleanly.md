@@ -1,8 +1,9 @@
 ---
 title: 'Story 70.6 — Turning access off, quitting or updating is handled cleanly'
+final_revision: 280c2386573902658b63c64a6ec1484809a0f23d
 type: 'feature'
 created: '2026-11-24'
-status: 'in-review'
+status: 'done'
 baseline_commit: '4a0792319b94e54c3688aa94e268cead20964cbd'
 route: 'dispatch'
 review_loop_iteration: 0

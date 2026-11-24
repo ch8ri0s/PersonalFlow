@@ -243,10 +243,25 @@ vi.mock('../../../../src/renderer/src/ipc/clients', async (importOriginal) => ({
 vi.mock(
   '../../../../src/renderer/src/components/integrations/GmailScan/GmailScanConsentCta',
   () => ({
-    GmailScanConsentCta: () => (
-      <button type="button" data-testid="gmail-scan-manage-consent">
-        Manage consent
-      </button>
+    // `stub-consent-granted` stands for a successful grant in the real row
+    // (DW-312): it calls the CTA's onConsentGranted, as the row does.
+    GmailScanConsentCta: ({
+      onConsentGranted,
+    }: {
+      onConsentGranted?: () => void;
+    }) => (
+      <>
+        <button type="button" data-testid="gmail-scan-manage-consent">
+          Manage consent
+        </button>
+        <button
+          type="button"
+          data-testid="stub-consent-granted"
+          onClick={() => onConsentGranted?.()}
+        >
+          Grant
+        </button>
+      </>
     ),
   })
 );
@@ -440,6 +455,48 @@ describe('SuggestionsInbox', () => {
       expect(
         screen.queryByTestId('suggestions-scan-consent-banner')
       ).not.toBeInTheDocument();
+    });
+
+    // DW-312 — a grant from the banner's own consent row hides the banner and
+    // starts no scan; the user presses Refresh.
+    it('hides the banner after consent is granted from its row, without starting a scan', async () => {
+      vi.useFakeTimers();
+      render(<SuggestionsInbox />);
+      await consentStoppedScan();
+      const refreshCalls = mockGmailRefresh.mock.calls.length;
+      const progressCalls = mockScanProgress.mock.calls.length;
+
+      await act(async () => {
+        fireEvent.click(screen.getByTestId('stub-consent-granted'));
+      });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(5000);
+      });
+
+      expect(
+        screen.queryByTestId('suggestions-scan-consent-banner')
+      ).not.toBeInTheDocument();
+      expect(mockGmailRefresh).toHaveBeenCalledTimes(refreshCalls);
+      expect(mockScanProgress).toHaveBeenCalledTimes(progressCalls);
+    });
+
+    it('moves focus to Refresh after a grant from the banner', async () => {
+      vi.useFakeTimers();
+      render(<SuggestionsInbox />);
+      await consentStoppedScan();
+      const grant = screen.getByTestId('stub-consent-granted');
+      grant.focus();
+
+      await act(async () => {
+        fireEvent.click(grant);
+      });
+
+      expect(
+        screen.queryByTestId('suggestions-scan-consent-banner')
+      ).not.toBeInTheDocument();
+      expect(document.activeElement).toBe(
+        screen.getByRole('button', { name: /refresh/i })
+      );
     });
 
     it('keeps the banner when a later refresh is refused without a consent code', async () => {

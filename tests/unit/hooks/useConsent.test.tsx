@@ -9,7 +9,12 @@
 import React, { Activity } from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { act, renderHook, waitFor } from '@testing-library/react';
-import { useConsent } from '../../../src/renderer/src/hooks/useConsent';
+import {
+  CONSENT_LOAD_FAILED,
+  readConsentRows,
+  useConsent,
+} from '../../../src/renderer/src/hooks/useConsent';
+import { logger } from '../../../src/renderer/src/utils/logger';
 import { deferred, flushAsync, type Deferred } from '../../helpers/deferred';
 
 const mockInvoke = vi.fn();
@@ -160,8 +165,8 @@ describe('useConsent — latest-request sequencing', () => {
         await flushAsync();
       });
 
-      expect(result.current.error).toBe('consent store down');
-      expect(result.current.loadError).toBe('consent store down');
+      expect(result.current.error).toBe(CONSENT_LOAD_FAILED);
+      expect(result.current.loadError).toBe(CONSENT_LOAD_FAILED);
       expect(result.current.consents).toEqual([]);
       expect(result.current.isLoading).toBe(false);
     }
@@ -220,8 +225,8 @@ describe('useConsent — loadError', () => {
       expect(result.current.isLoading).toBe(false);
     });
 
-    expect(result.current.loadError).toBe('store down');
-    expect(result.current.error).toBe('store down');
+    expect(result.current.loadError).toBe(CONSENT_LOAD_FAILED);
+    expect(result.current.error).toBe(CONSENT_LOAD_FAILED);
   });
 
   it.each([
@@ -260,7 +265,7 @@ describe('useConsent — loadError', () => {
     mockInvoke.mockResolvedValueOnce({ success: false, error: 'store down' });
     const { result } = renderHook(() => useConsent());
     await waitFor(() => {
-      expect(result.current.loadError).toBe('store down');
+      expect(result.current.loadError).toBe(CONSENT_LOAD_FAILED);
     });
 
     mockInvoke.mockResolvedValueOnce({ success: true, data: [GRANTED_GMAIL] });
@@ -270,5 +275,47 @@ describe('useConsent — loadError', () => {
 
     expect(result.current.loadError).toBeNull();
     expect(result.current.consents).toHaveLength(1);
+  });
+});
+
+// DW-253 — a failed list read returns the stable code, never the backend or
+// exception text, and logs the raw cause.
+describe('readConsentRows — CONSENT_LOAD_FAILED', () => {
+  it('returns the code and logs the backend error when getConsents fails', async () => {
+    mockInvoke.mockResolvedValue({
+      success: false,
+      error: 'Consent store unreadable: SQLITE_BUSY',
+    });
+
+    const read = await readConsentRows();
+
+    expect(read).toEqual({ consents: [], error: CONSENT_LOAD_FAILED });
+    expect(logger.warn).toHaveBeenCalledWith(
+      'Failed to load consent states',
+      expect.objectContaining({
+        error: 'Consent store unreadable: SQLITE_BUSY',
+      })
+    );
+  });
+
+  it('returns the code and logs the exception message when getConsents throws', async () => {
+    mockInvoke.mockRejectedValue(new Error('ipc channel closed'));
+
+    const read = await readConsentRows();
+
+    expect(read.error).toBe(CONSENT_LOAD_FAILED);
+    expect(read.consents).toEqual([]);
+    expect(JSON.stringify(vi.mocked(logger.warn).mock.calls)).toContain(
+      'ipc channel closed'
+    );
+  });
+
+  it('returns the code for a malformed (non-array) payload', async () => {
+    mockInvoke.mockResolvedValue({ success: true, data: { rows: [] } });
+
+    const read = await readConsentRows();
+
+    expect(read.error).toBe(CONSENT_LOAD_FAILED);
+    expect(logger.warn).toHaveBeenCalled();
   });
 });

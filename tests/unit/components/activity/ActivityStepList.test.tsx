@@ -3,6 +3,7 @@ import { describe, it, expect } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import { ActivityStepList } from '../../../../src/renderer/src/components/activity/ActivityStepList';
 import type { ActivityItem } from '../../../../src/renderer/src/hooks/activity/useActivityCenter';
+import en from '../../../../src/renderer/src/i18n/locales/en.json';
 import type { StageTimestamp } from '../../../../src/renderer/src/components/activity/ActivityStepList';
 
 function makeActivity(overrides: Partial<ActivityItem> = {}): ActivityItem {
@@ -21,6 +22,7 @@ function makeActivity(overrides: Partial<ActivityItem> = {}): ActivityItem {
     completedAt: null,
     estimatedRemainingSeconds: 120,
     errorMessage: null,
+    errorCode: null,
     retryCount: 0,
     context: null,
     ...overrides,
@@ -159,6 +161,63 @@ describe('ActivityStepList', () => {
 
       // Error message displayed
       expect(screen.getByText('Connection timeout')).toBeInTheDocument();
+    });
+
+    // DW-280 — the consent copy replaces the backend English under the step.
+    it('shows the translated consent copy for a consent code', () => {
+      const backend = 'Consent for Gmail is missing or has been withdrawn';
+      render(
+        <ActivityStepList
+          activity={makeActivity({
+            status: 'failed',
+            completedStages: 1,
+            totalStages: 3,
+            errorMessage: backend,
+            errorCode: 'CONSENT_REQUIRED',
+          })}
+          stageTimestamps={[]}
+        />
+      );
+
+      const copy = en.settings.integrations.consentInactiveMessage;
+      expect(screen.getByText(copy)).toBeInTheDocument();
+      expect(screen.getByLabelText(copy)).toBeInTheDocument();
+      expect(screen.queryByText(backend)).toBeNull();
+    });
+
+    it('shows the consent copy even when the activity has no error message', () => {
+      render(
+        <ActivityStepList
+          activity={makeActivity({
+            status: 'failed',
+            completedStages: 1,
+            totalStages: 3,
+            errorMessage: null,
+            errorCode: 'CONSENT_UNAVAILABLE',
+          })}
+          stageTimestamps={[]}
+        />
+      );
+
+      expect(
+        screen.getByText(en.settings.integrations.consentUnavailableMessage)
+      ).toBeInTheDocument();
+    });
+
+    it('shows no error line for a failure with neither code nor message', () => {
+      render(
+        <ActivityStepList
+          activity={makeActivity({
+            status: 'failed',
+            completedStages: 1,
+            totalStages: 3,
+            errorMessage: null,
+          })}
+          stageTimestamps={[]}
+        />
+      );
+
+      expect(screen.getAllByRole('listitem')).toHaveLength(3);
     });
   });
 

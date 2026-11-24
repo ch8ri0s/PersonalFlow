@@ -241,6 +241,27 @@ describe('AppleContactsConnector', () => {
       expect(result.success).toBe(false);
       expect(result.error).toBe('Permission request failed');
     });
+
+    // DW-228 — a coded permission failure keeps its code.
+    it('keeps the code of a failed permission request', async () => {
+      mockAppleSyncService.getStatus.mockResolvedValue({
+        success: true,
+        data: { connected: false, available: true },
+      });
+      mockAppleSyncService.requestPermission.mockResolvedValue({
+        success: false,
+        error: 'Permission request failed',
+        code: 'PERMISSION_DENIED',
+      });
+
+      const result = await connector.authenticate({});
+
+      expect(result).toEqual({
+        success: false,
+        error: 'Permission request failed',
+        code: 'PERMISSION_DENIED',
+      });
+    });
   });
 
   describe('authenticate — mac_contacts consent gate', () => {
@@ -389,7 +410,46 @@ describe('AppleContactsConnector', () => {
 
       expect(result.success).toBe(false);
       expect(result.error).toBe('Service unavailable');
+      expect(result).not.toHaveProperty('code');
     });
+
+    // DW-228 — a status failure keeps its code.
+    it('keeps the code of a failed status read', async () => {
+      mockAppleSyncService.getStatus.mockResolvedValue({
+        success: false,
+        error: 'Bridge unavailable',
+        code: 'BRIDGE_UNAVAILABLE',
+      });
+
+      const result = await connector.testConnection('apple-integration');
+
+      expect(result).toEqual({
+        success: false,
+        error: 'Bridge unavailable',
+        code: 'BRIDGE_UNAVAILABLE',
+      });
+    });
+
+    // DW-228 — withdrawn or unreadable consent is the refusal itself, never
+    // a healthy connection, and no status read happens.
+    it.each([CONSENT_REQUIRED_CODE, CONSENT_UNAVAILABLE_CODE] as const)(
+      'returns the consent refusal for %s before reading status',
+      async (code) => {
+        mockAppleSyncService.checkMacContactsConsent.mockResolvedValueOnce(
+          code
+        );
+        mockAppleSyncService.getStatus.mockResolvedValue({
+          success: true,
+          data: { available: true, connected: true },
+        });
+
+        const result = await connector.testConnection('apple-integration');
+
+        expect(result).toEqual(consentRefusal(code));
+        expect(result.success).toBe(false);
+        expect(mockAppleSyncService.getStatus).not.toHaveBeenCalled();
+      }
+    );
   });
 
   describe('fetchData', () => {

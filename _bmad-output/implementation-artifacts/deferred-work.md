@@ -2233,7 +2233,8 @@ location: src/plugins/gmail/GmailConnector.ts:132-137
 source_spec: `_bmad-output/implementation-artifacts/spec-62-retro-25-apple-connector-refusal-codes.md`
 severity: low
 reason: `GmailConnector.fetchData` still rebuilds a failed `getMessages` from `error` alone, dropping the `CONSENT_REQUIRED` / `CONSENT_UNAVAILABLE` code, so a generic `connector:sync` caller still cannot tell a Gmail refusal from an unreadable store (severity low until a consumer reads `code`). Evidence: `src/plugins/gmail/GmailConnector.ts:132-137` returns `{ success: false, error }`, while `GmailService.getMessages` returns the code (site 6 of `gmail-consent-code-preservation.test.ts`). The `GmailService.consentGate.test.ts` connector pin only checks `success: false`. Retro item 25 fixed the Apple connector only. The fix is the same one-line spread Apple now uses, plus a code assertion on the Gmail connector pin. No production caller invokes `connector:sync` today.
-status: open
+status: done 2026-11-23
+resolution: `GmailConnector.fetchData` keeps the `code` of a failed `getMessages`. Thrown-code catch paths and Gmail health are DW-320. (`spec-dw-312-280-253-227-228-consent-followups.md`)
 triaged: 2026-11-19 still open — GmailConnector.ts:132-137 still returns { success:false, error } from a failed getMessages, dropping CONSENT_REQUIRED/CONSENT_UNAVAILABLE code; no production connector:sync consumer reads code yet.
 
 ### DW-228: `AppleContactsConnector.testConnection` reports healthy while `mac_contacts` consent is withdrawn, and `authenticate`/`testConnection` drop the failure `code`
@@ -2243,7 +2244,8 @@ location: src/plugins/apple-contacts/connector/AppleContactsConnector.ts:150-167
 source_spec: `_bmad-output/implementation-artifacts/spec-62-retro-25-apple-connector-refusal-codes.md`
 severity: low
 reason: `AppleContactsConnector.testConnection` reports healthy ("Connected to Apple Contacts") while `mac_contacts` consent is withdrawn, and `authenticate` / `testConnection` rebuild their failures without `code`, so `connector:test-connection` contradicts every `connector:sync` refusal (severity low). Evidence: `testConnection` (`src/plugins/apple-contacts/connector/AppleContactsConnector.ts:150-167`) derives health from `getStatus()` alone (`available && connected`) and never consults the consent gate. Story 62.5 keeps TCC and the connected flag on withdrawal, so `connected` stays true. Settling it means deciding whether connector health should reflect consent (a CONSENT_* code on the health result) or stay a pure connectivity probe. Migration note: the legacy bullet's `source_spec` marker had been mangled to `source*spec` (and `CONSENT_*` to `CONSENT*\*`) by a formatter, so its manifest title was the spec path; title and text here are restored from the bullet.
-status: open
+status: done 2026-11-23
+resolution: `testConnection` returns the consent refusal (`success: false` + `CONSENT_*` code, as `authenticate`) before reading status (user decision); status and permission failures keep `code`. `isAuthenticated` is DW-320. (`spec-dw-312-280-253-227-228-consent-followups.md`)
 triaged: 2026-11-19 needs decision — AppleContactsConnector.ts:158-176 testConnection still derives health from getStatus() only (available && connected), never the consent gate; createFailureResult drops code. Needs a health-vs-consent decision.
 
 ### DW-229: Remove the dead `onCollapse` prop from `SidebarProps`, `ExpandedSidebar`, `CollapsedSidebar` and `GraphSidebar`
@@ -2498,7 +2500,8 @@ location: src/renderer/src/hooks/useConsent.ts (readConsentRows) + src/renderer/
 source_spec: `_bmad-output/implementation-artifacts/spec-62-retro-24-consent-read-sequencing.md`
 severity: low
 reason: Translate consent load errors. Have `readConsentRows` return an error code and log the raw message, and have `IntegrationConsentRow` render a `useTranslation()` string in place of `CONSENT_LOAD_ERROR` or an exception message. Evidence: bmad-review (adversarial #7). `useConsent.ts` returns the English `CONSENT_LOAD_ERROR`, `result.error` or `err.message`, and `IntegrationConsentRow.tsx` renders `displayError = error ?? loadError` in a `role="alert"` verbatim. That breaks the i18n rule and can show technical text. The pre-item-24 `fetchConsents` did the same; the extraction only moved it into a shared helper.
-status: open
+status: done 2026-11-23
+resolution: `readConsentRows` returns the stable `CONSENT_LOAD_FAILED` code and logs the raw cause; `IntegrationConsentRow` renders only its own translated error, never the hook's text. (`spec-dw-312-280-253-227-228-consent-followups.md`)
 triaged: 2026-11-19 still open — useConsent.ts:61,90,94 still returns English CONSENT_LOAD_ERROR / result.error / err.message; IntegrationConsentRow.tsx:301,378-384 renders displayError verbatim in role=alert.
 
 ### DW-254: Stop `useConsentGatedConnect` from mounting a full `useConsent()` just to get `grantConsent`
@@ -2772,7 +2775,8 @@ location: src/plugins/gmail/services/GmailScanHelpers.ts:345
 source_spec: `spec-dw-202-gmail-scan-consent-cta.md`
 severity: low
 reason: applyGmailScanError (GmailScanHelpers.ts:345) and DataSourceScanOrchestrator.setErrorStatus pass error.message to activityRegistryService.failActivity. ActivityCard and ActivityStepList then render that text as-is. The CONSENT_* code never reaches the activity record, so the renderer cannot translate it. This predates DW-202.
-status: open
+status: done 2026-11-23
+resolution: `failActivity(id, message, errorCode)` stores the `CONSENT_*` code in `context.error_code` (no migration) and emits it on the live event; retry drops it. The Gmail scan, data-source scan, suggestion pipeline and retry re-invoke pass it. `ActivityCard` and `ActivityStepList` show the translated consent copy, live and after restart. (`spec-dw-312-280-253-227-228-consent-followups.md`)
 triaged: 2026-11-19 still open — GmailScanHelpers.ts:345-348 still passes error.message to failActivity; error_code is set on scanProgress (:340) but never reaches the activity record, so ActivityCard shows raw English.
 
 ### DW-281: Neither the Gmail scan summary error box nor GmailOnboardingErrorPanel is a live region, so screen-reader users are not told when a scan or onboarding step fails.
@@ -3409,20 +3413,21 @@ origin: review of branch `fix/dw-gmail-consent-messages` (spec-dw-279-281-308-31
 location: src/renderer/src/components/suggestions/ScanConsentBanner.tsx, src/renderer/src/components/integrations/GmailScan/GmailScanConsentCta.tsx
 severity: low
 reason: `scanConsentCode` clears only when a later refresh is accepted, so after granting consent in the banner's disclosure the banner still says access is stopped until the user presses Refresh. GmailScanSummary's error box behaves the same. The fix needs a consent-granted callback through GmailScanConsentCta (clear the code or rescan).
-status: open
+status: done 2026-11-23
+resolution: The banner's consent row reports a successful grant (`onConsentGranted`, never on revoke or a failed grant) through `GmailScanConsentCta`; the inbox clears `scanConsentCode` and focuses Refresh. No scan starts (user decision). (`spec-dw-312-280-253-227-228-consent-followups.md`)
 
-### DW-307: `update-contact` and `add-note` accept any visible entity id, not only a Contact
+### DW-318: `update-contact` and `add-note` accept any visible entity id, not only a Contact
 
-origin: Story 72.5 review pass 1 (finding 9), 2026-11-22
+origin: Story 72.5 review pass 1 (finding 9), 2026-11-22 (first written as a second DW-307; renumbered DW-315 on 2026-11-23, DW-313/314 being taken)
 location: src/services/kg/workflows/contactWorkflow/update/ContactUpdateWorkflow.ts, src/mcp/plugins/contacts/tools/addNote.ts
 source_spec: `_bmad-output/implementation-artifacts/spec-72-5-sensitive-and-system-entities-are-invisible-to-agents.md`
 severity: medium
 reason: Story 72.5's pre-tool check now refuses hidden ids (Sensitive, attached to a Sensitive record, system types, non-current), but a visible Company, Tag, Email, Phone, Note or Meeting id still passes. `ContactUpdateWorkflow.updateContact` has no type guard, so `update-contact` can overwrite a Company's properties; `addNote.ts` only checks that the entity exists, so a note can hang off a Tag. `record-interaction` and `link-contacts` already require `type === 'Contact'`. Pre-existing (not caused by 72.5). Fix: refuse a non-Contact id with the tools' existing "Contact not found" text, in the handler or the workflow; or fold it into Story 77.6 when these writes become proposals.
 status: open
 
-### DW-308: Unverified — cost of the agent-scoped SQL and of the per-call D7 contact scan at 10k contacts
+### DW-319: Unverified — cost of the agent-scoped SQL and of the per-call D7 contact scan at 10k contacts
 
-origin: Story 72.5 review pass 1 (finding 10, maybe-false), 2026-11-22
+origin: Story 72.5 review pass 1 (finding 10, maybe-false), 2026-11-22 (first written as a second DW-308; renumbered DW-316 on 2026-11-23)
 location: src/types/kg/agentReadScope.ts (`agentScopedEntitySql`, `agentScopedRelationSql`, `agentConnectedIdsSql`), src/repositories/AgentScopeRepository.ts (`getContactCompanyTexts`), src/services/kg/agentSurface/companyKey.ts
 source_spec: `_bmad-output/implementation-artifacts/spec-72-5-sensitive-and-system-entities-are-invisible-to-agents.md`
 severity: medium (unverified)
@@ -3472,6 +3477,21 @@ location: src/electron/mcp/mcpLaunchConfig.ts (`resolveMcpLaunchConfig` command)
 source_spec: `_bmad-output/implementation-artifacts/spec-70-5-claude-desktop-cursor-and-other-mcp-agents-use-the-running-app-too.md`
 severity: medium (unverified)
 reason: Pre-existing since #737: the packaged command is `process.execPath`. In an AppImage that is the `/tmp/.mount_*` path, which disappears when the app exits, so a copied config (and `start-personalflow`, whose only use is launching the app while it is down) would point at a missing binary. Unverified: settle it by packaging an AppImage and checking `process.execPath` vs `process.env.APPIMAGE`; if confirmed, prefer `APPIMAGE` when set.
+
+### DW-320: Gmail connector health ignores consent, and thrown consent codes are dropped by both connectors' catch paths
+
+origin: review of branch `fix/dw-consent-followups` (`spec-dw-312-280-253-227-228-consent-followups.md`), 2026-11-23
+location: src/plugins/gmail/GmailConnector.ts (inherited `BaseDataConnector.testConnection`, `authenticate`, `fetchData` catch), src/plugins/apple-contacts/connector/AppleContactsConnector.ts (`isAuthenticated`)
+severity: medium
+reason: `GmailConnector` inherits `BaseDataConnector.testConnection`, which reports `healthy: true` from `isAuthenticated` alone, so Gmail looks healthy while `gmail` consent is withdrawn — the gap DW-228 closed for Apple. `GmailConnector.authenticate` and the `fetchData` catch rebuild a thrown `ConsentGatedError` without its `code` (DW-227 fixed only the returned `getMessages` result). `AppleContactsConnector.isAuthenticated` (`connector:check`) ignores consent while `testConnection` now refuses. No production caller of `connector:test-connection` / `connector:check` today.
+status: open
+
+### DW-321: A consent-stopped activity card shows the consent copy but offers no way to act on it
+
+origin: review of branch `fix/dw-consent-followups` (`spec-dw-312-280-253-227-228-consent-followups.md`), 2026-11-23
+location: src/renderer/src/components/activity/ActivityCard.tsx
+severity: medium
+reason: The `CONSENT_UNAVAILABLE` copy says to use Manage consent, but the card has no consent control or link to Settings → Privacy. Its Retry reruns straight into the same refusal. The text sits in a `truncate` span with no `title`, so the long consent copy is cut off. Fix: a consent CTA (or route) for a consent code, Retry suppressed or relabelled while consent is not `allow`, and the full text exposed.
 status: open
 
 ### DW-318: The heavy agent tools are not yet bound by the per-session ceilings

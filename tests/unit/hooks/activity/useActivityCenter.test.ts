@@ -245,6 +245,96 @@ describe('useActivityCenter', () => {
     expect(result.current.activeCount).toBe(0);
   });
 
+  // DW-280 — the consent code reaches the activity item, live and from history.
+  it('carries errorCode from a live failed progress event', async () => {
+    (
+      window.kg.activity.getActive as ReturnType<typeof vi.fn>
+    ).mockResolvedValue({
+      success: true,
+      data: [mockActivity({ id: 'act-1', status: 'running' })],
+    });
+
+    const { result } = renderHook(() => useActivityCenter());
+    await waitFor(() => {
+      expect(result.current.isLoading).toBe(false);
+    });
+
+    act(() => {
+      progressCallback?.({
+        activityId: 'act-1',
+        workflowType: 'gmail_scan',
+        status: 'failed',
+        title: 'Gmail Scan',
+        notificationTier: 'persistent',
+        currentStage: null,
+        totalStages: 3,
+        completedStages: 1,
+        progressPercent: 33,
+        itemsTotal: 1500,
+        itemsProcessed: 500,
+        estimatedRemainingSeconds: null,
+        errorMessage: 'Consent for Gmail is missing or has been withdrawn',
+        errorCode: 'CONSENT_REQUIRED',
+      });
+    });
+
+    expect(result.current.activities[0].errorCode).toBe('CONSENT_REQUIRED');
+  });
+
+  it.each([
+    // The main process sends `context.error_code`; activityDirectClient
+    // deep-camelCases it to `errorCode` on the way in, so this is the real
+    // history path.
+    [
+      'stored error_code (camelCased by the client)',
+      { error_code: 'CONSENT_UNAVAILABLE' },
+      'CONSENT_UNAVAILABLE',
+    ],
+    ['no code', { source: 'gmail' }, null],
+  ])(
+    'reads errorCode from a persisted activity context (%s)',
+    async (_label, context, expected) => {
+      (
+        window.kg.activity.getRecent as ReturnType<typeof vi.fn>
+      ).mockResolvedValue({
+        success: true,
+        data: [
+          mockActivity({
+            id: 'act-9',
+            status: 'failed',
+            notificationTier: 'persistent',
+            completedAt: '2026-02-18T09:00:00Z',
+            errorMessage: 'Could not verify consent for Gmail',
+            context,
+          }),
+        ],
+      });
+
+      const { result } = renderHook(() => useActivityCenter());
+      await waitFor(() => {
+        expect(result.current.isLoading).toBe(false);
+      });
+
+      expect(result.current.activities[0].errorCode).toBe(expected);
+    }
+  );
+
+  it('has a null errorCode for a persisted activity without one', async () => {
+    (
+      window.kg.activity.getActive as ReturnType<typeof vi.fn>
+    ).mockResolvedValue({
+      success: true,
+      data: [mockActivity({ id: 'act-1', context: { source: 'gmail' } })],
+    });
+
+    const { result } = renderHook(() => useActivityCenter());
+    await waitFor(() => {
+      expect(result.current.isLoading).toBe(false);
+    });
+
+    expect(result.current.activities[0].errorCode).toBeNull();
+  });
+
   it('adds new activity from progress event if not previously seen', async () => {
     const { result } = renderHook(() => useActivityCenter());
 

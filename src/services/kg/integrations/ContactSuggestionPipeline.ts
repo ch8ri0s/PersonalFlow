@@ -8,6 +8,7 @@
  * Pipeline: classify -> filter noise -> parse name -> score -> create suggestion
  */
 import { logger } from '../../../utils/logger';
+import { ConsentGatedError } from '../privacy/consentInterlock';
 import { SuggestionScoringService } from './SuggestionScoringService';
 import { NameParser } from './NameParser';
 import { ContactClassifier } from './ContactClassifier';
@@ -35,9 +36,9 @@ interface Counters {
 const BATCH_SIZE = 50;
 
 export class ContactSuggestionPipeline {
-  private scorer = new SuggestionScoringService();
-  private nameParser = new NameParser();
-  private classifier = new ContactClassifier();
+  private readonly scorer = new SuggestionScoringService();
+  private readonly nameParser = new NameParser();
+  private readonly classifier = new ContactClassifier();
   private activityRegistryService: ActivityRegistryService | null = null;
 
   /** Inject ActivityRegistryService (Story 15.3) */
@@ -125,7 +126,8 @@ export class ContactSuggestionPipeline {
       if (this.activityRegistryService && activityId) {
         this.activityRegistryService.failActivity(
           activityId,
-          error instanceof Error ? error.message : 'Pipeline failed'
+          error instanceof Error ? error.message : 'Pipeline failed',
+          error instanceof ConsentGatedError ? error.code : undefined
         );
       }
       throw error;

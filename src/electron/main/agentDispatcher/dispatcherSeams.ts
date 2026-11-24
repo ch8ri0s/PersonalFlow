@@ -40,6 +40,19 @@ export type AgentCallOutcome =
   | { kind: 'invalid_envelope'; params: unknown }
   /** The name is not in the served set: it is stored as `tool: null`. */
   | { kind: 'unavailable'; name: string; args: unknown }
+  /**
+   * Story 70.4: refused because the ledger's call queue was full, before
+   * any seam ran. `entry` is null when the envelope names no served tool;
+   * `name` is the envelope's tool name (null without a string name).
+   * `params_hash` is computed as the non-busy path would: `(name,
+   * arguments ?? {})` with a string name, `(null, params)` without one.
+   */
+  | {
+      kind: 'busy';
+      entry: AgentCatalogEntry | null;
+      name: string | null;
+      args: unknown;
+    }
   /** A served tool: refused, invalid, run, or thrown. */
   | {
       kind: 'tool';

@@ -7,14 +7,28 @@
  *
  * Until `hello` succeeds, any other frame (a `call`, garbage, a frame that is
  * too large, silence past the freshness window) closes the connection and is
- * audited as a refused `hello`. Frames are handled one at a time, in order.
+ * audited as a refused `hello`. Pre-auth frames are handled one at a time, in
+ * order.
+ *
+ * Once ready (Story 70.4), a `call` goes to the ledger-wide
+ * {@link AgentCallQueue}: the session's calls run one at a time, in order,
+ * with a yield between them; a call over the queue's bound is answered at
+ * once with `RATE_LIMITED` / queue full and never queued. Every other frame
+ * (`status`, `catalog`, garbage) is answered inline, so its reply can
+ * overtake an earlier call's (the proxy matches replies by id). When the
+ * connection closes, the session's queued calls are dropped; a call already
+ * executing completes.
  */
 import { randomUUID } from 'node:crypto';
 import type { Socket } from 'node:net';
 import { logger } from '../../../utils/logger';
-import { agentErrorResult } from '../../../shared/agentSurface/agentSurfaceTypes';
+import {
+  agentErrorResult,
+  queueFullResult,
+} from '../../../shared/agentSurface/agentSurfaceTypes';
 import type { AssistantHostId } from '../../../shared/agentSurface/agentSurfaceTypes';
 import { attachFrameReader, writeFrame } from '../ipcSocket/frameReader';
+import type { AgentCallQueue } from './agentCallQueue';
 import type {
   AgentSession,
   AgentSessionRegistry,
@@ -71,6 +85,8 @@ export interface LedgerConnectionDeps {
   sessions: AgentSessionRegistry;
   auditor: LedgerAuditor;
   callHandler: () => AgentLedgerCallHandler;
+  /** The ledger-wide call queue (Story 70.4), shared by every connection. */
+  callQueue: AgentCallQueue;
   now: () => number;
   helloTimeoutMs?: number;
 }
@@ -99,7 +115,7 @@ export class LedgerConnection {
     private readonly deps: LedgerConnectionDeps
   ) {
     attachFrameReader(socket, {
-      onFrame: (frame) => this.enqueue(frame),
+      onFrame: (frame) => this.onFrame(frame),
       onOverflow: () => this.onOverflow(),
     });
     socket.on('error', (error) => {
@@ -118,6 +134,15 @@ export class LedgerConnection {
     return this.deps.helloTimeoutMs ?? HELLO_FRESHNESS_MS;
   }
 
+  private onFrame(frame: string): void {
+    if (this.state.stage === 'ready') {
+      this.handleSessionFrame(this.state.session, parseLedgerRequest(frame));
+      return;
+    }
+    this.enqueue(frame);
+  }
+
+  /** The pre-auth chain: `hello` frames are handled one at a time, in order. */
   private enqueue(frame: string): void {
     this.queue = this.queue
       .then(() => this.handleFrame(frame))
@@ -132,7 +157,8 @@ export class LedgerConnection {
     if (this.state.stage === 'closed') return;
     const request = parseLedgerRequest(frame);
     if (this.state.stage === 'ready') {
-      await this.handleSessionFrame(this.state.session, request);
+      // A frame that arrived with the proof, before the state turned ready.
+      this.handleSessionFrame(this.state.session, request);
       return;
     }
     if (!request) {
@@ -225,10 +251,10 @@ export class LedgerConnection {
     };
   }
 
-  private async handleSessionFrame(
+  private handleSessionFrame(
     session: AgentSession,
     request: LedgerRequest | null
-  ): Promise<void> {
+  ): void {
     if (!request) {
       this.send(null, LEDGER_RPC_ERRORS.PARSE_ERROR, 'Parse error');
       return;
@@ -239,8 +265,10 @@ export class LedgerConnection {
         writeFrame(this.socket, resultFrame(id, statusOf(session)));
         return;
       case LEDGER_METHODS.CATALOG:
+        void this.dispatch(session, request, id);
+        return;
       case LEDGER_METHODS.CALL:
-        await this.dispatch(session, request, id);
+        this.admitCall(session, request, id);
         return;
       case LEDGER_METHODS.HELLO:
         this.send(
@@ -254,6 +282,46 @@ export class LedgerConnection {
     }
   }
 
+  /**
+   * Story 70.4: queue the call in the session's lane, or refuse it at once
+   * when every queue slot is taken.
+   */
+  private admitCall(
+    session: AgentSession,
+    request: LedgerRequest,
+    id: LedgerRequestId
+  ): void {
+    // A revoked session is answered at once: never queued, never told to retry.
+    if (session.revoked) {
+      writeFrame(this.socket, resultFrame(id, revokedResult()));
+      return;
+    }
+    const admitted = this.deps.callQueue.tryEnqueue(session.session_id, () =>
+      this.dispatch(session, request, id)
+    );
+    if (!admitted) void this.refuseBusy(session, request, id);
+  }
+
+  /** Answers a call refused by the full queue; the handler audits it. */
+  private async refuseBusy(
+    session: AgentSession,
+    request: LedgerRequest,
+    id: LedgerRequestId
+  ): Promise<void> {
+    let result: unknown = queueFullResult();
+    try {
+      const handler = this.deps.callHandler();
+      if (handler.refuseBusy) {
+        result = await handler.refuseBusy(contextOf(session), request.params);
+      }
+    } catch (error) {
+      logger.error('Agent ledger busy refusal threw', {
+        error: error instanceof Error ? error.name : typeof error,
+      });
+    }
+    writeFrame(this.socket, resultFrame(id, result));
+  }
+
   private async dispatch(
     session: AgentSession,
     request: LedgerRequest,
@@ -263,11 +331,7 @@ export class LedgerConnection {
       writeFrame(this.socket, resultFrame(id, revokedResult()));
       return;
     }
-    const context: AgentLedgerCallContext = {
-      session_id: session.session_id,
-      host_id: session.host_id,
-      profile: session.profile,
-    };
+    const context = contextOf(session);
     try {
       const handler = this.deps.callHandler();
       const result =
@@ -348,9 +412,19 @@ export class LedgerConnection {
   private forget(): void {
     clearTimeout(this.helloTimer);
     if (this.state.stage === 'ready') {
-      this.deps.sessions.remove(this.state.session.session_id);
+      const { session_id } = this.state.session;
+      this.deps.sessions.remove(session_id);
+      this.deps.callQueue.dropSession(session_id);
     }
   }
+}
+
+function contextOf(session: AgentSession): AgentLedgerCallContext {
+  return {
+    session_id: session.session_id,
+    host_id: session.host_id,
+    profile: session.profile,
+  };
 }
 
 function revokedResult(): unknown {

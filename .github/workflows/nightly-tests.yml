@@ -149,7 +149,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.fresh == 'true'
     continue-on-error: true
-    timeout-minutes: 15
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -167,6 +167,14 @@ jobs:
           CI: true
           NODE_ENV: test
           # The suite skips itself everywhere else (test:perf, test:ci:full).
+          PF_AGENT_DISPATCH_PERF: '1'
+      # Story 70.4: a 60-call mixed burst keeps event-loop lag p95 <= 50 ms.
+      - name: Run the agent burst benchmark
+        if: ${{ !cancelled() }}
+        run: npx --no-install vitest run tests/performance/agentBurst.perf.test.ts --reporter=verbose
+        env:
+          CI: true
+          NODE_ENV: test
           PF_AGENT_DISPATCH_PERF: '1'
 
   # Mutation testing over the full allowlisted core (stryker.config.json):

@@ -82,6 +82,8 @@ export function attachFrameReader(
 
 /** Writes one newline-terminated JSON frame unless the socket is gone. */
 export function writeFrame(socket: Socket, payload: unknown): void {
-  if (socket.destroyed) return;
+  // An ended socket (a call that completes after its connection closed)
+  // would raise "write after end"; the reply has no reader, so it is dropped.
+  if (socket.destroyed || socket.writableEnded) return;
   socket.write(`${JSON.stringify(payload)}\n`);
 }

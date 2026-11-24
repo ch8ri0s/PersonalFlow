@@ -18,6 +18,7 @@ import type {
 } from '../../../types/duplicate';
 import { safeExecute } from '../../../utils/modernErrorHandling';
 import { logger } from '../../../utils/logger';
+import { yieldToEventLoop } from '../../../utils/yieldToEventLoop';
 import { v4 as uuidv4 } from 'uuid';
 import {
   entityToFsRecord,
@@ -41,6 +42,15 @@ export type {
   DeepScanDeps,
   GmailScanServiceLike,
 } from './DuplicateScanDeepGmail';
+
+/**
+ * Story 70.4: the pair loop hands the event loop a turn every this many
+ * scored pairs (the `ComparisonService` precedent), so a large block never
+ * runs as one long synchronous stretch on main. The contacts are read in
+ * full before the loop, so no yield falls inside a statement or a
+ * transaction, and the pairs and their order are unchanged.
+ */
+export const SCAN_YIELD_CHUNK_PAIRS = 250;
 
 // Database row interface for type safety
 interface DuplicateSuggestionRow {
@@ -190,6 +200,7 @@ export class DuplicateScanService extends DatabaseServiceBase {
   ): Promise<DuplicateSuggestion[]> {
     const suggestions: DuplicateSuggestion[] = [];
     const processedPairs = new Set<string>();
+    const progress = { pairs: 0 };
 
     for (const [, blockContacts] of blocks.entries()) {
       if (signal?.aborted) {
@@ -200,12 +211,11 @@ export class DuplicateScanService extends DatabaseServiceBase {
         break;
       }
 
-      this.processBlockPairs(
-        blockContacts,
-        similarityThreshold,
+      await this.processBlockPairs(blockContacts, similarityThreshold, {
         processedPairs,
-        suggestions
-      );
+        suggestions,
+        progress,
+      });
     }
 
     return suggestions;
@@ -251,14 +261,19 @@ export class DuplicateScanService extends DatabaseServiceBase {
   }
 
   /**
-   * Process all pairs within a single block
+   * Process all pairs within a single block. Yields to the event loop every
+   * {@link SCAN_YIELD_CHUNK_PAIRS} scored pairs, counted across blocks.
    */
-  private processBlockPairs(
+  private async processBlockPairs(
     blockContacts: Entity[],
     similarityThreshold: number,
-    processedPairs: Set<string>,
-    suggestions: DuplicateSuggestion[]
-  ): void {
+    acc: {
+      processedPairs: Set<string>;
+      suggestions: DuplicateSuggestion[];
+      progress: { pairs: number };
+    }
+  ): Promise<void> {
+    const { processedPairs, suggestions, progress } = acc;
     for (let i = 0; i < blockContacts.length; i++) {
       for (let j = i + 1; j < blockContacts.length; j++) {
         const contact1 = blockContacts[i];
@@ -268,27 +283,46 @@ export class DuplicateScanService extends DatabaseServiceBase {
         if (processedPairs.has(pairKey)) continue;
         processedPairs.add(pairKey);
 
-        const { confidence, matchReasons, keepSeparate } =
-          this.scoreContactPair(contact1, contact2);
+        progress.pairs += 1;
+        if (progress.pairs % SCAN_YIELD_CHUNK_PAIRS === 0) {
+          await yieldToEventLoop();
+        }
 
-        // A `keepSeparate` aggregation rule is a hard negative — always skip.
-        // Otherwise the caller's `similarity_threshold` is the surfacing floor
-        // (not the fixed review band), so a caller who lowers it genuinely
-        // sees more candidates. (Story 52.4 review)
-        if (keepSeparate) continue;
-        if (confidence < similarityThreshold) continue;
-        if (matchReasons.length === 0) continue;
-
-        suggestions.push(
-          this.createDuplicateSuggestion(
-            contact1.id,
-            contact2.id,
-            confidence,
-            matchReasons
-          )
+        const suggestion = this.suggestionForPair(
+          contact1,
+          contact2,
+          similarityThreshold
         );
+        if (suggestion) suggestions.push(suggestion);
       }
     }
+  }
+
+  /** Scores one pair; the suggestion to surface, or null. */
+  private suggestionForPair(
+    contact1: Entity,
+    contact2: Entity,
+    similarityThreshold: number
+  ): DuplicateSuggestion | null {
+    const { confidence, matchReasons, keepSeparate } = this.scoreContactPair(
+      contact1,
+      contact2
+    );
+
+    // A `keepSeparate` aggregation rule is a hard negative — always skip.
+    // Otherwise the caller's `similarity_threshold` is the surfacing floor
+    // (not the fixed review band), so a caller who lowers it genuinely
+    // sees more candidates. (Story 52.4 review)
+    if (keepSeparate) return null;
+    if (confidence < similarityThreshold) return null;
+    if (matchReasons.length === 0) return null;
+
+    return this.createDuplicateSuggestion(
+      contact1.id,
+      contact2.id,
+      confidence,
+      matchReasons
+    );
   }
 
   /**

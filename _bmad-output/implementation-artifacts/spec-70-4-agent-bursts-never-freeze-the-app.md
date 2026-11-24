@@ -1,8 +1,9 @@
 ---
 title: 'Story 70.4 — Agent bursts never freeze the app'
+final_revision: db4043904030fb89f9ee08abe5cfbc1d3d8c528f
 type: 'feature'
 created: '2026-11-24'
-status: 'in-review'
+status: 'done'
 baseline_commit: 'd85f7213ee196716e21dcbf1be1ef548d32c9a9f'
 route: 'dispatch'
 review_loop_iteration: 0

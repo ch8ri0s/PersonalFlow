@@ -2,7 +2,7 @@
 title: 'Story 70.4 — Agent bursts never freeze the app'
 type: 'feature'
 created: '2026-11-24'
-status: 'draft'
+status: 'in-progress'
 baseline_commit: 'd85f7213ee196716e21dcbf1be1ef548d32c9a9f'
 route: 'dispatch'
 review_loop_iteration: 0
@@ -20,6 +20,14 @@ context:
 
 **Approach:** One ledger-wide call queue. Each session gets its own FIFO lane: calls run one at a time, in order, with a `setImmediate` yield between them. A single constant caps pending calls (queued plus executing) at 32 across all sessions. A call over the cap is answered at once with `RATE_LIMITED` / `queue_full` and a retry hint, and it is never queued. When a connection closes, its lane is dropped. Heavy tools yield in chunks on the ledger's one SQLite connection.
 
+**Decisions (Olivier, 2026-11-24, "Recommandations": option A on each question; D1–D9 in Design Notes stand):**
+
+- **Q1 Burst client:** the scripted burst client keeps at most 32 calls in flight and sends the next one when a reply arrives, so all 60 complete. A separate test pipelines 60 calls on one session and asserts exactly 28 `queue_full`.
+- **Q2 Ceilings:** 70.4 ships yielding only. Binding the heavy tools to the per-session ceilings is delivered by Story 71.8 (new DW entry). Epic story 70.4's AC is amended in place ("amended by user decision 2026-11-24"), and story 71.8 gets a matching line.
+- **Q3 Lag check:** the p95 ≤ 50 ms check runs in the nightly macOS `agent-dispatch-perf` job, which does not gate PRs. PRs are gated by structural tests.
+- **Q4 Size:** the spec stays whole.
+- **D4 residual:** one host can take all 32 slots. Named residual, with a DW entry pointing at 71.8.
+
 ## Boundaries & Constraints
 
 **Always:**
@@ -28,6 +36,9 @@ context:
 - Over the bound, the call is refused at once: limiter, gate, scope and tool never run. The refusal goes through the dispatcher's auditor as `refused` / `queue_full`. The auditor's existing `(host, reason)` 10 s window (`refusalCoalescer.ts`) writes one record, then one summary count.
 - A call reaches the dispatcher unchanged: the pipeline, the revoke check (`ledgerConnection.ts:262`) and the marker stay as they are.
 - The heavy tools keep their results byte-for-byte. Only where the yields fall changes. Everything runs on main's single connection: no `utilityProcess`, no `worker_threads`, no second database opener.
+- The shared duplicate scan returns the same pairs in the same order with and without yielding (a test proves it). Every caller of a method made async is updated.
+- No yield happens inside an open SQLite transaction or while a prepared-statement iterator is open. Each chunked tool reads its rows fully before its first yield. Design Notes record what a write that lands between chunks does to the result.
+- A test fails if a disconnect leaks queue slots.
 - Write each test first and watch it fail. PR-gating tests are structural (deferreds, yield spies, fake clocks), never wall-clock.
 
 **Never:**
@@ -49,23 +60,6 @@ context:
 | Heavy scan        | `find-duplicates`, one block of n contacts            | same pairs as before; yields ≥ ⌊pairs/250⌋ times                                    | N/A                                                  |
 
 </frozen-after-approval>
-
-## Open Questions
-
-1. **Burst client vs the 32 bound (AC 4).** The AC says "60 calls as fast as possible … every call completes". If all 60 are pipelined on one session, 28 of them get `queue_full`. Options:
-   - **A:** the scripted client keeps at most 32 calls in flight and sends the next one when a reply arrives, so all 60 succeed. Pipelining all 60 and getting exactly 28 `queue_full` is a separate unit test.
-   - **B:** pipeline all 60 and count a `queue_full` reply as "completes".
-   - **C:** split the 60 across two sessions of 30.
-   - _Recommend A._
-2. **"Bounded by the per-session ceilings (71.8)" (AC 3).** 71.8 is in the backlog; no ceilings exist (`allowAllRateLimiter`). Options:
-   - **A:** 70.4 ships yielding only, and a DW hands the binding to 71.8. That clause of the AC then stays open until 71.8, which is an intent gap.
-   - **B:** add interim work budgets now: a cap on visited nodes for `find-path` (partial result plus `truncated`), and the duplicate-scan timeout checked inside a block. This changes results and the app's own scan.
-   - _Recommend A._
-3. **Where the ≤ 50 ms p95 lag check runs (AC 4).** Options:
-   - **A:** in the existing nightly macOS `agent-dispatch-perf` job, which does not gate PRs (same choice as 70.2 Q4). PRs are gated by structural tests.
-   - **B:** in a PR-gating Linux job. It would flake on slow self-hosted runners.
-   - _Recommend A._
-4. **Spec size.** About 2,700 tokens (1,700 words) for one goal. _Recommend keeping it whole._
 
 ## Code Map
 
@@ -97,7 +91,8 @@ context:
 - [ ] `DuplicateScanService.ts`, `RelationshipNetworkService.ts`, the crm-summary chain, `gapAnalysis.ts` -- chunked yields -- AC 3.
 - [ ] tests: every matrix row; result-equality and yield-count tests for each heavy tool; a real-UDS test with 33 concurrent calls and a disconnect mid-burst; an architecture test that bans `utilityProcess` / `worker_threads` / DB openers under `agentLedger`, `agentDispatcher` and the chunked files.
 - [ ] `tests/performance/agentBurst.perf.test.ts`, `.github/workflows/nightly-tests.yml` -- a 10k varied-surname seed, 60 mixed reads (all served read tools, heavy ones included), `monitorEventLoopDelay` p95 ≤ 50 ms with the max reported, every call answered. Gated by `PF_AGENT_DISPATCH_PERF` and added to the existing job.
-- [ ] `deferred-work.md` -- close the two 70.4-owned entries (70.1 unbounded queue; 70.2 32-call bound); new entries start at DW-318.
+- [ ] `deferred-work.md` -- close the two 70.4-owned entries (70.1 unbounded queue; 70.2 32-call bound). Add DW-318 (heavy tools bound by the per-session ceilings → 71.8, Q2) and DW-319 (one host can take all 32 slots → 71.8, D4). Re-check for id collisions before the PR.
+- [ ] `_bmad-output/planning-artifacts/epics/epic-70-agents-keep-working.md`, and the epic file that holds Story 71.8 -- amend 70.4's AC 3 in place: the "bounded by the per-session ceilings (71.8)" clause is delivered by 71.8, "amended by user decision 2026-11-24". Add the matching line to 71.8 (heavy tools `find-duplicates`, `crm-summary`, deep `find-path` bound by its ceilings) if it does not say so already. Nothing else is relaxed.
 
 **Acceptance Criteria:**
 
@@ -118,6 +113,13 @@ Decisions not dictated by the epic:
 - **D5:** the proxy's 30 s `TIMEOUT` includes time spent in the queue. A proxy that times out closes the connection, which drops its queued calls (consistent with D3).
 - **D6:** the retry hint is `retry_after_ms: 1000` plus the text "PersonalFLOW is busy with other assistant calls. Retry in a few seconds."
 - **D7:** chunk sizes: 250 pairs and 64 BFS nodes. `monitorEventLoopDelay` p95 underweights a few long stalls, so the benchmark also logs the max.
+- **D8:** the yields live in the shared services, so the app's own duplicate scan yields too, with identical results. `gap-analysis` is outside the epic's list of heavy tools and only gets the tool-level change (two sequential passes with a yield between them).
+- **D9:** the burst benchmark is a new file in the existing nightly job. It uses its own 10k seed with varied surnames. The client runs in-process over the real UDS. Lag is measured in the process that hosts the ledger, the dispatcher and SQLite.
+- **Writes between chunks:** a write committed by the app or an earlier call can land at a yield. It never lands inside a statement, because better-sqlite3 runs each `.all()` / `.get()` to completion and no yield happens inside a transaction.
+  - The duplicate scan reads its contacts once, before the pair loop. It scores that snapshot, so a contact edited or deleted mid-scan is scored as it was read. The agent handler then re-reads the contacts of the pairs it shows; the implementer verifies what the app's `persist` path does with a contact deleted mid-scan and records it here.
+  - `find-path` reads each node's relations when it dequeues that node, so a path can mix states from before and after the write.
+  - The four crm-summary counts can come from consecutive states.
+  - No case corrupts data, because the reads write nothing.
 
 ## Verification
 

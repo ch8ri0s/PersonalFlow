@@ -21,7 +21,11 @@ import type {
   AISuggestion,
   AISuggestionRepository,
 } from '../../../../repositories/AISuggestionRepository';
-import { SuggestionApprovalSnapshotRepository } from '../../../../repositories/aiSuggestion/SuggestionApprovalSnapshotRepository';
+import {
+  SuggestionApprovalSnapshotRepository,
+  type RowWatermark,
+} from '../../../../repositories/aiSuggestion/SuggestionApprovalSnapshotRepository';
+import type { AuditAction } from '../../../../repositories/aiSuggestion/AISuggestion.types';
 import { safeExecute } from '../../../../utils/modernErrorHandling';
 import { NOOP_GRAPH_CHANGE_PORT } from '../../graphChange/GraphChangePort';
 import { openGraphChangeScope } from '../../graphChange/graphChangeScope';
@@ -36,24 +40,30 @@ import type { SuggestionBlocklistService } from './SuggestionBlocklistService';
 import { suppressJobChangeHint } from './jobChangeHintApproval';
 import { isJobChangeHintSuggestion } from './suggestionApprovalGuards';
 import { SUGGESTION_APPLIERS } from './suggestionAppliers';
-import { resolveSuggestionKind } from './suggestionKinds';
+import type { TouchedChange, TouchedRow } from './approvalSnapshotDiff';
+import { isAgentSource, resolveSuggestionKind } from './suggestionKinds';
 
 const SERVICE_NAME = 'SuggestionApprovalService';
 
-/** `agent:<host_id>` — the source an agent proposal carries (AD-24). */
-const AGENT_SOURCE = /^agent:\S+$/;
+const AUDIT_ACTION = {
+  created: 'entity_created',
+  updated: 'entity_updated',
+  deleted: 'entity_deleted',
+} as const satisfies Record<TouchedChange, AuditAction>;
 
 /**
- * Who the rows an approval writes are attributed to: the agent for an agent
- * proposal (`created_by` / `updated_by = agent:<host_id>`), otherwise the
- * reviewer. Legacy `mcp-agent` rows keep the reviewer.
+ * `agent:<host_id>` for an agent proposal: the rows it writes carry it in
+ * `created_by` / `updated_by` (AD-24). Any other source returns the reviewer,
+ * and those rows keep the attribution they always had. Legacy `mcp-agent`
+ * rows are not agent-attributed.
  */
 export function approvalActor(
   suggestion: AISuggestion,
   userId: string
 ): string {
-  const source = suggestion.sourceContext;
-  return source && AGENT_SOURCE.test(source) ? source : userId;
+  return isAgentSource(suggestion.sourceContext)
+    ? suggestion.sourceContext
+    : userId;
 }
 
 export class SuggestionWorkflowService {
@@ -134,6 +144,7 @@ export class SuggestionWorkflowService {
     userId: string
   ): Promise<ApprovalResult> {
     const kind = resolveSuggestionKind(suggestion);
+    const mark = this.snapshots?.watermark() ?? {};
     const outcome = await SUGGESTION_APPLIERS[kind]({
       suggestion,
       user_id: userId,
@@ -159,17 +170,37 @@ export class SuggestionWorkflowService {
       });
     }
 
-    for (const row of outcome.touched) {
+    for (const row of this.touchedRows(mark, outcome.touched)) {
       this.suggestionRepo.recordApprovalRow({
         suggestion_id: suggestionId,
-        action: row.before === null ? 'entity_created' : 'entity_updated',
+        action: AUDIT_ACTION[row.change],
         user_id: userId,
         entity_id: row.entity_id,
-        before_json: row.before,
+        before_json:
+          row.before === null ? null : { table: row.table, row: row.before },
       });
     }
 
     return { suggestion: approvedSuggestion, ...outcome.result };
+  }
+
+  /**
+   * Created rows come from the rowid watermark when the KG tables exist (it
+   * sees side-effect rows and ignores pre-existing rows a service handed
+   * back); the applier's own created claims are the fallback otherwise.
+   * Changed and deleted rows always come from the applier.
+   */
+  private touchedRows(mark: RowWatermark, claimed: TouchedRow[]): TouchedRow[] {
+    if (!this.snapshots || Object.keys(mark).length === 0) return claimed;
+    const created: TouchedRow[] = this.snapshots
+      .rowsCreatedSince(mark)
+      .map((ref) => ({
+        entity_id: ref.id,
+        table: ref.table,
+        change: 'created',
+        before: null,
+      }));
+    return [...created, ...claimed.filter((row) => row.change !== 'created')];
   }
 
   /**

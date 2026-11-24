@@ -19,18 +19,16 @@ describe('diffSnapshots', () => {
     expect(diffSnapshots([contact, worksAt], [contact, worksAt])).toEqual([]);
   });
 
-  it('reports a created row with a null before-value', () => {
-    const created: RowSnapshot = {
-      table: 'observations',
-      id: 'o1',
-      row: { id: 'o1' },
+  it('ignores a row present only after (creations come from the watermark)', () => {
+    const linked: RowSnapshot = {
+      table: 'entities',
+      id: 'co1',
+      row: { id: 'co1' },
     };
-    expect(diffSnapshots([contact], [contact, created])).toEqual([
-      { entity_id: 'o1', before: null },
-    ]);
+    expect(diffSnapshots([contact], [contact, linked])).toEqual([]);
   });
 
-  it('reports a changed row with its old values, including a column only one side has', () => {
+  it('reports a changed row with its table and old values, including a column only one side has', () => {
     const renamed: RowSnapshot = {
       ...contact,
       row: { ...contact.row, name: 'Ada L.', updated_at: 't1' },
@@ -40,14 +38,29 @@ describe('diffSnapshots', () => {
       row: { id: 'r1', is_current: 1, valid_to: 't1' },
     };
     expect(diffSnapshots([contact, worksAt], [renamed, closed])).toEqual([
-      { entity_id: 'c1', before: contact.row },
-      { entity_id: 'r1', before: worksAt.row },
+      {
+        entity_id: 'c1',
+        change: 'updated',
+        table: 'entities',
+        before: contact.row,
+      },
+      {
+        entity_id: 'r1',
+        change: 'updated',
+        table: 'relations',
+        before: worksAt.row,
+      },
     ]);
   });
 
-  it('reports a vanished row as changed, keeping its old values', () => {
+  it('reports a vanished row as deleted, keeping its old values', () => {
     expect(diffSnapshots([contact, worksAt], [contact])).toEqual([
-      { entity_id: 'r1', before: worksAt.row },
+      {
+        entity_id: 'r1',
+        change: 'deleted',
+        table: 'relations',
+        before: worksAt.row,
+      },
     ]);
   });
 
@@ -57,8 +70,13 @@ describe('diffSnapshots', () => {
       id: 'c1',
       row: { id: 'c1' },
     };
-    expect(diffSnapshots([contact], [contact, sameIdRelation])).toEqual([
-      { entity_id: 'c1', before: null },
+    expect(diffSnapshots([contact, sameIdRelation], [contact])).toEqual([
+      {
+        entity_id: 'c1',
+        change: 'deleted',
+        table: 'relations',
+        before: { id: 'c1' },
+      },
     ]);
   });
 });

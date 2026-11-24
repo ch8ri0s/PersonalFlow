@@ -111,7 +111,7 @@ export class AISuggestionAuditRepository extends BaseAISuggestionSliceRepository
     const sql = `
       SELECT * FROM ai_suggestion_audit
       WHERE suggestion_id = ?
-      ORDER BY created_at ASC
+      ORDER BY created_at ASC, rowid ASC
     `;
 
     const rows = this.executeQuery<{

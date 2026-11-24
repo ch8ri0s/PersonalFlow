@@ -50,8 +50,10 @@ export type AuditAction =
   | 'deferred'
   | 'archived'
   | 'entity_created'
-  // Story 77.6 — an approval changed an existing row; `before_json` holds it.
-  | 'entity_updated';
+  // Story 77.6 — an approval changed / hard-deleted an existing row;
+  // `before_json` holds `{ table, row }` as it was.
+  | 'entity_updated'
+  | 'entity_deleted';
 
 /**
  * Database row representation (snake_case)
@@ -107,12 +109,13 @@ export interface AISuggestionAudit {
 }
 
 /**
- * Story 77.6 — one row an approval created or changed, recorded on its own
- * audit row. `before_json` is null for a created row.
+ * Story 77.6 — one row an approval created, changed or deleted, recorded on
+ * its own audit row. `before_json` is `{ table, row }` (the row as it was) for
+ * a change or delete, and null for a created row.
  */
 export interface ApprovalAuditRowInput {
   suggestion_id: string;
-  action: 'entity_created' | 'entity_updated';
+  action: 'entity_created' | 'entity_updated' | 'entity_deleted';
   user_id: string;
   entity_id: string;
   before_json: Record<string, unknown> | null;

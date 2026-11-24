@@ -128,14 +128,29 @@ describe('suggestion approval records before-values (Story 77.6)', () => {
       data.companyEntity!.id,
       data.relation!.id,
     ];
-    expect(approvalRows('s-contact')).toEqual(
-      expectedIds.map((entity_id) => ({
-        action: 'entity_created',
-        user_id: 'user-1',
-        entity_id,
-        before_json: null,
-      }))
+    const rows = approvalRows('s-contact');
+    // Every row the approval inserted, and only those (side-effect rows
+    // included); created rows carry no before-value.
+    const inserted = expectedIds.concat(
+      (
+        env.db
+          .prepare(`SELECT id FROM observations WHERE entity_id IN (?, ?, ?)`)
+          .all(
+            data.entity!.id,
+            data.emailEntity!.id,
+            data.companyEntity!.id
+          ) as Array<{ id: string }>
+      ).map((o) => o.id)
     );
+    expect(rows.map((r) => r.entity_id).sort()).toEqual([...inserted].sort());
+    expect(
+      rows.every(
+        (r) =>
+          r.action === 'entity_created' &&
+          r.user_id === 'user-1' &&
+          r.before_json === null
+      )
+    ).toBe(true);
     expect(status('s-contact')).toBe('approved');
     expect(
       recording.changes.some(
@@ -273,15 +288,100 @@ describe('suggestion approval records before-values (Story 77.6)', () => {
         .every((id) => observationIds.includes(id!))
     ).toBe(true);
     expect(created.every((r) => r.before_json === null)).toBe(true);
-    const recorded = JSON.parse(updated[0].before_json!) as Record<
-      string,
-      unknown
-    >;
-    expect(recorded.id).toBe(contactId);
-    expect(recorded.properties).toBe(before.properties);
-    expect(JSON.parse(recorded.properties as string)).toMatchObject({
+    const recorded = JSON.parse(updated[0].before_json!) as {
+      table: string;
+      row: Record<string, unknown>;
+    };
+    expect(recorded.table).toBe('entities');
+    expect(recorded.row.id).toBe(contactId);
+    expect(recorded.row.properties).toBe(before.properties);
+    expect(JSON.parse(recorded.row.properties as string)).toMatchObject({
       title: 'Analyst',
     });
+    expect(recorded.row).not.toHaveProperty('embedding');
+
+    // The same before-value reaches callers through getAuditHistory.
+    const history = await service().getAuditHistory('s-conflict');
+    const entry = history.data!.find((a) => a.action === 'entity_updated');
+    expect(entry?.entityId).toBe(contactId);
+    expect(entry?.beforeJson).toEqual(recorded);
+    expect(
+      history
+        .data!.filter((a) => a.action === 'entity_created')
+        .every((a) => a.beforeJson === undefined)
+    ).toBe(true);
+  });
+
+  it('records a new Company an engine creates and announces the contact (employment_conflict)', async () => {
+    const contact = await env.entityService.createEntity({
+      type: 'Contact',
+      name: 'Mary Jackson',
+      data: { first_name: 'Mary', last_name: 'Jackson' },
+    } as never);
+    const contactId = contact.data!.id;
+    insertSuggestion('s-employment', 'relationship', {
+      kind: 'employment_conflict',
+      contact_id: contactId,
+    });
+    let companyId = '';
+    let relationId = '';
+    const employmentConflictApplier = vi.fn(async () => {
+      const company = await env.entityService.createEntity({
+        type: 'Company',
+        name: 'Langley',
+        data: { name: 'Langley' },
+      } as never);
+      companyId = company.data!.id;
+      const rel = await env.relationshipService.createRelation({
+        from: contactId,
+        to: companyId,
+        type: 'works_at',
+        properties: { is_current: false },
+      } as never);
+      relationId = (rel as { data: { id: string } }).data.id;
+      return { success: true };
+    });
+    recording.clear();
+
+    const result = await service({
+      employmentConflictApplier,
+    }).approveSuggestion('s-employment', 'user-1');
+
+    expect(result.error).toBeUndefined();
+    const created = approvalRows('s-employment')
+      .filter((r) => r.action === 'entity_created')
+      .map((r) => r.entity_id);
+    expect(created).toEqual(expect.arrayContaining([companyId, relationId]));
+    expect(
+      recording.changes.some(
+        (c) =>
+          c.entity_type === 'Contact' &&
+          c.operation === 'updated' &&
+          c.entity_ids.includes(contactId)
+      )
+    ).toBe(true);
+  });
+
+  it('refuses a conflict kind from an agent source: the engine never runs, stays pending', async () => {
+    insertSuggestion(
+      's-agent-conflict',
+      'contact',
+      { kind: 'linkedin_field_conflict', entity_id: 'c-any' },
+      'agent:claude-desktop'
+    );
+    const fieldConflictApplier = vi.fn(async () => ({ success: true }));
+
+    const result = await service({ fieldConflictApplier }).approveSuggestion(
+      's-agent-conflict',
+      'user-1'
+    );
+
+    expect(result.success).toBe(false);
+    expect(result.error).toContain(
+      'An agent proposal cannot be a linkedin_field_conflict suggestion'
+    );
+    expect(fieldConflictApplier).not.toHaveBeenCalled();
+    expect(status('s-agent-conflict')).toBe('pending');
   });
 
   it('rolls back an opaque engine that fails: no audit rows, stays pending, nothing announced', async () => {

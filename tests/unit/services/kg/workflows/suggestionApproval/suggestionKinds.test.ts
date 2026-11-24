@@ -5,7 +5,10 @@
  */
 import { describe, it, expect } from 'vitest';
 import type { AISuggestion } from '../../../../../../src/repositories/AISuggestionRepository';
+import type { SuggestionType } from '../../../../../../src/repositories/AISuggestionRepository';
+import { SUGGESTION_TYPE_VALUES } from '../../../../../../src/database/migrations/20261125000000-widen-suggestion-kinds-and-audit-before-json';
 import {
+  AgentKindNotAllowedError,
   SUGGESTION_KINDS,
   UnknownSuggestionKindError,
   resolveSuggestionKind,
@@ -74,6 +77,68 @@ describe('resolveSuggestionKind', () => {
     expect(() => resolveSuggestionKind(suggestion('relationship'))).toThrow(
       'No applier for suggestion type "relationship"; it stays pending'
     );
+  });
+
+  it.each(['contact', 'company', 'email', 'phone'])(
+    'throws for a %s row carrying an unknown payload kind instead of creating it',
+    (type) => {
+      expect(() =>
+        resolveSuggestionKind(suggestion(type, { kind: 'new_contact' }))
+      ).toThrow(UnknownSuggestionKindError);
+    }
+  );
+});
+
+describe('agent proposals (strict side, AD-23)', () => {
+  it.each([
+    ['contact', { kind: 'linkedin_field_conflict', entity_id: 'c1' }],
+    ['relationship', { kind: 'employment_conflict', contact_id: 'c1' }],
+  ])('refuses a %s %j from an agent source', (type, payload) => {
+    expect(() =>
+      resolveSuggestionKind(suggestion(type, payload, 'agent:claude-desktop'))
+    ).toThrow(AgentKindNotAllowedError);
+  });
+
+  it.each([
+    ['contact', {}, 'contact'],
+    ['relationship', { kind: 'tag_link' }, 'tag_link'],
+    ['job_change', { contact_id: 'c1' }, 'job_change_hint'],
+  ])('lets an agent source propose %s %j', (type, payload, expected) => {
+    expect(
+      resolveSuggestionKind(suggestion(type, payload, 'agent:claude-desktop'))
+    ).toBe(expected);
+  });
+
+  it('still lets a legacy mcp-agent row carry a conflict kind (not an agent source)', () => {
+    expect(
+      resolveSuggestionKind(
+        suggestion('contact', { kind: 'linkedin_field_conflict' }, 'mcp-agent')
+      )
+    ).toBe('linkedin_field_conflict');
+  });
+});
+
+describe('SuggestionType', () => {
+  it('lists exactly the values the ai_suggestions CHECK accepts', () => {
+    // Compile-time: every CHECK value is a SuggestionType and vice versa.
+    const fromCheck: readonly SuggestionType[] = SUGGESTION_TYPE_VALUES;
+    const all: Record<SuggestionType, true> = {
+      contact: true,
+      company: true,
+      relationship: true,
+      email: true,
+      phone: true,
+      job_change: true,
+      new_contact: true,
+      update_contact: true,
+      new_relation: true,
+      add_observation: true,
+      end_relation: true,
+      interaction: true,
+      merge_duplicate: true,
+      enrich_data: true,
+    };
+    expect([...fromCheck].sort()).toEqual(Object.keys(all).sort());
   });
 });
 

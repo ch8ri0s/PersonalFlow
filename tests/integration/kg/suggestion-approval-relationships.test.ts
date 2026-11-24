@@ -66,6 +66,8 @@ const AI_SUGGESTIONS_DDL = `
     entity_id TEXT,
     original_payload TEXT,
     created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    -- Story 77.6 (migration 20261125000000): before-values of changed rows.
+    before_json TEXT,
     FOREIGN KEY (suggestion_id) REFERENCES ai_suggestions(id) ON DELETE CASCADE
   );
 

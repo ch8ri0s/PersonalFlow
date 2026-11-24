@@ -1,16 +1,28 @@
 // SPDX-License-Identifier: EUPL-1.2
 /**
- * Story 77.6 — turn before/after neighbourhood snapshots into the rows an
- * opaque applier created or changed. Pure: no I/O.
+ * Story 77.6 — what an approval touched, and how. Pure: no I/O.
  *
- * - present after, absent before → created (`before: null`)
- * - present in both with any differing column → changed (`before` = old row)
- * - present before, absent after (a hard delete) → changed (`before` = old row)
+ * `diffSnapshots` compares before/after neighbourhood snapshots of rows that
+ * already existed:
+ * - present in both with any differing column → `updated`
+ * - present before, absent after (a hard delete) → `deleted`
+ * A row present only after is not reported here: creations are found by the
+ * rowid watermark (`SuggestionApprovalSnapshotRepository.rowsCreatedSince`),
+ * which also tells a pre-existing row newly linked to the target apart from a
+ * new one.
  */
-import type { RowSnapshot } from '../../../../repositories/aiSuggestion/SuggestionApprovalSnapshotRepository';
+import type {
+  RowSnapshot,
+  SnapshotTable,
+} from '../../../../repositories/aiSuggestion/SuggestionApprovalSnapshotRepository';
+
+export type TouchedChange = 'created' | 'updated' | 'deleted';
 
 export interface TouchedRow {
   entity_id: string;
+  change: TouchedChange;
+  /** Known for watermark and snapshot rows; absent for an applier's own claim. */
+  table?: SnapshotTable;
   /** The row before the approval; `null` when the approval created it. */
   before: Record<string, unknown> | null;
 }
@@ -34,21 +46,24 @@ export function diffSnapshots(
   before: RowSnapshot[],
   after: RowSnapshot[]
 ): TouchedRow[] {
-  const beforeByKey = new Map(before.map((s) => [keyOf(s), s]));
-  const afterKeys = new Set(after.map(keyOf));
+  const afterByKey = new Map(after.map((s) => [keyOf(s), s]));
   const touched: TouchedRow[] = [];
-
-  for (const snapshot of after) {
-    const old = beforeByKey.get(keyOf(snapshot));
-    if (!old) {
-      touched.push({ entity_id: snapshot.id, before: null });
-    } else if (!sameRow(old.row, snapshot.row)) {
-      touched.push({ entity_id: snapshot.id, before: old.row });
-    }
-  }
-  for (const snapshot of before) {
-    if (!afterKeys.has(keyOf(snapshot))) {
-      touched.push({ entity_id: snapshot.id, before: snapshot.row });
+  for (const old of before) {
+    const now = afterByKey.get(keyOf(old));
+    if (!now) {
+      touched.push({
+        entity_id: old.id,
+        change: 'deleted',
+        table: old.table,
+        before: old.row,
+      });
+    } else if (!sameRow(old.row, now.row)) {
+      touched.push({
+        entity_id: old.id,
+        change: 'updated',
+        table: old.table,
+        before: old.row,
+      });
     }
   }
   return touched;

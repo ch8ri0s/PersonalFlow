@@ -2,9 +2,12 @@
 /**
  * Story 77.6 (AD-23, AD-24) — exactly one applier per `SuggestionKind`.
  *
- * An applier performs the graph change a suggestion describes and reports
- * every row it created or changed (`touched`), with the row's before-value for
- * a change. It does not flip the suggestion's status or write audit rows:
+ * An applier performs the graph change a suggestion describes and reports the
+ * rows it changed (`touched`, with their before-values) and the rows it knows
+ * it created. On a real database the workflow takes created rows from the
+ * rowid watermark instead, which also sees side-effect rows; an applier's own
+ * created claims are the fallback for a schema without the KG tables. It does
+ * not flip the suggestion's status or write audit rows:
  * `SuggestionWorkflowService` does both, inside the same transaction, after the
  * applier returns. Any throw rolls the whole approval back and leaves the
  * suggestion pending.
@@ -33,7 +36,7 @@ export interface ApplierContext {
   suggestion: AISuggestion;
   /** The reviewer; becomes `reviewed_by` and the audit `user_id`. */
   user_id: string;
-  /** Who the graph rows are attributed to (`agent:<host_id>` or the reviewer). */
+  /** `agent:<host_id>` for an agent proposal, otherwise the reviewer. */
   actor: string;
   deps: SuggestionApprovalDependencies;
   snapshots?: SuggestionApprovalSnapshotRepository;
@@ -62,21 +65,23 @@ const ENTITY_TYPE_BY_KIND = {
 
 type GenericKind = keyof typeof ENTITY_TYPE_BY_KIND;
 
-/** Create an entity, attributed to the actor when it is not the reviewer. */
+/**
+ * Create an entity. A console approval keeps the call it always made (the
+ * entity's `created_by` is unchanged); an agent proposal names its actor.
+ */
 function createEntity(
   ctx: ApplierContext,
   type: string,
   data: Record<string, unknown>
 ): Promise<ServiceResult<Entity>> {
   const { entityService } = ctx.deps;
-  // A console approval keeps today's call; an agent proposal names its actor.
   return ctx.actor === ctx.user_id
     ? entityService.createEntity(type, data)
     : entityService.createEntity({ type, data, userId: ctx.actor });
 }
 
 function createdRow(id: string): TouchedRow {
-  return { entity_id: id, before: null };
+  return { entity_id: id, change: 'created', before: null };
 }
 
 /** Email entity + `has_email` for a contact suggestion; best-effort. */
@@ -254,8 +259,10 @@ type OpaqueApplierName =
 
 /**
  * An injected engine that reports only success. The target contact's
- * neighbourhood is snapshotted before and after so the audit still names every
- * row it created or changed (AD-24).
+ * neighbourhood is snapshotted before and after so the audit names every row
+ * it changed, with its old values (AD-24); its new rows come from the
+ * workflow's rowid watermark. A payload without its target is refused: the
+ * engine could not apply it, and nothing could be recorded.
  */
 function opaqueApplier(
   name: OpaqueApplierName,
@@ -270,11 +277,11 @@ function opaqueApplier(
     const target = (ctx.suggestion.payload as Record<string, unknown>)[
       targetKey
     ];
-    const targetId = typeof target === 'string' ? target : undefined;
+    if (typeof target !== 'string' || target === '') {
+      throw new Error(`${label} suggestion has no ${targetKey}`);
+    }
     const snapshot = () =>
-      targetId && ctx.snapshots
-        ? ctx.snapshots.snapshotEntityNeighbourhood(targetId)
-        : [];
+      ctx.snapshots?.snapshotEntityNeighbourhood(target) ?? [];
 
     const before = snapshot();
     const applied = await applier(ctx.suggestion.payload);
@@ -290,7 +297,7 @@ function opaqueApplier(
     return {
       result: {},
       touched,
-      announce_contact_ids: targetId ? [targetId] : [],
+      announce_contact_ids: [target],
     };
   };
 }

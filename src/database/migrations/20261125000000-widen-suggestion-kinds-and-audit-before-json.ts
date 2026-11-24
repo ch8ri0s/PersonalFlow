@@ -29,7 +29,8 @@ import type Database from 'better-sqlite3-multiple-ciphers';
 export const id = '20261125000000-widen-suggestion-kinds-and-audit-before-json';
 
 const TARGET = 'ai_suggestions';
-const REBUILD = 'ai_suggestions_rebuild_77_6';
+/** Backup aliases for a child's key columns; cannot collide with a column. */
+const KEY_PREFIX = '__bk77_k_';
 
 /** Every value the widened CHECK accepts (the 12 shipped + 2 agent kinds). */
 export const SUGGESTION_TYPE_VALUES = [
@@ -188,14 +189,16 @@ function isSetAction(fk: InboundForeignKey): boolean {
   return fk.onDelete === 'SET NULL' || fk.onDelete === 'SET DEFAULT';
 }
 
-/** `"id" AS "k_id", …` — the row key under names that cannot collide. */
+/** `"id" AS "__bk77_k_id", …` — the row key under names that cannot collide. */
 function keyAliases(key: string[]): string {
-  return key.map((k) => `${quote(k)} AS ${quote(`k_${k}`)}`).join(', ');
+  return key
+    .map((k) => `${quote(k)} AS ${quote(`${KEY_PREFIX}${k}`)}`)
+    .join(', ');
 }
 
 function keyMatch(key: string[], left: string, right: string): string {
   return key
-    .map((k) => `${left}.${quote(k)} = ${right}.${quote(`k_${k}`)}`)
+    .map((k) => `${left}.${quote(k)} = ${right}.${quote(`${KEY_PREFIX}${k}`)}`)
     .join(' AND ');
 }
 
@@ -205,6 +208,14 @@ function linkedRows(fk: InboundForeignKey): string {
 
 /** Save what the implicit DELETE of the parent would destroy. */
 function backupChildren(db: Database.Database, fks: InboundForeignKey[]): void {
+  const children = fks.map((fk) => fk.child);
+  const repeated = children.find((c, i) => children.indexOf(c) !== i);
+  if (repeated) {
+    // Two FK columns on one child would back up and restore its rows twice.
+    throw new Error(
+      `${id}: ${repeated} references ${TARGET} more than once; cannot rebuild`
+    );
+  }
   for (const fk of fks) {
     const key = rowKey(db, fk.child);
     if (isCascade(fk)) {
@@ -248,7 +259,7 @@ function restoreChildren(
       // A table without a declared key keeps its rowid explicitly.
       const [target, source] =
         key[0] === 'rowid'
-          ? [`rowid, ${cols}`, `"k_rowid", ${cols}`]
+          ? [`rowid, ${cols}`, `${quote(`${KEY_PREFIX}rowid`)}, ${cols}`]
           : [cols, cols];
       db.exec(
         `INSERT INTO ${quote(fk.child)} (${target}) SELECT ${source} FROM ${fk.backup};`
@@ -320,12 +331,15 @@ function rebuildSuggestions(db: Database.Database): void {
     .join(', ');
   const before = count(db, `SELECT COUNT(*) AS n FROM ${TARGET}`);
 
-  db.exec(`DROP TABLE IF EXISTS ${REBUILD};`);
-  db.exec(`CREATE TABLE ${REBUILD} (${WIDENED_SCHEMA});`);
-  db.exec(`INSERT INTO ${REBUILD} (${cols}) SELECT ${cols} FROM ${TARGET};`);
+  // Literal name: the e2e reset guard parses migrations for created tables.
+  db.exec(`DROP TABLE IF EXISTS ai_suggestions_rebuild_77_6;`);
+  db.exec(`CREATE TABLE ai_suggestions_rebuild_77_6 (${WIDENED_SCHEMA});`);
+  db.exec(
+    `INSERT INTO ai_suggestions_rebuild_77_6 (${cols}) SELECT ${cols} FROM ${TARGET};`
+  );
   for (const view of views) db.exec(`DROP VIEW ${quote(view.name)};`);
   db.exec(`DROP TABLE ${TARGET};`);
-  db.exec(`ALTER TABLE ${REBUILD} RENAME TO ${TARGET};`);
+  db.exec(`ALTER TABLE ai_suggestions_rebuild_77_6 RENAME TO ${TARGET};`);
   for (const dep of dependents.filter((d) => d.type !== 'view'))
     db.exec(dep.sql);
   for (const view of views) db.exec(view.sql);

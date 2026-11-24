@@ -104,6 +104,7 @@ describe('locale keys for the error shell', () => {
       expect(Object.keys(error).sort()).toEqual([
         'cta',
         'description',
+        'exitFocus',
         'title',
       ]);
       expect(Object.values(error).every((v) => v.length > 0)).toBe(true);

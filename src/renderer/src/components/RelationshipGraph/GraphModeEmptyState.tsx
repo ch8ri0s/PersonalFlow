@@ -49,6 +49,9 @@ export interface GraphModeEmptyStateProps {
   onRetry?: () => void;
   /** A retry is in flight: Retry is disabled so it cannot be stacked. */
   retrying?: boolean;
+  /** DW-322 — leaves a focused (ego) view whose load keeps failing, e.g. the
+   * centred entity was deleted. Shown on the `'error'` shell when given. */
+  onExitFocus?: () => void;
 }
 
 export const GraphModeEmptyState: React.FC<GraphModeEmptyStateProps> = ({
@@ -56,6 +59,7 @@ export const GraphModeEmptyState: React.FC<GraphModeEmptyStateProps> = ({
   mode,
   onRetry,
   retrying = false,
+  onExitFocus,
 }) => {
   const { tGraphMode } = useTranslation();
   const goToClassicRoute = useGraphShellNavigation();
@@ -95,6 +99,16 @@ export const GraphModeEmptyState: React.FC<GraphModeEmptyStateProps> = ({
               data-testid="graph-mode-empty-state-error-retry"
             >
               {tGraphMode('emptyState.error.cta')}
+            </Button>
+          )}
+          {onExitFocus && (
+            <Button
+              variant="outline"
+              onClick={onExitFocus}
+              className="mt-2 ml-2"
+              data-testid="graph-mode-empty-state-error-exit-focus"
+            >
+              {tGraphMode('emptyState.error.exitFocus')}
             </Button>
           )}
         </div>

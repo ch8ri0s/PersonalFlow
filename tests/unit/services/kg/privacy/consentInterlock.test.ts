@@ -14,6 +14,9 @@ import {
   CONSENT_BACKFILL_SEAL_KEY,
   CONSENT_REQUIRED_CODE,
   CONSENT_UNAVAILABLE_CODE,
+  ConsentGatedError,
+  consentCodeOf,
+  consentErrorCode,
   decodeConsentBackfillFailureCount,
   decodeConsentRecord,
   decodeConsentSeal,
@@ -255,4 +258,20 @@ describe('decodeConsentBackfillFailureCount', () => {
   ])('decodes a malformed counter %j as unreadable (null)', (data) => {
     expect(decodeConsentBackfillFailureCount(data)).toBeNull();
   });
+});
+
+describe('consentErrorCode / consentCodeOf (DW-320)', () => {
+  it('reads the code of a thrown ConsentGatedError', () => {
+    const error = new ConsentGatedError(CONSENT_UNAVAILABLE_CODE, 'down');
+    expect(consentErrorCode(error)).toBe(CONSENT_UNAVAILABLE_CODE);
+    expect(consentCodeOf(error)).toEqual({ code: CONSENT_UNAVAILABLE_CODE });
+  });
+
+  it.each([new Error('boom'), 'text', null, undefined])(
+    'has no code for %s',
+    (error) => {
+      expect(consentErrorCode(error)).toBeUndefined();
+      expect(consentCodeOf(error)).toEqual({});
+    }
+  );
 });

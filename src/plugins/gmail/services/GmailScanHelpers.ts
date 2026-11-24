@@ -20,6 +20,7 @@ import {
   CONSENT_REQUIRED_CODE,
   CONSENT_UNAVAILABLE_CODE,
   ConsentGatedError,
+  consentErrorCode,
 } from '../../../services/kg/privacy/consentInterlock';
 
 /** Build a company summary from discovered contacts, grouped by domain (Story 5.3). */
@@ -337,15 +338,14 @@ export function applyGmailScanError(opts: {
     scanProgress.status = 'error';
     scanProgress.error_message =
       error instanceof Error ? error.message : 'Scan failed';
-    scanProgress.error_code =
-      error instanceof ConsentGatedError ? error.code : undefined;
+    scanProgress.error_code = consentErrorCode(error);
     emitProgress();
   }
   if (activityRegistryService && activityId) {
     activityRegistryService.failActivity(
       activityId,
       error instanceof Error ? error.message : 'Scan failed',
-      error instanceof ConsentGatedError ? error.code : undefined
+      consentErrorCode(error)
     );
   }
   return null;

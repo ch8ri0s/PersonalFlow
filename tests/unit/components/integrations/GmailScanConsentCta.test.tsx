@@ -17,9 +17,11 @@ vi.mock(
     default: ({
       integrationType,
       onConsentGranted,
+      onConsentChange,
     }: {
       integrationType: string;
       onConsentGranted?: () => void;
+      onConsentChange?: () => void;
     }) => (
       <div data-testid="stub-consent-row" data-integration={integrationType}>
         <button
@@ -28,6 +30,13 @@ vi.mock(
           onClick={() => onConsentGranted?.()}
         >
           Grant
+        </button>
+        <button
+          type="button"
+          data-testid="stub-row-change"
+          onClick={() => onConsentChange?.()}
+        >
+          Change
         </button>
       </div>
     ),
@@ -57,5 +66,14 @@ describe('GmailScanConsentCta — onConsentGranted (DW-312)', () => {
     expect(() =>
       fireEvent.click(screen.getByTestId('stub-row-grant'))
     ).not.toThrow();
+  });
+
+  it('passes onConsentChange to the gmail consent row (DW-321)', () => {
+    const onConsentChange = vi.fn();
+    render(<GmailScanConsentCta onConsentChange={onConsentChange} />);
+    fireEvent.click(screen.getByTestId('gmail-scan-manage-consent'));
+
+    fireEvent.click(screen.getByTestId('stub-row-change'));
+    expect(onConsentChange).toHaveBeenCalledTimes(1);
   });
 });

@@ -14,7 +14,7 @@ import type { ActivityHandlerServices } from './activity-services.types';
 import { schemas } from '../../validation/schemas';
 import { logger } from '../../../utils/logger';
 import { getMainWindow } from '../../windowManager';
-import { ConsentGatedError } from '../../../services/kg/privacy/consentInterlock';
+import { consentErrorCode } from '../../../services/kg/privacy/consentInterlock';
 import type {
   ActivityProgressEvent,
   WorkflowActivity,
@@ -206,7 +206,7 @@ export function registerActivityHandlers(
         registry.failActivity(
           newActivity.id,
           err instanceof Error ? err.message : 'Retry re-invocation failed',
-          err instanceof ConsentGatedError ? err.code : undefined
+          consentErrorCode(err)
         );
       });
 

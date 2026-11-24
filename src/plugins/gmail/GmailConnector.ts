@@ -7,15 +7,31 @@
 import { BaseDataConnector } from '../../services/kg/integrations/connectors/BaseDataConnector';
 import type { GmailService } from './services/GmailService';
 import type { ServiceResult } from '../../utils/ServiceResultBuilder';
+import { consentCodeOf } from '../../services/kg/privacy/consentInterlock';
 import type {
   ConnectorMetadata,
   AuthState,
+  HealthCheckResult,
   SyncOptions,
   SyncResult,
   ContactData,
   InteractionData,
   RateLimitInfo,
 } from '../../services/kg/integrations/connectors/types';
+
+/** A health-check payload, shaped as `BaseDataConnector.testConnection` builds it. */
+function healthData(
+  healthy: boolean,
+  message: string,
+  startTime: number
+): HealthCheckResult {
+  return {
+    healthy,
+    message,
+    responseTime: Date.now() - startTime,
+    lastCheck: new Date(),
+  };
+}
 
 /**
  * GmailConnector wraps GmailService with the connector interface
@@ -93,6 +109,7 @@ export class GmailConnector extends BaseDataConnector {
       return {
         success: false,
         error: error instanceof Error ? error.message : 'Authentication failed',
+        ...consentCodeOf(error),
       };
     }
   }
@@ -102,10 +119,61 @@ export class GmailConnector extends BaseDataConnector {
    */
   async isAuthenticated(integrationId: string): Promise<boolean> {
     try {
+      // DW-320 — a withdrawn or unreadable `gmail` consent is not authenticated.
+      if (await this.gmailService.checkConsent()) return false;
       return await this.gmailService.isAuthenticated(integrationId);
     } catch (error) {
       this.logError(error as Error);
       return false;
+    }
+  }
+
+  /**
+   * Test connection to Gmail.
+   *
+   * DW-320 — a withdrawn or unreadable `gmail` consent is not a healthy
+   * connection: the refusal itself is returned (`success: false`, the
+   * `CONSENT_*` code, `healthy: false`) before any credential read. Consent is
+   * read ONCE; the result shapes match `BaseDataConnector.testConnection`.
+   */
+  async testConnection(
+    integrationId: string
+  ): Promise<ServiceResult<HealthCheckResult>> {
+    const startTime = Date.now();
+    try {
+      const refusal = await this.gmailService.checkConsent();
+      if (refusal) {
+        return {
+          success: false,
+          error: refusal.error,
+          code: refusal.code,
+          data: healthData(false, refusal.error, startTime),
+        };
+      }
+      if (await this.gmailService.isAuthenticated(integrationId)) {
+        return {
+          success: true,
+          data: healthData(true, 'Connection successful', startTime),
+        };
+      }
+      return {
+        success: false,
+        error: 'Not authenticated',
+        data: healthData(false, 'Authentication required', startTime),
+      };
+    } catch (error) {
+      this.logError(error as Error);
+      const message =
+        error instanceof Error ? error.message : 'Connection test failed';
+      return {
+        success: false,
+        error: message,
+        ...consentCodeOf(error),
+        data: {
+          ...healthData(false, 'Connection test failed', startTime),
+          error: message,
+        },
+      };
     }
   }
 
@@ -158,6 +226,7 @@ export class GmailConnector extends BaseDataConnector {
       return {
         success: false,
         error: error instanceof Error ? error.message : 'Failed to fetch data',
+        ...consentCodeOf(error),
       };
     }
   }
@@ -234,6 +303,7 @@ export class GmailConnector extends BaseDataConnector {
       return {
         success: false,
         error: error instanceof Error ? error.message : 'Disconnect failed',
+        ...consentCodeOf(error),
       };
     }
   }

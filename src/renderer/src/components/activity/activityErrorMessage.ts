@@ -20,6 +20,19 @@ export function activityConsentMessage(
   return consentRefusalMessage(activity.errorCode ?? undefined, t);
 }
 
+/**
+ * The failure text the expanded step list shows under the failed step, or
+ * `null` — read by the card so the consent message is never shown twice
+ * (DW-321).
+ */
+export function activityStepFailureText(
+  activity: Pick<ActivityItem, 'status' | 'errorCode' | 'errorMessage'>,
+  t: Translate
+): string | null {
+  if (activity.status !== 'failed') return null;
+  return activityConsentMessage(activity, t) ?? activity.errorMessage;
+}
+
 export function activityErrorMessage(
   activity: Pick<ActivityItem, 'errorCode' | 'errorMessage'>,
   t: Translate

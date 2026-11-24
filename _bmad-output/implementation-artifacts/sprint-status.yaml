@@ -955,7 +955,7 @@ action_items:
       'Author the useExpandCollapseGraph.helpers.ts orphan-set deletion story
       from the open 61-6f ledger entry (9 symbols + spreadHorizontally suppression)'
     owner: 'dev loop'
-    status: open
+    status: done # closed by spec-dw-85-93-94-100-103-107-117-153-189-191-graph-helpers-dead-code.md (2026-11-24); this flip lands with the PR merge to dev
     ref: '_bmad-output/implementation-artifacts/epic-61-retro-2026-08-24.md'
   - id: 'epic-61-retro-item-17-add-an-epic-close-reconciliation-checkli'
     epic: 61
@@ -972,7 +972,7 @@ action_items:
       'Consolidate the duplicate useExpandCollapseGraph.helpers test suites
       (src __tests__ + tests/unit copies with divergent fixtures)'
     owner: 'dev loop'
-    status: open
+    status: done # closed by spec-dw-85-93-94-100-103-107-117-153-189-191-graph-helpers-dead-code.md (2026-11-24); this flip lands with the PR merge to dev
     ref: '_bmad-output/implementation-artifacts/epic-61-retro-2026-08-24.md'
   - id: 'epic-62-retro-item-19-stabilize-the-consent-disclosure-lifecyc'
     epic: 62

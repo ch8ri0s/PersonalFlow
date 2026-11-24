@@ -9,12 +9,6 @@ import type { SigmaNodeAttributes } from '../useGraphSeed';
 
 // ── Mocks ──────────────────────────────────────────────────────────────────────
 
-vi.mock('graphology-layout-force', () => ({
-  default: {
-    assign: vi.fn(),
-  },
-}));
-
 vi.mock('graphology-layout-forceatlas2', () => ({
   default: {
     assign: vi.fn(),

@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { logger } from '../../utils/logger';
 import { useToast } from './useToast';
 import { settingsClient } from '../../ipc/clients';
+import { getSafeErrorContext } from '../../../../utils/security';
 
 export interface Settings {
   // General Settings
@@ -95,11 +96,9 @@ export const useSettings = (
 
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
-  const [saveMessage, setSaveMessage] = useState<Message | null>(null);
 
   const toast = useToast();
   const { t } = useTranslation();
-  const messageTimerRef = useRef<ReturnType<typeof setTimeout>>(undefined);
   // `t` changes identity on every `languageChanged`. `loadSettings` reads it
   // through this ref so a language switch never re-runs the load (which used
   // to swap the Settings page for its spinner and drop every open dialog).
@@ -107,15 +106,6 @@ export const useSettings = (
   useEffect(() => {
     tRef.current = t;
   }, [t]);
-
-  // Clean up message timer on unmount
-  useEffect(() => {
-    return () => {
-      if (messageTimerRef.current) {
-        clearTimeout(messageTimerRef.current);
-      }
-    };
-  }, []);
 
   /**
    * Map backend settings to UI settings format
@@ -152,23 +142,17 @@ export const useSettings = (
   );
 
   /**
-   * Show a message to the user
+   * Show a message to the user as a toast of the matching variant (DW-221).
+   * Nothing renders a stored message, so the toast is the only surface. It
+   * reads the toast API through a ref so its identity — and so the mount-only
+   * `loadSettings` that calls it — never changes.
    */
+  const toastRef = useRef(toast);
+  useEffect(() => {
+    toastRef.current = toast;
+  }, [toast]);
   const showMessage = useCallback((type: Message['type'], text: string) => {
-    setSaveMessage({ type, text });
-    if (type === 'success') {
-      if (messageTimerRef.current) {
-        clearTimeout(messageTimerRef.current);
-      }
-      messageTimerRef.current = setTimeout(() => setSaveMessage(null), 3000);
-    }
-  }, []);
-
-  /**
-   * Clear the current message
-   */
-  const clearMessage = useCallback(() => {
-    setSaveMessage(null);
+    toastRef.current[type](text);
   }, []);
 
   /**
@@ -191,9 +175,12 @@ export const useSettings = (
         );
       }
     } catch (error) {
-      logger.error('Failed to load settings:', {
-        error: error instanceof Error ? error.message : String(error),
-      });
+      logger.error(
+        'Failed to load settings:',
+        getSafeErrorContext(
+          error instanceof Error ? error : new Error(String(error))
+        )
+      );
       showMessage(
         'error',
         tRef.current('settings.loadFailed', 'Failed to load settings')
@@ -367,13 +354,11 @@ export const useSettings = (
     settings,
     isLoading,
     isSaving,
-    saveMessage,
     updateSetting,
     updateSettings,
     saveSettings,
     saveSettingsImmediate,
     showMessage,
-    clearMessage,
     loadSettings,
   };
 };

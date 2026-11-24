@@ -2867,6 +2867,7 @@
     "fullErrorDetails": "Full Error Details (Development Only)",
     "componentStack": "Component Stack (Development Only)",
     "routeError": "Route Error",
+    "pageError": "Page Error",
     "pageNotFound": "This page could not be loaded",
     "componentError": "Component Error",
     "componentFailedToRender": "This component failed to render",
@@ -4027,6 +4028,7 @@
     "skipToContent": "Skip to content",
     "railLoadError": "The navigation could not be loaded.",
     "railRetry": "Retry",
+    "regionFailed": "This part of the window failed to load.",
     "closedChatForLinkedIn": "Assistant panel closed to make room for LinkedIn",
     "closedLinkedInForChat": "LinkedIn column closed to make room for the assistant"
   },

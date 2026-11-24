@@ -165,9 +165,8 @@ describe('SlotBoundary', () => {
     failing.ids.add('1');
     renderSlot('/items/1');
 
-    // The test i18n resources have no `errors.pageNotFound`: i18next shows the key.
     expect(screen.getByTestId('shell-slot-error')).toHaveTextContent(
-      'errors.pageNotFound'
+      'This page could not be loaded'
     );
     expect(screen.getByTestId('shell-slot-error')).not.toHaveTextContent(
       'The graph could not be loaded.'

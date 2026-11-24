@@ -3,6 +3,12 @@
  * ShellOverlays — the shell's global overlays (Story 86.3): the feedback
  * widget, the global add-contact and add-company modals, the update
  * notification and the command palette. Each is lazy loaded and mounted once.
+ * `AppShell` wraps them in a `ShellRegionBoundary` that renders nothing after
+ * a crash and clears on the next navigation (DW-233). The lazies stay at
+ * module level: per-mount lazies are lost when the component suspends before
+ * its first commit, so they are re-created and suspend again without end.
+ * The cost is that a chunk that failed to load stays failed until the app
+ * reloads; the crash itself never leaves the region.
  * `Toaster` and `GlobalConfirmationModal` stay in `App.tsx`.
  */
 import React, { Suspense, lazy } from 'react';

@@ -2172,7 +2172,8 @@ location: src/renderer/src/hooks/app/useSettings.ts
 source_spec: `_bmad-output/implementation-artifacts/spec-62-retro-19-24-consent-disclosure-lifecycle.md`
 severity: medium
 reason: A failed settings load is never shown to the user, because the `settings.loadFailed` message stored in `useSettings`'s `saveMessage` is rendered by no component. Evidence: `src/renderer/src/hooks/app/useSettings.ts` (`loadSettings` → `showMessage('error', …)`) sets it, and `useSettingsLogic.ts:272` returns it, but no `src/renderer` component reads `saveMessage`. This predates the change: the old spinner swap didn't show it either, and a failed load leaves defaults or stale settings on screen silently. Fix: toast the load failure or render the message, and pin it with a test.
-status: open
+status: done 2026-11-24
+resolution: `useSettings.showMessage` now raises a toast of the matching variant, so the failed settings load and every other caller (prompt reset, AI providers panel) reach the user; the unread `saveMessage` state is removed. (`spec-dw-221-233-234-236-shell-and-settings-errors.md`)
 triaged: 2026-11-19 still open — Still unrendered: useSettings.ts:188-199 showMessage('error', settings.loadFailed) only sets saveMessage state (:157-158); useSettingsLogic.ts:478 returns it but no renderer component reads saveMessage.
 
 ### DW-222: Async transactions on the single shared SQLite connection are not isolated, so a foreign write joins an open async `withTransaction` and is undone by its rollback
@@ -2292,7 +2293,8 @@ location: src/renderer/src/layout/AppShell.tsx
 source_spec: `_bmad-output/implementation-artifacts/spec-86-3-one-shell-for-classic-pages.md`
 severity: medium
 reason: Give the shell's top bar, side panels (AI chat, drawer) and lazy overlays their own error boundaries so a crash or chunk-load failure there no longer reaches the root boundary and replaces the window. Evidence: `layout/AppShell.tsx` renders `ShellTopBar`, `ShellSidePanels`, `ShellOverlays` unguarded, as `AppLayout` did; Story 86.7 covers only the rail content's boundary (AD-110).
-status: open
+status: done 2026-11-24
+resolution: The top bar, the AI chat panel (only while open) and the overlays each sit in a `ShellRegionBoundary` with a translated fallback and Retry (the top-bar fallback keeps the macOS drag region); overlays render nothing and clear on navigation, a failed overlay chunk stays failed until reload (user decision). (`spec-dw-221-233-234-236-shell-and-settings-errors.md`)
 triaged: 2026-11-19 still open — layout/AppShell.tsx:78-96 still renders ShellTopBar, ShellSidePanels and ShellOverlays with no error boundary around them; a crash or chunk-load failure there reaches the root boundary.
 
 ### DW-234: Translate `RouteErrorBoundary`'s fallback and stop showing or logging raw `error.toString()` in production
@@ -2302,7 +2304,8 @@ location: src/renderer/src/components/ErrorBoundary/RouteErrorBoundary.tsx
 source_spec: `_bmad-output/implementation-artifacts/spec-86-3-one-shell-for-classic-pages.md`
 severity: low
 reason: Translate `RouteErrorBoundary`'s fallback ("Page Error", "Try Again", "Go Home", "Reload Application", "Error Details") and stop showing/logging raw `error.toString()` in production (use `getSafeErrorContext`). Evidence: pre-existing literals and raw error text in `components/ErrorBoundary/RouteErrorBoundary.tsx`; keys `errors.tryAgain`, `errors.reloadApp`, `notFound.goHome` exist.
-status: open
+status: done 2026-11-24
+resolution: `RouteErrorBoundary`'s fallback is translated and announced (`role="alert"`); raw error text and the stack show in development only, and the log goes through `getSafeErrorContext`. (`spec-dw-221-233-234-236-shell-and-settings-errors.md`)
 triaged: 2026-11-19 still open — RouteErrorBoundary.tsx still hardcodes 'Page Error' (:151), 'Try Again' (:188), 'Go Home' (:195) and shows/logs raw error.toString() (:108,:166); no useTranslation or getSafeErrorContext.
 
 ### DW-235: Build the ESLint plugin block's `no-restricted-imports` patterns from `SRC_RESTRICTED_IMPORT_PATTERNS`; its hand copy lacks the `IEntityRepository` `Entity` ban
@@ -2322,7 +2325,8 @@ location: src/renderer/src/layout/ShellSidePanels.tsx
 source_spec: `_bmad-output/implementation-artifacts/spec-86-3-one-shell-for-classic-pages.md`
 severity: medium
 reason: Store the drawer's entity type with `selectedEntityId` instead of deriving it from the pathname. Evidence: `layout/ShellSidePanels.tsx` (carried from `AppLayout:265-277`): a drawer opened on a contact and kept open on `/companies` passes the contact id as an organization.
-status: open
+status: done 2026-11-24
+resolution: Moot: nothing in production opened the drawer, so it was deleted (`components/Drawer/`, `drawerSlice`, `useAppState`, the `ShellSidePanels` branch) on the user's decision. (`spec-dw-221-233-234-236-shell-and-settings-errors.md`)
 triaged: 2026-11-19 still open — layout/ShellSidePanels.tsx:58-59 still derives entityType from pathname.includes('/contacts'), so a drawer opened on a contact and kept open on /companies passes the contact id as organization.
 
 ### DW-237: When Epic 87's rail adds a Dashboard item, resolve `/` to the `/dashboard` nav route and enforce exactly one current nav item

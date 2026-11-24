@@ -2862,6 +2862,7 @@
     "fullErrorDetails": "Détails Complets de l'Erreur (Développement Uniquement)",
     "componentStack": "Pile du Composant (Développement Uniquement)",
     "routeError": "Erreur de Route",
+    "pageError": "Erreur de page",
     "pageNotFound": "Cette page n'a pas pu être chargée",
     "componentError": "Erreur du Composant",
     "componentFailedToRender": "Ce composant n'a pas pu être rendu",
@@ -4027,6 +4028,7 @@
     "skipToContent": "Aller au contenu",
     "railLoadError": "La navigation n'a pas pu être chargée.",
     "railRetry": "Réessayer",
+    "regionFailed": "Cette partie de la fenêtre n'a pas pu se charger.",
     "closedChatForLinkedIn": "Panneau de l'assistant fermé pour faire place à LinkedIn",
     "closedLinkedInForChat": "Colonne LinkedIn fermée pour faire place à l'assistant"
   },

@@ -109,6 +109,8 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
   const canvasMountedRef = useRef(true);
   // Graphology graph ref — read-only access for bridge/community attrs
   const sigmaGraphRef = useRef<MultiGraph | null>(null);
+  /** The view's root, to find the canvas container for focus (DW-247). */
+  const rootRef = useRef<HTMLDivElement>(null);
   // showLabels toggle (local UI state, not tied to the legacy graphOptions)
   const [showLabels, setShowLabels] = useState(true);
   // "Show past employment" toggle (Story 61.1, AC6) — default on.
@@ -239,7 +241,8 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
   });
 
   // The graph's one Escape (Story 86.10): the search overlay alone, or
-  // isolation, focus and node detail in one press.
+  // isolation, focus and node detail in one press. Closing an overlay hands
+  // focus left on <body> back to the canvas container (DW-247).
   useGraphEscape({
     onEscapeOverlays,
     clearIsolation: () => cameraRef.current?.clearIsolation() ?? false,
@@ -248,6 +251,11 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
       if (!nodeDetailOpen) return false;
       closeNodeDetail();
       return true;
+    },
+    focusFallback: () => {
+      rootRef.current
+        ?.querySelector<HTMLElement>('[data-testid="sigma-canvas-container"]')
+        ?.focus();
     },
   });
 
@@ -428,7 +436,7 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
   const showCanvas = emptyDecision.state === 'canvas';
 
   return (
-    <div className="w-full h-full">
+    <div ref={rootRef} className="w-full h-full">
       {showCanvas ? (
         <>
           <SigmaGraphCanvas

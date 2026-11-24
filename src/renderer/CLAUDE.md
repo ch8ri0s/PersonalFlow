@@ -6,6 +6,8 @@ App code lives in `src/renderer/src/**` (`components/`, `pages/`, `hooks/`, `sto
 
 Dialogs: `DialogDescription` (even `sr-only`) + `aria-labelledby` + focus trap + Escape close. Buttons: accessible names, `aria-label` on icon-only. Lists: semantic HTML, `aria-current`, `aria-expanded`. Color: never sole indicator. Keyboard: Tab-focusable + visible indicators. See also `REVIEW.md`.
 
+**The graph's Escape is one `window` capture listener** (`useGraphEscape`), so it runs before your handler and `stopPropagation()` shields nothing. A layer in front of or beside the graph must register presence (`useModalPresence` / `useLayerPresence`) or carry a yield marker (`data-shell-panel`, `data-shell-popover`, `role="menu"`, or `role="dialog"` without `data-graph-overlay`). Text fields outside graph overlays keep their Escape; never add a second graph Escape listener (DW-249).
+
 ## Modal Data Flow (CRITICAL)
 
 Multi-step modals MUST collect data through the step flow:

@@ -8,7 +8,13 @@ import type { SearchError } from '../../../hooks/domain/useNetworkSearch';
 interface SearchInputProps {
   searchQuery: string;
   onSearchChange: (query: string) => void;
+  /** The clear button: clears the search and the selection. */
   onClearSearch: () => void;
+  /**
+   * Escape in the box: clears only the query and closes the results — no
+   * deselect, no graph remount (DW-248).
+   */
+  onClearQuery: () => void;
   searchResults: Array<{
     id: string;
     name: string;
@@ -31,6 +37,7 @@ export const SearchInput: React.FC<SearchInputProps> = ({
   searchQuery,
   onSearchChange,
   onClearSearch,
+  onClearQuery,
   searchResults,
   showResults,
   searching,
@@ -50,6 +57,15 @@ export const SearchInput: React.FC<SearchInputProps> = ({
   // previous results to display (Scenario 7).
   const showSkeletons = searching && searchResults.length === 0;
   const showFallback = fallbackUsed && !searching && searchResults.length > 0;
+  // Escape in the box clears only the query and keeps focus here; the
+  // graph's Escape yields to text fields outside its overlays (DW-248). An
+  // IME-cancelling or held Escape is left alone.
+  const handleKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
+    if (event.key !== 'Escape' || searchQuery === '') return;
+    if (event.nativeEvent.isComposing || event.repeat) return;
+    event.preventDefault();
+    onClearQuery();
+  };
 
   return (
     <div
@@ -62,6 +78,7 @@ export const SearchInput: React.FC<SearchInputProps> = ({
           value={searchQuery}
           onChange={(e) => onSearchChange(e.target.value)}
           onFocus={onSearchFocus}
+          onKeyDown={handleKeyDown}
           placeholder={tNetwork('searchPlaceholder')}
           className="w-full bg-transparent outline-none text-xs text-foreground placeholder:text-muted-foreground"
           data-testid="page-network-search-input"
@@ -72,7 +89,7 @@ export const SearchInput: React.FC<SearchInputProps> = ({
             onClick={onClearSearch}
             className="text-muted-foreground hover:text-foreground focus:ring-ring rounded-sm"
             data-testid="page-network-search-clear-button"
-            aria-label={tNetwork('searchPlaceholder')}
+            aria-label={t('accessibility.clearSearch')}
           >
             <X className="h-3.5 w-3.5" />
           </button>

@@ -3,13 +3,8 @@
 
 import { MultiGraph } from 'graphology';
 import forceAtlas2 from 'graphology-layout-forceatlas2';
-import forceLayout from 'graphology-layout-force';
 import louvain from 'graphology-communities-louvain';
 import betweennessCentrality from 'graphology-metrics/centrality/betweenness';
-import type {
-  GraphNode,
-  GraphEdge,
-} from '../../components/RelationshipGraph/types';
 import {
   DEFAULT_GRAPH_NODE_MODE,
   type GraphNodeMode,
@@ -21,23 +16,8 @@ import {
 
 // ── Constants ──────────────────────────────────────────────────────────────────
 
-/** Radius (graph units) for deterministic initial position of new nodes.
- * Larger radius ensures contacts spread apart from company nodes. */
-export const INITIAL_POSITION_RADIUS = 200;
-/** Fallback Y positions (Sigma Y-up: positive = top). Tags top, Contacts middle, Companies bottom. */
-export const LAYERED_Y_BANDS: Record<string, number> = {
-  Tag: 300,
-  Contact: 0,
-  Company: -300,
-};
-/** Minimum horizontal gap between nodes in the same band */
-export const LAYERED_X_GAP = 60;
-/** Graph coordinate space height used for layered layout Y assignment (legacy, kept for compat) */
-export const LAYERED_GRAPH_HEIGHT = 10;
-/** Mass multiplier for Company nodes in hub-spoke (All/Work) layout */
+/** ForceAtlas2 mass for Company (hub) nodes — heavier hubs anchor their contact spokes. */
 export const COMPANY_MASS = 5;
-/** Number of force-layout ticks for partial layout after expand */
-export const PARTIAL_LAYOUT_TICKS = 50;
 
 // ── Types ──────────────────────────────────────────────────────────────────────
 
@@ -134,49 +114,7 @@ export interface NetworkResponse {
   edges: NetworkEdge[];
 }
 
-// ── Transform helpers ──────────────────────────────────────────────────────────
-
-export function networkNodeToGraphNode(nn: NetworkNode): GraphNode {
-  return {
-    id: nn.entity.id,
-    label: nn.entity.name || `${nn.entity.type} ${nn.entity.id.slice(0, 8)}`,
-    type: nn.entity.type,
-    data: {
-      entity: {
-        id: nn.entity.id,
-        type: nn.entity.type,
-        name: nn.entity.name,
-        properties: (nn.entity.properties ?? {}) as Record<
-          string,
-          string | number | boolean
-        >,
-      },
-    },
-  };
-}
-
-export function networkEdgeToGraphEdge(
-  ne: NetworkEdge,
-  index: number
-): GraphEdge {
-  return {
-    id: `${ne.from}-${ne.to}-${ne.relationType}-${index}`,
-    source: ne.from,
-    target: ne.to,
-    type: ne.relationType,
-    label: ne.relationType.replaceAll('_', ' '),
-    data: {
-      // Derive from properties when present (see relationEdgeIsCurrent);
-      // otherwise pass the wire value through untouched.
-      isCurrent: ne.properties
-        ? relationEdgeIsCurrent({
-            is_current: ne.isCurrent,
-            properties: ne.properties,
-          })
-        : ne.isCurrent,
-    },
-  };
-}
+// ── Relation helpers ───────────────────────────────────────────────────────────
 
 /**
  * Employment currency for a relation edge.
@@ -196,61 +134,6 @@ export function relationEdgeIsCurrent(rel: {
   const propValue = rel.properties?.is_current ?? rel.properties?.isCurrent;
   if (typeof propValue === 'boolean') return propValue;
   return rel.is_current ?? true;
-}
-
-/** Compute deterministic position for a new node around its parent. */
-export function computeInitialPosition(
-  parentX: number,
-  parentY: number,
-  index: number,
-  total: number
-): { x: number; y: number } {
-  const angle = (2 * Math.PI * index) / Math.max(total, 1);
-  return {
-    x: parentX + INITIAL_POSITION_RADIUS * Math.cos(angle),
-    y: parentY + INITIAL_POSITION_RADIUS * Math.sin(angle),
-  };
-}
-
-// ── Graph traversal helpers ────────────────────────────────────────────────────
-
-/**
- * Build the set of visible node IDs reachable from seed nodes via BFS.
- *
- * @param excludeNodeId - When collapsing, temporarily exclude this node from
- *   BFS roots so its exclusive children become orphans. The node itself is
- *   re-added to the survivor set afterwards (seeds are always visible).
- */
-export function bfsReachableFromSeeds(
-  graph: MultiGraph,
-  excludeNodeId?: string
-): Set<string> {
-  const survivors = new Set<string>();
-  const queue: string[] = [];
-
-  graph.forEachNode((nodeId, attrs) => {
-    if (attrs.isSeed && !attrs.hidden && nodeId !== excludeNodeId) {
-      queue.push(nodeId);
-      survivors.add(nodeId);
-    }
-  });
-
-  while (queue.length > 0) {
-    const current = queue.shift()!;
-    graph.forEachNeighbor(current, (neighbor, attrs) => {
-      if (!attrs.hidden && !survivors.has(neighbor)) {
-        survivors.add(neighbor);
-        queue.push(neighbor);
-      }
-    });
-  }
-
-  // The excluded node is always a survivor (seeds are always visible)
-  if (excludeNodeId) {
-    survivors.add(excludeNodeId);
-  }
-
-  return survivors;
 }
 
 /** The render-layer filters `isNodeVisible` mirrors from the `nodeReducer`. */
@@ -436,7 +319,7 @@ export function countVisibleEdges(
  * 3 hides the rest — a fully blank canvas. Decluttering is a property of a mode
  * topology, never of a curated network, so the policy does not run at all here.
  */
-export function applyMinConnectionsFilter(
+export function applyDeclutterPolicy(
   graph: MultiGraph,
   seedIdSet: Set<string>,
   mode: GraphNodeMode,
@@ -483,58 +366,6 @@ export function applyMinConnectionsFilter(
 }
 
 // ── Layout helpers ─────────────────────────────────────────────────────────────
-
-/**
- * Spread nodes horizontally within their Y-band so consecutive X positions
- * keep at least MIN_X_GAP.
- *
- * PERF-01: previously all-pairs O(n²) × up to 20 passes. Now sort + one
- * left-to-right enforce pass — O(n log n) — which is enough for 1D gaps.
- */
-export function spreadHorizontally(graph: MultiGraph, nodeIds: string[]): void {
-  const MIN_X_GAP = 50;
-  if (nodeIds.length < 2) return;
-
-  const ordered = [...nodeIds].sort((a, b) => {
-    const xa = graph.getNodeAttribute(a, 'x') as number;
-    const xb = graph.getNodeAttribute(b, 'x') as number;
-    return xa - xb;
-  });
-
-  for (let i = 1; i < ordered.length; i++) {
-    const prevId = ordered[i - 1]!;
-    const id = ordered[i]!;
-    const prevX = graph.getNodeAttribute(prevId, 'x') as number;
-    const x = graph.getNodeAttribute(id, 'x') as number;
-    const minX = prevX + MIN_X_GAP;
-    if (x < minX) {
-      graph.setNodeAttribute(id, 'x', minX);
-    }
-  }
-}
-
-/**
- * Run hub-spoke (All/Work) layout: set Company node mass then run force layout.
- */
-export function runHubSpokeLayout(
-  graph: MultiGraph,
-  ticks: number,
-  settings?: { attraction?: number; repulsion?: number; gravity?: number }
-): void {
-  graph.forEachNode((id, attrs) => {
-    if (attrs.entityType === 'Company') {
-      graph.setNodeAttribute(id, 'mass', COMPANY_MASS);
-    }
-  });
-  forceLayout.assign(graph, {
-    maxIterations: ticks,
-    settings: {
-      attraction: settings?.attraction ?? 0.0005,
-      repulsion: settings?.repulsion ?? 0.1,
-      gravity: settings?.gravity ?? 0.0001,
-    },
-  });
-}
 
 /** Node count above which ForceAtlas2's Barnes-Hut approximation kicks in (FR-NG10: ~2k, up from the prior 500). */
 export const FORCE_ATLAS2_BARNES_HUT_THRESHOLD = 2000;

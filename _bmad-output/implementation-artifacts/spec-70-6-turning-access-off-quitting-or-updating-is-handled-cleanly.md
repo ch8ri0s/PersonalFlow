@@ -186,6 +186,13 @@ Decisions not dictated by the epic:
 - **DW ids (2026-11-24, before the PR).** origin/dev runs to DW-325 (#1088, now merged, held DW-320..322); no open PR adds a DW id. This story's entries are DW-326 (Q1 residual, also covering the audit-summary exit race), DW-327 (Linux without a StatusNotifier host) and DW-328 (macOS template icon).
 - **Review pass 1 patches (rows 1–11):** late hello sessions are marked and notified with the registry's ending type; Agent Activity waits for `did-finish-load`; `activate` is ignored during a pending background start and during a quit, `second-instance` during a quit; the tray is created before the window hides (a tray failure lets the close proceed); Windows `query-session-end` / `session-end` mark the quit; a throwing `quitAndInstall` clears the flag (`cancelAppQuit`); win32 tray left-click opens the window; the lifecycle doc comment is corrected; the panel copy names the macOS menu bar; new tests for the hello-audit flush, the panel copy, the tray icon bytes, and three e2e cases (access-off marker, access-on descriptor and close-to-tray, `--background` with access off).
 
+- **Final verification (2026-11-24, orchestrating session, after merging origin/dev `ea0088097`):**
+  - `npm run typecheck`, `npm run lint`, `check:circular`, `check:components`, `check:repo-coverage`, `check:sprint-status`, `validate-ipc-contracts` (no new drift), `validate:i18n`: clean.
+  - Unit: `tests/unit/{electron,mcp,architecture}`, update handlers, app hooks, stores, settings pages and renderer settings components: 204 files, 2796 tests pass.
+  - `npm run build:mcp` (bundle check passes), then `tests/integration/mcp`: 8 files, 70 tests pass.
+  - Playwright `tests/e2e/smoke/agent-background.spec.ts` on the dev build (macOS): 3 of 3 pass; no Electron process left.
+  - `node scripts/diff-coverage.cjs --base origin/dev` on the committed diff: 99.6% of 267 changed lines; the one uncovered line is `windowManager.ts:181` (dev-only `openDevTools` guard). `mutation-diff`: no allowlisted file changed.
+
 ## Spec Change Log
 
 ## Review Triage Log

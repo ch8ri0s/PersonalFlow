@@ -2,7 +2,7 @@
 title: 'Story 70.6 — Turning access off, quitting or updating is handled cleanly'
 type: 'feature'
 created: '2026-11-24'
-status: 'draft'
+status: 'in-progress'
 baseline_commit: '4a0792319b94e54c3688aa94e268cead20964cbd'
 route: 'dispatch'
 review_loop_iteration: 0
@@ -20,6 +20,15 @@ context:
 **Problem:** With agent access on, closing the last window still quits PersonalFLOW on Windows and Linux, so the assistant is cut off. Turning access off closes every ledger connection at once: the reply of a call already executing is dropped, and the proxy reports `MCP_DISABLED` for a call that ran. On quit, the `shutdown` notify is sent from an async step Electron does not wait for. `quitAndInstall` closes windows before `before-quit` fires. A second launch (user or `start-personalflow`) shows "PersonalFLOW Failed to Start" instead of handing over. `start-personalflow` always opens a window (DW-315).
 
 **Approach:** While access is on, closing the main window hides it and shows a minimal tray (Open PersonalFLOW, Agent Activity, Quit). Turning access off drains: queued and new calls answer `MCP_DISABLED`, executing calls finish and deliver their replies, then the sessions close. Quit and update run one synchronous ledger shutdown first: `notify shutdown`, refuse new calls, remove descriptor, socket and marker. The single-instance lock is taken before any window exists, and a second instance hands over and quits. `start-personalflow` launches with `--background`: the window stays hidden and the tray shows when access is on.
+
+**Decisions (Olivier, 2026-11-24, "Recommandations": option A on each question; D1–D9 in Design Notes stand):**
+
+- **Q1 Quit does not wait** for an executing agent call. Exit timing stays as today; that call's reply may be lost and the proxy returns `LEDGER_NOT_RUNNING`. Only reads are served until Epic 77. A new DW entry asks the first write story to revisit it.
+- **Q2 Keep-alive hides the window** (the renderer stays alive); nothing destroys and recreates it.
+- **Q3 Windows stays alive in the tray too** when access is on, per the AC "on any platform", although the ledger does not listen on Windows yet.
+- **Q4 The marker is the single source for "disabled"** (amends 70.5 D2). The ledger writes it before notifying. The proxy's notify flag is cleared on `notify shutdown` and whenever an open attempt finds neither a descriptor nor a live marker, so quitting while access is off reads `LEDGER_NOT_RUNNING`.
+- **Q5 A second instance quits silently** and the running app shows and focuses its window, unless the argv carries `--background`.
+- **Q6 One spec, one PR.**
 
 ## Boundaries & Constraints
 
@@ -74,33 +83,6 @@ context:
 
 </frozen-after-approval>
 
-## Open Questions
-
-1. **Quit while a call executes.** Should quit hold the exit (bounded) until an executing agent call finishes?
-   - A: no. The exit timing stays as today, and the executing call's reply may be lost (`LEDGER_NOT_RUNNING`). Only reads are served until Epic 77. Add a DW entry so the first write story revisits it.
-   - B: yes. Prevent the first `before-quit`, await the drain (≤ 5 s), then quit again. This also makes `shutdownServices` reliably awaited, but it changes every quit and interacts with `quitAndInstall` and Squirrel relaunch.
-   - Recommendation: **A**.
-2. **Keep-alive mechanism.** How does the app stay alive when the window closes?
-   - A: hide the window (renderer kept; more memory while in the tray).
-   - B: destroy the window and recreate it on Open. Lighter, but about a dozen modules (handlers, the OAuth callback server, the update and Gmail bridges) capture the window passed at registration (`registerHandlersWithFactory(services, window)`). Their events would go silently to a destroyed window, so they would all need re-pointing.
-   - Recommendation: **A**.
-3. **Windows.** The ledger does not listen on Windows yet (70.1 Windows half deferred).
-   - A: follow the AC literally. With access on, Windows also stays alive in the tray, though no agent can connect there yet.
-   - B: stay alive only where the ledger can serve. This relaxes the AC's "on any platform" until the Windows half lands.
-   - Recommendation: **A**.
-4. **Amend 70.5 D2's sticky proxy flag.** Today a proxy that received `notify disabled` answers `MCP_DISABLED` until a reconnect succeeds, even after the app quits (70.5 review row 9, rejected then because D2 was frozen).
-   - A: the marker becomes the single source. The ledger writes it before notifying, and the proxy clears the flag on `notify shutdown` and whenever an open attempt finds neither descriptor nor marker. Quit while access is off then reads `LEDGER_NOT_RUNNING`. If the marker cannot be written, `LEDGER_NOT_RUNNING` is returned, which D2 already accepts.
-   - B: keep D2 as is.
-   - Recommendation: **A**.
-5. **Second launch by the user.** Should a second launch (double-click while PersonalFLOW runs) behave differently from today?
-   - A: the second instance quits silently and the running app shows and focuses its window. Today it shows the error box "PersonalFLOW Failed to Start" and exits 1.
-   - B: change only the agent path (`--background`) and keep today's error for user launches.
-   - Recommendation: **A**.
-6. **Size.** This spec is about 3,000 tokens, above the 1,600 target.
-   - A: keep one spec and one PR. Every piece is the same lifecycle, and the quitting flag couples close-to-tray, quit and update.
-   - B: split into (i) tray, background start and single-instance handover, and (ii) the disable drain, the quit shutdown and the proxy retire.
-   - Recommendation: **A**.
-
 ## Code Map
 
 - `src/electron/main/agentLedger/agentLedgerLifecycle.ts`
@@ -153,7 +135,7 @@ context:
 
 - [ ] `agentCallQueue.ts`, `agentSessionRegistry.ts`, `ledgerConnection.ts`, `agentLedgerServer.ts`, `agentLedgerLifecycle.ts` (+ unit tests). Implement the disable drain, the sync quit shutdown, the access-state getter and the marker-first order. Matrix rows Off, Off mid-call, Quit, Killed app.
 - [ ] `agentCallAuditor.ts`, `ledgerCallHandler.ts`. `flush` returns its writes, and `stop` awaits them. Closes the 71.2 DW (quit does not await the summary).
-- [ ] `ledgerClient.ts`, `startPersonalflow.ts` (+ tests). Retire on notify, decide the sticky flag (Q4), pass `--background`. Rows Back after quit, Background start.
+- [ ] `ledgerClient.ts`, `startPersonalflow.ts` (+ tests). Retire on notify, apply the Q4 flag rule, pass `--background`. Rows Back after quit, Background start.
 - [ ] `appLifecycle/*.ts` (+ unit tests with a fake `app` / `BrowserWindow` / `Tray`). Rows Close, Update install, Second launch, Background start. Tests cover ordering: quitting flag before close, ledger sync step before every other quit step, ledger stop before `shutdownServices`.
 - [ ] `src/main/index.ts`, `windowManager.ts`, `updateHandlers.ts`. Wiring only.
 - [ ] `ipcChannelAllowlist.ts`, the preload event module, the renderer listener, settings router state, `en.json` / `fr.json` (renderer side) and the `tests/setup/vitest.setup.ts` i18n mock. Agent Activity.
@@ -170,10 +152,10 @@ context:
 
 Decisions not dictated by the epic:
 
-- **D1** Close-to-tray hides rather than destroys (pending Q2). The tray exists only while the window is hidden.
+- **D1** Close-to-tray hides rather than destroys (Q2). The tray exists only while the window is hidden.
 - **D2** The access state is read synchronously from the last reconcile, because `close` needs a synchronous answer. Fail closed means today's close behaviour.
 - **D3** Disable drains: queued calls are answered `MCP_DISABLED` instead of being silently dropped, and executing replies are delivered. The cap is 30 s, the same as the proxy's call timeout.
-- **D4** Quit answers queued calls `LEDGER_NOT_RUNNING` and does not await the executing call (pending Q1).
+- **D4** Quit answers queued calls `LEDGER_NOT_RUNNING` and does not await the executing call (Q1).
 - **D5** `--background` is the hidden-start flag. A background start reveals the window when access is not confirmed on, so the app is never invisible without a tray.
 - **D6** Agent Activity opens Privacy → Audit Log, the target the Settings "Agent Activity" entry uses until 71.6.
 - **D7** Tray strings use a main-process en/fr catalog (precedent `taskReminderMessages.ts`). The icon is embedded base64, with no electron-builder change.
@@ -189,7 +171,7 @@ Decisions not dictated by the epic:
 - `npm run typecheck && npm run lint && npm run check:circular && npm run check:components && npm run check:sprint-status` -- clean
 - `node scripts/diff-coverage.cjs --base origin/dev` -- ≥ 80 %
 
-**Environment:** `node_modules` is a symlinked overlay shared with other sessions. Never run `npm install`, `npm ci` or `npm rebuild`, or the native-ABI-switching wrappers. Test against the dev build only, and stop every instance you start.
+**Environment:** `node_modules` is a symlinked overlay shared with other sessions. Never run `npm install`, `npm ci` or `npm rebuild`, or the native-ABI-switching wrappers. Test against the dev build only, with its own user-data directory; never launch, quit or update the installed app, and stop every instance you start. Never touch real Claude Desktop / Cursor / Claude Code config files. Do not commit, push, or edit `sprint-status.yaml` (the orchestrating session does that). New DW ids are assigned by the orchestrating session: write new entries with placeholder ids `DW-NEW-1`, `DW-NEW-2`, ….
 
 ## Implementation Notes
 

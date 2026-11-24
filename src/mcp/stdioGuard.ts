@@ -27,8 +27,9 @@
  * ## Ordering is load-bearing
  *
  * Imports evaluate in source order, so this only beats `natural`'s import-time
- * dotenv call when it runs first. `src/mcp/server.ts` imports
- * `./stdioGuard.install` ahead of everything else, and
+ * dotenv call when it runs first. `src/mcp/headlessServer.ts` and the proxy
+ * entry `src/mcp/proxy/main.ts` import `./stdioGuard.install` ahead of
+ * everything else, and
  * `tests/unit/mcp/stdioGuard.test.ts` asserts that it stays first.
  */
 

@@ -2,15 +2,21 @@
 /* eslint-disable no-console */
 // SPDX-License-Identifier: EUPL-1.2
 /**
- * PersonalFLOW MCP Server — Entry Point
+ * PersonalFLOW headless MCP server — Entry Point
  *
  * Standalone headless Node.js process exposing PersonalFLOW's contact graph
- * to AI agents (Claude Code, Cursor, Codex, etc.) via the Model Context Protocol.
+ * to AI agents via the Model Context Protocol. It opens the database itself
+ * (a second opener, AD-2) and stays until Story 70.8 retires it.
+ *
+ * Story 70.5 (D1): this is no longer what hosts spawn by default. The default
+ * entry `dist-mcp/mcp/server.js` is the stdio proxy (`src/mcp/proxy/`), which
+ * relays to the running app. Only `npm run start:mcp` and a config that names
+ * this file explicitly reach it.
  *
  * Usage:
- *   node dist-mcp/server.js [--db-path /path/to/db]
- *   node dist-mcp/server.js --install-skill ~/.claude/skills
- *   node dist-mcp/server.js --print-skill   (see note below)
+ *   node dist-mcp/mcp/headlessServer.js [--db-path /path/to/db]
+ *   node dist-mcp/mcp/headlessServer.js --install-skill ~/.claude/skills
+ *   node dist-mcp/mcp/headlessServer.js --print-skill   (see note below)
  *
  * Note: stdout is reserved for JSON-RPC (and `--print-skill`). A first-import
  * guard (`stdioGuard.install`) reroutes console stdout methods to stderr and

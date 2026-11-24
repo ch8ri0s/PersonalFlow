@@ -7,25 +7,16 @@
  * notifications use the method `notify`.
  */
 import type { AgentErrorCode } from '../../../shared/agentSurface/agentSurfaceTypes';
-import type { LedgerNotifyType } from './agentSessionRegistry';
+import {
+  LEDGER_METHODS,
+  type LedgerNotifyType,
+} from '../../../shared/agentLedger/wire';
 
-export const LEDGER_METHODS = {
-  HELLO: 'hello',
-  STATUS: 'status',
-  CATALOG: 'catalog',
-  CALL: 'call',
-  NOTIFY: 'notify',
-} as const;
-
-/** Numeric JSON-RPC codes on the ledger wire. */
-export const LEDGER_RPC_ERRORS = {
-  PARSE_ERROR: -32700,
-  INVALID_REQUEST: -32600,
-  METHOD_NOT_FOUND: -32601,
-  INTERNAL_ERROR: -32603,
-  /** `hello` refused; `data.code` carries a typed agent code when one fits. */
-  HELLO_REFUSED: -32001,
-} as const;
+// The method names and numeric codes are shared with the proxy (Story 70.5).
+export {
+  LEDGER_METHODS,
+  LEDGER_RPC_ERRORS,
+} from '../../../shared/agentLedger/wire';
 
 export type LedgerRequestId = string | number | null;
 

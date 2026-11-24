@@ -7,9 +7,10 @@
  */
 import type { AssistantHostId } from '../../../shared/agentSurface/agentSurfaceTypes';
 import type { AgentProfile } from '../../../mcp/catalog/types';
+import type { LedgerNotifyType } from '../../../shared/agentLedger/wire';
 
-/** What a `notify` frame can announce. */
-export type LedgerNotifyType = 'revoked' | 'disabled' | 'shutdown';
+/** What a `notify` frame can announce (shared with the proxy). */
+export type { LedgerNotifyType } from '../../../shared/agentLedger/wire';
 
 export interface AgentSession {
   readonly session_id: string;

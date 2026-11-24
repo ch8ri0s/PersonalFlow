@@ -52,7 +52,7 @@ interface RegistrationConfig {
   description?: string;
 }
 
-/** The plugins the server loads, in `src/mcp/server.ts` order. */
+/** The plugins the server loads, in `src/mcp/headlessServer.ts` order. */
 function createPlugins(): MCPPlugin[] {
   return [
     new ContactsPlugin(),

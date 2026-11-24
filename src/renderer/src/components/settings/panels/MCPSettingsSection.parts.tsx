@@ -221,26 +221,89 @@ export const AgentAccessDemystifierDialog: FC<{
   );
 };
 
-export const AgentAccessConfigSnippet: FC<{
-  mcpJsonSnippet: string;
-  mcpServerPath: string;
-  dbPath: string;
-}> = ({ mcpJsonSnippet, mcpServerPath, dbPath }) => {
+/** One copyable snippet: title, hint, copy button and the text itself. */
+const CopyableSnippet: FC<{
+  title: string;
+  hint: string;
+  snippet: string;
+  testId: string;
+  copyTestId: string;
+}> = ({ title, hint, snippet, testId, copyTestId }) => {
   const { tSettings } = useTranslation();
-  const [configExpanded, setConfigExpanded] = useState(false);
   const [copied, setCopied] = useState(false);
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const handleCopy = useCallback(async () => {
     try {
-      await navigator.clipboard.writeText(mcpJsonSnippet);
+      await navigator.clipboard.writeText(snippet);
       setCopied(true);
       if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
       copyTimerRef.current = setTimeout(() => setCopied(false), 2000);
     } catch {
       // Clipboard API may fail in some contexts
     }
-  }, [mcpJsonSnippet]);
+  }, [snippet]);
+
+  return (
+    <div className="space-y-1.5">
+      <div className="flex items-center justify-between">
+        <span className="text-xs font-medium text-muted-foreground">
+          {title}
+        </span>
+        <Button
+          variant="ghost"
+          size="sm"
+          onClick={handleCopy}
+          className="h-7 px-2 text-xs"
+          aria-label={tSettings('integrations.mcp.copySnippetLabel', {
+            snippet: title,
+          })}
+          data-testid={copyTestId}
+        >
+          {copied ? (
+            <>
+              <Check className="h-3 w-3 mr-1" aria-hidden="true" />
+              {tSettings('integrations.mcp.copiedMessage')}
+            </>
+          ) : (
+            <>
+              <Copy className="h-3 w-3 mr-1" aria-hidden="true" />
+              {tSettings('integrations.mcp.copyButton')}
+            </>
+          )}
+        </Button>
+      </div>
+      <span className="sr-only" aria-live="polite">
+        {copied ? tSettings('integrations.mcp.copiedMessage') : ''}
+      </span>
+      <p className="text-xs text-muted-foreground">{hint}</p>
+      <pre
+        className="bg-muted p-3 rounded text-xs overflow-x-auto"
+        data-testid={testId}
+      >
+        {snippet}
+      </pre>
+    </div>
+  );
+};
+
+export const AgentAccessConfigSnippet: FC<{
+  mcpJsonSnippet: string;
+  /** Story 70.5: `--host claude-code`, rendered by `mcpLaunchConfig.ts`. */
+  claudeCodeSnippet: string;
+  /** Story 70.5: `--host codex-cli`, rendered by `mcpLaunchConfig.ts`. */
+  codexSnippet: string;
+  mcpServerPath: string;
+  dbPath: string;
+}> = ({
+  mcpJsonSnippet,
+  claudeCodeSnippet,
+  codexSnippet,
+  mcpServerPath,
+  dbPath,
+}) => {
+  const { tSettings } = useTranslation();
+  const [configExpanded, setConfigExpanded] = useState(false);
 
   return (
     <div data-testid="mcp-config-section">
@@ -281,45 +344,40 @@ export const AgentAccessConfigSnippet: FC<{
             </div>
           )}
 
-          <div className="space-y-1.5">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-medium text-muted-foreground">
-                {tSettings('integrations.mcp.mcpJsonTitle')}
-              </span>
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={handleCopy}
-                className="h-7 px-2 text-xs"
-                aria-label={tSettings('integrations.mcp.copyButton')}
-                data-testid="mcp-copy-button"
-              >
-                {copied ? (
-                  <>
-                    <Check className="h-3 w-3 mr-1" aria-hidden="true" />
-                    {tSettings('integrations.mcp.copiedMessage')}
-                  </>
-                ) : (
-                  <>
-                    <Copy className="h-3 w-3 mr-1" aria-hidden="true" />
-                    {tSettings('integrations.mcp.copyButton')}
-                  </>
-                )}
-              </Button>
-            </div>
-            <span className="sr-only" aria-live="polite">
-              {copied ? tSettings('integrations.mcp.copiedMessage') : ''}
-            </span>
-            <p className="text-xs text-muted-foreground">
-              {tSettings('integrations.mcp.mcpJsonHint')}
-            </p>
-            <pre
-              className="bg-muted p-3 rounded text-xs overflow-x-auto"
-              data-testid="mcp-json-snippet"
-            >
-              {mcpJsonSnippet}
-            </pre>
-          </div>
+          <p
+            className="text-xs text-muted-foreground"
+            data-testid="mcp-named-host-note"
+          >
+            {tSettings('integrations.mcp.namedHostNote')}
+          </p>
+
+          {claudeCodeSnippet && (
+            <CopyableSnippet
+              title={tSettings('integrations.mcp.claudeCodeTitle')}
+              hint={tSettings('integrations.mcp.claudeCodeHint')}
+              snippet={claudeCodeSnippet}
+              testId="mcp-claude-code-snippet"
+              copyTestId="mcp-claude-code-copy-button"
+            />
+          )}
+
+          {codexSnippet && (
+            <CopyableSnippet
+              title={tSettings('integrations.mcp.codexTitle')}
+              hint={tSettings('integrations.mcp.codexHint')}
+              snippet={codexSnippet}
+              testId="mcp-codex-snippet"
+              copyTestId="mcp-codex-copy-button"
+            />
+          )}
+
+          <CopyableSnippet
+            title={tSettings('integrations.mcp.mcpJsonTitle')}
+            hint={tSettings('integrations.mcp.mcpJsonHint')}
+            snippet={mcpJsonSnippet}
+            testId="mcp-json-snippet"
+            copyTestId="mcp-copy-button"
+          />
         </div>
       )}
     </div>

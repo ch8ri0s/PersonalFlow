@@ -27,7 +27,8 @@ renderer for the Knowledge Graph, and **remove ReactFlow** entirely.
 - `SigmaGraphCanvas` + `SigmaEventHandlers` replace `ReactFlowGraph`; the legacy
   ReactFlow component and its helpers (`GraphExportButton`, `GraphLayoutSelector`,
   `GraphSizeWarning`, `knowledgeGraphHelpers`, the parallel `useGraphData` copies) are
-  deleted.
+  deleted. _Later note (2026-11):_ Sigma event wiring moved to
+  `sigmaEventBindings.ts`; `SigmaEventHandlers` no longer exists.
 - Graph state lives in Graphology; visual filtering is applied as a **lens** inside
   Sigma's `edgeReducer`/`nodeReducer` rather than by mutating the underlying graph.
 - Domain classification (relation type, entity kind) is stored in **dedicated

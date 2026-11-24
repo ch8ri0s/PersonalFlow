@@ -29,13 +29,6 @@ vi.mock('react-router-dom', () => ({
   ),
 }));
 
-// Mock graphology-layout-force to avoid actual layout computation
-vi.mock('graphology-layout-force', () => ({
-  default: {
-    assign: vi.fn(),
-  },
-}));
-
 // Mock graphology-communities-louvain to avoid actual community detection
 vi.mock('graphology-communities-louvain', () => ({
   default: vi.fn(() => ({})),

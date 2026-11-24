@@ -234,7 +234,7 @@ So that a misbehaving or compromised assistant cannot copy my whole network.
 **When** they complete
 **Then** the limiter writes no audit entry
 
-**Given** the heavy tools (`find-duplicates`, `find-path`, `crm-summary`, `gap-analysis`) (amended by user decision 2026-11-24: handed over from Story 70.4, DW-318)
+**Given** the heavy tools (`find-duplicates`, `find-path`, `crm-summary`, `gap-analysis`) (amended by user decision 2026-11-24: handed over from Story 70.4, DW-323)
 **When** they run
 **Then** they are bound by this story's per-session ceilings
 

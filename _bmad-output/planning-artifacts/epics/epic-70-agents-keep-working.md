@@ -141,7 +141,7 @@ So that an assistant reading 60 contacts in a row does not make the UI stutter.
 
 **Given** heavy tools (`find-duplicates`, `crm-summary`, deep `find-path`)
 **When** they run
-**Then** they run in the Ledger Process on its single connection — no other process or connection opens the database (AD-2) — in chunks that yield to the event loop, bounded by the per-session ceilings (71.8) (amended by user decision 2026-11-24: 70.4 ships the chunked yields; binding these tools to the per-session ceilings is delivered by Story 71.8, DW-318)
+**Then** they run in the Ledger Process on its single connection — no other process or connection opens the database (AD-2) — in chunks that yield to the event loop, bounded by the per-session ceilings (71.8) (amended by user decision 2026-11-24: 70.4 ships the chunked yields; binding these tools to the per-session ceilings is delivered by Story 71.8, DW-323)
 
 **Given** the 10k fixture
 **When** a scripted client sends 60 mixed reads, including heavy ones, as fast as possible

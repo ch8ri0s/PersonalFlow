@@ -3494,7 +3494,7 @@ severity: medium
 reason: The `CONSENT_UNAVAILABLE` copy says to use Manage consent, but the card has no consent control or link to Settings → Privacy. Its Retry reruns straight into the same refusal. The text sits in a `truncate` span with no `title`, so the long consent copy is cut off. Fix: a consent CTA (or route) for a consent code, Retry suppressed or relabelled while consent is not `allow`, and the full text exposed.
 status: open
 
-### DW-318: The heavy agent tools are not yet bound by the per-session ceilings
+### DW-323: The heavy agent tools are not yet bound by the per-session ceilings
 
 origin: Story 70.4 decision Q2 (user decision 2026-11-24, option A)
 location: src/services/kg/workflows/DuplicateScanService.ts, src/services/kg/intelligence/CrmSummaryService.ts, src/services/kg/relationship/RelationshipNetworkService.ts (`findPath`)
@@ -3503,11 +3503,20 @@ severity: medium
 reason: Epic 70 Story 70.4 AC 3 wants the heavy tools (`find-duplicates`, `crm-summary`, deep `find-path`) "bounded by the per-session ceilings (71.8)". 70.4 ships the chunked yields only; the entity, byte and traversal ceilings do not exist until Story 71.8. When 71.8 lands its ceilings, bind the heavy tools (`find-duplicates`, `find-path`, `crm-summary`, `gap-analysis`) to them. The epic AC and Story 71.8 carry the same pointer ("amended by user decision 2026-11-24").
 status: open
 
-### DW-319: One host can take all 32 agent call slots
+### DW-324: One host can take all 32 agent call slots
 
 origin: Story 70.4 design note D4 (named residual, user decision 2026-11-24)
 location: src/electron/main/agentLedger/agentCallQueue.ts
 source_spec: `_bmad-output/implementation-artifacts/spec-70-4-agent-bursts-never-freeze-the-app.md`
 severity: low
 reason: The 32-call bound is global, with no per-host share and no global execution limit, so one busy host (several sessions, or one pipelining session) can fill every slot and every other host's calls get `RATE_LIMITED` / `queue_full` until its calls drain. If wanted, Story 71.8 adds a per-host share of the bound alongside its per-host rate limits. Lanes of different sessions run concurrently, so up to 32 heavy scans (one per session) can each hold a full contact snapshot at once; that memory and concurrency risk goes to 71.8 with the per-host share.
+status: open
+
+### DW-325: The app's persisted duplicate scan can store a pending suggestion for a contact deleted mid-scan
+
+origin: Story 70.4 review pass 1 (Verification Gap), 2026-11-24
+location: src/services/kg/workflows/DuplicateScanService.ts (`runFullScan` → `storeDuplicateSuggestions`), `getDuplicateSuggestions`
+source_spec: `_bmad-output/implementation-artifacts/spec-70-4-agent-bursts-never-freeze-the-app.md`
+severity: low
+reason: The scan scores the contacts it read at the start. Deletes are soft (`is_current = 0`), so the foreign keys still resolve, and a contact deleted while the scan runs is stored as a `pending` suggestion. `getDuplicateSuggestions` does not filter on `is_current`. This could already happen for a delete committed between the scan's read and its write. Story 70.4's yields (every 250 pairs) widen that window; they do not create it. The agent tool runs with `persist: false` and stores nothing. Fix: filter non-current contacts in `getDuplicateSuggestions`, or re-check `is_current` before the upsert.
 status: open

@@ -129,11 +129,8 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
     expandCollapse.graph
   );
 
-  // Memoized boolean — used as useCallback dep; avoids non-primitive dep issues
-  const hasSeedNodes = useMemo(
-    () => (stableSeedNodes.length ?? 0) > 0,
-    [stableSeedNodes]
-  );
+  // A primitive, so it is a stable useCallback dep without a memo.
+  const hasSeedNodes = stableSeedNodes.length > 0;
 
   // Inferred (suggested) co-attendance edges — overlaid for the selected contact.
   const {
@@ -607,9 +604,12 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
 
   return (
     <div className="relative w-full h-full">
-      {/* Sigma WebGL canvas container */}
+      {/* Sigma canvas container; focusable as the focus fallback (DW-247) */}
       <div
         ref={containerRef}
+        role="group"
+        tabIndex={-1}
+        aria-label={tGraphMode('canvas.label')}
         className="w-full h-full"
         data-testid="sigma-canvas-container"
       />
@@ -657,6 +657,7 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
             setContextMenu(null);
           }}
           onNavigate={contextMenuNavigate}
+          getFocusFallback={() => containerRef.current}
         />
       )}
 
@@ -669,6 +670,7 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
           onClose={closeInferredEdgeMenu}
           onConfirm={confirmInferred}
           onDismiss={dismissInferred}
+          getFocusFallback={() => containerRef.current}
         />
       )}
     </div>

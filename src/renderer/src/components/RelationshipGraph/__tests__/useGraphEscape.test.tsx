@@ -8,7 +8,9 @@
  * an open tooltip — Story 87.8: its Esc comes first — shell side panel,
  * shell popover, menu, disclosure, non-graph dialog), the search overlay
  * taking the whole press, the one-press clear, "nothing to clear", and the
- * held / IME Escape. The store is the real
+ * held / IME Escape, a text field outside the graph's overlays keeping its
+ * Escape (DW-248), and the focus fallback after an overlay closes (DW-247).
+ * The store is the real
  * `uiStore`; the clears are spies. The Radix rules are also checked against
  * the real `ui` primitives (an open `DropdownMenu`, an open `Tooltip`), so a
  * Radix upgrade that moves the popper wrapper or the hidden tooltip role
@@ -35,9 +37,9 @@ import {
 } from '../../../ui/Tooltip';
 
 type Clears = {
-  [K in keyof Required<UseGraphEscapeOptions>]: ReturnType<
-    typeof vi.fn<() => boolean>
-  >;
+  [
+    K in keyof Required<Omit<UseGraphEscapeOptions, 'focusFallback'>>
+  ]: ReturnType<typeof vi.fn<() => boolean>>;
 };
 
 /** Clears that all report "there was something to clear". */
@@ -244,6 +246,211 @@ describe('useGraphEscape', () => {
       expect(clears.clearFocus).not.toHaveBeenCalled();
       expect(clears.closeNodeDetail).not.toHaveBeenCalled();
       expect(event.defaultPrevented).toBe(true);
+    });
+  });
+
+  describe('text fields (DW-248)', () => {
+    it.each([
+      ['an input', '<input data-target />'],
+      ['a textarea', '<textarea data-target></textarea>'],
+      ['a contenteditable', '<div contenteditable="true" data-target></div>'],
+    ])(
+      '%s outside the graph overlays keeps its Escape: graph untouched',
+      (_, html) => {
+        const clears = makeClears();
+        renderHook(() => useGraphEscape(clears));
+
+        expectUntouched(clears, pressEscape(mount(html)));
+      }
+    );
+
+    it('a text field inside a graph overlay does not yield: the press clears the graph', () => {
+      const clears = makeClears();
+      renderHook(() => useGraphEscape(clears));
+      const input = mount(
+        '<div data-graph-overlay><input data-target /></div>'
+      );
+
+      const event = pressEscape(input);
+
+      expect(clears.onEscapeOverlays).toHaveBeenCalledTimes(1);
+      expect(clears.clearFocus).toHaveBeenCalledTimes(1);
+      expect(event.defaultPrevented).toBe(true);
+    });
+
+    it.each([
+      'checkbox',
+      'radio',
+      'range',
+      'button',
+      'submit',
+      'reset',
+      'color',
+      'file',
+    ])(
+      'a focused %s input outside the overlays does not yield: the press clears the graph',
+      (type) => {
+        const clears = makeClears();
+        renderHook(() => useGraphEscape(clears));
+        const input = mount(`<input type="${type}" data-target />`);
+        input.focus();
+
+        const event = pressEscape(input);
+
+        expect(clears.clearFocus).toHaveBeenCalledTimes(1);
+        expect(event.defaultPrevented).toBe(true);
+      }
+    );
+
+    it.each(['text', 'search', 'email'])(
+      'a %s input outside the overlays keeps its Escape',
+      (type) => {
+        const clears = makeClears();
+        renderHook(() => useGraphEscape(clears));
+
+        expectUntouched(
+          clears,
+          pressEscape(mount(`<input type="${type}" data-target />`))
+        );
+      }
+    );
+
+    it.each([
+      ['a select', '<select data-target><option>a</option></select>'],
+      [
+        'a button combobox trigger',
+        '<button role="combobox" data-target>Pick</button>',
+      ],
+      ['an image input', '<input type="image" data-target />'],
+    ])(
+      '%s outside the overlays is not a text field: the press clears the graph',
+      (_, html) => {
+        const clears = makeClears();
+        renderHook(() => useGraphEscape(clears));
+
+        const event = pressEscape(mount(html));
+
+        expect(clears.clearFocus).toHaveBeenCalledTimes(1);
+        expect(event.defaultPrevented).toBe(true);
+      }
+    );
+
+    it('an input combobox outside the overlays keeps its Escape', () => {
+      const clears = makeClears();
+      renderHook(() => useGraphEscape(clears));
+
+      expectUntouched(
+        clears,
+        pressEscape(mount('<input role="combobox" data-target />'))
+      );
+    });
+
+    it('a button outside the graph does not yield', () => {
+      const clears = makeClears();
+      renderHook(() => useGraphEscape(clears));
+
+      pressEscape(mount('<button data-target>Go</button>'));
+
+      expect(clears.clearFocus).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('focus fallback after an overlay closes (DW-247)', () => {
+    /** Run the deferred fallback: one animation frame. */
+    async function nextFrame() {
+      await act(async () => {
+        await new Promise<void>((resolve) => {
+          requestAnimationFrame(() => resolve());
+        });
+      });
+    }
+
+    function blurAll() {
+      (document.activeElement as HTMLElement | null)?.blur();
+    }
+
+    it('closing the search overlay calls focusFallback a frame later when focus is on <body>', async () => {
+      const clears = makeClears();
+      clears.onEscapeOverlays.mockReturnValue(true);
+      const focusFallback = vi.fn();
+      renderHook(() => useGraphEscape({ ...clears, focusFallback }));
+      blurAll();
+
+      pressEscape();
+      expect(focusFallback).not.toHaveBeenCalled();
+      await nextFrame();
+
+      expect(focusFallback).toHaveBeenCalledTimes(1);
+    });
+
+    it('closing node detail calls focusFallback a frame later when focus is on <body>', async () => {
+      const clears = makeClears(false);
+      clears.closeNodeDetail.mockReturnValue(true);
+      const focusFallback = vi.fn();
+      renderHook(() => useGraphEscape({ ...clears, focusFallback }));
+      blurAll();
+
+      pressEscape();
+      await nextFrame();
+
+      expect(focusFallback).toHaveBeenCalledTimes(1);
+    });
+
+    it('a press that closed no overlay or node detail does not call it', async () => {
+      const clears = makeClears();
+      clears.closeNodeDetail.mockReturnValue(false);
+      const focusFallback = vi.fn();
+      renderHook(() => useGraphEscape({ ...clears, focusFallback }));
+      blurAll();
+
+      pressEscape();
+      await nextFrame();
+
+      expect(focusFallback).not.toHaveBeenCalled();
+    });
+
+    it('unmounting before the frame cancels the pending fallback', async () => {
+      const clears = makeClears();
+      clears.onEscapeOverlays.mockReturnValue(true);
+      const focusFallback = vi.fn();
+      const { unmount } = renderHook(() =>
+        useGraphEscape({ ...clears, focusFallback })
+      );
+      blurAll();
+
+      pressEscape();
+      unmount();
+      await nextFrame();
+
+      expect(focusFallback).not.toHaveBeenCalled();
+    });
+
+    it('a newer press replaces the pending fallback: it runs once', async () => {
+      const clears = makeClears();
+      clears.onEscapeOverlays.mockReturnValue(true);
+      const focusFallback = vi.fn();
+      renderHook(() => useGraphEscape({ ...clears, focusFallback }));
+      blurAll();
+
+      pressEscape();
+      pressEscape();
+      await nextFrame();
+
+      expect(focusFallback).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not move focus that is already on an element', async () => {
+      const clears = makeClears();
+      clears.onEscapeOverlays.mockReturnValue(true);
+      const focusFallback = vi.fn();
+      renderHook(() => useGraphEscape({ ...clears, focusFallback }));
+      const button = mount('<button data-target>Go</button>');
+      button.focus();
+
+      pressEscape(button);
+      await nextFrame();
+
+      expect(focusFallback).not.toHaveBeenCalled();
     });
   });
 

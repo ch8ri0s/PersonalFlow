@@ -1547,6 +1547,8 @@ i18n.use(initReactI18next).init({
           notifications: 'Notifications',
           openCommandPalette: 'Open command palette',
           searchOrCreate: 'Search or create…',
+          // DW-248: the Network search box's clear button.
+          clearSearch: 'Clear search',
         },
         // DW-234: the route error fallback reads the real catalogs.
         errors: enLocale.errors,

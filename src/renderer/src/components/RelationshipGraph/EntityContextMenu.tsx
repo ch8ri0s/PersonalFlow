@@ -89,7 +89,7 @@ export const EntityContextMenu: React.FC<EntityContextMenuProps> = ({
 
         {onDelete && (
           <>
-            <div role="separator" className="border-t my-1" />
+            <hr className="border-0 border-t my-1" />
             <ContextMenuItem
               onClick={run(onDelete)}
               className="text-destructive hover:bg-destructive/10"

@@ -67,7 +67,7 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
   const webglChecked = useRef(false);
 
   // Sigma DOM container and instance refs
-  const containerRef = useRef<HTMLDivElement>(null);
+  const containerRef = useRef<HTMLElement>(null);
   const sigmaRef = useRef<Sigma | null>(null);
   // Gate for Sigma creation — false until the container reports a real width, so
   // `new Sigma` never throws "Container has no width" (see the hook).
@@ -605,9 +605,8 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
   return (
     <div className="relative w-full h-full">
       {/* Sigma canvas container; focusable as the focus fallback (DW-247) */}
-      <div
+      <section
         ref={containerRef}
-        role="group"
         tabIndex={-1}
         aria-label={tGraphMode('canvas.label')}
         className="w-full h-full"

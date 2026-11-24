@@ -136,7 +136,11 @@ describe.each(MENUS)('$name', ({ renderMenu }) => {
 
     const menu = screen.getByRole('menu');
     for (const child of Array.from(menu.children)) {
-      expect(['menuitem', 'separator']).toContain(child.getAttribute('role'));
+      // `<hr>` carries the implicit `separator` role.
+      const role =
+        child.getAttribute('role') ??
+        (child.tagName === 'HR' ? 'separator' : null);
+      expect(['menuitem', 'separator']).toContain(role);
     }
     // The header is in the same positioned wrapper, outside the menu.
     const header = menu.parentElement?.firstElementChild;

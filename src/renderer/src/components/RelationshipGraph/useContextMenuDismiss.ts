@@ -152,8 +152,7 @@ export function useContextMenuDismiss(
       }
       const items = menuItems(menu);
       if (items.length === 0) return;
-      const active = document.activeElement;
-      const current = items.findIndex((item) => item === active);
+      const current = items.indexOf(document.activeElement as HTMLElement);
       const next = nextItemIndex(event.key, current, items.length);
       if (next === null) return;
       event.preventDefault();

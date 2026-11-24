@@ -72,7 +72,7 @@ export const EdgeContextMenu: React.FC<EdgeContextMenuProps> = ({
         {evidence}
       </p>
 
-      <div role="separator" className="border-t my-1" />
+      <hr className="border-0 border-t my-1" />
 
       <div
         role="menu"

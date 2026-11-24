@@ -2530,7 +2530,7 @@ describe('KnowledgeGraphView graph view fixes', () => {
       await act(async () => {
         fireEvent.click(screen.getByRole('button', { name: /retry/i }));
       });
-      expect(network.mock.calls.length).toBe(callsBefore + 1);
+      expect(network.mock.calls).toHaveLength(callsBefore + 1);
       expect(network.mock.calls.at(-1)?.[0]).toBe(SEED_NODE_ID);
       expect(screen.getByTestId('graph-mode-empty-state-error')).toBeDefined();
       expect(

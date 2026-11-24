@@ -4,7 +4,13 @@
  * Tests: mounts with seed nodes, node-click dimming, focus seam, reset to seed view
  */
 import React from 'react';
-import { render, screen, waitFor, act } from '@testing-library/react';
+import {
+  render,
+  screen,
+  waitFor,
+  act,
+  fireEvent,
+} from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 // Mock react-router-dom before any imports that use it. No `useNavigate`:
@@ -139,6 +145,8 @@ vi.mock('lucide-react', () => ({
   Tags: () => <span>Tags</span>,
   EyeOff: () => <span>EyeOff</span>,
   Network: () => <span>Network</span>,
+  // DW-79: the error shell.
+  AlertTriangle: () => <span>AlertTriangle</span>,
 }));
 
 // Mock the logger
@@ -155,20 +163,23 @@ vi.mock('../../../src/renderer/src/utils/logger', () => ({
 // (Story 86.5: an open node detail); `closeNodeDetail` is observable.
 // `mockShell.current` holds the modal signal the graph's Escape reads at
 // event time through `getState()` (Story 86.10).
-const { mockGraphMode, mockCloseNodeDetail, mockShell } = vi.hoisted(() => ({
-  mockGraphMode: {
-    current: { centerEntityId: null } as Record<string, unknown>,
-  },
-  mockCloseNodeDetail: vi.fn(),
-  mockShell: {
-    current: { modalCount: 0, layerCount: 0, commandPaletteOpen: false },
-  },
-}));
+const { mockGraphMode, mockCloseNodeDetail, mockShell, mockNavigateClassic } =
+  vi.hoisted(() => ({
+    mockNavigateClassic: vi.fn(),
+    mockGraphMode: {
+      current: { centerEntityId: null } as Record<string, unknown>,
+    },
+    mockCloseNodeDetail: vi.fn(),
+    mockShell: {
+      current: { modalCount: 0, layerCount: 0, commandPaletteOpen: false },
+    },
+  }));
 vi.mock('../../../src/renderer/src/stores/uiStore', () => {
   const state = () => ({
     setGraphStats: vi.fn(),
     setGraphCenterEntity: vi.fn(),
     closeNodeDetail: mockCloseNodeDetail,
+    navigateClassic: mockNavigateClassic,
     graphStats: {},
     graphMode: mockGraphMode.current,
     ...mockShell.current,
@@ -2126,6 +2137,9 @@ describe('graph refresh after a kg:change (Story 86.5)', () => {
   });
 
   describe('SigmaGraphCanvas rebuild', () => {
+    const resetToSeedRef: React.MutableRefObject<(() => void) | null> = {
+      current: null,
+    };
     async function mountSettled() {
       const { SigmaGraphCanvas } =
         await import('../../../src/renderer/src/components/RelationshipGraph/SigmaGraphCanvas');
@@ -2137,6 +2151,7 @@ describe('graph refresh after a kg:change (Story 86.5)', () => {
           seedNodes={seedNodes}
           viewMode="workRelationships"
           keepCamera={keep}
+          resetToSeedRef={resetToSeedRef}
           onMirrorStateChange={(state) => states.push(state)}
         />
       );
@@ -2169,6 +2184,18 @@ describe('graph refresh after a kg:change (Story 86.5)', () => {
       // The reframe is `once('afterRender') → animatedReset`; the mock never
       // runs the callback, so "not scheduled" is the pin.
       expect(reframeScheduled()).toBe(false);
+    });
+
+    it('reset-to-seed after a kept refresh reframes: the kept camera is released (DW-115/156)', async () => {
+      const reseed = await mountSettled();
+      await reseed(true);
+      expect(reframeScheduled()).toBe(false);
+
+      await act(async () => {
+        resetToSeedRef.current?.();
+      });
+
+      expect(reframeScheduled()).toBe(true);
     });
 
     it('a load re-seed frames the graph as before', async () => {
@@ -2342,5 +2369,420 @@ describe('graph refresh after a kg:change (Story 86.5)', () => {
       // Cleared through `clearFocus`: the camera is reset to the full extent.
       expect(mockCamera.animate).toHaveBeenCalled();
     });
+  });
+});
+
+// ── Graph view fixes (DW-79, DW-115/156, DW-126) ─────────────────────────────
+describe('KnowledgeGraphView graph view fixes', () => {
+  let failing: boolean;
+  let contactCount: number;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockMouseCaptor.isMouseDown = false;
+    failing = false;
+    contactCount = 1;
+
+    const invoke = window.kg.invoke as ReturnType<typeof vi.fn>;
+    invoke.mockResolvedValue({ success: true, data: true });
+
+    const getByType = window.kg.entity.getByType as ReturnType<typeof vi.fn>;
+    getByType.mockImplementation(async (opts: { type: string }) => {
+      if (failing) throw new Error('SQLITE_BUSY: database is locked');
+      if (opts.type !== 'Contact') return { success: true, data: [] };
+      const rows = Array.from({ length: contactCount }, (_, i) => ({
+        id:
+          i === 0
+            ? SEED_NODE_ID
+            : `00000000-0000-0000-0000-${String(1000 + i).padStart(12, '0')}`,
+        name: i === 0 ? 'Seed Contact' : `Contact ${i}`,
+        updated_at: '2026-01-01',
+      }));
+      return { success: true, data: rows };
+    });
+
+    const network = window.kg.relation.network as ReturnType<typeof vi.fn>;
+    network.mockResolvedValue(buildNetworkResponse(SEED_NODE_ID));
+  });
+
+  async function mountView(
+    props: React.ComponentProps<
+      typeof import('../../../src/renderer/src/components/RelationshipGraph/KnowledgeGraphView').KnowledgeGraphView
+    > = {}
+  ) {
+    const { KnowledgeGraphView } =
+      await import('../../../src/renderer/src/components/RelationshipGraph/KnowledgeGraphView');
+    const view = render(<KnowledgeGraphView {...props} />);
+    return { ...view, KnowledgeGraphView };
+  }
+
+  async function focusSeedNode() {
+    await waitFor(
+      () =>
+        expect(mockSigmaOn).toHaveBeenCalledWith(
+          'clickNode',
+          expect.any(Function)
+        ),
+      { timeout: 3000 }
+    );
+    await waitFor(
+      () =>
+        expect(
+          (window as unknown as { __pfLayoutSettled?: boolean })
+            .__pfLayoutSettled
+        ).toBe(true),
+      { timeout: 3000 }
+    );
+    await act(async () => {
+      fireSigmaEvent('clickNode', { node: SEED_NODE_ID });
+    });
+    expect(await screen.findByTestId('graph-focus-chip')).toBeDefined();
+  }
+
+  it('a failed load shows the error shell with Retry, and Retry brings the graph back (DW-79)', async () => {
+    failing = true;
+    await mountView();
+
+    const shell = await screen.findByTestId(
+      'graph-mode-empty-state-error',
+      {},
+      { timeout: 3000 }
+    );
+    // Translated copy, never the raw error.
+    expect(shell.textContent).not.toContain('SQLITE_BUSY');
+    expect(screen.queryByTestId('sigma-canvas-container')).toBeNull();
+
+    expect(screen.getByRole('alert').textContent).toContain(
+      "Couldn't load the graph"
+    );
+
+    // The retry is in flight: the error shell stays, with Retry disabled.
+    failing = false;
+    let release: () => void = () => {};
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const getByType = window.kg.entity.getByType as ReturnType<typeof vi.fn>;
+    const loaded = getByType.getMockImplementation()!;
+    getByType.mockImplementation(async (opts: { type: string }) => {
+      await gate;
+      return loaded(opts);
+    });
+    const retry = screen.getByRole('button', { name: /retry/i });
+    await act(async () => {
+      fireEvent.click(retry);
+    });
+    expect(screen.queryByTestId('sigma-canvas-container')).toBeNull();
+    expect(screen.getByTestId('graph-mode-empty-state-error')).toBeDefined();
+    expect(
+      (screen.getByRole('button', { name: /retry/i }) as HTMLButtonElement)
+        .disabled
+    ).toBe(true);
+
+    await act(async () => {
+      release();
+    });
+
+    await waitFor(
+      () => expect(screen.getByTestId('sigma-canvas-container')).toBeDefined(),
+      { timeout: 3000 }
+    );
+    expect(screen.queryByTestId('graph-mode-empty-state-error')).toBeNull();
+  });
+
+  it('Reset to seed view, while focused and isolated, clears both and reframes (DW-115/156)', async () => {
+    // The reset button only shows above 25 visible nodes, and a focus click
+    // isolates the node's 1-hop neighbourhood — so every contact knows the
+    // seed, keeping 30 nodes visible under the isolation. A complete edge set
+    // with no company would be the "no companies" empty state, so everyone
+    // works at one.
+    contactCount = 30;
+    const COMPANY_ID = '00000000-0000-0000-0000-00000000c0c0';
+    const getByType = window.kg.entity.getByType as ReturnType<typeof vi.fn>;
+    const contactsOnly = getByType.getMockImplementation()!;
+    getByType.mockImplementation(async (opts: { type: string }) =>
+      opts.type === 'Company'
+        ? {
+            success: true,
+            data: [{ id: COMPANY_ID, name: 'Acme', updated_at: '2026-01-01' }],
+          }
+        : contactsOnly(opts)
+    );
+    const edge = (from: string, to: string, type: string) => ({
+      id: `rel-${from}-${to}-${type}`,
+      from_entity_id: from,
+      to_entity_id: to,
+      relation_type: type,
+      properties: { is_current: true },
+    });
+    const relation = window.kg.relation as unknown as Record<string, unknown>;
+    relation.getGraphEdges = vi.fn(async (params: { entity_ids: string[] }) => {
+      const contacts = params.entity_ids.filter((id) => id !== COMPANY_ID);
+      return {
+        success: true,
+        data: [
+          ...contacts.map((id) => edge(id, COMPANY_ID, 'works_at')),
+          ...contacts
+            .filter((id) => id !== SEED_NODE_ID)
+            .map((id) => edge(SEED_NODE_ID, id, 'knows')),
+        ],
+      };
+    });
+    try {
+      await mountView();
+      await focusSeedNode();
+      const graph = (
+        window as unknown as { __pfGraph: import('graphology').MultiGraph }
+      ).__pfGraph;
+      expect(graph.getNodeAttribute(SEED_NODE_ID, 'isolateState')).toBe('in');
+      const resetButton = await screen.findByRole(
+        'button',
+        { name: /reset to seed view/i },
+        { timeout: 3000 }
+      );
+      mockSigmaOnce.mockClear();
+      mockCamera.animate.mockClear();
+      mockCamera.animatedReset.mockClear();
+
+      await act(async () => {
+        fireEvent.click(resetButton);
+      });
+
+      await waitFor(() =>
+        expect(screen.queryByTestId('graph-focus-chip')).toBeNull()
+      );
+      expect(graph.getNodeAttribute(SEED_NODE_ID, 'isolateState')).toBeNull();
+      // ONE camera animation: the layout bump's reframe. The focus clear does
+      // not reset the camera on its own on this path.
+      expect(
+        mockSigmaOnce.mock.calls.filter(([event]) => event === 'afterRender')
+      ).toHaveLength(1);
+      expect(mockCamera.animate).not.toHaveBeenCalled();
+      expect(mockCamera.animatedReset).not.toHaveBeenCalled();
+    } finally {
+      delete relation.getGraphEdges;
+    }
+  });
+
+  it('hiding past employment drops a focus whose node it hid (DW-126)', async () => {
+    // The seed contact has no edges, so it is an orphan once past employment
+    // is hidden.
+    await mountView();
+    await focusSeedNode();
+    // A click focus isolates the node, and an isolated node stays drawn
+    // whatever the filters say. The focus that CAN be hidden is one with no
+    // isolation — the mode handoff's `requestFocus` — so drop the overlay.
+    const graph = (
+      window as unknown as { __pfGraph: import('graphology').MultiGraph }
+    ).__pfGraph;
+    graph.forEachNode((id) => graph.setNodeAttribute(id, 'isolateState', null));
+    mockCamera.animate.mockClear();
+    mockSigmaOnce.mockClear();
+
+    await act(async () => {
+      fireEvent.click(
+        screen.getByRole('button', { name: /hide past employment/i })
+      );
+    });
+
+    await waitFor(() =>
+      expect(screen.queryByTestId('graph-focus-chip')).toBeNull()
+    );
+    // Cleared through `clearFocus`: the camera returns to the full extent
+    // (directly, or framed after the reducer re-runs).
+    const reframed =
+      mockCamera.animate.mock.calls.length > 0 ||
+      mockSigmaOnce.mock.calls.some(([event]) => event === 'afterRender');
+    expect(reframed).toBe(true);
+  });
+
+  it('a filter change that keeps the focused node visible keeps the focus (DW-126)', async () => {
+    const { rerender, KnowledgeGraphView } = await mountView();
+    await focusSeedNode();
+
+    // Seeds are exempt from the relation filter.
+    await act(async () => {
+      rerender(<KnowledgeGraphView filterByRelationType={['knows']} />);
+    });
+
+    expect(screen.getByTestId('graph-focus-chip')).toBeDefined();
+  });
+});
+
+describe('SigmaGraphCanvas reset-to-seed reframe (DW-115/156)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('reset-to-seed bumps layoutVersion and schedules a camera reframe', async () => {
+    const { SigmaGraphCanvas } =
+      await import('../../../src/renderer/src/components/RelationshipGraph/SigmaGraphCanvas');
+    const states: GraphMirrorState[] = [];
+    const resetToSeedRef: React.MutableRefObject<(() => void) | null> = {
+      current: null,
+    };
+    render(
+      <SigmaGraphCanvas
+        data={{ nodes: [], edges: [] }}
+        options={{ showLabels: true }}
+        seedNodes={FOCUS_SEED_NODES}
+        resetToSeedRef={resetToSeedRef}
+        onMirrorStateChange={(state) => states.push(state)}
+      />
+    );
+    await waitFor(
+      () => expect(states.some((s) => s.layoutSettled)).toBe(true),
+      { timeout: 3000 }
+    );
+    await act(async () => {});
+    const versionBefore = states[states.length - 1]!.layoutVersion;
+    mockSigmaOnce.mockClear();
+
+    await act(async () => {
+      resetToSeedRef.current?.();
+    });
+
+    expect(states[states.length - 1]!.layoutVersion).toBe(versionBefore + 1);
+    expect(
+      mockSigmaOnce.mock.calls.some(([event]) => event === 'afterRender')
+    ).toBe(true);
+  });
+
+  it('a seed load schedules exactly one camera reframe (DW-116)', async () => {
+    const { SigmaGraphCanvas } =
+      await import('../../../src/renderer/src/components/RelationshipGraph/SigmaGraphCanvas');
+    const states: GraphMirrorState[] = [];
+    render(
+      <SigmaGraphCanvas
+        data={{ nodes: [], edges: [] }}
+        options={{ showLabels: true }}
+        seedNodes={FOCUS_SEED_NODES}
+        onMirrorStateChange={(state) => states.push(state)}
+      />
+    );
+    await waitFor(
+      () => expect(states.some((s) => s.layoutSettled)).toBe(true),
+      { timeout: 3000 }
+    );
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+
+    expect(Math.max(...states.map((s) => s.layoutVersion))).toBe(1);
+    expect(
+      mockSigmaOnce.mock.calls.filter(([event]) => event === 'afterRender')
+    ).toHaveLength(1);
+  });
+});
+
+describe('SigmaGraphCanvas Email/Phone navigation (DW-244)', () => {
+  const CONTACT_ID = '00000000-0000-0000-0000-0000000000a1';
+  const EMAIL_ID = '00000000-0000-0000-0000-0000000000e1';
+  const ORPHAN_ID = '00000000-0000-0000-0000-0000000000e2';
+  const seed = (id: string, label: string, entityType: string) => ({
+    ...FOCUS_SEED_NODES[0]!,
+    id,
+    label,
+    entityType,
+  });
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    const relation = window.kg.relation as unknown as Record<string, unknown>;
+    relation.getGraphEdges = vi.fn(async () => ({
+      success: true,
+      data: [
+        {
+          id: 'rel-owner',
+          from_entity_id: CONTACT_ID,
+          to_entity_id: EMAIL_ID,
+          relation_type: 'has_email',
+          properties: {},
+        },
+      ],
+    }));
+  });
+
+  afterEach(() => {
+    delete (window.kg.relation as unknown as Record<string, unknown>)
+      .getGraphEdges;
+  });
+
+  async function mount() {
+    const { SigmaGraphCanvas } =
+      await import('../../../src/renderer/src/components/RelationshipGraph/SigmaGraphCanvas');
+    const states: GraphMirrorState[] = [];
+    render(
+      <SigmaGraphCanvas
+        data={{ nodes: [], edges: [] }}
+        options={{ showLabels: true }}
+        seedNodes={[
+          seed(CONTACT_ID, 'Ada', 'Contact'),
+          seed(EMAIL_ID, 'ada@example.com', 'Email'),
+          seed(ORPHAN_ID, 'nobody@example.com', 'Email'),
+        ]}
+        onMirrorStateChange={(state) => states.push(state)}
+      />
+    );
+    await waitFor(
+      () => expect(states.some((st) => st.layoutSettled)).toBe(true),
+      { timeout: 3000 }
+    );
+  }
+
+  const rightClick = (node: string) =>
+    act(async () => {
+      fireSigmaEvent('rightClickNode', {
+        node,
+        event: { original: new MouseEvent('contextmenu') },
+      });
+    });
+
+  it('a double-click on an Email opens its owning contact (the canvas passes its graph)', async () => {
+    await mount();
+
+    await act(async () => {
+      fireSigmaEvent('doubleClickNode', {
+        node: EMAIL_ID,
+        event: { preventSigmaDefault: vi.fn() },
+      });
+    });
+
+    expect(mockNavigateClassic).toHaveBeenCalledWith(`/contacts/${CONTACT_ID}`);
+  });
+
+  it('a double-click on an orphan Email does nothing', async () => {
+    await mount();
+
+    await act(async () => {
+      fireSigmaEvent('doubleClickNode', {
+        node: ORPHAN_ID,
+        event: { preventSigmaDefault: vi.fn() },
+      });
+    });
+
+    expect(mockNavigateClassic).not.toHaveBeenCalled();
+  });
+
+  it('the context menu offers no navigate item on an orphan Email', async () => {
+    await mount();
+
+    await rightClick(ORPHAN_ID);
+
+    expect(screen.getAllByRole('menuitem')).toHaveLength(1); // View details
+  });
+
+  it('the context menu navigates an owned Email to its owner, by node id', async () => {
+    await mount();
+
+    await rightClick(EMAIL_ID);
+    const items = screen.getAllByRole('menuitem');
+    expect(items).toHaveLength(2);
+    await act(async () => {
+      fireEvent.click(items[1]!);
+    });
+
+    expect(mockNavigateClassic).toHaveBeenCalledWith(`/contacts/${CONTACT_ID}`);
+    expect(screen.queryByRole('menu')).toBeNull();
   });
 });

@@ -108,9 +108,6 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
     entity: EntityNodeData;
   } | null>(null);
 
-  // Navigation hook for double-click and context menu
-  const { navigateToEntity } = useGraphNavigation();
-
   // Stable empty array fallback — avoids recreating the graphology graph on
   // every render when seedNodes hasn't loaded yet (seedNodes || [] creates a
   // new [] reference each render which would invalidate useMemo in the hook).
@@ -125,6 +122,12 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
     isFocusedNetwork,
     carryPositions: keepCamera,
   });
+
+  // Navigation hook for double-click and context menu. The graph resolves an
+  // Email/Phone node's owning contact (DW-244).
+  const { navigateToEntity, navigateActionFor } = useGraphNavigation(
+    expandCollapse.graph
+  );
 
   // Memoized boolean — used as useCallback dep; avoids non-primitive dep issues
   const hasSeedNodes = useMemo(
@@ -167,13 +170,15 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
 
   // Expose resetToSeedView to parent via ref. Reset-to-seed is a full-extent
   // reset too: clear isolation BEFORE the re-layout so declutter + layout run
-  // on the full visible set. Deps carry both callbacks — no stale closure —
-  // and unmount nulls the ref (like graphRef/cameraRef below) so the wrapped
-  // closure cannot outlive its hook instance.
+  // on the full visible set, and release a refresh-kept camera so the reset's
+  // layout bump may reframe (DW-115/156). Deps carry every callback — no stale
+  // closure — and unmount nulls the ref (like graphRef/cameraRef below) so the
+  // wrapped closure cannot outlive its hook instance.
   useEffect(() => {
     if (resetToSeedRef) {
       resetToSeedRef.current = () => {
         clearIsolationForReset();
+        cameraCarryOver.release();
         resetToSeedView();
       };
       return () => {
@@ -181,7 +186,12 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
       };
     }
     return undefined;
-  }, [resetToSeedRef, clearIsolationForReset, resetToSeedView]);
+  }, [
+    resetToSeedRef,
+    clearIsolationForReset,
+    resetToSeedView,
+    cameraCarryOver,
+  ]);
 
   // Expose graphology graph for E2E testing and debugging. Also doubles as the
   // "new graph identity" hook: a new graph (mode switch / entity navigation /
@@ -537,12 +547,11 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
   }, [expandCollapse.graph, hasSeedNodes, containerWidthReady]);
 
   // Refresh sigma after any layout/dim operation (mirrorState is the proxy).
-  // When layoutVersion bumps (seed load, mode-switch cleanup or declutter
-  // re-apply — the three `syncMirror(…, bumpLayout: true)` sites), also reset
-  // camera so it fits the new bounding box. Wait for afterRender so nodeExtent
-  // is updated. NOTE: reset-to-seed is NOT in that list — `resetToSeedView`
-  // ends in `syncMirror(null)`, which leaves `bumpLayout` at its `false`
-  // default, so it re-lays out without ever reframing the camera.
+  // When layoutVersion bumps (seed load, mode-switch cleanup, declutter
+  // re-apply or reset-to-seed — the `syncMirror(…, bumpLayout: true)` sites),
+  // also reset camera so it fits the new bounding box. Wait for afterRender so
+  // nodeExtent is updated. Reset-to-seed reaches this with focus already
+  // cleared by the host and the carried camera released, so it reframes.
   const prevLayoutVersionRef = useRef(0);
   useEffect(() => {
     sigmaRef.current?.refresh();
@@ -588,6 +597,13 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
     // cause unnecessary re-runs on every graph identity change.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [expandCollapse.mirrorState]);
+
+  // Node id only, and no navigate item for an orphan Email/Phone (DW-244).
+  const contextMenuNavigate = navigateActionFor(
+    contextMenu?.entity.entityId,
+    contextMenu?.entity.entityType ?? '',
+    () => setContextMenu(null)
+  );
 
   return (
     <div className="relative w-full h-full">
@@ -640,13 +656,7 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
             }
             setContextMenu(null);
           }}
-          onNavigate={() => {
-            navigateToEntity(
-              contextMenu.entity.entityId || contextMenu.entity.label,
-              contextMenu.entity.entityType
-            );
-            setContextMenu(null);
-          }}
+          onNavigate={contextMenuNavigate}
         />
       )}
 

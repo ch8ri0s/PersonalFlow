@@ -3567,6 +3567,11 @@
         "title": "Aucune étiquette à afficher",
         "description": "Une étiquette apparaît ici dès qu'un contact la porte.",
         "cta": "Étiquetez vos contacts"
+      },
+      "error": {
+        "title": "Impossible de charger le graphe",
+        "description": "Une erreur est survenue lors du chargement de votre réseau.",
+        "cta": "Réessayer"
       }
     }
   },

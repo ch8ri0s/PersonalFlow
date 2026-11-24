@@ -185,7 +185,7 @@
     "src/renderer/src/hooks/domain/useExpandCollapseGraph.ts": [
       {
         "name": "useExpandCollapseGraph",
-        "lines": 329
+        "lines": 321
       }
     ],
     "src/renderer/src/hooks/domain/useNavigationHistory.ts": [

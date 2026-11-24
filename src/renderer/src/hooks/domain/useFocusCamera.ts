@@ -41,8 +41,16 @@ export interface UseFocusCameraReturn {
   /** True while a focus click is waiting for the layout to settle. */
   hasPendingFocus: boolean;
   requestFocus: (nodeId: string) => void;
-  /** Clears focus; returns whether anything was focused or pending. */
-  clearFocus: () => boolean;
+  /**
+   * Clears focus; returns whether anything was focused or pending.
+   * `skipCamera` leaves the camera alone — for a caller that reframes it
+   * itself (reset-to-seed's layout bump), so only one animation runs.
+   */
+  clearFocus: (options?: ClearFocusOptions) => boolean;
+}
+
+export interface ClearFocusOptions {
+  skipCamera?: boolean;
 }
 
 export function useFocusCamera({
@@ -77,20 +85,24 @@ export function useFocusCamera({
     [cameraRef, layoutSettled]
   );
 
-  const clearFocus = useCallback((): boolean => {
-    const hadFocus = focusedRef.current !== null || pendingRef.current !== null;
+  const clearFocus = useCallback(
+    (options?: ClearFocusOptions): boolean => {
+      const hadFocus =
+        focusedRef.current !== null || pendingRef.current !== null;
 
-    focusedRef.current = null;
-    pendingRef.current = null;
-    setFocusedNodeId(null);
-    setHasPendingFocus(false);
+      focusedRef.current = null;
+      pendingRef.current = null;
+      setFocusedNodeId(null);
+      setHasPendingFocus(false);
 
-    if (hadFocus) {
-      cameraRef.current?.resetView();
-      onFocusCleared?.();
-    }
-    return hadFocus;
-  }, [cameraRef, onFocusCleared]);
+      if (hadFocus) {
+        if (options?.skipCamera !== true) cameraRef.current?.resetView();
+        onFocusCleared?.();
+      }
+      return hadFocus;
+    },
+    [cameraRef, onFocusCleared]
+  );
 
   // Drain the queue once the seed layout has frozen.
   useEffect(() => {

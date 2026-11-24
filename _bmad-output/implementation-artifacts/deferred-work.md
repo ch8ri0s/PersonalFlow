@@ -762,7 +762,8 @@ location: KnowledgeGraphView.tsx
 source_spec: `_bmad-output/implementation-artifacts/spec-61-2-tag-mode-mode-toggle-and-persistence.md`
 severity: medium
 reason: `useGraphSeed` surfaces an `error` string that no consumer reads, so a failed seed fetch renders an empty canvas with no message, no retry affordance and no way out short of restarting the app. Evidence: `useGraphSeed` sets `setError(message)` and `setSeedNodes([])` in its catch and returns `{ seedNodes, isLoading, error, refetch }`, but `KnowledgeGraphView.tsx` destructures only `{ seedNodes: modeSeedNodes }` — and did so before this story too, so the gap is pre-existing rather than introduced here. It is more reachable now that the mode toggle re-triggers the fetch on demand: a `getByType` failure mid-toggle blanks the graph silently. Fixing it properly means an error/retry surface in the graph shell, which is UI scope no Story 61.2 AC covers.
-status: open
+status: done 2026-11-24
+resolution: A failed seed load shows a translated error card with Retry (`'error'` empty decision, `GraphModeEmptyState`); the card stays up and Retry is disabled while a retry loads. The focused-network path is DW-322. (`spec-dw-79-115-116-126-156-244-graph-view-fixes.md`)
 triaged: 2026-11-19 still open — seedError is now read (KnowledgeGraphView.tsx:149) but only to keep the canvas decision (useGraphDeclutterDisclosure nextEmptyDecision :164); still no error message or retry surface.
 
 ### DW-80: `applyMinConnectionsFilter`'s tag-mode step that hides seed Company nodes is now unreachable, and its comment still justifies itself by the retired layered Y-band layout
@@ -1106,7 +1107,8 @@ location: useExpandCollapseGraph.ts:626
 source_spec: `_bmad-output/implementation-artifacts/spec-61-6b-retire-min-connections-selector.md`
 severity: medium
 reason: Reset-to-seed re-lays out the whole graph but never reframes the camera, so it can leave the user staring at empty canvas. Evidence: `resetToSeedView` ends at `useExpandCollapseGraph.ts:626` with `syncMirror(null)`, and `syncMirror`'s `bumpLayout` parameter defaults to `false` (`:279`). Only the three `syncMirror(…, true)` sites (`:390` mode-switch cleanup, `:465` seed load, `:531` declutter re-apply) trigger `SigmaGraphCanvas.tsx:762-790`'s `animatedReset`. Traced the whole button path — `GraphControls.tsx:225` → `KnowledgeGraphView.tsx:441` → `resetToSeedRef.current?.()` — and there is no camera call on it. Repro: pan/zoom into a corner of a >25-node graph, click "reset to seed view"; `runForceLayoutOnVisibleNodes` rebuilds every position around a new bounding box while the camera stays where it was. Surfaced by 61.6b only because it corrected a comment that wrongly claimed reset-to-seed bumps `layoutVersion`; the behaviour predates the story and fixing it is camera work (61.3/61.4 territory).
-status: open
+status: done 2026-11-24
+resolution: `resetToSeedView` ends with a layout bump, so the existing `layoutVersion` reframe runs; the reset path clears focus without its own camera move and releases the refresh carry-over. (`spec-dw-79-115-116-126-156-244-graph-view-fixes.md`)
 triaged: 2026-11-19 still open — resetToSeedView ends in syncMirror(null) (useExpandCollapseGraph.ts:697) with no layout bump; SigmaGraphCanvas.tsx:540-545 comment confirms reset never reframes the camera.
 
 ### DW-116: Every seed load bumps `layoutVersion` twice, firing two overlapping 300ms camera animations
@@ -1116,7 +1118,8 @@ location: useExpandCollapseGraph.ts:465
 source_spec: `_bmad-output/implementation-artifacts/spec-61-6b-retire-min-connections-selector.md`
 severity: low
 reason: Every seed load bumps `layoutVersion` twice, firing two overlapping 300ms camera animations; the comment 61.6b deleted was the last written record that this happens. Evidence: `finishSeedPopulation` calls `syncMirror(undefined, true, true, true)` (`useExpandCollapseGraph.ts:465`, bump #1); the resulting `mirrorState.seedEdgesLoaded` flip fires the declutter re-apply effect, which ends in `syncMirror(undefined, undefined, true)` (`:531`, bump #2). `SigmaGraphCanvas.tsx:762-790` schedules an `animatedReset` per bump. The now-deleted `skipReapplyLayoutRef` doc ("so it never immediately undoes a fresh seed layout") was the only place this double-fire was described — its deletion in 61.6b is correct (its sole reader was the deleted relayout branch) but leaves the double bump undocumented. Low severity: both animations target the same extent, so the visible artefact is at most a brief easing stutter.
-status: open
+status: done 2026-11-24
+resolution: `justSeededRef` makes the declutter re-apply effect skip its bump right after a seed load (one camera animation); the tag-mode round trip still bumps. (`spec-dw-79-115-116-126-156-244-graph-view-fixes.md`)
 triaged: 2026-11-19 still open — Seed load still bumps layoutVersion at useExpandCollapseGraph.ts:520 and the declutter re-apply effect bumps again at :591, so two camera resets fire per load.
 
 ### DW-117: `applyMinConnectionsFilter` is a misnomer with no ledger entry — it takes no connection threshold and implements the per-mode declutter policy
@@ -1212,7 +1215,8 @@ origin: migrated from legacy ledger ("Deferred from: owed adversarial reviews of
 location: SigmaGraphCanvas.tsx
 severity: medium
 reason: [61-3 MED] Focus survives the focused node leaving the view. The `layoutVersion` auto-reset is gated `!focusActiveRef.current` (`SigmaGraphCanvas.tsx`), so toggling "show past employment" / a relation filter that hides the focused node leaves a stale chip + a camera parked on a now-hidden node; focus only clears via Escape/empty-click/mode-switch, never on visibility flip. (The min-connections trigger the reviewers also cited is now moot — 61.6b deleted that control.)
-status: open
+status: done 2026-11-24
+resolution: `useClearHiddenFocus` clears focus when the focused node stops being visible, using `isNodeVisible`, which now mirrors the node reducer (parity test). (`spec-dw-79-115-116-126-156-244-graph-view-fixes.md`)
 triaged: 2026-11-19 still open — SigmaGraphCanvas.tsx:559 reset still gated on !focusActiveRef; focus clears only on node removal (useSeedRefreshFrame.ts:143-148), not when a filter hides the focused node.
 context: Both stories' dev sessions were cut off before their automated review; run now (blind + edge-case + acceptance-auditor per story). **Verdict: both sound — all acceptance criteria met (61-4 excepts only a pre-existing/spec-conceded `check:components` FILE_SIZE on the already-oversized `SigmaGraphCanvas.tsx`), core focus/framing logic explicitly cleared by both hunters, no critical or high bugs.** One trivial live fix applied (`sigmaFocusControls.test.ts` bare `.sort()` → `localeCompare`, S2871). Remaining findings — mostly LOW robustness/edge/test-quality, several already superseded by 61.5/61.6 — deferred for the epic's pre-merge pass:
 
@@ -1495,7 +1499,8 @@ location: n/a
 source_spec: `spec-61-retro-1-reset-clears-isolate.md`
 severity: low
 reason: Reset-to-seed still never reframes the camera, and after the Reset fix the specific interplay is visible — clearing isolation via `resetToSeedRef` restores all nodes while the camera stays framed on the old isolated neighborhood. Evidence: `resetToSeedView` re-lays-out without a camera reframe (pre-existing, already ledgered under the 61.6b review defers: "reset-to-seed never reframes the camera"); the 61-retro-1 wrapper deliberately does not add `scheduleResetView` there because a reframe scheduled before the async re-layout completes would frame mid-layout positions. Fixing it means reframing on the re-layout's own completion callback.
-status: open
+status: done 2026-11-24
+resolution: Same fix as DW-115: reset while isolated clears isolation, then the camera reframes on the re-layout. (`spec-dw-79-115-116-126-156-244-graph-view-fixes.md`)
 triaged: 2026-11-19 still open — resetToSeedRef wrapper (SigmaGraphCanvas.tsx:175-178) still calls clearIsolationForReset + resetToSeedView with no camera reframe; resetToSeedView (useExpandCollapseGraph.ts:645+) never schedules a reset view.
 
 ### DW-157: Calendar still reads the shared Gmail OAuth keychain blob via its own OAuthTokenProvider, so revoked gmail consent does not stop calendar sync despite DEFAULT_SCOPES.gmail including read_calendar
@@ -2408,7 +2413,8 @@ location: src/renderer/src/graph-mode/overlays/NodeDetailOverlay.tsx + src/rende
 source_spec: `_bmad-output/implementation-artifacts/spec-86-9-one-way-out-of-graph-mode.md`
 severity: medium
 reason: "Open in Classic" on an Email or Phone graph node should open the owning contact, not `/contacts/<emailId>`. Evidence: `graph-mode/overlays/NodeDetailOverlay.tsx` `canOpenInClassic` admits them; `hooks/domain/useGraphNavigation.ts:26-27` routes every non-company to `/contacts/<id>` (pre-existing).
-status: open
+status: done 2026-11-24
+resolution: Email/Phone nodes resolve to their owning contact (`has_email`/`has_phone`): double-click and the context menu via the graph, the overlay via `kgRelationClient.query` (stale-result guarded). With no owner, Open in Classic is not offered. (`spec-dw-79-115-116-126-156-244-graph-view-fixes.md`)
 triaged: 2026-11-19 still open — useGraphNavigation.ts:26-27 still maps Email/Phone to /contacts/${id} (the email/phone entity id, not the owner) and NodeDetailOverlay.tsx:394 canOpenInClassic admits email/phone.
 
 ### DW-245: Decide whether an open Radix tooltip should close on the same Escape that clears the graph (today it needs a second press)
@@ -3490,4 +3496,12 @@ origin: review of branch `fix/dw-consent-followups` (`spec-dw-312-280-253-227-22
 location: src/renderer/src/components/activity/ActivityCard.tsx
 severity: medium
 reason: The `CONSENT_UNAVAILABLE` copy says to use Manage consent, but the card has no consent control or link to Settings → Privacy. Its Retry reruns straight into the same refusal. The text sits in a `truncate` span with no `title`, so the long consent copy is cut off. Fix: a consent CTA (or route) for a consent code, Retry suppressed or relabelled while consent is not `allow`, and the full text exposed.
+status: open
+
+### DW-322: A failed focused-network (ego) graph load still shows an empty canvas with no message or Retry
+
+origin: review of branch `fix/dw-graph-view` (`spec-dw-79-115-116-126-156-244-graph-view-fixes.md`), 2026-11-24
+location: src/renderer/src/hooks/domain/useGraphDeclutterDisclosure.ts (`nextEmptyDecision` returns `canvas` for `isFocusedNetwork`), the focused-network seed hook
+severity: medium
+reason: DW-79 fixed the mode-seed path only. With `centerEntityId` set, `useGraphSeed` is disabled and the focused-network seed hook loads the graph; a failure there still leaves an empty canvas, the DW-79 symptom. Fix: surface that hook's error through the same `'error'` decision and Retry.
 status: open

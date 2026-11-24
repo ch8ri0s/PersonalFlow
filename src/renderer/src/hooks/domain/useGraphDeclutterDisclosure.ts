@@ -68,6 +68,8 @@ export interface UseGraphDeclutterDisclosureOptions {
   seedNodesMode: GraphNodeMode | null;
   /** `useGraphSeed`'s error — a backend failure is never an empty database. */
   seedError: string | null;
+  /** `useGraphSeed`'s `isLoading` — holds the error shell during a Retry. */
+  seedLoading?: boolean;
   /** True for the focused-entity 2-hop network (never decluttered). */
   isFocusedNetwork: boolean;
   /** Survivor tally written by the policy, via the graph mirror state. */
@@ -137,10 +139,37 @@ interface DecisionInputs {
   seedNodes: readonly SigmaNodeAttributes[];
   seedNodesMode: GraphNodeMode | null;
   seedError: string | null;
+  /** A seed load is in flight (`useGraphSeed`'s `isLoading`). */
+  seedLoading?: boolean;
   isFocusedNetwork: boolean;
   declutter: DeclutterMirrorSummary | null;
   /** True when an input that could change the outcome just changed. */
   rearmed: boolean;
+}
+
+/**
+ * The error shell's decision, or `null` when it does not apply.
+ *
+ * A backend failure is not "you have no data": it gets its own shell with a
+ * Retry (DW-79), not the empty canvas. `useGraphSeed` only sets the error on
+ * a failed first LOAD — a failed refresh keeps the graph on screen. Retry
+ * clears the error before the load lands, so the shell is held while that
+ * load is in flight, rather than mounting an empty canvas that flashes back
+ * to the error if the retry fails too.
+ */
+function errorDecision(
+  held: GraphEmptyStateDecision,
+  mode: GraphNodeMode,
+  seedError: string | null,
+  seedLoading: boolean
+): GraphEmptyStateDecision | null {
+  if (seedError !== null) {
+    return held.state === 'error' && held.mode === mode
+      ? held
+      : { state: 'error', mode };
+  }
+  if (held.state === 'error' && seedLoading) return held;
+  return null;
 }
 
 /**
@@ -154,18 +183,26 @@ export function nextEmptyDecision(
     seedNodes,
     seedNodesMode,
     seedError,
+    seedLoading = false,
     isFocusedNetwork,
     declutter,
     rearmed,
   }: DecisionInputs
 ): GraphEmptyStateDecision {
   // A focused ego network is curated, not a mode topology — never empty.
-  // A backend failure is not "you have no data".
-  if (isFocusedNetwork || seedError !== null) {
+  if (isFocusedNetwork) {
     return held.state === 'canvas' && held.mode === mode
       ? held
       : canvasDecision(mode);
   }
+
+  const failed = errorDecision(held, mode, seedError, seedLoading);
+  if (failed !== null) return failed;
+
+  // The error has cleared (Retry) and the load landed: the canvas is unmounted behind the error
+  // shell, so nothing can refresh the survivor tally until it mounts again.
+  // Fall back to the canvas and measure from there.
+  const base = held.state === 'error' ? canvasDecision(mode) : held;
 
   // Seeds for the incoming mode have not arrived, or no usable tally exists:
   // hold the previous decision AND the mode it was made for, rather than
@@ -175,8 +212,8 @@ export function nextEmptyDecision(
   // that is what stops `'mode'` from latching for ever.
   const summary = usableSummary(declutter, mode);
   if (seedNodesMode !== mode || summary === null) {
-    if (rearmed && held.state !== 'canvas') return canvasDecision(mode);
-    return held;
+    if (rearmed && base.state !== 'canvas') return canvasDecision(mode);
+    return base;
   }
 
   const { contactSeedCount, hubSeedCount } = countSeedsByRole(seedNodes, mode);
@@ -185,7 +222,7 @@ export function nextEmptyDecision(
     hubSeedCount,
     hubSurvivorCount: summary.hubSurvivorCount,
   });
-  return held.state === state && held.mode === mode ? held : { state, mode };
+  return base.state === state && base.mode === mode ? base : { state, mode };
 }
 
 export function useGraphDeclutterDisclosure({
@@ -193,6 +230,7 @@ export function useGraphDeclutterDisclosure({
   seedNodes,
   seedNodesMode,
   seedError,
+  seedLoading = false,
   isFocusedNetwork,
   declutter,
   graphRevision,
@@ -227,6 +265,7 @@ export function useGraphDeclutterDisclosure({
       seedNodes,
       seedNodesMode,
       seedError,
+      seedLoading,
       isFocusedNetwork,
       declutter,
       rearmed,
@@ -237,6 +276,7 @@ export function useGraphDeclutterDisclosure({
     seedNodes,
     seedNodesMode,
     seedError,
+    seedLoading,
     isFocusedNetwork,
     declutter,
     filterOptions,

@@ -5,6 +5,7 @@ import type { ServiceResult } from '../../../utils/ServiceResultBuilder';
 import type { IDatabaseAccess } from '../../../types/IDatabaseAccess';
 import type { AgentReadScope } from '../../../types/kg/agentReadScopeToken';
 import { safeExecute } from '../../../utils/modernErrorHandling';
+import { yieldToEventLoop } from '../../../utils/yieldToEventLoop';
 
 // Import types from RelationshipService.types
 import type {
@@ -34,6 +35,14 @@ import {
   rowToRelation,
   createSingleNodeResult,
 } from './helpers';
+
+/**
+ * Story 70.4: `findPath` hands the event loop a turn every this many
+ * dequeued nodes, so a deep traversal never runs as one long stretch on
+ * main. Each node's relations are read in full when it is dequeued; no yield
+ * falls inside a statement or a transaction.
+ */
+export const FIND_PATH_YIELD_CHUNK_NODES = 64;
 
 /**
  * Handles network traversal and graph operations for relationships.
@@ -181,9 +190,14 @@ export class RelationshipNetworkService extends BaseService {
           { entityId: fromEntityId, path: [] },
         ];
         const paths: Relation[][] = [];
+        let dequeued = 0;
 
         while (queue.length > 0 && paths.length < 10) {
           const current = queue.shift()!;
+          dequeued += 1;
+          if (dequeued % FIND_PATH_YIELD_CHUNK_NODES === 0) {
+            await yieldToEventLoop();
+          }
 
           if (this.shouldSkipNode(current, maxDepth, visited)) {
             continue;

@@ -8,7 +8,7 @@
  * Pipeline: classify -> filter noise -> parse name -> score -> create suggestion
  */
 import { logger } from '../../../utils/logger';
-import { ConsentGatedError } from '../privacy/consentInterlock';
+import { consentErrorCode } from '../privacy/consentInterlock';
 import { SuggestionScoringService } from './SuggestionScoringService';
 import { NameParser } from './NameParser';
 import { ContactClassifier } from './ContactClassifier';
@@ -127,7 +127,7 @@ export class ContactSuggestionPipeline {
         this.activityRegistryService.failActivity(
           activityId,
           error instanceof Error ? error.message : 'Pipeline failed',
-          error instanceof ConsentGatedError ? error.code : undefined
+          consentErrorCode(error)
         );
       }
       throw error;

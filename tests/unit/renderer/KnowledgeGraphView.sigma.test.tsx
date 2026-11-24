@@ -163,21 +163,27 @@ vi.mock('../../../src/renderer/src/utils/logger', () => ({
 // (Story 86.5: an open node detail); `closeNodeDetail` is observable.
 // `mockShell.current` holds the modal signal the graph's Escape reads at
 // event time through `getState()` (Story 86.10).
-const { mockGraphMode, mockCloseNodeDetail, mockShell, mockNavigateClassic } =
-  vi.hoisted(() => ({
-    mockNavigateClassic: vi.fn(),
-    mockGraphMode: {
-      current: { centerEntityId: null } as Record<string, unknown>,
-    },
-    mockCloseNodeDetail: vi.fn(),
-    mockShell: {
-      current: { modalCount: 0, layerCount: 0, commandPaletteOpen: false },
-    },
-  }));
+const {
+  mockGraphMode,
+  mockCloseNodeDetail,
+  mockShell,
+  mockNavigateClassic,
+  mockSetGraphCenterEntity,
+} = vi.hoisted(() => ({
+  mockNavigateClassic: vi.fn(),
+  mockSetGraphCenterEntity: vi.fn(),
+  mockGraphMode: {
+    current: { centerEntityId: null } as Record<string, unknown>,
+  },
+  mockCloseNodeDetail: vi.fn(),
+  mockShell: {
+    current: { modalCount: 0, layerCount: 0, commandPaletteOpen: false },
+  },
+}));
 vi.mock('../../../src/renderer/src/stores/uiStore', () => {
   const state = () => ({
     setGraphStats: vi.fn(),
-    setGraphCenterEntity: vi.fn(),
+    setGraphCenterEntity: mockSetGraphCenterEntity,
     closeNodeDetail: mockCloseNodeDetail,
     navigateClassic: mockNavigateClassic,
     graphStats: {},
@@ -2488,6 +2494,93 @@ describe('KnowledgeGraphView graph view fixes', () => {
       { timeout: 3000 }
     );
     expect(screen.queryByTestId('graph-mode-empty-state-error')).toBeNull();
+  });
+
+  // DW-322 — a failed focused (ego) load shows the error shell, not an empty
+  // canvas, and its Retry refetches the focused network.
+  it('a failed focused-network load shows the error shell, and Retry refetches the focused network', async () => {
+    mockGraphMode.current = { centerEntityId: SEED_NODE_ID };
+    const network = window.kg.relation.network as ReturnType<typeof vi.fn>;
+    network.mockResolvedValue({ success: false, error: 'SQLITE_BUSY' });
+    try {
+      await mountView();
+
+      const shell = await screen.findByTestId(
+        'graph-mode-empty-state-error',
+        {},
+        { timeout: 3000 }
+      );
+      expect(shell.textContent).not.toContain('SQLITE_BUSY');
+      expect(screen.queryByTestId('sigma-canvas-container')).toBeNull();
+      const callsBefore = network.mock.calls.length;
+      // A way out of the focused view, besides Retry.
+      expect(
+        screen.getByRole('button', { name: 'Back to the full graph' })
+      ).toBeDefined();
+
+      // Retry in flight: the shell is held, Retry disabled.
+      let release: () => void = () => {};
+      const gate = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      network.mockImplementation(async () => {
+        await gate;
+        return buildNetworkResponse(SEED_NODE_ID);
+      });
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: /retry/i }));
+      });
+      expect(network.mock.calls).toHaveLength(callsBefore + 1);
+      expect(network.mock.calls.at(-1)?.[0]).toBe(SEED_NODE_ID);
+      expect(screen.getByTestId('graph-mode-empty-state-error')).toBeDefined();
+      expect(
+        (screen.getByRole('button', { name: /retry/i }) as HTMLButtonElement)
+          .disabled
+      ).toBe(true);
+
+      await act(async () => {
+        release();
+      });
+      await waitFor(
+        () =>
+          expect(screen.getByTestId('sigma-canvas-container')).toBeDefined(),
+        { timeout: 3000 }
+      );
+      expect(screen.queryByTestId('graph-mode-empty-state-error')).toBeNull();
+    } finally {
+      mockGraphMode.current = { centerEntityId: null };
+    }
+  });
+
+  it('the focused error shell leaves the focused view; the mode error shell has no such action (DW-322)', async () => {
+    mockGraphMode.current = { centerEntityId: SEED_NODE_ID };
+    const network = window.kg.relation.network as ReturnType<typeof vi.fn>;
+    network.mockResolvedValue({ success: false, error: 'NOT_FOUND' });
+    try {
+      const view = await mountView();
+      const exit = await screen.findByTestId(
+        'graph-mode-empty-state-error-exit-focus',
+        {},
+        { timeout: 3000 }
+      );
+      fireEvent.click(exit);
+      expect(mockSetGraphCenterEntity).toHaveBeenCalledWith(null);
+      view.unmount();
+
+      mockGraphMode.current = { centerEntityId: null };
+      failing = true;
+      await mountView();
+      await screen.findByTestId(
+        'graph-mode-empty-state-error',
+        {},
+        { timeout: 3000 }
+      );
+      expect(
+        screen.queryByTestId('graph-mode-empty-state-error-exit-focus')
+      ).toBeNull();
+    } finally {
+      mockGraphMode.current = { centerEntityId: null };
+    }
   });
 
   it('Reset to seed view, while focused and isolated, clears both and reframes (DW-115/156)', async () => {

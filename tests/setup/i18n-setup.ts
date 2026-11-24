@@ -1214,6 +1214,7 @@ i18n.use(initReactI18next).init({
               title: "Couldn't load the graph",
               description: 'Something went wrong while loading your network.',
               cta: 'Retry',
+              exitFocus: 'Back to the full graph',
             },
           },
         },

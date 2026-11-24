@@ -31,6 +31,10 @@
  *
  * - marker (Story 72.4): every return carries `_meta: { via: "PersonalFLOW" }`.
  *
+ * A call the ledger's full call queue refuses (Story 70.4) reaches
+ * `refuseBusy` instead: audited `refused` / `queue_full`, marked, and no
+ * seam or tool runs.
+ *
  * Every outcome is audited, refusals and throws included. The auditor never
  * throws into the pipeline. The dispatcher never broadcasts: services emit
  * through `GraphChangePort`.
@@ -39,6 +43,7 @@ import * as z from 'zod/v4';
 import {
   agentErrorResult,
   HANDLER_FAILED_MESSAGE,
+  queueFullResult,
   type AgentErrorResult,
 } from '../../../shared/agentSurface/agentSurfaceTypes';
 import type { AgentCatalogEntry, AgentToolName } from '../../../mcp/catalog';
@@ -212,6 +217,36 @@ async function scopeCall(
     });
     return { refusal: { result: genericFailure(), threw: true } };
   }
+}
+
+/**
+ * Story 70.4: the ledger's call queue is full. The envelope is read
+ * leniently, only to name the served tool in the audit record; no seam and
+ * no tool runs. The refusal coalesces per `(host, queue_full)` like every
+ * other refusal.
+ */
+async function refuseBusy(
+  context: AgentLedgerCallContext,
+  params: unknown,
+  audit: (ctx: AgentDispatchContext, outcome: AgentCallOutcome) => Promise<void>
+): Promise<AgentToolResult> {
+  const ctx: AgentDispatchContext = {
+    ...context,
+    at: new Date().toISOString(),
+  };
+  const { name, arguments: args } = (
+    typeof params === 'object' && params !== null ? params : {}
+  ) as { name?: unknown; arguments?: unknown };
+  const entry =
+    typeof name === 'string' ? findServedEntry(ctx.profile, name) : null;
+  // Hashed as the non-busy path would hash the same call.
+  await audit(ctx, {
+    kind: 'busy',
+    entry,
+    name: typeof name === 'string' ? name : null,
+    args: typeof name === 'string' ? (args ?? {}) : params,
+  });
+  return withAgentMarker(queueFullResult());
 }
 
 /** Build the ledger call handler that serves agent tools from main. */
@@ -389,6 +424,7 @@ export function createAgentDispatcher(
   return {
     catalog: (context) => Promise.resolve(ledgerCatalog(context.profile)),
     call,
+    refuseBusy: (context, params) => refuseBusy(context, params, audit),
     flush: () => auditor.flush?.(),
   };
 }

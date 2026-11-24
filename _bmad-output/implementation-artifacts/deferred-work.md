@@ -3153,9 +3153,10 @@ status: open
 - source_spec: `_bmad-output/implementation-artifacts/spec-70-1-personalflow-listens-for-agents-on-a-private-local-connection.md`
   summary: The per-connection frame queue is unbounded while the call handler is slow.
   evidence: `ledgerConnection.ts:108-116` queues frames up to 1 MiB each. Only an authenticated peer can reach it, and the default handler answers immediately. Story 70.2's dispatcher must enforce the 32-call bound with `queue_full`.
-  status: open
   severity: medium
   triaged: 2026-11-19 still open — ledgerConnection.ts:121 enqueue still chains frames without a bound. Story 70.2's dispatcher (merged) added no 32-call limit or queue_full, which matches nothing in src. (owner: 70-4-agent-bursts-never-freeze-the-app)
+  resolution: Story 70.4. The connection's promise chain now serves the pre-auth `hello` stages only. Once ready, a `call` goes to the ledger-wide `AgentCallQueue` (`src/electron/main/agentLedger/agentCallQueue.ts`), bounded at 32 pending calls across every session; every other frame is answered inline and never queued.
+  status: done 2026-11-24
 
 - source_spec: `_bmad-output/implementation-artifacts/spec-70-1-personalflow-listens-for-agents-on-a-private-local-connection.md`
   summary: Nothing tests the `src/main/index.ts` ledger wiring (start after services ready, sync file discard and stop on `before-quit`).
@@ -3239,9 +3240,10 @@ status: open
 - source_spec: `_bmad-output/implementation-artifacts/spec-70-2-agent-commands-run-on-the-app-s-own-services.md`
   summary: The global bound of 32 pending agent calls (`RATE_LIMITED` / `queue_full`, audited at most once per host per 10 s) belongs to Story 70.4, not 70.2.
   evidence: The 70.1 deferral above says "Story 70.2's dispatcher must enforce the 32-call bound", but Epic 70 assigns queueing and yielding to Story 70.4 ("Agent bursts never freeze the app"); 70.2's spec excludes it. Per-connection calls already run one at a time (`ledgerConnection.ts` queue).
-  status: open
   severity: medium
   triaged: 2026-11-19 still open — owned by 70-4 (backlog); per-connection queue only
+  resolution: Story 70.4. `MAX_PENDING_AGENT_CALLS = 32` (`agentCallQueue.ts`) caps queued plus executing calls. A call over it is answered at once with `RATE_LIMITED` and `retry_after_ms: 1000`, never queued, and audited `refused` / `queue_full` through the dispatcher's `refuseBusy`, coalesced per `(host, reason)` in the auditor's 10 s window.
+  status: done 2026-11-24
 
 ## Deferred from: review of Story 70.2 Agent commands run on the app's own services (2026-11-17)
 
@@ -3488,7 +3490,8 @@ origin: review of branch `fix/dw-consent-followups` (`spec-dw-312-280-253-227-22
 location: src/plugins/gmail/GmailConnector.ts (inherited `BaseDataConnector.testConnection`, `authenticate`, `fetchData` catch), src/plugins/apple-contacts/connector/AppleContactsConnector.ts (`isAuthenticated`)
 severity: medium
 reason: `GmailConnector` inherits `BaseDataConnector.testConnection`, which reports `healthy: true` from `isAuthenticated` alone, so Gmail looks healthy while `gmail` consent is withdrawn — the gap DW-228 closed for Apple. `GmailConnector.authenticate` and the `fetchData` catch rebuild a thrown `ConsentGatedError` without its `code` (DW-227 fixed only the returned `getMessages` result). `AppleContactsConnector.isAuthenticated` (`connector:check`) ignores consent while `testConnection` now refuses. No production caller of `connector:test-connection` / `connector:check` today.
-status: open
+status: done 2026-11-24
+resolution: `GmailConnector.testConnection` reads the gmail consent gate once (new `GmailService.checkConsent`) and returns the refusal with its `CONSENT_*` code before credentials; `isAuthenticated` on both connectors is false while consent is refused; every connector catch keeps a thrown `ConsentGatedError` code via the shared `consentCodeOf`/`consentErrorCode` helpers in `consentInterlock.ts`. (`spec-dw-320-321-322-consent-and-graph-followups.md`)
 
 ### DW-321: A consent-stopped activity card shows the consent copy but offers no way to act on it
 
@@ -3496,7 +3499,8 @@ origin: review of branch `fix/dw-consent-followups` (`spec-dw-312-280-253-227-22
 location: src/renderer/src/components/activity/ActivityCard.tsx
 severity: medium
 reason: The `CONSENT_UNAVAILABLE` copy says to use Manage consent, but the card has no consent control or link to Settings → Privacy. Its Retry reruns straight into the same refusal. The text sits in a `truncate` span with no `title`, so the long consent copy is cut off. Fix: a consent CTA (or route) for a consent code, Retry suppressed or relabelled while consent is not `allow`, and the full text exposed.
-status: open
+status: done 2026-11-24
+resolution: A consent-stopped Gmail activity card manages consent in place (user decision): the expanded body offers Manage consent (the Gmail consent row); Retry follows the gmail consent record (hidden until granted, re-read on the row's changes); the full message is exposed to assistive tech; non-Gmail consent codes show the message only. (`spec-dw-320-321-322-consent-and-graph-followups.md`)
 
 ### DW-322: A failed focused-network (ego) graph load still shows an empty canvas with no message or Retry
 
@@ -3504,4 +3508,32 @@ origin: review of branch `fix/dw-graph-view` (`spec-dw-79-115-116-126-156-244-gr
 location: src/renderer/src/hooks/domain/useGraphDeclutterDisclosure.ts (`nextEmptyDecision` returns `canvas` for `isFocusedNetwork`), the focused-network seed hook
 severity: medium
 reason: DW-79 fixed the mode-seed path only. With `centerEntityId` set, `useGraphSeed` is disabled and the focused-network seed hook loads the graph; a failure there still leaves an empty canvas, the DW-79 symptom. Fix: surface that hook's error through the same `'error'` decision and Retry.
+status: done 2026-11-24
+resolution: The focused-network seed's load error and loading state feed the `'error'` decision (now checked before the focused-network canvas shortcut); Retry reloads the focused network, and a second action returns to the full graph. (`spec-dw-320-321-322-consent-and-graph-followups.md`)
+
+### DW-323: The heavy agent tools are not yet bound by the per-session ceilings
+
+origin: Story 70.4 decision Q2 (user decision 2026-11-24, option A)
+location: src/services/kg/workflows/DuplicateScanService.ts, src/services/kg/intelligence/CrmSummaryService.ts, src/services/kg/relationship/RelationshipNetworkService.ts (`findPath`)
+source_spec: `_bmad-output/implementation-artifacts/spec-70-4-agent-bursts-never-freeze-the-app.md`
+severity: medium
+reason: Epic 70 Story 70.4 AC 3 wants the heavy tools (`find-duplicates`, `crm-summary`, deep `find-path`) "bounded by the per-session ceilings (71.8)". 70.4 ships the chunked yields only; the entity, byte and traversal ceilings do not exist until Story 71.8. When 71.8 lands its ceilings, bind the heavy tools (`find-duplicates`, `find-path`, `crm-summary`, `gap-analysis`) to them. The epic AC and Story 71.8 carry the same pointer ("amended by user decision 2026-11-24").
+status: open
+
+### DW-324: One host can take all 32 agent call slots
+
+origin: Story 70.4 design note D4 (named residual, user decision 2026-11-24)
+location: src/electron/main/agentLedger/agentCallQueue.ts
+source_spec: `_bmad-output/implementation-artifacts/spec-70-4-agent-bursts-never-freeze-the-app.md`
+severity: low
+reason: The 32-call bound is global, with no per-host share and no global execution limit, so one busy host (several sessions, or one pipelining session) can fill every slot and every other host's calls get `RATE_LIMITED` / `queue_full` until its calls drain. If wanted, Story 71.8 adds a per-host share of the bound alongside its per-host rate limits. Lanes of different sessions run concurrently, so up to 32 heavy scans (one per session) can each hold a full contact snapshot at once; that memory and concurrency risk goes to 71.8 with the per-host share.
+status: open
+
+### DW-325: The app's persisted duplicate scan can store a pending suggestion for a contact deleted mid-scan
+
+origin: Story 70.4 review pass 1 (Verification Gap), 2026-11-24
+location: src/services/kg/workflows/DuplicateScanService.ts (`runFullScan` → `storeDuplicateSuggestions`), `getDuplicateSuggestions`
+source_spec: `_bmad-output/implementation-artifacts/spec-70-4-agent-bursts-never-freeze-the-app.md`
+severity: low
+reason: The scan scores the contacts it read at the start. Deletes are soft (`is_current = 0`), so the foreign keys still resolve, and a contact deleted while the scan runs is stored as a `pending` suggestion. `getDuplicateSuggestions` does not filter on `is_current`. This could already happen for a delete committed between the scan's read and its write. Story 70.4's yields (every 250 pairs) widen that window; they do not create it. The agent tool runs with `persist: false` and stores nothing. Fix: filter non-current contacts in `getDuplicateSuggestions`, or re-check `is_current` before the upsert.
 status: open

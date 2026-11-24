@@ -150,7 +150,9 @@ describe('nextEmptyDecision', () => {
     expect(decision).toBe(held);
   });
 
-  it('a focused network never shows the error shell', () => {
+  // DW-322 — a failed focused (ego) load shows the error shell, not an empty
+  // canvas. The view passes the focused load's error and loading state.
+  it('a failed focused-network load shows the error shell', () => {
     const decision = nextEmptyDecision(CANVAS_COMPANY, {
       mode: 'workRelationships',
       seedNodes: [],
@@ -160,7 +162,66 @@ describe('nextEmptyDecision', () => {
       declutter: null,
       rearmed: false,
     });
-    expect(decision).toBe(CANVAS_COMPANY);
+    expect(decision).toEqual({ state: 'error', mode: 'workRelationships' });
+  });
+
+  it('a focused network with no error and an empty seed stays on the canvas, not the mode-empty shell', () => {
+    // A usable tally with no survivors would give a non-mode-topology the
+    // mode-empty shell; a focused network must still get the canvas.
+    const inputs = {
+      mode: 'workRelationships' as const,
+      seedNodes: [],
+      seedNodesMode: 'workRelationships' as const,
+      seedError: null,
+      seedLoading: false,
+      declutter: makeSummary('workRelationships', {
+        hubSurvivorCount: 0,
+        contactSurvivorCount: 0,
+      }),
+      rearmed: true,
+    };
+    expect(
+      nextEmptyDecision(CANVAS_COMPANY, { ...inputs, isFocusedNetwork: false })
+        .state
+    ).not.toBe('canvas');
+    expect(
+      nextEmptyDecision(CANVAS_COMPANY, { ...inputs, isFocusedNetwork: true })
+    ).toBe(CANVAS_COMPANY);
+  });
+
+  it('holds the focused error shell while its Retry is in flight', () => {
+    const held: GraphEmptyStateDecision = {
+      state: 'error',
+      mode: 'workRelationships',
+    };
+    const decision = nextEmptyDecision(held, {
+      mode: 'workRelationships',
+      seedNodes: [],
+      seedNodesMode: null,
+      seedError: null,
+      seedLoading: true,
+      isFocusedNetwork: true,
+      declutter: null,
+      rearmed: false,
+    });
+    expect(decision).toBe(held);
+  });
+
+  it('a focused Retry that lands returns to the canvas', () => {
+    const decision = nextEmptyDecision(
+      { state: 'error', mode: 'workRelationships' },
+      {
+        mode: 'workRelationships',
+        seedNodes: [makeSeedNode('person')],
+        seedNodesMode: null,
+        seedError: null,
+        seedLoading: false,
+        isFocusedNetwork: true,
+        declutter: null,
+        rearmed: false,
+      }
+    );
+    expect(decision).toEqual(CANVAS_COMPANY);
   });
 
   it('keeps the error shell while a Retry is in flight — no empty canvas in between', () => {

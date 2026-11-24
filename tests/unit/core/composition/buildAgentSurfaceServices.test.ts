@@ -125,7 +125,7 @@ describe('buildAgentSurfaceServices', () => {
     const { tree } = fakeElectronServices();
     await buildAgentSurfaceServices(tree);
     const deps = readServiceCtor.mock.calls.at(-1)![0];
-    expect(deps.crmSummaryService.getCrmSummaryCounts()).toEqual({
+    expect(await deps.crmSummaryService.getCrmSummaryCounts()).toEqual({
       success: true,
       data: {
         total_relationships: 3,

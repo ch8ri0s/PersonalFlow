@@ -43,7 +43,7 @@ export function createCrmSummaryHandler(
       // Whole-graph counts (relations, orphans, missing info, top tags) come
       // from the service: a failed read is an error response, never a 0.
       // Story 72.5: every figure leaves out out-of-scope records.
-      const counts = reads.getCrmSummaryCounts(scope);
+      const counts = await reads.getCrmSummaryCounts(scope);
       if (!counts.success || !counts.data) {
         return errorResponse(
           `Error: ${counts.error || 'Failed to generate summary'}`

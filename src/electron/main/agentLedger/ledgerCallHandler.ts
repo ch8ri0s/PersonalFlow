@@ -18,6 +18,15 @@ export interface AgentLedgerCallContext {
 export interface AgentLedgerCallHandler {
   catalog(context: AgentLedgerCallContext): Promise<unknown>;
   call(context: AgentLedgerCallContext, params: unknown): Promise<unknown>;
+  /**
+   * Story 70.4: answers (and audits) a `call` the ledger refuses because its
+   * call queue is full. No seam and no tool runs. When absent, the ledger
+   * answers the bare `RATE_LIMITED` / queue-full result itself.
+   */
+  refuseBusy?(
+    context: AgentLedgerCallContext,
+    params: unknown
+  ): Promise<unknown>;
   /** Writes pending audit summaries now; the ledger calls it on stop. */
   flush?(): void;
 }

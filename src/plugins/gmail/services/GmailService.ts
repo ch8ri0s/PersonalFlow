@@ -24,7 +24,7 @@ import type {
   GmailOAuthCompletionListener,
   GmailOAuthFailureListener,
 } from './oauth/gmailOAuthEvents';
-import type { GmailConsentGate } from './gmailConsentGate';
+import type { GmailConsentGate, GmailConsentRefusal } from './gmailConsentGate';
 import {
   resolveGmailAccessTokenOrThrow,
   serviceResultFromCaughtTokenError,
@@ -179,6 +179,14 @@ export class GmailService {
     }
 
     return this.oauth.refreshTokens(integration_id);
+  }
+
+  /**
+   * DW-320 — consult the `gmail` consent gate without touching credentials.
+   * Resolves `null` when access is allowed, else the refusal to report.
+   */
+  checkConsent(): Promise<GmailConsentRefusal | null> {
+    return this.consentGate();
   }
 
   isAuthenticated(integration_id: string): Promise<boolean> {

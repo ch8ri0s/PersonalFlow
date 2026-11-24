@@ -5,6 +5,101 @@ import { ActivityCard } from '../../../../src/renderer/src/components/activity/A
 import type { ActivityItem } from '../../../../src/renderer/src/hooks/activity/useActivityCenter';
 import en from '../../../../src/renderer/src/i18n/locales/en.json';
 
+import { act } from '@testing-library/react';
+
+/**
+ * The gmail consent record the card reads (`useConsent`). A real hook over a
+ * module store: `refresh` re-renders with whatever the store holds, so the
+ * card only shows Retry when the record says granted.
+ */
+const consentStore = vi.hoisted(() => ({
+  gmail: null as null | { granted: boolean; revokedAt: string | null },
+  isLoading: false,
+  refreshCalls: 0,
+}));
+const GRANTED = { granted: true, revokedAt: null };
+const REVOKED = { granted: false, revokedAt: '2026-11-24T10:00:00Z' };
+
+vi.mock('../../../../src/renderer/src/hooks/useConsent', async () => {
+  const { useReducer } = await vi.importActual<typeof import('react')>('react');
+  return {
+    useConsent: () => {
+      const [, rerender] = useReducer((n: number) => n + 1, 0);
+      return {
+        consents: consentStore.gmail
+          ? [{ integrationType: 'gmail', scopes: [], ...consentStore.gmail }]
+          : [],
+        isLoading: consentStore.isLoading,
+        refresh: async () => {
+          consentStore.refreshCalls += 1;
+          rerender();
+        },
+      };
+    },
+  };
+});
+
+// The Gmail consent row is covered by its own tests. The stub mirrors its
+// contract: a grant or revoke writes the record, then reports the change; a
+// grant whose write rejects reports nothing and leaves the record as it was.
+vi.mock(
+  '../../../../src/renderer/src/components/settings/privacy/IntegrationConsentRow',
+  () => ({
+    default: ({
+      integrationType,
+      onConsentChange,
+      onConsentGranted,
+    }: {
+      integrationType: string;
+      onConsentChange?: () => void;
+      onConsentGranted?: () => void;
+    }) => (
+      <div data-testid="stub-consent-row" data-integration={integrationType}>
+        <button
+          type="button"
+          data-testid="stub-row-grant"
+          onClick={() => {
+            consentStore.gmail = { granted: true, revokedAt: null };
+            onConsentChange?.();
+            onConsentGranted?.();
+          }}
+        >
+          Grant
+        </button>
+        <button
+          type="button"
+          data-testid="stub-row-revoke"
+          onClick={() => {
+            consentStore.gmail = {
+              granted: false,
+              revokedAt: '2026-11-24T11:00:00Z',
+            };
+            onConsentChange?.();
+          }}
+        >
+          Revoke
+        </button>
+        <button
+          type="button"
+          data-testid="stub-row-grant-fails"
+          onClick={async () => {
+            try {
+              await Promise.reject(new Error('grant IPC failed'));
+              consentStore.gmail = { granted: true, revokedAt: null };
+              onConsentChange?.();
+              onConsentGranted?.();
+            } catch {
+              // The real row shows its error and reports no change.
+            }
+          }}
+        >
+          Grant fails
+        </button>
+      </div>
+    ),
+  })
+);
+
 const BACKEND_CONSENT_ENGLISH =
   'Consent for Gmail is missing or has been withdrawn';
 
@@ -241,7 +336,7 @@ describe('ActivityCard', () => {
           />
         );
 
-        expect(screen.getByText(copy)).toBeInTheDocument();
+        expect(screen.getAllByText(copy).length).toBeGreaterThan(0);
         expect(screen.queryByText(BACKEND_CONSENT_ENGLISH)).toBeNull();
       }
     );
@@ -260,6 +355,169 @@ describe('ActivityCard', () => {
       );
 
       expect(screen.getByText('Connection timeout')).toBeInTheDocument();
+    });
+  });
+
+  // DW-321 — a consent-stopped card manages consent in place.
+  describe('Consent-stopped state (DW-321)', () => {
+    const onRetry = vi.fn();
+    const consentActivity = (overrides: Partial<ActivityItem> = {}) =>
+      makeActivity({
+        status: 'failed',
+        errorMessage: BACKEND_CONSENT_ENGLISH,
+        errorCode: 'CONSENT_REQUIRED',
+        completedAt: '2026-02-18T10:05:00Z',
+        ...overrides,
+      });
+    const copy = en.settings.integrations.consentInactiveMessage;
+    const retryButton = () =>
+      screen.queryByRole('button', { name: /Retry Gmail Scan/i });
+    const expand = () =>
+      fireEvent.click(screen.getByRole('button', { name: /^Gmail Scan/ }));
+    const renderCard = (activity = consentActivity()) =>
+      render(
+        <ActivityCard
+          activity={activity}
+          onCancel={onCancel}
+          onRetry={onRetry}
+        />
+      );
+    const openConsentRow = () => {
+      expand();
+      fireEvent.click(screen.getByTestId('gmail-scan-manage-consent'));
+    };
+
+    beforeEach(() => {
+      onRetry.mockReset();
+      consentStore.gmail = REVOKED;
+      consentStore.isLoading = false;
+      consentStore.refreshCalls = 0;
+    });
+
+    it('hides Retry; the row carries the full message as title and description', () => {
+      renderCard();
+
+      expect(retryButton()).toBeNull();
+      const row = screen
+        .getAllByText(copy)
+        .find((n) => n.hasAttribute('title'))!;
+      expect(row).toHaveAttribute('title', copy);
+      const describedBy = row.getAttribute('aria-describedby');
+      expect(describedBy).toBeTruthy();
+      const description = document.getElementById(describedBy!);
+      expect(description).toHaveTextContent(copy);
+      expect(description).toHaveClass('sr-only');
+      expect(row).toHaveAccessibleDescription(copy);
+    });
+
+    it('shows Retry on mount when consent was already granted elsewhere', () => {
+      consentStore.gmail = GRANTED;
+      renderCard();
+
+      expect(retryButton()).not.toBeNull();
+    });
+
+    it('keeps Retry hidden while the consent read is loading', () => {
+      consentStore.gmail = GRANTED;
+      consentStore.isLoading = true;
+      renderCard();
+
+      expect(retryButton()).toBeNull();
+    });
+
+    it('expanded body offers Manage consent for the Gmail row, message shown once', () => {
+      renderCard();
+      openConsentRow();
+
+      expect(screen.getByTestId('stub-consent-row')).toHaveAttribute(
+        'data-integration',
+        'gmail'
+      );
+      // The step list already shows the failure text: no second paragraph.
+      expect(
+        screen.getByTestId('activity-consent-actions').textContent
+      ).not.toContain(copy);
+      expect(
+        screen
+          .getAllByText(copy)
+          .filter(
+            (n) => !n.hasAttribute('title') && !n.classList.contains('sr-only')
+          )
+      ).toHaveLength(1);
+      expect(retryButton()).toBeNull();
+    });
+
+    it('shows Retry after a grant from the card, and it reruns', async () => {
+      renderCard();
+      openConsentRow();
+      await act(async () => {
+        fireEvent.click(screen.getByTestId('stub-row-grant'));
+      });
+
+      const retry = retryButton();
+      expect(retry).not.toBeNull();
+      fireEvent.click(retry!);
+      expect(onRetry).toHaveBeenCalledWith('act-1');
+    });
+
+    it('hides Retry again after grant then revoke', async () => {
+      renderCard();
+      openConsentRow();
+      await act(async () => {
+        fireEvent.click(screen.getByTestId('stub-row-grant'));
+      });
+      expect(retryButton()).not.toBeNull();
+
+      await act(async () => {
+        fireEvent.click(screen.getByTestId('stub-row-revoke'));
+      });
+      expect(retryButton()).toBeNull();
+    });
+
+    it('keeps Retry hidden when the grant fails', async () => {
+      renderCard();
+      openConsentRow();
+      await act(async () => {
+        fireEvent.click(screen.getByTestId('stub-row-grant-fails'));
+      });
+
+      expect(consentStore.refreshCalls).toBe(0);
+      expect(retryButton()).toBeNull();
+    });
+
+    it('a non-Gmail workflow with a consent code shows the message only, no Retry', () => {
+      consentStore.gmail = GRANTED;
+      renderCard(
+        consentActivity({ workflowType: 'bulk_import', title: 'Gmail Scan' })
+      );
+      expand();
+
+      expect(retryButton()).toBeNull();
+      expect(screen.queryByTestId('gmail-scan-manage-consent')).toBeNull();
+      expect(screen.getAllByText(copy).length).toBeGreaterThan(0);
+    });
+
+    it('a failure without a consent code keeps the text and Retry, no consent control', () => {
+      render(
+        <ActivityCard
+          activity={makeActivity({
+            status: 'failed',
+            errorMessage: 'Connection timeout',
+            errorCode: 'NETWORK_ERROR',
+          })}
+          onCancel={onCancel}
+          onRetry={onRetry}
+        />
+      );
+      expand();
+
+      for (const node of screen.getAllByText('Connection timeout')) {
+        expect(node).not.toHaveAttribute('title');
+        expect(node).not.toHaveAttribute('aria-describedby');
+      }
+      expect(retryButton()).not.toBeNull();
+      expect(screen.queryByTestId('activity-consent-actions')).toBeNull();
+      expect(screen.queryByTestId('gmail-scan-manage-consent')).toBeNull();
     });
   });
 

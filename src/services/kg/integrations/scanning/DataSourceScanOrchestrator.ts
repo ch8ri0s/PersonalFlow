@@ -20,7 +20,7 @@ import type {
 import type { DiscoveredContact } from './types';
 import type { ActivityRegistryService } from '../../orchestration/ActivityRegistryService';
 import {
-  ConsentGatedError,
+  consentErrorCode,
   CONSENT_REQUIRED_CODE,
   CONSENT_UNAVAILABLE_CODE,
 } from '../../privacy/consentInterlock';
@@ -403,8 +403,7 @@ export class DataSourceScanOrchestrator {
 
   private setErrorStatus(error: unknown): void {
     const errorMessage = error instanceof Error ? error.message : 'Scan failed';
-    const errorCode =
-      error instanceof ConsentGatedError ? error.code : undefined;
+    const errorCode = consentErrorCode(error);
     if (this.scanProgress) {
       this.scanProgress.status = 'error';
       this.scanProgress.error_message = errorMessage;

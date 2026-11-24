@@ -189,15 +189,17 @@ export function nextEmptyDecision(
     rearmed,
   }: DecisionInputs
 ): GraphEmptyStateDecision {
+  // A failed load gets the error shell first — for a focused ego network too
+  // (DW-322), where `seedError` / `seedLoading` are the focused load's.
+  const failed = errorDecision(held, mode, seedError, seedLoading);
+  if (failed !== null) return failed;
+
   // A focused ego network is curated, not a mode topology — never empty.
   if (isFocusedNetwork) {
     return held.state === 'canvas' && held.mode === mode
       ? held
       : canvasDecision(mode);
   }
-
-  const failed = errorDecision(held, mode, seedError, seedLoading);
-  if (failed !== null) return failed;
 
   // The error has cleared (Retry) and the load landed: the canvas is unmounted behind the error
   // shell, so nothing can refresh the survivor tally until it mounts again.

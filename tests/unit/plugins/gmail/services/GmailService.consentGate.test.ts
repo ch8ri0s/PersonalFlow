@@ -560,3 +560,61 @@ describe('GmailService.handleCallback — consent gate (DW-158)', () => {
     expect(getConsent).toHaveBeenCalledTimes(2);
   });
 });
+
+describe('GmailService.checkConsent + GmailConnector health (DW-320)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    global.fetch = vi.fn();
+  });
+
+  it('checkConsent resolves null when consent is granted', async () => {
+    const { service } = buildService({
+      getConsent: consentIs(GRANTED),
+      getSetting: sealed(),
+    });
+
+    await expect(service.checkConsent()).resolves.toBeNull();
+  });
+
+  it.each([
+    ['withdrawn', consentIs(REVOKED), CONSENT_REQUIRED_CODE],
+    [
+      'unreadable',
+      vi.fn().mockRejectedValue(new Error('store gone')),
+      CONSENT_UNAVAILABLE_CODE,
+    ],
+  ])(
+    'testConnection with %s consent reports the refusal and reads no credentials',
+    async (_label, getConsent, code) => {
+      const { service, mockSecureStorage } = buildService({
+        getConsent,
+        getSetting: sealed(),
+      });
+      const isAuthenticated = vi.fn().mockResolvedValue(true);
+      (service as any).oauth.isAuthenticated = isAuthenticated;
+      const connector = new GmailConnector(service);
+
+      const result = await connector.testConnection(INTEGRATION_ID);
+
+      expect(result.success).toBe(false);
+      expect(result.code).toBe(code);
+      expect(isAuthenticated).not.toHaveBeenCalled();
+      expect(mockSecureStorage.getPassword).not.toHaveBeenCalled();
+      await expect(service.checkConsent()).resolves.toMatchObject({ code });
+    }
+  );
+
+  it('testConnection with granted consent keeps the healthy answer', async () => {
+    const { service } = buildService({
+      getConsent: consentIs(GRANTED),
+      getSetting: sealed(),
+    });
+    (service as any).oauth.isAuthenticated = vi.fn().mockResolvedValue(true);
+    const connector = new GmailConnector(service);
+
+    const result = await connector.testConnection(INTEGRATION_ID);
+
+    expect(result.success).toBe(true);
+    expect(result.data?.healthy).toBe(true);
+  });
+});

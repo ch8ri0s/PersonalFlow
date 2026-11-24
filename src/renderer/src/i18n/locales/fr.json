@@ -3572,7 +3572,8 @@
       "error": {
         "title": "Impossible de charger le graphe",
         "description": "Une erreur est survenue lors du chargement de votre réseau.",
-        "cta": "Réessayer"
+        "cta": "Réessayer",
+        "exitFocus": "Revenir au graphe complet"
       }
     }
   },

@@ -95,6 +95,27 @@ export class ConsentGatedError extends Error {
   }
 }
 
+/**
+ * The `code` of a thrown {@link ConsentGatedError}, or `undefined` for any
+ * other error — so a catch can keep a consent refusal's code (DW-320).
+ */
+export function consentErrorCode(
+  error: unknown
+): ConsentGatedError['code'] | undefined {
+  return error instanceof ConsentGatedError ? error.code : undefined;
+}
+
+/**
+ * `{ code }` for a thrown {@link ConsentGatedError}, else `{}` — to spread
+ * into a failed `ServiceResult` (DW-320).
+ */
+export function consentCodeOf(error: unknown): {
+  code?: ConsentGatedError['code'];
+} {
+  const code = consentErrorCode(error);
+  return code ? { code } : {};
+}
+
 /** The `Consent` entity shape the interlock reads (subset). */
 export interface ConsentInterlockRecord {
   granted?: boolean;

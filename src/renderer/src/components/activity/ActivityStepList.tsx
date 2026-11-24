@@ -9,7 +9,7 @@ import React from 'react';
 import { Loader2 } from 'lucide-react';
 import { useTranslation } from '../../hooks';
 import { WORKFLOW_STAGES } from './activityConstants';
-import { activityConsentMessage } from './activityErrorMessage';
+import { activityStepFailureText } from './activityErrorMessage';
 import type {
   ActivityItem,
   StageTimestamp,
@@ -64,9 +64,7 @@ export const ActivityStepList: React.FC<ActivityStepListProps> = ({
 
   const isActivityCompleted = activity.status === 'completed';
   const isFailed = activity.status === 'failed';
-  const failureText = isFailed
-    ? (activityConsentMessage(activity, t) ?? activity.errorMessage)
-    : null;
+  const failureText = activityStepFailureText(activity, t);
   const isCancelled = activity.status === 'cancelled';
 
   const steps = Array.from({ length: stageCount }, (_, i) => {

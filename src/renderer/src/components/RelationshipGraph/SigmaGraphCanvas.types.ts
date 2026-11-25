@@ -83,6 +83,11 @@ export interface SigmaGraphCanvasProps {
   /** Ref callback to expose the graphology graph for reading bridge/community attrs */
   graphRef?: RefObject<MultiGraph | null>;
   /**
+   * Receives the canvas container element, the graph's focus fallback
+   * (DW-247/331). Null while the canvas is not mounted.
+   */
+  canvasContainerRef?: RefObject<HTMLElement | null>;
+  /**
    * Shown instead of the default message when Sigma fails (Story 86.7):
    * Graph mode passes its load-error panel; `/network` keeps the message.
    */

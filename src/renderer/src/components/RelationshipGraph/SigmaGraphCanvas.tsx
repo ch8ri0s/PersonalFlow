@@ -9,8 +9,7 @@ import React, {
 import Sigma from 'sigma';
 import { logger } from '../../utils/logger';
 import { settingsClient } from '../../ipc/clients';
-import { EntityContextMenu } from './EntityContextMenu';
-import { EdgeContextMenu } from './EdgeContextMenu';
+import { SigmaContextMenus, type EntityMenuState } from './SigmaContextMenus';
 import { GraphHintBar } from './GraphHintBar';
 import { useSigmaInferredEdges } from './hooks/useSigmaInferredEdges';
 import { useContainerWidthReady } from './hooks/useContainerWidthReady';
@@ -18,7 +17,6 @@ import { useSigmaContainerResize } from './hooks/useSigmaContainerResize';
 import { useExpandCollapseGraph } from '../../hooks/domain/useExpandCollapseGraph';
 import { useGraphNavigation } from '../../hooks/domain/useGraphNavigation';
 import { useTranslation } from '../../hooks';
-import type { EntityNodeData } from './types';
 import { SigmaErrorBoundary } from './SigmaErrorBoundary';
 import { createOverlayRedraw } from './sigmaOverlayRedraw';
 import {
@@ -62,6 +60,7 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
   resetToSeedRef,
   cameraRef,
   graphRef,
+  canvasContainerRef,
 }) => {
   const { tGraphMode } = useTranslation();
   const webglChecked = useRef(false);
@@ -102,11 +101,7 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
   const [isolateActive, setIsolateActive] = useState(false);
 
   // Context menu state
-  const [contextMenu, setContextMenu] = useState<{
-    x: number;
-    y: number;
-    entity: EntityNodeData;
-  } | null>(null);
+  const [contextMenu, setContextMenu] = useState<EntityMenuState | null>(null);
 
   // Stable empty array fallback — avoids recreating the graphology graph on
   // every render when seedNodes hasn't loaded yet (seedNodes || [] creates a
@@ -219,6 +214,15 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
     }
     return undefined;
   }, [graphRef, expandCollapse.graph]);
+
+  // Expose the canvas container to the parent as its focus fallback (DW-331).
+  useEffect(() => {
+    if (!canvasContainerRef) return undefined;
+    canvasContainerRef.current = containerRef.current;
+    return () => {
+      canvasContainerRef.current = null;
+    };
+  }, [canvasContainerRef]);
 
   // Notify parent of mirror state changes
   const prevMirrorRef = useRef(expandCollapse.mirrorState);
@@ -642,36 +646,22 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
         </div>
       )}
 
-      {/* Context menu */}
-      {contextMenu && (
-        <EntityContextMenu
-          x={contextMenu.x}
-          y={contextMenu.y}
-          entity={contextMenu.entity}
-          onClose={() => setContextMenu(null)}
-          onViewDetails={() => {
-            if (hasSeedNodes) {
-              expandCollapse.selectNode(contextMenu.entity.entityId || null);
-            }
-            setContextMenu(null);
-          }}
-          onNavigate={contextMenuNavigate}
-          getFocusFallback={() => containerRef.current}
-        />
-      )}
-
-      {/* Inferred-edge Confirm/Dismiss menu (dashed suggested connections) */}
-      {inferredEdgeMenu && (
-        <EdgeContextMenu
-          x={inferredEdgeMenu.x}
-          y={inferredEdgeMenu.y}
-          evidence={inferredEdgeMenu.ref.evidence}
-          onClose={closeInferredEdgeMenu}
-          onConfirm={confirmInferred}
-          onDismiss={dismissInferred}
-          getFocusFallback={() => containerRef.current}
-        />
-      )}
+      <SigmaContextMenus
+        entityMenu={contextMenu}
+        onEntityMenuClose={() => setContextMenu(null)}
+        onViewDetails={() => {
+          if (hasSeedNodes && contextMenu) {
+            expandCollapse.selectNode(contextMenu.entity.entityId || null);
+          }
+          setContextMenu(null);
+        }}
+        onNavigate={contextMenuNavigate}
+        edgeMenu={inferredEdgeMenu}
+        onEdgeMenuClose={closeInferredEdgeMenu}
+        onEdgeConfirm={confirmInferred}
+        onEdgeDismiss={dismissInferred}
+        getFocusFallback={() => containerRef.current}
+      />
     </div>
   );
 };

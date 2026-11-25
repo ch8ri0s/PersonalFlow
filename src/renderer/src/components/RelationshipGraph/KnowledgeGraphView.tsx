@@ -109,8 +109,8 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
   const canvasMountedRef = useRef(true);
   // Graphology graph ref — read-only access for bridge/community attrs
   const sigmaGraphRef = useRef<MultiGraph | null>(null);
-  /** The view's root, to find the canvas container for focus (DW-247). */
-  const rootRef = useRef<HTMLDivElement>(null);
+  /** The canvas container, the focus fallback (DW-247/331). */
+  const canvasContainerRef = useRef<HTMLElement | null>(null);
   // showLabels toggle (local UI state, not tied to the legacy graphOptions)
   const [showLabels, setShowLabels] = useState(true);
   // "Show past employment" toggle (Story 61.1, AC6) — default on.
@@ -253,9 +253,7 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
       return true;
     },
     focusFallback: () => {
-      rootRef.current
-        ?.querySelector<HTMLElement>('[data-testid="sigma-canvas-container"]')
-        ?.focus();
+      canvasContainerRef.current?.focus();
     },
   });
 
@@ -436,7 +434,7 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
   const showCanvas = emptyDecision.state === 'canvas';
 
   return (
-    <div ref={rootRef} className="w-full h-full">
+    <div className="w-full h-full">
       {showCanvas ? (
         <>
           <SigmaGraphCanvas
@@ -456,6 +454,7 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
             resetToSeedRef={resetToSeedRef}
             cameraRef={cameraRef}
             graphRef={sigmaGraphRef}
+            canvasContainerRef={canvasContainerRef}
             errorFallback={canvasErrorFallback}
           />
 

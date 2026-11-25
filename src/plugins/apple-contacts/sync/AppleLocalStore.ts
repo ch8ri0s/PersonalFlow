@@ -111,7 +111,14 @@ export class AppleLocalStore implements LocalStore {
      * Apple has a single address book, so the source is the bare connector
      * name. A multi-account provider qualifies it (`outlook:<accountId>`).
      */
-    public readonly source: string = APPLE_SOURCE_CONNECTOR
+    public readonly source: string = APPLE_SOURCE_CONNECTOR,
+    /**
+     * DW-302: when given, every entity id `write` writes to and every id
+     * `tombstone` changes is added here, so the composition can re-key the
+     * EXISTING contacts among them after the run (the ids the resolver just
+     * created are subtracted there — they get the duplicate check instead).
+     */
+    private readonly touchedEntityIds?: Set<string>
   ) {}
 
   list(): LocalRecord[] {
@@ -160,6 +167,7 @@ export class AppleLocalStore implements LocalStore {
       observedAt,
     };
     this.sourceRecordRepo.upsert(record, APPLE_SOURCE_CONNECTOR);
+    this.touchedEntityIds?.add(entityId);
 
     return {
       ident: input.ident,
@@ -174,6 +182,9 @@ export class AppleLocalStore implements LocalStore {
       ident
     );
     if (!existing) return; // nothing to tombstone -- never fabricate a row
+    if (!isAppleSourceRecordTombstoned(existing)) {
+      this.touchedEntityIds?.add(existing.entityId);
+    }
 
     const observedAt = Date.now();
     const priorProvenance =

@@ -47,7 +47,18 @@ import {
   HistoricalDedupSweep,
   type HistoricalDedupSweepResult,
 } from '../../../src/services/kg/workflows/deduplication/HistoricalDedupSweep';
-import type { EntityMergeService } from '../../../src/services/kg/workflows/EntityMergeService';
+import { EntityMergeService } from '../../../src/services/kg/workflows/EntityMergeService';
+import { DeduplicationService } from '../../../src/services/kg/workflows/deduplication/DeduplicationService';
+import { MergeHistoryRepository } from '../../../src/repositories/MergeHistoryRepository';
+import { ContactSnapshotRepository } from '../../../src/repositories/ContactSnapshotRepository';
+import { FieldProvenanceRepository } from '../../../src/repositories/FieldProvenanceRepository';
+import { AppleLocalStore } from '../../../src/plugins/apple-contacts/sync/AppleLocalStore';
+import { buildContactDedupPort } from '../../../src/electron/initialization/contactDedupWiring';
+import { CONTACT_CREATE_DEDUP_CHECK_ID } from '../../../src/services/kg/workflows/contactWorkflow/creation/announceQueuedDuplicates';
+import {
+  createRecordingGraphChangePort,
+  type RecordingGraphChangePort,
+} from '../../../src/services/kg/graphChange';
 import { BlockingKeyRepository } from '../../../src/repositories/BlockingKeyRepository';
 import { ContactRelationRepository } from '../../../src/repositories/ContactRelationRepository';
 import { ContactSourceRecordRepository } from '../../../src/repositories/ContactSourceRecordRepository';
@@ -63,6 +74,7 @@ import { up as upAggregationRules } from '../../../src/database/migrations/20260
 import { up as upContactSourceRecords } from '../../../src/database/migrations/20260707000000-add-contact-source-records';
 import { up as upSourceOnContactSourceRecords } from '../../../src/database/migrations/20260920000000-add-source-to-contact-source-records';
 import { up as upContactBlockingKeys } from '../../../src/database/migrations/20260709000000-add-contact-blocking-keys';
+import { up as upFieldProvenance } from '../../../src/database/migrations/20260514000000-create-entity-field-provenance';
 
 const LOW_ID = '00000000-0000-4000-8000-000000000001';
 const HIGH_ID = 'ffffffff-ffff-4fff-8fff-ffffffffffff';
@@ -76,6 +88,9 @@ describe('DW-282: dedup sees edited and newly created contacts', () => {
   let sweep: HistoricalDedupSweep;
   let mergeEntities: ReturnType<typeof vi.fn>;
   let pendingChecks: Array<Promise<unknown>>;
+  let graphChanges: RecordingGraphChangePort;
+  let entityMergeService: EntityMergeService;
+  let sourceRecordRepo: ContactSourceRecordRepository;
 
   beforeEach(async () => {
     db = new Database(':memory:');
@@ -86,6 +101,7 @@ describe('DW-282: dedup sees edited and newly created contacts', () => {
     await upContactSourceRecords(db as any);
     await upSourceOnContactSourceRecords(db as any);
     await upContactBlockingKeys(db as any);
+    await upFieldProvenance(db as any);
 
     dbService = createTransactionEnabledDatabaseWrapper(db) as DatabaseService;
     const dbAccess = dbService as unknown as IDatabaseAccess;
@@ -161,6 +177,7 @@ describe('DW-282: dedup sees edited and newly created contacts', () => {
     );
     await contactRelationService.initialize();
 
+    graphChanges = createRecordingGraphChangePort();
     workflow = new ContactWorkflowService({
       db: dbService,
       entityService,
@@ -169,11 +186,12 @@ describe('DW-282: dedup sees edited and newly created contacts', () => {
       validationService,
       transactionManager,
       contactRelationService,
+      graphChangePort: graphChanges,
     });
     await workflow.initialize();
 
     // The same dedup stack production composes (workflow-services.ts).
-    const sourceRecordRepo = new ContactSourceRecordRepository(dbAccess);
+    sourceRecordRepo = new ContactSourceRecordRepository(dbAccess);
     const aggregationRuleRepo = new AggregationRuleRepository(dbAccess);
     const matcher = new UnifiedDedupMatcher({
       sourceRecordRepo,
@@ -191,6 +209,26 @@ describe('DW-282: dedup sees edited and newly created contacts', () => {
       contactRelationRepo: new ContactRelationRepository(dbAccess),
       sourceRecordRepo,
     });
+    // DW-301: the real merge service, wired with the stored-state key
+    // service as workflow-services.ts wires it.
+    const deduplicationService = new DeduplicationService(
+      dbService,
+      {},
+      matcher
+    );
+    await deduplicationService.initialize();
+    entityMergeService = new EntityMergeService(dbAccess, {
+      entityService,
+      relationshipService,
+      transactionManager,
+      mergeHistoryRepo: new MergeHistoryRepository(dbService),
+      snapshotRepo: new ContactSnapshotRepository(dbService),
+      fieldProvenanceRepo: new FieldProvenanceRepository(dbAccess),
+      deduplicationService,
+      blockingKeyService,
+    });
+    await entityMergeService.initialize();
+
     // Review-only check: a merge call would be a bug.
     mergeEntities = vi.fn();
     sweep = new HistoricalDedupSweep({
@@ -327,6 +365,12 @@ describe('DW-282: dedup sees edited and newly created contacts', () => {
         { id: expect.any(String), members: [olderId, newId].sort() },
       ]);
       expect(mergeEntities).not.toHaveBeenCalled();
+      // DW-303: the queued group is announced once, in the Apple shape.
+      expect(graphChanges.changes).toContainEqual({
+        entity_type: 'Contact',
+        operation: 'updated',
+        entity_ids: [CONTACT_CREATE_DEDUP_CHECK_ID],
+      });
 
       // A second check of the same pair queues no second group.
       await sweep.run({ entityIds: [newId], autoMerge: false });
@@ -348,6 +392,11 @@ describe('DW-282: dedup sees edited and newly created contacts', () => {
     });
 
     expect(pendingGroups()).toEqual([]);
+    expect(
+      graphChanges.changes.filter((change) =>
+        change.entity_ids.includes(CONTACT_CREATE_DEDUP_CHECK_ID)
+      )
+    ).toEqual([]);
   });
 
   test('a contact whose email lives only in a source record is keyed and paired on it', async () => {
@@ -397,5 +446,155 @@ describe('DW-282: dedup sees edited and newly created contacts', () => {
       ['apple-contact-1', LOW_ID].sort()
     );
     expect(mergeEntities).not.toHaveBeenCalled();
+  });
+  describe('DW-301: merges and undo keep blocking keys fresh', () => {
+    const SURVIVOR = '11111111-1111-4111-8111-111111111111';
+    const LOSER = '22222222-2222-4222-8222-222222222222';
+
+    function seedPair() {
+      seedOlderContact(SURVIVOR, { first_name: 'Ada', last_name: 'Lovelace' });
+      seedOlderContact(LOSER, {
+        first_name: 'Ada',
+        last_name: 'Lovelace',
+        email: 'ada@analytical.ch',
+      });
+      expect(blockingKeyRepo.getByEntity(SURVIVOR)!.emailNorm).toBeNull();
+    }
+
+    function candidatesForEmail(email: string): string[] {
+      return blockingKeyService.getCandidates('new-contact', { email });
+    }
+
+    test("a merge keys the survivor on the loser's email and drops the loser", async () => {
+      seedPair();
+
+      const merged = await entityMergeService.mergeEntities({
+        primary_entity_id: SURVIVOR,
+        duplicate_entity_ids: [LOSER],
+        merge_strategy: 'properties',
+      });
+
+      expect(merged.success).toBe(true);
+      expect(blockingKeyRepo.getByEntity(SURVIVOR)!.emailNorm).toBe(
+        'ada@analytical.ch'
+      );
+      expect(blockingKeyRepo.getByEntity(LOSER)).toBeNull();
+      expect(candidatesForEmail('ada@analytical.ch')).toEqual([SURVIVOR]);
+    });
+
+    test('a field-selection merge re-keys the survivor the same way', async () => {
+      seedPair();
+
+      const merged = await entityMergeService.mergeWithFieldSelections({
+        representative_entity_id: SURVIVOR,
+        duplicate_entity_ids: [LOSER],
+        field_selections: {
+          selected_email_ids: [],
+          selected_phone_ids: [],
+        },
+      } as never);
+
+      expect(merged.success).toBe(true);
+      expect(candidatesForEmail('ada@analytical.ch')).toEqual([SURVIVOR]);
+      expect(blockingKeyRepo.getByEntity(LOSER)).toBeNull();
+    });
+
+    test('undo re-keys both contacts from their restored state', async () => {
+      seedPair();
+      const merged = await entityMergeService.mergeEntities({
+        primary_entity_id: SURVIVOR,
+        duplicate_entity_ids: [LOSER],
+        merge_strategy: 'properties',
+      });
+      const historyId = merged.data!.merge_history_id!;
+
+      const undone = await entityMergeService.undoMerge(historyId, 'user-1');
+
+      expect(undone.success).toBe(true);
+      expect(blockingKeyRepo.getByEntity(SURVIVOR)!.emailNorm).toBeNull();
+      expect(blockingKeyRepo.getByEntity(LOSER)!.emailNorm).toBe(
+        'ada@analytical.ch'
+      );
+      expect(candidatesForEmail('ada@analytical.ch')).toEqual([LOSER]);
+    });
+  });
+
+  test('DW-302: an Apple run that adds an email to an existing contact re-keys it, without a duplicate check', async () => {
+    db.prepare(
+      `INSERT INTO entities (id, type, name, properties, is_current)
+       VALUES (?, 'Contact', 'Mary Jackson', ?, 1)`
+    ).run(
+      'apple-contact-2',
+      JSON.stringify({ first_name: 'Mary', last_name: 'Jackson' })
+    );
+    const touched = new Set<string>();
+    const store = new AppleLocalStore(
+      sourceRecordRepo,
+      { resolveEntityId: async () => 'apple-contact-2' },
+      'apple',
+      touched
+    );
+    await store.write({
+      ident: 'MJ:ABPerson',
+      payload: { first_name: 'Mary', last_name: 'Jackson', methods: [] },
+    });
+    expect(blockingKeyService.recomputeForEntity('apple-contact-2')).toBe(true);
+    expect(
+      blockingKeyRepo.getByEntity('apple-contact-2')!.emailNorm
+    ).toBeNull();
+    touched.clear();
+
+    // A later run: Apple adds an email to the existing contact's card.
+    await store.write({
+      ident: 'MJ:ABPerson',
+      payload: {
+        first_name: 'Mary',
+        last_name: 'Jackson',
+        methods: [{ method_type: 'email', value: 'mary@nasa.ch' }],
+      },
+    });
+    const checkContacts = vi.fn();
+    const port = buildContactDedupPort('apple-contacts', {
+      getChecker: () => ({ checkContacts }),
+      blockingKeyService,
+    })!;
+    await port.rekeyContacts([...touched]);
+
+    expect(blockingKeyRepo.getByEntity('apple-contact-2')!.emailNorm).toBe(
+      'mary@nasa.ch'
+    );
+    expect(checkContacts).not.toHaveBeenCalled();
+  });
+  test('DW-302: an Apple tombstone collects the contact and the port re-keys it', async () => {
+    db.prepare(
+      `INSERT INTO entities (id, type, name, properties, is_current)
+       VALUES (?, 'Contact', 'Dorothy Vaughan', ?, 1)`
+    ).run(
+      'apple-contact-3',
+      JSON.stringify({ first_name: 'Dorothy', last_name: 'Vaughan' })
+    );
+    const touched = new Set<string>();
+    const store = new AppleLocalStore(
+      sourceRecordRepo,
+      { resolveEntityId: async () => 'apple-contact-3' },
+      'apple',
+      touched
+    );
+    await store.write({
+      ident: 'DV:ABPerson',
+      payload: { first_name: 'Dorothy', last_name: 'Vaughan', methods: [] },
+    });
+    touched.clear();
+
+    await store.tombstone('DV:ABPerson');
+    expect([...touched]).toEqual(['apple-contact-3']);
+
+    const port = buildContactDedupPort('apple-contacts', {
+      blockingKeyService,
+    })!;
+    expect(blockingKeyRepo.getByEntity('apple-contact-3')).toBeNull();
+    await port.rekeyContacts([...touched]);
+
+    expect(blockingKeyRepo.getByEntity('apple-contact-3')).not.toBeNull();
   });
 });

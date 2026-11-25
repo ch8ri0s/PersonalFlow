@@ -237,6 +237,37 @@ describe('AppleLocalStore (Story 53.5 Task 2, AC4)', () => {
     });
   });
 
+  it('records every entity it writes or newly tombstones in the touched set (DW-302)', async () => {
+    const touched = new Set<string>();
+    const tracking = new AppleLocalStore(
+      repo,
+      makeFakeEntityResolver(rawDb),
+      'apple',
+      touched
+    );
+
+    await tracking.write({ ident: 'c1', payload: { ident: 'c1' } });
+    const [entityId] = [...touched];
+    expect(entityId).toBeDefined();
+
+    touched.clear();
+    await tracking.write({
+      ident: 'c1',
+      payload: { ident: 'c1', first_name: 'Ann' },
+    });
+    expect([...touched]).toEqual([entityId]);
+
+    touched.clear();
+    await tracking.tombstone('c1');
+    expect([...touched]).toEqual([entityId]);
+
+    // Re-tombstoning an already-tombstoned row changes nothing.
+    touched.clear();
+    await tracking.tombstone('c1');
+    await tracking.tombstone('never-written');
+    expect(touched.size).toBe(0);
+  });
+
   describe('source binding (Story 54.0 AC6)', () => {
     it('exposes the source it was constructed with', () => {
       const scoped = new AppleLocalStore(

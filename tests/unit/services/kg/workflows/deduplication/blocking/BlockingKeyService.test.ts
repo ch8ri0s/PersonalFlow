@@ -251,6 +251,17 @@ describe('BlockingKeyService', () => {
     });
   });
 
+  describe('removeForEntity (DW-301)', () => {
+    it("deletes the contact's key row through the repository", () => {
+      const repo = makeMockRepo();
+      const service = new BlockingKeyService({ repo });
+
+      service.removeForEntity('merged-loser');
+
+      expect(repo.deleteByEntity).toHaveBeenCalledWith('merged-loser');
+    });
+  });
+
   describe('recomputeForEntity (DW-282)', () => {
     type Row = {
       relation_type: string;

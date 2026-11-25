@@ -32,6 +32,9 @@ import { InsightsService } from '../services/kg/intelligence/InsightsService';
 import { CrmSummaryService } from '../services/kg/intelligence/CrmSummaryService';
 import { TagNormalizationService } from '../services/kg/workflows/TagNormalizationService';
 import { AgentReadService } from '../services/kg/agentSurface/AgentReadService';
+import { HistoricalDedupSweep } from '../services/kg/workflows/deduplication/HistoricalDedupSweep';
+import { createStoredStateBlockingKeyService } from '../services/kg/workflows/deduplication/blocking/createStoredStateBlockingKeyService';
+import { DuplicateGroupRepository } from '../repositories/DuplicateGroupRepository';
 
 /**
  * Resolve the database path from multiple sources.
@@ -95,6 +98,15 @@ async function toServiceContainer(mcp: McpServices): Promise<ServiceContainer> {
   );
   await duplicateDetectionService.initialize();
 
+  // AD-2: another process may hold the writer lock; then nothing here writes.
+  const readOnly = mcp.infrastructure.db.isReadOnly();
+  if (!readOnly)
+    wireAutomaticDuplicateCheck(mcp, {
+      duplicateDetectionService,
+      unifiedDedupMatcher,
+      contactSourceRecordRepo,
+    });
+
   // Audit sink for MCP tool invocations (#744). Same service the Settings →
   // Privacy audit log reads, so agent activity appears alongside imports and
   // exports rather than in a parallel log of its own.
@@ -104,7 +116,7 @@ async function toServiceContainer(mcp: McpServices): Promise<ServiceContainer> {
   // dependency on the db handle's shape for no benefit.
   // Read-only (another process holds the writer lock, AD-2): the audit write
   // would be the only write a read tool makes, so it is skipped instead.
-  const auditLogService: AuditLogSink = mcp.infrastructure.db.isReadOnly()
+  const auditLogService: AuditLogSink = readOnly
     ? createReadOnlyAuditSink()
     : new AuditLogService(
         mcp.infrastructure.db as any,
@@ -175,6 +187,44 @@ async function toServiceContainer(mcp: McpServices): Promise<ServiceContainer> {
     insightsService,
     consentService,
   };
+}
+
+/**
+ * DW-304: the automatic, review-only duplicate check after a contact is
+ * created through the standalone MCP server, wired as `workflow-services.ts`
+ * + `ElectronAdapter` wire it in the app: a `HistoricalDedupSweep` on the
+ * duplicate-detection service, which the contact workflow's background
+ * check calls. The caller wires it only on a writable database — the check
+ * writes blocking keys and `duplicate_groups` (AD-2). There
+ * is no graph-change port here, so a group queued headless appears on the
+ * app's next fetch of the Duplicates queue.
+ */
+function wireAutomaticDuplicateCheck(
+  mcp: McpServices,
+  services: {
+    duplicateDetectionService: DuplicateDetectionService;
+    unifiedDedupMatcher: UnifiedDedupMatcher;
+    contactSourceRecordRepo: ContactSourceRecordRepository;
+  }
+): void {
+  const db = mcp.infrastructure.db;
+  const historicalDedupSweep = new HistoricalDedupSweep({
+    db,
+    matcher: services.unifiedDedupMatcher,
+    blockingKeyService: createStoredStateBlockingKeyService(
+      db,
+      services.contactSourceRecordRepo
+    ),
+    duplicateGroupRepo: new DuplicateGroupRepository(db),
+    entityMergeService: mcp.workflows.entityMergeService,
+    sourceRecordRepo: services.contactSourceRecordRepo,
+  });
+  services.duplicateDetectionService.setHistoricalDedupSweep(
+    historicalDedupSweep
+  );
+  mcp.workflows.contactWorkflowService.setDuplicateDetectionService(
+    services.duplicateDetectionService
+  );
 }
 
 /**

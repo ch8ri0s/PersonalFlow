@@ -58,6 +58,7 @@ import { ContactSourceRecordRepository } from '../../repositories/ContactSourceR
 import { MergeHistoryRepository } from '../../repositories/MergeHistoryRepository';
 import { ContactSnapshotRepository } from '../../repositories/ContactSnapshotRepository';
 import { FieldProvenanceRepository } from '../../repositories/FieldProvenanceRepository';
+import { createStoredStateBlockingKeyService } from '../../services/kg/workflows/deduplication/blocking/createStoredStateBlockingKeyService';
 
 // Type-only (used for cast)
 import type { EntityServiceFacade } from '../../services/kg/EntityServiceFacade';
@@ -359,6 +360,11 @@ export class CoreServiceRegistry {
       snapshotRepo,
       fieldProvenanceRepo,
       deduplicationService,
+      // DW-301: re-key the survivor / losers after a merge or its undo.
+      blockingKeyService: createStoredStateBlockingKeyService(
+        db,
+        contactSourceRecordRepo
+      ),
     });
     await entityMergeService.initialize();
 

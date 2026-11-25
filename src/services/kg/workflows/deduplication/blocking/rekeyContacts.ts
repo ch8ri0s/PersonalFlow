@@ -1,0 +1,47 @@
+// SPDX-License-Identifier: EUPL-1.2
+/**
+ * DW-301 / DW-302: best-effort re-key of contacts whose stored state changed
+ * outside the contact facade (a merge, its undo, an Apple engine update).
+ *
+ * Each id is recomputed from its stored state; an id that is no longer a
+ * current Contact (a merged-away loser, a deleted contact) has its key row
+ * removed instead, so it stops surfacing as a dedup candidate. Every id is
+ * isolated: a failure is logged and never thrown, and never stops the
+ * remaining ids. Callers must run this AFTER their write has committed.
+ *
+ * @module deduplication/blocking/rekeyContacts
+ */
+import { logger } from '../../../../../utils/logger';
+import type { BlockingKeyService } from './BlockingKeyService';
+
+/** The two `BlockingKeyService` methods a re-key needs. */
+export type BlockingKeyRekeyer = Pick<
+  BlockingKeyService,
+  'recomputeForEntity' | 'removeForEntity'
+>;
+
+/**
+ * Re-key every id (deduplicated). Returns how many ids were recomputed or
+ * removed without error.
+ */
+export function rekeyContacts(
+  service: BlockingKeyRekeyer,
+  entityIds: readonly string[],
+  operation: string
+): number {
+  let ok = 0;
+  for (const entityId of new Set(entityIds)) {
+    try {
+      if (!service.recomputeForEntity(entityId)) {
+        service.removeForEntity(entityId);
+      }
+      ok++;
+    } catch (error) {
+      logger.warn(`${operation}: blocking-key re-key failed`, {
+        entityId,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
+  }
+  return ok;
+}

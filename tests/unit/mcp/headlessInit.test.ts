@@ -37,7 +37,10 @@ const fakeMcpServices = vi.hoisted(() => ({
   },
   workflows: {
     entityMergeService: { fake: 'entityMergeService' },
-    contactWorkflowService: { fake: 'contactWorkflowService' },
+    contactWorkflowService: {
+      fake: 'contactWorkflowService',
+      setDuplicateDetectionService: vi.fn(),
+    },
     contactRelationService: {},
     duplicateReviewService: {},
     contactHydrationService: {},
@@ -68,12 +71,28 @@ vi.mock('../../../src/core/composition/adapters/McpAdapter', () => ({
   },
 }));
 
+const mockSetHistoricalDedupSweep = vi.hoisted(() => vi.fn());
 vi.mock('../../../src/services/kg/workflows/DuplicateDetectionService', () => ({
   DuplicateDetectionService: class MockDuplicateDetectionService {
     initialize = vi.fn().mockResolvedValue(undefined);
+    setHistoricalDedupSweep = mockSetHistoricalDedupSweep;
     fake = 'duplicateDetectionService';
   },
 }));
+
+// DW-304: the sweep the automatic duplicate check runs on.
+const mockSweepCtor = vi.hoisted(() => vi.fn());
+vi.mock(
+  '../../../src/services/kg/workflows/deduplication/HistoricalDedupSweep',
+  () => ({
+    HistoricalDedupSweep: class MockHistoricalDedupSweep {
+      fake = 'historicalDedupSweep';
+      constructor(...args: unknown[]) {
+        mockSweepCtor(...args);
+      }
+    },
+  })
+);
 
 // Story 32.8: the gap engine is built from container services; a failure must
 // not take the boot down.
@@ -278,6 +297,42 @@ describe('MCP headlessInit', () => {
       await expect(
         container.auditLogService.logEvent('data_access', 'x')
       ).resolves.toEqual({ success: true });
+      stderr.mockRestore();
+    });
+
+    it('wires the automatic duplicate check when the database is writable (DW-304)', async () => {
+      const container = await headlessInit('/tmp/test.db');
+
+      expect(mockSweepCtor).toHaveBeenCalledWith(
+        expect.objectContaining({
+          db: fakeMcpServices.infrastructure.db,
+          entityMergeService: fakeMcpServices.workflows.entityMergeService,
+          blockingKeyService: expect.anything(),
+          duplicateGroupRepo: expect.anything(),
+          sourceRecordRepo: expect.anything(),
+        })
+      );
+      expect(mockSetHistoricalDedupSweep).toHaveBeenCalledWith(
+        expect.objectContaining({ fake: 'historicalDedupSweep' })
+      );
+      expect(
+        fakeMcpServices.workflows.contactWorkflowService
+          .setDuplicateDetectionService
+      ).toHaveBeenCalledWith(container.duplicateDetectionService);
+    });
+
+    it('wires neither the sweep nor the check on a read-only database (DW-304, AD-2)', async () => {
+      fakeMcpServices.infrastructure.db.isReadOnly.mockReturnValueOnce(true);
+      const stderr = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+      await headlessInit('/tmp/test.db');
+
+      expect(mockSweepCtor).not.toHaveBeenCalled();
+      expect(mockSetHistoricalDedupSweep).not.toHaveBeenCalled();
+      expect(
+        fakeMcpServices.workflows.contactWorkflowService
+          .setDuplicateDetectionService
+      ).not.toHaveBeenCalled();
       stderr.mockRestore();
     });
 

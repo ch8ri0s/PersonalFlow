@@ -3,7 +3,7 @@
 // Never mutate graph directly outside this hook.
 
 /**
- * useExpandCollapseGraph — owns the graphology graph (seed population, layout,
+ * useGraphModel — owns the graphology graph (seed population, layout,
  * declutter, selection dimming and reset) and keeps a lightweight React mirror
  * state in sync for downstream consumers (GraphRail, GraphStatsPanel,
  * NodeDetailOverlay).
@@ -27,7 +27,7 @@ import {
   clearIsolate,
   clearDimming,
   dimOutsideNeighborhood,
-} from './useExpandCollapseGraph.helpers';
+} from './useGraphModel.helpers';
 import { summarizeDeclutterSurvivors } from './graphDeclutterPolicy';
 import {
   type RelationRow,
@@ -35,15 +35,15 @@ import {
   fetchSeedRelations,
   mergeSeedEdges,
   updateHiddenNeighborCounts,
-} from './useExpandCollapseGraph.seedEdges';
+} from './useGraphModel.seedEdges';
 import {
   type GraphNodeMode,
   computeSeedSignature,
   createGraphPositionCache,
   refreshCachedPositions,
-} from './useExpandCollapseGraph.positionCache';
-import { layoutOrRestoreSeedPositions } from './useExpandCollapseGraph.seedLayout';
-import { carrySurvivingPositions } from './useExpandCollapseGraph.carryOver';
+} from './useGraphModel.positionCache';
+import { layoutOrRestoreSeedPositions } from './useGraphModel.seedLayout';
+import { carrySurvivingPositions } from './useGraphModel.carryOver';
 
 // ── Constants ──────────────────────────────────────────────────────────────────
 
@@ -125,7 +125,7 @@ export interface GraphFilterOptions {
   showOnlyCurrentEmployment?: boolean;
 }
 
-export interface UseExpandCollapseGraphOptions {
+export interface UseGraphModelOptions {
   seedNodes: SigmaNodeAttributes[];
   filterOptions?: GraphFilterOptions;
   /**
@@ -149,12 +149,12 @@ export interface UseExpandCollapseGraphOptions {
   /**
    * True when `seedNodes` is a `kg:change` refresh of the graph on screen
    * (Story 86.5): surviving nodes keep their live positions and only new
-   * nodes are placed — see `useExpandCollapseGraph.carryOver`.
+   * nodes are placed — see `useGraphModel.carryOver`.
    */
   carryPositions?: boolean;
 }
 
-export interface UseExpandCollapseGraphReturn {
+export interface UseGraphModelReturn {
   graph: MultiGraph;
   mirrorState: GraphMirrorState;
   selectNode: (nodeId: string | null) => void;
@@ -179,14 +179,14 @@ function freshMirrorState(visibleNodeCount: number): GraphMirrorState {
 
 // ── Hook ───────────────────────────────────────────────────────────────────────
 
-export function useExpandCollapseGraph({
+export function useGraphModel({
   seedNodes,
   filterOptions,
   viewMode,
   layoutCacheEnabled,
   isFocusedNetwork = false,
   carryPositions = false,
-}: UseExpandCollapseGraphOptions): UseExpandCollapseGraphReturn {
+}: UseGraphModelOptions): UseGraphModelReturn {
   // Stable graph instance — recreated only when seedNodes identity changes.
   // Reset community fingerprint so detectCommunities re-runs on the new graph.
   const graph = useMemo(() => {
@@ -354,10 +354,7 @@ export function useExpandCollapseGraph({
         ),
         selectedNodeId:
           selectedNodeId !== undefined ? selectedNodeId : prev.selectedNodeId,
-        seedEdgesLoaded:
-          seedEdgesLoaded !== undefined
-            ? seedEdgesLoaded
-            : prev.seedEdgesLoaded,
+        seedEdgesLoaded: seedEdgesLoaded ?? prev.seedEdgesLoaded,
         declutter,
         layoutVersion: bumpLayout ? prev.layoutVersion + 1 : prev.layoutVersion,
         layoutSettled: layoutSettled ?? prev.layoutSettled,
@@ -496,7 +493,7 @@ export function useExpandCollapseGraph({
         mergeSeedEdges(graph, mergedMap, seedIdSet, mode);
       } catch (err) {
         seedEdgesCompleteRef.current = false;
-        logger.error('useExpandCollapseGraph: seed edge population failed', {
+        logger.error('useGraphModel: seed edge population failed', {
           error: err instanceof Error ? err.message : String(err),
         });
       }
@@ -690,7 +687,7 @@ export function useExpandCollapseGraph({
     try {
       runForceLayoutOnVisibleNodes(graph, modeForReset);
     } catch (err) {
-      logger.error('useExpandCollapseGraph: seed layout failed', {
+      logger.error('useGraphModel: seed layout failed', {
         error: err instanceof Error ? err.message : String(err),
       });
     }

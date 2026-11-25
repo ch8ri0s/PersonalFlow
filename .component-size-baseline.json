@@ -182,9 +182,9 @@
         "lines": 425
       }
     ],
-    "src/renderer/src/hooks/domain/useExpandCollapseGraph.ts": [
+    "src/renderer/src/hooks/domain/useGraphModel.ts": [
       {
-        "name": "useExpandCollapseGraph",
+        "name": "useGraphModel",
         "lines": 321
       }
     ],

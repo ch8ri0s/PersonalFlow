@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: EUPL-1.2
 /**
- * Seed-to-seed edge fetching and merging for useExpandCollapseGraph —
+ * Seed-to-seed edge fetching and merging for useGraphModel —
  * extracted to keep the hook file under the max-lines limit.
  */
 
 import type { MultiGraph } from 'graphology';
 import { logger } from '../../utils/logger';
 import { relationDirectClient } from '../../ipc/clients';
-import { relationEdgeIsCurrent } from './useExpandCollapseGraph.helpers';
-import type { GraphNodeMode } from './useExpandCollapseGraph.positionCache';
+import { relationEdgeIsCurrent } from './useGraphModel.helpers';
+import type { GraphNodeMode } from './useGraphModel.positionCache';
 
 /** UUID regex — matches both standard UUID (8-4-4-4-12) and legacy 32-char hex IDs. */
 export const UUID_RE =
@@ -105,7 +105,7 @@ export async function fetchSeedRelations(
   if (isCancelledFn()) return { relationsBySeedId: mergedMap, complete: false };
 
   if (!result.success || !result.data) {
-    logger.error('useExpandCollapseGraph: graph edge fetch failed', {
+    logger.error('useGraphModel: graph edge fetch failed', {
       error: result.error || 'No data',
     });
     return { relationsBySeedId: mergedMap, complete: false };
@@ -116,7 +116,7 @@ export async function fetchSeedRelations(
   if (rawEdges.length >= GRAPH_EDGE_FETCH_LIMIT) {
     complete = false;
     logger.error(
-      'useExpandCollapseGraph: getGraphEdges result hit the fetch limit — edges may be truncated',
+      'useGraphModel: getGraphEdges result hit the fetch limit — edges may be truncated',
       { limit: GRAPH_EDGE_FETCH_LIMIT, seedCount: seedIds.length }
     );
   }

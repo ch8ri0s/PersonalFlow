@@ -14,7 +14,7 @@ import { INFERRED_EDGE_TYPE } from './hooks/useInferredConnections';
 import {
   isHiddenUnderIsolate,
   type IsolateState,
-} from '../../hooks/domain/useExpandCollapseGraph.helpers';
+} from '../../hooks/domain/useGraphModel.helpers';
 
 /** Edge style config per relation type that needs canvas overlay rendering. */
 interface OverlayEdgeStyle {

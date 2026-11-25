@@ -1084,8 +1084,9 @@ location: src/renderer/src/hooks/domain/useExpandCollapseGraph.ts:6
 source_spec: `_bmad-output/implementation-artifacts/spec-61-6a-iii-cleanup-attrs-reset-tests.md`
 severity: low
 reason: The hook is still called `useExpandCollapseGraph` after expand/collapse is fully gone, so its own corrected docstring now contradicts its filename and exported type names. Evidence: This story rewrote the file header at `src/renderer/src/hooks/domain/useExpandCollapseGraph.ts:6-9` to the accurate "owns the graphology graph (seed population, layout, declutter, selection dimming and reset)" — but the module, its four siblings (`.helpers`, `.seedEdges`, `.seedLayout`, `.positionCache`), the exported `UseExpandCollapseGraphReturn`, and `const expandCollapse = …` at `SigmaGraphCanvas.tsx:239` all still say expand/collapse. Renaming is a mechanical but wide rename (use `gitnexus_rename`, not find-and-replace) and is legitimately out of scope here; recording it so the epic does not close with a documented comment-vs-identifier mismatch. Natural home: 61-6e, which already collapses graph-mode vocabulary.
-status: open
+status: done 2026-11-25
 triaged: 2026-11-19 still open — Hook still named useExpandCollapseGraph (5 sibling files) and SigmaGraphCanvas.tsx:120 'const expandCollapse = useExpandCollapseGraph(' despite expand/collapse being gone.
+resolution: resolved by Lot N (`spec-dw-112-329-331-graph-cleanup-followup.md`): the hook family is now `useGraphModel` (six source files and their tests moved with `git mv`), `UseExpandCollapseGraph*` types are `UseGraphModel*`, the local is `graphModel`, and the `eslint-suppressions.json` and `.component-size-baseline.json` keys are renamed. `grep -rn "ExpandCollapse\|expandCollapse" src tests scripts eslint-suppressions.json` returns 0 hits.
 
 ### DW-113: The dead `degrees` control's i18n keys and its stale GraphSidebar test scaffolding are unclaimed — 61.6c takes the store twins but names neither, so running it as written leaves 7 orphaned…
 
@@ -3589,7 +3590,8 @@ location: package.json
 source_spec: `_bmad-output/implementation-artifacts/spec-dw-85-93-94-100-103-107-117-153-189-191-graph-helpers-dead-code.md`
 severity: low
 reason: Lot K deleted `runHubSpokeLayout`, the last production import of `graphology-layout-force`, and the two dead `vi.mock('graphology-layout-force')` blocks in tests. The package is still listed in `package.json` and the lockfile. The spec forbade removing it there because the worktree shares `node_modules` with the main checkout. Remove it from `package.json` and `package-lock.json` in a normal checkout, then confirm `grep -rn graphology-layout-force src tests scripts` is empty and the build still passes.
-status: open
+status: done 2026-11-25
+resolution: resolved by Lot N (`spec-dw-112-329-331-graph-cleanup-followup.md`): removed with `npm uninstall --package-lock-only`; the lockfile diff touches only the package's two entries. `grep -rn graphology-layout-force src tests scripts` is empty. A worktree sharing the main checkout's `node_modules` still shows the installed copy as `extraneous` until the next `npm install` there.
 
 ### DW-330: Record the graph Escape's non-text-input exception and the "a text field must handle its own Escape" rule in `src/renderer/CLAUDE.md`
 
@@ -3607,6 +3609,16 @@ location: src/renderer/src/components/RelationshipGraph/SigmaGraphCanvas.tsx
 source_spec: `_bmad-output/implementation-artifacts/spec-dw-246-247-248-249-graph-keyboard.md`
 severity: low
 reason: Lot L freed one line by dropping a no-op `useMemo` to fit the focus-fallback wiring. Any further change to the file fails `check:components`. Extract the two context-menu render blocks (entity and inferred-edge menus with their handlers) into a small `SigmaContextMenus` component, which also gives the canvas container ref a natural home instead of the `data-testid` lookup in `KnowledgeGraphView`'s focus fallback.
+status: done 2026-11-25
+resolution: resolved by Lot N (`spec-dw-112-329-331-graph-cleanup-followup.md`): `SigmaContextMenus.tsx` renders both menus while the canvas keeps their state and handlers; a new `canvasContainerRef` prop hands `KnowledgeGraphView` the container for its focus fallback, replacing the `querySelector` and `rootRef`. `SigmaGraphCanvas.tsx` is at 481/500 after the rename.
+
+### DW-337: Stores and graph components import `GraphNodeMode` from the `useGraphModel.positionCache` hook sidecar
+
+origin: Lot N review (blind hunter), 2026-11-25
+location: src/renderer/src/hooks/domain/useGraphModel.positionCache.ts; importers include src/renderer/src/stores/ui/types.ts, src/renderer/src/stores/ui/graphSlice.ts, src/renderer/src/graph-mode/GraphRail.tsx
+source_spec: `_bmad-output/implementation-artifacts/spec-dw-112-329-331-graph-cleanup-followup.md`
+severity: low
+reason: About 20 files, including the UI store layer, take `GraphNodeMode` and `DEFAULT_GRAPH_NODE_MODE` from a hook family's position-cache file, so the store depends on a hook internal named after cache details. Move both into a neutral module (e.g. `hooks/domain/graphNodeMode.ts` or a shared graph types file) and update the importers; no behaviour change. Pre-existing, surfaced by the Lot N rename, which kept scope to renaming.
 status: open
 
 ### DW-332: Migration 20260713020000 erased every `ai_suggestion_audit` row on databases that had suggestions (known, unrecoverable)

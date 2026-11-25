@@ -20,7 +20,7 @@ import type { MultiGraph } from 'graphology';
 import {
   isNodeVisible,
   type NodeVisibilityOptions,
-} from './useExpandCollapseGraph.helpers';
+} from './useGraphModel.helpers';
 
 export interface UseClearHiddenFocusOptions {
   focusedNodeId: string | null;

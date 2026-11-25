@@ -4,7 +4,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { renderHook, act, waitFor } from '@testing-library/react';
 import forceAtlas2 from 'graphology-layout-forceatlas2';
 import type { MultiGraph } from 'graphology';
-import { useExpandCollapseGraph } from '../useExpandCollapseGraph';
+import { useGraphModel } from '../useGraphModel';
 import type { SigmaNodeAttributes } from '../useGraphSeed';
 
 // ── Mocks ──────────────────────────────────────────────────────────────────────
@@ -105,14 +105,12 @@ function makeSeedNode(id: string, entityType = 'Contact'): SigmaNodeAttributes {
 
 // ── Tests ──────────────────────────────────────────────────────────────────────
 
-describe('useExpandCollapseGraph', () => {
+describe('useGraphModel', () => {
   describe('initialization', () => {
     it('creates graph with seed nodes and correct mirror state', () => {
       const seeds = [makeSeedNode('s1'), makeSeedNode('s2')];
 
-      const { result } = renderHook(() =>
-        useExpandCollapseGraph({ seedNodes: seeds })
-      );
+      const { result } = renderHook(() => useGraphModel({ seedNodes: seeds }));
 
       expect(result.current.graph.order).toBe(2);
       expect(result.current.graph.hasNode(U('s1'))).toBe(true);
@@ -123,9 +121,7 @@ describe('useExpandCollapseGraph', () => {
 
     it('marks all seed nodes as isSeed: true', () => {
       const seeds = [makeSeedNode('s1')];
-      const { result } = renderHook(() =>
-        useExpandCollapseGraph({ seedNodes: seeds })
-      );
+      const { result } = renderHook(() => useGraphModel({ seedNodes: seeds }));
       expect(result.current.graph.getNodeAttribute(U('s1'), 'isSeed')).toBe(
         true
       );
@@ -136,9 +132,7 @@ describe('useExpandCollapseGraph', () => {
     it('selectNode updates selectedNodeId in mirror state', () => {
       const seeds = [makeSeedNode('s1')];
 
-      const { result } = renderHook(() =>
-        useExpandCollapseGraph({ seedNodes: seeds })
-      );
+      const { result } = renderHook(() => useGraphModel({ seedNodes: seeds }));
 
       act(() => {
         result.current.selectNode(U('s1'));
@@ -152,7 +146,7 @@ describe('useExpandCollapseGraph', () => {
     it('fetches all seed relations in a single getGraphEdges call on mount', async () => {
       const seeds = [makeSeedNode('s1'), makeSeedNode('s2')];
 
-      renderHook(() => useExpandCollapseGraph({ seedNodes: seeds }));
+      renderHook(() => useGraphModel({ seedNodes: seeds }));
 
       await waitFor(() => {
         expect(mockGetGraphEdges).toHaveBeenCalledWith(
@@ -172,9 +166,7 @@ describe('useExpandCollapseGraph', () => {
         data: [edgeRow(U('s1'), U('s2'), 'knows')],
       });
 
-      const { result } = renderHook(() =>
-        useExpandCollapseGraph({ seedNodes: seeds })
-      );
+      const { result } = renderHook(() => useGraphModel({ seedNodes: seeds }));
 
       await waitFor(() => {
         const s1 = U('s1');
@@ -195,9 +187,7 @@ describe('useExpandCollapseGraph', () => {
         data: [edgeRow(U('s1'), 'outsider', 'knows')],
       });
 
-      const { result } = renderHook(() =>
-        useExpandCollapseGraph({ seedNodes: seeds })
-      );
+      const { result } = renderHook(() => useGraphModel({ seedNodes: seeds }));
 
       await waitFor(() => result.current.mirrorState.seedEdgesLoaded);
 
@@ -209,9 +199,7 @@ describe('useExpandCollapseGraph', () => {
     it('sets mirrorState.seedEdgesLoaded = true after population', async () => {
       const seeds = [makeSeedNode('s1'), makeSeedNode('s2')];
 
-      const { result } = renderHook(() =>
-        useExpandCollapseGraph({ seedNodes: seeds })
-      );
+      const { result } = renderHook(() => useGraphModel({ seedNodes: seeds }));
 
       await waitFor(() => {
         expect(result.current.mirrorState.seedEdgesLoaded).toBe(true);
@@ -238,7 +226,7 @@ describe('useExpandCollapseGraph', () => {
       });
 
       const { result } = renderHook(() =>
-        useExpandCollapseGraph({
+        useGraphModel({
           seedNodes: seeds,
           viewMode: 'workRelationships',
         })
@@ -292,13 +280,12 @@ describe('useExpandCollapseGraph', () => {
       });
 
       const { result, rerender } = renderHook(
-        (props: Parameters<typeof useExpandCollapseGraph>[0]) =>
-          useExpandCollapseGraph(props),
+        (props: Parameters<typeof useGraphModel>[0]) => useGraphModel(props),
         {
           initialProps: {
             seedNodes: seeds,
             viewMode: 'workRelationships',
-          } as Parameters<typeof useExpandCollapseGraph>[0],
+          } as Parameters<typeof useGraphModel>[0],
         }
       );
 
@@ -332,12 +319,11 @@ describe('useExpandCollapseGraph', () => {
   });
 });
 
-describe('useExpandCollapseGraph — mode switch (Story 61.2)', () => {
+describe('useGraphModel — mode switch (Story 61.2)', () => {
   it('bumps layoutVersion without overwriting positions or hidden state', async () => {
     const seeds = [makeSeedNode('t1', 'Tag'), makeSeedNode('c1', 'Contact')];
     const { result, rerender } = renderHook(
-      (props: Parameters<typeof useExpandCollapseGraph>[0]) =>
-        useExpandCollapseGraph(props),
+      (props: Parameters<typeof useGraphModel>[0]) => useGraphModel(props),
       {
         initialProps: {
           seedNodes: seeds,
@@ -378,8 +364,7 @@ describe('useExpandCollapseGraph — mode switch (Story 61.2)', () => {
   it('bumps layoutVersion when switching back to work mode', async () => {
     const seeds = [makeSeedNode('t1', 'Tag'), makeSeedNode('c1', 'Contact')];
     const { result, rerender } = renderHook(
-      (props: Parameters<typeof useExpandCollapseGraph>[0]) =>
-        useExpandCollapseGraph(props),
+      (props: Parameters<typeof useGraphModel>[0]) => useGraphModel(props),
       {
         initialProps: {
           seedNodes: seeds,
@@ -420,7 +405,7 @@ describe('useExpandCollapseGraph — mode switch (Story 61.2)', () => {
     });
 
     const { result } = renderHook(() =>
-      useExpandCollapseGraph({
+      useGraphModel({
         seedNodes: seeds,
         viewMode: 'tagLinked',
         // Deliberately contradicts the mode — the classic Network page feeds
@@ -463,7 +448,7 @@ describe('useExpandCollapseGraph — mode switch (Story 61.2)', () => {
     });
 
     const { result } = renderHook(() =>
-      useExpandCollapseGraph({
+      useGraphModel({
         seedNodes: seeds,
         viewMode: 'workRelationships',
         filterOptions: { filterByRelationType: ['works_at', 'tagged_with'] },
@@ -482,7 +467,7 @@ describe('useExpandCollapseGraph — mode switch (Story 61.2)', () => {
   });
 });
 
-describe('useExpandCollapseGraph — per-mode position cache (Story 61.2)', () => {
+describe('useGraphModel — per-mode position cache (Story 61.2)', () => {
   let rafSpy: ReturnType<typeof vi.spyOn>;
 
   beforeEach(() => {
@@ -517,15 +502,14 @@ describe('useExpandCollapseGraph — per-mode position cache (Story 61.2)', () =
     }) as unknown as typeof forceAtlas2.assign);
 
     const { result, rerender } = renderHook(
-      (props: Parameters<typeof useExpandCollapseGraph>[0]) =>
-        useExpandCollapseGraph(props),
+      (props: Parameters<typeof useGraphModel>[0]) => useGraphModel(props),
       {
         // Annotated (not `as const`): `as const` would narrow the inferred
         // props type to the initial mode and make `rerender` reject the switch.
         initialProps: {
           seedNodes: companySeeds,
           viewMode: 'workRelationships',
-        } as Parameters<typeof useExpandCollapseGraph>[0],
+        } as Parameters<typeof useGraphModel>[0],
       }
     );
 
@@ -583,14 +567,13 @@ describe('useExpandCollapseGraph — per-mode position cache (Story 61.2)', () =
     }) as unknown as typeof forceAtlas2.assign);
 
     const { result, rerender } = renderHook(
-      (props: Parameters<typeof useExpandCollapseGraph>[0]) =>
-        useExpandCollapseGraph(props),
+      (props: Parameters<typeof useGraphModel>[0]) => useGraphModel(props),
       {
         initialProps: {
           seedNodes: companySeeds,
           viewMode: 'workRelationships',
           layoutCacheEnabled: true,
-        } as Parameters<typeof useExpandCollapseGraph>[0],
+        } as Parameters<typeof useGraphModel>[0],
       }
     );
 
@@ -642,15 +625,14 @@ describe('useExpandCollapseGraph — per-mode position cache (Story 61.2)', () =
     }) as unknown as typeof forceAtlas2.assign);
 
     const { result, rerender } = renderHook(
-      (props: Parameters<typeof useExpandCollapseGraph>[0]) =>
-        useExpandCollapseGraph(props),
+      (props: Parameters<typeof useGraphModel>[0]) => useGraphModel(props),
       {
         // Annotated (not `as const`): `as const` would narrow the inferred
         // props type to the initial mode and make `rerender` reject the switch.
         initialProps: {
           seedNodes: companySeeds,
           viewMode: 'workRelationships',
-        } as Parameters<typeof useExpandCollapseGraph>[0],
+        } as Parameters<typeof useGraphModel>[0],
       }
     );
     await waitFor(() =>
@@ -702,7 +684,7 @@ describe('click-to-isolate', () => {
     });
 
     const { result } = renderHook(() =>
-      useExpandCollapseGraph({ seedNodes: seeds, viewMode: 'tagLinked' })
+      useGraphModel({ seedNodes: seeds, viewMode: 'tagLinked' })
     );
     await waitFor(() =>
       expect(result.current.mirrorState.seedEdgesLoaded).toBe(true)
@@ -736,7 +718,7 @@ describe('click-to-isolate', () => {
     });
 
     const { result } = renderHook(() =>
-      useExpandCollapseGraph({ seedNodes: seeds, viewMode: 'tagLinked' })
+      useGraphModel({ seedNodes: seeds, viewMode: 'tagLinked' })
     );
     await waitFor(() =>
       expect(result.current.mirrorState.seedEdgesLoaded).toBe(true)
@@ -756,12 +738,12 @@ describe('click-to-isolate', () => {
   });
 });
 
-describe('useExpandCollapseGraph — one camera reframe per seed load (DW-116)', () => {
+describe('useGraphModel — one camera reframe per seed load (DW-116)', () => {
   it('a seed load bumps layoutVersion exactly once', async () => {
     const seeds = [makeSeedNode('c1'), makeSeedNode('k1', 'Company')];
     const versions: number[] = [];
     const { result } = renderHook(() => {
-      const hook = useExpandCollapseGraph({
+      const hook = useGraphModel({
         seedNodes: seeds,
         viewMode: 'workRelationships',
       });
@@ -784,13 +766,12 @@ describe('useExpandCollapseGraph — one camera reframe per seed load (DW-116)',
   it('a mode round trip on the seeded graph still re-applies declutter and bumps', async () => {
     const seeds = [makeSeedNode('c1'), makeSeedNode('k1', 'Company')];
     const { result, rerender } = renderHook(
-      (props: Parameters<typeof useExpandCollapseGraph>[0]) =>
-        useExpandCollapseGraph(props),
+      (props: Parameters<typeof useGraphModel>[0]) => useGraphModel(props),
       {
         initialProps: {
           seedNodes: seeds,
           viewMode: 'workRelationships',
-        } as Parameters<typeof useExpandCollapseGraph>[0],
+        } as Parameters<typeof useGraphModel>[0],
       }
     );
     await waitFor(() =>
@@ -815,11 +796,11 @@ describe('useExpandCollapseGraph — one camera reframe per seed load (DW-116)',
   });
 });
 
-describe('useExpandCollapseGraph — reset to seed view reframes (DW-115/156)', () => {
+describe('useGraphModel — reset to seed view reframes (DW-115/156)', () => {
   it('resetToSeedView bumps layoutVersion and clears the selection', async () => {
     const seeds = [makeSeedNode('c1'), makeSeedNode('k1', 'Company')];
     const { result } = renderHook(() =>
-      useExpandCollapseGraph({
+      useGraphModel({
         seedNodes: seeds,
         viewMode: 'workRelationships',
       })

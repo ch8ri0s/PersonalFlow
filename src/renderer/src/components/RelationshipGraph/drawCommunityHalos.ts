@@ -15,7 +15,7 @@ import type { MultiGraph } from 'graphology';
 import {
   isHiddenUnderIsolate,
   type IsolateState,
-} from '../../hooks/domain/useExpandCollapseGraph.helpers';
+} from '../../hooks/domain/useGraphModel.helpers';
 
 /** Community halo color palette — cycled by communityId % COMMUNITY_COLORS.length */
 export const COMMUNITY_COLORS = [

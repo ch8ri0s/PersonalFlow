@@ -13,7 +13,7 @@
  */
 
 import type { MultiGraph } from 'graphology';
-import type { GraphNodeMode } from './useExpandCollapseGraph.positionCache';
+import type { GraphNodeMode } from './useGraphModel.positionCache';
 
 /** The declutter rule for one graph node mode. */
 export interface DeclutterPolicy {

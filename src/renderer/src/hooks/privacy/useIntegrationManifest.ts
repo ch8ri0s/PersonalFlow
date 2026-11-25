@@ -74,12 +74,6 @@ export interface UseIntegrationManifestReturn {
   error: string | null;
 }
 
-export interface UseIntegrationManifestsReturn {
-  manifests: IntegrationManifestFrontend[];
-  isLoading: boolean;
-  error: string | null;
-}
-
 /**
  * Fetch manifest for a single integration type
  */
@@ -143,45 +137,4 @@ export function useIntegrationManifest(
     isLoading: isLoading || !isCurrent,
     error: isCurrent ? error : null,
   };
-}
-
-/**
- * Fetch all integration manifests
- */
-export function useIntegrationManifests(): UseIntegrationManifestsReturn {
-  const [manifests, setManifests] = useState<IntegrationManifestFrontend[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-
-  const fetchManifests = useCallback(async () => {
-    setIsLoading(true);
-    setError(null);
-    try {
-      const result = await privacyClient.getIntegrationManifests();
-      if (result?.success && Array.isArray(result.data)) {
-        const validManifests = result.data.filter(isIntegrationManifest);
-        if (validManifests.length !== result.data.length) {
-          setError('Failed to load integration manifests');
-          return;
-        }
-        setManifests(validManifests);
-      } else {
-        setError(result?.error || 'Failed to load integration manifests');
-      }
-    } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : 'Failed to load integration manifests'
-      );
-    } finally {
-      setIsLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    fetchManifests();
-  }, [fetchManifests]);
-
-  return { manifests, isLoading, error };
 }

@@ -1410,6 +1410,34 @@ describe('KnowledgeGraphView focus seam (Story 61.4)', () => {
     });
   });
 
+  it('context menu "View details" selects the right-clicked node through the real canvas (DW-331)', async () => {
+    await mountWithFocusRef();
+    const graph = (
+      window as unknown as { __pfGraph?: import('graphology').MultiGraph }
+    ).__pfGraph!;
+    const shouldDim = (id: string) =>
+      graph.getNodeAttribute(id, 'shouldDim') === true;
+    expect(shouldDim(SEED_NODE_ID)).toBe(false);
+    expect(shouldDim(NEIGHBOR_NODE_ID)).toBe(false);
+
+    await act(async () => {
+      fireSigmaEvent('rightClickNode', {
+        node: NEIGHBOR_NODE_ID,
+        event: { original: new MouseEvent('contextmenu') },
+      });
+    });
+    await act(async () => {
+      // The first item is "View details".
+      fireEvent.click(screen.getAllByRole('menuitem')[0]);
+    });
+
+    // `selectNode(NEIGHBOR)` dims everything outside its neighborhood — the
+    // unconnected seed — and leaves the selected node itself undimmed.
+    expect(screen.queryByRole('menu')).toBeNull();
+    expect(shouldDim(SEED_NODE_ID)).toBe(true);
+    expect(shouldDim(NEIGHBOR_NODE_ID)).toBe(false);
+  });
+
   it('refuses an entity that is hidden in the current view', async () => {
     const { graphFocusRef } = await mountWithFocusRef();
 

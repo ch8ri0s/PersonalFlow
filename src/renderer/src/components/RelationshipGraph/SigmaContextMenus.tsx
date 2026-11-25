@@ -10,6 +10,7 @@ import React from 'react';
 import { EntityContextMenu } from './EntityContextMenu';
 import type { EntityContextMenuProps } from './EntityContextMenu';
 import { EdgeContextMenu } from './EdgeContextMenu';
+import type { UseSigmaInferredEdgesResult } from './hooks/useSigmaInferredEdges';
 
 /** An open entity menu: where it opened and for which node. */
 export interface EntityMenuState {
@@ -18,12 +19,10 @@ export interface EntityMenuState {
   entity: EntityContextMenuProps['entity'];
 }
 
-/** An open inferred-edge menu: where it opened and the edge's evidence. */
-export interface InferredEdgeMenuState {
-  x: number;
-  y: number;
-  ref: { evidence: string };
-}
+/** An open inferred-edge menu, as the inferred-edges hook holds it. */
+export type InferredEdgeMenuState = NonNullable<
+  UseSigmaInferredEdgesResult['edgeMenu']
+>;
 
 export interface SigmaContextMenusProps {
   entityMenu: EntityMenuState | null;

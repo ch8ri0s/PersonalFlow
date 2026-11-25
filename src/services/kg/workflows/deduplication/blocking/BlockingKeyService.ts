@@ -200,6 +200,14 @@ export class BlockingKeyService {
     this.repo.deleteByEntity(contactId);
   }
 
+  /**
+   * DW-299: one page of current Contact ids after `afterId` (id order), for
+   * a caller that re-keys the whole base in chunks.
+   */
+  listCurrentContactIds(afterId: string, limit: number): string[] {
+    return this.repo.findCurrentContactIdsAfter(afterId, limit);
+  }
+
   getCandidates(entityId: string, input: BlockingKeyComputeInput): string[] {
     const keys = this.computeKeys(input);
     return this.repo.getCandidates(entityId, keys);

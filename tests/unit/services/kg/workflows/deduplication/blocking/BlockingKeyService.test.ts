@@ -11,6 +11,7 @@ function makeMockRepo(): BlockingKeyRepository {
     deleteByEntity: vi.fn(),
     getCandidates: vi.fn().mockReturnValue([]),
     findCurrentContactProperties: vi.fn().mockReturnValue(null),
+    findCurrentContactIdsAfter: vi.fn().mockReturnValue(['c2', 'c3']),
   } as unknown as BlockingKeyRepository;
 }
 
@@ -269,6 +270,16 @@ describe('BlockingKeyService', () => {
         expect.objectContaining({ emailNorm: 'a@b.com' })
       );
       expect(result).toEqual(['entity-2']);
+    });
+  });
+
+  describe('listCurrentContactIds (DW-299)', () => {
+    it('delegates one keyset page to the repository', () => {
+      const repo = makeMockRepo();
+      const service = new BlockingKeyService({ repo });
+
+      expect(service.listCurrentContactIds('c1', 2)).toEqual(['c2', 'c3']);
+      expect(repo.findCurrentContactIdsAfter).toHaveBeenCalledWith('c1', 2);
     });
   });
 

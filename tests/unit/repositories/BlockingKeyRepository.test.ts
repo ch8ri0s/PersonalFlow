@@ -385,5 +385,17 @@ describe('BlockingKeyRepository', () => {
       expect(propsRepo.findCurrentContactProperties('o1')).toBeNull();
       expect(propsRepo.findCurrentContactProperties('missing')).toBeNull();
     });
+
+    it('pages current contact ids after a cursor, in id order (DW-299)', () => {
+      propsDb
+        .prepare(
+          "INSERT INTO entities (id, type, properties, is_current) VALUES ('c0', 'Contact', null, 1)"
+        )
+        .run();
+
+      expect(propsRepo.findCurrentContactIdsAfter('', 2)).toEqual(['c0', 'c1']);
+      expect(propsRepo.findCurrentContactIdsAfter('c1', 2)).toEqual(['c2']);
+      expect(propsRepo.findCurrentContactIdsAfter('c2', 2)).toEqual([]);
+    });
   });
 });

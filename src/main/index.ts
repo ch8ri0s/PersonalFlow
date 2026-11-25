@@ -66,6 +66,7 @@ import {
   registerEarlyStubHandlers,
 } from '../electron/handlers/earlyHandlers';
 import { startConsentBackfill } from '../electron/initialization/consent-backfill-wiring';
+import { startBlockingKeyRekey } from '../electron/initialization/blocking-key-rekey-wiring';
 import { installNodeGuard } from '../electron/security/networkGuard';
 import { logger } from '../utils/logger';
 // AppSecurityService removed - security is now simplified for single-user desktop app
@@ -407,6 +408,11 @@ async function registerServiceHandlers(window: BrowserWindow): Promise<void> {
   // Fire-and-forget and internally isolated — a throw here would abort bootstrap.
   // A missing service counts as a failed run (Epic 62 retro item 22).
   startConsentBackfill(services);
+
+  // DW-299 — one-shot, sealed re-key of every contact's dedup blocking keys
+  // from stored state (also fills contact_blocking_key_values). Chunked and
+  // yielding, fire-and-forget, never rejects.
+  startBlockingKeyRekey(services);
 
   // Notify renderer AFTER handlers are registered (prevents race condition
   // where renderer calls kg:settings:getAll before handler exists)

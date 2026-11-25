@@ -166,6 +166,21 @@ export class BlockingKeyRepository {
   }
 
   /**
+   * DW-299: one page of current Contact ids after `afterId`, in id order —
+   * the keyset pagination the one-time startup re-key walks.
+   */
+  findCurrentContactIdsAfter(afterId: string, limit: number): string[] {
+    const rows = this.db
+      .prepare(
+        `SELECT id FROM entities
+          WHERE type = 'Contact' AND is_current = 1 AND id > ?
+          ORDER BY id ASC LIMIT ?`
+      )
+      .all(afterId, limit) as Array<{ id: string }>;
+    return rows.map((row) => row.id);
+  }
+
+  /**
    * Drop the contact's parent row AND its child email/phone rows. Contacts
    * are soft-deleted, so the FK cascade never fires for them.
    */

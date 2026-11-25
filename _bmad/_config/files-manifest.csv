@@ -1,5 +1,5 @@
 type,name,module,path,hash
-"yaml","manifest","_config","_config/manifest.yaml","914c9696be08d5ed042ff7a322cc4cffe343a8c57ef36d8b6171734b9b6942ac"
+"yaml","manifest","_config","_config/manifest.yaml","f5bb0ccf6469519accb01a44d2089b41e63b8f9897427d0955d44180f9c33c89"
 "csv","module-help","bmad-loop","bmad-loop/bmad-loop-setup/assets/module-help.csv","7052d30125407ba930b15eefb12d05a55f6768b0a31ee14863844a685ee4c61a"
 "csv","module-help","bmad-loop","bmad-loop/module-help.csv","7052d30125407ba930b15eefb12d05a55f6768b0a31ee14863844a685ee4c61a"
 "md","automation-mode","bmad-loop","bmad-loop/bmad-loop-sweep/automation-mode.md","5c06f313111df4c8c2923109098828114f1c379101b4517e6d401254c78a197e"
@@ -289,7 +289,7 @@ type,name,module,path,hash
 "yaml","config","bmm","bmm/config.yaml","23648baca6cd873849a2b3c601811fd2764dc156da9eec9433845d1c91287fcc"
 "yaml","sprint-status-template","bmm","bmm/plan/bmad-sprint-planning/sprint-status-template.yaml","64b1a937e1fe03b8b8d158e3b1caeb89e7d51692a56c16038e2af091decc553a"
 "yaml","sprint-status-template","bmm","bmm/ship/bmad-retrospective/scripts/tests/fixtures/sprint-status-template.yaml","64b1a937e1fe03b8b8d158e3b1caeb89e7d51692a56c16038e2af091decc553a"
-"toml","config","config.toml","config.toml","46ab890fe3b917ddd7d55738fb413d10b985ed3a41523b19a5b5910abdb151ee"
+"toml","config","config.toml","config.toml","8f51a8101c2631874d9c165e09e4721f246dacb7ff3ac549a11560888b64f60c"
 "toml","config.user","config.user.toml","config.user.toml","b0e7502553b1bd99fb6ad6e78a0f768a365fbec1778b91de9e1043f28edbb132"
 "csv","brain-methods","core","core/bmad-brainstorming/assets/brain-methods.csv","fff112eabca1a9cb8b190f8314bc47678becc5782a2372e11c83daa0e33b6dfd"
 "csv","methods","core","core/bmad-advanced-elicitation/assets/methods.csv","d110ff5f076fb9421552b83692fde2c2d367734049169c7a55f7267a3dc7ef89"

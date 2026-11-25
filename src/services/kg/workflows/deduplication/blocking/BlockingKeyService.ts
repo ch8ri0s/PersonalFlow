@@ -46,7 +46,10 @@ export interface BlockingKeyServiceDeps {
    * contacts keep their emails/phones only there). DW-339: only records no
    * sync engine tombstoned. Optional.
    */
-  sourceRecordRepo?: Pick<ContactSourceRecordRepository, 'getLiveByEntity'>;
+  sourceRecordRepo?: Pick<
+    ContactSourceRecordRepository,
+    'getLiveByEntity' | 'getLiveByEntities'
+  >;
 }
 
 /** One email/phone list element in the shape `contactKeyFields` reads. */
@@ -60,6 +63,16 @@ interface KeyElements {
   emails: unknown[];
   phones: unknown[];
 }
+
+/** Most contact ids bound in one hydration `IN (...)` list. */
+const BATCH_CHUNK_SIZE = 500;
+
+const noElements = (): KeyElements => ({ emails: [], phones: [] });
+
+const keyElement = (value: string, isPrimary: boolean): KeyListElement => ({
+  value,
+  is_primary: isPrimary,
+});
 
 function stringOf(value: unknown): string | undefined {
   return typeof value === 'string' && value.trim() !== '' ? value : undefined;
@@ -170,9 +183,39 @@ export class BlockingKeyService {
     if (!row) return null;
     return this.resolveStoredFields(
       row.properties,
-      this.relatedElements(contactId),
+      this.relatedElements([contactId]).get(contactId) ?? noElements(),
       this.sourceRecordElements(contactId)
     );
+  }
+
+  /**
+   * DW-300: {@link loadStoredFields} for many contacts with batched reads —
+   * one properties query, one Email/Phone relation query and one
+   * source-record query per chunk of ids, instead of three per contact. The
+   * map holds an entry only for ids that are current Contacts.
+   */
+  loadStoredFieldsBatch(
+    contactIds: readonly string[]
+  ): Map<string, BlockingKeyComputeInput> {
+    const fields = new Map<string, BlockingKeyComputeInput>();
+    const properties = this.repo.findCurrentContactPropertiesBatch([
+      ...new Set(contactIds),
+    ]);
+    if (properties.size === 0) return fields;
+    const ids = [...properties.keys()];
+    const related = this.relatedElements(ids);
+    const sources = this.sourceRecordElementsBatch(ids);
+    for (const id of ids) {
+      fields.set(
+        id,
+        this.resolveStoredFields(
+          properties.get(id) ?? null,
+          related.get(id) ?? noElements(),
+          sources.get(id) ?? noElements()
+        )
+      );
+    }
+    return fields;
   }
 
   /**
@@ -244,28 +287,45 @@ export class BlockingKeyService {
     return fields;
   }
 
-  private relatedElements(contactId: string): KeyElements {
-    const emails: KeyListElement[] = [];
-    const phones: KeyListElement[] = [];
-    if (!this.contactRelationRepo) return { emails, phones };
-    const rows = this.contactRelationRepo.findHydrationRowsForContacts(
-      [contactId],
-      ['has_email', 'has_phone']
-    );
-    for (const row of rows) {
-      const entityProps = parseContactProperties(row.entity_properties);
-      const relationProps = parseContactProperties(row.relation_properties);
-      const isPrimary = Boolean(relationProps.is_primary);
-      if (row.relation_type === 'has_email') {
-        const value =
-          stringOf(entityProps.address) ?? stringOf(row.entity_name);
-        if (value) emails.push({ value, is_primary: isPrimary });
-      } else if (row.relation_type === 'has_phone') {
-        const value = stringOf(entityProps.number) ?? stringOf(row.entity_name);
-        if (value) phones.push({ value, is_primary: isPrimary });
+  /** Each contact's current Email/Phone entity values, by contact id. */
+  private relatedElements(
+    contactIds: readonly string[]
+  ): Map<string, KeyElements> {
+    const byContact = new Map<string, KeyElements>();
+    if (!this.contactRelationRepo) return byContact;
+    for (let i = 0; i < contactIds.length; i += BATCH_CHUNK_SIZE) {
+      const rows = this.contactRelationRepo.findHydrationRowsForContacts(
+        contactIds.slice(i, i + BATCH_CHUNK_SIZE),
+        ['has_email', 'has_phone']
+      );
+      for (const row of rows) {
+        const elements = byContact.get(row.contact_id) ?? noElements();
+        byContact.set(row.contact_id, elements);
+        this.pushRelatedElement(elements, row);
       }
     }
-    return { emails, phones };
+    return byContact;
+  }
+
+  private pushRelatedElement(
+    elements: KeyElements,
+    row: {
+      relation_type: string;
+      relation_properties: string | null;
+      entity_name: string | null;
+      entity_properties: string | null;
+    }
+  ): void {
+    const entityProps = parseContactProperties(row.entity_properties);
+    const relationProps = parseContactProperties(row.relation_properties);
+    const isPrimary = Boolean(relationProps.is_primary);
+    if (row.relation_type === 'has_email') {
+      const value = stringOf(entityProps.address) ?? stringOf(row.entity_name);
+      if (value) elements.emails.push(keyElement(value, isPrimary));
+    } else if (row.relation_type === 'has_phone') {
+      const value = stringOf(entityProps.number) ?? stringOf(row.entity_name);
+      if (value) elements.phones.push(keyElement(value, isPrimary));
+    }
   }
 
   private sourceRecordElements(contactId: string): KeyElements {
@@ -277,6 +337,20 @@ export class BlockingKeyService {
       phones.push(...sourcePayloadElements(record.payload, 'phone'));
     }
     return { emails, phones };
+  }
+
+  private sourceRecordElementsBatch(
+    contactIds: readonly string[]
+  ): Map<string, KeyElements> {
+    const byContact = new Map<string, KeyElements>();
+    if (!this.sourceRecordRepo) return byContact;
+    for (const record of this.sourceRecordRepo.getLiveByEntities(contactIds)) {
+      const elements = byContact.get(record.entityId) ?? noElements();
+      byContact.set(record.entityId, elements);
+      elements.emails.push(...sourcePayloadElements(record.payload, 'email'));
+      elements.phones.push(...sourcePayloadElements(record.payload, 'phone'));
+    }
+    return byContact;
   }
 
   private normalizeAll(

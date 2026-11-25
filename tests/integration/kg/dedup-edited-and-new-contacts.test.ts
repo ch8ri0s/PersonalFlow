@@ -620,6 +620,40 @@ describe('DW-282: dedup sees edited and newly created contacts', () => {
       ).toEqual([]);
     });
 
+    test('the full sweep pairs a contact whose email lives only in an Email entity (DW-300)', async () => {
+      // The entity-only contact sorts first, so it is the A side the full
+      // sweep blocks from. Different first names give the two contacts no
+      // shared name key: only the stored email can pair them, and only a
+      // sweep that blocks and scores on stored state sees it.
+      db.prepare(
+        `INSERT INTO entities (id, type, name, properties, is_current)
+         VALUES (?, 'Contact', 'Kate Johnson', ?, 1)`
+      ).run(
+        LOW_ID,
+        JSON.stringify({ first_name: 'Kate', last_name: 'Johnson' })
+      );
+      linkEmail(LOW_ID, 'katherine@nasa.ch', false);
+      seedOlderContact(HIGH_ID, {
+        first_name: 'Katherine',
+        last_name: 'Johnson',
+        email: 'katherine@nasa.ch',
+      });
+      expect(blockingKeyRepo.getByEntity(HIGH_ID)!.nameDm).not.toBe(
+        blockingKeyService.computeKeys({
+          first_name: 'Kate',
+          last_name: 'Johnson',
+        }).nameDm
+      );
+
+      const result = await sweep.run({ autoMerge: false });
+
+      expect(result.queued).toBe(1);
+      expect(pendingGroups()).toEqual([
+        { id: expect.any(String), members: [LOW_ID, HIGH_ID].sort() },
+      ]);
+      expect(mergeEntities).not.toHaveBeenCalled();
+    });
+
     test("a new contact holding only the loser's email finds the merge survivor (DW-340)", async () => {
       const survivor = await createQuietly({
         first_name: 'Grace',

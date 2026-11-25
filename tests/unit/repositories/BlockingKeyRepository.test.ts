@@ -386,6 +386,24 @@ describe('BlockingKeyRepository', () => {
       expect(propsRepo.findCurrentContactProperties('missing')).toBeNull();
     });
 
+    it('reads many current contacts at once, past one IN-list chunk (DW-300)', () => {
+      const filler = Array.from({ length: 600 }, (_, i) => `none-${i}`);
+
+      const batch = propsRepo.findCurrentContactPropertiesBatch([
+        ...filler,
+        'c1',
+        'c2',
+        'c3',
+        'o1',
+      ]);
+
+      expect([...batch.entries()]).toEqual([
+        ['c1', '{"first_name":"Ada"}'],
+        ['c2', null],
+      ]);
+      expect(propsRepo.findCurrentContactPropertiesBatch([]).size).toBe(0);
+    });
+
     it('pages current contact ids after a cursor, in id order (DW-299)', () => {
       propsDb
         .prepare(

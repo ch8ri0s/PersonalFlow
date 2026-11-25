@@ -273,6 +273,91 @@ describe('BlockingKeyService', () => {
     });
   });
 
+  describe('loadStoredFieldsBatch (DW-300)', () => {
+    it('applies the stored-state precedence per contact with one read per source', () => {
+      const repo = makeMockRepo();
+      (repo as any).findCurrentContactPropertiesBatch = vi.fn(
+        () =>
+          new Map<string, string | null>([
+            ['c1', JSON.stringify({ email: 'props1@y.ch' })],
+            ['c2', null],
+            ['c3', JSON.stringify({ email: 'props3@y.ch' })],
+          ])
+      );
+      const contactRelationRepo = {
+        findHydrationRowsForContacts: vi.fn(() => [
+          {
+            contact_id: 'c1',
+            entity_id: 'e1',
+            relation_type: 'has_email',
+            relation_properties: '{"is_primary":true}',
+            entity_name: 'entity1@y.ch',
+            entity_properties: '{"address":"entity1@y.ch"}',
+          },
+          {
+            contact_id: 'c2',
+            entity_id: 'p2',
+            relation_type: 'has_phone',
+            relation_properties: '{}',
+            entity_name: '079 123 45 67',
+            entity_properties: null,
+          },
+        ]),
+      };
+      const sourceRecordRepo = {
+        getLiveByEntity: vi.fn(),
+        getLiveByEntities: vi.fn(() => [
+          { entityId: 'c2', payload: { email: 'src2@y.ch' } },
+        ]),
+      };
+      const service = new BlockingKeyService({
+        repo,
+        contactRelationRepo,
+        sourceRecordRepo: sourceRecordRepo as any,
+      });
+
+      const fields = service.loadStoredFieldsBatch([
+        'c1',
+        'c2',
+        'c1',
+        'gone',
+        'c3',
+      ]);
+
+      expect(
+        (repo as any).findCurrentContactPropertiesBatch
+      ).toHaveBeenCalledWith(['c1', 'c2', 'gone', 'c3']);
+      expect(
+        contactRelationRepo.findHydrationRowsForContacts
+      ).toHaveBeenCalledTimes(1);
+      expect(sourceRecordRepo.getLiveByEntities).toHaveBeenCalledWith([
+        'c1',
+        'c2',
+        'c3',
+      ]);
+      expect(sourceRecordRepo.getLiveByEntity).not.toHaveBeenCalled();
+      expect([...fields.keys()]).toEqual(['c1', 'c2', 'c3']);
+      expect(fields.get('c1')!.email).toBe('entity1@y.ch');
+      expect(fields.get('c2')).toMatchObject({
+        email: 'src2@y.ch',
+        phone: '079 123 45 67',
+      });
+      expect(fields.get('c3')!.email).toBe('props3@y.ch');
+    });
+
+    it('reads nothing else when no id is a current contact', () => {
+      const repo = makeMockRepo();
+      (repo as any).findCurrentContactPropertiesBatch = vi.fn(() => new Map());
+      const contactRelationRepo = { findHydrationRowsForContacts: vi.fn() };
+      const service = new BlockingKeyService({ repo, contactRelationRepo });
+
+      expect(service.loadStoredFieldsBatch(['gone']).size).toBe(0);
+      expect(
+        contactRelationRepo.findHydrationRowsForContacts
+      ).not.toHaveBeenCalled();
+    });
+  });
+
   describe('listCurrentContactIds (DW-299)', () => {
     it('delegates one keyset page to the repository', () => {
       const repo = makeMockRepo();

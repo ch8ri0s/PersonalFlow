@@ -57,6 +57,9 @@ export class BlockingKeyRepository {
     { field: 'linkedinUrlNorm', column: 'linkedin_url_norm', strength: 0 },
   ];
 
+  /** Most ids bound in one `IN (...)` list. */
+  private static readonly PROPERTIES_CHUNK_SIZE = 500;
+
   constructor(private readonly db: IDatabaseAccess) {}
 
   /**
@@ -163,6 +166,30 @@ export class BlockingKeyRepository {
     `);
     const row = stmt.get(entityId) as { properties: string | null } | undefined;
     return row ?? null;
+  }
+
+  /**
+   * DW-300: {@link findCurrentContactProperties} for many ids, one query per
+   * chunk of {@link PROPERTIES_CHUNK_SIZE} ids. The map holds an entry only
+   * for current Contacts (value `null` when it has no properties).
+   */
+  findCurrentContactPropertiesBatch(
+    entityIds: readonly string[]
+  ): Map<string, string | null> {
+    const properties = new Map<string, string | null>();
+    const chunkSize = BlockingKeyRepository.PROPERTIES_CHUNK_SIZE;
+    for (let i = 0; i < entityIds.length; i += chunkSize) {
+      const chunk = entityIds.slice(i, i + chunkSize);
+      const placeholders = chunk.map(() => '?').join(',');
+      const rows = this.db
+        .prepare(
+          `SELECT id, properties FROM entities
+            WHERE id IN (${placeholders}) AND type = 'Contact' AND is_current = 1`
+        )
+        .all(...chunk) as Array<{ id: string; properties: string | null }>;
+      for (const row of rows) properties.set(row.id, row.properties);
+    }
+    return properties;
   }
 
   /**

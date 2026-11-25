@@ -92,6 +92,8 @@ describe('HistoricalDedupSweep', () => {
     upsertForEntity: ReturnType<typeof vi.fn>;
     recomputeForEntity: ReturnType<typeof vi.fn>;
     getCandidates: ReturnType<typeof vi.fn>;
+    loadStoredFields: ReturnType<typeof vi.fn>;
+    loadStoredFieldsBatch: ReturnType<typeof vi.fn>;
   };
   let duplicateGroupRepo: {
     findPendingGroupByEntityIds: ReturnType<typeof vi.fn>;
@@ -115,6 +117,10 @@ describe('HistoricalDedupSweep', () => {
       getCandidates: vi.fn((entityId: string) =>
         entityId === 'a1' ? ['a2'] : entityId === 'a2' ? ['a1'] : []
       ),
+      // No stored state beyond the properties unless a test says so: the
+      // sweep then falls back to the row's properties.
+      loadStoredFields: vi.fn().mockReturnValue(null),
+      loadStoredFieldsBatch: vi.fn(() => new Map()),
     };
     duplicateGroupRepo = {
       findPendingGroupByEntityIds: vi.fn().mockResolvedValue(null),
@@ -638,6 +644,103 @@ describe('HistoricalDedupSweep', () => {
       expect(result.cancelled).toBe(true);
       expect(result.scanned).toBe(0);
       expect(blockingKeyService.recomputeForEntity).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('full sweep on stored state (DW-300)', () => {
+    const reviewScore = {
+      ...baseScore,
+      overall: 0.75,
+      band: 'review',
+      sameSource: false,
+      keepSeparate: false,
+    };
+
+    it('blocks and scores on the stored state, not the bare properties', async () => {
+      const { db } = fakeDb([contact('a1'), contact('a2')]);
+      blockingKeyService.loadStoredFieldsBatch.mockImplementation(
+        (ids: string[]) =>
+          new Map(
+            ids.map((id) => [
+              id,
+              { email: 'entity@example.com', first_name: id },
+            ])
+          )
+      );
+      matcher.scorePair.mockReturnValue(reviewScore);
+
+      const result = await buildSweep(db).run({ batchSize: 10 });
+
+      expect(result.queued).toBe(1);
+      expect(blockingKeyService.getCandidates).toHaveBeenCalledWith(
+        'a1',
+        expect.objectContaining({ email: 'entity@example.com' })
+      );
+      const [aRecord, bRecord] = matcher.scorePair.mock.calls[0];
+      expect(aRecord).toMatchObject({ email: 'entity@example.com' });
+      expect(bRecord).toMatchObject({ email: 'entity@example.com' });
+    });
+
+    it('reads stored state in batches: once per page, once per contact for uncached candidates, never per pair', async () => {
+      const { db } = fakeDb([
+        contact('a1'),
+        contact('a2'),
+        contact('a3'),
+        contact('z1'),
+      ]);
+      blockingKeyService.getCandidates.mockImplementation((id: string) =>
+        id === 'a1' ? ['a2', 'a3', 'z1'] : []
+      );
+      blockingKeyService.loadStoredFieldsBatch.mockImplementation(
+        (ids: string[]) => new Map(ids.map((id) => [id, { first_name: id }]))
+      );
+      matcher.scorePair.mockReturnValue(reviewScore);
+
+      await buildSweep(db).run({ batchSize: 3 });
+
+      expect(blockingKeyService.loadStoredFieldsBatch.mock.calls).toEqual([
+        [['a1', 'a2', 'a3']], // page 1
+        [['z1']], // a1's candidate outside the page
+        [['z1']], // page 2 (the page cache is reset per page)
+      ]);
+      expect(blockingKeyService.loadStoredFields).not.toHaveBeenCalled();
+      expect(matcher.scorePair).toHaveBeenCalledTimes(3);
+    });
+
+    it("re-reads an auto-merge survivor's stored state for its next pair", async () => {
+      const { db, softDelete } = fakeDb([
+        contact('a1'),
+        contact('a2'),
+        contact('a3'),
+      ]);
+      blockingKeyService.getCandidates.mockImplementation((id: string) =>
+        id === 'a1' ? ['a2', 'a3'] : []
+      );
+      blockingKeyService.loadStoredFieldsBatch.mockImplementation(
+        (ids: string[]) =>
+          new Map(ids.map((id) => [id, { email: `${id}@example.com` }]))
+      );
+      blockingKeyService.loadStoredFields.mockImplementation((id: string) =>
+        id === 'a1' ? { email: 'merged@example.com' } : null
+      );
+      entityMergeService.mergeEntities.mockImplementation(async () => {
+        softDelete('a2');
+        return { success: true };
+      });
+      matcher.scorePair
+        .mockReturnValueOnce({
+          ...baseScore,
+          band: 'auto',
+          sameSource: false,
+          keepSeparate: false,
+        })
+        .mockReturnValue(reviewScore);
+
+      await buildSweep(db).run({ batchSize: 10 });
+
+      expect(blockingKeyService.loadStoredFields).toHaveBeenCalledWith('a1');
+      const [aRecord] = matcher.scorePair.mock.calls[1];
+      expect(aRecord).toMatchObject({ email: 'merged@example.com' });
     });
   });
 

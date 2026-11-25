@@ -24,6 +24,7 @@ import {
   NOOP_GRAPH_CHANGE_PORT,
   type GraphChangePort,
 } from '../../services/kg/graphChange/GraphChangePort';
+import { dedupCheckChangeId } from '../../shared/duplicateQueueChange';
 
 /** Plugins that create contacts outside the facade and get the port. */
 const CONTACT_DEDUP_PLUGINS: ReadonlySet<string> = new Set(['apple-contacts']);
@@ -88,11 +89,12 @@ export function buildContactDedupPort(
         });
         if (queued > 0) {
           // Queued review groups are no entity write, so refresh contacts
-          // once (same synthetic-id shape as the first-sync sweep).
+          // once, with a duplicate-queue id (same shape as the first-sync
+          // sweep's) that the Duplicates badge and queue listen for.
           graphChangePort.emit({
             entity_type: 'Contact',
             operation: 'updated',
-            entity_ids: [`${pluginName}-dedup-check`],
+            entity_ids: [dedupCheckChangeId(pluginName)],
           });
         }
       } catch (error) {

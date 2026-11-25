@@ -42,6 +42,7 @@ import {
   makeRecordingContactCreator,
   type ContactSyncTestDb,
 } from '../../services/kg/integrations/contactSync/contactSyncTestDb';
+import { dedupCheckChangeId } from '../../../../src/shared/duplicateQueueChange';
 
 function makeRunner(): HistoricalSweepRunner & {
   runHistoricalSweep: ReturnType<typeof vi.fn>;
@@ -138,7 +139,7 @@ describe('runFirstSyncDedupSweep', () => {
         {
           entity_type: 'Contact',
           operation: 'updated',
-          entity_ids: ['outlook-sync-dedup'],
+          entity_ids: [dedupCheckChangeId('outlook-sync')],
         },
       ]);
     }
@@ -261,7 +262,7 @@ describe('buildContactSyncAccess', () => {
       expect(port.changes).toContainEqual({
         entity_type: 'Contact',
         operation: 'updated',
-        entity_ids: ['outlook-sync-dedup'],
+        entity_ids: [dedupCheckChangeId('outlook-sync')],
       })
     );
   });

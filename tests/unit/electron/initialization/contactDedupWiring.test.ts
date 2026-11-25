@@ -22,6 +22,7 @@ import {
   createRecordingGraphChangePort,
   type RecordingGraphChangePort,
 } from '../../../../src/services/kg/graphChange';
+import { dedupCheckChangeId } from '../../../../src/shared/duplicateQueueChange';
 
 function makeChecker(queued = 0): ContactDedupChecker & {
   checkContacts: ReturnType<typeof vi.fn>;
@@ -86,7 +87,7 @@ describe('contactDedupWiring (DW-282)', () => {
       {
         entity_type: 'Contact',
         operation: 'updated',
-        entity_ids: ['apple-contacts-dedup-check'],
+        entity_ids: [dedupCheckChangeId('apple-contacts')],
       },
     ]);
   });

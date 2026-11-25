@@ -2,7 +2,7 @@
 title: 'Lot P: dedup keying rule — primary entity wins, every email/phone keyed, one-time re-key, full sweep on stored state (DW-298, 299, 300, 339, 340)'
 type: 'bugfix'
 created: '2026-11-25'
-status: 'in-progress'
+status: 'done'
 route: 'dispatch'
 review_loop_iteration: 0
 baseline_commit: 'b096709b0126e0988f1366b6caa0f2951f52cec1'
@@ -170,3 +170,26 @@ Logged as DW-345: batch the backfill like the scan.
 ## Spec Change Log
 
 ## Review Triage Log
+
+| # | Source | Finding | Verdict | Evidence | Route |
+|---|--------|---------|---------|----------|-------|
+| 1 | blind | pair found via a non-precedence child key is scored on each side's precedence address | medium | `toFsRecord` reads single `email`/`phone`; not a regression (the pair was never found before) and fixing it moves auto-merge | defer (DW-347) |
+| 2 | blind | stale key rows of pre-DW-301 soft-deleted contacts take cap slots first | medium | `getCandidates` has no `is_current` filter; strength-0 ranking puts them first | patch (job purges non-current rows) |
+| 3 | blind + edge-case | one permanently failing contact keeps the job from ever sealing | medium | Seal only when `rekeyed === contacts` | patch (seal at the failure threshold, log the failing ids) |
+| 4 | blind + edge-case | several primary relations resolved by hydration order | medium | `created_at DESC` lets the loser's address win; ties nondeterministic | patch (oldest primary, lowest normalised value) |
+| 5 | blind | properties beat several unflagged entities | false | That is the frozen precedence ("else the only entity, else properties") | reject |
+| 6 | blind | corpus gate only logs truncations | low | Assert-able in one line | patch (asserts `truncatedCandidates === 0`) |
+| 7 | blind | startup job has the per-contact re-key cost too | low | Same `recomputeForEntity` path | patch (DW-345 widened) |
+| 8 | blind | redundant parent/child branches; no SQL LIMIT | low | Correct and index-backed; optimisation only | reject |
+| 9 | blind | `kind` interpolated into SQL | low | Direct fix | patch (bound parameter) |
+| 10 | blind | `getByEntity` stays tombstone-blind for same-source checks | low | Deliberate (moving it shifts the gate) | defer (DW-348) |
+| 11 | blind | no plan tests for the new paging/live queries; long comment line | low | Comment fixed; queries are PK/indexed scans | patch (comment) / reject (plan tests) |
+| 12 | edge-case | job chunk may nest in another async transaction | low | Known shared-connection limitation, tracked as DW-222 | reject |
+| 13 | edge-case | `chunkSize <= 0` seals with nothing re-keyed | low | Direct guard | patch |
+| 14 | edge-case | >~495 addresses exceed SQLite's compound-SELECT limit | low | Direct cap | patch (200 per kind) |
+| 15 | edge-case | a full sweep before the job seals misses child keys | medium | Backfill selected only rows without a parent key | patch (also selects rows with keys but no child rows) |
+| 16 | edge-case | stored-state preload still issues queries per swept contact | low | Batched per page plus per-candidate cache misses; measured | reject |
+| 17 | verification-gap | bootstrap call of the startup job untested | low | Same gap as the consent backfill it copies | defer (DW-349) |
+| 18 | verification-gap | parent `email_norm`/`phone_e164` strength unpinned | medium | Child branch masked it in the ordering test | patch (parent-only candidates in the test) |
+
+- Review fixes landed in commit `8d9bb1768`; re-verified after it: typecheck, lint, `check:repo-coverage`, `check:circular`, the spec's unit suites and the node-db integration suites (dedup, kg, blocking-key tap) — all pass; corpus gate held (`autoMerged=1`, `queued=2`, `truncatedCandidates=0`).

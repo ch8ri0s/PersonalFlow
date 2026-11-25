@@ -118,8 +118,13 @@ context:
 
 ## Implementation Notes
 
-Branch `fix/dw-dedup-keying-rule`, four commits on `b096709b0` plus a ledger/spec commit:
-`b84f37055` (DW-339, DW-298), `abb4e73d7` (DW-340), `bef1e078e` (DW-299), `45746c591` (DW-300).
+Branch `fix/dw-dedup-keying-rule`, four commits on `b096709b0`:
+- `b84f37055`: DW-339, DW-298
+- `abb4e73d7`: DW-340
+- `bef1e078e`: DW-299
+- `db781fec3`: DW-300
+
+Two more commits follow them: the ledger and spec notes, and a fix for stale precedence comments.
 
 **Gate (unchanged expectations).** `corpus-migration-sweep.integration.test.ts`, now built on `createStoredStateBlockingKeyService(dbWrapper, contactSourceRecordRepo)`, logs one `[corpus-sweep]` line per run. Every run below gave `autoMerged=1 queued=2 truncatedCandidates=0`. Durations are `HistoricalDedupSweep.run` on 5,006 contacts, 5 sequential runs each, on this machine:
 

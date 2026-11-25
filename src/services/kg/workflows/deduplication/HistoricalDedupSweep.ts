@@ -318,9 +318,9 @@ export class HistoricalDedupSweep {
         // retried next run.
         // (Story 52.7 review)
         try {
-          // DW-282: recompute from stored state (properties, then Email/Phone
-          // entities and source records filling gaps) — a properties-only
-          // rewrite would wipe a key those other sources supplied.
+          // DW-282: recompute from stored state (Email/Phone entities,
+          // properties, live source records — DW-298 precedence) — a
+          // properties-only rewrite would wipe a key those sources supplied.
           this.deps.blockingKeyService.recomputeForEntity(row.id);
         } catch (error) {
           logger.error(

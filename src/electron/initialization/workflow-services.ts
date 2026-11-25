@@ -113,8 +113,8 @@ export async function initializeWorkflowServices(
   await deduplicationService.initialize();
   logger.info('DeduplicationService initialized');
 
-  // DW-282: the stored-state blocking-key service (properties, then
-  // Email/Phone relations and source records). One instance is shared by
+  // DW-282: the stored-state blocking-key service (Email/Phone relations,
+  // properties and live source records). One instance is shared by
   // the merge service (DW-301: re-key after merge/undo) and the sweep below.
   const blockingKeyService = createStoredStateBlockingKeyService(
     db,

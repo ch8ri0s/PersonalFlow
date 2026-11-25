@@ -72,7 +72,7 @@ describe('SigmaContextMenus', () => {
 
   it('edge menu: shows the evidence, Confirm calls onEdgeConfirm', async () => {
     const { props } = renderMenus({ edgeMenu: EDGE_MENU });
-    expect(screen.getByText('Met at 3 shared meetings')).toBeTruthy();
+    expect(screen.getByText('Met at 3 shared meetings')).toBeInTheDocument();
     await userEvent.click(
       screen.getByRole('menuitem', { name: 'contextMenu.confirmInference' })
     );

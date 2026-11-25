@@ -7,13 +7,26 @@
  * `SuggestionWorkflowService` (dismissSuggestion / bulkDismiss both
  * add to the blocklist after the repo-level status flip).
  *
- * Errors are intentionally non-fatal (the table may not exist yet if
- * the migration hasn't run); each method logs and degrades gracefully.
+ * Columns are the live ones, as rebuilt by migration 20260214100000:
+ * `id INTEGER PRIMARY KEY AUTOINCREMENT, email (NOCASE, UNIQUE), reason,
+ * dismissed_by, created_at`. There is no `suggestion_id` and no
+ * `dismissed_at` (DW-334).
+ *
+ * Errors are non-fatal: a dismissal has already been recorded when the
+ * blocklist is written, so each method logs and degrades. Logs never carry
+ * the email address.
  */
 
-import { randomUUID } from 'node:crypto';
 import type { IDatabaseAccess } from '../../../../types/IDatabaseAccess';
 import { logger } from '../../../../utils/logger';
+
+/**
+ * SQLite constraint messages name columns, never values, so the message is
+ * safe to log.
+ */
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : 'Unknown error';
+}
 
 export class SuggestionBlocklistService {
   constructor(private readonly db: IDatabaseAccess | undefined) {}
@@ -24,8 +37,7 @@ export class SuggestionBlocklistService {
   async addToBlocklist(
     email: string,
     reason?: string,
-    userId?: string,
-    suggestionId?: string
+    userId?: string
   ): Promise<void> {
     if (!this.db) {
       logger.warn('Cannot add to blocklist: database not available');
@@ -41,21 +53,15 @@ export class SuggestionBlocklistService {
     try {
       await db.run(
         `INSERT OR IGNORE INTO dismissed_email_blocklist
-         (id, email, reason, dismissed_by, suggestion_id)
-         VALUES (?, ?, ?, ?, ?)`,
-        [
-          randomUUID(),
-          normalizedEmail,
-          reason || 'user_dismissed',
-          userId || 'system',
-          suggestionId || null,
-        ]
+         (email, reason, dismissed_by)
+         VALUES (?, ?, ?)`,
+        [normalizedEmail, reason || 'user_dismissed', userId || 'system']
       );
     } catch (error) {
-      // Table may not exist yet if migration hasn't run
-      logger.warn('Failed to add email to blocklist', {
-        email: normalizedEmail,
-        error: error instanceof Error ? error.message : 'Unknown error',
+      // The dismissal itself is already stored; a blocklist write that fails
+      // means the address can be suggested again, so log it as an error.
+      logger.error('Failed to add email to blocklist', {
+        error: errorMessage(error),
       });
     }
   }
@@ -77,8 +83,7 @@ export class SuggestionBlocklistService {
       return !!row;
     } catch (err) {
       logger.warn('Failed to check email blocklist', {
-        email: normalizedEmail,
-        error: err,
+        error: errorMessage(err),
       });
       return false;
     }
@@ -98,12 +103,14 @@ export class SuggestionBlocklistService {
       const limit = options?.limit ?? 1000;
       const offset = options?.offset ?? 0;
       const rows = await db.all<{ email: string }>(
-        'SELECT email FROM dismissed_email_blocklist ORDER BY dismissed_at DESC LIMIT ? OFFSET ?',
+        'SELECT email FROM dismissed_email_blocklist ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?',
         [limit, offset]
       );
       return rows.map((r) => r.email);
     } catch (err) {
-      logger.warn('Failed to get blocked emails', { error: err });
+      logger.warn('Failed to get blocked emails', {
+        error: errorMessage(err),
+      });
       return [];
     }
   }
@@ -125,8 +132,7 @@ export class SuggestionBlocklistService {
       return result.changes > 0;
     } catch (err) {
       logger.warn('Failed to remove email from blocklist', {
-        email: normalizedEmail,
-        error: err,
+        error: errorMessage(err),
       });
       return false;
     }

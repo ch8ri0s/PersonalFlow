@@ -12,6 +12,7 @@ import Database from 'better-sqlite3';
 import { SuggestionApprovalService } from '../../../src/services/kg/workflows/SuggestionApprovalService';
 import type { CreateSuggestionInput } from '../../../src/repositories/AISuggestionRepository';
 import { createRecordingGraphChangePort } from '../../../src/services/kg/graphChange';
+import { DISMISSED_EMAIL_BLOCKLIST_DDL } from '../../helpers/blocklist-schema';
 
 // Create in-memory database with required tables
 function createTestDatabase(): Database.Database {
@@ -42,17 +43,8 @@ function createTestDatabase(): Database.Database {
       created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
     );
 
-    CREATE TABLE dismissed_email_blocklist (
-      id TEXT PRIMARY KEY,
-      email TEXT NOT NULL,
-      reason TEXT NOT NULL DEFAULT 'user_dismissed',
-      dismissed_at TEXT NOT NULL DEFAULT (datetime('now')),
-      dismissed_by TEXT,
-      suggestion_id TEXT
-    );
+    ${DISMISSED_EMAIL_BLOCKLIST_DDL}
 
-    CREATE UNIQUE INDEX idx_dismissed_email_blocklist_email
-    ON dismissed_email_blocklist(email);
 
     CREATE INDEX idx_suggestions_status ON ai_suggestions(status);
     CREATE INDEX idx_suggestions_confidence ON ai_suggestions(confidence DESC);

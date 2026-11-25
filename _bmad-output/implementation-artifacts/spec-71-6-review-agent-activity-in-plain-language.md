@@ -1,0 +1,127 @@
+---
+title: 'Story 71.6 — Review agent activity in plain language (Agent Activity panel)'
+type: 'feature'
+created: '2026-11-25'
+status: 'draft'
+route: 'dispatch'
+review_loop_iteration: 0
+context:
+  - '{project-root}/_bmad-output/implementation-artifacts/epic-71-context.md'
+  - '{project-root}/_bmad-output/implementation-artifacts/spec-71-4-revoke-a-single-agent-without-breaking-the-others.md'
+  - '{project-root}/src/renderer/CLAUDE.md'
+  - '{project-root}/src/electron/CLAUDE.md'
+---
+
+<frozen-after-approval reason="human-owned intent — do not modify unless human renegotiates">
+
+## Intent
+
+**Problem:** 71.2 records every agent call in the audit log, but the only place to read it is the raw Privacy → Audit Log. The user cannot see in plain words what each assistant did or saw, and cannot stop a misbehaving one from where they notice it. The tray's "Agent Activity" entry and the settings link still open the raw log ("until 71.6").
+
+**Approach:** Add an Agent Activity panel:
+- agent calls newest first, each as a sentence from translation keys per tool and outcome, with entity names resolved at render time from `entity_ids_returned`;
+- filter chips by host and outcome;
+- a detail pane, "what did the agent see";
+- a header with a weekly local counter;
+- an inline "revoke this host" that reuses the 71.4 path.
+
+The tray entry and the settings link open this panel instead of the raw log.
+
+## Boundaries & Constraints
+
+**Always:**
+- **Reading.**
+  - A new read-only reader returns only `agent_call` rows (`classifyAgentAuditEntry`), filtered by host and outcome on the server, newest first and paged, so a page is never thinned by hello or consent rows.
+  - A second reader returns the weekly counter, computed from audit rows and grant state only. No telemetry.
+  - Both readers follow the IPC ritual.
+  - Raw params, `params_hash` and `describeRecord` text never reach the UI.
+- **Sentences.**
+  - One i18n key per tool for `succeeded`, using a count from `entity_ids_returned` where it applies ("Claude Code read 12 contacts matching a search").
+  - One key per refusal reason ("Codex was refused: this tool is off").
+  - One generic `failed` key.
+  - A coalesced row says how many calls it stands for.
+  - Host names come from the 71.4 host label map. Legacy `before_upgrade` rows read "before upgrade".
+- **What the agent saw.**
+  - Ids are resolved through the existing batch entity read at render time. Names are never stored.
+  - An id that does not come back (deleted, or merged away) shows "no longer exists".
+  - Refused and failed calls show "nothing was returned".
+- **Weekly counter: the last 7 days.**
+  - Questions answered = succeeded read-class calls.
+  - Proposals made = succeeded write-class plus propose-only calls. Direct does not exist until 79.2, which must split this count.
+  - Plus whether any cloud host is enabled.
+- **Revoke.** It uses `useAgentHostGrants`' revoke (→ `kg:privacy:revokeConsent` → `AgentHostGrantService` → ledger `revokeHost`), behind a confirmation. The host's next call fails `CONSENT_REVOKED`. It is offered only for an enabled host.
+- **Live refresh.** After the auditor writes a row, main broadcasts an `app:` event and the open panel reloads its first page. A refused call appears within 1 s. No polling.
+- **Frontend rules.** en/fr parity, `DialogDescription`, `aria-label` on icon-only buttons, state never shown by colour alone, rows keyed on the audit entry id, new files, and no new `check:components` violation. Chips follow `AuditLogView`'s visual language.
+- Leave room for a per-session action (79.1 "Undo this session").
+
+**Decisions:**
+- **Placement (Olivier, 2026-11-25).** A new Settings tab, "Agent Activity". The tray entry and the AI Agent Access link deep-link to it. Privacy keeps the raw Audit Log.
+- **Cloud hosts (Olivier, 2026-11-25, conservative).** Cloud means every host except `lm-studio` and `anythingllm`. `goose`, `hermes` and `legacy-unnamed` count as cloud because they can use a cloud model.
+- **Retention split off (Olivier, 2026-11-25).** It is tracked in deferred-work as the 71.6 retention half.
+- **Spec size:** keep whole (Olivier, 2026-11-25), about 2,060 tokens, one PR.
+
+**Never:**
+- Retention or cleanup scheduling (split off on 2026-11-25; see deferred-work).
+- Undo (79.1), rate limits (71.8), the first-call notice (71.9).
+- A change to the audit row shape, the auditor's classification, or the `AuditEventType` union.
+- Any write path other than the 71.4 revoke.
+
+## I/O & Edge-Case Matrix
+
+| Scenario | Input / State | Expected Output / Behavior | Error Handling |
+|---|---|---|---|
+| List | 3 calls from 2 hosts, plus hello and consent rows | 3 sentences, newest first; hello and consent rows absent | N/A |
+| Filter | chip `cursor` + `refused` | only Cursor's refusals; the paging total matches | N/A |
+| Coalesced | summary row `coalesced: 7`, reason `RATE_LIMITED` | one sentence naming 7 calls | N/A |
+| Detail | succeeded call, 3 ids, 1 since deleted | 2 names + "no longer exists" | batch read fails → error text in the pane, list unaffected |
+| Refused detail | refused call | "nothing was returned" | N/A |
+| Counter | 5 read successes, 2 write successes, 1 refusal in 7 days; Claude Desktop enabled | 5 questions, 2 proposals, cloud host: yes | reader fails → counter hidden, list still shows |
+| Revoke | enabled host, user confirms | host revoked; its next call `CONSENT_REVOKED`; others unchanged | refused write → error text, host still enabled |
+| Live | refusal written while the panel is open | new row within 1 s | N/A |
+| Empty | no agent calls | empty-state text | IPC error → error text with Retry |
+
+</frozen-after-approval>
+
+## Code Map
+
+- **Audit vocabulary** (pure, importable from the renderer): `src/shared/agentSurface/agentCallAudit.ts`. It has `AGENT_CALL_OUTCOMES` :23, `AGENT_CALL_REASONS` :40, `AgentCallAuditRecord` :70 and `classifyAgentAuditEntry` :115 (`agent_call | agent_session | before_upgrade | not_agent`). Add the cloud-host map next to `ASSISTANT_HOST_IDS` (`agentSurfaceTypes.ts` :18).
+- **Writer** (do not change the row): `src/electron/main/agentDispatcher/agentCallAuditor.ts` `createAgentCallAuditor` :142, which calls `logEvent('data_access', …, {integration:'mcp', metadata_json})` at :169-177. Hook the broadcast here, after the write.
+  - Coalesced summaries: `agentLedger/refusalCoalescer.ts` `writeSummary` :193 (`coalesced: n`; `session_id`, `tool` and `params_hash` are null).
+- **Service:** `src/services/kg/privacy/AuditLogService.ts`. `getAuditLog` :141 is the pattern; add an agent-activity query (`json_extract` on `metadata_json` for action, host and outcome; paging; default limit 50) and the 7-day counter query. Leave `RETENTION_DAYS` :65 alone.
+- **IPC:**
+  - `privacyHandlers.ts` `kg:privacy:getAuditLog` :390 is the pattern (`requires`).
+  - Schema `featureSchemas.ts` :207 / :382.
+  - Update `tests/unit/architecture/__snapshots__/ipc-contract-integrity.test.ts.snap`.
+  - Broadcast channel: `src/shared/ipcChannelAllowlist.ts` (:50 / :102, next to `OPEN_AGENT_ACTIVITY_EVENT`).
+- **Entity names:** `entityDirectClient.getBatch` (`ipc/clients.ts` :610 → `kg:entity:getBatch`). It returns current entities only, so a missing id means deleted or merged away.
+- **Catalog:** `src/mcp/catalog/entries.ts` `AGENT_CATALOG` :460-479 has 18 tools. Read: find-contacts, get-contact, search-graph, query-entities, get-relations, find-path, common-connections, find-duplicates, crm-summary, gap-analysis, get-network. Write: add-contact, update-contact, add-note, record-interaction, link-contacts, remove-relation. Propose-only: propose-contact. The renderer must not import `src/mcp`, so mirror the class map in `src/shared/agentSurface/` with a test pinning parity.
+- **Renderer:**
+  - Reuse `hooks/privacy/useAgentHostGrants.ts` (revoke, `isHostBusy`, `grants[].state`) and `components/settings/panels/agentHostMatrixLabels.ts` (`agentHostLabel`, `agentToolLabel`).
+  - Visual reference: `components/settings/privacy/AuditLogView.tsx`, `AuditLogRow.tsx`, `hooks/privacy/useAuditLog.ts` (offset paging, `PAGE_SIZE=50`).
+  - Navigation: `pages/settings/SettingsTabs.tsx`, `pages/settings/settingsNavigation.ts`, `useSettingsNavigateListener.ts`, `hooks/app/useOpenAgentActivity.ts` (retarget it), `MCPSettingsSection.tsx` :276-284 (`agentActivityLink`).
+  - Locales: `src/renderer/src/i18n/locales/{en,fr}.json`, new `agentActivity.*` keys.
+
+## Tasks & Acceptance
+
+**Execution:**
+- [ ] `src/shared/agentSurface/*` -- the tool-class mirror (with a parity test against `AGENT_CATALOG`) and the cloud-host map -- shared by service and renderer.
+- [ ] `AuditLogService.ts`, `privacyHandlers.ts`, `featureSchemas.ts` -- agent-activity list and weekly-counter readers, with their channels -- server-side filter and paging.
+- [ ] `agentCallAuditor.ts`, `refusalCoalescer.ts`, `ipcChannelAllowlist.ts`, preload -- post-write `app:` broadcast -- refusals show within 1 s.
+- [ ] `miscOperations.ts`, new `useAgentActivity` hook, new `AgentActivity*.tsx`, navigation files, locales -- the panel, the detail pane, the counter and inline revoke; tray and link retargeted.
+- [ ] Tests -- every I/O matrix row (service, handler and renderer); the counter maths; the broadcast after write; en/fr sentence-key parity across every tool and reason; IPC snapshot.
+
+**Acceptance Criteria:**
+- Given agent calls of every tool and reason, when the panel renders in en and fr, then each row is a full sentence with no missing key.
+- Given the tray's Agent Activity entry, when it is chosen, then the Agent Activity panel opens, not the raw audit log.
+
+## Verification
+
+**Commands:**
+- `CI=true npx vitest run tests/unit/services/kg/privacy tests/unit/handlers/privacyHandlers.test.ts tests/unit/renderer tests/unit/electron/main tests/unit/architecture tests/unit/shared` -- expected: green
+- `npm run typecheck && npm run lint && npm run check:components && npm run check:circular` -- expected: clean
+
+## Implementation Notes
+
+## Spec Change Log
+
+## Review Triage Log

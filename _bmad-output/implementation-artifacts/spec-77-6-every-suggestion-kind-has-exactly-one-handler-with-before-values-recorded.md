@@ -1,8 +1,9 @@
 ---
 title: 'Story 77.6 — Every suggestion kind has exactly one handler, with before-values recorded'
+final_revision: e65ba9893c7d48352028d086d3e12a9966d7c289
 type: 'feature'
 created: '2026-11-24'
-status: 'in-review'
+status: 'done'
 baseline_commit: 'b36ac43b89ff97161cd83257cb0255deb92b2de9'
 route: 'dispatch'
 review_loop_iteration: 0

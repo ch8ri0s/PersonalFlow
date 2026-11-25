@@ -5,11 +5,11 @@
  */
 
 import React, { FC, useCallback, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { SettingsHeader } from './SettingsHeader';
 import { SettingsTabs } from './SettingsTabs';
 import { useSettingsLogic } from './useSettingsLogic';
 import { useSettingsNavigateListener } from './useSettingsNavigateListener';
-import PromptManagementModal from '../../components/settings/modals/PromptManagementModal';
 import { ServiceStatusDebug } from '../../components/ServiceStatusDebug';
 
 interface SettingsPageProps {
@@ -18,14 +18,17 @@ interface SettingsPageProps {
 }
 
 // Loading component
-const SettingsLoading = () => (
-  <div className="flex h-full items-center justify-center">
-    <div className="text-center">
-      <div className="spinner" />
-      <p className="mt-2 text-muted-foreground">Loading settings...</p>
+const SettingsLoading = () => {
+  const { t } = useTranslation();
+  return (
+    <div className="flex h-full items-center justify-center">
+      <div className="text-center">
+        <div className="spinner" />
+        <p className="mt-2 text-muted-foreground">{t('common.loading')}</p>
+      </div>
     </div>
-  </div>
-);
+  );
+};
 
 /**
  * True once the first settings load has finished, and never false again.
@@ -53,22 +56,16 @@ export const SettingsPage: FC<SettingsPageProps> = ({
 }) => {
   const {
     activeTab,
-    showPromptModal,
     settings,
     isLoading,
     isSaving,
     setActiveTab,
-    setShowPromptModal,
-    setSelectedPromptCategory,
     updateSettings,
     showMessage,
     searchQuery,
     handleSearch,
     integrationServices,
     integrationActions,
-    availablePrompts,
-    handleSavePrompt,
-    handleResetPrompts,
   } = useSettingsLogic(themeMode, setThemeMode);
   const clearSearch = useCallback(() => handleSearch(''), [handleSearch]);
   const privacyTarget = useSettingsNavigateListener({
@@ -101,25 +98,10 @@ export const SettingsPage: FC<SettingsPageProps> = ({
         updateSettings={updateSettings}
         setThemeMode={setThemeMode}
         showMessage={showMessage}
-        setShowPromptModal={setShowPromptModal}
         integrationServices={integrationServices}
         integrationActions={integrationActions}
         privacyTarget={privacyTarget}
       />
-
-      {showPromptModal && (
-        <PromptManagementModal
-          isOpen={showPromptModal}
-          onClose={() => {
-            setShowPromptModal(false);
-            setSelectedPromptCategory(null);
-          }}
-          availablePrompts={availablePrompts}
-          onSavePrompt={handleSavePrompt}
-          onResetPrompts={handleResetPrompts}
-          onShowMessage={showMessage}
-        />
-      )}
 
       {process.env.NODE_ENV === 'development' && <ServiceStatusDebug />}
     </div>

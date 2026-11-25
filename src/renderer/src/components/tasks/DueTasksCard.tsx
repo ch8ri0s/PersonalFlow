@@ -2,6 +2,8 @@
 /**
  * DueTasksCard (M9) — the Dashboard "due" card: how many open tasks are
  * overdue or due today, the first few of them, and a link to the Tasks page.
+ * The listed tasks are the same rows as the Tasks page: they can be ticked
+ * off, deleted, and link to their records.
  */
 import React from 'react';
 import { Link } from 'react-router-dom';
@@ -9,20 +11,29 @@ import { CheckSquare } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Card } from '../../ui';
 import { useTasks } from '../../hooks/domain/useTasks';
-import { formatDueLabel } from '../../utils/taskDue';
+import { useToast } from '../../hooks/app/useToast';
 import { cn } from '../../utils/cn';
+import type { Task } from '../../ipc/operations/taskOperations';
+import { TaskList } from './TaskList';
+import { useConfirmTaskDelete } from './useConfirmTaskDelete';
 import { useTaskDisplay } from './useTaskDisplay';
 
 const MAX_LISTED = 5;
 
 export const DueTasksCard: React.FC = () => {
   const { t } = useTranslation();
-  const { tasks, loading, error } = useTasks({});
-  const { now, tz, locale } = useTaskDisplay([]);
+  const toast = useToast();
+  const { tasks, loading, error, toggleComplete, remove } = useTasks({});
 
   const overdue = tasks.filter((task) => task.bucket === 'overdue');
   const today = tasks.filter((task) => task.bucket === 'today');
   const listed = [...overdue, ...today].slice(0, MAX_LISTED);
+  const display = useTaskDisplay(listed);
+  const confirmRemove = useConfirmTaskDelete(remove);
+
+  const handleToggle = async (task: Task) => {
+    if (!(await toggleComplete(task))) toast.error(t('tasks.errors.update'));
+  };
 
   return (
     <section
@@ -72,27 +83,15 @@ export const DueTasksCard: React.FC = () => {
                 {t('tasks.dashboard.today', { count: today.length })}
               </span>
             </p>
-            {listed.length === 0 ? (
-              <p className="mt-3 text-sm text-muted-foreground">
-                {t('tasks.dashboard.none')}
-              </p>
-            ) : (
-              <ul className="mt-3 space-y-1.5">
-                {listed.map((task) => (
-                  <li
-                    key={task.id}
-                    className="flex items-baseline justify-between gap-3 text-sm"
-                  >
-                    <span className="truncate text-foreground">
-                      {task.content}
-                    </span>
-                    <span className="shrink-0 text-xs text-muted-foreground">
-                      {formatDueLabel(task, { now, tz, locale, t })}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            )}
+            <div className="mt-3">
+              <TaskList
+                tasks={listed}
+                {...display}
+                onToggle={(task) => void handleToggle(task)}
+                onDelete={confirmRemove}
+                emptyMessage={t('tasks.dashboard.none')}
+              />
+            </div>
           </>
         )}
       </Card>

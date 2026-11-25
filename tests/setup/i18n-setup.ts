@@ -24,6 +24,7 @@ i18n.use(initReactI18next).init({
         aiPrivacy: enLocale.aiPrivacy,
         // Saved paths (bookmarks): the real catalog, incl. the delete confirmation
         savedPaths: enLocale.savedPaths,
+        errors: enLocale.errors,
         // Import essential translations for tests
         common: {
           save: 'Save',
@@ -32,6 +33,8 @@ i18n.use(initReactI18next).init({
           edit: 'Edit',
           create: 'Create',
           loading: 'Loading...',
+          previous: 'Previous',
+          next: 'Next',
           error: 'Error',
           success: 'Success',
           progress: 'progress',
@@ -299,6 +302,7 @@ i18n.use(initReactI18next).init({
           addCompany: 'Add Company',
         },
         duplicates: {
+          mergeHistory: enLocale.duplicates.mergeHistory,
           scanProgressLabel: 'Duplicate scan progress',
           scanProgressStatus: '{{percent}}% complete',
           scanProgressStatusWithStage: '{{stage}} — {{percent}}% complete',
@@ -444,32 +448,7 @@ i18n.use(initReactI18next).init({
             refreshAria: 'Refresh duplicate detection',
             scanningAria: 'Refreshing duplicate groups...',
           },
-          undo: {
-            dialogTitle: 'Confirm Undo Merge',
-            closeDialog: 'Close dialog',
-            warningTitle: 'This action will:',
-            restoreEntities: 'Restore the original {{count}} entity',
-            deleteMergedEntity: 'Delete the merged entity',
-            restoreRelationships: 'Restore all original relationships',
-            mergeDetails: 'Merge Details',
-            entityType: 'Entity Type:',
-            mergedAt: 'Merged At:',
-            mergedBy: 'Merged By:',
-            unknown: 'Unknown',
-            strategy: 'Strategy:',
-            entitiesMerged: 'Entities Merged:',
-            mergedInto: 'Merged Into:',
-            reasonLabel: 'Reason for undo (optional)',
-            reasonPlaceholder: 'Enter a reason for undoing this merge...',
-            reasonDescription:
-              'Optionally provide a reason for undoing this merge operation.',
-            cancel: 'Cancel',
-            undoMerge: 'Undo Merge',
-            undoing: 'Undoing...',
-            postMergeWarningTitle: 'Post-Merge Changes Detected',
-            postMergeWarningDescription:
-              'The merged contact has been modified since the merge. Undoing will discard these post-merge changes and restore the original contacts.',
-          },
+          undo: enLocale.duplicates.undo,
         },
         merge: {
           success: {
@@ -1101,14 +1080,18 @@ i18n.use(initReactI18next).init({
           commands: {
             createContact: '/create contact',
             createCompany: '/create company',
-            recent: '/recent',
-            activity: '/activity',
             newContact: 'New Contact',
             settings: 'Settings',
             goToDashboard: 'Go to Dashboard',
             goToContacts: 'Go to Contacts',
             goToCompanies: 'Go to Companies',
+            goToTasks: 'Go to Tasks',
+            goToDuplicates: 'Go to Duplicates',
+            goToSuggestions: 'Go to AI Suggestions',
+            goToRecheckQueue: 'Go to Re-check Queue',
+            goToBookmarks: 'Go to Bookmarks',
           },
+          badges: { new: 'New' },
           keyboard: {
             toNavigate: 'to navigate',
             toSelect: 'to select',
@@ -1269,6 +1252,7 @@ i18n.use(initReactI18next).init({
             skip: 'Skip for now',
             skipAriaLabel: 'Skip onboarding and go to dashboard',
             languageSelector: 'Select language',
+            systemLanguage: 'System',
           },
           manual: {
             title: 'Add Your First Contact',

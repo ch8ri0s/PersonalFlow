@@ -25,7 +25,8 @@ export interface CompanyDetailHeaderActionsOptions {
   isAddTagDialogOpen: boolean;
   setIsAddTagDialogOpen: (open: boolean) => void;
   onAddNote: () => void;
-  onEdit: () => void;
+  /** Omitted until company editing exists: no button is better than a stub. */
+  onEdit?: () => void;
   onRequestDelete: () => void;
   onAddTag: () => void;
 }
@@ -84,10 +85,14 @@ export const buildCompanyDetailHeaderActions = ({
     className: 'text-destructive hover:text-destructive',
     'data-testid': 'company-delete-button',
   },
-  {
-    label: t('companies.editCompany'),
-    icon: <Edit className="mr-2 h-4 w-4" />,
-    onClick: onEdit,
-    'data-testid': 'company-edit-button',
-  },
+  ...(onEdit
+    ? [
+        {
+          label: t('companies.editCompany'),
+          icon: <Edit className="mr-2 h-4 w-4" />,
+          onClick: onEdit,
+          'data-testid': 'company-edit-button',
+        },
+      ]
+    : []),
 ];

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: EUPL-1.2
 import React, { useCallback } from 'react';
+import { useTranslation } from 'react-i18next';
 import type { DuplicateGroup } from '../../../../contracts/dedup/duplicate-detection.contract';
 import type {
   FieldSelections,
@@ -37,39 +38,41 @@ interface InsufficientEntitiesWarningProps {
 
 const InsufficientEntitiesWarning: React.FC<
   InsufficientEntitiesWarningProps
-> = ({ onBack }) => (
-  <div className="space-y-4">
-    <div className="rounded-lg border border-warning-200 bg-warning-50 dark:border-warning-800 dark:bg-warning-800/30 p-4">
-      <p className="text-sm text-warning-800 dark:text-warning-400">
-        This duplicate group does not have enough entities to compare. At least
-        2 entities are required.
-      </p>
-    </div>
-    {onBack && (
-      <button
-        onClick={onBack}
-        className="inline-flex items-center gap-2 rounded-md bg-muted px-4 py-2 text-sm font-medium text-muted-foreground hover:bg-accent transition-colors"
-        data-testid="insufficient-entities-back-button"
-      >
-        <svg
-          xmlns="http://www.w3.org/2000/svg"
-          className="h-4 w-4"
-          fill="none"
-          viewBox="0 0 24 24"
-          stroke="currentColor"
+> = ({ onBack }) => {
+  const { t } = useTranslation();
+  return (
+    <div className="space-y-4">
+      <div className="rounded-lg border border-warning-200 bg-warning-50 dark:border-warning-800 dark:bg-warning-800/30 p-4">
+        <p className="text-sm text-warning-800 dark:text-warning-400">
+          {t('duplicates.comparison.insufficientEntities')}
+        </p>
+      </div>
+      {onBack && (
+        <button
+          onClick={onBack}
+          className="inline-flex items-center gap-2 rounded-md bg-muted px-4 py-2 text-sm font-medium text-muted-foreground hover:bg-accent transition-colors"
+          data-testid="insufficient-entities-back-button"
         >
-          <path
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            strokeWidth={2}
-            d="M10 19l-7-7m0 0l7-7m-7 7h18"
-          />
-        </svg>
-        Back to Duplicates
-      </button>
-    )}
-  </div>
-);
+          <svg
+            xmlns="http://www.w3.org/2000/svg"
+            className="h-4 w-4"
+            fill="none"
+            viewBox="0 0 24 24"
+            stroke="currentColor"
+          >
+            <path
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              strokeWidth={2}
+              d="M10 19l-7-7m0 0l7-7m-7 7h18"
+            />
+          </svg>
+          {t('duplicates.comparison.backToList')}
+        </button>
+      )}
+    </div>
+  );
+};
 
 export const SideBySideComparisonView: React.FC<
   SideBySideComparisonViewProps

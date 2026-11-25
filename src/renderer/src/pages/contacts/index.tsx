@@ -77,7 +77,6 @@ export const ContactsPage: React.FC = () => {
     submitting,
     localError,
     companyFilter,
-    companyFilterName: _companyFilterName,
     handleCompanyFilterChange,
     verificationStale,
     toggleVerificationStale,
@@ -294,7 +293,14 @@ export const ContactsPage: React.FC = () => {
           />
         </TableCard>
       </div>
-      <ContactModals {...contactsLogic} />
+      <ContactModals
+        showAddModal={contactsLogic.showAddModal}
+        showEditModal={contactsLogic.showEditModal}
+        editingContact={contactsLogic.editingContact}
+        onCloseModals={contactsLogic.handleCloseModals}
+        refetch={contactsLogic.refetch}
+        initialContactData={contactsLogic.initialContactData}
+      />
       {showExportDialog && (
         <ExportDialog
           open={showExportDialog}

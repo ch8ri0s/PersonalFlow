@@ -47,7 +47,7 @@ describe('useOpenAgentActivity (Story 70.6)', () => {
         return () => listeners.delete(channel);
       }
     );
-    useUIStore.getState().setViewMode('classic');
+    useUIStore.setState({ viewMode: 'classic' });
   });
 
   it('routes to Settings with the audit-log router state', () => {

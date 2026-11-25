@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: EUPL-1.2
-import React, { useState, useCallback, useEffect } from 'react';
+import React, { useState, useCallback, useEffect, useRef } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
   DuplicateListView,
@@ -21,6 +21,7 @@ import {
   useTranslation,
 } from '../hooks';
 import { logger } from '../utils/logger';
+import type { DuplicateListFilterState } from '../components/DuplicateManagement/hooks/useDuplicateListState';
 import { useMergeNotifications } from '../components/DuplicateManagement/useMergeNotifications';
 import { useMergeUndo } from '../hooks/mergeOperations/useMergeUndo';
 import { useHistoricalSweep } from './duplicates/useHistoricalSweep';
@@ -81,6 +82,17 @@ const Duplicates: React.FC = () => {
     null
   );
   const [refreshKey, setRefreshKey] = useState(0);
+  // The list unmounts while a group is open and remounts after each action;
+  // its filters and page live here so a review session keeps its place.
+  const listFiltersRef = useRef<DuplicateListFilterState | undefined>(
+    undefined
+  );
+  const rememberListFilters = useCallback(
+    (filters: DuplicateListFilterState) => {
+      listFiltersRef.current = filters;
+    },
+    []
+  );
   const [historyRefreshKey, setHistoryRefreshKey] = useState(0);
 
   // Merge history state
@@ -384,6 +396,8 @@ const Duplicates: React.FC = () => {
           <DuplicateListView
             key={refreshKey}
             onSelectGroup={handleSelectGroup}
+            initialFilters={listFiltersRef.current}
+            onFiltersChange={rememberListFilters}
           />
         </TabsContent>
 

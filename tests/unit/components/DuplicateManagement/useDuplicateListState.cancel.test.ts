@@ -85,4 +85,45 @@ describe('useDuplicateListState — cancel and progress', () => {
 
     expect(result.current.handleCancelScan).toBe(first);
   });
+
+  it('lists everything queued for review by default (0.65)', async () => {
+    renderHook(() => useDuplicateListState());
+
+    await waitFor(() =>
+      expect(mockGetGroups).toHaveBeenCalledWith(
+        expect.objectContaining({ confidenceMin: 0.65, offset: 0 })
+      )
+    );
+  });
+
+  it('starts from the filters it is given and reports every change', async () => {
+    const onFiltersChange = vi.fn();
+    const { result } = renderHook(() =>
+      useDuplicateListState({
+        initialFilters: {
+          status: 'pending',
+          entityType: 'Company',
+          confidenceMin: 0.8,
+          page: 2,
+        },
+        onFiltersChange,
+      })
+    );
+
+    expect(result.current.statusFilter).toBe('pending');
+    expect(result.current.entityTypeFilter).toBe('Company');
+    expect(result.current.confidenceMin).toBe(0.8);
+    expect(result.current.currentPage).toBe(2);
+
+    act(() => result.current.handleEntityTypeFilterChange('Contact'));
+
+    await waitFor(() =>
+      expect(onFiltersChange).toHaveBeenLastCalledWith({
+        status: 'pending',
+        entityType: 'Contact',
+        confidenceMin: 0.8,
+        page: 0,
+      })
+    );
+  });
 });

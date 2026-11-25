@@ -28,7 +28,6 @@ import DiagnosticsPanel from '../../components/settings/panels/DiagnosticsPanel'
 
 // Import types for props
 import type { GeneralSettings } from '../../components/settings/panels/GeneralSettingsPanel';
-import type { AISettings } from '../../components/settings/panels/AISettingsPanel';
 import type {
   IntegrationService,
   IntegrationActions,
@@ -39,12 +38,11 @@ import type { PrivacyNavigationTarget } from './useSettingsNavigateListener';
 interface SettingsTabsProps {
   activeTab: string;
   onTabChange: (tab: string) => void;
-  settings: GeneralSettings & AISettings;
+  settings: GeneralSettings;
   themeMode: 'light' | 'dark' | 'system';
   updateSettings: (changes: Partial<Settings>) => void;
   setThemeMode: (mode: 'light' | 'dark' | 'system') => void;
   showMessage: (type: 'info' | 'error' | 'success', message: string) => void;
-  setShowPromptModal: (show: boolean) => void;
   integrationServices: IntegrationService[];
   integrationActions: IntegrationActions;
   /** Section/entry requested by a deep link (Story 69.9). */
@@ -59,7 +57,6 @@ export const SettingsTabs: React.FC<SettingsTabsProps> = ({
   updateSettings,
   setThemeMode,
   showMessage,
-  setShowPromptModal,
   integrationServices,
   integrationActions,
   privacyTarget = null,
@@ -159,7 +156,7 @@ export const SettingsTabs: React.FC<SettingsTabsProps> = ({
         </TabsContent>
 
         <TabsContent value="ai" data-testid="page-settings-ai-panel">
-          <AISettingsPanel onManagePrompts={() => setShowPromptModal(true)} />
+          <AISettingsPanel />
         </TabsContent>
 
         <TabsContent

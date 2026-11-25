@@ -8,12 +8,12 @@ import { ErrorBoundary } from '../components/ErrorBoundary';
 import { ErrorState } from '../components/ErrorState';
 import { useCompanyDetail } from '../hooks';
 import { logger } from '../utils/logger';
-import type { Contact } from '../types';
 
 const CompanyDetail: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const { t } = useTranslation();
+  const goToCompanies = useCallback(() => navigate('/companies'), [navigate]);
 
   // Use custom hook for all data fetching and state management
   const {
@@ -30,26 +30,15 @@ const CompanyDetail: React.FC = () => {
     error,
     refetch,
     refetchNotes,
-    handleEdit,
     handleDelete,
     handleAddContact,
     showAddContactModal,
     setShowAddContactModal,
-  } = useCompanyDetail(id);
+  } = useCompanyDetail(id, { onDeleted: goToCompanies });
 
   const handleCloseAddContactModal = useCallback(() => {
     setShowAddContactModal(false);
   }, [setShowAddContactModal]);
-
-  // Stub handlers required by ContactModals (actual creation handled inside)
-  const handleCreateContact = useCallback(
-    async (_data: Partial<Contact>) => {},
-    []
-  );
-  const handleUpdateContact = useCallback(
-    async (_id: string, _data: Partial<Contact>) => {},
-    []
-  );
 
   // Show error state if there's an error
   if (error && !isLoading) {
@@ -88,7 +77,6 @@ const CompanyDetail: React.FC = () => {
           notes={notes}
           isLoading={isLoading}
           isLoadingNotes={isLoadingNotes}
-          onEdit={handleEdit}
           onDelete={handleDelete}
           onAddContact={handleAddContact}
           onNotesRefresh={refetchNotes}
@@ -97,10 +85,7 @@ const CompanyDetail: React.FC = () => {
           showAddModal={showAddContactModal}
           showEditModal={false}
           editingContact={null}
-          submitting={false}
           onCloseModals={handleCloseAddContactModal}
-          onCreateContact={handleCreateContact}
-          onUpdateContact={handleUpdateContact}
           refetch={refetch}
           initialContactData={company ? { company: company.name } : undefined}
         />

@@ -47,6 +47,15 @@ export const Dashboard: React.FC = () => {
     totalCompanies,
   };
 
+  // A count close to the total says little on its own ("2337" of 2338
+  // contacts); the share makes the tile readable at a glance.
+  const shareOfContacts = (count: number | null): string | undefined =>
+    count === null || totalContacts <= 0
+      ? undefined
+      : tDashboard('shareOfContacts', {
+          percent: Math.min(100, Math.round((count / totalContacts) * 100)),
+        });
+
   if (loading) return <LoadingSpinner />;
   if (error) return <ErrorMessage message={error} />;
 
@@ -87,6 +96,7 @@ export const Dashboard: React.FC = () => {
             )
           }
           label={tDashboard('unverifiedContacts')}
+          hint={shareOfContacts(staleContactsError ? null : staleContactsCount)}
           onClick={() => navigate('/contacts?stale=1')}
           data-testid="stat-unverified-contacts"
         />
@@ -105,6 +115,7 @@ export const Dashboard: React.FC = () => {
             )
           }
           label={tDashboard('profileGaps')}
+          hint={shareOfContacts(gapContactsCount)}
           onClick={() => navigate('/recheck-queue?tab=what-to-fix')}
           data-testid="stat-profile-gaps"
         />
@@ -125,7 +136,7 @@ export const Dashboard: React.FC = () => {
                 to="/contacts"
                 className="text-xs text-primary hover:text-primary/80 transition-colors underline"
               >
-                {tNavigation('contacts')}
+                {tDashboard('viewAllContacts')}
               </Link>
             </div>
 

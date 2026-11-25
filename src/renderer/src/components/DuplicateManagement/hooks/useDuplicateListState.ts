@@ -24,12 +24,36 @@ const FILTER_DEBOUNCE_MS = 300;
 /** Debounce delay for threshold changes before triggering scan (ms) */
 const THRESHOLD_SCAN_DEBOUNCE_MS = 500;
 
+/**
+ * Lowest confidence listed by default. Mirrors the dedup review threshold
+ * (`DeduplicationConfig`): every group queued for review is visible without
+ * touching the slider.
+ */
+export const DEFAULT_CONFIDENCE_MIN = 0.65;
+
+/** Entity kinds the list can be narrowed to, or every kind. */
+export type DuplicateEntityTypeFilter = 'Contact' | 'Company' | 'all';
+
+/** The list's filters and page — what a remount must not lose. */
+export interface DuplicateListFilterState {
+  status: DuplicateStatus | 'all';
+  entityType: DuplicateEntityTypeFilter;
+  confidenceMin: number;
+  page: number;
+}
+
 interface UseDuplicateListStateProps {
   pageSize?: number;
+  /** Filters to start from (the list remounts after each review action). */
+  initialFilters?: DuplicateListFilterState;
+  /** Reports every filter or page change so the owner can restore them. */
+  onFiltersChange?: (filters: DuplicateListFilterState) => void;
 }
 
 export const useDuplicateListState = ({
   pageSize = 20,
+  initialFilters,
+  onFiltersChange,
 }: UseDuplicateListStateProps = {}) => {
   const {
     groups,
@@ -49,12 +73,13 @@ export const useDuplicateListState = ({
 
   // Filters (raw values)
   const [statusFilter, setStatusFilter] = useState<DuplicateStatus | 'all'>(
-    'all'
+    initialFilters?.status ?? 'all'
   );
-  const [entityTypeFilter, setEntityTypeFilter] = useState<
-    'Contact' | 'Company' | 'all'
-  >('all');
-  const [confidenceMin, setConfidenceMin] = useState<number>(0.7);
+  const [entityTypeFilter, setEntityTypeFilter] =
+    useState<DuplicateEntityTypeFilter>(initialFilters?.entityType ?? 'all');
+  const [confidenceMin, setConfidenceMin] = useState<number>(
+    initialFilters?.confidenceMin ?? DEFAULT_CONFIDENCE_MIN
+  );
 
   // Debounced filter values to avoid excessive IPC calls
   const debouncedStatusFilter = useDebounce(statusFilter, FILTER_DEBOUNCE_MS);
@@ -65,7 +90,22 @@ export const useDuplicateListState = ({
   const debouncedConfidenceMin = useDebounce(confidenceMin, FILTER_DEBOUNCE_MS);
 
   // Pagination
-  const [currentPage, setCurrentPage] = useState(0);
+  const [currentPage, setCurrentPage] = useState(initialFilters?.page ?? 0);
+
+  useEffect(() => {
+    onFiltersChange?.({
+      status: statusFilter,
+      entityType: entityTypeFilter,
+      confidenceMin,
+      page: currentPage,
+    });
+  }, [
+    onFiltersChange,
+    statusFilter,
+    entityTypeFilter,
+    confidenceMin,
+    currentPage,
+  ]);
 
   // Memoized filter object for stability
   const filterParams = useMemo(
@@ -130,16 +170,12 @@ export const useDuplicateListState = ({
     }
   }, [debouncedThresholdForScan, entityTypeFilter, findAllDuplicates]);
 
-  // Manual refresh function (renamed from scanForDuplicates)
   const handleRefresh = useCallback(async () => {
     await findAllDuplicates({
       entityType: entityTypeFilter === 'all' ? undefined : entityTypeFilter,
       threshold: confidenceMin,
     });
   }, [findAllDuplicates, entityTypeFilter, confidenceMin]);
-
-  // Keep old name as alias for backward compatibility
-  const handleScanForDuplicates = handleRefresh;
 
   const handleCancelScan = useCallback(async () => {
     await cancelScan();
@@ -154,7 +190,7 @@ export const useDuplicateListState = ({
   );
 
   const handleEntityTypeFilterChange = useCallback(
-    (value: 'Contact' | 'Company' | 'all') => {
+    (value: DuplicateEntityTypeFilter) => {
       setEntityTypeFilter(value);
       setCurrentPage(0);
     },
@@ -189,9 +225,7 @@ export const useDuplicateListState = ({
     // Pagination
     currentPage,
     pageSize,
-    // Actions
     handleRefresh,
-    handleScanForDuplicates, // Alias for backward compatibility
     handleCancelScan,
     handleStatusFilterChange,
     handleEntityTypeFilterChange,

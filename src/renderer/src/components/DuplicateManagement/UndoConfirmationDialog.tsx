@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: EUPL-1.2
 import React, { useState, useCallback, useEffect, useRef } from 'react';
+import { useTranslation } from 'react-i18next';
 import type { MergeHistory } from '../../../../contracts/dedup/merge-operations.contract';
 import {
   UndoDialogHeader,
@@ -34,6 +35,7 @@ export const UndoConfirmationDialog: React.FC<UndoConfirmationDialogProps> = ({
   onConfirm,
   onCancel,
 }) => {
+  const { t } = useTranslation();
   const [reason, setReason] = useState('');
   const dialogRef = useRef<HTMLDivElement>(null);
   const previousActiveElement = useRef<Element | null>(null);
@@ -81,7 +83,9 @@ export const UndoConfirmationDialog: React.FC<UndoConfirmationDialogProps> = ({
   }
 
   const entityCount = merge.source_entity_ids?.length || 0;
-  const dialogDescription = `Are you sure you want to undo this merge? This will restore ${entityCount} original ${entityCount === 1 ? 'entity' : 'entities'}.`;
+  const dialogDescription = t('duplicates.undo.dialogDescription', {
+    count: entityCount,
+  });
 
   return (
     <div

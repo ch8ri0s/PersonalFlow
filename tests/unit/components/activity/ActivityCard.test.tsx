@@ -160,6 +160,18 @@ describe('ActivityCard', () => {
       expect(screen.getByText('500/1500')).toBeInTheDocument();
     });
 
+    it('never shows more processed items than the total', () => {
+      render(
+        <ActivityCard
+          activity={makeActivity({ itemsProcessed: 500, itemsTotal: 201 })}
+          onCancel={onCancel}
+          onNavigate={onNavigate}
+        />
+      );
+
+      expect(screen.getByText('500/500')).toBeInTheDocument();
+    });
+
     it('shows time remaining', () => {
       render(
         <ActivityCard

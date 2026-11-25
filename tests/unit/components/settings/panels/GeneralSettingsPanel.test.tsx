@@ -280,6 +280,11 @@ describe('GeneralSettingsPanel', () => {
       contactsPerPage: 100,
       companiesPerPage: 100,
     });
+    // The tables page from the pagination store: it follows the setting.
+    const { paginationState } = useUIStore.getState();
+    expect(paginationState.contacts.pageSize).toBe(100);
+    expect(paginationState.companies.pageSize).toBe(100);
+    expect(paginationState.contacts.pageIndex).toBe(0);
   });
 
   it('renders all pagination options', async () => {

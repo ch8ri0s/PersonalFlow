@@ -69,34 +69,6 @@ describe('uiStore - viewMode', () => {
   });
 
   // ---------------------------------------------------------------------------
-  // setViewMode
-  // ---------------------------------------------------------------------------
-
-  describe('setViewMode', () => {
-    it('should change viewMode to graph', () => {
-      useUIStore.getState().setViewMode('graph');
-      expect(useUIStore.getState().viewMode).toBe('graph');
-    });
-
-    it('should change viewMode to classic', () => {
-      useUIStore.getState().setViewMode('graph');
-      useUIStore.getState().setViewMode('classic');
-      expect(useUIStore.getState().viewMode).toBe('classic');
-    });
-
-    it('should persist viewMode to localStorage', () => {
-      useUIStore.getState().setViewMode('graph');
-      expect(localStorage.getItem('viewMode')).toBe('graph');
-    });
-
-    it('should update localStorage when switching back to classic', () => {
-      useUIStore.getState().setViewMode('graph');
-      useUIStore.getState().setViewMode('classic');
-      expect(localStorage.getItem('viewMode')).toBe('classic');
-    });
-  });
-
-  // ---------------------------------------------------------------------------
   // switchToGraph
   // ---------------------------------------------------------------------------
 
@@ -301,11 +273,6 @@ describe('uiStore - viewMode', () => {
   // ---------------------------------------------------------------------------
 
   describe('localStorage persistence', () => {
-    it('should write to localStorage on setViewMode', () => {
-      useUIStore.getState().setViewMode('graph');
-      expect(localStorage.getItem('viewMode')).toBe('graph');
-    });
-
     it('should write to localStorage on switchToGraph', () => {
       useUIStore.getState().switchToGraph();
       expect(localStorage.getItem('viewMode')).toBe('graph');
@@ -319,7 +286,7 @@ describe('uiStore - viewMode', () => {
   describe('selectors', () => {
     it('selectViewMode should return the current viewMode', async () => {
       const { selectViewMode } = await import('../uiStore');
-      useUIStore.getState().setViewMode('graph');
+      useUIStore.getState().switchToGraph();
       expect(selectViewMode(useUIStore.getState())).toBe('graph');
     });
 

@@ -10,10 +10,13 @@ import type { ContactSnapshotRepository } from '../../../repositories/ContactSna
 import type { FieldProvenanceRepository } from '../../../repositories/FieldProvenanceRepository';
 import type { TransactionManager } from '../TransactionManager';
 import type { GraphChangePort } from '../graphChange/GraphChangePort';
+import type { BlockingKeyRekeyer } from './deduplication/blocking/rekeyContacts';
 import type {
   QueryRelationOptions,
   Relation,
 } from '../RelationshipService.types';
+
+export type { BlockingKeyRekeyer };
 
 type CreateEntityOptions = { userId?: string };
 
@@ -108,4 +111,10 @@ export interface EntityMergeServiceDependencies {
   deduplicationService: DeduplicationServiceLike;
   /** Announces the survivor after undo (AD-28). Defaults to the no-op port. */
   graphChangePort?: GraphChangePort;
+  /**
+   * DW-301: the stored-state blocking-key service. When given, the survivor
+   * and the losers of a committed merge (and every contact an undo restores)
+   * are re-keyed after commit. Omitted → keys are left as they were.
+   */
+  blockingKeyService?: BlockingKeyRekeyer;
 }

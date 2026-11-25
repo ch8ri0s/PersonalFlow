@@ -32,6 +32,7 @@ import { MergeValidationService } from './merge/MergeValidationService';
 import { MergeSnapshotService } from './merge/MergeSnapshotService';
 import { MergeHistoryService } from './merge/MergeHistoryService';
 import { MergeOperationsService } from './merge/MergeOperationsService';
+import { findMergeCandidates } from './merge/findMergeCandidates';
 import type {
   MergeWithFieldSelectionsRequest,
   MergeWithFieldSelectionsResponse,
@@ -44,6 +45,7 @@ import { deleteMergedDuplicates } from './merge/deleteMergedDuplicates';
 import { rehomeDuplicates } from './merge/carryOverAttributeValues';
 import { readSensitivity } from './merge/carrySensitivity';
 import type { GraphChangePort } from '../graphChange/GraphChangePort';
+import { rekeyContacts } from './deduplication/blocking/rekeyContacts';
 import type {
   EntityServiceLike,
   RelationshipServiceLike,
@@ -51,6 +53,7 @@ import type {
   EntityMergeResult,
   EntityMergeServiceDependencies,
   DeduplicationServiceLike,
+  BlockingKeyRekeyer,
 } from './EntityMergeService.types';
 
 // Re-export types for backward compatibility
@@ -69,6 +72,7 @@ export class EntityMergeService extends BaseService {
   private readonly historyService: MergeHistoryService;
   private readonly operationsService: MergeOperationsService;
   private readonly graphChangePort?: GraphChangePort;
+  private readonly blockingKeyService?: BlockingKeyRekeyer;
 
   constructor(
     db: IDatabaseAccess,
@@ -83,6 +87,7 @@ export class EntityMergeService extends BaseService {
     this.snapshotRepo = dependencies.snapshotRepo;
     this.fieldProvenanceRepo = dependencies.fieldProvenanceRepo;
     this.graphChangePort = dependencies.graphChangePort;
+    this.blockingKeyService = dependencies.blockingKeyService;
 
     // Initialize helper services
     this.validationService = new MergeValidationService(
@@ -281,7 +286,13 @@ export class EntityMergeService extends BaseService {
     );
 
     // Story 52.2 Phase B tap: never mutates `result` (see mergeAggregationRuleTap.ts).
-    if (result.success) tapMergeEntities(this.db, options);
+    if (result.success) {
+      tapMergeEntities(this.db, options);
+      this.rekeyAfterCommit(
+        [options.primary_entity_id, ...options.duplicate_entity_ids],
+        'mergeEntities'
+      );
+    }
     return result;
   }
 
@@ -291,53 +302,15 @@ export class EntityMergeService extends BaseService {
     threshold: number = 0.8
   ): Promise<ServiceResult<Entity[]>> {
     return safeExecute(
-      async () => {
-        const entityResult = await this.entityService.getEntity(entityId);
-        if (!entityResult.data) {
-          throw new ValidationError(`Entity ${entityId} not found`, {
-            entityId,
-            operation: 'findMergeCandidates',
-          });
-        }
-
-        const entity = entityResult.data;
-
-        // DeduplicationService only compares against the candidate pool it's
-        // given — load same-type entities so there's something to compare to.
-        const poolResult = await this.entityService.getEntitiesByType(
-          entity.type
-        );
-        if (!poolResult.success || !poolResult.data) {
-          throw new DatabaseError(
-            `Failed to load candidate pool: ${poolResult.error ?? 'unknown'}`,
-            {
-              entityId,
-              entityType: entity.type,
-              operation: 'findMergeCandidates',
-            }
-          );
-        }
-        const candidates = poolResult.data.filter((e) => e.id !== entityId);
-
-        const flatResult = await this.deduplicationService.findDuplicatesFlat(
-          entity,
-          { threshold, candidates }
-        );
-
-        if (!flatResult.success) {
-          throw new DatabaseError(
-            `Failed to find duplicates: ${flatResult.error}`,
-            {
-              entityId,
-              entityType: entity.type,
-              operation: 'findMergeCandidates',
-              error: flatResult.error,
-            }
-          );
-        }
-
-        return (flatResult.data || []).filter((e: Entity) => e.id !== entityId);
-      },
+      async () =>
+        findMergeCandidates(
+          {
+            entityService: this.entityService,
+            deduplicationService: this.deduplicationService,
+          },
+          entityId,
+          threshold
+        ),
       { service: this.serviceName, operation: 'findMergeCandidates' }
     );
   }
@@ -406,7 +379,7 @@ export class EntityMergeService extends BaseService {
   ): Promise<
     ServiceResult<{ restored_entities: Entity[]; deleted_entity_id: string }>
   > {
-    return safeExecute(
+    const result = await safeExecute(
       async () =>
         this.transactionManager.withTransaction(() =>
           executeUndoMerge({
@@ -423,6 +396,32 @@ export class EntityMergeService extends BaseService {
           })
         ),
       { service: this.serviceName, operation: 'undoMerge' }
+    );
+    // DW-301: `deleted_entity_id` is the survivor (legacy field name).
+    if (result.success && result.data) {
+      this.rekeyAfterCommit(
+        [
+          result.data.deleted_entity_id,
+          ...result.data.restored_entities.map((entity) => entity.id),
+        ],
+        'undoMerge'
+      );
+    }
+    return result;
+  }
+
+  /**
+   * DW-301: re-key the survivor from its merged stored state and drop the
+   * key rows of losers that are no longer current (or re-key restored ones
+   * after an undo). Runs only after the merge transaction committed;
+   * best-effort — `rekeyContacts` logs and never throws.
+   */
+  private rekeyAfterCommit(entityIds: string[], operation: string): void {
+    if (!this.blockingKeyService) return;
+    rekeyContacts(
+      this.blockingKeyService,
+      entityIds,
+      `EntityMergeService.${operation}`
     );
   }
 
@@ -596,7 +595,13 @@ export class EntityMergeService extends BaseService {
     );
 
     // Story 52.2 Phase B tap (see mergeAggregationRuleTap.ts).
-    if (result.success) tapMergeWithFieldSelections(this.db, request);
+    if (result.success) {
+      tapMergeWithFieldSelections(this.db, request);
+      this.rekeyAfterCommit(
+        [request.representative_entity_id, ...request.duplicate_entity_ids],
+        'mergeWithFieldSelections'
+      );
+    }
 
     return result;
   }

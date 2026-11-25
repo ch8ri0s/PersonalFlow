@@ -66,6 +66,8 @@ const {
   };
   const mockEntityMergeService = {
     initialize: vi.fn().mockResolvedValue(undefined),
+    /** DW-301: the deps each construction received. */
+    ctorDeps: vi.fn(),
   };
   const mockContactWorkflowService = {
     initialize: vi.fn().mockResolvedValue(undefined),
@@ -185,6 +187,9 @@ vi.mock('../../../../src/services/kg/users/UserEmailService', () => ({
 vi.mock('../../../../src/services/kg/workflows/EntityMergeService', () => ({
   EntityMergeService: class {
     initialize = mockEntityMergeService.initialize;
+    constructor(_db: unknown, deps: unknown) {
+      mockEntityMergeService.ctorDeps(deps);
+    }
   },
 }));
 
@@ -309,6 +314,16 @@ describe('CoreServiceRegistry', () => {
       expect.anything(),
       { graphChangePort: port }
     );
+  });
+
+  it('gives EntityMergeService the stored-state blocking-key service (DW-301)', async () => {
+    await registry.bootstrap({ dbPath: '/tmp/test.db' });
+
+    expect(mockEntityMergeService.ctorDeps).toHaveBeenCalledTimes(1);
+    const deps = mockEntityMergeService.ctorDeps.mock.calls[0][0];
+    expect(deps.blockingKeyService).toBeDefined();
+    expect(typeof deps.blockingKeyService.recomputeForEntity).toBe('function');
+    expect(typeof deps.blockingKeyService.removeForEntity).toBe('function');
   });
 
   it('bootstrap returns SharedServices with all domain containers', async () => {

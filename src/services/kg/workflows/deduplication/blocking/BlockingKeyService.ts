@@ -172,6 +172,16 @@ export class BlockingKeyService {
     return true;
   }
 
+  /**
+   * DW-301: drop the contact's key row so it stops surfacing as a dedup
+   * candidate (e.g. a merged-away, soft-deleted loser — the candidate query
+   * has no `is_current` filter, and stale rows would count against the
+   * sweep's per-contact fan-out cap before `processPair` skips them).
+   */
+  removeForEntity(contactId: string): void {
+    this.repo.deleteByEntity(contactId);
+  }
+
   getCandidates(entityId: string, input: BlockingKeyComputeInput): string[] {
     const keys = this.computeKeys(input);
     return this.repo.getCandidates(entityId, keys);

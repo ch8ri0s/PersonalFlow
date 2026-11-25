@@ -147,10 +147,9 @@ export class SuggestionApprovalServiceFacade extends BaseService {
   async addToBlocklist(
     email: string,
     reason?: string,
-    userId?: string,
-    suggestionId?: string
+    userId?: string
   ): Promise<void> {
-    return this.blocklist.addToBlocklist(email, reason, userId, suggestionId);
+    return this.blocklist.addToBlocklist(email, reason, userId);
   }
 
   async isEmailBlocked(email: string): Promise<boolean> {

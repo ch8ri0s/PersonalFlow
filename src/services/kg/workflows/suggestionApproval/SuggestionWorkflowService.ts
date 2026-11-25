@@ -250,8 +250,7 @@ export class SuggestionWorkflowService {
               await this.blocklist.addToBlocklist(
                 email,
                 'user_dismissed',
-                userId,
-                suggestionId
+                userId
               );
             }
           }

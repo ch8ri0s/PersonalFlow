@@ -174,6 +174,11 @@ function bufferToFloat32(buf: Buffer | null | undefined): Float32Array | null {
  *    only the singular `email` / `phone`, so contacts created with the plural
  *    `emails[]` / `phones[]` shape (sync, manual form, LinkedIn) got null
  *    keys there.
+ *  - DW-340: a row holding an email/phone key but no child rows in
+ *    `contact_blocking_key_values` (keyed before the child table existed),
+ *    so a sweep that runs before the startup re-key seals still keys every
+ *    address. A recompute always writes the precedence value as a child
+ *    row, so a repaired row is not re-selected.
  * The second branch only matches rows that WILL get a non-null key (the SQL
  * mirrors `extractContactFields`), so a repaired row — or a contact that has
  * no email/phone — is never re-selected on a later run.
@@ -186,6 +191,9 @@ const BACKFILL_BATCH_SQL = `
       cbk.entity_id IS NULL
       OR (cbk.email_norm IS NULL AND ${HAS_BLOCKABLE_EMAIL_SQL})
       OR (cbk.phone_e164 IS NULL AND ${HAS_BLOCKABLE_PHONE_SQL})
+      OR ((cbk.email_norm IS NOT NULL OR cbk.phone_e164 IS NOT NULL)
+          AND NOT EXISTS (SELECT 1 FROM contact_blocking_key_values v
+                           WHERE v.entity_id = e.id))
     )
   ORDER BY e.id ASC LIMIT ?`;
 

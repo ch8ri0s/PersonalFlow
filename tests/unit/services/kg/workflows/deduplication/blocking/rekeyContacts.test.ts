@@ -49,7 +49,11 @@ describe('rekeyContacts', () => {
       new Set(['b', 'remove:gone'])
     );
 
-    expect(rekeyContacts(service, ['a', 'b', 'gone', 'c'], 'merge')).toBe(2);
+    const failed: string[] = [];
+    expect(
+      rekeyContacts(service, ['a', 'b', 'gone', 'c'], 'merge', failed)
+    ).toBe(2);
+    expect(failed).toEqual(['b', 'gone']);
     expect(service.recomputeForEntity).toHaveBeenCalledWith('c');
     expect(logger.warn).toHaveBeenCalledWith(
       'merge: blocking-key re-key failed',

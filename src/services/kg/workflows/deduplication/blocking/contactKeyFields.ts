@@ -176,7 +176,10 @@ export function extractAllPhones(source: PhoneFieldSource): string[] {
  * The primary-flagged blockable element of a list, else its only blockable
  * value (several elements normalizing to the same key count as one), else
  * undefined. DW-298: how a contact's Email/Phone entities win over its
- * properties — several unflagged entities name no winner.
+ * properties — several unflagged entities name no winner. Several flagged
+ * elements (a merge survivor keeps its own primary and gets the loser's):
+ * the oldest `created_at` wins, ties broken by the lowest normalised value,
+ * so the pick never depends on read order.
  */
 function pickPrimaryOrOnly(
   list: unknown,
@@ -186,14 +189,32 @@ function pickPrimaryOrOnly(
 ): string | undefined {
   if (!Array.isArray(list)) return undefined;
   const byKey = new Map<string, string>();
+  let primary: { value: string; key: string; createdAt: string } | undefined;
   for (const element of list) {
     const value = elementValue(element, keys, isBlockable);
     if (value === undefined) continue;
-    if (isFlaggedPrimary(element)) return value;
     const key = normalize(value);
+    if (isFlaggedPrimary(element)) {
+      const createdAt = createdAtOf(element);
+      if (
+        !primary ||
+        createdAt < primary.createdAt ||
+        (createdAt === primary.createdAt && key < primary.key)
+      ) {
+        primary = { value, key, createdAt };
+      }
+      continue;
+    }
     if (!byKey.has(key)) byKey.set(key, value);
   }
+  if (primary) return primary.value;
   return byKey.size === 1 ? [...byKey.values()][0] : undefined;
+}
+
+/** An element's `created_at` string, `''` (sorts first) when absent. */
+function createdAtOf(element: unknown): string {
+  const value = (element as { created_at?: unknown }).created_at;
+  return typeof value === 'string' ? value : '';
 }
 
 /** See {@link pickPrimaryOrOnly}: the primary or only email of a list. */

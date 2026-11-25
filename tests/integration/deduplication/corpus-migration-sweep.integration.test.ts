@@ -373,6 +373,8 @@ describe('Corpus migration + historical dedup sweep (Story 52.7, AC5 gate)', () 
     expect(result.scanned).toBeLessThanOrEqual(before.current);
     expect(result.autoMerged).toBe(1); // only DISJOINT_SOURCE
     expect(result.queued).toBeGreaterThanOrEqual(2); // both same-source pairs
+    // Every filler is unique on its strong keys: the fan-out cap drops nothing.
+    expect(result.truncatedCandidates).toBe(0);
 
     // Disjoint pair: auto-merged. The sweep always keeps the lexically
     // smaller id as primary (it visits contacts in ascending id order), so

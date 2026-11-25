@@ -56,6 +56,8 @@ export interface BlockingKeyServiceDeps {
 interface KeyListElement {
   value: string;
   is_primary: boolean;
+  /** The relation's creation time (oldest primary wins, DW-298). */
+  created_at?: string;
 }
 
 /** A contact's email/phone list elements read from one stored source. */
@@ -69,9 +71,14 @@ const BATCH_CHUNK_SIZE = 500;
 
 const noElements = (): KeyElements => ({ emails: [], phones: [] });
 
-const keyElement = (value: string, isPrimary: boolean): KeyListElement => ({
+const keyElement = (
+  value: string,
+  isPrimary: boolean,
+  createdAt: string | null | undefined
+): KeyListElement => ({
   value,
   is_primary: isPrimary,
+  ...(createdAt ? { created_at: createdAt } : {}),
 });
 
 function stringOf(value: unknown): string | undefined {
@@ -244,6 +251,14 @@ export class BlockingKeyService {
   }
 
   /**
+   * DW-299: drop the key rows of entities that are no longer current
+   * Contacts. Returns how many contacts' rows were removed.
+   */
+  purgeNonCurrentContactKeys(): number {
+    return this.repo.purgeNonCurrentContactKeys();
+  }
+
+  /**
    * DW-299: one page of current Contact ids after `afterId` (id order), for
    * a caller that re-keys the whole base in chunks.
    */
@@ -314,6 +329,7 @@ export class BlockingKeyService {
       relation_properties: string | null;
       entity_name: string | null;
       entity_properties: string | null;
+      relation_created_at?: string | null;
     }
   ): void {
     const entityProps = parseContactProperties(row.entity_properties);
@@ -321,10 +337,18 @@ export class BlockingKeyService {
     const isPrimary = Boolean(relationProps.is_primary);
     if (row.relation_type === 'has_email') {
       const value = stringOf(entityProps.address) ?? stringOf(row.entity_name);
-      if (value) elements.emails.push(keyElement(value, isPrimary));
+      if (value) {
+        elements.emails.push(
+          keyElement(value, isPrimary, row.relation_created_at)
+        );
+      }
     } else if (row.relation_type === 'has_phone') {
       const value = stringOf(entityProps.number) ?? stringOf(row.entity_name);
-      if (value) elements.phones.push(keyElement(value, isPrimary));
+      if (value) {
+        elements.phones.push(
+          keyElement(value, isPrimary, row.relation_created_at)
+        );
+      }
     }
   }
 

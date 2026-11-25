@@ -50,7 +50,10 @@ const OPERATION = 'blockingKeyRekey';
 /** The narrow slice of each service this job needs. */
 export interface BlockingKeyRekeyDependencies {
   blockingKeyService: BlockingKeyRekeyer &
-    Pick<BlockingKeyService, 'listCurrentContactIds'>;
+    Pick<
+      BlockingKeyService,
+      'listCurrentContactIds' | 'purgeNonCurrentContactKeys'
+    >;
   settingsService: {
     getSetting: (key: string) => Promise<ServiceResult<unknown>>;
     setSetting: (options: {
@@ -71,7 +74,12 @@ export interface BlockingKeyRekeyOutcome {
   status: 'sealed' | 'already_sealed' | 'failed';
   contacts: number;
   rekeyed: number;
+  /** Key rows of no-longer-current contacts removed by this run. */
+  purged: number;
 }
+
+/** Most still-failing ids logged when the job seals past them. */
+const MAX_LOGGED_FAILED_IDS = 100;
 
 /**
  * Run the re-key. NEVER rejects: a throw would surface as an unhandled
@@ -81,30 +89,42 @@ export async function runBlockingKeyRekey(
   deps: BlockingKeyRekeyDependencies,
   chunkSize: number = REKEY_CHUNK_SIZE
 ): Promise<BlockingKeyRekeyOutcome> {
+  const pageSize =
+    Number.isSafeInteger(chunkSize) && chunkSize > 0
+      ? chunkSize
+      : REKEY_CHUNK_SIZE;
   let contacts = 0;
   let rekeyed = 0;
+  let purged = 0;
+  const failedIds: string[] = [];
   try {
     if (await isSealed(deps)) {
-      return { status: 'already_sealed', contacts, rekeyed };
+      return { status: 'already_sealed', contacts, rekeyed, purged };
     }
+
+    // Stale rows of merged-away / deleted contacts take fan-out cap slots.
+    purged = deps.blockingKeyService.purgeNonCurrentContactKeys();
 
     let afterId = '';
     for (;;) {
       await yieldToEventLoop();
       const ids = deps.blockingKeyService.listCurrentContactIds(
         afterId,
-        chunkSize
+        pageSize
       );
       if (ids.length === 0) break;
-      rekeyed += rekeyContacts(deps.blockingKeyService, ids, OPERATION);
+      rekeyed += rekeyContacts(
+        deps.blockingKeyService,
+        ids,
+        OPERATION,
+        failedIds
+      );
       contacts += ids.length;
       afterId = ids.at(-1)!;
     }
 
-    if (rekeyed < contacts) {
-      throw new Error(
-        `${contacts - rekeyed} of ${contacts} contacts could not be re-keyed`
-      );
+    if (failedIds.length > 0) {
+      await sealPastFailuresOrThrow(deps, failedIds, contacts);
     }
 
     // Seal LAST: a failed reset or seal write leaves the store unsealed and
@@ -114,12 +134,41 @@ export async function runBlockingKeyRekey(
     logger.info('Blocking-key re-key complete (sealed)', {
       contacts,
       rekeyed,
+      purged,
     });
-    return { status: 'sealed', contacts, rekeyed };
+    return { status: 'sealed', contacts, rekeyed, purged };
   } catch (error) {
     await handleFailure(deps, error);
-    return { status: 'failed', contacts, rekeyed };
+    return { status: 'failed', contacts, rekeyed, purged };
   }
+}
+
+/**
+ * Some contacts failed to re-key. Below the failure threshold the run fails
+ * (no seal, retried next launch). Once this run would reach the threshold,
+ * the job seals anyway — one contact that always throws must not re-key the
+ * whole base on every launch — and logs the still-failing ids once.
+ */
+async function sealPastFailuresOrThrow(
+  deps: SettingsDependencies,
+  failedIds: readonly string[],
+  contacts: number
+): Promise<void> {
+  const message = `${failedIds.length} of ${contacts} contacts could not be re-keyed`;
+  const previousFailures = await readFailureCount(deps);
+  if (
+    previousFailures === null ||
+    previousFailures + 1 < BLOCKING_KEY_REKEY_FAILURE_THRESHOLD
+  ) {
+    throw new Error(message);
+  }
+  logger.error(
+    `${BLOCKING_KEY_REKEY_FAILURE_MARKER}: ${message} after ${previousFailures + 1} runs; sealing anyway`,
+    {
+      failed_ids: failedIds.slice(0, MAX_LOGGED_FAILED_IDS),
+      failed_count: failedIds.length,
+    }
+  );
 }
 
 /** Fire-and-forget entry point for startup. */

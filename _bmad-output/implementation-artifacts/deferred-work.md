@@ -3707,13 +3707,13 @@ reason: `contact_blocking_keys` has a single `email_norm` and `phone_e164` colum
 status: done 2026-11-25
 resolution: branch `fix/dw-dedup-keying-rule` (Lot P, `spec-dw-298-299-300-339-340-dedup-keying-rule.md`) — migration `20261125120000-add-contact-blocking-key-values` adds a child table holding every normalised email/phone of a contact; the repository upsert replaces it in the parent row's transaction, `deleteByEntity` clears it, and `getCandidates` adds one index-backed UNION branch per value, ranked so strong-key candidates survive the fan-out cap.
 
-### DW-345: The sweep's blocking-key backfill still re-keys one contact at a time
+### DW-345: The sweep's blocking-key backfill and the startup re-key job still re-key one contact at a time
 
 origin: Lot P (`spec-dw-298-299-300-339-340-dedup-keying-rule.md`), DW-300 duration check, 2026-11-25
-location: src/services/kg/workflows/deduplication/HistoricalDedupSweep.ts (backfillBlockingKeys)
+location: src/services/kg/workflows/deduplication/HistoricalDedupSweep.ts (backfillBlockingKeys), src/electron/initialization/blocking-key-rekey.ts (runBlockingKeyRekey)
 source_spec: `spec-dw-298-299-300-339-340-dedup-keying-rule.md`
 severity: low
-reason: The full sweep's scan now reads stored state in batches, but its backfill phase still calls `recomputeForEntity` per contact: three reads (properties, Email/Phone relations, live source records) plus a transaction that rewrites the parent row and the child key rows. On the 5,006-contact corpus, where no contact has a key row yet, the backfill takes about 380-535 ms of the sweep's ~550-900 ms. The same corpus on the production factory took ~210-300 ms before Lot P. The cost comes from DW-298, which removed the early return that skipped the relation and source reads, and DW-340, which made each upsert a transaction that rewrites the child rows. A first sync on a large base pays this once. Batch it like the scan (`loadStoredFieldsBatch` plus a batched upsert) if first-sync time becomes a problem.
+reason: The full sweep's scan now reads stored state in batches, but its backfill phase still calls `recomputeForEntity` per contact: three reads (properties, Email/Phone relations, live source records) plus a transaction that rewrites the parent row and the child key rows. On the 5,006-contact corpus, where no contact has a key row yet, the backfill takes about 380-535 ms of the sweep's ~550-900 ms. The same corpus on the production factory took ~210-300 ms before Lot P. The cost comes from DW-298, which removed the early return that skipped the relation and source reads, and DW-340, which made each upsert a transaction that rewrites the child rows. A first sync on a large base pays this once. The one-shot startup re-key job (`src/electron/initialization/blocking-key-rekey.ts`, DW-299) has the same per-contact cost over the whole base: it pages ids in chunks of 200 but calls `rekeyContacts` → `recomputeForEntity` per id. It yields between chunks, so the main thread is not blocked, but it takes longer. Batch both like the scan (`loadStoredFieldsBatch` plus a batched upsert) if first-sync or first-launch time becomes a problem.
 status: open
 
 ### DW-346: Company and LinkedIn blocking keys are never filled from source records
@@ -3723,4 +3723,31 @@ location: src/services/kg/workflows/deduplication/blocking/BlockingKeyService.ts
 source_spec: `spec-dw-298-299-300-339-340-dedup-keying-rule.md`
 severity: low
 reason: Stored-state keying reads email/phone from Email/Phone entities, properties and live source records, but `company_domain` and `linkedin_url_norm` come from properties only. An Apple engine contact whose company or LinkedIn URL lives only in its source record gets no company/LinkedIn key, so it is found on those keys only once the value reaches its properties.
+status: open
+
+### DW-347: The full sweep scores a pair on each side's precedence email/phone, not on the address they share
+
+origin: Lot P review (`spec-dw-298-299-300-339-340-dedup-keying-rule.md`), 2026-11-25
+location: src/services/kg/workflows/deduplication/HistoricalDedupSweep.ts (toFsRecord)
+source_spec: `spec-dw-298-299-300-339-340-dedup-keying-rule.md`
+severity: medium
+reason: DW-340 makes every email/phone a candidate key, but `toFsRecord` still hands the matcher each side's single precedence email/phone. A pair found only through a non-precedence child key (A's work address equals B's only address) is scored against A's other address, so the email/phone comparison reads as a mismatch. Score on a shared normalised address when one exists. This moves auto-merge scoring, so it needs the corpus gate (`corpus-migration-sweep.integration.test.ts`: autoMerged 1, queued >= 2) and a user decision.
+status: open
+
+### DW-348: Same-source checks still count tombstoned source records
+
+origin: Lot P review (`spec-dw-298-299-300-339-340-dedup-keying-rule.md`), 2026-11-25
+location: src/repositories/ContactSourceRecordRepository.ts (getByEntity), src/services/kg/workflows/deduplication/HistoricalDedupSweep.ts (hasSourceRecord, entitiesShareAConnector), src/services/kg/workflows/deduplication/scoring/UnifiedDedupMatcher.ts
+source_spec: `spec-dw-298-299-300-339-340-dedup-keying-rule.md`
+severity: low
+reason: DW-339 filtered tombstones only for key reads (`getLiveByEntity`). `getByEntity` stays tombstone-blind, and the sweep's `hasSourceRecord` / `entitiesShareAConnector` and the matcher's same-source resolution read it. A deleted Apple card therefore still decides "same source" (blocking an auto-merge) and still satisfies the "both sides have a source" safety check. Switching them to live records changes auto-merge eligibility, so it needs the corpus gate.
+status: open
+
+### DW-349: No test asserts that bootstrap starts the startup backfills
+
+origin: Lot P review (`spec-dw-298-299-300-339-340-dedup-keying-rule.md`), 2026-11-25
+location: src/main/index.ts (registerServiceHandlers)
+source_spec: `spec-dw-298-299-300-339-340-dedup-keying-rule.md`
+severity: low
+reason: `registerServiceHandlers` calls `startConsentBackfill(services)` and `startBlockingKeyRekey(services)`, and both are unit-tested only as functions. Nothing fails if either call is dropped from bootstrap, which would silently stop the consent grandfathering or the one-time blocking-key re-key. Add a test that runs `registerServiceHandlers` (or an extracted post-registration step) and asserts both are started.
 status: open

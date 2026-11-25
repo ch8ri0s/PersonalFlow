@@ -1141,6 +1141,36 @@ describe('HistoricalDedupSweep blocking-key repair (real SQLite)', () => {
     expect(keysOf('c1').email_norm).toBe('c1@example.com');
   });
 
+  it('DW-340: re-keys a row keyed before the child table (email key, no child rows) once', async () => {
+    seedContact(
+      'c1',
+      JSON.stringify({
+        email: 'main@example.com',
+        emails: ['other@example.com'],
+      })
+    );
+    // Pre-child-table row: parent email key only, no child rows.
+    db.prepare(
+      `INSERT INTO contact_blocking_keys (entity_id, email_norm, updated_at)
+       VALUES ('c1', 'main@example.com', 0)`
+    ).run();
+    // A contact without any email/phone key is never selected by this branch.
+    seedContact('c2', JSON.stringify({ first_name: 'No', last_name: 'Mail' }));
+    seedNullKeyRow('c2');
+    upsertSpy.mockClear();
+
+    await sweep.run({ batchSize: 10 });
+
+    expect(upsertedIds()).toEqual(['c1']);
+    expect(new BlockingKeyRepository(access).getKeyValues('c1').emails).toEqual(
+      ['main@example.com', 'other@example.com']
+    );
+
+    upsertSpy.mockClear();
+    await sweep.run({ batchSize: 10 });
+    expect(upsertedIds()).toEqual([]);
+  });
+
   it('still backfills a contact that has no blocking-key row at all', async () => {
     seedContact('c1', JSON.stringify({ first_name: 'No', last_name: 'Row' }));
 

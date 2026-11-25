@@ -60,6 +60,9 @@ export class BlockingKeyRepository {
   /** Most ids bound in one `IN (...)` list. */
   private static readonly PROPERTIES_CHUNK_SIZE = 500;
 
+  /** Most child email (and phone) values one candidate query looks up. */
+  static readonly MAX_CHILD_VALUES_PER_KIND = 200;
+
   constructor(private readonly db: IDatabaseAccess) {}
 
   /**
@@ -193,6 +196,25 @@ export class BlockingKeyRepository {
   }
 
   /**
+   * DW-299: drop the key rows (parent and child) of every entity that is no
+   * longer a current Contact — e.g. losers soft-deleted before DW-301 made
+   * merges remove their keys — so they stop taking fan-out cap slots.
+   * Returns how many parent rows were removed.
+   */
+  purgeNonCurrentContactKeys(): number {
+    const NOT_CURRENT = `entity_id NOT IN (
+      SELECT id FROM entities WHERE type = 'Contact' AND is_current = 1)`;
+    return this.db.withTransaction(() => {
+      this.db
+        .prepare(`DELETE FROM contact_blocking_key_values WHERE ${NOT_CURRENT}`)
+        .run();
+      return this.db
+        .prepare(`DELETE FROM contact_blocking_keys WHERE ${NOT_CURRENT}`)
+        .run().changes as number;
+    });
+  }
+
+  /**
    * DW-299: one page of current Contact ids after `afterId`, in id order —
    * the keyset pagination the one-time startup re-key walks.
    */
@@ -265,19 +287,22 @@ export class BlockingKeyRepository {
       );
       params.push(value, entityId);
     }
+    // Capped per kind (precedence value first) so a contact with hundreds
+    // of addresses stays far below SQLite's compound-SELECT term limit (500).
+    const cap = BlockingKeyRepository.MAX_CHILD_VALUES_PER_KIND;
     const childValues: Array<['email' | 'phone', string]> = [
-      ...this.keyValues(keys.emailNorm, keys.emailNorms).map(
-        (value): ['email', string] => ['email', value]
-      ),
-      ...this.keyValues(keys.phoneE164, keys.phoneE164s).map(
-        (value): ['phone', string] => ['phone', value]
-      ),
+      ...this.keyValues(keys.emailNorm, keys.emailNorms)
+        .slice(0, cap)
+        .map((value): ['email', string] => ['email', value]),
+      ...this.keyValues(keys.phoneE164, keys.phoneE164s)
+        .slice(0, cap)
+        .map((value): ['phone', string] => ['phone', value]),
     ];
     for (const [kind, value] of childValues) {
       branches.push(
-        `SELECT entity_id, 0 AS strength FROM contact_blocking_key_values WHERE kind = '${kind}' AND value = ? AND entity_id != ?`
+        `SELECT entity_id, 0 AS strength FROM contact_blocking_key_values WHERE kind = ? AND value = ? AND entity_id != ?`
       );
-      params.push(value, entityId);
+      params.push(kind, value, entityId);
     }
     if (branches.length === 0) return null;
     return {

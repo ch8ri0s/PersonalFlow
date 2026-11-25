@@ -70,6 +70,7 @@ function createFakeService(ids: string[], failing: Set<string> = new Set()) {
       return true;
     }),
     removeForEntity: vi.fn(),
+    purgeNonCurrentContactKeys: vi.fn(() => 0),
   };
 }
 
@@ -93,7 +94,13 @@ describe('runBlockingKeyRekey (DW-299)', () => {
 
     const outcome = await runBlockingKeyRekey(deps(service, settings), 2);
 
-    expect(outcome).toEqual({ status: 'sealed', contacts: 5, rekeyed: 5 });
+    expect(outcome).toEqual({
+      status: 'sealed',
+      contacts: 5,
+      rekeyed: 5,
+      purged: 0,
+    });
+    expect(service.purgeNonCurrentContactKeys).toHaveBeenCalledTimes(1);
     expect(service.recomputeForEntity.mock.calls.map(([id]) => id)).toEqual([
       'c1',
       'c2',
@@ -149,7 +156,12 @@ describe('runBlockingKeyRekey (DW-299)', () => {
 
     const outcome = await runBlockingKeyRekey(deps(service, settings));
 
-    expect(outcome).toEqual({ status: 'failed', contacts: 3, rekeyed: 2 });
+    expect(outcome).toEqual({
+      status: 'failed',
+      contacts: 3,
+      rekeyed: 2,
+      purged: 0,
+    });
     expect(service.recomputeForEntity).toHaveBeenCalledTimes(3);
     expect(settings.store.has(BLOCKING_KEY_REKEY_SEAL_KEY)).toBe(false);
     expect(settings.store.get(BLOCKING_KEY_REKEY_FAILURE_COUNT_KEY)).toBe(1);
@@ -159,15 +171,55 @@ describe('runBlockingKeyRekey (DW-299)', () => {
     );
   });
 
-  it('logs the marker once the failure count reaches the threshold', async () => {
-    const service = createFakeService(['c1'], new Set(['c1']));
+  it('seals after the threshold when the same contact fails on every launch, logging it once', async () => {
+    const service = createFakeService(['c1', 'c2'], new Set(['c2']));
+    const settings = createFakeSettings();
+
+    const outcomes = [];
+    for (
+      let launch = 1;
+      launch <= BLOCKING_KEY_REKEY_FAILURE_THRESHOLD + 1;
+      launch++
+    ) {
+      outcomes.push(
+        (await runBlockingKeyRekey(deps(service, settings))).status
+      );
+    }
+
+    expect(outcomes).toEqual([
+      ...Array(BLOCKING_KEY_REKEY_FAILURE_THRESHOLD - 1).fill('failed'),
+      'sealed',
+      'already_sealed',
+    ]);
+    expect(settings.store.get(BLOCKING_KEY_REKEY_SEAL_KEY)).toBe(true);
+    expect(settings.store.get(BLOCKING_KEY_REKEY_FAILURE_COUNT_KEY)).toBe(0);
+    const sealedPast = (
+      logger.error as ReturnType<typeof vi.fn>
+    ).mock.calls.filter(([message]) =>
+      String(message).includes('sealing anyway')
+    );
+    expect(sealedPast).toEqual([
+      [
+        expect.stringContaining(BLOCKING_KEY_REKEY_FAILURE_MARKER),
+        { failed_ids: ['c2'], failed_count: 1 },
+      ],
+    ]);
+  });
+
+  it('logs the marker once a non-contact failure reaches the threshold, without sealing', async () => {
+    const service = createFakeService(['c1']);
+    service.purgeNonCurrentContactKeys.mockImplementation(() => {
+      throw new Error('purge failed');
+    });
     const settings = createFakeSettings({
       [BLOCKING_KEY_REKEY_FAILURE_COUNT_KEY]:
         BLOCKING_KEY_REKEY_FAILURE_THRESHOLD - 1,
     });
 
-    await runBlockingKeyRekey(deps(service, settings));
+    const outcome = await runBlockingKeyRekey(deps(service, settings));
 
+    expect(outcome.status).toBe('failed');
+    expect(settings.store.has(BLOCKING_KEY_REKEY_SEAL_KEY)).toBe(false);
     expect(settings.store.get(BLOCKING_KEY_REKEY_FAILURE_COUNT_KEY)).toBe(
       BLOCKING_KEY_REKEY_FAILURE_THRESHOLD
     );
@@ -178,6 +230,17 @@ describe('runBlockingKeyRekey (DW-299)', () => {
       })
     );
   });
+
+  it.each([[0], [-3], [1.5], [Number.NaN]])(
+    'falls back to the default page size for an invalid chunkSize (%s)',
+    async (chunkSize) => {
+      const service = createFakeService(['c1']);
+
+      await runBlockingKeyRekey(deps(service, createFakeSettings()), chunkSize);
+
+      expect(service.listCurrentContactIds.mock.calls[0]).toEqual(['', 200]);
+    }
+  );
 
   it('logs the marker without overwriting an unreadable counter', async () => {
     const service = createFakeService(['c1'], new Set(['c1']));
@@ -343,6 +406,15 @@ describe('runBlockingKeyRekey on real SQLite (DW-299 AC)', () => {
     seed('c2', 'Contact', { first_name: 'Grace', phone: '079 123 45 67' });
     // Soft-deleted: not a current contact, never keyed.
     seed('c3', 'Contact', { first_name: 'Gone', email: 'gone@y.ch' }, 0);
+    // ...but a pre-DW-301 merge loser kept its key rows (parent + child).
+    db.prepare(
+      `INSERT INTO contact_blocking_keys (entity_id, email_norm, updated_at)
+       VALUES ('c3', 'gone@y.ch', 0)`
+    ).run();
+    db.prepare(
+      `INSERT INTO contact_blocking_key_values (entity_id, kind, value)
+       VALUES ('c3', 'email', 'gone@y.ch')`
+    ).run();
 
     const service = createStoredStateBlockingKeyService(access);
     const recompute = vi.spyOn(service, 'recomputeForEntity');
@@ -354,7 +426,12 @@ describe('runBlockingKeyRekey on real SQLite (DW-299 AC)', () => {
       1
     );
 
-    expect(first).toEqual({ status: 'sealed', contacts: 2, rekeyed: 2 });
+    expect(first).toEqual({
+      status: 'sealed',
+      contacts: 2,
+      rekeyed: 2,
+      purged: 1,
+    });
     expect(repo.getByEntity('c1')!.emailNorm).toBe('new@y.ch');
     expect(repo.getKeyValues('c1').emails).toEqual([
       'new@y.ch',
@@ -364,6 +441,7 @@ describe('runBlockingKeyRekey on real SQLite (DW-299 AC)', () => {
     expect(repo.getByEntity('c2')!.phoneE164).toBe('+41791234567');
     expect(repo.getKeyValues('c2').phones).toEqual(['+41791234567']);
     expect(repo.getByEntity('c3')).toBeNull();
+    expect(repo.getKeyValues('c3').emails).toEqual([]);
 
     recompute.mockClear();
     const second = await runBlockingKeyRekey({

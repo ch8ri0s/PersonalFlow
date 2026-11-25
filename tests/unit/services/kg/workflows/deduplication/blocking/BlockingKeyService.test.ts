@@ -12,6 +12,7 @@ function makeMockRepo(): BlockingKeyRepository {
     getCandidates: vi.fn().mockReturnValue([]),
     findCurrentContactProperties: vi.fn().mockReturnValue(null),
     findCurrentContactIdsAfter: vi.fn().mockReturnValue(['c2', 'c3']),
+    purgeNonCurrentContactKeys: vi.fn().mockReturnValue(4),
   } as unknown as BlockingKeyRepository;
 }
 
@@ -366,6 +367,14 @@ describe('BlockingKeyService', () => {
       expect(service.listCurrentContactIds('c1', 2)).toEqual(['c2', 'c3']);
       expect(repo.findCurrentContactIdsAfter).toHaveBeenCalledWith('c1', 2);
     });
+
+    it('delegates the stale-row purge to the repository', () => {
+      const repo = makeMockRepo();
+
+      expect(
+        new BlockingKeyService({ repo }).purgeNonCurrentContactKeys()
+      ).toBe(4);
+    });
   });
 
   describe('removeForEntity (DW-301)', () => {
@@ -385,6 +394,7 @@ describe('BlockingKeyService', () => {
       relation_properties: string | null;
       entity_name: string | null;
       entity_properties: string | null;
+      relation_created_at?: string | null;
     };
 
     function setup(options: {
@@ -496,6 +506,45 @@ describe('BlockingKeyService', () => {
       service.recomputeForEntity('c1');
 
       expect(upserted().emailNorm).toBe('new@y.ch');
+    });
+
+    it('several primary Email entities: the oldest relation wins, whatever the read order', () => {
+      const primary = (address: string, createdAt: string): Row => ({
+        ...emailRow(address, true),
+        relation_created_at: createdAt,
+      });
+      // Hydration reads newest first: the merge loser's newer primary first.
+      const { service, upserted } = setup({
+        properties: {},
+        relations: [
+          primary('loser@y.ch', '2026-11-20 10:00:00'),
+          primary('own@y.ch', '2026-01-01 10:00:00'),
+        ],
+      });
+
+      service.recomputeForEntity('c1');
+
+      expect(upserted().emailNorm).toBe('own@y.ch');
+    });
+
+    it('several primary Email entities created at the same time: the lowest address wins', () => {
+      const at = '2026-01-01 10:00:00';
+      for (const order of [
+        ['b@y.ch', 'a@y.ch'],
+        ['a@y.ch', 'b@y.ch'],
+      ]) {
+        const { service, upserted } = setup({
+          properties: {},
+          relations: order.map((address) => ({
+            ...emailRow(address, true),
+            relation_created_at: at,
+          })),
+        });
+
+        service.recomputeForEntity('c1');
+
+        expect(upserted().emailNorm).toBe('a@y.ch');
+      }
     });
 
     it('properties win over several unflagged Email entities', () => {

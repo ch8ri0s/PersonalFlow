@@ -167,6 +167,29 @@ describe('BlockingKeyRepository', () => {
       expect(repo.getByEntity('e1')).toBeNull();
     });
 
+    it('purgeNonCurrentContactKeys drops the parent and child rows of non-current entities only (DW-299)', () => {
+      rawDb.exec(
+        'ALTER TABLE entities ADD COLUMN is_current INTEGER NOT NULL DEFAULT 1'
+      );
+      repo.upsert('e1', makeKeys({ emailNorms: ['live@b.com'] }));
+      repo.upsert('e2', makeKeys({ emailNorms: ['gone@b.com'] }));
+      repo.upsert('e3', makeKeys({ emailNorms: ['org@b.com'] }));
+      rawDb.prepare(`UPDATE entities SET is_current = 0 WHERE id = 'e2'`).run();
+      rawDb
+        .prepare(`UPDATE entities SET type = 'Organization' WHERE id = 'e3'`)
+        .run();
+
+      expect(repo.purgeNonCurrentContactKeys()).toBe(2);
+
+      expect(repo.getByEntity('e1')).not.toBeNull();
+      expect(repo.getByEntity('e2')).toBeNull();
+      expect(repo.getByEntity('e3')).toBeNull();
+      expect(childRows()).toEqual([
+        { entity_id: 'e1', kind: 'email', value: 'live@b.com' },
+      ]);
+      expect(repo.purgeNonCurrentContactKeys()).toBe(0);
+    });
+
     it('deleteByEntity clears the parent row and the child rows', () => {
       repo.upsert('e1', makeKeys({ emailNorms: ['a@b.com'] }));
       repo.upsert('e2', makeKeys({ emailNorms: ['c@b.com'] }));
@@ -303,18 +326,67 @@ describe('BlockingKeyRepository', () => {
       repo.upsert('e3', makeKeys({ companyDomain: 'acme' }));
       repo.upsert('e4', makeKeys({ nameDm: 'JN', emailNorms: ['a@b.com'] }));
       repo.upsert('e1', makeKeys({ linkedinUrlNorm: 'linkedin.com/in/x' }));
+      // Parent-column-only matches (no child rows, keyed before DW-340):
+      // their email_norm / phone_e164 branches are strong too.
+      for (const [id, column, value] of [
+        ['e5', 'email_norm', 'a@b.com'],
+        ['e6', 'phone_e164', '+41791234567'],
+      ]) {
+        rawDb
+          .prepare(`INSERT INTO entities (id, type) VALUES (?, 'Contact')`)
+          .run(id);
+        rawDb
+          .prepare(
+            `INSERT INTO contact_blocking_keys (entity_id, ${column}, updated_at) VALUES (?, ?, 0)`
+          )
+          .run(id, value);
+      }
 
       const candidates = repo.getCandidates(
         'self',
         makeKeys({
           emailNorm: 'a@b.com',
+          phoneE164: '+41791234567',
           nameDm: 'JN',
           companyDomain: 'acme',
           linkedinUrlNorm: 'linkedin.com/in/x',
         })
       );
 
-      expect(candidates).toEqual(['e1', 'e4', 'e2', 'e3']);
+      expect(candidates).toEqual(['e1', 'e4', 'e5', 'e6', 'e2', 'e3']);
+    });
+
+    it('binds the child kind as a parameter and caps child values per kind', () => {
+      const cap = BlockingKeyRepository.MAX_CHILD_VALUES_PER_KIND;
+      const emails = Array.from({ length: cap + 50 }, (_, i) => `m${i}@b.com`);
+      const phones = Array.from({ length: cap + 50 }, (_, i) => `+4179${i}`);
+
+      const query = repo.buildCandidateQuery(
+        'e1',
+        makeKeys({
+          emailNorm: 'm0@b.com',
+          emailNorms: emails,
+          phoneE164s: phones,
+        })
+      )!;
+
+      expect(query.sql).not.toMatch(/kind = '/);
+      const childBranches = query.sql.match(/contact_blocking_key_values/g);
+      expect(childBranches).toHaveLength(cap * 2);
+      expect(query.params.filter((p) => p === 'email')).toHaveLength(cap);
+      expect(query.params.filter((p) => p === 'phone')).toHaveLength(cap);
+      // The capped query still runs (below SQLite's compound-SELECT limit).
+      repo.upsert('e2', makeKeys({ emailNorms: [`m${cap - 1}@b.com`] }));
+      expect(
+        repo.getCandidates(
+          'e1',
+          makeKeys({
+            emailNorm: 'm0@b.com',
+            emailNorms: emails,
+            phoneE164s: phones,
+          })
+        )
+      ).toEqual(['e2']);
     });
 
     it('returns null from buildCandidateQuery when no key is usable', () => {

@@ -144,8 +144,8 @@ describe('Blocking Keys Index Usage (AC1/NFR-AR5)', () => {
   ])(
     'the child-table $kind branch uses idx_cbkv_kind_value',
     ({ kind, value }) => {
-      const sql = `SELECT entity_id, 0 AS strength FROM contact_blocking_key_values WHERE kind = '${kind}' AND value = ? AND entity_id != ?`;
-      const result = queryPlan.analyzeIndexUsage(sql, [value, 'self-id']);
+      const sql = `SELECT entity_id, 0 AS strength FROM contact_blocking_key_values WHERE kind = ? AND value = ? AND entity_id != ?`;
+      const result = queryPlan.analyzeIndexUsage(sql, [kind, value, 'self-id']);
 
       expect(result.isTableScan).toBe(false);
       expect(result.detail.some((d) => d.includes('idx_cbkv_kind_value'))).toBe(

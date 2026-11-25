@@ -313,6 +313,13 @@ export interface PluginContactSyncHealth {
  */
 export interface ContactDedupPort {
   checkNewContacts(entityIds: readonly string[]): Promise<void>;
+  /**
+   * DW-302 — recompute the blocking keys of EXISTING contacts whose stored
+   * state the plugin changed outside the facade (an updated or tombstoned
+   * source record). Re-key only: no duplicate check. Each id is isolated;
+   * best-effort, never throws.
+   */
+  rekeyContacts(entityIds: readonly string[]): Promise<void>;
 }
 
 // ---------------------------------------------------------------------------

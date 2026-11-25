@@ -165,6 +165,16 @@ export interface AppleSyncEngineComposition {
    * (`PluginContext.contactDedup`) after the run has written their records.
    */
   drainCreatedEntityIds: () => string[];
+  /**
+   * DW-302: the ids of EXISTING Contacts whose Apple source record the engine
+   * wrote or tombstoned since the last drain (minus the ids it created, which
+   * {@link drainCreatedEntityIds} hands to the duplicate check), cleared by
+   * the call. The caller re-keys them through `PluginContext.contactDedup`.
+   * Created ids are excluded whichever drain runs first: `drainCreatedEntityIds`
+   * removes them from the touched set, and this drain filters out any still
+   * pending in the created set.
+   */
+  drainUpdatedEntityIds: () => string[];
 }
 
 /** Extract normalized (trimmed/lowercased), non-empty email values from an
@@ -406,10 +416,12 @@ export async function composeAppleSyncEngine(
     deps.entityService,
     createdEntityIds
   );
+  const touchedEntityIds = new Set<string>();
   const localStore = new AppleLocalStore(
     sourceRecordRepo,
     entityResolver,
-    APPLE_SOURCE_CONNECTOR
+    APPLE_SOURCE_CONNECTOR,
+    touchedEntityIds
   );
   const cursorStore = new SyncCursorStore(deps.db);
   const tokenStore = new AppleSyncTokenStore(deps.settings);
@@ -466,6 +478,16 @@ export async function composeAppleSyncEngine(
     drainCreatedEntityIds: () => {
       const ids = [...createdEntityIds];
       createdEntityIds.clear();
+      // Created ids are re-keyed by the duplicate check: never re-key twice
+      // (guards the created-first order; drainUpdatedEntityIds guards the other).
+      for (const id of ids) touchedEntityIds.delete(id);
+      return ids;
+    },
+    drainUpdatedEntityIds: () => {
+      const ids = [...touchedEntityIds].filter(
+        (id) => !createdEntityIds.has(id)
+      );
+      touchedEntityIds.clear();
       return ids;
     },
   };

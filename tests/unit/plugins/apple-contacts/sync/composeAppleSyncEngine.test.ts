@@ -237,6 +237,68 @@ describe('composeAppleSyncEngine (Story 53.5 Task 4)', () => {
     expect(composition.drainCreatedEntityIds()).toEqual([]);
   });
 
+  it('drainUpdatedEntityIds returns existing contacts a later run updated, never the created ones (DW-302)', async () => {
+    const bridge = new MockAppleChangeHistoryBridge();
+    bridge.change({
+      type: 'add',
+      contact_id: 'c1',
+      contact: { first_name: 'Ann' },
+    });
+    const composition = await composeAppleSyncEngine({
+      db,
+      bridge,
+      writePort: makeWritePort(),
+      settings: makeFakeSettings(),
+      entityService: makeFakeEntityService(rawDb),
+      checkMacContactsConsent: allowConsent,
+    });
+
+    await runAppleSyncOnce(composition);
+    const created = composition.drainCreatedEntityIds();
+    expect(created).toHaveLength(1);
+    // A created contact is checked (and so re-keyed) — never re-keyed twice.
+    expect(composition.drainUpdatedEntityIds()).toEqual([]);
+
+    bridge.change({
+      type: 'update',
+      contact_id: 'c1',
+      contact: {
+        first_name: 'Ann',
+        methods: [
+          { method_type: 'email', value: 'ann@example.com', is_primary: true },
+        ],
+      },
+    });
+    const second = await runAppleSyncOnce(composition);
+    expect(second.applied).toBe(1);
+
+    expect(composition.drainCreatedEntityIds()).toEqual([]);
+    expect(composition.drainUpdatedEntityIds()).toEqual(created);
+    expect(composition.drainUpdatedEntityIds()).toEqual([]);
+  });
+
+  it('drainUpdatedEntityIds excludes created ids even when drained before drainCreatedEntityIds (DW-302)', async () => {
+    const bridge = new MockAppleChangeHistoryBridge();
+    bridge.change({
+      type: 'add',
+      contact_id: 'c1',
+      contact: { first_name: 'Ann' },
+    });
+    const composition = await composeAppleSyncEngine({
+      db,
+      bridge,
+      writePort: makeWritePort(),
+      settings: makeFakeSettings(),
+      entityService: makeFakeEntityService(rawDb),
+      checkMacContactsConsent: allowConsent,
+    });
+
+    await runAppleSyncOnce(composition);
+
+    expect(composition.drainUpdatedEntityIds()).toEqual([]);
+    expect(composition.drainCreatedEntityIds()).toHaveLength(1);
+  });
+
   it('runAppleSyncOnce persists the token and advances the connector cursor after a clean run', async () => {
     const bridge = new MockAppleChangeHistoryBridge();
     bridge.change({ type: 'add', contact_id: 'c1', contact: {} });

@@ -25,6 +25,7 @@ import type { OpikService } from '../../../integrations/OpikService';
 import type { DedupeKeyService } from '../../deduplication/DedupeKeyService';
 import type { EntityService } from '../../../EntityServiceFacade';
 import type { UnifiedDedupMatcher } from '../../deduplication/scoring/UnifiedDedupMatcher';
+import { queuedDuplicatesAnnouncer } from './announceQueuedDuplicates';
 import { DEFAULT_DEDUP_CONFIG } from '../../deduplication/config';
 import { partialContactNameErrors } from '../../../schemas/ContactValidationSchemas';
 import { logger } from '../../../../../utils/logger';
@@ -89,6 +90,8 @@ export class ContactCreationWorkflow {
   /** Late-bound (DW-282): see {@link setDuplicateDetectionService}. */
   private duplicateDetectionService?: DuplicateChecker;
   private readonly unifiedMatcher?: UnifiedDedupMatcher;
+  /** DW-303: announces a queued review group (no port → no-op). */
+  private readonly announceQueued: () => void;
 
   constructor(services: ContactCreationWorkflowServices) {
     this.entityService = services.entityService;
@@ -100,6 +103,7 @@ export class ContactCreationWorkflow {
     this.dedupeKeyService = services.dedupeKeyService;
     this.duplicateDetectionService = services.duplicateDetectionService;
     this.unifiedMatcher = services.unifiedMatcher;
+    this.announceQueued = queuedDuplicatesAnnouncer(services.graphChangePort);
   }
 
   /**
@@ -732,6 +736,9 @@ export class ContactCreationWorkflow {
             contactId: contact.id,
             queued: dupResult.data.queued,
           });
+          // DW-303: the queue write has committed once `checkContacts`
+          // resolves — announce it so the renderer refreshes.
+          this.announceQueued();
         }
       })
       .catch((error: Error) => {

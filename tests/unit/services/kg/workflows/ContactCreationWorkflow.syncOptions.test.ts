@@ -13,6 +13,8 @@
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { ContactCreationWorkflow } from '../../../../../src/services/kg/workflows/contactWorkflow/creation/ContactCreationWorkflow';
+import { CONTACT_CREATE_DEDUP_CHECK_ID } from '../../../../../src/services/kg/workflows/contactWorkflow/creation/announceQueuedDuplicates';
+import { createRecordingGraphChangePort } from '../../../../../src/services/kg/graphChange';
 import type { ContactCreationWorkflowServices } from '../../../../../src/services/kg/workflows/contactWorkflow/creation/ContactCreationWorkflow.types';
 import type { ContactCreationWorkflowOptions } from '../../../../../src/services/kg/workflows/contactWorkflow/ContactWorkflowFacade.types';
 import { ValidationService } from '../../../../../src/services/kg/ValidationService';
@@ -164,6 +166,49 @@ describe('ContactCreationWorkflow — contact-sync opt-ins', () => {
     await flushImmediate();
     expect(built.checkContacts).toHaveBeenCalledTimes(1);
     expect(calledInTransaction).toBe(false);
+  });
+
+  it('announces a group the background check queued, after the queue write (DW-303)', async () => {
+    const graphChangePort = createRecordingGraphChangePort();
+    let resolveCheck!: (value: unknown) => void;
+    built.checkContacts.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveCheck = resolve;
+        })
+    );
+    workflow = new ContactCreationWorkflow({
+      ...built.services,
+      graphChangePort,
+    });
+
+    await create({ first_name: 'Ada', last_name: 'Lovelace' });
+    await flushImmediate();
+    // Queue write not settled yet: nothing announced.
+    expect(graphChangePort.changes).toEqual([]);
+
+    resolveCheck({ success: true, data: { queued: 1 } });
+    await vi.waitFor(() => expect(graphChangePort.changes).toHaveLength(1));
+    expect(graphChangePort.changes[0]).toEqual({
+      entity_type: 'Contact',
+      operation: 'updated',
+      entity_ids: [CONTACT_CREATE_DEDUP_CHECK_ID],
+    });
+  });
+
+  it('announces nothing when the background check queued no group (DW-303)', async () => {
+    const graphChangePort = createRecordingGraphChangePort();
+    workflow = new ContactCreationWorkflow({
+      ...built.services,
+      graphChangePort,
+    });
+
+    await create({ first_name: 'Ada', last_name: 'Lovelace' });
+    await flushImmediate();
+    await flushImmediate();
+
+    expect(built.checkContacts).toHaveBeenCalledTimes(1);
+    expect(graphChangePort.changes).toEqual([]);
   });
 
   it('launches no background scan for check_only (DW-282)', async () => {

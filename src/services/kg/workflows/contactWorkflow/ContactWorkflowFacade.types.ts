@@ -21,6 +21,7 @@ import type { RelationshipServiceFacade } from '../../RelationshipServiceFacade'
 import type { SearchServiceFacade } from '../../SearchServiceFacade';
 import type { ContactRelationService } from '../ContactRelationService';
 import type { UnifiedDedupMatcher } from '../deduplication/scoring/UnifiedDedupMatcher';
+import type { GraphChangePort } from '../../graphChange/GraphChangePort';
 
 /**
  * Narrow dependency slices for the contact-workflow modules — Phase 3.1
@@ -82,6 +83,11 @@ export interface ContactWorkflowFacadeServices {
    * fallback behavior.
    */
   unifiedMatcher?: UnifiedDedupMatcher;
+  /**
+   * DW-303 (AD-28): announces review groups the background duplicate check
+   * after a create queues. Omitted → nothing is announced.
+   */
+  graphChangePort?: GraphChangePort;
 }
 
 // Contact workflow types

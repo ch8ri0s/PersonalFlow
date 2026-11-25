@@ -114,3 +114,37 @@ A second `bmad-sprint-planning` session ran in parallel from `6d3b7fc93` and rea
 4. ~~Land the 54-2 branch~~ (#960). Move PersonalFlow-567, -4rq and -icx (and check ni6 and d67 against what 54-2 built) out of `beads-archive.md` into `deferred-work.md` or the 54.3 story before 54.3 starts.
 5. ~~Epic 62 — decide items 26/27 and whether to close the epic~~ (closed by Olivier; 26 and 27 stay open).
 6. `bmad-correct-course` for Epic 60 when it is re-prioritized.
+
+## Sprint-planning gate 2026-11-25 (origin/dev `eb50ad4d`)
+
+**Verdict: CONCERNS → three fixed in this run, two carried.** Olivier chose to fix 1–3 and proceed.
+
+### Since 2026-10-15
+
+- Done: Epics 40, 49, 62, 80, 86, 87. Assistant Front-End Cut 1: 69.3, 70.1, 70.2, 70.4, 70.5, 70.6, 70.7, 71.2, 71.3, 72.1, 72.4, 72.5.
+- Interim measures retired by their owning stories: 71.3 removed `INTERIM_EXTRA_GATES` and the `mcp_allow_*` settings, and checks the host grant on every call (closes the 70.1 "revoked host can re-hello" entry); 70.4 added the 32-call `AgentCallQueue` (closes the 70.1 queue entry).
+- `program-mcp-setting-polish.md` is abandoned as a duplicate of 69.9/71.3/71.4 and correctly stays out of the tracker.
+
+### Fixed in this run
+
+1. **70.1's Windows half was untracked.** 70.1 is `done`, but its AD-21/AR-33 Windows criteria lived only in deferred-work. They are now Story **70.9** (`epic-70-agents-keep-working.md`, tracker `70-9`, backlog), with a pointer on 70.1 and on the deferred-work entry. Cut 1 releases as a whole, so 70.9 ships before Alpha Wave 1 on Windows, or AD-21 is amended to scope Alpha Wave 1 to macOS and Linux.
+2. **69.9 was stuck in `review`.** Its spec said "until the recovery PR merges"; the recovered commit `527293ff` is an ancestor of dev. The tracker and spec are now `done`. `src/mcp/server.ts` in its code map was later removed by 70.5 (`12a597d7`), as planned.
+3. **`epic-68: superseded` was outside the tracker vocabulary.** The row is removed, and the "duplicate of 67, number never reused" note moved to Epic 67's row. The skill's `validate` now passes, as does `scripts/check-sprint-status.cjs`.
+
+### Carried
+
+- **Epic 60:** run `bmad-correct-course` before any story starts (predates Epic 62's consent model).
+- **70.1 tmpdir fallback naming** (predictable `pf-ledger-<hash>` on a shared `/tmp`; fails closed): owner decision open since 2026-10-28 (deferred-work).
+
+### Tracking reconciliation
+
+`sprint_plan.py generate --dry-run` over the 78 epic shards (Epic 68 excluded) plus `epics-app-shell-nav-rail.md` was **not written**: it would drop 150 rows and re-slug 98 keys in the hand-maintained tracker, and upgrade 7-4/7-5 against their documented exception. Matched by story id instead:
+
+- 97 of 98 "new" keys and 96 of 140 "orphans" are slug renames of the same stories.
+- The only id in the epics but not the tracker is 61-6, tracked as its slices 61-6a–f (all done).
+- 44 tracker rows have no story in any epic file: 43 `done` (Epics 5, 6, 8, 9, 15–17, 23, 30, 31, 33, 38, 44 and the 61-6 slices) plus **18-1** (`ready-for-dev`, story file present, Epic 18 never sharded into `epics/`).
+
+### Next
+
+Cut 1, in program order (all parallel): **71.4, 71.6, 71.8, 71.9, 72.3**, then **77.6** → 77.1 → 77.2 ∥ 77.3 → 77.4 ∥ 77.5 ∥ 77.7 → 78.1 → 78.2 ∥ 78.3 → 79.1 → 79.2 → 70.8 → 69.11. **70.9** (Windows) can land any time before Alpha Wave 1 on Windows.
+

@@ -63,6 +63,17 @@ const SCHEMA = `
   CREATE INDEX idx_cbk_name_dm ON contact_blocking_keys(name_dm);
   CREATE INDEX idx_cbk_company_domain ON contact_blocking_keys(company_domain);
   CREATE INDEX idx_cbk_linkedin_url_norm ON contact_blocking_keys(linkedin_url_norm);
+
+  -- DW-340 child keys (20261125120000-add-contact-blocking-key-values).
+  CREATE TABLE IF NOT EXISTS contact_blocking_key_values (
+    entity_id TEXT NOT NULL,
+    kind      TEXT NOT NULL CHECK (kind IN ('email', 'phone')),
+    value     TEXT NOT NULL,
+    PRIMARY KEY (entity_id, kind, value),
+    FOREIGN KEY (entity_id) REFERENCES entities(id) ON DELETE CASCADE
+  );
+  CREATE INDEX IF NOT EXISTS idx_cbkv_kind_value
+    ON contact_blocking_key_values(kind, value);
 `;
 
 describe('BlockingKeyRepository', () => {
@@ -110,6 +121,88 @@ describe('BlockingKeyRepository', () => {
         .all('e1') as any[];
       expect(rows).toHaveLength(1);
       expect(rows[0].email_norm).toBe('second@example.com');
+    });
+  });
+
+  describe('child email/phone keys (DW-340)', () => {
+    const childRows = () =>
+      rawDb
+        .prepare(
+          'SELECT entity_id, kind, value FROM contact_blocking_key_values ORDER BY entity_id, kind, value'
+        )
+        .all();
+
+    it('stores the precedence value plus every listed email and phone', () => {
+      repo.upsert(
+        'e1',
+        makeKeys({
+          emailNorm: 'a@b.com',
+          emailNorms: ['b@b.com', 'a@b.com', ''],
+          phoneE164: '+41791234567',
+        })
+      );
+
+      expect(repo.getKeyValues('e1')).toEqual({
+        emails: ['a@b.com', 'b@b.com'],
+        phones: ['+41791234567'],
+      });
+    });
+
+    it('replaces (not merges) the child rows on a second upsert', () => {
+      repo.upsert('e1', makeKeys({ emailNorms: ['old@b.com', 'keep@b.com'] }));
+      repo.upsert('e1', makeKeys({ emailNorms: ['keep@b.com'] }));
+
+      expect(repo.getKeyValues('e1').emails).toEqual(['keep@b.com']);
+    });
+
+    it('writes nothing when the child insert fails (same transaction as the parent row)', () => {
+      rawDb.exec(`
+        CREATE TRIGGER reject_child BEFORE INSERT ON contact_blocking_key_values
+        BEGIN SELECT RAISE(ABORT, 'child insert rejected'); END;
+      `);
+
+      expect(() =>
+        repo.upsert('e1', makeKeys({ emailNorm: 'a@b.com' }))
+      ).toThrow(/child insert rejected/);
+      expect(repo.getByEntity('e1')).toBeNull();
+    });
+
+    it('deleteByEntity clears the parent row and the child rows', () => {
+      repo.upsert('e1', makeKeys({ emailNorms: ['a@b.com'] }));
+      repo.upsert('e2', makeKeys({ emailNorms: ['c@b.com'] }));
+
+      repo.deleteByEntity('e1');
+
+      expect(repo.getByEntity('e1')).toBeNull();
+      expect(childRows()).toEqual([
+        { entity_id: 'e2', kind: 'email', value: 'c@b.com' },
+      ]);
+    });
+
+    it("finds a merge survivor on the loser's other email (child-table branch)", () => {
+      repo.upsert(
+        'e1',
+        makeKeys({ emailNorm: 'a@b.com', emailNorms: ['a@b.com', 'b@b.com'] })
+      );
+
+      expect(
+        repo.getCandidates('e2', makeKeys({ emailNorm: 'b@b.com' }))
+      ).toEqual(['e1']);
+      // ...and a contact whose OTHER email is the survivor's precedence one.
+      expect(
+        repo.getCandidates(
+          'e3',
+          makeKeys({ emailNorm: 'x@b.com', emailNorms: ['a@b.com'] })
+        )
+      ).toEqual(['e1']);
+    });
+
+    it('matches a phone only through the phone kind, never an email value', () => {
+      repo.upsert('e1', makeKeys({ emailNorms: ['+41791234567'] }));
+
+      expect(
+        repo.getCandidates('e2', makeKeys({ phoneE164: '+41791234567' }))
+      ).toEqual([]);
     });
   });
 
@@ -201,6 +294,33 @@ describe('BlockingKeyRepository', () => {
       );
 
       expect(candidates).toEqual(['e2']);
+    });
+
+    it('orders strong-key candidates (email/phone/LinkedIn) before name/company-only ones (DW-340 cap)', () => {
+      // Ids sort e1 < e2 < e3 < e4, so a plain id order would put the
+      // name-only e2 and company-only e3 before the email match e4.
+      repo.upsert('e2', makeKeys({ nameDm: 'JN' }));
+      repo.upsert('e3', makeKeys({ companyDomain: 'acme' }));
+      repo.upsert('e4', makeKeys({ nameDm: 'JN', emailNorms: ['a@b.com'] }));
+      repo.upsert('e1', makeKeys({ linkedinUrlNorm: 'linkedin.com/in/x' }));
+
+      const candidates = repo.getCandidates(
+        'self',
+        makeKeys({
+          emailNorm: 'a@b.com',
+          nameDm: 'JN',
+          companyDomain: 'acme',
+          linkedinUrlNorm: 'linkedin.com/in/x',
+        })
+      );
+
+      expect(candidates).toEqual(['e1', 'e4', 'e2', 'e3']);
+    });
+
+    it('returns null from buildCandidateQuery when no key is usable', () => {
+      expect(
+        repo.buildCandidateQuery('e1', makeKeys({ emailNorms: [''] }))
+      ).toBeNull();
     });
 
     it('returns an empty array when all keys are null', () => {

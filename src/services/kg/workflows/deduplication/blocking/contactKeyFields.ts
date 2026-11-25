@@ -132,6 +132,46 @@ export function extractPhone(source: PhoneFieldSource): string | undefined {
   return pickFromList(source.phones, PHONE_ELEMENT_KEYS, isBlockablePhone);
 }
 
+function allFromSource(
+  single: unknown,
+  list: unknown,
+  keys: readonly string[],
+  isBlockable: (value: unknown) => value is string
+): string[] {
+  const values: string[] = [];
+  if (isBlockable(single)) values.push(single);
+  if (Array.isArray(list)) {
+    for (const element of list) {
+      const value = elementValue(element, keys, isBlockable);
+      if (value !== undefined) values.push(value);
+    }
+  }
+  return values;
+}
+
+/**
+ * DW-340: every blockable email of a record — the singular one and each
+ * list element — raw (not normalised), in that order, duplicates kept.
+ */
+export function extractAllEmails(source: EmailFieldSource): string[] {
+  return allFromSource(
+    source.email,
+    source.emails,
+    EMAIL_ELEMENT_KEYS,
+    isBlockableEmail
+  );
+}
+
+/** DW-340: every blockable phone of a record (see `extractAllEmails`). */
+export function extractAllPhones(source: PhoneFieldSource): string[] {
+  return allFromSource(
+    source.phone,
+    source.phones,
+    PHONE_ELEMENT_KEYS,
+    isBlockablePhone
+  );
+}
+
 /**
  * The primary-flagged blockable element of a list, else its only blockable
  * value (several elements normalizing to the same key count as one), else

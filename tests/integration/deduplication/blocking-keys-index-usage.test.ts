@@ -6,6 +6,11 @@
  * candidate-generation SELECT (the building block of
  * `BlockingKeyRepository.getCandidates`) hits its `idx_cbk_*` index rather
  * than falling back to a full-table scan.
+ *
+ * DW-340: the child table `contact_blocking_key_values` (migration
+ * 20261125120000-add-contact-blocking-key-values) adds one branch per
+ * email/phone value; each must hit `idx_cbkv_kind_value`, and the ranked
+ * GROUP BY wrapper the repository builds must not scan either table.
  */
 import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 vi.unmock('better-sqlite3');
@@ -16,6 +21,9 @@ import {
   createQueryPlanAssertions,
 } from '../../helpers/queryPlanAssertions';
 import { up } from '../../../src/database/migrations/20260709000000-add-contact-blocking-keys';
+import { up as upKeyValues } from '../../../src/database/migrations/20261125120000-add-contact-blocking-key-values';
+import { BlockingKeyRepository } from '../../../src/repositories/BlockingKeyRepository';
+import type { IDatabaseAccess } from '../../../src/types/IDatabaseAccess';
 
 describe('Blocking Keys Index Usage (AC1/NFR-AR5)', () => {
   let db: Database.Database;
@@ -34,6 +42,7 @@ describe('Blocking Keys Index Usage (AC1/NFR-AR5)', () => {
     `);
 
     await up(db);
+    upKeyValues(db);
 
     queryPlan = createQueryPlanAssertions(db);
 
@@ -74,6 +83,10 @@ describe('Blocking Keys Index Usage (AC1/NFR-AR5)', () => {
            (entity_id, email_norm, phone_e164, name_dm, company_domain, linkedin_url_norm, updated_at)
          VALUES (?, ?, ?, ?, ?, ?, ?)`
       ).run(id, email, phone, nameDm, company, linkedin, now);
+      db.prepare(
+        `INSERT INTO contact_blocking_key_values (entity_id, kind, value)
+         VALUES (?, 'email', ?), (?, 'phone', ?)`
+      ).run(id, email, id, phone);
     }
   });
 
@@ -125,23 +138,50 @@ describe('Blocking Keys Index Usage (AC1/NFR-AR5)', () => {
     }
   );
 
-  it('the UNION of all per-key selects (the actual getCandidates query) stays index-backed', () => {
-    const sql = perKeyColumns
-      .map(
-        ({ column }) =>
-          `SELECT entity_id FROM contact_blocking_keys WHERE ${column} = ? AND entity_id != ?`
-      )
-      .join(' UNION ');
-    const params = perKeyColumns.flatMap(({ value }) => [value, 'self-id']);
+  it.each([
+    { kind: 'email', value: 'jane@example.com' },
+    { kind: 'phone', value: '+41791234567' },
+  ])(
+    'the child-table $kind branch uses idx_cbkv_kind_value',
+    ({ kind, value }) => {
+      const sql = `SELECT entity_id, 0 AS strength FROM contact_blocking_key_values WHERE kind = '${kind}' AND value = ? AND entity_id != ?`;
+      const result = queryPlan.analyzeIndexUsage(sql, [value, 'self-id']);
 
-    const result = queryPlan.analyzeIndexUsage(sql, params);
+      expect(result.isTableScan).toBe(false);
+      expect(result.detail.some((d) => d.includes('idx_cbkv_kind_value'))).toBe(
+        true
+      );
+    }
+  );
+
+  it('the actual getCandidates query (ranked, one branch per email/phone value) stays index-backed', () => {
+    const repo = new BlockingKeyRepository({
+      prepare: (sql: string) => db.prepare(sql),
+    } as unknown as IDatabaseAccess);
+    const query = repo.buildCandidateQuery('self-id', {
+      emailNorm: 'jane@example.com',
+      phoneE164: '+41791234567',
+      nameDm: 'JN',
+      companyDomain: 'acme',
+      linkedinUrlNorm: 'linkedin.com/in/jane',
+      emailNorms: ['jane@example.com', 'jane@work.example.com'],
+      phoneE164s: ['+41791234567', '+41790000000'],
+    });
+    expect(query).not.toBeNull();
+    // 5 parent columns + 2 email + 2 phone child values, no OR anywhere.
+    expect(query!.sql.match(/SELECT entity_id, /g)).toHaveLength(9);
+    expect(query!.sql).not.toMatch(/\bOR\b/);
+
+    const result = queryPlan.analyzeIndexUsage(query!.sql, query!.params);
 
     expect(result.usesIndex).toBe(true);
-    // Every branch of the UNION should resolve via one of the idx_cbk_* indexes.
+    // The GROUP BY wrapper scans its own (subquery), never a base table.
+    const baseTableScans = result.detail.filter((d) =>
+      /SCAN contact_blocking_key(s|_values)\b/.test(d)
+    );
+    expect(baseTableScans.filter((d) => !d.includes('USING'))).toEqual([]);
     expect(
-      result.detail.every(
-        (d) => !d.includes('SCAN') || d.includes('USING INDEX')
-      )
-    ).toBe(true);
+      result.detail.filter((d) => d.includes('idx_cbkv_kind_value')).length
+    ).toBe(4);
   });
 });

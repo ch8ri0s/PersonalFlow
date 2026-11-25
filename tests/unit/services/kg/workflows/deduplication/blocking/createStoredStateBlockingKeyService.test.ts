@@ -16,6 +16,7 @@ import { ContactSourceRecordRepository } from '../../../../../../../src/reposito
 import type { IDatabaseAccess } from '../../../../../../../src/types/IDatabaseAccess';
 import { KG_SCHEMA } from '../../../../../../setup/testSchema';
 import { up as upContactBlockingKeys } from '../../../../../../../src/database/migrations/20260709000000-add-contact-blocking-keys';
+import { up as upContactBlockingKeyValues } from '../../../../../../../src/database/migrations/20261125120000-add-contact-blocking-key-values';
 import { up as upContactSourceRecords } from '../../../../../../../src/database/migrations/20260707000000-add-contact-source-records';
 import { up as upSourceOnContactSourceRecords } from '../../../../../../../src/database/migrations/20260920000000-add-source-to-contact-source-records';
 
@@ -29,6 +30,7 @@ describe('createStoredStateBlockingKeyService (DW-282)', () => {
     db.pragma('foreign_keys = ON');
     db.exec(KG_SCHEMA);
     await upContactBlockingKeys(db as never);
+    upContactBlockingKeyValues(db as never);
     await upContactSourceRecords(db as never);
     await upSourceOnContactSourceRecords(db as never);
     access = {
@@ -38,6 +40,7 @@ describe('createStoredStateBlockingKeyService (DW-282)', () => {
       get: async (sql: string, params: unknown[] = []) =>
         db.prepare(sql).get(...params),
       prepare: (sql: string) => db.prepare(sql),
+      withTransaction: <T>(fn: () => T): T => db.transaction(fn)(),
     } as unknown as IDatabaseAccess;
   });
 

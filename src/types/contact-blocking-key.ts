@@ -10,11 +10,29 @@
  */
 
 export interface ContactBlockingKeys {
+  /** The single precedence email (`email_norm`). */
   emailNorm: string | null;
+  /** The single precedence phone (`phone_e164`). */
   phoneE164: string | null;
   nameDm: string | null;
   companyDomain: string | null;
   linkedinUrlNorm: string | null;
+  /**
+   * DW-340: every normalised email of the contact, stored as child rows in
+   * `contact_blocking_key_values` (migration
+   * `20261125120000-add-contact-blocking-key-values`). `emailNorm` is always
+   * a child key too, so omitting the list keys only that one.
+   */
+  emailNorms?: readonly string[];
+  /** DW-340: every normalised phone of the contact (see `emailNorms`). */
+  phoneE164s?: readonly string[];
+}
+
+/** DW-340: one `contact_blocking_key_values` row. */
+export interface ContactBlockingKeyValueRow {
+  entity_id: string;
+  kind: 'email' | 'phone';
+  value: string;
 }
 
 export interface ContactBlockingKeyRow {

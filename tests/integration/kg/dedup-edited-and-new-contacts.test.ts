@@ -74,6 +74,7 @@ import { up as upAggregationRules } from '../../../src/database/migrations/20260
 import { up as upContactSourceRecords } from '../../../src/database/migrations/20260707000000-add-contact-source-records';
 import { up as upSourceOnContactSourceRecords } from '../../../src/database/migrations/20260920000000-add-source-to-contact-source-records';
 import { up as upContactBlockingKeys } from '../../../src/database/migrations/20260709000000-add-contact-blocking-keys';
+import { up as upContactBlockingKeyValues } from '../../../src/database/migrations/20261125120000-add-contact-blocking-key-values';
 import { up as upFieldProvenance } from '../../../src/database/migrations/20260514000000-create-entity-field-provenance';
 
 const LOW_ID = '00000000-0000-4000-8000-000000000001';
@@ -101,6 +102,7 @@ describe('DW-282: dedup sees edited and newly created contacts', () => {
     await upContactSourceRecords(db as any);
     await upSourceOnContactSourceRecords(db as any);
     await upContactBlockingKeys(db as any);
+    upContactBlockingKeyValues(db as any);
     await upFieldProvenance(db as any);
 
     dbService = createTransactionEnabledDatabaseWrapper(db) as DatabaseService;
@@ -516,6 +518,143 @@ describe('DW-282: dedup sees edited and newly created contacts', () => {
         'ada@analytical.ch'
       );
       expect(candidatesForEmail('ada@analytical.ch')).toEqual([LOSER]);
+    });
+  });
+
+  describe('Lot P: the keying rule (DW-298, DW-339, DW-340)', () => {
+    async function createQuietly(contactData: Record<string, unknown>) {
+      const result = await workflow.createContact({
+        contact_data: contactData as never,
+        skip_deduplication: true,
+        create_relations: true,
+        background_duplicate_check: false,
+      });
+      expect(result.success).toBe(true);
+      return result.data!.contact!.id;
+    }
+
+    function linkEmail(contactId: string, address: string, isPrimary: boolean) {
+      const emailId = `email-${address}`;
+      db.prepare(
+        `INSERT INTO entities (id, type, name, properties, is_current)
+         VALUES (?, 'Email', ?, ?, 1)`
+      ).run(emailId, address, JSON.stringify({ address }));
+      db.prepare(
+        `INSERT INTO relations (id, from_entity_id, to_entity_id, relation_type, properties)
+         VALUES (?, ?, ?, 'has_email', ?)`
+      ).run(
+        `rel-${address}`,
+        contactId,
+        emailId,
+        JSON.stringify({ is_primary: isPrimary })
+      );
+    }
+
+    test('the primary Email entity wins over a stale properties email; both are child keys (DW-298, DW-340)', () => {
+      seedOlderContact(LOW_ID, {
+        first_name: 'Ada',
+        last_name: 'Lovelace',
+        email: 'a@analytical.ch',
+      });
+      linkEmail(LOW_ID, 'b@analytical.ch', true);
+
+      expect(blockingKeyService.loadStoredFields(LOW_ID)!.email).toBe(
+        'b@analytical.ch'
+      );
+      expect(blockingKeyService.recomputeForEntity(LOW_ID)).toBe(true);
+      expect(blockingKeyRepo.getByEntity(LOW_ID)!.emailNorm).toBe(
+        'b@analytical.ch'
+      );
+      expect(blockingKeyRepo.getKeyValues(LOW_ID).emails).toEqual([
+        'a@analytical.ch',
+        'b@analytical.ch',
+      ]);
+    });
+
+    test('a tombstoned Apple record is neither the precedence email nor a child key (DW-339)', () => {
+      db.prepare(
+        `INSERT INTO entities (id, type, name, properties, is_current)
+         VALUES ('apple-contact-3', 'Contact', 'Dorothy Vaughan', ?, 1)`
+      ).run(JSON.stringify({ first_name: 'Dorothy', last_name: 'Vaughan' }));
+      const records = new ContactSourceRecordRepository(
+        dbService as unknown as IDatabaseAccess
+      );
+      const methods = (value: string) => [{ method_type: 'email', value }];
+      records.upsert(
+        {
+          entityId: 'apple-contact-3',
+          connector: 'apple',
+          source: 'apple',
+          remoteId: 'DV-OLD:ABPerson',
+          payload: { methods: methods('c@nasa.ch') },
+          provenance: { deleted: true },
+          observedAt: Date.now(),
+        },
+        'apple'
+      );
+      records.upsert(
+        {
+          entityId: 'apple-contact-3',
+          connector: 'apple',
+          source: 'apple',
+          remoteId: 'DV:ABPerson',
+          payload: { methods: methods('live@nasa.ch') },
+          provenance: {},
+          observedAt: Date.now(),
+        },
+        'apple'
+      );
+
+      expect(blockingKeyService.recomputeForEntity('apple-contact-3')).toBe(
+        true
+      );
+
+      expect(blockingKeyRepo.getByEntity('apple-contact-3')!.emailNorm).toBe(
+        'live@nasa.ch'
+      );
+      expect(blockingKeyRepo.getKeyValues('apple-contact-3').emails).toEqual([
+        'live@nasa.ch',
+      ]);
+      expect(
+        blockingKeyService.getCandidates('new-contact', { email: 'c@nasa.ch' })
+      ).toEqual([]);
+    });
+
+    test("a new contact holding only the loser's email finds the merge survivor (DW-340)", async () => {
+      const survivor = await createQuietly({
+        first_name: 'Grace',
+        last_name: 'Hopper',
+        emails: [{ address: 'a@navy.ch', is_primary: true }],
+      });
+      const loser = await createQuietly({
+        first_name: 'Grace',
+        last_name: 'Hopper',
+        emails: [{ address: 'b@navy.ch', is_primary: true }],
+      });
+
+      const merged = await entityMergeService.mergeEntities({
+        primary_entity_id: survivor,
+        duplicate_entity_ids: [loser],
+        merge_strategy: 'properties',
+      });
+      expect(merged.success).toBe(true);
+
+      expect(blockingKeyRepo.getKeyValues(survivor).emails).toEqual([
+        'a@navy.ch',
+        'b@navy.ch',
+      ]);
+      expect(blockingKeyRepo.getKeyValues(loser).emails).toEqual([]);
+      const newcomer = await createQuietly({
+        first_name: 'G.',
+        last_name: 'Hopper',
+        emails: [{ address: 'b@navy.ch' }],
+      });
+      expect(
+        blockingKeyService.getCandidates(
+          newcomer,
+          blockingKeyService.loadStoredFields(newcomer)!
+        )
+      ).toContain(survivor);
     });
   });
 

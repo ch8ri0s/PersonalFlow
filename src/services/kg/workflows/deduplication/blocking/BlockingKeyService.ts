@@ -19,6 +19,8 @@ import type { ContactRelationRepository } from '../../../../../repositories/Cont
 import type { ContactSourceRecordRepository } from '../../../../../repositories/ContactSourceRecordRepository';
 import type { ContactBlockingKeys } from '../../../../../types/contact-blocking-key';
 import {
+  extractAllEmails,
+  extractAllPhones,
   extractContactFields,
   extractEmail,
   extractPhone,
@@ -125,7 +127,9 @@ export class BlockingKeyService {
    * Email/phone accept both the singular (`email`/`phone`) and the plural
    * (`emails[]`/`phones[]`) creation shapes — the singular wins when it is
    * usable, else the primary-flagged list element, else the first usable
-   * one (see `contactKeyFields`).
+   * one (see `contactKeyFields`). DW-340: `emailNorms` / `phoneE164s` hold
+   * every email/phone of the input (singular and list), normalised and
+   * deduplicated — they become the contact's child keys.
    */
   computeKeys(input: BlockingKeyComputeInput): ContactBlockingKeys {
     return {
@@ -134,6 +138,12 @@ export class BlockingKeyService {
       nameDm: this.computeNameKey(input),
       companyDomain: this.computeCompanyKey(input.company),
       linkedinUrlNorm: this.computeLinkedinKey(input.linkedin_url),
+      emailNorms: this.normalizeAll(extractAllEmails(input), (v) =>
+        this.computeEmailKey(v)
+      ),
+      phoneE164s: this.normalizeAll(extractAllPhones(input), (v) =>
+        this.computePhoneKey(v)
+      ),
     };
   }
 
@@ -151,8 +161,9 @@ export class BlockingKeyService {
    *  4. else the email of a live (not tombstoned) raw source record;
    *  5. else the first of several unflagged Email entities.
    * An `update_emails` edit rewrites the entities, not the properties, so
-   * the entities must win. `null` when the contact is missing, soft-deleted
-   * or not a Contact.
+   * the entities must win. DW-340: `emails` / `phones` list every email and
+   * phone of all three sources, so each one becomes a child key. `null` when
+   * the contact is missing, soft-deleted or not a Contact.
    */
   loadStoredFields(contactId: string): BlockingKeyComputeInput | null {
     const row = this.repo.findCurrentContactProperties(contactId);
@@ -200,7 +211,18 @@ export class BlockingKeyService {
     related: KeyElements,
     sources: KeyElements
   ): BlockingKeyComputeInput {
-    const fields = extractContactFields(parseContactProperties(properties));
+    const props = parseContactProperties(properties);
+    const fields = extractContactFields(props);
+    fields.emails = [
+      ...extractAllEmails(props),
+      ...extractAllEmails({ emails: related.emails }),
+      ...extractAllEmails({ emails: sources.emails }),
+    ];
+    fields.phones = [
+      ...extractAllPhones(props),
+      ...extractAllPhones({ phones: related.phones }),
+      ...extractAllPhones({ phones: sources.phones }),
+    ];
     fields.email =
       extractPrimaryOrOnlyEmail(related.emails) ??
       fields.email ??
@@ -247,6 +269,18 @@ export class BlockingKeyService {
       phones.push(...sourcePayloadElements(record.payload, 'phone'));
     }
     return { emails, phones };
+  }
+
+  private normalizeAll(
+    values: readonly string[],
+    normalize: (value: string) => string | null
+  ): string[] {
+    const keys = new Set<string>();
+    for (const value of values) {
+      const key = normalize(value);
+      if (key) keys.add(key);
+    }
+    return [...keys];
   }
 
   private computeEmailKey(email?: string): string | null {

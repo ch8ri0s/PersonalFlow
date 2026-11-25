@@ -20,6 +20,7 @@ import { HistoricalDedupSweep } from '../../../../../../src/services/kg/workflow
 import { BlockingKeyService as RealBlockingKeyService } from '../../../../../../src/services/kg/workflows/deduplication/blocking/BlockingKeyService';
 import { BlockingKeyRepository } from '../../../../../../src/repositories/BlockingKeyRepository';
 import { up as upContactBlockingKeys } from '../../../../../../src/database/migrations/20260709000000-add-contact-blocking-keys';
+import { up as upContactBlockingKeyValues } from '../../../../../../src/database/migrations/20261125120000-add-contact-blocking-key-values';
 import { KG_SCHEMA } from '../../../../../setup/testSchema';
 import type { IDatabaseAccess } from '../../../../../../src/types/IDatabaseAccess';
 import type { UnifiedDedupMatcher } from '../../../../../../src/services/kg/workflows/deduplication/scoring/UnifiedDedupMatcher';
@@ -848,12 +849,14 @@ describe('HistoricalDedupSweep blocking-key repair (real SQLite)', () => {
     db.pragma('foreign_keys = ON');
     db.exec(KG_SCHEMA);
     await upContactBlockingKeys(db as never);
+    upContactBlockingKeyValues(db as never);
     access = {
       all: async (sql: string, params: unknown[] = []) =>
         db.prepare(sql).all(...params),
       get: async (sql: string, params: unknown[] = []) =>
         db.prepare(sql).get(...params),
       prepare: (sql: string) => db.prepare(sql),
+      withTransaction: <T>(fn: () => T): T => db.transaction(fn)(),
     } as unknown as IDatabaseAccess;
     blockingKeyService = new RealBlockingKeyService({
       repo: new BlockingKeyRepository(access),

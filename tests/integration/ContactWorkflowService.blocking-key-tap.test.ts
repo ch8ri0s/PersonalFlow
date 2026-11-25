@@ -60,6 +60,16 @@ const CONTACT_BLOCKING_KEYS_DDL = `
   CREATE INDEX IF NOT EXISTS idx_cbk_name_dm ON contact_blocking_keys(name_dm);
   CREATE INDEX IF NOT EXISTS idx_cbk_company_domain ON contact_blocking_keys(company_domain);
   CREATE INDEX IF NOT EXISTS idx_cbk_linkedin_url_norm ON contact_blocking_keys(linkedin_url_norm);
+  -- DW-340 child keys (20261125120000-add-contact-blocking-key-values).
+  CREATE TABLE IF NOT EXISTS contact_blocking_key_values (
+    entity_id TEXT NOT NULL,
+    kind      TEXT NOT NULL CHECK (kind IN ('email', 'phone')),
+    value     TEXT NOT NULL,
+    PRIMARY KEY (entity_id, kind, value),
+    FOREIGN KEY (entity_id) REFERENCES entities(id) ON DELETE CASCADE
+  );
+  CREATE INDEX IF NOT EXISTS idx_cbkv_kind_value
+    ON contact_blocking_key_values(kind, value);
 `;
 
 describe('ContactWorkflowService - Blocking Key Tap (Story 52.3 Phase B)', () => {

@@ -169,6 +169,18 @@ export const KG_SCHEMA = `
     ON contact_blocking_keys(company_domain);
   CREATE INDEX IF NOT EXISTS idx_cbk_linkedin_url_norm
     ON contact_blocking_keys(linkedin_url_norm);
+  -- DW-340: every email/phone of a contact as a child key. Mirrors
+  -- src/database/migrations/20261125120000-add-contact-blocking-key-values.ts;
+  -- absent here, every key upsert would throw inside the swallowing tap.
+  CREATE TABLE IF NOT EXISTS contact_blocking_key_values (
+    entity_id TEXT NOT NULL,
+    kind      TEXT NOT NULL CHECK (kind IN ('email', 'phone')),
+    value     TEXT NOT NULL,
+    PRIMARY KEY (entity_id, kind, value),
+    FOREIGN KEY (entity_id) REFERENCES entities(id) ON DELETE CASCADE
+  );
+  CREATE INDEX IF NOT EXISTS idx_cbkv_kind_value
+    ON contact_blocking_key_values(kind, value);
 
   -- Field provenance table for EntityMergeService (Story 39.1).
   -- Mirrors src/database/migrations/20260514000000-create-entity-field-provenance.ts.

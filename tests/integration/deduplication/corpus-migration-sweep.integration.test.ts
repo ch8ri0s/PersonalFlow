@@ -66,6 +66,7 @@ import { up as upAggregationRules } from '../../../src/database/migrations/20260
 import { up as upContactSourceRecords } from '../../../src/database/migrations/20260707000000-add-contact-source-records';
 import { up as upSourceOnContactSourceRecords } from '../../../src/database/migrations/20260920000000-add-source-to-contact-source-records';
 import { up as upContactBlockingKeys } from '../../../src/database/migrations/20260709000000-add-contact-blocking-keys';
+import { up as upContactBlockingKeyValues } from '../../../src/database/migrations/20261125120000-add-contact-blocking-key-values';
 import {
   up as upBackfill,
   down as downBackfill,
@@ -170,6 +171,7 @@ describe('Corpus migration + historical dedup sweep (Story 52.7, AC5 gate)', () 
     await upAggregationRules(db as any);
     await upContactSourceRecords(db as any);
     await upContactBlockingKeys(db as any);
+    upContactBlockingKeyValues(db as any);
 
     dbWrapper = createDatabaseWrapper(db) as unknown as IDatabaseAccess;
 

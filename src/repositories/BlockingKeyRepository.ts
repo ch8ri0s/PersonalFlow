@@ -2,8 +2,24 @@
 import type { IDatabaseAccess } from '../types/IDatabaseAccess';
 import type {
   ContactBlockingKeyRow,
+  ContactBlockingKeyValueRow,
   ContactBlockingKeys,
 } from '../types/contact-blocking-key';
+
+/** The one-value key fields, each backed by a `contact_blocking_keys` column. */
+type SingleKeyField = Exclude<
+  keyof ContactBlockingKeys,
+  'emailNorms' | 'phoneE164s'
+>;
+
+/** A candidate-query branch: 0 = strong key, 1 = weak (name/company). */
+type KeyStrength = 0 | 1;
+
+/** One candidate-generation SQL statement and its bound parameters. */
+export interface CandidateQuery {
+  sql: string;
+  params: string[];
+}
 
 /**
  * Story 52.3 (Phase B): indexed blocking keys for dedup candidate
@@ -16,6 +32,12 @@ import type {
  * per-key equality selects so each branch hits its own single-column index
  * (`idx_cbk_*`) rather than falling back to a full-table scan the way a
  * single OR-joined predicate would.
+ *
+ * DW-340: `contact_blocking_key_values` holds EVERY normalised email and
+ * phone of a contact (the parent row keeps the single precedence value).
+ * `upsert` replaces a contact's child rows in the same transaction as its
+ * parent row, `deleteByEntity` clears both, and `getCandidates` adds one
+ * index-backed branch per email/phone value through the child table.
  */
 export class BlockingKeyRepository {
   /**
@@ -24,14 +46,15 @@ export class BlockingKeyRepository {
    * the SQL from this list carries no injection risk.
    */
   private static readonly BLOCKING_COLUMNS: Array<{
-    field: keyof ContactBlockingKeys;
+    field: SingleKeyField;
     column: string;
+    strength: KeyStrength;
   }> = [
-    { field: 'emailNorm', column: 'email_norm' },
-    { field: 'phoneE164', column: 'phone_e164' },
-    { field: 'nameDm', column: 'name_dm' },
-    { field: 'companyDomain', column: 'company_domain' },
-    { field: 'linkedinUrlNorm', column: 'linkedin_url_norm' },
+    { field: 'emailNorm', column: 'email_norm', strength: 0 },
+    { field: 'phoneE164', column: 'phone_e164', strength: 0 },
+    { field: 'nameDm', column: 'name_dm', strength: 1 },
+    { field: 'companyDomain', column: 'company_domain', strength: 1 },
+    { field: 'linkedinUrlNorm', column: 'linkedin_url_norm', strength: 0 },
   ];
 
   constructor(private readonly db: IDatabaseAccess) {}
@@ -39,8 +62,17 @@ export class BlockingKeyRepository {
   /**
    * Insert or update the blocking-key row for `entityId`. Toggle-safe:
    * calling again for the same entity updates the existing row in place.
+   * DW-340: the contact's child email/phone rows are replaced (not merged)
+   * in the same transaction, so a removed address stops being a key.
    */
   upsert(entityId: string, keys: ContactBlockingKeys): void {
+    this.db.withTransaction(() => {
+      this.upsertParentRow(entityId, keys);
+      this.replaceKeyValues(entityId, keys);
+    });
+  }
+
+  private upsertParentRow(entityId: string, keys: ContactBlockingKeys): void {
     const stmt = this.db.prepare(`
       INSERT INTO contact_blocking_keys
         (entity_id, email_norm, phone_e164, name_dm, company_domain, linkedin_url_norm, updated_at)
@@ -63,6 +95,46 @@ export class BlockingKeyRepository {
       keys.linkedinUrlNorm,
       Date.now()
     );
+  }
+
+  private replaceKeyValues(entityId: string, keys: ContactBlockingKeys): void {
+    this.db
+      .prepare(`DELETE FROM contact_blocking_key_values WHERE entity_id = ?`)
+      .run(entityId);
+    const insert = this.db.prepare(`
+      INSERT OR IGNORE INTO contact_blocking_key_values (entity_id, kind, value)
+      VALUES (?, ?, ?)
+    `);
+    for (const value of this.keyValues(keys.emailNorm, keys.emailNorms)) {
+      insert.run(entityId, 'email', value);
+    }
+    for (const value of this.keyValues(keys.phoneE164, keys.phoneE164s)) {
+      insert.run(entityId, 'phone', value);
+    }
+  }
+
+  /** The precedence value plus every listed one, usable and deduplicated. */
+  private keyValues(
+    single: string | null,
+    list: readonly string[] | undefined
+  ): string[] {
+    return [...new Set([single, ...(list ?? [])])].filter(
+      (value): value is string => this.isUsableKey(value)
+    );
+  }
+
+  /** DW-340: the contact's child email/phone keys, sorted. */
+  getKeyValues(entityId: string): { emails: string[]; phones: string[] } {
+    const rows = this.db
+      .prepare(
+        `SELECT entity_id, kind, value FROM contact_blocking_key_values
+          WHERE entity_id = ? ORDER BY kind, value`
+      )
+      .all(entityId) as ContactBlockingKeyValueRow[];
+    return {
+      emails: rows.filter((r) => r.kind === 'email').map((r) => r.value),
+      phones: rows.filter((r) => r.kind === 'phone').map((r) => r.value),
+    };
   }
 
   getByEntity(entityId: string): ContactBlockingKeys | null {
@@ -93,43 +165,84 @@ export class BlockingKeyRepository {
     return row ?? null;
   }
 
+  /**
+   * Drop the contact's parent row AND its child email/phone rows. Contacts
+   * are soft-deleted, so the FK cascade never fires for them.
+   */
   deleteByEntity(entityId: string): void {
-    const stmt = this.db.prepare(
-      `DELETE FROM contact_blocking_keys WHERE entity_id = ?`
-    );
-    stmt.run(entityId);
+    this.db.withTransaction(() => {
+      this.db
+        .prepare(`DELETE FROM contact_blocking_key_values WHERE entity_id = ?`)
+        .run(entityId);
+      this.db
+        .prepare(`DELETE FROM contact_blocking_keys WHERE entity_id = ?`)
+        .run(entityId);
+    });
   }
 
   /**
    * Candidate generation: entities (other than `entityId`) that share ANY
-   * non-null blocking key with `keys`. Built as a UNION of one
-   * index-backed per-key SELECT per non-null key — UNION already
-   * deduplicates rows, so no extra DISTINCT wrapper is needed. Null/empty
-   * keys are skipped entirely (never turned into a `column IS NULL`
-   * predicate, which would defeat the point of blocking).
+   * non-null blocking key with `keys`, in the order a fan-out cap should
+   * keep them: contacts sharing a strong key (email, phone, LinkedIn) first,
+   * then name-only / company-only ones, each group by id.
    */
   getCandidates(entityId: string, keys: ContactBlockingKeys): string[] {
-    const activeColumns = BlockingKeyRepository.BLOCKING_COLUMNS.filter(
-      ({ field }) => this.isUsableKey(keys[field])
-    );
-    if (activeColumns.length === 0) {
-      return [];
-    }
-
-    const sql = activeColumns
-      .map(
-        ({ column }) =>
-          `SELECT entity_id FROM contact_blocking_keys WHERE ${column} = ? AND entity_id != ?`
-      )
-      .join(' UNION ');
-    const params = activeColumns.flatMap(({ field }) => [
-      keys[field] as string,
-      entityId,
-    ]);
-
-    const stmt = this.db.prepare(sql);
-    const rows = stmt.all(...params) as Array<{ entity_id: string }>;
+    const query = this.buildCandidateQuery(entityId, keys);
+    if (!query) return [];
+    const rows = this.db.prepare(query.sql).all(...query.params) as Array<{
+      entity_id: string;
+    }>;
     return rows.map((row) => row.entity_id);
+  }
+
+  /**
+   * The SQL behind {@link getCandidates} (exposed for the index-usage test),
+   * or `null` when `keys` holds no usable key. One index-backed equality
+   * SELECT per non-null parent column, plus one per email/phone value
+   * through `contact_blocking_key_values` (DW-340) — never an OR across
+   * columns. Each branch carries its key strength; the outer GROUP BY keeps
+   * an entity once, at its strongest branch. Null/empty keys are skipped
+   * entirely (never turned into a `column IS NULL` predicate, which would
+   * defeat the point of blocking).
+   */
+  buildCandidateQuery(
+    entityId: string,
+    keys: ContactBlockingKeys
+  ): CandidateQuery | null {
+    const branches: string[] = [];
+    const params: string[] = [];
+    for (const {
+      field,
+      column,
+      strength,
+    } of BlockingKeyRepository.BLOCKING_COLUMNS) {
+      const value = keys[field];
+      if (!this.isUsableKey(value)) continue;
+      branches.push(
+        `SELECT entity_id, ${strength} AS strength FROM contact_blocking_keys WHERE ${column} = ? AND entity_id != ?`
+      );
+      params.push(value, entityId);
+    }
+    const childValues: Array<['email' | 'phone', string]> = [
+      ...this.keyValues(keys.emailNorm, keys.emailNorms).map(
+        (value): ['email', string] => ['email', value]
+      ),
+      ...this.keyValues(keys.phoneE164, keys.phoneE164s).map(
+        (value): ['phone', string] => ['phone', value]
+      ),
+    ];
+    for (const [kind, value] of childValues) {
+      branches.push(
+        `SELECT entity_id, 0 AS strength FROM contact_blocking_key_values WHERE kind = '${kind}' AND value = ? AND entity_id != ?`
+      );
+      params.push(value, entityId);
+    }
+    if (branches.length === 0) return null;
+    return {
+      sql: `SELECT entity_id FROM (${branches.join(' UNION ALL ')})
+        GROUP BY entity_id ORDER BY MIN(strength), entity_id`,
+      params,
+    };
   }
 
   private isUsableKey(value: string | null): value is string {

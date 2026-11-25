@@ -24,6 +24,8 @@ describe('BlockingKeyService', () => {
         nameDm: null,
         companyDomain: null,
         linkedinUrlNorm: null,
+        emailNorms: [],
+        phoneE164s: [],
       });
     });
 
@@ -117,12 +119,31 @@ describe('BlockingKeyService', () => {
         nameDm: null,
         companyDomain: null,
         linkedinUrlNorm: null,
+        emailNorms: [],
+        phoneE164s: [],
       });
     });
   });
 
   describe('computeKeys with the plural emails[]/phones[] creation shape', () => {
     const service = new BlockingKeyService({ repo: makeMockRepo() });
+
+    it('lists every email/phone, normalised and deduplicated, for the child keys (DW-340)', () => {
+      const keys = service.computeKeys({
+        email: 'Main@Example.com',
+        emails: [
+          'main@example.com',
+          { address: 'work@example.com' },
+          { value: '' },
+          42,
+        ],
+        phones: [{ number: '079 123 45 67' }, '+41 79 123 45 67'],
+      });
+
+      expect(keys.emailNorm).toBe('main@example.com');
+      expect(keys.emailNorms).toEqual(['main@example.com', 'work@example.com']);
+      expect(keys.phoneE164s).toEqual(['+41791234567']);
+    });
 
     it('keys the shape contact sync and the manual form send ({ address } / { number } objects)', () => {
       const keys = service.computeKeys({
@@ -505,6 +526,35 @@ describe('BlockingKeyService', () => {
         'c1',
         expect.objectContaining({ emailNorm: 'p@y.ch', phoneE164: null })
       );
+    });
+
+    it('keys every email/phone of properties, entities and live sources as child keys (DW-340)', () => {
+      const { service, upserted } = setup({
+        properties: {
+          email: 'A@y.ch',
+          emails: [{ address: 'list@y.ch' }],
+          phone: '079 111 22 33',
+        },
+        relations: [emailRow('b@y.ch', true), phoneRow('+41 79 222 33 44')],
+        sourcePayloads: [
+          { methods: [{ method_type: 'email', value: 'src@y.ch' }] },
+        ],
+      });
+
+      service.recomputeForEntity('c1');
+
+      expect(upserted().emailNorm).toBe('b@y.ch');
+      expect([...upserted().emailNorms].sort()).toEqual([
+        'a@y.ch',
+        'b@y.ch',
+        'list@y.ch',
+        'src@y.ch',
+      ]);
+      expect(upserted().phoneE164).toBe('+41792223344');
+      expect([...upserted().phoneE164s].sort()).toEqual([
+        '+41791112233',
+        '+41792223344',
+      ]);
     });
 
     it('reads relations even when properties already carry email and phone (DW-298)', () => {

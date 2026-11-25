@@ -3611,3 +3611,12 @@ severity: low
 reason: Lot L freed one line by dropping a no-op `useMemo` to fit the focus-fallback wiring. Any further change to the file fails `check:components`. Extract the two context-menu render blocks (entity and inferred-edge menus with their handlers) into a small `SigmaContextMenus` component, which also gives the canvas container ref a natural home instead of the `data-testid` lookup in `KnowledgeGraphView`'s focus fallback.
 status: done 2026-11-25
 resolution: resolved by Lot N (`spec-dw-112-329-331-graph-cleanup-followup.md`): `SigmaContextMenus.tsx` renders both menus while the canvas keeps their state and handlers; a new `canvasContainerRef` prop hands `KnowledgeGraphView` the container for its focus fallback, replacing the `querySelector` and `rootRef`. `SigmaGraphCanvas.tsx` is at 481/500 after the rename.
+
+### DW-337: Stores and graph components import `GraphNodeMode` from the `useGraphModel.positionCache` hook sidecar
+
+origin: Lot N review (blind hunter), 2026-11-25
+location: src/renderer/src/hooks/domain/useGraphModel.positionCache.ts; importers include src/renderer/src/stores/ui/types.ts, src/renderer/src/stores/ui/graphSlice.ts, src/renderer/src/graph-mode/GraphRail.tsx
+source_spec: `_bmad-output/implementation-artifacts/spec-dw-112-329-331-graph-cleanup-followup.md`
+severity: low
+reason: About 20 files, including the UI store layer, take `GraphNodeMode` and `DEFAULT_GRAPH_NODE_MODE` from a hook family's position-cache file, so the store depends on a hook internal named after cache details. Move both into a neutral module (e.g. `hooks/domain/graphNodeMode.ts` or a shared graph types file) and update the importers; no behaviour change. Pre-existing, surfaced by the Lot N rename, which kept scope to renaming.
+status: open

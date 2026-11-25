@@ -18,8 +18,8 @@
 import type { MultiGraph } from 'graphology';
 import type { NodeDisplayData, EdgeDisplayData } from 'sigma/types';
 
-import type { IsolateState } from '../../hooks/domain/useExpandCollapseGraph.helpers';
-import type { GraphFilterOptions } from '../../hooks/domain/useExpandCollapseGraph';
+import type { IsolateState } from '../../hooks/domain/useGraphModel.helpers';
+import type { GraphFilterOptions } from '../../hooks/domain/useGraphModel';
 import {
   applyIsolateOverride,
   hasVisibleNonFormerEmploymentEdge,

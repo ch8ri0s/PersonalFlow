@@ -25,11 +25,11 @@ vi.mock('../../../src/renderer/src/ipc/clients', () => ({
 /** Counts `syncMirror` runs — `countVisibleEdges` is only ever called from it. */
 const countVisibleEdgesCalls = vi.fn();
 vi.mock(
-  '../../../src/renderer/src/hooks/domain/useExpandCollapseGraph.helpers',
+  '../../../src/renderer/src/hooks/domain/useGraphModel.helpers',
   async (importOriginal) => {
     const actual =
       await importOriginal<
-        typeof import('../../../src/renderer/src/hooks/domain/useExpandCollapseGraph.helpers')
+        typeof import('../../../src/renderer/src/hooks/domain/useGraphModel.helpers')
       >();
     return {
       ...actual,
@@ -43,9 +43,9 @@ vi.mock(
   }
 );
 
-import { runForceLayoutOnVisibleNodesChunked } from '../../../src/renderer/src/hooks/domain/useExpandCollapseGraph.helpers';
-import { useExpandCollapseGraph } from '../../../src/renderer/src/hooks/domain/useExpandCollapseGraph';
-import type { GraphNodeMode } from '../../../src/renderer/src/hooks/domain/useExpandCollapseGraph.positionCache';
+import { runForceLayoutOnVisibleNodesChunked } from '../../../src/renderer/src/hooks/domain/useGraphModel.helpers';
+import { useGraphModel } from '../../../src/renderer/src/hooks/domain/useGraphModel';
+import type { GraphNodeMode } from '../../../src/renderer/src/hooks/domain/useGraphModel.positionCache';
 import type { SigmaNodeAttributes } from '../../../src/renderer/src/hooks/domain/useGraphSeed';
 
 function addNode(g: MultiGraph, id: string, x = 0, y = 0) {
@@ -200,7 +200,7 @@ describe('runForceLayoutOnVisibleNodesChunked', () => {
  * its mode ONCE, synchronously, at effect start, and `runDeclutterPolicy`
  * stamps `seededModeRef` in the same breath as `declutterRanRef`.
  */
-describe('useExpandCollapseGraph — mode toggle during seed population', () => {
+describe('useGraphModel — mode toggle during seed population', () => {
   /** 32-char hex ids — must satisfy the hook's UUID_RE seed-id filter. */
   const COMPANY_A = 'a'.repeat(32);
   const COMPANY_B = 'b'.repeat(32);
@@ -276,7 +276,7 @@ describe('useExpandCollapseGraph — mode toggle during seed population', () => 
   function renderGraphHook(initialMode: GraphNodeMode) {
     return renderHook(
       ({ viewMode }: { viewMode: GraphNodeMode }) =>
-        useExpandCollapseGraph({ seedNodes: companySeeds, viewMode }),
+        useGraphModel({ seedNodes: companySeeds, viewMode }),
       { initialProps: { viewMode: initialMode } }
     );
   }

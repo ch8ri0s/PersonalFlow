@@ -5,7 +5,7 @@
  * (contact -> company -> coworkers) and shapes it into the same
  * SigmaNodeAttributes[] seed shape useGraphSeed produces, so
  * KnowledgeGraphView can swap seed sources transparently. Seed-to-seed
- * edges are populated afterwards by useExpandCollapseGraph's existing
+ * edges are populated afterwards by useGraphModel's existing
  * batch-relation fetch — this hook only needs to supply the right node set.
  *
  * While an entity is focused it also refetches on `kg:change` (Story 86.5),
@@ -22,7 +22,7 @@ import {
 } from './useGraphSeed';
 import type { SeedOrigin, SigmaNodeAttributes } from './useGraphSeed';
 import { useGraphChangeRefresh } from './useGraphChangeRefresh';
-import type { NetworkResponse } from './useExpandCollapseGraph.helpers';
+import type { NetworkResponse } from './useGraphModel.helpers';
 
 /** 2 hops: contact (depth 0) -> company (depth 1) -> coworkers (depth 2). */
 const FOCUS_DEPTH = 2;

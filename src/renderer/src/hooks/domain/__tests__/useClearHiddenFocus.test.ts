@@ -4,7 +4,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { renderHook } from '@testing-library/react';
 import { MultiGraph } from 'graphology';
 import { useClearHiddenFocus } from '../useClearHiddenFocus';
-import type { NodeVisibilityOptions } from '../useExpandCollapseGraph.helpers';
+import type { NodeVisibilityOptions } from '../useGraphModel.helpers';
 
 function graph(): MultiGraph {
   const g = new MultiGraph();

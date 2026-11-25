@@ -20,8 +20,8 @@ import {
   type GraphEmptyStateDecision,
   type HiddenSeedCounter,
 } from '../../../src/renderer/src/hooks/domain/useGraphDeclutterDisclosure';
-import type { DeclutterMirrorSummary } from '../../../src/renderer/src/hooks/domain/useExpandCollapseGraph';
-import type { GraphNodeMode } from '../../../src/renderer/src/hooks/domain/useExpandCollapseGraph.positionCache';
+import type { DeclutterMirrorSummary } from '../../../src/renderer/src/hooks/domain/useGraphModel';
+import type { GraphNodeMode } from '../../../src/renderer/src/hooks/domain/useGraphModel.positionCache';
 import type { SigmaNodeAttributes } from '../../../src/renderer/src/hooks/domain/useGraphSeed';
 
 function makeSeedNode(entityType: string): SigmaNodeAttributes {

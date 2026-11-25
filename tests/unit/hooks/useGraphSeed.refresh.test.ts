@@ -35,7 +35,7 @@ import {
   GRAPH_REFRESH_DEBOUNCE_MS,
   GRAPH_REFRESH_MAX_WAIT_MS,
 } from '../../../src/renderer/src/hooks/domain/useGraphChangeRefresh';
-import type { GraphNodeMode } from '../../../src/renderer/src/hooks/domain/useExpandCollapseGraph.positionCache';
+import type { GraphNodeMode } from '../../../src/renderer/src/hooks/domain/useGraphModel.positionCache';
 
 interface SeedHookProps {
   enabled?: boolean;

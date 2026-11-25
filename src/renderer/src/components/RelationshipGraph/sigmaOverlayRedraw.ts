@@ -26,7 +26,7 @@ import {
   type NodeUpdatePayload,
 } from './drawCommunityHalos';
 import { collectOverlayEdgeKeys, drawDashedEdges } from './drawDashedEdges';
-import type { GraphFilterOptions } from '../../hooks/domain/useExpandCollapseGraph';
+import type { GraphFilterOptions } from '../../hooks/domain/useGraphModel';
 
 export interface OverlayRedrawContext {
   graph: MultiGraph;

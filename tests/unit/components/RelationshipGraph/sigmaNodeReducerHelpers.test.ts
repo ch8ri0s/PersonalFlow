@@ -11,7 +11,7 @@ import {
   applyIsolateOverride,
   hasVisibleNonFormerEmploymentEdge,
 } from '../../../../src/renderer/src/components/RelationshipGraph/sigmaNodeReducerHelpers';
-import type { IsolateState } from '../../../../src/renderer/src/hooks/domain/useExpandCollapseGraph.helpers';
+import type { IsolateState } from '../../../../src/renderer/src/hooks/domain/useGraphModel.helpers';
 
 describe('hasVisibleNonFormerEmploymentEdge', () => {
   function graphWith(edgeAttrs: Array<Record<string, unknown>>): {

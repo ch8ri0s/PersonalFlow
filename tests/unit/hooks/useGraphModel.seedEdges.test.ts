@@ -10,7 +10,7 @@ import {
   filterRelationsForMode,
   mergeSeedEdges,
   type RelationRow,
-} from '../../../src/renderer/src/hooks/domain/useExpandCollapseGraph.seedEdges';
+} from '../../../src/renderer/src/hooks/domain/useGraphModel.seedEdges';
 
 function currentWorksAt(overrides: Partial<RelationRow> = {}): RelationRow {
   return {

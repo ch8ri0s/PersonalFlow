@@ -12,7 +12,7 @@
  */
 
 import { useState, useEffect, useCallback, useRef } from 'react';
-import type { GraphNodeMode } from './useExpandCollapseGraph.positionCache';
+import type { GraphNodeMode } from './useGraphModel.positionCache';
 import { logger } from '../../utils/logger';
 import { ENTITY_COLORS } from '../../components/RelationshipGraph/GraphLegend';
 import { getContactDisplayName } from '../../utils/contactUtils';
@@ -97,10 +97,7 @@ function unwrapEntities(result: {
     throw new Error(result.error || 'Failed to fetch seed entities');
   }
   const data = result?.data as
-    | { entities?: unknown }
-    | unknown[]
-    | undefined
-    | null;
+    { entities?: unknown } | unknown[] | undefined | null;
   const entities = Array.isArray(data) ? data : (data?.entities ?? []);
   return Array.isArray(entities) ? (entities as LightweightEntity[]) : [];
 }

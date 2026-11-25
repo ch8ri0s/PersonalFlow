@@ -2444,7 +2444,8 @@ location: src/renderer/src/components/RelationshipGraph/EntityContextMenu.tsx + 
 source_spec: `_bmad-output/implementation-artifacts/spec-86-10-escape-in-graph-mode-respects-open-dialogs.md`
 severity: low
 reason: Give the graph context menus the full menu keyboard model (Up/Down/Home/End, focus on the first item, `role="separator"`), and move non-item content such as `EdgeContextMenu`'s evidence text out of the `role="menu"` container. Evidence: `EntityContextMenu.tsx` / `EdgeContextMenu.tsx` declare `role="menu"` with only Escape and Tab handling; screen readers in menu mode skip the evidence `<p>` (pre-existing in `EdgeContextMenu`).
-status: open
+status: done 2026-11-24
+resolution: The menus follow the arrow/Home/End subset of the WAI-ARIA menu keyboard model (no typeahead) in `useContextMenuDismiss.ts`: focus on the first item, ArrowUp/ArrowDown wrap, Home/End. `role="menu"` holds only items and `role="separator"` dividers. The header and the edge menu's evidence sit in the positioned wrapper outside it, and the edge menu references the evidence through `aria-describedby`. (`spec-dw-246-247-248-249-graph-keyboard.md`)
 triaged: 2026-11-19 still open — EntityContextMenu.tsx:51 / EdgeContextMenu.tsx:42 role=menu still lack Up/Down/Home/End handling and separators; EdgeContextMenu.tsx:53 evidence <p> still sits inside the menu container.
 
 ### DW-247: Restore focus on the graph's non-Escape close paths and fall back to the graph container when the pre-menu focus target is gone
@@ -2454,7 +2455,8 @@ location: src/renderer/src/components/RelationshipGraph/SigmaGraphCanvas.tsx
 source_spec: `_bmad-output/implementation-artifacts/spec-86-10-escape-in-graph-mode-respects-open-dialogs.md`
 severity: low
 reason: Restore focus on the graph's non-Escape close paths — a context-menu item chosen, the search overlay and node detail closed by Escape — and fall back to the graph container when the element focused before a menu opened is gone. Evidence: `SigmaGraphCanvas.tsx` closes the menu with `setContextMenu(null)` from item actions; `GraphModeCanvas` / `KnowledgeGraphView` close the overlays without moving focus; focus drops to `<body>` (pre-existing).
-status: open
+status: done 2026-11-24
+resolution: Item actions call `restoreFocus()`, which returns focus to the element focused before the menu opened. When that element is gone or was `<body>`, focus goes to `sigma-canvas-container`, which is now `tabIndex={-1}` with an accessible label. When Escape closes the search overlay or node detail, `useGraphEscape` moves focus left on `<body>` to the container a frame later, through `focusFallback` from `KnowledgeGraphView`. (`spec-dw-246-247-248-249-graph-keyboard.md`)
 triaged: 2026-11-19 still open — SigmaGraphCanvas.tsx:641,648 item actions still close via setContextMenu(null) without restoring focus; only the Escape path in useContextMenuDismiss.ts restores it, with no graph-container fallback.
 
 ### DW-248: Let an Escape typed in a text field outside the graph overlays clear that field instead of the graph
@@ -2464,7 +2466,8 @@ location: src/renderer/src/components/RelationshipGraph/useGraphEscape.ts + src/
 source_spec: `_bmad-output/implementation-artifacts/spec-86-10-escape-in-graph-mode-respects-open-dialogs.md`
 severity: low
 reason: Let an Escape typed in a text field outside the graph overlays (e.g. Classic `/network`'s `SearchInput`) clear that field instead of the graph, using `isTextEntryTarget` with a `[data-graph-overlay]` exemption. Evidence: `useGraphEscape.ts` acts on any target outside its yield list; `pages/Network/components/SearchInput.tsx` keeps the caret in the input after focusing a node.
-status: open
+status: done 2026-11-24
+resolution: `useGraphEscape` yields when `isTextEntryTarget(target)` and the target is outside `[data-graph-overlay]` (non-text `input` types such as checkbox or range do not yield). Escape in the Network `SearchInput` clears only a non-empty query and closes the results (`onClearQuery`), keeping focus, the selection and the mounted graph; an IME-cancelling or held Escape is ignored. Its clear button is named by `accessibility.clearSearch`. (`spec-dw-246-247-248-249-graph-keyboard.md`)
 triaged: 2026-11-19 still open — useGraphEscape.ts still has no isTextEntryTarget check (grep finds none); only dialog/menu/panel yield selectors (:52-61), so Escape in Network SearchInput clears the graph.
 
 ### DW-249: Record in `src/renderer/CLAUDE.md` that the graph's Escape is one `window` capture listener, so `stopPropagation()` no longer shields a component
@@ -2474,7 +2477,8 @@ location: src/renderer/CLAUDE.md
 source_spec: `_bmad-output/implementation-artifacts/spec-86-10-escape-in-graph-mode-respects-open-dialogs.md`
 severity: low
 reason: Record in `src/renderer/CLAUDE.md` that the graph's Escape is one `window` capture listener, so `stopPropagation()` no longer shields a component; anything in front of or beside the graph must register presence (`useModalPresence` / `useLayerPresence`) or carry a yield marker (`data-shell-panel`, `role="menu"`, `role="dialog"` without `data-graph-overlay`). Evidence: the AI chat regression found in 86.10 review came from exactly this; agent-context file, so deferred.
-status: open
+status: done 2026-11-24
+resolution: `src/renderer/CLAUDE.md` § Accessibility now records the single `window` capture listener rule, the presence and yield-marker requirement, and that text fields outside graph overlays keep their Escape. (`spec-dw-246-247-248-249-graph-keyboard.md`)
 triaged: 2026-11-19 still open — src/renderer/CLAUDE.md still says nothing about the graph's single window capture Escape listener or the presence/yield-marker requirement (grep finds no capture/useLayerPresence).
 
 ### DW-250: Extract the seal re-check rule into one `consentInterlock.ts` helper used by all three consent gates
@@ -3588,4 +3592,22 @@ location: package.json
 source_spec: `_bmad-output/implementation-artifacts/spec-dw-85-93-94-100-103-107-117-153-189-191-graph-helpers-dead-code.md`
 severity: low
 reason: Lot K deleted `runHubSpokeLayout`, the last production import of `graphology-layout-force`, and the two dead `vi.mock('graphology-layout-force')` blocks in tests. The package is still listed in `package.json` and the lockfile. The spec forbade removing it there because the worktree shares `node_modules` with the main checkout. Remove it from `package.json` and `package-lock.json` in a normal checkout, then confirm `grep -rn graphology-layout-force src tests scripts` is empty and the build still passes.
+status: open
+
+### DW-330: Record the graph Escape's non-text-input exception and the "a text field must handle its own Escape" rule in `src/renderer/CLAUDE.md`
+
+origin: Lot L review pass 2 (blind hunter), 2026-11-24
+location: src/renderer/CLAUDE.md
+source_spec: `_bmad-output/implementation-artifacts/spec-dw-246-247-248-249-graph-keyboard.md`
+severity: low
+reason: The DW-249 rule says text fields outside graph overlays keep their Escape, but not that only text-like fields do (checkbox, radio, range, button, submit, reset, color, file and image inputs, selects and non-input combobox triggers still let the graph act), nor that a text field beside the graph must handle Escape itself or the key does nothing there (the empty Network search box is such a dead key by design). An author adding a field next to the graph would hit the silent no-op Lot L fixed for `SearchInput`. Agent-context file, so deferred by the build workflow.
+status: open
+
+### DW-331: `SigmaGraphCanvas.tsx` sits at 499 of 500 code lines; extract the context-menu rendering before its next edit
+
+origin: Lot L review pass 1 (blind hunter), 2026-11-24
+location: src/renderer/src/components/RelationshipGraph/SigmaGraphCanvas.tsx
+source_spec: `_bmad-output/implementation-artifacts/spec-dw-246-247-248-249-graph-keyboard.md`
+severity: low
+reason: Lot L freed one line by dropping a no-op `useMemo` to fit the focus-fallback wiring. Any further change to the file fails `check:components`. Extract the two context-menu render blocks (entity and inferred-edge menus with their handlers) into a small `SigmaContextMenus` component, which also gives the canvas container ref a natural home instead of the `data-testid` lookup in `KnowledgeGraphView`'s focus fallback.
 status: open

@@ -11,6 +11,12 @@
  * the graph, which is why the handler first checks what is in front of the
  * graph, and returns without acting when any of these is true:
  *
+ * - the event target is a text field outside the graph's overlays (DW-248):
+ *   the field keeps its Escape (e.g. the Classic `/network` search box clears
+ *   itself). A text field inside `[data-graph-overlay]` — the graph search
+ *   overlay's input — does not yield, nor does a non-text `input` (checkbox,
+ *   radio, range, button types, color, file, image), a `<select>` or a
+ *   combobox trigger that is not an `input` / `textarea`;
  * - a modal or the command palette is open (`selectModalOpen`);
  * - a non-modal layer is open: a popover or menu counted in the store
  *   (`selectLayerOpen`), or a Radix layer other than a tooltip (a popper
@@ -29,9 +35,17 @@
  * Otherwise it clears the focus camera, isolation and node detail together.
  * It calls `preventDefault()` only when something was closed or cleared, and
  * it never stops propagation.
+ *
+ * When the press closed the search overlay or node detail, focus would drop
+ * to `<body>` with the unmounted overlay (DW-247). After the next frame, once
+ * the overlay is gone, the host's `focusFallback` moves it to the graph — but
+ * only if focus is still on `<body>` (or nowhere). The pending frame is
+ * cancelled on unmount and when a newer press schedules another.
  */
 
 import { useEffect, useLayoutEffect, useRef } from 'react';
+
+import { isTextEntryTarget } from '../../hooks/ui/isTextEntryTarget';
 
 import {
   selectLayerOpen,
@@ -61,6 +75,9 @@ const FRONT_LAYER = [
   'dialog:not([data-graph-overlay])',
 ].join(', ');
 
+/** Graph overlays (search, node detail): their text fields do not yield. */
+const GRAPH_OVERLAY = '[data-graph-overlay]';
+
 export interface UseGraphEscapeOptions {
   /** Clears the canvas isolation; true when isolation was active. */
   clearIsolation: () => boolean;
@@ -73,6 +90,11 @@ export interface UseGraphEscapeOptions {
    * did. A true result ends the press: isolation, focus and node detail stay.
    */
   onEscapeOverlays?: () => boolean;
+  /**
+   * Moves focus to the graph. Called a frame after a press that closed the
+   * search overlay or node detail, only when focus was left on `<body>`.
+   */
+  focusFallback?: () => void;
 }
 
 /** True while a Radix layer other than a tooltip is open. */
@@ -99,6 +121,59 @@ function isInFrontLayer(target: EventTarget | null): boolean {
   return target instanceof Element && target.closest(FRONT_LAYER) !== null;
 }
 
+/**
+ * `input` types that are not text: Escape on them is not "the user typing",
+ * so the graph still acts (`isTextEntryTarget` matches every `input`).
+ */
+const NON_TEXT_INPUT_TYPES = new Set([
+  'checkbox',
+  'radio',
+  'range',
+  'button',
+  'submit',
+  'reset',
+  'color',
+  'file',
+  'image',
+]);
+
+/** True when the target is a text field that is not in a graph overlay. */
+function isTextFieldOutsideGraphOverlay(target: EventTarget | null): boolean {
+  if (!isTextEntryTarget(target) || !(target instanceof Element)) return false;
+  if (
+    target instanceof HTMLInputElement &&
+    NON_TEXT_INPUT_TYPES.has(target.type)
+  ) {
+    return false;
+  }
+  // A `<select>` or a combobox trigger (e.g. Radix Select's
+  // `<button role="combobox">`) is not a text field.
+  if (target instanceof HTMLSelectElement) return false;
+  if (
+    target.closest('[role="combobox"]') !== null &&
+    !(target instanceof HTMLInputElement) &&
+    !(target instanceof HTMLTextAreaElement)
+  ) {
+    return false;
+  }
+  return target.closest(GRAPH_OVERLAY) === null;
+}
+
+/**
+ * A frame later (the closed overlay has unmounted), focus left on `<body>`
+ * moves to the graph through the host's `focusFallback`. Returns the frame
+ * handle, so the caller can cancel it (unmount, or a newer press).
+ */
+function scheduleFocusFallback(
+  focusFallback: (() => void) | undefined
+): number | null {
+  if (!focusFallback) return null;
+  return globalThis.requestAnimationFrame(() => {
+    const active = document.activeElement;
+    if (active === null || active === document.body) focusFallback();
+  });
+}
+
 /** True when the Escape belongs to something in front of the graph. */
 function escapeBelongsToFrontLayer(event: KeyboardEvent): boolean {
   const state = useUIStore.getState();
@@ -121,15 +196,34 @@ export function useGraphEscape(options: UseGraphEscapeOptions): void {
   });
 
   useEffect(() => {
+    /** The pending focus-fallback frame, cancelled on unmount or re-press. */
+    let fallbackFrame: number | null = null;
+    const cancelFallback = () => {
+      if (fallbackFrame !== null)
+        globalThis.cancelAnimationFrame(fallbackFrame);
+      fallbackFrame = null;
+    };
+    const fallBackLater = (focusFallback: (() => void) | undefined) => {
+      cancelFallback();
+      fallbackFrame = scheduleFocusFallback(focusFallback);
+    };
+
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key !== 'Escape' || event.defaultPrevented) return;
       if (event.repeat || event.isComposing) return;
+      if (isTextFieldOutsideGraphOverlay(event.target)) return;
       if (escapeBelongsToFrontLayer(event)) return;
 
-      const { onEscapeOverlays, clearIsolation, clearFocus, closeNodeDetail } =
-        optionsRef.current;
+      const {
+        onEscapeOverlays,
+        clearIsolation,
+        clearFocus,
+        closeNodeDetail,
+        focusFallback,
+      } = optionsRef.current;
       if (onEscapeOverlays?.() === true) {
         event.preventDefault();
+        fallBackLater(focusFallback);
         return;
       }
 
@@ -143,10 +237,13 @@ export function useGraphEscape(options: UseGraphEscapeOptions): void {
       if (focusCleared || isolationCleared || detailClosed) {
         event.preventDefault();
       }
+      if (detailClosed) fallBackLater(focusFallback);
     };
 
     window.addEventListener('keydown', handleKeyDown, { capture: true });
-    return () =>
+    return () => {
       window.removeEventListener('keydown', handleKeyDown, { capture: true });
+      cancelFallback();
+    };
   }, []);
 }

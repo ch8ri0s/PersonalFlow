@@ -1048,26 +1048,112 @@
         "enabled": "Activé",
         "disabled": "Désactivé",
         "toggleLabel": "Activer l'accès agent",
-        "permissions": {
+        "hosts": {
           "title": "Ce que les assistants peuvent faire",
-          "read": {
-            "label": "Lire les contacts",
-            "description": "Rechercher et lire les contacts, entreprises, relations et notes"
+          "description": "Chaque assistant a ses propres autorisations. Un changement s'applique dès le prochain appel de cet assistant, et les autres continuent de fonctionner.",
+          "loading": "Chargement des assistants…",
+          "loadFailed": "Impossible de charger les autorisations des assistants. Réessayez plus tard.",
+          "empty": "Aucun assistant ne s'est encore connecté. Un assistant apparaît ici après son premier appel, en attendant que vous l'activiez.",
+          "retry": "Réessayer",
+          "hostLabels": {
+            "claude-desktop": "Claude Desktop",
+            "claude-code": "Claude Code",
+            "codex-cli": "Codex CLI",
+            "chatgpt-desktop": "ChatGPT Desktop",
+            "cursor": "Cursor",
+            "goose": "Goose",
+            "hermes": "Hermes",
+            "lm-studio": "LM Studio",
+            "anythingllm": "AnythingLLM",
+            "legacy-unnamed": "Assistant connecté sans nom"
           },
-          "write": {
-            "label": "Créer et modifier",
-            "description": "Ajouter ou modifier des contacts, ajouter des notes, enregistrer des interactions et relier des contacts (activé par défaut)"
+          "state": {
+            "none": "Non configuré",
+            "pending": "En attente de votre accord",
+            "enabled": "Activé",
+            "revoked": "Révoqué"
           },
-          "delete": {
-            "label": "Mettre fin aux relations",
-            "description": "Permettre aux assistants de marquer une relation comme terminée ; elle reste dans l'historique (désactivé par défaut)"
+          "stateHint": {
+            "none": "Cet assistant n'a encore aucune autorisation.",
+            "pending": "Cet assistant a tenté de se connecter. Il est refusé tant que vous ne l'activez pas.",
+            "enabled": "Cet assistant peut travailler dans les limites des autorisations ci-dessous.",
+            "revoked": "Cet assistant est refusé. Sa configuration sur votre ordinateur reste telle quelle."
           },
-          "enabledNote": "Activé. Les assistants peuvent le faire dès leur prochain appel.",
-          "disabledNote": "Désactivé. Les assistants sont refusés dès leur prochain appel.",
-          "readDisabledNote": "Désactivé. La lecture est refusée aux assistants dès leur prochain appel.",
-          "noHostNote": "Rien à régler pour l'instant : activez l'accès agent ci-dessus, et ces interrupteurs s'appliqueront aux assistants connectés sans nom.",
-          "noHostEnabledNote": "Ces interrupteurs ne sont pas encore configurés, car l'accès agent a été activé avant l'existence des autorisations par assistant. Désactivez puis réactivez l'accès agent ci-dessus pour les configurer.",
-          "updateFailed": "Impossible d'enregistrer ce changement. Réessayez."
+          "actions": {
+            "enable": "Activer",
+            "revoke": "Révoquer",
+            "ignore": "Ignorer",
+            "enableLabel": "Activer {{host}}",
+            "revokeLabel": "Révoquer {{host}}",
+            "ignoreLabel": "Ignorer {{host}}",
+            "showPermissions": "Afficher les autorisations",
+            "hidePermissions": "Masquer les autorisations",
+            "permissionsLabel": "Autorisations de {{host}}"
+          },
+          "revokeConfirm": {
+            "title": "Révoquer {{host}} ?",
+            "description": "{{host}} est refusé dès son prochain appel, y compris dans les conversations ouvertes en ce moment. Les autres assistants continuent de fonctionner. Vous pouvez le réactiver à tout moment.",
+            "confirm": "Révoquer",
+            "cancel": "Annuler"
+          },
+          "notes": {
+            "enabled": "{{host}} est activé dès son prochain appel.",
+            "revoked": "{{host}} est révoqué dès son prochain appel.",
+            "ignored": "{{host}} est ignoré : ses appels sont refusés. Activez-le si vous changez d'avis.",
+            "saved": "Enregistré. {{host}} en tient compte dès son prochain appel.",
+            "updateFailed": "Impossible d'enregistrer ce changement. Réessayez."
+          },
+          "modes": {
+            "on": "Activé",
+            "off": "Désactivé",
+            "propose": "Proposer",
+            "directNotYet": "Direct (pas encore disponible)",
+            "directNotForTool": "Direct (non disponible pour cet outil)"
+          },
+          "toolGroups": {
+            "read": "Lecture",
+            "write": "Modifications"
+          },
+          "toolModeLabel": "{{tool}} pour {{host}}",
+          "tools": {
+            "find-contacts": "Rechercher des contacts",
+            "get-contact": "Ouvrir un contact",
+            "add-contact": "Ajouter un contact",
+            "update-contact": "Modifier un contact",
+            "add-note": "Ajouter une note",
+            "record-interaction": "Enregistrer une interaction",
+            "propose-contact": "Suggérer un contact",
+            "search-graph": "Rechercher dans le réseau",
+            "query-entities": "Lister des fiches",
+            "get-relations": "Lire les relations",
+            "find-path": "Trouver un chemin entre contacts",
+            "common-connections": "Trouver des relations communes",
+            "find-duplicates": "Trouver des doublons",
+            "crm-summary": "Résumer le CRM",
+            "gap-analysis": "Repérer les lacunes du réseau",
+            "get-network": "Explorer le réseau d'un contact",
+            "link-contacts": "Relier des contacts",
+            "remove-relation": "Mettre fin à une relation"
+          },
+          "merge": {
+            "label": "Suggestions de fusion",
+            "description": "Permettre à cet assistant de suggérer la fusion de contacts en double. Une suggestion attend votre validation.",
+            "selectLabel": "Suggestions de fusion pour {{host}}"
+          },
+          "redaction": {
+            "title": "Ne jamais partager avec cet assistant",
+            "fields": {
+              "email": "Adresses e-mail",
+              "phone": "Numéros de téléphone",
+              "notes": "Notes",
+              "observations": "Observations"
+            }
+          },
+          "summariesOnly": {
+            "label": "Résumés uniquement",
+            "description": "Envoyer de courts résumés au lieu des fiches complètes.",
+            "toggleLabel": "Résumés uniquement pour {{host}}"
+          }
         },
         "consent": {
           "title": "Activer l'accès agent IA ?",

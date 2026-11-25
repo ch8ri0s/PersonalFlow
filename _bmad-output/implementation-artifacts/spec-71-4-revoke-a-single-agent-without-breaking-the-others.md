@@ -2,7 +2,7 @@
 title: 'Story 71.4 — Revoke a single agent without breaking the others (per-host matrix)'
 type: 'feature'
 created: '2026-11-25'
-status: 'in-progress'
+status: 'in-review'
 baseline_commit: 'ef3ed5e092841904c4dd80b1573c804d4b2498a3'
 route: 'dispatch'
 review_loop_iteration: 0
@@ -112,10 +112,10 @@ Every change goes through `AgentHostGrantService`, the single writer. A revoke a
 ## Tasks & Acceptance
 
 **Execution:**
-- [ ] `AgentHostGrantService.ts`, `privacyHandlers.ts`, `featureSchemas.ts` -- `listGrants()` and its channel; a pending-host revoke records the revoked Consent; ledger `revokeHost` after a successful revoke; Ignore = revoke.
-- [ ] Consent audit decoder -- decode the grant-change action.
-- [ ] `miscOperations.ts`, new `AgentHostMatrix*.tsx`, `MCPSettingsSection.tsx`, en/fr locales -- the matrix replaces `MCPPermissionToggles` (delete it and its test).
-- [ ] Tests -- every I/O matrix row (service and handler level, plus renderer interaction tests); revoking one host leaves another working; ledger `notify` reaches only the revoked host's sessions; the architecture test still passes; the IPC snapshot is updated; e2e selector updated if needed; the three deferred-work entries are closed with pointers.
+- [x] `AgentHostGrantService.ts`, `privacyHandlers.ts`, `featureSchemas.ts` -- `listGrants()` and its channel; a pending-host revoke records the revoked Consent; ledger `revokeHost` after a successful revoke; Ignore = revoke.
+- [x] Consent audit decoder -- decode the grant-change action.
+- [x] `miscOperations.ts`, new `AgentHostMatrix*.tsx`, `MCPSettingsSection.tsx`, en/fr locales -- the matrix replaces `MCPPermissionToggles` (delete it and its test).
+- [x] Tests -- every I/O matrix row (service and handler level, plus renderer interaction tests); revoking one host leaves another working; ledger `notify` reaches only the revoked host's sessions; the architecture test still passes; the IPC snapshot is updated; e2e selector updated if needed; the three deferred-work entries are closed with pointers.
 
 **Acceptance Criteria:**
 - Given an enabled host with two live sessions, when it is revoked in the panel, then both sessions receive `notify` and their next call returns `CONSENT_REVOKED`, while another enabled host's calls still run.

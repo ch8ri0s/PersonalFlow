@@ -19,6 +19,7 @@ import {
 import type {
   ConsentAuditEntry,
   ConsentSource,
+  HostConsent,
   IntegrationConsent,
   IntegrationType,
 } from './ConsentService.types';
@@ -32,6 +33,7 @@ export const AUDIT_ACTION_VERB: Record<ConsentAuditAction, string> = {
   revoke: 'revoked',
   grandfather: 'grandfathered',
   decline: 'declined',
+  update: 'updated',
 };
 
 /**
@@ -166,6 +168,26 @@ export function absentConsent(
     scopes: [],
     granted_at: null,
     revoked_at: null,
+    source: 'user_granted',
+  };
+}
+
+/**
+ * The Consent recorded when a host that was never granted (pending) is
+ * revoked (Story 71.4: Ignore = revoke): not granted, `revoked_at` set, so
+ * the host reads `revoked` and Enable grants it like any revoked host.
+ */
+export function revokedHostConsent(
+  hostId: AssistantHostId,
+  now: string
+): HostConsent {
+  return {
+    integration_type: 'agent_host',
+    host_id: hostId,
+    granted: false,
+    scopes: [],
+    granted_at: null,
+    revoked_at: now,
     source: 'user_granted',
   };
 }

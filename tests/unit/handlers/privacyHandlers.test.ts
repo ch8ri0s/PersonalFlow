@@ -26,6 +26,14 @@ vi.mock('../../../src/utils/logger', () => ({
   },
 }));
 
+// Story 71.4: a revoke tells the ledger to notify the host's live sessions.
+const { mockLedgerRevokeHost } = vi.hoisted(() => ({
+  mockLedgerRevokeHost: vi.fn((_host: string) => 0),
+}));
+vi.mock('../../../src/electron/main/agentLedger', () => ({
+  revokeHost: (host: string) => mockLedgerRevokeHost(host),
+}));
+
 describe('Privacy IPC Handlers', () => {
   let mockFactory: any;
   let mockServices: Services;
@@ -83,6 +91,7 @@ describe('Privacy IPC Handlers', () => {
         'kg:privacy:grantConsent',
         'kg:privacy:revokeConsent',
         'kg:privacy:getAgentHostGrant',
+        'kg:privacy:listAgentHostGrants',
         'kg:privacy:updateAgentHostGrant',
         'kg:privacy:declineConsent',
         'kg:privacy:getConsent',
@@ -558,6 +567,10 @@ describe('Privacy IPC Handlers', () => {
           data: { ...VIEW, state: 'revoked' },
         }),
         getGrant: vi.fn().mockResolvedValue({ success: true, data: VIEW }),
+        listGrants: vi.fn().mockResolvedValue({
+          success: true,
+          data: [VIEW, { ...VIEW, host_id: 'codex-cli', state: 'pending' }],
+        }),
         updateGrant: vi.fn().mockResolvedValue({ success: true, data: VIEW }),
       };
       ({ factory: mockFactory, registeredHandlers } = makeMockFactory());
@@ -681,6 +694,80 @@ describe('Privacy IPC Handlers', () => {
       ).toBe(false);
     });
 
+    describe('Story 71.4: the host matrix', () => {
+      beforeEach(() => {
+        mockLedgerRevokeHost.mockReset();
+        mockLedgerRevokeHost.mockReturnValue(2);
+      });
+
+      it('listAgentHostGrants returns every host, tool modes as arrays', async () => {
+        const result = await call('kg:privacy:listAgentHostGrants', {});
+        expect(grants.listGrants).toHaveBeenCalledTimes(1);
+        expect(result.data.map((g: { host_id: string }) => g.host_id)).toEqual([
+          'claude-code',
+          'codex-cli',
+        ]);
+        expect(Array.isArray(result.data[0].tool_modes)).toBe(true);
+        expect(
+          schemas.privacy.listAgentHostGrants.safeParse(undefined).success
+        ).toBe(true);
+      });
+
+      it('enabling a pending host goes through the writer and notifies no session', async () => {
+        await call('kg:privacy:grantConsent', {
+          integration_type: 'agent_host',
+          host_id: 'codex-cli',
+        });
+        expect(grants.enableHost).toHaveBeenCalledWith('codex-cli');
+        expect(mockLedgerRevokeHost).not.toHaveBeenCalled();
+      });
+
+      it("a revoke tells the ledger to notify that host's live sessions, only that host", async () => {
+        const result = await call('kg:privacy:revokeConsent', {
+          integration_type: 'agent_host',
+          host_id: 'cursor',
+        });
+        expect(result.success).toBe(true);
+        expect(grants.revokeHost).toHaveBeenCalledWith('cursor');
+        expect(mockLedgerRevokeHost).toHaveBeenCalledTimes(1);
+        expect(mockLedgerRevokeHost).toHaveBeenCalledWith('cursor');
+        // The writer committed before the ledger was told.
+        expect(grants.revokeHost.mock.invocationCallOrder[0]).toBeLessThan(
+          mockLedgerRevokeHost.mock.invocationCallOrder[0]
+        );
+      });
+
+      it('a failed revoke notifies no session', async () => {
+        grants.revokeHost.mockResolvedValueOnce({
+          success: false,
+          error: 'nope',
+        });
+        await expect(
+          call('kg:privacy:revokeConsent', {
+            integration_type: 'agent_host',
+            host_id: 'cursor',
+          })
+        ).rejects.toThrow('nope');
+        expect(mockLedgerRevokeHost).not.toHaveBeenCalled();
+      });
+
+      it('a ledger failure never fails the committed revoke', async () => {
+        mockLedgerRevokeHost.mockImplementationOnce(() => {
+          throw new Error('socket gone');
+        });
+        const result = await call('kg:privacy:revokeConsent', {
+          integration_type: 'agent_host',
+          host_id: 'cursor',
+        });
+        expect(result.success).toBe(true);
+      });
+
+      it('a generic revoke (not agent_host) never reaches the ledger', async () => {
+        await call('kg:privacy:revokeConsent', { integration_type: 'gmail' });
+        expect(mockLedgerRevokeHost).not.toHaveBeenCalled();
+      });
+    });
+
     it('without the grant writer the grant channels are unavailable', async () => {
       ({ factory: mockFactory, registeredHandlers } = makeMockFactory());
       registerPrivacyHandlers(mockFactory, mockServices);
@@ -688,6 +775,8 @@ describe('Privacy IPC Handlers', () => {
         host_id: 'claude-code',
       });
       expect(result.success).toBe(false);
+      const listed = await call('kg:privacy:listAgentHostGrants', {});
+      expect(listed.success).toBe(false);
       const grant = await call('kg:privacy:grantConsent', {
         integration_type: 'agent_host',
         host_id: 'claude-code',

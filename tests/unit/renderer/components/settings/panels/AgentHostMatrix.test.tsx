@@ -1,0 +1,420 @@
+// SPDX-License-Identifier: EUPL-1.2
+/**
+ * Story 71.4: the settings host matrix. Every I/O matrix row at the
+ * renderer: state labels (text, not colour alone), Enable / Ignore on a
+ * pending host, Revoke with a confirmation, re-Enable, a tool mode change,
+ * Direct disabled, the merge line, redaction and Summaries Only, the empty
+ * state and a load failure. Writes go through `kg:privacy:*` only; the IPC
+ * bridge (`window.kg.invoke`) is mocked, so params arrive snake_case.
+ */
+import React from 'react';
+import {
+  render,
+  screen,
+  fireEvent,
+  waitFor,
+  act,
+  within,
+} from '@testing-library/react';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import AgentHostMatrix from '../../../../../../src/renderer/src/components/settings/panels/AgentHostMatrix';
+import { AGENT_CATALOG } from '../../../../../../src/mcp/catalog';
+import { resolveToolMode } from '../../../../../../src/shared/agentSurface/agentHostGrant';
+import en from '../../../../../../src/renderer/src/i18n/locales/en.json';
+import fr from '../../../../../../src/renderer/src/i18n/locales/fr.json';
+
+const mockInvoke = window.kg.invoke as ReturnType<typeof vi.fn>;
+const hosts = en.settings.integrations.mcp.hosts;
+
+type State = 'none' | 'pending' | 'enabled' | 'revoked';
+
+/** A grant as main sends it (snake_case; the client camelCases it). */
+function grant(
+  host_id: string,
+  state: State,
+  modes: Record<string, string> = {}
+) {
+  return {
+    host_id,
+    state,
+    display_name: null,
+    tool_modes: AGENT_CATALOG.map((e) => ({
+      tool: e.name,
+      mode: modes[e.name] ?? resolveToolMode({}, e.name, e.class),
+      tool_class: e.class,
+    })),
+    merge_mode: 'off',
+    redacted_fields: ['email', 'phone', 'notes', 'observations'],
+    summaries_only: false,
+  };
+}
+
+type Grant = ReturnType<typeof grant>;
+
+function mockIpc(initial: Grant[] | 'fail' | 'throw') {
+  const store = new Map<string, Grant>();
+  if (Array.isArray(initial)) initial.forEach((g) => store.set(g.host_id, g));
+  mockInvoke.mockImplementation(
+    async (channel: string, params?: Record<string, any>) => {
+      if (channel === 'kg:privacy:listAgentHostGrants') {
+        if (initial === 'throw') throw new Error('ipc down');
+        if (initial === 'fail') return { success: false, error: 'boom' };
+        return { success: true, data: [...store.values()] };
+      }
+      const host = params?.host_id as string;
+      const current = store.get(host);
+      if (!current) return { success: false, error: 'Unknown host' };
+      let next: Grant = current;
+      if (channel === 'kg:privacy:grantConsent') {
+        next = { ...current, state: 'enabled' };
+      } else if (channel === 'kg:privacy:revokeConsent') {
+        next = { ...current, state: 'revoked' };
+      } else if (channel === 'kg:privacy:updateAgentHostGrant') {
+        const modes = Object.fromEntries(
+          current.tool_modes.map((t) => [t.tool, t.mode])
+        );
+        for (const { tool, mode } of params?.tool_modes ?? []) {
+          modes[tool] = mode;
+        }
+        next = {
+          ...grant(host, current.state, modes),
+          merge_mode: params?.merge_mode ?? current.merge_mode,
+          redacted_fields: params?.redacted_fields ?? current.redacted_fields,
+          summaries_only: params?.summaries_only ?? current.summaries_only,
+        };
+      } else {
+        return { success: true, data: null };
+      }
+      store.set(host, next);
+      return { success: true, data: next };
+    }
+  );
+}
+
+const writes = () =>
+  mockInvoke.mock.calls.filter(
+    ([channel]) => channel !== 'kg:privacy:listAgentHostGrants'
+  );
+
+async function renderMatrix() {
+  await act(async () => {
+    render(<AgentHostMatrix agentAccessEnabled />);
+  });
+}
+
+async function expandPermissions(hostId: string) {
+  await act(async () => {
+    fireEvent.click(
+      screen.getByTestId(`agent-host-toggle-permissions-${hostId}`)
+    );
+  });
+}
+
+async function chooseMode(testId: string, optionText: string) {
+  await act(async () => {
+    fireEvent.click(screen.getByTestId(testId));
+  });
+  const option = await screen.findByRole('option', { name: optionText });
+  await act(async () => {
+    fireEvent.click(option);
+  });
+}
+
+describe('AgentHostMatrix (Story 71.4)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('lists every host with its state as text; a pending host shows Enable and Ignore', async () => {
+    mockIpc([
+      grant('claude-code', 'enabled'),
+      grant('codex-cli', 'pending'),
+      grant('cursor', 'revoked'),
+    ]);
+    await renderMatrix();
+
+    expect(
+      screen.getByTestId('agent-host-state-claude-code')
+    ).toHaveTextContent(hosts.state.enabled);
+    expect(screen.getByTestId('agent-host-state-codex-cli')).toHaveTextContent(
+      hosts.state.pending
+    );
+    expect(screen.getByTestId('agent-host-state-cursor')).toHaveTextContent(
+      hosts.state.revoked
+    );
+    const pending = screen.getByTestId('agent-host-row-codex-cli');
+    expect(
+      within(pending).getByTestId('agent-host-enable-codex-cli')
+    ).toBeInTheDocument();
+    expect(
+      within(pending).getByTestId('agent-host-ignore-codex-cli')
+    ).toBeInTheDocument();
+    expect(
+      screen.getByTestId('agent-host-revoke-claude-code')
+    ).toBeInTheDocument();
+    expect(screen.getByTestId('agent-host-enable-cursor')).toBeInTheDocument();
+    // Labels come from i18n keys, legacy-unnamed included.
+    expect(screen.getByTestId('agent-host-row-codex-cli')).toHaveTextContent(
+      hosts.hostLabels['codex-cli']
+    );
+  });
+
+  it('labels the legacy-unnamed host from its own i18n key', async () => {
+    mockIpc([grant('legacy-unnamed', 'enabled')]);
+    await renderMatrix();
+    expect(
+      screen.getByTestId('agent-host-row-legacy-unnamed')
+    ).toHaveTextContent(hosts.hostLabels['legacy-unnamed']);
+  });
+
+  it('Enable on a pending host grants its Consent through kg:privacy', async () => {
+    mockIpc([grant('codex-cli', 'pending')]);
+    await renderMatrix();
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('agent-host-enable-codex-cli'));
+    });
+    expect(writes()).toEqual([
+      [
+        'kg:privacy:grantConsent',
+        { integration_type: 'agent_host', host_id: 'codex-cli' },
+      ],
+    ]);
+    expect(screen.getByTestId('agent-host-state-codex-cli')).toHaveTextContent(
+      hosts.state.enabled
+    );
+    expect(screen.getByTestId('agent-host-note')).toHaveTextContent(
+      'Codex CLI'
+    );
+  });
+
+  it('Ignore on a pending host revokes it (Ignore = revoke), without a dialog', async () => {
+    mockIpc([grant('codex-cli', 'pending')]);
+    await renderMatrix();
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('agent-host-ignore-codex-cli'));
+    });
+    expect(writes()).toEqual([
+      [
+        'kg:privacy:revokeConsent',
+        { integration_type: 'agent_host', host_id: 'codex-cli' },
+      ],
+    ]);
+    expect(screen.queryByTestId('agent-host-revoke-dialog')).toBeNull();
+    expect(screen.getByTestId('agent-host-state-codex-cli')).toHaveTextContent(
+      hosts.state.revoked
+    );
+  });
+
+  it('Revoke asks first, revokes only that host, and leaves the others as they are', async () => {
+    mockIpc([grant('cursor', 'enabled'), grant('claude-code', 'enabled')]);
+    await renderMatrix();
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('agent-host-revoke-cursor'));
+    });
+    const dialog = await screen.findByTestId('agent-host-revoke-dialog');
+    expect(dialog).toHaveTextContent('Cursor');
+    expect(writes()).toEqual([]);
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('agent-host-revoke-confirm'));
+    });
+    expect(writes()).toEqual([
+      [
+        'kg:privacy:revokeConsent',
+        { integration_type: 'agent_host', host_id: 'cursor' },
+      ],
+    ]);
+    expect(screen.getByTestId('agent-host-state-cursor')).toHaveTextContent(
+      hosts.state.revoked
+    );
+    expect(
+      screen.getByTestId('agent-host-state-claude-code')
+    ).toHaveTextContent(hosts.state.enabled);
+  });
+
+  it('cancelling the revoke dialog writes nothing', async () => {
+    mockIpc([grant('cursor', 'enabled')]);
+    await renderMatrix();
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('agent-host-revoke-cursor'));
+    });
+    await act(async () => {
+      fireEvent.click(await screen.findByTestId('agent-host-revoke-cancel'));
+    });
+    expect(writes()).toEqual([]);
+    expect(screen.getByTestId('agent-host-state-cursor')).toHaveTextContent(
+      hosts.state.enabled
+    );
+  });
+
+  it('Enable on a revoked host enables it again', async () => {
+    mockIpc([grant('cursor', 'revoked')]);
+    await renderMatrix();
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('agent-host-enable-cursor'));
+    });
+    expect(screen.getByTestId('agent-host-state-cursor')).toHaveTextContent(
+      hosts.state.enabled
+    );
+  });
+
+  it('a tool mode change writes that tool only, as an array', async () => {
+    mockIpc([grant('claude-code', 'enabled')]);
+    await renderMatrix();
+    await expandPermissions('claude-code');
+    await chooseMode(
+      'agent-host-mode-claude-code-add-contact',
+      hosts.modes.off
+    );
+    expect(writes()).toEqual([
+      [
+        'kg:privacy:updateAgentHostGrant',
+        {
+          host_id: 'claude-code',
+          tool_modes: [{ tool: 'add-contact', mode: 'off' }],
+        },
+      ],
+    ]);
+    expect(
+      screen.getByTestId('agent-host-mode-claude-code-add-contact')
+    ).toHaveTextContent(hosts.modes.off);
+    expect(
+      screen.getByTestId('agent-host-mode-claude-code-add-note')
+    ).toHaveTextContent(hosts.modes.propose);
+    expect(screen.getByTestId('agent-host-note')).toHaveTextContent(
+      'Claude Code'
+    );
+  });
+
+  it('Direct is a disabled option: "not yet available" for add-note, not for other write tools', async () => {
+    mockIpc([grant('claude-code', 'enabled')]);
+    await renderMatrix();
+    await expandPermissions('claude-code');
+    await act(async () => {
+      fireEvent.click(
+        screen.getByTestId('agent-host-mode-claude-code-add-note')
+      );
+    });
+    const direct = await screen.findByRole('option', {
+      name: hosts.modes.directNotYet,
+    });
+    expect(direct).toHaveAttribute('aria-disabled', 'true');
+    await act(async () => {
+      fireEvent.click(direct);
+    });
+    expect(writes()).toEqual([]);
+    await act(async () => {
+      fireEvent.keyDown(document.activeElement ?? document.body, {
+        key: 'Escape',
+      });
+    });
+
+    await act(async () => {
+      fireEvent.click(
+        screen.getByTestId('agent-host-mode-claude-code-add-contact')
+      );
+    });
+    expect(
+      await screen.findByRole('option', { name: hosts.modes.directNotForTool })
+    ).toHaveAttribute('aria-disabled', 'true');
+  });
+
+  it('a read tool offers On and Off only', async () => {
+    mockIpc([grant('claude-code', 'enabled')]);
+    await renderMatrix();
+    await expandPermissions('claude-code');
+    await act(async () => {
+      fireEvent.click(
+        screen.getByTestId('agent-host-mode-claude-code-find-contacts')
+      );
+    });
+    const options = await screen.findAllByRole('option');
+    expect(options.map((o) => o.textContent)).toEqual([
+      hosts.modes.on,
+      hosts.modes.off,
+    ]);
+  });
+
+  it('merge line, redaction and Summaries Only write through updateAgentHostGrant', async () => {
+    mockIpc([grant('claude-code', 'enabled')]);
+    await renderMatrix();
+    await expandPermissions('claude-code');
+    await chooseMode('agent-host-merge-claude-code', hosts.modes.propose);
+    await act(async () => {
+      fireEvent.click(
+        screen.getByTestId('agent-host-redact-claude-code-phone')
+      );
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('agent-host-summaries-claude-code'));
+    });
+    expect(writes().map(([, params]) => params)).toEqual([
+      { host_id: 'claude-code', merge_mode: 'propose' },
+      {
+        host_id: 'claude-code',
+        redacted_fields: ['email', 'notes', 'observations'],
+      },
+      { host_id: 'claude-code', summaries_only: true },
+    ]);
+    expect(
+      screen.getByTestId('agent-host-redact-claude-code-phone')
+    ).toHaveAttribute('aria-checked', 'false');
+    expect(
+      screen.getByTestId('agent-host-summaries-claude-code')
+    ).toHaveAttribute('aria-checked', 'true');
+  });
+
+  it('a refused write says so and keeps the row as it was', async () => {
+    mockIpc([grant('cursor', 'pending')]);
+    mockInvoke.mockImplementation(async (channel: string) =>
+      channel === 'kg:privacy:listAgentHostGrants'
+        ? { success: true, data: [grant('cursor', 'pending')] }
+        : { success: false, error: 'nope' }
+    );
+    await renderMatrix();
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('agent-host-enable-cursor'));
+    });
+    expect(screen.getByTestId('agent-host-note')).toHaveTextContent(
+      hosts.notes.updateFailed
+    );
+    expect(screen.getByTestId('agent-host-state-cursor')).toHaveTextContent(
+      hosts.state.pending
+    );
+  });
+
+  it('no hosts: the empty state explains hosts appear after their first call', async () => {
+    mockIpc([]);
+    await renderMatrix();
+    expect(screen.getByTestId('agent-host-empty')).toHaveTextContent(
+      hosts.empty
+    );
+  });
+
+  it.each(['fail', 'throw'] as const)(
+    'service unavailable (%s): error text, no matrix, no crash',
+    async (mode) => {
+      mockIpc(mode);
+      await renderMatrix();
+      await waitFor(() =>
+        expect(screen.getByTestId('agent-host-error')).toHaveTextContent(
+          hosts.loadFailed
+        )
+      );
+      expect(screen.queryByTestId(/agent-host-row-/)).toBeNull();
+    }
+  );
+
+  it('has matching en and fr keys for the matrix', () => {
+    const keys = (value: unknown, prefix = ''): string[] =>
+      typeof value === 'object' && value !== null
+        ? Object.entries(value).flatMap(([k, v]) => keys(v, `${prefix}${k}.`))
+        : [prefix];
+    expect(keys(fr.settings.integrations.mcp.hosts).sort()).toEqual(
+      keys(hosts).sort()
+    );
+    // A label for every catalog tool.
+    for (const entry of AGENT_CATALOG) {
+      expect(Object.keys(hosts.tools)).toContain(entry.name);
+    }
+  });
+});

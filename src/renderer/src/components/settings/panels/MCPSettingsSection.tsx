@@ -7,8 +7,8 @@
  * Renders within the Integrations tab. Provides:
  * - Master switch for mcp_enabled (default off) with consent dialog
  * - Data-flow sentence (assistant provider boundary)
- * - Interim read/write/delete switches (D3) until Story 71.4's host matrix
- * - Snippet area (main-process rendered) + host/activity slots for 71.4 / 71.6
+ * - The per-host matrix (Story 71.4; replaced the 69.9 D3 interim switches)
+ * - Snippet area (main-process rendered) + the activity entry for 71.6
  */
 import { FC, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Bot } from 'lucide-react';
@@ -29,7 +29,7 @@ import {
   AgentAccessConsentDialog,
   AgentAccessDemystifierDialog,
 } from './MCPSettingsSection.parts';
-import MCPPermissionToggles from './MCPPermissionToggles';
+import AgentHostMatrix from './AgentHostMatrix';
 import { navigateToPrivacyAudit } from '../../../pages/settings/settingsNavigation';
 
 function coerceBoolean(data: unknown): boolean {
@@ -269,11 +269,8 @@ const MCPSettingsSection: FC = () => {
             </p>
           )}
 
-          {/* Interim category switches (D3) — Story 71.4's matrix replaces them */}
-          <MCPPermissionToggles agentAccessEnabled={mcpEnabled} />
-
-          {/* Host matrix slot — Story 71.4 fills this */}
-          <div data-testid="agent-host-settings-slot" />
+          {/* Story 71.4: one row per known Assistant Host */}
+          <AgentHostMatrix agentAccessEnabled={mcpEnabled} />
 
           <div className="flex flex-wrap gap-2">
             <Button

@@ -19,6 +19,7 @@ import type { AuditLogService } from '../../../services/kg/privacy/AuditLogServi
 import type { AgentHostGrantService } from '../../../services/kg/privacy/AgentHostGrantService';
 import type { AssistantHostId } from '../../../shared/agentSurface/agentSurfaceTypes';
 import type { ServiceResult } from '../../../utils/ServiceResultBuilder';
+import { revokeHost as notifyLedgerHostRevoked } from '../../main/agentLedger';
 import { TelemetryService } from '../../../services/kg/privacy/TelemetryService';
 import { SecureConfigService } from '../../../services/kg/SecureConfigService';
 import {
@@ -91,8 +92,30 @@ export function registerPrivacyHandlers(
   };
 
   /**
+   * Story 71.4: after a committed revoke, tell the ledger so the host's live
+   * sessions get `notify` and their next call returns `CONSENT_REVOKED`. The
+   * gate already refuses from the cleared grant cache; a failure here is
+   * logged and never fails the revoke.
+   */
+  function notifyLiveSessions(hostId: AssistantHostId): void {
+    try {
+      const sessions = notifyLedgerHostRevoked(hostId);
+      logger.info('Agent host revoked; live sessions notified', {
+        host_id: hostId,
+        sessions,
+      });
+    } catch (error) {
+      logger.warn('Could not notify the revoked host sessions', {
+        host_id: hostId,
+        error: error instanceof Error ? error.name : typeof error,
+      });
+    }
+  }
+
+  /**
    * Route an `agent_host` grant / revoke to the writer. The schema refine
-   * already requires `host_id` for `agent_host`.
+   * already requires `host_id` for `agent_host`. Ignore on a pending host
+   * is this same revoke (Story 71.4).
    */
   async function writeAgentHostConsent(
     action: 'grant' | 'revoke',
@@ -114,6 +137,7 @@ export function registerPrivacyHandlers(
     if (!result.success) {
       throw new Error(result.error || `Failed to ${action} agent host consent`);
     }
+    if (action === 'revoke') notifyLiveSessions(hostId);
     return result;
   }
 
@@ -244,6 +268,15 @@ export function registerPrivacyHandlers(
     requires: requiresAgentHostGrants,
     handler: async (params, _event, _context, grants) =>
       grants.getGrant(params.host_id),
+  });
+
+  // Story 71.4: every known Assistant Host's grant (the settings host matrix).
+  factory.register({
+    channel: 'kg:privacy:listAgentHostGrants',
+    schema: schemas.privacy.listAgentHostGrants,
+    rateLimit: { maxRequests: 200, windowMs: 60000 },
+    requires: requiresAgentHostGrants,
+    handler: async (_params, _event, _context, grants) => grants.listGrants(),
   });
 
   // Story 71.3: change one Assistant Host's grant configuration.

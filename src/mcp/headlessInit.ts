@@ -34,7 +34,6 @@ import { TagNormalizationService } from '../services/kg/workflows/TagNormalizati
 import { AgentReadService } from '../services/kg/agentSurface/AgentReadService';
 import { HistoricalDedupSweep } from '../services/kg/workflows/deduplication/HistoricalDedupSweep';
 import { createStoredStateBlockingKeyService } from '../services/kg/workflows/deduplication/blocking/createStoredStateBlockingKeyService';
-import { DuplicateGroupRepository } from '../repositories/DuplicateGroupRepository';
 
 /**
  * Resolve the database path from multiple sources.
@@ -215,7 +214,8 @@ function wireAutomaticDuplicateCheck(
       db,
       services.contactSourceRecordRepo
     ),
-    duplicateGroupRepo: new DuplicateGroupRepository(db),
+    duplicateGroupRepo:
+      mcp.infrastructure.repositoryManager.getDuplicateGroupRepository(),
     entityMergeService: mcp.workflows.entityMergeService,
     sourceRecordRepo: services.contactSourceRecordRepo,
   });

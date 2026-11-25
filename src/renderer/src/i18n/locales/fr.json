@@ -1574,8 +1574,8 @@
       "revokeConfirmTitle": "Révoquer le consentement ?",
       "revokeConfirmRetain": "Les données déjà importées restent dans votre Knowledge Graph.",
       "revokeConfirmStopRefresh": "Elles cessent simplement d'être actualisées depuis cette intégration.",
-      "revokeConfirmExportOrDeleteGmail": "Vous pouvez exporter ces données à tout moment via Contacts → Exporter, ou supprimer des contacts individuellement depuis la page Contacts.",
-      "revokeConfirmExportOrDeleteMac": "Vous pouvez exporter ou supprimer ces données à tout moment via Contacts → Exporter, depuis la page Contacts, ou via Supprimer les contacts importés dans cette boîte de dialogue.",
+      "revokeConfirmExportOrDeleteGmail": "Vous pouvez exporter ces données à tout moment via Contacts → Actions → Exporter des Contacts, ou supprimer des contacts individuellement depuis la page Contacts.",
+      "revokeConfirmExportOrDeleteMac": "Vous pouvez exporter ces données à tout moment via Contacts → Actions → Exporter des Contacts, supprimer des contacts individuellement depuis la page Contacts, ou tous les supprimer via Supprimer les contacts importés dans la fenêtre Détails de l'intégration, derrière cette confirmation.",
       "revokeConfirmAction": "Révoquer le consentement",
       "revokeConfirmCancel": "Annuler",
       "error": "PersonalFLOW n'a pas pu mettre à jour le consentement. Veuillez réessayer."

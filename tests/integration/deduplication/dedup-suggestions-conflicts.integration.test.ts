@@ -1200,7 +1200,7 @@ describe('Dedup suggestions & conflicts (real SQLite)', () => {
       expect(p.first_name).toBe('Bob');
       expect(p.last_name).toBe('Smith');
       expect(r.data!.deleted_entity_count).toBe(1);
-      expect(r.data!.merge_history_id).toBeTruthy();
+      expect(r.data!.merge_history_id).toMatch(/^[0-9a-f-]{36}$/);
     });
   });
 

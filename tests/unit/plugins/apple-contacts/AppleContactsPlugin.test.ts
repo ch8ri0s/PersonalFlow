@@ -123,6 +123,7 @@ vi.mock(
         // Story 53.7 review P4: the broadcast gate reads this per run.
         conflictSink: { autoResolvedCount: 0 },
         drainCreatedEntityIds: vi.fn(() => []),
+        drainUpdatedEntityIds: vi.fn(() => []),
       });
     }),
     runAppleSyncOnce: vi.fn().mockResolvedValue({
@@ -548,6 +549,7 @@ describe('AppleContactsPlugin', () => {
           refreshConflictPolicy: vi.fn().mockResolvedValue(undefined),
           conflictSink: { autoResolvedCount: 1 },
           drainCreatedEntityIds: vi.fn(() => []),
+          drainUpdatedEntityIds: vi.fn(() => []),
         });
       const { detectChanges } = await loadPluginCapturingScheduler(emit);
 
@@ -574,7 +576,8 @@ describe('AppleContactsPlugin', () => {
     describe('duplicate check for engine-created contacts (DW-282)', () => {
       async function loadWith(
         createdIds: string[],
-        contactDedup: PluginContext['contactDedup']
+        contactDedup: PluginContext['contactDedup'],
+        updatedIds: string[] = []
       ): Promise<() => Promise<unknown>> {
         mocks.composeEngineImpl = () =>
           Promise.resolve({
@@ -584,6 +587,7 @@ describe('AppleContactsPlugin', () => {
             refreshConflictPolicy: vi.fn().mockResolvedValue(undefined),
             conflictSink: { autoResolvedCount: 0 },
             drainCreatedEntityIds: vi.fn(() => createdIds),
+            drainUpdatedEntityIds: vi.fn(() => updatedIds),
           });
         let capturedDeps: any = null;
         mocks.schedulerImpl = (deps: any) => {
@@ -604,6 +608,7 @@ describe('AppleContactsPlugin', () => {
         const checkNewContacts = vi.fn(() => new Promise<void>(() => {}));
         const detectChanges = await loadWith(['new-1', 'new-2'], {
           checkNewContacts,
+          rekeyContacts: vi.fn().mockResolvedValue(undefined),
         });
         vi.mocked(runAppleSyncOnce).mockResolvedValueOnce({
           applied: 2,
@@ -622,10 +627,40 @@ describe('AppleContactsPlugin', () => {
       it('skips the check when the run created no contact', async () => {
         setupDarwin();
         const checkNewContacts = vi.fn().mockResolvedValue(undefined);
-        const detectChanges = await loadWith([], { checkNewContacts });
+        const rekeyContacts = vi.fn().mockResolvedValue(undefined);
+        const detectChanges = await loadWith([], {
+          checkNewContacts,
+          rekeyContacts,
+        });
 
         await detectChanges();
 
+        expect(checkNewContacts).not.toHaveBeenCalled();
+        expect(rekeyContacts).not.toHaveBeenCalled();
+      });
+
+      it('re-keys the existing contacts the run updated, without a duplicate check (DW-302)', async () => {
+        setupDarwin();
+        const checkNewContacts = vi.fn().mockResolvedValue(undefined);
+        // Never settles: the run result must not wait for the re-key.
+        const rekeyContacts = vi.fn(() => new Promise<void>(() => {}));
+        const detectChanges = await loadWith(
+          [],
+          { checkNewContacts, rekeyContacts },
+          ['existing-1']
+        );
+        vi.mocked(runAppleSyncOnce).mockResolvedValueOnce({
+          applied: 1,
+          conflicts: 0,
+          skipped: 0,
+          failed: 0,
+          aborted: null,
+        } as any);
+
+        const result = await detectChanges();
+
+        expect(result).toEqual({ success: true, data: { total: 1 } });
+        expect(rekeyContacts).toHaveBeenCalledWith(['existing-1']);
         expect(checkNewContacts).not.toHaveBeenCalled();
       });
 
@@ -829,6 +864,7 @@ describe('AppleContactsPlugin', () => {
             refreshConflictPolicy: vi.fn().mockResolvedValue(undefined),
             conflictSink: { autoResolvedCount: 0 },
             drainCreatedEntityIds: vi.fn(() => []),
+            drainUpdatedEntityIds: vi.fn(() => []),
           });
         };
         const plugin = new AppleContactsPlugin();

@@ -22,6 +22,9 @@ import {
 } from '../../../../src/electron/initialization/integration-services';
 import { setContactDedupChecker } from '../../../../src/electron/initialization/contactDedupWiring';
 import type { IDatabaseAccess } from '../../../../src/types/IDatabaseAccess';
+import { BlockingKeyRepository } from '../../../../src/repositories/BlockingKeyRepository';
+import { ContactSourceRecordRepository } from '../../../../src/repositories/ContactSourceRecordRepository';
+import { up as upContactBlockingKeys } from '../../../../src/database/migrations/20260709000000-add-contact-blocking-keys';
 import {
   NOOP_GRAPH_CHANGE_PORT,
   createRecordingGraphChangePort,
@@ -170,5 +173,51 @@ describe('buildElectronContext — contactSync (Story 54.2)', () => {
     } finally {
       setContactDedupChecker(null);
     }
+  });
+
+  it('wires contactDedup.rekeyContacts to the stored-state blocking-key service (DW-302)', async () => {
+    // The pieces of the KG schema the stored-state key read touches.
+    fixture.rawDb.exec(`
+      ALTER TABLE entities ADD COLUMN name TEXT;
+      ALTER TABLE entities ADD COLUMN deleted_at TEXT;
+      CREATE TABLE relations (
+        id TEXT PRIMARY KEY,
+        from_entity_id TEXT NOT NULL,
+        to_entity_id TEXT NOT NULL,
+        relation_type TEXT NOT NULL,
+        properties TEXT,
+        deleted_at TEXT,
+        created_at TEXT
+      );
+    `);
+    await upContactBlockingKeys(fixture.rawDb as never);
+    fixture.rawDb
+      .prepare(
+        `INSERT INTO entities (id, type, properties) VALUES ('apple-1', 'Contact', ?)`
+      )
+      .run(JSON.stringify({ first_name: 'Ada', last_name: 'Lovelace' }));
+    new ContactSourceRecordRepository(fixture.db).upsert(
+      {
+        entityId: 'apple-1',
+        connector: 'apple',
+        source: 'apple',
+        remoteId: 'AL:ABPerson',
+        payload: {
+          first_name: 'Ada',
+          last_name: 'Lovelace',
+          methods: [{ method_type: 'email', value: 'ada@analytical.ch' }],
+        },
+        provenance: {},
+        observedAt: Date.now(),
+      },
+      'apple'
+    );
+    const { contactDedup } = contextFor('apple-contacts', fixture.db);
+
+    await contactDedup!.rekeyContacts(['apple-1']);
+
+    expect(
+      new BlockingKeyRepository(fixture.db).getByEntity('apple-1')?.emailNorm
+    ).toBe('ada@analytical.ch');
   });
 });

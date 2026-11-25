@@ -2,7 +2,7 @@
 title: 'Lot R: the Duplicates badge and queue refetch when a review group is queued (DW-338)'
 type: 'bugfix'
 created: '2026-11-25'
-status: 'in-progress'
+status: 'done'
 route: 'oneshot'
 review_loop_iteration: 0
 baseline_commit: '1c3e7aefa63abc21e63aca16b8dc83afc73b4759'
@@ -56,3 +56,4 @@ The rail badge (`useDuplicateCount`, fetched once on mount) and an open Duplicat
 | 10  | Wiring tests hardcode the literal id                                          | low     | Assert through `dedupCheckChangeId`                                                     | patch                                     |
 | 11  | DW-338 closure and the facade switch not durable                              | false   | Both land in this PR after #1100 merges, before it opens                                | reject                                    |
 | 12  | Predicate accepts `-dedup-check` / empty source                               | low     | Direct guard                                                                            | patch                                     |
+- After merging #1100: the facade's `CONTACT_CREATE_DEDUP_CHECK_ID` is now `dedupCheckChangeId('contact-create')` and the Apple announcer (moved by #1100) builds its id through the contract; DW-338 closed, DW-344 opened (badge stale after page resolutions). Re-verified: typecheck, lint, 59 unit files (918 tests), dedup integration (10 tests).

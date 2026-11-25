@@ -17,6 +17,7 @@ import type { DedupeKeyService } from '../../deduplication/DedupeKeyService';
 import type { DuplicateDetectionServiceInterface } from '../../../../../types/services';
 import type { EntityService } from '../../../EntityServiceFacade';
 import type { UnifiedDedupMatcher } from '../../deduplication/scoring/UnifiedDedupMatcher';
+import type { GraphChangePort } from '../../../graphChange/GraphChangePort';
 import type {
   SearchServiceLike,
   ContactRelationServiceLike,
@@ -40,4 +41,9 @@ export interface ContactCreationWorkflowServices {
    * caller is forced to wire it.
    */
   unifiedMatcher?: UnifiedDedupMatcher;
+  /**
+   * DW-303 (AD-28): announces a review group the background duplicate
+   * check queued, so the renderer refreshes. Omitted → nothing is announced.
+   */
+  graphChangePort?: GraphChangePort;
 }

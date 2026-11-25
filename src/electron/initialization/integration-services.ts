@@ -51,6 +51,7 @@ import {
 } from '../../services/kg/graphChange/GraphChangePort';
 import { buildContactSyncAccess } from './contactSyncWiring';
 import { buildContactDedupPort } from './contactDedupWiring';
+import { createStoredStateBlockingKeyService } from '../../services/kg/workflows/deduplication/blocking/createStoredStateBlockingKeyService';
 import { startRelationshipScoreScheduler } from './relationship-score-wiring';
 import keychain from '../../utils/keychain';
 import { OAuthRedirectHandler } from '../oauth/OAuthRedirectHandler';
@@ -289,7 +290,11 @@ export function buildElectronContext(
     }),
     // DW-282 — the host duplicate check for contacts a plugin creates
     // outside the contact facade (null for every other plugin).
-    contactDedup: buildContactDedupPort(pluginName, { graphChangePort }),
+    // DW-302: it also re-keys existing contacts the plugin updated.
+    contactDedup: buildContactDedupPort(pluginName, {
+      graphChangePort,
+      blockingKeyService: createStoredStateBlockingKeyService(deps.db),
+    }),
     graphChangePort,
     get contactWorkflowService() {
       if (!_lazyContactWorkflowService) {

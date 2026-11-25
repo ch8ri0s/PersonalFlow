@@ -3324,13 +3324,14 @@ location: src/services/kg/workflows/deduplication/blocking/BlockingKeyService.ts
 severity: medium
 reason: `ContactUpdateWorkflow` writes `contact_data` to properties only and `add/update/remove_emails|phones` to entities only, so the two stores diverge. `loadStoredFields` lets properties win and uses entities only to fill gaps, so an `update_phones` on a contact whose `properties.phone` holds the old number keeps the old key; flipping precedence would make `contact_data` edits stale instead. Needs one source of truth for a contact's primary email/phone (or keep properties in sync on entity edits).
 status: open
+decision: 2026-11-25 The primary Email/Phone entity wins over properties — when a contact's primary `has_email`/`has_phone` entity and its properties disagree, the entity wins for the dedup keys (user answer, split out of the Lot O spec `spec-dw-301-305-dedup-key-freshness-write-paths.md`).
 
 ### DW-299: Contacts keyed before DW-282 are never re-keyed from stored state
 
 origin: review of branch `fix/dw-282-dedup-sees-edited-and-synced-contacts` (spec-dw-282-dedup-sees-edited-and-synced-contacts.md), 2026-11-22
 location: src/services/kg/workflows/deduplication/HistoricalDedupSweep.ts (backfill selection)
 severity: medium
-reason: The backfill selects only rows whose properties hold a blockable email/phone, so Apple engine contacts (emails/phones only in source records) and contacts edited through Email/Phone entities before this change keep properties-only keys until they are edited or recreated; a new duplicate of them finds no candidate. Needs a one-time recompute of every current contact. Company and LinkedIn keys are also never filled from source records.
+reason: The backfill selects only rows whose properties hold a blockable email/phone, so Apple engine contacts (emails/phones only in source records) and contacts edited through Email/Phone entities before this change keep properties-only keys until they are edited or recreated; a new duplicate of them finds no candidate. Needs a one-time recompute of every current contact. Company and LinkedIn keys are also never filled from source records. Blocked on DW-298: the one-time recompute must run with the precedence DW-298 settles, or it re-keys every contact twice.
 status: open
 
 ### DW-300: The full "Find duplicates" sweep blocks and scores on properties only while the targeted check uses stored state
@@ -3340,6 +3341,7 @@ location: src/services/kg/workflows/deduplication/HistoricalDedupSweep.ts (field
 severity: medium
 reason: Targeted mode fills email/phone from Email/Phone entities and source records; the full sweep (first-sync and manual) still reads properties only, so the same pair can score differently and a contact whose email lives only in an entity is not paired on it by "Find duplicates". Switching the full sweep changes first-sync auto-merge scoring, so it needs a deliberate decision and a sensitivity check.
 status: open
+decision: 2026-11-25 The full sweep switches to stored state, validated by `merge-sensitivity` — first-sync and manual "Find duplicates" block and score on the same stored state as the targeted check; the `merge-sensitivity` integration suite is the gate for the scoring shift (user answer, split out of the Lot O spec `spec-dw-301-305-dedup-key-freshness-write-paths.md`).
 
 ### DW-301: Merges from the review queue or a sweep auto-merge do not recompute the survivor's blocking keys
 
@@ -3347,7 +3349,8 @@ origin: review of branch `fix/dw-282-dedup-sees-edited-and-synced-contacts` (spe
 location: src/services/kg/workflows/merge (EntityMergeService / MergeOperationsService)
 severity: medium
 reason: Merging moves the loser's Email/Phone relations onto the survivor but leaves its `contact_blocking_keys` row as it was. DW-282 fixed only the create-time auto-merge survivor. Call `BlockingKeyService.recomputeForEntity(survivorId)` after a committed merge.
-status: open
+status: done 2026-11-25
+resolution: `EntityMergeService` takes the stored-state `BlockingKeyService` as an optional `blockingKeyService` dependency (passed by `workflow-services.ts`, `CoreServiceRegistry` and therefore headless). After a committed `mergeEntities` / `mergeWithFieldSelections` it re-keys the survivor and every loser; after a committed `undoMerge`, the survivor and every restored contact. Each id goes through `rekeyContacts` (recompute from stored state, else `removeForEntity` when no longer a current Contact), best-effort and isolated. The merged-away loser's `contact_blocking_keys` row is removed: `BlockingKeyRepository.getCandidates` has no `is_current` filter, and the sweep only drops a non-current candidate in `processPair`, after the per-contact fan-out cap, so stale rows could push real candidates out of the cap. (`spec-dw-301-305-dedup-key-freshness-write-paths.md`)
 
 ### DW-302: Apple engine runs that update an existing contact's source record do not re-key it
 
@@ -3355,7 +3358,8 @@ origin: review of branch `fix/dw-282-dedup-sees-edited-and-synced-contacts` (spe
 location: src/plugins/apple-contacts/sync/composeAppleSyncEngine.ts
 severity: medium
 reason: Only contacts the resolver creates are handed to `PluginContext.contactDedup`; a later run that adds an email/phone to an existing contact's `methods[]` writes outside the facade and leaves its keys stale.
-status: open
+status: done 2026-11-25
+resolution: `AppleLocalStore` records every entity it writes or newly tombstones; the composition's new `drainUpdatedEntityIds()` returns those minus the ids the resolver created (also catching resolver reuse / natural-key matches that attach a record to an existing contact). The plugin hands them to the new `ContactDedupPort.rekeyContacts(ids)`, which re-keys each id from stored state (no duplicate check, per-id isolation). Follow-up DW-339: a tombstoned record still feeds the stored state. (`spec-dw-301-305-dedup-key-freshness-write-paths.md`)
 
 ### DW-303: A group queued by the background check after a facade create is not announced to the renderer
 
@@ -3363,7 +3367,8 @@ origin: review of branch `fix/dw-282-dedup-sees-edited-and-synced-contacts` (spe
 location: src/services/kg/workflows/contactWorkflow/creation/ContactCreationWorkflow.ts (runBackgroundDuplicateCheck)
 severity: low
 reason: The Apple port emits a graph-change refresh when it queues a group; the facade path only logs, because the creation workflow has no graph-change port. The Duplicates queue/badge shows the group only on its next fetch.
-status: open
+status: done 2026-11-25
+resolution: `ContactCreationWorkflow` takes an optional `graphChangePort` (threaded through `ContactWorkflowFacadeServices`, passed by `workflow-services.ts`); when `checkContacts` resolves with `queued > 0` (the queue write has committed) it emits `{ entity_type: 'Contact', operation: 'updated', entity_ids: ['contact-create-dedup-check'] }`, the Apple port's shape. The user-visible refresh is still pending: neither the Duplicates badge nor the queue list refetches on that event, tracked by DW-338. (`spec-dw-301-305-dedup-key-freshness-write-paths.md`)
 
 ### DW-304: The headless MCP server never runs the automatic duplicate check
 
@@ -3371,7 +3376,8 @@ origin: review of branch `fix/dw-282-dedup-sees-edited-and-synced-contacts` (spe
 location: src/mcp/headlessInit.ts, src/core/composition/CoreServiceRegistry.ts:375
 severity: medium
 reason: `ContactWorkflowFacade.setDuplicateDetectionService` is called only by `ElectronAdapter`; the headless composition wires neither it nor the historical sweep, so contacts created through the standalone MCP server get no check (the in-app agent surface is covered).
-status: open
+status: done 2026-11-25
+resolution: `headlessInit` builds a `HistoricalDedupSweep` (stored-state key service, `DuplicateGroupRepository`, the shared matcher and source-record repo, the registry's merge service), sets it on its `DuplicateDetectionService` and calls `contactWorkflowService.setDuplicateDetectionService(...)` — only when the database is writable. No graph-change port headless: a group queued there shows on the app's next fetch. (`spec-dw-301-305-dedup-key-freshness-write-paths.md`)
 
 ### DW-305: Unverified — Apple-created contact ids may be dropped when an engine run finishes before the dedup checker is set
 
@@ -3379,7 +3385,8 @@ origin: review of branch `fix/dw-282-dedup-sees-edited-and-synced-contacts` (spe
 location: src/electron/initialization/contactDedupWiring.ts (checker null branch), src/plugins/apple-contacts/index.ts
 severity: medium
 reason: `drainCreatedEntityIds()` clears the ids before the port checks whether `setContactDedupChecker` has run; if an Apple run at startup completes before `ElectronAdapter` sets it, those contacts are never checked. Settle by tracing plugin load order against the adapter's duplicate-detection init.
-status: open
+status: done 2026-11-25
+resolution: Confirmed: plugins load in `ElectronAdapter` Phase 6 and `setContactDedupChecker` runs after the Phase 7 duplicate-detection init, so an Apple run finishing in between dropped its created ids. While the checker is null the port now buffers the ids (deduplicated, capped at 10,000 with the overflow logged); a non-null `setContactDedupChecker` flushes each buffer once through the same check-and-announce path. (`spec-dw-301-305-dedup-key-freshness-write-paths.md`)
 
 ### DW-306: The legacy `checkSingleContact` / `duplicate_suggestions` path has no caller left
 
@@ -3666,4 +3673,41 @@ location: src/services/kg/workflows/suggestionApproval/suggestionAppliers.ts (li
 source_spec: `_bmad-output/implementation-artifacts/spec-77-6-every-suggestion-kind-has-exactly-one-handler-with-before-values-recorded.md`
 severity: low
 reason: Pre-existing behaviour, moved unchanged into the 77.6 applier: approving a contact suggestion creates the Email (or Company) entity, then the `has_email` (or `works_at`) relation, inside a try/catch that only logs. If the relation write throws after the entity was created, the error is swallowed and the approval transaction commits with an unlinked Email/Company entity (77.6 now at least records it as `entity_created`). Wrap each best-effort step in a SAVEPOINT so a failed step rolls back its own rows, or make the step all-or-nothing.
+status: open
+
+### DW-338: The Duplicates badge and queue never refetch on a graph-change event
+
+origin: Lot O (`spec-dw-301-305-dedup-key-freshness-write-paths.md`), DW-303 verification, 2026-11-25
+location: src/renderer/src/hooks/domain/useDuplicateCount.ts, src/renderer/src/components/DuplicateManagement/hooks/useDuplicateListState.ts
+source_spec: `spec-dw-301-305-dedup-key-freshness-write-paths.md`
+severity: low
+reason: The Apple dedup port and (since DW-303) the facade background check emit a `Contact` `updated` graph change when they queue a review group, but `useDuplicateCount` fetches once on mount and `useDuplicateListState` has no `kg:change` subscription either, so the rail badge and an open Duplicates queue still show a new group only on their next fetch. Subscribe both to `Contact` changes (or add a dedicated duplicates refresh) so the announcement reaches them.
+status: done 2026-11-25
+resolution: Lot R (`spec-dw-338-duplicates-refetch-on-queue-event.md`) — a shared `src/shared/duplicateQueueChange.ts` contract (`<source>-dedup-check`) now names every duplicate-queue announcement: the Apple port, the facade background check and the first-sync sweep (whose `-sync-dedup` id the old wiring missed). A new `useDuplicateQueueChangeRefresh` hook makes the rail badge (`useDuplicateCount`, silent refetch after the first load) and the Duplicates queue (`useDuplicateListState`, current page and filters) refetch once per burst of announcements; ordinary contact edits refetch neither.
+
+### DW-339: A tombstoned Apple source record still feeds a contact's stored-state blocking keys
+
+origin: Lot O (`spec-dw-301-305-dedup-key-freshness-write-paths.md`), DW-302 review, 2026-11-25
+location: src/services/kg/workflows/deduplication/blocking/BlockingKeyService.ts (sourceRecordElements), src/repositories/ContactSourceRecordRepository.ts (getByEntity)
+source_spec: `spec-dw-301-305-dedup-key-freshness-write-paths.md`
+severity: low
+reason: `AppleLocalStore.tombstone` keeps the last payload and only marks `provenance.deleted`; `ContactSourceRecordRepository.getByEntity` does not filter tombstones, so `loadStoredFields` still fills a missing email/phone from the deleted card. DW-302 now re-keys a tombstoned contact, but the recompute keeps the deleted card's values. Skip tombstoned records when reading source-record elements (Lot O could not change `loadStoredFields`).
+status: open
+
+### DW-340: Blocking keys hold one email/phone per contact, so a merge survivor that already has an email is not keyed on the loser's
+
+origin: Lot O (`spec-dw-301-305-dedup-key-freshness-write-paths.md`) review, 2026-11-25
+location: src/services/kg/workflows/deduplication/blocking/BlockingKeyService.ts (loadStoredFields), src/repositories/BlockingKeyRepository.ts
+source_spec: `spec-dw-301-305-dedup-key-freshness-write-paths.md`
+severity: medium
+reason: `contact_blocking_keys` has a single `email_norm` and `phone_e164` column, and `loadStoredFields` fills them with `??=` (stored properties win, entities and source records only fill gaps). DW-301 re-keys a merge survivor, but when the survivor already had an email or phone, the loser's moved-over email/phone never becomes a key, so a new contact sharing only the loser's address finds no candidate. Belongs with the DW-298 keying-rule lot: either key every email/phone (a child key table) or decide which one wins.
+status: open
+
+### DW-344: The rail Duplicates badge stays stale after the user resolves groups on the Duplicates page
+
+origin: Lot R review (blind hunter), 2026-11-25
+location: src/renderer/src/hooks/domain/useDuplicateCount.ts, src/renderer/src/components/sidebar/RailGroups.tsx, src/renderer/src/components/DuplicateManagement
+source_spec: `_bmad-output/implementation-artifacts/spec-dw-338-duplicates-refetch-on-queue-event.md`
+severity: low
+reason: The rail's `useDuplicateCount` is its own instance. Merges, dismisses and keep-separate on the Duplicates page (and the historical sweep's `onSwept`) refresh only the page list, and merges emit `Contact` changes with real ids that the DW-338 hook deliberately ignores. So the badge keeps the old pending count until the next announcement or remount. Announce review-queue resolutions with a `dedupCheckChangeId('review-queue')` change after the resolution commits, or share the count through a store the page updates.
 status: open

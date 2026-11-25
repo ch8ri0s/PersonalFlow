@@ -26,7 +26,7 @@ import { logger } from '../../utils/logger';
 import {
   DEFAULT_GRAPH_NODE_MODE,
   type GraphNodeMode,
-} from './useExpandCollapseGraph.positionCache';
+} from './useGraphModel.positionCache';
 
 /** Settings key — sits in the same `app.*` UI-preference namespace as `app.theme`. */
 export const GRAPH_NODE_MODE_SETTING_KEY = 'app.networkGraphMode';

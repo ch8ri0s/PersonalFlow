@@ -20,11 +20,11 @@ vi.mock('../../../src/renderer/src/ipc/clients', () => ({
 /** The seed layout settles at once and leaves positions alone — and counts. */
 const layoutRuns = vi.fn();
 vi.mock(
-  '../../../src/renderer/src/hooks/domain/useExpandCollapseGraph.helpers',
+  '../../../src/renderer/src/hooks/domain/useGraphModel.helpers',
   async (importOriginal) => {
     const actual =
       await importOriginal<
-        typeof import('../../../src/renderer/src/hooks/domain/useExpandCollapseGraph.helpers')
+        typeof import('../../../src/renderer/src/hooks/domain/useGraphModel.helpers')
       >();
     return {
       ...actual,
@@ -43,14 +43,14 @@ vi.mock(
 import {
   carrySurvivingPositions,
   placeNewNodes,
-} from '../../../src/renderer/src/hooks/domain/useExpandCollapseGraph.carryOver';
-import { layoutOrRestoreSeedPositions } from '../../../src/renderer/src/hooks/domain/useExpandCollapseGraph.seedLayout';
+} from '../../../src/renderer/src/hooks/domain/useGraphModel.carryOver';
+import { layoutOrRestoreSeedPositions } from '../../../src/renderer/src/hooks/domain/useGraphModel.seedLayout';
 import {
   createGraphPositionCache,
   readCachedPositions,
   writeCachedPositions,
-} from '../../../src/renderer/src/hooks/domain/useExpandCollapseGraph.positionCache';
-import { useExpandCollapseGraph } from '../../../src/renderer/src/hooks/domain/useExpandCollapseGraph';
+} from '../../../src/renderer/src/hooks/domain/useGraphModel.positionCache';
+import { useGraphModel } from '../../../src/renderer/src/hooks/domain/useGraphModel';
 import type { SigmaNodeAttributes } from '../../../src/renderer/src/hooks/domain/useGraphSeed';
 
 type Placed = Record<string, [number, number]>;
@@ -159,7 +159,7 @@ describe('layoutOrRestoreSeedPositions with carried ids', () => {
   });
 });
 
-describe('useExpandCollapseGraph refresh rebuild', () => {
+describe('useGraphModel refresh rebuild', () => {
   const COMPANY = '00000000-0000-0000-0000-00000000000a';
   const CONTACT = '00000000-0000-0000-0000-00000000000b';
   const NEW_CONTACT = '00000000-0000-0000-0000-00000000000c';
@@ -201,7 +201,7 @@ describe('useExpandCollapseGraph refresh rebuild', () => {
     });
     const { result, rerender } = renderHook(
       (props: { seedNodes: SigmaNodeAttributes[]; carry: boolean }) =>
-        useExpandCollapseGraph({
+        useGraphModel({
           seedNodes: props.seedNodes,
           viewMode: 'workRelationships',
           layoutCacheEnabled: true,

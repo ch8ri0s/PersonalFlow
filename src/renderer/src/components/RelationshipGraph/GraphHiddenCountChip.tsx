@@ -25,7 +25,7 @@ import React, { useCallback, useRef, useState } from 'react';
 import { EyeOff } from 'lucide-react';
 import { useTranslation } from '../../hooks';
 import { useGraphShellNavigation } from './useGraphShellNavigation';
-import type { GraphNodeMode } from '../../hooks/domain/useExpandCollapseGraph.positionCache';
+import type { GraphNodeMode } from '../../hooks/domain/useGraphModel.positionCache';
 
 export interface GraphHiddenCountChipProps {
   /** The mode the counts were taken under. */

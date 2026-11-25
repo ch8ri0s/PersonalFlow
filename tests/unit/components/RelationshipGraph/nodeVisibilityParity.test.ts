@@ -8,9 +8,9 @@
  */
 import { describe, it, expect } from 'vitest';
 import { MultiGraph } from 'graphology';
-import { isNodeVisible } from '../../../../src/renderer/src/hooks/domain/useExpandCollapseGraph.helpers';
+import { isNodeVisible } from '../../../../src/renderer/src/hooks/domain/useGraphModel.helpers';
 import { createNodeReducer } from '../../../../src/renderer/src/components/RelationshipGraph/sigmaReducers';
-import type { GraphFilterOptions } from '../../../../src/renderer/src/hooks/domain/useExpandCollapseGraph';
+import type { GraphFilterOptions } from '../../../../src/renderer/src/hooks/domain/useGraphModel';
 
 function buildGraph(): MultiGraph {
   const g = new MultiGraph();

@@ -17,7 +17,7 @@ import {
   readCachedPositions,
   refreshCachedPositions,
   writeCachedPositions,
-} from '../../../src/renderer/src/hooks/domain/useExpandCollapseGraph.positionCache';
+} from '../../../src/renderer/src/hooks/domain/useGraphModel.positionCache';
 
 function makeGraph(
   nodes: Array<{ id: string; x: number; y: number }>

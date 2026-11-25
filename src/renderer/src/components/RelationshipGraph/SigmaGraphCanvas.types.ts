@@ -10,12 +10,12 @@ import type { ReactNode, RefObject } from 'react';
 import type { MultiGraph } from 'graphology';
 
 import type { SigmaNodeAttributes } from '../../hooks/domain/useGraphSeed';
-import type { GraphNodeMode } from '../../hooks/domain/useExpandCollapseGraph.positionCache';
+import type { GraphNodeMode } from '../../hooks/domain/useGraphModel.positionCache';
 import type { GraphData, GraphOptions } from './types';
 import type {
   GraphFilterOptions,
   GraphMirrorState,
-} from '../../hooks/domain/useExpandCollapseGraph';
+} from '../../hooks/domain/useGraphModel';
 
 /** Camera controls interface exposed to parent via ref. */
 export interface SigmaCameraControls {

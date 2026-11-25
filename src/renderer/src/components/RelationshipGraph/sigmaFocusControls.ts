@@ -12,7 +12,7 @@
 
 import type Sigma from 'sigma';
 import type { MultiGraph } from 'graphology';
-import type { IsolateState } from '../../hooks/domain/useExpandCollapseGraph.helpers';
+import type { IsolateState } from '../../hooks/domain/useGraphModel.helpers';
 import {
   FOCUS_DURATION_MS,
   FOCUS_PADDING,

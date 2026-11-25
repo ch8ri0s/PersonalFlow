@@ -14,7 +14,7 @@ import { GraphHintBar } from './GraphHintBar';
 import { useSigmaInferredEdges } from './hooks/useSigmaInferredEdges';
 import { useContainerWidthReady } from './hooks/useContainerWidthReady';
 import { useSigmaContainerResize } from './hooks/useSigmaContainerResize';
-import { useExpandCollapseGraph } from '../../hooks/domain/useExpandCollapseGraph';
+import { useGraphModel } from '../../hooks/domain/useGraphModel';
 import { useGraphNavigation } from '../../hooks/domain/useGraphNavigation';
 import { useTranslation } from '../../hooks';
 import { SigmaErrorBoundary } from './SigmaErrorBoundary';
@@ -109,7 +109,7 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
   const stableSeedNodes = useMemo(() => seedNodes ?? [], [seedNodes]);
 
   // Set up the graphology graph if seed nodes are provided
-  const expandCollapse = useExpandCollapseGraph({
+  const graphModel = useGraphModel({
     seedNodes: stableSeedNodes,
     filterOptions,
     viewMode,
@@ -121,7 +121,7 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
   // Navigation hook for double-click and context menu. The graph resolves an
   // Email/Phone node's owning contact (DW-244).
   const { navigateToEntity, navigateActionFor } = useGraphNavigation(
-    expandCollapse.graph
+    graphModel.graph
   );
 
   // A primitive, so it is a stable useCallback dep without a memo.
@@ -137,14 +137,14 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
     handleDismiss: dismissInferred,
     attachContextMenu: attachInferredContextMenu,
   } = useSigmaInferredEdges({
-    graph: expandCollapse.graph,
+    graph: graphModel.graph,
     sigmaRef,
     hasSeedNodes,
   });
 
   // Destructured so the callbacks below depend on the STABLE hook callbacks,
-  // not the `expandCollapse` object whose identity changes every render.
-  const { clearIsolation, resetToSeedView } = expandCollapse;
+  // not the `graphModel` object whose identity changes every render.
+  const { clearIsolation, resetToSeedView } = graphModel;
 
   // "Full visible extent" implies "no isolation" (Epic 61 retro item 1):
   // every full-extent reset handed out via the refs below clears the isolate
@@ -188,12 +188,12 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
   // Expose graphology graph for E2E testing and debugging. Also doubles as the
   // "new graph identity" hook: a new graph (mode switch / entity navigation /
   // re-seed) has no active isolation, so drop the stale flag here too — this
-  // effect already fires exactly on `expandCollapse.graph` identity change, so
+  // effect already fires exactly on `graphModel.graph` identity change, so
   // `cameraRef.clearIsolation()` never reports a stale isolation as cleared.
   useEffect(() => {
-    (window as any).__pfGraph = expandCollapse.graph;
+    (window as any).__pfGraph = graphModel.graph;
     // The outgoing selection, re-applied if this is a kept refresh (86.5).
-    const { selectedNodeId } = expandCollapse.mirrorState;
+    const { selectedNodeId } = graphModel.mirrorState;
     const selected = isolateActiveRef.current || isFocusedNetwork;
     cameraCarryOver.noteSelection(selected ? selectedNodeId : null);
     isolateActiveRef.current = false;
@@ -202,18 +202,18 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
       delete (window as any).__pfGraph;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- graph identity only
-  }, [expandCollapse.graph]);
+  }, [graphModel.graph]);
 
   // Expose graphology graph to parent via ref (for bridge/community attribute reads)
   useEffect(() => {
     if (graphRef) {
-      graphRef.current = expandCollapse.graph;
+      graphRef.current = graphModel.graph;
       return () => {
         graphRef.current = null;
       };
     }
     return undefined;
-  }, [graphRef, expandCollapse.graph]);
+  }, [graphRef, graphModel.graph]);
 
   // Expose the canvas container to the parent as its focus fallback (DW-331).
   useEffect(() => {
@@ -225,18 +225,17 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
   }, [canvasContainerRef]);
 
   // Notify parent of mirror state changes
-  const prevMirrorRef = useRef(expandCollapse.mirrorState);
+  const prevMirrorRef = useRef(graphModel.mirrorState);
   useEffect(() => {
     // E2E observability (mirrors __pfGraph / __pfSigma): chunked FA2 can
     // pause between chunks longer than a position-sampling window, so tests
     // gate layout barriers on the real settled signal, not sample stability.
-    (window as any).__pfLayoutSettled =
-      expandCollapse.mirrorState.layoutSettled;
-    if (prevMirrorRef.current !== expandCollapse.mirrorState) {
-      prevMirrorRef.current = expandCollapse.mirrorState;
-      onMirrorStateChange?.(expandCollapse.mirrorState);
+    (window as any).__pfLayoutSettled = graphModel.mirrorState.layoutSettled;
+    if (prevMirrorRef.current !== graphModel.mirrorState) {
+      prevMirrorRef.current = graphModel.mirrorState;
+      onMirrorStateChange?.(graphModel.mirrorState);
     }
-  }, [expandCollapse.mirrorState, onMirrorStateChange]);
+  }, [graphModel.mirrorState, onMirrorStateChange]);
 
   // Check first-time hint setting
   useEffect(() => {
@@ -290,18 +289,16 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
   /** Resolve entity type and label for a node from graph attrs or data fallback. */
   const resolveNodeMeta = useCallback(
     (nodeId: string): { entityType: string; label: string } => {
-      if (hasSeedNodes && expandCollapse.graph.hasNode(nodeId)) {
+      if (hasSeedNodes && graphModel.graph.hasNode(nodeId)) {
         return {
           entityType:
-            (expandCollapse.graph.getNodeAttribute(
+            (graphModel.graph.getNodeAttribute(
               nodeId,
               'entityType'
             ) as string) || 'Contact',
           label:
-            (expandCollapse.graph.getNodeAttribute(
-              nodeId,
-              'label'
-            ) as string) || nodeId,
+            (graphModel.graph.getNodeAttribute(nodeId, 'label') as string) ||
+            nodeId,
         };
       }
       const node = data.nodes.find((n) => n.id === nodeId);
@@ -310,7 +307,7 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
         label: node?.label || nodeId,
       };
     },
-    [hasSeedNodes, expandCollapse.graph, data.nodes]
+    [hasSeedNodes, graphModel.graph, data.nodes]
   );
 
   // Stable event handler refs — kept current without re-registering sigma events
@@ -321,7 +318,7 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
   >(() => {});
   const handlePaneClickRef = useRef<() => void>(() => {});
   // Always-current ref for the guarded isolation-clear: the renderer effect
-  // runs on graph identity, not `expandCollapse` identity, so it must not
+  // runs on graph identity, not `graphModel` identity, so it must not
   // capture `clearIsolationForReset` directly (same idiom as handleNodeClickRef).
   const clearIsolationForResetRef = useRef<() => boolean>(() => false);
 
@@ -331,9 +328,9 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
     (nodeId: string) => {
       if (isFocusedNetwork) {
         // Ego network is already a curated set — keep the light-touch dim.
-        if (hasSeedNodes) expandCollapse.selectNode(nodeId);
+        if (hasSeedNodes) graphModel.selectNode(nodeId);
       } else if (hasSeedNodes) {
-        expandCollapse.isolateSelection(nodeId); // hide non-neighborhood
+        graphModel.isolateSelection(nodeId); // hide non-neighborhood
         isolateActiveRef.current = true;
         setIsolateActive(true);
         const sigma = sigmaRef.current;
@@ -354,7 +351,7 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
     [
       isFocusedNetwork,
       hasSeedNodes,
-      expandCollapse,
+      graphModel,
       onNodeClick,
       resolveNodeMeta,
       selectInferredContact,
@@ -388,8 +385,8 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
   // focus + details panel — one state transition (Story 61.3).
   const handlePaneClick = useCallback(() => {
     if (hasSeedNodes) {
-      expandCollapse.clearIsolation();
-      expandCollapse.clearAllDimming();
+      graphModel.clearIsolation();
+      graphModel.clearAllDimming();
       isolateActiveRef.current = false;
       setIsolateActive(false);
       scheduleResetView(sigmaRef.current, focusOpsRef.current);
@@ -397,7 +394,7 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
     setContextMenu(null);
     clearInferred();
     onPaneClick?.();
-  }, [hasSeedNodes, expandCollapse, clearInferred, onPaneClick]);
+  }, [hasSeedNodes, graphModel, clearInferred, onPaneClick]);
 
   // Latest focus flag, read by the layoutVersion auto-reset effect below.
   const focusActiveRef = useRef(focusActive);
@@ -427,7 +424,7 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
     if (!hasSeedNodes) cameraCarryOver.discard(); // no replacement (86.5)
     if (!containerRef.current || !hasSeedNodes || !containerWidthReady) return;
 
-    const graph = expandCollapse.graph;
+    const graph = graphModel.graph;
 
     // Hover state — stored outside graph to avoid conflicts with shouldDim
     const hoverState: HoverState = {};
@@ -545,7 +542,7 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
     // becomes measurable (containerWidthReady) so a deferred creation proceeds.
     // cameraRef/onFlagDisabled are stable refs — intentionally omitted.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [expandCollapse.graph, hasSeedNodes, containerWidthReady]);
+  }, [graphModel.graph, hasSeedNodes, containerWidthReady]);
 
   // Refresh sigma after any layout/dim operation (mirrorState is the proxy).
   // When layoutVersion bumps (seed load, mode-switch cleanup, declutter
@@ -557,21 +554,18 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
   useEffect(() => {
     sigmaRef.current?.refresh();
     const layoutChanged =
-      expandCollapse.mirrorState.layoutVersion !== prevLayoutVersionRef.current;
-    prevLayoutVersionRef.current = expandCollapse.mirrorState.layoutVersion;
+      graphModel.mirrorState.layoutVersion !== prevLayoutVersionRef.current;
+    prevLayoutVersionRef.current = graphModel.mirrorState.layoutVersion;
     // While a focus is active or queued the camera belongs to the focus
     // animation — the whole-graph auto-reset would fight it (Story 61.3). A
     // graph rebuilt by a refresh keeps its restored camera (Story 86.5).
-    const mayReframe = cameraCarryOver.mayReframe(
-      expandCollapse.graph,
-      viewMode
-    );
+    const mayReframe = cameraCarryOver.mayReframe(graphModel.graph, viewMode);
     if (layoutChanged && !focusActiveRef.current && mayReframe) {
       const sigma = sigmaRef.current;
       if (sigma) {
         sigma.once('afterRender', () => {
           // Guard against degenerate bbox when all nodes are hidden
-          const visibleCount = expandCollapse.graph.filterNodes(
+          const visibleCount = graphModel.graph.filterNodes(
             (_: string, attrs: Record<string, unknown>) => !attrs.hidden
           ).length;
           if (visibleCount > 0) {
@@ -581,23 +575,23 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
       }
     }
     // A kept refresh re-applies the outgoing selection once settled (86.5).
-    const carried = expandCollapse.mirrorState.layoutSettled
-      ? cameraCarryOver.takeSelection(expandCollapse.graph)
+    const carried = graphModel.mirrorState.layoutSettled
+      ? cameraCarryOver.takeSelection(graphModel.graph)
       : null;
-    if (carried !== null && expandCollapse.graph.hasNode(carried)) {
-      if (isFocusedNetwork) expandCollapse.selectNode(carried);
+    if (carried !== null && graphModel.graph.hasNode(carried)) {
+      if (isFocusedNetwork) graphModel.selectNode(carried);
       else {
-        expandCollapse.isolateSelection(carried);
+        graphModel.isolateSelection(carried);
         isolateActiveRef.current = true;
         setIsolateActive(true);
       }
     }
-    // expandCollapse.graph is read inside the afterRender callback only for
+    // graphModel.graph is read inside the afterRender callback only for
     // a visibility count guard — it shares identity with the Sigma lifecycle
     // effect above (which already depends on it). Including it here would
     // cause unnecessary re-runs on every graph identity change.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [expandCollapse.mirrorState]);
+  }, [graphModel.mirrorState]);
 
   // Node id only, and no navigate item for an orphan Email/Phone (DW-244).
   const contextMenuNavigate = navigateActionFor(
@@ -651,7 +645,7 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
         onEntityMenuClose={() => setContextMenu(null)}
         onViewDetails={() => {
           if (hasSeedNodes && contextMenu) {
-            expandCollapse.selectNode(contextMenu.entity.entityId || null);
+            graphModel.selectNode(contextMenu.entity.entityId || null);
           }
           setContextMenu(null);
         }}

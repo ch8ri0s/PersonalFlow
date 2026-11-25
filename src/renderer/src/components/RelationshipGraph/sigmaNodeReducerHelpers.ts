@@ -12,7 +12,7 @@ import type { MultiGraph } from 'graphology';
 import {
   isHiddenUnderIsolate,
   type IsolateState,
-} from '../../hooks/domain/useExpandCollapseGraph.helpers';
+} from '../../hooks/domain/useGraphModel.helpers';
 
 /**
  * True if `nodeId` has at least one visible edge that is NOT a former-

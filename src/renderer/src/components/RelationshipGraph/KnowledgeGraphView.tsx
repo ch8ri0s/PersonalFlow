@@ -33,7 +33,7 @@ import { useGraphSeed } from '../../hooks/domain/useGraphSeed';
 import { useFocusedNetworkSeed } from '../../hooks/domain/useFocusedNetworkSeed';
 import { useSeedRefreshFrame } from '../../hooks/domain/useSeedRefreshFrame';
 import { useGraphNodeModePersistence } from '../../hooks/domain/useGraphNodeModePersistence';
-import type { GraphMirrorState } from '../../hooks/domain/useExpandCollapseGraph';
+import type { GraphMirrorState } from '../../hooks/domain/useGraphModel';
 import { useGraphEscape } from './useGraphEscape';
 
 /**

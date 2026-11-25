@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: EUPL-1.2
 /**
- * Seed-layout entry points for `useExpandCollapseGraph` (Story 61.2).
+ * Seed-layout entry points for `useGraphModel` (Story 61.2).
  *
  * Split out of the hook because the hook file sits against a hard 700-line
  * ESLint cap, and because neither function touches React — both are plain
@@ -12,15 +12,15 @@ import { logger } from '../../utils/logger';
 import {
   countVisibleNodes,
   runForceLayoutOnVisibleNodesChunked,
-} from './useExpandCollapseGraph.helpers';
+} from './useGraphModel.helpers';
 import {
   type GraphNodeMode,
   type GraphPositionCache,
   applyCachedPositions,
   readCachedPositions,
   writeCachedPositions,
-} from './useExpandCollapseGraph.positionCache';
-import { placeNewNodes } from './useExpandCollapseGraph.carryOver';
+} from './useGraphModel.positionCache';
+import { placeNewNodes } from './useGraphModel.carryOver';
 
 /**
  * Run the seed layout for the active mode and call `onSettled` once positions
@@ -77,7 +77,7 @@ export function runSeedLayoutForMode(
       },
     });
   } catch (err) {
-    logger.error('useExpandCollapseGraph: ForceAtlas2 seed layout failed', {
+    logger.error('useGraphModel: ForceAtlas2 seed layout failed', {
       error: err instanceof Error ? err.message : String(err),
     });
     onSettled();

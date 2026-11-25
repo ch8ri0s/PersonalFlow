@@ -22,6 +22,8 @@ import {
   extractContactFields,
   extractEmail,
   extractPhone,
+  extractPrimaryOrOnlyEmail,
+  extractPrimaryOrOnlyPhone,
   parseContactProperties,
   type BlockingKeyComputeInput,
 } from './contactKeyFields';
@@ -39,15 +41,22 @@ export interface BlockingKeyServiceDeps {
   >;
   /**
    * DW-282: reads the contact's raw source records (e.g. Apple engine
-   * contacts keep their emails/phones only there). Optional.
+   * contacts keep their emails/phones only there). DW-339: only records no
+   * sync engine tombstoned. Optional.
    */
-  sourceRecordRepo?: Pick<ContactSourceRecordRepository, 'getByEntity'>;
+  sourceRecordRepo?: Pick<ContactSourceRecordRepository, 'getLiveByEntity'>;
 }
 
 /** One email/phone list element in the shape `contactKeyFields` reads. */
 interface KeyListElement {
   value: string;
   is_primary: boolean;
+}
+
+/** A contact's email/phone list elements read from one stored source. */
+interface KeyElements {
+  emails: unknown[];
+  phones: unknown[];
 }
 
 function stringOf(value: unknown): string | undefined {
@@ -134,27 +143,25 @@ export class BlockingKeyService {
   }
 
   /**
-   * DW-282: the key input for a contact's STORED state — its properties,
-   * then (filling gaps only) the emails/phones of its current `has_email` /
-   * `has_phone` entities, then those of its raw source records. Stored
-   * properties always win. `null` when the contact is missing, soft-deleted
+   * DW-282 / DW-298: the key input for a contact's STORED state. The single
+   * email (and, the same way, phone) a key row holds is, in order:
+   *  1. the primary-flagged current `has_email` Email entity;
+   *  2. else the contact's only Email entity;
+   *  3. else the email in its properties;
+   *  4. else the email of a live (not tombstoned) raw source record;
+   *  5. else the first of several unflagged Email entities.
+   * An `update_emails` edit rewrites the entities, not the properties, so
+   * the entities must win. `null` when the contact is missing, soft-deleted
    * or not a Contact.
    */
   loadStoredFields(contactId: string): BlockingKeyComputeInput | null {
     const row = this.repo.findCurrentContactProperties(contactId);
     if (!row) return null;
-    const fields = extractContactFields(parseContactProperties(row.properties));
-    if (fields.email && fields.phone) return fields;
-
-    const related = this.relatedElements(contactId);
-    const sources = this.sourceRecordElements(contactId);
-    fields.email ??=
-      extractEmail({ emails: related.emails }) ??
-      extractEmail({ emails: sources.emails });
-    fields.phone ??=
-      extractPhone({ phones: related.phones }) ??
-      extractPhone({ phones: sources.phones });
-    return fields;
+    return this.resolveStoredFields(
+      row.properties,
+      this.relatedElements(contactId),
+      this.sourceRecordElements(contactId)
+    );
   }
 
   /**
@@ -187,10 +194,27 @@ export class BlockingKeyService {
     return this.repo.getCandidates(entityId, keys);
   }
 
-  private relatedElements(contactId: string): {
-    emails: KeyListElement[];
-    phones: KeyListElement[];
-  } {
+  /** The precedence rule of {@link loadStoredFields} over read state. */
+  private resolveStoredFields(
+    properties: string | null,
+    related: KeyElements,
+    sources: KeyElements
+  ): BlockingKeyComputeInput {
+    const fields = extractContactFields(parseContactProperties(properties));
+    fields.email =
+      extractPrimaryOrOnlyEmail(related.emails) ??
+      fields.email ??
+      extractEmail({ emails: sources.emails }) ??
+      extractEmail({ emails: related.emails });
+    fields.phone =
+      extractPrimaryOrOnlyPhone(related.phones) ??
+      fields.phone ??
+      extractPhone({ phones: sources.phones }) ??
+      extractPhone({ phones: related.phones });
+    return fields;
+  }
+
+  private relatedElements(contactId: string): KeyElements {
     const emails: KeyListElement[] = [];
     const phones: KeyListElement[] = [];
     if (!this.contactRelationRepo) return { emails, phones };
@@ -214,14 +238,11 @@ export class BlockingKeyService {
     return { emails, phones };
   }
 
-  private sourceRecordElements(contactId: string): {
-    emails: unknown[];
-    phones: unknown[];
-  } {
+  private sourceRecordElements(contactId: string): KeyElements {
     const emails: unknown[] = [];
     const phones: unknown[] = [];
     if (!this.sourceRecordRepo) return { emails, phones };
-    for (const record of this.sourceRecordRepo.getByEntity(contactId)) {
+    for (const record of this.sourceRecordRepo.getLiveByEntity(contactId)) {
       emails.push(...sourcePayloadElements(record.payload, 'email'));
       phones.push(...sourcePayloadElements(record.payload, 'phone'));
     }

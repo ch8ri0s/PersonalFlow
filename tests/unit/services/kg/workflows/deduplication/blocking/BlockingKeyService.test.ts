@@ -297,7 +297,7 @@ describe('BlockingKeyService', () => {
         ),
       };
       const sourceRecordRepo = {
-        getByEntity: vi.fn(() =>
+        getLiveByEntity: vi.fn(() =>
           (options.sourcePayloads ?? []).map((payload) => ({ payload }))
         ),
       };
@@ -356,7 +356,7 @@ describe('BlockingKeyService', () => {
       expect(upserted().emailNorm).toBe('main@y.ch');
     });
 
-    it('stored properties win over Email entities and source records', () => {
+    it('the only Email entity wins over properties and source records (DW-298)', () => {
       const { service, upserted } = setup({
         properties: { email: 'props@y.ch', phone: '+41 79 111 22 33' },
         relations: [emailRow('rel@y.ch')],
@@ -365,8 +365,66 @@ describe('BlockingKeyService', () => {
 
       service.recomputeForEntity('c1');
 
-      expect(upserted().emailNorm).toBe('props@y.ch');
+      expect(upserted().emailNorm).toBe('rel@y.ch');
+      // No Phone entity: the properties phone still wins over the source.
       expect(upserted().phoneE164).toBe('+41791112233');
+    });
+
+    it('the primary Email entity wins over properties after update_emails (DW-298)', () => {
+      const { service, upserted } = setup({
+        properties: { email: 'old@y.ch' },
+        relations: [emailRow('other@y.ch'), emailRow('new@y.ch', true)],
+      });
+
+      service.recomputeForEntity('c1');
+
+      expect(upserted().emailNorm).toBe('new@y.ch');
+    });
+
+    it('properties win over several unflagged Email entities', () => {
+      const { service, upserted } = setup({
+        properties: { email: 'props@y.ch' },
+        relations: [emailRow('one@y.ch'), emailRow('two@y.ch')],
+        sourcePayloads: [{ email: 'src@y.ch' }],
+      });
+
+      service.recomputeForEntity('c1');
+
+      expect(upserted().emailNorm).toBe('props@y.ch');
+    });
+
+    it('source records win over several unflagged Email entities when properties are empty', () => {
+      const { service, upserted } = setup({
+        properties: {},
+        relations: [emailRow('one@y.ch'), emailRow('two@y.ch')],
+        sourcePayloads: [{ email: 'src@y.ch' }],
+      });
+
+      service.recomputeForEntity('c1');
+
+      expect(upserted().emailNorm).toBe('src@y.ch');
+    });
+
+    it('falls back to the first of several unflagged Email entities last', () => {
+      const { service, upserted } = setup({
+        properties: {},
+        relations: [emailRow('one@y.ch'), emailRow('two@y.ch')],
+      });
+
+      service.recomputeForEntity('c1');
+
+      expect(upserted().emailNorm).toBe('one@y.ch');
+    });
+
+    it('treats two Email entities with the same address as the only one', () => {
+      const { service, upserted } = setup({
+        properties: { email: 'props@y.ch' },
+        relations: [emailRow('Same@Y.ch'), emailRow('same@y.ch')],
+      });
+
+      service.recomputeForEntity('c1');
+
+      expect(upserted().emailNorm).toBe('same@y.ch');
     });
 
     it('falls back to the source-record methods (Apple engine contact)', () => {
@@ -449,16 +507,19 @@ describe('BlockingKeyService', () => {
       );
     });
 
-    it('does not read relations when properties already carry email and phone', () => {
-      const { service, contactRelationRepo } = setup({
+    it('reads relations even when properties already carry email and phone (DW-298)', () => {
+      const { service, contactRelationRepo, upserted } = setup({
         properties: { email: 'a@y.ch', phone: '079 123 45 67' },
+        relations: [phoneRow('+41 79 999 88 77')],
       });
 
       service.recomputeForEntity('c1');
 
       expect(
         contactRelationRepo.findHydrationRowsForContacts
-      ).not.toHaveBeenCalled();
+      ).toHaveBeenCalledWith(['c1'], ['has_email', 'has_phone']);
+      expect(upserted().emailNorm).toBe('a@y.ch');
+      expect(upserted().phoneE164).toBe('+41799998877');
     });
   });
 });

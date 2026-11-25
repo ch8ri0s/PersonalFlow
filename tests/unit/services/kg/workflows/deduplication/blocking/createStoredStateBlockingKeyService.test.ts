@@ -80,6 +80,41 @@ describe('createStoredStateBlockingKeyService (DW-282)', () => {
     expect(emailKeyOf('apple-1')).toBe('ada@apple.ch');
   });
 
+  it('ignores a tombstoned source record (DW-339)', () => {
+    seedEntity('apple-2', 'Contact', { first_name: 'Ada' });
+    new ContactSourceRecordRepository(access).upsert(
+      {
+        entityId: 'apple-2',
+        connector: 'apple',
+        source: 'apple',
+        remoteId: 'DEF:ABPerson',
+        payload: {
+          methods: [{ method_type: 'email', value: 'deleted@apple.ch' }],
+        },
+        provenance: { deleted: true },
+        observedAt: Date.now(),
+      },
+      'apple'
+    );
+
+    createStoredStateBlockingKeyService(access).recomputeForEntity('apple-2');
+
+    expect(emailKeyOf('apple-2')).toBeNull();
+  });
+
+  it('keys the primary Email entity over a stale properties email (DW-298)', () => {
+    seedEntity('c2', 'Contact', { email: 'old@navy.ch' });
+    seedEntity('e2', 'Email', { address: 'new@navy.ch' });
+    db.prepare(
+      `INSERT INTO relations (id, from_entity_id, to_entity_id, relation_type, properties)
+       VALUES ('r2', 'c2', 'e2', 'has_email', '{"is_primary":true}')`
+    ).run();
+
+    createStoredStateBlockingKeyService(access).recomputeForEntity('c2');
+
+    expect(emailKeyOf('c2')).toBe('new@navy.ch');
+  });
+
   it('keys an email that exists only as an Email entity', () => {
     seedEntity('c1', 'Contact', { first_name: 'Grace' });
     seedEntity('e1', 'Email', { address: 'grace@navy.ch' });

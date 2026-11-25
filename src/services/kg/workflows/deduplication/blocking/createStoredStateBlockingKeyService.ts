@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: EUPL-1.2
 /**
  * DW-282: the one production wiring of `BlockingKeyService` that keys a
- * contact from its STORED state — properties, then its `has_email` /
- * `has_phone` Email/Phone entities and its raw source records filling gaps.
- * Both optional readers are wired here so no call site can silently drop one
+ * contact from its STORED state — its `has_email` / `has_phone` Email/Phone
+ * entities, its properties and its live raw source records (precedence in
+ * `BlockingKeyService.loadStoredFields`, DW-298). Both optional readers are wired here so no call site can silently drop one
  * (an Apple engine contact keeps its emails/phones only in source records).
  *
  * @module deduplication/blocking/createStoredStateBlockingKeyService

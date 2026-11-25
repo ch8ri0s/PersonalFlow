@@ -132,6 +132,44 @@ export function extractPhone(source: PhoneFieldSource): string | undefined {
   return pickFromList(source.phones, PHONE_ELEMENT_KEYS, isBlockablePhone);
 }
 
+/**
+ * The primary-flagged blockable element of a list, else its only blockable
+ * value (several elements normalizing to the same key count as one), else
+ * undefined. DW-298: how a contact's Email/Phone entities win over its
+ * properties — several unflagged entities name no winner.
+ */
+function pickPrimaryOrOnly(
+  list: unknown,
+  keys: readonly string[],
+  isBlockable: (value: unknown) => value is string,
+  normalize: (value: string) => string
+): string | undefined {
+  if (!Array.isArray(list)) return undefined;
+  const byKey = new Map<string, string>();
+  for (const element of list) {
+    const value = elementValue(element, keys, isBlockable);
+    if (value === undefined) continue;
+    if (isFlaggedPrimary(element)) return value;
+    const key = normalize(value);
+    if (!byKey.has(key)) byKey.set(key, value);
+  }
+  return byKey.size === 1 ? [...byKey.values()][0] : undefined;
+}
+
+/** See {@link pickPrimaryOrOnly}: the primary or only email of a list. */
+export function extractPrimaryOrOnlyEmail(list: unknown): string | undefined {
+  return pickPrimaryOrOnly(list, EMAIL_ELEMENT_KEYS, isBlockableEmail, (v) =>
+    emailNormalizer.normalize(v)
+  );
+}
+
+/** See {@link pickPrimaryOrOnly}: the primary or only phone of a list. */
+export function extractPrimaryOrOnlyPhone(list: unknown): string | undefined {
+  return pickPrimaryOrOnly(list, PHONE_ELEMENT_KEYS, isBlockablePhone, (v) =>
+    phoneNormalizer.normalize(v)
+  );
+}
+
 /** `linkedin_url`, else the camelCase `linkedinUrl` some writers stored. */
 export function extractLinkedInUrl(
   props: Record<string, unknown>

@@ -131,10 +131,18 @@ function resolvePreloadPath(): string {
   throw new Error('Could not find preload script');
 }
 
+export interface CreateWindowOptions {
+  /**
+   * Show the window once created (default true). A background start
+   * (`--background`, Story 70.6) creates it hidden.
+   */
+  show?: boolean;
+}
+
 /**
  * Creates the main application window
  */
-export function createWindow(): BrowserWindow {
+export function createWindow(options: CreateWindowOptions = {}): BrowserWindow {
   try {
     setupCSP();
 
@@ -146,6 +154,7 @@ export function createWindow(): BrowserWindow {
     mainWindow = new BrowserWindow({
       width: 1200,
       height: 800,
+      show: options.show ?? true,
       icon: iconPath,
       title: isDev ? 'PersonalFLOW (Dev)' : 'PersonalFLOW',
       ...(process.platform === 'darwin'
@@ -168,7 +177,8 @@ export function createWindow(): BrowserWindow {
 
     if (isDev) {
       mainWindow.loadURL(VITE_DEV_SERVER_URL);
-      mainWindow.webContents.openDevTools();
+      // A hidden (background) start opens no DevTools window either.
+      if (options.show !== false) mainWindow.webContents.openDevTools();
     } else {
       // app.getAppPath() resolves inside the asar archive correctly
       // when packaged, but for the unpackaged dist used in E2E tests it

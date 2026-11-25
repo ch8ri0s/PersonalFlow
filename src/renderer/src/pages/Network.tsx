@@ -90,6 +90,12 @@ const Network: React.FC = () => {
     refresh();
   };
 
+  /** Escape in the search box: the query and results only (DW-248). */
+  const clearQuery = () => {
+    setSearchQuery('');
+    setShowResults(false);
+  };
+
   return (
     <div className="flex flex-col gap-6 p-1" data-testid="page-network">
       <NetworkHeader
@@ -106,6 +112,7 @@ const Network: React.FC = () => {
           searchQuery={searchQuery}
           onSearchChange={setSearchQuery}
           onClearSearch={clearSelection}
+          onClearQuery={clearQuery}
           searchResults={annotatedResults}
           showResults={showResults}
           searching={isSearching}

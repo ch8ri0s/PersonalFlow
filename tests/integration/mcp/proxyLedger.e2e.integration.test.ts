@@ -9,6 +9,9 @@
  * - `tools/list` is the snapshot (plus `start-personalflow`); a read returns
  *   the seeded data with `_meta.via` (closes 72.4 R4).
  * - With no ledger, a data tool returns `LEDGER_NOT_RUNNING`.
+ * - Story 70.6: after a quit (synchronous shutdown, then stop) the same
+ *   proxy answers `LEDGER_NOT_RUNNING` and stays up; once the ledger is back
+ *   with a new key, its next call succeeds without a host restart.
  *
  * Covers everything below the `src/main/index.ts` call sites (D5); the
  * wiring itself is the Playwright launch smoke test's job.
@@ -129,6 +132,7 @@ describe('stdio proxy → ledger → dispatcher (seeded DB, Story 70.5)', () => 
   let descriptorPath: string;
   let services: ServiceContainer;
   let server: AgentLedgerServer;
+  let startLedger: () => Promise<AgentLedgerServer>;
   const savedEnv: Partial<Record<(typeof ENV_KEYS)[number], string>> = {};
 
   beforeAll(async () => {
@@ -169,12 +173,16 @@ describe('stdio proxy → ledger → dispatcher (seeded DB, Story 70.5)', () => 
       userDataPath: path.join(tmpDir, 'ud'),
     });
     descriptorPath = endpoint.descriptorPath;
-    server = new AgentLedgerServer({
-      endpoint,
-      audit: () => audit.sink,
-      callHandler: () => dispatcher,
-    });
-    await server.start();
+    startLedger = async () => {
+      const ledger = new AgentLedgerServer({
+        endpoint,
+        audit: () => audit.sink,
+        callHandler: () => dispatcher,
+      });
+      await ledger.start();
+      return ledger;
+    };
+    server = await startLedger();
   }, 120_000);
 
   afterAll(async () => {
@@ -291,6 +299,42 @@ describe('stdio proxy → ledger → dispatcher (seeded DB, Story 70.5)', () => 
       });
       expect(readAgentErrorCode(call.result)).toBe('LEDGER_NOT_RUNNING');
       expect(call.result._meta).toEqual({ via: 'PersonalFLOW' });
+    } finally {
+      proxy.child.kill();
+    }
+  }, 60_000);
+
+  it('Story 70.6: quit → LEDGER_NOT_RUNNING with the proxy still up → relaunch (new key) → the next call succeeds', async () => {
+    const proxy = rawProxy(bundle, [
+      '--descriptor',
+      descriptorPath,
+      '--host',
+      'claude-code',
+    ]);
+    const read = (id: number) =>
+      proxy.request(id, 'tools/call', {
+        name: 'find-contacts',
+        arguments: { query: 'Ada' },
+        _meta: MODERN_META,
+      });
+    try {
+      expect((await read(1)).result.content[0].text).toContain('Ada');
+      const keyBefore = fs.readFileSync(descriptorPath, 'utf8');
+
+      // Quit: the synchronous step first, then the async stop.
+      server.beginShutdownSync();
+      expect(fs.existsSync(descriptorPath)).toBe(false);
+      await server.stop('shutdown');
+
+      const down = await read(2);
+      expect(readAgentErrorCode(down.result)).toBe('LEDGER_NOT_RUNNING');
+      expect(proxy.child.exitCode).toBeNull();
+
+      server = await startLedger();
+      expect(fs.readFileSync(descriptorPath, 'utf8')).not.toBe(keyBefore);
+      const back = await read(3);
+      expect(back.result.content[0].text).toContain('Ada');
+      expect(back.result._meta.via).toBe('PersonalFLOW');
     } finally {
       proxy.child.kill();
     }

@@ -55,7 +55,8 @@ export interface CreateAgentCallAuditorOptions {
 
 export interface AgentCallAuditorWithLifecycle extends AgentCallAuditor {
   ready(): Promise<boolean>;
-  flush(): void;
+  /** Emits every pending summary; resolves once their writes finished. */
+  flush(): Promise<void>;
 }
 
 interface Classified {
@@ -143,9 +144,13 @@ export function createAgentCallAuditor(
 ): AgentCallAuditorWithLifecycle {
   const { getAuditLog, hasher } = options;
   const suppressed = new Map<string, Suppressed>();
+  /** Summary writes not finished yet; `flush` awaits them (Story 70.6). */
+  const summaryWrites = new Set<Promise<void>>();
   const coalescer = new RefusalCoalescer({
     onSummary: (summary) => {
-      void writeSummary(summary);
+      const pending = writeSummary(summary);
+      summaryWrites.add(pending);
+      void pending.finally(() => summaryWrites.delete(pending));
     },
     now: options.now,
     schedule: options.schedule,
@@ -244,8 +249,10 @@ export function createAgentCallAuditor(
       });
     },
 
-    flush() {
+    async flush() {
       coalescer.flushAll();
+      // `write` never rejects, so neither does this.
+      await Promise.all([...summaryWrites]);
     },
   };
 }

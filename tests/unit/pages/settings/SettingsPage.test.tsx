@@ -15,6 +15,7 @@
  * Integrations panel did.
  */
 import React from 'react';
+import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '@testing-library/jest-dom';
 import {
@@ -153,7 +154,11 @@ function deferred<T>() {
 const loadedSettings = { success: true, data: { 'app.language': 'en' } };
 
 function renderPage() {
-  return render(<SettingsPage themeMode="system" setThemeMode={vi.fn()} />);
+  return render(
+    <MemoryRouter>
+      <SettingsPage themeMode="system" setThemeMode={vi.fn()} />
+    </MemoryRouter>
+  );
 }
 
 /** Render the loaded page and open the Gmail disclosure from it. */

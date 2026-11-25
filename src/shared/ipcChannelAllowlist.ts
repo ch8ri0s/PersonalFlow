@@ -94,6 +94,14 @@ export const OUTLOOK_OAUTH_COMPLETED_EVENT = 'outlook:oauth:completed';
 export const GMAIL_OAUTH_FAILED_EVENT = 'gmail:oauth:failed';
 
 /**
+ * Story 70.6 — the tray's Agent Activity entry: main shows the window, then
+ * sends this so the renderer opens Settings → Privacy → Audit Log. One
+ * constant shared by main (sender), the renderer listener and the preload
+ * event allowlist below.
+ */
+export const OPEN_AGENT_ACTIVITY_EVENT = 'app:open-agent-activity';
+
+/**
  * DW-277 — `code` of a {@link GMAIL_OAUTH_FAILED_EVENT} for an attempt that got
  * no callback before the loopback window closed (the Google tab was closed).
  * Shared by the plugin (sender) and the renderer bridge (translated copy).
@@ -140,6 +148,7 @@ export const IPC_EVENT_CHANNELS = [
   'gmail:oauth:completed',
   GMAIL_OAUTH_FAILED_EVENT,
   OUTLOOK_OAUTH_COMPLETED_EVENT,
+  OPEN_AGENT_ACTIVITY_EVENT,
   'export:progress',
   'app:networkStatusChanged',
   'activity:progress',

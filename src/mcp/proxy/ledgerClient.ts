@@ -21,6 +21,14 @@
  *   session's calls one at a time, in order (Story 70.4). Replies are still
  *   matched by id, because a `catalog` or `status` reply can overtake a
  *   queued call's.
+ * - Story 70.6: a `notify disabled` or `notify shutdown` retires the
+ *   session. No new request goes on it; replies still pending on it resolve
+ *   until its socket closes; the next call opens a fresh session, re-reading
+ *   the descriptor. The proxy never exits on a ledger event.
+ * - "Disabled" (Q4): the live marker is the source. The flag a `notify
+ *   disabled` sets is cleared by `notify shutdown` and by any open attempt
+ *   that finds neither a descriptor nor a live marker, so an app that quit
+ *   while access was off reads `LEDGER_NOT_RUNNING`.
  */
 import { connect as netConnect, type Socket } from 'node:net';
 import { attachFrameReader } from '../../electron/main/ipcSocket/frameReader';
@@ -33,6 +41,7 @@ import {
   proofsMatch,
 } from '../../shared/agentLedger/proof';
 import {
+  LEDGER_CALL_TIMEOUT_MS,
   LEDGER_MAX_FRAME_BYTES,
   LEDGER_METHODS,
   LEDGER_RPC_ERRORS,
@@ -46,7 +55,7 @@ import {
 } from './descriptorReader';
 
 /** How long one call (connection and `hello` included) may take. */
-export const LEDGER_CALL_TIMEOUT_MS = 30_000;
+export { LEDGER_CALL_TIMEOUT_MS };
 
 /** The typed refusals the client itself produces. */
 export type LedgerRefusalCode =
@@ -97,6 +106,7 @@ class LedgerSession {
   private readonly pending = new Map<number, PendingRequest>();
   private nextId = 1;
   private closed = false;
+  private retired = false;
 
   constructor(
     private readonly socket: Socket,
@@ -114,6 +124,19 @@ class LedgerSession {
 
   get isClosed(): boolean {
     return this.closed;
+  }
+
+  /** True once the ledger said `disabled` or `shutdown` (Story 70.6). */
+  get isRetired(): boolean {
+    return this.retired;
+  }
+
+  /**
+   * Takes no new request; replies already pending still resolve until the
+   * ledger closes the socket (Story 70.6).
+   */
+  retire(): void {
+    this.retired = true;
   }
 
   /** Resolves once connected; rejects `LEDGER_NOT_RUNNING` or `TIMEOUT`. */
@@ -215,7 +238,11 @@ class LedgerSession {
 export class LedgerClient {
   private session: LedgerSession | null = null;
   private opening: Promise<LedgerSession> | null = null;
-  /** Set by `notify disabled`; cleared by the next successful `hello`. */
+  /**
+   * Set by `notify disabled`; cleared by `notify shutdown`, by the next
+   * successful `hello`, and by an open attempt that finds neither a
+   * descriptor nor a live marker (70.6, Q4).
+   */
   private disabledNotified = false;
   private readonly timeoutMs: number;
 
@@ -286,7 +313,7 @@ export class LedgerClient {
   }
 
   private ensureSession(deadline: number): Promise<LedgerSession> {
-    if (this.session && !this.session.isClosed) {
+    if (this.session && !this.session.isClosed && !this.session.isRetired) {
       return Promise.resolve(this.session);
     }
     if (!this.opening) {
@@ -304,6 +331,10 @@ export class LedgerClient {
     );
     if (!outcome.ok) {
       this.log(`PersonalFLOW proxy: no agent ledger (${outcome.reason}).`);
+      // Q4: no descriptor and no live marker: the app is not running at all.
+      if (!isLedgerDisabled(this.options.descriptorPath, this.options.files)) {
+        this.disabledNotified = false;
+      }
       throw new LedgerUnavailableError('LEDGER_NOT_RUNNING');
     }
     const { endpoint, key } = outcome.descriptor;
@@ -316,7 +347,7 @@ export class LedgerClient {
     socket.unref?.();
     const session = new LedgerSession(
       socket,
-      (type) => this.onNotify(type),
+      (type) => this.onNotify(session, type),
       (closed) => {
         if (this.session === closed) this.session = null;
       }
@@ -378,8 +409,11 @@ export class LedgerClient {
     }
   }
 
-  private onNotify(type: unknown): void {
-    if (type === 'disabled') this.disabledNotified = true;
+  private onNotify(session: LedgerSession, type: unknown): void {
+    if (type !== 'disabled' && type !== 'shutdown') return;
+    this.disabledNotified = type === 'disabled';
+    session.retire();
+    if (this.session === session) this.session = null;
   }
 
   private log(line: string): void {

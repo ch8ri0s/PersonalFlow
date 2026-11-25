@@ -16,7 +16,7 @@ import { logger } from '../../utils/logger';
 import {
   countVisibleEdges,
   countVisibleNodes,
-  applyMinConnectionsFilter,
+  applyDeclutterPolicy,
   runForceLayoutOnVisibleNodes,
   detectCommunities,
   markBridges,
@@ -282,6 +282,7 @@ export function useExpandCollapseGraph({
   graphNodeModeRef.current = graphNodeMode;
   const isTagsMode = graphNodeMode === 'tagLinked';
 
+  // `applyDeclutterPolicy` gated on `seedEdgesCompleteRef`.
   /**
    * Run the mode's declutter policy — unless the seed-edge fetch was incomplete
    * (Story 61.5). A failed or truncated fetch is not evidence of an empty
@@ -290,7 +291,7 @@ export function useExpandCollapseGraph({
   const runDeclutterPolicy = useCallback(
     (target: MultiGraph, seedIdSet: Set<string>, mode: GraphNodeMode) => {
       if (!seedEdgesCompleteRef.current) return;
-      applyMinConnectionsFilter(
+      applyDeclutterPolicy(
         target,
         seedIdSet,
         mode,

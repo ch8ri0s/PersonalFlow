@@ -88,9 +88,10 @@ export interface ClassicRouter {
    * from the one this navigation left (Story 86.9: no stale page). It is not
    * guaranteed to run — a later navigation replaces it, and a dropped
    * navigation or a remounted registration never reports — so a caller that
-   * waits on it needs its own fallback.
+   * waits on it needs its own fallback. `state` (Story 70.6) is handed to
+   * the router as the location state of the new entry.
    */
-  navigate: (path: string, onCommitted?: () => void) => void;
+  navigate: (path: string, onCommitted?: () => void, state?: unknown) => void;
   /** The router's current pathname. */
   getPathname: () => string;
 }
@@ -121,9 +122,10 @@ export interface ViewModeSlice {
    * report the navigation within `LEAVE_COMMIT_TIMEOUT_MS`, it leaves Graph
    * mode anyway and warns. From a shell-less route it leaves first, then
    * navigates. Resets the destination table's page index only when it
-   * actually left Graph mode (AR16).
+   * actually left Graph mode (AR16). `state`, with a path, becomes the new
+   * location's router state (Story 70.6: the tray's Agent Activity).
    */
-  navigateClassic: (path?: string) => void;
+  navigateClassic: (path?: string, state?: unknown) => void;
 }
 
 export interface GraphSlice {

@@ -29,13 +29,6 @@ vi.mock('react-router-dom', () => ({
   ),
 }));
 
-// Mock graphology-layout-force to avoid actual layout computation
-vi.mock('graphology-layout-force', () => ({
-  default: {
-    assign: vi.fn(),
-  },
-}));
-
 // Mock graphology-communities-louvain to avoid actual community detection
 vi.mock('graphology-communities-louvain', () => ({
   default: vi.fn(() => ({})),
@@ -1177,8 +1170,7 @@ describe('KnowledgeGraphView graph Escape (Story 86.10)', () => {
       });
     });
     const menu = screen.getByRole('menu');
-    expect(document.activeElement).toBe(menu);
-    expect(screen.getAllByRole('menuitem').length).toBeGreaterThan(0);
+    expect(document.activeElement).toBe(screen.getAllByRole('menuitem')[0]);
 
     await pressEscape(menu);
 
@@ -1187,6 +1179,120 @@ describe('KnowledgeGraphView graph Escape (Story 86.10)', () => {
     expect(graph.getNodeAttribute(SEED_NODE_ID, 'isolateState')).toBe('in');
     expect(screen.getByTestId('graph-focus-chip')).toBeDefined();
     before.remove();
+  });
+
+  /** Let the graph's deferred focus fallback (one animation frame) run. */
+  async function nextFrame() {
+    await act(async () => {
+      await new Promise<void>((resolve) => {
+        requestAnimationFrame(() => resolve());
+      });
+    });
+  }
+
+  /** Right-click the seed node with focus on <body>; returns the open menu. */
+  async function openMenuFromBody(): Promise<HTMLElement> {
+    await mountIsolatedAndFocused();
+    (document.activeElement as HTMLElement | null)?.blur();
+    expect(document.activeElement).toBe(document.body);
+    await act(async () => {
+      fireSigmaEvent('rightClickNode', {
+        node: SEED_NODE_ID,
+        event: { original: new MouseEvent('contextmenu') },
+      });
+    });
+    return screen.getByRole('menu');
+  }
+
+  it('context menu opened from <body>: choosing an item focuses the graph container (DW-247)', async () => {
+    await openMenuFromBody();
+
+    await act(async () => {
+      fireEvent.click(screen.getAllByRole('menuitem')[0]);
+    });
+
+    expect(screen.queryByRole('menu')).toBeNull();
+    expect(document.activeElement).toBe(
+      screen.getByTestId('sigma-canvas-container')
+    );
+  });
+
+  it('context menu opened from <body>: Escape focuses the graph container (DW-247)', async () => {
+    const menu = await openMenuFromBody();
+
+    await pressEscape(menu);
+
+    expect(screen.queryByRole('menu')).toBeNull();
+    expect(document.activeElement).toBe(
+      screen.getByTestId('sigma-canvas-container')
+    );
+  });
+
+  it('the canvas container is programmatically focusable and labelled (DW-247)', async () => {
+    await mountIsolatedAndFocused();
+
+    const container = screen.getByTestId('sigma-canvas-container');
+    expect(container.getAttribute('tabindex')).toBe('-1');
+    expect(container.getAttribute('aria-label')).toBeTruthy();
+  });
+
+  it('Escape closing the search overlay moves focus left on <body> to the graph container (DW-247)', async () => {
+    await mountIsolatedAndFocused({ onEscapeOverlays: () => true });
+    (document.activeElement as HTMLElement | null)?.blur();
+
+    await pressEscape();
+    await nextFrame();
+
+    expect(document.activeElement).toBe(
+      screen.getByTestId('sigma-canvas-container')
+    );
+  });
+
+  it('Escape closing node detail moves focus left on <body> to the graph container (DW-247)', async () => {
+    mockGraphMode.current = {
+      centerEntityId: null,
+      nodeDetailOpen: true,
+      selectedNodeId: SEED_NODE_ID,
+    };
+    await mountIsolatedAndFocused();
+    (document.activeElement as HTMLElement | null)?.blur();
+
+    await pressEscape();
+    await nextFrame();
+
+    expect(mockCloseNodeDetail).toHaveBeenCalledTimes(1);
+    expect(document.activeElement).toBe(
+      screen.getByTestId('sigma-canvas-container')
+    );
+  });
+
+  it('Escape closing an overlay leaves focus alone when it is not on <body>', async () => {
+    await mountIsolatedAndFocused({ onEscapeOverlays: () => true });
+    const elsewhere = document.createElement('button');
+    document.body.appendChild(elsewhere);
+    elsewhere.focus();
+
+    await pressEscape(elsewhere);
+    await nextFrame();
+
+    expect(document.activeElement).toBe(elsewhere);
+    elsewhere.remove();
+  });
+
+  it('Escape in a text field outside the graph leaves the graph focus and isolation alone (DW-248)', async () => {
+    const graph = await mountIsolatedAndFocused();
+    const input = document.createElement('input');
+    input.value = 'nora';
+    document.body.appendChild(input);
+    input.focus();
+
+    const evt = await pressEscape(input);
+
+    expect(evt.defaultPrevented).toBe(false);
+    expect(graph.getNodeAttribute(SEED_NODE_ID, 'isolateState')).toBe('in');
+    expect(screen.getByTestId('graph-focus-chip')).toBeDefined();
+    expect(document.activeElement).toBe(input);
+    input.remove();
   });
 });
 

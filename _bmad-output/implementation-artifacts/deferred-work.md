@@ -821,8 +821,9 @@ location: n/a
 source_spec: `_bmad-output/implementation-artifacts/spec-61-5-declutter-and-disclosure.md`
 severity: low
 reason: Two near-duplicate `useExpandCollapseGraph.helpers` test suites exist in parallel (`src/renderer/src/hooks/domain/__tests__/` and `tests/unit/hooks/`) and drift independently. Evidence: Both files test the same module with overlapping Company/Tag-mode assertions but divergent fixtures, so a behaviour change requires editing both and a fix applied to one can silently leave the other asserting the old contract. Pre-existing duplication, surfaced (not caused) by Story 61.5, which had to rewrite both suites in lockstep.
-status: open
+status: done 2026-11-24
 triaged: 2026-11-19 still open — Both suites still exist: `src/renderer/src/hooks/domain/__tests__/useExpandCollapseGraph.helpers.test.ts` and `tests/unit/hooks/useExpandCollapseGraph.helpers.test.ts`.
+resolution: resolved by Lot K: the src `__tests__/useExpandCollapseGraph.helpers.test.ts` suite was merged into `tests/unit/hooks/useExpandCollapseGraph.helpers.test.ts` (realistic-graph count cases kept, plus the hidden-endpoint edge case) and deleted; one suite now covers the module.
 
 ### DW-86: Company-mode contact visibility depends solely on a `works_at` edge, so the 5000-row-per-type cap on `kg:entity:getByType` can hide contacts and report it as "no employer info" — a claim about the…
 
@@ -895,8 +896,9 @@ location: useExpandCollapseGraph.helpers.ts:28
 source_spec: `_bmad-output/implementation-artifacts/spec-61-6a-i-delete-dead-layout-modules.md`
 severity: low
 reason: Three exported layered-layout constants survive the deletion of the layered layout itself — `LAYERED_Y_BANDS`, `LAYERED_X_GAP`, `LAYERED_GRAPH_HEIGHT`. Evidence: `useExpandCollapseGraph.helpers.ts:28`, `:34`, `:36` — zero references across `src/`, `tests/`, `extensions/`, `scripts/` (verified post-deletion). `LAYERED_GRAPH_HEIGHT`'s own comment reads "used for layered layout Y assignment (legacy, kept for compat)" — compat with the function this story deleted, and `LAYERED_Y_BANDS` still advertises Tag=300/Company=-300 bands that no longer describe anything ForceAtlas2 does. Dead **before** this change, so triaged defer rather than patch, and the intent contract's "only `runLayeredLayout`" clause forbade taking them here. Natural home: 61-6a-iii (vestigial-state cleanup), which already owns that file.
-status: open
+status: done 2026-11-24
 triaged: 2026-11-19 still open — LAYERED_Y_BANDS/LAYERED_X_GAP/LAYERED_GRAPH_HEIGHT still exported at useExpandCollapseGraph.helpers.ts:28/34/36 with zero references; 61-6a-iii is done without taking them.
+resolution: resolved by Lot K: `LAYERED_Y_BANDS`, `LAYERED_X_GAP`, `LAYERED_GRAPH_HEIGHT` deleted from `useExpandCollapseGraph.helpers.ts`; grep over src/tests/scripts = 0 hits.
 
 ### DW-94: `spreadHorizontally` and `runHubSpokeLayout` are dead exports kept green only by their own tests — the same deadness signature this story deleted — and `spreadHorizontally` is the sole reason an…
 
@@ -905,8 +907,9 @@ location: `src/renderer/src/hooks/domain/__tests__/useExpandCollapseGraph.helper
 source_spec: `_bmad-output/implementation-artifacts/spec-61-6a-i-delete-dead-layout-modules.md`
 severity: low
 reason: `spreadHorizontally` and `runHubSpokeLayout` are dead exports kept green only by their own tests — the same deadness signature this story deleted — and `spreadHorizontally` is the sole reason an ESLint complexity suppression still exists. Evidence: `useExpandCollapseGraph.helpers.ts:363` and `:390`; the only references anywhere are their own describes at `src/renderer/src/hooks/domain/__tests__/useExpandCollapseGraph.helpers.test.ts:412` and `:435`. No barrel, no dynamic import. Contrast `runForceLayoutOnVisibleNodes` / `applyDegreeSizing`, which have real callers at `useExpandCollapseGraph.ts:27,30`. Re-running this story's own reachability method on the surviving file flags both immediately. `eslint-suppressions.json:433` (`sonarjs/cognitive-complexity`, count 1) resolves to `spreadHorizontally:363` — so a 27-line unreachable function is keeping a suppression alive. Explicitly protected by this spec's "Never" clause; must be taken by 61-6a-ii/iii, which gut this file anyway.
-status: open
+status: done 2026-11-24
 triaged: 2026-11-19 still open — spreadHorizontally (helpers.ts:445) and runHubSpokeLayout (:470) still referenced only by their own tests; eslint-suppressions.json:2023 cognitive-complexity entry still alive for that file.
+resolution: resolved by Lot K: `spreadHorizontally` and `runHubSpokeLayout` deleted with their tests (incl. `tests/unit/hooks/useExpandCollapseGraph.spreadHorizontally.test.ts`); the `sonarjs/cognitive-complexity` and `max-lines` suppressions for `useExpandCollapseGraph.helpers.ts` removed from `eslint-suppressions.json`.
 
 ### DW-95: `src/renderer/src/hooks/domain/__tests__/useExpandCollapseGraph.test.ts` fails 11 of 47 tests on the branch — pre-existing, unrelated to this deletion, and currently unlogged
 
@@ -962,8 +965,9 @@ location: `__tests__/useExpandCollapseGraph.helpers.test.ts`
 source_spec: `_bmad-output/implementation-artifacts/spec-61-6a-ii-delete-expand-collapse-undo.md`
 severity: low
 reason: Five `useExpandCollapseGraph.helpers.ts` exports lost their last production caller in this story and are now kept green only by their own tests — the same deadness signature 61-6a-i deleted. Evidence: `networkNodeToGraphNode`, `networkEdgeToGraphEdge`, `computeInitialPosition`, `bfsReachableFromSeeds` (all in `useExpandCollapseGraph.helpers.ts`) and `makeModeNeighborFilter` (in `.seedEdges.ts`) were imported by `useExpandCollapseGraph.ts` solely for `expandNode`/`collapseNode`; this story removed those imports. Their only remaining references are their own describes in `__tests__/useExpandCollapseGraph.helpers.test.ts`. Deliberately not taken here: this spec's Code Map scoped the change to import removal, and deleting the definitions plus their tests would have doubled the diff of an already-`oversized` story. `spec-61-6a-iii` does not currently name them — it must, or they survive the epic. seen-again: 2026-08-23 (Story 61.6f) — `makeModeNeighborFilter` is now DELETED (with its `ModeFilterEdge`/`MODE_ENTITY_ALLOWLIST` cascade and its 6-test describe); the four `useExpandCollapseGraph.helpers.ts` exports named here remain, still test-only-referenced, and are re-tracked by the new open entry under "Deferred from: implementation of 61-6f" below.
-status: open
+status: done 2026-11-24
 triaged: 2026-11-19 still open — networkNodeToGraphNode/networkEdgeToGraphEdge/computeInitialPosition/bfsReachableFromSeeds (helpers.ts:139/158/202/224) still test-only references; makeModeNeighborFilter already deleted in 61-6f.
+resolution: resolved by Lot K: the orphaned helpers exports (`networkNodeToGraphNode`, `networkEdgeToGraphEdge`, `computeInitialPosition`, `bfsReachableFromSeeds`, `INITIAL_POSITION_RADIUS`, `PARTIAL_LAYOUT_TICKS`) deleted with their tests; grep over src/tests/scripts = 0 hits.
 
 ### DW-101: `GraphModePage.expandNode()` is now a dead e2e helper that polls an attribute 61-6a-iii is about to remove
 
@@ -990,8 +994,9 @@ location: useExpandCollapseGraph.helpers.ts
 source_spec: `_bmad-output/implementation-artifacts/spec-61-6a-ii-delete-expand-collapse-undo.md`
 severity: low
 reason: 61-6a-i's deferral of `spreadHorizontally` / `runHubSpokeLayout` named "61-6a-ii/iii" as its home; 61-6a-ii did not take it, so it now rests entirely on 61-6a-iii. Evidence: `useExpandCollapseGraph.helpers.ts` still exports both; still referenced only by their own describes. This story's Code Map never touched them (its hook edits were import-level for that file), so the earlier deferral's "must be taken by 61-6a-ii/iii" is now singular. `eslint-suppressions.json` still keeps a `sonarjs/cognitive-complexity` entry alive for `spreadHorizontally`.
-status: open
+status: done 2026-11-24
 triaged: 2026-11-19 still open — Duplicate of DW-94: spreadHorizontally/runHubSpokeLayout still exported in useExpandCollapseGraph.helpers.ts:445/470; 61-6a-iii closed without them, so no story owns them now.
+resolution: resolved by Lot K: `spreadHorizontally` / `runHubSpokeLayout` deleted (see DW-94), so the dangling 61-6a-ii/iii home no longer matters.
 
 ### DW-104: `components/RelationshipGraph/graphFilters.ts` lost its last production importer in this story and is now a fully orphaned module with a ~400-line test suite still green
 
@@ -1030,8 +1035,9 @@ location: scripts/diff-coverage.cjs:64
 source_spec: `_bmad-output/implementation-artifacts/spec-61-6a-ii-delete-expand-collapse-undo.md`
 severity: low
 reason: Three stale references to deleted expansion machinery survive outside the files this spec scoped. Evidence: (1) `scripts/diff-coverage.cjs:64` still lists `SigmaEventHandlers.tsx` in the ADR-014 exclusion regex for a file that no longer exists — harmless but worth pruning, and deliberately not touched here because editing a CI gate script for a cosmetic entry is a worse risk than the drift. (2) `docs/05-implementation/adr/0002-sigma-graphology-knowledge-graph-rendering.md:27` documents `SigmaGraphCanvas` + `SigmaEventHandlers` as the rendering architecture, naming a deleted file. (3) `tests/e2e/pages/GraphModePage.ts:369-371` — `doubleClickNode`'s JSDoc justifies its fast cadence with "the first click starts an async expansion that can reposition nodes"; no click starts a fetch anymore. 61-6a-iii owns the e2e slice and should take (3) alongside `expandNode()`.
-status: open
+status: done 2026-11-24
 triaged: 2026-11-19 still open — (3) GraphModePage JSDoc fixed; (1) scripts/diff-coverage.cjs:68 still lists deleted SigmaEventHandlers and (2) adr/0002-sigma-graphology-knowledge-graph-rendering.md:27 still names it.
+resolution: resolved by Lot K: `SigmaEventHandlers|` dropped from the `scripts/diff-coverage.cjs` exclusion regex; ADR 0002 now notes event wiring moved to `sigmaEventBindings.ts` and `SigmaEventHandlers` no longer exists; the dead `vi.mock('graphology-layout-force')` blocks removed from two graph tests.
 
 ### DW-108: The `nodeReducer`'s `isLoading` / `isExpanded` badge branches are now unreachable and must be removed with the attributes in 61-6a-iii
 
@@ -1129,8 +1135,9 @@ location: useExpandCollapseGraph.helpers.ts:302
 source_spec: `_bmad-output/implementation-artifacts/spec-61-6b-retire-min-connections-selector.md`
 severity: low
 reason: `applyMinConnectionsFilter` is a misnomer with no ledger entry — it takes no connection threshold and implements the per-mode declutter policy. Evidence: `useExpandCollapseGraph.helpers.ts:302` — Story 61.5 replaced its `minConnections` parameter with `getDeclutterPolicy(mode)`, and 61.6b deleted the last trace of the scalar anywhere in the tree, so the name now points at a concept that does not exist. 61.6b's spec defers the rename to "61.6c/d territory" but neither sibling spec names the symbol, so the rename lived only in one story's prose and in nothing the sweep reads. 61.6b's prose fix was to add a parenthetical explaining the wrong name (`seedEdges.ts:218`), which is a stopgap. Mechanical rename across `helpers.ts`, its two test suites and one call site in `useExpandCollapseGraph.ts`; use `gitnexus_rename`.
-status: open
+status: done 2026-11-24
 triaged: 2026-11-19 still open — applyMinConnectionsFilter still named that at useExpandCollapseGraph.helpers.ts:390 and useExpandCollapseGraph.ts:19/281 though it implements the declutter policy.
+resolution: resolved by Lot K: `applyMinConnectionsFilter` renamed to `applyDeclutterPolicy` (helpers, call site in `useExpandCollapseGraph.ts`, comment in `graphDeclutterPolicy.ts`, tests).
 
 ### DW-118: `tests/e2e/**` is checked by neither ESLint nor `npm run typecheck`, so e2e helper logic — including the `page.evaluate` bodies that gate every graph assertion — ships with no static analysis at all
 
@@ -1469,8 +1476,9 @@ location: src/renderer/src/hooks/domain/useExpandCollapseGraph.helpers.ts
 source_spec: `_bmad-output/implementation-artifacts/spec-61-6f-sweep-dead-filter-machinery.md`
 severity: low
 reason: The `useExpandCollapseGraph.helpers.ts` orphan set survives the epic AND the 61-6f sweep — nine exports kept green only by their own tests, plus the ESLint complexity suppression one of them keeps alive. Evidence: Re-verified 2026-08-23 at the 61.6f baseline (`dd4dc7d66`): `networkNodeToGraphNode` (:112), `networkEdgeToGraphEdge` (:131), `computeInitialPosition` (:175), `bfsReachableFromSeeds` (:197), `spreadHorizontally` (:415), `runHubSpokeLayout` (:442) and `LAYERED_Y_BANDS`/`LAYERED_X_GAP`/`LAYERED_GRAPH_HEIGHT` (:28/:34/:36) in `src/renderer/src/hooks/domain/useExpandCollapseGraph.helpers.ts` are referenced ONLY by their own describes in `src/renderer/src/hooks/domain/__tests__/useExpandCollapseGraph.helpers.test.ts` — zero hits elsewhere in src/ or tests/. `eslint-suppressions.json:433`'s `sonarjs/cognitive-complexity` entry for that file resolves to `spreadHorizontally` and dies with it. 61-6f could not take them: its spec'd scope was the dead FILTER machinery (graphFilters.ts, phantom GraphFilterOptions fields, filter panel, graphMode.keyboard, makeModeNeighborFilter, dead testid), and these are layout/mapping leftovers from 61-6a-i/ii. Deletion is mechanical (definitions + their describes + the suppression entry); the earlier 14-symbol owner entry (61-6a-iii section) is closed and this entry is now the sole open tracker.
-status: open
+status: done 2026-11-24
 triaged: 2026-11-19 still open — All nine orphans still in useExpandCollapseGraph.helpers.ts, referenced only by their own tests (plus tests/unit spreadHorizontally test); suppression still at eslint-suppressions.json:2019. Same scope as DW-189.
+resolution: resolved by Lot K: the full helpers orphan set and the suppression it kept alive are deleted (see DW-93/DW-94/DW-100). The now-unused `graphology-layout-force` dependency is tracked as DW-329.
 
 ### DW-154: The story's "graph mode UI behavior is byte-identical" acceptance criterion rests on zero-production-caller construction plus green unit suites — no executed graph e2e pass, because Electron…
 
@@ -1834,8 +1842,9 @@ location: n/a
 source_spec: `_bmad-output/implementation-artifacts/epic-61-retro-2026-08-24.md`
 severity: low
 reason: retrospective action item from sprint-status.yaml (epic 61; owner dev loop; sprint-status status open)
-status: open
+status: done 2026-11-24
 triaged: 2026-11-19 still open — No deletion story authored: no spec or sprint-status row for the helpers orphan set; the nine symbols and suppression remain (see DW-153, same work).
+resolution: resolved by Lot K: the deletion story was authored and implemented as `spec-dw-85-93-94-100-103-107-117-153-189-191-graph-helpers-dead-code.md`.
 
 ### DW-190: Add an epic-close reconciliation checklist step: sweep epic-file status, registry index, story frontmatter, and phantom-story references before closing an epic
 
@@ -1855,8 +1864,9 @@ location: n/a
 source_spec: `_bmad-output/implementation-artifacts/epic-61-retro-2026-08-24.md`
 severity: low
 reason: retrospective action item from sprint-status.yaml (epic 61; owner dev loop; sprint-status status open)
-status: open
+status: done 2026-11-24
 triaged: 2026-11-19 still open — Duplicate suites still exist: `src/renderer/src/hooks/domain/__tests__/useExpandCollapseGraph.helpers.test.ts` and `tests/unit/hooks/useExpandCollapseGraph.helpers.test.ts`.
+resolution: resolved by Lot K: duplicate suites consolidated into `tests/unit/hooks/useExpandCollapseGraph.helpers.test.ts` (see DW-85).
 
 ### DW-192: Stabilize the consent disclosure lifecycle and add an Electron fresh-DB disclosure and detail-refresh regression
 
@@ -2434,7 +2444,8 @@ location: src/renderer/src/components/RelationshipGraph/EntityContextMenu.tsx + 
 source_spec: `_bmad-output/implementation-artifacts/spec-86-10-escape-in-graph-mode-respects-open-dialogs.md`
 severity: low
 reason: Give the graph context menus the full menu keyboard model (Up/Down/Home/End, focus on the first item, `role="separator"`), and move non-item content such as `EdgeContextMenu`'s evidence text out of the `role="menu"` container. Evidence: `EntityContextMenu.tsx` / `EdgeContextMenu.tsx` declare `role="menu"` with only Escape and Tab handling; screen readers in menu mode skip the evidence `<p>` (pre-existing in `EdgeContextMenu`).
-status: open
+status: done 2026-11-24
+resolution: The menus follow the arrow/Home/End subset of the WAI-ARIA menu keyboard model (no typeahead) in `useContextMenuDismiss.ts`: focus on the first item, ArrowUp/ArrowDown wrap, Home/End. `role="menu"` holds only items and `role="separator"` dividers. The header and the edge menu's evidence sit in the positioned wrapper outside it, and the edge menu references the evidence through `aria-describedby`. (`spec-dw-246-247-248-249-graph-keyboard.md`)
 triaged: 2026-11-19 still open — EntityContextMenu.tsx:51 / EdgeContextMenu.tsx:42 role=menu still lack Up/Down/Home/End handling and separators; EdgeContextMenu.tsx:53 evidence <p> still sits inside the menu container.
 
 ### DW-247: Restore focus on the graph's non-Escape close paths and fall back to the graph container when the pre-menu focus target is gone
@@ -2444,7 +2455,8 @@ location: src/renderer/src/components/RelationshipGraph/SigmaGraphCanvas.tsx
 source_spec: `_bmad-output/implementation-artifacts/spec-86-10-escape-in-graph-mode-respects-open-dialogs.md`
 severity: low
 reason: Restore focus on the graph's non-Escape close paths — a context-menu item chosen, the search overlay and node detail closed by Escape — and fall back to the graph container when the element focused before a menu opened is gone. Evidence: `SigmaGraphCanvas.tsx` closes the menu with `setContextMenu(null)` from item actions; `GraphModeCanvas` / `KnowledgeGraphView` close the overlays without moving focus; focus drops to `<body>` (pre-existing).
-status: open
+status: done 2026-11-24
+resolution: Item actions call `restoreFocus()`, which returns focus to the element focused before the menu opened. When that element is gone or was `<body>`, focus goes to `sigma-canvas-container`, which is now `tabIndex={-1}` with an accessible label. When Escape closes the search overlay or node detail, `useGraphEscape` moves focus left on `<body>` to the container a frame later, through `focusFallback` from `KnowledgeGraphView`. (`spec-dw-246-247-248-249-graph-keyboard.md`)
 triaged: 2026-11-19 still open — SigmaGraphCanvas.tsx:641,648 item actions still close via setContextMenu(null) without restoring focus; only the Escape path in useContextMenuDismiss.ts restores it, with no graph-container fallback.
 
 ### DW-248: Let an Escape typed in a text field outside the graph overlays clear that field instead of the graph
@@ -2454,7 +2466,8 @@ location: src/renderer/src/components/RelationshipGraph/useGraphEscape.ts + src/
 source_spec: `_bmad-output/implementation-artifacts/spec-86-10-escape-in-graph-mode-respects-open-dialogs.md`
 severity: low
 reason: Let an Escape typed in a text field outside the graph overlays (e.g. Classic `/network`'s `SearchInput`) clear that field instead of the graph, using `isTextEntryTarget` with a `[data-graph-overlay]` exemption. Evidence: `useGraphEscape.ts` acts on any target outside its yield list; `pages/Network/components/SearchInput.tsx` keeps the caret in the input after focusing a node.
-status: open
+status: done 2026-11-24
+resolution: `useGraphEscape` yields when `isTextEntryTarget(target)` and the target is outside `[data-graph-overlay]` (non-text `input` types such as checkbox or range do not yield). Escape in the Network `SearchInput` clears only a non-empty query and closes the results (`onClearQuery`), keeping focus, the selection and the mounted graph; an IME-cancelling or held Escape is ignored. Its clear button is named by `accessibility.clearSearch`. (`spec-dw-246-247-248-249-graph-keyboard.md`)
 triaged: 2026-11-19 still open — useGraphEscape.ts still has no isTextEntryTarget check (grep finds none); only dialog/menu/panel yield selectors (:52-61), so Escape in Network SearchInput clears the graph.
 
 ### DW-249: Record in `src/renderer/CLAUDE.md` that the graph's Escape is one `window` capture listener, so `stopPropagation()` no longer shields a component
@@ -2464,7 +2477,8 @@ location: src/renderer/CLAUDE.md
 source_spec: `_bmad-output/implementation-artifacts/spec-86-10-escape-in-graph-mode-respects-open-dialogs.md`
 severity: low
 reason: Record in `src/renderer/CLAUDE.md` that the graph's Escape is one `window` capture listener, so `stopPropagation()` no longer shields a component; anything in front of or beside the graph must register presence (`useModalPresence` / `useLayerPresence`) or carry a yield marker (`data-shell-panel`, `role="menu"`, `role="dialog"` without `data-graph-overlay`). Evidence: the AI chat regression found in 86.10 review came from exactly this; agent-context file, so deferred.
-status: open
+status: done 2026-11-24
+resolution: `src/renderer/CLAUDE.md` § Accessibility now records the single `window` capture listener rule, the presence and yield-marker requirement, and that text fields outside graph overlays keep their Escape. (`spec-dw-246-247-248-249-graph-keyboard.md`)
 triaged: 2026-11-19 still open — src/renderer/CLAUDE.md still says nothing about the graph's single window capture Escape listener or the presence/yield-marker requirement (grep finds no capture/useLayerPresence).
 
 ### DW-250: Extract the seal re-check rule into one `consentInterlock.ts` helper used by all three consent gates
@@ -3161,10 +3175,11 @@ status: open
 - source_spec: `_bmad-output/implementation-artifacts/spec-70-1-personalflow-listens-for-agents-on-a-private-local-connection.md`
   summary: Nothing tests the `src/main/index.ts` ledger wiring (start after services ready, sync file discard and stop on `before-quit`).
   evidence: No test loads `src/main/index.ts`. Cover it in an e2e or launch smoke test.
-  status: open
+  status: done 2026-11-24
   severity: low
   triaged: 2026-11-19 still open — src/main/index.ts:410-418 starts the ledger. Only unit tests cover the agentLedger modules; no e2e/smoke test asserts start-after-ready or the before-quit discard/stop.
   updated: 2026-11-23 (Story 70.5, D5) — re-pointed to a Playwright launch smoke test. `tests/integration/mcp/proxyLedger.e2e.integration.test.ts` now covers everything below the `src/main/index.ts` call sites (built proxy bundle → real ledger server → dispatcher → seeded DB); only the call sites themselves (start after services ready, `discardAgentLedgerFilesSync` + `stopAgentLedger` in `before-quit`, and the D2 disabled marker they drive) remain, and they need the app launched for real.
+  resolution: 2026-11-24 Story 70.6 (D9) — `tests/e2e/smoke/agent-background.spec.ts` launches the dev build with its own userData: turning access on binds the ledger (descriptor written after services are ready), closing the window leaves the process alive with the window hidden, and `app.quit()` runs the quit sequence, which removes the descriptor. The quit ordering itself is unit-tested through `quitSequence.ts`.
 
 - source_spec: `_bmad-output/implementation-artifacts/spec-70-1-personalflow-listens-for-agents-on-a-private-local-connection.md`
   summary: The tmpdir fallback directory name (`pf-ledger-<sha256(userData)[:16]>`) is predictable, so another local user on a shared `/tmp` can pre-create it and keep agent access off.
@@ -3289,7 +3304,8 @@ status: open
 - source_spec: `_bmad-output/implementation-artifacts/spec-71-2-every-agent-action-is-recorded-with-who-what-and-the-outcome.md`
   summary: Coalesced refusal summaries flushed at ledger stop are written fire-and-forget, and quit does not await `stopAgentLedger()`, so a summary can be lost if the database closes first.
   evidence: `agentCallAuditor.ts` `onSummary` → `void writeSummary(...)`; `agentLedgerServer.stop()` calls `flush` synchronously, the same pattern as the 70.1 hello `LedgerAuditor.flush()`; `src/main/index.ts` `stopAgentLedgerOnQuit` does not await. Owner: Story 70.6 (quitting is handled cleanly).
-  status: open
+  resolution: 2026-11-24 Story 70.6 — `agentCallAuditor.flush()` and the hello `LedgerAuditor.flush()` return the writes still in flight; `AgentLedgerServer.stop()` awaits both, and the quit sequence (`src/electron/main/appLifecycle/quitSequence.ts`) awaits `stopAgentLedger()` before `shutdownServices()`. Electron itself still does not wait for the async `before-quit` (exit timing unchanged, Story 70.6 Q1).
+  status: done 2026-11-24
 
 ### DW-292: Renderer TagService/tagOperations expose tag:create, tag:update and tag:delete but no main-process handler serves them
 
@@ -3465,7 +3481,8 @@ location: src/mcp/proxy/startPersonalflow.ts, src/main/index.ts
 source_spec: `_bmad-output/implementation-artifacts/spec-70-5-claude-desktop-cursor-and-other-mcp-agents-use-the-running-app-too.md`
 severity: low
 reason: Epic 70 wants `start-personalflow` to launch the app "to the tray". 70.5 launches it normally (window shown), because the tray does not exist until Story 70.6. When 70.6 lands the tray, give the app a hidden-start launch argument (window not shown, tray only) and have `startPersonalflow` pass it; keep `ELECTRON_RUN_AS_NODE` stripped and the single-instance handover. The epic AC carries the same pointer ("amended by user decision 2026-11-23").
-status: open
+resolution: 2026-11-24 Story 70.6 — `startPersonalflow` spawns `process.execPath --background` (`BACKGROUND_ARG`, `src/shared/appLaunch.ts`), `ELECTRON_RUN_AS_NODE` still stripped. The app creates its window hidden and, once the first reconcile resolves, stays hidden behind the tray when agent access is on and shows the window otherwise (`settleBackgroundStart`, `src/electron/main/appLifecycle/backgroundMode.ts`). The single-instance lock is now taken before any window exists; a second launch quits silently and the running app stays hidden for `--background`.
+status: done 2026-11-24
 
 ### DW-316: On Windows the AI Agent Access panel shows proxy snippets that cannot connect yet
 
@@ -3536,4 +3553,58 @@ location: src/services/kg/workflows/DuplicateScanService.ts (`runFullScan` → `
 source_spec: `_bmad-output/implementation-artifacts/spec-70-4-agent-bursts-never-freeze-the-app.md`
 severity: low
 reason: The scan scores the contacts it read at the start. Deletes are soft (`is_current = 0`), so the foreign keys still resolve, and a contact deleted while the scan runs is stored as a `pending` suggestion. `getDuplicateSuggestions` does not filter on `is_current`. This could already happen for a delete committed between the scan's read and its write. Story 70.4's yields (every 250 pairs) widen that window; they do not create it. The agent tool runs with `persist: false` and stores nothing. Fix: filter non-current contacts in `getDuplicateSuggestions`, or re-check `is_current` before the upsert.
+status: open
+
+### DW-326: Quitting does not wait for an agent call that is executing; its reply can be lost
+
+origin: Story 70.6 decision Q1 (user decision 2026-11-24, option A)
+location: src/electron/main/appLifecycle/quitSequence.ts, src/electron/main/agentLedger/agentLedgerServer.ts (`beginShutdownSync`)
+source_spec: `_bmad-output/implementation-artifacts/spec-70-6-turning-access-off-quitting-or-updating-is-handled-cleanly.md`
+severity: low
+reason: On quit or update the ledger tells every session `shutdown`, refuses queued calls `LEDGER_NOT_RUNNING` and removes its files synchronously, but it does not wait for a call already executing: Electron does not wait for the async `before-quit`, and 70.6 keeps exit timing as it was. That call may finish and reply before exit; otherwise the proxy returns `LEDGER_NOT_RUNNING` for a call that may have run. Harmless while hosts are served only reads. The first write story of Epic 77 (writes as proposals) must revisit it: hold the quit (`event.preventDefault()` in `before-quit`, then `app.quit()` again) until the executing call completes, capped like the access-off drain. The same hold would also guarantee the coalesced audit summaries (71.2 entry, closed by 70.6 for ordering only): the ledger stop now finishes before `shutdownServices`, but Electron can still exit before either runs.
+status: open
+
+### DW-327: On a Linux desktop with no StatusNotifier host the tray is invisible, so a window closed while agent access is on cannot be reopened from it
+
+origin: Story 70.6 implementation, 2026-11-24
+location: src/electron/main/appLifecycle/electronTray.ts, src/electron/main/appLifecycle/backgroundMode.ts
+source_spec: `_bmad-output/implementation-artifacts/spec-70-6-turning-access-off-quitting-or-updating-is-handled-cleanly.md`
+severity: low
+reason: Electron's Linux tray needs a StatusNotifierItem / AppIndicator host (stock GNOME has none without an extension). There the window hides on close, the tray never appears, and the app keeps running and serving agents with nothing on screen. Relaunching PersonalFLOW shows the window again (the second launch hands over to the running instance), and quitting works from the window menu or by relaunch-then-quit. Options: detect a missing host (e.g. D-Bus `org.kde.StatusNotifierWatcher`) and fall back to today's close behaviour, or show a one-time notice on the first close-to-tray.
+status: open
+
+### DW-328: The macOS tray icon is the full-colour app icon, not a template image
+
+origin: Story 70.6 decision D7, 2026-11-24
+location: src/electron/main/appLifecycle/trayIconData.ts, src/electron/main/appLifecycle/electronTray.ts
+source_spec: `_bmad-output/implementation-artifacts/spec-70-6-turning-access-off-quitting-or-updating-is-handled-cleanly.md`
+severity: low
+reason: 70.6 embeds `assets/icon_16x16.png` / `icon_32x32.png` as the tray icon so packaging stays unchanged. On macOS a menu bar icon should be a monochrome template image (`setTemplateImage(true)`), which follows light and dark menu bars; the colour icon looks out of place. Add a template asset (black on transparent, 16 and 32 px) and use it on darwin.
+status: open
+
+### DW-329: Remove the now-unused `graphology-layout-force` dependency
+
+origin: Lot K (`spec-dw-85-93-94-100-103-107-117-153-189-191-graph-helpers-dead-code.md`), 2026-11-24
+location: package.json
+source_spec: `_bmad-output/implementation-artifacts/spec-dw-85-93-94-100-103-107-117-153-189-191-graph-helpers-dead-code.md`
+severity: low
+reason: Lot K deleted `runHubSpokeLayout`, the last production import of `graphology-layout-force`, and the two dead `vi.mock('graphology-layout-force')` blocks in tests. The package is still listed in `package.json` and the lockfile. The spec forbade removing it there because the worktree shares `node_modules` with the main checkout. Remove it from `package.json` and `package-lock.json` in a normal checkout, then confirm `grep -rn graphology-layout-force src tests scripts` is empty and the build still passes.
+status: open
+
+### DW-330: Record the graph Escape's non-text-input exception and the "a text field must handle its own Escape" rule in `src/renderer/CLAUDE.md`
+
+origin: Lot L review pass 2 (blind hunter), 2026-11-24
+location: src/renderer/CLAUDE.md
+source_spec: `_bmad-output/implementation-artifacts/spec-dw-246-247-248-249-graph-keyboard.md`
+severity: low
+reason: The DW-249 rule says text fields outside graph overlays keep their Escape, but not that only text-like fields do (checkbox, radio, range, button, submit, reset, color, file and image inputs, selects and non-input combobox triggers still let the graph act), nor that a text field beside the graph must handle Escape itself or the key does nothing there (the empty Network search box is such a dead key by design). An author adding a field next to the graph would hit the silent no-op Lot L fixed for `SearchInput`. Agent-context file, so deferred by the build workflow.
+status: open
+
+### DW-331: `SigmaGraphCanvas.tsx` sits at 499 of 500 code lines; extract the context-menu rendering before its next edit
+
+origin: Lot L review pass 1 (blind hunter), 2026-11-24
+location: src/renderer/src/components/RelationshipGraph/SigmaGraphCanvas.tsx
+source_spec: `_bmad-output/implementation-artifacts/spec-dw-246-247-248-249-graph-keyboard.md`
+severity: low
+reason: Lot L freed one line by dropping a no-op `useMemo` to fit the focus-fallback wiring. Any further change to the file fails `check:components`. Extract the two context-menu render blocks (entity and inferred-edge menus with their handlers) into a small `SigmaContextMenus` component, which also gives the canvas container ref a natural home instead of the `data-testid` lookup in `KnowledgeGraphView`'s focus fallback.
 status: open

@@ -104,6 +104,36 @@ describe('createAgentCallAuditor', () => {
     expect(audit.records[1].meta.at).toBe('2026-11-18T10:00:05.000Z');
   });
 
+  it('Story 70.6: flush resolves only once the summary write finished', async () => {
+    const timers = manualScheduler();
+    const auditor = testAuditor(audit.sink, {
+      now: () => 0,
+      schedule: timers.schedule,
+    });
+    const refused = { kind: 'unavailable' as const, name: 'x', args: {} };
+    await auditor.record(CTX, refused);
+    await auditor.record(CTX, refused);
+    let finishWrite!: () => void;
+    audit.sink.logEvent.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finishWrite = () => resolve({ success: true });
+        })
+    );
+    let flushed = false;
+    const flushing = auditor.flush().then(() => {
+      flushed = true;
+    });
+    await vi.waitFor(() => expect(finishWrite).toBeTypeOf('function'));
+    await Promise.resolve();
+    expect(flushed).toBe(false);
+    finishWrite();
+    await flushing;
+    expect(flushed).toBe(true);
+    // Nothing pending: a second flush resolves at once.
+    await expect(auditor.flush()).resolves.toBeUndefined();
+  });
+
   it('a window with no repeat writes no summary', async () => {
     const timers = manualScheduler();
     const auditor = testAuditor(audit.sink, {

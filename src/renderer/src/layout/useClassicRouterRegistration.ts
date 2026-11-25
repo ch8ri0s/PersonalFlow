@@ -63,11 +63,12 @@ export const useClassicRouterRegistration = (): void => {
   useLayoutEffect(
     () =>
       registerClassicRouter({
-        navigate: (path, onCommitted) => {
+        navigate: (path, onCommitted, state) => {
           if (onCommitted) {
             pendingCommitRef.current = { fromKey: keyRef.current, onCommitted };
           }
-          navigateRef.current(path);
+          if (state === undefined) navigateRef.current(path);
+          else navigateRef.current(path, { state });
         },
         getPathname: () => pathnameRef.current,
       }),

@@ -1329,6 +1329,7 @@
         "title": "AI Agent Access",
         "description": "Let AI assistants you connect search, read and update your contacts.",
         "dataFlowSentence": "PersonalFLOW sends nothing itself. Whatever an assistant reads is sent to that assistant's AI provider.",
+        "keepsRunningInTray": "While agent access is on, closing the window keeps PersonalFLOW running in the system tray (the menu bar on macOS) so your assistants can still reach it. Quit it from there.",
         "enableConfirmation": "Agent access is on. Connect an assistant with the configuration below.",
         "enableConfirmationWithAudit": "Agent access is on. Recorded in the audit log at {{time}}.",
         "enableConfirmationAuditFailed": "Agent access is on, but the audit entry could not be recorded.",

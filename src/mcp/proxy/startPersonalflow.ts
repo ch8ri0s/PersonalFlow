@@ -4,11 +4,13 @@
  *
  * - It acts only when called: never at connect, never on another tool.
  * - If a ledger answers, it reports "already running" and spawns nothing.
- * - Otherwise it launches the app normally (window shown; the tray and a
- *   hidden start belong to Story 70.6, D3): `process.execPath` detached, with
+ * - Otherwise it launches the app in the background (Story 70.6, superseding
+ *   70.5 D3): `process.execPath --background`, detached, with
  *   `ELECTRON_RUN_AS_NODE` removed from the child's environment so the binary
- *   starts as the app rather than as a Node runtime. It returns once the
- *   process is spawned, without waiting for the app.
+ *   starts as the app rather than as a Node runtime. The app keeps its window
+ *   hidden and shows its tray when agent access is on, and shows the window
+ *   otherwise; a running instance takes the launch over and stays hidden. It
+ *   returns once the process is spawned, without waiting for the app.
  * - Under plain Node (a development config, no `process.versions.electron`)
  *   there is no app binary to launch: it spawns nothing and returns
  *   `NOT_AVAILABLE_TO_HOSTS`.
@@ -22,8 +24,12 @@ import {
   agentErrorResult,
   type AgentErrorResult,
 } from '../../shared/agentSurface/agentSurfaceTypes';
+import { BACKGROUND_ARG } from '../../shared/appLaunch';
 
 export const START_PERSONALFLOW_TOOL_NAME = 'start-personalflow';
+
+/** The app's hidden-start flag (Story 70.6, D5), shared with Electron main. */
+export { BACKGROUND_ARG };
 
 /** The `tools/list` entry of `start-personalflow`. */
 export const START_PERSONALFLOW_TOOL = {
@@ -99,7 +105,7 @@ export async function startPersonalflow(
   }
   const spawn = deps.spawn ?? nodeSpawn;
   try {
-    const child = spawn(deps.execPath ?? process.execPath, [], {
+    const child = spawn(deps.execPath ?? process.execPath, [BACKGROUND_ARG], {
       detached: true,
       stdio: 'ignore',
       env: appLaunchEnv(deps.env ?? process.env),

@@ -12,10 +12,12 @@ shardedAt: '2026-10-08'
 
 An assistant reads and writes the live graph while the app is open or in the tray, through the stdio proxy and one dispatcher in the Ledger Process (AD-21, AD-22). With the app down, data tools return `LEDGER_NOT_RUNNING`; no side process opens the database (AD-2).
 
-**Story order:** 70.7 lands first — no transport code merges before the decision records are accepted. Then 70.1 → 70.2 (with 71.2, 71.3, 72.4, 72.5) → 70.5, the first served read → 70.4 and 70.6. 70.8 lands last, after Epic 77.
+**Story order:** 70.7 lands first — no transport code merges before the decision records are accepted. Then 70.1 → 70.2 (with 71.2, 71.3, 72.4, 72.5) → 70.5, the first served read → 70.4 and 70.6. 70.8 lands last, after Epic 77. 70.9 (Windows pipe, split from 70.1) needs only 70.1 and 70.5 and can land any time before Alpha Wave 1 on Windows.
 **Retired (2026-10-05):** 70.3 (`pflow` over the socket — AD-21, D3).
 
 ### Story 70.1: PersonalFLOW listens for agents on a private local connection
+
+_Split 2026-10-28 (Olivier): 70.1 shipped the macOS/Linux listener. Its Windows acceptance criteria (the named pipe and the ledger-side DACL) moved to Story 70.9; until 70.9 ships, the ledger refuses to listen on Windows and shows a notice._
 
 _Amended 2026-10-05 (AD-21): descriptor file and HMAC `hello` replace the token file; ledger-minted sessions; current-user DACL on Windows._
 
@@ -293,3 +295,33 @@ So that agents and tools can never corrupt or race it.
 **Then** Epic 77 has merged before it, so no release loses the agent writes the interim headless server serves today
 
 _Covers: AR-7; AD-2, AD-7._
+
+### Story 70.9: Windows assistants connect over a pipe only my account can open
+
+_New 2026-11-25 (sprint planning): the Windows half of Story 70.1, split off on 2026-10-28 because this needs a native helper and a second Windows account to test. Cut 1 releases as a whole, so 70.9 must ship before Alpha Wave 1 on Windows, or AD-21 is amended to scope Alpha Wave 1 to macOS and Linux._
+
+As a user running PersonalFLOW on Windows with agent access enabled,
+I want my assistant to reach the app over a connection only my user account can open,
+So that agent access works on Windows with the same privacy as on macOS and Linux.
+
+**Acceptance Criteria:**
+
+**Given** the app is running on Windows with `mcp_enabled` on
+**When** services are ready
+**Then** the ledger listens on a named pipe whose name includes the user SID plus a random part, created first-instance-only with a current-user-only DACL (AD-21)
+**And** the descriptor file names that pipe, so the proxy (70.5) connects to it unchanged, with the same mutual HMAC `hello` as on macOS and Linux
+
+**Given** the Windows DACL (AR-33, D5)
+**When** the listener is built
+**Then** the DACL is set from the ledger side — Electron main may load a native helper; the proxy may not — and a test from a second user account cannot open the pipe
+**And** if no supported mechanism can set it, the story stops and AD-21 is amended before merge; the default DACL is never accepted silently
+
+**Given** first-instance pipe creation fails, or the ledger cannot prove itself to the proxy
+**When** the ledger starts
+**Then** it refuses to serve (fail closed) and shows the endpoint notice; it never falls back to a weaker endpoint (2026-10-27 sign-off)
+
+**Given** the Windows refusal shipped with 70.1
+**When** this story merges
+**Then** the refusal and its notice are removed, and the 70.1 Windows deferred-work entry is closed with a pointer here
+
+_Covers: FR-3, AR-33; AD-21. Depends on 70.1, 70.5._

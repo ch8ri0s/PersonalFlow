@@ -3153,6 +3153,7 @@ status: open
 - source_spec: `_bmad-output/implementation-artifacts/spec-70-1-personalflow-listens-for-agents-on-a-private-local-connection.md`
   summary: Story 70.1, Windows half: named pipe (user SID plus random part, first-instance only) with a current-user DACL set from the ledger side by a native helper, plus the second-account test that proves another user cannot open the pipe.
   evidence: Olivier split 70.1 on 2026-10-28. The repo has no FFI or native helper for Win32 security APIs, and the second-account test needs a Windows machine. Until the Windows half ships, the ledger refuses to listen on Windows (fail closed) rather than accept the default DACL (AD-21, Story 70.1 AC "never accepted silently"). Pick the helper (for example koffi FFI, or a small N-API addon) and build it on Windows.
+  tracked: 2026-11-25 as Story 70.9 (epic-70-agents-keep-working.md, sprint-status 70-9); close this entry when 70.9 merges.
   status: open
   severity: medium
   triaged: 2026-11-19 still open — agentLedgerLifecycle.ts:179 still refuses on win32 (refused_platform, fail closed). There is still no named-pipe DACL helper and no second-account test.

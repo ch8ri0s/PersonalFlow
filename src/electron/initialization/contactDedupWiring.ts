@@ -112,12 +112,16 @@ export function buildContactDedupPort(
       });
       return;
     }
-    let rekeyed = 0;
-    for (let i = 0; i < entityIds.length; i += REKEY_CHUNK_SIZE) {
+    // One chunk per event-loop turn: the yield must happen between chunks,
+    // so the chunks run in sequence rather than in parallel.
+    const rekeyFrom = async (start: number): Promise<number> => {
+      if (start >= entityIds.length) return 0;
       await new Promise<void>((resolve) => setImmediate(resolve));
-      const chunk = entityIds.slice(i, i + REKEY_CHUNK_SIZE);
-      rekeyed += rekeyContacts(service, chunk, operation);
-    }
+      const chunk = entityIds.slice(start, start + REKEY_CHUNK_SIZE);
+      const done = rekeyContacts(service, chunk, operation);
+      return done + (await rekeyFrom(start + REKEY_CHUNK_SIZE));
+    };
+    const rekeyed = await rekeyFrom(0);
     logger.info('Contact re-key finished', {
       plugin: pluginName,
       contacts: entityIds.length,

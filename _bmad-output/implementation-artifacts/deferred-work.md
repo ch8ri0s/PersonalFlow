@@ -3721,3 +3721,7 @@ source_spec: `_bmad-output/implementation-artifacts/spec-71-4-revoke-a-single-ag
 severity: medium (unverified for 71.6 needs)
 reason: `ConsentAuditMetadata` is `{ action, scopes }`. Agent-host grant, revoke and (since 71.4) update rows are told apart only by `host_id`, which the decoder validates but does not return, so a history reader cannot say which host changed or what changed. Pre-existing for grant/revoke; 71.4 adds `update` in the same shape. Story 71.6 (activity view) should add `hostId` (and, if needed, the changed field names) to the decoded shape; check the 72.4 response-filter architecture test before naming redaction fields there.
 status: open
+
+- source_spec: none
+  summary: Story 71.6 retention half — audit retention adjustable within 30–365 days (default 90, out-of-range refused and previous value kept), replacing the hard-coded 90 days in `AuditLogService`, and `cleanupOldEntries` run at startup and daily (no caller today).
+  evidence: Split from Story 71.6 by Olivier on 2026-11-25 (bmad-build multi-goal check, "Split, panel first"); independently shippable from the Agent Activity panel, whose spec is `spec-71-6-review-agent-activity-in-plain-language.md`. Until it lands, audit rows are never purged.

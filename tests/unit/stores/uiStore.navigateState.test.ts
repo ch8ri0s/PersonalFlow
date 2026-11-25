@@ -26,11 +26,11 @@ describe('uiStore - navigateClassic router state (Story 70.6)', () => {
 
   afterEach(() => {
     cleanups.splice(0).forEach((cleanup) => cleanup());
-    useUIStore.getState().setViewMode('classic');
+    useUIStore.setState({ viewMode: 'classic' });
   });
 
   it('Classic mode: passes the state, and nothing extra without one', () => {
-    useUIStore.getState().setViewMode('classic');
+    useUIStore.setState({ viewMode: 'classic' });
     const navigate = router();
     useUIStore.getState().navigateClassic('/settings', { a: 1 });
     useUIStore.getState().navigateClassic('/contacts');

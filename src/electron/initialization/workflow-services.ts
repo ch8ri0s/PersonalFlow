@@ -113,6 +113,14 @@ export async function initializeWorkflowServices(
   await deduplicationService.initialize();
   logger.info('DeduplicationService initialized');
 
+  // DW-282: the stored-state blocking-key service (properties, then
+  // Email/Phone relations and source records). One instance is shared by
+  // the merge service (DW-301: re-key after merge/undo) and the sweep below.
+  const blockingKeyService = createStoredStateBlockingKeyService(
+    db,
+    contactSourceRecordRepo
+  );
+
   const kgEntityMergeService = new EntityMergeService(db, {
     entityService: kgEntityService,
     relationshipService: kgRelationshipService,
@@ -122,6 +130,7 @@ export async function initializeWorkflowServices(
     fieldProvenanceRepo,
     deduplicationService,
     graphChangePort: dependencies.graphChangePort,
+    blockingKeyService,
   });
   await kgEntityMergeService.initialize();
   logger.info('EntityMergeService initialized');
@@ -149,6 +158,8 @@ export async function initializeWorkflowServices(
     // Story 52.4 Phase 3: route creation-time auto-merge decisions through
     // the same UnifiedDedupMatcher instance built above.
     unifiedMatcher: unifiedDedupMatcher,
+    // DW-303: announce review groups the background check queues.
+    graphChangePort: dependencies.graphChangePort,
   });
   await kgContactWorkflowService.initialize();
   logger.info('ContactWorkflowService initialized');
@@ -180,12 +191,8 @@ export async function initializeWorkflowServices(
   // `DuplicateDetectionService.setHistoricalDedupSweep()` (a later init
   // phase) so it's reachable via `runHistoricalSweep()`.
   // DW-282: the targeted per-contact check recomputes keys and scores pairs
-  // from stored state, so the service also reads Email/Phone relations and
-  // source records.
-  const blockingKeyService = createStoredStateBlockingKeyService(
-    db,
-    contactSourceRecordRepo
-  );
+  // from stored state — it reuses the stored-state `blockingKeyService`
+  // built above for the merge service.
   const historicalDedupSweep = new HistoricalDedupSweep({
     db,
     matcher: unifiedDedupMatcher,

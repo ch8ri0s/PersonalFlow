@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: EUPL-1.2
 /**
- * Per-mode node-position cache for `useExpandCollapseGraph` (Story 61.2).
+ * Per-mode node-position cache for `useGraphModel` (Story 61.2).
  *
  * Returning to a previously visited mode must restore its frozen positions
  * instead of re-running ForceAtlas2. The graphology `MultiGraph` itself cannot

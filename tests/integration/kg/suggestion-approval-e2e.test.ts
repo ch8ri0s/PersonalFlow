@@ -26,6 +26,7 @@ import {
 } from './helpers/kg-test-setup';
 import { AISuggestionRepository } from '../../../src/repositories/AISuggestionRepository';
 import { SuggestionApprovalService } from '../../../src/services/kg/workflows/SuggestionApprovalService';
+import { DISMISSED_EMAIL_BLOCKLIST_DDL } from '../../helpers/blocklist-schema';
 
 // ---------------------------------------------------------------------------
 // AI Suggestions DDL (matches production schema)
@@ -59,18 +60,8 @@ const AI_SUGGESTIONS_DDL = `
     FOREIGN KEY (suggestion_id) REFERENCES ai_suggestions(id) ON DELETE CASCADE
   );
 
-  CREATE TABLE IF NOT EXISTS dismissed_email_blocklist (
-    id TEXT PRIMARY KEY,
-    email TEXT NOT NULL,
-    reason TEXT NOT NULL DEFAULT 'user_dismissed',
-    dismissed_at TEXT NOT NULL DEFAULT (datetime('now')),
-    dismissed_by TEXT,
-    suggestion_id TEXT,
-    FOREIGN KEY (suggestion_id) REFERENCES ai_suggestions(id) ON DELETE SET NULL
-  );
+  ${DISMISSED_EMAIL_BLOCKLIST_DDL}
 
-  CREATE UNIQUE INDEX IF NOT EXISTS idx_dismissed_email_blocklist_email
-    ON dismissed_email_blocklist(email);
 `;
 
 // ---------------------------------------------------------------------------
@@ -577,8 +568,9 @@ describe('Suggestion Approval E2E — Deep Entity & Transaction Verification', (
       expect(blockRow).toBeDefined();
       expect(blockRow.email).toBe('blocked@test.com');
       expect(blockRow.dismissed_by).toBe('blocker-1');
-      expect(blockRow.suggestion_id).toBe(suggestion.id);
-      expect(blockRow.dismissed_at).toBeTruthy();
+      expect(blockRow.reason).toBe('user_dismissed');
+      // The live table has no suggestion_id or dismissed_at (DW-334).
+      expect(blockRow.created_at).toMatch(/^\d{4}-\d{2}-\d{2} /);
 
       // isEmailBlocked API works case-insensitively
       expect(await service.isEmailBlocked('blocked@test.com')).toBe(true);

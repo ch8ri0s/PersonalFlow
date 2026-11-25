@@ -3,7 +3,7 @@
  * sigmaCameraCarryOver — keeps the Sigma camera across the graph rebuild a
  * seed refresh causes (Story 86.5; AR8 / AD-108).
  *
- * A refreshed seed is a new array, so `useExpandCollapseGraph` builds a new
+ * A refreshed seed is a new array, so `useGraphModel` builds a new
  * `MultiGraph` and `SigmaGraphCanvas` a new renderer. That renderer's camera
  * starts at the default state, and the new graph's seed pipeline bumps
  * `layoutVersion`, which normally reframes the whole graph

@@ -21,8 +21,8 @@ import type React from 'react';
 import type {
   GraphFilterOptions,
   DeclutterMirrorSummary,
-} from './useExpandCollapseGraph';
-import type { GraphNodeMode } from './useExpandCollapseGraph.positionCache';
+} from './useGraphModel';
+import type { GraphNodeMode } from './useGraphModel.positionCache';
 import type { SigmaNodeAttributes } from './useGraphSeed';
 import {
   countSeedsByRole,

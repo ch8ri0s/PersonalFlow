@@ -208,8 +208,8 @@ vi.mock('../../../src/renderer/src/utils/relationshipTransformers', () => ({
 }));
 
 // Import after mocks
-import { useExpandCollapseGraph } from '../../../src/renderer/src/hooks/domain/useExpandCollapseGraph';
-import type { GraphMirrorState } from '../../../src/renderer/src/hooks/domain/useExpandCollapseGraph';
+import { useGraphModel } from '../../../src/renderer/src/hooks/domain/useGraphModel';
+import type { GraphMirrorState } from '../../../src/renderer/src/hooks/domain/useGraphModel';
 import type { SigmaCameraControls } from '../../../src/renderer/src/components/RelationshipGraph/SigmaGraphCanvas';
 import { dataService } from '../../../src/renderer/src/services/UnifiedDataService';
 
@@ -1362,7 +1362,7 @@ describe('KnowledgeGraphView focus seam (Story 61.4)', () => {
   }
 
   /**
-   * `isolateState === 'out'` on a non-neighbor node. `expandCollapse.isolateSelection`
+   * `isolateState === 'out'` on a non-neighbor node. `graphModel.isolateSelection`
    * is the only writer of it and is reachable ONLY from
    * `SigmaGraphCanvas.handleNodeClick` (non-ego-network branch), so this is
    * the inner half of the click path — a focus re-implemented on top of
@@ -1408,6 +1408,34 @@ describe('KnowledgeGraphView focus seam (Story 61.4)', () => {
     await waitFor(() => {
       expect(mockCamera.animate).toHaveBeenCalled();
     });
+  });
+
+  it('context menu "View details" selects the right-clicked node through the real canvas (DW-331)', async () => {
+    await mountWithFocusRef();
+    const graph = (
+      window as unknown as { __pfGraph?: import('graphology').MultiGraph }
+    ).__pfGraph!;
+    const shouldDim = (id: string) =>
+      graph.getNodeAttribute(id, 'shouldDim') === true;
+    expect(shouldDim(SEED_NODE_ID)).toBe(false);
+    expect(shouldDim(NEIGHBOR_NODE_ID)).toBe(false);
+
+    await act(async () => {
+      fireSigmaEvent('rightClickNode', {
+        node: NEIGHBOR_NODE_ID,
+        event: { original: new MouseEvent('contextmenu') },
+      });
+    });
+    await act(async () => {
+      // The first item is "View details".
+      fireEvent.click(screen.getAllByRole('menuitem')[0]);
+    });
+
+    // `selectNode(NEIGHBOR)` dims everything outside its neighborhood — the
+    // unconnected seed — and leaves the selected node itself undimmed.
+    expect(screen.queryByRole('menu')).toBeNull();
+    expect(shouldDim(SEED_NODE_ID)).toBe(true);
+    expect(shouldDim(NEIGHBOR_NODE_ID)).toBe(false);
   });
 
   it('refuses an entity that is hidden in the current view', async () => {
@@ -1548,7 +1576,7 @@ describe('SigmaGraphCanvas layoutVersion auto-reset (Story 61.3)', () => {
   });
 });
 
-describe('useExpandCollapseGraph', () => {
+describe('useGraphModel', () => {
   beforeEach(() => {
     vi.clearAllMocks();
 
@@ -1571,10 +1599,10 @@ describe('useExpandCollapseGraph', () => {
       },
     ];
 
-    let result!: ReturnType<typeof useExpandCollapseGraph>;
+    let result!: ReturnType<typeof useGraphModel>;
 
     function TestComponent() {
-      result = useExpandCollapseGraph({ seedNodes });
+      result = useGraphModel({ seedNodes });
       return null;
     }
 
@@ -1611,10 +1639,10 @@ describe('useExpandCollapseGraph', () => {
       },
     ];
 
-    let result!: ReturnType<typeof useExpandCollapseGraph>;
+    let result!: ReturnType<typeof useGraphModel>;
 
     function TestComponent() {
-      result = useExpandCollapseGraph({ seedNodes });
+      result = useGraphModel({ seedNodes });
       return null;
     }
 
@@ -1657,10 +1685,10 @@ describe('useExpandCollapseGraph', () => {
       },
     ];
 
-    let result!: ReturnType<typeof useExpandCollapseGraph>;
+    let result!: ReturnType<typeof useGraphModel>;
 
     function TestComponent() {
-      result = useExpandCollapseGraph({ seedNodes });
+      result = useGraphModel({ seedNodes });
       return null;
     }
 
@@ -1693,10 +1721,10 @@ describe('useExpandCollapseGraph', () => {
       },
     ];
 
-    let result!: ReturnType<typeof useExpandCollapseGraph>;
+    let result!: ReturnType<typeof useGraphModel>;
 
     function TestComponent() {
-      result = useExpandCollapseGraph({ seedNodes });
+      result = useGraphModel({ seedNodes });
       return null;
     }
 
@@ -1792,7 +1820,7 @@ describe('click-to-isolate wiring', () => {
       cb?.();
     });
 
-    // The discriminating assertion: expandCollapse.isolateSelection is the only
+    // The discriminating assertion: graphModel.isolateSelection is the only
     // writer of isolateState, and it is reachable only from handleNodeClick's
     // non-ego-network branch. If isolateSelection were removed from the click
     // path, this would fail (isolateState would stay undefined) even though

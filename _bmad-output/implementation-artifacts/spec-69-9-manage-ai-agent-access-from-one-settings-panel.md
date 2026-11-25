@@ -2,7 +2,7 @@
 title: 'Story 69.9 — fix PR #965 review findings (AI Agent Access panel)'
 type: 'bugfix'
 created: '2026-10-16'
-status: 'review'
+status: 'done'
 baseline_commit: '87fc4b8627948ebc6aed82535ab9ce27e8f5d45b'
 route: 'dispatch'
 review_loop_iteration: 0

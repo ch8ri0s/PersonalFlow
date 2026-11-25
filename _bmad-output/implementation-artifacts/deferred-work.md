@@ -1084,8 +1084,9 @@ location: src/renderer/src/hooks/domain/useExpandCollapseGraph.ts:6
 source_spec: `_bmad-output/implementation-artifacts/spec-61-6a-iii-cleanup-attrs-reset-tests.md`
 severity: low
 reason: The hook is still called `useExpandCollapseGraph` after expand/collapse is fully gone, so its own corrected docstring now contradicts its filename and exported type names. Evidence: This story rewrote the file header at `src/renderer/src/hooks/domain/useExpandCollapseGraph.ts:6-9` to the accurate "owns the graphology graph (seed population, layout, declutter, selection dimming and reset)" — but the module, its four siblings (`.helpers`, `.seedEdges`, `.seedLayout`, `.positionCache`), the exported `UseExpandCollapseGraphReturn`, and `const expandCollapse = …` at `SigmaGraphCanvas.tsx:239` all still say expand/collapse. Renaming is a mechanical but wide rename (use `gitnexus_rename`, not find-and-replace) and is legitimately out of scope here; recording it so the epic does not close with a documented comment-vs-identifier mismatch. Natural home: 61-6e, which already collapses graph-mode vocabulary.
-status: open
+status: done 2026-11-25
 triaged: 2026-11-19 still open — Hook still named useExpandCollapseGraph (5 sibling files) and SigmaGraphCanvas.tsx:120 'const expandCollapse = useExpandCollapseGraph(' despite expand/collapse being gone.
+resolution: resolved by Lot N (`spec-dw-112-329-331-graph-cleanup-followup.md`): the hook family is now `useGraphModel` (six source files and their tests moved with `git mv`), `UseExpandCollapseGraph*` types are `UseGraphModel*`, the local is `graphModel`, and the `eslint-suppressions.json` and `.component-size-baseline.json` keys are renamed. `grep -rn "ExpandCollapse\|expandCollapse" src tests scripts eslint-suppressions.json` returns 0 hits.
 
 ### DW-113: The dead `degrees` control's i18n keys and its stale GraphSidebar test scaffolding are unclaimed — 61.6c takes the store twins but names neither, so running it as written leaves 7 orphaned…
 
@@ -3155,6 +3156,7 @@ resolution: Story 71.4 (2026-11-25, `_bmad-output/implementation-artifacts/spec-
 - source_spec: `_bmad-output/implementation-artifacts/spec-70-1-personalflow-listens-for-agents-on-a-private-local-connection.md`
   summary: Story 70.1, Windows half: named pipe (user SID plus random part, first-instance only) with a current-user DACL set from the ledger side by a native helper, plus the second-account test that proves another user cannot open the pipe.
   evidence: Olivier split 70.1 on 2026-10-28. The repo has no FFI or native helper for Win32 security APIs, and the second-account test needs a Windows machine. Until the Windows half ships, the ledger refuses to listen on Windows (fail closed) rather than accept the default DACL (AD-21, Story 70.1 AC "never accepted silently"). Pick the helper (for example koffi FFI, or a small N-API addon) and build it on Windows.
+  tracked: 2026-11-25 as Story 70.9 (epic-70-agents-keep-working.md, sprint-status 70-9); close this entry when 70.9 merges.
   status: open
   severity: medium
   triaged: 2026-11-19 still open — agentLedgerLifecycle.ts:179 still refuses on win32 (refused_platform, fail closed). There is still no named-pipe DACL helper and no second-account test.
@@ -3325,13 +3327,14 @@ location: src/services/kg/workflows/deduplication/blocking/BlockingKeyService.ts
 severity: medium
 reason: `ContactUpdateWorkflow` writes `contact_data` to properties only and `add/update/remove_emails|phones` to entities only, so the two stores diverge. `loadStoredFields` lets properties win and uses entities only to fill gaps, so an `update_phones` on a contact whose `properties.phone` holds the old number keeps the old key; flipping precedence would make `contact_data` edits stale instead. Needs one source of truth for a contact's primary email/phone (or keep properties in sync on entity edits).
 status: open
+decision: 2026-11-25 The primary Email/Phone entity wins over properties — when a contact's primary `has_email`/`has_phone` entity and its properties disagree, the entity wins for the dedup keys (user answer, split out of the Lot O spec `spec-dw-301-305-dedup-key-freshness-write-paths.md`).
 
 ### DW-299: Contacts keyed before DW-282 are never re-keyed from stored state
 
 origin: review of branch `fix/dw-282-dedup-sees-edited-and-synced-contacts` (spec-dw-282-dedup-sees-edited-and-synced-contacts.md), 2026-11-22
 location: src/services/kg/workflows/deduplication/HistoricalDedupSweep.ts (backfill selection)
 severity: medium
-reason: The backfill selects only rows whose properties hold a blockable email/phone, so Apple engine contacts (emails/phones only in source records) and contacts edited through Email/Phone entities before this change keep properties-only keys until they are edited or recreated; a new duplicate of them finds no candidate. Needs a one-time recompute of every current contact. Company and LinkedIn keys are also never filled from source records.
+reason: The backfill selects only rows whose properties hold a blockable email/phone, so Apple engine contacts (emails/phones only in source records) and contacts edited through Email/Phone entities before this change keep properties-only keys until they are edited or recreated; a new duplicate of them finds no candidate. Needs a one-time recompute of every current contact. Company and LinkedIn keys are also never filled from source records. Blocked on DW-298: the one-time recompute must run with the precedence DW-298 settles, or it re-keys every contact twice.
 status: open
 
 ### DW-300: The full "Find duplicates" sweep blocks and scores on properties only while the targeted check uses stored state
@@ -3341,6 +3344,7 @@ location: src/services/kg/workflows/deduplication/HistoricalDedupSweep.ts (field
 severity: medium
 reason: Targeted mode fills email/phone from Email/Phone entities and source records; the full sweep (first-sync and manual) still reads properties only, so the same pair can score differently and a contact whose email lives only in an entity is not paired on it by "Find duplicates". Switching the full sweep changes first-sync auto-merge scoring, so it needs a deliberate decision and a sensitivity check.
 status: open
+decision: 2026-11-25 The full sweep switches to stored state, validated by `merge-sensitivity` — first-sync and manual "Find duplicates" block and score on the same stored state as the targeted check; the `merge-sensitivity` integration suite is the gate for the scoring shift (user answer, split out of the Lot O spec `spec-dw-301-305-dedup-key-freshness-write-paths.md`).
 
 ### DW-301: Merges from the review queue or a sweep auto-merge do not recompute the survivor's blocking keys
 
@@ -3348,7 +3352,8 @@ origin: review of branch `fix/dw-282-dedup-sees-edited-and-synced-contacts` (spe
 location: src/services/kg/workflows/merge (EntityMergeService / MergeOperationsService)
 severity: medium
 reason: Merging moves the loser's Email/Phone relations onto the survivor but leaves its `contact_blocking_keys` row as it was. DW-282 fixed only the create-time auto-merge survivor. Call `BlockingKeyService.recomputeForEntity(survivorId)` after a committed merge.
-status: open
+status: done 2026-11-25
+resolution: `EntityMergeService` takes the stored-state `BlockingKeyService` as an optional `blockingKeyService` dependency (passed by `workflow-services.ts`, `CoreServiceRegistry` and therefore headless). After a committed `mergeEntities` / `mergeWithFieldSelections` it re-keys the survivor and every loser; after a committed `undoMerge`, the survivor and every restored contact. Each id goes through `rekeyContacts` (recompute from stored state, else `removeForEntity` when no longer a current Contact), best-effort and isolated. The merged-away loser's `contact_blocking_keys` row is removed: `BlockingKeyRepository.getCandidates` has no `is_current` filter, and the sweep only drops a non-current candidate in `processPair`, after the per-contact fan-out cap, so stale rows could push real candidates out of the cap. (`spec-dw-301-305-dedup-key-freshness-write-paths.md`)
 
 ### DW-302: Apple engine runs that update an existing contact's source record do not re-key it
 
@@ -3356,7 +3361,8 @@ origin: review of branch `fix/dw-282-dedup-sees-edited-and-synced-contacts` (spe
 location: src/plugins/apple-contacts/sync/composeAppleSyncEngine.ts
 severity: medium
 reason: Only contacts the resolver creates are handed to `PluginContext.contactDedup`; a later run that adds an email/phone to an existing contact's `methods[]` writes outside the facade and leaves its keys stale.
-status: open
+status: done 2026-11-25
+resolution: `AppleLocalStore` records every entity it writes or newly tombstones; the composition's new `drainUpdatedEntityIds()` returns those minus the ids the resolver created (also catching resolver reuse / natural-key matches that attach a record to an existing contact). The plugin hands them to the new `ContactDedupPort.rekeyContacts(ids)`, which re-keys each id from stored state (no duplicate check, per-id isolation). Follow-up DW-339: a tombstoned record still feeds the stored state. (`spec-dw-301-305-dedup-key-freshness-write-paths.md`)
 
 ### DW-303: A group queued by the background check after a facade create is not announced to the renderer
 
@@ -3364,7 +3370,8 @@ origin: review of branch `fix/dw-282-dedup-sees-edited-and-synced-contacts` (spe
 location: src/services/kg/workflows/contactWorkflow/creation/ContactCreationWorkflow.ts (runBackgroundDuplicateCheck)
 severity: low
 reason: The Apple port emits a graph-change refresh when it queues a group; the facade path only logs, because the creation workflow has no graph-change port. The Duplicates queue/badge shows the group only on its next fetch.
-status: open
+status: done 2026-11-25
+resolution: `ContactCreationWorkflow` takes an optional `graphChangePort` (threaded through `ContactWorkflowFacadeServices`, passed by `workflow-services.ts`); when `checkContacts` resolves with `queued > 0` (the queue write has committed) it emits `{ entity_type: 'Contact', operation: 'updated', entity_ids: ['contact-create-dedup-check'] }`, the Apple port's shape. The user-visible refresh is still pending: neither the Duplicates badge nor the queue list refetches on that event, tracked by DW-338. (`spec-dw-301-305-dedup-key-freshness-write-paths.md`)
 
 ### DW-304: The headless MCP server never runs the automatic duplicate check
 
@@ -3372,7 +3379,8 @@ origin: review of branch `fix/dw-282-dedup-sees-edited-and-synced-contacts` (spe
 location: src/mcp/headlessInit.ts, src/core/composition/CoreServiceRegistry.ts:375
 severity: medium
 reason: `ContactWorkflowFacade.setDuplicateDetectionService` is called only by `ElectronAdapter`; the headless composition wires neither it nor the historical sweep, so contacts created through the standalone MCP server get no check (the in-app agent surface is covered).
-status: open
+status: done 2026-11-25
+resolution: `headlessInit` builds a `HistoricalDedupSweep` (stored-state key service, `DuplicateGroupRepository`, the shared matcher and source-record repo, the registry's merge service), sets it on its `DuplicateDetectionService` and calls `contactWorkflowService.setDuplicateDetectionService(...)` — only when the database is writable. No graph-change port headless: a group queued there shows on the app's next fetch. (`spec-dw-301-305-dedup-key-freshness-write-paths.md`)
 
 ### DW-305: Unverified — Apple-created contact ids may be dropped when an engine run finishes before the dedup checker is set
 
@@ -3380,7 +3388,8 @@ origin: review of branch `fix/dw-282-dedup-sees-edited-and-synced-contacts` (spe
 location: src/electron/initialization/contactDedupWiring.ts (checker null branch), src/plugins/apple-contacts/index.ts
 severity: medium
 reason: `drainCreatedEntityIds()` clears the ids before the port checks whether `setContactDedupChecker` has run; if an Apple run at startup completes before `ElectronAdapter` sets it, those contacts are never checked. Settle by tracing plugin load order against the adapter's duplicate-detection init.
-status: open
+status: done 2026-11-25
+resolution: Confirmed: plugins load in `ElectronAdapter` Phase 6 and `setContactDedupChecker` runs after the Phase 7 duplicate-detection init, so an Apple run finishing in between dropped its created ids. While the checker is null the port now buffers the ids (deduplicated, capped at 10,000 with the overflow logged); a non-null `setContactDedupChecker` flushes each buffer once through the same check-and-announce path. (`spec-dw-301-305-dedup-key-freshness-write-paths.md`)
 
 ### DW-306: The legacy `checkSingleContact` / `duplicate_suggestions` path has no caller left
 
@@ -3592,7 +3601,8 @@ location: package.json
 source_spec: `_bmad-output/implementation-artifacts/spec-dw-85-93-94-100-103-107-117-153-189-191-graph-helpers-dead-code.md`
 severity: low
 reason: Lot K deleted `runHubSpokeLayout`, the last production import of `graphology-layout-force`, and the two dead `vi.mock('graphology-layout-force')` blocks in tests. The package is still listed in `package.json` and the lockfile. The spec forbade removing it there because the worktree shares `node_modules` with the main checkout. Remove it from `package.json` and `package-lock.json` in a normal checkout, then confirm `grep -rn graphology-layout-force src tests scripts` is empty and the build still passes.
-status: open
+status: done 2026-11-25
+resolution: resolved by Lot N (`spec-dw-112-329-331-graph-cleanup-followup.md`): removed with `npm uninstall --package-lock-only`; the lockfile diff touches only the package's two entries. `grep -rn graphology-layout-force src tests scripts` is empty. A worktree sharing the main checkout's `node_modules` still shows the installed copy as `extraneous` until the next `npm install` there.
 
 ### DW-330: Record the graph Escape's non-text-input exception and the "a text field must handle its own Escape" rule in `src/renderer/CLAUDE.md`
 
@@ -3610,6 +3620,16 @@ location: src/renderer/src/components/RelationshipGraph/SigmaGraphCanvas.tsx
 source_spec: `_bmad-output/implementation-artifacts/spec-dw-246-247-248-249-graph-keyboard.md`
 severity: low
 reason: Lot L freed one line by dropping a no-op `useMemo` to fit the focus-fallback wiring. Any further change to the file fails `check:components`. Extract the two context-menu render blocks (entity and inferred-edge menus with their handlers) into a small `SigmaContextMenus` component, which also gives the canvas container ref a natural home instead of the `data-testid` lookup in `KnowledgeGraphView`'s focus fallback.
+status: done 2026-11-25
+resolution: resolved by Lot N (`spec-dw-112-329-331-graph-cleanup-followup.md`): `SigmaContextMenus.tsx` renders both menus while the canvas keeps their state and handlers; a new `canvasContainerRef` prop hands `KnowledgeGraphView` the container for its focus fallback, replacing the `querySelector` and `rootRef`. `SigmaGraphCanvas.tsx` is at 481/500 after the rename.
+
+### DW-337: Stores and graph components import `GraphNodeMode` from the `useGraphModel.positionCache` hook sidecar
+
+origin: Lot N review (blind hunter), 2026-11-25
+location: src/renderer/src/hooks/domain/useGraphModel.positionCache.ts; importers include src/renderer/src/stores/ui/types.ts, src/renderer/src/stores/ui/graphSlice.ts, src/renderer/src/graph-mode/GraphRail.tsx
+source_spec: `_bmad-output/implementation-artifacts/spec-dw-112-329-331-graph-cleanup-followup.md`
+severity: low
+reason: About 20 files, including the UI store layer, take `GraphNodeMode` and `DEFAULT_GRAPH_NODE_MODE` from a hook family's position-cache file, so the store depends on a hook internal named after cache details. Move both into a neutral module (e.g. `hooks/domain/graphNodeMode.ts` or a shared graph types file) and update the importers; no behaviour change. Pre-existing, surfaced by the Lot N rename, which kept scope to renaming.
 status: open
 
 ### DW-332: Migration 20260713020000 erased every `ai_suggestion_audit` row on databases that had suggestions (known, unrecoverable)
@@ -3637,7 +3657,8 @@ location: src/services/kg/workflows/suggestionApproval/SuggestionBlocklistServic
 source_spec: `_bmad-output/implementation-artifacts/spec-77-6-every-suggestion-kind-has-exactly-one-handler-with-before-values-recorded.md`
 severity: high
 reason: 20260214100000 rebuilt `dismissed_email_blocklist` as `id INTEGER PRIMARY KEY AUTOINCREMENT, email, reason, dismissed_by, created_at` (no `suggestion_id`, confirmed with `PRAGMA table_xinfo` on a database built from the full migration chain). `addToBlocklist` still inserts `(id, email, reason, dismissed_by, suggestion_id)` with a UUID `id`, so every insert fails (unknown column; a UUID in an INTEGER PRIMARY KEY), and the catch only logs a warning that includes the normalized email (PII in logs). The unit and integration suites hand-build the old blocklist schema, which hides it. Effect: a dismissed Gmail suggestion can be suggested again, and Epic 77's `dismissed` refusal reason (77.1 / 77.3 `refused: dismissed`) has nothing to read. Fix forward: write to the live columns (or add `suggestion_id` with a migration), make the tests use the migrated schema, and drop the address from the log.
-status: open
+resolution: 2026-11-25 fix/dw-334-dismiss-blocklist — `SuggestionBlocklistService.addToBlocklist` writes the live columns `(email, reason, dismissed_by)` and lets SQLite assign the integer id; the unused `suggestionId` argument is removed (the live table has no such column, so the link never existed in production). `getBlockedEmails` orders by `created_at DESC, id DESC` (it named the removed `dismissed_at`, so the list was always empty). No log line carries the address any more, and a failed write is logged at error level. Tests: one shared live schema (`tests/helpers/blocklist-schema.ts`) replaces seven hand-built copies of the 20260211 shape, and `tests/integration/migrations/dismissed-email-blocklist-live-schema.test.ts` runs the full migration chain, exercises every method on it and fails if the shared schema drifts from the migrated one. Not changed: a failed blocklist write still does not fail the dismissal.
+status: done 2026-11-25
 
 ### DW-335: Approval audit rows keep copies of personal data after the contact is deleted
 
@@ -3657,7 +3678,33 @@ severity: low
 reason: Pre-existing behaviour, moved unchanged into the 77.6 applier: approving a contact suggestion creates the Email (or Company) entity, then the `has_email` (or `works_at`) relation, inside a try/catch that only logs. If the relation write throws after the entity was created, the error is swallowed and the approval transaction commits with an unlinked Email/Company entity (77.6 now at least records it as `entity_created`). Wrap each best-effort step in a SAVEPOINT so a failed step rolls back its own rows, or make the step all-or-nothing.
 status: open
 
-### DW-337: No test covers a failed audit on the pending-host revoke (Ignore) path
+### DW-338: The Duplicates badge and queue never refetch on a graph-change event
+
+origin: Lot O (`spec-dw-301-305-dedup-key-freshness-write-paths.md`), DW-303 verification, 2026-11-25
+location: src/renderer/src/hooks/domain/useDuplicateCount.ts, src/renderer/src/components/DuplicateManagement/hooks/useDuplicateListState.ts
+source_spec: `spec-dw-301-305-dedup-key-freshness-write-paths.md`
+severity: low
+reason: The Apple dedup port and (since DW-303) the facade background check emit a `Contact` `updated` graph change when they queue a review group, but `useDuplicateCount` fetches once on mount and `useDuplicateListState` has no `kg:change` subscription either, so the rail badge and an open Duplicates queue still show a new group only on their next fetch. Subscribe both to `Contact` changes (or add a dedicated duplicates refresh) so the announcement reaches them.
+status: open
+
+### DW-339: A tombstoned Apple source record still feeds a contact's stored-state blocking keys
+
+origin: Lot O (`spec-dw-301-305-dedup-key-freshness-write-paths.md`), DW-302 review, 2026-11-25
+location: src/services/kg/workflows/deduplication/blocking/BlockingKeyService.ts (sourceRecordElements), src/repositories/ContactSourceRecordRepository.ts (getByEntity)
+source_spec: `spec-dw-301-305-dedup-key-freshness-write-paths.md`
+severity: low
+reason: `AppleLocalStore.tombstone` keeps the last payload and only marks `provenance.deleted`; `ContactSourceRecordRepository.getByEntity` does not filter tombstones, so `loadStoredFields` still fills a missing email/phone from the deleted card. DW-302 now re-keys a tombstoned contact, but the recompute keeps the deleted card's values. Skip tombstoned records when reading source-record elements (Lot O could not change `loadStoredFields`).
+status: open
+
+### DW-340: Blocking keys hold one email/phone per contact, so a merge survivor that already has an email is not keyed on the loser's
+
+origin: Lot O (`spec-dw-301-305-dedup-key-freshness-write-paths.md`) review, 2026-11-25
+location: src/services/kg/workflows/deduplication/blocking/BlockingKeyService.ts (loadStoredFields), src/repositories/BlockingKeyRepository.ts
+source_spec: `spec-dw-301-305-dedup-key-freshness-write-paths.md`
+severity: medium
+reason: `contact_blocking_keys` has a single `email_norm` and `phone_e164` column, and `loadStoredFields` fills them with `??=` (stored properties win, entities and source records only fill gaps). DW-301 re-keys a merge survivor, but when the survivor already had an email or phone, the loser's moved-over email/phone never becomes a key, so a new contact sharing only the loser's address finds no candidate. Belongs with the DW-298 keying-rule lot: either key every email/phone (a child key table) or decide which one wins.
+
+### DW-341: No test covers a failed audit on the pending-host revoke (Ignore) path
 
 origin: Story 71.4 review (verification gap), 2026-11-25
 location: src/services/kg/privacy/ConsentService.ts (writeRevoke, host path with no Consent)
@@ -3666,7 +3713,7 @@ severity: low
 reason: 71.4 makes revoking a pending host create a revoked Consent and then its audit row, relying on the `hostWrite` → `runConsentWrite` transaction to roll the Consent back if the audit write fails. That rollback is tested for grant only. Add a case where `audit.logEvent` fails on `revokeHost` for a pending host: the result fails, no Consent entity remains, and the host still reads `pending`. Natural moment: when 71.6 starts reading this audit trail.
 status: open
 
-### DW-338: The consent audit decoder drops `host_id` for every agent-host row
+### DW-342: The consent audit decoder drops `host_id` for every agent-host row
 
 origin: Story 71.4 review (blind hunter), 2026-11-25
 location: src/services/kg/privacy/consentAuditMetadata.ts (`ConsentAuditMetadata`)

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: EUPL-1.2
-// Helper functions for useExpandCollapseGraph — extracted to keep hook file under max-lines limit.
+// Helper functions for useGraphModel — extracted to keep hook file under max-lines limit.
 
 import { MultiGraph } from 'graphology';
 import forceAtlas2 from 'graphology-layout-forceatlas2';
@@ -8,7 +8,7 @@ import betweennessCentrality from 'graphology-metrics/centrality/betweenness';
 import {
   DEFAULT_GRAPH_NODE_MODE,
   type GraphNodeMode,
-} from './useExpandCollapseGraph.positionCache';
+} from './useGraphModel.positionCache';
 import {
   countDistinctHubContacts,
   getDeclutterPolicy,

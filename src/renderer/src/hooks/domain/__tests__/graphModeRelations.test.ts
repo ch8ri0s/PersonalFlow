@@ -14,7 +14,7 @@
 
 import { describe, it, expect } from 'vitest';
 import { MODE_RELATION_TYPES, relationsForMode } from '../graphModeRelations';
-import type { GraphNodeMode } from '../useExpandCollapseGraph.positionCache';
+import type { GraphNodeMode } from '../useGraphModel.positionCache';
 
 /**
  * Derived from the production map, NOT hand-written. A literal list here would

@@ -80,6 +80,7 @@ export class ContactWorkflowFacade extends BaseService {
       dedupeKeyService: services.dedupeKeyService,
       duplicateDetectionService: services.duplicateDetectionService,
       unifiedMatcher: services.unifiedMatcher,
+      graphChangePort: services.graphChangePort,
     });
 
     this.updateWorkflow = new ContactUpdateWorkflow({

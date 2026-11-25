@@ -446,14 +446,25 @@ export class AppleContactsPlugin implements Plugin {
    * before). Not awaited: a first run can create thousands of contacts, and
    * the check must not hold the single-flight engine pass. The port never
    * throws.
+   *
+   * DW-302: existing contacts whose source record the run updated or
+   * tombstoned are re-keyed from their stored state (re-key only, no
+   * duplicate check). Created ids are drained first so they are never
+   * re-keyed twice.
    */
   private checkCreatedContactsForDuplicates(
     ctx: PluginContext,
     composition: AppleSyncEngineComposition
   ): void {
     const createdIds = composition.drainCreatedEntityIds();
-    if (createdIds.length === 0 || !ctx.contactDedup) return;
-    void ctx.contactDedup.checkNewContacts(createdIds);
+    const updatedIds = composition.drainUpdatedEntityIds();
+    if (!ctx.contactDedup) return;
+    if (createdIds.length > 0) {
+      void ctx.contactDedup.checkNewContacts(createdIds);
+    }
+    if (updatedIds.length > 0) {
+      void ctx.contactDedup.rekeyContacts(updatedIds);
+    }
   }
 
   /**

@@ -41,6 +41,7 @@ import {
 } from '../../src/electron/handlers/migrated/chatHandlerHelpers';
 import { up as fixAiSuggestionsSchemaUp } from '../../src/database/migrations/20260218100000-fix-ai-suggestions-schema';
 import { up as widenJobChangeUp } from '../../src/database/migrations/20260713020000-widen-suggestion-type-job-change';
+import { DISMISSED_EMAIL_BLOCKLIST_DDL } from '../helpers/blocklist-schema';
 
 /** Ids announced for (entity_type, operation), across all changes. */
 function idsFor(
@@ -228,14 +229,7 @@ describe('workflow writes announce themselves (Story 80.3)', () => {
           original_payload TEXT,
           created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
         );
-        CREATE TABLE IF NOT EXISTS dismissed_email_blocklist (
-          id TEXT PRIMARY KEY,
-          email TEXT NOT NULL UNIQUE,
-          reason TEXT NOT NULL DEFAULT 'user_dismissed',
-          dismissed_at TEXT NOT NULL DEFAULT (datetime('now')),
-          dismissed_by TEXT,
-          suggestion_id TEXT
-        );
+        ${DISMISSED_EMAIL_BLOCKLIST_DDL}
       `);
       // The approval wraps its writes in the IDatabaseAccess manual
       // transaction; the harness names those methods commit / rollback.

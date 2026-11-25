@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: EUPL-1.2
 /**
- * Unit tests for the pure useExpandCollapseGraph helper functions — the
- * general-purpose suite for `useExpandCollapseGraph.helpers.ts`. Topic suites
+ * Unit tests for the pure useGraphModel helper functions — the
+ * general-purpose suite for `useGraphModel.helpers.ts`. Topic suites
  * (carryOver, chunkedLayout, nodeVisibilityParity, sigmaNodeReducerHelpers,
  * useClearHiddenFocus) also import the module for their narrower concerns.
  *
@@ -37,7 +37,7 @@ import {
   TAG_HUB_MIN_SIZE,
   TAG_HUB_MAX_SIZE,
   COMPANY_MASS,
-} from '../../../src/renderer/src/hooks/domain/useExpandCollapseGraph.helpers';
+} from '../../../src/renderer/src/hooks/domain/useGraphModel.helpers';
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 

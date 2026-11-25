@@ -354,10 +354,7 @@ export function useGraphModel({
         ),
         selectedNodeId:
           selectedNodeId !== undefined ? selectedNodeId : prev.selectedNodeId,
-        seedEdgesLoaded:
-          seedEdgesLoaded !== undefined
-            ? seedEdgesLoaded
-            : prev.seedEdgesLoaded,
+        seedEdgesLoaded: seedEdgesLoaded ?? prev.seedEdgesLoaded,
         declutter,
         layoutVersion: bumpLayout ? prev.layoutVersion + 1 : prev.layoutVersion,
         layoutSettled: layoutSettled ?? prev.layoutSettled,

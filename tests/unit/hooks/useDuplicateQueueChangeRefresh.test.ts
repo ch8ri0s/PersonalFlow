@@ -62,6 +62,15 @@ describe('useDuplicateQueueChangeRefresh', () => {
     expect(refresh).toHaveBeenCalledTimes(1);
   });
 
+  it('ignores a change that carries no entity id (no throw)', () => {
+    const refresh = vi.fn();
+    renderHook(() => useDuplicateQueueChangeRefresh(refresh));
+
+    expect(() => emit({ operation: 'updated' })).not.toThrow();
+    vi.advanceTimersByTime(DUPLICATE_QUEUE_REFRESH_DEBOUNCE_MS);
+    expect(refresh).not.toHaveBeenCalled();
+  });
+
   it('ignores ordinary contact edits', () => {
     const refresh = vi.fn();
     renderHook(() => useDuplicateQueueChangeRefresh(refresh));

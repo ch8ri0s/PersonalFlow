@@ -19,6 +19,8 @@ describe('duplicate-queue change ids (DW-338)', () => {
     expect(isDuplicateQueueChangeId('9b2f0c4e-contact-uuid')).toBe(false);
     expect(isDuplicateQueueChangeId('dedup-check-something')).toBe(false);
     expect(isDuplicateQueueChangeId('-dedup-check')).toBe(false);
+    expect(isDuplicateQueueChangeId(undefined)).toBe(false);
+    expect(isDuplicateQueueChangeId(null)).toBe(false);
   });
 
   it('refuses an empty source', () => {

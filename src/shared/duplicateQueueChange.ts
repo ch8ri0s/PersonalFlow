@@ -19,9 +19,14 @@ export function dedupCheckChangeId(source: string): string {
   return `${source}${DEDUP_CHECK_ID_SUFFIX}`;
 }
 
-/** Whether `id` is a duplicate-queue announcement id. */
-export function isDuplicateQueueChangeId(id: string): boolean {
+/**
+ * Whether `id` is a duplicate-queue announcement id. Takes `unknown`: some
+ * `kg:change` payloads carry no entity id, so `changedIds` can yield
+ * `undefined`.
+ */
+export function isDuplicateQueueChangeId(id: unknown): boolean {
   return (
+    typeof id === 'string' &&
     id.length > DEDUP_CHECK_ID_SUFFIX.length &&
     id.endsWith(DEDUP_CHECK_ID_SUFFIX)
   );

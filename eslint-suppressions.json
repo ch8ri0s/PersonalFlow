@@ -1678,15 +1678,6 @@
   },
   "src/renderer/src/components/settings/panels/AISettingsPanel.tsx": {
     "@typescript-eslint/no-explicit-any": {
-      "count": 2
-    },
-    "@typescript-eslint/prefer-optional-chain": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 1
-    },
-    "sonarjs/cognitive-complexity": {
       "count": 1
     }
   },
@@ -2275,7 +2266,7 @@
   },
   "src/renderer/src/pages/contacts/helpers/contactOperations.ts": {
     "@typescript-eslint/no-explicit-any": {
-      "count": 7
+      "count": 3
     }
   },
   "src/renderer/src/pages/contacts/index.tsx": {
@@ -2293,7 +2284,7 @@
   },
   "src/renderer/src/pages/contacts/useContactsLogic.ts": {
     "@typescript-eslint/no-explicit-any": {
-      "count": 2
+      "count": 1
     },
     "max-lines-per-function": {
       "count": 1
@@ -2334,11 +2325,8 @@
     }
   },
   "src/renderer/src/pages/settings/useSettingsLogic.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 2
-    },
     "max-lines-per-function": {
-      "count": 2
+      "count": 1
     }
   },
   "src/renderer/src/services/AnalyticsService.ts": {

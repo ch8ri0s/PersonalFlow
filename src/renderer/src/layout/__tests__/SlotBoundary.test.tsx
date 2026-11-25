@@ -255,7 +255,7 @@ describe('SlotBoundary', () => {
 
       const fallback = screen.getByTestId('shell-slot-error');
       expect(fallback).toHaveTextContent('The graph could not be loaded.');
-      expect(fallback).not.toHaveTextContent('errors.pageNotFound');
+      expect(fallback).not.toHaveTextContent('This page could not be loaded');
       expect(screen.getByTestId('shell-slot-go-home')).toBeInTheDocument();
       expect(
         screen.getByTestId('shell-slot-back-to-classic')

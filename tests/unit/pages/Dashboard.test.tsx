@@ -33,12 +33,13 @@ vi.mock('../../../src/renderer/src/hooks/app/useTranslation', () => ({
         profileGaps: 'Contacts with Profile Gaps',
         profileGapsUnavailable: 'Profile gap count unavailable',
         recentActivity: 'Recent Activity',
+        viewAllContacts: 'View All Contacts',
       };
       return translations[key] || key;
     },
     tNavigation: (key: string) => {
       const translations: Record<string, string> = {
-        contacts: 'View All Contacts',
+        contacts: 'Contacts',
         companies: 'Companies',
       };
       return translations[key] || key;

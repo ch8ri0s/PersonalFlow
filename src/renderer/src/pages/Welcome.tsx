@@ -12,9 +12,12 @@ import type { SupportedLanguage } from '../i18n';
 /** Language option including "system" auto-detect */
 type LanguageOption = SupportedLanguage | 'system';
 
-/** Labels for language options (not translated — always show native name) */
+/**
+ * Native names of the languages — never translated. "system" is not a
+ * language: its label comes from the translations.
+ */
 const LANGUAGE_LABELS: Record<LanguageOption, string> = {
-  system: 'System',
+  system: '',
   en: 'English',
   fr: 'Français',
 };
@@ -47,6 +50,10 @@ export const Welcome: React.FC = () => {
   const { t, setLanguage, currentLanguage } = useTranslation();
   const { completeOnboarding } = useOnboarding();
   const [dropdownOpen, setDropdownOpen] = useState(false);
+  const langLabel = (option: LanguageOption): string =>
+    option === 'system'
+      ? t('onboarding.welcome.systemLanguage')
+      : getLangLabel(option);
 
   // Close dropdown on Escape key
   useEffect(() => {
@@ -124,14 +131,14 @@ export const Welcome: React.FC = () => {
             aria-haspopup="listbox"
             className="inline-flex items-center gap-2 px-3 min-h-[44px] rounded-lg border text-sm transition-colors focus:outline-none focus:ring-2 focus:ring-offset-2 backdrop-blur-sm"
             style={{
-              background: 'rgba(255, 255, 255, 0.5)',
-              borderColor: 'rgba(30, 61, 89, 0.12)',
-              color: '#1E3D59',
+              background: 'color-mix(in srgb, var(--card) 50%, transparent)',
+              borderColor: 'var(--border)',
+              color: 'var(--foreground)',
             }}
             data-testid="language-selector"
           >
             <Globe className="w-4 h-4" aria-hidden="true" />
-            <span>{getLangLabel(selectedOption)}</span>
+            <span>{langLabel(selectedOption)}</span>
             <ChevronDown
               className={`w-3 h-3 transition-transform ${dropdownOpen ? 'rotate-180' : ''}`}
               aria-hidden="true"
@@ -151,8 +158,9 @@ export const Welcome: React.FC = () => {
                 aria-label={t('onboarding.welcome.languageSelector')}
                 className="absolute right-0 mt-1 z-20 rounded-lg border backdrop-blur-md overflow-hidden min-w-[140px] shadow-lg"
                 style={{
-                  background: 'rgba(255, 255, 255, 0.9)',
-                  borderColor: 'rgba(30, 61, 89, 0.12)',
+                  background:
+                    'color-mix(in srgb, var(--card) 90%, transparent)',
+                  borderColor: 'var(--border)',
                 }}
               >
                 {(Object.keys(LANGUAGE_LABELS) as LanguageOption[]).map(
@@ -161,33 +169,29 @@ export const Welcome: React.FC = () => {
                       key={option}
                       role="option"
                       aria-selected={selectedOption === option}
+                      tabIndex={0}
                       onClick={() => handleLanguageChange(option)}
-                      className={`px-4 py-2 text-sm cursor-pointer transition-colors ${
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          void handleLanguageChange(option);
+                        }
+                      }}
+                      className={`px-4 py-2 text-sm cursor-pointer transition-colors hover:bg-foreground/5 focus:bg-foreground/5 focus:outline-none ${
                         selectedOption === option ? 'font-medium' : ''
                       }`}
                       style={{
-                        color: '#1E3D59',
+                        color: 'var(--foreground)',
                         ...(selectedOption === option
                           ? { background: 'rgba(250, 152, 25, 0.15)' }
                           : undefined),
                       }}
-                      onMouseEnter={(e) => {
-                        if (selectedOption !== option) {
-                          e.currentTarget.style.background =
-                            'rgba(30, 61, 89, 0.06)';
-                        }
-                      }}
-                      onMouseLeave={(e) => {
-                        if (selectedOption !== option) {
-                          e.currentTarget.style.background = '';
-                        }
-                      }}
                     >
-                      {getLangLabel(option)}
+                      {langLabel(option)}
                       {option === 'system' && (
                         <span
                           className="ml-1 text-xs"
-                          style={{ color: 'rgba(30, 61, 89, 0.4)' }}
+                          style={{ color: 'var(--muted-foreground)' }}
                         >
                           ({getLangLabel(getSystemLanguage())})
                         </span>
@@ -206,7 +210,7 @@ export const Welcome: React.FC = () => {
         <img src={logoColor} alt="PersonalFLOW" className="h-16 mb-4" />
         <p
           className="text-lg max-w-md"
-          style={{ color: 'rgba(30, 61, 89, 0.7)' }}
+          style={{ color: 'var(--muted-foreground)' }}
         >
           {t('onboarding.welcome.subtitle')}
         </p>
@@ -244,18 +248,19 @@ export const Welcome: React.FC = () => {
               className="inline-block text-xs font-medium px-2 py-0.5 rounded-full mb-2"
               style={{
                 background: 'rgba(250, 152, 25, 0.15)',
-                color: '#B36B00',
+                color:
+                  'color-mix(in srgb, var(--action-primary) 55%, var(--foreground))',
               }}
             >
               {t('onboarding.welcome.gmailPath.recommended')}
             </span>
             <h2
               className="text-lg font-semibold mb-1"
-              style={{ color: '#1E3D59' }}
+              style={{ color: 'var(--foreground)' }}
             >
               {t('onboarding.welcome.gmailPath.title')}
             </h2>
-            <p className="text-sm" style={{ color: 'rgba(30, 61, 89, 0.6)' }}>
+            <p className="text-sm" style={{ color: 'var(--muted-foreground)' }}>
               {t('onboarding.welcome.gmailPath.description')}
             </p>
           </div>
@@ -267,8 +272,8 @@ export const Welcome: React.FC = () => {
           aria-label={t('onboarding.welcome.linkedinPath.title')}
           className="flex-1 min-w-[200px] flex flex-col items-center gap-4 p-8 rounded-xl border backdrop-blur-sm transition-all text-left focus:outline-none focus:ring-2 focus:ring-offset-2 hover:shadow-lg"
           style={{
-            background: 'rgba(255, 255, 255, 0.65)',
-            borderColor: 'rgba(30, 61, 89, 0.12)',
+            background: 'color-mix(in srgb, var(--card) 65%, transparent)',
+            borderColor: 'var(--border)',
           }}
           data-testid="welcome-path-linkedin"
         >
@@ -285,16 +290,16 @@ export const Welcome: React.FC = () => {
           <div className="text-center">
             <h2
               className="text-lg font-semibold mb-1"
-              style={{ color: '#1E3D59' }}
+              style={{ color: 'var(--foreground)' }}
             >
               {t('onboarding.welcome.linkedinPath.title')}
             </h2>
-            <p className="text-sm" style={{ color: 'rgba(30, 61, 89, 0.6)' }}>
+            <p className="text-sm" style={{ color: 'var(--muted-foreground)' }}>
               {t('onboarding.welcome.linkedinPath.description')}
             </p>
             <p
               className="text-xs mt-1"
-              style={{ color: 'rgba(30, 61, 89, 0.4)' }}
+              style={{ color: 'var(--muted-foreground)' }}
             >
               {t('onboarding.welcome.linkedinPath.compatibility')}
             </p>
@@ -308,8 +313,8 @@ export const Welcome: React.FC = () => {
           data-testid="welcome-path-manual"
           className="flex-1 min-w-[200px] flex flex-col items-center gap-4 p-8 rounded-xl border backdrop-blur-sm transition-all text-left focus:outline-none focus:ring-2 focus:ring-offset-2 hover:shadow-lg"
           style={{
-            background: 'rgba(255, 255, 255, 0.65)',
-            borderColor: 'rgba(30, 61, 89, 0.12)',
+            background: 'color-mix(in srgb, var(--card) 65%, transparent)',
+            borderColor: 'var(--border)',
           }}
         >
           <div
@@ -325,11 +330,11 @@ export const Welcome: React.FC = () => {
           <div className="text-center">
             <h2
               className="text-lg font-semibold mb-1"
-              style={{ color: '#1E3D59' }}
+              style={{ color: 'var(--foreground)' }}
             >
               {t('onboarding.welcome.manualPath.title')}
             </h2>
-            <p className="text-sm" style={{ color: 'rgba(30, 61, 89, 0.6)' }}>
+            <p className="text-sm" style={{ color: 'var(--muted-foreground)' }}>
               {t('onboarding.welcome.manualPath.description')}
             </p>
           </div>
@@ -342,7 +347,7 @@ export const Welcome: React.FC = () => {
           onClick={handleSkip}
           aria-label={t('onboarding.welcome.skipAriaLabel')}
           className="min-h-[44px] px-4 text-sm underline-offset-4 hover:underline transition-colors focus:outline-none focus:ring-2 focus:ring-offset-2 rounded inline-flex items-center"
-          style={{ color: 'rgba(30, 61, 89, 0.5)' }}
+          style={{ color: 'var(--muted-foreground)' }}
         >
           {t('onboarding.welcome.skip')}
         </button>

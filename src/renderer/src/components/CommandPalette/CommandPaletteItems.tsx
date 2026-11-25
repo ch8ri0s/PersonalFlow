@@ -9,7 +9,7 @@
 import * as React from 'react';
 import { useTranslation } from 'react-i18next';
 import { Command } from 'cmdk';
-import { Plus, Clock, Activity } from 'lucide-react';
+import { Plus } from 'lucide-react';
 import { Avatar, AvatarFallback, AvatarImage } from '../../ui/Avatar';
 import type { ContactSearchResult } from '../../hooks/domain/useContactTextSearch';
 import type { NavigationEntry } from '../../hooks/domain/useNavigationHistory';
@@ -192,16 +192,12 @@ export const ContactResultItem: React.FC<{
 export const COMMAND_ICONS: Record<string, React.ReactNode> = {
   'create-contact': <Plus size={16} />,
   'create-company': <Plus size={16} />,
-  recent: <Clock size={16} />,
-  activity: <Activity size={16} />,
 };
 
-/** Command badge mapping (Story 29.3: moved from CommandPalette.tsx) */
+/** Commands that carry a badge, and the translation key of its text. */
 export const COMMAND_BADGES: Record<string, string> = {
-  'create-contact': 'New',
-  'create-company': 'New',
-  recent: 'View',
-  activity: 'View',
+  'create-contact': 'commandPalette.badges.new',
+  'create-company': 'commandPalette.badges.new',
 };
 
 /** Slash command section (Story 29.3: extracted from CommandPalette.tsx) */
@@ -228,7 +224,7 @@ export const SlashCommandSection: React.FC<{
           <span>{t(command.labelKey)}</span>
           {COMMAND_BADGES[command.id] && (
             <span className="ml-auto text-[10px] font-medium px-1.5 py-0.5 rounded bg-muted text-muted-foreground">
-              {COMMAND_BADGES[command.id]}
+              {t(COMMAND_BADGES[command.id])}
             </span>
           )}
           {command.shortcut && (

@@ -76,12 +76,6 @@ export const CompanyDetailView: React.FC<CompanyDetailViewProps> = ({
     navigate('/companies');
   };
 
-  const handleEdit = () => {
-    if (onEdit) {
-      onEdit();
-    }
-  };
-
   const handleDeleteConfirm = () => {
     if (onDelete) {
       onDelete();
@@ -142,7 +136,7 @@ export const CompanyDetailView: React.FC<CompanyDetailViewProps> = ({
         setIsAddTagDialogOpen={setIsAddTagDialogOpen}
         onBack={handleBack}
         onAddNote={handleAddNote}
-        onEdit={handleEdit}
+        onEdit={onEdit}
         onRequestDelete={() => setDeleteDialogOpen(true)}
         onAddTag={handleAddTag}
         navigateToPrevious={navigateToPrevious}

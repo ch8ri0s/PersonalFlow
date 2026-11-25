@@ -173,16 +173,29 @@ describe('COMMANDS', () => {
     const ids = COMMANDS.map((cmd) => cmd.id);
     expect(ids).toContain('create-contact');
     expect(ids).toContain('create-company');
-    expect(ids).toContain('recent');
-    expect(ids).toContain('activity');
+    expect(ids).not.toContain('recent');
+    expect(ids).not.toContain('activity');
+    expect(ids).toEqual(
+      expect.arrayContaining([
+        'tasks',
+        'duplicates',
+        'suggestions',
+        'recheck-queue',
+        'bookmarks',
+      ])
+    );
     expect(ids).toContain('settings');
     expect(ids).toContain('dashboard');
     expect(ids).toContain('contacts');
     expect(ids).toContain('companies');
   });
 
-  it('should have 8 commands', () => {
-    expect(COMMANDS).toHaveLength(8);
+  it('should have 11 commands', () => {
+    expect(COMMANDS).toHaveLength(11);
+  });
+
+  it('advertises no keyboard shortcut that the shell does not implement', () => {
+    expect(COMMANDS.filter((cmd) => cmd.shortcut)).toEqual([]);
   });
 
   it('should have labelKey and action on every command', () => {
@@ -202,12 +215,6 @@ describe('COMMANDS', () => {
     expect(createCompany?.labelKey).toBe(
       'commandPalette.commands.createCompany'
     );
-
-    const recent = COMMANDS.find((c) => c.id === 'recent');
-    expect(recent?.labelKey).toBe('commandPalette.commands.recent');
-
-    const activity = COMMANDS.find((c) => c.id === 'activity');
-    expect(activity?.labelKey).toBe('commandPalette.commands.activity');
   });
 });
 
@@ -464,8 +471,11 @@ describe('useCommandPaletteLogic', () => {
     });
 
     it.each([
-      ['recent', '/dashboard'],
-      ['activity', '/dashboard'],
+      ['tasks', '/tasks'],
+      ['duplicates', '/duplicates'],
+      ['suggestions', '/suggestions'],
+      ['recheck-queue', '/recheck-queue'],
+      ['bookmarks', '/bookmarks'],
       ['settings', '/settings'],
       ['dashboard', '/dashboard'],
       ['contacts', '/contacts'],

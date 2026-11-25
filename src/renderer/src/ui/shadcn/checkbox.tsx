@@ -17,7 +17,7 @@ const Checkbox = React.forwardRef<
     ref={ref}
     className={cn(
       // Base
-      'peer inline-flex size-4 shrink-0 items-center justify-center rounded-[var(--radius-sm)] border border-input bg-background text-foreground outline-none ring-offset-background transition-colors',
+      'peer inline-flex size-4 shrink-0 items-center justify-center rounded-[var(--radius-sm)] border border-muted-foreground bg-background text-foreground outline-none ring-offset-background transition-colors',
       // Focus ring
       'focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2',
       // Disabled

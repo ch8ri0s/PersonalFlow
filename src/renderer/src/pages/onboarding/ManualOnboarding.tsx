@@ -223,8 +223,10 @@ export const ManualOnboarding: React.FC = () => {
       style={{ background: 'var(--gradient-hero)' }}
     >
       <div
-        className="w-full max-w-md rounded-2xl border border-white/40 backdrop-blur-sm p-8"
-        style={{ background: 'rgba(255, 255, 255, 0.7)' }}
+        className="w-full max-w-md rounded-2xl border border-border backdrop-blur-sm p-8"
+        style={{
+          background: 'color-mix(in srgb, var(--card) 70%, transparent)',
+        }}
       >
         {/* Header */}
         <div className="mb-8 text-center">

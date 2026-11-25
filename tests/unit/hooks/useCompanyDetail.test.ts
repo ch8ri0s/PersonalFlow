@@ -143,7 +143,6 @@ describe('useCompanyDetail', () => {
       expect(result.current).toHaveProperty('error');
       expect(result.current).toHaveProperty('refetch');
       expect(result.current).toHaveProperty('refetchNotes');
-      expect(result.current).toHaveProperty('handleEdit');
       expect(result.current).toHaveProperty('handleDelete');
       expect(result.current).toHaveProperty('handleAddContact');
     });
@@ -600,24 +599,6 @@ describe('useCompanyDetail', () => {
     });
   });
 
-  describe('handleEdit', () => {
-    it('should show toast message when called', async () => {
-      const { result } = renderHook(() => useCompanyDetail('company-1'));
-
-      await waitFor(() => {
-        expect(result.current.isLoading).toBe(false);
-      });
-
-      act(() => {
-        result.current.handleEdit();
-      });
-
-      expect(mockToastApi.success).toHaveBeenCalledWith(
-        'companies.editFunctionalityComingSoon'
-      );
-    });
-  });
-
   describe('handleDelete', () => {
     it('should delete company and show success toast', async () => {
       // Setup entity.delete mock
@@ -625,7 +606,10 @@ describe('useCompanyDetail', () => {
         .fn()
         .mockResolvedValue({ success: true });
 
-      const { result } = renderHook(() => useCompanyDetail('company-1'));
+      const onDeleted = vi.fn();
+      const { result } = renderHook(() =>
+        useCompanyDetail('company-1', { onDeleted })
+      );
 
       await waitFor(() => {
         expect(result.current.isLoading).toBe(false);
@@ -641,6 +625,7 @@ describe('useCompanyDetail', () => {
       expect(mockToastApi.success).toHaveBeenCalledWith(
         'companies.companyDeleted'
       );
+      expect(onDeleted).toHaveBeenCalledTimes(1);
     });
 
     it('should show error toast on delete failure', async () => {

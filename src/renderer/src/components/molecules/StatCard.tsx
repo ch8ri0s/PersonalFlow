@@ -7,6 +7,8 @@ interface StatCardProps {
   icon: React.ReactNode;
   value: React.ReactNode | string | number;
   label: string;
+  /** Secondary line under the label, e.g. the value's share of a total. */
+  hint?: string;
   onClick?: () => void;
   className?: string;
   'data-testid'?: string;
@@ -22,6 +24,7 @@ export const StatCard: React.FC<StatCardProps> = ({
   icon,
   value,
   label,
+  hint,
   onClick,
   className,
   ...rest
@@ -40,6 +43,11 @@ export const StatCard: React.FC<StatCardProps> = ({
         <div className="mt-1 text-xs text-muted-foreground truncate">
           {label}
         </div>
+        {hint && (
+          <div className="mt-0.5 text-xs text-muted-foreground/80 truncate">
+            {hint}
+          </div>
+        )}
       </div>
     </div>
   );

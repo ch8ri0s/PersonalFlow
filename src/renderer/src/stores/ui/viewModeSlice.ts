@@ -173,12 +173,6 @@ export const createViewModeSlice: UISliceCreator<ViewModeSlice> = (
   return {
     viewMode: getInitialViewMode(),
 
-    setViewMode: (mode: ViewMode) => {
-      cancelPendingLeave();
-      persistViewMode(mode);
-      set({ viewMode: mode }, false, 'setViewMode');
-    },
-
     switchToGraph: () => {
       cancelPendingLeave();
       persistViewMode('graph');

@@ -61,6 +61,13 @@ function Harness() {
   );
 }
 
+const toggle = () => screen.getByTestId('typed-records-toolbar-toggle');
+/** The builder sits behind a disclosure; most tests work with it open. */
+const renderOpen = () => {
+  render(<Harness />);
+  fireEvent.click(toggle());
+};
+
 const field = () => screen.getByLabelText(enText('records.filter.field'));
 const operator = () => screen.getByLabelText(enText('records.filter.operator'));
 const value = () => screen.getByLabelText(enText('records.filter.value'));
@@ -85,15 +92,30 @@ describe('TypedRecordsToolbar', () => {
     mocks.getBatch.mockResolvedValue(ok([{ id: 'c1', firstName: 'Ada' }]));
   });
 
-  it('has a labelled filter region', async () => {
+  it('starts collapsed on an unfiltered list and opens on demand', () => {
     render(<Harness />);
+    expect(toggle()).toHaveAttribute('aria-expanded', 'false');
+    expect(
+      screen.queryByRole('group', { name: enText('records.filter.label') })
+    ).not.toBeInTheDocument();
+
+    fireEvent.click(toggle());
+
+    expect(toggle()).toHaveAttribute('aria-expanded', 'true');
+    expect(
+      screen.getByRole('group', { name: enText('records.filter.label') })
+    ).toBeInTheDocument();
+  });
+
+  it('has a labelled filter region', async () => {
+    renderOpen();
     expect(
       screen.getByRole('group', { name: enText('records.filter.label') })
     ).toBeInTheDocument();
   });
 
   it('filters on Tier = A, shows the match count, and clears', async () => {
-    render(<Harness />);
+    renderOpen();
     await waitFor(() => expect(mocks.attributeList).toHaveBeenCalled());
     fireEvent.click(button('records.filter.addCondition'));
     fireEvent.change(field(), { target: { value: 'tier' } });
@@ -125,7 +147,7 @@ describe('TypedRecordsToolbar', () => {
   });
 
   it('offers only the operators of the chosen field, and hides the value for is_empty', async () => {
-    render(<Harness />);
+    renderOpen();
     await waitFor(() => expect(mocks.attributeList).toHaveBeenCalled());
     fireEvent.click(button('records.filter.addCondition'));
     fireEvent.change(field(), { target: { value: 'tier' } });
@@ -155,7 +177,7 @@ describe('TypedRecordsToolbar', () => {
     const view = { id: 'v1', name: 'Tier A', config: { filter: tierIsA } };
     mocks.viewCreate.mockResolvedValue(ok(view));
     mocks.viewUpdate.mockResolvedValue(ok(view));
-    render(<Harness />);
+    renderOpen();
     await waitFor(() => expect(mocks.attributeList).toHaveBeenCalled());
     fireEvent.click(button('records.filter.addCondition'));
     fireEvent.change(field(), { target: { value: 'tier' } });
@@ -190,7 +212,7 @@ describe('TypedRecordsToolbar', () => {
     mocks.viewList.mockResolvedValue(
       ok([{ id: 'v1', name: 'Tier A', config: { filter: tierIsA } }])
     );
-    render(<Harness />);
+    renderOpen();
     const picker = await screen.findByLabelText(enText('records.views.label'));
     await waitFor(() => expect(picker).toHaveTextContent('Tier A'));
     fireEvent.change(picker, { target: { value: 'v1' } });
@@ -211,7 +233,7 @@ describe('TypedRecordsToolbar', () => {
       success: false,
       error: 'Invalid filter: archived attribute',
     });
-    render(<Harness />);
+    renderOpen();
     await waitFor(() => expect(mocks.attributeList).toHaveBeenCalled());
     fireEvent.click(button('records.filter.addCondition'));
     fireEvent.change(value(), { target: { value: 'optA' } });
@@ -228,7 +250,7 @@ describe('TypedRecordsToolbar', () => {
 
   it('opens the create-field modal and reloads attributes after a create', async () => {
     mocks.attributeCreate.mockResolvedValue(ok(TIER));
-    render(<Harness />);
+    renderOpen();
     await waitFor(() => expect(mocks.attributeList).toHaveBeenCalledTimes(1));
     fireEvent.click(button('records.newField'));
     fireEvent.change(screen.getByLabelText(enText('records.fieldTitle')), {

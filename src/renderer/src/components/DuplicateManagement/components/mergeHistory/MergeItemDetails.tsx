@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: EUPL-1.2
 import React from 'react';
+import { useTranslation } from 'react-i18next';
 import { FaClock, FaUser } from 'react-icons/fa';
 import type { MergeHistory } from '../../../../../../contracts/dedup/merge-operations.contract';
 import { formatDate } from './formatters';
@@ -11,6 +12,7 @@ interface MergeItemDetailsProps {
 export const MergeItemDetails: React.FC<MergeItemDetailsProps> = ({
   merge,
 }) => {
+  const { t } = useTranslation();
   return (
     <div className="flex items-center gap-4 text-sm text-muted-foreground">
       <span className="flex items-center gap-1">
@@ -20,10 +22,14 @@ export const MergeItemDetails: React.FC<MergeItemDetailsProps> = ({
       <span>•</span>
       <span className="flex items-center gap-1">
         <FaUser className="h-3 w-3" />
-        {merge.merged_by || 'Unknown user'}
+        {merge.merged_by || t('duplicates.mergeHistory.item.unknownUser')}
       </span>
       <span>•</span>
-      <span>{merge.source_entity_ids.length} entities merged</span>
+      <span>
+        {t('duplicates.mergeHistory.item.entitiesMerged', {
+          count: merge.source_entity_ids.length,
+        })}
+      </span>
     </div>
   );
 };

@@ -5,10 +5,22 @@
  */
 import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen } from '../../../../src/utils/test-utils';
+import {
+  render,
+  screen,
+  fireEvent,
+  waitFor,
+} from '../../../../src/utils/test-utils';
 import type { Task } from '../../../../src/renderer/src/ipc/operations/taskOperations';
 
-const { useTasksMock } = vi.hoisted(() => ({ useTasksMock: vi.fn() }));
+const { useTasksMock, toastError } = vi.hoisted(() => ({
+  useTasksMock: vi.fn(),
+  toastError: vi.fn(),
+}));
+
+vi.mock('../../../../src/renderer/src/hooks/app/useToast', () => ({
+  useToast: () => ({ error: toastError }),
+}));
 
 vi.mock('../../../../src/renderer/src/hooks/domain/useTasks', () => ({
   useTasks: (opts: unknown) => useTasksMock(opts),
@@ -119,5 +131,27 @@ describe('DueTasksCard', () => {
     expect(
       screen.getByRole('region', { name: 'Tasks due' })
     ).toBeInTheDocument();
+  });
+
+  it('ticks a listed task off from the card', async () => {
+    const toggleComplete = vi.fn().mockResolvedValue(true);
+    const due = task('a', { bucket: 'overdue' });
+    useTasksMock.mockReturnValue(state({ tasks: [due], toggleComplete }));
+    render(<DueTasksCard />);
+
+    fireEvent.click(screen.getByRole('checkbox'));
+
+    await waitFor(() => expect(toggleComplete).toHaveBeenCalledWith(due));
+    expect(toastError).not.toHaveBeenCalled();
+  });
+
+  it('reports a failed tick with a toast', async () => {
+    const toggleComplete = vi.fn().mockResolvedValue(false);
+    useTasksMock.mockReturnValue(state({ tasks: [task('a')], toggleComplete }));
+    render(<DueTasksCard />);
+
+    fireEvent.click(screen.getByRole('checkbox'));
+
+    await waitFor(() => expect(toastError).toHaveBeenCalledTimes(1));
   });
 });

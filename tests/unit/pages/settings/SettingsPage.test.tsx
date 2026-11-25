@@ -58,7 +58,7 @@ vi.mock('../../../../src/renderer/src/hooks/useConsent', () => ({
   useConsent: () => ({ grantConsent: vi.fn() }),
 }));
 
-// The page's business logic, minus integrations/search/prompts — but with
+// The page's business logic, minus integrations/search — but with
 // the real `useSettings`, whose load lifecycle is what this file pins.
 vi.mock(
   '../../../../src/renderer/src/pages/settings/useSettingsLogic',
@@ -72,22 +72,16 @@ vi.mock(
         harness.reload = settingsState.loadSettings;
         return {
           activeTab: 'integrations',
-          showPromptModal: false,
           settings: settingsState.settings,
           isLoading: settingsState.isLoading,
           isSaving: settingsState.isSaving,
           setActiveTab: noop,
-          setShowPromptModal: noop,
-          setSelectedPromptCategory: noop,
           updateSettings: settingsState.updateSettings,
           showMessage: settingsState.showMessage,
           searchQuery: '',
           handleSearch: noop,
           integrationServices: [],
           integrationActions: {},
-          availablePrompts: [],
-          handleSavePrompt: async () => undefined,
-          handleResetPrompts: async () => undefined,
         };
       },
     };
@@ -141,11 +135,6 @@ vi.mock(
 vi.mock('../../../../src/renderer/src/pages/settings/SettingsHeader', () => ({
   SettingsHeader: () => <div data-testid="settings-header" />,
 }));
-
-vi.mock(
-  '../../../../src/renderer/src/components/settings/modals/PromptManagementModal',
-  () => ({ default: () => null })
-);
 
 vi.mock('../../../../src/renderer/src/components/ServiceStatusDebug', () => ({
   ServiceStatusDebug: () => null,
@@ -202,13 +191,13 @@ describe('SettingsPage', () => {
     getAll.mockReturnValueOnce(firstLoad.promise);
     renderPage();
 
-    expect(screen.getByText('Loading settings...')).toBeInTheDocument();
+    expect(screen.getByText('Loading...')).toBeInTheDocument();
     expect(screen.queryByTestId('settings-page')).toBeNull();
 
     await act(async () => firstLoad.resolve(loadedSettings));
 
     expect(screen.getByTestId('settings-tabs')).toBeInTheDocument();
-    expect(screen.queryByText('Loading settings...')).toBeNull();
+    expect(screen.queryByText('Loading...')).toBeNull();
   });
 
   it('leaves the spinner after a failed first load', async () => {
@@ -216,7 +205,7 @@ describe('SettingsPage', () => {
     renderPage();
 
     expect(await screen.findByTestId('settings-tabs')).toBeInTheDocument();
-    expect(screen.queryByText('Loading settings...')).toBeNull();
+    expect(screen.queryByText('Loading...')).toBeNull();
   });
 
   it('keeps an open consent dialog mounted through a settings reload', async () => {
@@ -230,7 +219,7 @@ describe('SettingsPage', () => {
     });
 
     // Mid-reload: no spinner swap, the panel and its dialog stay mounted.
-    expect(screen.queryByText('Loading settings...')).toBeNull();
+    expect(screen.queryByText('Loading...')).toBeNull();
     expect(screen.getByTestId('settings-tabs')).toBeInTheDocument();
     expect(screen.getByTestId('consent-dialog')).toBeInTheDocument();
 

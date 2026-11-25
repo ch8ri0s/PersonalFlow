@@ -140,7 +140,9 @@ const RunningDetails: React.FC<{
         <span>
           {t('activity.itemsProgress', {
             processed: activity.itemsProcessed,
-            total: activity.itemsTotal,
+            // The total is an early estimate for some jobs (Gmail discovery
+            // counts as it pages): never show "500/201".
+            total: Math.max(activity.itemsTotal, activity.itemsProcessed),
           })}
         </span>
       )}

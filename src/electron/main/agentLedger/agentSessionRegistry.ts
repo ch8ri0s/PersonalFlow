@@ -88,6 +88,17 @@ export class AgentSessionRegistry {
   }
 
   /**
+   * Story 71.4: the host was enabled again. Clears `revoked` on its still-open
+   * sessions, so their next call is gated by the grant again instead of the
+   * sticky `CONSENT_REVOKED`. No notify. Returns the sessions restored.
+   */
+  restoreHost(host_id: AssistantHostId): number {
+    const sessions = this.forHost(host_id);
+    for (const session of sessions) session.revoked = false;
+    return sessions.length;
+  }
+
+  /**
    * Story 70.6: sends `notify type` to every session and marks it ending, so
    * its later calls are refused (`MCP_DISABLED` for `disabled`,
    * `LEDGER_NOT_RUNNING` for `shutdown`). A session already shutting down is

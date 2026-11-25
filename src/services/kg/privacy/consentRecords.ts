@@ -188,6 +188,8 @@ export function revokedHostConsent(
     scopes: [],
     granted_at: null,
     revoked_at: now,
+    // `user_granted` is the only non-grandfathered `ConsentSource`; this row
+    // was never granted, which `granted: false` / `granted_at: null` mark.
     source: 'user_granted',
   };
 }

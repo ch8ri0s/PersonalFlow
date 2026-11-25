@@ -404,6 +404,130 @@ describe('AgentHostMatrix (Story 71.4)', () => {
     }
   );
 
+  it('reloads when agent access flips, without a remount, and shows the new legacy row', async () => {
+    let listed: Grant[] = [];
+    mockInvoke.mockImplementation(async (channel: string) =>
+      channel === 'kg:privacy:listAgentHostGrants'
+        ? { success: true, data: listed }
+        : { success: true, data: null }
+    );
+    let view!: ReturnType<typeof render>;
+    await act(async () => {
+      view = render(<AgentHostMatrix agentAccessEnabled={false} />);
+    });
+    expect(screen.getByTestId('agent-host-empty')).toBeInTheDocument();
+    const section = screen.getByTestId('agent-host-matrix');
+
+    listed = [grant('legacy-unnamed', 'enabled')];
+    await act(async () => {
+      view.rerender(<AgentHostMatrix agentAccessEnabled />);
+    });
+
+    const listCalls = mockInvoke.mock.calls.filter(
+      ([channel]) => channel === 'kg:privacy:listAgentHostGrants'
+    );
+    expect(listCalls).toHaveLength(2);
+    expect(
+      await screen.findByTestId('agent-host-row-legacy-unnamed')
+    ).toHaveTextContent(hosts.hostLabels['legacy-unnamed']);
+    // Same element: rerendered in place, not remounted.
+    expect(screen.getByTestId('agent-host-matrix')).toBe(section);
+  });
+
+  it('Retry after a load error reloads the list', async () => {
+    let fail = true;
+    mockInvoke.mockImplementation(async (channel: string) => {
+      if (channel !== 'kg:privacy:listAgentHostGrants') {
+        return { success: true, data: null };
+      }
+      return fail
+        ? { success: false, error: 'boom' }
+        : { success: true, data: [grant('cursor', 'pending')] };
+    });
+    await renderMatrix();
+    const error = await screen.findByTestId('agent-host-error');
+    fail = false;
+    await act(async () => {
+      fireEvent.click(within(error).getByRole('button', { name: hosts.retry }));
+    });
+    expect(
+      await screen.findByTestId('agent-host-row-cursor')
+    ).toBeInTheDocument();
+    expect(screen.queryByTestId('agent-host-error')).toBeNull();
+    expect(
+      mockInvoke.mock.calls.filter(
+        ([channel]) => channel === 'kg:privacy:listAgentHostGrants'
+      )
+    ).toHaveLength(2);
+  });
+
+  it('two concurrent writes on different hosts keep each host busy until its own write resolves', async () => {
+    const releases = new Map<string, () => void>();
+    const listed = [grant('cursor', 'pending'), grant('goose', 'pending')];
+    mockInvoke.mockImplementation(
+      async (channel: string, params?: Record<string, any>) => {
+        if (channel === 'kg:privacy:listAgentHostGrants') {
+          return { success: true, data: listed };
+        }
+        const host = params?.host_id as string;
+        return new Promise((resolve) => {
+          releases.set(host, () =>
+            resolve({ success: true, data: grant(host, 'enabled') })
+          );
+        });
+      }
+    );
+    await renderMatrix();
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('agent-host-enable-cursor'));
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('agent-host-enable-goose'));
+    });
+    expect(screen.getByTestId('agent-host-enable-cursor')).toBeDisabled();
+    expect(screen.getByTestId('agent-host-enable-goose')).toBeDisabled();
+
+    await act(async () => {
+      releases.get('cursor')?.();
+    });
+    expect(screen.getByTestId('agent-host-state-cursor')).toHaveTextContent(
+      hosts.state.enabled
+    );
+    // goose's write is still in flight: it stays busy.
+    expect(screen.getByTestId('agent-host-enable-goose')).toBeDisabled();
+    expect(screen.getByTestId('agent-host-ignore-goose')).toBeDisabled();
+
+    await act(async () => {
+      releases.get('goose')?.();
+    });
+    expect(screen.getByTestId('agent-host-state-goose')).toHaveTextContent(
+      hosts.state.enabled
+    );
+    expect(screen.getByTestId('agent-host-revoke-goose')).toBeEnabled();
+  });
+
+  it('a committed grant for a host not in the list reloads the list', async () => {
+    let listed: Grant[] = [grant('cursor', 'pending')];
+    mockInvoke.mockImplementation(async (channel: string) => {
+      if (channel === 'kg:privacy:listAgentHostGrants') {
+        return { success: true, data: listed };
+      }
+      // Main answers with another host's grant (not listed yet).
+      listed = [grant('cursor', 'enabled'), grant('goose', 'pending')];
+      return { success: true, data: grant('goose', 'pending') };
+    });
+    await renderMatrix();
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('agent-host-enable-cursor'));
+    });
+    expect(
+      await screen.findByTestId('agent-host-row-goose')
+    ).toBeInTheDocument();
+    expect(screen.getByTestId('agent-host-state-cursor')).toHaveTextContent(
+      hosts.state.enabled
+    );
+  });
+
   it('has matching en and fr keys for the matrix', () => {
     const keys = (value: unknown, prefix = ''): string[] =>
       typeof value === 'object' && value !== null

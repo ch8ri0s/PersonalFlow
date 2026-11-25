@@ -14,7 +14,7 @@
  * reloaded whenever `reloadKey` changes (the panel passes the master
  * agent-access switch, so turning access on shows the legacy grant).
  */
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { privacyClient } from '../../ipc/clients';
 import type { AgentHostGrant } from '../../ipc/operations';
 
@@ -33,8 +33,8 @@ export type AgentHostLifecycleAction = 'enable' | 'revoke' | 'ignore';
 export interface UseAgentHostGrantsResult {
   grants: AgentHostGrant[];
   status: AgentHostGrantsStatus;
-  /** The host a write is in flight for, or null. */
-  busyHostId: string | null;
+  /** True while a write for `hostId` is in flight (tracked per host). */
+  isHostBusy: (hostId: string) => boolean;
   reload: () => void;
   /** Enable, revoke or ignore a host. Resolves true when it was saved. */
   changeLifecycle: (
@@ -63,8 +63,13 @@ export function useAgentHostGrants(
 ): UseAgentHostGrantsResult {
   const [grants, setGrants] = useState<AgentHostGrant[]>([]);
   const [status, setStatus] = useState<AgentHostGrantsStatus>('loading');
-  const [busyHostId, setBusyHostId] = useState<string | null>(null);
+  const [busyHostIds, setBusyHostIds] = useState<ReadonlySet<string>>(
+    () => new Set()
+  );
   const [reloadCount, setReloadCount] = useState(0);
+  // The list as last rendered, so a write can tell whether its host is in it.
+  const grantsRef = useRef(grants);
+  grantsRef.current = grants;
 
   useEffect(() => {
     let isMounted = true;
@@ -90,8 +95,12 @@ export function useAgentHostGrants(
 
   const reload = useCallback(() => setReloadCount((count) => count + 1), []);
 
+  /** False when `next` is not a grant or its host is not listed (reload). */
   const replaceGrant = useCallback((next: unknown): boolean => {
     if (!isGrant(next)) return false;
+    if (!grantsRef.current.some((grant) => grant.hostId === next.hostId)) {
+      return false;
+    }
     setGrants((current) =>
       current.map((grant) => (grant.hostId === next.hostId ? next : grant))
     );
@@ -103,17 +112,21 @@ export function useAgentHostGrants(
       hostId: string,
       write: () => Promise<{ success: boolean; data?: unknown } | undefined>
     ): Promise<boolean> => {
-      setBusyHostId(hostId);
+      setBusyHostIds((current) => new Set(current).add(hostId));
       try {
         const result = await write();
         if (!result?.success) return false;
-        // A write that answers without a grant still committed: reload.
+        // A write that answers without a listed grant still committed: reload.
         if (!replaceGrant(result.data)) reload();
         return true;
       } catch {
         return false;
       } finally {
-        setBusyHostId(null);
+        setBusyHostIds((current) => {
+          const next = new Set(current);
+          next.delete(hostId);
+          return next;
+        });
       }
     },
     [reload, replaceGrant]
@@ -143,5 +156,10 @@ export function useAgentHostGrants(
     [runWrite]
   );
 
-  return { grants, status, busyHostId, reload, changeLifecycle, changeGrant };
+  const isHostBusy = useCallback(
+    (hostId: string) => busyHostIds.has(hostId),
+    [busyHostIds]
+  );
+
+  return { grants, status, isHostBusy, reload, changeLifecycle, changeGrant };
 }

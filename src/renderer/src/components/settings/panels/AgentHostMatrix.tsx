@@ -34,7 +34,7 @@ export interface AgentHostMatrixProps {
 
 const AgentHostMatrix: FC<AgentHostMatrixProps> = ({ agentAccessEnabled }) => {
   const { tSettings } = useTranslation();
-  const { grants, status, busyHostId, reload, changeLifecycle, changeGrant } =
+  const { grants, status, isHostBusy, reload, changeLifecycle, changeGrant } =
     useAgentHostGrants(agentAccessEnabled);
   const [note, setNote] = useState<string | null>(null);
   const [revokeHostId, setRevokeHostId] = useState<string | null>(null);
@@ -137,7 +137,7 @@ const AgentHostMatrix: FC<AgentHostMatrixProps> = ({ agentAccessEnabled }) => {
               key={grant.hostId}
               grant={grant}
               hostLabel={labelOf(grant.hostId)}
-              busy={busyHostId === grant.hostId}
+              busy={isHostBusy(grant.hostId)}
               onLifecycle={(action) => handleLifecycle(grant.hostId, action)}
               onUpdate={(changes) => void handleUpdate(grant.hostId, changes)}
             />

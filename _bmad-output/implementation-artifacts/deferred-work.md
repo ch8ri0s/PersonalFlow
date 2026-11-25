@@ -3656,3 +3656,21 @@ source_spec: `_bmad-output/implementation-artifacts/spec-77-6-every-suggestion-k
 severity: low
 reason: Pre-existing behaviour, moved unchanged into the 77.6 applier: approving a contact suggestion creates the Email (or Company) entity, then the `has_email` (or `works_at`) relation, inside a try/catch that only logs. If the relation write throws after the entity was created, the error is swallowed and the approval transaction commits with an unlinked Email/Company entity (77.6 now at least records it as `entity_created`). Wrap each best-effort step in a SAVEPOINT so a failed step rolls back its own rows, or make the step all-or-nothing.
 status: open
+
+### DW-337: No test covers a failed audit on the pending-host revoke (Ignore) path
+
+origin: Story 71.4 review (verification gap), 2026-11-25
+location: src/services/kg/privacy/ConsentService.ts (writeRevoke, host path with no Consent)
+source_spec: `_bmad-output/implementation-artifacts/spec-71-4-revoke-a-single-agent-without-breaking-the-others.md`
+severity: low
+reason: 71.4 makes revoking a pending host create a revoked Consent and then its audit row, relying on the `hostWrite` → `runConsentWrite` transaction to roll the Consent back if the audit write fails. That rollback is tested for grant only. Add a case where `audit.logEvent` fails on `revokeHost` for a pending host: the result fails, no Consent entity remains, and the host still reads `pending`. Natural moment: when 71.6 starts reading this audit trail.
+status: open
+
+### DW-338: The consent audit decoder drops `host_id` for every agent-host row
+
+origin: Story 71.4 review (blind hunter), 2026-11-25
+location: src/services/kg/privacy/consentAuditMetadata.ts (`ConsentAuditMetadata`)
+source_spec: `_bmad-output/implementation-artifacts/spec-71-4-revoke-a-single-agent-without-breaking-the-others.md`
+severity: medium (unverified for 71.6 needs)
+reason: `ConsentAuditMetadata` is `{ action, scopes }`. Agent-host grant, revoke and (since 71.4) update rows are told apart only by `host_id`, which the decoder validates but does not return, so a history reader cannot say which host changed or what changed. Pre-existing for grant/revoke; 71.4 adds `update` in the same shape. Story 71.6 (activity view) should add `hostId` (and, if needed, the changed field names) to the decoded shape; check the 72.4 response-filter architecture test before naming redaction fields there.
+status: open

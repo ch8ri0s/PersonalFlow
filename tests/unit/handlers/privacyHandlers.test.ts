@@ -27,11 +27,13 @@ vi.mock('../../../src/utils/logger', () => ({
 }));
 
 // Story 71.4: a revoke tells the ledger to notify the host's live sessions.
-const { mockLedgerRevokeHost } = vi.hoisted(() => ({
+const { mockLedgerRevokeHost, mockLedgerRestoreHost } = vi.hoisted(() => ({
   mockLedgerRevokeHost: vi.fn((_host: string) => 0),
+  mockLedgerRestoreHost: vi.fn((_host: string) => 0),
 }));
 vi.mock('../../../src/electron/main/agentLedger', () => ({
   revokeHost: (host: string) => mockLedgerRevokeHost(host),
+  restoreHost: (host: string) => mockLedgerRestoreHost(host),
 }));
 
 describe('Privacy IPC Handlers', () => {
@@ -698,6 +700,53 @@ describe('Privacy IPC Handlers', () => {
       beforeEach(() => {
         mockLedgerRevokeHost.mockReset();
         mockLedgerRevokeHost.mockReturnValue(2);
+        mockLedgerRestoreHost.mockReset();
+        mockLedgerRestoreHost.mockReturnValue(1);
+      });
+
+      it("an enable clears the sticky revoke on that host's live sessions only", async () => {
+        await call('kg:privacy:grantConsent', {
+          integration_type: 'agent_host',
+          host_id: 'cursor',
+        });
+        expect(mockLedgerRestoreHost).toHaveBeenCalledTimes(1);
+        expect(mockLedgerRestoreHost).toHaveBeenCalledWith('cursor');
+        expect(grants.enableHost.mock.invocationCallOrder[0]).toBeLessThan(
+          mockLedgerRestoreHost.mock.invocationCallOrder[0]
+        );
+      });
+
+      it('a failed enable restores no session', async () => {
+        grants.enableHost.mockResolvedValueOnce({
+          success: false,
+          error: 'nope',
+        });
+        await expect(
+          call('kg:privacy:grantConsent', {
+            integration_type: 'agent_host',
+            host_id: 'cursor',
+          })
+        ).rejects.toThrow('nope');
+        expect(mockLedgerRestoreHost).not.toHaveBeenCalled();
+      });
+
+      it('a ledger failure never fails the committed enable', async () => {
+        mockLedgerRestoreHost.mockImplementationOnce(() => {
+          throw new Error('socket gone');
+        });
+        const result = await call('kg:privacy:grantConsent', {
+          integration_type: 'agent_host',
+          host_id: 'cursor',
+        });
+        expect(result.success).toBe(true);
+      });
+
+      it('a revoke restores no session', async () => {
+        await call('kg:privacy:revokeConsent', {
+          integration_type: 'agent_host',
+          host_id: 'cursor',
+        });
+        expect(mockLedgerRestoreHost).not.toHaveBeenCalled();
       });
 
       it('listAgentHostGrants returns every host, tool modes as arrays', async () => {

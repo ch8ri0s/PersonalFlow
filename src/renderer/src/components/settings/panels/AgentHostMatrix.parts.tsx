@@ -54,7 +54,8 @@ const STATE_BADGE_VARIANT: Readonly<
 
 /** The lifecycle actions a state offers (Ignore = revoke on a pending host). */
 const STATE_ACTIONS: Readonly<Record<HostState, AgentHostLifecycleAction[]>> = {
-  none: ['enable'],
+  // `listGrants` lists rows only, so no row is ever `none`.
+  none: [],
   pending: ['enable', 'ignore'],
   enabled: ['revoke'],
   revoked: ['enable'],
@@ -179,7 +180,7 @@ export const AgentHostRow: FC<AgentHostRowProps> = ({
         size="sm"
         className="mt-2 gap-1 px-1"
         aria-expanded={expanded}
-        aria-controls={permissionsId}
+        aria-controls={expanded ? permissionsId : undefined}
         onClick={() => setExpanded((open) => !open)}
         data-testid={`agent-host-toggle-permissions-${hostId}`}
       >

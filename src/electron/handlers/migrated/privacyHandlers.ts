@@ -19,7 +19,10 @@ import type { AuditLogService } from '../../../services/kg/privacy/AuditLogServi
 import type { AgentHostGrantService } from '../../../services/kg/privacy/AgentHostGrantService';
 import type { AssistantHostId } from '../../../shared/agentSurface/agentSurfaceTypes';
 import type { ServiceResult } from '../../../utils/ServiceResultBuilder';
-import { revokeHost as notifyLedgerHostRevoked } from '../../main/agentLedger';
+import {
+  restoreHost as restoreLedgerHostSessions,
+  revokeHost as notifyLedgerHostRevoked,
+} from '../../main/agentLedger';
 import { TelemetryService } from '../../../services/kg/privacy/TelemetryService';
 import { SecureConfigService } from '../../../services/kg/SecureConfigService';
 import {
@@ -113,6 +116,22 @@ export function registerPrivacyHandlers(
   }
 
   /**
+   * Story 71.4: after a committed enable, clear the sticky revoke on the
+   * host's still-open sessions so their next call runs. Logged, never fails
+   * the enable.
+   */
+  function restoreLiveSessions(hostId: AssistantHostId): void {
+    try {
+      restoreLedgerHostSessions(hostId);
+    } catch (error) {
+      logger.warn('Could not restore the enabled host sessions', {
+        host_id: hostId,
+        error: error instanceof Error ? error.name : typeof error,
+      });
+    }
+  }
+
+  /**
    * Route an `agent_host` grant / revoke to the writer. The schema refine
    * already requires `host_id` for `agent_host`. Ignore on a pending host
    * is this same revoke (Story 71.4).
@@ -138,6 +157,7 @@ export function registerPrivacyHandlers(
       throw new Error(result.error || `Failed to ${action} agent host consent`);
     }
     if (action === 'revoke') notifyLiveSessions(hostId);
+    else restoreLiveSessions(hostId);
     return result;
   }
 

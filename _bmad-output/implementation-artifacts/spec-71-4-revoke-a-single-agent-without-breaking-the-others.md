@@ -2,7 +2,7 @@
 title: 'Story 71.4 — Revoke a single agent without breaking the others (per-host matrix)'
 type: 'feature'
 created: '2026-11-25'
-status: 'in-review'
+status: 'done'
 baseline_commit: 'ef3ed5e092841904c4dd80b1573c804d4b2498a3'
 route: 'dispatch'
 review_loop_iteration: 0
@@ -126,3 +126,27 @@ Every change goes through `AgentHostGrantService`, the single writer. A revoke a
 **Commands:**
 - `CI=true npx vitest run tests/unit/services/kg/privacy tests/unit/handlers/privacyHandlers.test.ts tests/unit/renderer/components/settings tests/unit/electron/main tests/unit/architecture tests/unit/repositories/AgentHostGrantRepository.test.ts` -- expected: green
 - `npm run typecheck && npm run lint && npm run check:components && npm run check:circular` -- expected: clean
+
+## Review Triage Log
+
+Layers: blind hunter (BH), edge-case hunter (EC), verification gap (VG). Review iteration 0.
+
+| # | Layer | Finding | Verdict | Evidence | Route |
+|---|---|---|---|---|---|
+| 1 | BH, EC | `busyHostId` is one id; concurrent writes on two hosts clear the second's busy flag early | medium | `runWrite` `finally` sets `null` unconditionally; rows are independent so two writes can overlap | patch |
+| 2 | BH, EC | `none` state unreachable, yet `STATE_ACTIONS.none = ['enable']` | low | `listGrants` returns only existing rows; offering Enable for it is dead and untested | patch (`[]`) |
+| 3 | BH | Ignore's revoked Consent carries `source: 'user_granted'` | low | `ConsentSource` allows only `user_granted`/`grandfathered`; row has `granted: false`, `granted_at: null`; no reader branches on `source` for hosts | patch (comment) |
+| 4 | BH | `writeRevoke` creates a Consent for any host id without checking a row exists | false | `revokeHostConsent` callers are pinned to `AgentHostGrantService` by `agent-host-grants-single-writer.test.ts:131`, which checks the row first | reject |
+| 5 | BH | Decoded `update` row has no `host_id` | medium (unverified) | `ConsentAuditMetadata` is `{action, scopes}` for every host row, grant/revoke included: pre-existing shape | defer DW-338 |
+| 6 | BH | Live sessions notified only from the IPC handler; handler imports the ledger | false | Spec Always mandates the handler call; the architecture test pins `revokeHost` callers to `privacyHandlers.ts` | reject |
+| 7 | BH | Deferred entries closed while tracker says in-progress; 69-9 untouched | false | Tracker moves to done in step 5 of this build; 69-9 was set done in PR #1098 | reject |
+| 8 | BH, VG | No test for reload on master-switch flip, Retry, or the concurrent-busy case | medium | VG: the deleted MCPPermissionToggles test pinned reload-on-flip; `AgentHostMatrix.test.tsx` renders once and never clicks Retry | patch |
+| 9 | BH | No end-to-end test of a live session receiving `notify` | false | Registry/server notify covered at `agentLedgerServer.test.ts:573`; handler wiring covered in `privacyHandlers.test.ts` | reject |
+| 10 | BH, EC | A late list response can overwrite a just-saved grant | low | Needs a master-switch flip or Retry during an in-flight write; fix adds a sequence guard | reject (unlikely, adds guard) |
+| 11 | BH | `aria-controls` names an element not rendered while collapsed | low | Region rendered only when expanded | patch |
+| 12 | BH | Revoked and none badges share a variant; Revoke confirm not styled destructive | low | `none` unreachable (row 2); state also shown by icon and text | reject (cosmetic) |
+| 13 | EC | Revoke commits, then post-commit `getGrant` fails: no notify, UI says failed | low | Gate cache is cleared via `onChange`, so the next call is refused anyway; needs a read failure right after a successful write | reject (unlikely, adds branch) |
+| 14 | EC | Sticky `session.revoked` keeps re-enabled host's live sessions refused until reconnect | medium | `agentSessionRegistry.revokeHost` sets `revoked = true`; nothing clears it; `ledgerConnection.ts:464` refuses on it. Contradicts I/O row "Re-enable revoked → next call runs" | patch (`restoreHost` on grant; internal main-process function, no IPC surface) |
+| 15 | EC | A committed grant for a host not in the list is dropped by `replaceGrant` | low | `map` drops it and returns true, so no reload; fix is a direct correction | patch |
+| 16 | EC | Claim "ledger revokeHost after a successful revoke" misses committed-but-unread revokes | low | Same root as row 13 | reject |
+| 17 | VG | No test of a failed audit on the pending-host revoke path | low | Pre-verified; rollback wrapper shared with grant, tested there | defer DW-337 |

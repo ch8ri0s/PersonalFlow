@@ -2045,17 +2045,6 @@
       "count": 1
     }
   },
-  "src/renderer/src/hooks/domain/useTagRecommendations.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 4
-    },
-    "complexity": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
   "src/renderer/src/hooks/domain/useUnifiedData.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 4

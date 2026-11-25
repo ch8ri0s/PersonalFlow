@@ -102,6 +102,8 @@ describe('Privacy IPC Handlers', () => {
         'kg:privacy:getIntegrationManifest',
         'kg:privacy:getIntegrationManifests',
         'kg:privacy:getAuditLog',
+        'kg:privacy:getAgentActivity',
+        'kg:privacy:getAgentActivityCounter',
         'kg:privacy:exportAuditLog',
         'kg:privacy:getTelemetryStatus',
         'kg:privacy:setTelemetryEnabled',
@@ -502,6 +504,132 @@ describe('Privacy IPC Handlers', () => {
 
       expect(result.success).toBe(true);
       expect(result.data).toBe('[]');
+    });
+  });
+
+  describe('Agent Activity (Story 71.6)', () => {
+    const ENTRY = {
+      id: 'a-1',
+      at: '2026-11-25T10:00:00.000Z',
+      host_id: 'cursor',
+      session_id: 's',
+      tool: 'find-contacts',
+      outcome: 'refused',
+      reason: 'TOOL_OFF',
+      entity_ids_returned: [],
+      coalesced: null,
+    };
+    let audit: Record<string, ReturnType<typeof vi.fn>>;
+    let grants: Record<string, ReturnType<typeof vi.fn>>;
+
+    function register(withGrants = true) {
+      ({ factory: mockFactory, registeredHandlers } = makeMockFactory());
+      registerPrivacyHandlers(mockFactory, {
+        ...mockServices,
+        auditLogService: audit as any,
+        agentHostGrantService: withGrants ? (grants as any) : undefined,
+      } as any);
+    }
+
+    const call = (channel: string, params: unknown) => {
+      const registered = registeredHandlers.get(channel);
+      return registered.handler(registered.schema.parse(params));
+    };
+
+    beforeEach(() => {
+      audit = {
+        getAgentActivity: vi.fn().mockResolvedValue({
+          success: true,
+          data: { entries: [ENTRY], total: 1, limit: 50, offset: 0 },
+        }),
+        countSucceededAgentCalls: vi.fn().mockResolvedValue({
+          success: true,
+          data: [
+            { tool: 'find-contacts', count: 3 },
+            { tool: 'get-contact', count: 2 },
+            { tool: 'add-contact', count: 2 },
+          ],
+        }),
+      };
+      grants = {
+        listGrants: vi.fn().mockResolvedValue({
+          success: true,
+          data: [
+            { host_id: 'claude-desktop', state: 'enabled' },
+            { host_id: 'lm-studio', state: 'enabled' },
+          ],
+        }),
+      };
+      register();
+    });
+
+    it('getAgentActivity forwards the chip filters and paging to the reader', async () => {
+      const result = await call('kg:privacy:getAgentActivity', {
+        filters: { host_id: 'cursor', outcome: 'refused' },
+        pagination: { limit: 50, offset: 50 },
+      });
+      expect(audit.getAgentActivity).toHaveBeenCalledWith(
+        { host_id: 'cursor', outcome: 'refused' },
+        { limit: 50, offset: 50 }
+      );
+      expect(result.data.entries).toEqual([ENTRY]);
+      expect(result.data.total).toBe(1);
+    });
+
+    it('getAgentActivity takes no params and refuses unknown hosts, outcomes and keys', () => {
+      const schema = schemas.privacy.getAgentActivity;
+      expect(schema.safeParse(undefined).success).toBe(true);
+      expect(schema.safeParse({ filters: { host_id: 'nobody' } }).success).toBe(
+        false
+      );
+      expect(schema.safeParse({ filters: { outcome: 'maybe' } }).success).toBe(
+        false
+      );
+      expect(schema.safeParse({ filters: { tool: 'x' } }).success).toBe(false);
+    });
+
+    it('getAgentActivity throws on a failed read (the factory answers an error)', async () => {
+      audit.getAgentActivity.mockResolvedValueOnce({
+        success: false,
+        error: 'db',
+      });
+      await expect(call('kg:privacy:getAgentActivity', {})).rejects.toThrow(
+        'db'
+      );
+    });
+
+    it('the counter: 5 questions, 2 proposals, cloud host yes', async () => {
+      const result = await call('kg:privacy:getAgentActivityCounter', {});
+      expect(result.success).toBe(true);
+      expect(result.data).toMatchObject({
+        questions_answered: 5,
+        proposals_made: 2,
+        cloud_host_enabled: true,
+      });
+      const since = audit.countSucceededAgentCalls.mock.calls[0][0] as string;
+      const days = (Date.now() - Date.parse(since)) / 86_400_000;
+      expect(days).toBeGreaterThan(6.99);
+      expect(days).toBeLessThan(7.01);
+    });
+
+    it('the counter fails when either source fails', async () => {
+      audit.countSucceededAgentCalls.mockResolvedValueOnce({
+        success: false,
+        error: 'x',
+      });
+      await expect(
+        call('kg:privacy:getAgentActivityCounter', {})
+      ).rejects.toThrow();
+      grants.listGrants.mockResolvedValueOnce({ success: false, error: 'y' });
+      await expect(
+        call('kg:privacy:getAgentActivityCounter', {})
+      ).rejects.toThrow();
+      register(false);
+      const unavailable = await call('kg:privacy:getAgentActivityCounter', {});
+      expect(unavailable).toMatchObject({
+        success: false,
+        code: 'SERVICE_UNAVAILABLE',
+      });
     });
   });
 

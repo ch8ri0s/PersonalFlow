@@ -105,11 +105,11 @@ The tray entry and the settings link open this panel instead of the raw log.
 ## Tasks & Acceptance
 
 **Execution:**
-- [ ] `src/shared/agentSurface/*` -- the tool-class mirror (with a parity test against `AGENT_CATALOG`) and the cloud-host map -- shared by service and renderer.
-- [ ] `AuditLogService.ts`, `privacyHandlers.ts`, `featureSchemas.ts` -- agent-activity list and weekly-counter readers, with their channels -- server-side filter and paging.
-- [ ] `agentCallAuditor.ts`, `refusalCoalescer.ts`, `ipcChannelAllowlist.ts`, preload -- post-write `app:` broadcast -- refusals show within 1 s.
-- [ ] `miscOperations.ts`, new `useAgentActivity` hook, new `AgentActivity*.tsx`, navigation files, locales -- the panel, the detail pane, the counter and inline revoke; tray and link retargeted.
-- [ ] Tests -- every I/O matrix row (service, handler and renderer); the counter maths; the broadcast after write; en/fr sentence-key parity across every tool and reason; IPC snapshot.
+- [x] `src/shared/agentSurface/*` -- the tool-class mirror (with a parity test against `AGENT_CATALOG`) and the cloud-host map -- shared by service and renderer.
+- [x] `AuditLogService.ts`, `privacyHandlers.ts`, `featureSchemas.ts` -- agent-activity list and weekly-counter readers, with their channels -- server-side filter and paging.
+- [x] `agentCallAuditor.ts`, `refusalCoalescer.ts`, `ipcChannelAllowlist.ts`, preload -- post-write `app:` broadcast -- refusals show within 1 s.
+- [x] `miscOperations.ts`, new `useAgentActivity` hook, new `AgentActivity*.tsx`, navigation files, locales -- the panel, the detail pane, the counter and inline revoke; tray and link retargeted.
+- [x] Tests -- every I/O matrix row (service, handler and renderer); the counter maths; the broadcast after write; en/fr sentence-key parity across every tool and reason; IPC snapshot.
 
 **Acceptance Criteria:**
 - Given agent calls of every tool and reason, when the panel renders in en and fr, then each row is a full sentence with no missing key.
@@ -122,6 +122,13 @@ The tray entry and the settings link open this panel instead of the raw log.
 - `npm run typecheck && npm run lint && npm run check:components && npm run check:circular` -- expected: clean
 
 ## Implementation Notes
+
+- **Reader location.** The SQL lives in a new read-only `AgentActivityRepository` (registered in `RepositoryManager`), injected into `AuditLogService` as an optional third constructor argument; headless MCP builds `AuditLogService` without it and never reads activity. `AuditLogService` cannot name `AGENT_CALL_ACTION` (it calls `logEvent`, and `agentAuditWriter.test.ts` forbids both in one file), so the repository binds the action and the vocabulary module gained `isAgentCallEntry` / `parseAgentCallRecord`.
+- **Channels.** `kg:privacy:getAgentActivity` (filters `host_id` / `outcome`, paging) and `kg:privacy:getAgentActivityCounter` (requires the grant service; counts from the audit reader, cloud flag from `listGrants`).
+- **Broadcast.** Hooked once in the auditor's `write()` after a successful sink write, which covers both call rows and coalesced summaries; `refusalCoalescer.ts` needed no change. Event `app:agent-activity-recorded` (`AGENT_ACTIVITY_RECORDED_EVENT`); the renderer folds bursts into one reload (150 ms).
+- **Sentences.** Writes succeed only as proposals until 79.2, so write-tool sentences read "proposed …". Refusals compose a per-reason phrase into one sentence key (coalesced rows use a plural key naming the count).
+- **`before_upgrade` rows.** The reader returns `agent_call` rows only (Always rule, I/O "hello and consent rows absent"), so legacy `before_upgrade` rows never reach the panel and no "before upgrade" label is rendered. Open question for the spec owner.
+- **Navigation.** `privacyAuditRouterState` was replaced by `agentActivityRouterState`; the "recorded entry" link in AI Agent Access still opens Privacy → Audit Log on that consent row.
 
 ## Spec Change Log
 

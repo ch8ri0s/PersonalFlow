@@ -51,6 +51,11 @@ export interface CreateAgentCallAuditorOptions {
   /** Clock of the coalescing windows (tests). */
   now?: () => number;
   schedule?: CoalescerScheduler;
+  /**
+   * Story 71.6: called after a row (call or coalesced summary) was written,
+   * so main can tell an open Agent Activity panel. Never fails the call.
+   */
+  onRecorded?: () => void;
 }
 
 export interface AgentCallAuditorWithLifecycle extends AgentCallAuditor {
@@ -180,11 +185,24 @@ export function createAgentCallAuditor(
           tool: record.tool,
           outcome: record.outcome,
         });
+        return;
       }
     } catch (error) {
       logger.error('Agent call audit write threw', {
         tool: record.tool,
         outcome: record.outcome,
+        error: error instanceof Error ? error.name : typeof error,
+      });
+      return;
+    }
+    notifyRecorded();
+  }
+
+  function notifyRecorded(): void {
+    try {
+      options.onRecorded?.();
+    } catch (error) {
+      logger.warn('Agent activity broadcast failed', {
         error: error instanceof Error ? error.name : typeof error,
       });
     }

@@ -6,6 +6,7 @@
 import { z } from 'zod';
 import { uuidSchema, safeFilePathSchema, urlSchema } from './commonSchemas';
 import { ASSISTANT_HOST_IDS } from '../../shared/agentSurface/agentSurfaceTypes';
+import { AGENT_CALL_OUTCOMES } from '../../shared/agentSurface/agentCallAudit';
 import {
   MERGE_MODES,
   REDACTION_FIELDS,
@@ -221,6 +222,31 @@ export const privacyGetAuditLogSchema = z.object({
     .optional(),
 });
 
+// Story 71.6: Agent Activity — agent calls only, filtered by host and
+// outcome on the server, paged.
+export const privacyGetAgentActivitySchema = z
+  .object({
+    filters: z
+      .object({
+        host_id: assistantHostIdSchema.optional(),
+        outcome: z.enum(AGENT_CALL_OUTCOMES).optional(),
+      })
+      .strict()
+      .optional(),
+    pagination: z
+      .object({
+        limit: z.number().int().positive().max(200).optional().default(50),
+        offset: z.number().int().nonnegative().optional().default(0),
+      })
+      .strict()
+      .optional(),
+  })
+  .strict()
+  .optional();
+
+// Story 71.6: the weekly local counter (audit rows and grant state only).
+export const privacyGetAgentActivityCounterSchema = z.object({}).optional();
+
 export const privacyExportAuditLogSchema = z.object({
   format: z.enum(['csv', 'json']),
   date_range: z
@@ -381,6 +407,8 @@ export const privacySchemas = {
   getIntegrationManifests: privacyGetIntegrationManifestsSchema,
   getAuditLog: privacyGetAuditLogSchema,
   exportAuditLog: privacyExportAuditLogSchema,
+  getAgentActivity: privacyGetAgentActivitySchema,
+  getAgentActivityCounter: privacyGetAgentActivityCounterSchema,
   getTelemetryStatus: privacyGetTelemetryStatusSchema,
   setTelemetryEnabled: privacySetTelemetryEnabledSchema,
   getTelemetryDataDescription: privacyGetTelemetryDataDescriptionSchema,

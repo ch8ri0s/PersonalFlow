@@ -7,7 +7,8 @@
  * active settings search switched straight back to a matching tab. This runs
  * the real page, real `useSettingsLogic` + search, real tabs, the real AI
  * Agent Access panel and the real Privacy → Audit Log rows; only IPC data,
- * unrelated panels and the audit-log query are stubbed.
+ * unrelated panels and the audit-log query are stubbed. Story 71.6: the
+ * Agent Activity link and the tray open the Agent Activity tab instead.
  */
 import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
@@ -22,7 +23,7 @@ import {
 } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { SettingsPage } from '../../../../src/renderer/src/pages/settings';
-import { privacyAuditRouterState } from '../../../../src/renderer/src/pages/settings/settingsNavigation';
+import { agentActivityRouterState } from '../../../../src/renderer/src/pages/settings/settingsNavigation';
 
 const { stub } = vi.hoisted(() => ({
   stub: (testId: string) => () => <div data-testid={testId} />,
@@ -179,6 +180,12 @@ describe('AI Agent Access → Privacy audit deep link (Story 69.9)', () => {
             data: params?.key === 'mcp_enabled' ? true : null,
           };
         }
+        if (channel === 'kg:privacy:getAgentActivity') {
+          return {
+            success: true,
+            data: { entries: [], total: 0, limit: 50, offset: 0 },
+          };
+        }
         if (channel === 'kg:settings:update') {
           return {
             success: true,
@@ -268,7 +275,7 @@ describe('AI Agent Access → Privacy audit deep link (Story 69.9)', () => {
     expect(document.querySelector('[aria-current]')).toBeNull();
   });
 
-  it('Agent Activity opens the Audit Log without highlighting an entry', async () => {
+  it('Story 71.6: the Agent Activity link opens the Agent Activity tab, not the raw audit log', async () => {
     await act(async () => {
       renderPage();
     });
@@ -279,17 +286,17 @@ describe('AI Agent Access → Privacy audit deep link (Story 69.9)', () => {
       fireEvent.click(screen.getByTestId('agent-activity-entry'));
     });
 
-    const audit = within(await screen.findByTestId('privacy-section-audit'));
-    expect(audit.getByTestId('audit-log-panel')).toBeInTheDocument();
-    expect(audit.getByTestId('audit-log-entry-audit-7')).not.toHaveAttribute(
-      'aria-current'
+    const tab = within(
+      await screen.findByTestId('page-settings-agentActivity-panel')
     );
+    expect(tab.getByTestId('agent-activity-panel')).toBeInTheDocument();
+    expect(screen.queryByTestId('audit-log-panel')).not.toBeInTheDocument();
   });
 
-  it('Story 70.6: router state from the tray opens the Audit Log once the page mounts, once per entry', async () => {
+  it('Story 70.6 / 71.6: router state from the tray opens Agent Activity once the page mounts, once per entry', async () => {
     const entry = {
       pathname: '/settings',
-      state: privacyAuditRouterState(),
+      state: agentActivityRouterState(),
       key: 'tray-1',
     };
     let view!: ReturnType<typeof renderPage>;
@@ -297,9 +304,12 @@ describe('AI Agent Access → Privacy audit deep link (Story 69.9)', () => {
       view = renderPage([entry]);
     });
 
-    expect(await screen.findByTestId('audit-log-panel')).toBeInTheDocument();
     expect(
-      screen.getByTestId('page-settings-privacy-panel')
+      await screen.findByTestId('agent-activity-panel')
+    ).toBeInTheDocument();
+    expect(screen.queryByTestId('audit-log-panel')).not.toBeInTheDocument();
+    expect(
+      screen.getByTestId('page-settings-agentActivity-panel')
     ).toBeInTheDocument();
 
     // The same location entry is not applied again on a remount.
@@ -307,6 +317,8 @@ describe('AI Agent Access → Privacy audit deep link (Story 69.9)', () => {
     await act(async () => {
       renderPage([entry]);
     });
-    expect(screen.queryByTestId('audit-log-panel')).not.toBeInTheDocument();
+    expect(
+      screen.queryByTestId('agent-activity-panel')
+    ).not.toBeInTheDocument();
   });
 });

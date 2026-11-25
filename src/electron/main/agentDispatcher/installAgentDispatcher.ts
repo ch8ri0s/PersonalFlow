@@ -14,6 +14,7 @@ import { logger } from '../../../utils/logger';
 import { setAgentLedgerCallHandler } from '../agentLedger';
 import type { AgentLedgerCallHandler } from '../agentLedger';
 import keychain from '../../../utils/keychain';
+import { broadcastAgentActivityRecorded } from './agentActivityBroadcast';
 import { createAgentCallAuditor } from './agentCallAuditor';
 import { createAgentDispatcher } from './agentDispatcher';
 import { createGrantResponseFilter } from './dispatcherSeams';
@@ -28,6 +29,8 @@ export interface InstallAgentDispatcherOptions {
   install?: (handler: AgentLedgerCallHandler | null) => void;
   /** Where the `params_hash` key lives; defaults to the AD-12 keychain. */
   keychain?: ParamsHashKeychain;
+  /** Defaults to broadcasting `app:agent-activity-recorded` (Story 71.6). */
+  onAgentActivityRecorded?: () => void;
 }
 
 /** Builds the pack and installs the dispatcher. Resolves true when installed. */
@@ -67,6 +70,9 @@ export async function installAgentDispatcher(
           hasher: createParamsHasher({
             keychain: options.keychain ?? keychain,
           }),
+          // Story 71.6: an open Agent Activity panel reloads.
+          onRecorded:
+            options.onAgentActivityRecorded ?? broadcastAgentActivityRecorded,
         }),
       })
     );

@@ -7,20 +7,20 @@
  * analytics-tracked handler, and keeps the requested section/entry as state
  * the Privacy panel reads on mount.
  *
- * Story 70.6 — a navigation to Settings whose router state asks for the
- * audit log (the tray's Agent Activity) is applied once the page is mounted,
+ * Story 70.6 / 71.6 — a navigation to Settings whose router state asks for
+ * Agent Activity (the tray's entry) is applied once the page is mounted,
  * once per location entry.
  */
 import { useEffect, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import {
   SETTINGS_NAVIGATE_EVENT,
-  isPrivacyAuditRouterState,
+  isAgentActivityRouterState,
   isSettingsNavigateDetail,
-  navigateToPrivacyAudit,
+  navigateToAgentActivity,
 } from './settingsNavigation';
 
-/** The location entry whose audit request was applied (survives remounts). */
+/** The location entry whose request was applied (survives remounts). */
 let appliedLocationKey: string | null = null;
 
 export interface PrivacyNavigationTarget {
@@ -45,6 +45,7 @@ export function useSettingsNavigateListener(options: {
       if (!isSettingsNavigateDetail(detail)) return;
       clearSearch();
       setActiveTab(detail.tab);
+      if (detail.tab !== 'privacy') return;
       setTarget((prev) => ({
         section: detail.section,
         entryId: detail.entryId,
@@ -65,10 +66,10 @@ export function useSettingsNavigateListener(options: {
   // Declared last: on mount it runs after the listener is in place and after
   // the effect above, whose first run would otherwise drop the new target.
   useEffect(() => {
-    if (!isPrivacyAuditRouterState(location.state)) return;
+    if (!isAgentActivityRouterState(location.state)) return;
     if (appliedLocationKey === location.key) return;
     appliedLocationKey = location.key;
-    navigateToPrivacyAudit();
+    navigateToAgentActivity();
   }, [location.key, location.state]);
 
   return target;

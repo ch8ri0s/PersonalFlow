@@ -8,7 +8,11 @@
  * the renderer can import it. Only the dispatcher in Electron main writes
  * `agent_call` rows (AD-2; `tests/unit/architecture/agentAuditWriter.test.ts`).
  */
-import { AGENT_ERROR_CODES, type AssistantHostId } from './agentSurfaceTypes';
+import {
+  AGENT_ERROR_CODES,
+  isAssistantHostId,
+  type AssistantHostId,
+} from './agentSurfaceTypes';
 
 /** `metadata_json.action` of a dispatcher call record. */
 export const AGENT_CALL_ACTION = 'agent_call';
@@ -125,4 +129,64 @@ export function classifyAgentAuditEntry(
     return 'before_upgrade';
   }
   return 'not_agent';
+}
+
+/** True for an `agent_call` row (Agent Activity's list, Story 71.6). */
+export function isAgentCallEntry(entry: ClassifiableAuditEntry): boolean {
+  return classifyAgentAuditEntry(entry) === AGENT_CALL_ACTION;
+}
+
+function isStringOrNull(value: unknown): value is string | null {
+  return value === null || typeof value === 'string';
+}
+
+/**
+ * Decode one `agent_call` row's `metadata_json` into the record, or null when
+ * it is not one (wrong action, a value outside the closed sets, a malformed
+ * field). A reader that gets null drops the row instead of guessing.
+ */
+export function parseAgentCallRecord(
+  metadata_json: string | null
+): AgentCallAuditRecord | null {
+  if (!metadata_json) return null;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(metadata_json);
+  } catch {
+    return null;
+  }
+  if (typeof parsed !== 'object' || parsed === null) return null;
+  const record = parsed as Record<string, unknown>;
+  return hasRecordIdentity(record) && hasRecordResult(record)
+    ? (record as unknown as AgentCallAuditRecord)
+    : null;
+}
+
+/** Action, time, host, session, profile and tool. */
+function hasRecordIdentity(record: Record<string, unknown>): boolean {
+  return (
+    record.action === AGENT_CALL_ACTION &&
+    typeof record.at === 'string' &&
+    isAssistantHostId(record.host_id) &&
+    isStringOrNull(record.session_id) &&
+    typeof record.profile === 'string' &&
+    isStringOrNull(record.tool)
+  );
+}
+
+/** Outcome, reason, returned ids, hash and the summary count. */
+function hasRecordResult(record: Record<string, unknown>): boolean {
+  const ids = record.entity_ids_returned;
+  const coalesced = record.coalesced;
+  return (
+    isAgentCallOutcome(record.outcome) &&
+    (record.reason === null || isAgentCallReason(record.reason)) &&
+    Array.isArray(ids) &&
+    ids.every((id) => typeof id === 'string') &&
+    isStringOrNull(record.params_hash) &&
+    (coalesced === undefined ||
+      (typeof coalesced === 'number' &&
+        Number.isInteger(coalesced) &&
+        coalesced > 0))
+  );
 }

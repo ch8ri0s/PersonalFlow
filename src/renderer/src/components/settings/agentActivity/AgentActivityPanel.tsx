@@ -1,0 +1,156 @@
+// SPDX-License-Identifier: EUPL-1.2
+/**
+ * Agent Activity (Story 71.6): what each assistant did, in plain sentences.
+ *
+ * - The list: agent calls only, newest first, filter chips by host and
+ *   outcome, paged (offset, as the raw Audit Log, whose visual language it
+ *   follows). Rows are keyed on the audit entry id.
+ * - The header: a weekly local counter.
+ * - The detail pane: "what did the agent see", plus an inline revoke for an
+ *   enabled host. It reuses the 71.4 path (`useAgentHostGrants` →
+ *   `kg:privacy:revokeConsent` → `AgentHostGrantService` → ledger
+ *   `revokeHost`) behind the same confirmation as the host matrix.
+ * - Live: the list reloads when main reports a new audit row.
+ *
+ * Privacy keeps the raw Audit Log.
+ */
+import React, { useCallback, useMemo, useState, type FC } from 'react';
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from '../../../ui';
+import { useTranslation } from '../../../hooks';
+import { useAgentActivity } from '../../../hooks/privacy/useAgentActivity';
+import { useAgentHostGrants } from '../../../hooks/privacy/useAgentHostGrants';
+import { RevokeHostDialog } from '../panels/AgentHostMatrix.parts';
+import { agentHostLabel } from '../panels/agentHostMatrixLabels';
+import { AgentActivityCounter } from './AgentActivityCounter';
+import {
+  AgentActivityDetail,
+  type AgentActivityRevokeProps,
+} from './AgentActivityDetail';
+import { AgentActivityFilters } from './AgentActivityFilters';
+import { AgentActivityList } from './AgentActivityList';
+import { agentActivityKey } from './agentActivitySentences';
+
+type RevokeNote = AgentActivityRevokeProps['note'];
+
+/** The inline revoke: confirmation, the 71.4 write and its outcome note. */
+function useInlineRevoke() {
+  const { t, tSettings } = useTranslation();
+  const hostGrants = useAgentHostGrants(null);
+  const [confirmHostId, setConfirmHostId] = useState<string | null>(null);
+  const [note, setNote] = useState<RevokeNote>(null);
+
+  const confirm = useCallback(async () => {
+    const hostId = confirmHostId;
+    setConfirmHostId(null);
+    if (!hostId) return;
+    const host = agentHostLabel(hostId, tSettings);
+    const saved = await hostGrants.changeLifecycle(hostId, 'revoke');
+    setNote({
+      kind: saved ? 'done' : 'failed',
+      text: t(agentActivityKey(saved ? 'revoke.done' : 'revoke.failed'), {
+        host,
+      }),
+    });
+  }, [confirmHostId, hostGrants, t, tSettings]);
+
+  const isEnabled = useCallback(
+    (hostId: string) =>
+      hostGrants.grants.some(
+        (grant) => grant.hostId === hostId && grant.state === 'enabled'
+      ),
+    [hostGrants.grants]
+  );
+
+  return {
+    hostGrants,
+    confirmHostId,
+    setConfirmHostId,
+    note,
+    setNote,
+    confirm,
+    isEnabled,
+  };
+}
+
+const AgentActivityPanel: FC = () => {
+  const { t, tSettings } = useTranslation();
+  const activity = useAgentActivity();
+  const revoke = useInlineRevoke();
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const selected =
+    activity.entries.find((entry) => entry.id === selectedId) ?? null;
+  const hostIds = useMemo(
+    () => revoke.hostGrants.grants.map((grant) => grant.hostId),
+    [revoke.hostGrants.grants]
+  );
+  const { setNote } = revoke;
+  const select = useCallback(
+    (entryId: string) => {
+      setSelectedId(entryId);
+      setNote(null);
+    },
+    [setNote]
+  );
+
+  return (
+    <Card data-testid="agent-activity-panel">
+      <CardHeader>
+        <CardTitle className="text-base">
+          {t(agentActivityKey('title'))}
+        </CardTitle>
+        <CardDescription>{t(agentActivityKey('description'))}</CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        <AgentActivityCounter counter={activity.counter} />
+        <AgentActivityFilters
+          hostIds={hostIds}
+          filters={activity.filters}
+          onChange={activity.setFilters}
+        />
+        <div className="grid gap-4 md:grid-cols-[3fr_2fr]">
+          <AgentActivityList
+            activity={activity}
+            selectedId={selectedId}
+            onSelect={select}
+          />
+          {selected ? (
+            <AgentActivityDetail
+              entry={selected}
+              onClose={() => setSelectedId(null)}
+              revoke={{
+                canRevoke: revoke.isEnabled(selected.hostId),
+                busy: revoke.hostGrants.isHostBusy(selected.hostId),
+                onRevoke: () => revoke.setConfirmHostId(selected.hostId),
+                note: revoke.note,
+              }}
+            />
+          ) : (
+            <p
+              className="text-sm text-muted-foreground"
+              data-testid="agent-activity-detail-placeholder"
+            >
+              {t(agentActivityKey('detail.placeholder'))}
+            </p>
+          )}
+        </div>
+        <RevokeHostDialog
+          hostLabel={
+            revoke.confirmHostId
+              ? agentHostLabel(revoke.confirmHostId, tSettings)
+              : null
+          }
+          onCancel={() => revoke.setConfirmHostId(null)}
+          onConfirm={() => void revoke.confirm()}
+        />
+      </CardContent>
+    </Card>
+  );
+};
+
+export default AgentActivityPanel;

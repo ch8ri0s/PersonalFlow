@@ -20,6 +20,10 @@ import type { AgentHostGrantService } from '../../../services/kg/privacy/AgentHo
 import type { AssistantHostId } from '../../../shared/agentSurface/agentSurfaceTypes';
 import type { ServiceResult } from '../../../utils/ServiceResultBuilder';
 import {
+  agentActivityCounterSince,
+  buildAgentActivityWeeklyCounter,
+} from '../../../shared/agentSurface/agentActivity';
+import {
   restoreHost as restoreLedgerHostSessions,
   revokeHost as notifyLedgerHostRevoked,
 } from '../../main/agentLedger';
@@ -399,6 +403,50 @@ export function registerPrivacyHandlers(
         throw new Error(result.error || 'Failed to get audit log');
       }
       return result;
+    },
+  });
+
+  // Story 71.6: Agent Activity — agent calls only, newest first, paged.
+  factory.register({
+    channel: 'kg:privacy:getAgentActivity',
+    schema: schemas.privacy.getAgentActivity,
+    rateLimit: { maxRequests: 200, windowMs: 60000 },
+    handler: async (params) => {
+      const result = await getAuditLogService().getAgentActivity(
+        params?.filters,
+        params?.pagination
+      );
+      if (!result.success) {
+        throw new Error(result.error || 'Failed to get agent activity');
+      }
+      return result;
+    },
+  });
+
+  // Story 71.6: the weekly local counter, from audit rows and grant state.
+  factory.register({
+    channel: 'kg:privacy:getAgentActivityCounter',
+    schema: schemas.privacy.getAgentActivityCounter,
+    rateLimit: { maxRequests: 200, windowMs: 60000 },
+    requires: requiresAgentHostGrants,
+    handler: async (_params, _event, _context, grants) => {
+      const since = agentActivityCounterSince(new Date());
+      const counts = await getAuditLogService().countSucceededAgentCalls(since);
+      if (!counts.success || !counts.data) {
+        throw new Error(counts.error || 'Failed to count agent activity');
+      }
+      const listed = await grants.listGrants();
+      if (!listed.success || !listed.data) {
+        throw new Error(listed.error || 'Failed to list agent hosts');
+      }
+      return {
+        success: true,
+        data: buildAgentActivityWeeklyCounter({
+          succeeded: counts.data,
+          grants: listed.data,
+          since,
+        }),
+      };
     },
   });
 

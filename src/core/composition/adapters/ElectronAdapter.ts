@@ -77,7 +77,8 @@ export class ElectronAdapter {
     await secureConfigService.initialize();
     const auditLogService = new AuditLogService(
       db,
-      entityService as unknown as EntityServiceFacade
+      entityService as unknown as EntityServiceFacade,
+      repositoryManager.getAgentActivityRepository()
     );
     await auditLogService.initialize();
     const consentService = new ConsentService(

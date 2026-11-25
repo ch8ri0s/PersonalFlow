@@ -40,18 +40,6 @@
     "contact:searchByPhone",
     "contact:streamlined:companyConfirmation",
     "contact:update",
-    "kg:workflow:runEmailTagExtraction",
-    "tag:addToEntity",
-    "tag:create",
-    "tag:delete",
-    "tag:getAll",
-    "tag:getById",
-    "tag:getClusters",
-    "tag:getForEntity",
-    "tag:getPopular",
-    "tag:getRecommendations",
-    "tag:merge",
-    "tag:removeFromEntity",
-    "tag:update"
+    "kg:workflow:runEmailTagExtraction"
   ]
 }

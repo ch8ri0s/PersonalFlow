@@ -40,7 +40,6 @@ vi.mock('../../../../../src/renderer/src/services/FrontendLogger', () => ({
 // Mock the typed IPC client — the actual dependency boundary
 const mockTagClient = vi.hoisted(() => ({
   search: vi.fn(),
-  list: vi.fn(),
 }));
 
 vi.mock('../../../../../src/renderer/src/ipc/clients', () => ({

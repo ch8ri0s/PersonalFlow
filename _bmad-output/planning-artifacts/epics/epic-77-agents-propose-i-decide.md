@@ -239,7 +239,7 @@ So that an unusual suggestion can never create a stray contact.
 **Given** the single Cut 1 rebuild migration (AR-20)
 **When** it runs
 **Then** `ai_suggestions` accepts the agent kinds (`new_contact`, `update_contact`, `add_observation`, `new_relation`, `end_relation`, `interaction`, and the envelope-derived kinds the Agent Sensor produces), `ai_suggestion_audit` gains `before_json`, and `contact_interactions` accepts the `agent:<host_id>` source
-**And** no other story rebuilds those tables (AD-23)
+**And** no other story rebuilds those tables (AD-23) — _amended by owner decision 2026-11-24: "those tables" are the three suggestion tables above; `contact_interactions.source` has no CHECK, so it accepts the agent source without a rebuild (a test proves it)_
 
 **Given** a closed union of suggestion kinds
 **When** the code compiles
@@ -288,5 +288,7 @@ So that cleanup gets easier while merging stays my decision.
 **Given** ADR-013
 **When** this story lands
 **Then** it records the migration path for former `merge-contacts` users: `find-duplicates` plus `propose-merge`
+
+_Hand-over from 77.6 (owner decision 2026-11-24): `duplicate_groups.detection_method` has a CHECK (`vector`, `fuzzy`, `manual`) that rejects `agent:<host_id>`; this story owns that table's rebuild._
 
 _Covers: FR-10 (`propose-merge` override), AR-15; AD-23._

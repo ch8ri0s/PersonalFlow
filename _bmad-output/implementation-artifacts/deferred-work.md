@@ -3608,3 +3608,48 @@ source_spec: `_bmad-output/implementation-artifacts/spec-dw-246-247-248-249-grap
 severity: low
 reason: Lot L freed one line by dropping a no-op `useMemo` to fit the focus-fallback wiring. Any further change to the file fails `check:components`. Extract the two context-menu render blocks (entity and inferred-edge menus with their handlers) into a small `SigmaContextMenus` component, which also gives the canvas container ref a natural home instead of the `data-testid` lookup in `KnowledgeGraphView`'s focus fallback.
 status: open
+
+### DW-332: Migration 20260713020000 erased every `ai_suggestion_audit` row on databases that had suggestions (known, unrecoverable)
+
+origin: Story 77.6 investigation, 2026-11-24
+location: src/database/migrations/20260713020000-widen-suggestion-type-job-change.ts
+source_spec: `_bmad-output/implementation-artifacts/spec-77-6-every-suggestion-kind-has-exactly-one-handler-with-before-values-recorded.md`
+severity: medium
+reason: The migration rebuilds `ai_suggestions` by DROP + RENAME inside the runner's transaction with `foreign_keys = ON` (`connection-helpers.ts:41`, `migrationConfig.ts:191-200`), where `PRAGMA foreign_keys = OFF` is a no-op. The DROP runs an implicit DELETE, which fires `ai_suggestion_audit`'s `ON DELETE CASCADE`: every audit row written before July 2026 was deleted on any database that already held suggestions. The suggestion rows themselves survived. Reproduced with a throwaway probe during 77.6. The data cannot be recovered and the shipped migration is not edited (fix forward). 20261125000000 does not repeat it: it saves and restores the referencing rows and verifies them. Recorded so nobody reads a missing pre-July audit trail as a product bug.
+status: open
+
+### DW-333: An agent can label its `record-interaction` rows as `gmail` or `calendar`
+
+origin: Story 77.6 investigation, 2026-11-24
+location: src/mcp/catalog/vocabularies.ts:13, src/mcp/plugins/contacts/tools/recordInteraction.ts:46, src/mcp/catalog/entries.ts:211
+source_spec: `_bmad-output/implementation-artifacts/spec-77-6-every-suggestion-kind-has-exactly-one-handler-with-before-values-recorded.md`
+severity: medium
+reason: The shipped `record-interaction` tool accepts `source` from the closed list `['agent', 'gmail', 'calendar']`, chosen by the agent. An agent can therefore write `contact_interactions` rows that look like PersonalFLOW's own Gmail or calendar signals, which skews `last_interaction_at` provenance and, via `(contact_id, source, source_ref)` dedup, can collide with a real connector's row. Story 78.1 reroutes the tool through an `interaction` proposal whose signal row is `source = 'agent:<host_id>'` with a ledger-minted `source_ref` (AD-24); it must drop the agent-selectable `source` from the input schema at the same time. Until then, keep in mind the agent is not limited to `agent`.
+status: open
+
+### DW-334: Dismissing a suggestion never blocklists the email on a migrated database, and the failure log carries the full address
+
+origin: Story 77.6 investigation, 2026-11-24
+location: src/services/kg/workflows/suggestionApproval/SuggestionBlocklistService.ts:41-60, src/database/migrations/20260214100000-add-check-constraints-and-indexes.ts:99-106
+source_spec: `_bmad-output/implementation-artifacts/spec-77-6-every-suggestion-kind-has-exactly-one-handler-with-before-values-recorded.md`
+severity: high
+reason: 20260214100000 rebuilt `dismissed_email_blocklist` as `id INTEGER PRIMARY KEY AUTOINCREMENT, email, reason, dismissed_by, created_at` (no `suggestion_id`, confirmed with `PRAGMA table_xinfo` on a database built from the full migration chain). `addToBlocklist` still inserts `(id, email, reason, dismissed_by, suggestion_id)` with a UUID `id`, so every insert fails (unknown column; a UUID in an INTEGER PRIMARY KEY), and the catch only logs a warning that includes the normalized email (PII in logs). The unit and integration suites hand-build the old blocklist schema, which hides it. Effect: a dismissed Gmail suggestion can be suggested again, and Epic 77's `dismissed` refusal reason (77.1 / 77.3 `refused: dismissed`) has nothing to read. Fix forward: write to the live columns (or add `suggestion_id` with a migration), make the tests use the migrated schema, and drop the address from the log.
+status: open
+
+### DW-335: Approval audit rows keep copies of personal data after the contact is deleted
+
+origin: Story 77.6 review (blind hunter), 2026-11-24
+location: src/repositories/aiSuggestion/AISuggestionAuditRepository.ts, src/services/kg/workflows/suggestionApproval/SuggestionWorkflowService.ts
+source_spec: `_bmad-output/implementation-artifacts/spec-77-6-every-suggestion-kind-has-exactly-one-handler-with-before-values-recorded.md`
+severity: medium
+reason: `ai_suggestion_audit.before_json` (77.6) stores the full prior row of anything an approval changed (entity `properties`, relation and observation rows), and `original_payload` already stored whole suggestion payloads. Deleting or merging a contact touches neither: audit rows go away only with their suggestion (CASCADE). For a privacy-focused CRM this needs a retention/erasure rule: purge or redact the audit rows that reference an erased entity when the user deletes a contact, and decide how long before-values are kept once Epic 79's session undo no longer needs them.
+status: open
+
+### DW-336: A failed best-effort email/company link during approval can leave an orphan Email or Company entity
+
+origin: Story 77.6 review (blind hunter), 2026-11-24
+location: src/services/kg/workflows/suggestionApproval/suggestionAppliers.ts (linkEmail, linkCompany)
+source_spec: `_bmad-output/implementation-artifacts/spec-77-6-every-suggestion-kind-has-exactly-one-handler-with-before-values-recorded.md`
+severity: low
+reason: Pre-existing behaviour, moved unchanged into the 77.6 applier: approving a contact suggestion creates the Email (or Company) entity, then the `has_email` (or `works_at`) relation, inside a try/catch that only logs. If the relation write throws after the entity was created, the error is swallowed and the approval transaction commits with an unlinked Email/Company entity (77.6 now at least records it as `entity_created`). Wrap each best-effort step in a SAVEPOINT so a failed step rolls back its own rows, or make the step all-or-nothing.
+status: open

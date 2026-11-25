@@ -143,7 +143,7 @@ describe('AISuggestionRepository graph-change announcements (Story 80.3)', () =>
     expect(port.changes).toEqual([]);
   });
 
-  it.each(['bulkApprove', 'bulkDismiss'] as const)(
+  it.each(['bulkDismiss'] as const)(
     '%s announces the requested ids when any row changed, nothing otherwise',
     async (action) => {
       const a = await repo.create(input());

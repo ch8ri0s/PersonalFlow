@@ -1,0 +1,340 @@
+// SPDX-License-Identifier: EUPL-1.2
+/**
+ * Story 77.6 (AD-23, AD-24) — exactly one applier per `SuggestionKind`.
+ *
+ * An applier performs the graph change a suggestion describes and reports the
+ * rows it changed (`touched`, with their before-values) and the rows it knows
+ * it created. On a real database the workflow takes created rows from the
+ * rowid watermark instead, which also sees side-effect rows; an applier's own
+ * created claims are the fallback for a schema without the KG tables. It does
+ * not flip the suggestion's status or write audit rows:
+ * `SuggestionWorkflowService` does both, inside the same transaction, after the
+ * applier returns. Any throw rolls the whole approval back and leaves the
+ * suggestion pending.
+ *
+ * `SUGGESTION_APPLIERS` is checked with `satisfies Record<SuggestionKind, …>`,
+ * so a kind without an applier does not compile.
+ */
+import type { AISuggestion } from '../../../../repositories/AISuggestionRepository';
+import type { SuggestionApprovalSnapshotRepository } from '../../../../repositories/aiSuggestion/SuggestionApprovalSnapshotRepository';
+import type { Entity } from '../../EntityService.types';
+import { logger } from '../../../../utils/logger';
+import type { ServiceResult } from '../../../../utils/ServiceResultBuilder';
+import type {
+  ApprovalResult,
+  SuggestionApprovalDependencies,
+} from './SuggestionApproval.types';
+import {
+  extractCompanyInfo,
+  extractEmailFromPayload,
+} from './SuggestionApprovalHelpers';
+import { diffSnapshots, type TouchedRow } from './approvalSnapshotDiff';
+import type { SuggestionKind } from './suggestionKinds';
+import type { TagLinkApprovalPayload } from './suggestionApprovalGuards';
+
+export interface ApplierContext {
+  suggestion: AISuggestion;
+  /** The reviewer; becomes `reviewed_by` and the audit `user_id`. */
+  user_id: string;
+  /** `agent:<host_id>` for an agent proposal, otherwise the reviewer. */
+  actor: string;
+  deps: SuggestionApprovalDependencies;
+  snapshots?: SuggestionApprovalSnapshotRepository;
+}
+
+export interface ApplierOutcome {
+  result: Omit<ApprovalResult, 'suggestion'>;
+  touched: TouchedRow[];
+  /**
+   * Contacts an opaque engine changed, which no service announced. The
+   * workflow emits them through the port after the status flip.
+   */
+  announce_contact_ids?: string[];
+}
+
+export type SuggestionApplier = (
+  ctx: ApplierContext
+) => Promise<ApplierOutcome>;
+
+const ENTITY_TYPE_BY_KIND = {
+  contact: 'Contact',
+  company: 'Company',
+  email: 'Email',
+  phone: 'Phone',
+} as const;
+
+type GenericKind = keyof typeof ENTITY_TYPE_BY_KIND;
+
+/**
+ * Create an entity. A console approval keeps the call it always made (the
+ * entity's `created_by` is unchanged); an agent proposal names its actor.
+ */
+function createEntity(
+  ctx: ApplierContext,
+  type: string,
+  data: Record<string, unknown>
+): Promise<ServiceResult<Entity>> {
+  const { entityService } = ctx.deps;
+  return ctx.actor === ctx.user_id
+    ? entityService.createEntity(type, data)
+    : entityService.createEntity({ type, data, userId: ctx.actor });
+}
+
+function createdRow(id: string): TouchedRow {
+  return { entity_id: id, change: 'created', before: null };
+}
+
+/** Email entity + `has_email` for a contact suggestion; best-effort. */
+async function linkEmail(
+  ctx: ApplierContext,
+  payload: Record<string, unknown>,
+  contactId: string,
+  outcome: ApplierOutcome
+): Promise<void> {
+  const { relationshipService } = ctx.deps;
+  if (!relationshipService) return;
+  const email = extractEmailFromPayload(payload, 'contact');
+  if (!email) return;
+
+  try {
+    const emailResult = await createEntity(ctx, 'Email', {
+      address: email,
+      type: 'work',
+      is_verified: false,
+    });
+    if (!emailResult.success || !emailResult.data) return;
+    outcome.result.emailEntity = emailResult.data;
+    outcome.touched.push(createdRow(emailResult.data.id));
+
+    const relationResult = await relationshipService.createRelation({
+      from: contactId,
+      to: emailResult.data.id,
+      type: 'has_email',
+      properties: { is_primary: true, type: 'work' },
+      source: 'suggestion_approval',
+      userId: ctx.actor,
+    });
+    if (relationResult.success && relationResult.data) {
+      outcome.result.emailRelation = relationResult.data;
+      outcome.touched.push(createdRow(relationResult.data.id));
+    }
+  } catch (error) {
+    logger.warn('Failed to create email relationship during approval', {
+      suggestionId: ctx.suggestion.id,
+      error: error instanceof Error ? error.message : 'Unknown error',
+    });
+  }
+}
+
+/** Company (created or matched) + `works_at` for a contact; best-effort. */
+async function linkCompany(
+  ctx: ApplierContext,
+  companyInfo: NonNullable<ReturnType<typeof extractCompanyInfo>>,
+  contactId: string,
+  outcome: ApplierOutcome
+): Promise<void> {
+  const { relationshipService } = ctx.deps;
+  if (!relationshipService) return;
+
+  try {
+    let companyId = companyInfo.matched_company_id;
+    if (!companyId && companyInfo.company_name) {
+      const companyResult = await createEntity(ctx, 'Company', {
+        name: companyInfo.company_name,
+        domain: companyInfo.domain,
+      });
+      if (companyResult.success && companyResult.data) {
+        companyId = companyResult.data.id;
+        outcome.result.companyEntity = companyResult.data;
+        outcome.touched.push(createdRow(companyId));
+      }
+    }
+    if (!companyId) return;
+
+    const relationResult = await relationshipService.createRelation({
+      from: contactId,
+      to: companyId,
+      type: 'works_at',
+      properties: { is_current: true, source: 'suggestion_approval' },
+      confidence: companyInfo.confidence,
+      source: 'suggestion_approval',
+      userId: ctx.actor,
+    });
+    if (relationResult.success && relationResult.data) {
+      outcome.result.relation = relationResult.data;
+      outcome.touched.push(createdRow(relationResult.data.id));
+    }
+  } catch (error) {
+    logger.warn('Failed to create company relationship during approval', {
+      suggestionId: ctx.suggestion.id,
+      error: error instanceof Error ? error.message : 'Unknown error',
+    });
+  }
+}
+
+/** contact / company / email / phone: create the entity the payload holds. */
+function createEntityApplier(kind: GenericKind): SuggestionApplier {
+  return async (ctx) => {
+    const companyInfo = extractCompanyInfo(ctx.suggestion.payload);
+    const entityPayload = { ...ctx.suggestion.payload };
+    delete entityPayload.company;
+    // AD-24: an agent's Provenance stamp lives in the proposal, never in
+    // entity properties.
+    delete entityPayload.provenance;
+
+    const entityResult = await createEntity(
+      ctx,
+      ENTITY_TYPE_BY_KIND[kind],
+      entityPayload
+    );
+    if (!entityResult.success || !entityResult.data) {
+      throw new Error(
+        `Failed to create entity: ${entityResult.error || 'Unknown error'}`
+      );
+    }
+
+    const outcome: ApplierOutcome = {
+      result: { entity: entityResult.data },
+      touched: [createdRow(entityResult.data.id)],
+    };
+    if (kind === 'contact') {
+      await linkEmail(ctx, entityPayload, entityResult.data.id, outcome);
+      if (companyInfo) {
+        await linkCompany(ctx, companyInfo, entityResult.data.id, outcome);
+      }
+    }
+    return outcome;
+  };
+}
+
+/** Epic 46: `tagged_with` from an existing contact to an existing tag. */
+const tagLinkApplier: SuggestionApplier = async (ctx) => {
+  const payload = ctx.suggestion.payload as TagLinkApprovalPayload;
+  const contactId =
+    typeof payload.contactId === 'string' ? payload.contactId : '';
+  const tagId = typeof payload.tagId === 'string' ? payload.tagId : '';
+  if (!contactId || !tagId) {
+    throw new Error('tag_link suggestion missing contactId or tagId');
+  }
+  const { relationshipService } = ctx.deps;
+  if (!relationshipService) {
+    throw new Error(
+      'relationshipService is required to approve a tag_link suggestion'
+    );
+  }
+
+  const sourceMessageIds = Array.isArray(payload.evidence)
+    ? payload.evidence
+        .map((e) => e?.messageId)
+        .filter((id): id is string => typeof id === 'string')
+    : [];
+
+  const relationResult = await relationshipService.createRelation({
+    from: contactId,
+    to: tagId,
+    type: 'tagged_with',
+    properties: {
+      source: 'email_metadata_v1',
+      source_message_ids: sourceMessageIds,
+      approved_by: ctx.user_id,
+    },
+    source: 'email_metadata_v1',
+    userId: ctx.actor,
+  });
+  if (!relationResult.success || !relationResult.data) {
+    throw new Error(
+      `Failed to create tagged_with relation: ${relationResult.error || 'Unknown error'}`
+    );
+  }
+  return {
+    result: { relation: relationResult.data },
+    touched: [createdRow(relationResult.data.id)],
+  };
+};
+
+type OpaqueApplierName =
+  | 'fieldConflictApplier'
+  | 'employmentConflictApplier'
+  | 'linkedInDmaJobChangeApplier';
+
+/**
+ * An injected engine that reports only success. The target contact's
+ * neighbourhood is snapshotted before and after so the audit names every row
+ * it changed, with its old values (AD-24); its new rows come from the
+ * workflow's rowid watermark. A payload without its target is refused: the
+ * engine could not apply it, and nothing could be recorded.
+ */
+function opaqueApplier(
+  name: OpaqueApplierName,
+  label: string,
+  targetKey: 'entity_id' | 'contact_id'
+): SuggestionApplier {
+  return async (ctx) => {
+    const applier = ctx.deps[name];
+    if (!applier) {
+      throw new Error(`${name} is required to approve a ${label} suggestion`);
+    }
+    const target = (ctx.suggestion.payload as Record<string, unknown>)[
+      targetKey
+    ];
+    if (typeof target !== 'string' || target === '') {
+      throw new Error(`${label} suggestion has no ${targetKey}`);
+    }
+    const snapshot = () =>
+      ctx.snapshots?.snapshotEntityNeighbourhood(target) ?? [];
+
+    const before = snapshot();
+    const applied = await applier(ctx.suggestion.payload);
+    if (!applied.success) {
+      throw new Error(
+        `Failed to apply ${label}: ${applied.error || 'Unknown error'}`
+      );
+    }
+    const touched = diffSnapshots(before, snapshot());
+
+    // AD-28: the workflow announces the contact whose employment / scalars
+    // changed, after the status flip (same order as before 77.6).
+    return {
+      result: {},
+      touched,
+      announce_contact_ids: [target],
+    };
+  };
+}
+
+/**
+ * Story 55.6: a job-change hint is a "verify on LinkedIn" nudge. It creates
+ * and changes nothing — `works_at` is never touched (never-silent-edit).
+ */
+const jobChangeHintApplier: SuggestionApplier = async () => ({
+  result: {},
+  touched: [],
+});
+
+export const SUGGESTION_APPLIERS = {
+  contact: createEntityApplier('contact'),
+  company: createEntityApplier('company'),
+  email: createEntityApplier('email'),
+  phone: createEntityApplier('phone'),
+  tag_link: tagLinkApplier,
+  // Story 50.5: a confirmed capture value, through the diff/apply engine.
+  linkedin_field_conflict: opaqueApplier(
+    'fieldConflictApplier',
+    'linkedin_field_conflict',
+    'entity_id'
+  ),
+  // Story 56.3: the extracted historical works_at the user chose.
+  employment_conflict: opaqueApplier(
+    'employmentConflictApplier',
+    'employment_conflict',
+    'contact_id'
+  ),
+  // Story 59.3: a directly observed LinkedIn company/position change. Keyed
+  // on `contact_id`, which both the standalone and the coalesced payload carry.
+  linkedin_dma_job_change: opaqueApplier(
+    'linkedInDmaJobChangeApplier',
+    'linkedin_dma_job_change',
+    'contact_id'
+  ),
+  job_change_hint: jobChangeHintApplier,
+} satisfies Record<SuggestionKind, SuggestionApplier>;

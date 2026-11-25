@@ -3,7 +3,7 @@
  * AI suggestion CRUD + workflow sub-repository — owns single-row and
  * batch lifecycle for the `ai_suggestions` table plus the human-in-the-
  * loop status transitions (`approve` / `dismiss` / `defer` /
- * `bulkApprove` / `bulkDismiss`) and the integration teardown helper
+ * `bulkDismiss`) and the integration teardown helper
  * (`clearBySource`).
  *
  * Phase 2.8 split — extracted verbatim from the monolithic
@@ -305,12 +305,11 @@ export class AISuggestionCRUDRepository extends BaseRepository<
   }
 
   /**
-   * Shared workflow body for {@link bulkApprove} and
-   * {@link bulkDismiss}. Both methods used to be ~30-line
-   * copy-pastes that differed only in the status literal — Phase 2.8
-   * CPD remediation pulls the common shape (guarded UPDATE → re-query
-   * actually-updated rows → per-row audit entry → return changed
-   * count) into this helper.
+   * Body of {@link bulkDismiss}: guarded UPDATE → re-query the rows
+   * actually updated → per-row audit entry → changed count. There is no
+   * bulk approve here: approving runs each suggestion's applier, so it
+   * goes through `SuggestionWorkflowService` one suggestion at a time
+   * (Story 77.6, AD-24).
    */
   private async applyBulkReview(
     ids: string[],
@@ -348,13 +347,6 @@ export class AISuggestionCRUDRepository extends BaseRepository<
     }
 
     return result.changes;
-  }
-
-  /**
-   * Bulk approve suggestions
-   */
-  async bulkApprove(ids: string[], userId: string): Promise<number> {
-    return this.applyBulkReview(ids, userId, 'approved');
   }
 
   /**

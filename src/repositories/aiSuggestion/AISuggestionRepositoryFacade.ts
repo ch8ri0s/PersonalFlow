@@ -14,7 +14,7 @@
  * Sub-repo wiring: `AISuggestionCRUDRepository` takes
  * `AISuggestionAuditRepository` as a constructor dep so every
  * status-changing workflow op (create / approve / dismiss / defer /
- * bulkApprove / bulkDismiss) writes its audit trail through a single
+ * bulkDismiss) writes its audit trail through a single
  * source of truth.
  */
 
@@ -33,6 +33,7 @@ import type {
   AISuggestion,
   AISuggestionAudit,
   AISuggestionRow,
+  ApprovalAuditRowInput,
   AuditAction,
   CreateSuggestionInput,
   SuggestionQueryOptions,
@@ -153,16 +154,10 @@ export class AISuggestionRepositoryFacade extends BaseRepository<
     return this.announceUpdated(await this.crud.defer(id, userId));
   }
 
-  async bulkApprove(ids: string[], userId: string): Promise<number> {
-    const count = await this.crud.bulkApprove(ids, userId);
-    // The guarded UPDATE skips rows already reviewed; the renderer refetches
-    // per type, so announcing the requested ids is enough.
-    if (count > 0) this.announce('updated', ids);
-    return count;
-  }
-
   async bulkDismiss(ids: string[], userId: string): Promise<number> {
     const count = await this.crud.bulkDismiss(ids, userId);
+    // The guarded UPDATE skips rows already reviewed; the renderer refetches
+    // per type, so announcing the requested ids is enough.
     if (count > 0) this.announce('updated', ids);
     return count;
   }
@@ -231,6 +226,11 @@ export class AISuggestionRepositoryFacade extends BaseRepository<
       entityId,
       originalPayload
     );
+  }
+
+  /** Story 77.6 — one created or changed row of an approval. */
+  recordApprovalRow(input: ApprovalAuditRowInput): void {
+    this.audit.recordApprovalRow(input);
   }
 
   async createAuditEntry(

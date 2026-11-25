@@ -14,6 +14,7 @@ export type {
   AISuggestion,
   AISuggestionAudit,
   AISuggestionRow,
+  ApprovalAuditRowInput,
   AuditAction,
   CreateSuggestionInput,
   SuggestionQueryOptions,

@@ -136,6 +136,7 @@ const VIRTUAL_TABLES = ['vec_entities'];
 const MIGRATION_INTERNAL_TABLES = [
   'ai_suggestions_new',
   'ai_suggestions_rebuild',
+  'ai_suggestions_rebuild_77_6',
   'chat_messages__new',
   'contact_source_records_new',
   'contact_source_records_old',

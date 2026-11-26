@@ -181,7 +181,7 @@ describe('Blocking Keys Index Usage (AC1/NFR-AR5)', () => {
     );
     expect(baseTableScans.filter((d) => !d.includes('USING'))).toEqual([]);
     expect(
-      result.detail.filter((d) => d.includes('idx_cbkv_kind_value')).length
-    ).toBe(4);
+      result.detail.filter((d) => d.includes('idx_cbkv_kind_value'))
+    ).toHaveLength(4);
   });
 });

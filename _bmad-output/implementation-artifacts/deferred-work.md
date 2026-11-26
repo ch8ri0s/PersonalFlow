@@ -3547,7 +3547,8 @@ location: src/services/kg/workflows/DuplicateScanService.ts, src/services/kg/int
 source_spec: `_bmad-output/implementation-artifacts/spec-70-4-agent-bursts-never-freeze-the-app.md`
 severity: medium
 reason: Epic 70 Story 70.4 AC 3 wants the heavy tools (`find-duplicates`, `crm-summary`, deep `find-path`) "bounded by the per-session ceilings (71.8)". 70.4 ships the chunked yields only; the entity, byte and traversal ceilings do not exist until Story 71.8. When 71.8 lands its ceilings, bind the heavy tools (`find-duplicates`, `find-path`, `crm-summary`, `gap-analysis`) to them. The epic AC and Story 71.8 carry the same pointer ("amended by user decision 2026-11-24").
-status: open
+status: done 2026-11-26
+resolution: Story 71.8 binds every tool, the heavy ones included, to the per-host ceilings (500 distinct entities, 2 MB filtered response bytes, 50 traversals over a rolling 24 h window): src/electron/main/agentDispatcher/agentRateLimiter.ts, checked before the gate and counted after the response filter by the dispatcher. One test per heavy tool (`find-duplicates`, `find-path`, `crm-summary`, `gap-analysis`) in tests/unit/electron/main/agentDispatcher/agentRateLimiter.test.ts and agentDispatcher.limiter.test.ts.
 
 ### DW-324: One host can take all 32 agent call slots
 

@@ -92,10 +92,10 @@ context:
 ## Tasks & Acceptance
 
 **Execution:**
-- [ ] new `src/electron/main/agentDispatcher/agentRateLimiter.ts` (+ constants module) -- per-host sliding-minute budgets, ceilings, injectable clock and store -- the limiter.
-- [ ] `dispatcherSeams.ts`, `agentDispatcher.ts`, `installAgentDispatcher.ts` -- post-call record hook; `refuse()` sets the reason; the limiter fails closed; real limiter injected.
-- [ ] `refusalCoalescer.ts`, `agentCallAuditor.ts` -- 60 s window for `RATE_LIMITED` / `session_ceiling`.
-- [ ] Tests -- every I/O matrix row; the heavy tools; another host unaffected; the integration test through the ledger; DW-323 closed in `deferred-work.md`.
+- [x] new `src/electron/main/agentDispatcher/agentRateLimiter.ts` (+ constants module) -- per-host sliding-minute budgets, ceilings, injectable clock and store -- the limiter.
+- [x] `dispatcherSeams.ts`, `agentDispatcher.ts`, `installAgentDispatcher.ts` -- post-call record hook; `refuse()` sets the reason; the limiter fails closed; real limiter injected.
+- [x] `refusalCoalescer.ts`, `agentCallAuditor.ts` -- 60 s window for `RATE_LIMITED` / `session_ceiling`.
+- [x] Tests -- every I/O matrix row; the heavy tools; another host unaffected; the integration test through the ledger; DW-323 closed in `deferred-work.md`.
 
 **Acceptance Criteria:**
 - Given a host flooding reads, when it exceeds 60 in a minute, then it is refused with a retry hint and the audit shows one `RATE_LIMITED` row for that minute, while another host's calls run.
@@ -109,6 +109,15 @@ context:
 - `npm run typecheck && npm run lint && npm run check:circular` -- expected: clean
 
 ## Implementation Notes
+
+- Constants: `src/electron/main/agentDispatcher/agentRateLimits.ts` (limits, ceilings, 24 h ceiling window, traversal tool set, 60 s limiter audit window). "2 MB" is taken as 2 × 1024 × 1024 bytes.
+- Budget units are taken at admission, inside `check` (before the gate), not in the post-call hook: this keeps concurrent calls from overrunning the budget. A consequence is that a call the gate then refuses (e.g. `HOST_NOT_ENABLED`, `MCP_DISABLED`) still uses one unit of its host's budget. A call the limiter refuses takes no unit. Ceilings are counted only by the post-call `record(ctx, entry, { args, result })` hook, for every call whose tool ran, over the filtered result.
+- A re-seen entity id keeps the time it was first counted; it leaves the ceiling window 24 h after that and is counted again if returned later.
+- The seam's `check` now takes the validated arguments (for `include_relations: true`) and returns `{ result, reason }` so the dispatcher can audit `session_ceiling`. A `session_ceiling` refusal carries the `RATE_LIMITED` code with a retry hint (`session_ceiling` is not an agent error code).
+- A limiter throw fails closed in the dispatcher (`checkLimiter`) as `RATE_LIMITED` with `retry_after_ms` of one budget window; a throwing `record` is logged only (the result has been produced), and the next `check` then fails closed.
+- `createAgentDispatcher` keeps an allow-all default limiter for pipeline/perf tests (like the pass-through filter); production injects the real one in `installAgentDispatcher`.
+- The coalescer window is per reason (`refusalCoalesceWindowMs`); `windowMs` still accepts a fixed number.
+- Write budget is unit-tested at limiter level only: write/propose-only tools are not served to ledger hosts until 77.6 (`LEDGER_SERVED_CLASSES`).
 
 ## Spec Change Log
 

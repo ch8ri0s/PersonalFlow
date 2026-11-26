@@ -16,6 +16,7 @@ import type { AgentLedgerCallHandler } from '../agentLedger';
 import keychain from '../../../utils/keychain';
 import { createAgentCallAuditor } from './agentCallAuditor';
 import { createAgentDispatcher } from './agentDispatcher';
+import { createAgentRateLimiter } from './agentRateLimiter';
 import { createGrantResponseFilter } from './dispatcherSeams';
 import { createHostGrantGate } from './hostGrantGate';
 import { createHostGrantSnapshots } from './hostGrantSnapshots';
@@ -49,6 +50,9 @@ export async function installAgentDispatcher(
     install(
       createAgentDispatcher({
         services: pack,
+        // Story 71.8: one per-host store for the app's lifetime, independent
+        // of the ledger's sessions, so a reconnect resets nothing.
+        limiter: createAgentRateLimiter(),
         // Re-read through the live tree on every call (fail closed).
         gate: createHostGrantGate({
           getSettingsService: () =>

@@ -11,9 +11,11 @@
  *   a call refused by the full call queue (70.4) → `refused` / `queue_full`;
  *   a throw → `failed` / `internal_error`; an untyped `isError` →
  *   `failed` / `tool_error`; otherwise `succeeded` / null.
- * - Refusals coalesce per `(host, reason)` in one 10 s window: the first is
- *   written before the call returns, the rest become one summary row with
- *   `coalesced: n` when the window ends or on {@link flush}.
+ * - Refusals coalesce per `(host, reason)`: the first is written before the
+ *   call returns, the rest become one summary row with `coalesced: n` when
+ *   the window ends or on {@link flush}. The window is 10 s, except for the
+ *   limiter's reasons (`RATE_LIMITED`, `session_ceiling`, Story 71.8): 60 s,
+ *   so a limiter hit is audited at most once per minute per host.
  * - Fail closed: {@link ready} is false without a sink or an HMAC key, and
  *   the dispatcher then refuses the call before its tool runs. A write that
  *   fails after the tool ran is logged only: the data has already left.

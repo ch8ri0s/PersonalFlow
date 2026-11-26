@@ -47,6 +47,8 @@ export interface UseAgentActivityResult {
   counter: AgentActivityWeeklyCounter | null;
   /** Re-read the counter (e.g. after a revoke changed the cloud flag). */
   reloadCounter: () => void;
+  /** Bumped once per throttled burst of recorded calls. */
+  liveKey: number;
 }
 
 /**
@@ -194,5 +196,6 @@ export function useAgentActivity(): UseAgentActivityResult {
     retry,
     counter,
     reloadCounter,
+    liveKey,
   };
 }

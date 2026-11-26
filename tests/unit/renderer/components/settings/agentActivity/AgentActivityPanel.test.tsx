@@ -498,6 +498,26 @@ describe('AgentActivityPanel (Story 71.6)', () => {
     );
   });
 
+  it('a new host whose first call lands while open gets a filter chip', async () => {
+    await renderPanel();
+    expect(
+      screen.queryByTestId('agent-activity-chip-host-codex-cli')
+    ).not.toBeInTheDocument();
+    GRANTS.push({ ...GRANTS[1], host_id: 'codex-cli', state: 'pending' });
+    try {
+      vi.useFakeTimers();
+      await act(async () => {
+        recorded();
+        await vi.advanceTimersByTimeAsync(1000);
+      });
+      expect(
+        screen.getByTestId('agent-activity-chip-host-codex-cli')
+      ).toBeInTheDocument();
+    } finally {
+      GRANTS.pop();
+    }
+  });
+
   it('empty: no agent calls', async () => {
     activity = () => ({
       success: true,

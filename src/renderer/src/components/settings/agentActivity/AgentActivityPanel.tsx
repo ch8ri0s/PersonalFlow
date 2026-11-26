@@ -41,12 +41,14 @@ type RevokeNote = AgentActivityRevokeProps['note'];
 
 /** The inline revoke: confirmation, the 71.4 write and its outcome note. */
 function useInlineRevoke(options: {
+  /** Reloads the host list (a new host's first call adds a chip). */
+  reloadKey: unknown;
   /** Called after a committed revoke (the counter's cloud flag may change). */
   onRevoked: () => void;
 }) {
-  const { onRevoked } = options;
+  const { reloadKey, onRevoked } = options;
   const { t, tSettings } = useTranslation();
-  const hostGrants = useAgentHostGrants(null);
+  const hostGrants = useAgentHostGrants(reloadKey);
   const [confirmHostId, setConfirmHostId] = useState<string | null>(null);
   const [note, setNote] = useState<RevokeNote>(null);
 
@@ -87,7 +89,10 @@ function useInlineRevoke(options: {
 const AgentActivityPanel: FC = () => {
   const { t, tSettings } = useTranslation();
   const activity = useAgentActivity();
-  const revoke = useInlineRevoke({ onRevoked: activity.reloadCounter });
+  const revoke = useInlineRevoke({
+    reloadKey: activity.liveKey,
+    onRevoked: activity.reloadCounter,
+  });
   // The chosen entry itself, kept until the user closes it or picks another
   // row: a live reload or filter change may move it off the current page.
   const [selected, setSelected] = useState<AgentActivityEntry | null>(null);

@@ -3725,3 +3725,12 @@ status: open
 - source_spec: none
   summary: Story 71.6 retention half — audit retention adjustable within 30–365 days (default 90, out-of-range refused and previous value kept), replacing the hard-coded 90 days in `AuditLogService`, and `cleanupOldEntries` run at startup and daily (no caller today).
   evidence: Split from Story 71.6 by Olivier on 2026-11-25 (bmad-build multi-goal check, "Split, panel first"); independently shippable from the Agent Activity panel, whose spec is `spec-71-6-review-agent-activity-in-plain-language.md`. Until it lands, audit rows are never purged.
+
+### DW-343: Agent Activity reads scan every audit row through nested json_extract, with no index, while audit rows are never purged
+
+origin: Story 71.6 review (blind hunter), 2026-11-25
+location: src/repositories/AgentActivityRepository.ts
+source_spec: `_bmad-output/implementation-artifacts/spec-71-6-review-agent-activity-in-plain-language.md`
+severity: medium (unverified)
+reason: Each list page runs the filtered scan twice (rows + COUNT) and the counter once more, on every live reload (throttled to 1/s). The AuditLog table only grows until the 71.6 retention half lands. Measure the reader against a large seeded audit table (e.g. 100k rows); if it is slow, add an expression index or a denormalised agent-call column. Natural moment: the retention follow-up.
+status: open

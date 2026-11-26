@@ -2,7 +2,7 @@
 title: 'Story 71.6 — Review agent activity in plain language (Agent Activity panel)'
 type: 'feature'
 created: '2026-11-25'
-status: 'in-progress'
+status: 'in-review'
 baseline_commit: 'fa5427331c7e5f09b5095220e98fc500cda17a69'
 route: 'dispatch'
 review_loop_iteration: 0
@@ -133,3 +133,31 @@ The tray entry and the settings link open this panel instead of the raw log.
 ## Spec Change Log
 
 ## Review Triage Log
+
+Layers: blind hunter (BH), edge-case hunter (EC), verification gap (VG). Review iteration 0.
+
+| # | Layer | Finding | Verdict | Evidence | Route |
+|---|---|---|---|---|---|
+| 1 | VG | `ElectronAdapter.test.ts` fails (fake repositoryManager lacks the new getter); bootstrap wiring of the reader untested | high | reproduced: 7 tests fail with `getAgentActivityRepository is not a function` | patch |
+| 2 | VG | Installed dispatcher's `onRecorded` wiring untested | medium | no test reaches `installAgentDispatcher` with the option; deleting the line passes all tests | patch |
+| 3 | BH, EC | 150 ms live-reload throttle allows ~400 reloads/min against the 200/min reader rate limit | medium | `LIVE_RELOAD_DELAY_MS` 150; `privacyHandlers` reader limits 200/min | patch (1000 ms trailing) |
+| 4 | BH, EC | Live reload re-reads the current page; spec and docstrings say the first page | medium | effect deps include `page`; on page > 0 rows shift and a new refusal never shows | patch (live reload on page 0 only) |
+| 5 | BH | Detail pane closes when the selected row leaves the page | low | `selected` derived from current entries | patch |
+| 6 | BH, EC | Weekly counter stale after inline revoke | medium | counter reloads only on live key/retry; revoke writes no agent_call row | patch |
+| 7 | EC | New host's first call while open: rows but no chip or revoke | low | host grants loaded once | patch |
+| 8 | BH | `reasons.tool_error` / `internal_error` keys unused | low | failed rows use one generic key per spec | patch (delete) |
+| 9 | BH | Dates follow OS locale, not app language | low | `toLocaleString()` without locale | patch |
+| 10 | BH | Pagination buttons lack `type="button"` | low | direct correction | patch |
+| 11 | BH | `useAgentActivitySeen` has no direct test (batching, name fallback) | low | grep finds no test; "no longer exists" only via panel | patch |
+| 12 | BH, EC | Count understated at the 500-id cap | low | cap is per call; needs per-tool "+" key variants; rare | reject (rare, adds keys) |
+| 13 | BH | 71.6-owned deferred entries left open | false | pre-existing items, still open and valid; not caused by this change | reject |
+| 14 | BH | Full json_extract scans, no index, table never purged | medium (unverified) | needs a measurement on a large table | defer DW-343 |
+| 15 | BH | Host chips miss hosts without a grant row | false | 71.3 creates a pending row on first call, so every host with activity has a row (row 7 covers the timing gap) | reject |
+| 16 | BH | Eight-tab settings bar crowded | maybe-false | cosmetic, unverified at narrow widths | reject (low) |
+| 17 | EC | Host-grant load error hides chips and revoke silently | low | needs an IPC failure; fix adds an alert branch | reject |
+| 18 | EC | Revoke note can show under another host's call if selection changes mid-write | low | needs a click during an in-flight write; fix adds state | reject |
+| 19 | EC | page > 0 empty after reload shows empty state without pagination | low | needs rows to vanish (no retention yet); row 4 stops live reload on later pages | reject |
+| 20 | EC | Parsed-out rows make pages short and total overstated | low | needs an audit row with an unknown host id; auditor writes known ids only | reject |
+| 21 | EC | `getBatch` 50/min limit when opening many details | low | >50 detail opens a minute is unlikely | reject |
+| 22 | EC | Permissive UUID ids fail strict zod in `getBatch` | false | entity ids are app-generated v4 UUIDs | reject |
+| 23 | EC | Coalesced repeat refusals appear up to 10 s late | low | by design: the first refusal is written and shown at once; repeats are summarised | reject |

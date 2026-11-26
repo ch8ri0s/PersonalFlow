@@ -6,6 +6,8 @@ import {
   IPC_EVENT_CHANNELS,
   isIpcEventChannelAllowed,
   isIpcInvokeChannelAllowed,
+  OPEN_AGENT_ACCESS_EVENT,
+  OPEN_AGENT_ACTIVITY_EVENT,
   OUTLOOK_OAUTH_COMPLETED_EVENT,
 } from '../../../src/shared/ipcChannelAllowlist';
 import {
@@ -16,6 +18,15 @@ import {
 import { LINKEDIN_TAB_KEY_FORWARDED_CHANNEL } from '../../../src/renderer/src/ipc/operations/linkedinTabOperations';
 
 describe('ipcChannelAllowlist', () => {
+  it('allows the notice and tray deep-link events (Stories 70.6, 71.9)', () => {
+    expect(OPEN_AGENT_ACTIVITY_EVENT).toBe('app:open-agent-activity');
+    expect(OPEN_AGENT_ACCESS_EVENT).toBe('app:open-agent-access');
+    for (const event of [OPEN_AGENT_ACTIVITY_EVENT, OPEN_AGENT_ACCESS_EVENT]) {
+      expect(IPC_EVENT_CHANNELS).toContain(event);
+      expect(isIpcEventChannelAllowed(event)).toBe(true);
+    }
+  });
+
   it('allows the LinkedIn key-forwarded event, one name in main and renderer (Story 87.12)', () => {
     expect(LINKEDIN_TAB_KEY_FORWARDED_EVENT).toBe('linkedin-tab:key-forwarded');
     expect(LINKEDIN_TAB_KEY_FORWARDED_CHANNEL).toBe(

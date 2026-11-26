@@ -45,6 +45,8 @@ export interface UseAgentActivityResult {
   retry: () => void;
   /** Null while loading or when the counter could not be read (hidden). */
   counter: AgentActivityWeeklyCounter | null;
+  /** Re-read the counter (e.g. after a revoke changed the cloud flag). */
+  reloadCounter: () => void;
 }
 
 /**
@@ -119,7 +121,8 @@ export function useAgentActivity(): UseAgentActivityResult {
   const [filters, setFilterState] = useState<AgentActivityFilterState>({});
   const [retryCount, setRetryCount] = useState(0);
   const liveKey = useLiveReloadKey();
-  const counter = useWeeklyCounter(liveKey + retryCount);
+  const [counterReloads, setCounterReloads] = useState(0);
+  const counter = useWeeklyCounter(liveKey + retryCount + counterReloads);
   // Live reloads apply to the first page only; a later page stays put.
   const listLiveKey = page === 0 ? liveKey : -1;
 
@@ -173,6 +176,11 @@ export function useAgentActivity(): UseAgentActivityResult {
     setRetryCount((count) => count + 1);
   }, []);
 
+  const reloadCounter = useCallback(
+    () => setCounterReloads((count) => count + 1),
+    []
+  );
+
   return {
     entries,
     total,
@@ -185,5 +193,6 @@ export function useAgentActivity(): UseAgentActivityResult {
     setPage: changePage,
     retry,
     counter,
+    reloadCounter,
   };
 }

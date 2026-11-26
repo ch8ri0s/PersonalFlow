@@ -471,6 +471,33 @@ describe('AgentActivityPanel (Story 71.6)', () => {
     ).not.toBeInTheDocument();
   });
 
+  it('a successful revoke reloads the weekly counter', async () => {
+    await renderPanel();
+    counter = () => ({
+      success: true,
+      data: {
+        questions_answered: 5,
+        proposals_made: 2,
+        cloud_host_enabled: false,
+        since: 'x',
+      },
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('agent-activity-entry-a-3'));
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('agent-activity-revoke'));
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('agent-host-revoke-confirm'));
+    });
+    await waitFor(() =>
+      expect(
+        screen.getByTestId('agent-activity-counter-cloud')
+      ).toHaveTextContent(aa.counter.no)
+    );
+  });
+
   it('empty: no agent calls', async () => {
     activity = () => ({
       success: true,

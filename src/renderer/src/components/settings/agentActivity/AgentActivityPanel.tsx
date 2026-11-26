@@ -40,7 +40,11 @@ import { agentActivityKey } from './agentActivitySentences';
 type RevokeNote = AgentActivityRevokeProps['note'];
 
 /** The inline revoke: confirmation, the 71.4 write and its outcome note. */
-function useInlineRevoke() {
+function useInlineRevoke(options: {
+  /** Called after a committed revoke (the counter's cloud flag may change). */
+  onRevoked: () => void;
+}) {
+  const { onRevoked } = options;
   const { t, tSettings } = useTranslation();
   const hostGrants = useAgentHostGrants(null);
   const [confirmHostId, setConfirmHostId] = useState<string | null>(null);
@@ -52,13 +56,14 @@ function useInlineRevoke() {
     if (!hostId) return;
     const host = agentHostLabel(hostId, tSettings);
     const saved = await hostGrants.changeLifecycle(hostId, 'revoke');
+    if (saved) onRevoked();
     setNote({
       kind: saved ? 'done' : 'failed',
       text: t(agentActivityKey(saved ? 'revoke.done' : 'revoke.failed'), {
         host,
       }),
     });
-  }, [confirmHostId, hostGrants, t, tSettings]);
+  }, [confirmHostId, hostGrants, onRevoked, t, tSettings]);
 
   const isEnabled = useCallback(
     (hostId: string) =>
@@ -82,7 +87,7 @@ function useInlineRevoke() {
 const AgentActivityPanel: FC = () => {
   const { t, tSettings } = useTranslation();
   const activity = useAgentActivity();
-  const revoke = useInlineRevoke();
+  const revoke = useInlineRevoke({ onRevoked: activity.reloadCounter });
   // The chosen entry itself, kept until the user closes it or picks another
   // row: a live reload or filter change may move it off the current page.
   const [selected, setSelected] = useState<AgentActivityEntry | null>(null);

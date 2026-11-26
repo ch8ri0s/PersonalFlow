@@ -2020,7 +2020,8 @@ location: src/renderer/src/hooks/privacy/useIntegrationManifest.ts:141
 source_spec: `spec-dw-consent-disclosure-lifecycle.md`
 severity: low
 reason: grep over src/renderer/src finds no caller outside its own module (IntegrationDataAccess and IntegrationDetailDialog both use the single-manifest hook). Pre-existing, not introduced by DW-192.
-status: open
+status: done 2026-11-25
+resolution: Lot Q (`spec-dw-205-235-292-dead-client-surface-and-plugin-lint.md`) — `useIntegrationManifests` and `UseIntegrationManifestsReturn` deleted; the single-manifest hook stays. The `kg:privacy:getIntegrationManifests` client operation and handler are now unused by the renderer — tracked as DW-341.
 triaged: 2026-11-19 still open — useIntegrationManifests (src/renderer/src/hooks/privacy/useIntegrationManifest.ts:151) still has no caller anywhere in src/ outside its own module.
 note: 2026-10-15. Its source spec belonged to a sweep bundle dropped in the rebuild onto dev; re-verify against dev's implementation before building.
 
@@ -2333,7 +2334,8 @@ location: eslint.config.js (plugin block)
 source_spec: `_bmad-output/implementation-artifacts/spec-86-3-one-shell-for-classic-pages.md`
 severity: low
 reason: Build the plugin block's `no-restricted-imports` patterns from `SRC_RESTRICTED_IMPORT_PATTERNS` too; its hand copy lacks the `IEntityRepository` `Entity` ban. Evidence: `eslint.config.js` plugin block (~:425) vs `SRC_RESTRICTED_IMPORT_PATTERNS`.
-status: open
+status: done 2026-11-25
+resolution: Lot Q — the `src/plugins/**` block spreads `SRC_RESTRICTED_IMPORT_PATTERNS` and adds only the plugin-boundary patterns (core services, core repositories, keychain), so plugins now get the `IEntityRepository` `Entity` ban, the Story 86.8 graph-hooks barrel ban and every future shared pattern; its messages now name `PluginContext` (ADR-011) instead of the removed `IPluginContext`. Lint stays green.
 triaged: 2026-11-19 still open — eslint.config.js plugin block (:640-690) still hand-copies patterns instead of spreading SRC_RESTRICTED_IMPORT_PATTERNS (:26) and lacks the IEntityRepository Entity ban (:36-43).
 
 ### DW-236: Store the drawer's entity type with `selectedEntityId` instead of deriving it from the pathname
@@ -3318,7 +3320,8 @@ origin: deferred-work triage (DW-239 verification), 2026-11-19
 location: src/renderer/src/ipc/operations/tagOperations.ts:70-90
 severity: low
 reason: tagHandlers.ts registers only tag:list and tag:search; TagService.create/update/delete have no production caller today, so this is dead client surface that would fail at runtime if anyone wired it. Delete the three methods or add handlers when tag CRUD is designed.
-status: open
+status: done 2026-11-25
+resolution: Lot Q — the twelve `tag:*` methods with no main-process handler (`getById`, `getAll`, `getPopular`, `create`, `update`, `delete`, `addToEntity`, `removeFromEntity`, `getForEntity`, `getClusters`, `getRecommendations`, `merge`) are removed from `TagOperations` and `TagService`, with the now-unused `TagCluster`/`TagRecommendation` types and the consumer-less `useTagRecommendations` hook (the only caller of `getClusters`, via `as any`). `TagOperations` keeps only `search` (`list` had no renderer caller either); `TagEntityOperations` is unchanged. The now-unused `tag:list` handler and `tagEntityClient` are tracked as DW-342.
 
 ### DW-298: Email/phone edits keep a stale dedup key when properties and Email/Phone entities disagree
 
@@ -3720,4 +3723,31 @@ location: src/services/kg/privacy/consentAuditMetadata.ts (`ConsentAuditMetadata
 source_spec: `_bmad-output/implementation-artifacts/spec-71-4-revoke-a-single-agent-without-breaking-the-others.md`
 severity: medium (unverified for 71.6 needs)
 reason: `ConsentAuditMetadata` is `{ action, scopes }`. Agent-host grant, revoke and (since 71.4) update rows are told apart only by `host_id`, which the decoder validates but does not return, so a history reader cannot say which host changed or what changed. Pre-existing for grant/revoke; 71.4 adds `update` in the same shape. Story 71.6 (activity view) should add `hostId` (and, if needed, the changed field names) to the decoded shape; check the 72.4 response-filter architecture test before naming redaction fields there.
+status: open
+
+### DW-341: `kg:privacy:getIntegrationManifests` (all manifests) has no renderer consumer after `useIntegrationManifests` was deleted
+
+origin: Lot Q (`spec-dw-205-235-292-dead-client-surface-and-plugin-lint.md`), 2026-11-25
+location: src/renderer/src/ipc/operations/miscOperations.ts:243 (`getIntegrationManifests`), src/electron/handlers/migrated/privacyHandlers.ts:326, src/electron/validation/featureSchemas.ts:377
+source_spec: `_bmad-output/implementation-artifacts/spec-dw-205-235-292-dead-client-surface-and-plugin-lint.md`
+severity: low
+reason: The all-manifests hook was the only renderer caller. The client operation, its Zod schema and the main handler remain, serving nobody in the renderer. Delete them together — with the `kg:privacy:getIntegrationManifests` entry in `tests/unit/architecture/__snapshots__/ipc-contract-integrity.test.ts.snap`, the two assertions in `tests/unit/handlers/privacyHandlers.test.ts`, and any preload/allowlist entry for the channel — unless an MCP tool or a planned settings view needs the list (no MCP caller found on 2026-11-25); the single-manifest channel `getIntegrationManifest` stays in use.
+status: open
+
+### DW-342: The `tag:list` handler and `tagEntityClient` have no renderer consumer
+
+origin: Lot Q review (blind hunter), 2026-11-25
+location: src/electron/handlers/migrated/tagHandlers.ts:55 (`tag:list`), src/renderer/src/ipc/clients.ts (`tagEntityClient`), src/renderer/src/ipc/operations/tagOperations.ts (`TagEntityOperations`)
+source_spec: `_bmad-output/implementation-artifacts/spec-dw-205-235-292-dead-client-surface-and-plugin-lint.md`
+severity: low
+reason: After Lot Q the renderer calls only `tag:search`. `tag:list` is still registered in main (with its handler tests and an IPC-contract snapshot entry) but nothing in the renderer calls it, and `tagEntityClient` / `TagEntityOperations` are only re-exported from `ipc/index.ts`. Delete them (handler, schema, snapshot entry, tests) or record the consumer that needs them.
+status: open
+
+### DW-343: No guard stops renderer IPC contracts or the plugin lint block from drifting again
+
+origin: Lot Q review (blind hunter), 2026-11-25
+location: tests/unit/architecture/ipc-contract-integrity.test.ts, tests/unit/architecture/entity-import-guard.test.ts, eslint.config.js (src/plugins/** block)
+source_spec: `_bmad-output/implementation-artifacts/spec-dw-205-235-292-dead-client-surface-and-plugin-lint.md`
+severity: low
+reason: `ipc-contract-integrity` checks handlers against preload and allowlists, but not that each method on a renderer `*Operations` contract has a registered main handler — the gap that let twelve unserved `tag:*` methods accumulate (DW-292). And nothing lints a fixture under `src/plugins/**`, so a hand-written plugin `patterns` list could silently drop the `IEntityRepository` `Entity` ban again (DW-235). Add a contract→handler parity check (start with `TagOperations`) and a plugin-glob fixture or a test that the plugin block includes every `SRC_RESTRICTED_IMPORT_PATTERNS` entry.
 status: open

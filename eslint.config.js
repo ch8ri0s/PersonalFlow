@@ -319,8 +319,8 @@ export default [
   // config replaces — not merges — the same rule key, this block sets the
   // full src/** pattern list from SRC_RESTRICTED_IMPORT_PATTERNS (the base
   // block's patterns plus the builtin regex); the layout/ import-direction
-  // block below spreads the same list, and the plugin block carries its own
-  // copy of the builtin regex for src/plugins/**.
+  // block below spreads the same list, and so does the src/plugins/** block
+  // (DW-235), which adds the plugin-boundary patterns on top.
   {
     files: ['src/**/*.{ts,tsx}'],
     rules: {
@@ -648,14 +648,10 @@ export default [
         'error',
         {
           patterns: [
-            {
-              group: [
-                '**/ContactService.original',
-                '**/GmailAuthenticationService.original',
-              ],
-              message:
-                'Legacy duplicate detected. Use the unified service module instead.',
-            },
+            // The shared src/** patterns (legacy duplicates, the
+            // IEntityRepository `Entity` ban, the graph-hooks barrel ban,
+            // node: protocol, and any later addition) — DW-235.
+            ...SRC_RESTRICTED_IMPORT_PATTERNS,
             {
               // Block absolute-path imports from core service/repo facades.
               // Relative imports (../../../services/...) are intentionally
@@ -665,25 +661,19 @@ export default [
               // via absolute module paths, not file-level relative paths.
               group: ['**/src/services/**'],
               message:
-                'Plugins must access core services through IPluginContext, not direct imports. Only import type is allowed.',
+                'Plugins must access core services through PluginContext, not direct imports. Only import type is allowed.',
               allowTypeImports: true,
             },
             {
               group: ['**/src/repositories/**'],
               message:
-                'Plugins must not import core repositories directly. Use services via IPluginContext.',
+                'Plugins must not import core repositories directly. Use services via PluginContext.',
               allowTypeImports: true,
             },
             {
               group: ['**/utils/keychain*'],
               message:
                 'Plugins must use ctx.secureStorage instead of importing keychain directly.',
-            },
-            {
-              regex:
-                '^(assert|async_hooks|buffer|child_process|cluster|console|constants|crypto|dgram|diagnostics_channel|dns|domain|events|fs|http|http2|https|inspector|module|net|os|path|perf_hooks|process|punycode|querystring|readline|repl|stream|string_decoder|sys|timers|tls|trace_events|tty|url|util|v8|vm|wasi|worker_threads|zlib)(/.+)?$',
-              message:
-                "Use the node: protocol for Node.js built-ins (e.g. 'node:path' instead of 'path'). (Sonar typescript:S7772)",
             },
           ],
         },

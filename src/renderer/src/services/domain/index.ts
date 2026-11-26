@@ -31,8 +31,6 @@ export type {
   CompanyDashboardOptions,
 } from './CompanyService';
 
-export type { TagCluster, TagRecommendation } from './TagService';
-
 // Types
 export type {
   // Core types

@@ -216,25 +216,12 @@ export const companyEntityClient =
 /**
  * Tag IPC Client
  *
- * Provides type-safe access to all tag operations.
+ * Type-safe access to the tag channels the main process serves.
  * Channel pattern: tag:${methodName}
  *
  * @example
  * ```typescript
- * // Get all tags
- * const result = await tagClient.getAll({ limit: 100 });
- *
- * // Create tag
- * const newTag = await tagClient.create({
- *   name: 'VIP',
- *   color: '#ff0000'
- * });
- *
- * // Add tag to entity
- * await tagClient.addToEntity({
- *   entityId: 'contact-uuid',
- *   tagId: 'tag-uuid'
- * });
+ * const result = await tagClient.search({ query: 'vip', limit: 10 });
  * ```
  */
 export const tagClient = createIPCClient<TagOperations>('tag', defaultConfig);

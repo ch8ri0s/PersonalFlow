@@ -2,7 +2,7 @@
 title: 'Story 77.1 — Every agent proposal says which agent sent it, and asking first becomes the default'
 type: 'feature'
 created: '2026-11-26'
-status: 'in-progress'
+status: 'in-review'
 baseline_commit: '7d28345a7a97cc14cbda2e24fad083fc03b05f0a'
 route: 'dispatch'
 review_loop_iteration: 0

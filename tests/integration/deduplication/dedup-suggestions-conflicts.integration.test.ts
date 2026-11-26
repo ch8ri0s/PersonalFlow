@@ -1795,36 +1795,27 @@ describe('Dedup suggestions & conflicts (real SQLite)', () => {
       expect(res.total_groups).toBe(0);
     }, 120_000);
 
-    // KNOWN BUG (reported, not fixed): contacts WITHOUT a phone skip the exact-hash path
-    // (primary key = email+phone) and fall to blocking. `lastname_initial:X` blocks grow
-    // quadratically and createBlocks/runBlocking then truncate candidate pairs to
-    // maxCandidates=1000 in arbitrary order, silently dropping real duplicates
-    // (result.truncated=true). Flip to `it` once candidate selection is prioritised.
-    it.fails(
-      'finds 3 planted email-only duplicate pairs among 100 contacts (candidate cap must not drop them)',
-      async () => {
-        const planted: string[][] = [];
-        for (let i = 0; i < 3; i++) {
-          const props = {
-            first_name: `First${i}`,
-            last_name: `Last${i}Zed`,
-            email: `user${i}@dom${i}.example`,
-          };
-          const x = await contact(c, props);
-          const y = await contact(c, props);
-          planted.push(sorted(x.id, y.id));
-        }
-        for (let i = 0; i < 94; i++)
-          await contact(c, {
-            first_name: `Uniq${i}q`,
-            last_name: `Person${i * 7}w`,
-            email: `solo${i}@single${i}.example`,
-          });
-        const res = await detect(c);
-        expect(res.total_groups).toBe(3);
-        expect(await pendingGroupMembers(c)).toEqual(planted.sort(byKey));
-      },
-      120_000
-    );
+    it('finds 3 planted email-only duplicate pairs among 100 contacts (candidate cap must not drop them)', async () => {
+      const planted: string[][] = [];
+      for (let i = 0; i < 3; i++) {
+        const props = {
+          first_name: `First${i}`,
+          last_name: `Last${i}Zed`,
+          email: `user${i}@dom${i}.example`,
+        };
+        const x = await contact(c, props);
+        const y = await contact(c, props);
+        planted.push(sorted(x.id, y.id));
+      }
+      for (let i = 0; i < 94; i++)
+        await contact(c, {
+          first_name: `Uniq${i}q`,
+          last_name: `Person${i * 7}w`,
+          email: `solo${i}@single${i}.example`,
+        });
+      const res = await detect(c);
+      expect(res.total_groups).toBe(3);
+      expect(await pendingGroupMembers(c)).toEqual(planted.sort(byKey));
+    }, 120_000);
   });
 });

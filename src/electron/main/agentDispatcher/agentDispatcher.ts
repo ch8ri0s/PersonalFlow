@@ -43,6 +43,7 @@
  * throws into the pipeline. The dispatcher never broadcasts: services emit
  * through `GraphChangePort`.
  */
+import { setImmediate } from 'node:timers';
 import * as z from 'zod/v4';
 import {
   agentErrorResult,

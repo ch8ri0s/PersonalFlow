@@ -98,6 +98,7 @@ export function createFirstCallNotifier(
    * Shown notices, held until clicked, closed or failed so a click is not
    * lost to GC.
    */
+  // eslint-disable-next-line sonarjs/no-unused-collection -- a GC anchor: holding the reference is its only job
   const live = new Set<NoticeNotification>();
 
   function open(kind: FirstCallNoticeKind): void {

@@ -27,7 +27,7 @@ Both links work with the window closed. The notification is fired without awaiti
 
 **Always:**
 - **Trigger.** A call whose host's grant state at the gate is `enabled` or `pending` (including `none` turned pending on first contact) fires the notice when that host has no gate-reaching call recorded in this app run, or its last one was 30 minutes or more ago.
-  - Each gate-reaching call records the host's last-call time in memory, owned by the notifier, so reconnects and parallel sessions share it.
+  - Only calls that can raise a notice (`enabled` or `pending` state) record the host's last-call time, in memory and owned by the notifier, so reconnects and parallel sessions share it. Refused calls (access off, `revoked`, gate error) record nothing. A host moving from `pending` to `enabled` fires the "started using" notice at once, even inside the 30 minutes (Olivier, 2026-11-26, review renegotiation).
   - Calls stopped before the gate (bad envelope, unknown tool, audit not ready, rate-limited, busy) neither fire it nor update the time.
   - A `revoked` host, or `mcp_enabled` off, never fires it.
   - The quiet gap is a constant; the clock is injectable.
@@ -45,6 +45,7 @@ Both links work with the window closed. The notification is fired without awaiti
 
 **Decisions:**
 - **Frequency (Olivier, 2026-11-26).** Per host: the first call in an app run, then again after 30 minutes quiet. This replaces the story's literal "once per session", because one session is one proxy connection and some hosts open one per conversation.
+- **Quiet gap counts notice-able calls only (Olivier, 2026-11-26, after review).** Refused calls never restart the 30 minutes. A pending-to-enabled change always fires "started using", so the user is told the first time an assistant actually reads data.
 - **Pending host (Olivier, 2026-11-26).** It gets its own text and opens AI Agent Access through a new `app:open-agent-access` deep link.
 
 **Never:**

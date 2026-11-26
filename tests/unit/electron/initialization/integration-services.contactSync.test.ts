@@ -25,6 +25,7 @@ import type { IDatabaseAccess } from '../../../../src/types/IDatabaseAccess';
 import { BlockingKeyRepository } from '../../../../src/repositories/BlockingKeyRepository';
 import { ContactSourceRecordRepository } from '../../../../src/repositories/ContactSourceRecordRepository';
 import { up as upContactBlockingKeys } from '../../../../src/database/migrations/20260709000000-add-contact-blocking-keys';
+import { up as upContactBlockingKeyValues } from '../../../../src/database/migrations/20261125120000-add-contact-blocking-key-values';
 import {
   NOOP_GRAPH_CHANGE_PORT,
   createRecordingGraphChangePort,
@@ -191,6 +192,7 @@ describe('buildElectronContext — contactSync (Story 54.2)', () => {
       );
     `);
     await upContactBlockingKeys(fixture.rawDb as never);
+    upContactBlockingKeyValues(fixture.rawDb as never);
     fixture.rawDb
       .prepare(
         `INSERT INTO entities (id, type, properties) VALUES ('apple-1', 'Contact', ?)`

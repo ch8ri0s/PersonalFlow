@@ -132,6 +132,105 @@ export function extractPhone(source: PhoneFieldSource): string | undefined {
   return pickFromList(source.phones, PHONE_ELEMENT_KEYS, isBlockablePhone);
 }
 
+function allFromSource(
+  single: unknown,
+  list: unknown,
+  keys: readonly string[],
+  isBlockable: (value: unknown) => value is string
+): string[] {
+  const values: string[] = [];
+  if (isBlockable(single)) values.push(single);
+  if (Array.isArray(list)) {
+    for (const element of list) {
+      const value = elementValue(element, keys, isBlockable);
+      if (value !== undefined) values.push(value);
+    }
+  }
+  return values;
+}
+
+/**
+ * DW-340: every blockable email of a record — the singular one and each
+ * list element — raw (not normalised), in that order, duplicates kept.
+ */
+export function extractAllEmails(source: EmailFieldSource): string[] {
+  return allFromSource(
+    source.email,
+    source.emails,
+    EMAIL_ELEMENT_KEYS,
+    isBlockableEmail
+  );
+}
+
+/** DW-340: every blockable phone of a record (see `extractAllEmails`). */
+export function extractAllPhones(source: PhoneFieldSource): string[] {
+  return allFromSource(
+    source.phone,
+    source.phones,
+    PHONE_ELEMENT_KEYS,
+    isBlockablePhone
+  );
+}
+
+/**
+ * The primary-flagged blockable element of a list, else its only blockable
+ * value (several elements normalizing to the same key count as one), else
+ * undefined. DW-298: how a contact's Email/Phone entities win over its
+ * properties — several unflagged entities name no winner. Several flagged
+ * elements (a merge survivor keeps its own primary and gets the loser's):
+ * the oldest `created_at` wins, ties broken by the lowest normalised value,
+ * so the pick never depends on read order.
+ */
+function pickPrimaryOrOnly(
+  list: unknown,
+  keys: readonly string[],
+  isBlockable: (value: unknown) => value is string,
+  normalize: (value: string) => string
+): string | undefined {
+  if (!Array.isArray(list)) return undefined;
+  const byKey = new Map<string, string>();
+  let primary: { value: string; key: string; createdAt: string } | undefined;
+  for (const element of list) {
+    const value = elementValue(element, keys, isBlockable);
+    if (value === undefined) continue;
+    const key = normalize(value);
+    if (isFlaggedPrimary(element)) {
+      const createdAt = createdAtOf(element);
+      if (
+        !primary ||
+        createdAt < primary.createdAt ||
+        (createdAt === primary.createdAt && key < primary.key)
+      ) {
+        primary = { value, key, createdAt };
+      }
+      continue;
+    }
+    if (!byKey.has(key)) byKey.set(key, value);
+  }
+  if (primary) return primary.value;
+  return byKey.size === 1 ? [...byKey.values()][0] : undefined;
+}
+
+/** An element's `created_at` string, `''` (sorts first) when absent. */
+function createdAtOf(element: unknown): string {
+  const value = (element as { created_at?: unknown }).created_at;
+  return typeof value === 'string' ? value : '';
+}
+
+/** See {@link pickPrimaryOrOnly}: the primary or only email of a list. */
+export function extractPrimaryOrOnlyEmail(list: unknown): string | undefined {
+  return pickPrimaryOrOnly(list, EMAIL_ELEMENT_KEYS, isBlockableEmail, (v) =>
+    emailNormalizer.normalize(v)
+  );
+}
+
+/** See {@link pickPrimaryOrOnly}: the primary or only phone of a list. */
+export function extractPrimaryOrOnlyPhone(list: unknown): string | undefined {
+  return pickPrimaryOrOnly(list, PHONE_ELEMENT_KEYS, isBlockablePhone, (v) =>
+    phoneNormalizer.normalize(v)
+  );
+}
+
 /** `linkedin_url`, else the camelCase `linkedinUrl` some writers stored. */
 export function extractLinkedInUrl(
   props: Record<string, unknown>

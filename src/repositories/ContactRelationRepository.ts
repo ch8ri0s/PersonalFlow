@@ -36,6 +36,8 @@ export interface HydrationRow {
   entity_id: string;
   entity_name: string | null;
   entity_properties: string | null;
+  /** When the relation was created (oldest-primary tie-break for dedup keys). */
+  relation_created_at?: string | null;
 }
 
 export class ContactRelationRepository extends BaseRelationSliceRepository {
@@ -75,6 +77,7 @@ export class ContactRelationRepository extends BaseRelationSliceRepository {
         r.from_entity_id as contact_id,
         r.relation_type,
         r.properties as relation_properties,
+        r.created_at as relation_created_at,
         e.id as entity_id,
         e.name as entity_name,
         e.properties as entity_properties

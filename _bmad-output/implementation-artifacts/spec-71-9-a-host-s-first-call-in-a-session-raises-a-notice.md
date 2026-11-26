@@ -115,6 +115,13 @@ Both links work with the window closed. The notification is fired without awaiti
 - **Notifier.** `src/electron/main/agentNotice/firstCallNotice.ts` (+ `firstCallNoticeMessages.ts`, the en/fr catalog and host-name map). `noteCall` is synchronous and catches everything. Shown notices are held in a set until clicked or closed so the click handler is not lost to GC. The title is "PersonalFLOW"; a body that starts with the `legacy-unnamed` phrase is capitalised ("An assistant (before upgrade) started using PersonalFLOW"). French uses the app's existing "Accès agent IA" label.
 - **Deep link.** `BackgroundMode.openAgentAccess()` shares `showAndSend()` with `openAgentActivity()`. Renderer: `useOpenAgentAccess` (mounted in `App.tsx`) → `/settings` with `{ openAgentAccess: true }` router state (`pages/settings/agentAccessNavigation.ts`); `useAgentAccessRouterTarget` (one line in `pages/settings/index.tsx`) clears search, opens the `integrations` tab once per location entry and scrolls `[data-testid="mcp-settings-section"]` into view (retries while the tab renders). `useOpenAgentActivity.ts` and `settingsNavigation.ts` are untouched.
 
+- **Review pass 1 (supersedes the "Recorded state" and "Notifier" notes above where they differ).**
+  - Only `enabled`/`pending` calls record the last-call time. `null` (access off, gate throw) and `revoked` record nothing.
+  - A host whose last notice was `pending` gets "started using" on its first `enabled` call, even inside the gap.
+  - The time is stamped only after `show()` succeeds. The default clock is monotonic. Notices are released on `failed` as well as on click and close.
+  - The dispatcher seam runs in `setImmediate`.
+  - The AI Agent Access scroll retries for up to 10 s and is cancelled on unmount or location change.
+
 ## Spec Change Log
 
 ## Review Triage Log

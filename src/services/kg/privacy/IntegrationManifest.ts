@@ -281,10 +281,3 @@ export function getIntegrationManifest(
 ): IntegrationManifestEntry | null {
   return INTEGRATION_MANIFESTS[integrationType] || null;
 }
-
-/**
- * Get all integration manifests
- */
-export function getAllIntegrationManifests(): IntegrationManifestEntry[] {
-  return Object.values(INTEGRATION_MANIFESTS);
-}

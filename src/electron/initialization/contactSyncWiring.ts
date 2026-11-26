@@ -43,6 +43,7 @@ import {
   type GraphChangePort,
 } from '../../services/kg/graphChange/GraphChangePort';
 import { toJpegDataUri } from './contactPhotoEncoder';
+import { dedupCheckChangeId } from '../../shared/duplicateQueueChange';
 
 /** Plugins that own a contact delta stream → the connector each is bound to. */
 const CONTACT_SYNC_CONNECTORS: ReadonlyMap<string, SourceConnector> = new Map([
@@ -110,11 +111,12 @@ export async function runFirstSyncDedupSweep(
     if (autoMerged > 0 || queued > 0) {
       // Auto-merges announce themselves through the entity facade; queued
       // review groups are no entity write, so refresh contacts once. The
-      // sweep reports counts only, hence a synthetic per-connector id.
+      // sweep reports counts only, hence a synthetic per-connector id in the
+      // duplicate-queue shape the Duplicates badge and queue listen for.
       graphChangePort.emit({
         entity_type: 'Contact',
         operation: 'updated',
-        entity_ids: [`${connector}-sync-dedup`],
+        entity_ids: [dedupCheckChangeId(`${connector}-sync`)],
       });
     }
   } finally {

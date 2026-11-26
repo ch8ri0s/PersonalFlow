@@ -21,7 +21,6 @@ import type { IDatabaseAccess } from '../../../types/IDatabaseAccess';
 
 export interface TagHandlerServices {
   /** Raw database access — used to construct an `EntityRepository` inside
-   *  `tag:list` for the `getTagsWithUsageCount` query that joins entities
-   *  with their active `tagged_with` relations. */
+   *  `tag:search` for the `searchTagsByName` query. */
   db: IDatabaseAccess | null;
 }

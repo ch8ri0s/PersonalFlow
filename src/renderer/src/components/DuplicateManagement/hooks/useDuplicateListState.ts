@@ -16,6 +16,7 @@ import {
   useDuplicateScanProgress,
   useDebounce,
 } from '../../../hooks';
+import { useDuplicateQueueChangeRefresh } from '../../../hooks/domain/useDuplicateQueueChangeRefresh';
 import type { DuplicateStatus } from '../../../../../contracts/dedup/duplicate-detection.contract';
 
 /** Debounce delay for filter changes (ms) */
@@ -140,6 +141,9 @@ export const useDuplicateListState = ({
   useEffect(() => {
     loadGroups();
   }, [loadGroups]);
+
+  // A group queued in the background reloads the current page (DW-338).
+  useDuplicateQueueChangeRefresh(loadGroups);
 
   // Debounced threshold for auto-triggering scan
   const debouncedThresholdForScan = useDebounce(

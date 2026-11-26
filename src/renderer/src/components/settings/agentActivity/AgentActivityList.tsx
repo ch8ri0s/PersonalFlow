@@ -20,6 +20,7 @@ const Pagination: FC<{ activity: UseAgentActivityResult }> = ({ activity }) => {
       data-testid="agent-activity-pagination"
     >
       <Button
+        type="button"
         variant="outline"
         size="sm"
         onClick={() => setPage(page - 1)}
@@ -35,6 +36,7 @@ const Pagination: FC<{ activity: UseAgentActivityResult }> = ({ activity }) => {
         })}
       </span>
       <Button
+        type="button"
         variant="outline"
         size="sm"
         onClick={() => setPage(page + 1)}

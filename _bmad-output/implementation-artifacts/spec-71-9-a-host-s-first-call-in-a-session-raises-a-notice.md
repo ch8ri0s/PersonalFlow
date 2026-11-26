@@ -118,3 +118,26 @@ Both links work with the window closed. The notification is fired without awaiti
 ## Spec Change Log
 
 ## Review Triage Log
+
+Layers: blind hunter (BH), edge-case hunter (EC), verification gap (VG). Review iteration 0.
+
+| # | Layer | Finding | Verdict | Evidence | Route |
+|---|---|---|---|---|---|
+| 1 | BH, EC | Refused calls restart the quiet gap; a just-approved or re-enabled host's first real call gets no notice | medium | `noteCall` stamps before checking the kind; a test pins it | intent renegotiated by Olivier (frozen block amended), then patch |
+| 2 | EC | Wall clock stepping back suppresses notices | low | `pruneTimes`-style gap math on `Date.now` | patch (monotonic default) |
+| 3 | EC | A throwing show leaves the host silenced for 30 min | low | stamp precedes `new Notification` / `show()` | patch |
+| 4 | BH, EC | Notices leak in the `live` set without `close` (no `failed` handler) | low | entries leave only on click/close | patch |
+| 5 | EC | The seam runs synchronously in the call's turn | low | not awaited, but executed inline; a blocking show delays the call | patch (`setImmediate`) |
+| 6 | BH, EC | Scroll to AI Agent Access gives up after 1 s while a fresh window's Settings loads; timers not cancelled | medium | 20×50 ms retry; window-closed is the main scenario | patch |
+| 7 | VG | Once-per-location guard tested only with stable callbacks; real page would lock on Integrations without it | medium | probe test cannot fail on guard removal | patch (real-page test) |
+| 8 | VG | Preload allowlist entry for `app:open-agent-access` unasserted | medium | removing it silently kills routing; no test fails | patch |
+| 9 | BH | English pending text lacks a full stop; French wording awkward | low | copy | patch |
+| 10 | BH | Error logs lack `host_id` / kind | low | direct correction | patch (with 3, 5) |
+| 11 | VG | Root wiring (`src/main/index.ts` notifier, `App.tsx` listener) untested | medium | no composition-root harness; 70.6 shares the gap | defer DW-354 |
+| 12 | BH | Notice can appear before the call's audit row | low | fires after the gate, before audit; Agent Activity live-refreshes (71.6) | reject |
+| 13 | BH | "Started using" also shown when the admitted host's call is then refused `TOOL_OFF` | low | the host did start interacting; wording holds | reject |
+| 14 | BH | Grant state passed via a `WeakMap` keyed on `ctx`, not the gate result | low | no seam copies `ctx`; no named breakage today | reject |
+| 15 | BH | Deep link carries no `host_id` to highlight the row | low | enhancement beyond the frozen intent | reject |
+| 16 | BH | Router-target logic duplicates 70.6's helper | low | kept apart on purpose to keep the 71.6 merge trivial; fold after merge | reject |
+| 17 | BH | `hostNames` duplicated in en and fr | low | parity test guards drift | reject |
+| 18 | BH | Tracker in-progress vs spec in-review | false | tracker and spec flip together at step 5 | reject |

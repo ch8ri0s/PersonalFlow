@@ -3731,3 +3731,12 @@ source_spec: `_bmad-output/implementation-artifacts/spec-dw-205-235-292-dead-cli
 severity: low
 reason: `ipc-contract-integrity` checks handlers against preload and allowlists, but not that each method on a renderer `*Operations` contract has a registered main handler — the gap that let twelve unserved `tag:*` methods accumulate (DW-292). And nothing lints a fixture under `src/plugins/**`, so a hand-written plugin `patterns` list could silently drop the `IEntityRepository` `Entity` ban again (DW-235). Add a contract→handler parity check (start with `TagOperations`) and a plugin-glob fixture or a test that the plugin block includes every `SRC_RESTRICTED_IMPORT_PATTERNS` entry.
 status: open
+
+### DW-354: Nothing tests that the shipped app wires the first-call notifier and the deep-link listeners
+
+origin: Story 71.9 review (verification gap), 2026-11-26
+location: src/main/index.ts (`installAgentDispatcher({ notifier: createFirstCallNotifier({ links: backgroundMode }) })`), src/renderer/src/App.tsx (`useOpenAgentAccess()`, and 70.6's `useOpenAgentActivity()`)
+source_spec: `_bmad-output/implementation-artifacts/spec-71-9-a-host-s-first-call-in-a-session-raises-a-notice.md`
+severity: medium
+reason: Every 71.9 test builds its own notifier or mounts the hook in its own root, so reverting either root line leaves the feature dead with all tests green. 70.6's tray listener has the same gap. Testing the Electron composition root needs a harness the repo does not have; until then a manual smoke check (first call → notice; click with window closed → panel) covers it. Number chosen past dev's DW-349 and the open 71.x PRs' DW-350..353.
+status: open

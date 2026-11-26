@@ -44,6 +44,9 @@ function fakeNotificationClass() {
     click() {
       this.listeners.get('click')?.();
     }
+    emit(event: string) {
+      this.listeners.get(event)?.();
+    }
   }
   return { FakeNotification, shown, state };
 }
@@ -89,7 +92,7 @@ describe('createFirstCallNotifier', () => {
   it('pending first call: the pending text; a click opens AI Agent Access', () => {
     notifier.noteCall('cursor', 'pending');
     expect(bodies()).toEqual([
-      'Cursor wants to use PersonalFLOW. Review it in AI Agent Access',
+      'Cursor wants to use PersonalFLOW. Review it in AI Agent Access.',
     ]);
     fake.shown[0].click();
     expect(links.openAgentAccess).toHaveBeenCalledTimes(1);
@@ -140,18 +143,89 @@ describe('createFirstCallNotifier', () => {
     expect(fake.shown).toHaveLength(0);
   });
 
-  it('every noted call records the last-call time, whatever its state', () => {
+  it('a refused call records nothing: access off then on, the next call fires', () => {
     notifier.noteCall('claude-code', null); // agent access was off
     clock += MINUTE;
     notifier.noteCall('claude-code', 'enabled');
-    expect(fake.shown).toHaveLength(0);
+    expect(bodies()).toEqual(['Claude Code started using PersonalFLOW']);
   });
 
-  it('a pending host later enabled within the gap gets no second notice', () => {
+  it('revoked then enabled within the gap: the first enabled call fires', () => {
+    notifier.noteCall('codex-cli', 'revoked');
+    clock += MINUTE;
+    notifier.noteCall('codex-cli', 'enabled');
+    expect(bodies()).toEqual(['Codex started using PersonalFLOW']);
+  });
+
+  it('refused calls do not restart the gap of a host that notified before', () => {
+    notifier.noteCall('claude-code', 'enabled');
+    clock += 20 * MINUTE;
+    notifier.noteCall('claude-code', 'revoked');
+    clock += 10 * MINUTE; // 30 min after the last enabled call
+    notifier.noteCall('claude-code', 'enabled');
+    expect(fake.shown).toHaveLength(2);
+  });
+
+  it('a pending host enabled within the gap gets "started using" at once, once', () => {
+    notifier.noteCall('cursor', 'pending');
+    clock += MINUTE;
     notifier.noteCall('cursor', 'pending');
     clock += MINUTE;
     notifier.noteCall('cursor', 'enabled');
+    clock += MINUTE;
+    notifier.noteCall('cursor', 'enabled');
+    expect(bodies()).toEqual([
+      'Cursor wants to use PersonalFLOW. Review it in AI Agent Access.',
+      'Cursor started using PersonalFLOW',
+    ]);
+  });
+
+  it('a show that throws records nothing, so the next call retries; the log names host and kind', () => {
+    let failing = true;
+    const original = fake.FakeNotification.prototype.show;
+    fake.FakeNotification.prototype.show = function (this: never) {
+      if (failing) throw new Error('daemon gone');
+      original.call(this);
+    };
+    notifier.noteCall('claude-code', 'enabled');
+    expect(fake.shown).toHaveLength(0);
+    expect(logger.error).toHaveBeenCalledWith('First-call notice failed', {
+      host_id: 'claude-code',
+      kind: 'enabled',
+      error: 'daemon gone',
+    });
+    failing = false;
+    clock += MINUTE;
+    notifier.noteCall('claude-code', 'enabled');
     expect(fake.shown).toHaveLength(1);
+  });
+
+  it('a notice that fails, closes or is clicked is released (no leak, no throw)', () => {
+    notifier.noteCall('claude-code', 'enabled');
+    notifier.noteCall('cursor', 'enabled');
+    notifier.noteCall('goose', 'pending');
+    const [failed, closed, clicked] = fake.shown;
+    expect(failed.listeners.has('failed')).toBe(true);
+    expect(closed.listeners.has('close')).toBe(true);
+    expect(() => {
+      failed.emit('failed');
+      closed.emit('close');
+      clicked.click();
+    }).not.toThrow();
+    expect(links.openAgentAccess).toHaveBeenCalledTimes(1);
+  });
+
+  it('defaults to a monotonic clock', () => {
+    const spy = vi.spyOn(performance, 'now');
+    const plain = createFirstCallNotifier({
+      links,
+      notification: fake.FakeNotification,
+      getLocale: () => 'en',
+    });
+    plain.noteCall('claude-code', 'enabled');
+    expect(spy).toHaveBeenCalled();
+    expect(fake.shown).toHaveLength(1);
+    spy.mockRestore();
   });
 
   it('unsupported: no notice, no throw, the time is still recorded', () => {
@@ -170,7 +244,7 @@ describe('createFirstCallNotifier', () => {
     notifier.noteCall('cursor', 'pending');
     expect(bodies()).toEqual([
       'Claude Code a commencé à utiliser PersonalFLOW',
-      'Cursor souhaite utiliser PersonalFLOW. Vérifiez-le dans Accès agent IA',
+      'Cursor souhaite utiliser PersonalFLOW. Vérifiez-le dans Paramètres › Accès agent IA.',
     ]);
   });
 

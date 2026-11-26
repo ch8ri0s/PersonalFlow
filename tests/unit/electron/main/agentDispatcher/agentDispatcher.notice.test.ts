@@ -189,7 +189,7 @@ describe('first-call notice through installAgentDispatcher (Story 71.9)', () => 
     const result = await installed.call(as('cursor'), SUMMARY);
     expect(readAgentErrorCode(result)).toBe('HOST_NOT_ENABLED');
     expect(bodies()).toEqual([
-      'Cursor wants to use PersonalFLOW. Review it in AI Agent Access',
+      'Cursor wants to use PersonalFLOW. Review it in AI Agent Access.',
     ]);
     notifications.shown[0].click();
     expect(links.openAgentAccess).toHaveBeenCalledTimes(1);
@@ -201,7 +201,7 @@ describe('first-call notice through installAgentDispatcher (Story 71.9)', () => 
     const result = await installed.call(as('hermes'), SUMMARY);
     expect(readAgentErrorCode(result)).toBe('HOST_NOT_ENABLED');
     expect(bodies()).toEqual([
-      'Hermes wants to use PersonalFLOW. Review it in AI Agent Access',
+      'Hermes wants to use PersonalFLOW. Review it in AI Agent Access.',
     ]);
   });
 

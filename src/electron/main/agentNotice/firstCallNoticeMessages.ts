@@ -43,7 +43,7 @@ export const FIRST_CALL_NOTICE_CATALOG: Record<
     body: {
       enabled: (host) => `${host} started using PersonalFLOW`,
       pending: (host) =>
-        `${host} wants to use PersonalFLOW. Review it in AI Agent Access`,
+        `${host} wants to use PersonalFLOW. Review it in AI Agent Access.`,
     },
   },
   fr: {
@@ -63,7 +63,7 @@ export const FIRST_CALL_NOTICE_CATALOG: Record<
     body: {
       enabled: (host) => `${host} a commencé à utiliser PersonalFLOW`,
       pending: (host) =>
-        `${host} souhaite utiliser PersonalFLOW. Vérifiez-le dans Accès agent IA`,
+        `${host} souhaite utiliser PersonalFLOW. Vérifiez-le dans Paramètres › Accès agent IA.`,
     },
   },
 };

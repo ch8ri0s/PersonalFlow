@@ -18,7 +18,7 @@ const listeners = new Set<Listener>();
 
 /** Tell every subscriber that the pending duplicate queue may have changed. */
 export function notifyDuplicateQueueChanged(): void {
-  for (const listener of [...listeners]) {
+  for (const listener of listeners) {
     try {
       listener();
     } catch (error: unknown) {

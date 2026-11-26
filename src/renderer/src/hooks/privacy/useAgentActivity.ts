@@ -8,7 +8,7 @@
  *   only hides the counter; the list is unaffected.
  * - Live refresh: after the auditor writes a row, main sends
  *   `app:agent-activity-recorded`; the hook re-reads the list and the
- *   counter (bursts are folded into one reload). No polling.
+ *   counter, throttled to one reload per second (trailing). No polling.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -45,8 +45,12 @@ export interface UseAgentActivityResult {
   counter: AgentActivityWeeklyCounter | null;
 }
 
-/** Bursts of writes within this window cause one reload (well under 1 s). */
-export const LIVE_RELOAD_DELAY_MS = 150;
+/**
+ * Trailing throttle of live reloads: at most one per second (a busy agent
+ * stays under the readers' rate limit), and the first event of a burst is
+ * shown within 1 s.
+ */
+export const LIVE_RELOAD_DELAY_MS = 1000;
 
 function isEntry(value: unknown): value is AgentActivityEntry {
   const entry = value as Partial<AgentActivityEntry> | null;
@@ -82,7 +86,7 @@ function useWeeklyCounter(reloadKey: number) {
   return counter;
 }
 
-/** Live refresh: a write bumps the key once per burst. */
+/** Live refresh: a write bumps the key at most once per window. */
 function useLiveReloadKey(): number {
   const [liveKey, setLiveKey] = useState(0);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);

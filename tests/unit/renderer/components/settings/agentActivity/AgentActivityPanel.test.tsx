@@ -348,8 +348,19 @@ describe('AgentActivityPanel (Story 71.6)', () => {
     expect(screen.getByTestId('agent-activity-revoke')).toBeInTheDocument();
   });
 
+  function recorded() {
+    listeners.get(AGENT_ACTIVITY_RECORDED_EVENT)?.();
+  }
+
+  function readsOf(channel: string, from: number) {
+    return mockInvoke.mock.calls
+      .slice(from)
+      .filter(([called]) => called === channel).length;
+  }
+
   it('live: a refusal written while open appears within a second, without polling', async () => {
     await renderPanel();
+    vi.useFakeTimers();
     const fresh = call({
       id: 'a-4',
       host_id: 'cursor',
@@ -361,23 +372,39 @@ describe('AgentActivityPanel (Story 71.6)', () => {
       data: { entries: [fresh, ...ENTRIES], total: 4, limit: 50, offset: 0 },
     });
     const before = mockInvoke.mock.calls.length;
-    const started = Date.now();
     await act(async () => {
-      listeners.get(AGENT_ACTIVITY_RECORDED_EVENT)?.();
-      listeners.get(AGENT_ACTIVITY_RECORDED_EVENT)?.();
+      recorded();
+      recorded();
+      await vi.advanceTimersByTimeAsync(1000);
     });
+    expect(screen.getByTestId('agent-activity-sentence-a-4')).toHaveTextContent(
+      'Cursor was refused: you revoked it.'
+    );
+    expect(readsOf('kg:privacy:getAgentActivity', before)).toBe(1);
+    // No polling: nothing more without new events.
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5000);
+    });
+    expect(readsOf('kg:privacy:getAgentActivity', before)).toBe(1);
+  });
+
+  it('live: a sustained burst reloads at most once per second', async () => {
+    await renderPanel();
+    vi.useFakeTimers();
+    const before = mockInvoke.mock.calls.length;
+    // 5 s of events every 100 ms; one act per tick so React renders between.
+    for (let tick = 0; tick < 50; tick += 1) {
+      await act(async () => {
+        recorded();
+        await vi.advanceTimersByTimeAsync(100);
+      });
+    }
+    const listReads = readsOf('kg:privacy:getAgentActivity', before);
+    expect(listReads).toBeLessThanOrEqual(5);
+    expect(listReads).toBeGreaterThanOrEqual(4);
     expect(
-      await screen.findByTestId(
-        'agent-activity-sentence-a-4',
-        {},
-        { timeout: 1000 }
-      )
-    ).toHaveTextContent('Cursor was refused: you revoked it.');
-    expect(Date.now() - started).toBeLessThan(1000);
-    const reloads = mockInvoke.mock.calls
-      .slice(before)
-      .filter(([channel]) => channel === 'kg:privacy:getAgentActivity');
-    expect(reloads).toHaveLength(1);
+      readsOf('kg:privacy:getAgentActivityCounter', before)
+    ).toBeLessThanOrEqual(5);
   });
 
   it('empty: no agent calls', async () => {

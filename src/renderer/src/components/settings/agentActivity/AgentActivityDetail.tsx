@@ -12,6 +12,7 @@
 import React, { type FC } from 'react';
 import { X } from 'lucide-react';
 import { Button } from '../../../ui';
+import { useTranslation as useI18nTranslation } from 'react-i18next';
 import { useTranslation } from '../../../hooks';
 import type { AgentActivityEntry } from '../../../ipc/operations';
 import {
@@ -94,6 +95,8 @@ export const AgentActivityDetail: FC<{
   revoke: AgentActivityRevokeProps;
 }> = ({ entry, onClose, revoke }) => {
   const { t, tSettings } = useTranslation();
+  // Dates in the app language, not the OS locale.
+  const { i18n } = useI18nTranslation();
   const returned =
     entry.outcome === 'succeeded' ? entry.entityIdsReturned : null;
   const seen = useAgentActivitySeen(entry.id, returned);
@@ -124,7 +127,7 @@ export const AgentActivityDetail: FC<{
         <dt className="text-muted-foreground">
           {t(agentActivityKey('detail.when'))}
         </dt>
-        <dd>{new Date(entry.at).toLocaleString()}</dd>
+        <dd>{new Date(entry.at).toLocaleString(i18n.language)}</dd>
         {entry.tool && (
           <>
             <dt className="text-muted-foreground">

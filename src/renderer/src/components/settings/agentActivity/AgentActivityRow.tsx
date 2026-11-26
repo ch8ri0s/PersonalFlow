@@ -7,6 +7,7 @@
 import React, { type FC } from 'react';
 import { Ban, CheckCircle2, AlertTriangle } from 'lucide-react';
 import { Badge } from '../../../ui';
+import { useTranslation as useI18nTranslation } from 'react-i18next';
 import { useTranslation } from '../../../hooks';
 import type { AgentActivityEntry } from '../../../ipc/operations';
 import {
@@ -49,6 +50,8 @@ export const AgentActivityRow: FC<{
   onSelect: (entryId: string) => void;
 }> = ({ entry, selected, onSelect }) => {
   const { t, tSettings } = useTranslation();
+  // Dates in the app language, not the OS locale.
+  const { i18n } = useI18nTranslation();
   return (
     <li className="border-b last:border-b-0">
       <button
@@ -68,7 +71,7 @@ export const AgentActivityRow: FC<{
             {agentActivitySentence(entry, t, tSettings)}
           </p>
           <p className="mt-1 text-xs text-muted-foreground">
-            {new Date(entry.at).toLocaleString()}
+            {new Date(entry.at).toLocaleString(i18n.language)}
           </p>
         </div>
         <AgentActivityOutcomeBadge outcome={entry.outcome} />

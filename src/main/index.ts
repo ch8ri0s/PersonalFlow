@@ -402,8 +402,9 @@ async function registerServiceHandlers(window: BrowserWindow): Promise<void> {
   logger.info('All IPC handlers registered successfully');
 
   // The sealed one-shot backfills (Story 62.1 consent grandfathering and the
-  // DW-299 blocking-key re-key). Fire-and-forget, never reject — a throw here
-  // would abort bootstrap. Pinned by a bootstrap test (DW-349).
+  // DW-299 blocking-key re-key). Fire-and-forget; each start is isolated, so
+  // a throw in one is caught and logged without aborting the other or
+  // bootstrap. Pinned by a bootstrap test (DW-349).
   startStartupBackfills(services);
 
   // Notify renderer AFTER handlers are registered (prevents race condition

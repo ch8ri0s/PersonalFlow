@@ -1,6 +1,6 @@
 # Addendum: Contact-Focused Release
 
-Downstream material for architecture, UX and epics. Not requirements. Code references were first gathered on 2026-11-25 from a checkout of `chore/bmad-manifest-refresh` that was 124 commits behind `dev`. On 2026-11-26 they were re-checked against `dev`: every cited path exists there, the onboarding cards, completion page, routes, Suggestions scan and the AI provider, search, plugin-registry and Outlook code are as described, and §D was corrected for the MCP proxy. Line-level details in files that changed on `dev` (onboarding pages, command palette, Apple Contacts plugin, settings pages) should still be re-checked before use.
+Downstream material for architecture, UX and epics. Not requirements. Code references were first gathered on 2026-11-25 from a checkout of `chore/bmad-manifest-refresh` that was 124 commits behind `dev`. On 2026-11-26 they were re-checked against `dev`: every cited path exists there, the onboarding cards, completion page, routes, Suggestions scan and the AI provider, search, plugin-registry and Outlook code are as described, and §D was corrected for the MCP proxy. Line-level details in files that changed on `dev` (onboarding pages, command palette, Apple Contacts plugin, settings pages) should still be re-checked before use. Paths that start with `pages/`, `components/` or `layout/` are relative to `src/renderer/src/`.
 
 ## A. Where the hidden features surface today
 
@@ -8,13 +8,13 @@ Downstream material for architecture, UX and epics. Not requirements. Code refer
 
 **Gmail entry points in the renderer**
 
-- Settings → Integrations: card listed unconditionally (`pages/settings/integrationServices.ts`), `IntegrationsPanel.tsx`, `IntegrationCard`, `IntegrationDetailDialog`, `components/integrations/GmailScan/*`, `GmailDisconnect/*`, `settings/privacy/IntegrationConsent*`.
+- Settings → Integrations: card listed unconditionally (`pages/settings/integrationServices.ts`), `IntegrationsPanel.tsx`, `IntegrationCard`, `IntegrationDetailDialog`, `components/integrations/GmailScan/*`, `GmailDisconnect/*`, `components/settings/privacy/IntegrationConsent*`.
 - Suggestions view (`SuggestionsInbox` in code; stays visible under FR-L29): starts a Gmail scan by itself when empty and on refresh (`components/suggestions/useSuggestionsInbox.ts`).
 - App level: `App.tsx` (`useGmailOAuthCompleted`), the `OAuthCallback` page, activity type `gmail_scan` (`components/activity/activityConstants.ts`).
 - Unmounted, already dead: `components/AIAssistant/AIAssistantPanel.tsx`, `GmailSyncPanel.tsx`, `ContactIntelligence/*`.
 - Not present in: command palette, navigation, contact detail tabs, dashboard, graph.
 
-**Backend off-switch.** `src/plugins/core/PluginRegistry.ts` skips a plugin whose setting `plugin.<name>.enabled` is false; default is enabled; no UI reads it. Plugins registered in `electron/initialization/integration-services.ts`: gmail, linkedin, apple-contacts, calendar, outlook. Disabling the Gmail plugin removes the `gmail:*` channels and the generic data-source scan handlers, which only GmailPlugin registers. The renderer surfaces above stay visible and would call unregistered channels, so hiding the entry points is mostly frontend work; the upgrade path (FR-L28) and the Suggestions view (FR-L29, §F) add backend work. `src/shared/featureFlags.ts` holds only `CLOUD_AI_PROVIDERS_ENABLED=false`.
+**Backend off-switch.** `src/plugins/core/PluginRegistry.ts` skips a plugin whose setting `plugin.<name>.enabled` is false; default is enabled; no UI reads it. Plugins registered in `src/electron/initialization/integration-services.ts`: gmail, linkedin, apple-contacts, calendar, outlook. Disabling the Gmail plugin removes the `gmail:*` channels and the generic data-source scan handlers, which only GmailPlugin registers. The renderer surfaces above stay visible and would call unregistered channels, so hiding the entry points is mostly frontend work; the upgrade path (FR-L28) and the Suggestions view (FR-L29, §F) add backend work. `src/shared/featureFlags.ts` holds only `CLOUD_AI_PROVIDERS_ENABLED=false`.
 
 **Background.** No periodic Gmail scheduler. `consent-backfill.ts` touches Gmail. `DuplicateScanDeepGmail.maybeRunDeepGmailScan` runs before a duplicate scan only when flagged and Gmail is connected.
 
@@ -34,7 +34,7 @@ Sources: learn.microsoft.com (`contactmanager.requeststoreasync`, `cross-device-
 
 ## C. Local AI as built, and what the decision changes
 
-- Text generation tiers (`services/ai/LLMProviderRegistry.ts`): `local` = bundled `onnx-community/gemma-3-1b-it-ONNX` via Transformers.js; `ollama` = `localhost:11434`, model `llama3`; cloud disabled by flag.
+- Text generation tiers (`src/services/ai/LLMProviderRegistry.ts`): `local` = bundled `onnx-community/gemma-3-1b-it-ONNX` via Transformers.js; `ollama` = `localhost:11434`, model `llama3`; cloud disabled by flag.
 - Default today: `ai.mode` seeded to `local`. Selection is strict per mode with no automatic fallback (`AIProviderManager.ts`). `src/services/CLAUDE.md` says Ollama falls back to Transformers.js; that line is stale.
 - Plain-language query: `LLMProviderRegistry.selectModel` returns null in `local` mode, so `NLQueryService` returns `NL_QUERY_NO_PROVIDER`. It works only with Ollama today. The command palette enters this mode for input ending in `?` or starting with who / what / show / find / list / get, so "find alice" triggers it beside the full-text results.
 - Embeddings: always `Xenova/all-MiniLM-L6-v2` through ONNX, hard-routed; Ollama's embed path is unreachable. Used by semantic and hybrid search, the zero-hit fallback in the palette, vector duplicates, an optional evidence field in Fellegi-Sunter scoring (weight 0 when missing), the historical dedup sweep and chat enrichment.

@@ -1,6 +1,6 @@
 # Reconciliation: change signal vs. PRD (Contact-Focused Release)
 
-Checked 2026-11-26 against `prd.md` (305 lines), `addendum.md` and `.memlog.md` in this folder. Line numbers refer to `prd.md` unless stated. Inputs: Olivier's original request (2026-11-25) and his ten follow-up answers.
+Checked 2026-11-26 against the draft of `prd.md` as it stood before the fixes this report led to (305 lines then; the final file is longer), plus `addendum.md` and `.memlog.md` in this folder. Line numbers refer to that draft, not to the final `prd.md`; find a passage by its requirement ID. Inputs: Olivier's original request (2026-11-25) and his ten follow-up answers.
 
 Verdict: the ten answers are all present and mostly faithful. The gaps are (1) one answer that collides with the MCP pillar, (2) the four "focus" pillars being mostly frozen instead of invested in, (3) the name/phone query wish being re-routed away from AI and MCP, (4) Claude and "other AI chat" never made a requirement, and (5) several unmarked additions and stale lines.
 

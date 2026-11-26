@@ -16,6 +16,7 @@ import { ContactSourceRecordRepository } from '../../../../../../../src/reposito
 import type { IDatabaseAccess } from '../../../../../../../src/types/IDatabaseAccess';
 import { KG_SCHEMA } from '../../../../../../setup/testSchema';
 import { up as upContactBlockingKeys } from '../../../../../../../src/database/migrations/20260709000000-add-contact-blocking-keys';
+import { up as upContactBlockingKeyValues } from '../../../../../../../src/database/migrations/20261125120000-add-contact-blocking-key-values';
 import { up as upContactSourceRecords } from '../../../../../../../src/database/migrations/20260707000000-add-contact-source-records';
 import { up as upSourceOnContactSourceRecords } from '../../../../../../../src/database/migrations/20260920000000-add-source-to-contact-source-records';
 
@@ -29,6 +30,7 @@ describe('createStoredStateBlockingKeyService (DW-282)', () => {
     db.pragma('foreign_keys = ON');
     db.exec(KG_SCHEMA);
     await upContactBlockingKeys(db as never);
+    upContactBlockingKeyValues(db as never);
     await upContactSourceRecords(db as never);
     await upSourceOnContactSourceRecords(db as never);
     access = {
@@ -38,6 +40,7 @@ describe('createStoredStateBlockingKeyService (DW-282)', () => {
       get: async (sql: string, params: unknown[] = []) =>
         db.prepare(sql).get(...params),
       prepare: (sql: string) => db.prepare(sql),
+      withTransaction: <T>(fn: () => T): T => db.transaction(fn)(),
     } as unknown as IDatabaseAccess;
   });
 
@@ -78,6 +81,41 @@ describe('createStoredStateBlockingKeyService (DW-282)', () => {
       createStoredStateBlockingKeyService(access).recomputeForEntity('apple-1')
     ).toBe(true);
     expect(emailKeyOf('apple-1')).toBe('ada@apple.ch');
+  });
+
+  it('ignores a tombstoned source record (DW-339)', () => {
+    seedEntity('apple-2', 'Contact', { first_name: 'Ada' });
+    new ContactSourceRecordRepository(access).upsert(
+      {
+        entityId: 'apple-2',
+        connector: 'apple',
+        source: 'apple',
+        remoteId: 'DEF:ABPerson',
+        payload: {
+          methods: [{ method_type: 'email', value: 'deleted@apple.ch' }],
+        },
+        provenance: { deleted: true },
+        observedAt: Date.now(),
+      },
+      'apple'
+    );
+
+    createStoredStateBlockingKeyService(access).recomputeForEntity('apple-2');
+
+    expect(emailKeyOf('apple-2')).toBeNull();
+  });
+
+  it('keys the primary Email entity over a stale properties email (DW-298)', () => {
+    seedEntity('c2', 'Contact', { email: 'old@navy.ch' });
+    seedEntity('e2', 'Email', { address: 'new@navy.ch' });
+    db.prepare(
+      `INSERT INTO relations (id, from_entity_id, to_entity_id, relation_type, properties)
+       VALUES ('r2', 'c2', 'e2', 'has_email', '{"is_primary":true}')`
+    ).run();
+
+    createStoredStateBlockingKeyService(access).recomputeForEntity('c2');
+
+    expect(emailKeyOf('c2')).toBe('new@navy.ch');
   });
 
   it('keys an email that exists only as an Email entity', () => {

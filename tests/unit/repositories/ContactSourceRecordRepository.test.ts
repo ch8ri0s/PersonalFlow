@@ -300,6 +300,46 @@ describe('ContactSourceRecordRepository', () => {
     });
   });
 
+  describe('getLiveByEntity / getLiveByEntities (DW-339)', () => {
+    it('skips records a sync engine tombstoned and keeps the rest', () => {
+      repo.upsert(
+        makeInput({ remoteId: 'live', provenance: { deleted: false } }),
+        'linkedin'
+      );
+      repo.upsert(
+        makeInput({ remoteId: 'gone', provenance: { deleted: true } }),
+        'linkedin'
+      );
+      repo.upsert(makeInput({ remoteId: 'plain', provenance: {} }), 'linkedin');
+
+      const live = repo.getLiveByEntity('e1').map((r) => r.remoteId);
+
+      expect(live.sort()).toEqual(['live', 'plain']);
+      // getByEntity stays unfiltered (same-source checks read every record).
+      expect(repo.getByEntity('e1')).toHaveLength(3);
+    });
+
+    it('keeps a record whose provenance is not valid JSON', () => {
+      repo.upsert(makeInput({ remoteId: 'bad' }), 'linkedin');
+      rawDb
+        .prepare(`UPDATE contact_source_records SET provenance = 'not json'`)
+        .run();
+
+      expect(repo.getLiveByEntity('e1')).toHaveLength(1);
+    });
+
+    it('reads many entities at once, past one IN-list chunk', () => {
+      repo.upsert(makeInput({ entityId: 'e1', remoteId: 'a' }), 'linkedin');
+      repo.upsert(makeInput({ entityId: 'e2', remoteId: 'b' }), 'linkedin');
+      const filler = Array.from({ length: 600 }, (_, i) => `none-${i}`);
+
+      const records = repo.getLiveByEntities([...filler, 'e1', 'e2']);
+
+      expect(records.map((r) => r.entityId).sort()).toEqual(['e1', 'e2']);
+      expect(repo.getLiveByEntities([])).toEqual([]);
+    });
+  });
+
   describe('getBySourceConnector (Story 53.5 Task 2)', () => {
     it('returns every row for the connector, across entities', () => {
       repo.upsert(

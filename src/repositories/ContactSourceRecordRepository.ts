@@ -88,6 +88,9 @@ const NOT_TOMBSTONED = `NOT (json_valid(provenance)
   AND json_type(provenance) = 'object'
   AND json_extract(provenance, '$.deleted') IS 1)`;
 
+/** Most entity ids bound in one `IN (...)` list by `getLiveByEntities`. */
+const LIVE_RECORDS_CHUNK_SIZE = 500;
+
 /**
  * Photo-pending rows of one source (bound parameter: the source). A live
  * record joined to its `sync_status` row whose `remote_version` (the
@@ -186,6 +189,37 @@ export class ContactSourceRecordRepository {
     `);
     const rows = stmt.all(entityId) as ContactSourceRecordRow[];
     return rows.map((row) => this.toRecord(row));
+  }
+
+  /**
+   * DW-339: the entity's raw records that no sync engine has tombstoned
+   * (`provenance.deleted` not true). A deleted Apple card must not keep
+   * feeding the contact's blocking keys. `getByEntity` stays unfiltered: the
+   * same-source checks read every record, tombstoned or not.
+   */
+  getLiveByEntity(entityId: string): ContactSourceRecord[] {
+    return this.getLiveByEntities([entityId]);
+  }
+
+  /**
+   * DW-300: {@link getLiveByEntity} for many entities, one query per chunk
+   * of ids (the full dedup sweep reads a page of contacts at once).
+   */
+  getLiveByEntities(entityIds: readonly string[]): ContactSourceRecord[] {
+    const records: ContactSourceRecord[] = [];
+    for (let i = 0; i < entityIds.length; i += LIVE_RECORDS_CHUNK_SIZE) {
+      const chunk = entityIds.slice(i, i + LIVE_RECORDS_CHUNK_SIZE);
+      const placeholders = chunk.map(() => '?').join(',');
+      const rows = this.db
+        .prepare(
+          `SELECT id, entity_id, connector, source, remote_id, payload, provenance, observed_at, created_at, updated_at
+           FROM contact_source_records
+           WHERE entity_id IN (${placeholders}) AND ${NOT_TOMBSTONED}`
+        )
+        .all(...chunk) as ContactSourceRecordRow[];
+      for (const row of rows) records.push(this.toRecord(row));
+    }
+    return records;
   }
 
   /**

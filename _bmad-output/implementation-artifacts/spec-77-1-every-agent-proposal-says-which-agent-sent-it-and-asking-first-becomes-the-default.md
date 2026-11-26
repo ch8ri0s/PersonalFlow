@@ -48,6 +48,11 @@ context:
   - A **From agents** filter selects `source_context` starting `agent:` (a new prefix option through `suggestion:list` and its schema). It combines with the type, status and confidence filters and is saved with the other filters.
   - en/fr parity, stable keys, no new `check:components` violation.
 
+**Decisions:**
+- **Pending cap: 50 per (host, session)** (Olivier, 2026-11-26).
+- **Fixed confidence: 0.5** (Olivier, 2026-11-26). Agent proposals sit mid-list and show under "medium" confidence filters. No filter logic changes.
+- **Scope split (Olivier, 2026-11-26).** The backend and Inbox ship here; the contact-page provenance is deferred.
+
 **Never:**
 - The contact-page provenance line (split off on 2026-11-26; see deferred-work).
 - Batch proposals (77.3), duplicate flagging (77.2), write-tool proposal routing (77.4, 77.5), merges (77.7) or Direct (79.2).
@@ -71,17 +76,6 @@ context:
 | Filter | From agents + type contact | only `agent:` rows of that type | N/A |
 
 </frozen-after-approval>
-
-## Open Questions
-
-1. **Pending cap value.** No document sets the number. Options:
-   - (a) 50 per (host, session): generous for a conversation, still bounding a runaway.
-   - (b) 200: fewer refusals, but up to 200 cards per session in the Inbox.
-   - (c) 500: matches the planned `propose-batch` size, so one batch could fill it.
-2. **Fixed confidence value.** The Inbox has a confidence filter and sort, so this decides where agent proposals land. Options:
-   - (a) 0.5: middle of the list, visible under "medium" filters.
-   - (b) 0: always last and hidden by any confidence filter, effectively "unrated".
-   - (c) Exclude agent proposals from the confidence filter and sort and show "unrated". The most honest option, but it touches the filter logic.
 
 ## Code Map
 

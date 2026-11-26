@@ -3707,7 +3707,7 @@ source_spec: `spec-dw-301-305-dedup-key-freshness-write-paths.md`
 severity: medium
 reason: `contact_blocking_keys` has a single `email_norm` and `phone_e164` column, and `loadStoredFields` fills them with `??=` (stored properties win, entities and source records only fill gaps). DW-301 re-keys a merge survivor, but when the survivor already had an email or phone, the loser's moved-over email/phone never becomes a key, so a new contact sharing only the loser's address finds no candidate. Belongs with the DW-298 keying-rule lot: either key every email/phone (a child key table) or decide which one wins.
 
-### DW-341: No test covers a failed audit on the pending-host revoke (Ignore) path
+### DW-345: No test covers a failed audit on the pending-host revoke (Ignore) path
 
 origin: Story 71.4 review (verification gap), 2026-11-25
 location: src/services/kg/privacy/ConsentService.ts (writeRevoke, host path with no Consent)
@@ -3716,7 +3716,7 @@ severity: low
 reason: 71.4 makes revoking a pending host create a revoked Consent and then its audit row, relying on the `hostWrite` → `runConsentWrite` transaction to roll the Consent back if the audit write fails. That rollback is tested for grant only. Add a case where `audit.logEvent` fails on `revokeHost` for a pending host: the result fails, no Consent entity remains, and the host still reads `pending`. Natural moment: when 71.6 starts reading this audit trail.
 status: open
 
-### DW-342: The consent audit decoder drops `host_id` for every agent-host row
+### DW-346: The consent audit decoder drops `host_id` for every agent-host row
 
 origin: Story 71.4 review (blind hunter), 2026-11-25
 location: src/services/kg/privacy/consentAuditMetadata.ts (`ConsentAuditMetadata`)

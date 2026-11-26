@@ -3805,3 +3805,7 @@ source_spec: `_bmad-output/implementation-artifacts/spec-dw-344-349-badge-after-
 severity: low
 reason: DW-344 is fixed with a renderer-local signal fired by the Duplicates and Batch Review pages. Groups resolved elsewhere — agent/MCP tool merges or dismisses, main-process auto-merges, a second app window — still leave the badge on the old pending count until the next queue announcement or remount. Announce review-queue resolutions from main with a `dedupCheckChangeId('review-queue')` graph change after they commit (the badge already listens through `useDuplicateQueueChangeRefresh`).
 status: open
+
+- source_spec: none
+  summary: Story 77.1 contact-page half — on a contact's detail page, fields that came from approved agent proposals show "via {host}, {date} · accepted by you", derived from the approved proposals and never from entity properties (FR-8, UX-DR5).
+  evidence: Split from Story 77.1 by Olivier on 2026-11-26 (bmad-build multi-goal check, "A + B now, C later"); it reads the provenance stamp 77.1 adds, so it ships after it.

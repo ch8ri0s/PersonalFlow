@@ -16,6 +16,7 @@ context:
 ## Intent
 
 **Problem:** Dedup blocking keys (`contact_blocking_keys`, one row per contact) disagree with what is stored, in five ways:
+
 - **DW-298:** properties beat the Email/Phone entities, so an `update_emails/phones` edit keeps the old key.
 - **DW-339:** tombstoned Apple source records still feed keys.
 - **DW-340:** only one email and one phone per contact are keyed, so a merge survivor is never keyed on the loser's other address.
@@ -23,6 +24,7 @@ context:
 - **DW-300:** the full sweep (first sync, manual "Find duplicates") blocks and scores on properties only, unlike the targeted check.
 
 **Approach:** One PR, four ordered commits, as decided by the user on 2026-11-25:
+
 1. **DW-339 + DW-298:**
    - Source-record reads for keys skip tombstoned records.
    - `loadStoredFields` precedence for the single email and phone becomes: the primary-flagged Email/Phone entity, else the only entity, else properties, else live source records.
@@ -35,6 +37,7 @@ context:
 ## Boundaries & Constraints
 
 **Always:**
+
 - **Tombstones:** filter them in core, through a `ContactSourceRecordRepository` method that reuses its `NOT_TOMBSTONED` fragment. Do not import the Apple plugin helper.
 - **Precedence:** the early return when properties hold both email and phone is removed. The tests that pinned "properties win" are flipped.
 - **Child table:**
@@ -56,6 +59,7 @@ context:
   - New DW ids are DW-345 or higher.
 
 **Never:**
+
 - Do not change `DeduplicationConfig` thresholds, matcher weights or merge semantics.
 - Do not edit an already-shipped migration.
 - Do not edit the corpus expectations without the user's go-ahead.
@@ -94,6 +98,7 @@ context:
 ## Tasks & Acceptance
 
 **Execution:**
+
 - [x] Commit 1 -- live source-record read; new `loadStoredFields` precedence; flip and extend tests -- DW-339, DW-298
 - [x] Commit 2 -- migration and child table; repo upsert, delete and candidates; candidate ordering for the cap; index-usage test; test-harness mirrors -- DW-340
 - [x] Commit 3 -- sealed startup re-key job and its wiring; `rekeyContacts` test -- DW-299
@@ -101,6 +106,7 @@ context:
 - [x] Ledger and spec notes
 
 **Acceptance Criteria:**
+
 - **Entity wins:** given a contact whose properties hold email A while its primary Email entity holds B, `loadStoredFields` returns B, and both A and B are child keys.
 - **Tombstones:** given a tombstoned Apple record carrying email C, C is neither the precedence email nor a child key.
 - **Merge survivor:** given a merge survivor holding emails A and B (B from the loser), a new contact with only B finds the survivor as a candidate.
@@ -111,6 +117,7 @@ context:
 ## Verification
 
 **Commands:**
+
 - `npm run typecheck`, `npm run lint` -- expected: clean
 - `npx vitest run tests/unit/services/kg/workflows/deduplication tests/unit/repositories tests/unit/electron/initialization tests/unit/database/migrations tests/unit/handlers/resetTestState.tableCoverage.test.ts` -- expected: all pass
 - `npx vitest run --project node-db tests/integration/deduplication tests/integration/kg/dedup-edited-and-new-contacts.test.ts tests/integration/ContactWorkflowService.blocking-key-tap.test.ts` -- expected: all pass; record the corpus numbers, truncations and duration
@@ -119,6 +126,7 @@ context:
 ## Implementation Notes
 
 Branch `fix/dw-dedup-keying-rule`, four commits on `b096709b0`:
+
 - `b84f37055`: DW-339, DW-298
 - `abb4e73d7`: DW-340
 - `bef1e078e`: DW-299
@@ -128,35 +136,38 @@ Two more commits follow them: the ledger and spec notes, and a fix for stale pre
 
 **Gate (unchanged expectations).** `corpus-migration-sweep.integration.test.ts`, now built on `createStoredStateBlockingKeyService(dbWrapper, contactSourceRecordRepo)`, logs one `[corpus-sweep]` line per run. Every run below gave `autoMerged=1 queued=2 truncatedCandidates=0`. Durations are `HistoricalDedupSweep.run` on 5,006 contacts, 5 sequential runs each, on this machine:
 
-| code | key service in the corpus test | sweep duration |
-| --- | --- | --- |
-| before (`b096709b0`) | properties-only (`new BlockingKeyService({ repo })`) | 272-317 ms (median 301) |
-| before (`b096709b0`) | the production factory | 210-294 ms (median 212) |
-| after (commit 4) | the production factory | 592-916 ms (median ~690) |
+| code                 | key service in the corpus test                       | sweep duration           |
+| -------------------- | ---------------------------------------------------- | ------------------------ |
+| before (`b096709b0`) | properties-only (`new BlockingKeyService({ repo })`) | 272-317 ms (median 301)  |
+| before (`b096709b0`) | the production factory                               | 210-294 ms (median 212)  |
+| after (commit 4)     | the production factory                               | 592-916 ms (median ~690) |
 
 The gate held after every commit, and `dedup-edited-and-new-contacts.test.ts` passes (14 tests).
 
 **Where the time went: the backfill phase, not the DW-300 scan.** No corpus contact has a key row, so the backfill re-keys all 5,006 one at a time. A temporary timer put the backfill at about 380-535 ms of a 545-780 ms sweep, which leaves about 170-240 ms for the batched stored-state scan. Each re-key now costs more for two reasons:
+
 1. **DW-298.** Every corpus contact has an email and a phone in its properties. The removed early return used to skip the relation and source-record reads, so each contact now does two more reads.
 2. **DW-340.** Each upsert is now a transaction that rewrites the parent row plus its child rows.
 
 Logged as DW-345: batch the backfill like the scan.
 
 **Decisions inside the frozen intent.**
-- *Precedence fallback.* The literal four-tier chain gives no email to a contact that has several unflagged Email entities and nothing in its properties or live sources. A fifth tier, "the first of several unflagged entities", covers that case. Several entities that normalise to the same address count as "the only one".
-- *Child keys.* `loadStoredFields` / `computeKeys` collect every email and phone from properties (singular and list), Email/Phone entities and live source records, normalised and deduplicated (`emailNorms` / `phoneE164s`, optional on `ContactBlockingKeys`). The precedence value is always a child key too. The parent row's column branches stay in `getCandidates`, so contacts not yet re-keyed are still found.
-- *Ranking.* Each candidate branch carries a strength: 0 for email, phone, LinkedIn and child keys; 1 for name and company. The outer query is `GROUP BY entity_id ORDER BY MIN(strength), entity_id`, which replaces the old implicit id order. `buildCandidateQuery` is public so the index-usage test checks the real SQL. The plan scans only the `(subquery)`; every base-table branch is index-backed, and the 4 child branches use `idx_cbkv_kind_value`.
-- *Tombstones.* `getLiveByEntity` / `getLiveByEntities` reuse `NOT_TOMBSTONED`. `getByEntity` stays unfiltered, because `hasSourceRecord`, `entitiesShareAConnector` and the matcher's same-source logic read it, and filtering it would move the gate.
-- *Startup job.* `src/electron/initialization/blocking-key-rekey.ts` plus `-wiring.ts`, called right after `startConsentBackfill`.
+
+- _Precedence fallback._ The literal four-tier chain gives no email to a contact that has several unflagged Email entities and nothing in its properties or live sources. A fifth tier, "the first of several unflagged entities", covers that case. Several entities that normalise to the same address count as "the only one".
+- _Child keys._ `loadStoredFields` / `computeKeys` collect every email and phone from properties (singular and list), Email/Phone entities and live source records, normalised and deduplicated (`emailNorms` / `phoneE164s`, optional on `ContactBlockingKeys`). The precedence value is always a child key too. The parent row's column branches stay in `getCandidates`, so contacts not yet re-keyed are still found.
+- _Ranking._ Each candidate branch carries a strength: 0 for email, phone, LinkedIn and child keys; 1 for name and company. The outer query is `GROUP BY entity_id ORDER BY MIN(strength), entity_id`, which replaces the old implicit id order. `buildCandidateQuery` is public so the index-usage test checks the real SQL. The plan scans only the `(subquery)`; every base-table branch is index-backed, and the 4 child branches use `idx_cbkv_kind_value`.
+- _Tombstones._ `getLiveByEntity` / `getLiveByEntities` reuse `NOT_TOMBSTONED`. `getByEntity` stays unfiltered, because `hasSourceRecord`, `entitiesShareAConnector` and the matcher's same-source logic read it, and filtering it would move the gate.
+- _Startup job._ `src/electron/initialization/blocking-key-rekey.ts` plus `-wiring.ts`, called right after `startConsentBackfill`.
   - Seal `dedup.blockingKeyRekey.v1`, counter `dedup.blockingKeyRekey.failureCount`, both in settings category `contacts`. The seal key is not in `consentInterlock.ts`, because it is not a privacy key.
   - It walks keyset pages of `REKEY_CHUNK_SIZE` (200) ids from the new `BlockingKeyRepository.findCurrentContactIdsAfter`, yielding with `setImmediate` before each page.
   - It seals only when every contact was re-keyed.
   - Soft-deleted contacts' stale key rows are not cleaned up; the sweep already skips them.
-- *Full sweep.* The page cache is reset every page. An auto-merge drops both sides from the cache, so the survivor is re-read with what it gained. In the old code a survivor kept its pre-merge properties for its next pairs. The backfill selection SQL (`BACKFILL_BATCH_SQL`) is unchanged: entity- and source-only emails are covered by the startup job and the write taps.
-- *Transactions.* Production `MainDatabaseService.withTransaction` nests through savepoints (`NestedTransactionStack`). Every key writer runs after its write commits: the facade taps, `EntityMergeService.rekeyAfterCommit`, the sweep and the startup job. Residual risk: a caller that opened a raw better-sqlite3 `db.transaction()` (outside the stack) around a key write would make the nested `BEGIN IMMEDIATE` throw, and the facade tap would swallow it. No such caller exists today.
-- *Merge survivor AC.* `EntityMergeService` moves the loser's `has_email` relations to the survivor, so the survivor's stored state holds both addresses with no change to merge semantics.
+- _Full sweep._ The page cache is reset every page. An auto-merge drops both sides from the cache, so the survivor is re-read with what it gained. In the old code a survivor kept its pre-merge properties for its next pairs. The backfill selection SQL (`BACKFILL_BATCH_SQL`) is unchanged: entity- and source-only emails are covered by the startup job and the write taps.
+- _Transactions._ Production `MainDatabaseService.withTransaction` nests through savepoints (`NestedTransactionStack`). Every key writer runs after its write commits: the facade taps, `EntityMergeService.rekeyAfterCommit`, the sweep and the startup job. Residual risk: a caller that opened a raw better-sqlite3 `db.transaction()` (outside the stack) around a key write would make the nested `BEGIN IMMEDIATE` throw, and the facade tap would swallow it. No such caller exists today.
+- _Merge survivor AC._ `EntityMergeService` moves the loser's `has_email` relations to the survivor, so the survivor's stored state holds both addresses with no change to merge semantics.
 
 **Verification.**
+
 - `npm run typecheck` and `npm run lint` are clean.
 - The unit set from the spec passes: 136 files, 2,414 tests.
 - The node-db integration set from the spec passes: 10 files, 129 tests, 6 skipped.
@@ -171,25 +182,25 @@ Logged as DW-345: batch the backfill like the scan.
 
 ## Review Triage Log
 
-| # | Source | Finding | Verdict | Evidence | Route |
-|---|--------|---------|---------|----------|-------|
-| 1 | blind | pair found via a non-precedence child key is scored on each side's precedence address | medium | `toFsRecord` reads single `email`/`phone`; not a regression (the pair was never found before) and fixing it moves auto-merge | defer (DW-347) |
-| 2 | blind | stale key rows of pre-DW-301 soft-deleted contacts take cap slots first | medium | `getCandidates` has no `is_current` filter; strength-0 ranking puts them first | patch (job purges non-current rows) |
-| 3 | blind + edge-case | one permanently failing contact keeps the job from ever sealing | medium | Seal only when `rekeyed === contacts` | patch (seal at the failure threshold, log the failing ids) |
-| 4 | blind + edge-case | several primary relations resolved by hydration order | medium | `created_at DESC` lets the loser's address win; ties nondeterministic | patch (oldest primary, lowest normalised value) |
-| 5 | blind | properties beat several unflagged entities | false | That is the frozen precedence ("else the only entity, else properties") | reject |
-| 6 | blind | corpus gate only logs truncations | low | Assert-able in one line | patch (asserts `truncatedCandidates === 0`) |
-| 7 | blind | startup job has the per-contact re-key cost too | low | Same `recomputeForEntity` path | patch (DW-345 widened) |
-| 8 | blind | redundant parent/child branches; no SQL LIMIT | low | Correct and index-backed; optimisation only | reject |
-| 9 | blind | `kind` interpolated into SQL | low | Direct fix | patch (bound parameter) |
-| 10 | blind | `getByEntity` stays tombstone-blind for same-source checks | low | Deliberate (moving it shifts the gate) | defer (DW-348) |
-| 11 | blind | no plan tests for the new paging/live queries; long comment line | low | Comment fixed; queries are PK/indexed scans | patch (comment) / reject (plan tests) |
-| 12 | edge-case | job chunk may nest in another async transaction | low | Known shared-connection limitation, tracked as DW-222 | reject |
-| 13 | edge-case | `chunkSize <= 0` seals with nothing re-keyed | low | Direct guard | patch |
-| 14 | edge-case | >~495 addresses exceed SQLite's compound-SELECT limit | low | Direct cap | patch (200 per kind) |
-| 15 | edge-case | a full sweep before the job seals misses child keys | medium | Backfill selected only rows without a parent key | patch (also selects rows with keys but no child rows) |
-| 16 | edge-case | stored-state preload still issues queries per swept contact | low | Batched per page plus per-candidate cache misses; measured | reject |
-| 17 | verification-gap | bootstrap call of the startup job untested | low | Same gap as the consent backfill it copies | defer (DW-349) |
-| 18 | verification-gap | parent `email_norm`/`phone_e164` strength unpinned | medium | Child branch masked it in the ordering test | patch (parent-only candidates in the test) |
+| #   | Source            | Finding                                                                               | Verdict | Evidence                                                                                                                     | Route                                                      |
+| --- | ----------------- | ------------------------------------------------------------------------------------- | ------- | ---------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
+| 1   | blind             | pair found via a non-precedence child key is scored on each side's precedence address | medium  | `toFsRecord` reads single `email`/`phone`; not a regression (the pair was never found before) and fixing it moves auto-merge | defer (DW-347)                                             |
+| 2   | blind             | stale key rows of pre-DW-301 soft-deleted contacts take cap slots first               | medium  | `getCandidates` has no `is_current` filter; strength-0 ranking puts them first                                               | patch (job purges non-current rows)                        |
+| 3   | blind + edge-case | one permanently failing contact keeps the job from ever sealing                       | medium  | Seal only when `rekeyed === contacts`                                                                                        | patch (seal at the failure threshold, log the failing ids) |
+| 4   | blind + edge-case | several primary relations resolved by hydration order                                 | medium  | `created_at DESC` lets the loser's address win; ties nondeterministic                                                        | patch (oldest primary, lowest normalised value)            |
+| 5   | blind             | properties beat several unflagged entities                                            | false   | That is the frozen precedence ("else the only entity, else properties")                                                      | reject                                                     |
+| 6   | blind             | corpus gate only logs truncations                                                     | low     | Assert-able in one line                                                                                                      | patch (asserts `truncatedCandidates === 0`)                |
+| 7   | blind             | startup job has the per-contact re-key cost too                                       | low     | Same `recomputeForEntity` path                                                                                               | patch (DW-345 widened)                                     |
+| 8   | blind             | redundant parent/child branches; no SQL LIMIT                                         | low     | Correct and index-backed; optimisation only                                                                                  | reject                                                     |
+| 9   | blind             | `kind` interpolated into SQL                                                          | low     | Direct fix                                                                                                                   | patch (bound parameter)                                    |
+| 10  | blind             | `getByEntity` stays tombstone-blind for same-source checks                            | low     | Deliberate (moving it shifts the gate)                                                                                       | defer (DW-348)                                             |
+| 11  | blind             | no plan tests for the new paging/live queries; long comment line                      | low     | Comment fixed; queries are PK/indexed scans                                                                                  | patch (comment) / reject (plan tests)                      |
+| 12  | edge-case         | job chunk may nest in another async transaction                                       | low     | Known shared-connection limitation, tracked as DW-222                                                                        | reject                                                     |
+| 13  | edge-case         | `chunkSize <= 0` seals with nothing re-keyed                                          | low     | Direct guard                                                                                                                 | patch                                                      |
+| 14  | edge-case         | >~495 addresses exceed SQLite's compound-SELECT limit                                 | low     | Direct cap                                                                                                                   | patch (200 per kind)                                       |
+| 15  | edge-case         | a full sweep before the job seals misses child keys                                   | medium  | Backfill selected only rows without a parent key                                                                             | patch (also selects rows with keys but no child rows)      |
+| 16  | edge-case         | stored-state preload still issues queries per swept contact                           | low     | Batched per page plus per-candidate cache misses; measured                                                                   | reject                                                     |
+| 17  | verification-gap  | bootstrap call of the startup job untested                                            | low     | Same gap as the consent backfill it copies                                                                                   | defer (DW-349)                                             |
+| 18  | verification-gap  | parent `email_norm`/`phone_e164` strength unpinned                                    | medium  | Child branch masked it in the ordering test                                                                                  | patch (parent-only candidates in the test)                 |
 
 - Review fixes landed in commit `8d9bb1768`; re-verified after it: typecheck, lint, `check:repo-coverage`, `check:circular`, the spec's unit suites and the node-db integration suites (dedup, kg, blocking-key tap) — all pass; corpus gate held (`autoMerged=1`, `queued=2`, `truncatedCandidates=0`).

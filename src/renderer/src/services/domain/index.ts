@@ -51,8 +51,6 @@ export type {
   UpdateContactInput,
   CreateCompanyInput,
   UpdateCompanyInput,
-  CreateTagInput,
-  UpdateTagInput,
 
   // Query types
   PaginationParams,

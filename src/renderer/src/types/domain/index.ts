@@ -79,13 +79,7 @@ export type {
 // =============================================================================
 // Tag Types
 // =============================================================================
-export type {
-  Tag,
-  TagSummary,
-  CreateTagInput,
-  UpdateTagInput,
-  TagResponse,
-} from './tag';
+export type { Tag, TagSummary, TagResponse } from './tag';
 
 // =============================================================================
 // Note Types

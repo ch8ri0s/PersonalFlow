@@ -17,7 +17,6 @@ vi.mock('../../../src/utils/logger', () => ({
 // Mock IntegrationManifest
 vi.mock('../../../src/services/kg/privacy/IntegrationManifest', () => ({
   getIntegrationManifest: vi.fn(),
-  getAllIntegrationManifests: vi.fn(),
 }));
 
 // Mock SecureConfigService — constructed inside the handler factory

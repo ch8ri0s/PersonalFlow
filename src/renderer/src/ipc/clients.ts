@@ -52,10 +52,7 @@ import type {
   CompanyOperations,
   CompanyEntityOperations,
 } from './operations/companyOperations';
-import type {
-  TagOperations,
-  TagEntityOperations,
-} from './operations/tagOperations';
+import type { TagOperations } from './operations/tagOperations';
 import type {
   DuplicateOperations,
   DuplicateDirectOperations,
@@ -225,16 +222,6 @@ export const companyEntityClient =
  * ```
  */
 export const tagClient = createIPCClient<TagOperations>('tag', defaultConfig);
-
-/**
- * Tag Entity Client (Direct API)
- *
- * Provides direct access to window.kg.entity methods for tags.
- */
-export const tagEntityClient = createDirectIPCClient<TagEntityOperations>(
-  'entity',
-  defaultConfig
-);
 
 /**
  * Duplicate Detection IPC Client

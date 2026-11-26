@@ -7,6 +7,8 @@ import { NameNormalizer } from '../../../../../../../src/shared/matching/normali
 function makeMockRepo(): BlockingKeyRepository {
   return {
     upsert: vi.fn(),
+    upsertMany: vi.fn(),
+    findCurrentContactPropertiesBatch: vi.fn(() => new Map()),
     getByEntity: vi.fn(),
     deleteByEntity: vi.fn(),
     getCandidates: vi.fn().mockReturnValue([]),
@@ -277,7 +279,7 @@ describe('BlockingKeyService', () => {
   describe('loadStoredFieldsBatch (DW-300)', () => {
     it('applies the stored-state precedence per contact with one read per source', () => {
       const repo = makeMockRepo();
-      (repo as any).findCurrentContactPropertiesBatch = vi.fn(
+      vi.mocked(repo.findCurrentContactPropertiesBatch).mockImplementation(
         () =>
           new Map<string, string | null>([
             ['c1', JSON.stringify({ email: 'props1@y.ch' })],
@@ -325,9 +327,12 @@ describe('BlockingKeyService', () => {
         'c3',
       ]);
 
-      expect(
-        (repo as any).findCurrentContactPropertiesBatch
-      ).toHaveBeenCalledWith(['c1', 'c2', 'gone', 'c3']);
+      expect(repo.findCurrentContactPropertiesBatch).toHaveBeenCalledWith([
+        'c1',
+        'c2',
+        'gone',
+        'c3',
+      ]);
       expect(
         contactRelationRepo.findHydrationRowsForContacts
       ).toHaveBeenCalledTimes(1);
@@ -348,7 +353,6 @@ describe('BlockingKeyService', () => {
 
     it('reads nothing else when no id is a current contact', () => {
       const repo = makeMockRepo();
-      (repo as any).findCurrentContactPropertiesBatch = vi.fn(() => new Map());
       const contactRelationRepo = { findHydrationRowsForContacts: vi.fn() };
       const service = new BlockingKeyService({ repo, contactRelationRepo });
 
@@ -356,6 +360,49 @@ describe('BlockingKeyService', () => {
       expect(
         contactRelationRepo.findHydrationRowsForContacts
       ).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('recomputeForEntities (DW-345)', () => {
+    it('reads the page once and writes every current contact plus the removals in one repository call', () => {
+      const repo = makeMockRepo();
+      vi.mocked(repo.findCurrentContactPropertiesBatch).mockImplementation(
+        () =>
+          new Map<string, string | null>([
+            ['c1', JSON.stringify({ email: 'A@y.ch', first_name: 'Ann' })],
+            ['c2', null],
+          ])
+      );
+      const service = new BlockingKeyService({ repo });
+
+      const result = service.recomputeForEntities(['c1', 'gone', 'c2', 'c1']);
+
+      expect(result).toEqual({ rekeyed: ['c1', 'c2'], removed: ['gone'] });
+      expect(repo.findCurrentContactPropertiesBatch).toHaveBeenCalledTimes(1);
+      expect(repo.upsertMany).toHaveBeenCalledWith(
+        [
+          {
+            entityId: 'c1',
+            keys: service.computeKeys({ email: 'A@y.ch', first_name: 'Ann' }),
+          },
+          { entityId: 'c2', keys: service.computeKeys({}) },
+        ],
+        ['gone']
+      );
+      expect(repo.upsert).not.toHaveBeenCalled();
+      expect(repo.deleteByEntity).not.toHaveBeenCalled();
+    });
+
+    it('touches nothing for no ids', () => {
+      const repo = makeMockRepo();
+      const service = new BlockingKeyService({ repo });
+
+      expect(service.recomputeForEntities([])).toEqual({
+        rekeyed: [],
+        removed: [],
+      });
+      expect(repo.findCurrentContactPropertiesBatch).not.toHaveBeenCalled();
+      expect(repo.upsertMany).not.toHaveBeenCalled();
     });
   });
 

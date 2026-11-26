@@ -14,6 +14,7 @@ const ctorDeps = vi.hoisted(() => ({
   sweep: vi.fn(),
 }));
 const keyService = vi.hoisted(() => ({
+  recomputeForEntities: vi.fn(),
   recomputeForEntity: vi.fn(),
   removeForEntity: vi.fn(),
 }));

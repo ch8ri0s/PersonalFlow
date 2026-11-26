@@ -3796,7 +3796,7 @@ severity: low
 reason: `registerServiceHandlers` calls `startConsentBackfill(services)` and `startBlockingKeyRekey(services)`, and both are unit-tested only as functions. Nothing fails if either call is dropped from bootstrap, which would silently stop the consent grandfathering or the one-time blocking-key re-key. Add a test that runs `registerServiceHandlers` (or an extracted post-registration step) and asserts both are started.
 status: open
 
-### DW-344: Concurrent calls from several sessions of one host can each cross a ceiling
+### DW-353: Concurrent calls from several sessions of one host can each cross a ceiling
 
 origin: Story 71.8 review (blind hunter, edge-case hunter), 2026-11-26
 location: src/electron/main/agentDispatcher/agentRateLimiter.ts (check / record)

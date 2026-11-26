@@ -128,7 +128,7 @@ Layers: blind hunter (BH), edge-case hunter (EC), verification gap (VG). Review 
 | # | Layer | Finding | Verdict | Evidence | Route |
 |---|---|---|---|---|---|
 | 1 | BH | Calls refused by the gate or scope still spend budget; a not-enabled or MCP-off host gets RATE_LIMITED with a useless retry hint | medium | unit taken at admission before the gate; installAgentDispatcher test pins "60 × MCP_DISABLED then RATE_LIMITED" | patch (release on later refusal) |
-| 2 | BH, EC | Concurrent calls can each cross a ceiling | medium (unverified) | ceilings counted post-call; per-session lanes are serial, so overshoot is one crossing call per open session (≤ 32 queue slots); fix needs per-host in-flight reservation, a design choice | defer DW-344 |
+| 2 | BH, EC | Concurrent calls can each cross a ceiling | medium (unverified) | ceilings counted post-call; per-session lanes are serial, so overshoot is one crossing call per open session (≤ 32 queue slots); fix needs per-host in-flight reservation, a design choice | defer DW-353 |
 | 3 | BH, EC | Wall-clock `Date.now` stepping back leaves future timestamps that never prune | low | `pruneTimes` assumes monotonic time; fix is a direct default change | patch (monotonic default) |
 | 4 | BH, EC, VG | `include_relations: true` branch unreachable today | false | spec Always mandates it; no current tool declares it; tested at limiter level for when one does | reject |
 | 5 | BH, EC | Failed calls count toward ceilings | low | conservative: errors still cost the host; needs 50 failing traversals in 24 h to matter | reject |

@@ -65,6 +65,12 @@ function createFakeService(ids: string[], failing: Set<string> = new Set()) {
     listCurrentContactIds: vi.fn((afterId: string, limit: number) =>
       sorted.filter((id) => id > afterId).slice(0, limit)
     ),
+    // DW-345: all-or-nothing batch, like the real service.
+    recomputeForEntities: vi.fn((chunk: readonly string[]) => {
+      const bad = chunk.find((id) => failing.has(id));
+      if (bad) throw new Error(`batch boom ${bad}`);
+      return { rekeyed: [...chunk], removed: [] as string[] };
+    }),
     recomputeForEntity: vi.fn((id: string) => {
       if (failing.has(id)) throw new Error(`boom ${id}`);
       return true;
@@ -101,13 +107,12 @@ describe('runBlockingKeyRekey (DW-299)', () => {
       purged: 0,
     });
     expect(service.purgeNonCurrentContactKeys).toHaveBeenCalledTimes(1);
-    expect(service.recomputeForEntity.mock.calls.map(([id]) => id)).toEqual([
-      'c1',
-      'c2',
-      'c3',
-      'c4',
-      'c5',
+    expect(service.recomputeForEntities.mock.calls).toEqual([
+      [['c1', 'c2']],
+      [['c3', 'c4']],
+      [['c5']],
     ]);
+    expect(service.recomputeForEntity).not.toHaveBeenCalled();
     // Keyset pages of 2: '', c2, c4, then an empty page after c5.
     expect(service.listCurrentContactIds.mock.calls).toEqual([
       ['', 2],
@@ -293,15 +298,17 @@ describe('runBlockingKeyRekey (DW-299)', () => {
     const service = createFakeService(['c1', 'c2']);
     const settings = createFakeSettings();
     let interleaved = false;
-    service.recomputeForEntity.mockImplementation((id: string) => {
-      // Queued during chunk 1: runs before chunk 2 only if the job yields.
-      if (id === 'c1') {
-        setImmediate(() => {
-          interleaved = service.recomputeForEntity.mock.calls.length === 1;
-        });
+    service.recomputeForEntities.mockImplementation(
+      (chunk: readonly string[]) => {
+        // Queued during chunk 1: runs before chunk 2 only if the job yields.
+        if (chunk[0] === 'c1') {
+          setImmediate(() => {
+            interleaved = service.recomputeForEntities.mock.calls.length === 1;
+          });
+        }
+        return { rekeyed: [...chunk], removed: [] };
       }
-      return true;
-    });
+    );
 
     await runBlockingKeyRekey(deps(service, settings), 1);
 
@@ -417,7 +424,7 @@ describe('runBlockingKeyRekey on real SQLite (DW-299 AC)', () => {
     ).run();
 
     const service = createStoredStateBlockingKeyService(access);
-    const recompute = vi.spyOn(service, 'recomputeForEntity');
+    const recompute = vi.spyOn(service, 'recomputeForEntities');
     const settings = createFakeSettings();
     const repo = new BlockingKeyRepository(access);
 

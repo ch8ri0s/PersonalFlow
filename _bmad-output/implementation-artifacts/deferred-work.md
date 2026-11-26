@@ -3758,7 +3758,8 @@ location: src/services/kg/workflows/deduplication/HistoricalDedupSweep.ts (backf
 source_spec: `spec-dw-298-299-300-339-340-dedup-keying-rule.md`
 severity: low
 reason: The full sweep's scan now reads stored state in batches, but its backfill phase still calls `recomputeForEntity` per contact: three reads (properties, Email/Phone relations, live source records) plus a transaction that rewrites the parent row and the child key rows. On the 5,006-contact corpus, where no contact has a key row yet, the backfill takes about 380-535 ms of the sweep's ~550-900 ms. The same corpus on the production factory took ~210-300 ms before Lot P. The cost comes from DW-298, which removed the early return that skipped the relation and source reads, and DW-340, which made each upsert a transaction that rewrites the child rows. A first sync on a large base pays this once. The one-shot startup re-key job (`src/electron/initialization/blocking-key-rekey.ts`, DW-299) has the same per-contact cost over the whole base: it pages ids in chunks of 200 but calls `rekeyContacts` → `recomputeForEntity` per id. It yields between chunks, so the main thread is not blocked, but it takes longer. Batch both like the scan (`loadStoredFieldsBatch` plus a batched upsert) if first-sync or first-launch time becomes a problem.
-status: open
+status: done 2026-11-26
+resolution: Lot V (`spec-dw-345-batched-blocking-key-rekey.md`) — `BlockingKeyService.recomputeForEntities` re-keys a page with one `loadStoredFieldsBatch` read and one `BlockingKeyRepository.upsertMany` transaction, which also removes the key rows of ids that are no longer current Contacts. `rekeyContacts` (startup re-key, merge re-key, Apple re-key) and the full sweep's backfill (per page, through `rekeyContacts`) use it; if a batch throws, it rolls back and every id of that batch is retried on the per-contact path, so a failed batch costs its write plus the old per-contact cost for that page (DW-355). Targeted mode (the automatic per-contact check) stays per contact, since its sets are small. On the 5,006-contact corpus the sweep takes ~330-390 ms, against ~540-640 ms before (and ~210 ms before Lot P); the gate numbers are unchanged.
 
 ### DW-346: Company and LinkedIn blocking keys are never filled from source records
 
@@ -3804,4 +3805,13 @@ location: src/renderer/src/hooks/domain/duplicateQueueSignal.ts, src/services/kg
 source_spec: `_bmad-output/implementation-artifacts/spec-dw-344-349-badge-after-resolution-and-boot-backfills.md`
 severity: low
 reason: DW-344 is fixed with a renderer-local signal fired by the Duplicates and Batch Review pages. Groups resolved elsewhere — agent/MCP tool merges or dismisses, main-process auto-merges, a second app window — still leave the badge on the old pending count until the next queue announcement or remount. Announce review-queue resolutions from main with a `dedupCheckChangeId('review-queue')` graph change after they commit (the badge already listens through `useDuplicateQueueChangeRefresh`).
+status: open
+
+### DW-355: A poison row or a systemic error makes every blocking-key batch fall back to per-contact, on every run
+
+origin: Lot V review (`spec-dw-345-batched-blocking-key-rekey.md`), 2026-11-26
+location: src/services/kg/workflows/deduplication/blocking/rekeyContacts.ts, src/services/kg/workflows/deduplication/HistoricalDedupSweep.ts (backfillPage)
+source_spec: `spec-dw-345-batched-blocking-key-rekey.md`
+severity: low
+reason: `rekeyContacts` tries one all-or-nothing batch per chunk and, when it throws, retries every id of that chunk on the per-contact path. There is no batch split or bisect. One contact whose write always fails (a poison row) makes its whole chunk fall back on every sweep backfill and every re-key run, and the failing id still matches `BACKFILL_BATCH_SQL`, so the sweep retries it next run too. A systemic error (locked or full database) makes every chunk pay the batch attempt plus the per-contact path. Correctness holds (per-contact isolation, `failedIds`), only the speed-up is lost for those chunks. If it shows up in logs (`batched blocking-key re-key failed; retrying per contact`), split the failed batch in halves before going per contact, or remember known-bad ids for the run.
 status: open

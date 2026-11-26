@@ -3,7 +3,6 @@
  * EntityRepository Tag Methods Unit Tests
  *
  * Tests for:
- * - getTagsWithUsageCount
  * - getAvailableTags
  * - getAvailableTagCount
  */
@@ -127,107 +126,6 @@ describe('EntityRepository - Tag Methods', () => {
     ).run(id, fromEntityId, toTagId, isCurrent);
   }
 
-  describe('getTagsWithUsageCount', () => {
-    it('returns empty array when no tags exist', () => {
-      const result = repository.getTagsWithUsageCount();
-      expect(result).toEqual([]);
-    });
-
-    it('returns tags with zero usage count when no relations exist', () => {
-      insertTag('tag-1', 'VIP');
-      insertTag('tag-2', 'Partner');
-
-      const result = repository.getTagsWithUsageCount();
-      expect(result).toHaveLength(2);
-      expect(result[0].usage_count).toBe(0);
-      expect(result[1].usage_count).toBe(0);
-    });
-
-    it('counts active tagged_with relations correctly', () => {
-      insertTag('tag-1', 'VIP');
-      insertTag('tag-2', 'Partner');
-      insertContact('c-1', 'Alice', []);
-      insertContact('c-2', 'Bob', []);
-
-      insertTaggedWith('r-1', 'c-1', 'tag-1');
-      insertTaggedWith('r-2', 'c-2', 'tag-1');
-      insertTaggedWith('r-3', 'c-1', 'tag-2');
-      // Soft-deleted relation should NOT be counted
-      insertTaggedWith('r-4', 'c-2', 'tag-2', 0);
-
-      const result = repository.getTagsWithUsageCount();
-      expect(result).toHaveLength(2);
-
-      const vip = result.find((t) => t.name === 'VIP');
-      const partner = result.find((t) => t.name === 'Partner');
-      expect(vip?.usage_count).toBe(2);
-      expect(partner?.usage_count).toBe(1);
-    });
-
-    it('sorts by usage_count DESC by default', () => {
-      insertTag('tag-1', 'VIP');
-      insertTag('tag-2', 'Partner');
-      insertContact('c-1', 'Alice', []);
-
-      insertTaggedWith('r-1', 'c-1', 'tag-2');
-
-      const result = repository.getTagsWithUsageCount();
-      expect(result[0].name).toBe('Partner');
-      expect(result[0].usage_count).toBe(1);
-      expect(result[1].name).toBe('VIP');
-      expect(result[1].usage_count).toBe(0);
-    });
-
-    it('sorts by name ASC when requested', () => {
-      insertTag('tag-1', 'Zebra');
-      insertTag('tag-2', 'Alpha');
-
-      const result = repository.getTagsWithUsageCount({
-        sortBy: 'name',
-        order: 'ASC',
-      });
-      expect(result[0].name).toBe('Alpha');
-      expect(result[1].name).toBe('Zebra');
-    });
-
-    it('respects limit parameter', () => {
-      insertTag('tag-1', 'A');
-      insertTag('tag-2', 'B');
-      insertTag('tag-3', 'C');
-
-      const result = repository.getTagsWithUsageCount({ limit: 2 });
-      expect(result).toHaveLength(2);
-    });
-
-    it('excludes soft-deleted tag entities', () => {
-      insertTag('tag-1', 'Active');
-      db.prepare(
-        `INSERT INTO entities (id, type, name, properties, is_current, created_at, updated_at)
-         VALUES ('tag-2', 'Tag', 'Deleted', '{}', 0, datetime('now'), datetime('now'))`
-      ).run();
-
-      const result = repository.getTagsWithUsageCount();
-      expect(result).toHaveLength(1);
-      expect(result[0].name).toBe('Active');
-    });
-
-    it('returns properly mapped Entity objects with usage_count', () => {
-      insertTag('tag-1', 'VIP');
-
-      const result = repository.getTagsWithUsageCount();
-      // Canonical Entity: is_current is 0|1, timestamps are ISO strings.
-      expect(result[0]).toMatchObject({
-        id: 'tag-1',
-        type: 'Tag',
-        name: 'VIP',
-        is_current: 1,
-        usage_count: 0,
-      });
-      expect(typeof result[0].created_at).toBe('string');
-      expect(typeof result[0].updated_at).toBe('string');
-    });
-  });
-
   describe('getAvailableTags', () => {
     it('returns empty array when no entities have tags', () => {
       const result = repository.getAvailableTags();
@@ -319,6 +217,17 @@ describe('EntityRepository - Tag Methods', () => {
   });
 
   describe('searchTagsByName', () => {
+    it('excludes soft-deleted (superseded) Tag entities', () => {
+      insertTag('tag-1', 'Active');
+      db.prepare(
+        `INSERT INTO entities (id, type, name, properties, is_current, created_at, updated_at)
+         VALUES ('tag-2', 'Tag', 'Active old', '{}', 0, datetime('now'), datetime('now'))`
+      ).run();
+
+      const result = repository.searchTagsByName({ query: 'Active' });
+      expect(result.map((t) => t.id)).toEqual(['tag-1']);
+    });
+
     it('matches a tag by exact name', () => {
       insertTag('tag-1', 'VIP');
       insertTag('tag-2', 'Partner');
@@ -393,18 +302,15 @@ describe('EntityRepository - Tag Methods', () => {
     });
 
     it('finds a rarely-used tag that a usage-ranked page would miss', () => {
-      // The regression this method exists for: resolving a name through
-      // getTagsWithUsageCount's ranked page silently fails for tags outside
-      // the window, which is how a tag click opened an uncentred graph (#743).
+      // The regression this method exists for: resolving a name through a
+      // usage-ranked page silently failed for tags outside the window, which
+      // is how a tag click opened an uncentred graph (#743).
       for (let i = 0; i < 10; i += 1) {
         insertTag(`popular-${i}`, `Popular ${i}`);
         insertContact(`c-${i}`, `Contact ${i}`, []);
         insertTaggedWith(`rel-${i}`, `c-${i}`, `popular-${i}`);
       }
       insertTag('tag-rare', 'Rare');
-
-      const ranked = repository.getTagsWithUsageCount({ limit: 5 });
-      expect(ranked.map((t) => t.id)).not.toContain('tag-rare');
 
       const searched = repository.searchTagsByName({ query: 'Rare' });
       expect(searched[0].id).toBe('tag-rare');

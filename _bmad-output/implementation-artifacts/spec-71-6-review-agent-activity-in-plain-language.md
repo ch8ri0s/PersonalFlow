@@ -151,7 +151,7 @@ Layers: blind hunter (BH), edge-case hunter (EC), verification gap (VG). Review 
 | 11 | BH | `useAgentActivitySeen` has no direct test (batching, name fallback) | low | grep finds no test; "no longer exists" only via panel | patch |
 | 12 | BH, EC | Count understated at the 500-id cap | low | cap is per call; needs per-tool "+" key variants; rare | reject (rare, adds keys) |
 | 13 | BH | 71.6-owned deferred entries left open | false | pre-existing items, still open and valid; not caused by this change | reject |
-| 14 | BH | Full json_extract scans, no index, table never purged | medium (unverified) | needs a measurement on a large table | defer DW-347 |
+| 14 | BH | Full json_extract scans, no index, table never purged | medium (unverified) | needs a measurement on a large table | defer DW-352 |
 | 15 | BH | Host chips miss hosts without a grant row | false | 71.3 creates a pending row on first call, so every host with activity has a row (row 7 covers the timing gap) | reject |
 | 16 | BH | Eight-tab settings bar crowded | maybe-false | cosmetic, unverified at narrow widths | reject (low) |
 | 17 | EC | Host-grant load error hides chips and revoke silently | low | needs an IPC failure; fix adds an alert branch | reject |

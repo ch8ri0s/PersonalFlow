@@ -227,6 +227,10 @@ describe('Merge carries the Sensitive flag; undo restores it (Story 72.1)', () =
         upsertForEntity: () => undefined,
         recomputeForEntity: () => true,
         getCandidates: (id: string) => (id === first ? [second] : []),
+        // DW-300: the full sweep reads stored state; none here beyond the
+        // properties it falls back to.
+        loadStoredFields: () => null,
+        loadStoredFieldsBatch: () => new Map(),
       } as never,
       duplicateGroupRepo: {} as never,
       entityMergeService: env.entityMergeService,

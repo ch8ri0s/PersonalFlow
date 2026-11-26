@@ -100,7 +100,6 @@ describe('Privacy IPC Handlers', () => {
         'kg:privacy:getConsentHistory',
         'kg:privacy:hasConsent',
         'kg:privacy:getIntegrationManifest',
-        'kg:privacy:getIntegrationManifests',
         'kg:privacy:getAuditLog',
         'kg:privacy:getAgentActivity',
         'kg:privacy:getAgentActivityCounter',
@@ -424,23 +423,6 @@ describe('Privacy IPC Handlers', () => {
 
       expect(result.success).toBe(false);
       expect(result.error).toContain('Unknown integration type');
-    });
-
-    it('should return all manifests', async () => {
-      const handler = registeredHandlers.get(
-        'kg:privacy:getIntegrationManifests'
-      );
-      const result = await handler.handler({});
-
-      expect(result.success).toBe(true);
-      expect(result.data).toHaveLength(6);
-      const types = result.data.map((m: any) => m.integration_type);
-      expect(types).toContain('agent_host');
-      expect(types).toContain('gmail');
-      expect(types).toContain('mac_contacts');
-      expect(types).toContain('linkedin');
-      expect(types).toContain('outlook');
-      expect(types).toContain('mcp');
     });
   });
 

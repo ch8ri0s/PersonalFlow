@@ -26,19 +26,21 @@
  *     candidates, keep only candidates B with `B.id > A.id` (each unordered
  *     pair is scored exactly once regardless of batch boundaries), score
  *     the pair, and either skip (keep-separate), auto-merge (safe band),
- *     or queue for review.
+ *     or queue for review. DW-300: A and B are blocked and scored on their
+ *     STORED state (Email/Phone entities, properties, live source records —
+ *     `BlockingKeyService.loadStoredFields`), like the targeted check, read
+ *     with batched lookups: once per page for the page's contacts and once
+ *     per contact for its candidates, never once per pair.
  *
  * **Targeted mode** (DW-282, `entityIds`): the automatic per-contact check
  * after a create (and after an Apple engine run) sweeps only the given
  * contacts. Their keys are first recomputed from stored state
- * (`BlockingKeyService.recomputeForEntity`), every candidate except the
+ * (`BlockingKeyService.recomputeForEntity`), and every candidate except the
  * contact itself is considered whatever the id order (the full sweep's
- * `B.id > A.id` rule would drop the pair with an older, higher-id contact),
- * and pairs are scored on the stored state (properties + Email/Phone
- * entities + source records) so a contact whose email lives only in a
- * source record still matches on it. Scoring, same-source / keep-separate
- * rules, the fan-out cap and the queue idempotency are the full sweep's.
- * The backfill phase is skipped.
+ * `B.id > A.id` rule would drop the pair with an older, higher-id contact).
+ * Stored-state scoring, same-source / keep-separate rules, the fan-out cap
+ * and the queue idempotency are the full sweep's. The backfill phase is
+ * skipped.
  *
  * Resumability/idempotency: `findPendingGroupByEntityIds` guards the queue
  * write (a pair already queued is left alone) and `EntityMergeService`
@@ -143,8 +145,14 @@ interface SweepRun {
   /** Entities soft-deleted by an auto-merge earlier in this run. */
   removed: Set<string>;
   result: HistoricalDedupSweepResult;
-  /** DW-282: targeted mode — any id order, stored-state scoring. */
+  /** DW-282: targeted mode — any id order. */
   targeted: boolean;
+  /**
+   * DW-300: stored-state fields already read in this page, by contact id.
+   * Filled in batches; an auto-merge drops both sides so the survivor is
+   * re-read with what it gained.
+   */
+  fields: Map<string, BlockingKeyComputeInput>;
 }
 
 /**
@@ -166,6 +174,11 @@ function bufferToFloat32(buf: Buffer | null | undefined): Float32Array | null {
  *    only the singular `email` / `phone`, so contacts created with the plural
  *    `emails[]` / `phones[]` shape (sync, manual form, LinkedIn) got null
  *    keys there.
+ *  - DW-340: a row holding an email/phone key but no child rows in
+ *    `contact_blocking_key_values` (keyed before the child table existed),
+ *    so a sweep that runs before the startup re-key seals still keys every
+ *    address. A recompute always writes the precedence value as a child
+ *    row, so a repaired row is not re-selected.
  * The second branch only matches rows that WILL get a non-null key (the SQL
  * mirrors `extractContactFields`), so a repaired row — or a contact that has
  * no email/phone — is never re-selected on a later run.
@@ -178,6 +191,9 @@ const BACKFILL_BATCH_SQL = `
       cbk.entity_id IS NULL
       OR (cbk.email_norm IS NULL AND ${HAS_BLOCKABLE_EMAIL_SQL})
       OR (cbk.phone_e164 IS NULL AND ${HAS_BLOCKABLE_PHONE_SQL})
+      OR ((cbk.email_norm IS NOT NULL OR cbk.phone_e164 IS NOT NULL)
+          AND NOT EXISTS (SELECT 1 FROM contact_blocking_key_values v
+                           WHERE v.entity_id = e.id))
     )
   ORDER BY e.id ASC LIMIT ?`;
 
@@ -212,6 +228,7 @@ export class HistoricalDedupSweep {
       removed,
       result,
       targeted: options.entityIds !== undefined,
+      fields: new Map(),
     };
 
     if (options.entityIds) {
@@ -234,6 +251,11 @@ export class HistoricalDedupSweep {
       const batch = await this.fetchContactBatch(afterId, batchSize);
       if (batch.length === 0) break;
       afterId = batch.at(-1)!.id;
+      run.fields.clear();
+      this.preloadFields(
+        batch.map((row) => row.id),
+        run
+      );
 
       for (const row of batch) {
         result.scanned++;
@@ -304,9 +326,9 @@ export class HistoricalDedupSweep {
         // retried next run.
         // (Story 52.7 review)
         try {
-          // DW-282: recompute from stored state (properties, then Email/Phone
-          // entities and source records filling gaps) — a properties-only
-          // rewrite would wipe a key those other sources supplied.
+          // DW-282: recompute from stored state (Email/Phone entities,
+          // properties, live source records — DW-298 precedence) — a
+          // properties-only rewrite would wipe a key those sources supplied.
           this.deps.blockingKeyService.recomputeForEntity(row.id);
         } catch (error) {
           logger.error(
@@ -378,21 +400,38 @@ export class HistoricalDedupSweep {
       toProcess = eligible.slice(0, maxCandidates);
     }
 
+    this.preloadFields(toProcess, run);
     for (const candidateId of toProcess) {
       if (removed.has(candidateId)) continue;
       await this.processPair(a, candidateId, run);
     }
   }
 
+  /** DW-300: one batched stored-state read for the ids not cached yet. */
+  private preloadFields(ids: readonly string[], run: SweepRun): void {
+    const missing = ids.filter((id) => !run.fields.has(id));
+    if (missing.length === 0) return;
+    for (const [
+      id,
+      fields,
+    ] of this.deps.blockingKeyService.loadStoredFieldsBatch(missing)) {
+      run.fields.set(id, fields);
+    }
+  }
+
   /**
-   * The fields a contact is blocked and scored on: its properties for the
-   * full sweep (unchanged behaviour); its stored state — properties, then
-   * Email/Phone entities and source records filling gaps — in targeted mode.
+   * The fields a contact is blocked and scored on: its stored state —
+   * Email/Phone entities, properties and live source records (DW-282,
+   * DW-300) — from the page cache, else read on its own; the bare
+   * properties only when the contact is no longer a current Contact.
    */
   private fieldsOf(row: ContactRow, run: SweepRun): BlockingKeyComputeInput {
-    if (run.targeted) {
-      const stored = this.deps.blockingKeyService.loadStoredFields(row.id);
-      if (stored) return stored;
+    const cached = run.fields.get(row.id);
+    if (cached) return cached;
+    const stored = this.deps.blockingKeyService.loadStoredFields(row.id);
+    if (stored) {
+      run.fields.set(row.id, stored);
+      return stored;
     }
     return extractContactFields(parseContactProperties(row.properties));
   }
@@ -442,6 +481,9 @@ export class HistoricalDedupSweep {
       ) {
         const merged = await this.attemptAutoMerge(a.id, b.id);
         if (merged) {
+          // The survivor's stored state changed: re-read it if A goes on.
+          run.fields.delete(a.id);
+          run.fields.delete(b.id);
           removed.add(b.id);
           result.autoMerged++;
           return;

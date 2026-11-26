@@ -286,9 +286,6 @@ export interface PrivacyOperations {
   getIntegrationManifest: (params: {
     integrationType: string;
   }) => Promise<ServiceResult<unknown>>;
-
-  /** Get all integration privacy manifests */
-  getIntegrationManifests: () => Promise<ServiceResult<unknown>>;
 }
 
 // =============================================================================

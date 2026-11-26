@@ -22,12 +22,14 @@ export type BlockingKeyRekeyer = Pick<
 
 /**
  * Re-key every id (deduplicated). Returns how many ids were recomputed or
- * removed without error.
+ * removed without error; the failing ids are pushed onto `failedIds` when
+ * the caller passes one.
  */
 export function rekeyContacts(
   service: BlockingKeyRekeyer,
   entityIds: readonly string[],
-  operation: string
+  operation: string,
+  failedIds?: string[]
 ): number {
   let ok = 0;
   for (const entityId of new Set(entityIds)) {
@@ -37,6 +39,7 @@ export function rekeyContacts(
       }
       ok++;
     } catch (error) {
+      failedIds?.push(entityId);
       logger.warn(`${operation}: blocking-key re-key failed`, {
         entityId,
         error: error instanceof Error ? error.message : String(error),

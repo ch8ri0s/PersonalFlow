@@ -96,12 +96,12 @@ context:
 ## Tasks & Acceptance
 
 **Execution:**
-- [ ] `src/mcp/catalog/writeResults.ts` + all seven write tools -- one result module; a guard test over every write tool.
-- [ ] `handlerTypes.ts`, `agentDispatcher.ts`, `ledgerCatalog.ts`, `entries.ts`, `proposeContact.ts` -- caller context, `origin`, `propose-only` served, provenance stamp, fixed confidence, legacy statuses.
-- [ ] `AISuggestionCRUDRepository` / facade, `agentCallAudit.ts` -- capped create in one transaction; `pending_cap` refusal audited.
-- [ ] `suggestionSchemas.ts`, `suggestionHandlers.ts`, `AISuggestionQueryRepository` -- the `agent:` prefix filter.
-- [ ] `SuggestionCard.tsx`, `SuggestionsInbox.tsx`, `useSuggestionsInbox.ts`, locales -- "via {host}, from {origin}" and the From agents filter.
-- [ ] Tests -- every I/O matrix row; the integration test through the ledger; live emit; a legacy row reads as before upgrade.
+- [x] `src/mcp/catalog/writeResults.ts` + all seven write tools -- one result module; a guard test over every write tool.
+- [x] `handlerTypes.ts`, `agentDispatcher.ts`, `ledgerCatalog.ts`, `entries.ts`, `proposeContact.ts` -- caller context, `origin`, `propose-only` served, provenance stamp, fixed confidence, legacy statuses.
+- [x] `AISuggestionCRUDRepository` / facade, `agentCallAudit.ts` -- capped create in one transaction; `pending_cap` refusal audited.
+- [x] `suggestionSchemas.ts`, `suggestionHandlers.ts`, `AISuggestionQueryRepository` -- the `agent:` prefix filter.
+- [x] `SuggestionCard.tsx`, `SuggestionsInbox.tsx`, `useSuggestionsInbox.ts`, locales -- "via {host}, from {origin}" and the From agents filter.
+- [x] Tests -- every I/O matrix row; the integration test through the ledger; live emit; a legacy row reads as before upgrade.
 
 **Acceptance Criteria:**
 - Given an enabled host calling `propose-contact` through the running app, when the proposal commits, then the open Inbox shows a card "via {host}, from {origin}" without a reload, and the stored row carries the provenance stamp and the fixed confidence.
@@ -115,6 +115,14 @@ context:
 - `npm run typecheck && npm run lint && npm run check:components && npm run check:circular` -- expected: clean
 
 ## Implementation Notes
+
+- **Shared vocabulary:** `src/shared/agentSurface/agentProposal.ts` holds `AGENT_PROPOSAL_CONFIDENCE` (0.5), `AGENT_PENDING_CAP` (50), the origins and `normalizeAgentOrigin`, and the `agent:` prefix helpers, so the pipeline, the tool and the renderer share one definition.
+- **`origin` input** is `z.string().optional()`, not an enum: an enum would refuse `"foo"` with `INVALID_INPUT`, while the matrix stores it as `pasted_content`.
+- **Pipeline:** `processDiscoveredContacts` takes an optional 4th `AgentProposalStamp`. With it, the payload gains `provenance` and `agent_confidence`, and rows go through the facade's new `createWithinPendingCap` (count, insert and audit in one better-sqlite3 transaction, announced as `suggestion`/`created`). The result also returns `suggestion_ids` and `pending_cap_refused`, so the tool no longer depends on the newest-first lookup (kept as a fallback).
+- **Legacy mapping:** a pipeline duplicate maps to `dismissed`, because the tool has already ruled out a pending card from any source; a private owner (72.5 D3) answers exactly like it. The old all-counters-zero `not_proposed` answer, and `proposed` with no readable id, have no code in the closed list and are now `isError` results (the second tells the agent not to re-propose).
+- **Audit:** the dispatcher reads `writeResultAuditReason(result)`; a `pending_cap` refusal passes `reason: 'pending_cap'`, and the auditor now honours a reason override on a non-error result (`refused`). Other item refusals (`already_contact`, …) audit as `succeeded`: the call ran.
+- **Write tools:** success bodies gain `result: 'applied'` (add-contact's duplicate answer is `refused`/`already_contact`); error results are unchanged. `toolProjections.ts` declares `result`, `reason` and `legacy_status`.
+- **Inbox:** `SuggestionSourceLine.tsx` (card line) and `SourceFilterSelect.tsx` (filter) are new files so the baselined functions do not grow; filter state moved into `useInboxFilters()`, which brought `useSuggestionsInbox` under the 100-line limit (its baseline entry is removed). `BulkActionsBar` moved out of `SuggestionsInbox.tsx` for the 400-line ESLint cap. Host names are i18n keys under `suggestions.agentSource.hosts.*` (no shared host-name map existed on dev).
 
 ## Spec Change Log
 

@@ -72,6 +72,9 @@ function fakeNotifications() {
   return { FakeNotification, shown, state };
 }
 
+/** The seam runs on a later turn (`setImmediate`): let it run. */
+const flush = () => new Promise<void>((resolve) => setImmediate(resolve));
+
 const as = (host: AssistantHostId, session = 'session-1') => ({
   ...FULL_CONTEXT,
   host_id: host,
@@ -131,8 +134,18 @@ describe('first-call notice through installAgentDispatcher (Story 71.9)', () => 
 
   const bodies = () => notifications.shown.map((notice) => notice.body);
 
+  /** A call through the installed dispatcher, then the deferred notifier. */
+  async function callFlushed(
+    ctx: ReturnType<typeof as>,
+    params: unknown
+  ): ReturnType<AgentLedgerCallHandler['call']> {
+    const result = await installed.call(ctx, params);
+    await flush();
+    return result;
+  }
+
   it('enabled first call: one notice naming the host; the click opens Agent Activity; the result is unchanged', async () => {
-    const result = await installed.call(as('claude-code'), SUMMARY);
+    const result = await callFlushed(as('claude-code'), SUMMARY);
     expect((result as { isError?: boolean }).isError).toBeUndefined();
     expect(bodies()).toEqual(['Claude Code started using PersonalFLOW']);
     notifications.shown[0].click();
@@ -152,7 +165,7 @@ describe('first-call notice through installAgentDispatcher (Story 71.9)', () => 
         },
         keychain: memoryKeychain().keychain,
       });
-      const out = await installed.call(as('claude-code'), SUMMARY);
+      const out = await callFlushed(as('claude-code'), SUMMARY);
       installed = before;
       return out;
     })();
@@ -160,24 +173,24 @@ describe('first-call notice through installAgentDispatcher (Story 71.9)', () => 
   });
 
   it('second call 5 min later, same or new session: no notice', async () => {
-    await installed.call(as('claude-code', 's1'), SUMMARY);
+    await callFlushed(as('claude-code', 's1'), SUMMARY);
     clock += 5 * MINUTE;
-    await installed.call(as('claude-code', 's2'), SUMMARY);
-    await installed.call(as('claude-code', 's1'), SUMMARY);
+    await callFlushed(as('claude-code', 's2'), SUMMARY);
+    await callFlushed(as('claude-code', 's1'), SUMMARY);
     expect(notifications.shown).toHaveLength(1);
   });
 
   it('quiet gap: the next call 30 min after the last one raises a new notice', async () => {
-    await installed.call(as('claude-code'), SUMMARY);
+    await callFlushed(as('claude-code'), SUMMARY);
     clock += FIRST_CALL_QUIET_GAP_MS;
-    await installed.call(as('claude-code'), SUMMARY);
+    await callFlushed(as('claude-code'), SUMMARY);
     expect(notifications.shown).toHaveLength(2);
   });
 
   it('two hosts within a minute: one notice each', async () => {
-    await installed.call(as('claude-code'), SUMMARY);
+    await callFlushed(as('claude-code'), SUMMARY);
     clock += 30_000;
-    await installed.call(as('cursor'), SUMMARY);
+    await callFlushed(as('cursor'), SUMMARY);
     expect(bodies()).toEqual([
       'Claude Code started using PersonalFLOW',
       'Cursor started using PersonalFLOW',
@@ -186,7 +199,7 @@ describe('first-call notice through installAgentDispatcher (Story 71.9)', () => 
 
   it('pending host: the pending notice, the click opens AI Agent Access, the refusal is unchanged', async () => {
     grants.states.cursor = 'pending';
-    const result = await installed.call(as('cursor'), SUMMARY);
+    const result = await callFlushed(as('cursor'), SUMMARY);
     expect(readAgentErrorCode(result)).toBe('HOST_NOT_ENABLED');
     expect(bodies()).toEqual([
       'Cursor wants to use PersonalFLOW. Review it in AI Agent Access.',
@@ -198,7 +211,7 @@ describe('first-call notice through installAgentDispatcher (Story 71.9)', () => 
 
   it('an unknown host turned pending on first contact gets the pending notice', async () => {
     grants.states.hermes = 'none';
-    const result = await installed.call(as('hermes'), SUMMARY);
+    const result = await callFlushed(as('hermes'), SUMMARY);
     expect(readAgentErrorCode(result)).toBe('HOST_NOT_ENABLED');
     expect(bodies()).toEqual([
       'Hermes wants to use PersonalFLOW. Review it in AI Agent Access.',
@@ -207,61 +220,62 @@ describe('first-call notice through installAgentDispatcher (Story 71.9)', () => 
 
   it('an enabled host refused later in the gate (tool off) still raises the notice', async () => {
     grants.modes['find-contacts'] = 'off';
-    const result = await installed.call(as('claude-code'), SUMMARY);
+    const result = await callFlushed(as('claude-code'), SUMMARY);
     expect(readAgentErrorCode(result)).toBe('TOOL_OFF');
     expect(notifications.shown).toHaveLength(1);
   });
 
   it('revoked host: no notice', async () => {
     grants.states['codex-cli'] = 'revoked';
-    const result = await installed.call(as('codex-cli'), SUMMARY);
+    const result = await callFlushed(as('codex-cli'), SUMMARY);
     expect(readAgentErrorCode(result)).toBe('CONSENT_REVOKED');
     expect(notifications.shown).toHaveLength(0);
   });
 
   it('agent access off: no notice', async () => {
     settings.values.mcp_enabled = false;
-    const result = await installed.call(as('claude-code'), SUMMARY);
+    const result = await callFlushed(as('claude-code'), SUMMARY);
     expect(readAgentErrorCode(result)).toBe('MCP_DISABLED');
     expect(notifications.shown).toHaveLength(0);
   });
 
   it('stopped before the gate (invalid, unknown tool): no notice; the next gate-reaching call fires it', async () => {
-    await installed.call(as('claude-code'), { bogus: true });
-    await installed.call(as('claude-code'), { name: 'no-such-tool' });
-    await installed.call(as('claude-code'), {
+    await callFlushed(as('claude-code'), { bogus: true });
+    await callFlushed(as('claude-code'), { name: 'no-such-tool' });
+    await callFlushed(as('claude-code'), {
       name: 'find-contacts',
       arguments: { query: 42 },
     });
     expect(notifications.shown).toHaveLength(0);
-    await installed.call(as('claude-code'), SUMMARY);
+    await callFlushed(as('claude-code'), SUMMARY);
     expect(notifications.shown).toHaveLength(1);
   });
 
   it('busy (queue full): no notice', async () => {
     await installed.refuseBusy!(as('claude-code'), SUMMARY);
+    await flush();
     expect(notifications.shown).toHaveLength(0);
   });
 
   it('unsupported: no notice, call unaffected', async () => {
     notifications.state.supported = false;
-    const result = await installed.call(as('claude-code'), SUMMARY);
+    const result = await callFlushed(as('claude-code'), SUMMARY);
     expect(readAgentErrorCode(result)).toBeNull();
     expect(notifications.shown).toHaveLength(0);
   });
 
   it('a notifier that throws: the call result is unaffected and the error logged', async () => {
-    const baseline = await installed.call(as('claude-code'), SUMMARY);
+    const baseline = await callFlushed(as('claude-code'), SUMMARY);
     await install({
       noteCall: () => {
         throw new Error('notifier broke');
       },
     });
-    const result = await installed.call(as('claude-code'), SUMMARY);
+    const result = await callFlushed(as('claude-code'), SUMMARY);
     expect(result).toEqual(baseline);
     expect(logger.error).toHaveBeenCalledWith(
       'Agent dispatcher: gate-decided notifier failed',
-      { error: 'notifier broke' }
+      { host_id: 'claude-code', error: 'notifier broke' }
     );
   });
 
@@ -277,7 +291,7 @@ describe('first-call notice through installAgentDispatcher (Story 71.9)', () => 
       },
       keychain: memoryKeychain().keychain,
     });
-    const result = await installed.call(as('claude-code'), SUMMARY);
+    const result = await callFlushed(as('claude-code'), SUMMARY);
     expect(readAgentErrorCode(result)).toBeNull();
   });
 });
@@ -322,6 +336,7 @@ describe('the gate-decided seam in createAgentDispatcher (Story 71.9)', () => {
     const seam = vi.fn();
     const dispatcher = build(seam);
     await dispatcher.call(as('claude-code'), SUMMARY);
+    await flush();
     expect(seam).toHaveBeenCalledTimes(1);
     expect(seam.mock.calls[0][0]).toMatchObject({
       host_id: 'claude-code',
@@ -334,6 +349,7 @@ describe('the gate-decided seam in createAgentDispatcher (Story 71.9)', () => {
     const dispatcher = build(seam, true);
     const result = await dispatcher.call(as('claude-code'), SUMMARY);
     expect(readAgentErrorCode(result)).toBe('RATE_LIMITED');
+    await flush();
     expect(seam).not.toHaveBeenCalled();
   });
 
@@ -343,6 +359,7 @@ describe('the gate-decided seam in createAgentDispatcher (Story 71.9)', () => {
     const dispatcher = build(seam);
     const result = await dispatcher.call(as('claude-code'), SUMMARY);
     expect((result as { isError?: boolean }).isError).toBe(true);
+    await flush();
     expect(seam).toHaveBeenCalledTimes(1);
   });
 
@@ -358,9 +375,21 @@ describe('the gate-decided seam in createAgentDispatcher (Story 71.9)', () => {
       new Promise((resolve) => setTimeout(() => resolve('timed out'), 1000)),
     ]);
     expect(outcome).toBe('returned');
+    await flush();
     expect(seam).toHaveBeenCalledTimes(1);
     expect(handler).toHaveBeenCalledTimes(1);
     settle();
+  });
+
+  it('a slow synchronous notifier runs only after the call has returned', async () => {
+    const order: string[] = [];
+    const dispatcher = build(() => {
+      order.push('notifier');
+    });
+    await dispatcher.call(as('claude-code'), SUMMARY);
+    order.push('returned');
+    await flush();
+    expect(order).toEqual(['returned', 'notifier']);
   });
 
   it('a notifier that rejects or throws: the result is unchanged and the error logged', async () => {
@@ -376,15 +405,15 @@ describe('the gate-decided seam in createAgentDispatcher (Story 71.9)', () => {
     }).call(as('claude-code'), SUMMARY);
     expect(rejecting).toEqual(baseline);
     expect(throwing).toEqual(baseline);
-    await vi.waitFor(() =>
+    await vi.waitFor(() => {
       expect(logger.error).toHaveBeenCalledWith(
         'Agent dispatcher: gate-decided notifier failed',
-        { error: 'rejected' }
-      )
-    );
-    expect(logger.error).toHaveBeenCalledWith(
-      'Agent dispatcher: gate-decided notifier failed',
-      { error: 'thrown' }
-    );
+        { host_id: 'claude-code', error: 'rejected' }
+      );
+      expect(logger.error).toHaveBeenCalledWith(
+        'Agent dispatcher: gate-decided notifier failed',
+        { host_id: 'claude-code', error: 'thrown' }
+      );
+    });
   });
 });

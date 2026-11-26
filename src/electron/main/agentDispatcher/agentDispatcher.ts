@@ -32,8 +32,8 @@
  * - marker (Story 72.4): every return carries `_meta: { via: "PersonalFLOW" }`.
  * - gate decided (Story 71.9): once the gate has decided a call, admitted,
  *   refused or thrown, the injected `onGateDecided` seam (the first-call
- *   notifier) is called fire-and-forget: never awaited, every throw or
- *   rejection logged, so the call's result and timing never depend on it.
+ *   notifier) is scheduled with `setImmediate`: never awaited, every throw
+ *   or rejection logged, so the call's result and timing never depend on it.
  *
  * A call the ledger's full call queue refuses (Story 70.4) reaches
  * `refuseBusy` instead: audited `refused` / `queue_full`, marked, and no
@@ -258,27 +258,38 @@ async function refuseBusy(
   return withAgentMarker(queueFullResult());
 }
 
-function logGateDecidedFailure(error: unknown): void {
+function logGateDecidedFailure(
+  ctx: AgentDispatchContext,
+  error: unknown
+): void {
   logger.error('Agent dispatcher: gate-decided notifier failed', {
+    host_id: ctx.host_id,
     error: error instanceof Error ? error.message : String(error),
   });
 }
 
 /**
- * Story 71.9: run the gate-decided seam without awaiting it. A synchronous
- * throw and a rejection are both logged; neither reaches the call.
+ * Story 71.9: run the gate-decided seam on a later turn (`setImmediate`),
+ * never awaited, so even a slow synchronous notifier cannot delay the call.
+ * A synchronous throw and a rejection are both logged; neither reaches it.
  */
 function fireGateDecided(
   seam: CreateAgentDispatcherOptions['onGateDecided'],
   ctx: AgentDispatchContext
 ): void {
   if (!seam) return;
-  try {
-    const pending = seam(ctx);
-    if (pending) void pending.catch(logGateDecidedFailure);
-  } catch (error) {
-    logGateDecidedFailure(error);
-  }
+  setImmediate(() => {
+    try {
+      const pending = seam(ctx);
+      if (pending) {
+        void pending.catch((error: unknown) =>
+          logGateDecidedFailure(ctx, error)
+        );
+      }
+    } catch (error) {
+      logGateDecidedFailure(ctx, error);
+    }
+  });
 }
 
 /** Build the ledger call handler that serves agent tools from main. */

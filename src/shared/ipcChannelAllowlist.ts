@@ -103,7 +103,8 @@ export const OPEN_AGENT_ACTIVITY_EVENT = 'app:open-agent-activity';
 
 /**
  * Story 71.6 — main → renderer event sent after the agent call auditor wrote
- * a row (no payload). An open Agent Activity panel reloads its first page,
+ * a row (no payload). An open Agent Activity panel reloads its first page
+ * while it is shown (a later page is left alone until the user navigates),
  * so a refused call shows within a second without polling.
  */
 export const AGENT_ACTIVITY_RECORDED_EVENT = 'app:agent-activity-recorded';

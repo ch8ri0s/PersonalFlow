@@ -407,6 +407,40 @@ describe('AgentActivityPanel (Story 71.6)', () => {
     ).toBeLessThanOrEqual(5);
   });
 
+  it('live: a later page is left alone; the first page reloads', async () => {
+    activity = (params: any) => ({
+      success: true,
+      data: {
+        entries: ENTRIES,
+        total: 120,
+        limit: 50,
+        offset: params.pagination.offset,
+      },
+    });
+    await renderPanel();
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('agent-activity-next'));
+    });
+    vi.useFakeTimers();
+    const before = mockInvoke.mock.calls.length;
+    await act(async () => {
+      recorded();
+      await vi.advanceTimersByTimeAsync(1000);
+    });
+    expect(readsOf('kg:privacy:getAgentActivity', before)).toBe(0);
+    // The counter still follows.
+    expect(readsOf('kg:privacy:getAgentActivityCounter', before)).toBe(1);
+    vi.useRealTimers();
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('agent-activity-prev'));
+    });
+    expect(mockInvoke).toHaveBeenLastCalledWith('kg:privacy:getAgentActivity', {
+      filters: {},
+      pagination: { limit: 50, offset: 0 },
+    });
+    expect(readsOf('kg:privacy:getAgentActivity', before)).toBe(1);
+  });
+
   it('empty: no agent calls', async () => {
     activity = () => ({
       success: true,

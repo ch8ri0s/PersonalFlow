@@ -7,8 +7,10 @@
  * - The weekly counter: `kg:privacy:getAgentActivityCounter`. A failure
  *   only hides the counter; the list is unaffected.
  * - Live refresh: after the auditor writes a row, main sends
- *   `app:agent-activity-recorded`; the hook re-reads the list and the
- *   counter, throttled to one reload per second (trailing). No polling.
+ *   `app:agent-activity-recorded`; the hook re-reads the first page while it
+ *   is shown (a later page is left alone, so rows do not shift under the
+ *   user, until they navigate) and the counter, throttled to one reload per
+ *   second (trailing). No polling.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -118,6 +120,8 @@ export function useAgentActivity(): UseAgentActivityResult {
   const [retryCount, setRetryCount] = useState(0);
   const liveKey = useLiveReloadKey();
   const counter = useWeeklyCounter(liveKey + retryCount);
+  // Live reloads apply to the first page only; a later page stays put.
+  const listLiveKey = page === 0 ? liveKey : -1;
 
   useEffect(() => {
     let isMounted = true;
@@ -151,7 +155,7 @@ export function useAgentActivity(): UseAgentActivityResult {
     return () => {
       isMounted = false;
     };
-  }, [filters, page, liveKey, retryCount, t]);
+  }, [filters, page, listLiveKey, retryCount, t]);
 
   const setFilters = useCallback((next: AgentActivityFilterState) => {
     setFilterState(next);

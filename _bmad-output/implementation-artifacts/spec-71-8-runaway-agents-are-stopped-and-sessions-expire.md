@@ -2,7 +2,7 @@
 title: 'Story 71.8 — Runaway agents are stopped (per-host rate limits and ceilings)'
 type: 'feature'
 created: '2026-11-25'
-status: 'in-progress'
+status: 'in-review'
 baseline_commit: '1d9d7b29dac18f293d5494ab7d74b26148f9c3bb'
 route: 'dispatch'
 review_loop_iteration: 0
@@ -122,3 +122,23 @@ context:
 ## Spec Change Log
 
 ## Review Triage Log
+
+Layers: blind hunter (BH), edge-case hunter (EC), verification gap (VG). Review iteration 0.
+
+| # | Layer | Finding | Verdict | Evidence | Route |
+|---|---|---|---|---|---|
+| 1 | BH | Calls refused by the gate or scope still spend budget; a not-enabled or MCP-off host gets RATE_LIMITED with a useless retry hint | medium | unit taken at admission before the gate; installAgentDispatcher test pins "60 × MCP_DISABLED then RATE_LIMITED" | patch (release on later refusal) |
+| 2 | BH, EC | Concurrent calls can each cross a ceiling | medium (unverified) | ceilings counted post-call; per-session lanes are serial, so overshoot is one crossing call per open session (≤ 32 queue slots); fix needs per-host in-flight reservation, a design choice | defer DW-344 |
+| 3 | BH, EC | Wall-clock `Date.now` stepping back leaves future timestamps that never prune | low | `pruneTimes` assumes monotonic time; fix is a direct default change | patch (monotonic default) |
+| 4 | BH, EC, VG | `include_relations: true` branch unreachable today | false | spec Always mandates it; no current tool declares it; tested at limiter level for when one does | reject |
+| 5 | BH, EC | Failed calls count toward ceilings | low | conservative: errors still cost the host; needs 50 failing traversals in 24 h to matter | reject |
+| 6 | BH | Ledger coalescer imports the dispatcher's limiter window and makes it the global default; map hard-codes reasons | low | hello coalescer inherits dispatcher reasons; `AGENT_LIMITER_REASONS` unused at runtime, so the lists can drift | patch (auditor passes `windowMs`) |
+| 7 | BH | `refusalOutcome` repeats the auditor's code→reason fallback | low | redundant but consistent; no named harm | reject |
+| 8 | BH | `SeamRefusal.threw` doc contradicts `checkLimiter` | low | doc says set when the seam failed; limiter returns false on purpose | patch |
+| 9 | BH | Tracker in-progress vs spec in-review; DW-323 closed before merge | false | tracker and spec flip together in step 5; closing DW entries in the story PR is the 71.4/71.6 convention | reject |
+| 10 | BH | No test for "concurrent calls cannot overrun the budget" | low | all budget tests await calls one by one | patch |
+| 11 | BH | Limit overrides of 0 or negative give NaN retry hints | false | overrides exist only in tests; production uses the constants | reject |
+| 12 | VG | Traversal tool set pinned by a self-referential loop | medium | mutation (drop `find-path`, misspell `common-connections`) passed all 355 tests | patch |
+| 13 | VG | No test lets bytes or traversal counts age out of the 24 h window | medium | mutation (remove the bytes decrement and traversal prune) passed all tests | patch |
+| 14 | VG | A `record` failure outside the store loses that call's counts | low | needs `extractReturnedEntityIds` or byte measuring to throw; logged | reject |
+| 15 | EC | Window boundary can show two rows inside one 60 s span | low | per-window semantics: one row plus one summary per window | reject |

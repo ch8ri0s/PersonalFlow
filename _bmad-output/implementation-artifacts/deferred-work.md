@@ -3688,7 +3688,8 @@ location: src/renderer/src/hooks/domain/useDuplicateCount.ts, src/renderer/src/c
 source_spec: `spec-dw-301-305-dedup-key-freshness-write-paths.md`
 severity: low
 reason: The Apple dedup port and (since DW-303) the facade background check emit a `Contact` `updated` graph change when they queue a review group, but `useDuplicateCount` fetches once on mount and `useDuplicateListState` has no `kg:change` subscription either, so the rail badge and an open Duplicates queue still show a new group only on their next fetch. Subscribe both to `Contact` changes (or add a dedicated duplicates refresh) so the announcement reaches them.
-status: open
+status: done 2026-11-25
+resolution: Lot R (`spec-dw-338-duplicates-refetch-on-queue-event.md`) — a shared `src/shared/duplicateQueueChange.ts` contract (`<source>-dedup-check`) now names every duplicate-queue announcement: the Apple port, the facade background check and the first-sync sweep (whose `-sync-dedup` id the old wiring missed). A new `useDuplicateQueueChangeRefresh` hook makes the rail badge (`useDuplicateCount`, silent refetch after the first load) and the Duplicates queue (`useDuplicateListState`, current page and filters) refetch once per burst of announcements; ordinary contact edits refetch neither.
 
 ### DW-339: A tombstoned Apple source record still feeds a contact's stored-state blocking keys
 
@@ -3739,6 +3740,15 @@ severity: low
 reason: `ipc-contract-integrity` checks handlers against preload and allowlists, but not that each method on a renderer `*Operations` contract has a registered main handler — the gap that let twelve unserved `tag:*` methods accumulate (DW-292). And nothing lints a fixture under `src/plugins/**`, so a hand-written plugin `patterns` list could silently drop the `IEntityRepository` `Entity` ban again (DW-235). Add a contract→handler parity check (start with `TagOperations`) and a plugin-glob fixture or a test that the plugin block includes every `SRC_RESTRICTED_IMPORT_PATTERNS` entry.
 status: done 2026-11-26
 resolution: Lot T — contract → handler parity already existed: `tests/unit/electron/ipc-contract-mirrors.test.ts` with the `ipc-mirror-baseline.json` ratchet (it caught Lot Q's 12 removed tag channels); the baseline's stale `tag:*` attribution is removed. New `tests/unit/architecture/plugin-lint-patterns.test.ts` compares ESLint's effective config for a `src/plugins/**` file against a plain `src/**` file and fails if any shared `no-restricted-imports` pattern is missing (verified by removing the spread).
+
+### DW-344: The rail Duplicates badge stays stale after the user resolves groups on the Duplicates page
+
+origin: Lot R review (blind hunter), 2026-11-25
+location: src/renderer/src/hooks/domain/useDuplicateCount.ts, src/renderer/src/components/sidebar/RailGroups.tsx, src/renderer/src/components/DuplicateManagement
+source_spec: `_bmad-output/implementation-artifacts/spec-dw-338-duplicates-refetch-on-queue-event.md`
+severity: low
+reason: The rail's `useDuplicateCount` is its own instance. Merges, dismisses and keep-separate on the Duplicates page (and the historical sweep's `onSwept`) refresh only the page list, and merges emit `Contact` changes with real ids that the DW-338 hook deliberately ignores. So the badge keeps the old pending count until the next announcement or remount. Announce review-queue resolutions with a `dedupCheckChangeId('review-queue')` change after the resolution commits, or share the count through a store the page updates.
+status: open
 
 ### DW-345: The sweep's blocking-key backfill and the startup re-key job still re-key one contact at a time
 

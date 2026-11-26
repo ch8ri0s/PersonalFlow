@@ -441,6 +441,36 @@ describe('AgentActivityPanel (Story 71.6)', () => {
     expect(readsOf('kg:privacy:getAgentActivity', before)).toBe(1);
   });
 
+  it('the detail pane stays open when its row leaves the page', async () => {
+    await renderPanel();
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('agent-activity-entry-a-2'));
+    });
+    activity = () => ({
+      success: true,
+      data: { entries: [ENTRIES[0]], total: 1, limit: 50, offset: 0 },
+    });
+    await act(async () => {
+      fireEvent.click(
+        screen.getByTestId('agent-activity-chip-outcome-succeeded')
+      );
+    });
+    await waitFor(() =>
+      expect(
+        screen.queryByTestId('agent-activity-entry-a-2')
+      ).not.toBeInTheDocument()
+    );
+    expect(screen.getByTestId('agent-activity-detail')).toHaveTextContent(
+      'Cursor was refused: this tool is off.'
+    );
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('agent-activity-detail-close'));
+    });
+    expect(
+      screen.queryByTestId('agent-activity-detail')
+    ).not.toBeInTheDocument();
+  });
+
   it('empty: no agent calls', async () => {
     activity = () => ({
       success: true,

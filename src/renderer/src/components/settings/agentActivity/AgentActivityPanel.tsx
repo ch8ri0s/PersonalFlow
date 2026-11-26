@@ -23,6 +23,7 @@ import {
   CardTitle,
 } from '../../../ui';
 import { useTranslation } from '../../../hooks';
+import type { AgentActivityEntry } from '../../../ipc/operations';
 import { useAgentActivity } from '../../../hooks/privacy/useAgentActivity';
 import { useAgentHostGrants } from '../../../hooks/privacy/useAgentHostGrants';
 import { RevokeHostDialog } from '../panels/AgentHostMatrix.parts';
@@ -82,9 +83,11 @@ const AgentActivityPanel: FC = () => {
   const { t, tSettings } = useTranslation();
   const activity = useAgentActivity();
   const revoke = useInlineRevoke();
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-  const selected =
-    activity.entries.find((entry) => entry.id === selectedId) ?? null;
+  // The chosen entry itself, kept until the user closes it or picks another
+  // row: a live reload or filter change may move it off the current page.
+  const [selected, setSelected] = useState<AgentActivityEntry | null>(null);
+  const selectedId = selected?.id ?? null;
+  const { entries } = activity;
   const hostIds = useMemo(
     () => revoke.hostGrants.grants.map((grant) => grant.hostId),
     [revoke.hostGrants.grants]
@@ -92,10 +95,12 @@ const AgentActivityPanel: FC = () => {
   const { setNote } = revoke;
   const select = useCallback(
     (entryId: string) => {
-      setSelectedId(entryId);
+      const entry = entries.find((candidate) => candidate.id === entryId);
+      if (!entry) return;
+      setSelected(entry);
       setNote(null);
     },
-    [setNote]
+    [entries, setNote]
   );
 
   return (
@@ -122,7 +127,7 @@ const AgentActivityPanel: FC = () => {
           {selected ? (
             <AgentActivityDetail
               entry={selected}
-              onClose={() => setSelectedId(null)}
+              onClose={() => setSelected(null)}
               revoke={{
                 canRevoke: revoke.isEnabled(selected.hostId),
                 busy: revoke.hostGrants.isHostBusy(selected.hostId),

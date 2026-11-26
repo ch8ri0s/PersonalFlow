@@ -49,7 +49,7 @@ import { DeduplicationService } from '../../../src/services/kg/workflows/dedupli
 import { UnifiedDedupMatcher } from '../../../src/services/kg/workflows/deduplication/scoring/UnifiedDedupMatcher';
 import { AggregationRuleService } from '../../../src/services/kg/workflows/deduplication/AggregationRuleService';
 import { AggregateRecomputeService } from '../../../src/services/kg/workflows/deduplication/AggregateRecomputeService';
-import { BlockingKeyService } from '../../../src/services/kg/workflows/deduplication/blocking/BlockingKeyService';
+import { createStoredStateBlockingKeyService } from '../../../src/services/kg/workflows/deduplication/blocking/createStoredStateBlockingKeyService';
 import { HistoricalDedupSweep } from '../../../src/services/kg/workflows/deduplication/HistoricalDedupSweep';
 
 import { MergeHistoryRepository } from '../../../src/repositories/MergeHistoryRepository';
@@ -58,7 +58,6 @@ import { FieldProvenanceRepository } from '../../../src/repositories/FieldProven
 import { DuplicateGroupRepository } from '../../../src/repositories/DuplicateGroupRepository';
 import { AggregationRuleRepository } from '../../../src/repositories/AggregationRuleRepository';
 import { ContactSourceRecordRepository } from '../../../src/repositories/ContactSourceRecordRepository';
-import { BlockingKeyRepository } from '../../../src/repositories/BlockingKeyRepository';
 
 import { up as upDedupMergeTables } from '../../../src/database/migrations/20251117000000-add-dedup-merge-tables';
 import { up as upFieldProvenance } from '../../../src/database/migrations/20260514000000-create-entity-field-provenance';
@@ -66,6 +65,7 @@ import { up as upAggregationRules } from '../../../src/database/migrations/20260
 import { up as upContactSourceRecords } from '../../../src/database/migrations/20260707000000-add-contact-source-records';
 import { up as upSourceOnContactSourceRecords } from '../../../src/database/migrations/20260920000000-add-source-to-contact-source-records';
 import { up as upContactBlockingKeys } from '../../../src/database/migrations/20260709000000-add-contact-blocking-keys';
+import { up as upContactBlockingKeyValues } from '../../../src/database/migrations/20261125120000-add-contact-blocking-key-values';
 import {
   up as upBackfill,
   down as downBackfill,
@@ -170,6 +170,7 @@ describe('Corpus migration + historical dedup sweep (Story 52.7, AC5 gate)', () 
     await upAggregationRules(db as any);
     await upContactSourceRecords(db as any);
     await upContactBlockingKeys(db as any);
+    upContactBlockingKeyValues(db as any);
 
     dbWrapper = createDatabaseWrapper(db) as unknown as IDatabaseAccess;
 
@@ -185,7 +186,6 @@ describe('Corpus migration + historical dedup sweep (Story 52.7, AC5 gate)', () 
 
     aggregationRuleRepo = new AggregationRuleRepository(dbWrapper);
     contactSourceRecordRepo = new ContactSourceRecordRepository(dbWrapper);
-    const blockingKeyRepo = new BlockingKeyRepository(dbWrapper);
 
     const aggregateRecomputeService = new AggregateRecomputeService({
       ruleRepo: aggregationRuleRepo,
@@ -199,9 +199,13 @@ describe('Corpus migration + historical dedup sweep (Story 52.7, AC5 gate)', () 
       sourceRecordRepo: contactSourceRecordRepo,
       aggregationRuleService,
     });
-    const blockingKeyService = new BlockingKeyService({
-      repo: blockingKeyRepo,
-    });
+    // DW-300 gate: the full stored-state key service production wires
+    // (Email/Phone relations + live source records), not a properties-only
+    // one — the sweep blocks and scores on what this service reads.
+    const blockingKeyService = createStoredStateBlockingKeyService(
+      dbWrapper,
+      contactSourceRecordRepo
+    );
 
     const deduplicationService = new DeduplicationService(
       dbWrapper,
@@ -347,7 +351,15 @@ describe('Corpus migration + historical dedup sweep (Story 52.7, AC5 gate)', () 
   it('runs the sweep once: auto-merges only the safe (disjoint-source) band, queues the rest, loses no data', async () => {
     const before = contactCount();
 
+    const startedAt = performance.now();
     const result = await historicalDedupSweep.run({ batchSize: 1000 });
+    // Reported for the DW-300 before/after comparison (not asserted).
+    console.log(
+      `[corpus-sweep] scanned=${result.scanned} autoMerged=${result.autoMerged} ` +
+        `queued=${result.queued} truncatedCandidates=${result.truncatedCandidates} ` +
+        `skippedKeepSeparate=${result.skippedKeepSeparate} ` +
+        `durationMs=${Math.round(performance.now() - startedAt)}`
+    );
 
     // --- Decision-logic assertions --------------------------------------
     // scanned counts each still-current contact fetched. A loser auto-merged
@@ -361,6 +373,8 @@ describe('Corpus migration + historical dedup sweep (Story 52.7, AC5 gate)', () 
     expect(result.scanned).toBeLessThanOrEqual(before.current);
     expect(result.autoMerged).toBe(1); // only DISJOINT_SOURCE
     expect(result.queued).toBeGreaterThanOrEqual(2); // both same-source pairs
+    // Every filler is unique on its strong keys: the fan-out cap drops nothing.
+    expect(result.truncatedCandidates).toBe(0);
 
     // Disjoint pair: auto-merged. The sweep always keeps the lexically
     // smaller id as primary (it visits contacts in ascending id order), so

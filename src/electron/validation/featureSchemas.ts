@@ -192,8 +192,6 @@ export const privacyGetIntegrationManifestSchema = z.object({
   integration_type: integrationTypeSchema,
 });
 
-export const privacyGetIntegrationManifestsSchema = z.object({});
-
 // ===== PRIVACY/AUDIT LOG SCHEMAS (Story 6-6) =====
 const auditEventTypeSchema = z.enum([
   'import',
@@ -378,7 +376,6 @@ export const privacySchemas = {
   getConsentHistory: privacyGetConsentHistorySchema,
   hasConsent: privacyHasConsentSchema,
   getIntegrationManifest: privacyGetIntegrationManifestSchema,
-  getIntegrationManifests: privacyGetIntegrationManifestsSchema,
   getAuditLog: privacyGetAuditLogSchema,
   exportAuditLog: privacyExportAuditLogSchema,
   getTelemetryStatus: privacyGetTelemetryStatusSchema,

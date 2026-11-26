@@ -48,7 +48,6 @@ export {
   companyClient,
   companyEntityClient,
   tagClient,
-  tagEntityClient,
   duplicateClient,
   duplicateDirectClient,
   mergeClient,
@@ -80,7 +79,6 @@ export type {
   CompanyExtractionSuggestion,
   // Tag
   TagOperations,
-  TagEntityOperations,
   // Duplicate Detection (Feature: 002-dedup-merge-optimization)
   DuplicateOperations,
   DuplicateDirectOperations,

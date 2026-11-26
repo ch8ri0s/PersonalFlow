@@ -35,24 +35,6 @@ export interface TagSummary {
 // Tag Input Types
 // =============================================================================
 
-/**
- * Input data for creating a tag
- */
-export interface CreateTagInput {
-  name: string;
-  color?: string;
-  description?: string;
-}
-
-/**
- * Input data for updating a tag
- */
-export interface UpdateTagInput {
-  name?: string;
-  color?: string;
-  description?: string;
-}
-
 // =============================================================================
 // Tag Response Types
 // =============================================================================

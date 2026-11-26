@@ -25,10 +25,7 @@ import {
 } from '../../main/agentLedger';
 import { TelemetryService } from '../../../services/kg/privacy/TelemetryService';
 import { SecureConfigService } from '../../../services/kg/SecureConfigService';
-import {
-  getIntegrationManifest,
-  getAllIntegrationManifests,
-} from '../../../services/kg/privacy/IntegrationManifest';
+import { getIntegrationManifest } from '../../../services/kg/privacy/IntegrationManifest';
 import {
   getAllowedDomains,
   verifyRequest,
@@ -371,17 +368,6 @@ export function registerPrivacyHandlers(
         };
       }
       return { success: true, data: manifest };
-    },
-  });
-
-  // Get all integration manifests (Story 6-5)
-  factory.register({
-    channel: 'kg:privacy:getIntegrationManifests',
-    schema: schemas.privacy.getIntegrationManifests,
-    rateLimit: { maxRequests: 100, windowMs: 60000 },
-    handler: async () => {
-      const manifests = getAllIntegrationManifests();
-      return { success: true, data: manifests };
     },
   });
 

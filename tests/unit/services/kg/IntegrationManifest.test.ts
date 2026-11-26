@@ -9,7 +9,6 @@ import { describe, it, expect } from 'vitest';
 import {
   INTEGRATION_MANIFESTS,
   getIntegrationManifest,
-  getAllIntegrationManifests,
   type IntegrationManifestEntry,
 } from '../../../../src/services/kg/privacy/IntegrationManifest';
 
@@ -177,19 +176,24 @@ describe('IntegrationManifest', () => {
     });
   });
 
-  describe('getAllIntegrationManifests()', () => {
-    it('should return array of all 6 manifests', () => {
-      const result = getAllIntegrationManifests();
-      expect(result).toHaveLength(6);
+  describe('INTEGRATION_MANIFESTS registry', () => {
+    it('holds exactly the six integration types', () => {
+      expect(Object.keys(INTEGRATION_MANIFESTS).sort()).toEqual(
+        [
+          'agent_host',
+          'gmail',
+          'linkedin',
+          'mac_contacts',
+          'mcp',
+          'outlook',
+        ].sort()
+      );
     });
 
-    it('should include all integration types', () => {
-      const result = getAllIntegrationManifests();
-      const types = result.map((m) => m.integration_type);
-      expect(types).toContain('gmail');
-      expect(types).toContain('mac_contacts');
-      expect(types).toContain('linkedin');
-      expect(types).toContain('outlook');
+    it('keys every entry by its own integration_type (getIntegrationManifest relies on it)', () => {
+      for (const [key, manifest] of Object.entries(INTEGRATION_MANIFESTS)) {
+        expect(manifest.integration_type).toBe(key);
+      }
     });
   });
 

@@ -2,7 +2,8 @@
 title: 'Story 71.8 — Runaway agents are stopped (per-host rate limits and ceilings)'
 type: 'feature'
 created: '2026-11-25'
-status: 'draft'
+status: 'in-progress'
+baseline_commit: '1d9d7b29dac18f293d5494ab7d74b26148f9c3bb'
 route: 'dispatch'
 review_loop_iteration: 0
 context:

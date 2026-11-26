@@ -33,6 +33,7 @@ vi.mock('../../../src/renderer/src/services/UnifiedDataService', () => ({
 
 import { useDuplicateCount } from '../../../src/renderer/src/hooks/domain/useDuplicateCount';
 import { DUPLICATE_QUEUE_REFRESH_DEBOUNCE_MS } from '../../../src/renderer/src/hooks/domain/useDuplicateQueueChangeRefresh';
+import { notifyDuplicateQueueChanged } from '../../../src/renderer/src/hooks/domain/duplicateQueueSignal';
 
 const emit = (entityId: string) =>
   bus.listeners.get('contact')?.([{ entityId, operation: 'updated' }]);
@@ -88,6 +89,27 @@ describe('useDuplicateCount — queue announcement (DW-338)', () => {
       resolve({ success: true, data: { total_count: 3 } });
     });
     expect(result.current.count).toBe(3);
+  });
+
+  it('refetches when the Duplicates page resolves groups (DW-344)', async () => {
+    const { result } = renderHook(() => useDuplicateCount());
+    await waitFor(() => expect(result.current.count).toBe(1));
+
+    await act(async () => {
+      notifyDuplicateQueueChanged();
+    });
+
+    await waitFor(() => expect(result.current.count).toBe(2));
+    expect(mockGetGroups).toHaveBeenCalledTimes(2);
+  });
+
+  it('stops listening to the page signal after unmount', async () => {
+    const { result, unmount } = renderHook(() => useDuplicateCount());
+    await waitFor(() => expect(result.current.count).toBe(1));
+    unmount();
+
+    notifyDuplicateQueueChanged();
+    expect(mockGetGroups).toHaveBeenCalledTimes(1);
   });
 
   it('does not refetch on an ordinary contact edit', async () => {

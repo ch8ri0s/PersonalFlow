@@ -3748,7 +3748,8 @@ location: src/renderer/src/hooks/domain/useDuplicateCount.ts, src/renderer/src/c
 source_spec: `_bmad-output/implementation-artifacts/spec-dw-338-duplicates-refetch-on-queue-event.md`
 severity: low
 reason: The rail's `useDuplicateCount` is its own instance. Merges, dismisses and keep-separate on the Duplicates page (and the historical sweep's `onSwept`) refresh only the page list, and merges emit `Contact` changes with real ids that the DW-338 hook deliberately ignores. So the badge keeps the old pending count until the next announcement or remount. Announce review-queue resolutions with a `dedupCheckChangeId('review-queue')` change after the resolution commits, or share the count through a store the page updates.
-status: open
+status: done 2026-11-26
+resolution: Lot U (`spec-dw-344-349-badge-after-resolution-and-boot-backfills.md`) — a renderer-local `duplicateQueueSignal` (`notifyDuplicateQueueChanged` / `subscribeDuplicateQueueChanged`); the Duplicates page notifies whenever its post-resolution `refreshKey` bumps (merge, dismiss, keep separate, historical sweep, undo) and Batch Review notifies after each skip, dismiss or merge commits; `useDuplicateCount` refetches silently on it, latest request wins. The page's own list does not subscribe, so it does not reload twice. Resolutions made outside the renderer are DW-354.
 
 ### DW-345: The sweep's blocking-key backfill and the startup re-key job still re-key one contact at a time
 
@@ -3793,4 +3794,14 @@ location: src/main/index.ts (registerServiceHandlers)
 source_spec: `spec-dw-298-299-300-339-340-dedup-keying-rule.md`
 severity: low
 reason: `registerServiceHandlers` calls `startConsentBackfill(services)` and `startBlockingKeyRekey(services)`, and both are unit-tested only as functions. Nothing fails if either call is dropped from bootstrap, which would silently stop the consent grandfathering or the one-time blocking-key re-key. Add a test that runs `registerServiceHandlers` (or an extracted post-registration step) and asserts both are started.
+status: done 2026-11-26
+resolution: Lot U — the two post-registration backfill starts moved into `startStartupBackfills(services)` (`src/electron/initialization/startup-backfills.ts`), which `registerServiceHandlers` calls after the IPC handlers are registered; each start is isolated so a synchronous throw neither skips the other nor aborts bootstrap. `tests/unit/electron/initialization/startup-backfills.test.ts` asserts it starts both backfills and that `registerServiceHandlers` calls it after `registerHandlersWithFactory`.
+
+### DW-354: The rail Duplicates badge misses resolutions made outside the renderer
+
+origin: Lot U review (blind hunter), 2026-11-26
+location: src/renderer/src/hooks/domain/duplicateQueueSignal.ts, src/services/kg/workflows/DuplicateReviewService.ts, the merge IPC handlers
+source_spec: `_bmad-output/implementation-artifacts/spec-dw-344-349-badge-after-resolution-and-boot-backfills.md`
+severity: low
+reason: DW-344 is fixed with a renderer-local signal fired by the Duplicates and Batch Review pages. Groups resolved elsewhere — agent/MCP tool merges or dismisses, main-process auto-merges, a second app window — still leave the badge on the old pending count until the next queue announcement or remount. Announce review-queue resolutions from main with a `dedupCheckChangeId('review-queue')` graph change after they commit (the badge already listens through `useDuplicateQueueChangeRefresh`).
 status: open

@@ -25,6 +25,7 @@ import type { DuplicateListFilterState } from '../components/DuplicateManagement
 import { useMergeNotifications } from '../components/DuplicateManagement/useMergeNotifications';
 import { useMergeUndo } from '../hooks/mergeOperations/useMergeUndo';
 import { useHistoricalSweep } from './duplicates/useHistoricalSweep';
+import { useNotifyDuplicateQueueOnRefresh } from '../hooks/domain/useNotifyDuplicateQueueOnRefresh';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../ui';
 import { Users, History } from 'lucide-react';
 
@@ -82,6 +83,9 @@ const Duplicates: React.FC = () => {
     null
   );
   const [refreshKey, setRefreshKey] = useState(0);
+  // Every post-resolution refresh bumps refreshKey; tell the rail badge too
+  // (DW-344).
+  useNotifyDuplicateQueueOnRefresh(refreshKey);
   // The list unmounts while a group is open and remounts after each action;
   // its filters and page live here so a review session keeps its place.
   const listFiltersRef = useRef<DuplicateListFilterState | undefined>(

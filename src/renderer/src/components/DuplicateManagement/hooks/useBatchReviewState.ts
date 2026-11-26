@@ -17,6 +17,7 @@ import type {
   RelationshipHandling,
 } from '../../../../../contracts/dedup/merge-operations.contract';
 import { logger } from '../../../utils/logger';
+import { notifyDuplicateQueueChanged } from '../../../hooks/domain/duplicateQueueSignal';
 
 interface UseBatchReviewStateProps {
   /** Optional batch ID override (if not using route param) */
@@ -79,7 +80,10 @@ export const useBatchReviewState = ({
   // Handle skip action
   const handleSkip = useCallback(() => {
     if (currentBatchGroup) {
-      markReviewed(currentBatchGroup.id, 'skip');
+      // Each resolution updates the rail badge once it commits (DW-344).
+      void markReviewed(currentBatchGroup.id, 'skip').then(
+        notifyDuplicateQueueChanged
+      );
       recordBatchDecision('skip');
       logger.info('Skipped duplicate group:', {
         groupId: currentBatchGroup.id,
@@ -90,7 +94,7 @@ export const useBatchReviewState = ({
   // Handle dismiss action
   const handleDismiss = useCallback(() => {
     if (currentBatchGroup) {
-      dismiss(currentBatchGroup.id);
+      void dismiss(currentBatchGroup.id).then(notifyDuplicateQueueChanged);
       recordBatchDecision('dismiss');
       logger.info('Dismissed duplicate group:', {
         groupId: currentBatchGroup.id,
@@ -116,7 +120,9 @@ export const useBatchReviewState = ({
       });
 
       if (result) {
-        markReviewed(currentBatchGroup.id, 'merge');
+        void markReviewed(currentBatchGroup.id, 'merge').then(
+          notifyDuplicateQueueChanged
+        );
         recordBatchDecision('merge');
         logger.info('Merged duplicate group:', {
           groupId: currentBatchGroup.id,

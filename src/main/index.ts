@@ -66,7 +66,7 @@ import {
   registerEarlyOnboardingHandler,
   registerEarlyStubHandlers,
 } from '../electron/handlers/earlyHandlers';
-import { startConsentBackfill } from '../electron/initialization/consent-backfill-wiring';
+import { startStartupBackfills } from '../electron/initialization/startup-backfills';
 import { installNodeGuard } from '../electron/security/networkGuard';
 import { logger } from '../utils/logger';
 // AppSecurityService removed - security is now simplified for single-user desktop app
@@ -402,12 +402,11 @@ async function registerServiceHandlers(window: BrowserWindow): Promise<void> {
   await registerHandlersWithFactory(services as any, window);
   logger.info('All IPC handlers registered successfully');
 
-  // Story 62.1 — grandfather integrations that were already connected before
-  // consent-on-activation existed. Uses the host ConsentService from the
-  // Services bag (ElectronAdapter.privacy) — single consent authority.
-  // Fire-and-forget and internally isolated — a throw here would abort bootstrap.
-  // A missing service counts as a failed run (Epic 62 retro item 22).
-  startConsentBackfill(services);
+  // The sealed one-shot backfills (Story 62.1 consent grandfathering and the
+  // DW-299 blocking-key re-key). Fire-and-forget; each start is isolated, so
+  // a throw in one is caught and logged without aborting the other or
+  // bootstrap. Pinned by a bootstrap test (DW-349).
+  startStartupBackfills(services);
 
   // Notify renderer AFTER handlers are registered (prevents race condition
   // where renderer calls kg:settings:getAll before handler exists)

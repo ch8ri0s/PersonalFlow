@@ -27,7 +27,7 @@ export type {
 } from './companyOperations';
 
 // Tag Operations
-export type { TagOperations, TagEntityOperations } from './tagOperations';
+export type { TagOperations } from './tagOperations';
 
 // Duplicate Detection Operations (Feature: 002-dedup-merge-optimization)
 export type {

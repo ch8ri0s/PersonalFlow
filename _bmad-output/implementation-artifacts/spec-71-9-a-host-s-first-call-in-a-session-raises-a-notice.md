@@ -16,20 +16,35 @@ context:
 
 **Problem:** An assistant can start reading the user's network with nothing visible happening: the ledger serves from the tray with the window closed, and the user learns about it only by opening the audit log (FR-15).
 
-**Approach:** When a session's first call reaches the consent gate from an enabled or a pending host, main raises a non-blocking native notification that names the host. Clicking it opens Agent Activity through the existing tray deep link, which also works with the window closed. The notification is fired without awaiting, so it never delays the call.
+**Approach:** When a call from an enabled or a pending host reaches the consent gate, main may raise a non-blocking native notification that names the host. It fires the first time a host calls in this app run, and again after that host has been quiet for 30 minutes.
+- **Enabled host:** clicking the notice opens Agent Activity through the existing tray deep link.
+- **Pending host:** the notice has its own text and opens AI Agent Access, where the host can be approved.
+
+Both links work with the window closed. The notification is fired without awaiting, so it never delays the call.
 
 ## Boundaries & Constraints
 
 **Always:**
-- **Trigger.** The notice fires on the first call of a session whose host's grant state at the gate is `enabled` or `pending` (including `none` turned pending on first contact).
-  - It fires at most once per session, tracked by a flag on the ledger session.
-  - Calls stopped before the gate (bad envelope, unknown tool, audit not ready, rate-limited, busy) do not fire it and do not consume the flag.
+- **Trigger.** A call whose host's grant state at the gate is `enabled` or `pending` (including `none` turned pending on first contact) fires the notice when that host has no gate-reaching call recorded in this app run, or its last one was 30 minutes or more ago.
+  - Each gate-reaching call records the host's last-call time in memory, owned by the notifier, so reconnects and parallel sessions share it.
+  - Calls stopped before the gate (bad envelope, unknown tool, audit not ready, rate-limited, busy) neither fire it nor update the time.
   - A `revoked` host, or `mcp_enabled` off, never fires it.
+  - The quiet gap is a constant; the clock is injectable.
 - **Wiring.** The gate result carries the grant state to a new notifier seam in the dispatcher install. That is the only new seam, reusing the gate's existing `hostGrantSnapshots`. The notifier is called fire-and-forget after the gate decides, and any error is caught and logged. The call's result and timing never depend on it.
-- **Click.** A click calls `BackgroundMode.openAgentActivity()`, the 70.6 tray path. It shows or creates the window and sends `app:open-agent-activity`.
+- **Click.**
+  - On an enabled host's notice, it calls `BackgroundMode.openAgentActivity()`, the 70.6 tray path, which shows or creates the window and sends `app:open-agent-activity`.
+  - On a pending host's notice, it calls a sibling `BackgroundMode.openAgentAccess()`, which shows the window the same way and sends a new `app:open-agent-access` event. The renderer routes that event to Settings → AI Agent Access, following the `useOpenAgentActivity` pattern. The new event follows the IPC allowlist ritual.
 - **Platform.** If `Notification.isSupported()` is false, the notice is skipped silently. The OS Do Not Disturb setting is respected by the OS itself.
-- **Text.** A typed `Record<'en' | 'fr', …>` catalog keyed on `app.getLocale()`, as `trayMenu.ts` does, with a parity test. It includes a host-name map for every `ASSISTANT_HOST_IDS` entry; `legacy-unnamed` reads "an assistant (before upgrade)". The text says the host started using PersonalFLOW; it never names contacts or tools.
+- **Text.** A typed `Record<'en' | 'fr', …>` catalog keyed on `app.getLocale()`, as `trayMenu.ts` does, with a parity test. It includes a host-name map for every `ASSISTANT_HOST_IDS` entry; `legacy-unnamed` reads "an assistant (before upgrade)". Two messages:
+  - enabled: "<host> started using PersonalFLOW"
+  - pending: "<host> wants to use PersonalFLOW. Review it in AI Agent Access"
+
+  Neither names contacts or tools.
 - **Testing.** Electron `Notification` and `BackgroundMode` are injected in tests (the `FakeNotification` pattern in `taskReminders.test.ts`).
+
+**Decisions:**
+- **Frequency (Olivier, 2026-11-26).** Per host: the first call in an app run, then again after 30 minutes quiet. This replaces the story's literal "once per session", because one session is one proxy connection and some hosts open one per conversation.
+- **Pending host (Olivier, 2026-11-26).** It gets its own text and opens AI Agent Access through a new `app:open-agent-access` deep link.
 
 **Never:**
 - A modal, a sound of our own, a blocking await on the call path, or a change to the gate decision, the audit row or `hello`.
@@ -40,27 +55,20 @@ context:
 
 | Scenario | Input / State | Expected Output / Behavior | Error Handling |
 |---|---|---|---|
-| Enabled first call | `claude-code` enabled, new session, first call | one notice naming Claude Code; the call result is unchanged | N/A |
-| Second call | same session | no notice | N/A |
-| Pending host | `cursor` pending, first call (refused `HOST_NOT_ENABLED`) | one notice naming Cursor; the refusal is unchanged | N/A |
+| Enabled first call | `claude-code` enabled, first call this run | one notice naming Claude Code; click opens Agent Activity; the call result is unchanged | N/A |
+| Second call | same host 5 min later, same or new session | no notice | N/A |
+| Quiet gap | same host, next call 30 min after its last one | one new notice | N/A |
+| Two hosts | `claude-code` then `cursor` within a minute | one notice each | N/A |
+| Pending host | `cursor` pending, first call (refused `HOST_NOT_ENABLED`) | one notice with the pending text; click opens AI Agent Access; the refusal is unchanged | N/A |
 | Revoked host | `codex-cli` revoked | no notice | N/A |
 | Access off | `mcp_enabled` false | no notice | N/A |
 | Stopped before gate | first frame rate-limited or invalid | no notice; the next call that reaches the gate fires it | N/A |
-| Window closed | app in tray, notice clicked | window shown, Agent Activity opens | N/A |
+| Window closed | app in tray, notice clicked | window shown; the linked panel opens | N/A |
 | Unsupported | `Notification.isSupported()` false | no notice, call unaffected | N/A |
 | Notifier throws | fault injected | call result and timing unaffected; error logged | logged |
 | French locale | `app.getLocale()` = `fr-CH` | French text | N/A |
 
 </frozen-after-approval>
-
-## Open Questions
-
-1. **How often per host.** The story says once per session, but a session is one proxy connection. Claude Code and Codex open a new connection per conversation, so an active user could get many notices a day. Options:
-   - (a) Once per session, as written. The most visible; every new conversation notifies, which can feel noisy.
-   - (b) Once per host per app run, then again only after that host has been quiet for, say, 30 minutes. Far fewer notices, but a second conversation started shortly after the first is not announced.
-2. **What a pending host's notice says and opens.** A pending host's calls are refused until the user enables it, and Agent Activity cannot enable a host; only AI Agent Access can. Options:
-   - (a) The same notice for every host, linking to Agent Activity, as written. Consistent, but a pending notice leads where the user can't act.
-   - (b) Pending gets its own text ("Cursor wants to use PersonalFLOW — review it in AI Agent Access") and opens AI Agent Access. This needs a second deep link: a new `app:` event, plus routing to the AI Agent Access panel.
 
 ## Code Map
 
@@ -68,21 +76,27 @@ context:
   - :85-138: the `mcp_enabled` check is at :87-88. The state is read at :95 (`snapshots.read`). `none`/`pending` → `HOST_NOT_ENABLED` at :96-110; `revoked` → `CONSENT_REVOKED`.
   - Expose the decided state to the notifier without changing the decision.
 - **Dispatcher:** `agentDispatcher.ts` `dispatch()` :340-411 (gate at :388); `installAgentDispatcher.ts` :49-72 shares `snapshots` between the gate, filter and auditor. Wire the notifier there.
-- **Session:** `src/electron/main/agentLedger/agentSessionRegistry.ts` `AgentSession` :21-38. Add the per-session first-call flag here, set where the notifier fires. `ledgerConnection.ts` `contextOf(session)` gives the context the dispatcher sees.
+- **Session context:** `ledgerConnection.ts` `contextOf(session)` gives `host_id` to the dispatcher. No session field is needed; the per-host last-call map lives in the notifier.
 - **Existing notice pattern:** `agentLedgerLifecycle.ts` `notice()` :389-406 (`Notification.isSupported()` + `new Notification(...).show()` in a try/catch, with a `showNotice` seam :77).
-- **Deep link:** `src/electron/main/appLifecycle/backgroundMode.ts` `openAgentActivity()` :195-205 and `showWindow()` :181-193. The instance is `backgroundMode` in `src/main/index.ts:169`; inject it into the notifier.
+- **Deep links:**
+  - `src/electron/main/appLifecycle/backgroundMode.ts`: `openAgentActivity()` :195-205 and `showWindow()` :181-193. Add `openAgentAccess()` beside it, with the same show-then-send logic. The instance is `backgroundMode` in `src/main/index.ts:169`; inject it into the notifier.
+  - New event: next to `OPEN_AGENT_ACTIVITY_EVENT` in `src/shared/ipcChannelAllowlist.ts` :102 / :151.
+  - Renderer: a new hook beside `src/renderer/src/hooks/app/useOpenAgentActivity.ts`, mounted the same way, routing to Settings → Integrations → AI Agent Access via `pages/settings/settingsNavigation.ts`.
+  - Story 71.6 (PR #1106) also edits `useOpenAgentActivity.ts` and `settingsNavigation.ts`. Keep the new code in its own files to make that merge trivial.
 - **Locale precedent:** `src/electron/main/appLifecycle/trayMenu.ts` (`CATALOG` :19-32, `resolveTrayLocale` :34). Host ids are in `src/shared/agentSurface/agentSurfaceTypes.ts:18-29`.
 - **Tests:** `tests/unit/electron/taskReminders.test.ts` :11-47 (`FakeNotification`), `tests/unit/electron/main/appLifecycle/backgroundMode.test.ts`, `tests/unit/electron/main/agentDispatcher/*`, `hostGrantGate.test.ts`, and integration `tests/integration/mcp/agentDispatcherLedger.integration.test.ts`.
 
 ## Tasks & Acceptance
 
 **Execution:**
-- [ ] new `src/electron/main/agentNotice/firstCallNotice.ts` (+ en/fr catalog and host-name map) -- builds and shows the notice; click opens Agent Activity -- the notifier.
-- [ ] `hostGrantGate.ts`, `agentDispatcher.ts`, `installAgentDispatcher.ts`, `agentSessionRegistry.ts`, `src/main/index.ts` -- grant state to the notifier, a once-per-session flag, fire-and-forget wiring, `BackgroundMode` injection.
+- [ ] new `src/electron/main/agentNotice/firstCallNotice.ts` (+ en/fr catalog and host-name map) -- per-host quiet-gap tracking, the two texts, and the click to Agent Activity or AI Agent Access -- the notifier.
+- [ ] `hostGrantGate.ts`, `agentDispatcher.ts`, `installAgentDispatcher.ts`, `src/main/index.ts` -- grant state to the notifier, fire-and-forget wiring, `BackgroundMode` injection.
+- [ ] `backgroundMode.ts`, `ipcChannelAllowlist.ts`, preload/app events, new renderer hook -- the `app:open-agent-access` deep link.
 - [ ] Tests -- every I/O matrix row; the call result and timing are unchanged when the notifier is slow or throws; locale parity; the click path through `openAgentActivity`.
 
 **Acceptance Criteria:**
 - Given the app in the tray with the window closed, when an enabled host's first call arrives, then a native notice names the host and clicking it opens Agent Activity.
+- Given a pending host, when its first call arrives, then the notice asks the user to review it and clicking it opens AI Agent Access.
 - Given a notifier that hangs, when a first call arrives, then the call returns as fast as without the notifier.
 
 ## Verification

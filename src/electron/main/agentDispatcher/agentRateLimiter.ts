@@ -6,7 +6,9 @@
  * - Budget: one sliding-minute budget per host, shared by all its sessions
  *   (read-class tools draw on the read budget, write and propose-only tools
  *   on the write budget). A call admitted by {@link AgentRateLimiter.check}
- *   takes one unit at once, so concurrent calls cannot overrun the budget.
+ *   takes one unit at once, so concurrent calls cannot overrun the budget;
+ *   {@link AgentRateLimiter.release} returns it when the gate or the scope
+ *   check then refuses the call.
  *   A refusal carries `retry_after_ms`: when the oldest counted call leaves
  *   the window, rounded up to whole seconds.
  * - Ceilings: distinct entity ids returned, UTF-8 bytes of the filtered
@@ -252,6 +254,14 @@ export function createAgentRateLimiter(
       )) {
         if (!usage.entities.has(id)) usage.entities.set(id, at);
       }
+      return Promise.resolve();
+    },
+
+    release(ctx, entry): Promise<void> {
+      const usage = store.usage(ctx.host_id);
+      // Drop the newest unit of the call's class: never older than the
+      // call's own unit, so the budget is never freed earlier than it was.
+      (entry.class === 'read' ? usage.reads : usage.writes).pop();
       return Promise.resolve();
     },
   };

@@ -150,6 +150,31 @@ describe('createAgentRateLimiter', () => {
       await admit(READ, 1);
     });
 
+    it('release returns the unit check took', async () => {
+      await admit(READ, 60);
+      expect(await limiter.check(ctx(), READ, {})).not.toBeNull();
+      await limiter.release!(ctx(), READ);
+      // A new session of the same host gets the freed unit.
+      await admit(READ, 1, ctx('claude-code', 'session-2'));
+      expect(await limiter.check(ctx(), READ, {})).not.toBeNull();
+    });
+
+    it('release returns a unit of the call class only', async () => {
+      await admit(WRITE, 20);
+      await limiter.release!(ctx(), READ);
+      expect((await limiter.check(ctx(), WRITE, {}))?.reason).toBe(
+        'RATE_LIMITED'
+      );
+      await limiter.release!(ctx(), PROPOSE);
+      await admit(WRITE, 1);
+    });
+
+    it('release on an empty budget is a no-op', async () => {
+      await limiter.release!(ctx(), READ);
+      await admit(READ, 60);
+      expect(await limiter.check(ctx(), READ, {})).not.toBeNull();
+    });
+
     it('a refused call takes no unit of the budget', async () => {
       await admit(READ, 60);
       for (let i = 0; i < 5; i += 1) await limiter.check(ctx(), READ, {});

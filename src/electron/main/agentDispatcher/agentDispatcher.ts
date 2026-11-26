@@ -166,8 +166,10 @@ function genericFailure(): AgentToolResult {
 }
 
 /**
- * A pre-tool seam's refusal; `threw` when the seam itself failed. `reason`
- * overrides the reason read from the result's typed code (71.8's
+ * A pre-tool seam's refusal; `threw` when the seam itself failed (audited
+ * `internal_error`) — except the limiter: a throwing limiter is refused with
+ * `threw: false` on purpose, so it is audited `RATE_LIMITED` (Story 71.8).
+ * `reason` overrides the reason read from the result's typed code (71.8's
  * `session_ceiling`).
  */
 interface SeamRefusal {
@@ -256,6 +258,26 @@ function refusalOutcome(
 }
 
 /**
+ * Story 71.8: return the budget unit of a call the gate or the scope check
+ * refused. A failure is logged only: the call is refused either way.
+ */
+async function releaseUnit(
+  limiter: AgentRateLimiter,
+  ctx: AgentDispatchContext,
+  entry: AgentCatalogEntry
+): Promise<void> {
+  if (!limiter.release) return;
+  try {
+    await limiter.release(ctx, entry);
+  } catch (error) {
+    logger.error('Agent dispatcher: limiter release failed', {
+      tool: entry.name,
+      error: error instanceof Error ? error.name : typeof error,
+    });
+  }
+}
+
+/**
  * Story 71.8: count what the call returned against its host's ceilings. The
  * result has already been produced, so a failure is logged only; the next
  * check fails closed if the store stays broken.
@@ -340,6 +362,30 @@ async function refuseBusy(
   return withAgentMarker(queueFullResult());
 }
 
+/**
+ * Fail closed: a call the auditor cannot record (no sink, no HMAC key)
+ * never runs. Nothing can be written, so the refusal is logged.
+ */
+async function auditorReady(
+  auditor: AgentCallAuditor,
+  entry: AgentCatalogEntry
+): Promise<boolean> {
+  let ready = false;
+  try {
+    ready = await auditor.ready();
+  } catch (error) {
+    logger.error('Agent dispatcher: audit readiness check failed', {
+      error: error instanceof Error ? error.name : typeof error,
+    });
+  }
+  if (!ready) {
+    logger.warn('Agent dispatcher: audit unavailable, call refused', {
+      tool: entry.name,
+    });
+  }
+  return ready;
+}
+
 /** Build the ledger call handler that serves agent tools from main. */
 export function createAgentDispatcher(
   options: CreateAgentDispatcherOptions
@@ -372,27 +418,6 @@ export function createAgentDispatcher(
     }
   }
 
-  /**
-   * Fail closed: a call the auditor cannot record (no sink, no HMAC key)
-   * never runs. Nothing can be written, so the refusal is logged.
-   */
-  async function auditorReady(entry: AgentCatalogEntry): Promise<boolean> {
-    let ready = false;
-    try {
-      ready = await auditor.ready();
-    } catch (error) {
-      logger.error('Agent dispatcher: audit readiness check failed', {
-        error: error instanceof Error ? error.name : typeof error,
-      });
-    }
-    if (!ready) {
-      logger.warn('Agent dispatcher: audit unavailable, call refused', {
-        tool: entry.name,
-      });
-    }
-    return ready;
-  }
-
   async function refuse(
     ctx: AgentDispatchContext,
     entry: AgentCatalogEntry,
@@ -402,6 +427,12 @@ export function createAgentDispatcher(
     await audit(ctx, refusalOutcome(entry, args, refusal));
     return refusal.result;
   }
+
+  /** A refusal after the limiter admitted the call: its unit is returned. */
+  const refuseAdmitted: typeof refuse = async (ctx, entry, args, refusal) => {
+    await releaseUnit(limiter, ctx, entry);
+    return refuse(ctx, entry, args, refusal);
+  };
 
   /** Tool then filter; a throw in either is a generic failure. */
   async function runTool(
@@ -463,7 +494,7 @@ export function createAgentDispatcher(
     }
 
     // 2. Audit ready: no record possible, no call (fail closed).
-    if (!(await auditorReady(entry))) return genericFailure();
+    if (!(await auditorReady(auditor, entry))) return genericFailure();
 
     // 3. Rate limit (Story 71.8: fails closed as RATE_LIMITED).
     const limited = await checkLimiter(limiter, ctx, {
@@ -474,11 +505,13 @@ export function createAgentDispatcher(
 
     // 4. Gate.
     const refused = await checkSeam('gate', () => gate.check(ctx, entry));
-    if (refused) return refuse(ctx, entry, rawArgs, refused);
+    if (refused) return refuseAdmitted(ctx, entry, rawArgs, refused);
 
     // 5. Scope: build it, then check every declared id argument against it.
     const scoped = await scopeCall(services, entry, parsed.data);
-    if ('refusal' in scoped) return refuse(ctx, entry, rawArgs, scoped.refusal);
+    if ('refusal' in scoped) {
+      return refuseAdmitted(ctx, entry, rawArgs, scoped.refusal);
+    }
     const { scope } = scoped;
 
     // 6-7. Tool, then response filter.

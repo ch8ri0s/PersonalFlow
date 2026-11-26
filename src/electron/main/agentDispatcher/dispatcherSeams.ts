@@ -93,7 +93,8 @@ export interface AgentRateLimitUsage {
  * or refuses the call (a throw fails closed as `RATE_LIMITED`); `record` runs
  * after the tool and the response filter, so the ceilings count the real
  * filtered response. A successful call is counted but never audited by the
- * limiter.
+ * limiter. `release` returns the budget unit of a call a later pre-tool step
+ * refused.
  */
 export interface AgentRateLimiter {
   check(
@@ -106,6 +107,12 @@ export interface AgentRateLimiter {
     entry: AgentCatalogEntry,
     usage: AgentRateLimitUsage
   ): Promise<void>;
+  /**
+   * Returns the budget unit `check` took for a call that a later step (gate,
+   * scope) refused, so a refused host keeps getting that step's reason
+   * instead of `RATE_LIMITED`.
+   */
+  release?(ctx: AgentDispatchContext, entry: AgentCatalogEntry): Promise<void>;
 }
 
 export interface AgentCallGate {

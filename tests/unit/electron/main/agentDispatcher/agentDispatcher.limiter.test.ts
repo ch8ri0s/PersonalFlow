@@ -67,11 +67,11 @@ describe('dispatcher with the per-host limiter (Story 71.8)', () => {
   let store: AgentRateLimitStore;
   let dispatcher: AgentLedgerCallHandler;
 
-  function build(): AgentLedgerCallHandler {
+  function build(hidden: string[] = []): AgentLedgerCallHandler {
     const settings = fakeSettings({ mcp_enabled: true });
     const grants = fakeGrants();
     return createAgentDispatcher({
-      services: stubPack(audit.sink),
+      services: stubPack(audit.sink, {}, { hidden }),
       limiter: createAgentRateLimiter({ store, now: () => clock }),
       gate: createHostGrantGate({
         getSettingsService: () => settings.service,
@@ -294,6 +294,44 @@ describe('dispatcher with the per-host limiter (Story 71.8)', () => {
     // The minute is over: the pending summary and a fresh row.
     expect(ceiling()).toHaveLength(3);
     expect(ceiling()[1].meta.coalesced).toBe(5);
+  });
+
+  it('a gate refusal returns its budget unit: a pending host keeps getting HOST_NOT_ENABLED', async () => {
+    const settings = fakeSettings({ mcp_enabled: true });
+    const grants = fakeGrants();
+    grants.states['claude-code'] = 'pending';
+    dispatcher = createAgentDispatcher({
+      services: stubPack(audit.sink),
+      limiter: createAgentRateLimiter({ store, now: () => clock }),
+      gate: createHostGrantGate({
+        getSettingsService: () => settings.service,
+        getGrantService: () => grants.service as any,
+      }),
+      createHandler: (() => handler) as unknown as AgentHandlerFactory,
+      auditor: testAuditor(audit.sink, {
+        now: () => clock,
+        schedule: scheduler.schedule,
+      }),
+    });
+    for (const result of await calls(A1, FIND, 65)) {
+      expect(readAgentErrorCode(result)).toBe('HOST_NOT_ENABLED');
+    }
+    expect(store.usage('claude-code').reads).toHaveLength(0);
+  });
+
+  it('a scope refusal returns its budget unit', async () => {
+    dispatcher = build([uuid(9)]);
+    const outOfScope = {
+      name: 'get-relations',
+      arguments: { entity_id: uuid(9) },
+    };
+    for (let i = 0; i < 65; i += 1) {
+      const result = await dispatcher.call(A1, outOfScope);
+      expect(readAgentErrorCode(result)).toBeNull();
+      expect(result.isError).toBe(true);
+    }
+    expect(handler).not.toHaveBeenCalled();
+    expect(store.usage('claude-code').reads).toHaveLength(0);
   });
 
   it('store throws: RATE_LIMITED, audited RATE_LIMITED, the tool never runs', async () => {

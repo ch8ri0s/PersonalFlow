@@ -130,7 +130,7 @@ describe('installAgentDispatcher', () => {
     expect(grants.service.loadState).toHaveBeenCalledWith('claude-code');
   });
 
-  it('installs the per-host limiter (Story 71.8): the 61st read in a minute is RATE_LIMITED', async () => {
+  it('installs the per-host limiter (Story 71.8): a host polling while MCP is off keeps getting MCP_DISABLED', async () => {
     const settings = fakeSettings({ mcp_enabled: false });
     const tree = {
       userSettings: { settingsService: settings.service },
@@ -144,20 +144,20 @@ describe('installAgentDispatcher', () => {
       keychain: memoryKeychain().keychain,
     });
     const call = { name: 'crm-summary' };
-    for (let i = 0; i < 60; i += 1) {
+    // A gate refusal returns its budget unit, so the reason never turns
+    // into RATE_LIMITED, on this session or a new one.
+    for (let i = 0; i < 65; i += 1) {
       expect(
         readAgentErrorCode(await installed!.call(FULL_CONTEXT, call))
       ).toBe('MCP_DISABLED');
     }
-    // A new session of the same host shares the host's budget.
     const reconnected = { ...FULL_CONTEXT, session_id: 'session-2' };
     expect(readAgentErrorCode(await installed!.call(reconnected, call))).toBe(
-      'RATE_LIMITED'
+      'MCP_DISABLED'
     );
-    expect(audit.records.at(-1)!.meta).toMatchObject({
-      outcome: 'refused',
-      reason: 'RATE_LIMITED',
-    });
+    expect(
+      audit.records.filter((r) => r.meta.reason === 'RATE_LIMITED')
+    ).toHaveLength(0);
   });
 
   describe('installs the grant response filter on a shared snapshot store (Story 72.4)', () => {

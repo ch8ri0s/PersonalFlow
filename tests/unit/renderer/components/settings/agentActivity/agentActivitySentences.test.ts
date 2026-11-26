@@ -19,6 +19,12 @@ import { ASSISTANT_HOST_IDS } from '../../../../../../src/shared/agentSurface/ag
 import type { AgentActivityEntry } from '../../../../../../src/renderer/src/ipc/operations';
 
 const LOCALES = { en, fr } as const;
+/** `tool_error` and `internal_error` only ever end a call as `failed`, which
+ * reads through the one generic key, so they have no refusal phrase. */
+const FAILURE_ONLY_REASONS = ['tool_error', 'internal_error'];
+const REFUSAL_REASONS = AGENT_CALL_REASONS.filter(
+  (reason) => !FAILURE_ONLY_REASONS.includes(reason)
+);
 const instances: Record<string, I18n> = {};
 const missing: string[] = [];
 
@@ -90,10 +96,17 @@ describe.each(Object.keys(LOCALES))('agent activity sentences (%s)', (lng) => {
     expect(missing.filter((key) => key.startsWith(`${lng}:`))).toEqual([]);
   });
 
+  it('failure-only reasons have no refusal phrase', () => {
+    const reasons = LOCALES[lng as keyof typeof LOCALES].agentActivity.reasons;
+    for (const reason of FAILURE_ONLY_REASONS) {
+      expect(Object.hasOwn(reasons, reason)).toBe(false);
+    }
+  });
+
   it('every refusal reason, single and coalesced; the generic failure', () => {
     const { t, tSettings } = translators(lng);
     const reasons = LOCALES[lng as keyof typeof LOCALES].agentActivity.reasons;
-    for (const reason of AGENT_CALL_REASONS) {
+    for (const reason of REFUSAL_REASONS) {
       // A reason phrase of its own, not the "unknown" fallback.
       expect(Object.hasOwn(reasons, reason), `${lng}: ${reason}`).toBe(true);
       looksComplete(

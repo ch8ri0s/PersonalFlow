@@ -4513,8 +4513,6 @@
       "queue_full": "PersonalFLOW was busy with other calls",
       "session_ceiling": "it reached this session's limit",
       "invalid": "the request was not valid",
-      "tool_error": "the tool reported an error",
-      "internal_error": "something went wrong in PersonalFLOW",
       "unknown": "for a reason PersonalFLOW does not recognise"
     },
     "detail": {

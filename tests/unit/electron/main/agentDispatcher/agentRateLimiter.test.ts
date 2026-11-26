@@ -5,7 +5,7 @@
  * rule and the retry hints. The dispatcher-level rows (audit, fail closed,
  * reconnect through the pipeline) live in `agentDispatcher.limiter.test.ts`.
  */
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import {
   createAgentRateLimiter,
   createMemoryRateLimitStore,
@@ -380,6 +380,20 @@ describe('createAgentRateLimiter', () => {
       await expect(
         (async () => limiter.check(ctx(), READ, {}))()
       ).rejects.toThrow('store broken');
+    });
+
+    it('the default clock ignores wall-clock steps', async () => {
+      limiter = createAgentRateLimiter();
+      const wall = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + DAY);
+      try {
+        await admit(READ, 60);
+        // The wall clock steps back a day: counts must still be "now".
+        wall.mockReturnValue(Date.now() - 2 * DAY);
+        const refusal = await limiter.check(ctx(), READ, {});
+        expect(retryAfter(refusal)).toBeLessThanOrEqual(MINUTE);
+      } finally {
+        wall.mockRestore();
+      }
     });
 
     it('the memory store keeps one entry per host', () => {

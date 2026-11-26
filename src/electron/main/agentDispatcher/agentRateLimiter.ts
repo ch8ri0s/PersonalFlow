@@ -93,7 +93,10 @@ export function createMemoryRateLimitStore(): AgentRateLimitStore {
 export interface CreateAgentRateLimiterOptions {
   /** Defaults to a fresh in-memory store. */
   store?: AgentRateLimitStore;
-  /** Clock in ms (tests). Defaults to `Date.now`. */
+  /**
+   * Clock in ms (tests). Defaults to a monotonic clock, so a wall-clock step
+   * backwards cannot leave counts in the future that never prune.
+   */
   now?: () => number;
   /** Overrides of {@link AGENT_RATE_LIMITS} (tests). */
   limits?: Partial<AgentRateLimits>;
@@ -201,11 +204,16 @@ function ceilingFreesAt(
   return candidates.length > 0 ? Math.max(...candidates) : null;
 }
 
+/** Monotonic milliseconds: immune to wall-clock changes. */
+function monotonicNow(): number {
+  return performance.timeOrigin + performance.now();
+}
+
 export function createAgentRateLimiter(
   options: CreateAgentRateLimiterOptions = {}
 ): AgentRateLimiter {
   const store = options.store ?? createMemoryRateLimitStore();
-  const now = options.now ?? Date.now;
+  const now = options.now ?? monotonicNow;
   const limits: AgentRateLimits = { ...AGENT_RATE_LIMITS, ...options.limits };
 
   return {

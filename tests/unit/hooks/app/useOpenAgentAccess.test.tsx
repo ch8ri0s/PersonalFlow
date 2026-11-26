@@ -9,7 +9,7 @@
  * the AI Agent Access card into view. Real uiStore and router registration.
  */
 import React from 'react';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, act } from '@testing-library/react';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import '@testing-library/jest-dom';
@@ -35,25 +35,35 @@ const LocationProbe: React.FC = () => {
   );
 };
 
-const SettingsProbe: React.FC<{
+interface ProbeProps {
   setActiveTab: (tab: string) => void;
   clearSearch: () => void;
-}> = ({ setActiveTab, clearSearch }) => {
+  /** False while the page is still on its loading skeleton. */
+  showCard?: boolean;
+}
+
+const SettingsProbe: React.FC<ProbeProps> = ({
+  setActiveTab,
+  clearSearch,
+  showCard = true,
+}) => {
   useAgentAccessRouterTarget({ setActiveTab, clearSearch });
-  return <div data-testid={AGENT_ACCESS_SECTION_TEST_ID} />;
+  return showCard ? <div data-testid={AGENT_ACCESS_SECTION_TEST_ID} /> : null;
 };
 
-const Root: React.FC<{
-  setActiveTab: (tab: string) => void;
-  clearSearch: () => void;
-}> = (props) => {
+const Root: React.FC<ProbeProps & { mounted?: boolean }> = ({
+  mounted = true,
+  ...props
+}) => {
   useClassicRouterRegistration();
   useOpenAgentAccess();
   const location = useLocation();
   return (
     <>
       <LocationProbe />
-      {location.pathname === '/settings' && <SettingsProbe {...props} />}
+      {mounted && location.pathname === '/settings' && (
+        <SettingsProbe {...props} />
+      )}
     </>
   );
 };
@@ -97,6 +107,61 @@ describe('useOpenAgentAccess (Story 71.9)', () => {
     expect(setActiveTab).toHaveBeenCalledWith('integrations');
     expect(setActiveTab).toHaveBeenCalledTimes(1);
     expect(scrollIntoView).toHaveBeenCalledTimes(1);
+  });
+
+  describe('the card renders late (a fresh window still loading)', () => {
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it('keeps retrying and scrolls once the card appears in a later render', () => {
+      const props = { setActiveTab, clearSearch };
+      const { rerender } = render(
+        <MemoryRouter initialEntries={['/contacts']}>
+          <Root {...props} showCard={false} />
+        </MemoryRouter>
+      );
+      act(() => listeners.get(OPEN_AGENT_ACCESS_EVENT)?.());
+      act(() => {
+        vi.advanceTimersByTime(3_000);
+      });
+      expect(scrollIntoView).not.toHaveBeenCalled();
+      expect(setActiveTab).toHaveBeenCalledWith('integrations');
+
+      rerender(
+        <MemoryRouter initialEntries={['/contacts']}>
+          <Root {...props} showCard />
+        </MemoryRouter>
+      );
+      act(() => {
+        vi.advanceTimersByTime(200);
+      });
+      expect(scrollIntoView).toHaveBeenCalledTimes(1);
+      act(() => {
+        vi.advanceTimersByTime(20_000);
+      });
+      expect(scrollIntoView).toHaveBeenCalledTimes(1);
+    });
+
+    it('unmounting Settings cancels the pending retry', () => {
+      const props = { setActiveTab, clearSearch };
+      const { rerender } = render(
+        <MemoryRouter initialEntries={['/contacts']}>
+          <Root {...props} showCard={false} />
+        </MemoryRouter>
+      );
+      act(() => listeners.get(OPEN_AGENT_ACCESS_EVENT)?.());
+      expect(vi.getTimerCount()).toBeGreaterThan(0);
+      rerender(
+        <MemoryRouter initialEntries={['/contacts']}>
+          <Root {...props} showCard={false} mounted={false} />
+        </MemoryRouter>
+      );
+      expect(vi.getTimerCount()).toBe(0);
+    });
   });
 
   it('leaves Graph mode on the way', () => {

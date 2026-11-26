@@ -17,22 +17,41 @@ import {
 
 /** The location entry whose request was applied (survives remounts). */
 let appliedLocationKey: string | null = null;
+/** The location entry whose card was scrolled to (survives remounts). */
+let scrolledLocationKey: string | null = null;
 
-/** How long to wait for the card to render before giving up. */
-const SCROLL_ATTEMPTS = 20;
-const SCROLL_RETRY_MS = 50;
+/**
+ * How long to keep looking for the card: a notice can open a freshly created
+ * window whose Settings page is still on its loading skeleton.
+ */
+const SCROLL_TIMEOUT_MS = 10_000;
+const SCROLL_RETRY_MS = 100;
 
-function scrollToAgentAccess(attempt = 0): void {
-  const card = document.querySelector(
-    `[data-testid="${AGENT_ACCESS_SECTION_TEST_ID}"]`
-  );
-  if (card) {
-    card.scrollIntoView?.({ block: 'start', behavior: 'smooth' });
-    return;
-  }
-  if (attempt + 1 < SCROLL_ATTEMPTS) {
-    window.setTimeout(() => scrollToAgentAccess(attempt + 1), SCROLL_RETRY_MS);
-  }
+/**
+ * Scrolls the AI Agent Access card into view once it exists, retrying until
+ * {@link SCROLL_TIMEOUT_MS}. Returns a cancel function.
+ */
+function scrollToAgentAccess(onScrolled: () => void): () => void {
+  let timer: number | undefined;
+  let waited = 0;
+  const attempt = (): void => {
+    timer = undefined;
+    const card = document.querySelector(
+      `[data-testid="${AGENT_ACCESS_SECTION_TEST_ID}"]`
+    );
+    if (card) {
+      card.scrollIntoView?.({ block: 'start', behavior: 'smooth' });
+      onScrolled();
+      return;
+    }
+    if (waited >= SCROLL_TIMEOUT_MS) return;
+    waited += SCROLL_RETRY_MS;
+    timer = window.setTimeout(attempt, SCROLL_RETRY_MS);
+  };
+  attempt();
+  return () => {
+    if (timer !== undefined) window.clearTimeout(timer);
+  };
 }
 
 export function useAgentAccessRouterTarget(options: {
@@ -48,6 +67,16 @@ export function useAgentAccessRouterTarget(options: {
     appliedLocationKey = location.key;
     clearSearch();
     setActiveTab(AGENT_ACCESS_TAB);
-    scrollToAgentAccess();
   }, [location.key, location.state, setActiveTab, clearSearch]);
+
+  // Keyed on the location only: a tab change (new callbacks) must not
+  // restart it; unmount or a new location entry cancels a pending retry.
+  useEffect(() => {
+    if (!isAgentAccessRouterState(location.state)) return undefined;
+    if (scrolledLocationKey === location.key) return undefined;
+    const key = location.key;
+    return scrollToAgentAccess(() => {
+      scrolledLocationKey = key;
+    });
+  }, [location.key, location.state]);
 }

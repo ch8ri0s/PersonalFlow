@@ -132,7 +132,3 @@ export type { NavigationEntry } from './useNavigationHistory';
 
 // Saved Paths / Bookmarks (Story 3-9)
 export { useSavedPaths } from './useSavedPaths';
-
-// Tag Recommendations (Intelligence)
-export { useTagRecommendations } from './useTagRecommendations';
-export type { UseTagRecommendationsReturn } from './useTagRecommendations';

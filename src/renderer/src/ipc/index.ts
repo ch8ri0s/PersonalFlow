@@ -81,8 +81,6 @@ export type {
   // Tag
   TagOperations,
   TagEntityOperations,
-  TagCluster,
-  TagRecommendation,
   // Duplicate Detection (Feature: 002-dedup-merge-optimization)
   DuplicateOperations,
   DuplicateDirectOperations,

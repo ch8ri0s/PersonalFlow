@@ -12,10 +12,7 @@ import {
   isTraversalCall,
   responseBytes,
 } from '../../../../../src/electron/main/agentDispatcher/agentRateLimiter';
-import {
-  AGENT_RATE_LIMITS,
-  AGENT_TRAVERSAL_TOOLS,
-} from '../../../../../src/electron/main/agentDispatcher/agentRateLimits';
+import { AGENT_RATE_LIMITS } from '../../../../../src/electron/main/agentDispatcher/agentRateLimits';
 import type {
   AgentDispatchContext,
   AgentRateLimiter,
@@ -175,6 +172,18 @@ describe('createAgentRateLimiter', () => {
       expect(await limiter.check(ctx(), READ, {})).not.toBeNull();
     });
 
+    it('61 concurrent reads for one host: exactly 60 are admitted', async () => {
+      const results = await Promise.all(
+        Array.from({ length: 61 }, (_, i) =>
+          limiter.check(ctx('claude-code', `s${i % 3}`), READ, {})
+        )
+      );
+      expect(results.filter((r) => r === null)).toHaveLength(60);
+      expect(results.filter((r) => r?.reason === 'RATE_LIMITED')).toHaveLength(
+        1
+      );
+    });
+
     it('a refused call takes no unit of the budget', async () => {
       await admit(READ, 60);
       for (let i = 0; i < 5; i += 1) await limiter.check(ctx(), READ, {});
@@ -255,9 +264,6 @@ describe('createAgentRateLimiter', () => {
       expect(isTraversalCall(READ, { include_relations: true })).toBe(true);
       expect(isTraversalCall(READ, { include_relations: false })).toBe(false);
       expect(isTraversalCall(READ, {})).toBe(false);
-      for (const name of AGENT_TRAVERSAL_TOOLS) {
-        expect(isTraversalCall({ name }, {})).toBe(true);
-      }
       limiter = createAgentRateLimiter({
         now: () => clock,
         limits: { max_traversals: 1 },
@@ -270,6 +276,23 @@ describe('createAgentRateLimiter', () => {
         (await limiter.check(ctx(), READ, { include_relations: true }))?.reason
       ).toBe('session_ceiling');
       await admit(READ, 1);
+    });
+
+    it.each([
+      'get-relations',
+      'find-path',
+      'common-connections',
+      'get-network',
+    ])('%s is a traversal tool', async (name) => {
+      limiter = createAgentRateLimiter({
+        now: () => clock,
+        limits: { max_traversals: 1 },
+      });
+      const entry = getCatalogEntry(name);
+      await limiter.record!(ctx(), entry, { args: {}, result: text({}) });
+      expect((await limiter.check(ctx(), entry, {}))?.reason).toBe(
+        'session_ceiling'
+      );
     });
 
     it.each(['find-duplicates', 'find-path', 'crm-summary', 'gap-analysis'])(
@@ -326,6 +349,44 @@ describe('createAgentRateLimiter', () => {
       expect(
         (await limiter.check(ctx('claude-code', 'new'), READ, {}))?.reason
       ).toBe('session_ceiling');
+    });
+
+    it('ceiling window: response bytes leave 24 h after they were recorded', async () => {
+      await limiter.record!(ctx(), READ, {
+        args: {},
+        result: {
+          content: [
+            {
+              type: 'text',
+              text: 'b'.repeat(AGENT_RATE_LIMITS.max_response_bytes),
+            },
+          ],
+        },
+      });
+      clock += DAY - 1;
+      expect((await limiter.check(ctx(), READ, {}))?.reason).toBe(
+        'session_ceiling'
+      );
+      clock += 1;
+      await admit(READ, 1);
+    });
+
+    it('ceiling window: traversals leave 24 h after they were recorded', async () => {
+      limiter = createAgentRateLimiter({
+        now: () => clock,
+        limits: { max_traversals: 1 },
+      });
+      const relations = getCatalogEntry('get-relations');
+      await limiter.record!(ctx(), relations, {
+        args: {},
+        result: text({ relations: [] }),
+      });
+      clock += DAY - 1;
+      expect((await limiter.check(ctx(), relations, {}))?.reason).toBe(
+        'session_ceiling'
+      );
+      clock += 1;
+      await admit(relations, 1);
     });
 
     it('ceiling window: counts leave 24 h after they were recorded', async () => {

@@ -171,6 +171,19 @@ describe('dispatcher with the per-host limiter (Story 71.8)', () => {
   // propose-only tools are not served to ledger hosts until 77.6
   // (`LEDGER_SERVED_CLASSES`), so a write never reaches the limiter here.
 
+  it('61 concurrent calls from one host: exactly 60 run', async () => {
+    const results = await Promise.all(
+      Array.from({ length: 61 }, (_, i) =>
+        dispatcher.call(i % 2 ? A1 : A2, FIND)
+      )
+    );
+    expect(results.filter((r) => r.isError === undefined)).toHaveLength(60);
+    expect(
+      results.filter((r) => readAgentErrorCode(r) === 'RATE_LIMITED')
+    ).toHaveLength(1);
+    expect(handler).toHaveBeenCalledTimes(60);
+  });
+
   it('shared budget: two sessions of one host, 40 reads each, are capped together at 60', async () => {
     const first = await calls(A1, FIND, 40);
     const second = await calls(A2, FIND, 40);

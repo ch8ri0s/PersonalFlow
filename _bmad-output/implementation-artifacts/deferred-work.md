@@ -3326,7 +3326,8 @@ origin: review of branch `fix/dw-282-dedup-sees-edited-and-synced-contacts` (spe
 location: src/services/kg/workflows/deduplication/blocking/BlockingKeyService.ts (loadStoredFields)
 severity: medium
 reason: `ContactUpdateWorkflow` writes `contact_data` to properties only and `add/update/remove_emails|phones` to entities only, so the two stores diverge. `loadStoredFields` lets properties win and uses entities only to fill gaps, so an `update_phones` on a contact whose `properties.phone` holds the old number keeps the old key; flipping precedence would make `contact_data` edits stale instead. Needs one source of truth for a contact's primary email/phone (or keep properties in sync on entity edits).
-status: open
+status: done 2026-11-25
+resolution: branch `fix/dw-dedup-keying-rule` (Lot P, `spec-dw-298-299-300-339-340-dedup-keying-rule.md`) — `BlockingKeyService.loadStoredFields` precedence for the single email/phone is now the primary-flagged Email/Phone entity, else the only one, else properties, else live source records (else the first of several unflagged entities); the properties-win early return is gone and the tests that pinned it are flipped.
 decision: 2026-11-25 The primary Email/Phone entity wins over properties — when a contact's primary `has_email`/`has_phone` entity and its properties disagree, the entity wins for the dedup keys (user answer, split out of the Lot O spec `spec-dw-301-305-dedup-key-freshness-write-paths.md`).
 
 ### DW-299: Contacts keyed before DW-282 are never re-keyed from stored state
@@ -3335,7 +3336,8 @@ origin: review of branch `fix/dw-282-dedup-sees-edited-and-synced-contacts` (spe
 location: src/services/kg/workflows/deduplication/HistoricalDedupSweep.ts (backfill selection)
 severity: medium
 reason: The backfill selects only rows whose properties hold a blockable email/phone, so Apple engine contacts (emails/phones only in source records) and contacts edited through Email/Phone entities before this change keep properties-only keys until they are edited or recreated; a new duplicate of them finds no candidate. Needs a one-time recompute of every current contact. Company and LinkedIn keys are also never filled from source records. Blocked on DW-298: the one-time recompute must run with the precedence DW-298 settles, or it re-keys every contact twice.
-status: open
+status: done 2026-11-25
+resolution: branch `fix/dw-dedup-keying-rule` (Lot P, `spec-dw-298-299-300-339-340-dedup-keying-rule.md`) — a sealed, one-shot, non-blocking startup job (`src/electron/initialization/blocking-key-rekey.ts`, seal `dedup.blockingKeyRekey.v1`, wired after the consent backfill in `registerServiceHandlers`) re-keys every current contact from stored state in yielding chunks via `rekeyContacts` on the factory-built stored-state service, which also fills `contact_blocking_key_values`. The company/LinkedIn-from-source-records gap is carried to DW-346.
 
 ### DW-300: The full "Find duplicates" sweep blocks and scores on properties only while the targeted check uses stored state
 
@@ -3343,8 +3345,9 @@ origin: review of branch `fix/dw-282-dedup-sees-edited-and-synced-contacts` (spe
 location: src/services/kg/workflows/deduplication/HistoricalDedupSweep.ts (fieldsOf)
 severity: medium
 reason: Targeted mode fills email/phone from Email/Phone entities and source records; the full sweep (first-sync and manual) still reads properties only, so the same pair can score differently and a contact whose email lives only in an entity is not paired on it by "Find duplicates". Switching the full sweep changes first-sync auto-merge scoring, so it needs a deliberate decision and a sensitivity check.
-status: open
-decision: 2026-11-25 The full sweep switches to stored state, validated by `merge-sensitivity` — first-sync and manual "Find duplicates" block and score on the same stored state as the targeted check; the `merge-sensitivity` integration suite is the gate for the scoring shift (user answer, split out of the Lot O spec `spec-dw-301-305-dedup-key-freshness-write-paths.md`).
+status: done 2026-11-25
+resolution: branch `fix/dw-dedup-keying-rule` (Lot P, `spec-dw-298-299-300-339-340-dedup-keying-rule.md`) — the full sweep blocks and scores on stored state, read with `BlockingKeyService.loadStoredFieldsBatch` once per page and once per contact for uncached candidates; the corpus gate runs on `createStoredStateBlockingKeyService` and still shows autoMerged 1 / queued 2 / truncatedCandidates 0.
+decision: 2026-11-25 The full sweep switches to stored state — first-sync and manual "Find duplicates" block and score on the same stored state as the targeted check (user answer, split out of the Lot O spec `spec-dw-301-305-dedup-key-freshness-write-paths.md`). Gate corrected 2026-11-25 (user decision, Lot P): `merge-sensitivity` does not measure scoring; the gate is `tests/integration/deduplication/corpus-migration-sweep.integration.test.ts` run on the full stored-state key service (`autoMerged === 1`, `queued >= 2`) plus `tests/integration/kg/dedup-edited-and-new-contacts.test.ts`.
 
 ### DW-301: Merges from the review queue or a sweep auto-merge do not recompute the survivor's blocking keys
 
@@ -3694,7 +3697,8 @@ location: src/services/kg/workflows/deduplication/blocking/BlockingKeyService.ts
 source_spec: `spec-dw-301-305-dedup-key-freshness-write-paths.md`
 severity: low
 reason: `AppleLocalStore.tombstone` keeps the last payload and only marks `provenance.deleted`; `ContactSourceRecordRepository.getByEntity` does not filter tombstones, so `loadStoredFields` still fills a missing email/phone from the deleted card. DW-302 now re-keys a tombstoned contact, but the recompute keeps the deleted card's values. Skip tombstoned records when reading source-record elements (Lot O could not change `loadStoredFields`).
-status: open
+status: done 2026-11-25
+resolution: branch `fix/dw-dedup-keying-rule` (Lot P, `spec-dw-298-299-300-339-340-dedup-keying-rule.md`) — key reads use the new `ContactSourceRecordRepository.getLiveByEntity` / `getLiveByEntities`, which reuse `NOT_TOMBSTONED`; `getByEntity` stays unfiltered for the same-source checks.
 
 ### DW-340: Blocking keys hold one email/phone per contact, so a merge survivor that already has an email is not keyed on the loser's
 
@@ -3703,7 +3707,8 @@ location: src/services/kg/workflows/deduplication/blocking/BlockingKeyService.ts
 source_spec: `spec-dw-301-305-dedup-key-freshness-write-paths.md`
 severity: medium
 reason: `contact_blocking_keys` has a single `email_norm` and `phone_e164` column, and `loadStoredFields` fills them with `??=` (stored properties win, entities and source records only fill gaps). DW-301 re-keys a merge survivor, but when the survivor already had an email or phone, the loser's moved-over email/phone never becomes a key, so a new contact sharing only the loser's address finds no candidate. Belongs with the DW-298 keying-rule lot: either key every email/phone (a child key table) or decide which one wins.
-status: open
+status: done 2026-11-25
+resolution: branch `fix/dw-dedup-keying-rule` (Lot P, `spec-dw-298-299-300-339-340-dedup-keying-rule.md`) — migration `20261125120000-add-contact-blocking-key-values` adds a child table holding every normalised email/phone of a contact; the repository upsert replaces it in the parent row's transaction, `deleteByEntity` clears it, and `getCandidates` adds one index-backed UNION branch per value, ranked so strong-key candidates survive the fan-out cap.
 
 ### DW-341: `kg:privacy:getIntegrationManifests` (all manifests) has no renderer consumer after `useIntegrationManifests` was deleted
 
@@ -3734,3 +3739,48 @@ severity: low
 reason: `ipc-contract-integrity` checks handlers against preload and allowlists, but not that each method on a renderer `*Operations` contract has a registered main handler — the gap that let twelve unserved `tag:*` methods accumulate (DW-292). And nothing lints a fixture under `src/plugins/**`, so a hand-written plugin `patterns` list could silently drop the `IEntityRepository` `Entity` ban again (DW-235). Add a contract→handler parity check (start with `TagOperations`) and a plugin-glob fixture or a test that the plugin block includes every `SRC_RESTRICTED_IMPORT_PATTERNS` entry.
 status: done 2026-11-26
 resolution: Lot T — contract → handler parity already existed: `tests/unit/electron/ipc-contract-mirrors.test.ts` with the `ipc-mirror-baseline.json` ratchet (it caught Lot Q's 12 removed tag channels); the baseline's stale `tag:*` attribution is removed. New `tests/unit/architecture/plugin-lint-patterns.test.ts` compares ESLint's effective config for a `src/plugins/**` file against a plain `src/**` file and fails if any shared `no-restricted-imports` pattern is missing (verified by removing the spread).
+
+### DW-345: The sweep's blocking-key backfill and the startup re-key job still re-key one contact at a time
+
+origin: Lot P (`spec-dw-298-299-300-339-340-dedup-keying-rule.md`), DW-300 duration check, 2026-11-25
+location: src/services/kg/workflows/deduplication/HistoricalDedupSweep.ts (backfillBlockingKeys), src/electron/initialization/blocking-key-rekey.ts (runBlockingKeyRekey)
+source_spec: `spec-dw-298-299-300-339-340-dedup-keying-rule.md`
+severity: low
+reason: The full sweep's scan now reads stored state in batches, but its backfill phase still calls `recomputeForEntity` per contact: three reads (properties, Email/Phone relations, live source records) plus a transaction that rewrites the parent row and the child key rows. On the 5,006-contact corpus, where no contact has a key row yet, the backfill takes about 380-535 ms of the sweep's ~550-900 ms. The same corpus on the production factory took ~210-300 ms before Lot P. The cost comes from DW-298, which removed the early return that skipped the relation and source reads, and DW-340, which made each upsert a transaction that rewrites the child rows. A first sync on a large base pays this once. The one-shot startup re-key job (`src/electron/initialization/blocking-key-rekey.ts`, DW-299) has the same per-contact cost over the whole base: it pages ids in chunks of 200 but calls `rekeyContacts` → `recomputeForEntity` per id. It yields between chunks, so the main thread is not blocked, but it takes longer. Batch both like the scan (`loadStoredFieldsBatch` plus a batched upsert) if first-sync or first-launch time becomes a problem.
+status: open
+
+### DW-346: Company and LinkedIn blocking keys are never filled from source records
+
+origin: carried from DW-299 (closed by Lot P, `spec-dw-298-299-300-339-340-dedup-keying-rule.md`), 2026-11-25
+location: src/services/kg/workflows/deduplication/blocking/BlockingKeyService.ts (resolveStoredFields)
+source_spec: `spec-dw-298-299-300-339-340-dedup-keying-rule.md`
+severity: low
+reason: Stored-state keying reads email/phone from Email/Phone entities, properties and live source records, but `company_domain` and `linkedin_url_norm` come from properties only. An Apple engine contact whose company or LinkedIn URL lives only in its source record gets no company/LinkedIn key, so it is found on those keys only once the value reaches its properties.
+status: open
+
+### DW-347: The full sweep scores a pair on each side's precedence email/phone, not on the address they share
+
+origin: Lot P review (`spec-dw-298-299-300-339-340-dedup-keying-rule.md`), 2026-11-25
+location: src/services/kg/workflows/deduplication/HistoricalDedupSweep.ts (toFsRecord)
+source_spec: `spec-dw-298-299-300-339-340-dedup-keying-rule.md`
+severity: medium
+reason: DW-340 makes every email/phone a candidate key, but `toFsRecord` still hands the matcher each side's single precedence email/phone. A pair found only through a non-precedence child key (A's work address equals B's only address) is scored against A's other address, so the email/phone comparison reads as a mismatch. Score on a shared normalised address when one exists. This moves auto-merge scoring, so it needs the corpus gate (`corpus-migration-sweep.integration.test.ts`: autoMerged 1, queued >= 2) and a user decision.
+status: open
+
+### DW-348: Same-source checks still count tombstoned source records
+
+origin: Lot P review (`spec-dw-298-299-300-339-340-dedup-keying-rule.md`), 2026-11-25
+location: src/repositories/ContactSourceRecordRepository.ts (getByEntity), src/services/kg/workflows/deduplication/HistoricalDedupSweep.ts (hasSourceRecord, entitiesShareAConnector), src/services/kg/workflows/deduplication/scoring/UnifiedDedupMatcher.ts
+source_spec: `spec-dw-298-299-300-339-340-dedup-keying-rule.md`
+severity: low
+reason: DW-339 filtered tombstones only for key reads (`getLiveByEntity`). `getByEntity` stays tombstone-blind, and the sweep's `hasSourceRecord` / `entitiesShareAConnector` and the matcher's same-source resolution read it. A deleted Apple card therefore still decides "same source" (blocking an auto-merge) and still satisfies the "both sides have a source" safety check. Switching them to live records changes auto-merge eligibility, so it needs the corpus gate.
+status: open
+
+### DW-349: No test asserts that bootstrap starts the startup backfills
+
+origin: Lot P review (`spec-dw-298-299-300-339-340-dedup-keying-rule.md`), 2026-11-25
+location: src/main/index.ts (registerServiceHandlers)
+source_spec: `spec-dw-298-299-300-339-340-dedup-keying-rule.md`
+severity: low
+reason: `registerServiceHandlers` calls `startConsentBackfill(services)` and `startBlockingKeyRekey(services)`, and both are unit-tested only as functions. Nothing fails if either call is dropped from bootstrap, which would silently stop the consent grandfathering or the one-time blocking-key re-key. Add a test that runs `registerServiceHandlers` (or an extracted post-registration step) and asserts both are started.
+status: open

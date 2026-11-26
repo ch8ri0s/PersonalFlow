@@ -71,6 +71,7 @@ const WIPED_TABLES = [
   'calendar_sync_state',
   'chat_messages',
   'connector_analytics',
+  'contact_blocking_key_values',
   'contact_blocking_keys',
   'contact_field_pins',
   'contact_interactions',

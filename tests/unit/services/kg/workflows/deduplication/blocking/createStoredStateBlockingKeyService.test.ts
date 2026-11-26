@@ -11,6 +11,7 @@ vi.unmock('better-sqlite3-multiple-ciphers');
 
 import Database from 'better-sqlite3';
 import { createStoredStateBlockingKeyService } from '../../../../../../../src/services/kg/workflows/deduplication/blocking/createStoredStateBlockingKeyService';
+import { rekeyContacts } from '../../../../../../../src/services/kg/workflows/deduplication/blocking/rekeyContacts';
 import { BlockingKeyRepository } from '../../../../../../../src/repositories/BlockingKeyRepository';
 import { ContactSourceRecordRepository } from '../../../../../../../src/repositories/ContactSourceRecordRepository';
 import type { IDatabaseAccess } from '../../../../../../../src/types/IDatabaseAccess';
@@ -129,5 +130,237 @@ describe('createStoredStateBlockingKeyService (DW-282)', () => {
     createStoredStateBlockingKeyService(access).recomputeForEntity('c1');
 
     expect(emailKeyOf('c1')).toBe('grace@navy.ch');
+  });
+  describe('recomputeForEntities (DW-345)', () => {
+    function relate(options: {
+      id: string;
+      contact: string;
+      target: string;
+      type: 'has_email' | 'has_phone';
+      primary: boolean;
+      createdAt: string;
+    }): void {
+      db.prepare(
+        `INSERT INTO relations (id, from_entity_id, to_entity_id, relation_type, properties, created_at)
+         VALUES (?, ?, ?, ?, ?, ?)`
+      ).run(
+        options.id,
+        options.contact,
+        options.target,
+        options.type,
+        JSON.stringify(options.primary ? { is_primary: true } : {}),
+        options.createdAt
+      );
+    }
+
+    function sourceRecord(
+      entityId: string,
+      remoteId: string,
+      emails: string[],
+      deleted = false
+    ): void {
+      new ContactSourceRecordRepository(access).upsert(
+        {
+          entityId,
+          connector: 'apple',
+          source: 'apple',
+          remoteId,
+          payload: {
+            methods: emails.map((value) => ({ method_type: 'email', value })),
+          },
+          provenance: deleted ? { deleted: true } : {},
+          observedAt: Date.now(),
+        },
+        'apple'
+      );
+    }
+
+    /** Mixed stored states, one per precedence branch. */
+    function seedMixedContacts(): string[] {
+      // Properties only.
+      seedEntity('p-props', 'Contact', {
+        first_name: 'Ada',
+        last_name: 'Lovelace',
+        email: 'Ada+x@Example.com',
+        emails: ['ada.other@example.com'],
+        phone: '079 123 45 67',
+        company: 'Analytical Engines SA',
+        linkedin_url: 'https://www.linkedin.com/in/ada/',
+      });
+      // A primary Email entity over a stale properties email, plus an
+      // unflagged second one and a phone entity.
+      seedEntity('p-primary', 'Contact', {
+        first_name: 'Grace',
+        email: 'stale@navy.ch',
+      });
+      seedEntity('e-primary', 'Email', { address: 'grace@navy.ch' });
+      seedEntity('e-other', 'Email', { address: 'hopper@navy.ch' });
+      seedEntity('ph-primary', 'Phone', { number: '+41 79 555 66 77' });
+      relate({
+        id: 'r-p1',
+        contact: 'p-primary',
+        target: 'e-primary',
+        type: 'has_email',
+        primary: true,
+        createdAt: '2026-01-02 00:00:00',
+      });
+      relate({
+        id: 'r-p2',
+        contact: 'p-primary',
+        target: 'e-other',
+        type: 'has_email',
+        primary: false,
+        createdAt: '2026-01-01 00:00:00',
+      });
+      relate({
+        id: 'r-p3',
+        contact: 'p-primary',
+        target: 'ph-primary',
+        type: 'has_phone',
+        primary: true,
+        createdAt: '2026-01-01 00:00:00',
+      });
+      // Several primary Email entities: the oldest relation wins.
+      seedEntity('p-several', 'Contact', { first_name: 'Katherine' });
+      seedEntity('e-newer', 'Email', { address: 'newer@nasa.gov' });
+      seedEntity('e-older', 'Email', { address: 'older@nasa.gov' });
+      relate({
+        id: 'r-s1',
+        contact: 'p-several',
+        target: 'e-newer',
+        type: 'has_email',
+        primary: true,
+        createdAt: '2026-03-01 00:00:00',
+      });
+      relate({
+        id: 'r-s2',
+        contact: 'p-several',
+        target: 'e-older',
+        type: 'has_email',
+        primary: true,
+        createdAt: '2026-02-01 00:00:00',
+      });
+      // Source-record only, two live records with different emails.
+      seedEntity('p-source', 'Contact', { first_name: 'Mary' });
+      sourceRecord('p-source', 'MJ-1:ABPerson', ['mary@apple.ch']);
+      sourceRecord('p-source', 'MJ-2:ABPerson', ['jackson@apple.ch']);
+      // Records are read oldest first (ORDER BY entity_id, created_at, id).
+      db.prepare(
+        `UPDATE contact_source_records SET created_at = CASE remote_id
+           WHEN 'MJ-1:ABPerson' THEN 100 ELSE 200 END
+          WHERE entity_id = 'p-source'`
+      ).run();
+      // A tombstoned source record next to a live one.
+      seedEntity('p-tomb', 'Contact', { first_name: 'Dorothy' });
+      sourceRecord('p-tomb', 'DV-1:ABPerson', ['deleted@apple.ch'], true);
+      sourceRecord('p-tomb', 'DV-2:ABPerson', ['live@apple.ch']);
+      // Not a current Contact any more (merged-away loser), plus a missing id.
+      seedEntity('p-gone', 'Contact', { email: 'gone@x.ch' });
+      db.prepare(
+        `UPDATE entities SET is_current = 0 WHERE id = 'p-gone'`
+      ).run();
+      return [
+        'p-props',
+        'p-primary',
+        'p-several',
+        'p-source',
+        'p-tomb',
+        'p-gone',
+        'p-missing',
+      ];
+    }
+
+    /** Stale key rows every contact starts from (replace-not-merge check). */
+    function seedStaleKeys(ids: readonly string[]): void {
+      db.exec(
+        'DELETE FROM contact_blocking_key_values; DELETE FROM contact_blocking_keys;'
+      );
+      for (const id of ids) {
+        if (id === 'p-missing') continue;
+        db.prepare(
+          `INSERT INTO contact_blocking_keys (entity_id, email_norm, name_dm, updated_at)
+           VALUES (?, 'stale@old.ch', 'STL', 0)`
+        ).run(id);
+        db.prepare(
+          `INSERT INTO contact_blocking_key_values (entity_id, kind, value)
+           VALUES (?, 'email', 'stale@old.ch')`
+        ).run(id);
+      }
+    }
+
+    function keyRows() {
+      return {
+        parents: db
+          .prepare(
+            `SELECT entity_id, email_norm, phone_e164, name_dm, company_domain, linkedin_url_norm
+               FROM contact_blocking_keys ORDER BY entity_id`
+          )
+          .all(),
+        children: db
+          .prepare(
+            `SELECT entity_id, kind, value FROM contact_blocking_key_values
+              ORDER BY entity_id, kind, value`
+          )
+          .all(),
+      };
+    }
+
+    it('writes the same parent and child rows as the per-contact path over mixed contacts', () => {
+      const ids = seedMixedContacts();
+      const service = createStoredStateBlockingKeyService(access);
+
+      seedStaleKeys(ids);
+      for (const id of ids) {
+        if (!service.recomputeForEntity(id)) service.removeForEntity(id);
+      }
+      const perContact = keyRows();
+
+      seedStaleKeys(ids);
+      const result = service.recomputeForEntities(ids);
+      const batched = keyRows();
+
+      expect(batched).toEqual(perContact);
+      expect(result).toEqual({
+        rekeyed: ['p-props', 'p-primary', 'p-several', 'p-source', 'p-tomb'],
+        removed: ['p-gone', 'p-missing'],
+      });
+      // The branches really were exercised.
+      const parent = (id: string) =>
+        new BlockingKeyRepository(access).getByEntity(id);
+      expect(parent('p-primary')?.emailNorm).toBe('grace@navy.ch');
+      expect(parent('p-several')?.emailNorm).toBe('older@nasa.gov');
+      expect(parent('p-source')?.emailNorm).toBe('mary@apple.ch');
+      expect(parent('p-tomb')?.emailNorm).toBe('live@apple.ch');
+      expect(parent('p-gone')).toBeNull();
+      expect(
+        new BlockingKeyRepository(access).getKeyValues('p-tomb').emails
+      ).toEqual(['live@apple.ch']);
+    });
+
+    it('rekeyContacts: a contact whose write throws in the batch fails alone, the others are re-keyed', () => {
+      for (const id of ['k1', 'bad', 'k2']) {
+        seedEntity(id, 'Contact', { email: `${id}@x.ch` });
+      }
+      db.exec(`
+        CREATE TRIGGER reject_bad BEFORE INSERT ON contact_blocking_key_values
+        WHEN NEW.entity_id = 'bad'
+        BEGIN SELECT RAISE(ABORT, 'bad contact'); END;
+      `);
+      const failed: string[] = [];
+
+      const ok = rekeyContacts(
+        createStoredStateBlockingKeyService(access),
+        ['k1', 'bad', 'k2'],
+        'test',
+        failed
+      );
+
+      expect(ok).toBe(2);
+      expect(failed).toEqual(['bad']);
+      expect(db.inTransaction).toBe(false);
+      expect(emailKeyOf('k1')).toBe('k1@x.ch');
+      expect(emailKeyOf('k2')).toBe('k2@x.ch');
+      expect(emailKeyOf('bad')).toBeUndefined();
+    });
   });
 });

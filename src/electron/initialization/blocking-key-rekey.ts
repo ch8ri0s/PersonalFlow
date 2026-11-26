@@ -19,6 +19,8 @@
  *
  * Never blocks the main thread: contacts are re-keyed in chunks of
  * {@link REKEY_CHUNK_SIZE}, yielding to the event loop before each chunk.
+ * DW-345: each chunk is one batched read and one transaction
+ * (`rekeyContacts`), retried contact by contact if that batch throws.
  */
 import { setImmediate } from 'node:timers';
 import { logger } from '../../utils/logger';

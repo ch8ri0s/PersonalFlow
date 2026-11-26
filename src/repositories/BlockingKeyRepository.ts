@@ -78,6 +78,31 @@ export class BlockingKeyRepository {
     });
   }
 
+  /**
+   * DW-345: {@link upsert} for many contacts, plus {@link deleteByEntity}
+   * for `removedEntityIds`, in ONE transaction (same statements, no savepoint
+   * per contact). All-or-nothing: a failing row rolls the whole batch back,
+   * so the caller can retry contact by contact. An id listed in both
+   * `entries` and `removedEntityIds` is removed, not written: removal wins.
+   */
+  upsertMany(
+    entries: ReadonlyArray<{ entityId: string; keys: ContactBlockingKeys }>,
+    removedEntityIds: readonly string[] = []
+  ): void {
+    const removed = new Set(removedEntityIds);
+    const written = entries.filter(({ entityId }) => !removed.has(entityId));
+    if (written.length === 0 && removed.size === 0) return;
+    this.db.withTransaction(() => {
+      for (const { entityId, keys } of written) {
+        this.upsertParentRow(entityId, keys);
+        this.replaceKeyValues(entityId, keys);
+      }
+      for (const entityId of removedEntityIds) {
+        this.deleteRows(entityId);
+      }
+    });
+  }
+
   private upsertParentRow(entityId: string, keys: ContactBlockingKeys): void {
     const stmt = this.db.prepare(`
       INSERT INTO contact_blocking_keys
@@ -234,14 +259,16 @@ export class BlockingKeyRepository {
    * are soft-deleted, so the FK cascade never fires for them.
    */
   deleteByEntity(entityId: string): void {
-    this.db.withTransaction(() => {
-      this.db
-        .prepare(`DELETE FROM contact_blocking_key_values WHERE entity_id = ?`)
-        .run(entityId);
-      this.db
-        .prepare(`DELETE FROM contact_blocking_keys WHERE entity_id = ?`)
-        .run(entityId);
-    });
+    this.db.withTransaction(() => this.deleteRows(entityId));
+  }
+
+  private deleteRows(entityId: string): void {
+    this.db
+      .prepare(`DELETE FROM contact_blocking_key_values WHERE entity_id = ?`)
+      .run(entityId);
+    this.db
+      .prepare(`DELETE FROM contact_blocking_keys WHERE entity_id = ?`)
+      .run(entityId);
   }
 
   /**

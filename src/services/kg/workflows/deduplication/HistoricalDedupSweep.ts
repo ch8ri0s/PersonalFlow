@@ -72,6 +72,7 @@ import type {
 } from './scoring/UnifiedDedupMatcher';
 import type { FsComparisonRecord } from './scoring/FellegiSunterMatcher';
 import type { BlockingKeyService } from './blocking/BlockingKeyService';
+import { rekeyContacts } from './blocking/rekeyContacts';
 import {
   extractContactFields,
   parseContactProperties,
@@ -319,28 +320,32 @@ export class HistoricalDedupSweep {
       }>(BACKFILL_BATCH_SQL, [afterId, batchSize]);
       if (rows.length === 0) return;
 
-      for (const row of rows) {
-        // Per-row isolation: one malformed/racing row (e.g. a concurrent
-        // blocking-key write for the same entity) must never abort the whole
-        // sweep. A skipped row still matches BACKFILL_BATCH_SQL, so it is
-        // retried next run.
-        // (Story 52.7 review)
-        try {
-          // DW-282: recompute from stored state (Email/Phone entities,
-          // properties, live source records — DW-298 precedence) — a
-          // properties-only rewrite would wipe a key those sources supplied.
-          this.deps.blockingKeyService.recomputeForEntity(row.id);
-        } catch (error) {
-          logger.error(
-            'HistoricalDedupSweep: blocking-key backfill failed for entity',
-            {
-              entityId: row.id,
-              error: error instanceof Error ? error.message : String(error),
-            }
-          );
-        }
-      }
+      this.backfillPage(rows.map((row) => row.id));
       afterId = rows.at(-1)!.id;
+    }
+  }
+
+  /**
+   * DW-345: re-key one backfill page through `rekeyContacts` — one batched
+   * stored-state read and one transaction, retried contact by contact if the
+   * batch throws (a no-longer-current id then has its key rows removed, as in
+   * the batch). DW-282: keys come from stored state (Email/Phone entities,
+   * properties, live source records — DW-298 precedence), never a
+   * properties-only rewrite. Skip-and-continue: never throws; a failed id
+   * still matches BACKFILL_BATCH_SQL, so it is retried next run.
+   */
+  private backfillPage(ids: readonly string[]): void {
+    const failedIds: string[] = [];
+    rekeyContacts(
+      this.deps.blockingKeyService,
+      ids,
+      'HistoricalDedupSweep backfill',
+      failedIds
+    );
+    if (failedIds.length > 0) {
+      logger.error('HistoricalDedupSweep: blocking-key backfill failed', {
+        failedIds,
+      });
     }
   }
 

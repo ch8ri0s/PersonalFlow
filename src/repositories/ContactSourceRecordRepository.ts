@@ -214,7 +214,8 @@ export class ContactSourceRecordRepository {
         .prepare(
           `SELECT id, entity_id, connector, source, remote_id, payload, provenance, observed_at, created_at, updated_at
            FROM contact_source_records
-           WHERE entity_id IN (${placeholders}) AND ${NOT_TOMBSTONED}`
+           WHERE entity_id IN (${placeholders}) AND ${NOT_TOMBSTONED}
+           ORDER BY entity_id, created_at, id`
         )
         .all(...chunk) as ContactSourceRecordRow[];
       for (const row of rows) records.push(this.toRecord(row));

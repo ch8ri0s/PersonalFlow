@@ -229,6 +229,126 @@ describe('BlockingKeyRepository', () => {
     });
   });
 
+  describe('upsertMany (DW-345)', () => {
+    const parentRow = (id: string) =>
+      rawDb
+        .prepare(
+          `SELECT entity_id, email_norm, phone_e164, name_dm, company_domain, linkedin_url_norm
+             FROM contact_blocking_keys WHERE entity_id = ?`
+        )
+        .get(id);
+
+    it('writes the same parent and child rows as one upsert per contact', () => {
+      const entries = [
+        {
+          entityId: 'e1',
+          keys: makeKeys({
+            emailNorm: 'a@b.com',
+            emailNorms: ['a@b.com', 'b@b.com'],
+            nameDm: 'ANT',
+          }),
+        },
+        {
+          entityId: 'e2',
+          keys: makeKeys({
+            phoneE164: '+41791234567',
+            phoneE164s: ['+41791234567', '+41795556677'],
+            companyDomain: 'acme',
+          }),
+        },
+      ];
+      repo.upsert('e1', makeKeys({ emailNorms: ['stale@b.com'] }));
+
+      repo.upsertMany(entries);
+      const batched = entries.map(({ entityId }) => ({
+        parent: parentRow(entityId),
+        children: repo.getKeyValues(entityId),
+      }));
+      for (const { entityId, keys } of entries) repo.upsert(entityId, keys);
+      const single = entries.map(({ entityId }) => ({
+        parent: parentRow(entityId),
+        children: repo.getKeyValues(entityId),
+      }));
+
+      expect(batched).toEqual(single);
+      expect(batched[0].children.emails).toEqual(['a@b.com', 'b@b.com']);
+    });
+
+    it('removes the parent and child rows of the removed ids in the same call', () => {
+      repo.upsert('e3', makeKeys({ emailNorm: 'gone@b.com' }));
+
+      repo.upsertMany(
+        [{ entityId: 'e1', keys: makeKeys({ nameDm: 'X' }) }],
+        ['e3']
+      );
+
+      expect(repo.getByEntity('e1')).not.toBeNull();
+      expect(repo.getByEntity('e3')).toBeNull();
+      expect(repo.getKeyValues('e3').emails).toEqual([]);
+    });
+
+    it('removal wins for an id listed both as an entry and as removed', () => {
+      repo.upsert('e3', makeKeys({ emailNorm: 'gone@b.com' }));
+
+      repo.upsertMany(
+        [
+          { entityId: 'e1', keys: makeKeys({ emailNorm: 'a@b.com' }) },
+          { entityId: 'e3', keys: makeKeys({ emailNorm: 'new@b.com' }) },
+        ],
+        ['e3']
+      );
+
+      expect(repo.getByEntity('e1')?.emailNorm).toBe('a@b.com');
+      expect(repo.getByEntity('e3')).toBeNull();
+      expect(repo.getKeyValues('e3').emails).toEqual([]);
+    });
+
+    it('removes rows on a removal-only batch', () => {
+      repo.upsert('e3', makeKeys({ emailNorm: 'gone@b.com' }));
+
+      repo.upsertMany([], ['e3']);
+
+      expect(repo.getByEntity('e3')).toBeNull();
+      expect(repo.getKeyValues('e3').emails).toEqual([]);
+    });
+
+    it('rolls the whole batch back when one contact fails, leaving no transaction open', () => {
+      repo.upsert('e3', makeKeys({ emailNorm: 'kept@b.com' }));
+      rawDb.exec(`
+        CREATE TRIGGER reject_e2 BEFORE INSERT ON contact_blocking_key_values
+        WHEN NEW.entity_id = 'e2'
+        BEGIN SELECT RAISE(ABORT, 'e2 rejected'); END;
+      `);
+
+      expect(() =>
+        repo.upsertMany(
+          [
+            { entityId: 'e1', keys: makeKeys({ emailNorm: 'a@b.com' }) },
+            { entityId: 'e2', keys: makeKeys({ emailNorm: 'b@b.com' }) },
+          ],
+          ['e3']
+        )
+      ).toThrow(/e2 rejected/);
+      expect(rawDb.inTransaction).toBe(false);
+      expect(repo.getByEntity('e1')).toBeNull();
+      expect(repo.getByEntity('e2')).toBeNull();
+      expect(repo.getByEntity('e3')?.emailNorm).toBe('kept@b.com');
+    });
+
+    it('opens no transaction for an empty batch', () => {
+      const access = makeDbAccess(rawDb);
+      const withTransaction = vi.spyOn(access, 'withTransaction');
+
+      try {
+        new BlockingKeyRepository(access).upsertMany([]);
+
+        expect(withTransaction).not.toHaveBeenCalled();
+      } finally {
+        withTransaction.mockRestore();
+      }
+    });
+  });
+
   describe('getByEntity', () => {
     it('returns the keys (camelCase) for an existing entity', () => {
       repo.upsert(

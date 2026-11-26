@@ -2,7 +2,8 @@
 title: 'Story 71.9 — A host''s first call in a session raises a notice'
 type: 'feature'
 created: '2026-11-26'
-status: 'draft'
+status: 'in-progress'
+baseline_commit: '539538919166bafbe808561328ac28a887c2b61f'
 route: 'dispatch'
 review_loop_iteration: 0
 context:

@@ -25,6 +25,8 @@ export interface TransactionOptions {
 }
 
 export class TransactionManager {
+  /** Serialize async transactions sharing this SQLite connection. */
+  private transactionQueue: Promise<void> = Promise.resolve();
   // Accepts any IDatabaseAccess implementation (notably MainDatabaseService).
   // Previously this was `MainDatabaseService | any` to accommodate the pre-
   // commit 368383cf/36dd9967 era where callers passed `db as any`. The
@@ -46,30 +48,45 @@ export class TransactionManager {
     fn: (tx: any) => Promise<T>,
     options: TransactionOptions = {}
   ): Promise<T> {
-    const { maxRetries = 3 } = options;
-    let attempts = 0;
+    const release = await this.acquireTransactionLock();
+    try {
+      const { maxRetries = 3 } = options;
+      let attempts = 0;
 
-    while (attempts < maxRetries) {
-      try {
-        return await this.attemptTransaction(fn);
-      } catch (error) {
-        attempts++;
+      while (attempts < maxRetries) {
+        try {
+          return await this.attemptTransaction(fn);
+        } catch (error) {
+          attempts++;
 
-        const shouldContinue = await this.handleTransactionError(
-          error,
-          attempts,
-          maxRetries
-        );
+          const shouldContinue = await this.handleTransactionError(
+            error,
+            attempts,
+            maxRetries
+          );
 
-        if (shouldContinue) {
-          continue;
+          if (shouldContinue) {
+            continue;
+          }
+
+          throw error;
         }
-
-        throw error;
       }
-    }
 
-    throw new Error(`Transaction failed after ${maxRetries} attempts`);
+      throw new Error(`Transaction failed after ${maxRetries} attempts`);
+    } finally {
+      release();
+    }
+  }
+
+  private async acquireTransactionLock(): Promise<() => void> {
+    const previous = this.transactionQueue;
+    let release!: () => void;
+    this.transactionQueue = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await previous;
+    return release;
   }
 
   /**

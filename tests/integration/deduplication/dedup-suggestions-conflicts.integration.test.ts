@@ -1714,46 +1714,42 @@ describe('Dedup suggestions & conflicts (real SQLite)', () => {
       expect((await getProps(c, a.id)).city).toBe('Lausanne');
     });
 
-    // KNOWN BUG (reported, not fixed): TransactionManager has no mutex, and the merge IPC
-    // handlers do not serialize, so two interleaved merges share one SQLite connection;
-    // the loser of the race still leaves a merge_history row. Flip to `it` once fixed.
-    it.fails(
-      'two concurrent merges of the same loser: exactly one wins, the other fails cleanly',
-      async () => {
-        const p1 = await contact(c, {
-          first_name: 'Race',
-          last_name: 'Cond',
-          email: 'r@c.com',
-        });
-        const p2 = await contact(c, {
-          first_name: 'Race',
-          last_name: 'Cond',
-          email: 'r@c.com',
-        });
-        const loser = await contact(c, {
-          first_name: 'Race',
-          last_name: 'Cond',
-          email: 'r@c.com',
-        });
-        const results = await Promise.all([
-          c.merge.mergeEntities({
-            primary_entity_id: p1.id,
-            duplicate_entity_ids: [loser.id],
-            merge_strategy: 'properties',
-          }),
-          c.merge.mergeEntities({
-            primary_entity_id: p2.id,
-            duplicate_entity_ids: [loser.id],
-            merge_strategy: 'properties',
-          }),
-        ]);
-        expect(results.filter((r) => r.success)).toHaveLength(1);
-        const hist = c.dbService.db
-          .prepare('SELECT COUNT(*) n FROM merge_history')
-          .get() as { n: number };
-        expect(hist.n).toBe(1);
-      }
-    );
+    // Merge calls share one SQLite connection; TransactionManager serializes the
+    // async transactions so a stale loser can only be consumed by one merge.
+    it('two concurrent merges of the same loser: exactly one wins, the other fails cleanly', async () => {
+      const p1 = await contact(c, {
+        first_name: 'Race',
+        last_name: 'Cond',
+        email: 'r@c.com',
+      });
+      const p2 = await contact(c, {
+        first_name: 'Race',
+        last_name: 'Cond',
+        email: 'r@c.com',
+      });
+      const loser = await contact(c, {
+        first_name: 'Race',
+        last_name: 'Cond',
+        email: 'r@c.com',
+      });
+      const results = await Promise.all([
+        c.merge.mergeEntities({
+          primary_entity_id: p1.id,
+          duplicate_entity_ids: [loser.id],
+          merge_strategy: 'properties',
+        }),
+        c.merge.mergeEntities({
+          primary_entity_id: p2.id,
+          duplicate_entity_ids: [loser.id],
+          merge_strategy: 'properties',
+        }),
+      ]);
+      expect(results.filter((r) => r.success)).toHaveLength(1);
+      const hist = c.dbService.db
+        .prepare('SELECT COUNT(*) n FROM merge_history')
+        .get() as { n: number };
+      expect(hist.n).toBe(1);
+    });
   });
 
   // ───────────────────── scale ─────────────────────

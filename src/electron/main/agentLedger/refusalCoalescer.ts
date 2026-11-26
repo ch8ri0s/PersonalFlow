@@ -6,28 +6,12 @@
  * emitted as one summary when the window ends (or on {@link flushAll}, which
  * the ledger calls on stop), so a burst that stops is never lost.
  *
- * The window depends on the reason (Story 71.8): the limiter's reasons
- * (`RATE_LIMITED`, `session_ceiling`) coalesce over 60 s, so a hit is audited
- * at most once per minute per `(host, reason)`; every other reason over 10 s.
+ * A caller may give each reason its own window (Story 71.8: the agent call
+ * auditor gives the limiter's reasons 60 s).
  */
-import { AGENT_LIMITER_AUDIT_WINDOW_MS } from '../agentDispatcher/agentRateLimits';
 
-/** The default window, for every reason without one of its own. */
+/** The default window: 10 s for every refusal reason. */
 export const REFUSAL_COALESCE_WINDOW_MS = 10_000;
-
-/** Reasons with a window of their own (Story 71.8: the limiter's hits). */
-export const REFUSAL_COALESCE_WINDOWS_BY_REASON: ReadonlyMap<string, number> =
-  new Map([
-    ['RATE_LIMITED', AGENT_LIMITER_AUDIT_WINDOW_MS],
-    ['session_ceiling', AGENT_LIMITER_AUDIT_WINDOW_MS],
-  ]);
-
-/** The coalescing window of one refusal reason. */
-export function refusalCoalesceWindowMs(reason: string): number {
-  return (
-    REFUSAL_COALESCE_WINDOWS_BY_REASON.get(reason) ?? REFUSAL_COALESCE_WINDOW_MS
-  );
-}
 
 /** A count of refusals folded into one record. */
 export interface RefusalSummary {
@@ -60,7 +44,7 @@ export interface RefusalCoalescerOptions {
   now?: () => number;
   /**
    * One window for every reason, or a window per reason. Defaults to
-   * {@link refusalCoalesceWindowMs}.
+   * {@link REFUSAL_COALESCE_WINDOW_MS} for every reason.
    */
   windowMs?: number | ((reason: string) => number);
   schedule?: CoalescerScheduler;
@@ -78,7 +62,7 @@ export class RefusalCoalescer {
     this.windowMs =
       typeof windowMs === 'number'
         ? () => windowMs
-        : (windowMs ?? refusalCoalesceWindowMs);
+        : (windowMs ?? (() => REFUSAL_COALESCE_WINDOW_MS));
     this.schedule = options.schedule ?? defaultScheduler;
   }
 

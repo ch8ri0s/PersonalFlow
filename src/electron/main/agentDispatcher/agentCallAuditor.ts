@@ -34,6 +34,7 @@ import type { AuditLogSink } from '../../../mcp/auditSink';
 import type { AgentToolName } from '../../../mcp/catalog';
 import { logger } from '../../../utils/logger';
 import {
+  REFUSAL_COALESCE_WINDOW_MS,
   RefusalCoalescer,
   type CoalescerScheduler,
   type RefusalSummary,
@@ -44,6 +45,10 @@ import type {
   AgentDispatchContext,
 } from './dispatcherSeams';
 import type { ParamsHasher } from './paramsHash';
+import {
+  AGENT_LIMITER_AUDIT_WINDOW_MS,
+  AGENT_LIMITER_REASONS,
+} from './agentRateLimits';
 import { extractReturnedEntityIds } from './returnedEntityIds';
 
 export interface CreateAgentCallAuditorOptions {
@@ -75,6 +80,15 @@ interface Suppressed {
   reason: AgentCallReason;
   at: string;
   profile: string;
+}
+
+const LIMITER_REASONS: ReadonlySet<string> = new Set(AGENT_LIMITER_REASONS);
+
+/** Story 71.8: a limiter hit is audited at most once per minute per host. */
+export function agentRefusalWindowMs(reason: string): number {
+  return LIMITER_REASONS.has(reason)
+    ? AGENT_LIMITER_AUDIT_WINDOW_MS
+    : REFUSAL_COALESCE_WINDOW_MS;
 }
 
 function windowKey(host_id: string, reason: string): string {
@@ -155,6 +169,7 @@ export function createAgentCallAuditor(
       void pending.finally(() => summaryWrites.delete(pending));
     },
     now: options.now,
+    windowMs: agentRefusalWindowMs,
     schedule: options.schedule,
   });
 

@@ -21,6 +21,29 @@ import type {
   SuggestionStatus,
 } from './AISuggestion.types';
 
+/**
+ * Source filters: an exact `source_context`, and (Story 77.1, the Inbox's
+ * From agents filter) a prefix. `substr` keeps the prefix exact and
+ * case-sensitive; LIKE would treat `_` / `%` as wildcards.
+ */
+function appendSourceConditions(
+  options: SuggestionQueryOptions,
+  conditions: string[],
+  params: (string | number)[]
+): void {
+  if (options.sourceContext) {
+    conditions.push('source_context = ?');
+    params.push(options.sourceContext);
+  }
+  if (options.sourceContextPrefix) {
+    conditions.push('substr(source_context, 1, ?) = ?');
+    params.push(
+      options.sourceContextPrefix.length,
+      options.sourceContextPrefix
+    );
+  }
+}
+
 export class AISuggestionQueryRepository extends BaseAISuggestionSliceRepository {
   constructor(db: IDatabaseAccess) {
     super(db, 'ai_suggestions');
@@ -69,11 +92,7 @@ export class AISuggestionQueryRepository extends BaseAISuggestionSliceRepository
       params.push(...types);
     }
 
-    // Source context filter
-    if (options.sourceContext) {
-      conditions.push('source_context = ?');
-      params.push(options.sourceContext);
-    }
+    appendSourceConditions(options, conditions, params);
 
     // Entity filter — `ai_suggestions` has no `entity_id` column; the id
     // lives inside the JSON `payload`. Push the predicate into SQL via

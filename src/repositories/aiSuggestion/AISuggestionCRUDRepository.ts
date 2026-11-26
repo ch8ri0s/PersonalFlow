@@ -28,6 +28,7 @@ import type {
   AISuggestion,
   AISuggestionRow,
   CreateSuggestionInput,
+  PendingCap,
 } from './AISuggestion.types';
 
 /**
@@ -129,6 +130,42 @@ export class AISuggestionCRUDRepository extends BaseRepository<
 
     transaction();
     return results;
+  }
+
+  /**
+   * Story 77.1: create one suggestion unless its `(source, session)` already
+   * has `cap.limit` pending rows. The count and the insert run in one
+   * synchronous transaction, so two concurrent proposals cannot both slip
+   * under the cap. The session is read from `payload.provenance.session_id`
+   * (no schema change: `payload` is JSON). Resolves null when over the cap;
+   * nothing is written then.
+   */
+  async createWithinPendingCap(
+    input: CreateSuggestionInput,
+    cap: PendingCap
+  ): Promise<AISuggestionRow | null> {
+    const db = this.db.db;
+    const transaction = db.transaction((): AISuggestionRow | null => {
+      const counted = this.executeQueryOne<{ count: number }>(
+        `SELECT COUNT(*) AS count FROM ai_suggestions
+         WHERE status = 'pending'
+           AND source_context = ?
+           AND json_extract(payload, '$.provenance.session_id') = ?`,
+        [cap.sourceContext, cap.sessionId]
+      );
+      if ((counted?.count ?? 0) >= cap.limit) return null;
+      const { id, sql, params } = this.buildInsertPayload({
+        ...input,
+        sourceContext: cap.sourceContext,
+      });
+      this.executeStatement(sql, params);
+      this.audit.createAuditEntrySync(id, 'created');
+      return this.executeQueryOne<AISuggestionRow>(
+        `SELECT * FROM ai_suggestions WHERE id = ?`,
+        [id]
+      );
+    });
+    return transaction();
   }
 
   /**

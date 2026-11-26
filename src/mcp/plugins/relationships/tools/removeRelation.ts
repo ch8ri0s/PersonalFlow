@@ -17,7 +17,8 @@ import type {
   AgentToolHandler,
 } from '../../../catalog/handlerTypes';
 import { agentErrorResult } from '../../../../shared/agentSurface/agentSurfaceTypes';
-import { textResponse, errorResponse } from '../../../utils';
+import { errorResponse } from '../../../utils';
+import { applied, writeResultResponse } from '../../../catalog/writeResults';
 
 export const REMOVE_RELATION_NEEDS_END_DATE =
   'ended_on is required: remove-relation ends a relationship on the date it ended. Deleting a relation is done in the PersonalFLOW app.';
@@ -47,13 +48,15 @@ export function createRemoveRelationHandler(
           `Error ending relation: ${result.error || 'Failed'}`
         );
       }
-      return textResponse({
-        removed: true,
-        mode: 'ended',
-        relation_id,
-        ended_on,
-        note: 'Relationship marked as ended — history preserved for point-in-time queries.',
-      });
+      return writeResultResponse(
+        applied({
+          removed: true,
+          mode: 'ended',
+          relation_id,
+          ended_on,
+          note: 'Relationship marked as ended — history preserved for point-in-time queries.',
+        })
+      );
     } catch (error: any) {
       return errorResponse(
         `Error: ${error.message || 'Failed to end relation'}`

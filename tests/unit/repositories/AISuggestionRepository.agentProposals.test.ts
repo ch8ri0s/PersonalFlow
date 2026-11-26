@@ -1,0 +1,221 @@
+/**
+ * Story 77.1 — agent proposals in `ai_suggestions`:
+ *
+ * - `createWithinPendingCap` counts the `(source, payload.provenance.session_id)`
+ *   pending rows and inserts in one transaction; over the cap it writes
+ *   nothing and announces nothing.
+ * - `findWithOptions({ sourceContextPrefix: 'agent:' })` (the Inbox's From
+ *   agents filter) matches the prefix exactly and combines with the others.
+ */
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+
+vi.unmock('better-sqlite3');
+vi.unmock('better-sqlite3-multiple-ciphers');
+import Database from 'better-sqlite3';
+import type BetterSqlite3Ciphers from 'better-sqlite3-multiple-ciphers';
+import {
+  AISuggestionRepository,
+  type CreateSuggestionInput,
+} from '../../../src/repositories/AISuggestionRepository';
+import { up as fixAiSuggestionsSchemaUp } from '../../../src/database/migrations/20260218100000-fix-ai-suggestions-schema';
+import { up as widenJobChangeUp } from '../../../src/database/migrations/20260713020000-widen-suggestion-type-job-change';
+
+function createTestDatabase(): Database.Database {
+  const db = new Database(':memory:');
+  const migrationDb = db as unknown as BetterSqlite3Ciphers.Database;
+  fixAiSuggestionsSchemaUp(migrationDb);
+  widenJobChangeUp(migrationDb);
+  db.exec(`
+    CREATE TABLE ai_suggestion_audit (
+      id TEXT PRIMARY KEY,
+      suggestion_id TEXT NOT NULL,
+      action TEXT NOT NULL,
+      user_id TEXT,
+      entity_id TEXT,
+      original_payload TEXT,
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );
+  `);
+  return db;
+}
+
+function agentInput(
+  email: string,
+  session_id: string,
+  host = 'claude-code'
+): CreateSuggestionInput {
+  return {
+    suggestionType: 'contact',
+    payload: {
+      email,
+      provenance: {
+        host_id: host,
+        session_id,
+        tool: 'propose-contact',
+        origin: 'user_request',
+        at: '2026-11-26T10:00:00.000Z',
+      },
+    },
+    confidence: 0.5,
+    sourceContext: `agent:${host}`,
+  };
+}
+
+describe('AISuggestionRepository — agent proposals (Story 77.1)', () => {
+  let db: Database.Database;
+  let repo: AISuggestionRepository;
+  let emit: ReturnType<typeof vi.fn>;
+
+  beforeEach(() => {
+    db = createTestDatabase();
+    emit = vi.fn();
+    repo = new AISuggestionRepository(
+      { db, withTransaction: <T>(cb: () => T): T => cb() } as any,
+      { graphChangePort: { emit } as any }
+    );
+    (repo as any).clearCache();
+  });
+
+  afterEach(() => {
+    (repo as any).clearCache();
+    db.close();
+  });
+
+  const cap = (sessionId: string, limit = 2, host = 'claude-code') => ({
+    sourceContext: `agent:${host}`,
+    sessionId,
+    limit,
+  });
+
+  describe('createWithinPendingCap', () => {
+    it('creates under the cap and announces the new row', async () => {
+      const row = await repo.createWithinPendingCap(
+        agentInput('a@example.com', 's1'),
+        cap('s1')
+      );
+      expect(row).not.toBeNull();
+      expect(row!.source_context).toBe('agent:claude-code');
+      expect(row!.confidence).toBe(0.5);
+      expect(JSON.parse(row!.payload).provenance.session_id).toBe('s1');
+      expect(emit).toHaveBeenCalledWith({
+        entity_type: 'suggestion',
+        operation: 'created',
+        entity_ids: [row!.id],
+      });
+      const audit = db
+        .prepare('SELECT action FROM ai_suggestion_audit WHERE suggestion_id = ?')
+        .all(row!.id);
+      expect(audit).toEqual([{ action: 'created' }]);
+    });
+
+    it('refuses at the cap: no row, no audit, no announcement', async () => {
+      await repo.createWithinPendingCap(agentInput('a@x.example', 's1'), cap('s1'));
+      await repo.createWithinPendingCap(agentInput('b@x.example', 's1'), cap('s1'));
+      emit.mockClear();
+
+      const over = await repo.createWithinPendingCap(
+        agentInput('c@x.example', 's1'),
+        cap('s1')
+      );
+
+      expect(over).toBeNull();
+      expect(emit).not.toHaveBeenCalled();
+      const count = db
+        .prepare('SELECT COUNT(*) AS n FROM ai_suggestions')
+        .get() as { n: number };
+      expect(count.n).toBe(2);
+      const audits = db
+        .prepare('SELECT COUNT(*) AS n FROM ai_suggestion_audit')
+        .get() as { n: number };
+      expect(audits.n).toBe(2);
+    });
+
+    it('caps per session: another session of the same host is accepted', async () => {
+      await repo.createWithinPendingCap(agentInput('a@x.example', 's1'), cap('s1'));
+      await repo.createWithinPendingCap(agentInput('b@x.example', 's1'), cap('s1'));
+
+      const other = await repo.createWithinPendingCap(
+        agentInput('c@x.example', 's2'),
+        cap('s2')
+      );
+      expect(other).not.toBeNull();
+    });
+
+    it('caps per host: the same session id under another host is accepted', async () => {
+      await repo.createWithinPendingCap(agentInput('a@x.example', 's1'), cap('s1'));
+      await repo.createWithinPendingCap(agentInput('b@x.example', 's1'), cap('s1'));
+
+      const other = await repo.createWithinPendingCap(
+        agentInput('c@x.example', 's1', 'cursor'),
+        cap('s1', 2, 'cursor')
+      );
+      expect(other).not.toBeNull();
+    });
+
+    it('counts only pending rows: a reviewed proposal frees its slot', async () => {
+      const first = await repo.createWithinPendingCap(
+        agentInput('a@x.example', 's1'),
+        cap('s1')
+      );
+      await repo.createWithinPendingCap(agentInput('b@x.example', 's1'), cap('s1'));
+      await repo.dismiss(first!.id, 'user');
+
+      const next = await repo.createWithinPendingCap(
+        agentInput('c@x.example', 's1'),
+        cap('s1')
+      );
+      expect(next).not.toBeNull();
+    });
+  });
+
+  describe('findWithOptions({ sourceContextPrefix })', () => {
+    beforeEach(async () => {
+      await repo.createWithinPendingCap(agentInput('a@x.example', 's1'), cap('s1', 50));
+      await repo.create({
+        suggestionType: 'company',
+        payload: { name: 'Acme' },
+        confidence: 0.5,
+        sourceContext: 'agent:cursor',
+      });
+      for (const source of ['mcp-agent', 'gmail_scan', 'agentx', 'Agent:claude-code']) {
+        await repo.create({
+          suggestionType: 'contact',
+          payload: { email: `${source}@x.example` },
+          confidence: 0.9,
+          sourceContext: source,
+        });
+      }
+    });
+
+    it('lists only agent:<host_id> sources, exactly and case-sensitively', async () => {
+      const rows = await repo.findWithOptions({ sourceContextPrefix: 'agent:' });
+      expect(rows.map((r) => r.sourceContext).sort()).toEqual([
+        'agent:claude-code',
+        'agent:cursor',
+      ]);
+    });
+
+    it('combines with the type filter', async () => {
+      const rows = await repo.findWithOptions({
+        sourceContextPrefix: 'agent:',
+        suggestionType: 'contact',
+      });
+      expect(rows.map((r) => r.sourceContext)).toEqual(['agent:claude-code']);
+    });
+
+    it('combines with the confidence and status filters', async () => {
+      expect(
+        await repo.findWithOptions({
+          sourceContextPrefix: 'agent:',
+          minConfidence: 0.8,
+        })
+      ).toEqual([]);
+      expect(
+        await repo.findWithOptions({
+          sourceContextPrefix: 'agent:',
+          status: 'dismissed',
+        })
+      ).toEqual([]);
+    });
+  });
+});

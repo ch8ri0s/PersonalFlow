@@ -94,6 +94,8 @@ export interface SuggestionQueryOptions {
   type?: SuggestionType | SuggestionType[];
   minConfidence?: number;
   maxConfidence?: number;
+  /** Story 77.1: only sources starting with this prefix (`agent:`). */
+  sourceContextPrefix?: 'agent:';
   limit?: number;
   offset?: number;
   orderBy?: 'confidence' | 'created_at' | 'updated_at';

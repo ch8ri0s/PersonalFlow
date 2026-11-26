@@ -8,12 +8,13 @@ import { LINK_CONTACTS } from '../../../catalog/entries';
 import type {
   AgentHandlerServices,
   AgentToolHandler,
+  AgentToolResult,
 } from '../../../catalog/handlerTypes';
 import {
-  textResponse,
   errorResponse,
   recordNotFoundResponse,
 } from '../../../utils';
+import { applied, writeResultResponse } from '../../../catalog/writeResults';
 import type { AgentReadScope } from '../../../../types/kg/agentReadScopeToken';
 
 /** Load a Contact entity, or null when missing / not a Contact. */
@@ -45,16 +46,18 @@ function buildLinkResponse(opts: {
   to_name: string;
   rel_type: string;
   context?: string;
-}): ReturnType<typeof textResponse> {
-  return textResponse({
-    relation: {
-      id: opts.relation.id,
-      type: opts.rel_type,
-      from: { id: opts.from_id, name: opts.from_name },
-      to: { id: opts.to_id, name: opts.to_name },
-      context: opts.context || null,
-    },
-  });
+}): AgentToolResult {
+  return writeResultResponse(
+    applied({
+      relation: {
+        id: opts.relation.id,
+        type: opts.rel_type,
+        from: { id: opts.from_id, name: opts.from_name },
+        to: { id: opts.to_id, name: opts.to_name },
+        context: opts.context || null,
+      },
+    })
+  );
 }
 
 export function createLinkContactsHandler(

@@ -695,4 +695,58 @@ describe('SuggestionCard', () => {
       expect(container.querySelector('.my-custom-class')).toBeInTheDocument();
     });
   });
+
+  // Story 77.1: which assistant sent a proposal, and where the data came from.
+  describe('agent provenance line', () => {
+    it('reads "via {host}, from {origin}" for an agent proposal', () => {
+      renderCard({
+        sourceContext: 'agent:claude-code',
+        payload: {
+          email: 'ada@example.com',
+          provenance: {
+            host_id: 'claude-code',
+            session_id: 's1',
+            tool: 'propose-contact',
+            origin: 'user_request',
+            at: '2026-11-26T10:00:00.000Z',
+          },
+        },
+      });
+      expect(
+        screen.getByText('via Claude Code, from user request')
+      ).toBeInTheDocument();
+      expect(screen.queryByText(/Source:/)).not.toBeInTheDocument();
+    });
+
+    it('reads a missing or unknown origin as pasted content', () => {
+      renderCard({
+        sourceContext: 'agent:cursor',
+        payload: { email: 'ada@example.com', provenance: { origin: 'foo' } },
+      });
+      expect(
+        screen.getByText('via Cursor, from pasted content')
+      ).toBeInTheDocument();
+    });
+
+    it('names an unknown host generically', () => {
+      renderCard({
+        sourceContext: 'agent:some-new-host',
+        payload: { email: 'ada@example.com' },
+      });
+      expect(
+        screen.getByText('via an assistant, from pasted content')
+      ).toBeInTheDocument();
+    });
+
+    it('reads a legacy mcp-agent row as before upgrade', () => {
+      renderCard({
+        sourceContext: 'mcp-agent',
+        payload: { email: 'ada@example.com' },
+      });
+      expect(
+        screen.getByText('via an assistant (before upgrade)')
+      ).toBeInTheDocument();
+    });
+  });
 });
+

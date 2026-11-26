@@ -18,11 +18,18 @@ import { isConsentRefusalCode } from '../../utils/consentRefusalMessage';
 
 const STORAGE_KEY = 'personalflow:suggestions:filters';
 
+/** Story 77.1: every source, or only `agent:<host_id>` proposals. */
+export type SuggestionSourceFilter = 'all' | 'agents';
+
+/** `source_context` prefix of agent proposals (Story 77.1). */
+const AGENT_SOURCE_PREFIX = 'agent:';
+
 interface StoredFilters {
   statusFilter: SuggestionStatus;
   typeFilter: SuggestionType | 'all';
   confidenceFilter: 'all' | 'high' | 'low';
   sortOrder: 'confidence' | 'created_at' | 'relevance';
+  sourceFilter: SuggestionSourceFilter;
 }
 
 function loadStoredFilters(): Partial<StoredFilters> {
@@ -99,6 +106,8 @@ function useSelectionState(suggestions: Array<{ id: string }>) {
 
 export interface UseSuggestionsInboxReturn {
   // Filter state
+  sourceFilter: SuggestionSourceFilter;
+  setSourceFilter: (v: SuggestionSourceFilter) => void;
   statusFilter: SuggestionStatus;
   setStatusFilter: (v: SuggestionStatus) => void;
   typeFilter: SuggestionType | 'all';
@@ -299,7 +308,12 @@ function useActionHandlers(
   return { handleApprove, handleDismiss, handleDefer, executeBulkOperation };
 }
 
-export function useSuggestionsInbox(): UseSuggestionsInboxReturn {
+/**
+ * Filter state, persisted under {@link STORAGE_KEY}, and the list query it
+ * maps to. Story 77.1 adds the From agents source filter, which combines
+ * with the type, status and confidence filters.
+ */
+function useInboxFilters() {
   // H5 fix: Call loadStoredFilters() once and reuse the result
   const [stored] = useState(() => loadStoredFilters());
 
@@ -315,10 +329,19 @@ export function useSuggestionsInbox(): UseSuggestionsInboxReturn {
   const [sortOrder, setSortOrder] = useState<
     'confidence' | 'created_at' | 'relevance'
   >(() => stored.sortOrder ?? 'relevance');
+  const [sourceFilter, setSourceFilter] = useState<SuggestionSourceFilter>(
+    () => (stored.sourceFilter === 'agents' ? 'agents' : 'all')
+  );
   // Persist filter preferences to local storage
   useEffect(() => {
-    saveFilters({ statusFilter, typeFilter, confidenceFilter, sortOrder });
-  }, [statusFilter, typeFilter, confidenceFilter, sortOrder]);
+    saveFilters({
+      statusFilter,
+      typeFilter,
+      confidenceFilter,
+      sortOrder,
+      sourceFilter,
+    });
+  }, [statusFilter, typeFilter, confidenceFilter, sortOrder, sourceFilter]);
 
   const queryOptions = useMemo<SuggestionQueryOptions>(() => {
     // 'relevance' maps to 'confidence' since composite score is stored as confidence
@@ -333,8 +356,31 @@ export function useSuggestionsInbox(): UseSuggestionsInboxReturn {
     if (typeFilter !== 'all') options.type = typeFilter;
     if (confidenceFilter === 'high') options.minConfidence = 0.8;
     else if (confidenceFilter === 'low') options.maxConfidence = 0.6;
+    if (sourceFilter === 'agents') {
+      options.sourceContextPrefix = AGENT_SOURCE_PREFIX;
+    }
     return options;
-  }, [statusFilter, typeFilter, confidenceFilter, sortOrder]);
+  }, [statusFilter, typeFilter, confidenceFilter, sortOrder, sourceFilter]);
+
+  return {
+    filters: {
+      statusFilter,
+      setStatusFilter,
+      typeFilter,
+      setTypeFilter,
+      confidenceFilter,
+      setConfidenceFilter,
+      sortOrder,
+      setSortOrder,
+      sourceFilter,
+      setSourceFilter,
+    },
+    queryOptions,
+  };
+}
+
+export function useSuggestionsInbox(): UseSuggestionsInboxReturn {
+  const { filters, queryOptions } = useInboxFilters();
 
   const {
     suggestions,
@@ -402,14 +448,7 @@ export function useSuggestionsInbox(): UseSuggestionsInboxReturn {
     });
 
   return {
-    statusFilter,
-    setStatusFilter,
-    typeFilter,
-    setTypeFilter,
-    confidenceFilter,
-    setConfidenceFilter,
-    sortOrder,
-    setSortOrder,
+    ...filters,
     selectedIds: sel.selectedIds,
     toggleSelection: sel.toggleSelection,
     selectAll: sel.selectAll,

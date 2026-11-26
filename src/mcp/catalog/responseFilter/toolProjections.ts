@@ -25,6 +25,12 @@ const entity = record();
 
 const v = value();
 
+/**
+ * Story 77.1: the `writeResults.ts` item fields every write tool answers
+ * with (`suggestion_id` is declared per tool where it can appear).
+ */
+const WRITE_RESULT = { result: v, reason: v } as const;
+
 const gapSignal = obj({
   entity_id: ref('Contact'),
   gap_type: v,
@@ -128,15 +134,17 @@ export const TOOL_PROJECTIONS: {
     total: v,
   }),
   'add-contact': obj({
+    ...WRITE_RESULT,
     contact,
     company_created: v,
     note_created: v,
     duplicates_found: arr(contact),
     message: v,
   }),
-  'update-contact': obj({ contact }),
-  'add-note': obj({ success: v, contact }),
+  'update-contact': obj({ ...WRITE_RESULT, contact }),
+  'add-note': obj({ ...WRITE_RESULT, success: v, contact }),
   'record-interaction': obj({
+    ...WRITE_RESULT,
     success: v,
     contact,
     recorded: obj({
@@ -148,13 +156,15 @@ export const TOOL_PROJECTIONS: {
     latest_interaction: v,
   }),
   'propose-contact': obj({
-    status: v,
+    ...WRITE_RESULT,
+    legacy_status: v,
     email: value({ redact: 'email' }),
     suggestion_id: v,
     message: v,
     contact,
   }),
   'link-contacts': obj({
+    ...WRITE_RESULT,
     relation: obj({
       id: v,
       type: v,
@@ -164,6 +174,7 @@ export const TOOL_PROJECTIONS: {
     }),
   }),
   'remove-relation': obj({
+    ...WRITE_RESULT,
     removed: v,
     mode: v,
     relation_id: v,

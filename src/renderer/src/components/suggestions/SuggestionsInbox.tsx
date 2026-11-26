@@ -27,7 +27,12 @@ import { cn } from '../../lib/utils';
 import { useTranslation } from 'react-i18next';
 import { useCallback, useRef, type RefObject } from 'react';
 import { LoadingSpinner } from '../LoadingSpinner';
-import { useSuggestionsInbox } from './useSuggestionsInbox';
+import {
+  useSuggestionsInbox,
+  type SuggestionSourceFilter,
+} from './useSuggestionsInbox';
+import { SourceFilterSelect } from './SourceFilterSelect';
+import { BulkActionsBar } from './BulkActionsBar';
 import { useTagScan } from './useTagScan';
 import { ScanConsentBanner } from './ScanConsentBanner';
 
@@ -98,6 +103,8 @@ const EmptyState = ({ status }: { status: SuggestionStatus }) => {
 };
 
 interface FilterBarProps {
+  sourceFilter: SuggestionSourceFilter;
+  setSourceFilter: (v: SuggestionSourceFilter) => void;
   statusFilter: SuggestionStatus;
   setStatusFilter: (v: SuggestionStatus) => void;
   typeFilter: SuggestionType | 'all';
@@ -116,6 +123,8 @@ interface FilterBarProps {
 }
 
 const FilterBar = ({
+  sourceFilter,
+  setSourceFilter,
   statusFilter,
   setStatusFilter,
   typeFilter,
@@ -191,6 +200,8 @@ const FilterBar = ({
         </SelectContent>
       </Select>
 
+      <SourceFilterSelect value={sourceFilter} onChange={setSourceFilter} />
+
       {/* Sort: visually distinct with ArrowUpDown icon and solid border */}
       <Select
         value={sortOrder}
@@ -255,68 +266,6 @@ const FilterBar = ({
   );
 };
 
-interface BulkActionsBarProps {
-  selectedCount: number;
-  totalCount: number;
-  isProcessing: boolean;
-  onSelectAll: () => void;
-  onClearSelection: () => void;
-  onBulkApprove: () => void;
-  onBulkDismiss: () => void;
-}
-
-const BulkActionsBar = ({
-  selectedCount,
-  totalCount,
-  isProcessing,
-  onSelectAll,
-  onClearSelection,
-  onBulkApprove,
-  onBulkDismiss,
-}: BulkActionsBarProps) => {
-  const { t } = useTranslation();
-
-  return (
-    <div className="flex items-center gap-2 py-3 border-b">
-      <Button
-        variant="outline"
-        size="sm"
-        className="h-8"
-        onClick={selectedCount === totalCount ? onClearSelection : onSelectAll}
-      >
-        {selectedCount === totalCount
-          ? t('suggestions.deselectAll')
-          : t('suggestions.selectAll')}
-      </Button>
-      {selectedCount > 0 && (
-        <>
-          <span className="text-sm text-muted-foreground">
-            {t('suggestions.selected', { count: selectedCount })}
-          </span>
-          <Button
-            variant="default"
-            size="sm"
-            className="h-8"
-            onClick={onBulkApprove}
-            disabled={isProcessing}
-          >
-            {t('suggestions.approveSelected')}
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            className="h-8"
-            onClick={onBulkDismiss}
-            disabled={isProcessing}
-          >
-            {t('suggestions.dismissSelected')}
-          </Button>
-        </>
-      )}
-    </div>
-  );
-};
-
 const SuggestionsLoadingSpinner = () => (
   <div className="flex items-center justify-center py-12">
     <LoadingSpinner size="md" centered={false} />
@@ -368,6 +317,8 @@ export const SuggestionsInbox = ({ className }: SuggestionsInboxProps) => {
       />
 
       <FilterBar
+        sourceFilter={inbox.sourceFilter}
+        setSourceFilter={inbox.setSourceFilter}
         statusFilter={inbox.statusFilter}
         setStatusFilter={inbox.setStatusFilter}
         typeFilter={inbox.typeFilter}

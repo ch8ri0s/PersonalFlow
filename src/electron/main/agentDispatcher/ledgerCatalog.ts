@@ -4,9 +4,10 @@
  * whose class is in {@link LEDGER_SERVED_CLASSES}, and their `catalog`
  * descriptors.
  *
- * Write and propose-only tools are not listed, and a call to one is refused
- * `NOT_AVAILABLE_TO_HOSTS`. Story 77.6 widens the constant; nothing else
- * decides what is served.
+ * Story 77.1 serves `propose-only` tools (`propose-contact`): their mode
+ * comes from the 71.3 grant, which defaults to `propose`. Write tools are not
+ * listed until 77.4 / 77.5, and a call to one is refused
+ * `NOT_AVAILABLE_TO_HOSTS`. Nothing else decides what is served.
  */
 import { toJsonSchemaCompat } from '@modelcontextprotocol/sdk/server/zod-json-schema-compat.js';
 import { catalogForProfile } from '../../../mcp/catalog';
@@ -17,8 +18,11 @@ import type {
   AgentToolClass,
 } from '../../../mcp/catalog';
 
-/** The tool classes the ledger serves. 77.6 widens it. */
-export const LEDGER_SERVED_CLASSES: readonly AgentToolClass[] = ['read'];
+/** The tool classes the ledger serves. 77.4 / 77.5 add `write`. */
+export const LEDGER_SERVED_CLASSES: readonly AgentToolClass[] = [
+  'read',
+  'propose-only',
+];
 
 /** One `catalog` entry, as the proxy relays it to `tools/list`. */
 export interface LedgerCatalogTool {

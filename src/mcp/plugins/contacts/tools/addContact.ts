@@ -21,20 +21,25 @@ import { ADD_CONTACT, type AgentToolArgs } from '../../../catalog/entries';
 import type {
   AgentHandlerServices,
   AgentToolHandler,
+  AgentToolResult,
 } from '../../../catalog/handlerTypes';
 import type { ContactCreationWorkflowOptions } from '../../../../services/kg/workflows/contactWorkflow/ContactWorkflowFacade.types';
 import type { AgentReadScope } from '../../../../types/kg/agentReadScopeToken';
 import { HANDLER_FAILED_MESSAGE } from '../../../../shared/agentSurface/agentSurfaceTypes';
 import {
-  textResponse,
   errorResponse,
   mapEntityToContact,
 } from '../../../utils';
+import {
+  applied,
+  refused,
+  writeResultResponse,
+} from '../../../catalog/writeResults';
 
 type ContactData = ContactCreationWorkflowOptions['contact_data'];
 
 type AddContactArgs = AgentToolArgs<typeof ADD_CONTACT>;
-type ToolText = ReturnType<typeof textResponse>;
+type ToolText = AgentToolResult;
 type ToolError = ReturnType<typeof errorResponse>;
 type CreateResult = Awaited<
   ReturnType<AgentHandlerServices['contactWorkflowService']['createContact']>
@@ -116,11 +121,13 @@ async function handleDuplicateResponse(
   if (visible.length !== new Set(ids).size) return addContactFailure();
   const dupes = visible.map((entity) => mapEntityToContact(entity));
 
-  return textResponse({
-    duplicates_found: dupes,
-    message:
-      'Potential duplicates found. Use duplicate_handling: "create_anyway" to create regardless, or update the existing contact instead.',
-  });
+  return writeResultResponse(
+    refused('already_contact', {
+      duplicates_found: dupes,
+      message:
+        'Potential duplicates found. Use duplicate_handling: "create_anyway" to create regardless, or update the existing contact instead.',
+    })
+  );
 }
 
 /**
@@ -242,7 +249,7 @@ function buildSuccessResponse(
     note_created,
   };
 
-  return textResponse(response);
+  return writeResultResponse(applied(response));
 }
 
 export function createAddContactHandler(

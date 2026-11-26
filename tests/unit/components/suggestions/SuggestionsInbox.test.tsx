@@ -1433,6 +1433,66 @@ describe('SuggestionsInbox', () => {
   });
 
   // ─────────────────────────────────────────────────────────────────────────
+  // Filter: From agents (Story 77.1)
+  // ─────────────────────────────────────────────────────────────────────────
+  describe('filter: from agents', () => {
+    it('queries agent: sources only, combined with the type filter', async () => {
+      render(<SuggestionsInbox />);
+
+      fireEvent.click(screen.getByText('All Types'));
+      await waitFor(() => {
+        expect(screen.getByText('Contact')).toBeInTheDocument();
+      });
+      fireEvent.click(screen.getByText('Contact'));
+
+      fireEvent.click(screen.getByText('All sources'));
+      await waitFor(() => {
+        expect(screen.getByText('From agents')).toBeInTheDocument();
+      });
+      fireEvent.click(screen.getByText('From agents'));
+
+      await waitFor(() => {
+        expect(mockFetchSuggestions).toHaveBeenCalledWith(
+          expect.objectContaining({
+            sourceContextPrefix: 'agent:',
+            type: 'contact',
+          })
+        );
+      });
+      await waitFor(() => {
+        const stored = JSON.parse(
+          localStorage.getItem('personalflow:suggestions:filters') || '{}'
+        );
+        expect(stored.sourceFilter).toBe('agents');
+      });
+    });
+
+    it('sends no source prefix by default', async () => {
+      render(<SuggestionsInbox />);
+      await waitFor(() => {
+        expect(mockFetchSuggestions).toHaveBeenCalled();
+      });
+      for (const [options] of mockFetchSuggestions.mock.calls) {
+        expect(options.sourceContextPrefix).toBeUndefined();
+      }
+    });
+
+    it('restores the saved From agents filter', async () => {
+      localStorage.setItem(
+        'personalflow:suggestions:filters',
+        JSON.stringify({ sourceFilter: 'agents' })
+      );
+      render(<SuggestionsInbox />);
+      expect(screen.getByText('From agents')).toBeInTheDocument();
+      await waitFor(() => {
+        expect(mockFetchSuggestions).toHaveBeenCalledWith(
+          expect.objectContaining({ sourceContextPrefix: 'agent:' })
+        );
+      });
+    });
+  });
+
+  // ─────────────────────────────────────────────────────────────────────────
   // Filter Persistence
   // ─────────────────────────────────────────────────────────────────────────
   describe('filter persistence', () => {

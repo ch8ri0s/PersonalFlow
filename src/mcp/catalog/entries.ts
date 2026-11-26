@@ -259,6 +259,12 @@ export const PROPOSE_CONTACT = defineAgentTool({
       .min(0)
       .optional()
       .describe('Emails the user sent TO this address in the same window'),
+    origin: z
+      .string()
+      .optional()
+      .describe(
+        "Where this person's details came from: 'user_request' (the user asked you to add them), 'pasted_content' (text the user pasted or you read), or 'host_connector' (one of your own connectors, e.g. a mailbox). Shown to the user; defaults to 'pasted_content'."
+      ),
   }),
   class: 'propose-only',
   profiles: FULL,

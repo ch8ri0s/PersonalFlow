@@ -33,6 +33,8 @@ export interface SuggestionOperations {
     status?: string;
     source?: string;
     source_context?: string;
+    /** Story 77.1: the From agents filter (`agent:`). */
+    source_context_prefix?: 'agent:';
     limit?: number;
     offset?: number;
   }) => Promise<ServiceResult<unknown>>;

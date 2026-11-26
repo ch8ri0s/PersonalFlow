@@ -325,7 +325,32 @@
     "bulkDismissalFailed": "Échec du rejet groupé",
     "bulkDismissalFailedDefault": "Impossible de rejeter les suggestions",
     "bulkPartialApprove": "{{succeeded}} approuvé(s), {{failed}} échoué(s)",
-    "bulkPartialDismiss": "{{succeeded}} rejeté(s), {{failed}} échoué(s)"
+    "bulkPartialDismiss": "{{succeeded}} rejeté(s), {{failed}} échoué(s)",
+    "agentSource": {
+      "via": "via {{host}}, depuis {{origin}}",
+      "beforeUpgrade": "via un assistant (avant la mise à jour)",
+      "unknownHost": "un assistant",
+      "allSources": "Toutes les sources",
+      "fromAgents": "Des assistants",
+      "filterBySource": "Filtrer par source",
+      "origins": {
+        "user_request": "une demande de l'utilisateur",
+        "pasted_content": "un contenu collé",
+        "host_connector": "un connecteur de l'assistant"
+      },
+      "hosts": {
+        "claude-desktop": "Claude Desktop",
+        "claude-code": "Claude Code",
+        "codex-cli": "Codex CLI",
+        "chatgpt-desktop": "ChatGPT Desktop",
+        "cursor": "Cursor",
+        "goose": "Goose",
+        "hermes": "Hermes",
+        "lm-studio": "LM Studio",
+        "anythingllm": "AnythingLLM",
+        "legacy-unnamed": "un assistant sans nom"
+      }
+    }
   },
   "contacts": {
     "title": "Contacts",

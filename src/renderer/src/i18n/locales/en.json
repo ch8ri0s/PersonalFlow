@@ -325,7 +325,32 @@
     "bulkDismissalFailed": "Bulk dismissal failed",
     "bulkDismissalFailedDefault": "Failed to dismiss suggestions",
     "bulkPartialApprove": "{{succeeded}} approved, {{failed}} failed",
-    "bulkPartialDismiss": "{{succeeded}} dismissed, {{failed}} failed"
+    "bulkPartialDismiss": "{{succeeded}} dismissed, {{failed}} failed",
+    "agentSource": {
+      "via": "via {{host}}, from {{origin}}",
+      "beforeUpgrade": "via an assistant (before upgrade)",
+      "unknownHost": "an assistant",
+      "allSources": "All sources",
+      "fromAgents": "From agents",
+      "filterBySource": "Filter by source",
+      "origins": {
+        "user_request": "user request",
+        "pasted_content": "pasted content",
+        "host_connector": "the assistant's connector"
+      },
+      "hosts": {
+        "claude-desktop": "Claude Desktop",
+        "claude-code": "Claude Code",
+        "codex-cli": "Codex CLI",
+        "chatgpt-desktop": "ChatGPT Desktop",
+        "cursor": "Cursor",
+        "goose": "Goose",
+        "hermes": "Hermes",
+        "lm-studio": "LM Studio",
+        "anythingllm": "AnythingLLM",
+        "legacy-unnamed": "an unnamed assistant"
+      }
+    }
   },
   "contacts": {
     "title": "Contacts",

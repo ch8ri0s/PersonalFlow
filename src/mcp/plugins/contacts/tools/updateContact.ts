@@ -23,10 +23,7 @@ import type {
   AgentToolHandler,
   AgentToolResult,
 } from '../../../catalog/handlerTypes';
-import {
-  errorResponse,
-  mapEntityToContact,
-} from '../../../utils';
+import { errorResponse, mapEntityToContact } from '../../../utils';
 import { applied, writeResultResponse } from '../../../catalog/writeResults';
 import { normalizePhoneToE164 } from '../../../../services/kg/contacts/phoneNumberUtils';
 import type { ContactUpdateOptions } from '../../../../services/kg/workflows/contactWorkflow/ContactWorkflowFacade.types';

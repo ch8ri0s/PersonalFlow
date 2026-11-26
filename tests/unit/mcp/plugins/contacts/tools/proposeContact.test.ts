@@ -532,7 +532,9 @@ describe('propose-contact through the ledger dispatcher (Story 77.1)', () => {
         resolveContactIdByEmail: vi.fn().mockResolvedValue({ status: 'none' }),
         getEntity: vi.fn(),
       },
-      aiSuggestionRepository: { findWithOptions: vi.fn().mockResolvedValue([]) },
+      aiSuggestionRepository: {
+        findWithOptions: vi.fn().mockResolvedValue([]),
+      },
     };
   });
 

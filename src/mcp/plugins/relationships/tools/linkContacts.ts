@@ -10,10 +10,7 @@ import type {
   AgentToolHandler,
   AgentToolResult,
 } from '../../../catalog/handlerTypes';
-import {
-  errorResponse,
-  recordNotFoundResponse,
-} from '../../../utils';
+import { errorResponse, recordNotFoundResponse } from '../../../utils';
 import { applied, writeResultResponse } from '../../../catalog/writeResults';
 import type { AgentReadScope } from '../../../../types/kg/agentReadScopeToken';
 

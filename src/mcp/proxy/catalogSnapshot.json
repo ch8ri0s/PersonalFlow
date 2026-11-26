@@ -26,9 +26,7 @@
               "type": "number"
             }
           },
-          "required": [
-            "query"
-          ]
+          "required": ["query"]
         },
         "annotations": {
           "readOnlyHint": true
@@ -47,9 +45,7 @@
               "description": "Contact entity ID"
             }
           },
-          "required": [
-            "id"
-          ]
+          "required": ["id"]
         },
         "annotations": {
           "readOnlyHint": true
@@ -102,9 +98,7 @@
               "type": "string"
             }
           },
-          "required": [
-            "email"
-          ]
+          "required": ["email"]
         },
         "annotations": {
           "readOnlyHint": false,
@@ -135,9 +129,7 @@
               "type": "number"
             }
           },
-          "required": [
-            "query"
-          ]
+          "required": ["query"]
         },
         "annotations": {
           "readOnlyHint": true
@@ -188,16 +180,10 @@
             "direction": {
               "description": "Relation direction relative to the entity (default: both)",
               "type": "string",
-              "enum": [
-                "incoming",
-                "outgoing",
-                "both"
-              ]
+              "enum": ["incoming", "outgoing", "both"]
             }
           },
-          "required": [
-            "entity_id"
-          ]
+          "required": ["entity_id"]
         },
         "annotations": {
           "readOnlyHint": true
@@ -224,10 +210,7 @@
               "type": "number"
             }
           },
-          "required": [
-            "from_id",
-            "to_id"
-          ]
+          "required": ["from_id", "to_id"]
         },
         "annotations": {
           "readOnlyHint": true
@@ -250,10 +233,7 @@
               "description": "Second entity ID"
             }
           },
-          "required": [
-            "entity_id_a",
-            "entity_id_b"
-          ]
+          "required": ["entity_id_a", "entity_id_b"]
         },
         "annotations": {
           "readOnlyHint": true
@@ -346,9 +326,7 @@
               "maximum": 2
             }
           },
-          "required": [
-            "contact_id"
-          ]
+          "required": ["contact_id"]
         },
         "annotations": {
           "readOnlyHint": true

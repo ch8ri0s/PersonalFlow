@@ -103,14 +103,22 @@ describe('AISuggestionRepository — agent proposals (Story 77.1)', () => {
         entity_ids: [row!.id],
       });
       const audit = db
-        .prepare('SELECT action FROM ai_suggestion_audit WHERE suggestion_id = ?')
+        .prepare(
+          'SELECT action FROM ai_suggestion_audit WHERE suggestion_id = ?'
+        )
         .all(row!.id);
       expect(audit).toEqual([{ action: 'created' }]);
     });
 
     it('refuses at the cap: no row, no audit, no announcement', async () => {
-      await repo.createWithinPendingCap(agentInput('a@x.example', 's1'), cap('s1'));
-      await repo.createWithinPendingCap(agentInput('b@x.example', 's1'), cap('s1'));
+      await repo.createWithinPendingCap(
+        agentInput('a@x.example', 's1'),
+        cap('s1')
+      );
+      await repo.createWithinPendingCap(
+        agentInput('b@x.example', 's1'),
+        cap('s1')
+      );
       emit.mockClear();
 
       const over = await repo.createWithinPendingCap(
@@ -131,8 +139,14 @@ describe('AISuggestionRepository — agent proposals (Story 77.1)', () => {
     });
 
     it('caps per session: another session of the same host is accepted', async () => {
-      await repo.createWithinPendingCap(agentInput('a@x.example', 's1'), cap('s1'));
-      await repo.createWithinPendingCap(agentInput('b@x.example', 's1'), cap('s1'));
+      await repo.createWithinPendingCap(
+        agentInput('a@x.example', 's1'),
+        cap('s1')
+      );
+      await repo.createWithinPendingCap(
+        agentInput('b@x.example', 's1'),
+        cap('s1')
+      );
 
       const other = await repo.createWithinPendingCap(
         agentInput('c@x.example', 's2'),
@@ -142,8 +156,14 @@ describe('AISuggestionRepository — agent proposals (Story 77.1)', () => {
     });
 
     it('caps per host: the same session id under another host is accepted', async () => {
-      await repo.createWithinPendingCap(agentInput('a@x.example', 's1'), cap('s1'));
-      await repo.createWithinPendingCap(agentInput('b@x.example', 's1'), cap('s1'));
+      await repo.createWithinPendingCap(
+        agentInput('a@x.example', 's1'),
+        cap('s1')
+      );
+      await repo.createWithinPendingCap(
+        agentInput('b@x.example', 's1'),
+        cap('s1')
+      );
 
       const other = await repo.createWithinPendingCap(
         agentInput('c@x.example', 's1', 'cursor'),
@@ -157,7 +177,10 @@ describe('AISuggestionRepository — agent proposals (Story 77.1)', () => {
         agentInput('a@x.example', 's1'),
         cap('s1')
       );
-      await repo.createWithinPendingCap(agentInput('b@x.example', 's1'), cap('s1'));
+      await repo.createWithinPendingCap(
+        agentInput('b@x.example', 's1'),
+        cap('s1')
+      );
       await repo.dismiss(first!.id, 'user');
 
       const next = await repo.createWithinPendingCap(
@@ -170,14 +193,22 @@ describe('AISuggestionRepository — agent proposals (Story 77.1)', () => {
 
   describe('findWithOptions({ sourceContextPrefix })', () => {
     beforeEach(async () => {
-      await repo.createWithinPendingCap(agentInput('a@x.example', 's1'), cap('s1', 50));
+      await repo.createWithinPendingCap(
+        agentInput('a@x.example', 's1'),
+        cap('s1', 50)
+      );
       await repo.create({
         suggestionType: 'company',
         payload: { name: 'Acme' },
         confidence: 0.5,
         sourceContext: 'agent:cursor',
       });
-      for (const source of ['mcp-agent', 'gmail_scan', 'agentx', 'Agent:claude-code']) {
+      for (const source of [
+        'mcp-agent',
+        'gmail_scan',
+        'agentx',
+        'Agent:claude-code',
+      ]) {
         await repo.create({
           suggestionType: 'contact',
           payload: { email: `${source}@x.example` },
@@ -188,7 +219,9 @@ describe('AISuggestionRepository — agent proposals (Story 77.1)', () => {
     });
 
     it('lists only agent:<host_id> sources, exactly and case-sensitively', async () => {
-      const rows = await repo.findWithOptions({ sourceContextPrefix: 'agent:' });
+      const rows = await repo.findWithOptions({
+        sourceContextPrefix: 'agent:',
+      });
       expect(rows.map((r) => r.sourceContext).sort()).toEqual([
         'agent:claude-code',
         'agent:cursor',

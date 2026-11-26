@@ -38,6 +38,9 @@ import { grantServiceFor } from './legacyHostGrant';
 import { createFindContactsHandler } from '../../../src/mcp/plugins/contacts/tools/findContacts';
 import { createCrmSummaryHandler } from '../../../src/mcp/plugins/maintenance/tools/crmSummary';
 import { readAgentErrorCode } from '../../../src/shared/agentSurface/agentSurfaceTypes';
+import { AISuggestionRepository } from '../../../src/repositories/AISuggestionRepository';
+import type { GraphChange } from '../../../src/services/kg/graphChange/GraphChangePort';
+import { AGENT_PENDING_CAP } from '../../../src/shared/agentSurface/agentProposal';
 import {
   LedgerTestClient,
   readKey,
@@ -93,6 +96,10 @@ describe('agent dispatcher over the ledger socket (seeded DB)', () => {
   let client: LedgerTestClient;
   let audit: ReturnType<typeof recordingAuditSink>;
   let grants: AgentHostGrantService;
+  let endpointPaths: { socketPath: string; descriptorPath: string };
+  /** Story 77.1: the suggestion repository the dispatcher writes through. */
+  let suggestions: AISuggestionRepository;
+  const changes: GraphChange[] = [];
   const savedEnv: Partial<Record<(typeof ENV_KEYS)[number], string>> = {};
 
   beforeAll(async () => {
@@ -112,8 +119,18 @@ describe('agent dispatcher over the ledger socket (seeded DB)', () => {
     grants = grantServiceFor(services);
     // Story 72.4: wired as installAgentDispatcher wires it (shared snapshots).
     const snapshots = createHostGrantSnapshots();
+    // Story 77.1: the same table, announcing through a recording port (the
+    // Electron tree wires the live graph-change port here).
+    suggestions = new AISuggestionRepository(
+      (services.aiSuggestionRepository as any).db,
+      { graphChangePort: { emit: (change) => changes.push(change) } as any }
+    );
     const dispatcher = createAgentDispatcher({
-      services: { ...services, auditLogService: audit.sink },
+      services: {
+        ...services,
+        auditLogService: audit.sink,
+        aiSuggestionRepository: suggestions,
+      },
       gate: createHostGrantGate({
         getSettingsService: () => services.settingsService,
         getGrantService: () => grants,
@@ -131,6 +148,7 @@ describe('agent dispatcher over the ledger socket (seeded DB)', () => {
       callHandler: () => dispatcher,
     });
     await server.start();
+    endpointPaths = endpoint;
     client = await LedgerTestClient.connect(endpoint.socketPath);
     await client.hello(readKey(endpoint.descriptorPath));
   }, 60_000);
@@ -283,5 +301,166 @@ describe('agent dispatcher over the ledger socket (seeded DB)', () => {
       await grants.enableHost('claude-code');
     }
     expect((await call()).result?.isError).toBeUndefined();
+  });
+
+  // ── Story 77.1: propose-contact through the ledger ─────────────────────────
+
+  function bodyOf(frame: { result?: Record<string, unknown> }) {
+    return JSON.parse((frame.result?.content as { text: string }[])[0].text);
+  }
+
+  it('lists propose-contact in catalog, but no write tool', async () => {
+    const frame = await client.request('catalog');
+    const names = (frame.result?.tools as { name: string }[]).map(
+      (t) => t.name
+    );
+    expect(names).toContain('propose-contact');
+    expect(names).not.toContain('update-contact');
+  });
+
+  it('files a proposal under agent:<host_id> with provenance, the fixed confidence, and a live change', async () => {
+    changes.length = 0;
+    const frame = await client.request('call', {
+      name: 'propose-contact',
+      arguments: {
+        email: 'Linus@Kernel.example',
+        name: 'Linus Torvalds',
+        received_count: 3,
+        origin: 'user_request',
+      },
+    });
+    expect(frame.result?.isError).toBeUndefined();
+    const body = bodyOf(frame);
+    expect(body).toMatchObject({
+      result: 'proposed',
+      legacy_status: 'proposed',
+    });
+
+    const row = await suggestions.findByIdAsEntity(body.suggestion_id);
+    expect(row).not.toBeNull();
+    expect(row!.sourceContext).toBe('agent:claude-code');
+    expect(row!.confidence).toBe(0.5);
+    const entry = audit.records.at(-1)!;
+    expect((row!.payload as any).provenance).toEqual({
+      host_id: 'claude-code',
+      session_id: entry.meta.session_id,
+      tool: 'propose-contact',
+      origin: 'user_request',
+      at: entry.meta.at,
+    });
+    expect(typeof (row!.payload as any).agent_confidence).toBe('number');
+    expect(entry.meta).toMatchObject({
+      tool: 'propose-contact',
+      outcome: 'succeeded',
+      reason: null,
+      entity_ids_returned: [],
+    });
+    // An open Inbox refetches on this change (Epic 80).
+    expect(changes).toContainEqual({
+      entity_type: 'suggestion',
+      operation: 'created',
+      entity_ids: [body.suggestion_id],
+    });
+  });
+
+  it('stores an unknown origin as pasted_content', async () => {
+    const frame = await client.request('call', {
+      name: 'propose-contact',
+      arguments: { email: 'ken@unix.example', origin: 'foo' },
+    });
+    const body = bodyOf(frame);
+    const row = await suggestions.findByIdAsEntity(body.suggestion_id);
+    expect((row!.payload as any).provenance.origin).toBe('pasted_content');
+  });
+
+  it('refuses an address that is already pending', async () => {
+    const frame = await client.request('call', {
+      name: 'propose-contact',
+      arguments: { email: 'linus@kernel.example' },
+    });
+    expect(bodyOf(frame)).toMatchObject({
+      result: 'refused',
+      reason: 'already_pending',
+      legacy_status: 'already_pending_or_dismissed',
+    });
+  });
+
+  it('refuses pending_cap at the cap and audits it; another session is accepted', async () => {
+    const session_id = audit.records.at(-1)!.meta.session_id as string;
+    const pending = await suggestions.findWithOptions({
+      status: 'pending',
+      sourceContext: 'agent:claude-code',
+      limit: 1000,
+    });
+    // Fill this session up to the cap.
+    for (let i = pending.length; i < AGENT_PENDING_CAP; i++) {
+      await suggestions.createWithinPendingCap(
+        {
+          suggestionType: 'contact',
+          payload: {
+            email: `filler-${i}@x.example`,
+            provenance: { host_id: 'claude-code', session_id },
+          },
+          confidence: 0.5,
+          sourceContext: 'agent:claude-code',
+        },
+        {
+          sourceContext: 'agent:claude-code',
+          sessionId: session_id,
+          limit: 1000,
+        }
+      );
+    }
+
+    const before = (await suggestions.findWithOptions({ limit: 1000 })).length;
+    const frame = await client.request('call', {
+      name: 'propose-contact',
+      arguments: { email: 'dennis@unix.example' },
+    });
+    expect(frame.result?.isError).toBeUndefined();
+    expect(bodyOf(frame)).toMatchObject({
+      result: 'refused',
+      reason: 'pending_cap',
+    });
+    expect((await suggestions.findWithOptions({ limit: 1000 })).length).toBe(
+      before
+    );
+    expect(audit.records.at(-1)!.meta).toMatchObject({
+      tool: 'propose-contact',
+      outcome: 'refused',
+      reason: 'pending_cap',
+    });
+
+    // Same host, another session: its own cap.
+    const other = await LedgerTestClient.connect(endpointPaths.socketPath);
+    try {
+      await other.hello(readKey(endpointPaths.descriptorPath));
+      const accepted = await other.request('call', {
+        name: 'propose-contact',
+        arguments: { email: 'dennis@unix.example' },
+      });
+      expect(bodyOf(accepted)).toMatchObject({ result: 'proposed' });
+    } finally {
+      other.close();
+    }
+  });
+
+  it('answers TOOL_OFF when the host grant turns propose-contact off', async () => {
+    await grants.updateGrant({
+      host_id: 'claude-code',
+      tool_modes: [{ tool: 'propose-contact', mode: 'off' }],
+    });
+    try {
+      const frame = await client.request('call', {
+        name: 'propose-contact',
+        arguments: { email: 'brian@unix.example' },
+      });
+      expect(readAgentErrorCode(frame.result)).toBe('TOOL_OFF');
+    } finally {
+      await grants.updateGrant({
+        host_id: 'claude-code',
+        tool_modes: [{ tool: 'propose-contact', mode: 'propose' }],
+      });
+    }
   });
 });

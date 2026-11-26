@@ -26,10 +26,7 @@ import type {
 import type { ContactCreationWorkflowOptions } from '../../../../services/kg/workflows/contactWorkflow/ContactWorkflowFacade.types';
 import type { AgentReadScope } from '../../../../types/kg/agentReadScopeToken';
 import { HANDLER_FAILED_MESSAGE } from '../../../../shared/agentSurface/agentSurfaceTypes';
-import {
-  errorResponse,
-  mapEntityToContact,
-} from '../../../utils';
+import { errorResponse, mapEntityToContact } from '../../../utils';
 import {
   applied,
   refused,

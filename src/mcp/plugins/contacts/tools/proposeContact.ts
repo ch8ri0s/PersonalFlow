@@ -326,7 +326,8 @@ export function createProposeContactHandler(
       if (alreadyPending) {
         return writeResultResponse(
           refused('already_pending', {
-            legacy_status: 'already_pending_or_dismissed' satisfies LegacyStatus,
+            legacy_status:
+              'already_pending_or_dismissed' satisfies LegacyStatus,
             email: discovered.email,
             suggestion_id: alreadyPending,
             message:

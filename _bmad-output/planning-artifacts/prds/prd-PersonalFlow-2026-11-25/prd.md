@@ -274,7 +274,7 @@ This is a goal, not a release gate `[ASSUMPTION: A-3]`. If verification (Q3) fai
 
 #### FR-L30: Clear answer when the app cannot serve
 
-When an assistant asks for contact data and PersonalFLOW cannot serve it (agent access off, the assistant not granted, or the app in a state where the server does not answer), the assistant receives a message it can relay that says what the user needs to do. Whether the server answers while the app is closed is an architecture decision (Q10).
+When an assistant asks for contact data and PersonalFLOW cannot serve it (agent access off, the assistant not granted, or the app not running), the assistant receives a message it can relay that says what the user needs to do. When the app is not running, the assistant can start it in the background at the user's request. Assistants do not get contact data while the app is closed (`addendum.md` §D).
 
 ## 5. Non-Goals (Explicit)
 
@@ -377,12 +377,11 @@ One row per group. "AFE" is the Assistant Front-End PRD.
 
 ## 10. Open Questions
 
-None of these blocks UX. Q3, Q9 and Q10 must close before architecture closes.
+None of these blocks UX. Q3 and Q9 must close before architecture closes.
 
 - **Q3. ChatGPT desktop verification.** Owner: product owner, with a hands-on check. Verify a real tool call against the PersonalFLOW server, that PersonalFLOW can register itself in the configuration the ChatGPT app shares with Codex, which ChatGPT plans include local servers, and whether the route works on Windows. Outcome decides the FR-L24 status. Background in `addendum.md` §D.
 - **Q8. Wording and measurement elsewhere.** Owner: product owner. Rewrite the PRFAQ and the Product PRD's Gmail sections (also open as Q10 in the Assistant Front-End PRD), and settle whether post-release measures use the shipped opt-in telemetry or alpha-tester reports. Does not gate the release.
 - **Q9. Recommended model and minimum hardware.** Owner: product owner, at architecture. Choose the model on the evaluation set, state the memory floor, and set the SM-L4 threshold.
-- **Q10. Assistant requests while the app is closed.** Owner: architecture. The shipped server answers with the app closed; the architecture overrides of 2026-10-03 make the running app the only server. State which behaviour this release ships, so FR-L30 can name the message.
 
 ## 11. Assumptions Index
 

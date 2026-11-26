@@ -1,6 +1,6 @@
 # Addendum: Contact-Focused Release
 
-Downstream material for architecture, UX and epics. Not requirements. Code references are as found on 2026-11-25 (branch `chore/bmad-manifest-refresh`) and should be re-checked before use.
+Downstream material for architecture, UX and epics. Not requirements. Code references were first gathered on 2026-11-25 from a checkout of `chore/bmad-manifest-refresh` that was 124 commits behind `dev`. On 2026-11-26 they were re-checked against `dev`: every cited path exists there, the onboarding cards, completion page, routes, Suggestions scan and the AI provider, search, plugin-registry and Outlook code are as described, and §D was corrected for the MCP proxy. Line-level details in files that changed on `dev` (onboarding pages, command palette, Apple Contacts plugin, settings pages) should still be re-checked before use.
 
 ## A. Where the hidden features surface today
 
@@ -45,9 +45,9 @@ Sources: learn.microsoft.com (`contactmanager.requeststoreasync`, `cross-device-
 
 ## D. MCP as built, and host support
 
-- Standalone stdio process, `src/mcp/server.ts`, 18 tools: find-contacts, get-contact, add-contact, update-contact, add-note, record-interaction, propose-contact, search-graph, query-entities, get-relations, find-path, common-connections, find-duplicates, crm-summary, gap-analysis, get-network, link-contacts, remove-relation.
+- Hosts spawn a stdio proxy (`src/mcp/proxy/`, built to `dist-mcp/mcp/server.js`, Story 70.5). It serves the tool list from a build-time snapshot and relays each call to the running app; it never opens the database. A headless server that opens the database itself remains in `src/mcp/headlessServer.ts` (setup in `src/mcp/serverSetup.ts`) until Story 70.8 retires it. The catalog (`src/mcp/catalog/entries.ts`, `relationshipEntries.ts`) has 18 tools: find-contacts, get-contact, add-contact, update-contact, add-note, record-interaction, propose-contact, search-graph, query-entities, get-relations, find-path, common-connections, find-duplicates, crm-summary, gap-analysis, get-network, link-contacts, remove-relation. The proxy adds `start-personalflow`.
 - None requires Gmail. `record-interaction` accepts `gmail` as a source label only. `gap-analysis` reads interaction recency (see FR-L11).
-- Off by default (`mcp_enabled`), per-host grant checked on every call. As built, works with the app closed; writes need the writer lock. Whether this ships is open (PRD Q10, §F).
+- Off by default (`mcp_enabled`), per-host grant checked on every call. Through the proxy, data tools need the running app: when it is down they return `LEDGER_NOT_RUNNING`, and `start-personalflow` launches the app in the background. Only the headless server works with the app closed.
 - Host support (research, 2026-11-25): Claude Desktop, LM Studio and Cursor connect to local stdio servers. The Gemini consumer app was not verified.
 
 **ChatGPT routes (FR-L25, checked 2026-11-26).** ChatGPT desktop is a goal, not a release gate (FR-L25). OpenAI's documentation describes three ways it reaches an MCP server; none was tested hands-on.
@@ -77,7 +77,7 @@ Sources: learn.chatgpt.com/docs/extend/mcp, developers.openai.com/api/docs/guide
 - **Suggestions view feeders.** `propose-contact` (`src/mcp/plugins/contacts/tools/proposeContact.ts`, described in `src/mcp/skill/SKILL.md`) queues into the Suggestions view and never creates a contact directly. That is why FR-L29 keeps the view. The Gmail behaviour to remove is the automatic scan in `components/suggestions/useSuggestionsInbox.ts`.
 - **Tool and skill text touched by FR-L23.** `gap-analysis` reports `missing_linkedin` and `stale_interaction`; the bundled skill ships a `triage-inbox` prompt that expects the assistant to have a mail tool. The first points at a PersonalFLOW hidden source and needs changing; the second uses the assistant's own mail access and is allowed.
 - **Shipped agent tools.** `record-interaction` and `propose-contact` exist in `src/mcp` today, although Epics 77 and 78 (the rest of the propose and interaction tools) are not started.
-- **App-closed behaviour (Q10).** As built, the stdio server works with the app closed and takes the writer lock for writes. The architecture overrides of 2026-10-03 say the live app is the only server and that data tools return `LEDGER_NOT_RUNNING` when it is down. Epics 69 to 72 are in progress, so either may ship.
+- **App-closed behaviour (Q10, closed).** On `dev` the default entry every host spawns is the stdio proxy, which needs the running app, as the architecture overrides of 2026-10-03 require. The first draft of this addendum described the headless server, which works with the app closed and is due to be retired by Story 70.8. FR-L30 follows the proxy behaviour.
 - **Ollama and macOS floor.** The app targets macOS 12 (`LSMinimumSystemVersion`); Ollama documents macOS 14 as its minimum. FR-L18's first state covers macOS 12 and 13.
 - **Built-in semantic search model.** `Xenova/all-MiniLM-L6-v2` is fetched on first use into `userData/models`, so a first run without a network has no semantic search until the download happens (FR-L21, last paragraph). Whether to ship the model inside the installer is an architecture choice.
 - **Stored credentials (FR-L28).** Hidden sources keep OAuth tokens in the OS credential store; the Gmail and calendar plugins share one Google grant.

@@ -2,7 +2,7 @@
 title: 'Story 71.6 — Review agent activity in plain language (Agent Activity panel)'
 type: 'feature'
 created: '2026-11-25'
-status: 'in-review'
+status: 'done'
 baseline_commit: 'fa5427331c7e5f09b5095220e98fc500cda17a69'
 route: 'dispatch'
 review_loop_iteration: 0

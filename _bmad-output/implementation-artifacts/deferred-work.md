@@ -3712,7 +3712,8 @@ location: src/renderer/src/ipc/operations/miscOperations.ts:243 (`getIntegration
 source_spec: `_bmad-output/implementation-artifacts/spec-dw-205-235-292-dead-client-surface-and-plugin-lint.md`
 severity: low
 reason: The all-manifests hook was the only renderer caller. The client operation, its Zod schema and the main handler remain, serving nobody in the renderer. Delete them together — with the `kg:privacy:getIntegrationManifests` entry in `tests/unit/architecture/__snapshots__/ipc-contract-integrity.test.ts.snap`, the two assertions in `tests/unit/handlers/privacyHandlers.test.ts`, and any preload/allowlist entry for the channel — unless an MCP tool or a planned settings view needs the list (no MCP caller found on 2026-11-25); the single-manifest channel `getIntegrationManifest` stays in use.
-status: open
+status: done 2026-11-26
+resolution: Lot T (`spec-dw-341-342-343-dead-ipc-and-guards.md`) — `kg:privacy:getIntegrationManifests` deleted end to end: the `miscOperations` client op, the `privacyGetIntegrationManifestsSchema` (and its `schemas.ts` re-export), the handler, its IPC-contract snapshot entry and handler-test assertions, and the now-unused `getAllIntegrationManifests` helper (its registry test reads `INTEGRATION_MANIFESTS` directly). The single-manifest channel stays.
 
 ### DW-342: The `tag:list` handler and `tagEntityClient` have no renderer consumer
 
@@ -3721,7 +3722,8 @@ location: src/electron/handlers/migrated/tagHandlers.ts:55 (`tag:list`), src/ren
 source_spec: `_bmad-output/implementation-artifacts/spec-dw-205-235-292-dead-client-surface-and-plugin-lint.md`
 severity: low
 reason: After Lot Q the renderer calls only `tag:search`. `tag:list` is still registered in main (with its handler tests and an IPC-contract snapshot entry) but nothing in the renderer calls it, and `tagEntityClient` / `TagEntityOperations` are only re-exported from `ipc/index.ts`. Delete them (handler, schema, snapshot entry, tests) or record the consumer that needs them.
-status: open
+status: done 2026-11-26
+resolution: Lot T — the `tag:list` handler, its schema and tests and snapshot entry are deleted, together with the then-dead `getTagsWithUsageCount` (`EntityTagRepository` and the facade, plus its repository tests); `tag:search` stays. `tagEntityClient`, `TagEntityOperations` and their re-exports are deleted.
 
 ### DW-343: No guard stops renderer IPC contracts or the plugin lint block from drifting again
 
@@ -3730,4 +3732,5 @@ location: tests/unit/architecture/ipc-contract-integrity.test.ts, tests/unit/arc
 source_spec: `_bmad-output/implementation-artifacts/spec-dw-205-235-292-dead-client-surface-and-plugin-lint.md`
 severity: low
 reason: `ipc-contract-integrity` checks handlers against preload and allowlists, but not that each method on a renderer `*Operations` contract has a registered main handler — the gap that let twelve unserved `tag:*` methods accumulate (DW-292). And nothing lints a fixture under `src/plugins/**`, so a hand-written plugin `patterns` list could silently drop the `IEntityRepository` `Entity` ban again (DW-235). Add a contract→handler parity check (start with `TagOperations`) and a plugin-glob fixture or a test that the plugin block includes every `SRC_RESTRICTED_IMPORT_PATTERNS` entry.
-status: open
+status: done 2026-11-26
+resolution: Lot T — contract → handler parity already existed: `tests/unit/electron/ipc-contract-mirrors.test.ts` with the `ipc-mirror-baseline.json` ratchet (it caught Lot Q's 12 removed tag channels); the baseline's stale `tag:*` attribution is removed. New `tests/unit/architecture/plugin-lint-patterns.test.ts` compares ESLint's effective config for a `src/plugins/**` file against a plain `src/**` file and fails if any shared `no-restricted-imports` pattern is missing (verified by removing the spread).

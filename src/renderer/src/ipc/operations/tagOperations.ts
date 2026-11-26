@@ -14,11 +14,7 @@
  */
 
 import type { ServiceResult } from '../createIPCClient';
-import type {
-  Tag,
-  CreateTagInput,
-  UpdateTagInput,
-} from '../../services/domain/types';
+import type { Tag } from '../../services/domain/types';
 
 /**
  * Tag operations available through IPC.
@@ -35,52 +31,4 @@ export interface TagOperations {
     query: string;
     limit?: number;
   }) => Promise<ServiceResult<Tag[]>>;
-}
-
-/**
- * Extended tag operations that use the entity API directly
- * These map to window.kg.entity.* methods
- */
-export interface TagEntityOperations {
-  /**
-   * Get a tag entity by ID
-   * Uses: window.kg.entity.get
-   */
-  get: (params: { id: string }) => Promise<ServiceResult<Tag>>;
-
-  /**
-   * Create a tag entity
-   * Uses: window.kg.entity.create
-   */
-  create: (params: {
-    type: 'Tag';
-    data: CreateTagInput;
-  }) => Promise<ServiceResult<Tag>>;
-
-  /**
-   * Update a tag entity
-   * Uses: window.kg.entity.update
-   */
-  update: (params: {
-    id: string;
-    updates: UpdateTagInput;
-  }) => Promise<ServiceResult<Tag>>;
-
-  /**
-   * Delete a tag entity
-   * Uses: window.kg.entity.delete
-   */
-  delete: (params: { id: string }) => Promise<ServiceResult<void>>;
-
-  /**
-   * Get tags by type with filtering
-   * Uses: window.kg.entity.getByType
-   */
-  getByType: (params: {
-    type: 'Tag';
-    filters?: Record<string, unknown>;
-    sort?: { field: string; direction: 'asc' | 'desc' }[];
-    limit?: number;
-    offset?: number;
-  }) => Promise<ServiceResult<{ entities: Tag[]; total: number }>>;
 }

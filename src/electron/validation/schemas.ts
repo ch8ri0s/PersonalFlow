@@ -323,7 +323,6 @@ export {
   privacyGetConsentHistorySchema,
   privacyHasConsentSchema,
   privacyGetIntegrationManifestSchema,
-  privacyGetIntegrationManifestsSchema,
   privacyGetAuditLogSchema,
   privacyExportAuditLogSchema,
   privacyGetTelemetryStatusSchema,

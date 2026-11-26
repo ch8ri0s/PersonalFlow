@@ -244,13 +244,6 @@ export class EntityRepositoryFacade
   }
 
   // ────── Tags (EntityTagRepository) ──────
-  getTagsWithUsageCount(options?: {
-    sortBy?: 'usage_count' | 'name';
-    order?: 'ASC' | 'DESC';
-    limit?: number;
-  }): Array<Entity & { usage_count: number }> {
-    return this.tagRepo.getTagsWithUsageCount(options);
-  }
   searchTagsByName(options: {
     query: string;
     limit?: number;

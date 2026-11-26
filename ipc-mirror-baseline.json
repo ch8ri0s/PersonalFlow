@@ -5,7 +5,6 @@
     "company:*": "#738 — company enrichment built but unreachable; its panel wires buttons to these channels",
     "contact:*": "#743 — dead domain-service layer (ContactService) calling channels that were never registered",
     "contact:streamlined:companyConfirmation": "#747 — double-dead company-confirmation dialog; delete both halves together",
-    "tag:*": "#743 — dead domain-service layer (TagService) calling channels that were never registered. tag:search was the one live user-facing break and is now served (PR #757); the remaining 12 have no reachable caller.",
     "kg:workflow:runEmailTagExtraction": "unattributed — investigate before deleting or registering"
   },
   "unservedChannels": [

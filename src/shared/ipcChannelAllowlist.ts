@@ -102,6 +102,14 @@ export const GMAIL_OAUTH_FAILED_EVENT = 'gmail:oauth:failed';
 export const OPEN_AGENT_ACTIVITY_EVENT = 'app:open-agent-activity';
 
 /**
+ * Story 71.9 — a pending host's first-call notice: main shows the window,
+ * then sends this so the renderer opens Settings → Integrations → AI Agent
+ * Access, where the host can be approved. Shared by main (sender), the
+ * renderer listener and the preload event allowlist below.
+ */
+export const OPEN_AGENT_ACCESS_EVENT = 'app:open-agent-access';
+
+/**
  * DW-277 — `code` of a {@link GMAIL_OAUTH_FAILED_EVENT} for an attempt that got
  * no callback before the loopback window closed (the Google tab was closed).
  * Shared by the plugin (sender) and the renderer bridge (translated copy).
@@ -149,6 +157,7 @@ export const IPC_EVENT_CHANNELS = [
   GMAIL_OAUTH_FAILED_EVENT,
   OUTLOOK_OAUTH_COMPLETED_EVENT,
   OPEN_AGENT_ACTIVITY_EVENT,
+  OPEN_AGENT_ACCESS_EVENT,
   'export:progress',
   'app:networkStatusChanged',
   'activity:progress',

@@ -20,6 +20,7 @@ import { createGrantResponseFilter } from './dispatcherSeams';
 import { createHostGrantGate } from './hostGrantGate';
 import { createHostGrantSnapshots } from './hostGrantSnapshots';
 import { createParamsHasher, type ParamsHashKeychain } from './paramsHash';
+import type { FirstCallNotifier } from '../agentNotice/firstCallNotice';
 
 export interface InstallAgentDispatcherOptions {
   /** Defaults to the service manager's `getElectronServices`. */
@@ -28,6 +29,12 @@ export interface InstallAgentDispatcherOptions {
   install?: (handler: AgentLedgerCallHandler | null) => void;
   /** Where the `params_hash` key lives; defaults to the AD-12 keychain. */
   keychain?: ParamsHashKeychain;
+  /**
+   * Story 71.9: told about every call the gate decided, with the grant state
+   * it decided on (read from the shared snapshots). Optional: without it no
+   * notice is raised.
+   */
+  notifier?: FirstCallNotifier;
 }
 
 /** Builds the pack and installs the dispatcher. Resolves true when installed. */
@@ -46,6 +53,7 @@ export async function installAgentDispatcher(
     // Story 72.4: the gate and the filter share the grant snapshots, so the
     // filter applies the grant the gate admitted each call with.
     const snapshots = createHostGrantSnapshots();
+    const { notifier } = options;
     install(
       createAgentDispatcher({
         services: pack,
@@ -68,6 +76,12 @@ export async function installAgentDispatcher(
             keychain: options.keychain ?? keychain,
           }),
         }),
+        // Story 71.9: the grant state the gate decided on, through the same
+        // snapshots; fire-and-forget in the dispatcher.
+        onGateDecided: notifier
+          ? (ctx) =>
+              notifier.noteCall(ctx.host_id, snapshots.decisionFor(ctx) ?? null)
+          : undefined,
       })
     );
     logger.info('Agent dispatcher installed');

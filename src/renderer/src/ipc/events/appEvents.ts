@@ -10,4 +10,6 @@ export interface AppEvents {
   };
   /** Story 70.6: the tray's Agent Activity entry (no payload). */
   'app:open-agent-activity': undefined;
+  /** Story 71.9: a pending host's first-call notice (no payload). */
+  'app:open-agent-access': undefined;
 }

@@ -90,10 +90,10 @@ Both links work with the window closed. The notification is fired without awaiti
 ## Tasks & Acceptance
 
 **Execution:**
-- [ ] new `src/electron/main/agentNotice/firstCallNotice.ts` (+ en/fr catalog and host-name map) -- per-host quiet-gap tracking, the two texts, and the click to Agent Activity or AI Agent Access -- the notifier.
-- [ ] `hostGrantGate.ts`, `agentDispatcher.ts`, `installAgentDispatcher.ts`, `src/main/index.ts` -- grant state to the notifier, fire-and-forget wiring, `BackgroundMode` injection.
-- [ ] `backgroundMode.ts`, `ipcChannelAllowlist.ts`, preload/app events, new renderer hook -- the `app:open-agent-access` deep link.
-- [ ] Tests -- every I/O matrix row; the call result and timing are unchanged when the notifier is slow or throws; locale parity; the click path through `openAgentActivity`.
+- [x] new `src/electron/main/agentNotice/firstCallNotice.ts` (+ en/fr catalog and host-name map) -- per-host quiet-gap tracking, the two texts, and the click to Agent Activity or AI Agent Access -- the notifier.
+- [x] `hostGrantGate.ts`, `agentDispatcher.ts`, `installAgentDispatcher.ts`, `src/main/index.ts` -- grant state to the notifier, fire-and-forget wiring, `BackgroundMode` injection.
+- [x] `backgroundMode.ts`, `ipcChannelAllowlist.ts`, preload/app events, new renderer hook -- the `app:open-agent-access` deep link.
+- [x] Tests -- every I/O matrix row; the call result and timing are unchanged when the notifier is slow or throws; locale parity; the click path through `openAgentActivity`.
 
 **Acceptance Criteria:**
 - Given the app in the tray with the window closed, when an enabled host's first call arrives, then a native notice names the host and clicking it opens Agent Activity.
@@ -108,6 +108,11 @@ Both links work with the window closed. The notification is fired without awaiti
 - `npm run typecheck && npm run lint && npm run check:circular` -- expected: clean
 
 ## Implementation Notes
+
+- **Seam shape.** The gate records the grant state it decided each call on in the shared `hostGrantSnapshots` (`rememberDecision` / `decisionFor`, a `WeakMap` keyed on the dispatch context, beside the 72.4 admitted-snapshot map). The dispatcher's one new option, `onGateDecided(ctx)`, runs right after the gate check (admitted, refused or thrown) through `fireGateDecided`: never awaited, a sync throw or a rejection logged as `Agent dispatcher: gate-decided notifier failed`. `installAgentDispatcher` wires it to `notifier.noteCall(ctx.host_id, snapshots.decisionFor(ctx) ?? null)`. `AgentCallGate.check`'s return type is unchanged.
+- **Recorded state.** `none` turned pending is recorded as `pending`; `legacy-unnamed` with no grant as `none` (no pending row is created, so no notice). With `mcp_enabled` off (or unreadable) and on a gate throw, no grant is read, so the notifier gets `null`: it records the last-call time (the call reached the gate) and never fires. A `revoked` host's call also records the time without firing.
+- **Notifier.** `src/electron/main/agentNotice/firstCallNotice.ts` (+ `firstCallNoticeMessages.ts`, the en/fr catalog and host-name map). `noteCall` is synchronous and catches everything. Shown notices are held in a set until clicked or closed so the click handler is not lost to GC. The title is "PersonalFLOW"; a body that starts with the `legacy-unnamed` phrase is capitalised ("An assistant (before upgrade) started using PersonalFLOW"). French uses the app's existing "Accès agent IA" label.
+- **Deep link.** `BackgroundMode.openAgentAccess()` shares `showAndSend()` with `openAgentActivity()`. Renderer: `useOpenAgentAccess` (mounted in `App.tsx`) → `/settings` with `{ openAgentAccess: true }` router state (`pages/settings/agentAccessNavigation.ts`); `useAgentAccessRouterTarget` (one line in `pages/settings/index.tsx`) clears search, opens the `integrations` tab once per location entry and scrolls `[data-testid="mcp-settings-section"]` into view (retries while the tab renders). `useOpenAgentActivity.ts` and `settingsNavigation.ts` are untouched.
 
 ## Spec Change Log
 

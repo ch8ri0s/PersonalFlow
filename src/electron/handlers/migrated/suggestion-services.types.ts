@@ -57,6 +57,13 @@ export interface SuggestionHandlerServices {
   kgRelationshipService: any;
 
   /**
+   * Story 77.2: search facade — company lookup on approval and the email
+   * ownership check of "Merge into existing". Absent → companies are created
+   * as before and the merge is unavailable.
+   */
+  kgSearchService?: any;
+
+  /**
    * AD-28 (Story 80.3): the composition root's graph-change port, handed to
    * `SuggestionApprovalService` so suggestion writes and confirmed conflict
    * approvals announce themselves. Absent in test bags → no-op port.

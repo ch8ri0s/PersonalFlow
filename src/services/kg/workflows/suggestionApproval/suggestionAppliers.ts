@@ -22,8 +22,10 @@ import { logger } from '../../../../utils/logger';
 import type { ServiceResult } from '../../../../utils/ServiceResultBuilder';
 import type {
   ApprovalResult,
+  CompanyLookupSearch,
   SuggestionApprovalDependencies,
 } from './SuggestionApproval.types';
+import { CompanyExtractionService } from '../../integrations/CompanyExtractionService';
 import {
   extractCompanyInfo,
   extractEmailFromPayload,
@@ -126,10 +128,46 @@ async function linkEmail(
   }
 }
 
-/** Company (created or matched) + `works_at` for a contact; best-effort. */
+type CompanyInfo = NonNullable<ReturnType<typeof extractCompanyInfo>>;
+
+/**
+ * Story 77.2: the id of an existing company the proposal names — by domain,
+ * then by name (`matchCompanyInKG`) — or undefined. No domain skips the
+ * domain lookup (an empty domain must not match an empty-domain company).
+ */
+async function findExistingCompany(
+  search: CompanyLookupSearch | undefined,
+  companyInfo: CompanyInfo
+): Promise<string | undefined> {
+  if (!search || !companyInfo.company_name) return undefined;
+  const matched = await new CompanyExtractionService().matchCompanyInKG(
+    {
+      domain: companyInfo.domain ?? '',
+      company_name: companyInfo.company_name,
+      confidence: companyInfo.confidence ?? 0.5,
+      source: 'domain',
+    },
+    {
+      findCompanyByDomain: async (domain) => {
+        if (!domain) return { success: true, data: null };
+        const found = await search.findCompanyByDomain(domain);
+        return { success: found.success, data: found.data?.[0] ?? null };
+      },
+      fullTextSearch: (query, entityTypes) =>
+        search.fullTextSearch(query, entityTypes),
+    }
+  );
+  return matched.matched_company_id;
+}
+
+/**
+ * Company (matched or created) + `works_at` for a contact; best-effort.
+ * Story 77.2: an unmatched company is looked up before one is created, in
+ * the same approval transaction.
+ */
 async function linkCompany(
   ctx: ApplierContext,
-  companyInfo: NonNullable<ReturnType<typeof extractCompanyInfo>>,
+  companyInfo: CompanyInfo,
   contactId: string,
   outcome: ApplierOutcome
 ): Promise<void> {
@@ -137,7 +175,9 @@ async function linkCompany(
   if (!relationshipService) return;
 
   try {
-    let companyId = companyInfo.matched_company_id;
+    let companyId =
+      companyInfo.matched_company_id ??
+      (await findExistingCompany(ctx.deps.companySearch, companyInfo));
     if (!companyId && companyInfo.company_name) {
       const companyResult = await createEntity(ctx, 'Company', {
         name: companyInfo.company_name,
@@ -182,6 +222,8 @@ function createEntityApplier(kind: GenericKind): SuggestionApplier {
     // in the proposal, never in entity properties.
     delete entityPayload.provenance;
     delete entityPayload.agent_confidence;
+    // Story 77.2: the duplicate flag describes the proposal, not the person.
+    delete entityPayload.possible_duplicate_of;
 
     const entityResult = await createEntity(
       ctx,

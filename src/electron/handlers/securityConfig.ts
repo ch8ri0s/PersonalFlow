@@ -49,6 +49,7 @@ export const defaultIPCSecurityConfig: IPCSecurityConfig = {
     'outlook:disconnect',
     'outlook:sync',
     'suggestion:approve',
+    'suggestion:mergeIntoExisting',
     'suggestion:bulkApprove',
     'suggestion:bulkDismiss',
     'linkedin:connect',

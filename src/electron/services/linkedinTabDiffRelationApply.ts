@@ -346,3 +346,57 @@ export async function applyRelationLevelChanges(args: {
 
   return { success: true, observationsCreated, relationsChanged };
 }
+
+/**
+ * Story 77.2 — the contact has no current employment and the caller opted
+ * in (`createEmploymentIfMissing`): create its FIRST `works_at` to the named
+ * company (looked up by exact name, created when absent) instead of failing
+ * with `LINKEDIN_DIFF_NO_CURRENT_EMPLOYMENT`. One `company` observation on
+ * the contact, the same shape as a rotation's. Same semantics as the
+ * capture-reconcile engine's Branch A, without its deferred observations.
+ */
+export async function createFirstEmployment(args: {
+  contactId: string;
+  company: string;
+  jobTitle: string | null;
+  deps: ApplyDiffDeps;
+  now: string;
+  source: string;
+}): Promise<RelationApplyOutcome | { success: false; error: string }> {
+  const { contactId, company, jobTitle, deps, now, source } = args;
+  const companyResult = await findOrCreateCompany(company, deps.entityService);
+  if (!companyResult.success || !companyResult.data) {
+    return {
+      success: false,
+      error: companyResult.error ?? 'COMPANY_LOOKUP_FAILED',
+    };
+  }
+  const relationResult = await deps.relationService.createRelation({
+    from: contactId,
+    to: companyResult.data.id,
+    type: 'works_at',
+    properties: {
+      is_current: true,
+      start_date: toDateOnly(now),
+      valid_from: now,
+      ...(jobTitle ? { job_title: jobTitle } : {}),
+    },
+    source,
+  });
+  if (!relationResult.success || !relationResult.data) {
+    return {
+      success: false,
+      error: relationResult.error ?? 'CREATE_WORKS_AT_FAILED',
+    };
+  }
+  const observationsCreated = emitFieldAppliedObservations({
+    contactId,
+    relationId: relationResult.data.id,
+    field: 'company',
+    prior: null,
+    next: company,
+    source,
+    observationRepository: deps.observationRepository,
+  });
+  return { success: true, observationsCreated, relationsChanged: 1 };
+}

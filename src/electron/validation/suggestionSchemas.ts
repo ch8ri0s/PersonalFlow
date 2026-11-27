@@ -62,6 +62,19 @@ export const suggestionBulkDismissSchema = z.object({
   ids: z.array(uuidSchema).min(1).max(50),
 });
 
+/** Story 77.2: "Merge into existing" — which proposed fields to apply. */
+export const suggestionMergeIntoExistingSchema = z.object({
+  suggestion_id: uuidSchema,
+  target_entity_id: uuidSchema,
+  fields: z
+    .object({
+      name: z.boolean().optional(),
+      email: z.boolean().optional(),
+      company: z.boolean().optional(),
+    })
+    .strict(),
+});
+
 export const suggestionCountsSchema = z.object({});
 
 export const suggestionAuditHistorySchema = z.object({
@@ -82,6 +95,7 @@ export const suggestionSchemas = {
   list: suggestionListSchema,
   get: suggestionGetSchema,
   approve: suggestionApproveSchema,
+  mergeIntoExisting: suggestionMergeIntoExistingSchema,
   dismiss: suggestionDismissSchema,
   defer: suggestionDeferSchema,
   bulkApprove: suggestionBulkApproveSchema,

@@ -89,6 +89,55 @@ export type LinkedInDmaJobChangeApplier = (
   payload: Record<string, unknown>
 ) => Promise<{ success: boolean; error?: string }>;
 
+/**
+ * Story 77.2 — the search reads an approval needs to find an existing
+ * company before it creates one (`CompanyExtractionService.matchCompanyInKG`:
+ * by domain, then by name).
+ */
+export interface CompanyLookupSearch {
+  findCompanyByDomain(domain: string): Promise<ServiceResult<Entity[]>>;
+  fullTextSearch(
+    query: string,
+    entityTypes?: string[]
+  ): Promise<ServiceResult<Array<{ entity: Entity }>>>;
+}
+
+/** Story 77.2 — the proposed fields a user chose to merge, as values. */
+export interface ProposalMergeValues {
+  first_name?: string | null;
+  last_name?: string | null;
+  /** Added as an extra email, never replacing one. */
+  email?: string;
+  company?: string;
+}
+
+/** Why a merge into an existing contact was refused with nothing written. */
+export type ProposalMergeRefusal =
+  | 'NOT_PENDING_CONTACT'
+  | 'NOT_FLAGGED_TARGET'
+  | 'TARGET_NOT_FOUND'
+  | 'NO_FIELDS'
+  | 'EMAIL_OWNED_BY_OTHER';
+
+/**
+ * Story 77.2 — applies the chosen proposed fields onto an existing contact:
+ * name / company through the shared `applyProfileDiff` engine (provenance
+ * stamped), the email through the email-ownership path. Injected the same
+ * way as {@link FieldConflictApplier}. A refusal returns `code` and must
+ * have written nothing; any other failure is thrown or returned without a
+ * code, and the merge rolls back.
+ */
+export type ProposalMergeApplier = (input: {
+  target_entity_id: string;
+  values: ProposalMergeValues;
+  /** `agent:<host_id>` for an agent proposal, otherwise the reviewer. */
+  actor: string;
+}) => Promise<{
+  success: boolean;
+  error?: string;
+  code?: ProposalMergeRefusal;
+}>;
+
 export interface SuggestionApprovalDependencies {
   entityService: {
     createEntity(
@@ -136,6 +185,16 @@ export interface SuggestionApprovalDependencies {
    * suggestion throws, leaving it pending.
    */
   linkedInDmaJobChangeApplier?: LinkedInDmaJobChangeApplier;
+  /**
+   * Story 77.2 — "Merge into existing" on a flagged contact proposal.
+   * `undefined` when unwired → the merge is refused, nothing changes.
+   */
+  proposalMergeApplier?: ProposalMergeApplier;
+  /**
+   * Story 77.2 — company lookup before approval creates one. `undefined` →
+   * an unmatched company is created as before.
+   */
+  companySearch?: CompanyLookupSearch;
   /**
    * AD-28 (Story 80.3) — outward channel for committed changes. The
    * service's suggestion repository announces every suggestion write

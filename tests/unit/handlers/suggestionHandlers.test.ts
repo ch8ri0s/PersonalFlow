@@ -20,6 +20,7 @@ const mockSuggestionInstance = {
   querySuggestions: vi.fn().mockResolvedValue({ success: true, data: [] }),
   getSuggestion: vi.fn().mockResolvedValue({ success: true, data: null }),
   approveSuggestion: vi.fn().mockResolvedValue({ success: true }),
+  mergeIntoExisting: vi.fn().mockResolvedValue({ success: true }),
   dismissSuggestion: vi.fn().mockResolvedValue({ success: true }),
   deferSuggestion: vi.fn().mockResolvedValue({ success: true }),
   bulkApprove: vi.fn().mockResolvedValue({ success: true }),
@@ -67,6 +68,7 @@ describe('Suggestion IPC Handlers', () => {
         'suggestion:list',
         'suggestion:get',
         'suggestion:approve',
+        'suggestion:mergeIntoExisting',
         'suggestion:dismiss',
         'suggestion:defer',
         'suggestion:bulkApprove',
@@ -210,6 +212,57 @@ describe('Suggestion IPC Handlers', () => {
         'suggestion-123',
         'system'
       );
+    });
+  });
+
+  // Story 77.2: "Merge into existing" — console only.
+  describe('suggestion:mergeIntoExisting Handler', () => {
+    it('forwards the ticked fields with the reviewer', async () => {
+      const handler = registeredHandlers.get('suggestion:mergeIntoExisting');
+      await handler.handler(
+        {
+          suggestion_id: 's-1',
+          target_entity_id: 'c-1',
+          fields: { email: true },
+        },
+        undefined,
+        { userId: 'user-1' }
+      );
+      expect(mockSuggestionInstance.mergeIntoExisting).toHaveBeenCalledWith(
+        {
+          suggestion_id: 's-1',
+          target_entity_id: 'c-1',
+          fields: { email: true },
+        },
+        'user-1'
+      );
+    });
+
+    it('validates the input: uuids and a strict field set', async () => {
+      const { suggestionMergeIntoExistingSchema } =
+        await import('../../../src/electron/validation/suggestionSchemas');
+      const id = '6f1c2b2e-1d3a-4c5b-9e8f-0a1b2c3d4e5f';
+      expect(
+        suggestionMergeIntoExistingSchema.safeParse({
+          suggestion_id: id,
+          target_entity_id: id,
+          fields: { name: true, email: false },
+        }).success
+      ).toBe(true);
+      expect(
+        suggestionMergeIntoExistingSchema.safeParse({
+          suggestion_id: id,
+          target_entity_id: id,
+          fields: { phone: true },
+        }).success
+      ).toBe(false);
+      expect(
+        suggestionMergeIntoExistingSchema.safeParse({
+          suggestion_id: 'nope',
+          target_entity_id: id,
+          fields: {},
+        }).success
+      ).toBe(false);
     });
   });
 

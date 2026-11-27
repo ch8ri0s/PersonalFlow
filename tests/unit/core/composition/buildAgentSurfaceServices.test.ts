@@ -90,6 +90,7 @@ describe('buildAgentSurfaceServices', () => {
         'auditLogService',
         'contactRelationService',
         'contactWorkflowService',
+        'proposalDuplicateMatcher',
         'relationshipService',
         'repositoryManager',
         'tagNormalizationService',
@@ -103,6 +104,14 @@ describe('buildAgentSurfaceServices', () => {
     expect(Object.values(pack)).not.toContain(raw.kgCore.searchService);
     expect(Object.values(pack)).not.toContain(
       raw.intelligence.intelligenceService
+    );
+  });
+
+  it('Story 77.2: builds the scoped near-duplicate matcher for propose-contact', async () => {
+    const { tree } = fakeElectronServices();
+    const pack = await buildAgentSurfaceServices(tree);
+    expect(typeof pack.proposalDuplicateMatcher.findPossibleDuplicate).toBe(
+      'function'
     );
   });
 

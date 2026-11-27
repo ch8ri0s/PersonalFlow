@@ -131,11 +131,31 @@ export function withInferredCompany(
   };
 }
 
-/** Log a scoring failure without the address (lazy logger, see above). */
-async function logScoringFailure(email: string, error: unknown): Promise<void> {
+/**
+ * Story 77.2: the company inferred for the proposal, or none when the
+ * extractor cannot load or throws (logged without the address).
+ */
+async function inferCompanySafely(
+  discovered: DiscoveredContact,
+  getExtractor: () => Promise<CompanyExtractorLike>
+): Promise<DiscoveredContact> {
+  try {
+    return withInferredCompany(discovered, await getExtractor());
+  } catch (error) {
+    await logStepFailure('company inference', discovered.email, error);
+    return discovered;
+  }
+}
+
+/** Log a non-fatal step failure without the address (lazy logger). */
+async function logStepFailure(
+  step: string,
+  email: string,
+  error: unknown
+): Promise<void> {
   try {
     const { logger } = await import('../../../../utils/logger');
-    logger.warn('propose-contact: duplicate scoring failed; queued unflagged', {
+    logger.warn(`propose-contact: ${step} failed; proposal still queued`, {
       email: sanitizeEmail(email),
       error: error instanceof Error ? error.message : String(error),
     });
@@ -169,7 +189,7 @@ async function possibleDuplicateOf(
     );
     return id ?? undefined;
   } catch (error) {
-    await logScoringFailure(discovered.email, error);
+    await logStepFailure('duplicate scoring', discovered.email, error);
     return undefined;
   }
 }
@@ -440,9 +460,9 @@ export function createProposeContactHandler(
         );
       }
 
-      const withCompany = withInferredCompany(
+      const withCompany = await inferCompanySafely(
         initial,
-        await getCompanyExtractor()
+        getCompanyExtractor
       );
       const duplicateOf = await possibleDuplicateOf(
         services,

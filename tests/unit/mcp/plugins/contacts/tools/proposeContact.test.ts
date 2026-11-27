@@ -757,6 +757,25 @@ describe('propose-contact near-duplicate flag and company (Story 77.2)', () => {
     ).toMatchObject({ company: 'Acme', company_domain: undefined });
   });
 
+  it('company inference fails: still proposed, no company, logged without the address', async () => {
+    const handler = createProposeContactHandler(services, {
+      loadPipeline: async () => pipeline,
+      loadCompanyExtractor: () => Promise.reject(new Error('no module')),
+    });
+    const result = await handler({ email: 'jane.doe@acme.ch' } as any, {
+      scope,
+    });
+    expect(JSON.parse(result.content[0].text).result).toBe('proposed');
+    const discovered = pipeline.processDiscoveredContacts.mock.calls[0][0][0];
+    expect(discovered.company).toBeUndefined();
+    expect(
+      services.proposalDuplicateMatcher.findPossibleDuplicate
+    ).toHaveBeenCalled();
+    const logged = JSON.stringify(logger_warn.mock.calls);
+    expect(logged).not.toContain('jane.doe@acme.ch');
+    expect(logged).toContain('j***@acme.ch');
+  });
+
   it('company hint: carried as given', async () => {
     const { discovered } = await call({
       email: 'jane@gmail.com',

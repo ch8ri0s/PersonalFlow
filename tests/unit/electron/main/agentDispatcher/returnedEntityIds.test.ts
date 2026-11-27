@@ -237,14 +237,34 @@ describe('returned entity ids', () => {
     ).toEqual([A]);
   });
 
-  it.each(AGENT_CATALOG.filter((e) => e.class !== 'read').map((e) => e.name))(
-    '%s returns [] until 77.6',
-    (name) => {
-      expect(
-        extractReturnedEntityIds(name, result({ id: A, contact: contact(B) }))
-      ).toEqual([]);
-    }
-  );
+  it.each(
+    AGENT_CATALOG.filter(
+      (e) => e.class !== 'read' && e.name !== 'propose-contact'
+    ).map((e) => e.name)
+  )('%s returns [] until 77.6', (name) => {
+    expect(
+      extractReturnedEntityIds(name, result({ id: A, contact: contact(B) }))
+    ).toEqual([]);
+  });
+
+  it("propose-contact records an already_contact answer's contact id (Story 77.3)", () => {
+    expect(
+      extractReturnedEntityIds(
+        'propose-contact',
+        result({
+          result: 'refused',
+          reason: 'already_contact',
+          contact: contact(B),
+        })
+      )
+    ).toEqual([B]);
+    expect(
+      extractReturnedEntityIds(
+        'propose-contact',
+        result({ result: 'proposed', possible_duplicate_of: A })
+      )
+    ).toEqual([A]);
+  });
 
   it('keeps only uuid-shaped values, never echoed caller text', () => {
     expect(

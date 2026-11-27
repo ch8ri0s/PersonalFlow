@@ -23,7 +23,6 @@ import { createProposeBatchHandler } from '../../../../../../src/mcp/plugins/con
 import { PROPOSE_BATCH } from '../../../../../../src/mcp/catalog/entries';
 import {
   isWriteBatchResult,
-  isWriteItemResult,
   writeResultAuditReason,
 } from '../../../../../../src/mcp/catalog/writeResults';
 
@@ -184,6 +183,7 @@ describe('propose-batch (Story 77.3)', () => {
         already_pending: 1,
         dismissed: 1,
       },
+      errors: 0,
     });
     expect(typeof body.message).toBe('string');
     expect(isWriteBatchResult(body)).toBe(true);
@@ -228,10 +228,25 @@ describe('propose-batch (Story 77.3)', () => {
 
     expect(body.results).toHaveLength(30);
     // One pending scan and one dismissed scan for the whole call (the
-    // pipeline's id lookup is not needed: it returns the id).
-    expect(
-      services.aiSuggestionRepository.findWithOptions
-    ).toHaveBeenCalledTimes(2);
+    // pipeline's id lookup is not needed: it returns the id). Before each
+    // write, only rows created since those reads are re-checked, for that
+    // one address.
+    const calls =
+      services.aiSuggestionRepository.findWithOptions.mock.calls.map(
+        (c: any[]) => c[0]
+      );
+    const wide = calls.filter((o: any) => o.limit === 10000);
+    expect(wide.map((o: any) => o.status).sort()).toEqual([
+      'dismissed',
+      'pending',
+    ]);
+    const rechecks = calls.filter((o: any) => o.createdSince);
+    expect(rechecks).toHaveLength(30);
+    expect(rechecks[0]).toMatchObject({
+      status: ['pending', 'deferred'],
+      payloadEmail: 'p0@x.example',
+    });
+    expect(calls).toHaveLength(32);
     expect(
       services.suggestionBlocklist.findBlockedEmails
     ).toHaveBeenCalledTimes(1);
@@ -272,8 +287,14 @@ describe('propose-batch (Story 77.3)', () => {
     const { result, body } = await call({ items });
 
     expect(result.isError).toBeUndefined();
-    expect(body).toMatchObject({ result: 'refused', reason: 'over_limit' });
-    expect(isWriteItemResult(body)).toBe(true);
+    expect(body).toMatchObject({
+      result: 'refused',
+      reason: 'over_limit',
+      results: [],
+      counts: { proposed: 0, refused_by_reason: {}, errors: 0 },
+    });
+    expect(isWriteBatchResult(body)).toBe(true);
+    expect(writeResultAuditReason(result)).toBe('over_limit');
     expect(pipeline.processDiscoveredContacts).not.toHaveBeenCalled();
     expect(
       services.aiSuggestionRepository.findWithOptions
@@ -314,6 +335,12 @@ describe('propose-batch (Story 77.3)', () => {
         [5, 'proposed', undefined],
       ]
     );
+    // The first schema issue explains each refusal, never the item's values.
+    expect(body.results[2].error).toMatch(/^email: /);
+    expect(body.results[3].error).toMatch(/^email: /);
+    expect(body.results[3].error).not.toContain('not-an-address');
+    expect(typeof body.results[4].error).toBe('string');
+    expect(body.counts.errors).toBe(3);
     expect(pipeline.processDiscoveredContacts).toHaveBeenCalledTimes(3);
   });
 
@@ -418,9 +445,76 @@ describe('propose-batch (Story 77.3)', () => {
     expect(body.counts).toEqual({
       proposed: 2,
       refused_by_reason: { pending_cap: 2 },
+      errors: 0,
     });
     expect(body.message).toContain('500');
     expect(writeResultAuditReason(result)).toBe('pending_cap');
+    // After the first capped item, later new people skip all the work.
+    expect(pipeline.processDiscoveredContacts).toHaveBeenCalledTimes(3);
+    expect(
+      services.agentReadService.resolveContactIdByEmail
+    ).toHaveBeenCalledTimes(3);
+    expect(
+      services.proposalDuplicateMatcher.findPossibleDuplicate
+    ).toHaveBeenCalledTimes(3);
+  });
+
+  it('a pending card queued for an address after the reads stops a second one', async () => {
+    // Another host or the Gmail scan queues waiting@ while the batch runs:
+    // the prefetch did not see it, the write-time re-check does.
+    services.aiSuggestionRepository.findWithOptions.mockImplementation(
+      async (opts: any) =>
+        opts.createdSince && opts.payloadEmail === 'late@x.example'
+          ? [{ id: 'sug-late', payload: { email: 'late@x.example' } }]
+          : []
+    );
+    const { body } = await call({
+      items: [{ email: 'a@x.example' }, { email: 'late@x.example' }],
+    });
+    expect(body.results[1]).toEqual({
+      index: 1,
+      email: 'late@x.example',
+      result: 'refused',
+      reason: 'already_pending',
+      suggestion_id: 'sug-late',
+    });
+    expect(pipeline.processDiscoveredContacts).toHaveBeenCalledTimes(1);
+    const recheck =
+      services.aiSuggestionRepository.findWithOptions.mock.calls.find(
+        (c: any[]) => c[0].payloadEmail === 'late@x.example'
+      )[0];
+    expect(typeof recheck.createdSince).toBe('string');
+  });
+
+  it('created but its id not read back: proposed without an id, with the error; a repeat stays id-less', async () => {
+    pipeline.processDiscoveredContacts.mockResolvedValue({
+      success: true,
+      data: {
+        total_discovered: 1,
+        suggestions_created: 1,
+        duplicates_skipped: 0,
+        noise_filtered: 0,
+        outcomes: [{ status: 'created', suggestion_id: null }],
+      },
+    });
+    const { body } = await call({
+      items: [{ email: 'ada@x.example' }, { email: 'ada@x.example' }],
+    });
+    expect(body.results[0]).toEqual({
+      index: 0,
+      email: 'ada@x.example',
+      result: 'proposed',
+      error: expect.stringContaining('Do not re-propose'),
+    });
+    expect(body.results[1]).toEqual({
+      index: 1,
+      email: 'ada@x.example',
+      result: 'refused',
+      reason: 'already_pending',
+    });
+    expect(body.counts).toMatchObject({ proposed: 1, errors: 1 });
+    expect(body.message).toContain('1 item(s) carry an error');
+    expect(isWriteBatchResult(body)).toBe(true);
   });
 
   it('a batch with no capped item is not audited pending_cap', async () => {
@@ -466,6 +560,8 @@ describe('propose-batch (Story 77.3)', () => {
       reason: 'invalid',
       error: expect.stringContaining('could not be created'),
     });
+    expect(body.counts.errors).toBe(1);
+    expect(body.message).toContain('carry an error');
     expect(isWriteBatchResult(body)).toBe(true);
   });
 

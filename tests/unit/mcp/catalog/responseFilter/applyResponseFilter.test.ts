@@ -355,7 +355,7 @@ describe('applyResponseFilter: per-tool rules', () => {
 
   it('propose-batch: each item keeps index and codes, its email goes with the email kind', () => {
     const { body } = run('propose-batch', DEFAULTS);
-    expect(body.results).toHaveLength(2);
+    expect(body.results).toHaveLength(3);
     expect(body.results[0]).toEqual({
       index: 0,
       result: 'proposed',
@@ -371,7 +371,8 @@ describe('applyResponseFilter: per-tool rules', () => {
     expect(body.results[1].contact.emails).toBeUndefined();
     expect(body.counts).toEqual({
       proposed: 1,
-      refused_by_reason: { already_contact: 1 },
+      refused_by_reason: { already_contact: 1, invalid: 1 },
+      errors: 1,
     });
     expect(body.entity_refs).toEqual(
       expect.arrayContaining([
@@ -384,15 +385,43 @@ describe('applyResponseFilter: per-tool rules', () => {
     );
   });
 
+  it('propose-batch: a failed item keeps its error text under the defaults and with nothing redacted', () => {
+    const failure = (TOOL_FIXTURES['propose-batch'] as Json).results[2].error;
+    expect(run('propose-batch', DEFAULTS).body.results[2].error).toBe(failure);
+    expect(run('propose-batch', NOTHING).body.results[2].error).toBe(failure);
+  });
+
+  it('propose-batch: an error quoting a redacted address is nulled', () => {
+    const payload = {
+      results: [
+        {
+          index: 0,
+          result: 'refused',
+          reason: 'invalid',
+          error: 'Error: no row for alex@acme.example',
+        },
+      ],
+      counts: { proposed: 0, refused_by_reason: { invalid: 1 }, errors: 1 },
+      message: 'm',
+    };
+    expect(
+      run('propose-batch', DEFAULTS, payload).body.results[0].error
+    ).toBeNull();
+  });
+
   it('propose-batch: an over-limit refusal crosses whole', () => {
     const { body } = run('propose-batch', DEFAULTS, {
-      message: 'A batch takes at most 500 people.',
       result: 'refused',
       reason: 'over_limit',
+      results: [],
+      counts: { proposed: 0, refused_by_reason: {}, errors: 0 },
+      message: 'A batch takes at most 500 people.',
     });
     expect(body).toMatchObject({
       result: 'refused',
       reason: 'over_limit',
+      results: [],
+      counts: { proposed: 0, refused_by_reason: {}, errors: 0 },
       message: 'A batch takes at most 500 people.',
     });
   });

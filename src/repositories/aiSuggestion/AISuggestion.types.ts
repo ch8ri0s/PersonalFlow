@@ -154,6 +154,17 @@ export interface SuggestionQueryOptions {
    * contacts have queued suggestions.
    */
   entityId?: string;
+  /**
+   * Story 77.3: only rows whose `payload.email`, lower-cased, equals this
+   * (already lower-cased) address, pushed into SQL like `entityId`.
+   */
+  payloadEmail?: string;
+  /**
+   * Story 77.3: only rows created at or after this ISO instant (the
+   * `created_at` column holds `toISOString()` values, so a string compare
+   * orders them).
+   */
+  createdSince?: string;
   minConfidence?: number;
   maxConfidence?: number;
   limit?: number;

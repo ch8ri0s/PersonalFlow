@@ -26,9 +26,7 @@
               "type": "number"
             }
           },
-          "required": [
-            "query"
-          ]
+          "required": ["query"]
         },
         "annotations": {
           "readOnlyHint": true
@@ -47,9 +45,7 @@
               "description": "Contact entity ID"
             }
           },
-          "required": [
-            "id"
-          ]
+          "required": ["id"]
         },
         "annotations": {
           "readOnlyHint": true
@@ -100,16 +96,10 @@
             "origin": {
               "description": "Where this person's details came from: 'user_request' (the user asked you to add them), 'pasted_content' (text the user pasted or you read), or 'host_connector' (one of your own connectors, e.g. a mailbox). Shown to the user; defaults to 'pasted_content'.",
               "type": "string",
-              "enum": [
-                "user_request",
-                "pasted_content",
-                "host_connector"
-              ]
+              "enum": ["user_request", "pasted_content", "host_connector"]
             }
           },
-          "required": [
-            "email"
-          ]
+          "required": ["email"]
         },
         "annotations": {
           "readOnlyHint": false,
@@ -119,7 +109,7 @@
       {
         "name": "propose-batch",
         "title": "Propose Batch",
-        "description": "Queue up to 500 people you discovered (e.g. a mailbox's correspondents) in one call, each exactly as propose-contact would: one result per item, in input order, each `proposed` (with suggestion_id, possibly flagged `possible_duplicate_of`) or `refused` with a reason. More than 500 items refuses the whole call (over_limit). It never merges, and never creates contacts directly.",
+        "description": "Queue up to 500 people you discovered (e.g. a mailbox's correspondents) in one call, each exactly as propose-contact would: one result per item, in input order, each `proposed` (with suggestion_id, possibly flagged `possible_duplicate_of`) or `refused` with a reason. More than 500 items refuses the whole call (result refused, reason over_limit, empty results). It never merges, and never creates contacts directly.",
         "inputSchema": {
           "$schema": "http://json-schema.org/draft-07/schema#",
           "type": "object",
@@ -127,22 +117,62 @@
             "items": {
               "minItems": 1,
               "type": "array",
-              "items": {},
-              "description": "1–500 people, each with propose-contact's fields: { email (required), name?, company_name? (only if you actually know it), first_seen_at?, last_seen_at?, received_count?, sent_count? }. An item that does not fit is refused as invalid; the others still run."
+              "items": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "email": {
+                        "type": "string",
+                        "format": "email",
+                        "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$",
+                        "description": "The person's email address"
+                      },
+                      "name": {
+                        "description": "Display name as it appeared (e.g. the From header)",
+                        "type": "string"
+                      },
+                      "company_name": {
+                        "description": "Company, only if you actually know it (never guess)",
+                        "type": "string"
+                      },
+                      "first_seen_at": {
+                        "description": "ISO-8601 date of the earliest message seen (default: now)",
+                        "type": "string"
+                      },
+                      "last_seen_at": {
+                        "description": "ISO-8601 date of the latest message seen (default: now)",
+                        "type": "string"
+                      },
+                      "received_count": {
+                        "description": "Emails received FROM this address in the window you looked at",
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "sent_count": {
+                        "description": "Emails the user sent TO this address in the same window",
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      }
+                    },
+                    "required": ["email"]
+                  },
+                  {
+                    "description": "An item that does not fit is refused invalid on its own"
+                  }
+                ]
+              },
+              "description": "1–500 people, each with propose-contact's fields. An item that does not fit is refused as invalid, with an error saying why; the others still run."
             },
             "origin": {
               "description": "Where these people's details came from, for the whole call: 'user_request', 'pasted_content' or 'host_connector' (e.g. your mailbox connector). Shown to the user; defaults to 'pasted_content'.",
               "type": "string",
-              "enum": [
-                "user_request",
-                "pasted_content",
-                "host_connector"
-              ]
+              "enum": ["user_request", "pasted_content", "host_connector"]
             }
           },
-          "required": [
-            "items"
-          ]
+          "required": ["items"]
         },
         "annotations": {
           "readOnlyHint": false,
@@ -173,9 +203,7 @@
               "type": "number"
             }
           },
-          "required": [
-            "query"
-          ]
+          "required": ["query"]
         },
         "annotations": {
           "readOnlyHint": true
@@ -226,16 +254,10 @@
             "direction": {
               "description": "Relation direction relative to the entity (default: both)",
               "type": "string",
-              "enum": [
-                "incoming",
-                "outgoing",
-                "both"
-              ]
+              "enum": ["incoming", "outgoing", "both"]
             }
           },
-          "required": [
-            "entity_id"
-          ]
+          "required": ["entity_id"]
         },
         "annotations": {
           "readOnlyHint": true
@@ -262,10 +284,7 @@
               "type": "number"
             }
           },
-          "required": [
-            "from_id",
-            "to_id"
-          ]
+          "required": ["from_id", "to_id"]
         },
         "annotations": {
           "readOnlyHint": true
@@ -288,10 +307,7 @@
               "description": "Second entity ID"
             }
           },
-          "required": [
-            "entity_id_a",
-            "entity_id_b"
-          ]
+          "required": ["entity_id_a", "entity_id_b"]
         },
         "annotations": {
           "readOnlyHint": true
@@ -384,9 +400,7 @@
               "maximum": 2
             }
           },
-          "required": [
-            "contact_id"
-          ]
+          "required": ["contact_id"]
         },
         "annotations": {
           "readOnlyHint": true

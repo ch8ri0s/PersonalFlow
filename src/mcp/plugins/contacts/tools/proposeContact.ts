@@ -325,9 +325,7 @@ async function scanContactSuggestions(
     return await services.aiSuggestionRepository.findWithOptions({
       status: options.status,
       suggestionType: 'contact',
-      ...(options.sourceContext
-        ? { sourceContext: options.sourceContext }
-        : {}),
+      sourceContext: options.sourceContext,
       orderBy: 'created_at',
       orderDirection: 'DESC',
       limit: options.limit,
@@ -353,17 +351,24 @@ function payloadEmail(suggestion: { payload?: any }): string {
  *   and of the `dismissed_email_blocklist` (FR-25), which outlives an
  *   archived dismissed row.
  *
+ * - `since`: when the reads started. Right before each write, rows created
+ *   since then are re-checked for the address ({@link findPendingSince}), so
+ *   a card another call, host or the Gmail scan queued meanwhile still
+ *   stops a second one.
+ *
  * Each read degrades to empty on error, matching the pipeline's guard.
  */
 export interface ProposalPrefetch {
   pending: Map<string, string>;
   dismissed: Set<string>;
+  since: string;
 }
 
 export async function prefetchProposalState(
   services: AgentHandlerServices,
   emails: string[]
 ): Promise<ProposalPrefetch> {
+  const since = new Date().toISOString();
   const [pendingRows, dismissedRows, blocked] = await Promise.all([
     scanContactSuggestions(services, {
       status: 'pending',
@@ -388,7 +393,33 @@ export async function prefetchProposalState(
     const email = payloadEmail(row);
     if (email) dismissed.add(email);
   }
-  return { pending, dismissed };
+  return { pending, dismissed, since };
+}
+
+/**
+ * Id of a pending or deferred contact suggestion for `email` created since
+ * the call's reads (any source), or null; null on a repository error.
+ */
+async function findPendingSince(
+  services: AgentHandlerServices,
+  email: string,
+  since: string
+): Promise<string | null> {
+  try {
+    const rows = await services.aiSuggestionRepository.findWithOptions({
+      status: ['pending', 'deferred'],
+      suggestionType: 'contact',
+      payloadEmail: email,
+      createdSince: since,
+      limit: NEWEST_LOOKUP_LIMIT,
+    });
+    return (
+      rows.find((row: { payload?: any }) => payloadEmail(row) === email)?.id ??
+      null
+    );
+  } catch {
+    return null;
+  }
 }
 
 /** The old `status` values, kept in `legacy_status` for one release (77.1). */
@@ -409,10 +440,11 @@ export type ItemBody = WriteItemResult & {
 };
 
 /**
- * One item's outcome: an item result, or a failure that wrote nothing (or
- * whose id could not be read back) and has no write-result code.
+ * One item's outcome: an item result, or a failure with no write-result
+ * code: nothing was written, or (`queued`) the row was written but its id
+ * could not be read back.
  */
-export type ItemOutcome = { body: ItemBody } | { error: string };
+export type ItemOutcome = { body: ItemBody } | { error: string; queued?: true };
 
 /**
  * The pipeline's dismissed answer, word for word. Story 72.5 (D3): also the
@@ -504,6 +536,7 @@ async function createdOutcome(
     ).find((s) => payloadEmail(s) === discovered.email)?.id;
   if (!suggestion_id) {
     return {
+      queued: true,
       error:
         'The suggestion was queued, but its id could not be read back. Do not re-propose; tell the user to check PersonalFLOW → Suggestions.',
     };
@@ -596,17 +629,8 @@ export async function proposeOne(
   }
 
   const alreadyPending = prefetch.pending.get(initial.email);
-  if (alreadyPending) {
-    return {
-      body: refused('already_pending', {
-        legacy_status: 'already_pending_or_dismissed' satisfies LegacyStatus,
-        email: initial.email,
-        suggestion_id: alreadyPending,
-        message:
-          'A suggestion for this address is already pending review (it may have come from the in-app Gmail scan). Not re-proposed.',
-      }),
-    };
-  }
+  if (alreadyPending)
+    return alreadyPendingOutcome(initial.email, alreadyPending);
   if (prefetch.dismissed.has(initial.email)) {
     return { body: dismissedBody(initial.email) };
   }
@@ -619,6 +643,11 @@ export async function proposeOne(
   const discovered: DiscoveredContact = duplicateOf
     ? { ...withCompany, possible_duplicate_of: duplicateOf }
     : withCompany;
+
+  // Queued by someone else since the call's reads (the prefetched set
+  // replaced the pipeline's own write-time scan).
+  const late = await findPendingSince(services, initial.email, prefetch.since);
+  if (late) return alreadyPendingOutcome(initial.email, late);
 
   const pipeline = await ctx.getPipeline();
   const result = await pipeline.processDiscoveredContacts(
@@ -634,6 +663,21 @@ export async function proposeOne(
     };
   }
   return pipelineOutcome(singleOutcome(result.data), discovered, ctx);
+}
+
+function alreadyPendingOutcome(
+  email: string,
+  suggestion_id: string
+): ItemOutcome {
+  return {
+    body: refused('already_pending', {
+      legacy_status: 'already_pending_or_dismissed' satisfies LegacyStatus,
+      email,
+      suggestion_id,
+      message:
+        'A suggestion for this address is already pending review (it may have come from the in-app Gmail scan). Not re-proposed.',
+    }),
+  };
 }
 
 /** The lazy loaders of one handler, memoized. */

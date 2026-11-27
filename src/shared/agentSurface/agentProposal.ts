@@ -34,10 +34,11 @@ export const PROPOSE_BATCH_MAX_ITEMS = 500;
 /**
  * Pending proposals one `(host_id, session_id)` may have waiting, counting
  * `pending` and `deferred` (Olivier, 2026-11-26). Over it, an item is refused
- * `pending_cap`. Story 77.3 (decided 2026-11-27): the `propose-batch` limit,
- * for every agent proposal.
+ * `pending_cap`. Story 77.3 (decided 2026-11-27): raised from 50 to 500 for
+ * every agent proposal, so one full batch fits. Its own policy: changing the
+ * batch size does not change it.
  */
-export const AGENT_PENDING_CAP = PROPOSE_BATCH_MAX_ITEMS;
+export const AGENT_PENDING_CAP = 500;
 
 /** Where the agent says the data came from. Displayed only. */
 export const AGENT_ORIGINS = [

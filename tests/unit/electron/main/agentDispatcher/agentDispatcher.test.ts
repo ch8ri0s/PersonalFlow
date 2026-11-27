@@ -546,6 +546,7 @@ describe('createAgentDispatcher', () => {
               counts: {
                 proposed: results.filter((r) => r.result === 'proposed').length,
                 refused_by_reason,
+                errors: 0,
               },
               message: 'm',
             }),

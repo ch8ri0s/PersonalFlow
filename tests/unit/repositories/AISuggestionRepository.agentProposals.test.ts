@@ -241,6 +241,39 @@ describe('AISuggestionRepository — agent proposals (Story 77.1)', () => {
     });
   });
 
+  // Story 77.3: the proposal tools' write-time pending re-check.
+  describe('findWithOptions({ payloadEmail, createdSince })', () => {
+    it('matches the address case-insensitively and only rows created since', async () => {
+      const old = await repo.createWithinPendingCap(
+        agentInput('Ada@X.example', 's1'),
+        cap('s1', 10)
+      );
+      db.prepare('UPDATE ai_suggestions SET created_at = ? WHERE id = ?').run(
+        '2026-01-01T00:00:00.000Z',
+        old!.id
+      );
+      const since = '2026-06-01T00:00:00.000Z';
+      const fresh = await repo.createWithinPendingCap(
+        agentInput('ada@x.example', 's1'),
+        cap('s1', 10)
+      );
+      await repo.createWithinPendingCap(
+        agentInput('bob@x.example', 's1'),
+        cap('s1', 10)
+      );
+      (repo as any).clearCache();
+
+      const all = await repo.findWithOptions({ payloadEmail: 'ada@x.example' });
+      expect(all.map((r) => r.id).sort()).toEqual([old!.id, fresh!.id].sort());
+      const recent = await repo.findWithOptions({
+        status: ['pending', 'deferred'],
+        payloadEmail: 'ada@x.example',
+        createdSince: since,
+      });
+      expect(recent.map((r) => r.id)).toEqual([fresh!.id]);
+    });
+  });
+
   // Story 77.3 (decided 2026-11-27): the cap matches the batch limit.
   describe('AGENT_PENDING_CAP', () => {
     it('is 500, counting pending and deferred rows of one session', async () => {

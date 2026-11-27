@@ -129,24 +129,50 @@ export interface WriteBatchResult {
   counts: {
     proposed: number;
     refused_by_reason: Partial<Record<WriteRefusalReason, number>>;
+    /** Items carrying an `error`: their write failed or was not confirmed. */
+    errors: number;
   };
   message: string;
+  /** Only on a call refused whole (`over_limit`): then `results` is empty. */
+  result?: 'refused';
+  reason?: WriteRefusalReason;
 }
 
 /** The tallies of a batch's item results. */
 export function countBatchResults(
-  results: readonly WriteItemResult[]
+  results: ReadonlyArray<WriteItemResult & { error?: unknown }>
 ): WriteBatchResult['counts'] {
   const refused_by_reason: Partial<Record<WriteRefusalReason, number>> = {};
   let proposedCount = 0;
+  let errors = 0;
   for (const item of results) {
     if (item.result === 'proposed') proposedCount++;
     if (item.result === 'refused') {
       refused_by_reason[item.reason] =
         (refused_by_reason[item.reason] ?? 0) + 1;
     }
+    if (typeof item.error === 'string') errors++;
   }
-  return { proposed: proposedCount, refused_by_reason };
+  return { proposed: proposedCount, refused_by_reason, errors };
+}
+
+/**
+ * A batch item is a well-formed item result, except that a `proposed` item
+ * may lack its `suggestion_id` when it carries an `error`: the row was
+ * written but its id could not be read back.
+ */
+function isWriteBatchItem(item: unknown, position: number): boolean {
+  if (typeof item !== 'object' || item === null) return false;
+  const fields = item as Record<string, unknown>;
+  if (fields.index !== position) return false;
+  if (
+    fields.result === 'proposed' &&
+    fields.suggestion_id === undefined &&
+    fields.reason === undefined
+  ) {
+    return typeof fields.error === 'string';
+  }
+  return isWriteItemResult(item);
 }
 
 /** A batch tool's MCP result: compact JSON (up to 500 items travel). */
@@ -162,21 +188,19 @@ export function isWriteBatchResult(body: unknown): body is WriteBatchResult {
   if (typeof body !== 'object' || body === null) return false;
   const { results, counts } = body as Record<string, unknown>;
   if (!Array.isArray(results)) return false;
-  const wellFormed = results.every(
-    (item, position) =>
-      isWriteItemResult(item) &&
-      (item as unknown as Record<string, unknown>).index === position
-  );
+  const wellFormed = results.every(isWriteBatchItem);
   if (!wellFormed || typeof counts !== 'object' || counts === null) {
     return false;
   }
   const expected = countBatchResults(results as WriteItemResult[]);
-  const { proposed: proposedCount, refused_by_reason } = counts as Record<
-    string,
-    unknown
-  >;
+  const {
+    proposed: proposedCount,
+    refused_by_reason,
+    errors,
+  } = counts as Record<string, unknown>;
   return (
     proposedCount === expected.proposed &&
+    errors === expected.errors &&
     typeof refused_by_reason === 'object' &&
     refused_by_reason !== null &&
     JSON.stringify(sortedEntries(refused_by_reason)) ===
@@ -217,16 +241,19 @@ export function readWriteResultBody(result: AgentToolResult): unknown {
 }
 
 /**
- * The refusal reason the dispatcher audits a call with, or null. Only
- * `pending_cap` overrides the audit today (Story 77.1): the call ran, but
- * the host has too many proposals waiting. Story 77.3: a batch is audited
- * `pending_cap` when any of its items was capped.
+ * The refusal reason the dispatcher audits a call with, or null.
+ * `pending_cap` (Story 77.1): the call ran, but the host has too many
+ * proposals waiting. Story 77.3: a batch is audited `pending_cap` when any of
+ * its items was capped, and `over_limit` when it was refused whole.
  */
 export function writeResultAuditReason(
   result: AgentToolResult
-): 'pending_cap' | null {
+): 'pending_cap' | 'over_limit' | null {
   const body = readWriteResultBody(result);
   if (isWriteBatchResult(body)) {
+    if (body.result === 'refused' && body.reason === 'over_limit') {
+      return 'over_limit';
+    }
     return body.results.some(
       (item) => item.result === 'refused' && item.reason === 'pending_cap'
     )

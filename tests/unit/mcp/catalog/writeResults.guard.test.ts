@@ -130,7 +130,34 @@ describe('writeResults batch answers (Story 77.3)', () => {
     expect(countBatchResults(items)).toEqual({
       proposed: 1,
       refused_by_reason: { dismissed: 2 },
+      errors: 0,
     });
+  });
+
+  it('counts the items carrying an error', () => {
+    const failed = [
+      ...items,
+      { index: 3, ...refused('invalid', {}), error: 'write failed' },
+      { index: 4, result: 'proposed' as const, error: 'id not read back' },
+    ];
+    const counts = countBatchResults(failed as any);
+    expect(counts).toEqual({
+      proposed: 2,
+      refused_by_reason: { dismissed: 2, invalid: 1 },
+      errors: 2,
+    });
+    // A proposed item without an id is well-formed only with its error.
+    expect(isWriteBatchResult({ results: failed, counts, message: 'm' })).toBe(
+      true
+    );
+    const silent = [{ index: 0, result: 'proposed' }];
+    expect(
+      isWriteBatchResult({
+        results: silent,
+        counts: countBatchResults(silent as any),
+        message: 'm',
+      })
+    ).toBe(false);
   });
 
   it('accepts a batch whose indexes are positions and whose counts add up', () => {
@@ -153,10 +180,20 @@ describe('writeResults batch answers (Story 77.3)', () => {
       'counts that do not add up',
       {
         results: items,
-        counts: { proposed: 2, refused_by_reason: { dismissed: 2 } },
+        counts: { proposed: 2, refused_by_reason: { dismissed: 2 }, errors: 0 },
       },
     ],
-    ['no results', { counts: { proposed: 0, refused_by_reason: {} } }],
+    [
+      'a wrong error count',
+      {
+        results: items,
+        counts: { proposed: 1, refused_by_reason: { dismissed: 2 }, errors: 1 },
+      },
+    ],
+    [
+      'no results',
+      { counts: { proposed: 0, refused_by_reason: {}, errors: 0 } },
+    ],
   ])('rejects %s', (_label, body: Record<string, unknown>) => {
     const results = (body.results ?? []) as typeof items;
     expect(
@@ -187,6 +224,18 @@ describe('writeResults batch answers (Story 77.3)', () => {
       )
     ).toBeNull();
   });
+
+  it('audits a batch refused whole over_limit, which keeps the batch shape', () => {
+    const response = writeBatchResponse({
+      result: 'refused',
+      reason: 'over_limit',
+      results: [],
+      counts: countBatchResults([]),
+      message: 'm',
+    });
+    expect(isWriteBatchResult(readWriteResultBody(response))).toBe(true);
+    expect(writeResultAuditReason(response)).toBe('over_limit');
+  });
 });
 
 describe('every agent write tool answers through writeResults.ts', () => {
@@ -204,7 +253,9 @@ describe('every agent write tool answers through writeResults.ts', () => {
       // eslint-disable-next-line security/detect-object-injection -- closed tool list
       const source = readFileSync(join(ROOT, HANDLER_FILES[tool]), 'utf8');
       expect(source).toContain("from '../../../catalog/writeResults'");
-      expect(source).toContain('writeResultResponse(');
+      expect(source).toContain(
+        BATCH_TOOLS.has(tool) ? 'writeBatchResponse(' : 'writeResultResponse('
+      );
       expect(source).not.toMatch(/\btextResponse\(/);
     }
   );

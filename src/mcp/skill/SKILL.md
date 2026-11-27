@@ -143,7 +143,7 @@ closing the app, not changing Settings.
 | `get-network` | read | Show who a PersonalFLOW contact knows — direct connections (depth 1) or extended network (depth 2). |
 | `get-relations` | read | List the relationships of a PersonalFLOW entity (contact, company, …), optionally filtered by direction. |
 | `link-contacts` | write | Create a typed relationship between two PersonalFLOW contacts with optional context. |
-| `propose-batch` | propose-only | Queue up to 500 people you discovered (e.g. a mailbox's correspondents) in one call, each exactly as propose-contact would: one result per item, in input order, each `proposed` (with suggestion_id, possibly flagged `possible_duplicate_of`) or `refused` with a reason. More than 500 items refuses the whole call (over_limit). It never merges, and never creates contacts directly. |
+| `propose-batch` | propose-only | Queue up to 500 people you discovered (e.g. a mailbox's correspondents) in one call, each exactly as propose-contact would: one result per item, in input order, each `proposed` (with suggestion_id, possibly flagged `possible_duplicate_of`) or `refused` with a reason. More than 500 items refuses the whole call (result refused, reason over_limit, empty results). It never merges, and never creates contacts directly. |
 | `propose-contact` | propose-only | Queue a person you discovered (e.g. an email correspondent) as a suggestion the user reviews in PersonalFLOW's Suggestions view. Applies the app's noise filter and dedup; a person who may already be a contact is queued flagged `possible_duplicate_of` an existing contact id for the user to decide. It never merges, and never creates the contact directly. |
 | `query-entities` | read | Query PersonalFLOW knowledge-graph entities by type with optional name/company filters. Returns compact entity summaries. |
 | `record-interaction` | write | Record an email, meeting, call or message with a contact so PersonalFLOW's 'last contacted' stays current. Idempotent per source_ref; stores no message content. |
@@ -239,13 +239,17 @@ that, and the `triage-inbox` prompt walks through them:
   gets exactly the checks `propose-contact` applies. The answer has one entry
   in `results` per item, in the order you sent them, matched by `index`; each
   carries its own `result`, and `reason`, `suggestion_id` or
-  `possible_duplicate_of` as above. `counts` tallies them, and one `message`
-  covers the call. An item that does not fit (no email, say) is refused
-  `invalid` on its own; the same address twice in one call is
-  `already_pending` the second time. More than 500 items refuses the whole
-  call with `over_limit` and proposes nobody: split it. An item that also
-  carries `error` could not be written (nothing is queued for it): report it
-  rather than treating the person as a bulk sender. Prefer one batch over
+  `possible_duplicate_of` as above. `counts` tallies them (`errors` counts
+  the items that carry an `error`), and one `message` covers the call. An
+  item that does not fit (no email, say) is refused `invalid` on its own,
+  with an `error` saying why; the same address twice in one call is
+  `already_pending` the second time. Once the session reaches the pending
+  cap, the remaining people are refused `pending_cap`. More than 500 items
+  refuses the whole call — `result: "refused"`, `reason: "over_limit"`,
+  empty `results` — and proposes nobody: split it. Any other item that
+  carries `error` failed to be written, or (when `"proposed"` without a
+  `suggestion_id`) was queued but not confirmed: do not re-propose it, report
+  it rather than treating the person as a bulk sender. Prefer one batch over
   many `propose-contact` calls.
 
 Work from headers. Skip newsletters, notifications and noreply aliases without

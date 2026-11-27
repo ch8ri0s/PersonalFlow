@@ -219,13 +219,17 @@ that, and the `triage-inbox` prompt walks through them:
   gets exactly the checks `propose-contact` applies. The answer has one entry
   in `results` per item, in the order you sent them, matched by `index`; each
   carries its own `result`, and `reason`, `suggestion_id` or
-  `possible_duplicate_of` as above. `counts` tallies them, and one `message`
-  covers the call. An item that does not fit (no email, say) is refused
-  `invalid` on its own; the same address twice in one call is
-  `already_pending` the second time. More than 500 items refuses the whole
-  call with `over_limit` and proposes nobody: split it. An item that also
-  carries `error` could not be written (nothing is queued for it): report it
-  rather than treating the person as a bulk sender. Prefer one batch over
+  `possible_duplicate_of` as above. `counts` tallies them (`errors` counts
+  the items that carry an `error`), and one `message` covers the call. An
+  item that does not fit (no email, say) is refused `invalid` on its own,
+  with an `error` saying why; the same address twice in one call is
+  `already_pending` the second time. Once the session reaches the pending
+  cap, the remaining people are refused `pending_cap`. More than 500 items
+  refuses the whole call — `result: "refused"`, `reason: "over_limit"`,
+  empty `results` — and proposes nobody: split it. Any other item that
+  carries `error` failed to be written, or (when `"proposed"` without a
+  `suggestion_id`) was queued but not confirmed: do not re-propose it, report
+  it rather than treating the person as a bulk sender. Prefer one batch over
   many `propose-contact` calls.
 
 Work from headers. Skip newsletters, notifications and noreply aliases without

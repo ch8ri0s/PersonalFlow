@@ -277,8 +277,20 @@ export const TOOL_FIXTURES: {
         reason: 'already_contact',
         contact: contact(ALEX_ENTITY),
       },
+      {
+        index: 2,
+        email: 'kim@else.example',
+        result: 'refused',
+        reason: 'invalid',
+        error:
+          'The suggestion could not be created — nothing was written. Report this rather than treating the person as a bulk sender.',
+      },
     ],
-    counts: { proposed: 1, refused_by_reason: { already_contact: 1 } },
+    counts: {
+      proposed: 1,
+      refused_by_reason: { already_contact: 1, invalid: 1 },
+      errors: 1,
+    },
     message:
       '1 queued for review in PersonalFLOW → Suggestions; the user decides whether each becomes a contact.',
   },

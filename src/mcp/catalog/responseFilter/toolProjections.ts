@@ -175,10 +175,11 @@ export const TOOL_PROJECTIONS: {
         suggestion_id: v,
         contact,
         possible_duplicate_of: ref('Contact'),
-        error: v,
+        // A failure text could quote an address: free text, redacted so.
+        error: freeText(),
       })
     ),
-    counts: obj({ proposed: v, refused_by_reason: v }),
+    counts: obj({ proposed: v, refused_by_reason: v, errors: v }),
     result: v,
     reason: v,
     message: v,

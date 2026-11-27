@@ -15,6 +15,11 @@
  * host's provenance stamp, the fixed agent confidence and the per-session
  * pending cap; every answer is a `writeResults.ts` item result, with the old
  * `status` kept in `legacy_status` for one release.
+ *
+ * Story 77.2: before queuing, the person is scored against the contacts the
+ * call may see; a pair at or above the review band queues the proposal
+ * flagged `possible_duplicate_of` that contact's id (never its name). With no
+ * `company_name` hint, a non-public email domain infers the company.
  */
 
 import { PROPOSE_CONTACT, type AgentToolArgs } from '../../../catalog/entries';
@@ -37,6 +42,8 @@ import {
   normalizeAgentOrigin,
 } from '../../../../shared/agentSurface/agentProposal';
 import { isPublicEmailProvider } from '../../../../config/publicEmailProviders';
+import { sanitizeEmail } from '../../../../utils/piiSanitizer';
+import { NameParser } from '../../../../services/kg/integrations/NameParser';
 import type { AgentReadScope } from '../../../../types/kg/agentReadScopeToken';
 import type {
   AgentProposalStamp,
@@ -44,6 +51,7 @@ import type {
   SuggestionCreationResult,
 } from '../../../../services/kg/integrations/ContactSuggestionPipeline';
 import type { DiscoveredContact } from '../../../../services/kg/integrations/scanning/types';
+import type { CompanyExtractionService } from '../../../../services/kg/integrations/CompanyExtractionService';
 
 /** The one pipeline method this tool needs; lets tests inject a stub. */
 export type SuggestionPipelineLike = Pick<
@@ -56,13 +64,110 @@ export type SuggestionPipelineLike = Pick<
  * graph reaches the electron-log based logger, which must not be evaluated
  * when the tool catalog is collected outside Electron (`mcp:skill:gen`).
  *
- * `isPublicEmailProvider` above is imported eagerly on purpose — it is a
- * plain constant set, so it does not reach the logger.
+ * `isPublicEmailProvider`, `sanitizeEmail` and `NameParser` above are
+ * imported eagerly on purpose — none of them imports anything, so they do not
+ * reach the logger.
  */
 async function loadDefaultPipeline(): Promise<SuggestionPipelineLike> {
   const mod =
     await import('../../../../services/kg/integrations/ContactSuggestionPipeline');
   return new mod.ContactSuggestionPipeline();
+}
+
+/** The one extractor method this tool needs (Story 77.2). */
+export type CompanyExtractorLike = Pick<
+  CompanyExtractionService,
+  'extractCompanyFromEmail'
+>;
+
+/** Lazy for the same reason as the pipeline: the service imports the logger. */
+async function loadDefaultCompanyExtractor(): Promise<CompanyExtractorLike> {
+  const mod =
+    await import('../../../../services/kg/integrations/CompanyExtractionService');
+  return new mod.CompanyExtractionService();
+}
+
+/** Seams a test replaces; production loads each lazily, once. */
+export interface ProposeContactLoaders {
+  loadPipeline?: () => Promise<SuggestionPipelineLike>;
+  loadCompanyExtractor?: () => Promise<CompanyExtractorLike>;
+}
+
+/**
+ * Memoize a lazy load, but NOT a rejection: caching a rejected promise turns
+ * one transient failure to evaluate the module graph into a permanently dead
+ * tool for the life of the server process.
+ */
+function memoizeLoad<T>(load: () => Promise<T>): () => Promise<T> {
+  let promise: Promise<T> | null = null;
+  return () => {
+    promise ??= load().catch((error: unknown) => {
+      promise = null;
+      throw error;
+    });
+    return promise;
+  };
+}
+
+/**
+ * Story 77.2: with no `company_name` hint, a non-public domain infers the
+ * company (`CompanyExtractionService.extractCompanyFromEmail`, which returns
+ * null for public providers). A public domain with no hint infers nothing.
+ */
+export function withInferredCompany(
+  discovered: DiscoveredContact,
+  extractor: CompanyExtractorLike
+): DiscoveredContact {
+  if (discovered.company) return discovered;
+  const extraction = extractor.extractCompanyFromEmail(discovered.email);
+  if (!extraction) return discovered;
+  return {
+    ...discovered,
+    company: {
+      company_name: extraction.company_name,
+      domain: extraction.domain,
+      confidence: extraction.confidence,
+    },
+  };
+}
+
+/** Log a scoring failure without the address (lazy logger, see above). */
+async function logScoringFailure(email: string, error: unknown): Promise<void> {
+  try {
+    const { logger } = await import('../../../../utils/logger');
+    logger.warn('propose-contact: duplicate scoring failed; queued unflagged', {
+      email: sanitizeEmail(email),
+      error: error instanceof Error ? error.message : String(error),
+    });
+  } catch {
+    // Logging is best-effort; the proposal is queued either way.
+  }
+}
+
+/**
+ * Story 77.2: id of the in-scope contact this person may already be, or
+ * undefined. A scoring failure never blocks the proposal: it is queued
+ * unflagged and the failure is logged without the address.
+ */
+async function possibleDuplicateOf(
+  services: AgentHandlerServices,
+  scope: AgentReadScope,
+  discovered: DiscoveredContact
+): Promise<string | undefined> {
+  try {
+    const parsed = new NameParser().parse(discovered.name, discovered.email);
+    const id =
+      await services.proposalDuplicateMatcher.findPossibleDuplicate(scope, {
+        email: discovered.email,
+        first_name: parsed.first_name ?? undefined,
+        last_name: parsed.last_name ?? undefined,
+        company: discovered.company?.company_name,
+      });
+    return id ?? undefined;
+  } catch (error) {
+    await logScoringFailure(discovered.email, error);
+    return undefined;
+  }
 }
 
 /**
@@ -283,30 +388,25 @@ function proposalSource(
 
 export function createProposeContactHandler(
   services: AgentHandlerServices,
-  loadPipeline: () => Promise<SuggestionPipelineLike> = loadDefaultPipeline
+  loaders: ProposeContactLoaders | (() => Promise<SuggestionPipelineLike>) = {}
 ): AgentToolHandler<typeof PROPOSE_CONTACT> {
-  let pipelinePromise: Promise<SuggestionPipelineLike> | null = null;
-  const getPipeline = (): Promise<SuggestionPipelineLike> => {
-    // Memoize the resolved pipeline, but NOT a rejection: caching a rejected
-    // promise turns one transient failure to evaluate the module graph into a
-    // permanently dead tool for the life of the server process.
-    pipelinePromise ??= loadPipeline().catch((error: unknown) => {
-      pipelinePromise = null;
-      throw error;
-    });
-    return pipelinePromise;
-  };
+  const seams =
+    typeof loaders === 'function' ? { loadPipeline: loaders } : loaders;
+  const getPipeline = memoizeLoad(seams.loadPipeline ?? loadDefaultPipeline);
+  const getCompanyExtractor = memoizeLoad(
+    seams.loadCompanyExtractor ?? loadDefaultCompanyExtractor
+  );
 
   return async (args, { scope, caller }) => {
     try {
-      const discovered = toDiscoveredContact(args);
+      const initial = toDiscoveredContact(args);
 
       const existing = await findExistingContact(
         services,
         scope,
-        discovered.email
+        initial.email
       );
-      if (existing === 'hidden') return dismissedResult(discovered.email);
+      if (existing === 'hidden') return dismissedResult(initial.email);
       if (existing) {
         return writeResultResponse(
           refused('already_contact', {
@@ -320,7 +420,7 @@ export function createProposeContactHandler(
 
       const alreadyPending = await findPendingSuggestionId(
         services,
-        discovered.email,
+        initial.email,
         { limit: DEDUP_SCAN_LIMIT }
       );
       if (alreadyPending) {
@@ -328,13 +428,26 @@ export function createProposeContactHandler(
           refused('already_pending', {
             legacy_status:
               'already_pending_or_dismissed' satisfies LegacyStatus,
-            email: discovered.email,
+            email: initial.email,
             suggestion_id: alreadyPending,
             message:
               'A suggestion for this address is already pending review (it may have come from the in-app Gmail scan). Not re-proposed.',
           })
         );
       }
+
+      const withCompany = withInferredCompany(
+        initial,
+        await getCompanyExtractor()
+      );
+      const duplicateOf = await possibleDuplicateOf(
+        services,
+        scope,
+        withCompany
+      );
+      const discovered: DiscoveredContact = duplicateOf
+        ? { ...withCompany, possible_duplicate_of: duplicateOf }
+        : withCompany;
 
       const { sourceContext, agent } = proposalSource(args, caller);
       const pipeline = await getPipeline();
@@ -366,8 +479,16 @@ export function createProposeContactHandler(
           proposed(suggestion_id, {
             legacy_status: 'proposed' satisfies LegacyStatus,
             email: discovered.email,
-            message:
-              'Queued for review in PersonalFLOW → Suggestions. The user decides whether it becomes a contact.',
+            ...(duplicateOf
+              ? {
+                  possible_duplicate_of: duplicateOf,
+                  message:
+                    'Queued for review in PersonalFLOW → Suggestions, flagged as a possible duplicate of an existing contact (possible_duplicate_of). The user decides whether it is a new contact or the same person; do not merge or re-propose.',
+                }
+              : {
+                  message:
+                    'Queued for review in PersonalFLOW → Suggestions. The user decides whether it becomes a contact.',
+                }),
           })
         );
       }

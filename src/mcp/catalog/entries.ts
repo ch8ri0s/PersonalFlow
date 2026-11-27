@@ -227,7 +227,7 @@ export const PROPOSE_CONTACT = defineAgentTool({
   name: 'propose-contact',
   title: 'Propose Contact',
   description:
-    "Queue a person you discovered (e.g. an email correspondent) as a suggestion the user reviews in PersonalFLOW's Suggestions view. Applies the app's noise filter and dedup; never creates the contact directly.",
+    "Queue a person you discovered (e.g. an email correspondent) as a suggestion the user reviews in PersonalFLOW's Suggestions view. Applies the app's noise filter and dedup; a person who may already be a contact is queued flagged `possible_duplicate_of` an existing contact id for the user to decide. Never creates or merges a contact directly.",
   input: z.object({
     email: z.string().email().describe("The person's email address"),
     name: z
@@ -275,7 +275,7 @@ export const PROPOSE_CONTACT = defineAgentTool({
   profiles: FULL,
   annotations: ADDITIVE,
   directEligible: false,
-  requires: ['agentReadService'],
+  requires: ['agentReadService', 'proposalDuplicateMatcher'],
 });
 
 // ── graph ──────────────────────────────────────────────────────────────────

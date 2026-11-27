@@ -32,6 +32,7 @@ import { InsightsService } from '../services/kg/intelligence/InsightsService';
 import { CrmSummaryService } from '../services/kg/intelligence/CrmSummaryService';
 import { TagNormalizationService } from '../services/kg/workflows/TagNormalizationService';
 import { AgentReadService } from '../services/kg/agentSurface/AgentReadService';
+import { ProposalDuplicateMatcher } from '../services/kg/agentSurface/ProposalDuplicateMatcher';
 import { HistoricalDedupSweep } from '../services/kg/workflows/deduplication/HistoricalDedupSweep';
 import { createStoredStateBlockingKeyService } from '../services/kg/workflows/deduplication/blocking/createStoredStateBlockingKeyService';
 
@@ -165,8 +166,16 @@ async function toServiceContainer(mcp: McpServices): Promise<ServiceContainer> {
     insightsService,
   });
 
+  // Story 77.2: propose-contact's near-duplicate flag, scoped like every read.
+  const proposalDuplicateMatcher = new ProposalDuplicateMatcher({
+    duplicateSearch: mcp.kgCore.searchService,
+    matcher: unifiedDedupMatcher,
+    reads: agentReadService,
+  });
+
   return {
     agentReadService,
+    proposalDuplicateMatcher,
     db: mcp.infrastructure.db,
     repositoryManager: mcp.infrastructure.repositoryManager,
     transactionManager: mcp.infrastructure.transactionManager,

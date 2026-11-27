@@ -8,6 +8,7 @@
  * Pipeline: classify -> filter noise -> parse name -> score -> create suggestion
  */
 import { logger } from '../../../utils/logger';
+import { sanitizeEmail } from '../../../utils/piiSanitizer';
 import { consentErrorCode } from '../privacy/consentInterlock';
 import { SuggestionScoringService } from './SuggestionScoringService';
 import { NameParser } from './NameParser';
@@ -327,6 +328,10 @@ export class ContactSuggestionPipeline {
                   matched_company_id: contact.company.matched_company_id,
                 }
               : undefined,
+            // Story 77.2: the flag is an entity id only, never the name.
+            ...(contact.possible_duplicate_of
+              ? { possible_duplicate_of: contact.possible_duplicate_of }
+              : {}),
             ...(agent
               ? {
                   provenance: agent.provenance,
@@ -373,7 +378,7 @@ export class ContactSuggestionPipeline {
             ? rejected.reason.message
             : String(rejected.reason);
         logger.debug('Failed to create suggestion for contact:', {
-          email: enriched[j].contact.email,
+          email: sanitizeEmail(enriched[j].contact.email),
           error: errorMessage,
         });
       }

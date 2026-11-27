@@ -144,6 +144,16 @@ const MergeRowsTable = ({
                   {t('suggestions.duplicate.merge.emailHint')}
                 </span>
               )}
+              {row.field === 'company' && row.existing && (
+                <span
+                  className="block text-xs text-warning-700 dark:text-warning-300"
+                  data-testid="merge-company-replaces"
+                >
+                  {t('suggestions.duplicate.merge.replacesEmployer', {
+                    name: row.existing,
+                  })}
+                </span>
+              )}
             </td>
             <td className="py-1 text-muted-foreground">
               {row.existing ?? t('suggestions.duplicate.merge.none')}

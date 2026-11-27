@@ -363,7 +363,7 @@
       "company": "Entreprise : {{company}}",
       "merge": {
         "title": "Fusionner avec le contact existant",
-        "description": "Choisissez les informations proposées à ajouter à {{name}}. Rien d'autre ne change et aucun nouveau contact n'est créé.",
+        "description": "Choisissez les informations proposées à appliquer à {{name}}. Aucun nouveau contact n'est créé. Un e-mail coché est ajouté ; un nom coché remplace le nom actuel ; une entreprise cochée devient l'employeur actuel.",
         "columnApply": "Appliquer",
         "columnField": "Champ",
         "columnProposed": "Proposé",
@@ -372,6 +372,7 @@
         "fieldEmail": "E-mail",
         "fieldCompany": "Entreprise",
         "emailHint": "Ajouté comme e-mail supplémentaire",
+        "replacesEmployer": "Remplace l'employeur actuel {{name}}",
         "applyField": "Appliquer la valeur proposée : {{field}}",
         "none": "—",
         "cancel": "Annuler",

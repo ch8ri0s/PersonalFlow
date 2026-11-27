@@ -149,6 +149,20 @@ describe('SuggestionCard — possible duplicate (Story 77.2)', () => {
     expect(screen.getByText('Keep as new').closest('button')).toBeEnabled();
   });
 
+  it('a deferred flagged card keeps the flag and its actions, not plain Approve', async () => {
+    renderCard(flagged({ status: 'deferred' }));
+    expect(
+      await screen.findByText('Possible duplicate of John Smith')
+    ).toBeInTheDocument();
+    expect(screen.getByText('Keep as new')).toBeInTheDocument();
+    expect(screen.queryByText('Approve')).not.toBeInTheDocument();
+  });
+
+  it('an approved flagged card shows no flag', () => {
+    renderCard(flagged({ status: 'approved' }));
+    expect(screen.queryByTestId('duplicate-flag')).not.toBeInTheDocument();
+  });
+
   it('an unflagged contact card keeps Approve and shows no flag', () => {
     renderCard(
       flagged({ payload: { email: 'grace@navy.example', firstName: 'Grace' } })
@@ -170,7 +184,7 @@ describe('SuggestionCard — possible duplicate (Story 77.2)', () => {
       const dialog = await openMerge();
       expect(
         within(dialog).getByText(
-          /Choose which proposed details to add to John Smith/
+          /Choose which proposed details to apply to John Smith/
         )
       ).toBeInTheDocument();
       expect(mergeIntoExisting).not.toHaveBeenCalled();
@@ -183,6 +197,32 @@ describe('SuggestionCard — possible duplicate (Story 77.2)', () => {
       expect(box('Apply the proposed Name')).not.toBeChecked();
       expect(box('Apply the proposed Email')).toBeChecked();
       expect(box('Apply the proposed Company')).toBeChecked();
+    });
+
+    it('warns that a ticked company replaces the current employer', async () => {
+      getDetail.mockResolvedValue({
+        success: true,
+        data: {
+          ...EXISTING.data,
+          employment: [{ companyName: 'Globex', isCurrent: true }],
+        },
+      });
+      const dialog = await openMerge();
+      expect(
+        within(dialog).getByTestId('merge-company-replaces')
+      ).toHaveTextContent('Replaces current employer Globex');
+      expect(
+        within(dialog).getByRole('checkbox', {
+          name: 'Apply the proposed Company',
+        })
+      ).not.toBeChecked();
+    });
+
+    it('no employer warning when there is no current company', async () => {
+      const dialog = await openMerge();
+      expect(
+        within(dialog).queryByTestId('merge-company-replaces')
+      ).not.toBeInTheDocument();
     });
 
     it('confirm sends the ticked fields and closes', async () => {

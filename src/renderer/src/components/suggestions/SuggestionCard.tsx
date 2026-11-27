@@ -280,7 +280,7 @@ function employmentConflictSecondary(
 
 /**
  * Story 77.2: a contact proposal's company (hinted or inferred) and, on a
- * pending card, its possible-duplicate flag — whose actions replace Approve
+ * pending or deferred card, its possible-duplicate flag — whose actions replace Approve
  * (Keep as new is the approve path).
  */
 function contactProposalDetails(suggestion: Suggestion): {
@@ -291,8 +291,9 @@ function contactProposalDetails(suggestion: Suggestion): {
     return { duplicateOf: null, companyName: null };
   }
   return {
+    // Pending and deferred cards can both be approved, so both keep the flag.
     duplicateOf:
-      suggestion.status === 'pending'
+      suggestion.status === 'pending' || suggestion.status === 'deferred'
         ? possibleDuplicateOf(suggestion.payload)
         : null,
     companyName: proposedCompanyName(suggestion.payload),

@@ -211,6 +211,30 @@ describe('runBlockingKeyRekey (DW-299)', () => {
     ]);
   });
 
+  it('DW-356: a failure count left by unsealed v1 runs does not trip the v2 threshold', async () => {
+    const V1_FAILURE_COUNT_KEY = 'dedup.blockingKeyRekey.failureCount';
+    expect(BLOCKING_KEY_REKEY_FAILURE_COUNT_KEY).not.toBe(V1_FAILURE_COUNT_KEY);
+    const service = createFakeService(['c1', 'c2'], new Set(['c2']));
+    const settings = createFakeSettings({
+      [V1_FAILURE_COUNT_KEY]: BLOCKING_KEY_REKEY_FAILURE_THRESHOLD - 1,
+    });
+
+    const outcome = await runBlockingKeyRekey(deps(service, settings));
+
+    // With a shared key this first v2 failure would reach the threshold and
+    // seal past c2 with the marker.
+    expect(outcome.status).toBe('failed');
+    expect(settings.store.has(BLOCKING_KEY_REKEY_SEAL_KEY)).toBe(false);
+    expect(settings.store.get(BLOCKING_KEY_REKEY_FAILURE_COUNT_KEY)).toBe(1);
+    expect(settings.store.get(V1_FAILURE_COUNT_KEY)).toBe(
+      BLOCKING_KEY_REKEY_FAILURE_THRESHOLD - 1
+    );
+    expect(logger.error).not.toHaveBeenCalledWith(
+      expect.stringContaining(BLOCKING_KEY_REKEY_FAILURE_MARKER),
+      expect.anything()
+    );
+  });
+
   it('logs the marker once a non-contact failure reaches the threshold, without sealing', async () => {
     const service = createFakeService(['c1']);
     service.purgeNonCurrentContactKeys.mockImplementation(() => {
@@ -371,7 +395,7 @@ describe('runBlockingKeyRekey on real SQLite (DW-299 AC)', () => {
     await upContactBlockingKeys(db as never);
     upContactBlockingKeyValues(db as never);
     await upContactSourceRecords(db as never);
-    await upSourceOnContactSourceRecords(db as never);
+    upSourceOnContactSourceRecords(db as never);
     access = {
       db,
       all: async (sql: string, params: unknown[] = []) =>

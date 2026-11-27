@@ -42,9 +42,14 @@ import { REKEY_CHUNK_SIZE } from './contactDedupWiring';
  */
 export const BLOCKING_KEY_REKEY_SEAL_KEY = 'dedup.blockingKeyRekey.v2';
 
-/** Settings key: consecutive failed runs, reset to 0 on success. */
+/**
+ * Settings key: consecutive failed runs, reset to 0 on success. Versioned
+ * with the seal (DW-356): failures an unsealed v1 run left behind
+ * (`dedup.blockingKeyRekey.failureCount`) must not trip the threshold on the
+ * first v2 run, so each version counts its own.
+ */
 export const BLOCKING_KEY_REKEY_FAILURE_COUNT_KEY =
-  'dedup.blockingKeyRekey.failureCount';
+  'dedup.blockingKeyRekey.v2.failureCount';
 
 /** Consecutive failures tolerated quietly before the marker is logged. */
 export const BLOCKING_KEY_REKEY_FAILURE_THRESHOLD = 3;

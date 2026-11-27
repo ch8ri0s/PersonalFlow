@@ -314,6 +314,88 @@ describe('DW-358: one pair builder and live-record same-source on every dedup pa
     expect(scoredPair().result.sameSource).toBe(true);
   });
 
+  test('the scan does not mark different live connectors same-source, even with equal properties.source strings', async () => {
+    seedContact(A_ID, {
+      first_name: 'Hedy',
+      last_name: 'Lamarr',
+      email: 'hedy@lamarr.ch',
+      source: 'apple',
+    });
+    seedContact(B_ID, {
+      first_name: 'Hedy',
+      last_name: 'Lamarr',
+      email: 'hedy@lamarr.ch',
+      source: 'apple',
+    });
+    sourceRecord({ entityId: A_ID, connector: 'apple', remoteId: 'HL-A' });
+    sourceRecord({ entityId: B_ID, connector: 'gmail', remoteId: 'g-b' });
+
+    await runScan();
+
+    expect(scoredPair().result.sameSource).toBe(false);
+  });
+
+  test('the scan reads stored state once, only for contacts it can pair, and never per pair', async () => {
+    seedContact(A_ID, { first_name: 'Anna', last_name: 'Muster' });
+    seedContact(B_ID, { first_name: 'Anne', last_name: 'Muster' });
+    // Alone in its blocks: never paired, never read.
+    seedContact('00000000-0000-4000-8000-0000000000cc', {
+      first_name: 'Zed',
+      last_name: 'Xu',
+    });
+    const reader = {
+      loadStoredFieldsBatch: vi.fn((_ids: readonly string[]) => new Map()),
+      loadLiveConnectors: vi.fn((_ids: readonly string[]) => new Map()),
+    };
+    const getLiveByEntity = vi.spyOn(sourceRecordRepo, 'getLiveByEntity');
+
+    const scan = new DuplicateScanService(dbService, matcher, reader);
+    const result = await scan.runFullScan({ persist: false });
+
+    expect(result.success).toBe(true);
+    expect(reader.loadStoredFieldsBatch).toHaveBeenCalledTimes(1);
+    expect(reader.loadLiveConnectors).toHaveBeenCalledTimes(1);
+    expect([...reader.loadStoredFieldsBatch.mock.calls[0][0]].sort()).toEqual([
+      A_ID,
+      B_ID,
+    ]);
+    expect(getLiveByEntity).not.toHaveBeenCalled();
+  });
+
+  test('a failing stored-state read never aborts the scan: it scores the properties and compares source strings', async () => {
+    seedContact(A_ID, {
+      first_name: 'Anna',
+      last_name: 'Muster',
+      email: 'anna@work.ch',
+      source: 'csv',
+    });
+    seedContact(B_ID, {
+      first_name: 'Anna',
+      last_name: 'Muster',
+      email: 'Anna@Work.ch',
+      source: 'CSV',
+    });
+    // Live records from different connectors — not consulted after the
+    // failed load, so the equal strings decide.
+    sourceRecord({ entityId: A_ID, connector: 'apple', remoteId: 'a-1' });
+    sourceRecord({ entityId: B_ID, connector: 'gmail', remoteId: 'b-1' });
+    const reader = {
+      loadStoredFieldsBatch: vi.fn(() => {
+        throw new Error('no such table: relations');
+      }),
+      loadLiveConnectors: vi.fn(() => new Map()),
+    };
+
+    const scan = new DuplicateScanService(dbService, matcher, reader);
+    const result = await scan.runFullScan({ persist: false });
+
+    expect(result.success).toBe(true);
+    expect(result.data!.suggestions).toHaveLength(1);
+    const { result: scored } = scoredPair();
+    expect(fieldAgreement(scored, 'email')).toBe('agree');
+    expect(scored.sameSource).toBe(true);
+  });
+
   test("the creation-time check scores a new contact whose second email is the candidate's only one as an email match", () => {
     const candidate = {
       id: B_ID,

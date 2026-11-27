@@ -4,8 +4,18 @@
  * `UnifiedDedupMatcher.scorePair` scores. The full sweep
  * (`HistoricalDedupSweep`), the background/manual scan
  * (`DuplicateScanService`) and the creation-time check
- * (`creationTimeDedupRouting`) all build their pair here, so the same two
- * contacts get the same field scores on every path.
+ * (`creationTimeDedupRouting`) all build their pair here, so given the same
+ * fields for two contacts every path scores them the same way.
+ *
+ * What this does NOT make equal across paths:
+ *  - which pairs get scored: the scan still blocks on the properties' email
+ *    domain and last-name prefix (`createBlocks`), the sweep on blocking
+ *    keys;
+ *  - the fields fed in: the sweep and the scan read stored state, but the
+ *    creation-time check builds the persisted candidate from its properties
+ *    (DW-362);
+ *  - same-source: decided by the matcher, not here; the sweep and the scan
+ *    still differ when a side has no live source record (DW-361).
  *
  * DW-347: every email/phone is a candidate key, so a pair can be found
  * through a non-precedence address (A's work address is B's only one). The
@@ -16,6 +26,7 @@
  * @module deduplication/scoring/buildFsPair
  */
 import type { FsComparisonRecord } from './FellegiSunterMatcher';
+import { bufferToFloat32 } from './bufferToFloat32';
 import {
   extractSharedEmail,
   extractSharedPhone,
@@ -33,15 +44,6 @@ export interface FsPairSide {
   fields: BlockingKeyComputeInput;
   /** The stored embedding BLOB, when there is one. */
   embedding?: Buffer | null;
-}
-
-/**
- * Reinterprets a SQLite BLOB-as-Buffer as a Float32Array view over the same
- * underlying bytes; null when absent or not a whole number of floats.
- */
-function bufferToFloat32(buf: Buffer | null | undefined): Float32Array | null {
-  if (!buf || buf.byteLength % 4 !== 0) return null;
-  return new Float32Array(buf.buffer, buf.byteOffset, buf.byteLength / 4);
 }
 
 function toFsRecord(

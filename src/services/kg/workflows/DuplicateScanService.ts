@@ -24,11 +24,12 @@ import type { IDatabaseAccess } from '../../../types/IDatabaseAccess';
 import { buildMatchReasonsFromBreakdown } from './duplicateMatchStrategies';
 import { UnifiedDedupMatcher } from './deduplication/scoring/UnifiedDedupMatcher';
 import {
-  createScanFieldsLoader,
+  contactsInPairs,
+  createScanStateLoader,
   scanPairOf,
-  type ScanFields,
-  type ScanFieldsLoader,
-  type StoredFieldsReader,
+  type ScanState,
+  type ScanStateLoader,
+  type ScanStoredStateReader,
 } from './duplicateScanFields';
 import type { FsBand } from './deduplication/scoring/FellegiSunterMatcher';
 import { DEFAULT_DEDUP_CONFIG } from './deduplication/config';
@@ -96,21 +97,22 @@ export class DuplicateScanService extends DatabaseServiceBase {
   private readonly unifiedMatcher: UnifiedDedupMatcher;
 
   /**
-   * DW-358: loads the stored-state fields pairs are scored on, once per
-   * scan (see `duplicateScanFields`). The reader is injectable for tests.
+   * DW-358: loads the stored state (fields, live connectors) pairs are
+   * scored on, once per scan (see `duplicateScanFields`). The reader is
+   * injectable for tests.
    */
-  private readonly loadFields: ScanFieldsLoader;
+  private readonly loadScanState: ScanStateLoader;
 
   constructor(
     db: DatabaseService,
     unifiedMatcher?: UnifiedDedupMatcher,
-    storedFieldsReader?: StoredFieldsReader
+    storedStateReader?: ScanStoredStateReader
   ) {
     super('DuplicateScanService', db);
     this.unifiedMatcher = unifiedMatcher ?? new UnifiedDedupMatcher();
-    this.loadFields = createScanFieldsLoader(
+    this.loadScanState = createScanStateLoader(
       db as unknown as IDatabaseAccess,
-      storedFieldsReader
+      storedStateReader
     );
   }
 
@@ -168,12 +170,18 @@ export class DuplicateScanService extends DatabaseServiceBase {
 
         const contacts = await this.getAllContacts(entity_types, agent_scope);
         const blocks = this.createBlocks(contacts);
+        // Story 72.5: same truthiness test as `getAllContacts`.
+        const state = await this.loadScanState(contactsInPairs(blocks), {
+          agentScoped: Boolean(agent_scope),
+          signal: options.signal,
+          deadline: startTime + timeout_ms,
+        });
         const suggestions = await this.processBlocks(blocks, {
           similarityThreshold: similarity_threshold,
           startTime,
           timeoutMs: timeout_ms,
           signal: options.signal,
-          fields: this.loadFields(contacts, agent_scope !== undefined),
+          state,
         });
 
         if (persist) {
@@ -217,10 +225,10 @@ export class DuplicateScanService extends DatabaseServiceBase {
       startTime: number;
       timeoutMs: number;
       signal?: AbortSignal;
-      fields: ScanFields;
+      state: ScanState;
     }
   ): Promise<DuplicateSuggestion[]> {
-    const { similarityThreshold, startTime, timeoutMs, signal, fields } = scan;
+    const { similarityThreshold, startTime, timeoutMs, signal, state } = scan;
     const suggestions: DuplicateSuggestion[] = [];
     const processedPairs = new Set<string>();
     const progress = { pairs: 0 };
@@ -238,7 +246,7 @@ export class DuplicateScanService extends DatabaseServiceBase {
         processedPairs,
         suggestions,
         progress,
-        fields,
+        state,
       });
     }
 
@@ -261,14 +269,14 @@ export class DuplicateScanService extends DatabaseServiceBase {
   private scoreContactPair(
     contact1: Entity,
     contact2: Entity,
-    fields: ScanFields
+    state: ScanState
   ): {
     confidence: number;
     matchReasons: MatchReason[];
     band: FsBand;
     keepSeparate: boolean;
   } {
-    const { records, ids } = scanPairOf(contact1, contact2, fields);
+    const { records, ids } = scanPairOf(contact1, contact2, state);
     const scored = this.unifiedMatcher.scorePair(records[0], records[1], ids);
 
     return {
@@ -290,10 +298,10 @@ export class DuplicateScanService extends DatabaseServiceBase {
       processedPairs: Set<string>;
       suggestions: DuplicateSuggestion[];
       progress: { pairs: number };
-      fields: ScanFields;
+      state: ScanState;
     }
   ): Promise<void> {
-    const { processedPairs, suggestions, progress, fields } = acc;
+    const { processedPairs, suggestions, progress, state } = acc;
     for (let i = 0; i < blockContacts.length; i++) {
       for (let j = i + 1; j < blockContacts.length; j++) {
         const contact1 = blockContacts[i];
@@ -311,7 +319,7 @@ export class DuplicateScanService extends DatabaseServiceBase {
         const suggestion = this.suggestionForPair(
           [contact1, contact2],
           similarityThreshold,
-          fields
+          state
         );
         if (suggestion) suggestions.push(suggestion);
       }
@@ -322,12 +330,12 @@ export class DuplicateScanService extends DatabaseServiceBase {
   private suggestionForPair(
     [contact1, contact2]: readonly [Entity, Entity],
     similarityThreshold: number,
-    fields: ScanFields
+    state: ScanState
   ): DuplicateSuggestion | null {
     const { confidence, matchReasons, keepSeparate } = this.scoreContactPair(
       contact1,
       contact2,
-      fields
+      state
     );
 
     // A `keepSeparate` aggregation rule is a hard negative — always skip.
@@ -580,7 +588,7 @@ export class DuplicateScanService extends DatabaseServiceBase {
           otherContacts,
           {
             similarityThreshold: similarity_threshold,
-            fields: this.loadFields([parsedContact, ...otherContacts]),
+            state: await this.loadScanState([parsedContact, ...otherContacts]),
           }
         );
 
@@ -639,8 +647,8 @@ export class DuplicateScanService extends DatabaseServiceBase {
     otherContacts: Entity[],
     {
       similarityThreshold,
-      fields,
-    }: { similarityThreshold: number; fields: ScanFields }
+      state,
+    }: { similarityThreshold: number; state: ScanState }
   ): DuplicateSuggestion[] {
     const suggestions: DuplicateSuggestion[] = [];
 
@@ -648,7 +656,7 @@ export class DuplicateScanService extends DatabaseServiceBase {
       const { confidence, matchReasons, keepSeparate } = this.scoreContactPair(
         parsedContact,
         parsedOther,
-        fields
+        state
       );
 
       // keepSeparate is a hard negative; otherwise the caller's threshold is

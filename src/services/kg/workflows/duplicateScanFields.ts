@@ -1,20 +1,32 @@
 // SPDX-License-Identifier: EUPL-1.2
 /**
- * DW-358: the fields `DuplicateScanService` scores a contact on — its STORED
- * state (Email/Phone entities, properties, live source records), the reader
- * the full sweep uses (`BlockingKeyService.loadStoredFieldsBatch`), loaded
- * once per scan for every contact it scores. A side with no stored row (a
- * Company, a contact no longer current) falls back to its properties with
- * their full email/phone lists (`extractScoringFields`). Both sides then go
- * through the shared pair builder (`buildFsPair`), so the scan hands the
- * matcher the records the sweep would for the same two contacts.
+ * DW-358: the stored state `DuplicateScanService` scores a pair on, loaded
+ * once per scan for the contacts it can pair (those in a block of two or
+ * more), in chunks:
+ *
+ *  - the fields: each contact's STORED state (Email/Phone entities,
+ *    properties, live source records), the reader the full sweep uses
+ *    (`BlockingKeyService.loadStoredFieldsBatch`). A side with no stored row
+ *    (a Company, a contact no longer current) falls back to its properties
+ *    with their full email/phone lists (`extractScoringFields`);
+ *  - the connectors of each contact's live source records, handed to the
+ *    matcher as `aConnectors`/`bConnectors`, so same-source never reads the
+ *    repository once per pair.
+ *
+ * Both sides then go through the shared pair builder (`buildFsPair`), so the
+ * scan hands the matcher the field values the sweep would for the same two
+ * contacts. A failed load never aborts the scan: it is logged and the scan
+ * scores the properties, with the `properties.source` string compare for
+ * same-source.
  *
  * @module workflows/duplicateScanFields
  */
 import type { Entity } from '../../../types/kg';
 import type { IDatabaseAccess } from '../../../types/IDatabaseAccess';
+import { logger } from '../../../utils/logger';
+import { yieldToEventLoop } from '../../../utils/yieldToEventLoop';
+import { ContactSourceRecordRepository } from '../../../repositories/ContactSourceRecordRepository';
 import { createStoredStateBlockingKeyService } from './deduplication/blocking/createStoredStateBlockingKeyService';
-import type { BlockingKeyService } from './deduplication/blocking/BlockingKeyService';
 import {
   extractScoringFields,
   type BlockingKeyComputeInput,
@@ -26,58 +38,147 @@ import {
 import type { FsComparisonRecord } from './deduplication/scoring/FellegiSunterMatcher';
 import type { ScorePairIds } from './deduplication/scoring/UnifiedDedupMatcher';
 
-/** The stored-state reader the scan needs. */
-export type StoredFieldsReader = Pick<
-  BlockingKeyService,
-  'loadStoredFieldsBatch'
->;
+/** Contacts read per stored-state chunk (the repositories' own chunk size). */
+const SCAN_LOAD_CHUNK_SIZE = 500;
 
-/** Stored-state fields by contact id, for the contacts a scan scores. */
-export type ScanFields = ReadonlyMap<string, BlockingKeyComputeInput>;
+/** Message the scan's cancellation path recognises (see `runFullScan`). */
+const CANCELLED = 'Deduplication cancelled';
 
-/** No stored state: every side falls back to its properties. */
-export const NO_SCAN_FIELDS: ScanFields = new Map();
-
-/** One batched stored-state read for the contacts a scan scores. */
-export function loadScanFields(
-  reader: StoredFieldsReader,
-  contacts: readonly Entity[]
-): ScanFields {
-  if (contacts.length === 0) return NO_SCAN_FIELDS;
-  return reader.loadStoredFieldsBatch(contacts.map((contact) => contact.id));
+/** The stored-state reads the scan needs, batched by contact id. */
+export interface ScanStoredStateReader {
+  loadStoredFieldsBatch(
+    contactIds: readonly string[]
+  ): ReadonlyMap<string, BlockingKeyComputeInput>;
+  /** The connectors of each contact's live (not tombstoned) records. */
+  loadLiveConnectors(
+    contactIds: readonly string[]
+  ): ReadonlyMap<string, ReadonlySet<string>>;
 }
 
-/** Loads the stored-state fields of the contacts one scan scores. */
-export type ScanFieldsLoader = (
-  contacts: readonly Entity[],
-  agentScoped?: boolean
-) => ScanFields;
+/** What one scan scores its pairs on, by contact id. */
+export interface ScanState {
+  fields: ReadonlyMap<string, BlockingKeyComputeInput>;
+  connectors: ReadonlyMap<string, ReadonlySet<string>>;
+}
 
-/**
- * The scan's loader: one batched read per scan through `reader`, built on
- * first use from `db` when not injected (constructing the scan reads
- * nothing). An agent-scoped scan stays on the properties: the stored state
- * reads Email/Phone entities and source records with no agent-scope filter,
- * and the scan's match reasons carry the compared values.
- */
-export function createScanFieldsLoader(
-  db: IDatabaseAccess,
-  reader?: StoredFieldsReader
-): ScanFieldsLoader {
-  let resolved = reader ?? null;
-  return (contacts, agentScoped = false) => {
-    if (agentScoped) return NO_SCAN_FIELDS;
-    resolved ??= createStoredStateBlockingKeyService(db);
-    return loadScanFields(resolved, contacts);
+/** Nothing loaded: properties fields and the string compare. */
+const EMPTY_SCAN_STATE: ScanState = {
+  fields: new Map(),
+  connectors: new Map(),
+};
+
+const NO_CONNECTORS: ReadonlySet<string> = new Set();
+
+export interface ScanLoadOptions {
+  /** Agent scan: no stored fields (they are not agent-scope filtered). */
+  agentScoped?: boolean;
+  signal?: AbortSignal;
+  /** Epoch ms past which loading stops (the scan's own timeout). */
+  deadline?: number;
+}
+
+/** Loads the stored state of the contacts one scan scores. */
+export type ScanStateLoader = (
+  contacts: readonly Entity[],
+  options?: ScanLoadOptions
+) => Promise<ScanState>;
+
+/** The production reader: stored-state fields plus live connectors. */
+function createStoredStateReader(db: IDatabaseAccess): ScanStoredStateReader {
+  const sourceRecordRepo = new ContactSourceRecordRepository(db);
+  const blockingKeyService = createStoredStateBlockingKeyService(
+    db,
+    sourceRecordRepo
+  );
+  return {
+    loadStoredFieldsBatch: (ids) =>
+      blockingKeyService.loadStoredFieldsBatch(ids),
+    loadLiveConnectors: (ids) => {
+      const connectors = new Map<string, Set<string>>();
+      for (const record of sourceRecordRepo.getLiveByEntities(ids)) {
+        const set = connectors.get(record.entityId) ?? new Set<string>();
+        set.add(record.connector);
+        connectors.set(record.entityId, set);
+      }
+      return connectors;
+    },
   };
 }
 
+async function loadInChunks(
+  reader: ScanStoredStateReader,
+  ids: readonly string[],
+  options: ScanLoadOptions
+): Promise<ScanState> {
+  const fields = new Map<string, BlockingKeyComputeInput>();
+  const connectors = new Map<string, ReadonlySet<string>>();
+  for (let i = 0; i < ids.length; i += SCAN_LOAD_CHUNK_SIZE) {
+    if (i > 0) await yieldToEventLoop();
+    if (options.signal?.aborted) throw new Error(CANCELLED);
+    // Past the scan's timeout the block walk stops before any pair, so the
+    // rest would never be read.
+    if (options.deadline !== undefined && Date.now() > options.deadline) break;
+    const chunk = ids.slice(i, i + SCAN_LOAD_CHUNK_SIZE);
+    if (!options.agentScoped) {
+      for (const [id, value] of reader.loadStoredFieldsBatch(chunk)) {
+        fields.set(id, value);
+      }
+    }
+    for (const [id, value] of reader.loadLiveConnectors(chunk)) {
+      connectors.set(id, value);
+    }
+  }
+  return { fields, connectors };
+}
+
+/**
+ * The scan's loader. The reader is built on first use from `db` when not
+ * injected, so constructing the scan reads nothing. Cancellation still
+ * throws; any other failure is logged and yields an empty state.
+ */
+export function createScanStateLoader(
+  db: IDatabaseAccess,
+  reader?: ScanStoredStateReader
+): ScanStateLoader {
+  let resolved = reader ?? null;
+  return async (contacts, options = {}) => {
+    if (contacts.length === 0) return EMPTY_SCAN_STATE;
+    try {
+      resolved ??= createStoredStateReader(db);
+      return await loadInChunks(
+        resolved,
+        contacts.map((contact) => contact.id),
+        options
+      );
+    } catch (error) {
+      if (error instanceof Error && error.message === CANCELLED) throw error;
+      logger.warn(
+        'DuplicateScanService: stored-state load failed, scoring properties',
+        { error: error instanceof Error ? error.message : String(error) }
+      );
+      return EMPTY_SCAN_STATE;
+    }
+  };
+}
+
+/** Each contact that sits in a block of two or more, once. */
+export function contactsInPairs(
+  blocks: ReadonlyMap<string, readonly Entity[]>
+): Entity[] {
+  const byId = new Map<string, Entity>();
+  for (const block of blocks.values()) {
+    if (block.length < 2) continue;
+    for (const contact of block) byId.set(contact.id, contact);
+  }
+  return [...byId.values()];
+}
+
 /** The pair-builder side of a scanned contact (see module doc). */
-export function scanSideOf(contact: Entity, fields: ScanFields): FsPairSide {
+function scanSideOf(contact: Entity, state: ScanState): FsPairSide {
   return {
     id: contact.id,
     fields:
-      fields.get(contact.id) ??
+      state.fields.get(contact.id) ??
       extractScoringFields(
         (contact.properties ?? {}) as Record<string, unknown>
       ),
@@ -86,30 +187,34 @@ export function scanSideOf(contact: Entity, fields: ScanFields): FsPairSide {
 }
 
 /** A contact's `properties.source`, else its `source` column. */
-function sourceOf(contact: Entity): string | undefined {
-  return (contact.properties?.source as string | undefined) ?? contact.source;
+function sourceOf(contact: Entity): string | null | undefined {
+  return (
+    (contact.properties?.source as string | null | undefined) ?? contact.source
+  );
 }
 
 /**
  * The records and ids the scan hands the matcher for one pair. The
- * `properties.source` strings are still passed: the matcher uses them only
- * when a side has no live source record (DW-358).
+ * preloaded connector sets decide same-source when both sides have a live
+ * record; otherwise the matcher compares the `properties.source` strings.
  */
 export function scanPairOf(
   contact1: Entity,
   contact2: Entity,
-  fields: ScanFields
+  state: ScanState
 ): { records: [FsComparisonRecord, FsComparisonRecord]; ids: ScorePairIds } {
   return {
     records: buildFsPair(
-      scanSideOf(contact1, fields),
-      scanSideOf(contact2, fields)
+      scanSideOf(contact1, state),
+      scanSideOf(contact2, state)
     ),
     ids: {
       aId: contact1.id,
       bId: contact2.id,
       aSource: sourceOf(contact1),
       bSource: sourceOf(contact2),
+      aConnectors: state.connectors.get(contact1.id) ?? NO_CONNECTORS,
+      bConnectors: state.connectors.get(contact2.id) ?? NO_CONNECTORS,
     },
   };
 }

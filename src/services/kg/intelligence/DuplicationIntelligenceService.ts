@@ -29,6 +29,7 @@ import {
   analyzeDuplicationViaLLM,
 } from './helpers/LLMExtractionHelpers';
 import { safeExecute } from '../../../utils/modernErrorHandling';
+import { bufferToFloat32 } from '../workflows/deduplication/scoring/bufferToFloat32';
 import { logger } from '../../../utils/logger';
 
 interface DuplicationLLMDependencies {
@@ -42,9 +43,9 @@ export class DuplicationIntelligenceService extends BaseService {
 
   constructor(
     db: IDatabaseAccess,
-    private entityService: any, // Will be injected
-    private searchService: any, // Will be injected
-    private aiProvider?: AIProviderManager, // AI provider abstraction
+    private readonly entityService: any, // Will be injected
+    private readonly searchService: any, // Will be injected
+    private readonly aiProvider?: AIProviderManager, // AI provider abstraction
     llmDeps?: DuplicationLLMDependencies
   ) {
     super('DuplicationIntelligenceService', db as any);
@@ -264,17 +265,6 @@ export class DuplicationIntelligenceService extends BaseService {
   private static readonly EMBEDDING_DIMENSIONS = 384;
 
   /**
-   * Reinterpret a SQLite BLOB-as-Buffer as a Float32Array view over the same
-   * underlying bytes. Mirrors
-   * `workflows/duplicateMatchStrategies.ts#bufferToFloat32`. Returns null when
-   * there is no buffer or it isn't 4-byte aligned.
-   */
-  private bufferToFloat32(buf?: Buffer): Float32Array | null {
-    if (!buf || buf.byteLength % 4 !== 0) return null;
-    return new Float32Array(buf.buffer, buf.byteOffset, buf.byteLength / 4);
-  }
-
-  /**
    * Generate embeddings for all entities, reusing the persisted
    * `entities.embedding` BLOB (Story 45 embedding pipeline) whenever an
    * entity already carries one of the expected dimensionality, and only
@@ -289,7 +279,7 @@ export class DuplicationIntelligenceService extends BaseService {
     const embeddingMap = new Map<string, Float32Array>();
 
     for (const entity of entities) {
-      const stored = this.bufferToFloat32(entity.embedding);
+      const stored = bufferToFloat32(entity.embedding);
       if (
         stored?.length === DuplicationIntelligenceService.EMBEDDING_DIMENSIONS
       ) {

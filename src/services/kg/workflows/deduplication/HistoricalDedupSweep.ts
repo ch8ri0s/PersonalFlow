@@ -504,9 +504,10 @@ export class HistoricalDedupSweep {
     b: ContactRow,
     run: SweepRun
   ): UnifiedMatchResult {
-    // Pass ids only. A single most-recent connector as `aSource`/`bSource`
-    // would short-circuit UnifiedDedupMatcher.resolveSameSource into a
-    // string compare and skip the connector-set intersection.
+    // Pass ids only: same-source is the live connector-set intersection.
+    // With `aSource`/`bSource` strings the matcher would fall back to a
+    // string compare whenever a side has no live record (the scan does,
+    // DW-361); without them such a pair is simply not same-source.
     // DW-347/DW-358: the shared pair builder scores the address the two
     // share (see `buildFsPair`). The cached fields are not touched (they
     // also drive blocking).

@@ -74,7 +74,13 @@ const InboxIcon = () => (
   </svg>
 );
 
-const EmptyState = ({ status }: { status: SuggestionStatus }) => {
+const EmptyState = ({
+  status,
+  sourceFilter,
+}: {
+  status: SuggestionStatus;
+  sourceFilter: SuggestionSourceFilter;
+}) => {
   const { t } = useTranslation();
 
   const titleKeys: Record<SuggestionStatus, string> = {
@@ -91,12 +97,20 @@ const EmptyState = ({ status }: { status: SuggestionStatus }) => {
     dismissed: 'suggestions.emptyDismissedDescription',
   };
 
+  // Story 77.1: with From assistants on, other sources may still have some.
+  const fromAgents = sourceFilter === 'agents';
   return (
     <div className="flex flex-col items-center justify-center py-12 text-center">
       <InboxIcon />
-      <h3 className="font-medium text-lg">{t(titleKeys[status])}</h3>
+      <h3 className="font-medium text-lg">
+        {fromAgents
+          ? t('suggestions.agentSource.emptyTitle')
+          : t(titleKeys[status])}
+      </h3>
       <p className="text-sm text-muted-foreground max-w-sm">
-        {t(descriptionKeys[status])}
+        {fromAgents
+          ? t('suggestions.agentSource.emptyDescription')
+          : t(descriptionKeys[status])}
       </p>
     </div>
   );
@@ -358,7 +372,10 @@ export const SuggestionsInbox = ({ className }: SuggestionsInboxProps) => {
         <SuggestionsLoadingSpinner />
       )}
       {!inbox.isLoading && inbox.suggestions.length === 0 && (
-        <EmptyState status={inbox.statusFilter} />
+        <EmptyState
+          status={inbox.statusFilter}
+          sourceFilter={inbox.sourceFilter}
+        />
       )}
       {inbox.suggestions.length > 0 && (
         <div className="grid gap-4 overflow-auto flex-1 mt-4">

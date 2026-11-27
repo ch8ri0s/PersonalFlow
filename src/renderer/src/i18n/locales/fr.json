@@ -349,7 +349,9 @@
         "lm-studio": "LM Studio",
         "anythingllm": "AnythingLLM",
         "legacy-unnamed": "un assistant sans nom"
-      }
+      },
+      "emptyTitle": "Aucune suggestion des assistants",
+      "emptyDescription": "Les contacts proposés par un assistant apparaîtront ici. Choisissez Toutes les sources pour voir le reste."
     }
   },
   "contacts": {

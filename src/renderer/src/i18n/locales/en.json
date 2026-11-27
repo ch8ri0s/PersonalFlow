@@ -331,7 +331,7 @@
       "beforeUpgrade": "via an assistant (before upgrade)",
       "unknownHost": "an assistant",
       "allSources": "All sources",
-      "fromAgents": "From agents",
+      "fromAgents": "From assistants",
       "filterBySource": "Filter by source",
       "origins": {
         "user_request": "user request",
@@ -349,7 +349,9 @@
         "lm-studio": "LM Studio",
         "anythingllm": "AnythingLLM",
         "legacy-unnamed": "an unnamed assistant"
-      }
+      },
+      "emptyTitle": "No suggestions from assistants",
+      "emptyDescription": "Contacts an assistant proposes will appear here. Switch to All sources to see the rest."
     }
   },
   "contacts": {

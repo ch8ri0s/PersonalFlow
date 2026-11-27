@@ -1435,7 +1435,7 @@ describe('SuggestionsInbox', () => {
   // ─────────────────────────────────────────────────────────────────────────
   // Filter: From agents (Story 77.1)
   // ─────────────────────────────────────────────────────────────────────────
-  describe('filter: from agents', () => {
+  describe('filter: from assistants', () => {
     it('queries agent: sources only, combined with the type filter', async () => {
       render(<SuggestionsInbox />);
 
@@ -1447,9 +1447,9 @@ describe('SuggestionsInbox', () => {
 
       fireEvent.click(screen.getByText('All sources'));
       await waitFor(() => {
-        expect(screen.getByText('From agents')).toBeInTheDocument();
+        expect(screen.getByText('From assistants')).toBeInTheDocument();
       });
-      fireEvent.click(screen.getByText('From agents'));
+      fireEvent.click(screen.getByText('From assistants'));
 
       await waitFor(() => {
         expect(mockFetchSuggestions).toHaveBeenCalledWith(
@@ -1477,13 +1477,27 @@ describe('SuggestionsInbox', () => {
       }
     });
 
+    it('says there are no assistant suggestions when the filter matches nothing', () => {
+      localStorage.setItem(
+        'personalflow:suggestions:filters',
+        JSON.stringify({ sourceFilter: 'agents' })
+      );
+      render(<SuggestionsInbox />);
+      expect(
+        screen.getByText('No suggestions from assistants')
+      ).toBeInTheDocument();
+      expect(
+        screen.queryByText('No pending suggestions')
+      ).not.toBeInTheDocument();
+    });
+
     it('restores the saved From agents filter', async () => {
       localStorage.setItem(
         'personalflow:suggestions:filters',
         JSON.stringify({ sourceFilter: 'agents' })
       );
       render(<SuggestionsInbox />);
-      expect(screen.getByText('From agents')).toBeInTheDocument();
+      expect(screen.getByText('From assistants')).toBeInTheDocument();
       await waitFor(() => {
         expect(mockFetchSuggestions).toHaveBeenCalledWith(
           expect.objectContaining({ sourceContextPrefix: 'agent:' })

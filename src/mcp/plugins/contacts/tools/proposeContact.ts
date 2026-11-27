@@ -25,6 +25,10 @@
  * through this file's per-item path, `proposeOne`, so the two tools cannot
  * drift. The pending / dismissed scans and the blocklist read run once per
  * call (`prefetchProposalState`), not once per person.
+ *
+ * Story 77.4: `add-contact` queues its proposal through this file too
+ * (`findPendingContactProposal`, `createContactProposal`), so the
+ * suggestion repository stays reached from one tool file.
  */
 
 import type * as z from 'zod/v4';
@@ -43,6 +47,7 @@ import {
 import { errorResponse, mapEntityToContact } from '../../../utils';
 import {
   AGENT_PENDING_CAP,
+  AGENT_PROPOSAL_CONFIDENCE,
   LEGACY_AGENT_SOURCE,
   agentSourceContext,
   normalizeAgentOrigin,
@@ -292,7 +297,7 @@ export function toDiscoveredContact(args: ProposeItemArgs): DiscoveredContact {
  * exactly the people this tool puts into the graph — and re-proposed them on
  * every run. The `Email` entity exists in both cases.
  */
-async function findExistingContact(
+export async function findExistingContact(
   services: AgentHandlerServices,
   scope: AgentReadScope,
   email: string
@@ -398,19 +403,20 @@ export async function prefetchProposalState(
 
 /**
  * Id of a pending or deferred contact suggestion for `email` created since
- * the call's reads (any source), or null; null on a repository error.
+ * the call's reads (any source; no `since`: any age), or null; null on a
+ * repository error.
  */
 async function findPendingSince(
   services: AgentHandlerServices,
   email: string,
-  since: string
+  since?: string
 ): Promise<string | null> {
   try {
     const rows = await services.aiSuggestionRepository.findWithOptions({
       status: ['pending', 'deferred'],
       suggestionType: 'contact',
       payloadEmail: email,
-      createdSince: since,
+      ...(since ? { createdSince: since } : {}),
       limit: NEWEST_LOOKUP_LIMIT,
     });
     return (
@@ -420,6 +426,57 @@ async function findPendingSince(
   } catch {
     return null;
   }
+}
+
+/**
+ * Story 77.4: id of a pending or deferred contact suggestion for `email`
+ * (any source, any age), or null; null on a repository error, as the other
+ * pending reads degrade.
+ */
+export async function findPendingContactProposal(
+  services: AgentHandlerServices,
+  email: string
+): Promise<string | null> {
+  return findPendingSince(services, normalizeEmail(email));
+}
+
+/** Story 77.4: what queuing one `add-contact` proposal did. */
+export type ContactProposalWrite =
+  | { status: 'created'; suggestion_id: string }
+  | { status: 'pending_cap' };
+
+/**
+ * Story 77.4: queue one contact suggestion with `payload` as given (the
+ * caller has run every check). A dispatcher-routed call is stamped with its
+ * provenance and created through the per-session pending cap; the headless
+ * path keeps the legacy `mcp-agent` source and no cap. Stored with the fixed
+ * agent confidence. A repository error throws.
+ */
+export async function createContactProposal(
+  services: AgentHandlerServices,
+  payload: Record<string, unknown>,
+  source: ProposalSource
+): Promise<ContactProposalWrite> {
+  const repository = services.aiSuggestionRepository;
+  const input = {
+    suggestionType: 'contact' as const,
+    payload: source.agent
+      ? { ...payload, provenance: source.agent.provenance }
+      : payload,
+    confidence: AGENT_PROPOSAL_CONFIDENCE,
+    sourceContext: source.sourceContext,
+  };
+  if (!source.agent) {
+    return { status: 'created', suggestion_id: (await repository.create(input)).id };
+  }
+  const row = await repository.createWithinPendingCap(input, {
+    sourceContext: source.sourceContext,
+    sessionId: source.agent.provenance.session_id,
+    limit: AGENT_PENDING_CAP,
+  });
+  return row
+    ? { status: 'created', suggestion_id: row.id }
+    : { status: 'pending_cap' };
 }
 
 /** The old `status` values, kept in `legacy_status` for one release (77.1). */

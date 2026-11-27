@@ -187,7 +187,11 @@ function gated(
       }
       const outOfScope = await checkIds(entry, args, { services, scope });
       if (outOfScope) return withAgentMarker(outOfScope);
-      const raw = await handler(args, { scope });
+      const raw = await handler(args, {
+        scope,
+        // Story 77.4: the mode on the grant the gate admitted the call with.
+        ...(admission.mode ? { mode: admission.mode } : {}),
+      });
       return applyResponseFilter(entry, raw, resolveSettings(admission.grant));
     } catch (error) {
       // A throw from the gate, the handler factory or the handler never

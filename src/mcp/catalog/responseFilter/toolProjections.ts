@@ -133,12 +133,13 @@ export const TOOL_PROJECTIONS: {
     ),
     total: v,
   }),
+  // Story 77.4: a proposal (`suggestion_id`, maybe flagged) or a refusal
+  // (`already_contact` carries the existing contact).
   'add-contact': obj({
     ...WRITE_RESULT,
+    suggestion_id: v,
     contact,
-    company_created: v,
-    note_created: v,
-    duplicates_found: arr(contact),
+    possible_duplicate_of: ref('Contact'),
     message: v,
   }),
   'update-contact': obj({ ...WRITE_RESULT, contact }),

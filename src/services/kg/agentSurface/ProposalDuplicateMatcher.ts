@@ -9,7 +9,9 @@
  * - contacts sharing the proposed last name (decided 2026-11-27: the name
  *   recall never returns "John Smith" for "Jon Smith");
  * - contacts with a current `works_at` to the company inferred for the
- *   proposal, matched by domain (`findCompanyByDomain`).
+ *   proposal, matched by domain (`findCompanyByDomain`), or — Story 77.4,
+ *   a proposal without a corporate domain (`add-contact` with no email) — by
+ *   the company's exact name, through the scoped entity query.
  *
  * Every recall's candidates are cut down to the ones the calling agent may see
  * (`AgentReadService.filterInScope`, so a Sensitive or system entity is never
@@ -48,7 +50,8 @@ const MAX_CANDIDATES = 25;
 
 /** The person an agent proposes, as the matcher compares it. */
 export interface ProposedPerson {
-  email: string;
+  /** Story 77.4: optional — `add-contact` may name a person without one. */
+  email?: string;
   first_name?: string;
   last_name?: string;
   company?: string;
@@ -224,15 +227,9 @@ export class ProposalDuplicateMatcher {
     scope: AgentReadScope,
     person: ProposedPerson
   ): Promise<Candidate[]> {
-    if (!person.company_domain) return [];
-    const companies = await this.deps.duplicateSearch.findCompanyByDomain(
-      person.company_domain
-    );
-    if (!companies.success) {
-      throw new Error(companies.error || 'Company lookup failed');
-    }
+    const companies = await this.companiesOf(scope, person);
     const candidates: Candidate[] = [];
-    for (const company of (companies.data ?? []).slice(0, MAX_COMPANIES)) {
+    for (const company of companies.slice(0, MAX_COMPANIES)) {
       const relations = await this.deps.reads.getEntityRelations(
         scope,
         company.id,
@@ -250,5 +247,37 @@ export class ProposalDuplicateMatcher {
       }
     }
     return candidates;
+  }
+
+  /**
+   * The companies the proposal names: by domain when it has one, else
+   * (Story 77.4) by exact name, read in scope so a hidden company is never
+   * followed. Neither → none.
+   */
+  private async companiesOf(
+    scope: AgentReadScope,
+    person: ProposedPerson
+  ): Promise<Entity[]> {
+    if (person.company_domain) {
+      const companies = await this.deps.duplicateSearch.findCompanyByDomain(
+        person.company_domain
+      );
+      if (!companies.success) {
+        throw new Error(companies.error || 'Company lookup failed');
+      }
+      return companies.data ?? [];
+    }
+    const name = person.company?.trim();
+    // A `%` would turn the property filter into a LIKE wildcard scan.
+    if (!name || name.includes('%')) return [];
+    const result = await this.deps.reads.queryEntities(
+      scope,
+      { type: 'Company', properties: { name }, strict_properties: true },
+      { limit: MAX_COMPANIES }
+    );
+    if (!result.success) {
+      throw new Error(result.error || 'Company-name recall failed');
+    }
+    return result.data?.entities ?? [];
   }
 }

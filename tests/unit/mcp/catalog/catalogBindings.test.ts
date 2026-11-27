@@ -74,10 +74,12 @@ function toolFileFor(name: string): string {
  * the services that file reads too (`propose-batch` runs `proposeOne` from
  * `proposeContact.ts`). Its `requires` must cover them; a reach past the
  * services stays attributed to the file's own tool, so the allowlist does
- * not grow.
+ * not grow. Story 77.4: `add-contact` queues its proposal through
+ * `proposeContact.ts`'s helpers the same way.
  */
 const DELEGATES_TO: Readonly<Record<string, readonly string[]>> = {
   'propose-batch': ['propose-contact'],
+  'add-contact': ['propose-contact'],
 };
 
 function membersRead(source: string): Set<string> {

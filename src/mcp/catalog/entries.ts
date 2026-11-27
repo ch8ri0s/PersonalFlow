@@ -95,41 +95,51 @@ export const ADD_CONTACT = defineAgentTool({
   name: 'add-contact',
   title: 'Add Contact',
   description:
-    'Create a new contact in PersonalFLOW with optional company, tags, and notes. Handles duplicate checking and company creation in one call.',
+    "Propose a new contact the user asked you to add, with optional company, tags, phones and a note, in one call. Nothing is created until the user approves it in PersonalFLOW's Suggestions view: the answer is `proposed` with a suggestion_id (flagged `possible_duplicate_of` an existing contact id when the person may already be one), or `refused` with a reason (`already_contact` when an email belongs to an existing contact, `already_pending`, `pending_cap`, …).",
   input: z.object({
     first_name: z.string().describe('First name of the contact'),
     last_name: z.string().optional().describe('Last name of the contact'),
-    emails: z.array(z.string()).optional().describe('Email addresses'),
+    emails: z
+      .array(z.string())
+      .optional()
+      .describe('Email addresses (the first one becomes the primary)'),
     phones: z.array(z.string()).optional().describe('Phone numbers'),
     company: z
       .string()
       .optional()
       .describe(
-        'Company name — auto-creates company entity and works_at relation if needed'
+        'Company name — on approval, linked to the existing company or created, with a works_at relation'
       ),
     job_title: z.string().optional().describe('Job title'),
     tags: z.array(z.string()).optional().describe('Tags to apply'),
     note: z
       .string()
       .optional()
-      .describe('Initial note content (written to markdown file)'),
+      .describe(
+        'Initial note content (written to a markdown note on approval)'
+      ),
     how_we_met: z
       .string()
       .optional()
-      .describe('Context of how you met — appended to the note file'),
+      .describe('Context of how you met — added to the same note'),
     linkedin_url: z.string().optional().describe('LinkedIn profile URL'),
     duplicate_handling: z
       .enum(['check', 'create_anyway'])
       .optional()
       .describe(
-        'How to handle duplicates. "check" (default) returns matches without creating, "create_anyway" creates regardless'
+        'How to handle a possible duplicate. "check" (default) flags the proposal `possible_duplicate_of` the existing contact; "create_anyway" proposes without the flag. An email that belongs to an existing contact is refused either way.'
       ),
   }),
   class: 'write',
   profiles: FULL,
   annotations: ADDITIVE,
   directEligible: false,
-  requires: ['agentReadService', 'contactWorkflowService'],
+  // Story 77.4: queues its proposal through `proposeContact.ts`'s helpers.
+  requires: [
+    'agentReadService',
+    'proposalDuplicateMatcher',
+    'suggestionBlocklist',
+  ],
 });
 
 export const UPDATE_CONTACT = defineAgentTool({

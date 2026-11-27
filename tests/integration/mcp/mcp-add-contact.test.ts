@@ -213,6 +213,9 @@ describe('MCP contact write tools', () => {
       existingId
     );
     expect(data.message).toContain('create_anyway');
+    // Story 77.1: the duplicate answer is a writeResults.ts refusal.
+    expect(data.result).toBe('refused');
+    expect(data.reason).toBe('already_contact');
     expect(countContacts(dbPath)).toBe(before);
   });
 

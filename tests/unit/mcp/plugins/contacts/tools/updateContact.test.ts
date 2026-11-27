@@ -116,6 +116,8 @@ describe('update-contact tool', () => {
     const data = JSON.parse(result.content[0].text);
     expect(data.contact.id).toBe('c-1');
     expect(data.contact.job_title).toBe('CTO');
+    // Story 77.1: a write result from writeResults.ts.
+    expect(data.result).toBe('applied');
     expect(
       (mock_services.contactWorkflowService as any).updateContact
     ).toHaveBeenCalledWith('c-1', {

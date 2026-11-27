@@ -31,7 +31,11 @@ export interface SuggestionCreationResult {
     noise_filtered: number;
     /** Story 77.1: agent proposals refused because the session is at the cap. */
     pending_cap_refused?: number;
-    /** Story 77.1: ids of the suggestions this run created, in input order. */
+    /**
+     * Story 77.1: ids of the suggestions this run created, in the order of
+     * the contacts left after dedup and the noise filter; capped and failed
+     * creates are skipped.
+     */
     suggestion_ids?: string[];
   };
 }

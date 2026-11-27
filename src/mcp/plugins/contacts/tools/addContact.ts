@@ -36,7 +36,6 @@ import {
 type ContactData = ContactCreationWorkflowOptions['contact_data'];
 
 type AddContactArgs = AgentToolArgs<typeof ADD_CONTACT>;
-type ToolText = AgentToolResult;
 type ToolError = ReturnType<typeof errorResponse>;
 type CreateResult = Awaited<
   ReturnType<AgentHandlerServices['contactWorkflowService']['createContact']>
@@ -112,7 +111,7 @@ async function handleDuplicateResponse(
   services: AgentHandlerServices,
   scope: AgentReadScope,
   result: CreateResult
-): Promise<ToolText | ToolError> {
+): Promise<AgentToolResult> {
   const ids = (result.data?.duplicates_found ?? []).map((entity) => entity.id);
   const visible = await services.agentReadService.getEntities(scope, ids);
   if (visible.length !== new Set(ids).size) return addContactFailure();
@@ -136,7 +135,7 @@ async function checkForDuplicates(
   services: AgentHandlerServices,
   scope: AgentReadScope,
   contact_data: ContactData
-): Promise<ToolText | ToolError | null> {
+): Promise<AgentToolResult | null> {
   const checkResult = await services.contactWorkflowService.createContact({
     contact_data,
     auto_deduplicate: true,
@@ -229,7 +228,7 @@ function buildSuccessResponse(
   args: AddContactArgs,
   company_created: boolean,
   note_created: boolean
-): ToolText {
+): AgentToolResult {
   const mapped = entity ? mapEntityToContact(entity) : {};
   const response: Record<string, any> = {
     contact: {

@@ -24,7 +24,17 @@ export const WRITE_RESULT_CODES = ['applied', 'proposed', 'refused'] as const;
 
 export type WriteResultCode = (typeof WRITE_RESULT_CODES)[number];
 
-/** Why an item was refused: a closed list (AD-23). */
+/**
+ * Why an item was refused: a closed list (AD-23).
+ *
+ * Emitted today (Story 77.1): `dismissed`, `already_contact`,
+ * `already_pending`, `invalid`, `pending_cap`. Reserved for later stories:
+ * `over_limit` (77.3 batches), `human_owned` (77.4 / 77.5 edits),
+ * `tool_off` and `not_available_to_hosts` (per-item answers inside a batch,
+ * 77.2–77.5). A whole call the gate or the dispatcher refuses (`TOOL_OFF`,
+ * `NOT_AVAILABLE_TO_HOSTS`, …) still answers with a typed agent error
+ * (`agentSurfaceTypes.ts`), not an item result.
+ */
 export const WRITE_REFUSAL_REASONS = [
   'dismissed',
   'already_contact',

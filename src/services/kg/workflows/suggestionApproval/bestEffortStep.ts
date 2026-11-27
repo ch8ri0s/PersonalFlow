@@ -54,9 +54,17 @@ export interface BestEffortStepOptions {
 function describeFailure(failure: unknown): string {
   if (failure === undefined) return 'a write returned no result';
   if (failure instanceof Error) return failure.message;
-  if (typeof failure !== 'object' || failure === null) return String(failure);
+  if (typeof failure === 'string') return failure;
+  if (
+    typeof failure === 'number' ||
+    typeof failure === 'boolean' ||
+    typeof failure === 'bigint'
+  ) {
+    return failure.toString();
+  }
   try {
-    return JSON.stringify(failure);
+    // A function or symbol serialises to undefined.
+    return JSON.stringify(failure) ?? 'an unserialisable failure';
   } catch {
     return 'an unserialisable failure';
   }

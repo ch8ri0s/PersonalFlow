@@ -32,9 +32,18 @@ const mockSuggestionInstance = {
   removeFromBlocklist: vi.fn().mockResolvedValue(true),
 };
 
+/** Every dependency bag the mocked service was constructed with. */
+const { constructedDeps } = vi.hoisted(() => ({
+  constructedDeps: [] as Array<Record<string, unknown>>,
+}));
+
 vi.mock('../../../src/services/kg/workflows/SuggestionApprovalService', () => {
   return {
-    SuggestionApprovalService: function () {
+    SuggestionApprovalService: function (
+      _db: unknown,
+      deps: Record<string, unknown>
+    ) {
+      constructedDeps.push(deps);
       return mockSuggestionInstance;
     },
   };
@@ -212,6 +221,43 @@ describe('Suggestion IPC Handlers', () => {
         'suggestion-123',
         'system'
       );
+    });
+  });
+
+  // Story 77.2: production wiring of the company lookup and merge applier.
+  describe('Story 77.2 dependency wiring', () => {
+    async function constructWith(services: Record<string, unknown>) {
+      vi.resetModules();
+      const fresh =
+        await import('../../../src/electron/handlers/migrated/suggestionHandlers');
+      const { factory: f, registeredHandlers: handlers } = makeMockFactory();
+      fresh.registerSuggestionHandlers(f, services as any);
+      constructedDeps.length = 0;
+      await handlers.get('suggestion:counts').handler({});
+      return constructedDeps.at(-1)!;
+    }
+
+    const base = {
+      db: {} as any,
+      kgEntityService: { createEntity: vi.fn(), getEntity: vi.fn() },
+      kgRelationshipService: { createRelation: vi.fn() },
+    };
+
+    it('wires companySearch and proposalMergeApplier when kgSearchService is present', async () => {
+      const kgSearchService = {
+        findByEmail: vi.fn(),
+        findCompanyByDomain: vi.fn(),
+        fullTextSearch: vi.fn(),
+      };
+      const deps = await constructWith({ ...base, kgSearchService });
+      expect(deps.companySearch).toBe(kgSearchService);
+      expect(typeof deps.proposalMergeApplier).toBe('function');
+    });
+
+    it('leaves both undefined without kgSearchService', async () => {
+      const deps = await constructWith(base);
+      expect(deps.companySearch).toBeUndefined();
+      expect(deps.proposalMergeApplier).toBeUndefined();
     });
   });
 

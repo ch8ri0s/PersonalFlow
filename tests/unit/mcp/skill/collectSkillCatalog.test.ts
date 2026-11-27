@@ -28,6 +28,7 @@ describe('collectSkillCatalog', () => {
     expect(byName.get('find-contacts')).toBe('read');
     expect(byName.get('add-contact')).toBe('write');
     expect(byName.get('propose-contact')).toBe('propose-only');
+    expect(byName.get('propose-batch')).toBe('propose-only');
   });
 
   it('documents no retired tool', () => {

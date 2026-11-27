@@ -130,6 +130,20 @@ describe('createToolRelay', () => {
     expect(result._meta).toEqual({ via: 'PersonalFLOW' });
   });
 
+  // Story 77.3: propose-batch relays the same way; nothing new in the proxy.
+  it('lists propose-batch and answers it LEDGER_NOT_RUNNING when the app is down', async () => {
+    expect(proxyToolList('full').map((t) => t.name)).toContain('propose-batch');
+    const { relay, callLedger } = relayWith({
+      kind: 'refused',
+      code: 'LEDGER_NOT_RUNNING',
+    });
+    const result = await relay.callTool('propose-batch', {
+      items: [{ email: 'ada@example.com' }],
+    });
+    expect(callLedger).toHaveBeenCalledTimes(1);
+    expect(readAgentErrorCode(result)).toBe('LEDGER_NOT_RUNNING');
+  });
+
   it('PROTOCOL_MISMATCH tells the user to restart the assistant', () => {
     expect(PROXY_REFUSAL_MESSAGES.PROTOCOL_MISMATCH).toMatch(
       /Restart your assistant/

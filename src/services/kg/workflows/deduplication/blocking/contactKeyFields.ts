@@ -231,6 +231,94 @@ export function extractPrimaryOrOnlyPhone(list: unknown): string | undefined {
   );
 }
 
+/** One side of a {@link pickSharedValue} comparison. */
+interface SharedValueSide {
+  /** The side's precedence value (the one its key row holds). */
+  pick: string | undefined;
+  /** Every blockable value of the side, raw. */
+  all: readonly string[];
+}
+
+/** DW-347: the shared value as each side holds it (raw, not normalised). */
+export interface SharedValue {
+  a: string;
+  b: string;
+}
+
+/**
+ * A side's raw values by normalised key — its precedence value first, so a
+ * key it holds in several spellings maps to the one its key row holds, then
+ * the first spelling in list order.
+ */
+function rawByKey(
+  side: SharedValueSide,
+  normalize: (value: string) => string
+): Map<string, string> {
+  const byKey = new Map<string, string>();
+  const values = side.pick === undefined ? side.all : [side.pick, ...side.all];
+  for (const value of values) {
+    const key = normalize(value);
+    if (key && !byKey.has(key)) byKey.set(key, value);
+  }
+  return byKey;
+}
+
+/**
+ * DW-347: a value both sides carry once normalised, else undefined. The
+ * key of a side's precedence value wins when it is shared (A's, then B's);
+ * otherwise the lowest shared normalised key, so the pick never depends on
+ * read order. Returns each side's OWN raw spelling of that key, so the
+ * matcher still compares the two real strings.
+ */
+function pickSharedValue(
+  a: SharedValueSide,
+  b: SharedValueSide,
+  normalize: (value: string) => string
+): SharedValue | undefined {
+  const rawA = rawByKey(a, normalize);
+  const rawB = rawByKey(b, normalize);
+  const isShared = (key: string) => rawA.has(key) && rawB.has(key);
+  const atKey = (key: string): SharedValue => ({
+    a: rawA.get(key) as string,
+    b: rawB.get(key) as string,
+  });
+  for (const pick of [a.pick, b.pick]) {
+    if (pick === undefined) continue;
+    const key = normalize(pick);
+    if (isShared(key)) return atKey(key);
+  }
+  const shared = [...rawA.keys()].filter(isShared);
+  if (shared.length === 0) return undefined;
+  return atKey(shared.reduce((min, key) => (key < min ? key : min), shared[0]));
+}
+
+/**
+ * DW-347: an email both records carry, normalised the way the `emailNorms`
+ * child keys are (see {@link pickSharedValue} for the pick), else undefined.
+ */
+export function extractSharedEmail(
+  a: EmailFieldSource,
+  b: EmailFieldSource
+): SharedValue | undefined {
+  return pickSharedValue(
+    { pick: extractEmail(a), all: extractAllEmails(a) },
+    { pick: extractEmail(b), all: extractAllEmails(b) },
+    (value) => emailNormalizer.normalize(value)
+  );
+}
+
+/** DW-347: a phone both records carry, E.164-normalised (see above). */
+export function extractSharedPhone(
+  a: PhoneFieldSource,
+  b: PhoneFieldSource
+): SharedValue | undefined {
+  return pickSharedValue(
+    { pick: extractPhone(a), all: extractAllPhones(a) },
+    { pick: extractPhone(b), all: extractAllPhones(b) },
+    (value) => phoneNormalizer.normalize(value)
+  );
+}
+
 /** `linkedin_url`, else the camelCase `linkedinUrl` some writers stored. */
 export function extractLinkedInUrl(
   props: Record<string, unknown>
@@ -275,6 +363,24 @@ export function extractContactFields(
     last_name: stringField(props.last_name),
     company: stringField(props.company),
     linkedin_url: extractLinkedInUrl(props),
+  };
+}
+
+/**
+ * DW-358: the fields a contact is SCORED on when only its properties are at
+ * hand — {@link extractContactFields} plus every blockable email/phone, so
+ * the pair builder can find an address two contacts share even when it is
+ * not either side's precedence value. Used by the creation-time check (the
+ * new contact is not persisted) and by the scan for a side with no stored
+ * row.
+ */
+export function extractScoringFields(
+  props: Record<string, unknown>
+): BlockingKeyComputeInput {
+  return {
+    ...extractContactFields(props),
+    emails: extractAllEmails(props),
+    phones: extractAllPhones(props),
   };
 }
 

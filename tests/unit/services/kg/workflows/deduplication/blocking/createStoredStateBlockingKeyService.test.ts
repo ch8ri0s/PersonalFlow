@@ -363,4 +363,270 @@ describe('createStoredStateBlockingKeyService (DW-282)', () => {
       expect(emailKeyOf('bad')).toBeUndefined();
     });
   });
+
+  describe('company / LinkedIn from live source records (DW-346)', () => {
+    const LINKEDIN = 'https://www.linkedin.com/in/ada-lovelace/';
+
+    function appleRecord(options: {
+      entityId: string;
+      remoteId: string;
+      payload: Record<string, unknown>;
+      deleted?: boolean;
+      createdAt?: number;
+    }): void {
+      new ContactSourceRecordRepository(access).upsert(
+        {
+          entityId: options.entityId,
+          connector: 'apple',
+          source: 'apple',
+          remoteId: options.remoteId,
+          payload: options.payload,
+          provenance: options.deleted ? { deleted: true } : {},
+          observedAt: Date.now(),
+        },
+        'apple'
+      );
+      if (options.createdAt !== undefined) {
+        db.prepare(
+          `UPDATE contact_source_records SET created_at = ? WHERE remote_id = ?`
+        ).run(options.createdAt, options.remoteId);
+      }
+    }
+
+    /** The Apple engine shape: `organization` + a `social` method. */
+    const applePayload = (organization: string, social: string[]) => ({
+      first_name: 'Ada',
+      organization,
+      methods: social.map((value) => ({ method_type: 'social', value })),
+    });
+
+    const parentOf = (id: string) =>
+      new BlockingKeyRepository(access).getByEntity(id);
+
+    it('keys an Apple-payload-only organization and LinkedIn social url, batch and single path alike', () => {
+      seedEntity('apple-only', 'Contact', { first_name: 'Ada' });
+      appleRecord({
+        entityId: 'apple-only',
+        remoteId: 'AL-1:ABPerson',
+        payload: applePayload('Analytical Engines SA', [
+          'https://twitter.com/ada',
+          LINKEDIN,
+        ]),
+      });
+      const service = createStoredStateBlockingKeyService(access);
+
+      expect(service.recomputeForEntity('apple-only')).toBe(true);
+      const single = parentOf('apple-only');
+      expect(single?.companyDomain).toBe('analytical engines');
+      expect(single?.linkedinUrlNorm).toBe('linkedin.com/in/ada-lovelace');
+
+      db.exec(
+        'DELETE FROM contact_blocking_key_values; DELETE FROM contact_blocking_keys;'
+      );
+      service.recomputeForEntities(['apple-only']);
+      expect(parentOf('apple-only')).toEqual(single);
+      expect(
+        service.loadStoredFieldsBatch(['apple-only']).get('apple-only')
+      ).toEqual(service.loadStoredFields('apple-only'));
+    });
+
+    it('reads the creation shape (`company`, `linkedin_url`) too', () => {
+      seedEntity('created', 'Contact', { first_name: 'Ada' });
+      appleRecord({
+        entityId: 'created',
+        remoteId: 'CR-1',
+        payload: { company: 'Analytical Engines SA', linkedin_url: LINKEDIN },
+      });
+
+      const fields =
+        createStoredStateBlockingKeyService(access).loadStoredFields('created');
+
+      expect(fields?.company).toBe('Analytical Engines SA');
+      expect(fields?.linkedin_url).toBe(LINKEDIN);
+    });
+
+    it('ignores a social url that is not a LinkedIn profile', () => {
+      seedEntity('no-li', 'Contact', { first_name: 'Ada' });
+      appleRecord({
+        entityId: 'no-li',
+        remoteId: 'NL-1:ABPerson',
+        payload: applePayload('Analytical Engines SA', [
+          'https://twitter.com/ada',
+          'https://www.linkedin.com/company/analytical-engines/',
+        ]),
+      });
+
+      createStoredStateBlockingKeyService(access).recomputeForEntity('no-li');
+
+      expect(parentOf('no-li')?.linkedinUrlNorm).toBeNull();
+      expect(parentOf('no-li')?.companyDomain).toBe('analytical engines');
+    });
+
+    it('a properties value beats the source value', () => {
+      seedEntity('props-win', 'Contact', {
+        first_name: 'Ada',
+        company: 'Babbage Ltd',
+        linkedin_url: 'https://linkedin.com/in/ada-props',
+      });
+      appleRecord({
+        entityId: 'props-win',
+        remoteId: 'PW-1:ABPerson',
+        payload: applePayload('Analytical Engines SA', [LINKEDIN]),
+      });
+
+      createStoredStateBlockingKeyService(access).recomputeForEntity(
+        'props-win'
+      );
+
+      expect(parentOf('props-win')?.companyDomain).toBe('babbage');
+      expect(parentOf('props-win')?.linkedinUrlNorm).toBe(
+        'linkedin.com/in/ada-props'
+      );
+    });
+
+    it('a blank properties value falls through to the source value', () => {
+      seedEntity('props-blank', 'Contact', {
+        first_name: 'Ada',
+        company: '  ',
+        linkedin_url: '',
+      });
+      appleRecord({
+        entityId: 'props-blank',
+        remoteId: 'PB-1:ABPerson',
+        payload: applePayload('Analytical Engines SA', [LINKEDIN]),
+      });
+
+      createStoredStateBlockingKeyService(access).recomputeForEntity(
+        'props-blank'
+      );
+
+      expect(parentOf('props-blank')?.companyDomain).toBe('analytical engines');
+      expect(parentOf('props-blank')?.linkedinUrlNorm).toBe(
+        'linkedin.com/in/ada-lovelace'
+      );
+    });
+
+    it('a junk properties LinkedIn value falls through to the source profile url', () => {
+      for (const [id, junk] of [
+        ['junk-na', 'n/a'],
+        [
+          'junk-company',
+          'https://www.linkedin.com/company/analytical-engines/',
+        ],
+      ]) {
+        seedEntity(id, 'Contact', { first_name: 'Ada', linkedin_url: junk });
+        appleRecord({
+          entityId: id,
+          remoteId: `${id}:ABPerson`,
+          payload: applePayload('Analytical Engines SA', [LINKEDIN]),
+        });
+      }
+      seedEntity('junk-alone', 'Contact', {
+        first_name: 'Ada',
+        linkedin_url: 'n/a',
+      });
+      const service = createStoredStateBlockingKeyService(access);
+
+      service.recomputeForEntities(['junk-na', 'junk-company', 'junk-alone']);
+
+      expect(parentOf('junk-na')?.linkedinUrlNorm).toBe(
+        'linkedin.com/in/ada-lovelace'
+      );
+      expect(parentOf('junk-company')?.linkedinUrlNorm).toBe(
+        'linkedin.com/in/ada-lovelace'
+      );
+      // No source value: the raw property stays, as before Lot W.
+      expect(service.loadStoredFields('junk-alone')?.linkedin_url).toBe('n/a');
+    });
+
+    it('skips a non-profile direct payload linkedin_url for a methods[] profile url', () => {
+      seedEntity('direct-junk', 'Contact', { first_name: 'Ada' });
+      appleRecord({
+        entityId: 'direct-junk',
+        remoteId: 'DJ-1',
+        payload: {
+          linkedin_url: 'https://www.linkedin.com/company/analytical-engines/',
+          methods: [{ method_type: 'social', value: LINKEDIN }],
+        },
+      });
+
+      const fields =
+        createStoredStateBlockingKeyService(access).loadStoredFields(
+          'direct-junk'
+        );
+
+      expect(fields?.linkedin_url).toBe(LINKEDIN);
+    });
+
+    it("ignores a tombstoned record's values, even when it is the oldest", () => {
+      seedEntity('tomb', 'Contact', { first_name: 'Ada' });
+      appleRecord({
+        entityId: 'tomb',
+        remoteId: 'TB-1:ABPerson',
+        payload: applePayload('Deleted Corp', [
+          'https://linkedin.com/in/deleted',
+        ]),
+        deleted: true,
+        createdAt: 100,
+      });
+      seedEntity('tomb-only', 'Contact', { first_name: 'Ada' });
+      appleRecord({
+        entityId: 'tomb-only',
+        remoteId: 'TO-1:ABPerson',
+        payload: applePayload('Deleted Corp', [
+          'https://linkedin.com/in/deleted',
+        ]),
+        deleted: true,
+      });
+      appleRecord({
+        entityId: 'tomb',
+        remoteId: 'TB-2:ABPerson',
+        payload: applePayload('Analytical Engines SA', [LINKEDIN]),
+        createdAt: 200,
+      });
+      const service = createStoredStateBlockingKeyService(access);
+
+      service.recomputeForEntities(['tomb', 'tomb-only']);
+
+      expect(parentOf('tomb')?.companyDomain).toBe('analytical engines');
+      expect(parentOf('tomb')?.linkedinUrlNorm).toBe(
+        'linkedin.com/in/ada-lovelace'
+      );
+      expect(parentOf('tomb-only')?.companyDomain).toBeNull();
+      expect(parentOf('tomb-only')?.linkedinUrlNorm).toBeNull();
+      expect(service.loadStoredFields('tomb')?.company).toBe(
+        'Analytical Engines SA'
+      );
+    });
+
+    it('takes the oldest live record that has a value, in both paths', () => {
+      seedEntity('two', 'Contact', { first_name: 'Ada' });
+      appleRecord({
+        entityId: 'two',
+        remoteId: 'TW-2:ABPerson',
+        payload: applePayload('Newer SA', ['https://linkedin.com/in/newer']),
+        createdAt: 300,
+      });
+      appleRecord({
+        entityId: 'two',
+        remoteId: 'TW-0:ABPerson',
+        payload: { first_name: 'Ada' },
+        createdAt: 100,
+      });
+      appleRecord({
+        entityId: 'two',
+        remoteId: 'TW-1:ABPerson',
+        payload: applePayload('Older SA', ['https://linkedin.com/in/older']),
+        createdAt: 200,
+      });
+      const service = createStoredStateBlockingKeyService(access);
+
+      const single = service.loadStoredFields('two');
+      const batch = service.loadStoredFieldsBatch(['two']).get('two');
+
+      expect(single?.company).toBe('Older SA');
+      expect(single?.linkedin_url).toBe('https://linkedin.com/in/older');
+      expect(batch).toEqual(single);
+    });
+  });
 });

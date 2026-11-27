@@ -31,7 +31,11 @@ import type { AgentReadScope } from '../../../types/kg/agentReadScopeToken';
 import type { AgentReadService } from './AgentReadService';
 import type { UnifiedDedupMatcher } from '../workflows/deduplication/scoring/UnifiedDedupMatcher';
 import { DEFAULT_DEDUP_CONFIG } from '../workflows/deduplication/config/DeduplicationConfig';
-import { contactDataToFsRecord } from '../workflows/contactWorkflow/creation/creationTimeDedupRouting';
+import { buildFsPair } from '../workflows/deduplication/scoring/buildFsPair';
+import {
+  extractScoringFields,
+  type BlockingKeyComputeInput,
+} from '../workflows/deduplication/blocking/contactKeyFields';
 
 /** How many raw candidates the duplicate search returns. */
 const MAX_DUPLICATE_HITS = 10;
@@ -75,25 +79,18 @@ interface Candidate {
   company?: string;
 }
 
-type FsInput = Parameters<typeof contactDataToFsRecord>[0];
-
-/** String-valued contact fields only; anything else compares as missing. */
-function candidateFields(candidate: Candidate): FsInput {
-  const raw = (candidate.entity.properties ?? {}) as Record<string, unknown>;
-  const str = (key: string): string | undefined =>
-    typeof raw[key] === 'string' && raw[key] !== ''
-      ? (raw[key] as string)
-      : undefined;
-  return {
-    email: str('email'),
-    first_name: str('first_name'),
-    last_name: str('last_name'),
-    // The employer the company recall found wins over legacy text: the live
-    // CRM stores it on `works_at`, not in the contact's properties.
-    company: candidate.company ?? str('company'),
-    phone: str('phone'),
-    linkedin_url: str('linkedin_url'),
-  };
+/**
+ * The fields a candidate is scored on, through the shared pair builder's
+ * reader (DW-358): every email/phone it lists, so an address kept in
+ * `emails[]` or on the contact's own list still compares. The employer the
+ * company recall found wins over legacy text: the live CRM stores it on
+ * `works_at`, not in the contact's properties.
+ */
+function candidateFields(candidate: Candidate): BlockingKeyComputeInput {
+  const fields = extractScoringFields(
+    (candidate.entity.properties ?? {}) as Record<string, unknown>
+  );
+  return candidate.company ? { ...fields, company: candidate.company } : fields;
 }
 
 function isContactEntity(e: Entity | undefined | null): e is Entity {
@@ -153,15 +150,19 @@ export class ProposalDuplicateMatcher {
     await add(await this.sameCompany(scope, person));
     if (pool.size === 0) return null;
 
-    const proposed = contactDataToFsRecord(person);
+    const proposed = extractScoringFields(
+      person as unknown as Record<string, unknown>
+    );
 
     let best: { id: string; overall: number } | null = null;
     for (const candidate of pool.values()) {
-      const result = this.deps.matcher.scorePair(
-        proposed,
-        contactDataToFsRecord(candidateFields(candidate)),
-        { bId: candidate.entity.id }
+      const [a, b] = buildFsPair(
+        { id: '', fields: proposed },
+        { id: candidate.entity.id, fields: candidateFields(candidate) }
       );
+      const result = this.deps.matcher.scorePair(a, b, {
+        bId: candidate.entity.id,
+      });
       if (result.band === 'no_match') continue;
       if (!best || result.overall > best.overall) {
         best = { id: candidate.entity.id, overall: result.overall };

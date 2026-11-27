@@ -197,7 +197,7 @@ export class ContactWorkflowFacade extends BaseService {
     contactData: ContactCreationWorkflowOptions['contact_data']
   ): void {
     try {
-      const records = this.sourceRecordRepo.getByEntity(contactId);
+      const records = this.sourceRecordRepo.getLiveByEntity(contactId);
       // Include pins so a pinned field's provenance names the pinned source,
       // not the un-pinned winner (Story 52.5 review, AC4).
       const pins = this.fieldPinRepo.getByEntity(contactId);

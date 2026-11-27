@@ -246,7 +246,11 @@ describe.skipIf(!process.env.PF_AGENT_DISPATCH_PERF)(
     });
 
     it('answers all 60 mixed reads with event-loop lag p95 ≤ 50 ms', async () => {
-      const tools = servedEntries('full').map((entry) => entry.name);
+      // Reads only: the propose-only tools the ledger also serves (77.1,
+      // 77.3) write suggestion rows and have their own benchmark.
+      const tools = servedEntries('full')
+        .filter((entry) => entry.class === 'read')
+        .map((entry) => entry.name);
       const pick = { a: ids[0], b: ids[2], far: ids[9] };
       const missing = tools.filter((name) => argsFor(name, pick) === null);
       expect(missing, 'served tools without an argument builder').toEqual([]);

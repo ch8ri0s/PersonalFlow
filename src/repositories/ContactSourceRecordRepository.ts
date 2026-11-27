@@ -194,8 +194,14 @@ export class ContactSourceRecordRepository {
   /**
    * DW-339: the entity's raw records that no sync engine has tombstoned
    * (`provenance.deleted` not true). A deleted Apple card must not keep
-   * feeding the contact's blocking keys. `getByEntity` stays unfiltered: the
-   * same-source checks read every record, tombstoned or not.
+   * feeding the contact's blocking keys, and (DW-348) must not decide the
+   * dedup same-source and source-safety checks. `getByEntity` stays
+   * unfiltered and still serves every other reader, tombstones included:
+   * the Apple write-back and sync-state paths, but also survivorship and the
+   * golden view (`AggregateRecomputeService`, `EntityProjectionService`, the
+   * merge survivorship/provenance taps), field provenance
+   * (`ContactWorkflowFacade.recordFieldProvenance`), the manual-edit tap and
+   * `ConflictResolutionService` (DW-357).
    */
   getLiveByEntity(entityId: string): ContactSourceRecord[] {
     return this.getLiveByEntities([entityId]);

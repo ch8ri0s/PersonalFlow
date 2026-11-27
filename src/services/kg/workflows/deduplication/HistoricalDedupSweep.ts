@@ -75,6 +75,8 @@ import type { BlockingKeyService } from './blocking/BlockingKeyService';
 import { rekeyContacts } from './blocking/rekeyContacts';
 import {
   extractContactFields,
+  extractSharedEmail,
+  extractSharedPhone,
   parseContactProperties,
   HAS_BLOCKABLE_EMAIL_SQL,
   HAS_BLOCKABLE_PHONE_SQL,
@@ -100,9 +102,10 @@ export interface HistoricalDedupSweepDeps {
    * set-intersection and auto-merged two Apple (or Gmail) people after one
    * side got a newer LinkedIn row. When omitted, only `aId`/`bId` are
    * passed and `sameSource` falls back to whatever repo `matcher` itself
-   * was constructed with.
+   * was constructed with. DW-348: only live records count (a record a sync
+   * engine tombstoned — a deleted Apple card — is ignored).
    */
-  sourceRecordRepo?: ContactSourceRecordRepository;
+  sourceRecordRepo?: Pick<ContactSourceRecordRepository, 'getLiveByEntity'>;
 }
 
 export interface HistoricalDedupSweepOptions {
@@ -165,6 +168,32 @@ interface SweepRun {
 function bufferToFloat32(buf: Buffer | null | undefined): Float32Array | null {
   if (!buf || buf.byteLength % 4 !== 0) return null;
   return new Float32Array(buf.buffer, buf.byteOffset, buf.byteLength / 4);
+}
+
+/**
+ * DW-347: the email/phone this side scores — its own raw spelling of the
+ * value the pair shares, when there is one.
+ */
+interface SharedIdentity {
+  email: string | undefined;
+  phone: string | undefined;
+}
+
+function toFsRecord(
+  row: ContactRow,
+  fields: BlockingKeyComputeInput,
+  shared: SharedIdentity
+): FsComparisonRecord {
+  return {
+    entityId: row.id,
+    email: shared.email ?? fields.email ?? null,
+    phone: shared.phone ?? fields.phone ?? null,
+    firstName: fields.first_name ?? null,
+    lastName: fields.last_name ?? null,
+    company: fields.company ?? null,
+    linkedinUrl: fields.linkedin_url ?? null,
+    embedding: bufferToFloat32(row.embedding),
+  };
 }
 
 /**
@@ -517,45 +546,45 @@ export class HistoricalDedupSweep {
     // Pass ids only. A single most-recent connector as `aSource`/`bSource`
     // would short-circuit UnifiedDedupMatcher.resolveSameSource into a
     // string compare and skip the connector-set intersection.
+    const fieldsA = this.fieldsOf(a, run);
+    const fieldsB = this.fieldsOf(b, run);
+    // DW-347: every email/phone is a candidate key, so a pair can be found
+    // through a non-precedence address (A's work address is B's only one).
+    // Score the address the two share — each side with its own spelling of
+    // it, so the matcher still compares the real strings — not each side's
+    // precedence value; with none shared, each keeps its precedence value.
+    // The cached fields are not touched (they also drive blocking).
+    const email = extractSharedEmail(fieldsA, fieldsB);
+    const phone = extractSharedPhone(fieldsA, fieldsB);
     return this.deps.matcher.scorePair(
-      this.toFsRecord(a, run),
-      this.toFsRecord(b, run),
+      toFsRecord(a, fieldsA, { email: email?.a, phone: phone?.a }),
+      toFsRecord(b, fieldsB, { email: email?.b, phone: phone?.b }),
       { aId: a.id, bId: b.id }
     );
   }
 
-  private toFsRecord(row: ContactRow, run: SweepRun): FsComparisonRecord {
-    const fields = this.fieldsOf(row, run);
-    return {
-      entityId: row.id,
-      email: fields.email ?? null,
-      phone: fields.phone ?? null,
-      firstName: fields.first_name ?? null,
-      lastName: fields.last_name ?? null,
-      company: fields.company ?? null,
-      linkedinUrl: fields.linkedin_url ?? null,
-      embedding: bufferToFloat32(row.embedding),
-    };
-  }
-
+  /** DW-348: a tombstoned record does not count as a source. */
   private hasSourceRecord(entityId: string): boolean {
-    return (this.deps.sourceRecordRepo?.getByEntity(entityId).length ?? 0) > 0;
+    return (
+      (this.deps.sourceRecordRepo?.getLiveByEntity(entityId).length ?? 0) > 0
+    );
   }
 
   /**
    * AC3: two contacts that share any connector are same-source, even when
    * their most-recent rows differ. Used as a sweep-level auto-merge guard
    * so this does not depend on the matcher also being wired with the repo.
+   * DW-348: live records only.
    */
   private entitiesShareAConnector(aId: string, bId: string): boolean {
     const repo = this.deps.sourceRecordRepo;
     if (!repo) return false;
     const connectorsA = new Set(
-      repo.getByEntity(aId).map((record) => record.connector)
+      repo.getLiveByEntity(aId).map((record) => record.connector)
     );
     if (connectorsA.size === 0) return false;
     return repo
-      .getByEntity(bId)
+      .getLiveByEntity(bId)
       .some((record) => connectorsA.has(record.connector));
   }
 

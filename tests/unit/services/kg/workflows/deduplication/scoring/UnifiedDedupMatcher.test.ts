@@ -14,6 +14,7 @@ import {
 } from '../../../../../../../src/services/kg/workflows/deduplication/scoring/FellegiSunterMatcher';
 import { DEFAULT_DEDUP_CONFIG } from '../../../../../../../src/services/kg/workflows/deduplication/config';
 import type { ContactSourceRecordRepository } from '../../../../../../../src/repositories/ContactSourceRecordRepository';
+import type { SourceConnector } from '../../../../../../../src/types/merge-source';
 import type { AggregationRuleService } from '../../../../../../../src/services/kg/workflows/deduplication/AggregationRuleService';
 import type { NormalizedEntity } from '../../../../../../../src/services/kg/workflows/deduplication/interfaces';
 
@@ -35,14 +36,15 @@ function record(
 
 /** Minimal fake satisfying only the members UnifiedDedupMatcher calls. */
 function fakeSourceRecordRepo(
-  byEntity: Record<string, string[]>
-): ContactSourceRecordRepository {
+  byEntity: Record<string, SourceConnector[]>
+): Pick<ContactSourceRecordRepository, 'getLiveByEntity'> {
   return {
-    getByEntity: (id: string) =>
+    getLiveByEntity: (id: string) =>
       (byEntity[id] ?? []).map((connector) => ({
         id: `src-${id}-${connector}`,
         entityId: id,
         connector,
+        source: connector,
         remoteId: null,
         payload: null,
         provenance: null,
@@ -50,7 +52,7 @@ function fakeSourceRecordRepo(
         createdAt: 0,
         updatedAt: 0,
       })),
-  } as unknown as ContactSourceRecordRepository;
+  };
 }
 
 function fakeAggregationRuleService(

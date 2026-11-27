@@ -3768,7 +3768,8 @@ location: src/services/kg/workflows/deduplication/blocking/BlockingKeyService.ts
 source_spec: `spec-dw-298-299-300-339-340-dedup-keying-rule.md`
 severity: low
 reason: Stored-state keying reads email/phone from Email/Phone entities, properties and live source records, but `company_domain` and `linkedin_url_norm` come from properties only. An Apple engine contact whose company or LinkedIn URL lives only in its source record gets no company/LinkedIn key, so it is found on those keys only once the value reaches its properties.
-status: open
+status: done 2026-11-26
+resolution: Lot W (`spec-dw-346-347-348-source-record-dedup.md`) — `BlockingKeyService.resolveStoredFields` takes `company` / `linkedin_url` from the properties when they carry a usable value (a company with a non-empty normalised key, a non-blank LinkedIn URL), else from the oldest live source record that has one, in `getLiveByEntities` order. Payload fields read: `company` / `organization`, and `linkedin_url` or an Apple `methods[]` `social` entry whose value is a LinkedIn profile URL (`normalizeLinkedInUrlOrNull`). The single and batch reads share one helper (`pushSourcePayload`), so they stay in parity; tombstoned records are ignored. Contacts keyed before this change gain the keys only when re-keyed (DW-356).
 
 ### DW-347: The full sweep scores a pair on each side's precedence email/phone, not on the address they share
 
@@ -3777,7 +3778,8 @@ location: src/services/kg/workflows/deduplication/HistoricalDedupSweep.ts (toFsR
 source_spec: `spec-dw-298-299-300-339-340-dedup-keying-rule.md`
 severity: medium
 reason: DW-340 makes every email/phone a candidate key, but `toFsRecord` still hands the matcher each side's single precedence email/phone. A pair found only through a non-precedence child key (A's work address equals B's only address) is scored against A's other address, so the email/phone comparison reads as a mismatch. Score on a shared normalised address when one exists. This moves auto-merge scoring, so it needs the corpus gate (`corpus-migration-sweep.integration.test.ts`: autoMerged 1, queued >= 2) and a user decision.
-status: open
+status: done 2026-11-26
+resolution: Lot W (`spec-dw-346-347-348-source-record-dedup.md`) — the sweep's `scorePair` builds both FS records with the email (and phone) the two sides share after the `emailNorms` / `phoneE164s` normalisation (`extractSharedEmail` / `extractSharedPhone` in `contactKeyFields.ts`): A's precedence value if shared, else B's, else the shared value with the lowest normalised key. With none shared each side keeps its precedence value; scoring, thresholds and the cached blocking fields are unchanged. After review each side scores its OWN raw spelling of the shared key, so the matcher still compares the real strings. The user approved this scoring change at the Lot W spec checkpoint (2026-11-26), with the corpus STOP rule. The corpus gate numbers did not move (autoMerged 1, queued 2, truncatedCandidates 0, skippedKeepSeparate 0), but the corpus cannot exercise the change: every contact has one address, so the shared address is always the precedence one. On real data, pairs where one side has several addresses can move from the review band into the auto band. The source-safety and shared-connector guards still apply; a sweep test pins that an auto-band shared-address pair with a shared Apple connector is queued, not merged.
 
 ### DW-348: Same-source checks still count tombstoned source records
 
@@ -3786,7 +3788,8 @@ location: src/repositories/ContactSourceRecordRepository.ts (getByEntity), src/s
 source_spec: `spec-dw-298-299-300-339-340-dedup-keying-rule.md`
 severity: low
 reason: DW-339 filtered tombstones only for key reads (`getLiveByEntity`). `getByEntity` stays tombstone-blind, and the sweep's `hasSourceRecord` / `entitiesShareAConnector` and the matcher's same-source resolution read it. A deleted Apple card therefore still decides "same source" (blocking an auto-merge) and still satisfies the "both sides have a source" safety check. Switching them to live records changes auto-merge eligibility, so it needs the corpus gate.
-status: open
+status: done 2026-11-26
+resolution: Lot W (`spec-dw-346-347-348-source-record-dedup.md`) — `HistoricalDedupSweep.hasSourceRecord` / `entitiesShareAConnector` and `UnifiedDedupMatcher.resolveSameSource` read `getLiveByEntity`; both dep types are narrowed to `Pick<ContactSourceRecordRepository, 'getLiveByEntity'>`. A tombstoned connector no longer marks a pair same-source, and a contact whose only record is tombstoned fails the source-safety check (queued, not auto-merged). `getByEntity` keeps its tombstone-blind semantics for the Apple write-back and sync-state callers. The corpus gate numbers did not move.
 
 ### DW-349: No test asserts that bootstrap starts the startup backfills
 
@@ -3814,4 +3817,40 @@ location: src/services/kg/workflows/deduplication/blocking/rekeyContacts.ts, src
 source_spec: `spec-dw-345-batched-blocking-key-rekey.md`
 severity: low
 reason: `rekeyContacts` tries one all-or-nothing batch per chunk and, when it throws, retries every id of that chunk on the per-contact path. There is no batch split or bisect. One contact whose write always fails (a poison row) makes its whole chunk fall back on every sweep backfill and every re-key run, and the failing id still matches `BACKFILL_BATCH_SQL`, so the sweep retries it next run too. A systemic error (locked or full database) makes every chunk pay the batch attempt plus the per-contact path. Correctness holds (per-contact isolation, `failedIds`), only the speed-up is lost for those chunks. If it shows up in logs (`batched blocking-key re-key failed; retrying per contact`), split the failed batch in halves before going per contact, or remember known-bad ids for the run.
+status: open
+
+### DW-356: Contacts keyed before Lot W do not gain company/LinkedIn keys from their source records until re-keyed
+
+origin: Lot W (`spec-dw-346-347-348-source-record-dedup.md`), 2026-11-26
+location: src/electron/initialization/blocking-key-rekey.ts (`BLOCKING_KEY_REKEY_SEAL_KEY`), src/services/kg/workflows/deduplication/HistoricalDedupSweep.ts (BACKFILL_BATCH_SQL)
+source_spec: `spec-dw-346-347-348-source-record-dedup.md`
+severity: low
+reason: DW-346 changes what a contact's stored-state keys hold, but nothing re-keys contacts that already have a key row. The startup re-key job is sealed (`dedup.blockingKeyRekey.v1`) and does not run again, and the sweep's backfill re-selects only rows that are missing or lack an email/phone key. An Apple contact whose organization or LinkedIn URL lives only in its source record therefore gets `company_domain` / `linkedin_url_norm` only after an edit, a merge or an Apple run that touches it. The sweep still scores it with the source value (it reads stored state), so only candidate lookup on those two keys is affected. The same holds for keys written earlier from a record that has since been tombstoned, or from data that has since been superseded: they stay stale until the contact is re-keyed. Bump the seal to `v2` (one more full re-key on next launch) or leave it to touch-driven re-keys; the seal bump is a user decision.
+status: open
+
+### DW-357: Survivorship, the golden view and field provenance still read tombstoned source records
+
+origin: Lot W review (`spec-dw-346-347-348-source-record-dedup.md`), 2026-11-26
+location: src/services/kg/workflows/deduplication/AggregateRecomputeService.ts, src/services/kg/workflows/contactWorkflow/ContactWorkflowFacade.ts (recordFieldProvenance), src/repositories/ContactSourceRecordRepository.ts (getByEntity)
+source_spec: `spec-dw-346-347-348-source-record-dedup.md`
+severity: low
+reason: DW-339 and DW-348 moved blocking keys and the dedup same-source checks to `getLiveByEntity`, but `AggregateRecomputeService` and `ContactWorkflowFacade.recordFieldProvenance` still read `getByEntity`, which returns tombstoned records. A deleted Apple card can therefore still feed survivorship, the golden view and field provenance. Other `getByEntity` readers to check at the same time: `EntityProjectionService`, the merge survivorship/provenance taps (`mergeSurvivorshipTap`, `mergeProvenanceHelpers`), `manualEditSourceRecordTap` and `ConflictResolutionService`. The Apple write-back and sync-state paths need the tombstones and stay as they are.
+status: open
+
+### DW-358: Shared-address scoring and live-record same-source exist only in the full sweep
+
+origin: Lot W review (`spec-dw-346-347-348-source-record-dedup.md`), 2026-11-26
+location: src/services/kg/workflows/DuplicateScanService.ts (entityToFsRecord), src/services/kg/workflows/contactWorkflow/creation/creationTimeDedupRouting.ts (contactDataToFsRecord), src/services/kg/workflows/deduplication/scoring/UnifiedDedupMatcher.ts (resolveSameSource)
+source_spec: `spec-dw-346-347-348-source-record-dedup.md`
+severity: medium
+reason: DW-347's shared-address scoring and DW-348's live-record same-source live in `HistoricalDedupSweep`. `DuplicateScanService` (`entityToFsRecord`, plus `aSource`/`bSource` taken from `properties.source`, which makes the matcher take its string-compare step instead of the source-record intersection) and `creationTimeDedupRouting.contactDataToFsRecord` still score each side's precedence email/phone and string-compare sources. The same pair can therefore get different field scores or bands depending on the path that scores it. Share one FS-record builder (and the source-record same-source resolution) across the three paths.
+status: open
+
+### DW-359: Role or shared mailboxes count as an identity match
+
+origin: Lot W review (`spec-dw-346-347-348-source-record-dedup.md`), 2026-11-26
+location: src/services/kg/workflows/deduplication/blocking/contactKeyFields.ts (extractSharedEmail), src/services/kg/workflows/deduplication/scoring/FellegiSunterMatcher.ts
+source_spec: `spec-dw-346-347-348-source-record-dedup.md`
+severity: medium
+reason: A role or shared mailbox (info@, a household address) counts as an identity match. Since DW-347, a non-precedence shared mailbox on both sides scores email = 1 in the sweep; it already did when both sides' precedence value was the mailbox. Two different people at the same company or household can then reach the auto band on name similarity plus the mailbox. Consider excluding role mailboxes from identity agreement, or requiring the shared value to be a precedence value on at least one side.
 status: open

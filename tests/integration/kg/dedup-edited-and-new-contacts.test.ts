@@ -770,4 +770,238 @@ describe('DW-282: dedup sees edited and newly created contacts', () => {
 
     expect(blockingKeyRepo.getByEntity('apple-contact-3')).not.toBeNull();
   });
+
+  describe('DW-348: same-source and source-safety read live source records', () => {
+    const A_ID = '33333333-3333-4333-8333-333333333333';
+    const B_ID = '44444444-4444-4444-8444-444444444444';
+    const SHARED = {
+      first_name: 'Hedy',
+      last_name: 'Lamarr',
+      email: 'hedy@lamarr.ch',
+      phone: '+41 79 444 55 66',
+    };
+
+    function sourceRecord(options: {
+      entityId: string;
+      connector: 'apple' | 'gmail' | 'manual';
+      remoteId: string;
+      deleted?: boolean;
+    }): void {
+      sourceRecordRepo.upsert(
+        {
+          entityId: options.entityId,
+          connector: options.connector,
+          source: options.connector,
+          remoteId: options.remoteId,
+          payload: { first_name: 'Hedy', last_name: 'Lamarr' },
+          provenance: options.deleted ? { deleted: true } : {},
+          observedAt: Date.now(),
+        },
+        options.connector
+      );
+    }
+
+    test('a tombstoned shared connector no longer marks the pair same-source', async () => {
+      seedOlderContact(A_ID, SHARED);
+      seedOlderContact(B_ID, SHARED);
+      sourceRecord({ entityId: A_ID, connector: 'manual', remoteId: 'm-a' });
+      // A's deleted Apple card is the only connector the two share.
+      sourceRecord({
+        entityId: A_ID,
+        connector: 'apple',
+        remoteId: 'HL-A:ABPerson',
+        deleted: true,
+      });
+      sourceRecord({ entityId: B_ID, connector: 'gmail', remoteId: 'g-b' });
+      sourceRecord({
+        entityId: B_ID,
+        connector: 'apple',
+        remoteId: 'HL-B:ABPerson',
+      });
+
+      const matcher = new UnifiedDedupMatcher({ sourceRecordRepo });
+      const scored = matcher.scorePair(
+        { entityId: A_ID, email: SHARED.email },
+        { entityId: B_ID, email: SHARED.email },
+        { aId: A_ID, bId: B_ID }
+      );
+      expect(scored.sameSource).toBe(false);
+
+      // The sweep's own guards agree: the auto-band pair goes to the merge.
+      await sweep.run({ entityIds: [A_ID], autoMerge: true });
+      expect(mergeEntities).toHaveBeenCalledWith({
+        primary_entity_id: A_ID,
+        duplicate_entity_ids: [B_ID],
+        merge_strategy: 'properties',
+      });
+    });
+
+    test('a live shared connector still marks the pair same-source', () => {
+      seedOlderContact(A_ID, SHARED);
+      seedOlderContact(B_ID, SHARED);
+      sourceRecord({
+        entityId: A_ID,
+        connector: 'apple',
+        remoteId: 'HL-A:ABPerson',
+      });
+      sourceRecord({
+        entityId: B_ID,
+        connector: 'apple',
+        remoteId: 'HL-B:ABPerson',
+      });
+
+      const scored = new UnifiedDedupMatcher({ sourceRecordRepo }).scorePair(
+        { entityId: A_ID },
+        { entityId: B_ID },
+        { aId: A_ID, bId: B_ID }
+      );
+
+      expect(scored.sameSource).toBe(true);
+    });
+
+    test('a contact whose only source record is tombstoned fails the source-safety check: queued, not auto-merged', async () => {
+      seedOlderContact(A_ID, SHARED);
+      seedOlderContact(B_ID, SHARED);
+      sourceRecord({ entityId: A_ID, connector: 'manual', remoteId: 'm-a' });
+      sourceRecord({
+        entityId: B_ID,
+        connector: 'apple',
+        remoteId: 'HL-B:ABPerson',
+        deleted: true,
+      });
+
+      const result = await sweep.run({ entityIds: [A_ID], autoMerge: true });
+
+      expect(mergeEntities).not.toHaveBeenCalled();
+      expect(result.queued).toBe(1);
+      expect(pendingGroups()[0].members).toEqual([A_ID, B_ID].sort());
+    });
+  });
+
+  describe('DW-347: the sweep scores the address a pair shares', () => {
+    const A_ID = '55555555-5555-4555-8555-555555555555';
+    const B_ID = '66666666-6666-4666-8666-666666666666';
+
+    /** A field score stored on the pending group's members. */
+    function fieldScoreOfPendingGroup(field: 'email' | 'phone'): unknown {
+      const [group] = pendingGroups();
+      expect(group?.members).toEqual([A_ID, B_ID].sort());
+      const row = db
+        .prepare(
+          `SELECT field_scores FROM duplicate_group_members
+            WHERE duplicate_group_id = ? AND entity_id = ?`
+        )
+        .get(group.id, A_ID) as { field_scores: string };
+      return (JSON.parse(row.field_scores) as Record<string, unknown>)[field];
+    }
+
+    const emailScoreOfPendingGroup = () => fieldScoreOfPendingGroup('email');
+
+    test("a pair that shares only A's non-precedence email scores the email field as a match", async () => {
+      // A's precedence email is its singular one; the shared address is
+      // only in its list. B holds the shared address alone.
+      seedOlderContact(A_ID, {
+        first_name: 'Rosalind',
+        last_name: 'Franklin',
+        email: 'rosalind@kings.ac.uk',
+        emails: ['R.Franklin@Birkbeck.ac.uk'],
+      });
+      seedOlderContact(B_ID, {
+        first_name: 'Rosalind',
+        last_name: 'Franklin',
+        email: 'r.franklin@birkbeck.ac.uk',
+      });
+
+      const result = await sweep.run({ entityIds: [A_ID], autoMerge: false });
+
+      expect(result.queued).toBe(1);
+      expect(emailScoreOfPendingGroup()).toBe(1);
+    });
+
+    test('a pair with no shared address scores the email field as before (a mismatch)', async () => {
+      // Found through the shared phone; their emails differ.
+      seedOlderContact(A_ID, {
+        first_name: 'Rosalind',
+        last_name: 'Franklin',
+        email: 'rosalind@kings.ac.uk',
+        emails: ['rf@kings.ac.uk'],
+        phone: '+41 79 777 88 99',
+      });
+      seedOlderContact(B_ID, {
+        first_name: 'Rosalind',
+        last_name: 'Franklin',
+        email: 'r.franklin@birkbeck.ac.uk',
+        phone: '+41797778899',
+      });
+
+      const result = await sweep.run({ entityIds: [A_ID], autoMerge: false });
+
+      expect(result.queued).toBe(1);
+      expect(emailScoreOfPendingGroup()).toBe(0);
+    });
+
+    test("a pair that shares only A's non-precedence phone scores the phone field as a match", async () => {
+      seedOlderContact(A_ID, {
+        first_name: 'Rosalind',
+        last_name: 'Franklin',
+        email: 'rosalind@kings.ac.uk',
+        phone: '+41 79 111 22 33',
+        phones: ['+41 79 444 55 66'],
+      });
+      seedOlderContact(B_ID, {
+        first_name: 'Rosalind',
+        last_name: 'Franklin',
+        email: 'r.franklin@birkbeck.ac.uk',
+        phone: '+41794445566',
+      });
+
+      const result = await sweep.run({ entityIds: [A_ID], autoMerge: false });
+
+      expect(result.queued).toBe(1);
+      expect(fieldScoreOfPendingGroup('phone')).toBe(1);
+    });
+
+    test('a shared-address auto-band pair that shares a connector is queued, not merged', async () => {
+      seedOlderContact(A_ID, {
+        first_name: 'Rosalind',
+        last_name: 'Franklin',
+        email: 'rosalind@kings.ac.uk',
+        emails: ['r.franklin@birkbeck.ac.uk'],
+      });
+      seedOlderContact(B_ID, {
+        first_name: 'Rosalind',
+        last_name: 'Franklin',
+        email: 'r.franklin@birkbeck.ac.uk',
+      });
+      for (const [entityId, remoteId] of [
+        [A_ID, 'RF-A:ABPerson'],
+        [B_ID, 'RF-B:ABPerson'],
+      ]) {
+        sourceRecordRepo.upsert(
+          {
+            entityId,
+            connector: 'apple',
+            source: 'apple',
+            remoteId,
+            payload: { first_name: 'Rosalind', last_name: 'Franklin' },
+            provenance: {},
+            observedAt: Date.now(),
+          },
+          'apple'
+        );
+      }
+
+      const result = await sweep.run({ entityIds: [A_ID], autoMerge: true });
+
+      expect(mergeEntities).not.toHaveBeenCalled();
+      expect(result.queued).toBe(1);
+      expect(emailScoreOfPendingGroup()).toBe(1);
+      // The pair really scored in the auto band: only the guards held it.
+      const [group] = pendingGroups();
+      const { confidence_score: confidence } = db
+        .prepare(`SELECT confidence_score FROM duplicate_groups WHERE id = ?`)
+        .get(group.id) as { confidence_score: number };
+      expect(confidence).toBeGreaterThanOrEqual(0.93);
+    });
+  });
 });

@@ -68,7 +68,8 @@ export interface UnifiedMatchResult {
 export interface UnifiedDedupMatcherDeps {
   config?: DeduplicationConfig;
   matcher?: FellegiSunterMatcher;
-  sourceRecordRepo?: ContactSourceRecordRepository;
+  /** DW-348: same-source reads live (not tombstoned) records only. */
+  sourceRecordRepo?: Pick<ContactSourceRecordRepository, 'getLiveByEntity'>;
   aggregationRuleService?: AggregationRuleService;
 }
 
@@ -125,7 +126,7 @@ function bufferToFloat32(buf: Buffer | undefined): Float32Array | null {
  */
 export class UnifiedDedupMatcher {
   private readonly matcher: FellegiSunterMatcher;
-  private readonly sourceRecordRepo?: ContactSourceRecordRepository;
+  private readonly sourceRecordRepo?: UnifiedDedupMatcherDeps['sourceRecordRepo'];
   private readonly aggregationRuleService?: AggregationRuleService;
 
   constructor(deps: UnifiedDedupMatcherDeps = {}) {
@@ -206,8 +207,9 @@ export class UnifiedDedupMatcher {
    * `sameSource` resolution order:
    *  1. Explicit `aSource`/`bSource` strings, if both given — direct compare.
    *  2. `ContactSourceRecordRepository`, if injected and both ids given —
-   *     intersect each entity's set of connectors that have written a source
-   *     record for it.
+   *     intersect each entity's set of connectors that have written a live
+   *     source record for it (DW-348: a tombstoned record — a deleted Apple
+   *     card — no longer counts).
    *  3. Default `false` (can't determine -> treat as not same-source, the
    *     conservative choice since `sameSource=true` only ever DOWNGRADES a
    *     band, never upgrades one — see `FellegiSunterMatcher.classify`).
@@ -230,10 +232,10 @@ export class UnifiedDedupMatcher {
 
     if (this.sourceRecordRepo && ids.aId && ids.bId) {
       const connectorsA = new Set(
-        this.sourceRecordRepo.getByEntity(ids.aId).map((r) => r.connector)
+        this.sourceRecordRepo.getLiveByEntity(ids.aId).map((r) => r.connector)
       );
       const connectorsB = this.sourceRecordRepo
-        .getByEntity(ids.bId)
+        .getLiveByEntity(ids.bId)
         .map((r) => r.connector);
       return connectorsB.some((connector) => connectorsA.has(connector));
     }

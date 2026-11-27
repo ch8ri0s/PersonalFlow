@@ -15,14 +15,13 @@ import {
 } from '../../hooks/ai/useSuggestions';
 import { gmailClient, gmailScanClient } from '../../ipc/clients';
 import { isConsentRefusalCode } from '../../utils/consentRefusalMessage';
+import { AGENT_SOURCE_PREFIX } from '../../../../shared/agentSurface/agentProposal';
 
 const STORAGE_KEY = 'personalflow:suggestions:filters';
 
 /** Story 77.1: every source, or only `agent:<host_id>` proposals. */
 export type SuggestionSourceFilter = 'all' | 'agents';
 
-/** `source_context` prefix of agent proposals (Story 77.1). */
-const AGENT_SOURCE_PREFIX = 'agent:';
 
 interface StoredFilters {
   statusFilter: SuggestionStatus;

@@ -18,6 +18,7 @@ import { useTranslation } from '../app/useTranslation';
 import { dataService } from '../../services/UnifiedDataService';
 import { suggestionClient } from '../../ipc/clients';
 import { logger } from '../../utils/logger';
+import type { AGENT_SOURCE_PREFIX } from '../../../../shared/agentSurface/agentProposal';
 
 /**
  * Suggestion types that can be extracted by AI
@@ -95,7 +96,7 @@ export interface SuggestionQueryOptions {
   minConfidence?: number;
   maxConfidence?: number;
   /** Story 77.1: only sources starting with this prefix (`agent:`). */
-  sourceContextPrefix?: 'agent:';
+  sourceContextPrefix?: typeof AGENT_SOURCE_PREFIX;
   limit?: number;
   offset?: number;
   orderBy?: 'confidence' | 'created_at' | 'updated_at';

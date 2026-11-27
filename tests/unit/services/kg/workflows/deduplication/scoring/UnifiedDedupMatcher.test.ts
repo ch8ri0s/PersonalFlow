@@ -6,7 +6,7 @@
  * sameSource/keepSeparate resolution from injected repos/services, and the
  * `scoreNormalized` adapter for `NormalizedEntity` pairs.
  */
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { UnifiedDedupMatcher } from '../../../../../../../src/services/kg/workflows/deduplication/scoring/UnifiedDedupMatcher';
 import {
   FellegiSunterMatcher,
@@ -182,7 +182,7 @@ describe('UnifiedDedupMatcher', () => {
       const result = matcher.scorePair(a, b, {
         aSource: null,
         bSource: null,
-      } as unknown as Parameters<typeof matcher.scorePair>[2]);
+      });
 
       expect(result.sameSource).toBe(false);
     });
@@ -213,6 +213,70 @@ describe('UnifiedDedupMatcher', () => {
       const result = matcher.scorePair(a, b, { aId: 'a', bId: 'b' });
 
       expect(result.sameSource).toBe(false);
+    });
+
+    it('DW-358: live records win over equal source strings when both sides have some', () => {
+      const sourceRecordRepo = fakeSourceRecordRepo({
+        a: ['linkedin'],
+        b: ['gmail'],
+      });
+      const matcher = new UnifiedDedupMatcher({ sourceRecordRepo });
+
+      const result = matcher.scorePair(
+        record({ entityId: 'a' }),
+        record({ entityId: 'b' }),
+        { aId: 'a', bId: 'b', aSource: 'apple', bSource: 'apple' }
+      );
+
+      expect(result.sameSource).toBe(false);
+    });
+
+    it('DW-358: a side with no live record falls back to the source strings', () => {
+      // A has no live record (the connectorsA.size === 0 branch); B has one.
+      const sourceRecordRepo = fakeSourceRecordRepo({ b: ['gmail'] });
+      const matcher = new UnifiedDedupMatcher({ sourceRecordRepo });
+
+      const result = matcher.scorePair(
+        record({ entityId: 'a' }),
+        record({ entityId: 'b' }),
+        { aId: 'a', bId: 'b', aSource: 'csv', bSource: 'CSV ' }
+      );
+
+      expect(result.sameSource).toBe(true);
+    });
+
+    it('DW-358: preloaded connector sets are used without reading the repo', () => {
+      const getLiveByEntity = vi.fn(() => []);
+      const matcher = new UnifiedDedupMatcher({
+        sourceRecordRepo: { getLiveByEntity },
+      });
+
+      const shared = matcher.scorePair(
+        record({ entityId: 'a' }),
+        record({ entityId: 'b' }),
+        {
+          aId: 'a',
+          bId: 'b',
+          aConnectors: new Set(['apple', 'gmail']),
+          bConnectors: new Set(['gmail']),
+        }
+      );
+      const disjoint = matcher.scorePair(
+        record({ entityId: 'a' }),
+        record({ entityId: 'b' }),
+        {
+          aId: 'a',
+          bId: 'b',
+          aSource: 'apple',
+          bSource: 'apple',
+          aConnectors: new Set(['apple']),
+          bConnectors: new Set(['gmail']),
+        }
+      );
+
+      expect(shared.sameSource).toBe(true);
+      expect(disjoint.sameSource).toBe(false);
+      expect(getLiveByEntity).not.toHaveBeenCalled();
     });
 
     it('keepSeparate forces no_match and isDuplicate=false regardless of score', () => {

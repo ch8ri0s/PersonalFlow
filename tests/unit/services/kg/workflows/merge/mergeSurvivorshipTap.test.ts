@@ -14,6 +14,18 @@ import {
   unpinMergeCreatedPins,
 } from '../../../../../../src/services/kg/workflows/merge/mergeSurvivorshipTap';
 import { FieldPinRepository } from '../../../../../../src/repositories/FieldPinRepository';
+import { ContactSourceRecordRepository } from '../../../../../../src/repositories/ContactSourceRecordRepository';
+import { FieldProvenanceRepository } from '../../../../../../src/repositories/FieldProvenanceRepository';
+import { SurvivorshipService } from '../../../../../../src/services/kg/workflows/survivorship/SurvivorshipService';
+import { writeProvenanceFromMerge } from '../../../../../../src/services/kg/workflows/merge/mergeProvenanceHelpers';
+import type { SourceConnector } from '../../../../../../src/types/merge-source';
+import {
+  createDatabaseWrapper,
+  ensureMigratedContactFieldPinsTable,
+  ensureMigratedContactSourceRecordsTable,
+} from '../../../../../helpers/facade-factory';
+import { KG_SCHEMA } from '../../../../../setup/testSchema';
+import { up as upFieldProvenance } from '../../../../../../src/database/migrations/20260514000000-create-entity-field-provenance';
 import type { IDatabaseAccess } from '../../../../../../src/types/IDatabaseAccess';
 
 describe('mergedFieldChanged', () => {
@@ -400,5 +412,126 @@ describe('unpinMergeCreatedPins — against real SQLite', () => {
         currentProperties: { first_name: 'John' },
       })
     ).not.toThrow();
+  });
+});
+
+describe('DW-357: the merge taps ignore tombstoned source records — against real SQLite', () => {
+  const ENTITY = 'c1';
+
+  async function survivorshipDb(): Promise<{
+    raw: Database.Database;
+    db: IDatabaseAccess;
+    sourceRecords: ContactSourceRecordRepository;
+  }> {
+    const raw = new Database(':memory:');
+    raw.exec(KG_SCHEMA);
+    raw
+      .prepare(
+        `INSERT INTO entities (id, type, name, properties, is_current)
+         VALUES (?, 'Contact', 'Ada', '{}', 1)`
+      )
+      .run(ENTITY);
+    ensureMigratedContactSourceRecordsTable(raw);
+    ensureMigratedContactFieldPinsTable(raw);
+    await upFieldProvenance(raw as never);
+    const db = createDatabaseWrapper(raw) as unknown as IDatabaseAccess;
+    return { raw, db, sourceRecords: new ContactSourceRecordRepository(db) };
+  }
+
+  function record(
+    repo: ContactSourceRecordRepository,
+    options: {
+      connector: SourceConnector;
+      remoteId: string;
+      company: string;
+      observedAt: number;
+      deleted?: boolean;
+    }
+  ): void {
+    repo.upsert(
+      {
+        entityId: ENTITY,
+        connector: options.connector,
+        source: options.connector,
+        remoteId: options.remoteId,
+        payload: { company: options.company },
+        provenance: options.deleted
+          ? { method: 'sync-engine-tombstone', deleted: true }
+          : {},
+        observedAt: options.observedAt,
+      },
+      options.connector
+    );
+  }
+
+  /** The company winner if every record, tombstones included, counted. */
+  function companyCountingTombstones(
+    repo: ContactSourceRecordRepository
+  ): unknown {
+    return new SurvivorshipService().computeGoldenView(
+      ENTITY,
+      repo.getByEntity(ENTITY),
+      { existingProperties: { company: 'Acme' } }
+    ).values.company;
+  }
+
+  it('pinReassignedSourceConflicts: a reassigned tombstoned loser record does not pin the kept value', async () => {
+    const { raw, db, sourceRecords } = await survivorshipDb();
+    record(sourceRecords, {
+      connector: 'apple',
+      remoteId: 'apple-survivor',
+      company: 'Acme',
+      observedAt: 1000,
+    });
+    // The loser's deleted Apple card, re-homed onto the survivor: newer,
+    // and the only record holding the differing company.
+    record(sourceRecords, {
+      connector: 'apple',
+      remoteId: 'apple-loser',
+      company: 'Globex',
+      observedAt: 2000,
+      deleted: true,
+    });
+    expect(companyCountingTombstones(sourceRecords)).toBe('Globex');
+
+    pinReassignedSourceConflicts(db, ENTITY, { company: 'Acme' });
+
+    expect(
+      new FieldPinRepository(db)
+        .getByEntity(ENTITY)
+        .filter((pin) => pin.field === 'company')
+    ).toEqual([]);
+    raw.close();
+  });
+
+  it('writeProvenanceFromMerge: provenance never names the tombstoned source', async () => {
+    const { raw, db, sourceRecords } = await survivorshipDb();
+    record(sourceRecords, {
+      connector: 'linkedin',
+      remoteId: 'li-c1',
+      company: 'Acme',
+      observedAt: 1000,
+    });
+    record(sourceRecords, {
+      connector: 'apple',
+      remoteId: 'apple-loser',
+      company: 'Globex',
+      observedAt: 2000,
+      deleted: true,
+    });
+    expect(companyCountingTombstones(sourceRecords)).toBe('Globex');
+    const provenanceRepo = new FieldProvenanceRepository(db);
+
+    writeProvenanceFromMerge(provenanceRepo, ENTITY, [], {
+      db,
+      existingProperties: { company: 'Acme' },
+    });
+
+    const rows = provenanceRepo.getByEntity(ENTITY);
+    expect(rows.find((row) => row.field === 'company')?.source).toBe(
+      'linkedin'
+    );
+    expect(rows.map((row) => row.source)).not.toContain('apple');
+    raw.close();
   });
 });

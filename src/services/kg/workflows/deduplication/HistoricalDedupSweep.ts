@@ -70,13 +70,11 @@ import type {
   UnifiedDedupMatcher,
   UnifiedMatchResult,
 } from './scoring/UnifiedDedupMatcher';
-import type { FsComparisonRecord } from './scoring/FellegiSunterMatcher';
+import { buildFsPair } from './scoring/buildFsPair';
 import type { BlockingKeyService } from './blocking/BlockingKeyService';
 import { rekeyContacts } from './blocking/rekeyContacts';
 import {
   extractContactFields,
-  extractSharedEmail,
-  extractSharedPhone,
   parseContactProperties,
   HAS_BLOCKABLE_EMAIL_SQL,
   HAS_BLOCKABLE_PHONE_SQL,
@@ -157,43 +155,6 @@ interface SweepRun {
    * re-read with what it gained.
    */
   fields: Map<string, BlockingKeyComputeInput>;
-}
-
-/**
- * Reinterprets a SQLite BLOB-as-Buffer as a Float32Array view over the same
- * underlying bytes. Duplicated from `UnifiedDedupMatcher`'s identical
- * private helper (no shared exported version exists — see that module's
- * doc comment for the same note).
- */
-function bufferToFloat32(buf: Buffer | null | undefined): Float32Array | null {
-  if (!buf || buf.byteLength % 4 !== 0) return null;
-  return new Float32Array(buf.buffer, buf.byteOffset, buf.byteLength / 4);
-}
-
-/**
- * DW-347: the email/phone this side scores — its own raw spelling of the
- * value the pair shares, when there is one.
- */
-interface SharedIdentity {
-  email: string | undefined;
-  phone: string | undefined;
-}
-
-function toFsRecord(
-  row: ContactRow,
-  fields: BlockingKeyComputeInput,
-  shared: SharedIdentity
-): FsComparisonRecord {
-  return {
-    entityId: row.id,
-    email: shared.email ?? fields.email ?? null,
-    phone: shared.phone ?? fields.phone ?? null,
-    firstName: fields.first_name ?? null,
-    lastName: fields.last_name ?? null,
-    company: fields.company ?? null,
-    linkedinUrl: fields.linkedin_url ?? null,
-    embedding: bufferToFloat32(row.embedding),
-  };
 }
 
 /**
@@ -543,24 +504,21 @@ export class HistoricalDedupSweep {
     b: ContactRow,
     run: SweepRun
   ): UnifiedMatchResult {
-    // Pass ids only. A single most-recent connector as `aSource`/`bSource`
-    // would short-circuit UnifiedDedupMatcher.resolveSameSource into a
-    // string compare and skip the connector-set intersection.
-    const fieldsA = this.fieldsOf(a, run);
-    const fieldsB = this.fieldsOf(b, run);
-    // DW-347: every email/phone is a candidate key, so a pair can be found
-    // through a non-precedence address (A's work address is B's only one).
-    // Score the address the two share — each side with its own spelling of
-    // it, so the matcher still compares the real strings — not each side's
-    // precedence value; with none shared, each keeps its precedence value.
-    // The cached fields are not touched (they also drive blocking).
-    const email = extractSharedEmail(fieldsA, fieldsB);
-    const phone = extractSharedPhone(fieldsA, fieldsB);
-    return this.deps.matcher.scorePair(
-      toFsRecord(a, fieldsA, { email: email?.a, phone: phone?.a }),
-      toFsRecord(b, fieldsB, { email: email?.b, phone: phone?.b }),
-      { aId: a.id, bId: b.id }
+    // Pass ids only: same-source is the live connector-set intersection.
+    // With `aSource`/`bSource` strings the matcher would fall back to a
+    // string compare whenever a side has no live record (the scan does,
+    // DW-361); without them such a pair is simply not same-source.
+    // DW-347/DW-358: the shared pair builder scores the address the two
+    // share (see `buildFsPair`). The cached fields are not touched (they
+    // also drive blocking).
+    const [recordA, recordB] = buildFsPair(
+      { id: a.id, fields: this.fieldsOf(a, run), embedding: a.embedding },
+      { id: b.id, fields: this.fieldsOf(b, run), embedding: b.embedding }
     );
+    return this.deps.matcher.scorePair(recordA, recordB, {
+      aId: a.id,
+      bId: b.id,
+    });
   }
 
   /** DW-348: a tombstoned record does not count as a source. */

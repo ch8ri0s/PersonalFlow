@@ -163,6 +163,8 @@ async function possibleDuplicateOf(
         first_name: parsed.first_name ?? undefined,
         last_name: parsed.last_name ?? undefined,
         company: discovered.company?.company_name,
+        // '' for a hint on a public domain: no company recall then.
+        company_domain: discovered.company?.domain || undefined,
       }
     );
     return id ?? undefined;

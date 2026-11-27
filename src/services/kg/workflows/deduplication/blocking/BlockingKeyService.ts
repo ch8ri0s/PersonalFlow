@@ -241,6 +241,34 @@ export class BlockingKeyService {
   }
 
   /**
+   * DW-345: {@link recomputeForEntity} for many contacts — one batched
+   * stored-state read ({@link loadStoredFieldsBatch}) and one repository
+   * transaction that writes every current Contact's parent and child key
+   * rows and removes the key rows of the ids that are no longer current
+   * Contacts (as `rekeyContacts` does per id). Each written row equals what
+   * `recomputeForEntity` writes for that contact. All-or-nothing: a throw
+   * leaves nothing written (the transaction rolled back), so the caller can
+   * fall back to the per-contact path.
+   */
+  recomputeForEntities(contactIds: readonly string[]): {
+    rekeyed: string[];
+    removed: string[];
+  } {
+    const ids = [...new Set(contactIds)];
+    if (ids.length === 0) return { rekeyed: [], removed: [] };
+    const fields = this.loadStoredFieldsBatch(ids);
+    const entries: Array<{ entityId: string; keys: ContactBlockingKeys }> = [];
+    const removed: string[] = [];
+    for (const id of ids) {
+      const input = fields.get(id);
+      if (input) entries.push({ entityId: id, keys: this.computeKeys(input) });
+      else removed.push(id);
+    }
+    this.repo.upsertMany(entries, removed);
+    return { rekeyed: entries.map((entry) => entry.entityId), removed };
+  }
+
+  /**
    * DW-301: drop the contact's key row so it stops surfacing as a dedup
    * candidate (e.g. a merged-away, soft-deleted loser — the candidate query
    * has no `is_current` filter, and stale rows would count against the

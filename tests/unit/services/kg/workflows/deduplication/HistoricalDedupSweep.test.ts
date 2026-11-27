@@ -17,6 +17,7 @@ vi.unmock('better-sqlite3-multiple-ciphers');
 import Database from 'better-sqlite3';
 import fc from 'fast-check';
 import { HistoricalDedupSweep } from '../../../../../../src/services/kg/workflows/deduplication/HistoricalDedupSweep';
+import { logger } from '../../../../../../src/utils/logger';
 import { BlockingKeyService as RealBlockingKeyService } from '../../../../../../src/services/kg/workflows/deduplication/blocking/BlockingKeyService';
 import { BlockingKeyRepository } from '../../../../../../src/repositories/BlockingKeyRepository';
 import { up as upContactBlockingKeys } from '../../../../../../src/database/migrations/20260709000000-add-contact-blocking-keys';
@@ -91,6 +92,8 @@ describe('HistoricalDedupSweep', () => {
   let blockingKeyService: {
     upsertForEntity: ReturnType<typeof vi.fn>;
     recomputeForEntity: ReturnType<typeof vi.fn>;
+    recomputeForEntities: ReturnType<typeof vi.fn>;
+    removeForEntity: ReturnType<typeof vi.fn>;
     getCandidates: ReturnType<typeof vi.fn>;
     loadStoredFields: ReturnType<typeof vi.fn>;
     loadStoredFieldsBatch: ReturnType<typeof vi.fn>;
@@ -114,6 +117,11 @@ describe('HistoricalDedupSweep', () => {
     blockingKeyService = {
       upsertForEntity: vi.fn(),
       recomputeForEntity: vi.fn().mockReturnValue(true),
+      recomputeForEntities: vi.fn((ids: string[]) => ({
+        rekeyed: ids,
+        removed: [],
+      })),
+      removeForEntity: vi.fn(),
       getCandidates: vi.fn((entityId: string) =>
         entityId === 'a1' ? ['a2'] : entityId === 'a2' ? ['a1'] : []
       ),
@@ -462,9 +470,60 @@ describe('HistoricalDedupSweep', () => {
     await buildSweep(db).run({ batchSize: 10 });
 
     // DW-282: rekeyed from stored state, never a properties-only rewrite.
-    expect(blockingKeyService.recomputeForEntity).toHaveBeenCalledWith('a1');
-    expect(blockingKeyService.recomputeForEntity).toHaveBeenCalledWith('a2');
+    // DW-345: one batch per backfill page.
+    expect(blockingKeyService.recomputeForEntities.mock.calls).toEqual([
+      [['a1', 'a2']],
+    ]);
+    expect(blockingKeyService.recomputeForEntity).not.toHaveBeenCalled();
     expect(blockingKeyService.upsertForEntity).not.toHaveBeenCalled();
+  });
+
+  it('DW-345: retries a backfill page per contact when the batch throws, skipping only the failing one', async () => {
+    const { db } = fakeDb([contact('a1'), contact('a2'), contact('a3')]);
+    matcher.scorePair.mockReturnValue({
+      ...baseScore,
+      band: 'no_match',
+      sameSource: false,
+      keepSeparate: false,
+    });
+    blockingKeyService.recomputeForEntities.mockImplementation(() => {
+      throw new Error('batch write failed');
+    });
+    blockingKeyService.recomputeForEntity.mockImplementation((id: string) => {
+      if (id === 'a2') throw new Error('bad row');
+      // a3 is no longer a current contact: the fallback removes its keys.
+      return id !== 'a3';
+    });
+    const warn = vi.spyOn(logger, 'warn').mockImplementation(() => {});
+    const error = vi.spyOn(logger, 'error').mockImplementation(() => {});
+
+    try {
+      const result = await buildSweep(db).run({ batchSize: 10 });
+
+      expect(result.cancelled).toBe(false);
+      expect(result.scanned).toBe(3);
+      expect(blockingKeyService.recomputeForEntity.mock.calls).toEqual([
+        ['a1'],
+        ['a2'],
+        ['a3'],
+      ]);
+      expect(blockingKeyService.removeForEntity.mock.calls).toEqual([['a3']]);
+      expect(warn).toHaveBeenCalledWith(
+        'HistoricalDedupSweep backfill: batched blocking-key re-key failed; retrying per contact',
+        { contacts: 3, error: 'batch write failed' }
+      );
+      expect(warn).toHaveBeenCalledWith(
+        'HistoricalDedupSweep backfill: blocking-key re-key failed',
+        { entityId: 'a2', error: 'bad row' }
+      );
+      expect(error).toHaveBeenCalledWith(
+        'HistoricalDedupSweep: blocking-key backfill failed',
+        { failedIds: ['a2'] }
+      );
+    } finally {
+      warn.mockRestore();
+      error.mockRestore();
+    }
   });
 
   it('does not re-backfill a contact that already has a blocking-key row', async () => {
@@ -483,6 +542,7 @@ describe('HistoricalDedupSweep', () => {
 
     await buildSweep(db).run({ batchSize: 10 });
 
+    expect(blockingKeyService.recomputeForEntities).not.toHaveBeenCalled();
     expect(blockingKeyService.recomputeForEntity).not.toHaveBeenCalled();
   });
 
@@ -605,7 +665,7 @@ describe('HistoricalDedupSweep', () => {
       expect(result.cancelled).toBe(true);
       expect(result.scanned).toBe(0);
       expect(db.all).not.toHaveBeenCalled();
-      expect(blockingKeyService.recomputeForEntity).not.toHaveBeenCalled();
+      expect(blockingKeyService.recomputeForEntities).not.toHaveBeenCalled();
     });
 
     it('stops at the next batch boundary once aborted mid-run', async () => {
@@ -631,10 +691,12 @@ describe('HistoricalDedupSweep', () => {
     it('stops the blocking-key backfill once aborted', async () => {
       const { db } = fakeDb([contact('a1'), contact('a2'), contact('a3')]);
       const controller = new AbortController();
-      blockingKeyService.recomputeForEntity.mockImplementation(() => {
-        controller.abort();
-        return true;
-      });
+      blockingKeyService.recomputeForEntities.mockImplementation(
+        (ids: string[]) => {
+          controller.abort();
+          return { rekeyed: ids, removed: [] };
+        }
+      );
 
       const result = await buildSweep(db).run({
         batchSize: 1,
@@ -643,7 +705,7 @@ describe('HistoricalDedupSweep', () => {
 
       expect(result.cancelled).toBe(true);
       expect(result.scanned).toBe(0);
-      expect(blockingKeyService.recomputeForEntity).toHaveBeenCalledTimes(1);
+      expect(blockingKeyService.recomputeForEntities).toHaveBeenCalledTimes(1);
     });
   });
 
@@ -964,7 +1026,8 @@ describe('HistoricalDedupSweep blocking-key repair (real SQLite)', () => {
     blockingKeyService = new RealBlockingKeyService({
       repo: new BlockingKeyRepository(access),
     });
-    upsertSpy = vi.spyOn(blockingKeyService, 'upsertForEntity');
+    // DW-345: the backfill writes through one batched repository call.
+    upsertSpy = vi.spyOn(BlockingKeyRepository.prototype, 'upsertMany');
     scorePair = vi.fn().mockReturnValue({
       overall: 0.1,
       isDuplicate: false,
@@ -1022,7 +1085,9 @@ describe('HistoricalDedupSweep blocking-key repair (real SQLite)', () => {
   }
 
   function upsertedIds(): string[] {
-    return upsertSpy.mock.calls.map(([entityId]) => entityId as string);
+    return upsertSpy.mock.calls.flatMap(([entries]) =>
+      (entries as Array<{ entityId: string }>).map((entry) => entry.entityId)
+    );
   }
 
   it('re-keys a row with null email/phone keys when properties carry plural emails[]/phones[]', async () => {
@@ -1216,6 +1281,100 @@ describe('HistoricalDedupSweep blocking-key repair (real SQLite)', () => {
     expect(keysOf('c1')).toEqual({
       email_norm: 'grace@navy.ch',
       phone_e164: null,
+    });
+  });
+
+  describe('DW-345: a page contact that is no longer current loses its key rows', () => {
+    /** Soft-deletes `id` right after the backfill page was selected. */
+    function sweepThatDeletesAfterSelect(id: string): HistoricalDedupSweep {
+      const racing = {
+        ...access,
+        all: async (sql: string, params: unknown[] = []) => {
+          const rows = db.prepare(sql).all(...params);
+          if (sql.includes('LEFT JOIN contact_blocking_keys')) {
+            db.prepare(`UPDATE entities SET is_current = 0 WHERE id = ?`).run(
+              id
+            );
+          }
+          return rows;
+        },
+      } as unknown as IDatabaseAccess;
+      return new HistoricalDedupSweep({
+        db: racing,
+        matcher: { scorePair } as unknown as UnifiedDedupMatcher,
+        blockingKeyService,
+        duplicateGroupRepo: {
+          findPendingGroupByEntityIds: vi.fn().mockResolvedValue(null),
+          create: vi.fn(),
+          addMember: vi.fn(),
+        } as unknown as DuplicateGroupRepository,
+        entityMergeService: {
+          mergeEntities: vi.fn(),
+        } as unknown as EntityMergeService,
+      });
+    }
+
+    function seedPage(): void {
+      seedContact('c1', JSON.stringify({ emails: ['c1@example.com'] }));
+      seedNullKeyRow('c1');
+      seedContact('c2', JSON.stringify({ emails: ['c2@example.com'] }));
+      seedNullKeyRow('c2');
+    }
+
+    const childCount = (id: string) =>
+      (
+        db
+          .prepare(
+            'SELECT COUNT(*) AS n FROM contact_blocking_key_values WHERE entity_id = ?'
+          )
+          .get(id) as { n: number }
+      ).n;
+
+    it('in the batch path', async () => {
+      seedPage();
+      db.prepare(
+        `INSERT INTO contact_blocking_key_values (entity_id, kind, value)
+         VALUES ('c1', 'email', 'stale@example.com')`
+      ).run();
+
+      await sweepThatDeletesAfterSelect('c1').run({ batchSize: 10 });
+
+      expect(new BlockingKeyRepository(access).getByEntity('c1')).toBeNull();
+      expect(childCount('c1')).toBe(0);
+      expect(keysOf('c2').email_norm).toBe('c2@example.com');
+    });
+
+    it('in the per-contact fallback path', async () => {
+      seedPage();
+      seedContact('c3', JSON.stringify({ emails: ['c3@example.com'] }));
+      seedNullKeyRow('c3');
+      // c3's write fails, so the batch throws and the page goes per contact.
+      db.exec(`
+        CREATE TRIGGER reject_c3 BEFORE INSERT ON contact_blocking_key_values
+        WHEN NEW.entity_id = 'c3'
+        BEGIN SELECT RAISE(ABORT, 'c3 rejected'); END;
+      `);
+      const error = vi.spyOn(logger, 'error').mockImplementation(() => {});
+      const warn = vi.spyOn(logger, 'warn').mockImplementation(() => {});
+
+      try {
+        await sweepThatDeletesAfterSelect('c1').run({ batchSize: 10 });
+
+        expect(warn).toHaveBeenCalledWith(
+          'HistoricalDedupSweep backfill: batched blocking-key re-key failed; retrying per contact',
+          expect.objectContaining({ contacts: 3 })
+        );
+        expect(error).toHaveBeenCalledWith(
+          'HistoricalDedupSweep: blocking-key backfill failed',
+          { failedIds: ['c3'] }
+        );
+        expect(new BlockingKeyRepository(access).getByEntity('c1')).toBeNull();
+        expect(childCount('c1')).toBe(0);
+        expect(keysOf('c2').email_norm).toBe('c2@example.com');
+      } finally {
+        error.mockRestore();
+        warn.mockRestore();
+      }
     });
   });
 

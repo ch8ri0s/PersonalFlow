@@ -289,7 +289,7 @@ function pickSharedValue(
   }
   const shared = [...rawA.keys()].filter(isShared);
   if (shared.length === 0) return undefined;
-  return atKey(shared.reduce((min, key) => (key < min ? key : min)));
+  return atKey(shared.reduce((min, key) => (key < min ? key : min), shared[0]));
 }
 
 /**

@@ -33,17 +33,65 @@ const GRACE = contact('c-grace', {
   last_name: 'Hopper',
 });
 
-function build(
-  hits: unknown[],
-  visible: string[] = hits.map((h: any) => h.entity.id)
-) {
+interface Fixture {
+  /** findDuplicates hits. */
+  hits?: unknown[];
+  /** Contacts the last-name query returns. */
+  sameLastName?: unknown[];
+  /** Companies by domain → incoming relations → contacts. */
+  companies?: Record<string, { id: string; name: string }>;
+  worksAt?: Record<string, Array<{ from: string; current?: unknown }>>;
+  contacts?: Record<string, unknown>;
+  /** Ids the agent may see (default: every id). */
+  visible?: string[];
+}
+
+function build(fixture: Fixture | unknown[] = {}, visibleArg?: string[]) {
+  const f: Fixture = Array.isArray(fixture)
+    ? { hits: fixture, visible: visibleArg }
+    : fixture;
+  const visibleOk = (id: string) => !f.visible || f.visible.includes(id);
   const duplicateSearch = {
-    findDuplicates: vi.fn().mockResolvedValue({ success: true, data: hits }),
+    findDuplicates: vi
+      .fn()
+      .mockResolvedValue({ success: true, data: f.hits ?? [] }),
+    findCompanyByDomain: vi.fn(async (domain: string) => {
+      const c = f.companies?.[domain];
+      return {
+        success: true,
+        data: c
+          ? [{ id: c.id, type: 'Company', properties: { name: c.name } }]
+          : [],
+      };
+    }),
   };
   const reads = {
     filterInScope: vi.fn(
       async (_s: unknown, ids: readonly string[]) =>
-        new Set(ids.filter((id) => visible.includes(id)))
+        new Set(ids.filter(visibleOk))
+    ),
+    queryEntities: vi.fn(async () => ({
+      success: true,
+      data: {
+        entities: (f.sameLastName ?? []).map((h: any) => h.entity),
+        total: 0,
+      },
+    })),
+    getEntityRelations: vi.fn(async (_s: unknown, companyId: string) => ({
+      success: true,
+      data: (f.worksAt?.[companyId] ?? []).map((r, i) => ({
+        id: `rel-${i}`,
+        from_entity_id: r.from,
+        to_entity_id: companyId,
+        relation_type: 'works_at',
+        properties: { is_current: r.current ?? true },
+      })),
+    })),
+    getEntities: vi.fn(async (_s: unknown, ids: readonly string[]) =>
+      ids
+        .filter(visibleOk)
+        .map((id) => (f.contacts?.[id] as any)?.entity)
+        .filter(Boolean)
     ),
   };
   const matcher = new UnifiedDedupMatcher();
@@ -53,7 +101,7 @@ function build(
     sut: new ProposalDuplicateMatcher({
       duplicateSearch: duplicateSearch as any,
       matcher,
-      reads,
+      reads: reads as any,
     }),
   };
 }
@@ -112,5 +160,129 @@ describe('ProposalDuplicateMatcher', () => {
       error: 'boom',
     });
     await expect(sut.findPossibleDuplicate(scope, JON)).rejects.toThrow('boom');
+  });
+
+  // ── Widened recall (renegotiated 2026-11-27) ──────────────────────────
+
+  const JOHN_AT_ACME = contact('c-john', {
+    first_name: 'John',
+    last_name: 'Smith',
+  });
+
+  it('matrix: near-duplicate, same company — a variant working at the inferred company flags', async () => {
+    const { sut, duplicateSearch, reads } = build({
+      companies: { 'acme.ch': { id: 'co-acme', name: 'Acme' } },
+      worksAt: { 'co-acme': [{ from: 'c-john' }] },
+      contacts: { 'c-john': JOHN_AT_ACME },
+    });
+    await expect(
+      sut.findPossibleDuplicate(scope, {
+        email: 'jon@acme.ch',
+        first_name: 'Jon',
+        last_name: 'Smith',
+        company: 'Acme',
+        company_domain: 'acme.ch',
+      })
+    ).resolves.toBe('c-john');
+    expect(duplicateSearch.findCompanyByDomain).toHaveBeenCalledWith('acme.ch');
+    expect(reads.getEntityRelations).toHaveBeenCalledWith(
+      scope,
+      'co-acme',
+      'incoming'
+    );
+  });
+
+  it('matrix: same name, new address — found through the last-name recall', async () => {
+    const { sut, reads } = build({
+      sameLastName: [
+        contact('c-john', { first_name: 'John', last_name: 'Smith' }),
+      ],
+    });
+    await expect(
+      sut.findPossibleDuplicate(scope, {
+        email: 'john@new.ch',
+        first_name: 'John',
+        last_name: 'Smith',
+        company: 'New',
+        company_domain: 'new.ch',
+      })
+    ).resolves.toBe('c-john');
+    expect(reads.queryEntities).toHaveBeenCalledWith(
+      scope,
+      expect.objectContaining({
+        type: 'Contact',
+        properties: { last_name: 'Smith' },
+      }),
+      expect.objectContaining({ limit: expect.any(Number) })
+    );
+  });
+
+  it('matrix: variant, no shared company — recalled by last name but scored no_match', async () => {
+    const { sut } = build({
+      sameLastName: [
+        contact('c-john', {
+          first_name: 'John',
+          last_name: 'Smith',
+          email: 'john@old.example',
+        }),
+      ],
+    });
+    await expect(
+      sut.findPossibleDuplicate(scope, {
+        email: 'jon@gmail.com',
+        first_name: 'Jon',
+        last_name: 'Smith',
+      })
+    ).resolves.toBeNull();
+  });
+
+  it('ignores a former employee of the inferred company', async () => {
+    const { sut } = build({
+      companies: { 'acme.ch': { id: 'co-acme', name: 'Acme' } },
+      worksAt: { 'co-acme': [{ from: 'c-john', current: false }] },
+      contacts: { 'c-john': JOHN_AT_ACME },
+    });
+    await expect(
+      sut.findPossibleDuplicate(scope, {
+        email: 'jon@acme.ch',
+        first_name: 'Jon',
+        last_name: 'Smith',
+        company: 'Acme',
+        company_domain: 'acme.ch',
+      })
+    ).resolves.toBeNull();
+  });
+
+  it('never matches a hidden contact found by the widened recalls', async () => {
+    const { sut } = build({
+      sameLastName: [SECRET_JOHN],
+      companies: { 'acme.ch': { id: 'co-acme', name: 'Acme' } },
+      worksAt: { 'co-acme': [{ from: 'c-secret' }] },
+      contacts: { 'c-secret': SECRET_JOHN },
+      visible: [],
+    });
+    await expect(
+      sut.findPossibleDuplicate(scope, { ...JON, company_domain: 'acme.ch' })
+    ).resolves.toBeNull();
+  });
+
+  it('de-duplicates a contact found by several recalls and caps the pool', async () => {
+    const many = Array.from({ length: 40 }, (_, i) =>
+      contact(`c-${i}`, { first_name: 'X', last_name: 'Smith' })
+    );
+    const { sut, reads } = build({
+      hits: [JOHN, ...many],
+      sameLastName: [JOHN],
+    });
+    await sut.findPossibleDuplicate(scope, JON);
+    const ids = reads.filterInScope.mock.calls[0][1] as string[];
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(ids.length).toBeLessThanOrEqual(25);
+  });
+
+  it('skips the company recall without a domain', async () => {
+    const { sut, duplicateSearch } = build();
+    await sut.findPossibleDuplicate(scope, JON);
+    expect(duplicateSearch.findCompanyByDomain).not.toHaveBeenCalled();
   });
 });

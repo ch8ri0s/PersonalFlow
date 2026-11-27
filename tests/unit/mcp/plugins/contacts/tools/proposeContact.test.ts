@@ -692,6 +692,7 @@ describe('propose-contact near-duplicate flag and company (Story 77.2)', () => {
       first_name: 'Jon',
       last_name: 'Smith',
       company: 'New',
+      company_domain: 'new.example',
     });
     expect(body).toMatchObject({
       result: 'proposed',
@@ -743,6 +744,17 @@ describe('propose-contact near-duplicate flag and company (Story 77.2)', () => {
     const logged = JSON.stringify(logger_warn.mock.calls[0]);
     expect(logged).not.toContain('jane.doe@acme.ch');
     expect(logged).toContain('j***@acme.ch');
+  });
+
+  it('a hint on a public domain gives the scorer no company domain to recall by', async () => {
+    await call({
+      email: 'jane@gmail.com',
+      name: 'Jane Doe',
+      company_name: 'Acme',
+    });
+    expect(
+      services.proposalDuplicateMatcher.findPossibleDuplicate.mock.calls[0][1]
+    ).toMatchObject({ company: 'Acme', company_domain: undefined });
   });
 
   it('company hint: carried as given', async () => {

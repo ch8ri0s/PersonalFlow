@@ -52,6 +52,76 @@
         }
       },
       {
+        "name": "add-contact",
+        "title": "Add Contact",
+        "description": "Propose a new contact the user asked you to add, with optional company, tags, phones and a note, in one call. Nothing is created until the user approves it in PersonalFLOW's Suggestions view: the answer is `proposed` with a suggestion_id (flagged `possible_duplicate_of` an existing contact id when the person may already be one), or `refused` with a reason (`already_contact` when an email belongs to an existing contact, `already_pending`, `pending_cap`, …).",
+        "inputSchema": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "type": "object",
+          "properties": {
+            "first_name": {
+              "type": "string",
+              "description": "First name of the contact"
+            },
+            "last_name": {
+              "description": "Last name of the contact",
+              "type": "string"
+            },
+            "emails": {
+              "description": "Email addresses (the first one becomes the primary)",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "phones": {
+              "description": "Phone numbers",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "company": {
+              "description": "Company name — on approval, linked to the existing company or created, with a works_at relation",
+              "type": "string"
+            },
+            "job_title": {
+              "description": "Job title",
+              "type": "string"
+            },
+            "tags": {
+              "description": "Tags to apply",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "note": {
+              "description": "Initial note content (written to a markdown note on approval)",
+              "type": "string"
+            },
+            "how_we_met": {
+              "description": "Context of how you met — added to the same note",
+              "type": "string"
+            },
+            "linkedin_url": {
+              "description": "LinkedIn profile URL",
+              "type": "string"
+            },
+            "duplicate_handling": {
+              "description": "How to handle a possible duplicate. \"check\" (default) flags the proposal `possible_duplicate_of` the existing contact; \"create_anyway\" proposes without the flag. An email that belongs to an existing contact is refused either way.",
+              "type": "string",
+              "enum": ["check", "create_anyway"]
+            }
+          },
+          "required": ["first_name"]
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": false
+        }
+      },
+      {
         "name": "propose-contact",
         "title": "Propose Contact",
         "description": "Queue a person you discovered (e.g. an email correspondent) as a suggestion the user reviews in PersonalFLOW's Suggestions view. Applies the app's noise filter and dedup; a person who may already be a contact is queued flagged `possible_duplicate_of` an existing contact id for the user to decide. It never merges, and never creates the contact directly.",

@@ -387,6 +387,12 @@
           "generic": "The merge failed. Nothing was changed."
         }
       }
+    },
+    "proposalFields": {
+      "label": "Proposed details",
+      "phones": "Phone: {{phones}}",
+      "jobTitle": "Job title: {{title}}",
+      "note": "Note: {{excerpt}}"
     }
   },
   "contacts": {

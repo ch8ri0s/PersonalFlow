@@ -387,6 +387,12 @@
           "generic": "La fusion a échoué. Rien n'a été modifié."
         }
       }
+    },
+    "proposalFields": {
+      "label": "Détails proposés",
+      "phones": "Téléphone : {{phones}}",
+      "jobTitle": "Poste : {{title}}",
+      "note": "Note : {{excerpt}}"
     }
   },
   "contacts": {

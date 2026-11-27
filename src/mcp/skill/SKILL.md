@@ -131,7 +131,7 @@ closing the app, not changing Settings.
 
 | Tool | Access | Description |
 |---|---|---|
-| `add-contact` | write | Create a new contact in PersonalFLOW with optional company, tags, and notes. Handles duplicate checking and company creation in one call. |
+| `add-contact` | write | Propose a new contact the user asked you to add, with optional company, tags, phones and a note, in one call. Nothing is created until the user approves it in PersonalFLOW's Suggestions view: the answer is `proposed` with a suggestion_id (flagged `possible_duplicate_of` an existing contact id when the person may already be one), or `refused` with a reason (`already_contact` when an email belongs to an existing contact, `already_pending`, `pending_cap`, …). |
 | `add-note` | write | Add a markdown note to a PersonalFLOW contact. Creates a Note entity with a .md file on disk. |
 | `common-connections` | read | Find entities connected to BOTH given PersonalFLOW entities — shared contacts, companies, or tags. |
 | `crm-summary` | read | Get an overview of your PersonalFLOW CRM — total contacts, companies, relationships, recent additions, top tags, and data quality metrics. |
@@ -175,10 +175,22 @@ For the network questions:
 
 ## Writing to the graph
 
-**Use `add-contact` rather than composing primitives.** It handles duplicate
-checking and company creation in the same call, so it will not quietly create a
-second Ada Lovelace or a duplicate company node. Adding a contact by hand
-through `link-contacts` and `update-contact` skips those protections.
+**Use `add-contact` rather than composing primitives.** It proposes the whole
+person in one call — emails, phones, company, job title, tags, LinkedIn URL and
+a note — and nothing is created until the user approves the proposal in the
+Suggestions Inbox. Approving it creates the contact with every field you sent,
+links the company (an existing one when it matches) and writes the note.
+Adding a contact by hand through `link-contacts` and `update-contact` skips
+those protections.
+
+`add-contact` answers `"proposed"` with a `suggestion_id`: tell the user the
+contact is waiting for their approval, never that it was added. An email that
+already belongs to a contact is refused `already_contact` (with that contact),
+and an email already waiting in the Inbox `already_pending`, whatever
+`duplicate_handling` says. A person who may already be a contact — by email,
+name or company, so a call without an email is checked too — is proposed
+flagged `possible_duplicate_of`; `duplicate_handling: "create_anyway"` only
+leaves that flag off.
 
 Never invent field values. If you do not know someone's company or title, leave
 it out — an empty field is recoverable, a wrong one propagates into every
@@ -278,7 +290,7 @@ the user; they delete it in the app.
 
 | Prompt | Description |
 |---|---|
-| `just-met-someone` | Record a new contact you just met — creates contact, adds how-we-met context, links to company and mutual connections. |
+| `just-met-someone` | Record a new contact you just met — proposes the contact with how-we-met context and company for your approval, or adds the context to an existing contact. |
 | `triage-inbox` | Reconcile recent email with the CRM — log exchanges with known contacts, propose new correspondents for review, skip newsletters and bots. Needs an email tool alongside PersonalFLOW. |
 | `who-is-this` | Pull up everything you know about a person — full profile, relationships, notes, and how you are connected. |
 | `weekly-review` | Review your PersonalFLOW contacts and surface what needs attention — duplicates, orphans, and profile gaps from gap-analysis. |

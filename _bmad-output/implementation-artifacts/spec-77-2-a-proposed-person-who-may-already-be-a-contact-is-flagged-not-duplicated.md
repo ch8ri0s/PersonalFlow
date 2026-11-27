@@ -100,12 +100,12 @@ None. Q1 (Merge into existing) resolved 2026-11-27: field-by-field apply onto th
 ## Tasks & Acceptance
 
 **Execution:**
-- [ ] `AgentHandlerServices`, `buildAgentSurfaceServices.ts`, `headlessInit.ts` -- wire the matcher and candidate search.
-- [ ] `proposeContact.ts`, `ContactSuggestionPipeline.ts` -- scoped near-duplicate scoring; `possible_duplicate_of` in the result and payload; inferred company; failure falls back; sanitised logs.
-- [ ] `suggestionAppliers.ts` -- company lookup before create.
-- [ ] Workflow + facade + `suggestionHandlers.ts` + typed client -- `mergeIntoExisting` with its refusals, one transaction, audit, port.
-- [ ] `SuggestionCard.tsx` + a new merge dialog, locales -- the flag line, Open existing, Keep as new, Merge into existing (field rows, defaults), inferred company.
-- [ ] Tests -- every I/O matrix row; scope hiding; failure fallback; company link vs create; ledger integration.
+- [x] `AgentHandlerServices`, `buildAgentSurfaceServices.ts`, `headlessInit.ts` -- wire the matcher and candidate search.
+- [x] `proposeContact.ts`, `ContactSuggestionPipeline.ts` -- scoped near-duplicate scoring; `possible_duplicate_of` in the result and payload; inferred company; failure falls back; sanitised logs.
+- [x] `suggestionAppliers.ts` -- company lookup before create.
+- [x] Workflow + facade + `suggestionHandlers.ts` + typed client -- `mergeIntoExisting` with its refusals, one transaction, audit, port.
+- [x] `SuggestionCard.tsx` + a new merge dialog, locales -- the flag line, Open existing, Keep as new, Merge into existing (field rows, defaults), inferred company.
+- [x] Tests -- every I/O matrix row; scope hiding; failure fallback; company link vs create; ledger integration.
 
 **Acceptance Criteria:**
 - Given an assistant proposes a near-duplicate of an existing contact, when the card renders, then it reads "Possible duplicate of {name}" and offers the three actions, and no merge happens without the user confirming it in the merge review.
@@ -120,6 +120,14 @@ None. Q1 (Merge into existing) resolved 2026-11-27: field-by-field apply onto th
 - `npm run typecheck && npm run lint && npm run check:components && npm run check:circular` -- expected: clean
 
 ## Implementation Notes
+
+- **Scorer:** `src/services/kg/agentSurface/ProposalDuplicateMatcher.ts`, an `AgentSurfaceServices` member (`proposalDuplicateMatcher`, in `PROPOSE_CONTACT.requires`). Recall is `SearchService.findDuplicates` at `DEFAULT_DEDUP_CONFIG.thresholds.reviewThreshold`; candidates go through `AgentReadService.filterInScope`; each survivor is scored with `contactDataToFsRecord` + `UnifiedDedupMatcher.scorePair`; the best non-`no_match` pair wins. The Electron pack uses a bare `UnifiedDedupMatcher()` (its same-source / keep-separate inputs need two entity ids, and a proposal has none); headless reuses its wired matcher.
+- **Recall limit (risk):** `findDuplicates`' name recall is `name LIKE '%First Last%'`, and without a shared company `Jon Smith` / `John Smith` scores `no_match` in the matcher anyway. So the matrix's near-duplicate row is met for the same name under a new address (and for spelling variants the existing recall happens to return), not for an arbitrary spelling variant. Widening recall or the model is out of scope (Never: change the scoring model). Tests use the same-name / new-address fixture with a matching company.
+- **Flag plumbing:** `DiscoveredContact.possible_duplicate_of` → payload (id only); `createEntityApplier` strips it. The result carries `possible_duplicate_of`; the response projection declares it as a `Contact` ref and `returnedEntityIds` audits it.
+- **Company:** no hint → `CompanyExtractionService.extractCompanyFromEmail` (lazy import, the tool must not reach the logger eagerly). Approval: `linkCompany` → `matchCompanyInKG` through an injected `companySearch` (search facade; empty domain skips the domain lookup).
+- **Channel name:** `suggestion:mergeIntoExisting`, not `kg:suggestions:…`: the suggestion family is `suggestion:` (typed client `suggestion:${method}`), and `src/electron/CLAUDE.md` forbids a second prefix for one family.
+- **Merge engine:** `proposalMerge.ts` (workflow-side transaction, refusals, snapshots → audit, port) + `src/electron/services/proposalMergeApply.ts` (injected applier). `applyProfileDiff` gained opt-in `applyFirstName` / `applyLastName`, `createEmploymentIfMissing` (first `works_at` when none is current) and `markVerified: false`; LinkedIn callers are unchanged. Provenance: observations with source `agent_proposal_merge_<iso>`.
+- **Card:** `components/suggestions/duplicate/` (`DuplicateFlag`, `ProposalMergeDialog`, `useDuplicateTarget` via `contact:getDetail`). On a pending flagged card the flag's Keep as new replaces Approve.
 
 ## Spec Change Log
 

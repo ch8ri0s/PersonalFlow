@@ -40,6 +40,8 @@ interface Fixture {
   sameLastName?: unknown[];
   /** Companies by domain → incoming relations → contacts. */
   companies?: Record<string, { id: string; name: string }>;
+  /** Story 77.4: companies by exact name (no domain). */
+  companiesByName?: Record<string, { id: string; name: string }>;
   worksAt?: Record<string, Array<{ from: string; current?: unknown }>>;
   contacts?: Record<string, unknown>;
   /** Ids the agent may see (default: every id). */
@@ -70,13 +72,27 @@ function build(fixture: Fixture | unknown[] = {}, visibleArg?: string[]) {
       async (_s: unknown, ids: readonly string[]) =>
         new Set(ids.filter(visibleOk))
     ),
-    queryEntities: vi.fn(async () => ({
-      success: true,
-      data: {
-        entities: (f.sameLastName ?? []).map((h: any) => h.entity),
-        total: 0,
-      },
-    })),
+    queryEntities: vi.fn(async (_s: unknown, filters: any) => {
+      if (filters?.type === 'Company') {
+        const c = f.companiesByName?.[filters.properties?.name];
+        return {
+          success: true,
+          data: {
+            entities: c
+              ? [{ id: c.id, type: 'Company', properties: { name: c.name } }]
+              : [],
+            total: 0,
+          },
+        };
+      }
+      return {
+        success: true,
+        data: {
+          entities: (f.sameLastName ?? []).map((h: any) => h.entity),
+          total: 0,
+        },
+      };
+    }),
     getEntityRelations: vi.fn(async (_s: unknown, companyId: string) => ({
       success: true,
       data: (f.worksAt?.[companyId] ?? []).map((r, i) => ({
@@ -308,7 +324,68 @@ describe('ProposalDuplicateMatcher', () => {
   it('skips the last-name recall when the name contains %', async () => {
     const { sut, reads } = build();
     await sut.findPossibleDuplicate(scope, { ...JON, last_name: 'Sm%' });
-    expect(reads.queryEntities).not.toHaveBeenCalled();
+    expect(reads.queryEntities).not.toHaveBeenCalledWith(
+      scope,
+      expect.objectContaining({ type: 'Contact' }),
+      expect.anything()
+    );
+  });
+
+  // ── Story 77.4: add-contact without an email ──────────────────────────
+
+  it('matrix: no email — a variant working at the named company flags (company recalled by name)', async () => {
+    const { sut, duplicateSearch, reads } = build({
+      companiesByName: { Acme: { id: 'co-acme', name: 'Acme' } },
+      worksAt: { 'co-acme': [{ from: 'c-john' }] },
+      contacts: { 'c-john': JOHN_AT_ACME },
+    });
+    await expect(
+      sut.findPossibleDuplicate(scope, {
+        first_name: 'Jon',
+        last_name: 'Smith',
+        company: 'Acme',
+      })
+    ).resolves.toBe('c-john');
+    expect(duplicateSearch.findCompanyByDomain).not.toHaveBeenCalled();
+    expect(reads.queryEntities).toHaveBeenCalledWith(
+      scope,
+      {
+        type: 'Company',
+        properties: { name: 'Acme' },
+        strict_properties: true,
+      },
+      expect.anything()
+    );
+    expect(duplicateSearch.findDuplicates).toHaveBeenCalledWith(
+      expect.objectContaining({
+        properties: expect.objectContaining({ email: undefined }),
+      })
+    );
+  });
+
+  it('a domain wins over the name: no company-name recall when the proposal has a domain', async () => {
+    const { sut, reads } = build({
+      companies: { 'acme.ch': { id: 'co-acme', name: 'Acme' } },
+    });
+    await sut.findPossibleDuplicate(scope, {
+      ...JON,
+      company_domain: 'acme.ch',
+    });
+    expect(reads.queryEntities).not.toHaveBeenCalledWith(
+      scope,
+      expect.objectContaining({ type: 'Company' }),
+      expect.anything()
+    );
+  });
+
+  it('skips the company-name recall when the name contains %', async () => {
+    const { sut, reads } = build();
+    await sut.findPossibleDuplicate(scope, { ...JON, company: 'Ac%' });
+    expect(reads.queryEntities).not.toHaveBeenCalledWith(
+      scope,
+      expect.objectContaining({ type: 'Company' }),
+      expect.anything()
+    );
   });
 
   it('skips the company recall without a domain', async () => {

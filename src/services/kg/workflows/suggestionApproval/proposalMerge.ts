@@ -11,7 +11,8 @@
  * name every changed row with its before-value in the audit (AD-24). Graph
  * changes are held until COMMIT, then the contact is announced (AD-28).
  *
- * Refused, with nothing written, when the suggestion is not a pending
+ * Refused, with nothing written, when the suggestion is not a pending (or
+ * deferred — approve accepts both)
  * `contact` proposal, the target is not its `possible_duplicate_of`, no field
  * is chosen, the target no longer exists, or the email belongs to another
  * contact. A merge is a console action only: no agent tool reaches it.
@@ -61,7 +62,8 @@ const AUDIT_ACTION = {
 } as const satisfies Record<TouchedChange, AuditAction>;
 
 const REFUSAL_MESSAGE: Record<ProposalMergeRefusal, string> = {
-  NOT_PENDING_CONTACT: 'Only a pending contact proposal can be merged',
+  NOT_PENDING_CONTACT:
+    'Only a pending or deferred contact proposal can be merged',
   NOT_FLAGGED_TARGET:
     'The proposal is not flagged as a possible duplicate of this contact',
   TARGET_NOT_FOUND: 'The existing contact no longer exists',
@@ -100,13 +102,23 @@ export function chosenMergeValues(
   }
   const email = stringOrNull(payload.email);
   if (fields.email && email) values.email = email.toLowerCase();
-  const company = extractCompanyInfo(payload)?.company_name;
-  if (fields.company && company) values.company = company;
+  const company = extractCompanyInfo(payload);
+  if (fields.company && company?.company_name) {
+    values.company = company.company_name;
+    if (company.domain) values.company_domain = company.domain;
+    if (company.matched_company_id) {
+      values.company_id = company.matched_company_id;
+    }
+  }
   return values;
 }
 
 function isPendingContactProposal(suggestion: AISuggestion | null): boolean {
-  if (suggestion?.status !== 'pending') return false;
+  // Approve accepts pending and deferred; so does the merge (Keep as new's
+  // alternative must stay available on a snoozed card).
+  if (suggestion?.status !== 'pending' && suggestion?.status !== 'deferred') {
+    return false;
+  }
   try {
     return resolveSuggestionKind(suggestion) === 'contact';
   } catch {

@@ -109,6 +109,10 @@ export interface ProposalMergeValues {
   /** Added as an extra email, never replacing one. */
   email?: string;
   company?: string;
+  /** The proposal's company domain, to match an existing company first. */
+  company_domain?: string;
+  /** The proposal's already-matched company, when it carries one. */
+  company_id?: string;
 }
 
 /** Why a merge into an existing contact was refused with nothing written. */

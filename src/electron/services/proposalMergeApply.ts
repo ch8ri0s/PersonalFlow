@@ -19,13 +19,63 @@
 import type { Entity } from '../../types/kg/entity.types';
 import type { Relation } from '../../services/kg/RelationshipService.types';
 import type { ServiceResult } from '../../utils/ServiceResultBuilder';
-import type { ProposalMergeApplier } from '../../services/kg/workflows/suggestionApproval/SuggestionApproval.types';
+import type {
+  CompanyLookupSearch,
+  ProposalMergeApplier,
+  ProposalMergeValues,
+} from '../../services/kg/workflows/suggestionApproval/SuggestionApproval.types';
 import { KgContactEmailResolver } from '../../services/kg/workflows/email-metadata/KgEmailMetadataAdapters';
+import { findExistingCompany } from '../../services/kg/workflows/suggestionApproval/suggestionAppliers';
+import { isPublicEmailProvider } from '../../config/publicEmailProviders';
 import { applyProfileDiff, type ApplyDiffDeps } from './linkedinTabDiff';
+import {
+  findOrCreateCompany,
+  type CompanyResolver,
+} from './linkedinTabDiffRelationApply';
 
 export interface ProposalMergeApplyDeps extends ApplyDiffDeps {
-  searchService: {
+  searchService: CompanyLookupSearch & {
     findByEmail(email: string): Promise<ServiceResult<Entity[]>>;
+  };
+}
+
+/** Source of an entity or relation the merge creates. */
+const MERGE_SOURCE = 'suggestion_approval';
+
+/** `personal` for a public provider's address, otherwise `work`. */
+export function emailTypeFor(email: string): 'work' | 'personal' {
+  const domain = email.split('@')[1] ?? '';
+  return isPublicEmailProvider(domain) ? 'personal' : 'work';
+}
+
+/**
+ * Resolve the proposal's company as approval does: its matched id, else an
+ * existing company by domain then name (`matchCompanyInKG`), creating one
+ * (with the domain, stamped as an approval) only when nothing matches.
+ */
+function companyResolver(
+  values: ProposalMergeValues,
+  actor: string,
+  deps: ProposalMergeApplyDeps
+): CompanyResolver {
+  return async (name) => {
+    const id =
+      values.company_id ??
+      (await findExistingCompany(deps.searchService, {
+        company_name: name,
+        domain: values.company_domain,
+        confidence: 0.5,
+      }));
+    if (id) {
+      const found = await deps.entityService.getEntity(id);
+      if (found.success && found.data)
+        return { success: true, data: found.data };
+    }
+    return findOrCreateCompany(name, deps.entityService, {
+      source: MERGE_SOURCE,
+      data: values.company_domain ? { domain: values.company_domain } : {},
+      userId: actor,
+    });
   };
 }
 
@@ -57,10 +107,11 @@ async function addEmail(
 
   const found = await deps.searchService.findByEmail(email);
   let emailEntity = found.success ? found.data?.[0] : undefined;
+  const type = emailTypeFor(email);
   if (!emailEntity) {
     const created = await deps.entityService.createEntity({
       type: 'Email',
-      data: { address: email, type: 'work', is_verified: false },
+      data: { address: email, type, is_verified: false },
       userId: actor,
     });
     if (!created.success || !created.data) {
@@ -73,8 +124,8 @@ async function addEmail(
       from: targetId,
       to: emailEntity.id,
       type: 'has_email',
-      properties: { is_primary: false, type: 'work' },
-      source: 'suggestion_approval',
+      properties: { is_primary: false, type },
+      source: MERGE_SOURCE,
       userId: actor,
     });
   if (!linked.success || !linked.data) {
@@ -112,6 +163,7 @@ export function createProposalMergeApplier(
         sourceLabel: proposalMergeSourceLabel(new Date().toISOString()),
         createEmploymentIfMissing: true,
         markVerified: false,
+        resolveCompany: companyResolver(values, actor, deps),
       },
       deps
     );

@@ -350,6 +350,122 @@ describe('Story 77.2 — merge a flagged proposal into its existing contact', ()
     expect(result.data!.entity!.id).not.toBe(johnId);
   });
 
+  it('company: matches an existing company by domain instead of creating a second one', async () => {
+    const acme = await env.entityService.createEntity('Company', {
+      name: 'Acme Corporation',
+      domain: 'acme.ch',
+    });
+    const companiesBefore = getEntityCount(env.db, 'Company');
+    const id = await propose(flagged());
+
+    const result = await service.mergeIntoExisting(
+      {
+        suggestion_id: id,
+        target_entity_id: johnId,
+        fields: { company: true },
+      },
+      'user-1'
+    );
+
+    expect(result.success).toBe(true);
+    expect(getEntityCount(env.db, 'Company')).toBe(companiesBefore);
+    const worksAt = env.db
+      .prepare(
+        `SELECT to_entity_id FROM relations
+         WHERE from_entity_id = ? AND relation_type = 'works_at' AND is_current = 1`
+      )
+      .all(johnId) as Array<{ to_entity_id: string }>;
+    expect(worksAt.map((r) => r.to_entity_id)).toEqual([acme.data!.id]);
+  });
+
+  it('company: a created company carries the domain and is not stamped linkedin_diff', async () => {
+    const id = await propose(flagged());
+    await service.mergeIntoExisting(
+      {
+        suggestion_id: id,
+        target_entity_id: johnId,
+        fields: { company: true },
+      },
+      'user-1'
+    );
+    const row = env.db
+      .prepare(
+        `SELECT source, properties FROM entities
+         WHERE type = 'Company' AND json_extract(properties,'$.name') = 'Acme'`
+      )
+      .get() as { source: string; properties: string };
+    expect(row.source).not.toBe('linkedin_diff');
+    expect(JSON.parse(row.properties).domain).toBe('acme.ch');
+  });
+
+  it('company onto a contact with a current employer: the prior works_at ends, the new one is current', async () => {
+    const globex = await env.entityService.createEntity('Company', {
+      name: 'Globex',
+    });
+    await env.relationshipService.createRelation({
+      from: johnId,
+      to: globex.data!.id,
+      type: 'works_at',
+      properties: { is_current: true },
+    });
+    const id = await propose(flagged());
+
+    const result = await service.mergeIntoExisting(
+      {
+        suggestion_id: id,
+        target_entity_id: johnId,
+        fields: { company: true },
+      },
+      'user-1'
+    );
+
+    expect(result.success).toBe(true);
+    expect(currentCompanyOf(johnId)).toBe('Acme');
+    const prior = env.db
+      .prepare(
+        `SELECT is_current, valid_to FROM relations
+         WHERE from_entity_id = ? AND to_entity_id = ? AND relation_type = 'works_at'`
+      )
+      .get(johnId, globex.data!.id) as { is_current: number; valid_to: string };
+    expect(prior.is_current === 0 || prior.valid_to !== null).toBe(true);
+  });
+
+  it('a merge failing after the email is linked rolls everything back', async () => {
+    const id = await propose(flagged());
+    const emailsBefore = getEntityCount(env.db, 'Email');
+    const update = vi
+      .spyOn(env.entityService as any, 'updateEntity')
+      .mockResolvedValue({ success: false, error: 'forced failure' });
+
+    const result = await service.mergeIntoExisting(
+      {
+        suggestion_id: id,
+        target_entity_id: johnId,
+        fields: { email: true, name: true },
+      },
+      'user-1'
+    );
+    update.mockRestore();
+
+    expect(result.success).toBe(false);
+    expect(status(id)).toBe('pending');
+    expect(getEntityCount(env.db, 'Email')).toBe(emailsBefore);
+    expect(emailsOf(johnId)).toEqual([
+      { address: 'john@old.example', is_primary: true },
+    ]);
+  });
+
+  it('a deferred flagged proposal can be merged', async () => {
+    const id = await propose(flagged());
+    await service.deferSuggestion(id, 'user-1');
+    const result = await service.mergeIntoExisting(
+      { suggestion_id: id, target_entity_id: johnId, fields: { email: true } },
+      'user-1'
+    );
+    expect(result.success).toBe(true);
+    expect(status(id)).toBe('approved');
+  });
+
   describe('company on approval', () => {
     it('links an existing company matched by domain instead of creating one', async () => {
       const acme = await env.entityService.createEntity('Company', {

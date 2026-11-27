@@ -135,9 +135,9 @@ type CompanyInfo = NonNullable<ReturnType<typeof extractCompanyInfo>>;
  * then by name (`matchCompanyInKG`) — or undefined. No domain skips the
  * domain lookup (an empty domain must not match an empty-domain company).
  */
-async function findExistingCompany(
+export async function findExistingCompany(
   search: CompanyLookupSearch | undefined,
-  companyInfo: CompanyInfo
+  companyInfo: Pick<CompanyInfo, 'company_name' | 'domain' | 'confidence'>
 ): Promise<string | undefined> {
   if (!search || !companyInfo.company_name) return undefined;
   const matched = await new CompanyExtractionService().matchCompanyInKG(

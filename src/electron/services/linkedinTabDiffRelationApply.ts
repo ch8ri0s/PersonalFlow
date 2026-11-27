@@ -34,6 +34,13 @@ import type {
 // with the four-field delta and lets this module sort out which
 // branch to take.
 
+/**
+ * Story 77.2 — how a company name becomes the Company entity a `works_at`
+ * points to. Default: {@link findOrCreateCompany} (exact name). A proposal
+ * merge passes one that matches like approval does (id, domain, name).
+ */
+export type CompanyResolver = (name: string) => Promise<ServiceResult<Entity>>;
+
 export interface RelationDeltas {
   company: string | null;
   jobTitle: string | null;
@@ -67,6 +74,7 @@ export function toDateOnly(isoTimestamp: string): string {
 
 interface RotateCompanyArgs {
   deps: ApplyDiffDeps;
+  resolveCompany?: CompanyResolver;
   contactId: string;
   current: CurrentEmployment;
   applyCompany: string;
@@ -86,14 +94,23 @@ async function rotateCompanyRelation(
 ): Promise<RotateCompanyResult | { success: false; error: string }> {
   const { deps, contactId, current, applyCompany, applyJobTitle, now, source } =
     args;
-  const targetCompany = await findOrCreateCompany(
-    applyCompany,
-    deps.entityService
-  );
+  const targetCompany = await (
+    args.resolveCompany ??
+    ((name: string) => findOrCreateCompany(name, deps.entityService))
+  )(applyCompany);
   if (!targetCompany.success || !targetCompany.data) {
     return {
       success: false,
       error: targetCompany.error ?? 'LINKEDIN_DIFF_COMPANY_LOOKUP_FAILED',
+    };
+  }
+  // Story 77.2: a resolver may match the current employer under another
+  // name (same domain) — then there is nothing to rotate.
+  if (targetCompany.data.id === current.company.id) {
+    return {
+      success: true,
+      appliedRelationId: current.relationId,
+      observationsCreated: 0,
     };
   }
   const endResult = await deps.relationService.endRelation(
@@ -246,7 +263,13 @@ function companyNameMatches(entity: Entity, name: string): boolean {
  */
 export async function findOrCreateCompany(
   name: string,
-  entityService: EntityWriteServiceLike
+  entityService: EntityWriteServiceLike,
+  /** Story 77.2: the creating caller's source and extra data (domain). */
+  create: {
+    source?: string;
+    data?: Record<string, unknown>;
+    userId?: string;
+  } = {}
 ): Promise<ServiceResult<Entity>> {
   const key = name.trim();
   if (!key) {
@@ -275,8 +298,9 @@ export async function findOrCreateCompany(
   return entityService.createEntity({
     type: 'Company' as EntityType,
     name: key,
-    data: { name: key },
-    source: 'linkedin_diff',
+    data: { ...create.data, name: key },
+    source: create.source ?? 'linkedin_diff',
+    ...(create.userId ? { userId: create.userId } : {}),
   });
 }
 
@@ -296,6 +320,7 @@ export async function applyRelationLevelChanges(args: {
   deps: ApplyDiffDeps;
   now: string;
   source: string;
+  resolveCompany?: CompanyResolver;
 }): Promise<RelationApplyOutcome | { success: false; error: string }> {
   const { contactId, deltas, current, deps, now, source } = args;
 
@@ -315,6 +340,7 @@ export async function applyRelationLevelChanges(args: {
   if (companyDelta !== null) {
     const result = await rotateCompanyRelation({
       deps,
+      resolveCompany: args.resolveCompany,
       contactId,
       current,
       applyCompany: companyDelta,
@@ -362,9 +388,13 @@ export async function createFirstEmployment(args: {
   deps: ApplyDiffDeps;
   now: string;
   source: string;
+  resolveCompany?: CompanyResolver;
 }): Promise<RelationApplyOutcome | { success: false; error: string }> {
   const { contactId, company, jobTitle, deps, now, source } = args;
-  const companyResult = await findOrCreateCompany(company, deps.entityService);
+  const companyResult = await (
+    args.resolveCompany ??
+    ((name: string) => findOrCreateCompany(name, deps.entityService))
+  )(company);
   if (!companyResult.success || !companyResult.data) {
     return {
       success: false,

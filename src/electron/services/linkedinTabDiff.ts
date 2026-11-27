@@ -23,6 +23,7 @@ import type { LinkedInProfileFieldRead } from './linkedinTabBrowserService';
 import {
   applyRelationLevelChanges,
   createFirstEmployment,
+  type CompanyResolver,
 } from './linkedinTabDiffRelationApply';
 
 /**
@@ -182,6 +183,11 @@ export interface ApplyDiffParams {
    * from an unverified proposal passes `false` — it is not a verification.
    */
   markVerified?: boolean;
+  /**
+   * Story 77.2 — resolves `applyCompany` to a Company entity (default: exact
+   * name, created when absent). A proposal merge matches like approval.
+   */
+  resolveCompany?: CompanyResolver;
 }
 
 export interface ApplyDiffResult {
@@ -289,6 +295,7 @@ async function applyRelationDeltas(
         company: deltas.company,
         jobTitle: deltas.jobTitle,
         deps,
+        resolveCompany: params.resolveCompany,
         ...stamp,
       });
     }
@@ -299,6 +306,7 @@ async function applyRelationDeltas(
     deltas: { company: deltas.company, jobTitle: deltas.jobTitle },
     current,
     deps,
+    resolveCompany: params.resolveCompany,
     ...stamp,
   });
 }

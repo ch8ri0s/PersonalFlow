@@ -138,9 +138,9 @@ async function loadInChunks(
  */
 export function createScanStateLoader(
   db: IDatabaseAccess,
-  reader?: ScanStoredStateReader
+  reader: ScanStoredStateReader | null = null
 ): ScanStateLoader {
-  let resolved = reader ?? null;
+  let resolved = reader;
   return async (contacts, options = {}) => {
     if (contacts.length === 0) return EMPTY_SCAN_STATE;
     try {

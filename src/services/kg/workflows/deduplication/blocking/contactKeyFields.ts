@@ -366,6 +366,24 @@ export function extractContactFields(
   };
 }
 
+/**
+ * DW-358: the fields a contact is SCORED on when only its properties are at
+ * hand — {@link extractContactFields} plus every blockable email/phone, so
+ * the pair builder can find an address two contacts share even when it is
+ * not either side's precedence value. Used by the creation-time check (the
+ * new contact is not persisted) and by the scan for a side with no stored
+ * row.
+ */
+export function extractScoringFields(
+  props: Record<string, unknown>
+): BlockingKeyComputeInput {
+  return {
+    ...extractContactFields(props),
+    emails: extractAllEmails(props),
+    phones: extractAllPhones(props),
+  };
+}
+
 /*
  * SQL mirrors of `extractEmail` / `extractPhone` — boolean expressions that
  * are true when the entity's `properties` would yield a non-null

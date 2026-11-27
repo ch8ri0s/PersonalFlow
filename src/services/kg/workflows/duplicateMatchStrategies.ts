@@ -6,10 +6,7 @@ import type { MatchReason, MatchReasonType } from '../../../types/duplicate';
 import { cosineSimilarity } from '../../ai/helpers/TransformersHelpers';
 import { normalizeForMatch } from '../../../shared/matching/normalize';
 import * as fuzz from 'fuzzball';
-import type {
-  FsComparisonRecord,
-  FsFieldContribution,
-} from './deduplication/scoring/FellegiSunterMatcher';
+import type { FsFieldContribution } from './deduplication/scoring/FellegiSunterMatcher';
 
 /**
  * Email normalization for duplicate matching.
@@ -183,28 +180,6 @@ export function calculateMultiStrategyConfidence(
   }
 
   return totalWeight > 0 ? weightedSum / totalWeight : 0;
-}
-
-/**
- * Story 52.4 Phase 3: maps an `Entity` (as scanned by `DuplicateScanService`)
- * into the `FsComparisonRecord` shape `UnifiedDedupMatcher.scorePair` needs.
- * Reuses this file's own `bufferToFloat32` — kept local rather than
- * exported/shared, same rationale as `UnifiedDedupMatcher`'s own copy (see
- * that module's doc comment): there is no single shared exported version
- * across the tree.
- */
-export function entityToFsRecord(entity: Entity): FsComparisonRecord {
-  const props = entity.properties ?? {};
-  return {
-    entityId: entity.id,
-    email: props.email ?? null,
-    phone: props.phone ?? null,
-    firstName: props.first_name ?? null,
-    lastName: props.last_name ?? null,
-    company: props.company ?? null,
-    linkedinUrl: props.linkedin_url ?? null,
-    embedding: entity.embedding ? bufferToFloat32(entity.embedding) : null,
-  };
 }
 
 /**

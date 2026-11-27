@@ -20,11 +20,16 @@ import { safeExecute } from '../../../utils/modernErrorHandling';
 import { logger } from '../../../utils/logger';
 import { yieldToEventLoop } from '../../../utils/yieldToEventLoop';
 import { v4 as uuidv4 } from 'uuid';
-import {
-  entityToFsRecord,
-  buildMatchReasonsFromBreakdown,
-} from './duplicateMatchStrategies';
+import type { IDatabaseAccess } from '../../../types/IDatabaseAccess';
+import { buildMatchReasonsFromBreakdown } from './duplicateMatchStrategies';
 import { UnifiedDedupMatcher } from './deduplication/scoring/UnifiedDedupMatcher';
+import {
+  createScanFieldsLoader,
+  scanPairOf,
+  type ScanFields,
+  type ScanFieldsLoader,
+  type StoredFieldsReader,
+} from './duplicateScanFields';
 import type { FsBand } from './deduplication/scoring/FellegiSunterMatcher';
 import { DEFAULT_DEDUP_CONFIG } from './deduplication/config';
 import {
@@ -90,9 +95,23 @@ export class DuplicateScanService extends DatabaseServiceBase {
    */
   private readonly unifiedMatcher: UnifiedDedupMatcher;
 
-  constructor(db: DatabaseService, unifiedMatcher?: UnifiedDedupMatcher) {
+  /**
+   * DW-358: loads the stored-state fields pairs are scored on, once per
+   * scan (see `duplicateScanFields`). The reader is injectable for tests.
+   */
+  private readonly loadFields: ScanFieldsLoader;
+
+  constructor(
+    db: DatabaseService,
+    unifiedMatcher?: UnifiedDedupMatcher,
+    storedFieldsReader?: StoredFieldsReader
+  ) {
     super('DuplicateScanService', db);
     this.unifiedMatcher = unifiedMatcher ?? new UnifiedDedupMatcher();
+    this.loadFields = createScanFieldsLoader(
+      db as unknown as IDatabaseAccess,
+      storedFieldsReader
+    );
   }
 
   protected async initializeService(): Promise<void> {
@@ -149,13 +168,13 @@ export class DuplicateScanService extends DatabaseServiceBase {
 
         const contacts = await this.getAllContacts(entity_types, agent_scope);
         const blocks = this.createBlocks(contacts);
-        const suggestions = await this.processBlocks(
-          blocks,
-          similarity_threshold,
+        const suggestions = await this.processBlocks(blocks, {
+          similarityThreshold: similarity_threshold,
           startTime,
-          timeout_ms,
-          options.signal
-        );
+          timeoutMs: timeout_ms,
+          signal: options.signal,
+          fields: this.loadFields(contacts, agent_scope !== undefined),
+        });
 
         if (persist) {
           await this.storeDuplicateSuggestions(suggestions);
@@ -193,11 +212,15 @@ export class DuplicateScanService extends DatabaseServiceBase {
    */
   private async processBlocks(
     blocks: Map<string, Entity[]>,
-    similarityThreshold: number,
-    startTime: number,
-    timeoutMs: number,
-    signal?: AbortSignal
+    scan: {
+      similarityThreshold: number;
+      startTime: number;
+      timeoutMs: number;
+      signal?: AbortSignal;
+      fields: ScanFields;
+    }
   ): Promise<DuplicateSuggestion[]> {
+    const { similarityThreshold, startTime, timeoutMs, signal, fields } = scan;
     const suggestions: DuplicateSuggestion[] = [];
     const processedPairs = new Set<string>();
     const progress = { pairs: 0 };
@@ -215,6 +238,7 @@ export class DuplicateScanService extends DatabaseServiceBase {
         processedPairs,
         suggestions,
         progress,
+        fields,
       });
     }
 
@@ -228,29 +252,24 @@ export class DuplicateScanService extends DatabaseServiceBase {
    * weighted average. Both contacts here always have real entity ids, so
    * `sameSource`/`keepSeparate` resolve fully (unlike the creation-time
    * caller, which scores an unpersisted contact).
+   *
+   * DW-358: both sides are scored on their stored state through the shared
+   * pair builder, as in the full sweep. The `properties.source` strings are
+   * still passed: the matcher uses them only when a side has no live source
+   * record.
    */
   private scoreContactPair(
     contact1: Entity,
-    contact2: Entity
+    contact2: Entity,
+    fields: ScanFields
   ): {
     confidence: number;
     matchReasons: MatchReason[];
     band: FsBand;
     keepSeparate: boolean;
   } {
-    const record1 = entityToFsRecord(contact1);
-    const record2 = entityToFsRecord(contact2);
-    const source1 =
-      (contact1.properties?.source as string | undefined) ?? contact1.source;
-    const source2 =
-      (contact2.properties?.source as string | undefined) ?? contact2.source;
-
-    const scored = this.unifiedMatcher.scorePair(record1, record2, {
-      aId: contact1.id,
-      bId: contact2.id,
-      aSource: source1,
-      bSource: source2,
-    });
+    const { records, ids } = scanPairOf(contact1, contact2, fields);
+    const scored = this.unifiedMatcher.scorePair(records[0], records[1], ids);
 
     return {
       confidence: scored.overall,
@@ -271,9 +290,10 @@ export class DuplicateScanService extends DatabaseServiceBase {
       processedPairs: Set<string>;
       suggestions: DuplicateSuggestion[];
       progress: { pairs: number };
+      fields: ScanFields;
     }
   ): Promise<void> {
-    const { processedPairs, suggestions, progress } = acc;
+    const { processedPairs, suggestions, progress, fields } = acc;
     for (let i = 0; i < blockContacts.length; i++) {
       for (let j = i + 1; j < blockContacts.length; j++) {
         const contact1 = blockContacts[i];
@@ -289,9 +309,9 @@ export class DuplicateScanService extends DatabaseServiceBase {
         }
 
         const suggestion = this.suggestionForPair(
-          contact1,
-          contact2,
-          similarityThreshold
+          [contact1, contact2],
+          similarityThreshold,
+          fields
         );
         if (suggestion) suggestions.push(suggestion);
       }
@@ -300,13 +320,14 @@ export class DuplicateScanService extends DatabaseServiceBase {
 
   /** Scores one pair; the suggestion to surface, or null. */
   private suggestionForPair(
-    contact1: Entity,
-    contact2: Entity,
-    similarityThreshold: number
+    [contact1, contact2]: readonly [Entity, Entity],
+    similarityThreshold: number,
+    fields: ScanFields
   ): DuplicateSuggestion | null {
     const { confidence, matchReasons, keepSeparate } = this.scoreContactPair(
       contact1,
-      contact2
+      contact2,
+      fields
     );
 
     // A `keepSeparate` aggregation rule is a hard negative — always skip.
@@ -551,14 +572,16 @@ export class DuplicateScanService extends DatabaseServiceBase {
           }
         }
 
-        const otherContacts = await this.getRecentContacts(
-          contact_id,
-          time_window_days
-        );
+        const otherContacts = (
+          await this.getRecentContacts(contact_id, time_window_days)
+        ).map((other) => this.parseEntityProperties(other));
         const suggestions = this.compareAgainstContacts(
           parsedContact,
           otherContacts,
-          similarity_threshold
+          {
+            similarityThreshold: similarity_threshold,
+            fields: this.loadFields([parsedContact, ...otherContacts]),
+          }
         );
 
         await this.storeDuplicateSuggestions(suggestions);
@@ -614,15 +637,18 @@ export class DuplicateScanService extends DatabaseServiceBase {
   private compareAgainstContacts(
     parsedContact: Entity,
     otherContacts: Entity[],
-    similarityThreshold: number
+    {
+      similarityThreshold,
+      fields,
+    }: { similarityThreshold: number; fields: ScanFields }
   ): DuplicateSuggestion[] {
     const suggestions: DuplicateSuggestion[] = [];
 
-    for (const other of otherContacts) {
-      const parsedOther = this.parseEntityProperties(other);
+    for (const parsedOther of otherContacts) {
       const { confidence, matchReasons, keepSeparate } = this.scoreContactPair(
         parsedContact,
-        parsedOther
+        parsedOther,
+        fields
       );
 
       // keepSeparate is a hard negative; otherwise the caller's threshold is

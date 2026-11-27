@@ -459,4 +459,51 @@ describe('runBlockingKeyRekey on real SQLite (DW-299 AC)', () => {
     expect(second.status).toBe('already_sealed');
     expect(recompute).not.toHaveBeenCalled();
   });
+
+  it('DW-356: with only the v1 seal set, re-keys every contact once, then seals v2 (v1 kept)', async () => {
+    const V1_SEAL_KEY = 'dedup.blockingKeyRekey.v1';
+    expect(BLOCKING_KEY_REKEY_SEAL_KEY).toBe('dedup.blockingKeyRekey.v2');
+    // Keyed before DW-346: no company key, although its live source record
+    // carries one.
+    seed('c1', 'Contact', { first_name: 'Ada', email: 'ada@y.ch' });
+    db.prepare(
+      `INSERT INTO contact_blocking_keys (entity_id, email_norm, updated_at)
+       VALUES ('c1', 'ada@y.ch', 0)`
+    ).run();
+    db.prepare(
+      `INSERT INTO contact_source_records
+         (id, entity_id, connector, source, remote_id, payload, provenance,
+          observed_at, created_at, updated_at)
+       VALUES ('sr1', 'c1', 'apple', 'apple', 'A:ABPerson',
+               '{"organization":"Analytical Engines"}', '{}', 0, 0, 0)`
+    ).run();
+    seed('c2', 'Contact', { first_name: 'Grace', phone: '079 123 45 67' });
+
+    const service = createStoredStateBlockingKeyService(access);
+    const recompute = vi.spyOn(service, 'recomputeForEntities');
+    const settings = createFakeSettings({ [V1_SEAL_KEY]: true });
+    const repo = new BlockingKeyRepository(access);
+    expect(repo.getByEntity('c1')!.companyDomain).toBeNull();
+
+    const first = await runBlockingKeyRekey({
+      blockingKeyService: service,
+      settingsService: settings,
+    });
+
+    expect(first).toMatchObject({ status: 'sealed', contacts: 2, rekeyed: 2 });
+    expect(recompute).toHaveBeenCalled();
+    expect(repo.getByEntity('c1')!.companyDomain).not.toBeNull();
+    expect(repo.getByEntity('c2')!.phoneE164).toBe('+41791234567');
+    expect(settings.store.get(BLOCKING_KEY_REKEY_SEAL_KEY)).toBe(true);
+    expect(settings.store.get(V1_SEAL_KEY)).toBe(true);
+
+    recompute.mockClear();
+    const second = await runBlockingKeyRekey({
+      blockingKeyService: service,
+      settingsService: settings,
+    });
+
+    expect(second.status).toBe('already_sealed');
+    expect(recompute).not.toHaveBeenCalled();
+  });
 });

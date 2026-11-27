@@ -37,7 +37,7 @@ describe('writeManualEditSourceRecord', () => {
         contactSourceRecordRepository: {
           getByConnectorRemoteId,
           upsert,
-          getByEntity: vi.fn().mockReturnValue([]),
+          getLiveByEntity: vi.fn().mockReturnValue([]),
         },
       },
       'contact-1',
@@ -80,7 +80,7 @@ describe('writeManualEditSourceRecord', () => {
             throw new Error('db unavailable');
           },
           upsert: vi.fn(),
-          getByEntity: vi.fn(),
+          getLiveByEntity: vi.fn(),
         },
       },
       'contact-1',
@@ -106,7 +106,7 @@ describe('writeManualEditSourceRecord — hydration-owned fields', () => {
         contactSourceRecordRepository: {
           getByConnectorRemoteId,
           upsert,
-          getByEntity: vi.fn().mockReturnValue([]),
+          getLiveByEntity: vi.fn().mockReturnValue([]),
         },
       },
     };
@@ -190,7 +190,7 @@ describe('writeManualEditSourceRecord — empty and unreadable payloads', () => 
         contactSourceRecordRepository: {
           getByConnectorRemoteId,
           upsert,
-          getByEntity: vi.fn().mockReturnValue([]),
+          getLiveByEntity: vi.fn().mockReturnValue([]),
         },
       },
     };
@@ -258,7 +258,7 @@ describe('writeManualEditSourceRecord — empty and unreadable payloads', () => 
           contactSourceRecordRepository: {
             getByConnectorRemoteId,
             upsert,
-            getByEntity: vi.fn().mockReturnValue([]),
+            getLiveByEntity: vi.fn().mockReturnValue([]),
           },
         },
         'contact-1',

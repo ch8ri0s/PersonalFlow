@@ -3826,7 +3826,8 @@ location: src/electron/initialization/blocking-key-rekey.ts (`BLOCKING_KEY_REKEY
 source_spec: `spec-dw-346-347-348-source-record-dedup.md`
 severity: low
 reason: DW-346 changes what a contact's stored-state keys hold, but nothing re-keys contacts that already have a key row. The startup re-key job is sealed (`dedup.blockingKeyRekey.v1`) and does not run again, and the sweep's backfill re-selects only rows that are missing or lack an email/phone key. An Apple contact whose organization or LinkedIn URL lives only in its source record therefore gets `company_domain` / `linkedin_url_norm` only after an edit, a merge or an Apple run that touches it. The sweep still scores it with the source value (it reads stored state), so only candidate lookup on those two keys is affected. The same holds for keys written earlier from a record that has since been tombstoned, or from data that has since been superseded: they stay stale until the contact is re-keyed. Bump the seal to `v2` (one more full re-key on next launch) or leave it to touch-driven re-keys; the seal bump is a user decision.
-status: open
+status: done 2026-11-27
+resolution: Lot X (`spec-dw-356-357-358-dedup-path-parity.md`) — `BLOCKING_KEY_REKEY_SEAL_KEY` is now `dedup.blockingKeyRekey.v2`, so every install runs one more batched full re-key (`runBlockingKeyRekey`, DW-345) on next launch: contacts keyed before DW-346 gain their source-record company/LinkedIn keys, and keys written from since-tombstoned records are recomputed. The v1 seal is ignored, not deleted; the failure counter, its threshold and the seal-last write are unchanged. A real-SQLite test in `blocking-key-rekey.test.ts` pins that with only the v1 seal set the job re-keys every contact once (a pre-DW-346 contact gains its company key), writes v2, keeps v1, and does nothing on the next launch. Nothing else reads the seal.
 
 ### DW-357: Survivorship, the golden view and field provenance still read tombstoned source records
 
@@ -3835,7 +3836,8 @@ location: src/services/kg/workflows/deduplication/AggregateRecomputeService.ts, 
 source_spec: `spec-dw-346-347-348-source-record-dedup.md`
 severity: low
 reason: DW-339 and DW-348 moved blocking keys and the dedup same-source checks to `getLiveByEntity`, but `AggregateRecomputeService` and `ContactWorkflowFacade.recordFieldProvenance` still read `getByEntity`, which returns tombstoned records. A deleted Apple card can therefore still feed survivorship, the golden view and field provenance. Other `getByEntity` readers to check at the same time: `EntityProjectionService`, the merge survivorship/provenance taps (`mergeSurvivorshipTap`, `mergeProvenanceHelpers`), `manualEditSourceRecordTap` and `ConflictResolutionService`. The Apple write-back and sync-state paths need the tombstones and stay as they are.
-status: open
+status: done 2026-11-27
+resolution: Lot X (`spec-dw-356-357-358-dedup-path-parity.md`) — the six golden-view/provenance readers read `getLiveByEntity`: `EntityProjectionService.applySurvivorship`, `AggregateRecomputeService.recomputeAggregate`, `mergeSurvivorshipTap.pinReassignedSourceConflicts`, `mergeProvenanceHelpers.tryWriteProvenanceFromSurvivorship`, `manualEditSourceRecordTap.writeFieldProvenance` (its repo type now names `getLiveByEntity`) and `ContactWorkflowFacade.recordFieldProvenance`. An all-tombstoned contact takes each reader's existing no-records path: the projection returns the entity unchanged, the reassign tap pins nothing, the merge provenance falls back to `GoldenRecordBuilder` (or pins only), the two provenance taps upsert what the stored properties and pins give, and the aggregate returns no records (it has no writer). The Apple write-back, sync-state and `ConflictResolutionService` reads keep `getByEntity`; the repository docstring lists both sets. `tests/integration/kg/golden-view-ignores-tombstones.test.ts` (real SQLite) pins that a tombstoned Apple record holding the only differing company does not show (the stored property wins) and that a live record beats a tombstoned one, each with a precondition that the tombstone would win if counted. The corpus gate numbers did not move.
 
 ### DW-358: Shared-address scoring and live-record same-source exist only in the full sweep
 
@@ -3844,7 +3846,8 @@ location: src/services/kg/workflows/DuplicateScanService.ts (entityToFsRecord), 
 source_spec: `spec-dw-346-347-348-source-record-dedup.md`
 severity: medium
 reason: DW-347's shared-address scoring and DW-348's live-record same-source live in `HistoricalDedupSweep`. `DuplicateScanService` (`entityToFsRecord`, plus `aSource`/`bSource` taken from `properties.source`, which makes the matcher take its string-compare step instead of the source-record intersection) and `creationTimeDedupRouting.contactDataToFsRecord` still score each side's precedence email/phone and string-compare sources. The same pair can therefore get different field scores or bands depending on the path that scores it. Share one FS-record builder (and the source-record same-source resolution) across the three paths.
-status: open
+status: done 2026-11-27
+resolution: Lot X (`spec-dw-356-357-358-dedup-path-parity.md`) — one pair builder, `buildFsPair` (`deduplication/scoring/buildFsPair.ts`), now builds the two FS records for the full sweep, the background/manual scan and the creation-time check, with DW-347's shared-address pick. The scan scores stored-state fields (`loadStoredFieldsBatch`, one batched read per scan in `duplicateScanFields.ts`); a side with no stored row (a Company, a non-current entity) falls back to its properties with full email/phone lists (`extractScoringFields`). An agent-scoped scan stays on that properties fallback, because the stored state is not agent-scope filtered (DW-360). The creation-time check builds both sides from properties with full lists. `entityToFsRecord` and `contactDataToFsRecord` are gone. `UnifiedDedupMatcher.resolveSameSource` now prefers the live source-record connector intersection whenever a repo is wired, both ids are known and both sides have a live record, else the `aSource`/`bSource` string compare, else false; the sweep (ids only) is unchanged, and `scoreNormalized` callers get the same preference. `dedup-path-parity.integration.test.ts` (real SQLite) pins sweep/scan record parity, the non-precedence email match on the scan and at creation time, and live-record same-source on the scan (tombstoned shared connector: not same-source; live shared connector: same-source, whatever the `properties.source` strings). No existing scan or creation-time expectation changed. The corpus gate numbers did not move (autoMerged 1, queued 2, truncatedCandidates 0, skippedKeepSeparate 0). DW-359's shared-mailbox concern now also applies to the scan and creation-time paths.
 
 ### DW-359: Role or shared mailboxes count as an identity match
 
@@ -3853,4 +3856,13 @@ location: src/services/kg/workflows/deduplication/blocking/contactKeyFields.ts (
 source_spec: `spec-dw-346-347-348-source-record-dedup.md`
 severity: medium
 reason: A role or shared mailbox (info@, a household address) counts as an identity match. Since DW-347, a non-precedence shared mailbox on both sides scores email = 1 in the sweep; it already did when both sides' precedence value was the mailbox. Two different people at the same company or household can then reach the auto band on name similarity plus the mailbox. Consider excluding role mailboxes from identity agreement, or requiring the shared value to be a precedence value on at least one side.
+status: open
+
+### DW-360: Agent-scoped duplicate scans score properties, not stored state
+
+origin: Lot X (`spec-dw-356-357-358-dedup-path-parity.md`), 2026-11-27
+location: src/services/kg/workflows/duplicateScanFields.ts (createScanFieldsLoader), src/services/kg/workflows/deduplication/blocking/BlockingKeyService.ts (loadStoredFieldsBatch)
+source_spec: `spec-dw-356-357-358-dedup-path-parity.md`
+severity: low
+reason: DW-358 moved the scan onto stored-state fields, but an agent-scoped scan (`runFullScan` with `agent_scope`, Story 72.5) stays on the properties fallback. The stored-state reader pulls Email/Phone entity values and source-record payloads with no agent-scope filter, and the scan's match reasons carry the compared values, so an agent scan could otherwise surface an address that 72.5 hides. Agent scans therefore still score each side's properties (full email/phone lists, through the shared pair builder), and can rank a pair differently from the user's scan. Make the stored-state read agent-scope aware (filter sensitive Email/Phone entities and out-of-scope sources) if agent scan parity matters.
 status: open

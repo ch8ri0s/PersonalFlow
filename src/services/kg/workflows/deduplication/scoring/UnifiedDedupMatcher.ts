@@ -205,21 +205,29 @@ export class UnifiedDedupMatcher {
 
   /**
    * `sameSource` resolution order:
-   *  1. Explicit `aSource`/`bSource` strings, if both given — direct compare.
-   *  2. `ContactSourceRecordRepository`, if injected and both ids given —
-   *     intersect each entity's set of connectors that have written a live
-   *     source record for it (DW-348: a tombstoned record — a deleted Apple
-   *     card — no longer counts).
+   *  1. `ContactSourceRecordRepository`, if injected, both ids given and
+   *     BOTH entities have at least one live source record — intersect the
+   *     connectors that wrote them (DW-348: a tombstoned record — a deleted
+   *     Apple card — no longer counts). DW-358: this wins over the
+   *     `aSource`/`bSource` strings, so a stale `properties.source` neither
+   *     joins two contacts from different connectors nor splits two from
+   *     the same one.
+   *  2. Explicit `aSource`/`bSource` strings, if both given — direct compare
+   *     (a side without live records, or the creation-time check, which has
+   *     no id for the new contact).
    *  3. Default `false` (can't determine -> treat as not same-source, the
    *     conservative choice since `sameSource=true` only ever DOWNGRADES a
    *     band, never upgrades one — see `FellegiSunterMatcher.classify`).
    */
   private resolveSameSource(ids: ScorePairIds): boolean {
+    const fromRecords = this.sameSourceFromLiveRecords(ids);
+    if (fromRecords !== undefined) return fromRecords;
+
     // Guard `!= null` (not `!== undefined`): a scanned entity with no source
     // column yields a runtime `null` (e.g. DuplicateScanService reads
     // `entity.source`), and `null.trim()` would throw and abort the whole
-    // scan. A missing source on either side falls through to the source-record
-    // repo / conservative `false` (not same-source) path below.
+    // scan. A missing source on either side falls through to the
+    // conservative `false` (not same-source) below.
     if (ids.aSource != null && ids.bSource != null) {
       // Normalize casing/whitespace before comparing — every other field is
       // normalized, so 'LinkedIn' vs 'linkedin' (or a trailing space from an
@@ -230,17 +238,25 @@ export class UnifiedDedupMatcher {
       );
     }
 
-    if (this.sourceRecordRepo && ids.aId && ids.bId) {
-      const connectorsA = new Set(
-        this.sourceRecordRepo.getLiveByEntity(ids.aId).map((r) => r.connector)
-      );
-      const connectorsB = this.sourceRecordRepo
-        .getLiveByEntity(ids.bId)
-        .map((r) => r.connector);
-      return connectorsB.some((connector) => connectorsA.has(connector));
-    }
-
     return false;
+  }
+
+  /**
+   * Step 1 of {@link resolveSameSource}: whether the two entities' live
+   * source records share a connector, or undefined when that cannot be told
+   * (no repo, a missing id, or a side with no live record).
+   */
+  private sameSourceFromLiveRecords(ids: ScorePairIds): boolean | undefined {
+    if (!this.sourceRecordRepo || !ids.aId || !ids.bId) return undefined;
+    const connectorsA = new Set(
+      this.sourceRecordRepo.getLiveByEntity(ids.aId).map((r) => r.connector)
+    );
+    if (connectorsA.size === 0) return undefined;
+    const connectorsB = this.sourceRecordRepo
+      .getLiveByEntity(ids.bId)
+      .map((r) => r.connector);
+    if (connectorsB.length === 0) return undefined;
+    return connectorsB.some((connector) => connectorsA.has(connector));
   }
 
   /**

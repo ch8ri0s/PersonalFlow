@@ -11,8 +11,12 @@
  *
  * Same shape as the consent backfill (`consent-backfill.ts`):
  * - fire-and-forget from `registerServiceHandlers`, never rejects;
- * - the seal (`dedup.blockingKeyRekey.v1`) is written LAST, only after every
+ * - the seal (`dedup.blockingKeyRekey.v2`) is written LAST, only after every
  *   contact was re-keyed, so a partial failure retries on the next launch;
+ *   DW-356 bumped it from v1 so every install re-keys once more: contacts
+ *   keyed before DW-346 lack the source-record company/LinkedIn keys,
+ *   and keys written from since-tombstoned records (DW-339) are stale. A
+ *   v1 seal left by an earlier run is ignored, not deleted;
  * - consecutive failures are counted and the condition is logged with a
  *   greppable marker at the threshold;
  * - idempotent: a re-run recomputes the same keys.
@@ -32,8 +36,11 @@ import {
 import type { BlockingKeyService } from '../../services/kg/workflows/deduplication/blocking/BlockingKeyService';
 import { REKEY_CHUNK_SIZE } from './contactDedupWiring';
 
-/** Settings key: `true` once every current contact was re-keyed. */
-export const BLOCKING_KEY_REKEY_SEAL_KEY = 'dedup.blockingKeyRekey.v1';
+/**
+ * Settings key: `true` once every current contact was re-keyed. DW-356: v2
+ * (the v1 seal, `dedup.blockingKeyRekey.v1`, no longer counts).
+ */
+export const BLOCKING_KEY_REKEY_SEAL_KEY = 'dedup.blockingKeyRekey.v2';
 
 /** Settings key: consecutive failed runs, reset to 0 on success. */
 export const BLOCKING_KEY_REKEY_FAILURE_COUNT_KEY =

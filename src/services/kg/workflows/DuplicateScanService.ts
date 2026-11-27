@@ -263,8 +263,10 @@ export class DuplicateScanService extends DatabaseServiceBase {
    *
    * DW-358: both sides are scored on their stored state through the shared
    * pair builder, as in the full sweep. The `properties.source` strings are
-   * still passed: the matcher uses them only when a side has no live source
-   * record.
+   * still passed: the matcher uses them only when a side's live records
+   * cannot be read (not loaded, and no repository wired or its read threw)
+   * and neither side is known to have none. A side with no live record is
+   * not same-source (DW-361).
    */
   private scoreContactPair(
     contact1: Entity,

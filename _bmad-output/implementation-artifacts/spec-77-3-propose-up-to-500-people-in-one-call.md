@@ -115,11 +115,11 @@ context:
 ## Tasks & Acceptance
 
 **Execution:**
-- [ ] `ContactSuggestionPipeline.ts`: per-item outcomes and a prefetched-sets option.
-- [ ] `proposeContact.ts`: a shared `proposeOne`, the blocklist check, and the `propose-batch` handler with prefetch, the in-batch repeat set and yielding.
-- [ ] `writeResults.ts`, `entries.ts`, `handlers.ts`, `toolProjections.ts`, `returnedEntityIds.ts`: tool registration, batch result validation and audit.
-- [ ] Snapshot, skill template and regenerated files.
-- [ ] Tests: every matrix row; `propose-contact` unchanged; ledger integration (mixed batch, Sensitive hiding, mode off); perf test.
+- [x] `ContactSuggestionPipeline.ts`: per-item outcomes and a prefetched-sets option.
+- [x] `proposeContact.ts`: a shared `proposeOne`, the blocklist check, and the `propose-batch` handler with prefetch, the in-batch repeat set and yielding.
+- [x] `writeResults.ts`, `entries.ts`, `handlers.ts`, `toolProjections.ts`, `returnedEntityIds.ts`: tool registration, batch result validation and audit.
+- [x] Snapshot, skill template and regenerated files.
+- [x] Tests: every matrix row; `propose-contact` unchanged; ledger integration (mixed batch, Sensitive hiding, mode off); perf test.
 
 **Acceptance Criteria:**
 - Given 1–500 items, when `propose-batch` runs, then it returns one result per item in input order with 77.1 codes, and `possible_duplicate_of` where 77.2 flags one.
@@ -135,6 +135,19 @@ context:
 - `npm run typecheck && npm run lint && npm run check:circular` -- expected: clean
 
 ## Implementation Notes
+
+- **Tool file split:** the handler lives in `tools/proposeBatch.ts` (the catalog guards need one file per tool name, and `proposeContact.ts` would pass the 500-line limit). It runs every item through `proposeContact.ts`'s exported `proposeOne`, so the two tools share one per-item path. `catalogBindings.test.ts` gained `DELEGATES_TO` (`propose-batch` → `propose-contact`) for the requires-vs-reads check; the non-service allowlist is unchanged (the `aiSuggestionRepository` reach stays attributed to `propose-contact`).
+- **Blocklist:** a new `AgentSurfaceServices` member `suggestionBlocklist` (`Pick<SuggestionBlocklistService, 'findBlockedEmails'>`), wired in `buildAgentSurfaceServices` and `headlessInit`, declared in both tools' `requires`. `findBlockedEmails` reads the batch's addresses in one `IN (…)` per 500; a read error degrades to "not blocked".
+- **Prefetch, once per call:** pending contact suggestions from every source (newest first: address → id), dismissed contact suggestions, and the blocklist. `propose-contact` uses the same prefetch for its one address, so its responses are unchanged except that a blocklisted address now answers `dismissed` (the pipeline's own dismissed answer, word for word). Dismissed / blocklisted is checked after `already_pending` and before company inference and scoring; the answer is the one the pipeline gave before, it just skips the scoring work.
+- **Pipeline:** `processDiscoveredContacts` takes a fifth `options` argument (`{ existing }`, a prefetched dedup set that replaces its two 10k scans) and returns `data.outcomes`, one per input contact (`created` with id, `duplicate`, `noise`, `pending_cap`, `failed`). Gmail callers pass nothing and behave as before. The tool reads `outcomes[0]` and falls back to the counters for stubs that omit it.
+- **Batch answer:** compact JSON `{ results, counts, message }`; items carry only `index`, `email`, `result`, `reason`, `suggestion_id`, `contact`, `possible_duplicate_of`. `writeBatchResponse`, `countBatchResults` and `isWriteBatchResult` live in `writeResults.ts`; `writeResultAuditReason` reports `pending_cap` for a batch with any capped item. Over the limit, the whole call answers a single item body `refused` / `over_limit` (no rows written, nothing scanned).
+- **A failed write inside a batch** (the pipeline wrote nothing, an id could not be read back, or an item threw) has no write-result code. Such an item answers `refused` / `invalid` with an `error` text saying why; the skill doc tells the agent to report it, never to treat the person as a bulk sender. A pipeline that cannot load fails the whole call before anything runs (errors, as `propose-contact` does).
+- **Repeats:** the second occurrence of an address in one call answers `already_pending` with the first occurrence's `suggestion_id` when it had one (proposed or already pending); a repeat of an address whose first occurrence was refused otherwise carries no id.
+- **Provenance:** batch proposals are stamped `tool: 'propose-batch'`; `origin` is the call's.
+- **Limits:** `PROPOSE_BATCH_MAX_ITEMS = 500` sits in `agentProposal.ts` beside `AGENT_PENDING_CAP` (now `= PROPOSE_BATCH_MAX_ITEMS`); in `writeResults.ts` it formed a type-import cycle with the catalog.
+- **Headless empty batch:** through the ledger dispatcher an empty `items` answers `INVALID_INPUT`; on the headless MCP server the SDK validates the schema first (as for every tool) and answers its own input-validation error.
+- **Audit coalescing:** a capped batch is audited `refused` / `pending_cap`, but the auditor coalesces refusals per `(host, reason)` in a 10 s window, so a second capped call inside the window adds to the first row's count rather than writing its own.
+- **Benchmark** (`tests/performance/proposeBatch.perf.test.ts`, runs with `PF_AGENT_DISPATCH_PERF`, added to the nightly `agent-dispatch-perf` job): locally, 2,000 contacts, 200 items in about 1.0 s with lag p95 about 15 ms (max 31 ms); 500 items in about 2.7 s. The fixture's people need `sent_count` > 0: send-only addresses are filtered as noise. `agentBurst.perf.test.ts` now keeps to read tools; it had failed since 77.1 served `propose-contact` without an argument builder.
 
 ## Spec Change Log
 

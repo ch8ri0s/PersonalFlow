@@ -3893,3 +3893,11 @@ source_spec: `spec-dw-356-357-358-dedup-path-parity.md`
 severity: low
 reason: DW-358 moved the scan onto stored-state fields, but an agent-scoped scan (`runFullScan` with `agent_scope`, Story 72.5) stays on the properties fallback. The stored-state reader pulls Email/Phone entity values and source-record payloads with no agent-scope filter, and the scan's match reasons carry the compared values, so an agent scan could otherwise surface an address that 72.5 hides. Agent scans therefore still score each side's properties (full email/phone lists, through the shared pair builder), and can rank a pair differently from the user's scan. Same-source is unaffected: the scan preloads live connectors for scoped scans too (no values leave the matcher). Make the stored-state read agent-scope aware (filter sensitive Email/Phone entities and out-of-scope sources) if agent scan parity matters.
 status: open
+
+### DW-360: No test that a scripted burst of agent calls stays audited, rate-limited and redacted per call
+
+origin: research note `_bmad-output/planning-artifacts/research/technical-code-mode-agent-surface-impact-2026-11-27.md` (recommendation 1), 2026-11-27
+location: src/electron/main/agentDispatcher/agentDispatcher.ts, src/mcp/catalog/registerCatalog.ts
+severity: low
+reason: Hosts now run tools from code (Anthropic programmatic tool calling, host-side code mode), so one script can issue many calls back to back with no model turn in between. The AD-22 pipeline is per call by design, but no test drives it that way. Add an integration test where one host session issues a burst of read calls and assert: one audit row per call, the rate limit refuses the calls over the limit with a typed error, and the response filter (redacted fields, AD-25) applies to every response. Not a known defect; a missing proof. The id skips DW-356 to DW-359 because open branches already use them.
+status: open

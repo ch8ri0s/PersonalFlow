@@ -66,6 +66,28 @@ describe('createHostGrantGate', () => {
     expect(snapshots.forCall(refused)).toBeUndefined();
   });
 
+  it('admittedMode reads the mode from the snapshot the call was admitted with (Story 77.4)', async () => {
+    const ADD = getCatalogEntry('add-contact');
+    const call = { ...AT };
+    expect(gate.admittedMode?.(call, ADD)).toBeUndefined();
+    expect(await gate.check(call, ADD)).toBeNull();
+    expect(gate.admittedMode?.(call, ADD)).toBe('propose');
+    expect(gate.admittedMode?.(call, FIND)).toBe('on');
+
+    grants.modes['add-contact'] = 'direct';
+    grants.change('claude-code');
+    const next = { ...AT };
+    expect(await gate.check(next, ADD)).toBeNull();
+    expect(gate.admittedMode?.(next, ADD)).toBe('direct');
+
+    // A refused call has no admitted mode.
+    grants.modes['add-contact'] = 'off';
+    grants.change('claude-code');
+    const refused = { ...AT };
+    expect(await code(refused, ADD)).toBe('TOOL_OFF');
+    expect(gate.admittedMode?.(refused, ADD)).toBeUndefined();
+  });
+
   it('agent access off or unreadable: MCP_DISABLED and no grant is read', async () => {
     settings.values.mcp_enabled = false;
     expect(await code()).toBe('MCP_DISABLED');

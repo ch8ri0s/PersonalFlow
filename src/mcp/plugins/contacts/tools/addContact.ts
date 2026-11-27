@@ -16,7 +16,9 @@
  *   source.
  * - A visible contact owning one of the emails answers `refused` /
  *   `already_contact` with that contact, whatever `duplicate_handling` says;
- *   an owner the agent may not see answers `dismissed` (Story 72.5 D3). An
+ *   an owner the agent may not see answers `dismissed` (Story 72.5 D3), the
+ *   very answer an email the user dismissed before gets (a dismissed contact
+ *   suggestion or the FR-25 blocklist), so the two cannot be told apart. An
  *   email already in a pending or deferred contact suggestion answers
  *   `already_pending` with its id.
  * - A near-duplicate is never refused: the proposal is flagged
@@ -29,7 +31,8 @@
  * failure of this tool returns.
  *
  * The suggestion repository is reached through `proposeContact.ts`
- * (`findPendingContactProposal`, `createContactProposal`), never from here.
+ * (`findPendingContactProposal`, `findDismissedEmail`,
+ * `createContactProposal`), never from here.
  */
 
 import { ADD_CONTACT, type AgentToolArgs } from '../../../catalog/entries';
@@ -48,6 +51,7 @@ import {
 import {
   corporateDomainFor,
   createContactProposal,
+  findDismissedEmail,
   findExistingContact,
   findPendingContactProposal,
   normalizeEmail,
@@ -220,8 +224,9 @@ const PROPOSED_MESSAGE =
 const FLAGGED_MESSAGE =
   'Queued for review in PersonalFLOW → Suggestions, flagged as a possible duplicate of an existing contact (possible_duplicate_of). Nothing is added until the user decides whether it is a new contact or the same person; do not merge or re-propose.';
 
-const HIDDEN_OWNER_MESSAGE =
-  'This person cannot be proposed: the user dismissed them before. Not proposed.';
+/** Story 72.5 (D3): also the answer for an email whose owner is private. */
+const DISMISSED_MESSAGE =
+  'The user dismissed a suggestion for this person before. Not proposed; tell the user, who can add them in PersonalFLOW if they changed their mind.';
 
 const ALREADY_CONTACT_MESSAGE =
   'This person is already a contact (one of the emails belongs to them). Nothing was proposed; use update-contact or add-note on the existing contact instead.';
@@ -231,6 +236,13 @@ const ALREADY_PENDING_MESSAGE =
 
 const PENDING_CAP_MESSAGE =
   'This session already has the maximum number of proposals waiting for the user. Not proposed; ask the user to review the Suggestions Inbox first.';
+
+/** One body for a dismissed email and a private owner (D3). */
+function dismissedResponse() {
+  return writeResultResponse(
+    refused('dismissed', { message: DISMISSED_MESSAGE })
+  );
+}
 
 export function createAddContactHandler(
   services: AgentHandlerServices
@@ -248,11 +260,7 @@ export function createAddContactHandler(
 
       const emails = cleanEmails(args.emails);
       const owner = await findEmailOwner(services, scope, emails);
-      if (owner === 'hidden') {
-        return writeResultResponse(
-          refused('dismissed', { message: HIDDEN_OWNER_MESSAGE })
-        );
-      }
+      if (owner === 'hidden') return dismissedResponse();
       if (owner) {
         return writeResultResponse(
           refused('already_contact', {
@@ -270,6 +278,9 @@ export function createAddContactHandler(
             message: ALREADY_PENDING_MESSAGE,
           })
         );
+      }
+      if (await findDismissedEmail(services, emails)) {
+        return dismissedResponse();
       }
 
       const payload = buildProposalPayload(args, emails);

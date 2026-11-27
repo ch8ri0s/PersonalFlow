@@ -24,6 +24,8 @@ import type {
 } from '../../../../../src/electron/main/agentDispatcher/dispatcherSeams';
 import {
   LEDGER_SERVED_CLASSES,
+  LEDGER_SERVED_WRITE_TOOLS,
+  isLedgerServed,
   ledgerCatalog,
 } from '../../../../../src/electron/main/agentDispatcher/ledgerCatalog';
 import {
@@ -59,7 +61,11 @@ const CALL_CONTEXT = {
     session_id: FULL_CONTEXT.session_id,
     at: expect.any(String),
   },
+  // Story 77.4: the tool's mode on the admitted grant (read tools: `on`).
+  mode: 'on',
 };
+/** A propose-only or proposing write tool's call context (default grant). */
+const PROPOSE_CALL_CONTEXT = { ...CALL_CONTEXT, mode: 'propose' };
 const HEX_64 = /^[0-9a-f]{64}$/;
 const TUPLE_KEYS = [
   'action',
@@ -218,15 +224,14 @@ describe('createAgentDispatcher', () => {
       const { tools } = (await dispatcher.catalog(FULL_CONTEXT)) as {
         tools: { name: string }[];
       };
-      const expected = AGENT_CATALOG.filter((e) =>
-        LEDGER_SERVED_CLASSES.includes(e.class)
-      ).map((e) => e.name);
+      const expected = AGENT_CATALOG.filter(isLedgerServed).map((e) => e.name);
       expect(tools.map((t) => t.name)).toEqual(expected);
       expect(tools.length).toBeGreaterThan(0);
     });
 
-    it('serves read and propose-only (77.4 / 77.5 add write)', () => {
+    it('serves read and propose-only, and add-contact by name (Story 77.4)', () => {
       expect(LEDGER_SERVED_CLASSES).toEqual(['read', 'propose-only']);
+      expect(LEDGER_SERVED_WRITE_TOOLS).toEqual(['add-contact']);
     });
 
     it('lists propose-contact (Story 77.1)', async () => {
@@ -279,10 +284,9 @@ describe('createAgentDispatcher', () => {
       expect(audit.records[0].meta.params_hash).toMatch(HEX_64);
     });
 
-    // Story 77.1 serves propose-only; write tools wait for 77.4 / 77.5.
-    const unserved = AGENT_CATALOG.filter(
-      (e) => !LEDGER_SERVED_CLASSES.includes(e.class)
-    );
+    // Story 77.1 serves propose-only, 77.4 add-contact; the other write
+    // tools wait for 77.5 and the update-contact follow-up.
+    const unserved = AGENT_CATALOG.filter((e) => !isLedgerServed(e));
 
     it('has write entries to test against', () => {
       expect(unserved.map((e) => e.class)).toEqual(
@@ -460,7 +464,7 @@ describe('createAgentDispatcher', () => {
         name: 'propose-contact',
         arguments: ARGS,
       });
-      expect(handler).toHaveBeenCalledWith(ARGS, CALL_CONTEXT);
+      expect(handler).toHaveBeenCalledWith(ARGS, PROPOSE_CALL_CONTEXT);
       expect(audit.records[0].meta).toMatchObject({
         tool: 'propose-contact',
         outcome: 'succeeded',
@@ -517,6 +521,119 @@ describe('createAgentDispatcher', () => {
         arguments: ARGS,
       });
       expect(readAgentErrorCode(result)).toBe('TOOL_OFF');
+      expect(handler).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('add-contact (Story 77.4)', () => {
+    const ARGS = { first_name: 'Ada', emails: ['ada@example.com'] };
+    const KNOWN = '11111111-1111-4111-8111-111111111111';
+    const DUP = '22222222-2222-4222-8222-222222222222';
+
+    function itemResult(body: Record<string, unknown>) {
+      return {
+        content: [{ type: 'text' as const, text: JSON.stringify(body) }],
+      };
+    }
+
+    function withModes(tool_modes: Record<string, string>) {
+      grants.service.loadState.mockResolvedValue({
+        state: 'enabled',
+        row: {
+          host_id: FULL_CONTEXT.host_id,
+          display_name: null,
+          tool_modes,
+          merge_mode: 'off',
+          redacted_fields: [],
+          summaries_only: false,
+          created_at: 't',
+          updated_at: 't',
+        },
+      } as any);
+    }
+
+    it('is listed, runs with the caller and the propose mode, and audits the duplicate id', async () => {
+      const { tools } = (await dispatcher.catalog(FULL_CONTEXT)) as {
+        tools: { name: string }[];
+      };
+      expect(tools.map((t) => t.name)).toContain('add-contact');
+      handler.mockResolvedValue(
+        itemResult({
+          result: 'proposed',
+          suggestion_id: 'sug-1',
+          possible_duplicate_of: DUP,
+        })
+      );
+      await dispatcher.call(FULL_CONTEXT, {
+        name: 'add-contact',
+        arguments: ARGS,
+      });
+      expect(handler).toHaveBeenCalledWith(ARGS, PROPOSE_CALL_CONTEXT);
+      expect(audit.records[0].meta).toMatchObject({
+        tool: 'add-contact',
+        outcome: 'succeeded',
+        entity_ids_returned: [DUP],
+      });
+    });
+
+    it('audits an already_contact answer with the existing contact id', async () => {
+      handler.mockResolvedValue(
+        itemResult({
+          result: 'refused',
+          reason: 'already_contact',
+          contact: { id: KNOWN },
+        })
+      );
+      await dispatcher.call(FULL_CONTEXT, {
+        name: 'add-contact',
+        arguments: ARGS,
+      });
+      expect(audit.records[0].meta.entity_ids_returned).toEqual([KNOWN]);
+    });
+
+    it('audits refused / pending_cap when the session is at the cap', async () => {
+      handler.mockResolvedValue(
+        itemResult({ result: 'refused', reason: 'pending_cap' })
+      );
+      await dispatcher.call(FULL_CONTEXT, {
+        name: 'add-contact',
+        arguments: ARGS,
+      });
+      expect(audit.records[0].meta).toMatchObject({
+        tool: 'add-contact',
+        outcome: 'refused',
+        reason: 'pending_cap',
+      });
+    });
+
+    it('hands a direct grant through as direct (the handler proposes anyway)', async () => {
+      withModes({ 'add-contact': 'direct' });
+      await dispatcher.call(FULL_CONTEXT, {
+        name: 'add-contact',
+        arguments: ARGS,
+      });
+      expect(handler).toHaveBeenCalledWith(ARGS, {
+        ...CALL_CONTEXT,
+        mode: 'direct',
+      });
+    });
+
+    it('is refused TOOL_OFF by the gate when its grant mode is off', async () => {
+      withModes({ 'add-contact': 'off' });
+      const result = await dispatcher.call(FULL_CONTEXT, {
+        name: 'add-contact',
+        arguments: ARGS,
+      });
+      expect(readAgentErrorCode(result)).toBe('TOOL_OFF');
+      expect(handler).not.toHaveBeenCalled();
+    });
+
+    it('keeps update-contact unserved', async () => {
+      const result = await dispatcher.call(FULL_CONTEXT, {
+        name: 'update-contact',
+        arguments: { id: KNOWN, job_title: 'CTO' },
+      });
+      expect(readAgentErrorCode(result)).toBe('NOT_AVAILABLE_TO_HOSTS');
       expect(handler).not.toHaveBeenCalled();
     });
   });
@@ -581,7 +698,7 @@ describe('createAgentDispatcher', () => {
         arguments: ARGS,
       });
       expect(handler).toHaveBeenCalledTimes(1);
-      expect(handler).toHaveBeenCalledWith(ARGS, CALL_CONTEXT);
+      expect(handler).toHaveBeenCalledWith(ARGS, PROPOSE_CALL_CONTEXT);
       expect(audit.records).toHaveLength(1);
       expect(audit.records[0].meta).toMatchObject({
         tool: 'propose-batch',

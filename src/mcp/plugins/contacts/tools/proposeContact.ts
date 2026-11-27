@@ -440,6 +440,37 @@ export async function findPendingContactProposal(
   return findPendingSince(services, normalizeEmail(email));
 }
 
+/**
+ * Story 77.4: the first of `emails` (normalised) the user dismissed before —
+ * a dismissed contact suggestion from any source, or the
+ * `dismissed_email_blocklist` (FR-25) — or null. Each read degrades to "not
+ * dismissed" on error, as the propose tools' reads do.
+ */
+export async function findDismissedEmail(
+  services: AgentHandlerServices,
+  emails: string[]
+): Promise<string | null> {
+  if (emails.length === 0) return null;
+  const blocked = await services.suggestionBlocklist
+    .findBlockedEmails(emails)
+    .catch(() => new Set<string>());
+  for (const email of emails) {
+    if (blocked.has(email)) return email;
+    try {
+      const rows = await services.aiSuggestionRepository.findWithOptions({
+        status: 'dismissed',
+        suggestionType: 'contact',
+        payloadEmail: email,
+        limit: 1,
+      });
+      if (rows.length > 0) return email;
+    } catch {
+      // Not dismissed, as far as this read can tell.
+    }
+  }
+  return null;
+}
+
 /** Story 77.4: what queuing one `add-contact` proposal did. */
 export type ContactProposalWrite =
   | { status: 'created'; suggestion_id: string }

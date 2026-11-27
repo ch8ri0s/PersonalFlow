@@ -599,3 +599,21 @@ describe('propose-contact through the ledger dispatcher (Story 77.1)', () => {
     expect(pipeline.processDiscoveredContacts).not.toHaveBeenCalled();
   });
 });
+
+describe('propose-contact origin input (Story 77.1)', () => {
+  it('advertises the three origins but never refuses an unknown one', async () => {
+    const { PROPOSE_CONTACT } =
+      await import('../../../../../../src/mcp/catalog/entries');
+    const parse = (origin: unknown) =>
+      PROPOSE_CONTACT.input.safeParse({ email: 'ada@example.com', origin });
+    expect(parse('host_connector')).toMatchObject({
+      success: true,
+      data: { origin: 'host_connector' },
+    });
+    for (const origin of ['foo', '', 7, undefined]) {
+      const result = parse(origin);
+      expect(result.success).toBe(true);
+      expect(result.data?.origin).toBeUndefined();
+    }
+  });
+});

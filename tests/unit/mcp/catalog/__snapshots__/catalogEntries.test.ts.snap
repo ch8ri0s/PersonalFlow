@@ -426,6 +426,11 @@ exports[`tools/list as hosts see it > matches the snapshot of names, schemas, de
         },
         "origin": {
           "description": "Where this person's details came from: 'user_request' (the user asked you to add them), 'pasted_content' (text the user pasted or you read), or 'host_connector' (one of your own connectors, e.g. a mailbox). Shown to the user; defaults to 'pasted_content'.",
+          "enum": [
+            "user_request",
+            "pasted_content",
+            "host_connector",
+          ],
           "type": "string",
         },
         "received_count": {

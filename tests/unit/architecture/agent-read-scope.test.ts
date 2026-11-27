@@ -87,7 +87,7 @@ describe('agent read scope architecture (Story 72.5)', () => {
   ];
 
   it('scans every tool handler (guard against a vacuous pass)', () => {
-    expect(TOOL_FILES).toHaveLength(18);
+    expect(TOOL_FILES).toHaveLength(19);
   });
 
   it('no tool handler calls a raw read', () => {
@@ -110,8 +110,11 @@ describe('agent read scope architecture (Story 72.5)', () => {
       /\bagentReadService\b/.test(readFileUtf8(f))
     ).map((f) => relative(join(REPO_ROOT, 'src/mcp/plugins'), f));
     // Only remove-relation reads nothing itself: its relation and both
-    // endpoints are checked before it runs (`relation_id_args`).
+    // endpoints are checked before it runs (`relation_id_args`). Story 77.3:
+    // propose-batch reads through propose-contact's per-item path, whose
+    // file is counted here.
     expect(readers).toHaveLength(17);
+    expect(readers.some((f) => f.endsWith('proposeBatch.ts'))).toBe(false);
     expect(readers.some((f) => f.endsWith('removeRelation.ts'))).toBe(false);
   });
 

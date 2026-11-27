@@ -83,7 +83,7 @@ function tryWriteProvenanceFromSurvivorship(
 ): boolean {
   if (!deps.db) return false;
   try {
-    const records = new ContactSourceRecordRepository(deps.db).getByEntity(
+    const records = new ContactSourceRecordRepository(deps.db).getLiveByEntity(
       entityId
     );
     // Include pins so provenance names the same source the read overlay

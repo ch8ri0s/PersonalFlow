@@ -28,10 +28,7 @@ import { SuggestionAuditService } from './SuggestionAuditService';
 import { SuggestionBlocklistService } from './SuggestionBlocklistService';
 import { SuggestionQueryService } from './SuggestionQueryService';
 import { SuggestionWorkflowService } from './SuggestionWorkflowService';
-import type {
-  ProposalMergeFields,
-  ProposalMergeResult,
-} from './proposalMerge';
+import type { ProposalMergeFields, ProposalMergeResult } from './proposalMerge';
 import type {
   ApprovalResult,
   BulkOperationResult,

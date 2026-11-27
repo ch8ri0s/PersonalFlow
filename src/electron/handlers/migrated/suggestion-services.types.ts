@@ -64,8 +64,7 @@ export interface SuggestionHandlerServices {
    * as before and the merge is unavailable.
    */
   kgSearchService?:
-    | (CompanyLookupSearch & ProposalMergeApplyDeps['searchService'])
-    | null;
+    (CompanyLookupSearch & ProposalMergeApplyDeps['searchService']) | null;
 
   /**
    * AD-28 (Story 80.3): the composition root's graph-change port, handed to

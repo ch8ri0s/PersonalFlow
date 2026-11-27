@@ -137,14 +137,12 @@ function touchedRows(
   changed: TouchedRow[]
 ): TouchedRow[] {
   if (!snapshots || Object.keys(mark).length === 0) return changed;
-  const created: TouchedRow[] = snapshots
-    .rowsCreatedSince(mark)
-    .map((ref) => ({
-      entity_id: ref.id,
-      table: ref.table,
-      change: 'created',
-      before: null,
-    }));
+  const created: TouchedRow[] = snapshots.rowsCreatedSince(mark).map((ref) => ({
+    entity_id: ref.id,
+    table: ref.table,
+    change: 'created',
+    before: null,
+  }));
   return [...created, ...changed];
 }
 

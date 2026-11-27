@@ -156,13 +156,15 @@ async function possibleDuplicateOf(
 ): Promise<string | undefined> {
   try {
     const parsed = new NameParser().parse(discovered.name, discovered.email);
-    const id =
-      await services.proposalDuplicateMatcher.findPossibleDuplicate(scope, {
+    const id = await services.proposalDuplicateMatcher.findPossibleDuplicate(
+      scope,
+      {
         email: discovered.email,
         first_name: parsed.first_name ?? undefined,
         last_name: parsed.last_name ?? undefined,
         company: discovered.company?.company_name,
-      });
+      }
+    );
     return id ?? undefined;
   } catch (error) {
     await logScoringFailure(discovered.email, error);

@@ -189,7 +189,9 @@ function useProposalMerge(args: {
       const result = await suggestionClient.mergeIntoExisting({
         suggestionId: suggestion.id,
         targetEntityId: target.id,
-        fields: Object.fromEntries(rows.map((r) => [r.field, checked[r.field]])),
+        fields: Object.fromEntries(
+          rows.map((r) => [r.field, checked[r.field]])
+        ),
       });
       if (result.success) {
         onDone();

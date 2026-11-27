@@ -55,7 +55,9 @@ function candidateFields(
 ): Parameters<typeof contactDataToFsRecord>[0] {
   const raw = (entity.properties ?? {}) as Record<string, unknown>;
   const str = (key: string): string | undefined =>
-    typeof raw[key] === 'string' && raw[key] !== '' ? (raw[key] as string) : undefined;
+    typeof raw[key] === 'string' && raw[key] !== ''
+      ? (raw[key] as string)
+      : undefined;
   return {
     email: str('email'),
     first_name: str('first_name'),

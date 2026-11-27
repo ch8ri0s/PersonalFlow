@@ -60,8 +60,7 @@ export interface CurrentEmployment {
 }
 
 export type LinkedInNavigationTarget =
-  | { linkedinUrl: string }
-  | { searchQuery: string };
+  { linkedinUrl: string } | { searchQuery: string };
 
 /**
  * Structured error code surfaced by the channel when the contact behind

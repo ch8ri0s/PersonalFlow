@@ -3829,3 +3829,30 @@ source_spec: `_bmad-output/implementation-artifacts/spec-77-1-every-agent-propos
 severity: medium (unverified in practice)
 reason: The frozen 77.1 rule keys the cap on `(host_id, session_id)`. A session is one proxy connection, so a host that hits the cap can reconnect and propose 50 more, and loop. The 71.8 write budget (20/min per host, if #1107 lands) bounds the rate but not the Inbox total. A host-wide pending ceiling (e.g. count `source_context = agent:<host>` regardless of session) would bound it; that changes the frozen rule, so it needs Olivier's call. Number chosen past dev's DW-355 and the open 71.x PRs' DW-350..353/356.
 status: open
+
+### DW-358: "Keep as new" on a flagged agent proposal records no keep-separate decision
+
+origin: Story 77.2 review (blind hunter), 2026-11-27
+location: src/services/kg/workflows/suggestionApproval/suggestionAppliers.ts (`createEntityApplier`), src/renderer/src/components/suggestions/SuggestionCard.tsx
+source_spec: `_bmad-output/implementation-artifacts/spec-77-2-a-proposed-person-who-may-already-be-a-contact-is-flagged-not-duplicated.md`
+severity: medium
+reason: Keep as new runs the plain approve path and drops `possible_duplicate_of`, so the new contact and the flagged one carry no keep-separate pair; the next dedup scan can offer the same pair the user just rejected. Recording a keep-separate pair on approval would honour the decision. Number chosen past dev's DW-355 and the open PRs' DW-350..353/356/357.
+status: open
+
+### DW-359: Proposal duplicate scoring reads only a candidate's `properties.email`
+
+origin: Story 77.2 review (blind hunter) and build notes, 2026-11-27
+location: src/services/kg/agentSurface/ProposalDuplicateMatcher.ts (`candidateFields`)
+source_spec: `_bmad-output/implementation-artifacts/spec-77-2-a-proposed-person-who-may-already-be-a-contact-is-flagged-not-duplicated.md`
+severity: medium
+reason: Contacts added through `add-contact` keep their address on `Email` entities / `emails[]`, so the email field compares as missing and a name variant ("Jon"/"John Smith", no shared company) scores `review` and is flagged, while the same person with a stored `email` scores `no_match`. Feeding the candidate's primary `has_email` address into the record would make the outcome consistent. Errs toward flagging; the user still decides.
+status: open
+
+### DW-360: A spelling variant with no shared company is not flagged as a possible duplicate
+
+origin: Story 77.2 build, decided by Olivier 2026-11-27
+location: src/services/kg/agentSurface/ProposalDuplicateMatcher.ts, scoring/UnifiedDedupMatcher.ts
+source_spec: `_bmad-output/implementation-artifacts/spec-77-2-a-proposed-person-who-may-already-be-a-contact-is-flagged-not-duplicated.md`
+severity: low
+reason: The candidate search was widened (last name, inferred company), but the unchanged scorer rates "Jon Smith" vs "John Smith" with different emails and no shared company `no_match`. Catching it needs a scorer or threshold change for proposals, which 77.2 forbids.
+status: open

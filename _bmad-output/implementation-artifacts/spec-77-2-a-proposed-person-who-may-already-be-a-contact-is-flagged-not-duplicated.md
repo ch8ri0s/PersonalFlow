@@ -2,7 +2,7 @@
 title: 'Story 77.2 — A proposed person who may already be a contact is flagged, not duplicated'
 type: 'feature'
 created: '2026-11-27'
-status: 'in-progress'
+status: 'done'
 baseline_commit: '21589a1436995a10becdc6c46d9150b7e5a80d41'
 route: 'dispatch'
 review_loop_iteration: 0
@@ -137,3 +137,28 @@ None. Q1 (Merge into existing) resolved 2026-11-27: field-by-field apply onto th
 - 2026-11-27 (Olivier, after build): the scorer rates "Jon Smith"/"John Smith" with different emails `no_match` unless the company matches, and `findDuplicates` (name `LIKE`) never returns John for Jon. Decision: widen the candidate search by last name and by inferred-company domain; scorer and thresholds unchanged. The near-duplicate matrix row is split into the cases that now flag and the one that does not (recorded as a DW follow-up).
 
 ## Review Triage Log
+
+Pass 1 (2026-11-27; blind hunter = BH, edge-case hunter = EC, verification gap = VG):
+
+| # | Source | Finding | Verdict | Route / evidence |
+|---|---|---|---|---|
+| 1 | BH, EC, VG | Company extractor load / `extractCompanyFromEmail` ran outside the fallback, so a failure aborted the proposal | medium | patch — `inferCompanySafely` queues with no company; test with a rejecting loader (edb7d3551) |
+| 2 | BH, EC, VG | Merge linked the company by exact name (`findOrCreateCompany`), ignoring domain / matched id, so it could create a duplicate company approval would not; created company stamped `linkedin_diff` | medium | patch — merge resolves matched id → `findExistingCompany` (domain, name) → create with `suggestion_approval` source; seeded-company integration test (0b7df6837) |
+| 3 | BH | Ticking Company on a contact with a current employer rotates it, but the dialog said "Nothing else changes" with no warning | medium | patch — "Replaces current employer {name}" hint, accurate copy, rotation integration test (2beff26ef) |
+| 4 | BH, EC | 25-candidate cap applied before the scope filter; hidden `findDuplicates` hits could crowd out in-scope company candidates | medium | patch — scope-filter each recall before pooling; crowding test (02dd8b8e7) |
+| 5 | BH, EC | A last name containing `%` turns the strict property filter into `LIKE` (EntityQueryBuilder :339) | low | patch — skip the last-name recall on `%` (02dd8b8e7) |
+| 6 | BH, EC | Last-name recall is case-sensitive | low | rejected — `NameParser` title-cases proposed names; case-insensitive equality needs a query-builder change (new complexity) for a rare case |
+| 7 | BH | Merged email always stored as `work` | low | patch — `emailTypeFor` via `isPublicEmailProvider` |
+| 8 | EC | A deferred flagged proposal showed no flag and only Approve (approve accepts deferred), silently creating the duplicate | medium | patch — flag + three actions for pending and deferred; merge accepts both |
+| 9 | VG | Production wiring of `companySearch` / `proposalMergeApplier` unobserved by tests | medium | patch — mocked constructor records deps (ac8be8858) |
+| 10 | BH | No rollback test for a merge failing after the email is linked | medium | patch — forced `updateEntity` failure: suggestion pending, no Email added |
+| 11 | BH | Keep as new records no keep-separate pair, so later dedup scans re-offer the pair | medium | defer — DW-358; the frozen rule maps Keep as new to the existing approve path |
+| 12 | BH | Scorer reads only `properties.email`; contacts whose email lives on `Email` entities / `emails[]` compare as missing and can be flagged | medium | defer — DW-359 (also noted in Implementation Notes); errs toward flagging, user decides on the card |
+| 13 | BH | Merge provenance label omits the agent host; `has_email` stamped `suggestion_approval`; timestamp per-applier | low | rejected — the suggestion row keeps `payload.provenance` (host, session) and the audit records the actor; cosmetic |
+| 14 | BH | Tracker (in-progress) disagrees with spec (in-review); DW follow-up referenced but absent | low | rejected — tracker and spec flip together at step 5 (repo convention); DW-358..360 added in this pass |
+| 15 | BH | No agent-actor merge test; `sameCompany` swallows relation errors while other recalls throw | low | rejected — merge is UI-only today; any recall failure still falls back to an unflagged proposal |
+| 16 | BH | `useDuplicateTarget` treats a transient IPC error as "missing"; null id stays loading | low | rejected — the hook is only mounted with a flag id; a transient error only disables Merge until the next render, no data harm |
+| 17 | EC | Email ownership lookup is case-sensitive against a mixed-case stored Email | maybe-false (would be low) | rejected — Email addresses are normalised to lower case on write paths; would only matter for legacy rows |
+| 18 | EC | Several `has_email` owners, or a soft-deleted owner, can produce a spurious `EMAIL_OWNED_BY_OTHER` | low | rejected — refusal is the safe outcome and writes nothing |
+| 19 | EC | Unwired `proposalMergeApplier` gives a generic error instead of a refusal code | low | rejected — always wired in production (asserted by #9) |
+| 20 | — | "Jon Smith" with no shared company is not flagged (renegotiated scope) | n/a | defer — DW-360, per the Spec Change Log |

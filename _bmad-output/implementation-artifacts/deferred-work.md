@@ -3810,3 +3810,12 @@ status: open
 - source_spec: none
   summary: Story 77.1 contact-page half — on a contact's detail page, fields that came from approved agent proposals show "via {host}, {date} · accepted by you", derived from the approved proposals and never from entity properties (FR-8, UX-DR5).
   evidence: Split from Story 77.1 by Olivier on 2026-11-26 (bmad-build multi-goal check, "A + B now, C later"); it reads the provenance stamp 77.1 adds, so it ships after it.
+
+### DW-357: The agent pending cap is per (host, session), so a host that reconnects starts a fresh 50
+
+origin: Story 77.1 review (edge-case hunter), 2026-11-27
+location: src/repositories/aiSuggestion/AISuggestionCRUDRepository.ts (`createWithinPendingCap`), src/services/kg/integrations/ContactSuggestionPipeline.ts
+source_spec: `_bmad-output/implementation-artifacts/spec-77-1-every-agent-proposal-says-which-agent-sent-it-and-asking-first-becomes-the-default.md`
+severity: medium (unverified in practice)
+reason: The frozen 77.1 rule keys the cap on `(host_id, session_id)`. A session is one proxy connection, so a host that hits the cap can reconnect and propose 50 more, and loop. The 71.8 write budget (20/min per host, if #1107 lands) bounds the rate but not the Inbox total. A host-wide pending ceiling (e.g. count `source_context = agent:<host>` regardless of session) would bound it; that changes the frozen rule, so it needs Olivier's call. Number chosen past dev's DW-355 and the open 71.x PRs' DW-350..353/356.
+status: open

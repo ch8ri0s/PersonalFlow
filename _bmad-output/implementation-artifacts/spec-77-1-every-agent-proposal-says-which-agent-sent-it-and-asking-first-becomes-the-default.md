@@ -127,3 +127,28 @@ context:
 ## Spec Change Log
 
 ## Review Triage Log
+
+Layers: blind hunter (BH), edge-case hunter (EC), verification gap (VG). Review iteration 0.
+
+| # | Layer | Finding | Verdict | Evidence | Route |
+|---|---|---|---|---|---|
+| 1 | VG | Approving an agent proposal writes `agent_confidence` into the Contact's properties | high | `createEntityApplier` strips `company`/`provenance` only; pipeline now adds `agent_confidence` | patch |
+| 2 | BH | Spec decision says 0.5 shows under "medium"; Inbox has only High ≥ 0.8 / Low ≤ 0.6 | medium | `useSuggestionsInbox.ts` bands | Olivier reconfirmed 0.5 under Low; frozen wording corrected |
+| 3 | BH | `triage-inbox` prompt never passes `origin`, so connector-sourced proposals read "from pasted content" | medium | `triageInbox.ts:43` | patch |
+| 4 | BH | Agent skill doesn't describe `origin`, the result envelope or `pending_cap` | medium | `SKILL_MD` unchanged | patch |
+| 5 | BH | `origin` advertised as free string | low | hosts see no enum; typos silently downgraded | patch (enum + lenient fallback) |
+| 6 | BH, EC | Pending cap ignores deferred proposals | medium | counts `status = 'pending'` only | patch |
+| 7 | BH, EC | `createWithinPendingCap` overrides `sourceContext` silently; null post-insert read counted as refused | low | direct corrections | patch |
+| 8 | BH | `'agent:'` literal redefined in four places | low | drift risk | patch |
+| 9 | BH | Four reasons never emitted; two refusal vocabularies | low | gate keeps typed errors by design | patch (doc comment) |
+| 10 | BH | Leftover `ToolText` alias; wrong "input order" comment | low | direct corrections | patch |
+| 11 | BH | "From agents" vs "assistant" wording | low | product copy uses assistant | patch |
+| 12 | EC | Empty state misleads when the source filter is on | low | generic "no pending suggestions" | patch |
+| 13 | BH, VG | Renderer source line, IPC prefix mapping, add/update-contact result fields untested | medium | mutations pass all tests (VG) | patch |
+| 14 | EC | Host reconnect resets the per-session cap | medium (unverified) | frozen rule is per (host, session) | defer DW-357 |
+| 15 | BH | `status` renamed to `legacy_status` breaks old readers now | false | spec mandates `legacy_status` | reject |
+| 16 | BH | `not_proposed` became an error result | low | the write failed; an error is the honest answer | reject |
+| 17 | BH | Non-`pending_cap` refusals audited `succeeded` | low | tool ran; only the cap is an audited refusal per spec | reject |
+| 18 | BH | From agents filter excludes legacy `mcp-agent` rows | low | frozen rule: source starting `agent:` | reject |
+| 19 | BH | add-contact fuzzy duplicates refused `already_contact` | low | closest code in the closed list; 77.2 owns "may already be" | reject |
+| 20 | EC | Pipeline duplicate answered `dismissed` when a race left it pending | low | needs a race against the tool's own pending scan | reject |

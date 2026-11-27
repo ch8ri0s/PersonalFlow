@@ -34,6 +34,7 @@ import type {
   AISuggestionAudit,
   AISuggestionRow,
   ApprovalAuditRowInput,
+  SuggestionRedactionCounts,
   AuditAction,
   CreateSuggestionInput,
   SuggestionQueryOptions,
@@ -251,6 +252,19 @@ export class AISuggestionRepositoryFacade extends BaseRepository<
 
   async getAuditHistory(suggestionId: string): Promise<AISuggestionAudit[]> {
     return this.audit.getAuditHistory(suggestionId);
+  }
+
+  /** DW-335 — redact a deleted Contact from the suggestion tables. */
+  redactContact(contactId: string): SuggestionRedactionCounts {
+    return this.audit.redactContact(contactId);
+  }
+
+  /** DW-335 — deleted Contacts the startup sweep still has to redact. */
+  findUnredactedDeletedContactIds(options: {
+    after: string;
+    limit: number;
+  }): string[] {
+    return this.audit.findUnredactedDeletedContactIds(options);
   }
 
   /**

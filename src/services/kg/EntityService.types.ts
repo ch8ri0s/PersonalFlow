@@ -107,6 +107,15 @@ export interface EntityEventPayload {
 
 export type EntityEventHandler = TypedEventHandler<EntityEventPayload>;
 
+/**
+ * DW-335: why an entity is deleted. `'merge'` marks a duplicate retired by a
+ * merge (its data lives on in the survivor); the `'deleted'` event carries it
+ * as `metadata.cause` so subscribers can tell a merge from a user delete.
+ */
+export interface DeleteEntityOptions {
+  cause?: 'merge';
+}
+
 export interface EntityService {
   // Inherited from BaseService
   initialize(): Promise<void>;
@@ -165,7 +174,8 @@ export interface EntityService {
   ): Promise<ServiceResult<{ lastVerifiedAt: string }>>;
   deleteEntity(
     id: string,
-    userId?: string
+    userId?: string,
+    options?: DeleteEntityOptions
   ): Promise<ServiceResult<DeleteEntityResult>>;
   getCascadeImpact(
     id: string

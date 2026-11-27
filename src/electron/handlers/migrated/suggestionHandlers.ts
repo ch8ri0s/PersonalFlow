@@ -20,6 +20,7 @@ import {
 import { JobChangeHintSuppressionRepository } from '../../../repositories/JobChangeHintSuppressionRepository';
 import { TransactionManager } from '../../../services/kg/TransactionManager';
 import { CompanyRelationManager } from '../../../services/kg/workflows/contactRelation/company/CompanyRelationManager';
+import { TagNormalizationService } from '../../../services/kg/workflows/TagNormalizationService';
 import {
   normalizeExperienceDate,
   toStorableDate,
@@ -299,6 +300,17 @@ function getSuggestionService(
       // Story 77.2: an agent proposal's inferred company is looked up (by
       // domain, then name) before approval creates one.
       companySearch: services.kgSearchService ?? undefined,
+      // Story 77.4: an approved add-contact proposal's tags are normalised
+      // into Tag entities, and its note written, in the approval
+      // transaction.
+      tagNormalizer: services.kgRelationshipService
+        ? new TagNormalizationService(
+            db,
+            services.kgEntityService,
+            services.kgRelationshipService
+          )
+        : undefined,
+      noteWriter: services.kgContactWorkflowService ?? undefined,
       // Story 77.2: "Merge into existing" applies the ticked proposed fields
       // onto the flagged contact — name / company through the SAME shared
       // diff/apply engine, the email through the email-ownership path.

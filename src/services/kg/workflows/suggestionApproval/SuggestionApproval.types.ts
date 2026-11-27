@@ -200,6 +200,29 @@ export interface SuggestionApprovalDependencies {
    */
   companySearch?: CompanyLookupSearch;
   /**
+   * Story 77.4 — normalises an approved contact proposal's `tags` into Tag
+   * entities and `tagged_with` relations (`TagNormalizationService`).
+   * `undefined` → approving a proposal that carries tags throws, leaving it
+   * pending.
+   */
+  tagNormalizer?: {
+    normalizeEntityTags(entityId: string, userId?: string): Promise<unknown>;
+  };
+  /**
+   * Story 77.4 — writes an approved contact proposal's note (the contact
+   * workflow's `addNote`). `undefined` → approving a proposal that carries a
+   * note throws, leaving it pending.
+   */
+  noteWriter?: {
+    addNote(params: {
+      contactId: string;
+      content: string;
+      title?: string;
+      format?: 'plain' | 'markdown';
+      userId?: string;
+    }): Promise<ServiceResult<Entity>>;
+  };
+  /**
    * AD-28 (Story 80.3) — outward channel for committed changes. The
    * service's suggestion repository announces every suggestion write
    * (`entity_type: 'suggestion'`), and a confirmed conflict approval

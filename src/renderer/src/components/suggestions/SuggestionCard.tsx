@@ -19,6 +19,11 @@ import { ConfidenceBadge } from '../ai/ConfidenceBadge';
 import { cn } from '../../lib/utils';
 import { typeIcons } from './SuggestionTypeIcons';
 import { SuggestionSourceLine } from './SuggestionSourceLine';
+import { DuplicateFlag } from './duplicate/DuplicateFlag';
+import {
+  possibleDuplicateOf,
+  proposedCompanyName,
+} from './duplicate/proposalPayload';
 import type { Suggestion, SuggestionType } from '../../hooks/ai/useSuggestions';
 
 /**
@@ -204,7 +209,8 @@ function getSecondaryInfo(
       (payload.job_title as string) ||
       (payload.jobTitle as string) ||
       (payload.title as string) ||
-      (payload.company as string) ||
+      // An agent proposal's company is an object, shown on its own line.
+      (typeof payload.company === 'string' ? payload.company : null) ||
       null,
     company: () =>
       (payload.industry as string) || (payload.website as string) || null,
@@ -272,6 +278,62 @@ function employmentConflictSecondary(
   });
 }
 
+/**
+ * Story 77.2: a contact proposal's company (hinted or inferred) and, on a
+ * pending card, its possible-duplicate flag — whose actions replace Approve
+ * (Keep as new is the approve path).
+ */
+function contactProposalDetails(suggestion: Suggestion): {
+  duplicateOf: string | null;
+  companyName: string | null;
+} {
+  if (suggestion.suggestionType !== 'contact') {
+    return { duplicateOf: null, companyName: null };
+  }
+  return {
+    duplicateOf:
+      suggestion.status === 'pending'
+        ? possibleDuplicateOf(suggestion.payload)
+        : null,
+    companyName: proposedCompanyName(suggestion.payload),
+  };
+}
+
+const ApproveButton = ({
+  onClick,
+  disabled,
+}: {
+  onClick: () => void;
+  disabled: boolean;
+}) => {
+  const { t } = useTranslation();
+  return (
+    <Button
+      variant="default"
+      size="sm"
+      onClick={onClick}
+      disabled={disabled}
+      className="flex-1"
+    >
+      <svg
+        className="h-4 w-4 mr-1"
+        fill="none"
+        stroke="currentColor"
+        viewBox="0 0 24 24"
+        aria-hidden="true"
+      >
+        <path
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          strokeWidth={2}
+          d="M5 13l4 4L19 7"
+        />
+      </svg>
+      {t('suggestions.approve')}
+    </Button>
+  );
+};
+
 export const SuggestionCard = ({
   suggestion,
   onApprove,
@@ -294,6 +356,7 @@ export const SuggestionCard = ({
   const classificationLabel = classificationLabelKey
     ? t(classificationLabelKey)
     : null;
+  const { duplicateOf, companyName } = contactProposalDetails(suggestion);
 
   return (
     <Card
@@ -339,36 +402,35 @@ export const SuggestionCard = ({
         {secondaryInfo && (
           <p className="text-sm text-muted-foreground">{secondaryInfo}</p>
         )}
+        {companyName && (
+          <p
+            className="text-sm text-muted-foreground"
+            data-testid="suggestion-company"
+          >
+            {t('suggestions.duplicate.company', { company: companyName })}
+          </p>
+        )}
         <SuggestionSourceLine
           sourceContext={suggestion.sourceContext}
           payload={suggestion.payload}
         />
+        {duplicateOf && (
+          <DuplicateFlag
+            suggestion={suggestion}
+            targetId={duplicateOf}
+            onKeepAsNew={onApprove}
+            isProcessing={isProcessing}
+          />
+        )}
       </CardContent>
 
       <CardFooter className="pt-2 gap-2">
-        <Button
-          variant="default"
-          size="sm"
-          onClick={() => onApprove(suggestion.id)}
-          disabled={isProcessing}
-          className="flex-1"
-        >
-          <svg
-            className="h-4 w-4 mr-1"
-            fill="none"
-            stroke="currentColor"
-            viewBox="0 0 24 24"
-            aria-hidden="true"
-          >
-            <path
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              strokeWidth={2}
-              d="M5 13l4 4L19 7"
-            />
-          </svg>
-          {t('suggestions.approve')}
-        </Button>
+        {!duplicateOf && (
+          <ApproveButton
+            onClick={() => onApprove(suggestion.id)}
+            disabled={isProcessing}
+          />
+        )}
         <Button
           variant="outline"
           size="sm"

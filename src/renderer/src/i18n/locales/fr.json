@@ -352,6 +352,40 @@
       },
       "emptyTitle": "Aucune suggestion des assistants",
       "emptyDescription": "Les contacts proposés par un assistant apparaîtront ici. Choisissez Toutes les sources pour voir le reste."
+    },
+    "duplicate": {
+      "flag": "Doublon possible de {{name}}",
+      "checking": "Recherche d'un contact existant…",
+      "unknownContact": "un contact existant",
+      "openExisting": "Ouvrir l'existant",
+      "keepAsNew": "Garder comme nouveau",
+      "mergeIntoExisting": "Fusionner avec l'existant",
+      "company": "Entreprise : {{company}}",
+      "merge": {
+        "title": "Fusionner avec le contact existant",
+        "description": "Choisissez les informations proposées à ajouter à {{name}}. Rien d'autre ne change et aucun nouveau contact n'est créé.",
+        "columnApply": "Appliquer",
+        "columnField": "Champ",
+        "columnProposed": "Proposé",
+        "columnExisting": "Existant",
+        "fieldName": "Nom",
+        "fieldEmail": "E-mail",
+        "fieldCompany": "Entreprise",
+        "emailHint": "Ajouté comme e-mail supplémentaire",
+        "applyField": "Appliquer la valeur proposée : {{field}}",
+        "none": "—",
+        "cancel": "Annuler",
+        "confirm": "Fusionner",
+        "merging": "Fusion…",
+        "errors": {
+          "NOT_PENDING_CONTACT": "Cette suggestion n'est plus en attente.",
+          "NOT_FLAGGED_TARGET": "Cette suggestion n'est pas signalée comme doublon de ce contact.",
+          "TARGET_NOT_FOUND": "Le contact existant n'existe plus.",
+          "NO_FIELDS": "Choisissez au moins une information à fusionner.",
+          "EMAIL_OWNED_BY_OTHER": "Cet e-mail appartient déjà à un autre contact.",
+          "generic": "La fusion a échoué. Rien n'a été modifié."
+        }
+      }
     }
   },
   "contacts": {

@@ -106,7 +106,7 @@ export function chosenMergeValues(
 }
 
 function isPendingContactProposal(suggestion: AISuggestion | null): boolean {
-  if (!suggestion || suggestion.status !== 'pending') return false;
+  if (suggestion?.status !== 'pending') return false;
   try {
     return resolveSuggestionKind(suggestion) === 'contact';
   } catch {

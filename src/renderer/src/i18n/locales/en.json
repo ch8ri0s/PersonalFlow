@@ -352,6 +352,40 @@
       },
       "emptyTitle": "No suggestions from assistants",
       "emptyDescription": "Contacts an assistant proposes will appear here. Switch to All sources to see the rest."
+    },
+    "duplicate": {
+      "flag": "Possible duplicate of {{name}}",
+      "checking": "Checking for an existing contact…",
+      "unknownContact": "an existing contact",
+      "openExisting": "Open existing",
+      "keepAsNew": "Keep as new",
+      "mergeIntoExisting": "Merge into existing",
+      "company": "Company: {{company}}",
+      "merge": {
+        "title": "Merge into existing contact",
+        "description": "Choose which proposed details to add to {{name}}. Nothing else changes, and no new contact is created.",
+        "columnApply": "Apply",
+        "columnField": "Field",
+        "columnProposed": "Proposed",
+        "columnExisting": "Existing",
+        "fieldName": "Name",
+        "fieldEmail": "Email",
+        "fieldCompany": "Company",
+        "emailHint": "Added as an extra email",
+        "applyField": "Apply the proposed {{field}}",
+        "none": "—",
+        "cancel": "Cancel",
+        "confirm": "Merge",
+        "merging": "Merging…",
+        "errors": {
+          "NOT_PENDING_CONTACT": "This suggestion is no longer pending.",
+          "NOT_FLAGGED_TARGET": "This suggestion is not flagged as a duplicate of this contact.",
+          "TARGET_NOT_FOUND": "The existing contact no longer exists.",
+          "NO_FIELDS": "Choose at least one detail to merge.",
+          "EMAIL_OWNED_BY_OTHER": "This email already belongs to another contact.",
+          "generic": "The merge failed. Nothing was changed."
+        }
+      }
     }
   },
   "contacts": {

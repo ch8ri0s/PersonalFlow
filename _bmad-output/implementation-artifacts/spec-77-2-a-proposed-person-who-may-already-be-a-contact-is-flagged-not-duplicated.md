@@ -2,7 +2,8 @@
 title: 'Story 77.2 — A proposed person who may already be a contact is flagged, not duplicated'
 type: 'feature'
 created: '2026-11-27'
-status: 'draft'
+status: 'in-progress'
+baseline_commit: '21589a1436995a10becdc6c46d9150b7e5a80d41'
 route: 'dispatch'
 review_loop_iteration: 0
 context:

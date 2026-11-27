@@ -572,6 +572,8 @@ describe('agent dispatcher over the ledger socket (seeded DB)', () => {
           { email: 'jon.b@globex.example', name: 'Jon Brown' },
           { name: 'No Email' },
           { email: 'barbara@liskov.example' },
+          { email: 'not-an-address', received_count: -1 },
+          'not an object',
         ],
       },
     });
@@ -590,7 +592,13 @@ describe('agent dispatcher over the ledger socket (seeded DB)', () => {
       [4, 'proposed', null],
       [5, 'refused', 'invalid'],
       [6, 'refused', 'already_pending'],
+      [7, 'refused', 'invalid'],
+      [8, 'refused', 'invalid'],
     ]);
+    // Malformed items never sink the call: each is refused with its issue.
+    expect(body.results[5].error).toMatch(/^email: /);
+    expect(body.results[7].error).toEqual(expect.any(String));
+    expect(body.results[8].error).toEqual(expect.any(String));
     expect(body.results[1].contact.id).toBe(rosalind);
     expect(body.results[2].suggestion_id).toEqual(expect.any(String));
     expect(body.results[4].possible_duplicate_of).toBe(seeded.brown);
@@ -603,8 +611,9 @@ describe('agent dispatcher over the ledger socket (seeded DB)', () => {
         already_contact: 1,
         already_pending: 2,
         dismissed: 1,
-        invalid: 1,
+        invalid: 3,
       },
+      errors: 3,
     });
 
     // Only the two proposals were written, each stamped propose-batch.
@@ -672,6 +681,13 @@ describe('agent dispatcher over the ledger socket (seeded DB)', () => {
     });
     expect(bodyOf(frame)).toMatchObject({
       result: 'refused',
+      reason: 'over_limit',
+      results: [],
+      counts: { proposed: 0, refused_by_reason: {}, errors: 0 },
+    });
+    expect(audit.records.at(-1)!.meta).toMatchObject({
+      tool: 'propose-batch',
+      outcome: 'refused',
       reason: 'over_limit',
     });
     expect((await suggestions.findWithOptions({ limit: 1000 })).length).toBe(

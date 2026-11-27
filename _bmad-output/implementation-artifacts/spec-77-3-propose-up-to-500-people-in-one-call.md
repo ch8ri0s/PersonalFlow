@@ -47,7 +47,7 @@ context:
   - The audit records returned contact and duplicate ids, plus the reason `pending_cap` if any item was capped.
   - `LEDGER_NOT_RUNNING` comes from the generic proxy relay; nothing new is needed there.
 - **Mode.** A mode of `off` refuses with `TOOL_OFF` through the existing gate. The tool never writes the graph, only suggestion rows.
-- **Pending cap:** see Open Question 1.
+- **Pending cap (decided 2026-11-27).** `AGENT_PENDING_CAP` rises from 50 to 500 for all agent proposals, so it matches the batch limit; still per (host, session), counting pending + deferred. Update the 77.1 skill doc / tests that assert 50.
 
 **Never:**
 - Writing entities directly, or auto-approving.
@@ -71,13 +71,6 @@ context:
 | Speed | 200 new items, 2,000 contacts | < 5 s; lag p95 ≤ 50 ms | N/A |
 
 </frozen-after-approval>
-
-## Open Questions
-
-1. **The pending cap and a 500-item batch.** 77.1 caps an assistant at 50 pending proposals per (host, session). As it stands, a 200-person import queues 50 and returns `pending_cap` for the other 150, which defeats "a first import is one step". Options:
-   - (a) Raise the cap to 500 for all agent proposals: one number, matching the batch limit. The flood guard is 10× looser; DW-357 (resets on reconnect) still applies.
-   - (b) Keep 50. A batch returns `pending_cap` past 50, and the user must clear the Inbox before the assistant sends more.
-   - (c) Batches get their own 500 cap, single proposals keep 50. Two numbers, and a host could mix both to queue 550.
 
 ## Code Map
 

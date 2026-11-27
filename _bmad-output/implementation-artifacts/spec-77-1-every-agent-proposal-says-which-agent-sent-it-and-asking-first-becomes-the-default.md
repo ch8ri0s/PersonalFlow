@@ -51,7 +51,7 @@ context:
 
 **Decisions:**
 - **Pending cap: 50 per (host, session)** (Olivier, 2026-11-26).
-- **Fixed confidence: 0.5** (Olivier, 2026-11-26). Agent proposals sit mid-list and show under "medium" confidence filters. No filter logic changes.
+- **Fixed confidence: 0.5** (Olivier, 2026-11-26; reconfirmed 2026-11-27 after review). The Inbox filter has only All / High (≥ 0.8) / Low (≤ 0.6), so agent proposals fall under Low — a cautious default for unverified agent input. No filter logic changes.
 - **Scope split (Olivier, 2026-11-26).** The backend and Inbox ship here; the contact-page provenance is deferred.
 
 **Never:**

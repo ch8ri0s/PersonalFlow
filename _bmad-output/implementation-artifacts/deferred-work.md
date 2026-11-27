@@ -3941,3 +3941,7 @@ source_spec: `_bmad-output/implementation-artifacts/spec-77-2-a-proposed-person-
 severity: low
 reason: The candidate search was widened (last name, inferred company), but the unchanged scorer rates "Jon Smith" vs "John Smith" with different emails and no shared company `no_match`. Catching it needs a scorer or threshold change for proposals, which 77.2 forbids.
 status: open
+
+- source_spec: `_bmad-output/implementation-artifacts/spec-77-4-adding-and-editing-contacts-wait-for-my-approval.md`
+  summary: Story 77.4 second half — `update-contact` in propose mode queues one `update_contact` proposal (contact id, each changed field with current and proposed values; removals always proposed under any mode); the Inbox card shows current vs proposed side by side and applies only the fields the user keeps; a deleted/merged target offers only dismiss.
+  evidence: Split from Story 77.4 by Olivier on 2026-11-28 (bmad-build multi-goal check, "add-contact first"); until it ships, `update-contact` stays unserved on the ledger and still writes directly on the headless path.

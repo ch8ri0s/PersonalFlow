@@ -38,13 +38,19 @@ context:
   - On approval, `linkCompany` first looks the company up (`matchCompanyInKG`: by domain, then by name). It links a match, otherwise creates one. Both happen in the same approval transaction and emit through the port, via the existing `openGraphChangeScope`.
 - **Card.**
   - A flagged card reads "Possible duplicate of {name}". The name is resolved at render time from the entity id; if the entity no longer exists, the card reads "an existing contact".
-  - **Open existing** navigates to `/contacts/:id`. **Keep as new** approves the proposal as a new contact, the existing approve path. **Merge into existing** opens the console's merge review (see Open Question).
-  - A merge never runs from the agent or from the card itself.
+  - **Open existing** navigates to `/contacts/:id`. **Keep as new** approves the proposal as a new contact, the existing approve path. **Merge into existing** opens the field-by-field review below.
   - The inferred company shows on the card.
-  - en/fr parity, `aria-label` on icon buttons, stable keys, no new `check:components` violation.
+  - en/fr parity, `aria-label` on icon buttons, stable keys, `DialogDescription`, no new `check:components` violation.
+- **Merge into existing (field-by-field, decided 2026-11-27).**
+  - A dialog shows the proposal beside the existing contact, one row per proposed field: name, email, company. Each row has a checkbox to apply the proposed value. Defaults: name off; email on (added as an extra email, never replacing one); company on only when the existing contact has no current company.
+  - Confirm applies the chosen fields onto the existing contact and marks the suggestion `approved`. No new contact is created. Cancel changes nothing and the proposal stays pending.
+  - Backend: a new `kg:suggestions:mergeIntoExisting(suggestion_id, target_entity_id, fields)` channel (handler ritual + typed client). The workflow runs it in one approval transaction, through an injected applier backed by the shared `applyProfileDiff` engine (name/company, provenance stamped) and the existing email-ownership path (email), the same way `fieldConflictApplier` is injected. Before/after neighbourhood snapshots go to the audit (AD-24); the contact is announced through the port (AD-28).
+  - Refused, with nothing changed, when: the suggestion is not a pending `contact` suggestion; `target_entity_id` is not its `possible_duplicate_of`; the target no longer exists; no field is chosen; or the email already belongs to another contact.
+  - A merge never runs from the agent, and never without this confirmation.
 
 **Never:**
 - An automatic merge, or a merge triggered by an agent.
+- Deleting or merging two saved contacts from this dialog (that stays `ManualMergeDialog`).
 - Batch proposals (77.3) or write-tool routing (77.4/77.5).
 - Changing dedup thresholds or the scoring model.
 - Storing the matched contact's name in the payload.
@@ -64,15 +70,16 @@ context:
 | Open existing | flagged card | navigates to the existing contact | N/A |
 | Keep as new | flagged card | approved as a new contact | N/A |
 | Matched contact deleted | flag points to a deleted entity | card reads "an existing contact"; Open existing and Merge disabled | N/A |
+| Merge, email only | defaults kept on a contact with a company | email added to the existing contact; suggestion `approved`; no new contact | N/A |
+| Merge, name + company | both ticked | existing name and current company updated via the diff engine, provenance stamped | N/A |
+| Merge cancelled | dialog closed | nothing changes; proposal stays pending | N/A |
+| Merge refused | email now owned by another contact, or target gone, or nothing ticked | error shown; nothing changes | refused, no write |
 
 </frozen-after-approval>
 
 ## Open Questions
 
-1. **What "Merge into existing" does.** The merge review (`ManualMergeDialog`) compares two saved contacts, but a proposal has no contact yet. Options:
-   - (a) Approve the proposal as a new contact, then open the merge review for the new and existing contacts. The user confirms or cancels the merge there. Uses the existing console unchanged; if the user cancels, the new contact stays, as with Keep as new.
-   - (b) Open a field-by-field review that applies the proposed values onto the existing contact, with no new contact created. Cleanest result, but it is new review UI and adds noticeably to this story.
-   - (c) Leave the proposal pending and open the existing contact, showing the proposed values beside it for manual copying. Smallest change, but a manual merge.
+None. Q1 (Merge into existing) resolved 2026-11-27: field-by-field apply onto the existing contact. Spec size accepted whole.
 
 ## Code Map
 
@@ -84,8 +91,9 @@ context:
   - Score before `processDiscoveredContacts` at :349 and pass the flag in through `AgentProposalStamp` or the payload builder (`ContactSuggestionPipeline.ts` :313-336).
   - No eager logger import (:54-61).
 - **Company:** `src/config/publicEmailProviders.ts` (`isPublicEmailProvider` :113); `src/services/kg/integrations/CompanyExtractionService.ts` (`extractCompanyFromEmail` :230, `matchCompanyInKG` :282). On approval: `src/services/kg/workflows/suggestionApproval/suggestionAppliers.ts` `linkCompany` :130 (add the lookup), `createEntityApplier` :176.
+- **Merge into existing:** `src/electron/services/linkedinTabDiff.ts` `applyProfileDiff` (used by `applyConfirmedConflict`, `linkedinCaptureReconcileConflicts.ts` :166); injection precedent `fieldConflictApplier` (`SuggestionApproval.types.ts` :125, wired `suggestionHandlers.ts` :255); audit precedent `opaqueApplier` (`suggestionAppliers.ts` :268); workflow `SuggestionWorkflowService.ts` / facade `approveSuggestion` :100; IPC ritual `src/electron/CLAUDE.md`; client `src/renderer/src/ipc/`.
 - **PII:** `src/utils/piiSanitizer.ts` `sanitizeEmail` :162. The pipeline's raw `logger.debug({email})` at `ContactSuggestionPipeline.ts` :375 must be sanitised too (broken window).
-- **Card:** `src/renderer/src/components/suggestions/SuggestionCard.tsx` (props :36-45, buttons :349-416). Route `/contacts/:id` (`AppRoutes.tsx` :207). Merge review: `components/DuplicateManagement/ManualMergeDialog.tsx`. Locales under `suggestions.*`.
+- **Card:** `src/renderer/src/components/suggestions/SuggestionCard.tsx` (props :36-45, buttons :349-416). Route `/contacts/:id` (`AppRoutes.tsx` :207). Field-row UI precedent: `components/settings/panels/ConflictResolutionDialog.tsx`. Locales under `suggestions.*`.
 - **Tests:** `proposeContact.test.ts`, `writeResults.guard.test.ts`, `ContactSuggestionPipeline.test.ts`, `creationTimeDedupRouting.test.ts`, `AgentReadService.test.ts`, `suggestionAppliers` / approval tests, `SuggestionCard.test.tsx`, `SuggestionsInbox.test.tsx`, `tests/integration/mcp/agentDispatcherLedger.integration.test.ts`.
 
 ## Tasks & Acceptance
@@ -94,17 +102,19 @@ context:
 - [ ] `AgentHandlerServices`, `buildAgentSurfaceServices.ts`, `headlessInit.ts` -- wire the matcher and candidate search.
 - [ ] `proposeContact.ts`, `ContactSuggestionPipeline.ts` -- scoped near-duplicate scoring; `possible_duplicate_of` in the result and payload; inferred company; failure falls back; sanitised logs.
 - [ ] `suggestionAppliers.ts` -- company lookup before create.
-- [ ] `SuggestionCard.tsx` (+ new files as needed), locales -- the flag line, Open existing, Keep as new, Merge into existing, inferred company.
+- [ ] Workflow + facade + `suggestionHandlers.ts` + typed client -- `mergeIntoExisting` with its refusals, one transaction, audit, port.
+- [ ] `SuggestionCard.tsx` + a new merge dialog, locales -- the flag line, Open existing, Keep as new, Merge into existing (field rows, defaults), inferred company.
 - [ ] Tests -- every I/O matrix row; scope hiding; failure fallback; company link vs create; ledger integration.
 
 **Acceptance Criteria:**
 - Given an assistant proposes a near-duplicate of an existing contact, when the card renders, then it reads "Possible duplicate of {name}" and offers the three actions, and no merge happens without the user confirming it in the merge review.
+- Given a flagged card, when the user picks Merge into existing, ticks email and confirms, then the email is added to the existing contact, the suggestion is approved, and no new contact exists.
 - Given the best match is a Sensitive contact, when an assistant proposes, then the result and card carry no duplicate flag and never name it.
 
 ## Verification
 
 **Commands:**
-- `CI=true npx vitest run tests/unit/mcp tests/unit/services tests/unit/components/suggestions tests/unit/repositories tests/unit/architecture tests/unit/config` -- expected: green
+- `CI=true npx vitest run tests/unit/mcp tests/unit/services tests/unit/components/suggestions tests/unit/repositories tests/unit/architecture tests/unit/config tests/unit/electron tests/unit/ipc` -- expected: green
 - `CI=true npx vitest run --project node-db tests/integration/mcp tests/integration/kg` -- expected: green
 - `npm run typecheck && npm run lint && npm run check:components && npm run check:circular` -- expected: clean
 

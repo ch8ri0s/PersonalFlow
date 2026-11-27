@@ -83,7 +83,7 @@ describe('buildAgentSurfaceServices', () => {
     const { tree, raw } = fakeElectronServices();
     const pack = await buildAgentSurfaceServices(tree);
 
-    expect(Object.keys(pack).sort()).toEqual(
+    expect(Object.keys(pack).sort((a, b) => a.localeCompare(b))).toEqual(
       [
         'agentReadService',
         'aiSuggestionRepository',
@@ -95,7 +95,7 @@ describe('buildAgentSurfaceServices', () => {
         'repositoryManager',
         'suggestionBlocklist',
         'tagNormalizationService',
-      ].sort()
+      ].sort((a, b) => a.localeCompare(b))
     );
     expect(pack.auditLogService).toBe(raw.privacy.auditLogService);
     expect(pack.aiSuggestionRepository).toBe(raw.suggestionRepository);

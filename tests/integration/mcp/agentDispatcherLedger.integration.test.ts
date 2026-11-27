@@ -640,9 +640,11 @@ describe('agent dispatcher over the ledger socket (seeded DB)', () => {
       outcome: 'succeeded',
       reason: null,
     });
-    expect([...(entry.meta.entity_ids_returned as string[])].sort()).toEqual(
-      [rosalind, seeded.brown].sort()
-    );
+    expect(
+      [...(entry.meta.entity_ids_returned as string[])].sort((a, b) =>
+        a.localeCompare(b)
+      )
+    ).toEqual([rosalind, seeded.brown].sort((a, b) => a.localeCompare(b)));
   });
 
   it('propose-batch: an address owned by a Sensitive contact reads dismissed and is never named', async () => {

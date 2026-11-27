@@ -264,7 +264,9 @@ describe('AISuggestionRepository — agent proposals (Story 77.1)', () => {
       (repo as any).clearCache();
 
       const all = await repo.findWithOptions({ payloadEmail: 'ada@x.example' });
-      expect(all.map((r) => r.id).sort()).toEqual([old!.id, fresh!.id].sort());
+      expect(all.map((r) => r.id).sort((a, b) => a.localeCompare(b))).toEqual(
+        [old!.id, fresh!.id].sort((a, b) => a.localeCompare(b))
+      );
       const recent = await repo.findWithOptions({
         status: ['pending', 'deferred'],
         payloadEmail: 'ada@x.example',

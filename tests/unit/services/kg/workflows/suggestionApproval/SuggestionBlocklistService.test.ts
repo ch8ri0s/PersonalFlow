@@ -117,7 +117,7 @@ describe('SuggestionBlocklistService', () => {
         'bob@example.com',
         'bob@example.com',
       ]);
-      expect([...blocked].sort()).toEqual([
+      expect([...blocked].sort((a, b) => a.localeCompare(b))).toEqual([
         'ada@example.com',
         'bob@example.com',
       ]);

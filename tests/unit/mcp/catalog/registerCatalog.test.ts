@@ -52,7 +52,9 @@ const { readFileSync, mkdtempSync, writeFileSync, rmSync } =
 const { tmpdir } = require_('node:os');
 const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), '../../../..');
 
-const CATALOG_NAMES = AGENT_CATALOG.map((e) => e.name).sort();
+const CATALOG_NAMES = AGENT_CATALOG.map((e) => e.name).sort((a, b) =>
+  a.localeCompare(b)
+);
 
 /** A headless host gate over a fixed `legacy-unnamed` grant. */
 function enabledGate(toolModes: Record<string, string>) {

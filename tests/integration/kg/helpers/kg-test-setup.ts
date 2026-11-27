@@ -237,6 +237,67 @@ export async function setupKGTestEnvironment(
   ensureMigratedContactFieldPinsTable(db);
   ensureMigratedContactInteractionsTable(db);
 
+  // Nested transactions on ONE depth counter, as on the production
+  // `MainDatabaseService` (`NestedTransactionStack`): the outermost level is a
+  // real transaction, every inner level a SAVEPOINT. The approval's
+  // best-effort steps (DW-336) nest a savepoint inside the approval
+  // transaction; a plain BEGIN here would throw "cannot start a transaction
+  // within a transaction" where production nests.
+  // REAL_TRANSACTION marks the outermost level; a name marks a SAVEPOINT
+  // (also used when the connection is already inside a transaction this
+  // stack did not open).
+  const REAL_TRANSACTION = Symbol('real-transaction');
+  type Level = typeof REAL_TRANSACTION | string;
+  const levels: Level[] = [];
+  const beginTransaction = () => {
+    if (levels.length === 0 && !db.inTransaction) {
+      db.prepare('BEGIN TRANSACTION').run();
+      levels.push(REAL_TRANSACTION);
+      return;
+    }
+    const savepoint = `kg_sp_${levels.length}`;
+    db.prepare(`SAVEPOINT ${savepoint}`).run();
+    levels.push(savepoint);
+  };
+  const commit = () => {
+    const top = levels.at(-1);
+    if (top === undefined || top === REAL_TRANSACTION) {
+      db.prepare('COMMIT').run();
+      levels.length = 0;
+      return;
+    }
+    db.prepare(`RELEASE SAVEPOINT ${top}`).run();
+    levels.pop();
+  };
+  // Like `NestedTransactionStack.rollback`: when SQLite already ended the
+  // transaction there is nothing to undo, so the stack is reset instead.
+  const rollback = () => {
+    if (!db.inTransaction) {
+      levels.length = 0;
+      return;
+    }
+    const top = levels.at(-1);
+    if (top === undefined || top === REAL_TRANSACTION) {
+      levels.length = 0;
+      db.prepare('ROLLBACK').run();
+      return;
+    }
+    db.prepare(`ROLLBACK TO SAVEPOINT ${top}`).run();
+    db.prepare(`RELEASE SAVEPOINT ${top}`).run();
+    levels.pop();
+  };
+  const withTransaction = <T>(fn: () => T): T => {
+    beginTransaction();
+    try {
+      const result = fn();
+      commit();
+      return result;
+    } catch (error) {
+      rollback();
+      throw error;
+    }
+  };
+
   // Create database service wrapper with all required methods
   const dbService = {
     db,
@@ -245,20 +306,14 @@ export async function setupKGTestEnvironment(
     close: async () => {},
     shutdown: async () => {},
     // Transaction management methods for TransactionManager
-    beginTransaction: () => db.prepare('BEGIN TRANSACTION').run(),
-    commit: () => db.prepare('COMMIT').run(),
-    rollback: () => db.prepare('ROLLBACK').run(),
-    withTransaction: (fn: () => any) => {
-      try {
-        db.prepare('BEGIN TRANSACTION').run();
-        const result = fn();
-        db.prepare('COMMIT').run();
-        return result;
-      } catch (error) {
-        db.prepare('ROLLBACK').run();
-        throw error;
-      }
-    },
+    beginTransaction,
+    commit,
+    rollback,
+    // The `IDatabaseAccess` names the approval workflow calls.
+    commitTransaction: commit,
+    rollbackTransaction: rollback,
+    getTransactionDepth: () => levels.length,
+    withTransaction,
     // Faithfully implement the IDatabaseAccess async API: forward bound
     // params to the prepared statement. The prior signatures dropped the
     // `params` argument, so any parameterized run/get (e.g. the dismissed
@@ -280,8 +335,8 @@ export async function setupKGTestEnvironment(
     // no contact_blocking_keys at all while still passing.
     prepare: (sql: string) => db.prepare(sql),
     // Type-only cast: the wrapper implements the subset of
-    // IDatabaseAccess/DatabaseService these integration tests exercise
-    // (commitTransaction/rollbackTransaction remain absent). The cast keeps the
+    // IDatabaseAccess/DatabaseService these integration tests exercise. The
+    // cast keeps the
     // standalone e2e-extension tsc project (which imports this file through the
     // LinkedIn server harness) compiling without widening the wrapper's runtime
     // surface.

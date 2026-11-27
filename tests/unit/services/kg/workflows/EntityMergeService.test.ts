@@ -1289,7 +1289,11 @@ describe('EntityMergeService', () => {
       expect(mockRelationshipService.deleteRelation).toHaveBeenCalledWith(
         'rel-job'
       );
-      expect(mockEntityService.deleteEntity).toHaveBeenCalledWith(duplicate.id);
+      expect(mockEntityService.deleteEntity).toHaveBeenCalledWith(
+        duplicate.id,
+        undefined,
+        { cause: 'merge' }
+      );
     });
 
     it('copies duplicate-only scalars the N-way UI cannot select', async () => {

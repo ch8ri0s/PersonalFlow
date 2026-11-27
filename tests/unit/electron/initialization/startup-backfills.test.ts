@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url';
 const mocks = vi.hoisted(() => ({
   startConsentBackfill: vi.fn(),
   startBlockingKeyRekey: vi.fn(),
+  startSuggestionRedactionSweep: vi.fn(),
 }));
 
 vi.mock(
@@ -20,6 +21,11 @@ vi.mock(
 vi.mock(
   '../../../../src/electron/initialization/blocking-key-rekey-wiring',
   () => ({ startBlockingKeyRekey: mocks.startBlockingKeyRekey })
+);
+
+vi.mock(
+  '../../../../src/electron/initialization/suggestion-redaction-sweep-wiring',
+  () => ({ startSuggestionRedactionSweep: mocks.startSuggestionRedactionSweep })
 );
 
 import { startStartupBackfills } from '../../../../src/electron/initialization/startup-backfills';
@@ -58,6 +64,7 @@ describe('startStartupBackfills (DW-349)', () => {
   beforeEach(() => {
     mocks.startConsentBackfill.mockReset();
     mocks.startBlockingKeyRekey.mockReset();
+    mocks.startSuggestionRedactionSweep.mockReset();
   });
 
   it('starts the consent backfill and the blocking-key re-key with the services bag', () => {
@@ -65,6 +72,16 @@ describe('startStartupBackfills (DW-349)', () => {
     startStartupBackfills(services);
     expect(mocks.startConsentBackfill).toHaveBeenCalledWith(services);
     expect(mocks.startBlockingKeyRekey).toHaveBeenCalledWith(services);
+    expect(mocks.startSuggestionRedactionSweep).toHaveBeenCalledWith(services);
+  });
+
+  it('still starts the redaction sweep when the re-key start throws (DW-335)', () => {
+    mocks.startBlockingKeyRekey.mockImplementation(() => {
+      throw new Error('boom');
+    });
+    const services = {} as never;
+    expect(() => startStartupBackfills(services)).not.toThrow();
+    expect(mocks.startSuggestionRedactionSweep).toHaveBeenCalledWith(services);
   });
 
   it('still starts the re-key when the consent start throws synchronously', () => {

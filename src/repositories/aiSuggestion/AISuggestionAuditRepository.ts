@@ -22,7 +22,9 @@ import type {
   AISuggestionAudit,
   ApprovalAuditRowInput,
   AuditAction,
+  SuggestionRedactionCounts,
 } from './AISuggestion.types';
+import { REDACTED_SUGGESTION_PAYLOAD } from './AISuggestion.types';
 
 export class AISuggestionAuditRepository extends BaseAISuggestionSliceRepository {
   constructor(db: IDatabaseAccess) {
@@ -83,6 +85,100 @@ export class AISuggestionAuditRepository extends BaseAISuggestionSliceRepository
       `INSERT INTO ai_suggestion_audit (${columns}) VALUES (${placeholders})`,
       values
     );
+  }
+
+  /**
+   * DW-335 — redact what the suggestion tables keep of a deleted Contact, in
+   * one transaction. The audit trail (`action`, `user_id`, `entity_id`,
+   * `suggestion_id`, `created_at`) stays.
+   *
+   * - `before_json` and `original_payload` on the contact's own audit rows;
+   * - `original_payload` on every audit row of each suggestion linked to the
+   *   contact (one of its audit rows names the contact as `entity_id`; the
+   *   `approved` row itself carries a NULL `entity_id`);
+   * - that suggestion's `ai_suggestions.payload`, replaced by
+   *   {@link REDACTED_SUGGESTION_PAYLOAD}.
+   *
+   * Idempotent: rows already redacted are not touched again.
+   */
+  redactContact(contactId: string): SuggestionRedactionCounts {
+    const linked = `SELECT suggestion_id FROM ai_suggestion_audit WHERE entity_id = ?`;
+    return this.transaction(() => {
+      const own = this.executeStatement(
+        `UPDATE ai_suggestion_audit
+            SET original_payload = NULL, before_json = NULL
+          WHERE entity_id = ?
+            AND (original_payload IS NOT NULL OR before_json IS NOT NULL)`,
+        [contactId]
+      ).changes;
+      const suggestionRows = this.executeStatement(
+        `UPDATE ai_suggestion_audit
+            SET original_payload = NULL
+          WHERE original_payload IS NOT NULL
+            AND suggestion_id IN (${linked})`,
+        [contactId]
+      ).changes;
+      // Read the ids first, so the facade can announce exactly what changed.
+      const suggestion_ids = this.executeQuery<{ id: string }>(
+        `SELECT id FROM ai_suggestions WHERE payload IS NOT ? AND id IN (${linked})`,
+        [REDACTED_SUGGESTION_PAYLOAD, contactId]
+      ).map((row) => row.id);
+      const suggestions = this.executeStatement(
+        `UPDATE ai_suggestions
+            SET payload = ?
+          WHERE payload IS NOT ?
+            AND id IN (${linked})`,
+        [REDACTED_SUGGESTION_PAYLOAD, REDACTED_SUGGESTION_PAYLOAD, contactId]
+      ).changes;
+      return { audit_rows: own + suggestionRows, suggestions, suggestion_ids };
+    });
+  }
+
+  /**
+   * DW-335 startup sweep — up to `limit` Contacts, ordered by id after
+   * `after`, that are no longer current and still have something
+   * {@link redactContact} would clear. A duplicate retired by a merge that was
+   * not undone is left out: its data lives on in the survivor.
+   */
+  findUnredactedDeletedContactIds(options: {
+    after: string;
+    limit: number;
+  }): string[] {
+    const rows = this.executeQuery<{ id: string }>(
+      `SELECT DISTINCT a.entity_id AS id
+         FROM ai_suggestion_audit a
+         JOIN entities e ON e.id = a.entity_id
+        WHERE e.type = 'Contact'
+          AND e.is_current = 0
+          AND a.entity_id > ?
+          AND (
+            a.original_payload IS NOT NULL
+            OR a.before_json IS NOT NULL
+            OR EXISTS (
+              SELECT 1 FROM ai_suggestion_audit o
+               WHERE o.suggestion_id = a.suggestion_id
+                 AND o.original_payload IS NOT NULL
+            )
+            OR EXISTS (
+              SELECT 1 FROM ai_suggestions s
+               WHERE s.id = a.suggestion_id AND s.payload IS NOT ?
+            )
+          )
+          AND NOT EXISTS (
+            SELECT 1
+              FROM merge_history m,
+                   json_each(
+                     CASE WHEN json_valid(m.source_entity_ids)
+                          THEN m.source_entity_ids ELSE '[]' END
+                   ) j
+             WHERE COALESCE(m.is_undone, 0) = 0
+               AND j.value = a.entity_id
+          )
+        ORDER BY a.entity_id
+        LIMIT ?`,
+      [options.after, REDACTED_SUGGESTION_PAYLOAD, options.limit]
+    );
+    return rows.map((row) => row.id);
   }
 
   /**

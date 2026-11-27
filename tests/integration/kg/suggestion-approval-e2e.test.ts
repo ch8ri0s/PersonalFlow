@@ -69,11 +69,8 @@ const AI_SUGGESTIONS_DDL = `
 // ---------------------------------------------------------------------------
 
 function createApprovalDbService(env: KGTestEnvironment): any {
-  return {
-    ...env.dbService,
-    commitTransaction: () => env.dbService.commit(),
-    rollbackTransaction: () => env.dbService.rollback(),
-  };
+  // The KG test env dbService already exposes these names (and nests).
+  return env.dbService;
 }
 
 // ---------------------------------------------------------------------------

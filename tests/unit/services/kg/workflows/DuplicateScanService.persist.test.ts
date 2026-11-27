@@ -57,4 +57,31 @@ describe('DuplicateScanService.runFullScan — persist option', () => {
     expect(result.data!.duplicates_found).toBe(1);
     expect(runMock).not.toHaveBeenCalled();
   });
+
+  it('neither stores nor returns a pair whose contact was deleted while the scan ran (DW-325)', async () => {
+    const { db, runMock } = buildDuplicateScanDb(
+      [contactRow('c-1', ada), contactRow('c-2', ada)],
+      ['c-2']
+    );
+
+    const result = await new DuplicateScanService(db as any).runFullScan({});
+
+    // Neither stored nor returned: a `persist: false` caller gets the same.
+    expect(result.data!.suggestions).toEqual([]);
+    expect(result.data!.duplicates_found).toBe(0);
+    expect(runMock).not.toHaveBeenCalled();
+  });
+
+  it('does not return a pair naming a deleted contact when persist is false (DW-325)', async () => {
+    const { db } = buildDuplicateScanDb(
+      [contactRow('c-1', ada), contactRow('c-2', ada)],
+      ['c-1']
+    );
+
+    const result = await new DuplicateScanService(db as any).runFullScan({
+      persist: false,
+    });
+
+    expect(result.data!.suggestions).toEqual([]);
+  });
 });

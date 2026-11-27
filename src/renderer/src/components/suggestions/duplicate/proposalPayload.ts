@@ -79,7 +79,7 @@ export function proposedNoteExcerpt(
   const note =
     str(payload.note) ?? str(pick(payload, 'howWeMet', 'how_we_met'));
   if (!note) return null;
-  const flat = note.replace(/\s+/g, ' ');
+  const flat = note.replaceAll(/\s+/g, ' ');
   return flat.length > NOTE_EXCERPT_LENGTH
     ? `${flat.slice(0, NOTE_EXCERPT_LENGTH).trimEnd()}…`
     : flat;

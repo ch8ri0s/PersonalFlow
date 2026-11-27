@@ -203,7 +203,7 @@ describe('Contact Workflow IPC Handlers', () => {
             payload: { company: 'Acme' },
           }),
           upsert,
-          getByEntity: vi.fn().mockReturnValue([]),
+          getLiveByEntity: vi.fn().mockReturnValue([]),
         };
         mockServices.kgContactWorkflowService!.updateContact = vi
           .fn()
@@ -242,7 +242,7 @@ describe('Contact Workflow IPC Handlers', () => {
         ).contactSourceRecordRepository = {
           getByConnectorRemoteId,
           upsert,
-          getByEntity: vi.fn().mockReturnValue([]),
+          getLiveByEntity: vi.fn().mockReturnValue([]),
         };
         mockServices.kgContactWorkflowService!.updateContact = vi
           .fn()
@@ -283,7 +283,7 @@ describe('Contact Workflow IPC Handlers', () => {
           ).contactSourceRecordRepository = {
             getByConnectorRemoteId,
             upsert,
-            getByEntity: vi.fn().mockReturnValue([]),
+            getLiveByEntity: vi.fn().mockReturnValue([]),
           };
           mockServices.kgContactWorkflowService!.updateContact = vi
             .fn()
@@ -318,7 +318,7 @@ describe('Contact Workflow IPC Handlers', () => {
           upsert: vi.fn(() => {
             throw new Error('database is locked');
           }),
-          getByEntity: vi.fn().mockReturnValue([]),
+          getLiveByEntity: vi.fn().mockReturnValue([]),
         };
         mockServices.kgContactWorkflowService!.updateContact = vi
           .fn()
@@ -344,7 +344,7 @@ describe('Contact Workflow IPC Handlers', () => {
         ).contactSourceRecordRepository = {
           getByConnectorRemoteId: vi.fn(),
           upsert,
-          getByEntity: vi.fn(),
+          getLiveByEntity: vi.fn(),
         };
         mockServices.kgContactWorkflowService!.updateContact = vi
           .fn()

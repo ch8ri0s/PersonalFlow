@@ -211,6 +211,30 @@ describe('runBlockingKeyRekey (DW-299)', () => {
     ]);
   });
 
+  it('DW-356: a failure count left by unsealed v1 runs does not trip the v2 threshold', async () => {
+    const V1_FAILURE_COUNT_KEY = 'dedup.blockingKeyRekey.failureCount';
+    expect(BLOCKING_KEY_REKEY_FAILURE_COUNT_KEY).not.toBe(V1_FAILURE_COUNT_KEY);
+    const service = createFakeService(['c1', 'c2'], new Set(['c2']));
+    const settings = createFakeSettings({
+      [V1_FAILURE_COUNT_KEY]: BLOCKING_KEY_REKEY_FAILURE_THRESHOLD - 1,
+    });
+
+    const outcome = await runBlockingKeyRekey(deps(service, settings));
+
+    // With a shared key this first v2 failure would reach the threshold and
+    // seal past c2 with the marker.
+    expect(outcome.status).toBe('failed');
+    expect(settings.store.has(BLOCKING_KEY_REKEY_SEAL_KEY)).toBe(false);
+    expect(settings.store.get(BLOCKING_KEY_REKEY_FAILURE_COUNT_KEY)).toBe(1);
+    expect(settings.store.get(V1_FAILURE_COUNT_KEY)).toBe(
+      BLOCKING_KEY_REKEY_FAILURE_THRESHOLD - 1
+    );
+    expect(logger.error).not.toHaveBeenCalledWith(
+      expect.stringContaining(BLOCKING_KEY_REKEY_FAILURE_MARKER),
+      expect.anything()
+    );
+  });
+
   it('logs the marker once a non-contact failure reaches the threshold, without sealing', async () => {
     const service = createFakeService(['c1']);
     service.purgeNonCurrentContactKeys.mockImplementation(() => {
@@ -371,7 +395,7 @@ describe('runBlockingKeyRekey on real SQLite (DW-299 AC)', () => {
     await upContactBlockingKeys(db as never);
     upContactBlockingKeyValues(db as never);
     await upContactSourceRecords(db as never);
-    await upSourceOnContactSourceRecords(db as never);
+    upSourceOnContactSourceRecords(db as never);
     access = {
       db,
       all: async (sql: string, params: unknown[] = []) =>
@@ -449,6 +473,53 @@ describe('runBlockingKeyRekey on real SQLite (DW-299 AC)', () => {
     expect(repo.getKeyValues('c2').phones).toEqual(['+41791234567']);
     expect(repo.getByEntity('c3')).toBeNull();
     expect(repo.getKeyValues('c3').emails).toEqual([]);
+
+    recompute.mockClear();
+    const second = await runBlockingKeyRekey({
+      blockingKeyService: service,
+      settingsService: settings,
+    });
+
+    expect(second.status).toBe('already_sealed');
+    expect(recompute).not.toHaveBeenCalled();
+  });
+
+  it('DW-356: with only the v1 seal set, re-keys every contact once, then seals v2 (v1 kept)', async () => {
+    const V1_SEAL_KEY = 'dedup.blockingKeyRekey.v1';
+    expect(BLOCKING_KEY_REKEY_SEAL_KEY).toBe('dedup.blockingKeyRekey.v2');
+    // Keyed before DW-346: no company key, although its live source record
+    // carries one.
+    seed('c1', 'Contact', { first_name: 'Ada', email: 'ada@y.ch' });
+    db.prepare(
+      `INSERT INTO contact_blocking_keys (entity_id, email_norm, updated_at)
+       VALUES ('c1', 'ada@y.ch', 0)`
+    ).run();
+    db.prepare(
+      `INSERT INTO contact_source_records
+         (id, entity_id, connector, source, remote_id, payload, provenance,
+          observed_at, created_at, updated_at)
+       VALUES ('sr1', 'c1', 'apple', 'apple', 'A:ABPerson',
+               '{"organization":"Analytical Engines"}', '{}', 0, 0, 0)`
+    ).run();
+    seed('c2', 'Contact', { first_name: 'Grace', phone: '079 123 45 67' });
+
+    const service = createStoredStateBlockingKeyService(access);
+    const recompute = vi.spyOn(service, 'recomputeForEntities');
+    const settings = createFakeSettings({ [V1_SEAL_KEY]: true });
+    const repo = new BlockingKeyRepository(access);
+    expect(repo.getByEntity('c1')!.companyDomain).toBeNull();
+
+    const first = await runBlockingKeyRekey({
+      blockingKeyService: service,
+      settingsService: settings,
+    });
+
+    expect(first).toMatchObject({ status: 'sealed', contacts: 2, rekeyed: 2 });
+    expect(recompute).toHaveBeenCalled();
+    expect(repo.getByEntity('c1')!.companyDomain).not.toBeNull();
+    expect(repo.getByEntity('c2')!.phoneE164).toBe('+41791234567');
+    expect(settings.store.get(BLOCKING_KEY_REKEY_SEAL_KEY)).toBe(true);
+    expect(settings.store.get(V1_SEAL_KEY)).toBe(true);
 
     recompute.mockClear();
     const second = await runBlockingKeyRekey({

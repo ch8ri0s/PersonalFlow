@@ -20,11 +20,17 @@ import { safeExecute } from '../../../utils/modernErrorHandling';
 import { logger } from '../../../utils/logger';
 import { yieldToEventLoop } from '../../../utils/yieldToEventLoop';
 import { v4 as uuidv4 } from 'uuid';
-import {
-  entityToFsRecord,
-  buildMatchReasonsFromBreakdown,
-} from './duplicateMatchStrategies';
+import type { IDatabaseAccess } from '../../../types/IDatabaseAccess';
+import { buildMatchReasonsFromBreakdown } from './duplicateMatchStrategies';
 import { UnifiedDedupMatcher } from './deduplication/scoring/UnifiedDedupMatcher';
+import {
+  contactsInPairs,
+  createScanStateLoader,
+  scanPairOf,
+  type ScanState,
+  type ScanStateLoader,
+  type ScanStoredStateReader,
+} from './duplicateScanFields';
 import type { FsBand } from './deduplication/scoring/FellegiSunterMatcher';
 import { DEFAULT_DEDUP_CONFIG } from './deduplication/config';
 import {
@@ -36,6 +42,10 @@ import {
   cancelledPipelineResult,
 } from './deduplication/orchestration/DeduplicationOrchestratorHelpers';
 import { keepCurrentPairs } from './duplicateScan/keepCurrentPairs';
+import {
+  STORE_CURRENT_PAIR_SQL,
+  storeCurrentPairParams,
+} from './duplicateScan/storeCurrentPairs';
 
 // Story 5.14: re-export so call sites can import DeepScanDeps from the
 // service without reaching into the helper module.
@@ -91,9 +101,24 @@ export class DuplicateScanService extends DatabaseServiceBase {
    */
   private readonly unifiedMatcher: UnifiedDedupMatcher;
 
-  constructor(db: DatabaseService, unifiedMatcher?: UnifiedDedupMatcher) {
+  /**
+   * DW-358: loads the stored state (fields, live connectors) pairs are
+   * scored on, once per scan (see `duplicateScanFields`). The reader is
+   * injectable for tests.
+   */
+  private readonly loadScanState: ScanStateLoader;
+
+  constructor(
+    db: DatabaseService,
+    unifiedMatcher?: UnifiedDedupMatcher,
+    storedStateReader?: ScanStoredStateReader
+  ) {
     super('DuplicateScanService', db);
     this.unifiedMatcher = unifiedMatcher ?? new UnifiedDedupMatcher();
+    this.loadScanState = createScanStateLoader(
+      db as unknown as IDatabaseAccess,
+      storedStateReader
+    );
   }
 
   protected async initializeService(): Promise<void> {
@@ -150,16 +175,22 @@ export class DuplicateScanService extends DatabaseServiceBase {
 
         const contacts = await this.getAllContacts(entity_types, agent_scope);
         const blocks = this.createBlocks(contacts);
+        // Story 72.5: same truthiness test as `getAllContacts`.
+        const state = await this.loadScanState(contactsInPairs(blocks), {
+          agentScoped: Boolean(agent_scope),
+          signal: options.signal,
+          deadline: startTime + timeout_ms,
+        });
         // DW-325: drop pairs naming a contact deleted while the scan ran, so
         // a `persist: false` caller (the agent tool) never sees one either.
         const suggestions = this.keepCurrentPairs(
-          await this.processBlocks(
-            blocks,
-            similarity_threshold,
+          await this.processBlocks(blocks, {
+            similarityThreshold: similarity_threshold,
             startTime,
-            timeout_ms,
-            options.signal
-          )
+            timeoutMs: timeout_ms,
+            signal: options.signal,
+            state,
+          })
         );
 
         if (persist) {
@@ -198,11 +229,15 @@ export class DuplicateScanService extends DatabaseServiceBase {
    */
   private async processBlocks(
     blocks: Map<string, Entity[]>,
-    similarityThreshold: number,
-    startTime: number,
-    timeoutMs: number,
-    signal?: AbortSignal
+    scan: {
+      similarityThreshold: number;
+      startTime: number;
+      timeoutMs: number;
+      signal?: AbortSignal;
+      state: ScanState;
+    }
   ): Promise<DuplicateSuggestion[]> {
+    const { similarityThreshold, startTime, timeoutMs, signal, state } = scan;
     const suggestions: DuplicateSuggestion[] = [];
     const processedPairs = new Set<string>();
     const progress = { pairs: 0 };
@@ -220,6 +255,7 @@ export class DuplicateScanService extends DatabaseServiceBase {
         processedPairs,
         suggestions,
         progress,
+        state,
       });
     }
 
@@ -233,29 +269,24 @@ export class DuplicateScanService extends DatabaseServiceBase {
    * weighted average. Both contacts here always have real entity ids, so
    * `sameSource`/`keepSeparate` resolve fully (unlike the creation-time
    * caller, which scores an unpersisted contact).
+   *
+   * DW-358: both sides are scored on their stored state through the shared
+   * pair builder, as in the full sweep. The `properties.source` strings are
+   * still passed: the matcher uses them only when a side has no live source
+   * record.
    */
   private scoreContactPair(
     contact1: Entity,
-    contact2: Entity
+    contact2: Entity,
+    state: ScanState
   ): {
     confidence: number;
     matchReasons: MatchReason[];
     band: FsBand;
     keepSeparate: boolean;
   } {
-    const record1 = entityToFsRecord(contact1);
-    const record2 = entityToFsRecord(contact2);
-    const source1 =
-      (contact1.properties?.source as string | undefined) ?? contact1.source;
-    const source2 =
-      (contact2.properties?.source as string | undefined) ?? contact2.source;
-
-    const scored = this.unifiedMatcher.scorePair(record1, record2, {
-      aId: contact1.id,
-      bId: contact2.id,
-      aSource: source1,
-      bSource: source2,
-    });
+    const { records, ids } = scanPairOf(contact1, contact2, state);
+    const scored = this.unifiedMatcher.scorePair(records[0], records[1], ids);
 
     return {
       confidence: scored.overall,
@@ -276,9 +307,10 @@ export class DuplicateScanService extends DatabaseServiceBase {
       processedPairs: Set<string>;
       suggestions: DuplicateSuggestion[];
       progress: { pairs: number };
+      state: ScanState;
     }
   ): Promise<void> {
-    const { processedPairs, suggestions, progress } = acc;
+    const { processedPairs, suggestions, progress, state } = acc;
     for (let i = 0; i < blockContacts.length; i++) {
       for (let j = i + 1; j < blockContacts.length; j++) {
         const contact1 = blockContacts[i];
@@ -294,9 +326,9 @@ export class DuplicateScanService extends DatabaseServiceBase {
         }
 
         const suggestion = this.suggestionForPair(
-          contact1,
-          contact2,
-          similarityThreshold
+          [contact1, contact2],
+          similarityThreshold,
+          state
         );
         if (suggestion) suggestions.push(suggestion);
       }
@@ -305,13 +337,14 @@ export class DuplicateScanService extends DatabaseServiceBase {
 
   /** Scores one pair; the suggestion to surface, or null. */
   private suggestionForPair(
-    contact1: Entity,
-    contact2: Entity,
-    similarityThreshold: number
+    [contact1, contact2]: readonly [Entity, Entity],
+    similarityThreshold: number,
+    state: ScanState
   ): DuplicateSuggestion | null {
     const { confidence, matchReasons, keepSeparate } = this.scoreContactPair(
       contact1,
-      contact2
+      contact2,
+      state
     );
 
     // A `keepSeparate` aggregation rule is a hard negative — always skip.
@@ -458,36 +491,12 @@ export class DuplicateScanService extends DatabaseServiceBase {
     suggestions: DuplicateSuggestion[]
   ): Promise<void> {
     if (suggestions.length === 0) return;
-
-    // DW-325: each row is written only if both contacts are still current at
-    // the moment of the write (the check and the upsert are one statement, so
-    // no delete can slip in between). The SELECT's WHERE also disambiguates
-    // the upsert's ON CONFLICT clause.
-    const stmt = `
-      INSERT INTO duplicate_suggestions
-        (id, contact1_id, contact2_id, confidence, match_reasons, status, created_at, updated_at)
-      SELECT ?, ?, ?, ?, ?, ?, ?, ?
-      WHERE EXISTS (SELECT 1 FROM entities WHERE id = ? AND is_current = 1)
-        AND EXISTS (SELECT 1 FROM entities WHERE id = ? AND is_current = 1)
-      ON CONFLICT(contact1_id, contact2_id) DO UPDATE SET
-        confidence = excluded.confidence,
-        match_reasons = excluded.match_reasons,
-        updated_at = excluded.updated_at
-    `;
-
+    // DW-325: written only if both contacts are still current (one statement).
     for (const suggestion of suggestions) {
-      this.executeStatement(stmt, [
-        suggestion.id,
-        suggestion.contact1_id,
-        suggestion.contact2_id,
-        suggestion.confidence,
-        JSON.stringify(suggestion.match_reasons),
-        suggestion.status,
-        suggestion.created_at,
-        suggestion.updated_at,
-        suggestion.contact1_id,
-        suggestion.contact2_id,
-      ]);
+      this.executeStatement(
+        STORE_CURRENT_PAIR_SQL,
+        storeCurrentPairParams(suggestion)
+      );
     }
   }
 
@@ -577,16 +586,14 @@ export class DuplicateScanService extends DatabaseServiceBase {
           }
         }
 
-        const otherContacts = await this.getRecentContacts(
-          contact_id,
-          time_window_days
-        );
+        const otherContacts = (
+          await this.getRecentContacts(contact_id, time_window_days)
+        ).map((other) => this.parseEntityProperties(other));
         const suggestions = this.keepCurrentPairs(
-          this.compareAgainstContacts(
-            parsedContact,
-            otherContacts,
-            similarity_threshold
-          )
+          this.compareAgainstContacts(parsedContact, otherContacts, {
+            similarityThreshold: similarity_threshold,
+            state: await this.loadScanState([parsedContact, ...otherContacts]),
+          })
         );
 
         await this.storeDuplicateSuggestions(suggestions);
@@ -642,15 +649,18 @@ export class DuplicateScanService extends DatabaseServiceBase {
   private compareAgainstContacts(
     parsedContact: Entity,
     otherContacts: Entity[],
-    similarityThreshold: number
+    {
+      similarityThreshold,
+      state,
+    }: { similarityThreshold: number; state: ScanState }
   ): DuplicateSuggestion[] {
     const suggestions: DuplicateSuggestion[] = [];
 
-    for (const other of otherContacts) {
-      const parsedOther = this.parseEntityProperties(other);
+    for (const parsedOther of otherContacts) {
       const { confidence, matchReasons, keepSeparate } = this.scoreContactPair(
         parsedContact,
-        parsedOther
+        parsedOther,
+        state
       );
 
       // keepSeparate is a hard negative; otherwise the caller's threshold is

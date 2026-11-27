@@ -126,7 +126,9 @@ function bufferToFloat32(buf: Buffer | undefined): Float32Array | null {
  */
 export class UnifiedDedupMatcher {
   private readonly matcher: FellegiSunterMatcher;
-  private readonly sourceRecordRepo?: UnifiedDedupMatcherDeps['sourceRecordRepo'];
+  private readonly sourceRecordRepo?: NonNullable<
+    UnifiedDedupMatcherDeps['sourceRecordRepo']
+  >;
   private readonly aggregationRuleService?: AggregationRuleService;
 
   constructor(deps: UnifiedDedupMatcherDeps = {}) {

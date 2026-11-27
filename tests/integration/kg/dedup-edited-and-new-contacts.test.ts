@@ -49,6 +49,7 @@ import {
 } from '../../../src/services/kg/workflows/deduplication/HistoricalDedupSweep';
 import { EntityMergeService } from '../../../src/services/kg/workflows/EntityMergeService';
 import { DeduplicationService } from '../../../src/services/kg/workflows/deduplication/DeduplicationService';
+import { DEFAULT_DEDUP_CONFIG } from '../../../src/services/kg/workflows/deduplication/config';
 import { MergeHistoryRepository } from '../../../src/repositories/MergeHistoryRepository';
 import { ContactSnapshotRepository } from '../../../src/repositories/ContactSnapshotRepository';
 import { FieldProvenanceRepository } from '../../../src/repositories/FieldProvenanceRepository';
@@ -1001,7 +1002,9 @@ describe('DW-282: dedup sees edited and newly created contacts', () => {
       const { confidence_score: confidence } = db
         .prepare(`SELECT confidence_score FROM duplicate_groups WHERE id = ?`)
         .get(group.id) as { confidence_score: number };
-      expect(confidence).toBeGreaterThanOrEqual(0.93);
+      expect(confidence).toBeGreaterThanOrEqual(
+        DEFAULT_DEDUP_CONFIG.thresholds.autoMerge
+      );
     });
   });
 });

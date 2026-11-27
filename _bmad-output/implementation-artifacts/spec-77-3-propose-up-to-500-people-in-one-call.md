@@ -2,7 +2,7 @@
 title: 'Story 77.3 — Propose up to 500 people in one call'
 type: 'feature'
 created: '2026-11-27'
-status: 'in-review'
+status: 'done'
 baseline_commit: '5c388e5969638f42cd5efc93e54d2f5ebb303c90'
 route: 'dispatch'
 review_loop_iteration: 0

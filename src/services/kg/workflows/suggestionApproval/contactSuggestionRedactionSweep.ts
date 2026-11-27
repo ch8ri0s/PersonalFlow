@@ -53,7 +53,7 @@ export async function runContactSuggestionRedactionSweep(
       }
       if (ids.length < limit) break;
       after = ids.at(-1) as string;
-      await yieldToEventLoop();
+      await yieldToEventLoop(); // NOSONAR S9382 — the yield between pages is the point
     }
   } catch (error) {
     logger.warn('Suggestion redaction sweep stopped early', {

@@ -53,7 +53,13 @@ export interface BestEffortStepOptions {
 
 function describeFailure(failure: unknown): string {
   if (failure === undefined) return 'a write returned no result';
-  return failure instanceof Error ? failure.message : String(failure);
+  if (failure instanceof Error) return failure.message;
+  if (typeof failure !== 'object' || failure === null) return String(failure);
+  try {
+    return JSON.stringify(failure);
+  } catch {
+    return 'an unserialisable failure';
+  }
 }
 
 function merge(into: StepDraft, draft: StepDraft): void {

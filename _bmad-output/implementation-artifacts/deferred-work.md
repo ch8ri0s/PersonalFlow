@@ -3815,3 +3815,11 @@ source_spec: `spec-dw-345-batched-blocking-key-rekey.md`
 severity: low
 reason: `rekeyContacts` tries one all-or-nothing batch per chunk and, when it throws, retries every id of that chunk on the per-contact path. There is no batch split or bisect. One contact whose write always fails (a poison row) makes its whole chunk fall back on every sweep backfill and every re-key run, and the failing id still matches `BACKFILL_BATCH_SQL`, so the sweep retries it next run too. A systemic error (locked or full database) makes every chunk pay the batch attempt plus the per-contact path. Correctness holds (per-contact isolation, `failedIds`), only the speed-up is lost for those chunks. If it shows up in logs (`batched blocking-key re-key failed; retrying per contact`), split the failed batch in halves before going per contact, or remember known-bad ids for the run.
 status: open
+
+### DW-360: No test that a scripted burst of agent calls stays audited, rate-limited and redacted per call
+
+origin: research note `_bmad-output/planning-artifacts/research/technical-code-mode-agent-surface-impact-2026-11-27.md` (recommendation 1), 2026-11-27
+location: src/electron/main/agentDispatcher/agentDispatcher.ts, src/mcp/catalog/registerCatalog.ts
+severity: low
+reason: Hosts now run tools from code (Anthropic programmatic tool calling, host-side code mode), so one script can issue many calls back to back with no model turn in between. The AD-22 pipeline is per call by design, but no test drives it that way. Add an integration test where one host session issues a burst of read calls and assert: one audit row per call, the rate limit refuses the calls over the limit with a typed error, and the response filter (redacted fields, AD-25) applies to every response. Not a known defect; a missing proof. The id skips DW-356 to DW-359 because open branches already use them.
+status: open

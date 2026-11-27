@@ -270,14 +270,45 @@ describe('ProposalDuplicateMatcher', () => {
     const many = Array.from({ length: 40 }, (_, i) =>
       contact(`c-${i}`, { first_name: 'X', last_name: 'Smith' })
     );
-    const { sut, reads } = build({
+    const { sut } = build({
       hits: [JOHN, ...many],
       sameLastName: [JOHN],
     });
+    const scorePair = vi.spyOn(UnifiedDedupMatcher.prototype, 'scorePair');
+    scorePair.mockClear();
     await sut.findPossibleDuplicate(scope, JON);
-    const ids = reads.filterInScope.mock.calls[0][1] as string[];
+    const ids = scorePair.mock.calls.map((c) => (c[2] as any).bId);
+    scorePair.mockRestore();
     expect(new Set(ids).size).toBe(ids.length);
-    expect(ids.length).toBeLessThanOrEqual(25);
+    expect(ids.length).toBe(25);
+  });
+
+  it('hidden duplicate hits cannot fill the cap and push out an in-scope company candidate', async () => {
+    const hidden = Array.from({ length: 25 }, (_, i) =>
+      contact(`h-${i}`, { first_name: 'Jon', last_name: 'Smith' })
+    );
+    const { sut } = build({
+      hits: hidden,
+      companies: { 'acme.ch': { id: 'co-acme', name: 'Acme' } },
+      worksAt: { 'co-acme': [{ from: 'c-john' }] },
+      contacts: { 'c-john': JOHN_AT_ACME },
+      visible: ['c-john'],
+    });
+    await expect(
+      sut.findPossibleDuplicate(scope, {
+        email: 'jon@acme.ch',
+        first_name: 'Jon',
+        last_name: 'Smith',
+        company: 'Acme',
+        company_domain: 'acme.ch',
+      })
+    ).resolves.toBe('c-john');
+  });
+
+  it('skips the last-name recall when the name contains %', async () => {
+    const { sut, reads } = build();
+    await sut.findPossibleDuplicate(scope, { ...JON, last_name: 'Sm%' });
+    expect(reads.queryEntities).not.toHaveBeenCalled();
   });
 
   it('skips the company recall without a domain', async () => {

@@ -11,7 +11,7 @@
  * - contacts with a current `works_at` to the company inferred for the
  *   proposal, matched by domain (`findCompanyByDomain`).
  *
- * Every candidate is then cut down to the ones the calling agent may see
+ * Every recall's candidates are cut down to the ones the calling agent may see
  * (`AgentReadService.filterInScope`, so a Sensitive or system entity is never
  * matched or named), and each survivor is scored by the one-engine
  * Fellegi-Sunter matcher (`UnifiedDedupMatcher.scorePair`). A pair at or
@@ -128,9 +128,18 @@ export class ProposalDuplicateMatcher {
     scope: AgentReadScope,
     person: ProposedPerson
   ): Promise<string | null> {
+    // Each recall is scope-filtered before it joins the pool, so hidden
+    // (Sensitive / system) hits can never fill the cap and push out an
+    // in-scope candidate.
     const pool = new Map<string, Candidate>();
-    const add = (candidates: Candidate[]): void => {
+    const add = async (candidates: Candidate[]): Promise<void> => {
+      if (candidates.length === 0) return;
+      const visible = await this.deps.reads.filterInScope(
+        scope,
+        candidates.map((c) => c.entity.id)
+      );
       for (const c of candidates) {
+        if (!visible.has(c.entity.id)) continue;
         const known = pool.get(c.entity.id);
         if (known) {
           known.company ??= c.company;
@@ -139,19 +148,15 @@ export class ProposalDuplicateMatcher {
         }
       }
     };
-    add(await this.duplicateHits(person));
-    add(await this.sameLastName(scope, person));
-    add(await this.sameCompany(scope, person));
+    await add(await this.duplicateHits(person));
+    await add(await this.sameLastName(scope, person));
+    await add(await this.sameCompany(scope, person));
     if (pool.size === 0) return null;
 
-    const visible = await this.deps.reads.filterInScope(scope, [
-      ...pool.keys(),
-    ]);
     const proposed = contactDataToFsRecord(person);
 
     let best: { id: string; overall: number } | null = null;
     for (const candidate of pool.values()) {
-      if (!visible.has(candidate.entity.id)) continue;
       const result = this.deps.matcher.scorePair(
         proposed,
         contactDataToFsRecord(candidateFields(candidate)),
@@ -191,7 +196,8 @@ export class ProposalDuplicateMatcher {
     scope: AgentReadScope,
     person: ProposedPerson
   ): Promise<Candidate[]> {
-    if (!person.last_name) return [];
+    // A `%` would turn the property filter into a LIKE wildcard scan.
+    if (!person.last_name || person.last_name.includes('%')) return [];
     const filters: EntityQueryFilter = {
       type: 'Contact',
       properties: { last_name: person.last_name },

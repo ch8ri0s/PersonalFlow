@@ -9,8 +9,12 @@
  *   its items one after another and yields between them.
  * - 500 people (the limit) finish well inside the proxy's 30 s call timeout.
  *
- * The proposed people share surnames with the seeded contacts, so the 77.2
- * duplicate scoring recalls and scores real candidates for each of them.
+ * The base also holds 3,000 pending and 3,000 dismissed contact suggestions
+ * and 3,000 blocklisted addresses, and each batch includes people who are
+ * already contacts, already pending, dismissed or blocklisted. The new
+ * people share surnames with the seeded contacts, so the 77.2 duplicate
+ * scoring recalls and scores real candidates for each of them. Both runs
+ * assert lag p95 ≤ 50 ms.
  *
  * Runs only where `PF_AGENT_DISPATCH_PERF` is set: the nightly macOS
  * `agent-dispatch-perf` job (non-gating), as the other agent benchmarks.
@@ -45,6 +49,12 @@ import {
 } from '../unit/electron/main/agentLedger/ledgerTestClient';
 
 const CONTACTS = 2_000;
+/** Existing queue state: pending and dismissed cards, blocklisted addresses. */
+const QUEUED = 3_000;
+/** Per batch: people who hit each refusal path instead of being proposed. */
+const PER_PATH = 10;
+/** Contacts that own an address through an Email entity (`already_contact`). */
+const OWNED = 100;
 const BATCH = 200;
 const BATCH_BUDGET_MS = 5_000;
 const LIMIT_BATCH = 500;
@@ -79,22 +89,57 @@ async function migrateAndEnable(dbPath: string): Promise<void> {
   await registry.shutdown();
 }
 
-/** 2,000 contacts with varied names and corporate domains. */
+/** The address contact `i` owns through an Email entity (`i < OWNED`). */
+const owned = (i: number) => `owned${i}@corp.test`;
+/** Addresses with a pending card, a dismissed card, or on the blocklist. */
+const queued = (kind: 'pending' | 'dismissed' | 'blocked', i: number) =>
+  `${kind}${i}@queue.test`;
+
+/**
+ * 2,000 contacts with varied names and corporate domains, the first 100
+ * owning an Email entity; 3,000 pending and 3,000 dismissed contact
+ * suggestions (Gmail scan) and 3,000 blocklisted addresses.
+ */
 function seedBase(dbPath: string): void {
   const db = new Database(dbPath);
   try {
     const insertEntity = db.prepare(
       `INSERT INTO entities (id, type, name, properties, confidence, source, is_current, created_at, updated_at)
-       VALUES (?, 'Contact', ?, ?, 1.0, 'seed', 1, ?, ?)`
+       VALUES (?, ?, ?, ?, 1.0, 'seed', 1, ?, ?)`
+    );
+    const insertRelation = db.prepare(
+      `INSERT INTO relations (id, from_entity_id, to_entity_id, relation_type, properties, is_current, created_at)
+       VALUES (?, ?, ?, 'has_email', '{}', 1, ?)`
+    );
+    const insertSuggestion = db.prepare(
+      `INSERT INTO ai_suggestions (id, suggestion_type, payload, confidence, status, source_context, created_at, updated_at)
+       VALUES (?, 'contact', ?, 0.6, ?, 'gmail_scan', ?, ?)`
+    );
+    const insertBlocked = db.prepare(
+      `INSERT INTO dismissed_email_blocklist (email, reason, dismissed_by) VALUES (?, 'user_dismissed', 'seed')`
     );
     const now = new Date('2026-01-01T00:00:00Z').toISOString();
     db.transaction(() => {
+      for (let i = 0; i < QUEUED; i++) {
+        for (const status of ['pending', 'dismissed'] as const) {
+          insertSuggestion.run(
+            randomUUID(),
+            JSON.stringify({ email: queued(status, i) }),
+            status,
+            now,
+            now
+          );
+        }
+        insertBlocked.run(queued('blocked', i));
+      }
       for (let i = 0; i < CONTACTS; i++) {
         const first = FIRST[i % FIRST.length];
         const last = surname(i);
         const email = `${first.toLowerCase()}.${last.toLowerCase()}${i}@corp${i % 400}.test`;
+        const id = randomUUID();
         insertEntity.run(
-          randomUUID(),
+          id,
+          'Contact',
           `${first} ${last}`,
           JSON.stringify({
             first_name: first,
@@ -105,6 +150,18 @@ function seedBase(dbPath: string): void {
           now,
           now
         );
+        if (i < OWNED) {
+          const emailId = randomUUID();
+          insertEntity.run(
+            emailId,
+            'Email',
+            owned(i),
+            JSON.stringify({ address: owned(i) }),
+            now,
+            now
+          );
+          insertRelation.run(randomUUID(), id, emailId, now);
+        }
       }
     })();
   } finally {
@@ -112,8 +169,28 @@ function seedBase(dbPath: string): void {
   }
 }
 
-/** `count` new people, sharing the seeded surnames, never a seeded email. */
-function people(count: number, tag: string) {
+/**
+ * `count` people: {@link PER_PATH} each already a contact, already pending,
+ * dismissed and blocklisted, the rest new (sharing the seeded surnames, so
+ * duplicate scoring has candidates to score). `offset` keeps two batches on
+ * different queued addresses.
+ */
+function people(count: number, tag: string, offset: number) {
+  const refusedPaths = [
+    ...Array.from({ length: PER_PATH }, (_, i) => ({
+      email: owned(offset + i),
+    })),
+    ...(['pending', 'dismissed', 'blocked'] as const).flatMap((kind) =>
+      Array.from({ length: PER_PATH }, (_, i) => ({
+        email: queued(kind, offset + i),
+      }))
+    ),
+  ];
+  return [...refusedPaths, ...newPeople(count - refusedPaths.length, tag)];
+}
+
+/** New people, sharing the seeded surnames, never a seeded email. */
+function newPeople(count: number, tag: string) {
   return Array.from({ length: count }, (_, i) => {
     const first = FIRST[(i + 3) % FIRST.length];
     const last = surname(i * 7);
@@ -189,6 +266,23 @@ describe.skipIf(!process.env.PF_AGENT_DISPATCH_PERF)(
       fs.rmSync(tmpDir, { recursive: true, force: true });
     });
 
+    /** Every refusal path answered as expected, everyone else proposed. */
+    function expectMix(
+      body: { results: unknown[]; counts: Record<string, unknown> },
+      size: number
+    ): void {
+      expect(body.results).toHaveLength(size);
+      expect(body.counts).toEqual({
+        proposed: size - 4 * PER_PATH,
+        refused_by_reason: {
+          already_contact: PER_PATH,
+          already_pending: PER_PATH,
+          dismissed: 2 * PER_PATH,
+        },
+        errors: 0,
+      });
+    }
+
     /** One batch on a fresh ledger session (each session has its own cap). */
     async function timedBatch(items: ReturnType<typeof people>) {
       const client = await LedgerTestClient.connect(endpoint.socketPath);
@@ -218,25 +312,26 @@ describe.skipIf(!process.env.PF_AGENT_DISPATCH_PERF)(
     }
 
     it(`proposes ${BATCH} new people in under 5 s with event-loop lag p95 ≤ 50 ms`, async () => {
-      const { body, elapsed, p95, max } = await timedBatch(people(BATCH, 'a'));
+      const { body, elapsed, p95, max } = await timedBatch(
+        people(BATCH, 'a', 0)
+      );
       console.log(
         `[propose-batch-bench] ${BATCH} items in ${elapsed.toFixed(0)} ms; event-loop lag p95 ${p95.toFixed(1)} ms, max ${max.toFixed(1)} ms; counts ${JSON.stringify(body.counts)}`
       );
-      expect(body.results).toHaveLength(BATCH);
-      expect(body.counts.proposed).toBe(BATCH);
+      expectMix(body, BATCH);
       expect(elapsed).toBeLessThan(BATCH_BUDGET_MS);
       expect(p95).toBeLessThanOrEqual(LAG_P95_BUDGET_MS);
     }, 120_000);
 
     it(`proposes ${LIMIT_BATCH} people well inside the 30 s proxy timeout`, async () => {
       const { body, elapsed, p95, max } = await timedBatch(
-        people(LIMIT_BATCH, 'b')
+        people(LIMIT_BATCH, 'b', PER_PATH)
       );
       console.log(
         `[propose-batch-bench] ${LIMIT_BATCH} items in ${elapsed.toFixed(0)} ms; event-loop lag p95 ${p95.toFixed(1)} ms, max ${max.toFixed(1)} ms`
       );
-      expect(body.results).toHaveLength(LIMIT_BATCH);
-      expect(body.counts.proposed).toBe(LIMIT_BATCH);
+      expectMix(body, LIMIT_BATCH);
+      expect(p95).toBeLessThanOrEqual(LAG_P95_BUDGET_MS);
       // Well inside: half the proxy's timeout at most.
       expect(elapsed).toBeLessThan(PROXY_TIMEOUT_MS / 2);
     }, 120_000);

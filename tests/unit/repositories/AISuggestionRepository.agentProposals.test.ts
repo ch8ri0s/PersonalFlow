@@ -191,6 +191,55 @@ describe('AISuggestionRepository — agent proposals (Story 77.1)', () => {
     });
   });
 
+  describe('createWithinPendingCap — awaiting review and guards', () => {
+    it('counts a deferred proposal as still awaiting review', async () => {
+      const first = await repo.createWithinPendingCap(
+        agentInput('a@x.example', 's1'),
+        cap('s1')
+      );
+      await repo.createWithinPendingCap(
+        agentInput('b@x.example', 's1'),
+        cap('s1')
+      );
+      await repo.defer(first!.id, 'user');
+
+      expect(
+        await repo.createWithinPendingCap(
+          agentInput('c@x.example', 's1'),
+          cap('s1')
+        )
+      ).toBeNull();
+    });
+
+    it('throws when the cap names another source than the suggestion', async () => {
+      await expect(
+        repo.createWithinPendingCap(
+          agentInput('a@x.example', 's1', 'cursor'),
+          cap('s1')
+        )
+      ).rejects.toThrow(/source context/);
+      const count = db
+        .prepare('SELECT COUNT(*) AS n FROM ai_suggestions')
+        .get() as { n: number };
+      expect(count.n).toBe(0);
+    });
+
+    it('throws, rather than reporting the cap, when the written row cannot be read back', async () => {
+      const crud = (repo as any).crud;
+      const original = crud.executeQueryOne.bind(crud);
+      vi.spyOn(crud, 'executeQueryOne').mockImplementation(
+        (sql: unknown, params: unknown) =>
+          String(sql).includes('SELECT * FROM ai_suggestions')
+            ? null
+            : original(sql, params)
+      );
+      await expect(
+        repo.createWithinPendingCap(agentInput('a@x.example', 's1'), cap('s1'))
+      ).rejects.toThrow('Failed to create suggestion');
+      expect(emit).not.toHaveBeenCalled();
+    });
+  });
+
   describe('findWithOptions({ sourceContextPrefix })', () => {
     beforeEach(async () => {
       await repo.createWithinPendingCap(

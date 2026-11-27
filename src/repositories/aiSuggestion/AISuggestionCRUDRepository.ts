@@ -134,7 +134,7 @@ export class AISuggestionCRUDRepository extends BaseRepository<
 
   /**
    * Story 77.1: create one suggestion unless its `(source, session)` already
-   * has `cap.limit` pending rows. The count and the insert run in one
+   * has `cap.limit` rows awaiting review (`pending` or `deferred`). The count and the insert run in one
    * synchronous transaction, so two concurrent proposals cannot both slip
    * under the cap. The session is read from `payload.provenance.session_id`
    * (no schema change: `payload` is JSON). Resolves null when over the cap;
@@ -144,26 +144,32 @@ export class AISuggestionCRUDRepository extends BaseRepository<
     input: CreateSuggestionInput,
     cap: PendingCap
   ): Promise<AISuggestionRow | null> {
+    if (input.sourceContext !== cap.sourceContext) {
+      throw new Error(
+        'Pending cap source context does not match the suggestion source context'
+      );
+    }
     const db = this.db.db;
     const transaction = db.transaction((): AISuggestionRow | null => {
       const counted = this.executeQueryOne<{ count: number }>(
         `SELECT COUNT(*) AS count FROM ai_suggestions
-         WHERE status = 'pending'
+         WHERE status IN ('pending', 'deferred')
            AND source_context = ?
            AND json_extract(payload, '$.provenance.session_id') = ?`,
         [cap.sourceContext, cap.sessionId]
       );
       if ((counted?.count ?? 0) >= cap.limit) return null;
-      const { id, sql, params } = this.buildInsertPayload({
-        ...input,
-        sourceContext: cap.sourceContext,
-      });
+      const { id, sql, params } = this.buildInsertPayload(input);
       this.executeStatement(sql, params);
       this.audit.createAuditEntrySync(id, 'created');
-      return this.executeQueryOne<AISuggestionRow>(
+      const row = this.executeQueryOne<AISuggestionRow>(
         `SELECT * FROM ai_suggestions WHERE id = ?`,
         [id]
       );
+      // The insert ran: a failed read is an error (the transaction rolls
+      // back), never a cap refusal.
+      if (!row) throw new Error('Failed to create suggestion');
+      return row;
     });
     return transaction();
   }

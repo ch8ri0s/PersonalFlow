@@ -145,7 +145,7 @@ Layers: blind hunter (BH), edge-case hunter (EC), verification gap (VG). Review 
 | 11 | BH | "From agents" vs "assistant" wording | low | product copy uses assistant | patch |
 | 12 | EC | Empty state misleads when the source filter is on | low | generic "no pending suggestions" | patch |
 | 13 | BH, VG | Renderer source line, IPC prefix mapping, add/update-contact result fields untested | medium | mutations pass all tests (VG) | patch |
-| 14 | EC | Host reconnect resets the per-session cap | medium (unverified) | frozen rule is per (host, session) | defer DW-357 |
+| 14 | EC | Host reconnect resets the per-session cap | medium (unverified) | frozen rule is per (host, session) | defer DW-366 (renumbered from DW-357, which dev took) |
 | 15 | BH | `status` renamed to `legacy_status` breaks old readers now | false | spec mandates `legacy_status` | reject |
 | 16 | BH | `not_proposed` became an error result | low | the write failed; an error is the honest answer | reject |
 | 17 | BH | Non-`pending_cap` refusals audited `succeeded` | low | tool ran; only the cap is an audited refusal per spec | reject |

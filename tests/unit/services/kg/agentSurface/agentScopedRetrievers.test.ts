@@ -195,4 +195,28 @@ describe('scoped retrievers (Story 72.5)', () => {
     ]);
     expect(pairIds).not.toContain('carl');
   });
+
+  it('an agent-scoped scan never reads stored-state fields (DW-358)', async () => {
+    // The stored state is not agent-scope filtered and the match reasons
+    // carry the compared values, so a scoped scan scores the properties.
+    const reader = {
+      loadStoredFieldsBatch: vi.fn(() => new Map()),
+      loadLiveConnectors: vi.fn(() => new Map()),
+    };
+    const scan = new DuplicateScanService(wrapper as never, undefined, reader);
+
+    const scoped = await scan.runFullScan(
+      { persist: false, similarity_threshold: 0.3 },
+      scope
+    );
+    expect(scoped.success, scoped.error).toBe(true);
+    expect(reader.loadStoredFieldsBatch).not.toHaveBeenCalled();
+
+    const unscoped = await scan.runFullScan({
+      persist: false,
+      similarity_threshold: 0.3,
+    });
+    expect(unscoped.success, unscoped.error).toBe(true);
+    expect(reader.loadStoredFieldsBatch).toHaveBeenCalled();
+  });
 });

@@ -152,13 +152,13 @@ Pass 1 (2026-11-27; blind hunter = BH, edge-case hunter = EC, verification gap =
 | 8 | EC | A deferred flagged proposal showed no flag and only Approve (approve accepts deferred), silently creating the duplicate | medium | patch — flag + three actions for pending and deferred; merge accepts both |
 | 9 | VG | Production wiring of `companySearch` / `proposalMergeApplier` unobserved by tests | medium | patch — mocked constructor records deps (ac8be8858) |
 | 10 | BH | No rollback test for a merge failing after the email is linked | medium | patch — forced `updateEntity` failure: suggestion pending, no Email added |
-| 11 | BH | Keep as new records no keep-separate pair, so later dedup scans re-offer the pair | medium | defer — DW-358; the frozen rule maps Keep as new to the existing approve path |
-| 12 | BH | Scorer reads only `properties.email`; contacts whose email lives on `Email` entities / `emails[]` compare as missing and can be flagged | medium | defer — DW-359 (also noted in Implementation Notes); errs toward flagging, user decides on the card |
+| 11 | BH | Keep as new records no keep-separate pair, so later dedup scans re-offer the pair | medium | defer — DW-367; the frozen rule maps Keep as new to the existing approve path |
+| 12 | BH | Scorer reads only `properties.email`; contacts whose email lives on `Email` entities / `emails[]` compare as missing and can be flagged | medium | defer — DW-368 (also noted in Implementation Notes); errs toward flagging, user decides on the card |
 | 13 | BH | Merge provenance label omits the agent host; `has_email` stamped `suggestion_approval`; timestamp per-applier | low | rejected — the suggestion row keeps `payload.provenance` (host, session) and the audit records the actor; cosmetic |
-| 14 | BH | Tracker (in-progress) disagrees with spec (in-review); DW follow-up referenced but absent | low | rejected — tracker and spec flip together at step 5 (repo convention); DW-358..360 added in this pass |
+| 14 | BH | Tracker (in-progress) disagrees with spec (in-review); DW follow-up referenced but absent | low | rejected — tracker and spec flip together at step 5 (repo convention); DW-367..369 added in this pass |
 | 15 | BH | No agent-actor merge test; `sameCompany` swallows relation errors while other recalls throw | low | rejected — merge is UI-only today; any recall failure still falls back to an unflagged proposal |
 | 16 | BH | `useDuplicateTarget` treats a transient IPC error as "missing"; null id stays loading | low | rejected — the hook is only mounted with a flag id; a transient error only disables Merge until the next render, no data harm |
 | 17 | EC | Email ownership lookup is case-sensitive against a mixed-case stored Email | maybe-false (would be low) | rejected — Email addresses are normalised to lower case on write paths; would only matter for legacy rows |
 | 18 | EC | Several `has_email` owners, or a soft-deleted owner, can produce a spurious `EMAIL_OWNED_BY_OTHER` | low | rejected — refusal is the safe outcome and writes nothing |
 | 19 | EC | Unwired `proposalMergeApplier` gives a generic error instead of a refusal code | low | rejected — always wired in production (asserted by #9) |
-| 20 | — | "Jon Smith" with no shared company is not flagged (renegotiated scope) | n/a | defer — DW-360, per the Spec Change Log |
+| 20 | — | "Jon Smith" with no shared company is not flagged (renegotiated scope) | n/a | defer — DW-369, per the Spec Change Log |

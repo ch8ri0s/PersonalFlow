@@ -51,7 +51,7 @@ export class AggregateRecomputeService {
     );
 
     const sourceRecords = entityIds.flatMap((id) =>
-      this.sourceRecordRepo.getByEntity(id)
+      this.sourceRecordRepo.getLiveByEntity(id)
     );
 
     return { entityIds, sourceRecords };

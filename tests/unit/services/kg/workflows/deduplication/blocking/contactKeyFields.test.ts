@@ -17,12 +17,79 @@ import {
   extractEmail,
   extractLinkedInUrl,
   extractPhone,
+  extractSharedEmail,
+  extractSharedPhone,
   parseContactProperties,
   HAS_BLOCKABLE_EMAIL_SQL,
   HAS_BLOCKABLE_PHONE_SQL,
 } from '../../../../../../../src/services/kg/workflows/deduplication/blocking/contactKeyFields';
 import { BlockingKeyService } from '../../../../../../../src/services/kg/workflows/deduplication/blocking/BlockingKeyService';
 import type { BlockingKeyRepository } from '../../../../../../../src/repositories/BlockingKeyRepository';
+
+describe('extractSharedEmail / extractSharedPhone (DW-347)', () => {
+  it("finds A's non-precedence email that is B's only one, as each side spells it", () => {
+    expect(
+      extractSharedEmail(
+        { email: 'a@x.ch', emails: ['Shared@Y.ch'] },
+        { email: 'shared@y.ch' }
+      )
+    ).toEqual({ a: 'Shared@Y.ch', b: 'shared@y.ch' });
+  });
+
+  it('is undefined when the two lists share nothing', () => {
+    expect(
+      extractSharedEmail(
+        { email: 'a@x.ch', emails: ['a2@x.ch'] },
+        { email: 'b@x.ch', emails: [{ address: 'b2@x.ch' }] }
+      )
+    ).toBeUndefined();
+    expect(extractSharedEmail({}, { email: 'b@x.ch' })).toBeUndefined();
+  });
+
+  it("prefers the key of A's precedence value, then B's, when it is shared", () => {
+    const a = { email: 'a@x.ch', emails: ['z@x.ch', 'm@x.ch'] };
+    expect(
+      extractSharedEmail(a, { email: 'm@x.ch', emails: ['A@X.ch'] })
+    ).toEqual({ a: 'a@x.ch', b: 'A@X.ch' });
+    expect(
+      extractSharedEmail(a, { email: 'm@x.ch', emails: ['z@x.ch'] })
+    ).toEqual({ a: 'm@x.ch', b: 'm@x.ch' });
+  });
+
+  it('otherwise picks the lowest normalised key, whatever the list order', () => {
+    const b = { email: 'b@x.ch', emails: ['z@x.ch', 'M@x.ch'] };
+    const expected = { a: 'm@x.ch', b: 'M@x.ch' };
+    expect(
+      extractSharedEmail({ email: 'a@x.ch', emails: ['z@x.ch', 'm@x.ch'] }, b)
+    ).toEqual(expected);
+    expect(
+      extractSharedEmail({ email: 'a@x.ch', emails: ['m@x.ch', 'z@x.ch'] }, b)
+    ).toEqual(expected);
+  });
+
+  it("a side's precedence spelling wins over another spelling of the same key", () => {
+    expect(
+      extractSharedEmail(
+        {
+          emails: ['SHARED@y.ch', { address: 'shared@y.ch', is_primary: true }],
+        },
+        { email: 'Shared@Y.ch' }
+      )
+    ).toEqual({ a: 'shared@y.ch', b: 'Shared@Y.ch' });
+  });
+
+  it('compares phones in E.164 and keeps each spelling', () => {
+    expect(
+      extractSharedPhone(
+        { phone: '+41 79 111 22 33', phones: [{ number: '079 444 55 66' }] },
+        { phone: '+41794445566' }
+      )
+    ).toEqual({ a: '079 444 55 66', b: '+41794445566' });
+    expect(
+      extractSharedPhone({ phone: '+41791112233' }, { phone: '+41794445566' })
+    ).toBeUndefined();
+  });
+});
 
 describe('extractEmail', () => {
   it('returns the singular email when it is usable', () => {

@@ -6,10 +6,8 @@ import type { MatchReason, MatchReasonType } from '../../../types/duplicate';
 import { cosineSimilarity } from '../../ai/helpers/TransformersHelpers';
 import { normalizeForMatch } from '../../../shared/matching/normalize';
 import * as fuzz from 'fuzzball';
-import type {
-  FsComparisonRecord,
-  FsFieldContribution,
-} from './deduplication/scoring/FellegiSunterMatcher';
+import type { FsFieldContribution } from './deduplication/scoring/FellegiSunterMatcher';
+import { bufferToFloat32 } from './deduplication/scoring/bufferToFloat32';
 
 /**
  * Email normalization for duplicate matching.
@@ -137,7 +135,7 @@ export function checkEmbeddingSimilar(
 
   const v1 = bufferToFloat32(e1);
   const v2 = bufferToFloat32(e2);
-  if (v1.length === 0 || v1.length !== v2.length) return;
+  if (!v1 || !v2 || v1.length === 0 || v1.length !== v2.length) return;
 
   const sim = cosineSimilarity(v1, v2);
   if (sim >= EMBEDDING_SIMILAR_COSINE_THRESHOLD) {
@@ -148,16 +146,6 @@ export function checkEmbeddingSimilar(
       details: `Semantic similarity: ${Math.round(sim * 100)}%`,
     });
   }
-}
-
-/**
- * Reinterpret a SQLite BLOB-as-Buffer as a Float32Array view over the same
- * underlying bytes. Zero-copy when byteOffset/length are aligned, which
- * better-sqlite3's Buffer payload always is.
- */
-function bufferToFloat32(buf: Buffer): Float32Array {
-  if (buf.byteLength % 4 !== 0) return new Float32Array(0);
-  return new Float32Array(buf.buffer, buf.byteOffset, buf.byteLength / 4);
 }
 
 export function calculateMultiStrategyConfidence(
@@ -183,28 +171,6 @@ export function calculateMultiStrategyConfidence(
   }
 
   return totalWeight > 0 ? weightedSum / totalWeight : 0;
-}
-
-/**
- * Story 52.4 Phase 3: maps an `Entity` (as scanned by `DuplicateScanService`)
- * into the `FsComparisonRecord` shape `UnifiedDedupMatcher.scorePair` needs.
- * Reuses this file's own `bufferToFloat32` — kept local rather than
- * exported/shared, same rationale as `UnifiedDedupMatcher`'s own copy (see
- * that module's doc comment): there is no single shared exported version
- * across the tree.
- */
-export function entityToFsRecord(entity: Entity): FsComparisonRecord {
-  const props = entity.properties ?? {};
-  return {
-    entityId: entity.id,
-    email: props.email ?? null,
-    phone: props.phone ?? null,
-    firstName: props.first_name ?? null,
-    lastName: props.last_name ?? null,
-    company: props.company ?? null,
-    linkedinUrl: props.linkedin_url ?? null,
-    embedding: entity.embedding ? bufferToFloat32(entity.embedding) : null,
-  };
 }
 
 /**

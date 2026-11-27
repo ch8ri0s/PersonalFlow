@@ -50,12 +50,13 @@ function sourceRecord(
     createdAt: overrides.observedAt,
     updatedAt: overrides.observedAt,
     ...overrides,
+    source: overrides.source ?? overrides.connector,
   };
 }
 
 function repoWithRecords(records: ContactSourceRecord[]): any {
   return {
-    getByEntity: (entityId: string) =>
+    getLiveByEntity: (entityId: string) =>
       records.filter((r) => r.entityId === entityId),
   };
 }
@@ -130,7 +131,7 @@ describe('EntityProjectionService — Story 52.5 Phase B read overlay', () => {
   });
 
   describe('error resilience: a survivorship failure must not blank the contact', () => {
-    it('falls back to entity.properties when contactSourceRecordRepo.getByEntity throws', async () => {
+    it('falls back to entity.properties when contactSourceRecordRepo.getLiveByEntity throws', async () => {
       const entity = makeContact({
         id: 'c4',
         properties: { first_name: 'Jane', company: 'Safe Co' },
@@ -138,7 +139,7 @@ describe('EntityProjectionService — Story 52.5 Phase B read overlay', () => {
       const service = new EntityProjectionService(makeDb(), null, {
         survivorshipService: new SurvivorshipService(),
         contactSourceRecordRepo: {
-          getByEntity: () => {
+          getLiveByEntity: () => {
             throw new Error('db unavailable');
           },
         } as any,

@@ -14,40 +14,9 @@ import type {
   UnifiedDedupMatcher,
   UnifiedMatchResult,
 } from '../../deduplication/scoring/UnifiedDedupMatcher';
-import type { FsComparisonRecord } from '../../deduplication/scoring/FellegiSunterMatcher';
+import { buildFsPair } from '../../deduplication/scoring/buildFsPair';
+import { extractScoringFields } from '../../deduplication/blocking/contactKeyFields';
 import type { ContactCreationWorkflowOptions } from '../ContactWorkflowFacade.types';
-
-/**
- * Maps contact-shaped properties (new `contactData`, or an existing
- * entity's `properties`) into the `FsComparisonRecord` shape
- * `UnifiedDedupMatcher.scorePair` expects. Embedding is intentionally
- * OMITTED here: the new contact is unpersisted at this point in the
- * pipeline (Stage 1b runs before `createContactEntity`) and has no
- * embedding computed yet, so including one side's vector and not the
- * other would never contribute (the matcher treats a missing embedding
- * on either side as `missing`, weight 0). The candidate entity's own
- * embedding is picked up later by the background sweep
- * (`runBackgroundDuplicateCheck` -> `DuplicateScanService`), which runs
- * with both persisted entities.
- */
-export function contactDataToFsRecord(props: {
-  email?: string;
-  phone?: string;
-  first_name?: string;
-  last_name?: string;
-  company?: string;
-  linkedin_url?: string;
-}): FsComparisonRecord {
-  return {
-    entityId: '',
-    email: props.email ?? null,
-    phone: props.phone ?? null,
-    firstName: props.first_name ?? null,
-    lastName: props.last_name ?? null,
-    company: props.company ?? null,
-    linkedinUrl: props.linkedin_url ?? null,
-  };
-}
 
 /**
  * Scores the best raw-similarity candidate through `UnifiedDedupMatcher`
@@ -58,7 +27,17 @@ export function contactDataToFsRecord(props: {
  * same-source "never merge" aggregation rule can only be enforced once
  * both sides are real entities; that's the background sweep's job.
  * `sameSource` alone already satisfies AC5 for the case that matters most,
- * downgrading a same-source auto-band score to `review`.
+ * downgrading a same-source auto-band score to `review`. With no id for the
+ * new contact, `sameSource` stays on the `source` string compare.
+ *
+ * DW-358: both sides go through the shared pair builder, built from their
+ * properties with the full email/phone lists (`extractScoringFields`), so a
+ * new contact whose second email is the candidate's only one scores an email
+ * match, as the sweep and the scan would. Embedding is intentionally omitted
+ * on both sides: the new contact is unpersisted (Stage 1b runs before
+ * `createContactEntity`) and has none yet, and one side's vector alone never
+ * contributes (the matcher treats a missing embedding as `missing`, weight
+ * 0). The background sweep scores the pair again with both persisted.
  */
 export function scoreBestMatchCandidate(
   unifiedMatcher: UnifiedDedupMatcher | undefined,
@@ -67,8 +46,13 @@ export function scoreBestMatchCandidate(
 ): UnifiedMatchResult | null {
   if (!unifiedMatcher) return null;
 
-  const newRecord = contactDataToFsRecord(contactData);
-  const candidateRecord = contactDataToFsRecord(candidate.properties || {});
+  const [newRecord, candidateRecord] = buildFsPair(
+    { id: '', fields: extractScoringFields(contactData) },
+    {
+      id: candidate.id,
+      fields: extractScoringFields(candidate.properties ?? {}),
+    }
+  );
   const candidateSource =
     (candidate.properties?.source as string | undefined) ?? candidate.source;
 

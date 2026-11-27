@@ -2,7 +2,7 @@
 title: 'Story 77.3 — Propose up to 500 people in one call'
 type: 'feature'
 created: '2026-11-27'
-status: 'in-progress'
+status: 'in-review'
 baseline_commit: '5c388e5969638f42cd5efc93e54d2f5ebb303c90'
 route: 'dispatch'
 review_loop_iteration: 0
@@ -156,3 +156,28 @@ context:
 ## Spec Change Log
 
 ## Review Triage Log
+
+Pass 1 (2026-11-27; blind hunter = BH, edge-case hunter = EC, verification gap = VG):
+
+| # | Source | Finding | Verdict | Route / evidence |
+|---|---|---|---|---|
+| 1 | BH, EC | Prefetched sets bypass the pipeline's write-time pending scan, so a same-address proposal written by another call/host/Gmail during a multi-second batch creates a second pending card | medium | patch — `proposeOne` re-checks pending/deferred rows created since the call's reads (`payloadEmail` + `createdSince` filters) before each write |
+| 2 | EC | `over_limit` refusal audited without a reason | low | patch — `writeResultAuditReason` → `over_limit` |
+| 3 | BH, EC | After the first `pending_cap`, later items still run the full per-item path | medium | patch — short-circuit remaining new items to `pending_cap` |
+| 4 | BH | `AGENT_PENDING_CAP = PROPOSE_BATCH_MAX_ITEMS` ties two policies | low | patch — own constant (500), own comment |
+| 5 | BH | `items: z.array(z.unknown())` publishes `"items": {}`; hosts see no item fields | medium | patch — union of the item object and unknown: fields advertised, a bad item still per-item `invalid` (dispatcher test) |
+| 6 | BH | `catalogSnapshot.json` reformatted across unrelated tools | low | patch — regenerated; diff is only the propose-batch lines |
+| 7 | BH | propose-contact audit omitted the `already_contact` contact id that propose-batch records | low | patch — aligned |
+| 8 | BH | Benchmark seeded no pending/dismissed/blocklist rows and asserted lag only at 200 | medium | patch — 3k pending, 3k dismissed, 3k blocklist, every refusal path; lag p95 asserted at 200 and 500 (≈14/15 ms) |
+| 9 | BH | `over_limit` answer had a different top-level shape from batch answers | low | patch — adds `results: []` and zeroed `counts` |
+| 10 | VG | Row written but id not read back reported `refused/invalid`, "wrote nothing" | medium | patch — `proposed` without `suggestion_id`, with `error` |
+| 11 | BH | Failed writes tallied under `invalid` with nothing in counts/message | medium | patch — `counts.errors` + message clause |
+| 12 | BH | Schema-invalid item carried no explanation | low | patch — `error` from the first issue (path: message, no values) |
+| 13 | VG | Item `error` projected with `v` (address could leak) and untested through the response filter | medium | patch — free-text projection; failed item in fixtures, survives DEFAULTS/NOTHING |
+| 14 | VG | Dead `prefetch.pending.set` line | low | patch — deleted |
+| 15 | BH, EC | A repeat answers `already_pending` even when the first occurrence was refused | low | rejected — the frozen rule and the epic AC prescribe `already_pending` for the second occurrence; the first occurrence's real answer is in the same response |
+| 16 | EC | Pending scan limited to 10k rows across sources | low | rejected — pre-existing (77.1 `findPendingSuggestionId`); the write-time re-check (#1) narrows the window |
+| 17 | BH | SKILL template hard-codes "500" | low | rejected — limits fixed by decision; a placeholder needs generator work for no current drift |
+| 18 | BH | Tracker in-progress vs spec in-review | low | rejected — both flip together at step 5 (repo convention) |
+| 19 | BH | One pipeline run per item → 500 start/created log pairs and activities | low | rejected — logs are debug-level noise; no user-visible effect shown |
+| 20 | BH | Items parsed twice; no deadline against the 30 s proxy timeout | low | rejected — negligible cost; measured 500 items ≈3.2 s |

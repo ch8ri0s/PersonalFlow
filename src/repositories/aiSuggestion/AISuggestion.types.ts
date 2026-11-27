@@ -169,4 +169,6 @@ export const REDACTED_SUGGESTION_PAYLOAD = '{"redacted":true}';
 export interface SuggestionRedactionCounts {
   audit_rows: number;
   suggestions: number;
+  /** The suggestions whose payload this call redacted (announced as updated). */
+  suggestion_ids: string[];
 }

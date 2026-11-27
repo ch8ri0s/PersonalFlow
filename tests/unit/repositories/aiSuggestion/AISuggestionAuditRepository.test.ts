@@ -192,7 +192,8 @@ describe('AISuggestionAuditRepository approval rows (Story 77.6)', () => {
 
     // The entity_updated row (its before_json) plus the two `approved` rows
     // (their payload copies); both suggestion payloads.
-    expect(counts).toEqual({ audit_rows: 3, suggestions: 2 });
+    expect(counts).toMatchObject({ audit_rows: 3, suggestions: 2 });
+    expect(counts.suggestion_ids).toHaveLength(2);
     for (const s of [created, updated]) {
       expect(rowsOf(s.id).every((r) => r.original_payload === null)).toBe(true);
       expect(rowsOf(s.id).every((r) => r.before_json === null)).toBe(true);
@@ -206,7 +207,11 @@ describe('AISuggestionAuditRepository approval rows (Story 77.6)', () => {
       redacted: true,
     });
     // Idempotent.
-    expect(repo.redactContact('c1')).toEqual({ audit_rows: 0, suggestions: 0 });
+    expect(repo.redactContact('c1')).toEqual({
+      audit_rows: 0,
+      suggestions: 0,
+      suggestion_ids: [],
+    });
   });
 
   it('redactContact rolls back as a whole when one statement fails (DW-335)', async () => {

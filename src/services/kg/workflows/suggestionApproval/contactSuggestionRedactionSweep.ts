@@ -39,9 +39,9 @@ const yieldToEventLoop = () =>
 
 export async function runContactSuggestionRedactionSweep(
   source: ContactSuggestionRedactionSource,
-  options: { pageSize?: number } = {}
+  options: { page_size?: number } = {}
 ): Promise<RedactionSweepResult> {
-  const limit = options.pageSize ?? DEFAULT_PAGE_SIZE;
+  const limit = options.page_size ?? DEFAULT_PAGE_SIZE;
   const result: RedactionSweepResult = { redacted: 0, failed: 0 };
   let after = '';
   try {

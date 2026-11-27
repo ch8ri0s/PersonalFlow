@@ -118,6 +118,11 @@ export class AISuggestionAuditRepository extends BaseAISuggestionSliceRepository
             AND suggestion_id IN (${linked})`,
         [contactId]
       ).changes;
+      // Read the ids first, so the facade can announce exactly what changed.
+      const suggestion_ids = this.executeQuery<{ id: string }>(
+        `SELECT id FROM ai_suggestions WHERE payload IS NOT ? AND id IN (${linked})`,
+        [REDACTED_SUGGESTION_PAYLOAD, contactId]
+      ).map((row) => row.id);
       const suggestions = this.executeStatement(
         `UPDATE ai_suggestions
             SET payload = ?
@@ -125,7 +130,7 @@ export class AISuggestionAuditRepository extends BaseAISuggestionSliceRepository
             AND id IN (${linked})`,
         [REDACTED_SUGGESTION_PAYLOAD, REDACTED_SUGGESTION_PAYLOAD, contactId]
       ).changes;
-      return { audit_rows: own + suggestionRows, suggestions };
+      return { audit_rows: own + suggestionRows, suggestions, suggestion_ids };
     });
   }
 

@@ -282,7 +282,7 @@ describe('suggestion redaction on Contact delete (DW-335)', () => {
     expect(payloadOf('s-ada')).not.toBe(REDACTED_SUGGESTION_PAYLOAD);
 
     const first = await runContactSuggestionRedactionSweep(repo, {
-      pageSize: 1,
+      page_size: 1,
     });
 
     expect(first).toEqual({ redacted: 1, failed: 0 });

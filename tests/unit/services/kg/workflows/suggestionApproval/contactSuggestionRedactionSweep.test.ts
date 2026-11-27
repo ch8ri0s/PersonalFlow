@@ -35,7 +35,7 @@ describe('runContactSuggestionRedactionSweep (DW-335)', () => {
     const src = source(['c1', 'c2', 'c3', 'c4', 'c5']);
 
     const result = await runContactSuggestionRedactionSweep(src, {
-      pageSize: 2,
+      page_size: 2,
     });
 
     expect(result).toEqual({ redacted: 5, failed: 0 });
@@ -52,7 +52,7 @@ describe('runContactSuggestionRedactionSweep (DW-335)', () => {
     const src = source(['c1', 'c2', 'c3'], ['c2']);
 
     const result = await runContactSuggestionRedactionSweep(src, {
-      pageSize: 1,
+      page_size: 1,
     });
 
     expect(result).toEqual({ redacted: 2, failed: 1 });
@@ -77,7 +77,7 @@ describe('runContactSuggestionRedactionSweep (DW-335)', () => {
       });
 
     await expect(
-      runContactSuggestionRedactionSweep(src, { pageSize: 1 })
+      runContactSuggestionRedactionSweep(src, { page_size: 1 })
     ).resolves.toEqual({ redacted: 1, failed: 0 });
   });
 });

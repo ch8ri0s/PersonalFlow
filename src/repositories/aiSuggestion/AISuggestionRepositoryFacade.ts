@@ -256,7 +256,12 @@ export class AISuggestionRepositoryFacade extends BaseRepository<
 
   /** DW-335 — redact a deleted Contact from the suggestion tables. */
   redactContact(contactId: string): SuggestionRedactionCounts {
-    return this.audit.redactContact(contactId);
+    const counts = this.audit.redactContact(contactId);
+    // AD-28: mounted suggestion views must drop the redacted payloads.
+    if (counts.suggestion_ids.length > 0) {
+      this.announce('updated', counts.suggestion_ids);
+    }
+    return counts;
   }
 
   /** DW-335 — deleted Contacts the startup sweep still has to redact. */

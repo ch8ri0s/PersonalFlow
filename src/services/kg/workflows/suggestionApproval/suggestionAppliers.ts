@@ -178,9 +178,10 @@ function createEntityApplier(kind: GenericKind): SuggestionApplier {
     const companyInfo = extractCompanyInfo(ctx.suggestion.payload);
     const entityPayload = { ...ctx.suggestion.payload };
     delete entityPayload.company;
-    // AD-24: an agent's Provenance stamp lives in the proposal, never in
-    // entity properties.
+    // AD-24: an agent's Provenance stamp and its own confidence (77.1) live
+    // in the proposal, never in entity properties.
     delete entityPayload.provenance;
+    delete entityPayload.agent_confidence;
 
     const entityResult = await createEntity(
       ctx,

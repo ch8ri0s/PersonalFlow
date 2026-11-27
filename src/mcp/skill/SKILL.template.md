@@ -180,8 +180,8 @@ anything was saved:
   refused item unchanged.
 
 `reason: "pending_cap"` means this session already has the maximum number of
-proposals waiting. Stop proposing and ask the user to review the Suggestions
-Inbox first.
+proposals waiting (500). Stop proposing and ask the user to review the
+Suggestions Inbox first.
 
 A `"proposed"` answer with `possible_duplicate_of` means the person may already
 be that existing contact (an id; look it up with `get-contact` if you need its
@@ -192,8 +192,8 @@ re-propose, and do not try to merge or update the existing contact yourself.
 ## Keeping the CRM current from email
 
 When you also have an email tool on this connection, you are the bridge the
-user chose instead of an in-app mailbox scan. Two tools exist for exactly that,
-and the `triage-inbox` prompt walks through them:
+user chose instead of an in-app mailbox scan. These tools exist for exactly
+that, and the `triage-inbox` prompt walks through them:
 
 - **`record-interaction`** — the user exchanged mail (or met, or called) with a
   contact who is already in the graph. Pass the message date and the message
@@ -213,6 +213,20 @@ and the `triage-inbox` prompt walks through them:
   (text the user pasted or you read elsewhere). It is shown to the user on the
   proposal; when you leave it out, or send another value, it is recorded as
   `"pasted_content"`.
+- **`propose-batch`** — many such correspondents at once, such as a first pass
+  over a mailbox: up to 500 people in one call, as `items`, each with
+  `propose-contact`'s fields, and one `origin` for the whole call. Each item
+  gets exactly the checks `propose-contact` applies. The answer has one entry
+  in `results` per item, in the order you sent them, matched by `index`; each
+  carries its own `result`, and `reason`, `suggestion_id` or
+  `possible_duplicate_of` as above. `counts` tallies them, and one `message`
+  covers the call. An item that does not fit (no email, say) is refused
+  `invalid` on its own; the same address twice in one call is
+  `already_pending` the second time. More than 500 items refuses the whole
+  call with `over_limit` and proposes nobody: split it. An item that also
+  carries `error` could not be written (nothing is queued for it): report it
+  rather than treating the person as a bulk sender. Prefer one batch over
+  many `propose-contact` calls.
 
 Work from headers. Skip newsletters, notifications and noreply aliases without
 comment, and never pass a company you inferred from a domain as fact.

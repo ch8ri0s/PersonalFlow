@@ -260,6 +260,28 @@ export const TOOL_FIXTURES: {
     result: 'refused',
     reason: 'already_contact',
   },
+  // Story 77.3: compact items, one per input person, in input order.
+  'propose-batch': {
+    results: [
+      {
+        index: 0,
+        email: 'sam.o@else.example',
+        result: 'proposed',
+        suggestion_id: 'sug-1',
+        possible_duplicate_of: IDS.sam,
+      },
+      {
+        index: 1,
+        email: 'alex@acme.example',
+        result: 'refused',
+        reason: 'already_contact',
+        contact: contact(ALEX_ENTITY),
+      },
+    ],
+    counts: { proposed: 1, refused_by_reason: { already_contact: 1 } },
+    message:
+      '1 queued for review in PersonalFLOW → Suggestions; the user decides whether each becomes a contact.',
+  },
   'link-contacts': {
     relation: {
       id: IDS.relation,

@@ -178,6 +178,30 @@ const READ_PAYLOADS: Record<string, [unknown, string[]]> = {
     },
     [],
   ],
+  // Story 77.3: every item's existing contact and duplicate flag.
+  'propose-batch': [
+    {
+      results: [
+        {
+          index: 0,
+          result: 'proposed',
+          suggestion_id: REL,
+          possible_duplicate_of: A,
+        },
+        {
+          index: 1,
+          result: 'refused',
+          reason: 'already_contact',
+          contact: contact(B),
+        },
+        { index: 2, result: 'refused', reason: 'dismissed' },
+        { index: 3, result: 'proposed', suggestion_id: C },
+      ],
+      counts: { proposed: 2, refused_by_reason: {} },
+      message: 'm',
+    },
+    [A, B],
+  ],
 };
 
 describe('returned entity ids', () => {

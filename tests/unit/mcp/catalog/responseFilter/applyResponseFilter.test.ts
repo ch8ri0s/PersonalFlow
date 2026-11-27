@@ -353,6 +353,50 @@ describe('applyResponseFilter: per-tool rules', () => {
     );
   });
 
+  it('propose-batch: each item keeps index and codes, its email goes with the email kind', () => {
+    const { body } = run('propose-batch', DEFAULTS);
+    expect(body.results).toHaveLength(2);
+    expect(body.results[0]).toEqual({
+      index: 0,
+      result: 'proposed',
+      suggestion_id: 'sug-1',
+      possible_duplicate_of: IDS.sam,
+    });
+    expect(body.results[1]).toMatchObject({
+      index: 1,
+      result: 'refused',
+      reason: 'already_contact',
+      contact: { id: IDS.alex },
+    });
+    expect(body.results[1].contact.emails).toBeUndefined();
+    expect(body.counts).toEqual({
+      proposed: 1,
+      refused_by_reason: { already_contact: 1 },
+    });
+    expect(body.entity_refs).toEqual(
+      expect.arrayContaining([
+        { id: IDS.sam, type: 'Contact' },
+        { id: IDS.alex, type: 'Contact' },
+      ])
+    );
+    expect(run('propose-batch', NOTHING).body.results[1].email).toBe(
+      'alex@acme.example'
+    );
+  });
+
+  it('propose-batch: an over-limit refusal crosses whole', () => {
+    const { body } = run('propose-batch', DEFAULTS, {
+      message: 'A batch takes at most 500 people.',
+      result: 'refused',
+      reason: 'over_limit',
+    });
+    expect(body).toMatchObject({
+      result: 'refused',
+      reason: 'over_limit',
+      message: 'A batch takes at most 500 people.',
+    });
+  });
+
   it('add-contact (headless echo): redacted like reads', () => {
     const { body } = run('add-contact', DEFAULTS);
     expect(body.contact.emails).toBeUndefined();

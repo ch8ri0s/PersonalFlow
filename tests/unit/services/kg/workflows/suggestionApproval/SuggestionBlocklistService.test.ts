@@ -104,6 +104,51 @@ describe('SuggestionBlocklistService', () => {
     });
   });
 
+  // ── findBlockedEmails (Story 77.3) ──────────────────────────────────────────
+
+  describe('findBlockedEmails', () => {
+    it('returns which of the addresses are blocked, lower-cased', async () => {
+      await service.addToBlocklist('ada@example.com');
+      await service.addToBlocklist('bob@example.com');
+
+      const blocked = await service.findBlockedEmails([
+        ' ADA@example.com ',
+        'carl@example.com',
+        'bob@example.com',
+        'bob@example.com',
+      ]);
+      expect([...blocked].sort()).toEqual([
+        'ada@example.com',
+        'bob@example.com',
+      ]);
+    });
+
+    it('reads more addresses than one IN list holds', async () => {
+      await service.addToBlocklist('last@example.com');
+      const emails = Array.from(
+        { length: 1200 },
+        (_, i) => `p${i}@example.com`
+      );
+      emails.push('last@example.com');
+      expect([...(await service.findBlockedEmails(emails))]).toEqual([
+        'last@example.com',
+      ]);
+    });
+
+    it('answers an empty set for no addresses, no db, or a failed read', async () => {
+      expect((await service.findBlockedEmails([])).size).toBe(0);
+      expect(
+        (
+          await new SuggestionBlocklistService(undefined).findBlockedEmails([
+            'a@b.com',
+          ])
+        ).size
+      ).toBe(0);
+      db.exec('DROP TABLE dismissed_email_blocklist');
+      expect((await service.findBlockedEmails(['a@b.com'])).size).toBe(0);
+    });
+  });
+
   // ── getBlockedEmails ─────────────────────────────────────────────────────────
 
   describe('getBlockedEmails', () => {

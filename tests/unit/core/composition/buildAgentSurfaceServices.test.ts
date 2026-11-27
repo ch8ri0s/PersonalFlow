@@ -93,6 +93,7 @@ describe('buildAgentSurfaceServices', () => {
         'proposalDuplicateMatcher',
         'relationshipService',
         'repositoryManager',
+        'suggestionBlocklist',
         'tagNormalizationService',
       ].sort()
     );
@@ -113,6 +114,12 @@ describe('buildAgentSurfaceServices', () => {
     expect(typeof pack.proposalDuplicateMatcher.findPossibleDuplicate).toBe(
       'function'
     );
+  });
+
+  it('Story 77.3: builds the dismissed-email blocklist read for the proposal tools', async () => {
+    const { tree } = fakeElectronServices();
+    const pack = await buildAgentSurfaceServices(tree);
+    expect(typeof pack.suggestionBlocklist.findBlockedEmails).toBe('function');
   });
 
   it('wraps the read services in one AgentReadService', async () => {

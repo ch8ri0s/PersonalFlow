@@ -145,7 +145,7 @@ describe('HistoricalDedupSweep', () => {
 
   function buildSweep(
     db: IDatabaseAccess,
-    sourceRecordRepo?: ContactSourceRecordRepository
+    sourceRecordRepo?: Pick<ContactSourceRecordRepository, 'getLiveByEntity'>
   ): HistoricalDedupSweep {
     return new HistoricalDedupSweep({
       db,
@@ -159,11 +159,26 @@ describe('HistoricalDedupSweep', () => {
   }
 
   function fakeSourceRepo(
-    byEntity: Record<string, Array<{ connector: string; observedAt: number }>>
-  ): ContactSourceRecordRepository {
+    byEntity: Record<
+      string,
+      Array<{ connector: SourceConnector; observedAt: number }>
+    >
+  ): Pick<ContactSourceRecordRepository, 'getLiveByEntity'> {
     return {
-      getByEntity: (entityId: string) => byEntity[entityId] ?? [],
-    } as unknown as ContactSourceRecordRepository;
+      getLiveByEntity: (entityId: string) =>
+        (byEntity[entityId] ?? []).map(({ connector, observedAt }) => ({
+          id: `src-${entityId}-${connector}`,
+          entityId,
+          connector,
+          source: connector,
+          remoteId: null,
+          payload: null,
+          provenance: null,
+          observedAt,
+          createdAt: observedAt,
+          updatedAt: observedAt,
+        })),
+    };
   }
 
   it('skips a pair the matcher marks keepSeparate', async () => {

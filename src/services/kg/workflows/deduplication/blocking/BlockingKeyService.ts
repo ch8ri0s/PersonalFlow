@@ -14,6 +14,7 @@ import {
 } from '../../../../../shared/matching/normalize';
 import { normalizeCompanyName } from '../../../../../utils/normalizationUtils';
 import { normalizeLinkedInUrl } from '../../../../../utils/contactHelpers';
+import { normalizeLinkedInUrlOrNull } from '../../../../../shared/linkedin/normalizeUrl';
 import type { BlockingKeyRepository } from '../../../../../repositories/BlockingKeyRepository';
 import type { ContactRelationRepository } from '../../../../../repositories/ContactRelationRepository';
 import type { ContactSourceRecordRepository } from '../../../../../repositories/ContactSourceRecordRepository';
@@ -60,16 +61,27 @@ interface KeyListElement {
   created_at?: string;
 }
 
-/** A contact's email/phone list elements read from one stored source. */
+/**
+ * A contact's email/phone list elements read from one stored source.
+ * DW-346: source records also yield company / LinkedIn candidates, one per
+ * record that carries a usable value, in record order (oldest first).
+ */
 interface KeyElements {
   emails: unknown[];
   phones: unknown[];
+  companies: string[];
+  linkedinUrls: string[];
 }
 
 /** Most contact ids bound in one hydration `IN (...)` list. */
 const BATCH_CHUNK_SIZE = 500;
 
-const noElements = (): KeyElements => ({ emails: [], phones: [] });
+const noElements = (): KeyElements => ({
+  emails: [],
+  phones: [],
+  companies: [],
+  linkedinUrls: [],
+});
 
 const keyElement = (
   value: string,
@@ -115,6 +127,62 @@ function sourcePayloadElements(
     }
   }
   return elements;
+}
+
+/** A company value that yields a non-empty company key. */
+function usableCompany(value: unknown): string | undefined {
+  const company = stringOf(value);
+  return company && normalizeCompanyName(company) ? company : undefined;
+}
+
+/**
+ * DW-346: the company of a raw source-record payload — `company` (creation
+ * shape), else `organization` (Apple engine shape).
+ */
+function sourcePayloadCompany(payload: unknown): string | undefined {
+  if (!payload || typeof payload !== 'object') return undefined;
+  const record = payload as Record<string, unknown>;
+  return usableCompany(record.company) ?? usableCompany(record.organization);
+}
+
+/** A value that normalises as a LinkedIn PROFILE url (not a company page). */
+function linkedInProfileUrl(value: unknown): string | undefined {
+  const url = stringOf(value);
+  return url && normalizeLinkedInUrlOrNull(url) ? url : undefined;
+}
+
+/**
+ * DW-346: the LinkedIn URL of a raw source-record payload — `linkedin_url`
+ * (creation shape), else the first Apple `methods[]` entry of type `social`.
+ * Either one counts only as a LinkedIn PROFILE url (a Twitter url, a company
+ * page or `n/a` is skipped).
+ */
+function sourcePayloadLinkedInUrl(payload: unknown): string | undefined {
+  if (!payload || typeof payload !== 'object') return undefined;
+  const record = payload as Record<string, unknown>;
+  const direct = linkedInProfileUrl(record.linkedin_url);
+  if (direct) return direct;
+  if (!Array.isArray(record.methods)) return undefined;
+  for (const method of record.methods) {
+    if (!method || typeof method !== 'object') continue;
+    const { method_type: methodType, value } = method as {
+      method_type?: unknown;
+      value?: unknown;
+    };
+    const url = methodType === 'social' ? linkedInProfileUrl(value) : undefined;
+    if (url) return url;
+  }
+  return undefined;
+}
+
+/** Push one source record's payload into a contact's key elements. */
+function pushSourcePayload(elements: KeyElements, payload: unknown): void {
+  elements.emails.push(...sourcePayloadElements(payload, 'email'));
+  elements.phones.push(...sourcePayloadElements(payload, 'phone'));
+  const company = sourcePayloadCompany(payload);
+  if (company) elements.companies.push(company);
+  const linkedinUrl = sourcePayloadLinkedInUrl(payload);
+  if (linkedinUrl) elements.linkedinUrls.push(linkedinUrl);
 }
 
 /**
@@ -182,8 +250,12 @@ export class BlockingKeyService {
    *  5. else the first of several unflagged Email entities.
    * An `update_emails` edit rewrites the entities, not the properties, so
    * the entities must win. DW-340: `emails` / `phones` list every email and
-   * phone of all three sources, so each one becomes a child key. `null` when
-   * the contact is missing, soft-deleted or not a Contact.
+   * phone of all three sources, so each one becomes a child key. DW-346:
+   * `company` / `linkedin_url` come from the properties when they carry a
+   * usable value (a company with a non-empty key, a LinkedIn PROFILE url),
+   * else from the oldest live source record that does, else the raw
+   * property as before. `null`
+   * when the contact is missing, soft-deleted or not a Contact.
    */
   loadStoredFields(contactId: string): BlockingKeyComputeInput | null {
     const row = this.repo.findCurrentContactProperties(contactId);
@@ -327,6 +399,13 @@ export class BlockingKeyService {
       fields.phone ??
       extractPhone({ phones: sources.phones }) ??
       extractPhone({ phones: related.phones });
+    // An unusable properties value is kept only when no source has one.
+    fields.company =
+      usableCompany(fields.company) ?? sources.companies[0] ?? fields.company;
+    fields.linkedin_url =
+      linkedInProfileUrl(fields.linkedin_url) ??
+      sources.linkedinUrls[0] ??
+      fields.linkedin_url;
     return fields;
   }
 
@@ -381,14 +460,12 @@ export class BlockingKeyService {
   }
 
   private sourceRecordElements(contactId: string): KeyElements {
-    const emails: unknown[] = [];
-    const phones: unknown[] = [];
-    if (!this.sourceRecordRepo) return { emails, phones };
+    const elements = noElements();
+    if (!this.sourceRecordRepo) return elements;
     for (const record of this.sourceRecordRepo.getLiveByEntity(contactId)) {
-      emails.push(...sourcePayloadElements(record.payload, 'email'));
-      phones.push(...sourcePayloadElements(record.payload, 'phone'));
+      pushSourcePayload(elements, record.payload);
     }
-    return { emails, phones };
+    return elements;
   }
 
   private sourceRecordElementsBatch(
@@ -399,8 +476,7 @@ export class BlockingKeyService {
     for (const record of this.sourceRecordRepo.getLiveByEntities(contactIds)) {
       const elements = byContact.get(record.entityId) ?? noElements();
       byContact.set(record.entityId, elements);
-      elements.emails.push(...sourcePayloadElements(record.payload, 'email'));
-      elements.phones.push(...sourcePayloadElements(record.payload, 'phone'));
+      pushSourcePayload(elements, record.payload);
     }
     return byContact;
   }

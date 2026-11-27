@@ -188,7 +188,9 @@ export function isWriteBatchResult(body: unknown): body is WriteBatchResult {
   if (typeof body !== 'object' || body === null) return false;
   const { results, counts } = body as Record<string, unknown>;
   if (!Array.isArray(results)) return false;
-  const wellFormed = results.every(isWriteBatchItem);
+  const wellFormed = results.every((item, position) =>
+    isWriteBatchItem(item, position)
+  );
   if (!wellFormed || typeof counts !== 'object' || counts === null) {
     return false;
   }

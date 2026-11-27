@@ -20,19 +20,25 @@
  * call may see; a pair at or above the review band queues the proposal
  * flagged `possible_duplicate_of` that contact's id (never its name). With no
  * `company_name` hint, a non-public email domain infers the company.
+ *
+ * Story 77.3: `propose-batch` (`proposeBatch.ts`) runs each of its items
+ * through this file's per-item path, `proposeOne`, so the two tools cannot
+ * drift. The pending / dismissed scans and the blocklist read run once per
+ * call (`prefetchProposalState`), not once per person.
  */
 
-import { PROPOSE_CONTACT, type AgentToolArgs } from '../../../catalog/entries';
+import type * as z from 'zod/v4';
+import { PROPOSE_CONTACT } from '../../../catalog/entries';
 import type {
   AgentHandlerServices,
   AgentToolCaller,
   AgentToolHandler,
-  AgentToolResult,
 } from '../../../catalog/handlerTypes';
 import {
   proposed,
   refused,
   writeResultResponse,
+  type WriteItemResult,
 } from '../../../catalog/writeResults';
 import { errorResponse, mapEntityToContact } from '../../../utils';
 import {
@@ -47,6 +53,7 @@ import { NameParser } from '../../../../services/kg/integrations/NameParser';
 import type { AgentReadScope } from '../../../../types/kg/agentReadScopeToken';
 import type {
   AgentProposalStamp,
+  ContactProposalOutcome,
   ContactSuggestionPipeline,
   SuggestionCreationResult,
 } from '../../../../services/kg/integrations/ContactSuggestionPipeline';
@@ -214,7 +221,13 @@ const DEDUP_SCAN_LIMIT = 10000;
  */
 const NEWEST_LOOKUP_LIMIT = 50;
 
-type ProposeContactArgs = AgentToolArgs<typeof PROPOSE_CONTACT>;
+/**
+ * Story 77.3: one person, as `propose-contact` takes it and as each
+ * `propose-batch` item is validated (`origin` belongs to the whole call).
+ */
+export const PROPOSE_ITEM_SCHEMA = PROPOSE_CONTACT.input.omit({ origin: true });
+
+export type ProposeItemArgs = z.infer<typeof PROPOSE_ITEM_SCHEMA>;
 
 /**
  * Domain to attach to a company proposal, or `''` when the address is on a
@@ -234,15 +247,18 @@ export function corporateDomainFor(email: string): string {
   return domain && !isPublicEmailProvider(domain) ? domain : '';
 }
 
+/** The address as every dedup set keys it. */
+export function normalizeEmail(email: string): string {
+  return email.trim().toLowerCase();
+}
+
 /** Map tool args onto the scan-agnostic DiscoveredContact the pipeline takes. */
-export function toDiscoveredContact(
-  args: ProposeContactArgs
-): DiscoveredContact {
+export function toDiscoveredContact(args: ProposeItemArgs): DiscoveredContact {
   const now = new Date().toISOString();
   const received = args.received_count ?? 0;
   const sent = args.sent_count ?? 0;
   const counted = received + sent;
-  const email = args.email.trim().toLowerCase();
+  const email = normalizeEmail(args.email);
   return {
     email,
     name: args.name?.trim() || undefined,
@@ -294,23 +310,20 @@ async function findExistingContact(
 }
 
 /**
- * Id of the pending contact suggestion for `email`, or null.
- *
- * Omitting `sourceContext` searches every source on purpose. The pipeline's
- * own pending dedup is source-scoped, so a card the in-app Gmail scan
- * (`gmail_scan`) already queued does not stop an agent proposal
- * (`mcp-agent`) — the user would get two cards for the same person while both
- * paths are live. Degrades to "not found" on a repository error, matching the
- * pipeline's own non-fatal dedup guard.
+ * Contact suggestions with `status`, or none on a repository error (the
+ * pipeline's own dedup guard degrades the same way).
  */
-async function findPendingSuggestionId(
+async function scanContactSuggestions(
   services: AgentHandlerServices,
-  email: string,
-  options: { sourceContext?: string; limit: number }
-): Promise<string | null> {
+  options: {
+    status: 'pending' | 'dismissed';
+    sourceContext?: string;
+    limit: number;
+  }
+): Promise<Array<{ id: string; payload?: any }>> {
   try {
-    const pending = await services.aiSuggestionRepository.findWithOptions({
-      status: 'pending',
+    return await services.aiSuggestionRepository.findWithOptions({
+      status: options.status,
       suggestionType: 'contact',
       ...(options.sourceContext
         ? { sourceContext: options.sourceContext }
@@ -319,13 +332,63 @@ async function findPendingSuggestionId(
       orderDirection: 'DESC',
       limit: options.limit,
     });
-    const match = pending.find(
-      (s: any) => String(s.payload?.email || '').toLowerCase() === email
-    );
-    return match ? match.id : null;
   } catch {
-    return null;
+    return [];
   }
+}
+
+function payloadEmail(suggestion: { payload?: any }): string {
+  return String(suggestion.payload?.email || '').toLowerCase();
+}
+
+/**
+ * Story 77.3: what one call reads once, however many people it proposes.
+ *
+ * - `pending`: address → id of its newest pending contact suggestion, from
+ *   every source on purpose. The pipeline's own pending dedup is
+ *   source-scoped, so a card the in-app Gmail scan (`gmail_scan`) already
+ *   queued would not stop an agent proposal — the user would get two cards
+ *   for the same person while both paths are live.
+ * - `dismissed`: addresses of dismissed contact suggestions (all sources)
+ *   and of the `dismissed_email_blocklist` (FR-25), which outlives an
+ *   archived dismissed row.
+ *
+ * Each read degrades to empty on error, matching the pipeline's guard.
+ */
+export interface ProposalPrefetch {
+  pending: Map<string, string>;
+  dismissed: Set<string>;
+}
+
+export async function prefetchProposalState(
+  services: AgentHandlerServices,
+  emails: string[]
+): Promise<ProposalPrefetch> {
+  const [pendingRows, dismissedRows, blocked] = await Promise.all([
+    scanContactSuggestions(services, {
+      status: 'pending',
+      limit: DEDUP_SCAN_LIMIT,
+    }),
+    scanContactSuggestions(services, {
+      status: 'dismissed',
+      limit: DEDUP_SCAN_LIMIT,
+    }),
+    services.suggestionBlocklist
+      .findBlockedEmails(emails)
+      .catch(() => new Set<string>()),
+  ]);
+  const pending = new Map<string, string>();
+  // Newest first: the first row per address is the one an answer names.
+  for (const row of pendingRows) {
+    const email = payloadEmail(row);
+    if (email && !pending.has(email)) pending.set(email, row.id);
+  }
+  const dismissed = new Set<string>(blocked);
+  for (const row of dismissedRows) {
+    const email = payloadEmail(row);
+    if (email) dismissed.add(email);
+  }
+  return { pending, dismissed };
 }
 
 /** The old `status` values, kept in `legacy_status` for one release (77.1). */
@@ -335,55 +398,139 @@ type LegacyStatus =
   | 'already_pending_or_dismissed'
   | 'filtered_as_noise';
 
+/** One item's answer, before a tool shapes it (77.1 fields included). */
+export type ItemBody = WriteItemResult & {
+  email?: string;
+  suggestion_id?: string;
+  contact?: Record<string, any>;
+  possible_duplicate_of?: string;
+  legacy_status?: LegacyStatus;
+  message?: string;
+};
+
+/**
+ * One item's outcome: an item result, or a failure that wrote nothing (or
+ * whose id could not be read back) and has no write-result code.
+ */
+export type ItemOutcome = { body: ItemBody } | { error: string };
+
 /**
  * The pipeline's dismissed answer, word for word. Story 72.5 (D3): also the
  * answer for an address whose owner is private, the same response an address
  * the user dismissed before gets.
  */
-function dismissedResult(email: string): AgentToolResult {
-  return writeResultResponse(
-    refused('dismissed', {
-      legacy_status: 'already_pending_or_dismissed' satisfies LegacyStatus,
-      email,
-      message:
-        'A suggestion for this address is already pending, or the user dismissed one before. Not re-proposed.',
-    })
-  );
+function dismissedBody(email: string): ItemBody {
+  return refused('dismissed', {
+    legacy_status: 'already_pending_or_dismissed' satisfies LegacyStatus,
+    email,
+    message:
+      'A suggestion for this address is already pending, or the user dismissed one before. Not re-proposed.',
+  });
 }
 
-/** Turn the pipeline's counters into the tool's write result. */
-function pipelineOutcome(
-  data: NonNullable<SuggestionCreationResult['data']>,
-  email: string
-): AgentToolResult {
-  if ((data.pending_cap_refused ?? 0) > 0) {
-    return writeResultResponse(
-      refused('pending_cap', {
-        email,
-        message: `This session already has ${AGENT_PENDING_CAP} proposals waiting for the user. Not proposed; ask the user to review the Suggestions Inbox first.`,
-      })
-    );
+const WRITE_FAILED =
+  'The suggestion could not be created — nothing was written. Report this rather than treating the person as a bulk sender.';
+
+/** The fate of a one-contact run, from its outcomes or (stubs) its counters. */
+function singleOutcome(
+  data: NonNullable<SuggestionCreationResult['data']>
+): ContactProposalOutcome {
+  const reported = data.outcomes?.[0];
+  if (reported) return reported;
+  if (data.suggestions_created > 0) {
+    return {
+      status: 'created',
+      suggestion_id: data.suggestion_ids?.[0] ?? null,
+    };
   }
-  // The tool has already ruled out a pending card from any source, so a
-  // pipeline duplicate is an address the user dismissed before.
-  if (data.duplicates_skipped > 0) return dismissedResult(email);
-  if (data.noise_filtered > 0) {
-    return writeResultResponse(
-      refused('invalid', {
-        legacy_status: 'filtered_as_noise' satisfies LegacyStatus,
-        email,
-        message:
-          'Classified as an automated or bulk sender (noreply, newsletter, send-only). Not proposed.',
-      })
-    );
+  if ((data.pending_cap_refused ?? 0) > 0) return { status: 'pending_cap' };
+  if (data.duplicates_skipped > 0) return { status: 'duplicate' };
+  if (data.noise_filtered > 0) return { status: 'noise' };
+  return { status: 'failed' };
+}
+
+/** Turn one contact's pipeline outcome into the item's answer. */
+async function pipelineOutcome(
+  outcome: ContactProposalOutcome,
+  discovered: DiscoveredContact,
+  ctx: ProposeContext
+): Promise<ItemOutcome> {
+  const { email } = discovered;
+  switch (outcome.status) {
+    case 'created':
+      return createdOutcome(outcome.suggestion_id, discovered, ctx);
+    case 'pending_cap':
+      return {
+        body: refused('pending_cap', {
+          email,
+          message: `This session already has ${AGENT_PENDING_CAP} proposals waiting for the user. Not proposed; ask the user to review the Suggestions Inbox first.`,
+        }),
+      };
+    // The tool has already ruled out a pending card from any source, so a
+    // pipeline duplicate is an address the user dismissed before.
+    case 'duplicate':
+      return { body: dismissedBody(email) };
+    case 'noise':
+      return {
+        body: refused('invalid', {
+          legacy_status: 'filtered_as_noise' satisfies LegacyStatus,
+          email,
+          message:
+            'Classified as an automated or bulk sender (noreply, newsletter, send-only). Not proposed.',
+        }),
+      };
+    // The suggestion write itself failed. Saying "newsletter" here would tell
+    // the agent to drop a real person in silence — the triage-inbox prompt
+    // has it skip bulk senders without comment.
+    default:
+      return { error: WRITE_FAILED };
   }
-  // Every counter at zero means the suggestion write itself failed (the
-  // pipeline settles its writes and tallies rejections separately). Saying
-  // "newsletter" here would tell the agent to drop a real person in silence —
-  // the triage-inbox prompt has it skip bulk senders without comment.
-  return errorResponse(
-    'The suggestion could not be created — nothing was written. Report this rather than treating the person as a bulk sender.'
-  );
+}
+
+/** A created suggestion's answer; never `proposed` without its id. */
+async function createdOutcome(
+  reportedId: string | null,
+  discovered: DiscoveredContact,
+  ctx: ProposeContext
+): Promise<ItemOutcome> {
+  const suggestion_id =
+    reportedId ??
+    (
+      await scanContactSuggestions(ctx.services, {
+        status: 'pending',
+        sourceContext: ctx.source.sourceContext,
+        limit: NEWEST_LOOKUP_LIMIT,
+      })
+    ).find((s) => payloadEmail(s) === discovered.email)?.id;
+  if (!suggestion_id) {
+    return {
+      error:
+        'The suggestion was queued, but its id could not be read back. Do not re-propose; tell the user to check PersonalFLOW → Suggestions.',
+    };
+  }
+  const duplicateOf = discovered.possible_duplicate_of;
+  return {
+    body: proposed(suggestion_id, {
+      legacy_status: 'proposed' satisfies LegacyStatus,
+      email: discovered.email,
+      ...(duplicateOf
+        ? {
+            possible_duplicate_of: duplicateOf,
+            message:
+              'Queued for review in PersonalFLOW → Suggestions, flagged as a possible duplicate of an existing contact (possible_duplicate_of). The user decides whether it is a new contact or the same person; do not merge or re-propose.',
+          }
+        : {
+            message:
+              'Queued for review in PersonalFLOW → Suggestions. The user decides whether it becomes a contact.',
+          }),
+    }),
+  };
+}
+
+/** Where a call's proposals are filed, and their provenance stamp. */
+export interface ProposalSource {
+  sourceContext: string;
+  agent?: AgentProposalStamp;
 }
 
 /**
@@ -391,10 +538,11 @@ function pipelineOutcome(
  * stamped `agent:<host_id>` with its provenance; the headless path (no
  * caller) keeps the legacy `mcp-agent` source and no stamp.
  */
-function proposalSource(
-  args: ProposeContactArgs,
+export function proposalSource(
+  tool: string,
+  origin: unknown,
   caller: AgentToolCaller | undefined
-): { sourceContext: string; agent?: AgentProposalStamp } {
+): ProposalSource {
   if (!caller) return { sourceContext: AGENT_PROPOSAL_SOURCE };
   return {
     sourceContext: agentSourceContext(caller.host_id),
@@ -402,11 +550,103 @@ function proposalSource(
       provenance: {
         host_id: caller.host_id,
         session_id: caller.session_id,
-        tool: PROPOSE_CONTACT.name,
-        origin: normalizeAgentOrigin(args.origin),
+        tool,
+        origin: normalizeAgentOrigin(origin),
         at: caller.at,
       },
     },
+  };
+}
+
+/** Everything one item needs from its call. */
+export interface ProposeContext {
+  services: AgentHandlerServices;
+  scope: AgentReadScope;
+  source: ProposalSource;
+  prefetch: ProposalPrefetch;
+  getPipeline: () => Promise<SuggestionPipelineLike>;
+  getCompanyExtractor: () => Promise<CompanyExtractorLike>;
+}
+
+/**
+ * Story 77.3: the one per-item path `propose-contact` and `propose-batch`
+ * share, so the two cannot drift. Checks run in 77.1's order: existing
+ * contact (a hidden owner reads `dismissed`), pending from any source,
+ * dismissed / blocklisted, then company inference, the 77.2 duplicate flag,
+ * and the pipeline (noise filter, pending cap, write).
+ */
+export async function proposeOne(
+  args: ProposeItemArgs,
+  ctx: ProposeContext
+): Promise<ItemOutcome> {
+  const { services, scope, prefetch } = ctx;
+  const initial = toDiscoveredContact(args);
+
+  const existing = await findExistingContact(services, scope, initial.email);
+  if (existing === 'hidden') return { body: dismissedBody(initial.email) };
+  if (existing) {
+    return {
+      body: refused('already_contact', {
+        legacy_status: 'already_contact' satisfies LegacyStatus,
+        contact: existing,
+        message:
+          'This person is already a contact. Use record-interaction to log the exchange instead.',
+      }),
+    };
+  }
+
+  const alreadyPending = prefetch.pending.get(initial.email);
+  if (alreadyPending) {
+    return {
+      body: refused('already_pending', {
+        legacy_status: 'already_pending_or_dismissed' satisfies LegacyStatus,
+        email: initial.email,
+        suggestion_id: alreadyPending,
+        message:
+          'A suggestion for this address is already pending review (it may have come from the in-app Gmail scan). Not re-proposed.',
+      }),
+    };
+  }
+  if (prefetch.dismissed.has(initial.email)) {
+    return { body: dismissedBody(initial.email) };
+  }
+
+  const withCompany = await inferCompanySafely(
+    initial,
+    ctx.getCompanyExtractor
+  );
+  const duplicateOf = await possibleDuplicateOf(services, scope, withCompany);
+  const discovered: DiscoveredContact = duplicateOf
+    ? { ...withCompany, possible_duplicate_of: duplicateOf }
+    : withCompany;
+
+  const pipeline = await ctx.getPipeline();
+  const result = await pipeline.processDiscoveredContacts(
+    [discovered],
+    services.aiSuggestionRepository,
+    ctx.source.sourceContext,
+    ctx.source.agent,
+    { existing: prefetch.dismissed }
+  );
+  if (!result.success || !result.data) {
+    return {
+      error: `Error proposing contact: ${result.error || 'Unknown error'}`,
+    };
+  }
+  return pipelineOutcome(singleOutcome(result.data), discovered, ctx);
+}
+
+/** The lazy loaders of one handler, memoized. */
+export function handlerLoaders(
+  loaders: ProposeContactLoaders | (() => Promise<SuggestionPipelineLike>)
+): Pick<ProposeContext, 'getPipeline' | 'getCompanyExtractor'> {
+  const seams =
+    typeof loaders === 'function' ? { loadPipeline: loaders } : loaders;
+  return {
+    getPipeline: memoizeLoad(seams.loadPipeline ?? loadDefaultPipeline),
+    getCompanyExtractor: memoizeLoad(
+      seams.loadCompanyExtractor ?? loadDefaultCompanyExtractor
+    ),
   };
 }
 
@@ -414,110 +654,21 @@ export function createProposeContactHandler(
   services: AgentHandlerServices,
   loaders: ProposeContactLoaders | (() => Promise<SuggestionPipelineLike>) = {}
 ): AgentToolHandler<typeof PROPOSE_CONTACT> {
-  const seams =
-    typeof loaders === 'function' ? { loadPipeline: loaders } : loaders;
-  const getPipeline = memoizeLoad(seams.loadPipeline ?? loadDefaultPipeline);
-  const getCompanyExtractor = memoizeLoad(
-    seams.loadCompanyExtractor ?? loadDefaultCompanyExtractor
-  );
+  const lazy = handlerLoaders(loaders);
 
   return async (args, { scope, caller }) => {
     try {
-      const initial = toDiscoveredContact(args);
-
-      const existing = await findExistingContact(
+      const email = normalizeEmail(args.email);
+      const outcome = await proposeOne(args, {
         services,
         scope,
-        initial.email
-      );
-      if (existing === 'hidden') return dismissedResult(initial.email);
-      if (existing) {
-        return writeResultResponse(
-          refused('already_contact', {
-            legacy_status: 'already_contact' satisfies LegacyStatus,
-            contact: existing,
-            message:
-              'This person is already a contact. Use record-interaction to log the exchange instead.',
-          })
-        );
-      }
-
-      const alreadyPending = await findPendingSuggestionId(
-        services,
-        initial.email,
-        { limit: DEDUP_SCAN_LIMIT }
-      );
-      if (alreadyPending) {
-        return writeResultResponse(
-          refused('already_pending', {
-            legacy_status:
-              'already_pending_or_dismissed' satisfies LegacyStatus,
-            email: initial.email,
-            suggestion_id: alreadyPending,
-            message:
-              'A suggestion for this address is already pending review (it may have come from the in-app Gmail scan). Not re-proposed.',
-          })
-        );
-      }
-
-      const withCompany = await inferCompanySafely(
-        initial,
-        getCompanyExtractor
-      );
-      const duplicateOf = await possibleDuplicateOf(
-        services,
-        scope,
-        withCompany
-      );
-      const discovered: DiscoveredContact = duplicateOf
-        ? { ...withCompany, possible_duplicate_of: duplicateOf }
-        : withCompany;
-
-      const { sourceContext, agent } = proposalSource(args, caller);
-      const pipeline = await getPipeline();
-      const result = await pipeline.processDiscoveredContacts(
-        [discovered],
-        services.aiSuggestionRepository,
-        sourceContext,
-        agent
-      );
-      if (!result.success || !result.data) {
-        return errorResponse(
-          `Error proposing contact: ${result.error || 'Unknown error'}`
-        );
-      }
-
-      if (result.data.suggestions_created > 0) {
-        const suggestion_id =
-          result.data.suggestion_ids?.[0] ??
-          (await findPendingSuggestionId(services, discovered.email, {
-            sourceContext,
-            limit: NEWEST_LOOKUP_LIMIT,
-          }));
-        if (!suggestion_id) {
-          return errorResponse(
-            'The suggestion was queued, but its id could not be read back. Do not re-propose; tell the user to check PersonalFLOW → Suggestions.'
-          );
-        }
-        return writeResultResponse(
-          proposed(suggestion_id, {
-            legacy_status: 'proposed' satisfies LegacyStatus,
-            email: discovered.email,
-            ...(duplicateOf
-              ? {
-                  possible_duplicate_of: duplicateOf,
-                  message:
-                    'Queued for review in PersonalFLOW → Suggestions, flagged as a possible duplicate of an existing contact (possible_duplicate_of). The user decides whether it is a new contact or the same person; do not merge or re-propose.',
-                }
-              : {
-                  message:
-                    'Queued for review in PersonalFLOW → Suggestions. The user decides whether it becomes a contact.',
-                }),
-          })
-        );
-      }
-
-      return pipelineOutcome(result.data, discovered.email);
+        source: proposalSource(PROPOSE_CONTACT.name, args.origin, caller),
+        prefetch: await prefetchProposalState(services, [email]),
+        ...lazy,
+      });
+      return 'error' in outcome
+        ? errorResponse(outcome.error)
+        : writeResultResponse(outcome.body);
     } catch (error: any) {
       return errorResponse(
         `Error: ${error.message || 'Failed to propose contact'}`

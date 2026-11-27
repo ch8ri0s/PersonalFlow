@@ -2,7 +2,7 @@
 /**
  * Story 77.1: the one source of result codes for every agent write tool
  * (`add-contact`, `update-contact`, `add-note`, `record-interaction`,
- * `link-contacts`, `remove-relation`, `propose-contact`).
+ * `link-contacts`, `remove-relation`, `propose-contact`, `propose-batch`).
  *
  * Every non-error result of those tools carries, per item (or per field):
  *
@@ -27,9 +27,10 @@ export type WriteResultCode = (typeof WRITE_RESULT_CODES)[number];
 /**
  * Why an item was refused: a closed list (AD-23).
  *
- * Emitted today (Story 77.1): `dismissed`, `already_contact`,
- * `already_pending`, `invalid`, `pending_cap`. Reserved for later stories:
- * `over_limit` (77.3 batches), `human_owned` (77.4 / 77.5 edits),
+ * Emitted today: `dismissed`, `already_contact`, `already_pending`,
+ * `invalid`, `pending_cap` (Story 77.1) and `over_limit` (Story 77.3, a
+ * batch over {@link PROPOSE_BATCH_MAX_ITEMS}). Reserved for later stories:
+ * `human_owned` (77.4 / 77.5 edits),
  * `tool_off` and `not_available_to_hosts` (per-item answers inside a batch,
  * 77.2–77.5). A whole call the gate or the dispatcher refuses (`TOOL_OFF`,
  * `NOT_AVAILABLE_TO_HOSTS`, …) still answers with a typed agent error
@@ -58,7 +59,14 @@ export const AGENT_WRITE_TOOLS = [
   'link-contacts',
   'remove-relation',
   'propose-contact',
+  'propose-batch',
 ] as const;
+
+/**
+ * Story 77.3: the most people one `propose-batch` call may carry. Over it
+ * the whole call is refused `over_limit`, before any item is processed.
+ */
+export const PROPOSE_BATCH_MAX_ITEMS = 500;
 
 export type WriteItemResult =
   | { result: 'applied' }
@@ -113,6 +121,79 @@ export function writeResultResponse(
   };
 }
 
+/** Story 77.3: one item of a batch answer, at its input position. */
+export type WriteBatchItemResult = WriteItemResult & {
+  index: number;
+} & Record<string, unknown>;
+
+/**
+ * Story 77.3: a batch answer — one result per input item, in input order,
+ * with the call's tallies and one shared message.
+ */
+export interface WriteBatchResult {
+  results: WriteBatchItemResult[];
+  counts: {
+    proposed: number;
+    refused_by_reason: Partial<Record<WriteRefusalReason, number>>;
+  };
+  message: string;
+}
+
+/** The tallies of a batch's item results. */
+export function countBatchResults(
+  results: readonly WriteItemResult[]
+): WriteBatchResult['counts'] {
+  const refused_by_reason: Partial<Record<WriteRefusalReason, number>> = {};
+  let proposedCount = 0;
+  for (const item of results) {
+    if (item.result === 'proposed') proposedCount++;
+    if (item.result === 'refused') {
+      refused_by_reason[item.reason] =
+        (refused_by_reason[item.reason] ?? 0) + 1;
+    }
+  }
+  return { proposed: proposedCount, refused_by_reason };
+}
+
+/** A batch tool's MCP result: compact JSON (up to 500 items travel). */
+export function writeBatchResponse(body: WriteBatchResult): AgentToolResult {
+  return { content: [{ type: 'text', text: JSON.stringify(body) }] };
+}
+
+/**
+ * Whether `body` is a well-formed batch answer: every item a well-formed
+ * item result whose `index` is its position, and counts that add up.
+ */
+export function isWriteBatchResult(body: unknown): body is WriteBatchResult {
+  if (typeof body !== 'object' || body === null) return false;
+  const { results, counts } = body as Record<string, unknown>;
+  if (!Array.isArray(results)) return false;
+  const wellFormed = results.every(
+    (item, position) =>
+      isWriteItemResult(item) &&
+      (item as unknown as Record<string, unknown>).index === position
+  );
+  if (!wellFormed || typeof counts !== 'object' || counts === null) {
+    return false;
+  }
+  const expected = countBatchResults(results as WriteItemResult[]);
+  const { proposed: proposedCount, refused_by_reason } = counts as Record<
+    string,
+    unknown
+  >;
+  return (
+    proposedCount === expected.proposed &&
+    typeof refused_by_reason === 'object' &&
+    refused_by_reason !== null &&
+    JSON.stringify(sortedEntries(refused_by_reason)) ===
+      JSON.stringify(sortedEntries(expected.refused_by_reason))
+  );
+}
+
+function sortedEntries(record: object): Array<[string, unknown]> {
+  return Object.entries(record).sort(([a], [b]) => a.localeCompare(b));
+}
+
 /**
  * Whether `body` is a well-formed item result: a known `result`, a known
  * `reason` exactly when refused, and a string `suggestion_id` when proposed.
@@ -144,12 +225,20 @@ export function readWriteResultBody(result: AgentToolResult): unknown {
 /**
  * The refusal reason the dispatcher audits a call with, or null. Only
  * `pending_cap` overrides the audit today (Story 77.1): the call ran, but
- * the host has too many proposals waiting.
+ * the host has too many proposals waiting. Story 77.3: a batch is audited
+ * `pending_cap` when any of its items was capped.
  */
 export function writeResultAuditReason(
   result: AgentToolResult
 ): 'pending_cap' | null {
   const body = readWriteResultBody(result);
+  if (isWriteBatchResult(body)) {
+    return body.results.some(
+      (item) => item.result === 'refused' && item.reason === 'pending_cap'
+    )
+      ? 'pending_cap'
+      : null;
+  }
   if (!isWriteItemResult(body)) return null;
   return body.result === 'refused' && body.reason === 'pending_cap'
     ? 'pending_cap'

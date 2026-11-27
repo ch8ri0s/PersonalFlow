@@ -33,6 +33,7 @@ import { CrmSummaryService } from '../services/kg/intelligence/CrmSummaryService
 import { TagNormalizationService } from '../services/kg/workflows/TagNormalizationService';
 import { AgentReadService } from '../services/kg/agentSurface/AgentReadService';
 import { ProposalDuplicateMatcher } from '../services/kg/agentSurface/ProposalDuplicateMatcher';
+import { SuggestionBlocklistService } from '../services/kg/workflows/suggestionApproval/SuggestionBlocklistService';
 import { HistoricalDedupSweep } from '../services/kg/workflows/deduplication/HistoricalDedupSweep';
 import { createStoredStateBlockingKeyService } from '../services/kg/workflows/deduplication/blocking/createStoredStateBlockingKeyService';
 
@@ -176,6 +177,8 @@ async function toServiceContainer(mcp: McpServices): Promise<ServiceContainer> {
   return {
     agentReadService,
     proposalDuplicateMatcher,
+    // Story 77.3: the proposal tools read the dismissed-email blocklist.
+    suggestionBlocklist: new SuggestionBlocklistService(mcp.infrastructure.db),
     db: mcp.infrastructure.db,
     repositoryManager: mcp.infrastructure.repositoryManager,
     transactionManager: mcp.infrastructure.transactionManager,

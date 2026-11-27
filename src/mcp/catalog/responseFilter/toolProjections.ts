@@ -165,6 +165,24 @@ export const TOOL_PROJECTIONS: {
     // Story 77.2: the existing contact a proposal may duplicate (an id only).
     possible_duplicate_of: ref('Contact'),
   }),
+  // Story 77.3: one compact item per input person, in input order.
+  'propose-batch': obj({
+    results: arr(
+      obj({
+        index: v,
+        ...WRITE_RESULT,
+        email: value({ redact: 'email' }),
+        suggestion_id: v,
+        contact,
+        possible_duplicate_of: ref('Contact'),
+        error: v,
+      })
+    ),
+    counts: obj({ proposed: v, refused_by_reason: v }),
+    result: v,
+    reason: v,
+    message: v,
+  }),
   'link-contacts': obj({
     ...WRITE_RESULT,
     relation: obj({

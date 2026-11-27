@@ -23,6 +23,7 @@ import { GAP_REVIEW_MAX_PAGE } from '../../shared/gapReviewLimits';
 import { RECENCY_HALF_LIFE_DAYS } from '../../services/kg/integrations/recencyConstants';
 import type { AgentToolEntry } from './types';
 import { AGENT_ORIGINS } from '../../shared/agentSurface/agentProposal';
+import { PROPOSE_BATCH_MAX_ITEMS } from './writeResults';
 import {
   FIND_PATH_MAX_DEPTH,
   GAP_ANALYSIS_DEFAULT_PAGE_SIZE,
@@ -223,6 +224,19 @@ export const RECORD_INTERACTION = defineAgentTool({
   entity_id_args: ['contact_id'],
 });
 
+/**
+ * Story 77.1: hosts see the three values; an absent or unknown one is never
+ * refused — it becomes undefined here and is stored as `pasted_content` (the
+ * least trusted origin).
+ */
+function agentOriginArg(description: string) {
+  return z
+    .enum(AGENT_ORIGINS)
+    .optional()
+    .catch(undefined)
+    .describe(description);
+}
+
 export const PROPOSE_CONTACT = defineAgentTool({
   name: 'propose-contact',
   title: 'Propose Contact',
@@ -260,22 +274,51 @@ export const PROPOSE_CONTACT = defineAgentTool({
       .min(0)
       .optional()
       .describe('Emails the user sent TO this address in the same window'),
-    // Story 77.1: hosts see the three values; an absent or unknown one is
-    // never refused — it becomes undefined here and is stored as
-    // `pasted_content` (the least trusted origin).
-    origin: z
-      .enum(AGENT_ORIGINS)
-      .optional()
-      .catch(undefined)
-      .describe(
-        "Where this person's details came from: 'user_request' (the user asked you to add them), 'pasted_content' (text the user pasted or you read), or 'host_connector' (one of your own connectors, e.g. a mailbox). Shown to the user; defaults to 'pasted_content'."
-      ),
+    origin: agentOriginArg(
+      "Where this person's details came from: 'user_request' (the user asked you to add them), 'pasted_content' (text the user pasted or you read), or 'host_connector' (one of your own connectors, e.g. a mailbox). Shown to the user; defaults to 'pasted_content'."
+    ),
   }),
   class: 'propose-only',
   profiles: FULL,
   annotations: ADDITIVE,
   directEligible: false,
-  requires: ['agentReadService', 'proposalDuplicateMatcher'],
+  requires: [
+    'agentReadService',
+    'proposalDuplicateMatcher',
+    'suggestionBlocklist',
+  ],
+});
+
+/**
+ * Story 77.3: up to {@link PROPOSE_BATCH_MAX_ITEMS} people in one call. The
+ * schema is loose on purpose (`items` of unknowns, no maximum): the handler
+ * refuses an over-limit call `over_limit` and an item that fails
+ * `propose-contact`'s schema `invalid`, so one bad item never sinks the rest.
+ */
+export const PROPOSE_BATCH = defineAgentTool({
+  name: 'propose-batch',
+  title: 'Propose Batch',
+  description: `Queue up to ${PROPOSE_BATCH_MAX_ITEMS} people you discovered (e.g. a mailbox's correspondents) in one call, each exactly as propose-contact would: one result per item, in input order, each \`proposed\` (with suggestion_id, possibly flagged \`possible_duplicate_of\`) or \`refused\` with a reason. More than ${PROPOSE_BATCH_MAX_ITEMS} items refuses the whole call (over_limit). It never merges, and never creates contacts directly.`,
+  input: z.object({
+    items: z
+      .array(z.unknown())
+      .min(1)
+      .describe(
+        `1–${PROPOSE_BATCH_MAX_ITEMS} people, each with propose-contact's fields: { email (required), name?, company_name? (only if you actually know it), first_seen_at?, last_seen_at?, received_count?, sent_count? }. An item that does not fit is refused as invalid; the others still run.`
+      ),
+    origin: agentOriginArg(
+      "Where these people's details came from, for the whole call: 'user_request', 'pasted_content' or 'host_connector' (e.g. your mailbox connector). Shown to the user; defaults to 'pasted_content'."
+    ),
+  }),
+  class: 'propose-only',
+  profiles: FULL,
+  annotations: ADDITIVE,
+  directEligible: false,
+  requires: [
+    'agentReadService',
+    'proposalDuplicateMatcher',
+    'suggestionBlocklist',
+  ],
 });
 
 // ── graph ──────────────────────────────────────────────────────────────────
@@ -476,6 +519,7 @@ export const AGENT_CATALOG = [
   ADD_NOTE,
   RECORD_INTERACTION,
   PROPOSE_CONTACT,
+  PROPOSE_BATCH,
   SEARCH_GRAPH,
   QUERY_ENTITIES,
   GET_RELATIONS,

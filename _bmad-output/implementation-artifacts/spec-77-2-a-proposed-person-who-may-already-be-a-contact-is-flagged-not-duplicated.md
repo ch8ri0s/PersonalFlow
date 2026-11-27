@@ -28,7 +28,7 @@ context:
 
 **Always:**
 - **Scoring.**
-  - Candidates come from the existing `DuplicateSearchService.findDuplicates` and are filtered through `AgentReadService.filterInScope`. Each one is scored with `scoreBestMatchCandidate` / `UnifiedDedupMatcher.scorePair`.
+  - Candidates come from the existing `DuplicateSearchService.findDuplicates`, widened (decided 2026-11-27) with contacts sharing the proposed last name and contacts working at the company inferred for the proposal (matched by domain), capped and de-duplicated. All candidates are filtered through `AgentReadService.filterInScope`. Each one is scored with `scoreBestMatchCandidate` / `UnifiedDedupMatcher.scorePair`.
   - "At or above review" means the matcher's band is not `no_match`. The threshold is read from `DeduplicationConfig.ts`, never copied.
   - Sensitive and system entities are never matched or named.
   - The matcher is wired into `AgentHandlerServices` for both the ledger pack and the headless path.
@@ -60,7 +60,9 @@ context:
 
 | Scenario | Input / State | Expected Output / Behavior | Error Handling |
 |---|---|---|---|
-| Near-duplicate | "Jon Smith", new email; "John Smith" exists (review band) | `proposed` + `possible_duplicate_of: <id>`; card "Possible duplicate of John Smith" | N/A |
+| Near-duplicate, same company | "Jon Smith" `jon@acme.ch`; "John Smith" works at Acme (acme.ch) | `proposed` + `possible_duplicate_of: <id>`; card "Possible duplicate of John Smith" | N/A |
+| Same name, new address | "John Smith" `john@new.ch`; "John Smith" exists | `proposed` + `possible_duplicate_of: <id>` | N/A |
+| Variant, no shared company | "Jon Smith" `jon@gmail.com`; "John Smith" exists, no shared company | `proposed`, no flag (scorer says `no_match`; scorer unchanged — follow-up DW) | N/A |
 | No match | unrelated person | `proposed`, no flag | N/A |
 | Exact email | email on an existing contact | `refused` / `already_contact` + contact id | N/A |
 | Hidden match | best match is a Sensitive contact | no flag, and the name is never revealed | N/A |
@@ -130,5 +132,7 @@ None. Q1 (Merge into existing) resolved 2026-11-27: field-by-field apply onto th
 - **Card:** `components/suggestions/duplicate/` (`DuplicateFlag`, `ProposalMergeDialog`, `useDuplicateTarget` via `contact:getDetail`). On a pending flagged card the flag's Keep as new replaces Approve.
 
 ## Spec Change Log
+
+- 2026-11-27 (Olivier, after build): the scorer rates "Jon Smith"/"John Smith" with different emails `no_match` unless the company matches, and `findDuplicates` (name `LIKE`) never returns John for Jon. Decision: widen the candidate search by last name and by inferred-company domain; scorer and thresholds unchanged. The near-duplicate matrix row is split into the cases that now flag and the one that does not (recorded as a DW follow-up).
 
 ## Review Triage Log

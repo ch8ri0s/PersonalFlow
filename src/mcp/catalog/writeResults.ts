@@ -29,7 +29,7 @@ export type WriteResultCode = (typeof WRITE_RESULT_CODES)[number];
  *
  * Emitted today: `dismissed`, `already_contact`, `already_pending`,
  * `invalid`, `pending_cap` (Story 77.1) and `over_limit` (Story 77.3, a
- * batch over {@link PROPOSE_BATCH_MAX_ITEMS}). Reserved for later stories:
+ * batch over `PROPOSE_BATCH_MAX_ITEMS`). Reserved for later stories:
  * `human_owned` (77.4 / 77.5 edits),
  * `tool_off` and `not_available_to_hosts` (per-item answers inside a batch,
  * 77.2–77.5). A whole call the gate or the dispatcher refuses (`TOOL_OFF`,
@@ -61,12 +61,6 @@ export const AGENT_WRITE_TOOLS = [
   'propose-contact',
   'propose-batch',
 ] as const;
-
-/**
- * Story 77.3: the most people one `propose-batch` call may carry. Over it
- * the whole call is refused `over_limit`, before any item is processed.
- */
-export const PROPOSE_BATCH_MAX_ITEMS = 500;
 
 export type WriteItemResult =
   | { result: 'applied' }

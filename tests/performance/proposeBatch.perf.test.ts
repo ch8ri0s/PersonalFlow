@@ -133,7 +133,7 @@ describe.skipIf(!process.env.PF_AGENT_DISPATCH_PERF)(
     let tmpDir: string;
     let services: ServiceContainer;
     let server: AgentLedgerServer;
-    let endpoint: { socketPath: string; descriptorPath: string };
+    let endpoint: ReturnType<typeof resolveLedgerEndpoint>;
     const savedEnv: Partial<Record<(typeof ENV_KEYS)[number], string>> = {};
 
     beforeAll(async () => {

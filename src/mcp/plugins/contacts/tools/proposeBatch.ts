@@ -28,7 +28,6 @@ import type {
   AgentToolHandler,
 } from '../../../catalog/handlerTypes';
 import {
-  PROPOSE_BATCH_MAX_ITEMS,
   countBatchResults,
   refused,
   writeBatchResponse,
@@ -36,7 +35,10 @@ import {
   type WriteBatchItemResult,
 } from '../../../catalog/writeResults';
 import { errorResponse } from '../../../utils';
-import { AGENT_PENDING_CAP } from '../../../../shared/agentSurface/agentProposal';
+import {
+  AGENT_PENDING_CAP,
+  PROPOSE_BATCH_MAX_ITEMS,
+} from '../../../../shared/agentSurface/agentProposal';
 import { yieldToEventLoop } from '../../../../utils/yieldToEventLoop';
 import {
   PROPOSE_ITEM_SCHEMA,

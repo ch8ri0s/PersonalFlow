@@ -22,8 +22,10 @@ import * as z from 'zod/v4';
 import { GAP_REVIEW_MAX_PAGE } from '../../shared/gapReviewLimits';
 import { RECENCY_HALF_LIFE_DAYS } from '../../services/kg/integrations/recencyConstants';
 import type { AgentToolEntry } from './types';
-import { AGENT_ORIGINS } from '../../shared/agentSurface/agentProposal';
-import { PROPOSE_BATCH_MAX_ITEMS } from './writeResults';
+import {
+  AGENT_ORIGINS,
+  PROPOSE_BATCH_MAX_ITEMS,
+} from '../../shared/agentSurface/agentProposal';
 import {
   FIND_PATH_MAX_DEPTH,
   GAP_ANALYSIS_DEFAULT_PAGE_SIZE,

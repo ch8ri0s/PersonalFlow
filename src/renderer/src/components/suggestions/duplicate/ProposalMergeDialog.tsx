@@ -28,7 +28,13 @@ import type { DuplicateTarget } from './useDuplicateTarget';
 import {
   proposedCompanyName,
   proposedEmail,
+  proposedEmails,
+  proposedJobTitle,
+  proposedLinkedinUrl,
   proposedName,
+  proposedNoteExcerpt,
+  proposedPhones,
+  proposedTags,
 } from './proposalPayload';
 
 export type MergeField = 'name' | 'email' | 'company';
@@ -89,6 +95,51 @@ export function buildMergeRows(
   }
   return rows;
 }
+
+/** Story 77.4: proposed details a merge does not carry over. */
+export type NotMergedField =
+  'extraEmails' | 'phones' | 'jobTitle' | 'tags' | 'linkedin' | 'note';
+
+/**
+ * Story 77.4: the details of an `add-contact` proposal that "Merge into
+ * existing" drops (it applies name, one email and company only), so the
+ * dialog can say so. Empty for a mailbox proposal.
+ */
+export function notMergedFields(
+  payload: Record<string, unknown>
+): NotMergedField[] {
+  const present: Array<[NotMergedField, boolean]> = [
+    ['extraEmails', proposedEmails(payload).length > 1],
+    ['phones', proposedPhones(payload).length > 0],
+    ['jobTitle', proposedJobTitle(payload) !== null],
+    ['tags', proposedTags(payload).length > 0],
+    ['linkedin', proposedLinkedinUrl(payload) !== null],
+    ['note', proposedNoteExcerpt(payload) !== null],
+  ];
+  return present.filter(([, has]) => has).map(([field]) => field);
+}
+
+/** The "not merged" notice, or nothing. */
+const NotMergedNotice = ({
+  fields,
+  name,
+}: {
+  fields: NotMergedField[];
+  name: string;
+}) => {
+  const { t } = useTranslation();
+  if (fields.length === 0) return null;
+  return (
+    <p className="text-sm text-muted-foreground" data-testid="merge-not-merged">
+      {t('suggestions.duplicate.merge.notMerged', {
+        fields: fields
+          .map((f) => t(`suggestions.duplicate.merge.notMergedFields.${f}`))
+          .join(', '),
+        name,
+      })}
+    </p>
+  );
+};
 
 type CheckedFields = Record<MergeField, boolean>;
 
@@ -263,6 +314,10 @@ export const ProposalMergeDialog = ({
           checked={merge.checked}
           onToggle={merge.toggle}
           disabled={merge.isMerging}
+        />
+        <NotMergedNotice
+          fields={notMergedFields(suggestion.payload)}
+          name={target.name || t('suggestions.duplicate.unknownContact')}
         />
         {merge.error && (
           <p role="alert" className="text-sm text-destructive">

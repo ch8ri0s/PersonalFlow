@@ -3975,7 +3975,7 @@ origin: Story 77.4 build, 2026-11-28
 location: src/mcp/catalog/entries.ts (`ADD_CONTACT`), src/mcp/plugins/contacts/tools/addContact.ts
 source_spec: `_bmad-output/implementation-artifacts/spec-77-4-adding-and-editing-contacts-wait-for-my-approval.md`
 severity: low
-reason: The epic declares origin per call (`user_request | pasted_content | host_connector`), but `add-contact` has no `origin` argument (the 77.4 spec did not add one), so every add-contact proposal is stamped the least-trusted `pasted_content` and the Inbox card reads "from pasted content" even when the user asked for the person. Adding an optional `origin` like `propose-contact`'s is a catalog schema change (snapshot, skill); it raises no trust, it is displayed only. Numbered past DW-369 with a gap because open branches may take DW-370..374.
+reason: The epic declares origin per call (`user_request | pasted_content | host_connector`), but `add-contact` has no `origin` argument (the 77.4 spec did not add one), so every add-contact proposal is stamped the least-trusted `pasted_content` and the Inbox card reads "from pasted content" even when the user asked for the person. Adding an optional `origin` like `propose-contact`'s is a catalog schema change (snapshot, skill); it raises no trust, it is displayed only.
 status: open
 
 ### DW-376: `add-contact`'s pending and dismissed checks match only a suggestion's primary `email`

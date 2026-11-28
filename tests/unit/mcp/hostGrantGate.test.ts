@@ -173,6 +173,18 @@ describe('createHeadlessHostGate', () => {
     expect(off).not.toHaveProperty('mode');
   });
 
+  it.each(['pending', 'revoked'] as const)(
+    'a %s snapshot is refused on admit: no grant, no mode (Story 77.4)',
+    async (state) => {
+      const admitted = await createHeadlessHostGate({
+        readState: async () => ({ state, row: row() }) as any,
+      }).admit!({ name: 'add-contact', class: 'write' });
+      expect(admitted.refusal).not.toBeNull();
+      expect(admitted.grant).toBeNull();
+      expect(admitted).not.toHaveProperty('mode');
+    }
+  );
+
   it('a tool whose mode is off is refused TOOL_OFF', async () => {
     const gate = createHeadlessHostGate({
       readState: async () => ({

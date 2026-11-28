@@ -26,6 +26,7 @@
 import type { Entity } from '../../EntityService.types';
 import { ContactInfoEntityFactory } from '../contactRelation/factories/ContactInfoEntityFactory';
 import { diffSnapshots } from './approvalSnapshotDiff';
+import { isEmail } from '../../entityType';
 import {
   createdRow,
   type ApplierContext,
@@ -169,7 +170,7 @@ async function emailEntityFor(
   }
   const found = await ownership.findByEmail(address);
   const orphan = found.success
-    ? found.data?.find((entity) => entity.type === 'Email')
+    ? found.data?.find((entity) => isEmail(entity))
     : undefined;
   if (orphan) return { entity: orphan, created: false };
   const entity = await entityFactory(ctx).createEmailEntity(

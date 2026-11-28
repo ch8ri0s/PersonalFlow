@@ -55,8 +55,6 @@ describe('suggestion approval records before-values (Story 77.6)', () => {
     await baseSuggestionsUp(raw);
     widenJobChangeUp(raw);
     widenAgentKindsUp(raw);
-    env.dbService.commitTransaction = env.dbService.commit;
-    env.dbService.rollbackTransaction = env.dbService.rollback;
   });
 
   afterEach(async () => {

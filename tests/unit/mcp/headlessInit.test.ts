@@ -34,7 +34,7 @@ const fakeMcpServices = vi.hoisted(() => ({
     structuredOutputValidator: {},
   },
   kgCore: {
-    entityService: { fake: 'entityService' },
+    entityService: { fake: 'entityService', onEntityEvent: vi.fn() },
     relationshipService: { fake: 'relationshipService' },
     searchService: { fake: 'searchService' },
   },
@@ -322,6 +322,26 @@ describe('MCP headlessInit', () => {
         fakeMcpServices.workflows.contactWorkflowService
           .setDuplicateDetectionService
       ).toHaveBeenCalledWith(container.duplicateDetectionService);
+    });
+
+    it('redacts a deleted Contact from the suggestion audit when writable (DW-335)', async () => {
+      await headlessInit('/tmp/test.db');
+
+      expect(
+        fakeMcpServices.kgCore.entityService.onEntityEvent
+      ).toHaveBeenCalledWith('deleted', expect.any(Function));
+    });
+
+    it('does not subscribe the audit redaction on a read-only database (DW-335, AD-2)', async () => {
+      fakeMcpServices.infrastructure.db.isReadOnly.mockReturnValueOnce(true);
+      const stderr = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+      await headlessInit('/tmp/test.db');
+
+      expect(
+        fakeMcpServices.kgCore.entityService.onEntityEvent
+      ).not.toHaveBeenCalled();
+      stderr.mockRestore();
     });
 
     it('wires neither the sweep nor the check on a read-only database (DW-304, AD-2)', async () => {

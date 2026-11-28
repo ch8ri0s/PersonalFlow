@@ -86,10 +86,13 @@ export interface AgentSurfaceServices {
     RelationshipService,
     'createRelation' | 'endRelation'
   >;
-  /** Contact writes (`check_only` creates write nothing). */
+  /**
+   * Contact writes behind `update-contact` and `add-note`. Story 77.4: no
+   * tool creates a contact; `add-contact` queues a proposal instead.
+   */
   contactWorkflowService: Pick<
     ContactWorkflowService,
-    'createContact' | 'updateContact' | 'addNote'
+    'updateContact' | 'addNote'
   >;
   /** Company / works_at writers behind `update-contact`. */
   contactRelationService: Pick<

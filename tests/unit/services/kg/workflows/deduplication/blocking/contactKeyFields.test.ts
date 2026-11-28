@@ -89,6 +89,24 @@ describe('extractSharedEmail / extractSharedPhone (DW-347)', () => {
       extractSharedPhone({ phone: '+41791112233' }, { phone: '+41794445566' })
     ).toBeUndefined();
   });
+
+  it('DW-359: ignored addresses are dropped from both sides, precedence values included', () => {
+    const ignore = (email: string) => email.toLowerCase().startsWith('info@');
+    const a = { email: 'Info@acme.com', emails: ['ada@acme.com'] };
+    const b = { email: 'info@acme.com', emails: ['ADA@acme.com'] };
+
+    expect(extractSharedEmail(a, b)).toEqual({
+      a: 'Info@acme.com',
+      b: 'info@acme.com',
+    });
+    expect(extractSharedEmail(a, b, ignore)).toEqual({
+      a: 'ada@acme.com',
+      b: 'ADA@acme.com',
+    });
+    expect(
+      extractSharedEmail({ email: 'info@acme.com' }, b, ignore)
+    ).toBeUndefined();
+  });
 });
 
 describe('extractEmail', () => {

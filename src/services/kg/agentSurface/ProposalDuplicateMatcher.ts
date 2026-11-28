@@ -10,8 +10,10 @@
  *   recall never returns "John Smith" for "Jon Smith");
  * - contacts with a current `works_at` to the company inferred for the
  *   proposal, matched by domain (`findCompanyByDomain`), or — Story 77.4,
- *   a proposal without a corporate domain (`add-contact` with no email) — by
- *   the company's exact name, through the scoped entity query.
+ *   only for a proposal with no email at all (`add-contact`) — by the
+ *   company's exact name, through the scoped entity query. A proposal with
+ *   an email but no corporate domain (a public provider) gets no company
+ *   recall, as before.
  *
  * Every recall's candidates are cut down to the ones the calling agent may see
  * (`AgentReadService.filterInScope`, so a Sensitive or system entity is never
@@ -250,9 +252,10 @@ export class ProposalDuplicateMatcher {
   }
 
   /**
-   * The companies the proposal names: by domain when it has one, else
-   * (Story 77.4) by exact name, read in scope so a hidden company is never
-   * followed. Neither → none.
+   * The companies the proposal names: by domain when it has one, else —
+   * Story 77.4, only when the proposal has no email — by exact name, read in
+   * scope so a hidden company is never followed. Otherwise none (a hint on a
+   * public-provider address recalls no company).
    */
   private async companiesOf(
     scope: AgentReadScope,
@@ -267,6 +270,7 @@ export class ProposalDuplicateMatcher {
       }
       return companies.data ?? [];
     }
+    if (person.email) return [];
     const name = person.company?.trim();
     // A `%` would turn the property filter into a LIKE wildcard scan.
     if (!name || name.includes('%')) return [];

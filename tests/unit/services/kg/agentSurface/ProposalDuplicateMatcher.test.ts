@@ -378,9 +378,24 @@ describe('ProposalDuplicateMatcher', () => {
     );
   });
 
+  it('a public-domain hint with an email (propose-contact / propose-batch) runs no company-name recall', async () => {
+    const { sut, reads, duplicateSearch } = build({
+      companiesByName: { Acme: { id: 'co-acme', name: 'Acme' } },
+    });
+    // JON carries an email and a company hint, but no corporate domain.
+    await sut.findPossibleDuplicate(scope, JON);
+    expect(reads.queryEntities).not.toHaveBeenCalledWith(
+      scope,
+      expect.objectContaining({ type: 'Company' }),
+      expect.anything()
+    );
+    expect(duplicateSearch.findCompanyByDomain).not.toHaveBeenCalled();
+  });
+
   it('skips the company-name recall when the name contains %', async () => {
     const { sut, reads } = build();
-    await sut.findPossibleDuplicate(scope, { ...JON, company: 'Ac%' });
+    const { email: _email, ...noEmail } = JON;
+    await sut.findPossibleDuplicate(scope, { ...noEmail, company: 'Ac%' });
     expect(reads.queryEntities).not.toHaveBeenCalledWith(
       scope,
       expect.objectContaining({ type: 'Company' }),

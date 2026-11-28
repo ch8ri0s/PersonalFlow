@@ -126,6 +126,21 @@ export function extractEmail(source: EmailFieldSource): string | undefined {
   return pickFromList(source.emails, EMAIL_ELEMENT_KEYS, isBlockableEmail);
 }
 
+/**
+ * DW-359: the email {@link extractEmail} would pick, in the same precedence
+ * order, once the `ignore`d addresses are dropped (dedup scoring passes the
+ * role-mailbox check); undefined when none is left.
+ */
+export function extractEmailExcluding(
+  source: EmailFieldSource,
+  ignore: (email: string) => boolean
+): string | undefined {
+  const usable = (value: unknown): value is string =>
+    isBlockableEmail(value) && !ignore(value);
+  if (usable(source.email)) return source.email;
+  return pickFromList(source.emails, EMAIL_ELEMENT_KEYS, usable);
+}
+
 /** The phone a blocking key is computed from (see module doc for order). */
 export function extractPhone(source: PhoneFieldSource): string | undefined {
   if (isBlockablePhone(source.phone)) return source.phone;
@@ -292,18 +307,33 @@ function pickSharedValue(
   return atKey(shared.reduce((min, key) => (key < min ? key : min), shared[0]));
 }
 
+/** A side's precedence email and full list, minus the ignored addresses. */
+function emailSide(
+  source: EmailFieldSource,
+  ignore: ((email: string) => boolean) | undefined
+): SharedValueSide {
+  const pick = extractEmail(source);
+  const all = extractAllEmails(source);
+  if (!ignore) return { pick, all };
+  return {
+    pick: pick !== undefined && ignore(pick) ? undefined : pick,
+    all: all.filter((email) => !ignore(email)),
+  };
+}
+
 /**
  * DW-347: an email both records carry, normalised the way the `emailNorms`
  * child keys are (see {@link pickSharedValue} for the pick), else undefined.
+ * DW-359: `ignore` drops addresses from both sides before the pick (dedup
+ * scoring passes the role-mailbox check); blocking never passes it.
  */
 export function extractSharedEmail(
   a: EmailFieldSource,
-  b: EmailFieldSource
+  b: EmailFieldSource,
+  ignore?: (email: string) => boolean
 ): SharedValue | undefined {
-  return pickSharedValue(
-    { pick: extractEmail(a), all: extractAllEmails(a) },
-    { pick: extractEmail(b), all: extractAllEmails(b) },
-    (value) => emailNormalizer.normalize(value)
+  return pickSharedValue(emailSide(a, ignore), emailSide(b, ignore), (value) =>
+    emailNormalizer.normalize(value)
   );
 }
 

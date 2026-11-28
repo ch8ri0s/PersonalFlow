@@ -11,13 +11,20 @@
  *    with their full email/phone lists (`extractScoringFields`);
  *  - the connectors of each contact's live source records, handed to the
  *    matcher as `aConnectors`/`bConnectors`, so same-source never reads the
- *    repository once per pair.
+ *    repository once per pair. Every contact of a loaded chunk gets a set,
+ *    empty when it has no live record, so "loaded, none" (not same-source,
+ *    DW-361) stays distinct from "not loaded".
  *
  * Both sides then go through the shared pair builder (`buildFsPair`), so the
  * scan hands the matcher the field values the sweep would for the same two
  * contacts. A failed load never aborts the scan: it is logged and the scan
- * scores the properties, with the `properties.source` string compare for
- * same-source.
+ * scores the properties. A contact whose connectors were not loaded (failed
+ * load, or past the deadline) gets no set, so the matcher decides its
+ * same-source like the sweep does: from the repository by id when one is
+ * wired, else by the `properties.source` string compare. If that per-pair
+ * repository read throws too, the matcher logs it and falls back to the
+ * string compare for that side (unless the other side is known to have no
+ * live record), so it never aborts the scan either.
  *
  * @module workflows/duplicateScanFields
  */
@@ -61,7 +68,7 @@ export interface ScanState {
   connectors: ReadonlyMap<string, ReadonlySet<string>>;
 }
 
-/** Nothing loaded: properties fields and the string compare. */
+/** Nothing loaded: properties fields; same-source left to the matcher. */
 const EMPTY_SCAN_STATE: ScanState = {
   fields: new Map(),
   connectors: new Map(),
@@ -124,11 +131,22 @@ async function loadInChunks(
         fields.set(id, value);
       }
     }
-    for (const [id, value] of reader.loadLiveConnectors(chunk)) {
-      connectors.set(id, value);
-    }
+    loadChunkConnectors(reader, chunk, connectors);
   }
   return { fields, connectors };
+}
+
+/**
+ * One chunk's live connectors into `into`. DW-361: every contact of the
+ * chunk gets a set — empty when it has no live record ("none", not unknown).
+ */
+function loadChunkConnectors(
+  reader: ScanStoredStateReader,
+  chunk: readonly string[],
+  into: Map<string, ReadonlySet<string>>
+): void {
+  const loaded = reader.loadLiveConnectors(chunk);
+  for (const id of chunk) into.set(id, loaded.get(id) ?? NO_CONNECTORS);
 }
 
 /**
@@ -195,8 +213,9 @@ function sourceOf(contact: Entity): string | null | undefined {
 
 /**
  * The records and ids the scan hands the matcher for one pair. The
- * preloaded connector sets decide same-source when both sides have a live
- * record; otherwise the matcher compares the `properties.source` strings.
+ * preloaded connector sets decide same-source: a side with no live record
+ * is not same-source (DW-361), so the `properties.source` strings passed
+ * here are not consulted while both sets are present.
  */
 export function scanPairOf(
   contact1: Entity,
@@ -213,8 +232,8 @@ export function scanPairOf(
       bId: contact2.id,
       aSource: sourceOf(contact1),
       bSource: sourceOf(contact2),
-      aConnectors: state.connectors.get(contact1.id) ?? NO_CONNECTORS,
-      bConnectors: state.connectors.get(contact2.id) ?? NO_CONNECTORS,
+      aConnectors: state.connectors.get(contact1.id),
+      bConnectors: state.connectors.get(contact2.id),
     },
   };
 }

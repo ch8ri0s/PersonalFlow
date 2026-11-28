@@ -3957,16 +3957,16 @@ severity: low
 reason: DW-335 redacts the contact's own audit rows and every suggestion linked to it. An approval that did not touch the contact row itself but changed its relations, observations or its Email/Phone entities (e.g. an opaque engine updating a `works_at`, or a later approval editing the contact's Email entity) records those rows with `entity_id` = the relation, observation or Email/Phone id. Their `before_json` (the row as it was: the contact's id, relation properties, the email address) stays after the contact is deleted, and the suggestion is not linked to the contact, so its payload stays too. Extend the match to audit rows whose `before_json` row names the contact (`from_entity_id` / `to_entity_id` / `entity_id`) and to rows of the contact's owned Email/Phone entities (via `has_email` / `has_phone`), or record the owning contact id on each audit row so one indexed update covers them.
 status: open
 
-### DW-367: "Keep as new" on a flagged agent proposal records no keep-separate decision
+### DW-378: "Keep as new" on a flagged agent proposal records no keep-separate decision
 
 origin: Story 77.2 review (blind hunter), 2026-11-27
 location: src/services/kg/workflows/suggestionApproval/suggestionAppliers.ts (`createEntityApplier`), src/renderer/src/components/suggestions/SuggestionCard.tsx
 source_spec: `_bmad-output/implementation-artifacts/spec-77-2-a-proposed-person-who-may-already-be-a-contact-is-flagged-not-duplicated.md`
 severity: medium
-reason: Keep as new runs the plain approve path and drops `possible_duplicate_of`, so the new contact and the flagged one carry no keep-separate pair; the next dedup scan can offer the same pair the user just rejected. Recording a keep-separate pair on approval would honour the decision. Number chosen past dev's DW-364 and the open PRs' DW-350..353/365/366 (renumbered from DW-358..360, which dev took).
+reason: Keep as new runs the plain approve path and drops `possible_duplicate_of`, so the new contact and the flagged one carry no keep-separate pair; the next dedup scan can offer the same pair the user just rejected. Recording a keep-separate pair on approval would honour the decision. Number chosen past dev's DW-368 and the open PRs' DW-350..353/369..377 (renumbered from DW-358..360, then DW-367..368, which dev took).
 status: open
 
-### DW-368: Proposal duplicate scoring reads only a candidate's `properties.email`
+### DW-379: Proposal duplicate scoring reads only a candidate's `properties.email`
 
 origin: Story 77.2 review (blind hunter) and build notes, 2026-11-27
 location: src/services/kg/agentSurface/ProposalDuplicateMatcher.ts (`candidateFields`)

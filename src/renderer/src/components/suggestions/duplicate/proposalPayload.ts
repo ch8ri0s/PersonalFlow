@@ -79,8 +79,26 @@ export function proposedNoteExcerpt(
   const note =
     str(payload.note) ?? str(pick(payload, 'howWeMet', 'how_we_met'));
   if (!note) return null;
-  const flat = note.replaceAll(/\s+/g, ' ');
-  return flat.length > NOTE_EXCERPT_LENGTH
-    ? `${flat.slice(0, NOTE_EXCERPT_LENGTH).trimEnd()}…`
-    : flat;
+  // Code points, not UTF-16 units: a surrogate pair is never split.
+  const chars = Array.from(note.replaceAll(/\s+/g, ' '));
+  return chars.length > NOTE_EXCERPT_LENGTH
+    ? `${chars.slice(0, NOTE_EXCERPT_LENGTH).join('').trimEnd()}…`
+    : chars.join('');
+}
+
+/** Story 77.4: every address an `add-contact` proposal carries. */
+export function proposedEmails(payload: Record<string, unknown>): string[] {
+  return strings(payload.emails);
+}
+
+/** Story 77.4: the proposal's tags. */
+export function proposedTags(payload: Record<string, unknown>): string[] {
+  return strings(payload.tags);
+}
+
+/** Story 77.4: the proposal's LinkedIn URL, or null. */
+export function proposedLinkedinUrl(
+  payload: Record<string, unknown>
+): string | null {
+  return str(pick(payload, 'linkedinUrl', 'linkedin_url'));
 }

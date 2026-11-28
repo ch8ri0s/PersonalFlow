@@ -770,7 +770,7 @@ describe('SuggestionCard', () => {
         screen.getByRole('list', { name: 'Proposed details' })
       ).toBeInTheDocument();
       expect(screen.getByTestId('suggestion-phones')).toHaveTextContent(
-        'Phone: +41 79 123 45 67, +33 1 23 45 67 89'
+        'Phones: +41 79 123 45 67, +33 1 23 45 67 89'
       );
       expect(screen.getByTestId('suggestion-job-title')).toHaveTextContent(
         'Job title: CTO'
@@ -806,6 +806,47 @@ describe('SuggestionCard', () => {
       expect(screen.getByText('CTO')).toBeInTheDocument();
       expect(screen.queryByTestId('suggestion-job-title')).toBeNull();
       expect(screen.getByTestId('suggestion-phones')).toBeInTheDocument();
+    });
+
+    it('shows every email, the tags and the LinkedIn URL approval will write', () => {
+      renderCard({
+        payload: {
+          first_name: 'Marie',
+          email: 'marie@example.com',
+          emails: ['marie@example.com', 'marie@home.org'],
+          phones: ['+41 1'],
+          tags: ['investor', 'zurich'],
+          linkedinUrl: 'https://linkedin.com/in/marie',
+        },
+      });
+
+      expect(screen.getByTestId('suggestion-emails')).toHaveTextContent(
+        'Emails: marie@example.com, marie@home.org'
+      );
+      // One phone: singular.
+      expect(screen.getByTestId('suggestion-phones')).toHaveTextContent(
+        /^Phone: \+41 1$/
+      );
+      expect(screen.getByTestId('suggestion-tags')).toHaveTextContent(
+        'Tags: investor, zurich'
+      );
+      expect(screen.getByTestId('suggestion-linkedin')).toHaveTextContent(
+        'LinkedIn: https://linkedin.com/in/marie'
+      );
+      expect(
+        screen.getByTestId('suggestion-linkedin').querySelector('a')
+      ).toBeNull();
+    });
+
+    it('never splits a surrogate pair when cutting the note', () => {
+      renderCard({
+        payload: { first_name: 'Marie', note: `${'😀'.repeat(130)}` },
+      });
+
+      const note = screen.getByTestId('suggestion-note').textContent ?? '';
+      const body = note.replace(/^Note: /, '').replace(/…$/, '');
+      expect(Array.from(body)).toHaveLength(120);
+      expect(body).toBe('😀'.repeat(120));
     });
 
     it('shows nothing extra for a mailbox proposal', () => {

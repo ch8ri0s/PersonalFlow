@@ -390,8 +390,13 @@
     },
     "proposalFields": {
       "label": "Proposed details",
-      "phones": "Phone: {{phones}}",
+      "emails_one": "Email: {{emails}}",
+      "emails_other": "Emails: {{emails}}",
+      "phones_one": "Phone: {{phones}}",
+      "phones_other": "Phones: {{phones}}",
       "jobTitle": "Job title: {{title}}",
+      "tags": "Tags: {{tags}}",
+      "linkedin": "LinkedIn: {{url}}",
       "note": "Note: {{excerpt}}"
     }
   },

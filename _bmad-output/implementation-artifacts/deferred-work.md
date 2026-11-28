@@ -3995,3 +3995,21 @@ source_spec: `_bmad-output/implementation-artifacts/spec-77-4-adding-and-editing
 severity: low
 reason: Approving an add-contact proposal writes its note through `addNote`, which writes a `.md` file; the file write is outside the SQLite transaction. The note is the applier's last step, but the status flip and the audit rows still follow, so a failure there rolls the database back and leaves an orphan file (`addNote` only cleans up after its own failures). Writing the file after COMMIT (an after-commit hook on the approval) would close it.
 status: open
+
+### DW-372: "Merge into existing" carries only name, company and the first email of an add-contact proposal
+
+origin: Story 77.4 review (blind hunter, edge-case hunter), 2026-11-28
+location: src/services/kg/workflows/suggestionApproval/proposalMerge.ts, src/electron/services/proposalMergeApply.ts, src/renderer/src/components/suggestions/duplicate/ProposalMergeDialog.tsx
+source_spec: `_bmad-output/implementation-artifacts/spec-77-4-adding-and-editing-contacts-wait-for-my-approval.md`
+severity: medium
+reason: The 77.2 merge applies name, company and one email. An add-contact proposal can also carry extra emails, phones, tags, job title, LinkedIn and a note. 77.4 lists the dropped details in the dialog, but merging them needs new rows in the dialog and applier steps.
+status: open
+
+### DW-373: The headless MCP path queues agent proposals with no pending cap
+
+origin: Story 77.4 review (blind hunter), 2026-11-28
+location: src/mcp/plugins/contacts/tools/proposeContact.ts (`createContactProposal` without a caller), src/mcp/catalog/registerCatalog.ts
+source_spec: `_bmad-output/implementation-artifacts/spec-77-4-adding-and-editing-contacts-wait-for-my-approval.md`
+severity: medium
+reason: Without a caller there is no session id, so proposals use plain `create` and skip the cap. propose-contact already behaved this way on headless; add-contact now does too. A cap keyed on a per-process headless session would bound it until 70.8 retires the path.
+status: open

@@ -2,7 +2,7 @@
 title: 'Story 77.4 — An assistant adding a contact waits for my approval'
 type: 'feature'
 created: '2026-11-28'
-status: 'in-review'
+status: 'done'
 baseline_commit: '898e6d1a7a18482239fbbdf447031367963ead1b'
 route: 'dispatch'
 review_loop_iteration: 0
@@ -140,3 +140,30 @@ Split decided 2026-11-28: `update-contact` proposals, with the side-by-side fiel
 ## Spec Change Log
 
 ## Review Triage Log
+
+Pass 1 (2026-11-28; blind hunter = BH, edge-case hunter = EC, verification gap = VG):
+
+| # | Source | Finding | Verdict | Route / evidence |
+|---|---|---|---|---|
+| 1 | BH | Card hid fields approval writes (extra emails, tags, LinkedIn); phone line not pluralised; excerpt could split a surrogate pair | medium | patch — all shown, i18n count forms, `Array.from` excerpt |
+| 2 | BH, EC | Merge into existing silently drops phones, extra emails, tags, job title, LinkedIn, note | medium | patch — dialog lists the dropped details; full multi-field merge deferred DW-372 |
+| 3 | BH, VG | Company-name recall also ran for propose-contact/propose-batch public-domain hints (stale comment, extra queries); `_`/case-sensitivity | medium | patch — only for email-less proposals; `_` rejected (LIKE only on `%`), case left as is (low) |
+| 4 | BH | Tag step not in `touched` (audit misses before/after) | medium | patch — neighbourhood snapshot around the tag step |
+| 5 | BH, EC | Approval doesn't re-check email ownership → duplicate Email / shared address | medium | patch — refuse if another live contact owns it (stays pending); reuse an orphan Email |
+| 6 | BH, EC | Email-less proposals have no pending dedup | medium | patch — same name (+company) pending/deferred → `already_pending` |
+| 7 | BH, EC | Blank first_name / malformed emails / non-URL LinkedIn accepted | medium | patch — `refused/invalid`; LinkedIn dropped |
+| 8 | BH | Dismiss blocklists only the first address | medium | patch — every `payload.emails` address |
+| 9 | BH | `LEDGER_SERVED_WRITE_TOOLS` typed `string[]` | low | patch — `satisfies readonly AgentToolName[]` |
+| 10 | BH | Phone/email entities bypass `ContactInfoEntityFactory` (missing `name`) | low | patch — factory reused |
+| 11 | BH | Redundant prompt step; skill/catalog omit `dismissed`/`pending_cap`; table says plain write | low | patch |
+| 12 | VG | Production wiring of `tagNormalizer`/`noteWriter` untested | medium | patch — handler wiring test |
+| 13 | VG | D3 mixed visible/hidden owners untested | medium | patch — test, `dismissed`, no id |
+| 14 | BH | Missing `noteWriter` and headless non-enabled gate branch untested | low | patch — tests |
+| 15 | BH | DW-375 reason carried a numbering note | low | patch — removed |
+| 16 | BH | Headless path has no pending cap | medium | defer — DW-373; propose-contact headless already uncapped (DW-293 lineage) |
+| 17 | BH | `mode` plumbed but unused by the handler | low | rejected — direct is treated as propose until 79.2; the seam is tested and consumed there |
+| 18 | BH | Tracker in-progress vs spec in-review; story key covers the split half | low | rejected — flip together at step 5; the split half is recorded in deferred-work |
+| 19 | EC | Concurrent same-email calls can both queue | low | rejected — needs a schema-level unique guard; the cap and re-check narrow it |
+| 20 | EC | Orphan note file when approval fails after the note step | low | carried — DW-377 |
+| 21 | EC | Headless proposals carry no 77.1 provenance (claim) | false | the frozen spec keeps the legacy `mcp-agent` source on headless |
+| 22 | EC | Company link failure doesn't roll back the approval (claim) | false | dev's #1119 makes the company link a best-effort step by design; contact creation and the 77.4 fields stay all-or-nothing |

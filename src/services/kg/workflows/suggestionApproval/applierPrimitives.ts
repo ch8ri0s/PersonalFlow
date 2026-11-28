@@ -9,6 +9,7 @@
 import type { AISuggestion } from '../../../../repositories/AISuggestionRepository';
 import type { SuggestionApprovalSnapshotRepository } from '../../../../repositories/aiSuggestion/SuggestionApprovalSnapshotRepository';
 import type { Entity } from '../../EntityService.types';
+import type { IDatabaseAccess } from '../../../../types/IDatabaseAccess';
 import type { ServiceResult } from '../../../../utils/ServiceResultBuilder';
 import type {
   ApprovalResult,
@@ -24,6 +25,11 @@ export interface ApplierContext {
   actor: string;
   deps: SuggestionApprovalDependencies;
   snapshots?: SuggestionApprovalSnapshotRepository;
+  /**
+   * The approval's database handle (DW-336): each best-effort step runs in a
+   * nested transaction (a SAVEPOINT) on it, so a failed step leaves no rows.
+   */
+  db?: IDatabaseAccess;
 }
 
 export interface ApplierOutcome {

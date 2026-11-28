@@ -10,12 +10,16 @@
  * not flip the suggestion's status or write audit rows:
  * `SuggestionWorkflowService` does both, inside the same transaction, after the
  * applier returns. Any throw rolls the whole approval back and leaves the
- * suggestion pending.
+ * suggestion pending — except inside a contact's best-effort email / company
+ * step, which rolls back only its own SAVEPOINT (DW-336).
  *
  * `SUGGESTION_APPLIERS` is checked with `satisfies Record<SuggestionKind, …>`,
  * so a kind without an applier does not compile.
  */
-import { logger } from '../../../../utils/logger';
+import {
+  runBestEffortStep,
+  type BestEffortStepOptions,
+} from './bestEffortStep';
 import type { CompanyLookupSearch } from './SuggestionApproval.types';
 import { CompanyExtractionService } from '../../integrations/CompanyExtractionService';
 import {
@@ -66,34 +70,32 @@ async function linkEmail(
   const email = extractEmailFromPayload(payload, 'contact');
   if (!email) return;
 
-  try {
-    const emailResult = await createEntity(ctx, 'Email', {
-      address: email,
-      type: 'work',
-      is_verified: false,
-    });
-    if (!emailResult.success || !emailResult.data) return;
-    outcome.result.emailEntity = emailResult.data;
-    outcome.touched.push(createdRow(emailResult.data.id));
+  await runBestEffortStep(
+    stepOptions(ctx, 'link the email', outcome),
+    async (draft) => {
+      const emailResult = await createEntity(ctx, 'Email', {
+        address: email,
+        type: 'work',
+        is_verified: false,
+      });
+      if (!emailResult.success || !emailResult.data) return false;
+      draft.result.emailEntity = emailResult.data;
+      draft.touched.push(createdRow(emailResult.data.id));
 
-    const relationResult = await relationshipService.createRelation({
-      from: contactId,
-      to: emailResult.data.id,
-      type: 'has_email',
-      properties: { is_primary: true, type: 'work' },
-      source: 'suggestion_approval',
-      userId: ctx.actor,
-    });
-    if (relationResult.success && relationResult.data) {
-      outcome.result.emailRelation = relationResult.data;
-      outcome.touched.push(createdRow(relationResult.data.id));
+      const relationResult = await relationshipService.createRelation({
+        from: contactId,
+        to: emailResult.data.id,
+        type: 'has_email',
+        properties: { is_primary: true, type: 'work' },
+        source: 'suggestion_approval',
+        userId: ctx.actor,
+      });
+      if (!relationResult.success || !relationResult.data) return false;
+      draft.result.emailRelation = relationResult.data;
+      draft.touched.push(createdRow(relationResult.data.id));
+      return true;
     }
-  } catch (error) {
-    logger.warn('Failed to create email relationship during approval', {
-      suggestionId: ctx.suggestion.id,
-      error: error instanceof Error ? error.message : 'Unknown error',
-    });
-  }
+  );
 }
 
 type CompanyInfo = NonNullable<ReturnType<typeof extractCompanyInfo>>;
@@ -142,42 +144,47 @@ async function linkCompany(
   const { relationshipService } = ctx.deps;
   if (!relationshipService) return;
 
-  try {
-    let companyId =
-      companyInfo.matched_company_id ??
-      (await findExistingCompany(ctx.deps.companySearch, companyInfo));
-    if (!companyId && companyInfo.company_name) {
-      const companyResult = await createEntity(ctx, 'Company', {
-        name: companyInfo.company_name,
-        domain: companyInfo.domain,
-      });
-      if (companyResult.success && companyResult.data) {
+  await runBestEffortStep(
+    stepOptions(ctx, 'link the company', outcome),
+    async (draft) => {
+      let companyId =
+        companyInfo.matched_company_id ??
+        (await findExistingCompany(ctx.deps.companySearch, companyInfo));
+      if (!companyId) {
+        if (!companyInfo.company_name) return false;
+        const companyResult = await createEntity(ctx, 'Company', {
+          name: companyInfo.company_name,
+          domain: companyInfo.domain,
+        });
+        if (!companyResult.success || !companyResult.data) return false;
         companyId = companyResult.data.id;
-        outcome.result.companyEntity = companyResult.data;
-        outcome.touched.push(createdRow(companyId));
+        draft.result.companyEntity = companyResult.data;
+        draft.touched.push(createdRow(companyId));
       }
-    }
-    if (!companyId) return;
 
-    const relationResult = await relationshipService.createRelation({
-      from: contactId,
-      to: companyId,
-      type: 'works_at',
-      properties: { is_current: true, source: 'suggestion_approval' },
-      confidence: companyInfo.confidence,
-      source: 'suggestion_approval',
-      userId: ctx.actor,
-    });
-    if (relationResult.success && relationResult.data) {
-      outcome.result.relation = relationResult.data;
-      outcome.touched.push(createdRow(relationResult.data.id));
+      const relationResult = await relationshipService.createRelation({
+        from: contactId,
+        to: companyId,
+        type: 'works_at',
+        properties: { is_current: true, source: 'suggestion_approval' },
+        confidence: companyInfo.confidence,
+        source: 'suggestion_approval',
+        userId: ctx.actor,
+      });
+      if (!relationResult.success || !relationResult.data) return false;
+      draft.result.relation = relationResult.data;
+      draft.touched.push(createdRow(relationResult.data.id));
+      return true;
     }
-  } catch (error) {
-    logger.warn('Failed to create company relationship during approval', {
-      suggestionId: ctx.suggestion.id,
-      error: error instanceof Error ? error.message : 'Unknown error',
-    });
-  }
+  );
+}
+
+function stepOptions(
+  ctx: ApplierContext,
+  label: string,
+  outcome: ApplierOutcome
+): BestEffortStepOptions {
+  return { db: ctx.db, suggestionId: ctx.suggestion.id, label, into: outcome };
 }
 
 /**

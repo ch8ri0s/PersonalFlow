@@ -26,7 +26,7 @@ import type {
   CacheStats,
   DeleteEntityResult,
 } from '../../types/kg';
-import type { EntityService } from './EntityService.types';
+import type { DeleteEntityOptions, EntityService } from './EntityService.types';
 import type { FieldUpdateSource } from '../../types/kg/fieldUpdate.types';
 
 import { EntityCRUDFacade, type DuplicateCheckCreateResult } from './crud';
@@ -368,7 +368,8 @@ export class EntityServiceFacade extends BaseService implements EntityService {
 
   async deleteEntity(
     id: string,
-    userId?: string
+    userId?: string,
+    options?: DeleteEntityOptions
   ): Promise<ServiceResult<DeleteEntityResult>> {
     // Snapshot the pre-delete entity so the 'deleted' event can carry the
     // last-known state (the EntityEventType contract has always declared
@@ -393,6 +394,8 @@ export class EntityServiceFacade extends BaseService implements EntityService {
         oldEntity,
         userId,
         timestamp: new Date(),
+        // DW-335: present only for a merge, so subscribers can skip it.
+        ...(options?.cause ? { metadata: { cause: options.cause } } : {}),
       });
     }
 

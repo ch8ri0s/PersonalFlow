@@ -17,6 +17,7 @@ import { catalogForProfile } from '../../../mcp/catalog';
 import type {
   AgentCatalogEntry,
   AgentProfile,
+  AgentToolName,
   AgentToolAnnotations,
   AgentToolClass,
 } from '../../../mcp/catalog';
@@ -32,13 +33,16 @@ export const LEDGER_SERVED_CLASSES: readonly AgentToolClass[] = [
  * nothing before the user approves. Grows with 77.5 / the `update-contact`
  * follow-up.
  */
-export const LEDGER_SERVED_WRITE_TOOLS: readonly string[] = ['add-contact'];
+export const LEDGER_SERVED_WRITE_TOOLS = [
+  'add-contact',
+] as const satisfies readonly AgentToolName[];
 
 /** Whether the ledger serves `entry` (by class, or a write tool by name). */
 export function isLedgerServed(entry: AgentCatalogEntry): boolean {
   return (
     LEDGER_SERVED_CLASSES.includes(entry.class) ||
-    (entry.class === 'write' && LEDGER_SERVED_WRITE_TOOLS.includes(entry.name))
+    (entry.class === 'write' &&
+      (LEDGER_SERVED_WRITE_TOOLS as readonly string[]).includes(entry.name))
   );
 }
 

@@ -95,7 +95,7 @@ export const ADD_CONTACT = defineAgentTool({
   name: 'add-contact',
   title: 'Add Contact',
   description:
-    "Propose a new contact the user asked you to add, with optional company, tags, phones and a note, in one call. Nothing is created until the user approves it in PersonalFLOW's Suggestions view: the answer is `proposed` with a suggestion_id (flagged `possible_duplicate_of` an existing contact id when the person may already be one), or `refused` with a reason (`already_contact` when an email belongs to an existing contact, `already_pending`, `pending_cap`, …).",
+    "Propose a new contact the user asked you to add, with optional company, tags, phones and a note, in one call. Nothing is created until the user approves it in PersonalFLOW's Suggestions view: the answer is `proposed` with a suggestion_id (flagged `possible_duplicate_of` an existing contact id when the person may already be one), or `refused` with a reason (`already_contact` when an email belongs to an existing contact, `already_pending`, `dismissed`, `pending_cap`, `invalid`). It only proposes: it never creates the contact directly.",
   input: z.object({
     first_name: z.string().describe('First name of the contact'),
     last_name: z.string().optional().describe('Last name of the contact'),

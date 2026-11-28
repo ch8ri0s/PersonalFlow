@@ -131,7 +131,7 @@ closing the app, not changing Settings.
 
 | Tool | Access | Description |
 |---|---|---|
-| `add-contact` | write | Propose a new contact the user asked you to add, with optional company, tags, phones and a note, in one call. Nothing is created until the user approves it in PersonalFLOW's Suggestions view: the answer is `proposed` with a suggestion_id (flagged `possible_duplicate_of` an existing contact id when the person may already be one), or `refused` with a reason (`already_contact` when an email belongs to an existing contact, `already_pending`, `pending_cap`, …). |
+| `add-contact` | write | Propose a new contact the user asked you to add, with optional company, tags, phones and a note, in one call. Nothing is created until the user approves it in PersonalFLOW's Suggestions view: the answer is `proposed` with a suggestion_id (flagged `possible_duplicate_of` an existing contact id when the person may already be one), or `refused` with a reason (`already_contact` when an email belongs to an existing contact, `already_pending`, `dismissed`, `pending_cap`, `invalid`). It only proposes: it never creates the contact directly. |
 | `add-note` | write | Add a markdown note to a PersonalFLOW contact. Creates a Note entity with a .md file on disk. |
 | `common-connections` | read | Find entities connected to BOTH given PersonalFLOW entities — shared contacts, companies, or tags. |
 | `crm-summary` | read | Get an overview of your PersonalFLOW CRM — total contacts, companies, relationships, recent additions, top tags, and data quality metrics. |
@@ -183,14 +183,24 @@ links the company (an existing one when it matches) and writes the note.
 Adding a contact by hand through `link-contacts` and `update-contact` skips
 those protections.
 
-`add-contact` answers `"proposed"` with a `suggestion_id`: tell the user the
-contact is waiting for their approval, never that it was added. An email that
-already belongs to a contact is refused `already_contact` (with that contact),
-and an email already waiting in the Inbox `already_pending`, whatever
-`duplicate_handling` says. A person who may already be a contact — by email,
-name or company, so a call without an email is checked too — is proposed
-flagged `possible_duplicate_of`; `duplicate_handling: "create_anyway"` only
-leaves that flag off.
+`add-contact` only ever proposes: it answers `"proposed"` with a
+`suggestion_id`. Tell the user the contact is waiting for their approval, never
+that it was added. It is refused, with nothing written, as:
+
+- `already_contact` — an email already belongs to a contact (that contact
+  comes back), whatever `duplicate_handling` says;
+- `already_pending` — the person is already waiting in the Inbox (by email,
+  or, without an email, by name and company);
+- `dismissed` — the user dismissed this person before; tell them, and do not
+  retry;
+- `pending_cap` — this session has the maximum number of proposals waiting;
+  ask the user to review the Inbox first;
+- `invalid` — a blank `first_name` or a malformed email; fix it and retry.
+
+A person who may already be a contact — by email, name or company, so a call
+without an email is checked too — is proposed flagged `possible_duplicate_of`;
+`duplicate_handling: "create_anyway"` only leaves that flag off. A
+`linkedin_url` that is not an http(s) URL is dropped.
 
 Never invent field values. If you do not know someone's company or title, leave
 it out — an empty field is recoverable, a wrong one propagates into every

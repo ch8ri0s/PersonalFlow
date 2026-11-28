@@ -35,11 +35,10 @@ export function registerJustMetSomeone(server: McpServer): void {
 
 Help me record this in my PersonalFLOW CRM:
 1. Check if they already exist using find-contacts (search by name)
-2. If not found, propose them with add-contact — include how_we_met, a note with anything noteworthy, and any details I mentioned. Nothing is created until I approve the proposal in PersonalFLOW's Suggestions Inbox
-3. If I mentioned their company, make sure company is set (approving the proposal links or creates the company)
-4. If they already exist, add a note capturing the context of how we met and anything noteworthy using add-note
-5. If they already exist and I mentioned other people we both know, link them using link-contacts
-6. Show me the final profile using get-contact, or tell me the proposal is waiting for my approval`,
+2. If not found, propose them with add-contact — include how_we_met, a note with anything noteworthy, their company and any details I mentioned. Nothing is created until I approve the proposal in PersonalFLOW's Suggestions Inbox
+3. If they already exist, add a note capturing the context of how we met and anything noteworthy using add-note
+4. If they already exist and I mentioned other people we both know, link them using link-contacts
+5. Show me the final profile using get-contact, or tell me the proposal is waiting for my approval`,
           },
         },
       ],

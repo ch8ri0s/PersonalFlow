@@ -21,6 +21,8 @@ import { JobChangeHintSuppressionRepository } from '../../../repositories/JobCha
 import { TransactionManager } from '../../../services/kg/TransactionManager';
 import { CompanyRelationManager } from '../../../services/kg/workflows/contactRelation/company/CompanyRelationManager';
 import { TagNormalizationService } from '../../../services/kg/workflows/TagNormalizationService';
+import { KgContactEmailResolver } from '../../../services/kg/workflows/email-metadata/KgEmailMetadataAdapters';
+import type { SuggestionApprovalDependencies } from '../../../services/kg/workflows/suggestionApproval/SuggestionApproval.types';
 import {
   normalizeExperienceDate,
   toStorableDate,
@@ -239,6 +241,21 @@ export async function applyEmploymentConflict(
   }
 }
 
+/** Story 77.4: the email-ownership reads an add-contact approval needs. */
+function emailOwnershipFor(
+  services: SuggestionHandlerServices
+): SuggestionApprovalDependencies['emailOwnership'] {
+  const search = services.kgSearchService;
+  const relations = services.kgRelationshipService;
+  if (!search || !relations) return undefined;
+  const resolver = new KgContactEmailResolver(search, relations);
+  return {
+    resolveContactIdByEmail: (address) =>
+      resolver.resolveContactIdByEmail(address),
+    findByEmail: (address) => search.findByEmail(address),
+  };
+}
+
 /**
  * Initialize suggestion service lazily
  */
@@ -311,6 +328,8 @@ function getSuggestionService(
           )
         : undefined,
       noteWriter: services.kgContactWorkflowService ?? undefined,
+      // Story 77.4: every proposed email's owner is re-checked at approval.
+      emailOwnership: emailOwnershipFor(services),
       // Story 77.2: "Merge into existing" applies the ticked proposed fields
       // onto the flagged contact — name / company through the SAME shared
       // diff/apply engine, the email through the email-ownership path.

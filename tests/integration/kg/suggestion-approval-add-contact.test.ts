@@ -24,6 +24,7 @@ import {
 } from './helpers/kg-test-setup';
 import { SuggestionApprovalService } from '../../../src/services/kg/workflows/SuggestionApprovalService';
 import { TagNormalizationService } from '../../../src/services/kg/workflows/TagNormalizationService';
+import { KgContactEmailResolver } from '../../../src/services/kg/workflows/email-metadata/KgEmailMetadataAdapters';
 import type { SuggestionApprovalDependencies } from '../../../src/services/kg/workflows/suggestionApproval/SuggestionApproval.types';
 import { up as baseSuggestionsUp } from '../../../src/database/migrations/20260210000000-add-ai-suggestions-tables';
 import { up as widenJobChangeUp } from '../../../src/database/migrations/20260713020000-widen-suggestion-type-job-change';
@@ -125,6 +126,15 @@ describe('approving an add-contact proposal (Story 77.4)', () => {
         env.relationshipService as never
       ),
       noteWriter: env.contactWorkflowService as never,
+      emailOwnership: {
+        resolveContactIdByEmail: (address: string) =>
+          new KgContactEmailResolver(
+            env.searchService as never,
+            env.relationshipService as never
+          ).resolveContactIdByEmail(address),
+        findByEmail: (address: string) =>
+          env.searchService.findByEmail(address) as never,
+      },
       ...extra,
     });
   }
@@ -304,6 +314,120 @@ describe('approving an add-contact proposal (Story 77.4)', () => {
 
     expect(result.success).toBe(false);
     expect(status('s-tags')).toBe('pending');
+    expect(
+      count(`SELECT COUNT(*) AS n FROM entities WHERE type = 'Contact'`)
+    ).toBe(0);
+  });
+
+  async function contactOwning(address: string): Promise<string> {
+    const contact = await env.entityService.createEntity({
+      type: 'Contact',
+      name: 'Other Person',
+      data: { first_name: 'Other', last_name: 'Person' },
+    } as never);
+    const email = await env.entityService.createEntity({
+      type: 'Email',
+      name: address,
+      data: { address },
+    } as never);
+    await env.relationshipService.createRelation({
+      from: contact.data!.id,
+      to: email.data!.id,
+      type: 'has_email',
+    });
+    return contact.data!.id;
+  }
+
+  it('refuses the approval when an address now belongs to another contact; stays pending', async () => {
+    insertProposal('s-owned', PAYLOAD);
+    await contactOwning('marie@home.org');
+    const contactsBefore = count(
+      `SELECT COUNT(*) AS n FROM entities WHERE type = 'Contact'`
+    );
+
+    const result = await service().approveSuggestion('s-owned', 'user-1');
+
+    expect(result.success).toBe(false);
+    expect(result.error).toContain('belongs to another contact');
+    expect(status('s-owned')).toBe('pending');
+    expect(
+      count(`SELECT COUNT(*) AS n FROM entities WHERE type = 'Contact'`)
+    ).toBe(contactsBefore);
+  });
+
+  it('reuses an existing orphan Email entity instead of creating a second one', async () => {
+    const orphan = await env.entityService.createEntity({
+      type: 'Email',
+      name: 'marie@home.org',
+      data: { address: 'marie@home.org' },
+    } as never);
+    insertProposal('s-orphan', PAYLOAD);
+
+    const result = await service().approveSuggestion('s-orphan', 'user-1');
+
+    expect(result.error).toBeUndefined();
+    const linked = relationsFrom(result.data!.entity!.id)
+      .filter((r) => r.relation_type === 'has_email')
+      .map((r) => r.to_entity_id);
+    expect(linked).toContain(orphan.data!.id);
+    expect(
+      count(
+        `SELECT COUNT(*) AS n FROM entities WHERE type = 'Email' AND json_extract(properties, '$.address') = 'marie@home.org'`
+      )
+    ).toBe(1);
+  });
+
+  it('audits the tag step: the tagged_with relations and the contact rewrite', async () => {
+    insertProposal('s-audit', {
+      ...PAYLOAD,
+      note: undefined,
+      how_we_met: undefined,
+    });
+
+    const result = await service().approveSuggestion('s-audit', 'user-1');
+
+    expect(result.error).toBeUndefined();
+    const contactId = result.data!.entity!.id;
+    const audited = env.db
+      .prepare(
+        `SELECT action, entity_id, before_json FROM ai_suggestion_audit
+         WHERE suggestion_id = 's-audit' AND action IN ('entity_created', 'entity_updated')`
+      )
+      .all() as Array<{
+      action: string;
+      entity_id: string;
+      before_json: string | null;
+    }>;
+    const auditedIds = new Set(audited.map((a) => a.entity_id));
+    const tagRelations = env.db
+      .prepare(
+        `SELECT id, to_entity_id FROM relations WHERE from_entity_id = ? AND relation_type = 'tagged_with'`
+      )
+      .all(contactId) as Array<{ id: string; to_entity_id: string }>;
+    expect(tagRelations).toHaveLength(2);
+    for (const rel of tagRelations) {
+      expect(auditedIds.has(rel.id)).toBe(true);
+      expect(auditedIds.has(rel.to_entity_id)).toBe(true);
+    }
+    // "Investor" is cleaned to the stored tag list: the rewrite is audited
+    // with the contact as it was before.
+    const rewrite = audited.find(
+      (a) => a.action === 'entity_updated' && a.entity_id === contactId
+    );
+    expect(rewrite?.before_json).toContain('Investor');
+  });
+
+  it('refuses, writing nothing, when no note writer is wired', async () => {
+    insertProposal('s-nowriter', PAYLOAD);
+
+    const result = await service({ noteWriter: undefined }).approveSuggestion(
+      's-nowriter',
+      'user-1'
+    );
+
+    expect(result.success).toBe(false);
+    expect(result.error).toContain('noteWriter');
+    expect(status('s-nowriter')).toBe('pending');
     expect(
       count(`SELECT COUNT(*) AS n FROM entities WHERE type = 'Contact'`)
     ).toBe(0);

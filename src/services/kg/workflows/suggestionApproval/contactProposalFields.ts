@@ -4,7 +4,9 @@
  * proposal's one address and company, applied when the user approves it:
  *
  * - every email (`payload.emails`, the first one primary) as an `Email`
- *   entity and a `has_email` relation;
+ *   entity and a `has_email` relation, ownership re-checked at approval
+ *   (another live contact's address refuses the approval; an orphan `Email`
+ *   with that address is reused);
  * - every phone (`payload.phones`, normalised to E.164 when possible, the
  *   first one primary) as a `Phone` entity and a `has_phone` relation;
  * - the tags (`payload.tags`), normalised into `Tag` entities and
@@ -21,10 +23,11 @@
  * Agent-only keys never reach entity properties: `note` and `how_we_met`
  * become the note, not properties ({@link contactEntityProperties}).
  */
-import { normalizePhoneToE164 } from '../../contacts/phoneNumberUtils';
+import type { Entity } from '../../EntityService.types';
+import { ContactInfoEntityFactory } from '../contactRelation/factories/ContactInfoEntityFactory';
+import { diffSnapshots } from './approvalSnapshotDiff';
 import {
   createdRow,
-  createEntity,
   type ApplierContext,
   type ApplierOutcome,
 } from './applierPrimitives';
@@ -47,7 +50,9 @@ function text(value: unknown): string | undefined {
 }
 
 /** An `add-contact` proposal lists its addresses in `payload.emails`. */
-export function isMultiEmailProposal(payload: Record<string, unknown>): boolean {
+export function isMultiEmailProposal(
+  payload: Record<string, unknown>
+): boolean {
   return stringList(payload.emails).length > 0;
 }
 
@@ -98,28 +103,33 @@ function relationshipServiceOf(ctx: ApplierContext) {
   return relationshipService;
 }
 
-/** Create `type` entity and link it from the contact; throws on failure. */
-async function createLinked(
+/** The `userId` a factory create takes: the agent, or none for the user. */
+function factoryUserId(ctx: ApplierContext): string | undefined {
+  return ctx.actor === ctx.user_id ? undefined : ctx.actor;
+}
+
+function entityFactory(ctx: ApplierContext): ContactInfoEntityFactory {
+  return new ContactInfoEntityFactory({
+    entityService: ctx.deps.entityService,
+  });
+}
+
+/** Link `entity` from the contact; throws on failure. */
+async function linkFromContact(
   ctx: ApplierContext,
   link: {
     contactId: string;
-    entityType: 'Email' | 'Phone';
-    data: Record<string, unknown>;
+    entity: Entity;
+    created: boolean;
     relationType: 'has_email' | 'has_phone';
     isPrimary: boolean;
   },
   outcome: ApplierOutcome
 ): Promise<void> {
-  const created = await createEntity(ctx, link.entityType, link.data);
-  if (!created.success || !created.data) {
-    throw new Error(
-      `Failed to create ${link.entityType}: ${created.error || 'Unknown error'}`
-    );
-  }
-  outcome.touched.push(createdRow(created.data.id));
+  if (link.created) outcome.touched.push(createdRow(link.entity.id));
   const relation = await relationshipServiceOf(ctx).createRelation({
     from: link.contactId,
-    to: created.data.id,
+    to: link.entity.id,
     type: link.relationType,
     properties: { is_primary: link.isPrimary, type: 'other' },
     source: 'suggestion_approval',
@@ -133,6 +143,42 @@ async function createLinked(
   outcome.touched.push(createdRow(relation.data.id));
 }
 
+/**
+ * The `Email` entity to link for `address`, re-checked at approval: owned by
+ * another live contact (added while the proposal waited) → throw, so the
+ * approval rolls back and the proposal stays pending; an existing unowned
+ * `Email` with that address → reused; otherwise created (the contact
+ * factory's shape).
+ */
+async function emailEntityFor(
+  ctx: ApplierContext,
+  address: string,
+  contactId: string
+): Promise<{ entity: Entity; created: boolean }> {
+  const ownership = ctx.deps.emailOwnership;
+  if (!ownership) {
+    throw new Error(
+      'emailOwnership is required to approve a contact proposal with emails'
+    );
+  }
+  const owner = await ownership.resolveContactIdByEmail(address);
+  if (owner && owner !== contactId) {
+    throw new Error(
+      'An email in this proposal now belongs to another contact. Nothing was created; merge the proposal into that contact or dismiss it.'
+    );
+  }
+  const found = await ownership.findByEmail(address);
+  const orphan = found.success
+    ? found.data?.find((entity) => entity.type === 'Email')
+    : undefined;
+  if (orphan) return { entity: orphan, created: false };
+  const entity = await entityFactory(ctx).createEmailEntity(
+    { address, type: 'other', is_verified: false },
+    factoryUserId(ctx)
+  );
+  return { entity, created: true };
+}
+
 async function linkEmails(
   ctx: ApplierContext,
   emails: string[],
@@ -140,12 +186,13 @@ async function linkEmails(
   outcome: ApplierOutcome
 ): Promise<void> {
   for (const [i, address] of emails.entries()) {
-    await createLinked(
+    const { entity, created } = await emailEntityFor(ctx, address, contactId);
+    await linkFromContact(
       ctx,
       {
         contactId,
-        entityType: 'Email',
-        data: { address, type: 'other', is_verified: false },
+        entity,
+        created,
         relationType: 'has_email',
         isPrimary: i === 0,
       },
@@ -154,27 +201,25 @@ async function linkEmails(
   }
 }
 
+/** Phones through the contact factory (E.164 normalisation, `name`). */
 async function linkPhones(
   ctx: ApplierContext,
   phones: string[],
   contactId: string,
   outcome: ApplierOutcome
 ): Promise<void> {
-  for (const [i, raw] of phones.entries()) {
-    const normalized = normalizePhoneToE164(raw);
-    await createLinked(
+  const factory = entityFactory(ctx);
+  for (const [i, number] of phones.entries()) {
+    const entity = await factory.createPhoneEntity(
+      { number, type: 'other' },
+      factoryUserId(ctx)
+    );
+    await linkFromContact(
       ctx,
       {
         contactId,
-        entityType: 'Phone',
-        data: {
-          number: normalized?.e164 ?? raw,
-          type: 'other',
-          country: normalized?.country ?? undefined,
-          country_code: normalized?.country ?? undefined,
-          original_number:
-            normalized && normalized.e164 !== raw ? raw : undefined,
-        },
+        entity,
+        created: true,
         relationType: 'has_phone',
         isPrimary: i === 0,
       },
@@ -183,15 +228,32 @@ async function linkPhones(
   }
 }
 
+/**
+ * Tags through `TagNormalizationService`. The contact's neighbourhood is
+ * snapshotted around the step so the audit records the properties rewrite
+ * (with its before-value) and the new `tagged_with` relations; new Tag
+ * entities also come from the workflow's rowid watermark.
+ */
 async function normalizeTags(
   ctx: ApplierContext,
-  contactId: string
+  contactId: string,
+  outcome: ApplierOutcome
 ): Promise<void> {
   const normalizer = ctx.deps.tagNormalizer;
   if (!normalizer) {
     throw new Error('tagNormalizer is required to approve a contact with tags');
   }
+  const before = ctx.snapshots?.snapshotEntityNeighbourhood(contactId) ?? [];
   await normalizer.normalizeEntityTags(contactId, ctx.actor);
+  if (!ctx.snapshots) return;
+  const after = ctx.snapshots.snapshotEntityNeighbourhood(contactId);
+  outcome.touched.push(...diffSnapshots(before, after));
+  const known = new Set(before.map((row) => `${row.table}:${row.id}`));
+  for (const row of after) {
+    if (row.table === 'relations' && !known.has(`relations:${row.id}`)) {
+      outcome.touched.push(createdRow(row.id));
+    }
+  }
 }
 
 /** The note body, as `add-contact` always wrote it. */
@@ -227,7 +289,9 @@ async function writeNote(
     userId: ctx.actor,
   });
   if (!written.success || !written.data) {
-    throw new Error(`Failed to create note: ${written.error || 'Unknown error'}`);
+    throw new Error(
+      `Failed to create note: ${written.error || 'Unknown error'}`
+    );
   }
   outcome.touched.push(createdRow(written.data.id));
 }
@@ -247,7 +311,9 @@ export async function applyContactProposalFields(
   if (emails.length > 0) await linkEmails(ctx, emails, contactId, outcome);
   const phones = stringList(payload.phones);
   if (phones.length > 0) await linkPhones(ctx, phones, contactId, outcome);
-  if (stringList(payload.tags).length > 0) await normalizeTags(ctx, contactId);
+  if (stringList(payload.tags).length > 0) {
+    await normalizeTags(ctx, contactId, outcome);
+  }
   const note = proposalNoteContent(payload);
   if (note) await writeNote(ctx, note, contactId, outcome);
 }

@@ -200,6 +200,17 @@ export interface SuggestionApprovalDependencies {
    */
   companySearch?: CompanyLookupSearch;
   /**
+   * Story 77.4 — who owns an address now, so approving an add-contact
+   * proposal re-checks every email: owned by another live contact → the
+   * approval is refused (stays pending); an orphan `Email` entity is reused.
+   * `undefined` → approving a proposal that lists `emails` throws.
+   */
+  emailOwnership?: {
+    /** The contact a current `has_email` links to `address`, or null. */
+    resolveContactIdByEmail(address: string): Promise<string | null>;
+    findByEmail(address: string): Promise<ServiceResult<Entity[]>>;
+  };
+  /**
    * Story 77.4 — normalises an approved contact proposal's `tags` into Tag
    * entities and `tagged_with` relations (`TagNormalizationService`).
    * `undefined` → approving a proposal that carries tags throws, leaving it

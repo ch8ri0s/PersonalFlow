@@ -40,6 +40,7 @@ import { createCrmSummaryHandler } from '../../../src/mcp/plugins/maintenance/to
 import { readAgentErrorCode } from '../../../src/shared/agentSurface/agentSurfaceTypes';
 import { SuggestionApprovalService } from '../../../src/services/kg/workflows/SuggestionApprovalService';
 import { TagNormalizationService } from '../../../src/services/kg/workflows/TagNormalizationService';
+import { KgContactEmailResolver } from '../../../src/services/kg/workflows/email-metadata/KgEmailMetadataAdapters';
 import { AISuggestionRepository } from '../../../src/repositories/AISuggestionRepository';
 import type { GraphChange } from '../../../src/services/kg/graphChange/GraphChangePort';
 import { AGENT_PENDING_CAP } from '../../../src/shared/agentSurface/agentProposal';
@@ -595,6 +596,15 @@ describe('agent dispatcher over the ledger socket (seeded DB)', () => {
         services.relationshipService as never
       ),
       noteWriter: services.contactWorkflowService as never,
+      emailOwnership: {
+        resolveContactIdByEmail: (address: string) =>
+          new KgContactEmailResolver(
+            services.searchService as never,
+            services.relationshipService as never
+          ).resolveContactIdByEmail(address),
+        findByEmail: (address: string) =>
+          services.searchService.findByEmail(address) as never,
+      },
     });
     const approved = await approval.approveSuggestion(
       body.suggestion_id,

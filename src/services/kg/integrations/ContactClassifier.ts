@@ -19,6 +19,10 @@
  * sender-classification headers — no message body, no recipient set.
  */
 import { isPublicEmailProvider } from '../../../config/publicEmailProviders';
+import {
+  AUTOMATED_LOCAL_PARTS,
+  ROLE_LOCAL_PARTS,
+} from '../../../shared/matching/roleEmailAddresses';
 
 export type ContactType =
   | 'business_contact'
@@ -110,113 +114,31 @@ const HEADER_RULES: ReadonlyArray<{
 ];
 
 /**
- * Automated service email prefixes.
- * These contacts are system-generated and should never become suggestions.
- *
- * Note: emailParser.ts has a strict subset (MACHINE_SENDER_PREFIXES) for
- * early pre-filtering. If adding new automated prefixes, consider whether
- * they should also be added there.
- */
-const AUTO_PREFIXES = [
-  'noreply',
-  'no-reply',
-  'no.reply',
-  'do-not-reply',
-  'donotreply',
-  'notifications',
-  'notification',
-  'alerts',
-  'alert',
-  'system',
-  'mailer-daemon',
-  'postmaster',
-  'bounce',
-  'auto',
-  'daemon',
-  'robot',
-  'bot',
-  'auto-confirm',
-  'root',
-  'webmaster',
-];
-
-/**
- * Mailing list / generic role-based email prefixes.
- * These are non-personal addresses and should not become contact suggestions.
- */
-const LIST_PREFIXES = [
-  // Original entries
-  'newsletter',
-  'digest',
-  'updates',
-  'update',
-  'announce',
-  'subscribe',
-  'unsubscribe',
-  'marketing',
-  'campaign',
-  'promo',
-  'promotions',
-  'info',
-  'hello',
-  'team',
-  'support',
-  'contact',
-  'news',
-  'weekly',
-  'daily',
-  'monthly',
-  'feedback',
-  'admin',
-  // Commercial / transactional
-  'sales',
-  'billing',
-  'orders',
-  'deals',
-  'offers',
-  'invoices',
-  'receipts',
-  'accounting',
-  'purchasing',
-  // Service / onboarding
-  'help',
-  'service',
-  'success',
-  'onboarding',
-  'welcome',
-  'invite',
-  'register',
-  'signup',
-  'activation',
-  // Generic roles
-  'events',
-  'webinar',
-  'community',
-  'careers',
-  'hr',
-  'legal',
-  'compliance',
-  'press',
-  'media',
-  'abuse',
-  'privacy',
-];
-
-/**
  * Prefix-rule table consumed by `classifyByPrefixAndDomain`. First match
  * wins. Adding a new prefix bucket = one entry.
+ *
+ * DW-359: the automated-sender and role/list local parts live in the shared
+ * module `src/shared/matching/roleEmailAddresses.ts`, which dedup scoring
+ * also reads. This classifier still matches the exact lower-cased local part
+ * (`matchesPrefix`). Note: emailParser.ts has a strict subset
+ * (MACHINE_SENDER_PREFIXES) for early pre-filtering. If adding new automated
+ * prefixes, consider whether they should also be added there.
  */
 const PREFIX_RULES: ReadonlyArray<{
-  patterns: string[];
+  patterns: readonly string[];
   classification: ContactType;
   confidence: number;
 }> = [
   {
-    patterns: AUTO_PREFIXES,
+    patterns: AUTOMATED_LOCAL_PARTS,
     classification: 'automated_service',
     confidence: 0.95,
   },
-  { patterns: LIST_PREFIXES, classification: 'mailing_list', confidence: 0.9 },
+  {
+    patterns: ROLE_LOCAL_PARTS,
+    classification: 'mailing_list',
+    confidence: 0.9,
+  },
 ];
 
 export interface ClassifyOptions {
@@ -277,7 +199,7 @@ export class ContactClassifier {
     const normalized = (email || '').toLowerCase().trim();
 
     // Invalid or empty email — treat as automated (never create suggestion).
-    if (!normalized || !normalized.includes('@')) {
+    if (!normalized?.includes('@')) {
       return {
         classification: 'automated_service',
         confidence: 1.0,
@@ -473,7 +395,7 @@ export class ContactClassifier {
   }
 
   /** Check if the email prefix exactly matches any pattern in the list */
-  private matchesPrefix(prefix: string, patterns: string[]): boolean {
+  private matchesPrefix(prefix: string, patterns: readonly string[]): boolean {
     return patterns.some((pattern) => prefix === pattern);
   }
 }

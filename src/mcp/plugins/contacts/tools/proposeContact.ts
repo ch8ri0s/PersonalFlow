@@ -52,12 +52,10 @@ import { NameParser } from '../../../../services/kg/integrations/NameParser';
 import type { AgentReadScope } from '../../../../types/kg/agentReadScopeToken';
 import type {
   ContactProposalOutcome,
-  ContactSuggestionPipeline,
   SuggestionCreationResult,
 } from '../../../../services/kg/integrations/ContactSuggestionPipeline';
 import type { DiscoveredContact } from '../../../../services/kg/integrations/scanning/types';
 import {
-  memoizeLoad,
   normalizeEmail,
   proposalSource,
   toDiscoveredContact,
@@ -66,6 +64,11 @@ import {
   type ProposalSource,
   type ProposeItemArgs,
 } from '../contactProposalInput';
+import {
+  handlerLoaders,
+  type ProposeContactLoaders,
+  type SuggestionPipelineLike,
+} from '../proposalLoaders';
 
 export {
   AGENT_PROPOSAL_SOURCE,
@@ -76,45 +79,17 @@ export {
   toDiscoveredContact,
   withInferredCompany,
 } from '../contactProposalInput';
+export {
+  handlerLoaders,
+  type ProposalLoaderSeams,
+  type ProposeContactLoaders,
+  type SuggestionPipelineLike,
+} from '../proposalLoaders';
 export type {
   CompanyExtractorLike,
   ProposalSource,
   ProposeItemArgs,
 } from '../contactProposalInput';
-
-/** The one pipeline method this tool needs; lets tests inject a stub. */
-export type SuggestionPipelineLike = Pick<
-  ContactSuggestionPipeline,
-  'processDiscoveredContacts'
->;
-
-/**
- * Loaded on first call rather than at registration: the pipeline's module
- * graph reaches the electron-log based logger, which must not be evaluated
- * when the tool catalog is collected outside Electron (`mcp:skill:gen`).
- *
- * `isPublicEmailProvider`, `sanitizeEmail` and `NameParser` above are
- * imported eagerly on purpose — none of them imports anything, so they do not
- * reach the logger.
- */
-async function loadDefaultPipeline(): Promise<SuggestionPipelineLike> {
-  const mod =
-    await import('../../../../services/kg/integrations/ContactSuggestionPipeline');
-  return new mod.ContactSuggestionPipeline();
-}
-
-/** Lazy for the same reason as the pipeline: the service imports the logger. */
-async function loadDefaultCompanyExtractor(): Promise<CompanyExtractorLike> {
-  const mod =
-    await import('../../../../services/kg/integrations/CompanyExtractionService');
-  return new mod.CompanyExtractionService();
-}
-
-/** Seams a test replaces; production loads each lazily, once. */
-export interface ProposeContactLoaders {
-  loadPipeline?: () => Promise<SuggestionPipelineLike>;
-  loadCompanyExtractor?: () => Promise<CompanyExtractorLike>;
-}
 
 /**
  * Story 77.2: the company inferred for the proposal, or none when the
@@ -377,6 +352,44 @@ export async function findDismissedEmail(
     }
   }
   return null;
+}
+
+/** Trimmed, lower-cased, or '' — how a name or company is compared. */
+function folded(value: unknown): string {
+  return typeof value === 'string' ? value.trim().toLowerCase() : '';
+}
+
+/**
+ * Story 77.4: id of a pending or deferred contact proposal for a person sent
+ * without an email — same first and last name (folded) and, when `company`
+ * is given, the same company name — or null; null on a repository error.
+ */
+export async function findPendingByName(
+  services: AgentHandlerServices,
+  person: { first_name: string; last_name: string; company?: string }
+): Promise<string | null> {
+  try {
+    const rows = await services.aiSuggestionRepository.findWithOptions({
+      status: ['pending', 'deferred'],
+      suggestionType: 'contact',
+      orderBy: 'created_at',
+      orderDirection: 'DESC',
+      limit: DEDUP_SCAN_LIMIT,
+    });
+    const match = rows.find((row: { payload?: unknown }) => {
+      const payload = (row.payload ?? {}) as Record<string, unknown>;
+      const company = payload.company as { company_name?: unknown } | undefined;
+      return (
+        folded(payload.first_name) === folded(person.first_name) &&
+        folded(payload.last_name) === folded(person.last_name) &&
+        (!person.company ||
+          folded(company?.company_name) === folded(person.company))
+      );
+    });
+    return match?.id ?? null;
+  } catch {
+    return null;
+  }
 }
 
 /** Story 77.4: what queuing one `add-contact` proposal did. */
@@ -644,20 +657,6 @@ function alreadyPendingOutcome(
       message:
         'A suggestion for this address is already pending review (it may have come from the in-app Gmail scan). Not re-proposed.',
     }),
-  };
-}
-
-/** The lazy loaders of one handler, memoized. */
-export function handlerLoaders(
-  loaders: ProposeContactLoaders | (() => Promise<SuggestionPipelineLike>)
-): Pick<ProposeContext, 'getPipeline' | 'getCompanyExtractor'> {
-  const seams =
-    typeof loaders === 'function' ? { loadPipeline: loaders } : loaders;
-  return {
-    getPipeline: memoizeLoad(seams.loadPipeline ?? loadDefaultPipeline),
-    getCompanyExtractor: memoizeLoad(
-      seams.loadCompanyExtractor ?? loadDefaultCompanyExtractor
-    ),
   };
 }
 

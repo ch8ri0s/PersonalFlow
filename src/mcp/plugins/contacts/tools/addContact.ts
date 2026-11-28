@@ -20,7 +20,10 @@
  *   very answer an email the user dismissed before gets (a dismissed contact
  *   suggestion or the FR-25 blocklist), so the two cannot be told apart. An
  *   email already in a pending or deferred contact suggestion answers
- *   `already_pending` with its id.
+ *   `already_pending` with its id; without an email, a pending proposal
+ *   with the same first and last name (and company, when given) does.
+ * - A blank `first_name` or a malformed email refuses the call `invalid`;
+ *   a `linkedin_url` that is not http(s) is dropped, never stored.
  * - A near-duplicate is never refused: the proposal is flagged
  *   `possible_duplicate_of` (Story 77.2), by email, name and company, so a
  *   call without an email is checked too. `create_anyway` only suppresses
@@ -35,6 +38,7 @@
  * `createContactProposal`), never from here.
  */
 
+import * as z from 'zod/v4';
 import { ADD_CONTACT, type AgentToolArgs } from '../../../catalog/entries';
 import type {
   AgentHandlerServices,
@@ -53,6 +57,7 @@ import {
   createContactProposal,
   findDismissedEmail,
   findExistingContact,
+  findPendingByName,
   findPendingContactProposal,
   normalizeEmail,
   proposalSource,
@@ -94,6 +99,35 @@ function trimmed(value: string | undefined): string | undefined {
   return text || undefined;
 }
 
+/** `value` when it is an http(s) URL, else undefined (dropped, not stored). */
+export function httpUrl(value: string | undefined): string | undefined {
+  const text = trimmed(value);
+  if (!text) return undefined;
+  try {
+    const url = new URL(text);
+    return url.protocol === 'http:' || url.protocol === 'https:'
+      ? text
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+const EMAIL = z.email();
+
+/**
+ * Story 77.4: why the call is refused `invalid`, or null — a blank first
+ * name, or an email that is not an address. Never echoes the value.
+ */
+export function invalidInput(
+  args: AddContactArgs,
+  emails: string[]
+): string | null {
+  if (!args.first_name.trim()) return 'first_name is blank.';
+  const bad = emails.findIndex((email) => !EMAIL.safeParse(email).success);
+  return bad === -1 ? null : `emails[${bad}] is not an email address.`;
+}
+
 /** The addresses as every dedup set keys them, de-duplicated, in order. */
 export function cleanEmails(emails: readonly string[] | undefined): string[] {
   return cleanList((emails ?? []).map(normalizeEmail));
@@ -128,7 +162,7 @@ export function buildProposalPayload(
       : undefined,
     job_title: trimmed(args.job_title),
     tags: tags.length > 0 ? tags : undefined,
-    linkedin_url: trimmed(args.linkedin_url),
+    linkedin_url: httpUrl(args.linkedin_url),
     note: trimmed(args.note),
     how_we_met: trimmed(args.how_we_met),
   };
@@ -197,8 +231,7 @@ async function possibleDuplicateOf(
   payload: Record<string, unknown>
 ): Promise<string | undefined> {
   const company = payload.company as
-    | { company_name: string; domain: string }
-    | undefined;
+    { company_name: string; domain: string } | undefined;
   try {
     const id = await services.proposalDuplicateMatcher.findPossibleDuplicate(
       scope,
@@ -232,7 +265,7 @@ const ALREADY_CONTACT_MESSAGE =
   'This person is already a contact (one of the emails belongs to them). Nothing was proposed; use update-contact or add-note on the existing contact instead.';
 
 const ALREADY_PENDING_MESSAGE =
-  'A suggestion for one of these emails is already waiting for the user in the Suggestions Inbox. Not re-proposed.';
+  'A suggestion for this person is already waiting for the user in the Suggestions Inbox. Not re-proposed.';
 
 const PENDING_CAP_MESSAGE =
   'This session already has the maximum number of proposals waiting for the user. Not proposed; ask the user to review the Suggestions Inbox first.';
@@ -259,6 +292,14 @@ export function createAddContactHandler(
       }
 
       const emails = cleanEmails(args.emails);
+      const invalid = invalidInput(args, emails);
+      if (invalid) {
+        return writeResultResponse(
+          refused('invalid', {
+            message: `${invalid} Nothing was proposed; fix the input and try again.`,
+          })
+        );
+      }
       const owner = await findEmailOwner(services, scope, emails);
       if (owner === 'hidden') return dismissedResponse();
       if (owner) {
@@ -270,7 +311,14 @@ export function createAddContactHandler(
         );
       }
 
-      const pending = await findPendingFor(services, emails);
+      const pending =
+        emails.length > 0
+          ? await findPendingFor(services, emails)
+          : await findPendingByName(services, {
+              first_name: args.first_name,
+              last_name: args.last_name ?? '',
+              company: trimmed(args.company),
+            });
       if (pending) {
         return writeResultResponse(
           refused('already_pending', {

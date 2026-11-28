@@ -658,6 +658,22 @@ describe('agent dispatcher over the ledger socket (seeded DB)', () => {
     expect(audit.records.at(-1)!.meta.entity_ids_returned).toEqual([frances]);
   });
 
+  it('add-contact: without an email, the duplicate check runs by name and company', async () => {
+    const frame = await client.request('call', {
+      name: 'add-contact',
+      // "Jon Brown" is already pending from propose-contact above; the
+      // email-less name check would answer already_pending for him.
+      arguments: { first_name: 'John', last_name: 'Brown', company: 'Globex' },
+    });
+    const body = bodyOf(frame);
+    expect(body).toMatchObject({
+      result: 'proposed',
+      possible_duplicate_of: seeded.brown,
+    });
+    const row = await suggestions.findByIdAsEntity(body.suggestion_id);
+    expect(row!.payload).not.toHaveProperty('email');
+  });
+
   it('add-contact: "Jon Brown" at Globex is proposed flagged possible_duplicate_of John Brown', async () => {
     const frame = await client.request('call', {
       name: 'add-contact',
@@ -674,18 +690,15 @@ describe('agent dispatcher over the ledger socket (seeded DB)', () => {
     });
   });
 
-  it('add-contact: without an email, the duplicate check runs by name and company', async () => {
+  it('add-contact: without an email, the same name already pending is refused already_pending', async () => {
     const frame = await client.request('call', {
       name: 'add-contact',
-      arguments: { first_name: 'Jon', last_name: 'Brown', company: 'Globex' },
+      arguments: { first_name: 'John', last_name: 'Brown', company: 'Globex' },
     });
-    const body = bodyOf(frame);
-    expect(body).toMatchObject({
-      result: 'proposed',
-      possible_duplicate_of: seeded.brown,
+    expect(bodyOf(frame)).toMatchObject({
+      result: 'refused',
+      reason: 'already_pending',
     });
-    const row = await suggestions.findByIdAsEntity(body.suggestion_id);
-    expect(row!.payload).not.toHaveProperty('email');
   });
 
   it('add-contact: an email already pending is refused already_pending with its id', async () => {

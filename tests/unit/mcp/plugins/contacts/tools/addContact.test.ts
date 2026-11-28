@@ -392,6 +392,133 @@ describe('add-contact (Story 77.4)', () => {
     expect(body(result).possible_duplicate_of).toBeUndefined();
   });
 
+  it('D3: a hidden owner wins over a visible one when the emails are mixed', async () => {
+    services.agentReadService.resolveContactIdByEmail.mockImplementation(
+      async (_scope: unknown, email: string) =>
+        email === 'visible@example.com'
+          ? { status: 'visible', id: EXISTING_ID }
+          : { status: 'hidden' }
+    );
+    services.agentReadService.getEntity.mockResolvedValue({
+      id: EXISTING_ID,
+      type: 'Contact',
+      properties: { first_name: 'Vic' },
+    });
+
+    const result = await run(
+      services,
+      {
+        first_name: 'Vic',
+        emails: ['visible@example.com', 'hidden@example.com'],
+      },
+      CALLER
+    );
+
+    expect(body(result)).toMatchObject({
+      result: 'refused',
+      reason: 'dismissed',
+    });
+    expect(JSON.stringify(body(result))).not.toContain(EXISTING_ID);
+    expect(body(result).contact).toBeUndefined();
+  });
+
+  it('without an email, refuses already_pending for a pending proposal with the same name (and company)', async () => {
+    services.aiSuggestionRepository.findWithOptions.mockResolvedValue([
+      {
+        id: 'sug-other',
+        payload: {
+          first_name: 'Jon',
+          last_name: 'Brown',
+          company: { company_name: 'Other' },
+        },
+      },
+      {
+        id: 'sug-same',
+        payload: {
+          first_name: ' jon ',
+          last_name: 'BROWN',
+          company: { company_name: 'acme' },
+        },
+      },
+    ]);
+
+    const result = await run(
+      services,
+      { first_name: 'Jon', last_name: 'Brown', company: 'Acme' },
+      CALLER
+    );
+
+    expect(body(result)).toMatchObject({
+      result: 'refused',
+      reason: 'already_pending',
+      suggestion_id: 'sug-same',
+    });
+    expect(
+      services.aiSuggestionRepository.findWithOptions
+    ).toHaveBeenCalledWith(
+      expect.objectContaining({ status: ['pending', 'deferred'] })
+    );
+    expect(
+      services.aiSuggestionRepository.createWithinPendingCap
+    ).not.toHaveBeenCalled();
+  });
+
+  it('without an email or company, any pending proposal with the same name blocks a repeat', async () => {
+    services.aiSuggestionRepository.findWithOptions.mockResolvedValue([
+      { id: 'sug-jon', payload: { first_name: 'Jon', last_name: '' } },
+    ]);
+
+    const result = await run(services, { first_name: 'Jon' }, CALLER);
+
+    expect(body(result)).toMatchObject({
+      reason: 'already_pending',
+      suggestion_id: 'sug-jon',
+    });
+  });
+
+  it.each([
+    [{ first_name: '   ' }, 'first_name'],
+    [
+      { first_name: 'Jon', emails: ['jon@acme.com', 'not-an-address'] },
+      'emails[1]',
+    ],
+  ])(
+    'refuses invalid input %o, naming %s, writing nothing',
+    async (args, named) => {
+      const result = await run(services, args, CALLER);
+
+      expect(body(result)).toMatchObject({
+        result: 'refused',
+        reason: 'invalid',
+      });
+      expect(body(result).message).toContain(named);
+      expect(body(result).message).not.toContain('not-an-address');
+      expect(
+        services.aiSuggestionRepository.createWithinPendingCap
+      ).not.toHaveBeenCalled();
+    }
+  );
+
+  it('drops a linkedin_url that is not http(s), keeps one that is', async () => {
+    await run(
+      services,
+      { first_name: 'Jon', linkedin_url: 'javascript:alert(1)' },
+      CALLER
+    );
+    await run(
+      services,
+      { first_name: 'Ann', linkedin_url: 'https://linkedin.com/in/ann' },
+      CALLER
+    );
+
+    const calls =
+      services.aiSuggestionRepository.createWithinPendingCap.mock.calls;
+    expect(calls[0][0].payload).not.toHaveProperty('linkedin_url');
+    expect(calls[1][0].payload.linkedin_url).toBe(
+      'https://linkedin.com/in/ann'
+    );
+  });
+
   it('refuses pending_cap when the session is at the cap', async () => {
     services.aiSuggestionRepository.createWithinPendingCap.mockResolvedValue(
       null

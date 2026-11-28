@@ -119,26 +119,26 @@ function entityFactory(ctx: ApplierContext): ContactInfoEntityFactory {
 async function linkFromContact(
   ctx: ApplierContext,
   link: {
-    contactId: string;
+    contact_id: string;
     entity: Entity;
     created: boolean;
-    relationType: 'has_email' | 'has_phone';
-    isPrimary: boolean;
+    relation_type: 'has_email' | 'has_phone';
+    is_primary: boolean;
   },
   outcome: ApplierOutcome
 ): Promise<void> {
   if (link.created) outcome.touched.push(createdRow(link.entity.id));
   const relation = await relationshipServiceOf(ctx).createRelation({
-    from: link.contactId,
+    from: link.contact_id,
     to: link.entity.id,
-    type: link.relationType,
-    properties: { is_primary: link.isPrimary, type: 'other' },
+    type: link.relation_type,
+    properties: { is_primary: link.is_primary, type: 'other' },
     source: 'suggestion_approval',
     userId: ctx.actor,
   });
   if (!relation.success || !relation.data) {
     throw new Error(
-      `Failed to create ${link.relationType}: ${relation.error || 'Unknown error'}`
+      `Failed to create ${link.relation_type}: ${relation.error || 'Unknown error'}`
     );
   }
   outcome.touched.push(createdRow(relation.data.id));
@@ -191,11 +191,11 @@ async function linkEmails(
     await linkFromContact(
       ctx,
       {
-        contactId,
+        contact_id: contactId,
         entity,
         created,
-        relationType: 'has_email',
-        isPrimary: i === 0,
+        relation_type: 'has_email',
+        is_primary: i === 0,
       },
       outcome
     );
@@ -218,11 +218,11 @@ async function linkPhones(
     await linkFromContact(
       ctx,
       {
-        contactId,
+        contact_id: contactId,
         entity,
         created: true,
-        relationType: 'has_phone',
-        isPrimary: i === 0,
+        relation_type: 'has_phone',
+        is_primary: i === 0,
       },
       outcome
     );

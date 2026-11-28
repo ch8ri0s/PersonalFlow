@@ -41,6 +41,11 @@ import {
   abortIfRequested,
   cancelledPipelineResult,
 } from './deduplication/orchestration/DeduplicationOrchestratorHelpers';
+import { keepCurrentPairs } from './duplicateScan/keepCurrentPairs';
+import {
+  STORE_CURRENT_PAIR_SQL,
+  storeCurrentPairParams,
+} from './duplicateScan/storeCurrentPairs';
 
 // Story 5.14: re-export so call sites can import DeepScanDeps from the
 // service without reaching into the helper module.
@@ -176,13 +181,17 @@ export class DuplicateScanService extends DatabaseServiceBase {
           signal: options.signal,
           deadline: startTime + timeout_ms,
         });
-        const suggestions = await this.processBlocks(blocks, {
-          similarityThreshold: similarity_threshold,
-          startTime,
-          timeoutMs: timeout_ms,
-          signal: options.signal,
-          state,
-        });
+        // DW-325: drop pairs naming a contact deleted while the scan ran, so
+        // a `persist: false` caller (the agent tool) never sees one either.
+        const suggestions = this.keepCurrentPairs(
+          await this.processBlocks(blocks, {
+            similarityThreshold: similarity_threshold,
+            startTime,
+            timeoutMs: timeout_ms,
+            signal: options.signal,
+            state,
+          })
+        );
 
         if (persist) {
           await this.storeDuplicateSuggestions(suggestions);
@@ -482,29 +491,22 @@ export class DuplicateScanService extends DatabaseServiceBase {
     suggestions: DuplicateSuggestion[]
   ): Promise<void> {
     if (suggestions.length === 0) return;
-
-    const stmt = `
-      INSERT INTO duplicate_suggestions
-        (id, contact1_id, contact2_id, confidence, match_reasons, status, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-      ON CONFLICT(contact1_id, contact2_id) DO UPDATE SET
-        confidence = excluded.confidence,
-        match_reasons = excluded.match_reasons,
-        updated_at = excluded.updated_at
-    `;
-
+    // DW-325: written only if both contacts are still current (one statement).
     for (const suggestion of suggestions) {
-      this.executeStatement(stmt, [
-        suggestion.id,
-        suggestion.contact1_id,
-        suggestion.contact2_id,
-        suggestion.confidence,
-        JSON.stringify(suggestion.match_reasons),
-        suggestion.status,
-        suggestion.created_at,
-        suggestion.updated_at,
-      ]);
+      this.executeStatement(
+        STORE_CURRENT_PAIR_SQL,
+        storeCurrentPairParams(suggestion)
+      );
     }
+  }
+
+  /** DW-325: the pairs whose two contacts are both still current. */
+  private keepCurrentPairs(
+    suggestions: DuplicateSuggestion[]
+  ): DuplicateSuggestion[] {
+    return keepCurrentPairs(suggestions, (sql, params) =>
+      this.executeQuery<{ id: string }>(sql, params)
+    );
   }
 
   /**
@@ -515,15 +517,19 @@ export class DuplicateScanService extends DatabaseServiceBase {
   ): Promise<ServiceResult<DuplicateSuggestion[]>> {
     return safeExecute(
       async () => {
-        let query = 'SELECT * FROM duplicate_suggestions';
+        // DW-325: hide rows naming a contact that is no longer current
+        // (soft-deleted); the stale rows stay, they are just not listed.
+        let query = `SELECT ds.* FROM duplicate_suggestions ds
+          WHERE EXISTS (SELECT 1 FROM entities e1 WHERE e1.id = ds.contact1_id AND e1.is_current = 1)
+            AND EXISTS (SELECT 1 FROM entities e2 WHERE e2.id = ds.contact2_id AND e2.is_current = 1)`;
         const params: string[] = [];
 
         if (status) {
-          query += ' WHERE status = ?';
+          query += ' AND ds.status = ?';
           params.push(status);
         }
 
-        query += ' ORDER BY confidence DESC, created_at DESC';
+        query += ' ORDER BY ds.confidence DESC, ds.created_at DESC';
 
         const rows = this.executeQuery<DuplicateSuggestionRow>(query, params);
 
@@ -583,13 +589,11 @@ export class DuplicateScanService extends DatabaseServiceBase {
         const otherContacts = (
           await this.getRecentContacts(contact_id, time_window_days)
         ).map((other) => this.parseEntityProperties(other));
-        const suggestions = this.compareAgainstContacts(
-          parsedContact,
-          otherContacts,
-          {
+        const suggestions = this.keepCurrentPairs(
+          this.compareAgainstContacts(parsedContact, otherContacts, {
             similarityThreshold: similarity_threshold,
             state: await this.loadScanState([parsedContact, ...otherContacts]),
-          }
+          })
         );
 
         await this.storeDuplicateSuggestions(suggestions);

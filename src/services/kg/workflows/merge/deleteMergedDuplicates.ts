@@ -14,6 +14,18 @@ import { reassignDuplicateSourceRecords } from './reassignSourceRecords';
 import { carrySensitivity } from './carrySensitivity';
 
 /**
+ * DW-335: soft-delete a merged duplicate with `cause: 'merge'`, which keeps the
+ * delete subscribers (audit redaction) off a duplicate whose data lives on in
+ * the survivor.
+ */
+function retireDuplicate(
+  entityService: Pick<EntityServiceLike, 'deleteEntity'>,
+  id: string
+) {
+  return entityService.deleteEntity(id, undefined, { cause: 'merge' });
+}
+
+/**
  * Carry the Sensitive flag onto `primaryId` (Story 72.1), then re-home each
  * duplicate's source records onto it and soft-delete the duplicate. Throws
  * on a failed delete so the merge transaction rolls back instead of
@@ -36,13 +48,14 @@ export async function deleteMergedDuplicates(opts: {
     primaryId: opts.primaryId,
   });
 
+  const { entityService } = opts;
   for (const duplicate of opts.duplicates) {
     reassignDuplicateSourceRecords(opts.db, duplicate.id, opts.primaryId);
     // Sequential on purpose: this runs inside the merge's manual
     // BEGIN/ROLLBACK. With Promise.all, the first failed delete would reject
     // and roll back while sibling deletes are still pending; they would then
     // land outside the transaction and auto-commit.
-    const deleteResult = await opts.entityService.deleteEntity(duplicate.id); // NOSONAR S9382
+    const deleteResult = await retireDuplicate(entityService, duplicate.id); // NOSONAR S9382
     // Throw so the merge rolls back instead of committing a live "duplicate"
     if (!deleteResult.success) {
       throw new DatabaseError(

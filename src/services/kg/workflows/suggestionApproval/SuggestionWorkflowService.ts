@@ -185,6 +185,7 @@ export class SuggestionWorkflowService {
       actor: approvalActor(suggestion, userId),
       deps: this.dependencies,
       snapshots: this.snapshots,
+      db: this.db,
     });
 
     const approvedSuggestion = await this.suggestionRepo.approve(

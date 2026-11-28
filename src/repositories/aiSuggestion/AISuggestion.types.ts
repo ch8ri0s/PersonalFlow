@@ -156,3 +156,19 @@ export interface SuggestionQueryOptions {
   orderBy?: 'confidence' | 'created_at' | 'updated_at';
   orderDirection?: 'ASC' | 'DESC';
 }
+
+/**
+ * DW-335 — what replaces `ai_suggestions.payload` once the contact the
+ * suggestion was about is deleted. Valid JSON (the mapper parses it, and
+ * `json_extract(payload, …)` filters raise on invalid JSON) with none of the
+ * fields readers look for, so every reader falls back to its "unknown" label.
+ */
+export const REDACTED_SUGGESTION_PAYLOAD = '{"redacted":true}';
+
+/** DW-335 — rows changed by one `redactContact` call. */
+export interface SuggestionRedactionCounts {
+  audit_rows: number;
+  suggestions: number;
+  /** The suggestions whose payload this call redacted (announced as updated). */
+  suggestion_ids: string[];
+}

@@ -3568,7 +3568,8 @@ location: src/services/kg/workflows/DuplicateScanService.ts (`runFullScan` → `
 source_spec: `_bmad-output/implementation-artifacts/spec-70-4-agent-bursts-never-freeze-the-app.md`
 severity: low
 reason: The scan scores the contacts it read at the start. Deletes are soft (`is_current = 0`), so the foreign keys still resolve, and a contact deleted while the scan runs is stored as a `pending` suggestion. `getDuplicateSuggestions` does not filter on `is_current`. This could already happen for a delete committed between the scan's read and its write. Story 70.4's yields (every 250 pairs) widen that window; they do not create it. The agent tool runs with `persist: false` and stores nothing. Fix: filter non-current contacts in `getDuplicateSuggestions`, or re-check `is_current` before the upsert.
-status: open
+status: done 2026-11-27
+resolution: Lot Y (`_bmad-output/implementation-artifacts/spec-dw-325-335-336-approval-data-hygiene.md`) — `runFullScan` and `checkSingleContact` drop pairs naming a non-current contact (one chunked `is_current` read, `duplicateScan/keepCurrentPairs.ts`), so a `persist: false` caller (the agent tool) never gets one either; each stored row is an `INSERT … SELECT … WHERE EXISTS(current) AND EXISTS(current)` upsert, so a delete cannot slip in between the check and the write; `getDuplicateSuggestions` lists only rows whose two contacts are both current (`EXISTS` on `entities.is_current = 1`, any status filter). Stale rows are hidden, not deleted. Tests: `tests/integration/kg/duplicate-scan-deleted-contacts.test.ts` (real SQLite, a contact soft-deleted between the scan's read and its write; a stored row naming a deleted contact) and `DuplicateScanService.persist.test.ts`.
 
 ### DW-326: Quitting does not wait for an agent call that is executing; its reply can be lost
 
@@ -3670,7 +3671,8 @@ location: src/repositories/aiSuggestion/AISuggestionAuditRepository.ts, src/serv
 source_spec: `_bmad-output/implementation-artifacts/spec-77-6-every-suggestion-kind-has-exactly-one-handler-with-before-values-recorded.md`
 severity: medium
 reason: `ai_suggestion_audit.before_json` (77.6) stores the full prior row of anything an approval changed (entity `properties`, relation and observation rows), and `original_payload` already stored whole suggestion payloads. Deleting or merging a contact touches neither: audit rows go away only with their suggestion (CASCADE). For a privacy-focused CRM this needs a retention/erasure rule: purge or redact the audit rows that reference an erased entity when the user deletes a contact, and decide how long before-values are kept once Epic 79's session undo no longer needs them.
-status: open
+status: done 2026-11-27
+resolution: Lot Y (`_bmad-output/implementation-artifacts/spec-dw-325-335-336-approval-data-hygiene.md`, DW-335 renegotiated after review) — `AISuggestionRepository.redactContact` clears, in one transaction: `before_json` and `original_payload` on the contact's own audit rows; `original_payload` on every audit row of each suggestion linked to the contact (an audit row of it names the contact as `entity_id`, which reaches the `approved` row whose `entity_id` is NULL); and that suggestion's `ai_suggestions.payload`, replaced by `{"redacted":true}` (valid JSON every reader, the mapper and `json_extract` filters included, accepts; the cards fall back to their unknown labels). `action`, `user_id`, `entity_id`, `suggestion_id` and `created_at` stay. Two best-effort triggers: a `'deleted'` subscriber on the entity facade (`ElectronAdapter`, and the headless MCP init on a writable database), skipped for merge deletes (`cause: 'merge'`), and a startup sweep (`startStartupBackfills` → `runContactSuggestionRedactionSweep`) over non-current Contacts that still have un-redacted rows, excluding duplicates of a merge that was not undone; idempotent, paged by id cursor, yielding. Migration `20261127000000-add-suggestion-audit-entity-index` indexes `ai_suggestion_audit(entity_id)`. A contact restored after delete does not get this data back (accepted by the user). Audit rows of the contact's relations, observations and owned Email/Phone entities are DW-366. Tests: `tests/integration/kg/audit-redaction-on-contact-delete.test.ts` (real approvals, then delete; sweep), `AISuggestionAuditRepository.test.ts`, `contactSuggestionRedactionSweep.test.ts`.
 
 ### DW-336: A failed best-effort email/company link during approval can leave an orphan Email or Company entity
 
@@ -3679,7 +3681,8 @@ location: src/services/kg/workflows/suggestionApproval/suggestionAppliers.ts (li
 source_spec: `_bmad-output/implementation-artifacts/spec-77-6-every-suggestion-kind-has-exactly-one-handler-with-before-values-recorded.md`
 severity: low
 reason: Pre-existing behaviour, moved unchanged into the 77.6 applier: approving a contact suggestion creates the Email (or Company) entity, then the `has_email` (or `works_at`) relation, inside a try/catch that only logs. If the relation write throws after the entity was created, the error is swallowed and the approval transaction commits with an unlinked Email/Company entity (77.6 now at least records it as `entity_created`). Wrap each best-effort step in a SAVEPOINT so a failed step rolls back its own rows, or make the step all-or-nothing.
-status: open
+status: done 2026-11-27
+resolution: Lot Y (`_bmad-output/implementation-artifacts/spec-dw-325-335-336-approval-data-hygiene.md`) — `linkEmail` and `linkCompany` each run in a SAVEPOINT nested in the approval transaction and in a graph-change scope nested in the approval's scope (`runBestEffortStep`). The step writes into a draft and commits only if its entity and its relation both succeed; otherwise (a throw, `success: false`, or a RELEASE that throws) it rolls back to the savepoint, drops its announcements, contributes nothing to the outcome and logs a warning, and the approval still succeeds. Each path closes the savepoint exactly once. The approval fails instead (and rolls back as a whole) when SQLite ended the whole transaction during the step, when the savepoint stack moved under it, or when the `ROLLBACK TO` itself throws (the step then rolls the whole transaction back so the stack resets; proven on `MainDatabaseService` in `bestEffortStep.mainDatabaseService.test.ts`). Without a db handle (unit callers only) the step keeps the pre-DW-336 behaviour and says so in its warning. The KG integration harness's transactions now nest like `MainDatabaseService`. Tests: `tests/integration/kg/suggestion-approval-best-effort-steps.test.ts` (real SQLite), `suggestionAppliers.bestEffortStep.test.ts`. The facade's in-process `'created'` event still fires for the rolled-back entity: DW-365.
 
 ### DW-338: The Duplicates badge and queue never refetch on a graph-change event
 
@@ -3908,4 +3911,22 @@ origin: research note `_bmad-output/planning-artifacts/research/technical-code-m
 location: src/electron/main/agentDispatcher/agentDispatcher.ts, src/mcp/catalog/registerCatalog.ts
 severity: low
 reason: Hosts now run tools from code (Anthropic programmatic tool calling, host-side code mode), so one script can issue many calls back to back with no model turn in between. The AD-22 pipeline is per call by design, but no test drives it that way. Add an integration test where one host session issues a burst of read calls and assert: one audit row per call, the rate limit refuses the calls over the limit with a typed error, and the response filter (redacted fields, AD-25) applies to every response. Not a known defect; a missing proof. The id skips DW-356 to DW-359 because open branches already use them.
+status: open
+
+### DW-365: A rolled-back approval step still fires the entity facade's `'created'` event
+
+origin: Lot Y (`spec-dw-325-335-336-approval-data-hygiene.md`), DW-336 implementation, 2026-11-27
+location: src/services/kg/EntityServiceFacade.ts (`createEntity` → `entityEventEmitter.emitAsync('created')`), src/services/kg/EntityEmbeddingService.ts
+source_spec: `spec-dw-325-335-336-approval-data-hygiene.md`
+severity: low
+reason: The facade emits its in-process `'created'` event as soon as `createEntity` returns, not after the surrounding transaction commits. When an approval's best-effort email/company step rolls back its savepoint (DW-336), or a whole approval rolls back, the graph-change announcement is dropped but `EntityEmbeddingService` (and any other `'created'` subscriber) still queues the entity, which no longer exists, so the embed attempt fails and logs. Pre-existing for any rolled-back transaction. Defer the entity events to commit like the graph-change port (a transaction-scoped buffer), or have the embedding queue skip ids that are not current.
+status: open
+
+### DW-366: Audit rows of a deleted contact's relations, observations and owned Email/Phone entities keep their before-values
+
+origin: Lot Y (`spec-dw-325-335-336-approval-data-hygiene.md`), DW-335 implementation and review, 2026-11-27
+location: src/repositories/aiSuggestion/AISuggestionAuditRepository.ts (`redactContact`), src/services/kg/workflows/suggestionApproval/auditRedactionOnContactDelete.ts
+source_spec: `spec-dw-325-335-336-approval-data-hygiene.md`
+severity: low
+reason: DW-335 redacts the contact's own audit rows and every suggestion linked to it. An approval that did not touch the contact row itself but changed its relations, observations or its Email/Phone entities (e.g. an opaque engine updating a `works_at`, or a later approval editing the contact's Email entity) records those rows with `entity_id` = the relation, observation or Email/Phone id. Their `before_json` (the row as it was: the contact's id, relation properties, the email address) stays after the contact is deleted, and the suggestion is not linked to the contact, so its payload stays too. Extend the match to audit rows whose `before_json` row names the contact (`from_entity_id` / `to_entity_id` / `entity_id`) and to rows of the contact's owned Email/Phone entities (via `has_email` / `has_phone`), or record the owning contact id on each audit row so one indexed update covers them.
 status: open

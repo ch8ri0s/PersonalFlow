@@ -4,7 +4,7 @@
  */
 
 import type { ServiceResult } from '../../../utils/ServiceResultBuilder';
-import type { Entity } from '../EntityService.types';
+import type { DeleteEntityOptions, Entity } from '../EntityService.types';
 import type { MergeHistoryRepository } from '../../../repositories/MergeHistoryRepository';
 import type { ContactSnapshotRepository } from '../../../repositories/ContactSnapshotRepository';
 import type { FieldProvenanceRepository } from '../../../repositories/FieldProvenanceRepository';
@@ -35,7 +35,8 @@ export interface EntityServiceLike {
   ): Promise<ServiceResult<Entity>>;
   deleteEntity(
     id: string,
-    userId?: string
+    userId?: string,
+    options?: DeleteEntityOptions
   ): Promise<ServiceResult<{ deleted: boolean; entityId: string }>>;
   getEntitiesByType(type: string): Promise<ServiceResult<Entity[]>>;
   /**

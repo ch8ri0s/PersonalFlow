@@ -2,7 +2,7 @@
 title: 'Story 77.4 — An assistant adding a contact waits for my approval'
 type: 'feature'
 created: '2026-11-28'
-status: 'in-progress'
+status: 'in-review'
 baseline_commit: '898e6d1a7a18482239fbbdf447031367963ead1b'
 route: 'dispatch'
 review_loop_iteration: 0

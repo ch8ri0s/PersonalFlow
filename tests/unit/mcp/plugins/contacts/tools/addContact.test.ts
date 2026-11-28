@@ -549,6 +549,20 @@ describe('add-contact (Story 77.4)', () => {
     ).not.toHaveBeenCalled();
   });
 
+  it('D3: an invalid call answers the same whether or not its company is hidden', async () => {
+    const args = { first_name: '  ', company: 'Hidden Corp' };
+    const visible = await run(services, args, CALLER);
+    services.agentReadService.findCompanyCollision.mockReturnValue(true);
+    const hidden = await run(services, args, CALLER);
+
+    expect(body(visible)).toMatchObject({
+      result: 'refused',
+      reason: 'invalid',
+    });
+    expect(hidden.content[0].text).toBe(visible.content[0].text);
+    expect(hidden.isError).toBe(visible.isError);
+  });
+
   it('a repository failure answers with the generic failure text', async () => {
     services.aiSuggestionRepository.createWithinPendingCap.mockRejectedValue(
       new Error('SQLITE_BUSY at marie@example.com')

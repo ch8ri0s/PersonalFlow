@@ -283,14 +283,8 @@ export function createAddContactHandler(
   // Every admitted mode proposes: `direct` is `propose` until Story 79.2.
   return async (args, { scope, caller }) => {
     try {
-      // D3: a company that resolves to a hidden Company writes nothing.
-      if (
-        args.company &&
-        services.agentReadService.findCompanyCollision(scope, args.company)
-      ) {
-        return addContactFailure();
-      }
-
+      // Validate first: the answer to an invalid call must never depend on
+      // whether its company is hidden, or the refusal would reveal it (D3).
       const emails = cleanEmails(args.emails);
       const invalid = invalidInput(args, emails);
       if (invalid) {
@@ -299,6 +293,14 @@ export function createAddContactHandler(
             message: `${invalid} Nothing was proposed; fix the input and try again.`,
           })
         );
+      }
+
+      // D3: a company that resolves to a hidden Company writes nothing.
+      if (
+        args.company &&
+        services.agentReadService.findCompanyCollision(scope, args.company)
+      ) {
+        return addContactFailure();
       }
       const owner = await findEmailOwner(services, scope, emails);
       if (owner === 'hidden') return dismissedResponse();

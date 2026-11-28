@@ -140,7 +140,7 @@ Layers: blind hunter (BH), edge-case hunter (EC), verification gap (VG). Review 
 | 8 | VG | Preload allowlist entry for `app:open-agent-access` unasserted | medium | removing it silently kills routing; no test fails | patch |
 | 9 | BH | English pending text lacks a full stop; French wording awkward | low | copy | patch |
 | 10 | BH | Error logs lack `host_id` / kind | low | direct correction | patch (with 3, 5) |
-| 11 | VG | Root wiring (`src/main/index.ts` notifier, `App.tsx` listener) untested | medium | no composition-root harness; 70.6 shares the gap | defer DW-365 (renumbered from DW-356) |
+| 11 | VG | Root wiring (`src/main/index.ts` notifier, `App.tsx` listener) untested | medium | no composition-root harness; 70.6 shares the gap | defer DW-370 (renumbered from DW-356, DW-365) |
 | 12 | BH | Notice can appear before the call's audit row | low | fires after the gate, before audit; Agent Activity live-refreshes (71.6) | reject |
 | 13 | BH | "Started using" also shown when the admitted host's call is then refused `TOOL_OFF` | low | the host did start interacting; wording holds | reject |
 | 14 | BH | Grant state passed via a `WeakMap` keyed on `ctx`, not the gate result | low | no seam copies `ctx`; no named breakage today | reject |

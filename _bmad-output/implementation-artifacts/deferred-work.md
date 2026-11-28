@@ -2900,6 +2900,7 @@ severity: medium
 update: 2026-11-20, Story 71.3: `CONSENT_DEFAULTS` no longer exists. The headless write tools now run when the `legacy-unnamed` grant gives them `propose` (the default once agent access is on, except `remove-relation`, which defaults to `off`), as direct writes under divergence C (DW-293). The attribution gap below is unchanged.
 reason: Notis refuses a write whose caller has not declared an agent name, so every write is attributable and never reads as the user's own. PersonalFLOW plans the same in two halves. The audit half is done: since Story 71.2 the ledger dispatcher writes the AD-25 tuple `{ at, host_id, session_id, profile, tool, outcome, reason, entity_ids_returned, params_hash }` (`src/electron/main/agentDispatcher/agentCallAuditor.ts`), with `host_id` from the self-asserted `--host` in `hello`. The data half is still open: Story 77.1 (the `{ host_id, session_id, tool, origin, at }` stamp in `payload.provenance`) and Story 77.6 (`created_by` = `agent:<host_id>`) are backlog. Until they ship: (1) six `write`-class tools (`add-contact`, `update-contact`, `add-note`, `record-interaction`, `link-contacts`, `remove-relation`) write directly once `mcp_enabled` is on, because `CONSENT_DEFAULTS.write` is `true` in `src/mcp/consent.ts`; (2) none of them stamps the host on what it writes, and only `record-interaction` stamps a source, the generic `'agent'`. A record written by an agent therefore cannot be traced to its host from the graph itself, only by joining the audit's `entity_ids_returned`. (3) The headless server path (`src/mcp/server.ts` → `setupServerTools` → `installAuditLogging` in `src/mcp/audit.ts`) still records "AI agent invoked MCP tool …" with no host, by design since it has no session. Options: (a) leave it, since 77.1/77.6 close it and AD-23 turns host writes into proposals; (b) until then, stamp `source_context: agent:<host_id>` on the observations the six write tools create, reusing the dispatcher's `host_id`. Do NOT add a `dry_run` parameter to the write tools. AD-23 makes host writes proposals by default, which is a stronger preview than a dry run; revisit only if Story 79.2 Direct Write ships without one.
 update: 2026-11-26, Story 77.1: the proposal half of the data gap is closed. A `propose-contact` call through the ledger dispatcher is stored with `source_context = agent:<host_id>` and `payload.provenance = { host_id, session_id, tool, origin, at }` (`src/mcp/plugins/contacts/tools/proposeContact.ts`, `ContactSuggestionPipeline`), and 77.6's applier writes `created_by = agent:<host_id>` when it is approved. Still open until 77.4 / 77.5 route them through proposals: the six write-class tools are not served to ledger hosts, and on the headless path they still write directly with no host stamp.
+update: 2026-11-28, Story 77.4: `add-contact` is closed: it queues a contact proposal (ledger: `agent:<host_id>` with `tool: 'add-contact'` provenance; headless: legacy `mcp-agent`), and approving it writes `created_by = agent:<host_id>`. Five write tools remain (`update-contact`, `add-note`, `record-interaction`, `link-contacts`, `remove-relation`).
 status: open
 
 ### DW-291: Five integration descriptors and a second `ConnectorRegistry` drift from AD-9; consolidate toward one manifest per integration
@@ -2918,6 +2919,7 @@ location: src/mcp/hostGrantGate.ts
 source_spec: `_bmad-output/implementation-artifacts/spec-71-3-approve-each-agent-the-first-time-it-connects.md`
 severity: medium
 reason: Story 71.3 gives every Assistant Host a per-tool mode, and an enabled host's write and propose-only tools default to `propose`. On the ledger path no write tool is served yet (`LEDGER_SERVED_CLASSES` is `['read']`), so the label is not yet exercised there. On the headless MCP server (the `legacy-unnamed` host) a write tool whose mode is `propose` or `direct` runs exactly as before Story 71.3: it writes the graph directly, still behind the AD-2 writer lock. Only `off` refuses. So on this path `propose` does not yet mean "queued for review", and the 69.9 "Write" switch shown on means direct writes. Exit: Story 77.6 (write tools served from the ledger as proposals) or Story 70.8 (the headless server retired behind the proxy), whichever lands first; at that point `propose` must route to the review queue on every path.
+update: 2026-11-28, Story 77.4: ended for `add-contact`. On both paths it now queues a contact proposal in every admitted mode (`direct` treated as `propose` until 79.2) and creates nothing; the ledger serves it by name (`LEDGER_SERVED_WRITE_TOOLS`). Still open for `update-contact` (the 77.4 follow-up above), `add-note`, `record-interaction`, `link-contacts` and `remove-relation` (77.5).
 status: open
 
 ### DW-294: A pending or revoked Assistant Host has no way to be enabled from the UI
@@ -3945,3 +3947,30 @@ status: open
 - source_spec: `_bmad-output/implementation-artifacts/spec-77-4-adding-and-editing-contacts-wait-for-my-approval.md`
   summary: Story 77.4 second half — `update-contact` in propose mode queues one `update_contact` proposal (contact id, each changed field with current and proposed values; removals always proposed under any mode); the Inbox card shows current vs proposed side by side and applies only the fields the user keeps; a deleted/merged target offers only dismiss.
   evidence: Split from Story 77.4 by Olivier on 2026-11-28 (bmad-build multi-goal check, "add-contact first"); until it ships, `update-contact` stays unserved on the ledger and still writes directly on the headless path.
+
+### DW-375: `add-contact` proposals always record origin `pasted_content`
+
+origin: Story 77.4 build, 2026-11-28
+location: src/mcp/catalog/entries.ts (`ADD_CONTACT`), src/mcp/plugins/contacts/tools/addContact.ts
+source_spec: `_bmad-output/implementation-artifacts/spec-77-4-adding-and-editing-contacts-wait-for-my-approval.md`
+severity: low
+reason: The epic declares origin per call (`user_request | pasted_content | host_connector`), but `add-contact` has no `origin` argument (the 77.4 spec did not add one), so every add-contact proposal is stamped the least-trusted `pasted_content` and the Inbox card reads "from pasted content" even when the user asked for the person. Adding an optional `origin` like `propose-contact`'s is a catalog schema change (snapshot, skill); it raises no trust, it is displayed only. Numbered past DW-369 with a gap because open branches may take DW-370..374.
+status: open
+
+### DW-376: `add-contact`'s pending and dismissed checks match only a suggestion's primary `email`
+
+origin: Story 77.4 build, 2026-11-28
+location: src/mcp/plugins/contacts/tools/proposeContact.ts (`findPendingContactProposal`, `findDismissedEmail`), src/services/kg/workflows/suggestionApproval/contactProposalFields.ts
+source_spec: `_bmad-output/implementation-artifacts/spec-77-4-adding-and-editing-contacts-wait-for-my-approval.md`
+severity: low
+reason: Each address the call sends is checked against `payload.email` (the `payloadEmail` filter), which an add-contact proposal sets to its first address. A second address that only appears in a pending add-contact proposal's `payload.emails` is not seen, so a second call naming the person by that address queues a second card. Approval also creates a fresh `Email` entity per address (as the 77.2 applier does) rather than reusing an orphan `Email` entity with the same address. A JSON-array match on `payload.emails` (and a find-or-create on approval) would close both.
+status: open
+
+### DW-377: An approval that fails after the note is written leaves the note's markdown file behind
+
+origin: Story 77.4 build, 2026-11-28
+location: src/services/kg/workflows/suggestionApproval/contactProposalFields.ts (`writeNote`), src/services/kg/workflows/suggestionApproval/SuggestionWorkflowService.ts (`executeApproval`)
+source_spec: `_bmad-output/implementation-artifacts/spec-77-4-adding-and-editing-contacts-wait-for-my-approval.md`
+severity: low
+reason: Approving an add-contact proposal writes its note through `addNote`, which writes a `.md` file; the file write is outside the SQLite transaction. The note is the applier's last step, but the status flip and the audit rows still follow, so a failure there rolls the database back and leaves an orphan file (`addNote` only cleans up after its own failures). Writing the file after COMMIT (an after-commit hook on the approval) would close it.
+status: open

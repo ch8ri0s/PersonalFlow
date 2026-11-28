@@ -105,11 +105,11 @@ Split decided 2026-11-28: `update-contact` proposals, with the side-by-side fiel
 ## Tasks & Acceptance
 
 **Execution:**
-- [ ] Mode in the call context: ledger and headless; serve add-contact by name.
-- [ ] `addContact.ts`: propose path with provenance, duplicate checks, cap; no write before approval; skill and catalog text.
-- [ ] `suggestionAppliers.ts`: the contact applier creates all emails, phones, tags and the note.
-- [ ] `SuggestionCard.tsx` + locales: show the extra fields.
-- [ ] Tests: every matrix row; ledger and headless; approval creates every field.
+- [x] Mode in the call context: ledger and headless; serve add-contact by name.
+- [x] `addContact.ts`: propose path with provenance, duplicate checks, cap; no write before approval; skill and catalog text.
+- [x] `suggestionAppliers.ts`: the contact applier creates all emails, phones, tags and the note.
+- [x] `SuggestionCard.tsx` + locales: show the extra fields.
+- [x] Tests: every matrix row; ledger and headless; approval creates every field.
 
 **Acceptance Criteria:**
 - Given `add-contact` in propose mode, when it runs on either path, then no contact exists, a contact proposal is queued with provenance, and the result is `proposed` with its id.
@@ -123,6 +123,19 @@ Split decided 2026-11-28: `update-contact` proposals, with the side-by-side fiel
 - `npm run typecheck && npm run lint && npm run check:components && npm run check:circular` -- expected: clean
 
 ## Implementation Notes
+
+- **Mode plumbing.** `AgentToolCallContext.mode` (`handlerTypes.ts`). Ledger: the gate seam gained `admittedMode(ctx, entry)` (`dispatcherSeams.ts`), which `createHostGrantGate` answers from the snapshot it remembered for that call (`hostGrantSnapshots.forCall`); the dispatcher passes it into the context. Headless: `GateAdmission` gained `mode`, set by the headless gate from the admitted grant row and passed by `registerCatalog.gated`. The handler does not branch on it: every admitted mode proposes (`direct` = `propose` until 79.2); `off` is refused by the gate.
+- **Serving.** `LEDGER_SERVED_WRITE_TOOLS = ['add-contact']` plus `isLedgerServed(entry)` in `ledgerCatalog.ts`; `LEDGER_SERVED_CLASSES` is unchanged. Divergence C (DW-293) is ended for `add-contact` only; the writer lock still applies to it on the headless path (the proposal is a database write).
+- **Repository reach.** `addContact.ts` never touches the suggestion repository: it calls `findPendingContactProposal`, `findDismissedEmail` and `createContactProposal`, exported from `proposeContact.ts`. `catalogBindings.test.ts` gained `DELEGATES_TO['add-contact'] = ['propose-contact']`, so `add-contact` now `requires` `agentReadService`, `proposalDuplicateMatcher` and `suggestionBlocklist` (it no longer needs `contactWorkflowService`); the non-service allowlist is unchanged. To keep `proposeContact.ts` under `max-lines`, its pure helpers (`normalizeEmail`, `corporateDomainFor`, `toDiscoveredContact`, `proposalSource`, …) moved to `src/mcp/plugins/contacts/contactProposalInput.ts` (no service reach) and are re-exported. `AgentSurfaceServices.contactWorkflowService` lost the now-dead `createContact`.
+- **Write path.** `createContactProposal` stores one `contact` row with the fixed agent confidence: through the ledger with `payload.provenance` (`tool: 'add-contact'`, origin `pasted_content` because the tool has no `origin` argument, DW-375) via `createWithinPendingCap`; headless with the legacy `mcp-agent` source via plain `create` (no session, no cap, as `propose-contact`).
+- **Payload.** `name`, `first_name`, `last_name`, `email` (first address, so the pending/dismiss/blocklist/merge paths keyed on `payload.email` keep working), `emails`, `phones`, `company` `{ company_name, domain (corporate domain of the first email, '' otherwise), confidence 0.5 }`, `job_title`, `tags` (trimmed, de-duplicated), `linkedin_url`, `note`, `how_we_met`, and `possible_duplicate_of` when flagged. Absent fields are left out.
+- **Checks, in order.** D3 company collision (generic failure, unchanged) → email owners (a hidden owner wins and answers `dismissed`; otherwise the first visible owner answers `already_contact` with the mapped contact) → pending or deferred proposal for any address (`already_pending` + id) → dismissed suggestion or blocklist for any address (`dismissed`) → duplicate scoring (skipped under `create_anyway`; a scoring failure queues unflagged) → write (`pending_cap` when capped). The dismissed check is an addition beyond the frozen list: without it a `dismissed` answer could only mean "a private contact owns this email", so the hidden-owner answer is now byte-identical to a genuine dismissed one (D3).
+- **Email-less duplicates.** `ProposedPerson.email` is optional. `ProposalDuplicateMatcher.sameCompany` now recalls companies by exact name through the scoped entity query when the proposal has no corporate domain (domain still wins).
+- **Approval.** `suggestionAppliers.ts` builds on a new `applierPrimitives.ts` (shared types, `createEntity`, `createdRow`) and `contactProposalFields.ts`: entity properties get `emails[{address,type,is_primary}]`, `phones[{number,type,is_primary}]`, `tags`, `title` mirroring `job_title`, and lose `note` / `how_we_met` (plus the 77.1/77.2 keys already stripped). Then, in the approval transaction: every email (first primary) and phone (E.164 when it parses, original kept) as entity + relation, the company via the existing 77.2 `linkCompany`, tags via `TagNormalizationService.normalizeEntityTags`, and the note last via `addNote` ("## How we met" / "## Notes", title "Initial Notes"). New pieces throw on failure (rollback, stays pending); new deps `tagNormalizer` / `noteWriter` are wired in `suggestionHandlers.ts` (`kgContactWorkflowService` added to the narrow handler services). A mailbox proposal (no `emails`/`phones`/`tags`/note) approves exactly as before. The note file is outside the transaction (DW-377).
+- **Card.** `ContactProposalFields.tsx` (phones, job title when the secondary line shows the email, note excerpt ≤ 120 chars, plain text) under `suggestions.proposalFields.*` (en/fr), rendered by `SuggestionCard` for contact suggestions.
+- **Result projection / audit.** `toolProjections` `add-contact`: `result`, `reason`, `suggestion_id`, `contact`, `possible_duplicate_of` (ref), `message`; `returnedEntityIds` records the `already_contact` contact id and `possible_duplicate_of`.
+- **Text.** Catalog description and field descriptions, SKILL template ("Writing to the graph"), the `just-met-someone` prompt; snapshot and skill regenerated (snapshot prettier-formatted).
+- **Deferred.** DW-375 (origin), DW-376 (secondary-address pending match, Email reuse), DW-377 (orphan note file); DW-290 / DW-293 updated.
 
 ## Spec Change Log
 

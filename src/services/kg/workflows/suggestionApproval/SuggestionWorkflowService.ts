@@ -35,7 +35,7 @@ import type {
   BulkOperationResult,
   SuggestionApprovalDependencies,
 } from './SuggestionApproval.types';
-import { extractEmailFromPayload } from './SuggestionApprovalHelpers';
+import { extractEmailsFromPayload } from './SuggestionApprovalHelpers';
 import type { SuggestionBlocklistService } from './SuggestionBlocklistService';
 import { suppressJobChangeHint } from './jobChangeHintApproval';
 import { isJobChangeHintSuggestion } from './suggestionApprovalGuards';
@@ -276,12 +276,12 @@ export class SuggestionWorkflowService {
               this.jobChangeHintSuppressionRepo
             );
           } else {
-            // Add email to blocklist if available in the payload
-            const email = extractEmailFromPayload(
+            // Blocklist every address the payload carries (Story 77.4: an
+            // add-contact proposal can carry several).
+            for (const email of extractEmailsFromPayload(
               suggestionBefore.payload,
               suggestionBefore.suggestionType
-            );
-            if (email) {
+            )) {
               await this.blocklist.addToBlocklist(
                 email,
                 'user_dismissed',
@@ -388,11 +388,12 @@ export class SuggestionWorkflowService {
           const suggestion =
             await this.suggestionRepo.findByIdAsEntity(suggestionId);
           if (suggestion) {
-            const email = extractEmailFromPayload(
-              suggestion.payload,
-              suggestion.suggestionType
+            emailsToBlock.push(
+              ...extractEmailsFromPayload(
+                suggestion.payload,
+                suggestion.suggestionType
+              )
             );
-            if (email) emailsToBlock.push(email);
           }
         }
 

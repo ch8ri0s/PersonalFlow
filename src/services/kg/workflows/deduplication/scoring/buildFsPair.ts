@@ -14,8 +14,8 @@
  *  - the fields fed in: the sweep and the scan read stored state, but the
  *    creation-time check builds the persisted candidate from its properties
  *    (DW-362);
- *  - same-source: decided by the matcher, not here; the sweep and the scan
- *    still differ when a side has no live source record (DW-361).
+ *  - same-source: decided by the matcher, not here (DW-361: a side with no
+ *    live source record is not same-source on the sweep and the scan alike).
  *
  * DW-347: every email/phone is a candidate key, so a pair can be found
  * through a non-precedence address (A's work address is B's only one). The
@@ -23,11 +23,22 @@
  * it, so the matcher still compares the real strings — not each side's
  * precedence value; with none shared, each keeps its precedence value.
  *
+ * DW-359: a role or automated mailbox (info@, team@, noreply@ — see
+ * `isRoleEmailAddress`) is not identity evidence. Each side's scoring email
+ * is the shared address, role addresses ignored on both sides; else its
+ * precedence email when that is not a role address; else its first non-role
+ * address in the same precedence order; else none — so a pair sharing only
+ * `info@acme.com` scores email as missing, not agree, and a role precedence
+ * over a real, different address still scores disagree. Phones
+ * and blocking keys are unchanged: a role address still finds candidates.
+ *
  * @module deduplication/scoring/buildFsPair
  */
 import type { FsComparisonRecord } from './FellegiSunterMatcher';
+import { isRoleEmailAddress } from '../../../../../shared/matching/roleEmailAddresses';
 import { bufferToFloat32 } from './bufferToFloat32';
 import {
+  extractEmailExcluding,
   extractSharedEmail,
   extractSharedPhone,
   type BlockingKeyComputeInput,
@@ -46,6 +57,19 @@ export interface FsPairSide {
   embedding?: Buffer | null;
 }
 
+/**
+ * DW-359: a side's precedence email; when that is a role mailbox, the first
+ * non-role address in the same precedence order (so a real mismatch still
+ * scores disagree); else none.
+ */
+function personalEmail(fields: BlockingKeyComputeInput): string | null {
+  const { email } = fields;
+  if (typeof email !== 'string' || !isRoleEmailAddress(email)) {
+    return email ?? null;
+  }
+  return extractEmailExcluding(fields, isRoleEmailAddress) ?? null;
+}
+
 function toFsRecord(
   side: FsPairSide,
   sharedEmail: string | undefined,
@@ -54,7 +78,7 @@ function toFsRecord(
   const { fields } = side;
   return {
     entityId: side.id,
-    email: sharedEmail ?? fields.email ?? null,
+    email: sharedEmail ?? personalEmail(fields),
     phone: sharedPhone ?? fields.phone ?? null,
     firstName: fields.first_name ?? null,
     lastName: fields.last_name ?? null,
@@ -69,7 +93,7 @@ export function buildFsPair(
   a: FsPairSide,
   b: FsPairSide
 ): [FsComparisonRecord, FsComparisonRecord] {
-  const email = extractSharedEmail(a.fields, b.fields);
+  const email = extractSharedEmail(a.fields, b.fields, isRoleEmailAddress);
   const phone = extractSharedPhone(a.fields, b.fields);
   return [toFsRecord(a, email?.a, phone?.a), toFsRecord(b, email?.b, phone?.b)];
 }

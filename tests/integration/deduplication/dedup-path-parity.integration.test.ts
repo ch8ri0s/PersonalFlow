@@ -10,9 +10,12 @@
  *    email match;
  *  - the scan decides same-source from live source records (a tombstoned
  *    shared connector does not count; a live one does, whatever the
- *    `properties.source` strings say);
+ *    `properties.source` strings say; DW-361: a side with none is not
+ *    same-source on the sweep and the scan alike);
  *  - the creation-time check scores a new contact whose second email is the
- *    candidate's only one as an email match.
+ *    candidate's only one as an email match;
+ *  - DW-359: a shared role mailbox (info@) is no email evidence on the
+ *    sweep and the scan.
  */
 import {
   describe,
@@ -151,6 +154,22 @@ describe('DW-358: one pair builder and live-record same-source on every dedup pa
     };
   }
 
+  function createSweep(): HistoricalDedupSweep {
+    return new HistoricalDedupSweep({
+      db: dbAccess,
+      matcher,
+      blockingKeyService: createStoredStateBlockingKeyService(
+        dbAccess,
+        sourceRecordRepo
+      ),
+      duplicateGroupRepo: new DuplicateGroupRepository(dbAccess),
+      entityMergeService: {
+        mergeEntities: vi.fn(),
+      } as unknown as EntityMergeService,
+      sourceRecordRepo,
+    });
+  }
+
   function fieldAgreement(result: UnifiedMatchResult, field: string): string {
     return (
       result.fieldBreakdown.find((entry) => entry.field === field)?.agreement ??
@@ -190,20 +209,7 @@ describe('DW-358: one pair builder and live-record same-source on every dedup pa
       payload: { organization: 'Yale University', phone: '+41 79 111 22 33' },
     });
 
-    const sweep = new HistoricalDedupSweep({
-      db: dbAccess,
-      matcher,
-      blockingKeyService: createStoredStateBlockingKeyService(
-        dbAccess,
-        sourceRecordRepo
-      ),
-      duplicateGroupRepo: new DuplicateGroupRepository(dbAccess),
-      entityMergeService: {
-        mergeEntities: vi.fn(),
-      } as unknown as EntityMergeService,
-      sourceRecordRepo,
-    });
-    await sweep.run({ autoMerge: false });
+    await createSweep().run({ autoMerge: false });
     const fromSweep = scoredPair().records;
 
     scorePair.mockClear();
@@ -294,24 +300,30 @@ describe('DW-358: one pair builder and live-record same-source on every dedup pa
     expect(scoredPair().result.sameSource).toBe(true);
   });
 
-  test('a side with no live record falls back to the properties.source compare', async () => {
+  test('DW-361: a side with no live record is not same-source on the sweep and the scan, even with equal properties.source strings', async () => {
     seedContact(A_ID, {
       first_name: 'Hedy',
       last_name: 'Lamarr',
       email: 'hedy@lamarr.ch',
-      source: 'csv',
+      source: 'apple',
     });
     seedContact(B_ID, {
       first_name: 'Hedy',
       last_name: 'Lamarr',
       email: 'hedy@lamarr.ch',
-      source: 'CSV ',
+      source: 'apple',
     });
-    sourceRecord({ entityId: A_ID, connector: 'linkedin', remoteId: 'li-a' });
+    // A has a live Apple card; B has no live record at all.
+    sourceRecord({ entityId: A_ID, connector: 'apple', remoteId: 'HL-A' });
 
+    await createSweep().run({ autoMerge: false });
+    const fromSweep = scoredPair().result.sameSource;
+    scorePair.mockClear();
     await runScan();
+    const fromScan = scoredPair().result.sameSource;
 
-    expect(scoredPair().result.sameSource).toBe(true);
+    expect(fromSweep).toBe(false);
+    expect(fromScan).toBe(false);
   });
 
   test('the scan does not mark different live connectors same-source, even with equal properties.source strings', async () => {
@@ -362,7 +374,7 @@ describe('DW-358: one pair builder and live-record same-source on every dedup pa
     expect(getLiveByEntity).not.toHaveBeenCalled();
   });
 
-  test('a failing stored-state read never aborts the scan: it scores the properties and compares source strings', async () => {
+  test('a failing stored-state read never aborts the scan: it scores the properties and reads same-source from live records by id', async () => {
     seedContact(A_ID, {
       first_name: 'Anna',
       last_name: 'Muster',
@@ -375,8 +387,9 @@ describe('DW-358: one pair builder and live-record same-source on every dedup pa
       email: 'Anna@Work.ch',
       source: 'CSV',
     });
-    // Live records from different connectors — not consulted after the
-    // failed load, so the equal strings decide.
+    // Live records from different connectors. DW-361: the failed load
+    // leaves no preloaded sets, so the matcher reads them by id (its repo
+    // is wired) and the equal strings are not consulted.
     sourceRecord({ entityId: A_ID, connector: 'apple', remoteId: 'a-1' });
     sourceRecord({ entityId: B_ID, connector: 'gmail', remoteId: 'b-1' });
     const reader = {
@@ -393,7 +406,69 @@ describe('DW-358: one pair builder and live-record same-source on every dedup pa
     expect(result.data!.suggestions).toHaveLength(1);
     const { result: scored } = scoredPair();
     expect(fieldAgreement(scored, 'email')).toBe('agree');
-    expect(scored.sameSource).toBe(true);
+    expect(scored.sameSource).toBe(false);
+  });
+
+  test('DW-359: a sweep pair sharing only a role mailbox, with matching names, does not reach the auto band through email', async () => {
+    seedContact(A_ID, {
+      first_name: 'Ada',
+      last_name: 'Lovelace',
+      email: 'info@acme.com',
+    });
+    seedContact(B_ID, {
+      first_name: 'Ada',
+      last_name: 'Lovelace',
+      email: 'Info@Acme.com',
+    });
+    const sweep = createSweep();
+
+    await sweep.run({ autoMerge: false });
+    const fromSweep = scoredPair();
+    scorePair.mockClear();
+    await runScan();
+    const fromScan = scoredPair();
+
+    for (const { records, result } of [fromSweep, fromScan]) {
+      expect(records[0].email).toBeNull();
+      expect(records[1].email).toBeNull();
+      expect(fieldAgreement(result, 'email')).toBe('missing');
+      expect(result.band).not.toBe('auto');
+    }
+  });
+
+  test('DW-361: the creation-time check (no new-contact id) still uses the source strings', () => {
+    seedContact(B_ID, {
+      first_name: 'Hedy',
+      last_name: 'Lamarr',
+      email: 'hedy@lamarr.ch',
+      source: 'csv',
+    });
+    // The candidate has a live record; the new contact cannot have one.
+    sourceRecord({ entityId: B_ID, connector: 'gmail', remoteId: 'g-b' });
+    const candidate = {
+      id: B_ID,
+      type: 'Contact',
+      name: 'Hedy Lamarr',
+      properties: {
+        first_name: 'Hedy',
+        last_name: 'Lamarr',
+        email: 'hedy@lamarr.ch',
+        source: 'csv',
+      },
+    } as unknown as Entity;
+
+    const result = scoreBestMatchCandidate(
+      matcher,
+      {
+        first_name: 'Hedy',
+        last_name: 'Lamarr',
+        email: 'hedy@lamarr.ch',
+        source: 'CSV',
+      } as never,
+      candidate
+    );
+
+    expect(result?.sameSource).toBe(true);
   });
 
   test("the creation-time check scores a new contact whose second email is the candidate's only one as an email match", () => {

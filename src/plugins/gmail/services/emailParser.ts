@@ -111,7 +111,7 @@ export function isValidEmail(email: string): boolean {
  * are intentionally NOT included — they pass through to ContactClassifier
  * which properly categorises and counts them as noise_filtered.
  *
- * See also: AUTO_PREFIXES in ContactClassifier.ts for the full classification list.
+ * See also: AUTOMATED_LOCAL_PARTS in src/shared/matching/roleEmailAddresses.ts (used by ContactClassifier) for the full list.
  */
 const MACHINE_SENDER_PREFIXES = [
   'noreply',

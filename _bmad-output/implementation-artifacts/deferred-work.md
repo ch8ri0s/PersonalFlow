@@ -2715,7 +2715,8 @@ location: src/renderer/src/i18n/locales/en.json:1726
 source_spec: `spec-dw-172-gmail-revoke-copy-honesty.md`
 severity: low
 reason: en.json revokeConfirmExportOrDeleteMac and fr.json revokeConfirmExportOrDeleteMac are unchanged. Contacts → Export only exports (pages/contacts/ContactActions.tsx export item). The DW-172 intent explicitly says to leave the Mac variant alone, so this is pre-existing and out of scope. The new real-catalog test pins the Mac string byte for byte, so a future reword must update that row.
-status: open
+status: done 2026-11-24
+resolution: Lot M (`spec-dw-272-273-274-revoke-clause-paths.md`) — the Mac clause (en/fr) now pairs the export path with export only ("You can export that data … from Contacts → Actions → Export Contacts"); the real-catalog test's DW-172 delete-verb guard now runs over the Mac clause as well as the Gmail one, in en and fr.
 triaged: 2026-11-19 still open — en.json:1861 / fr.json:1554 revokeConfirmExportOrDeleteMac still say 'export or delete ... from Contacts → Export'; Export only exports.
 
 ### DW-273: The Mac Contacts revoke clause says "via Delete Imported Contacts in this dialog", but that button lives in the parent IntegrationDetailDialog, not in the revoke confirmation where the sentence is
@@ -2725,7 +2726,8 @@ location: src/renderer/src/i18n/locales/en.json:1726
 source_spec: `spec-dw-172-gmail-revoke-copy-honesty.md`
 severity: low
 reason: RevokeConfirmDialog in IntegrationConsentRow.tsx shows only Cancel and Revoke consent. The Delete Imported Contacts control is in IntegrationDetailDialog.tsx. This is pre-existing Mac copy that the intent excludes from DW-172.
-status: open
+status: done 2026-11-24
+resolution: Lot M — the Mac clause names the bulk delete's real location: "Delete Imported Contacts in the Integration Details window behind this confirmation" (fr: "… dans la fenêtre Détails de l'intégration, derrière cette confirmation"), not "in this dialog"; tests assert "this dialog" / "cette boîte de dialogue" are gone.
 triaged: 2026-11-19 still open — en.json:1861 still says 'via Delete Imported Contacts in this dialog' while RevokeConfirmDialog (IntegrationConsentRow.tsx:140-185) shows only Cancel/Revoke; the button lives in IntegrationDetailDialog.
 
 ### DW-274: The "Contacts → Export" breadcrumb in both revoke clauses is approximate. The real path is Contacts page → Actions menu → Export Contacts.
@@ -2735,7 +2737,8 @@ location: src/renderer/src/pages/contacts/ContactActions.tsx:63
 source_spec: `spec-dw-172-gmail-revoke-copy-honesty.md`
 severity: low
 reason: pages/contacts/ContactActions.tsx renders export as the contact-actions-export-item inside the tCommon('actions') dropdown. The label is pre-existing in both the Gmail and Mac strings, and the DW-172 intent prescribes it verbatim.
-status: open
+status: done 2026-11-24
+resolution: Lot M — both revoke clauses (Gmail/Outlook and Mac, en/fr) give the real path Contacts → Actions → Export Contacts (fr: Contacts → Actions → Exporter des Contacts), matching the `contacts.exportContacts` menu label; the real-catalog tests pin the new strings.
 triaged: 2026-11-19 still open — en.json:1860-1861 still use 'Contacts → Export'; real path is the Actions dropdown item contact-actions-export-item 'Export Contacts' (ContactActions.tsx:64-67).
 
 ### DW-275: The retrospective workflow never runs check:epic-close itself; it is only documented in the root CLAUDE.md Commands line and the script header.

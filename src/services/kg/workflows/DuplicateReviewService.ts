@@ -91,7 +91,8 @@ export class DuplicateReviewService extends BaseService {
       deduplicationService,
       entityService,
       contactHydrationService,
-      this.groupBuilder
+      this.groupBuilder,
+      aggregationRuleRepo
     );
     this.aggregationRuleRepo = aggregationRuleRepo;
   }

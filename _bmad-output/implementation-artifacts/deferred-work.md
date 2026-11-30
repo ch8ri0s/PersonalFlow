@@ -3963,6 +3963,14 @@ severity: low
 reason: DW-335 redacts the contact's own audit rows and every suggestion linked to it. An approval that did not touch the contact row itself but changed its relations, observations or its Email/Phone entities (e.g. an opaque engine updating a `works_at`, or a later approval editing the contact's Email entity) records those rows with `entity_id` = the relation, observation or Email/Phone id. Their `before_json` (the row as it was: the contact's id, relation properties, the email address) stays after the contact is deleted, and the suggestion is not linked to the contact, so its payload stays too. Extend the match to audit rows whose `before_json` row names the contact (`from_entity_id` / `to_entity_id` / `entity_id`) and to rows of the contact's owned Email/Phone entities (via `has_email` / `has_phone`), or record the owning contact id on each audit row so one indexed update covers them.
 status: open
 
+### DW-380: Story 70.8 must move `pflow` from the headless database path to a ledger client
+
+origin: CLI agent gate (`feature/cli-agent-gate`), 2026-11-30
+location: src/cli/lib/agentCall.ts (connectAgentSession), src/cli/lib/bootstrap.ts (headlessInit), src/mcp/headlessServer.ts, src/mcp/proxy/
+severity: medium
+reason: `pflow` now runs every command as an agent tool call through the same wrappers as `headlessServer.ts` (`setupCatalogTools`: audit, `mcp_enabled`, the `legacy-unnamed` host gate, scope check, response filter, writer lock), but it still opens the database itself through `headlessInit`, the second-opener path Story 70.8 retires. The canonical agent path on `dev` is the stdio proxy relaying to the running app's ledger (AD-21). When 70.8 lands, `pflow` must become a ledger client instead of booting services. That needs two decisions out of scope here: a named host id for the CLI in the closed `ASSISTANT_HOST_IDS` set (it is `legacy-unnamed` today), and how the CLI discovers the ledger descriptor, given AD-21 forbids environment overrides. Until then, writes from `pflow` are refused `TOOL_OFF` while the app holds the writer lock, and its audit entries are not recorded while the process is read-only.
+status: open
+
 ### DW-378: "Keep as new" on a flagged agent proposal records no keep-separate decision
 
 origin: Story 77.2 review (blind hunter), 2026-11-27
@@ -4008,23 +4016,6 @@ severity: medium (unverified for 71.6 needs)
 reason: `ConsentAuditMetadata` is `{ action, scopes }`. Agent-host grant, revoke and (since 71.4) update rows are told apart only by `host_id`, which the decoder validates but does not return, so a history reader cannot say which host changed or what changed. Pre-existing for grant/revoke; 71.4 adds `update` in the same shape. Story 71.6 (activity view) should add `hostId` (and, if needed, the changed field names) to the decoded shape; check the 72.4 response-filter architecture test before naming redaction fields there.
 status: open
 
-### DW-350: No test covers a failed audit on the pending-host revoke (Ignore) path
-
-origin: Story 71.4 review (verification gap), 2026-11-25
-location: src/services/kg/privacy/ConsentService.ts (writeRevoke, host path with no Consent)
-source_spec: `_bmad-output/implementation-artifacts/spec-71-4-revoke-a-single-agent-without-breaking-the-others.md`
-severity: low
-reason: 71.4 makes revoking a pending host create a revoked Consent and then its audit row, relying on the `hostWrite` → `runConsentWrite` transaction to roll the Consent back if the audit write fails. That rollback is tested for grant only. Add a case where `audit.logEvent` fails on `revokeHost` for a pending host: the result fails, no Consent entity remains, and the host still reads `pending`. Natural moment: when 71.6 starts reading this audit trail.
-status: open
-
-### DW-351: The consent audit decoder drops `host_id` for every agent-host row
-
-origin: Story 71.4 review (blind hunter), 2026-11-25
-location: src/services/kg/privacy/consentAuditMetadata.ts (`ConsentAuditMetadata`)
-source_spec: `_bmad-output/implementation-artifacts/spec-71-4-revoke-a-single-agent-without-breaking-the-others.md`
-severity: medium (unverified for 71.6 needs)
-reason: `ConsentAuditMetadata` is `{ action, scopes }`. Agent-host grant, revoke and (since 71.4) update rows are told apart only by `host_id`, which the decoder validates but does not return, so a history reader cannot say which host changed or what changed. Pre-existing for grant/revoke; 71.4 adds `update` in the same shape. Story 71.6 (activity view) should add `hostId` (and, if needed, the changed field names) to the decoded shape; check the 72.4 response-filter architecture test before naming redaction fields there.
-
 - source_spec: none
   summary: Story 71.6 retention half — audit retention adjustable within 30–365 days (default 90, out-of-range refused and previous value kept), replacing the hard-coded 90 days in `AuditLogService`, and `cleanupOldEntries` run at startup and daily (no caller today).
   evidence: Split from Story 71.6 by Olivier on 2026-11-25 (bmad-build multi-goal check, "Split, panel first"); independently shippable from the Agent Activity panel, whose spec is `spec-71-6-review-agent-activity-in-plain-language.md`. Until it lands, audit rows are never purged.
@@ -4038,10 +4029,11 @@ severity: medium (unverified)
 reason: Each list page runs the filtered scan twice (rows + COUNT) and the counter once more, on every live reload (throttled to 1/s). The AuditLog table only grows until the 71.6 retention half lands. Measure the reader against a large seeded audit table (e.g. 100k rows); if it is slow, add an expression index or a denormalised agent-call column. Natural moment: the retention follow-up.
 status: open
 
-### DW-380: Story 70.8 must move `pflow` from the headless database path to a ledger client
+### DW-353: Concurrent calls from several sessions of one host can each cross a ceiling
 
-origin: CLI agent gate (`feature/cli-agent-gate`), 2026-11-30
-location: src/cli/lib/agentCall.ts (connectAgentSession), src/cli/lib/bootstrap.ts (headlessInit), src/mcp/headlessServer.ts, src/mcp/proxy/
-severity: medium
-reason: `pflow` now runs every command as an agent tool call through the same wrappers as `headlessServer.ts` (`setupCatalogTools`: audit, `mcp_enabled`, the `legacy-unnamed` host gate, scope check, response filter, writer lock), but it still opens the database itself through `headlessInit`, the second-opener path Story 70.8 retires. The canonical agent path on `dev` is the stdio proxy relaying to the running app's ledger (AD-21). When 70.8 lands, `pflow` must become a ledger client instead of booting services. That needs two decisions out of scope here: a named host id for the CLI in the closed `ASSISTANT_HOST_IDS` set (it is `legacy-unnamed` today), and how the CLI discovers the ledger descriptor, given AD-21 forbids environment overrides. Until then, writes from `pflow` are refused `TOOL_OFF` while the app holds the writer lock, and its audit entries are not recorded while the process is read-only.
+origin: Story 71.8 review (blind hunter, edge-case hunter), 2026-11-26
+location: src/electron/main/agentDispatcher/agentRateLimiter.ts (check / record)
+source_spec: `_bmad-output/implementation-artifacts/spec-71-8-runaway-agents-are-stopped-and-sessions-expire.md`
+severity: medium (unverified in practice)
+reason: Ceilings are counted after a call in `record`, and 71.8's frozen rule lets the call that crosses a ceiling complete. Each session's lane in the 70.4 queue runs one call at a time, so the overshoot is one crossing call per open session of that host, up to the 32-slot queue: a host that opens many connections could pull up to about 32 × 500 entities past the ceiling in one burst. Fixing it means reserving in-flight headroom per host in `check` (or capping concurrent ceiling-bound calls per host), which is a design choice beyond a patch. Pairs naturally with DW-324 (per-host queue share).
 status: open

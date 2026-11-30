@@ -12,9 +12,11 @@
  *   a call refused by the full call queue (70.4) → `refused` / `queue_full`;
  *   a throw → `failed` / `internal_error`; an untyped `isError` →
  *   `failed` / `tool_error`; otherwise `succeeded` / null.
- * - Refusals coalesce per `(host, reason)` in one 10 s window: the first is
- *   written before the call returns, the rest become one summary row with
- *   `coalesced: n` when the window ends or on {@link flush}.
+ * - Refusals coalesce per `(host, reason)`: the first is written before the
+ *   call returns, the rest become one summary row with `coalesced: n` when
+ *   the window ends or on {@link flush}. The window is 10 s, except for the
+ *   limiter's reasons (`RATE_LIMITED`, `session_ceiling`, Story 71.8): 60 s,
+ *   so a limiter hit is audited at most once per minute per host.
  * - Fail closed: {@link ready} is false without a sink or an HMAC key, and
  *   the dispatcher then refuses the call before its tool runs. A write that
  *   fails after the tool ran is logged only: the data has already left.
@@ -33,6 +35,7 @@ import type { AuditLogSink } from '../../../mcp/auditSink';
 import type { AgentToolName } from '../../../mcp/catalog';
 import { logger } from '../../../utils/logger';
 import {
+  REFUSAL_COALESCE_WINDOW_MS,
   RefusalCoalescer,
   type CoalescerScheduler,
   type RefusalSummary,
@@ -43,6 +46,10 @@ import type {
   AgentDispatchContext,
 } from './dispatcherSeams';
 import type { ParamsHasher } from './paramsHash';
+import {
+  AGENT_LIMITER_AUDIT_WINDOW_MS,
+  AGENT_LIMITER_REASONS,
+} from './agentRateLimits';
 import { extractReturnedEntityIds } from './returnedEntityIds';
 
 export interface CreateAgentCallAuditorOptions {
@@ -79,6 +86,15 @@ interface Suppressed {
   reason: AgentCallReason;
   at: string;
   profile: string;
+}
+
+const LIMITER_REASONS: ReadonlySet<string> = new Set(AGENT_LIMITER_REASONS);
+
+/** Story 71.8: a limiter hit is audited at most once per minute per host. */
+export function agentRefusalWindowMs(reason: string): number {
+  return LIMITER_REASONS.has(reason)
+    ? AGENT_LIMITER_AUDIT_WINDOW_MS
+    : REFUSAL_COALESCE_WINDOW_MS;
 }
 
 function windowKey(host_id: string, reason: string): string {
@@ -163,6 +179,7 @@ export function createAgentCallAuditor(
       void pending.finally(() => summaryWrites.delete(pending));
     },
     now: options.now,
+    windowMs: agentRefusalWindowMs,
     schedule: options.schedule,
   });
 

@@ -70,8 +70,9 @@ import type {
   UnifiedDedupMatcher,
   UnifiedMatchResult,
 } from './scoring/UnifiedDedupMatcher';
-import type { FsComparisonRecord } from './scoring/FellegiSunterMatcher';
+import { buildFsPair } from './scoring/buildFsPair';
 import type { BlockingKeyService } from './blocking/BlockingKeyService';
+import { rekeyContacts } from './blocking/rekeyContacts';
 import {
   extractContactFields,
   parseContactProperties,
@@ -99,9 +100,10 @@ export interface HistoricalDedupSweepDeps {
    * set-intersection and auto-merged two Apple (or Gmail) people after one
    * side got a newer LinkedIn row. When omitted, only `aId`/`bId` are
    * passed and `sameSource` falls back to whatever repo `matcher` itself
-   * was constructed with.
+   * was constructed with. DW-348: only live records count (a record a sync
+   * engine tombstoned — a deleted Apple card — is ignored).
    */
-  sourceRecordRepo?: ContactSourceRecordRepository;
+  sourceRecordRepo?: Pick<ContactSourceRecordRepository, 'getLiveByEntity'>;
 }
 
 export interface HistoricalDedupSweepOptions {
@@ -153,17 +155,6 @@ interface SweepRun {
    * re-read with what it gained.
    */
   fields: Map<string, BlockingKeyComputeInput>;
-}
-
-/**
- * Reinterprets a SQLite BLOB-as-Buffer as a Float32Array view over the same
- * underlying bytes. Duplicated from `UnifiedDedupMatcher`'s identical
- * private helper (no shared exported version exists — see that module's
- * doc comment for the same note).
- */
-function bufferToFloat32(buf: Buffer | null | undefined): Float32Array | null {
-  if (!buf || buf.byteLength % 4 !== 0) return null;
-  return new Float32Array(buf.buffer, buf.byteOffset, buf.byteLength / 4);
 }
 
 /**
@@ -319,28 +310,32 @@ export class HistoricalDedupSweep {
       }>(BACKFILL_BATCH_SQL, [afterId, batchSize]);
       if (rows.length === 0) return;
 
-      for (const row of rows) {
-        // Per-row isolation: one malformed/racing row (e.g. a concurrent
-        // blocking-key write for the same entity) must never abort the whole
-        // sweep. A skipped row still matches BACKFILL_BATCH_SQL, so it is
-        // retried next run.
-        // (Story 52.7 review)
-        try {
-          // DW-282: recompute from stored state (Email/Phone entities,
-          // properties, live source records — DW-298 precedence) — a
-          // properties-only rewrite would wipe a key those sources supplied.
-          this.deps.blockingKeyService.recomputeForEntity(row.id);
-        } catch (error) {
-          logger.error(
-            'HistoricalDedupSweep: blocking-key backfill failed for entity',
-            {
-              entityId: row.id,
-              error: error instanceof Error ? error.message : String(error),
-            }
-          );
-        }
-      }
+      this.backfillPage(rows.map((row) => row.id));
       afterId = rows.at(-1)!.id;
+    }
+  }
+
+  /**
+   * DW-345: re-key one backfill page through `rekeyContacts` — one batched
+   * stored-state read and one transaction, retried contact by contact if the
+   * batch throws (a no-longer-current id then has its key rows removed, as in
+   * the batch). DW-282: keys come from stored state (Email/Phone entities,
+   * properties, live source records — DW-298 precedence), never a
+   * properties-only rewrite. Skip-and-continue: never throws; a failed id
+   * still matches BACKFILL_BATCH_SQL, so it is retried next run.
+   */
+  private backfillPage(ids: readonly string[]): void {
+    const failedIds: string[] = [];
+    rekeyContacts(
+      this.deps.blockingKeyService,
+      ids,
+      'HistoricalDedupSweep backfill',
+      failedIds
+    );
+    if (failedIds.length > 0) {
+      logger.error('HistoricalDedupSweep: blocking-key backfill failed', {
+        failedIds,
+      });
     }
   }
 
@@ -509,48 +504,46 @@ export class HistoricalDedupSweep {
     b: ContactRow,
     run: SweepRun
   ): UnifiedMatchResult {
-    // Pass ids only. A single most-recent connector as `aSource`/`bSource`
-    // would short-circuit UnifiedDedupMatcher.resolveSameSource into a
-    // string compare and skip the connector-set intersection.
-    return this.deps.matcher.scorePair(
-      this.toFsRecord(a, run),
-      this.toFsRecord(b, run),
-      { aId: a.id, bId: b.id }
+    // Pass ids only: same-source is the live connector-set intersection,
+    // and a side with no live record is not same-source (DW-361). The scan
+    // also passes the `properties.source` strings, but the matcher ignores
+    // them whenever both sides' live records can be read, so the two paths
+    // agree.
+    // DW-347/DW-358: the shared pair builder scores the address the two
+    // share (see `buildFsPair`). The cached fields are not touched (they
+    // also drive blocking).
+    const [recordA, recordB] = buildFsPair(
+      { id: a.id, fields: this.fieldsOf(a, run), embedding: a.embedding },
+      { id: b.id, fields: this.fieldsOf(b, run), embedding: b.embedding }
     );
+    return this.deps.matcher.scorePair(recordA, recordB, {
+      aId: a.id,
+      bId: b.id,
+    });
   }
 
-  private toFsRecord(row: ContactRow, run: SweepRun): FsComparisonRecord {
-    const fields = this.fieldsOf(row, run);
-    return {
-      entityId: row.id,
-      email: fields.email ?? null,
-      phone: fields.phone ?? null,
-      firstName: fields.first_name ?? null,
-      lastName: fields.last_name ?? null,
-      company: fields.company ?? null,
-      linkedinUrl: fields.linkedin_url ?? null,
-      embedding: bufferToFloat32(row.embedding),
-    };
-  }
-
+  /** DW-348: a tombstoned record does not count as a source. */
   private hasSourceRecord(entityId: string): boolean {
-    return (this.deps.sourceRecordRepo?.getByEntity(entityId).length ?? 0) > 0;
+    return (
+      (this.deps.sourceRecordRepo?.getLiveByEntity(entityId).length ?? 0) > 0
+    );
   }
 
   /**
    * AC3: two contacts that share any connector are same-source, even when
    * their most-recent rows differ. Used as a sweep-level auto-merge guard
    * so this does not depend on the matcher also being wired with the repo.
+   * DW-348: live records only.
    */
   private entitiesShareAConnector(aId: string, bId: string): boolean {
     const repo = this.deps.sourceRecordRepo;
     if (!repo) return false;
     const connectorsA = new Set(
-      repo.getByEntity(aId).map((record) => record.connector)
+      repo.getLiveByEntity(aId).map((record) => record.connector)
     );
     if (connectorsA.size === 0) return false;
     return repo
-      .getByEntity(bId)
+      .getLiveByEntity(bId)
       .some((record) => connectorsA.has(record.connector));
   }
 

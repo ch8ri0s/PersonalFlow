@@ -584,11 +584,11 @@ describe('Entity IPC Handlers', () => {
   describe('kg:entity:update Handler — Story 52.5 Phase B provenance-on-write tap', () => {
     // Mirrors setupSourceRecordHandler above, additionally wiring
     // fieldProvenanceRepository + a real SurvivorshipService so the golden
-    // view computed from `getByEntity`'s fixture records is asserted
+    // view computed from `getLiveByEntity`'s fixture records is asserted
     // end-to-end (AC4/AC5: provenance can't disagree with what's written).
     const setupProvenanceHandler = (options: {
       upsert?: ReturnType<typeof vi.fn>;
-      getByEntity?: ReturnType<typeof vi.fn>;
+      getLiveByEntity?: ReturnType<typeof vi.fn>;
       upsertBatch?: ReturnType<typeof vi.fn>;
       entityType?: string;
     }) => {
@@ -626,7 +626,8 @@ describe('Entity IPC Handlers', () => {
         entityProjectionService: null,
         contactSourceRecordRepository: {
           upsert: options.upsert ?? vi.fn(),
-          getByEntity: options.getByEntity ?? vi.fn().mockReturnValue([]),
+          getLiveByEntity:
+            options.getLiveByEntity ?? vi.fn().mockReturnValue([]),
           getByConnectorRemoteId: vi.fn().mockReturnValue(undefined),
         } as any,
         fieldProvenanceRepository: {
@@ -640,9 +641,9 @@ describe('Entity IPC Handlers', () => {
     it('writes entity_field_provenance rows reflecting the manual source record just written', async () => {
       const upsertBatch = vi.fn();
       const handlerConfig = setupProvenanceHandler({
-        // The manual write above created this row; getByEntity simulates
+        // The manual write above created this row; getLiveByEntity simulates
         // reading it back for the golden-view computation.
-        getByEntity: vi.fn().mockReturnValue([
+        getLiveByEntity: vi.fn().mockReturnValue([
           {
             id: 'sr1',
             entityId: 'entity-123',
@@ -743,7 +744,7 @@ describe('Entity IPC Handlers', () => {
         throw new Error('provenance DB unavailable');
       });
       const handlerConfig = setupProvenanceHandler({
-        getByEntity: vi.fn().mockReturnValue([
+        getLiveByEntity: vi.fn().mockReturnValue([
           {
             id: 'sr1',
             entityId: 'entity-123',
@@ -769,13 +770,13 @@ describe('Entity IPC Handlers', () => {
     });
 
     it('skips the provenance write entirely when the source-record write itself failed', async () => {
-      const getByEntity = vi.fn().mockReturnValue([]);
+      const getLiveByEntity = vi.fn().mockReturnValue([]);
       const upsertBatch = vi.fn();
       const handlerConfig = setupProvenanceHandler({
         upsert: vi.fn().mockImplementation(() => {
           throw new Error('source record write failed');
         }),
-        getByEntity,
+        getLiveByEntity,
         upsertBatch,
       });
 
@@ -785,7 +786,7 @@ describe('Entity IPC Handlers', () => {
       });
 
       expect(result.success).toBe(true);
-      expect(getByEntity).not.toHaveBeenCalled();
+      expect(getLiveByEntity).not.toHaveBeenCalled();
       expect(upsertBatch).not.toHaveBeenCalled();
     });
   });

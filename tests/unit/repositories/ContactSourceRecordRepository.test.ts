@@ -338,6 +338,24 @@ describe('ContactSourceRecordRepository', () => {
       expect(records.map((r) => r.entityId).sort()).toEqual(['e1', 'e2']);
       expect(repo.getLiveByEntities([])).toEqual([]);
     });
+
+    it('orders records by entity, then creation time, the same for one id or many (DW-345)', () => {
+      repo.upsert(makeInput({ entityId: 'e2', remoteId: 'b' }), 'linkedin');
+      repo.upsert(makeInput({ entityId: 'e1', remoteId: 'late' }), 'linkedin');
+      repo.upsert(makeInput({ entityId: 'e1', remoteId: 'early' }), 'linkedin');
+      rawDb
+        .prepare(
+          `UPDATE contact_source_records SET created_at = CASE remote_id
+             WHEN 'early' THEN 100 WHEN 'late' THEN 200 ELSE 50 END`
+        )
+        .run();
+
+      const many = repo.getLiveByEntities(['e2', 'e1']).map((r) => r.remoteId);
+      const single = repo.getLiveByEntity('e1').map((r) => r.remoteId);
+
+      expect(many).toEqual(['early', 'late', 'b']);
+      expect(single).toEqual(['early', 'late']);
+    });
   });
 
   describe('getBySourceConnector (Story 53.5 Task 2)', () => {

@@ -226,6 +226,10 @@ describe('Merge carries the Sensitive flag; undo restores it (Story 72.1)', () =
       blockingKeyService: {
         upsertForEntity: () => undefined,
         recomputeForEntity: () => true,
+        recomputeForEntities: (ids: string[]) => ({
+          rekeyed: ids,
+          removed: [],
+        }),
         getCandidates: (id: string) => (id === first ? [second] : []),
         // DW-300: the full sweep reads stored state; none here beyond the
         // properties it falls back to.

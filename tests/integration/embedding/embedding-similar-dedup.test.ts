@@ -22,6 +22,7 @@ import {
   createTestDatabaseService,
   cleanTestDatabase,
 } from '../../helpers/test-database';
+import { ensureMigratedContactSourceRecordsTable } from '../../helpers/facade-factory';
 import { DuplicateScanService } from '../../../src/services/kg/workflows/DuplicateScanService';
 import { EMBEDDING_SIMILAR_COSINE_THRESHOLD } from '../../../src/services/kg/workflows/duplicateMatchStrategies';
 import type { DatabaseService } from '../../../src/types/services';
@@ -129,6 +130,8 @@ describe('Story 45.4 — embedding_similar fires through DuplicateScanService.ru
     for (const stmt of DUPLICATE_SUGGESTIONS_DDL) {
       dbService.db.prepare(stmt).run();
     }
+    // DW-358: the scan scores stored state, which reads live source records.
+    ensureMigratedContactSourceRecordsTable(dbService.db);
     scanService = new DuplicateScanService(dbService);
     await scanService.initialize();
   });

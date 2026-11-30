@@ -104,8 +104,13 @@ export class BlockingService {
       const pairs: Array<[NormalizedEntity, NormalizedEntity]> = [];
       const seenPairs = new Set<string>();
 
-      // Generate pairs within each block
-      for (const blockEntities of Array.from(blocks.values())) {
+      // Visit selective blocks first. The orchestration stage may cap this list,
+      // so broad blocks must not crowd out candidates supported by rarer keys.
+      const orderedBlocks = Array.from(blocks.entries()).sort(
+        ([keyA, entitiesA], [keyB, entitiesB]) =>
+          entitiesA.length - entitiesB.length || keyA.localeCompare(keyB)
+      );
+      for (const [, blockEntities] of orderedBlocks) {
         this.generatePairsFromBlock(blockEntities, pairs, seenPairs);
       }
 

@@ -193,7 +193,7 @@ const fakeShared: SharedServices = {
     structuredOutputValidator: {} as any,
   },
   kgCore: {
-    entityService: {} as any,
+    entityService: { onEntityEvent: vi.fn() } as any,
     relationshipService: {} as any,
     searchService: {} as any,
   },
@@ -235,6 +235,19 @@ describe('ElectronAdapter', () => {
     expect(
       grant.data?.tool_modes.find((t) => t.tool === 'remove-relation')?.mode
     ).toBe('off');
+  });
+
+  it('subscribes the Contact-delete audit redaction on the entity facade (DW-335)', async () => {
+    const { onEntityEvent } = fakeShared.kgCore.entityService as unknown as {
+      onEntityEvent: ReturnType<typeof vi.fn>;
+    };
+    onEntityEvent.mockClear();
+
+    await new ElectronAdapter().bootstrap(fakeShared, {
+      notesPath: '/mock/test-notes',
+    });
+
+    expect(onEntityEvent).toHaveBeenCalledWith('deleted', expect.any(Function));
   });
 
   it('returns ElectronServices with all domains populated', async () => {

@@ -5,8 +5,11 @@
  *
  * Each id is recomputed from its stored state; an id that is no longer a
  * current Contact (a merged-away loser, a deleted contact) has its key row
- * removed instead, so it stops surfacing as a dedup candidate. Every id is
- * isolated: a failure is logged and never thrown, and never stops the
+ * removed instead, so it stops surfacing as a dedup candidate. DW-345: the
+ * ids are first re-keyed together (`recomputeForEntities`: one batched read,
+ * one transaction); if that batch throws, nothing of it was written and every
+ * id is retried on its own, so one bad contact never drops the others. Every
+ * id is isolated: a failure is logged and never thrown, and never stops the
  * remaining ids. Callers must run this AFTER their write has committed.
  *
  * @module deduplication/blocking/rekeyContacts
@@ -14,10 +17,10 @@
 import { logger } from '../../../../../utils/logger';
 import type { BlockingKeyService } from './BlockingKeyService';
 
-/** The two `BlockingKeyService` methods a re-key needs. */
+/** The `BlockingKeyService` methods a re-key needs. */
 export type BlockingKeyRekeyer = Pick<
   BlockingKeyService,
-  'recomputeForEntity' | 'removeForEntity'
+  'recomputeForEntities' | 'recomputeForEntity' | 'removeForEntity'
 >;
 
 /**
@@ -31,8 +34,32 @@ export function rekeyContacts(
   operation: string,
   failedIds?: string[]
 ): number {
+  const ids = [...new Set(entityIds)];
+  if (ids.length === 0) return 0;
+  try {
+    service.recomputeForEntities(ids);
+    return ids.length;
+  } catch (error) {
+    logger.warn(
+      `${operation}: batched blocking-key re-key failed; retrying per contact`,
+      {
+        contacts: ids.length,
+        error: error instanceof Error ? error.message : String(error),
+      }
+    );
+  }
+  return rekeyEach(service, ids, operation, failedIds);
+}
+
+/** The per-contact path: each id in its own try, failures collected. */
+function rekeyEach(
+  service: BlockingKeyRekeyer,
+  ids: readonly string[],
+  operation: string,
+  failedIds?: string[]
+): number {
   let ok = 0;
-  for (const entityId of new Set(entityIds)) {
+  for (const entityId of ids) {
     try {
       if (!service.recomputeForEntity(entityId)) {
         service.removeForEntity(entityId);

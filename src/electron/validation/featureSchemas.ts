@@ -140,6 +140,9 @@ export const privacyGetAgentHostGrantSchema = z.object({
   host_id: assistantHostIdSchema,
 });
 
+// Story 71.4: every known Assistant Host's grant (the settings host matrix).
+export const privacyListAgentHostGrantsSchema = z.object({}).optional();
+
 export const privacyUpdateAgentHostGrantSchema = z
   .object({
     host_id: assistantHostIdSchema,
@@ -366,6 +369,7 @@ export const privacySchemas = {
   grantConsent: privacyGrantConsentSchema,
   revokeConsent: privacyRevokeConsentSchema,
   getAgentHostGrant: privacyGetAgentHostGrantSchema,
+  listAgentHostGrants: privacyListAgentHostGrantsSchema,
   updateAgentHostGrant: privacyUpdateAgentHostGrantSchema,
   declineConsent: privacyDeclineConsentSchema,
   getConsent: privacyGetConsentSchema,

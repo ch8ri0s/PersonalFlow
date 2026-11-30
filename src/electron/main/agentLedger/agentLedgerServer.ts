@@ -285,6 +285,11 @@ export class AgentLedgerServer {
     return this.sessions.revokeHost(host_id);
   }
 
+  /** Clears `revoked` on `host_id`'s sessions (Story 71.4); see the registry. */
+  restoreHost(host_id: AssistantHostId): number {
+    return this.sessions.restoreHost(host_id);
+  }
+
   private accept(socket: Socket): void {
     const key = this.key;
     if (!key) {

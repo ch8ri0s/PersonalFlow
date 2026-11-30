@@ -11,6 +11,9 @@
  * Sync (manual "Sync now", `outlook:sync`): an `OutlookSyncRunner` walks the
  * Graph per-folder contact deltas through the host-composed engine handed
  * over as `ctx.contactSync` — the plugin never constructs a core service.
+ * Story 54.5: an `OutlookAutoSyncScheduler` adds the interval and app-focus
+ * triggers through the same runner, gated on the `autoSync` plugin setting;
+ * its timers and focus subscription are released on unload and rollback.
  *
  * Epic-62 activation consent: the `outlook` gate is built here from
  * `ctx.consentService` / `ctx.settingsService` and injected into the OAuth
@@ -20,15 +23,19 @@
  * Electron, the OAuth redirect handler, another plugin, or `src/services/**`.
  */
 import { logger } from '../../utils/logger';
-import { OUTLOOK_OAUTH_COMPLETED_EVENT } from '../../shared/ipcChannelAllowlist';
+import {
+  OUTLOOK_OAUTH_COMPLETED_EVENT,
+  OUTLOOK_SYNC_PROGRESS_EVENT,
+} from '../../shared/ipcChannelAllowlist';
 import type { Plugin, PluginContext } from '../core/types';
 import { createActivationConsentGate } from '../core/activationConsent';
 import { OutlookOAuthService } from './services/oauth/OutlookOAuthService';
 import { OutlookConnector } from './OutlookConnector';
 import { registerOutlookHandlers } from './handlers/outlookHandlers';
 import { OutlookSyncRunner } from './sync/OutlookSyncRunner';
+import { OutlookAutoSyncScheduler } from './sync/OutlookAutoSyncScheduler';
 
-export { OUTLOOK_OAUTH_COMPLETED_EVENT };
+export { OUTLOOK_OAUTH_COMPLETED_EVENT, OUTLOOK_SYNC_PROGRESS_EVENT };
 
 export class OutlookPlugin implements Plugin {
   readonly name = 'outlook';
@@ -37,6 +44,7 @@ export class OutlookPlugin implements Plugin {
   private oauthService: OutlookOAuthService | null = null;
   private connector: OutlookConnector | null = null;
   private syncRunner: OutlookSyncRunner | null = null;
+  private autoSync: OutlookAutoSyncScheduler | null = null;
   private registeredChannels: string[] = [];
   private unsubscribeCompleted: (() => void) | null = null;
 
@@ -100,6 +108,15 @@ export class OutlookPlugin implements Plugin {
           });
         });
       });
+
+      this.autoSync = new OutlookAutoSyncScheduler({
+        runner: this.syncRunner,
+        settings: ctx.settings,
+        emitProgress: (event) =>
+          ctx.electron.sendToRenderer(OUTLOOK_SYNC_PROGRESS_EVENT, event),
+        onWindowFocus: (callback) => ctx.electron.onWindowFocus(callback),
+      });
+      this.autoSync.start();
 
       logger.info(
         `Outlook plugin loaded — ${this.registeredChannels.length} IPC channels registered`
@@ -181,6 +198,7 @@ export class OutlookPlugin implements Plugin {
   }
 
   private releaseRegistrations(ctx: PluginContext): void {
+    this.autoSync?.stop();
     this.unsubscribeCompleted?.();
     this.oauthService?.dispose();
     for (const channel of this.registeredChannels) {
@@ -196,6 +214,7 @@ export class OutlookPlugin implements Plugin {
     this.oauthService = null;
     this.connector = null;
     this.syncRunner = null;
+    this.autoSync = null;
     this.registeredChannels = [];
     this.context = null;
   }

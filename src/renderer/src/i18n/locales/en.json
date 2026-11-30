@@ -1076,7 +1076,10 @@
       "outlook": {
         "name": "Outlook",
         "description": "Microsoft 365 cloud connection with read-only access to your Outlook contacts",
-        "connectedToast": "Outlook connected as {{email}}"
+        "connectedToast": "Outlook connected as {{email}}",
+        "autoSyncLabel": "Automatic sync",
+        "autoSyncDescription": "Sync Outlook contacts about every 15 minutes and when you return to the app",
+        "autoSyncUpdateFailed": "Could not save the automatic sync setting. Try again."
       }
     },
     "general": "General",

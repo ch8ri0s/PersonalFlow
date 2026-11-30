@@ -9,20 +9,33 @@
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import React from 'react';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import {
+  act,
+  render,
+  screen,
+  fireEvent,
+  waitFor,
+} from '@testing-library/react';
 import i18next from 'i18next';
 import en from '../../../../../src/renderer/src/i18n/locales/en.json';
 import fr from '../../../../../src/renderer/src/i18n/locales/fr.json';
 
-const { mockSync, mockGetSyncStatus, mockGetSyncHealth, toastApi } = vi.hoisted(
-  () => ({
-    mockSync: vi.fn(),
-    mockGetSyncStatus: vi.fn(),
-    mockGetSyncHealth: vi.fn(),
-    // One stable object, as the real (memoized) useToast returns.
-    toastApi: { error: vi.fn(), success: vi.fn() },
-  })
-);
+const {
+  mockSync,
+  mockGetSyncStatus,
+  mockGetSyncHealth,
+  mockSettingsGet,
+  mockSettingsUpdate,
+  toastApi,
+} = vi.hoisted(() => ({
+  mockSync: vi.fn(),
+  mockGetSyncStatus: vi.fn(),
+  mockGetSyncHealth: vi.fn(),
+  mockSettingsGet: vi.fn(),
+  mockSettingsUpdate: vi.fn(),
+  // One stable object, as the real (memoized) useToast returns.
+  toastApi: { error: vi.fn(), success: vi.fn() },
+}));
 
 vi.mock('../../../../../src/renderer/src/hooks/app/useToast', () => ({
   useToast: () => toastApi,
@@ -33,6 +46,10 @@ vi.mock('../../../../../src/renderer/src/ipc/clients', () => ({
     sync: (...args: unknown[]) => mockSync(...args),
     getSyncStatus: (...args: unknown[]) => mockGetSyncStatus(...args),
     getSyncHealth: (...args: unknown[]) => mockGetSyncHealth(...args),
+  },
+  settingsClient: {
+    get: (...args: unknown[]) => mockSettingsGet(...args),
+    update: (...args: unknown[]) => mockSettingsUpdate(...args),
   },
 }));
 
@@ -59,6 +76,11 @@ vi.mock('../../../../../src/renderer/src/hooks', () => ({
 
 import { OutlookSyncSection } from '../../../../../src/renderer/src/components/settings/panels/OutlookSyncSection';
 import { OUTLOOK_SYNC_REAUTH_KEY } from '../../../../../src/renderer/src/components/settings/panels/hooks/useOutlookSync';
+import {
+  OUTLOOK_AUTO_SYNC_SETTING_KEY,
+  OUTLOOK_AUTO_SYNC_WRITE_FAILED_KEY,
+} from '../../../../../src/renderer/src/components/settings/panels/hooks/useOutlookAutoSync';
+import { OUTLOOK_SYNC_PROGRESS_EVENT } from '../../../../../src/shared/ipcChannelAllowlist';
 import {
   resetOutlookSyncCompletionStore,
   subscribeToOutlookSyncCompletion,
@@ -94,6 +116,8 @@ beforeEach(() => {
   resetOutlookSyncCompletionStore();
   mockGetSyncStatus.mockResolvedValue(idleStatus());
   mockGetSyncHealth.mockResolvedValue({ success: true, data: null });
+  mockSettingsGet.mockResolvedValue({ success: true, data: null });
+  mockSettingsUpdate.mockResolvedValue({ success: true, data: {} });
 });
 
 describe('OutlookSyncSection', () => {
@@ -394,6 +418,193 @@ describe('OutlookSyncSection', () => {
       expect(screen.getByRole('status')).toHaveTextContent(`${KEY}.completed`)
     );
   });
+});
+
+describe('OutlookSyncSection — auto-sync (Story 54.5)', () => {
+  const A = 'integrationServices.outlook';
+  let progressHandler: ((data?: unknown) => void) | undefined;
+  let unsubscribe: ReturnType<typeof vi.fn>;
+
+  beforeEach(() => {
+    progressHandler = undefined;
+    unsubscribe = vi.fn();
+    Object.defineProperty(globalThis, 'kg', {
+      value: {
+        on: vi.fn((channel: string, handler: (data?: unknown) => void) => {
+          if (channel === OUTLOOK_SYNC_PROGRESS_EVENT)
+            progressHandler = handler;
+          return unsubscribe;
+        }),
+      },
+      writable: true,
+      configurable: true,
+    });
+  });
+
+  it('shows a labelled switch, on by default when the setting is unset', async () => {
+    render(<OutlookSyncSection />);
+    const toggle = screen.getByRole('switch', { name: `${A}.autoSyncLabel` });
+    expect(toggle).toHaveAttribute('aria-checked', 'true');
+    expect(toggle).toHaveAccessibleDescription(`${A}.autoSyncDescription`);
+    await waitFor(() =>
+      expect(mockSettingsGet).toHaveBeenCalledWith({
+        key: OUTLOOK_AUTO_SYNC_SETTING_KEY,
+      })
+    );
+    expect(OUTLOOK_AUTO_SYNC_SETTING_KEY).toBe('plugin.outlook.autoSync');
+  });
+
+  it.each([
+    ['false', 'false'],
+    [false, 'false'],
+    ['true', 'true'],
+  ])('reads a stored %j as aria-checked=%s', async (stored, checked) => {
+    mockSettingsGet.mockResolvedValue({ success: true, data: stored });
+    render(<OutlookSyncSection />);
+    await waitFor(() =>
+      expect(screen.getByRole('switch')).toHaveAttribute(
+        'aria-checked',
+        checked
+      )
+    );
+  });
+
+  it("writes 'false' then 'true' as the user flips it", async () => {
+    render(<OutlookSyncSection />);
+    const toggle = screen.getByRole('switch');
+    await waitFor(() => expect(mockSettingsGet).toHaveBeenCalled());
+
+    fireEvent.click(toggle);
+    await waitFor(() =>
+      expect(toggle).toHaveAttribute('aria-checked', 'false')
+    );
+    expect(mockSettingsUpdate).toHaveBeenLastCalledWith({
+      key: OUTLOOK_AUTO_SYNC_SETTING_KEY,
+      value: 'false',
+    });
+
+    fireEvent.click(toggle);
+    await waitFor(() => expect(toggle).toHaveAttribute('aria-checked', 'true'));
+    expect(mockSettingsUpdate).toHaveBeenLastCalledWith({
+      key: OUTLOOK_AUTO_SYNC_SETTING_KEY,
+      value: 'true',
+    });
+  });
+
+  it.each([
+    [
+      'a failed result',
+      () =>
+        mockSettingsUpdate.mockResolvedValue({ success: false, error: 'x' }),
+    ],
+    [
+      'a rejected write',
+      () => mockSettingsUpdate.mockRejectedValue(new Error('ipc')),
+    ],
+  ])(
+    '%s keeps the switch on and shows an error notice',
+    async (_label, arrange) => {
+      arrange();
+      render(<OutlookSyncSection />);
+      const toggle = screen.getByRole('switch');
+      await waitFor(() => expect(mockSettingsGet).toHaveBeenCalled());
+
+      fireEvent.click(toggle);
+
+      await waitFor(() =>
+        expect(toastApi.error).toHaveBeenCalledWith(
+          i18next.t(OUTLOOK_AUTO_SYNC_WRITE_FAILED_KEY)
+        )
+      );
+      expect(toggle).toHaveAttribute('aria-checked', 'true');
+      expect(toggle).toHaveAttribute('aria-disabled', 'false');
+    }
+  );
+
+  it('ignores a click while a write is pending', async () => {
+    let finish!: (value: unknown) => void;
+    mockSettingsUpdate.mockReturnValue(
+      new Promise((resolve) => {
+        finish = resolve;
+      })
+    );
+    render(<OutlookSyncSection />);
+    const toggle = screen.getByRole('switch');
+    await waitFor(() => expect(mockSettingsGet).toHaveBeenCalled());
+
+    fireEvent.click(toggle);
+    await waitFor(() =>
+      expect(toggle).toHaveAttribute('aria-disabled', 'true')
+    );
+    fireEvent.click(toggle);
+    expect(mockSettingsUpdate).toHaveBeenCalledTimes(1);
+    finish({ success: true, data: {} });
+    await waitFor(() =>
+      expect(toggle).toHaveAttribute('aria-checked', 'false')
+    );
+  });
+
+  it('a background run shows busy, then reloads the health readout when it finishes', async () => {
+    render(<OutlookSyncSection />);
+    await waitFor(() => expect(mockGetSyncHealth).toHaveBeenCalledTimes(1));
+    const button = screen.getByTestId('outlook-sync-now-button');
+
+    act(() => progressHandler?.({ phase: 'started', trigger: 'interval' }));
+    expect(button).toHaveAttribute('aria-busy', 'true');
+    expect(button).toHaveTextContent(`${KEY}.syncing`);
+
+    act(() =>
+      progressHandler?.({
+        phase: 'finished',
+        trigger: 'interval',
+        status: 'completed',
+      })
+    );
+    expect(button).toHaveAttribute('aria-busy', 'false');
+    await waitFor(() => expect(mockGetSyncHealth).toHaveBeenCalledTimes(2));
+    // A background run never raises a toast or a notice.
+    expect(toastApi.error).not.toHaveBeenCalled();
+    expect(screen.getByRole('status')).toHaveTextContent('');
+  });
+
+  it('ignores malformed progress and unsubscribes on unmount', async () => {
+    const { unmount } = render(<OutlookSyncSection />);
+    await waitFor(() => expect(mockGetSyncHealth).toHaveBeenCalledTimes(1));
+    act(() => progressHandler?.({ phase: 'bogus' }));
+    act(() => progressHandler?.(undefined));
+    expect(screen.getByTestId('outlook-sync-now-button')).toHaveAttribute(
+      'aria-busy',
+      'false'
+    );
+    unmount();
+    expect(unsubscribe).toHaveBeenCalled();
+  });
+});
+
+describe('auto-sync wording (real locales)', () => {
+  it.each([
+    ['en', en],
+    ['fr', fr],
+  ])(
+    '%s has the switch label, description and error notice',
+    (_lng, resources) => {
+      const outlook = (
+        resources as unknown as {
+          settings: {
+            integrationServices: { outlook: Record<string, string> };
+          };
+        }
+      ).settings.integrationServices.outlook;
+      for (const key of [
+        'autoSyncLabel',
+        'autoSyncDescription',
+        'autoSyncUpdateFailed',
+      ]) {
+        expect(outlook[key]).toEqual(expect.any(String));
+        expect(outlook[key].length).toBeGreaterThan(0);
+      }
+    }
+  );
 });
 
 describe('completed-sync wording (real locales)', () => {

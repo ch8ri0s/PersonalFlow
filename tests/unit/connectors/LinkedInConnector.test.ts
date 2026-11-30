@@ -79,6 +79,7 @@ const mockCtx: Partial<PluginContext> = {
     openPath: vi.fn().mockResolvedValue(''),
     getResourcePath: vi.fn().mockReturnValue('/mock/path'),
     sendToRenderer: vi.fn(),
+    onWindowFocus: vi.fn(() => () => {}),
   } as any,
   secureConfig: {
     getOAuthCredential: vi.fn(),

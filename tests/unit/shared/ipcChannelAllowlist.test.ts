@@ -7,6 +7,7 @@ import {
   isIpcEventChannelAllowed,
   isIpcInvokeChannelAllowed,
   OUTLOOK_OAUTH_COMPLETED_EVENT,
+  OUTLOOK_SYNC_PROGRESS_EVENT,
 } from '../../../src/shared/ipcChannelAllowlist';
 import {
   isLinkedInTabForwardedKey,
@@ -62,6 +63,12 @@ describe('ipcChannelAllowlist', () => {
       expect(isIpcInvokeChannelAllowed(channel)).toBe(true);
     }
     expect(buildIpcSecurityWhitelist()).toContain('outlook:*');
+  });
+
+  it('allows the Outlook background sync progress event (Story 54.5)', () => {
+    expect(OUTLOOK_SYNC_PROGRESS_EVENT).toBe('outlook:sync:progress');
+    expect(isIpcEventChannelAllowed(OUTLOOK_SYNC_PROGRESS_EVENT)).toBe(true);
+    expect(IPC_EVENT_CHANNELS).toContain(OUTLOOK_SYNC_PROGRESS_EVENT);
   });
 
   it('allows the Gmail loopback failure event (DW-201)', () => {

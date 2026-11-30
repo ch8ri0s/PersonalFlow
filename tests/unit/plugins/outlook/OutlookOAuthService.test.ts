@@ -130,6 +130,7 @@ function buildHarness(options: HarnessOptions = {}) {
     openPath: vi.fn(),
     getResourcePath: vi.fn(),
     sendToRenderer: vi.fn().mockResolvedValue(undefined),
+    onWindowFocus: vi.fn(() => () => {}),
   };
 
   const secureConfig = {

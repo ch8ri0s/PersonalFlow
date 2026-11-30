@@ -78,6 +78,11 @@ export function setContactWorkflowService(
   _lazyContactWorkflowService = svc;
 }
 
+/** True once the composition root has handed over the contact workflow. */
+export function isHostComposed(): boolean {
+  return _lazyContactWorkflowService !== null;
+}
+
 /**
  * Initialize integration services
  */
@@ -229,6 +234,43 @@ function buildCaptureReconciler(deps: {
 }
 
 /**
+ * Story 54.5 — `ElectronAccess.onWindowFocus`: listen to Electron's
+ * `browser-window-focus`. Electron is imported lazily (like the other
+ * `electron` capabilities), so an unsubscribe called before the import
+ * settles still prevents the listener from ever being attached.
+ *
+ * `isReady` holds focus events back until the host has finished composing:
+ * the window exists (and can take focus) before the contact workflow is set,
+ * and a focus-triggered sync in that gap would fail every contact creation.
+ */
+export function subscribeWindowFocus(
+  callback: () => void,
+  isReady: () => boolean = () => true
+): () => void {
+  let disposed = false;
+  let detach: (() => void) | null = null;
+  const listener = (): void => {
+    if (!disposed && isReady()) callback();
+  };
+  void import('electron')
+    .then(({ app }) => {
+      if (disposed) return;
+      app.on('browser-window-focus', listener);
+      detach = () => app.removeListener('browser-window-focus', listener);
+    })
+    .catch((error: unknown) => {
+      logger.warn('Window focus subscription unavailable', {
+        error: error instanceof Error ? error.message : String(error),
+      });
+    });
+  return () => {
+    disposed = true;
+    detach?.();
+    detach = null;
+  };
+}
+
+/**
  * Build an PluginContext for a plugin.
  * Extracted from initializeIntegrationServices for max-lines compliance.
  * Exported so tests can pin the host wiring (e.g. Story 54.2 `contactSync`).
@@ -350,6 +392,8 @@ export function buildElectronContext(
           win.webContents.send(channel, data);
         }
       },
+      onWindowFocus: (callback) =>
+        subscribeWindowFocus(callback, isHostComposed),
     },
     secureConfig: {
       getOAuthCredential: async (provider, key) => {

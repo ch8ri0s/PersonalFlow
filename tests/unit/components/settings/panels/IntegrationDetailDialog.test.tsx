@@ -261,6 +261,16 @@ describe('IntegrationDetailDialog', () => {
       );
       expect(screen.queryByTestId('outlook-sync-section')).toBeNull();
     });
+
+    it('drops the static "Auto-sync enabled" claim: Outlook owns a real switch (Story 54.5)', () => {
+      render(
+        <IntegrationDetailDialog {...defaultProps} service={outlook(true)} />
+      );
+      expect(
+        screen.queryByTestId('integration-detail-configuration')
+      ).toBeNull();
+      expect(screen.queryByText('Auto-sync enabled')).toBeNull();
+    });
   });
 
   describe('Rendering', () => {

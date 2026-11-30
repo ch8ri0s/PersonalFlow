@@ -7,7 +7,7 @@
  * gate run against a mocked PluginContext (mirrors `createMockElectronContext`
  * in the Gmail tests).
  */
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 vi.mock('../../../../src/utils/logger', () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
@@ -15,8 +15,10 @@ vi.mock('../../../../src/utils/logger', () => ({
 
 import {
   OUTLOOK_OAUTH_COMPLETED_EVENT,
+  OUTLOOK_SYNC_PROGRESS_EVENT,
   OutlookPlugin,
 } from '../../../../src/plugins/outlook/index';
+import { OUTLOOK_AUTO_SYNC_INTERVAL_MS } from '../../../../src/plugins/outlook/sync/OutlookAutoSyncScheduler';
 import type { PluginContext } from '../../../../src/plugins/core/types';
 import { OUTLOOK_OAUTH_COMPLETED_EVENT as SHARED_COMPLETED_EVENT } from '../../../../src/shared/ipcChannelAllowlist';
 
@@ -45,6 +47,7 @@ function createMockElectronContext(options: ContextOptions = {}) {
   >();
   const callbacks = new Map<string, CallbackHandler>();
   const registeredChannels = new Set<string>();
+  const focusListeners = new Set<() => void>();
 
   const ipcFactory = {
     register: vi.fn((config: { channel: string }) => {
@@ -105,6 +108,12 @@ function createMockElectronContext(options: ContextOptions = {}) {
     openPath: vi.fn(),
     getResourcePath: vi.fn(),
     sendToRenderer: vi.fn().mockResolvedValue(undefined),
+    onWindowFocus: vi.fn((callback: () => void) => {
+      focusListeners.add(callback);
+      return () => {
+        focusListeners.delete(callback);
+      };
+    }),
   };
   const secureConfig = {
     getOAuthCredential: vi.fn(async (_p: string, key: string) =>
@@ -156,6 +165,7 @@ function createMockElectronContext(options: ContextOptions = {}) {
     entities,
     callbacks,
     registeredChannels,
+    focusListeners,
     ipcFactory,
     connectorRegistry,
     electron,
@@ -561,6 +571,95 @@ describe('OutlookPlugin — contact sync (Story 54.2)', () => {
       reason: 'consent',
     });
     expect(runSync).not.toHaveBeenCalled();
+  });
+});
+
+describe('OutlookPlugin — automatic sync triggers (Story 54.5)', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  /** Progress events the plugin sent to the renderer. */
+  function progressEvents(m: MockContext): unknown[] {
+    return m.electron.sendToRenderer.mock.calls
+      .filter(([channel]) => channel === OUTLOOK_SYNC_PROGRESS_EVENT)
+      .map(([, data]) => data);
+  }
+
+  it('subscribes to window focus once and arms the interval on load', async () => {
+    const m = createMockElectronContext();
+    const plugin = new OutlookPlugin();
+    await plugin.onLoad(m.ctx);
+
+    expect(m.electron.onWindowFocus).toHaveBeenCalledTimes(1);
+    expect(m.focusListeners.size).toBe(1);
+    expect(vi.getTimerCount()).toBe(1);
+    await plugin.onUnload();
+  });
+
+  it('a tick goes through the runner: a not-connected account is a silent skip', async () => {
+    const m = createMockElectronContext();
+    const plugin = new OutlookPlugin();
+    await plugin.onLoad(m.ctx);
+
+    await vi.advanceTimersByTimeAsync(OUTLOOK_AUTO_SYNC_INTERVAL_MS * 1.1);
+
+    expect(m.ctx.settings.get).toHaveBeenCalledWith('autoSync');
+    expect(progressEvents(m)).toEqual([
+      { phase: 'started', trigger: 'interval' },
+      {
+        phase: 'finished',
+        trigger: 'interval',
+        status: 'skipped',
+        reason: 'not_connected',
+      },
+    ]);
+    await plugin.onUnload();
+  });
+
+  it("runs nothing while the autoSync setting is 'false'", async () => {
+    const m = createMockElectronContext({
+      pluginSettings: { autoSync: 'false' },
+    });
+    const plugin = new OutlookPlugin();
+    await plugin.onLoad(m.ctx);
+
+    await vi.advanceTimersByTimeAsync(OUTLOOK_AUTO_SYNC_INTERVAL_MS * 3);
+    for (const listener of m.focusListeners) listener();
+    await vi.advanceTimersByTimeAsync(5_000);
+
+    expect(progressEvents(m)).toEqual([]);
+    await plugin.onUnload();
+  });
+
+  it('leaves no timer or focus listener after unload', async () => {
+    const m = createMockElectronContext();
+    const plugin = new OutlookPlugin();
+    await plugin.onLoad(m.ctx);
+    for (const listener of m.focusListeners) listener(); // debounce pending
+
+    await plugin.onUnload();
+
+    expect(m.focusListeners.size).toBe(0);
+    expect(vi.getTimerCount()).toBe(0);
+    await vi.advanceTimersByTimeAsync(OUTLOOK_AUTO_SYNC_INTERVAL_MS * 3);
+    expect(progressEvents(m)).toEqual([]);
+  });
+
+  it('rolls back the armed timer when the focus subscription throws', async () => {
+    const m = createMockElectronContext();
+    m.electron.onWindowFocus.mockImplementationOnce(() => {
+      throw new Error('no app');
+    });
+    const plugin = new OutlookPlugin();
+
+    await expect(plugin.onLoad(m.ctx)).rejects.toThrow('no app');
+
+    expect(vi.getTimerCount()).toBe(0);
+    expect(m.registeredChannels.size).toBe(0);
   });
 });
 

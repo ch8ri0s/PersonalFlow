@@ -68,6 +68,7 @@ function createMockDmaContext(
       openPath: vi.fn().mockResolvedValue(''),
       getResourcePath: vi.fn().mockResolvedValue('/tmp/extensions/linkedin'),
       sendToRenderer: vi.fn(),
+      onWindowFocus: vi.fn(() => () => {}),
     } as any,
     secureConfig: {
       getOAuthCredential: vi.fn().mockResolvedValue('dma-client-id'),

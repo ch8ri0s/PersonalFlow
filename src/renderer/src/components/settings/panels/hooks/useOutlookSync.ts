@@ -11,6 +11,11 @@
  * the sync section (it only shows for a connected account), so the
  * expired-sign-in explanation is also raised as a toast, which outlives it.
  * Both happen even when the section was closed mid-run.
+ *
+ * Story 54.5: a background (interval / app-focus) run shows as busy too, and
+ * its `finished` progress event bumps `healthRefreshKey` so the health
+ * readout reloads. The card reload itself is the app-root
+ * `useOutlookSyncProgress`, which runs whether or not this section is open.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -23,6 +28,7 @@ import {
 } from '../../../../ipc/operations/outlookOperations';
 import { publishOutlookSyncCompletion } from '../../../../hooks/app/outlookSyncCompletionStore';
 import { useToast } from '../../../../hooks/app/useToast';
+import { subscribeToOutlookSyncProgress } from '../../../../hooks/app/useOutlookSyncProgress';
 
 /** The expired-sign-in explanation (same text as the section's notice). */
 export const OUTLOOK_SYNC_REAUTH_KEY =
@@ -73,12 +79,16 @@ function isReauthSkip(outcome: OutlookSyncOutcome | undefined): boolean {
 export interface UseOutlookSyncReturn {
   busy: boolean;
   notice: OutlookSyncNotice | null;
+  /** Changes after every finished background run. */
+  healthRefreshKey: number;
   syncNow: () => Promise<void>;
 }
 
 export function useOutlookSync(): UseOutlookSyncReturn {
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<OutlookSyncNotice | null>(null);
+  const [backgroundBusy, setBackgroundBusy] = useState(false);
+  const [healthRefreshKey, setHealthRefreshKey] = useState(0);
   const mounted = useRef(true);
   const toast = useToast();
   const { t } = useTranslation();
@@ -110,5 +120,23 @@ export function useOutlookSync(): UseOutlookSyncReturn {
     };
   }, [syncNow]);
 
-  return { busy, notice, syncNow };
+  useEffect(
+    () =>
+      subscribeToOutlookSyncProgress((progress) => {
+        if (progress.phase === 'started') {
+          setBackgroundBusy(true);
+          return;
+        }
+        setBackgroundBusy(false);
+        setHealthRefreshKey((key) => key + 1);
+      }),
+    []
+  );
+
+  return {
+    busy: busy || backgroundBusy,
+    notice,
+    healthRefreshKey,
+    syncNow,
+  };
 }

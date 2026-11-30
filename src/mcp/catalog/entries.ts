@@ -22,6 +22,7 @@ import * as z from 'zod/v4';
 import { GAP_REVIEW_MAX_PAGE } from '../../shared/gapReviewLimits';
 import { RECENCY_HALF_LIFE_DAYS } from '../../services/kg/integrations/recencyConstants';
 import type { AgentToolEntry } from './types';
+import { AGENT_ORIGINS } from '../../shared/agentSurface/agentProposal';
 import {
   FIND_PATH_MAX_DEPTH,
   GAP_ANALYSIS_DEFAULT_PAGE_SIZE,
@@ -226,7 +227,7 @@ export const PROPOSE_CONTACT = defineAgentTool({
   name: 'propose-contact',
   title: 'Propose Contact',
   description:
-    "Queue a person you discovered (e.g. an email correspondent) as a suggestion the user reviews in PersonalFLOW's Suggestions view. Applies the app's noise filter and dedup; never creates the contact directly.",
+    "Queue a person you discovered (e.g. an email correspondent) as a suggestion the user reviews in PersonalFLOW's Suggestions view. Applies the app's noise filter and dedup; a person who may already be a contact is queued flagged `possible_duplicate_of` an existing contact id for the user to decide. It never merges, and never creates the contact directly.",
   input: z.object({
     email: z.string().email().describe("The person's email address"),
     name: z
@@ -259,12 +260,22 @@ export const PROPOSE_CONTACT = defineAgentTool({
       .min(0)
       .optional()
       .describe('Emails the user sent TO this address in the same window'),
+    // Story 77.1: hosts see the three values; an absent or unknown one is
+    // never refused — it becomes undefined here and is stored as
+    // `pasted_content` (the least trusted origin).
+    origin: z
+      .enum(AGENT_ORIGINS)
+      .optional()
+      .catch(undefined)
+      .describe(
+        "Where this person's details came from: 'user_request' (the user asked you to add them), 'pasted_content' (text the user pasted or you read), or 'host_connector' (one of your own connectors, e.g. a mailbox). Shown to the user; defaults to 'pasted_content'."
+      ),
   }),
   class: 'propose-only',
   profiles: FULL,
   annotations: ADDITIVE,
   directEligible: false,
-  requires: ['agentReadService'],
+  requires: ['agentReadService', 'proposalDuplicateMatcher'],
 });
 
 // ── graph ──────────────────────────────────────────────────────────────────

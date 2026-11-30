@@ -42,6 +42,35 @@ export function isAssistantHostId(value: unknown): value is AssistantHostId {
 }
 
 /**
+ * Story 71.6 (Olivier, 2026-11-25, conservative): whether a host can send
+ * what it reads to a cloud model. Only `lm-studio` and `anythingllm` are
+ * local; `goose`, `hermes` and `legacy-unnamed` count as cloud because they
+ * can use a cloud model. Read by Agent Activity's weekly counter.
+ */
+export const ASSISTANT_HOST_IS_CLOUD: Readonly<
+  Record<AssistantHostId, boolean>
+> = {
+  'claude-desktop': true,
+  'claude-code': true,
+  'codex-cli': true,
+  'chatgpt-desktop': true,
+  cursor: true,
+  goose: true,
+  hermes: true,
+  'lm-studio': false,
+  anythingllm: false,
+  'legacy-unnamed': true,
+};
+
+/** True for a cloud host; an id outside the closed set counts as cloud. */
+export function isCloudAssistantHost(hostId: string): boolean {
+  const entry = Object.entries(ASSISTANT_HOST_IS_CLOUD).find(
+    ([id]) => id === hostId
+  );
+  return entry ? entry[1] : true;
+}
+
+/**
  * The generic failure text of an agent tool call: the dispatcher's answer
  * when a tool or seam throws, and `add-contact`'s answer for every failure
  * (Story 72.5, D3), so a collision with a private record reads exactly like
@@ -81,7 +110,10 @@ export interface AgentErrorBody {
   error: {
     code: AgentErrorCode;
     message: string;
-    /** A retry hint in milliseconds (Story 70.4: `RATE_LIMITED` / queue full). */
+    /**
+     * A retry hint in milliseconds (Story 70.4: queue full; Story 71.8: the
+     * per-host budget and ceilings).
+     */
     retry_after_ms?: number;
   };
 }
@@ -132,6 +164,37 @@ export const QUEUE_FULL_MESSAGE =
 export function queueFullResult(): AgentErrorResult {
   return agentErrorResult('RATE_LIMITED', QUEUE_FULL_MESSAGE, {
     retry_after_ms: QUEUE_FULL_RETRY_AFTER_MS,
+  });
+}
+
+export const RATE_LIMITED_MESSAGE =
+  'This assistant is calling PersonalFLOW too quickly. Wait for retry_after_ms, then try again.';
+
+export const SESSION_CEILING_MESSAGE =
+  'This assistant has read as much of PersonalFLOW as it may for now. Wait for retry_after_ms, then try again.';
+
+/** A retry hint rounded up to whole seconds, at least one second. */
+export function roundRetryAfterMs(ms: number): number {
+  return Math.max(1000, Math.ceil(ms / 1000) * 1000);
+}
+
+/**
+ * Story 71.8: the answer to a call over its host's per-minute budget:
+ * `RATE_LIMITED` with a retry hint rounded up to whole seconds.
+ */
+export function rateLimitedResult(retry_after_ms: number): AgentErrorResult {
+  return agentErrorResult('RATE_LIMITED', RATE_LIMITED_MESSAGE, {
+    retry_after_ms: roundRetryAfterMs(retry_after_ms),
+  });
+}
+
+/**
+ * Story 71.8: the answer to a call from a host at one of its ceilings. The
+ * code is `RATE_LIMITED`; the audit records the reason `session_ceiling`.
+ */
+export function sessionCeilingResult(retry_after_ms: number): AgentErrorResult {
+  return agentErrorResult('RATE_LIMITED', SESSION_CEILING_MESSAGE, {
+    retry_after_ms: roundRetryAfterMs(retry_after_ms),
   });
 }
 

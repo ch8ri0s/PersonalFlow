@@ -12,4 +12,6 @@ export interface AppEvents {
   'app:open-agent-activity': undefined;
   /** Story 71.9: a pending host's first-call notice (no payload). */
   'app:open-agent-access': undefined;
+  /** Story 71.6: the auditor wrote an agent call row (no payload). */
+  'app:agent-activity-recorded': undefined;
 }

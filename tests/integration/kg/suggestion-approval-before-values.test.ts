@@ -167,6 +167,7 @@ describe('suggestion approval records before-values (Story 77.6)', () => {
         last_name: 'Hopper',
         email: 'grace@navy.test',
         provenance: { host_id: 'claude-desktop', session_id: 'sess-1' },
+        agent_confidence: 0.83,
       },
       'agent:claude-desktop'
     );
@@ -182,6 +183,9 @@ describe('suggestion approval records before-values (Story 77.6)', () => {
     };
     expect(entity.created_by).toBe('agent:claude-desktop');
     expect(JSON.parse(entity.properties)).not.toHaveProperty('provenance');
+    expect(JSON.parse(entity.properties)).not.toHaveProperty(
+      'agent_confidence'
+    );
     const relation = env.db
       .prepare(`SELECT created_by FROM relations WHERE id = ?`)
       .get(result.data!.emailRelation!.id) as { created_by: string };

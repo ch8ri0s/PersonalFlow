@@ -2,7 +2,7 @@
 /**
  * Per-host grant vocabulary (Story 71.3, AD-25): the one place that names
  * the tool modes, the merge line, the enabled-host defaults (with their one
- * per-tool override) and the 69.9 toggle groups. The main process, the
+ * per-tool override) and the Direct-eligible tools. The main process, the
  * headless MCP server and the renderer all read it.
  *
  * Pure TypeScript with no imports, like `agentSurfaceTypes.ts`: callers pass
@@ -178,56 +178,18 @@ export function resolveToolMode(
   return isToolModeForClass(stored, toolClass) ? stored : 'off';
 }
 
-// ── 69.9 toggle groups ─────────────────────────────────────────────────────
+/**
+ * The only tools that will ever take `direct` (AD-23, 2026-10-27): adding a
+ * note and recording an interaction on an existing in-scope contact. Direct
+ * itself stays unavailable until Story 79.2; the host matrix shows it
+ * disabled, worded "not yet available" for these tools only.
+ */
+export const DIRECT_ELIGIBLE_TOOLS: readonly string[] = [
+  'add-note',
+  'record-interaction',
+];
 
-/** The three switches of the 69.9 panel. */
-export const TOGGLE_GROUPS = ['read', 'write', 'end_relationships'] as const;
-export type ToggleGroup = (typeof TOGGLE_GROUPS)[number];
-
-/** Which switch drives `tool`. */
-export function toggleGroupOf(
-  tool: string,
-  toolClass: AgentToolClassName
-): ToggleGroup {
-  if (tool === END_RELATIONSHIP_TOOL) return 'end_relationships';
-  return toolClass === 'read' ? 'read' : 'write';
-}
-
-/** The mode a switch writes to every tool of its group. */
-export function toggleGroupMode(
-  group: ToggleGroup,
-  on: boolean
-): AgentToolMode {
-  if (!on) return 'off';
-  return group === 'read' ? 'on' : 'propose';
-}
-
-/** A tool's resolved mode, as the grant bridge carries it. */
-export interface ToolModeEntry {
-  tool: string;
-  mode: string;
-  toolClass: AgentToolClassName;
-}
-
-/** A switch shows on when no tool in its group is `off` (and the group has one). */
-export function isToggleGroupOn(
-  group: ToggleGroup,
-  entries: readonly ToolModeEntry[]
-): boolean {
-  const members = entries.filter(
-    (entry) => toggleGroupOf(entry.tool, entry.toolClass) === group
-  );
-  return members.length > 0 && members.every((entry) => entry.mode !== 'off');
-}
-
-/** The `{ tool, mode }` writes one switch flip makes. */
-export function toggleGroupWrites(
-  group: ToggleGroup,
-  on: boolean,
-  entries: readonly ToolModeEntry[]
-): { tool: string; mode: AgentToolMode }[] {
-  const mode = toggleGroupMode(group, on);
-  return entries
-    .filter((entry) => toggleGroupOf(entry.tool, entry.toolClass) === group)
-    .map((entry) => ({ tool: entry.tool, mode }));
+/** True when `tool` may ever be set to `direct` (see {@link DIRECT_ELIGIBLE_TOOLS}). */
+export function isDirectEligibleTool(tool: string): boolean {
+  return DIRECT_ELIGIBLE_TOOLS.includes(tool);
 }

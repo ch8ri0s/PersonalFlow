@@ -126,10 +126,29 @@ describe('ConsentService host consent (Story 71.3)', () => {
     });
   });
 
-  it('revoking a host with no Consent writes nothing and reports it absent', async () => {
+  it('revoking a never-granted host records a revoked Consent, audited (Story 71.4: Ignore = revoke)', async () => {
     const result = await service.revokeHostConsent('hermes');
-    expect(result.data).toMatchObject({ granted: false, revoked_at: null });
-    expect(audit.logEvent).not.toHaveBeenCalled();
+    expect(result.data).toMatchObject({
+      host_id: 'hermes',
+      granted: false,
+      granted_at: null,
+      revoked_at: expect.any(String),
+    });
+    const stored = await service.getHostConsent('hermes');
+    expect(stored.data).toMatchObject({
+      granted: false,
+      revoked_at: expect.any(String),
+    });
+    expect(audit.logEvent).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(audit.logEvent.mock.calls[0][2].metadata_json)).toEqual({
+      action: 'revoke',
+      scopes: [],
+      host_id: 'hermes',
+    });
+    // Another host is untouched.
+    expect(
+      (await service.getHostConsent('cursor')).data?.revoked_at
+    ).toBeNull();
   });
 
   it('getHostConsent: absent shape with no row; fails on an unreadable row or query', async () => {

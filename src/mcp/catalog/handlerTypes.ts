@@ -45,6 +45,20 @@ export interface AgentToolResult {
  */
 export interface AgentToolCallContext {
   scope: AgentReadScope;
+  /**
+   * Story 77.1: who is calling, filled by the ledger dispatcher from its call
+   * context. Absent on the headless MCP path (until 70.8), where a proposal
+   * keeps the legacy `mcp-agent` stamp.
+   */
+  caller?: AgentToolCaller;
+}
+
+/** The ledger session a dispatcher-routed call belongs to (Story 77.1). */
+export interface AgentToolCaller {
+  host_id: string;
+  session_id: string;
+  /** ISO time the dispatcher received the call. */
+  at: string;
 }
 
 export type AgentToolHandler<TEntry extends AgentToolEntry> = (

@@ -322,7 +322,12 @@ describe('the gate-decided seam in createAgentDispatcher (Story 71.9)', () => {
       }),
       limiter: {
         check: async () =>
-          limited ? agentErrorResult('RATE_LIMITED', 'slow down') : null,
+          limited
+            ? {
+                result: agentErrorResult('RATE_LIMITED', 'slow down'),
+                reason: 'RATE_LIMITED' as const,
+              }
+            : null,
       },
       createHandler: () => handler,
       auditor: testAuditor(audit.sink, {

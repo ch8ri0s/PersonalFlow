@@ -164,7 +164,21 @@ describe('consent grant single-writer property (NFR4)', WHOLE_TREE_SCAN, () => {
       .map(relPath)
       .sort();
 
-    expect(callers).toEqual(['src/renderer/src/hooks/useConsent.ts']);
+    // Story 71.4: the settings host matrix enables an Assistant Host
+    // (`agent_host`, keyed per host) — written by AgentHostGrantService in
+    // main, not an activation consent. It may name no other integration.
+    expect(callers).toEqual([
+      'src/renderer/src/hooks/privacy/useAgentHostGrants.ts',
+      'src/renderer/src/hooks/useConsent.ts',
+    ]);
+    const matrixHook = readFileUtf8(
+      join(RENDERER_ROOT, 'src/hooks/privacy/useAgentHostGrants.ts')
+    );
+    const integrations = [
+      ...matrixHook.matchAll(/integrationType:\s*'([^']+)'/g),
+    ].map((match) => match[1]);
+    expect(integrations.length).toBeGreaterThan(0);
+    expect(new Set(integrations)).toEqual(new Set(['agent_host']));
   });
 
   it('main-process ConsentService.grantConsent callers are exactly backfill + privacyHandlers', () => {

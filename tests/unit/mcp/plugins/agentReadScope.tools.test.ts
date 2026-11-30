@@ -467,7 +467,9 @@ describe('propose-contact (D3)', () => {
 
     expect(JSON.stringify(collided)).toBe(JSON.stringify(dismissed));
     expect(withoutEnvelope(JSON.parse(collided.content[0].text))).toEqual({
-      status: 'already_pending_or_dismissed',
+      result: 'refused',
+      reason: 'dismissed',
+      legacy_status: 'already_pending_or_dismissed',
       email: 'carl@secret.example',
       message:
         'A suggestion for this address is already pending, or the user dismissed one before. Not re-proposed.',

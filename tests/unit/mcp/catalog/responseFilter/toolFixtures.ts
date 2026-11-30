@@ -223,11 +223,16 @@ export const TOOL_FIXTURES: {
     }),
     company_created: false,
     note_created: true,
+    result: 'applied',
   },
-  'update-contact': { contact: contact(ALEX_ENTITY, { phones: true }) },
+  'update-contact': {
+    contact: contact(ALEX_ENTITY, { phones: true }),
+    result: 'applied',
+  },
   'add-note': {
     success: true,
     contact: tainted({ id: IDS.alex, first_name: 'Alex', last_name: 'Rivera' }),
+    result: 'applied',
   },
   'record-interaction': {
     success: true,
@@ -243,13 +248,17 @@ export const TOOL_FIXTURES: {
       interaction_type: 'email',
       source: 'agent',
     },
+    result: 'applied',
   },
+  // Story 77.1: write tools answer through `writeResults.ts`.
   'propose-contact': {
-    status: 'already_contact',
+    legacy_status: 'already_contact',
     contact: contact(ALEX_ENTITY),
     message:
       'This person is already a contact. Use record-interaction to log the exchange instead.',
     email: 'alex@acme.example',
+    result: 'refused',
+    reason: 'already_contact',
   },
   'link-contacts': {
     relation: {
@@ -259,6 +268,7 @@ export const TOOL_FIXTURES: {
       to: tainted({ id: IDS.sam, name: 'Sam Okonkwo' }),
       context: 'Introduced by Kim',
     },
+    result: 'applied',
   },
   'remove-relation': {
     removed: true,
@@ -266,5 +276,6 @@ export const TOOL_FIXTURES: {
     relation_id: IDS.relation,
     ended_on: '2026-11-23',
     note: 'Relationship marked as ended — history preserved for point-in-time queries.',
+    result: 'applied',
   },
 };

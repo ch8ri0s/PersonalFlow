@@ -37,6 +37,7 @@ import type {
   SuggestionRedactionCounts,
   AuditAction,
   CreateSuggestionInput,
+  PendingCap,
   SuggestionQueryOptions,
   SuggestionStatus,
 } from './AISuggestion.types';
@@ -109,6 +110,16 @@ export class AISuggestionRepositoryFacade extends BaseRepository<
       rows.map((row) => row.id)
     );
     return rows;
+  }
+
+  /** Story 77.1: a create the pending cap may refuse (null, nothing written). */
+  async createWithinPendingCap(
+    input: CreateSuggestionInput,
+    cap: PendingCap
+  ): Promise<AISuggestionRow | null> {
+    const row = await this.crud.createWithinPendingCap(input, cap);
+    if (row) this.announce('created', [row.id]);
+    return row;
   }
 
   async findById(id: string): Promise<AISuggestionRow | null> {

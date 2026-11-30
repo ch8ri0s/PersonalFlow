@@ -602,6 +602,7 @@ describe('agent read scope (Story 72.5) — both paths, real SQLite', () => {
         },
         company_created: false,
         note_created: false,
+        result: 'applied',
       });
       expect(result.content[0].text).not.toContain(ids.carl);
     });
@@ -699,7 +700,9 @@ describe('agent read scope (Story 72.5) — both paths, real SQLite', () => {
         email: 'carl.private@secret.example',
       });
       expect(payloadOf(proposal)).toEqual({
-        status: 'already_pending_or_dismissed',
+        result: 'refused',
+        reason: 'dismissed',
+        legacy_status: 'already_pending_or_dismissed',
         email: 'carl.private@secret.example',
         message:
           'A suggestion for this address is already pending, or the user dismissed one before. Not re-proposed.',

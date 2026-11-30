@@ -2715,7 +2715,8 @@ location: src/renderer/src/i18n/locales/en.json:1726
 source_spec: `spec-dw-172-gmail-revoke-copy-honesty.md`
 severity: low
 reason: en.json revokeConfirmExportOrDeleteMac and fr.json revokeConfirmExportOrDeleteMac are unchanged. Contacts → Export only exports (pages/contacts/ContactActions.tsx export item). The DW-172 intent explicitly says to leave the Mac variant alone, so this is pre-existing and out of scope. The new real-catalog test pins the Mac string byte for byte, so a future reword must update that row.
-status: open
+status: done 2026-11-24
+resolution: Lot M (`spec-dw-272-273-274-revoke-clause-paths.md`) — the Mac clause (en/fr) now pairs the export path with export only ("You can export that data … from Contacts → Actions → Export Contacts"); the real-catalog test's DW-172 delete-verb guard now runs over the Mac clause as well as the Gmail one, in en and fr.
 triaged: 2026-11-19 still open — en.json:1861 / fr.json:1554 revokeConfirmExportOrDeleteMac still say 'export or delete ... from Contacts → Export'; Export only exports.
 
 ### DW-273: The Mac Contacts revoke clause says "via Delete Imported Contacts in this dialog", but that button lives in the parent IntegrationDetailDialog, not in the revoke confirmation where the sentence is
@@ -2725,7 +2726,8 @@ location: src/renderer/src/i18n/locales/en.json:1726
 source_spec: `spec-dw-172-gmail-revoke-copy-honesty.md`
 severity: low
 reason: RevokeConfirmDialog in IntegrationConsentRow.tsx shows only Cancel and Revoke consent. The Delete Imported Contacts control is in IntegrationDetailDialog.tsx. This is pre-existing Mac copy that the intent excludes from DW-172.
-status: open
+status: done 2026-11-24
+resolution: Lot M — the Mac clause names the bulk delete's real location: "Delete Imported Contacts in the Integration Details window behind this confirmation" (fr: "… dans la fenêtre Détails de l'intégration, derrière cette confirmation"), not "in this dialog"; tests assert "this dialog" / "cette boîte de dialogue" are gone.
 triaged: 2026-11-19 still open — en.json:1861 still says 'via Delete Imported Contacts in this dialog' while RevokeConfirmDialog (IntegrationConsentRow.tsx:140-185) shows only Cancel/Revoke; the button lives in IntegrationDetailDialog.
 
 ### DW-274: The "Contacts → Export" breadcrumb in both revoke clauses is approximate. The real path is Contacts page → Actions menu → Export Contacts.
@@ -2735,7 +2737,8 @@ location: src/renderer/src/pages/contacts/ContactActions.tsx:63
 source_spec: `spec-dw-172-gmail-revoke-copy-honesty.md`
 severity: low
 reason: pages/contacts/ContactActions.tsx renders export as the contact-actions-export-item inside the tCommon('actions') dropdown. The label is pre-existing in both the Gmail and Mac strings, and the DW-172 intent prescribes it verbatim.
-status: open
+status: done 2026-11-24
+resolution: Lot M — both revoke clauses (Gmail/Outlook and Mac, en/fr) give the real path Contacts → Actions → Export Contacts (fr: Contacts → Actions → Exporter des Contacts), matching the `contacts.exportContacts` menu label; the real-catalog tests pin the new strings.
 triaged: 2026-11-19 still open — en.json:1860-1861 still use 'Contacts → Export'; real path is the Actions dropdown item contact-actions-export-item 'Export Contacts' (ContactActions.tsx:64-67).
 
 ### DW-275: The retrospective workflow never runs check:epic-close itself; it is only documented in the root CLAUDE.md Commands line and the script header.
@@ -2899,6 +2902,7 @@ source_spec: `_bmad-output/planning-artifacts/epics/epic-77-agents-propose-i-dec
 severity: medium
 update: 2026-11-20, Story 71.3: `CONSENT_DEFAULTS` no longer exists. The headless write tools now run when the `legacy-unnamed` grant gives them `propose` (the default once agent access is on, except `remove-relation`, which defaults to `off`), as direct writes under divergence C (DW-293). The attribution gap below is unchanged.
 reason: Notis refuses a write whose caller has not declared an agent name, so every write is attributable and never reads as the user's own. PersonalFLOW plans the same in two halves. The audit half is done: since Story 71.2 the ledger dispatcher writes the AD-25 tuple `{ at, host_id, session_id, profile, tool, outcome, reason, entity_ids_returned, params_hash }` (`src/electron/main/agentDispatcher/agentCallAuditor.ts`), with `host_id` from the self-asserted `--host` in `hello`. The data half is still open: Story 77.1 (the `{ host_id, session_id, tool, origin, at }` stamp in `payload.provenance`) and Story 77.6 (`created_by` = `agent:<host_id>`) are backlog. Until they ship: (1) six `write`-class tools (`add-contact`, `update-contact`, `add-note`, `record-interaction`, `link-contacts`, `remove-relation`) write directly once `mcp_enabled` is on, because `CONSENT_DEFAULTS.write` is `true` in `src/mcp/consent.ts`; (2) none of them stamps the host on what it writes, and only `record-interaction` stamps a source, the generic `'agent'`. A record written by an agent therefore cannot be traced to its host from the graph itself, only by joining the audit's `entity_ids_returned`. (3) The headless server path (`src/mcp/server.ts` → `setupServerTools` → `installAuditLogging` in `src/mcp/audit.ts`) still records "AI agent invoked MCP tool …" with no host, by design since it has no session. Options: (a) leave it, since 77.1/77.6 close it and AD-23 turns host writes into proposals; (b) until then, stamp `source_context: agent:<host_id>` on the observations the six write tools create, reusing the dispatcher's `host_id`. Do NOT add a `dry_run` parameter to the write tools. AD-23 makes host writes proposals by default, which is a stronger preview than a dry run; revisit only if Story 79.2 Direct Write ships without one.
+update: 2026-11-26, Story 77.1: the proposal half of the data gap is closed. A `propose-contact` call through the ledger dispatcher is stored with `source_context = agent:<host_id>` and `payload.provenance = { host_id, session_id, tool, origin, at }` (`src/mcp/plugins/contacts/tools/proposeContact.ts`, `ContactSuggestionPipeline`), and 77.6's applier writes `created_by = agent:<host_id>` when it is approved. Still open until 77.4 / 77.5 route them through proposals: the six write-class tools are not served to ledger hosts, and on the headless path they still write directly with no host stamp.
 status: open
 
 ### DW-291: Five integration descriptors and a second `ConnectorRegistry` drift from AD-9; consolidate toward one manifest per integration
@@ -2926,7 +2930,8 @@ location: src/services/kg/privacy/AgentHostGrantService.ts (`enableLegacyOnAgent
 source_spec: `_bmad-output/implementation-artifacts/spec-71-3-approve-each-agent-the-first-time-it-connects.md`
 severity: low
 reason: `enableLegacyOnAgentAccess` never touches an existing row, and no renderer code calls `privacyClient.grantConsent({ integrationType: 'agent_host', hostId })`. A `legacy-unnamed` row left pending (a ledger `hello` as `legacy-unnamed`) or revoked (the revoke IPC), and any named host left pending by `ensurePendingGrant`, therefore cannot be enabled from the app, although `HOST_NOT_ENABLED_MESSAGE` and SKILL.md tell assistants to have the user "enable it in Settings". No 71.3 UI path reaches these states. Owner: Story 71.4 (Enable / Ignore in the host matrix).
-status: open
+status: closed
+resolution: Story 71.4 (2026-11-25, `_bmad-output/implementation-artifacts/spec-71-4-revoke-a-single-agent-without-breaking-the-others.md`). The settings host matrix (`src/renderer/src/components/settings/panels/AgentHostMatrix.tsx`) lists every host from `kg:privacy:listAgentHostGrants` and offers Enable on pending and revoked rows, through `kg:privacy:grantConsent` → `AgentHostGrantService.enableHost`.
 
 ### DW-295: Grant-update audit rows use `metadata_json.action: 'update'`, which the consent audit decoder does not know
 
@@ -2935,7 +2940,8 @@ location: src/services/kg/privacy/AgentHostGrantService.ts (`auditUpdate`), src/
 source_spec: `_bmad-output/implementation-artifacts/spec-71-3-approve-each-agent-the-first-time-it-connects.md`
 severity: medium
 reason: `ConsentAuditAction` / `decodeConsentAuditMetadata` accept only grant, revoke, grandfather and decline, so a generic `consent_change` reader would list these rows as unreadable (`CORRUPT_CONSENT_AUDIT_ROW`). Nothing reads `agent_host` history today (`getConsentHistory` refuses it), and per-host rows are told apart only by `host_id` inside `metadata_json`. Decide the history read and the action vocabulary when Story 71.4 (host matrix) or 71.6 (Agent Activity) first reads them.
-status: open
+status: closed
+resolution: Story 71.4 (2026-11-25, `_bmad-output/implementation-artifacts/spec-71-4-revoke-a-single-agent-without-breaking-the-others.md`). `update` joined `CONSENT_AUDIT_ACTIONS` in `src/services/kg/privacy/consentAuditMetadata.ts`; an update row decodes as a readable entry (`scopes: []`) when it names its `host_id`. Pinned by `tests/unit/services/kg/privacy/consentAuditMetadata.test.ts` and the service's "decodable consent_change" test.
 
 ### DW-296: Unverified — the ledger gate's grant cache is cleared only by `AgentHostGrantService` writes
 
@@ -2953,7 +2959,8 @@ location: src/services/kg/privacy/ConsentService.ts (`writeRevoke` for `agent_ho
 source_spec: `_bmad-output/implementation-artifacts/spec-71-3-approve-each-agent-the-first-time-it-connects.md`
 severity: low
 reason: A pending host has a grant row but no `Consent` entity, so `revokeHostConsent` returns the absent shape: no audit row, and the host stays `pending` (still refused `HOST_NOT_ENABLED`, so never wider). Reachable only through the revoke IPC, which no 71.3 UI calls. Decide in Story 71.4 whether "Ignore" / revoke on a pending host records a revoked Consent.
-status: open
+status: closed
+resolution: Story 71.4 (2026-11-25, `_bmad-output/implementation-artifacts/spec-71-4-revoke-a-single-agent-without-breaking-the-others.md`). Revoking (or Ignoring) a pending host now records a revoked `Consent`, audited `revoke`, so the host reads `revoked` and its calls get `CONSENT_REVOKED`; Enable undoes it (`ConsentService.writeRevoke` → `revokedHostConsent`). A host without a row is refused `NOT_FOUND`.
 
 ## Deferred from: implementation of 54-2-per-folder-delta-sync-into-the-engine (2026-10-14; merged from dev on 2026-10-16)
 
@@ -3867,7 +3874,8 @@ location: src/services/kg/workflows/deduplication/blocking/contactKeyFields.ts (
 source_spec: `spec-dw-346-347-348-source-record-dedup.md`
 severity: medium
 reason: A role or shared mailbox (info@, a household address) counts as an identity match. Since DW-347, and on all three dedup paths since DW-358 (the full sweep, the background/manual scan and the creation-time check share `buildFsPair`), a non-precedence shared mailbox on both sides scores email = 1; it already did when both sides' precedence value was the mailbox. Two different people at the same company or household can then reach the auto band on name similarity plus the mailbox. Consider excluding role mailboxes from identity agreement, or requiring the shared value to be a precedence value on at least one side.
-status: open
+status: done 2026-11-28
+resolution: Lot Z (`spec-dw-359-361-dedup-rules.md`) — a role or automated mailbox is no email evidence when scoring, neither a match nor a mismatch. The automated-sender and role/list local parts moved from `ContactClassifier` into one leaf module, `src/shared/matching/roleEmailAddresses.ts` (`AUTOMATED_LOCAL_PARTS`, `ROLE_LOCAL_PARTS`, both frozen); the classifier reads them from there and still matches the exact lower-cased local part, so its results are unchanged. `isRoleEmailAddress` matches the local part trimmed, lower-cased and with any `+tag` removed; a malformed address (no `@`, empty local part or empty domain) is not a role address. `buildFsPair` passes it to `extractSharedEmail` (new optional `ignore`, which drops matching addresses from both sides' precedence value and list before the shared pick); with nothing shared, a side whose precedence email is a role address falls back to its first non-role address in the same precedence order (`extractEmailExcluding`), else none, so a real mismatch still scores disagree. The full sweep, the scan and the creation-time check all get the rule through `buildFsPair`; the `scoreNormalized` adapter (`UnifiedDedupMatcher.toFsRecord`, the `DeduplicationService` → `ComparisonService` pipeline) applies the same rule and fallback. Phones, blocking keys and candidate lookup are unchanged: a role address still finds candidates (shared phones: DW-368). `emailParser.ts`'s `MACHINE_SENDER_PREFIXES` subset is untouched (its comment now points to the shared module). Tests: `roleEmailAddresses.test.ts` (case, `+tag`, exact local part, malformed including `info@`, frozen lists); `creationTimeDedupRouting.test.ts`, the `buildFsPair` cases driven through `scoreBestMatchCandidate` because the ADR-009 gate keeps `scoring/` imports out of the dedup unit directory: shared `info@` only scores email missing; a role precedence plus a shared personal address agrees on the personal one; a role precedence with nothing shared falls back to the first non-role address and scores disagree; a role-only side gets no email (plus personal addresses unchanged); `contactKeyFields.test.ts` (`ignore`); `UnifiedDedupMatcher.test.ts` (`scoreNormalized`: shared `info@` only scores missing; role precedence fallback scores disagree, and agree on the same address); `ContactClassifier.test.ts` (`info+x@acme.com` is not mailing_list while `isRoleEmailAddress` says role); `dedup-path-parity.integration.test.ts` (real SQLite: a pair sharing only `info@acme.com` with matching names scores email missing and no auto band on the sweep and the scan; with the fix reverted it reaches auto). The corpus gate numbers did not move (autoMerged 1, queued 2, truncatedCandidates 0, skippedKeepSeparate 0).
 
 ### DW-361: The sweep and the scan can disagree on same-source when one side has no live source record
 
@@ -3876,7 +3884,8 @@ location: src/services/kg/workflows/deduplication/scoring/UnifiedDedupMatcher.ts
 source_spec: `spec-dw-356-357-358-dedup-path-parity.md`
 severity: medium
 reason: When both sides have live source records, every path uses the connector intersection. When one side has none, the sweep passes ids only, so `resolveSameSource` returns false; the scan also passes the `properties.source` strings, so it falls back to the string compare and can return true, which downgrades an auto-band pair to review. The same pair can therefore get a different band from the sweep and the scan. Settling on one rule (drop the string fallback, or give the sweep the strings) changes which pairs get downgraded, so it needs the corpus gate and a user decision.
-status: open
+status: done 2026-11-28
+resolution: Lot Z (`spec-dw-359-361-dedup-rules.md`) — live records only (user decision 2026-11-28). `UnifiedDedupMatcher.sameSourceFromLiveRecords` decides whenever both sides can be read (a preloaded connector set, or the repo plus an id): both have live records → the sets intersect; either has none → not same-source. The `aSource`/`bSource` strings are consulted only when a side cannot be read (a missing id, as at creation time, or no repo). The scan's loader now gives every contact of a loaded chunk a set, empty when it has no live record, and `scanPairOf` passes no set for a contact that was not loaded (failed load, past the deadline), so the matcher reads it by id like the sweep (or compares strings when no repo is wired). Comments updated in `HistoricalDedupSweep.scorePair`, `DuplicateScanService.scoreContactPair`, `duplicateScanFields` and `buildFsPair`. `scoreNormalized` resolves same-source the same way, but `sameSource` only changes the band and `scoreNormalized` returns no band, so the rule has no observable effect there. After review: a side known to have no live record (an empty preloaded set, or a repo read returning none) is not same-source even when the other side is unreadable, so the creation-time check is not same-source when the candidate has no live record (it still compares strings when the candidate has one); a repo read that throws is logged and that side is treated as unreadable (DW-367, fixed here). Changed expectations: the `UnifiedDedupMatcher.test.ts` case "a side with no live record falls back to the source strings" now expects false (DW-361 rule), and the parity case "a side with no live record falls back to the properties.source compare" is now the acceptance test (A live Apple, B none, equal strings → not same-source on the sweep and the scan); the failed-load parity case now expects not same-source, because the matcher reads the live records by id (apple vs gmail) instead of comparing the equal strings. New tests: missing id with live records on the other side (strings), missing id with the other side known empty (false), missing id with preloaded `bConnectors` (strings), a known-empty side against an unreadable one (false), no repo (strings), empty preloaded set, a throwing repo (logged, strings, no throw), and `duplicateScanFields.test.ts` for the loaded-empty vs unloaded sets; the creation-time parity case pins the string compare through the real entry point. A further changed expectation: the matcher test "a missing id still uses the source strings, without reading the repo" now expects false, because its repo returns no live record for the candidate (known empty); the string case is kept with a candidate that has one. The corpus gate numbers did not move (autoMerged 1, queued 2, truncatedCandidates 0, skippedKeepSeparate 0).
 
 ### DW-362: The creation-time check builds the persisted candidate from its properties, not its stored state
 
@@ -3911,6 +3920,37 @@ origin: research note `_bmad-output/planning-artifacts/research/technical-code-m
 location: src/electron/main/agentDispatcher/agentDispatcher.ts, src/mcp/catalog/registerCatalog.ts
 severity: low
 reason: Hosts now run tools from code (Anthropic programmatic tool calling, host-side code mode), so one script can issue many calls back to back with no model turn in between. The AD-22 pipeline is per call by design, but no test drives it that way. Add an integration test where one host session issues a burst of read calls and assert: one audit row per call, the rate limit refuses the calls over the limit with a typed error, and the response filter (redacted fields, AD-25) applies to every response. Not a known defect; a missing proof. The id skips DW-356 to DW-359 because open branches already use them.
+
+- source_spec: none
+  summary: Story 77.1 contact-page half — on a contact's detail page, fields that came from approved agent proposals show "via {host}, {date} · accepted by you", derived from the approved proposals and never from entity properties (FR-8, UX-DR5).
+  evidence: Split from Story 77.1 by Olivier on 2026-11-26 (bmad-build multi-goal check, "A + B now, C later"); it reads the provenance stamp 77.1 adds, so it ships after it.
+
+### DW-371: The agent pending cap is per (host, session), so a host that reconnects starts a fresh 50
+
+origin: Story 77.1 review (edge-case hunter), 2026-11-27
+location: src/repositories/aiSuggestion/AISuggestionCRUDRepository.ts (`createWithinPendingCap`), src/services/kg/integrations/ContactSuggestionPipeline.ts
+source_spec: `_bmad-output/implementation-artifacts/spec-77-1-every-agent-proposal-says-which-agent-sent-it-and-asking-first-becomes-the-default.md`
+severity: medium (unverified in practice)
+reason: The frozen 77.1 rule keys the cap on `(host_id, session_id)`. A session is one proxy connection, so a host that hits the cap can reconnect and propose 50 more, and loop. The 71.8 write budget (20/min per host, if #1107 lands) bounds the rate but not the Inbox total. A host-wide pending ceiling (e.g. count `source_context = agent:<host>` regardless of session) would bound it; that changes the frozen rule, so it needs Olivier's call. Number chosen past dev's DW-366 and the open PRs' DW-350..353/367..370/375..377 (renumbered from DW-357, then DW-366, which dev took).
+status: open
+
+### DW-367: A failed scan preload makes same-source read the repository once per pair, with no per-pair guard
+
+origin: Lot Z (`spec-dw-359-361-dedup-rules.md`), 2026-11-28
+location: src/services/kg/workflows/duplicateScanFields.ts (createScanStateLoader, scanPairOf), src/services/kg/workflows/DuplicateScanService.ts (processBlockPairs, scoreContactPair)
+source_spec: `spec-dw-359-361-dedup-rules.md`
+severity: low
+reason: Since DW-361 a contact whose connectors the scan did not load (the stored-state load failed, or the scan passed its deadline) gets no preloaded set, so `UnifiedDedupMatcher` reads its live records by id, once per pair, as the scan did before DW-358's preload. If the load failed because the database read fails, those per-pair reads fail too, and `processBlockPairs` has no per-pair catch, so the whole scan fails instead of scoring the properties (its per-pair `keepSeparate` read already has the same exposure). Either catch per pair (score as not same-source on error) or retry the connector preload alone when the field load fails.
+status: done 2026-11-28
+resolution: Fixed in Lot Z itself (`spec-dw-359-361-dedup-rules.md`, after review) — `UnifiedDedupMatcher.liveConnectors` catches a throwing repo read, logs a warning and treats that side as unreadable, so the string fallback applies (or not same-source when the other side is known to have no live record) and a broken read never aborts the scan or the sweep. The `duplicateScanFields` and `DuplicateScanService.scoreContactPair` docs say so. `UnifiedDedupMatcher.test.ts` pins it with a throwing repo (warning logged, strings decide, no throw).
+
+### DW-368: Shared phone numbers count as an identity match
+
+origin: Lot Z review (`spec-dw-359-361-dedup-rules.md`), 2026-11-28
+location: src/services/kg/workflows/deduplication/blocking/contactKeyFields.ts (extractSharedPhone), src/services/kg/workflows/deduplication/scoring/buildFsPair.ts, src/services/kg/workflows/deduplication/orchestration/DeduplicationOrchestratorHelpers.ts, src/services/kg/workflows/deduplication/ContactDeduplicationStrategy.ts (generatePrimaryDedupeKey), src/utils/hashUtils.ts
+source_spec: `spec-dw-359-361-dedup-rules.md`
+severity: medium
+reason: DW-359 stopped role mailboxes from scoring as identity, but phones have no such rule. A shared company switchboard or household landline still scores phone = agree on every path through `extractSharedPhone`, so two different people at one company or household can gain identity weight from it. Separately, the legacy exact-match clustering (`DeduplicationOrchestratorHelpers`, keyed on `generatePrimaryDedupeKey(email, phone)`) still clusters two people who share a role mailbox and a switchboard, since it hashes the raw email and phone without the role rule. Decide how to recognise a shared line (a number carried by several contacts, a landline type, a company-entity phone) and exclude it from identity agreement, and apply the role rule to the legacy primary key.
 status: open
 
 ### DW-365: A rolled-back approval step still fires the entity facade's `'created'` event
@@ -3929,4 +3969,71 @@ location: src/repositories/aiSuggestion/AISuggestionAuditRepository.ts (`redactC
 source_spec: `spec-dw-325-335-336-approval-data-hygiene.md`
 severity: low
 reason: DW-335 redacts the contact's own audit rows and every suggestion linked to it. An approval that did not touch the contact row itself but changed its relations, observations or its Email/Phone entities (e.g. an opaque engine updating a `works_at`, or a later approval editing the contact's Email entity) records those rows with `entity_id` = the relation, observation or Email/Phone id. Their `before_json` (the row as it was: the contact's id, relation properties, the email address) stays after the contact is deleted, and the suggestion is not linked to the contact, so its payload stays too. Extend the match to audit rows whose `before_json` row names the contact (`from_entity_id` / `to_entity_id` / `entity_id`) and to rows of the contact's owned Email/Phone entities (via `has_email` / `has_phone`), or record the owning contact id on each audit row so one indexed update covers them.
+status: open
+
+### DW-378: "Keep as new" on a flagged agent proposal records no keep-separate decision
+
+origin: Story 77.2 review (blind hunter), 2026-11-27
+location: src/services/kg/workflows/suggestionApproval/suggestionAppliers.ts (`createEntityApplier`), src/renderer/src/components/suggestions/SuggestionCard.tsx
+source_spec: `_bmad-output/implementation-artifacts/spec-77-2-a-proposed-person-who-may-already-be-a-contact-is-flagged-not-duplicated.md`
+severity: medium
+reason: Keep as new runs the plain approve path and drops `possible_duplicate_of`, so the new contact and the flagged one carry no keep-separate pair; the next dedup scan can offer the same pair the user just rejected. Recording a keep-separate pair on approval would honour the decision. Number chosen past dev's DW-368 and the open PRs' DW-350..353/369..377 (renumbered from DW-358..360, then DW-367..368, which dev took).
+status: open
+
+### DW-379: Proposal duplicate scoring reads only a candidate's `properties.email`
+
+origin: Story 77.2 review (blind hunter) and build notes, 2026-11-27
+location: src/services/kg/agentSurface/ProposalDuplicateMatcher.ts (`candidateFields`)
+source_spec: `_bmad-output/implementation-artifacts/spec-77-2-a-proposed-person-who-may-already-be-a-contact-is-flagged-not-duplicated.md`
+severity: medium
+reason: Contacts added through `add-contact` keep their address on `Email` entities / `emails[]`, so the email field compares as missing and a name variant ("Jon"/"John Smith", no shared company) scores `review` and is flagged, while the same person with a stored `email` scores `no_match`. Feeding the candidate's primary `has_email` address into the record would make the outcome consistent. Errs toward flagging; the user still decides.
+status: open
+
+### DW-369: A spelling variant with no shared company is not flagged as a possible duplicate
+
+origin: Story 77.2 build, decided by Olivier 2026-11-27
+location: src/services/kg/agentSurface/ProposalDuplicateMatcher.ts, scoring/UnifiedDedupMatcher.ts
+source_spec: `_bmad-output/implementation-artifacts/spec-77-2-a-proposed-person-who-may-already-be-a-contact-is-flagged-not-duplicated.md`
+severity: low
+reason: The candidate search was widened (last name, inferred company), but the unchanged scorer rates "Jon Smith" vs "John Smith" with different emails and no shared company `no_match`. Catching it needs a scorer or threshold change for proposals, which 77.2 forbids.
+status: open
+
+### DW-350: No test covers a failed audit on the pending-host revoke (Ignore) path
+
+origin: Story 71.4 review (verification gap), 2026-11-25
+location: src/services/kg/privacy/ConsentService.ts (writeRevoke, host path with no Consent)
+source_spec: `_bmad-output/implementation-artifacts/spec-71-4-revoke-a-single-agent-without-breaking-the-others.md`
+severity: low
+reason: 71.4 makes revoking a pending host create a revoked Consent and then its audit row, relying on the `hostWrite` → `runConsentWrite` transaction to roll the Consent back if the audit write fails. That rollback is tested for grant only. Add a case where `audit.logEvent` fails on `revokeHost` for a pending host: the result fails, no Consent entity remains, and the host still reads `pending`. Natural moment: when 71.6 starts reading this audit trail.
+status: open
+
+### DW-351: The consent audit decoder drops `host_id` for every agent-host row
+
+origin: Story 71.4 review (blind hunter), 2026-11-25
+location: src/services/kg/privacy/consentAuditMetadata.ts (`ConsentAuditMetadata`)
+source_spec: `_bmad-output/implementation-artifacts/spec-71-4-revoke-a-single-agent-without-breaking-the-others.md`
+severity: medium (unverified for 71.6 needs)
+reason: `ConsentAuditMetadata` is `{ action, scopes }`. Agent-host grant, revoke and (since 71.4) update rows are told apart only by `host_id`, which the decoder validates but does not return, so a history reader cannot say which host changed or what changed. Pre-existing for grant/revoke; 71.4 adds `update` in the same shape. Story 71.6 (activity view) should add `hostId` (and, if needed, the changed field names) to the decoded shape; check the 72.4 response-filter architecture test before naming redaction fields there.
+status: open
+
+- source_spec: none
+  summary: Story 71.6 retention half — audit retention adjustable within 30–365 days (default 90, out-of-range refused and previous value kept), replacing the hard-coded 90 days in `AuditLogService`, and `cleanupOldEntries` run at startup and daily (no caller today).
+  evidence: Split from Story 71.6 by Olivier on 2026-11-25 (bmad-build multi-goal check, "Split, panel first"); independently shippable from the Agent Activity panel, whose spec is `spec-71-6-review-agent-activity-in-plain-language.md`. Until it lands, audit rows are never purged.
+
+### DW-352: Agent Activity reads scan every audit row through nested json_extract, with no index, while audit rows are never purged
+
+origin: Story 71.6 review (blind hunter), 2026-11-25
+location: src/repositories/AgentActivityRepository.ts
+source_spec: `_bmad-output/implementation-artifacts/spec-71-6-review-agent-activity-in-plain-language.md`
+severity: medium (unverified)
+reason: Each list page runs the filtered scan twice (rows + COUNT) and the counter once more, on every live reload (throttled to 1/s). The AuditLog table only grows until the 71.6 retention half lands. Measure the reader against a large seeded audit table (e.g. 100k rows); if it is slow, add an expression index or a denormalised agent-call column. Natural moment: the retention follow-up.
+status: open
+
+### DW-353: Concurrent calls from several sessions of one host can each cross a ceiling
+
+origin: Story 71.8 review (blind hunter, edge-case hunter), 2026-11-26
+location: src/electron/main/agentDispatcher/agentRateLimiter.ts (check / record)
+source_spec: `_bmad-output/implementation-artifacts/spec-71-8-runaway-agents-are-stopped-and-sessions-expire.md`
+severity: medium (unverified in practice)
+reason: Ceilings are counted after a call in `record`, and 71.8's frozen rule lets the call that crosses a ceiling complete. Each session's lane in the 70.4 queue runs one call at a time, so the overshoot is one crossing call per open session of that host, up to the 32-slot queue: a host that opens many connections could pull up to about 32 × 500 entities past the ceiling in one burst. Fixing it means reserving in-flight headroom per host in `check` (or capping concurrent ceiling-bound calls per host), which is a design choice beyond a patch. Pairs naturally with DW-324 (per-host queue share).
 status: open

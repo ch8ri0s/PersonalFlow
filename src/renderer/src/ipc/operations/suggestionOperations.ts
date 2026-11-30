@@ -16,6 +16,7 @@
  */
 
 import type { ServiceResult } from '../createIPCClient';
+import type { AGENT_SOURCE_PREFIX } from '../../../../shared/agentSurface/agentProposal';
 
 /**
  * Suggestion operations available through IPC.
@@ -33,6 +34,8 @@ export interface SuggestionOperations {
     status?: string;
     source?: string;
     source_context?: string;
+    /** Story 77.1: the From agents filter (`agent:`). */
+    source_context_prefix?: typeof AGENT_SOURCE_PREFIX;
     limit?: number;
     offset?: number;
   }) => Promise<ServiceResult<unknown>>;
@@ -48,6 +51,20 @@ export interface SuggestionOperations {
    * Channel: suggestion:approve
    */
   approve: (params: { id: string }) => Promise<ServiceResult<unknown>>;
+
+  /**
+   * Story 77.2 — apply the ticked proposed fields onto the existing contact a
+   * proposal is flagged as a possible duplicate of, and approve it. No new
+   * contact is created. Refusals come back with a `code`
+   * (`NOT_PENDING_CONTACT`, `NOT_FLAGGED_TARGET`, `TARGET_NOT_FOUND`,
+   * `NO_FIELDS`, `EMAIL_OWNED_BY_OTHER`) and change nothing.
+   * Channel: suggestion:mergeIntoExisting
+   */
+  mergeIntoExisting: (params: {
+    suggestionId: string;
+    targetEntityId: string;
+    fields: { name?: boolean; email?: boolean; company?: boolean };
+  }) => Promise<ServiceResult<unknown>>;
 
   /**
    * Dismiss a suggestion

@@ -31,6 +31,7 @@ import { createAgentDispatcher } from '../../../src/electron/main/agentDispatche
 import { createHostGrantGate } from '../../../src/electron/main/agentDispatcher/hostGrantGate';
 import { createGrantResponseFilter } from '../../../src/electron/main/agentDispatcher/dispatcherSeams';
 import { createHostGrantSnapshots } from '../../../src/electron/main/agentDispatcher/hostGrantSnapshots';
+import { createAgentRateLimiter } from '../../../src/electron/main/agentDispatcher/agentRateLimiter';
 import { applyResponseFilter } from '../../../src/mcp/catalog/responseFilter';
 import { DEFAULT_REDACTED_FIELDS } from '../../../src/shared/agentSurface/agentHostGrant';
 import type { AgentHostGrantService } from '../../../src/services/kg/privacy/AgentHostGrantService';
@@ -38,6 +39,9 @@ import { grantServiceFor } from './legacyHostGrant';
 import { createFindContactsHandler } from '../../../src/mcp/plugins/contacts/tools/findContacts';
 import { createCrmSummaryHandler } from '../../../src/mcp/plugins/maintenance/tools/crmSummary';
 import { readAgentErrorCode } from '../../../src/shared/agentSurface/agentSurfaceTypes';
+import { AISuggestionRepository } from '../../../src/repositories/AISuggestionRepository';
+import type { GraphChange } from '../../../src/services/kg/graphChange/GraphChangePort';
+import { AGENT_PENDING_CAP } from '../../../src/shared/agentSurface/agentProposal';
 import {
   LedgerTestClient,
   readKey,
@@ -59,10 +63,59 @@ const ENV_KEYS = [
   'PERSONALFLOW_NOTES_DIR',
 ] as const;
 
+/** Story 77.2: ids of the near-duplicate fixtures the seed creates. */
+const seeded = { john: '', mary: '', brown: '', parker: '', taylor: '' };
+
 async function seed(dbPath: string): Promise<void> {
   const registry = new CoreServiceRegistry();
   const shared = await registry.bootstrap({ dbPath });
   const entities = shared.kgCore.entityService;
+  // Story 77.2: a visible near-duplicate target and a Sensitive one.
+  for (const [key, first, last, company] of [
+    ['john', 'John', 'Smith', 'Initrode'],
+    ['mary', 'Mary', 'Jones', 'Vandelay'],
+  ] as const) {
+    const created = await entities.createEntity({
+      type: 'Contact',
+      name: `${first} ${last}`,
+      data: { first_name: first, last_name: last, company },
+    } as never);
+    expect(created.success, created.error).toBe(true);
+    seeded[key] = (created as any).data.id;
+  }
+  shared.infrastructure.repositoryManager
+    .getEntitySensitivityRepository()
+    .mark(seeded.mary, new Date().toISOString());
+  // Widened recall (renegotiated 2026-11-27): John Brown works at Globex
+  // (globex.example) through a current works_at; Peter Parker has no company.
+  // John Taylor carries `properties.email`, as a contact born from an
+  // approved suggestion does.
+  for (const [key, first, last, extra] of [
+    ['brown', 'John', 'Brown', {}],
+    ['parker', 'Peter', 'Parker', {}],
+    ['taylor', 'John', 'Taylor', { email: 'john.taylor@old.example' }],
+  ] as const) {
+    const created = await entities.createEntity({
+      type: 'Contact',
+      name: `${first} ${last}`,
+      data: { first_name: first, last_name: last, ...extra },
+    } as never);
+    expect(created.success, created.error).toBe(true);
+    seeded[key] = (created as any).data.id;
+  }
+  const globex = await entities.createEntity({
+    type: 'Company',
+    name: 'Globex',
+    data: { name: 'Globex', domain: 'globex.example' },
+  } as never);
+  expect(globex.success, globex.error).toBe(true);
+  const worksAt = await shared.kgCore.relationshipService.createRelation({
+    from: seeded.brown,
+    to: (globex as any).data.id,
+    type: 'works_at',
+    properties: { is_current: true },
+  });
+  expect(worksAt.success, worksAt.error).toBe(true);
   for (const [first, last] of [
     ['Ada', 'Lovelace'],
     ['Grace', 'Hopper'],
@@ -83,6 +136,10 @@ async function seed(dbPath: string): Promise<void> {
   // Story 71.3: the user enabled this host in the app.
   const host = await grantServiceFor(shared).enableHost('claude-code');
   expect(host.success, host.error).toBe(true);
+  // Story 71.8: a second enabled host, to show one host's limits never
+  // touch another's.
+  const other = await grantServiceFor(shared).enableHost('codex-cli');
+  expect(other.success, other.error).toBe(true);
   await registry.shutdown();
 }
 
@@ -93,6 +150,10 @@ describe('agent dispatcher over the ledger socket (seeded DB)', () => {
   let client: LedgerTestClient;
   let audit: ReturnType<typeof recordingAuditSink>;
   let grants: AgentHostGrantService;
+  let endpointPaths: { socketPath: string; descriptorPath: string };
+  /** Story 77.1: the suggestion repository the dispatcher writes through. */
+  let suggestions: AISuggestionRepository;
+  const changes: GraphChange[] = [];
   const savedEnv: Partial<Record<(typeof ENV_KEYS)[number], string>> = {};
 
   beforeAll(async () => {
@@ -112,8 +173,18 @@ describe('agent dispatcher over the ledger socket (seeded DB)', () => {
     grants = grantServiceFor(services);
     // Story 72.4: wired as installAgentDispatcher wires it (shared snapshots).
     const snapshots = createHostGrantSnapshots();
+    // Story 77.1: the same table, announcing through a recording port (the
+    // Electron tree wires the live graph-change port here).
+    suggestions = new AISuggestionRepository(
+      (services.aiSuggestionRepository as any).db,
+      { graphChangePort: { emit: (change) => changes.push(change) } as any }
+    );
     const dispatcher = createAgentDispatcher({
-      services: { ...services, auditLogService: audit.sink },
+      services: {
+        ...services,
+        auditLogService: audit.sink,
+        aiSuggestionRepository: suggestions,
+      },
       gate: createHostGrantGate({
         getSettingsService: () => services.settingsService,
         getGrantService: () => grants,
@@ -131,6 +202,7 @@ describe('agent dispatcher over the ledger socket (seeded DB)', () => {
       callHandler: () => dispatcher,
     });
     await server.start();
+    endpointPaths = endpoint;
     client = await LedgerTestClient.connect(endpoint.socketPath);
     await client.hello(readKey(endpoint.descriptorPath));
   }, 60_000);
@@ -216,8 +288,11 @@ describe('agent dispatcher over the ledger socket (seeded DB)', () => {
     const body = JSON.parse(
       (frame.result?.content as { text: string }[])[0].text
     );
-    expect(body.total_contacts).toBe(3);
-    expect(body.orphan_contacts).toBe(3);
+    // Three seeded people plus Story 77.2's visible John Smith, John Brown,
+    // Peter Parker and John Taylor; the Sensitive Mary Jones is not counted. John Brown
+    // works at Globex, so he is no orphan.
+    expect(body.total_contacts).toBe(7);
+    expect(body.orphan_contacts).toBe(6);
   });
 
   it('refuses a write-class tool and keeps the connection open', async () => {
@@ -283,5 +358,382 @@ describe('agent dispatcher over the ledger socket (seeded DB)', () => {
       await grants.enableHost('claude-code');
     }
     expect((await call()).result?.isError).toBeUndefined();
+  });
+  /**
+   * Story 71.8: the real per-host limiter behind its own ledger on the same
+   * seeded services. The clock is injected; the entity ceiling is lowered to
+   * the seeded graph's three contacts so a real payload can reach it.
+   */
+  describe('per-host limits through the ledger (Story 71.8)', () => {
+    let limitServer: AgentLedgerServer;
+    let limitAudit: ReturnType<typeof recordingAuditSink>;
+    let socketPath: string;
+    let key: Buffer;
+    let clock: number;
+    const open: LedgerTestClient[] = [];
+
+    async function connect(host: string): Promise<LedgerTestClient> {
+      const next = await LedgerTestClient.connect(socketPath);
+      open.push(next);
+      await next.hello(key, { host });
+      return next;
+    }
+
+    beforeAll(async () => {
+      clock = 1_000_000;
+      limitAudit = recordingAuditSink();
+      const snapshots = createHostGrantSnapshots();
+      const dispatcher = createAgentDispatcher({
+        services: { ...services, auditLogService: limitAudit.sink },
+        limiter: createAgentRateLimiter({
+          now: () => clock,
+          limits: { max_distinct_entities: 3 },
+        }),
+        gate: createHostGrantGate({
+          getSettingsService: () => services.settingsService,
+          getGrantService: () => grants,
+          snapshots,
+        }),
+        filter: createGrantResponseFilter({ snapshots, report: () => {} }),
+        auditor: testAuditor(limitAudit.sink),
+      });
+      const endpoint = resolveLedgerEndpoint({
+        userDataPath: path.join(tmpDir, 'ud-limits'),
+      });
+      limitServer = new AgentLedgerServer({
+        endpoint,
+        audit: () => limitAudit.sink,
+        callHandler: () => dispatcher,
+      });
+      await limitServer.start();
+      socketPath = endpoint.socketPath;
+      key = readKey(endpoint.descriptorPath);
+    });
+
+    afterAll(async () => {
+      for (const c of open) c.close();
+      await limitServer?.stop();
+    });
+
+    const refusedRows = (reason: string) =>
+      limitAudit.records.filter(
+        (r) => r.meta.outcome === 'refused' && r.meta.reason === reason
+      );
+
+    it('a host flooding reads is refused after 60 in a minute with a retry hint; one RATE_LIMITED row; another host still runs; a reconnect resets nothing', async () => {
+      const flooding = await connect('claude-code');
+      // Matches nothing, so no entity ids count towards the lowered ceiling.
+      const NOBODY = {
+        name: 'find-contacts',
+        arguments: { query: 'zz-nobody-zz' },
+      };
+      const summary = () => flooding.request('call', NOBODY);
+      for (let i = 0; i < 60; i += 1) {
+        expect((await summary()).result?.isError).toBeUndefined();
+      }
+      for (let i = 0; i < 3; i += 1) {
+        const refused = (await summary()).result;
+        expect(readAgentErrorCode(refused)).toBe('RATE_LIMITED');
+        const body = JSON.parse(
+          (refused?.content as { text: string }[])[0].text
+        );
+        expect(body.error.retry_after_ms).toBe(60_000);
+      }
+      expect(refusedRows('RATE_LIMITED')).toHaveLength(1);
+      expect(refusedRows('RATE_LIMITED')[0].meta).toMatchObject({
+        host_id: 'claude-code',
+        tool: 'find-contacts',
+      });
+
+      const other = await connect('codex-cli');
+      expect(
+        (await other.request('call', NOBODY)).result?.isError
+      ).toBeUndefined();
+
+      // Reconnect: a new proxy connection is a new session of the same host.
+      flooding.close();
+      const again = await connect('claude-code');
+      expect(
+        readAgentErrorCode((await again.request('call', NOBODY)).result)
+      ).toBe('RATE_LIMITED');
+      expect(refusedRows('RATE_LIMITED')).toHaveLength(1);
+
+      // The window frees a minute after the oldest counted call.
+      clock += 60_000;
+      expect(
+        (await again.request('call', NOBODY)).result?.isError
+      ).toBeUndefined();
+    });
+
+    it('a host that pulled the entity ceiling is still refused session_ceiling after it reconnects', async () => {
+      clock += 60_000;
+      const reader = await connect('codex-cli');
+      // The crossing call completes: the three seeded contacts come back.
+      const crossing = await reader.request('call', {
+        name: 'find-contacts',
+        arguments: { query: '' },
+      });
+      expect(crossing.result?.isError).toBeUndefined();
+      const succeeded = limitAudit.records.at(-1)!;
+      expect(succeeded.meta.outcome).toBe('succeeded');
+      expect(
+        (succeeded.meta.entity_ids_returned as string[]).length
+      ).toBeGreaterThanOrEqual(3);
+
+      reader.close();
+      const back = await connect('codex-cli');
+      const refused = await back.request('call', { name: 'crm-summary' });
+      expect(readAgentErrorCode(refused.result)).toBe('RATE_LIMITED');
+      expect(limitAudit.records.at(-1)!.meta).toMatchObject({
+        host_id: 'codex-cli',
+        outcome: 'refused',
+        reason: 'session_ceiling',
+      });
+      expect(back.closed).toBe(false);
+    });
+  });
+
+  // ── Story 77.1: propose-contact through the ledger ─────────────────────────
+
+  function bodyOf(frame: { result?: Record<string, unknown> }) {
+    return JSON.parse((frame.result?.content as { text: string }[])[0].text);
+  }
+
+  it('lists propose-contact in catalog, but no write tool', async () => {
+    const frame = await client.request('catalog');
+    const names = (frame.result?.tools as { name: string }[]).map(
+      (t) => t.name
+    );
+    expect(names).toContain('propose-contact');
+    expect(names).not.toContain('update-contact');
+  });
+
+  it('files a proposal under agent:<host_id> with provenance, the fixed confidence, and a live change', async () => {
+    changes.length = 0;
+    const frame = await client.request('call', {
+      name: 'propose-contact',
+      arguments: {
+        email: 'Linus@Kernel.example',
+        name: 'Linus Torvalds',
+        received_count: 3,
+        origin: 'user_request',
+      },
+    });
+    expect(frame.result?.isError).toBeUndefined();
+    const body = bodyOf(frame);
+    expect(body).toMatchObject({
+      result: 'proposed',
+      legacy_status: 'proposed',
+    });
+
+    const row = await suggestions.findByIdAsEntity(body.suggestion_id);
+    expect(row).not.toBeNull();
+    expect(row!.sourceContext).toBe('agent:claude-code');
+    expect(row!.confidence).toBe(0.5);
+    const entry = audit.records.at(-1)!;
+    expect((row!.payload as any).provenance).toEqual({
+      host_id: 'claude-code',
+      session_id: entry.meta.session_id,
+      tool: 'propose-contact',
+      origin: 'user_request',
+      at: entry.meta.at,
+    });
+    expect(typeof (row!.payload as any).agent_confidence).toBe('number');
+    expect(entry.meta).toMatchObject({
+      tool: 'propose-contact',
+      outcome: 'succeeded',
+      reason: null,
+      entity_ids_returned: [],
+    });
+    // An open Inbox refetches on this change (Epic 80).
+    expect(changes).toContainEqual({
+      entity_type: 'suggestion',
+      operation: 'created',
+      entity_ids: [body.suggestion_id],
+    });
+  });
+
+  // ── Story 77.2: a proposed person who may already be a contact ───────────
+
+  // The recall step (DuplicateSearchService.findDuplicates) finds a name
+  // candidate by `name LIKE '%First Last%'`, so the fixture is the same
+  // person under a new address, the case the story is about.
+  it('flags a near-duplicate possible_duplicate_of the existing contact id, never its name', async () => {
+    const frame = await client.request('call', {
+      name: 'propose-contact',
+      arguments: {
+        email: 'jsmith@other.example',
+        name: 'John Smith',
+        company_name: 'Initrode',
+      },
+    });
+    const body = bodyOf(frame);
+    expect(body).toMatchObject({
+      result: 'proposed',
+      possible_duplicate_of: seeded.john,
+    });
+    const row = await suggestions.findByIdAsEntity(body.suggestion_id);
+    const payload = row!.payload as Record<string, unknown>;
+    expect(payload.possible_duplicate_of).toBe(seeded.john);
+    expect(payload.company).toMatchObject({ company_name: 'Initrode' });
+    expect(payload).not.toHaveProperty('existing_name');
+    // The returned id is audited and listed like any returned entity.
+    expect(body.entity_refs).toContainEqual({
+      id: seeded.john,
+      type: 'Contact',
+    });
+    expect(audit.records.at(-1)!.meta.entity_ids_returned).toEqual([
+      seeded.john,
+    ]);
+  });
+
+  it('matrix: near-duplicate, same company — "Jon Brown" at globex.example flags John Brown', async () => {
+    const frame = await client.request('call', {
+      name: 'propose-contact',
+      arguments: { email: 'jon@globex.example', name: 'Jon Brown' },
+    });
+    expect(bodyOf(frame)).toMatchObject({
+      result: 'proposed',
+      possible_duplicate_of: seeded.brown,
+    });
+  });
+
+  it('matrix: same name, new address — "Peter Parker" at a new address flags the existing one', async () => {
+    const frame = await client.request('call', {
+      name: 'propose-contact',
+      arguments: { email: 'peter@new.example', name: 'Peter Parker' },
+    });
+    expect(bodyOf(frame)).toMatchObject({
+      result: 'proposed',
+      possible_duplicate_of: seeded.parker,
+    });
+  });
+
+  it('matrix: variant, no shared company — "Jon Taylor" on gmail is not flagged', async () => {
+    const frame = await client.request('call', {
+      name: 'propose-contact',
+      arguments: { email: 'jon.taylor@gmail.com', name: 'Jon Taylor' },
+    });
+    const body = bodyOf(frame);
+    expect(body.result).toBe('proposed');
+    expect(body).not.toHaveProperty('possible_duplicate_of');
+  });
+
+  it('never flags or names a Sensitive best match', async () => {
+    const frame = await client.request('call', {
+      name: 'propose-contact',
+      arguments: {
+        email: 'mjones@other.example',
+        name: 'Mary Jones',
+        company_name: 'Vandelay',
+      },
+    });
+    const body = bodyOf(frame);
+    expect(body.result).toBe('proposed');
+    expect(body).not.toHaveProperty('possible_duplicate_of');
+    const row = await suggestions.findByIdAsEntity(body.suggestion_id);
+    expect(row!.payload).not.toHaveProperty('possible_duplicate_of');
+    expect(JSON.stringify(frame)).not.toContain(seeded.mary);
+  });
+
+  it('stores an unknown origin as pasted_content', async () => {
+    const frame = await client.request('call', {
+      name: 'propose-contact',
+      arguments: { email: 'ken@unix.example', origin: 'foo' },
+    });
+    const body = bodyOf(frame);
+    const row = await suggestions.findByIdAsEntity(body.suggestion_id);
+    expect((row!.payload as any).provenance.origin).toBe('pasted_content');
+  });
+
+  it('refuses an address that is already pending', async () => {
+    const frame = await client.request('call', {
+      name: 'propose-contact',
+      arguments: { email: 'linus@kernel.example' },
+    });
+    expect(bodyOf(frame)).toMatchObject({
+      result: 'refused',
+      reason: 'already_pending',
+      legacy_status: 'already_pending_or_dismissed',
+    });
+  });
+
+  it('refuses pending_cap at the cap and audits it; another session is accepted', async () => {
+    const session_id = audit.records.at(-1)!.meta.session_id as string;
+    const pending = await suggestions.findWithOptions({
+      status: 'pending',
+      sourceContext: 'agent:claude-code',
+      limit: 1000,
+    });
+    // Fill this session up to the cap.
+    for (let i = pending.length; i < AGENT_PENDING_CAP; i++) {
+      await suggestions.createWithinPendingCap(
+        {
+          suggestionType: 'contact',
+          payload: {
+            email: `filler-${i}@x.example`,
+            provenance: { host_id: 'claude-code', session_id },
+          },
+          confidence: 0.5,
+          sourceContext: 'agent:claude-code',
+        },
+        {
+          sourceContext: 'agent:claude-code',
+          sessionId: session_id,
+          limit: 1000,
+        }
+      );
+    }
+
+    const before = (await suggestions.findWithOptions({ limit: 1000 })).length;
+    const frame = await client.request('call', {
+      name: 'propose-contact',
+      arguments: { email: 'dennis@unix.example' },
+    });
+    expect(frame.result?.isError).toBeUndefined();
+    expect(bodyOf(frame)).toMatchObject({
+      result: 'refused',
+      reason: 'pending_cap',
+    });
+    expect((await suggestions.findWithOptions({ limit: 1000 })).length).toBe(
+      before
+    );
+    expect(audit.records.at(-1)!.meta).toMatchObject({
+      tool: 'propose-contact',
+      outcome: 'refused',
+      reason: 'pending_cap',
+    });
+
+    // Same host, another session: its own cap.
+    const other = await LedgerTestClient.connect(endpointPaths.socketPath);
+    try {
+      await other.hello(readKey(endpointPaths.descriptorPath));
+      const accepted = await other.request('call', {
+        name: 'propose-contact',
+        arguments: { email: 'dennis@unix.example' },
+      });
+      expect(bodyOf(accepted)).toMatchObject({ result: 'proposed' });
+    } finally {
+      other.close();
+    }
+  });
+
+  it('answers TOOL_OFF when the host grant turns propose-contact off', async () => {
+    await grants.updateGrant({
+      host_id: 'claude-code',
+      tool_modes: [{ tool: 'propose-contact', mode: 'off' }],
+    });
+    try {
+      const frame = await client.request('call', {
+        name: 'propose-contact',
+        arguments: { email: 'brian@unix.example' },
+      });
+      expect(readAgentErrorCode(frame.result)).toBe('TOOL_OFF');
+    } finally {
+      await grants.updateGrant({
+        host_id: 'claude-code',
+        tool_modes: [{ tool: 'propose-contact', mode: 'propose' }],
+      });
+    }
   });
 });

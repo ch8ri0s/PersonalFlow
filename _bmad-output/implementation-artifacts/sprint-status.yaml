@@ -682,9 +682,9 @@ development_status:
   epic-71: in-progress # Each assistant has its own permissions, and I see what it did (6 stories; retitled 2026-10-05 from "See which agent did what, and undo it"). Reconciled into ../planning-artifacts/epics/program-assistant-front-end.md (per-host grants AD-25, Agent Activity, rate limits, notice); retired 71-1, 71-5, 71-7 (undo moves to 79-1, AD-24). No implementation commits.
   71-2-every-agent-action-is-recorded-with-who-what-and-the-outcome: done # merged #1057 (3aa669733, ancestor of dev, 2026-11-19)
   71-3-approve-each-agent-the-first-time-it-connects: done # merged #1061 (14f548d61, ancestor of dev, 2026-11-22)
-  71-4-revoke-a-single-agent-without-breaking-the-others: backlog
-  71-6-review-agent-activity-in-plain-language: backlog
-  71-8-runaway-agents-are-stopped-and-sessions-expire: backlog
+  71-4-revoke-a-single-agent-without-breaking-the-others: done
+  71-6-review-agent-activity-in-plain-language: done
+  71-8-runaway-agents-are-stopped-and-sessions-expire: done
   71-9-a-host-s-first-call-in-a-session-raises-a-notice: done
   epic-71-retrospective: optional
   epic-72: in-progress # Sensitive contacts stay private from agents (4 stories). Reconciled 2026-10-05 into ../planning-artifacts/epics/program-assistant-front-end.md (entity_sensitivity, AgentReadScope, redaction, untrusted-text marking — now in the Cut 1 read train, AD-22); retired 72-2. No implementation commits.
@@ -740,8 +740,8 @@ development_status:
   # ../planning-artifacts/epics/program-assistant-front-end.md; build order and verdicts in
   # ../planning-artifacts/reviews/sprint-change-proposal-2026-10-05.md.
   epic-77: in-progress # Agents Propose, I Decide (7 stories); reconciled 2026-10-05 into ../planning-artifacts/epics/program-assistant-front-end.md; 77-6 lands first; depends on Epic 80, 70-2, 71-3, 72-5
-  77-1-every-agent-proposal-says-which-agent-sent-it-and-asking-first-becomes-the-default: backlog
-  77-2-a-proposed-person-who-may-already-be-a-contact-is-flagged-not-duplicated: backlog
+  77-1-every-agent-proposal-says-which-agent-sent-it-and-asking-first-becomes-the-default: done
+  77-2-a-proposed-person-who-may-already-be-a-contact-is-flagged-not-duplicated: done
   77-3-propose-up-to-500-people-in-one-call: backlog
   77-4-adding-and-editing-contacts-wait-for-my-approval: backlog
   77-5-notes-and-relationships-wait-for-my-approval: backlog

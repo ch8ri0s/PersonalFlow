@@ -173,6 +173,9 @@ describe('add-contact tool', () => {
     expect(data.duplicates_found[0].id).toBe('c-2');
     expect(data.duplicates_found[0].first_name).toBe('Marie');
     expect(data.message).toContain('create_anyway');
+    // Story 77.1: a duplicate is refused through writeResults.ts.
+    expect(data.result).toBe('refused');
+    expect(data.reason).toBe('already_contact');
     expect(result).not.toHaveProperty('isError');
   });
 
@@ -206,6 +209,8 @@ describe('add-contact tool', () => {
 
     const data = JSON.parse(result.content[0].text);
     expect(data.contact.id).toBe('c-new');
+    expect(data.result).toBe('applied');
+    expect(data.reason).toBeUndefined();
   });
 
   it('creates note when note and how_we_met provided', async () => {

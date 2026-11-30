@@ -505,9 +505,9 @@ describe('EdgeContextMenu structure', () => {
     expect(onClose).not.toHaveBeenCalled();
     expect(screen.getByRole('menu')).toBe(menu);
     const describedBy = menu.getAttribute('aria-describedby');
-    expect(describedBy).toBeTruthy();
+    expect(describedBy).not.toBeNull();
     expect(document.getElementById(describedBy as string)).toBe(evidence);
-    expect(screen.getByRole('separator')).toBeTruthy();
+    expect(screen.getByRole('separator')).toBeInTheDocument();
   });
 });
 

@@ -95,7 +95,7 @@ export const GMAIL_OAUTH_FAILED_EVENT = 'gmail:oauth:failed';
 
 /**
  * Story 70.6 — the tray's Agent Activity entry: main shows the window, then
- * sends this so the renderer opens Settings → Privacy → Audit Log. One
+ * sends this so the renderer opens Settings → Agent Activity (71.6). One
  * constant shared by main (sender), the renderer listener and the preload
  * event allowlist below.
  */
@@ -108,6 +108,14 @@ export const OPEN_AGENT_ACTIVITY_EVENT = 'app:open-agent-activity';
  * renderer listener and the preload event allowlist below.
  */
 export const OPEN_AGENT_ACCESS_EVENT = 'app:open-agent-access';
+
+/**
+ * Story 71.6 — main → renderer event sent after the agent call auditor wrote
+ * a row (no payload). An open Agent Activity panel reloads its first page
+ * while it is shown (a later page is left alone until the user navigates),
+ * so a refused call shows within a second without polling.
+ */
+export const AGENT_ACTIVITY_RECORDED_EVENT = 'app:agent-activity-recorded';
 
 /**
  * DW-277 — `code` of a {@link GMAIL_OAUTH_FAILED_EVENT} for an attempt that got
@@ -158,6 +166,7 @@ export const IPC_EVENT_CHANNELS = [
   OUTLOOK_OAUTH_COMPLETED_EVENT,
   OPEN_AGENT_ACTIVITY_EVENT,
   OPEN_AGENT_ACCESS_EVENT,
+  AGENT_ACTIVITY_RECORDED_EVENT,
   'export:progress',
   'app:networkStatusChanged',
   'activity:progress',

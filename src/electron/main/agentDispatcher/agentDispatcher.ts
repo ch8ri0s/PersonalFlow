@@ -4,7 +4,7 @@
  * an agent `call`. Every call goes through the same fixed pipeline:
  *
  *   validate → audit ready → rate limit → gate → scope → tool → response
- *   filter → audit → marker
+ *   filter → limiter record → audit → marker
  *
  * - validate: the envelope `{ name: string, arguments?: object }` is parsed
  *   strictly (`INVALID_INPUT`); a name outside the served set is refused
@@ -14,7 +14,12 @@
  *   argument.
  * - audit ready: a call the auditor cannot record (no sink, no HMAC key) is
  *   refused before its tool runs (fail closed, Story 71.2).
- * - rate limit, filter: injected seams (`dispatcherSeams.ts`); the filter is
+ * - rate limit, filter: injected seams (`dispatcherSeams.ts`); the limiter
+ *   is 71.8's per-host limiter (`agentRateLimiter.ts`): a refusal is audited
+ *   with the limiter's reason (`RATE_LIMITED` or `session_ceiling`), and a
+ *   limiter throw fails closed as `RATE_LIMITED`, never `internal_error`;
+ *   after the filter, the limiter records what the call returned (its
+ *   ceilings), and a failure to record is logged only. The filter is
  *   72.4's grant response filter (redaction, Summaries Only, provenance,
  *   envelope); gate: the injected per-host gate
  *   (`hostGrantGate.ts`, Story 71.3: `mcp_enabled` → host grant → tool mode
@@ -49,6 +54,8 @@ import {
   agentErrorResult,
   HANDLER_FAILED_MESSAGE,
   queueFullResult,
+  rateLimitedResult,
+  readAgentErrorCode,
   type AgentErrorResult,
 } from '../../../shared/agentSurface/agentSurfaceTypes';
 import type { AgentCatalogEntry, AgentToolName } from '../../../mcp/catalog';
@@ -57,11 +64,14 @@ import { NOT_AVAILABLE_TO_HOSTS_MESSAGE } from '../../../mcp/catalog/registerCat
 import type {
   AgentHandlerServices,
   AgentToolCallContext,
+  AgentToolCaller,
   AgentToolResult,
 } from '../../../mcp/catalog/handlerTypes';
 import { checkScopedArguments } from '../../../mcp/catalog/scopeCheck';
+import { writeResultAuditReason } from '../../../mcp/catalog/writeResults';
 import { withAgentMarker } from '../../../mcp/catalog/responseFilter';
 import type { AgentReadScope } from '../../../types/kg/agentReadScopeToken';
+import type { AgentCallReason } from '../../../shared/agentSurface/agentCallAudit';
 import { logger } from '../../../utils/logger';
 import type {
   AgentLedgerCallContext,
@@ -78,6 +88,7 @@ import {
   type AgentResponseFilter,
 } from './dispatcherSeams';
 import { findServedEntry, ledgerCatalog } from './ledgerCatalog';
+import { AGENT_RATE_LIMITS } from './agentRateLimits';
 
 /** A handler bound to its services; arguments are already validated. */
 export type BoundAgentToolHandler = (
@@ -93,6 +104,10 @@ export type AgentHandlerFactory = (
 
 export interface CreateAgentDispatcherOptions {
   services: AgentHandlerServices;
+  /**
+   * The per-host limiter (`createAgentRateLimiter`, Story 71.8), injected by
+   * `installAgentDispatcher`. Defaults to allow-all for pipeline tests.
+   */
   limiter?: AgentRateLimiter;
   /**
    * The per-host gate (`createHostGrantGate`, Story 71.3). Required: there
@@ -162,10 +177,46 @@ function genericFailure(): AgentToolResult {
   };
 }
 
-/** A pre-tool seam's refusal; `threw` when the seam itself failed. */
+/**
+ * Story 77.1: who is calling, from the ledger session. A tool learns its
+ * caller (provenance stamp, pending cap) from here, never from its
+ * arguments.
+ */
+function callerOf(ctx: AgentDispatchContext): AgentToolCaller {
+  return { host_id: ctx.host_id, session_id: ctx.session_id, at: ctx.at };
+}
+
+/**
+ * The audit outcome of a tool that ran. Story 77.1: a proposal refused by
+ * the pending cap is audited `refused` / `pending_cap`, though the tool ran.
+ */
+function ranOutcome(
+  entry: AgentCatalogEntry,
+  args: unknown,
+  run: { result: AgentToolResult; threw: boolean }
+): AgentCallOutcome {
+  const capped = run.threw ? null : writeResultAuditReason(run.result);
+  return {
+    kind: 'tool',
+    entry,
+    args,
+    result: run.result,
+    status: toolStatus(run.threw, run.result.isError === true),
+    ...(capped ? { reason: capped } : {}),
+  };
+}
+
+/**
+ * A pre-tool seam's refusal; `threw` when the seam itself failed (audited
+ * `internal_error`) — except the limiter: a throwing limiter is refused with
+ * `threw: false` on purpose, so it is audited `RATE_LIMITED` (Story 71.8).
+ * `reason` overrides the reason read from the result's typed code (71.8's
+ * `session_ceiling`).
+ */
 interface SeamRefusal {
   result: AgentToolResult;
   threw: boolean;
+  reason?: AgentCallReason;
 }
 
 /** The audited status of a tool run: a throw wins over an error result. */
@@ -178,12 +229,40 @@ function toolStatus(
 }
 
 /**
- * Run a pre-tool seam (limiter, gate). A throw fails closed: the error name
- * is logged, never its text, and the call is refused with the generic
- * failure result.
+ * Story 71.8: run the limiter. A refusal keeps the limiter's reason. A throw
+ * fails closed as `RATE_LIMITED` (never `internal_error`): the error name is
+ * logged, never its text, and the host is told to retry after one budget
+ * window.
+ */
+async function checkLimiter(
+  limiter: AgentRateLimiter,
+  ctx: AgentDispatchContext,
+  call: { entry: AgentCatalogEntry; args: unknown }
+): Promise<SeamRefusal | null> {
+  try {
+    const refusal = await limiter.check(ctx, call.entry, call.args);
+    return refusal
+      ? { result: refusal.result, threw: false, reason: refusal.reason }
+      : null;
+  } catch (error) {
+    logger.error('Agent dispatcher: seam failed', {
+      seam: 'limiter',
+      error: error instanceof Error ? error.name : typeof error,
+    });
+    return {
+      result: rateLimitedResult(AGENT_RATE_LIMITS.budget_window_ms),
+      threw: false,
+      reason: 'RATE_LIMITED',
+    };
+  }
+}
+
+/**
+ * Run the gate. A throw fails closed: the error name is logged, never its
+ * text, and the call is refused with the generic failure result.
  */
 async function checkSeam(
-  seam: 'limiter' | 'gate',
+  seam: 'gate',
   check: () => Promise<AgentErrorResult | null>
 ): Promise<SeamRefusal | null> {
   try {
@@ -195,6 +274,71 @@ async function checkSeam(
       error: error instanceof Error ? error.name : typeof error,
     });
     return { result: genericFailure(), threw: true };
+  }
+}
+
+/**
+ * The audit outcome of a pre-tool refusal. Story 71.8: the reason is always
+ * set when there is one to set — the seam's own (`session_ceiling`), else the
+ * result's typed code.
+ */
+function refusalOutcome(
+  entry: AgentCatalogEntry,
+  args: unknown,
+  refusal: SeamRefusal
+): AgentCallOutcome {
+  const reason = refusal.reason ?? readAgentErrorCode(refusal.result);
+  return {
+    kind: 'tool',
+    entry,
+    args,
+    result: refusal.result,
+    status: refusal.threw ? 'threw' : 'failed',
+    ...(reason ? { reason } : {}),
+  };
+}
+
+/**
+ * Story 71.8: return the budget unit of a call the gate or the scope check
+ * refused. A failure is logged only: the call is refused either way.
+ */
+async function releaseUnit(
+  limiter: AgentRateLimiter,
+  ctx: AgentDispatchContext,
+  entry: AgentCatalogEntry
+): Promise<void> {
+  if (!limiter.release) return;
+  try {
+    await limiter.release(ctx, entry);
+  } catch (error) {
+    logger.error('Agent dispatcher: limiter release failed', {
+      tool: entry.name,
+      error: error instanceof Error ? error.name : typeof error,
+    });
+  }
+}
+
+/**
+ * Story 71.8: count what the call returned against its host's ceilings. The
+ * result has already been produced, so a failure is logged only; the next
+ * check fails closed if the store stays broken.
+ */
+async function recordUsage(
+  limiter: AgentRateLimiter,
+  ctx: AgentDispatchContext,
+  call: {
+    entry: AgentCatalogEntry;
+    usage: { args: unknown; result: AgentToolResult };
+  }
+): Promise<void> {
+  if (!limiter.record) return;
+  try {
+    await limiter.record(ctx, call.entry, call.usage);
+  } catch (error) {
+    logger.error('Agent dispatcher: limiter record failed', {
+      tool: call.entry.name,
+      error: error instanceof Error ? error.name : typeof error,
+    });
   }
 }
 
@@ -293,6 +437,30 @@ function fireGateDecided(
   });
 }
 
+/**
+ * Fail closed: a call the auditor cannot record (no sink, no HMAC key)
+ * never runs. Nothing can be written, so the refusal is logged.
+ */
+async function auditorReady(
+  auditor: AgentCallAuditor,
+  entry: AgentCatalogEntry
+): Promise<boolean> {
+  let ready = false;
+  try {
+    ready = await auditor.ready();
+  } catch (error) {
+    logger.error('Agent dispatcher: audit readiness check failed', {
+      error: error instanceof Error ? error.name : typeof error,
+    });
+  }
+  if (!ready) {
+    logger.warn('Agent dispatcher: audit unavailable, call refused', {
+      tool: entry.name,
+    });
+  }
+  return ready;
+}
+
 /** Build the ledger call handler that serves agent tools from main. */
 export function createAgentDispatcher(
   options: CreateAgentDispatcherOptions
@@ -325,42 +493,21 @@ export function createAgentDispatcher(
     }
   }
 
-  /**
-   * Fail closed: a call the auditor cannot record (no sink, no HMAC key)
-   * never runs. Nothing can be written, so the refusal is logged.
-   */
-  async function auditorReady(entry: AgentCatalogEntry): Promise<boolean> {
-    let ready = false;
-    try {
-      ready = await auditor.ready();
-    } catch (error) {
-      logger.error('Agent dispatcher: audit readiness check failed', {
-        error: error instanceof Error ? error.name : typeof error,
-      });
-    }
-    if (!ready) {
-      logger.warn('Agent dispatcher: audit unavailable, call refused', {
-        tool: entry.name,
-      });
-    }
-    return ready;
-  }
-
   async function refuse(
     ctx: AgentDispatchContext,
     entry: AgentCatalogEntry,
     args: unknown,
     refusal: SeamRefusal
   ): Promise<AgentToolResult> {
-    await audit(ctx, {
-      kind: 'tool',
-      entry,
-      args,
-      result: refusal.result,
-      status: refusal.threw ? 'threw' : 'failed',
-    });
+    await audit(ctx, refusalOutcome(entry, args, refusal));
     return refusal.result;
   }
+
+  /** A refusal after the limiter admitted the call: its unit is returned. */
+  const refuseAdmitted: typeof refuse = async (ctx, entry, args, refusal) => {
+    await releaseUnit(limiter, ctx, entry);
+    return refuse(ctx, entry, args, refusal);
+  };
 
   /** Tool then filter; a throw in either is a generic failure. */
   async function runTool(
@@ -369,7 +516,10 @@ export function createAgentDispatcher(
     call: { args: unknown; scope: AgentReadScope }
   ): Promise<{ result: AgentToolResult; threw: boolean }> {
     try {
-      const raw = await handlerFor(entry)(call.args, { scope: call.scope });
+      const raw = await handlerFor(entry)(call.args, {
+        scope: call.scope,
+        caller: callerOf(ctx),
+      });
       return { result: await filter.apply(ctx, entry, raw), threw: false };
     } catch (error) {
       // The message stays in main: it can carry SQL, paths or contact data.
@@ -422,20 +572,25 @@ export function createAgentDispatcher(
     }
 
     // 2. Audit ready: no record possible, no call (fail closed).
-    if (!(await auditorReady(entry))) return genericFailure();
+    if (!(await auditorReady(auditor, entry))) return genericFailure();
 
-    // 3. Rate limit.
-    const limited = await checkSeam('limiter', () => limiter.check(ctx, entry));
+    // 3. Rate limit (Story 71.8: fails closed as RATE_LIMITED).
+    const limited = await checkLimiter(limiter, ctx, {
+      entry,
+      args: parsed.data,
+    });
     if (limited) return refuse(ctx, entry, rawArgs, limited);
 
     // 4. Gate.
     const refused = await checkSeam('gate', () => gate.check(ctx, entry));
     fireGateDecided(options.onGateDecided, ctx);
-    if (refused) return refuse(ctx, entry, rawArgs, refused);
+    if (refused) return refuseAdmitted(ctx, entry, rawArgs, refused);
 
     // 5. Scope: build it, then check every declared id argument against it.
     const scoped = await scopeCall(services, entry, parsed.data);
-    if ('refusal' in scoped) return refuse(ctx, entry, rawArgs, scoped.refusal);
+    if ('refusal' in scoped) {
+      return refuseAdmitted(ctx, entry, rawArgs, scoped.refusal);
+    }
     const { scope } = scoped;
 
     // 6-7. Tool, then response filter.
@@ -444,14 +599,14 @@ export function createAgentDispatcher(
       scope,
     });
 
-    // 8. Audit.
-    await audit(ctx, {
-      kind: 'tool',
+    // 8. Count the filtered result against the host's ceilings.
+    await recordUsage(limiter, ctx, {
       entry,
-      args: rawArgs,
-      result,
-      status: toolStatus(threw, result.isError === true),
+      usage: { args: parsed.data, result },
     });
+
+    // 9. Audit.
+    await audit(ctx, ranOutcome(entry, rawArgs, { result, threw }));
     return result;
   }
 

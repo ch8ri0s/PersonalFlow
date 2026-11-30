@@ -109,6 +109,26 @@ describe('installAgentDispatcher', () => {
     expect(audit.records).toHaveLength(2);
   });
 
+  it('wires onRecorded: one audited call tells Agent Activity once (Story 71.6)', async () => {
+    const settings = fakeSettings({ mcp_enabled: false });
+    const tree = {
+      userSettings: { settingsService: settings.service },
+    } as unknown as ElectronServices;
+    const onAgentActivityRecorded = vi.fn();
+    let installed: AgentLedgerCallHandler | null = null;
+    await installAgentDispatcher({
+      getElectronServices: () => tree,
+      install: (handler) => {
+        installed = handler;
+      },
+      keychain: memoryKeychain().keychain,
+      onAgentActivityRecorded,
+    });
+    await installed!.call(FULL_CONTEXT, { name: 'crm-summary' });
+    expect(audit.records).toHaveLength(1);
+    expect(onAgentActivityRecorded).toHaveBeenCalledTimes(1);
+  });
+
   it("gates on the live tree's per-host grants (Story 71.3)", async () => {
     const settings = fakeSettings({ mcp_enabled: true });
     const grants = fakeGrants();
@@ -128,6 +148,36 @@ describe('installAgentDispatcher', () => {
     const result = await installed!.call(FULL_CONTEXT, { name: 'crm-summary' });
     expect(readAgentErrorCode(result)).toBe('CONSENT_REVOKED');
     expect(grants.service.loadState).toHaveBeenCalledWith('claude-code');
+  });
+
+  it('installs the per-host limiter (Story 71.8): a host polling while MCP is off keeps getting MCP_DISABLED', async () => {
+    const settings = fakeSettings({ mcp_enabled: false });
+    const tree = {
+      userSettings: { settingsService: settings.service },
+    } as unknown as ElectronServices;
+    let installed: AgentLedgerCallHandler | null = null;
+    await installAgentDispatcher({
+      getElectronServices: () => tree,
+      install: (handler) => {
+        installed = handler;
+      },
+      keychain: memoryKeychain().keychain,
+    });
+    const call = { name: 'crm-summary' };
+    // A gate refusal returns its budget unit, so the reason never turns
+    // into RATE_LIMITED, on this session or a new one.
+    for (let i = 0; i < 65; i += 1) {
+      expect(
+        readAgentErrorCode(await installed!.call(FULL_CONTEXT, call))
+      ).toBe('MCP_DISABLED');
+    }
+    const reconnected = { ...FULL_CONTEXT, session_id: 'session-2' };
+    expect(readAgentErrorCode(await installed!.call(reconnected, call))).toBe(
+      'MCP_DISABLED'
+    );
+    expect(
+      audit.records.filter((r) => r.meta.reason === 'RATE_LIMITED')
+    ).toHaveLength(0);
   });
 
   describe('installs the grant response filter on a shared snapshot store (Story 72.4)', () => {

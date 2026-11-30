@@ -344,7 +344,9 @@ describe('applyResponseFilter: per-tool rules', () => {
   it('propose-contact: the top-level email goes with the email kind', () => {
     const { body } = run('propose-contact', DEFAULTS);
     expect(body.email).toBeUndefined();
-    expect(body.status).toBe('already_contact');
+    expect(body.result).toBe('refused');
+    expect(body.reason).toBe('already_contact');
+    expect(body.legacy_status).toBe('already_contact');
     expect(body.contact.emails).toBeUndefined();
     expect(run('propose-contact', NOTHING).body.email).toBe(
       'alex@acme.example'

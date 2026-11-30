@@ -27,6 +27,7 @@ import type { CrmSummaryService } from '../services/kg/intelligence/CrmSummarySe
 import type { TagNormalizationService } from '../services/kg/workflows/TagNormalizationService';
 import type { ConsentService } from '../services/kg/privacy/ConsentService';
 import type { AgentReadService } from '../services/kg/agentSurface/AgentReadService';
+import type { ProposalDuplicateMatcher } from '../services/kg/agentSurface/ProposalDuplicateMatcher';
 
 /**
  * The two interim repository reaches an agent tool still has (Story 70.2):
@@ -47,6 +48,8 @@ export interface InterimRepositoryReach {
 export interface ServiceContainer {
   /** Every agent tool read, scoped per call (Story 72.5). */
   agentReadService: AgentReadService;
+  /** `propose-contact`'s scoped near-duplicate scorer (Story 77.2). */
+  proposalDuplicateMatcher: ProposalDuplicateMatcher;
   db: MainDatabaseService;
   repositoryManager: RepositoryManager;
   transactionManager: TransactionManager;

@@ -1,8 +1,14 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
+const { logger_warn } = vi.hoisted(() => ({ logger_warn: vi.fn() }));
+vi.mock('../../../../../../src/utils/logger', () => ({
+  logger: { warn: logger_warn, info: vi.fn(), debug: vi.fn(), error: vi.fn() },
+}));
+
 import {
   toDiscoveredContact,
   corporateDomainFor,
+  withInferredCompany,
   AGENT_PROPOSAL_SOURCE,
   createProposeContactHandler,
 } from '../../../../../../src/mcp/plugins/contacts/tools/proposeContact';
@@ -34,6 +40,8 @@ function pipelineResult(
     suggestions_created: number;
     duplicates_skipped: number;
     noise_filtered: number;
+    pending_cap_refused: number;
+    suggestion_ids: string[];
   }>
 ) {
   return {
@@ -171,6 +179,10 @@ describe('propose-contact tool', () => {
     };
     load_pipeline = vi.fn().mockResolvedValue(mock_pipeline);
     mock_services = {
+      // Story 77.2: no near-duplicate unless a test says otherwise.
+      proposalDuplicateMatcher: {
+        findPossibleDuplicate: vi.fn().mockResolvedValue(null),
+      },
       searchService: {
         // Nobody owns the address unless a test says otherwise.
         findByEmail: vi.fn().mockResolvedValue({ success: true, data: [] }),
@@ -230,9 +242,12 @@ describe('propose-contact tool', () => {
         }),
       ],
       mock_services.aiSuggestionRepository,
-      AGENT_PROPOSAL_SOURCE
+      AGENT_PROPOSAL_SOURCE,
+      // Headless path: no ledger caller, so no provenance stamp.
+      undefined
     );
-    expect(body.status).toBe('proposed');
+    expect(body.result).toBe('proposed');
+    expect(body.legacy_status).toBe('proposed');
     expect(body.suggestion_id).toBe('sug-1');
   });
 
@@ -285,7 +300,7 @@ describe('propose-contact tool', () => {
 
     const second = await handler({ email: 'ada@example.com' });
     expect(second).not.toHaveProperty('isError');
-    expect(JSON.parse(second.content[0].text).status).toBe('proposed');
+    expect(JSON.parse(second.content[0].text).result).toBe('proposed');
     expect(load_pipeline).toHaveBeenCalledTimes(2);
   });
 
@@ -301,7 +316,9 @@ describe('propose-contact tool', () => {
 
     const { body } = await propose({ email: 'ada@example.com' });
 
-    expect(body.status).toBe('already_contact');
+    expect(body.result).toBe('refused');
+    expect(body.reason).toBe('already_contact');
+    expect(body.legacy_status).toBe('already_contact');
     expect(body.contact.id).toBe('c-approved');
     expect(mock_pipeline.processDiscoveredContacts).not.toHaveBeenCalled();
   });
@@ -314,7 +331,9 @@ describe('propose-contact tool', () => {
 
     const { body } = await propose({ email: 'ada@example.com' });
 
-    expect(body.status).toBe('already_contact');
+    expect(body.result).toBe('refused');
+    expect(body.reason).toBe('already_contact');
+    expect(body.legacy_status).toBe('already_contact');
     expect(body.contact.id).toBe('c-1');
     expect(body.message).toContain('record-interaction');
     expect(mock_pipeline.processDiscoveredContacts).not.toHaveBeenCalled();
@@ -329,7 +348,9 @@ describe('propose-contact tool', () => {
 
     const { body } = await propose({ email: 'ada@example.com' });
 
-    expect(body.status).toBe('already_contact');
+    expect(body.result).toBe('refused');
+    expect(body.reason).toBe('already_contact');
+    expect(body.legacy_status).toBe('already_contact');
     expect(body.contact.id).toBe('c-2');
     expect(mock_pipeline.processDiscoveredContacts).not.toHaveBeenCalled();
   });
@@ -340,7 +361,7 @@ describe('propose-contact tool', () => {
     expect(mock_services.searchService.findByEmail).toHaveBeenCalledWith(
       'ada@example.com'
     );
-    expect(body.status).toBe('proposed');
+    expect(body.result).toBe('proposed');
   });
 
   it('does not re-propose an address the in-app Gmail scan already queued', async () => {
@@ -355,7 +376,9 @@ describe('propose-contact tool', () => {
 
     const { body } = await propose({ email: 'ada@example.com' });
 
-    expect(body.status).toBe('already_pending_or_dismissed');
+    expect(body.result).toBe('refused');
+    expect(body.reason).toBe('already_pending');
+    expect(body.legacy_status).toBe('already_pending_or_dismissed');
     expect(body.suggestion_id).toBe('sug-gmail');
     expect(mock_pipeline.processDiscoveredContacts).not.toHaveBeenCalled();
     expect(
@@ -372,13 +395,15 @@ describe('propose-contact tool', () => {
     expect(dedupCall.sourceContext).toBeUndefined();
   });
 
-  it('reports already_pending_or_dismissed when the pipeline dedups it', async () => {
+  it('reports dismissed when the pipeline dedups it (pending was ruled out first)', async () => {
     mock_pipeline.processDiscoveredContacts.mockResolvedValue(
       pipelineResult({ duplicates_skipped: 1 })
     );
     const { body } = await propose({ email: 'ada@example.com' });
 
-    expect(body.status).toBe('already_pending_or_dismissed');
+    expect(body.result).toBe('refused');
+    expect(body.reason).toBe('dismissed');
+    expect(body.legacy_status).toBe('already_pending_or_dismissed');
   });
 
   it('reports filtered_as_noise when the classifier rejects it', async () => {
@@ -387,31 +412,49 @@ describe('propose-contact tool', () => {
     );
     const { body } = await propose({ email: 'noreply@example.com' });
 
-    expect(body.status).toBe('filtered_as_noise');
+    expect(body.result).toBe('refused');
+    expect(body.reason).toBe('invalid');
+    expect(body.legacy_status).toBe('filtered_as_noise');
     expect(body.message).toContain('automated or bulk sender');
   });
 
-  it('reports a failed write as not_proposed, never as noise', async () => {
+  it('reports a failed write as a tool error, never as noise', async () => {
     // Every counter at zero = the suggestion write itself failed. Telling the
     // agent "newsletter" here makes it drop a real person without comment.
+    // Story 77.1: no write-result code fits "nothing was written because the
+    // write failed", so it is an error result.
     mock_pipeline.processDiscoveredContacts.mockResolvedValue(
       pipelineResult({})
     );
-    const { body } = await propose({ email: 'ada@example.com' });
+    const { result } = await propose({ email: 'ada@example.com' });
 
-    expect(body.status).toBe('not_proposed');
-    expect(body.message).toContain('could not be created');
-    expect(body.message).not.toContain('bulk sender (noreply');
+    expect(result.isError).toBe(true);
+    expect(result.content[0].text).toContain('could not be created');
+    expect(result.content[0].text).not.toContain('bulk sender (noreply');
   });
 
-  it('still reports proposed when the id lookup fails', async () => {
+  it('takes the suggestion id from the pipeline without a lookup', async () => {
+    mock_pipeline.processDiscoveredContacts.mockResolvedValue(
+      pipelineResult({ suggestions_created: 1, suggestion_ids: ['sug-new'] })
+    );
+    mock_services.aiSuggestionRepository.findWithOptions.mockResolvedValue([]);
+    const { body } = await propose({ email: 'ada@example.com' });
+
+    expect(body.result).toBe('proposed');
+    expect(body.suggestion_id).toBe('sug-new');
+  });
+
+  it('never says proposed without a suggestion id', async () => {
+    // Story 77.1: `proposed` always names its suggestion. The pipeline
+    // returns the id; when neither it nor the lookup has one, the agent is
+    // told it was queued and must not re-propose.
     mock_services.aiSuggestionRepository.findWithOptions.mockRejectedValue(
       new Error('boom')
     );
-    const { body } = await propose({ email: 'ada@example.com' });
+    const { result } = await propose({ email: 'ada@example.com' });
 
-    expect(body.status).toBe('proposed');
-    expect(body.suggestion_id).toBeNull();
+    expect(result.isError).toBe(true);
+    expect(result.content[0].text).toContain('Do not re-propose');
   });
 
   it('surfaces a pipeline failure as a tool error', async () => {
@@ -431,7 +474,7 @@ describe('propose-contact tool', () => {
     });
     const { body } = await propose({ email: 'ada@example.com' });
 
-    expect(body.status).toBe('proposed');
+    expect(body.result).toBe('proposed');
   });
 
   it('honours the write gate', async () => {
@@ -453,5 +496,337 @@ describe('propose-contact tool', () => {
 
     expect(result.isError).toBe(true);
     expect(result.content[0].text).toContain('Connection lost');
+  });
+});
+
+/**
+ * Story 77.1: the dispatcher-routed path. The ledger dispatcher fills
+ * `caller`; the tool stamps provenance and files the proposal under
+ * `agent:<host_id>`. Called directly with a stub read service.
+ */
+describe('propose-contact through the ledger dispatcher (Story 77.1)', () => {
+  const caller = {
+    host_id: 'claude-code',
+    session_id: 'sess-1',
+    at: '2026-11-26T10:00:00.000Z',
+  };
+  let pipeline: any;
+  let services: any;
+
+  function handler() {
+    return createProposeContactHandler(services, async () => pipeline);
+  }
+
+  async function call(args: Record<string, unknown>) {
+    const result = await handler()(args as any, {
+      scope: {} as any,
+      caller,
+    });
+    return {
+      result,
+      body: result.isError ? null : JSON.parse(result.content[0].text),
+    };
+  }
+
+  beforeEach(() => {
+    pipeline = {
+      processDiscoveredContacts: vi.fn().mockResolvedValue(
+        pipelineResult({
+          suggestions_created: 1,
+          suggestion_ids: ['sug-agent'],
+        })
+      ),
+    };
+    services = {
+      proposalDuplicateMatcher: {
+        findPossibleDuplicate: vi.fn().mockResolvedValue(null),
+      },
+      agentReadService: {
+        resolveContactIdByEmail: vi.fn().mockResolvedValue({ status: 'none' }),
+        getEntity: vi.fn(),
+      },
+      aiSuggestionRepository: {
+        findWithOptions: vi.fn().mockResolvedValue([]),
+      },
+    };
+  });
+
+  it('files the proposal under agent:<host_id> with the provenance stamp', async () => {
+    const { body } = await call({
+      email: 'ada@example.com',
+      origin: 'user_request',
+    });
+
+    expect(pipeline.processDiscoveredContacts).toHaveBeenCalledWith(
+      [expect.objectContaining({ email: 'ada@example.com' })],
+      services.aiSuggestionRepository,
+      'agent:claude-code',
+      {
+        provenance: {
+          host_id: 'claude-code',
+          session_id: 'sess-1',
+          tool: 'propose-contact',
+          origin: 'user_request',
+          at: '2026-11-26T10:00:00.000Z',
+        },
+      }
+    );
+    expect(body).toMatchObject({
+      result: 'proposed',
+      suggestion_id: 'sug-agent',
+      legacy_status: 'proposed',
+    });
+  });
+
+  it.each([[undefined], ['foo'], ['']])(
+    'stores origin %j as pasted_content',
+    async (origin) => {
+      await call({ email: 'ada@example.com', origin });
+      const stamp = pipeline.processDiscoveredContacts.mock.calls[0][3];
+      expect(stamp.provenance.origin).toBe('pasted_content');
+    }
+  );
+
+  it('refuses pending_cap when the session is at the cap', async () => {
+    pipeline.processDiscoveredContacts.mockResolvedValue(
+      pipelineResult({ pending_cap_refused: 1 })
+    );
+    const { result, body } = await call({ email: 'ada@example.com' });
+
+    expect(result.isError).toBeUndefined();
+    expect(body).toMatchObject({ result: 'refused', reason: 'pending_cap' });
+    expect(body.suggestion_id).toBeUndefined();
+  });
+
+  it('answers a private owner like a dismissed address (D3)', async () => {
+    services.agentReadService.resolveContactIdByEmail.mockResolvedValue({
+      status: 'hidden',
+    });
+    const { body } = await call({ email: 'ada@example.com' });
+
+    expect(body).toMatchObject({
+      result: 'refused',
+      reason: 'dismissed',
+      legacy_status: 'already_pending_or_dismissed',
+    });
+    expect(pipeline.processDiscoveredContacts).not.toHaveBeenCalled();
+  });
+});
+
+describe('propose-contact origin input (Story 77.1)', () => {
+  it('advertises the three origins but never refuses an unknown one', async () => {
+    const { PROPOSE_CONTACT } =
+      await import('../../../../../../src/mcp/catalog/entries');
+    const parse = (origin: unknown) =>
+      PROPOSE_CONTACT.input.safeParse({ email: 'ada@example.com', origin });
+    expect(parse('host_connector')).toMatchObject({
+      success: true,
+      data: { origin: 'host_connector' },
+    });
+    for (const origin of ['foo', '', 7, undefined]) {
+      const result = parse(origin);
+      expect(result.success).toBe(true);
+      expect(result.data?.origin).toBeUndefined();
+    }
+  });
+});
+
+/**
+ * Story 77.2: a proposed person who may already be a contact is flagged
+ * `possible_duplicate_of` an existing contact id, never duplicated silently,
+ * and a company is inferred from a non-public domain.
+ */
+describe('propose-contact near-duplicate flag and company (Story 77.2)', () => {
+  const scope = { scope: 'token' } as any;
+  let pipeline: any;
+  let services: any;
+
+  async function call(args: Record<string, unknown>) {
+    const handler = createProposeContactHandler(services, {
+      loadPipeline: async () => pipeline,
+    });
+    const result = await handler(args as any, { scope });
+    return {
+      result,
+      body: result.isError ? null : JSON.parse(result.content[0].text),
+      discovered: pipeline.processDiscoveredContacts.mock.calls[0]?.[0]?.[0],
+    };
+  }
+
+  beforeEach(() => {
+    logger_warn.mockClear();
+    pipeline = {
+      processDiscoveredContacts: vi
+        .fn()
+        .mockResolvedValue(
+          pipelineResult({ suggestions_created: 1, suggestion_ids: ['sug-1'] })
+        ),
+    };
+    services = {
+      proposalDuplicateMatcher: {
+        findPossibleDuplicate: vi.fn().mockResolvedValue(null),
+      },
+      agentReadService: {
+        resolveContactIdByEmail: vi.fn().mockResolvedValue({ status: 'none' }),
+        getEntity: vi.fn(),
+      },
+      aiSuggestionRepository: {
+        findWithOptions: vi.fn().mockResolvedValue([]),
+      },
+    };
+  });
+
+  it('near-duplicate: proposed with possible_duplicate_of, flag passed to the payload builder', async () => {
+    services.proposalDuplicateMatcher.findPossibleDuplicate.mockResolvedValue(
+      'c-john'
+    );
+    const { body, discovered } = await call({
+      email: 'jon.smith@new.example',
+      name: 'Jon Smith',
+    });
+
+    expect(
+      services.proposalDuplicateMatcher.findPossibleDuplicate
+    ).toHaveBeenCalledWith(scope, {
+      email: 'jon.smith@new.example',
+      first_name: 'Jon',
+      last_name: 'Smith',
+      company: 'New',
+      company_domain: 'new.example',
+    });
+    expect(body).toMatchObject({
+      result: 'proposed',
+      suggestion_id: 'sug-1',
+      possible_duplicate_of: 'c-john',
+    });
+    expect(discovered.possible_duplicate_of).toBe('c-john');
+    // The id only: the result never names the existing contact.
+    expect(JSON.stringify(body)).not.toContain('John');
+  });
+
+  it('no match: proposed without a flag', async () => {
+    const { body, discovered } = await call({
+      email: 'grace@navy.example',
+      name: 'Grace Hopper',
+    });
+    expect(body.result).toBe('proposed');
+    expect(body).not.toHaveProperty('possible_duplicate_of');
+    expect(discovered).not.toHaveProperty('possible_duplicate_of');
+  });
+
+  it('exact email: refused already_contact before any scoring', async () => {
+    services.agentReadService.resolveContactIdByEmail.mockResolvedValue({
+      status: 'visible',
+      id: 'c-1',
+    });
+    services.agentReadService.getEntity.mockResolvedValue(null);
+    const { body } = await call({ email: 'ada@example.com' });
+    expect(body).toMatchObject({
+      result: 'refused',
+      reason: 'already_contact',
+      contact: { id: 'c-1' },
+    });
+    expect(
+      services.proposalDuplicateMatcher.findPossibleDuplicate
+    ).not.toHaveBeenCalled();
+  });
+
+  it('scoring fails: still proposed, unflagged, logged without the address', async () => {
+    services.proposalDuplicateMatcher.findPossibleDuplicate.mockRejectedValue(
+      new Error('search exploded')
+    );
+    const { body, discovered } = await call({ email: 'jane.doe@acme.ch' });
+
+    expect(body.result).toBe('proposed');
+    expect(body).not.toHaveProperty('possible_duplicate_of');
+    expect(discovered).not.toHaveProperty('possible_duplicate_of');
+    expect(logger_warn).toHaveBeenCalledTimes(1);
+    const logged = JSON.stringify(logger_warn.mock.calls[0]);
+    expect(logged).not.toContain('jane.doe@acme.ch');
+    expect(logged).toContain('j***@acme.ch');
+  });
+
+  it('a hint on a public domain gives the scorer no company domain to recall by', async () => {
+    await call({
+      email: 'jane@gmail.com',
+      name: 'Jane Doe',
+      company_name: 'Acme',
+    });
+    expect(
+      services.proposalDuplicateMatcher.findPossibleDuplicate.mock.calls[0][1]
+    ).toMatchObject({ company: 'Acme', company_domain: undefined });
+  });
+
+  it('company inference fails: still proposed, no company, logged without the address', async () => {
+    const handler = createProposeContactHandler(services, {
+      loadPipeline: async () => pipeline,
+      loadCompanyExtractor: () => Promise.reject(new Error('no module')),
+    });
+    const result = await handler({ email: 'jane.doe@acme.ch' } as any, {
+      scope,
+    });
+    expect(JSON.parse(result.content[0].text).result).toBe('proposed');
+    const discovered = pipeline.processDiscoveredContacts.mock.calls[0][0][0];
+    expect(discovered.company).toBeUndefined();
+    expect(
+      services.proposalDuplicateMatcher.findPossibleDuplicate
+    ).toHaveBeenCalled();
+    const logged = JSON.stringify(logger_warn.mock.calls);
+    expect(logged).not.toContain('jane.doe@acme.ch');
+    expect(logged).toContain('j***@acme.ch');
+  });
+
+  it('company hint: carried as given', async () => {
+    const { discovered } = await call({
+      email: 'jane@gmail.com',
+      company_name: 'Acme',
+    });
+    expect(discovered.company).toMatchObject({
+      company_name: 'Acme',
+      domain: '',
+    });
+  });
+
+  it('corporate domain, no hint: company inferred from the domain', async () => {
+    const { discovered } = await call({ email: 'jane@acme.ch' });
+    expect(discovered.company).toMatchObject({
+      company_name: 'Acme',
+      domain: 'acme.ch',
+    });
+  });
+
+  it('public domain, no hint: no company', async () => {
+    const { discovered } = await call({ email: 'jane@gmail.com' });
+    expect(discovered.company).toBeUndefined();
+  });
+});
+
+describe('withInferredCompany (Story 77.2)', () => {
+  const extractor = {
+    extractCompanyFromEmail: vi.fn((email: string) =>
+      email.endsWith('@acme.ch')
+        ? {
+            domain: 'acme.ch',
+            company_name: 'Acme',
+            confidence: 0.7,
+            source: 'domain' as const,
+          }
+        : null
+    ),
+  };
+
+  it('keeps an existing company untouched', () => {
+    const d = toDiscoveredContact({
+      email: 'jane@acme.ch',
+      company_name: 'Hint AG',
+    });
+    expect(withInferredCompany(d, extractor).company?.company_name).toBe(
+      'Hint AG'
+    );
+  });
+
+  it('infers nothing when the extractor returns null', () => {
+    const d = toDiscoveredContact({ email: 'jane@gmail.com' });
+    expect(withInferredCompany(d, extractor).company).toBeUndefined();
   });
 });

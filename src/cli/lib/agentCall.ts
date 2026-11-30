@@ -24,7 +24,7 @@ import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import type { ServiceContainer } from '../../mcp/types';
 import type { AgentToolName } from '../../mcp/catalog/entries';
 import { setMcpWriterLockDbPath } from '../../mcp/consent';
-import { createHeadlessHostGateFromServices } from '../../mcp/hostGrantGate';
+import { createHeadlessHostGateForContainer } from '../../mcp/hostGrantGate';
 import { setupCatalogTools } from '../../mcp/serverSetup';
 import { MCP_SERVER_INFO } from '../../mcp/serverInfo';
 import { AGENT_RECORD_NOT_FOUND_TEMPLATE } from '../../mcp/utils';
@@ -134,13 +134,7 @@ export async function connectAgentSession(
 ): Promise<AgentSession> {
   // AD-2: write tools consult `{db}.writer.lock` via checkWriterLock.
   setMcpWriterLockDbPath(services.db.getDbPath());
-  const gate = createHeadlessHostGateFromServices({
-    consentService: services.consentService,
-    agentHostGrantRepository: {
-      get: (hostId) =>
-        services.repositoryManager.getAgentHostGrantRepository().get(hostId),
-    },
-  });
+  const gate = createHeadlessHostGateForContainer(services);
 
   const server = new McpServer({ ...MCP_SERVER_INFO });
   // Registration must precede connect: tool capabilities are declared then.

@@ -186,8 +186,8 @@ describe(
       expect(callersOf('getAgentHostGrantRepository')).toEqual([
         // composition root: builds the one service
         'src/core/composition/adapters/ElectronAdapter.ts',
-        // headless reader for its gate
-        'src/mcp/headlessServer.ts',
+        // the one headless reader, for the gate of headlessServer and pflow
+        'src/mcp/hostGrantGate.ts',
       ]);
     });
 

@@ -41,6 +41,7 @@ import type {
 } from '../services/kg/privacy/agentHostGrantState';
 import { loadAgentHostGrantState } from '../services/kg/privacy/agentHostGrantState';
 import type { ConsentService } from '../services/kg/privacy/ConsentService';
+import type { ServiceContainer } from './types';
 import {
   checkWriterLock,
   type GateAdmission,
@@ -148,6 +149,23 @@ export function createHeadlessHostGateFromServices(services: {
         },
         LEGACY_UNNAMED_HOST_ID
       );
+    },
+  });
+}
+
+/**
+ * The gate over a headless service container: the one headless reader of
+ * the `agent_host_grants` repository, shared by `headlessServer.ts` and the
+ * `pflow` CLI (`src/cli/lib/agentCall.ts`) so neither wires its own.
+ */
+export function createHeadlessHostGateForContainer(
+  services: Pick<ServiceContainer, 'consentService' | 'repositoryManager'>
+): HeadlessHostGate {
+  return createHeadlessHostGateFromServices({
+    consentService: services.consentService,
+    agentHostGrantRepository: {
+      get: (hostId) =>
+        services.repositoryManager.getAgentHostGrantRepository().get(hostId),
     },
   });
 }

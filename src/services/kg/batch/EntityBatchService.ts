@@ -13,6 +13,7 @@ import type {
 } from '../EntityService.types';
 import { ValidationService } from '../ValidationService';
 import { EntityEventEmitter } from '../events/EntityEventEmitter';
+import { deferToCommit } from '../graphChange/graphChangeScope';
 import { EntityEmbeddingRepository } from '../../../repositories/entity/EntityEmbeddingRepository';
 import { writeEntityWithAudit } from '../audit/EntityAuditWriter';
 
@@ -124,12 +125,17 @@ export class EntityBatchService extends BaseDatabaseService {
 
         // Emit one 'created' event per successfully-committed entity (Story 45.1).
         // AFTER the transaction commits — never for rolled-back entities (FR-SE2).
-        // Use void to avoid blocking the batch response (NFR-SE1).
+        // Inside an enclosing scope, after the outermost COMMIT (DW-365).
+        // Not awaited, to avoid blocking the batch response (NFR-SE1).
         for (const entity of result.entities) {
-          void this.entityEventEmitter.emitAsync('created', {
-            entity,
-            timestamp: new Date(),
-          });
+          deferToCommit(
+            () =>
+              this.entityEventEmitter.emitAsync('created', {
+                entity,
+                timestamp: new Date(),
+              }),
+            'entity created event'
+          );
         }
 
         return result;

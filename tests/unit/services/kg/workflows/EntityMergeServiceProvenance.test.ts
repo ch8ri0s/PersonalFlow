@@ -96,7 +96,7 @@ function makeService(overrides: {
   };
 
   const fieldProvenanceRepo = overrides.fieldProvenanceRepo ?? {
-    upsertBatch: vi.fn(),
+    replaceForEntity: vi.fn(),
     getByEntity: vi.fn().mockReturnValue([]),
     deleteByEntity: vi.fn(),
   };
@@ -123,7 +123,7 @@ function makeService(overrides: {
 
 describe('EntityMergeService — provenance (Story 39.1)', () => {
   describe('Test A — single-source merge writes one provenance row per field', () => {
-    it('calls upsertBatch with one row per field from the single candidate', async () => {
+    it('calls replaceForEntity with one row per field from the single candidate', async () => {
       const primary = makeEntity({
         id: 'p1',
         source: 'manual',
@@ -165,9 +165,10 @@ describe('EntityMergeService — provenance (Story 39.1)', () => {
       });
 
       expect(result.success).toBe(true);
-      expect(fieldProvenanceRepo.upsertBatch).toHaveBeenCalledOnce();
+      expect(fieldProvenanceRepo.replaceForEntity).toHaveBeenCalledOnce();
 
-      const [entityId, rows] = fieldProvenanceRepo.upsertBatch.mock.calls[0];
+      const [entityId, rows] =
+        fieldProvenanceRepo.replaceForEntity.mock.calls[0];
       expect(entityId).toBe('p1');
       const fieldNames = rows.map((r: any) => r.field).sort();
       expect(fieldNames).toEqual(['first_name', 'last_name']);
@@ -234,9 +235,9 @@ describe('EntityMergeService — provenance (Story 39.1)', () => {
       });
 
       expect(result.success).toBe(true);
-      expect(fieldProvenanceRepo.upsertBatch).toHaveBeenCalledOnce();
+      expect(fieldProvenanceRepo.replaceForEntity).toHaveBeenCalledOnce();
 
-      const [, rows] = fieldProvenanceRepo.upsertBatch.mock.calls[0];
+      const [, rows] = fieldProvenanceRepo.replaceForEntity.mock.calls[0];
       // email only exists in dup → source should be 'gmail'
       const emailRow = rows.find((r: any) => r.field === 'email');
       expect(emailRow).toBeDefined();
@@ -261,7 +262,7 @@ describe('EntityMergeService — provenance (Story 39.1)', () => {
     });
   });
 
-  describe('Test C — transaction rollback when upsertBatch throws', () => {
+  describe('Test C — transaction rollback when replaceForEntity throws', () => {
     it('propagates the error so the transaction manager rolls back', async () => {
       const primary = makeEntity({
         id: 'p1',
@@ -285,7 +286,7 @@ describe('EntityMergeService — provenance (Story 39.1)', () => {
       };
 
       const badProvenanceRepo = {
-        upsertBatch: vi.fn().mockImplementation(() => {
+        replaceForEntity: vi.fn().mockImplementation(() => {
           throw new Error('provenance write failed');
         }),
         getByEntity: vi.fn().mockReturnValue([]),
@@ -481,7 +482,7 @@ describe('EntityMergeService — provenance (Story 39.1)', () => {
       };
 
       const fieldProvenanceRepo = {
-        upsertBatch: vi.fn(),
+        replaceForEntity: vi.fn(),
         getByEntity: vi.fn().mockReturnValue([]),
         deleteByEntity: vi.fn(),
       };
@@ -534,8 +535,9 @@ describe('EntityMergeService — provenance (Story 39.1)', () => {
       });
 
       expect(result.success).toBe(true);
-      expect(fieldProvenanceRepo.upsertBatch).toHaveBeenCalledOnce();
-      const [entityId, rows] = fieldProvenanceRepo.upsertBatch.mock.calls[0];
+      expect(fieldProvenanceRepo.replaceForEntity).toHaveBeenCalledOnce();
+      const [entityId, rows] =
+        fieldProvenanceRepo.replaceForEntity.mock.calls[0];
       expect(entityId).toBe('p1');
       const companyRow = rows.find((r: any) => r.field === 'company');
       expect(companyRow).toBeDefined();
@@ -612,7 +614,7 @@ describe('EntityMergeService — provenance (Story 39.1)', () => {
           findByMergeHistory: vi.fn().mockResolvedValue([]),
         } as any,
         fieldProvenanceRepo: {
-          upsertBatch: vi.fn(),
+          replaceForEntity: vi.fn(),
           getByEntity: vi.fn().mockReturnValue([]),
           deleteByEntity: vi.fn(),
         } as any,
@@ -740,7 +742,7 @@ describe('EntityMergeService — provenance (Story 39.1)', () => {
         mergeHistoryRepo: mergeHistoryRepo as any,
         snapshotRepo: snapshotRepo as any,
         fieldProvenanceRepo: {
-          upsertBatch: vi.fn(),
+          replaceForEntity: vi.fn(),
           getByEntity: vi.fn().mockReturnValue([]),
           deleteByEntity: vi.fn(),
         } as any,

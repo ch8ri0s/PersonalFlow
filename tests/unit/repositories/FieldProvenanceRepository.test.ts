@@ -128,6 +128,78 @@ describe('FieldProvenanceRepository', () => {
       const rows = rawDb.prepare('SELECT * FROM entity_field_provenance').all();
       expect(rows).toHaveLength(0);
     });
+
+    it('a partial write touches only its own fields (DW-363)', () => {
+      rawDb.prepare("INSERT INTO entities VALUES ('e1', 'Contact', 1)").run();
+      repo.upsertBatch('e1', [
+        { field: 'first_name', source: 'manual', confidence: 1, set_at: 1 },
+        { field: 'title', source: 'apple_contacts', confidence: 1, set_at: 1 },
+      ]);
+
+      repo.upsertBatch('e1', [
+        { field: 'first_name', source: 'gmail', confidence: 0.5, set_at: 2 },
+      ]);
+
+      expect(
+        Object.fromEntries(
+          repo.getByEntity('e1').map((r) => [r.field, r.source])
+        )
+      ).toEqual({ first_name: 'gmail', title: 'apple_contacts' });
+    });
+  });
+
+  describe('replaceForEntity (DW-363)', () => {
+    const sourcesOf = (entityId: string) =>
+      Object.fromEntries(
+        repo.getByEntity(entityId).map((r) => [r.field, r.source])
+      );
+
+    beforeEach(() => {
+      rawDb.prepare("INSERT INTO entities VALUES ('e1', 'Contact', 1)").run();
+      rawDb.prepare("INSERT INTO entities VALUES ('e2', 'Contact', 1)").run();
+      repo.upsertBatch('e1', [
+        { field: 'first_name', source: 'manual', confidence: 1, set_at: 1 },
+        { field: 'title', source: 'apple_contacts', confidence: 1, set_at: 1 },
+      ]);
+      repo.upsertBatch('e2', [
+        { field: 'title', source: 'apple_contacts', confidence: 1, set_at: 1 },
+      ]);
+    });
+
+    it('drops fields the new set no longer covers and writes the rest', () => {
+      repo.replaceForEntity('e1', [
+        { field: 'first_name', source: 'gmail', confidence: 0.9, set_at: 2 },
+        { field: 'last_name', source: 'manual', confidence: 1, set_at: 2 },
+      ]);
+
+      expect(sourcesOf('e1')).toEqual({
+        first_name: 'gmail',
+        last_name: 'manual',
+      });
+      expect(sourcesOf('e2')).toEqual({ title: 'apple_contacts' });
+    });
+
+    it('an empty set clears the entity’s rows only', () => {
+      repo.replaceForEntity('e1', []);
+
+      expect(sourcesOf('e1')).toEqual({});
+      expect(sourcesOf('e2')).toEqual({ title: 'apple_contacts' });
+    });
+
+    it('rolls back the delete when an insert fails', () => {
+      expect(() =>
+        repo.replaceForEntity('e1', [
+          { field: 'first_name', source: 'gmail', confidence: 1, set_at: 2 },
+          // NOT NULL source: the insert throws after the delete ran.
+          { field: 'title', source: null as never, confidence: 1, set_at: 2 },
+        ])
+      ).toThrow();
+
+      expect(sourcesOf('e1')).toEqual({
+        first_name: 'manual',
+        title: 'apple_contacts',
+      });
+    });
   });
 
   describe('getByEntity', () => {

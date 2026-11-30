@@ -589,7 +589,7 @@ describe('Entity IPC Handlers', () => {
     const setupProvenanceHandler = (options: {
       upsert?: ReturnType<typeof vi.fn>;
       getLiveByEntity?: ReturnType<typeof vi.fn>;
-      upsertBatch?: ReturnType<typeof vi.fn>;
+      replaceForEntity?: ReturnType<typeof vi.fn>;
       entityType?: string;
     }) => {
       const mockUpdate = {
@@ -631,7 +631,7 @@ describe('Entity IPC Handlers', () => {
           getByConnectorRemoteId: vi.fn().mockReturnValue(undefined),
         } as any,
         fieldProvenanceRepository: {
-          upsertBatch: options.upsertBatch ?? vi.fn(),
+          replaceForEntity: options.replaceForEntity ?? vi.fn(),
         } as any,
         survivorshipService: new SurvivorshipService(),
       });
@@ -639,7 +639,7 @@ describe('Entity IPC Handlers', () => {
     };
 
     it('writes entity_field_provenance rows reflecting the manual source record just written', async () => {
-      const upsertBatch = vi.fn();
+      const replaceForEntity = vi.fn();
       const handlerConfig = setupProvenanceHandler({
         // The manual write above created this row; getLiveByEntity simulates
         // reading it back for the golden-view computation.
@@ -656,7 +656,7 @@ describe('Entity IPC Handlers', () => {
             updatedAt: 1000,
           },
         ]),
-        upsertBatch,
+        replaceForEntity,
       });
 
       const result = await handlerConfig.handler({
@@ -665,8 +665,8 @@ describe('Entity IPC Handlers', () => {
       });
 
       expect(result.success).toBe(true);
-      expect(upsertBatch).toHaveBeenCalledTimes(1);
-      const [entityId, rows] = upsertBatch.mock.calls[0];
+      expect(replaceForEntity).toHaveBeenCalledTimes(1);
+      const [entityId, rows] = replaceForEntity.mock.calls[0];
       expect(entityId).toBe('entity-123');
       const firstNameRow = rows.find((r: any) => r.field === 'first_name');
       expect(firstNameRow).toBeDefined();
@@ -676,10 +676,10 @@ describe('Entity IPC Handlers', () => {
     });
 
     it('does not write provenance for a non-Contact entity', async () => {
-      const upsertBatch = vi.fn();
+      const replaceForEntity = vi.fn();
       const handlerConfig = setupProvenanceHandler({
         entityType: 'Company',
-        upsertBatch,
+        replaceForEntity,
       });
 
       const result = await handlerConfig.handler({
@@ -688,7 +688,7 @@ describe('Entity IPC Handlers', () => {
       });
 
       expect(result.success).toBe(true);
-      expect(upsertBatch).not.toHaveBeenCalled();
+      expect(replaceForEntity).not.toHaveBeenCalled();
     });
 
     it('does not write provenance when fieldProvenanceRepository is unwired', async () => {
@@ -740,7 +740,7 @@ describe('Entity IPC Handlers', () => {
     });
 
     it('provenance write failure does NOT roll back the update or break the response', async () => {
-      const upsertBatch = vi.fn().mockImplementation(() => {
+      const replaceForEntity = vi.fn().mockImplementation(() => {
         throw new Error('provenance DB unavailable');
       });
       const handlerConfig = setupProvenanceHandler({
@@ -757,7 +757,7 @@ describe('Entity IPC Handlers', () => {
             updatedAt: 1000,
           },
         ]),
-        upsertBatch,
+        replaceForEntity,
       });
 
       const result = await handlerConfig.handler({
@@ -766,18 +766,18 @@ describe('Entity IPC Handlers', () => {
       });
 
       expect(result.success).toBe(true);
-      expect(upsertBatch).toHaveBeenCalledTimes(1);
+      expect(replaceForEntity).toHaveBeenCalledTimes(1);
     });
 
     it('skips the provenance write entirely when the source-record write itself failed', async () => {
       const getLiveByEntity = vi.fn().mockReturnValue([]);
-      const upsertBatch = vi.fn();
+      const replaceForEntity = vi.fn();
       const handlerConfig = setupProvenanceHandler({
         upsert: vi.fn().mockImplementation(() => {
           throw new Error('source record write failed');
         }),
         getLiveByEntity,
-        upsertBatch,
+        replaceForEntity,
       });
 
       const result = await handlerConfig.handler({
@@ -787,7 +787,7 @@ describe('Entity IPC Handlers', () => {
 
       expect(result.success).toBe(true);
       expect(getLiveByEntity).not.toHaveBeenCalled();
-      expect(upsertBatch).not.toHaveBeenCalled();
+      expect(replaceForEntity).not.toHaveBeenCalled();
     });
   });
 

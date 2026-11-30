@@ -85,12 +85,12 @@ export {
  * as savepoints and pop each other's, committing a failed write or undoing
  * a reported success.
  *
+ * Entity events from the Consent/AuditLog writes fire after the transaction
+ * commits and never for a rolled-back write (DW-365: the facade defers them to
+ * the `TransactionManager` scope), matching `PluginEntityChange`'s post-commit
+ * contract (`src/plugins/core/types.ts`).
+ *
  * Accepted residuals (the trade every async `withTransaction` user makes):
- * - rolled-back Consent/AuditLog creates and updates still emit their
- *   created/updated entity events, despite `PluginEntityChange`'s post-commit
- *   contract (`src/plugins/core/types.ts`); the only subscriber,
- *   `AppleWriteBackTap`, does nothing for these ids, and embeddings skip
- *   Consent/AuditLog;
  * - a rolled-back create leaves an unreachable entity-cache entry
  *   (`findConsentEntity` reads SQL, not the cache);
  * - a read interleaved between awaits on the shared connection can glimpse an

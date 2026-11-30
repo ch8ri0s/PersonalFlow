@@ -296,4 +296,167 @@ describe('suggestion redaction on Contact delete (DW-335)', () => {
     expect(second).toEqual({ redacted: 0, failed: 0 });
     expect([snapshot('s-ada'), snapshot('s-conflict')]).toEqual(afterFirst);
   });
+  describe('rows that change the contact’s relations and owned Email (DW-366)', () => {
+    interface Person {
+      contactId: string;
+      emailId: string;
+      worksAtId: string;
+    }
+
+    /** A contact created directly: no audit row names it. */
+    async function createPerson(first_name: string): Promise<Person> {
+      const contact = await env.entityService.createEntity('Contact', {
+        first_name,
+        last_name: 'Lovelace',
+      });
+      const company = await env.entityService.createEntity('Company', {
+        name: `${first_name} Engines`,
+      });
+      const email = await env.entityService.createEntity('Email', {
+        address: `${first_name.toLowerCase()}@analytical.test`,
+      });
+      const contactId = contact.data!.id;
+      const worksAt = await env.relationshipService.createRelation({
+        from: contactId,
+        to: company.data!.id,
+        type: 'works_at',
+        properties: { title: 'Analyst', is_current: true },
+      });
+      await env.relationshipService.createRelation({
+        from: contactId,
+        to: email.data!.id,
+        type: 'has_email',
+      });
+      return {
+        contactId,
+        emailId: email.data!.id,
+        worksAtId: worksAt.data!.id,
+      };
+    }
+
+    /**
+     * An employment conflict whose engine changes only the contact's
+     * `works_at` relation and its Email entity, never the contact row.
+     */
+    async function approveEmploymentChange(
+      suggestionId: string,
+      person: Person
+    ): Promise<void> {
+      env.db
+        .prepare(
+          `INSERT INTO ai_suggestions (id, suggestion_type, payload, confidence, source_context)
+           VALUES (?, 'relationship', ?, 0.8, 'linkedin')`
+        )
+        .run(
+          suggestionId,
+          JSON.stringify({
+            kind: 'employment_conflict',
+            contact_id: person.contactId,
+            title: 'Chief Mathematician',
+          })
+        );
+      const approval = new SuggestionApprovalService(env.dbService, {
+        entityService: env.entityService as never,
+        relationshipService: env.relationshipService as never,
+        employmentConflictApplier: async () => {
+          await env.relationshipService.updateRelation(person.worksAtId, {
+            properties: { title: 'Chief Mathematician', is_current: true },
+          });
+          await env.entityService.updateEntity(person.emailId, {
+            address: 'countess@analytical.test',
+          });
+          return { success: true };
+        },
+      });
+      const result = await approval.approveSuggestion(suggestionId, 'user-1');
+      expect(result.error).toBeUndefined();
+    }
+
+    function changedRows(suggestionId: string): AuditRow[] {
+      return auditRows(suggestionId).filter((r) => r.before_json !== null);
+    }
+
+    async function seed() {
+      // Updating a relation stamps `updated_at` on both endpoints. With the
+      // clock held still, the contact row is unchanged by the approval, so
+      // only the DW-366 paths link its suggestion (otherwise whether the
+      // contact row shows up as changed depends on the millisecond).
+      vi.useFakeTimers({
+        toFake: ['Date'],
+        now: new Date('2026-11-29T10:00:00Z'),
+      });
+      let people: { ada: Person; grace: Person };
+      try {
+        people = {
+          ada: await createPerson('Ada'),
+          grace: await createPerson('Grace'),
+        };
+        await approveEmploymentChange('s-ada-job', people.ada);
+        await approveEmploymentChange('s-grace-job', people.grace);
+      } finally {
+        vi.useRealTimers();
+      }
+      const { ada, grace } = people;
+      // The approval changed the works_at relation and the Email entity, and
+      // no audit row names the contact itself: DW-335 alone finds nothing.
+      const changed = changedRows('s-ada-job');
+      expect(changed.map((r) => r.entity_id)).toEqual(
+        expect.arrayContaining([ada.worksAtId, ada.emailId])
+      );
+      expect(
+        env.db
+          .prepare(
+            `SELECT COUNT(*) AS n FROM ai_suggestion_audit WHERE entity_id = ?`
+          )
+          .get(ada.contactId)
+      ).toEqual({ n: 0 });
+      return { ada, grace };
+    }
+
+    function expectFullyRedacted(suggestionId: string, before: AuditRow[]) {
+      expectRedacted(suggestionId, before);
+      expect(auditRows(suggestionId).every((r) => r.before_json === null)).toBe(
+        true
+      );
+    }
+
+    it('the delete subscriber clears those rows and the suggestion payload; other contacts are untouched', async () => {
+      registerAuditRedactionOnContactDelete(env.entityService, repo);
+      const { ada } = await seed();
+      const adaBefore = auditRows('s-ada-job');
+      const graceBefore = snapshot('s-grace-job');
+
+      const result = await env.entityService.deleteEntity(ada.contactId);
+      expect(result.success).toBe(true);
+
+      await vi.waitFor(() =>
+        expect(payloadOf('s-ada-job')).toBe(REDACTED_SUGGESTION_PAYLOAD)
+      );
+      expectFullyRedacted('s-ada-job', adaBefore);
+      expect(snapshot('s-grace-job')).toEqual(graceBefore);
+    });
+
+    it('the startup sweep finds and redacts those rows; a second run changes nothing', async () => {
+      const { ada } = await seed();
+      const adaBefore = auditRows('s-ada-job');
+      const graceBefore = snapshot('s-grace-job');
+      await env.entityService.deleteEntity(ada.contactId);
+      await settle();
+      expect(payloadOf('s-ada-job')).not.toBe(REDACTED_SUGGESTION_PAYLOAD);
+
+      const first = await runContactSuggestionRedactionSweep(repo);
+
+      expect(first).toEqual({ redacted: 1, failed: 0 });
+      expectFullyRedacted('s-ada-job', adaBefore);
+      expect(snapshot('s-grace-job')).toEqual(graceBefore);
+      const afterFirst = [snapshot('s-ada-job'), snapshot('s-grace-job')];
+
+      const second = await runContactSuggestionRedactionSweep(repo);
+
+      expect(second).toEqual({ redacted: 0, failed: 0 });
+      expect([snapshot('s-ada-job'), snapshot('s-grace-job')]).toEqual(
+        afterFirst
+      );
+    });
+  });
 });

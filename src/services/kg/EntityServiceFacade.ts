@@ -33,6 +33,7 @@ import { EntityCRUDFacade, type DuplicateCheckCreateResult } from './crud';
 import {
   EntityEventEmitter,
   type EntityEventHandler,
+  type EntityEventPayload,
   type EntityEventType,
 } from './events/EntityEventEmitter';
 import {
@@ -50,6 +51,7 @@ import {
   type GraphChangePort,
 } from './graphChange/GraphChangePort';
 import { emitEntityChanges } from './graphChange/entityGraphChange';
+import { deferToCommit } from './graphChange/graphChangeScope';
 
 /**
  * Version-history persistence used by getEntityHistory.
@@ -116,6 +118,23 @@ export class EntityServiceFacade extends BaseService implements EntityService {
   ): void {
     if (!entity) return;
     emitEntityChanges(this.graphChangePort, operation, [entity]);
+  }
+
+  /**
+   * Fire an in-process entity event after the surrounding transaction commits
+   * (DW-365). Inside a `TransactionManager` / approval scope the event waits
+   * for the outermost COMMIT and is dropped on ROLLBACK, like `announce()`;
+   * outside any scope it fires at once. Not awaited: emit must not block the
+   * caller (NFR-SE1), and a failing handler never fails the write.
+   */
+  private emitAfterCommit(
+    event: EntityEventType,
+    payload: EntityEventPayload
+  ): void {
+    deferToCommit(
+      () => this.entityEventEmitter.emitAsync(event, payload),
+      `entity ${event} event`
+    );
   }
 
   /**
@@ -199,11 +218,11 @@ export class EntityServiceFacade extends BaseService implements EntityService {
       );
     }
 
-    // Emit after successful create (Story 45.1 / FR-SE1, FR-SE2 post-commit semantics).
-    // Use void — emit must not block the IPC response (NFR-SE1).
+    // Emit after successful create, once the surrounding transaction commits
+    // (Story 45.1 / FR-SE1, FR-SE2; DW-365).
     if (result.success && result.data) {
       this.announce('created', result.data);
-      void this.entityEventEmitter.emitAsync('created', {
+      this.emitAfterCommit('created', {
         entity: result.data,
         timestamp: new Date(),
       });
@@ -325,12 +344,11 @@ export class EntityServiceFacade extends BaseService implements EntityService {
     const result = await this.entityCRUD.update(id, updateData, updateOptions);
     if (result.success) this.announce('updated', result.data);
 
-    // Emit after successful update (Story 45.1 / FR-SE1).
-    // Use void — emit must not block the IPC response (NFR-SE1).
-    // Triple guard: ServiceResult.data is optional even on success paths
-    // (memory rule: service-result-not-discriminated).
+    // Emit after successful update, once committed (Story 45.1 / FR-SE1;
+    // DW-365). Triple guard: ServiceResult.data is optional even on success
+    // paths (memory rule: service-result-not-discriminated).
     if (result.success && result.data && oldEntity) {
-      void this.entityEventEmitter.emitAsync('updated', {
+      this.emitAfterCommit('updated', {
         entity: result.data,
         oldEntity,
         timestamp: new Date(),
@@ -385,11 +403,11 @@ export class EntityServiceFacade extends BaseService implements EntityService {
     // current reads once the soft-delete lands.
     if (result.success) this.announce('deleted', oldEntity);
 
-    // Emit after successful soft-delete (Story 45.1 post-commit semantics).
-    // Use void — emit must not block the IPC response (NFR-SE1). `oldEntity`
-    // may be undefined if the row was already gone; subscribers guard on it.
+    // Emit after successful soft-delete, once committed (Story 45.1; DW-365).
+    // `oldEntity` may be undefined if the row was already gone; subscribers
+    // guard on it.
     if (result.success && oldEntity) {
-      void this.entityEventEmitter.emitAsync('deleted', {
+      this.emitAfterCommit('deleted', {
         entity: oldEntity,
         oldEntity,
         userId,
@@ -447,15 +465,16 @@ export class EntityServiceFacade extends BaseService implements EntityService {
    * kind, so reuse `updated` with the revived entity. AppleWriteBackTap
    * treats that as a revive of a tombstoned apple source record.
    *
-   * Awaited (not `void`) so the port emission stays inside a surrounding
-   * transaction scope; a lookup failure never fails the committed restore.
+   * Awaited (not `void`) so the port emission and the in-process event stay
+   * inside a surrounding transaction scope; a lookup failure never fails the
+   * committed restore.
    */
   private async emitRestore(id: string, userId?: string): Promise<void> {
     try {
       const after = await this.getEntity(id);
       if (!after.success || !after.data) return;
       this.announce('created', after.data);
-      void this.entityEventEmitter.emitAsync('updated', {
+      this.emitAfterCommit('updated', {
         entity: after.data,
         userId,
         timestamp: new Date(),

@@ -31,6 +31,14 @@ function createTestDatabase(): Database.Database {
       created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
       FOREIGN KEY (suggestion_id) REFERENCES ai_suggestions(id) ON DELETE CASCADE
     );
+    -- DW-366: redactContact reaches owned Email / Phone rows via relations.
+    CREATE TABLE relations (
+      id TEXT PRIMARY KEY,
+      from_entity_id TEXT NOT NULL,
+      to_entity_id TEXT NOT NULL,
+      relation_type TEXT NOT NULL,
+      is_current INTEGER NOT NULL DEFAULT 1
+    );
   `);
   widenAgentKindsUp(migrationDb);
   return db;
@@ -292,5 +300,186 @@ describe('AISuggestionAuditRepository approval rows (Story 77.6)', () => {
     expect(
       repo.findUnredactedDeletedContactIds({ after: '', limit: 10 })
     ).toEqual(['c-del-2', 'c-unmerged']);
+  });
+  /**
+   * DW-366: an approval that changed c1's relation, observation and owned
+   * Email (e1, linked by a non-current `has_email`), but never c1's own row.
+   * c2 has a relation row of its own, and an Email e2.
+   */
+  async function seedIndirectRows() {
+    const approval = await repo.create({
+      suggestionType: 'contact',
+      payload: { kind: 'employment_conflict', contact_id: 'c1' },
+      confidence: 0.8,
+    });
+    const emailApproval = await repo.create({
+      suggestionType: 'email',
+      payload: { email: 'ada@analytical.test' },
+      confidence: 0.8,
+    });
+    const other = await repo.create({
+      suggestionType: 'contact',
+      payload: { kind: 'employment_conflict', contact_id: 'c2' },
+      confidence: 0.8,
+    });
+    for (const s of [approval, emailApproval, other]) {
+      repo.createAuditEntrySync(
+        s.id,
+        'approved',
+        'u1',
+        undefined,
+        JSON.stringify(s.payload)
+      );
+    }
+    const changed = (
+      suggestion_id: string,
+      entity_id: string,
+      before_json: Record<string, unknown>
+    ) =>
+      repo.recordApprovalRow({
+        suggestion_id,
+        action: 'entity_updated',
+        user_id: 'u1',
+        entity_id,
+        before_json,
+      });
+    changed(approval.id, 'r-works', {
+      table: 'relations',
+      row: {
+        id: 'r-works',
+        from_entity_id: 'c1',
+        to_entity_id: 'co1',
+        relation_type: 'works_at',
+      },
+    });
+    changed(approval.id, 'o1', {
+      table: 'observations',
+      row: { id: 'o1', entity_id: 'c1', content: 'Met at the Royal Society' },
+    });
+    changed(approval.id, 'e1', {
+      table: 'entities',
+      row: { id: 'e1', type: 'Email', name: 'ada@analytical.test' },
+    });
+    repo.recordApprovalRow({
+      suggestion_id: emailApproval.id,
+      action: 'entity_created',
+      user_id: 'u1',
+      entity_id: 'e1',
+      before_json: null,
+    });
+    changed(other.id, 'r-other', {
+      table: 'relations',
+      row: {
+        id: 'r-other',
+        from_entity_id: 'c2',
+        to_entity_id: 'co1',
+        relation_type: 'works_at',
+      },
+    });
+    changed(other.id, 'e2', {
+      table: 'entities',
+      row: { id: 'e2', type: 'Email', name: 'grace@navy.test' },
+    });
+    db.exec(`
+      INSERT INTO relations (id, from_entity_id, to_entity_id, relation_type, is_current) VALUES
+        ('h1', 'c1', 'e1', 'has_email', 0),
+        ('h2', 'c2', 'e2', 'has_email', 1);
+    `);
+    return { approval, emailApproval, other };
+  }
+
+  it('redactContact reaches rows whose before_json names the contact and rows of its owned Email (DW-366)', async () => {
+    const { approval, emailApproval, other } = await seedIndirectRows();
+    const otherBefore = {
+      rows: rowsOf(other.id),
+      payload: payloadOf(other.id),
+    };
+    const trail = (rows: Array<Record<string, unknown>>) =>
+      rows.map(({ original_payload, before_json, ...rest }) => rest);
+    const approvalTrail = trail(rowsOf(approval.id));
+
+    const counts = repo.redactContact('c1');
+
+    // 3 before_json rows + 2 `approved` payload copies; both suggestions.
+    expect(counts).toMatchObject({ audit_rows: 5, suggestions: 2 });
+    expect([...counts.suggestion_ids].sort()).toEqual(
+      [approval.id, emailApproval.id].sort()
+    );
+    for (const s of [approval, emailApproval]) {
+      expect(rowsOf(s.id).every((r) => r.original_payload === null)).toBe(true);
+      expect(rowsOf(s.id).every((r) => r.before_json === null)).toBe(true);
+      expect(payloadOf(s.id)).toBe(REDACTED_SUGGESTION_PAYLOAD);
+    }
+    expect(trail(rowsOf(approval.id))).toEqual(approvalTrail);
+    expect({ rows: rowsOf(other.id), payload: payloadOf(other.id) }).toEqual(
+      otherBefore
+    );
+    // Idempotent.
+    expect(repo.redactContact('c1')).toEqual({
+      audit_rows: 0,
+      suggestions: 0,
+      suggestion_ids: [],
+    });
+  });
+
+  it('redactContact reads a malformed before_json as empty instead of failing (DW-366)', async () => {
+    const s = await repo.create({
+      suggestionType: 'contact',
+      payload: { first_name: 'Ada' },
+      confidence: 0.8,
+    });
+    db.prepare(
+      `INSERT INTO ai_suggestion_audit (id, suggestion_id, action, user_id, entity_id, before_json)
+       VALUES ('bad', ?, 'entity_updated', 'u1', 'x1', '{not json')`
+    ).run(s.id);
+
+    expect(() => repo.redactContact('c1')).not.toThrow();
+    expect(payloadOf(s.id)).not.toBe(REDACTED_SUGGESTION_PAYLOAD);
+  });
+
+  it('findUnredactedDeletedContactIds counts before_json and owned-Email rows; a second run finds nothing (DW-366)', async () => {
+    db.exec(`
+      CREATE TABLE entities (id TEXT PRIMARY KEY, type TEXT NOT NULL, is_current INTEGER NOT NULL);
+      CREATE TABLE merge_history (id TEXT PRIMARY KEY, source_entity_ids TEXT NOT NULL, is_undone INTEGER DEFAULT 0);
+      INSERT INTO entities (id, type, is_current) VALUES
+        ('c1', 'Contact', 0), ('c2', 'Contact', 1), ('co1', 'Company', 1),
+        ('e1', 'Email', 1), ('e2', 'Email', 1);
+    `);
+    await seedIndirectRows();
+
+    // No audit row names c1 as entity_id: only the DW-366 paths find it.
+    expect(
+      db
+        .prepare(
+          `SELECT COUNT(*) AS n FROM ai_suggestion_audit WHERE entity_id = 'c1'`
+        )
+        .get()
+    ).toEqual({ n: 0 });
+    expect(
+      repo.findUnredactedDeletedContactIds({ after: '', limit: 10 })
+    ).toEqual(['c1']);
+    expect(
+      repo.findUnredactedDeletedContactIds({ after: 'c1', limit: 10 })
+    ).toEqual([]);
+
+    repo.redactContact('c1');
+
+    expect(
+      repo.findUnredactedDeletedContactIds({ after: '', limit: 10 })
+    ).toEqual([]);
+  });
+
+  it('findUnredactedDeletedContactIds skips a merged-away contact found only through DW-366 paths', async () => {
+    db.exec(`
+      CREATE TABLE entities (id TEXT PRIMARY KEY, type TEXT NOT NULL, is_current INTEGER NOT NULL);
+      CREATE TABLE merge_history (id TEXT PRIMARY KEY, source_entity_ids TEXT NOT NULL, is_undone INTEGER DEFAULT 0);
+      INSERT INTO entities (id, type, is_current) VALUES ('c1', 'Contact', 0);
+      INSERT INTO merge_history (id, source_entity_ids, is_undone) VALUES ('m1', '["c1"]', 0);
+    `);
+    await seedIndirectRows();
+
+    expect(
+      repo.findUnredactedDeletedContactIds({ after: '', limit: 10 })
+    ).toEqual([]);
   });
 });

@@ -201,6 +201,8 @@ export class ContactWorkflowFacade extends BaseService {
       // Include pins so a pinned field's provenance names the pinned source,
       // not the un-pinned winner (Story 52.5 review, AC4).
       const pins = this.fieldPinRepo.getByEntity(contactId);
+      // Nothing to weigh: survivorship short-circuits to "no provenance".
+      if (records.length === 0 && pins.length === 0) return;
       const { provenance } = this.survivorshipService.computeGoldenView(
         contactId,
         records,
@@ -209,7 +211,8 @@ export class ContactWorkflowFacade extends BaseService {
           pins,
         }
       );
-      this.fieldProvenanceRepo.upsertBatch(
+      // DW-363: a full recompute over every live record and pin.
+      this.fieldProvenanceRepo.replaceForEntity(
         contactId,
         provenance.map((p) => ({
           field: p.field,

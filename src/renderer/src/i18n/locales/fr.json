@@ -1185,6 +1185,7 @@
             "add-note": "Ajouter une note",
             "record-interaction": "Enregistrer une interaction",
             "propose-contact": "Suggérer un contact",
+            "propose-batch": "Suggérer plusieurs contacts à la fois",
             "search-graph": "Rechercher dans le réseau",
             "query-entities": "Lister des fiches",
             "get-relations": "Lire les relations",

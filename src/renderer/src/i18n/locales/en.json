@@ -1492,6 +1492,7 @@
             "add-note": "Add a note",
             "record-interaction": "Record an interaction",
             "propose-contact": "Suggest a contact",
+            "propose-batch": "Suggest many contacts at once",
             "search-graph": "Search the network",
             "query-entities": "List records",
             "get-relations": "Read relationships",

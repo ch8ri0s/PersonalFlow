@@ -4539,6 +4539,7 @@
       "INVALID_INPUT": "the request was not valid",
       "queue_full": "PersonalFLOW was busy with other calls",
       "session_ceiling": "it reached this session's limit",
+      "pending_cap": "it already had too many proposals waiting for your review",
       "invalid": "the request was not valid",
       "unknown": "for a reason PersonalFLOW does not recognise"
     },

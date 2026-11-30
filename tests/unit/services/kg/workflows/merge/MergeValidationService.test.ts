@@ -190,6 +190,49 @@ describe('MergeValidationService', () => {
       });
     });
 
+    describe('self-merge and cross-type guards', () => {
+      it('should throw ValidationError when the primary id is also listed as a duplicate', async () => {
+        const primary = createTestEntity({ id: 'p1' });
+        mockEntityService.getEntity.mockResolvedValue({ data: primary });
+
+        await expect(
+          service.fetchAndValidateEntities('p1', ['p1'])
+        ).rejects.toThrow('Cannot merge an entity into itself');
+      });
+
+      it('should reject a self-merge even when mixed with valid duplicates', async () => {
+        const primary = createTestEntity({ id: 'p1' });
+        mockEntityService.getEntity.mockResolvedValue({ data: primary });
+
+        await expect(
+          service.fetchAndValidateEntities('p1', ['d1', 'p1'])
+        ).rejects.toBeInstanceOf(ValidationError);
+      });
+
+      it('should throw ValidationError when a duplicate has a different entity type', async () => {
+        const primary = createTestEntity({ id: 'p1', type: 'Contact' });
+        const company = createTestEntity({ id: 'c1', type: 'Company' });
+        mockEntityService.getEntity.mockImplementation(async (id: string) => ({
+          data: id === 'p1' ? primary : company,
+        }));
+
+        await expect(
+          service.fetchAndValidateEntities('p1', ['c1'])
+        ).rejects.toThrow('Cannot merge Company c1 into Contact p1');
+      });
+
+      it('should accept duplicates that share the primary entity type', async () => {
+        const primary = createTestEntity({ id: 'p1', type: 'Company' });
+        const dup = createTestEntity({ id: 'd1', type: 'Company' });
+        mockEntityService.getEntity.mockImplementation(async (id: string) => ({
+          data: id === 'p1' ? primary : dup,
+        }));
+
+        const result = await service.fetchAndValidateEntities('p1', ['d1']);
+        expect(result.duplicates).toEqual([dup]);
+      });
+    });
+
     describe('successful validation', () => {
       it('should return primary and duplicates when all entities are found', async () => {
         const primary = createTestEntity({ id: 'primary-1' });

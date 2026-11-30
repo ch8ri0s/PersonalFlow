@@ -65,6 +65,43 @@ describe('TransactionManager - Retry Logic', () => {
   });
 
   describe('Test Group 1: Successful Retry Scenarios', () => {
+    it('serializes overlapping async transactions on the shared connection', async () => {
+      const events: string[] = [];
+      let finishFirst!: () => void;
+      const firstGate = new Promise<void>((resolve) => {
+        finishFirst = resolve;
+      });
+      mockDb.beginTransaction.mockImplementation(() => events.push('begin'));
+      mockDb.commit.mockImplementation(() => events.push('commit'));
+      mockDb.rollback.mockImplementation(() => events.push('rollback'));
+
+      const first = transactionManager.withTransaction(async () => {
+        events.push('first-start');
+        await firstGate;
+        events.push('first-end');
+      });
+      const second = transactionManager.withTransaction(async () => {
+        events.push('second-start');
+      });
+
+      // Let the first transaction enter and yield before checking the queue.
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(events).toEqual(['begin', 'first-start']);
+
+      finishFirst();
+      await Promise.all([first, second]);
+      expect(events).toEqual([
+        'begin',
+        'first-start',
+        'first-end',
+        'commit',
+        'begin',
+        'second-start',
+        'commit',
+      ]);
+    });
+
     it('should retry and succeed on second attempt after SQLITE_BUSY', async () => {
       let attemptCount = 0;
 

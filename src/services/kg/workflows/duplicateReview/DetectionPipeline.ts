@@ -16,6 +16,7 @@ import type { DeduplicationService } from '../deduplication/DeduplicationService
 import type { EntityCluster } from '../deduplication/orchestration/ClusteringService';
 import type { DeduplicationPipelineResult } from '../deduplication/orchestration/DeduplicationOrchestrator';
 import type { DuplicateGroup } from '../../../../repositories/DuplicateGroupRepository';
+import type { AggregationRuleRepository } from '../../../../repositories/AggregationRuleRepository';
 import type { DetectDuplicatesResult } from './DuplicateReviewService.types';
 import { DuplicateGroupBuilder } from './DuplicateGroupBuilder';
 import { logger } from '../../../../utils/logger';
@@ -25,17 +26,41 @@ export class DetectionPipeline {
   private readonly entityService: EntityServiceFacade;
   private readonly contactHydrationService: ContactHydrationService;
   private readonly groupBuilder: DuplicateGroupBuilder;
+  private readonly aggregationRuleRepo?: AggregationRuleRepository;
 
   constructor(
     deduplicationService: DeduplicationService,
     entityService: EntityServiceFacade,
     contactHydrationService: ContactHydrationService,
-    groupBuilder: DuplicateGroupBuilder
+    groupBuilder: DuplicateGroupBuilder,
+    aggregationRuleRepo?: AggregationRuleRepository
   ) {
     this.deduplicationService = deduplicationService;
     this.entityService = entityService;
     this.contactHydrationService = contactHydrationService;
     this.groupBuilder = groupBuilder;
+    this.aggregationRuleRepo = aggregationRuleRepo;
+  }
+
+  /**
+   * Drop clusters whose every member pair carries a `keep_separate` rule (the
+   * user dismissed them as "not duplicates"). Exact-hash clusters bypass the
+   * scorer's keep-separate check, so without this a dismissed pair would be
+   * re-suggested on every scan. A cluster with at least one pair that was NOT
+   * dismissed is kept whole. No-op when no rule repo was injected.
+   */
+  private dropDismissedClusters(clusters: EntityCluster[]): EntityCluster[] {
+    const repo = this.aggregationRuleRepo;
+    if (!repo) return clusters;
+    return clusters.filter((cluster) => {
+      const ids = cluster.entityIds;
+      for (let i = 0; i < ids.length; i++) {
+        for (let j = i + 1; j < ids.length; j++) {
+          if (!repo.isKeepSeparate(ids[i], ids[j])) return true;
+        }
+      }
+      return false;
+    });
   }
 
   private async fetchEntitiesForDeduplication(
@@ -199,7 +224,8 @@ export class DetectionPipeline {
         data: undefined,
       };
     }
-    const { clusters, executionTime } = pipelineResult.data;
+    const { executionTime } = pipelineResult.data;
+    const clusters = this.dropDismissedClusters(pipelineResult.data.clusters);
     logger.info('Deduplication: pipeline completed', {
       entity_type,
       clusters_found: clusters.length,

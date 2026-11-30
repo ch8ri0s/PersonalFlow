@@ -190,6 +190,10 @@ export interface PrivacyOperations {
     hostId: string;
   }) => Promise<ServiceResult<AgentHostGrant>>;
 
+  /** Story 71.4: every known Assistant Host's grant (the settings host
+   * matrix), ordered by `hostId`. Tool modes are arrays, as above. */
+  listAgentHostGrants: () => Promise<ServiceResult<AgentHostGrant[]>>;
+
   /** Story 71.3: change one Assistant Host's grant. Given tool modes are
    * merged into the stored ones. */
   updateAgentHostGrant: (params: {

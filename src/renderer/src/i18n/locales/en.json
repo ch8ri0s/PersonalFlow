@@ -1382,26 +1382,112 @@
         "enabled": "Enabled",
         "disabled": "Disabled",
         "toggleLabel": "Enable agent access",
-        "permissions": {
+        "hosts": {
           "title": "What assistants may do",
-          "read": {
-            "label": "Read contacts",
-            "description": "Search and read contacts, companies, relationships and notes"
+          "description": "Each assistant has its own permissions. A change applies from that assistant's next call, and the others keep working.",
+          "loading": "Loading assistants…",
+          "loadFailed": "Could not load the assistants' permissions. Try again later.",
+          "empty": "No assistant has connected yet. An assistant appears here after its first call, waiting for you to enable it.",
+          "retry": "Try again",
+          "hostLabels": {
+            "claude-desktop": "Claude Desktop",
+            "claude-code": "Claude Code",
+            "codex-cli": "Codex CLI",
+            "chatgpt-desktop": "ChatGPT Desktop",
+            "cursor": "Cursor",
+            "goose": "Goose",
+            "hermes": "Hermes",
+            "lm-studio": "LM Studio",
+            "anythingllm": "AnythingLLM",
+            "legacy-unnamed": "Assistant connected without a name"
           },
-          "write": {
-            "label": "Create & update",
-            "description": "Add or update contacts, add notes, record interactions and link contacts (on by default)"
+          "state": {
+            "none": "Not set up",
+            "pending": "Waiting for you",
+            "enabled": "Enabled",
+            "revoked": "Revoked"
           },
-          "delete": {
-            "label": "End relationships",
-            "description": "Let assistants mark a relationship as ended; it stays in the history (off by default)"
+          "stateHint": {
+            "none": "This assistant has no permissions yet.",
+            "pending": "This assistant tried to connect. It is refused until you enable it.",
+            "enabled": "This assistant can work within the permissions below.",
+            "revoked": "This assistant is refused. Its own setup on your computer is left as it is."
           },
-          "enabledNote": "Turned on. Assistants can do this from their next call.",
-          "disabledNote": "Turned off. Assistants are refused this from their next call.",
-          "readDisabledNote": "Turned off. Assistants are refused reading from their next call.",
-          "noHostNote": "Nothing to set yet: turn agent access on above, and these switches then apply to assistants connected without a name.",
-          "noHostEnabledNote": "These switches are not set up yet because agent access was turned on before per-assistant permissions existed. Turn agent access off and on again above to set them up.",
-          "updateFailed": "Could not save this change. Try again."
+          "actions": {
+            "enable": "Enable",
+            "revoke": "Revoke",
+            "ignore": "Ignore",
+            "enableLabel": "Enable {{host}}",
+            "revokeLabel": "Revoke {{host}}",
+            "ignoreLabel": "Ignore {{host}}",
+            "showPermissions": "Show permissions",
+            "hidePermissions": "Hide permissions",
+            "permissionsLabel": "Permissions of {{host}}"
+          },
+          "revokeConfirm": {
+            "title": "Revoke {{host}}?",
+            "description": "{{host}} is refused from its next call, including in conversations open right now. Other assistants keep working. You can enable it again at any time.",
+            "confirm": "Revoke",
+            "cancel": "Cancel"
+          },
+          "notes": {
+            "enabled": "{{host}} is enabled from its next call.",
+            "revoked": "{{host}} is revoked from its next call.",
+            "ignored": "{{host}} is ignored: its calls are refused. Enable it if you change your mind.",
+            "saved": "Saved. {{host}} follows this from its next call.",
+            "updateFailed": "Could not save this change. Try again."
+          },
+          "modes": {
+            "on": "On",
+            "off": "Off",
+            "propose": "Propose",
+            "directNotYet": "Direct (not yet available)",
+            "directNotForTool": "Direct (not available for this tool)"
+          },
+          "toolGroups": {
+            "read": "Reading",
+            "write": "Changes"
+          },
+          "toolModeLabel": "{{tool}} for {{host}}",
+          "tools": {
+            "find-contacts": "Find contacts",
+            "get-contact": "Open a contact",
+            "add-contact": "Add a contact",
+            "update-contact": "Update a contact",
+            "add-note": "Add a note",
+            "record-interaction": "Record an interaction",
+            "propose-contact": "Suggest a contact",
+            "search-graph": "Search the network",
+            "query-entities": "List records",
+            "get-relations": "Read relationships",
+            "find-path": "Find a path between contacts",
+            "common-connections": "Find common connections",
+            "find-duplicates": "Find duplicates",
+            "crm-summary": "Summarise the CRM",
+            "gap-analysis": "Find gaps in the network",
+            "get-network": "Explore a contact's network",
+            "link-contacts": "Link contacts",
+            "remove-relation": "End a relationship"
+          },
+          "merge": {
+            "label": "Merge suggestions",
+            "description": "Let this assistant suggest merging duplicate contacts. A suggestion waits for your review.",
+            "selectLabel": "Merge suggestions for {{host}}"
+          },
+          "redaction": {
+            "title": "Never share with this assistant",
+            "fields": {
+              "email": "Email addresses",
+              "phone": "Phone numbers",
+              "notes": "Notes",
+              "observations": "Observations"
+            }
+          },
+          "summariesOnly": {
+            "label": "Summaries only",
+            "description": "Send short summaries instead of full records.",
+            "toggleLabel": "Summaries only for {{host}}"
+          }
         },
         "consent": {
           "title": "Enable AI agent access?",
@@ -1888,8 +1974,8 @@
       "revokeConfirmTitle": "Revoke consent?",
       "revokeConfirmRetain": "Data already imported stays in your Knowledge Graph.",
       "revokeConfirmStopRefresh": "It simply stops being refreshed from this integration.",
-      "revokeConfirmExportOrDeleteGmail": "You can export that data at any time from Contacts → Export, or remove individual contacts from the Contacts page.",
-      "revokeConfirmExportOrDeleteMac": "You can export or delete that data at any time from Contacts → Export, from the Contacts page, or via Delete Imported Contacts in this dialog.",
+      "revokeConfirmExportOrDeleteGmail": "You can export that data at any time from Contacts → Actions → Export Contacts, or remove individual contacts from the Contacts page.",
+      "revokeConfirmExportOrDeleteMac": "You can export that data at any time from Contacts → Actions → Export Contacts, remove individual contacts from the Contacts page, or remove all of them with Delete Imported Contacts in the Integration Details window behind this confirmation.",
       "revokeConfirmAction": "Revoke consent",
       "revokeConfirmCancel": "Cancel",
       "error": "PersonalFLOW could not update consent. Please try again."

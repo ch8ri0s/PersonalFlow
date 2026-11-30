@@ -19,6 +19,7 @@ import { ConsentService } from '../../../../../src/services/kg/privacy/ConsentSe
 import { AgentHostGrantService } from '../../../../../src/services/kg/privacy/AgentHostGrantService';
 import { loadAgentHostGrantState } from '../../../../../src/services/kg/privacy/agentHostGrantState';
 import { AGENT_CATALOG } from '../../../../../src/mcp/catalog';
+import { decodeConsentAuditMetadata } from '../../../../../src/services/kg/privacy/consentAuditMetadata';
 import {
   createFakeEntityStore,
   type FakeEntityStore,
@@ -174,6 +175,145 @@ describe('AgentHostGrantService', () => {
     expect(rows()).toHaveLength(1);
     expect(changes).toEqual(['codex-cli']);
     expect(audit.logEvent).not.toHaveBeenCalled();
+  });
+
+  describe('Story 71.4: the host matrix', () => {
+    it('listGrants: every row as a view, ordered by host_id, with its state', async () => {
+      await service.enableHost('claude-code');
+      await service.ensurePendingGrant('codex-cli');
+      await service.enableHost('cursor');
+      await service.revokeHost('cursor');
+      const listed = await service.listGrants();
+      expect(listed.success).toBe(true);
+      expect(listed.data?.map((g) => [g.host_id, g.state])).toEqual([
+        ['claude-code', 'enabled'],
+        ['codex-cli', 'pending'],
+        ['cursor', 'revoked'],
+      ]);
+      // Tool modes stay an array on the bridge.
+      expect(Array.isArray(listed.data?.[0].tool_modes)).toBe(true);
+      expect(listed.data?.[0].tool_modes).toHaveLength(TOOLS.length);
+    });
+
+    it('listGrants: no rows → empty list; a row with an unknown host id is skipped', async () => {
+      expect((await service.listGrants()).data).toEqual([]);
+      raw
+        .prepare(
+          `INSERT INTO agent_host_grants (host_id, display_name, tool_modes, merge_mode, redacted_fields, summaries_only, created_at, updated_at)
+           VALUES ('not-a-host', NULL, '{}', 'off', '[]', 0, 'x', 'x')`
+        )
+        .run();
+      await service.enableHost('goose');
+      expect((await service.listGrants()).data?.map((g) => g.host_id)).toEqual([
+        'goose',
+      ]);
+    });
+
+    it('listGrants fails (no partial list) when the store cannot be read', async () => {
+      raw.exec('DROP TABLE agent_host_grants');
+      const listed = await service.listGrants();
+      expect(listed.success).toBe(false);
+    });
+
+    it('listGrants writes nothing', async () => {
+      await service.ensurePendingGrant('codex-cli');
+      audit.logEvent.mockClear();
+      changes = [];
+      await service.listGrants();
+      expect(audit.logEvent).not.toHaveBeenCalled();
+      expect(changes).toEqual([]);
+    });
+
+    it('enable a pending host: enabled, audited grant, keeps its row', async () => {
+      await service.ensurePendingGrant('codex-cli');
+      audit.logEvent.mockClear();
+      const grant = await service.enableHost('codex-cli');
+      expect(grant.data?.state).toBe('enabled');
+      expect(rows()).toHaveLength(1);
+      const [eventType, , meta] = audit.logEvent.mock.calls[0];
+      expect(eventType).toBe('consent_change');
+      expect(JSON.parse(meta.metadata_json)).toMatchObject({
+        action: 'grant',
+        host_id: 'codex-cli',
+      });
+    });
+
+    it('revoke (or Ignore) a pending host records a revoked Consent, audited; Enable undoes it', async () => {
+      await service.ensurePendingGrant('codex-cli');
+      audit.logEvent.mockClear();
+      changes = [];
+      const revoked = await service.revokeHost('codex-cli');
+      expect(revoked.success).toBe(true);
+      expect(revoked.data?.state).toBe('revoked');
+      expect(await state('codex-cli')).toBe('revoked');
+      expect(changes).toEqual(['codex-cli']);
+      expect(audit.logEvent).toHaveBeenCalledTimes(1);
+      const [eventType, , meta] = audit.logEvent.mock.calls[0];
+      expect(eventType).toBe('consent_change');
+      expect(meta.integration).toBe('agent_host');
+      expect(JSON.parse(meta.metadata_json)).toEqual({
+        action: 'revoke',
+        scopes: [],
+        host_id: 'codex-cli',
+      });
+      // One Consent for the host, never a second on Enable.
+      await service.enableHost('codex-cli');
+      expect(await state('codex-cli')).toBe('enabled');
+      expect(store.entities.filter((e) => e.type === 'Consent')).toHaveLength(
+        1
+      );
+    });
+
+    it('revoking a host without a row is refused and writes nothing', async () => {
+      const result = await service.revokeHost('hermes');
+      expect(result).toMatchObject({ success: false, code: 'NOT_FOUND' });
+      expect(audit.logEvent).not.toHaveBeenCalled();
+      expect(changes).toEqual([]);
+      expect(await state('hermes')).toBe('none');
+    });
+
+    it('revoking one host leaves another host working', async () => {
+      await service.enableHost('claude-code');
+      await service.enableHost('cursor');
+      await service.revokeHost('cursor');
+      expect(await state('claude-code')).toBe('enabled');
+      expect((await service.getGrant('claude-code')).data?.tool_modes).toEqual(
+        (await service.getGrant('cursor')).data?.tool_modes
+      );
+    });
+
+    it('every matrix change is audited as a decodable consent_change', async () => {
+      await service.ensurePendingGrant('codex-cli');
+      await service.enableHost('codex-cli');
+      await service.updateGrant({
+        host_id: 'codex-cli',
+        tool_modes: [{ tool: 'add-contact', mode: 'off' }],
+      });
+      await service.updateGrant({
+        host_id: 'codex-cli',
+        merge_mode: 'propose',
+      });
+      await service.updateGrant({
+        host_id: 'codex-cli',
+        redacted_fields: ['email'],
+        summaries_only: true,
+      });
+      await service.revokeHost('codex-cli');
+      const audited = audit.logEvent.mock.calls.map(([type, , meta]) => ({
+        type,
+        decoded: decodeConsentAuditMetadata(meta.metadata_json),
+      }));
+      expect(audited.map((a) => a.type)).toEqual(
+        Array(5).fill('consent_change')
+      );
+      expect(audited.map((a) => a.decoded?.action)).toEqual([
+        'grant',
+        'update',
+        'update',
+        'update',
+        'revoke',
+      ]);
+    });
   });
 
   describe('updateGrant', () => {

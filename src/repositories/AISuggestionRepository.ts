@@ -17,6 +17,7 @@ export type {
   ApprovalAuditRowInput,
   AuditAction,
   CreateSuggestionInput,
+  PendingCap,
   SuggestionQueryOptions,
   SuggestionStatus,
   SuggestionType,

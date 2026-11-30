@@ -112,6 +112,24 @@ describe('createToolRelay', () => {
     );
   });
 
+  // Story 77.1: propose-contact is served to hosts; with the app down the
+  // proxy answers it LEDGER_NOT_RUNNING like every data tool (70.5).
+  it('lists propose-contact and answers it LEDGER_NOT_RUNNING when the app is down', async () => {
+    expect(proxyToolList('full').map((t) => t.name)).toContain(
+      'propose-contact'
+    );
+    const { relay, callLedger } = relayWith({
+      kind: 'refused',
+      code: 'LEDGER_NOT_RUNNING',
+    });
+    const result = await relay.callTool('propose-contact', {
+      email: 'ada@example.com',
+    });
+    expect(callLedger).toHaveBeenCalledTimes(1);
+    expect(readAgentErrorCode(result)).toBe('LEDGER_NOT_RUNNING');
+    expect(result._meta).toEqual({ via: 'PersonalFLOW' });
+  });
+
   it('PROTOCOL_MISMATCH tells the user to restart the assistant', () => {
     expect(PROXY_REFUSAL_MESSAGES.PROTOCOL_MISMATCH).toMatch(
       /Restart your assistant/

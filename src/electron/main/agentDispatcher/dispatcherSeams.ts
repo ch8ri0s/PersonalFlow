@@ -66,7 +66,8 @@ export type AgentCallOutcome =
       status: 'succeeded' | 'failed' | 'invalid' | 'threw';
       /**
        * Overrides the reason read from a typed refusal code (71.8's
-       * `session_ceiling`, 70.4's `queue_full`).
+       * `session_ceiling`, 70.4's `queue_full`), or marks a tool that ran
+       * but refused its item (77.1's `pending_cap`) as `refused`.
        */
       reason?: AgentCallReason;
     };

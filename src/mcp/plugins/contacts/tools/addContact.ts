@@ -21,20 +21,21 @@ import { ADD_CONTACT, type AgentToolArgs } from '../../../catalog/entries';
 import type {
   AgentHandlerServices,
   AgentToolHandler,
+  AgentToolResult,
 } from '../../../catalog/handlerTypes';
 import type { ContactCreationWorkflowOptions } from '../../../../services/kg/workflows/contactWorkflow/ContactWorkflowFacade.types';
 import type { AgentReadScope } from '../../../../types/kg/agentReadScopeToken';
 import { HANDLER_FAILED_MESSAGE } from '../../../../shared/agentSurface/agentSurfaceTypes';
+import { errorResponse, mapEntityToContact } from '../../../utils';
 import {
-  textResponse,
-  errorResponse,
-  mapEntityToContact,
-} from '../../../utils';
+  applied,
+  refused,
+  writeResultResponse,
+} from '../../../catalog/writeResults';
 
 type ContactData = ContactCreationWorkflowOptions['contact_data'];
 
 type AddContactArgs = AgentToolArgs<typeof ADD_CONTACT>;
-type ToolText = ReturnType<typeof textResponse>;
 type ToolError = ReturnType<typeof errorResponse>;
 type CreateResult = Awaited<
   ReturnType<AgentHandlerServices['contactWorkflowService']['createContact']>
@@ -110,17 +111,19 @@ async function handleDuplicateResponse(
   services: AgentHandlerServices,
   scope: AgentReadScope,
   result: CreateResult
-): Promise<ToolText | ToolError> {
+): Promise<AgentToolResult> {
   const ids = (result.data?.duplicates_found ?? []).map((entity) => entity.id);
   const visible = await services.agentReadService.getEntities(scope, ids);
   if (visible.length !== new Set(ids).size) return addContactFailure();
   const dupes = visible.map((entity) => mapEntityToContact(entity));
 
-  return textResponse({
-    duplicates_found: dupes,
-    message:
-      'Potential duplicates found. Use duplicate_handling: "create_anyway" to create regardless, or update the existing contact instead.',
-  });
+  return writeResultResponse(
+    refused('already_contact', {
+      duplicates_found: dupes,
+      message:
+        'Potential duplicates found. Use duplicate_handling: "create_anyway" to create regardless, or update the existing contact instead.',
+    })
+  );
 }
 
 /**
@@ -132,7 +135,7 @@ async function checkForDuplicates(
   services: AgentHandlerServices,
   scope: AgentReadScope,
   contact_data: ContactData
-): Promise<ToolText | ToolError | null> {
+): Promise<AgentToolResult | null> {
   const checkResult = await services.contactWorkflowService.createContact({
     contact_data,
     auto_deduplicate: true,
@@ -225,7 +228,7 @@ function buildSuccessResponse(
   args: AddContactArgs,
   company_created: boolean,
   note_created: boolean
-): ToolText {
+): AgentToolResult {
   const mapped = entity ? mapEntityToContact(entity) : {};
   const response: Record<string, any> = {
     contact: {
@@ -242,7 +245,7 @@ function buildSuccessResponse(
     note_created,
   };
 
-  return textResponse(response);
+  return writeResultResponse(applied(response));
 }
 
 export function createAddContactHandler(

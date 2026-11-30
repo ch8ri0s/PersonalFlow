@@ -4,6 +4,7 @@
  */
 import { z } from 'zod';
 import { uuidSchema, emailSchema } from './commonSchemas';
+import { AGENT_SOURCE_PREFIX } from '../../shared/agentSurface/agentProposal';
 
 export const suggestionTypeSchema = z.enum([
   'contact',
@@ -29,6 +30,8 @@ export const suggestionListSchema = z.object({
     .optional(),
   min_confidence: z.number().min(0).max(1).optional(),
   max_confidence: z.number().min(0).max(1).optional(),
+  /** Story 77.1: the Inbox's From agents filter (`agent:<host_id>` sources). */
+  source_context_prefix: z.literal(AGENT_SOURCE_PREFIX).optional(),
   limit: z.number().int().positive().max(100).optional(),
   offset: z.number().int().nonnegative().optional(),
   order_by: z.enum(['confidence', 'created_at', 'updated_at']).optional(),

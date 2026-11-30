@@ -202,6 +202,8 @@ i18n.use(initReactI18next).init({
           emptyApprovedDescription: 'Approved suggestions will appear here.',
           emptyDismissedTitle: 'No dismissed suggestions',
           emptyDismissedDescription: 'Dismissed suggestions will appear here.',
+          // Story 77.1: the agent provenance line and the From agents filter.
+          agentSource: enLocale.suggestions.agentSource,
         },
         intelligence: {
           confidence: 'confidence',

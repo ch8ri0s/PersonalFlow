@@ -168,6 +168,16 @@ const READ_PAYLOADS: Record<string, [unknown, string[]]> = {
     },
     [A, B, C],
   ],
+  // Story 77.1: a proposal shows no entity, only its suggestion id.
+  'propose-contact': [
+    {
+      result: 'proposed',
+      suggestion_id: A,
+      legacy_status: 'proposed',
+      email: 'ada@example.com',
+    },
+    [],
+  ],
 };
 
 describe('returned entity ids', () => {

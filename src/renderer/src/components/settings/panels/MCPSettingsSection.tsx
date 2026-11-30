@@ -30,7 +30,10 @@ import {
   AgentAccessDemystifierDialog,
 } from './MCPSettingsSection.parts';
 import AgentHostMatrix from './AgentHostMatrix';
-import { navigateToPrivacyAudit } from '../../../pages/settings/settingsNavigation';
+import {
+  navigateToAgentActivity,
+  navigateToPrivacyAudit,
+} from '../../../pages/settings/settingsNavigation';
 
 function coerceBoolean(data: unknown): boolean {
   if (data === true || data === false) return data;
@@ -191,7 +194,8 @@ const MCPSettingsSection: FC = () => {
     void applyMcpEnabled(true);
   }, [applyMcpEnabled]);
 
-  const openAgentActivity = useCallback(() => navigateToPrivacyAudit(), []);
+  // Story 71.6: the Agent Activity tab, not the raw audit log.
+  const openAgentActivity = useCallback(() => navigateToAgentActivity(), []);
   const openAuditEntry = useCallback(
     () => navigateToPrivacyAudit(statusAuditId ?? undefined),
     [statusAuditId]

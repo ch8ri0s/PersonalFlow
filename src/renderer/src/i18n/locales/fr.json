@@ -809,6 +809,10 @@
       "connectorSyncHealth": {
         "title": "Santé de synchronisation des connecteurs",
         "description": "Consultez la dernière synchronisation, l'état du jeton et les conflits en attente par connecteur"
+      },
+      "agentActivity": {
+        "title": "Activité des agents",
+        "description": "Voyez ce que chaque assistant IA a fait, et révoquez-en un depuis cet écran"
       }
     },
     "integrationServices": {
@@ -1299,7 +1303,8 @@
       "aiProviders": "Fournisseurs IA",
       "diagnostics": "Diagnostics",
       "sync": "Synchronisation",
-      "analytics": "Analytique"
+      "analytics": "Analytique",
+      "agentActivity": "Activité des agents"
     },
     "diagnostics": {
       "title": "Diagnostics",
@@ -4491,5 +4496,109 @@
     "loading": "Chargement du réglage de confidentialité IA",
     "loadError": "Réglage de confidentialité IA indisponible. Impossible de le charger.",
     "saveError": "Impossible de modifier le réglage de confidentialité IA. Réessayez."
+  },
+  "agentActivity": {
+    "title": "Activité des agents",
+    "description": "Ce que chaque assistant IA a fait ou tenté de faire, du plus récent au plus ancien. Choisissez un appel pour voir ce que l'assistant a vu.",
+    "loading": "Chargement de l'activité des agents…",
+    "loadFailed": "Impossible de charger l'activité des agents.",
+    "retry": "Réessayer",
+    "empty": "Aucun assistant n'a encore fait d'appel. Les appels apparaissent ici dès qu'un assistant utilise PersonalFLOW.",
+    "emptyFiltered": "Aucun appel ne correspond à ces filtres.",
+    "listLabel": "Appels des assistants, du plus récent au plus ancien",
+    "counter": {
+      "label": "7 derniers jours",
+      "questions": "Questions traitées",
+      "proposals": "Propositions faites",
+      "cloud": "Assistant cloud activé",
+      "yes": "Oui",
+      "no": "Non",
+      "localNote": "Calculé sur cet ordinateur à partir du journal d'activité. Rien n'est envoyé."
+    },
+    "filters": {
+      "hosts": "Assistant",
+      "outcomes": "Résultat",
+      "all": "Tous"
+    },
+    "outcome": {
+      "succeeded": "Traité",
+      "refused": "Refusé",
+      "failed": "Échec"
+    },
+    "pagination": {
+      "previous": "Précédent",
+      "next": "Suivant",
+      "page": "Page {{current}} sur {{total}}"
+    },
+    "succeeded": {
+      "find-contacts_one": "{{host}} a lu {{count}} contact correspondant à une recherche.",
+      "find-contacts_other": "{{host}} a lu {{count}} contacts correspondant à une recherche.",
+      "get-contact": "{{host}} a ouvert un contact.",
+      "search-graph_one": "{{host}} a cherché dans votre réseau et lu {{count}} fiche.",
+      "search-graph_other": "{{host}} a cherché dans votre réseau et lu {{count}} fiches.",
+      "query-entities_one": "{{host}} a listé {{count}} fiche.",
+      "query-entities_other": "{{host}} a listé {{count}} fiches.",
+      "get-relations_one": "{{host}} a lu les relations de {{count}} fiche.",
+      "get-relations_other": "{{host}} a lu les relations de {{count}} fiches.",
+      "find-path": "{{host}} a cherché un chemin entre deux contacts.",
+      "common-connections_one": "{{host}} a trouvé {{count}} relation commune.",
+      "common-connections_other": "{{host}} a trouvé {{count}} relations communes.",
+      "find-duplicates_one": "{{host}} a cherché des doublons et lu {{count}} fiche.",
+      "find-duplicates_other": "{{host}} a cherché des doublons et lu {{count}} fiches.",
+      "crm-summary": "{{host}} a lu un résumé de votre CRM.",
+      "gap-analysis": "{{host}} a cherché des lacunes dans votre réseau.",
+      "get-network_one": "{{host}} a exploré le réseau d'un contact et lu {{count}} fiche.",
+      "get-network_other": "{{host}} a exploré le réseau d'un contact et lu {{count}} fiches.",
+      "add-contact": "{{host}} a proposé d'ajouter un contact.",
+      "update-contact": "{{host}} a proposé de modifier un contact.",
+      "add-note": "{{host}} a proposé d'ajouter une note.",
+      "record-interaction": "{{host}} a proposé d'enregistrer une interaction.",
+      "link-contacts": "{{host}} a proposé de relier deux contacts.",
+      "remove-relation": "{{host}} a proposé de mettre fin à une relation.",
+      "propose-contact": "{{host}} a suggéré un nouveau contact à examiner.",
+      "propose-batch": "{{host}} a suggéré plusieurs nouveaux contacts à examiner.",
+      "unknownTool": "{{host}} a effectué un appel."
+    },
+    "refused": "{{host}} a été refusé : {{reason}}.",
+    "refusedCoalesced_one": "{{host}} a été refusé {{count}} fois : {{reason}}.",
+    "refusedCoalesced_other": "{{host}} a été refusé {{count}} fois : {{reason}}.",
+    "failed": "Un appel de {{host}} n'a pas pu aboutir.",
+    "reasons": {
+      "LEDGER_NOT_RUNNING": "PersonalFLOW n'était pas prêt à répondre",
+      "MCP_DISABLED": "l'accès des assistants est désactivé",
+      "HOST_NOT_ENABLED": "il n'est pas encore activé",
+      "CONSENT_REVOKED": "vous l'avez révoqué",
+      "TOOL_OFF": "cet outil est désactivé",
+      "NOT_AVAILABLE_TO_HOSTS": "cet outil n'est pas disponible pour les assistants",
+      "RATE_LIMITED": "il a fait trop d'appels",
+      "PROTOCOL_MISMATCH": "sa connexion n'est pas à jour",
+      "TIMEOUT": "l'appel a pris trop de temps",
+      "INVALID_INPUT": "la demande n'était pas valide",
+      "queue_full": "PersonalFLOW était occupé par d'autres appels",
+      "session_ceiling": "il a atteint la limite de cette session",
+      "pending_cap": "il avait déjà trop de propositions en attente de votre validation",
+      "over_limit": "il a envoyé plus de personnes en un appel que la limite ne le permet",
+      "invalid": "la demande n'était pas valide",
+      "unknown": "pour une raison que PersonalFLOW ne reconnaît pas"
+    },
+    "detail": {
+      "title": "Ce que l'agent a vu",
+      "placeholder": "Choisissez un appel pour voir ce que l'assistant a vu.",
+      "close": "Fermer les détails",
+      "when": "Quand",
+      "tool": "Outil",
+      "outcome": "Résultat",
+      "loading": "Recherche des fiches…",
+      "loadFailed": "Impossible de retrouver ces fiches. La liste n'est pas affectée.",
+      "noRecords": "La réponse ne nommait aucun contact ni aucune entreprise.",
+      "nothingReturned": "Rien n'a été renvoyé.",
+      "noLongerExists": "N'existe plus",
+      "unnamed": "Fiche sans nom"
+    },
+    "revoke": {
+      "action": "Révoquer {{host}}",
+      "done": "{{host}} est révoqué dès son prochain appel.",
+      "failed": "Impossible de révoquer {{host}}. Il est toujours activé."
+    }
   }
 }

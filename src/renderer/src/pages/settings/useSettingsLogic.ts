@@ -151,6 +151,14 @@ function buildSettingsItems(tSettings: (key: string) => string) {
       keywords: ['mcp', 'agent', 'ai', 'access', 'protocol'],
       tabId: 'integrations',
     },
+    // Agent Activity tab (Story 71.6)
+    {
+      id: 'agent-activity',
+      title: tSettings('items.agentActivity.title'),
+      description: tSettings('items.agentActivity.description'),
+      keywords: ['assistant', 'agent', 'activity', 'revoke', 'calls'],
+      tabId: 'agentActivity',
+    },
     // AI tab
     {
       id: 'ai-model',

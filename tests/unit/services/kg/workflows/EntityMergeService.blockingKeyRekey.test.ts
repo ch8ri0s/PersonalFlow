@@ -19,6 +19,14 @@ import { EntityMergeService } from '../../../../../src/services/kg/workflows/Ent
 import { logger } from '../../../../../src/utils/logger';
 
 type Rekeyer = {
+  recomputeForEntities: ReturnType<
+    typeof vi.fn<
+      (contactIds: readonly string[]) => {
+        rekeyed: string[];
+        removed: string[];
+      }
+    >
+  >;
   recomputeForEntity: ReturnType<typeof vi.fn<(contactId: string) => boolean>>;
   removeForEntity: ReturnType<typeof vi.fn<(contactId: string) => void>>;
 };
@@ -48,8 +56,16 @@ function makeService(options: {
   });
 }
 
+/** DW-345: the batch recomputes current ids and removes the others. */
 function makeRekeyer(events: string[], current: Set<string>): Rekeyer {
   return {
+    recomputeForEntities: vi.fn((ids: readonly string[]) => {
+      events.push(`rekey:${ids.join(',')}`);
+      return {
+        rekeyed: ids.filter((id) => current.has(id)),
+        removed: ids.filter((id) => !current.has(id)),
+      };
+    }),
     recomputeForEntity: vi.fn((id: string) => {
       events.push(`recompute:${id}`);
       return current.has(id);
@@ -83,14 +99,11 @@ describe('EntityMergeService blocking-key re-key (DW-301)', () => {
     });
 
     expect(result.success).toBe(true);
-    expect(events).toEqual([
-      'commit',
-      'recompute:a',
-      'recompute:b',
-      'remove:b',
-      'recompute:c',
-      'remove:c',
-    ]);
+    expect(events).toEqual(['commit', 'rekey:a,b,c']);
+    expect(rekeyer.recomputeForEntities.mock.results[0].value).toEqual({
+      rekeyed: ['a'],
+      removed: ['b', 'c'],
+    });
   });
 
   it('mergeWithFieldSelections re-keys the representative and its losers after commit', async () => {
@@ -108,12 +121,7 @@ describe('EntityMergeService blocking-key re-key (DW-301)', () => {
     } as never);
 
     expect(result.success).toBe(true);
-    expect(events).toEqual([
-      'commit',
-      'recompute:a',
-      'recompute:b',
-      'remove:b',
-    ]);
+    expect(events).toEqual(['commit', 'rekey:a,b']);
   });
 
   it('undoMerge re-keys the survivor and every restored contact after commit', async () => {
@@ -130,13 +138,11 @@ describe('EntityMergeService blocking-key re-key (DW-301)', () => {
     const result = await service.undoMerge('history-1', 'user-1');
 
     expect(result.success).toBe(true);
-    expect(events).toEqual([
-      'commit',
-      'recompute:a',
-      'recompute:b',
-      'recompute:c',
-    ]);
-    expect(rekeyer.removeForEntity).not.toHaveBeenCalled();
+    expect(events).toEqual(['commit', 'rekey:a,b,c']);
+    expect(rekeyer.recomputeForEntities.mock.results[0].value).toEqual({
+      rekeyed: ['a', 'b', 'c'],
+      removed: [],
+    });
   });
 
   it('does not re-key when the merge or undo transaction fails', async () => {
@@ -156,11 +162,15 @@ describe('EntityMergeService blocking-key re-key (DW-301)', () => {
 
     expect(merged.success).toBe(false);
     expect(undone.success).toBe(false);
+    expect(rekeyer.recomputeForEntities).not.toHaveBeenCalled();
     expect(rekeyer.recomputeForEntity).not.toHaveBeenCalled();
   });
 
   it('a re-key failure is logged and never fails the merge', async () => {
     const rekeyer: Rekeyer = {
+      recomputeForEntities: vi.fn(() => {
+        throw new Error('batch failed');
+      }),
       recomputeForEntity: vi.fn((id: string) => {
         if (id === 'a') throw new Error('db locked');
         return false;

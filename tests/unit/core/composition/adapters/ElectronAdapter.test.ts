@@ -15,7 +15,11 @@ const {
   mockSetContactSyncSweepRunner,
   mockSetContactWorkflowService,
   mockSetContactDedupChecker,
+  auditLogConstructorArgs,
+  agentActivityRepositorySentinel,
 } = vi.hoisted(() => {
+  const auditLogConstructorArgs: unknown[][] = [];
+  const agentActivityRepositorySentinel = { id: 'agentActivityRepository' };
   const mockIntelligenceResult = {
     kgIntelligenceService: { id: 'intelligenceService' },
     transformersService: { id: 'transformersService' },
@@ -60,6 +64,8 @@ const {
   };
 
   return {
+    auditLogConstructorArgs,
+    agentActivityRepositorySentinel,
     mockIntelligenceResult,
     mockIntegrationResult,
     mockWorkflowResult,
@@ -129,6 +135,9 @@ vi.mock('../../../../../src/services/kg/privacy/ConsentService', () => ({
 
 vi.mock('../../../../../src/services/kg/privacy/AuditLogService', () => ({
   AuditLogService: class MockAuditLogService {
+    constructor(...args: unknown[]) {
+      auditLogConstructorArgs.push(args);
+    }
     initialize = vi.fn().mockResolvedValue(undefined);
     logEvent = vi.fn().mockResolvedValue({ success: true, data: {} });
   },
@@ -178,12 +187,13 @@ const fakeShared: SharedServices = {
     repositoryManager: {
       // An unknown host: `getGrant` resolves every tool at its default.
       getAgentHostGrantRepository: vi.fn(() => ({ get: vi.fn(() => null) })),
+      getAgentActivityRepository: vi.fn(() => agentActivityRepositorySentinel),
     } as any,
     htmlParserService: {} as any,
     structuredOutputValidator: {} as any,
   },
   kgCore: {
-    entityService: {} as any,
+    entityService: { onEntityEvent: vi.fn() } as any,
     relationshipService: {} as any,
     searchService: {} as any,
   },
@@ -202,6 +212,15 @@ const fakeShared: SharedServices = {
 };
 
 describe('ElectronAdapter', () => {
+  it('passes the agent activity reader to AuditLogService (Story 71.6)', async () => {
+    auditLogConstructorArgs.length = 0;
+    await new ElectronAdapter().bootstrap(fakeShared, {
+      notesPath: '/mock/test-notes',
+    });
+    expect(auditLogConstructorArgs).toHaveLength(1);
+    expect(auditLogConstructorArgs[0][2]).toBe(agentActivityRepositorySentinel);
+  });
+
   it('builds one AgentHostGrantService over the whole agent catalog (Story 71.3)', async () => {
     const result = await new ElectronAdapter().bootstrap(fakeShared, {
       notesPath: '/mock/test-notes',
@@ -216,6 +235,19 @@ describe('ElectronAdapter', () => {
     expect(
       grant.data?.tool_modes.find((t) => t.tool === 'remove-relation')?.mode
     ).toBe('off');
+  });
+
+  it('subscribes the Contact-delete audit redaction on the entity facade (DW-335)', async () => {
+    const { onEntityEvent } = fakeShared.kgCore.entityService as unknown as {
+      onEntityEvent: ReturnType<typeof vi.fn>;
+    };
+    onEntityEvent.mockClear();
+
+    await new ElectronAdapter().bootstrap(fakeShared, {
+      notesPath: '/mock/test-notes',
+    });
+
+    expect(onEntityEvent).toHaveBeenCalledWith('deleted', expect.any(Function));
   });
 
   it('returns ElectronServices with all domains populated', async () => {

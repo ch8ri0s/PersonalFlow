@@ -27,7 +27,7 @@ export interface ManualEditSourceRecordRepos {
       remoteId: string
     ): { payload?: unknown } | null | undefined;
     upsert(input: ContactSourceRecordInput, connector: string): void;
-    getByEntity(entityId: string): ContactSourceRecord[];
+    getLiveByEntity(entityId: string): ContactSourceRecord[];
   } | null;
   fieldProvenanceRepository?: {
     upsertBatch(
@@ -180,7 +180,7 @@ function writeFieldProvenance(
   if (!repos.fieldProvenanceRepository || !repos.survivorshipService) return;
   try {
     const records =
-      repos.contactSourceRecordRepository?.getByEntity(entityId) ?? [];
+      repos.contactSourceRecordRepository?.getLiveByEntity(entityId) ?? [];
     const pins = repos.fieldPinRepository?.getByEntity(entityId) ?? [];
     const { provenance } = repos.survivorshipService.computeGoldenView(
       entityId,

@@ -31,11 +31,47 @@ export function contactRow(
   };
 }
 
-export function buildDuplicateScanDb(contactRows: RawContactRow[]) {
+/**
+ * `deletedDuringScan` simulates contacts soft-deleted after the scan read its
+ * pool: they are returned by the pool read but not by the DW-325
+ * `is_current` check that filters the scan's pairs.
+ */
+/**
+ * The DW-325 batched currency check: a SELECT on `entities` filtered on
+ * `is_current = 1` and an `id IN (…)` list. Matched on those parts, not one
+ * exact literal, so a reworded query still reaches this branch.
+ */
+function isCurrentIdsQuery(sql: string): boolean {
+  return (
+    /\bFROM\s+entities\b/i.test(sql) &&
+    /\bis_current\s*=\s*1\b/i.test(sql) &&
+    /\bid\s+IN\s*\(/i.test(sql)
+  );
+}
+
+export function buildDuplicateScanDb(
+  contactRows: RawContactRow[],
+  deletedDuringScan: string[] = []
+) {
   const runMock = vi.fn().mockReturnValue({ changes: 1 });
   const prepare = vi.fn((sql: string) => {
     if (sql.includes('SELECT * FROM entities')) {
       return { all: () => contactRows, get: vi.fn(), run: vi.fn() };
+    }
+    if (isCurrentIdsQuery(sql)) {
+      return {
+        all: (...ids: string[]) =>
+          contactRows
+            .filter(
+              (r) =>
+                ids.includes(r.id) &&
+                r.is_current === 1 &&
+                !deletedDuringScan.includes(r.id)
+            )
+            .map((r) => ({ id: r.id })),
+        get: vi.fn(),
+        run: vi.fn(),
+      };
     }
     return { all: () => [], get: vi.fn(() => null), run: runMock };
   });

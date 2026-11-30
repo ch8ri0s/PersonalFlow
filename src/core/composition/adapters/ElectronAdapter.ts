@@ -39,6 +39,7 @@ import { createDuplicatesFacade } from '../../../services/kg/workflows/duplicate
 import { NoteFileService } from '../../../services/kg/NoteFileService';
 import { ActivityRegistryService } from '../../../services/kg/orchestration/ActivityRegistryService';
 import { AISuggestionRepository } from '../../../repositories/AISuggestionRepository';
+import { registerAuditRedactionOnContactDelete } from '../../../services/kg/workflows/suggestionApproval/auditRedactionOnContactDelete';
 import { SecureConfigService } from '../../../services/kg/SecureConfigService';
 import { ConsentService } from '../../../services/kg/privacy/ConsentService';
 import { AuditLogService } from '../../../services/kg/privacy/AuditLogService';
@@ -77,7 +78,8 @@ export class ElectronAdapter {
     await secureConfigService.initialize();
     const auditLogService = new AuditLogService(
       db,
-      entityService as unknown as EntityServiceFacade
+      entityService as unknown as EntityServiceFacade,
+      repositoryManager.getAgentActivityRepository()
     );
     await auditLogService.initialize();
     const consentService = new ConsentService(
@@ -136,6 +138,11 @@ export class ElectronAdapter {
     const suggestionRepository = new AISuggestionRepository(db as any, {
       graphChangePort: infrastructure.graphChangePort,
     });
+    // DW-335: a deleted Contact is redacted from the suggestion tables. The
+    // handler is not removed: the facade and the repository live as long as
+    // the app process, and the adapter has no teardown (shutdown closes the
+    // database). The startup sweep (`startStartupBackfills`) retries misses.
+    registerAuditRedactionOnContactDelete(entityService, suggestionRepository);
 
     // Phase 6: Integrations
     const integrations = await initializeIntegrationServices(db, {

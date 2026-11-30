@@ -231,10 +231,6 @@ describe('workflow writes announce themselves (Story 80.3)', () => {
         );
         ${DISMISSED_EMAIL_BLOCKLIST_DDL}
       `);
-      // The approval wraps its writes in the IDatabaseAccess manual
-      // transaction; the harness names those methods commit / rollback.
-      env.dbService.commitTransaction = env.dbService.commit;
-      env.dbService.rollbackTransaction = env.dbService.rollback;
       service = new SuggestionApprovalService(env.dbService, {
         entityService: env.entityService as never,
         relationshipService: env.relationshipService as never,

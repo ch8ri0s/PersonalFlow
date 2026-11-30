@@ -109,6 +109,26 @@ describe('installAgentDispatcher', () => {
     expect(audit.records).toHaveLength(2);
   });
 
+  it('wires onRecorded: one audited call tells Agent Activity once (Story 71.6)', async () => {
+    const settings = fakeSettings({ mcp_enabled: false });
+    const tree = {
+      userSettings: { settingsService: settings.service },
+    } as unknown as ElectronServices;
+    const onAgentActivityRecorded = vi.fn();
+    let installed: AgentLedgerCallHandler | null = null;
+    await installAgentDispatcher({
+      getElectronServices: () => tree,
+      install: (handler) => {
+        installed = handler;
+      },
+      keychain: memoryKeychain().keychain,
+      onAgentActivityRecorded,
+    });
+    await installed!.call(FULL_CONTEXT, { name: 'crm-summary' });
+    expect(audit.records).toHaveLength(1);
+    expect(onAgentActivityRecorded).toHaveBeenCalledTimes(1);
+  });
+
   it("gates on the live tree's per-host grants (Story 71.3)", async () => {
     const settings = fakeSettings({ mcp_enabled: true });
     const grants = fakeGrants();

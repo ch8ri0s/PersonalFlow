@@ -20,6 +20,7 @@ const mockSuggestionInstance = {
   querySuggestions: vi.fn().mockResolvedValue({ success: true, data: [] }),
   getSuggestion: vi.fn().mockResolvedValue({ success: true, data: null }),
   approveSuggestion: vi.fn().mockResolvedValue({ success: true }),
+  mergeIntoExisting: vi.fn().mockResolvedValue({ success: true }),
   dismissSuggestion: vi.fn().mockResolvedValue({ success: true }),
   deferSuggestion: vi.fn().mockResolvedValue({ success: true }),
   bulkApprove: vi.fn().mockResolvedValue({ success: true }),
@@ -31,9 +32,18 @@ const mockSuggestionInstance = {
   removeFromBlocklist: vi.fn().mockResolvedValue(true),
 };
 
+/** Every dependency bag the mocked service was constructed with. */
+const { constructedDeps } = vi.hoisted(() => ({
+  constructedDeps: [] as Array<Record<string, unknown>>,
+}));
+
 vi.mock('../../../src/services/kg/workflows/SuggestionApprovalService', () => {
   return {
-    SuggestionApprovalService: function () {
+    SuggestionApprovalService: function (
+      _db: unknown,
+      deps: Record<string, unknown>
+    ) {
+      constructedDeps.push(deps);
       return mockSuggestionInstance;
     },
   };
@@ -67,6 +77,7 @@ describe('Suggestion IPC Handlers', () => {
         'suggestion:list',
         'suggestion:get',
         'suggestion:approve',
+        'suggestion:mergeIntoExisting',
         'suggestion:dismiss',
         'suggestion:defer',
         'suggestion:bulkApprove',
@@ -110,6 +121,28 @@ describe('Suggestion IPC Handlers', () => {
       // The handler must pass service failures through unchanged — it must
       // not swallow the error or rewrite the success flag.
       expect(result).toEqual({ success: false, error: 'Database locked' });
+    });
+
+    // Story 77.1: the Inbox's From assistants filter.
+    it('keeps source_context_prefix "agent:" and passes it to querySuggestions', async () => {
+      const config = registeredHandlers.get('suggestion:list');
+      const parsed = config.schema.safeParse({
+        source_context_prefix: 'agent:',
+        type: 'contact',
+      });
+      expect(parsed.success).toBe(true);
+      expect(parsed.data.source_context_prefix).toBe('agent:');
+      expect(
+        config.schema.safeParse({ source_context_prefix: 'gmail' }).success
+      ).toBe(false);
+
+      await config.handler(parsed.data);
+      expect(mockSuggestionInstance.querySuggestions).toHaveBeenCalledWith(
+        expect.objectContaining({
+          sourceContextPrefix: 'agent:',
+          suggestionType: 'contact',
+        })
+      );
     });
 
     it('rejects an invalid order_by via the registered Zod schema (never reaches the service)', () => {
@@ -188,6 +221,94 @@ describe('Suggestion IPC Handlers', () => {
         'suggestion-123',
         'system'
       );
+    });
+  });
+
+  // Story 77.2: production wiring of the company lookup and merge applier.
+  describe('Story 77.2 dependency wiring', () => {
+    async function constructWith(services: Record<string, unknown>) {
+      vi.resetModules();
+      const fresh =
+        await import('../../../src/electron/handlers/migrated/suggestionHandlers');
+      const { factory: f, registeredHandlers: handlers } = makeMockFactory();
+      fresh.registerSuggestionHandlers(f, services as any);
+      constructedDeps.length = 0;
+      await handlers.get('suggestion:counts').handler({});
+      return constructedDeps.at(-1)!;
+    }
+
+    const base = {
+      db: {} as any,
+      kgEntityService: { createEntity: vi.fn(), getEntity: vi.fn() },
+      kgRelationshipService: { createRelation: vi.fn() },
+    };
+
+    it('wires companySearch and proposalMergeApplier when kgSearchService is present', async () => {
+      const kgSearchService = {
+        findByEmail: vi.fn(),
+        findCompanyByDomain: vi.fn(),
+        fullTextSearch: vi.fn(),
+      };
+      const deps = await constructWith({ ...base, kgSearchService });
+      expect(deps.companySearch).toBe(kgSearchService);
+      expect(typeof deps.proposalMergeApplier).toBe('function');
+    });
+
+    it('leaves both undefined without kgSearchService', async () => {
+      const deps = await constructWith(base);
+      expect(deps.companySearch).toBeUndefined();
+      expect(deps.proposalMergeApplier).toBeUndefined();
+    });
+  });
+
+  // Story 77.2: "Merge into existing" — console only.
+  describe('suggestion:mergeIntoExisting Handler', () => {
+    it('forwards the ticked fields with the reviewer', async () => {
+      const handler = registeredHandlers.get('suggestion:mergeIntoExisting');
+      await handler.handler(
+        {
+          suggestion_id: 's-1',
+          target_entity_id: 'c-1',
+          fields: { email: true },
+        },
+        undefined,
+        { userId: 'user-1' }
+      );
+      expect(mockSuggestionInstance.mergeIntoExisting).toHaveBeenCalledWith(
+        {
+          suggestion_id: 's-1',
+          target_entity_id: 'c-1',
+          fields: { email: true },
+        },
+        'user-1'
+      );
+    });
+
+    it('validates the input: uuids and a strict field set', async () => {
+      const { suggestionMergeIntoExistingSchema } =
+        await import('../../../src/electron/validation/suggestionSchemas');
+      const id = '6f1c2b2e-1d3a-4c5b-9e8f-0a1b2c3d4e5f';
+      expect(
+        suggestionMergeIntoExistingSchema.safeParse({
+          suggestion_id: id,
+          target_entity_id: id,
+          fields: { name: true, email: false },
+        }).success
+      ).toBe(true);
+      expect(
+        suggestionMergeIntoExistingSchema.safeParse({
+          suggestion_id: id,
+          target_entity_id: id,
+          fields: { phone: true },
+        }).success
+      ).toBe(false);
+      expect(
+        suggestionMergeIntoExistingSchema.safeParse({
+          suggestion_id: 'nope',
+          target_entity_id: id,
+          fields: {},
+        }).success
+      ).toBe(false);
     });
   });
 
@@ -290,7 +411,6 @@ describe('Suggestion IPC Handlers', () => {
       );
     });
   });
-
 });
 
 describe('applyEmploymentConflict (Story 56.3 accept path)', () => {

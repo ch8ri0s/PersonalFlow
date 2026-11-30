@@ -34,8 +34,10 @@ import type {
   AISuggestionAudit,
   AISuggestionRow,
   ApprovalAuditRowInput,
+  SuggestionRedactionCounts,
   AuditAction,
   CreateSuggestionInput,
+  PendingCap,
   SuggestionQueryOptions,
   SuggestionStatus,
 } from './AISuggestion.types';
@@ -108,6 +110,16 @@ export class AISuggestionRepositoryFacade extends BaseRepository<
       rows.map((row) => row.id)
     );
     return rows;
+  }
+
+  /** Story 77.1: a create the pending cap may refuse (null, nothing written). */
+  async createWithinPendingCap(
+    input: CreateSuggestionInput,
+    cap: PendingCap
+  ): Promise<AISuggestionRow | null> {
+    const row = await this.crud.createWithinPendingCap(input, cap);
+    if (row) this.announce('created', [row.id]);
+    return row;
   }
 
   async findById(id: string): Promise<AISuggestionRow | null> {
@@ -251,6 +263,24 @@ export class AISuggestionRepositoryFacade extends BaseRepository<
 
   async getAuditHistory(suggestionId: string): Promise<AISuggestionAudit[]> {
     return this.audit.getAuditHistory(suggestionId);
+  }
+
+  /** DW-335 — redact a deleted Contact from the suggestion tables. */
+  redactContact(contactId: string): SuggestionRedactionCounts {
+    const counts = this.audit.redactContact(contactId);
+    // AD-28: mounted suggestion views must drop the redacted payloads.
+    if (counts.suggestion_ids.length > 0) {
+      this.announce('updated', counts.suggestion_ids);
+    }
+    return counts;
+  }
+
+  /** DW-335 — deleted Contacts the startup sweep still has to redact. */
+  findUnredactedDeletedContactIds(options: {
+    after: string;
+    limit: number;
+  }): string[] {
+    return this.audit.findUnredactedDeletedContactIds(options);
   }
 
   /**

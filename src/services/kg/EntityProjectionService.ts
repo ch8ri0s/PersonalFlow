@@ -71,6 +71,9 @@ export class EntityProjectionService {
    * is unwired, or the entity has no raw `contact_source_records` rows, the
    * entity is returned UNCHANGED — an entity must never be blanked just
    * because survivorship isn't available or hasn't captured anything yet.
+   * DW-357: only live records count — a tombstoned one (a deleted Apple
+   * card) never wins a field, and an entity whose records are all
+   * tombstoned takes the same unchanged fallback.
    * Errors are swallowed (non-fatal, matches the other Phase B taps).
    */
   private applySurvivorship(entityId: string, entity: Entity): Entity {
@@ -78,7 +81,7 @@ export class EntityProjectionService {
       return entity;
     }
     try {
-      const records = this.contactSourceRecordRepo.getByEntity(entityId);
+      const records = this.contactSourceRecordRepo.getLiveByEntity(entityId);
       if (records.length === 0) return entity;
 
       const rawProperties = entity.properties;

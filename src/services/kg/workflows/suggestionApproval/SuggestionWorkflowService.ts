@@ -42,6 +42,11 @@ import { isJobChangeHintSuggestion } from './suggestionApprovalGuards';
 import { SUGGESTION_APPLIERS } from './suggestionAppliers';
 import type { TouchedChange, TouchedRow } from './approvalSnapshotDiff';
 import { isAgentSource, resolveSuggestionKind } from './suggestionKinds';
+import {
+  mergeProposalIntoExisting,
+  type ProposalMergeFields,
+  type ProposalMergeResult,
+} from './proposalMerge';
 
 const SERVICE_NAME = 'SuggestionApprovalService';
 
@@ -134,6 +139,35 @@ export class SuggestionWorkflowService {
   }
 
   /**
+   * Story 77.2: apply the ticked proposed fields onto the existing contact a
+   * proposal is flagged `possible_duplicate_of`, and approve the proposal —
+   * one transaction, audited and announced like an approval
+   * (`proposalMerge.ts`). Refusals carry a `code` and write nothing.
+   */
+  async mergeIntoExisting(
+    request: {
+      suggestion_id: string;
+      target_entity_id: string;
+      fields: ProposalMergeFields;
+    },
+    userId: string
+  ): Promise<ServiceResult<ProposalMergeResult>> {
+    return mergeProposalIntoExisting(
+      {
+        db: this.db,
+        suggestionRepo: this.suggestionRepo,
+        snapshots: this.snapshots,
+        deps: this.dependencies,
+      },
+      {
+        ...request,
+        user_id: userId,
+        actorFor: (suggestion) => approvalActor(suggestion, userId),
+      }
+    );
+  }
+
+  /**
    * Execute the approval inside the transaction (AD-24): resolve the kind,
    * run its one applier, flip the status, then record each row the applier
    * created or changed — with its before-value — on its own audit row.
@@ -151,6 +185,7 @@ export class SuggestionWorkflowService {
       actor: approvalActor(suggestion, userId),
       deps: this.dependencies,
       snapshots: this.snapshots,
+      db: this.db,
     });
 
     const approvedSuggestion = await this.suggestionRepo.approve(

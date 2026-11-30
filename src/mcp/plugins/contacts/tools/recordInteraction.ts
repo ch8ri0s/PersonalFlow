@@ -16,11 +16,8 @@ import type {
   AgentHandlerServices,
   AgentToolHandler,
 } from '../../../catalog/handlerTypes';
-import {
-  textResponse,
-  errorResponse,
-  recordNotFoundResponse,
-} from '../../../utils';
+import { errorResponse, recordNotFoundResponse } from '../../../utils';
+import { applied, writeResultResponse } from '../../../catalog/writeResults';
 
 export {
   INTERACTION_TYPES,
@@ -76,16 +73,18 @@ export function createRecordInteractionHandler(
       const latest = repo.getLatestInteraction(contact_id);
 
       const props = entity.properties || {};
-      return textResponse({
-        success: true,
-        contact: {
-          id: contact_id,
-          first_name: props.first_name || '',
-          last_name: props.last_name || '',
-        },
-        recorded: { source, interaction_type, occurred_at: iso, source_ref },
-        latest_interaction: latest,
-      });
+      return writeResultResponse(
+        applied({
+          success: true,
+          contact: {
+            id: contact_id,
+            first_name: props.first_name || '',
+            last_name: props.last_name || '',
+          },
+          recorded: { source, interaction_type, occurred_at: iso, source_ref },
+          latest_interaction: latest,
+        })
+      );
     } catch (error: any) {
       return errorResponse(
         `Error: ${error.message || 'Failed to record interaction'}`

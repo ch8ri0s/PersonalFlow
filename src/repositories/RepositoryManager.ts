@@ -24,6 +24,7 @@ import { RelationshipScoreRepository } from './RelationshipScoreRepository';
 import { EntitySensitivityRepository } from './EntitySensitivityRepository';
 import { AgentHostGrantRepository } from './AgentHostGrantRepository';
 import { AgentScopeRepository } from './AgentScopeRepository';
+import { AgentActivityRepository } from './AgentActivityRepository';
 import { RecordTimelineRepository } from './RecordTimelineRepository';
 import { GapRollupRepository } from './GapRollupRepository';
 import { CrmSummaryRepository } from './CrmSummaryRepository';
@@ -256,6 +257,14 @@ export class RepositoryManager {
     return this.lazyHandlerRepo(
       'agentScope',
       () => new AgentScopeRepository(this.db)
+    );
+  }
+
+  /** Story 71.6: the read-only agent-call queries behind Agent Activity. */
+  getAgentActivityRepository(): AgentActivityRepository {
+    return this.lazyHandlerRepo(
+      'agentActivity',
+      () => new AgentActivityRepository(this.db)
     );
   }
 

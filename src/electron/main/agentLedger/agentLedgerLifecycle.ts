@@ -172,6 +172,14 @@ export function revokeHost(host_id: AssistantHostId): number {
   return server?.revokeHost(host_id) ?? 0;
 }
 
+/**
+ * Story 71.4: a revoked host was enabled again. Its still-open sessions stop
+ * refusing `CONSENT_REVOKED`; their next call follows the grant.
+ */
+export function restoreHost(host_id: AssistantHostId): number {
+  return server?.restoreHost(host_id) ?? 0;
+}
+
 /** Installs the handler `catalog` / `call` go to (Story 70.2). */
 export function setAgentLedgerCallHandler(
   handler: AgentLedgerCallHandler | null

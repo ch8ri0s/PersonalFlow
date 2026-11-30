@@ -296,6 +296,14 @@ describe('contactDedupWiring (DW-282)', () => {
   describe('rekeyContacts (DW-302)', () => {
     function makeRekeyer(current: Record<string, boolean>) {
       return {
+        // DW-345: all-or-nothing batch, like the real service.
+        recomputeForEntities: vi.fn((ids: readonly string[]) => {
+          if (ids.includes('boom')) throw new Error('db locked');
+          return {
+            rekeyed: ids.filter((id) => current[id]),
+            removed: ids.filter((id) => !current[id]),
+          };
+        }),
         recomputeForEntity: vi.fn((id: string) => {
           if (id === 'boom') throw new Error('db locked');
           return current[id] ?? false;
@@ -314,8 +322,8 @@ describe('contactDedupWiring (DW-282)', () => {
 
       await dedupPort.rekeyContacts(['c-1', 'c-2']);
 
-      expect(rekeyer.recomputeForEntity).toHaveBeenCalledWith('c-1');
-      expect(rekeyer.recomputeForEntity).toHaveBeenCalledWith('c-2');
+      expect(rekeyer.recomputeForEntities).toHaveBeenCalledWith(['c-1', 'c-2']);
+      expect(rekeyer.recomputeForEntity).not.toHaveBeenCalled();
       expect(rekeyer.removeForEntity).not.toHaveBeenCalled();
       expect(checker.checkContacts).not.toHaveBeenCalled();
     });
@@ -327,19 +335,20 @@ describe('contactDedupWiring (DW-282)', () => {
       })!;
 
       const pending = dedupPort.rekeyContacts(['c-1']);
-      expect(rekeyer.recomputeForEntity).not.toHaveBeenCalled();
+      expect(rekeyer.recomputeForEntities).not.toHaveBeenCalled();
 
       await pending;
-      expect(rekeyer.recomputeForEntity).toHaveBeenCalledWith('c-1');
+      expect(rekeyer.recomputeForEntities).toHaveBeenCalledWith(['c-1']);
     });
 
     it('re-keys a large batch in chunks, yielding to the event loop between them', async () => {
       const calls: string[] = [];
       const rekeyer = {
-        recomputeForEntity: vi.fn((id: string) => {
-          calls.push(id);
-          return true;
+        recomputeForEntities: vi.fn((chunk: readonly string[]) => {
+          calls.push(...chunk);
+          return { rekeyed: [...chunk], removed: [] };
         }),
+        recomputeForEntity: vi.fn(() => true),
         removeForEntity: vi.fn(),
       };
       const dedupPort = buildContactDedupPort('apple-contacts', {
@@ -390,7 +399,26 @@ describe('contactDedupWiring (DW-282)', () => {
 
       await dedupPort.rekeyContacts(['gone']);
 
+      // DW-345: the batch removes the key rows of no-longer-current ids.
+      expect(rekeyer.recomputeForEntities).toHaveBeenCalledWith(['gone']);
+      expect(rekeyer.recomputeForEntities.mock.results[0].value).toEqual({
+        rekeyed: [],
+        removed: ['gone'],
+      });
+      expect(logger.warn).not.toHaveBeenCalled();
+    });
+
+    it('removes the key row of a no-longer-current id on the per-contact fallback', async () => {
+      const rekeyer = makeRekeyer({ 'c-1': true });
+      const dedupPort = buildContactDedupPort('apple-contacts', {
+        blockingKeyService: rekeyer,
+      })!;
+
+      // 'boom' makes the batch throw, so every id is retried on its own.
+      await dedupPort.rekeyContacts(['c-1', 'boom', 'gone']);
+
       expect(rekeyer.removeForEntity).toHaveBeenCalledWith('gone');
+      expect(rekeyer.removeForEntity).not.toHaveBeenCalledWith('c-1');
     });
 
     it('is a no-op for an empty list and skips (logged) without a key service', async () => {
@@ -399,6 +427,7 @@ describe('contactDedupWiring (DW-282)', () => {
         blockingKeyService: rekeyer,
       })!;
       await withService.rekeyContacts([]);
+      expect(rekeyer.recomputeForEntities).not.toHaveBeenCalled();
       expect(rekeyer.recomputeForEntity).not.toHaveBeenCalled();
 
       const withoutService = buildContactDedupPort('apple-contacts')!;

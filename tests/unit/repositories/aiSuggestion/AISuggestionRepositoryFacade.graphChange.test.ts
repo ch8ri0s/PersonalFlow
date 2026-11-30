@@ -41,6 +41,7 @@ function createTestDatabase(): Database.Database {
       user_id TEXT,
       entity_id TEXT,
       original_payload TEXT,
+      before_json TEXT,
       created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
     );
   `);
@@ -108,6 +109,34 @@ describe('AISuggestionRepository graph-change announcements (Story 80.3)', () =>
     await expect(
       repo.create(input({ suggestionType: 'not_a_real_type' as never }))
     ).rejects.toThrow();
+    expect(port.changes).toEqual([]);
+  });
+
+  it('redactContact announces the redacted suggestions as updated (DW-335)', async () => {
+    const linked = await repo.create(input());
+    await repo.create(input({ payload: { first_name: 'Other' } }));
+    repo.createAuditEntrySync(linked.id, 'entity_created', 'u1', 'contact-1');
+    port.clear();
+
+    repo.redactContact('contact-1');
+
+    expect(port.changes).toEqual([
+      {
+        entity_type: 'suggestion',
+        operation: 'updated',
+        entity_ids: [linked.id],
+      },
+    ]);
+  });
+
+  it('redactContact with nothing left to redact announces nothing', async () => {
+    const linked = await repo.create(input());
+    repo.createAuditEntrySync(linked.id, 'entity_created', 'u1', 'contact-1');
+    repo.redactContact('contact-1');
+    port.clear();
+
+    repo.redactContact('contact-1');
+
     expect(port.changes).toEqual([]);
   });
 

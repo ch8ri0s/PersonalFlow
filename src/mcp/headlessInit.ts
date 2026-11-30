@@ -25,6 +25,7 @@ import { createReadOnlyAuditSink, type AuditLogSink } from './audit';
 import { AggregationRuleRepository } from '../repositories/AggregationRuleRepository';
 import { ContactSourceRecordRepository } from '../repositories/ContactSourceRecordRepository';
 import { AISuggestionRepository } from '../repositories/AISuggestionRepository';
+import { registerAuditRedactionOnContactDelete } from '../services/kg/workflows/suggestionApproval/auditRedactionOnContactDelete';
 import { UnifiedDedupMatcher } from '../services/kg/workflows/deduplication/scoring/UnifiedDedupMatcher';
 import { AggregationRuleService } from '../services/kg/workflows/deduplication/AggregationRuleService';
 import { AggregateRecomputeService } from '../services/kg/workflows/deduplication/AggregateRecomputeService';
@@ -32,6 +33,7 @@ import { InsightsService } from '../services/kg/intelligence/InsightsService';
 import { CrmSummaryService } from '../services/kg/intelligence/CrmSummaryService';
 import { TagNormalizationService } from '../services/kg/workflows/TagNormalizationService';
 import { AgentReadService } from '../services/kg/agentSurface/AgentReadService';
+import { ProposalDuplicateMatcher } from '../services/kg/agentSurface/ProposalDuplicateMatcher';
 import { HistoricalDedupSweep } from '../services/kg/workflows/deduplication/HistoricalDedupSweep';
 import { createStoredStateBlockingKeyService } from '../services/kg/workflows/deduplication/blocking/createStoredStateBlockingKeyService';
 
@@ -99,12 +101,13 @@ async function toServiceContainer(mcp: McpServices): Promise<ServiceContainer> {
 
   // AD-2: another process may hold the writer lock; then nothing here writes.
   const readOnly = mcp.infrastructure.db.isReadOnly();
-  if (!readOnly)
+  if (!readOnly) {
     wireAutomaticDuplicateCheck(mcp, {
       duplicateDetectionService,
       unifiedDedupMatcher,
       contactSourceRecordRepo,
     });
+  }
 
   // Audit sink for MCP tool invocations (#744). Same service the Settings →
   // Privacy audit log reads, so agent activity appears alongside imports and
@@ -127,6 +130,18 @@ async function toServiceContainer(mcp: McpServices): Promise<ServiceContainer> {
   const aiSuggestionRepository = new AISuggestionRepository(
     mcp.infrastructure.db as any
   );
+  // DW-335: a Contact deleted through this server is redacted from the
+  // suggestion tables too. Redaction writes, so only on a writable database
+  // (AD-2). The handler is not removed: the facade and the repository live as
+  // long as this process, and there is no container teardown to hook. The
+  // startup sweep is left to the app (the long-lived writer); it also covers
+  // deletes made here whose redaction did not run.
+  if (!readOnly) {
+    registerAuditRedactionOnContactDelete(
+      mcp.kgCore.entityService,
+      aiSuggestionRepository
+    );
+  }
 
   const insightsService = await buildInsightsService(mcp);
 
@@ -165,8 +180,16 @@ async function toServiceContainer(mcp: McpServices): Promise<ServiceContainer> {
     insightsService,
   });
 
+  // Story 77.2: propose-contact's near-duplicate flag, scoped like every read.
+  const proposalDuplicateMatcher = new ProposalDuplicateMatcher({
+    duplicateSearch: mcp.kgCore.searchService,
+    matcher: unifiedDedupMatcher,
+    reads: agentReadService,
+  });
+
   return {
     agentReadService,
+    proposalDuplicateMatcher,
     db: mcp.infrastructure.db,
     repositoryManager: mcp.infrastructure.repositoryManager,
     transactionManager: mcp.infrastructure.transactionManager,

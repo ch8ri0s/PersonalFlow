@@ -90,6 +90,13 @@ export interface IDatabaseAccess {
   rollbackTransaction(): void;
 
   /**
+   * Current nesting depth (0 = no transaction). Optional: implemented by
+   * MainDatabaseService; the approval's best-effort steps (DW-336) use it to
+   * check the savepoint stack did not move under them before closing theirs.
+   */
+  getTransactionDepth?(): number;
+
+  /**
    * Returns true when the database connection is open.
    */
   isConnected(): boolean;

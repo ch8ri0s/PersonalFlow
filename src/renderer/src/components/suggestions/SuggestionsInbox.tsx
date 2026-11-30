@@ -27,7 +27,12 @@ import { cn } from '../../lib/utils';
 import { useTranslation } from 'react-i18next';
 import { useCallback, useRef, type RefObject } from 'react';
 import { LoadingSpinner } from '../LoadingSpinner';
-import { useSuggestionsInbox } from './useSuggestionsInbox';
+import {
+  useSuggestionsInbox,
+  type SuggestionSourceFilter,
+} from './useSuggestionsInbox';
+import { SourceFilterSelect } from './SourceFilterSelect';
+import { BulkActionsBar } from './BulkActionsBar';
 import { useTagScan } from './useTagScan';
 import { ScanConsentBanner } from './ScanConsentBanner';
 
@@ -69,7 +74,13 @@ const InboxIcon = () => (
   </svg>
 );
 
-const EmptyState = ({ status }: { status: SuggestionStatus }) => {
+const EmptyState = ({
+  status,
+  sourceFilter,
+}: {
+  status: SuggestionStatus;
+  sourceFilter: SuggestionSourceFilter;
+}) => {
   const { t } = useTranslation();
 
   const titleKeys: Record<SuggestionStatus, string> = {
@@ -86,18 +97,28 @@ const EmptyState = ({ status }: { status: SuggestionStatus }) => {
     dismissed: 'suggestions.emptyDismissedDescription',
   };
 
+  // Story 77.1: with From assistants on, other sources may still have some.
+  const fromAgents = sourceFilter === 'agents';
   return (
     <div className="flex flex-col items-center justify-center py-12 text-center">
       <InboxIcon />
-      <h3 className="font-medium text-lg">{t(titleKeys[status])}</h3>
+      <h3 className="font-medium text-lg">
+        {fromAgents
+          ? t('suggestions.agentSource.emptyTitle')
+          : t(titleKeys[status])}
+      </h3>
       <p className="text-sm text-muted-foreground max-w-sm">
-        {t(descriptionKeys[status])}
+        {fromAgents
+          ? t('suggestions.agentSource.emptyDescription')
+          : t(descriptionKeys[status])}
       </p>
     </div>
   );
 };
 
 interface FilterBarProps {
+  sourceFilter: SuggestionSourceFilter;
+  setSourceFilter: (v: SuggestionSourceFilter) => void;
   statusFilter: SuggestionStatus;
   setStatusFilter: (v: SuggestionStatus) => void;
   typeFilter: SuggestionType | 'all';
@@ -116,6 +137,8 @@ interface FilterBarProps {
 }
 
 const FilterBar = ({
+  sourceFilter,
+  setSourceFilter,
   statusFilter,
   setStatusFilter,
   typeFilter,
@@ -191,6 +214,8 @@ const FilterBar = ({
         </SelectContent>
       </Select>
 
+      <SourceFilterSelect value={sourceFilter} onChange={setSourceFilter} />
+
       {/* Sort: visually distinct with ArrowUpDown icon and solid border */}
       <Select
         value={sortOrder}
@@ -255,68 +280,6 @@ const FilterBar = ({
   );
 };
 
-interface BulkActionsBarProps {
-  selectedCount: number;
-  totalCount: number;
-  isProcessing: boolean;
-  onSelectAll: () => void;
-  onClearSelection: () => void;
-  onBulkApprove: () => void;
-  onBulkDismiss: () => void;
-}
-
-const BulkActionsBar = ({
-  selectedCount,
-  totalCount,
-  isProcessing,
-  onSelectAll,
-  onClearSelection,
-  onBulkApprove,
-  onBulkDismiss,
-}: BulkActionsBarProps) => {
-  const { t } = useTranslation();
-
-  return (
-    <div className="flex items-center gap-2 py-3 border-b">
-      <Button
-        variant="outline"
-        size="sm"
-        className="h-8"
-        onClick={selectedCount === totalCount ? onClearSelection : onSelectAll}
-      >
-        {selectedCount === totalCount
-          ? t('suggestions.deselectAll')
-          : t('suggestions.selectAll')}
-      </Button>
-      {selectedCount > 0 && (
-        <>
-          <span className="text-sm text-muted-foreground">
-            {t('suggestions.selected', { count: selectedCount })}
-          </span>
-          <Button
-            variant="default"
-            size="sm"
-            className="h-8"
-            onClick={onBulkApprove}
-            disabled={isProcessing}
-          >
-            {t('suggestions.approveSelected')}
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            className="h-8"
-            onClick={onBulkDismiss}
-            disabled={isProcessing}
-          >
-            {t('suggestions.dismissSelected')}
-          </Button>
-        </>
-      )}
-    </div>
-  );
-};
-
 const SuggestionsLoadingSpinner = () => (
   <div className="flex items-center justify-center py-12">
     <LoadingSpinner size="md" centered={false} />
@@ -368,6 +331,8 @@ export const SuggestionsInbox = ({ className }: SuggestionsInboxProps) => {
       />
 
       <FilterBar
+        sourceFilter={inbox.sourceFilter}
+        setSourceFilter={inbox.setSourceFilter}
         statusFilter={inbox.statusFilter}
         setStatusFilter={inbox.setStatusFilter}
         typeFilter={inbox.typeFilter}
@@ -407,7 +372,10 @@ export const SuggestionsInbox = ({ className }: SuggestionsInboxProps) => {
         <SuggestionsLoadingSpinner />
       )}
       {!inbox.isLoading && inbox.suggestions.length === 0 && (
-        <EmptyState status={inbox.statusFilter} />
+        <EmptyState
+          status={inbox.statusFilter}
+          sourceFilter={inbox.sourceFilter}
+        />
       )}
       {inbox.suggestions.length > 0 && (
         <div className="grid gap-4 overflow-auto flex-1 mt-4">

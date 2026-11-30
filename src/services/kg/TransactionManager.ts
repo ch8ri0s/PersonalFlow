@@ -4,6 +4,7 @@
  * Handles atomic operations across entities, relations, and observations
  */
 import type { IDatabaseAccess } from '../../types/IDatabaseAccess';
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { logger } from '../../utils/logger';
 import { DatabaseError } from '../../utils/errors';
 import { SecurityValidator } from '../../utils/securityValidation';
@@ -24,7 +25,13 @@ export interface TransactionOptions {
   maxRetries?: number;
 }
 
+type AsyncTransactionCallback<T> = (tx: IDatabaseAccess) => Promise<T>;
+
 export class TransactionManager {
+  /** Serialize async transactions sharing this SQLite connection. */
+  private transactionQueue: Promise<void> = Promise.resolve();
+  /** Calls nested in an active transaction already own the connection lock. */
+  private readonly transactionContext = new AsyncLocalStorage<boolean>();
   // Accepts any IDatabaseAccess implementation (notably MainDatabaseService).
   // Previously this was `MainDatabaseService | any` to accommodate the pre-
   // commit 368383cf/36dd9967 era where callers passed `db as any`. The
@@ -43,8 +50,28 @@ export class TransactionManager {
    */
 
   async withTransaction<T>(
-    fn: (tx: any) => Promise<T>,
+    fn: AsyncTransactionCallback<T>,
     options: TransactionOptions = {}
+  ): Promise<T> {
+    // A nested transaction runs in the owning async chain. Reacquiring the
+    // connection lock here would wait forever for the outer call to finish.
+    if (this.transactionContext.getStore()) {
+      return this.runTransaction(fn, options);
+    }
+
+    const release = await this.acquireTransactionLock();
+    try {
+      return await this.transactionContext.run(true, () =>
+        this.runTransaction(fn, options)
+      );
+    } finally {
+      release();
+    }
+  }
+
+  private async runTransaction<T>(
+    fn: AsyncTransactionCallback<T>,
+    options: TransactionOptions
   ): Promise<T> {
     const { maxRetries = 3 } = options;
     let attempts = 0;
@@ -61,10 +88,7 @@ export class TransactionManager {
           maxRetries
         );
 
-        if (shouldContinue) {
-          continue;
-        }
-
+        if (shouldContinue) continue;
         throw error;
       }
     }
@@ -72,11 +96,23 @@ export class TransactionManager {
     throw new Error(`Transaction failed after ${maxRetries} attempts`);
   }
 
+  private async acquireTransactionLock(): Promise<() => void> {
+    const previous = this.transactionQueue;
+    let release!: () => void;
+    this.transactionQueue = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await previous;
+    return release;
+  }
+
   /**
    * Attempt a single transaction execution
    * @private
    */
-  private async attemptTransaction<T>(fn: (tx: any) => Promise<T>): Promise<T> {
+  private async attemptTransaction<T>(
+    fn: AsyncTransactionCallback<T>
+  ): Promise<T> {
     // Manual transaction management for proper async support
     // Note: better-sqlite3's withTransaction is synchronous only
     // AD-28: graph changes emitted inside the attempt (across awaits) are

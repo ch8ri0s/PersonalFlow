@@ -47,5 +47,5 @@ Give every AI assistant host that connects through the Agent Surface (MCP, via t
 ## Cross-Story Dependencies
 
 - 71.6 builds on 71.2's audit rows and 71.4's revoke path and host list; 71.8 and 71.9 are independent of it and can run in parallel.
-- Open deferred items 71.6 is the natural owner for: add `hostId` to the decoded consent audit shape (DW-342); test a failed audit on the pending-host revoke/Ignore path (DW-341); one seeded-DB `entity_ids_returned` case per read tool; decide whether `get-contact` exposes note/email/phone ids (shared with 72.4); a reset action and notice for a malformed params-hash key (shared with 82.x).
+- Open deferred items 71.6 is the natural owner for: add `hostId` to the decoded consent audit shape (DW-351); test a failed audit on the pending-host revoke/Ignore path (DW-350); one seeded-DB `entity_ids_returned` case per read tool; decide whether `get-contact` exposes note/email/phone ids (shared with 72.4); a reset action and notice for a malformed params-hash key (shared with 82.x).
 - 71.8 plugs into the reason seam 71.2 left (`session_ceiling`, `RATE_LIMITED`); 70.4 owns `queue_full`; 70.6 owns the tray. 79.1 adds undo to 71.6's panel; 79.2 enables Direct in the matrix; 82.1 builds on 71.4 for installed-host detection.

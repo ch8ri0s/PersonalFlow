@@ -36,6 +36,29 @@ import type { DeduplicationConfig } from '../config/DeduplicationConfig';
 import type { AggregationRuleService } from '../AggregationRuleService';
 import type { ContactSourceRecordRepository } from '../../../../../repositories/ContactSourceRecordRepository';
 import type { NormalizedEntity, SimilarityScore } from '../interfaces';
+import { bufferToFloat32 } from './bufferToFloat32';
+import { extractEmailExcluding } from '../blocking/contactKeyFields';
+import { isRoleEmailAddress } from '../../../../../shared/matching/roleEmailAddresses';
+import { logger } from '../../../../../utils/logger';
+
+/**
+ * DW-359 on the `scoreNormalized` adapter: a role mailbox is no email
+ * evidence. The normalised (lower-cased) email, unless it is a role address;
+ * then the entity's first non-role address in precedence order, lower-cased
+ * the same way (so a real mismatch still scores disagree); else none.
+ */
+function normalizedScoringEmail(
+  email: unknown,
+  properties: Record<string, unknown> | undefined
+): string | null {
+  if (typeof email !== 'string' || !isRoleEmailAddress(email)) {
+    return (email as string | null | undefined) ?? null;
+  }
+  const fallback = properties
+    ? extractEmailExcluding(properties, isRoleEmailAddress)
+    : undefined;
+  return fallback?.toLowerCase() ?? null;
+}
 
 /**
  * Optional entity identifiers/sources accompanying a `scorePair` call. Both
@@ -49,8 +72,16 @@ import type { NormalizedEntity, SimilarityScore } from '../interfaces';
 export interface ScorePairIds {
   aId?: string;
   bId?: string;
-  aSource?: string;
-  bSource?: string;
+  /** A runtime `null` (no source column) counts as absent. */
+  aSource?: string | null;
+  bSource?: string | null;
+  /**
+   * The connectors of each side's live source records, when the caller
+   * preloaded them (the scan reads them once per scan). When present they
+   * are used instead of a repo read; an empty set means "no live record".
+   */
+  aConnectors?: ReadonlySet<string>;
+  bConnectors?: ReadonlySet<string>;
 }
 
 /** Result of `scorePair`: the FS result plus the resolved hard-rule inputs. */
@@ -68,7 +99,8 @@ export interface UnifiedMatchResult {
 export interface UnifiedDedupMatcherDeps {
   config?: DeduplicationConfig;
   matcher?: FellegiSunterMatcher;
-  sourceRecordRepo?: ContactSourceRecordRepository;
+  /** DW-348: same-source reads live (not tombstoned) records only. */
+  sourceRecordRepo?: Pick<ContactSourceRecordRepository, 'getLiveByEntity'>;
   aggregationRuleService?: AggregationRuleService;
 }
 
@@ -107,25 +139,15 @@ function explanationFromBreakdown(
 }
 
 /**
- * Reinterprets a SQLite BLOB-as-Buffer as a Float32Array view over the same
- * underlying bytes. Mirrors the private helpers already duplicated in
- * `duplicateMatchStrategies.ts` and `DuplicationIntelligenceService.ts` —
- * there is no shared exported version to import (Phase 1 doesn't introduce
- * one; see those files for the identical pattern).
- */
-function bufferToFloat32(buf: Buffer | undefined): Float32Array | null {
-  if (!buf || buf.byteLength % 4 !== 0) return null;
-  return new Float32Array(buf.buffer, buf.byteOffset, buf.byteLength / 4);
-}
-
-/**
  * Single scoring adapter over `FellegiSunterMatcher`. Resolves
  * `sameSource`/`keepSeparate` from injected repos/services (when available)
  * and normalizes the result into the two shapes dedup callers need.
  */
 export class UnifiedDedupMatcher {
   private readonly matcher: FellegiSunterMatcher;
-  private readonly sourceRecordRepo?: ContactSourceRecordRepository;
+  private readonly sourceRecordRepo?: NonNullable<
+    UnifiedDedupMatcherDeps['sourceRecordRepo']
+  >;
   private readonly aggregationRuleService?: AggregationRuleService;
 
   constructor(deps: UnifiedDedupMatcherDeps = {}) {
@@ -192,7 +214,10 @@ export class UnifiedDedupMatcher {
 
     return {
       entityId: entity.id,
-      email: normalizedFields.email ?? null,
+      email: normalizedScoringEmail(
+        normalizedFields.email,
+        properties as Record<string, unknown> | undefined
+      ),
       phone: normalizedFields.phone ?? null,
       firstName: normalizedFields.firstName ?? null,
       lastName: normalizedFields.lastName ?? null,
@@ -204,20 +229,34 @@ export class UnifiedDedupMatcher {
 
   /**
    * `sameSource` resolution order:
-   *  1. Explicit `aSource`/`bSource` strings, if both given — direct compare.
-   *  2. `ContactSourceRecordRepository`, if injected and both ids given —
-   *     intersect each entity's set of connectors that have written a source
-   *     record for it.
+   *  1. Each side's live connectors — preloaded by the caller
+   *     (`aConnectors`/`bConnectors`, the scan) or read from the injected
+   *     `ContactSourceRecordRepository` by id. DW-361: a side KNOWN to have
+   *     no live record (an empty set) is NOT same-source, whatever the
+   *     strings say and even when the other side cannot be read, so the
+   *     sweep (ids only) and the scan (ids + strings) agree. When both sides
+   *     have live records, same-source iff the sets intersect (DW-348: a
+   *     tombstoned record — a deleted Apple card — no longer counts).
+   *     DW-358: this wins over the `aSource`/`bSource` strings, so a stale
+   *     `properties.source` neither joins two contacts from different
+   *     connectors nor splits two from the same one.
+   *  2. Explicit `aSource`/`bSource` strings, if both given — direct compare,
+   *     only when a side cannot be read and neither is known empty: a
+   *     missing id (the creation-time check, whose new contact has none
+   *     yet), no repo, or a repo read that threw (logged).
    *  3. Default `false` (can't determine -> treat as not same-source, the
    *     conservative choice since `sameSource=true` only ever DOWNGRADES a
    *     band, never upgrades one — see `FellegiSunterMatcher.classify`).
    */
   private resolveSameSource(ids: ScorePairIds): boolean {
+    const fromRecords = this.sameSourceFromLiveRecords(ids);
+    if (fromRecords !== undefined) return fromRecords;
+
     // Guard `!= null` (not `!== undefined`): a scanned entity with no source
     // column yields a runtime `null` (e.g. DuplicateScanService reads
     // `entity.source`), and `null.trim()` would throw and abort the whole
-    // scan. A missing source on either side falls through to the source-record
-    // repo / conservative `false` (not same-source) path below.
+    // scan. A missing source on either side falls through to the
+    // conservative `false` (not same-source) below.
     if (ids.aSource != null && ids.bSource != null) {
       // Normalize casing/whitespace before comparing — every other field is
       // normalized, so 'LinkedIn' vs 'linkedin' (or a trailing space from an
@@ -228,17 +267,49 @@ export class UnifiedDedupMatcher {
       );
     }
 
-    if (this.sourceRecordRepo && ids.aId && ids.bId) {
-      const connectorsA = new Set(
-        this.sourceRecordRepo.getByEntity(ids.aId).map((r) => r.connector)
-      );
-      const connectorsB = this.sourceRecordRepo
-        .getByEntity(ids.bId)
-        .map((r) => r.connector);
-      return connectorsB.some((connector) => connectorsA.has(connector));
-    }
-
     return false;
+  }
+
+  /**
+   * Step 1 of {@link resolveSameSource}: whether the two entities' live
+   * source records share a connector — false when either side is known to
+   * have none (DW-361) — or undefined when a side cannot be read and
+   * neither is known empty.
+   */
+  private sameSourceFromLiveRecords(ids: ScorePairIds): boolean | undefined {
+    const connectorsA = this.liveConnectors(ids.aConnectors, ids.aId);
+    if (connectorsA?.size === 0) return false;
+    const connectorsB = this.liveConnectors(ids.bConnectors, ids.bId);
+    if (connectorsB?.size === 0) return false;
+    if (!connectorsA || !connectorsB) return undefined;
+    for (const connector of connectorsB) {
+      if (connectorsA.has(connector)) return true;
+    }
+    return false;
+  }
+
+  /**
+   * A side's live connectors: preloaded, else read from the repo; undefined
+   * when it cannot be read. A repo read that throws is logged and treated
+   * as unreadable, so a broken read never aborts a scan or sweep.
+   */
+  private liveConnectors(
+    preloaded: ReadonlySet<string> | undefined,
+    id: string | undefined
+  ): ReadonlySet<string> | undefined {
+    if (preloaded) return preloaded;
+    if (!this.sourceRecordRepo || !id) return undefined;
+    try {
+      return new Set(
+        this.sourceRecordRepo.getLiveByEntity(id).map((r) => r.connector)
+      );
+    } catch (error) {
+      logger.warn('UnifiedDedupMatcher: live source-record read failed', {
+        entityId: id,
+        error: error instanceof Error ? error.message : String(error),
+      });
+      return undefined;
+    }
   }
 
   /**

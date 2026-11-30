@@ -325,7 +325,69 @@
     "bulkDismissalFailed": "Bulk dismissal failed",
     "bulkDismissalFailedDefault": "Failed to dismiss suggestions",
     "bulkPartialApprove": "{{succeeded}} approved, {{failed}} failed",
-    "bulkPartialDismiss": "{{succeeded}} dismissed, {{failed}} failed"
+    "bulkPartialDismiss": "{{succeeded}} dismissed, {{failed}} failed",
+    "agentSource": {
+      "via": "via {{host}}, from {{origin}}",
+      "beforeUpgrade": "via an assistant (before upgrade)",
+      "unknownHost": "an assistant",
+      "allSources": "All sources",
+      "fromAgents": "From assistants",
+      "filterBySource": "Filter by source",
+      "origins": {
+        "user_request": "user request",
+        "pasted_content": "pasted content",
+        "host_connector": "the assistant's connector"
+      },
+      "hosts": {
+        "claude-desktop": "Claude Desktop",
+        "claude-code": "Claude Code",
+        "codex-cli": "Codex CLI",
+        "chatgpt-desktop": "ChatGPT Desktop",
+        "cursor": "Cursor",
+        "goose": "Goose",
+        "hermes": "Hermes",
+        "lm-studio": "LM Studio",
+        "anythingllm": "AnythingLLM",
+        "legacy-unnamed": "an unnamed assistant"
+      },
+      "emptyTitle": "No suggestions from assistants",
+      "emptyDescription": "Contacts an assistant proposes will appear here. Switch to All sources to see the rest."
+    },
+    "duplicate": {
+      "flag": "Possible duplicate of {{name}}",
+      "checking": "Checking for an existing contact…",
+      "unknownContact": "an existing contact",
+      "openExisting": "Open existing",
+      "keepAsNew": "Keep as new",
+      "mergeIntoExisting": "Merge into existing",
+      "company": "Company: {{company}}",
+      "merge": {
+        "title": "Merge into existing contact",
+        "description": "Choose which proposed details to apply to {{name}}. No new contact is created. A ticked email is added; a ticked name replaces the current one; a ticked company becomes the current employer.",
+        "columnApply": "Apply",
+        "columnField": "Field",
+        "columnProposed": "Proposed",
+        "columnExisting": "Existing",
+        "fieldName": "Name",
+        "fieldEmail": "Email",
+        "fieldCompany": "Company",
+        "emailHint": "Added as an extra email",
+        "replacesEmployer": "Replaces current employer {{name}}",
+        "applyField": "Apply the proposed {{field}}",
+        "none": "—",
+        "cancel": "Cancel",
+        "confirm": "Merge",
+        "merging": "Merging…",
+        "errors": {
+          "NOT_PENDING_CONTACT": "This suggestion is no longer pending.",
+          "NOT_FLAGGED_TARGET": "This suggestion is not flagged as a duplicate of this contact.",
+          "TARGET_NOT_FOUND": "The existing contact no longer exists.",
+          "NO_FIELDS": "Choose at least one detail to merge.",
+          "EMAIL_OWNED_BY_OTHER": "This email already belongs to another contact.",
+          "generic": "The merge failed. Nothing was changed."
+        }
+      }
+    }
   },
   "contacts": {
     "title": "Contacts",
@@ -1054,6 +1116,10 @@
       "connectorSyncHealth": {
         "title": "Connector Sync Health",
         "description": "Review last sync, token state, and pending conflicts per connector"
+      },
+      "agentActivity": {
+        "title": "Agent Activity",
+        "description": "See what each AI assistant did, and revoke one from there"
       }
     },
     "integrationServices": {
@@ -1355,26 +1421,112 @@
         "enabled": "Enabled",
         "disabled": "Disabled",
         "toggleLabel": "Enable agent access",
-        "permissions": {
+        "hosts": {
           "title": "What assistants may do",
-          "read": {
-            "label": "Read contacts",
-            "description": "Search and read contacts, companies, relationships and notes"
+          "description": "Each assistant has its own permissions. A change applies from that assistant's next call, and the others keep working.",
+          "loading": "Loading assistants…",
+          "loadFailed": "Could not load the assistants' permissions. Try again later.",
+          "empty": "No assistant has connected yet. An assistant appears here after its first call, waiting for you to enable it.",
+          "retry": "Try again",
+          "hostLabels": {
+            "claude-desktop": "Claude Desktop",
+            "claude-code": "Claude Code",
+            "codex-cli": "Codex CLI",
+            "chatgpt-desktop": "ChatGPT Desktop",
+            "cursor": "Cursor",
+            "goose": "Goose",
+            "hermes": "Hermes",
+            "lm-studio": "LM Studio",
+            "anythingllm": "AnythingLLM",
+            "legacy-unnamed": "Assistant connected without a name"
           },
-          "write": {
-            "label": "Create & update",
-            "description": "Add or update contacts, add notes, record interactions and link contacts (on by default)"
+          "state": {
+            "none": "Not set up",
+            "pending": "Waiting for you",
+            "enabled": "Enabled",
+            "revoked": "Revoked"
           },
-          "delete": {
-            "label": "End relationships",
-            "description": "Let assistants mark a relationship as ended; it stays in the history (off by default)"
+          "stateHint": {
+            "none": "This assistant has no permissions yet.",
+            "pending": "This assistant tried to connect. It is refused until you enable it.",
+            "enabled": "This assistant can work within the permissions below.",
+            "revoked": "This assistant is refused. Its own setup on your computer is left as it is."
           },
-          "enabledNote": "Turned on. Assistants can do this from their next call.",
-          "disabledNote": "Turned off. Assistants are refused this from their next call.",
-          "readDisabledNote": "Turned off. Assistants are refused reading from their next call.",
-          "noHostNote": "Nothing to set yet: turn agent access on above, and these switches then apply to assistants connected without a name.",
-          "noHostEnabledNote": "These switches are not set up yet because agent access was turned on before per-assistant permissions existed. Turn agent access off and on again above to set them up.",
-          "updateFailed": "Could not save this change. Try again."
+          "actions": {
+            "enable": "Enable",
+            "revoke": "Revoke",
+            "ignore": "Ignore",
+            "enableLabel": "Enable {{host}}",
+            "revokeLabel": "Revoke {{host}}",
+            "ignoreLabel": "Ignore {{host}}",
+            "showPermissions": "Show permissions",
+            "hidePermissions": "Hide permissions",
+            "permissionsLabel": "Permissions of {{host}}"
+          },
+          "revokeConfirm": {
+            "title": "Revoke {{host}}?",
+            "description": "{{host}} is refused from its next call, including in conversations open right now. Other assistants keep working. You can enable it again at any time.",
+            "confirm": "Revoke",
+            "cancel": "Cancel"
+          },
+          "notes": {
+            "enabled": "{{host}} is enabled from its next call.",
+            "revoked": "{{host}} is revoked from its next call.",
+            "ignored": "{{host}} is ignored: its calls are refused. Enable it if you change your mind.",
+            "saved": "Saved. {{host}} follows this from its next call.",
+            "updateFailed": "Could not save this change. Try again."
+          },
+          "modes": {
+            "on": "On",
+            "off": "Off",
+            "propose": "Propose",
+            "directNotYet": "Direct (not yet available)",
+            "directNotForTool": "Direct (not available for this tool)"
+          },
+          "toolGroups": {
+            "read": "Reading",
+            "write": "Changes"
+          },
+          "toolModeLabel": "{{tool}} for {{host}}",
+          "tools": {
+            "find-contacts": "Find contacts",
+            "get-contact": "Open a contact",
+            "add-contact": "Add a contact",
+            "update-contact": "Update a contact",
+            "add-note": "Add a note",
+            "record-interaction": "Record an interaction",
+            "propose-contact": "Suggest a contact",
+            "search-graph": "Search the network",
+            "query-entities": "List records",
+            "get-relations": "Read relationships",
+            "find-path": "Find a path between contacts",
+            "common-connections": "Find common connections",
+            "find-duplicates": "Find duplicates",
+            "crm-summary": "Summarise the CRM",
+            "gap-analysis": "Find gaps in the network",
+            "get-network": "Explore a contact's network",
+            "link-contacts": "Link contacts",
+            "remove-relation": "End a relationship"
+          },
+          "merge": {
+            "label": "Merge suggestions",
+            "description": "Let this assistant suggest merging duplicate contacts. A suggestion waits for your review.",
+            "selectLabel": "Merge suggestions for {{host}}"
+          },
+          "redaction": {
+            "title": "Never share with this assistant",
+            "fields": {
+              "email": "Email addresses",
+              "phone": "Phone numbers",
+              "notes": "Notes",
+              "observations": "Observations"
+            }
+          },
+          "summariesOnly": {
+            "label": "Summaries only",
+            "description": "Send short summaries instead of full records.",
+            "toggleLabel": "Summaries only for {{host}}"
+          }
         },
         "consent": {
           "title": "Enable AI agent access?",
@@ -1457,7 +1609,8 @@
       "aiProviders": "AI Providers",
       "diagnostics": "Diagnostics",
       "sync": "Synchronization",
-      "analytics": "Analytics"
+      "analytics": "Analytics",
+      "agentActivity": "Agent Activity"
     },
     "diagnostics": {
       "title": "Diagnostics",
@@ -1861,8 +2014,8 @@
       "revokeConfirmTitle": "Revoke consent?",
       "revokeConfirmRetain": "Data already imported stays in your Knowledge Graph.",
       "revokeConfirmStopRefresh": "It simply stops being refreshed from this integration.",
-      "revokeConfirmExportOrDeleteGmail": "You can export that data at any time from Contacts → Export, or remove individual contacts from the Contacts page.",
-      "revokeConfirmExportOrDeleteMac": "You can export or delete that data at any time from Contacts → Export, from the Contacts page, or via Delete Imported Contacts in this dialog.",
+      "revokeConfirmExportOrDeleteGmail": "You can export that data at any time from Contacts → Actions → Export Contacts, or remove individual contacts from the Contacts page.",
+      "revokeConfirmExportOrDeleteMac": "You can export that data at any time from Contacts → Actions → Export Contacts, remove individual contacts from the Contacts page, or remove all of them with Delete Imported Contacts in the Integration Details window behind this confirmation.",
       "revokeConfirmAction": "Revoke consent",
       "revokeConfirmCancel": "Cancel",
       "error": "PersonalFLOW could not update consent. Please try again."
@@ -4342,5 +4495,107 @@
     "loading": "Loading AI privacy setting",
     "loadError": "AI privacy setting unavailable. Could not load it.",
     "saveError": "Could not change the AI privacy setting. Try again."
+  },
+  "agentActivity": {
+    "title": "Agent Activity",
+    "description": "What each AI assistant did or tried to do, newest first. Choose a call to see what the assistant saw.",
+    "loading": "Loading agent activity…",
+    "loadFailed": "Could not load agent activity.",
+    "retry": "Try again",
+    "empty": "No assistant has made a call yet. Calls appear here as soon as an assistant uses PersonalFLOW.",
+    "emptyFiltered": "No call matches these filters.",
+    "listLabel": "Assistant calls, newest first",
+    "counter": {
+      "label": "Last 7 days",
+      "questions": "Questions answered",
+      "proposals": "Proposals made",
+      "cloud": "Cloud assistant enabled",
+      "yes": "Yes",
+      "no": "No",
+      "localNote": "Counted on this computer from the activity log. Nothing is sent anywhere."
+    },
+    "filters": {
+      "hosts": "Assistant",
+      "outcomes": "Outcome",
+      "all": "All"
+    },
+    "outcome": {
+      "succeeded": "Answered",
+      "refused": "Refused",
+      "failed": "Failed"
+    },
+    "pagination": {
+      "previous": "Previous",
+      "next": "Next",
+      "page": "Page {{current}} of {{total}}"
+    },
+    "succeeded": {
+      "find-contacts_one": "{{host}} read {{count}} contact matching a search.",
+      "find-contacts_other": "{{host}} read {{count}} contacts matching a search.",
+      "get-contact": "{{host}} opened a contact.",
+      "search-graph_one": "{{host}} searched your network and read {{count}} record.",
+      "search-graph_other": "{{host}} searched your network and read {{count}} records.",
+      "query-entities_one": "{{host}} listed {{count}} record.",
+      "query-entities_other": "{{host}} listed {{count}} records.",
+      "get-relations_one": "{{host}} read relationships involving {{count}} record.",
+      "get-relations_other": "{{host}} read relationships involving {{count}} records.",
+      "find-path": "{{host}} looked for a path between two contacts.",
+      "common-connections_one": "{{host}} found {{count}} common connection.",
+      "common-connections_other": "{{host}} found {{count}} common connections.",
+      "find-duplicates_one": "{{host}} looked for duplicates and read {{count}} record.",
+      "find-duplicates_other": "{{host}} looked for duplicates and read {{count}} records.",
+      "crm-summary": "{{host}} read a summary of your CRM.",
+      "gap-analysis": "{{host}} looked for gaps in your network.",
+      "get-network_one": "{{host}} explored a contact's network and read {{count}} record.",
+      "get-network_other": "{{host}} explored a contact's network and read {{count}} records.",
+      "add-contact": "{{host}} proposed adding a contact.",
+      "update-contact": "{{host}} proposed updating a contact.",
+      "add-note": "{{host}} proposed adding a note.",
+      "record-interaction": "{{host}} proposed recording an interaction.",
+      "link-contacts": "{{host}} proposed linking two contacts.",
+      "remove-relation": "{{host}} proposed ending a relationship.",
+      "propose-contact": "{{host}} suggested a new contact for your review.",
+      "unknownTool": "{{host}} completed a call."
+    },
+    "refused": "{{host}} was refused: {{reason}}.",
+    "refusedCoalesced_one": "{{host}} was refused {{count}} time: {{reason}}.",
+    "refusedCoalesced_other": "{{host}} was refused {{count}} times: {{reason}}.",
+    "failed": "A call from {{host}} could not be completed.",
+    "reasons": {
+      "LEDGER_NOT_RUNNING": "PersonalFLOW was not ready to answer",
+      "MCP_DISABLED": "assistant access is turned off",
+      "HOST_NOT_ENABLED": "it is not enabled yet",
+      "CONSENT_REVOKED": "you revoked it",
+      "TOOL_OFF": "this tool is off",
+      "NOT_AVAILABLE_TO_HOSTS": "this tool is not available to assistants",
+      "RATE_LIMITED": "it made too many calls",
+      "PROTOCOL_MISMATCH": "its connection is out of date",
+      "TIMEOUT": "the call took too long",
+      "INVALID_INPUT": "the request was not valid",
+      "queue_full": "PersonalFLOW was busy with other calls",
+      "session_ceiling": "it reached this session's limit",
+      "pending_cap": "it already had too many proposals waiting for your review",
+      "invalid": "the request was not valid",
+      "unknown": "for a reason PersonalFLOW does not recognise"
+    },
+    "detail": {
+      "title": "What did the agent see",
+      "placeholder": "Choose a call to see what the assistant saw.",
+      "close": "Close details",
+      "when": "When",
+      "tool": "Tool",
+      "outcome": "Outcome",
+      "loading": "Looking up the records…",
+      "loadFailed": "Could not look up these records. The list is not affected.",
+      "noRecords": "The answer named no contact or company.",
+      "nothingReturned": "Nothing was returned.",
+      "noLongerExists": "No longer exists",
+      "unnamed": "Record without a name"
+    },
+    "revoke": {
+      "action": "Revoke {{host}}",
+      "done": "{{host}} is revoked from its next call.",
+      "failed": "Could not revoke {{host}}. It is still enabled."
+    }
   }
 }

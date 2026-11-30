@@ -59,9 +59,11 @@ import { NOT_AVAILABLE_TO_HOSTS_MESSAGE } from '../../../mcp/catalog/registerCat
 import type {
   AgentHandlerServices,
   AgentToolCallContext,
+  AgentToolCaller,
   AgentToolResult,
 } from '../../../mcp/catalog/handlerTypes';
 import { checkScopedArguments } from '../../../mcp/catalog/scopeCheck';
+import { writeResultAuditReason } from '../../../mcp/catalog/writeResults';
 import { withAgentMarker } from '../../../mcp/catalog/responseFilter';
 import type { AgentReadScope } from '../../../types/kg/agentReadScopeToken';
 import type { AgentCallReason } from '../../../shared/agentSurface/agentCallAudit';
@@ -162,6 +164,35 @@ function genericFailure(): AgentToolResult {
   return {
     content: [{ type: 'text', text: HANDLER_FAILED_MESSAGE }],
     isError: true,
+  };
+}
+
+/**
+ * Story 77.1: who is calling, from the ledger session. A tool learns its
+ * caller (provenance stamp, pending cap) from here, never from its
+ * arguments.
+ */
+function callerOf(ctx: AgentDispatchContext): AgentToolCaller {
+  return { host_id: ctx.host_id, session_id: ctx.session_id, at: ctx.at };
+}
+
+/**
+ * The audit outcome of a tool that ran. Story 77.1: a proposal refused by
+ * the pending cap is audited `refused` / `pending_cap`, though the tool ran.
+ */
+function ranOutcome(
+  entry: AgentCatalogEntry,
+  args: unknown,
+  run: { result: AgentToolResult; threw: boolean }
+): AgentCallOutcome {
+  const capped = run.threw ? null : writeResultAuditReason(run.result);
+  return {
+    kind: 'tool',
+    entry,
+    args,
+    result: run.result,
+    status: toolStatus(run.threw, run.result.isError === true),
+    ...(capped ? { reason: capped } : {}),
   };
 }
 
@@ -441,7 +472,10 @@ export function createAgentDispatcher(
     call: { args: unknown; scope: AgentReadScope }
   ): Promise<{ result: AgentToolResult; threw: boolean }> {
     try {
-      const raw = await handlerFor(entry)(call.args, { scope: call.scope });
+      const raw = await handlerFor(entry)(call.args, {
+        scope: call.scope,
+        caller: callerOf(ctx),
+      });
       return { result: await filter.apply(ctx, entry, raw), threw: false };
     } catch (error) {
       // The message stays in main: it can carry SQL, paths or contact data.
@@ -527,13 +561,7 @@ export function createAgentDispatcher(
     });
 
     // 9. Audit.
-    await audit(ctx, {
-      kind: 'tool',
-      entry,
-      args: rawArgs,
-      result,
-      status: toolStatus(threw, result.isError === true),
-    });
+    await audit(ctx, ranOutcome(entry, rawArgs, { result, threw }));
     return result;
   }
 

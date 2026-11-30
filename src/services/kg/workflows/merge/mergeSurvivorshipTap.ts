@@ -91,7 +91,7 @@ export function pinReassignedSourceConflicts(
   if (!db || typeof db.prepare !== 'function') return;
 
   const access = db as IDatabaseAccess;
-  const records = new ContactSourceRecordRepository(access).getByEntity(
+  const records = new ContactSourceRecordRepository(access).getLiveByEntity(
     entityId
   );
   if (records.length === 0) return;

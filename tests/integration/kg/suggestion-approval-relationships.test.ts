@@ -86,16 +86,11 @@ const AI_SUGGESTIONS_DDL = `
 // ---------------------------------------------------------------------------
 
 /**
- * SuggestionApprovalService calls this.db?.beginTransaction() / commitTransaction() / rollbackTransaction().
- * The KG test env dbService exposes beginTransaction/commit/rollback.
- * We add commitTransaction and rollbackTransaction as aliases.
+ * The KG test env dbService nests transactions like MainDatabaseService and
+ * already exposes the commitTransaction/rollbackTransaction names.
  */
 function createApprovalDbService(env: KGTestEnvironment): any {
-  return {
-    ...env.dbService,
-    commitTransaction: () => env.dbService.commit(),
-    rollbackTransaction: () => env.dbService.rollback(),
-  };
+  return env.dbService;
 }
 
 // ---------------------------------------------------------------------------
@@ -1291,8 +1286,9 @@ describe('Suggestion Approval — Relationships & Company Transitions (Real KG)'
       // Contact entity still created
       expect(getEntityCount(env.db, 'Contact')).toBe(1);
 
-      // Email entity may have been created but relation failed
-      // (createEmailRelationship catches and logs warnings)
+      // DW-336: the failed email step rolled back its savepoint, so no
+      // unlinked Email entity is left behind.
+      expect(getEntityCount(env.db, 'Email')).toBe(0);
       const row = env.db
         .prepare('SELECT status FROM ai_suggestions WHERE id = ?')
         .get(suggestion.id) as any;
@@ -1346,6 +1342,8 @@ describe('Suggestion Approval — Relationships & Company Transitions (Real KG)'
 
       // works_at relation NOT created due to failure
       expect(getRelationCount(env.db, 'works_at')).toBe(0);
+      // DW-336: nor the Company the failed step created.
+      expect(getEntityCount(env.db, 'Company')).toBe(0);
     });
   });
 

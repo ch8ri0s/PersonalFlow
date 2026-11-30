@@ -51,6 +51,15 @@ import {
 } from './dispatcherTestKit';
 
 const OK = { content: [{ type: 'text' as const, text: '{"ok":true}' }] };
+/** Story 77.1: what every tool call carries besides its arguments. */
+const CALL_CONTEXT = {
+  scope: expect.anything(),
+  caller: {
+    host_id: FULL_CONTEXT.host_id,
+    session_id: FULL_CONTEXT.session_id,
+    at: expect.any(String),
+  },
+};
 const HEX_64 = /^[0-9a-f]{64}$/;
 const TUPLE_KEYS = [
   'action',
@@ -126,10 +135,7 @@ describe('createAgentDispatcher', () => {
       });
 
       expect(result).toEqual(marked(OK));
-      expect(handler).toHaveBeenCalledWith(
-        { query: 'Ann' },
-        { scope: expect.anything() }
-      );
+      expect(handler).toHaveBeenCalledWith({ query: 'Ann' }, CALL_CONTEXT);
       expect(audit.records).toHaveLength(1);
       const [row] = audit.records;
       expect(row.event_type).toBe('data_access');
@@ -203,7 +209,7 @@ describe('createAgentDispatcher', () => {
 
     it('treats a missing arguments object as {}', async () => {
       await dispatcher.call(FULL_CONTEXT, { name: 'crm-summary' });
-      expect(handler).toHaveBeenCalledWith({}, { scope: expect.anything() });
+      expect(handler).toHaveBeenCalledWith({}, CALL_CONTEXT);
     });
   });
 
@@ -212,15 +218,22 @@ describe('createAgentDispatcher', () => {
       const { tools } = (await dispatcher.catalog(FULL_CONTEXT)) as {
         tools: { name: string }[];
       };
-      const expected = AGENT_CATALOG.filter((e) => e.class === 'read').map(
-        (e) => e.name
-      );
+      const expected = AGENT_CATALOG.filter((e) =>
+        LEDGER_SERVED_CLASSES.includes(e.class)
+      ).map((e) => e.name);
       expect(tools.map((t) => t.name)).toEqual(expected);
       expect(tools.length).toBeGreaterThan(0);
     });
 
-    it('serves read only (77.6 widens it)', () => {
-      expect(LEDGER_SERVED_CLASSES).toEqual(['read']);
+    it('serves read and propose-only (77.4 / 77.5 add write)', () => {
+      expect(LEDGER_SERVED_CLASSES).toEqual(['read', 'propose-only']);
+    });
+
+    it('lists propose-contact (Story 77.1)', async () => {
+      const { tools } = (await dispatcher.catalog(FULL_CONTEXT)) as {
+        tools: { name: string }[];
+      };
+      expect(tools.map((t) => t.name)).toContain('propose-contact');
     });
 
     it('is empty for the slim profile, and every call is not available', async () => {
@@ -266,15 +279,18 @@ describe('createAgentDispatcher', () => {
       expect(audit.records[0].meta.params_hash).toMatch(HEX_64);
     });
 
-    const nonRead = AGENT_CATALOG.filter((e) => e.class !== 'read');
+    // Story 77.1 serves propose-only; write tools wait for 77.4 / 77.5.
+    const unserved = AGENT_CATALOG.filter(
+      (e) => !LEDGER_SERVED_CLASSES.includes(e.class)
+    );
 
-    it('has write and propose-only entries to test against', () => {
-      expect(nonRead.map((e) => e.class)).toEqual(
-        expect.arrayContaining(['write', 'propose-only'])
+    it('has write entries to test against', () => {
+      expect(unserved.map((e) => e.class)).toEqual(
+        expect.arrayContaining(['write'])
       );
     });
 
-    it.each(nonRead.map((e) => [e.name, e.class]))(
+    it.each(unserved.map((e) => [e.name, e.class]))(
       'never lists or runs %s (%s)',
       async (name) => {
         const { tools } = (await dispatcher.catalog(FULL_CONTEXT)) as {
@@ -326,10 +342,7 @@ describe('createAgentDispatcher', () => {
         name: 'find-contacts',
         arguments: { query: 'Ann', extra: 'dropped' },
       });
-      expect(handler).toHaveBeenCalledWith(
-        { query: 'Ann' },
-        { scope: expect.anything() }
-      );
+      expect(handler).toHaveBeenCalledWith({ query: 'Ann' }, CALL_CONTEXT);
     });
 
     it.each([
@@ -427,6 +440,84 @@ describe('createAgentDispatcher', () => {
         reason: 'TOOL_OFF',
         entity_ids_returned: [],
       });
+    });
+  });
+
+  describe('propose-contact (Story 77.1)', () => {
+    const ARGS = { email: 'ada@example.com', origin: 'user_request' };
+
+    function itemResult(body: Record<string, unknown>) {
+      return {
+        content: [{ type: 'text' as const, text: JSON.stringify(body) }],
+      };
+    }
+
+    it('runs propose-contact with the caller from the ledger session', async () => {
+      handler.mockResolvedValue(
+        itemResult({ result: 'proposed', suggestion_id: 'sug-1' })
+      );
+      await dispatcher.call(FULL_CONTEXT, {
+        name: 'propose-contact',
+        arguments: ARGS,
+      });
+      expect(handler).toHaveBeenCalledWith(ARGS, CALL_CONTEXT);
+      expect(audit.records[0].meta).toMatchObject({
+        tool: 'propose-contact',
+        outcome: 'succeeded',
+        reason: null,
+        entity_ids_returned: [],
+      });
+    });
+
+    it('audits a pending-cap refusal refused / pending_cap and returns it', async () => {
+      const capped = itemResult({ result: 'refused', reason: 'pending_cap' });
+      handler.mockResolvedValue(capped);
+      const result = await dispatcher.call(FULL_CONTEXT, {
+        name: 'propose-contact',
+        arguments: ARGS,
+      });
+      expect(result).toEqual(marked(capped));
+      expect(audit.records[0].meta).toMatchObject({
+        tool: 'propose-contact',
+        outcome: 'refused',
+        reason: 'pending_cap',
+      });
+    });
+
+    it('audits another item refusal as a call that succeeded', async () => {
+      handler.mockResolvedValue(
+        itemResult({ result: 'refused', reason: 'already_contact' })
+      );
+      await dispatcher.call(FULL_CONTEXT, {
+        name: 'propose-contact',
+        arguments: ARGS,
+      });
+      expect(audit.records[0].meta).toMatchObject({
+        outcome: 'succeeded',
+        reason: null,
+      });
+    });
+
+    it('is refused TOOL_OFF by the gate when its grant mode is off', async () => {
+      grants.service.loadState.mockResolvedValue({
+        state: 'enabled',
+        row: {
+          host_id: FULL_CONTEXT.host_id,
+          display_name: null,
+          tool_modes: { 'propose-contact': 'off' },
+          merge_mode: 'off',
+          redacted_fields: [],
+          summaries_only: false,
+          created_at: 't',
+          updated_at: 't',
+        },
+      } as any);
+      const result = await dispatcher.call(FULL_CONTEXT, {
+        name: 'propose-contact',
+        arguments: ARGS,
+      });
+      expect(readAgentErrorCode(result)).toBe('TOOL_OFF');
+      expect(handler).not.toHaveBeenCalled();
     });
   });
 
@@ -971,6 +1062,7 @@ describe('createAgentDispatcher', () => {
     /** A value for a JSON Schema node, with the sentinel in every string. */
     function sample(schema: Record<string, any>): unknown {
       if (Array.isArray(schema.enum)) return schema.enum[0];
+      if (schema.format === 'email') return `${SENTINEL}@example.com`;
       switch (schema.type) {
         case 'string':
           return `${SENTINEL}-s`;

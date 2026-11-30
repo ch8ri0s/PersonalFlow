@@ -668,24 +668,56 @@ describe('IntegrationConsentRow', () => {
     expect(copy.revokeConfirmExportOrDeleteMac).toContain(
       'Delete Imported Contacts'
     );
-    // DW-172: Contacts → Export only exports, and Gmail has no bulk delete.
-    // Nothing up to and including that path may carry a delete-family verb,
+    // DW-172 / DW-272: the export path only exports. In both clauses,
+    // nothing up to and including that path may carry a delete-family verb,
     // so "export or delete … from Contacts → Export" cannot come back.
-    const gmail: string = copy.revokeConfirmExportOrDeleteGmail;
-    const exportPath = 'Contacts → Export';
-    expect(gmail).toContain(exportPath);
-    const exportClause = gmail
-      .slice(0, gmail.indexOf(exportPath) + exportPath.length)
-      .toLowerCase();
-    expect(exportClause).toContain('export');
-    for (const verb of forbidden) {
-      expect(exportClause).not.toMatch(new RegExp(`\\b${verb}\\w*`));
+    // DW-274: the path is the real one (Contacts → Actions → Export Contacts).
+    const exportPath = 'Contacts → Actions → Export Contacts';
+    for (const key of [
+      'revokeConfirmExportOrDeleteGmail',
+      'revokeConfirmExportOrDeleteMac',
+    ] as const) {
+      const clause: string = copy[key];
+      expect(clause).toContain(exportPath);
+      const exportClause = clause
+        .slice(0, clause.indexOf(exportPath) + exportPath.length)
+        .toLowerCase();
+      expect(exportClause).toContain('export');
+      for (const verb of forbidden) {
+        expect(exportClause).not.toMatch(new RegExp(`\\b${verb}\\w*`));
+      }
     }
+    // DW-273: the bulk delete is not in the revoke confirmation itself.
+    expect(copy.revokeConfirmExportOrDeleteMac).not.toContain('this dialog');
+
+    // The same guards in French.
+    const fr = (loadLocale('fr') as any).settings.integrationConsent;
+    const frExportPath = 'Contacts → Actions → Exporter des Contacts';
+    const frForbidden = ['supprim', 'effac', 'retir'];
+    for (const key of [
+      'revokeConfirmExportOrDeleteGmail',
+      'revokeConfirmExportOrDeleteMac',
+    ] as const) {
+      const clause: string = fr[key];
+      expect(clause).toContain(frExportPath);
+      const exportClause = clause
+        .slice(0, clause.indexOf(frExportPath) + frExportPath.length)
+        .toLowerCase();
+      expect(exportClause).toContain('export');
+      for (const verb of frForbidden) {
+        expect(exportClause).not.toMatch(new RegExp(`\\b${verb}\\w*`));
+      }
+    }
+    expect(fr.revokeConfirmExportOrDeleteMac).not.toContain(
+      'cette boîte de dialogue'
+    );
   });
 });
 
-// DW-172 — FR37 honesty: the Gmail revoke clause names only what exists
-// (export from Contacts → Export, per-contact removal on the Contacts page).
+// DW-172 / DW-272..274 — FR37 honesty: the revoke clauses name only what
+// exists (export from Contacts → Actions → Export Contacts, per-contact removal
+// on the Contacts page, and for Mac Contacts the bulk delete in the
+// Integration Details window behind the confirmation).
 // Rendered through the real catalogs so the surface is pinned, not the key.
 describe('IntegrationConsentRow revoke copy (real catalogs)', () => {
   function grantedRow(integrationType: 'gmail' | 'outlook' | 'mac_contacts') {
@@ -705,7 +737,7 @@ describe('IntegrationConsentRow revoke copy (real catalogs)', () => {
   }
 
   const enNonMacCopy =
-    'You can export that data at any time from Contacts → Export, or remove individual contacts from the Contacts page.';
+    'You can export that data at any time from Contacts → Actions → Export Contacts, or remove individual contacts from the Contacts page.';
 
   // Outlook falls back to the Gmail key, so it must render the same clause.
   it.each([
@@ -720,7 +752,7 @@ describe('IntegrationConsentRow revoke copy (real catalogs)', () => {
       integrationType: 'gmail' as const,
       locale: 'fr' as const,
       expected:
-        'Vous pouvez exporter ces données à tout moment via Contacts → Exporter, ou supprimer des contacts individuellement depuis la page Contacts.',
+        'Vous pouvez exporter ces données à tout moment via Contacts → Actions → Exporter des Contacts, ou supprimer des contacts individuellement depuis la page Contacts.',
       exportOrDelete: 'exporter ou supprimer',
       macBulkDelete: 'Supprimer les contacts importés',
     },
@@ -747,17 +779,17 @@ describe('IntegrationConsentRow revoke copy (real catalogs)', () => {
     {
       locale: 'en' as const,
       expected:
-        'You can export or delete that data at any time from Contacts → Export, from the Contacts page, or via Delete Imported Contacts in this dialog.',
+        'You can export that data at any time from Contacts → Actions → Export Contacts, remove individual contacts from the Contacts page, or remove all of them with Delete Imported Contacts in the Integration Details window behind this confirmation.',
       macBulkDelete: 'Delete Imported Contacts',
     },
     {
       locale: 'fr' as const,
       expected:
-        'Vous pouvez exporter ou supprimer ces données à tout moment via Contacts → Exporter, depuis la page Contacts, ou via Supprimer les contacts importés dans cette boîte de dialogue.',
+        "Vous pouvez exporter ces données à tout moment via Contacts → Actions → Exporter des Contacts, supprimer des contacts individuellement depuis la page Contacts, ou tous les supprimer via Supprimer les contacts importés dans la fenêtre Détails de l'intégration, derrière cette confirmation.",
       macBulkDelete: 'Supprimer les contacts importés',
     },
   ])(
-    'Mac Contacts ($locale) still names its real bulk-delete path',
+    'Mac Contacts ($locale) names export alone and its real bulk-delete location',
     ({ locale, expected, macBulkDelete }) => {
       mockLocale = loadLocale(locale);
       const clause = grantedRow('mac_contacts');

@@ -194,8 +194,16 @@ export class ContactSourceRecordRepository {
   /**
    * DW-339: the entity's raw records that no sync engine has tombstoned
    * (`provenance.deleted` not true). A deleted Apple card must not keep
-   * feeding the contact's blocking keys. `getByEntity` stays unfiltered: the
-   * same-source checks read every record, tombstoned or not.
+   * feeding the contact's blocking keys, and (DW-348) must not decide the
+   * dedup same-source and source-safety checks. DW-357: nor win a field of
+   * the golden view — survivorship and provenance read live records too
+   * (`AggregateRecomputeService`, `EntityProjectionService.applySurvivorship`,
+   * `mergeSurvivorshipTap.pinReassignedSourceConflicts`,
+   * `mergeProvenanceHelpers`, the manual-edit tap's field provenance and
+   * `ContactWorkflowFacade.recordFieldProvenance`). `getByEntity` stays
+   * unfiltered, tombstones included, for the Apple write-back and sync-state
+   * paths and for `ConflictResolutionService` (which locates the record it
+   * rewrites).
    */
   getLiveByEntity(entityId: string): ContactSourceRecord[] {
     return this.getLiveByEntities([entityId]);
@@ -214,7 +222,8 @@ export class ContactSourceRecordRepository {
         .prepare(
           `SELECT id, entity_id, connector, source, remote_id, payload, provenance, observed_at, created_at, updated_at
            FROM contact_source_records
-           WHERE entity_id IN (${placeholders}) AND ${NOT_TOMBSTONED}`
+           WHERE entity_id IN (${placeholders}) AND ${NOT_TOMBSTONED}
+           ORDER BY entity_id, created_at, id`
         )
         .all(...chunk) as ContactSourceRecordRow[];
       for (const row of rows) records.push(this.toRecord(row));

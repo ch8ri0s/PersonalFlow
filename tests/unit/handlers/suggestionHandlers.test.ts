@@ -112,6 +112,28 @@ describe('Suggestion IPC Handlers', () => {
       expect(result).toEqual({ success: false, error: 'Database locked' });
     });
 
+    // Story 77.1: the Inbox's From assistants filter.
+    it('keeps source_context_prefix "agent:" and passes it to querySuggestions', async () => {
+      const config = registeredHandlers.get('suggestion:list');
+      const parsed = config.schema.safeParse({
+        source_context_prefix: 'agent:',
+        type: 'contact',
+      });
+      expect(parsed.success).toBe(true);
+      expect(parsed.data.source_context_prefix).toBe('agent:');
+      expect(
+        config.schema.safeParse({ source_context_prefix: 'gmail' }).success
+      ).toBe(false);
+
+      await config.handler(parsed.data);
+      expect(mockSuggestionInstance.querySuggestions).toHaveBeenCalledWith(
+        expect.objectContaining({
+          sourceContextPrefix: 'agent:',
+          suggestionType: 'contact',
+        })
+      );
+    });
+
     it('rejects an invalid order_by via the registered Zod schema (never reaches the service)', () => {
       // The real IPCHandlerFactory runs `config.schema.safeParse(params)` and
       // returns a validation error BEFORE invoking `config.handler`
@@ -290,7 +312,6 @@ describe('Suggestion IPC Handlers', () => {
       );
     });
   });
-
 });
 
 describe('applyEmploymentConflict (Story 56.3 accept path)', () => {

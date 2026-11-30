@@ -18,6 +18,7 @@ import { Badge } from '../../ui/shadcn/badge';
 import { ConfidenceBadge } from '../ai/ConfidenceBadge';
 import { cn } from '../../lib/utils';
 import { typeIcons } from './SuggestionTypeIcons';
+import { SuggestionSourceLine } from './SuggestionSourceLine';
 import type { Suggestion, SuggestionType } from '../../hooks/ai/useSuggestions';
 
 /**
@@ -338,11 +339,10 @@ export const SuggestionCard = ({
         {secondaryInfo && (
           <p className="text-sm text-muted-foreground">{secondaryInfo}</p>
         )}
-        {suggestion.sourceContext && (
-          <p className="text-xs text-muted-foreground mt-1">
-            {t('suggestions.source')}: {suggestion.sourceContext}
-          </p>
-        )}
+        <SuggestionSourceLine
+          sourceContext={suggestion.sourceContext}
+          payload={suggestion.payload}
+        />
       </CardContent>
 
       <CardFooter className="pt-2 gap-2">

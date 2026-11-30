@@ -10,21 +10,39 @@
  * dismissed dedup, name parsing and scoring, and lands in the same review
  * queue. Use add-contact only when the user has already asked for the person
  * to be added.
+ *
+ * Story 77.1: through the ledger dispatcher the proposal carries the calling
+ * host's provenance stamp, the fixed agent confidence and the per-session
+ * pending cap; every answer is a `writeResults.ts` item result, with the old
+ * `status` kept in `legacy_status` for one release.
  */
 
 import { PROPOSE_CONTACT, type AgentToolArgs } from '../../../catalog/entries';
 import type {
   AgentHandlerServices,
+  AgentToolCaller,
   AgentToolHandler,
+  AgentToolResult,
 } from '../../../catalog/handlerTypes';
 import {
-  textResponse,
-  errorResponse,
-  mapEntityToContact,
-} from '../../../utils';
+  proposed,
+  refused,
+  writeResultResponse,
+} from '../../../catalog/writeResults';
+import { errorResponse, mapEntityToContact } from '../../../utils';
+import {
+  AGENT_PENDING_CAP,
+  LEGACY_AGENT_SOURCE,
+  agentSourceContext,
+  normalizeAgentOrigin,
+} from '../../../../shared/agentSurface/agentProposal';
 import { isPublicEmailProvider } from '../../../../config/publicEmailProviders';
 import type { AgentReadScope } from '../../../../types/kg/agentReadScopeToken';
-import type { ContactSuggestionPipeline } from '../../../../services/kg/integrations/ContactSuggestionPipeline';
+import type {
+  AgentProposalStamp,
+  ContactSuggestionPipeline,
+  SuggestionCreationResult,
+} from '../../../../services/kg/integrations/ContactSuggestionPipeline';
 import type { DiscoveredContact } from '../../../../services/kg/integrations/scanning/types';
 
 /** The one pipeline method this tool needs; lets tests inject a stub. */
@@ -47,8 +65,12 @@ async function loadDefaultPipeline(): Promise<SuggestionPipelineLike> {
   return new mod.ContactSuggestionPipeline();
 }
 
-/** `sourceContext` stamped on every agent proposal (shown on the review card). */
-export const AGENT_PROPOSAL_SOURCE = 'mcp-agent';
+/**
+ * `sourceContext` of a headless-MCP proposal (no ledger caller). Story 77.1:
+ * dispatcher-routed proposals are filed under `agent:<host_id>` instead; these
+ * legacy rows read as "an assistant (before upgrade)".
+ */
+export const AGENT_PROPOSAL_SOURCE = LEGACY_AGENT_SOURCE;
 
 /**
  * Dedup is a set-membership question over the whole pending queue, so it reads
@@ -177,53 +199,85 @@ async function findPendingSuggestionId(
   }
 }
 
-/**
- * The pipeline's dismissed-or-pending answer, word for word. Story 72.5
- * (D3): also the answer for an address whose owner is private, the same
- * response an address the user dismissed before gets.
- */
-function alreadyPendingOrDismissed(email: string): {
-  status: string;
-  email: string;
-  message: string;
-} {
-  return {
-    status: 'already_pending_or_dismissed',
-    email,
-    message:
-      'A suggestion for this address is already pending, or the user dismissed one before. Not re-proposed.',
-  };
-}
+/** The old `status` values, kept in `legacy_status` for one release (77.1). */
+type LegacyStatus =
+  | 'proposed'
+  | 'already_contact'
+  | 'already_pending_or_dismissed'
+  | 'filtered_as_noise';
 
-/** Turn the pipeline's counters into the tool's status + message. */
-function pipelineOutcome(
-  data: {
-    suggestions_created: number;
-    duplicates_skipped: number;
-    noise_filtered: number;
-  },
-  email: string
-): { status: string; email: string; message: string } {
-  if (data.duplicates_skipped > 0) {
-    return alreadyPendingOrDismissed(email);
-  }
-  if (data.noise_filtered > 0) {
-    return {
-      status: 'filtered_as_noise',
+/**
+ * The pipeline's dismissed answer, word for word. Story 72.5 (D3): also the
+ * answer for an address whose owner is private, the same response an address
+ * the user dismissed before gets.
+ */
+function dismissedResult(email: string): AgentToolResult {
+  return writeResultResponse(
+    refused('dismissed', {
+      legacy_status: 'already_pending_or_dismissed' satisfies LegacyStatus,
       email,
       message:
-        'Classified as an automated or bulk sender (noreply, newsletter, send-only). Not proposed.',
-    };
+        'A suggestion for this address is already pending, or the user dismissed one before. Not re-proposed.',
+    })
+  );
+}
+
+/** Turn the pipeline's counters into the tool's write result. */
+function pipelineOutcome(
+  data: NonNullable<SuggestionCreationResult['data']>,
+  email: string
+): AgentToolResult {
+  if ((data.pending_cap_refused ?? 0) > 0) {
+    return writeResultResponse(
+      refused('pending_cap', {
+        email,
+        message: `This session already has ${AGENT_PENDING_CAP} proposals waiting for the user. Not proposed; ask the user to review the Suggestions Inbox first.`,
+      })
+    );
+  }
+  // The tool has already ruled out a pending card from any source, so a
+  // pipeline duplicate is an address the user dismissed before.
+  if (data.duplicates_skipped > 0) return dismissedResult(email);
+  if (data.noise_filtered > 0) {
+    return writeResultResponse(
+      refused('invalid', {
+        legacy_status: 'filtered_as_noise' satisfies LegacyStatus,
+        email,
+        message:
+          'Classified as an automated or bulk sender (noreply, newsletter, send-only). Not proposed.',
+      })
+    );
   }
   // Every counter at zero means the suggestion write itself failed (the
   // pipeline settles its writes and tallies rejections separately). Saying
   // "newsletter" here would tell the agent to drop a real person in silence —
   // the triage-inbox prompt has it skip bulk senders without comment.
+  return errorResponse(
+    'The suggestion could not be created — nothing was written. Report this rather than treating the person as a bulk sender.'
+  );
+}
+
+/**
+ * Story 77.1: where the proposal is filed. A dispatcher-routed call is
+ * stamped `agent:<host_id>` with its provenance; the headless path (no
+ * caller) keeps the legacy `mcp-agent` source and no stamp.
+ */
+function proposalSource(
+  args: ProposeContactArgs,
+  caller: AgentToolCaller | undefined
+): { sourceContext: string; agent?: AgentProposalStamp } {
+  if (!caller) return { sourceContext: AGENT_PROPOSAL_SOURCE };
   return {
-    status: 'not_proposed',
-    email,
-    message:
-      'The suggestion could not be created — nothing was written. Report this rather than treating the person as a bulk sender.',
+    sourceContext: agentSourceContext(caller.host_id),
+    agent: {
+      provenance: {
+        host_id: caller.host_id,
+        session_id: caller.session_id,
+        tool: PROPOSE_CONTACT.name,
+        origin: normalizeAgentOrigin(args.origin),
+        at: caller.at,
+      },
+    },
   };
 }
 
@@ -243,7 +297,7 @@ export function createProposeContactHandler(
     return pipelinePromise;
   };
 
-  return async (args, { scope }) => {
+  return async (args, { scope, caller }) => {
     try {
       const discovered = toDiscoveredContact(args);
 
@@ -252,16 +306,16 @@ export function createProposeContactHandler(
         scope,
         discovered.email
       );
-      if (existing === 'hidden') {
-        return textResponse(alreadyPendingOrDismissed(discovered.email));
-      }
+      if (existing === 'hidden') return dismissedResult(discovered.email);
       if (existing) {
-        return textResponse({
-          status: 'already_contact',
-          contact: existing,
-          message:
-            'This person is already a contact. Use record-interaction to log the exchange instead.',
-        });
+        return writeResultResponse(
+          refused('already_contact', {
+            legacy_status: 'already_contact' satisfies LegacyStatus,
+            contact: existing,
+            message:
+              'This person is already a contact. Use record-interaction to log the exchange instead.',
+          })
+        );
       }
 
       const alreadyPending = await findPendingSuggestionId(
@@ -270,20 +324,25 @@ export function createProposeContactHandler(
         { limit: DEDUP_SCAN_LIMIT }
       );
       if (alreadyPending) {
-        return textResponse({
-          status: 'already_pending_or_dismissed',
-          email: discovered.email,
-          suggestion_id: alreadyPending,
-          message:
-            'A suggestion for this address is already pending review (it may have come from the in-app Gmail scan). Not re-proposed.',
-        });
+        return writeResultResponse(
+          refused('already_pending', {
+            legacy_status:
+              'already_pending_or_dismissed' satisfies LegacyStatus,
+            email: discovered.email,
+            suggestion_id: alreadyPending,
+            message:
+              'A suggestion for this address is already pending review (it may have come from the in-app Gmail scan). Not re-proposed.',
+          })
+        );
       }
 
+      const { sourceContext, agent } = proposalSource(args, caller);
       const pipeline = await getPipeline();
       const result = await pipeline.processDiscoveredContacts(
         [discovered],
         services.aiSuggestionRepository,
-        AGENT_PROPOSAL_SOURCE
+        sourceContext,
+        agent
       );
       if (!result.success || !result.data) {
         return errorResponse(
@@ -292,23 +351,28 @@ export function createProposeContactHandler(
       }
 
       if (result.data.suggestions_created > 0) {
-        return textResponse({
-          status: 'proposed',
-          suggestion_id: await findPendingSuggestionId(
-            services,
-            discovered.email,
-            {
-              sourceContext: AGENT_PROPOSAL_SOURCE,
-              limit: NEWEST_LOOKUP_LIMIT,
-            }
-          ),
-          email: discovered.email,
-          message:
-            'Queued for review in PersonalFLOW → Suggestions. The user decides whether it becomes a contact.',
-        });
+        const suggestion_id =
+          result.data.suggestion_ids?.[0] ??
+          (await findPendingSuggestionId(services, discovered.email, {
+            sourceContext,
+            limit: NEWEST_LOOKUP_LIMIT,
+          }));
+        if (!suggestion_id) {
+          return errorResponse(
+            'The suggestion was queued, but its id could not be read back. Do not re-propose; tell the user to check PersonalFLOW → Suggestions.'
+          );
+        }
+        return writeResultResponse(
+          proposed(suggestion_id, {
+            legacy_status: 'proposed' satisfies LegacyStatus,
+            email: discovered.email,
+            message:
+              'Queued for review in PersonalFLOW → Suggestions. The user decides whether it becomes a contact.',
+          })
+        );
       }
 
-      return textResponse(pipelineOutcome(result.data, discovered.email));
+      return pipelineOutcome(result.data, discovered.email);
     } catch (error: any) {
       return errorResponse(
         `Error: ${error.message || 'Failed to propose contact'}`

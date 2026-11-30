@@ -92,12 +92,6 @@
         "lines": 385
       }
     ],
-    "src/renderer/src/components/suggestions/useSuggestionsInbox.ts": [
-      {
-        "name": "useSuggestionsInbox",
-        "lines": 112
-      }
-    ],
     "src/renderer/src/hooks/activity/useActivityCenter.ts": [
       {
         "name": "useActivityCenter",

@@ -321,6 +321,7 @@ export function registerSuggestionHandlers(
         suggestionType: params.type,
         minConfidence: params.min_confidence,
         maxConfidence: params.max_confidence,
+        sourceContextPrefix: params.source_context_prefix,
         limit: params.limit || 50,
         offset: params.offset || 0,
         orderBy: params.order_by || 'confidence',

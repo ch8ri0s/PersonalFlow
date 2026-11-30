@@ -16,6 +16,7 @@
  */
 
 import type { ServiceResult } from '../createIPCClient';
+import type { AGENT_SOURCE_PREFIX } from '../../../../shared/agentSurface/agentProposal';
 
 /**
  * Suggestion operations available through IPC.
@@ -33,6 +34,8 @@ export interface SuggestionOperations {
     status?: string;
     source?: string;
     source_context?: string;
+    /** Story 77.1: the From agents filter (`agent:`). */
+    source_context_prefix?: typeof AGENT_SOURCE_PREFIX;
     limit?: number;
     offset?: number;
   }) => Promise<ServiceResult<unknown>>;

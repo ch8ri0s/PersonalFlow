@@ -40,8 +40,10 @@ Use your email tool to list the messages in that window. Work from headers only 
 For each distinct correspondent (skip me):
 1. Look them up with find-contacts, searching by email address first, then by name.
 2. If they are a known contact: call record-interaction once per message with interaction_type "email", source "gmail", the message's date as occurred_at, and the message id as source_ref. Repeats are harmless — the tool is idempotent.
-3. If they are unknown and clearly a real person I exchange mail with: call propose-contact with their email, display name, and the counts of messages received from and sent to them in the window. Only pass company_name when it is stated, never guessed. Do NOT call add-contact — proposals are reviewed and approved by me in the app.
+3. If they are unknown and clearly a real person I exchange mail with: call propose-contact with their email, display name, and the counts of messages received from and sent to them in the window, and origin "host_connector" (the details come from your mail connector). Only pass company_name when it is stated, never guessed. Do NOT call add-contact — proposals are reviewed and approved by me in the app.
 4. If they are a newsletter, notification, noreply or support alias: skip them and say nothing about them.
+
+If propose-contact answers result "refused" with reason "pending_cap", stop proposing: too many proposals are waiting, so ask me to review the Suggestions Inbox first.
 
 If a write tool is refused because PersonalFLOW is open or the write category is disabled, keep going with the read-only steps, then tell me which writes are pending and why.
 

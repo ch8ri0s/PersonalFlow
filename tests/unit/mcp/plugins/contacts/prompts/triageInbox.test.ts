@@ -65,4 +65,12 @@ describe('triage-inbox prompt', () => {
     expect(text).toContain('Do not open bodies');
     expect(text).toContain('PersonalFLOW is open');
   });
+
+  // Story 77.1: proposals say where the data came from, and stop at the cap.
+  it('asks for origin host_connector and stops proposing at pending_cap', async () => {
+    const text = await promptText(handler);
+    expect(text).toContain('origin "host_connector"');
+    expect(text).toContain('"pending_cap"');
+    expect(text).toContain('Suggestions Inbox');
+  });
 });

@@ -9,11 +9,8 @@ import type {
   AgentHandlerServices,
   AgentToolHandler,
 } from '../../../catalog/handlerTypes';
-import {
-  textResponse,
-  errorResponse,
-  recordNotFoundResponse,
-} from '../../../utils';
+import { errorResponse, recordNotFoundResponse } from '../../../utils';
+import { applied, writeResultResponse } from '../../../catalog/writeResults';
 
 export function createAddNoteHandler(
   services: AgentHandlerServices
@@ -49,14 +46,16 @@ export function createAddNoteHandler(
         return errorResponse(`Error adding note: ${result.error || 'Failed'}`);
       }
 
-      return textResponse({
-        success: true,
-        contact: {
-          id: contact_id,
-          first_name: props.first_name || '',
-          last_name: props.last_name || '',
-        },
-      });
+      return writeResultResponse(
+        applied({
+          success: true,
+          contact: {
+            id: contact_id,
+            first_name: props.first_name || '',
+            last_name: props.last_name || '',
+          },
+        })
+      );
     } catch (error: any) {
       return errorResponse(`Error: ${error.message || 'Failed to add note'}`);
     }

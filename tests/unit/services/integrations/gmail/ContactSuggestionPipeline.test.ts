@@ -289,4 +289,76 @@ describe('ContactSuggestionPipeline', () => {
       expect(repo.create).toHaveBeenCalledTimes(75);
     });
   });
+
+  // Story 77.1 (AD-24): a dispatcher-routed agent proposal.
+  describe('agent proposals (provenance stamp)', () => {
+    const provenance = {
+      host_id: 'claude-code',
+      session_id: 'sess-1',
+      tool: 'propose-contact',
+      origin: 'user_request' as const,
+      at: '2026-11-26T10:00:00.000Z',
+    };
+
+    function agentRepo(created: { id: string } | null = { id: 'sug-a' }) {
+      return {
+        ...createMockSuggestionRepo(),
+        createWithinPendingCap: vi.fn().mockResolvedValue(created),
+      };
+    }
+
+    it('stamps provenance, stores the fixed confidence and keeps the score as agent_confidence', async () => {
+      const capped = agentRepo();
+      const result = await pipeline.processDiscoveredContacts(
+        [makeContact({ email: 'ada@corp.com', name: 'Ada Lovelace' })],
+        capped as any,
+        'agent:claude-code',
+        { provenance }
+      );
+
+      expect(capped.create).not.toHaveBeenCalled();
+      const [input, cap] = capped.createWithinPendingCap.mock.calls[0];
+      expect(cap).toEqual({
+        sourceContext: 'agent:claude-code',
+        sessionId: 'sess-1',
+        limit: 50,
+      });
+      expect(input.confidence).toBe(0.5);
+      expect(input.sourceContext).toBe('agent:claude-code');
+      expect(input.payload.provenance).toEqual(provenance);
+      expect(typeof input.payload.agent_confidence).toBe('number');
+      expect(result.data).toMatchObject({
+        suggestions_created: 1,
+        pending_cap_refused: 0,
+        suggestion_ids: ['sug-a'],
+      });
+    });
+
+    it('counts a capped create that wrote nothing as pending_cap_refused', async () => {
+      const capped = agentRepo(null);
+      const result = await pipeline.processDiscoveredContacts(
+        [makeContact({ email: 'ada@corp.com' })],
+        capped as any,
+        'agent:claude-code',
+        { provenance }
+      );
+      expect(result.data).toMatchObject({
+        suggestions_created: 0,
+        pending_cap_refused: 1,
+        suggestion_ids: [],
+      });
+    });
+
+    it('leaves non-agent sources unstamped, scored and uncapped', async () => {
+      await pipeline.processDiscoveredContacts(
+        [makeContact({ email: 'ada@corp.com' })],
+        repo as any,
+        'gmail_scan'
+      );
+      const [input] = repo.create.mock.calls[0];
+      expect(input.payload.provenance).toBeUndefined();
+      expect(input.payload.agent_confidence).toBeUndefined();
+      expect(input.confidence).not.toBe(undefined);
+    });
+  });
 });

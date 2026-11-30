@@ -1,13 +1,20 @@
 // SPDX-License-Identifier: EUPL-1.2
+/**
+ * `pflow create-contact` → the `add-contact` agent tool. `--force` maps to
+ * `duplicate_handling: 'create_anyway'`; the default `check` is a dry run
+ * that creates nothing when duplicates exist, which the CLI reports as
+ * `DUPLICATE_DETECTED` (exit 1) so a script never mistakes it for a create.
+ */
 
 import * as z from 'zod/v4';
-import type { ServiceContainer } from '../../mcp/types';
+import type { AgentToolCaller } from '../lib/agentCall';
+import { envelopeFor } from '../lib/agentCall';
 import type { Mode, SuccessResponse, ErrorResponse } from '../lib/output';
-import { successEnvelope, errorEnvelope, ErrorCode } from '../lib/output';
+import { errorEnvelope, ErrorCode } from '../lib/output';
 
 export const createContactInputSchema = z.object({
   first_name: z.string(),
-  last_name: z.string().optional().default(''),
+  last_name: z.string().optional(),
   emails: z.array(z.string()).optional(),
   phones: z.array(z.string()).optional(),
   company: z.string().optional(),
@@ -19,104 +26,33 @@ export const createContactInputSchema = z.object({
 
 export type CreateContactInput = z.infer<typeof createContactInputSchema>;
 
-function buildContactData(input: CreateContactInput): Record<string, any> {
-  const data: Record<string, any> = {
-    first_name: input.first_name,
-    last_name: input.last_name,
-    entity_type: 'Contact',
-  };
-
-  if (input.job_title) data.job_title = input.job_title;
-  if (input.linkedin_url) data.linkedin_url = input.linkedin_url;
-  if (input.company) data.company = input.company;
-
-  if (input.emails && input.emails.length > 0) {
-    data.emails = input.emails.map((address, i) => ({
-      address,
-      type: 'other',
-      is_primary: i === 0,
-    }));
-  }
-
-  if (input.phones && input.phones.length > 0) {
-    data.phones = input.phones.map((number, i) => ({
-      number,
-      type: 'other',
-      is_primary: i === 0,
-    }));
-  }
-
-  if (input.tags && input.tags.length > 0) {
-    data.tags = input.tags;
-  }
-
-  return data;
+/** The in-scope matches a `check` dry run returned, or null. */
+function duplicatesOf(data: unknown): unknown[] | null {
+  const found = (data as { duplicates_found?: unknown } | null)
+    ?.duplicates_found;
+  return Array.isArray(found) && found.length > 0 ? found : null;
 }
 
 export async function runCreateContact(
-  services: ServiceContainer,
+  agent: AgentToolCaller,
   mode: Mode,
   input: CreateContactInput,
   force: boolean
 ): Promise<SuccessResponse | ErrorResponse> {
-  const contactData = buildContactData(input);
-
-  const result = await (services.contactWorkflowService as any).createContact({
-    contact_data: contactData,
-    skip_duplicate_check: force,
+  const result = await agent.call('add-contact', {
+    ...input,
+    duplicate_handling: force ? 'create_anyway' : 'check',
   });
-
-  if (!result.success) {
-    // Check for duplicates
-    if (result.data?.duplicates && result.data.duplicates.length > 0) {
-      const duplicates = result.data.duplicates.map((d: any) => ({
-        entity_id: d.id || d.entity_id,
-        name: [d.properties?.first_name, d.properties?.last_name]
-          .filter(Boolean)
-          .join(' '),
-        score: d.score || d.similarity_score,
-      }));
+  if (!result.isError) {
+    const duplicates = duplicatesOf(result.data);
+    if (duplicates) {
+      const message = (result.data as { message?: unknown }).message;
       return errorEnvelope(
         ErrorCode.DUPLICATE_DETECTED,
-        'Potential duplicates found',
+        typeof message === 'string' ? message : 'Potential duplicates found',
         duplicates
       );
     }
-    return errorEnvelope(
-      ErrorCode.INTERNAL_ERROR,
-      result.error || 'Failed to create contact'
-    );
   }
-
-  const entity = result.data?.entity || result.data;
-  const props = entity.properties || {};
-  const name = [
-    props.first_name || input.first_name,
-    props.last_name || input.last_name,
-  ]
-    .filter(Boolean)
-    .join(' ');
-
-  // Handle note creation as non-fatal side effect
-  if (entity && input.note) {
-    try {
-      await (services.contactWorkflowService as any).addNote({
-        contactId: entity.id,
-        content: input.note,
-        title: new Date().toISOString().split('T')[0],
-        format: 'markdown',
-      });
-    } catch {
-      // Note creation failure is non-fatal
-    }
-  }
-
-  return successEnvelope(
-    {
-      entity_id: entity.id,
-      name,
-      type: 'Contact',
-    },
-    mode
-  );
+  return envelopeFor(result, mode);
 }

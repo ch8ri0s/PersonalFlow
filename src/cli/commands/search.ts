@@ -1,48 +1,27 @@
 // SPDX-License-Identifier: EUPL-1.2
+/** `pflow search` → the `search-graph` agent tool. */
 
 import * as z from 'zod/v4';
-import type { ServiceContainer } from '../../mcp/types';
-import type { Mode, SuccessResponse } from '../lib/output';
-import { successEnvelope } from '../lib/output';
+import type { AgentToolCaller } from '../lib/agentCall';
+import { envelopeFor } from '../lib/agentCall';
+import type { Mode, SuccessResponse, ErrorResponse } from '../lib/output';
 
 export const searchInputSchema = z.object({
   query: z.string(),
-  limit: z.coerce.number().int().min(1).max(100).optional().default(20),
+  /** `search-graph` returns at most 25 results (its default is 10). */
+  limit: z.coerce.number().int().min(1).max(25).optional(),
 });
 
 export type SearchInput = z.infer<typeof searchInputSchema>;
 
-function formatResult(item: any): Record<string, unknown> {
-  const entity = item.entity || item;
-  const props = entity.properties || {};
-  const name =
-    [props.first_name, props.last_name].filter(Boolean).join(' ') ||
-    props.name ||
-    '';
-
-  return {
-    entity_id: entity.id,
-    name,
-    type: entity.entity_type || 'unknown',
-    score: item.score ?? null,
-    snippet: item.snippet ?? null,
-  };
-}
-
 export async function runSearch(
-  services: ServiceContainer,
+  agent: AgentToolCaller,
   mode: Mode,
   input: SearchInput
-): Promise<SuccessResponse> {
-  const searchResult = await (services.searchService as any).search({
+): Promise<SuccessResponse | ErrorResponse> {
+  const result = await agent.call('search-graph', {
     query: input.query,
-    limit: input.limit,
+    ...(input.limit === undefined ? {} : { limit: input.limit }),
   });
-
-  if (!searchResult.success || !searchResult.data) {
-    return successEnvelope({ results: [], total: 0 }, mode);
-  }
-
-  const results = searchResult.data.map(formatResult);
-  return successEnvelope({ results, total: results.length }, mode);
+  return envelopeFor(result, mode);
 }

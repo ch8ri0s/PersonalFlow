@@ -1,80 +1,44 @@
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect } from 'vitest';
 import { runAddNote } from '../../../../src/cli/commands/add-note';
-import { ErrorCode } from '../../../../src/cli/lib/output';
+import { fakeCaller } from './fakeCaller';
 
-describe('runAddNote', () => {
-  it('adds a note and returns success', async () => {
-    const mockServices = {
-      entityService: {
-        getEntity: vi.fn().mockResolvedValue({
-          success: true,
-          data: {
-            id: 'uuid-1',
-            properties: { first_name: 'Jane', last_name: 'Doe' },
-          },
-        }),
-      },
-      contactWorkflowService: {
-        addNote: vi
-          .fn()
-          .mockResolvedValue({ success: true, data: { id: 'note-1' } }),
-      },
-    } as any;
-
-    const result = await runAddNote(mockServices, 'standalone', {
+describe('runAddNote → add-note', () => {
+  it('maps entity_id to contact_id and passes content and heading', async () => {
+    const data = { success: true, contact: { id: 'uuid-1' } };
+    const agent = fakeCaller({ isError: false, data });
+    const result = await runAddNote(agent, 'standalone', {
       entity_id: 'uuid-1',
       content: 'Met at VivaTech',
+      heading: 'Intro',
     });
-
-    expect(result.ok).toBe(true);
-    if (result.ok) {
-      expect(result.data.entity_id).toBe('uuid-1');
-      expect(result.data.content).toBe('Met at VivaTech');
-    }
+    expect(agent.call).toHaveBeenCalledWith('add-note', {
+      contact_id: 'uuid-1',
+      content: 'Met at VivaTech',
+      heading: 'Intro',
+    });
+    expect(result).toEqual({ ok: true, mode: 'standalone', data });
   });
 
-  it('returns ENTITY_NOT_FOUND when entity missing', async () => {
-    const mockServices = {
-      entityService: {
-        getEntity: vi.fn().mockResolvedValue({ success: false }),
-      },
-      contactWorkflowService: {},
-    } as any;
-
-    const result = await runAddNote(mockServices, 'standalone', {
-      entity_id: 'missing-id',
-      content: 'test',
+  it('omits heading when not given', async () => {
+    const agent = fakeCaller({ isError: false, data: {} });
+    await runAddNote(agent, 'standalone', { entity_id: 'u', content: 'c' });
+    expect(agent.call).toHaveBeenCalledWith('add-note', {
+      contact_id: 'u',
+      content: 'c',
     });
-
-    expect(result.ok).toBe(false);
-    if (!result.ok) {
-      expect(result.error.code).toBe(ErrorCode.ENTITY_NOT_FOUND);
-    }
   });
 
-  it('returns error when addNote fails', async () => {
-    const mockServices = {
-      entityService: {
-        getEntity: vi.fn().mockResolvedValue({
-          success: true,
-          data: { id: 'uuid-1', properties: {} },
-        }),
-      },
-      contactWorkflowService: {
-        addNote: vi
-          .fn()
-          .mockResolvedValue({ success: false, error: 'Write failed' }),
-      },
-    } as any;
-
-    const result = await runAddNote(mockServices, 'standalone', {
-      entity_id: 'uuid-1',
-      content: 'test',
+  it('reports not-found as ENTITY_NOT_FOUND', async () => {
+    const agent = fakeCaller({
+      isError: true,
+      code: 'ENTITY_NOT_FOUND' as any,
+      message: 'No PersonalFLOW record with id `x` was found.',
     });
-
+    const result = await runAddNote(agent, 'standalone', {
+      entity_id: 'x',
+      content: 'c',
+    });
     expect(result.ok).toBe(false);
-    if (!result.ok) {
-      expect(result.error.code).toBe(ErrorCode.INTERNAL_ERROR);
-    }
+    expect((result as any).error.code).toBe('ENTITY_NOT_FOUND');
   });
 });

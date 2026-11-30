@@ -3,7 +3,9 @@
 /**
  * pflow — PersonalFLOW CLI
  *
- * JSON-in/JSON-out CLI for automating PersonalFLOW workflows.
+ * JSON-in/JSON-out CLI for automating PersonalFLOW workflows. Every command
+ * is an agent tool call, gated exactly like the headless MCP server (host
+ * `legacy-unnamed`): see src/cli/lib/agentCall.ts.
  *
  * Usage:
  *   pflow <command> [options]
@@ -23,6 +25,12 @@
 
 /* eslint-disable no-console */
 
+// MUST be first: stdout carries pflow's JSON envelope, so console output from
+// any transitive import (service logs, dotenv's banner) is rerouted to stderr,
+// as in src/mcp/headlessServer.ts. `writeAndExit` uses process.stdout.write,
+// which the guard leaves alone.
+import '../mcp/stdioGuard.install';
+
 import { detectMode } from './lib/mode-detect';
 import { getServices, shutdown } from './lib/bootstrap';
 import { resolveDbPath } from '../mcp/headlessInit';
@@ -34,7 +42,7 @@ import {
   exitCodeForError,
 } from './lib/output';
 import type { Mode, SuccessResponse, ErrorResponse } from './lib/output';
-import type { ServiceContainer } from '../mcp/types';
+import { connectAgentSession, type AgentSession } from './lib/agentCall';
 
 import { runStatus } from './commands/status';
 import {
@@ -76,18 +84,22 @@ function showHelp(): never {
 Usage: pflow <command> [options]
 
 Commands:
-  status           Show connection mode, DB stats, version
-  search           Full-text search across the knowledge graph
-  create-contact   Create a contact through the full workflow
-  add-note         Attach a note to an entity
-  network          Query entity connections and paths
+  status           Show version, mode, DB path and agent access (crm-summary)
+  search           Search the knowledge graph (search-graph; --limit 1-25)
+  create-contact   Create a contact (add-contact; duplicate check unless --force)
+  add-note         Attach a note to a contact (add-note)
+  network          Show a contact's connections (get-network; --depth 1 or 2)
+
+Commands run as the AI agent host "legacy-unnamed": they need agent access
+on (Settings → Integrations → AI Agent Access), see only what an assistant
+may see, are audited, and writes are refused while PersonalFLOW is open.
 
 Global flags:
   --help           Show this help
   --verbose        Debug logging to stderr
   --data '{...}'   JSON input (alternative to stdin)
   --standalone     Force standalone mode (skip app health check)
-  --force          Skip safety checks (e.g. duplicate detection)
+  --force          create-contact: create even when duplicates exist
 
 Examples:
   pflow status
@@ -105,7 +117,7 @@ function fail(code: ErrorCode, message: string): never {
 }
 
 interface DispatchContext {
-  services: ServiceContainer;
+  agent: AgentSession;
   mode: Mode;
   dbPath: string;
   force: boolean;
@@ -114,15 +126,15 @@ interface DispatchContext {
   flagArgs: string[];
 }
 
-function dispatchCommand(
+async function dispatchCommand(
   command: string,
   ctx: DispatchContext
 ): Promise<SuccessResponse | ErrorResponse> {
-  const { services, mode, dbPath, force, dataFlag, stdinData, flagArgs } = ctx;
+  const { agent, mode, dbPath, force, dataFlag, stdinData, flagArgs } = ctx;
 
   switch (command) {
     case 'status':
-      return runStatus(services, mode, dbPath);
+      return runStatus(agent, mode, dbPath);
 
     case 'search': {
       const input = parseInput<SearchInput>({
@@ -131,8 +143,10 @@ function dispatchCommand(
         flagArgs,
         schema: searchInputSchema,
       });
-      if (!input.success) fail(ErrorCode.VALIDATION_ERROR, input.error);
-      return runSearch(services, mode, input.data);
+      if (!input.success) {
+        return errorEnvelope(ErrorCode.VALIDATION_ERROR, input.error);
+      }
+      return runSearch(agent, mode, input.data);
     }
 
     case 'create-contact': {
@@ -142,8 +156,10 @@ function dispatchCommand(
         flagArgs,
         schema: createContactInputSchema,
       });
-      if (!input.success) fail(ErrorCode.VALIDATION_ERROR, input.error);
-      return runCreateContact(services, mode, input.data, force);
+      if (!input.success) {
+        return errorEnvelope(ErrorCode.VALIDATION_ERROR, input.error);
+      }
+      return runCreateContact(agent, mode, input.data, force);
     }
 
     case 'add-note': {
@@ -153,8 +169,10 @@ function dispatchCommand(
         flagArgs,
         schema: addNoteInputSchema,
       });
-      if (!input.success) fail(ErrorCode.VALIDATION_ERROR, input.error);
-      return runAddNote(services, mode, input.data);
+      if (!input.success) {
+        return errorEnvelope(ErrorCode.VALIDATION_ERROR, input.error);
+      }
+      return runAddNote(agent, mode, input.data);
     }
 
     case 'network': {
@@ -164,12 +182,14 @@ function dispatchCommand(
         flagArgs,
         schema: networkInputSchema,
       });
-      if (!input.success) fail(ErrorCode.VALIDATION_ERROR, input.error);
-      return runNetwork(services, mode, input.data);
+      if (!input.success) {
+        return errorEnvelope(ErrorCode.VALIDATION_ERROR, input.error);
+      }
+      return runNetwork(agent, mode, input.data);
     }
 
     default:
-      fail(
+      return errorEnvelope(
         ErrorCode.VALIDATION_ERROR,
         `Unknown command: ${command}. Run "pflow --help" for usage.`
       );
@@ -190,39 +210,44 @@ async function main(): Promise<void> {
   const mode: Mode = await detectMode({ forceStandalone });
   if (verbose) console.error(`[pflow] mode: ${mode}`);
 
-  let services: ServiceContainer;
   const dbPath = resolveDbPath();
+  let agent: AgentSession;
 
   try {
-    services = await getServices();
-  } catch (error: any) {
-    fail(ErrorCode.DB_UNAVAILABLE, `Failed to initialize: ${error.message}`);
+    agent = await connectAgentSession(await getServices());
+  } catch (error: unknown) {
+    await shutdown();
+    fail(
+      ErrorCode.DB_UNAVAILABLE,
+      `Failed to initialize: ${error instanceof Error ? error.message : String(error)}`
+    );
   }
 
   if (verbose) console.error(`[pflow] services initialized, db: ${dbPath}`);
 
+  // `writeAndExit` exits the process, so close the session and the database
+  // first (a `finally` around it would never run).
+  let result: SuccessResponse | ErrorResponse;
   try {
-    const stdinData = readStdin();
-    const flagArgs = process.argv.slice(3);
-    const result = await dispatchCommand(command, {
-      services,
+    result = await dispatchCommand(command, {
+      agent,
       mode,
       dbPath,
       force,
       dataFlag,
-      stdinData,
-      flagArgs,
+      stdinData: readStdin(),
+      flagArgs: process.argv.slice(3),
     });
-    writeAndExit(
-      result,
-      result.ok ? 0 : exitCodeForError((result as any).error.code)
-    );
-  } catch (error: any) {
+  } catch (error: unknown) {
     if (verbose) console.error('[pflow] error:', error);
-    fail(ErrorCode.INTERNAL_ERROR, error.message || 'Unexpected error');
-  } finally {
-    await shutdown();
+    result = errorEnvelope(
+      ErrorCode.INTERNAL_ERROR,
+      (error instanceof Error && error.message) || 'Unexpected error'
+    );
   }
+  await agent.close();
+  await shutdown();
+  writeAndExit(result, result.ok ? 0 : exitCodeForError(result.error.code));
 }
 
 main().catch((error) => {

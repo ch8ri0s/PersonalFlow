@@ -682,7 +682,7 @@ development_status:
   epic-71: in-progress # Each assistant has its own permissions, and I see what it did (6 stories; retitled 2026-10-05 from "See which agent did what, and undo it"). Reconciled into ../planning-artifacts/epics/program-assistant-front-end.md (per-host grants AD-25, Agent Activity, rate limits, notice); retired 71-1, 71-5, 71-7 (undo moves to 79-1, AD-24). No implementation commits.
   71-2-every-agent-action-is-recorded-with-who-what-and-the-outcome: done # merged #1057 (3aa669733, ancestor of dev, 2026-11-19)
   71-3-approve-each-agent-the-first-time-it-connects: done # merged #1061 (14f548d61, ancestor of dev, 2026-11-22)
-  71-4-revoke-a-single-agent-without-breaking-the-others: backlog
+  71-4-revoke-a-single-agent-without-breaking-the-others: done
   71-6-review-agent-activity-in-plain-language: backlog
   71-8-runaway-agents-are-stopped-and-sessions-expire: backlog
   71-9-a-host-s-first-call-in-a-session-raises-a-notice: backlog

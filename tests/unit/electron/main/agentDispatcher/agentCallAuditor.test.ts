@@ -62,6 +62,41 @@ describe('createAgentCallAuditor', () => {
     });
   });
 
+  it.each([
+    ['RATE_LIMITED', undefined, 60_000],
+    ['session_ceiling', 'session_ceiling' as const, 60_000],
+    ['TOOL_OFF', undefined, 10_000],
+  ] as const)(
+    'Story 71.8: %s refusals coalesce over their own window',
+    async (expected, reason, windowMs) => {
+      let clock = 0;
+      const auditor = testAuditor(audit.sink, {
+        now: () => clock,
+        schedule: manualScheduler().schedule,
+      });
+      const code = expected === 'TOOL_OFF' ? 'TOOL_OFF' : 'RATE_LIMITED';
+      const refuse = () =>
+        auditor.record(CTX, {
+          kind: 'tool',
+          entry: ENTRY,
+          args: {},
+          result: agentErrorResult(code, 'no'),
+          status: 'failed',
+          ...(reason ? { reason } : {}),
+        });
+      const fresh = () =>
+        audit.records.filter((r) => r.meta.coalesced === undefined);
+      await refuse();
+      clock = windowMs - 1;
+      await refuse();
+      expect(fresh()).toHaveLength(1);
+      expect(fresh()[0].meta.reason).toBe(expected);
+      clock = windowMs;
+      await refuse();
+      expect(fresh()).toHaveLength(2);
+    }
+  );
+
   it('the description holds tuple fields only', async () => {
     await testAuditor(audit.sink).record(CTX, {
       kind: 'tool',

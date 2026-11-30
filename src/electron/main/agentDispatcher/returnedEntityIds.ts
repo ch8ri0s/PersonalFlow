@@ -83,7 +83,8 @@ export const RETURNED_ENTITY_ID_EXTRACTORS: {
   'update-contact': none,
   'add-note': none,
   'record-interaction': none,
-  'propose-contact': none,
+  // Story 77.2: a flagged proposal returns the existing contact's id.
+  'propose-contact': (p) => [field(p, 'possible_duplicate_of')],
   'link-contacts': none,
   'remove-relation': none,
 };

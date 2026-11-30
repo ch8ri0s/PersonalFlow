@@ -4,6 +4,16 @@
  * Verifies source-agnostic classify → parse → score → create pipeline.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+
+const { logger_debug } = vi.hoisted(() => ({ logger_debug: vi.fn() }));
+vi.mock('../../../../../src/utils/logger', () => ({
+  logger: {
+    debug: logger_debug,
+    info: vi.fn(),
+    warn: vi.fn(),
+    error: vi.fn(),
+  },
+}));
 import { ContactSuggestionPipeline } from '../../../../../src/services/kg/integrations/ContactSuggestionPipeline';
 import type { DiscoveredContact } from '../../../../../src/services/kg/integrations/GmailScanService.types';
 import {
@@ -359,6 +369,47 @@ describe('ContactSuggestionPipeline', () => {
       expect(input.payload.provenance).toBeUndefined();
       expect(input.payload.agent_confidence).toBeUndefined();
       expect(input.confidence).not.toBe(undefined);
+    });
+  });
+
+  // Story 77.2: the near-duplicate flag is an entity id in the payload.
+  describe('possible duplicate flag', () => {
+    it('copies possible_duplicate_of into the payload as an id only', async () => {
+      await pipeline.processDiscoveredContacts(
+        [
+          makeContact({
+            email: 'jon@corp.com',
+            possible_duplicate_of: 'c-john',
+          }),
+        ],
+        repo as any,
+        'mcp-agent'
+      );
+      const [input] = repo.create.mock.calls[0];
+      expect(input.payload.possible_duplicate_of).toBe('c-john');
+    });
+
+    it('omits the key when the person is not flagged', async () => {
+      await pipeline.processDiscoveredContacts(
+        [makeContact({ email: 'jon@corp.com' })],
+        repo as any,
+        'mcp-agent'
+      );
+      const [input] = repo.create.mock.calls[0];
+      expect(input.payload).not.toHaveProperty('possible_duplicate_of');
+    });
+
+    it('logs a failed create without the raw address', async () => {
+      logger_debug.mockClear();
+      repo.create.mockRejectedValueOnce(new Error('db locked'));
+      await pipeline.processDiscoveredContacts(
+        [makeContact({ email: 'jon.smith@corp.com' })],
+        repo as any,
+        'mcp-agent'
+      );
+      const logged = JSON.stringify(logger_debug.mock.calls);
+      expect(logged).not.toContain('jon.smith@corp.com');
+      expect(logged).toContain('j***@corp.com');
     });
   });
 });

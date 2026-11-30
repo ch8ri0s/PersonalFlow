@@ -62,10 +62,59 @@ const ENV_KEYS = [
   'PERSONALFLOW_NOTES_DIR',
 ] as const;
 
+/** Story 77.2: ids of the near-duplicate fixtures the seed creates. */
+const seeded = { john: '', mary: '', brown: '', parker: '', taylor: '' };
+
 async function seed(dbPath: string): Promise<void> {
   const registry = new CoreServiceRegistry();
   const shared = await registry.bootstrap({ dbPath });
   const entities = shared.kgCore.entityService;
+  // Story 77.2: a visible near-duplicate target and a Sensitive one.
+  for (const [key, first, last, company] of [
+    ['john', 'John', 'Smith', 'Initrode'],
+    ['mary', 'Mary', 'Jones', 'Vandelay'],
+  ] as const) {
+    const created = await entities.createEntity({
+      type: 'Contact',
+      name: `${first} ${last}`,
+      data: { first_name: first, last_name: last, company },
+    } as never);
+    expect(created.success, created.error).toBe(true);
+    seeded[key] = (created as any).data.id;
+  }
+  shared.infrastructure.repositoryManager
+    .getEntitySensitivityRepository()
+    .mark(seeded.mary, new Date().toISOString());
+  // Widened recall (renegotiated 2026-11-27): John Brown works at Globex
+  // (globex.example) through a current works_at; Peter Parker has no company.
+  // John Taylor carries `properties.email`, as a contact born from an
+  // approved suggestion does.
+  for (const [key, first, last, extra] of [
+    ['brown', 'John', 'Brown', {}],
+    ['parker', 'Peter', 'Parker', {}],
+    ['taylor', 'John', 'Taylor', { email: 'john.taylor@old.example' }],
+  ] as const) {
+    const created = await entities.createEntity({
+      type: 'Contact',
+      name: `${first} ${last}`,
+      data: { first_name: first, last_name: last, ...extra },
+    } as never);
+    expect(created.success, created.error).toBe(true);
+    seeded[key] = (created as any).data.id;
+  }
+  const globex = await entities.createEntity({
+    type: 'Company',
+    name: 'Globex',
+    data: { name: 'Globex', domain: 'globex.example' },
+  } as never);
+  expect(globex.success, globex.error).toBe(true);
+  const worksAt = await shared.kgCore.relationshipService.createRelation({
+    from: seeded.brown,
+    to: (globex as any).data.id,
+    type: 'works_at',
+    properties: { is_current: true },
+  });
+  expect(worksAt.success, worksAt.error).toBe(true);
   for (const [first, last] of [
     ['Ada', 'Lovelace'],
     ['Grace', 'Hopper'],
@@ -234,8 +283,11 @@ describe('agent dispatcher over the ledger socket (seeded DB)', () => {
     const body = JSON.parse(
       (frame.result?.content as { text: string }[])[0].text
     );
-    expect(body.total_contacts).toBe(3);
-    expect(body.orphan_contacts).toBe(3);
+    // Three seeded people plus Story 77.2's visible John Smith, John Brown,
+    // Peter Parker and John Taylor; the Sensitive Mary Jones is not counted. John Brown
+    // works at Globex, so he is no orphan.
+    expect(body.total_contacts).toBe(7);
+    expect(body.orphan_contacts).toBe(6);
   });
 
   it('refuses a write-class tool and keeps the connection open', async () => {
@@ -361,6 +413,89 @@ describe('agent dispatcher over the ledger socket (seeded DB)', () => {
       operation: 'created',
       entity_ids: [body.suggestion_id],
     });
+  });
+
+  // ── Story 77.2: a proposed person who may already be a contact ───────────
+
+  // The recall step (DuplicateSearchService.findDuplicates) finds a name
+  // candidate by `name LIKE '%First Last%'`, so the fixture is the same
+  // person under a new address, the case the story is about.
+  it('flags a near-duplicate possible_duplicate_of the existing contact id, never its name', async () => {
+    const frame = await client.request('call', {
+      name: 'propose-contact',
+      arguments: {
+        email: 'jsmith@other.example',
+        name: 'John Smith',
+        company_name: 'Initrode',
+      },
+    });
+    const body = bodyOf(frame);
+    expect(body).toMatchObject({
+      result: 'proposed',
+      possible_duplicate_of: seeded.john,
+    });
+    const row = await suggestions.findByIdAsEntity(body.suggestion_id);
+    const payload = row!.payload as Record<string, unknown>;
+    expect(payload.possible_duplicate_of).toBe(seeded.john);
+    expect(payload.company).toMatchObject({ company_name: 'Initrode' });
+    expect(payload).not.toHaveProperty('existing_name');
+    // The returned id is audited and listed like any returned entity.
+    expect(body.entity_refs).toContainEqual({
+      id: seeded.john,
+      type: 'Contact',
+    });
+    expect(audit.records.at(-1)!.meta.entity_ids_returned).toEqual([
+      seeded.john,
+    ]);
+  });
+
+  it('matrix: near-duplicate, same company — "Jon Brown" at globex.example flags John Brown', async () => {
+    const frame = await client.request('call', {
+      name: 'propose-contact',
+      arguments: { email: 'jon@globex.example', name: 'Jon Brown' },
+    });
+    expect(bodyOf(frame)).toMatchObject({
+      result: 'proposed',
+      possible_duplicate_of: seeded.brown,
+    });
+  });
+
+  it('matrix: same name, new address — "Peter Parker" at a new address flags the existing one', async () => {
+    const frame = await client.request('call', {
+      name: 'propose-contact',
+      arguments: { email: 'peter@new.example', name: 'Peter Parker' },
+    });
+    expect(bodyOf(frame)).toMatchObject({
+      result: 'proposed',
+      possible_duplicate_of: seeded.parker,
+    });
+  });
+
+  it('matrix: variant, no shared company — "Jon Taylor" on gmail is not flagged', async () => {
+    const frame = await client.request('call', {
+      name: 'propose-contact',
+      arguments: { email: 'jon.taylor@gmail.com', name: 'Jon Taylor' },
+    });
+    const body = bodyOf(frame);
+    expect(body.result).toBe('proposed');
+    expect(body).not.toHaveProperty('possible_duplicate_of');
+  });
+
+  it('never flags or names a Sensitive best match', async () => {
+    const frame = await client.request('call', {
+      name: 'propose-contact',
+      arguments: {
+        email: 'mjones@other.example',
+        name: 'Mary Jones',
+        company_name: 'Vandelay',
+      },
+    });
+    const body = bodyOf(frame);
+    expect(body.result).toBe('proposed');
+    expect(body).not.toHaveProperty('possible_duplicate_of');
+    const row = await suggestions.findByIdAsEntity(body.suggestion_id);
+    expect(row!.payload).not.toHaveProperty('possible_duplicate_of');
+    expect(JSON.stringify(frame)).not.toContain(seeded.mary);
   });
 
   it('stores an unknown origin as pasted_content', async () => {

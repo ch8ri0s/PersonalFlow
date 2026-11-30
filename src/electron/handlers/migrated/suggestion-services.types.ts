@@ -22,6 +22,8 @@
 
 import type { IDatabaseAccess } from '../../../types/IDatabaseAccess';
 import type { GraphChangePort } from '../../../services/kg/graphChange';
+import type { CompanyLookupSearch } from '../../../services/kg/workflows/suggestionApproval/SuggestionApproval.types';
+import type { ProposalMergeApplyDeps } from '../../services/proposalMergeApply';
 
 export interface SuggestionHandlerServices {
   /**
@@ -55,6 +57,14 @@ export interface SuggestionHandlerServices {
    * that are out of scope for this pass.
    */
   kgRelationshipService: any;
+
+  /**
+   * Story 77.2: search facade — company lookup on approval and the email
+   * ownership check of "Merge into existing". Absent → companies are created
+   * as before and the merge is unavailable.
+   */
+  kgSearchService?:
+    (CompanyLookupSearch & ProposalMergeApplyDeps['searchService']) | null;
 
   /**
    * AD-28 (Story 80.3): the composition root's graph-change port, handed to

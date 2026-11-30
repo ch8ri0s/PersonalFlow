@@ -25,10 +25,15 @@
 
 /* eslint-disable no-console */
 
-// MUST be first: stdout carries pflow's JSON envelope, so console output from
-// any transitive import (service logs, dotenv's banner) is rerouted to stderr,
-// as in src/mcp/headlessServer.ts. `writeAndExit` uses process.stdout.write,
-// which the guard leaves alone.
+// MUST be first: sets PERSONALFLOW_MCP=1 before any module reads it, so pflow
+// never writes the encryption key and never takes the writer lock from a
+// running app. See src/cli/lib/headlessProcess.ts.
+import './lib/headlessProcess.install';
+
+// MUST come before every other import: stdout carries pflow's JSON envelope,
+// so console output from any transitive import (service logs, dotenv's
+// banner) is rerouted to stderr, as in src/mcp/headlessServer.ts.
+// `writeAndExit` uses process.stdout.write, which the guard leaves alone.
 import '../mcp/stdioGuard.install';
 
 import { detectMode } from './lib/mode-detect';

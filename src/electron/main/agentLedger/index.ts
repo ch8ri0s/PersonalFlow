@@ -12,6 +12,7 @@ export {
   getAgentLedgerStatus,
   isAgentAccessOn,
   notifyMcpEnabledChanged,
+  restoreHost,
   revokeHost,
   setAgentLedgerCallHandler,
   startAgentLedger,

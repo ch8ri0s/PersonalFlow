@@ -13,6 +13,10 @@
  *
  * Every write notifies its change listeners after it committed, so the
  * ledger gate's cache is cleared and the next call reads the new grant.
+ *
+ * Story 71.4: {@link AgentHostGrantService.listGrants} feeds the settings
+ * host matrix, and a revoke on a pending host records a revoked Consent
+ * (Ignore = revoke) instead of doing nothing.
  */
 import { z } from 'zod';
 import { logger } from '../../../utils/logger';
@@ -23,6 +27,7 @@ import type { AgentHostGrantRow } from '../../../repositories/AgentHostGrantRepo
 import {
   ASSISTANT_HOST_IDS,
   LEGACY_UNNAMED_HOST_ID,
+  isAssistantHostId,
   type AssistantHostId,
 } from '../../../shared/agentSurface/agentSurfaceTypes';
 import {
@@ -40,6 +45,7 @@ import {
 } from '../../../shared/agentSurface/agentHostGrant';
 import type { AuditLogService } from './AuditLogService';
 import type { ConsentService } from './ConsentService';
+import type { ConsentAuditAction } from './consentAuditMetadata';
 import {
   loadAgentHostGrantState,
   type AgentHostGrantSnapshot,
@@ -146,6 +152,27 @@ export class AgentHostGrantService {
   }
 
   /**
+   * Every known host (Story 71.4): each `agent_host_grants` row whose
+   * `host_id` is an {@link AssistantHostId}, in the bridge shape, ordered by
+   * `host_id`. Read-only. Fails (rather than dropping a row) when a host's
+   * state cannot be read.
+   */
+  async listGrants(): Promise<ServiceResult<AgentHostGrantView[]>> {
+    return safeExecute(
+      async () => {
+        const views: AgentHostGrantView[] = [];
+        for (const row of this.options.repository.list()) {
+          const hostId = row.host_id;
+          if (!isAssistantHostId(hostId)) continue;
+          views.push(this.toView(hostId, await this.loadState(hostId)));
+        }
+        return views;
+      },
+      { service: 'AgentHostGrantService', operation: 'listGrants' }
+    );
+  }
+
+  /**
    * Enable a host: create its row with the enabled-host defaults when it has
    * none (an existing row keeps its configuration), then grant its Consent,
    * in one transaction.
@@ -161,10 +188,27 @@ export class AgentHostGrantService {
     return this.getGrant(hostId);
   }
 
-  /** Revoke a host: its next call is refused `CONSENT_REVOKED`. */
+  /**
+   * Revoke a host: its next call is refused `CONSENT_REVOKED`. A pending
+   * host (a row, no Consent) gets a revoked Consent recorded and audited, so
+   * it moves to `revoked` (Story 71.4: Ignore = revoke). A host without a row
+   * is refused: there is nothing to revoke.
+   */
   async revokeHost(
     hostId: AssistantHostId
   ): Promise<ServiceResult<AgentHostGrantView>> {
+    let row: AgentHostGrantRow | null;
+    try {
+      row = this.options.repository.get(hostId);
+    } catch (error) {
+      return {
+        success: false,
+        error: error instanceof Error ? error.message : String(error),
+      };
+    }
+    if (!row) {
+      return { success: false, error: 'Unknown host', code: 'NOT_FOUND' };
+    }
     const revoked = await this.options.consentService.revokeHostConsent(hostId);
     if (!revoked.success) return { success: false, error: revoked.error };
     this.notify(hostId);
@@ -355,7 +399,8 @@ export class AgentHostGrantService {
         integration: 'agent_host',
         processed_locally: true,
         metadata_json: JSON.stringify({
-          action: 'update',
+          // The consent audit decoder reads this action (Story 71.4).
+          action: 'update' satisfies ConsentAuditAction,
           host_id: hostId,
           ...changes,
           ...(repaired.length > 0 ? { repaired } : {}),

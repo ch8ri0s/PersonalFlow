@@ -2929,7 +2929,8 @@ location: src/services/kg/privacy/AgentHostGrantService.ts (`enableLegacyOnAgent
 source_spec: `_bmad-output/implementation-artifacts/spec-71-3-approve-each-agent-the-first-time-it-connects.md`
 severity: low
 reason: `enableLegacyOnAgentAccess` never touches an existing row, and no renderer code calls `privacyClient.grantConsent({ integrationType: 'agent_host', hostId })`. A `legacy-unnamed` row left pending (a ledger `hello` as `legacy-unnamed`) or revoked (the revoke IPC), and any named host left pending by `ensurePendingGrant`, therefore cannot be enabled from the app, although `HOST_NOT_ENABLED_MESSAGE` and SKILL.md tell assistants to have the user "enable it in Settings". No 71.3 UI path reaches these states. Owner: Story 71.4 (Enable / Ignore in the host matrix).
-status: open
+status: closed
+resolution: Story 71.4 (2026-11-25, `_bmad-output/implementation-artifacts/spec-71-4-revoke-a-single-agent-without-breaking-the-others.md`). The settings host matrix (`src/renderer/src/components/settings/panels/AgentHostMatrix.tsx`) lists every host from `kg:privacy:listAgentHostGrants` and offers Enable on pending and revoked rows, through `kg:privacy:grantConsent` → `AgentHostGrantService.enableHost`.
 
 ### DW-295: Grant-update audit rows use `metadata_json.action: 'update'`, which the consent audit decoder does not know
 
@@ -2938,7 +2939,8 @@ location: src/services/kg/privacy/AgentHostGrantService.ts (`auditUpdate`), src/
 source_spec: `_bmad-output/implementation-artifacts/spec-71-3-approve-each-agent-the-first-time-it-connects.md`
 severity: medium
 reason: `ConsentAuditAction` / `decodeConsentAuditMetadata` accept only grant, revoke, grandfather and decline, so a generic `consent_change` reader would list these rows as unreadable (`CORRUPT_CONSENT_AUDIT_ROW`). Nothing reads `agent_host` history today (`getConsentHistory` refuses it), and per-host rows are told apart only by `host_id` inside `metadata_json`. Decide the history read and the action vocabulary when Story 71.4 (host matrix) or 71.6 (Agent Activity) first reads them.
-status: open
+status: closed
+resolution: Story 71.4 (2026-11-25, `_bmad-output/implementation-artifacts/spec-71-4-revoke-a-single-agent-without-breaking-the-others.md`). `update` joined `CONSENT_AUDIT_ACTIONS` in `src/services/kg/privacy/consentAuditMetadata.ts`; an update row decodes as a readable entry (`scopes: []`) when it names its `host_id`. Pinned by `tests/unit/services/kg/privacy/consentAuditMetadata.test.ts` and the service's "decodable consent_change" test.
 
 ### DW-296: Unverified — the ledger gate's grant cache is cleared only by `AgentHostGrantService` writes
 
@@ -2956,7 +2958,8 @@ location: src/services/kg/privacy/ConsentService.ts (`writeRevoke` for `agent_ho
 source_spec: `_bmad-output/implementation-artifacts/spec-71-3-approve-each-agent-the-first-time-it-connects.md`
 severity: low
 reason: A pending host has a grant row but no `Consent` entity, so `revokeHostConsent` returns the absent shape: no audit row, and the host stays `pending` (still refused `HOST_NOT_ENABLED`, so never wider). Reachable only through the revoke IPC, which no 71.3 UI calls. Decide in Story 71.4 whether "Ignore" / revoke on a pending host records a revoked Consent.
-status: open
+status: closed
+resolution: Story 71.4 (2026-11-25, `_bmad-output/implementation-artifacts/spec-71-4-revoke-a-single-agent-without-breaking-the-others.md`). Revoking (or Ignoring) a pending host now records a revoked `Consent`, audited `revoke`, so the host reads `revoked` and its calls get `CONSENT_REVOKED`; Enable undoes it (`ConsentService.writeRevoke` → `revokedHostConsent`). A host without a row is refused `NOT_FOUND`.
 
 ## Deferred from: implementation of 54-2-per-folder-delta-sync-into-the-engine (2026-10-14; merged from dev on 2026-10-16)
 
@@ -3945,4 +3948,22 @@ location: src/repositories/aiSuggestion/AISuggestionAuditRepository.ts (`redactC
 source_spec: `spec-dw-325-335-336-approval-data-hygiene.md`
 severity: low
 reason: DW-335 redacts the contact's own audit rows and every suggestion linked to it. An approval that did not touch the contact row itself but changed its relations, observations or its Email/Phone entities (e.g. an opaque engine updating a `works_at`, or a later approval editing the contact's Email entity) records those rows with `entity_id` = the relation, observation or Email/Phone id. Their `before_json` (the row as it was: the contact's id, relation properties, the email address) stays after the contact is deleted, and the suggestion is not linked to the contact, so its payload stays too. Extend the match to audit rows whose `before_json` row names the contact (`from_entity_id` / `to_entity_id` / `entity_id`) and to rows of the contact's owned Email/Phone entities (via `has_email` / `has_phone`), or record the owning contact id on each audit row so one indexed update covers them.
+status: open
+
+### DW-350: No test covers a failed audit on the pending-host revoke (Ignore) path
+
+origin: Story 71.4 review (verification gap), 2026-11-25
+location: src/services/kg/privacy/ConsentService.ts (writeRevoke, host path with no Consent)
+source_spec: `_bmad-output/implementation-artifacts/spec-71-4-revoke-a-single-agent-without-breaking-the-others.md`
+severity: low
+reason: 71.4 makes revoking a pending host create a revoked Consent and then its audit row, relying on the `hostWrite` → `runConsentWrite` transaction to roll the Consent back if the audit write fails. That rollback is tested for grant only. Add a case where `audit.logEvent` fails on `revokeHost` for a pending host: the result fails, no Consent entity remains, and the host still reads `pending`. Natural moment: when 71.6 starts reading this audit trail.
+status: open
+
+### DW-351: The consent audit decoder drops `host_id` for every agent-host row
+
+origin: Story 71.4 review (blind hunter), 2026-11-25
+location: src/services/kg/privacy/consentAuditMetadata.ts (`ConsentAuditMetadata`)
+source_spec: `_bmad-output/implementation-artifacts/spec-71-4-revoke-a-single-agent-without-breaking-the-others.md`
+severity: medium (unverified for 71.6 needs)
+reason: `ConsentAuditMetadata` is `{ action, scopes }`. Agent-host grant, revoke and (since 71.4) update rows are told apart only by `host_id`, which the decoder validates but does not return, so a history reader cannot say which host changed or what changed. Pre-existing for grant/revoke; 71.4 adds `update` in the same shape. Story 71.6 (activity view) should add `hostId` (and, if needed, the changed field names) to the decoded shape; check the 72.4 response-filter architecture test before naming redaction fields there.
 status: open

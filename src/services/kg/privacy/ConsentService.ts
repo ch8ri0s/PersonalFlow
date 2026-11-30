@@ -41,6 +41,7 @@ import {
   parseConsentDate,
   refuseAgentHost,
   requireHostId,
+  revokedHostConsent,
   toConsentAuditEntry,
   unreadableConsent,
 } from './consentRecords';
@@ -253,7 +254,15 @@ export class ConsentService extends BaseService {
     const existing = await this.findConsentEntity(integrationType, hostId);
 
     if (!existing) {
-      return { ...absentConsent(integrationType), ...hostKey };
+      if (!hostId) return { ...absentConsent(integrationType), ...hostKey };
+      // Story 71.4 (Ignore = revoke): a never-granted (pending) host gets a
+      // revoked Consent, audited, so it reads `revoked`.
+      const record = revokedHostConsent(hostId, now);
+      const created = await this.entityService.createEntity('Consent', record);
+      if (!created.success)
+        throw new Error(created.error || 'Failed to revoke');
+      await this.createAuditEntry(integrationType, 'revoke', [], hostId);
+      return record;
     }
 
     const previousScopes = existing.properties?.scopes || [];

@@ -21,6 +21,8 @@
  *   summary, notes, gap engine) are wrapped in one `AgentReadService`, whose
  *   every method takes the call's `AgentReadScope`. Only that service and
  *   the write members (narrowed to their write methods) reach a tool.
+ * - Story 77.2: `propose-contact`'s near-duplicate scorer recalls through the
+ *   search facade and filters every candidate through that same scope.
  *
  * Call sites: `installAgentDispatcher` only (guarded by
  * `tests/unit/architecture/composition-root-gate.test.ts`).
@@ -32,6 +34,8 @@ import { InsightsService } from '../../../services/kg/intelligence/InsightsServi
 import { CrmSummaryService } from '../../../services/kg/intelligence/CrmSummaryService';
 import { TagNormalizationService } from '../../../services/kg/workflows/TagNormalizationService';
 import { AgentReadService } from '../../../services/kg/agentSurface/AgentReadService';
+import { ProposalDuplicateMatcher } from '../../../services/kg/agentSurface/ProposalDuplicateMatcher';
+import { UnifiedDedupMatcher } from '../../../services/kg/workflows/deduplication/scoring/UnifiedDedupMatcher';
 import { logger } from '../../../utils/logger';
 
 async function buildInsightsService(
@@ -82,6 +86,14 @@ export async function buildAgentSurfaceServices(
 
   return {
     agentReadService,
+    // Story 77.2: a proposed person has no entity id yet, so the matcher's
+    // same-source / keep-separate inputs (both keyed on two ids) never
+    // apply; a bare matcher scores exactly as the wired one would.
+    proposalDuplicateMatcher: new ProposalDuplicateMatcher({
+      duplicateSearch: searchService,
+      matcher: new UnifiedDedupMatcher(),
+      reads: agentReadService,
+    }),
     relationshipService,
     contactWorkflowService: services.workflows.contactWorkflowService,
     contactRelationService: services.workflows.contactRelationService,

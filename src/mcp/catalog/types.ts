@@ -16,6 +16,7 @@ import type { ContactWorkflowService } from '../../services/kg/workflows/Contact
 import type { ContactRelationService } from '../../services/kg/workflows/ContactRelationService';
 import type { TagNormalizationService } from '../../services/kg/workflows/TagNormalizationService';
 import type { AgentReadService } from '../../services/kg/agentSurface/AgentReadService';
+import type { ProposalDuplicateMatcher } from '../../services/kg/agentSurface/ProposalDuplicateMatcher';
 import type { AuditLogSink } from '../auditSink';
 
 /**
@@ -64,6 +65,15 @@ export interface AgentToolAnnotations {
 export interface AgentSurfaceServices {
   /** Every read a tool makes, scoped (Story 72.5). */
   agentReadService: AgentReadService;
+  /**
+   * Story 77.2: scores a proposed person against the contacts the call may
+   * see, so `propose-contact` flags a possible duplicate instead of queuing
+   * a second contact unmarked.
+   */
+  proposalDuplicateMatcher: Pick<
+    ProposalDuplicateMatcher,
+    'findPossibleDuplicate'
+  >;
   /** `link-contacts` / `remove-relation` writes. */
   relationshipService: Pick<
     RelationshipService,

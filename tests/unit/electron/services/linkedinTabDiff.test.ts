@@ -501,3 +501,106 @@ describe('applyProfileDiff — Task 7.4 combination cases', () => {
     }
   });
 });
+
+// ─────────────────────────────────────────────────────────────────────
+// Story 77.2 — merged agent proposal: name parts, first works_at, no verify
+// ─────────────────────────────────────────────────────────────────────
+
+describe('applyProfileDiff — Story 77.2 proposal merge options', () => {
+  let mock: MockDeps;
+
+  beforeEach(() => {
+    mock = makeMockDeps({ first_name: 'John', last_name: 'Smith' });
+    (mock.deps.relationService as any).queryRelations = vi
+      .fn()
+      .mockResolvedValue({ success: true, data: [] });
+  });
+
+  it('writes changed name parts on the contact, with observations, and does not mark verified', async () => {
+    const result = await applyProfileDiff(
+      {
+        contactId: 'contact-123',
+        applyFirstName: 'Jon',
+        applyLastName: 'SMITH',
+        sourceLabel: 'agent_proposal_merge_x',
+        markVerified: false,
+      },
+      mock.deps
+    );
+
+    expect(result.success).toBe(true);
+    // Last name equal up to case: only the first name changes.
+    expect(mock.updateEntity).toHaveBeenCalledWith('contact-123', {
+      properties: { first_name: 'Jon' },
+    });
+    expect(mock.observationCreate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        source: 'agent_proposal_merge_x',
+        properties: expect.objectContaining({
+          field: 'first_name',
+          prior_value: 'John',
+          new_value: 'Jon',
+        }),
+      })
+    );
+    expect(mock.markVerified).not.toHaveBeenCalled();
+  });
+
+  it('keeps NO_CURRENT_EMPLOYMENT for a company without the opt-in (LinkedIn callers)', async () => {
+    const result = await applyProfileDiff(
+      { contactId: 'contact-123', applyCompany: 'Acme' },
+      mock.deps
+    );
+    expect(result).toEqual({
+      success: false,
+      error: 'LINKEDIN_DIFF_NO_CURRENT_EMPLOYMENT',
+    });
+  });
+
+  it('creates the first works_at when opted in and there is no current employment', async () => {
+    (mock.deps.entityService.queryEntities as any).mockResolvedValue({
+      success: true,
+      data: { entities: [] },
+    });
+    (mock.deps.entityService.createEntity as any).mockResolvedValue({
+      success: true,
+      data: {
+        id: 'company-acme',
+        type: 'Company',
+        properties: { name: 'Acme' },
+      },
+    });
+    (mock.deps.relationService.createRelation as any).mockResolvedValue({
+      success: true,
+      data: { id: 'rel-1' },
+    });
+
+    const result = await applyProfileDiff(
+      {
+        contactId: 'contact-123',
+        applyCompany: 'Acme',
+        createEmploymentIfMissing: true,
+        markVerified: false,
+      },
+      mock.deps
+    );
+
+    expect(result.success).toBe(true);
+    expect(mock.deps.relationService.createRelation).toHaveBeenCalledWith(
+      expect.objectContaining({
+        from: 'contact-123',
+        to: 'company-acme',
+        type: 'works_at',
+        properties: expect.objectContaining({ is_current: true }),
+      })
+    );
+    expect(mock.observationCreate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        properties: expect.objectContaining({
+          field: 'company',
+          new_value: 'Acme',
+        }),
+      })
+    );
+  });
+});

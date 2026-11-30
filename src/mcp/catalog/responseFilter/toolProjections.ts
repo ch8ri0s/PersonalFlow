@@ -162,6 +162,8 @@ export const TOOL_PROJECTIONS: {
     suggestion_id: v,
     message: v,
     contact,
+    // Story 77.2: the existing contact a proposal may duplicate (an id only).
+    possible_duplicate_of: ref('Contact'),
   }),
   'link-contacts': obj({
     ...WRITE_RESULT,

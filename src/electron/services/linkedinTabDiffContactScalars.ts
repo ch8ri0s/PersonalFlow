@@ -30,8 +30,12 @@ import type {
   ObservationWriteLike,
 } from './linkedinTabDiffDeps';
 
-/** Identity of the contact-entity-level fields handled by Story 44.4. */
-export type ContactScalarField = 'headline' | 'location';
+/**
+ * Identity of the contact-entity-level fields: Story 44.4's headline /
+ * location, plus Story 77.2's name parts (a merged agent proposal's name).
+ */
+export type ContactScalarField =
+  'headline' | 'location' | 'first_name' | 'last_name';
 
 /**
  * Snapshot of the contact entity's headline + location used by both
@@ -51,7 +55,13 @@ export interface StoredContactScalars {
 export interface ContactDeltas {
   headline: string | null;
   location: string | null;
+  /** Story 77.2 — only the proposal-merge caller sets the name parts. */
+  first_name?: string | null;
+  last_name?: string | null;
 }
+
+/** Prior values of every contact scalar the apply path may write. */
+type PriorContactScalars = Record<ContactScalarField, string | null>;
 
 export interface ContactApplyOutcome {
   success: true;
@@ -63,7 +73,16 @@ const OBSERVATION_CATEGORY = 'integration';
 const CONTACT_SCALAR_FIELDS: readonly ContactScalarField[] = [
   'headline',
   'location',
+  'first_name',
+  'last_name',
 ];
+
+function deltaFor(
+  deltas: ContactDeltas,
+  field: ContactScalarField
+): string | null {
+  return deltas[field] ?? null;
+}
 
 function equalsCI(a: string | null, b: string | null): boolean {
   if (a === null || b === null) return false;
@@ -98,14 +117,14 @@ export function readStoredContactScalars(
 
 function buildPropertyUpdates(
   deltas: ContactDeltas,
-  prior: StoredContactScalars
+  prior: PriorContactScalars
 ): Record<string, unknown> {
   const updates: Record<string, unknown> = {};
-  if (deltas.headline !== null && !equalsCI(deltas.headline, prior.headline)) {
-    updates.headline = deltas.headline;
-  }
-  if (deltas.location !== null && !equalsCI(deltas.location, prior.location)) {
-    updates.location = deltas.location;
+  for (const field of CONTACT_SCALAR_FIELDS) {
+    const next = deltaFor(deltas, field);
+    if (next !== null && !equalsCI(next, prior[field])) {
+      updates[field] = next;
+    }
   }
   return updates;
 }
@@ -140,7 +159,7 @@ function emitContactScalarObservation(params: EmitParams): void {
 function emitAllAppliedObservations(args: {
   contactId: string;
   deltas: ContactDeltas;
-  prior: StoredContactScalars;
+  prior: PriorContactScalars;
   propertyUpdates: Record<string, unknown>;
   source: string;
   observationRepository: ObservationWriteLike;
@@ -148,7 +167,7 @@ function emitAllAppliedObservations(args: {
   let count = 0;
   for (const field of CONTACT_SCALAR_FIELDS) {
     if (!(field in args.propertyUpdates)) continue;
-    const next = args.deltas[field];
+    const next = deltaFor(args.deltas, field);
     if (next === null) continue;
     emitContactScalarObservation({
       contactId: args.contactId,
@@ -164,7 +183,8 @@ function emitAllAppliedObservations(args: {
 }
 
 /**
- * Apply Story 44.4's contact-level scalars (headline / location).
+ * Apply the contact-level scalars (Story 44.4's headline / location; Story
+ * 77.2's first / last name).
  *
  * Reads the contact entity once for prior values, applies any deltas
  * in a SINGLE `entityService.updateEntity` call (so the kg:change
@@ -178,7 +198,7 @@ export async function applyContactLevelChanges(
   deps: ApplyDiffDeps,
   source: string
 ): Promise<ContactApplyOutcome | { success: false; error: string }> {
-  if (deltas.headline === null && deltas.location === null) {
+  if (CONTACT_SCALAR_FIELDS.every((f) => deltaFor(deltas, f) === null)) {
     return { success: true, observationsCreated: 0 };
   }
 
@@ -190,9 +210,11 @@ export async function applyContactLevelChanges(
     string,
     unknown
   >;
-  const prior: StoredContactScalars = {
+  const prior: PriorContactScalars = {
     headline: readScalarProperty(storedProps, 'headline'),
     location: readScalarProperty(storedProps, 'location'),
+    first_name: readScalarProperty(storedProps, 'first_name'),
+    last_name: readScalarProperty(storedProps, 'last_name'),
   };
 
   const propertyUpdates = buildPropertyUpdates(deltas, prior);

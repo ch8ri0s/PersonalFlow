@@ -53,6 +53,20 @@ export interface SuggestionOperations {
   approve: (params: { id: string }) => Promise<ServiceResult<unknown>>;
 
   /**
+   * Story 77.2 — apply the ticked proposed fields onto the existing contact a
+   * proposal is flagged as a possible duplicate of, and approve it. No new
+   * contact is created. Refusals come back with a `code`
+   * (`NOT_PENDING_CONTACT`, `NOT_FLAGGED_TARGET`, `TARGET_NOT_FOUND`,
+   * `NO_FIELDS`, `EMAIL_OWNED_BY_OTHER`) and change nothing.
+   * Channel: suggestion:mergeIntoExisting
+   */
+  mergeIntoExisting: (params: {
+    suggestionId: string;
+    targetEntityId: string;
+    fields: { name?: boolean; email?: boolean; company?: boolean };
+  }) => Promise<ServiceResult<unknown>>;
+
+  /**
    * Dismiss a suggestion
    * Channel: suggestion:dismiss
    */

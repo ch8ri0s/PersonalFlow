@@ -382,6 +382,7 @@ exports[`IPC Contract Integrity > channel snapshot > registered channel list mat
   "suggestion:get",
   "suggestion:isEmailBlocked",
   "suggestion:list",
+  "suggestion:mergeIntoExisting",
   "suggestion:unblockEmail",
   "system:getAppInfo",
   "system:getServiceHealth",

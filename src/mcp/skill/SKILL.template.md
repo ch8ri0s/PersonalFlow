@@ -183,6 +183,12 @@ anything was saved:
 proposals waiting. Stop proposing and ask the user to review the Suggestions
 Inbox first.
 
+A `"proposed"` answer with `possible_duplicate_of` means the person may already
+be that existing contact (an id; look it up with `get-contact` if you need its
+name). The proposal waits flagged for the user, who decides whether it is a new
+contact or the same person and merges it in the app. Tell them so; do not
+re-propose, and do not try to merge or update the existing contact yourself.
+
 ## Keeping the CRM current from email
 
 When you also have an email tool on this connection, you are the bridge the

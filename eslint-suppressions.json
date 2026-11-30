@@ -3393,9 +3393,6 @@
   "src/services/kg/privacy/AuditLogService.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 1
-    },
-    "@typescript-eslint/prefer-readonly": {
-      "count": 1
     }
   },
   "src/services/kg/privacy/ConsentService.ts": {

@@ -661,36 +661,55 @@ describe('createAgentDispatcher', () => {
   describe('a throwing pre-tool seam fails closed', () => {
     const SECRET = 'SEAM_SECRET_91c2';
 
-    it.each(['limiter', 'gate'] as const)(
-      'a throwing %s: generic result, tool never runs, failed / internal_error',
-      async (seam) => {
-        const throwing = {
-          check: vi.fn().mockRejectedValue(new Error(SECRET)),
-        };
-        dispatcher = build(
-          seam === 'limiter' ? { limiter: throwing } : { gate: throwing }
-        );
-        const result = await dispatcher.call(FULL_CONTEXT, {
-          name: 'crm-summary',
-        });
-        expect(result).toEqual(
-          marked({
-            content: [{ type: 'text', text: HANDLER_FAILED_MESSAGE }],
-            isError: true,
-          })
-        );
-        expect(JSON.stringify(result)).not.toContain(SECRET);
-        expect(createHandler).not.toHaveBeenCalled();
-        expect(handler).not.toHaveBeenCalled();
-        expect(audit.records).toHaveLength(1);
-        expect(audit.records[0].meta).toMatchObject({
-          tool: 'crm-summary',
-          outcome: 'failed',
-          reason: 'internal_error',
-        });
-        expect(audit.records[0].raw).not.toContain(SECRET);
-      }
-    );
+    it('a throwing gate: generic result, tool never runs, failed / internal_error', async () => {
+      const throwing = {
+        check: vi.fn().mockRejectedValue(new Error(SECRET)),
+      };
+      dispatcher = build({ gate: throwing });
+      const result = await dispatcher.call(FULL_CONTEXT, {
+        name: 'crm-summary',
+      });
+      expect(result).toEqual(
+        marked({
+          content: [{ type: 'text', text: HANDLER_FAILED_MESSAGE }],
+          isError: true,
+        })
+      );
+      expect(JSON.stringify(result)).not.toContain(SECRET);
+      expect(createHandler).not.toHaveBeenCalled();
+      expect(handler).not.toHaveBeenCalled();
+      expect(audit.records).toHaveLength(1);
+      expect(audit.records[0].meta).toMatchObject({
+        tool: 'crm-summary',
+        outcome: 'failed',
+        reason: 'internal_error',
+      });
+      expect(audit.records[0].raw).not.toContain(SECRET);
+    });
+
+    it('Story 71.8: a throwing limiter fails closed as RATE_LIMITED, audited RATE_LIMITED, tool never runs', async () => {
+      dispatcher = build({
+        limiter: { check: vi.fn().mockRejectedValue(new Error(SECRET)) },
+      });
+      const result = await dispatcher.call(FULL_CONTEXT, {
+        name: 'crm-summary',
+      });
+      expect(readAgentErrorCode(result)).toBe('RATE_LIMITED');
+      expect(
+        (parseText(result) as { error: { retry_after_ms: number } }).error
+          .retry_after_ms
+      ).toBe(60_000);
+      expect(JSON.stringify(result)).not.toContain(SECRET);
+      expect(createHandler).not.toHaveBeenCalled();
+      expect(handler).not.toHaveBeenCalled();
+      expect(audit.records).toHaveLength(1);
+      expect(audit.records[0].meta).toMatchObject({
+        tool: 'crm-summary',
+        outcome: 'refused',
+        reason: 'RATE_LIMITED',
+      });
+      expect(audit.records[0].raw).not.toContain(SECRET);
+    });
 
     it('a throwing limiter never reaches the gate', async () => {
       const gate = { check: vi.fn().mockResolvedValue(null) };
@@ -708,9 +727,10 @@ describe('createAgentDispatcher', () => {
       const gate = { check: vi.fn().mockResolvedValue(null) };
       dispatcher = build({
         limiter: {
-          check: vi
-            .fn()
-            .mockResolvedValue(agentErrorResult('RATE_LIMITED', 'slow down')),
+          check: vi.fn().mockResolvedValue({
+            result: agentErrorResult('RATE_LIMITED', 'slow down'),
+            reason: 'RATE_LIMITED',
+          }),
         },
         gate,
       });
@@ -724,6 +744,79 @@ describe('createAgentDispatcher', () => {
         reason: 'RATE_LIMITED',
         outcome: 'refused',
       });
+    });
+
+    it("Story 71.8: refuse() records the limiter's reason (session_ceiling)", async () => {
+      dispatcher = build({
+        limiter: {
+          check: vi.fn().mockResolvedValue({
+            result: agentErrorResult('RATE_LIMITED', 'ceiling'),
+            reason: 'session_ceiling',
+          }),
+        },
+      });
+      const result = await dispatcher.call(FULL_CONTEXT, {
+        name: 'crm-summary',
+      });
+      expect(readAgentErrorCode(result)).toBe('RATE_LIMITED');
+      expect(audit.records[0].meta).toMatchObject({
+        outcome: 'refused',
+        reason: 'session_ceiling',
+      });
+    });
+
+    it('the limiter sees the validated arguments, and records the filtered result after the tool', async () => {
+      const check = vi.fn().mockResolvedValue(null);
+      const record = vi.fn().mockResolvedValue(undefined);
+      const FILTERED = {
+        content: [{ type: 'text' as const, text: '{"filtered":true}' }],
+      };
+      dispatcher = build({
+        limiter: { check, record },
+        filter: { apply: async () => FILTERED },
+      });
+      await dispatcher.call(FULL_CONTEXT, {
+        name: 'find-contacts',
+        arguments: { query: 'Ann' },
+      });
+      const entry = getCatalogEntry('find-contacts');
+      expect(check).toHaveBeenCalledWith(
+        expect.objectContaining({ host_id: 'claude-code' }),
+        entry,
+        expect.objectContaining({ query: 'Ann' })
+      );
+      expect(record).toHaveBeenCalledWith(
+        expect.objectContaining({ host_id: 'claude-code' }),
+        entry,
+        { args: expect.objectContaining({ query: 'Ann' }), result: FILTERED }
+      );
+    });
+
+    it('records nothing for a call refused before the tool', async () => {
+      const record = vi.fn();
+      grants.readOff(true);
+      dispatcher = build({
+        limiter: { check: vi.fn().mockResolvedValue(null), record },
+      });
+      await dispatcher.call(FULL_CONTEXT, {
+        name: 'find-contacts',
+        arguments: { query: 'Ann' },
+      });
+      expect(record).not.toHaveBeenCalled();
+    });
+
+    it('a throwing record is logged only: the result still returns, one audit row', async () => {
+      dispatcher = build({
+        limiter: {
+          check: vi.fn().mockResolvedValue(null),
+          record: vi.fn().mockRejectedValue(new Error('store broken')),
+        },
+      });
+      expect(
+        await dispatcher.call(FULL_CONTEXT, { name: 'crm-summary' })
+      ).toEqual(marked(OK));
+      expect(audit.records).toHaveLength(1);
+      expect(audit.records[0].meta.outcome).toBe('succeeded');
     });
   });
 
@@ -901,7 +994,7 @@ describe('createAgentDispatcher', () => {
   });
 
   describe('pipeline order', () => {
-    it('runs ready → limiter → gate → tool → filter → audit, exactly once each', async () => {
+    it('runs ready → limiter → gate → tool → filter → record → audit, exactly once each', async () => {
       const order: string[] = [];
       handler.mockImplementation(async () => {
         order.push('tool');
@@ -912,6 +1005,9 @@ describe('createAgentDispatcher', () => {
           check: async () => {
             order.push('limit');
             return null;
+          },
+          record: async () => {
+            order.push('record');
           },
         },
         gate: {
@@ -943,6 +1039,7 @@ describe('createAgentDispatcher', () => {
         'gate',
         'tool',
         'filter',
+        'record',
         'audit',
       ]);
     });

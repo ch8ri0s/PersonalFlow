@@ -31,6 +31,7 @@ import { createAgentDispatcher } from '../../../src/electron/main/agentDispatche
 import { createHostGrantGate } from '../../../src/electron/main/agentDispatcher/hostGrantGate';
 import { createGrantResponseFilter } from '../../../src/electron/main/agentDispatcher/dispatcherSeams';
 import { createHostGrantSnapshots } from '../../../src/electron/main/agentDispatcher/hostGrantSnapshots';
+import { createAgentRateLimiter } from '../../../src/electron/main/agentDispatcher/agentRateLimiter';
 import { applyResponseFilter } from '../../../src/mcp/catalog/responseFilter';
 import { DEFAULT_REDACTED_FIELDS } from '../../../src/shared/agentSurface/agentHostGrant';
 import type { AgentHostGrantService } from '../../../src/services/kg/privacy/AgentHostGrantService';
@@ -135,6 +136,10 @@ async function seed(dbPath: string): Promise<void> {
   // Story 71.3: the user enabled this host in the app.
   const host = await grantServiceFor(shared).enableHost('claude-code');
   expect(host.success, host.error).toBe(true);
+  // Story 71.8: a second enabled host, to show one host's limits never
+  // touch another's.
+  const other = await grantServiceFor(shared).enableHost('codex-cli');
+  expect(other.success, other.error).toBe(true);
   await registry.shutdown();
 }
 
@@ -353,6 +358,139 @@ describe('agent dispatcher over the ledger socket (seeded DB)', () => {
       await grants.enableHost('claude-code');
     }
     expect((await call()).result?.isError).toBeUndefined();
+  });
+  /**
+   * Story 71.8: the real per-host limiter behind its own ledger on the same
+   * seeded services. The clock is injected; the entity ceiling is lowered to
+   * the seeded graph's three contacts so a real payload can reach it.
+   */
+  describe('per-host limits through the ledger (Story 71.8)', () => {
+    let limitServer: AgentLedgerServer;
+    let limitAudit: ReturnType<typeof recordingAuditSink>;
+    let socketPath: string;
+    let key: Buffer;
+    let clock: number;
+    const open: LedgerTestClient[] = [];
+
+    async function connect(host: string): Promise<LedgerTestClient> {
+      const next = await LedgerTestClient.connect(socketPath);
+      open.push(next);
+      await next.hello(key, { host });
+      return next;
+    }
+
+    beforeAll(async () => {
+      clock = 1_000_000;
+      limitAudit = recordingAuditSink();
+      const snapshots = createHostGrantSnapshots();
+      const dispatcher = createAgentDispatcher({
+        services: { ...services, auditLogService: limitAudit.sink },
+        limiter: createAgentRateLimiter({
+          now: () => clock,
+          limits: { max_distinct_entities: 3 },
+        }),
+        gate: createHostGrantGate({
+          getSettingsService: () => services.settingsService,
+          getGrantService: () => grants,
+          snapshots,
+        }),
+        filter: createGrantResponseFilter({ snapshots, report: () => {} }),
+        auditor: testAuditor(limitAudit.sink),
+      });
+      const endpoint = resolveLedgerEndpoint({
+        userDataPath: path.join(tmpDir, 'ud-limits'),
+      });
+      limitServer = new AgentLedgerServer({
+        endpoint,
+        audit: () => limitAudit.sink,
+        callHandler: () => dispatcher,
+      });
+      await limitServer.start();
+      socketPath = endpoint.socketPath;
+      key = readKey(endpoint.descriptorPath);
+    });
+
+    afterAll(async () => {
+      for (const c of open) c.close();
+      await limitServer?.stop();
+    });
+
+    const refusedRows = (reason: string) =>
+      limitAudit.records.filter(
+        (r) => r.meta.outcome === 'refused' && r.meta.reason === reason
+      );
+
+    it('a host flooding reads is refused after 60 in a minute with a retry hint; one RATE_LIMITED row; another host still runs; a reconnect resets nothing', async () => {
+      const flooding = await connect('claude-code');
+      // Matches nothing, so no entity ids count towards the lowered ceiling.
+      const NOBODY = {
+        name: 'find-contacts',
+        arguments: { query: 'zz-nobody-zz' },
+      };
+      const summary = () => flooding.request('call', NOBODY);
+      for (let i = 0; i < 60; i += 1) {
+        expect((await summary()).result?.isError).toBeUndefined();
+      }
+      for (let i = 0; i < 3; i += 1) {
+        const refused = (await summary()).result;
+        expect(readAgentErrorCode(refused)).toBe('RATE_LIMITED');
+        const body = JSON.parse(
+          (refused?.content as { text: string }[])[0].text
+        );
+        expect(body.error.retry_after_ms).toBe(60_000);
+      }
+      expect(refusedRows('RATE_LIMITED')).toHaveLength(1);
+      expect(refusedRows('RATE_LIMITED')[0].meta).toMatchObject({
+        host_id: 'claude-code',
+        tool: 'find-contacts',
+      });
+
+      const other = await connect('codex-cli');
+      expect(
+        (await other.request('call', NOBODY)).result?.isError
+      ).toBeUndefined();
+
+      // Reconnect: a new proxy connection is a new session of the same host.
+      flooding.close();
+      const again = await connect('claude-code');
+      expect(
+        readAgentErrorCode((await again.request('call', NOBODY)).result)
+      ).toBe('RATE_LIMITED');
+      expect(refusedRows('RATE_LIMITED')).toHaveLength(1);
+
+      // The window frees a minute after the oldest counted call.
+      clock += 60_000;
+      expect(
+        (await again.request('call', NOBODY)).result?.isError
+      ).toBeUndefined();
+    });
+
+    it('a host that pulled the entity ceiling is still refused session_ceiling after it reconnects', async () => {
+      clock += 60_000;
+      const reader = await connect('codex-cli');
+      // The crossing call completes: the three seeded contacts come back.
+      const crossing = await reader.request('call', {
+        name: 'find-contacts',
+        arguments: { query: '' },
+      });
+      expect(crossing.result?.isError).toBeUndefined();
+      const succeeded = limitAudit.records.at(-1)!;
+      expect(succeeded.meta.outcome).toBe('succeeded');
+      expect(
+        (succeeded.meta.entity_ids_returned as string[]).length
+      ).toBeGreaterThanOrEqual(3);
+
+      reader.close();
+      const back = await connect('codex-cli');
+      const refused = await back.request('call', { name: 'crm-summary' });
+      expect(readAgentErrorCode(refused.result)).toBe('RATE_LIMITED');
+      expect(limitAudit.records.at(-1)!.meta).toMatchObject({
+        host_id: 'codex-cli',
+        outcome: 'refused',
+        reason: 'session_ceiling',
+      });
+      expect(back.closed).toBe(false);
+    });
   });
 
   // ── Story 77.1: propose-contact through the ledger ─────────────────────────

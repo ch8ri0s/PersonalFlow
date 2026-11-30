@@ -87,6 +87,9 @@ function mockIpc(options: {
           },
         };
       }
+      if (channel === 'kg:privacy:listAgentHostGrants') {
+        return { success: true, data: [] };
+      }
       if (channel === 'kg:settings:update') {
         return typeof update === 'function'
           ? (update as () => Promise<unknown>)()
@@ -162,9 +165,9 @@ describe('MCPSettingsSection (Story 69.9)', () => {
     ).not.toBeInTheDocument();
   });
 
-  it('hosts agent-host and agent-activity slots', async () => {
+  it('hosts the agent-host matrix and the agent-activity entry', async () => {
     await renderPanel();
-    expect(screen.getByTestId('agent-host-settings-slot')).toBeInTheDocument();
+    expect(screen.getByTestId('agent-host-matrix')).toBeInTheDocument();
     expect(screen.getByTestId('agent-activity-entry')).toBeInTheDocument();
   });
 
@@ -441,16 +444,15 @@ describe('MCPSettingsSection (Story 69.9)', () => {
     }
   });
 
-  describe('What assistants may do (Story 71.3: the legacy-unnamed grant)', () => {
-    it('reads the legacy grant through kg:privacy, never an mcp_allow_* setting', async () => {
+  describe('What assistants may do (Story 71.4: the host matrix)', () => {
+    it('lists hosts through kg:privacy, never an mcp_allow_* setting, and has no interim switches', async () => {
       await renderPanel();
       await waitFor(() =>
-        expect(mockInvoke).toHaveBeenCalledWith(
-          'kg:privacy:getAgentHostGrant',
-          {
-            host_id: 'legacy-unnamed',
-          }
-        )
+        expect(
+          mockInvoke.mock.calls.some(
+            ([channel]) => channel === 'kg:privacy:listAgentHostGrants'
+          )
+        ).toBe(true)
       );
       const settingKeys = mockInvoke.mock.calls
         .filter(([channel]) => channel === 'kg:settings:get')
@@ -458,21 +460,18 @@ describe('MCPSettingsSection (Story 69.9)', () => {
       expect(settingKeys.some((key) => key?.startsWith('mcp_allow'))).toBe(
         false
       );
-      // No legacy grant in this mock and agent access on: the switches are
-      // disabled, and the note says to turn agent access off and on again.
-      expect(screen.getByTestId('mcp-allow-read-toggle')).toBeDisabled();
-      expect(screen.getByTestId('mcp-permission-no-host')).toHaveTextContent(
-        enMcp.permissions.noHostEnabledNote
+      expect(screen.queryByTestId('mcp-permission-toggles')).toBeNull();
+      expect(screen.queryByTestId('mcp-allow-read-toggle')).toBeNull();
+      expect(await screen.findByTestId('agent-host-empty')).toHaveTextContent(
+        enMcp.hosts.empty
       );
     });
 
     it('promises call-time effect, not a reconnect, in en and fr', () => {
       for (const locale of [en, fr]) {
-        const permissions = locale.settings.integrations.mcp.permissions;
-        expect(permissions.enabledNote).not.toMatch(/reconn/i);
-        expect(permissions.readDisabledNote).not.toMatch(/reconn/i);
-        expect(permissions.noHostNote.length).toBeGreaterThan(0);
-        expect(permissions.noHostEnabledNote.length).toBeGreaterThan(0);
+        const hosts = locale.settings.integrations.mcp.hosts;
+        expect(hosts.description).not.toMatch(/reconn/i);
+        expect(hosts.notes.saved).not.toMatch(/reconn/i);
       }
     });
   });

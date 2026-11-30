@@ -215,6 +215,7 @@ exports[`IPC Contract Integrity > channel snapshot > registered channel list mat
   "kg:privacy:getTelemetryStatus",
   "kg:privacy:grantConsent",
   "kg:privacy:hasConsent",
+  "kg:privacy:listAgentHostGrants",
   "kg:privacy:revokeConsent",
   "kg:privacy:setTelemetryEnabled",
   "kg:privacy:updateAgentHostGrant",

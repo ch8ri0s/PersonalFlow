@@ -120,6 +120,7 @@ export function testAuditor(
     keychain?: ParamsHashKeychain;
     now?: () => number;
     schedule?: CoalescerScheduler;
+    onRecorded?: () => void;
   } = {}
 ) {
   return createAgentCallAuditor({
@@ -129,6 +130,7 @@ export function testAuditor(
     }),
     now: options.now,
     schedule: options.schedule,
+    onRecorded: options.onRecorded,
   });
 }
 

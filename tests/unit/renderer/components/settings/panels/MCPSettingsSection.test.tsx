@@ -424,7 +424,7 @@ describe('MCPSettingsSection (Story 69.9)', () => {
     expect(status).toHaveAttribute('aria-live', 'polite');
   });
 
-  it('asks the page to open Privacy → Audit Log on the recorded entry', async () => {
+  it('opens the recorded entry in Privacy → Audit Log, and Agent Activity in its tab (71.6)', async () => {
     const onNavigate = vi.fn();
     window.addEventListener(SETTINGS_NAVIGATE_EVENT, onNavigate);
     try {
@@ -437,7 +437,7 @@ describe('MCPSettingsSection (Story 69.9)', () => {
 
       expect(onNavigate.mock.calls.map(([event]) => event.detail)).toEqual([
         { tab: 'privacy', section: 'audit', entryId: 'audit-123' },
-        { tab: 'privacy', section: 'audit' },
+        { tab: 'agentActivity' },
       ]);
     } finally {
       window.removeEventListener(SETTINGS_NAVIGATE_EVENT, onNavigate);

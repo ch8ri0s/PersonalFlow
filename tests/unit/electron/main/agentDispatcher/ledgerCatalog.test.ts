@@ -32,10 +32,13 @@ describe('ledgerCatalog', () => {
     await headless.close();
   });
 
-  it('serves every read entry of the full profile and nothing else', () => {
+  it('serves every read and propose-only entry of the full profile and nothing else', () => {
     expect(servedEntries('full').map((e) => e.name)).toEqual(
-      AGENT_CATALOG.filter((e) => e.class === 'read').map((e) => e.name)
+      AGENT_CATALOG.filter(
+        (e) => e.class === 'read' || e.class === 'propose-only'
+      ).map((e) => e.name)
     );
+    expect(servedEntries('full').some((e) => e.class === 'write')).toBe(false);
     expect(servedEntries('slim')).toEqual([]);
   });
 

@@ -8,6 +8,7 @@
  * text, argument names, error text or sizes.
  *
  * - `outcome` / `reason`: a typed refusal code → `refused` with that code;
+ *   a proposal the pending cap refused (77.1) → `refused` / `pending_cap`;
  *   a call refused by the full call queue (70.4) → `refused` / `queue_full`;
  *   a throw → `failed` / `internal_error`; an untyped `isError` →
  *   `failed` / `tool_error`; otherwise `succeeded` / null.
@@ -51,6 +52,11 @@ export interface CreateAgentCallAuditorOptions {
   /** Clock of the coalescing windows (tests). */
   now?: () => number;
   schedule?: CoalescerScheduler;
+  /**
+   * Story 71.6: called after a row (call or coalesced summary) was written,
+   * so main can tell an open Agent Activity panel. Never fails the call.
+   */
+  onRecorded?: () => void;
 }
 
 export interface AgentCallAuditorWithLifecycle extends AgentCallAuditor {
@@ -118,6 +124,10 @@ function classify(outcome: AgentCallOutcome, hasher: ParamsHasher): Classified {
       if (code) {
         return { ...base, outcome: 'refused', reason: outcome.reason ?? code };
       }
+      // Story 77.1: a tool that ran but refused its item (`pending_cap`).
+      if (outcome.reason && outcome.result.isError !== true) {
+        return { ...base, outcome: 'refused', reason: outcome.reason };
+      }
       if (outcome.result.isError === true) {
         return { ...base, outcome: 'failed', reason: 'tool_error' };
       }
@@ -180,11 +190,24 @@ export function createAgentCallAuditor(
           tool: record.tool,
           outcome: record.outcome,
         });
+        return;
       }
     } catch (error) {
       logger.error('Agent call audit write threw', {
         tool: record.tool,
         outcome: record.outcome,
+        error: error instanceof Error ? error.name : typeof error,
+      });
+      return;
+    }
+    notifyRecorded();
+  }
+
+  function notifyRecorded(): void {
+    try {
+      options.onRecorded?.();
+    } catch (error) {
+      logger.warn('Agent activity broadcast failed', {
         error: error instanceof Error ? error.name : typeof error,
       });
     }

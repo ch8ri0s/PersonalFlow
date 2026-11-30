@@ -143,7 +143,7 @@ closing the app, not changing Settings.
 | `get-network` | read | Show who a PersonalFLOW contact knows — direct connections (depth 1) or extended network (depth 2). |
 | `get-relations` | read | List the relationships of a PersonalFLOW entity (contact, company, …), optionally filtered by direction. |
 | `link-contacts` | write | Create a typed relationship between two PersonalFLOW contacts with optional context. |
-| `propose-contact` | propose-only | Queue a person you discovered (e.g. an email correspondent) as a suggestion the user reviews in PersonalFLOW's Suggestions view. Applies the app's noise filter and dedup; never creates the contact directly. |
+| `propose-contact` | propose-only | Queue a person you discovered (e.g. an email correspondent) as a suggestion the user reviews in PersonalFLOW's Suggestions view. Applies the app's noise filter and dedup; a person who may already be a contact is queued flagged `possible_duplicate_of` an existing contact id for the user to decide. It never merges, and never creates the contact directly. |
 | `query-entities` | read | Query PersonalFLOW knowledge-graph entities by type with optional name/company filters. Returns compact entity summaries. |
 | `record-interaction` | write | Record an email, meeting, call or message with a contact so PersonalFLOW's 'last contacted' stays current. Idempotent per source_ref; stores no message content. |
 | `remove-relation` | write | End a relationship between entities on the date it ended (ended_on, required). History is preserved for point-in-time queries. Deleting a relation is done in the PersonalFLOW app. |
@@ -187,6 +187,27 @@ future lookup and looks exactly like a fact the user recorded themselves.
 notes are durable and readable outside the app. Prefer one substantive note over
 several fragments.
 
+**Every write answers with a `result`.** Read it before you tell the user
+anything was saved:
+
+- `"applied"` — the graph changed.
+- `"proposed"` — nothing changed yet. A suggestion, named by `suggestion_id`,
+  waits for the user in the Suggestions Inbox. Say it is waiting for their
+  approval, never that it was added.
+- `"refused"` — nothing was written; `reason` says why (`already_contact`,
+  `already_pending`, `dismissed`, `invalid`, `pending_cap`, …). Do not retry a
+  refused item unchanged.
+
+`reason: "pending_cap"` means this session already has the maximum number of
+proposals waiting. Stop proposing and ask the user to review the Suggestions
+Inbox first.
+
+A `"proposed"` answer with `possible_duplicate_of` means the person may already
+be that existing contact (an id; look it up with `get-contact` if you need its
+name). The proposal waits flagged for the user, who decides whether it is a new
+contact or the same person and merges it in the app. Tell them so; do not
+re-propose, and do not try to merge or update the existing contact yourself.
+
 ## Keeping the CRM current from email
 
 When you also have an email tool on this connection, you are the bridge the
@@ -204,6 +225,13 @@ and the `triage-inbox` prompt walks through them:
   people you discovered on your own**: the user confirms every AI-derived
   contact before it enters the graph. Reserve `add-contact` for people the user
   asked you to add.
+
+  Pass `origin` to say where the person's details came from:
+  `"host_connector"` (one of your own connectors, such as the mailbox),
+  `"user_request"` (the user asked you to add them) or `"pasted_content"`
+  (text the user pasted or you read elsewhere). It is shown to the user on the
+  proposal; when you leave it out, or send another value, it is recorded as
+  `"pasted_content"`.
 
 Work from headers. Skip newsletters, notifications and noreply aliases without
 comment, and never pass a company you inferred from a domain as fact.

@@ -5,7 +5,8 @@
  * Story 70.6 — the tray's Agent Activity: the root listener receives
  * `app:open-agent-activity` and routes to Settings through `navigateClassic`
  * (the one way to a shell route, AD-116) with router state the Settings page
- * reads once mounted. Real uiStore and router registration.
+ * reads once mounted, which opens Agent Activity (71.6). Real uiStore and
+ * router registration.
  */
 import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
@@ -15,7 +16,7 @@ import '@testing-library/jest-dom';
 import { useOpenAgentActivity } from '../../../../src/renderer/src/hooks/app/useOpenAgentActivity';
 import { useClassicRouterRegistration } from '../../../../src/renderer/src/layout/useClassicRouterRegistration';
 import { useUIStore } from '../../../../src/renderer/src/stores/uiStore';
-import { isPrivacyAuditRouterState } from '../../../../src/renderer/src/pages/settings/settingsNavigation';
+import { isAgentActivityRouterState } from '../../../../src/renderer/src/pages/settings/settingsNavigation';
 import { OPEN_AGENT_ACTIVITY_EVENT } from '../../../../src/shared/ipcChannelAllowlist';
 
 type Callback = (data?: unknown) => void;
@@ -25,7 +26,7 @@ const LocationProbe: React.FC = () => {
   return (
     <div data-testid="location">
       {location.pathname}|
-      {isPrivacyAuditRouterState(location.state) ? 'audit' : 'none'}
+      {isAgentActivityRouterState(location.state) ? 'agentActivity' : 'none'}
     </div>
   );
 };
@@ -50,7 +51,7 @@ describe('useOpenAgentActivity (Story 70.6)', () => {
     useUIStore.setState({ viewMode: 'classic' });
   });
 
-  it('routes to Settings with the audit-log router state', () => {
+  it('routes to Settings with the Agent Activity router state (Story 71.6)', () => {
     render(
       <MemoryRouter initialEntries={['/contacts']}>
         <Root />
@@ -60,7 +61,9 @@ describe('useOpenAgentActivity (Story 70.6)', () => {
 
     act(() => listeners.get(OPEN_AGENT_ACTIVITY_EVENT)?.());
 
-    expect(screen.getByTestId('location')).toHaveTextContent('/settings|audit');
+    expect(screen.getByTestId('location')).toHaveTextContent(
+      '/settings|agentActivity'
+    );
   });
 
   it('leaves Graph mode on the way', () => {
@@ -72,6 +75,8 @@ describe('useOpenAgentActivity (Story 70.6)', () => {
     );
     act(() => listeners.get(OPEN_AGENT_ACTIVITY_EVENT)?.());
     expect(useUIStore.getState().viewMode).toBe('classic');
-    expect(screen.getByTestId('location')).toHaveTextContent('/settings|audit');
+    expect(screen.getByTestId('location')).toHaveTextContent(
+      '/settings|agentActivity'
+    );
   });
 });

@@ -4,6 +4,16 @@
  * Verifies source-agnostic classify → parse → score → create pipeline.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+
+const { logger_debug } = vi.hoisted(() => ({ logger_debug: vi.fn() }));
+vi.mock('../../../../../src/utils/logger', () => ({
+  logger: {
+    debug: logger_debug,
+    info: vi.fn(),
+    warn: vi.fn(),
+    error: vi.fn(),
+  },
+}));
 import { ContactSuggestionPipeline } from '../../../../../src/services/kg/integrations/ContactSuggestionPipeline';
 import type { DiscoveredContact } from '../../../../../src/services/kg/integrations/GmailScanService.types';
 import {
@@ -287,6 +297,119 @@ describe('ContactSuggestionPipeline', () => {
       expect(result.data?.total_discovered).toBe(75);
       expect(result.data?.suggestions_created).toBe(75);
       expect(repo.create).toHaveBeenCalledTimes(75);
+    });
+  });
+
+  // Story 77.1 (AD-24): a dispatcher-routed agent proposal.
+  describe('agent proposals (provenance stamp)', () => {
+    const provenance = {
+      host_id: 'claude-code',
+      session_id: 'sess-1',
+      tool: 'propose-contact',
+      origin: 'user_request' as const,
+      at: '2026-11-26T10:00:00.000Z',
+    };
+
+    function agentRepo(created: { id: string } | null = { id: 'sug-a' }) {
+      return {
+        ...createMockSuggestionRepo(),
+        createWithinPendingCap: vi.fn().mockResolvedValue(created),
+      };
+    }
+
+    it('stamps provenance, stores the fixed confidence and keeps the score as agent_confidence', async () => {
+      const capped = agentRepo();
+      const result = await pipeline.processDiscoveredContacts(
+        [makeContact({ email: 'ada@corp.com', name: 'Ada Lovelace' })],
+        capped as any,
+        'agent:claude-code',
+        { provenance }
+      );
+
+      expect(capped.create).not.toHaveBeenCalled();
+      const [input, cap] = capped.createWithinPendingCap.mock.calls[0];
+      expect(cap).toEqual({
+        sourceContext: 'agent:claude-code',
+        sessionId: 'sess-1',
+        limit: 50,
+      });
+      expect(input.confidence).toBe(0.5);
+      expect(input.sourceContext).toBe('agent:claude-code');
+      expect(input.payload.provenance).toEqual(provenance);
+      expect(typeof input.payload.agent_confidence).toBe('number');
+      expect(result.data).toMatchObject({
+        suggestions_created: 1,
+        pending_cap_refused: 0,
+        suggestion_ids: ['sug-a'],
+      });
+    });
+
+    it('counts a capped create that wrote nothing as pending_cap_refused', async () => {
+      const capped = agentRepo(null);
+      const result = await pipeline.processDiscoveredContacts(
+        [makeContact({ email: 'ada@corp.com' })],
+        capped as any,
+        'agent:claude-code',
+        { provenance }
+      );
+      expect(result.data).toMatchObject({
+        suggestions_created: 0,
+        pending_cap_refused: 1,
+        suggestion_ids: [],
+      });
+    });
+
+    it('leaves non-agent sources unstamped, scored and uncapped', async () => {
+      await pipeline.processDiscoveredContacts(
+        [makeContact({ email: 'ada@corp.com' })],
+        repo as any,
+        'gmail_scan'
+      );
+      const [input] = repo.create.mock.calls[0];
+      expect(input.payload.provenance).toBeUndefined();
+      expect(input.payload.agent_confidence).toBeUndefined();
+      expect(input.confidence).not.toBe(undefined);
+    });
+  });
+
+  // Story 77.2: the near-duplicate flag is an entity id in the payload.
+  describe('possible duplicate flag', () => {
+    it('copies possible_duplicate_of into the payload as an id only', async () => {
+      await pipeline.processDiscoveredContacts(
+        [
+          makeContact({
+            email: 'jon@corp.com',
+            possible_duplicate_of: 'c-john',
+          }),
+        ],
+        repo as any,
+        'mcp-agent'
+      );
+      const [input] = repo.create.mock.calls[0];
+      expect(input.payload.possible_duplicate_of).toBe('c-john');
+    });
+
+    it('omits the key when the person is not flagged', async () => {
+      await pipeline.processDiscoveredContacts(
+        [makeContact({ email: 'jon@corp.com' })],
+        repo as any,
+        'mcp-agent'
+      );
+      const [input] = repo.create.mock.calls[0];
+      expect(input.payload).not.toHaveProperty('possible_duplicate_of');
+    });
+
+    it('logs a failed create without the raw address', async () => {
+      logger_debug.mockClear();
+      repo.create.mockRejectedValueOnce(new Error('db locked'));
+      await pipeline.processDiscoveredContacts(
+        [makeContact({ email: 'jon.smith@corp.com' })],
+        repo as any,
+        'mcp-agent'
+      );
+      const logged = JSON.stringify(logger_debug.mock.calls);
+      expect(logged).not.toContain('jon.smith@corp.com');
+      expect(logged).toContain('j***@corp.com');
     });
   });
 });

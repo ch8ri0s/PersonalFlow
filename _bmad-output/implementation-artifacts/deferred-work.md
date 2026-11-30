@@ -2902,6 +2902,7 @@ source_spec: `_bmad-output/planning-artifacts/epics/epic-77-agents-propose-i-dec
 severity: medium
 update: 2026-11-20, Story 71.3: `CONSENT_DEFAULTS` no longer exists. The headless write tools now run when the `legacy-unnamed` grant gives them `propose` (the default once agent access is on, except `remove-relation`, which defaults to `off`), as direct writes under divergence C (DW-293). The attribution gap below is unchanged.
 reason: Notis refuses a write whose caller has not declared an agent name, so every write is attributable and never reads as the user's own. PersonalFLOW plans the same in two halves. The audit half is done: since Story 71.2 the ledger dispatcher writes the AD-25 tuple `{ at, host_id, session_id, profile, tool, outcome, reason, entity_ids_returned, params_hash }` (`src/electron/main/agentDispatcher/agentCallAuditor.ts`), with `host_id` from the self-asserted `--host` in `hello`. The data half is still open: Story 77.1 (the `{ host_id, session_id, tool, origin, at }` stamp in `payload.provenance`) and Story 77.6 (`created_by` = `agent:<host_id>`) are backlog. Until they ship: (1) six `write`-class tools (`add-contact`, `update-contact`, `add-note`, `record-interaction`, `link-contacts`, `remove-relation`) write directly once `mcp_enabled` is on, because `CONSENT_DEFAULTS.write` is `true` in `src/mcp/consent.ts`; (2) none of them stamps the host on what it writes, and only `record-interaction` stamps a source, the generic `'agent'`. A record written by an agent therefore cannot be traced to its host from the graph itself, only by joining the audit's `entity_ids_returned`. (3) The headless server path (`src/mcp/server.ts` → `setupServerTools` → `installAuditLogging` in `src/mcp/audit.ts`) still records "AI agent invoked MCP tool …" with no host, by design since it has no session. Options: (a) leave it, since 77.1/77.6 close it and AD-23 turns host writes into proposals; (b) until then, stamp `source_context: agent:<host_id>` on the observations the six write tools create, reusing the dispatcher's `host_id`. Do NOT add a `dry_run` parameter to the write tools. AD-23 makes host writes proposals by default, which is a stronger preview than a dry run; revisit only if Story 79.2 Direct Write ships without one.
+update: 2026-11-26, Story 77.1: the proposal half of the data gap is closed. A `propose-contact` call through the ledger dispatcher is stored with `source_context = agent:<host_id>` and `payload.provenance = { host_id, session_id, tool, origin, at }` (`src/mcp/plugins/contacts/tools/proposeContact.ts`, `ContactSuggestionPipeline`), and 77.6's applier writes `created_by = agent:<host_id>` when it is approved. Still open until 77.4 / 77.5 route them through proposals: the six write-class tools are not served to ledger hosts, and on the headless path they still write directly with no host stamp.
 status: open
 
 ### DW-291: Five integration descriptors and a second `ConnectorRegistry` drift from AD-9; consolidate toward one manifest per integration
@@ -3911,6 +3912,18 @@ origin: research note `_bmad-output/planning-artifacts/research/technical-code-m
 location: src/electron/main/agentDispatcher/agentDispatcher.ts, src/mcp/catalog/registerCatalog.ts
 severity: low
 reason: Hosts now run tools from code (Anthropic programmatic tool calling, host-side code mode), so one script can issue many calls back to back with no model turn in between. The AD-22 pipeline is per call by design, but no test drives it that way. Add an integration test where one host session issues a burst of read calls and assert: one audit row per call, the rate limit refuses the calls over the limit with a typed error, and the response filter (redacted fields, AD-25) applies to every response. Not a known defect; a missing proof. The id skips DW-356 to DW-359 because open branches already use them.
+
+- source_spec: none
+  summary: Story 77.1 contact-page half — on a contact's detail page, fields that came from approved agent proposals show "via {host}, {date} · accepted by you", derived from the approved proposals and never from entity properties (FR-8, UX-DR5).
+  evidence: Split from Story 77.1 by Olivier on 2026-11-26 (bmad-build multi-goal check, "A + B now, C later"); it reads the provenance stamp 77.1 adds, so it ships after it.
+
+### DW-371: The agent pending cap is per (host, session), so a host that reconnects starts a fresh 50
+
+origin: Story 77.1 review (edge-case hunter), 2026-11-27
+location: src/repositories/aiSuggestion/AISuggestionCRUDRepository.ts (`createWithinPendingCap`), src/services/kg/integrations/ContactSuggestionPipeline.ts
+source_spec: `_bmad-output/implementation-artifacts/spec-77-1-every-agent-proposal-says-which-agent-sent-it-and-asking-first-becomes-the-default.md`
+severity: medium (unverified in practice)
+reason: The frozen 77.1 rule keys the cap on `(host_id, session_id)`. A session is one proxy connection, so a host that hits the cap can reconnect and propose 50 more, and loop. The 71.8 write budget (20/min per host, if #1107 lands) bounds the rate but not the Inbox total. A host-wide pending ceiling (e.g. count `source_context = agent:<host>` regardless of session) would bound it; that changes the frozen rule, so it needs Olivier's call. Number chosen past dev's DW-366 and the open PRs' DW-350..353/367..370/375..377 (renumbered from DW-357, then DW-366, which dev took).
 status: open
 
 ### DW-367: A failed scan preload makes same-source read the repository once per pair, with no per-pair guard
@@ -3950,6 +3963,33 @@ severity: low
 reason: DW-335 redacts the contact's own audit rows and every suggestion linked to it. An approval that did not touch the contact row itself but changed its relations, observations or its Email/Phone entities (e.g. an opaque engine updating a `works_at`, or a later approval editing the contact's Email entity) records those rows with `entity_id` = the relation, observation or Email/Phone id. Their `before_json` (the row as it was: the contact's id, relation properties, the email address) stays after the contact is deleted, and the suggestion is not linked to the contact, so its payload stays too. Extend the match to audit rows whose `before_json` row names the contact (`from_entity_id` / `to_entity_id` / `entity_id`) and to rows of the contact's owned Email/Phone entities (via `has_email` / `has_phone`), or record the owning contact id on each audit row so one indexed update covers them.
 status: open
 
+### DW-378: "Keep as new" on a flagged agent proposal records no keep-separate decision
+
+origin: Story 77.2 review (blind hunter), 2026-11-27
+location: src/services/kg/workflows/suggestionApproval/suggestionAppliers.ts (`createEntityApplier`), src/renderer/src/components/suggestions/SuggestionCard.tsx
+source_spec: `_bmad-output/implementation-artifacts/spec-77-2-a-proposed-person-who-may-already-be-a-contact-is-flagged-not-duplicated.md`
+severity: medium
+reason: Keep as new runs the plain approve path and drops `possible_duplicate_of`, so the new contact and the flagged one carry no keep-separate pair; the next dedup scan can offer the same pair the user just rejected. Recording a keep-separate pair on approval would honour the decision. Number chosen past dev's DW-368 and the open PRs' DW-350..353/369..377 (renumbered from DW-358..360, then DW-367..368, which dev took).
+status: open
+
+### DW-379: Proposal duplicate scoring reads only a candidate's `properties.email`
+
+origin: Story 77.2 review (blind hunter) and build notes, 2026-11-27
+location: src/services/kg/agentSurface/ProposalDuplicateMatcher.ts (`candidateFields`)
+source_spec: `_bmad-output/implementation-artifacts/spec-77-2-a-proposed-person-who-may-already-be-a-contact-is-flagged-not-duplicated.md`
+severity: medium
+reason: Contacts added through `add-contact` keep their address on `Email` entities / `emails[]`, so the email field compares as missing and a name variant ("Jon"/"John Smith", no shared company) scores `review` and is flagged, while the same person with a stored `email` scores `no_match`. Feeding the candidate's primary `has_email` address into the record would make the outcome consistent. Errs toward flagging; the user still decides.
+status: open
+
+### DW-369: A spelling variant with no shared company is not flagged as a possible duplicate
+
+origin: Story 77.2 build, decided by Olivier 2026-11-27
+location: src/services/kg/agentSurface/ProposalDuplicateMatcher.ts, scoring/UnifiedDedupMatcher.ts
+source_spec: `_bmad-output/implementation-artifacts/spec-77-2-a-proposed-person-who-may-already-be-a-contact-is-flagged-not-duplicated.md`
+severity: low
+reason: The candidate search was widened (last name, inferred company), but the unchanged scorer rates "Jon Smith" vs "John Smith" with different emails and no shared company `no_match`. Catching it needs a scorer or threshold change for proposals, which 77.2 forbids.
+status: open
+
 ### DW-350: No test covers a failed audit on the pending-host revoke (Ignore) path
 
 origin: Story 71.4 review (verification gap), 2026-11-25
@@ -3968,7 +4008,37 @@ severity: medium (unverified for 71.6 needs)
 reason: `ConsentAuditMetadata` is `{ action, scopes }`. Agent-host grant, revoke and (since 71.4) update rows are told apart only by `host_id`, which the decoder validates but does not return, so a history reader cannot say which host changed or what changed. Pre-existing for grant/revoke; 71.4 adds `update` in the same shape. Story 71.6 (activity view) should add `hostId` (and, if needed, the changed field names) to the decoded shape; check the 72.4 response-filter architecture test before naming redaction fields there.
 status: open
 
-### DW-369: Story 70.8 must move `pflow` from the headless database path to a ledger client
+### DW-350: No test covers a failed audit on the pending-host revoke (Ignore) path
+
+origin: Story 71.4 review (verification gap), 2026-11-25
+location: src/services/kg/privacy/ConsentService.ts (writeRevoke, host path with no Consent)
+source_spec: `_bmad-output/implementation-artifacts/spec-71-4-revoke-a-single-agent-without-breaking-the-others.md`
+severity: low
+reason: 71.4 makes revoking a pending host create a revoked Consent and then its audit row, relying on the `hostWrite` → `runConsentWrite` transaction to roll the Consent back if the audit write fails. That rollback is tested for grant only. Add a case where `audit.logEvent` fails on `revokeHost` for a pending host: the result fails, no Consent entity remains, and the host still reads `pending`. Natural moment: when 71.6 starts reading this audit trail.
+status: open
+
+### DW-351: The consent audit decoder drops `host_id` for every agent-host row
+
+origin: Story 71.4 review (blind hunter), 2026-11-25
+location: src/services/kg/privacy/consentAuditMetadata.ts (`ConsentAuditMetadata`)
+source_spec: `_bmad-output/implementation-artifacts/spec-71-4-revoke-a-single-agent-without-breaking-the-others.md`
+severity: medium (unverified for 71.6 needs)
+reason: `ConsentAuditMetadata` is `{ action, scopes }`. Agent-host grant, revoke and (since 71.4) update rows are told apart only by `host_id`, which the decoder validates but does not return, so a history reader cannot say which host changed or what changed. Pre-existing for grant/revoke; 71.4 adds `update` in the same shape. Story 71.6 (activity view) should add `hostId` (and, if needed, the changed field names) to the decoded shape; check the 72.4 response-filter architecture test before naming redaction fields there.
+
+- source_spec: none
+  summary: Story 71.6 retention half — audit retention adjustable within 30–365 days (default 90, out-of-range refused and previous value kept), replacing the hard-coded 90 days in `AuditLogService`, and `cleanupOldEntries` run at startup and daily (no caller today).
+  evidence: Split from Story 71.6 by Olivier on 2026-11-25 (bmad-build multi-goal check, "Split, panel first"); independently shippable from the Agent Activity panel, whose spec is `spec-71-6-review-agent-activity-in-plain-language.md`. Until it lands, audit rows are never purged.
+
+### DW-352: Agent Activity reads scan every audit row through nested json_extract, with no index, while audit rows are never purged
+
+origin: Story 71.6 review (blind hunter), 2026-11-25
+location: src/repositories/AgentActivityRepository.ts
+source_spec: `_bmad-output/implementation-artifacts/spec-71-6-review-agent-activity-in-plain-language.md`
+severity: medium (unverified)
+reason: Each list page runs the filtered scan twice (rows + COUNT) and the counter once more, on every live reload (throttled to 1/s). The AuditLog table only grows until the 71.6 retention half lands. Measure the reader against a large seeded audit table (e.g. 100k rows); if it is slow, add an expression index or a denormalised agent-call column. Natural moment: the retention follow-up.
+status: open
+
+### DW-380: Story 70.8 must move `pflow` from the headless database path to a ledger client
 
 origin: CLI agent gate (`feature/cli-agent-gate`), 2026-11-30
 location: src/cli/lib/agentCall.ts (connectAgentSession), src/cli/lib/bootstrap.ts (headlessInit), src/mcp/headlessServer.ts, src/mcp/proxy/

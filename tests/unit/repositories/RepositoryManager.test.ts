@@ -162,6 +162,13 @@ describe('RepositoryManager', () => {
       expect(manager.getAgentScopeRepository()).toBe(scopeRepo);
     });
 
+    it('should get the agent activity repository, one instance per manager (Story 71.6)', () => {
+      const activityRepo = manager.getAgentActivityRepository();
+
+      expect(typeof activityRepo.listAgentCalls).toBe('function');
+      expect(manager.getAgentActivityRepository()).toBe(activityRepo);
+    });
+
     it('should return null for vector repository when not configured', () => {
       const vectorRepo = manager.getVectorRepository();
 

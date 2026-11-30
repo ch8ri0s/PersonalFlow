@@ -140,6 +140,11 @@ export interface SuggestionQueryOptions {
   suggestionType?: SuggestionType | SuggestionType[];
   sourceContext?: string;
   /**
+   * Story 77.1: only rows whose `source_context` starts with this prefix
+   * (case-sensitive), e.g. `agent:` for the Inbox's From agents filter.
+   */
+  sourceContextPrefix?: string;
+  /**
    * Filter to suggestions whose JSON `payload` carries `entity_id` equal
    * to this value. `ai_suggestions` has no `entity_id` column — the id
    * lives inside the payload blob — so the filter is pushed down via
@@ -155,6 +160,16 @@ export interface SuggestionQueryOptions {
   offset?: number;
   orderBy?: 'confidence' | 'created_at' | 'updated_at';
   orderDirection?: 'ASC' | 'DESC';
+}
+
+/**
+ * Story 77.1: the pending cap a capped create checks, per
+ * `(sourceContext, payload.provenance.session_id)`.
+ */
+export interface PendingCap {
+  sourceContext: string;
+  sessionId: string;
+  limit: number;
 }
 
 /**

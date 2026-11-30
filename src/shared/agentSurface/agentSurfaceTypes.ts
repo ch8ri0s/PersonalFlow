@@ -42,6 +42,35 @@ export function isAssistantHostId(value: unknown): value is AssistantHostId {
 }
 
 /**
+ * Story 71.6 (Olivier, 2026-11-25, conservative): whether a host can send
+ * what it reads to a cloud model. Only `lm-studio` and `anythingllm` are
+ * local; `goose`, `hermes` and `legacy-unnamed` count as cloud because they
+ * can use a cloud model. Read by Agent Activity's weekly counter.
+ */
+export const ASSISTANT_HOST_IS_CLOUD: Readonly<
+  Record<AssistantHostId, boolean>
+> = {
+  'claude-desktop': true,
+  'claude-code': true,
+  'codex-cli': true,
+  'chatgpt-desktop': true,
+  cursor: true,
+  goose: true,
+  hermes: true,
+  'lm-studio': false,
+  anythingllm: false,
+  'legacy-unnamed': true,
+};
+
+/** True for a cloud host; an id outside the closed set counts as cloud. */
+export function isCloudAssistantHost(hostId: string): boolean {
+  const entry = Object.entries(ASSISTANT_HOST_IS_CLOUD).find(
+    ([id]) => id === hostId
+  );
+  return entry ? entry[1] : true;
+}
+
+/**
  * The generic failure text of an agent tool call: the dispatcher's answer
  * when a tool or seam throws, and `add-contact`'s answer for every failure
  * (Story 72.5, D3), so a collision with a private record reads exactly like

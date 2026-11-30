@@ -20,6 +20,12 @@ export interface DiscoveredContact {
   from_count: number;
   /** Story 38.3: Number of emails where user sent TO this address (To/Cc) */
   to_count: number;
+  /**
+   * Story 77.2: id of an existing contact this person may already be (an
+   * agent proposal scored at or above the review band). Copied into the
+   * suggestion payload as an id only, never the contact's name.
+   */
+  possible_duplicate_of?: string;
 }
 
 /** A company extracted from email domain (Story 5.3) */

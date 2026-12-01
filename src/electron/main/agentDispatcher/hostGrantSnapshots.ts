@@ -11,7 +11,10 @@
  *   (keyed by its dispatch context), so the response filter applies exactly
  *   the grant the gate read for the same call, even if a write lands
  *   between the gate and the filter.
+ * - Story 71.9: the grant state the gate decided every call on (admitted or
+ *   refused) is remembered for that call too, for the first-call notifier.
  */
+import type { AgentHostState } from '../../../shared/agentSurface/agentHostGrant';
 import type { AssistantHostId } from '../../../shared/agentSurface/agentSurfaceTypes';
 import type { AgentHostGrantService } from '../../../services/kg/privacy/AgentHostGrantService';
 import type { AgentHostGrantSnapshot } from '../../../services/kg/privacy/agentHostGrantState';
@@ -32,11 +35,19 @@ export interface HostGrantSnapshots {
   remember(call: object, snapshot: AgentHostGrantSnapshot): void;
   /** The snapshot a call was admitted with, if any. */
   forCall(call: object): AgentHostGrantSnapshot | undefined;
+  /**
+   * Story 71.9: remember the grant state the gate decided a call on, whether
+   * it admitted or refused it (`pending` for a host it just made pending).
+   */
+  rememberDecision(call: object, state: AgentHostState): void;
+  /** The state the gate decided a call on; undefined when it read none. */
+  decisionFor(call: object): AgentHostState | undefined;
 }
 
 export function createHostGrantSnapshots(): HostGrantSnapshots {
   const cache = new Map<AssistantHostId, AgentHostGrantSnapshot>();
   const calls = new WeakMap<object, AgentHostGrantSnapshot>();
+  const decisions = new WeakMap<object, AgentHostState>();
   /** Bumped by every grant change: a load that straddles one is not cached. */
   let generation = 0;
   let subscribedTo: HostGrantSnapshotSource | null = null;
@@ -72,6 +83,12 @@ export function createHostGrantSnapshots(): HostGrantSnapshots {
     },
     forCall(call) {
       return calls.get(call);
+    },
+    rememberDecision(call, state) {
+      decisions.set(call, state);
+    },
+    decisionFor(call) {
+      return decisions.get(call);
     },
   };
 }

@@ -1496,6 +1496,7 @@
             "add-note": "Add a note",
             "record-interaction": "Record an interaction",
             "propose-contact": "Suggest a contact",
+            "propose-batch": "Suggest many contacts at once",
             "search-graph": "Search the network",
             "query-entities": "List records",
             "get-relations": "Read relationships",
@@ -4555,6 +4556,7 @@
       "link-contacts": "{{host}} proposed linking two contacts.",
       "remove-relation": "{{host}} proposed ending a relationship.",
       "propose-contact": "{{host}} suggested a new contact for your review.",
+      "propose-batch": "{{host}} suggested several new contacts for your review.",
       "unknownTool": "{{host}} completed a call."
     },
     "refused": "{{host}} was refused: {{reason}}.",
@@ -4575,6 +4577,7 @@
       "queue_full": "PersonalFLOW was busy with other calls",
       "session_ceiling": "it reached this session's limit",
       "pending_cap": "it already had too many proposals waiting for your review",
+      "over_limit": "it sent more people in one call than the limit allows",
       "invalid": "the request was not valid",
       "unknown": "for a reason PersonalFLOW does not recognise"
     },

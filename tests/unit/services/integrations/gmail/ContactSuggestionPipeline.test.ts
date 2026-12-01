@@ -331,7 +331,8 @@ describe('ContactSuggestionPipeline', () => {
       expect(cap).toEqual({
         sourceContext: 'agent:claude-code',
         sessionId: 'sess-1',
-        limit: 50,
+        // Story 77.3: the cap matches the batch limit.
+        limit: 500,
       });
       expect(input.confidence).toBe(0.5);
       expect(input.sourceContext).toBe('agent:claude-code');
@@ -410,6 +411,79 @@ describe('ContactSuggestionPipeline', () => {
       const logged = JSON.stringify(logger_debug.mock.calls);
       expect(logged).not.toContain('jon.smith@corp.com');
       expect(logged).toContain('j***@corp.com');
+    });
+  });
+
+  // Story 77.3: per-item outcomes aligned to the input; a prefetched set.
+  describe('per-item outcomes and a prefetched dedup set', () => {
+    it('reports one outcome per input contact, in input order', async () => {
+      repo.findWithOptions.mockImplementation(async (opts: any) =>
+        opts.status === 'dismissed'
+          ? [{ payload: { email: 'gone@corp.com' } }]
+          : []
+      );
+      repo.create
+        .mockResolvedValueOnce({ id: 'sug-1' })
+        .mockRejectedValueOnce(new Error('db locked'));
+      const result = await pipeline.processDiscoveredContacts(
+        [
+          makeContact({ email: 'ada@corp.com' }),
+          makeContact({ email: 'gone@corp.com' }),
+          makeContact({ email: 'noreply@corp.com', name: undefined }),
+          makeContact({ email: 'bob@corp.com' }),
+        ],
+        repo as any,
+        'gmail_scan'
+      );
+
+      expect(result.data?.outcomes).toEqual([
+        { status: 'created', suggestion_id: 'sug-1' },
+        { status: 'duplicate' },
+        { status: 'noise' },
+        { status: 'failed' },
+      ]);
+    });
+
+    it('reports a capped agent create as pending_cap', async () => {
+      const capped = {
+        ...createMockSuggestionRepo(),
+        createWithinPendingCap: vi.fn().mockResolvedValue(null),
+      };
+      const result = await pipeline.processDiscoveredContacts(
+        [makeContact({ email: 'ada@corp.com' })],
+        capped as any,
+        'agent:claude-code',
+        {
+          provenance: {
+            host_id: 'claude-code',
+            session_id: 's',
+            tool: 'propose-batch',
+            origin: 'host_connector',
+            at: '2026-11-27T00:00:00.000Z',
+          },
+        }
+      );
+      expect(result.data?.outcomes).toEqual([{ status: 'pending_cap' }]);
+    });
+
+    it('uses a prefetched set instead of scanning', async () => {
+      const result = await pipeline.processDiscoveredContacts(
+        [
+          makeContact({ email: 'ada@corp.com' }),
+          makeContact({ email: 'Known@Corp.com' }),
+        ],
+        repo as any,
+        'mcp-agent',
+        undefined,
+        { existing: new Set(['known@corp.com']) }
+      );
+
+      expect(repo.findWithOptions).not.toHaveBeenCalled();
+      expect(result.data).toMatchObject({
+        suggestions_created: 1,
+        duplicates_skipped: 1,
+      });
+      expect(result.data?.outcomes?.[1]).toEqual({ status: 'duplicate' });
     });
   });
 });

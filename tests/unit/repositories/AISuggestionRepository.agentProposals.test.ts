@@ -17,6 +17,7 @@ import {
   AISuggestionRepository,
   type CreateSuggestionInput,
 } from '../../../src/repositories/AISuggestionRepository';
+import { AGENT_PENDING_CAP } from '../../../src/shared/agentSurface/agentProposal';
 import { up as fixAiSuggestionsSchemaUp } from '../../../src/database/migrations/20260218100000-fix-ai-suggestions-schema';
 import { up as widenJobChangeUp } from '../../../src/database/migrations/20260713020000-widen-suggestion-type-job-change';
 
@@ -237,6 +238,75 @@ describe('AISuggestionRepository — agent proposals (Story 77.1)', () => {
         repo.createWithinPendingCap(agentInput('a@x.example', 's1'), cap('s1'))
       ).rejects.toThrow('Failed to create suggestion');
       expect(emit).not.toHaveBeenCalled();
+    });
+  });
+
+  // Story 77.3: the proposal tools' write-time pending re-check.
+  describe('findWithOptions({ payloadEmail, createdSince })', () => {
+    it('matches the address case-insensitively and only rows created since', async () => {
+      const old = await repo.createWithinPendingCap(
+        agentInput('Ada@X.example', 's1'),
+        cap('s1', 10)
+      );
+      db.prepare('UPDATE ai_suggestions SET created_at = ? WHERE id = ?').run(
+        '2026-01-01T00:00:00.000Z',
+        old!.id
+      );
+      const since = '2026-06-01T00:00:00.000Z';
+      const fresh = await repo.createWithinPendingCap(
+        agentInput('ada@x.example', 's1'),
+        cap('s1', 10)
+      );
+      await repo.createWithinPendingCap(
+        agentInput('bob@x.example', 's1'),
+        cap('s1', 10)
+      );
+      (repo as any).clearCache();
+
+      const all = await repo.findWithOptions({ payloadEmail: 'ada@x.example' });
+      expect(all.map((r) => r.id).sort((a, b) => a.localeCompare(b))).toEqual(
+        [old!.id, fresh!.id].sort((a, b) => a.localeCompare(b))
+      );
+      const recent = await repo.findWithOptions({
+        status: ['pending', 'deferred'],
+        payloadEmail: 'ada@x.example',
+        createdSince: since,
+      });
+      expect(recent.map((r) => r.id)).toEqual([fresh!.id]);
+    });
+  });
+
+  // Story 77.3 (decided 2026-11-27): the cap matches the batch limit.
+  describe('AGENT_PENDING_CAP', () => {
+    it('is 500, counting pending and deferred rows of one session', async () => {
+      expect(AGENT_PENDING_CAP).toBe(500);
+      const atCap = cap('s1', AGENT_PENDING_CAP);
+      for (let i = 0; i < AGENT_PENDING_CAP - 1; i++) {
+        expect(
+          await repo.createWithinPendingCap(
+            agentInput(`p${i}@x.example`, 's1'),
+            atCap
+          )
+        ).not.toBeNull();
+      }
+      // A deferred row still counts against the session's cap.
+      const last = await repo.createWithinPendingCap(
+        agentInput('last@x.example', 's1'),
+        atCap
+      );
+      await repo.defer(last!.id, 'user');
+      expect(
+        await repo.createWithinPendingCap(
+          agentInput('over@x.example', 's1'),
+          atCap
+        )
+      ).toBeNull();
+      expect(
+        await repo.createWithinPendingCap(
+          agentInput('other@x.example', 's2'),
+          cap('s2', AGENT_PENDING_CAP)
+        )
+      ).not.toBeNull();
     });
   });
 

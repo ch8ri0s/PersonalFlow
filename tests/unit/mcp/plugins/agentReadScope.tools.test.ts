@@ -431,6 +431,9 @@ describe('propose-contact (D3)', () => {
       aiSuggestionRepository: {
         findWithOptions: vi.fn().mockResolvedValue([]),
       },
+      suggestionBlocklist: {
+        findBlockedEmails: vi.fn().mockResolvedValue(new Set()),
+      },
     };
     s.agentReadService = legacyAgentReads(s, { hidden });
     return s;

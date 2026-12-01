@@ -38,7 +38,34 @@ export interface SuggestionCreationResult {
      * creates are skipped.
      */
     suggestion_ids?: string[];
+    /**
+     * Story 77.3: what happened to each input contact, aligned to the input
+     * (`outcomes[i]` is `contacts[i]`).
+     */
+    outcomes?: ContactProposalOutcome[];
   };
+}
+
+/**
+ * Story 77.3: the fate of one input contact. `duplicate` = an address already
+ * in the dedup set (pending for this source, or dismissed); `failed` = the
+ * write itself was rejected (nothing written).
+ */
+export type ContactProposalOutcome =
+  | { status: 'created'; suggestion_id: string | null }
+  | { status: 'duplicate' }
+  | { status: 'noise' }
+  | { status: 'pending_cap' }
+  | { status: 'failed' };
+
+/**
+ * Story 77.3: options of one pipeline run. `existing` is a dedup set the
+ * caller already fetched (lower-cased addresses); with it the run skips its
+ * own pending / dismissed scans, so a caller proposing many people one after
+ * another pays those scans once.
+ */
+export interface PipelineRunOptions {
+  existing?: ReadonlySet<string>;
 }
 
 /**
@@ -58,6 +85,13 @@ interface Counters {
   noise_filtered: number;
   pending_cap_refused: number;
   suggestion_ids: string[];
+  outcomes: ContactProposalOutcome[];
+}
+
+/** A contact and its position in the run's input. */
+interface IndexedContact {
+  contact: DiscoveredContact;
+  index: number;
 }
 
 const BATCH_SIZE = 50;
@@ -80,12 +114,14 @@ export class ContactSuggestionPipeline {
    * @param suggestionRepo - Repository for persisting suggestions
    * @param sourceContext - Origin identifier (e.g. 'gmail_scan', 'outlook_scan', 'csv_import', 'agent:<host_id>')
    * @param agent - Story 77.1: the provenance stamp of a dispatcher-routed agent proposal
+   * @param options - Story 77.3: a prefetched dedup set
    */
   async processDiscoveredContacts(
     contacts: DiscoveredContact[],
     suggestionRepo: AISuggestionRepository,
     sourceContext: string,
-    agent?: AgentProposalStamp
+    agent?: AgentProposalStamp,
+    options: PipelineRunOptions = {}
   ): Promise<SuggestionCreationResult> {
     logger.info('ContactSuggestionPipeline: starting', {
       contactCount: contacts.length,
@@ -100,22 +136,23 @@ export class ContactSuggestionPipeline {
     const activityId = this.registerPipelineActivity(contacts.length);
 
     try {
-      const existingPending = await this.loadExistingPending(
-        suggestionRepo,
-        sourceContext
-      );
+      const existingPending =
+        options.existing ??
+        (await this.loadExistingPending(suggestionRepo, sourceContext));
       const counters: Counters = {
         created: 0,
         skipped_duplicates: 0,
         noise_filtered: 0,
         pending_cap_refused: 0,
         suggestion_ids: [],
+        outcomes: [],
       };
       let itemsProcessed = 0;
+      const indexed = contacts.map((contact, index) => ({ contact, index }));
 
       for (let i = 0; i < contacts.length; i += BATCH_SIZE) {
         const batch = this.deduplicateBatch(
-          contacts.slice(i, i + BATCH_SIZE),
+          indexed.slice(i, i + BATCH_SIZE),
           existingPending,
           counters
         );
@@ -158,6 +195,7 @@ export class ContactSuggestionPipeline {
           noise_filtered: counters.noise_filtered,
           pending_cap_refused: counters.pending_cap_refused,
           suggestion_ids: counters.suggestion_ids,
+          outcomes: counters.outcomes,
         },
       };
     } catch (error) {
@@ -257,13 +295,14 @@ export class ContactSuggestionPipeline {
 
   /** Filter out contacts that already have a pending suggestion. */
   private deduplicateBatch(
-    batch: DiscoveredContact[],
-    existingPending: Set<string>,
+    batch: IndexedContact[],
+    existingPending: ReadonlySet<string>,
     counters: Counters
-  ): DiscoveredContact[] {
-    return batch.filter((c) => {
-      if (existingPending.has(c.email.toLowerCase())) {
+  ): IndexedContact[] {
+    return batch.filter(({ contact, index }) => {
+      if (existingPending.has(contact.email.toLowerCase())) {
         counters.skipped_duplicates++;
+        counters.outcomes[index] = { status: 'duplicate' };
         return false;
       }
       return true;
@@ -272,7 +311,7 @@ export class ContactSuggestionPipeline {
 
   /** Classify, score, and persist a batch of contacts as suggestions. */
   private async processBatch(
-    batch: DiscoveredContact[],
+    batch: IndexedContact[],
     ctx: {
       suggestionRepo: AISuggestionRepository;
       sourceContext: string;
@@ -282,7 +321,7 @@ export class ContactSuggestionPipeline {
   ): Promise<void> {
     const { suggestionRepo, sourceContext, counters, agent } = ctx;
     const enriched = batch
-      .map((contact) => {
+      .map(({ contact, index }) => {
         const classification = this.classifier.classify(contact.email, {
           displayName: contact.name,
           fromCount: contact.from_count,
@@ -291,6 +330,7 @@ export class ContactSuggestionPipeline {
         });
         if (!classification.should_create_suggestion) {
           counters.noise_filtered++;
+          counters.outcomes[index] = { status: 'noise' };
           return null;
         }
         const parsedName = this.nameParser.parse(contact.name, contact.email);
@@ -301,7 +341,7 @@ export class ContactSuggestionPipeline {
           has_company_kg_match: !!contact.company?.matched_company_id,
           has_company_extracted: !!contact.company,
         });
-        return { contact, parsedName, score, classification };
+        return { contact, index, parsedName, score, classification };
       })
       .filter((item): item is NonNullable<typeof item> => item !== null);
 
@@ -358,20 +398,25 @@ export class ContactSuggestionPipeline {
   /** Tally fulfilled/rejected results. */
   private countResults(
     results: Array<PromiseSettledResult<{ id: string } | null>>,
-    enriched: Array<{ contact: DiscoveredContact }>,
+    enriched: Array<{ contact: DiscoveredContact; index: number }>,
     counters: Counters
   ): void {
     for (let j = 0; j < results.length; j++) {
       const settled = results[j];
+      const { index } = enriched[j];
       if (settled.status === 'fulfilled') {
         // A capped create resolves null when the session is at the cap.
         if (settled.value === null) {
           counters.pending_cap_refused++;
+          counters.outcomes[index] = { status: 'pending_cap' };
           continue;
         }
         counters.created++;
-        if (settled.value?.id) counters.suggestion_ids.push(settled.value.id);
+        const id = settled.value?.id ?? null;
+        if (id) counters.suggestion_ids.push(id);
+        counters.outcomes[index] = { status: 'created', suggestion_id: id };
       } else {
+        counters.outcomes[index] = { status: 'failed' };
         const rejected = results[j] as { status: 'rejected'; reason: unknown };
         const errorMessage =
           rejected.reason instanceof Error

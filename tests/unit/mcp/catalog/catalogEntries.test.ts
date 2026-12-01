@@ -37,6 +37,7 @@ const EXPECTED: ReadonlyArray<
   ['get-network', 'read', true, undefined, false],
   ['get-relations', 'read', true, undefined, false],
   ['link-contacts', 'write', false, false, false],
+  ['propose-batch', 'propose-only', false, false, false],
   ['propose-contact', 'propose-only', false, false, false],
   ['query-entities', 'read', true, undefined, false],
   ['record-interaction', 'write', false, false, true],
@@ -46,10 +47,10 @@ const EXPECTED: ReadonlyArray<
 ];
 
 describe('agent catalog entries', () => {
-  it('holds exactly the 18 tools, each once, in kebab-case', () => {
+  it('holds exactly the 19 tools, each once, in kebab-case', () => {
     const names = AGENT_CATALOG.map((e) => e.name);
 
-    expect(names).toHaveLength(18);
+    expect(names).toHaveLength(19);
     expect(new Set(names).size).toBe(names.length);
     for (const name of names) {
       expect(name).toMatch(/^[a-z]+(-[a-z]+)+$/);

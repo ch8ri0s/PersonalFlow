@@ -17,6 +17,7 @@ import type { ContactRelationService } from '../../services/kg/workflows/Contact
 import type { TagNormalizationService } from '../../services/kg/workflows/TagNormalizationService';
 import type { AgentReadService } from '../../services/kg/agentSurface/AgentReadService';
 import type { ProposalDuplicateMatcher } from '../../services/kg/agentSurface/ProposalDuplicateMatcher';
+import type { SuggestionBlocklistService } from '../../services/kg/workflows/suggestionApproval/SuggestionBlocklistService';
 import type { AuditLogSink } from '../auditSink';
 
 /**
@@ -74,6 +75,12 @@ export interface AgentSurfaceServices {
     ProposalDuplicateMatcher,
     'findPossibleDuplicate'
   >;
+  /**
+   * Story 77.3: the `dismissed_email_blocklist` (FR-25), read once per call
+   * so `propose-contact` / `propose-batch` refuse an address the user
+   * dismissed even after its dismissed suggestion was archived.
+   */
+  suggestionBlocklist: Pick<SuggestionBlocklistService, 'findBlockedEmails'>;
   /** `link-contacts` / `remove-relation` writes. */
   relationshipService: Pick<
     RelationshipService,

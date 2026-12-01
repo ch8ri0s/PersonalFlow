@@ -10,6 +10,7 @@ import { SettingsHeader } from './SettingsHeader';
 import { SettingsTabs } from './SettingsTabs';
 import { useSettingsLogic } from './useSettingsLogic';
 import { useSettingsNavigateListener } from './useSettingsNavigateListener';
+import { useAgentAccessRouterTarget } from './useAgentAccessRouterTarget';
 import { ServiceStatusDebug } from '../../components/ServiceStatusDebug';
 
 interface SettingsPageProps {
@@ -73,6 +74,7 @@ export const SettingsPage: FC<SettingsPageProps> = ({
     setActiveTab,
     clearSearch,
   });
+  useAgentAccessRouterTarget({ setActiveTab, clearSearch });
   const hasLoaded = useFirstLoadComplete(isLoading);
 
   if (!hasLoaded) {

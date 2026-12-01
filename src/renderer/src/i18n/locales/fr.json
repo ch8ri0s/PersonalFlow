@@ -1189,6 +1189,7 @@
             "add-note": "Ajouter une note",
             "record-interaction": "Enregistrer une interaction",
             "propose-contact": "Suggérer un contact",
+            "propose-batch": "Suggérer plusieurs contacts à la fois",
             "search-graph": "Rechercher dans le réseau",
             "query-entities": "Lister des fiches",
             "get-relations": "Lire les relations",
@@ -4555,6 +4556,7 @@
       "link-contacts": "{{host}} a proposé de relier deux contacts.",
       "remove-relation": "{{host}} a proposé de mettre fin à une relation.",
       "propose-contact": "{{host}} a suggéré un nouveau contact à examiner.",
+      "propose-batch": "{{host}} a suggéré plusieurs nouveaux contacts à examiner.",
       "unknownTool": "{{host}} a effectué un appel."
     },
     "refused": "{{host}} a été refusé : {{reason}}.",
@@ -4575,6 +4577,7 @@
       "queue_full": "PersonalFLOW était occupé par d'autres appels",
       "session_ceiling": "il a atteint la limite de cette session",
       "pending_cap": "il avait déjà trop de propositions en attente de votre validation",
+      "over_limit": "il a envoyé plus de personnes en un appel que la limite ne le permet",
       "invalid": "la demande n'était pas valide",
       "unknown": "pour une raison que PersonalFLOW ne reconnaît pas"
     },

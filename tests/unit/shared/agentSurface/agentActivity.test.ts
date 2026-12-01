@@ -42,7 +42,7 @@ describe('Agent Activity vocabulary (Story 71.6)', () => {
       AGENT_CATALOG.map((entry) => [entry.name, entry.class])
     );
     expect(AGENT_TOOL_CLASSES).toEqual(catalog);
-    expect(Object.keys(AGENT_TOOL_CLASSES)).toHaveLength(18);
+    expect(Object.keys(AGENT_TOOL_CLASSES)).toHaveLength(19);
     expect(agentToolClass('not-a-tool')).toBeNull();
     expect(agentToolClass(null)).toBeNull();
   });

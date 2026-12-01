@@ -69,6 +69,17 @@ function toolFileFor(name: string): string {
   return matches[0];
 }
 
+/**
+ * Story 77.3: a tool whose handler runs another tool's per-item path reads
+ * the services that file reads too (`propose-batch` runs `proposeOne` from
+ * `proposeContact.ts`). Its `requires` must cover them; a reach past the
+ * services stays attributed to the file's own tool, so the allowlist does
+ * not grow.
+ */
+const DELEGATES_TO: Readonly<Record<string, readonly string[]>> = {
+  'propose-batch': ['propose-contact'],
+};
+
 function membersRead(source: string): Set<string> {
   return new Set(
     [...source.matchAll(/\bservices\??\.([A-Za-z]+)/g)].map((m) => m[1])
@@ -106,7 +117,10 @@ describe('agent tool bindings', () => {
 
   it('declares in `requires` exactly the services each tool reads', () => {
     for (const entry of AGENT_CATALOG) {
-      const read = [...membersRead(code(toolFileFor(entry.name)))]
+      const files = [entry.name, ...(DELEGATES_TO[entry.name] ?? [])].map(
+        toolFileFor
+      );
+      const read = [...new Set(files.flatMap((f) => [...membersRead(code(f))]))]
         .filter((m) => !NON_SERVICE_MEMBERS.has(m))
         .sort();
 
@@ -136,7 +150,7 @@ describe('agent tool bindings', () => {
       AGENT_CATALOG.filter((e) =>
         (e.requires as readonly string[]).includes('agentReadService')
       )
-    ).toHaveLength(17);
+    ).toHaveLength(18);
   });
 
   it('never reaches a merge or a delete', () => {

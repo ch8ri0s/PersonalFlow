@@ -5,6 +5,7 @@ import { useStartupOptimization } from './hooks/app/useStartupOptimization';
 import { useGmailOAuthCompleted } from './hooks/app/useGmailOAuthCompleted';
 import { useOutlookOAuthCompleted } from './hooks/app/useOutlookOAuthCompleted';
 import { useOpenAgentActivity } from './hooks/app/useOpenAgentActivity';
+import { useOpenAgentAccess } from './hooks/app/useOpenAgentAccess';
 import { GlobalConfirmationModal } from './components/GlobalConfirmationModal';
 import { getToastConfig } from './config/toastConfig';
 import { useTheme } from './hooks/app/useTheme';
@@ -29,6 +30,7 @@ const App: React.FC = () => {
   useGmailOAuthCompleted();
   useOutlookOAuthCompleted();
   useOpenAgentActivity();
+  useOpenAgentAccess();
 
   // Defer i18n initialization to prevent blocking startup
   useEffect(() => {

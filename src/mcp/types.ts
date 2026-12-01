@@ -28,6 +28,7 @@ import type { TagNormalizationService } from '../services/kg/workflows/TagNormal
 import type { ConsentService } from '../services/kg/privacy/ConsentService';
 import type { AgentReadService } from '../services/kg/agentSurface/AgentReadService';
 import type { ProposalDuplicateMatcher } from '../services/kg/agentSurface/ProposalDuplicateMatcher';
+import type { SuggestionBlocklistService } from '../services/kg/workflows/suggestionApproval/SuggestionBlocklistService';
 
 /**
  * The two interim repository reaches an agent tool still has (Story 70.2):
@@ -50,6 +51,8 @@ export interface ServiceContainer {
   agentReadService: AgentReadService;
   /** `propose-contact`'s scoped near-duplicate scorer (Story 77.2). */
   proposalDuplicateMatcher: ProposalDuplicateMatcher;
+  /** The proposal tools' dismissed-email blocklist read (Story 77.3). */
+  suggestionBlocklist: SuggestionBlocklistService;
   db: MainDatabaseService;
   repositoryManager: RepositoryManager;
   transactionManager: TransactionManager;

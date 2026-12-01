@@ -658,6 +658,210 @@ describe('agent dispatcher over the ledger socket (seeded DB)', () => {
     });
   });
 
+  // ── Story 77.3: propose-batch through the ledger ───────────────────────────
+
+  /** A contact that owns `address` through an Email entity (has_email). */
+  async function contactOwning(
+    first: string,
+    last: string,
+    address: string
+  ): Promise<string> {
+    const contact = await services.entityService.createEntity({
+      type: 'Contact',
+      name: `${first} ${last}`,
+      data: { first_name: first, last_name: last },
+    } as never);
+    expect(contact.success, contact.error).toBe(true);
+    const email = await services.entityService.createEntity({
+      type: 'Email',
+      name: address,
+      data: { address },
+    } as never);
+    expect(email.success, email.error).toBe(true);
+    const link = await services.relationshipService.createRelation({
+      from: (contact as any).data.id,
+      to: (email as any).data.id,
+      type: 'has_email',
+    });
+    expect(link.success, link.error).toBe(true);
+    return (contact as any).data.id;
+  }
+
+  it('propose-batch: a mixed batch answers one result per item, in order, and writes only the proposals', async () => {
+    const rosalind = await contactOwning(
+      'Rosalind',
+      'Franklin',
+      'rosalind@kings.example'
+    );
+    // Dismissed earlier: the dismissed row may be archived; the blocklist
+    // (FR-25) still refuses the address.
+    await services.suggestionBlocklist.addToBlocklist('gone@spam.example');
+    const before = (await suggestions.findWithOptions({ limit: 1000 })).length;
+
+    const frame = await client.request('call', {
+      name: 'propose-batch',
+      arguments: {
+        origin: 'host_connector',
+        items: [
+          { email: 'barbara@liskov.example', name: 'Barbara Liskov' },
+          { email: 'Rosalind@Kings.example' },
+          { email: 'linus@kernel.example' },
+          { email: 'gone@spam.example' },
+          { email: 'jon.b@globex.example', name: 'Jon Brown' },
+          { name: 'No Email' },
+          { email: 'barbara@liskov.example' },
+          { email: 'not-an-address', received_count: -1 },
+          'not an object',
+        ],
+      },
+    });
+    expect(frame.result?.isError).toBeUndefined();
+    const body = bodyOf(frame);
+    const brief = body.results.map((r: Record<string, unknown>) => [
+      r.index,
+      r.result,
+      r.reason ?? null,
+    ]);
+    expect(brief).toEqual([
+      [0, 'proposed', null],
+      [1, 'refused', 'already_contact'],
+      [2, 'refused', 'already_pending'],
+      [3, 'refused', 'dismissed'],
+      [4, 'proposed', null],
+      [5, 'refused', 'invalid'],
+      [6, 'refused', 'already_pending'],
+      [7, 'refused', 'invalid'],
+      [8, 'refused', 'invalid'],
+    ]);
+    // Malformed items never sink the call: each is refused with its issue.
+    expect(body.results[5].error).toMatch(/^email: /);
+    expect(body.results[7].error).toEqual(expect.any(String));
+    expect(body.results[8].error).toEqual(expect.any(String));
+    expect(body.results[1].contact.id).toBe(rosalind);
+    expect(body.results[2].suggestion_id).toEqual(expect.any(String));
+    expect(body.results[4].possible_duplicate_of).toBe(seeded.brown);
+    expect(body.results[6].suggestion_id).toBe(body.results[0].suggestion_id);
+    // The default grant omits email addresses: items are matched by index.
+    for (const item of body.results) expect(item).not.toHaveProperty('email');
+    expect(body.counts).toEqual({
+      proposed: 2,
+      refused_by_reason: {
+        already_contact: 1,
+        already_pending: 2,
+        dismissed: 1,
+        invalid: 3,
+      },
+      errors: 3,
+    });
+
+    // Only the two proposals were written, each stamped propose-batch.
+    expect((await suggestions.findWithOptions({ limit: 1000 })).length).toBe(
+      before + 2
+    );
+    const entry = audit.records.at(-1)!;
+    for (const index of [0, 4]) {
+      const row = await suggestions.findByIdAsEntity(
+        body.results[index].suggestion_id
+      );
+      expect(row!.sourceContext).toBe('agent:claude-code');
+      expect((row!.payload as any).provenance).toEqual({
+        host_id: 'claude-code',
+        session_id: entry.meta.session_id,
+        tool: 'propose-batch',
+        origin: 'host_connector',
+        at: entry.meta.at,
+      });
+    }
+    // One call: one audit row, returned contact and duplicate ids recorded.
+    expect(entry.meta).toMatchObject({
+      tool: 'propose-batch',
+      outcome: 'succeeded',
+      reason: null,
+    });
+    expect(
+      [...(entry.meta.entity_ids_returned as string[])].sort((a, b) =>
+        a.localeCompare(b)
+      )
+    ).toEqual([rosalind, seeded.brown].sort((a, b) => a.localeCompare(b)));
+  });
+
+  it('propose-batch: an address owned by a Sensitive contact reads dismissed and is never named', async () => {
+    // Mary Jones is Sensitive (seed); give her an address.
+    const email = await services.entityService.createEntity({
+      type: 'Email',
+      name: 'mary@vandelay.example',
+      data: { address: 'mary@vandelay.example' },
+    } as never);
+    await services.relationshipService.createRelation({
+      from: seeded.mary,
+      to: (email as any).data.id,
+      type: 'has_email',
+    });
+    const frame = await client.request('call', {
+      name: 'propose-batch',
+      arguments: { items: [{ email: 'mary@vandelay.example' }] },
+    });
+    const body = bodyOf(frame);
+    expect(body.results).toEqual([
+      { index: 0, result: 'refused', reason: 'dismissed' },
+    ]);
+    expect(JSON.stringify(frame)).not.toContain(seeded.mary);
+    expect(JSON.stringify(frame)).not.toContain('Mary');
+  });
+
+  it('propose-batch: 501 items refuse the whole call over_limit and write nothing', async () => {
+    const before = (await suggestions.findWithOptions({ limit: 1000 })).length;
+    const frame = await client.request('call', {
+      name: 'propose-batch',
+      arguments: {
+        items: Array.from({ length: 501 }, (_, i) => ({
+          email: `over-${i}@x.example`,
+        })),
+      },
+    });
+    expect(bodyOf(frame)).toMatchObject({
+      result: 'refused',
+      reason: 'over_limit',
+      results: [],
+      counts: { proposed: 0, refused_by_reason: {}, errors: 0 },
+    });
+    expect(audit.records.at(-1)!.meta).toMatchObject({
+      tool: 'propose-batch',
+      outcome: 'refused',
+      reason: 'over_limit',
+    });
+    expect((await suggestions.findWithOptions({ limit: 1000 })).length).toBe(
+      before
+    );
+  });
+
+  it('propose-batch: an empty batch is INVALID_INPUT', async () => {
+    const frame = await client.request('call', {
+      name: 'propose-batch',
+      arguments: { items: [] },
+    });
+    expect(readAgentErrorCode(frame.result)).toBe('INVALID_INPUT');
+  });
+
+  it('propose-batch: TOOL_OFF when the host grant turns it off', async () => {
+    await grants.updateGrant({
+      host_id: 'claude-code',
+      tool_modes: [{ tool: 'propose-batch', mode: 'off' }],
+    });
+    try {
+      const frame = await client.request('call', {
+        name: 'propose-batch',
+        arguments: { items: [{ email: 'brian@unix.example' }] },
+      });
+      expect(readAgentErrorCode(frame.result)).toBe('TOOL_OFF');
+    } finally {
+      await grants.updateGrant({
+        host_id: 'claude-code',
+        tool_modes: [{ tool: 'propose-batch', mode: 'propose' }],
+      });
+    }
+  });
+
   it('refuses pending_cap at the cap and audits it; another session is accepted', async () => {
     const session_id = audit.records.at(-1)!.meta.session_id as string;
     const pending = await suggestions.findWithOptions({
@@ -703,6 +907,26 @@ describe('agent dispatcher over the ledger socket (seeded DB)', () => {
       outcome: 'refused',
       reason: 'pending_cap',
     });
+
+    // Story 77.3: a batch at the cap refuses every item pending_cap. (Its
+    // audit row is refused / pending_cap too, coalesced with the refusal just
+    // above inside the auditor's per-(host, reason) window; the dispatcher
+    // unit tests pin that classification.)
+    const batch = await client.request('call', {
+      name: 'propose-batch',
+      arguments: {
+        items: [
+          { email: 'ritchie@unix.example' },
+          { email: 'thompson@unix.example' },
+        ],
+      },
+    });
+    expect(
+      bodyOf(batch).results.map((r: { reason?: string }) => r.reason)
+    ).toEqual(['pending_cap', 'pending_cap']);
+    expect((await suggestions.findWithOptions({ limit: 1000 })).length).toBe(
+      before
+    );
 
     // Same host, another session: its own cap.
     const other = await LedgerTestClient.connect(endpointPaths.socketPath);

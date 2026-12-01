@@ -83,8 +83,18 @@ export const RETURNED_ENTITY_ID_EXTRACTORS: {
   'update-contact': none,
   'add-note': none,
   'record-interaction': none,
-  // Story 77.2: a flagged proposal returns the existing contact's id.
-  'propose-contact': (p) => [field(p, 'possible_duplicate_of')],
+  // Story 77.2: a flagged proposal returns the existing contact's id;
+  // `already_contact` returns that contact (Story 77.3: as the batch does).
+  'propose-contact': (p) => [
+    field(field(p, 'contact'), 'id'),
+    field(p, 'possible_duplicate_of'),
+  ],
+  // Story 77.3: every item's existing contact and duplicate flag.
+  'propose-batch': (p) =>
+    list(field(p, 'results')).flatMap((item) => [
+      field(field(item, 'contact'), 'id'),
+      field(item, 'possible_duplicate_of'),
+    ]),
   'link-contacts': none,
   'remove-relation': none,
 };

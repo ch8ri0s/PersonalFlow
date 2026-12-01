@@ -26,10 +26,19 @@ export const LEGACY_AGENT_SOURCE = 'mcp-agent';
 export const AGENT_PROPOSAL_CONFIDENCE = 0.5;
 
 /**
- * Pending proposals one `(host_id, session_id)` may have waiting (Olivier,
- * 2026-11-26). Over it, an item is refused `pending_cap`.
+ * Story 77.3: the most people one `propose-batch` call may carry. Over it
+ * the whole call is refused `over_limit`, before any item is processed.
  */
-export const AGENT_PENDING_CAP = 50;
+export const PROPOSE_BATCH_MAX_ITEMS = 500;
+
+/**
+ * Pending proposals one `(host_id, session_id)` may have waiting, counting
+ * `pending` and `deferred` (Olivier, 2026-11-26). Over it, an item is refused
+ * `pending_cap`. Story 77.3 (decided 2026-11-27): raised from 50 to 500 for
+ * every agent proposal, so one full batch fits. Its own policy: changing the
+ * batch size does not change it.
+ */
+export const AGENT_PENDING_CAP = 500;
 
 /** Where the agent says the data came from. Displayed only. */
 export const AGENT_ORIGINS = [

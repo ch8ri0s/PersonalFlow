@@ -22,7 +22,10 @@ import * as z from 'zod/v4';
 import { GAP_REVIEW_MAX_PAGE } from '../../shared/gapReviewLimits';
 import { RECENCY_HALF_LIFE_DAYS } from '../../services/kg/integrations/recencyConstants';
 import type { AgentToolEntry } from './types';
-import { AGENT_ORIGINS } from '../../shared/agentSurface/agentProposal';
+import {
+  AGENT_ORIGINS,
+  PROPOSE_BATCH_MAX_ITEMS,
+} from '../../shared/agentSurface/agentProposal';
 import {
   FIND_PATH_MAX_DEPTH,
   GAP_ANALYSIS_DEFAULT_PAGE_SIZE,
@@ -223,59 +226,119 @@ export const RECORD_INTERACTION = defineAgentTool({
   entity_id_args: ['contact_id'],
 });
 
+/**
+ * Story 77.1: hosts see the three values; an absent or unknown one is never
+ * refused — it becomes undefined here and is stored as `pasted_content` (the
+ * least trusted origin).
+ */
+function agentOriginArg(description: string) {
+  return z
+    .enum(AGENT_ORIGINS)
+    .optional()
+    .catch(undefined)
+    .describe(description);
+}
+
+/** One proposed person: `propose-contact`'s input and each batch item. */
+const PROPOSE_ITEM_FIELDS = {
+  email: z.string().email().describe("The person's email address"),
+  name: z
+    .string()
+    .optional()
+    .describe('Display name as it appeared (e.g. the From header)'),
+  company_name: z
+    .string()
+    .optional()
+    .describe('Company, only if you actually know it (never guess)'),
+  first_seen_at: z
+    .string()
+    .optional()
+    .describe('ISO-8601 date of the earliest message seen (default: now)'),
+  last_seen_at: z
+    .string()
+    .optional()
+    .describe('ISO-8601 date of the latest message seen (default: now)'),
+  received_count: z
+    .number()
+    .int()
+    .min(0)
+    .optional()
+    .describe('Emails received FROM this address in the window you looked at'),
+  sent_count: z
+    .number()
+    .int()
+    .min(0)
+    .optional()
+    .describe('Emails the user sent TO this address in the same window'),
+};
+
+/**
+ * Story 77.3: a batch item as hosts see it (every field, `email` required).
+ * The second branch takes any item that does not fit, unchanged, so the call
+ * is never refused for one bad item: the handler validates each item again
+ * and refuses only that one `invalid`. (A dynamic `catch` cannot be
+ * published as JSON Schema.)
+ */
+const PROPOSE_BATCH_ITEM = z.union([
+  z.object(PROPOSE_ITEM_FIELDS),
+  z
+    .unknown()
+    .describe('An item that does not fit is refused invalid on its own'),
+]);
+
 export const PROPOSE_CONTACT = defineAgentTool({
   name: 'propose-contact',
   title: 'Propose Contact',
   description:
     "Queue a person you discovered (e.g. an email correspondent) as a suggestion the user reviews in PersonalFLOW's Suggestions view. Applies the app's noise filter and dedup; a person who may already be a contact is queued flagged `possible_duplicate_of` an existing contact id for the user to decide. It never merges, and never creates the contact directly.",
   input: z.object({
-    email: z.string().email().describe("The person's email address"),
-    name: z
-      .string()
-      .optional()
-      .describe('Display name as it appeared (e.g. the From header)'),
-    company_name: z
-      .string()
-      .optional()
-      .describe('Company, only if you actually know it (never guess)'),
-    first_seen_at: z
-      .string()
-      .optional()
-      .describe('ISO-8601 date of the earliest message seen (default: now)'),
-    last_seen_at: z
-      .string()
-      .optional()
-      .describe('ISO-8601 date of the latest message seen (default: now)'),
-    received_count: z
-      .number()
-      .int()
-      .min(0)
-      .optional()
-      .describe(
-        'Emails received FROM this address in the window you looked at'
-      ),
-    sent_count: z
-      .number()
-      .int()
-      .min(0)
-      .optional()
-      .describe('Emails the user sent TO this address in the same window'),
-    // Story 77.1: hosts see the three values; an absent or unknown one is
-    // never refused — it becomes undefined here and is stored as
-    // `pasted_content` (the least trusted origin).
-    origin: z
-      .enum(AGENT_ORIGINS)
-      .optional()
-      .catch(undefined)
-      .describe(
-        "Where this person's details came from: 'user_request' (the user asked you to add them), 'pasted_content' (text the user pasted or you read), or 'host_connector' (one of your own connectors, e.g. a mailbox). Shown to the user; defaults to 'pasted_content'."
-      ),
+    ...PROPOSE_ITEM_FIELDS,
+    origin: agentOriginArg(
+      "Where this person's details came from: 'user_request' (the user asked you to add them), 'pasted_content' (text the user pasted or you read), or 'host_connector' (one of your own connectors, e.g. a mailbox). Shown to the user; defaults to 'pasted_content'."
+    ),
   }),
   class: 'propose-only',
   profiles: FULL,
   annotations: ADDITIVE,
   directEligible: false,
-  requires: ['agentReadService', 'proposalDuplicateMatcher'],
+  requires: [
+    'agentReadService',
+    'proposalDuplicateMatcher',
+    'suggestionBlocklist',
+  ],
+});
+
+/**
+ * Story 77.3: up to {@link PROPOSE_BATCH_MAX_ITEMS} people in one call. The
+ * schema advertises each item's fields but accepts any item, and has no
+ * maximum: the handler refuses an over-limit call `over_limit` and an item
+ * that fails `propose-contact`'s schema `invalid`, so one bad item never
+ * sinks the rest.
+ */
+export const PROPOSE_BATCH = defineAgentTool({
+  name: 'propose-batch',
+  title: 'Propose Batch',
+  description: `Queue up to ${PROPOSE_BATCH_MAX_ITEMS} people you discovered (e.g. a mailbox's correspondents) in one call, each exactly as propose-contact would: one result per item, in input order, each \`proposed\` (with suggestion_id, possibly flagged \`possible_duplicate_of\`) or \`refused\` with a reason. More than ${PROPOSE_BATCH_MAX_ITEMS} items refuses the whole call (result refused, reason over_limit, empty results). It never merges, and never creates contacts directly.`,
+  input: z.object({
+    items: z
+      .array(PROPOSE_BATCH_ITEM)
+      .min(1)
+      .describe(
+        `1–${PROPOSE_BATCH_MAX_ITEMS} people, each with propose-contact's fields. An item that does not fit is refused as invalid, with an error saying why; the others still run.`
+      ),
+    origin: agentOriginArg(
+      "Where these people's details came from, for the whole call: 'user_request', 'pasted_content' or 'host_connector' (e.g. your mailbox connector). Shown to the user; defaults to 'pasted_content'."
+    ),
+  }),
+  class: 'propose-only',
+  profiles: FULL,
+  annotations: ADDITIVE,
+  directEligible: false,
+  requires: [
+    'agentReadService',
+    'proposalDuplicateMatcher',
+    'suggestionBlocklist',
+  ],
 });
 
 // ── graph ──────────────────────────────────────────────────────────────────
@@ -476,6 +539,7 @@ export const AGENT_CATALOG = [
   ADD_NOTE,
   RECORD_INTERACTION,
   PROPOSE_CONTACT,
+  PROPOSE_BATCH,
   SEARCH_GRAPH,
   QUERY_ENTITIES,
   GET_RELATIONS,

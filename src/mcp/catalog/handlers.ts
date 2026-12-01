@@ -19,6 +19,7 @@ import { createUpdateContactHandler } from '../plugins/contacts/tools/updateCont
 import { createAddNoteHandler } from '../plugins/contacts/tools/addNote';
 import { createRecordInteractionHandler } from '../plugins/contacts/tools/recordInteraction';
 import { createProposeContactHandler } from '../plugins/contacts/tools/proposeContact';
+import { createProposeBatchHandler } from '../plugins/contacts/tools/proposeBatch';
 import { createSearchGraphHandler } from '../plugins/graph/tools/searchGraph';
 import { createQueryEntitiesHandler } from '../plugins/graph/tools/queryEntities';
 import { createGetRelationsHandler } from '../plugins/graph/tools/getRelations';
@@ -46,6 +47,8 @@ export const AGENT_TOOL_HANDLERS: AgentToolHandlerMap = {
   'record-interaction': createRecordInteractionHandler,
   // Default pipeline loader; tests inject a stub through the factory itself.
   'propose-contact': (services) => createProposeContactHandler(services),
+  // Story 77.3: runs each item through propose-contact's per-item path.
+  'propose-batch': (services) => createProposeBatchHandler(services),
   'search-graph': createSearchGraphHandler,
   'query-entities': createQueryEntitiesHandler,
   'get-relations': createGetRelationsHandler,

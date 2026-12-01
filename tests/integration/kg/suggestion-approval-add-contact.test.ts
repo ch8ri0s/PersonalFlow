@@ -378,8 +378,12 @@ describe('approving an add-contact proposal (Story 77.4)', () => {
   });
 
   it('audits the tag step: the tagged_with relations and the contact rewrite', async () => {
+    // A case duplicate the stored list keeps but the tag normaliser drops,
+    // so the tag step really rewrites the contact (a pure timestamp touch is
+    // not a reliable change: it can land in the same millisecond).
     insertProposal('s-audit', {
       ...PAYLOAD,
+      tags: ['Investor', 'investor', 'zurich'],
       note: undefined,
       how_we_met: undefined,
     });
@@ -409,12 +413,21 @@ describe('approving an add-contact proposal (Story 77.4)', () => {
       expect(auditedIds.has(rel.id)).toBe(true);
       expect(auditedIds.has(rel.to_entity_id)).toBe(true);
     }
-    // "Investor" is cleaned to the stored tag list: the rewrite is audited
-    // with the contact as it was before.
+    // The duplicate "investor" is dropped from the stored tag list: the
+    // rewrite is audited with the contact as it was before.
+    expect(entity(contactId).properties.tags).toEqual(['Investor', 'zurich']);
     const rewrite = audited.find(
       (a) => a.action === 'entity_updated' && a.entity_id === contactId
     );
-    expect(rewrite?.before_json).toContain('Investor');
+    expect(rewrite).toBeDefined();
+    const before = JSON.parse(rewrite!.before_json!) as {
+      row: { properties: string };
+    };
+    expect(JSON.parse(before.row.properties).tags).toEqual([
+      'Investor',
+      'investor',
+      'zurich',
+    ]);
   });
 
   it('refuses, writing nothing, when no note writer is wired', async () => {

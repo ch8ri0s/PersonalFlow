@@ -12,6 +12,7 @@ import {
   Cpu,
   UserCircle,
   Activity,
+  History,
 } from 'lucide-react';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '../../ui';
 import { useTranslation, useUserProfile } from '../../hooks';
@@ -25,6 +26,7 @@ import PrivacySettingsPanel from '../../components/settings/panels/PrivacySettin
 import UserProfilePanel from '../../components/settings/panels/UserProfilePanel';
 import AIProvidersPanel from '../../components/settings/panels/AIProvidersPanel';
 import DiagnosticsPanel from '../../components/settings/panels/DiagnosticsPanel';
+import AgentActivityPanel from '../../components/settings/agentActivity/AgentActivityPanel';
 
 // Import types for props
 import type { GeneralSettings } from '../../components/settings/panels/GeneralSettingsPanel';
@@ -79,6 +81,13 @@ export const SettingsTabs: React.FC<SettingsTabsProps> = ({
     { id: 'privacy', label: tSettings('tabs.privacy'), icon: Shield },
     { id: 'integrations', label: tSettings('tabs.integrations'), icon: Link },
     { id: 'ai', label: tSettings('tabs.ai'), icon: Bot },
+    // Story 71.6: what each assistant did (the tray and AI Agent Access
+    // deep-link here; Privacy keeps the raw Audit Log).
+    {
+      id: 'agentActivity',
+      label: tSettings('tabs.agentActivity'),
+      icon: History,
+    },
     { id: 'aiProviders', label: tSettings('tabs.aiProviders'), icon: Cpu },
     { id: 'diagnostics', label: tSettings('tabs.diagnostics'), icon: Activity },
   ];
@@ -91,7 +100,7 @@ export const SettingsTabs: React.FC<SettingsTabsProps> = ({
       data-testid="page-settings-tabs-container"
     >
       <TabsList
-        className="grid w-full grid-cols-7"
+        className="grid w-full grid-cols-8"
         data-testid="page-settings-tabs-list"
       >
         {tabs.map(({ id, label, icon: Icon }) => (
@@ -157,6 +166,13 @@ export const SettingsTabs: React.FC<SettingsTabsProps> = ({
 
         <TabsContent value="ai" data-testid="page-settings-ai-panel">
           <AISettingsPanel />
+        </TabsContent>
+
+        <TabsContent
+          value="agentActivity"
+          data-testid="page-settings-agentActivity-panel"
+        >
+          <AgentActivityPanel />
         </TabsContent>
 
         <TabsContent

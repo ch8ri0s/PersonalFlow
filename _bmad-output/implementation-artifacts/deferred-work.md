@@ -2715,7 +2715,8 @@ location: src/renderer/src/i18n/locales/en.json:1726
 source_spec: `spec-dw-172-gmail-revoke-copy-honesty.md`
 severity: low
 reason: en.json revokeConfirmExportOrDeleteMac and fr.json revokeConfirmExportOrDeleteMac are unchanged. Contacts → Export only exports (pages/contacts/ContactActions.tsx export item). The DW-172 intent explicitly says to leave the Mac variant alone, so this is pre-existing and out of scope. The new real-catalog test pins the Mac string byte for byte, so a future reword must update that row.
-status: open
+status: done 2026-11-24
+resolution: Lot M (`spec-dw-272-273-274-revoke-clause-paths.md`) — the Mac clause (en/fr) now pairs the export path with export only ("You can export that data … from Contacts → Actions → Export Contacts"); the real-catalog test's DW-172 delete-verb guard now runs over the Mac clause as well as the Gmail one, in en and fr.
 triaged: 2026-11-19 still open — en.json:1861 / fr.json:1554 revokeConfirmExportOrDeleteMac still say 'export or delete ... from Contacts → Export'; Export only exports.
 
 ### DW-273: The Mac Contacts revoke clause says "via Delete Imported Contacts in this dialog", but that button lives in the parent IntegrationDetailDialog, not in the revoke confirmation where the sentence is
@@ -2725,7 +2726,8 @@ location: src/renderer/src/i18n/locales/en.json:1726
 source_spec: `spec-dw-172-gmail-revoke-copy-honesty.md`
 severity: low
 reason: RevokeConfirmDialog in IntegrationConsentRow.tsx shows only Cancel and Revoke consent. The Delete Imported Contacts control is in IntegrationDetailDialog.tsx. This is pre-existing Mac copy that the intent excludes from DW-172.
-status: open
+status: done 2026-11-24
+resolution: Lot M — the Mac clause names the bulk delete's real location: "Delete Imported Contacts in the Integration Details window behind this confirmation" (fr: "… dans la fenêtre Détails de l'intégration, derrière cette confirmation"), not "in this dialog"; tests assert "this dialog" / "cette boîte de dialogue" are gone.
 triaged: 2026-11-19 still open — en.json:1861 still says 'via Delete Imported Contacts in this dialog' while RevokeConfirmDialog (IntegrationConsentRow.tsx:140-185) shows only Cancel/Revoke; the button lives in IntegrationDetailDialog.
 
 ### DW-274: The "Contacts → Export" breadcrumb in both revoke clauses is approximate. The real path is Contacts page → Actions menu → Export Contacts.
@@ -2735,7 +2737,8 @@ location: src/renderer/src/pages/contacts/ContactActions.tsx:63
 source_spec: `spec-dw-172-gmail-revoke-copy-honesty.md`
 severity: low
 reason: pages/contacts/ContactActions.tsx renders export as the contact-actions-export-item inside the tCommon('actions') dropdown. The label is pre-existing in both the Gmail and Mac strings, and the DW-172 intent prescribes it verbatim.
-status: open
+status: done 2026-11-24
+resolution: Lot M — both revoke clauses (Gmail/Outlook and Mac, en/fr) give the real path Contacts → Actions → Export Contacts (fr: Contacts → Actions → Exporter des Contacts), matching the `contacts.exportContacts` menu label; the real-catalog tests pin the new strings.
 triaged: 2026-11-19 still open — en.json:1860-1861 still use 'Contacts → Export'; real path is the Actions dropdown item contact-actions-export-item 'Export Contacts' (ContactActions.tsx:64-67).
 
 ### DW-275: The retrospective workflow never runs check:epic-close itself; it is only documented in the root CLAUDE.md Commands line and the script header.
@@ -2929,7 +2932,8 @@ location: src/services/kg/privacy/AgentHostGrantService.ts (`enableLegacyOnAgent
 source_spec: `_bmad-output/implementation-artifacts/spec-71-3-approve-each-agent-the-first-time-it-connects.md`
 severity: low
 reason: `enableLegacyOnAgentAccess` never touches an existing row, and no renderer code calls `privacyClient.grantConsent({ integrationType: 'agent_host', hostId })`. A `legacy-unnamed` row left pending (a ledger `hello` as `legacy-unnamed`) or revoked (the revoke IPC), and any named host left pending by `ensurePendingGrant`, therefore cannot be enabled from the app, although `HOST_NOT_ENABLED_MESSAGE` and SKILL.md tell assistants to have the user "enable it in Settings". No 71.3 UI path reaches these states. Owner: Story 71.4 (Enable / Ignore in the host matrix).
-status: open
+status: closed
+resolution: Story 71.4 (2026-11-25, `_bmad-output/implementation-artifacts/spec-71-4-revoke-a-single-agent-without-breaking-the-others.md`). The settings host matrix (`src/renderer/src/components/settings/panels/AgentHostMatrix.tsx`) lists every host from `kg:privacy:listAgentHostGrants` and offers Enable on pending and revoked rows, through `kg:privacy:grantConsent` → `AgentHostGrantService.enableHost`.
 
 ### DW-295: Grant-update audit rows use `metadata_json.action: 'update'`, which the consent audit decoder does not know
 
@@ -2938,7 +2942,8 @@ location: src/services/kg/privacy/AgentHostGrantService.ts (`auditUpdate`), src/
 source_spec: `_bmad-output/implementation-artifacts/spec-71-3-approve-each-agent-the-first-time-it-connects.md`
 severity: medium
 reason: `ConsentAuditAction` / `decodeConsentAuditMetadata` accept only grant, revoke, grandfather and decline, so a generic `consent_change` reader would list these rows as unreadable (`CORRUPT_CONSENT_AUDIT_ROW`). Nothing reads `agent_host` history today (`getConsentHistory` refuses it), and per-host rows are told apart only by `host_id` inside `metadata_json`. Decide the history read and the action vocabulary when Story 71.4 (host matrix) or 71.6 (Agent Activity) first reads them.
-status: open
+status: closed
+resolution: Story 71.4 (2026-11-25, `_bmad-output/implementation-artifacts/spec-71-4-revoke-a-single-agent-without-breaking-the-others.md`). `update` joined `CONSENT_AUDIT_ACTIONS` in `src/services/kg/privacy/consentAuditMetadata.ts`; an update row decodes as a readable entry (`scopes: []`) when it names its `host_id`. Pinned by `tests/unit/services/kg/privacy/consentAuditMetadata.test.ts` and the service's "decodable consent_change" test.
 
 ### DW-296: Unverified — the ledger gate's grant cache is cleared only by `AgentHostGrantService` writes
 
@@ -2956,7 +2961,8 @@ location: src/services/kg/privacy/ConsentService.ts (`writeRevoke` for `agent_ho
 source_spec: `_bmad-output/implementation-artifacts/spec-71-3-approve-each-agent-the-first-time-it-connects.md`
 severity: low
 reason: A pending host has a grant row but no `Consent` entity, so `revokeHostConsent` returns the absent shape: no audit row, and the host stays `pending` (still refused `HOST_NOT_ENABLED`, so never wider). Reachable only through the revoke IPC, which no 71.3 UI calls. Decide in Story 71.4 whether "Ignore" / revoke on a pending host records a revoked Consent.
-status: open
+status: closed
+resolution: Story 71.4 (2026-11-25, `_bmad-output/implementation-artifacts/spec-71-4-revoke-a-single-agent-without-breaking-the-others.md`). Revoking (or Ignoring) a pending host now records a revoked `Consent`, audited `revoke`, so the host reads `revoked` and its calls get `CONSENT_REVOKED`; Enable undoes it (`ConsentService.writeRevoke` → `revokedHostConsent`). A host without a row is refused `NOT_FOUND`.
 
 ## Deferred from: implementation of 54-2-per-folder-delta-sync-into-the-engine (2026-10-14; merged from dev on 2026-10-16)
 
@@ -4033,4 +4039,44 @@ location: src/mcp/plugins/contacts/tools/proposeContact.ts (`createContactPropos
 source_spec: `_bmad-output/implementation-artifacts/spec-77-4-adding-and-editing-contacts-wait-for-my-approval.md`
 severity: medium
 reason: Without a caller there is no session id, so proposals use plain `create` and skip the cap. propose-contact already behaved this way on headless; add-contact now does too. A cap keyed on a per-process headless session would bound it until 70.8 retires the path.
+status: open
+
+### DW-350: No test covers a failed audit on the pending-host revoke (Ignore) path
+
+origin: Story 71.4 review (verification gap), 2026-11-25
+location: src/services/kg/privacy/ConsentService.ts (writeRevoke, host path with no Consent)
+source_spec: `_bmad-output/implementation-artifacts/spec-71-4-revoke-a-single-agent-without-breaking-the-others.md`
+severity: low
+reason: 71.4 makes revoking a pending host create a revoked Consent and then its audit row, relying on the `hostWrite` → `runConsentWrite` transaction to roll the Consent back if the audit write fails. That rollback is tested for grant only. Add a case where `audit.logEvent` fails on `revokeHost` for a pending host: the result fails, no Consent entity remains, and the host still reads `pending`. Natural moment: when 71.6 starts reading this audit trail.
+status: open
+
+### DW-351: The consent audit decoder drops `host_id` for every agent-host row
+
+origin: Story 71.4 review (blind hunter), 2026-11-25
+location: src/services/kg/privacy/consentAuditMetadata.ts (`ConsentAuditMetadata`)
+source_spec: `_bmad-output/implementation-artifacts/spec-71-4-revoke-a-single-agent-without-breaking-the-others.md`
+severity: medium (unverified for 71.6 needs)
+reason: `ConsentAuditMetadata` is `{ action, scopes }`. Agent-host grant, revoke and (since 71.4) update rows are told apart only by `host_id`, which the decoder validates but does not return, so a history reader cannot say which host changed or what changed. Pre-existing for grant/revoke; 71.4 adds `update` in the same shape. Story 71.6 (activity view) should add `hostId` (and, if needed, the changed field names) to the decoded shape; check the 72.4 response-filter architecture test before naming redaction fields there.
+status: open
+
+- source_spec: none
+  summary: Story 71.6 retention half — audit retention adjustable within 30–365 days (default 90, out-of-range refused and previous value kept), replacing the hard-coded 90 days in `AuditLogService`, and `cleanupOldEntries` run at startup and daily (no caller today).
+  evidence: Split from Story 71.6 by Olivier on 2026-11-25 (bmad-build multi-goal check, "Split, panel first"); independently shippable from the Agent Activity panel, whose spec is `spec-71-6-review-agent-activity-in-plain-language.md`. Until it lands, audit rows are never purged.
+
+### DW-352: Agent Activity reads scan every audit row through nested json_extract, with no index, while audit rows are never purged
+
+origin: Story 71.6 review (blind hunter), 2026-11-25
+location: src/repositories/AgentActivityRepository.ts
+source_spec: `_bmad-output/implementation-artifacts/spec-71-6-review-agent-activity-in-plain-language.md`
+severity: medium (unverified)
+reason: Each list page runs the filtered scan twice (rows + COUNT) and the counter once more, on every live reload (throttled to 1/s). The AuditLog table only grows until the 71.6 retention half lands. Measure the reader against a large seeded audit table (e.g. 100k rows); if it is slow, add an expression index or a denormalised agent-call column. Natural moment: the retention follow-up.
+status: open
+
+### DW-353: Concurrent calls from several sessions of one host can each cross a ceiling
+
+origin: Story 71.8 review (blind hunter, edge-case hunter), 2026-11-26
+location: src/electron/main/agentDispatcher/agentRateLimiter.ts (check / record)
+source_spec: `_bmad-output/implementation-artifacts/spec-71-8-runaway-agents-are-stopped-and-sessions-expire.md`
+severity: medium (unverified in practice)
+reason: Ceilings are counted after a call in `record`, and 71.8's frozen rule lets the call that crosses a ceiling complete. Each session's lane in the 70.4 queue runs one call at a time, so the overshoot is one crossing call per open session of that host, up to the 32-slot queue: a host that opens many connections could pull up to about 32 × 500 entities past the ceiling in one burst. Fixing it means reserving in-flight headroom per host in `check` (or capping concurrent ceiling-bound calls per host), which is a design choice beyond a patch. Pairs naturally with DW-324 (per-host queue share).
 status: open

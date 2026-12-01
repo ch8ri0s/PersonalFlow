@@ -5,9 +5,12 @@
  * recorded at once; repeats inside the window are counted, and that count is
  * emitted as one summary when the window ends (or on {@link flushAll}, which
  * the ledger calls on stop), so a burst that stops is never lost.
+ *
+ * A caller may give each reason its own window (Story 71.8: the agent call
+ * auditor gives the limiter's reasons 60 s).
  */
 
-/** One 10 s window for every refusal reason. */
+/** The default window: 10 s for every refusal reason. */
 export const REFUSAL_COALESCE_WINDOW_MS = 10_000;
 
 /** A count of refusals folded into one record. */
@@ -30,6 +33,7 @@ interface WindowState {
   host: string | null;
   reason: string;
   opened_at: number;
+  window_ms: number;
   suppressed: number;
   cancel: (() => void) | null;
 }
@@ -38,19 +42,27 @@ export interface RefusalCoalescerOptions {
   /** Receives each summary of suppressed refusals. */
   onSummary: (summary: RefusalSummary) => void;
   now?: () => number;
-  windowMs?: number;
+  /**
+   * One window for every reason, or a window per reason. Defaults to
+   * {@link REFUSAL_COALESCE_WINDOW_MS} for every reason.
+   */
+  windowMs?: number | ((reason: string) => number);
   schedule?: CoalescerScheduler;
 }
 
 export class RefusalCoalescer {
   private readonly windows = new Map<string, WindowState>();
   private readonly now: () => number;
-  private readonly windowMs: number;
+  private readonly windowMs: (reason: string) => number;
   private readonly schedule: CoalescerScheduler;
 
   constructor(private readonly options: RefusalCoalescerOptions) {
     this.now = options.now ?? Date.now;
-    this.windowMs = options.windowMs ?? REFUSAL_COALESCE_WINDOW_MS;
+    const { windowMs } = options;
+    this.windowMs =
+      typeof windowMs === 'number'
+        ? () => windowMs
+        : (windowMs ?? (() => REFUSAL_COALESCE_WINDOW_MS));
     this.schedule = options.schedule ?? defaultScheduler;
   }
 
@@ -59,11 +71,11 @@ export class RefusalCoalescer {
     const key = `${host ?? '-'}|${reason}`;
     const at = this.now();
     const current = this.windows.get(key);
-    if (current && at - current.opened_at < this.windowMs) {
+    if (current && at - current.opened_at < current.window_ms) {
       current.suppressed += 1;
       current.cancel ??= this.schedule(
         () => this.close(key),
-        current.opened_at + this.windowMs - at
+        current.opened_at + current.window_ms - at
       );
       return false;
     }
@@ -72,6 +84,7 @@ export class RefusalCoalescer {
       host,
       reason,
       opened_at: at,
+      window_ms: this.windowMs(reason),
       suppressed: 0,
       cancel: null,
     });

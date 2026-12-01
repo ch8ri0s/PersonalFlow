@@ -15,6 +15,17 @@ import { logger } from '../../../utils/logger';
 import { safeExecute } from '../../../utils/modernErrorHandling';
 import { extractEntitiesFromResult } from '../../../utils/extractEntities';
 import { escapeCsvValue } from '../../../utils/csvUtils';
+import {
+  AGENT_ACTIVITY_PAGE_SIZE,
+  type AgentActivityFilters,
+  type AgentActivityPage,
+  type AgentActivityPagination,
+  type AgentActivityToolCount,
+} from '../../../shared/agentSurface/agentActivity';
+import {
+  toAgentActivityEntry,
+  type AgentActivityReader,
+} from './agentActivityEntries';
 
 /** Audit event types */
 export type AuditEventType =
@@ -73,7 +84,9 @@ const CLEANUP_BATCH_SIZE = 100;
 export class AuditLogService extends BaseService {
   constructor(
     db: IDatabaseAccess,
-    private entityService: EntityService
+    private readonly entityService: EntityService,
+    /** Story 71.6: Agent Activity's reads; absent in headless mode. */
+    private readonly agentActivity?: AgentActivityReader
   ) {
     super('AuditLogService', db as any);
   }
@@ -174,6 +187,52 @@ export class AuditLogService extends BaseService {
       },
       { service: this.serviceName, operation: 'getAuditLog' }
     );
+  }
+
+  /**
+   * Story 71.6: agent calls only (never hello or consent rows), filtered by
+   * host and outcome and paged in SQL, newest first.
+   */
+  async getAgentActivity(
+    filters?: AgentActivityFilters,
+    pagination?: AgentActivityPagination
+  ): Promise<ServiceResult<AgentActivityPage>> {
+    return safeExecute(
+      async () => {
+        const reader = this.requireAgentActivity();
+        const limit = pagination?.limit || AGENT_ACTIVITY_PAGE_SIZE;
+        const offset = pagination?.offset || 0;
+        const { rows, total } = reader.listAgentCalls({
+          host_id: filters?.host_id,
+          outcome: filters?.outcome,
+          limit,
+          offset,
+        });
+        const entries = rows.flatMap((row) => {
+          const entry = toAgentActivityEntry(row);
+          return entry ? [entry] : [];
+        });
+        return { entries, total, limit, offset };
+      },
+      { service: this.serviceName, operation: 'getAgentActivity' }
+    );
+  }
+
+  /** Story 71.6: succeeded agent calls since `since`, counted per tool. */
+  async countSucceededAgentCalls(
+    since: string
+  ): Promise<ServiceResult<AgentActivityToolCount[]>> {
+    return safeExecute(
+      async () => this.requireAgentActivity().countSucceededCallsByTool(since),
+      { service: this.serviceName, operation: 'countSucceededAgentCalls' }
+    );
+  }
+
+  private requireAgentActivity(): AgentActivityReader {
+    if (!this.agentActivity) {
+      throw new Error('Agent activity is not available');
+    }
+    return this.agentActivity;
   }
 
   /**

@@ -150,6 +150,36 @@ export interface AgentHostGrant {
   summariesOnly: boolean;
 }
 
+/** Story 71.6: one agent call in Agent Activity (camelCase). */
+export interface AgentActivityEntry {
+  id: string;
+  at: string;
+  hostId: string;
+  /** Null on a coalesced summary row. */
+  sessionId: string | null;
+  tool: string | null;
+  outcome: 'succeeded' | 'refused' | 'failed';
+  reason: string | null;
+  entityIdsReturned: string[];
+  /** Summary rows only: how many refused calls the row stands for. */
+  coalesced: number | null;
+}
+
+export interface AgentActivityPage {
+  entries: AgentActivityEntry[];
+  total: number;
+  limit: number;
+  offset: number;
+}
+
+/** Story 71.6: the weekly local counter (last 7 days). */
+export interface AgentActivityWeeklyCounter {
+  questionsAnswered: number;
+  proposalsMade: number;
+  cloudHostEnabled: boolean;
+  since: string;
+}
+
 /**
  * Privacy operations available through IPC.
  * Each method corresponds to an IPC channel: kg:privacy:${methodName}
@@ -190,6 +220,10 @@ export interface PrivacyOperations {
     hostId: string;
   }) => Promise<ServiceResult<AgentHostGrant>>;
 
+  /** Story 71.4: every known Assistant Host's grant (the settings host
+   * matrix), ordered by `hostId`. Tool modes are arrays, as above. */
+  listAgentHostGrants: () => Promise<ServiceResult<AgentHostGrant[]>>;
+
   /** Story 71.3: change one Assistant Host's grant. Given tool modes are
    * merged into the stored ones. */
   updateAgentHostGrant: (params: {
@@ -213,6 +247,20 @@ export interface PrivacyOperations {
     filters?: Record<string, unknown>;
     pagination?: { limit?: number; offset?: number };
   }) => Promise<ServiceResult<unknown>>;
+
+  /** Story 71.6: agent calls only, newest first, filtered on the server. */
+  getAgentActivity: (params: {
+    filters?: {
+      hostId?: string;
+      outcome?: 'succeeded' | 'refused' | 'failed';
+    };
+    pagination?: { limit?: number; offset?: number };
+  }) => Promise<ServiceResult<AgentActivityPage>>;
+
+  /** Story 71.6: the weekly local counter (audit rows and grant state). */
+  getAgentActivityCounter: () => Promise<
+    ServiceResult<AgentActivityWeeklyCounter>
+  >;
 
   /** Export the audit log in a specified format and date range */
   exportAuditLog: (params: {

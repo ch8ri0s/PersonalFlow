@@ -1233,7 +1233,7 @@ describe('KnowledgeGraphView graph Escape (Story 86.10)', () => {
 
     const container = screen.getByTestId('sigma-canvas-container');
     expect(container.getAttribute('tabindex')).toBe('-1');
-    expect(container.getAttribute('aria-label')).toBeTruthy();
+    expect(container.getAttribute('aria-label')).toBe('Knowledge Graph Canvas');
   });
 
   it('Escape closing the search overlay moves focus left on <body> to the graph container (DW-247)', async () => {

@@ -52,7 +52,9 @@ const { readFileSync, mkdtempSync, writeFileSync, rmSync } =
 const { tmpdir } = require_('node:os');
 const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), '../../../..');
 
-const CATALOG_NAMES = AGENT_CATALOG.map((e) => e.name).sort();
+const CATALOG_NAMES = AGENT_CATALOG.map((e) => e.name).sort((a, b) =>
+  a.localeCompare(b)
+);
 
 /** A headless host gate over a fixed `legacy-unnamed` grant. */
 function enabledGate(toolModes: Record<string, string>) {
@@ -219,6 +221,34 @@ describe('calls through a real server', () => {
 
     expect(readAgentErrorCode(result)).toBe('TOOL_OFF');
     expect(asked).toEqual([{ name: 'propose-contact', class: 'propose-only' }]);
+  });
+
+  it('Story 77.3: gates propose-batch as propose-only, and refuses an empty batch', async () => {
+    const asked: GatedTool[] = [];
+    running = await startCatalogServer({
+      gate: {
+        check: async (tool) => {
+          asked.push(tool);
+          return enabledGate({ 'propose-batch': 'off' }).check(tool);
+        },
+      },
+    });
+
+    const off = await running.client.callTool({
+      name: 'propose-batch',
+      arguments: { items: [{ email: 'ada@example.com' }] },
+    });
+    expect(readAgentErrorCode(off)).toBe('TOOL_OFF');
+    expect(asked).toEqual([{ name: 'propose-batch', class: 'propose-only' }]);
+
+    const empty = await running.client.callTool({
+      name: 'propose-batch',
+      arguments: { items: [] },
+    });
+    // Headless, the SDK validates the schema first (as for every tool);
+    // through the ledger dispatcher the same call answers INVALID_INPUT.
+    expect(empty.isError).toBe(true);
+    expect(JSON.stringify(empty)).toContain('items');
   });
 
   it('returns INVALID_INPUT for remove-relation without ended_on', async () => {

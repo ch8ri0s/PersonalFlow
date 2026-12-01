@@ -23,6 +23,8 @@
  *   the write members (narrowed to their write methods) reach a tool.
  * - Story 77.2: `propose-contact`'s near-duplicate scorer recalls through the
  *   search facade and filters every candidate through that same scope.
+ * - Story 77.3: the dismissed-email blocklist, narrowed to its batch read, so
+ *   the proposal tools refuse an address the user dismissed.
  *
  * Call sites: `installAgentDispatcher` only (guarded by
  * `tests/unit/architecture/composition-root-gate.test.ts`).
@@ -35,6 +37,7 @@ import { CrmSummaryService } from '../../../services/kg/intelligence/CrmSummaryS
 import { TagNormalizationService } from '../../../services/kg/workflows/TagNormalizationService';
 import { AgentReadService } from '../../../services/kg/agentSurface/AgentReadService';
 import { ProposalDuplicateMatcher } from '../../../services/kg/agentSurface/ProposalDuplicateMatcher';
+import { SuggestionBlocklistService } from '../../../services/kg/workflows/suggestionApproval/SuggestionBlocklistService';
 import { UnifiedDedupMatcher } from '../../../services/kg/workflows/deduplication/scoring/UnifiedDedupMatcher';
 import { logger } from '../../../utils/logger';
 
@@ -94,6 +97,7 @@ export async function buildAgentSurfaceServices(
       matcher: new UnifiedDedupMatcher(),
       reads: agentReadService,
     }),
+    suggestionBlocklist: new SuggestionBlocklistService(db),
     relationshipService,
     contactWorkflowService: services.workflows.contactWorkflowService,
     contactRelationService: services.workflows.contactRelationService,

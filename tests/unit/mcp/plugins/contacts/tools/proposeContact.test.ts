@@ -183,6 +183,10 @@ describe('propose-contact tool', () => {
       proposalDuplicateMatcher: {
         findPossibleDuplicate: vi.fn().mockResolvedValue(null),
       },
+      // Story 77.3: nothing blocklisted unless a test says otherwise.
+      suggestionBlocklist: {
+        findBlockedEmails: vi.fn().mockResolvedValue(new Set()),
+      },
       searchService: {
         // Nobody owns the address unless a test says otherwise.
         findByEmail: vi.fn().mockResolvedValue({ success: true, data: [] }),
@@ -244,7 +248,10 @@ describe('propose-contact tool', () => {
       mock_services.aiSuggestionRepository,
       AGENT_PROPOSAL_SOURCE,
       // Headless path: no ledger caller, so no provenance stamp.
-      undefined
+      undefined,
+      // Story 77.3: the dismissed set the tool already read, so the
+      // pipeline does not scan again.
+      { existing: expect.any(Set) }
     );
     expect(body.result).toBe('proposed');
     expect(body.legacy_status).toBe('proposed');
@@ -477,6 +484,52 @@ describe('propose-contact tool', () => {
     expect(body.result).toBe('proposed');
   });
 
+  it('Story 77.3: refuses a blocklisted address as dismissed, before scoring or the pipeline', async () => {
+    // The dismissed row may be archived; the blocklist (FR-25) outlives it.
+    mock_services.suggestionBlocklist.findBlockedEmails.mockResolvedValue(
+      new Set(['ada@example.com'])
+    );
+    const { body } = await propose({ email: 'Ada@Example.com' });
+
+    expect(
+      mock_services.suggestionBlocklist.findBlockedEmails
+    ).toHaveBeenCalledWith(['ada@example.com']);
+    // Word for word the pipeline's dismissed answer (77.1 compatibility).
+    expect(body).toMatchObject({
+      legacy_status: 'already_pending_or_dismissed',
+      email: 'ada@example.com',
+      message:
+        'A suggestion for this address is already pending, or the user dismissed one before. Not re-proposed.',
+      result: 'refused',
+      reason: 'dismissed',
+    });
+    expect(
+      mock_services.proposalDuplicateMatcher.findPossibleDuplicate
+    ).not.toHaveBeenCalled();
+    expect(mock_pipeline.processDiscoveredContacts).not.toHaveBeenCalled();
+  });
+
+  it('Story 77.3: refuses an address with a dismissed suggestion before the pipeline', async () => {
+    mock_services.aiSuggestionRepository.findWithOptions.mockImplementation(
+      async (opts: any) =>
+        opts.status === 'dismissed'
+          ? [{ id: 'sug-old', payload: { email: 'ADA@example.com' } }]
+          : []
+    );
+    const { body } = await propose({ email: 'ada@example.com' });
+
+    expect(body).toMatchObject({ result: 'refused', reason: 'dismissed' });
+    expect(mock_pipeline.processDiscoveredContacts).not.toHaveBeenCalled();
+  });
+
+  it('Story 77.3: a blocklist read failure never blocks the proposal', async () => {
+    mock_services.suggestionBlocklist.findBlockedEmails.mockRejectedValue(
+      new Error('db gone')
+    );
+    const { body } = await propose({ email: 'ada@example.com' });
+    expect(body.result).toBe('proposed');
+  });
+
   it('honours the write gate', async () => {
     const { result } = await propose({ email: 'ada@example.com' }, deny_gate);
 
@@ -541,6 +594,9 @@ describe('propose-contact through the ledger dispatcher (Story 77.1)', () => {
       proposalDuplicateMatcher: {
         findPossibleDuplicate: vi.fn().mockResolvedValue(null),
       },
+      suggestionBlocklist: {
+        findBlockedEmails: vi.fn().mockResolvedValue(new Set()),
+      },
       agentReadService: {
         resolveContactIdByEmail: vi.fn().mockResolvedValue({ status: 'none' }),
         getEntity: vi.fn(),
@@ -569,7 +625,8 @@ describe('propose-contact through the ledger dispatcher (Story 77.1)', () => {
           origin: 'user_request',
           at: '2026-11-26T10:00:00.000Z',
         },
-      }
+      },
+      { existing: expect.any(Set) }
     );
     expect(body).toMatchObject({
       result: 'proposed',
@@ -665,6 +722,9 @@ describe('propose-contact near-duplicate flag and company (Story 77.2)', () => {
     services = {
       proposalDuplicateMatcher: {
         findPossibleDuplicate: vi.fn().mockResolvedValue(null),
+      },
+      suggestionBlocklist: {
+        findBlockedEmails: vi.fn().mockResolvedValue(new Set()),
       },
       agentReadService: {
         resolveContactIdByEmail: vi.fn().mockResolvedValue({ status: 'none' }),

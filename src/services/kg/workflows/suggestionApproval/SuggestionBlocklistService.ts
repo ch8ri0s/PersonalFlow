@@ -28,6 +28,9 @@ function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : 'Unknown error';
 }
 
+/** Addresses per `IN (…)` read; well under SQLite's bound-parameter limit. */
+const BLOCKLIST_LOOKUP_CHUNK = 500;
+
 export class SuggestionBlocklistService {
   constructor(private readonly db: IDatabaseAccess | undefined) {}
 
@@ -87,6 +90,40 @@ export class SuggestionBlocklistService {
       });
       return false;
     }
+  }
+
+  /**
+   * Story 77.3: which of `emails` are on the blocklist, lower-cased, in one
+   * read per {@link BLOCKLIST_LOOKUP_CHUNK} addresses (an agent batch reads
+   * it once, not once per person). Degrades to an empty set on error, like
+   * {@link isEmailBlocked}.
+   */
+  async findBlockedEmails(emails: readonly string[]): Promise<Set<string>> {
+    const blocked = new Set<string>();
+    if (!this.db || emails.length === 0) return blocked;
+    const db = this.db;
+    const normalized = [
+      ...new Set(emails.map((email) => email.toLowerCase().trim())),
+    ];
+
+    try {
+      for (let i = 0; i < normalized.length; i += BLOCKLIST_LOOKUP_CHUNK) {
+        const chunk = normalized.slice(i, i + BLOCKLIST_LOOKUP_CHUNK);
+        const rows = await db.all<{ email: string }>(
+          `SELECT email FROM dismissed_email_blocklist WHERE email IN (${chunk
+            .map(() => '?')
+            .join(', ')})`,
+          chunk
+        );
+        for (const row of rows) blocked.add(row.email.toLowerCase());
+      }
+    } catch (err) {
+      logger.warn('Failed to check email blocklist', {
+        error: errorMessage(err),
+      });
+      return new Set<string>();
+    }
+    return blocked;
   }
 
   /**

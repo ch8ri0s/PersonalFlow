@@ -44,6 +44,7 @@ export const AGENT_TOOL_CLASSES = {
   'link-contacts': 'write',
   'remove-relation': 'write',
   'propose-contact': 'propose-only',
+  'propose-batch': 'propose-only',
 } as const satisfies Record<string, AgentActivityToolClass>;
 
 export type AgentActivityToolName = keyof typeof AGENT_TOOL_CLASSES;

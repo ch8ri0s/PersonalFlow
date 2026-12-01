@@ -44,6 +44,22 @@ function appendSourceConditions(
   }
 }
 
+/** Story 77.3: the write-time pending re-check of the proposal tools. */
+function appendProposalConditions(
+  options: SuggestionQueryOptions,
+  conditions: string[],
+  params: (string | number)[]
+): void {
+  if (options.payloadEmail) {
+    conditions.push(`lower(json_extract(payload, '$.email')) = ?`);
+    params.push(options.payloadEmail);
+  }
+  if (options.createdSince) {
+    conditions.push('created_at >= ?');
+    params.push(options.createdSince);
+  }
+}
+
 export class AISuggestionQueryRepository extends BaseAISuggestionSliceRepository {
   constructor(db: IDatabaseAccess) {
     super(db, 'ai_suggestions');
@@ -102,6 +118,8 @@ export class AISuggestionQueryRepository extends BaseAISuggestionSliceRepository
       conditions.push(`json_extract(payload, '$.entity_id') = ?`);
       params.push(options.entityId);
     }
+
+    appendProposalConditions(options, conditions, params);
 
     // Confidence filters
     if (options.minConfidence !== undefined) {

@@ -521,6 +521,143 @@ describe('createAgentDispatcher', () => {
     });
   });
 
+  describe('propose-batch (Story 77.3)', () => {
+    const DUP = '0b5c7e0a-1f2d-4c3b-9a8e-7d6c5b4a3f21';
+    const KNOWN = '1c6d8f1b-2e3f-4d4c-8b9f-8e7d6c5b4a32';
+    const ARGS = {
+      items: [{ email: 'a@x.example' }, { email: 'b@x.example' }],
+      origin: 'host_connector',
+    };
+
+    function batchResult(results: Array<Record<string, unknown>>) {
+      const refused_by_reason: Record<string, number> = {};
+      for (const r of results) {
+        if (r.result === 'refused') {
+          const reason = String(r.reason);
+          refused_by_reason[reason] = (refused_by_reason[reason] ?? 0) + 1;
+        }
+      }
+      return {
+        content: [
+          {
+            type: 'text' as const,
+            text: JSON.stringify({
+              results,
+              counts: {
+                proposed: results.filter((r) => r.result === 'proposed').length,
+                refused_by_reason,
+                errors: 0,
+              },
+              message: 'm',
+            }),
+          },
+        ],
+      };
+    }
+
+    it('is served, runs with the caller, and audits returned contact and duplicate ids', async () => {
+      const { tools } = (await dispatcher.catalog(FULL_CONTEXT)) as {
+        tools: { name: string }[];
+      };
+      expect(tools.map((t) => t.name)).toContain('propose-batch');
+      handler.mockResolvedValue(
+        batchResult([
+          {
+            index: 0,
+            result: 'proposed',
+            suggestion_id: 'sug-1',
+            possible_duplicate_of: DUP,
+          },
+          {
+            index: 1,
+            result: 'refused',
+            reason: 'already_contact',
+            contact: { id: KNOWN },
+          },
+        ])
+      );
+      await dispatcher.call(FULL_CONTEXT, {
+        name: 'propose-batch',
+        arguments: ARGS,
+      });
+      expect(handler).toHaveBeenCalledTimes(1);
+      expect(handler).toHaveBeenCalledWith(ARGS, CALL_CONTEXT);
+      expect(audit.records).toHaveLength(1);
+      expect(audit.records[0].meta).toMatchObject({
+        tool: 'propose-batch',
+        outcome: 'succeeded',
+        reason: null,
+        entity_ids_returned: [DUP, KNOWN],
+      });
+    });
+
+    it('audits refused / pending_cap when any item was capped', async () => {
+      handler.mockResolvedValue(
+        batchResult([
+          { index: 0, result: 'proposed', suggestion_id: 'sug-1' },
+          { index: 1, result: 'refused', reason: 'pending_cap' },
+        ])
+      );
+      await dispatcher.call(FULL_CONTEXT, {
+        name: 'propose-batch',
+        arguments: ARGS,
+      });
+      expect(audit.records[0].meta).toMatchObject({
+        tool: 'propose-batch',
+        outcome: 'refused',
+        reason: 'pending_cap',
+      });
+    });
+
+    it('counts as one call for the rate limiter', async () => {
+      const limiter = { check: vi.fn().mockResolvedValue(null) };
+      dispatcher = build({ limiter: limiter as unknown as AgentRateLimiter });
+      handler.mockResolvedValue(
+        batchResult([{ index: 0, result: 'proposed', suggestion_id: 's' }])
+      );
+      await dispatcher.call(FULL_CONTEXT, {
+        name: 'propose-batch',
+        arguments: {
+          items: Array.from({ length: 200 }, (_, i) => ({
+            email: `p${i}@x.example`,
+          })),
+        },
+      });
+      expect(limiter.check).toHaveBeenCalledTimes(1);
+    });
+
+    it('answers INVALID_INPUT for an empty batch', async () => {
+      const result = await dispatcher.call(FULL_CONTEXT, {
+        name: 'propose-batch',
+        arguments: { items: [] },
+      });
+      expect(readAgentErrorCode(result)).toBe('INVALID_INPUT');
+      expect(handler).not.toHaveBeenCalled();
+    });
+
+    it('is refused TOOL_OFF by the gate when its grant mode is off', async () => {
+      grants.service.loadState.mockResolvedValue({
+        state: 'enabled',
+        row: {
+          host_id: FULL_CONTEXT.host_id,
+          display_name: null,
+          tool_modes: { 'propose-batch': 'off' },
+          merge_mode: 'off',
+          redacted_fields: [],
+          summaries_only: false,
+          created_at: 't',
+          updated_at: 't',
+        },
+      } as any);
+      const result = await dispatcher.call(FULL_CONTEXT, {
+        name: 'propose-batch',
+        arguments: ARGS,
+      });
+      expect(readAgentErrorCode(result)).toBe('TOOL_OFF');
+      expect(handler).not.toHaveBeenCalled();
+    });
+  });
+
   describe('a throwing pre-tool seam fails closed', () => {
     const SECRET = 'SEAM_SECRET_91c2';
 

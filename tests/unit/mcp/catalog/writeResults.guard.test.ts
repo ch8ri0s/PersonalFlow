@@ -17,10 +17,13 @@ import {
   WRITE_REFUSAL_REASONS,
   WRITE_RESULT_CODES,
   applied,
+  countBatchResults,
+  isWriteBatchResult,
   isWriteItemResult,
   proposed,
   readWriteResultBody,
   refused,
+  writeBatchResponse,
   writeResultAuditReason,
   writeResultResponse,
 } from '../../../../src/mcp/catalog/writeResults';
@@ -45,7 +48,11 @@ const HANDLER_FILES: Record<(typeof AGENT_WRITE_TOOLS)[number], string> = {
   'link-contacts': 'src/mcp/plugins/relationships/tools/linkContacts.ts',
   'remove-relation': 'src/mcp/plugins/relationships/tools/removeRelation.ts',
   'propose-contact': 'src/mcp/plugins/contacts/tools/proposeContact.ts',
+  'propose-batch': 'src/mcp/plugins/contacts/tools/proposeBatch.ts',
 };
+
+/** Story 77.3: tools that answer one result per input item. */
+const BATCH_TOOLS: ReadonlySet<string> = new Set(['propose-batch']);
 
 function expectWriteResult(result: AgentToolResult): void {
   expect(result.isError).toBeUndefined();
@@ -112,6 +119,125 @@ describe('writeResults vocabulary', () => {
   });
 });
 
+describe('writeResults batch answers (Story 77.3)', () => {
+  const items = [
+    { index: 0, ...proposed('sug-1', {}) },
+    { index: 1, ...refused('dismissed', {}) },
+    { index: 2, ...refused('dismissed', {}) },
+  ];
+
+  it('tallies proposed items and refusals by reason', () => {
+    expect(countBatchResults(items)).toEqual({
+      proposed: 1,
+      refused_by_reason: { dismissed: 2 },
+      errors: 0,
+    });
+  });
+
+  it('counts the items carrying an error', () => {
+    const failed = [
+      ...items,
+      { index: 3, ...refused('invalid', {}), error: 'write failed' },
+      { index: 4, result: 'proposed' as const, error: 'id not read back' },
+    ];
+    const counts = countBatchResults(failed as any);
+    expect(counts).toEqual({
+      proposed: 2,
+      refused_by_reason: { dismissed: 2, invalid: 1 },
+      errors: 2,
+    });
+    // A proposed item without an id is well-formed only with its error.
+    expect(isWriteBatchResult({ results: failed, counts, message: 'm' })).toBe(
+      true
+    );
+    const silent = [{ index: 0, result: 'proposed' }];
+    expect(
+      isWriteBatchResult({
+        results: silent,
+        counts: countBatchResults(silent as any),
+        message: 'm',
+      })
+    ).toBe(false);
+  });
+
+  it('accepts a batch whose indexes are positions and whose counts add up', () => {
+    expect(
+      isWriteBatchResult({
+        results: items,
+        counts: countBatchResults(items),
+        message: 'm',
+      })
+    ).toBe(true);
+  });
+
+  it.each([
+    ['an item out of position', { results: [{ ...items[1], index: 1 }] }],
+    [
+      'an unknown reason',
+      { results: [{ index: 0, result: 'refused', reason: 'nope' }] },
+    ],
+    [
+      'counts that do not add up',
+      {
+        results: items,
+        counts: { proposed: 2, refused_by_reason: { dismissed: 2 }, errors: 0 },
+      },
+    ],
+    [
+      'a wrong error count',
+      {
+        results: items,
+        counts: { proposed: 1, refused_by_reason: { dismissed: 2 }, errors: 1 },
+      },
+    ],
+    [
+      'no results',
+      { counts: { proposed: 0, refused_by_reason: {}, errors: 0 } },
+    ],
+  ])('rejects %s', (_label, body: Record<string, unknown>) => {
+    const results = (body.results ?? []) as typeof items;
+    expect(
+      isWriteBatchResult({
+        counts: countBatchResults(results),
+        message: 'm',
+        ...body,
+      })
+    ).toBe(false);
+  });
+
+  it('audits a batch pending_cap when any item was capped, compact JSON', () => {
+    const capped = [...items, { index: 3, ...refused('pending_cap', {}) }];
+    const response = writeBatchResponse({
+      results: capped,
+      counts: countBatchResults(capped),
+      message: 'm',
+    });
+    expect(response.content[0].text).not.toContain('\n');
+    expect(writeResultAuditReason(response)).toBe('pending_cap');
+    expect(
+      writeResultAuditReason(
+        writeBatchResponse({
+          results: items,
+          counts: countBatchResults(items),
+          message: 'm',
+        })
+      )
+    ).toBeNull();
+  });
+
+  it('audits a batch refused whole over_limit, which keeps the batch shape', () => {
+    const response = writeBatchResponse({
+      result: 'refused',
+      reason: 'over_limit',
+      results: [],
+      counts: countBatchResults([]),
+      message: 'm',
+    });
+    expect(isWriteBatchResult(readWriteResultBody(response))).toBe(true);
+    expect(writeResultAuditReason(response)).toBe('over_limit');
+  });
+});
+
 describe('every agent write tool answers through writeResults.ts', () => {
   it('lists every write and propose-only catalog entry, and only those', () => {
     expect([...AGENT_WRITE_TOOLS].sort()).toEqual(
@@ -127,16 +253,23 @@ describe('every agent write tool answers through writeResults.ts', () => {
       // eslint-disable-next-line security/detect-object-injection -- closed tool list
       const source = readFileSync(join(ROOT, HANDLER_FILES[tool]), 'utf8');
       expect(source).toContain("from '../../../catalog/writeResults'");
-      expect(source).toContain('writeResultResponse(');
+      expect(source).toContain(
+        BATCH_TOOLS.has(tool) ? 'writeBatchResponse(' : 'writeResultResponse('
+      );
       expect(source).not.toMatch(/\btextResponse\(/);
     }
   );
 
   it.each(AGENT_WRITE_TOOLS)(
-    '%s: its response-filter fixture is a well-formed item',
+    '%s: its response-filter fixture is a well-formed item (or batch)',
     (tool) => {
       // eslint-disable-next-line security/detect-object-injection -- closed tool list
-      expect(isWriteItemResult(TOOL_FIXTURES[tool])).toBe(true);
+      const fixture = TOOL_FIXTURES[tool];
+      expect(
+        BATCH_TOOLS.has(tool)
+          ? isWriteBatchResult(fixture)
+          : isWriteItemResult(fixture)
+      ).toBe(true);
     }
   );
 

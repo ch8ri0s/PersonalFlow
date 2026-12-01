@@ -742,7 +742,7 @@ development_status:
   epic-77: in-progress # Agents Propose, I Decide (7 stories); reconciled 2026-10-05 into ../planning-artifacts/epics/program-assistant-front-end.md; 77-6 lands first; depends on Epic 80, 70-2, 71-3, 72-5
   77-1-every-agent-proposal-says-which-agent-sent-it-and-asking-first-becomes-the-default: done
   77-2-a-proposed-person-who-may-already-be-a-contact-is-flagged-not-duplicated: done
-  77-3-propose-up-to-500-people-in-one-call: backlog
+  77-3-propose-up-to-500-people-in-one-call: done
   77-4-adding-and-editing-contacts-wait-for-my-approval: backlog
   77-5-notes-and-relationships-wait-for-my-approval: backlog
   77-6-every-suggestion-kind-has-exactly-one-handler-with-before-values-recorded: done # merged #1093 (e65ba9893, ancestor of dev, 2026-11-25)

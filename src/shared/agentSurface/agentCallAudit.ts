@@ -33,7 +33,8 @@ export type AgentCallOutcomeValue = (typeof AGENT_CALL_OUTCOMES)[number];
  * that have no code of their own. `tool_error` is a tool that ran and
  * returned an untyped error; `internal_error` is a tool or seam that threw;
  * `pending_cap` (Story 77.1) is a proposal refused because its host session
- * already has the maximum number of proposals waiting.
+ * already has the maximum number of proposals waiting; `over_limit`
+ * (Story 77.3) is a batch refused whole for carrying too many items.
  */
 export const AGENT_CALL_EXTRA_REASONS = [
   'queue_full',
@@ -42,6 +43,7 @@ export const AGENT_CALL_EXTRA_REASONS = [
   'tool_error',
   'internal_error',
   'pending_cap',
+  'over_limit',
 ] as const;
 
 export const AGENT_CALL_REASONS = [

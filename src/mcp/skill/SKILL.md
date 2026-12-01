@@ -143,6 +143,7 @@ closing the app, not changing Settings.
 | `get-network` | read | Show who a PersonalFLOW contact knows — direct connections (depth 1) or extended network (depth 2). |
 | `get-relations` | read | List the relationships of a PersonalFLOW entity (contact, company, …), optionally filtered by direction. |
 | `link-contacts` | write | Create a typed relationship between two PersonalFLOW contacts with optional context. |
+| `propose-batch` | propose-only | Queue up to 500 people you discovered (e.g. a mailbox's correspondents) in one call, each exactly as propose-contact would: one result per item, in input order, each `proposed` (with suggestion_id, possibly flagged `possible_duplicate_of`) or `refused` with a reason. More than 500 items refuses the whole call (result refused, reason over_limit, empty results). It never merges, and never creates contacts directly. |
 | `propose-contact` | propose-only | Queue a person you discovered (e.g. an email correspondent) as a suggestion the user reviews in PersonalFLOW's Suggestions view. Applies the app's noise filter and dedup; a person who may already be a contact is queued flagged `possible_duplicate_of` an existing contact id for the user to decide. It never merges, and never creates the contact directly. |
 | `query-entities` | read | Query PersonalFLOW knowledge-graph entities by type with optional name/company filters. Returns compact entity summaries. |
 | `record-interaction` | write | Record an email, meeting, call or message with a contact so PersonalFLOW's 'last contacted' stays current. Idempotent per source_ref; stores no message content. |
@@ -199,8 +200,8 @@ anything was saved:
   refused item unchanged.
 
 `reason: "pending_cap"` means this session already has the maximum number of
-proposals waiting. Stop proposing and ask the user to review the Suggestions
-Inbox first.
+proposals waiting (500). Stop proposing and ask the user to review the
+Suggestions Inbox first.
 
 A `"proposed"` answer with `possible_duplicate_of` means the person may already
 be that existing contact (an id; look it up with `get-contact` if you need its
@@ -211,8 +212,8 @@ re-propose, and do not try to merge or update the existing contact yourself.
 ## Keeping the CRM current from email
 
 When you also have an email tool on this connection, you are the bridge the
-user chose instead of an in-app mailbox scan. Two tools exist for exactly that,
-and the `triage-inbox` prompt walks through them:
+user chose instead of an in-app mailbox scan. These tools exist for exactly
+that, and the `triage-inbox` prompt walks through them:
 
 - **`record-interaction`** — the user exchanged mail (or met, or called) with a
   contact who is already in the graph. Pass the message date and the message
@@ -232,6 +233,24 @@ and the `triage-inbox` prompt walks through them:
   (text the user pasted or you read elsewhere). It is shown to the user on the
   proposal; when you leave it out, or send another value, it is recorded as
   `"pasted_content"`.
+- **`propose-batch`** — many such correspondents at once, such as a first pass
+  over a mailbox: up to 500 people in one call, as `items`, each with
+  `propose-contact`'s fields, and one `origin` for the whole call. Each item
+  gets exactly the checks `propose-contact` applies. The answer has one entry
+  in `results` per item, in the order you sent them, matched by `index`; each
+  carries its own `result`, and `reason`, `suggestion_id` or
+  `possible_duplicate_of` as above. `counts` tallies them (`errors` counts
+  the items that carry an `error`), and one `message` covers the call. An
+  item that does not fit (no email, say) is refused `invalid` on its own,
+  with an `error` saying why; the same address twice in one call is
+  `already_pending` the second time. Once the session reaches the pending
+  cap, the remaining people are refused `pending_cap`. More than 500 items
+  refuses the whole call — `result: "refused"`, `reason: "over_limit"`,
+  empty `results` — and proposes nobody: split it. Any other item that
+  carries `error` failed to be written, or (when `"proposed"` without a
+  `suggestion_id`) was queued but not confirmed: do not re-propose it, report
+  it rather than treating the person as a bulk sender. Prefer one batch over
+  many `propose-contact` calls.
 
 Work from headers. Skip newsletters, notifications and noreply aliases without
 comment, and never pass a company you inferred from a domain as fact.

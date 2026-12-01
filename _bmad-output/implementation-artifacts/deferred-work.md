@@ -3829,6 +3829,14 @@ location: src/services/kg/workflows/deduplication/blocking/rekeyContacts.ts, src
 source_spec: `spec-dw-345-batched-blocking-key-rekey.md`
 severity: low
 reason: `rekeyContacts` tries one all-or-nothing batch per chunk and, when it throws, retries every id of that chunk on the per-contact path. There is no batch split or bisect. One contact whose write always fails (a poison row) makes its whole chunk fall back on every sweep backfill and every re-key run, and the failing id still matches `BACKFILL_BATCH_SQL`, so the sweep retries it next run too. A systemic error (locked or full database) makes every chunk pay the batch attempt plus the per-contact path. Correctness holds (per-contact isolation, `failedIds`), only the speed-up is lost for those chunks. If it shows up in logs (`batched blocking-key re-key failed; retrying per contact`), split the failed batch in halves before going per contact, or remember known-bad ids for the run.
+
+### DW-370: Nothing tests that the shipped app wires the first-call notifier and the deep-link listeners
+
+origin: Story 71.9 review (verification gap), 2026-11-26
+location: src/main/index.ts (`installAgentDispatcher({ notifier: createFirstCallNotifier({ links: backgroundMode }) })`), src/renderer/src/App.tsx (`useOpenAgentAccess()`, and 70.6's `useOpenAgentActivity()`)
+source_spec: `_bmad-output/implementation-artifacts/spec-71-9-a-host-s-first-call-in-a-session-raises-a-notice.md`
+severity: medium
+reason: Every 71.9 test builds its own notifier or mounts the hook in its own root, so reverting either root line leaves the feature dead with all tests green. 70.6's tray listener has the same gap. Testing the Electron composition root needs a harness the repo does not have; until then a manual smoke check (first call → notice; click with window closed → panel) covers it. Number chosen past dev's DW-366 and the open PRs' DW-350..353/367..369/371/375..377 (renumbered from DW-356, then DW-365, which dev took).
 status: open
 
 ### DW-356: Contacts keyed before Lot W do not gain company/LinkedIn keys from their source records until re-keyed

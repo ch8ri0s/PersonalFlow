@@ -685,7 +685,7 @@ development_status:
   71-4-revoke-a-single-agent-without-breaking-the-others: done
   71-6-review-agent-activity-in-plain-language: done
   71-8-runaway-agents-are-stopped-and-sessions-expire: done
-  71-9-a-host-s-first-call-in-a-session-raises-a-notice: backlog
+  71-9-a-host-s-first-call-in-a-session-raises-a-notice: done
   epic-71-retrospective: optional
   epic-72: in-progress # Sensitive contacts stay private from agents (4 stories). Reconciled 2026-10-05 into ../planning-artifacts/epics/program-assistant-front-end.md (entity_sensitivity, AgentReadScope, redaction, untrusted-text marking — now in the Cut 1 read train, AD-22); retired 72-2. No implementation commits.
   72-1-mark-a-contact-or-company-as-sensitive: done # merged #1052 (62974ca01, ancestor of dev, 2026-11-17)

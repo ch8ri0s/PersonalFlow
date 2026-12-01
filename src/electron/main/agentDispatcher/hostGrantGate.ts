@@ -19,6 +19,11 @@
  * - Story 77.4: `admittedMode` reads the tool's mode from the snapshot the
  *   call was admitted with, so the handler sees the mode the gate checked.
  *
+ * Story 71.9: the grant state each call was decided on (step 2 onwards,
+ * admitted or refused; `pending` for an unknown host just made pending) is
+ * remembered in the shared snapshots for the first-call notifier. The
+ * decision itself does not depend on it.
+ *
  * An unreadable grant store or Consent throws: the dispatcher's `checkSeam`
  * turns it into a fail-closed refusal audited `failed` / `internal_error`.
  */
@@ -99,14 +104,17 @@ export function createHostGrantGate(
         // the only creator of its grant (decision A), and a pending row would
         // make that a no-op.
         if (ctx.host_id === LEGACY_UNNAMED_HOST_ID) {
+          snapshots.rememberDecision(ctx, 'none');
           return agentErrorResult(
             'HOST_NOT_ENABLED',
             LEGACY_HOST_NO_GRANT_MESSAGE
           );
         }
         await service.ensurePendingGrant(ctx.host_id);
+        snapshots.rememberDecision(ctx, 'pending');
         return agentErrorResult('HOST_NOT_ENABLED', HOST_NOT_ENABLED_MESSAGE);
       }
+      snapshots.rememberDecision(ctx, snapshot.state);
       if (snapshot.state === 'pending') {
         return agentErrorResult('HOST_NOT_ENABLED', HOST_NOT_ENABLED_MESSAGE);
       }

@@ -22,7 +22,10 @@
  *   its window on `second-instance`, unless the argv carries `--background`.
  */
 import { isBackgroundLaunch } from '../../../shared/appLaunch';
-import { OPEN_AGENT_ACTIVITY_EVENT } from '../../../shared/ipcChannelAllowlist';
+import {
+  OPEN_AGENT_ACCESS_EVENT,
+  OPEN_AGENT_ACTIVITY_EVENT,
+} from '../../../shared/ipcChannelAllowlist';
 import {
   buildTrayMenuTemplate,
   trayLabels,
@@ -89,6 +92,11 @@ export interface BackgroundMode {
   showWindow(): BackgroundWindow;
   /** Shows the window and asks the renderer to open Agent Activity. */
   openAgentActivity(): void;
+  /**
+   * Story 71.9: shows the window and asks the renderer to open Settings →
+   * AI Agent Access (a pending host's first-call notice).
+   */
+  openAgentAccess(): void;
   /** `window-all-closed`: `quitApp` runs only when today's rules say so. */
   handleWindowAllClosed(quitApp: () => void): void;
   /** `activate` (macOS dock): shows the window. */
@@ -192,22 +200,26 @@ export function createBackgroundMode(deps: BackgroundModeDeps): BackgroundMode {
     return window;
   }
 
-  function openAgentActivity(): void {
+  /** Shows the window, then sends `event` once its page has loaded. */
+  function showAndSend(event: string): void {
     const { webContents } = showWindow();
     // A page still loading (new window, early background start) would drop it.
     if (webContents.isLoading()) {
-      webContents.once('did-finish-load', () =>
-        webContents.send(OPEN_AGENT_ACTIVITY_EVENT)
-      );
+      webContents.once('did-finish-load', () => webContents.send(event));
     } else {
-      webContents.send(OPEN_AGENT_ACTIVITY_EVENT);
+      webContents.send(event);
     }
+  }
+
+  function openAgentActivity(): void {
+    showAndSend(OPEN_AGENT_ACTIVITY_EVENT);
   }
 
   return {
     attachWindow,
     showWindow,
     openAgentActivity,
+    openAgentAccess: () => showAndSend(OPEN_AGENT_ACCESS_EVENT),
 
     handleWindowAllClosed(quitApp) {
       if (appQuitting) return;

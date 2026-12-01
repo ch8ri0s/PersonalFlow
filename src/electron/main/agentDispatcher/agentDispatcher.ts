@@ -37,6 +37,10 @@
  *   on the grant the gate admitted the call with (`admittedMode`).
  *
  * - marker (Story 72.4): every return carries `_meta: { via: "PersonalFLOW" }`.
+ * - gate decided (Story 71.9): once the gate has decided a call, admitted,
+ *   refused or thrown, the injected `onGateDecided` seam (the first-call
+ *   notifier) is scheduled with `setImmediate`: never awaited, every throw
+ *   or rejection logged, so the call's result and timing never depend on it.
  *
  * A call the ledger's full call queue refuses (Story 70.4) reaches
  * `refuseBusy` instead: audited `refused` / `queue_full`, marked, and no
@@ -46,6 +50,7 @@
  * throws into the pipeline. The dispatcher never broadcasts: services emit
  * through `GraphChangePort`.
  */
+import { setImmediate } from 'node:timers';
 import * as z from 'zod/v4';
 import {
   agentErrorResult,
@@ -119,6 +124,11 @@ export interface CreateAgentDispatcherOptions {
   auditor: AgentCallAuditor;
   /** Defaults to the entry's `AGENT_TOOL_HANDLERS` factory. */
   createHandler?: AgentHandlerFactory;
+  /**
+   * Story 71.9: called fire-and-forget for every call the gate decided
+   * (`installAgentDispatcher` wires the first-call notifier). Never awaited.
+   */
+  onGateDecided?: (ctx: AgentDispatchContext) => void | Promise<void>;
 }
 
 export const INVALID_ENVELOPE_MESSAGE =
@@ -395,6 +405,40 @@ async function refuseBusy(
   return withAgentMarker(queueFullResult());
 }
 
+function logGateDecidedFailure(
+  ctx: AgentDispatchContext,
+  error: unknown
+): void {
+  logger.error('Agent dispatcher: gate-decided notifier failed', {
+    host_id: ctx.host_id,
+    error: error instanceof Error ? error.message : String(error),
+  });
+}
+
+/**
+ * Story 71.9: run the gate-decided seam on a later turn (`setImmediate`),
+ * never awaited, so even a slow synchronous notifier cannot delay the call.
+ * A synchronous throw and a rejection are both logged; neither reaches it.
+ */
+function fireGateDecided(
+  seam: CreateAgentDispatcherOptions['onGateDecided'],
+  ctx: AgentDispatchContext
+): void {
+  if (!seam) return;
+  setImmediate(() => {
+    try {
+      const pending = seam(ctx);
+      if (pending) {
+        void pending.catch((error: unknown) =>
+          logGateDecidedFailure(ctx, error)
+        );
+      }
+    } catch (error) {
+      logGateDecidedFailure(ctx, error);
+    }
+  });
+}
+
 /**
  * Fail closed: a call the auditor cannot record (no sink, no HMAC key)
  * never runs. Nothing can be written, so the refusal is logged.
@@ -543,6 +587,7 @@ export function createAgentDispatcher(
 
     // 4. Gate.
     const refused = await checkSeam('gate', () => gate.check(ctx, entry));
+    fireGateDecided(options.onGateDecided, ctx);
     if (refused) return refuseAdmitted(ctx, entry, rawArgs, refused);
 
     // 5. Scope: build it, then check every declared id argument against it.

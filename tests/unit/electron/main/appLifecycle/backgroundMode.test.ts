@@ -17,7 +17,10 @@ import {
   type BackgroundWindow,
 } from '../../../../../src/electron/main/appLifecycle/backgroundMode';
 import type { TrayMenuItem } from '../../../../../src/electron/main/appLifecycle/trayMenu';
-import { OPEN_AGENT_ACTIVITY_EVENT } from '../../../../../src/shared/ipcChannelAllowlist';
+import {
+  OPEN_AGENT_ACCESS_EVENT,
+  OPEN_AGENT_ACTIVITY_EVENT,
+} from '../../../../../src/shared/ipcChannelAllowlist';
 
 type Listener = (...args: unknown[]) => void;
 
@@ -218,6 +221,43 @@ describe('backgroundMode (Story 70.6)', () => {
       window.state.minimized = true;
       background.showWindow();
       expect(window.restore).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('first-call notice links (Story 71.9)', () => {
+    it('openAgentActivity from the tray (window hidden): shows the window, then sends the event', () => {
+      accessOn = true;
+      const background = mode();
+      window.close();
+      background.openAgentActivity();
+      expect(window.state.visible).toBe(true);
+      expect(background.hasTray()).toBe(false);
+      expect(window.sent).toEqual([OPEN_AGENT_ACTIVITY_EVENT]);
+    });
+
+    it('openAgentAccess from the tray (window hidden): shows the window, then asks for AI Agent Access', () => {
+      accessOn = true;
+      const background = mode();
+      window.close();
+      background.openAgentAccess();
+      expect(window.show).toHaveBeenCalled();
+      expect(window.focus).toHaveBeenCalled();
+      expect(background.hasTray()).toBe(false);
+      expect(window.sent).toEqual([OPEN_AGENT_ACCESS_EVENT]);
+    });
+
+    it('openAgentAccess with no window left creates one and waits for its page', () => {
+      const next = fakeWindow();
+      next.state.loading = true;
+      const background = mode({
+        createWindow: () => next as unknown as BackgroundWindow,
+      });
+      window.close(); // access off: the window is destroyed
+      background.openAgentAccess();
+      expect(next.show).toHaveBeenCalled();
+      expect(next.sent).toEqual([]);
+      next.finishLoad();
+      expect(next.sent).toEqual([OPEN_AGENT_ACCESS_EVENT]);
     });
   });
 

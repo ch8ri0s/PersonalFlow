@@ -23,6 +23,7 @@ import {
 } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { SettingsPage } from '../../../../src/renderer/src/pages/settings';
+import { agentAccessRouterState } from '../../../../src/renderer/src/pages/settings/agentAccessNavigation';
 import { agentActivityRouterState } from '../../../../src/renderer/src/pages/settings/settingsNavigation';
 
 const { stub } = vi.hoisted(() => ({
@@ -319,6 +320,41 @@ describe('AI Agent Access → Privacy audit deep link (Story 69.9)', () => {
     });
     expect(
       screen.queryByTestId('agent-activity-panel')
+    ).not.toBeInTheDocument();
+  });
+
+  it('Story 71.9: router state from a pending-host notice opens AI Agent Access once; another tab then stays active', async () => {
+    const scrollIntoView = vi.fn();
+    HTMLElement.prototype.scrollIntoView =
+      scrollIntoView as unknown as HTMLElement['scrollIntoView'];
+    await act(async () => {
+      renderPage([
+        {
+          pathname: '/settings',
+          state: agentAccessRouterState(),
+          key: 'notice-1',
+        },
+      ]);
+    });
+
+    expect(
+      await screen.findByTestId('page-settings-integrations-panel')
+    ).toBeInTheDocument();
+    const card = screen.getByTestId('mcp-settings-section');
+    await waitFor(() => expect(scrollIntoView).toHaveBeenCalled());
+    expect(scrollIntoView.mock.contexts[0]).toBe(card);
+
+    // handleTabChange changes identity on every tab change: the request
+    // must not be re-applied and pull the user back to Integrations.
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('page-settings-tab-general'));
+    });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 250));
+    });
+    expect(screen.getByTestId('general-panel')).toBeInTheDocument();
+    expect(
+      screen.queryByTestId('page-settings-integrations-panel')
     ).not.toBeInTheDocument();
   });
 });

@@ -60,6 +60,7 @@ import { createElectronTray } from '../electron/main/appLifecycle/electronTray';
 import { createQuitSequence } from '../electron/main/appLifecycle/quitSequence';
 import { isBackgroundLaunch } from '../shared/appLaunch';
 import { installAgentDispatcher } from '../electron/main/agentDispatcher/installAgentDispatcher';
+import { createFirstCallNotifier } from '../electron/main/agentNotice/firstCallNotice';
 import { ObservationRepository } from '../repositories/ObservationRepository';
 import {
   registerEarlyOnboardingHandler,
@@ -459,7 +460,11 @@ async function registerServiceHandlers(window: BrowserWindow): Promise<void> {
     // Story 70.6: hidden behind the tray only when access is confirmed on.
     backgroundMode.settleBackgroundStart(isAgentAccessOn());
   });
-  void installAgentDispatcher(); // Story 70.2: serve agent tools
+  // Story 70.2: serve agent tools. Story 71.9: a host's first call raises a
+  // notice whose click opens Agent Activity or AI Agent Access.
+  void installAgentDispatcher({
+    notifier: createFirstCallNotifier({ links: backgroundMode }),
+  });
 }
 
 /**

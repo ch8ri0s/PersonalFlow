@@ -32,7 +32,9 @@
  *   id gets, audited `failed` / `tool_error`, and the tool never runs.
  * - tool: the 69.3 `AGENT_TOOL_HANDLERS` factory, bound lazily, one instance
  *   per tool. A throw becomes a generic `isError` result with no error text,
- *   audited `failed` / `internal_error`; the connection stays open.
+ *   audited `failed` / `internal_error`; the connection stays open. Its
+ *   call context carries the caller (77.1) and, Story 77.4, the tool's mode
+ *   on the grant the gate admitted the call with (`admittedMode`).
  *
  * - marker (Story 72.4): every return carries `_meta: { via: "PersonalFLOW" }`.
  * - gate decided (Story 71.9): once the gate has decided a call, admitted,
@@ -516,9 +518,11 @@ export function createAgentDispatcher(
     call: { args: unknown; scope: AgentReadScope }
   ): Promise<{ result: AgentToolResult; threw: boolean }> {
     try {
+      const mode = gate.admittedMode?.(ctx, entry);
       const raw = await handlerFor(entry)(call.args, {
         scope: call.scope,
         caller: callerOf(ctx),
+        ...(mode ? { mode } : {}),
       });
       return { result: await filter.apply(ctx, entry, raw), threw: false };
     } catch (error) {

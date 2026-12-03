@@ -115,8 +115,36 @@ describe('headless response filter (Story 72.4)', () => {
     expect(payload.via).toBe('PersonalFLOW');
   });
 
-  it('add-contact: the echoed contact is redacted like a read', async () => {
-    await start();
+  it('add-contact: an already_contact echo is redacted like a read (Story 77.4)', async () => {
+    await start({
+      searchService: {
+        search: vi.fn(async () => ({ success: true, data: [ALEX] })),
+        findByEmail: vi.fn(async () => ({
+          success: true,
+          data: [{ id: 'email-1', type: 'Email' }],
+        })),
+      },
+      relationshipService: {
+        queryRelations: vi.fn(async () => ({
+          success: true,
+          data: [{ from_entity_id: ALEX.id, to_entity_id: 'email-1' }],
+        })),
+      },
+      entityService: {
+        getEntity: vi.fn(async () => ({ success: true, data: ALEX })),
+      },
+      aiSuggestionRepository: {
+        findWithOptions: vi.fn(async () => []),
+        create: vi.fn(),
+        createWithinPendingCap: vi.fn(),
+      },
+      suggestionBlocklist: {
+        findBlockedEmails: vi.fn(async () => new Set<string>()),
+      },
+      proposalDuplicateMatcher: {
+        findPossibleDuplicate: vi.fn(async () => null),
+      },
+    });
     const result = await running!.client.callTool({
       name: 'add-contact',
       arguments: {
@@ -131,7 +159,11 @@ describe('headless response filter (Story 72.4)', () => {
     const text = (result.content as { text: string }[])[0].text;
     expect(text).not.toContain('alex@acme.example');
     expect(text).not.toContain('+41 79 000 00 01');
-    expect(body(result).contact.first_name).toBe('Alex');
+    expect(body(result)).toMatchObject({
+      result: 'refused',
+      reason: 'already_contact',
+      contact: { id: ALEX.id, first_name: 'Alex' },
+    });
   });
 
   it('a change in the app applies to the next call (fresh read)', async () => {

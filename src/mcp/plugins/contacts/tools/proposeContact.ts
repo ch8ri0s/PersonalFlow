@@ -25,13 +25,15 @@
  * through this file's per-item path, `proposeOne`, so the two tools cannot
  * drift. The pending / dismissed scans and the blocklist read run once per
  * call (`prefetchProposalState`), not once per person.
+ *
+ * Story 77.4: `add-contact` queues its proposal through this file too
+ * (`findPendingContactProposal`, `createContactProposal`), so the
+ * suggestion repository stays reached from one tool file.
  */
 
-import type * as z from 'zod/v4';
 import { PROPOSE_CONTACT } from '../../../catalog/entries';
 import type {
   AgentHandlerServices,
-  AgentToolCaller,
   AgentToolHandler,
 } from '../../../catalog/handlerTypes';
 import {
@@ -43,100 +45,51 @@ import {
 import { errorResponse, mapEntityToContact } from '../../../utils';
 import {
   AGENT_PENDING_CAP,
-  LEGACY_AGENT_SOURCE,
-  agentSourceContext,
-  normalizeAgentOrigin,
+  AGENT_PROPOSAL_CONFIDENCE,
 } from '../../../../shared/agentSurface/agentProposal';
-import { isPublicEmailProvider } from '../../../../config/publicEmailProviders';
 import { sanitizeEmail } from '../../../../utils/piiSanitizer';
 import { NameParser } from '../../../../services/kg/integrations/NameParser';
 import type { AgentReadScope } from '../../../../types/kg/agentReadScopeToken';
 import type {
-  AgentProposalStamp,
   ContactProposalOutcome,
-  ContactSuggestionPipeline,
   SuggestionCreationResult,
 } from '../../../../services/kg/integrations/ContactSuggestionPipeline';
 import type { DiscoveredContact } from '../../../../services/kg/integrations/scanning/types';
-import type { CompanyExtractionService } from '../../../../services/kg/integrations/CompanyExtractionService';
+import {
+  normalizeEmail,
+  proposalSource,
+  toDiscoveredContact,
+  withInferredCompany,
+  type CompanyExtractorLike,
+  type ProposalSource,
+  type ProposeItemArgs,
+} from '../contactProposalInput';
+import {
+  handlerLoaders,
+  type ProposeContactLoaders,
+  type SuggestionPipelineLike,
+} from '../proposalLoaders';
 
-/** The one pipeline method this tool needs; lets tests inject a stub. */
-export type SuggestionPipelineLike = Pick<
-  ContactSuggestionPipeline,
-  'processDiscoveredContacts'
->;
-
-/**
- * Loaded on first call rather than at registration: the pipeline's module
- * graph reaches the electron-log based logger, which must not be evaluated
- * when the tool catalog is collected outside Electron (`mcp:skill:gen`).
- *
- * `isPublicEmailProvider`, `sanitizeEmail` and `NameParser` above are
- * imported eagerly on purpose — none of them imports anything, so they do not
- * reach the logger.
- */
-async function loadDefaultPipeline(): Promise<SuggestionPipelineLike> {
-  const mod =
-    await import('../../../../services/kg/integrations/ContactSuggestionPipeline');
-  return new mod.ContactSuggestionPipeline();
-}
-
-/** The one extractor method this tool needs (Story 77.2). */
-export type CompanyExtractorLike = Pick<
-  CompanyExtractionService,
-  'extractCompanyFromEmail'
->;
-
-/** Lazy for the same reason as the pipeline: the service imports the logger. */
-async function loadDefaultCompanyExtractor(): Promise<CompanyExtractorLike> {
-  const mod =
-    await import('../../../../services/kg/integrations/CompanyExtractionService');
-  return new mod.CompanyExtractionService();
-}
-
-/** Seams a test replaces; production loads each lazily, once. */
-export interface ProposeContactLoaders {
-  loadPipeline?: () => Promise<SuggestionPipelineLike>;
-  loadCompanyExtractor?: () => Promise<CompanyExtractorLike>;
-}
-
-/**
- * Memoize a lazy load, but NOT a rejection: caching a rejected promise turns
- * one transient failure to evaluate the module graph into a permanently dead
- * tool for the life of the server process.
- */
-function memoizeLoad<T>(load: () => Promise<T>): () => Promise<T> {
-  let promise: Promise<T> | null = null;
-  return () => {
-    promise ??= load().catch((error: unknown) => {
-      promise = null;
-      throw error;
-    });
-    return promise;
-  };
-}
-
-/**
- * Story 77.2: with no `company_name` hint, a non-public domain infers the
- * company (`CompanyExtractionService.extractCompanyFromEmail`, which returns
- * null for public providers). A public domain with no hint infers nothing.
- */
-export function withInferredCompany(
-  discovered: DiscoveredContact,
-  extractor: CompanyExtractorLike
-): DiscoveredContact {
-  if (discovered.company) return discovered;
-  const extraction = extractor.extractCompanyFromEmail(discovered.email);
-  if (!extraction) return discovered;
-  return {
-    ...discovered,
-    company: {
-      company_name: extraction.company_name,
-      domain: extraction.domain,
-      confidence: extraction.confidence,
-    },
-  };
-}
+export {
+  AGENT_PROPOSAL_SOURCE,
+  PROPOSE_ITEM_SCHEMA,
+  corporateDomainFor,
+  normalizeEmail,
+  proposalSource,
+  toDiscoveredContact,
+  withInferredCompany,
+} from '../contactProposalInput';
+export {
+  handlerLoaders,
+  type ProposalLoaderSeams,
+  type ProposeContactLoaders,
+  type SuggestionPipelineLike,
+} from '../proposalLoaders';
+export type {
+  CompanyExtractorLike,
+  ProposalSource,
+  ProposeItemArgs,
+} from '../contactProposalInput';
 
 /**
  * Story 77.2: the company inferred for the proposal, or none when the
@@ -202,13 +155,6 @@ async function possibleDuplicateOf(
 }
 
 /**
- * `sourceContext` of a headless-MCP proposal (no ledger caller). Story 77.1:
- * dispatcher-routed proposals are filed under `agent:<host_id>` instead; these
- * legacy rows read as "an assistant (before upgrade)".
- */
-export const AGENT_PROPOSAL_SOURCE = LEGACY_AGENT_SOURCE;
-
-/**
  * Dedup is a set-membership question over the whole pending queue, so it reads
  * the same wide window `ContactSuggestionPipeline.loadExistingPending` uses.
  */
@@ -220,64 +166,6 @@ const DEDUP_SCAN_LIMIT = 10000;
  * more reliable than a confidence-ordered scan of the whole queue.
  */
 const NEWEST_LOOKUP_LIMIT = 50;
-
-/**
- * Story 77.3: one person, as `propose-contact` takes it and as each
- * `propose-batch` item is validated (`origin` belongs to the whole call).
- */
-export const PROPOSE_ITEM_SCHEMA = PROPOSE_CONTACT.input.omit({ origin: true });
-
-export type ProposeItemArgs = z.infer<typeof PROPOSE_ITEM_SCHEMA>;
-
-/**
- * Domain to attach to a company proposal, or `''` when the address is on a
- * public provider.
- *
- * The in-app scan gets this for free: `CompanyExtractionService
- * .extractCompanyFromEmail` returns null for public providers, so a Gmail
- * correspondent never carries a company domain. Deriving the domain straight
- * from the address here would skip that guard and let approval stamp a Company
- * entity with `domain: 'gmail.com'` (SuggestionWorkflowService builds the
- * Company from `{ name, domain }`), which then looks like a corporate domain
- * to every later lookup. The agent's `company_name` is still honoured — it may
- * have read it off a signature — it just travels without a bogus domain.
- */
-export function corporateDomainFor(email: string): string {
-  const domain = email.split('@')[1] ?? '';
-  return domain && !isPublicEmailProvider(domain) ? domain : '';
-}
-
-/** The address as every dedup set keys it. */
-export function normalizeEmail(email: string): string {
-  return email.trim().toLowerCase();
-}
-
-/** Map tool args onto the scan-agnostic DiscoveredContact the pipeline takes. */
-export function toDiscoveredContact(args: ProposeItemArgs): DiscoveredContact {
-  const now = new Date().toISOString();
-  const received = args.received_count ?? 0;
-  const sent = args.sent_count ?? 0;
-  const counted = received + sent;
-  const email = normalizeEmail(args.email);
-  return {
-    email,
-    name: args.name?.trim() || undefined,
-    first_seen_at: args.first_seen_at || now,
-    last_seen_at: args.last_seen_at || now,
-    occurrence_count: counted > 0 ? counted : 1,
-    from_count: received,
-    to_count: sent,
-    ...(args.company_name
-      ? {
-          company: {
-            company_name: args.company_name,
-            domain: corporateDomainFor(email),
-            confidence: 0.5,
-          },
-        }
-      : {}),
-  };
-}
 
 /**
  * Resolve the Contact that owns `email`, or null.
@@ -292,7 +180,7 @@ export function toDiscoveredContact(args: ProposeItemArgs): DiscoveredContact {
  * exactly the people this tool puts into the graph — and re-proposed them on
  * every run. The `Email` entity exists in both cases.
  */
-async function findExistingContact(
+export async function findExistingContact(
   services: AgentHandlerServices,
   scope: AgentReadScope,
   email: string
@@ -398,19 +286,20 @@ export async function prefetchProposalState(
 
 /**
  * Id of a pending or deferred contact suggestion for `email` created since
- * the call's reads (any source), or null; null on a repository error.
+ * the call's reads (any source; no `since`: any age), or null; null on a
+ * repository error.
  */
 async function findPendingSince(
   services: AgentHandlerServices,
   email: string,
-  since: string
+  since?: string
 ): Promise<string | null> {
   try {
     const rows = await services.aiSuggestionRepository.findWithOptions({
       status: ['pending', 'deferred'],
       suggestionType: 'contact',
       payloadEmail: email,
-      createdSince: since,
+      ...(since ? { createdSince: since } : {}),
       limit: NEWEST_LOOKUP_LIMIT,
     });
     return (
@@ -420,6 +309,128 @@ async function findPendingSince(
   } catch {
     return null;
   }
+}
+
+/**
+ * Story 77.4: id of a pending or deferred contact suggestion for `email`
+ * (any source, any age), or null; null on a repository error, as the other
+ * pending reads degrade.
+ */
+export async function findPendingContactProposal(
+  services: AgentHandlerServices,
+  email: string
+): Promise<string | null> {
+  return findPendingSince(services, normalizeEmail(email));
+}
+
+/**
+ * Story 77.4: the first of `emails` (normalised) the user dismissed before —
+ * a dismissed contact suggestion from any source, or the
+ * `dismissed_email_blocklist` (FR-25) — or null. Each read degrades to "not
+ * dismissed" on error, as the propose tools' reads do.
+ */
+export async function findDismissedEmail(
+  services: AgentHandlerServices,
+  emails: string[]
+): Promise<string | null> {
+  if (emails.length === 0) return null;
+  const blocked = await services.suggestionBlocklist
+    .findBlockedEmails(emails)
+    .catch(() => new Set<string>());
+  for (const email of emails) {
+    if (blocked.has(email)) return email;
+    try {
+      const rows = await services.aiSuggestionRepository.findWithOptions({
+        status: 'dismissed',
+        suggestionType: 'contact',
+        payloadEmail: email,
+        limit: 1,
+      });
+      if (rows.length > 0) return email;
+    } catch {
+      // Not dismissed, as far as this read can tell.
+    }
+  }
+  return null;
+}
+
+/** Trimmed, lower-cased, or '' — how a name or company is compared. */
+function folded(value: unknown): string {
+  return typeof value === 'string' ? value.trim().toLowerCase() : '';
+}
+
+/**
+ * Story 77.4: id of a pending or deferred contact proposal for a person sent
+ * without an email — same first and last name (folded) and, when `company`
+ * is given, the same company name — or null; null on a repository error.
+ */
+export async function findPendingByName(
+  services: AgentHandlerServices,
+  person: { first_name: string; last_name: string; company?: string }
+): Promise<string | null> {
+  try {
+    const rows = await services.aiSuggestionRepository.findWithOptions({
+      status: ['pending', 'deferred'],
+      suggestionType: 'contact',
+      orderBy: 'created_at',
+      orderDirection: 'DESC',
+      limit: DEDUP_SCAN_LIMIT,
+    });
+    const match = rows.find((row: { payload?: unknown }) => {
+      const payload = (row.payload ?? {}) as Record<string, unknown>;
+      const company = payload.company as { company_name?: unknown } | undefined;
+      return (
+        folded(payload.first_name) === folded(person.first_name) &&
+        folded(payload.last_name) === folded(person.last_name) &&
+        (!person.company ||
+          folded(company?.company_name) === folded(person.company))
+      );
+    });
+    return match?.id ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/** Story 77.4: what queuing one `add-contact` proposal did. */
+export type ContactProposalWrite =
+  { status: 'created'; suggestion_id: string } | { status: 'pending_cap' };
+
+/**
+ * Story 77.4: queue one contact suggestion with `payload` as given (the
+ * caller has run every check). A dispatcher-routed call is stamped with its
+ * provenance and created through the per-session pending cap; the headless
+ * path keeps the legacy `mcp-agent` source and no cap. Stored with the fixed
+ * agent confidence. A repository error throws.
+ */
+export async function createContactProposal(
+  services: AgentHandlerServices,
+  payload: Record<string, unknown>,
+  source: ProposalSource
+): Promise<ContactProposalWrite> {
+  const repository = services.aiSuggestionRepository;
+  const input = {
+    suggestionType: 'contact' as const,
+    payload: source.agent
+      ? { ...payload, provenance: source.agent.provenance }
+      : payload,
+    confidence: AGENT_PROPOSAL_CONFIDENCE,
+    sourceContext: source.sourceContext,
+  };
+  if (!source.agent) {
+    return {
+      status: 'created',
+      suggestion_id: (await repository.create(input)).id,
+    };
+  }
+  const row = await repository.createWithinPendingCap(input, {
+    sourceContext: source.sourceContext,
+    sessionId: source.agent.provenance.session_id,
+    limit: AGENT_PENDING_CAP,
+  });
+  return row
+    ? { status: 'created', suggestion_id: row.id }
+    : { status: 'pending_cap' };
 }
 
 /** The old `status` values, kept in `legacy_status` for one release (77.1). */
@@ -560,37 +571,6 @@ async function createdOutcome(
   };
 }
 
-/** Where a call's proposals are filed, and their provenance stamp. */
-export interface ProposalSource {
-  sourceContext: string;
-  agent?: AgentProposalStamp;
-}
-
-/**
- * Story 77.1: where the proposal is filed. A dispatcher-routed call is
- * stamped `agent:<host_id>` with its provenance; the headless path (no
- * caller) keeps the legacy `mcp-agent` source and no stamp.
- */
-export function proposalSource(
-  tool: string,
-  origin: unknown,
-  caller: AgentToolCaller | undefined
-): ProposalSource {
-  if (!caller) return { sourceContext: AGENT_PROPOSAL_SOURCE };
-  return {
-    sourceContext: agentSourceContext(caller.host_id),
-    agent: {
-      provenance: {
-        host_id: caller.host_id,
-        session_id: caller.session_id,
-        tool,
-        origin: normalizeAgentOrigin(origin),
-        at: caller.at,
-      },
-    },
-  };
-}
-
 /** Everything one item needs from its call. */
 export interface ProposeContext {
   services: AgentHandlerServices;
@@ -677,20 +657,6 @@ function alreadyPendingOutcome(
       message:
         'A suggestion for this address is already pending review (it may have come from the in-app Gmail scan). Not re-proposed.',
     }),
-  };
-}
-
-/** The lazy loaders of one handler, memoized. */
-export function handlerLoaders(
-  loaders: ProposeContactLoaders | (() => Promise<SuggestionPipelineLike>)
-): Pick<ProposeContext, 'getPipeline' | 'getCompanyExtractor'> {
-  const seams =
-    typeof loaders === 'function' ? { loadPipeline: loaders } : loaders;
-  return {
-    getPipeline: memoizeLoad(seams.loadPipeline ?? loadDefaultPipeline),
-    getCompanyExtractor: memoizeLoad(
-      seams.loadCompanyExtractor ?? loadDefaultCompanyExtractor
-    ),
   };
 }
 

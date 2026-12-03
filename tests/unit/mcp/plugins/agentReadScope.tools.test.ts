@@ -168,47 +168,66 @@ describe('pre-tool id check on every tool that takes an id', () => {
   });
 });
 
-describe('add-contact (D3, D6)', () => {
+describe('add-contact (D3, D6; Story 77.4 proposals)', () => {
   const ARGS = {
     first_name: 'Carl',
     last_name: 'Secret',
     emails: ['carl@secret.example'],
   };
 
+  /** `owner`: the contact id that owns the address, if any. */
   function services(options: {
     hidden?: string[];
     hiddenCompanies?: string[];
+    owner?: string;
+    dismissed?: boolean;
   }) {
-    const createContact = vi.fn();
+    const createWithinPendingCap = vi.fn();
+    const create = vi.fn().mockResolvedValue({ id: 'sug-1' });
+    const findPossibleDuplicate = vi.fn().mockResolvedValue(null);
     const s: Record<string, unknown> = {
-      contactWorkflowService: { createContact, addNote: vi.fn() },
+      searchService: {
+        findByEmail: vi.fn(async () =>
+          options.owner
+            ? { success: true, data: [{ id: 'email-1', type: 'Email' }] }
+            : { success: true, data: [] }
+        ),
+      },
+      relationshipService: {
+        queryRelations: vi.fn(async () => ({
+          success: true,
+          data: [{ from_entity_id: options.owner, to_entity_id: 'email-1' }],
+        })),
+      },
       entityService: {
         getEntity: vi.fn(async (id: string) => ({
           success: true,
           data: { id, type: 'Contact', properties: { first_name: 'Carl' } },
         })),
       },
+      aiSuggestionRepository: {
+        findWithOptions: vi.fn(async (o: { status?: unknown }) =>
+          options.dismissed && o.status === 'dismissed'
+            ? [{ id: 'sug-old', payload: { email: 'carl@secret.example' } }]
+            : []
+        ),
+        create,
+        createWithinPendingCap,
+      },
+      suggestionBlocklist: {
+        findBlockedEmails: vi.fn().mockResolvedValue(new Set<string>()),
+      },
+      proposalDuplicateMatcher: { findPossibleDuplicate },
     };
     s.agentReadService = legacyAgentReads(s, options);
-    return { s, createContact };
+    return { s, create, findPossibleDuplicate };
   }
 
-  const created = {
-    success: true,
-    data: {
-      contact: {
-        id: 'new-1',
-        properties: { first_name: 'Carl', last_name: 'Secret' },
-      },
-    },
-  };
-
   it('logs the cause of a genuine failure by name only (review #7)', async () => {
-    const { s, createContact } = services({});
-    const failure = new TypeError(
-      'UNIQUE constraint failed: carl@secret.example'
+    const { s, create } = services({});
+    create.mockRejectedValue(
+      new TypeError('UNIQUE constraint failed: carl@secret.example')
     );
-    createContact.mockRejectedValue(failure);
     const stderr = vi.spyOn(console, 'error').mockImplementation(() => {});
     try {
       const result = await captureTool(
@@ -228,52 +247,41 @@ describe('add-contact (D3, D6)', () => {
     }
   });
 
-  it('check mode with a private duplicate answers like a genuine failure', async () => {
-    const collision = services({ hidden: ['c-secret'] });
-    collision.createContact.mockResolvedValueOnce({
-      success: true,
-      data: { duplicates_found: [{ id: 'c-secret' }] },
-    });
-    const { handler } = captureTool(
+  it('a private email owner answers byte for byte like a dismissed email, and writes nothing', async () => {
+    const collision = services({ owner: 'c-secret', hidden: ['c-secret'] });
+    const collided = await captureTool(
       catalogRegistrar('add-contact'),
       collision.s
-    );
-    const collided = await handler(ARGS);
+    ).handler(ARGS);
 
-    const genuine = services({});
-    genuine.createContact.mockResolvedValueOnce({
-      success: false,
-      error: 'disk full',
-    });
-    const genuineHandler = captureTool(
+    const dismissed = services({ dismissed: true });
+    const refused = await captureTool(
       catalogRegistrar('add-contact'),
-      genuine.s
-    ).handler;
-    const failed = await genuineHandler(ARGS);
+      dismissed.s
+    ).handler(ARGS);
 
-    expect(collided).toEqual({
-      content: [{ type: 'text', text: HANDLER_FAILED_MESSAGE }],
-      isError: true,
-      _meta: { via: 'PersonalFLOW' },
-    });
-    expect(JSON.stringify(collided)).toBe(JSON.stringify(failed));
-    // Only the dry run ran: nothing was written.
-    expect(collision.createContact).toHaveBeenCalledTimes(1);
-    expect(collision.createContact.mock.calls[0][0].check_only).toBe(true);
+    expect(withoutEnvelope(JSON.parse(collided.content[0].text))).toMatchObject(
+      { result: 'refused', reason: 'dismissed' }
+    );
+    expect(JSON.stringify(collided)).toBe(JSON.stringify(refused));
+    expect(JSON.stringify(collided)).not.toContain('c-secret');
+    expect(collision.create).not.toHaveBeenCalled();
+    expect(dismissed.create).not.toHaveBeenCalled();
   });
 
-  it('check mode still shows visible duplicates', async () => {
-    const visible = services({});
-    visible.createContact.mockResolvedValueOnce({
-      success: true,
-      data: { duplicates_found: [{ id: 'c-visible' }] },
-    });
-    const { handler } = captureTool(catalogRegistrar('add-contact'), visible.s);
-    const result = await handler(ARGS);
+  it('a visible email owner is refused already_contact with its id', async () => {
+    const visible = services({ owner: 'c-visible' });
+    const result = await captureTool(
+      catalogRegistrar('add-contact'),
+      visible.s
+    ).handler(ARGS);
     const body = JSON.parse(result.content[0].text);
-    expect(body.duplicates_found.map((d: { id: string }) => d.id)).toEqual([
-      'c-visible',
-    ]);
+    expect(body).toMatchObject({
+      result: 'refused',
+      reason: 'already_contact',
+      contact: { id: 'c-visible' },
+    });
+    expect(visible.create).not.toHaveBeenCalled();
   });
 
   it('a company with a hidden Company key writes nothing, in both modes', async () => {
@@ -293,39 +301,28 @@ describe('add-contact (D3, D6)', () => {
         isError: true,
         _meta: { via: 'PersonalFLOW' },
       });
-      expect(collision.createContact).not.toHaveBeenCalled();
+      expect(collision.create).not.toHaveBeenCalled();
     }
   });
 
-  it('create_anyway answers identically with or without a private duplicate (D6)', async () => {
-    const run = async (hidden: string[]) => {
-      const svc = services({ hidden });
-      svc.createContact.mockResolvedValueOnce(created);
-      const { handler } = captureTool(catalogRegistrar('add-contact'), svc.s);
-      const result = await handler({
-        ...ARGS,
-        duplicate_handling: 'create_anyway',
-      });
-      expect(svc.createContact).toHaveBeenCalledTimes(1);
-      expect(svc.createContact.mock.calls[0][0]).toMatchObject({
-        skip_deduplication: true,
-      });
-      return result;
-    };
-    const withPrivate = await run(['c-secret']);
-    const without = await run([]);
-    expect(JSON.stringify(withPrivate)).toBe(JSON.stringify(without));
-    expect(withPrivate.isError).toBeUndefined();
+  it('create_anyway never scores, so no private record is read (D6)', async () => {
+    const svc = services({ hidden: ['c-secret'] });
+    const result = await captureTool(
+      catalogRegistrar('add-contact'),
+      svc.s
+    ).handler({ ...ARGS, duplicate_handling: 'create_anyway' });
+    expect(svc.findPossibleDuplicate).not.toHaveBeenCalled();
+    expect(JSON.parse(result.content[0].text)).toMatchObject({
+      result: 'proposed',
+      suggestion_id: 'sug-1',
+    });
   });
 
-  it('a thrown create answers with the same generic text', async () => {
+  it('a thrown write answers with the same generic text', async () => {
     const svc = services({});
-    svc.createContact.mockRejectedValueOnce(new Error('SQLITE_BUSY at /x'));
+    svc.create.mockRejectedValueOnce(new Error('SQLITE_BUSY at /x'));
     const { handler } = captureTool(catalogRegistrar('add-contact'), svc.s);
-    const result = await handler({
-      ...ARGS,
-      duplicate_handling: 'create_anyway',
-    });
+    const result = await handler(ARGS);
     expect(result.content[0].text).toBe(HANDLER_FAILED_MESSAGE);
   });
 });

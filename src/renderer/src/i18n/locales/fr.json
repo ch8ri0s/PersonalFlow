@@ -385,8 +385,28 @@
           "NO_FIELDS": "Choisissez au moins une information à fusionner.",
           "EMAIL_OWNED_BY_OTHER": "Cet e-mail appartient déjà à un autre contact.",
           "generic": "La fusion a échoué. Rien n'a été modifié."
+        },
+        "notMerged": "Ces détails proposés ne sont pas fusionnés : {{fields}}. Ajoutez-les vous-même à {{name}} si vous les voulez.",
+        "notMergedFields": {
+          "extraEmails": "autres e-mails",
+          "phones": "téléphones",
+          "jobTitle": "poste",
+          "tags": "tags",
+          "linkedin": "LinkedIn",
+          "note": "note"
         }
       }
+    },
+    "proposalFields": {
+      "label": "Détails proposés",
+      "emails_one": "E-mail : {{emails}}",
+      "emails_other": "E-mails : {{emails}}",
+      "phones_one": "Téléphone : {{phones}}",
+      "phones_other": "Téléphones : {{phones}}",
+      "jobTitle": "Poste : {{title}}",
+      "tags": "Tags : {{tags}}",
+      "linkedin": "LinkedIn : {{url}}",
+      "note": "Note : {{excerpt}}"
     }
   },
   "contacts": {

@@ -10,7 +10,7 @@ import {
   RETURNED_ENTITY_ID_EXTRACTORS,
   extractReturnedEntityIds,
 } from '../../../../../src/electron/main/agentDispatcher/returnedEntityIds';
-import { LEDGER_SERVED_CLASSES } from '../../../../../src/electron/main/agentDispatcher/ledgerCatalog';
+import { isLedgerServed } from '../../../../../src/electron/main/agentDispatcher/ledgerCatalog';
 import {
   AGENT_CATALOG,
   type AgentToolName,
@@ -178,6 +178,11 @@ const READ_PAYLOADS: Record<string, [unknown, string[]]> = {
     },
     [],
   ],
+  // Story 77.4: a flagged proposal names the contact it may duplicate.
+  'add-contact': [
+    { result: 'proposed', suggestion_id: A, possible_duplicate_of: B },
+    [B],
+  ],
   // Story 77.3: every item's existing contact and duplicate flag.
   'propose-batch': [
     {
@@ -211,9 +216,7 @@ describe('returned entity ids', () => {
     );
   });
 
-  const served = AGENT_CATALOG.filter((e) =>
-    LEDGER_SERVED_CLASSES.includes(e.class)
-  ).map((e) => e.name);
+  const served = AGENT_CATALOG.filter(isLedgerServed).map((e) => e.name);
 
   it('covers every served tool here', () => {
     expect(Object.keys(READ_PAYLOADS).sort()).toEqual([...served].sort());
@@ -239,9 +242,12 @@ describe('returned entity ids', () => {
 
   it.each(
     AGENT_CATALOG.filter(
-      (e) => e.class !== 'read' && e.name !== 'propose-contact'
+      (e) =>
+        e.class !== 'read' &&
+        e.name !== 'propose-contact' &&
+        e.name !== 'add-contact'
     ).map((e) => e.name)
-  )('%s returns [] until 77.6', (name) => {
+  )('%s returns [] until it proposes', (name) => {
     expect(
       extractReturnedEntityIds(name, result({ id: A, contact: contact(B) }))
     ).toEqual([]);
@@ -264,6 +270,19 @@ describe('returned entity ids', () => {
         result({ result: 'proposed', possible_duplicate_of: A })
       )
     ).toEqual([A]);
+  });
+
+  it("add-contact records an already_contact answer's contact id (Story 77.4)", () => {
+    expect(
+      extractReturnedEntityIds(
+        'add-contact',
+        result({
+          result: 'refused',
+          reason: 'already_contact',
+          contact: contact(B),
+        })
+      )
+    ).toEqual([B]);
   });
 
   it('keeps only uuid-shaped values, never echoed caller text', () => {

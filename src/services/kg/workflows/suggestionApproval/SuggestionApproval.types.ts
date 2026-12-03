@@ -200,6 +200,40 @@ export interface SuggestionApprovalDependencies {
    */
   companySearch?: CompanyLookupSearch;
   /**
+   * Story 77.4 — who owns an address now, so approving an add-contact
+   * proposal re-checks every email: owned by another live contact → the
+   * approval is refused (stays pending); an orphan `Email` entity is reused.
+   * `undefined` → approving a proposal that lists `emails` throws.
+   */
+  emailOwnership?: {
+    /** The contact a current `has_email` links to `address`, or null. */
+    resolveContactIdByEmail(address: string): Promise<string | null>;
+    findByEmail(address: string): Promise<ServiceResult<Entity[]>>;
+  };
+  /**
+   * Story 77.4 — normalises an approved contact proposal's `tags` into Tag
+   * entities and `tagged_with` relations (`TagNormalizationService`).
+   * `undefined` → approving a proposal that carries tags throws, leaving it
+   * pending.
+   */
+  tagNormalizer?: {
+    normalizeEntityTags(entityId: string, userId?: string): Promise<unknown>;
+  };
+  /**
+   * Story 77.4 — writes an approved contact proposal's note (the contact
+   * workflow's `addNote`). `undefined` → approving a proposal that carries a
+   * note throws, leaving it pending.
+   */
+  noteWriter?: {
+    addNote(params: {
+      contactId: string;
+      content: string;
+      title?: string;
+      format?: 'plain' | 'markdown';
+      userId?: string;
+    }): Promise<ServiceResult<Entity>>;
+  };
+  /**
    * AD-28 (Story 80.3) — outward channel for committed changes. The
    * service's suggestion repository announces every suggestion write
    * (`entity_type: 'suggestion'`), and a confirmed conflict approval

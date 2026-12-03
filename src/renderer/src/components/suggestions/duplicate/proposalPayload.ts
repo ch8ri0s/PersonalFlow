@@ -47,3 +47,58 @@ export function proposedName(payload: Record<string, unknown>): string | null {
 export function proposedEmail(payload: Record<string, unknown>): string | null {
   return str(payload.email);
 }
+
+function strings(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  return value.map(str).filter((item): item is string => item !== null);
+}
+
+/** Story 77.4: the phones an `add-contact` proposal carries. */
+export function proposedPhones(payload: Record<string, unknown>): string[] {
+  return strings(payload.phones);
+}
+
+/** Story 77.4: the proposal's job title, or null. */
+export function proposedJobTitle(
+  payload: Record<string, unknown>
+): string | null {
+  return str(pick(payload, 'jobTitle', 'job_title'));
+}
+
+/** How long a note excerpt on a card may run, in characters. */
+export const NOTE_EXCERPT_LENGTH = 120;
+
+/**
+ * Story 77.4: the start of the proposal's note (else its how-we-met text),
+ * whitespace collapsed and cut at {@link NOTE_EXCERPT_LENGTH}, or null.
+ * Shown as plain text: it came from an assistant.
+ */
+export function proposedNoteExcerpt(
+  payload: Record<string, unknown>
+): string | null {
+  const note =
+    str(payload.note) ?? str(pick(payload, 'howWeMet', 'how_we_met'));
+  if (!note) return null;
+  // Code points, not UTF-16 units: a surrogate pair is never split.
+  const chars = Array.from(note.replaceAll(/\s+/g, ' '));
+  return chars.length > NOTE_EXCERPT_LENGTH
+    ? `${chars.slice(0, NOTE_EXCERPT_LENGTH).join('').trimEnd()}…`
+    : chars.join('');
+}
+
+/** Story 77.4: every address an `add-contact` proposal carries. */
+export function proposedEmails(payload: Record<string, unknown>): string[] {
+  return strings(payload.emails);
+}
+
+/** Story 77.4: the proposal's tags. */
+export function proposedTags(payload: Record<string, unknown>): string[] {
+  return strings(payload.tags);
+}
+
+/** Story 77.4: the proposal's LinkedIn URL, or null. */
+export function proposedLinkedinUrl(
+  payload: Record<string, unknown>
+): string | null {
+  return str(pick(payload, 'linkedinUrl', 'linkedin_url'));
+}

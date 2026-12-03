@@ -221,9 +221,10 @@ export const TOOL_FIXTURES: {
       emails: ['alex@acme.example'],
       phones: ['+41 79 000 00 01'],
     }),
-    company_created: false,
-    note_created: true,
-    result: 'applied',
+    // Story 77.4: add-contact proposes; an existing owner comes back here.
+    message: 'This person is already a contact.',
+    result: 'refused',
+    reason: 'already_contact',
   },
   'update-contact': {
     contact: contact(ALEX_ENTITY, { phones: true }),

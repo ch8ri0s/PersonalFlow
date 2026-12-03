@@ -23,7 +23,11 @@
  * Named temporary divergence (C, until Epic 77 / Story 70.8): a write tool
  * whose mode is `propose` or `direct` runs exactly as before — it writes
  * directly, behind the writer lock. Only `off` refuses, so on this path the
- * label `propose` does not yet mean "queued for review".
+ * label `propose` does not yet mean "queued for review". Story 77.4 ends the
+ * divergence for `add-contact`: its handler queues a contact proposal in
+ * every admitted mode (`direct` is treated as `propose` until 79.2), still
+ * behind the writer lock, since the proposal is a database write. The
+ * admission carries the tool's mode (`GateAdmission.mode`) for the handler.
  *
  * The profile check is the registration itself: a name the profile does not
  * register is refused `NOT_AVAILABLE_TO_HOSTS` by `registerCatalog`.
@@ -87,7 +91,8 @@ function refusalFor(
   if (mode === 'off') {
     return agentErrorResult('TOOL_OFF', toolOffMessage(tool.name));
   }
-  // Divergence C: `propose` / `direct` writes run directly (lock-gated).
+  // Divergence C (except `add-contact`, Story 77.4): `propose` / `direct`
+  // writes run directly. Every non-read tool is lock-gated.
   return tool.class === 'read' ? null : checkWriterLock();
 }
 
@@ -110,7 +115,15 @@ export function createHeadlessHostGate(
     const snapshot = await read();
     const refusal = refusalFor(tool, snapshot);
     if (refusal) return { refusal, grant: null };
-    return { refusal: null, grant: snapshot?.row ?? null };
+    // Admitted means enabled; the guard only narrows the type.
+    const row = snapshot?.state === 'enabled' ? snapshot.row : null;
+    if (!row) return { refusal: null, grant: null };
+    return {
+      refusal: null,
+      grant: row,
+      // Story 77.4: the mode the call was admitted with, from the same row.
+      mode: resolveToolMode(row.tool_modes, tool.name, tool.class),
+    };
   }
 
   return {

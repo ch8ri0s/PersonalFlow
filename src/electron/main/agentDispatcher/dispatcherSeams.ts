@@ -16,6 +16,7 @@
  * `createAgentCallAuditor` (`agentCallAuditor.ts`) are always injected.
  */
 import type { AgentErrorResult } from '../../../shared/agentSurface/agentSurfaceTypes';
+import type { AgentToolMode } from '../../../shared/agentSurface/agentHostGrant';
 import type { AgentCatalogEntry } from '../../../mcp/catalog';
 import type { AgentToolResult } from '../../../mcp/catalog/handlerTypes';
 import type { AgentCallReason } from '../../../shared/agentSurface/agentCallAudit';
@@ -121,6 +122,15 @@ export interface AgentCallGate {
     ctx: AgentDispatchContext,
     entry: AgentCatalogEntry
   ): Promise<AgentErrorResult | null>;
+  /**
+   * Story 77.4: the entry's mode on the grant this gate admitted `ctx`
+   * with, or undefined (no admission remembered, or a gate without grants).
+   * Read after `check` admitted the call; it never re-reads the grant store.
+   */
+  admittedMode?(
+    ctx: AgentDispatchContext,
+    entry: AgentCatalogEntry
+  ): AgentToolMode | undefined;
 }
 
 export interface AgentResponseFilter {

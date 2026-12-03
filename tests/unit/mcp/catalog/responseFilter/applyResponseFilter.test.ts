@@ -426,11 +426,26 @@ describe('applyResponseFilter: per-tool rules', () => {
     });
   });
 
-  it('add-contact (headless echo): redacted like reads', () => {
+  it('add-contact (already_contact echo): redacted like reads', () => {
     const { body } = run('add-contact', DEFAULTS);
     expect(body.contact.emails).toBeUndefined();
     expect(body.contact.phones).toBeUndefined();
-    expect(body.note_created).toBe(true);
+    expect(body.reason).toBe('already_contact');
+  });
+
+  it('add-contact (Story 77.4): a proposal keeps its id and duplicate flag', () => {
+    const { body } = run('add-contact', DEFAULTS, {
+      result: 'proposed',
+      suggestion_id: 'sug-1',
+      possible_duplicate_of: IDS.alex,
+      message: 'Queued for review.',
+    });
+    expect(body).toMatchObject({
+      result: 'proposed',
+      suggestion_id: 'sug-1',
+      possible_duplicate_of: IDS.alex,
+    });
+    expect(body.entity_refs).toEqual([{ id: IDS.alex, type: 'Contact' }]);
   });
 });
 

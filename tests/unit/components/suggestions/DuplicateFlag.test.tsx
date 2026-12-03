@@ -15,7 +15,10 @@ import {
 } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { SuggestionCard } from '../../../../src/renderer/src/components/suggestions/SuggestionCard';
-import { buildMergeRows } from '../../../../src/renderer/src/components/suggestions/duplicate/ProposalMergeDialog';
+import {
+  buildMergeRows,
+  notMergedFields,
+} from '../../../../src/renderer/src/components/suggestions/duplicate/ProposalMergeDialog';
 import type { Suggestion } from '../../../../src/renderer/src/hooks/ai/useSuggestions';
 
 const { getDetail, mergeIntoExisting } = vi.hoisted(() => ({
@@ -190,6 +193,31 @@ describe('SuggestionCard — possible duplicate (Story 77.2)', () => {
       expect(mergeIntoExisting).not.toHaveBeenCalled();
     });
 
+    it('a mailbox proposal shows no not-merged notice', async () => {
+      const dialog = await openMerge();
+      expect(within(dialog).queryByTestId('merge-not-merged')).toBeNull();
+    });
+
+    it('an add-contact proposal lists the details the merge drops (Story 77.4)', async () => {
+      const base = flagged();
+      renderCard({
+        ...base,
+        payload: {
+          ...base.payload,
+          emails: ['jon@new.example', 'jon@home.example'],
+          phones: ['+41 1'],
+          tags: ['vip'],
+          note: 'Met at the conference.',
+        },
+      });
+      await screen.findByText('Possible duplicate of John Smith');
+      fireEvent.click(screen.getByText('Merge into existing'));
+      const dialog = await screen.findByTestId('proposal-merge-dialog');
+      expect(within(dialog).getByTestId('merge-not-merged')).toHaveTextContent(
+        'These proposed details are not merged: other emails, phones, tags, note. Add them to John Smith yourself if you want them.'
+      );
+    });
+
     it('defaults: name off, email on, company on when there is no current company', async () => {
       const dialog = await openMerge();
       const box = (label: string) =>
@@ -294,5 +322,34 @@ describe('buildMergeRows (Story 77.2)', () => {
   it('lists only the fields the proposal carries', () => {
     const rows = buildMergeRows({ email: 'jon@new.example' }, target);
     expect(rows.map((r) => r.field)).toEqual(['email']);
+  });
+});
+
+describe('notMergedFields (Story 77.4)', () => {
+  it('names every add-contact detail the merge drops, in order', () => {
+    expect(
+      notMergedFields({
+        email: 'a@x.example',
+        emails: ['a@x.example', 'b@y.example'],
+        phones: ['+41 1'],
+        jobTitle: 'CTO',
+        tags: ['vip'],
+        linkedinUrl: 'https://linkedin.com/in/a',
+        howWeMet: 'Conference',
+      })
+    ).toEqual([
+      'extraEmails',
+      'phones',
+      'jobTitle',
+      'tags',
+      'linkedin',
+      'note',
+    ]);
+  });
+
+  it('is empty for a mailbox proposal', () => {
+    expect(notMergedFields({ email: 'a@x.example', firstName: 'A' })).toEqual(
+      []
+    );
   });
 });

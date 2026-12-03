@@ -16,6 +16,8 @@
  *   `HOST_NOT_ENABLED`; `revoked` → `CONSENT_REVOKED`. There is no prompt.
  * - A tool whose resolved mode is `off` → `TOOL_OFF`.
  * - A tool outside the session's profile → `NOT_AVAILABLE_TO_HOSTS`.
+ * - Story 77.4: `admittedMode` reads the tool's mode from the snapshot the
+ *   call was admitted with, so the handler sees the mode the gate checked.
  *
  * Story 71.9: the grant state each call was decided on (step 2 onwards,
  * admitted or refused; `pending` for an unknown host just made pending) is
@@ -143,6 +145,11 @@ export function createHostGrantGate(
       // Story 72.4: the response filter applies this very snapshot.
       snapshots.remember(ctx, snapshot);
       return null;
+    },
+    admittedMode(ctx, entry) {
+      const snapshot = snapshots.forCall(ctx);
+      if (snapshot?.state !== 'enabled') return undefined;
+      return resolveToolMode(snapshot.row.tool_modes, entry.name, entry.class);
     },
   };
 }

@@ -259,6 +259,36 @@ describe('Suggestion IPC Handlers', () => {
       expect(deps.companySearch).toBeUndefined();
       expect(deps.proposalMergeApplier).toBeUndefined();
     });
+
+    // Story 77.4: an add-contact approval's tags, note and email re-check.
+    it('wires noteWriter, tagNormalizer and emailOwnership', async () => {
+      const kgContactWorkflowService = { addNote: vi.fn() };
+      const kgSearchService = {
+        findByEmail: vi.fn().mockResolvedValue({ success: true, data: [] }),
+        findCompanyByDomain: vi.fn(),
+        fullTextSearch: vi.fn(),
+      };
+      const deps = (await constructWith({
+        ...base,
+        kgContactWorkflowService,
+        kgSearchService,
+      })) as Record<string, any>;
+      expect(deps.noteWriter).toBe(kgContactWorkflowService);
+      expect(deps.tagNormalizer).toBeDefined();
+      expect(typeof deps.tagNormalizer.normalizeEntityTags).toBe('function');
+      expect(deps.emailOwnership).toBeDefined();
+      await deps.emailOwnership.findByEmail('a@x.example');
+      expect(kgSearchService.findByEmail).toHaveBeenCalledWith('a@x.example');
+    });
+
+    it('leaves tagNormalizer undefined without kgRelationshipService', async () => {
+      const deps = await constructWith({
+        ...base,
+        kgRelationshipService: undefined,
+      });
+      expect(deps.tagNormalizer).toBeUndefined();
+      expect(deps.emailOwnership).toBeUndefined();
+    });
   });
 
   // Story 77.2: "Merge into existing" — console only.

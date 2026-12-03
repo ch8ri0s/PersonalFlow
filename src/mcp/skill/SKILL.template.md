@@ -155,10 +155,32 @@ For the network questions:
 
 ## Writing to the graph
 
-**Use `add-contact` rather than composing primitives.** It handles duplicate
-checking and company creation in the same call, so it will not quietly create a
-second Ada Lovelace or a duplicate company node. Adding a contact by hand
-through `link-contacts` and `update-contact` skips those protections.
+**Use `add-contact` rather than composing primitives.** It proposes the whole
+person in one call — emails, phones, company, job title, tags, LinkedIn URL and
+a note — and nothing is created until the user approves the proposal in the
+Suggestions Inbox. Approving it creates the contact with every field you sent,
+links the company (an existing one when it matches) and writes the note.
+Adding a contact by hand through `link-contacts` and `update-contact` skips
+those protections.
+
+`add-contact` only ever proposes: it answers `"proposed"` with a
+`suggestion_id`. Tell the user the contact is waiting for their approval, never
+that it was added. It is refused, with nothing written, as:
+
+- `already_contact` — an email already belongs to a contact (that contact
+  comes back), whatever `duplicate_handling` says;
+- `already_pending` — the person is already waiting in the Inbox (by email,
+  or, without an email, by name and company);
+- `dismissed` — the user dismissed this person before; tell them, and do not
+  retry;
+- `pending_cap` — this session has the maximum number of proposals waiting;
+  ask the user to review the Inbox first;
+- `invalid` — a blank `first_name` or a malformed email; fix it and retry.
+
+A person who may already be a contact — by email, name or company, so a call
+without an email is checked too — is proposed flagged `possible_duplicate_of`;
+`duplicate_handling: "create_anyway"` only leaves that flag off. A
+`linkedin_url` that is not an http(s) URL is dropped.
 
 Never invent field values. If you do not know someone's company or title, leave
 it out — an empty field is recoverable, a wrong one propagates into every

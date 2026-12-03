@@ -206,6 +206,8 @@ i18n.use(initReactI18next).init({
           agentSource: enLocale.suggestions.agentSource,
           // Story 77.2: the possible-duplicate flag and the merge review.
           duplicate: enLocale.suggestions.duplicate,
+          // Story 77.4: an add-contact proposal's phones, job title, note.
+          proposalFields: enLocale.suggestions.proposalFields,
         },
         intelligence: {
           confidence: 'confidence',

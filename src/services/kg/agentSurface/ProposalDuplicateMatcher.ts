@@ -9,7 +9,11 @@
  * - contacts sharing the proposed last name (decided 2026-11-27: the name
  *   recall never returns "John Smith" for "Jon Smith");
  * - contacts with a current `works_at` to the company inferred for the
- *   proposal, matched by domain (`findCompanyByDomain`).
+ *   proposal, matched by domain (`findCompanyByDomain`), or — Story 77.4,
+ *   only for a proposal with no email at all (`add-contact`) — by the
+ *   company's exact name, through the scoped entity query. A proposal with
+ *   an email but no corporate domain (a public provider) gets no company
+ *   recall, as before.
  *
  * Every recall's candidates are cut down to the ones the calling agent may see
  * (`AgentReadService.filterInScope`, so a Sensitive or system entity is never
@@ -48,7 +52,8 @@ const MAX_CANDIDATES = 25;
 
 /** The person an agent proposes, as the matcher compares it. */
 export interface ProposedPerson {
-  email: string;
+  /** Story 77.4: optional — `add-contact` may name a person without one. */
+  email?: string;
   first_name?: string;
   last_name?: string;
   company?: string;
@@ -224,15 +229,9 @@ export class ProposalDuplicateMatcher {
     scope: AgentReadScope,
     person: ProposedPerson
   ): Promise<Candidate[]> {
-    if (!person.company_domain) return [];
-    const companies = await this.deps.duplicateSearch.findCompanyByDomain(
-      person.company_domain
-    );
-    if (!companies.success) {
-      throw new Error(companies.error || 'Company lookup failed');
-    }
+    const companies = await this.companiesOf(scope, person);
     const candidates: Candidate[] = [];
-    for (const company of (companies.data ?? []).slice(0, MAX_COMPANIES)) {
+    for (const company of companies.slice(0, MAX_COMPANIES)) {
       const relations = await this.deps.reads.getEntityRelations(
         scope,
         company.id,
@@ -250,5 +249,39 @@ export class ProposalDuplicateMatcher {
       }
     }
     return candidates;
+  }
+
+  /**
+   * The companies the proposal names: by domain when it has one, else —
+   * Story 77.4, only when the proposal has no email — by exact name, read in
+   * scope so a hidden company is never followed. Otherwise none (a hint on a
+   * public-provider address recalls no company).
+   */
+  private async companiesOf(
+    scope: AgentReadScope,
+    person: ProposedPerson
+  ): Promise<Entity[]> {
+    if (person.company_domain) {
+      const companies = await this.deps.duplicateSearch.findCompanyByDomain(
+        person.company_domain
+      );
+      if (!companies.success) {
+        throw new Error(companies.error || 'Company lookup failed');
+      }
+      return companies.data ?? [];
+    }
+    if (person.email) return [];
+    const name = person.company?.trim();
+    // A `%` would turn the property filter into a LIKE wildcard scan.
+    if (!name || name.includes('%')) return [];
+    const result = await this.deps.reads.queryEntities(
+      scope,
+      { type: 'Company', properties: { name }, strict_properties: true },
+      { limit: MAX_COMPANIES }
+    );
+    if (!result.success) {
+      throw new Error(result.error || 'Company-name recall failed');
+    }
+    return result.data?.entities ?? [];
   }
 }

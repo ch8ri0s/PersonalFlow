@@ -22,7 +22,10 @@
 
 import type { IDatabaseAccess } from '../../../types/IDatabaseAccess';
 import type { GraphChangePort } from '../../../services/kg/graphChange';
-import type { CompanyLookupSearch } from '../../../services/kg/workflows/suggestionApproval/SuggestionApproval.types';
+import type {
+  CompanyLookupSearch,
+  SuggestionApprovalDependencies,
+} from '../../../services/kg/workflows/suggestionApproval/SuggestionApproval.types';
 import type { ProposalMergeApplyDeps } from '../../services/proposalMergeApply';
 
 export interface SuggestionHandlerServices {
@@ -65,6 +68,16 @@ export interface SuggestionHandlerServices {
    */
   kgSearchService?:
     (CompanyLookupSearch & ProposalMergeApplyDeps['searchService']) | null;
+
+  /**
+   * Story 77.4: the contact workflow facade — its `addNote` writes an
+   * approved contact proposal's note. Absent → approving a proposal with a
+   * note is refused (it stays pending).
+   */
+  kgContactWorkflowService?: Pick<
+    NonNullable<SuggestionApprovalDependencies['noteWriter']>,
+    'addNote'
+  > | null;
 
   /**
    * AD-28 (Story 80.3): the composition root's graph-change port, handed to

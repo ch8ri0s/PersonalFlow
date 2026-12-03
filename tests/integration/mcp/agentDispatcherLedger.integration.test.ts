@@ -39,6 +39,9 @@ import { grantServiceFor } from './legacyHostGrant';
 import { createFindContactsHandler } from '../../../src/mcp/plugins/contacts/tools/findContacts';
 import { createCrmSummaryHandler } from '../../../src/mcp/plugins/maintenance/tools/crmSummary';
 import { readAgentErrorCode } from '../../../src/shared/agentSurface/agentSurfaceTypes';
+import { SuggestionApprovalService } from '../../../src/services/kg/workflows/SuggestionApprovalService';
+import { TagNormalizationService } from '../../../src/services/kg/workflows/TagNormalizationService';
+import { KgContactEmailResolver } from '../../../src/services/kg/workflows/email-metadata/KgEmailMetadataAdapters';
 import { AISuggestionRepository } from '../../../src/repositories/AISuggestionRepository';
 import type { GraphChange } from '../../../src/services/kg/graphChange/GraphChangePort';
 import { AGENT_PENDING_CAP } from '../../../src/shared/agentSurface/agentProposal';
@@ -230,7 +233,9 @@ describe('agent dispatcher over the ledger socket (seeded DB)', () => {
     );
     expect(names).toContain('find-contacts');
     expect(names).toContain('crm-summary');
-    expect(names).not.toContain('add-contact');
+    // Story 77.4: add-contact is served (it proposes); update-contact is not.
+    expect(names).toContain('add-contact');
+    expect(names).not.toContain('update-contact');
   });
 
   it('a read call returns live data, the same as the in-process handler', async () => {
@@ -297,8 +302,8 @@ describe('agent dispatcher over the ledger socket (seeded DB)', () => {
 
   it('refuses a write-class tool and keeps the connection open', async () => {
     const frame = await client.request('call', {
-      name: 'add-contact',
-      arguments: { first_name: 'Mallory' },
+      name: 'update-contact',
+      arguments: { id: seeded.john, job_title: 'Mallory' },
     });
     expect(readAgentErrorCode(frame.result)).toBe('NOT_AVAILABLE_TO_HOSTS');
     const again = await client.request('call', { name: 'crm-summary' });
@@ -658,6 +663,213 @@ describe('agent dispatcher over the ledger socket (seeded DB)', () => {
     });
   });
 
+  // ── Story 77.4: add-contact proposes through the ledger ───────────────────
+
+  function contactsNamed(first: string, last: string): number {
+    return (
+      services.db.prepare(
+        `SELECT COUNT(*) AS n FROM entities
+         WHERE type = 'Contact' AND is_current = 1
+           AND json_extract(properties, '$.first_name') = ?
+           AND json_extract(properties, '$.last_name') = ?`
+      ) as { get: (...p: unknown[]) => { n: number } }
+    ).get(first, last).n;
+  }
+
+  it('add-contact: proposes a new person with provenance, creates nothing; approving creates every field', async () => {
+    changes.length = 0;
+    const frame = await client.request('call', {
+      name: 'add-contact',
+      arguments: {
+        first_name: 'Margaret',
+        last_name: 'Hamilton',
+        emails: ['margaret@apollo.example', 'mh@home.example'],
+        phones: ['+1 617 555 0101'],
+        job_title: 'Director',
+        tags: ['apollo'],
+        note: 'Wrote the onboard flight software.',
+        how_we_met: 'MIT reunion',
+      },
+    });
+    expect(frame.result?.isError).toBeUndefined();
+    const body = bodyOf(frame);
+    expect(body).toMatchObject({ result: 'proposed' });
+    expect(typeof body.suggestion_id).toBe('string');
+    expect(contactsNamed('Margaret', 'Hamilton')).toBe(0);
+
+    const row = await suggestions.findByIdAsEntity(body.suggestion_id);
+    expect(row!.sourceContext).toBe('agent:claude-code');
+    expect(row!.suggestionType).toBe('contact');
+    const entry = audit.records.at(-1)!;
+    expect(row!.payload).toMatchObject({
+      email: 'margaret@apollo.example',
+      emails: ['margaret@apollo.example', 'mh@home.example'],
+      phones: ['+1 617 555 0101'],
+      note: 'Wrote the onboard flight software.',
+      how_we_met: 'MIT reunion',
+      provenance: {
+        host_id: 'claude-code',
+        session_id: entry.meta.session_id,
+        tool: 'add-contact',
+        origin: 'pasted_content',
+      },
+    });
+    expect(entry.meta).toMatchObject({
+      tool: 'add-contact',
+      outcome: 'succeeded',
+    });
+    expect(changes).toContainEqual({
+      entity_type: 'suggestion',
+      operation: 'created',
+      entity_ids: [body.suggestion_id],
+    });
+
+    // The user approves it in the Inbox.
+    const approval = new SuggestionApprovalService(services.db, {
+      entityService: services.entityService as never,
+      relationshipService: services.relationshipService as never,
+      tagNormalizer: new TagNormalizationService(
+        services.db,
+        services.entityService as never,
+        services.relationshipService as never
+      ),
+      noteWriter: services.contactWorkflowService as never,
+      emailOwnership: {
+        resolveContactIdByEmail: (address: string) =>
+          new KgContactEmailResolver(
+            services.searchService as never,
+            services.relationshipService as never
+          ).resolveContactIdByEmail(address),
+        findByEmail: (address: string) =>
+          services.searchService.findByEmail(address) as never,
+      },
+    });
+    const approved = await approval.approveSuggestion(
+      body.suggestion_id,
+      'user-1'
+    );
+    expect(approved.error).toBeUndefined();
+    expect(contactsNamed('Margaret', 'Hamilton')).toBe(1);
+    const contactId = approved.data!.entity!.id;
+    const linked = (
+      services.db.prepare(
+        `SELECT r.relation_type AS type, e.properties AS props
+         FROM relations r JOIN entities e ON e.id = r.to_entity_id
+         WHERE r.from_entity_id = ? AND r.is_current = 1`
+      ) as { all: (...p: unknown[]) => Array<{ type: string; props: string }> }
+    ).all(contactId);
+    const ofType = (type: string) =>
+      linked.filter((l) => l.type === type).map((l) => JSON.parse(l.props));
+    expect(
+      ofType('has_email')
+        .map((p) => p.address)
+        .sort()
+    ).toEqual(['margaret@apollo.example', 'mh@home.example']);
+    expect(ofType('has_phone')).toHaveLength(1);
+    expect(ofType('tagged_with')).toHaveLength(1);
+    expect(ofType('has_note')).toHaveLength(1);
+  });
+
+  it('add-contact: an email that belongs to a visible contact is refused already_contact with its id', async () => {
+    const frances = await contactOwning(
+      'Frances',
+      'Allen',
+      'frances@ibm.example'
+    );
+    for (const duplicate_handling of ['check', 'create_anyway']) {
+      const frame = await client.request('call', {
+        name: 'add-contact',
+        arguments: {
+          first_name: 'Frances',
+          last_name: 'Allen',
+          emails: ['Frances@IBM.example'],
+          duplicate_handling,
+        },
+      });
+      expect(bodyOf(frame)).toMatchObject({
+        result: 'refused',
+        reason: 'already_contact',
+        contact: { id: frances },
+      });
+    }
+    expect(contactsNamed('Frances', 'Allen')).toBe(1);
+    expect(audit.records.at(-1)!.meta.entity_ids_returned).toEqual([frances]);
+  });
+
+  it('add-contact: without an email, the duplicate check runs by name and company', async () => {
+    const frame = await client.request('call', {
+      name: 'add-contact',
+      // "Jon Brown" is already pending from propose-contact above; the
+      // email-less name check would answer already_pending for him.
+      arguments: { first_name: 'John', last_name: 'Brown', company: 'Globex' },
+    });
+    const body = bodyOf(frame);
+    expect(body).toMatchObject({
+      result: 'proposed',
+      possible_duplicate_of: seeded.brown,
+    });
+    const row = await suggestions.findByIdAsEntity(body.suggestion_id);
+    expect(row!.payload).not.toHaveProperty('email');
+  });
+
+  it('add-contact: "Jon Brown" at Globex is proposed flagged possible_duplicate_of John Brown', async () => {
+    const frame = await client.request('call', {
+      name: 'add-contact',
+      arguments: {
+        first_name: 'Jon',
+        last_name: 'Brown',
+        emails: ['jon.brown@globex.example'],
+        company: 'Globex',
+      },
+    });
+    expect(bodyOf(frame)).toMatchObject({
+      result: 'proposed',
+      possible_duplicate_of: seeded.brown,
+    });
+  });
+
+  it('add-contact: without an email, the same name already pending is refused already_pending', async () => {
+    const frame = await client.request('call', {
+      name: 'add-contact',
+      arguments: { first_name: 'John', last_name: 'Brown', company: 'Globex' },
+    });
+    expect(bodyOf(frame)).toMatchObject({
+      result: 'refused',
+      reason: 'already_pending',
+    });
+  });
+
+  it('add-contact: an email already pending is refused already_pending with its id', async () => {
+    const frame = await client.request('call', {
+      name: 'add-contact',
+      arguments: { first_name: 'Linus', emails: ['linus@kernel.example'] },
+    });
+    expect(bodyOf(frame)).toMatchObject({
+      result: 'refused',
+      reason: 'already_pending',
+    });
+    expect(typeof bodyOf(frame).suggestion_id).toBe('string');
+  });
+
+  it('add-contact: TOOL_OFF when the host grant turns it off', async () => {
+    await grants.updateGrant({
+      host_id: 'claude-code',
+      tool_modes: [{ tool: 'add-contact', mode: 'off' }],
+    });
+    try {
+      const frame = await client.request('call', {
+        name: 'add-contact',
+        arguments: { first_name: 'Mallory' },
+      });
+      expect(readAgentErrorCode(frame.result)).toBe('TOOL_OFF');
+    } finally {
+      await grants.updateGrant({
+        host_id: 'claude-code',
+        tool_modes: [{ tool: 'add-contact', mode: 'propose' }],
+      });
+    }
+  });
+
   // ── Story 77.3: propose-batch through the ledger ───────────────────────────
 
   /** A contact that owns `address` through an Email entity (has_email). */
@@ -924,6 +1136,19 @@ describe('agent dispatcher over the ledger socket (seeded DB)', () => {
     expect(
       bodyOf(batch).results.map((r: { reason?: string }) => r.reason)
     ).toEqual(['pending_cap', 'pending_cap']);
+    expect((await suggestions.findWithOptions({ limit: 1000 })).length).toBe(
+      before
+    );
+
+    // Story 77.4: add-contact at the cap writes nothing either.
+    const added = await client.request('call', {
+      name: 'add-contact',
+      arguments: { first_name: 'Dennis', emails: ['dmr@bell.example'] },
+    });
+    expect(bodyOf(added)).toMatchObject({
+      result: 'refused',
+      reason: 'pending_cap',
+    });
     expect((await suggestions.findWithOptions({ limit: 1000 })).length).toBe(
       before
     );

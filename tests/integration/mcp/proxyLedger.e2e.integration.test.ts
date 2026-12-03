@@ -218,7 +218,9 @@ describe('stdio proxy → ledger → dispatcher (seeded DB, Story 70.5)', () => 
       const names = tools.map((t) => t.name);
       expect(names).toContain('find-contacts');
       expect(names).toContain('start-personalflow');
-      expect(names).not.toContain('add-contact');
+      // Story 77.4: add-contact is served (it proposes); update-contact not.
+      expect(names).toContain('add-contact');
+      expect(names).not.toContain('update-contact');
 
       const result = await client.callTool({
         name: 'find-contacts',

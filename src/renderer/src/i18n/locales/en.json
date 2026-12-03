@@ -385,8 +385,28 @@
           "NO_FIELDS": "Choose at least one detail to merge.",
           "EMAIL_OWNED_BY_OTHER": "This email already belongs to another contact.",
           "generic": "The merge failed. Nothing was changed."
+        },
+        "notMerged": "These proposed details are not merged: {{fields}}. Add them to {{name}} yourself if you want them.",
+        "notMergedFields": {
+          "extraEmails": "other emails",
+          "phones": "phones",
+          "jobTitle": "job title",
+          "tags": "tags",
+          "linkedin": "LinkedIn",
+          "note": "note"
         }
       }
+    },
+    "proposalFields": {
+      "label": "Proposed details",
+      "emails_one": "Email: {{emails}}",
+      "emails_other": "Emails: {{emails}}",
+      "phones_one": "Phone: {{phones}}",
+      "phones_other": "Phones: {{phones}}",
+      "jobTitle": "Job title: {{title}}",
+      "tags": "Tags: {{tags}}",
+      "linkedin": "LinkedIn: {{url}}",
+      "note": "Note: {{excerpt}}"
     }
   },
   "contacts": {

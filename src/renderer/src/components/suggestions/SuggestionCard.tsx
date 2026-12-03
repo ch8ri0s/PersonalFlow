@@ -20,6 +20,7 @@ import { cn } from '../../lib/utils';
 import { typeIcons } from './SuggestionTypeIcons';
 import { SuggestionSourceLine } from './SuggestionSourceLine';
 import { DuplicateFlag } from './duplicate/DuplicateFlag';
+import { ContactProposalFields } from './ContactProposalFields';
 import {
   possibleDuplicateOf,
   proposedCompanyName,
@@ -410,6 +411,9 @@ export const SuggestionCard = ({
           >
             {t('suggestions.duplicate.company', { company: companyName })}
           </p>
+        )}
+        {suggestion.suggestionType === 'contact' && (
+          <ContactProposalFields payload={suggestion.payload} />
         )}
         <SuggestionSourceLine
           sourceContext={suggestion.sourceContext}

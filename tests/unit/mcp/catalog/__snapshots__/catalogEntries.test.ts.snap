@@ -7,16 +7,16 @@ exports[`tools/list as hosts see it > matches the snapshot of names, schemas, de
       "destructiveHint": false,
       "readOnlyHint": false,
     },
-    "description": "Create a new contact in PersonalFLOW with optional company, tags, and notes. Handles duplicate checking and company creation in one call.",
+    "description": "Propose a new contact the user asked you to add, with optional company, tags, phones and a note, in one call. Nothing is created until the user approves it in PersonalFLOW's Suggestions view: the answer is \`proposed\` with a suggestion_id (flagged \`possible_duplicate_of\` an existing contact id when the person may already be one), or \`refused\` with a reason (\`already_contact\` when an email belongs to an existing contact, \`already_pending\`, \`dismissed\`, \`pending_cap\`, \`invalid\`). It only proposes: it never creates the contact directly.",
     "inputSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "properties": {
         "company": {
-          "description": "Company name — auto-creates company entity and works_at relation if needed",
+          "description": "Company name — on approval, linked to the existing company or created, with a works_at relation",
           "type": "string",
         },
         "duplicate_handling": {
-          "description": "How to handle duplicates. "check" (default) returns matches without creating, "create_anyway" creates regardless",
+          "description": "How to handle a possible duplicate. "check" (default) flags the proposal \`possible_duplicate_of\` the existing contact; "create_anyway" proposes without the flag. An email that belongs to an existing contact is refused either way.",
           "enum": [
             "check",
             "create_anyway",
@@ -24,7 +24,7 @@ exports[`tools/list as hosts see it > matches the snapshot of names, schemas, de
           "type": "string",
         },
         "emails": {
-          "description": "Email addresses",
+          "description": "Email addresses (the first one becomes the primary)",
           "items": {
             "type": "string",
           },
@@ -35,7 +35,7 @@ exports[`tools/list as hosts see it > matches the snapshot of names, schemas, de
           "type": "string",
         },
         "how_we_met": {
-          "description": "Context of how you met — appended to the note file",
+          "description": "Context of how you met — added to the same note",
           "type": "string",
         },
         "job_title": {
@@ -51,7 +51,7 @@ exports[`tools/list as hosts see it > matches the snapshot of names, schemas, de
           "type": "string",
         },
         "note": {
-          "description": "Initial note content (written to markdown file)",
+          "description": "Initial note content (written to a markdown note on approval)",
           "type": "string",
         },
         "phones": {

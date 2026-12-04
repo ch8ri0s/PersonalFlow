@@ -66,6 +66,63 @@ describe('createHostGrantGate', () => {
     expect(snapshots.forCall(refused)).toBeUndefined();
   });
 
+  it('admittedMode reads the mode from the snapshot the call was admitted with (Story 77.4)', async () => {
+    const ADD = getCatalogEntry('add-contact');
+    const call = { ...AT };
+    expect(gate.admittedMode?.(call, ADD)).toBeUndefined();
+    expect(await gate.check(call, ADD)).toBeNull();
+    expect(gate.admittedMode?.(call, ADD)).toBe('propose');
+    expect(gate.admittedMode?.(call, FIND)).toBe('on');
+
+    grants.modes['add-contact'] = 'direct';
+    grants.change('claude-code');
+    const next = { ...AT };
+    expect(await gate.check(next, ADD)).toBeNull();
+    expect(gate.admittedMode?.(next, ADD)).toBe('direct');
+
+    // A refused call has no admitted mode.
+    grants.modes['add-contact'] = 'off';
+    grants.change('claude-code');
+    const refused = { ...AT };
+    expect(await code(refused, ADD)).toBe('TOOL_OFF');
+    expect(gate.admittedMode?.(refused, ADD)).toBeUndefined();
+  });
+
+  it('remembers the decided grant state for every call it read a grant for (71.9)', async () => {
+    const snapshots = createHostGrantSnapshots();
+    gate = createHostGrantGate({
+      getSettingsService: () => settings.service,
+      getGrantService: () => grants.service as any,
+      snapshots,
+    });
+    const decided = async (
+      host: (typeof AT)['host_id'],
+      state: 'none' | 'pending' | 'enabled' | 'revoked'
+    ) => {
+      grants.states[host] = state;
+      const ctx = { ...AT, host_id: host };
+      await gate.check(ctx, FIND);
+      return snapshots.decisionFor(ctx);
+    };
+    expect(await decided('claude-code', 'enabled')).toBe('enabled');
+    expect(await decided('cursor', 'pending')).toBe('pending');
+    // An unknown host is made pending on first contact.
+    expect(await decided('codex-cli', 'none')).toBe('pending');
+    expect(await decided('legacy-unnamed', 'none')).toBe('none');
+    expect(await decided('goose', 'revoked')).toBe('revoked');
+    // A refusal after the grant (TOOL_OFF) still carries the enabled state.
+    grants.modes['find-contacts'] = 'off';
+    grants.change('claude-code');
+    const toolOff = { ...AT };
+    expect(await code(toolOff)).toBe('TOOL_OFF');
+    expect(snapshots.decisionFor(toolOff)).toBe('enabled');
+    // Agent access off: no grant read, no decision.
+    settings.values.mcp_enabled = false;
+    const off = { ...AT };
+    expect(await code(off)).toBe('MCP_DISABLED');
+    expect(snapshots.decisionFor(off)).toBeUndefined();
+  });
+
   it('agent access off or unreadable: MCP_DISABLED and no grant is read', async () => {
     settings.values.mcp_enabled = false;
     expect(await code()).toBe('MCP_DISABLED');

@@ -28,7 +28,7 @@ describe('agent call audit vocabulary', () => {
     expect(isAgentCallOutcome(1)).toBe(false);
   });
 
-  it('closes the reason union: every typed code plus five extras, one member per meaning', () => {
+  it('closes the reason union: every typed code plus seven extras, one member per meaning', () => {
     expect(AGENT_CALL_REASONS).toEqual([
       ...AGENT_ERROR_CODES,
       'queue_full',
@@ -36,6 +36,8 @@ describe('agent call audit vocabulary', () => {
       'invalid',
       'tool_error',
       'internal_error',
+      'pending_cap',
+      'over_limit',
     ]);
     expect(new Set(AGENT_CALL_REASONS).size).toBe(AGENT_CALL_REASONS.length);
     expect(AGENT_CALL_REASONS).not.toContain('not_available_to_hosts');

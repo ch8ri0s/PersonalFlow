@@ -7,7 +7,7 @@
  * a nested `contact`, …): a generic "every string" walk would store caller
  * text echoed back in the payload.
  *
- * Write and propose tools return `[]` until 77.6. Only uuid-shaped values are
+ * Write tools that do not propose yet return `[]`. Only uuid-shaped values are
  * kept (entity ids are uuid v4), deduplicated, capped at
  * {@link MAX_RETURNED_ENTITY_IDS}.
  */
@@ -78,12 +78,28 @@ export const RETURNED_ENTITY_ID_EXTRACTORS: {
       field(field(c, 'contact'), 'id')
     ),
   ],
-  // Write and propose tools: their returned ids are recorded from 77.6.
-  'add-contact': none,
+  // Story 77.4: `already_contact` returns the existing contact, a flagged
+  // proposal the contact it may duplicate.
+  'add-contact': (p) => [
+    field(field(p, 'contact'), 'id'),
+    field(p, 'possible_duplicate_of'),
+  ],
+  // Write tools: their returned ids are recorded once they propose.
   'update-contact': none,
   'add-note': none,
   'record-interaction': none,
-  'propose-contact': none,
+  // Story 77.2: a flagged proposal returns the existing contact's id;
+  // `already_contact` returns that contact (Story 77.3: as the batch does).
+  'propose-contact': (p) => [
+    field(field(p, 'contact'), 'id'),
+    field(p, 'possible_duplicate_of'),
+  ],
+  // Story 77.3: every item's existing contact and duplicate flag.
+  'propose-batch': (p) =>
+    list(field(p, 'results')).flatMap((item) => [
+      field(field(item, 'contact'), 'id'),
+      field(item, 'possible_duplicate_of'),
+    ]),
   'link-contacts': none,
   'remove-relation': none,
 };

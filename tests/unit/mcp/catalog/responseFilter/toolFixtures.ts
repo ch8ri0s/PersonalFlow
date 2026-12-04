@@ -221,13 +221,19 @@ export const TOOL_FIXTURES: {
       emails: ['alex@acme.example'],
       phones: ['+41 79 000 00 01'],
     }),
-    company_created: false,
-    note_created: true,
+    // Story 77.4: add-contact proposes; an existing owner comes back here.
+    message: 'This person is already a contact.',
+    result: 'refused',
+    reason: 'already_contact',
   },
-  'update-contact': { contact: contact(ALEX_ENTITY, { phones: true }) },
+  'update-contact': {
+    contact: contact(ALEX_ENTITY, { phones: true }),
+    result: 'applied',
+  },
   'add-note': {
     success: true,
     contact: tainted({ id: IDS.alex, first_name: 'Alex', last_name: 'Rivera' }),
+    result: 'applied',
   },
   'record-interaction': {
     success: true,
@@ -243,13 +249,51 @@ export const TOOL_FIXTURES: {
       interaction_type: 'email',
       source: 'agent',
     },
+    result: 'applied',
   },
+  // Story 77.1: write tools answer through `writeResults.ts`.
   'propose-contact': {
-    status: 'already_contact',
+    legacy_status: 'already_contact',
     contact: contact(ALEX_ENTITY),
     message:
       'This person is already a contact. Use record-interaction to log the exchange instead.',
     email: 'alex@acme.example',
+    result: 'refused',
+    reason: 'already_contact',
+  },
+  // Story 77.3: compact items, one per input person, in input order.
+  'propose-batch': {
+    results: [
+      {
+        index: 0,
+        email: 'sam.o@else.example',
+        result: 'proposed',
+        suggestion_id: 'sug-1',
+        possible_duplicate_of: IDS.sam,
+      },
+      {
+        index: 1,
+        email: 'alex@acme.example',
+        result: 'refused',
+        reason: 'already_contact',
+        contact: contact(ALEX_ENTITY),
+      },
+      {
+        index: 2,
+        email: 'kim@else.example',
+        result: 'refused',
+        reason: 'invalid',
+        error:
+          'The suggestion could not be created — nothing was written. Report this rather than treating the person as a bulk sender.',
+      },
+    ],
+    counts: {
+      proposed: 1,
+      refused_by_reason: { already_contact: 1, invalid: 1 },
+      errors: 1,
+    },
+    message:
+      '1 queued for review in PersonalFLOW → Suggestions; the user decides whether each becomes a contact.',
   },
   'link-contacts': {
     relation: {
@@ -259,6 +303,7 @@ export const TOOL_FIXTURES: {
       to: tainted({ id: IDS.sam, name: 'Sam Okonkwo' }),
       context: 'Introduced by Kim',
     },
+    result: 'applied',
   },
   'remove-relation': {
     removed: true,
@@ -266,5 +311,6 @@ export const TOOL_FIXTURES: {
     relation_id: IDS.relation,
     ended_on: '2026-11-23',
     note: 'Relationship marked as ended — history preserved for point-in-time queries.',
+    result: 'applied',
   },
 };

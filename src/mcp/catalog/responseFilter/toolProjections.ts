@@ -25,6 +25,12 @@ const entity = record();
 
 const v = value();
 
+/**
+ * Story 77.1: the `writeResults.ts` item fields every write tool answers
+ * with (`suggestion_id` is declared per tool where it can appear).
+ */
+const WRITE_RESULT = { result: v, reason: v } as const;
+
 const gapSignal = obj({
   entity_id: ref('Contact'),
   gap_type: v,
@@ -127,16 +133,19 @@ export const TOOL_PROJECTIONS: {
     ),
     total: v,
   }),
+  // Story 77.4: a proposal (`suggestion_id`, maybe flagged) or a refusal
+  // (`already_contact` carries the existing contact).
   'add-contact': obj({
+    ...WRITE_RESULT,
+    suggestion_id: v,
     contact,
-    company_created: v,
-    note_created: v,
-    duplicates_found: arr(contact),
+    possible_duplicate_of: ref('Contact'),
     message: v,
   }),
-  'update-contact': obj({ contact }),
-  'add-note': obj({ success: v, contact }),
+  'update-contact': obj({ ...WRITE_RESULT, contact }),
+  'add-note': obj({ ...WRITE_RESULT, success: v, contact }),
   'record-interaction': obj({
+    ...WRITE_RESULT,
     success: v,
     contact,
     recorded: obj({
@@ -148,13 +157,36 @@ export const TOOL_PROJECTIONS: {
     latest_interaction: v,
   }),
   'propose-contact': obj({
-    status: v,
+    ...WRITE_RESULT,
+    legacy_status: v,
     email: value({ redact: 'email' }),
     suggestion_id: v,
     message: v,
     contact,
+    // Story 77.2: the existing contact a proposal may duplicate (an id only).
+    possible_duplicate_of: ref('Contact'),
+  }),
+  // Story 77.3: one compact item per input person, in input order.
+  'propose-batch': obj({
+    results: arr(
+      obj({
+        index: v,
+        ...WRITE_RESULT,
+        email: value({ redact: 'email' }),
+        suggestion_id: v,
+        contact,
+        possible_duplicate_of: ref('Contact'),
+        // A failure text could quote an address: free text, redacted so.
+        error: freeText(),
+      })
+    ),
+    counts: obj({ proposed: v, refused_by_reason: v, errors: v }),
+    result: v,
+    reason: v,
+    message: v,
   }),
   'link-contacts': obj({
+    ...WRITE_RESULT,
     relation: obj({
       id: v,
       type: v,
@@ -164,6 +196,7 @@ export const TOOL_PROJECTIONS: {
     }),
   }),
   'remove-relation': obj({
+    ...WRITE_RESULT,
     removed: v,
     mode: v,
     relation_id: v,

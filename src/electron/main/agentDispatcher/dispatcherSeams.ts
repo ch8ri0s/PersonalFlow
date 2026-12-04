@@ -4,7 +4,9 @@
  * interim defaults. Later stories replace a default without touching the
  * pipeline:
  *
- * - rate limit → 71.8 (default: allow every call);
+ * - rate limit → 71.8: `createAgentRateLimiter`
+ *   (`agentRateLimiter.ts`), injected by `installAgentDispatcher` (the
+ *   allow-all default only serves tests that exercise the pipeline itself);
  * - response filter → 72.4: {@link createGrantResponseFilter}, injected by
  *   `installAgentDispatcher` (the pass-through default only serves tests
  *   that exercise the pipeline itself).
@@ -14,6 +16,7 @@
  * `createAgentCallAuditor` (`agentCallAuditor.ts`) are always injected.
  */
 import type { AgentErrorResult } from '../../../shared/agentSurface/agentSurfaceTypes';
+import type { AgentToolMode } from '../../../shared/agentSurface/agentHostGrant';
 import type { AgentCatalogEntry } from '../../../mcp/catalog';
 import type { AgentToolResult } from '../../../mcp/catalog/handlerTypes';
 import type { AgentCallReason } from '../../../shared/agentSurface/agentCallAudit';
@@ -23,6 +26,7 @@ import {
   createGrantSettingsResolver,
 } from '../../../mcp/catalog/responseFilter';
 import type { HostGrantSnapshots } from './hostGrantSnapshots';
+import type { AgentLimiterReason } from './agentRateLimits';
 
 /** The ledger session plus the time the call was received. */
 export interface AgentDispatchContext extends AgentLedgerCallContext {
@@ -66,16 +70,51 @@ export type AgentCallOutcome =
       status: 'succeeded' | 'failed' | 'invalid' | 'threw';
       /**
        * Overrides the reason read from a typed refusal code (71.8's
-       * `session_ceiling`, 70.4's `queue_full`).
+       * `session_ceiling`, 70.4's `queue_full`), or marks a tool that ran
+       * but refused its item (77.1's `pending_cap`) as `refused`.
        */
       reason?: AgentCallReason;
     };
 
+/** A limiter refusal: the typed result and the reason the audit records. */
+export interface AgentRateLimitRefusal {
+  result: AgentErrorResult;
+  reason: AgentLimiterReason;
+}
+
+/** What a call that ran left behind, for the limiter's ceilings. */
+export interface AgentRateLimitUsage {
+  /** The validated arguments the tool ran with. */
+  args: unknown;
+  /** The filtered result the host receives. */
+  result: AgentToolResult;
+}
+
+/**
+ * Story 71.8: the per-host limiter. `check` runs before the gate and admits
+ * or refuses the call (a throw fails closed as `RATE_LIMITED`); `record` runs
+ * after the tool and the response filter, so the ceilings count the real
+ * filtered response. A successful call is counted but never audited by the
+ * limiter. `release` returns the budget unit of a call a later pre-tool step
+ * refused.
+ */
 export interface AgentRateLimiter {
   check(
     ctx: AgentDispatchContext,
-    entry: AgentCatalogEntry
-  ): Promise<AgentErrorResult | null>;
+    entry: AgentCatalogEntry,
+    args: unknown
+  ): Promise<AgentRateLimitRefusal | null>;
+  record?(
+    ctx: AgentDispatchContext,
+    entry: AgentCatalogEntry,
+    usage: AgentRateLimitUsage
+  ): Promise<void>;
+  /**
+   * Returns the budget unit `check` took for a call that a later step (gate,
+   * scope) refused, so a refused host keeps getting that step's reason
+   * instead of `RATE_LIMITED`.
+   */
+  release?(ctx: AgentDispatchContext, entry: AgentCatalogEntry): Promise<void>;
 }
 
 export interface AgentCallGate {
@@ -83,6 +122,15 @@ export interface AgentCallGate {
     ctx: AgentDispatchContext,
     entry: AgentCatalogEntry
   ): Promise<AgentErrorResult | null>;
+  /**
+   * Story 77.4: the entry's mode on the grant this gate admitted `ctx`
+   * with, or undefined (no admission remembered, or a gate without grants).
+   * Read after `check` admitted the call; it never re-reads the grant store.
+   */
+  admittedMode?(
+    ctx: AgentDispatchContext,
+    entry: AgentCatalogEntry
+  ): AgentToolMode | undefined;
 }
 
 export interface AgentResponseFilter {
@@ -108,7 +156,11 @@ export interface AgentCallAuditor {
   flush?(): void | Promise<void>;
 }
 
-/** Interim rate limiter (until 71.8): every call is allowed. */
+/**
+ * Allow-all rate limiter: every call is allowed and nothing is counted.
+ * Production injects `createAgentRateLimiter`; this default serves
+ * pipeline tests.
+ */
 export const allowAllRateLimiter: AgentRateLimiter = {
   check: () => Promise.resolve(null),
 };

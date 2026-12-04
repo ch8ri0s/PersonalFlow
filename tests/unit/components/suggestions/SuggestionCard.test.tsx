@@ -695,4 +695,166 @@ describe('SuggestionCard', () => {
       expect(container.querySelector('.my-custom-class')).toBeInTheDocument();
     });
   });
+
+  // Story 77.1: which assistant sent a proposal, and where the data came from.
+  describe('agent provenance line', () => {
+    it('reads "via {host}, from {origin}" for an agent proposal', () => {
+      renderCard({
+        sourceContext: 'agent:claude-code',
+        payload: {
+          email: 'ada@example.com',
+          provenance: {
+            host_id: 'claude-code',
+            session_id: 's1',
+            tool: 'propose-contact',
+            origin: 'user_request',
+            at: '2026-11-26T10:00:00.000Z',
+          },
+        },
+      });
+      expect(
+        screen.getByText('via Claude Code, from user request')
+      ).toBeInTheDocument();
+      expect(screen.queryByText(/Source:/)).not.toBeInTheDocument();
+    });
+
+    it('reads a missing or unknown origin as pasted content', () => {
+      renderCard({
+        sourceContext: 'agent:cursor',
+        payload: { email: 'ada@example.com', provenance: { origin: 'foo' } },
+      });
+      expect(
+        screen.getByText('via Cursor, from pasted content')
+      ).toBeInTheDocument();
+    });
+
+    it('names an unknown host generically', () => {
+      renderCard({
+        sourceContext: 'agent:some-new-host',
+        payload: { email: 'ada@example.com' },
+      });
+      expect(
+        screen.getByText('via an assistant, from pasted content')
+      ).toBeInTheDocument();
+    });
+
+    it('reads a legacy mcp-agent row as before upgrade', () => {
+      renderCard({
+        sourceContext: 'mcp-agent',
+        payload: { email: 'ada@example.com' },
+      });
+      expect(
+        screen.getByText('via an assistant (before upgrade)')
+      ).toBeInTheDocument();
+    });
+  });
+  // ─────────────────────────────────────────────────────────────────────────
+  // Story 77.4: an add-contact proposal's extra fields
+  // ─────────────────────────────────────────────────────────────────────────
+  describe('add-contact proposal fields (Story 77.4)', () => {
+    it('shows phones, job title and a note excerpt as plain text', () => {
+      renderCard({
+        sourceContext: 'agent:claude-desktop',
+        payload: {
+          firstName: 'Marie',
+          lastName: 'Dupont',
+          email: 'marie@example.com',
+          emails: ['marie@example.com'],
+          phones: ['+41 79 123 45 67', '+33 1 23 45 67 89'],
+          jobTitle: 'CTO',
+          note: 'Talked about <b>the board</b> seat.',
+        },
+      });
+
+      expect(
+        screen.getByRole('list', { name: 'Proposed details' })
+      ).toBeInTheDocument();
+      expect(screen.getByTestId('suggestion-phones')).toHaveTextContent(
+        'Phones: +41 79 123 45 67, +33 1 23 45 67 89'
+      );
+      expect(screen.getByTestId('suggestion-job-title')).toHaveTextContent(
+        'Job title: CTO'
+      );
+      expect(screen.getByTestId('suggestion-note')).toHaveTextContent(
+        'Note: Talked about <b>the board</b> seat.'
+      );
+      // Untrusted text renders as text, never as markup.
+      expect(
+        screen.getByTestId('suggestion-note').querySelector('b')
+      ).toBeNull();
+    });
+
+    it('cuts a long note and falls back to how_we_met', () => {
+      renderCard({
+        payload: {
+          first_name: 'Marie',
+          how_we_met: `Met at the ${'very '.repeat(40)}long conference`,
+        },
+      });
+
+      const note = screen.getByTestId('suggestion-note').textContent ?? '';
+      expect(note.startsWith('Note: Met at the very')).toBe(true);
+      expect(note.endsWith('…')).toBe(true);
+      expect(note.length).toBeLessThan(140);
+    });
+
+    it('does not repeat the job title when the secondary line already shows it', () => {
+      renderCard({
+        payload: { first_name: 'Marie', job_title: 'CTO', phones: ['+41 1'] },
+      });
+
+      expect(screen.getByText('CTO')).toBeInTheDocument();
+      expect(screen.queryByTestId('suggestion-job-title')).toBeNull();
+      expect(screen.getByTestId('suggestion-phones')).toBeInTheDocument();
+    });
+
+    it('shows every email, the tags and the LinkedIn URL approval will write', () => {
+      renderCard({
+        payload: {
+          first_name: 'Marie',
+          email: 'marie@example.com',
+          emails: ['marie@example.com', 'marie@home.org'],
+          phones: ['+41 1'],
+          tags: ['investor', 'zurich'],
+          linkedinUrl: 'https://linkedin.com/in/marie',
+        },
+      });
+
+      expect(screen.getByTestId('suggestion-emails')).toHaveTextContent(
+        'Emails: marie@example.com, marie@home.org'
+      );
+      // One phone: singular.
+      expect(screen.getByTestId('suggestion-phones')).toHaveTextContent(
+        /^Phone: \+41 1$/
+      );
+      expect(screen.getByTestId('suggestion-tags')).toHaveTextContent(
+        'Tags: investor, zurich'
+      );
+      expect(screen.getByTestId('suggestion-linkedin')).toHaveTextContent(
+        'LinkedIn: https://linkedin.com/in/marie'
+      );
+      expect(
+        screen.getByTestId('suggestion-linkedin').querySelector('a')
+      ).toBeNull();
+    });
+
+    it('never splits a surrogate pair when cutting the note', () => {
+      renderCard({
+        payload: { first_name: 'Marie', note: `${'😀'.repeat(130)}` },
+      });
+
+      const note = screen.getByTestId('suggestion-note').textContent ?? '';
+      const body = note.replace(/^Note: /, '').replace(/…$/, '');
+      expect(Array.from(body)).toHaveLength(120);
+      expect(body).toBe('😀'.repeat(120));
+    });
+
+    it('shows nothing extra for a mailbox proposal', () => {
+      renderCard({
+        payload: { first_name: 'Ada', email: 'ada@example.com' },
+      });
+
+      expect(screen.queryByTestId('suggestion-proposal-fields')).toBeNull();
+    });
+  });
 });

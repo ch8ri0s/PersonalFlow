@@ -11,6 +11,7 @@ import type { InterimRepositoryReach } from '../types';
 import type { AgentToolArgs } from './entries';
 import type { AgentSurfaceServices, AgentToolEntry } from './types';
 import type { AgentReadScope } from '../../types/kg/agentReadScopeToken';
+import type { AgentToolMode } from '../../shared/agentSurface/agentHostGrant';
 
 /**
  * Interim reaches past the service layer, each with its exit story. No `db`
@@ -45,6 +46,28 @@ export interface AgentToolResult {
  */
 export interface AgentToolCallContext {
   scope: AgentReadScope;
+  /**
+   * Story 77.1: who is calling, filled by the ledger dispatcher from its call
+   * context. Absent on the headless MCP path (until 70.8), where a proposal
+   * keeps the legacy `mcp-agent` stamp.
+   */
+  caller?: AgentToolCaller;
+  /**
+   * Story 77.4: the tool's mode on the grant the gate admitted this call
+   * with — on the ledger from the admitted grant snapshot, on the headless
+   * path from the admitted grant row. `off` never reaches a handler (the
+   * gate refuses `TOOL_OFF`). A write tool treats `direct` as `propose`
+   * until Story 79.2, and an absent mode as `propose` too.
+   */
+  mode?: AgentToolMode;
+}
+
+/** The ledger session a dispatcher-routed call belongs to (Story 77.1). */
+export interface AgentToolCaller {
+  host_id: string;
+  session_id: string;
+  /** ISO time the dispatcher received the call. */
+  at: string;
 }
 
 export type AgentToolHandler<TEntry extends AgentToolEntry> = (

@@ -83,17 +83,19 @@ describe('buildAgentSurfaceServices', () => {
     const { tree, raw } = fakeElectronServices();
     const pack = await buildAgentSurfaceServices(tree);
 
-    expect(Object.keys(pack).sort()).toEqual(
+    expect(Object.keys(pack).sort((a, b) => a.localeCompare(b))).toEqual(
       [
         'agentReadService',
         'aiSuggestionRepository',
         'auditLogService',
         'contactRelationService',
         'contactWorkflowService',
+        'proposalDuplicateMatcher',
         'relationshipService',
         'repositoryManager',
+        'suggestionBlocklist',
         'tagNormalizationService',
-      ].sort()
+      ].sort((a, b) => a.localeCompare(b))
     );
     expect(pack.auditLogService).toBe(raw.privacy.auditLogService);
     expect(pack.aiSuggestionRepository).toBe(raw.suggestionRepository);
@@ -104,6 +106,20 @@ describe('buildAgentSurfaceServices', () => {
     expect(Object.values(pack)).not.toContain(
       raw.intelligence.intelligenceService
     );
+  });
+
+  it('Story 77.2: builds the scoped near-duplicate matcher for propose-contact', async () => {
+    const { tree } = fakeElectronServices();
+    const pack = await buildAgentSurfaceServices(tree);
+    expect(typeof pack.proposalDuplicateMatcher.findPossibleDuplicate).toBe(
+      'function'
+    );
+  });
+
+  it('Story 77.3: builds the dismissed-email blocklist read for the proposal tools', async () => {
+    const { tree } = fakeElectronServices();
+    const pack = await buildAgentSurfaceServices(tree);
+    expect(typeof pack.suggestionBlocklist.findBlockedEmails).toBe('function');
   });
 
   it('wraps the read services in one AgentReadService', async () => {

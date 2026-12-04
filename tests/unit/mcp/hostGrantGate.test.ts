@@ -3,7 +3,8 @@
  * Story 71.3: the headless MCP server's per-call gate (host
  * `legacy-unnamed`). Every matrix row of the headless path, a fresh read on
  * every call (no cache), no write ever, the missing-table case, and
- * divergence C (a `propose` write runs directly, lock-gated).
+ * divergence C (a `propose` write runs directly, lock-gated; Story 77.4
+ * ends it for `add-contact`, whose admission carries its mode).
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 vi.unmock('better-sqlite3');
@@ -79,7 +80,7 @@ describe('createHeadlessHostGate', () => {
     }));
     const gate = createHeadlessHostGate({ readState });
     const admitted = await gate.admit!(READ);
-    expect(admitted).toEqual({ refusal: null, grant: current });
+    expect(admitted).toEqual({ refusal: null, grant: current, mode: 'on' });
     current = row({ 'find-contacts': 'off' });
     const refused = await gate.admit!(READ);
     expect(refused.grant).toBeNull();
@@ -154,6 +155,35 @@ describe('createHeadlessHostGate', () => {
     expect(await gate.check(READ)).toBeNull();
     expect(await gate.check(WRITE)).toBeNull();
   });
+
+  it('admits add-contact with the mode from the same row (Story 77.4)', async () => {
+    const ADD_CONTACT = { name: 'add-contact', class: 'write' as const };
+    const admit = (modes: Record<string, string>) =>
+      createHeadlessHostGate({
+        readState: async () => ({ state: 'enabled', row: row(modes) }),
+      }).admit!(ADD_CONTACT);
+
+    expect(await admit({})).toMatchObject({ refusal: null, mode: 'propose' });
+    expect(await admit({ 'add-contact': 'direct' })).toMatchObject({
+      refusal: null,
+      mode: 'direct',
+    });
+    const off = await admit({ 'add-contact': 'off' });
+    expect(readAgentErrorCode(off.refusal)).toBe('TOOL_OFF');
+    expect(off).not.toHaveProperty('mode');
+  });
+
+  it.each(['pending', 'revoked'] as const)(
+    'a %s snapshot is refused on admit: no grant, no mode (Story 77.4)',
+    async (state) => {
+      const admitted = await createHeadlessHostGate({
+        readState: async () => ({ state, row: row() }) as any,
+      }).admit!({ name: 'add-contact', class: 'write' });
+      expect(admitted.refusal).not.toBeNull();
+      expect(admitted.grant).toBeNull();
+      expect(admitted).not.toHaveProperty('mode');
+    }
+  );
 
   it('a tool whose mode is off is refused TOOL_OFF', async () => {
     const gate = createHeadlessHostGate({

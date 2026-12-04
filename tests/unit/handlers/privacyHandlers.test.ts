@@ -26,6 +26,16 @@ vi.mock('../../../src/utils/logger', () => ({
   },
 }));
 
+// Story 71.4: a revoke tells the ledger to notify the host's live sessions.
+const { mockLedgerRevokeHost, mockLedgerRestoreHost } = vi.hoisted(() => ({
+  mockLedgerRevokeHost: vi.fn((_host: string) => 0),
+  mockLedgerRestoreHost: vi.fn((_host: string) => 0),
+}));
+vi.mock('../../../src/electron/main/agentLedger', () => ({
+  revokeHost: (host: string) => mockLedgerRevokeHost(host),
+  restoreHost: (host: string) => mockLedgerRestoreHost(host),
+}));
+
 describe('Privacy IPC Handlers', () => {
   let mockFactory: any;
   let mockServices: Services;
@@ -83,6 +93,7 @@ describe('Privacy IPC Handlers', () => {
         'kg:privacy:grantConsent',
         'kg:privacy:revokeConsent',
         'kg:privacy:getAgentHostGrant',
+        'kg:privacy:listAgentHostGrants',
         'kg:privacy:updateAgentHostGrant',
         'kg:privacy:declineConsent',
         'kg:privacy:getConsent',
@@ -90,6 +101,8 @@ describe('Privacy IPC Handlers', () => {
         'kg:privacy:hasConsent',
         'kg:privacy:getIntegrationManifest',
         'kg:privacy:getAuditLog',
+        'kg:privacy:getAgentActivity',
+        'kg:privacy:getAgentActivityCounter',
         'kg:privacy:exportAuditLog',
         'kg:privacy:getTelemetryStatus',
         'kg:privacy:setTelemetryEnabled',
@@ -476,6 +489,132 @@ describe('Privacy IPC Handlers', () => {
     });
   });
 
+  describe('Agent Activity (Story 71.6)', () => {
+    const ENTRY = {
+      id: 'a-1',
+      at: '2026-11-25T10:00:00.000Z',
+      host_id: 'cursor',
+      session_id: 's',
+      tool: 'find-contacts',
+      outcome: 'refused',
+      reason: 'TOOL_OFF',
+      entity_ids_returned: [],
+      coalesced: null,
+    };
+    let audit: Record<string, ReturnType<typeof vi.fn>>;
+    let grants: Record<string, ReturnType<typeof vi.fn>>;
+
+    function register(withGrants = true) {
+      ({ factory: mockFactory, registeredHandlers } = makeMockFactory());
+      registerPrivacyHandlers(mockFactory, {
+        ...mockServices,
+        auditLogService: audit as any,
+        agentHostGrantService: withGrants ? (grants as any) : undefined,
+      } as any);
+    }
+
+    const call = (channel: string, params: unknown) => {
+      const registered = registeredHandlers.get(channel);
+      return registered.handler(registered.schema.parse(params));
+    };
+
+    beforeEach(() => {
+      audit = {
+        getAgentActivity: vi.fn().mockResolvedValue({
+          success: true,
+          data: { entries: [ENTRY], total: 1, limit: 50, offset: 0 },
+        }),
+        countSucceededAgentCalls: vi.fn().mockResolvedValue({
+          success: true,
+          data: [
+            { tool: 'find-contacts', count: 3 },
+            { tool: 'get-contact', count: 2 },
+            { tool: 'add-contact', count: 2 },
+          ],
+        }),
+      };
+      grants = {
+        listGrants: vi.fn().mockResolvedValue({
+          success: true,
+          data: [
+            { host_id: 'claude-desktop', state: 'enabled' },
+            { host_id: 'lm-studio', state: 'enabled' },
+          ],
+        }),
+      };
+      register();
+    });
+
+    it('getAgentActivity forwards the chip filters and paging to the reader', async () => {
+      const result = await call('kg:privacy:getAgentActivity', {
+        filters: { host_id: 'cursor', outcome: 'refused' },
+        pagination: { limit: 50, offset: 50 },
+      });
+      expect(audit.getAgentActivity).toHaveBeenCalledWith(
+        { host_id: 'cursor', outcome: 'refused' },
+        { limit: 50, offset: 50 }
+      );
+      expect(result.data.entries).toEqual([ENTRY]);
+      expect(result.data.total).toBe(1);
+    });
+
+    it('getAgentActivity takes no params and refuses unknown hosts, outcomes and keys', () => {
+      const schema = schemas.privacy.getAgentActivity;
+      expect(schema.safeParse(undefined).success).toBe(true);
+      expect(schema.safeParse({ filters: { host_id: 'nobody' } }).success).toBe(
+        false
+      );
+      expect(schema.safeParse({ filters: { outcome: 'maybe' } }).success).toBe(
+        false
+      );
+      expect(schema.safeParse({ filters: { tool: 'x' } }).success).toBe(false);
+    });
+
+    it('getAgentActivity throws on a failed read (the factory answers an error)', async () => {
+      audit.getAgentActivity.mockResolvedValueOnce({
+        success: false,
+        error: 'db',
+      });
+      await expect(call('kg:privacy:getAgentActivity', {})).rejects.toThrow(
+        'db'
+      );
+    });
+
+    it('the counter: 5 questions, 2 proposals, cloud host yes', async () => {
+      const result = await call('kg:privacy:getAgentActivityCounter', {});
+      expect(result.success).toBe(true);
+      expect(result.data).toMatchObject({
+        questions_answered: 5,
+        proposals_made: 2,
+        cloud_host_enabled: true,
+      });
+      const since = audit.countSucceededAgentCalls.mock.calls[0][0] as string;
+      const days = (Date.now() - Date.parse(since)) / 86_400_000;
+      expect(days).toBeGreaterThan(6.99);
+      expect(days).toBeLessThan(7.01);
+    });
+
+    it('the counter fails when either source fails', async () => {
+      audit.countSucceededAgentCalls.mockResolvedValueOnce({
+        success: false,
+        error: 'x',
+      });
+      await expect(
+        call('kg:privacy:getAgentActivityCounter', {})
+      ).rejects.toThrow();
+      grants.listGrants.mockResolvedValueOnce({ success: false, error: 'y' });
+      await expect(
+        call('kg:privacy:getAgentActivityCounter', {})
+      ).rejects.toThrow();
+      register(false);
+      const unavailable = await call('kg:privacy:getAgentActivityCounter', {});
+      expect(unavailable).toMatchObject({
+        success: false,
+        code: 'SERVICE_UNAVAILABLE',
+      });
+    });
+  });
+
   describe('Network Allowlist Handlers (Story 6-11)', () => {
     it('should return allowed domains on getNetworkAllowlist handler', async () => {
       const handler = registeredHandlers.get('kg:privacy:getNetworkAllowlist');
@@ -540,6 +679,10 @@ describe('Privacy IPC Handlers', () => {
           data: { ...VIEW, state: 'revoked' },
         }),
         getGrant: vi.fn().mockResolvedValue({ success: true, data: VIEW }),
+        listGrants: vi.fn().mockResolvedValue({
+          success: true,
+          data: [VIEW, { ...VIEW, host_id: 'codex-cli', state: 'pending' }],
+        }),
         updateGrant: vi.fn().mockResolvedValue({ success: true, data: VIEW }),
       };
       ({ factory: mockFactory, registeredHandlers } = makeMockFactory());
@@ -663,6 +806,127 @@ describe('Privacy IPC Handlers', () => {
       ).toBe(false);
     });
 
+    describe('Story 71.4: the host matrix', () => {
+      beforeEach(() => {
+        mockLedgerRevokeHost.mockReset();
+        mockLedgerRevokeHost.mockReturnValue(2);
+        mockLedgerRestoreHost.mockReset();
+        mockLedgerRestoreHost.mockReturnValue(1);
+      });
+
+      it("an enable clears the sticky revoke on that host's live sessions only", async () => {
+        await call('kg:privacy:grantConsent', {
+          integration_type: 'agent_host',
+          host_id: 'cursor',
+        });
+        expect(mockLedgerRestoreHost).toHaveBeenCalledTimes(1);
+        expect(mockLedgerRestoreHost).toHaveBeenCalledWith('cursor');
+        expect(grants.enableHost.mock.invocationCallOrder[0]).toBeLessThan(
+          mockLedgerRestoreHost.mock.invocationCallOrder[0]
+        );
+      });
+
+      it('a failed enable restores no session', async () => {
+        grants.enableHost.mockResolvedValueOnce({
+          success: false,
+          error: 'nope',
+        });
+        await expect(
+          call('kg:privacy:grantConsent', {
+            integration_type: 'agent_host',
+            host_id: 'cursor',
+          })
+        ).rejects.toThrow('nope');
+        expect(mockLedgerRestoreHost).not.toHaveBeenCalled();
+      });
+
+      it('a ledger failure never fails the committed enable', async () => {
+        mockLedgerRestoreHost.mockImplementationOnce(() => {
+          throw new Error('socket gone');
+        });
+        const result = await call('kg:privacy:grantConsent', {
+          integration_type: 'agent_host',
+          host_id: 'cursor',
+        });
+        expect(result.success).toBe(true);
+      });
+
+      it('a revoke restores no session', async () => {
+        await call('kg:privacy:revokeConsent', {
+          integration_type: 'agent_host',
+          host_id: 'cursor',
+        });
+        expect(mockLedgerRestoreHost).not.toHaveBeenCalled();
+      });
+
+      it('listAgentHostGrants returns every host, tool modes as arrays', async () => {
+        const result = await call('kg:privacy:listAgentHostGrants', {});
+        expect(grants.listGrants).toHaveBeenCalledTimes(1);
+        expect(result.data.map((g: { host_id: string }) => g.host_id)).toEqual([
+          'claude-code',
+          'codex-cli',
+        ]);
+        expect(Array.isArray(result.data[0].tool_modes)).toBe(true);
+        expect(
+          schemas.privacy.listAgentHostGrants.safeParse(undefined).success
+        ).toBe(true);
+      });
+
+      it('enabling a pending host goes through the writer and notifies no session', async () => {
+        await call('kg:privacy:grantConsent', {
+          integration_type: 'agent_host',
+          host_id: 'codex-cli',
+        });
+        expect(grants.enableHost).toHaveBeenCalledWith('codex-cli');
+        expect(mockLedgerRevokeHost).not.toHaveBeenCalled();
+      });
+
+      it("a revoke tells the ledger to notify that host's live sessions, only that host", async () => {
+        const result = await call('kg:privacy:revokeConsent', {
+          integration_type: 'agent_host',
+          host_id: 'cursor',
+        });
+        expect(result.success).toBe(true);
+        expect(grants.revokeHost).toHaveBeenCalledWith('cursor');
+        expect(mockLedgerRevokeHost).toHaveBeenCalledTimes(1);
+        expect(mockLedgerRevokeHost).toHaveBeenCalledWith('cursor');
+        // The writer committed before the ledger was told.
+        expect(grants.revokeHost.mock.invocationCallOrder[0]).toBeLessThan(
+          mockLedgerRevokeHost.mock.invocationCallOrder[0]
+        );
+      });
+
+      it('a failed revoke notifies no session', async () => {
+        grants.revokeHost.mockResolvedValueOnce({
+          success: false,
+          error: 'nope',
+        });
+        await expect(
+          call('kg:privacy:revokeConsent', {
+            integration_type: 'agent_host',
+            host_id: 'cursor',
+          })
+        ).rejects.toThrow('nope');
+        expect(mockLedgerRevokeHost).not.toHaveBeenCalled();
+      });
+
+      it('a ledger failure never fails the committed revoke', async () => {
+        mockLedgerRevokeHost.mockImplementationOnce(() => {
+          throw new Error('socket gone');
+        });
+        const result = await call('kg:privacy:revokeConsent', {
+          integration_type: 'agent_host',
+          host_id: 'cursor',
+        });
+        expect(result.success).toBe(true);
+      });
+
+      it('a generic revoke (not agent_host) never reaches the ledger', async () => {
+        await call('kg:privacy:revokeConsent', { integration_type: 'gmail' });
+        expect(mockLedgerRevokeHost).not.toHaveBeenCalled();
+      });
+    });
+
     it('without the grant writer the grant channels are unavailable', async () => {
       ({ factory: mockFactory, registeredHandlers } = makeMockFactory());
       registerPrivacyHandlers(mockFactory, mockServices);
@@ -670,6 +934,8 @@ describe('Privacy IPC Handlers', () => {
         host_id: 'claude-code',
       });
       expect(result.success).toBe(false);
+      const listed = await call('kg:privacy:listAgentHostGrants', {});
+      expect(listed.success).toBe(false);
       const grant = await call('kg:privacy:grantConsent', {
         integration_type: 'agent_host',
         host_id: 'claude-code',

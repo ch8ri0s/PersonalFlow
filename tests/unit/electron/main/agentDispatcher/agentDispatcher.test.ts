@@ -24,6 +24,8 @@ import type {
 } from '../../../../../src/electron/main/agentDispatcher/dispatcherSeams';
 import {
   LEDGER_SERVED_CLASSES,
+  LEDGER_SERVED_WRITE_TOOLS,
+  isLedgerServed,
   ledgerCatalog,
 } from '../../../../../src/electron/main/agentDispatcher/ledgerCatalog';
 import {
@@ -51,6 +53,19 @@ import {
 } from './dispatcherTestKit';
 
 const OK = { content: [{ type: 'text' as const, text: '{"ok":true}' }] };
+/** Story 77.1: what every tool call carries besides its arguments. */
+const CALL_CONTEXT = {
+  scope: expect.anything(),
+  caller: {
+    host_id: FULL_CONTEXT.host_id,
+    session_id: FULL_CONTEXT.session_id,
+    at: expect.any(String),
+  },
+  // Story 77.4: the tool's mode on the admitted grant (read tools: `on`).
+  mode: 'on',
+};
+/** A propose-only or proposing write tool's call context (default grant). */
+const PROPOSE_CALL_CONTEXT = { ...CALL_CONTEXT, mode: 'propose' };
 const HEX_64 = /^[0-9a-f]{64}$/;
 const TUPLE_KEYS = [
   'action',
@@ -126,10 +141,7 @@ describe('createAgentDispatcher', () => {
       });
 
       expect(result).toEqual(marked(OK));
-      expect(handler).toHaveBeenCalledWith(
-        { query: 'Ann' },
-        { scope: expect.anything() }
-      );
+      expect(handler).toHaveBeenCalledWith({ query: 'Ann' }, CALL_CONTEXT);
       expect(audit.records).toHaveLength(1);
       const [row] = audit.records;
       expect(row.event_type).toBe('data_access');
@@ -203,7 +215,7 @@ describe('createAgentDispatcher', () => {
 
     it('treats a missing arguments object as {}', async () => {
       await dispatcher.call(FULL_CONTEXT, { name: 'crm-summary' });
-      expect(handler).toHaveBeenCalledWith({}, { scope: expect.anything() });
+      expect(handler).toHaveBeenCalledWith({}, CALL_CONTEXT);
     });
   });
 
@@ -212,15 +224,21 @@ describe('createAgentDispatcher', () => {
       const { tools } = (await dispatcher.catalog(FULL_CONTEXT)) as {
         tools: { name: string }[];
       };
-      const expected = AGENT_CATALOG.filter((e) => e.class === 'read').map(
-        (e) => e.name
-      );
+      const expected = AGENT_CATALOG.filter(isLedgerServed).map((e) => e.name);
       expect(tools.map((t) => t.name)).toEqual(expected);
       expect(tools.length).toBeGreaterThan(0);
     });
 
-    it('serves read only (77.6 widens it)', () => {
-      expect(LEDGER_SERVED_CLASSES).toEqual(['read']);
+    it('serves read and propose-only, and add-contact by name (Story 77.4)', () => {
+      expect(LEDGER_SERVED_CLASSES).toEqual(['read', 'propose-only']);
+      expect(LEDGER_SERVED_WRITE_TOOLS).toEqual(['add-contact']);
+    });
+
+    it('lists propose-contact (Story 77.1)', async () => {
+      const { tools } = (await dispatcher.catalog(FULL_CONTEXT)) as {
+        tools: { name: string }[];
+      };
+      expect(tools.map((t) => t.name)).toContain('propose-contact');
     });
 
     it('is empty for the slim profile, and every call is not available', async () => {
@@ -266,15 +284,17 @@ describe('createAgentDispatcher', () => {
       expect(audit.records[0].meta.params_hash).toMatch(HEX_64);
     });
 
-    const nonRead = AGENT_CATALOG.filter((e) => e.class !== 'read');
+    // Story 77.1 serves propose-only, 77.4 add-contact; the other write
+    // tools wait for 77.5 and the update-contact follow-up.
+    const unserved = AGENT_CATALOG.filter((e) => !isLedgerServed(e));
 
-    it('has write and propose-only entries to test against', () => {
-      expect(nonRead.map((e) => e.class)).toEqual(
-        expect.arrayContaining(['write', 'propose-only'])
+    it('has write entries to test against', () => {
+      expect(unserved.map((e) => e.class)).toEqual(
+        expect.arrayContaining(['write'])
       );
     });
 
-    it.each(nonRead.map((e) => [e.name, e.class]))(
+    it.each(unserved.map((e) => [e.name, e.class]))(
       'never lists or runs %s (%s)',
       async (name) => {
         const { tools } = (await dispatcher.catalog(FULL_CONTEXT)) as {
@@ -326,10 +346,7 @@ describe('createAgentDispatcher', () => {
         name: 'find-contacts',
         arguments: { query: 'Ann', extra: 'dropped' },
       });
-      expect(handler).toHaveBeenCalledWith(
-        { query: 'Ann' },
-        { scope: expect.anything() }
-      );
+      expect(handler).toHaveBeenCalledWith({ query: 'Ann' }, CALL_CONTEXT);
     });
 
     it.each([
@@ -430,39 +447,386 @@ describe('createAgentDispatcher', () => {
     });
   });
 
+  describe('propose-contact (Story 77.1)', () => {
+    const ARGS = { email: 'ada@example.com', origin: 'user_request' };
+
+    function itemResult(body: Record<string, unknown>) {
+      return {
+        content: [{ type: 'text' as const, text: JSON.stringify(body) }],
+      };
+    }
+
+    it('runs propose-contact with the caller from the ledger session', async () => {
+      handler.mockResolvedValue(
+        itemResult({ result: 'proposed', suggestion_id: 'sug-1' })
+      );
+      await dispatcher.call(FULL_CONTEXT, {
+        name: 'propose-contact',
+        arguments: ARGS,
+      });
+      expect(handler).toHaveBeenCalledWith(ARGS, PROPOSE_CALL_CONTEXT);
+      expect(audit.records[0].meta).toMatchObject({
+        tool: 'propose-contact',
+        outcome: 'succeeded',
+        reason: null,
+        entity_ids_returned: [],
+      });
+    });
+
+    it('audits a pending-cap refusal refused / pending_cap and returns it', async () => {
+      const capped = itemResult({ result: 'refused', reason: 'pending_cap' });
+      handler.mockResolvedValue(capped);
+      const result = await dispatcher.call(FULL_CONTEXT, {
+        name: 'propose-contact',
+        arguments: ARGS,
+      });
+      expect(result).toEqual(marked(capped));
+      expect(audit.records[0].meta).toMatchObject({
+        tool: 'propose-contact',
+        outcome: 'refused',
+        reason: 'pending_cap',
+      });
+    });
+
+    it('audits another item refusal as a call that succeeded', async () => {
+      handler.mockResolvedValue(
+        itemResult({ result: 'refused', reason: 'already_contact' })
+      );
+      await dispatcher.call(FULL_CONTEXT, {
+        name: 'propose-contact',
+        arguments: ARGS,
+      });
+      expect(audit.records[0].meta).toMatchObject({
+        outcome: 'succeeded',
+        reason: null,
+      });
+    });
+
+    it('is refused TOOL_OFF by the gate when its grant mode is off', async () => {
+      grants.service.loadState.mockResolvedValue({
+        state: 'enabled',
+        row: {
+          host_id: FULL_CONTEXT.host_id,
+          display_name: null,
+          tool_modes: { 'propose-contact': 'off' },
+          merge_mode: 'off',
+          redacted_fields: [],
+          summaries_only: false,
+          created_at: 't',
+          updated_at: 't',
+        },
+      } as any);
+      const result = await dispatcher.call(FULL_CONTEXT, {
+        name: 'propose-contact',
+        arguments: ARGS,
+      });
+      expect(readAgentErrorCode(result)).toBe('TOOL_OFF');
+      expect(handler).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('add-contact (Story 77.4)', () => {
+    const ARGS = { first_name: 'Ada', emails: ['ada@example.com'] };
+    const KNOWN = '11111111-1111-4111-8111-111111111111';
+    const DUP = '22222222-2222-4222-8222-222222222222';
+
+    function itemResult(body: Record<string, unknown>) {
+      return {
+        content: [{ type: 'text' as const, text: JSON.stringify(body) }],
+      };
+    }
+
+    function withModes(tool_modes: Record<string, string>) {
+      grants.service.loadState.mockResolvedValue({
+        state: 'enabled',
+        row: {
+          host_id: FULL_CONTEXT.host_id,
+          display_name: null,
+          tool_modes,
+          merge_mode: 'off',
+          redacted_fields: [],
+          summaries_only: false,
+          created_at: 't',
+          updated_at: 't',
+        },
+      } as any);
+    }
+
+    it('is listed, runs with the caller and the propose mode, and audits the duplicate id', async () => {
+      const { tools } = (await dispatcher.catalog(FULL_CONTEXT)) as {
+        tools: { name: string }[];
+      };
+      expect(tools.map((t) => t.name)).toContain('add-contact');
+      handler.mockResolvedValue(
+        itemResult({
+          result: 'proposed',
+          suggestion_id: 'sug-1',
+          possible_duplicate_of: DUP,
+        })
+      );
+      await dispatcher.call(FULL_CONTEXT, {
+        name: 'add-contact',
+        arguments: ARGS,
+      });
+      expect(handler).toHaveBeenCalledWith(ARGS, PROPOSE_CALL_CONTEXT);
+      expect(audit.records[0].meta).toMatchObject({
+        tool: 'add-contact',
+        outcome: 'succeeded',
+        entity_ids_returned: [DUP],
+      });
+    });
+
+    it('audits an already_contact answer with the existing contact id', async () => {
+      handler.mockResolvedValue(
+        itemResult({
+          result: 'refused',
+          reason: 'already_contact',
+          contact: { id: KNOWN },
+        })
+      );
+      await dispatcher.call(FULL_CONTEXT, {
+        name: 'add-contact',
+        arguments: ARGS,
+      });
+      expect(audit.records[0].meta.entity_ids_returned).toEqual([KNOWN]);
+    });
+
+    it('audits refused / pending_cap when the session is at the cap', async () => {
+      handler.mockResolvedValue(
+        itemResult({ result: 'refused', reason: 'pending_cap' })
+      );
+      await dispatcher.call(FULL_CONTEXT, {
+        name: 'add-contact',
+        arguments: ARGS,
+      });
+      expect(audit.records[0].meta).toMatchObject({
+        tool: 'add-contact',
+        outcome: 'refused',
+        reason: 'pending_cap',
+      });
+    });
+
+    it('hands a direct grant through as direct (the handler proposes anyway)', async () => {
+      withModes({ 'add-contact': 'direct' });
+      await dispatcher.call(FULL_CONTEXT, {
+        name: 'add-contact',
+        arguments: ARGS,
+      });
+      expect(handler).toHaveBeenCalledWith(ARGS, {
+        ...CALL_CONTEXT,
+        mode: 'direct',
+      });
+    });
+
+    it('is refused TOOL_OFF by the gate when its grant mode is off', async () => {
+      withModes({ 'add-contact': 'off' });
+      const result = await dispatcher.call(FULL_CONTEXT, {
+        name: 'add-contact',
+        arguments: ARGS,
+      });
+      expect(readAgentErrorCode(result)).toBe('TOOL_OFF');
+      expect(handler).not.toHaveBeenCalled();
+    });
+
+    it('keeps update-contact unserved', async () => {
+      const result = await dispatcher.call(FULL_CONTEXT, {
+        name: 'update-contact',
+        arguments: { id: KNOWN, job_title: 'CTO' },
+      });
+      expect(readAgentErrorCode(result)).toBe('NOT_AVAILABLE_TO_HOSTS');
+      expect(handler).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('propose-batch (Story 77.3)', () => {
+    const DUP = '0b5c7e0a-1f2d-4c3b-9a8e-7d6c5b4a3f21';
+    const KNOWN = '1c6d8f1b-2e3f-4d4c-8b9f-8e7d6c5b4a32';
+    const ARGS = {
+      items: [{ email: 'a@x.example' }, { email: 'b@x.example' }],
+      origin: 'host_connector',
+    };
+
+    function batchResult(results: Array<Record<string, unknown>>) {
+      const refused_by_reason: Record<string, number> = {};
+      for (const r of results) {
+        if (r.result === 'refused') {
+          const reason = String(r.reason);
+          refused_by_reason[reason] = (refused_by_reason[reason] ?? 0) + 1;
+        }
+      }
+      return {
+        content: [
+          {
+            type: 'text' as const,
+            text: JSON.stringify({
+              results,
+              counts: {
+                proposed: results.filter((r) => r.result === 'proposed').length,
+                refused_by_reason,
+                errors: 0,
+              },
+              message: 'm',
+            }),
+          },
+        ],
+      };
+    }
+
+    it('is served, runs with the caller, and audits returned contact and duplicate ids', async () => {
+      const { tools } = (await dispatcher.catalog(FULL_CONTEXT)) as {
+        tools: { name: string }[];
+      };
+      expect(tools.map((t) => t.name)).toContain('propose-batch');
+      handler.mockResolvedValue(
+        batchResult([
+          {
+            index: 0,
+            result: 'proposed',
+            suggestion_id: 'sug-1',
+            possible_duplicate_of: DUP,
+          },
+          {
+            index: 1,
+            result: 'refused',
+            reason: 'already_contact',
+            contact: { id: KNOWN },
+          },
+        ])
+      );
+      await dispatcher.call(FULL_CONTEXT, {
+        name: 'propose-batch',
+        arguments: ARGS,
+      });
+      expect(handler).toHaveBeenCalledTimes(1);
+      expect(handler).toHaveBeenCalledWith(ARGS, PROPOSE_CALL_CONTEXT);
+      expect(audit.records).toHaveLength(1);
+      expect(audit.records[0].meta).toMatchObject({
+        tool: 'propose-batch',
+        outcome: 'succeeded',
+        reason: null,
+        entity_ids_returned: [DUP, KNOWN],
+      });
+    });
+
+    it('audits refused / pending_cap when any item was capped', async () => {
+      handler.mockResolvedValue(
+        batchResult([
+          { index: 0, result: 'proposed', suggestion_id: 'sug-1' },
+          { index: 1, result: 'refused', reason: 'pending_cap' },
+        ])
+      );
+      await dispatcher.call(FULL_CONTEXT, {
+        name: 'propose-batch',
+        arguments: ARGS,
+      });
+      expect(audit.records[0].meta).toMatchObject({
+        tool: 'propose-batch',
+        outcome: 'refused',
+        reason: 'pending_cap',
+      });
+    });
+
+    it('counts as one call for the rate limiter', async () => {
+      const limiter = { check: vi.fn().mockResolvedValue(null) };
+      dispatcher = build({ limiter: limiter as unknown as AgentRateLimiter });
+      handler.mockResolvedValue(
+        batchResult([{ index: 0, result: 'proposed', suggestion_id: 's' }])
+      );
+      await dispatcher.call(FULL_CONTEXT, {
+        name: 'propose-batch',
+        arguments: {
+          items: Array.from({ length: 200 }, (_, i) => ({
+            email: `p${i}@x.example`,
+          })),
+        },
+      });
+      expect(limiter.check).toHaveBeenCalledTimes(1);
+    });
+
+    it('answers INVALID_INPUT for an empty batch', async () => {
+      const result = await dispatcher.call(FULL_CONTEXT, {
+        name: 'propose-batch',
+        arguments: { items: [] },
+      });
+      expect(readAgentErrorCode(result)).toBe('INVALID_INPUT');
+      expect(handler).not.toHaveBeenCalled();
+    });
+
+    it('is refused TOOL_OFF by the gate when its grant mode is off', async () => {
+      grants.service.loadState.mockResolvedValue({
+        state: 'enabled',
+        row: {
+          host_id: FULL_CONTEXT.host_id,
+          display_name: null,
+          tool_modes: { 'propose-batch': 'off' },
+          merge_mode: 'off',
+          redacted_fields: [],
+          summaries_only: false,
+          created_at: 't',
+          updated_at: 't',
+        },
+      } as any);
+      const result = await dispatcher.call(FULL_CONTEXT, {
+        name: 'propose-batch',
+        arguments: ARGS,
+      });
+      expect(readAgentErrorCode(result)).toBe('TOOL_OFF');
+      expect(handler).not.toHaveBeenCalled();
+    });
+  });
+
   describe('a throwing pre-tool seam fails closed', () => {
     const SECRET = 'SEAM_SECRET_91c2';
 
-    it.each(['limiter', 'gate'] as const)(
-      'a throwing %s: generic result, tool never runs, failed / internal_error',
-      async (seam) => {
-        const throwing = {
-          check: vi.fn().mockRejectedValue(new Error(SECRET)),
-        };
-        dispatcher = build(
-          seam === 'limiter' ? { limiter: throwing } : { gate: throwing }
-        );
-        const result = await dispatcher.call(FULL_CONTEXT, {
-          name: 'crm-summary',
-        });
-        expect(result).toEqual(
-          marked({
-            content: [{ type: 'text', text: HANDLER_FAILED_MESSAGE }],
-            isError: true,
-          })
-        );
-        expect(JSON.stringify(result)).not.toContain(SECRET);
-        expect(createHandler).not.toHaveBeenCalled();
-        expect(handler).not.toHaveBeenCalled();
-        expect(audit.records).toHaveLength(1);
-        expect(audit.records[0].meta).toMatchObject({
-          tool: 'crm-summary',
-          outcome: 'failed',
-          reason: 'internal_error',
-        });
-        expect(audit.records[0].raw).not.toContain(SECRET);
-      }
-    );
+    it('a throwing gate: generic result, tool never runs, failed / internal_error', async () => {
+      const throwing = {
+        check: vi.fn().mockRejectedValue(new Error(SECRET)),
+      };
+      dispatcher = build({ gate: throwing });
+      const result = await dispatcher.call(FULL_CONTEXT, {
+        name: 'crm-summary',
+      });
+      expect(result).toEqual(
+        marked({
+          content: [{ type: 'text', text: HANDLER_FAILED_MESSAGE }],
+          isError: true,
+        })
+      );
+      expect(JSON.stringify(result)).not.toContain(SECRET);
+      expect(createHandler).not.toHaveBeenCalled();
+      expect(handler).not.toHaveBeenCalled();
+      expect(audit.records).toHaveLength(1);
+      expect(audit.records[0].meta).toMatchObject({
+        tool: 'crm-summary',
+        outcome: 'failed',
+        reason: 'internal_error',
+      });
+      expect(audit.records[0].raw).not.toContain(SECRET);
+    });
+
+    it('Story 71.8: a throwing limiter fails closed as RATE_LIMITED, audited RATE_LIMITED, tool never runs', async () => {
+      dispatcher = build({
+        limiter: { check: vi.fn().mockRejectedValue(new Error(SECRET)) },
+      });
+      const result = await dispatcher.call(FULL_CONTEXT, {
+        name: 'crm-summary',
+      });
+      expect(readAgentErrorCode(result)).toBe('RATE_LIMITED');
+      expect(
+        (parseText(result) as { error: { retry_after_ms: number } }).error
+          .retry_after_ms
+      ).toBe(60_000);
+      expect(JSON.stringify(result)).not.toContain(SECRET);
+      expect(createHandler).not.toHaveBeenCalled();
+      expect(handler).not.toHaveBeenCalled();
+      expect(audit.records).toHaveLength(1);
+      expect(audit.records[0].meta).toMatchObject({
+        tool: 'crm-summary',
+        outcome: 'refused',
+        reason: 'RATE_LIMITED',
+      });
+      expect(audit.records[0].raw).not.toContain(SECRET);
+    });
 
     it('a throwing limiter never reaches the gate', async () => {
       const gate = { check: vi.fn().mockResolvedValue(null) };
@@ -480,9 +844,10 @@ describe('createAgentDispatcher', () => {
       const gate = { check: vi.fn().mockResolvedValue(null) };
       dispatcher = build({
         limiter: {
-          check: vi
-            .fn()
-            .mockResolvedValue(agentErrorResult('RATE_LIMITED', 'slow down')),
+          check: vi.fn().mockResolvedValue({
+            result: agentErrorResult('RATE_LIMITED', 'slow down'),
+            reason: 'RATE_LIMITED',
+          }),
         },
         gate,
       });
@@ -496,6 +861,79 @@ describe('createAgentDispatcher', () => {
         reason: 'RATE_LIMITED',
         outcome: 'refused',
       });
+    });
+
+    it("Story 71.8: refuse() records the limiter's reason (session_ceiling)", async () => {
+      dispatcher = build({
+        limiter: {
+          check: vi.fn().mockResolvedValue({
+            result: agentErrorResult('RATE_LIMITED', 'ceiling'),
+            reason: 'session_ceiling',
+          }),
+        },
+      });
+      const result = await dispatcher.call(FULL_CONTEXT, {
+        name: 'crm-summary',
+      });
+      expect(readAgentErrorCode(result)).toBe('RATE_LIMITED');
+      expect(audit.records[0].meta).toMatchObject({
+        outcome: 'refused',
+        reason: 'session_ceiling',
+      });
+    });
+
+    it('the limiter sees the validated arguments, and records the filtered result after the tool', async () => {
+      const check = vi.fn().mockResolvedValue(null);
+      const record = vi.fn().mockResolvedValue(undefined);
+      const FILTERED = {
+        content: [{ type: 'text' as const, text: '{"filtered":true}' }],
+      };
+      dispatcher = build({
+        limiter: { check, record },
+        filter: { apply: async () => FILTERED },
+      });
+      await dispatcher.call(FULL_CONTEXT, {
+        name: 'find-contacts',
+        arguments: { query: 'Ann' },
+      });
+      const entry = getCatalogEntry('find-contacts');
+      expect(check).toHaveBeenCalledWith(
+        expect.objectContaining({ host_id: 'claude-code' }),
+        entry,
+        expect.objectContaining({ query: 'Ann' })
+      );
+      expect(record).toHaveBeenCalledWith(
+        expect.objectContaining({ host_id: 'claude-code' }),
+        entry,
+        { args: expect.objectContaining({ query: 'Ann' }), result: FILTERED }
+      );
+    });
+
+    it('records nothing for a call refused before the tool', async () => {
+      const record = vi.fn();
+      grants.readOff(true);
+      dispatcher = build({
+        limiter: { check: vi.fn().mockResolvedValue(null), record },
+      });
+      await dispatcher.call(FULL_CONTEXT, {
+        name: 'find-contacts',
+        arguments: { query: 'Ann' },
+      });
+      expect(record).not.toHaveBeenCalled();
+    });
+
+    it('a throwing record is logged only: the result still returns, one audit row', async () => {
+      dispatcher = build({
+        limiter: {
+          check: vi.fn().mockResolvedValue(null),
+          record: vi.fn().mockRejectedValue(new Error('store broken')),
+        },
+      });
+      expect(
+        await dispatcher.call(FULL_CONTEXT, { name: 'crm-summary' })
+      ).toEqual(marked(OK));
+      expect(audit.records).toHaveLength(1);
+      expect(audit.records[0].meta.outcome).toBe('succeeded');
     });
   });
 
@@ -673,7 +1111,7 @@ describe('createAgentDispatcher', () => {
   });
 
   describe('pipeline order', () => {
-    it('runs ready → limiter → gate → tool → filter → audit, exactly once each', async () => {
+    it('runs ready → limiter → gate → tool → filter → record → audit, exactly once each', async () => {
       const order: string[] = [];
       handler.mockImplementation(async () => {
         order.push('tool');
@@ -684,6 +1122,9 @@ describe('createAgentDispatcher', () => {
           check: async () => {
             order.push('limit');
             return null;
+          },
+          record: async () => {
+            order.push('record');
           },
         },
         gate: {
@@ -715,6 +1156,7 @@ describe('createAgentDispatcher', () => {
         'gate',
         'tool',
         'filter',
+        'record',
         'audit',
       ]);
     });
@@ -874,6 +1316,7 @@ describe('createAgentDispatcher', () => {
     /** A value for a JSON Schema node, with the sentinel in every string. */
     function sample(schema: Record<string, any>): unknown {
       if (Array.isArray(schema.enum)) return schema.enum[0];
+      if (schema.format === 'email') return `${SENTINEL}@example.com`;
       switch (schema.type) {
         case 'string':
           return `${SENTINEL}-s`;

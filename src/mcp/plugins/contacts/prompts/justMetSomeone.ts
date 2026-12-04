@@ -13,7 +13,7 @@ export function registerJustMetSomeone(server: McpServer): void {
     {
       title: 'Just Met Someone',
       description:
-        'Record a new contact you just met — creates contact, adds how-we-met context, links to company and mutual connections.',
+        'Record a new contact you just met — proposes the contact with how-we-met context and company for your approval, or adds the context to an existing contact.',
       argsSchema: {
         person_name: z.string().describe("Person's name"),
         context: z.string().describe('Where/how you met them'),
@@ -35,11 +35,10 @@ export function registerJustMetSomeone(server: McpServer): void {
 
 Help me record this in my PersonalFLOW CRM:
 1. Check if they already exist using find-contacts (search by name)
-2. If not found, create them with add-contact — include how_we_met context and any details I mentioned
-3. If I mentioned their company, make sure company is set (add-contact handles company creation automatically)
-4. Add a note capturing the context of how we met and anything noteworthy using add-note
-5. If I mentioned other people we both know, link them using link-contacts
-6. Show me the final profile using get-contact`,
+2. If not found, propose them with add-contact — include how_we_met, a note with anything noteworthy, their company and any details I mentioned. Nothing is created until I approve the proposal in PersonalFLOW's Suggestions Inbox
+3. If they already exist, add a note capturing the context of how we met and anything noteworthy using add-note
+4. If they already exist and I mentioned other people we both know, link them using link-contacts
+5. Show me the final profile using get-contact, or tell me the proposal is waiting for my approval`,
           },
         },
       ],

@@ -580,7 +580,9 @@ describe('agent read scope (Story 72.5) — both paths, real SQLite', () => {
   });
 
   describe('headless writes', () => {
-    it('create_anyway never reads the private duplicate (D6)', async () => {
+    it('create_anyway never reads the private duplicate (D6); Story 77.4: it proposes', async () => {
+      const entities = () => count('SELECT COUNT(*) AS n FROM entities');
+      const before = entities();
       const result = await headless('add-contact', {
         first_name: 'Carl',
         last_name: 'Secret',
@@ -589,21 +591,10 @@ describe('agent read scope (Story 72.5) — both paths, real SQLite', () => {
       });
       expect(result.isError).toBeFalsy();
       const body = payloadOf(result);
-      expect({ ...body, contact: { ...body.contact, id: 'X' } }).toEqual({
-        contact: {
-          id: 'X',
-          first_name: 'Carl',
-          last_name: 'Secret',
-          company: null,
-          job_title: null,
-          tags: [],
-          emails: ['carl@secret.example'],
-          phones: [],
-        },
-        company_created: false,
-        note_created: false,
-      });
+      expect(body).toMatchObject({ result: 'proposed' });
+      expect(body).not.toHaveProperty('possible_duplicate_of');
       expect(result.content[0].text).not.toContain(ids.carl);
+      expect(entities()).toBe(before);
     });
 
     it('relation, write and system ids are not found and nothing is written', async () => {
@@ -654,16 +645,26 @@ describe('agent read scope (Story 72.5) — both paths, real SQLite', () => {
       const entities = () => count('SELECT COUNT(*) AS n FROM entities');
       const before = entities();
 
+      // Story 77.4: a private near-duplicate is never flagged or named.
       const dup = await headless('add-contact', {
         first_name: 'Carl',
         last_name: 'Secret',
-        emails: ['carl@secret.example'],
+        emails: ['carl.copy@secret.example'],
       });
-      expect(dup).toEqual({
-        content: [{ type: 'text', text: HANDLER_FAILED_MESSAGE }],
-        isError: true,
-        _meta: { via: 'PersonalFLOW' },
+      expect(payloadOf(dup)).toMatchObject({ result: 'proposed' });
+      expect(payloadOf(dup)).not.toHaveProperty('possible_duplicate_of');
+      expect(dup.content[0].text).not.toContain(ids.carl);
+
+      // Story 77.4: an email a private contact owns reads like a dismissed one.
+      const owned = await headless('add-contact', {
+        first_name: 'Carl',
+        emails: ['carl.private@secret.example'],
       });
+      expect(payloadOf(owned)).toMatchObject({
+        result: 'refused',
+        reason: 'dismissed',
+      });
+      expect(owned.content[0].text).not.toContain(ids.carl);
 
       const company = await headless('add-contact', {
         first_name: 'Nina',
@@ -699,7 +700,9 @@ describe('agent read scope (Story 72.5) — both paths, real SQLite', () => {
         email: 'carl.private@secret.example',
       });
       expect(payloadOf(proposal)).toEqual({
-        status: 'already_pending_or_dismissed',
+        result: 'refused',
+        reason: 'dismissed',
+        legacy_status: 'already_pending_or_dismissed',
         email: 'carl.private@secret.example',
         message:
           'A suggestion for this address is already pending, or the user dismissed one before. Not re-proposed.',

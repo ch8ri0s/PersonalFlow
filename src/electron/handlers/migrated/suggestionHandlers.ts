@@ -20,6 +20,9 @@ import {
 import { JobChangeHintSuppressionRepository } from '../../../repositories/JobChangeHintSuppressionRepository';
 import { TransactionManager } from '../../../services/kg/TransactionManager';
 import { CompanyRelationManager } from '../../../services/kg/workflows/contactRelation/company/CompanyRelationManager';
+import { TagNormalizationService } from '../../../services/kg/workflows/TagNormalizationService';
+import { KgContactEmailResolver } from '../../../services/kg/workflows/email-metadata/KgEmailMetadataAdapters';
+import type { SuggestionApprovalDependencies } from '../../../services/kg/workflows/suggestionApproval/SuggestionApproval.types';
 import {
   normalizeExperienceDate,
   toStorableDate,
@@ -33,6 +36,7 @@ import {
 } from '../../../services/kg/intelligence/linkedin/employmentOverlap';
 import { applyConfirmedConflict } from '../../services/linkedinCaptureReconcile';
 import { applyDmaJobChange } from '../../services/linkedinDmaJobChangeApply';
+import { createProposalMergeApplier } from '../../services/proposalMergeApply';
 
 let suggestionService: SuggestionApprovalService | null = null;
 
@@ -237,6 +241,21 @@ export async function applyEmploymentConflict(
   }
 }
 
+/** Story 77.4: the email-ownership reads an add-contact approval needs. */
+function emailOwnershipFor(
+  services: SuggestionHandlerServices
+): SuggestionApprovalDependencies['emailOwnership'] {
+  const search = services.kgSearchService;
+  const relations = services.kgRelationshipService;
+  if (!search || !relations) return undefined;
+  const resolver = new KgContactEmailResolver(search, relations);
+  return {
+    resolveContactIdByEmail: (address) =>
+      resolver.resolveContactIdByEmail(address),
+    findByEmail: (address) => search.findByEmail(address),
+  };
+}
+
 /**
  * Initialize suggestion service lazily
  */
@@ -295,6 +314,34 @@ function getSuggestionService(
           relationService: services.kgRelationshipService,
           observationRepo: new ObservationRepository(db),
         }),
+      // Story 77.2: an agent proposal's inferred company is looked up (by
+      // domain, then name) before approval creates one.
+      companySearch: services.kgSearchService ?? undefined,
+      // Story 77.4: an approved add-contact proposal's tags are normalised
+      // into Tag entities, and its note written, in the approval
+      // transaction.
+      tagNormalizer: services.kgRelationshipService
+        ? new TagNormalizationService(
+            db,
+            services.kgEntityService,
+            services.kgRelationshipService
+          )
+        : undefined,
+      noteWriter: services.kgContactWorkflowService ?? undefined,
+      // Story 77.4: every proposed email's owner is re-checked at approval.
+      emailOwnership: emailOwnershipFor(services),
+      // Story 77.2: "Merge into existing" applies the ticked proposed fields
+      // onto the flagged contact — name / company through the SAME shared
+      // diff/apply engine, the email through the email-ownership path.
+      proposalMergeApplier: services.kgSearchService
+        ? createProposalMergeApplier({
+            entityService: services.kgEntityService,
+            relationService: services.kgRelationshipService,
+            observationRepository: new ObservationRepository(db),
+            transactionManager: new TransactionManager(db),
+            searchService: services.kgSearchService,
+          })
+        : undefined,
     });
   }
   return suggestionService;
@@ -321,6 +368,7 @@ export function registerSuggestionHandlers(
         suggestionType: params.type,
         minConfidence: params.min_confidence,
         maxConfidence: params.max_confidence,
+        sourceContextPrefix: params.source_context_prefix,
         limit: params.limit || 50,
         offset: params.offset || 0,
         orderBy: params.order_by || 'confidence',
@@ -357,6 +405,25 @@ export function registerSuggestionHandlers(
     handler: async (params, _event, context, service) => {
       return await service.approveSuggestion(
         params.id,
+        context.userId || 'system'
+      );
+    },
+  });
+
+  // Suggestion: Merge a flagged contact proposal into its existing contact
+  // (Story 77.2). Console only — no agent tool reaches this channel.
+  factory.register({
+    channel: 'suggestion:mergeIntoExisting',
+    schema: schemas.suggestion.mergeIntoExisting,
+    rateLimit: { maxRequests: 50, windowMs: 60000 },
+    requires: requiresSuggestionService,
+    handler: async (params, _event, context, service) => {
+      return await service.mergeIntoExisting(
+        {
+          suggestion_id: params.suggestion_id,
+          target_entity_id: params.target_entity_id,
+          fields: params.fields,
+        },
         context.userId || 'system'
       );
     },

@@ -23,7 +23,10 @@ import {
   agentErrorResult,
   type AgentErrorResult,
 } from '../shared/agentSurface/agentSurfaceTypes';
-import type { AgentToolClassName } from '../shared/agentSurface/agentHostGrant';
+import type {
+  AgentToolClassName,
+  AgentToolMode,
+} from '../shared/agentSurface/agentHostGrant';
 import { typedErrorResponse } from './utils';
 import { withAgentMarker } from './catalog/responseFilter/envelope';
 
@@ -81,10 +84,13 @@ export interface AdmittedGrant {
   summaries_only: unknown;
 }
 
-/** A gate's verdict with the grant it read (Story 72.4). */
+/**
+ * A gate's verdict with the grant it read (Story 72.4) and, Story 77.4, the
+ * tool's mode on that grant (absent from a gate without grants).
+ */
 export type GateAdmission =
   | { refusal: AgentErrorResult; grant: null }
-  | { refusal: null; grant: AdmittedGrant | null };
+  | { refusal: null; grant: AdmittedGrant | null; mode?: AgentToolMode };
 
 /**
  * AD-2: a write while this process does not hold the writer lock is refused

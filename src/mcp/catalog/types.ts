@@ -16,6 +16,8 @@ import type { ContactWorkflowService } from '../../services/kg/workflows/Contact
 import type { ContactRelationService } from '../../services/kg/workflows/ContactRelationService';
 import type { TagNormalizationService } from '../../services/kg/workflows/TagNormalizationService';
 import type { AgentReadService } from '../../services/kg/agentSurface/AgentReadService';
+import type { ProposalDuplicateMatcher } from '../../services/kg/agentSurface/ProposalDuplicateMatcher';
+import type { SuggestionBlocklistService } from '../../services/kg/workflows/suggestionApproval/SuggestionBlocklistService';
 import type { AuditLogSink } from '../auditSink';
 
 /**
@@ -64,15 +66,33 @@ export interface AgentToolAnnotations {
 export interface AgentSurfaceServices {
   /** Every read a tool makes, scoped (Story 72.5). */
   agentReadService: AgentReadService;
+  /**
+   * Story 77.2: scores a proposed person against the contacts the call may
+   * see, so `propose-contact` flags a possible duplicate instead of queuing
+   * a second contact unmarked.
+   */
+  proposalDuplicateMatcher: Pick<
+    ProposalDuplicateMatcher,
+    'findPossibleDuplicate'
+  >;
+  /**
+   * Story 77.3: the `dismissed_email_blocklist` (FR-25), read once per call
+   * so `propose-contact` / `propose-batch` refuse an address the user
+   * dismissed even after its dismissed suggestion was archived.
+   */
+  suggestionBlocklist: Pick<SuggestionBlocklistService, 'findBlockedEmails'>;
   /** `link-contacts` / `remove-relation` writes. */
   relationshipService: Pick<
     RelationshipService,
     'createRelation' | 'endRelation'
   >;
-  /** Contact writes (`check_only` creates write nothing). */
+  /**
+   * Contact writes behind `update-contact` and `add-note`. Story 77.4: no
+   * tool creates a contact; `add-contact` queues a proposal instead.
+   */
   contactWorkflowService: Pick<
     ContactWorkflowService,
-    'createContact' | 'updateContact' | 'addNote'
+    'updateContact' | 'addNote'
   >;
   /** Company / works_at writers behind `update-contact`. */
   contactRelationService: Pick<

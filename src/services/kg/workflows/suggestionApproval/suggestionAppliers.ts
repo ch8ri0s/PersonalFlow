@@ -16,55 +16,38 @@
  * `SUGGESTION_APPLIERS` is checked with `satisfies Record<SuggestionKind, …>`,
  * so a kind without an applier does not compile.
  */
-import type { AISuggestion } from '../../../../repositories/AISuggestionRepository';
-import type { SuggestionApprovalSnapshotRepository } from '../../../../repositories/aiSuggestion/SuggestionApprovalSnapshotRepository';
-import type { IDatabaseAccess } from '../../../../types/IDatabaseAccess';
-import type { Entity } from '../../EntityService.types';
 import {
   runBestEffortStep,
   type BestEffortStepOptions,
 } from './bestEffortStep';
-import type { ServiceResult } from '../../../../utils/ServiceResultBuilder';
-import type {
-  ApprovalResult,
-  SuggestionApprovalDependencies,
-} from './SuggestionApproval.types';
+import type { CompanyLookupSearch } from './SuggestionApproval.types';
+import { CompanyExtractionService } from '../../integrations/CompanyExtractionService';
 import {
   extractCompanyInfo,
   extractEmailFromPayload,
 } from './SuggestionApprovalHelpers';
-import { diffSnapshots, type TouchedRow } from './approvalSnapshotDiff';
+import { diffSnapshots } from './approvalSnapshotDiff';
 import type { SuggestionKind } from './suggestionKinds';
 import type { TagLinkApprovalPayload } from './suggestionApprovalGuards';
 
-export interface ApplierContext {
-  suggestion: AISuggestion;
-  /** The reviewer; becomes `reviewed_by` and the audit `user_id`. */
-  user_id: string;
-  /** `agent:<host_id>` for an agent proposal, otherwise the reviewer. */
-  actor: string;
-  deps: SuggestionApprovalDependencies;
-  snapshots?: SuggestionApprovalSnapshotRepository;
-  /**
-   * The approval's database handle (DW-336): each best-effort step runs in a
-   * nested transaction (a SAVEPOINT) on it, so a failed step leaves no rows.
-   */
-  db?: IDatabaseAccess;
-}
+import {
+  createdRow,
+  createEntity,
+  type ApplierContext,
+  type ApplierOutcome,
+  type SuggestionApplier,
+} from './applierPrimitives';
+import {
+  applyContactProposalFields,
+  contactEntityProperties,
+  isMultiEmailProposal,
+} from './contactProposalFields';
 
-export interface ApplierOutcome {
-  result: Omit<ApprovalResult, 'suggestion'>;
-  touched: TouchedRow[];
-  /**
-   * Contacts an opaque engine changed, which no service announced. The
-   * workflow emits them through the port after the status flip.
-   */
-  announce_contact_ids?: string[];
-}
-
-export type SuggestionApplier = (
-  ctx: ApplierContext
-) => Promise<ApplierOutcome>;
+export type {
+  ApplierContext,
+  ApplierOutcome,
+  SuggestionApplier,
+} from './applierPrimitives';
 
 const ENTITY_TYPE_BY_KIND = {
   contact: 'Contact',
@@ -74,25 +57,6 @@ const ENTITY_TYPE_BY_KIND = {
 } as const;
 
 type GenericKind = keyof typeof ENTITY_TYPE_BY_KIND;
-
-/**
- * Create an entity. A console approval keeps the call it always made (the
- * entity's `created_by` is unchanged); an agent proposal names its actor.
- */
-function createEntity(
-  ctx: ApplierContext,
-  type: string,
-  data: Record<string, unknown>
-): Promise<ServiceResult<Entity>> {
-  const { entityService } = ctx.deps;
-  return ctx.actor === ctx.user_id
-    ? entityService.createEntity(type, data)
-    : entityService.createEntity({ type, data, userId: ctx.actor });
-}
-
-function createdRow(id: string): TouchedRow {
-  return { entity_id: id, change: 'created', before: null };
-}
 
 /** Email entity + `has_email` for a contact suggestion; best-effort. */
 async function linkEmail(
@@ -134,10 +98,46 @@ async function linkEmail(
   );
 }
 
-/** Company (created or matched) + `works_at` for a contact; best-effort. */
+type CompanyInfo = NonNullable<ReturnType<typeof extractCompanyInfo>>;
+
+/**
+ * Story 77.2: the id of an existing company the proposal names — by domain,
+ * then by name (`matchCompanyInKG`) — or undefined. No domain skips the
+ * domain lookup (an empty domain must not match an empty-domain company).
+ */
+export async function findExistingCompany(
+  search: CompanyLookupSearch | undefined,
+  companyInfo: Pick<CompanyInfo, 'company_name' | 'domain' | 'confidence'>
+): Promise<string | undefined> {
+  if (!search || !companyInfo.company_name) return undefined;
+  const matched = await new CompanyExtractionService().matchCompanyInKG(
+    {
+      domain: companyInfo.domain ?? '',
+      company_name: companyInfo.company_name,
+      confidence: companyInfo.confidence ?? 0.5,
+      source: 'domain',
+    },
+    {
+      findCompanyByDomain: async (domain) => {
+        if (!domain) return { success: true, data: null };
+        const found = await search.findCompanyByDomain(domain);
+        return { success: found.success, data: found.data?.[0] ?? null };
+      },
+      fullTextSearch: (query, entityTypes) =>
+        search.fullTextSearch(query, entityTypes),
+    }
+  );
+  return matched.matched_company_id;
+}
+
+/**
+ * Company (matched or created) + `works_at` for a contact; best-effort.
+ * Story 77.2: an unmatched company is looked up before one is created, in
+ * the same approval transaction.
+ */
 async function linkCompany(
   ctx: ApplierContext,
-  companyInfo: NonNullable<ReturnType<typeof extractCompanyInfo>>,
+  companyInfo: CompanyInfo,
   contactId: string,
   outcome: ApplierOutcome
 ): Promise<void> {
@@ -147,8 +147,11 @@ async function linkCompany(
   await runBestEffortStep(
     stepOptions(ctx, 'link the company', outcome),
     async (draft) => {
-      let companyId = companyInfo.matched_company_id;
+      let companyId =
+        companyInfo.matched_company_id ??
+        (await findExistingCompany(ctx.deps.companySearch, companyInfo));
       if (!companyId) {
+        if (!companyInfo.company_name) return false;
         const companyResult = await createEntity(ctx, 'Company', {
           name: companyInfo.company_name,
           domain: companyInfo.domain,
@@ -184,20 +187,30 @@ function stepOptions(
   return { db: ctx.db, suggestionId: ctx.suggestion.id, label, into: outcome };
 }
 
-/** contact / company / email / phone: create the entity the payload holds. */
+/**
+ * contact / company / email / phone: create the entity the payload holds.
+ * Story 77.4: a contact proposal also gets every email (first primary),
+ * phone, tag and its note (`contactProposalFields.ts`), in the same
+ * approval transaction.
+ */
 function createEntityApplier(kind: GenericKind): SuggestionApplier {
   return async (ctx) => {
     const companyInfo = extractCompanyInfo(ctx.suggestion.payload);
     const entityPayload = { ...ctx.suggestion.payload };
     delete entityPayload.company;
-    // AD-24: an agent's Provenance stamp lives in the proposal, never in
-    // entity properties.
+    // AD-24: an agent's Provenance stamp and its own confidence (77.1) live
+    // in the proposal, never in entity properties.
     delete entityPayload.provenance;
+    delete entityPayload.agent_confidence;
+    // Story 77.2: the duplicate flag describes the proposal, not the person.
+    delete entityPayload.possible_duplicate_of;
 
     const entityResult = await createEntity(
       ctx,
       ENTITY_TYPE_BY_KIND[kind],
-      entityPayload
+      // Story 77.4: a contact's lists as the contact form stores them, and
+      // its note text kept off the entity.
+      kind === 'contact' ? contactEntityProperties(entityPayload) : entityPayload
     );
     if (!entityResult.success || !entityResult.data) {
       throw new Error(
@@ -210,10 +223,20 @@ function createEntityApplier(kind: GenericKind): SuggestionApplier {
       touched: [createdRow(entityResult.data.id)],
     };
     if (kind === 'contact') {
-      await linkEmail(ctx, entityPayload, entityResult.data.id, outcome);
-      if (companyInfo) {
-        await linkCompany(ctx, companyInfo, entityResult.data.id, outcome);
+      const contactId = entityResult.data.id;
+      // Story 77.4: an `add-contact` proposal links every address itself.
+      if (!isMultiEmailProposal(ctx.suggestion.payload)) {
+        await linkEmail(ctx, entityPayload, contactId, outcome);
       }
+      if (companyInfo) {
+        await linkCompany(ctx, companyInfo, contactId, outcome);
+      }
+      await applyContactProposalFields(
+        ctx,
+        ctx.suggestion.payload,
+        contactId,
+        outcome
+      );
     }
     return outcome;
   };

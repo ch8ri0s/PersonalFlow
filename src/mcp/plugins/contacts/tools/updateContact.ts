@@ -21,12 +21,10 @@ import { UPDATE_CONTACT, type AgentToolArgs } from '../../../catalog/entries';
 import type {
   AgentHandlerServices,
   AgentToolHandler,
+  AgentToolResult,
 } from '../../../catalog/handlerTypes';
-import {
-  textResponse,
-  errorResponse,
-  mapEntityToContact,
-} from '../../../utils';
+import { errorResponse, mapEntityToContact } from '../../../utils';
+import { applied, writeResultResponse } from '../../../catalog/writeResults';
 import { normalizePhoneToE164 } from '../../../../services/kg/contacts/phoneNumberUtils';
 import type { ContactUpdateOptions } from '../../../../services/kg/workflows/contactWorkflow/ContactWorkflowFacade.types';
 import {
@@ -237,11 +235,11 @@ function withoutCompanyKeys(contact: Entity): Entity {
 function buildUpdateResponse(
   entity: any,
   updates: Omit<UpdateArgs, 'id'>
-): ReturnType<typeof textResponse> {
+): AgentToolResult {
   const contact = mapEntityToContact(entity, { phones: true });
   if (updates.emails !== undefined) contact.emails = updates.emails;
   if (updates.phones !== undefined) contact.phones = updates.phones;
-  return textResponse({ contact });
+  return writeResultResponse(applied({ contact }));
 }
 
 /**

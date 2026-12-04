@@ -643,6 +643,39 @@ describe('SuggestionApprovalService', () => {
       expect(isBlocked).toBe(true);
     });
 
+    it('blocklists every address of a multi-email add-contact proposal (Story 77.4)', async () => {
+      const createResult = await service.createSuggestion({
+        suggestionType: 'contact',
+        payload: {
+          first_name: 'Marie',
+          email: 'marie@example.com',
+          emails: ['marie@example.com', 'marie@home.org'],
+        },
+        confidence: 0.5,
+      });
+
+      await service.dismissSuggestion(createResult.data!.id, 'user-123');
+
+      expect(await service.isEmailBlocked('marie@example.com')).toBe(true);
+      expect(await service.isEmailBlocked('marie@home.org')).toBe(true);
+    });
+
+    it('bulk dismiss blocklists every address too (Story 77.4)', async () => {
+      const createResult = await service.createSuggestion({
+        suggestionType: 'contact',
+        payload: {
+          first_name: 'Ana',
+          email: 'ana@example.com',
+          emails: ['ana@example.com', 'ana@home.org'],
+        },
+        confidence: 0.5,
+      });
+
+      await service.bulkDismiss([createResult.data!.id], 'user-123');
+
+      expect(await service.isEmailBlocked('ana@home.org')).toBe(true);
+    });
+
     it('should add email to blocklist on dismissal of email suggestion', async () => {
       const createResult = await service.createSuggestion({
         suggestionType: 'email',

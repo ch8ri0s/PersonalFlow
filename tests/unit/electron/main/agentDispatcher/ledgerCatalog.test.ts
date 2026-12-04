@@ -32,10 +32,21 @@ describe('ledgerCatalog', () => {
     await headless.close();
   });
 
-  it('serves every read entry of the full profile and nothing else', () => {
+  it('serves every read and propose-only entry of the full profile, add-contact by name, and nothing else', () => {
     expect(servedEntries('full').map((e) => e.name)).toEqual(
-      AGENT_CATALOG.filter((e) => e.class === 'read').map((e) => e.name)
+      AGENT_CATALOG.filter(
+        (e) =>
+          e.class === 'read' ||
+          e.class === 'propose-only' ||
+          e.name === 'add-contact'
+      ).map((e) => e.name)
     );
+    // Story 77.4: the one write tool that only ever proposes.
+    expect(
+      servedEntries('full')
+        .filter((e) => e.class === 'write')
+        .map((e) => e.name)
+    ).toEqual(['add-contact']);
     expect(servedEntries('slim')).toEqual([]);
   });
 
@@ -70,7 +81,9 @@ describe('ledgerCatalog', () => {
     expect(findServedEntry('full', 'find-contacts')?.name).toBe(
       'find-contacts'
     );
-    expect(findServedEntry('full', 'add-contact')).toBeNull();
+    expect(findServedEntry('full', 'add-contact')?.name).toBe('add-contact');
+    expect(findServedEntry('full', 'update-contact')).toBeNull();
+    expect(findServedEntry('full', 'add-note')).toBeNull();
     expect(findServedEntry('full', 'delete-contact')).toBeNull();
     expect(findServedEntry('slim', 'find-contacts')).toBeNull();
   });

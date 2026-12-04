@@ -155,10 +155,32 @@ For the network questions:
 
 ## Writing to the graph
 
-**Use `add-contact` rather than composing primitives.** It handles duplicate
-checking and company creation in the same call, so it will not quietly create a
-second Ada Lovelace or a duplicate company node. Adding a contact by hand
-through `link-contacts` and `update-contact` skips those protections.
+**Use `add-contact` rather than composing primitives.** It proposes the whole
+person in one call — emails, phones, company, job title, tags, LinkedIn URL and
+a note — and nothing is created until the user approves the proposal in the
+Suggestions Inbox. Approving it creates the contact with every field you sent,
+links the company (an existing one when it matches) and writes the note.
+Adding a contact by hand through `link-contacts` and `update-contact` skips
+those protections.
+
+`add-contact` only ever proposes: it answers `"proposed"` with a
+`suggestion_id`. Tell the user the contact is waiting for their approval, never
+that it was added. It is refused, with nothing written, as:
+
+- `already_contact` — an email already belongs to a contact (that contact
+  comes back), whatever `duplicate_handling` says;
+- `already_pending` — the person is already waiting in the Inbox (by email,
+  or, without an email, by name and company);
+- `dismissed` — the user dismissed this person before; tell them, and do not
+  retry;
+- `pending_cap` — this session has the maximum number of proposals waiting;
+  ask the user to review the Inbox first;
+- `invalid` — a blank `first_name` or a malformed email; fix it and retry.
+
+A person who may already be a contact — by email, name or company, so a call
+without an email is checked too — is proposed flagged `possible_duplicate_of`;
+`duplicate_handling: "create_anyway"` only leaves that flag off. A
+`linkedin_url` that is not an http(s) URL is dropped.
 
 Never invent field values. If you do not know someone's company or title, leave
 it out — an empty field is recoverable, a wrong one propagates into every
@@ -168,11 +190,32 @@ future lookup and looks exactly like a fact the user recorded themselves.
 notes are durable and readable outside the app. Prefer one substantive note over
 several fragments.
 
+**Every write answers with a `result`.** Read it before you tell the user
+anything was saved:
+
+- `"applied"` — the graph changed.
+- `"proposed"` — nothing changed yet. A suggestion, named by `suggestion_id`,
+  waits for the user in the Suggestions Inbox. Say it is waiting for their
+  approval, never that it was added.
+- `"refused"` — nothing was written; `reason` says why (`already_contact`,
+  `already_pending`, `dismissed`, `invalid`, `pending_cap`, …). Do not retry a
+  refused item unchanged.
+
+`reason: "pending_cap"` means this session already has the maximum number of
+proposals waiting (500). Stop proposing and ask the user to review the
+Suggestions Inbox first.
+
+A `"proposed"` answer with `possible_duplicate_of` means the person may already
+be that existing contact (an id; look it up with `get-contact` if you need its
+name). The proposal waits flagged for the user, who decides whether it is a new
+contact or the same person and merges it in the app. Tell them so; do not
+re-propose, and do not try to merge or update the existing contact yourself.
+
 ## Keeping the CRM current from email
 
 When you also have an email tool on this connection, you are the bridge the
-user chose instead of an in-app mailbox scan. Two tools exist for exactly that,
-and the `triage-inbox` prompt walks through them:
+user chose instead of an in-app mailbox scan. These tools exist for exactly
+that, and the `triage-inbox` prompt walks through them:
 
 - **`record-interaction`** — the user exchanged mail (or met, or called) with a
   contact who is already in the graph. Pass the message date and the message
@@ -185,6 +228,31 @@ and the `triage-inbox` prompt walks through them:
   people you discovered on your own**: the user confirms every AI-derived
   contact before it enters the graph. Reserve `add-contact` for people the user
   asked you to add.
+
+  Pass `origin` to say where the person's details came from:
+  `"host_connector"` (one of your own connectors, such as the mailbox),
+  `"user_request"` (the user asked you to add them) or `"pasted_content"`
+  (text the user pasted or you read elsewhere). It is shown to the user on the
+  proposal; when you leave it out, or send another value, it is recorded as
+  `"pasted_content"`.
+- **`propose-batch`** — many such correspondents at once, such as a first pass
+  over a mailbox: up to 500 people in one call, as `items`, each with
+  `propose-contact`'s fields, and one `origin` for the whole call. Each item
+  gets exactly the checks `propose-contact` applies. The answer has one entry
+  in `results` per item, in the order you sent them, matched by `index`; each
+  carries its own `result`, and `reason`, `suggestion_id` or
+  `possible_duplicate_of` as above. `counts` tallies them (`errors` counts
+  the items that carry an `error`), and one `message` covers the call. An
+  item that does not fit (no email, say) is refused `invalid` on its own,
+  with an `error` saying why; the same address twice in one call is
+  `already_pending` the second time. Once the session reaches the pending
+  cap, the remaining people are refused `pending_cap`. More than 500 items
+  refuses the whole call — `result: "refused"`, `reason: "over_limit"`,
+  empty `results` — and proposes nobody: split it. Any other item that
+  carries `error` failed to be written, or (when `"proposed"` without a
+  `suggestion_id`) was queued but not confirmed: do not re-propose it, report
+  it rather than treating the person as a bulk sender. Prefer one batch over
+  many `propose-contact` calls.
 
 Work from headers. Skip newsletters, notifications and noreply aliases without
 comment, and never pass a company you inferred from a domain as fact.

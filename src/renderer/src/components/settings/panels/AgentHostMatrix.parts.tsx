@@ -1,0 +1,212 @@
+// SPDX-License-Identifier: EUPL-1.2
+/**
+ * Settings host matrix parts (Story 71.4): one host row (label, state shown
+ * as text and icon, never by colour alone, its lifecycle actions and its
+ * permissions) and the revoke confirmation.
+ */
+import { FC, useState } from 'react';
+import {
+  CheckCircle2,
+  ChevronDown,
+  ChevronRight,
+  Clock,
+  Ban,
+  CircleDashed,
+} from 'lucide-react';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  Badge,
+  Button,
+} from '../../../ui';
+import { useTranslation } from '../../../hooks';
+import type { AgentHostGrant } from '../../../ipc/operations';
+import type {
+  AgentHostGrantChanges,
+  AgentHostLifecycleAction,
+} from '../../../hooks/privacy/useAgentHostGrants';
+import AgentHostPermissions from './AgentHostPermissions';
+import { hostsKey } from './agentHostMatrixLabels';
+
+type HostState = AgentHostGrant['state'];
+
+const STATE_ICONS: Readonly<Record<HostState, typeof CheckCircle2>> = {
+  none: CircleDashed,
+  pending: Clock,
+  enabled: CheckCircle2,
+  revoked: Ban,
+};
+
+const STATE_BADGE_VARIANT: Readonly<
+  Record<HostState, 'default' | 'secondary' | 'outline' | 'destructive'>
+> = {
+  none: 'outline',
+  pending: 'secondary',
+  enabled: 'default',
+  revoked: 'outline',
+};
+
+/** The lifecycle actions a state offers (Ignore = revoke on a pending host). */
+const STATE_ACTIONS: Readonly<Record<HostState, AgentHostLifecycleAction[]>> = {
+  // `listGrants` lists rows only, so no row is ever `none`.
+  none: [],
+  pending: ['enable', 'ignore'],
+  enabled: ['revoke'],
+  revoked: ['enable'],
+};
+
+export const AgentHostStateBadge: FC<{ hostId: string; state: HostState }> = ({
+  hostId,
+  state,
+}) => {
+  const { tSettings } = useTranslation();
+  const Icon = STATE_ICONS[state];
+  return (
+    <Badge
+      variant={STATE_BADGE_VARIANT[state]}
+      className="gap-1"
+      data-testid={`agent-host-state-${hostId}`}
+      data-state={state}
+    >
+      <Icon className="h-3 w-3" aria-hidden="true" />
+      {tSettings(hostsKey(`state.${state}`))}
+    </Badge>
+  );
+};
+
+export const RevokeHostDialog: FC<{
+  hostLabel: string | null;
+  onCancel: () => void;
+  onConfirm: () => void;
+}> = ({ hostLabel, onCancel, onConfirm }) => {
+  const { tSettings } = useTranslation();
+  const host = hostLabel ?? '';
+  return (
+    <AlertDialog
+      open={hostLabel !== null}
+      onOpenChange={(open) => !open && onCancel()}
+    >
+      <AlertDialogContent data-testid="agent-host-revoke-dialog">
+        <AlertDialogHeader>
+          <AlertDialogTitle>
+            {tSettings(hostsKey('revokeConfirm.title'), { host })}
+          </AlertDialogTitle>
+          <AlertDialogDescription>
+            {tSettings(hostsKey('revokeConfirm.description'), { host })}
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel data-testid="agent-host-revoke-cancel">
+            {tSettings(hostsKey('revokeConfirm.cancel'))}
+          </AlertDialogCancel>
+          <AlertDialogAction
+            onClick={onConfirm}
+            data-testid="agent-host-revoke-confirm"
+          >
+            {tSettings(hostsKey('revokeConfirm.confirm'))}
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  );
+};
+
+export interface AgentHostRowProps {
+  grant: AgentHostGrant;
+  hostLabel: string;
+  busy: boolean;
+  onLifecycle: (action: AgentHostLifecycleAction) => void;
+  onUpdate: (changes: AgentHostGrantChanges) => void;
+}
+
+export const AgentHostRow: FC<AgentHostRowProps> = ({
+  grant,
+  hostLabel,
+  busy,
+  onLifecycle,
+  onUpdate,
+}) => {
+  const { tSettings } = useTranslation();
+  const [expanded, setExpanded] = useState(false);
+  const hostId = grant.hostId;
+  const permissionsId = `agent-host-permissions-region-${hostId}`;
+  const Chevron = expanded ? ChevronDown : ChevronRight;
+
+  return (
+    <li
+      className="rounded-md border border-border p-3"
+      data-testid={`agent-host-row-${hostId}`}
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="space-y-1">
+          <div className="flex items-center gap-2">
+            <span className="text-sm font-medium text-foreground">
+              {hostLabel}
+            </span>
+            <AgentHostStateBadge hostId={hostId} state={grant.state} />
+          </div>
+          <p className="text-xs text-muted-foreground">
+            {tSettings(hostsKey(`stateHint.${grant.state}`))}
+          </p>
+        </div>
+        <div className="flex gap-2">
+          {STATE_ACTIONS[grant.state].map((action) => (
+            <Button
+              key={action}
+              type="button"
+              size="sm"
+              variant={action === 'enable' ? 'default' : 'outline'}
+              disabled={busy}
+              onClick={() => onLifecycle(action)}
+              aria-label={tSettings(hostsKey(`actions.${action}Label`), {
+                host: hostLabel,
+              })}
+              data-testid={`agent-host-${action}-${hostId}`}
+            >
+              {tSettings(hostsKey(`actions.${action}`))}
+            </Button>
+          ))}
+        </div>
+      </div>
+      <Button
+        type="button"
+        variant="ghost"
+        size="sm"
+        className="mt-2 gap-1 px-1"
+        aria-expanded={expanded}
+        aria-controls={expanded ? permissionsId : undefined}
+        onClick={() => setExpanded((open) => !open)}
+        data-testid={`agent-host-toggle-permissions-${hostId}`}
+      >
+        <Chevron className="h-4 w-4" aria-hidden="true" />
+        {tSettings(
+          hostsKey(
+            expanded ? 'actions.hidePermissions' : 'actions.showPermissions'
+          )
+        )}
+      </Button>
+      {expanded && (
+        <div
+          id={permissionsId}
+          role="region"
+          aria-label={tSettings(hostsKey('actions.permissionsLabel'), {
+            host: hostLabel,
+          })}
+        >
+          <AgentHostPermissions
+            grant={grant}
+            hostLabel={hostLabel}
+            disabled={busy}
+            onUpdate={onUpdate}
+          />
+        </div>
+      )}
+    </li>
+  );
+};

@@ -202,6 +202,12 @@ i18n.use(initReactI18next).init({
           emptyApprovedDescription: 'Approved suggestions will appear here.',
           emptyDismissedTitle: 'No dismissed suggestions',
           emptyDismissedDescription: 'Dismissed suggestions will appear here.',
+          // Story 77.1: the agent provenance line and the From agents filter.
+          agentSource: enLocale.suggestions.agentSource,
+          // Story 77.2: the possible-duplicate flag and the merge review.
+          duplicate: enLocale.suggestions.duplicate,
+          // Story 77.4: an add-contact proposal's phones, job title, note.
+          proposalFields: enLocale.suggestions.proposalFields,
         },
         intelligence: {
           confidence: 'confidence',

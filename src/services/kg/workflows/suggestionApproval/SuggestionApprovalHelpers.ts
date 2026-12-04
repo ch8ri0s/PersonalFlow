@@ -67,3 +67,31 @@ export function extractEmailFromPayload(
   }
   return null;
 }
+
+/**
+ * Story 77.4: every address a suggestion carries — the primary one
+ * ({@link extractEmailFromPayload}) and, for a contact proposal from
+ * `add-contact`, each address in `payload.emails` — de-duplicated without
+ * regard to case. Dismissing blocklists all of them.
+ */
+export function extractEmailsFromPayload(
+  payload: Record<string, unknown>,
+  suggestionType: SuggestionType
+): string[] {
+  const primary = extractEmailFromPayload(payload, suggestionType);
+  const extra =
+    suggestionType === 'contact' && Array.isArray(payload.emails)
+      ? payload.emails.filter(
+          (e): e is string => typeof e === 'string' && e.trim() !== ''
+        )
+      : [];
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const email of [...(primary ? [primary] : []), ...extra]) {
+    const key = email.trim().toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(email.trim());
+  }
+  return out;
+}

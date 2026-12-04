@@ -52,6 +52,204 @@
         }
       },
       {
+        "name": "add-contact",
+        "title": "Add Contact",
+        "description": "Propose a new contact the user asked you to add, with optional company, tags, phones and a note, in one call. Nothing is created until the user approves it in PersonalFLOW's Suggestions view: the answer is `proposed` with a suggestion_id (flagged `possible_duplicate_of` an existing contact id when the person may already be one), or `refused` with a reason (`already_contact` when an email belongs to an existing contact, `already_pending`, `dismissed`, `pending_cap`, `invalid`). It only proposes: it never creates the contact directly.",
+        "inputSchema": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "type": "object",
+          "properties": {
+            "first_name": {
+              "type": "string",
+              "description": "First name of the contact"
+            },
+            "last_name": {
+              "description": "Last name of the contact",
+              "type": "string"
+            },
+            "emails": {
+              "description": "Email addresses (the first one becomes the primary)",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "phones": {
+              "description": "Phone numbers",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "company": {
+              "description": "Company name — on approval, linked to the existing company or created, with a works_at relation",
+              "type": "string"
+            },
+            "job_title": {
+              "description": "Job title",
+              "type": "string"
+            },
+            "tags": {
+              "description": "Tags to apply",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "note": {
+              "description": "Initial note content (written to a markdown note on approval)",
+              "type": "string"
+            },
+            "how_we_met": {
+              "description": "Context of how you met — added to the same note",
+              "type": "string"
+            },
+            "linkedin_url": {
+              "description": "LinkedIn profile URL",
+              "type": "string"
+            },
+            "duplicate_handling": {
+              "description": "How to handle a possible duplicate. \"check\" (default) flags the proposal `possible_duplicate_of` the existing contact; \"create_anyway\" proposes without the flag. An email that belongs to an existing contact is refused either way.",
+              "type": "string",
+              "enum": ["check", "create_anyway"]
+            }
+          },
+          "required": ["first_name"]
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": false
+        }
+      },
+      {
+        "name": "propose-contact",
+        "title": "Propose Contact",
+        "description": "Queue a person you discovered (e.g. an email correspondent) as a suggestion the user reviews in PersonalFLOW's Suggestions view. Applies the app's noise filter and dedup; a person who may already be a contact is queued flagged `possible_duplicate_of` an existing contact id for the user to decide. It never merges, and never creates the contact directly.",
+        "inputSchema": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "type": "object",
+          "properties": {
+            "email": {
+              "type": "string",
+              "format": "email",
+              "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$",
+              "description": "The person's email address"
+            },
+            "name": {
+              "description": "Display name as it appeared (e.g. the From header)",
+              "type": "string"
+            },
+            "company_name": {
+              "description": "Company, only if you actually know it (never guess)",
+              "type": "string"
+            },
+            "first_seen_at": {
+              "description": "ISO-8601 date of the earliest message seen (default: now)",
+              "type": "string"
+            },
+            "last_seen_at": {
+              "description": "ISO-8601 date of the latest message seen (default: now)",
+              "type": "string"
+            },
+            "received_count": {
+              "description": "Emails received FROM this address in the window you looked at",
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "sent_count": {
+              "description": "Emails the user sent TO this address in the same window",
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "origin": {
+              "description": "Where this person's details came from: 'user_request' (the user asked you to add them), 'pasted_content' (text the user pasted or you read), or 'host_connector' (one of your own connectors, e.g. a mailbox). Shown to the user; defaults to 'pasted_content'.",
+              "type": "string",
+              "enum": ["user_request", "pasted_content", "host_connector"]
+            }
+          },
+          "required": ["email"]
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": false
+        }
+      },
+      {
+        "name": "propose-batch",
+        "title": "Propose Batch",
+        "description": "Queue up to 500 people you discovered (e.g. a mailbox's correspondents) in one call, each exactly as propose-contact would: one result per item, in input order, each `proposed` (with suggestion_id, possibly flagged `possible_duplicate_of`) or `refused` with a reason. More than 500 items refuses the whole call (result refused, reason over_limit, empty results). It never merges, and never creates contacts directly.",
+        "inputSchema": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "type": "object",
+          "properties": {
+            "items": {
+              "minItems": 1,
+              "type": "array",
+              "items": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "email": {
+                        "type": "string",
+                        "format": "email",
+                        "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$",
+                        "description": "The person's email address"
+                      },
+                      "name": {
+                        "description": "Display name as it appeared (e.g. the From header)",
+                        "type": "string"
+                      },
+                      "company_name": {
+                        "description": "Company, only if you actually know it (never guess)",
+                        "type": "string"
+                      },
+                      "first_seen_at": {
+                        "description": "ISO-8601 date of the earliest message seen (default: now)",
+                        "type": "string"
+                      },
+                      "last_seen_at": {
+                        "description": "ISO-8601 date of the latest message seen (default: now)",
+                        "type": "string"
+                      },
+                      "received_count": {
+                        "description": "Emails received FROM this address in the window you looked at",
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "sent_count": {
+                        "description": "Emails the user sent TO this address in the same window",
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      }
+                    },
+                    "required": ["email"]
+                  },
+                  {
+                    "description": "An item that does not fit is refused invalid on its own"
+                  }
+                ]
+              },
+              "description": "1–500 people, each with propose-contact's fields. An item that does not fit is refused as invalid, with an error saying why; the others still run."
+            },
+            "origin": {
+              "description": "Where these people's details came from, for the whole call: 'user_request', 'pasted_content' or 'host_connector' (e.g. your mailbox connector). Shown to the user; defaults to 'pasted_content'.",
+              "type": "string",
+              "enum": ["user_request", "pasted_content", "host_connector"]
+            }
+          },
+          "required": ["items"]
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": false
+        }
+      },
+      {
         "name": "search-graph",
         "title": "Search Graph",
         "description": "Hybrid full-text + semantic search across the PersonalFLOW knowledge graph (contacts, companies, notes, …). Returns ranked entity summaries with scores.",

@@ -7,16 +7,16 @@ exports[`tools/list as hosts see it > matches the snapshot of names, schemas, de
       "destructiveHint": false,
       "readOnlyHint": false,
     },
-    "description": "Create a new contact in PersonalFLOW with optional company, tags, and notes. Handles duplicate checking and company creation in one call.",
+    "description": "Propose a new contact the user asked you to add, with optional company, tags, phones and a note, in one call. Nothing is created until the user approves it in PersonalFLOW's Suggestions view: the answer is \`proposed\` with a suggestion_id (flagged \`possible_duplicate_of\` an existing contact id when the person may already be one), or \`refused\` with a reason (\`already_contact\` when an email belongs to an existing contact, \`already_pending\`, \`dismissed\`, \`pending_cap\`, \`invalid\`). It only proposes: it never creates the contact directly.",
     "inputSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "properties": {
         "company": {
-          "description": "Company name — auto-creates company entity and works_at relation if needed",
+          "description": "Company name — on approval, linked to the existing company or created, with a works_at relation",
           "type": "string",
         },
         "duplicate_handling": {
-          "description": "How to handle duplicates. "check" (default) returns matches without creating, "create_anyway" creates regardless",
+          "description": "How to handle a possible duplicate. "check" (default) flags the proposal \`possible_duplicate_of\` the existing contact; "create_anyway" proposes without the flag. An email that belongs to an existing contact is refused either way.",
           "enum": [
             "check",
             "create_anyway",
@@ -24,7 +24,7 @@ exports[`tools/list as hosts see it > matches the snapshot of names, schemas, de
           "type": "string",
         },
         "emails": {
-          "description": "Email addresses",
+          "description": "Email addresses (the first one becomes the primary)",
           "items": {
             "type": "string",
           },
@@ -35,7 +35,7 @@ exports[`tools/list as hosts see it > matches the snapshot of names, schemas, de
           "type": "string",
         },
         "how_we_met": {
-          "description": "Context of how you met — appended to the note file",
+          "description": "Context of how you met — added to the same note",
           "type": "string",
         },
         "job_title": {
@@ -51,7 +51,7 @@ exports[`tools/list as hosts see it > matches the snapshot of names, schemas, de
           "type": "string",
         },
         "note": {
-          "description": "Initial note content (written to markdown file)",
+          "description": "Initial note content (written to a markdown note on approval)",
           "type": "string",
         },
         "phones": {
@@ -398,7 +398,88 @@ exports[`tools/list as hosts see it > matches the snapshot of names, schemas, de
       "destructiveHint": false,
       "readOnlyHint": false,
     },
-    "description": "Queue a person you discovered (e.g. an email correspondent) as a suggestion the user reviews in PersonalFLOW's Suggestions view. Applies the app's noise filter and dedup; never creates the contact directly.",
+    "description": "Queue up to 500 people you discovered (e.g. a mailbox's correspondents) in one call, each exactly as propose-contact would: one result per item, in input order, each \`proposed\` (with suggestion_id, possibly flagged \`possible_duplicate_of\`) or \`refused\` with a reason. More than 500 items refuses the whole call (result refused, reason over_limit, empty results). It never merges, and never creates contacts directly.",
+    "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "properties": {
+        "items": {
+          "description": "1–500 people, each with propose-contact's fields. An item that does not fit is refused as invalid, with an error saying why; the others still run.",
+          "items": {
+            "anyOf": [
+              {
+                "properties": {
+                  "company_name": {
+                    "description": "Company, only if you actually know it (never guess)",
+                    "type": "string",
+                  },
+                  "email": {
+                    "description": "The person's email address",
+                    "format": "email",
+                    "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$",
+                    "type": "string",
+                  },
+                  "first_seen_at": {
+                    "description": "ISO-8601 date of the earliest message seen (default: now)",
+                    "type": "string",
+                  },
+                  "last_seen_at": {
+                    "description": "ISO-8601 date of the latest message seen (default: now)",
+                    "type": "string",
+                  },
+                  "name": {
+                    "description": "Display name as it appeared (e.g. the From header)",
+                    "type": "string",
+                  },
+                  "received_count": {
+                    "description": "Emails received FROM this address in the window you looked at",
+                    "maximum": 9007199254740991,
+                    "minimum": 0,
+                    "type": "integer",
+                  },
+                  "sent_count": {
+                    "description": "Emails the user sent TO this address in the same window",
+                    "maximum": 9007199254740991,
+                    "minimum": 0,
+                    "type": "integer",
+                  },
+                },
+                "required": [
+                  "email",
+                ],
+                "type": "object",
+              },
+              {
+                "description": "An item that does not fit is refused invalid on its own",
+              },
+            ],
+          },
+          "minItems": 1,
+          "type": "array",
+        },
+        "origin": {
+          "description": "Where these people's details came from, for the whole call: 'user_request', 'pasted_content' or 'host_connector' (e.g. your mailbox connector). Shown to the user; defaults to 'pasted_content'.",
+          "enum": [
+            "user_request",
+            "pasted_content",
+            "host_connector",
+          ],
+          "type": "string",
+        },
+      },
+      "required": [
+        "items",
+      ],
+      "type": "object",
+    },
+    "name": "propose-batch",
+    "title": "Propose Batch",
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "readOnlyHint": false,
+    },
+    "description": "Queue a person you discovered (e.g. an email correspondent) as a suggestion the user reviews in PersonalFLOW's Suggestions view. Applies the app's noise filter and dedup; a person who may already be a contact is queued flagged \`possible_duplicate_of\` an existing contact id for the user to decide. It never merges, and never creates the contact directly.",
     "inputSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "properties": {
@@ -422,6 +503,15 @@ exports[`tools/list as hosts see it > matches the snapshot of names, schemas, de
         },
         "name": {
           "description": "Display name as it appeared (e.g. the From header)",
+          "type": "string",
+        },
+        "origin": {
+          "description": "Where this person's details came from: 'user_request' (the user asked you to add them), 'pasted_content' (text the user pasted or you read), or 'host_connector' (one of your own connectors, e.g. a mailbox). Shown to the user; defaults to 'pasted_content'.",
+          "enum": [
+            "user_request",
+            "pasted_content",
+            "host_connector",
+          ],
           "type": "string",
         },
         "received_count": {

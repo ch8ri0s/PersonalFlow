@@ -1,12 +1,12 @@
 /**
  * add-contact / update-contact against real SQLite.
  *
- * add-contact advertised `duplicate_handling: "check"` as a no-write
- * dry-run but called createContact with `skip_duplicate_check` — a flag
- * the workflow does not read. update-contact advertised "Replace all
- * emails" but wrote `properties.emails` through `updateEntity`. Both
- * tests share one composition-root harness so a mismatched option or
- * write path fails here.
+ * Story 77.4: add-contact on the headless server queues a contact proposal
+ * (legacy `mcp-agent` source) and creates nothing; an email the graph
+ * already has is refused `already_contact`. update-contact advertised
+ * "Replace all emails" but wrote `properties.emails` through
+ * `updateEntity`. Both share one composition-root harness so a mismatched
+ * option or write path fails here.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 
@@ -198,38 +198,102 @@ describe('MCP contact write tools', () => {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   });
 
-  it('returns the existing contact and does not create a second one', async () => {
+  function suggestionRows(): Array<{
+    id: string;
+    source_context: string;
+    payload: string;
+  }> {
+    const raw = new Database(dbPath, { readonly: true });
+    try {
+      return raw
+        .prepare(
+          `SELECT id, source_context, payload FROM ai_suggestions
+           WHERE suggestion_type = 'contact' ORDER BY created_at`
+        )
+        .all() as Array<{
+        id: string;
+        source_context: string;
+        payload: string;
+      }>;
+    } finally {
+      raw.close();
+    }
+  }
+
+  it('refuses already_contact for an email the graph already has, whatever duplicate_handling says (Story 77.4)', async () => {
     const before = countContacts(dbPath);
 
-    const { result, data } = await call('add-contact', {
-      first_name: 'Ada',
-      last_name: 'Lovelace',
-      emails: ['ada@analytical.example'],
-      duplicate_handling: 'check',
-    });
+    for (const duplicate_handling of ['check', 'create_anyway']) {
+      const { result, data } = await call('add-contact', {
+        first_name: 'Ada',
+        last_name: 'Lovelace',
+        emails: ['ada@analytical.example'],
+        duplicate_handling,
+      });
 
-    expect(result.isError, result.content[0]?.text).toBeFalsy();
-    expect(data.duplicates_found.map((d: { id: string }) => d.id)).toContain(
-      existingId
-    );
-    expect(data.message).toContain('create_anyway');
+      expect(result.isError, result.content[0]?.text).toBeFalsy();
+      expect(data.result).toBe('refused');
+      expect(data.reason).toBe('already_contact');
+      expect(data.contact.id).toBe(existingId);
+    }
     expect(countContacts(dbPath)).toBe(before);
+    expect(suggestionRows()).toEqual([]);
   });
 
-  it('creates a second contact only when create_anyway is set', async () => {
+  it('headless propose: queues a proposal under mcp-agent and creates no contact (Story 77.4)', async () => {
     const before = countContacts(dbPath);
 
     const { result, data } = await call('add-contact', {
-      first_name: 'Ada',
-      last_name: 'Lovelace',
-      emails: ['ada@analytical.example'],
+      first_name: 'Grace',
+      last_name: 'Hopper',
+      emails: ['grace@navy.example'],
+      phones: ['+1 202 555 0100'],
+      company: 'US Navy',
+      note: 'Invented the first compiler.',
       duplicate_handling: 'create_anyway',
     });
 
     expect(result.isError, result.content[0]?.text).toBeFalsy();
-    expect(data.contact.id).toBeTruthy();
-    expect(data.contact.id).not.toBe(existingId);
-    expect(countContacts(dbPath)).toBe(before + 1);
+    expect(data.result).toBe('proposed');
+    expect(countContacts(dbPath)).toBe(before);
+
+    const rows = suggestionRows();
+    expect(rows).toHaveLength(1);
+    expect(rows[0].id).toBe(data.suggestion_id);
+    expect(rows[0].source_context).toBe('mcp-agent');
+    const payload = JSON.parse(rows[0].payload);
+    expect(payload).toMatchObject({
+      first_name: 'Grace',
+      last_name: 'Hopper',
+      email: 'grace@navy.example',
+      phones: ['+1 202 555 0100'],
+      company: { company_name: 'US Navy' },
+      note: 'Invented the first compiler.',
+    });
+    expect(payload).not.toHaveProperty('provenance');
+
+    // The same email again waits on the first proposal.
+    const again = await call('add-contact', {
+      first_name: 'Grace',
+      emails: ['GRACE@navy.example'],
+    });
+    expect(again.data).toMatchObject({
+      result: 'refused',
+      reason: 'already_pending',
+      suggestion_id: data.suggestion_id,
+    });
+    expect(suggestionRows()).toHaveLength(1);
+  });
+
+  it('headless: a near-duplicate without an email is proposed flagged, never refused (Story 77.4)', async () => {
+    const { data } = await call('add-contact', {
+      first_name: 'Ada',
+      last_name: 'Lovelace',
+    });
+
+    expect(data.result).toBe('proposed');
+    expect(data.possible_duplicate_of).toBe(existingId);
+    expect(countContacts(dbPath)).toBe(1);
   });
 
   it('moves the live has_email relation to the new address', async () => {

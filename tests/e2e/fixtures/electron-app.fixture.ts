@@ -324,20 +324,30 @@ export async function resetAppState(window: Page): Promise<void> {
 
 /**
  * Story 87.11: mark the renderer as an e2e session before any app script
- * runs, so the first-run rail hint never appears. The context init script
- * applies to every later navigation and reload. `electron.launch` resolves
- * once the app starts, so the first window may already have loaded without
- * it: reload that window once unless the flag is already set. No preload or
+ * runs, so the first-run rail hint never appears. No preload or
  * main-process flag exists.
+ *
+ * The script is registered twice. The context script covers windows opened
+ * later, but Playwright only installs a context script on pages that have
+ * finished initialising (`BrowserContext.doAddInitScript` iterates
+ * `this.pages()`). The main window is created during `electron.launch`, and
+ * when its initialisation has already read the (empty) script list but has
+ * not yet joined `pages()`, it gets the script from neither path. It then
+ * stays unflagged through every later reload. The page script, added once
+ * the window is known, closes that gap. `electron.launch` resolves once the
+ * app starts, so the first document may already have loaded without either
+ * script: reload that window once unless the flag is already set.
  */
 export async function setE2EFlag(
   app: ElectronApplication,
   timeout = 45_000
 ): Promise<void> {
-  await app.context().addInitScript(() => {
+  const flagScript = (): void => {
     (globalThis as unknown as { __E2E__?: boolean }).__E2E__ = true;
-  });
+  };
+  await app.context().addInitScript(flagScript);
   const window = await getMainWindow(app, timeout);
+  await window.addInitScript(flagScript);
   await window.waitForLoadState('domcontentloaded');
   const flagged = await window.evaluate(
     () => (globalThis as unknown as { __E2E__?: boolean }).__E2E__ === true

@@ -22,7 +22,6 @@ const STORAGE_KEY = 'personalflow:suggestions:filters';
 /** Story 77.1: every source, or only `agent:<host_id>` proposals. */
 export type SuggestionSourceFilter = 'all' | 'agents';
 
-
 interface StoredFilters {
   statusFilter: SuggestionStatus;
   typeFilter: SuggestionType | 'all';

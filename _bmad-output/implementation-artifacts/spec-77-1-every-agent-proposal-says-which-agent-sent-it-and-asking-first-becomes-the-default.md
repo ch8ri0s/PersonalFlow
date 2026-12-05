@@ -20,6 +20,7 @@ context:
 **Problem:** `propose-contact` runs only on the headless MCP path. There it is stamped with a generic `mcp-agent` source and the scorer's confidence, and ledger hosts are refused it (`NOT_AVAILABLE_TO_HOSTS`). The user cannot see which assistant suggested a contact or where the information came from. Each write tool also returns its own result shape.
 
 **Approach:**
+
 - **Routing:** serve `propose-contact` to ledger hosts through the dispatcher and the pack's `ContactSuggestionPipeline`.
 - **Provenance:** stamp each proposal with the host-keyed provenance AD-24 requires, fix its confidence, and cap pending proposals per host and session.
 - **Results:** introduce one write-result module that every agent write tool returns through.
@@ -28,6 +29,7 @@ context:
 ## Boundaries & Constraints
 
 **Always:**
+
 - **Stamp.** A dispatcher-routed proposal stores `payload.provenance = { host_id, session_id, tool, origin, at }` and `source_context = agent:<host_id>`. It is never written to entity properties; the 77.6 `createEntityApplier` already strips `payload.provenance`. The handler gets the caller through an optional `caller` on `AgentToolCallContext`, which the dispatcher fills from its call context.
 - **Origin.** It is an optional `origin` input: one of `user_request`, `pasted_content` or `host_connector`. Absent or unknown values are stored as `pasted_content`. It is displayed only and never changes a check.
 - **Confidence.** Agent proposals store one fixed confidence constant. The scorer's or agent's value stays in the payload as `agent_confidence`. Nothing auto-approves on confidence; agent writes are auto-approved only under a `direct` grant, which arrives in 79.2.
@@ -41,6 +43,7 @@ context:
   - `suggestion_id` when the result is `proposed`.
 
   `propose-contact`'s old statuses map onto it, with the old value kept in `legacy_status` for one release. Every write tool (add-contact, update-contact, add-note, record-interaction, link-contacts, remove-relation, propose-contact) returns through it. A test fails if any write tool returns a code outside the module.
+
 - **Serving.** `LEDGER_SERVED_CLASSES` gains `propose-only`, so `propose-contact` reaches ledger hosts. Its mode comes from the 71.3 grant, which defaults to `propose`. Write-class tools stay unserved until 77.4 and 77.5. When the ledger is down, the proxy keeps returning `LEDGER_NOT_RUNNING` (70.5), and a test pins this.
 - **Live.** A proposal committed through the dispatcher emits the existing `suggestion` graph change, so an open Inbox updates.
 - **Legacy.** Existing `mcp-agent` rows are not rewritten. They read as "an assistant (before upgrade)".
@@ -50,11 +53,13 @@ context:
   - en/fr parity, stable keys, no new `check:components` violation.
 
 **Decisions:**
+
 - **Pending cap: 50 per (host, session)** (Olivier, 2026-11-26).
 - **Fixed confidence: 0.5** (Olivier, 2026-11-26; reconfirmed 2026-11-27 after review). The Inbox filter has only All / High (≥ 0.8) / Low (≤ 0.6), so agent proposals fall under Low — a cautious default for unverified agent input. No filter logic changes.
 - **Scope split (Olivier, 2026-11-26).** The backend and Inbox ship here; the contact-page provenance is deferred.
 
 **Never:**
+
 - The contact-page provenance line (split off on 2026-11-26; see deferred-work).
 - Batch proposals (77.3), duplicate flagging (77.2), write-tool proposal routing (77.4, 77.5), merges (77.7) or Direct (79.2).
 - Removing the headless path (70.8).
@@ -62,19 +67,19 @@ context:
 
 ## I/O & Edge-Case Matrix
 
-| Scenario | Input / State | Expected Output / Behavior | Error Handling |
-|---|---|---|---|
-| Ledger proposal | enabled `claude-code`, new email, `origin: user_request` | `proposed` + `suggestion_id`; row `source_context = agent:claude-code`, provenance stamped, fixed confidence; Inbox updates live | N/A |
-| No origin | origin absent or `"foo"` | stored as `pasted_content` | N/A |
-| Existing contact | email of a contact | `refused` / `already_contact`, `legacy_status: already_contact` | N/A |
-| Pending/dismissed | email already pending or dismissed | `refused` / `already_pending` or `dismissed`, `legacy_status: already_pending_or_dismissed` | N/A |
-| Noise | filtered as noise | `refused` / `invalid`, `legacy_status: filtered_as_noise` | N/A |
-| Cap | (host, session) at the cap | `refused` / `pending_cap`; call audited `pending_cap`; no row | N/A |
-| Cap per session | same host, other session | proposal accepted | N/A |
-| Tool off | grant mode `off` | `TOOL_OFF` from the gate (unchanged) | N/A |
-| Ledger down | app not running | proxy `LEDGER_NOT_RUNNING` | N/A |
-| Inbox card | agent and legacy rows | "via Claude Code, from user request" / "via an assistant (before upgrade)" | N/A |
-| Filter | From agents + type contact | only `agent:` rows of that type | N/A |
+| Scenario          | Input / State                                            | Expected Output / Behavior                                                                                                       | Error Handling |
+| ----------------- | -------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- | -------------- |
+| Ledger proposal   | enabled `claude-code`, new email, `origin: user_request` | `proposed` + `suggestion_id`; row `source_context = agent:claude-code`, provenance stamped, fixed confidence; Inbox updates live | N/A            |
+| No origin         | origin absent or `"foo"`                                 | stored as `pasted_content`                                                                                                       | N/A            |
+| Existing contact  | email of a contact                                       | `refused` / `already_contact`, `legacy_status: already_contact`                                                                  | N/A            |
+| Pending/dismissed | email already pending or dismissed                       | `refused` / `already_pending` or `dismissed`, `legacy_status: already_pending_or_dismissed`                                      | N/A            |
+| Noise             | filtered as noise                                        | `refused` / `invalid`, `legacy_status: filtered_as_noise`                                                                        | N/A            |
+| Cap               | (host, session) at the cap                               | `refused` / `pending_cap`; call audited `pending_cap`; no row                                                                    | N/A            |
+| Cap per session   | same host, other session                                 | proposal accepted                                                                                                                | N/A            |
+| Tool off          | grant mode `off`                                         | `TOOL_OFF` from the gate (unchanged)                                                                                             | N/A            |
+| Ledger down       | app not running                                          | proxy `LEDGER_NOT_RUNNING`                                                                                                       | N/A            |
+| Inbox card        | agent and legacy rows                                    | "via Claude Code, from user request" / "via an assistant (before upgrade)"                                                       | N/A            |
+| Filter            | From agents + type contact                               | only `agent:` rows of that type                                                                                                  | N/A            |
 
 </frozen-after-approval>
 
@@ -96,6 +101,7 @@ context:
 ## Tasks & Acceptance
 
 **Execution:**
+
 - [x] `src/mcp/catalog/writeResults.ts` + all seven write tools -- one result module; a guard test over every write tool.
 - [x] `handlerTypes.ts`, `agentDispatcher.ts`, `ledgerCatalog.ts`, `entries.ts`, `proposeContact.ts` -- caller context, `origin`, `propose-only` served, provenance stamp, fixed confidence, legacy statuses.
 - [x] `AISuggestionCRUDRepository` / facade, `agentCallAudit.ts` -- capped create in one transaction; `pending_cap` refusal audited.
@@ -104,12 +110,14 @@ context:
 - [x] Tests -- every I/O matrix row; the integration test through the ledger; live emit; a legacy row reads as before upgrade.
 
 **Acceptance Criteria:**
+
 - Given an enabled host calling `propose-contact` through the running app, when the proposal commits, then the open Inbox shows a card "via {host}, from {origin}" without a reload, and the stored row carries the provenance stamp and the fixed confidence.
 - Given any agent write tool, when its result is returned, then every code comes from `writeResults.ts`.
 
 ## Verification
 
 **Commands:**
+
 - `CI=true npx vitest run tests/unit/mcp tests/unit/electron/main tests/unit/services/kg/workflows tests/unit/components/suggestions tests/unit/repositories tests/unit/architecture tests/unit/shared` -- expected: green
 - `CI=true npx vitest run --project node-db tests/integration/mcp` -- expected: green
 - `npm run typecheck && npm run lint && npm run check:components && npm run check:circular` -- expected: clean
@@ -130,25 +138,25 @@ context:
 
 Layers: blind hunter (BH), edge-case hunter (EC), verification gap (VG). Review iteration 0.
 
-| # | Layer | Finding | Verdict | Evidence | Route |
-|---|---|---|---|---|---|
-| 1 | VG | Approving an agent proposal writes `agent_confidence` into the Contact's properties | high | `createEntityApplier` strips `company`/`provenance` only; pipeline now adds `agent_confidence` | patch |
-| 2 | BH | Spec decision says 0.5 shows under "medium"; Inbox has only High ≥ 0.8 / Low ≤ 0.6 | medium | `useSuggestionsInbox.ts` bands | Olivier reconfirmed 0.5 under Low; frozen wording corrected |
-| 3 | BH | `triage-inbox` prompt never passes `origin`, so connector-sourced proposals read "from pasted content" | medium | `triageInbox.ts:43` | patch |
-| 4 | BH | Agent skill doesn't describe `origin`, the result envelope or `pending_cap` | medium | `SKILL_MD` unchanged | patch |
-| 5 | BH | `origin` advertised as free string | low | hosts see no enum; typos silently downgraded | patch (enum + lenient fallback) |
-| 6 | BH, EC | Pending cap ignores deferred proposals | medium | counts `status = 'pending'` only | patch |
-| 7 | BH, EC | `createWithinPendingCap` overrides `sourceContext` silently; null post-insert read counted as refused | low | direct corrections | patch |
-| 8 | BH | `'agent:'` literal redefined in four places | low | drift risk | patch |
-| 9 | BH | Four reasons never emitted; two refusal vocabularies | low | gate keeps typed errors by design | patch (doc comment) |
-| 10 | BH | Leftover `ToolText` alias; wrong "input order" comment | low | direct corrections | patch |
-| 11 | BH | "From agents" vs "assistant" wording | low | product copy uses assistant | patch |
-| 12 | EC | Empty state misleads when the source filter is on | low | generic "no pending suggestions" | patch |
-| 13 | BH, VG | Renderer source line, IPC prefix mapping, add/update-contact result fields untested | medium | mutations pass all tests (VG) | patch |
-| 14 | EC | Host reconnect resets the per-session cap | medium (unverified) | frozen rule is per (host, session) | defer DW-371 (renumbered from DW-357 and DW-366, which dev took) |
-| 15 | BH | `status` renamed to `legacy_status` breaks old readers now | false | spec mandates `legacy_status` | reject |
-| 16 | BH | `not_proposed` became an error result | low | the write failed; an error is the honest answer | reject |
-| 17 | BH | Non-`pending_cap` refusals audited `succeeded` | low | tool ran; only the cap is an audited refusal per spec | reject |
-| 18 | BH | From agents filter excludes legacy `mcp-agent` rows | low | frozen rule: source starting `agent:` | reject |
-| 19 | BH | add-contact fuzzy duplicates refused `already_contact` | low | closest code in the closed list; 77.2 owns "may already be" | reject |
-| 20 | EC | Pipeline duplicate answered `dismissed` when a race left it pending | low | needs a race against the tool's own pending scan | reject |
+| #   | Layer  | Finding                                                                                                | Verdict             | Evidence                                                                                       | Route                                                            |
+| --- | ------ | ------------------------------------------------------------------------------------------------------ | ------------------- | ---------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
+| 1   | VG     | Approving an agent proposal writes `agent_confidence` into the Contact's properties                    | high                | `createEntityApplier` strips `company`/`provenance` only; pipeline now adds `agent_confidence` | patch                                                            |
+| 2   | BH     | Spec decision says 0.5 shows under "medium"; Inbox has only High ≥ 0.8 / Low ≤ 0.6                     | medium              | `useSuggestionsInbox.ts` bands                                                                 | Olivier reconfirmed 0.5 under Low; frozen wording corrected      |
+| 3   | BH     | `triage-inbox` prompt never passes `origin`, so connector-sourced proposals read "from pasted content" | medium              | `triageInbox.ts:43`                                                                            | patch                                                            |
+| 4   | BH     | Agent skill doesn't describe `origin`, the result envelope or `pending_cap`                            | medium              | `SKILL_MD` unchanged                                                                           | patch                                                            |
+| 5   | BH     | `origin` advertised as free string                                                                     | low                 | hosts see no enum; typos silently downgraded                                                   | patch (enum + lenient fallback)                                  |
+| 6   | BH, EC | Pending cap ignores deferred proposals                                                                 | medium              | counts `status = 'pending'` only                                                               | patch                                                            |
+| 7   | BH, EC | `createWithinPendingCap` overrides `sourceContext` silently; null post-insert read counted as refused  | low                 | direct corrections                                                                             | patch                                                            |
+| 8   | BH     | `'agent:'` literal redefined in four places                                                            | low                 | drift risk                                                                                     | patch                                                            |
+| 9   | BH     | Four reasons never emitted; two refusal vocabularies                                                   | low                 | gate keeps typed errors by design                                                              | patch (doc comment)                                              |
+| 10  | BH     | Leftover `ToolText` alias; wrong "input order" comment                                                 | low                 | direct corrections                                                                             | patch                                                            |
+| 11  | BH     | "From agents" vs "assistant" wording                                                                   | low                 | product copy uses assistant                                                                    | patch                                                            |
+| 12  | EC     | Empty state misleads when the source filter is on                                                      | low                 | generic "no pending suggestions"                                                               | patch                                                            |
+| 13  | BH, VG | Renderer source line, IPC prefix mapping, add/update-contact result fields untested                    | medium              | mutations pass all tests (VG)                                                                  | patch                                                            |
+| 14  | EC     | Host reconnect resets the per-session cap                                                              | medium (unverified) | frozen rule is per (host, session)                                                             | defer DW-371 (renumbered from DW-357 and DW-366, which dev took) |
+| 15  | BH     | `status` renamed to `legacy_status` breaks old readers now                                             | false               | spec mandates `legacy_status`                                                                  | reject                                                           |
+| 16  | BH     | `not_proposed` became an error result                                                                  | low                 | the write failed; an error is the honest answer                                                | reject                                                           |
+| 17  | BH     | Non-`pending_cap` refusals audited `succeeded`                                                         | low                 | tool ran; only the cap is an audited refusal per spec                                          | reject                                                           |
+| 18  | BH     | From agents filter excludes legacy `mcp-agent` rows                                                    | low                 | frozen rule: source starting `agent:`                                                          | reject                                                           |
+| 19  | BH     | add-contact fuzzy duplicates refused `already_contact`                                                 | low                 | closest code in the closed list; 77.2 owns "may already be"                                    | reject                                                           |
+| 20  | EC     | Pipeline duplicate answered `dismissed` when a race left it pending                                    | low                 | needs a race against the tool's own pending scan                                               | reject                                                           |

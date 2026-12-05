@@ -87,8 +87,29 @@ export interface ServerToolsSetup {
 }
 
 /**
+ * Steps 1–3 of the order above: install the audit wrapper and the per-call
+ * `mcp_enabled` gate, then register the agent catalog for `profile` behind
+ * `gate`. Returns the registered names.
+ *
+ * Every in-process agent front-end runs this, not its own copy of the gates:
+ * the headless server (through `setupServerTools`) and the `pflow` CLI
+ * (`src/cli/lib/agentCall.ts`), which needs no plugin prompts.
+ */
+export function setupCatalogTools(
+  server: McpServer,
+  services: ServiceContainer,
+  gate: ToolGate,
+  profile: AgentProfile = 'full'
+): readonly AgentToolName[] {
+  installAuditLogging(server, services.auditLogService);
+  installMcpEnabledGate(server, services.settingsService);
+  return registerCatalog(server, services, gate, profile);
+}
+
+/**
  * Install the audit wrapper and the per-call `mcp_enabled` gate, register the
- * agent catalog for `profile`, then load plugins for their prompts.
+ * agent catalog for `profile` ({@link setupCatalogTools}), then load plugins
+ * for their prompts.
  */
 export async function setupServerTools(
   server: McpServer,
@@ -96,9 +117,7 @@ export async function setupServerTools(
   gate: ToolGate,
   profile: AgentProfile = 'full'
 ): Promise<ServerToolsSetup> {
-  installAuditLogging(server, services.auditLogService);
-  installMcpEnabledGate(server, services.settingsService);
-  const tools = registerCatalog(server, services, gate, profile);
+  const tools = setupCatalogTools(server, services, gate, profile);
   const plugins = await loadPlugins(server, services);
   return { tools, plugins };
 }

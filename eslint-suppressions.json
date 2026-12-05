@@ -9,31 +9,6 @@
       "count": 2
     }
   },
-  "src/cli/commands/add-note.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 2
-    }
-  },
-  "src/cli/commands/create-contact.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 5
-    }
-  },
-  "src/cli/commands/network.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 9
-    }
-  },
-  "src/cli/commands/search.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 2
-    }
-  },
-  "src/cli/index.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 3
-    }
-  },
   "src/cli/lib/input.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 1

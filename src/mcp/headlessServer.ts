@@ -42,7 +42,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { headlessInit } from './headlessInit';
 import { readMcpEnabled, setMcpWriterLockDbPath } from './consent';
-import { createHeadlessHostGateFromServices } from './hostGrantGate';
+import { createHeadlessHostGateForContainer } from './hostGrantGate';
 import { setupServerTools } from './serverSetup';
 import { parseSkillCommand, runSkillCommand } from './skill/skillCli';
 import { MCP_SERVER_INFO } from './serverInfo';
@@ -106,13 +106,7 @@ async function main(): Promise<void> {
   // write), so a change in the app applies to the next call. Registration
   // lists the whole profile regardless (Story 69.3). The state below feeds
   // the boot log line and nothing else.
-  const gate = createHeadlessHostGateFromServices({
-    consentService: services.consentService,
-    agentHostGrantRepository: {
-      get: (hostId) =>
-        services.repositoryManager.getAgentHostGrantRepository().get(hostId),
-    },
-  });
+  const gate = createHeadlessHostGateForContainer(services);
   const hostState = await gate.describe();
 
   // Phase 2: Create MCP server

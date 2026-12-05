@@ -20,11 +20,15 @@ export function registerTriageInbox(server: McpServer): void {
         period: z
           .string()
           .optional()
-          .describe("Window to look at, e.g. 'today', 'this week' (default: the last 7 days)"),
+          .describe(
+            "Window to look at, e.g. 'today', 'this week' (default: the last 7 days)"
+          ),
         focus: z
           .string()
           .optional()
-          .describe('Optional narrowing — a label, a project, a company, a person'),
+          .describe(
+            'Optional narrowing — a label, a project, a company, a person'
+          ),
       },
     },
     async ({ period, focus }) => ({

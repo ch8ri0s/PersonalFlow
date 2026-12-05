@@ -3973,6 +3973,14 @@ severity: low
 reason: DW-335 redacts the contact's own audit rows and every suggestion linked to it. An approval that did not touch the contact row itself but changed its relations, observations or its Email/Phone entities (e.g. an opaque engine updating a `works_at`, or a later approval editing the contact's Email entity) records those rows with `entity_id` = the relation, observation or Email/Phone id. Their `before_json` (the row as it was: the contact's id, relation properties, the email address) stays after the contact is deleted, and the suggestion is not linked to the contact, so its payload stays too. Extend the match to audit rows whose `before_json` row names the contact (`from_entity_id` / `to_entity_id` / `entity_id`) and to rows of the contact's owned Email/Phone entities (via `has_email` / `has_phone`), or record the owning contact id on each audit row so one indexed update covers them.
 status: open
 
+### DW-380: Story 70.8 must move `pflow` from the headless database path to a ledger client
+
+origin: CLI agent gate (`feature/cli-agent-gate`), 2026-11-30
+location: src/cli/lib/agentCall.ts (connectAgentSession), src/cli/lib/bootstrap.ts (headlessInit), src/mcp/headlessServer.ts, src/mcp/proxy/
+severity: medium
+reason: `pflow` now runs every command as an agent tool call through the same wrappers as `headlessServer.ts` (`setupCatalogTools`: audit, `mcp_enabled`, the `legacy-unnamed` host gate, scope check, response filter, writer lock), but it still opens the database itself through `headlessInit`, the second-opener path Story 70.8 retires. The canonical agent path on `dev` is the stdio proxy relaying to the running app's ledger (AD-21). When 70.8 lands, `pflow` must become a ledger client instead of booting services. That needs two decisions out of scope here: a named host id for the CLI in the closed `ASSISTANT_HOST_IDS` set (it is `legacy-unnamed` today), and how the CLI discovers the ledger descriptor, given AD-21 forbids environment overrides. Until then, writes from `pflow` are refused `TOOL_OFF` while the app holds the writer lock, and its audit entries are not recorded while the process is read-only.
+status: open
+
 ### DW-378: "Keep as new" on a flagged agent proposal records no keep-separate decision
 
 origin: Story 77.2 review (blind hunter), 2026-11-27

@@ -20,6 +20,7 @@ context:
 **Problem:** 71.2 records every agent call in the audit log, but the only place to read it is the raw Privacy → Audit Log. The user cannot see in plain words what each assistant did or saw, and cannot stop a misbehaving one from where they notice it. The tray's "Agent Activity" entry and the settings link still open the raw log ("until 71.6").
 
 **Approach:** Add an Agent Activity panel:
+
 - agent calls newest first, each as a sentence from translation keys per tool and outcome, with entity names resolved at render time from `entity_ids_returned`;
 - filter chips by host and outcome;
 - a detail pane, "what did the agent see";
@@ -31,6 +32,7 @@ The tray entry and the settings link open this panel instead of the raw log.
 ## Boundaries & Constraints
 
 **Always:**
+
 - **Reading.**
   - A new read-only reader returns only `agent_call` rows (`classifyAgentAuditEntry`), filtered by host and outcome on the server, newest first and paged, so a page is never thinned by hello or consent rows.
   - A second reader returns the weekly counter, computed from audit rows and grant state only. No telemetry.
@@ -56,12 +58,14 @@ The tray entry and the settings link open this panel instead of the raw log.
 - Leave room for a per-session action (79.1 "Undo this session").
 
 **Decisions:**
+
 - **Placement (Olivier, 2026-11-25).** A new Settings tab, "Agent Activity". The tray entry and the AI Agent Access link deep-link to it. Privacy keeps the raw Audit Log.
 - **Cloud hosts (Olivier, 2026-11-25, conservative).** Cloud means every host except `lm-studio` and `anythingllm`. `goose`, `hermes` and `legacy-unnamed` count as cloud because they can use a cloud model.
 - **Retention split off (Olivier, 2026-11-25).** It is tracked in deferred-work as the 71.6 retention half.
 - **Spec size:** keep whole (Olivier, 2026-11-25), about 2,060 tokens, one PR.
 
 **Never:**
+
 - Retention or cleanup scheduling (split off on 2026-11-25; see deferred-work).
 - Undo (79.1), rate limits (71.8), the first-call notice (71.9).
 - A change to the audit row shape, the auditor's classification, or the `AuditEventType` union.
@@ -69,17 +73,17 @@ The tray entry and the settings link open this panel instead of the raw log.
 
 ## I/O & Edge-Case Matrix
 
-| Scenario | Input / State | Expected Output / Behavior | Error Handling |
-|---|---|---|---|
-| List | 3 calls from 2 hosts, plus hello and consent rows | 3 sentences, newest first; hello and consent rows absent | N/A |
-| Filter | chip `cursor` + `refused` | only Cursor's refusals; the paging total matches | N/A |
-| Coalesced | summary row `coalesced: 7`, reason `RATE_LIMITED` | one sentence naming 7 calls | N/A |
-| Detail | succeeded call, 3 ids, 1 since deleted | 2 names + "no longer exists" | batch read fails → error text in the pane, list unaffected |
-| Refused detail | refused call | "nothing was returned" | N/A |
-| Counter | 5 read successes, 2 write successes, 1 refusal in 7 days; Claude Desktop enabled | 5 questions, 2 proposals, cloud host: yes | reader fails → counter hidden, list still shows |
-| Revoke | enabled host, user confirms | host revoked; its next call `CONSENT_REVOKED`; others unchanged | refused write → error text, host still enabled |
-| Live | refusal written while the panel is open | new row within 1 s | N/A |
-| Empty | no agent calls | empty-state text | IPC error → error text with Retry |
+| Scenario       | Input / State                                                                    | Expected Output / Behavior                                      | Error Handling                                             |
+| -------------- | -------------------------------------------------------------------------------- | --------------------------------------------------------------- | ---------------------------------------------------------- |
+| List           | 3 calls from 2 hosts, plus hello and consent rows                                | 3 sentences, newest first; hello and consent rows absent        | N/A                                                        |
+| Filter         | chip `cursor` + `refused`                                                        | only Cursor's refusals; the paging total matches                | N/A                                                        |
+| Coalesced      | summary row `coalesced: 7`, reason `RATE_LIMITED`                                | one sentence naming 7 calls                                     | N/A                                                        |
+| Detail         | succeeded call, 3 ids, 1 since deleted                                           | 2 names + "no longer exists"                                    | batch read fails → error text in the pane, list unaffected |
+| Refused detail | refused call                                                                     | "nothing was returned"                                          | N/A                                                        |
+| Counter        | 5 read successes, 2 write successes, 1 refusal in 7 days; Claude Desktop enabled | 5 questions, 2 proposals, cloud host: yes                       | reader fails → counter hidden, list still shows            |
+| Revoke         | enabled host, user confirms                                                      | host revoked; its next call `CONSENT_REVOKED`; others unchanged | refused write → error text, host still enabled             |
+| Live           | refusal written while the panel is open                                          | new row within 1 s                                              | N/A                                                        |
+| Empty          | no agent calls                                                                   | empty-state text                                                | IPC error → error text with Retry                          |
 
 </frozen-after-approval>
 
@@ -105,6 +109,7 @@ The tray entry and the settings link open this panel instead of the raw log.
 ## Tasks & Acceptance
 
 **Execution:**
+
 - [x] `src/shared/agentSurface/*` -- the tool-class mirror (with a parity test against `AGENT_CATALOG`) and the cloud-host map -- shared by service and renderer.
 - [x] `AuditLogService.ts`, `privacyHandlers.ts`, `featureSchemas.ts` -- agent-activity list and weekly-counter readers, with their channels -- server-side filter and paging.
 - [x] `agentCallAuditor.ts`, `refusalCoalescer.ts`, `ipcChannelAllowlist.ts`, preload -- post-write `app:` broadcast -- refusals show within 1 s.
@@ -112,12 +117,14 @@ The tray entry and the settings link open this panel instead of the raw log.
 - [x] Tests -- every I/O matrix row (service, handler and renderer); the counter maths; the broadcast after write; en/fr sentence-key parity across every tool and reason; IPC snapshot.
 
 **Acceptance Criteria:**
+
 - Given agent calls of every tool and reason, when the panel renders in en and fr, then each row is a full sentence with no missing key.
 - Given the tray's Agent Activity entry, when it is chosen, then the Agent Activity panel opens, not the raw audit log.
 
 ## Verification
 
 **Commands:**
+
 - `CI=true npx vitest run tests/unit/services/kg/privacy tests/unit/handlers/privacyHandlers.test.ts tests/unit/renderer tests/unit/electron/main tests/unit/architecture tests/unit/shared` -- expected: green
 - `npm run typecheck && npm run lint && npm run check:components && npm run check:circular` -- expected: clean
 
@@ -136,28 +143,28 @@ The tray entry and the settings link open this panel instead of the raw log.
 
 Layers: blind hunter (BH), edge-case hunter (EC), verification gap (VG). Review iteration 0.
 
-| # | Layer | Finding | Verdict | Evidence | Route |
-|---|---|---|---|---|---|
-| 1 | VG | `ElectronAdapter.test.ts` fails (fake repositoryManager lacks the new getter); bootstrap wiring of the reader untested | high | reproduced: 7 tests fail with `getAgentActivityRepository is not a function` | patch |
-| 2 | VG | Installed dispatcher's `onRecorded` wiring untested | medium | no test reaches `installAgentDispatcher` with the option; deleting the line passes all tests | patch |
-| 3 | BH, EC | 150 ms live-reload throttle allows ~400 reloads/min against the 200/min reader rate limit | medium | `LIVE_RELOAD_DELAY_MS` 150; `privacyHandlers` reader limits 200/min | patch (1000 ms trailing) |
-| 4 | BH, EC | Live reload re-reads the current page; spec and docstrings say the first page | medium | effect deps include `page`; on page > 0 rows shift and a new refusal never shows | patch (live reload on page 0 only) |
-| 5 | BH | Detail pane closes when the selected row leaves the page | low | `selected` derived from current entries | patch |
-| 6 | BH, EC | Weekly counter stale after inline revoke | medium | counter reloads only on live key/retry; revoke writes no agent_call row | patch |
-| 7 | EC | New host's first call while open: rows but no chip or revoke | low | host grants loaded once | patch |
-| 8 | BH | `reasons.tool_error` / `internal_error` keys unused | low | failed rows use one generic key per spec | patch (delete) |
-| 9 | BH | Dates follow OS locale, not app language | low | `toLocaleString()` without locale | patch |
-| 10 | BH | Pagination buttons lack `type="button"` | low | direct correction | patch |
-| 11 | BH | `useAgentActivitySeen` has no direct test (batching, name fallback) | low | grep finds no test; "no longer exists" only via panel | patch |
-| 12 | BH, EC | Count understated at the 500-id cap | low | cap is per call; needs per-tool "+" key variants; rare | reject (rare, adds keys) |
-| 13 | BH | 71.6-owned deferred entries left open | false | pre-existing items, still open and valid; not caused by this change | reject |
-| 14 | BH | Full json_extract scans, no index, table never purged | medium (unverified) | needs a measurement on a large table | defer DW-352 |
-| 15 | BH | Host chips miss hosts without a grant row | false | 71.3 creates a pending row on first call, so every host with activity has a row (row 7 covers the timing gap) | reject |
-| 16 | BH | Eight-tab settings bar crowded | maybe-false | cosmetic, unverified at narrow widths | reject (low) |
-| 17 | EC | Host-grant load error hides chips and revoke silently | low | needs an IPC failure; fix adds an alert branch | reject |
-| 18 | EC | Revoke note can show under another host's call if selection changes mid-write | low | needs a click during an in-flight write; fix adds state | reject |
-| 19 | EC | page > 0 empty after reload shows empty state without pagination | low | needs rows to vanish (no retention yet); row 4 stops live reload on later pages | reject |
-| 20 | EC | Parsed-out rows make pages short and total overstated | low | needs an audit row with an unknown host id; auditor writes known ids only | reject |
-| 21 | EC | `getBatch` 50/min limit when opening many details | low | >50 detail opens a minute is unlikely | reject |
-| 22 | EC | Permissive UUID ids fail strict zod in `getBatch` | false | entity ids are app-generated v4 UUIDs | reject |
-| 23 | EC | Coalesced repeat refusals appear up to 10 s late | low | by design: the first refusal is written and shown at once; repeats are summarised | reject |
+| #   | Layer  | Finding                                                                                                                | Verdict             | Evidence                                                                                                      | Route                              |
+| --- | ------ | ---------------------------------------------------------------------------------------------------------------------- | ------------------- | ------------------------------------------------------------------------------------------------------------- | ---------------------------------- |
+| 1   | VG     | `ElectronAdapter.test.ts` fails (fake repositoryManager lacks the new getter); bootstrap wiring of the reader untested | high                | reproduced: 7 tests fail with `getAgentActivityRepository is not a function`                                  | patch                              |
+| 2   | VG     | Installed dispatcher's `onRecorded` wiring untested                                                                    | medium              | no test reaches `installAgentDispatcher` with the option; deleting the line passes all tests                  | patch                              |
+| 3   | BH, EC | 150 ms live-reload throttle allows ~400 reloads/min against the 200/min reader rate limit                              | medium              | `LIVE_RELOAD_DELAY_MS` 150; `privacyHandlers` reader limits 200/min                                           | patch (1000 ms trailing)           |
+| 4   | BH, EC | Live reload re-reads the current page; spec and docstrings say the first page                                          | medium              | effect deps include `page`; on page > 0 rows shift and a new refusal never shows                              | patch (live reload on page 0 only) |
+| 5   | BH     | Detail pane closes when the selected row leaves the page                                                               | low                 | `selected` derived from current entries                                                                       | patch                              |
+| 6   | BH, EC | Weekly counter stale after inline revoke                                                                               | medium              | counter reloads only on live key/retry; revoke writes no agent_call row                                       | patch                              |
+| 7   | EC     | New host's first call while open: rows but no chip or revoke                                                           | low                 | host grants loaded once                                                                                       | patch                              |
+| 8   | BH     | `reasons.tool_error` / `internal_error` keys unused                                                                    | low                 | failed rows use one generic key per spec                                                                      | patch (delete)                     |
+| 9   | BH     | Dates follow OS locale, not app language                                                                               | low                 | `toLocaleString()` without locale                                                                             | patch                              |
+| 10  | BH     | Pagination buttons lack `type="button"`                                                                                | low                 | direct correction                                                                                             | patch                              |
+| 11  | BH     | `useAgentActivitySeen` has no direct test (batching, name fallback)                                                    | low                 | grep finds no test; "no longer exists" only via panel                                                         | patch                              |
+| 12  | BH, EC | Count understated at the 500-id cap                                                                                    | low                 | cap is per call; needs per-tool "+" key variants; rare                                                        | reject (rare, adds keys)           |
+| 13  | BH     | 71.6-owned deferred entries left open                                                                                  | false               | pre-existing items, still open and valid; not caused by this change                                           | reject                             |
+| 14  | BH     | Full json_extract scans, no index, table never purged                                                                  | medium (unverified) | needs a measurement on a large table                                                                          | defer DW-352                       |
+| 15  | BH     | Host chips miss hosts without a grant row                                                                              | false               | 71.3 creates a pending row on first call, so every host with activity has a row (row 7 covers the timing gap) | reject                             |
+| 16  | BH     | Eight-tab settings bar crowded                                                                                         | maybe-false         | cosmetic, unverified at narrow widths                                                                         | reject (low)                       |
+| 17  | EC     | Host-grant load error hides chips and revoke silently                                                                  | low                 | needs an IPC failure; fix adds an alert branch                                                                | reject                             |
+| 18  | EC     | Revoke note can show under another host's call if selection changes mid-write                                          | low                 | needs a click during an in-flight write; fix adds state                                                       | reject                             |
+| 19  | EC     | page > 0 empty after reload shows empty state without pagination                                                       | low                 | needs rows to vanish (no retention yet); row 4 stops live reload on later pages                               | reject                             |
+| 20  | EC     | Parsed-out rows make pages short and total overstated                                                                  | low                 | needs an audit row with an unknown host id; auditor writes known ids only                                     | reject                             |
+| 21  | EC     | `getBatch` 50/min limit when opening many details                                                                      | low                 | >50 detail opens a minute is unlikely                                                                         | reject                             |
+| 22  | EC     | Permissive UUID ids fail strict zod in `getBatch`                                                                      | false               | entity ids are app-generated v4 UUIDs                                                                         | reject                             |
+| 23  | EC     | Coalesced repeat refusals appear up to 10 s late                                                                       | low                 | by design: the first refusal is written and shown at once; repeats are summarised                             | reject                             |

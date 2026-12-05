@@ -1,10 +1,12 @@
 # Addendum: Contact-Focused Release
 
-Downstream material for architecture, UX and epics. Not requirements. Code references were first gathered on 2026-11-25 from a checkout of `chore/bmad-manifest-refresh` that was 124 commits behind `dev`. On 2026-11-26 they were re-checked against `dev`: every cited path exists there, the onboarding cards, completion page, routes, Suggestions scan and the AI provider, search, plugin-registry and Outlook code are as described, and §D was corrected for the MCP proxy. Line-level details in files that changed on `dev` (onboarding pages, command palette, Apple Contacts plugin, settings pages) should still be re-checked before use. Paths that start with `pages/`, `components/` or `layout/` are relative to `src/renderer/src/`.
+Downstream material for architecture, UX and epics. Not requirements. Code references were first gathered on 2026-11-25 from a checkout of `chore/bmad-manifest-refresh` that was 124 commits behind `dev`. On 2026-11-26 they were re-checked against `dev`: every cited path exists there, the onboarding cards, completion page, routes, Suggestions scan and the AI provider, search, plugin-registry and Outlook code are as described, and §D was corrected for the MCP proxy. Line-level details in files that changed on `dev` (onboarding pages, command palette, Apple Contacts plugin, settings pages) should still be re-checked before use. The §A reused-screens paragraph and §G were added on 2026-12-05 and were not re-checked against code. Paths that start with `pages/`, `components/` or `layout/` are relative to `src/renderer/src/`.
 
 ## A. Where the hidden features surface today
 
 **Onboarding** (`src/renderer/src/pages/Welcome.tsx`): cards in order are Connect Gmail (badged "Recommended"), LinkedIn extension, Add first contact, Skip. No platform check. Routes `/onboarding/gmail`, `/onboarding/linkedin`, `/onboarding/manual`, `/onboarding/complete` in `layout/AppRoutes.tsx`. `OnboardingComplete.tsx` is Gmail-centric (stats and "connect Gmail" next steps). Apple Contacts and CSV import are not reachable from onboarding.
+
+**Reused screens in the FR-L9 walkthrough** (added 2026-12-05, UX review F22). The new onboarding rewrites `pages/onboarding/OnboardingComplete.tsx`, which today imports `LinkedInIcon` and renders LinkedIn capture stats. It reuses the Apple Contacts consent flow (`components/settings/panels/AppleContactsWelcomeModal.tsx`, opened from `IntegrationsPanel.tsx`) and the manual contact form (`pages/onboarding/ManualOnboarding.tsx` today, shown inside step 1 under FR-L4). The release-time inventory must walk all three.
 
 **Gmail entry points in the renderer**
 
@@ -77,9 +79,20 @@ Sources: learn.chatgpt.com/docs/extend/mcp, developers.openai.com/api/docs/guide
 - **Suggestions view feeders.** `propose-contact` (`src/mcp/plugins/contacts/tools/proposeContact.ts`, described in `src/mcp/skill/SKILL.md`) queues into the Suggestions view and never creates a contact directly. That is why FR-L29 keeps the view. The Gmail behaviour to remove is the automatic scan in `components/suggestions/useSuggestionsInbox.ts`.
 - **Tool and skill text touched by FR-L23.** `gap-analysis` reports `missing_linkedin` and `stale_interaction`; the bundled skill ships a `triage-inbox` prompt that expects the assistant to have a mail tool. The first points at a PersonalFLOW hidden source and needs changing; the second uses the assistant's own mail access and is allowed.
 - **Shipped agent tools.** `record-interaction` and `propose-contact` exist in `src/mcp` today, although Epics 77 and 78 (the rest of the propose and interaction tools) are not started.
-- **App-closed behaviour (Q10, closed).** On `dev` the default entry every host spawns is the stdio proxy, which needs the running app, as the architecture overrides of 2026-10-03 require. The first draft of this addendum described the headless server, which works with the app closed and is due to be retired by Story 70.8. FR-L30 follows the proxy behaviour.
+- **App-closed behaviour (this PRD's Q10, closed).** On `dev` the default entry every host spawns is the stdio proxy, which needs the running app, as the architecture overrides of 2026-10-03 require. The first draft of this addendum described the headless server, which works with the app closed and is due to be retired by Story 70.8. FR-L30 follows the proxy behaviour.
 - **Ollama and macOS floor.** The app targets macOS 12 (`LSMinimumSystemVersion`); Ollama documents macOS 14 as its minimum. FR-L18's first state covers macOS 12 and 13.
 - **Built-in semantic search model.** `Xenova/all-MiniLM-L6-v2` is fetched on first use into `userData/models`, so a first run without a network has no semantic search until the download happens (FR-L21, last paragraph). Whether to ship the model inside the installer is an architecture choice.
 - **Stored credentials (FR-L28).** Hidden sources keep OAuth tokens in the OS credential store; the Gmail and calendar plugins share one Google grant.
 - **Shared ChatGPT and Codex configuration (FR-L25).** Guided registration writes `~/.codex/config.toml`, which the Codex CLI also reads. The Assistant Front-End PRD grants consent per host (FR-11); A-15 treats the two as one.
 - **Model candidates (Q9).** See §C: the Qwen family led two 2026 small-model tool-calling evaluations; the code's current Ollama default is `llama3`.
+
+## G. Gaps the UX spines found in today's code (2026-12-05 update)
+
+From `../../ux-designs/ux-PersonalFlow-2026-11-26/EXPERIENCE.md`, "Notes for PRD and architecture" (c–f, h, t, u). Recorded here for architecture; this update did not re-check them against code.
+
+- **c. Ollama states (FR-L18).** The backend cannot tell "not running" from "not installed", and does not detect which models are present.
+- **d. Per-assistant registration (FR-L24, FR-L33).** No per-assistant registration or connection state; today there is one switch plus copyable setup snippets in `MCPSettingsSection.tsx`.
+- **e. Show-once upgrade dialog (FR-L28).** No last-seen-version or what's-new mechanism.
+- **f. vCard import (FR-L26).** No renderer screen accepts `.vcf`; the drop zone is CSV only.
+- **h. Onboarding graph pane (FR-L32).** Drawing while a sync writes 500 contacts raises performance and component-reuse questions.
+- **t, u. Accessibility plumbing.** Document `lang` is fixed to `en` in `src/renderer/index.html`; onboarding needs a live region mounted outside the shell.

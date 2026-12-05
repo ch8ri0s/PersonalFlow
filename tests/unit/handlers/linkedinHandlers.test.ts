@@ -54,6 +54,7 @@ describe('LinkedIn IPC Handlers', () => {
             '/Applications/PersonalFLOW.app/Contents/Resources/extensions/linkedin'
           ),
         sendToRenderer: vi.fn(),
+        onWindowFocus: vi.fn(() => () => {}),
       },
     } as any;
 

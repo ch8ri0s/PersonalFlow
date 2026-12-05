@@ -4,6 +4,7 @@ import { Toaster } from 'react-hot-toast';
 import { useStartupOptimization } from './hooks/app/useStartupOptimization';
 import { useGmailOAuthCompleted } from './hooks/app/useGmailOAuthCompleted';
 import { useOutlookOAuthCompleted } from './hooks/app/useOutlookOAuthCompleted';
+import { useOutlookSyncProgress } from './hooks/app/useOutlookSyncProgress';
 import { useOpenAgentActivity } from './hooks/app/useOpenAgentActivity';
 import { useOpenAgentAccess } from './hooks/app/useOpenAgentAccess';
 import { GlobalConfirmationModal } from './components/GlobalConfirmationModal';
@@ -29,6 +30,7 @@ const App: React.FC = () => {
   const toastConfig = getToastConfig(isDarkMode);
   useGmailOAuthCompleted();
   useOutlookOAuthCompleted();
+  useOutlookSyncProgress();
   useOpenAgentActivity();
   useOpenAgentAccess();
 

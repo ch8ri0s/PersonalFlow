@@ -85,6 +85,15 @@ export const IPC_EXACT_INVOKE_CHANNELS = [
 export const OUTLOOK_OAUTH_COMPLETED_EVENT = 'outlook:oauth:completed';
 
 /**
+ * Story 54.5 — main → renderer event around a background (interval or
+ * app-focus) Outlook sync. Payload `{ phase: 'started' | 'finished',
+ * trigger: 'interval' | 'focus', status?, reason? }`; the renderer refreshes
+ * the Outlook card and sync health on `finished`. One constant shared by the
+ * plugin (sender), the renderer listener and the preload event allowlist.
+ */
+export const OUTLOOK_SYNC_PROGRESS_EVENT = 'outlook:sync:progress';
+
+/**
  * DW-201 — main → renderer event fired when a Gmail loopback OAuth attempt
  * ends without a grant (denied, consent refused, invalid state, exchange
  * error). Payload `{ integration_id, oauth_state, error, code? }`. One constant
@@ -164,6 +173,7 @@ export const IPC_EVENT_CHANNELS = [
   'gmail:oauth:completed',
   GMAIL_OAUTH_FAILED_EVENT,
   OUTLOOK_OAUTH_COMPLETED_EVENT,
+  OUTLOOK_SYNC_PROGRESS_EVENT,
   OPEN_AGENT_ACTIVITY_EVENT,
   OPEN_AGENT_ACCESS_EVENT,
   AGENT_ACTIVITY_RECORDED_EVENT,

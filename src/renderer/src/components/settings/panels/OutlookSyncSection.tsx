@@ -11,13 +11,18 @@
  * (`aria-disabled`, not `disabled`, which would drop keyboard focus) and a
  * click on it does nothing. Below it, the read-only sync-health readout
  * (Story 54.3) reloads after every run.
+ *
+ * Story 54.5: an auto-sync switch (`role="switch"`, default on) controls the
+ * background interval and app-focus syncs; a background run shows the same
+ * busy state and reloads the health readout when it finishes.
  */
-import React from 'react';
+import React, { useMemo } from 'react';
 import { RefreshCw } from 'lucide-react';
 import { Button, Separator } from '../../../ui';
 import { useTranslation } from '../../../hooks';
 import type { OutlookSyncSkipReason } from '../../../ipc/operations/outlookOperations';
 import { useOutlookSync, type OutlookSyncNotice } from './hooks/useOutlookSync';
+import { useOutlookAutoSync } from './hooks/useOutlookAutoSync';
 import { OutlookSyncHealthBlock } from './OutlookSyncHealthBlock';
 
 type Translate = (key: string, params?: Record<string, unknown>) => string;
@@ -61,10 +66,67 @@ function noticeText(notice: OutlookSyncNotice, tSettings: Translate): string {
   }
 }
 
+interface OutlookAutoSyncSwitchProps {
+  enabled: boolean;
+  saving: boolean;
+  onToggle: () => void;
+  tSettings: Translate;
+}
+
+/** The auto-sync switch; its state is spelled out by `aria-checked`. */
+const OutlookAutoSyncSwitch: React.FC<OutlookAutoSyncSwitchProps> = ({
+  enabled,
+  saving,
+  onToggle,
+  tSettings,
+}) => (
+  <div className="flex items-center justify-between gap-2 pt-1">
+    <div>
+      <p
+        id="outlook-auto-sync-label"
+        className="text-sm font-medium text-foreground"
+      >
+        {tSettings('integrationServices.outlook.autoSyncLabel')}
+      </p>
+      <p
+        id="outlook-auto-sync-description"
+        className="text-xs text-muted-foreground"
+      >
+        {tSettings('integrationServices.outlook.autoSyncDescription')}
+      </p>
+    </div>
+    <button
+      type="button"
+      role="switch"
+      aria-checked={enabled}
+      aria-labelledby="outlook-auto-sync-label"
+      aria-describedby="outlook-auto-sync-description"
+      aria-disabled={saving}
+      onClick={onToggle}
+      className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors aria-disabled:opacity-50 ${
+        enabled ? 'bg-success-600' : 'bg-muted'
+      }`}
+      data-testid="outlook-auto-sync-toggle"
+    >
+      <span
+        aria-hidden="true"
+        className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${
+          enabled ? 'translate-x-6' : 'translate-x-1'
+        }`}
+      />
+    </button>
+  </div>
+);
+
 export const OutlookSyncSection: React.FC = () => {
   const { tSettings } = useTranslation();
-  const { busy, notice, syncNow } = useOutlookSync();
+  const { busy, notice, healthRefreshKey, syncNow } = useOutlookSync();
+  const autoSync = useOutlookAutoSync();
   const isProblem = notice !== null && notice.kind !== 'completed';
+  const healthKey = useMemo(
+    () => ({ notice, healthRefreshKey }),
+    [notice, healthRefreshKey]
+  );
 
   return (
     <>
@@ -116,7 +178,15 @@ export const OutlookSyncSection: React.FC = () => {
         >
           {notice ? noticeText(notice, tSettings) : ''}
         </p>
-        <OutlookSyncHealthBlock refreshKey={notice} />
+        <OutlookAutoSyncSwitch
+          enabled={autoSync.enabled}
+          saving={autoSync.saving}
+          onToggle={() => {
+            if (!autoSync.saving) void autoSync.toggle();
+          }}
+          tSettings={tSettings}
+        />
+        <OutlookSyncHealthBlock refreshKey={healthKey} />
       </section>
     </>
   );

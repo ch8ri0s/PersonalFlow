@@ -143,6 +143,12 @@ export interface ElectronAccess {
   openPath(path: string): Promise<string>;
   getResourcePath(...segments: string[]): Promise<string>;
   sendToRenderer(channel: string, data: any): Promise<void>;
+  /**
+   * Story 54.5 — call `callback` whenever an app window gains focus
+   * (Electron `browser-window-focus`). Returns the unsubscribe; plugins must
+   * call it on unload.
+   */
+  onWindowFocus(callback: () => void): () => void;
 }
 
 /** Secure config — read-only access to encrypted OAuth credentials. */

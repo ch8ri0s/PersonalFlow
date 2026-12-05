@@ -113,6 +113,7 @@ function createMockDmaContext(
       openPath: vi.fn(),
       getResourcePath: vi.fn(),
       sendToRenderer: vi.fn(),
+      onWindowFocus: vi.fn(() => () => {}),
     } as any,
     secureConfig: { getOAuthCredential: vi.fn() } as any,
     captureReconciler: null,

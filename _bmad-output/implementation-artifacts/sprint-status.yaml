@@ -532,6 +532,7 @@ development_status:
   54-2-per-folder-delta-sync-into-the-engine: done # landed 2026-10-15 from an abandoned 2026-10-09 bmad-build commit (rebased onto dev) plus a bmad-review follow-up: 10 confirmed/plausible actions TDD-fixed and mutation-checked; B6-B10 → deferred-work; B17 → 54.3. Spec: spec-54-2-per-folder-delta-sync-into-the-engine.md
   54-3-resync-first-hardening-and-photos: done # merged #1015 (5ef1616c3, ancestor of dev, 2026-11-13); code-reviewed in the PR (3 reviewers, 23 findings: 7 fixed in cfbc2a6c, 16 rejected; spec Review Triage Log). bmad-build 2026-10-31 from spec-54-3-resync-first-hardening-and-photos.md. Follow-ups in deferred-work.md (source_spec spec-54-3-*).
   54-4-outlook-write-back: ready-for-dev
+  54-5-outlook-auto-sync-triggers: done # PR #1125 (bmad-build 2026-11-30 from spec-54-5-outlook-auto-sync-triggers.md, baseline a9899305a): interval, app-focus and auto-sync-toggle triggers for the Outlook sync. Not yet listed in epic-54-outlook-contacts-sync.md (added after the epic was authored).
   epic-54-retrospective: optional
 
   # Epic 55: Freshness Cockpit (6 stories)

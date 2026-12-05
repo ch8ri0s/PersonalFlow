@@ -855,7 +855,10 @@
       "outlook": {
         "name": "Outlook",
         "description": "Connexion cloud Microsoft 365 avec accès en lecture seule à vos contacts Outlook",
-        "connectedToast": "Outlook connecté en tant que {{email}}"
+        "connectedToast": "Outlook connecté en tant que {{email}}",
+        "autoSyncLabel": "Synchronisation automatique",
+        "autoSyncDescription": "Synchroniser les contacts Outlook environ toutes les 15 minutes et à votre retour dans l’app",
+        "autoSyncUpdateFailed": "Impossible d’enregistrer le réglage de synchronisation automatique. Réessayez."
       }
     },
     "general": "Général",

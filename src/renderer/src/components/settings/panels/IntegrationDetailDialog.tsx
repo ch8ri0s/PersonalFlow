@@ -128,6 +128,7 @@ const IntegrationDetailDialog: FC<IntegrationDetailDialogProps> = ({
     );
 
   const isMacContacts = service.id === 'macContacts';
+  const ownsAutoSyncUi = isMacContacts || service.id === 'outlook';
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -288,8 +289,8 @@ const IntegrationDetailDialog: FC<IntegrationDetailDialogProps> = ({
             </>
           )}
 
-          {/* Configuration Options (AC4: configuration options) — non-macContacts only */}
-          {service.status.connected && !isMacContacts && (
+          {/* Configuration Options (AC4) — Apple and Outlook own their auto-sync UI */}
+          {service.status.connected && !ownsAutoSyncUi && (
             <>
               <Separator />
               <div data-testid="integration-detail-configuration">

@@ -157,14 +157,14 @@ export class FrontendLogger {
   private logQueue: LogEntry[] = [];
 
   private batchTimer: NodeJS.Timeout | null = null;
-  private sessionId: string;
+  private readonly sessionId: string;
   private userId: string | null = null;
   private rateLimitTracker: LogRateTracker = {};
-  private errorHashTracker: Map<string, RateLimitEntry> = new Map();
-  private cspViolationsReported: Set<string> = new Set();
+  private readonly errorHashTracker: Map<string, RateLimitEntry> = new Map();
+  private readonly cspViolationsReported: Set<string> = new Set();
 
   // Default options
-  private defaultOptions: FrontendLogOptions = {
+  private readonly defaultOptions: FrontendLogOptions = {
     level: 'info',
     forwardToBackend: true,
     maxQueueSize: 100,
@@ -285,6 +285,8 @@ export class FrontendLogger {
           `Rate limit reached for ${level} logs (${maxLogs}/min). Throttling additional logs.`
         );
       }
+      // Keep counting dropped logs so the warning above fires only once
+      levelTracker.count++;
       return false;
     }
 
@@ -454,7 +456,11 @@ export class FrontendLogger {
     if (this.options.consoleOutput) {
       // eslint-disable-next-line no-console
       const consoleMethod = console[level] || console.log;
-      consoleMethod(message, data);
+      if (data === undefined) {
+        consoleMethod(message);
+      } else {
+        consoleMethod(message, data);
+      }
     }
   }
 

@@ -9,6 +9,7 @@ export {
 } from './GraphChangePort';
 export { withAfterCommitDelivery } from './withAfterCommitDelivery';
 export {
+  deferToCommit,
   openGraphChangeScope,
   type GraphChangeScope,
 } from './graphChangeScope';

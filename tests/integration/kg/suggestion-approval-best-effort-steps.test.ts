@@ -27,6 +27,8 @@ import {
   type RecordingGraphChangePort,
 } from '../../../src/services/kg/graphChange';
 import { SuggestionApprovalService } from '../../../src/services/kg/workflows/SuggestionApprovalService';
+import { EntityEmbeddingService } from '../../../src/services/kg/EntityEmbeddingService';
+import type { EntityEventPayload } from '../../../src/services/kg/EntityService.types';
 import { up as baseSuggestionsUp } from '../../../src/database/migrations/20260210000000-add-ai-suggestions-tables';
 import { up as widenJobChangeUp } from '../../../src/database/migrations/20260713020000-widen-suggestion-type-job-change';
 import { up as widenAgentKindsUp } from '../../../src/database/migrations/20261125000000-widen-suggestion-kinds-and-audit-before-json';
@@ -271,5 +273,51 @@ describe('suggestion approval best-effort steps are all-or-nothing (DW-336)', ()
         data.relation!.id,
       ])
     );
+  });
+  describe('entity events follow the step (DW-365)', () => {
+    it('a rolled-back email step: no created subscriber sees the Email, and no embedding is queued for it', async () => {
+      const createdIds: string[] = [];
+      env.entityService.onEntityEvent('created', (p: EntityEventPayload) => {
+        createdIds.push(p.entity.id);
+      });
+      // An available embedding service (provider + vector store present);
+      // queueing is spied so nothing is generated.
+      const embeddings = new EntityEmbeddingService(
+        env.dbService,
+        {} as never,
+        {} as never
+      );
+      const queued: string[] = [];
+      vi.spyOn(embeddings, 'updateEmbeddingStatus').mockResolvedValue();
+      vi.spyOn(embeddings, 'queueEmbeddingGeneration').mockImplementation(
+        async (entity) => {
+          queued.push(entity.id);
+        }
+      );
+      embeddings.registerEntityEventListeners(env.entityService);
+      insertSuggestion('s-events', {
+        first_name: 'Ada',
+        last_name: 'Lovelace',
+        email: 'ada@analytical.test',
+        company: { company_name: 'Analytical Engines' },
+      });
+
+      const result = await service(
+        relationshipServiceFailing('has_email', 'throws')
+      ).approveSuggestion('s-events', 'user-1');
+
+      expect(result.success).toBe(true);
+      const contactId = result.data!.entity!.id;
+      const companyId = result.data!.companyEntity!.id;
+      // Positive control: the committed Contact and Company are queued.
+      await vi.waitFor(() =>
+        expect(queued).toEqual(expect.arrayContaining([contactId, companyId]))
+      );
+      // The Email the step created was rolled back with it: only the
+      // committed Contact and Company reached the subscribers.
+      expect(allEntities('Email')).toEqual([]);
+      expect([...createdIds].sort()).toEqual([contactId, companyId].sort());
+      expect([...queued].sort()).toEqual([contactId, companyId].sort());
+    });
   });
 });

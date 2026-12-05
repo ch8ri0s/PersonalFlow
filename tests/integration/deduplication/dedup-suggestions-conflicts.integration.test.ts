@@ -44,6 +44,7 @@ import { ContactSnapshotRepository } from '../../../src/repositories/ContactSnap
 import { FieldProvenanceRepository } from '../../../src/repositories/FieldProvenanceRepository';
 import { AggregationRuleRepository } from '../../../src/repositories/AggregationRuleRepository';
 import type { IDatabaseAccess } from '../../../src/types/IDatabaseAccess';
+import { rawDatabaseAccess } from '../../helpers/rawDatabaseAccess';
 import { TransactionManager } from '../../../src/services/kg/TransactionManager';
 import { ContactHydrationService } from '../../../src/services/kg/contacts/ContactHydrationService';
 import type { Entity } from '../../../src/types/kg';
@@ -252,7 +253,7 @@ async function setup(opts: { withRules?: boolean } = {}): Promise<Ctx> {
     mergeHistoryRepo: historyRepo,
     snapshotRepo,
     fieldProvenanceRepo: new FieldProvenanceRepository(
-      dbService.db as unknown as IDatabaseAccess
+      rawDatabaseAccess(dbService.db)
     ),
     deduplicationService: dedup,
   });

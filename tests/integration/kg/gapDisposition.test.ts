@@ -47,7 +47,7 @@ import { TransactionManager } from '../../../src/services/kg/TransactionManager'
 import { MergeHistoryRepository } from '../../../src/repositories/MergeHistoryRepository';
 import { ContactSnapshotRepository } from '../../../src/repositories/ContactSnapshotRepository';
 import { FieldProvenanceRepository } from '../../../src/repositories/FieldProvenanceRepository';
-import type { IDatabaseAccess } from '../../../src/types/IDatabaseAccess';
+import { rawDatabaseAccess } from '../../helpers/rawDatabaseAccess';
 
 const T0 = Date.parse('2026-10-15T12:00:00.000Z');
 const HOUR = 60 * 60 * 1000;
@@ -953,9 +953,7 @@ describe('a real merge does not end a dismissal (AC2, AC6)', () => {
       transactionManager: new TransactionManager(dbWrapper),
       mergeHistoryRepo: new MergeHistoryRepository(dbWrapper),
       snapshotRepo: new ContactSnapshotRepository(dbWrapper),
-      fieldProvenanceRepo: new FieldProvenanceRepository(
-        db as unknown as IDatabaseAccess
-      ),
+      fieldProvenanceRepo: new FieldProvenanceRepository(rawDatabaseAccess(db)),
       deduplicationService: new DeduplicationService(dbWrapper),
     } as never);
     await merger.initialize();

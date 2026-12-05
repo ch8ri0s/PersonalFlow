@@ -133,7 +133,7 @@ describe('EntityMergeService', () => {
 
     // Mock FieldProvenanceRepository
     mockFieldProvenanceRepo = {
-      upsertBatch: vi.fn(),
+      replaceForEntity: vi.fn(),
       getByEntity: vi.fn().mockReturnValue([]),
       deleteByEntity: vi.fn(),
     };

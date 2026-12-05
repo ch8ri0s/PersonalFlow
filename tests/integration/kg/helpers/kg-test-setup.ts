@@ -29,6 +29,7 @@ import { MergeHistoryRepository } from '../../../../src/repositories/MergeHistor
 import { ContactSnapshotRepository } from '../../../../src/repositories/ContactSnapshotRepository';
 import { FieldProvenanceRepository } from '../../../../src/repositories/FieldProvenanceRepository';
 import type { IDatabaseAccess } from '../../../../src/types/IDatabaseAccess';
+import { rawDatabaseAccess } from '../../../helpers/rawDatabaseAccess';
 import type { DatabaseService } from '../../../../src/types/services';
 import type { GraphChangePort } from '../../../../src/services/kg/graphChange';
 
@@ -385,13 +386,12 @@ export async function setupKGTestEnvironment(
   // Create repositories for EntityMergeService
   const mergeHistoryRepo = new MergeHistoryRepository(dbService);
   const snapshotRepo = new ContactSnapshotRepository(dbService);
-  // FieldProvenanceRepository calls `db.prepare(...)` directly (it does
-  // not extend BaseRepository). The hand-rolled `dbService` and the basic
-  // `createDatabaseWrapper(db)` both lack `prepare`, so we pass the raw
-  // better-sqlite3 instance which provides `prepare(sql)` natively. This
-  // matches the `IDatabaseAccess.prepare` contract at runtime.
+  // FieldProvenanceRepository calls `db.prepare(...)` and, for DW-363's
+  // `replaceForEntity`, `db.withTransaction(...)` directly (it does not extend
+  // BaseRepository). `rawDatabaseAccess` gives it both over the raw
+  // better-sqlite3 handle, matching the `IDatabaseAccess` contract.
   const fieldProvenanceRepo = new FieldProvenanceRepository(
-    db as unknown as IDatabaseAccess
+    rawDatabaseAccess(db)
   );
 
   const deduplicationService = new DeduplicationService(dbService);

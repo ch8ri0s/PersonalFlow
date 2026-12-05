@@ -44,6 +44,14 @@ function createTestDatabase(): Database.Database {
       before_json TEXT,
       created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
     );
+    -- DW-366: redactContact reaches owned Email / Phone rows via relations.
+    CREATE TABLE relations (
+      id TEXT PRIMARY KEY,
+      from_entity_id TEXT NOT NULL,
+      to_entity_id TEXT NOT NULL,
+      relation_type TEXT NOT NULL,
+      is_current INTEGER NOT NULL DEFAULT 1
+    );
   `);
   return db;
 }

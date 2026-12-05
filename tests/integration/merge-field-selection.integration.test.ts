@@ -29,7 +29,7 @@ import { DeduplicationService } from '../../src/services/kg/workflows/deduplicat
 import { MergeHistoryRepository } from '../../src/repositories/MergeHistoryRepository';
 import { ContactSnapshotRepository } from '../../src/repositories/ContactSnapshotRepository';
 import { FieldProvenanceRepository } from '../../src/repositories/FieldProvenanceRepository';
-import type { IDatabaseAccess } from '../../src/types/IDatabaseAccess';
+import { rawDatabaseAccess } from '../helpers/rawDatabaseAccess';
 import { TransactionManager } from '../../src/services/kg/TransactionManager';
 import type { Entity } from '../../src/types/kg';
 import type { MergeWithFieldSelectionsRequest } from '../../src/types/merge';
@@ -241,12 +241,12 @@ describe('Merge Field Selection Integration', () => {
     const transactionManager = new TransactionManager(dbService);
     const mergeHistoryRepo = new MergeHistoryRepository(dbService);
     const snapshotRepo = new ContactSnapshotRepository(dbService);
-    // FieldProvenanceRepository calls `db.prepare(...)` directly; the basic
-    // `createDatabaseWrapper(db)` doesn't expose `prepare`, so we pass the
-    // raw better-sqlite3 instance which provides it natively. Without this
-    // dependency every merge fails at `upsertBatch` on an undefined repo.
+    // FieldProvenanceRepository calls `db.prepare(...)` and
+    // `db.withTransaction(...)` directly; `rawDatabaseAccess` gives it both
+    // over the raw better-sqlite3 handle. Without this dependency every merge
+    // fails at the provenance write on an undefined repo.
     const fieldProvenanceRepo = new FieldProvenanceRepository(
-      rawDb as unknown as IDatabaseAccess
+      rawDatabaseAccess(rawDb)
     );
     const deduplicationService = new DeduplicationService(dbService);
     await deduplicationService.initialize();

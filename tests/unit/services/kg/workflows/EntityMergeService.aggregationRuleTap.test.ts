@@ -209,7 +209,7 @@ describe('EntityMergeService — aggregation-rule tap (Story 52.2 Phase B)', () 
     };
 
     mockFieldProvenanceRepo = {
-      upsertBatch: vi.fn(),
+      replaceForEntity: vi.fn(),
       getByEntity: vi.fn().mockReturnValue([]),
       deleteByEntity: vi.fn(),
     };

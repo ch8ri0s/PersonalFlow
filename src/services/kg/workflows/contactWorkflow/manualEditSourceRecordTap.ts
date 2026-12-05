@@ -30,7 +30,7 @@ export interface ManualEditSourceRecordRepos {
     getLiveByEntity(entityId: string): ContactSourceRecord[];
   } | null;
   fieldProvenanceRepository?: {
-    upsertBatch(
+    replaceForEntity(
       entityId: string,
       rows: Array<{
         field: string;
@@ -182,12 +182,17 @@ function writeFieldProvenance(
     const records =
       repos.contactSourceRecordRepository?.getLiveByEntity(entityId) ?? [];
     const pins = repos.fieldPinRepository?.getByEntity(entityId) ?? [];
+    // Nothing to weigh: survivorship short-circuits to "no provenance",
+    // which would wipe the set below.
+    if (records.length === 0 && pins.length === 0) return;
     const { provenance } = repos.survivorshipService.computeGoldenView(
       entityId,
       records,
       { existingProperties, pins }
     );
-    repos.fieldProvenanceRepository.upsertBatch(
+    // DW-363: a full recompute over every live record and pin replaces the
+    // set, so a field whose winning record was tombstoned loses its row.
+    repos.fieldProvenanceRepository.replaceForEntity(
       entityId,
       provenance.map((p) => ({
         field: p.field,

@@ -19,7 +19,21 @@ import {
   validateCSVFile,
 } from '../../../src/utils/csvUtils';
 
-vi.mock('fs');
+// csvUtils imports 'node:fs' while this file imports 'fs', and the global
+// setup mocks 'fs' too. Vitest does not reliably treat the two specifiers as
+// one module: in some runs 'node:fs' resolved to a different mock than the
+// one configured here, and every fs-backed test failed as a block (which is
+// why "should handle small files" had been skipped). Register one shared
+// mock under both specifiers so csvUtils always sees what the tests set up.
+const fsMock = vi.hoisted(() => ({
+  existsSync: vi.fn(),
+  statSync: vi.fn(),
+  openSync: vi.fn(),
+  readSync: vi.fn(),
+  closeSync: vi.fn(),
+}));
+vi.mock('fs', () => ({ ...fsMock, default: fsMock }));
+vi.mock('node:fs', () => ({ ...fsMock, default: fsMock }));
 
 describe('csvUtils', () => {
   beforeEach(() => {
@@ -109,7 +123,7 @@ describe('csvUtils', () => {
       const mockBuffer = Buffer.from('Sample data');
 
       vi.mocked(fs.openSync).mockReturnValue(3 as any);
-      vi.mocked(fs.readSync).mockImplementation((fd, buffer: any) => {
+      vi.mocked(fs.readSync).mockImplementation((_fd, buffer: any) => {
         mockBuffer.copy(buffer);
         return mockBuffer.length;
       });
@@ -118,6 +132,8 @@ describe('csvUtils', () => {
       const result = readFileSample('/path/to/file.csv', 1024);
 
       expect(result).toBeInstanceOf(Buffer);
+      // Only the bytes read, never the zero-filled remainder of the 1024.
+      expect(result.toString('utf-8')).toBe('Sample data');
       expect(fs.openSync).toHaveBeenCalledWith('/path/to/file.csv', 'r');
       expect(fs.closeSync).toHaveBeenCalled();
     });
@@ -126,7 +142,7 @@ describe('csvUtils', () => {
       const mockBuffer = Buffer.from('Default sample');
 
       vi.mocked(fs.openSync).mockReturnValue(3 as any);
-      vi.mocked(fs.readSync).mockImplementation((fd, buffer: any) => {
+      vi.mocked(fs.readSync).mockImplementation((_fd, buffer: any) => {
         mockBuffer.copy(buffer);
         return mockBuffer.length;
       });
@@ -151,7 +167,8 @@ describe('csvUtils', () => {
 
   describe('detectDelimiterFromSample', () => {
     it('should detect comma delimiter', () => {
-      const sample = 'Name,Email,Phone\nJohn,john@example.com,1234567890\nJane,jane@example.com,0987654321';
+      const sample =
+        'Name,Email,Phone\nJohn,john@example.com,1234567890\nJane,jane@example.com,0987654321';
 
       const result = detectDelimiterFromSample(sample);
 
@@ -159,7 +176,8 @@ describe('csvUtils', () => {
     });
 
     it('should detect semicolon delimiter', () => {
-      const sample = 'Name;Email;Phone\nJohn;john@example.com;1234567890\nJane;jane@example.com;0987654321';
+      const sample =
+        'Name;Email;Phone\nJohn;john@example.com;1234567890\nJane;jane@example.com;0987654321';
 
       const result = detectDelimiterFromSample(sample);
 
@@ -167,7 +185,8 @@ describe('csvUtils', () => {
     });
 
     it('should detect tab delimiter', () => {
-      const sample = 'Name\tEmail\tPhone\nJohn\tjohn@example.com\t1234567890\nJane\tjane@example.com\t0987654321';
+      const sample =
+        'Name\tEmail\tPhone\nJohn\tjohn@example.com\t1234567890\nJane\tjane@example.com\t0987654321';
 
       const result = detectDelimiterFromSample(sample);
 
@@ -175,7 +194,8 @@ describe('csvUtils', () => {
     });
 
     it('should prefer delimiter with consistent count', () => {
-      const sample = 'Name,Email,Phone\nJohn,john@example.com,1234567890\nJane,jane@example.com,0987654321';
+      const sample =
+        'Name,Email,Phone\nJohn,john@example.com,1234567890\nJane,jane@example.com,0987654321';
 
       const result = detectDelimiterFromSample(sample);
 
@@ -207,7 +227,8 @@ describe('csvUtils', () => {
     });
 
     it('should handle mixed delimiters (choose most consistent)', () => {
-      const sample = 'Name,Email,Phone\nJohn,john@example.com;extra,1234567890\nJane,jane@example.com,0987654321';
+      const sample =
+        'Name,Email,Phone\nJohn,john@example.com;extra,1234567890\nJane,jane@example.com,0987654321';
 
       const result = detectDelimiterFromSample(sample);
 
@@ -251,7 +272,9 @@ describe('csvUtils', () => {
     });
 
     it('should handle values with quotes in middle', () => {
-      expect(sanitizeCSVValue('value "with" quotes')).toBe('value "with" quotes');
+      expect(sanitizeCSVValue('value "with" quotes')).toBe(
+        'value "with" quotes'
+      );
     });
   });
 
@@ -297,12 +320,13 @@ describe('csvUtils', () => {
 
   describe('estimateRowCount', () => {
     it('should estimate row count based on sample', () => {
-      const sampleContent = 'Name,Email\nJohn,john@example.com\nJane,jane@example.com';
+      const sampleContent =
+        'Name,Email\nJohn,john@example.com\nJane,jane@example.com';
       const mockBuffer = Buffer.from(sampleContent);
 
       vi.mocked(fs.statSync).mockReturnValue({ size: 10000 } as any);
       vi.mocked(fs.openSync).mockReturnValue(3 as any);
-      vi.mocked(fs.readSync).mockImplementation((fd, buffer: any) => {
+      vi.mocked(fs.readSync).mockImplementation((_fd, buffer: any) => {
         mockBuffer.copy(buffer);
         return mockBuffer.length;
       });
@@ -314,15 +338,17 @@ describe('csvUtils', () => {
       expect(typeof result).toBe('number');
     });
 
-    it.skip('should handle small files', () => {
-      // SKIPPED: vi.mock('fs') doesn't work properly in this test file
+    it('should count the rows of a file smaller than the sample', () => {
+      // 32 bytes, 2 lines: the 10KB sample buffer must not dilute the
+      // per-line average with its zero-filled tail (it used to return 0).
       const sampleContent = 'Name,Email\nJohn,john@example.com';
       const mockBuffer = Buffer.from(sampleContent);
 
-      vi.mocked(fs.existsSync).mockReturnValue(true);
-      vi.mocked(fs.statSync).mockImplementation(() => ({ size: 100 } as any));
+      vi.mocked(fs.statSync).mockReturnValue({
+        size: mockBuffer.length,
+      } as any);
       vi.mocked(fs.openSync).mockReturnValue(3 as any);
-      vi.mocked(fs.readSync).mockImplementation((fd, buffer: any) => {
+      vi.mocked(fs.readSync).mockImplementation((_fd, buffer: any) => {
         mockBuffer.copy(buffer);
         return mockBuffer.length;
       });
@@ -330,7 +356,7 @@ describe('csvUtils', () => {
 
       const result = estimateRowCount('/path/to/file.csv');
 
-      expect(result).toBeGreaterThan(0);
+      expect(result).toBe(2);
     });
   });
 
@@ -361,7 +387,7 @@ describe('csvUtils', () => {
       const result = validateCSVFile('/path/to/file.txt');
 
       expect(result.valid).toBe(false);
-      expect(result.errors.some(e => e.includes('.csv'))).toBe(true);
+      expect(result.errors.some((e) => e.includes('.csv'))).toBe(true);
     });
 
     it('should reject empty file', () => {
@@ -383,7 +409,7 @@ describe('csvUtils', () => {
       const result = validateCSVFile('/path/to/large.csv');
 
       expect(result.valid).toBe(false);
-      expect(result.errors.some(e => e.includes('50MB'))).toBe(true);
+      expect(result.errors.some((e) => e.includes('50MB'))).toBe(true);
     });
 
     it('should accept file at 50MB limit', () => {

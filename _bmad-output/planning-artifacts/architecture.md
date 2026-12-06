@@ -7,16 +7,21 @@ paradigm: local-first knowledge-graph desktop
 scope: Electron app, Agent Surface (MCP stdio proxy + ledger dispatcher), macOS broker and App Intents, Chrome LinkedIn extension
 status: final
 created: 2026-01-29
-updated: 2026-10-05
+updated: 2026-12-06
 binds:
   - prd.md capability contract
   - prds/prd-PersonalFlow-2026-09-08/prd.md Delivery Cut 1 (Server of Record, Proposal-First Agent Writes, Per-Host Consent)
+  - prds/prd-PersonalFlow-2026-11-25/prd.md Contact-Focused Release (Ollama-only generation, guided host registration, hidden sources)
 sources:
   - _bmad-output/planning-artifacts/prds/prd-PersonalFlow-2026-01-28/prd.md
   - _bmad-output/planning-artifacts/prds/prd-PersonalFlow-2026-09-08/prd.md
   - _bmad-output/planning-artifacts/prds/prd-PersonalFlow-2026-09-08/addendum.md
   - _bmad-output/planning-artifacts/prds/prd-PersonalFlow-2026-09-08/reconcile-adr-013.md
   - _bmad-output/planning-artifacts/research/technical-local-first-mcp-host-compatibility-2026-10-03/research.md
+  - _bmad-output/planning-artifacts/prds/prd-PersonalFlow-2026-11-25/prd.md
+  - _bmad-output/planning-artifacts/research/technical-q3-host-registration-2026-12-06.md
+  - _bmad-output/planning-artifacts/research/technical-q9-local-model-2026-12-06.md
+  - _bmad-output/planning-artifacts/architecture/architecture-PersonalFlow-contact-focused-2026-12-06/.memlog.md
   - docs/05-implementation/2026-05-19-mcp-exposed-kg-security-spec.md
   - package.json
   - src/services/CLAUDE.md
@@ -156,9 +161,9 @@ flowchart TB
 
 ### AD-14 — Inference must not block or kill the writer process [ADOPTED]
 
-- **Binds:** Transformers.js, ONNX, embeddings, entity extraction
+- **Binds:** Transformers.js, ONNX, embeddings
 - **Prevents:** CPU inference on Electron main as the steady state; treating in-process "workers" as isolation
-- **Rule:** Long-running inference belongs in an Electron `utilityProcess` (or equivalent process isolation) with MessagePort correlation, timeout, and crash restart. Live path: `src/main/aiProcess.ts` (child, inference only) and `AIProcessManager` (parent). Main still persists embeddings (AD-2). `EntityEmbeddingService` in-process concurrency is not that isolation. Do not use `child_process.fork` for this — it fights Electron fuses (`RunAsNode`).
+- **Rule:** Amended 2026-12-06: text generation leaves the app for Ollama (AD-29), so this AD now governs in-app inference only, which is embeddings. Long-running inference belongs in an Electron `utilityProcess` (or equivalent process isolation) with MessagePort correlation, timeout, and crash restart. Live path: `src/main/aiProcess.ts` (child, inference only) and `AIProcessManager` (parent). Main still persists embeddings (AD-2). `EntityEmbeddingService` in-process concurrency is not that isolation. Do not use `child_process.fork` for this — it fights Electron fuses (`RunAsNode`).
 
 ### AD-15 — Relation types are a closed union [ADOPTED]
 
@@ -407,6 +412,107 @@ flowchart TB
     - No static gate proves every mutation emits; the ratchet only proves nobody bypasses the port.
     - The rejected alternative (each non-IPC caller broadcasts, as handlers do) keeps services pure but repeats the missing-broadcast bug class for every new ingress.
 
+### AD-29 — All text generation goes through one provider port; Ollama is the only backend
+
+- **Binds:**
+  - `AIProviderManager` (the port) and `OllamaProvider`;
+  - `LLMProviderRegistry` and its callers: chat, chat extraction, plain-language queries (`NLQueryService`), `LLMExtractionHelpers`, the `ai.useRegistryForDedup` path;
+  - `EntityExtractionService`, `DuplicationAnalysisService` (the dedup LLM band), `SenderClassificationService`;
+  - the AD-14 child (`src/main/aiProcess.ts`, `huggingFacePipelines.ts`);
+  - the handlers that probe Ollama (`aiHandlers.ts`, `aiProviderHandlers.ts`), the `ai.*` settings, `ai.config.ts`, the Ollama setup screens.
+- **Prevents:**
+  - a feature that keeps running on, or silently breaks without, the bundled model;
+  - two Ollama clients, two default models, or two availability checks that disagree;
+  - a missing model turning a dedup pair into an automatic merge;
+  - generation that differs by machine because the model tag, context size or thinking flag drifts.
+- **Rule:**
+  - **One port.** `AIProviderManager` is the only generation client and the only code that talks to Ollama. `LLMProviderRegistry` either delegates to it or retires; it keeps no client, cache, default model or setting of its own. Extraction, sender classification and the dedup LLM band move from the bundled Transformers pipeline to Ollama through the port. The Ollama base URL, model tag, `num_ctx` and the `think` flag live in one constant module.
+  - **Ollama only.** `ai.mode` collapses to `ollama`, and `local` and `cloud` migrate to it (AD-32). No cloud generation SDK is called. No `text-generation` pipeline is ever created, and the AD-14 child keeps only embeddings.
+  - **Model.** The default is pinned by exact tag, `qwen3.5:4b-q4_K_M`. The user may choose `qwen3.5:9b-q4_K_M` ("better answers, slower", 16 GB or more) or another installed model that offers tool calls and fits the memory floor. The choice is saved once as `ai.model`. Every request sends `num_ctx` explicitly, because the default is 4096 and per community reports overflow truncates silently. Queries and extraction send `think: false`. A minimum Ollama version is pinned next to the tag.
+  - **Availability.** One status read is the only poller. It reports `os_unsupported`, `not_installed`, `not_running`, `ollama_outdated`, `model_missing`, `other_model_available`, `below_memory_floor` or `ready`. Every caller and every screen, including setup screens that recheck while open, reads it; none probes Ollama itself. The memory floor is 8 GB on Apple Silicon and 16 GB on Windows or other CPU-only machines. A call that fails after `ready` is reported the same way as a status that is not `ready`.
+  - **Degradation.** When the status is not `ready`, generation features turn off and say why, with a link to setup. Embeddings and built-in semantic search (AD-14) do not depend on Ollama. A dedup pair that would have needed the LLM band goes to the review band. It is never auto-merged and never marked `llm_verified`.
+  - **CI gate (AD-20).** Outside the port and the constant module, these are forbidden:
+    - imports of `TextGenerationService`, `ai-sdk-ollama`, `ollama` and `@ai-sdk/*`;
+    - a `'text-generation'` pipeline task;
+    - the `11434` literal.
+
+    Each generation-dependent service has a test that runs with the status not `ready`.
+
+  - **Provisional.** The SM-L4 threshold, the default tag and the minimum Ollama version are confirmed by an evaluation story (PersonalFLOW tools, English, French and German, `think: false`). Changing the default tag is a seed change to this Rule, not a new AD.
+
+### AD-30 — One writer registers PersonalFLOW in an assistant's own configuration
+
+- **Binds:** the guided registration flow (PRD FR-L33), Claude Desktop `claude_desktop_config.json`, Codex / ChatGPT desktop `~/.codex/config.toml`, the skills folder `~/.agents/skills/`, the Skill Pack export, `ASSISTANT_HOST_IDS`, AD-25 grants, AD-26 rendering
+- **Prevents:**
+  - a second renderer of launch arguments that drifts from AD-26;
+  - two hosts that share one config file overwriting each other's entry and host id;
+  - an install that drops another tool's servers, the host's own keys or comments;
+  - a half-written config after a crash;
+  - registration that reports success for a step that still needs the user;
+  - a grant written outside the AD-25 writer, or a grant nobody asked for.
+- **Rule:**
+  - **Host table.** AD-26 owns one table that gives each host its config file, server key (`personalflow`) and `--host` id. Two hosts that read the same file share one row and one id. ChatGPT desktop and Codex both read `~/.codex/config.toml`, so they share one entry and one grant. A CI snapshot rejects one file and key mapped to two ids.
+  - **Content.** The entry and the skills come from the AD-26 renderers (`mcpLaunchConfig.ts`, the Skill Pack). The writer only places them and never builds arguments. The AD-26 translocation refusal applies.
+  - **One unit, in main.** A single host-config writer in main does every write to an assistant's files, skills included (AD-3). The renderer asks through typed IPC. Whether an assistant is connected is read from the AD-25 grant and the writer's own check of the file, never from a third source.
+  - **Merge, never rewrite.**
+    - The writer reads the file and adds or replaces only the PersonalFLOW entry. Every other key, table and comment is kept.
+    - Claude's JSON is parsed and merged. Codex's TOML is edited as text; the `codex` CLI is not run.
+    - Before each write the original is backed up. The write goes to a temporary file and is renamed into place.
+    - A second run gives the same file. An existing entry from the `.mcpb` or the plugin is detected and reported, not duplicated.
+  - **Skills.** For ChatGPT / Codex the writer copies the skills into `~/.agents/skills/<name>/`. Claude Desktop cannot take skills silently, so its skills are a guided step. The app saves the Skill Pack ZIP and shows where to upload it (Customize > Skills), noting that code execution must be on.
+  - **Results.** Each step reports separately: server registered, skills installed (or "one step left" for Claude), and "restart the assistant". A failed step that can be retried shows no manual instructions. A host known not to support self-registration goes straight to the AD-26 snippet (manual setup).
+  - **Consent.** The one confirmation does two things through the consent settings handler:
+    - It writes that host's AD-25 grant (read and propose, default redaction). Re-registering an existing host keeps its settings.
+    - It turns `mcp_enabled` on if it is off.
+
+    Turning the switch on from this path never creates the `legacy-unnamed` grant. Only the AD-25 upgrade step creates that grant, for installs that already had agent access on. This narrows Story 71.3 decision A for new users [ASSUMPTION: owner to confirm]. The writer itself writes no consent state. Revoking a host changes its grant only; the config entry stays until the user removes it [ASSUMPTION: the PRD does not say whether revoke removes the entry].
+
+  - **Unverified.** Windows paths and plan gating are documented, not tested. The macOS behaviour is checked by the Q3 hands-on checklist before onboarding promises it.
+
+### AD-31 — Hidden sources are switched off in code, from one list
+
+- **Binds:**
+  - the Gmail, LinkedIn, calendar and Outlook plugins and their schedulers, and `PluginRegistry`;
+  - core handler groups that serve those sources (`linkedinTabHandlers`, `emailTagWorkflowHandlers` and the like), the OAuth callback routes, startup backfills, `loadExternalConnectors()`;
+  - the AD-26 tool catalog and Skill Pack text;
+  - renderer routes, menus, empty states and prompts (PRD FR-L7 to FR-L9, FR-L23).
+- **Prevents:**
+  - a hidden source that comes back because a user setting or a default re-enables it;
+  - a handler, callback route, backfill, job, notice, prompt or tool description that leaks a hidden feature;
+  - each screen keeping its own list of what is hidden;
+  - deleting code the product wants back later.
+- **Rule:**
+  - **One list.** A build-time constant names the hidden sources. It is not a user setting, and `PluginRegistry`'s per-plugin `enabled` setting cannot override it (today that setting defaults to enabled).
+  - **Every startup site reads it.** For a hidden source:
+    - the composition root skips the plugin's `onLoad`, so its schedulers never start;
+    - core handler groups, callback routes, backfills and external connectors for that source are not registered;
+    - the catalog and Skill renderers name no hidden source;
+    - renderer surfaces read the same list through typed IPC and render no entry point.
+
+    The code stays in the tree.
+
+  - **Release gate (AD-20).** A CI boot test with the list active asserts that no hidden channel family is registered and that no catalog or Skill text names a hidden source. The SM-L6 walkthrough (fresh and upgraded install) is the manual check.
+  - **Upgrade.** Credentials and consent for hidden sources are handled once by AD-32, not by the hidden plugins, which never load.
+
+### AD-32 — One ordered upgrade runner handles the Contact-Focused upgrade
+
+- **Binds:** PRD FR-L28 (every row), the `ai.mode` migration (AD-29), bundled-model deletion, hidden-source credentials and consent (AD-31), the one upgrade dialog, onboarding state, the AD-25 consent backfill
+- **Prevents:**
+  - three "run once" steps with their own markers, order and retry rules;
+  - two upgrade dialogs, or none;
+  - a model file deleted before `ai.mode` moves, which makes the app download the bundled model again;
+  - deleting the shared models folder and breaking embeddings;
+  - credentials gone while Consent and integration entities still say "connected";
+  - onboarding progress read in two ways.
+- **Rule:**
+  - **One runner in main.** It runs before the consent backfill and other startup backfills. Each step has its own marker and is retried on the next launch until it succeeds. Steps run in this order:
+    1. Migrate `ai.mode` to `ollama`.
+    2. Delete the bundled generation model by its exact model id. A test asserts the embeddings model survives.
+    3. For each hidden source, delete stored credentials first, by the keychain service names in `oauth-core/providers.ts`. Then try the provider revoke as host-owned code (AD-8). Then withdraw its Consent through `ConsentService` and mark its integration entities disconnected. Graph data is kept. If the revoke fails (offline), the user is told how to revoke at the provider.
+    4. Show the single FR-L28 dialog once, with no "remind me later", then seal it.
+  - **Untouched.** The runner never calls the AD-30 writer. Connected assistants keep their grants and entries and are not re-confirmed.
+  - **Onboarding first.** On an upgraded install that never finished onboarding, steps 1 to 3 run at once and the dialog waits until onboarding ends. Onboarding state has one reader, `UserService.getOnboardingStatus` (the raw SQL in `earlyHandlers.ts` moves to it). The upgrade maps old step numbers onto the new three-step flow.
+
 ```mermaid
 flowchart LR
   renderer[renderer] --> clients[ipc clients]
@@ -499,7 +605,7 @@ Seed distilled 2026-09-02 from `package.json`. The manifest wins if this table d
 | App (package version)           | 2.0.4          |
 | @modelcontextprotocol/sdk       | ^1.27.1        |
 
-The MCP SDK row is seed: AD-21 requires serving MCP `2026-07-28`, which the 1.x line predates. The proxy story picks and pins the SDK line that serves both revisions. Credential storage is Electron `safeStorage` (no `keytar` package). Local generation model: `onnx-community/gemma-3-1b-it-ONNX`. Embeddings: `Xenova/all-MiniLM-L6-v2`. AI provider modes: local default, Ollama fallback (`AIProviderManager`).
+The MCP SDK row is seed: AD-21 requires serving MCP `2026-07-28`, which the 1.x line predates. The proxy story picks and pins the SDK line that serves both revisions. Credential storage is Electron `safeStorage` (no `keytar` package). Text generation: Ollama only (AD-29), default model `qwen3.5:4b-q4_K_M`, alternative `qwen3.5:9b-q4_K_M`; Ollama 0.40.x was current at the 2026-12-06 amendment. The bundled `onnx-community/gemma-3-1b-it-ONNX` model is retired. Embeddings: `Xenova/all-MiniLM-L6-v2` on Transformers.js, independent of Ollama.
 
 ## Structural Seed
 
@@ -536,13 +642,16 @@ Mapped to PRD areas, not FR numbers.
 | Apple Contacts                                                                                          | `src/plugins/apple-contacts/` + Swift helper                                                      | AD-8, AD-13, AD-19                |
 | LinkedIn capture / DMA                                                                                  | `src/plugins/linkedin/`, `extensions/linkedin/`                                                   | AD-8, AD-10                       |
 | Calendar                                                                                                | `src/plugins/calendar/`, `calendar-core/`                                                         | AD-8, AD-9, AD-19                 |
-| Local AI / embeddings                                                                                   | `TransformersService`, `EntityEmbeddingService`, `AIProviderManager`                              | AD-14                             |
+| Local AI: Ollama generation, embeddings                                                                 | `AIProviderManager` (generation), `TransformersService`, `EntityEmbeddingService` (embeddings)    | AD-14, AD-29                      |
 | Privacy, consent, audit, export                                                                         | privacy/settings handlers, `AuditLogService`                                                      | AD-10, AD-11, AD-12               |
 | Auto-update                                                                                             | `electron-updater` via update handlers                                                            | Stack + conventions               |
 | Agent Surface: live-app serving, not-running behaviour, host session (Assistant Front-End FR-1 to FR-3) | `src/mcp/` proxy + ledger-side socket and dispatcher in main                                      | AD-2, AD-3, AD-18, AD-21, AD-22   |
 | Proposal-first writes, provenance, session undo, Direct Write (FR-4 to FR-10)                           | dispatcher, `ai_suggestions` + `ai_suggestion_audit`, duplicate review queue, Agent Sensor plugin | AD-16, AD-23, AD-24, AD-28        |
 | Per-host consent, redaction, Agent Activity, first-use notice (FR-11 to FR-15)                          | `ConsentService`, `AuditLogService`, settings host matrix                                         | AD-10, AD-25                      |
 | Skill Pack, Bundle, plugin, snippets (FR-16 to FR-19)                                                   | `src/mcp/skill/`, `mcpLaunchConfig.ts` renderers                                                  | AD-26                             |
+| Guided assistant registration (Contact-Focused FR-L33)                                                  | host-config writer in main, consent settings handler                                              | AD-25, AD-26, AD-30               |
+| Hidden sources (Contact-Focused FR-L7 to FR-L9, FR-L23)                                                 | composition root, `PluginRegistry`, handler groups, catalog renderers                             | AD-8, AD-26, AD-31                |
+| Contact-Focused upgrade and onboarding state (FR-L28, FR-L31, FR-L32)                                   | upgrade runner in main, `UserService`                                                             | AD-12, AD-25, AD-29, AD-32        |
 | Zero-Cloud Profile (FR-31 to FR-33)                                                                     | docs + per-host defaults                                                                          | AD-27                             |
 | Spotlight / Shortcuts                                                                                   | `src/macos/app-intents/`                                                                          | AD-2, AD-13                       |
 | Network visualization                                                                                   | renderer RelationshipGraph / graph-mode                                                           | conventions (sigma/graphology)    |
@@ -566,6 +675,8 @@ Mapped to PRD areas, not FR numbers.
 | Separate signed proxy executable; `RunAsNode` fuse off                 | Accepted risk for Cut 1 (AD-3); the artefact runtime is re-rendered from one launch config (AD-26)                                      | Before public beta                                                                            |
 | A CLI (`pflow`) as a second client of the ledger wire                  | Withdrawn from Cut 1 (Olivier, 2026-10-05); its DB-opening standalone mode retires with the headless path (AD-2). It was never packaged | A user need for a terminal surface appears — then amend AD-21 to admit a second wire client   |
 | Claude plugin stdio loading in Claude Desktop 3P mode                  | Documented for org plugins, inferred for user-installed                                                                                 | Hands-on test before onboarding promises it; fallback is Skill upload + Developer stdio entry |
+| Windows host registration and plan gating (AD-30)                      | Documented only; macOS is the first target                                                                                              | Before onboarding claims Windows support — run the Q3 checklist on Windows                    |
+| Default model tag and SM-L4 threshold (AD-29)                          | Provisional; RAM figures are estimates and speed on target laptops is unmeasured                                                        | The evaluation story reports; Windows floor may rise                                          |
 | tsyringe, `node-mac-contacts`, `keytar`, generic `JobSchedulerService` | Withdrawn. Do not implement "because the old doc said so."                                                                              | Never, unless a new AD replaces AD-7 / AD-12 / AD-19                                          |
 
 ## Withdrawn (2026-02-04)

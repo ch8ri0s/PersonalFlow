@@ -135,7 +135,7 @@ During onboarding, a pane beside the steps shows the user's graph. Before any co
 The completion step mentions no hidden source. It shows what was imported and what was set up on step 2.
 
 - Anything not set up (an assistant, or local AI) offers a button that opens its guide, the same one as in settings.
-- An "Other assistant" whose setup was shown but which has not connected yet is reported as waiting for its first connection `[ASSUMPTION: A-16]`.
+- An assistant set up by copyable or manual setup is reported as "Not connected yet" until it connects, then as "Needs your approval"; the user can approve it from the completion step, with the same rights as FR-L33.
 - When an assistant or local AI is ready, it says where to ask: in the assistant, or in the in-app chat for local AI (FR-L19, FR-L20).
 - It offers to open the graph or the contacts list. Either one completes onboarding.
 
@@ -286,7 +286,7 @@ The assistant picker, in onboarding step 2 and in settings, names Claude Desktop
 | "Other assistant": any assistant that runs local MCP servers (for example Cursor, LM Studio) | —             | —            | Copyable setup; expected to work, not verified                                                                                                        |
 | ChatGPT on the web or mobile                                                                 | —             | —            | Not supported                                                                                                                                         |
 
-An entry marked "Not verified" can still be picked; it says it has not been tested.
+An entry marked "Not verified" can still be picked; it says it has not been tested. Assistants that are not supported are not offered in the picker; one line under it says which cannot connect (ChatGPT on the web and on mobile, and the ChatGPT desktop app too if verification fails).
 
 "Other assistant" opens the copyable setup, in onboarding and in settings. Showing the setup grants nothing. The assistant appears as waiting for approval when it first connects, and gets access only when the user approves it, with the default rights FR-L33 grants.
 
@@ -297,14 +297,14 @@ When the user picks a named assistant (FR-L24), PersonalFLOW registers itself in
 - **One confirmation first.** Before changing anything, one dialog says what the assistant will be able to read, that PersonalFLOW will change the assistant's configuration, and that the skills will be added. Confirming grants agent access to that assistant only, with the Assistant Front-End PRD's default rights (read and propose, with its default redaction). If the global agent-access switch is off, confirming also turns it on, and the dialog says so; other assistants still need their own grant. Skipping leaves everything off.
 - **Results reported separately.** The user sees whether registration worked and whether the skills were added, each on its own line. A link opens the skills so the user can read and copy them.
 - **Taken back per assistant.** Access is revoked per assistant in settings; revoking one leaves the others working.
-- **Fallback.** If an assistant turns out not to support self-registration, its entry stays and opens the copyable setup, labelled as manual setup. Access then works as for "Other assistant" (FR-L24).
+- **Fallback.** If an assistant is known not to support self-registration (decided at release from Q3), its entry is labelled manual setup from the start and opens the copyable setup. A failure the user can retry instead says why and offers to try again, choose local AI, or continue without AI, with no manual steps. Access then works as for "Other assistant" (FR-L24).
 
 #### FR-L25: ChatGPT desktop as a supported assistant (goal)
 
 A user of the ChatGPT desktop app on macOS can connect it to their PersonalFLOW graph and ask questions about their contacts, as in UJ-L3.
 
 - When self-registration works, registration is guided as FR-L33 states and does not ask the user to edit configuration by hand.
-- The confirmation also says that the same configuration is used by Codex, which gains the same access. The two count as one assistant and share one consent record.
+- The confirmation also says that the same configuration is used by Codex, which gains the same access. With manual setup, the setup steps open with that sentence and the approval repeats it. The two count as one assistant and share one consent record.
 - The connection runs on the user's machine; nothing is exposed to the network beyond what the user sends to ChatGPT itself.
 
 This is a goal, not a release gate `[ASSUMPTION: A-3]`. If verification (Q3) shows that tool calls do not work, the release ships with ChatGPT listed as not supported under FR-L24. If only self-registration fails, FR-L33's fallback applies.
@@ -434,4 +434,3 @@ Q3 and Q9 must close before architecture closes. None blocks the UX flow, but Q8
 | A-12 | Partial phone numbers match from four digits.                                                                                              | FR-L13     |
 | A-13 | The user obtains the model through Ollama following the app's guidance; the app does not download it.                                      | FR-L18     |
 | A-14 | A bundled generation model already on disk is deleted on upgrade.                                                                          | FR-L21     |
-| A-16 | An "Other assistant" that has not connected yet is reported on the completion step as waiting for its first connection.                    | FR-L6      |

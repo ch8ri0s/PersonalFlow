@@ -91,7 +91,7 @@ Usage: pflow <command> [options]
 Commands:
   status           Show version, mode, DB path and agent access (crm-summary)
   search           Search the knowledge graph (search-graph; --limit 1-25)
-  create-contact   Create a contact (add-contact; duplicate check unless --force)
+  create-contact   Propose a contact for approval in Suggestions (add-contact)
   add-note         Attach a note to a contact (add-note)
   network          Show a contact's connections (get-network; --depth 1 or 2)
 
@@ -104,7 +104,7 @@ Global flags:
   --verbose        Debug logging to stderr
   --data '{...}'   JSON input (alternative to stdin)
   --standalone     Force standalone mode (skip app health check)
-  --force          create-contact: create even when duplicates exist
+  --force          create-contact: skip the possible-duplicate flag
 
 Examples:
   pflow status

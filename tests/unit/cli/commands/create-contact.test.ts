@@ -1,13 +1,12 @@
 import { describe, it, expect } from 'vitest';
 import { runCreateContact } from '../../../../src/cli/commands/create-contact';
-import { ErrorCode } from '../../../../src/cli/lib/output';
 import { fakeCaller } from './fakeCaller';
 
 const INPUT = { first_name: 'Jane', last_name: 'Doe', note: 'Met at a fair' };
 
 describe('runCreateContact → add-contact', () => {
   it('passes the input through with duplicate_handling check by default', async () => {
-    const data = { contact: { id: 'uuid-1' }, note_created: true };
+    const data = { result: 'proposed', suggestion_id: 's-1' };
     const agent = fakeCaller({ isError: false, data });
     const result = await runCreateContact(agent, 'standalone', INPUT, false);
     expect(agent.call).toHaveBeenCalledWith('add-contact', {
@@ -26,31 +25,33 @@ describe('runCreateContact → add-contact', () => {
     });
   });
 
-  it('turns check-mode duplicates into DUPLICATE_DETECTED with data.duplicates', async () => {
-    const duplicates_found = [{ id: 'existing-1', first_name: 'Jane' }];
-    const agent = fakeCaller({
-      isError: false,
-      data: { duplicates_found, message: 'Potential duplicates found.' },
-    });
+  it('a proposal flagged as a possible duplicate is a success that keeps the flag', async () => {
+    // Story 77.4: nothing is created until the user approves, so a flagged
+    // proposal is not an error (no DUPLICATE_DETECTED, exit 0).
+    const data = {
+      result: 'proposed',
+      suggestion_id: 's-1',
+      possible_duplicate_of: 'existing-1',
+      message: 'Queued for review, flagged as a possible duplicate.',
+    };
+    const agent = fakeCaller({ isError: false, data });
     const result = await runCreateContact(agent, 'standalone', INPUT, false);
-    expect(result).toEqual({
-      ok: false,
-      error: {
-        code: ErrorCode.DUPLICATE_DETECTED,
-        message: 'Potential duplicates found.',
-      },
-      data: { duplicates: duplicates_found },
-    });
+    expect(result).toEqual({ ok: true, mode: 'standalone', data });
+    expect(result.ok && 'error' in result).toBe(false);
   });
 
-  it('an empty duplicates list is a plain success', async () => {
-    const agent = fakeCaller({
-      isError: false,
-      data: { duplicates_found: [] },
+  it('a refused proposal passes through with its reason', async () => {
+    const data = {
+      result: 'refused',
+      reason: 'already_contact',
+      contact: { id: 'existing-1' },
+    };
+    const agent = fakeCaller({ isError: false, data });
+    expect(await runCreateContact(agent, 'standalone', INPUT, false)).toEqual({
+      ok: true,
+      mode: 'standalone',
+      data,
     });
-    expect((await runCreateContact(agent, 'standalone', INPUT, false)).ok).toBe(
-      true
-    );
   });
 
   it('reports a tool failure with its code', async () => {

@@ -1,16 +1,21 @@
 // SPDX-License-Identifier: EUPL-1.2
 /**
- * `pflow create-contact` → the `add-contact` agent tool. `--force` maps to
- * `duplicate_handling: 'create_anyway'`; the default `check` is a dry run
- * that creates nothing when duplicates exist, which the CLI reports as
- * `DUPLICATE_DETECTED` (exit 1) so a script never mistakes it for a create.
+ * `pflow create-contact` → the `add-contact` agent tool. Since Story 77.4 the
+ * tool only proposes: the contact is queued in PersonalFLOW → Suggestions and
+ * nothing is created until the user approves it. The answer is `result:
+ * proposed` (with a `suggestion_id`) or `result: refused` (with a `reason`),
+ * passed through as is.
+ *
+ * `--force` maps to `duplicate_handling: 'create_anyway'`; the default
+ * `check` flags a proposal whose person may already be a contact with
+ * `possible_duplicate_of`. That is still a successful proposal (exit 0): no
+ * contact was created either way, so a script cannot mistake it for a create.
  */
 
 import * as z from 'zod/v4';
 import type { AgentToolCaller } from '../lib/agentCall';
 import { envelopeFor } from '../lib/agentCall';
 import type { Mode, SuccessResponse, ErrorResponse } from '../lib/output';
-import { errorEnvelope, ErrorCode } from '../lib/output';
 
 export const createContactInputSchema = z.object({
   first_name: z.string(),
@@ -26,13 +31,6 @@ export const createContactInputSchema = z.object({
 
 export type CreateContactInput = z.infer<typeof createContactInputSchema>;
 
-/** The in-scope matches a `check` dry run returned, or null. */
-function duplicatesOf(data: unknown): unknown[] | null {
-  const found = (data as { duplicates_found?: unknown } | null)
-    ?.duplicates_found;
-  return Array.isArray(found) && found.length > 0 ? found : null;
-}
-
 export async function runCreateContact(
   agent: AgentToolCaller,
   mode: Mode,
@@ -43,16 +41,5 @@ export async function runCreateContact(
     ...input,
     duplicate_handling: force ? 'create_anyway' : 'check',
   });
-  if (!result.isError) {
-    const duplicates = duplicatesOf(result.data);
-    if (duplicates) {
-      const message = (result.data as { message?: unknown }).message;
-      return errorEnvelope(
-        ErrorCode.DUPLICATE_DETECTED,
-        typeof message === 'string' ? message : 'Potential duplicates found',
-        duplicates
-      );
-    }
-  }
   return envelopeFor(result, mode);
 }

@@ -153,6 +153,18 @@ function makeServices(options: StubOptions = {}) {
         data: { contact: CONTACT },
       })),
     },
+    // Story 77.4: add-contact queues a proposal instead of creating.
+    aiSuggestionRepository: {
+      findWithOptions: vi.fn(async () => []),
+      create: vi.fn(async () => ({ id: 's1' })),
+      createWithinPendingCap: vi.fn(async () => ({ id: 's1' })),
+    },
+    suggestionBlocklist: {
+      findBlockedEmails: vi.fn(async () => new Set<string>()),
+    },
+    proposalDuplicateMatcher: {
+      findPossibleDuplicate: vi.fn(async () => null as string | null),
+    },
   };
   const services = withLegacyAgentReads(stubs, { hidden: options.hidden });
   return { stubs, services, audit, dbPath };
@@ -222,12 +234,11 @@ describe('pflow agent session — happy paths through the catalog', () => {
     );
   });
 
-  it('create-contact with duplicates in check mode is DUPLICATE_DETECTED (exit 1)', async () => {
+  it('create-contact proposes through the catalog; a possible duplicate is a flagged proposal, not an error', async () => {
     const { session, stubs } = await connect();
-    stubs.contactWorkflowService.createContact.mockResolvedValueOnce({
-      success: true,
-      data: { duplicates_found: [CONTACT] },
-    } as any);
+    stubs.proposalDuplicateMatcher.findPossibleDuplicate.mockResolvedValueOnce(
+      CONTACT.id
+    );
 
     const result = await runCreateContact(
       session,
@@ -236,10 +247,13 @@ describe('pflow agent session — happy paths through the catalog', () => {
       false
     );
 
-    expect(result.ok).toBe(false);
-    expect((result as any).error.code).toBe('DUPLICATE_DETECTED');
-    expect((result as any).data.duplicates[0]).toMatchObject({ id: 'c1' });
-    expect(exitCodeForError('DUPLICATE_DETECTED')).toBe(1);
+    expect(result.ok).toBe(true);
+    expect((result as any).data).toMatchObject({
+      result: 'proposed',
+      possible_duplicate_of: CONTACT.id,
+    });
+    // Story 77.4: queued for approval, never created directly.
+    expect(stubs.contactWorkflowService.createContact).not.toHaveBeenCalled();
   });
 
   it('closing the session clears the writer-lock path', async () => {

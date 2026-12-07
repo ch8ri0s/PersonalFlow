@@ -450,7 +450,8 @@ flowchart TB
   - a half-written config after a crash;
   - registration that reports success for a step that still needs the user;
   - a grant written outside the AD-25 writer, or a grant nobody asked for;
-  - an entry whose launch command breaks on the next update and fails without the user seeing it.
+  - an entry whose launch command breaks on the next update and fails without the user seeing it;
+  - a revoked host whose entry stays in its config, or comes back on the next launch.
 - **Rule:**
   - **Host table.** AD-26 owns one table that gives each host its config file, server key (`personalflow`) and `--host` id. Two hosts that read the same file share one row and one id. ChatGPT desktop and Codex both read `~/.codex/config.toml`, so they share one entry and one grant. A CI snapshot rejects one file and key mapped to two ids.
   - **Content.** The entry and the skills come from the AD-26 renderers (`mcpLaunchConfig.ts`, the Skill Pack). The writer only places them and never builds arguments. The AD-26 translocation refusal applies.
@@ -464,14 +465,20 @@ flowchart TB
     - The entry's command is a path that survives updates: the installed app's own stable executable, as AD-26 renders it.
     - It is never a versioned or toolchain path, such as a Homebrew Cellar path or the `process.execPath` of a dev build.
     - Hosts fail silently on a missing command: ChatGPT shows nothing in chat, and Claude Desktop only writes to its log.
-    - So on every PersonalFLOW launch the writer re-checks each registered host's entry against the current AD-26 render. If the entry is stale or its command is missing, it rewrites only that entry under the merge rules above, and the app reports that the assistant must be restarted.
+    - So on every PersonalFLOW launch the writer re-checks the entry of each host with an active grant against the current AD-26 render. If the entry is stale or its command is missing, it rewrites only that entry under the merge rules above, and the app reports that the assistant must be restarted. A host without an active grant never gets an entry back from this check.
   - **Skills.** For ChatGPT / Codex the writer copies the skills into `~/.agents/skills/<name>/`. Claude Code reads the same folder, and so does the Code tab in Claude Desktop. Claude Desktop cannot take skills silently, so its skills are a guided step. The app saves the Skill Pack ZIP and shows where to upload it (Customize > Skills), noting that code execution must be on.
   - **Results.** Each step reports separately: server registered, skills installed (or "one step left" for Claude), and "restart the assistant". A failed step that can be retried shows no manual instructions. A host known not to support self-registration goes straight to the AD-26 snippet (manual setup).
   - **Consent.** The one confirmation does two things through the consent settings handler:
     - It writes that host's AD-25 grant (read and propose, default redaction). Re-registering an existing host keeps its settings.
     - It turns `mcp_enabled` on if it is off.
 
-    Turning the switch on from this path never creates the `legacy-unnamed` grant. Only the AD-25 upgrade step creates that grant, for installs that already had agent access on. This narrows Story 71.3 decision A for new users [ASSUMPTION: owner to confirm]. The writer itself writes no consent state. Revoking a host changes its grant only; the config entry stays until the user removes it [ASSUMPTION: the PRD does not say whether revoke removes the entry].
+    Turning the switch on from this path never creates the `legacy-unnamed` grant. That grant is still created where Story 71.3 decision A creates it today: when the user turns agent access on in Settings outside this flow, and in the AD-25 upgrade step. So the guided path must turn `mcp_enabled` on without going through `enableLegacyOnAgentAccess()`. This narrows decision A for new users. The writer itself writes no consent state.
+
+  - **Revoke removes the entry.**
+    - Revoking a host goes through the consent settings handler. It first revokes the AD-25 grant, so calls are refused at once. It then asks the writer to remove the PersonalFLOW entry from that host's config, under the merge rules above, and the skill folders it copied into `~/.agents/skills/`.
+    - ChatGPT desktop and Codex share one entry and one grant, so revoking one disconnects both. The confirmation says so.
+    - An entry the writer did not place (from the `.mcpb` or the plugin) is not edited. The app tells the user where to remove it. Skills the user uploaded to Claude Desktop stay too, and the app shows where to delete them.
+    - If the removal fails, the grant stays revoked and the app reports the leftover entry with a retry. The launch check also removes any PersonalFLOW entry it finds for a host whose grant is revoked.
 
   - **Verified on macOS (Q3 hands-on, 2026-12-07).**
     - Claude Desktop and ChatGPT desktop each started a stdio server from an entry written by another program, after a restart. Both answered a tool call: Claude in a regular chat and in the Code tab, ChatGPT on the Free plan.

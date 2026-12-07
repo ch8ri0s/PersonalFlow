@@ -54,6 +54,8 @@ Sources: learn.microsoft.com (`contactmanager.requeststoreasync`, `cross-device-
 
 **ChatGPT routes (FR-L25, checked 2026-11-26).** ChatGPT desktop is a goal, not a release gate (FR-L25). OpenAI's documentation describes three ways it reaches an MCP server; none was tested hands-on.
 
+**Outcome (Q3, closed 2026-12-07).** The hands-on check on macOS passed for the desktop-app route: Claude Desktop and the ChatGPT desktop app each started the server from an entry another program wrote and answered a tool call (ChatGPT on the Free plan), and ChatGPT loaded the skills from `~/.agents/skills/`. Details, the Claude Desktop skill-upload step and the Windows caveat are in architecture AD-30 and `../../research/technical-q3-host-registration-2026-12-06.md`. The routes below are kept for the record.
+
 | Route                             | What the docs say                                                                                                               | Local?                                      | Unknowns                                                                                                                                                                                                                                                   |
 | --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | ChatGPT desktop app, local server | Settings → MCP servers accepts a STDIO or Streamable HTTP server; configuration is shared with Codex in `~/.codex/config.toml`. | Yes                                         | The page is about "ChatGPT and Codex"; it does not say the server is usable in ordinary chats rather than only coding sessions. Plans not stated. No documented way for another app to register the server, though writing the config file is conceivable. |
@@ -84,7 +86,7 @@ Sources: learn.chatgpt.com/docs/extend/mcp, developers.openai.com/api/docs/guide
 - **Built-in semantic search model.** `Xenova/all-MiniLM-L6-v2` is fetched on first use into `userData/models`, so a first run without a network has no semantic search until the download happens (FR-L21, last paragraph). Whether to ship the model inside the installer is an architecture choice.
 - **Stored credentials (FR-L28).** Hidden sources keep OAuth tokens in the OS credential store; the Gmail and calendar plugins share one Google grant.
 - **Shared ChatGPT and Codex configuration (FR-L25).** Guided registration writes `~/.codex/config.toml`, which the Codex CLI also reads. The Assistant Front-End PRD grants consent per host (FR-11); A-15 treats the two as one.
-- **Model candidates (Q9).** See §C: the Qwen family led two 2026 small-model tool-calling evaluations; the code's current Ollama default is `llama3`.
+- **Model candidates (Q9).** See §C: the Qwen family led two 2026 small-model tool-calling evaluations; the code's current Ollama default is `llama3`. Closed 2026-12-06: `qwen3.5:4b-q4_K_M` with a memory floor of 8 GB on Apple Silicon and 16 GB elsewhere (architecture AD-29; `../../research/technical-q9-local-model-2026-12-06.md`).
 
 ## G. Gaps the UX spines found in today's code (2026-12-05 update)
 

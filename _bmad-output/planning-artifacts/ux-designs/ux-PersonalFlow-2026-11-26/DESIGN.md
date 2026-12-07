@@ -3,7 +3,7 @@ name: PersonalFLOW Onboarding and Setup
 description: First-run onboarding and setup screens of PersonalFLOW (privacy-first desktop CRM). Same colours and type as the app shell, with a more generous two-pane first-run layout; this file specifies only the delta over the 2026-10-02 shell spine and the product design system.
 status: draft
 created: 2026-11-26
-updated: 2026-12-05
+updated: 2026-12-07
 sources:
   - _bmad-output/planning-artifacts/prds/prd-PersonalFlow-2026-11-25/prd.md
   - _bmad-output/planning-artifacts/prds/prd-PersonalFlow-2026-11-25/addendum.md
@@ -256,7 +256,7 @@ Known differences from the direction B mock:
 Where the key-screen mocks lose to this file:
 
 - The local AI and summary mock (2026-11-27) draws Continue on the guide as an outline button in every state, two identical "Set it up now" buttons on the all-skipped summary, and the brand mark as a solid orange tile with a navy glyph. Here Continue becomes the primary button once the path has a result, each button has its own label, and the brand mark is the shell's (`onboarding-pane`, `summary-tile`).
-- The step 2 mock (2026-12-06) draws the picker before the height fix: a two-line lede and "Other assistant" detail, the "not tested" line on every "Not verified" entry, and an unpinned footer 101px below the fold of a 716px window. Here the footer is pinned and the list scrolls (`assistant-picker`). Its step 2 row in frame 6 does not name the assistant, and its approval dialog keeps a "not tested" notice; EXPERIENCE.md governs both.
+- The step 2 mock (2026-12-06) draws the picker after the height fix, with the pinned footer (frame 3), and the copyable setup (frame 11). Three points lose: its step 2 row in frame 6 does not name the assistant; its approval dialog keeps a "not tested" notice; and frame 4 puts "You set it up by copying the setup in" in the note slot, where here it is part of the detail line (`assistant-picker`). EXPERIENCE.md governs all three.
 
 ## Colors
 
@@ -321,7 +321,7 @@ Sizes are the values at 100% zoom and scale with the app's zoom. Text wraps and 
 First run is a full-window, two-pane layout with no navbar and no top bar.
 
 - **Left: `onboarding-pane`**, fixed at `{spacing.pane-width}` (480px), with 44px side padding (392px of content). Top to bottom: brand mark and name, step indicator, title, lede, the choices or setup rows, then a footer holding the privacy line (steps 1 and 3 only; step 2 and both guides have none) above a divider and the navigation row.
-- **Footer controls.** Back sits at the bottom left, Skip at the bottom right. Skip exists only on steps 1 and 2 and its label is "Skip"; the guides and the summary have none. Step 1 has no footer Back, including while the contact form is open. On step 1, once contacts have been added, a Continue button showing the count of contacts added appears (decision 2026-11-27); it replaces Skip at the bottom right. [ASSUMPTION for the position]
+- **Footer controls.** Back sits at the bottom left, Skip at the bottom right. Skip exists only on steps 1 and 2 and its label is "Skip"; the guides and the summary have none. Step 1 has no footer Back, including while the contact form is open. On step 1, once contacts have been added, a Continue button showing the count of contacts added appears (decision 2026-11-27); it replaces Skip at the bottom right. [ASSUMPTION for the position] On step 2, Continue replaces Skip once a row on the step shows a status (decision 2026-12-07). Continue lives in the footer only; no form or row repeats it.
 - **Right: `graph-pane`**, the rest of the window, separated by a 1px left border.
 - Vertical rhythm in the left pane: 24px between title block and choices, 12px between rows.
 - **At the `{spacing.min-window-width}` (1024px) minimum window width** the left pane keeps its 480px and the graph pane takes the remaining 544px. The panes never stack and the left pane never narrows at 100% zoom. [ASSUMPTION] The graph pane then has to show the user's real graph in 544px; the label rule under `graph-pane` applies, and whether it holds is an open visual item.
@@ -367,7 +367,7 @@ The user's real graph on the hero gradient: once contacts are in, the pane draws
 - **Contrast requirement.** The graph is real content. Every node, edge, placeholder outline and helper stroke has to reach 3:1 against both the lightest and the darkest point of the gradient, in light and in dark. The values below were approved on 2026-11-27 and meet this (table under Colors; record in [`./.working/graph-colour-proposal.md`](./.working/graph-colour-proposal.md)). Two fills are accepted exceptions in light: the orange fill of the "You" node and the `card` fill of the helper node are under 3:1, and the navy ring around each carries the requirement.
 - **Edges.** Every edge is a 1px line of `{colors.graph-edge}` at 55% opacity in light and 40% in dark (3.14 / 3.49 and 3.24 / 3.33). Where edges cross, the crossing is darker; the ratios are for a single edge.
 - **Placeholder.** Before any contact exists: the "You" node is solid `{colors.accent-orange}` with its label in `{colors.accent-orange-fg}`; in light it has a 2px `{colors.graph-ring}` ring around the fill, in dark no ring. Every other node is an empty circle with a 1px dashed outline [ASSUMPTION for the outline width], joined by 1px dashed edges; outline and dashed edges use the edge colour and opacity. A placeholder differs from a real mark by its dashes and its empty circle, not by being fainter. The legend reads zero.
-- **Filling.** As contacts arrive, the placeholders give way to the real nodes and edges. This is the moment the product should feel worth installing, so it is the one animation on these screens. Each batch of new nodes and edges appears with a single transition of at most 300ms. Nothing loops, pulses or repeats, and nothing moves later than 5 seconds after the last contact arrives. With reduced motion there is no transition at all: the drawing is replaced in one step. [ASSUMPTION for the two durations]
+- **Filling.** As contacts arrive, the placeholders give way to the real nodes and edges. This is the moment the product should feel worth installing, so it is the one animation on these screens. Each batch of new nodes and edges appears with a single transition of at most 300ms. Nothing loops, pulses or repeats. If a sync or import is still running 5 seconds after its first contact appeared, later batches appear without transition, so no motion that starts by itself lasts longer than 5 seconds (WCAG 2.2.2; decision 2026-12-07, the same rule as EXPERIENCE.md). The pane is redrawn at most three times a second. With reduced motion there is no transition at all: the drawing is replaced in one step. [ASSUMPTION for the two durations]
 - **Filled.** Every contact and organisation the user has is drawn. Contact nodes are solid `{colors.graph-node}`; organisation nodes are solid `{colors.graph-node-organisation}`. Edges are as stated under Edges. The legend shows the real counts of contacts and organisations.
 - **Telling the nodes apart.** Colour does not separate the node kinds (contact against organisation fill is 1.00:1 in light and 1.13:1 in dark). The rule is size and label: an organisation node is at least 1.5 times the diameter of a contact node [ASSUMPTION for the factor] and is the only kind that carries a name label; the "You" node is identified by its label, and the helper node by its pill shape and the name inside it. The sizes the key-screen mocks use are recorded under Open visual item 2.
 - **Labels.** [ASSUMPTION] Contact nodes carry no label in this pane. Organisation nodes carry a `graph-label` beneath, in `{colors.nav-fg}`, shown only where it does not overlap another label or node; when labels compete, the organisations with the most contacts keep theirs and the rest are dropped. A label is never truncated and never drawn below 11px. The same rule applies at every window width, so at 1024px (a 544px pane) and with about 500 contacts fewer labels show; nodes, edges and the legend always stay. Whether this stays readable with real data is an open visual item.
@@ -377,7 +377,7 @@ The user's real graph on the hero gradient: once contacts are in, the pane draws
 
 ### step-indicator
 
-The `step-count` label ("Step 2 of 3") above a row of three equal segments, 4px tall, 6px apart, spanning the content width. Done segments are filled `{colors.nav-fg}`. The current segment is filled `{colors.nav-active-bar}`; the mock draws it in brand orange, and amber is used here so it clears 3:1 on the light surface. An upcoming segment is hollow, with a 1px `{colors.nav-fg-muted}` outline (5.48 light, 7.23 dark), so it is visible and differs from the other two by shape, not only by colour. [ASSUMPTION] This replaces the pale `status-track` fill, which was 1.18:1. The text label carries the position; the segments are a visual echo.
+The `step-count` label ("Step 2 of 3") above a row of three equal segments, 4px tall, 6px apart, spanning the content width. Done segments are filled `{colors.nav-fg}`. The current segment is filled `{colors.nav-active-bar}`; the mock draws it in brand orange, and amber is used here so it clears 3:1 on the light surface. An upcoming segment is hollow, with a 1px `{colors.nav-fg-muted}` outline (5.48 light, 7.23 dark), so it is visible and differs from the other two by shape, not only by colour. [ASSUMPTION] This replaces the pale `status-track` fill, which was 1.18:1. The text label carries the position; the segments are a visual echo. A guide does not add a step: it shows the step it returns to, "Step 2 of 3" when opened from step 2 and "Step 3 of 3" when opened from a step 3 tile (decision 2026-12-07).
 
 ### choice-row
 
@@ -388,7 +388,7 @@ A choice row is a container, not a button. It is a full-width box (`{colors.card
 3. **Action slot.** At most one action per row: a 32px outline button such as "Open System Settings", "Try again" or "Approve", beside the status line or under it when it does not fit. It is a sibling of the primary control, outside it, never inside the button.
 4. **Note slot.** Short text at the bottom of the row, under a 1px `{colors.status-track}` divider, in `row-detail`, `{colors.nav-fg-muted}`: the one-line reason on an unavailable row, or the Windows export pointer under "Import a file".
 
-One exception to the order: on the step-2 assistant row, the privacy statement is the note and it comes first, above the primary control, drawn as a `privacy-line` with the divider under it. It is the only content that ever precedes a primary control, so that it is seen and read before the row is chosen (decision 2026-11-27).
+One exception to the order: on the step-2 assistant row, the privacy statement is the note and it comes first, above the primary control, drawn with the `privacy-line` look (icon and `privacy` type) with the divider under it. It is the row's note, not the footer privacy line (decision 2026-12-07). It is the only content that ever precedes a primary control, so that it is seen and read before the row is chosen (decision 2026-11-27).
 
 All rows on a step have the same width and the same primary control; none is pre-selected or highlighted as recommended. The first step shows three rows (sync Apple Contacts, import a file, create a contact); the AI step shows two (an assistant you already have, fully local with Ollama). Only one row is ever left out: "Sync Apple Contacts" on Windows, where the feature does not exist.
 
@@ -399,13 +399,14 @@ All rows on a step have the same width and the same primary control; none is pre
 | Focus               | 2px `focus-ring`, 2px offset, around the primary control      | Unchanged                                                                     | The button takes its own ring         | Unchanged                                            |
 | Pressed             | Background `status-track`                                     | Unchanged                                                                     | Unchanged                             | Unchanged                                            |
 | In progress         | Chevron removed; no hover or pressed change                   | In progress mark and the count so far ("212 of 512 contacts", sample)         | Empty                                 | Default                                              |
-| Done                | Chevron removed; no hover or pressed change                   | Done mark and the count ("512 contacts added", sample)                        | Empty                                 | Default                                              |
-| Failed              | Chevron removed                                               | Failed mark, or Needs attention mark when the user has to act, and the reason | "Try again" or "Open System Settings" | Default; the border does not turn red                |
+| Done                | Chevron kept; hover and pressed as Default                    | Done mark and the count ("512 contacts added", sample)                        | Empty                                 | Default                                              |
+| Failed              | Chevron kept; hover and pressed as Default                    | Failed mark, or Needs attention mark when the user has to act, and the reason | "Try again" or "Open System Settings" | Default; the border does not turn red                |
 | Unavailable         | Chevron removed; title `nav-fg-muted` at 500 weight; no hover | Not available mark and its words                                              | Empty                                 | Reason in the note slot; dashed border and no shadow |
 | Not connected yet   | Icon tile, title, a detail naming the assistant, chevron kept | Needs attention mark and "Not connected yet"                                  | Empty                                 | Default                                              |
 | Needs your approval | Icon tile, title, a detail naming the assistant, chevron kept | Needs attention mark and "Needs your approval"                                | "Approve"                             | Default                                              |
 
 - The four working states (in progress, done, failed, unavailable) are each marked by an icon and by words. None relies on colour.
+- **The chevron means the primary control can be activated** (decision 2026-12-07). Done and Failed rows keep it, with hover and pressed feedback, because activating them runs the path again; only In progress and Unavailable rows lose it.
 - **Unavailable** is a row that exists but cannot be picked (decision 2026-11-27). The case is "Fully local with Ollama" on a system too old for Ollama. It keeps its place, size and icon tile. Three things mark it without colour: the chevron is gone, the status says "Not available", and the note slot says why. The dashed border and the missing shadow are extra and are not relied on, because the border is under 3:1. The reason line stays readable (`nav-fg-muted` on `card`: 5.48 light, 6.55 dark), and so does the chip (4.63 light, 5.92 dark). The primary control keeps its focus ring so the reason can be reached by keyboard. [ASSUMPTION for the visual treatment]
 - Which situation maps to which state, and what activating the primary control does in each, is in EXPERIENCE.md.
 
@@ -414,7 +415,7 @@ All rows on a step have the same width and the same primary control; none is pre
 A 20px shield or lock icon in `{colors.nav-active-bar}`, then the sentence in `{colors.nav-fg}` at `privacy` size. It is plain text, with no box, tint or banner styling. It may wrap; it is never truncated and never a tooltip.
 
 - **Steps 1 and 3:** in the pane footer, above the navigation row. It states where the contacts are stored (on this computer), which is true whatever the user sets up. It never says "Nothing is uploaded" or makes any other absolute claim. On step 3, when an assistant has been connected, the line names that assistant and says that what it reads goes to its provider. [ASSUMPTION for the content rule; wording is in EXPERIENCE.md]
-- **Step 2:** no footer privacy line. The statement sits at the top of the assistant `choice-row`, before its primary control (decision 2026-11-27): contacts stay on this computer unless an assistant reads them, and what it reads goes to that assistant's provider.
+- **Step 2:** no footer privacy line. The statement sits at the top of the assistant `choice-row`, before its primary control (decision 2026-11-27): contacts stay on this computer unless an assistant reads them, and what it reads goes to that assistant's provider. It borrows this component's look (icon and type) but is the row's note slot, not an instance of the footer line (decision 2026-12-07).
 - **Guides** (the assistant and local AI setups, in onboarding and from Settings) carry no footer privacy line; the `confirm-dialog` states what the assistant can read. EXPERIENCE.md says the same (mock 2026-11-27). [ASSUMPTION]
 
 ### setup-row
@@ -425,19 +426,20 @@ A row in a guided list (install Ollama, start it, choose a model; the assistant 
 
 **Install row.** The "where to get it" detail is text only and names ollama.com as plain text; the row has no action in the mock (mock 2026-11-27). Whether it becomes a link that opens the browser is an Open Question in EXPERIENCE.md. [ASSUMPTION]
 
-**Model row.** Until PRD Q9 closes there is no model name to show: the row reads "the recommended model" (sample wording), in the same `row-detail` type as the rest of the line, and no model name appears anywhere on these screens. The dashed tag around those words in the mock marks a placeholder and is not a style to build.
+**Model row.** The row names the model by its Ollama tag (decision 2026-12-07; AD-29): the model to get is the default `qwen3.5:4b-q4_K_M`; once local AI is ready, the model in use. The tag is set in the same `row-detail` type as the rest of the line, comes from code rather than from a translation, and wraps rather than truncating. The dashed tag around "the recommended model" in the mock marked a placeholder and is not a style to build.
 
 Marks of the three local AI rows in each state (the states are the PRD's, FR-L18; behaviour is in EXPERIENCE.md):
 
-| State                    | Install     | Start           | Choose a model                                        |
-| ------------------------ | ----------- | --------------- | ----------------------------------------------------- |
-| Not installed            | In progress | Waiting         | Waiting                                               |
-| Installed, not running   | Done        | Needs attention | Waiting                                               |
-| Running, model missing   | Done        | Done            | In progress                                           |
-| Another model is present | Done        | Done            | Needs attention, with the one action "Use this model" |
-| Ready                    | Done        | Done            | Done                                                  |
+| State                    | Install         | Start           | Choose a model                                        |
+| ------------------------ | --------------- | --------------- | ----------------------------------------------------- |
+| Not installed            | In progress     | Waiting         | Waiting                                               |
+| Installed, not running   | Done            | Needs attention | Waiting                                               |
+| Ollama outdated          | Needs attention | Done            | Waiting                                               |
+| Running, model missing   | Done            | Done            | In progress                                           |
+| Another model is present | Done            | Done            | Needs attention, with the one action "Use this model" |
+| Ready                    | Done            | Done            | Done                                                  |
 
-"Check again" is one 32px outline button under the list, for the whole list. It is absent when the state is Ready.
+"Check again" is one 32px outline button under the list, for the whole list. It is absent when the state is Ready. On a system too old for Ollama or below the memory floor (AD-29 `os_unsupported`, `below_memory_floor`) the three rows are replaced by one sentence (EXPERIENCE.md). The offline hint on the install and model rows is one more line of `row-detail` text in the row's detail, with no new mark (EXPERIENCE.md, "Offline").
 
 **Registration failure** (mock 2026-11-27). [ASSUMPTION] When a self-registered assistant could not be registered, the guide shows one setup row in the Failed state: the Failed mark, a title saying what could not be done, a detail giving the reason in plain words and what still works, and "Try again" as the row's single action, a 32px outline button in the action position. Under the list, in the position "Check again" uses, the other path ("Set up local AI with Ollama instead", sample) is an underlined text link in `{colors.nav-fg}` with a 24px hit height, not a button. The footer button is labelled "Continue without AI" (sample) and is an outline button. No manual steps are shown and the row is not tinted red.
 
@@ -503,10 +505,10 @@ The empty Suggestions screen is the third empty screen but is not an `empty-choi
 
 The list the user picks an assistant from, in the pane's content column. Each entry reuses the `choice-row` slots and states, in compact form: no icon tile and no row shadow, 12px gaps, minimum primary control height 56px (mock 2026-11-27). [ASSUMPTION for the compact form and its sizes]
 
-- **Primary control:** the assistant's name in `row-title`, a "what it needs" line in `row-detail`, muted, and a right chevron when the entry can be picked. The "Other assistant" detail is one line; its examples move to `copyable-setup` (decision 2026-12-05). While PRD Q3 is open, the ChatGPT desktop app's "what it needs" line states no plan requirement (mock 2026-11-27).
+- **Primary control:** the assistant's name in `row-title`, a "what it needs" line in `row-detail`, muted, and a right chevron when the entry can be picked. The "Other assistant" detail is one line; its examples move to `copyable-setup` (decision 2026-12-05). A "Manual setup" entry's detail also says it is set up by copying the setup in. The ChatGPT desktop app's line says the Free plan works on macOS (AD-30, verified 2026-12-07); on Windows it states no plan requirement until the Q3 checklist runs there.
 - **Status slot:** a `status-mark` with words: "Supported", "Not verified", "Manual setup" or "Connected".
 - **Action slot:** at most one action, as on any choice row.
-- **Note slot:** the "not tested" line, drawn only on the entry that has focus or was picked (decision 2026-12-05).
+- **Note slot:** the "not tested" line and nothing else, for an assistant that has not been tested whatever label its entry shows, drawn only on the entry that has focus or was picked (decisions 2026-12-05 and 2026-12-07).
 
 Entries:
 
@@ -535,6 +537,7 @@ The view the copyable setup opens in the pane's content column, in place of the 
 
 - the title block, as on any guide screen;
 - for the ChatGPT desktop app, the Codex sentence as one notice item in the `confirm-dialog` notice style (warning triangle in `{colors.offline-fg}`, text in `row-detail`, `{colors.nav-fg}`);
+- for an assistant that has not been tested (a "Not verified" entry, or a "Manual setup" entry over an untested assistant), the "not tested" line as one notice item in the same style (decision 2026-12-07);
 - the per-assistant steps, a numbered list in `row-detail`, `{colors.nav-fg}`;
 - the configuration snippet and the Skill Pack install command, each a `CopyableSnippet`;
 - the link that opens the skills, a standalone text link with a 24px hit height, as on the skills `setup-row`;
@@ -552,7 +555,7 @@ The create-a-contact form that replaces the choice rows on step 1 (decision 2026
 - **Field border.** 1px `{colors.nav-fg-muted}` (5.48 light, 7.23 dark). This is a change from the app's standard field border (`--border`, 1.33:1): on this pane the border is the only thing that shows where to type, so it has to reach 3:1. [ASSUMPTION]
 - **Field error.** The field's border becomes 2px `{colors.failed-fg}` and one line of error text appears under the field: a 16px alert icon, then the message in `row-detail` size, `{colors.failed-fg}` (5.09 light, 7.01 dark). The icon and the text carry the error; the border colour is extra.
 - **Save failure.** A message of the same form (icon and text) sits above the action buttons; the typed values stay.
-- **Actions.** Before saving: one primary button that saves. After saving: an "Add another" outline button and the primary Continue button with the count. [ASSUMPTION for which button is primary]
+- **Actions.** Before saving: one primary button that saves. After saving: an "Add another" outline button and "Back to choices". Continue with the count stays in the pane footer only, as the screen's one primary button; the form never repeats it (decision 2026-12-07).
 
 ## Do's and Don'ts
 
@@ -585,6 +588,6 @@ Decided 2026-11-27: graph mark contrast. The product owner approved the graph co
 2. **Density and labels with about 500 contacts and at 1024px.** Edges are now 1px at 55% (light) or 40% (dark), and crossings add up. Neither the edge density nor the label rule under `graph-pane` (an assumption) has been tried with real data in a 544px pane. Open: whether about 500 contacts stay readable, how many organisation labels survive, whether nodes need a minimum size, and whether the existing graph component's own label behaviour replaces this rule. Evidence from the key-screen mocks (mock 2026-11-27, sample data: 512 contacts, 38 organisations, a pane about 620px wide), recorded as the mock's values and not as rules [ASSUMPTION]: contact nodes have a 3px radius and organisation nodes a 5.5px radius at this density (a factor of 1.83, inside the "at least 1.5 times" rule, which stays); six organisation labels are kept; and the "You" node is linked to every organisation and to every contact with no organisation, which at 38 organisations draws a starburst of edges around it.
 3. **"You" node on the real graph.** The helper node is decided (2026-11-27). The mock also draws a "You" node, which is not a contact or an organisation. Whether it is drawn on the real graph follows the matching open question in EXPERIENCE.md (Open Question 6); its colour and ring are decided (above). What the key-screen mocks show (mock 2026-11-27): "You" joined by an edge to every organisation and to every unaffiliated contact, and the helper pill joined to "You". At 38 organisations this is the starburst noted in item 2, and it is the main evidence for the question. Not decided here.
 4. **Dark contact node value.** This file gives `graph-node-dark` as `#6BA3D6` and attributes it to the app's `--chart-3`. On `origin/dev` the dark `--chart-3` is `#60A5FA`. Both pass on the dark gradient; which one the pane uses is still open; the approved value is the one in this file.
-5. **Screens that have not been drawn.** The key-screen mocks (2026-11-27, and the step 2 mock re-rendered 2026-12-06) now cover the "Manual setup" entry, "Not connected yet" and "Needs your approval" on step 2, the approval dialog, step 2, the unavailable row, the assistant picker, the confirmation, the result rows, the registration failure, the local AI guide and both summaries. Spine-only by the product owner's choice of 2026-11-27: step 1 with the real graph, the import dialog, the upgrade dialog, the empty screens (`empty-choices`) and the contact form. Also not drawn: a choice row in progress, done and failed; step 1's Continue button; the copyable setup; the picker with its pinned footer; the real graph at 544px; the layout at 200% zoom.
+5. **Screens that have not been drawn.** The key-screen mocks (2026-11-27, and the step 2 mock re-rendered 2026-12-06) now cover the "Manual setup" entry, the picker with its pinned footer, the copyable setup, "Not connected yet" and "Needs your approval" on step 2, the approval dialog, step 2, the unavailable row, the assistant picker, the confirmation, the result rows, the registration failure, the local AI guide and both summaries. Spine-only by the product owner's choice of 2026-11-27: step 1 with the real graph, the import dialog, the upgrade dialog, the empty screens (`empty-choices`) and the contact form. Also not drawn: a choice row in progress, done and failed; step 1's Continue button; the real graph at 544px; the layout at 200% zoom; the `ollama_outdated`, below-memory-floor and offline states.
 6. **Other palettes.** Only the default light and dark palette has been checked, including the graph values approved on 2026-11-27.
 7. **Length of the assistant picker.** Closed 2026-12-05: the list overflowed a 716px window by 101px (mock 2026-12-06). The footer is pinned and the list scrolls, with a one-line lede and detail and one "not tested" note at most (`assistant-picker`, Height).

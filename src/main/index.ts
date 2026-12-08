@@ -72,7 +72,7 @@ import { logger } from '../utils/logger';
 // AppSecurityService removed - security is now simplified for single-user desktop app
 import { Services } from '../types/serviceManager';
 import {
-  startOAuthCallbackServer,
+  startOAuthCallbackServerForVisibleSources,
   stopOAuthCallbackServer,
 } from '../electron/oauthCallbackServer';
 import InitializationManager from './initialization/InitializationManager';
@@ -313,10 +313,10 @@ async function initializeServicesAndHandlers(
 
     // LinkedIn services are now registered by LinkedInPlugin via PluginRegistry (Story 35.1)
 
-    // Start OAuth callback server for Chrome extension connectivity
+    // Start OAuth callback server for Chrome extension connectivity — only
+    // while a source it serves is visible (AD-31, Story 89.1).
     try {
-      await startOAuthCallbackServer(mainWindow);
-      logger.info('OAuth callback server started for LinkedIn extension');
+      await startOAuthCallbackServerForVisibleSources(mainWindow);
     } catch (error) {
       logger.warn('Failed to start OAuth callback server (non-critical)', {
         error: (error as Error).message,

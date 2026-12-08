@@ -42,6 +42,7 @@ import {
   decodeConsentBackfillFailureCount,
   decodeConsentSeal,
 } from '../../services/kg/privacy/consentInterlock';
+import { isHiddenSource } from '../../shared/hiddenSources';
 
 /**
  * Settings key: set to `true` once the backfill has completed in full.
@@ -139,7 +140,7 @@ export function scheduleConsentBackfill(
       error: error instanceof Error ? error.message : String(error),
     });
   });
-  logger.info('Consent backfill scheduled (Gmail + Mac Contacts)');
+  logger.info('Consent backfill scheduled');
 }
 
 /**
@@ -196,6 +197,9 @@ async function isSealed(deps: FailureCounterDependencies): Promise<boolean> {
 async function grandfatherGmail(
   deps: ConsentBackfillDependencies
 ): Promise<void> {
+  // AD-31 (Story 89.1): a hidden source is never marked connected. Its
+  // credentials and consent are handled once by the AD-32 upgrade runner.
+  if (isHiddenSource('gmail')) return;
   // `provider` and `status` are already allowlisted in ALLOWED_JSON_PATHS, so
   // this filter really discriminates. The flag can be stale (GmailService
   // follows it with a keychain check) — accepted: consent alone grants no

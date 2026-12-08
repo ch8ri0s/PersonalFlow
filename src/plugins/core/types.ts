@@ -37,7 +37,13 @@ import type {
 
 /** Status of a plugin in the registry. */
 export type PluginStatus =
-  'registered' | 'loaded' | 'error' | 'disabled' | 'unloaded';
+  | 'registered'
+  | 'loaded'
+  | 'error'
+  | 'disabled'
+  | 'unloaded'
+  /** AD-31: on the build-time hidden-sources list; never loaded. */
+  | 'hidden';
 
 /**
  * Core interface for connector plugins.

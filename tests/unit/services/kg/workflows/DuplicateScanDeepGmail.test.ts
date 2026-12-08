@@ -25,6 +25,18 @@ import {
   type GmailScanServiceLike,
 } from '../../../../../src/services/kg/workflows/DuplicateScanDeepGmail';
 
+// Story 89.1: the suites below pin the deep scan with the AD-31 list
+// inactive; the 'Gmail hidden' suite switches it on.
+vi.mock('../../../../../src/shared/hiddenSources', async (importOriginal) =>
+  (await import('../../../../helpers/hiddenSourcesMock')).mockHiddenSources(
+    importOriginal
+  )
+);
+import {
+  setHiddenSources,
+  resetHiddenSources,
+} from '../../../../helpers/hiddenSourcesMock';
+
 // Silence the helper's `logger.info / logger.warn` calls during the test run.
 // The helper logs at warn for every error path; we don't assert on log lines.
 vi.mock('../../../../../src/utils/logger', () => ({
@@ -148,6 +160,26 @@ function buildDeps(
 describe('maybeRunDeepGmailScan', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    setHiddenSources([]);
+  });
+
+  describe('Story 89.1 — Gmail is a hidden source (AD-31)', () => {
+    beforeEach(() => {
+      resetHiddenSources();
+    });
+
+    it('starts no scan and leaves the pending flag untouched', async () => {
+      const { deps, settingsService, entityService, gmailScanService } =
+        buildDeps();
+
+      await maybeRunDeepGmailScan(deps);
+
+      expect(gmailScanService.startScan).not.toHaveBeenCalled();
+      expect(entityService.queryEntities).not.toHaveBeenCalled();
+      expect(settingsService.getSetting).not.toHaveBeenCalled();
+      expect(settingsService.setSetting).not.toHaveBeenCalled();
+      expect(settingsService.deleteSetting).not.toHaveBeenCalled();
+    });
   });
 
   describe('AC7 — flag absent → no behaviour change', () => {

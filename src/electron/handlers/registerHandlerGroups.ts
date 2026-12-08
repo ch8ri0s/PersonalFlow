@@ -40,6 +40,10 @@ import { registerSensitivityHandlers } from './migrated/sensitivityHandlers';
 import { EntitySensitivityRepository } from '../../repositories/EntitySensitivityRepository';
 import { EntitySensitivityService } from '../../services/kg/privacy/EntitySensitivityService';
 import { NOOP_GRAPH_CHANGE_PORT } from '../../services/kg/graphChange';
+import { areAllHidden } from '../../shared/hiddenSources';
+
+/** The sources the email/calendar tag workflow reads (Gmail headers, calendar events). */
+const EMAIL_TAG_WORKFLOW_SOURCES = ['gmail', 'calendar'] as const;
 
 export function registerAndLog<TServices>(
   name: string,
@@ -79,39 +83,44 @@ export function registerEmailTagAndProvenanceHandlers(
   factory: IPCHandlerFactory,
   services: HandlerGroupServices
 ): void {
-  const sharedContactInteractionRepo = handlerRepo(
-    services,
-    (rm) => rm.getContactInteractionRepository(),
-    (db) => new ContactInteractionRepository(db)
-  );
-  const jobChangeSuppressionRepo = handlerRepo(
-    services,
-    (rm) => rm.getJobChangeHintSuppressionRepository(),
-    (db) => new JobChangeHintSuppressionRepository(db)
-  );
-  const jobChangeHintService =
-    services.db && services.suggestionRepository && jobChangeSuppressionRepo
-      ? new JobChangeHintService({
-          contextReader: new KgJobChangeContextReader(services.db),
-          suggestionRepo: services.suggestionRepository,
-          suppression: jobChangeSuppressionRepo,
-        })
-      : null;
-  registerAndLog(
-    'Email/calendar tag workflow handlers',
-    factory,
-    (f, s) =>
-      registerEmailTagWorkflowHandlers(f, {
-        kgEntityService: s.kgEntityService,
-        kgSearchService: s.kgSearchService,
-        kgRelationshipService: s.kgRelationshipService,
-        suggestionRepository: s.suggestionRepository,
-        pluginRegistry: s.pluginRegistry,
-        contactInteractionRepository: sharedContactInteractionRepo,
-        jobChangeHintService,
-      }),
-    services
-  );
+  // AD-31 (Story 89.1): the workflow only reads hidden sources, so it is not
+  // registered (nor its stores built) while both are hidden. Provenance and
+  // strength below stay.
+  if (!areAllHidden(EMAIL_TAG_WORKFLOW_SOURCES)) {
+    const sharedContactInteractionRepo = handlerRepo(
+      services,
+      (rm) => rm.getContactInteractionRepository(),
+      (db) => new ContactInteractionRepository(db)
+    );
+    const jobChangeSuppressionRepo = handlerRepo(
+      services,
+      (rm) => rm.getJobChangeHintSuppressionRepository(),
+      (db) => new JobChangeHintSuppressionRepository(db)
+    );
+    const jobChangeHintService =
+      services.db && services.suggestionRepository && jobChangeSuppressionRepo
+        ? new JobChangeHintService({
+            contextReader: new KgJobChangeContextReader(services.db),
+            suggestionRepo: services.suggestionRepository,
+            suppression: jobChangeSuppressionRepo,
+          })
+        : null;
+    registerAndLog(
+      'Email/calendar tag workflow handlers',
+      factory,
+      (f, s) =>
+        registerEmailTagWorkflowHandlers(f, {
+          kgEntityService: s.kgEntityService,
+          kgSearchService: s.kgSearchService,
+          kgRelationshipService: s.kgRelationshipService,
+          suggestionRepository: s.suggestionRepository,
+          pluginRegistry: s.pluginRegistry,
+          contactInteractionRepository: sharedContactInteractionRepo,
+          jobChangeHintService,
+        }),
+      services
+    );
+  }
 
   if (services.db) {
     const fieldProvenanceRepo =

@@ -12,7 +12,26 @@ import { connectorRegistry } from '../services/kg/integrations/connectors/Connec
 import { logger } from '../utils/logger';
 import type { EntityService } from '../services/kg/EntityService.types';
 import type { SettingsService } from '../services/kg/SettingsService';
-import type { IDataConnector } from '../services/kg/integrations/connectors/types';
+import type {
+  ConnectorMetadata,
+  IDataConnector,
+} from '../services/kg/integrations/connectors/types';
+import { isHiddenSource } from '../shared/hiddenSources';
+
+/**
+ * AD-31 (Story 89.1): an external connector for a hidden source is not
+ * registered — matched by name (`gmail`, `Outlook`, ...) and, because calendar
+ * is hidden for every provider, by `sourceType: 'calendar'`.
+ */
+export function isHiddenConnector(
+  metadata: Pick<ConnectorMetadata, 'name' | 'sourceType'>
+): boolean {
+  return (
+    isHiddenSource(metadata.name) ||
+    (String(metadata.sourceType).trim().toLowerCase() === 'calendar' &&
+      isHiddenSource('calendar'))
+  );
+}
 
 /**
  * Initialize and register all connectors
@@ -113,6 +132,13 @@ async function loadExternalConnectors(): Promise<void> {
       // Validate that the connector has the required metadata property
       if (!connector?.metadata?.name) {
         logger.warn(`  ⚠ Skipped ${dir.name}: missing metadata.name property`);
+        continue;
+      }
+
+      if (isHiddenConnector(connector.metadata)) {
+        logger.info(
+          `  ⏭ Skipped ${dir.name}: hidden source (${connector.metadata.name})`
+        );
         continue;
       }
 

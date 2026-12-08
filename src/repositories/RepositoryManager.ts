@@ -28,6 +28,7 @@ import { AgentActivityRepository } from './AgentActivityRepository';
 import { RecordTimelineRepository } from './RecordTimelineRepository';
 import { GapRollupRepository } from './GapRollupRepository';
 import { CrmSummaryRepository } from './CrmSummaryRepository';
+import { ContactPhoneRepository } from './ContactPhoneRepository';
 import { GapDispositionRepository } from './GapDispositionRepository';
 import { JobChangeHintSuppressionRepository } from './JobChangeHintSuppressionRepository';
 import { DuplicateGroupRepository } from './DuplicateGroupRepository';
@@ -288,6 +289,14 @@ export class RepositoryManager {
     return this.lazyHandlerRepo(
       'crmSummary',
       () => new CrmSummaryRepository(this.db)
+    );
+  }
+
+  /** Contact phones for the deterministic phone search (Story 90.4). */
+  getContactPhoneRepository(): ContactPhoneRepository {
+    return this.lazyHandlerRepo(
+      'contactPhone',
+      () => new ContactPhoneRepository(this.db)
     );
   }
 

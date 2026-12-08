@@ -8,6 +8,10 @@ import { registerSearchHandlers } from '../../../src/electron/handlers/migrated/
 import { IPCHandlerFactory } from '../../../src/electron/handlers/ipcHandlerFactory';
 import type { Services } from '../../../src/types/serviceManager';
 import {
+  CONTACT_SEARCH_QUERY_MAX,
+  searchContactsSchema,
+} from '../../../src/electron/validation/searchSchemas';
+import {
   makeMockFactory,
   expectRegisteredChannels,
 } from './helpers/handlerTestKit';
@@ -29,6 +33,7 @@ describe('Search IPC Handlers', () => {
         findByPhone: vi.fn(),
         semanticSearch: vi.fn(),
         fullTextSearch: vi.fn(),
+        searchContacts: vi.fn(),
         findDuplicates: vi.fn(),
         getCompanyDashboard: vi.fn(),
         findPath: vi.fn(),
@@ -51,6 +56,7 @@ describe('Search IPC Handlers', () => {
         'kg:search:byPhone',
         'kg:search:semantic',
         'kg:search:fullText',
+        'kg:search:contacts',
         'kg:search:hybrid',
         'kg:search:duplicates',
         'kg:search:companyDashboard',
@@ -417,6 +423,45 @@ describe('Search IPC Handlers', () => {
         'John Doe',
         ['Contact']
       );
+    });
+  });
+
+  describe('kg:search:contacts Handler (Story 90.4)', () => {
+    it('delegates to searchContacts with the entity types and limit', async () => {
+      const mockResult = {
+        success: true,
+        data: [{ entity: { id: 'c-1', type: 'Contact', name: 'Alice' } }],
+      };
+      mockServices.kgSearchService!.searchContacts = vi
+        .fn()
+        .mockResolvedValue(mockResult);
+
+      const handler = registeredHandlers.get('kg:search:contacts');
+      const result = await handler.handler({
+        query: 'Al 079 123 45 67',
+        entity_types: ['Contact', 'Company'],
+        limit: 50,
+      });
+
+      expect(result).toEqual(mockResult);
+      expect(mockServices.kgSearchService!.searchContacts).toHaveBeenCalledWith(
+        'Al 079 123 45 67',
+        { entity_types: ['Contact', 'Company'], limit: 50 }
+      );
+    });
+
+    it('caps the query at 256 characters and defaults the limit to 50', () => {
+      expect(CONTACT_SEARCH_QUERY_MAX).toBe(256);
+      const atCap = searchContactsSchema.safeParse({ query: '9'.repeat(256) });
+      expect(atCap.success).toBe(true);
+      expect(atCap.data?.limit).toBe(50);
+      expect(
+        searchContactsSchema.safeParse({ query: '9'.repeat(257) }).success
+      ).toBe(false);
+      expect(searchContactsSchema.safeParse({ query: '' }).success).toBe(false);
+      expect(
+        searchContactsSchema.safeParse({ query: 'Al', limit: 101 }).success
+      ).toBe(false);
     });
   });
 

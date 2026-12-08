@@ -13,7 +13,7 @@ import { useContactTextSearch } from '../../../src/renderer/src/hooks/domain/use
 
 // Mock searchClient from IPC clients
 const mockSearchClient = vi.hoisted(() => ({
-  fullText: vi.fn(),
+  contacts: vi.fn(),
 }));
 
 vi.mock('../../../src/renderer/src/ipc/clients', () => ({
@@ -22,7 +22,7 @@ vi.mock('../../../src/renderer/src/ipc/clients', () => ({
 
 beforeEach(() => {
   vi.useFakeTimers({ shouldAdvanceTime: true });
-  mockSearchClient.fullText.mockReset();
+  mockSearchClient.contacts.mockReset();
 });
 
 afterEach(() => {
@@ -42,7 +42,7 @@ describe('useContactTextSearch', () => {
     });
 
     it('should debounce search queries', async () => {
-      mockSearchClient.fullText.mockResolvedValue({
+      mockSearchClient.contacts.mockResolvedValue({
         success: true,
         data: [],
       });
@@ -61,7 +61,7 @@ describe('useContactTextSearch', () => {
       });
 
       // Before debounce timeout, should not have called API
-      expect(mockSearchClient.fullText).not.toHaveBeenCalled();
+      expect(mockSearchClient.contacts).not.toHaveBeenCalled();
 
       // Advance timers past debounce delay and flush promises
       await act(async () => {
@@ -70,8 +70,8 @@ describe('useContactTextSearch', () => {
       });
 
       // Should have called API once with final query
-      expect(mockSearchClient.fullText).toHaveBeenCalledTimes(1);
-      expect(mockSearchClient.fullText).toHaveBeenCalledWith({
+      expect(mockSearchClient.contacts).toHaveBeenCalledTimes(1);
+      expect(mockSearchClient.contacts).toHaveBeenCalledWith({
         query: 'Joh',
         entityTypes: ['Contact', 'Company'],
         limit: 50,
@@ -90,7 +90,7 @@ describe('useContactTextSearch', () => {
         await vi.runAllTimersAsync();
       });
 
-      expect(mockSearchClient.fullText).not.toHaveBeenCalled();
+      expect(mockSearchClient.contacts).not.toHaveBeenCalled();
       expect(result.current.results).toEqual([]);
     });
 
@@ -108,7 +108,7 @@ describe('useContactTextSearch', () => {
         await vi.runAllTimersAsync();
       });
 
-      expect(mockSearchClient.fullText).not.toHaveBeenCalled();
+      expect(mockSearchClient.contacts).not.toHaveBeenCalled();
     });
   });
 
@@ -144,7 +144,7 @@ describe('useContactTextSearch', () => {
         },
       ];
 
-      mockSearchClient.fullText.mockResolvedValue({
+      mockSearchClient.contacts.mockResolvedValue({
         success: true,
         data: mockResults,
       });
@@ -165,12 +165,47 @@ describe('useContactTextSearch', () => {
       expect(result.current.results[1].entity.name).toBe('Johnny Smith');
     });
 
+    it('sends a phone query to the deterministic contacts channel (Story 90.4)', async () => {
+      mockSearchClient.contacts.mockResolvedValue({
+        success: true,
+        data: [
+          {
+            entity: {
+              id: 'c-ch',
+              type: 'Contact',
+              name: 'Zoé Muller',
+              properties: {},
+            },
+          },
+        ],
+      });
+
+      const { result } = renderHook(() => useContactTextSearch());
+
+      act(() => {
+        result.current.setSearchQuery('079 123 45 67');
+      });
+
+      await act(async () => {
+        vi.advanceTimersByTime(150);
+        await vi.runAllTimersAsync();
+      });
+
+      expect(mockSearchClient.contacts).toHaveBeenCalledWith({
+        query: '079 123 45 67',
+        entityTypes: ['Contact', 'Company'],
+        limit: 50,
+      });
+      expect(result.current.results.map((r) => r.entity.id)).toEqual(['c-ch']);
+      expect(result.current.error).toBeNull();
+    });
+
     it('should indicate searching state during API call', async () => {
       let resolvePromise: (value: any) => void;
       const promise = new Promise((resolve) => {
         resolvePromise = resolve;
       });
-      mockSearchClient.fullText.mockReturnValue(promise);
+      mockSearchClient.contacts.mockReturnValue(promise);
 
       const { result } = renderHook(() => useContactTextSearch());
 
@@ -214,7 +249,7 @@ describe('useContactTextSearch', () => {
         },
       ];
 
-      mockSearchClient.fullText.mockResolvedValue({
+      mockSearchClient.contacts.mockResolvedValue({
         success: true,
         data: mockResults,
       });
@@ -256,7 +291,7 @@ describe('useContactTextSearch', () => {
         },
       ];
 
-      mockSearchClient.fullText.mockResolvedValue({
+      mockSearchClient.contacts.mockResolvedValue({
         success: true,
         data: mockResults,
       });
@@ -279,7 +314,7 @@ describe('useContactTextSearch', () => {
 
   describe('error handling', () => {
     it('should handle API errors gracefully', async () => {
-      mockSearchClient.fullText.mockResolvedValue({
+      mockSearchClient.contacts.mockResolvedValue({
         success: false,
         error: 'Search service unavailable',
       });
@@ -301,7 +336,7 @@ describe('useContactTextSearch', () => {
     });
 
     it('should handle network errors', async () => {
-      mockSearchClient.fullText.mockRejectedValue(new Error('Network error'));
+      mockSearchClient.contacts.mockRejectedValue(new Error('Network error'));
 
       const { result } = renderHook(() => useContactTextSearch());
 
@@ -320,7 +355,7 @@ describe('useContactTextSearch', () => {
 
     it('should clear error when new search succeeds', async () => {
       // First search fails
-      mockSearchClient.fullText.mockResolvedValueOnce({
+      mockSearchClient.contacts.mockResolvedValueOnce({
         success: false,
         error: 'Service error',
       });
@@ -339,7 +374,7 @@ describe('useContactTextSearch', () => {
       expect(result.current.error).toBe('Service error');
 
       // Second search succeeds
-      mockSearchClient.fullText.mockResolvedValueOnce({
+      mockSearchClient.contacts.mockResolvedValueOnce({
         success: true,
         data: [],
       });
@@ -359,7 +394,7 @@ describe('useContactTextSearch', () => {
 
   describe('clear search', () => {
     it('should clear results when clearSearch is called', async () => {
-      mockSearchClient.fullText.mockResolvedValue({
+      mockSearchClient.contacts.mockResolvedValue({
         success: true,
         data: [
           { entity: { id: '1', name: 'Test', properties: {} }, score: 10 },
@@ -390,7 +425,7 @@ describe('useContactTextSearch', () => {
 
   describe('configuration options', () => {
     it('should accept custom debounce delay', async () => {
-      mockSearchClient.fullText.mockResolvedValue({ success: true, data: [] });
+      mockSearchClient.contacts.mockResolvedValue({ success: true, data: [] });
 
       const { result } = renderHook(() =>
         useContactTextSearch({ debounceMs: 300 })
@@ -405,18 +440,18 @@ describe('useContactTextSearch', () => {
       });
 
       // Should not have called yet with 300ms debounce
-      expect(mockSearchClient.fullText).not.toHaveBeenCalled();
+      expect(mockSearchClient.contacts).not.toHaveBeenCalled();
 
       await act(async () => {
         vi.advanceTimersByTime(200);
         await vi.runAllTimersAsync();
       });
 
-      expect(mockSearchClient.fullText).toHaveBeenCalledTimes(1);
+      expect(mockSearchClient.contacts).toHaveBeenCalledTimes(1);
     });
 
     it('should accept custom result limit', async () => {
-      mockSearchClient.fullText.mockResolvedValue({ success: true, data: [] });
+      mockSearchClient.contacts.mockResolvedValue({ success: true, data: [] });
 
       const { result } = renderHook(() => useContactTextSearch({ limit: 100 }));
 
@@ -429,7 +464,7 @@ describe('useContactTextSearch', () => {
         await vi.runAllTimersAsync();
       });
 
-      expect(mockSearchClient.fullText).toHaveBeenCalledWith({
+      expect(mockSearchClient.contacts).toHaveBeenCalledWith({
         query: 'test',
         entityTypes: ['Contact', 'Company'],
         limit: 100,
@@ -439,7 +474,7 @@ describe('useContactTextSearch', () => {
 
   describe('empty results (AC #4)', () => {
     it('should indicate when no results are found', async () => {
-      mockSearchClient.fullText.mockResolvedValue({
+      mockSearchClient.contacts.mockResolvedValue({
         success: true,
         data: [],
       });

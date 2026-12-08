@@ -73,11 +73,11 @@ context:
 
 **Execution:**
 
-- [ ] `src/services/kg/contacts/phoneQuery.ts` -- `splitPhoneExtension`, `parseContactQuery(text) → { phone: PhoneQuery|null, text }`, `buildPhoneNeedles(phone, countries)`, `storedPhoneDigits(number)`, `phoneMatches(needles, digits)` -- a pure, reusable matcher (91.5 extracts "who has 079…" with it).
-- [ ] `src/repositories/ContactPhoneRepository.ts` -- `listContactPhones(agent_scope?)` → `{contact_id, number, country}[]` from `has_phone` Phones; `findContactsByIds(ids)` → current Contact rows -- the DB read path.
-- [ ] `src/services/kg/search/ContactLookupService.ts` -- `findContactsByPhone(query, {limit, default_country?, agent_scope?})` and `searchContacts(query, {entity_types, limit, agent_scope?})` (union rule) -- reusable service API.
-- [ ] Facade + types, schema, handler, typed client, snapshot, hook -- the tracer bullet from UI to SQLite.
-- [ ] Unit tests: parser/needles (the whole matrix, country pinned), repository on `:memory:` SQLite, service, handler, hook. Integration test in `tests/integration/kg/` (node-db): 10,000 contacts including unparsed and extension numbers, each phone lookup <1 s through the service.
+- [x] `src/services/kg/contacts/phoneQuery.ts` -- `splitPhoneExtension`, `parseContactQuery(text) → { phone: PhoneQuery|null, text }`, `buildPhoneNeedles(phone, countries)`, `storedPhoneDigits(number)`, `phoneMatches(needles, digits)` -- a pure, reusable matcher (91.5 extracts "who has 079…" with it).
+- [x] `src/repositories/ContactPhoneRepository.ts` -- `listContactPhones(agent_scope?)` → `{contact_id, number, country}[]` from `has_phone` Phones; `findContactsByIds(ids)` → current Contact rows -- the DB read path.
+- [x] `src/services/kg/search/ContactLookupService.ts` -- `findContactsByPhone(query, {limit, default_country?, agent_scope?})` and `searchContacts(query, {entity_types, limit, agent_scope?})` (union rule) -- reusable service API.
+- [x] Facade + types, schema, handler, typed client, snapshot, hook -- the tracer bullet from UI to SQLite.
+- [x] Unit tests: parser/needles (the whole matrix, country pinned), repository on `:memory:` SQLite, service, handler, hook. Integration test in `tests/integration/kg/` (node-db): 10,000 contacts including unparsed and extension numbers, each phone lookup <1 s through the service.
 
 **Acceptance Criteria:**
 
@@ -98,6 +98,14 @@ PR #1146 (90.1) is not merged yet. Its private `phoneKey` dedup key uses the sam
 - `npm run validate:ipc` -- pass
 
 ## Implementation Notes
+
+- `nationalNumber` is not on `NormalizedPhone`; `buildPhoneNeedles` derives it from the `normalizePhoneToE164` result (E.164 digits minus `getCountryCallingCode(country)`), so there is still one parser. Stored countries are checked with `isSupportedCountry` before use.
+- The phone run is the run of phone characters with the most digits in the first 64 chars; an extension directly after it is dropped from both legs.
+- `ContactPhoneRepository.listContactPhones` falls back to `Phone.name` for the number and to `country_code` for the country (legacy rows), and scopes only the contact (never the Phone) under `agent_scope`.
+- `ContactLookupService` calls `FullTextSearchService` directly (the facade's `fullTextSearch` drops `limit`/`agent_scope`). The "both legs" set uses the uncapped phone matches; only phone-only fill is capped.
+- Facade methods `findContactsByPhone` / `searchContacts` wrap the service in `safeExecute`; option types live in `SearchService.types` (`ContactPhoneSearchOptions`, `ContactSearchOptions`).
+- DW-381 logged for `phoneKey` to adopt `splitPhoneExtension` after PR #1146.
+- Perf (node-db, 10,000 contacts): each lookup ~30–70 ms.
 
 ## Spec Change Log
 

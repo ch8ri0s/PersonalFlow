@@ -2,8 +2,8 @@
 title: Implementation readiness — sprint-planning gate 2026-12-07
 checked: 2026-12-07
 baseline: origin/dev 198ca814a (after PR #1139), plus PR #1141 (Epics 89–94, open)
-gate_current: "CONCERNS for the Contact-Focused Release: implementable once PR #1141 merges. All five 2026-12-05 blockers resolved. Concern 2 (PRD lagging the architecture) fixed in the same PR as this report."
-decision: "Olivier: fix concern 2 first, then save the findings. Tracker not regenerated; the Epic 89–94 rows were hand-added in PR #1141."
+gate_current: 'CONCERNS for the Contact-Focused Release: implementable once PR #1141 merges. All five 2026-12-05 blockers resolved. Concern 2 (PRD lagging the architecture) fixed in the same PR as this report.'
+decision: 'Olivier: fix concern 2 first, then save the findings. Tracker not regenerated; the Epic 89–94 rows were hand-added in PR #1141.'
 previous: reviews/implementation-readiness-report-2026-12-05.md
 ---
 
@@ -48,8 +48,8 @@ previous: reviews/implementation-readiness-report-2026-12-05.md
 
 ## Carried from 2026-12-05
 
-- **Epic 60:** run `bmad-correct-course` before any story starts. Row still `backlog`.
-- **70.1 tmpdir fallback naming:** owner decision still open in `deferred-work.md`.
+- **Epic 60:** corrected 2026-12-08 (`sprint-change-proposal-2026-12-08.md`): deferred past the Contact-Focused Release with Epic 47; re-plan items recorded as held blocks in 60-1..60-5.
+- **70.1 tmpdir fallback naming:** done 2026-12-08 (random `mkdtemp`-style name, PR #1143).
 - **70.9** (Windows named pipe + DACL) still `backlog`. Epic 92 handles this: without 70.9, Windows entries are Not verified or manual.
 
 ## Tracking reconciliation

@@ -3940,6 +3940,15 @@
       "createContact": "Cliquez ici pour ajouter un nouveau contact à votre réseau",
       "networkGraph": "Explorez votre graphe de réseau pour visualiser les relations entre contacts",
       "dismiss": "Compris"
+    },
+    "status": {
+      "done": "Terminé",
+      "inProgress": "En cours",
+      "waiting": "En attente",
+      "needsAttention": "Action requise",
+      "failed": "Échec",
+      "notAvailable": "Non disponible",
+      "srPrefix": "{{state}} : "
     }
   },
   "pagination": {

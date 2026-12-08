@@ -1413,6 +1413,7 @@ i18n.use(initReactI18next).init({
             goToDashboard: 'Go to Dashboard',
             startExploring: 'Start Exploring',
           },
+          status: enLocale.onboarding.status,
           tips: {
             cmdK: 'Press Cmd+K to quickly search contacts, companies, and commands',
             sidebar:

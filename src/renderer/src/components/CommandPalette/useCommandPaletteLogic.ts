@@ -215,6 +215,7 @@ export const useCommandPaletteLogic = (
     ) {
       let cancelled = false;
       setIsSemanticSearching(true);
+      setSemanticNotReady(false);
 
       (async () => {
         try {
@@ -242,6 +243,10 @@ export const useCommandPaletteLogic = (
               matchType: 'semantic' as const,
             }));
             setSemanticResults(semanticData);
+          } else {
+            // A failed (or not-ready) answer must not leave the previous
+            // query's matches on screen.
+            setSemanticResults([]);
           }
         } catch {
           // Semantic search failure is non-fatal

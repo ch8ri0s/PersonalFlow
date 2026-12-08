@@ -15,6 +15,18 @@ import { logService } from '../../../utils/logging';
 import { EntityRepository } from '../../../repositories/EntityRepository';
 import { RelationRepository } from '../../../repositories/RelationRepository';
 
+/**
+ * The vector index filters on a single type. With several requested types,
+ * ask it unfiltered and let hydration keep the requested ones
+ * (matchesEntityTypeFilter): filtering on the first type alone dropped every
+ * Company from the command palette's Contact + Company search.
+ */
+function indexTypeFilter(
+  entityTypes: EntityType[] | undefined
+): EntityType | undefined {
+  return entityTypes?.length === 1 ? entityTypes[0] : undefined;
+}
+
 export interface SearchOptions {
   query: string;
   entity_types?: EntityType[];
@@ -218,7 +230,7 @@ export class SemanticSearchService extends BaseService {
           {
             limit: window,
             similarityThreshold: options.similarity_threshold,
-            entityType: options.entity_types?.[0], // Use first type if multiple specified
+            entityType: indexTypeFilter(options.entity_types),
           }
         );
         results = await this.hydrateVectorResults(

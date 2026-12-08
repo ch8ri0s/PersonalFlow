@@ -232,6 +232,67 @@ describe('Hybrid search — integration', () => {
       // No crash, no error.
     });
   });
+
+  describe('Late semantic wiring (Story 91.3)', () => {
+    // Production builds the facade in core-services before the embeddings
+    // stack exists, then injects it from intelligence-services.
+    async function lateWiredFacade(
+      deps: TransformersService
+    ): Promise<SearchServiceFacade> {
+      const late = createSearchServiceFacade(db);
+      await late.initialize();
+      late.setSemanticDependencies(deps, vectorRepo);
+      return late;
+    }
+
+    it('answers SEMANTIC_SEARCH_NOT_READY once wired while the model is not on disk', async () => {
+      const absent = {
+        ...makeStubTransformers(),
+        isEmbeddingModelPresent: () => false,
+      } as unknown as TransformersService;
+      const late = await lateWiredFacade(absent);
+
+      const result = await late.semanticSearch({
+        query: 'stripe recruiter',
+        use_embeddings: true,
+      });
+
+      expect(result.success).toBe(false);
+      expect(result.errorCode).toBe('SEMANTIC_SEARCH_NOT_READY');
+    });
+
+    it('returns Companies as well as Contacts when several types are asked for', async () => {
+      const insert = db.prepare(
+        `INSERT INTO entities (id, type, name, properties, is_current, valid_from, valid_to, created_at, updated_at)
+         VALUES (?, ?, ?, '{}', 1, datetime('now'), NULL, datetime('now'), datetime('now'))`
+      );
+      for (const [id, type, name] of [
+        ['acme-co', 'Company', 'Acme Robotics'],
+        ['ada-c', 'Contact', 'Ada Lovelace'],
+      ] as const) {
+        insert.run(id, type, name);
+        const emb = await transformers.generateEmbedding(name);
+        if (!emb.success || !emb.data) throw new Error('stub embedding failed');
+        await vectorRepo.indexEmbedding(id, emb.data.embedding);
+      }
+      const late = await lateWiredFacade(transformers);
+      // The stub index ignores entityType, so assert what it is asked for.
+      const searchSpy = vi.spyOn(vectorRepo, 'searchSimilar');
+
+      const result = await late.semanticSearch({
+        query: 'Acme Robotics',
+        entity_types: ['Contact', 'Company'],
+        use_embeddings: true,
+        similarity_threshold: -1,
+      });
+
+      expect(result.success).toBe(true);
+      const types = result.data!.map((r) => r.entity.type);
+      expect(types).toContain('Company');
+      expect(types).toContain('Contact');
+      expect(searchSpy.mock.calls[0]?.[1]?.entityType).toBeUndefined();
+    });
+  });
 });
 
 /**

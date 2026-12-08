@@ -424,7 +424,15 @@
     "createContact": "Créer le Contact",
     "deleteContact": "Supprimer le Contact",
     "contactDetails": "Détails du Contact",
+    "workflow": {
+      "failedToCreate": "Échec de la création du contact",
+      "failedToCreateAfterConfirmation": "Échec de la création du contact après confirmation",
+      "failedToCreateMerged": "Échec de la création du contact fusionné",
+      "failedToCreateWithCompany": "Échec de la création du contact avec son entreprise",
+      "failedToUpdate": "Échec de la mise à jour du contact"
+    },
     "form": {
+      "saveFailed": "Échec de l'enregistrement du contact",
       "firstName": "Prénom",
       "firstNamePlaceholder": "Entrez le prénom",
       "lastName": "Nom",
@@ -3008,8 +3016,8 @@
     "createAnyway": "Créer quand même (Non recommandé)",
     "createCompanies": "Créer des entreprises :",
     "loadingGmailSuggestions": "Chargement des suggestions Gmail...",
-    "pageTitle": "Importer des contacts depuis CSV",
-    "pageDescription": "Téléchargez un fichier CSV et associez les colonnes pour importer des contacts",
+    "pageTitle": "Importer des contacts",
+    "pageDescription": "Importez des contacts depuis un fichier CSV ou des fichiers vCard (.vcf)",
     "backToContacts": "Retour aux Contacts",
     "viewHistory": "Voir l'historique",
     "stepUpload": "Télécharger CSV",
@@ -3017,7 +3025,6 @@
     "stepValidation": "Valider les données",
     "stepConfigure": "Configurer",
     "stepImport": "Importer",
-    "uploadCsvFile": "Télécharger un fichier CSV",
     "uploadFailed": "Échec du téléchargement : {{message}}",
     "mappingFailed": "Échec de la sauvegarde des associations : {{message}}",
     "validationFailed": "Échec de la validation : {{message}}",
@@ -3026,7 +3033,66 @@
     "importOptions": "Options d'importation",
     "importOptionsDescription": "Configurez comment vos contacts doivent être importés",
     "back": "Retour",
-    "startImport": "Lancer l'importation"
+    "startImport": "Lancer l'importation",
+    "chooseFilesTitle": "Choisir les fichiers à importer",
+    "chooser": {
+      "chooseFiles": "Choisir des fichiers",
+      "formats": "Un fichier CSV, ou un ou plusieurs fichiers vCard (.vcf).",
+      "dropHint": "Vous pouvez aussi glisser les fichiers ici.",
+      "limits": "CSV jusqu'à 50 Mo. Jusqu'à 50 fichiers vCard, 7 Mo au total.",
+      "parsingCsv": "Lecture du fichier CSV…",
+      "uploadErrorTitle": "Erreur de téléversement",
+      "errors": {
+        "wrongType": "{{name}} n'est pas un fichier CSV ou vCard. Choisissez un fichier .csv ou .vcf.",
+        "mixed": "Choisissez soit un fichier CSV, soit des fichiers vCard, mais pas les deux à la fois.",
+        "multipleCsv": "Choisissez un seul fichier CSV à la fois.",
+        "tooManyFiles": "Choisissez au plus {{max}} fichiers vCard à la fois.",
+        "csvTooLarge": "{{name}} dépasse 50 Mo.",
+        "vcardTotalTooLarge": "Ces fichiers vCard dépassent 7 Mo au total. Choisissez moins de fichiers.",
+        "emptyCsv": "{{name}} est vide."
+      }
+    },
+    "duplicates": {
+      "title": "Gestion des doublons",
+      "description": "Choisissez ce qui arrive aux contacts qui existent déjà",
+      "skipDescription": "Les contacts existants ne sont pas modifiés. Seuls les nouveaux contacts sont créés.",
+      "updateDescription": "Les contacts existants sont mis à jour avec les données du fichier. Les champs vides dans le fichier sont conservés.",
+      "createAnywayDescription": "Tous les contacts sont créés, même s'ils existent déjà. Cela peut créer des doublons."
+    },
+    "vcard": {
+      "title": "Importer des fichiers vCard",
+      "filesHeading_one": "{{count}} fichier choisi",
+      "filesHeading_other": "{{count}} fichiers choisis",
+      "removeFile": "Retirer {{name}}",
+      "startImport": "Importer les contacts",
+      "importing_one": "Importation des contacts de {{count}} fichier…",
+      "importing_other": "Importation des contacts de {{count}} fichiers…",
+      "reportTitle": "Importation terminée",
+      "added_one": "{{count}} contact ajouté",
+      "added_other": "{{count}} contacts ajoutés",
+      "merged_one": "{{count}} contact fusionné",
+      "merged_other": "{{count}} contacts fusionnés",
+      "skipped_one": "{{count}} contact ignoré car il existe déjà",
+      "skipped_other": "{{count}} contacts ignorés car ils existent déjà",
+      "fileNoContacts": "{{name}} : aucun contact trouvé",
+      "fileDuplicate": "{{name}} : même fichier choisi deux fois, importé une seule fois",
+      "notImportedHeading_one": "{{count}} entrée n'a pas été importée",
+      "notImportedHeading_other": "{{count}} entrées n'ont pas été importées",
+      "entryAt": "Entrée {{position}}",
+      "reasons": {
+        "unreadable": "{{name}} dans {{file}} : l'entrée n'a pas pu être lue",
+        "group": "{{name}} dans {{file}} : les groupes ne sont pas importés",
+        "no_name": "{{name}} dans {{file}} : ni nom, ni e-mail, ni numéro de téléphone",
+        "failed": "{{name}} dans {{file}} : le contact n'a pas pu être enregistré"
+      },
+      "photosGroupsNote": "Les photos et les groupes ne sont pas importés.",
+      "failedTitle": "L'importation n'a pas abouti",
+      "failedUnknown": "Une erreur inconnue a interrompu l'importation.",
+      "tryAgain": "Réessayer",
+      "viewContacts": "Voir les contacts",
+      "importMore": "Importer d'autres fichiers",
+      "fileRejected": "{{name}} : le fichier n'a pas pu être lu (trop long ou mal formé), rien n'en a été importé"
+    }
   },
   "analytics": {
     "totalSyncs": "Total des synchronisations",
@@ -3940,6 +4006,15 @@
       "createContact": "Cliquez ici pour ajouter un nouveau contact à votre réseau",
       "networkGraph": "Explorez votre graphe de réseau pour visualiser les relations entre contacts",
       "dismiss": "Compris"
+    },
+    "status": {
+      "done": "Terminé",
+      "inProgress": "En cours",
+      "waiting": "En attente",
+      "needsAttention": "Action requise",
+      "failed": "Échec",
+      "notAvailable": "Non disponible",
+      "srPrefix": "{{state}} : "
     }
   },
   "pagination": {

@@ -400,6 +400,26 @@ describe('IPCHandlerFactory Unit Tests', () => {
       expect(sanitized.user.credentials.api_key).toBe('[REDACTED]');
     });
 
+    it('keeps vCard file contents out of the logged params (Story 90.1)', () => {
+      const sanitizeParams = (factory as any).sanitizeParams.bind(factory);
+      const content = Buffer.from(
+        'BEGIN:VCARD\r\nFN:Ada Lovelace\r\nEND:VCARD\r\n'
+      ).toString('base64');
+
+      const sanitized = sanitizeParams({
+        files: [
+          { name: 'ada.vcf', content_base64: content },
+          { name: 'b.vcf', contentBase64: content },
+        ],
+        duplicate_handling: 'skip',
+      });
+
+      expect(JSON.stringify(sanitized)).not.toContain(content);
+      expect(sanitized.files[0].name).toBe('ada.vcf');
+      expect(sanitized.files[0].content_base64).toBe('[REDACTED]');
+      expect(sanitized.files[1].contentBase64).toBe('[REDACTED]');
+    });
+
     it('should handle non-object parameters safely', () => {
       const sanitizeParams = (factory as any).sanitizeParams.bind(factory);
 

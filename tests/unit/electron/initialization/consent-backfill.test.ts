@@ -20,6 +20,18 @@ vi.mock('../../../../src/utils/logger', () => ({
   },
 }));
 
+// Story 89.1: these suites pin the backfill with the AD-31 list inactive;
+// the 'Gmail hidden' test switches it on.
+vi.mock('../../../../src/shared/hiddenSources', async (importOriginal) =>
+  (await import('../../../helpers/hiddenSourcesMock')).mockHiddenSources(
+    importOriginal
+  )
+);
+
+import {
+  setHiddenSources,
+  resetHiddenSources,
+} from '../../../helpers/hiddenSourcesMock';
 import { logger } from '../../../../src/utils/logger';
 import {
   buildConsentBackfillDeps,
@@ -87,9 +99,46 @@ function createConsentSpy(overrides: Partial<{ grantConsent: any }> = {}) {
   };
 }
 
+beforeEach(() => {
+  setHiddenSources([]);
+});
+
 describe('runConsentBackfill', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+  });
+
+  // Story 89.1 / AD-31 — a hidden source is never marked connected.
+  it('does not grandfather a hidden gmail, still grandfathers Mac Contacts and seals', async () => {
+    resetHiddenSources();
+    const settings = createFakeSettings({
+      [MAC_LAST_IMPORT_KEY]: '2026-01-01T00:00:00.000Z',
+    });
+    const store = createFakeIntegrations(['gmail']);
+    const consentService = createConsentSpy();
+
+    await runConsentBackfill({
+      entityService: store.entityService as any,
+      settingsService: settings as any,
+      consentService: consentService as any,
+    });
+
+    expect(consentService.grantConsent).not.toHaveBeenCalledWith(
+      'gmail',
+      undefined,
+      'grandfathered'
+    );
+    expect(store.entityService.queryEntities).not.toHaveBeenCalledWith({
+      type: 'Integration',
+      properties: { provider: 'gmail', status: 'connected' },
+    });
+    expect(consentService.grantConsent).toHaveBeenCalledTimes(1);
+    expect(consentService.grantConsent).toHaveBeenCalledWith(
+      'mac_contacts',
+      undefined,
+      'grandfathered'
+    );
+    expect(settings.store.get(CONSENT_BACKFILL_SEAL_KEY)).toBe(true);
   });
 
   // AC8 — the seal short-circuits: ONE settings read, nothing else.

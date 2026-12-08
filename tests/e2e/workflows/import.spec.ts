@@ -8,7 +8,7 @@
  *      exercised implicitly by the navigation helper — the previous two
  *      standalone menu tests were folded into this one).
  *   2. Full CSV import through the real UI wizard:
- *      upload (hidden `<input type="file">` in CSVUploadZone)
+ *      upload (hidden `<input type="file">` in ContactFileChooser)
  *      → column mapping (backend auto-detect)
  *      → validation → import options → execution,
  *      then asserts against the DATABASE via IPC read-back:
@@ -110,9 +110,9 @@ test.describe('Import Workflow @regression @workflows', () => {
     await openImportPage(mainWindow);
 
     // ── Step 1: Upload ────────────────────────────────────────────
-    // CSVUploadZone renders a hidden <input type="file"> covering the
-    // drop zone; setInputFiles drives the same onFileInput handler the
-    // user's file picker would.
+    // ContactFileChooser renders a hidden <input type="file"> behind its
+    // "Choose files" button; setInputFiles drives the same change handler
+    // the user's file picker would.
     await mainWindow
       .locator('[data-testid="csv-upload-zone-input"]')
       .setInputFiles(CSV_FIXTURE);

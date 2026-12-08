@@ -41,6 +41,8 @@ export interface UseStreamlinedContactFormReturn {
   validateForm: () => boolean;
   resetForm: () => void;
   clearValidationError: (field: string) => void;
+  /** Surface an error under `field` (use `'submit'` for a failed save). */
+  setValidationError: (field: string, message: string) => void;
 
   // Email management
   addEmail: () => void;
@@ -219,6 +221,10 @@ export const useStreamlinedContactForm = ({
     });
   }, []);
 
+  const setValidationError = useCallback((field: string, message: string) => {
+    setValidationErrors((prev) => ({ ...prev, [field]: message }));
+  }, []);
+
   const resetForm = useCallback(() => {
     setFormData(getInitialFormData());
     setValidationErrors({});
@@ -339,6 +345,7 @@ export const useStreamlinedContactForm = ({
     validateForm,
     resetForm,
     clearValidationError,
+    setValidationError,
 
     // Email management
     addEmail,

@@ -66,6 +66,7 @@ export const defaultIPCSecurityConfig: IPCSecurityConfig = {
     'export:toCsv',
     'bulk-import:execute',
     'bulk-import:validate',
+    'bulk-import:import-vcard',
   ],
 };
 

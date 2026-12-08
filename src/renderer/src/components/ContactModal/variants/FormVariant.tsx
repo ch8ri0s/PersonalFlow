@@ -8,6 +8,7 @@
  */
 
 import React, { useCallback, useEffect } from 'react';
+import { useTranslation } from '../../../hooks';
 import { DialogHeader, DialogTitle, DialogDescription, Button } from '../../ui';
 import StreamlinedContactForm from '../../contact/StreamlinedContactForm';
 import StreamlinedContactAdvanced from '../../contact/StreamlinedContactAdvanced';
@@ -53,6 +54,7 @@ export const FormVariant: React.FC<FormVariantProps> = (props) => {
     isSubmitting,
   } = props;
 
+  const { tContacts } = useTranslation();
   const { formHook, workflowHook, resetAll } = useFormVariantState({
     initialData,
     displayMode,
@@ -73,8 +75,12 @@ export const FormVariant: React.FC<FormVariantProps> = (props) => {
 
   // Memoized error handler for dialogs
   const handleDialogError = useCallback(
-    (error: string) => formHook.clearValidationError(error),
-    [formHook]
+    (message: string) =>
+      formHook.setValidationError(
+        'submit',
+        message && message !== 'submit' ? message : tContacts('form.saveFailed')
+      ),
+    [formHook, tContacts]
   );
 
   return (
@@ -243,6 +249,7 @@ function useFormSubmitHandler({
   onSubmit,
   onCancel,
 }: UseFormSubmitHandlerParams): () => Promise<void> {
+  const { tContacts } = useTranslation();
   return useCallback(async () => {
     if (!formHook.validateForm()) return;
 
@@ -262,10 +269,16 @@ function useFormSubmitHandler({
     if (result.success && !result.requiresConfirmation) {
       onSubmit(formHook.formData, formHook.workflowOptions);
       onCancel();
-    } else if (!result.success && result.error) {
-      formHook.clearValidationError('submit');
+    } else if (!result.success) {
+      // Keep the modal open with the user's input and say why the save failed
+      // (generic message when the failure carries none).
+      formHook.setValidationError(
+        'submit',
+        result.error || tContacts('form.saveFailed')
+      );
     }
   }, [
+    tContacts,
     formHook,
     workflowHook,
     onSubmit,
@@ -307,7 +320,10 @@ interface SubmitErrorProps {
 const SubmitError: React.FC<SubmitErrorProps> = ({ error }) => {
   if (!error) return null;
   return (
-    <div className="p-3 bg-error-50 dark:bg-error-950/30 border border-error-300 dark:border-error-700 rounded">
+    <div
+      role="alert"
+      className="p-3 bg-error-50 dark:bg-error-950/30 border border-error-300 dark:border-error-700 rounded"
+    >
       <p className="text-error-700 dark:text-error-300 text-sm">{error}</p>
     </div>
   );

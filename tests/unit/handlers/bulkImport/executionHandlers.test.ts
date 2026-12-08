@@ -159,6 +159,26 @@ describe('executionHandlers', () => {
       });
     });
 
+    it('keeps the engine skipped list off the CSV response (Story 90.1)', async () => {
+      setupParsableSession();
+      (services.bulkImportService.bulkImport as any).mockResolvedValue({
+        success: true,
+        data: { total_processed: 1, created: [], skipped: [{ id: 'c1' }] },
+      });
+
+      const config = registeredHandlers.get('bulk-import:execute')!;
+      const result = await config.handler({
+        session_id: 'session-123',
+        mappings: sampleMappings,
+        import_options: { duplicate_handling: 'skip' },
+      });
+
+      expect(result).toEqual({
+        success: true,
+        data: { total_processed: 1, created: [], session_id: 'session-123' },
+      });
+    });
+
     it('defaults batch_size to 100 and sets auto_deduplicate:false for create_anyway', async () => {
       setupParsableSession();
       (services.bulkImportService.bulkImport as any).mockResolvedValue({

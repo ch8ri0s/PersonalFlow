@@ -18,6 +18,16 @@ import {
   type DeepScanDeps,
 } from '../../../../../src/services/kg/workflows/DuplicateScanDeepGmail';
 
+// Story 89.1: pins the deep-scan wiring with the AD-31 list inactive (the
+// hidden-Gmail skip is covered in DuplicateScanDeepGmail.test.ts).
+vi.mock('../../../../../src/shared/hiddenSources', async (importOriginal) =>
+  (await import('../../../../helpers/hiddenSourcesMock')).mockHiddenSources(
+    importOriginal
+  )
+);
+import { setHiddenSources } from '../../../../helpers/hiddenSourcesMock';
+setHiddenSources([]);
+
 vi.mock('../../../../../src/utils/logger', () => ({
   logger: {
     info: vi.fn(),

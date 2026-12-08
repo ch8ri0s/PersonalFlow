@@ -21,6 +21,16 @@ vi.unmock('better-sqlite3');
 vi.unmock('better-sqlite3-multiple-ciphers');
 import Database from 'better-sqlite3';
 
+// Story 89.1: the backfill retry below grandfathers Gmail, which the AD-31
+// list hides; this suite pins the audit atomicity with the list inactive.
+vi.mock('../../../src/shared/hiddenSources', async (importOriginal) =>
+  (await import('../../helpers/hiddenSourcesMock')).mockHiddenSources(
+    importOriginal
+  )
+);
+import { setHiddenSources } from '../../helpers/hiddenSourcesMock';
+setHiddenSources([]);
+
 import { ConsentService } from '../../../src/services/kg/privacy/ConsentService';
 import { AuditLogService } from '../../../src/services/kg/privacy/AuditLogService';
 import {

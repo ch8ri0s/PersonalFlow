@@ -52,7 +52,7 @@ export interface InitializationResult {
 
 export class InitializationManager {
   private static instance: InitializationManager;
-  private serviceHealth: Map<string, ServiceHealth> = new Map();
+  private readonly serviceHealth: Map<string, ServiceHealth> = new Map();
   private db: MainDatabaseService | null = null;
   private secureConfig: SecureConfigService | null = null;
 
@@ -127,7 +127,10 @@ export class InitializationManager {
       return;
     }
 
-    const plugins = pluginRegistry.listPlugins();
+    // AD-31: hidden sources are not part of this release — no health row.
+    const plugins = pluginRegistry
+      .listPlugins()
+      .filter(({ status }) => status !== 'hidden');
 
     const healthChecks = plugins.map(async ({ name, status }) => {
       const health = this.createServiceHealth(
@@ -436,8 +439,7 @@ export class InitializationManager {
       // already visible, so an O(whole-database) scan here froze launch on
       // large databases. Structural corruption is still detected.
       const integrityRow = (await db.get('PRAGMA quick_check')) as
-        | { quick_check?: string }
-        | undefined;
+        { quick_check?: string } | undefined;
       const integrityResult = integrityRow?.quick_check ?? 'unknown';
       const integrityOk = integrityResult === 'ok';
 
@@ -451,8 +453,7 @@ export class InitializationManager {
 
       // Test basic query
       const result = (await db.get('SELECT 1 as test')) as
-        | { test?: number }
-        | undefined;
+        { test?: number } | undefined;
       if (!result || result.test !== 1) {
         return { success: false, error: 'Database query test failed' };
       }

@@ -50,6 +50,7 @@ exports[`IPC Contract Integrity > channel snapshot > registered channel list mat
   "bulk-import:get-preview",
   "bulk-import:get-progress",
   "bulk-import:get-session",
+  "bulk-import:import-vcard",
   "bulk-import:upload-csv",
   "bulk-import:validate",
   "calendar:connect",

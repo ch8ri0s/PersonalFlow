@@ -159,6 +159,25 @@ describe('InitializationManager.registerPluginHealth', () => {
     expect(appleHealth!.status).toBe(ServiceStatus.READY);
   });
 
+  it('registers no health row for a hidden plugin (Story 89.1, AD-31)', async () => {
+    const manager = await createFreshManager();
+    const registry = createMockPluginRegistry([
+      { name: 'gmail', status: 'hidden' },
+      {
+        name: 'apple-contacts',
+        status: 'loaded',
+        healthResult: { ok: true, message: 'syncing' },
+      },
+    ]);
+
+    await manager.registerPluginHealth(registry);
+
+    expect(manager.getServiceHealth('gmail')).toBeUndefined();
+    expect(manager.getServiceHealth('apple-contacts')!.status).toBe(
+      ServiceStatus.READY
+    );
+  });
+
   it('registers DEGRADED health for loaded plugins with failing healthCheck', async () => {
     const manager = await createFreshManager();
     const registry = createMockPluginRegistry([

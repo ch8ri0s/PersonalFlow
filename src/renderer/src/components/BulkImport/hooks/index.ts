@@ -16,5 +16,8 @@ export {
 // Validation Hooks
 export { useMappingValidation } from './useMappingValidation';
 
-// File Validation Hooks
-export { useFileValidation } from './useFileValidation';
+// File chooser (Story 90.1)
+export {
+  useContactFileChooser,
+  classifyChosenFiles,
+} from './useContactFileChooser';

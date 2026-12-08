@@ -167,10 +167,7 @@ describe('VCardImportFlow', () => {
     expect(screen.getByTestId('vcard-report-files')).toHaveTextContent(
       'big.vcf: the file could not be read'
     );
-    expect(screen.getByTestId('vcard-report')).toHaveAttribute(
-      'role',
-      'status'
-    );
+    expect(screen.getByTestId('vcard-report').tagName).toBe('OUTPUT');
     expect(
       screen.getByRole('heading', { name: 'Import finished' })
     ).toHaveFocus();

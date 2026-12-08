@@ -1,23 +1,30 @@
 // SPDX-License-Identifier: EUPL-1.2
 /**
- * Step 1 of 3, "Welcome" (Story 93.1): renders inside the onboarding frame.
- * Entering it records step 1. The footer offers Skip (→ step 2) until a
- * contact is stored; the contact count is Story 93.3's, so it is 0 here.
+ * Step 1 of 3, "Bring your contacts in" (Stories 93.1, 93.3): renders inside
+ * the onboarding frame. Entering it records step 1. The content is the list of
+ * supported ways in. The footer offers Skip (→ step 2) while no contact is
+ * stored, then a primary "Continue with {count} contacts"; it holds back until
+ * the first count read resolves. Step 1 never navigates by itself.
  */
 import React, { useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from '../hooks/app/useTranslation';
 import { useOnboarding } from '../hooks/app/useOnboarding';
-import { OnboardingPane } from './onboarding/frame/OnboardingPane';
+import {
+  OnboardingPane,
+  ONBOARDING_HEADING_ID,
+} from './onboarding/frame/OnboardingPane';
 import { OnboardingFooter } from './onboarding/frame/OnboardingFooter';
 import { LanguageControl } from './onboarding/frame/LanguageControl';
 import { ONBOARDING_STEP_ROUTES } from './onboarding/frame/onboardingSteps';
-import { WelcomePathButtons } from './onboarding/WelcomePathButtons';
+import { WaysInList } from './onboarding/step1/WaysInList';
+import { useStoredContactCount } from './onboarding/step1/useStoredContactCount';
 
 export const Welcome: React.FC = () => {
   const navigate = useNavigate();
   const { t } = useTranslation();
   const { recordStep } = useOnboarding();
+  const contactCount = useStoredContactCount();
 
   useEffect(() => {
     void recordStep(1);
@@ -32,17 +39,18 @@ export const Welcome: React.FC = () => {
       title={t('onboarding.steps.welcome.title')}
       lede={t('onboarding.steps.welcome.lede')}
       headerAction={<LanguageControl />}
-      privacy={t('onboarding.steps.welcome.privacy')}
+      headingId={ONBOARDING_HEADING_ID}
+      privacy={t('onboarding.contacts.privacy')}
       footer={
         <OnboardingFooter
           kind="step1"
-          contactCount={0}
+          contactCount={contactCount}
           onSkip={toStep2}
           onContinue={toStep2}
         />
       }
     >
-      <WelcomePathButtons />
+      <WaysInList labelledBy={ONBOARDING_HEADING_ID} />
     </OnboardingPane>
   );
 };

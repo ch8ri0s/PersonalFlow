@@ -12,24 +12,23 @@
  *   failure.
  * - step 3: Back only.
  *
- * Back never undoes work. Continue appearing takes no focus.
+ * Back never undoes work. Continue appearing takes no focus, and the forward
+ * control is one button element whatever it reads (DW-583). Step 1 holds it
+ * back while the contact count is pending (`null`).
  */
 import React from 'react';
 import { ChevronLeft } from 'lucide-react';
 import { useTranslation } from '../../../hooks/app/useTranslation';
 import { buttonVariants } from '../../../ui/shadcn/button';
-import {
-  SetupTextLink,
-  setupCn,
-  setupFocusRing,
-} from '../../../components/setup';
+import { setupCn, setupFocusRing, setupText } from '../../../components/setup';
 
 export type GuideResult = 'none' | 'success' | 'failed';
 
 export type OnboardingFooterProps =
   | {
       kind: 'step1';
-      contactCount: number;
+      /** Stored contacts; `null` while the first read is pending. */
+      contactCount: number | null;
       onSkip: () => void;
       onContinue: () => void;
     }
@@ -77,64 +76,97 @@ const FooterButton: React.FC<{
   </button>
 );
 
-/** The right-hand control of each footer kind. */
-const FooterForward: React.FC<OnboardingFooterProps> = (props) => {
+interface ForwardControl {
+  variant: 'link' | 'default' | 'outline';
+  label: string;
+  onClick: () => void;
+  testId: 'onboarding-skip' | 'onboarding-continue';
+}
+
+/** The right-hand control of each footer kind; `null` when there is none. */
+const useForwardControl = (
+  props: OnboardingFooterProps
+): ForwardControl | null => {
   const { t } = useTranslation();
-  const skip = (onSkip: () => void) => (
-    <span data-testid="onboarding-skip" className="inline-flex">
-      <SetupTextLink onClick={onSkip}>
-        {t('onboarding.steps.skip')}
-      </SetupTextLink>
-    </span>
-  );
+  const skip = (onSkip: () => void): ForwardControl => ({
+    variant: 'link',
+    label: t('onboarding.steps.skip'),
+    onClick: onSkip,
+    testId: 'onboarding-skip',
+  });
+  const proceed = (
+    label: string,
+    onClick: () => void,
+    variant: 'default' | 'outline' = 'default'
+  ): ForwardControl => ({
+    variant,
+    label,
+    onClick,
+    testId: 'onboarding-continue',
+  });
 
   switch (props.kind) {
     case 'step1':
-      return props.contactCount > 0 ? (
-        <FooterButton
-          variant="default"
-          onClick={props.onContinue}
-          testId="onboarding-continue"
-        >
-          {t('onboarding.steps.continueWithContacts', {
-            count: props.contactCount,
-          })}
-        </FooterButton>
-      ) : (
-        skip(props.onSkip)
-      );
+      // Pending: hold the control back so Skip never flashes into Continue.
+      if (props.contactCount === null) return null;
+      return props.contactCount > 0
+        ? proceed(
+            t('onboarding.steps.continueWithContacts', {
+              count: props.contactCount,
+            }),
+            props.onContinue
+          )
+        : skip(props.onSkip);
     case 'step2':
-      return props.hasStatus ? (
-        <FooterButton
-          variant="default"
-          onClick={props.onContinue}
-          testId="onboarding-continue"
-        >
-          {t('onboarding.steps.continue')}
-        </FooterButton>
-      ) : (
-        skip(props.onSkip)
-      );
+      return props.hasStatus
+        ? proceed(t('onboarding.steps.continue'), props.onContinue)
+        : skip(props.onSkip);
     case 'guide':
-      return (
-        <FooterButton
-          variant={props.result === 'success' ? 'default' : 'outline'}
-          onClick={props.onContinue}
-          testId="onboarding-continue"
-        >
-          {props.result === 'failed'
-            ? t('onboarding.steps.continueWithoutAi')
-            : t('onboarding.steps.continue')}
-        </FooterButton>
+      return proceed(
+        props.result === 'failed'
+          ? t('onboarding.steps.continueWithoutAi')
+          : t('onboarding.steps.continue'),
+        props.onContinue,
+        props.result === 'success' ? 'default' : 'outline'
       );
     default:
       return null;
   }
 };
 
+/**
+ * One `<button>` that swaps label, variant and handler (DW-583): a focused
+ * Skip that becomes Continue is the same DOM node, so focus stays on it.
+ * Skip is styled as the underlined text link (24px hit height).
+ */
+const FooterForward: React.FC<{ control: ForwardControl }> = ({ control }) => (
+  <button
+    type="button"
+    data-testid={control.testId}
+    data-variant={control.variant}
+    onClick={control.onClick}
+    className={setupCn(
+      control.variant === 'link'
+        ? [
+            'inline-flex min-h-setup-link-min-height items-center rounded-setup-sm text-left',
+            setupText.link,
+          ]
+        : [
+            buttonVariants({ variant: control.variant }),
+            NAV_BUTTON,
+            control.variant === 'default' && ONBOARDING_PRIMARY_BUTTON,
+          ],
+      setupFocusRing
+    )}
+  >
+    {control.label}
+  </button>
+);
+
 export const OnboardingFooter: React.FC<OnboardingFooterProps> = (props) => {
   const { t } = useTranslation();
   const onBack = props.kind === 'step1' ? null : props.onBack;
+  const forward = useForwardControl(props);
 
   return (
     <div
@@ -150,7 +182,7 @@ export const OnboardingFooter: React.FC<OnboardingFooterProps> = (props) => {
       ) : (
         <span />
       )}
-      <FooterForward {...props} />
+      {forward ? <FooterForward control={forward} /> : <span />}
     </div>
   );
 };

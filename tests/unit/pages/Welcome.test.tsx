@@ -1,18 +1,45 @@
 /**
  * @vitest-environment happy-dom
  *
- * Step 1 of 3 inside the onboarding frame (Story 93.1). The interim content
- * keeps today's three path buttons (same test ids) until Story 93.3 / 89.2.
+ * Step 1 of 3 inside the onboarding frame (Stories 93.1, 93.3): the supported
+ * ways in, the live contact count in the footer, and no hidden source.
  */
-import React from 'react';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import React, { useSyncExternalStore } from 'react';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import {
+  render,
+  screen,
+  fireEvent,
+  waitFor,
+  act,
+  within,
+} from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import '@testing-library/jest-dom';
+import enLocale from '../../../src/renderer/src/i18n/locales/en.json';
+import frLocale from '../../../src/renderer/src/i18n/locales/fr.json';
+import { HIDDEN_SOURCES } from '../../../src/shared/hiddenSources';
+import {
+  resetWaysInSession,
+  setWayInState,
+} from '../../../src/renderer/src/pages/onboarding/step1/waysInSession';
 
 const mockNavigate = vi.fn();
 const mockRecordStep = vi.fn().mockResolvedValue(undefined);
 const mockCompleteOnboarding = vi.fn().mockResolvedValue(undefined);
+
+/** The stored contact count the page sees; `setCount` re-renders it. */
+const count = vi.hoisted(() => {
+  const listeners = new Set<() => void>();
+  return {
+    value: 0 as number | null,
+    listeners,
+    set(next: number | null) {
+      this.value = next;
+      listeners.forEach((listener) => listener());
+    },
+  };
+});
 
 vi.mock('react-router-dom', async (importOriginal) => ({
   ...(await importOriginal<typeof import('react-router-dom')>()),
@@ -31,6 +58,20 @@ vi.mock('../../../src/renderer/src/hooks/app/useOnboarding', () => ({
   }),
 }));
 
+vi.mock(
+  '../../../src/renderer/src/pages/onboarding/step1/useStoredContactCount',
+  () => ({
+    useStoredContactCount: () =>
+      useSyncExternalStore(
+        (listener: () => void) => {
+          count.listeners.add(listener);
+          return () => count.listeners.delete(listener);
+        },
+        () => count.value
+      ),
+  })
+);
+
 const { Welcome } = await import('../../../src/renderer/src/pages/Welcome');
 
 const renderWelcome = () =>
@@ -40,9 +81,36 @@ const renderWelcome = () =>
     </MemoryRouter>
   );
 
+type Platform = 'darwin' | 'win32' | 'linux';
+let previousElectron: typeof window.electron;
+const setPlatform = (platform: Platform) => {
+  window.electron = { platform } as typeof window.electron;
+};
+
+const rowTitles = () =>
+  within(screen.getByRole('list', { name: /Bring your contacts in/ }))
+    .getAllByRole('button')
+    .map((button) => button.querySelector('[id$="-title"]')?.textContent);
+
+/** Every string value under `node`. */
+const strings = (node: unknown): string[] =>
+  typeof node === 'string'
+    ? [node]
+    : Object.values(node as Record<string, unknown>).flatMap(strings);
+
+const hiddenSourcePattern = new RegExp(HIDDEN_SOURCES.join('|'), 'i');
+
 describe('Welcome (step 1 of 3)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    resetWaysInSession();
+    count.value = 0;
+    previousElectron = window.electron;
+    setPlatform('darwin');
+  });
+
+  afterEach(() => {
+    window.electron = previousElectron;
   });
 
   it('renders inside an onboarding pane as step 1', () => {
@@ -64,7 +132,7 @@ describe('Welcome (step 1 of 3)', () => {
   it('shows the privacy line', () => {
     renderWelcome();
     expect(screen.getByTestId('onboarding-privacy')).toHaveTextContent(
-      'Contacts you add are stored on this computer.'
+      'Your contacts stay on this computer.'
     );
   });
 
@@ -76,15 +144,97 @@ describe('Welcome (step 1 of 3)', () => {
     );
   });
 
-  describe('interim path buttons (until Story 93.3)', () => {
-    it.each([
-      ['welcome-path-gmail', '/onboarding/gmail'],
-      ['welcome-path-linkedin', '/onboarding/linkedin'],
-      ['welcome-path-manual', '/onboarding/manual'],
-    ])('%s navigates to %s', (testId, route) => {
+  describe('ways in', () => {
+    it('macOS: three equal choice rows, labelled by the step h1', () => {
       renderWelcome();
-      fireEvent.click(screen.getByTestId(testId));
+      const heading = screen.getByRole('heading', { level: 1 });
+      const list = screen.getByRole('list', { name: /Bring your contacts in/ });
+      expect(list).toHaveAttribute('aria-labelledby', heading.id);
+      expect(rowTitles()).toEqual([
+        'Apple Contacts',
+        'Import a file',
+        'Create a contact',
+      ]);
+      expect(within(list).getAllByRole('listitem')).toHaveLength(3);
+      within(list)
+        .getAllByRole('listitem')
+        .forEach((row) => expect(row).toHaveAttribute('data-state', 'idle'));
+      // The import row has no export pointer on macOS.
+      expect(
+        screen.queryByText(/Export your contacts/)
+      ).not.toBeInTheDocument();
+    });
+
+    it.each(['win32', 'linux'] as const)(
+      '%s: two rows (no Apple row) and the import row points at exporting',
+      (platform) => {
+        setPlatform(platform);
+        renderWelcome();
+        expect(rowTitles()).toEqual(['Import a file', 'Create a contact']);
+        expect(screen.queryByText('Apple Contacts')).not.toBeInTheDocument();
+        expect(
+          screen.getByText(
+            'From another app? Export your contacts as a CSV or vCard file first.'
+          )
+        ).toBeInTheDocument();
+        expect(screen.getByTestId('onboarding-skip')).toBeInTheDocument();
+      }
+    );
+
+    it.each([
+      ['Apple Contacts', '/settings'],
+      ['Import a file', '/import-contacts'],
+      ['Create a contact', '/onboarding/manual'],
+    ])('activating "%s" opens %s (interim, no dead row)', (title, route) => {
+      renderWelcome();
+      fireEvent.click(screen.getByRole('button', { name: title }));
       expect(mockNavigate).toHaveBeenCalledWith(route);
+    });
+
+    it('a row used this session keeps its state when step 1 mounts again', () => {
+      setWayInState('createContact', {
+        state: 'done',
+        status: { words: '1 contact added' },
+      });
+      renderWelcome();
+      const rows = screen.getAllByRole('listitem');
+      expect(rows.map((row) => row.getAttribute('data-state'))).toEqual([
+        'idle',
+        'idle',
+        'done',
+      ]);
+      expect(rows[2]).toHaveTextContent('1 contact added');
+    });
+  });
+
+  describe('no hidden source', () => {
+    it.each(['darwin', 'win32'] as const)(
+      '%s: no step-1 text names a hidden source',
+      (platform) => {
+        setPlatform(platform);
+        count.value = 0;
+        const { unmount } = renderWelcome();
+        expect(document.body.textContent).not.toMatch(hiddenSourcePattern);
+        unmount();
+        count.value = 4;
+        renderWelcome();
+        expect(document.body.textContent).not.toMatch(hiddenSourcePattern);
+      }
+    );
+
+    it.each([
+      ['en', enLocale],
+      ['fr', frLocale],
+    ])('%s: no step-1 string names a hidden source', (_lang, locale) => {
+      const values = [
+        ...strings(locale.onboarding.contacts),
+        ...strings(locale.onboarding.steps.welcome),
+        ...strings(locale.onboarding.steps.continueWithContacts_one),
+        ...strings(locale.onboarding.steps.continueWithContacts_other),
+        locale.onboarding.steps.skip,
+      ];
+      expect(values.length).toBeGreaterThan(8);
+      values.forEach((value) => expect(value).not.toMatch(hiddenSourcePattern));
     });
   });
 
@@ -92,6 +242,23 @@ describe('Welcome (step 1 of 3)', () => {
     it('has no Back', () => {
       renderWelcome();
       expect(screen.queryByTestId('onboarding-back')).not.toBeInTheDocument();
+    });
+
+    it('fresh install: Skip, no Continue', () => {
+      renderWelcome();
+      expect(screen.getByRole('button', { name: 'Skip' })).toBeInTheDocument();
+      expect(
+        screen.queryByTestId('onboarding-continue')
+      ).not.toBeInTheDocument();
+    });
+
+    it('holds the forward control back while the first count read is pending', () => {
+      count.value = null;
+      renderWelcome();
+      expect(screen.queryByTestId('onboarding-skip')).not.toBeInTheDocument();
+      expect(
+        screen.queryByTestId('onboarding-continue')
+      ).not.toBeInTheDocument();
     });
 
     it('Skip goes to step 2 without completing onboarding', async () => {
@@ -104,11 +271,42 @@ describe('Welcome (step 1 of 3)', () => {
       expect(mockCompleteOnboarding).not.toHaveBeenCalled();
     });
 
-    it('offers no Continue while no contact is stored (count wiring is 93.3)', () => {
+    it('contacts stored: a primary "Continue with 512 contacts" that takes no focus', () => {
+      count.value = null;
       renderWelcome();
-      expect(
-        screen.queryByTestId('onboarding-continue')
-      ).not.toBeInTheDocument();
+      const heading = screen.getByRole('heading', { level: 1 });
+      expect(heading).toHaveFocus();
+
+      act(() => count.set(512));
+      const proceed = screen.getByTestId('onboarding-continue');
+      expect(proceed).toHaveTextContent('Continue with 512 contacts');
+      expect(proceed).toHaveAttribute('data-variant', 'default');
+      expect(heading).toHaveFocus();
+
+      fireEvent.click(proceed);
+      expect(mockNavigate).toHaveBeenCalledWith('/onboarding/ai');
+    });
+
+    it('a focused Skip that becomes Continue keeps focus on the same element (DW-583)', () => {
+      renderWelcome();
+      const skip = screen.getByRole('button', { name: 'Skip' });
+      skip.focus();
+      expect(skip).toHaveFocus();
+
+      act(() => count.set(3));
+      const proceed = screen.getByTestId('onboarding-continue');
+      expect(proceed).toBe(skip);
+      expect(proceed).toHaveFocus();
+      expect(proceed).toHaveTextContent('Continue with 3 contacts');
+    });
+
+    it('never navigates by itself when the count changes', () => {
+      count.value = null;
+      renderWelcome();
+      act(() => count.set(0));
+      act(() => count.set(1));
+      act(() => count.set(40));
+      expect(mockNavigate).not.toHaveBeenCalled();
     });
   });
 });

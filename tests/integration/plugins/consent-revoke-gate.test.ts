@@ -39,6 +39,16 @@ vi.unmock('better-sqlite3-multiple-ciphers');
 import Database from 'better-sqlite3';
 import { randomUUID } from 'node:crypto';
 
+// Story 89.1: the Story 62.1 grandfathering below covers Gmail, which the
+// AD-31 list hides; this suite pins the hidden code with the list inactive.
+vi.mock('../../../src/shared/hiddenSources', async (importOriginal) =>
+  (await import('../../helpers/hiddenSourcesMock')).mockHiddenSources(
+    importOriginal
+  )
+);
+import { setHiddenSources } from '../../helpers/hiddenSourcesMock';
+setHiddenSources([]);
+
 // The ONLY mocked seam: the native AppleScript/JXA contacts bridge.
 const bridgeMocks = vi.hoisted(() => ({
   getStatus: vi.fn(),

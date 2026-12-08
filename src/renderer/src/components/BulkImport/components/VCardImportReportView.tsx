@@ -77,7 +77,7 @@ export const VCardImportReportView: React.FC<VCardImportReportViewProps> = ({
 }) => {
   const { t } = useTranslation();
   return (
-    <div data-testid="vcard-report" role="status" className="space-y-4">
+    <output data-testid="vcard-report" className="block space-y-4">
       <h3
         ref={headingRef}
         tabIndex={-1}
@@ -95,6 +95,6 @@ export const VCardImportReportView: React.FC<VCardImportReportViewProps> = ({
       <p className="text-sm text-muted-foreground">
         {t('bulkImport.vcard.photosGroupsNote')}
       </p>
-    </div>
+    </output>
   );
 };

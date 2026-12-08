@@ -143,8 +143,7 @@ export const VCardImportFlow: React.FC<VCardImportFlowProps> = ({
 
   if (state.status === 'importing') {
     return (
-      <div
-        role="status"
+      <output
         aria-busy="true"
         data-testid="vcard-importing"
         className="flex flex-col items-center gap-3 py-8"
@@ -159,7 +158,7 @@ export const VCardImportFlow: React.FC<VCardImportFlowProps> = ({
         >
           {t('bulkImport.vcard.importing', { count: files.length })}
         </h2>
-      </div>
+      </output>
     );
   }
 

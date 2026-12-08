@@ -120,14 +120,15 @@ function latin1FromBytes(bytes: Uint8Array): string {
   let out = '';
   const CHUNK = 0x8000;
   for (let i = 0; i < bytes.length; i += CHUNK) {
-    out += String.fromCharCode(...bytes.subarray(i, i + CHUNK));
+    out += String.fromCodePoint(...bytes.subarray(i, i + CHUNK));
   }
   return out;
 }
 
 function bytesFromLatin1(text: string): Uint8Array {
   const bytes = new Uint8Array(text.length);
-  for (let i = 0; i < text.length; i++) bytes[i] = text.charCodeAt(i) & 0xff;
+  for (let i = 0; i < text.length; i++)
+    bytes[i] = (text.codePointAt(i) ?? 0) & 0xff;
   return bytes;
 }
 
@@ -341,7 +342,7 @@ function decodeQuotedPrintable(value: string): Uint8Array {
       bytes.push(Number.parseInt(value.slice(i + 1, i + 3), 16));
       i += 2;
     } else {
-      bytes.push(value.charCodeAt(i) & 0xff);
+      bytes.push((value.codePointAt(i) ?? 0) & 0xff);
     }
   }
   return Uint8Array.from(bytes);

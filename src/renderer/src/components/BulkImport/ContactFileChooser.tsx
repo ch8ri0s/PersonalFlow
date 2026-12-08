@@ -133,17 +133,14 @@ export const ContactFileChooser: React.FC<ContactFileChooserProps> = ({
           aria-hidden="true"
         />
         {isUploading && (
-          <div
-            role="status"
-            className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-background/80 rounded-lg"
-          >
+          <output className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-background/80 rounded-lg">
             <span aria-hidden="true">
               <LoadingSpinner size="md" centered={false} />
             </span>
             <p className="text-sm text-muted-foreground">
               {t('bulkImport.chooser.parsingCsv')}
             </p>
-          </div>
+          </output>
         )}
       </div>
 

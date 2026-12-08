@@ -275,9 +275,8 @@ describe('ManualOnboarding page', () => {
         screen.getByRole('button', { name: /Continue to App/i })
       );
 
-      expect(mockNavigate).toHaveBeenCalledWith(
-        '/onboarding/complete?path=manual&contacts=1'
-      );
+      // Story 93.3: back to step 1, whose footer shows the count.
+      expect(mockNavigate).toHaveBeenCalledWith('/welcome');
     });
 
     it('increments contacts counter when adding multiple contacts', async () => {
@@ -309,14 +308,12 @@ describe('ManualOnboarding page', () => {
         expect(screen.getByText('Contact Created!')).toBeInTheDocument();
       });
 
-      // Continue should have contacts=2
+      // Continue returns to step 1 after several contacts too
       await user.click(
         screen.getByRole('button', { name: /Continue to App/i })
       );
 
-      expect(mockNavigate).toHaveBeenCalledWith(
-        '/onboarding/complete?path=manual&contacts=2'
-      );
+      expect(mockNavigate).toHaveBeenCalledWith('/welcome');
     });
   });
 

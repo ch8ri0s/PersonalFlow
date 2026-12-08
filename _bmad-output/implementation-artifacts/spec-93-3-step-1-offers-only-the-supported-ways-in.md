@@ -2,7 +2,7 @@
 title: 'Story 93.3: Step 1 offers only the supported ways in'
 type: 'feature'
 created: '2026-12-08'
-status: 'in-review'
+status: 'done'
 baseline_commit: '0a73fdee1ddd39f2788a879df48a0b7238238455'
 route: 'dispatch'
 review_loop_iteration: 0
@@ -92,6 +92,22 @@ context:
 ## Spec Change Log
 
 ## Review Triage Log
+
+| #   | Finding                                                                                                       | Layer                   | Verdict | Action                                                                                                     |
+| --- | ------------------------------------------------------------------------------------------------------------- | ----------------------- | ------- | ---------------------------------------------------------------------------------------------------------- |
+| 1   | Interim Create row → legacy manual page whose Continue jumps to step 3, skipping step 1's Continue and step 2 | blind                   | medium  | patch: manual page returns to step 1                                                                       |
+| 2   | A first count read that never settles leaves step 1 with no forward control                                   | blind, edge-case        | low     | patch: 5 s timeout falls back to Skip                                                                      |
+| 3   | No non-mocked test drives a non-zero count to "Continue with N" or asserts the getByType args                 | verification-gap        | medium  | patch: frame test with total 3                                                                             |
+| 4   | Footer Skip copies SetupTextLink's class string                                                               | blind                   | low     | patch: shared `setupTextLinkClass`                                                                         |
+| 5   | CI workflow comment cites the deleted gmail error-paths spec                                                  | edge-case               | low     | patch: reword                                                                                              |
+| 6   | Interim activations never write the session store, so Done is unreachable until 93.4–93.6                     | blind                   | low     | patch: stated in DW-620                                                                                    |
+| 7   | Graph empty card still routes to `/onboarding/linkedin`                                                       | verification-gap, blind | low     | defer: DW-622 (pre-existing)                                                                               |
+| 8   | Integration count test bypasses the IPC handler                                                               | blind                   | low     | reject: #3 asserts the renderer call args; handler lightweight branch passes the result through unchanged  |
+| 9   | Count refetches on company/tag changes; no test for count dropping to 0                                       | blind                   | low     | reject: one cheap COUNT per coalesced batch; the drop is the same single-button swap                       |
+| 10  | Hidden-source test checks text only, substring match                                                          | blind                   | low     | reject: no attribute in step 1 carries a source name; whole-word match adds complexity for no current case |
+| 11  | Deleted gmail e2e specs leave the hidden page untested; old retro doc cites one                               | blind                   | low     | reject: AD-31 hidden code is unreachable; specs recoverable from history; retro doc is historical          |
+| 12  | DW-583 closed before merge; spec/tracker status mismatch; wip commit                                          | blind                   | false   | statuses move with the build workflow; the PR squash-merges                                                |
+| 13  | Storybook: decorator writes store during render, leaks `window.electron`, duplicate heading ids on autodocs   | blind, edge-case        | low     | reject: storybook-only, no user impact                                                                     |
 
 ## Verification
 

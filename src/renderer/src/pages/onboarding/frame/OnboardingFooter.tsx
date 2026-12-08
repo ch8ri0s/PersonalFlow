@@ -20,7 +20,11 @@ import React from 'react';
 import { ChevronLeft } from 'lucide-react';
 import { useTranslation } from '../../../hooks/app/useTranslation';
 import { buttonVariants } from '../../../ui/shadcn/button';
-import { setupCn, setupFocusRing, setupText } from '../../../components/setup';
+import {
+  setupCn,
+  setupFocusRing,
+  setupTextLinkClass,
+} from '../../../components/setup';
 
 export type GuideResult = 'none' | 'success' | 'failed';
 
@@ -147,10 +151,7 @@ const FooterForward: React.FC<{ control: ForwardControl }> = ({ control }) => (
     onClick={control.onClick}
     className={setupCn(
       control.variant === 'link'
-        ? [
-            'inline-flex min-h-setup-link-min-height items-center rounded-setup-sm text-left',
-            setupText.link,
-          ]
+        ? setupTextLinkClass
         : [
             buttonVariants({ variant: control.variant }),
             NAV_BUTTON,

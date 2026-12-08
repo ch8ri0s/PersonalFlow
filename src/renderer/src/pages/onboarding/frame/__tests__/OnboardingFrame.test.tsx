@@ -267,6 +267,24 @@ describe('OnboardingFrame', () => {
     expect(document.body.textContent).not.toMatch(pattern);
   });
 
+  it('feeds the stored contact count to the step-1 footer (Story 93.3)', async () => {
+    window.kg.entity.getByType = vi.fn().mockResolvedValue({
+      success: true,
+      data: { entities: [], total: 3 },
+    });
+    renderAt('/welcome');
+    await expectStep(1, 'Bring your contacts in');
+
+    const proceed = await screen.findByTestId('onboarding-continue');
+    expect(proceed).toHaveTextContent('Continue with 3 contacts');
+    expect(screen.queryByTestId('onboarding-skip')).not.toBeInTheDocument();
+    expect(window.kg.entity.getByType).toHaveBeenCalledWith({
+      type: 'Contact',
+      lightweight: true,
+      limit: 1,
+    });
+  });
+
   describe('hidden legacy routes (AD-31, Story 93.3)', () => {
     it.each(['/onboarding/gmail', '/onboarding/linkedin'])(
       '%s redirects to step 1 while its source is hidden',

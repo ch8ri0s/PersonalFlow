@@ -33,7 +33,10 @@ vi.mock('../../../../utils/logger', () => ({
   },
 }));
 
-import { useStoredContactCount } from '../useStoredContactCount';
+import {
+  CONTACT_COUNT_READ_TIMEOUT_MS,
+  useStoredContactCount,
+} from '../useStoredContactCount';
 import { GRAPH_REFRESH_DEBOUNCE_MS } from '../../../../hooks/domain/useGraphChangeRefresh';
 
 const ok = (total: number) => ({
@@ -104,6 +107,28 @@ describe('useStoredContactCount', () => {
     await flush();
     expect(second.result.current).toBe(0);
     expect(mockWarn).toHaveBeenCalledTimes(2);
+  });
+
+  it('a first read that never settles falls back to 0 (Skip) after 5 s', async () => {
+    mockGetByType.mockReturnValue(new Promise(() => {}));
+    const { result } = renderHook(() => useStoredContactCount());
+    await flush(CONTACT_COUNT_READ_TIMEOUT_MS - 1);
+    expect(result.current).toBeNull();
+
+    await flush(1);
+    expect(result.current).toBe(0);
+    expect(mockWarn).toHaveBeenCalledWith(
+      'Onboarding: stored contact count read timed out',
+      {}
+    );
+  });
+
+  it('clears the timeout once the read settles', async () => {
+    mockGetByType.mockResolvedValue(ok(2));
+    renderHook(() => useStoredContactCount());
+    await flush();
+    await flush(CONTACT_COUNT_READ_TIMEOUT_MS);
+    expect(mockWarn).not.toHaveBeenCalled();
   });
 
   it('refetches on kg:change and shows the new count', async () => {

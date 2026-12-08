@@ -882,7 +882,7 @@ development_status:
   epic-93: backlog # A first run that shows your own graph (10 stories)
   93-1-the-onboarding-frame: done
   93-2-a-live-graph-pane-beside-the-steps: backlog
-  93-3-step-1-offers-only-the-supported-ways-in: in-progress
+  93-3-step-1-offers-only-the-supported-ways-in: review # Story 93.3 build 2026-12-08: draft PR (stacked on 93.1 #1160); spec done; review pass 1: 6 patched, 1 deferred (DW-622), 6 rejected; DW-620..622
   93-4-sync-apple-contacts-from-step-1: backlog
   93-5-import-a-file-from-step-1: backlog
   93-6-create-a-contact-in-step-1: backlog

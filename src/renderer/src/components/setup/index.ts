@@ -29,4 +29,9 @@ export {
   type SetupRowState,
   type SetupTextLinkProps,
 } from './SetupRow';
-export { setupCn, setupFocusRing, setupText } from './setupClasses';
+export {
+  setupCn,
+  setupFocusRing,
+  setupText,
+  setupTextLinkClass,
+} from './setupClasses';

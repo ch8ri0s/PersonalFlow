@@ -5,16 +5,38 @@
  * `null` while the first read is pending (the footer holds its forward control
  * back so Skip never flashes into Continue). A failed first read resolves to
  * 0, so the footer shows Skip; a failed refetch after a good read keeps the
- * last known count. Refetches on `kg:change` (AD-16/AD-28) through
- * `useGraphChangeRefresh`, never by polling. Only the latest read lands.
+ * last known count; a read that never settles fails after 5 s. Refetches on
+ * `kg:change` (AD-16/AD-28) through `useGraphChangeRefresh`, never by
+ * polling. Only the latest read lands.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { entityDirectClient } from '../../../ipc/clients';
 import { useGraphChangeRefresh } from '../../../hooks/domain/useGraphChangeRefresh';
 import { logger } from '../../../utils/logger';
 
-/** Reads the stored contact count; `null` when the read failed. */
+/** A read that has not settled by then counts as failed (so step 1 shows Skip). */
+export const CONTACT_COUNT_READ_TIMEOUT_MS = 5000;
+
+/**
+ * Reads the stored contact count; `null` when the read failed or did not
+ * settle within `CONTACT_COUNT_READ_TIMEOUT_MS`.
+ */
 export async function readStoredContactCount(): Promise<number | null> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<null>((resolve) => {
+    timer = setTimeout(() => {
+      logger.warn('Onboarding: stored contact count read timed out', {});
+      resolve(null);
+    }, CONTACT_COUNT_READ_TIMEOUT_MS);
+  });
+  try {
+    return await Promise.race([readOnce(), timeout]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function readOnce(): Promise<number | null> {
   try {
     // `limit: 1`, not 0: the handler turns a falsy limit into 5000.
     const result = await entityDirectClient.getByType({

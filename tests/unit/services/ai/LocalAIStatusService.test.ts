@@ -454,18 +454,18 @@ describe('LocalAIStatusService — flap guard, cache and events', () => {
     const afterFirst = fetch.mock.calls.length;
 
     await service.getStatus();
-    expect(fetch.mock.calls.length).toBe(afterFirst);
+    expect(fetch.mock.calls).toHaveLength(afterFirst);
 
     now += 30_000;
     await service.getStatus();
-    expect(fetch.mock.calls.length).toBe(afterFirst * 2);
+    expect(fetch.mock.calls).toHaveLength(afterFirst * 2);
 
     service.invalidate();
     await service.getStatus();
-    expect(fetch.mock.calls.length).toBe(afterFirst * 3);
+    expect(fetch.mock.calls).toHaveLength(afterFirst * 3);
 
     await service.getStatus({ recheck: true });
-    expect(fetch.mock.calls.length).toBe(afterFirst * 4);
+    expect(fetch.mock.calls).toHaveLength(afterFirst * 4);
   });
 
   it('concurrent reads share one in-flight read', async () => {
@@ -671,7 +671,7 @@ describe('LocalAIStatusService — fetch and interval', () => {
 
     service.stop();
     await vi.advanceTimersByTimeAsync(120_000);
-    expect(fetch.mock.calls.length).toBe(afterTick);
+    expect(fetch.mock.calls).toHaveLength(afterTick);
   });
 });
 

@@ -497,7 +497,8 @@ export class LocalAIStatusService {
     for (const entry of body.models as Array<Record<string, unknown>>) {
       const rawName = entry?.['name'] ?? entry?.['model'];
       if (typeof rawName !== 'string' || rawName.trim() === '') continue;
-      const size = typeof entry['size'] === 'number' ? entry['size'] : NaN;
+      const size =
+        typeof entry['size'] === 'number' ? entry['size'] : Number.NaN;
       models.push({ name: normalizeOllamaTag(rawName), size });
     }
     return models;

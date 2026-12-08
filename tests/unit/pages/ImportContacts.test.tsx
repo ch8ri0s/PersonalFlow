@@ -19,29 +19,72 @@ import React from 'react';
 
 // Must mock child components before importing the page
 vi.mock(
-  '../../../src/renderer/src/components/BulkImport/CSVUploadZone',
+  '../../../src/renderer/src/components/BulkImport/ContactFileChooser',
   () => ({
-    CSVUploadZone: ({
-      onFileSelected,
+    ContactFileChooser: ({
+      onCsvSelected,
+      onVCardsSelected,
       isUploading,
-      error,
+      uploadError,
     }: {
-      onFileSelected: (file: File) => void;
+      onCsvSelected: (file: File) => void;
+      onVCardsSelected: (files: File[]) => void;
       isUploading?: boolean;
-      error?: string | null;
+      uploadError?: string | null;
     }) => (
       <div data-testid="csv-upload-zone">
         <button
           data-testid="upload-file-button"
-          onClick={() => onFileSelected(new File(['a,b\n1,2'], 'test.csv'))}
+          onClick={() => onCsvSelected(new File(['a,b\n1,2'], 'test.csv'))}
           disabled={isUploading}
         >
           Upload
         </button>
+        <button
+          data-testid="choose-vcards-button"
+          onClick={() =>
+            onVCardsSelected([
+              new File(['BEGIN:VCARD'], 'a.vcf'),
+              new File(['BEGIN:VCARD'], 'b.vcf'),
+            ])
+          }
+        >
+          vCards
+        </button>
         {isUploading && (
           <span data-testid="uploading-indicator">Uploading...</span>
         )}
-        {error && <span data-testid="upload-error">{error}</span>}
+        {uploadError && <span data-testid="upload-error">{uploadError}</span>}
+      </div>
+    ),
+  })
+);
+
+vi.mock(
+  '../../../src/renderer/src/components/BulkImport/VCardImportFlow',
+  () => ({
+    VCardImportFlow: ({
+      files,
+      onFilesChange,
+      onExit,
+    }: {
+      files: File[];
+      onFilesChange: (files: File[]) => void;
+      onExit: () => void;
+    }) => (
+      <div data-testid="vcard-import-flow">
+        <span data-testid="vcard-file-names">
+          {files.map((f) => f.name).join(',')}
+        </span>
+        <button
+          data-testid="vcard-remove-first"
+          onClick={() => onFilesChange(files.slice(1))}
+        >
+          Remove
+        </button>
+        <button data-testid="vcard-back" onClick={onExit}>
+          Back
+        </button>
       </div>
     ),
   })
@@ -262,7 +305,7 @@ describe('ImportContacts Page', () => {
 
       expect(screen.getByTestId('page-header')).toBeInTheDocument();
       // i18n resolves via the real en.json translations loaded by the hooks barrel
-      expect(screen.getByText('Import Contacts from CSV')).toBeInTheDocument();
+      expect(screen.getByText('Import Contacts')).toBeInTheDocument();
     });
 
     it('renders progress steps', () => {
@@ -293,6 +336,39 @@ describe('ImportContacts Page', () => {
       expect(
         screen.getByTestId('page-import-contacts-history-button')
       ).toBeInTheDocument();
+    });
+  });
+
+  describe('vCard branch (Story 90.1)', () => {
+    it('routes chosen vCard files to the vCard flow without any CSV call', () => {
+      renderImportContacts();
+
+      fireEvent.click(screen.getByTestId('choose-vcards-button'));
+
+      expect(screen.getByTestId('vcard-import-flow')).toBeInTheDocument();
+      expect(screen.getByTestId('vcard-file-names')).toHaveTextContent(
+        'a.vcf,b.vcf'
+      );
+      expect(
+        screen.getByTestId('page-import-contacts-steps-container')
+      ).not.toBeVisible();
+      expect(window.kg.invoke).not.toHaveBeenCalled();
+    });
+
+    it('keeps the file list the flow hands back', () => {
+      renderImportContacts();
+      fireEvent.click(screen.getByTestId('choose-vcards-button'));
+
+      fireEvent.click(screen.getByTestId('vcard-remove-first'));
+      expect(screen.getByTestId('vcard-file-names')).toHaveTextContent('b.vcf');
+    });
+
+    it('returns to the chooser when the flow exits', () => {
+      renderImportContacts();
+      fireEvent.click(screen.getByTestId('choose-vcards-button'));
+      fireEvent.click(screen.getByTestId('vcard-back'));
+      expect(screen.queryByTestId('vcard-import-flow')).not.toBeInTheDocument();
+      expect(screen.getByTestId('csv-upload-zone')).toBeVisible();
     });
   });
 

@@ -556,6 +556,44 @@ describe('BulkImportService', () => {
       expect(result.data?.merged.length).toBe(0);
       expect(mockEntityService.updateEntity).not.toHaveBeenCalled();
       expect(mockEntityService.createEntity).not.toHaveBeenCalled();
+      // Story 90.1: the untouched contact is reported as skipped.
+      expect(result.data?.skipped.map((e) => e.id)).toEqual([
+        'existing-contact-1',
+      ]);
+    });
+
+    it('keeps the 0.7 contact threshold when no duplicate_threshold is passed', async () => {
+      mockEntityService.createEntity.mockResolvedValue({
+        success: true,
+        data: createTestEntity('Contact'),
+      });
+
+      const result = await bulkImportService.bulkImport({
+        items: [createImportItem('Contact', { first_name: 'Ann' })],
+        auto_deduplicate: true,
+      });
+
+      expect(result.data?.skipped).toEqual([]);
+      expect(mockSearchService.findDuplicates).toHaveBeenCalledWith(
+        expect.objectContaining({ similarity_threshold: 0.7 })
+      );
+    });
+
+    it('passes duplicate_threshold to contact duplicate detection (Story 90.1)', async () => {
+      mockEntityService.createEntity.mockResolvedValue({
+        success: true,
+        data: createTestEntity('Contact'),
+      });
+
+      await bulkImportService.bulkImport({
+        items: [createImportItem('Contact', { first_name: 'Ann' })],
+        auto_deduplicate: true,
+        duplicate_threshold: 0.93,
+      });
+
+      expect(mockSearchService.findDuplicates).toHaveBeenCalledWith(
+        expect.objectContaining({ similarity_threshold: 0.93 })
+      );
     });
 
     it('should create new entity when no duplicate found', async () => {

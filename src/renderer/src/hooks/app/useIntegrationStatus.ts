@@ -242,7 +242,9 @@ export const useIntegrationStatus = (): UseIntegrationStatusReturn => {
         return false;
       }
     } catch (error) {
-      logger.error('Gmail status not available:', {
+      // AD-31 (Story 89.1): a hidden source registers no IPC channel, so this
+      // is an expected miss, not an error (renderer hiding lands in 89.2).
+      logger.debug('Gmail status not available:', {
         error: error instanceof Error ? error.message : String(error),
       });
       return false;

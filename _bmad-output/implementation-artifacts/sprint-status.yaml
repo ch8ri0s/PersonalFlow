@@ -837,7 +837,7 @@ development_status:
   # architecture AD-29..AD-32, ux-designs/ux-PersonalFlow-2026-11-26.
   # Order: 89 ∥ 90 ∥ 91, then 92, 93, 94. Cross-epic: 91-5 needs 90-4; 91-9, 92-4 need 90-7.
   epic-89: backlog # Only the sources this release supports (6 stories)
-  89-1-the-hidden-sources-never-start: backlog
+  89-1-the-hidden-sources-never-start: done # spec done (PR #1144); this flip lands with the PR merge to dev
   89-2-no-screen-offers-a-hidden-source: backlog
   89-3-the-suggestions-view-no-longer-scans-a-mailbox: backlog
   89-4-assistants-are-never-pointed-to-a-hidden-source: backlog
@@ -845,13 +845,13 @@ development_status:
   89-6-hidden-source-entry-point-inventory-and-fresh-install-check: backlog
   epic-89-retrospective: optional
   epic-90: backlog # Contacts in and found without any AI (8 stories)
-  90-1-import-vcard-files-from-the-contacts-page: backlog
+  90-1-import-vcard-files-from-the-contacts-page: review
   90-2-windows-export-steps-on-the-import-page: backlog
   90-3-find-a-contact-by-name-or-email-with-no-model: backlog
   90-4-find-a-contact-by-phone-whatever-the-formatting: backlog
   90-5-search-results-first-ai-beside-them: backlog
   90-6-assistants-find-the-same-contacts-as-search: backlog
-  90-7-shared-setup-building-blocks: backlog
+  90-7-shared-setup-building-blocks: done
   90-8-the-graph-and-contacts-list-with-nothing-set-up: backlog
   epic-90-retrospective: optional
   epic-91: backlog # Local AI through Ollama (11 stories)

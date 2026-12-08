@@ -17,6 +17,11 @@ export interface BulkImportResult {
   created: Entity[];
   updated: Entity[];
   merged: Entity[];
+  /**
+   * Existing contacts left untouched by `duplicate_handling: 'skip'`
+   * (Story 90.1: the vCard report counts them).
+   */
+  skipped: Entity[];
   errors: Array<{ index: number; item: BulkImportItem; error: string }>;
   warnings: string[];
   processing_time_ms: number;

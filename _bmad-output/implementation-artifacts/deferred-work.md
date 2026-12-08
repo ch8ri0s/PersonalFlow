@@ -4145,7 +4145,7 @@ severity: medium (unverified in practice)
 reason: Ceilings are counted after a call in `record`, and 71.8's frozen rule lets the call that crosses a ceiling complete. Each session's lane in the 70.4 queue runs one call at a time, so the overshoot is one crossing call per open session of that host, up to the 32-slot queue: a host that opens many connections could pull up to about 32 × 500 entities past the ceiling in one burst. Fixing it means reserving in-flight headroom per host in `check` (or capping concurrent ceiling-bound calls per host), which is a design choice beyond a patch. Pairs naturally with DW-324 (per-host queue share).
 status: open
 
-### DW-431: Extraction and dedup have two Ollama prompt paths chosen by stale registry flags
+### DW-435: Extraction and dedup have two Ollama prompt paths chosen by stale registry flags
 
 origin: Story 91.1 review (blind hunter, edge-case hunter), 2026-12-08
 location: src/services/kg/intelligence/helpers/LLMExtractionHelpers.ts (tryRegistryExtraction, readDedupFlags); src/services/kg/intelligence/DuplicationIntelligenceService.ts (analyzeDuplication)
@@ -4154,7 +4154,7 @@ severity: medium
 reason: After AD-29 both branches generate on Ollama through the port, so `ai.useRegistryForExtraction` / `ai.useRegistryForDedup` / `ai.localModelDeleted` now only pick between two prompt/schema variants with different method labels (`llm-registry` vs `ollama-llm`). With a flag on and Ollama down, the structured path fails and falls through to the manager path, which sends a second failing request. Collapse to one path when 91.7 (extraction) and 91.8 (dedup band) define the degraded behaviour.
 status: open
 
-### DW-432: Settings still offers local and cloud AI modes that no longer change routing
+### DW-436: Settings still offers local and cloud AI modes that no longer change routing
 
 origin: Story 91.1 review (blind hunter), 2026-12-08
 location: src/renderer/src/components/settings/panels/useAIProvidersPanel.ts; AIProvidersPanel.tsx; src/renderer/src/pages/settings/useSettingsLogic.ts ('embedded' keyword)
@@ -4163,7 +4163,7 @@ severity: medium
 reason: Since 91.1 generation always runs on Ollama whatever `ai.mode` says, but the panel still lets the user pick "local (in-app SLM)" or cloud and says nothing about it having no effect. Removal is owned by 91.3 (no bundled model / no cloud UI) and 91.10 (Settings → AI); track until those land.
 status: open
 
-### DW-433: The Gmail sender-classification LLM fallback is never wired in production
+### DW-437: The Gmail sender-classification LLM fallback is never wired in production
 
 origin: Story 91.1 review (blind hunter, verification gap), 2026-12-08
 location: src/plugins/gmail/services/GmailScanService.ts (setLlmFallback)
@@ -4172,7 +4172,7 @@ severity: medium
 reason: `setLlmFallback` has no production caller (only the CI-skipped ClassifierPerformance perf test), so stage-2 classification never runs in the app even though it now targets the generation port's `classifySender`. Pre-existing; 91.1 was forbidden from adding entry points. Wire `aiProviderManager` into the Gmail scan (91.7 covers sender classification with status not ready), or retire the fallback.
 status: open
 
-### DW-434: The prompt-eval harness still measures the bundled Gemma model
+### DW-438: The prompt-eval harness still measures the bundled Gemma model
 
 origin: Story 91.1 review (blind hunter), 2026-12-08
 location: eval/prompts/providers/localModelProvider.ts
@@ -4181,7 +4181,7 @@ severity: medium
 reason: The harness builds the extraction, dedup and sender services over `TextGenerationService` (Gemma), while production now runs them on Ollama (`qwen3.5:4b-q4_K_M`, `think: false`, `num_ctx` 8192). Prompt-quality numbers and the Story 51.7 ratchet no longer describe the shipped path. Story 91.6's evaluation must switch the harness to the port (`createOllamaTextGeneration`).
 status: open
 
-### DW-435: Capability reporting says chat works when the pinned model is not pulled
+### DW-439: Capability reporting says chat works when the pinned model is not pulled
 
 origin: Story 91.1 review (blind hunter, edge-case hunter), 2026-12-08
 location: src/services/ai/AIProviderManager.ts (canChat, getCapabilities)
@@ -4190,10 +4190,64 @@ severity: medium
 reason: `canChat()` / `capabilities.chat` only check that `/api/tags` answers, not that `ai.model` is present, so a fresh install with Ollama running but the model not pulled reports chat available while each call fails with the typed `model_missing` error. Story 91.2's status read (`model_missing`, `other_model_available`) is the fix; the capability fields should derive from it.
 status: open
 
+### DW-401: Wrapped status words sit at line-height 1
+
+origin: Story 90.7 review (blind hunter), 2026-12-08
+location: src/renderer/src/styles/globals.css (`--setup-text-status-label-line-height`), src/renderer/src/components/setup/ChoiceRow.parts.tsx (ChoiceStatusLine)
+source_spec: `_bmad-output/implementation-artifacts/spec-90-7-shared-setup-building-blocks.md`
+severity: low
+reason: DESIGN sets `status-label` to 12px/600/line-height 1, which suits a one-line chip. The choice-row status slot also uses it for a failure reason, which can wrap in the 480px pane (French especially), and at line-height 1 the wrapped lines touch. The fix is a DESIGN call: give the status-slot words a 1.35 line height, or add a separate role. Natural moment: when 90.8 or 93 first renders a Failed row with a real reason.
+status: open
+
 ### DW-430: Search handlers log the full search params, including names, emails and phone numbers
 
 origin: automated security review of PR #1152 (Story 90.4), 2026-12-08
 location: src/electron/handlers/migrated/searchHandlers.ts (`kg:search:name`, `kg:search:email`, `kg:search:phone`, semantic, full-text and hybrid handlers)
 severity: low
 reason: Each of these handlers calls `logger.debug('<label>', params)`, which writes the user's raw search (a person's name, an email address, a phone number) to the log. It is debug level only and predates the Contact-Focused Release; the new `kg:search:contacts` handler from 90.4 logs nothing. Log only non-identifying shape instead (query length, `entity_types`, `limit`), in line with the redaction `sanitizeParams` already applies in `ipcHandlerFactory.ts`. Number chosen past dev's DW-380 and the open PRs' highest (DW-421).
+
+### DW-431: vCard collapse merges different people who share an email or phone
+
+origin: Story 90.1 review (blind hunter), 2026-12-08
+location: src/services/kg/workflows/vcard/VCardImportService.ts (`collapseEntries`)
+source_spec: `_bmad-output/implementation-artifacts/spec-90-1-import-vcard-files-from-the-contacts-page.md`
+severity: medium
+reason: The frozen 90.1 rule merges entries that share an email, an E.164 phone or a UID, transitively. A role mailbox (`info@acme.com`), a family landline or a switchboard number without extension joins different people into one contact. Fix needs a name-compatibility rule (or role-mailbox list from `src/shared/matching/roleEmailAddresses.ts`) and a human decision on the frozen rule.
 status: open
+
+### DW-432: Bulk-import merge path updates properties only and overwrites notes/location
+
+origin: Story 90.1 review (blind hunter), 2026-12-08
+location: src/services/kg/workflows/bulkImport/BulkImportEngine.ts (`tryMergeDuplicate`)
+source_spec: `_bmad-output/implementation-artifacts/spec-90-1-import-vcard-files-from-the-contacts-page.md`
+severity: medium
+reason: In "update existing contacts" mode the engine calls `updateEntity` with the item data: extra emails, phones and the company land only as properties (no Email/Phone/Company relations), and `notes`/`location`/`addresses` replace the existing values. Pre-existing for CSV; the vCard path inherits it.
+status: open
+
+### DW-433: A rolled-back bulk-import batch is counted as both created and failed
+
+origin: Story 90.1 review (blind hunter, edge-case hunter, verification gap), 2026-12-08
+location: src/services/kg/workflows/bulkImport/BulkImportEngine.ts (`runBatches` / `handleBatchFailure`)
+source_spec: `_bmad-output/implementation-artifacts/spec-90-1-import-vcard-files-from-the-contacts-page.md`
+severity: medium (unverified frequency)
+reason: Items pushed into `result.created` / `merged` / `skipped` inside a batch whose transaction later rolls back stay there, while `handleBatchFailure` also records every item as an error. The vCard report would show them as added and not imported. Fix: snapshot the result arrays per batch and truncate on failure.
+status: open
+
+### DW-434: vCard report ignores relation-creation warnings
+
+origin: Story 90.1 review (verification gap), 2026-12-08
+location: src/services/kg/workflows/vcard/VCardImportService.ts (report build)
+source_spec: `_bmad-output/implementation-artifacts/spec-90-1-import-vcard-files-from-the-contacts-page.md`
+severity: low
+reason: When the engine fails to create a contact's Email/Phone/Company relations it records only a warning; the vCard report counts the contact as added and does not say its phones or emails were not stored. Surface such contacts as a partial-import reason.
+status: open
+
+- source_spec: `_bmad-output/implementation-artifacts/spec-89-1-the-hidden-sources-never-start.md`
+  summary: Until Stories 89.2/89.3 land, renderer surfaces still call channels 89.1 no longer registers — the contact page LinkedIn tab (`kg:linkedin-tab:*`), the Suggestions tag scan (`kg:workflow:runEmailTagExtraction`, `useTagScan`), the activity-center retry of old `gmail_scan` rows (`reinvokeWorkflow` throws "Gmail plugin not available"), onboarding Gmail OAuth polling and Settings → Integrations status calls.
+  evidence: 89.1 review (edge-case hunter, blind hunter), 2026-12-08. The frozen 89.1 intent excludes renderer changes (89.2) and the Suggestions scan (89.3); those stories hide the entry points. Settings status calls are try/caught; the others can show an error until 89.2/89.3 merge, so they should land close together.
+- source_spec: `_bmad-output/implementation-artifacts/spec-89-1-the-hidden-sources-never-start.md`
+  summary: No test runs the `src/main/index.ts` call site of `startOAuthCallbackServerForVisibleSources()`; a revert to `startOAuthCallbackServer()` would bind port 8080 again unnoticed. Story 89.6's fresh-install walk should assert the callback port is not listening after launch.
+  evidence: 89.1 review (verification-gap), 2026-12-08. `main/index.ts` is coverage-excluded and has no unit path; the helper itself is unit-tested.
+- source_spec: `_bmad-output/implementation-artifacts/spec-89-1-the-hidden-sources-never-start.md`
+  summary: `pflow` CLI `detectMode()` pings `/api/linkedin/health` on port 8080, which no longer answers (LinkedIn hidden, callback server off), so the CLI always reports `mode: standalone` while the app runs; give the CLI a non-hidden liveness probe.
+  evidence: Found while planning 89.1, 2026-12-08 (`src/cli/lib/mode-detect.ts`). The CLI opens the DB itself in both modes, so only the reported `mode` field is wrong.

@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: EUPL-1.2
 import { Contact } from '../../../types';
+import type { ContactFormData } from '../../../components/ContactModal/types';
 
-export function mapContactToModalData(editingContact: Contact) {
+export function mapContactToModalData(
+  editingContact: Contact
+): Partial<ContactFormData> {
   return {
     firstName: editingContact.firstName,
     lastName: editingContact.lastName,
@@ -20,6 +23,8 @@ export function mapContactToModalData(editingContact: Contact) {
       isPrimary: p.isPrimary,
       type: p.type || 'work',
     })),
-    linkedInUrl: editingContact.linkedin ?? undefined,
+    // Key must match ContactFormData / the form (`linkedinUrl`, lower-case i).
+    linkedinUrl:
+      editingContact.linkedin ?? editingContact.linkedinUrl ?? undefined,
   };
 }

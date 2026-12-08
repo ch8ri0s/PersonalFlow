@@ -33,8 +33,7 @@ import { test, expect } from '../fixtures/electron-app.fixture';
 import { DuplicatesPage } from '../pages';
 
 type IpcResult<T = unknown> =
-  | { ok: true; value: T }
-  | { ok: false; reason: string };
+  { ok: true; value: T } | { ok: false; reason: string };
 
 type GroupMember = { entity_id: string };
 type GroupDetails = { id: string; members?: GroupMember[] };

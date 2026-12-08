@@ -211,6 +211,8 @@ export interface KGTestEnvironment {
   entityMergeService: EntityMergeService;
   bulkImportService: BulkImportService;
   workflowExecutionService: WorkflowExecutionService;
+  /** Creates Email/Phone/Company relations (Story 90.1 vCard import test). */
+  contactRelationService: ContactRelationService;
 }
 
 /**
@@ -437,6 +439,7 @@ export async function setupKGTestEnvironment(
     entityMergeService,
     bulkImportService,
     workflowExecutionService,
+    contactRelationService,
   };
 }
 

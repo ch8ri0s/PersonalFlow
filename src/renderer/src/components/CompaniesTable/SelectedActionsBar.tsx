@@ -8,6 +8,8 @@ interface SelectedActionsBarProps {
   canMerge: boolean;
   onMerge: () => void;
   onClear: () => void;
+  /** Opens the bulk delete confirmation; the button is hidden when absent. */
+  onDelete?: () => void;
   tCompanies: (key: string) => string;
 }
 
@@ -20,6 +22,7 @@ export const SelectedActionsBar: React.FC<SelectedActionsBarProps> = ({
   canMerge,
   onMerge,
   onClear,
+  onDelete,
   tCompanies,
 }) => (
   <div
@@ -42,6 +45,17 @@ export const SelectedActionsBar: React.FC<SelectedActionsBarProps> = ({
     >
       {tCompanies('mergeSelected')}
     </Button>
+    {onDelete && (
+      <Button
+        variant="outline"
+        size="sm"
+        onClick={onDelete}
+        className="text-destructive"
+        data-testid="virtualized-companies-table-delete-selected-button"
+      >
+        {tCompanies('deleteSelected')}
+      </Button>
+    )}
     <Button
       variant="ghost"
       size="sm"

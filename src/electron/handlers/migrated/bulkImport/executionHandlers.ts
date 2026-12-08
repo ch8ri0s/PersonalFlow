@@ -112,10 +112,12 @@ export function registerBulkImportExecutionHandlers(
       // (AD-28): each batch's writes are delivered after its COMMIT and the
       // adapter coalesces a tick into one broadcast per type and operation.
 
+      // `skipped` (Story 90.1, vCard report) stays off the CSV wire shape.
+      const { skipped: _skipped, ...csvResult } = result.data;
       return {
         success: true,
         data: {
-          ...result.data,
+          ...csvResult,
           session_id: params.session_id,
         },
       };

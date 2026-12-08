@@ -14,6 +14,7 @@
 import type { ServiceResult } from '../../../utils/ServiceResultBuilder';
 import type { Entity } from '../../../types/kg';
 import { logger } from '../../../utils/logger';
+import { isHiddenSource } from '../../../shared/hiddenSources';
 
 /**
  * Story 5.14: Setting key signalling that the next dedup full scan must
@@ -89,6 +90,10 @@ export async function maybeRunDeepGmailScan(
     // existing behaviour, no Gmail prelude.
     return;
   }
+
+  // AD-31 (Story 89.1): Gmail is a hidden source — no mailbox scan. The
+  // pending flag is left untouched so an un-hidden Gmail still runs it once.
+  if (isHiddenSource('gmail')) return;
 
   const flagSet = await readPendingFlag(deps);
   if (!flagSet) {

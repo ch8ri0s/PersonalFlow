@@ -837,7 +837,7 @@ development_status:
   # architecture AD-29..AD-32, ux-designs/ux-PersonalFlow-2026-11-26.
   # Order: 89 ∥ 90 ∥ 91, then 92, 93, 94. Cross-epic: 91-5 needs 90-4; 91-9, 92-4 need 90-7.
   epic-89: backlog # Only the sources this release supports (6 stories)
-  89-1-the-hidden-sources-never-start: review
+  89-1-the-hidden-sources-never-start: done # spec done (PR #1144); this flip lands with the PR merge to dev
   89-2-no-screen-offers-a-hidden-source: backlog
   89-3-the-suggestions-view-no-longer-scans-a-mailbox: backlog
   89-4-assistants-are-never-pointed-to-a-hidden-source: backlog

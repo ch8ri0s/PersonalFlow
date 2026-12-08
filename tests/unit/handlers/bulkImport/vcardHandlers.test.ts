@@ -8,6 +8,10 @@ import { registerBulkImportVCardHandlers } from '../../../../src/electron/handle
 import type { IPCHandlerFactory } from '../../../../src/electron/handlers/ipcHandlerFactory';
 import type { BulkImportHandlerServices } from '../../../../src/electron/handlers/migrated/bulk-import-services.types';
 import { schemas } from '../../../../src/electron/validation/schemas';
+import {
+  calculatePayloadSize,
+  defaultIPCSecurityConfig,
+} from '../../../../src/electron/handlers/securityConfig';
 import { DEFAULT_DEDUP_CONFIG } from '../../../../src/services/kg/workflows/deduplication/config';
 import {
   makeMockFactory,
@@ -75,7 +79,9 @@ describe('vcardHandlers', () => {
         added: 1,
         merged: 0,
         skipped: 0,
-        files: [{ name: 'ada.vcf', status: 'read', contact_count: 1 }],
+        files: [
+          { index: 0, name: 'ada.vcf', status: 'read', contact_count: 1 },
+        ],
         not_imported: [],
       },
     });
@@ -132,7 +138,40 @@ describe('vcardHandlers', () => {
       ).toBe(true);
     });
 
-    it('rejects no files, more than 50, an unknown mode and a file over 10 MB', () => {
+    it('rejects requests over 7 MB of vCards in total', () => {
+      // Two files of 3.5 MB each (base64), plus 1 KB: over the 7 MB total.
+      const perFile = 'A'.repeat(Math.ceil((7 * 1024 * 1024) / 3 / 2) * 4);
+      expect(
+        schema.safeParse({
+          files: [
+            { name: 'a.vcf', content_base64: perFile },
+            { name: 'b.vcf', content_base64: perFile + 'A'.repeat(1024) },
+          ],
+          duplicate_handling: 'skip',
+        }).success
+      ).toBe(false);
+    });
+
+    it('accepts the advertised maximum, which fits under the IPC payload cap', () => {
+      // 50 files, 7 MB of raw bytes in total, long names: the largest request
+      // the chooser lets through.
+      const rawPerFile = Math.floor((7 * 1024 * 1024) / 50);
+      const content = Buffer.alloc(rawPerFile, 0x41).toString('base64');
+      const request = {
+        files: Array.from({ length: 50 }, (_, i) => ({
+          name: `${'n'.repeat(250)}${i}.vcf`.slice(-255),
+          content_base64: content,
+        })),
+        duplicate_handling: 'create_anyway',
+        user_id: 'user-1',
+      };
+      expect(schema.safeParse(request).success).toBe(true);
+      expect(calculatePayloadSize(request)).toBeLessThanOrEqual(
+        defaultIPCSecurityConfig.maxPayloadSize
+      );
+    });
+
+    it('rejects no files, more than 50, an unknown mode and an oversized file', () => {
       expect(
         schema.safeParse({ files: [], duplicate_handling: 'skip' }).success
       ).toBe(false);

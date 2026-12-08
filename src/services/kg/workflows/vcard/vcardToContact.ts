@@ -244,12 +244,22 @@ function fallbackFirstName(
   return emails[0]?.address ?? phones[0]?.number;
 }
 
+/** N components (family;given;…) joined with spaces, empty ones dropped. */
+function structuredName(card: VCard): string {
+  const n = values(card, 'N')[0];
+  if (!n) return '';
+  return splitComponents(n.raw_value)
+    .map((part) => part.trim())
+    .filter(Boolean)
+    .join(' ');
+}
+
 /** Map one card. Never throws. */
 export function mapVCard(card: VCard): VCardMapResult {
   if (isGroup(card)) {
     return {
       kind: 'group',
-      name: firstText(card, 'FN') ?? firstText(card, 'N') ?? '',
+      name: firstText(card, 'FN') ?? structuredName(card),
     };
   }
 

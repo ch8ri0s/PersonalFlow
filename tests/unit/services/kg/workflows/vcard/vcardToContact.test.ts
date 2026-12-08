@@ -117,6 +117,10 @@ describe('mapVCard', () => {
       kind: 'group',
       name: 'Book club',
     });
+    expect(mapOne('KIND:group', 'N:Club;Book;;;')).toEqual({
+      kind: 'group',
+      name: 'Club Book',
+    });
     expect(mapOne('X-ADDRESSBOOKSERVER-KIND:group', 'FN:Family')).toEqual({
       kind: 'group',
       name: 'Family',

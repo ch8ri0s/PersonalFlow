@@ -70,7 +70,11 @@ export const ContactFileChooser: React.FC<ContactFileChooserProps> = ({
   const { t } = useTranslation();
   const errorMessage = useErrorMessage();
   const inputRef = useRef<HTMLInputElement>(null);
-  const chooser = useContactFileChooser({ onCsvSelected, onVCardsSelected });
+  const chooser = useContactFileChooser({
+    onCsvSelected,
+    onVCardsSelected,
+    disabled: isUploading,
+  });
 
   const zoneClass = chooser.isDragging
     ? 'border-info-600 bg-info-50 dark:bg-info-700/20'

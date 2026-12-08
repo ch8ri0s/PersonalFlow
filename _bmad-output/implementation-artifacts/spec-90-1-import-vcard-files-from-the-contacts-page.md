@@ -2,7 +2,7 @@
 title: 'Story 90.1 — Import vCard files from the contacts page'
 type: 'feature'
 created: '2026-12-08'
-status: 'in-progress'
+status: 'done'
 baseline_commit: '1ab080610917d0cfc5b14e3e22ccc7369e991858'
 route: 'dispatch'
 review_loop_iteration: 0
@@ -73,15 +73,15 @@ context:
 ## Tasks & Acceptance
 
 **Execution:**
-- [ ] `src/services/kg/workflows/vcard/vcardParser.ts` -- pure parser: bytes/text -> cards + unreadable entries -- core format support.
-- [ ] `src/services/kg/workflows/vcard/vcardToContact.ts` -- card -> contact data (names, fallback name, emails/phones split, org, title, notes, addresses, location) or not-importable reason.
-- [ ] `src/services/kg/workflows/vcard/VCardImportService.ts` -- `importVCardFiles(bulkImportService, {files, duplicate_handling, user_id})`: decode, hash-dedupe files, parse, collapse, run engine, build report -- reusable by Epic 93.
-- [ ] Engine/duplication/types files above -- `duplicate_threshold`, `skipped`.
-- [ ] `src/electron/handlers/migrated/bulkImport/vcardHandlers.ts` + register in the bulk-import group; schema (files 1..50, each <=10MB base64, `duplicate_handling` enum); securityConfig; renderer op.
-- [ ] `src/renderer/src/components/BulkImport/ContactFileChooser.tsx` (+ hook) -- real button + drop zone, `multiple`, `.csv,.vcf`, classification, announced error; keep `csv-upload-zone-input` testid.
-- [ ] `src/renderer/src/components/BulkImport/VCardImportFlow.tsx` -- file list (remove), duplicate options, importing (`aria-busy`), report, failure + Try again.
-- [ ] `ImportContacts.tsx`, `DuplicateHandlingOptions.tsx`, `en.json`, `fr.json` -- wire + strings.
-- [ ] Tests: unit parser/mapper/service (matrix rows), handler, engine skipped/threshold, chooser + flow components; integration real-SQLite: two files same person -> one contact, phones E.164, Contact `created` changes recorded.
+- [x] `src/services/kg/workflows/vcard/vcardParser.ts` -- pure parser: bytes/text -> cards + unreadable entries -- core format support.
+- [x] `src/services/kg/workflows/vcard/vcardToContact.ts` -- card -> contact data (names, fallback name, emails/phones split, org, title, notes, addresses, location) or not-importable reason.
+- [x] `src/services/kg/workflows/vcard/VCardImportService.ts` -- `importVCardFiles(bulkImportService, {files, duplicate_handling, user_id})`: decode, hash-dedupe files, parse, collapse, run engine, build report -- reusable by Epic 93.
+- [x] Engine/duplication/types files above -- `duplicate_threshold`, `skipped`.
+- [x] `src/electron/handlers/migrated/bulkImport/vcardHandlers.ts` + register in the bulk-import group; schema (files 1..50, each <=10MB base64, `duplicate_handling` enum); securityConfig; renderer op.
+- [x] `src/renderer/src/components/BulkImport/ContactFileChooser.tsx` (+ hook) -- real button + drop zone, `multiple`, `.csv,.vcf`, classification, announced error; keep `csv-upload-zone-input` testid.
+- [x] `src/renderer/src/components/BulkImport/VCardImportFlow.tsx` -- file list (remove), duplicate options, importing (`aria-busy`), report, failure + Try again.
+- [x] `ImportContacts.tsx`, `DuplicateHandlingOptions.tsx`, `en.json`, `fr.json` -- wire + strings.
+- [x] Tests: unit parser/mapper/service (matrix rows), handler, engine skipped/threshold, chooser + flow components; integration real-SQLite: two files same person -> one contact, phones E.164, Contact `created` changes recorded.
 
 **Acceptance Criteria:**
 - Given `/import-contacts`, when one CSV is chosen, then the existing mapping -> validation -> options -> execute flow runs unchanged.
@@ -89,13 +89,47 @@ context:
 
 ## Implementation Notes
 
+- New service lives in `src/services/kg/workflows/vcard/` (parser, mapper, `importVCardFiles`); handler `bulkImport/vcardHandlers.ts`; UI `ContactFileChooser`, `VCardImportFlow`, `VCardImportReportView`. `CSVUploadZone` and its upload-only children were removed (no other importers). CSV `bulk-import:execute` response strips the new engine `skipped` array so its wire shape is unchanged.
+- Integration test runs under vitest project `node-db` (there is no `integration` project).
+- Coordinator security review (2026-12-08): vCard contents redacted from audit params; parser continuation handling made linear with per-line and line-count caps.
+
 ## Spec Change Log
 
 ## Review Triage Log
 
+| # | Source | Finding | Verdict | Evidence / route |
+|---|---|---|---|---|
+| 1 | verification-gap | Factory 10 MB payload cap rejects vCard sets the chooser/schema accept | high | `ipcHandlerFactory.ts` checks `maxPayloadSize` before validation; schema allowed 50×10 MB. patch: total cap + test |
+| 2 | security review | `content_base64` reaches audit log through sanitizeParams | medium | channel in `auditSensitiveChannels`; sanitizer keys lacked it. patch |
+| 3 | security review | `joinContinuation` recomputes QP state per continuation (O(n²)) | medium | `isQuotedPrintableLine(current)` on the accumulated string each line. patch + caps |
+| 4 | blind, edge | Undeclared charset decoded as UTF-8 only (1252 → U+FFFD) | medium | `decodeBytes` defaults to utf-8 with no fatal fallback. patch |
+| 5 | blind, edge | `mergeDrafts` leaks email stand-in as first name of last-name-only contact | medium | `named.first_name ?? other.first_name`. patch |
+| 6 | edge | Switchboard number with different extensions collapses colleagues | medium | `phoneKey` drops extension. patch |
+| 7 | blind | Collapse merges different people sharing email/phone, transitively | medium | frozen rule mandates key-based merge; needs name rule. defer DW-381 |
+| 8 | blind, edge | Failed collapsed group names only first entry | low | `group.entries[0]` only. patch |
+| 9 | blind | "merged" copy says "with an existing one" but includes in-file collapses | low | en/fr strings. patch |
+| 10 | edge, verification-gap | Drops accepted while CSV uploads | low | drop handlers not gated by `isUploading`. patch |
+| 11 | blind, edge | React key collisions for repeated/same-named files | low | keys from name/status only. patch |
+| 12 | edge | Group card without FN shows raw N with semicolons | low | `firstText(card,'N')`. patch |
+| 13 | blind | Focus lost on view switch; report not announced | medium | views unmount focused control. patch |
+| 14 | blind | `reset` in `useVCardImport` unused | low | no caller. patch (delete) |
+| 15 | blind | Update mode overwrites notes/location; merges create no relations | medium | engine `updateEntity(item.data)`, CSV parity. defer DW-382 |
+| 16 | blind, edge, verification-gap | Rolled-back batch counted created + failed | medium | pre-existing engine `handleBatchFailure`. defer DW-383 |
+| 17 | verification-gap | Relation-failure warnings not in report | low | `engine.warnings` unread. defer DW-384 |
+| 18 | blind | URL/BDAY/NICKNAME etc. dropped | false | PRD FR-L26 lists the carried fields; others out of scope |
+| 19 | blind | Company-only cards reported as "no name" | low | rare Apple company cards; fix adds a reason/branch. reject |
+| 20 | blind | No progress/cancel for large imports | low | not in ACs; total cap (#1) bounds size. reject |
+| 21 | blind | vCard imports leave no history session | low | not in ACs. reject |
+| 22 | blind | Raw error text in failure state | low | same as CSV; reason shown as AC asks. reject |
+| 23 | blind | CSV `skipped` stripped though UI declares it | false | intentional: CSV wire shape must stay unchanged |
+| 24 | edge | KIND:org/location imported as person | low | rare; needs new reason. reject |
+| 25 | edge | Nested AGENT vCard / UTF-16 without BOM | low | rare formats; guards add branches. reject |
+| 26 | edge | Removed CSV requirements panel and selected-file display | low | upload panel, not mapping/validation/duplicates; limits string kept. reject |
+| 27 | blind | PREF=2/3 ordering, "Dr." title in FN split | low | cosmetic, rare. reject |
+
 ## Design Notes
 
-Spec is above 1600 tokens because one user goal spans parser, engine, IPC and UI; kept whole (splitting would ship an unreachable parser). Merged-into-existing contacts get property updates only (CSV parity: the engine does not create relations on merge) -- log as DW if review agrees.
+Spec is above 1600 tokens because one user goal spans parser, engine, IPC and UI; kept whole (splitting would ship an unreachable parser). Merged-into-existing contacts get property updates only (CSV parity: the engine does not create relations on merge) -- logged as DW-382.
 
 ## Verification
 
@@ -103,5 +137,5 @@ Spec is above 1600 tokens because one user goal spans parser, engine, IPC and UI
 - `npm run typecheck` -- no errors
 - `npm run lint` -- no errors
 - `npx vitest run tests/unit/services/kg/workflows/vcard tests/unit/handlers/bulkImport tests/unit/electron/ipc-contract-mirrors.test.ts` -- pass
-- `npx vitest run --project integration tests/integration/vcard-import.integration.test.ts` -- pass
+- `npx vitest run --project node-db tests/integration/vcard-import.integration.test.ts` -- pass
 - `npm run validate:ipc` -- no new drift

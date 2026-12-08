@@ -4117,3 +4117,39 @@ source_spec: `_bmad-output/implementation-artifacts/spec-71-8-runaway-agents-are
 severity: medium (unverified in practice)
 reason: Ceilings are counted after a call in `record`, and 71.8's frozen rule lets the call that crosses a ceiling complete. Each session's lane in the 70.4 queue runs one call at a time, so the overshoot is one crossing call per open session of that host, up to the 32-slot queue: a host that opens many connections could pull up to about 32 × 500 entities past the ceiling in one burst. Fixing it means reserving in-flight headroom per host in `check` (or capping concurrent ceiling-bound calls per host), which is a design choice beyond a patch. Pairs naturally with DW-324 (per-host queue share).
 status: open
+
+### DW-381: vCard collapse merges different people who share an email or phone
+
+origin: Story 90.1 review (blind hunter), 2026-12-08
+location: src/services/kg/workflows/vcard/VCardImportService.ts (`collapseEntries`)
+source_spec: `_bmad-output/implementation-artifacts/spec-90-1-import-vcard-files-from-the-contacts-page.md`
+severity: medium
+reason: The frozen 90.1 rule merges entries that share an email, an E.164 phone or a UID, transitively. A role mailbox (`info@acme.com`), a family landline or a switchboard number without extension joins different people into one contact. Fix needs a name-compatibility rule (or role-mailbox list from `src/shared/matching/roleEmailAddresses.ts`) and a human decision on the frozen rule.
+status: open
+
+### DW-382: Bulk-import merge path updates properties only and overwrites notes/location
+
+origin: Story 90.1 review (blind hunter), 2026-12-08
+location: src/services/kg/workflows/bulkImport/BulkImportEngine.ts (`tryMergeDuplicate`)
+source_spec: `_bmad-output/implementation-artifacts/spec-90-1-import-vcard-files-from-the-contacts-page.md`
+severity: medium
+reason: In "update existing contacts" mode the engine calls `updateEntity` with the item data: extra emails, phones and the company land only as properties (no Email/Phone/Company relations), and `notes`/`location`/`addresses` replace the existing values. Pre-existing for CSV; the vCard path inherits it.
+status: open
+
+### DW-383: A rolled-back bulk-import batch is counted as both created and failed
+
+origin: Story 90.1 review (blind hunter, edge-case hunter, verification gap), 2026-12-08
+location: src/services/kg/workflows/bulkImport/BulkImportEngine.ts (`runBatches` / `handleBatchFailure`)
+source_spec: `_bmad-output/implementation-artifacts/spec-90-1-import-vcard-files-from-the-contacts-page.md`
+severity: medium (unverified frequency)
+reason: Items pushed into `result.created` / `merged` / `skipped` inside a batch whose transaction later rolls back stay there, while `handleBatchFailure` also records every item as an error. The vCard report would show them as added and not imported. Fix: snapshot the result arrays per batch and truncate on failure.
+status: open
+
+### DW-384: vCard report ignores relation-creation warnings
+
+origin: Story 90.1 review (verification gap), 2026-12-08
+location: src/services/kg/workflows/vcard/VCardImportService.ts (report build)
+source_spec: `_bmad-output/implementation-artifacts/spec-90-1-import-vcard-files-from-the-contacts-page.md`
+severity: low
+reason: When the engine fails to create a contact's Email/Phone/Company relations it records only a warning; the vCard report counts the contact as added and does not say its phones or emails were not stored. Surface such contacts as a partial-import reason.
+status: open

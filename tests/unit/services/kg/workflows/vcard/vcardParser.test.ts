@@ -8,6 +8,9 @@ import {
   parseVCardText,
   splitComponents,
   unescapeValue,
+  VCardFileRejectedError,
+  VCARD_MAX_LOGICAL_LINE_LENGTH,
+  VCARD_MAX_PHYSICAL_LINES,
   type VCard,
 } from '../../../../../../src/services/kg/workflows/vcard/vcardParser';
 
@@ -183,6 +186,79 @@ describe('parseVCard', () => {
     }
     const { cards } = parseVCardBytes(bytes);
     expect(prop(cards[0]!, 'FN')[0]?.raw_value).toBe('Zoë');
+  });
+});
+
+describe('undeclared charset', () => {
+  it('reads a Windows-1252 value with no CHARSET instead of U+FFFD', () => {
+    const head = new TextEncoder().encode(
+      'BEGIN:VCARD\r\nVERSION:3.0\r\nFN:Fran'
+    );
+    const tail = new TextEncoder().encode('\r\nEND:VCARD\r\n');
+    // 0xe7 (ç) and 0x80 (€) in Windows-1252 — not valid UTF-8.
+    const bytes = new Uint8Array([
+      ...head,
+      0xe7,
+      ...new TextEncoder().encode('ois '),
+      0x80,
+      ...tail,
+    ]);
+    const { cards } = parseVCardBytes(bytes);
+    expect(prop(cards[0]!, 'FN')[0]?.raw_value).toBe('François €');
+  });
+
+  it('still reads valid UTF-8 with no CHARSET as UTF-8', () => {
+    const { cards } = parseVCardText(
+      crlf('BEGIN:VCARD', 'VERSION:3.0', 'FN:Zoë Ñúñez', 'END:VCARD')
+    );
+    expect(prop(cards[0]!, 'FN')[0]?.raw_value).toBe('Zoë Ñúñez');
+  });
+});
+
+describe('size caps', () => {
+  it('rejects a file with more physical lines than the cap', () => {
+    const text =
+      'BEGIN:VCARD\r\n' +
+      'X:y\r\n'.repeat(VCARD_MAX_PHYSICAL_LINES) +
+      'END:VCARD\r\n';
+    expect(() => parseVCardText(text)).toThrow(VCardFileRejectedError);
+  });
+
+  it('rejects a logical line longer than the cap, folded or not', () => {
+    const long = 'a'.repeat(VCARD_MAX_LOGICAL_LINE_LENGTH + 1);
+    expect(() =>
+      parseVCardText(crlf('BEGIN:VCARD', `NOTE:${long}`, 'END:VCARD'))
+    ).toThrow(VCardFileRejectedError);
+
+    const chunk = ' ' + 'b'.repeat(1023);
+    const folds = Math.ceil(VCARD_MAX_LOGICAL_LINE_LENGTH / 1023) + 1;
+    const folded = ['BEGIN:VCARD', 'NOTE:x', ...Array(folds).fill(chunk)];
+    expect(() => parseVCardText(crlf(...folded, 'END:VCARD'))).toThrow(
+      'longer than'
+    );
+  });
+
+  it('joins many continuation lines in linear time', () => {
+    const qp = Array.from({ length: 100_000 }, () => 'abc=').join('\r\n');
+    const folds = Array.from({ length: 100_000 }, () => ' def').join('\r\n');
+    const text = crlf(
+      'BEGIN:VCARD',
+      'VERSION:2.1',
+      `NOTE;ENCODING=QUOTED-PRINTABLE:${qp}`,
+      'end',
+      `X-LONG:start`,
+      folds,
+      'END:VCARD'
+    );
+    const started = performance.now();
+    const { cards } = parseVCardText(text);
+    expect(performance.now() - started).toBeLessThan(2000);
+    expect(prop(cards[0]!, 'NOTE')[0]?.raw_value).toBe(
+      'abc'.repeat(100_000) + 'end'
+    );
+    expect(prop(cards[0]!, 'X-LONG')[0]?.raw_value.length).toBe(
+      'start'.length + 3 * 100_000
+    );
   });
 });
 

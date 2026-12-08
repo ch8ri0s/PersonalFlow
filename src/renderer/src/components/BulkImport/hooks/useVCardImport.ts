@@ -57,7 +57,5 @@ export function useVCardImport() {
     []
   );
 
-  const reset = useCallback(() => setState({ status: 'idle' }), []);
-
-  return { state, startImport, reset };
+  return { state, startImport };
 }

@@ -325,13 +325,16 @@ export const bulkImportExecuteSchema = z.object({
 
 /**
  * Story 90.1 — `bulk-import:import-vcard`. Files arrive base64-encoded so the
- * main process decodes each value's CHARSET from the raw bytes. 50 files of at
- * most 10 MB each (base64 length of a 10 MB file).
+ * main process decodes each value's CHARSET from the raw bytes. At most 50
+ * files and 7 MB of raw bytes in total: base64 plus the JSON envelope then
+ * stays under the factory's 10 MB `maxPayloadSize`, which is checked before
+ * this schema runs.
  */
 export const VCARD_IMPORT_MAX_FILES = 50;
-export const VCARD_IMPORT_MAX_FILE_BYTES = 10 * 1024 * 1024;
+export const VCARD_IMPORT_MAX_TOTAL_BYTES = 7 * 1024 * 1024;
+// Base64 of the total, plus up to 4 padding characters per file.
 const VCARD_IMPORT_MAX_BASE64_LENGTH =
-  Math.ceil(VCARD_IMPORT_MAX_FILE_BYTES / 3) * 4;
+  Math.ceil(VCARD_IMPORT_MAX_TOTAL_BYTES / 3) * 4 + 4 * VCARD_IMPORT_MAX_FILES;
 
 export const bulkImportImportVCardSchema = z.object({
   files: z
@@ -342,7 +345,13 @@ export const bulkImportImportVCardSchema = z.object({
       })
     )
     .min(1)
-    .max(VCARD_IMPORT_MAX_FILES),
+    .max(VCARD_IMPORT_MAX_FILES)
+    .refine(
+      (files) =>
+        files.reduce((sum, f) => sum + f.content_base64.length, 0) <=
+        VCARD_IMPORT_MAX_BASE64_LENGTH,
+      { message: 'vCard files exceed 7 MB in total' }
+    ),
   duplicate_handling: z.enum(['skip', 'update', 'create_anyway']),
   user_id: z.string().optional(),
 });

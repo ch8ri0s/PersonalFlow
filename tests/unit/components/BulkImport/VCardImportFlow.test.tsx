@@ -32,19 +32,62 @@ const report = {
   merged: 1,
   skipped: 0,
   files: [
-    { name: 'a.vcf', status: 'read', contact_count: 3 },
-    { name: 'empty.vcf', status: 'no_contacts', contact_count: 0 },
-    { name: 'copy.vcf', status: 'duplicate', contact_count: 0 },
+    { index: 0, name: 'a.vcf', status: 'read', contact_count: 3 },
+    { index: 1, name: 'empty.vcf', status: 'no_contacts', contact_count: 0 },
+    { index: 2, name: 'a.vcf', status: 'duplicate', contact_count: 0 },
+    { index: 3, name: 'big.vcf', status: 'rejected', contact_count: 0 },
   ],
   not_imported: [
-    { file: 'a.vcf', position: 4, name: 'Book club', reason: 'group' },
-    { file: 'a.vcf', position: 5, name: null, reason: 'no_name' },
+    {
+      file_index: 0,
+      file: 'a.vcf',
+      position: 4,
+      name: 'Book club',
+      reason: 'group',
+    },
+    {
+      file_index: 0,
+      file: 'a.vcf',
+      position: 5,
+      name: null,
+      reason: 'no_name',
+    },
   ],
 };
 
 describe('VCardImportFlow', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+  });
+
+  it('focuses the heading of each view as it appears', async () => {
+    let resolve!: (value: unknown) => void;
+    invoke().mockReturnValueOnce(new Promise((r) => (resolve = r)));
+    renderFlow([vcf('a.vcf')]);
+    expect(
+      screen.getByRole('heading', { name: 'Import vCard Files' })
+    ).toHaveFocus();
+
+    fireEvent.click(screen.getByTestId('vcard-import-start'));
+    const importing = await screen.findByRole('heading', {
+      name: 'Importing contacts from 1 file…',
+    });
+    expect(importing).toHaveFocus();
+
+    resolve({ success: false, error: 'nope' });
+    const failed = await screen.findByRole('heading', {
+      name: 'The import did not finish',
+    });
+    expect(failed).toHaveFocus();
+  });
+
+  it('keys same-named chosen files apart', () => {
+    const files = [vcf('same.vcf'), vcf('same.vcf')];
+    const props = renderFlow(files);
+    const buttons = screen.getAllByRole('button', { name: 'Remove same.vcf' });
+    expect(buttons).toHaveLength(2);
+    fireEvent.click(buttons[1]!);
+    expect(props.onFilesChange).toHaveBeenCalledWith([files[0]]);
   });
 
   it('lists the chosen files with a named remove button each', () => {
@@ -111,7 +154,7 @@ describe('VCardImportFlow', () => {
 
     const counts = await screen.findByTestId('vcard-report-counts');
     expect(counts).toHaveTextContent('2 contacts added');
-    expect(counts).toHaveTextContent('1 contact merged with an existing one');
+    expect(counts).toHaveTextContent('1 contact merged');
     expect(counts).toHaveTextContent(
       '0 contacts skipped because they already exist'
     );
@@ -119,8 +162,18 @@ describe('VCardImportFlow', () => {
       'empty.vcf: no contacts found'
     );
     expect(screen.getByTestId('vcard-report-files')).toHaveTextContent(
-      'copy.vcf: same file chosen twice, imported once'
+      'a.vcf: same file chosen twice, imported once'
     );
+    expect(screen.getByTestId('vcard-report-files')).toHaveTextContent(
+      'big.vcf: the file could not be read'
+    );
+    expect(screen.getByTestId('vcard-report')).toHaveAttribute(
+      'role',
+      'status'
+    );
+    expect(
+      screen.getByRole('heading', { name: 'Import finished' })
+    ).toHaveFocus();
     const list = screen.getByTestId('vcard-report-not-imported');
     expect(list.tagName).toBe('UL');
     expect(list.querySelectorAll('li')).toHaveLength(2);

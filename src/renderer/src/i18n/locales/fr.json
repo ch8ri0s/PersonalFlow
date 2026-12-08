@@ -3031,7 +3031,7 @@
       "chooseFiles": "Choisir des fichiers",
       "formats": "Un fichier CSV, ou un ou plusieurs fichiers vCard (.vcf).",
       "dropHint": "Vous pouvez aussi glisser les fichiers ici.",
-      "limits": "CSV jusqu'à 50 Mo. Jusqu'à 50 fichiers vCard de 10 Mo chacun.",
+      "limits": "CSV jusqu'à 50 Mo. Jusqu'à 50 fichiers vCard, 7 Mo au total.",
       "parsingCsv": "Lecture du fichier CSV…",
       "uploadErrorTitle": "Erreur de téléversement",
       "errors": {
@@ -3040,7 +3040,7 @@
         "multipleCsv": "Choisissez un seul fichier CSV à la fois.",
         "tooManyFiles": "Choisissez au plus {{max}} fichiers vCard à la fois.",
         "csvTooLarge": "{{name}} dépasse 50 Mo.",
-        "vcardTooLarge": "{{name}} dépasse 10 Mo.",
+        "vcardTotalTooLarge": "Ces fichiers vCard dépassent 7 Mo au total. Choisissez moins de fichiers.",
         "emptyCsv": "{{name}} est vide."
       }
     },
@@ -3062,8 +3062,8 @@
       "reportTitle": "Importation terminée",
       "added_one": "{{count}} contact ajouté",
       "added_other": "{{count}} contacts ajoutés",
-      "merged_one": "{{count}} contact fusionné avec un contact existant",
-      "merged_other": "{{count}} contacts fusionnés avec des contacts existants",
+      "merged_one": "{{count}} contact fusionné",
+      "merged_other": "{{count}} contacts fusionnés",
       "skipped_one": "{{count}} contact ignoré car il existe déjà",
       "skipped_other": "{{count}} contacts ignorés car ils existent déjà",
       "fileNoContacts": "{{name}} : aucun contact trouvé",
@@ -3082,7 +3082,8 @@
       "failedUnknown": "Une erreur inconnue a interrompu l'importation.",
       "tryAgain": "Réessayer",
       "viewContacts": "Voir les contacts",
-      "importMore": "Importer d'autres fichiers"
+      "importMore": "Importer d'autres fichiers",
+      "fileRejected": "{{name}} : le fichier n'a pas pu être lu (trop long ou mal formé), rien n'en a été importé"
     }
   },
   "analytics": {

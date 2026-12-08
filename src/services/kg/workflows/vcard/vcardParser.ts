@@ -143,48 +143,118 @@ function isBase64Line(line: string): boolean {
   return /ENCODING=(B|BASE64)\b|;BASE64\b/i.test(line.slice(0, colon));
 }
 
+/** A logical line longer than this rejects the file (4M characters). */
+export const VCARD_MAX_LOGICAL_LINE_LENGTH = 4 * 1024 * 1024;
+/** A file with more physical lines than this is rejected. */
+export const VCARD_MAX_PHYSICAL_LINES = 500_000;
+
+/** The file is beyond what the reader accepts; nothing of it is imported. */
+export class VCardFileRejectedError extends Error {
+  constructor(readonly reason: 'line_too_long' | 'too_many_lines') {
+    super(
+      reason === 'line_too_long'
+        ? `vCard line longer than ${VCARD_MAX_LOGICAL_LINE_LENGTH} characters`
+        : `vCard file has more than ${VCARD_MAX_PHYSICAL_LINES} lines`
+    );
+    this.name = 'VCardFileRejectedError';
+  }
+}
+
+/**
+ * One logical line being assembled. Parts are joined once on flush, and the
+ * quoted-printable / base64 state is read once from the line's head, so many
+ * continuation lines stay linear.
+ */
+class LogicalLine {
+  private readonly parts: string[];
+  private length: number;
+  /** null while the name/params head has not reached its `:` yet. */
+  private qp: boolean | null = null;
+  readonly base64: boolean;
+
+  constructor(first: string) {
+    this.parts = [first];
+    this.length = first.length;
+    this.readHead();
+    this.base64 = isBase64Line(first);
+  }
+
+  private readHead(): void {
+    if (this.qp !== null) return;
+    const head = this.parts.join('');
+    if (findValueColon(head) >= 0) this.qp = isQuotedPrintableLine(head);
+  }
+
+  private endsWithSoftBreak(): boolean {
+    return this.qp === true && this.parts.at(-1)!.endsWith('=');
+  }
+
+  private push(part: string): void {
+    this.length += part.length;
+    if (this.length > VCARD_MAX_LOGICAL_LINE_LENGTH) {
+      throw new VCardFileRejectedError('line_too_long');
+    }
+    this.parts.push(part);
+  }
+
+  /** Join a fold / QP soft break; false when `line` starts a new line. */
+  tryContinue(line: string): boolean {
+    const folded = line.startsWith(' ') || line.startsWith('\t');
+    const softBreak = this.endsWithSoftBreak();
+    if (!folded && !softBreak) return false;
+    if (softBreak) {
+      const last = this.parts.length - 1;
+      this.parts[last] = this.parts[last]!.slice(0, -1);
+      this.length--;
+    }
+    this.push(folded ? line.slice(1) : line);
+    if (this.qp === null) this.readHead();
+    return true;
+  }
+
+  append(part: string): void {
+    this.push(part);
+  }
+
+  text(): string {
+    return this.parts.join('');
+  }
+}
+
 /**
  * Physical lines → logical lines: unfold (leading space/tab), join QP soft
  * breaks (trailing `=`), and absorb non-indented 2.1 base64 blocks (which run
- * until a blank line or the next property).
+ * until a blank line or the next property). Throws VCardFileRejectedError
+ * past the line-length or line-count caps.
  */
-function joinContinuation(current: string, line: string): string | null {
-  const softBreak = isQuotedPrintableLine(current) && current.endsWith('=');
-  const head = softBreak ? current.slice(0, -1) : current;
-  if (line.startsWith(' ') || line.startsWith('\t'))
-    return head + line.slice(1);
-  return softBreak ? head + line : null;
-}
-
 function toLogicalLines(text: string): string[] {
   const physical = text.split(/\r\n|\n|\r/);
+  if (physical.length > VCARD_MAX_PHYSICAL_LINES) {
+    throw new VCardFileRejectedError('too_many_lines');
+  }
   const logical: string[] = [];
-  let current: string | null = null;
-  let inBase64 = false;
+  let current: LogicalLine | null = null;
 
   const flush = () => {
-    if (current !== null) logical.push(current);
+    if (current !== null) logical.push(current.text());
     current = null;
-    inBase64 = false;
   };
 
   for (const line of physical) {
-    const joined = current === null ? null : joinContinuation(current, line);
-    if (joined !== null) {
-      current = joined;
-      continue;
-    }
+    if (current?.tryContinue(line)) continue;
     if (line.trim() === '') {
       flush();
       continue;
     }
-    if (inBase64 && BASE64_LINE.test(line.trim())) {
-      current += line.trim();
+    if (current?.base64 && BASE64_LINE.test(line.trim())) {
+      current.append(line.trim());
       continue;
     }
     flush();
-    current = line;
-    inBase64 = isBase64Line(line);
+    if (line.length > VCARD_MAX_LOGICAL_LINE_LENGTH) {
+      throw new VCardFileRejectedError('line_too_long');
+    }
+    current = new LogicalLine(line);
   }
   flush();
   return logical;
@@ -260,13 +330,22 @@ function decodeQuotedPrintable(value: string): Uint8Array {
   return Uint8Array.from(bytes);
 }
 
-function decodeBytes(bytes: Uint8Array, charset: string | undefined): string {
-  const label = (charset ?? 'utf-8').toLowerCase();
+function decodeUndeclared(bytes: Uint8Array): string {
   try {
-    return new TextDecoder(label).decode(bytes);
+    return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
   } catch {
-    // Unknown charset label: fall back to UTF-8 rather than lose the entry.
-    return new TextDecoder('utf-8').decode(bytes);
+    // Not valid UTF-8 and no CHARSET: Windows / Latin-1 exports.
+    return new TextDecoder('windows-1252').decode(bytes);
+  }
+}
+
+function decodeBytes(bytes: Uint8Array, charset: string | undefined): string {
+  if (!charset) return decodeUndeclared(bytes);
+  try {
+    return new TextDecoder(charset.toLowerCase()).decode(bytes);
+  } catch {
+    // Unknown charset label: decode as undeclared rather than lose the entry.
+    return decodeUndeclared(bytes);
   }
 }
 

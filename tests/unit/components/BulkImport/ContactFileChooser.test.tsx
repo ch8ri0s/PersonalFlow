@@ -10,7 +10,7 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { ContactFileChooser } from '../../../../src/renderer/src/components/BulkImport/ContactFileChooser';
 import {
   classifyChosenFiles,
-  VCARD_MAX_BYTES,
+  VCARD_MAX_TOTAL_BYTES,
 } from '../../../../src/renderer/src/components/BulkImport/hooks/useContactFileChooser';
 
 const file = (name: string, content = 'x') => new File([content], name);
@@ -48,12 +48,17 @@ describe('classifyChosenFiles', () => {
       kind: 'error',
       error: { reason: 'tooManyFiles' },
     });
-    const big = file('big.vcf');
-    Object.defineProperty(big, 'size', { value: VCARD_MAX_BYTES + 1 });
-    expect(classifyChosenFiles([big])).toEqual({
-      kind: 'error',
-      error: { reason: 'vcardTooLarge', fileName: 'big.vcf' },
+    const half = () => {
+      const f = file('half.vcf');
+      Object.defineProperty(f, 'size', { value: VCARD_MAX_TOTAL_BYTES / 2 });
+      return f;
+    };
+    expect(classifyChosenFiles([half(), half()])).toMatchObject({
+      kind: 'vcard',
     });
+    expect(classifyChosenFiles([half(), half(), file('one-more.vcf')])).toEqual(
+      { kind: 'error', error: { reason: 'vcardTotalTooLarge' } }
+    );
     expect(classifyChosenFiles([file('empty.csv', '')])).toEqual({
       kind: 'error',
       error: { reason: 'emptyCsv', fileName: 'empty.csv' },
@@ -124,6 +129,25 @@ describe('ContactFileChooser', () => {
     choose([file('notes.txt')]);
     choose([file('a.vcf')]);
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+});
+
+describe('ContactFileChooser while a CSV uploads', () => {
+  it('ignores dropped files', () => {
+    const onCsvSelected = vi.fn();
+    const onVCardsSelected = vi.fn();
+    render(
+      <ContactFileChooser
+        onCsvSelected={onCsvSelected}
+        onVCardsSelected={onVCardsSelected}
+        isUploading
+      />
+    );
+    fireEvent.drop(screen.getByTestId('csv-upload-zone-dropzone'), {
+      dataTransfer: { files: [file('a.vcf')] },
+    });
+    expect(onVCardsSelected).not.toHaveBeenCalled();
+    expect(onCsvSelected).not.toHaveBeenCalled();
   });
 });
 

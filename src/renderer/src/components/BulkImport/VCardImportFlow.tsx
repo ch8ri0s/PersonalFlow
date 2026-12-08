@@ -2,9 +2,10 @@
 /**
  * Story 90.1 — the vCard branch of `/import-contacts`: chosen files (each
  * removable) → duplicate options → importing (`aria-busy`) → report, or the
- * failure reason with "Try again" (announced assertively).
+ * failure reason with "Try again" (announced assertively). Each view switch
+ * moves focus to the new view's heading so it never falls to the body.
  */
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { FileText, X } from 'lucide-react';
 import { useTranslation } from '../../hooks';
 import { Button } from '../../ui';
@@ -25,8 +26,23 @@ interface VCardImportFlowProps {
   onViewContacts: () => void;
 }
 
-const fileKey = (file: File) =>
-  `${file.name}-${file.size}-${file.lastModified}`;
+/**
+ * Stable id per chosen File, assigned the first time the flow sees it (at
+ * selection). Same-named or re-chosen files each get their own id.
+ */
+const fileIds = new WeakMap<File, number>();
+let nextFileId = 0;
+function fileKey(file: File): number {
+  let id = fileIds.get(file);
+  if (id === undefined) {
+    id = nextFileId++;
+    fileIds.set(file, id);
+  }
+  return id;
+}
+
+type HeadingRef = React.RefObject<HTMLHeadingElement | null>;
+const headingClass = 'text-lg font-semibold text-foreground outline-none';
 
 const ChosenFiles: React.FC<{
   files: File[];
@@ -71,7 +87,8 @@ const ImportFailed: React.FC<{
   reason: string;
   onRetry: () => void;
   onBack: () => void;
-}> = ({ reason, onRetry, onBack }) => {
+  headingRef: HeadingRef;
+}> = ({ reason, onRetry, onBack, headingRef }) => {
   const { t } = useTranslation();
   return (
     <div className="space-y-4">
@@ -80,9 +97,13 @@ const ImportFailed: React.FC<{
         data-testid="vcard-import-failed"
         className="p-4 rounded-lg border border-error-300 dark:border-error-700 bg-error-50 dark:bg-error-950 text-sm"
       >
-        <p className="font-medium text-error-950 dark:text-error-100">
+        <h3
+          ref={headingRef}
+          tabIndex={-1}
+          className="font-medium text-error-950 dark:text-error-100 outline-none"
+        >
           {t('bulkImport.vcard.failedTitle')}
-        </p>
+        </h3>
         <p className="text-error-700 dark:text-error-300">
           {reason || t('bulkImport.vcard.failedUnknown')}
         </p>
@@ -115,6 +136,10 @@ export const VCardImportFlow: React.FC<VCardImportFlowProps> = ({
     useState<VCardDuplicateHandling>('skip');
   const { state, startImport } = useVCardImport();
   const runImport = () => startImport(files, duplicateHandling);
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    headingRef.current?.focus();
+  }, [state.status]);
 
   if (state.status === 'importing') {
     return (
@@ -127,23 +152,32 @@ export const VCardImportFlow: React.FC<VCardImportFlowProps> = ({
         <span aria-hidden="true">
           <LoadingSpinner size="md" centered={false} />
         </span>
-        <p className="text-sm text-muted-foreground">
+        <h2
+          ref={headingRef}
+          tabIndex={-1}
+          className="text-sm text-muted-foreground outline-none"
+        >
           {t('bulkImport.vcard.importing', { count: files.length })}
-        </p>
+        </h2>
       </div>
     );
   }
 
   if (state.status === 'failed') {
     return (
-      <ImportFailed reason={state.reason} onRetry={runImport} onBack={onExit} />
+      <ImportFailed
+        reason={state.reason}
+        onRetry={runImport}
+        onBack={onExit}
+        headingRef={headingRef}
+      />
     );
   }
 
   if (state.status === 'done') {
     return (
       <div className="space-y-6">
-        <VCardImportReportView report={state.report} />
+        <VCardImportReportView report={state.report} headingRef={headingRef} />
         <div className="flex justify-between">
           <Button type="button" variant="outline" onClick={onExit}>
             {t('bulkImport.vcard.importMore')}
@@ -158,7 +192,7 @@ export const VCardImportFlow: React.FC<VCardImportFlowProps> = ({
 
   return (
     <div data-testid="vcard-import-flow" className="space-y-6">
-      <h2 className="text-lg font-semibold text-foreground">
+      <h2 ref={headingRef} tabIndex={-1} className={headingClass}>
         {t('bulkImport.vcard.title')}
       </h2>
       <ChosenFiles files={files} onRemoveFile={onRemoveFile} />

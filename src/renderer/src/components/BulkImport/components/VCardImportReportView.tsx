@@ -10,7 +10,15 @@ import type { VCardImportReport } from '../../../ipc/operations/miscOperations';
 
 interface VCardImportReportViewProps {
   report: VCardImportReport;
+  /** Receives focus when the report appears (VCardImportFlow). */
+  headingRef?: React.Ref<HTMLHeadingElement>;
 }
+
+const FILE_NOTE_KEYS = {
+  no_contacts: 'bulkImport.vcard.fileNoContacts',
+  duplicate: 'bulkImport.vcard.fileDuplicate',
+  rejected: 'bulkImport.vcard.fileRejected',
+} as const;
 
 const FileNotes: React.FC<{ files: VCardImportReport['files'] }> = ({
   files,
@@ -21,10 +29,10 @@ const FileNotes: React.FC<{ files: VCardImportReport['files'] }> = ({
   return (
     <ul data-testid="vcard-report-files" className="text-sm space-y-1">
       {noted.map((file) => (
-        <li key={`${file.status}-${file.name}`}>
-          {file.status === 'no_contacts'
-            ? t('bulkImport.vcard.fileNoContacts', { name: file.name })
-            : t('bulkImport.vcard.fileDuplicate', { name: file.name })}
+        <li key={file.index}>
+          {t(FILE_NOTE_KEYS[file.status as keyof typeof FILE_NOTE_KEYS], {
+            name: file.name,
+          })}
         </li>
       ))}
     </ul>
@@ -49,7 +57,7 @@ const NotImportedList: React.FC<{
         className="mt-2 text-sm text-muted-foreground list-disc pl-5 space-y-1"
       >
         {entries.map((entry) => (
-          <li key={`${entry.file}-${entry.position}-${entry.reason}`}>
+          <li key={`${entry.fileIndex}-${entry.position}-${entry.reason}`}>
             {t(`bulkImport.vcard.reasons.${entry.reason}`, {
               name:
                 entry.name ??
@@ -65,11 +73,16 @@ const NotImportedList: React.FC<{
 
 export const VCardImportReportView: React.FC<VCardImportReportViewProps> = ({
   report,
+  headingRef,
 }) => {
   const { t } = useTranslation();
   return (
-    <div data-testid="vcard-report" className="space-y-4">
-      <h3 className="text-lg font-semibold text-foreground">
+    <div data-testid="vcard-report" role="status" className="space-y-4">
+      <h3
+        ref={headingRef}
+        tabIndex={-1}
+        className="text-lg font-semibold text-foreground outline-none"
+      >
         {t('bulkImport.vcard.reportTitle')}
       </h3>
       <ul data-testid="vcard-report-counts" className="text-sm space-y-1">

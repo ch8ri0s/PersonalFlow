@@ -19,7 +19,7 @@ import type { BulkImportItem, BulkImportOptions } from '../helpers/types';
 import type { BulkImportResult } from '../bulkImport/BulkImportTypes';
 import { DEFAULT_DEDUP_CONFIG } from '../deduplication/config';
 import { normalizePhoneToE164 } from '../../contacts/phoneNumberUtils';
-import { parseVCardBytes } from './vcardParser';
+import { parseVCardBytes, VCardFileRejectedError } from './vcardParser';
 import {
   definedOnly,
   mapVCard,
@@ -40,9 +40,12 @@ export interface VCardImportOptions {
   user_id?: string;
 }
 
-export type VCardFileStatus = 'read' | 'no_contacts' | 'duplicate';
+/** `rejected`: past the reader's line caps; nothing of it was imported. */
+export type VCardFileStatus = 'read' | 'no_contacts' | 'duplicate' | 'rejected';
 
 export interface VCardFileReport {
+  /** Position of the file in the request (stable id for the report). */
+  index: number;
   name: string;
   status: VCardFileStatus;
   /** Importable entries read from this file (before collapsing). */
@@ -53,6 +56,8 @@ export type VCardNotImportedReason =
   'unreadable' | 'group' | 'no_name' | 'failed';
 
 export interface VCardNotImportedEntry {
+  /** `VCardFileReport.index` of the entry's file. */
+  file_index: number;
   file: string;
   /** 1-based position of the entry in its file. */
   position: number;
@@ -78,6 +83,7 @@ export interface VCardBulkImporter {
 }
 
 interface Entry {
+  file_index: number;
   file: string;
   position: number;
   draft: VCardContactDraft;
@@ -100,16 +106,23 @@ export async function importVCardFiles(
   const entries: Entry[] = [];
   const seenHashes = new Set<string>();
 
-  for (const file of options.files) {
+  options.files.forEach((file, index) => {
     const bytes = Buffer.from(file.content_base64, 'base64');
     const hash = createHash('sha256').update(bytes).digest('hex');
     if (seenHashes.has(hash)) {
-      files.push({ name: file.name, status: 'duplicate', contact_count: 0 });
-      continue;
+      files.push({
+        index,
+        name: file.name,
+        status: 'duplicate',
+        contact_count: 0,
+      });
+      return;
     }
     seenHashes.add(hash);
-    files.push(readFile(file.name, bytes, entries, not_imported));
-  }
+    files.push(
+      readFile({ index, name: file.name }, bytes, entries, not_imported)
+    );
+  });
 
   const groups = collapseEntries(entries);
   const collapsed = entries.length - groups.length;
@@ -147,30 +160,39 @@ export async function importVCardFiles(
   report.merged += engine.merged.length;
   report.skipped = engine.skipped.length;
   for (const error of engine.errors) {
-    const group = groups[error.index];
-    const first = group?.entries[0];
-    if (!group || !first) continue;
-    not_imported.push({
-      file: first.file,
-      position: first.position,
-      name: group.draft.display_name || null,
-      reason: 'failed',
-    });
+    // Every entry folded into the failed contact is named.
+    for (const entry of groups[error.index]?.entries ?? []) {
+      not_imported.push({
+        file_index: entry.file_index,
+        file: entry.file,
+        position: entry.position,
+        name: entry.draft.display_name || null,
+        reason: 'failed',
+      });
+    }
   }
   return report;
 }
 
 /** Parse and map one file; push its entries and failures. */
 function readFile(
-  name: string,
+  file: { index: number; name: string },
   bytes: Uint8Array,
   entries: Entry[],
   not_imported: VCardNotImportedEntry[]
 ): VCardFileReport {
-  const parsed = parseVCardBytes(bytes);
+  const { index, name } = file;
+  let parsed: ReturnType<typeof parseVCardBytes>;
+  try {
+    parsed = parseVCardBytes(bytes);
+  } catch (error) {
+    if (!(error instanceof VCardFileRejectedError)) throw error;
+    return { index, name, status: 'rejected', contact_count: 0 };
+  }
+  const where = { file_index: index, file: name };
   for (const broken of parsed.unreadable) {
     not_imported.push({
-      file: name,
+      ...where,
       position: broken.position,
       name: broken.name ?? null,
       reason: 'unreadable',
@@ -180,15 +202,11 @@ function readFile(
   for (const card of parsed.cards) {
     const mapped = mapVCard(card);
     if (mapped.kind === 'contact') {
-      entries.push({
-        file: name,
-        position: card.position,
-        draft: mapped.draft,
-      });
+      entries.push({ ...where, position: card.position, draft: mapped.draft });
       contact_count++;
     } else {
       not_imported.push({
-        file: name,
+        ...where,
         position: card.position,
         name: mapped.name || null,
         reason: mapped.kind,
@@ -196,16 +214,25 @@ function readFile(
     }
   }
   const empty = parsed.cards.length === 0 && parsed.unreadable.length === 0;
-  return { name, status: empty ? 'no_contacts' : 'read', contact_count };
+  return { index, name, status: empty ? 'no_contacts' : 'read', contact_count };
 }
 
 // --- in-memory collapse ---------------------------------------------------
 
+const PHONE_EXTENSION = /\s*(?:;?ext[.=]?|x|#)\s*(\d+)\s*$/i;
+
+/**
+ * E.164 (or digits) plus the extension when there is one, so colleagues on
+ * one switchboard number with different extensions stay separate.
+ */
 function phoneKey(number: string): string | null {
-  const e164 = normalizePhoneToE164(number)?.e164;
-  if (e164) return `phone:${e164}`;
-  const digits = number.replaceAll(/\D/g, '');
-  return digits.length >= 6 ? `phone:${digits}` : null;
+  const ext = PHONE_EXTENSION.exec(number);
+  const main = ext ? number.slice(0, ext.index) : number;
+  const suffix = ext ? `;ext=${ext[1]}` : '';
+  const e164 = normalizePhoneToE164(main)?.e164;
+  if (e164) return `phone:${e164}${suffix}`;
+  const digits = main.replaceAll(/\D/g, '');
+  return digits.length >= 6 ? `phone:${digits}${suffix}` : null;
 }
 
 function keysOf(draft: VCardContactDraft): string[] {
@@ -283,7 +310,9 @@ function mergeDrafts(
     ),
     ...definedOnly({
       unnamed: base.unnamed && other.unnamed,
-      first_name: named.first_name ?? other.first_name,
+      // Never borrow an unnamed entry's email/phone stand-in as a first name.
+      first_name:
+        named.first_name ?? (other.unnamed ? undefined : other.first_name),
       last_name: named.last_name ?? other.last_name,
       company: base.company ?? other.company,
       job_title: base.job_title ?? other.job_title,

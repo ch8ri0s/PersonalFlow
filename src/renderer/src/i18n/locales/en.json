@@ -3036,7 +3036,7 @@
       "chooseFiles": "Choose files",
       "formats": "One CSV file, or one or more vCard (.vcf) files.",
       "dropHint": "You can also drag the files here.",
-      "limits": "CSV up to 50 MB. Up to 50 vCard files of 10 MB each.",
+      "limits": "CSV up to 50 MB. Up to 50 vCard files, 7 MB in total.",
       "parsingCsv": "Reading the CSV file…",
       "uploadErrorTitle": "Upload error",
       "errors": {
@@ -3045,7 +3045,7 @@
         "multipleCsv": "Choose one CSV file at a time.",
         "tooManyFiles": "Choose at most {{max}} vCard files at a time.",
         "csvTooLarge": "{{name}} is larger than 50 MB.",
-        "vcardTooLarge": "{{name}} is larger than 10 MB.",
+        "vcardTotalTooLarge": "These vCard files add up to more than 7 MB. Choose fewer files.",
         "emptyCsv": "{{name}} is empty."
       }
     },
@@ -3067,8 +3067,8 @@
       "reportTitle": "Import finished",
       "added_one": "{{count}} contact added",
       "added_other": "{{count}} contacts added",
-      "merged_one": "{{count}} contact merged with an existing one",
-      "merged_other": "{{count}} contacts merged with existing ones",
+      "merged_one": "{{count}} contact merged",
+      "merged_other": "{{count}} contacts merged",
       "skipped_one": "{{count}} contact skipped because it already exists",
       "skipped_other": "{{count}} contacts skipped because they already exist",
       "fileNoContacts": "{{name}}: no contacts found",
@@ -3087,7 +3087,8 @@
       "failedUnknown": "An unknown error stopped the import.",
       "tryAgain": "Try again",
       "viewContacts": "View contacts",
-      "importMore": "Import more files"
+      "importMore": "Import more files",
+      "fileRejected": "{{name}}: the file could not be read (too long or malformed), nothing was imported from it"
     }
   },
   "analytics": {

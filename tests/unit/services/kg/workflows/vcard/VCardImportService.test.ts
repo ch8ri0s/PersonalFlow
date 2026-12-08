@@ -87,7 +87,9 @@ describe('importVCardFiles', () => {
       added: 3,
       merged: 0,
       skipped: 0,
-      files: [{ name: 'three.vcf', status: 'read', contact_count: 3 }],
+      files: [
+        { index: 0, name: 'three.vcf', status: 'read', contact_count: 3 },
+      ],
       not_imported: [],
     });
     expect(calls).toHaveLength(1);
@@ -137,7 +139,7 @@ describe('importVCardFiles', () => {
       duplicate_handling: 'skip',
     });
     expect(report.files).toEqual([
-      { name: 'empty.vcf', status: 'no_contacts', contact_count: 0 },
+      { index: 0, name: 'empty.vcf', status: 'no_contacts', contact_count: 0 },
     ]);
     expect(report.added).toBe(0);
     expect(engine.bulkImport).not.toHaveBeenCalled();
@@ -156,6 +158,7 @@ describe('importVCardFiles', () => {
     expect(report.added).toBe(1);
     expect(report.not_imported).toEqual([
       {
+        file_index: 0,
         file: 'partial.vcf',
         position: 1,
         name: 'Broken Bob',
@@ -243,8 +246,8 @@ describe('importVCardFiles', () => {
     });
     expect(calls[0]?.items).toHaveLength(1);
     expect(report.files).toEqual([
-      { name: 'one.vcf', status: 'read', contact_count: 1 },
-      { name: 'copy.vcf', status: 'duplicate', contact_count: 0 },
+      { index: 0, name: 'one.vcf', status: 'read', contact_count: 1 },
+      { index: 1, name: 'copy.vcf', status: 'duplicate', contact_count: 0 },
     ]);
   });
 
@@ -277,13 +280,21 @@ describe('importVCardFiles', () => {
     });
     expect(report.added).toBe(0);
     expect(report.files[0]).toEqual({
+      index: 0,
       name: 'groups.vcf',
       status: 'read',
       contact_count: 0,
     });
     expect(report.not_imported).toEqual([
-      { file: 'groups.vcf', position: 1, name: 'Book club', reason: 'group' },
       {
+        file_index: 0,
+        file: 'groups.vcf',
+        position: 1,
+        name: 'Book club',
+        reason: 'group',
+      },
+      {
+        file_index: 0,
         file: 'groups.vcf',
         position: 2,
         name: 'Nameless Inc',
@@ -300,8 +311,92 @@ describe('importVCardFiles', () => {
       duplicate_handling: 'skip',
     });
     expect(report.not_imported).toEqual([
-      { file: 'a.vcf', position: 2, name: 'Failing Fay', reason: 'failed' },
+      {
+        file_index: 0,
+        file: 'a.vcf',
+        position: 2,
+        name: 'Failing Fay',
+        reason: 'failed',
+      },
     ]);
+  });
+
+  it('names every entry folded into a contact the engine failed to write', async () => {
+    const { engine } = fakeEngine({ created: 0, errors: [0] });
+    const report = await importVCardFiles(engine, {
+      files: [
+        file('a.vcf', card('FN:Fay One', 'EMAIL:fay@example.com')),
+        file('b.vcf', card('FN:Fay Two', 'EMAIL:fay@example.com')),
+      ],
+      duplicate_handling: 'skip',
+    });
+    expect(report.not_imported).toEqual([
+      {
+        file_index: 0,
+        file: 'a.vcf',
+        position: 1,
+        name: 'Fay One',
+        reason: 'failed',
+      },
+      {
+        file_index: 1,
+        file: 'b.vcf',
+        position: 1,
+        name: 'Fay Two',
+        reason: 'failed',
+      },
+    ]);
+  });
+
+  it("never borrows an unnamed entry's email as the first name of a last-name-only entry", async () => {
+    const { engine, calls } = fakeEngine();
+    await importVCardFiles(engine, {
+      files: [
+        file(
+          'mix.vcf',
+          card('N:Smith;;;;', 'EMAIL:john@x.com') + card('EMAIL:john@x.com')
+        ),
+      ],
+      duplicate_handling: 'skip',
+    });
+    const data = calls[0]?.items?.[0]?.data;
+    expect(data?.last_name).toBe('Smith');
+    expect(data?.first_name).toBeUndefined();
+  });
+
+  it('keeps colleagues on one switchboard number with different extensions apart', async () => {
+    const { engine, calls } = fakeEngine();
+    const report = await importVCardFiles(engine, {
+      files: [
+        file(
+          'office.vcf',
+          card('FN:Ann Desk', 'TEL;TYPE=work:+41 21 555 01 00;ext=12') +
+            card('FN:Bob Desk', 'TEL;TYPE=work:+41 21 555 01 00;ext=34') +
+            card('FN:Ann Again', 'TEL:+41215550100 x12')
+        ),
+      ],
+      duplicate_handling: 'skip',
+    });
+    expect(calls[0]?.items?.map((i) => i.data.first_name)).toEqual([
+      'Ann',
+      'Bob',
+    ]);
+    expect(report.merged).toBe(1);
+  });
+
+  it('reports a file past the reader caps as rejected and imports the others', async () => {
+    const { engine, calls } = fakeEngine();
+    const huge =
+      'BEGIN:VCARD\r\n' + 'X:y\r\n'.repeat(500_001) + 'END:VCARD\r\n';
+    const report = await importVCardFiles(engine, {
+      files: [file('huge.vcf', huge), file('ok.vcf', card('FN:Ok Person'))],
+      duplicate_handling: 'skip',
+    });
+    expect(report.files).toEqual([
+      { index: 0, name: 'huge.vcf', status: 'rejected', contact_count: 0 },
+      { index: 1, name: 'ok.vcf', status: 'read', contact_count: 1 },
+    ]);
+    expect(calls[0]?.items).toHaveLength(1);
   });
 
   it('throws the engine error so the handler can report it', async () => {

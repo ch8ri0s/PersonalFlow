@@ -10,8 +10,11 @@
 import React, { useCallback, useState } from 'react';
 
 export const CSV_MAX_BYTES = 50 * 1024 * 1024;
-/** Mirrors the `bulk-import:import-vcard` schema limits (main process). */
-export const VCARD_MAX_BYTES = 10 * 1024 * 1024;
+/**
+ * Mirrors the `bulk-import:import-vcard` schema limits (main process): 7 MB of
+ * vCards in total keeps the base64 request under the 10 MB IPC payload cap.
+ */
+export const VCARD_MAX_TOTAL_BYTES = 7 * 1024 * 1024;
 export const VCARD_MAX_FILES = 50;
 
 export type ChooserErrorReason =
@@ -20,7 +23,7 @@ export type ChooserErrorReason =
   | 'multipleCsv'
   | 'tooManyFiles'
   | 'csvTooLarge'
-  | 'vcardTooLarge'
+  | 'vcardTotalTooLarge'
   | 'emptyCsv';
 
 export interface ChooserError {
@@ -47,12 +50,9 @@ function classifyVCards(files: File[]): ChooserSelection {
   if (files.length > VCARD_MAX_FILES) {
     return { kind: 'error', error: { reason: 'tooManyFiles' } };
   }
-  const tooLarge = files.find((f) => f.size > VCARD_MAX_BYTES);
-  if (tooLarge) {
-    return {
-      kind: 'error',
-      error: { reason: 'vcardTooLarge', fileName: tooLarge.name },
-    };
+  const total = files.reduce((sum, f) => sum + f.size, 0);
+  if (total > VCARD_MAX_TOTAL_BYTES) {
+    return { kind: 'error', error: { reason: 'vcardTotalTooLarge' } };
   }
   return { kind: 'vcard', files };
 }
@@ -97,11 +97,14 @@ export function classifyChosenFiles(files: File[]): ChooserSelection | null {
 interface UseContactFileChooserProps {
   onCsvSelected: (file: File) => void;
   onVCardsSelected: (files: File[]) => void;
+  /** While a CSV uploads, drops are ignored (the button is disabled too). */
+  disabled?: boolean;
 }
 
 export function useContactFileChooser({
   onCsvSelected,
   onVCardsSelected,
+  disabled = false,
 }: UseContactFileChooserProps) {
   const [isDragging, setIsDragging] = useState(false);
   const [error, setError] = useState<ChooserError | null>(null);
@@ -126,10 +129,13 @@ export function useContactFileChooser({
     e.stopPropagation();
   };
 
-  const handleDragEnter = useCallback((e: React.DragEvent) => {
-    stop(e);
-    setIsDragging(true);
-  }, []);
+  const handleDragEnter = useCallback(
+    (e: React.DragEvent) => {
+      stop(e);
+      if (!disabled) setIsDragging(true);
+    },
+    [disabled]
+  );
 
   const handleDragLeave = useCallback((e: React.DragEvent) => {
     stop(e);
@@ -140,9 +146,10 @@ export function useContactFileChooser({
     (e: React.DragEvent) => {
       stop(e);
       setIsDragging(false);
+      if (disabled) return;
       handleFiles(Array.from(e.dataTransfer.files));
     },
-    [handleFiles]
+    [handleFiles, disabled]
   );
 
   const handleInputChange = useCallback(

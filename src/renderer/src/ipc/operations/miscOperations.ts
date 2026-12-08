@@ -406,11 +406,14 @@ export interface VCardImportReport {
   merged: number;
   skipped: number;
   files: Array<{
+    /** Position in the request — stable id for the report rows. */
+    index: number;
     name: string;
-    status: 'read' | 'no_contacts' | 'duplicate';
+    status: 'read' | 'no_contacts' | 'duplicate' | 'rejected';
     contactCount: number;
   }>;
   notImported: Array<{
+    fileIndex: number;
     file: string;
     position: number;
     name: string | null;

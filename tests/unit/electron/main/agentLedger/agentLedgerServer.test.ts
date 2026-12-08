@@ -13,14 +13,16 @@ import {
   mkdtempSync,
   rmSync,
   statSync,
+  writeFileSync,
 } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { AgentLedgerServer } from '../../../../../src/electron/main/agentLedger/agentLedgerServer';
 import {
+  LEDGER_TMP_DIR_PREFIX,
+  recordedFallbackDirectory,
   resolveLedgerEndpoint,
-  tmpdirFallbackName,
   type LedgerEndpointPaths,
 } from '../../../../../src/electron/main/agentLedger/endpointPath';
 import { LEDGER_PROTOCOL_VERSION } from '../../../../../src/electron/main/agentLedger/helloHandshake';
@@ -224,7 +226,7 @@ describe('AgentLedgerServer', () => {
   });
 
   describe('long userData: tmpdir fallback', () => {
-    it('moves the socket to a 0700 tmpdir directory keyed by a hash of userData', async () => {
+    it('moves the socket to a 0700 tmpdir directory with a random name that is removed on stop', async () => {
       await server.stop();
       const longUserData = join(root, 'x'.repeat(60), 'y'.repeat(60));
       const shortTmp = mkdtempSync(join(tmpdir(), 'pf-t-'));
@@ -234,9 +236,16 @@ describe('AgentLedgerServer', () => {
           tmpdir: shortTmp,
         });
         expect(endpoint.usesTmpdirFallback).toBe(true);
-        expect(endpoint.socketDirectory).toBe(
-          join(shortTmp, tmpdirFallbackName(longUserData))
+        expect(endpoint.socketDirectory).toMatch(
+          new RegExp(`^${shortTmp}/${LEDGER_TMP_DIR_PREFIX}[0-9a-f]{16}$`)
         );
+        // Unguessable: the same userData resolves to a different name each time.
+        expect(
+          resolveLedgerEndpoint({
+            userDataPath: longUserData,
+            tmpdir: shortTmp,
+          }).socketDirectory
+        ).not.toBe(endpoint.socketDirectory);
         expect(endpoint.descriptorPath.startsWith(longUserData)).toBe(true);
 
         server = makeServer();
@@ -247,8 +256,30 @@ describe('AgentLedgerServer', () => {
         );
         const client = await connect();
         await client.hello(key());
+        expect(
+          recordedFallbackDirectory(endpoint.descriptorPath, shortTmp)
+        ).toBe(endpoint.socketDirectory);
+        await server.stop();
+        expect(existsSync(endpoint.socketDirectory)).toBe(false);
       } finally {
         await server.stop();
+        rmSync(shortTmp, { recursive: true, force: true });
+      }
+    });
+
+    it('ignores a descriptor whose endpoint is not a ledger fallback directory', () => {
+      const shortTmp = mkdtempSync(join(tmpdir(), 'pf-t-'));
+      try {
+        const descriptorPath = join(shortTmp, 'descriptor.json');
+        writeFileSync(
+          descriptorPath,
+          JSON.stringify({ endpoint: '/etc/passwd/ledger.sock' })
+        );
+        expect(recordedFallbackDirectory(descriptorPath, shortTmp)).toBeNull();
+        expect(
+          recordedFallbackDirectory(join(shortTmp, 'none'), shortTmp)
+        ).toBeNull();
+      } finally {
         rmSync(shortTmp, { recursive: true, force: true });
       }
     });

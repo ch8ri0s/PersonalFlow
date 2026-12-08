@@ -604,9 +604,9 @@ export function registerAiProviderHandlers(
     channel: 'ai:redownloadLocalModel',
     schema: noParamsSchema,
     rateLimit: { maxRequests: 3, windowMs: 60000 },
-    handler: async () => {
+    handler: () => {
       logger.info('Refused ai:redownloadLocalModel: bundled model retired');
-      return { success: false, error: LOCAL_MODEL_RETIRED };
+      return Promise.resolve({ success: false, error: LOCAL_MODEL_RETIRED });
     },
   });
 

@@ -2885,9 +2885,6 @@
   "src/services/kg/SearchServiceFacade.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 8
-    },
-    "@typescript-eslint/prefer-readonly": {
-      "count": 5
     }
   },
   "src/services/kg/SecureConfigService.ts": {

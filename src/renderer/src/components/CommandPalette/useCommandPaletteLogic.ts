@@ -217,7 +217,7 @@ export const useCommandPaletteLogic = (
       setIsSemanticSearching(true);
       setSemanticNotReady(false);
 
-      (async () => {
+      void (async () => {
         try {
           // IPC schema for kg:search:semantic uses snake_case param names
           const res = await searchClient.semantic({

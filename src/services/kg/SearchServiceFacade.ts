@@ -13,6 +13,7 @@ import type {
   HybridSearchOptions,
   HybridSearchResult,
   SearchService,
+  SemanticSearchServiceResult,
 } from './SearchService.types';
 import type { RequestContext } from '../../types/RequestContext';
 import type { AgentReadScope } from '../../types/kg/agentReadScopeToken';
@@ -36,8 +37,6 @@ import type {
   SemanticSearchOptions,
   SearchResult,
 } from './search/SemanticSearchService';
-
-import type { SemanticSearchServiceResult } from './SearchService.types';
 import type { DuplicateSearchOptions } from './search/DuplicateSearchService';
 
 import type {

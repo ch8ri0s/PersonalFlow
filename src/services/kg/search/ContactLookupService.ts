@@ -107,9 +107,12 @@ export class ContactLookupService {
     const phoneIds = runPhoneLeg
       ? this.matchPhoneIds(query, { agent_scope })
       : [];
-    const textHits = parsed.text
-      ? await this.searchText(parsed.text, options)
-      : [];
+    // The text leg drops the phone run only when a phone leg runs AND text
+    // remains (`Al 1234`). A digits-only query ("8001", "2024") or a type
+    // list without Contact still reaches FTS whole, so postcodes, years and
+    // company numbers keep matching as before.
+    const textQuery = runPhoneLeg && parsed.text ? parsed.text : query.trim();
+    const textHits = textQuery ? await this.searchText(textQuery, options) : [];
 
     const phoneIdSet = new Set(phoneIds);
     const textIds = new Set(textHits.map((hit) => hit.entity.id));

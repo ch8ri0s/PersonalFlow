@@ -47,10 +47,14 @@ export interface ContactEntityRow {
 /** SQLite's default bound-parameter ceiling is 999; stay well under it. */
 const ID_CHUNK_SIZE = 500;
 
-/** `$.<key>` of `alias.properties` as text, NULL when properties is not valid JSON. */
+/**
+ * `$.<key>` of `alias.properties` as text, NULL when properties is not valid
+ * JSON. CAST so a number stored as a JSON number still reaches the matcher
+ * as a string (it would otherwise throw on `.slice`).
+ */
 function jsonTextSql(alias: string, key: string): string {
   return `CASE WHEN json_valid(${alias}.properties)
-            THEN json_extract(${alias}.properties, '$.${key}') END`;
+            THEN CAST(json_extract(${alias}.properties, '$.${key}') AS TEXT) END`;
 }
 
 /** BaseRepository CRUD is not supported here; rejects like the async API it stands in for. */

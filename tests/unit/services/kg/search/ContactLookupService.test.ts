@@ -204,12 +204,17 @@ describe('ContactLookupService', () => {
       expect(phones.listContactPhones).not.toHaveBeenCalled();
     });
 
-    it('runs only the phone leg for a pure phone query', async () => {
+    it('also sends a digits-only query whole to the text leg', async () => {
       const results = await service.searchContacts('+41 79 123 45 67', {
         limit: 50,
       });
       expect(ids(results)).toEqual(['c-alice', 'c-bob']);
-      expect(textSearch.fullTextSearch).not.toHaveBeenCalled();
+      expect(textSearch.fullTextSearch).toHaveBeenCalledWith(
+        '+41 79 123 45 67',
+        undefined,
+        50,
+        undefined
+      );
     });
 
     it('orders a mixed query: both legs, then text in FTS order, then phone-only', async () => {
@@ -256,8 +261,9 @@ describe('ContactLookupService', () => {
         limit: 50,
       });
       expect(phones.listContactPhones).not.toHaveBeenCalled();
+      // The digits stay in the text leg: no phone leg would search them.
       expect(textSearch.fullTextSearch).toHaveBeenCalledWith(
-        'Acme',
+        'Acme 1234',
         ['Company'],
         50,
         undefined

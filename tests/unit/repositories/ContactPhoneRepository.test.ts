@@ -99,6 +99,14 @@ describe('ContactPhoneRepository', () => {
       });
     });
 
+    it('returns a number stored as a JSON number as text', () => {
+      seed.entity('c-erin', 'Contact', { name: 'Erin' });
+      phone('p-erin', 'c-erin', { number: 41791234567 });
+      expect(byContact().find((r) => r.contact_id === 'c-erin')).toMatchObject({
+        number: '41791234567',
+      });
+    });
+
     it('excludes soft-deleted contacts, phones and relations', () => {
       seed.entity('c-gone', 'Contact', { name: 'Gone', isCurrent: 0 });
       phone('p-gone', 'c-gone', { number: '+41790000001' });

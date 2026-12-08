@@ -199,7 +199,8 @@ export function useContactTextSearch(
           const resultsWithHighlights: ContactSearchResult[] = (
             response.data || []
           ).map((item: any) => {
-            // Backend returns Entity[] directly, not { entity: Entity }[]
+            // kg:search:contacts returns { entity }[]; a bare Entity is
+            // still accepted defensively.
             const result: SearchResultEntity = item.entity
               ? item
               : { entity: item };

@@ -192,24 +192,18 @@ describe('ContactModals', () => {
       expect(h.updateContact).not.toHaveBeenCalled();
     });
 
-    // KNOWN BUG: helpers/contactDataMapper.ts emits `linkedInUrl` (capital I)
-    // but the form reads `linkedinUrl`, so the edit modal opens with an empty
-    // LinkedIn field even though the contact has one. `it.fails` keeps the
-    // assertion intact and turns red when the mapper is fixed (then drop
-    // `.fails`).
-    it.fails(
-      'shows the contact stored LinkedIn URL in the edit form',
-      async () => {
-        const { user } = edit();
-        await user.click(
-          screen.getByRole('button', { name: /show advanced options/i })
-        );
-        // Precondition: the field exists, so a failure below is the wrong value.
-        const linkedin = await screen.findByLabelText('LinkedIn URL');
-        expect(linkedin).toBeInTheDocument();
-        expect(linkedin).toHaveValue('https://www.linkedin.com/in/ada');
-      }
-    );
+    // Regression: the mapper used to emit `linkedInUrl` (capital I) while the
+    // form reads `linkedinUrl`, so the edit modal opened with an empty field.
+    it('shows the contact stored LinkedIn URL in the edit form', async () => {
+      const { user } = edit();
+      await user.click(
+        screen.getByRole('button', { name: /show advanced options/i })
+      );
+      // Precondition: the field exists, so a failure below is the wrong value.
+      const linkedin = await screen.findByLabelText('LinkedIn URL');
+      expect(linkedin).toBeInTheDocument();
+      expect(linkedin).toHaveValue('https://www.linkedin.com/in/ada');
+    });
   });
 
   describe('focus restoration', () => {

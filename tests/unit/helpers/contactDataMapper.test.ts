@@ -7,8 +7,18 @@ describe('mapContactToModalData', () => {
       firstName: 'John',
       lastName: 'Doe',
       emails: [
-        { id: 'email-abc', email: 'john@example.com', isPrimary: true, type: 'work' },
-        { id: 'email-def', email: 'john.personal@example.com', isPrimary: false, type: 'personal' },
+        {
+          id: 'email-abc',
+          email: 'john@example.com',
+          isPrimary: true,
+          type: 'work',
+        },
+        {
+          id: 'email-def',
+          email: 'john.personal@example.com',
+          isPrimary: false,
+          type: 'personal',
+        },
       ],
       phones: [],
     } as any;
@@ -16,8 +26,18 @@ describe('mapContactToModalData', () => {
     const result = mapContactToModalData(contact);
 
     expect(result.emails).toEqual([
-      { id: 'email-abc', value: 'john@example.com', isPrimary: true, type: 'work' },
-      { id: 'email-def', value: 'john.personal@example.com', isPrimary: false, type: 'personal' },
+      {
+        id: 'email-abc',
+        value: 'john@example.com',
+        isPrimary: true,
+        type: 'work',
+      },
+      {
+        id: 'email-def',
+        value: 'john.personal@example.com',
+        isPrimary: false,
+        type: 'personal',
+      },
     ]);
   });
 
@@ -27,14 +47,24 @@ describe('mapContactToModalData', () => {
       lastName: 'Doe',
       emails: [],
       phones: [
-        { id: 'phone-123', phone: '+1234567890', isPrimary: true, type: 'mobile' },
+        {
+          id: 'phone-123',
+          phone: '+1234567890',
+          isPrimary: true,
+          type: 'mobile',
+        },
       ],
     } as any;
 
     const result = mapContactToModalData(contact);
 
     expect(result.phones).toEqual([
-      { id: 'phone-123', value: '+1234567890', isPrimary: true, type: 'mobile' },
+      {
+        id: 'phone-123',
+        value: '+1234567890',
+        isPrimary: true,
+        type: 'mobile',
+      },
     ]);
   });
 
@@ -42,12 +72,8 @@ describe('mapContactToModalData', () => {
     const contact = {
       firstName: 'Jane',
       lastName: 'Smith',
-      emails: [
-        { email: 'jane@example.com', isPrimary: true },
-      ],
-      phones: [
-        { phone: '+9876543210', isPrimary: false },
-      ],
+      emails: [{ email: 'jane@example.com', isPrimary: true }],
+      phones: [{ phone: '+9876543210', isPrimary: false }],
     } as any;
 
     const result = mapContactToModalData(contact);
@@ -77,6 +103,6 @@ describe('mapContactToModalData', () => {
     expect(result.jobTitle).toBe('Engineer');
     expect(result.companyName).toBe('Acme Corp');
     expect(result.notes).toBe('Some notes');
-    expect(result.linkedInUrl).toBe('https://linkedin.com/in/alice');
+    expect(result.linkedinUrl).toBe('https://linkedin.com/in/alice');
   });
 });

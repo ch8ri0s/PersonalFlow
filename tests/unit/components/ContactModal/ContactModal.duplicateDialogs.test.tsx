@@ -139,6 +139,8 @@ describe('ContactModal duplicate dialogs (create)', () => {
     await waitFor(() => expect(h.createMutate).toHaveBeenCalledTimes(2));
     expect(onSubmit).not.toHaveBeenCalled();
     expect(onOpenChange).not.toHaveBeenCalled();
+    // The failure is surfaced on the form instead of being swallowed.
+    expect(await screen.findByText('db down')).toBeInTheDocument();
   });
 
   it('going Back from the merge dialog creates nothing', async () => {

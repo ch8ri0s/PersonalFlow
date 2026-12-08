@@ -20,6 +20,8 @@ export function mapContactToModalData(editingContact: Contact) {
       isPrimary: p.isPrimary,
       type: p.type || 'work',
     })),
-    linkedInUrl: editingContact.linkedin ?? undefined,
+    // Key must match ContactFormData / the form (`linkedinUrl`, lower-case i).
+    linkedinUrl:
+      editingContact.linkedin ?? editingContact.linkedinUrl ?? undefined,
   };
 }

@@ -237,13 +237,9 @@ describe('ContactModal with the real form — update', () => {
     expect(lastName()).toHaveValue('King');
   });
 
-  // KNOWN BUG (G8): FormVariant's failure branch calls
-  // `formHook.clearValidationError('submit')` and nothing in the code base ever
-  // sets `validationErrors.submit`, so <SubmitError> never renders. A rejected
-  // update/create is therefore silent: the modal just stays open. Kept as
-  // `it.fails` so the assertion is untouched and CI flips red the moment the
-  // bug is fixed (then drop `.fails`).
-  it.fails('shows the user the error when the update is rejected', async () => {
+  // Regression: FormVariant used to clear (never set) validationErrors.submit,
+  // so a rejected save left the modal open with no message.
+  it('shows the user the error when the update is rejected', async () => {
     h.updateContact.mockResolvedValue({ success: false, error: 'Disk full' });
     const { user } = setupEdit();
     await user.click(submitButton(/update contact/i));
@@ -255,7 +251,7 @@ describe('ContactModal with the real form — update', () => {
     expect(await screen.findByText(/Disk full/)).toBeVisible();
   });
 
-  it.fails('shows the user the error when the create is rejected', async () => {
+  it('shows the user the error when the create is rejected', async () => {
     h.createMutate.mockRejectedValue(new Error('Database locked'));
     const { user } = setup();
     await user.type(firstName(), 'Ada');
@@ -266,5 +262,18 @@ describe('ContactModal with the real form — update', () => {
     expect(screen.getByRole('dialog')).toBeInTheDocument();
     expect(lastName()).toHaveValue('Lovelace');
     expect(await screen.findByText(/Database locked/)).toBeVisible();
+  });
+
+  it('a retry after a rejected save clears the old error and succeeds', async () => {
+    h.updateContact
+      .mockResolvedValueOnce({ success: false, error: 'Disk full' })
+      .mockResolvedValueOnce({ success: true });
+    const { user, onSubmit } = setupEdit();
+    await user.click(submitButton(/update contact/i));
+    expect(await screen.findByText(/Disk full/)).toBeVisible();
+
+    await user.click(submitButton(/update contact/i));
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+    expect(screen.queryByText(/Disk full/)).not.toBeInTheDocument();
   });
 });

@@ -21,6 +21,9 @@ import type {
   WorkflowOptions,
 } from '../../../types/streamlinedContact';
 
+/** Shown when a dialog flow fails without an error message. */
+const SAVE_FAILED_MESSAGE = 'Failed to save contact';
+
 // =============================================================================
 // Types
 // =============================================================================
@@ -73,7 +76,11 @@ export const FormVariant: React.FC<FormVariantProps> = (props) => {
 
   // Memoized error handler for dialogs
   const handleDialogError = useCallback(
-    (error: string) => formHook.clearValidationError(error),
+    (message: string) =>
+      formHook.setValidationError(
+        'submit',
+        message === 'submit' ? SAVE_FAILED_MESSAGE : message
+      ),
     [formHook]
   );
 
@@ -263,7 +270,8 @@ function useFormSubmitHandler({
       onSubmit(formHook.formData, formHook.workflowOptions);
       onCancel();
     } else if (!result.success && result.error) {
-      formHook.clearValidationError('submit');
+      // Keep the modal open with the user's input and say why the save failed.
+      formHook.setValidationError('submit', result.error);
     }
   }, [
     formHook,

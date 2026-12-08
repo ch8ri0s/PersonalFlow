@@ -9,7 +9,8 @@
  * - `confirm` (Supported or Not verified) → the connect dialog, then one
  *   `kg:settings:connectAssistant` call, progress on the entry, then the
  *   result rows;
- * - `result` (Connected) → `registerAssistant` only, no dialog, same rows;
+ * - `result` (Connected) → `registerAssistant` only, no dialog, same rows,
+ *   while agent access is on; with it off, the dialog as for `confirm`;
  * - `copyableSetup` (Manual setup or Other) keeps 92.4's D1 until 92.6:
  *   back to the AI Agent Access snippet area, expanded, scrolled to and
  *   focused.
@@ -29,7 +30,11 @@ import { useAssistantConnect } from '../../assistant/useAssistantConnect';
 import type { AssistantEntry } from '../../assistant/assistantEntries';
 import type { ConnectResultView } from '../../assistant/assistantConnectResult';
 import { agentHostLabel } from './agentHostMatrixLabels';
-import { navigateToAiProviders } from '../../../pages/settings/settingsNavigation';
+import {
+  AI_PROVIDERS_TAB,
+  focusSettingsTab,
+  navigateToAiProviders,
+} from '../../../pages/settings/settingsNavigation';
 import type { MCPSettingsSectionProps } from './MCPSettingsSection';
 
 /** Where focus lands when the guide closes. */
@@ -67,22 +72,43 @@ const ConnectGuide = ({
   const pickerRef = useRef<AssistantPickerHandle>(null);
   // The last picked entry: names the dialog while it closes, and gets focus.
   const lastEntryRef = useRef<AssistantEntry | null>(null);
-  const { phase, pick, confirm, cancel, retry } = useAssistantConnect({
-    onSettled,
-  });
+  // Each settle re-reads the picker's grants too (a new Connected entry).
+  const [grantsReloadKey, setGrantsReloadKey] = useState(0);
+  const handleSettled = useCallback(() => {
+    setGrantsReloadKey((count) => count + 1);
+    onSettled();
+  }, [onSettled]);
+  const { phase, pick, confirm, cancel, retry, reset, isBusy } =
+    useAssistantConnect({ onSettled: handleSettled });
   const entry = phase.kind === 'idle' ? lastEntryRef.current : phase.entry;
   const name = entry?.labelHostId
     ? agentHostLabel(entry.labelHostId, tSettings)
     : '';
 
+  // A pick while another one reads the switch or connects is ignored, the
+  // Other / Manual setup picks (which close the guide) included.
   const handlePick = useCallback(
     (picked: AssistantEntry) => {
+      if (isBusy()) return;
       lastEntryRef.current = picked;
       if (picked.route === 'copyableSetup') onCopyableSetup();
       else pick(picked);
     },
-    [onCopyableSetup, pick]
+    [isBusy, onCopyableSetup, pick]
   );
+
+  // Back to the list: the picker returns and its entry takes focus.
+  const focusEntryOnListRef = useRef(false);
+  const handleBackToList = useCallback(() => {
+    focusEntryOnListRef.current = true;
+    reset();
+  }, [reset]);
+  useEffect(() => {
+    if (phase.kind !== 'idle' || !focusEntryOnListRef.current) return;
+    focusEntryOnListRef.current = false;
+    const id = lastEntryRef.current?.id;
+    if (id) pickerRef.current?.focusEntry(id);
+  }, [phase.kind]);
 
   // Cancel, `Esc` and Connect all return focus to the entry (it shows the
   // progress); the results then take focus themselves.
@@ -108,6 +134,8 @@ const ConnectGuide = ({
         onPick={handlePick}
         pickerRef={pickerRef}
         titleId={titleId}
+        backDisabled={connectingId !== null}
+        grantsReloadKey={grantsReloadKey}
         entryStates={
           connectingId ? { [connectingId]: 'inProgress' } : undefined
         }
@@ -124,6 +152,7 @@ const ConnectGuide = ({
             labelledBy={titleId}
             onRetry={retry}
             onSetUpLocalAi={onSetUpLocalAi}
+            onBackToList={handleBackToList}
           />
         )}
       </AssistantGuide>
@@ -198,11 +227,14 @@ export function useAssistantGuideView(): AssistantGuideView {
     []
   );
 
-  // D5: in Settings, the local-AI path is the AI Providers tab.
+  // D5: in Settings, the local-AI path is the AI Providers tab. This panel
+  // unmounts with the tab switch, so focus goes to that tab's trigger, not
+  // to the hidden "Pick an assistant" button.
   const handleSetUpLocalAi = useCallback(() => {
-    close('opener');
+    setIsOpen(false);
     navigateToAiProviders();
-  }, [close]);
+    focusSettingsTab(AI_PROVIDERS_TAB);
+  }, []);
 
   const onPickAssistant = useCallback(() => setIsOpen(true), []);
 

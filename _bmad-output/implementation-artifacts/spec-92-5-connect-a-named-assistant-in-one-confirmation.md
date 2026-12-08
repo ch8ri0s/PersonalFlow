@@ -2,7 +2,7 @@
 title: 'Story 92.5: Connect a named assistant in one confirmation'
 type: 'feature'
 created: '2026-12-08'
-status: 'in-review'
+status: 'done'
 baseline_commit: '4e450d0348a9d11e63c70fa1ef6edfbae8a55aa9'
 route: 'dispatch'
 review_loop_iteration: 0

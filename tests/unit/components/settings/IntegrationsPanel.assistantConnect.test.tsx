@@ -93,18 +93,22 @@ const CONSENT_FAILED = {
 interface IpcOptions {
   grants?: unknown[];
   connect?: () => Promise<unknown>;
+  register?: () => Promise<unknown>;
   mcpEnabled?: boolean;
+  rows?: unknown[];
 }
 
 function mockIpc({
   grants = [],
   connect = async () => CONNECTED,
+  register = async () => ({ success: true, data: REGISTRATION }),
   mcpEnabled = false,
+  rows = darwinRows,
 }: IpcOptions = {}) {
   mockInvoke.mockImplementation(async (channel: string, params: unknown) => {
     switch (channel) {
       case 'kg:settings:listAssistants':
-        return { success: true, data: darwinRows };
+        return { success: true, data: rows };
       case 'kg:privacy:listAgentHostGrants':
         return { success: true, data: grants };
       case 'kg:settings:getDatabaseInfo':
@@ -116,7 +120,7 @@ function mockIpc({
       case 'kg:settings:connectAssistant':
         return connect();
       case 'kg:settings:registerAssistant':
-        return { success: true, data: REGISTRATION };
+        return register();
       default:
         return { success: true, data: null };
     }
@@ -280,8 +284,8 @@ describe('IntegrationsPanel — connect a named assistant (Story 92.5)', () => {
     ).toEqual([]);
   });
 
-  it('a Connected entry runs registerAssistant only: no dialog, no consent write', async () => {
-    mockIpc({ grants: [enabledGrant('claude-desktop')] });
+  it('a Connected entry runs registerAssistant only while access is on: no dialog, no consent write', async () => {
+    mockIpc({ grants: [enabledGrant('claude-desktop')], mcpEnabled: true });
     await openGuide();
     fireEvent.click(entryButton('Claude Desktop'));
 
@@ -292,6 +296,128 @@ describe('IntegrationsPanel — connect a named assistant (Story 92.5)', () => {
     });
     expect(callsTo('kg:settings:connectAssistant')).toEqual([]);
     expect(within(results).getByText(copy.result.connected)).toBeTruthy();
+  });
+
+  it('a Connected entry whose registration fails: Try again repeats registerAssistant, never connectAssistant', async () => {
+    const register = vi
+      .fn()
+      .mockResolvedValueOnce({ success: false, error: 'disk' })
+      .mockResolvedValueOnce({ success: true, data: REGISTRATION });
+    mockIpc({
+      grants: [enabledGrant('claude-desktop')],
+      mcpEnabled: true,
+      register,
+    });
+    await openGuide();
+    fireEvent.click(entryButton('Claude Desktop'));
+
+    fireEvent.click(
+      await screen.findByRole('button', {
+        name: copy.result.tryAgainLabel.replace('{{name}}', 'Claude Desktop'),
+      })
+    );
+    await screen.findByText(copy.result.connected);
+    expect(callsTo('kg:settings:registerAssistant')).toHaveLength(2);
+    expect(callsTo('kg:settings:connectAssistant')).toEqual([]);
+  });
+
+  it('a Connected entry while access is off opens the dialog; nothing is registered before Connect', async () => {
+    mockIpc({ grants: [enabledGrant('claude-desktop')], mcpEnabled: false });
+    await openGuide();
+    fireEvent.click(entryButton('Claude Desktop'));
+
+    const dialog = await screen.findByRole('alertdialog');
+    expect(within(dialog).getByText(copy.confirm.globalSwitch)).toBeTruthy();
+    expect(callsTo('kg:settings:registerAssistant')).toEqual([]);
+    expect(callsTo('kg:settings:connectAssistant')).toEqual([]);
+
+    fireEvent.click(
+      within(dialog).getByRole('button', { name: copy.confirm.connect })
+    );
+    await waitFor(() =>
+      expect(callsTo('kg:settings:connectAssistant')).toHaveLength(1)
+    );
+    expect(callsTo('kg:settings:registerAssistant')).toEqual([]);
+  });
+
+  it('a Not verified entry: the dialog lists the not-tested sentence', async () => {
+    mockIpc({
+      rows: [{ ...darwinRows[0], verification: 'not-verified' }],
+    });
+    await openGuide();
+    fireEvent.click(screen.getByText('Claude Desktop').closest('button')!);
+    const dialog = await screen.findByRole('alertdialog');
+    expect(
+      within(dialog).getByText(
+        copy.confirm.notTested.replace('{{name}}', 'Claude Desktop')
+      )
+    ).toBeTruthy();
+  });
+
+  it('Back to the list returns to the picker with focus on the entry, now Connected (grants re-read)', async () => {
+    const grants: unknown[] = [];
+    mockIpc({
+      grants,
+      connect: async () => {
+        grants.push(enabledGrant('claude-desktop'));
+        return CONNECTED;
+      },
+    });
+    await openGuide();
+    const entryRow = () => entryButton('Claude Desktop').closest('li')!;
+    expect(within(entryRow()).queryByText(copy.statuses.connected)).toBeNull();
+    fireEvent.click(entryButton('Claude Desktop'));
+    const dialog = await screen.findByRole('alertdialog');
+    fireEvent.click(
+      within(dialog).getByRole('button', { name: copy.confirm.connect })
+    );
+    await screen.findByTestId('assistant-results');
+
+    fireEvent.click(screen.getByText(copy.result.backToList));
+
+    await screen.findByRole('list', { name: copy.title });
+    expect(screen.queryByTestId('assistant-results')).toBeNull();
+    await waitFor(() =>
+      expect(document.activeElement).toBe(entryButton('Claude Desktop'))
+    );
+    await waitFor(() =>
+      expect(within(entryRow()).getByText(copy.statuses.connected)).toBeTruthy()
+    );
+  });
+
+  it('a second pick while connecting is ignored (Other included) and Back is disabled', async () => {
+    let resolveConnect: (value: unknown) => void = () => {};
+    mockIpc({
+      connect: () =>
+        new Promise((resolve) => {
+          resolveConnect = resolve;
+        }),
+    });
+    await openGuide();
+    fireEvent.click(entryButton('Claude Desktop'));
+    const dialog = await screen.findByRole('alertdialog');
+    fireEvent.click(
+      within(dialog).getByRole('button', { name: copy.confirm.connect })
+    );
+    await waitFor(() =>
+      expect(
+        entryButton('Claude Desktop').closest('li')?.getAttribute('data-state')
+      ).toBe('inProgress')
+    );
+    const reads = mcpEnabledReads();
+
+    fireEvent.click(entryButton('ChatGPT Desktop'));
+    fireEvent.click(screen.getByRole('button', { name: copy.other }));
+
+    expect(screen.getByRole('button', { name: copy.back })).toBeDisabled();
+    expect(screen.getByTestId('assistant-guide')).toBeTruthy();
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(mcpEnabledReads()).toBe(reads);
+    expect(callsTo('kg:settings:connectAssistant')).toHaveLength(1);
+
+    resolveConnect(CONNECTED);
+    await screen.findByTestId('assistant-results');
+    expect(screen.getByRole('button', { name: copy.back })).toBeEnabled();
   });
 
   it('a failure: one Failed row, announced assertively, the local-AI link; Try again repeats the call', async () => {
@@ -344,10 +470,14 @@ describe('IntegrationsPanel — connect a named assistant (Story 92.5)', () => {
     expect(screen.queryByText(copy.result.localAi)).toBeNull();
   });
 
-  it('the local-AI link opens the AI Providers tab (D5)', async () => {
+  it('the local-AI link opens the AI Providers tab (D5) and focuses its trigger', async () => {
     mockIpc({ connect: async () => CONSENT_FAILED });
     const navigate = vi.fn();
     window.addEventListener(SETTINGS_NAVIGATE_EVENT, navigate);
+    // Stands in for the Settings page's always-mounted tab trigger.
+    const trigger = document.createElement('button');
+    trigger.dataset.settingsTab = 'aiProviders';
+    document.body.appendChild(trigger);
     try {
       await openGuide();
       fireEvent.click(entryButton('Claude Desktop'));
@@ -360,8 +490,10 @@ describe('IntegrationsPanel — connect a named assistant (Story 92.5)', () => {
       expect((navigate.mock.calls[0][0] as CustomEvent).detail).toEqual({
         tab: 'aiProviders',
       });
+      await waitFor(() => expect(document.activeElement).toBe(trigger));
     } finally {
       window.removeEventListener(SETTINGS_NAVIGATE_EVENT, navigate);
+      trigger.remove();
     }
   });
 });

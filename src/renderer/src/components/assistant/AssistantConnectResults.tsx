@@ -3,7 +3,7 @@
  * The connect results (Story 92.5, UX-DR42/43), in `SetupList`/`SetupRow`:
  * "Connected" and the skills row on separate lines, or one Failed row with
  * the reason and "Try again" (when retryable) and, below it, the link to set
- * up local AI instead. No manual steps, no red tint. Focus goes to the first
+ * up local AI instead; then "Back to the list". No manual steps, no red tint. Focus goes to the first
  * result title when the rows appear; the outcome is announced by the
  * guide's live region.
  */
@@ -26,6 +26,8 @@ export interface AssistantConnectResultsProps {
   onRetry: () => void;
   /** Opens the local-AI setup (Settings: the AI Providers tab, D5). */
   onSetUpLocalAi: () => void;
+  /** Leaves the results for the picker. */
+  onBackToList: () => void;
 }
 
 export const AssistantConnectResults = ({
@@ -34,6 +36,7 @@ export const AssistantConnectResults = ({
   labelledBy,
   onRetry,
   onSetUpLocalAi,
+  onBackToList,
 }: AssistantConnectResultsProps) => {
   const { t, tSettings } = useTranslation();
   const firstTitleRef = useRef<HTMLParagraphElement>(null);
@@ -94,6 +97,11 @@ export const AssistantConnectResults = ({
           </SetupTextLink>
         </div>
       )}
+      <div>
+        <SetupTextLink onClick={onBackToList}>
+          {t('onboarding.assistant.result.backToList')}
+        </SetupTextLink>
+      </div>
       <AgentSkillDialog open={skillOpen} onOpenChange={setSkillOpen} />
     </div>
   );

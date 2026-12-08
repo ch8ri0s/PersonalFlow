@@ -63,6 +63,16 @@ export function navigateToAiProviders(): void {
   window.dispatchEvent(new CustomEvent(SETTINGS_NAVIGATE_EVENT, { detail }));
 }
 
+/**
+ * Move focus to a Settings tab's trigger (`data-settings-tab`), e.g. after a
+ * panel that held focus asked for another tab and unmounted with the switch.
+ */
+export function focusSettingsTab(tabId: string): void {
+  document
+    .querySelector<HTMLElement>(`[data-settings-tab="${tabId}"]`)
+    ?.focus();
+}
+
 export function isSettingsNavigateDetail(
   value: unknown
 ): value is SettingsNavigateDetail {

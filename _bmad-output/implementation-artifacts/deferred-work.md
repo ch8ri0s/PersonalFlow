@@ -4465,3 +4465,15 @@ source_spec: `_bmad-output/implementation-artifacts/spec-92-3-one-writer-places-
 severity: low
 reason: The writer reports an existing PersonalFLOW entry when another key in the same config file launches the proxy (`dist-mcp/mcp/server.js`). A `.mcpb` lives in Claude Desktop's extensions folder, not in `claude_desktop_config.json`, so an installed `.mcpb` plus our entry would show PersonalFLOW twice. Neither the `.mcpb` nor the Claude plugin exists yet (69.13 is backlog), so there is no manifest name or extension id to match. Add the check when the `.mcpb` gets its id.
 status: open
+
+## Deferred from: Story 92.5 Connect a named assistant in one confirmation (2026-12-08)
+
+### DW-660: The renderer's copy of the `connectAssistant` result type can drift from main
+
+origin: Story 92.5 review (blind hunter), 2026-12-08
+location: src/renderer/src/ipc/operations/settingsOperations.ts (`AssistantConnectResult`), src/electron/handlers/migrated/assistantConnectHandlers.ts (`AssistantConnectResult`), src/renderer/src/components/assistant/useAssistantConnect.ts (`runCall` cast)
+source_spec: `_bmad-output/implementation-artifacts/spec-92-5-connect-a-named-assistant-in-one-confirmation.md`
+severity: medium
+reason: Main declares the connect result (`consent`, `access`, `registration` and the `created | kept | renewed` outcome); the renderer declares a hand-written copy, and `runCall` casts the IPC answer to it, so a renamed code compiles on both sides and the result rows silently fall back to the generic reason. Same root cause as DW-510 (no shared main/renderer result types for the assistant registration channels); fix both together with one shared type module.
+Number chosen past dev's DW-430 and the open PRs' highest (DW-641). Story 92.5 also replaced the `confirm` and `result` branches named in DW-641; only its `copyableSetup` branch (92.6) remains.
+status: open

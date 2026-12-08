@@ -451,6 +451,15 @@ describe('AgentHostGrantService', () => {
       expect(changes).toEqual([]);
     });
 
+    it('refuses when a row appears between the state read and the insert', async () => {
+      vi.spyOn(repo, 'insertPending').mockReturnValueOnce(false);
+      const result = await service.connectHost('claude-desktop');
+      expect(result.success).toBe(false);
+      expect(consents()).toEqual([]);
+      expect(grantAudits()).toEqual([]);
+      expect(changes).toEqual([]);
+    });
+
     it('fails without writing when the state cannot be read', async () => {
       raw.exec('DROP TABLE agent_host_grants');
       const result = await service.connectHost('claude-desktop');

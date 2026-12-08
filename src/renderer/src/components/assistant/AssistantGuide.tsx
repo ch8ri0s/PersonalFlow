@@ -33,6 +33,10 @@ export interface AssistantGuideProps {
   children?: ReactNode;
   /** The title's id (defaults to a generated one). */
   titleId?: string;
+  /** Disables Back (e.g. while a connect runs). */
+  backDisabled?: boolean;
+  /** The grants are read again whenever this changes. */
+  grantsReloadKey?: unknown;
 }
 
 export const AssistantGuide = ({
@@ -43,12 +47,14 @@ export const AssistantGuide = ({
   pickerRef,
   children,
   titleId: givenTitleId,
+  backDisabled = false,
+  grantsReloadKey,
 }: AssistantGuideProps) => {
   const { t } = useTranslation();
   const generatedTitleId = useId();
   const titleId = givenTitleId ?? generatedTitleId;
   const titleRef = useRef<HTMLHeadingElement>(null);
-  const { rows, grants, isLoading } = useAssistantPickerData();
+  const { rows, grants, isLoading } = useAssistantPickerData(grantsReloadKey);
 
   useEffect(() => {
     titleRef.current?.focus();
@@ -92,7 +98,12 @@ export const AssistantGuide = ({
         data-testid="assistant-guide-footer"
         className="sticky bottom-0 border-t border-setup-status-track bg-background py-[16px]"
       >
-        <Button type="button" variant="outline" onClick={onBack}>
+        <Button
+          type="button"
+          variant="outline"
+          onClick={onBack}
+          disabled={backDisabled}
+        >
           {t('onboarding.assistant.back')}
         </Button>
       </div>

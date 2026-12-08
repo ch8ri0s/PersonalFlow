@@ -3938,10 +3938,10 @@
         "connect": "Connecter",
         "cancel": "Annuler",
         "lede": "Confirmer configure {{name}} avec PersonalFLOW :",
-        "rights": "{{name}} peut lire les noms, entreprises, postes et relations. Par défaut, il peut proposer des contacts à ajouter ou à modifier ; rien n'est enregistré tant que vous ne l'acceptez pas dans Suggestions. Par défaut, il ne reçoit jamais les adresses e-mail, les numéros de téléphone, les notes ni les observations.",
+        "rights": "{{name}} peut lire les noms, entreprises, postes et relations. Par défaut, il peut proposer des contacts à ajouter ou à modifier ; rien n'est enregistré tant que vous ne l'acceptez pas dans Suggestions. Par défaut, il ne reçoit jamais les adresses e-mail, les numéros de téléphone, les notes ni les observations. La suppression de contacts et la fin de relations restent désactivées tant que vous ne les autorisez pas. Vous pouvez révoquer son accès à tout moment dans les Paramètres.",
         "configuration": "PersonalFLOW s'ajoute à la configuration de {{name}}. Tout le reste de cette configuration reste inchangé.",
         "skills": "Les compétences PersonalFLOW sont ajoutées, pour que {{name}} sache travailler avec vos contacts.",
-        "globalSwitch": "L'accès agent est désactivé. Confirmer l'active pour {{name}} uniquement ; tout autre assistant devra toujours être approuvé séparément.",
+        "globalSwitch": "L'accès agent est désactivé. Confirmer l'active : les assistants que vous aviez déjà approuvés peuvent de nouveau accéder à PersonalFLOW, et tout autre assistant devra toujours être approuvé séparément.",
         "codex": "Codex utilise la même configuration que l'app de bureau ChatGPT : Codex obtient donc le même accès.",
         "notTested": "{{name}} n'a pas été testé avec PersonalFLOW."
       },
@@ -3978,7 +3978,8 @@
           "connected": "{{name}} connecté.",
           "skillsFailed": "{{name}} connecté ; compétences non ajoutées.",
           "failed": "{{name}} n'a pas pu être connecté."
-        }
+        },
+        "backToList": "Retour à la liste"
       }
     },
     "graph": {

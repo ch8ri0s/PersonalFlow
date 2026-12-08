@@ -3,10 +3,13 @@
  * The connect flow of the assistant guide (Story 92.5), as a state machine:
  * idle → confirming → connecting → result.
  *
- * - `pick(entry)`: a `confirm` entry reads `mcp_enabled` (only to choose the
- *   dialog's global-switch sentence; main decides what to write) and opens
- *   the dialog. A `result` entry (Connected) runs `registerAssistant` only:
- *   no dialog, no consent write.
+ * - `pick(entry)`: reads `mcp_enabled` first (main still decides what to
+ *   write). A `confirm` entry opens the dialog (the switch picks its
+ *   global-switch sentence). A `result` entry (Connected) runs
+ *   `registerAssistant` only, no dialog and no consent write, while the
+ *   switch is on; with it off, the dialog opens as for `confirm`, since
+ *   connecting turns agent access on. Picks are ignored while a switch read
+ *   or a call is pending (`isBusy`).
  * - `confirm()`: one `kg:settings:connectAssistant` call (grant → switch →
  *   writer, all in main). Re-entry is ignored while a call is in flight.
  * - `cancel()`: back to idle, nothing written.
@@ -44,6 +47,8 @@ export interface UseAssistantConnectResult {
   retry: () => void;
   /** Leave the results (back to the picker). */
   reset: () => void;
+  /** True while a pick's switch read or a call is pending. */
+  isBusy: () => boolean;
 }
 
 /** The host-table ids the connect IPC accepts. */
@@ -105,6 +110,7 @@ export function useAssistantConnect(
   const { onSettled } = options;
   const [phase, setPhase] = useState<AssistantConnectPhase>({ kind: 'idle' });
   const inFlightRef = useRef(false);
+  const readingRef = useRef(false);
   const lastCallRef = useRef<{
     call: ConnectCall;
     entry: AssistantEntry;
@@ -130,20 +136,26 @@ export function useAssistantConnect(
     [onSettled]
   );
 
+  const isBusy = useCallback(
+    () => readingRef.current || inFlightRef.current,
+    []
+  );
+
   const pick = useCallback(
     (entry: AssistantEntry) => {
-      if (inFlightRef.current || !connectableHostId(entry)) return;
-      if (entry.route === 'result') {
-        void run('register', entry);
-        return;
-      }
-      if (entry.route !== 'confirm') return;
+      if (isBusy() || !connectableHostId(entry)) return;
+      if (entry.route !== 'confirm' && entry.route !== 'result') return;
+      readingRef.current = true;
       void readSwitchOff().then((switchOff) => {
-        if (inFlightRef.current) return;
+        readingRef.current = false;
+        if (entry.route === 'result' && !switchOff) {
+          void run('register', entry);
+          return;
+        }
         setPhase({ kind: 'confirming', entry, switchOff });
       });
     },
-    [run]
+    [isBusy, run]
   );
 
   const confirm = useCallback(() => {
@@ -171,5 +183,5 @@ export function useAssistantConnect(
     setPhase({ kind: 'idle' });
   }, []);
 
-  return { phase, pick, confirm, cancel, retry, reset };
+  return { phase, pick, confirm, cancel, retry, reset, isBusy };
 }

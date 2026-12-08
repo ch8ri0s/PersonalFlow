@@ -333,9 +333,10 @@ export class AgentHostGrantService {
    *   Consent granted again → `renewed`.
    *
    * The insert or reset runs in `grantHostConsent`'s `prepare`, so the row
-   * and the Consent commit or roll back together. `prepare` re-reads the row
-   * and refuses when it no longer matches the branch chosen. Never creates
-   * the `legacy-unnamed` grant.
+   * and the Consent commit or roll back together. `prepare` refuses when a
+   * row appeared since the read (`none`) or the row vanished (`pending`,
+   * `revoked`); it does not re-check the row's state. Never creates the
+   * `legacy-unnamed` grant.
    */
   async connectHost(
     hostId: AssistantHostId
@@ -367,8 +368,8 @@ export class AgentHostGrantService {
 
   /**
    * `connectHost`'s row step, inside the grant transaction (synchronous: the
-   * grant does not await it). Throws, rolling back, when the row no longer
-   * matches the state the branch was chosen from.
+   * grant does not await it). Throws, rolling back, when a row appeared
+   * (`none`) or the row vanished (`pending`, `revoked`) since the read.
    */
   private prepareConnect(
     hostId: AssistantHostId,
@@ -385,31 +386,33 @@ export class AgentHostGrantService {
     if (branch === 'pending') return;
     // Revoked: the fresh grant takes the enabled-host defaults.
     this.options.repository.upsert({
-      host_id: hostId,
-      display_name: null,
-      tool_modes: {},
-      merge_mode: 'off',
-      redacted_fields: [...DEFAULT_REDACTED_FIELDS],
-      summaries_only: false,
+      ...this.defaultRowValues(hostId),
       created_at: row.created_at,
       updated_at: this.now(),
     });
   }
 
   /**
-   * Insert the enabled-host defaults for `hostId` unless it has a row: no
-   * stored modes (each tool takes its default, so `remove-relation` resolves
-   * `off`), merge line off, the default redacted fields, Summaries Only off,
-   * no display name (71.4 labels hosts from i18n keys).
+   * The enabled-host defaults for `hostId`: no stored modes (each tool takes
+   * its default, so `remove-relation` resolves `off`), merge line off, the
+   * default redacted fields, Summaries Only off, no display name (71.4 labels
+   * hosts from i18n keys).
    */
-  private insertDefaultRow(hostId: AssistantHostId): boolean {
-    return this.options.repository.insertPending({
+  private defaultRowValues(hostId: AssistantHostId) {
+    return {
       host_id: hostId,
       display_name: null,
       tool_modes: {},
-      merge_mode: 'off',
-      redacted_fields: DEFAULT_REDACTED_FIELDS,
+      merge_mode: 'off' as const,
+      redacted_fields: [...DEFAULT_REDACTED_FIELDS],
       summaries_only: false,
+    };
+  }
+
+  /** Insert the enabled-host defaults for `hostId` unless it has a row. */
+  private insertDefaultRow(hostId: AssistantHostId): boolean {
+    return this.options.repository.insertPending({
+      ...this.defaultRowValues(hostId),
       now: this.now(),
     });
   }

@@ -3938,10 +3938,10 @@
         "connect": "Connect",
         "cancel": "Cancel",
         "lede": "Confirming sets up {{name}} with PersonalFLOW:",
-        "rights": "{{name}} can read names, companies, job titles and relationships. By default it can propose contacts to add or update; nothing is saved until you accept it in Suggestions. By default it never receives email addresses, phone numbers, notes or observations.",
+        "rights": "{{name}} can read names, companies, job titles and relationships. By default it can propose contacts to add or update; nothing is saved until you accept it in Suggestions. By default it never receives email addresses, phone numbers, notes or observations. Deleting contacts and ending relationships stay off until you allow them. You can revoke its access any time in Settings.",
         "configuration": "PersonalFLOW adds itself to {{name}}'s configuration. Everything else in it stays as it is.",
         "skills": "The PersonalFLOW skills are added, so {{name}} knows how to work with your contacts.",
-        "globalSwitch": "Agent access is off. Confirming turns it on for {{name}} only; any other assistant still needs its own approval.",
+        "globalSwitch": "Agent access is off. Confirming turns it on: assistants you approved before can reach PersonalFLOW again, and any other assistant still needs its own approval.",
         "codex": "Codex uses the same configuration as the ChatGPT desktop app, so Codex gains the same access.",
         "notTested": "{{name}} has not been tested with PersonalFLOW."
       },
@@ -3978,7 +3978,8 @@
           "connected": "{{name}} connected.",
           "skillsFailed": "{{name}} connected; skills not added.",
           "failed": "{{name}} could not be connected."
-        }
+        },
+        "backToList": "Back to the list"
       }
     },
     "graph": {

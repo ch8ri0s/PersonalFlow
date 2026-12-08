@@ -4117,3 +4117,12 @@ source_spec: `_bmad-output/implementation-artifacts/spec-71-8-runaway-agents-are
 severity: medium (unverified in practice)
 reason: Ceilings are counted after a call in `record`, and 71.8's frozen rule lets the call that crosses a ceiling complete. Each session's lane in the 70.4 queue runs one call at a time, so the overshoot is one crossing call per open session of that host, up to the 32-slot queue: a host that opens many connections could pull up to about 32 × 500 entities past the ceiling in one burst. Fixing it means reserving in-flight headroom per host in `check` (or capping concurrent ceiling-bound calls per host), which is a design choice beyond a patch. Pairs naturally with DW-324 (per-host queue share).
 status: open
+
+### DW-421: Settings falls back to a hand-written `node` mcp.json when `getDatabaseInfo` fails
+
+origin: Story 92.1 review (blind hunter), 2026-12-08
+location: src/renderer/src/components/settings/panels/MCPSettingsSection.tsx (`mcpJsonSnippet` fallback), src/services/kg/settings/SettingsServiceFacade.ts (`getDatabaseInfo`)
+source_spec: `_bmad-output/implementation-artifacts/spec-92-1-one-host-table-with-a-launch-path-that-survives-updates.md`
+severity: low
+reason: The MCP launch details ride on `getDatabaseInfo`, which fails when the database file cannot be stat'ed. The panel then shows its placeholder snippet (`command: 'node'`, `<path-to-personalflow>`), which a packaged install without system Node cannot run, and the Story 92.1 refusal reason is lost with the rest of the payload. Pre-existing (#737 fallback). Fix by sending the launch details on their own channel, or by dropping the placeholder and showing a retry note.
+status: open

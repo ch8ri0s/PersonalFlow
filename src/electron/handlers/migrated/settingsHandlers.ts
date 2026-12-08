@@ -10,7 +10,9 @@ import {
   buildCodexSnippet,
   buildMcpClientConfigJson,
   resolveMcpServerPath,
+  resolveSnippetRefusal,
 } from '../../mcp/mcpLaunchConfig';
+import { codexTomlRow } from '../../mcp/assistantHostTable';
 import { IPCHandlerFactory } from '../ipcHandlerFactory';
 import type { SettingsHandlerServices } from './settings-services.types';
 import type { ServiceResult } from '../../../utils/ServiceResultBuilder';
@@ -473,12 +475,24 @@ export function registerSettingsHandlers(
       // Path, command and env all come from one resolver so the settings UI
       // cannot drift from reality again (#737).
       // Story 70.5: the snippets launch the proxy, so none carries the db.
-      return await kgSettingsService.getDatabaseInfo(paths.dbPath, {
-        server_path: resolveMcpServerPath(),
-        config_json: buildMcpClientConfigJson(),
-        claude_code_snippet: buildClaudeCodeSnippet(),
-        codex_snippet: buildCodexSnippet(),
-      });
+      // Story 92.1 (AD-26): a translocated or toolchain launch path is
+      // refused — every snippet is omitted and the reason goes to Settings.
+      const snippetsRefused = resolveSnippetRefusal();
+      if (snippetsRefused) {
+        logger.info('MCP setup snippets refused', { reason: snippetsRefused });
+      }
+      return await kgSettingsService.getDatabaseInfo(
+        paths.dbPath,
+        snippetsRefused
+          ? { snippets_refused: snippetsRefused }
+          : {
+              server_path: resolveMcpServerPath(),
+              config_json: buildMcpClientConfigJson() ?? undefined,
+              claude_code_snippet: buildClaudeCodeSnippet() ?? undefined,
+              codex_snippet:
+                buildCodexSnippet(codexTomlRow().hostId) ?? undefined,
+            }
+      );
     },
   });
 

@@ -25,13 +25,26 @@
  * binary behaves as a Node runtime. Production packs MUST leave the
  * `runAsNode` fuse enabled (`electron-builder.config.cjs`); otherwise
  * Electron ignores this variable.
+ *
+ * ## Refusing a launch path that will not survive (AD-26, Story 92.1)
+ *
+ * An assistant fails silently on a missing command, so nothing here renders
+ * a packaged command that the next launch or update moves:
+ * {@link launchPathRefusal} is the one home for that rule. Every builder
+ * returns `null` while it refuses, and the host table
+ * (`assistantHostTable.ts`) applies the same predicate to config entries.
  */
 
 import { app } from 'electron';
 import { join } from 'node:path';
 import { paths } from '../../config/applicationPaths';
-import type { AssistantHostId } from '../../shared/agentSurface/agentSurfaceTypes';
+import type {
+  AssistantHostId,
+  LaunchRefusal,
+} from '../../shared/agentSurface/agentSurfaceTypes';
 import type { AgentProfile } from '../../mcp/catalog/types';
+
+export type { LaunchRefusal } from '../../shared/agentSurface/agentSurfaceTypes';
 
 /** The proxy bundle (`scripts/build-mcp-proxy.cjs`, Story 70.5). */
 const MCP_SERVER_RELATIVE_PATH = join('dist-mcp', 'mcp', 'server.js');
@@ -133,14 +146,66 @@ export function resolveMcpLaunchConfig(
   };
 }
 
+/** macOS Gatekeeper's randomised read-only copy of a quarantined app. */
+const TRANSLOCATED_SEGMENT = '/AppTranslocation/';
+
+/**
+ * Versioned or toolchain locations an update replaces: Homebrew's Cellar,
+ * the dev Electron binary, nvm-managed Node, Squirrel's per-version
+ * `app-x.y.z` folder (anchored to a whole path segment) and an AppImage's
+ * per-launch mount.
+ */
+const UNSTABLE_PATH_PATTERNS: readonly RegExp[] = [
+  /\/Cellar\//,
+  /node_modules\/electron\/dist/,
+  /\/\.nvm\/versions\//,
+  /(^|\/)app-\d+\.\d+\.\d+[^/]*\//,
+  // A Linux AppImage mounts itself at a new /tmp/.mount_XXXX on each launch.
+  /\/\.mount_[^/]+\//,
+];
+
+/**
+ * Why a launch configuration must not be handed to an assistant, or `null`
+ * when it is safe. Only a packaged command is judged: a dev checkout runs
+ * `node` on purpose. Both the command and the proxy path are checked, with
+ * `\` normalised to `/` so Windows paths match the same patterns.
+ */
+export function launchPathRefusal(
+  config: Pick<McpLaunchConfig, 'command' | 'serverPath' | 'packaged'>
+): LaunchRefusal | null {
+  if (!config.packaged) return null;
+  const candidates = [config.command, config.serverPath].map((value) =>
+    value.replaceAll('\\', '/')
+  );
+  if (candidates.some((value) => value.includes(TRANSLOCATED_SEGMENT))) {
+    return 'translocated';
+  }
+  if (
+    candidates.some((value) =>
+      UNSTABLE_PATH_PATTERNS.some((pattern) => pattern.test(value))
+    )
+  ) {
+    return 'unstable-path';
+  }
+  return null;
+}
+
+/** The refusal that applies to every snippet for the current install. */
+export function resolveSnippetRefusal(): LaunchRefusal | null {
+  return launchPathRefusal(resolveMcpLaunchConfig());
+}
+
 /**
  * The generic `mcp.json` snippet shown in Settings → Integrations → AI Agent
  * Access, rendered in the main process so the renderer never reconstructs a
  * path or a command of its own. No `--host`: it connects as
- * `legacy-unnamed` (Story 70.5, D4).
+ * `legacy-unnamed` (Story 70.5, D4). `null` while the launch path is
+ * refused (Story 92.1).
  */
-export function buildMcpClientConfigJson(): string {
-  const { command, args, env } = resolveMcpLaunchConfig();
+export function buildMcpClientConfigJson(): string | null {
+  const config = resolveMcpLaunchConfig();
+  if (launchPathRefusal(config)) return null;
+  const { command, args, env } = config;
 
   return JSON.stringify(
     {
@@ -161,13 +226,16 @@ export function shellQuote(value: string): string {
 
 /**
  * The Claude Code command (`claude mcp add`) for this install, connecting as
- * `claude-code` with the snippet profile (Story 70.5, D4).
+ * `claude-code` with the snippet profile (Story 70.5, D4). `null` while the
+ * launch path is refused (Story 92.1).
  */
-export function buildClaudeCodeSnippet(): string {
-  const { command, args, env } = resolveMcpLaunchConfig({
+export function buildClaudeCodeSnippet(): string | null {
+  const config = resolveMcpLaunchConfig({
     host: 'claude-code',
     profile: SNIPPET_PROFILE,
   });
+  if (launchPathRefusal(config)) return null;
+  const { command, args, env } = config;
   const envFlags = Object.entries(env).flatMap(([key, value]) => [
     '-e',
     `${key}=${value}`,
@@ -194,14 +262,16 @@ function tomlString(value: string): string {
 }
 
 /**
- * The Codex `config.toml` table for this install, connecting as `codex-cli`
- * with the snippet profile (Story 70.5, D4).
+ * The Codex `config.toml` table for this install, with the snippet profile
+ * (Story 70.5, D4). The host id comes from the shared ChatGPT/Codex row of
+ * the AD-26 host table (Story 92.1), which the caller passes in: this module
+ * must not import the table, which imports it. `null` while the launch path
+ * is refused.
  */
-export function buildCodexSnippet(): string {
-  const { command, args, env } = resolveMcpLaunchConfig({
-    host: 'codex-cli',
-    profile: SNIPPET_PROFILE,
-  });
+export function buildCodexSnippet(host: AssistantHostId): string | null {
+  const config = resolveMcpLaunchConfig({ host, profile: SNIPPET_PROFILE });
+  if (launchPathRefusal(config)) return null;
+  const { command, args, env } = config;
   const lines = [
     `[mcp_servers.${MCP_SERVER_KEY}]`,
     `command = ${tomlString(command)}`,

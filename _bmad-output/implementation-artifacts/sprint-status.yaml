@@ -868,7 +868,7 @@ development_status:
   91-11-the-ad-29-gate-in-ci: backlog
   epic-91-retrospective: optional
   epic-92: backlog # Connect an assistant in one confirmation (10 stories)
-  92-1-one-host-table-with-a-launch-path-that-survives-updates: backlog
+  92-1-one-host-table-with-a-launch-path-that-survives-updates: done
   92-2-the-skills-rendered-from-the-catalog: backlog
   92-3-one-writer-places-personalflow-in-an-assistants-config: backlog
   92-4-pick-an-assistant-in-settings: backlog

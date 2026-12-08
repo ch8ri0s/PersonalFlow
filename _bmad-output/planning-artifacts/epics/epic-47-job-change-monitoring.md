@@ -1,7 +1,8 @@
 ---
 epicNumber: 47
 title: 'VIP Job-Change Monitoring (Parallel)'
-status: 'draft'
+status: 'deferred'
+deferredAt: '2026-12-08'
 dependencies:
   - 60 # Parallel Connector Plugin — foundation stories only (60.1 connection, 60.2 ledger); NOT the research UI
 relatedEpics:
@@ -20,6 +21,7 @@ Users can place selected VIP contacts under standing job-change watch: the syste
 **FRs covered:** FR-PE12 through FR-PE16 (defined inline below), FR-PE17 (monitoring costs), FR-PE18 (watch auto-pause at spend cap)
 **NFRs covered:** NFR-PE1 through NFR-PE11 — defined in `epic-60-parallel-contact-research.md`; they apply to this epic in full
 **Hard dependencies:** Epic 60 **foundation stories only** (connector plugin, key + consent, audit, cost ledger + spend cap, suggestion landing zone) — NOT the research preview/flow UI; Epic 47 work can start in parallel once Epic 60's foundation lands
+**Deferred 2026-12-08:** deferred with Epic 60 (`sprint-change-proposal-2026-12-08.md`). Do not start before Epic 60's re-plan is approved. The Epic 60 go/no-go acceptance-rate gate is unchanged.
 **Mechanism note:** First story is a validation spike — the Parallel Monitor API (GA'd recently) is the primary mechanism; scheduled Task-API batch re-research over the watchlist is the sanctioned fallback. Both implementations live behind the plugin-internal detection interface (see Epic 60 vendor isolation note), so the mechanism choice never leaks outside the plugin.
 **Go/no-go gate:** Rollout is informed by Epic 60's local acceptance-rate metric on research suggestions (see Epic 60 design principles).
 **Standalone check:** ✅ Builds only on shipped Epic 60 foundation; requires nothing from future epics.

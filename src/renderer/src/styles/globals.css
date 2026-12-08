@@ -322,6 +322,90 @@
   --shell-text-pill-text-size: 1rem;
   --shell-text-pill-text-weight: 400;
   --shell-text-pill-text-line-height: 1.25;
+
+  /* Setup screens (Story 90.7, onboarding DESIGN 2026-11-26 frontmatter).
+     Colours are DESIGN literals, redefined in .dark and never in a
+     [data-palette] block: only the default palette ships on these screens
+     (UX-DR3). graph-node is DESIGN's value, not an alias of --chart-3. */
+  --setup-content-bg: #FBFBFF;
+  --setup-card: #FBFBFF;
+  --setup-nav-fg: #092C4C;
+  --setup-nav-fg-muted: #2F6B9D;
+  --setup-nav-active-bar: #C56F13;
+  --setup-status-track: #E4E9EE;
+  --setup-pill-border: #D7DCE4;
+  --setup-focus-ring: #3F88C5;
+  --setup-offline-fg: #92400E;
+  --setup-offline-bg: #FFFBEB;
+  --setup-failed-fg: #D4183D;
+  --setup-icon-tile-bg: #D6E8F5;
+  --setup-success-fg: #15803D;
+  --setup-success-bg: #DCFCE7;
+  --setup-accent-orange: #F2994A;
+  --setup-accent-orange-fg: #092C4C;
+  --setup-hero-from: #C6DFF0;
+  --setup-hero-mid: #EAF2FB;
+  --setup-hero-to: #FBFBFF;
+  --setup-brand-mark-from: #F2994A;
+  --setup-brand-mark-to: #E07740;
+  --setup-graph-node: #3980BC;
+  --setup-graph-node-organisation: #328978;
+  /* Light only: the ring is not drawn in dark (DESIGN open item 1), so .dark
+     sets no ring value. */
+  --setup-graph-ring: #092C4C;
+  --setup-graph-edge: #092C4C;
+  /* Edge and placeholder opacity, applied in code (55% light, 40% dark) */
+  --setup-graph-edge-opacity: 0.55;
+  /* DESIGN › Elevation: the choice-row shadow pair */
+  --setup-row-shadow: 0 1px 2px rgba(9, 44, 76, 0.06), 0 8px 24px rgba(9, 44, 76, 0.07);
+
+  /* Setup type roles (UX-DR4): sizes against the 14px root; floor 11px */
+  --setup-text-step-title-size: calc(28rem / 14);
+  --setup-text-step-title-weight: 600;
+  --setup-text-step-title-line-height: 1.2;
+  --setup-text-step-lede-size: calc(15rem / 14);
+  --setup-text-step-lede-weight: 400;
+  --setup-text-step-lede-line-height: 1.45;
+  --setup-text-step-count-size: calc(12rem / 14);
+  --setup-text-step-count-weight: 600;
+  --setup-text-step-count-line-height: 1.35;
+  --setup-text-step-count-letter-spacing: 0.08em;
+  --setup-text-row-title-size: calc(15rem / 14);
+  --setup-text-row-title-weight: 600;
+  --setup-text-row-title-line-height: 1.35;
+  --setup-text-row-detail-size: calc(13rem / 14);
+  --setup-text-row-detail-weight: 400;
+  --setup-text-row-detail-line-height: 1.45;
+  --setup-text-privacy-size: calc(14rem / 14);
+  --setup-text-privacy-weight: 500;
+  --setup-text-privacy-line-height: 1.45;
+  --setup-text-status-label-size: calc(12rem / 14);
+  --setup-text-status-label-weight: 600;
+  --setup-text-status-label-line-height: 1;
+  --setup-text-graph-label-size: calc(11rem / 14);
+  --setup-text-graph-label-weight: 500;
+  --setup-text-graph-label-line-height: 1.2;
+  --setup-text-graph-legend-count-size: calc(15rem / 14);
+  --setup-text-graph-legend-count-weight: 700;
+  --setup-text-graph-legend-count-line-height: 1.35;
+  --setup-text-graph-legend-size: calc(13rem / 14);
+  --setup-text-graph-legend-weight: 400;
+  --setup-text-graph-legend-line-height: 1.45;
+  --setup-text-graph-header-size: calc(13rem / 14);
+  --setup-text-graph-header-weight: 400;
+  --setup-text-graph-header-line-height: 1.45;
+
+  /* Setup radius and spacing (UX-DR5): px, never the app's rem-based scale */
+  --setup-radius-sm: 2px;
+  --setup-radius-md: 10px;
+  --setup-radius-lg: 12px;
+  --setup-radius-xl: 14px;
+  --setup-radius-full: 9999px;
+  --setup-pane-width: 480px;
+  --setup-pane-padding-x: 44px;
+  --setup-min-window-width: 1024px;
+  --setup-dialog-margin: 48px;
+  --setup-link-min-height: 24px;
 }
 
 .dark {
@@ -443,6 +527,36 @@
   --shell-brand-mark-from: #F2994A;
   --shell-brand-mark-to: #E07740;
   --shell-flyout-shadow: 1px 0 4px rgba(0, 0, 0, 0.3), 6px 0 20px rgba(0, 0, 0, 0.25);
+
+  /* Setup screens (Story 90.7) — every colour token is redefined here with its
+     dark twin; tokens with no twin in DESIGN repeat their light literal.
+     --setup-graph-ring is the one exception: not redefined (open item 1). */
+  --setup-content-bg: #060E18;
+  --setup-card: #0B1A2B;
+  --setup-nav-fg: #E4E9EE;
+  --setup-nav-fg-muted: #6BA3D6;
+  --setup-nav-active-bar: #F2994A;
+  --setup-status-track: #122338;
+  --setup-pill-border: #092C4C;
+  --setup-focus-ring: #3F88C5;
+  --setup-offline-fg: #FBBF24;
+  --setup-offline-bg: #301D15;
+  --setup-failed-fg: #F87171;
+  --setup-icon-tile-bg: #122338;
+  --setup-success-fg: #4ADE80;
+  --setup-success-bg: #0B2A1A;
+  --setup-accent-orange: #F2994A;
+  --setup-accent-orange-fg: #092C4C;
+  --setup-hero-from: #122338;
+  --setup-hero-mid: #0B1722;
+  --setup-hero-to: #060E18;
+  --setup-brand-mark-from: #F2994A;
+  --setup-brand-mark-to: #E07740;
+  --setup-graph-node: #6BA3D6;
+  --setup-graph-node-organisation: #44BBA4;
+  --setup-graph-edge: #E4E9EE;
+  --setup-graph-edge-opacity: 0.4;
+  --setup-row-shadow: 0 1px 2px rgba(0, 0, 0, 0.4);
 }
 
 /* ========================================
@@ -1123,6 +1237,78 @@
   --spacing-shell-topbar-cluster-gap: var(--shell-topbar-cluster-gap);
   --spacing-shell-topbar-actions-gap: var(--shell-topbar-actions-gap);
   --spacing-shell-skip-link-offset: var(--shell-skip-link-offset);
+  /* Setup screens (Story 90.7): components consume --setup-* only through these utilities */
+  --color-setup-content-bg: var(--setup-content-bg);
+  --color-setup-card: var(--setup-card);
+  --color-setup-nav-fg: var(--setup-nav-fg);
+  --color-setup-nav-fg-muted: var(--setup-nav-fg-muted);
+  --color-setup-nav-active-bar: var(--setup-nav-active-bar);
+  --color-setup-status-track: var(--setup-status-track);
+  --color-setup-pill-border: var(--setup-pill-border);
+  --color-setup-focus-ring: var(--setup-focus-ring);
+  --color-setup-offline-fg: var(--setup-offline-fg);
+  --color-setup-offline-bg: var(--setup-offline-bg);
+  --color-setup-failed-fg: var(--setup-failed-fg);
+  --color-setup-icon-tile-bg: var(--setup-icon-tile-bg);
+  --color-setup-success-fg: var(--setup-success-fg);
+  --color-setup-success-bg: var(--setup-success-bg);
+  --color-setup-accent-orange: var(--setup-accent-orange);
+  --color-setup-accent-orange-fg: var(--setup-accent-orange-fg);
+  --color-setup-hero-from: var(--setup-hero-from);
+  --color-setup-hero-mid: var(--setup-hero-mid);
+  --color-setup-hero-to: var(--setup-hero-to);
+  --color-setup-brand-mark-from: var(--setup-brand-mark-from);
+  --color-setup-brand-mark-to: var(--setup-brand-mark-to);
+  --color-setup-graph-node: var(--setup-graph-node);
+  --color-setup-graph-node-organisation: var(--setup-graph-node-organisation);
+  --color-setup-graph-ring: var(--setup-graph-ring);
+  --color-setup-graph-edge: var(--setup-graph-edge);
+  --shadow-setup-row: var(--setup-row-shadow);
+  --radius-setup-sm: var(--setup-radius-sm);
+  --radius-setup-md: var(--setup-radius-md);
+  --radius-setup-lg: var(--setup-radius-lg);
+  --radius-setup-xl: var(--setup-radius-xl);
+  --radius-setup-full: var(--setup-radius-full);
+  --spacing-setup-pane-width: var(--setup-pane-width);
+  --spacing-setup-pane-padding-x: var(--setup-pane-padding-x);
+  --spacing-setup-min-window-width: var(--setup-min-window-width);
+  --spacing-setup-dialog-margin: var(--setup-dialog-margin);
+  --spacing-setup-link-min-height: var(--setup-link-min-height);
+  /* Setup type roles: `text-setup-row-title` sets size, line height and weight */
+  --text-setup-step-title: var(--setup-text-step-title-size);
+  --text-setup-step-title--line-height: var(--setup-text-step-title-line-height);
+  --text-setup-step-title--font-weight: var(--setup-text-step-title-weight);
+  --text-setup-step-lede: var(--setup-text-step-lede-size);
+  --text-setup-step-lede--line-height: var(--setup-text-step-lede-line-height);
+  --text-setup-step-lede--font-weight: var(--setup-text-step-lede-weight);
+  --text-setup-step-count: var(--setup-text-step-count-size);
+  --text-setup-step-count--line-height: var(--setup-text-step-count-line-height);
+  --text-setup-step-count--font-weight: var(--setup-text-step-count-weight);
+  --text-setup-step-count--letter-spacing: var(--setup-text-step-count-letter-spacing);
+  --text-setup-row-title: var(--setup-text-row-title-size);
+  --text-setup-row-title--line-height: var(--setup-text-row-title-line-height);
+  --text-setup-row-title--font-weight: var(--setup-text-row-title-weight);
+  --text-setup-row-detail: var(--setup-text-row-detail-size);
+  --text-setup-row-detail--line-height: var(--setup-text-row-detail-line-height);
+  --text-setup-row-detail--font-weight: var(--setup-text-row-detail-weight);
+  --text-setup-privacy: var(--setup-text-privacy-size);
+  --text-setup-privacy--line-height: var(--setup-text-privacy-line-height);
+  --text-setup-privacy--font-weight: var(--setup-text-privacy-weight);
+  --text-setup-status-label: var(--setup-text-status-label-size);
+  --text-setup-status-label--line-height: var(--setup-text-status-label-line-height);
+  --text-setup-status-label--font-weight: var(--setup-text-status-label-weight);
+  --text-setup-graph-label: var(--setup-text-graph-label-size);
+  --text-setup-graph-label--line-height: var(--setup-text-graph-label-line-height);
+  --text-setup-graph-label--font-weight: var(--setup-text-graph-label-weight);
+  --text-setup-graph-legend-count: var(--setup-text-graph-legend-count-size);
+  --text-setup-graph-legend-count--line-height: var(--setup-text-graph-legend-count-line-height);
+  --text-setup-graph-legend-count--font-weight: var(--setup-text-graph-legend-count-weight);
+  --text-setup-graph-legend: var(--setup-text-graph-legend-size);
+  --text-setup-graph-legend--line-height: var(--setup-text-graph-legend-line-height);
+  --text-setup-graph-legend--font-weight: var(--setup-text-graph-legend-weight);
+  --text-setup-graph-header: var(--setup-text-graph-header-size);
+  --text-setup-graph-header--line-height: var(--setup-text-graph-header-line-height);
+  --text-setup-graph-header--font-weight: var(--setup-text-graph-header-weight);
   /* Shell tooltip fade-in (DESIGN › tooltip): 120ms opacity only, no scale; it closes at once so a closing tooltip never holds the next Esc */
   --animate-shell-tooltip-in: shell-tooltip-in 120ms ease-out;
 

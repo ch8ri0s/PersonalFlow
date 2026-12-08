@@ -4006,6 +4006,15 @@
       "createContact": "Click here to add a new contact to your network",
       "networkGraph": "Explore your network graph to visualize relationships between contacts",
       "dismiss": "Got it"
+    },
+    "status": {
+      "done": "Done",
+      "inProgress": "In progress",
+      "waiting": "Waiting",
+      "needsAttention": "Needs attention",
+      "failed": "Failed",
+      "notAvailable": "Not available",
+      "srPrefix": "{{state}}: "
     }
   },
   "pagination": {

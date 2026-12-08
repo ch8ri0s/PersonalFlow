@@ -848,7 +848,7 @@ development_status:
   90-1-import-vcard-files-from-the-contacts-page: backlog
   90-2-windows-export-steps-on-the-import-page: backlog
   90-3-find-a-contact-by-name-or-email-with-no-model: backlog
-  90-4-find-a-contact-by-phone-whatever-the-formatting: backlog
+  90-4-find-a-contact-by-phone-whatever-the-formatting: in-progress
   90-5-search-results-first-ai-beside-them: backlog
   90-6-assistants-find-the-same-contacts-as-search: backlog
   90-7-shared-setup-building-blocks: backlog

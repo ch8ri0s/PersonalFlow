@@ -35,7 +35,7 @@ test.describe('Settings — AI Mode Switch @regression @settings @ai', () => {
     logCapture.assertNoFatalErrors();
   });
 
-  test('renders mode selector with Local and Ollama options and Local active by default', async ({
+  test('renders mode selector with Local and Ollama options and Ollama active by default', async ({
     mainWindow,
   }) => {
     const selector = mainWindow.locator(
@@ -48,9 +48,13 @@ test.describe('Settings — AI Mode Switch @regression @settings @ai', () => {
     await expect(
       mainWindow.locator(`[data-testid="${PANEL}-mode-option-ollama"]`)
     ).toBeVisible();
+    // AD-29: fresh installs seed ai.mode = 'ollama' (generation is Ollama-only).
+    await expect(
+      mainWindow.locator(`[data-testid="${PANEL}-section-ollama"]`)
+    ).toHaveAttribute('data-active', 'true');
     await expect(
       mainWindow.locator(`[data-testid="${PANEL}-section-local"]`)
-    ).toHaveAttribute('data-active', 'true');
+    ).toHaveAttribute('data-active', 'false');
   });
 
   test('cloud tier is hidden: no Cloud mode option, section, or usage card', async ({
@@ -78,18 +82,18 @@ test.describe('Settings — AI Mode Switch @regression @settings @ai', () => {
     ).toHaveCount(0);
   });
 
-  test('switching to Ollama flips active section and persists the choice', async ({
+  test('switching to Local flips active section and persists the choice', async ({
     mainWindow,
   }) => {
     await mainWindow
-      .locator(`[data-testid="${PANEL}-mode-option-ollama"]`)
+      .locator(`[data-testid="${PANEL}-mode-option-local"]`)
       .click();
 
     await expect(
-      mainWindow.locator(`[data-testid="${PANEL}-section-ollama"]`)
+      mainWindow.locator(`[data-testid="${PANEL}-section-local"]`)
     ).toHaveAttribute('data-active', 'true');
     await expect(
-      mainWindow.locator(`[data-testid="${PANEL}-section-local"]`)
+      mainWindow.locator(`[data-testid="${PANEL}-section-ollama"]`)
     ).toHaveAttribute('data-active', 'false');
 
     // Persistence step 1: navigate away and back — forces a remount that
@@ -100,7 +104,7 @@ test.describe('Settings — AI Mode Switch @regression @settings @ai', () => {
     await settingsPage.clickTab('aiProviders');
 
     await expect(
-      mainWindow.locator(`[data-testid="${PANEL}-section-ollama"]`)
+      mainWindow.locator(`[data-testid="${PANEL}-section-local"]`)
     ).toHaveAttribute('data-active', 'true');
 
     // Persistence step 2: reload the renderer entirely. The Electron main
@@ -111,29 +115,33 @@ test.describe('Settings — AI Mode Switch @regression @settings @ai', () => {
     await settingsPage.clickTab('aiProviders');
 
     await expect(
-      mainWindow.locator(`[data-testid="${PANEL}-section-ollama"]`)
+      mainWindow.locator(`[data-testid="${PANEL}-section-local"]`)
     ).toHaveAttribute('data-active', 'true');
   });
 
   test('inactive section click expands it read-only', async ({
     mainWindow,
   }) => {
-    // Start in Local mode (default). Click the Ollama section header to expand.
-    const ollamaSection = mainWindow.locator(
-      `[data-testid="${PANEL}-section-ollama"]`
+    // Fresh installs start in Ollama mode (AD-29). Click the Local section
+    // header (inactive) to expand it.
+    await expect(
+      mainWindow.locator(`[data-testid="${PANEL}-section-ollama"]`)
+    ).toHaveAttribute('data-active', 'true');
+    const localSection = mainWindow.locator(
+      `[data-testid="${PANEL}-section-local"]`
     );
     // Read-only hint not visible while collapsed
     await expect(
-      ollamaSection.getByText('Switch to this mode to edit settings.')
+      localSection.getByText('Switch to this mode to edit settings.')
     ).toHaveCount(0);
 
-    await ollamaSection.locator('.cursor-pointer').first().click();
+    await localSection.locator('.cursor-pointer').first().click();
 
     // Read-only hint visible, section remains marked as inactive
     await expect(
-      ollamaSection.getByText('Switch to this mode to edit settings.')
+      localSection.getByText('Switch to this mode to edit settings.')
     ).toBeVisible();
-    await expect(ollamaSection).toHaveAttribute('data-active', 'false');
+    await expect(localSection).toHaveAttribute('data-active', 'false');
   });
 });
 

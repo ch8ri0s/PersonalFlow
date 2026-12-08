@@ -2,7 +2,7 @@
 title: 'Story 93.3: Step 1 offers only the supported ways in'
 type: 'feature'
 created: '2026-12-08'
-status: 'in-progress'
+status: 'in-review'
 baseline_commit: '0a73fdee1ddd39f2788a879df48a0b7238238455'
 route: 'dispatch'
 review_loop_iteration: 0

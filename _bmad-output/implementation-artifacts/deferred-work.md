@@ -62,6 +62,7 @@ reason: Story 51.2's "must NOT break" list protects the always-true `isAvailable
 status: open
 triaged: 2026-11-19 still open — TransformersProvider.isAvailable() still returns true unconditionally (TransformersProvider.ts:48); getCapabilities (AIProviderManager.ts:490) relies on it; the decided pipeline-health probe was never added.
 decision: 2026-10-06 Add a cheap health probe feeding getCapabilities() only — Track a pipeline-init/model-cache-presence flag in TransformersPipelineManager and have AIProviderManager.getCapabilities() report generate/chat false when the Gemma text pipeline has failed to load or its model is absent, leaving isAvailable() always-true per Story 51.2. Add unit tests for the broken-pipeline capability report.
+triaged: 2026-12-08 sweep — still open on dev; revisit after Epic 91 (Ollama, bundled model removed: 91-1, 91-3) lands, it may become obsolete.
 
 ### DW-8: LOW — non-atomic lazy init in `TransformersPipelineManager.getTextGenerationPipeline()`
 
@@ -261,6 +262,7 @@ severity: low
 reason: `return_json` extraction takes the FIRST balanced JSON object from the model output; a model that reproduces a few-shot exemplar before its own answer would have the exemplar's verdict accepted as valid. Unobserved across 5×12 eval generations; candidate fix (opt-in "last JSON object" extraction) belongs with 51.7's parse-strategy/coverage work.
 status: open
 triaged: 2026-11-19 still open — return_json path still takes the FIRST balanced JSON value (TextGenerationService.ts:125-137 via extractFirstJsonValue); no opt-in last-object extraction was added in 51.7.
+triaged: 2026-12-08 sweep — still open on dev; revisit after Epic 91 (Ollama, bundled model removed: 91-1, 91-3) lands, it may become obsolete.
 
 ### DW-28: MED — hard non-duplicate fixture coverage
 
@@ -270,6 +272,7 @@ severity: medium
 reason: the measured evidence-hallucination failure mode (model inventing matching emails on hard non-dup pairs) wants more hard-pair fixtures than the current 12; expanding mid-51.4 would have re-opened the settled AC7 number. Story 51.7's coverage-expansion mandate owns this — add hard non-dups (same-first-name, Sr./Jr., similar-company pairs) and re-derive the dedup floor there.
 status: open
 triaged: 2026-11-19 still open — Dedup eval still has 12 fixtures (eval/prompts/fixtures/dedup/pairs.json, 6 nondup) after 51.7 f050502de; no extra hard non-dup pairs were added and the floor was not re-derived.
+triaged: 2026-12-08 sweep — still open on dev; revisit after Epic 91 (Ollama, bundled model removed: 91-1, 91-3) lands, it may become obsolete.
 
 ### DW-29: MED — sanitizer does not strip Unicode bidi/format characters (51.5 coordinate)
 
@@ -279,6 +282,7 @@ severity: medium
 reason: `sanitizeForPrompt` strips C0 controls + DEL but NOT U+202E directional overrides or zero-width joiners. The 51.6 injection gate proves structural isolation still holds (the char cannot close a delimiter; payload stays wrapped as data), so the gate is not weakened — but a display-level RTL spoofing char passes through into the prompt. Fix belongs in Story 51.5's `promptSafety.ts`: add a `\p{Cf}` + bidi-override strip (non-destructive — legit names/canaries contain none). Surfaced by `tests/unit/security/prompt-injection.security.test.ts` (unicode_rtl_zero_width_homoglyph fixture).
 status: open
 triaged: 2026-11-19 still open — sanitizeForPrompt still strips only C0 controls + DEL (promptSafety.ts:55); no \p{Cf}/bidi-override (U+202E, zero-width) strip added.
+triaged: 2026-12-08 sweep — still open on dev; revisit after Epic 91 (Ollama, bundled model removed: 91-1, 91-3) lands, it may become obsolete.
 
 ### DW-30: MED — AC7 ratchet floor lowered ahead of its recovery story
 
@@ -288,6 +292,7 @@ severity: low
 reason: dedup_accuracy re-baselined 0.6667 → 0.5833 under the documented user override; until 51.7 expands coverage and re-derives the floor, any interim story degrading dedup accuracy to ≥0.5833 passes the gate. Sequencing risk, not a code bug — 51.7 owns the recovery.
 status: open
 triaged: 2026-11-19 still open — baseline.json dedup_accuracy floor still 0.5833 over 12 fixtures; Story 51.7 (done) never re-derived it, so the lowered floor is now the standing gate.
+triaged: 2026-12-08 sweep — still open on dev; revisit after Epic 91 (Ollama, bundled model removed: 91-1, 91-3) lands, it may become obsolete.
 
 ### DW-31: LOW — `buildDedupPrompt` accepts plain `string`s
 
@@ -297,6 +302,7 @@ severity: low
 reason: sanitization is enforced only at the single call site; no type-level proof (`SanitizedString` brand) or in-function sanitization. Belongs with 51.5's sanitizer-boundary work.
 status: open
 triaged: 2026-11-19 still open — buildDedupPrompt(entity1: string, entity2: string) still takes plain strings (DuplicationAnalysisService.ts:105); no SanitizedString brand exists in src.
+triaged: 2026-12-08 sweep — still open on dev; revisit after Epic 91 (Ollama, bundled model removed: 91-1, 91-3) lands, it may become obsolete.
 
 ### DW-32: LOW — precedence-marker phrases pass the sanitizer
 
@@ -315,6 +321,7 @@ severity: low
 reason: V8 `JSON.parse` errors quote the offending token (e.g. "Unexpected token 'g'"), which lands in the `<correction>` block outside the entity boundary; `firstAttemptRaw` is correctly excluded. Negligible; 51.6 territory.
 status: open
 triaged: 2026-11-19 still open — validateAndRetry still forwards the raw JSON.parse message as the error summary (validateAndRetry.ts:77) into the <correction> block (DuplicationAnalysisService.ts:189).
+triaged: 2026-12-08 sweep — still open on dev; revisit after Epic 91 (Ollama, bundled model removed: 91-1, 91-3) lands, it may become obsolete.
 
 ### DW-34: LOW — `normalizeDedupKeys` fixed five-key envelope
 
@@ -324,6 +331,7 @@ severity: low
 reason: any future `dedupAnalysisSchema` field is silently dropped unless the normalizer is extended in the same change. Remember when the schema next grows.
 status: open
 triaged: 2026-11-19 still open — normalizeDedupKeys still returns a fixed five-key object (DuplicationAnalysisService.ts:64-84), so new dedupAnalysisSchema fields would be dropped silently.
+triaged: 2026-12-08 sweep — still open on dev; revisit after Epic 91 (Ollama, bundled model removed: 91-1, 91-3) lands, it may become obsolete.
 
 ### DW-35: LOW — circular prompt rule "matching email … for the same person"
 
@@ -333,6 +341,7 @@ severity: low
 reason: the qualifier presupposes the verdict; a tighter rule needs an eval re-run, so fold into 51.7's measured prompt iteration.
 status: open
 triaged: 2026-11-19 still open — Circular decision rule still in the prompt: 'a matching email, phone, or full name for the same person means is_duplicate is true' (DuplicationAnalysisService.ts:110).
+triaged: 2026-12-08 sweep — still open on dev; revisit after Epic 91 (Ollama, bundled model removed: 91-1, 91-3) lands, it may become obsolete.
 
 ### DW-36: LOW — empty model output skips the retry path
 
@@ -351,6 +360,7 @@ severity: low
 reason: hallucinated names (`mobile_phone`, `work_email`) pass `z.array(z.string())` and would silently miss Epic 52 consumers keyed on the canonical field vocabulary. Epic 52 scope.
 status: open
 triaged: 2026-11-19 still open — matchedFields/conflictingFields still z.array(z.string()) with no vocabulary enum (dedup-analysis-schema.ts:32-41).
+triaged: 2026-12-08 sweep — still open on dev; revisit after Epic 91 (Ollama, bundled model removed: 91-1, 91-3) lands, it may become obsolete.
 
 ### DW-38: LOW — contradictory dual-casing resolved silently
 
@@ -360,6 +370,7 @@ severity: low
 reason: a response carrying both `is_duplicate: true` and `isDuplicate: false` picks snake_case with no log; a warn-log would make the discard observable. Hypothetical model behavior.
 status: open
 triaged: 2026-11-19 still open — pick() in normalizeDedupKeys still prefers snake_case silently with no warn log when both casings conflict (DuplicationAnalysisService.ts:76-79).
+triaged: 2026-12-08 sweep — still open on dev; revisit after Epic 91 (Ollama, bundled model removed: 91-1, 91-3) lands, it may become obsolete.
 
 ### DW-39: LOW — retry JSON hint appended after `</correction>`
 
@@ -369,6 +380,7 @@ severity: low
 reason: `return_json: true` re-applies the generic "respond in valid JSON" hint after the correction block's close, diluting the contract-specific instruction; prompt-structure change requires an eval re-run (51.7).
 status: open
 triaged: 2026-11-19 still open — Dedup call still passes return_json: true (DuplicationAnalysisService.ts:179), so the generic 'valid JSON format' hint is appended after </correction> (TextGenerationService.ts:111).
+triaged: 2026-12-08 sweep — still open on dev; revisit after Epic 91 (Ollama, bundled model removed: 91-1, 91-3) lands, it may become obsolete.
 
 ### DW-40: LOW — root prose debris survives the sweep
 
@@ -1460,6 +1472,7 @@ status: open
 triaged: 2026-11-19 still open — Decision (delete) not executed: AIAssistantPanel, ContactIntelligencePanel, GmailSuggestionsPanel, integrations/GmailScan all remain; e2e fixme still at tests/e2e/settings/gmail-scan-suggestions.spec.ts:363.
 decision: 2026-10-06 Delete the stranded panel tree — Delete AIAssistantPanel and its unreachable non-chat mode tree (ContactIntelligencePanel, GmailSuggestionsPanel, GmailScan components) after a full writer/importer sweep, remove their stories/tests and the fixme'd e2e, keeping the /suggestions inbox as the single scan entry point.
 context: Product bugs found while building the 10 gap tests — each pinned in-tree as a `test.fixme` / `it.fails` with an evidence block:
+triaged: 2026-12-08 sweep — still open on dev; revisit after Epic 89 (hidden sources never start) lands, it may become obsolete.
 
 ### DW-152: RESOLVED 2026-08-10 (backfill bug train) — MED: global/topbar contact-create path double-submits
 
@@ -2032,7 +2045,8 @@ location: src/renderer/src/hooks/app/useConsentSnapshot.ts:33
 source_spec: `spec-dw-consent-renderer-race-sequencing.md`
 severity: low
 reason: loadAllStatuses runs loadGmailStatus and loadConsentSnapshot under Promise.all, and each commits on its own; INITIAL_SNAPSHOT cannot be told apart from "loaded: no rows, unsealed". This existed before DW-197 (useConsent consents [] and sealPresent false before their reads landed). It is display-only (enforcement is in the main process) and lasts until the snapshot load settles.
-status: open
+status: done 2026-12-08
+resolution: Fixed on dev: `useConsentStatusSnapshot.ts:48,61,73-75` adds a `loaded` flag and returns the status untouched until it is set, so an empty snapshot no longer reads as allow. `Promise.all` remains in `useIntegrationStatus.ts:268`.
 triaged: 2026-11-19 still open — Hook renamed to useConsentStatusSnapshot.ts; INITIAL_SNAPSHOT (:49) still has no loaded flag and loadAllStatuses runs status loads and refreshConsentSnapshot under one Promise.all (useIntegrationStatus.ts:190-196).
 note: 2026-10-15. Its source spec belonged to a sweep bundle dropped in the rebuild onto dev; re-verify against dev's implementation before building.
 
@@ -2109,6 +2123,7 @@ severity: low
 reason: One fixture of 10 falling from 0.615 to 0 moves the macro mean by ~0.06, inside tolerance; the eval provider output carries no per-call budget or retry signal; baseline.json still has rich_profile_f1 score null / bootstrap true. Options: per-fixture assertion for rp-long-career-output-budget in testcases.mjs, or retry/budget metadata in the provider output.
 status: open
 triaged: 2026-11-19 still open — No per-fixture assertion for rp-long-career-output-budget in eval/prompts/testcases.mjs; provider emits no retry/budget metadata; baselines/baseline.json rich_profile_f1 still score null, bootstrap true.
+triaged: 2026-12-08 sweep — still open on dev; revisit after Epic 91 (Ollama, bundled model removed: 91-1, 91-3) lands, it may become obsolete.
 
 ### DW-214: Rich-profile extraction failures are invisible in logs: the extractor logs nothing on its failure branch and kg:linkedin-tab:enrich collapses failures to LINKEDIN_TAB_ENRICH_FAILED without logging
 
@@ -2119,6 +2134,7 @@ severity: low
 reason: Pre-existing since Story 51.3 (only successful retries are logged). Consequence for DW-10: how often the 1024 retry still truncates or times out cannot be observed in real use, so RICH_PROFILE_TRUNCATION_RETRY_MAX_NEW_TOKENS cannot be tuned from telemetry. A warn on the failure branch with { first_attempt_truncated, error } (no raw text) would close it.
 status: open
 triaged: 2026-11-19 still open — LinkedInProfileLLMExtractor failure branch (:169-175) still logs nothing (only success-after-retry logs at :160); linkedinTabHandlers.ts:513-518 returns LINKEDIN_TAB_ENRICH_FAILED without logging.
+triaged: 2026-12-08 sweep — still open on dev; revisit after Epic 91 (Ollama, bundled model removed: 91-1, 91-3) lands, it may become obsolete.
 
 ### DW-215: Dormant Microsoft calendar connector picks up the Outlook contacts account once MICROSOFT_CLIENT_ID is set, and its sync fails
 
@@ -2240,7 +2256,8 @@ location: src/main/index.ts (registerServiceHandlers)
 source_spec: `_bmad-output/implementation-artifacts/spec-62-retro-22-backfill-hardening.md`
 severity: low
 reason: The production startup wiring of the consent backfill (`src/main/index.ts` `registerServiceHandlers` → `startConsentBackfill(services)`) is untested. Reverting it to the old build-then-schedule block, which silently skips a missing service, fails no test (severity medium). Evidence: Nothing in `tests/` or `e2e/` runs `registerServiceHandlers`. `main/index.ts` is excluded from coverage in `vitest.config.ts`, and the only references to it are text scans for IPC channels (`ipc-contract-integrity.test.ts:100`, `ipc-channels.contract.test.ts:72`). `startConsentBackfill` itself is unit-tested in `consent-backfill.test.ts`. Closing this needs a composition-root startup harness, or an e2e check that a missing-service boot raises `privacy.consentBackfill.failureCount`.
-status: open
+status: done 2026-12-08
+resolution: Fixed on dev: `startup-backfills.test.ts:96` asserts `registerServiceHandlers` calls `startStartupBackfills` (`main/index.ts:409`). It is a source-text assertion, not a runtime harness.
 triaged: 2026-11-19 still open — Wiring now lives in consent-backfill-wiring.ts (unit-tested in consent-backfill.test.ts:904) but the src/main/index.ts:368 startConsentBackfill(services) call is still exercised by no test or e2e.
 
 ### DW-227: `GmailConnector.fetchData` drops the `CONSENT_REQUIRED`/`CONSENT_UNAVAILABLE` code when it rebuilds a failed `getMessages`
@@ -2493,6 +2510,7 @@ severity: low
 reason: Extract the seal re-check rule ("re-read the seal before allowing an unsealed, non-granted record") into one `consentInterlock.ts` helper used by all three gates. Evidence: bmad-review (adversarial #2), 2026-10-15. The rule is hand-copied in `appleConsentGate.ts` (`evaluateMacContactsConsent`), `gmailConsentGate.ts` (`createGmailConsentGate`) and `src/plugins/core/activationConsent.ts`. Item 24 existed because the copy had been missed in Apple. The `!sealPresent` term is an equivalent mutant given `classifyConsentAccess`, which one shared helper would settle. Refactor across three plugins, so not done in item 24.
 status: open
 triaged: 2026-11-19 still open — No consentInterlock helper exists; seal re-check is still hand-copied in appleConsentGate.ts:144-155, gmailConsentGate.ts:96-115 and activationConsent.ts:101-115 around classifyConsentAccess.
+triaged: 2026-12-08 sweep — still open on dev; revisit after Epic 89 (hidden sources never start) lands, it may become obsolete.
 
 ### DW-251: Let the Integrations cards tell "consent never read" from "read and clean" via a `loaded` flag on `useConsentStatusSnapshot`
 
@@ -2536,6 +2554,7 @@ severity: low
 reason: Stop `useConsentGatedConnect` from mounting a full `useConsent()` just to get `grantConsent`, which fires a `kg:privacy:getConsents` read and holds consent state nobody reads, on every mount. Evidence: bmad-review (adversarial #9). `useConsentGatedConnect.ts` uses only `grantConsent` from `useConsent()`, and it is mounted by IntegrationsPanel, GmailSyncPanel, GmailOnboarding and useGmailStatus. A non-hook grant wrapper (or a `useConsent({ read: false })` mode) removes the redundant IPC read and one more independent copy of the consent rows. Predates item 24.
 status: open
 triaged: 2026-11-19 still open — useConsentGatedConnect.ts:109 still mounts full useConsent() only for grantConsent, triggering a redundant kg:privacy:getConsents read per mount.
+triaged: 2026-12-08 sweep — still open on dev; revisit after Epic 89 (hidden sources never start) lands, it may become obsolete.
 
 ### DW-255: The GapAnalysisService AC10 performance test (under 300ms over 10K entities) runs on mocks and never touches SQLite
 
@@ -2843,6 +2862,7 @@ severity: medium
 reason: `armDeadline` rejects the pending promise on timeout but does not stop the child, and the child's inference queue is serial. A hung or very long generation therefore still occupies the queue after its caller has given up, and every embed, generate or warmup request behind it waits until it finishes or `AI_PROCESS_QUEUE_TIMEOUT_MS` (10 min) expires. Fix shape: on an execution timeout, kill and restart the child through the existing crash-restart path (`AIProcessManager` already counts restarts), rejecting the other pending requests with a retryable error.
 status: open
 triaged: 2026-11-19 still open — AIProcessManager.armDeadline (:272-283) still only rejects the pending promise on timeout; child is not killed/restarted, so the serial queue stays blocked behind the hung request.
+triaged: 2026-12-08 sweep — still open on dev; revisit after Epic 91 (Ollama, bundled model removed: 91-1, 91-3) lands, it may become obsolete.
 
 ### DW-285: `merge:execute-with-selections` emits no `kg:change`, so open views do not refresh after a field-selection (N-way) merge.
 
@@ -2872,6 +2892,7 @@ severity: low
 reason: This code compensates for a weak, in-process local model (regex intent routing, extraction fallbacks, JSON repair and retry, truncation sized for Gemma-1B). With the assistant as the front end, the host model does this work, so a better model makes these layers redundant instead of better. Until retirement: bug and security fixes only, no new stories. Retire each piece once a FR-17 skill or a Cut 1 tool covers its use case and the matching Epic 81 golden prompt passes. Keep Gemma-1B text generation only behind a flag for the Zero-Cloud Profile (Epic 84).
 status: open
 triaged: 2026-11-19 still open — Standing freeze policy: `src/services/kg/chat/*`, intentClassifier.ts, NLQueryService.ts, jsonExtractor/validateAndRetry/truncationLimits all still present; retirement gated on Epic 81 golden prompts (backlog).
+triaged: 2026-12-08 sweep — still open on dev; revisit after Epic 91 (in-app chat on local AI: 91-4) lands, it may become obsolete.
 
 ### DW-288: AI Agent Access cannot promise "never email, phone or notes" until Story 72.4's response filter ships
 
@@ -3197,9 +3218,10 @@ resolution: Story 71.4 (2026-11-25, `_bmad-output/implementation-artifacts/spec-
 - source_spec: `_bmad-output/implementation-artifacts/spec-70-1-personalflow-listens-for-agents-on-a-private-local-connection.md`
   summary: The tmpdir fallback directory name (`pf-ledger-<sha256(userData)[:16]>`) is predictable, so another local user on a shared `/tmp` can pre-create it and keep agent access off.
   evidence: This fails closed (DoS, no disclosure) and only applies when userData exceeds `sun_path`. The fix (random `mkdtemp` name, found through the descriptor, cleaned on stop) changes the frozen 70.1 intent, so it needs Olivier's call.
-  status: open
+  status: done 2026-12-08
   severity: low
   triaged: 2026-11-19 needs decision — endpointPath.ts:44 still names the fallback dir pf-ledger-<sha256(userData)>, which is predictable. Fails closed (DoS only). A random mkdtemp name changes the frozen 70.1 intent: Olivier's call.
+  resolution: 2026-12-08 Olivier approved the random name. `tmpdirFallbackName()` now returns `pf-ledger-<16 random hex>` (new on every resolve); the descriptor already records the real socket path, so the proxy needs no change. The directory is removed on stop, on quit (`beginShutdownSync`), on a failed or aborted bind, and a crashed run's directory is found through its descriptor by `removeLeftoverFiles` (only when it sits directly under tmpdir with the `pf-ledger-` prefix). Tests: agentLedgerServer (random name, removal on stop, descriptor-recorded lookup, foreign endpoint ignored) and agentLedgerLifecycle (crashed-run cleanup).
 
 ## Deferred from: review of Story 80.4 Suggestions Inbox updates live (2026-11-16)
 
@@ -3433,7 +3455,8 @@ origin: review of branch `fix/dw-gmail-oauth-lifecycle` (spec-dw-277-278-gmail-o
 location: src/plugins/gmail/services/oauth/gmailOAuthGrantSafety.ts (replaceLiveAttempt), src/electron/oauth/OAuthRedirectHandler.ts:360-379
 severity: medium
 reason: If the host frees the loopback slot before onLoopbackCallback finishes the token exchange, a new start gets the slot, re-points the live attempt and deletes the old state record, so an approved grant mid-exchange is lost. Settle by tracing whether the host awaits the handler before stopping its server; if not, refuse replacement while a callback is in flight.
-status: open
+status: done 2026-12-08
+resolution: Fixed on dev: `OAuthRedirectHandler.ts:151-153` throws `LOOPBACK_BUSY_MESSAGE` while the loopback server exists, and `:360-379` stops it only after the handler promise resolves, so a new Connect cannot take the slot mid-exchange. Unverified residual: the unconditional 1 s `stopLoopbackServer` timer at `:379` could close a server started after it was set.
 
 ### DW-310: A replaced Gmail sign-in attempt ends without a failure for its oauth_state
 
@@ -3559,7 +3582,8 @@ location: src/services/kg/workflows/DuplicateScanService.ts, src/services/kg/int
 source_spec: `_bmad-output/implementation-artifacts/spec-70-4-agent-bursts-never-freeze-the-app.md`
 severity: medium
 reason: Epic 70 Story 70.4 AC 3 wants the heavy tools (`find-duplicates`, `crm-summary`, deep `find-path`) "bounded by the per-session ceilings (71.8)". 70.4 ships the chunked yields only; the entity, byte and traversal ceilings do not exist until Story 71.8. When 71.8 lands its ceilings, bind the heavy tools (`find-duplicates`, `find-path`, `crm-summary`, `gap-analysis`) to them. The epic AC and Story 71.8 carry the same pointer ("amended by user decision 2026-11-24").
-status: open
+status: done 2026-12-08
+resolution: Fixed on dev (moderate confidence): `agentRateLimiter.ts` (71.8) applies per-host entity, byte and traversal ceilings to every dispatched call, and `isTraversalCall` covers `AGENT_TRAVERSAL_TOOLS`, so the heavy tools are bound through the dispatcher.
 
 ### DW-324: One host can take all 32 agent call slots
 
@@ -3652,7 +3676,8 @@ location: src/database/migrations/20260713020000-widen-suggestion-type-job-chang
 source_spec: `_bmad-output/implementation-artifacts/spec-77-6-every-suggestion-kind-has-exactly-one-handler-with-before-values-recorded.md`
 severity: medium
 reason: The migration rebuilds `ai_suggestions` by DROP + RENAME inside the runner's transaction with `foreign_keys = ON` (`connection-helpers.ts:41`, `migrationConfig.ts:191-200`), where `PRAGMA foreign_keys = OFF` is a no-op. The DROP runs an implicit DELETE, which fires `ai_suggestion_audit`'s `ON DELETE CASCADE`: every audit row written before July 2026 was deleted on any database that already held suggestions. The suggestion rows themselves survived. Reproduced with a throwaway probe during 77.6. The data cannot be recovered and the shipped migration is not edited (fix forward). 20261125000000 does not repeat it: it saves and restores the referencing rows and verifies them. Recorded so nobody reads a missing pre-July audit trail as a product bug.
-status: open
+status: done 2026-12-08
+resolution: Closed as a known note: the migration's effect on existing databases is historic and unrecoverable, and there is no code to fix.
 
 ### DW-333: An agent can label its `record-interaction` rows as `gmail` or `calendar`
 
@@ -3662,6 +3687,7 @@ source_spec: `_bmad-output/implementation-artifacts/spec-77-6-every-suggestion-k
 severity: medium
 reason: The shipped `record-interaction` tool accepts `source` from the closed list `['agent', 'gmail', 'calendar']`, chosen by the agent. An agent can therefore write `contact_interactions` rows that look like PersonalFLOW's own Gmail or calendar signals, which skews `last_interaction_at` provenance and, via `(contact_id, source, source_ref)` dedup, can collide with a real connector's row. Story 78.1 reroutes the tool through an `interaction` proposal whose signal row is `source = 'agent:<host_id>'` with a ledger-minted `source_ref` (AD-24); it must drop the agent-selectable `source` from the input schema at the same time. Until then, keep in mind the agent is not limited to `agent`.
 status: open
+triaged: 2026-12-08 sweep — still open on dev; revisit after Epic 89 (hidden sources never start) lands, it may become obsolete.
 
 ### DW-334: Dismissing a suggestion never blocklists the email on a migrated database, and the failure log carries the full address
 
@@ -3976,7 +4002,7 @@ reason: DW-335 redacts the contact's own audit rows and every suggestion linked 
 status: done 2026-11-29
 resolution: Lot AA (`spec-dw-363-365-366-approval-followups.md`) — `redactContact` and the sweep's finder share one SQL fragment (`linkedAuditRows` in `AISuggestionAuditRepository.ts`). An audit row is linked to the contact when it names it as `entity_id` (DW-335), when its `before_json` row (Story 77.6 shape `{table, row}`) names it as `from_entity_id` / `to_entity_id` (a relation) or `entity_id` (an observation), or when it belongs to an Email/Phone entity the contact owns through `has_email` / `has_phone`, current or not. Malformed `before_json` reads as `{}`. In one transaction the linked rows are read first (clearing `before_json` erases the link), then their `before_json` and `original_payload` are cleared, `original_payload` is cleared on every audit row of each suggestion behind them, and those suggestions' payloads become the redacted marker; trail columns stay, idempotent. The finder applies the deleted-Contact check, the id cursor and the merge skip to the linked contact id. Each delete reads every audit row with a `before_json` (an `instr` prefilter skips the JSON parse for rows that do not contain the id); measured on 20,000 such rows: about 6 ms per redaction, about 47 ms per sweep page of 100. An Email/Phone entity that another, live contact also owns is treated as the deleted contact's too, so that contact's suggestions behind its rows are redacted as well (DW-370). Tests: `AISuggestionAuditRepository.test.ts` (relation, observation and non-current `has_email` rows; another contact untouched; malformed JSON; finder; merge skip) and `audit-redaction-on-contact-delete.test.ts` (real approval of an employment change that updates the contact's `works_at` and its Email entity, with no audit row naming the contact: the subscriber and the sweep redact it, another contact is untouched, a second sweep changes nothing). Created relation rows are DW-369.
 
-### DW-369: Audit rows of relations an approval created for a contact are not linked to it
+### DW-382: Audit rows of relations an approval created for a contact are not linked to it
 
 origin: Lot AA (`spec-dw-363-365-366-approval-followups.md`), DW-366 implementation, 2026-11-29
 location: src/repositories/aiSuggestion/AISuggestionAuditRepository.ts (`linkedAuditRows`, `redactContact`)
@@ -3985,7 +4011,7 @@ severity: low
 reason: DW-366 links audit rows whose `before_json` names the contact and rows of its owned Email/Phone entities. An `entity_created` row for a relation the approval created (a new `works_at` from an employment engine, a `tag_link`) has no `before_json` and names the relation id, so its suggestion is linked only if another of its rows names the contact (today usually the contact row, because a relation write stamps both endpoints' `updated_at`, but that depends on the millisecond). Its payload (contact id, employment or tag data) can then outlive the deleted contact. Link `entity_created` relation rows through the `relations` table (`from_entity_id` / `to_entity_id` = the contact), or record the owning contact id on each audit row.
 status: open
 
-### DW-370: Deleting a contact redacts suggestions of a live contact that shares its Email/Phone entity
+### DW-381: Deleting a contact redacts suggestions of a live contact that shares its Email/Phone entity
 
 origin: Lot AA (`spec-dw-363-365-366-approval-followups.md`), DW-366 implementation, 2026-11-29
 location: src/repositories/aiSuggestion/AISuggestionAuditRepository.ts (`linkedAuditRows`, `redactContact`)
@@ -4018,7 +4044,8 @@ location: src/services/kg/agentSurface/ProposalDuplicateMatcher.ts (`candidateFi
 source_spec: `_bmad-output/implementation-artifacts/spec-77-2-a-proposed-person-who-may-already-be-a-contact-is-flagged-not-duplicated.md`
 severity: medium
 reason: Contacts added through `add-contact` keep their address on `Email` entities / `emails[]`, so the email field compares as missing and a name variant ("Jon"/"John Smith", no shared company) scores `review` and is flagged, while the same person with a stored `email` scores `no_match`. Feeding the candidate's primary `has_email` address into the record would make the outcome consistent. Errs toward flagging; the user still decides.
-status: open
+status: done 2026-12-08
+resolution: Fixed on dev (moderate confidence): `ProposalDuplicateMatcher.ts:89-96` reads every email and phone through the DW-358 reader, so `emails[]` is compared.
 
 ### DW-369: A spelling variant with no shared company is not flagged as a possible duplicate
 
@@ -4116,6 +4143,14 @@ location: src/electron/main/agentDispatcher/agentRateLimiter.ts (check / record)
 source_spec: `_bmad-output/implementation-artifacts/spec-71-8-runaway-agents-are-stopped-and-sessions-expire.md`
 severity: medium (unverified in practice)
 reason: Ceilings are counted after a call in `record`, and 71.8's frozen rule lets the call that crosses a ceiling complete. Each session's lane in the 70.4 queue runs one call at a time, so the overshoot is one crossing call per open session of that host, up to the 32-slot queue: a host that opens many connections could pull up to about 32 × 500 entities past the ceiling in one burst. Fixing it means reserving in-flight headroom per host in `check` (or capping concurrent ceiling-bound calls per host), which is a design choice beyond a patch. Pairs naturally with DW-324 (per-host queue share).
+status: open
+
+### DW-430: Search handlers log the full search params, including names, emails and phone numbers
+
+origin: automated security review of PR #1152 (Story 90.4), 2026-12-08
+location: src/electron/handlers/migrated/searchHandlers.ts (`kg:search:name`, `kg:search:email`, `kg:search:phone`, semantic, full-text and hybrid handlers)
+severity: low
+reason: Each of these handlers calls `logger.debug('<label>', params)`, which writes the user's raw search (a person's name, an email address, a phone number) to the log. It is debug level only and predates the Contact-Focused Release; the new `kg:search:contacts` handler from 90.4 logs nothing. Log only non-identifying shape instead (query length, `entity_types`, `limit`), in line with the redaction `sanitizeParams` already applies in `ipcHandlerFactory.ts`. Number chosen past dev's DW-380 and the open PRs' highest (DW-421).
 status: open
 
 - source_spec: `_bmad-output/implementation-artifacts/spec-89-1-the-hidden-sources-never-start.md`

@@ -1,6 +1,12 @@
 # Story 60.3: "Research this Contact" — Preview, Send, and Track
 
-Status: ready-for-dev
+Status: backlog
+
+> **Held 2026-12-08: re-plan before use.** Epic 60 is deferred past the Contact-Focused Release (`planning-artifacts/sprint-change-proposal-2026-12-08.md`). Do not start this story from the text below. Corrections verified against code on 2026-12-08:
+>
+> - AC6 gate (a): replace `ConsentService.hasConsent('parallel')` with `createActivationConsentGate('parallel', …)`.
+> - Task 3.1: `AuditEventType` is now at `src/services/kg/privacy/AuditLogService.ts:31-37` (`'import' | 'export' | 'sync' | 'ai_processing' | 'consent_change' | 'data_access'`); there is still no `'external_research'`. Adding it stays correct; re-check against Epic 71's agent audit before building.
+> - The write-ahead intent/completion design, the four-field payload chokepoint and the v1 schema stay unchanged.
 
 <!-- Note: Validation is optional. Run validate-create-story for quality check before dev-story. -->
 

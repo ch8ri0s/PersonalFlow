@@ -1,6 +1,11 @@
 # Story 60.5: Research Tasks in the Activity Center
 
-Status: ready-for-dev
+Status: backlog
+
+> **Held 2026-12-08: re-plan before use.** Epic 60 is deferred past the Contact-Focused Release (`planning-artifacts/sprint-change-proposal-2026-12-08.md`). Do not start this story from the text below. Corrections verified against code on 2026-12-08:
+>
+> - `WorkflowType` is at `src/services/kg/orchestration/ActivityRegistry.types.ts:10-22` and has no `'contact_research'`.
+> - Epic 15 is done and Epic 86 rebuilt the shell around the Activity Center. Re-check where the card renders. The in-dialog fallback (AC5) stays valid.
 
 <!-- Note: Validation is optional. Run validate-create-story for quality check before dev-story. -->
 

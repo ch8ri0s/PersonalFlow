@@ -79,20 +79,20 @@ This is the **canonical entry point** for PersonalFlow's epic and story breakdow
 
 The original source files used bare `FR1`, `FR2`, … numbering, which caused **ID collisions** across topic tracks (e.g. main `FR1` ≠ network-effect `FR1` ≠ observation-sourced `FR1`). To preserve unambiguous cross-references inside this index, requirement IDs from topic tracks are referred to with a prefix:
 
-| Track                            | Source file                         | ID prefix in this index                                             |
-| -------------------------------- | ----------------------------------- | ------------------------------------------------------------------- |
-| Main product                     | epics.md                            | `FR1`–`FR78` (no prefix)                                            |
-| Network Effect                   | epics-network-effect.md             | `FR-NE1`–`FR-NE22`                                                  |
-| Observation-Sourced Architecture | epics-observation-sourced.md        | `FR-OS1`–`FR-OS9`                                                   |
-| AI Chat                          | epics-ai-chat.md                    | `FR-AC1`–`FR-AC16`                                                  |
-| Activity Center                  | (Epic 15)                           | `FR-WO1`–`FR-WO6`                                                   |
-| LinkedIn Profile Tab             | (Epic 44)                           | `FR-LT1`–`FR-LT12`                                                  |
-| Semantic Embedding Substrate     | (Epic 45)                           | `FR-SE1`–`FR-SE10`                                                  |
-| Parallel Web Enrichment          | epics-parallel-enrichment.md        | `FR-PE1`–`FR-PE18`                                                  |
-| Architecture-Review Remediation  | program-architecture-remediation.md | `FR-AR`, `NFR-AR`, `UX-DR` (already prefixed in source)             |
-| macOS Extensions                 | program-macos-extensions.md         | bare `FR1`–`FR26` in source; cite as `FR-MX1`–`FR-MX26` here        |
-| Assistant Front-End              | program-assistant-front-end.md      | `FR-1`–`FR-36` = Assistant PRD (`prds/prd-PersonalFlow-2026-09-08`) |
-| Evidence Ledger                  | program-evidence-ledger.md          | `FR-EL`, `NFR-EL` (already prefixed in source)                      |
+| Track                            | Source file                         | ID prefix in this index                                                                    |
+| -------------------------------- | ----------------------------------- | ------------------------------------------------------------------------------------------ |
+| Main product                     | epics.md                            | `FR1`–`FR78` (no prefix)                                                                   |
+| Network Effect                   | epics-network-effect.md             | `FR-NE1`–`FR-NE22`                                                                         |
+| Observation-Sourced Architecture | epics-observation-sourced.md        | `FR-OS1`–`FR-OS9`                                                                          |
+| AI Chat                          | epics-ai-chat.md                    | `FR-AC1`–`FR-AC16`                                                                         |
+| Activity Center                  | (Epic 15)                           | `FR-WO1`–`FR-WO6`                                                                          |
+| LinkedIn Profile Tab             | (Epic 44)                           | `FR-LT1`–`FR-LT12`                                                                         |
+| Semantic Embedding Substrate     | (Epic 45)                           | `FR-SE1`–`FR-SE10`                                                                         |
+| Parallel Web Enrichment          | epics-parallel-enrichment.md        | `FR-PE1`–`FR-PE18`                                                                         |
+| Architecture-Review Remediation  | program-architecture-remediation.md | `FR-AR`, `NFR-AR`, `UX-DR` (already prefixed in source)                                    |
+| macOS Extensions                 | program-macos-extensions.md         | bare `FR1`–`FR26` in source; cite as `FR-MX1`–`FR-MX26` here                               |
+| Assistant Front-End              | program-assistant-front-end.md      | `FR-1`–`FR-36` = Assistant PRD (`prds/prd-PersonalFlow-2026-09-08`)                        |
+| Evidence Ledger                  | program-evidence-ledger.md          | `FR-EL`, `NFR-EL` (already prefixed in source)                                             |
 | Contact-Focused Release          | program-contact-focused-release.md  | `FR-L1`–`FR-L33` in source; cite as `FR-CF1`–`FR-CF33` here (Epic 24 owns `FR-L1`–`FR-L6`) |
 
 ⚠️ **Note:** Per-epic files in this folder still reference the **bare FR numbers** as they appeared in the source files (e.g. `epic-19-network-identity-registration.md` references `FR1`, `FR2`, … from its own track). The prefixed form is used **only in this index** to distinguish tracks. If you re-author a per-epic file, you may either (a) keep the bare local IDs and rely on the file's `sourceFile` frontmatter for context, or (b) migrate to the prefixed form for a future cleanup pass.
@@ -541,8 +541,8 @@ The following requirement sets came from supplemental epic files. Their full tex
 
 ### Web Enrichment Track (Parallel)
 
-- [Epic 60: Parallel Connector Plugin & On-Demand Contact Research](./epic-60-parallel-contact-research.md) — _draft_ (5 stories with BDD ACs authored 2026-06-10; BYOK, consent-gated, cost-capped; renumbered from Epic 46)
-- [Epic 47: VIP Job-Change Monitoring (Parallel)](./epic-47-job-change-monitoring.md) — _draft_ (5 stories; mechanism validation spike first, depends on Epic 60 foundation stories only)
+- [Epic 60: Parallel Connector Plugin & On-Demand Contact Research](./epic-60-parallel-contact-research.md) — _deferred 2026-12-08, post Contact-Focused Release_ (5 stories with BDD ACs authored 2026-06-10; BYOK, consent-gated, cost-capped; renumbered from Epic 46)
+- [Epic 47: VIP Job-Change Monitoring (Parallel)](./epic-47-job-change-monitoring.md) — _deferred 2026-12-08 with Epic 60_ (5 stories; mechanism validation spike first, depends on Epic 60 foundation stories only)
 - [Epic 48: Two-Tier Relation Wiring (Structural vs Inference)](./epic-48-two-tier-relation-wiring.md) — _draft_ (5 stories; deterministic no-LLM structural tier + gated inference tier + provenance + backfill; authored 2026-06-14 from gbrain analysis)
 - [Epic 49: Profile Gap Analysis — What the Graph Does Not Know](./epic-49-profile-gap-analysis.md) — _done_ (49.5 AC6 closed by Story 32.8 on 2026-10-16; AC13 post-Epic-85 re-check open in deferred-work.md; 49.1 done 2026-10-15 via #933, #948, #955 and #958; 49.2–49.5 story files re-derived from the amended epic in #959; 5 stories; deterministic-first gapAnalysis + rollup + Profile Gaps panel + dismiss/snooze + "What to Fix"; feeds MCP Story 32.8; authored 2026-06-14 from gbrain analysis)
 

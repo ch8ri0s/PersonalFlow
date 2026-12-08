@@ -1,15 +1,24 @@
 ---
 epicNumber: 60
 title: 'Parallel Connector Plugin & On-Demand Contact Research'
-status: 'draft'
+status: 'deferred'
+deferredAt: '2026-12-08'
+deferredReason: 'Outside the Contact-Focused Release (FR-L21 no cloud AI; AD-31 / FR-L9). See sprint-change-proposal-2026-12-08.md.'
 dependencies:
-  - 34 # Plugin Core Infrastructure — IConnectorPlugin, IPluginContext, PluginRegistry (shipped)
+  - 34 # Plugin Core Infrastructure — Plugin, PluginContext, PluginRegistry (shipped)
+  - 62 # Consent on activation (done) — createActivationConsentGate, ADR-0038
+  - 54 # Outlook plugin — strict-boundary precedent, ADR-0040
 relatedEpics:
   - 6 # Privacy, Security & Data Sovereignty — consent/audit patterns this epic extends
   - 12 # LinkedIn Enrichment — adjacent enrichment concept (public-data API)
   - 15 # Activity Center — research task cards (Story 60.5)
   - 24 # Premium Feature Licensing — candidate premium feature; design must not preclude gating
   - 47 # VIP Job-Change Monitoring — consumes this epic's foundation stories
+  - 62 # Consent on activation — Parallel consent is an activation consent
+  - 74 # Evidence ledger (74–76, backlog) — provenance model for 60.4 / FR-PE10
+  - 77 # Agents Propose, I Decide — proposal inbox model for 60.4 / FR-PE9
+  - 86 # App shell (done) — hosts the Activity Center for 60.5 / FR-PE11
+  - 89 # Only supported sources — Parallel is outside the release's source list
 sourceFile: 'archive/epics-parallel-enrichment.md (authored 2026-06-10 from Parallel.ai cost/benefit review + three-round elicitation: Shark Tank, Critical Perspective, Red Team)'
 authoredAt: '2026-06-10'
 ---
@@ -31,6 +40,7 @@ This is PersonalFLOW's **first integration that transmits contact PII to a third
 2. **Vendor isolation:** The Parallel HTTP client (Task + Monitor endpoints) stays plugin-internal behind a thin interface; a future provider swap (or Parallel pricing/API change) must never touch core services or any code outside the plugin boundary (sharpens NFR-PE6). **Designated swap candidate: Exa** — structured deep research via `/search` deep-reasoning mode with `output_schema` + citations (Task API equivalent) and Monitors at $15/1k requests (Monitor API equivalent; webhook-first delivery, so the polling adaptation in Story 47.3 applies). Secondary no-new-vendor option: reuse Epic 29's opt-in cloud-AI consent surface (Claude/OpenAI web-search tools) for research, with Task-batch re-research for detection. B2B data-broker APIs (People Data Labs, Apollo, Clearbit-style person databases) are explicitly REJECTED: brand-incompatible with PersonalFLOW's privacy promise and legally fragile (Proxycurl shut down after LinkedIn legal action).
 3. **Go/no-go signal for Epic 47:** This epic surfaces a local, user-visible acceptance-rate metric on research suggestions (e.g., "9 of 12 researched fields accepted") — no telemetry dependency. This is the concrete feedback mechanism informing whether and how Epic 47 rolls out.
 4. **Scope guards:** V1 research uses a fixed, small output schema — current position, company, public links/profile URLs, and recent notable items (as observations) — no open-ended field mapping. FR-PE11 (Activity Center integration) is the designated de-scope valve: if the epic exceeds ~7 stories, it ships as a fast-follow and v1 research progress is shown in-dialog.
+5. **Consent and boundary (2026-12-08):** Parallel consent is an Epic 62 activation consent (`createActivationConsentGate`, ADR-0038 / ADR-0040) and is never granted by the connect call. The plugin follows the Outlook strict-boundary shape: no `src/services` or `src/repositories` import, host types via `src/plugins/core`, a per-plugin boundary test.
 
 ### Functional Requirements (this epic)
 
@@ -42,9 +52,9 @@ FR-PE5: Every consent change and every outbound Parallel API call is recorded in
 FR-PE6: Users can trigger "Research this contact" on demand from a contact's detail view — research runs only on explicit user action, never automatically or in the background
 FR-PE7: Before submission, users see a preview of the exact query payload (name, company, job title, plus a stored public profile URL when present as disambiguator — nothing else) with estimated per-request cost, and can cancel without any data leaving the device
 FR-PE8: The system submits the research query to the Parallel Task API with a structured output schema and retrieves results with source citations
-FR-PE9: Research results land as reviewable AI suggestions with per-field accept/dismiss; no result modifies the Knowledge Graph without explicit user acceptance
-FR-PE10: Accepted research fields are written with provenance observations recording source (Parallel research), citation URLs, and retrieval timestamp
-FR-PE11: Research tasks appear in the Activity Center with progress, completion, failure, and retry states
+FR-PE9: Research results land as reviewable AI suggestions with per-field accept/dismiss; no result modifies the Knowledge Graph without explicit user acceptance (re-plan note 2026-12-08: re-base on the Epic 77 proposal model)
+FR-PE10: Accepted research fields are written with provenance observations recording source (Parallel research), citation URLs, and retrieval timestamp (re-plan note 2026-12-08: provenance as observation or Evidence Ledger entry, Epics 74–76, decided at re-plan)
+FR-PE11: Research tasks appear in the Activity Center with progress, completion, failure, and retry states (re-plan note 2026-12-08: the Activity Center is hosted by the Epic 86 shell; re-check the card host)
 FR-PE17: Users can view per-action and cumulative API cost figures for research and monitoring activity
 FR-PE18: Users can set a monthly spend cap for the Parallel integration; outbound calls are hard-blocked once the cap is reached, and Monitor watches auto-pause with a user notification (visibility ≠ control — the cap is a hard guard, not a dashboard). Cap check and ledger write are atomic; overshoot is bounded to already-in-flight requests
 
@@ -55,7 +65,7 @@ FR-PE18: Users can set a monthly spend cap for the Parallel integration; outboun
 - NFR-PE3: API key stored via OS credential store (NFR-S3 pattern); never written to SQLite, logs, exports, or crash reports
 - NFR-PE4: **Offline degradation** — when offline, Parallel features are visibly disabled with connectivity indication (FR70); all core app functionality unaffected (NFR-R4)
 - NFR-PE5: Parallel API failures produce user-readable errors (NFR-I4), never leave partial state in the Knowledge Graph, and respect rate limits with automatic backoff (NFR-I5 pattern)
-- NFR-PE6: **Plugin isolation** — implemented as an IConnectorPlugin accessing core services only via IPluginContext; ESLint no-restricted-imports boundary enforced (Epic 34)
+- NFR-PE6: **Plugin isolation** — implemented as a Plugin under the strict boundary of ADR-0040, accessing core services only via PluginContext (no `src/services` or `src/repositories` import, type-only included); enforced by a per-plugin boundary test, not lint alone
 - NFR-PE7: All user-facing strings via i18n useTranslation(); accessibility per WCAG 2.1 AA checklist (DialogDescription, aria-labels, keyboard navigation)
 - NFR-PE8: snake_case backend / camelCase frontend, transformed only at IPC handlers
 - NFR-PE9: Monitor polling is battery- and network-friendly — scheduled via the SQLite-backed job queue, bounded frequency, suspended when paused or offline
@@ -78,7 +88,7 @@ So that web research capability exists only when I have deliberately enabled it 
 **Given** a fresh installation with the Parallel integration never enabled
 **When** the user opens the Integrations settings panel
 **Then** a Parallel.ai section appears with status "Not connected" and a plain-language disclosure stating exactly which fields can be transmitted (name, company, job title, and a stored public profile URL when present), for what purpose, and the per-request cost model (FR-PE3)
-**And** no `kg:parallel:*` code path can reach the network while disconnected (FR-PE2)
+**And** no `parallel:*` code path can reach the network while disconnected (FR-PE2)
 
 **Given** the user enters a Parallel API key and clicks Connect
 **When** the key validates successfully against the Parallel API
@@ -94,7 +104,7 @@ So that web research capability exists only when I have deliberately enabled it 
 **Given** the plugin architecture
 **When** the Parallel plugin registers
 **Then** it implements IConnectorPlugin with authMethod `api_key` and the new sourceType `'enrichment'` (additive union extension)
-**And** it accesses core services only via IPluginContext — the ESLint `no-restricted-imports` boundary passes (NFR-PE6)
+**And** it accesses core services only via PluginContext under the ADR-0040 strict boundary — the plugin's boundary test passes (NFR-PE6)
 **And** all Parallel HTTP calls originate in main-process plugin code; the API key never crosses the IPC boundary to the renderer (NFR-PE11)
 
 **Given** the device is offline

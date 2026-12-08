@@ -85,9 +85,18 @@ export class CompaniesListPage extends BasePage {
       .count();
   }
 
+  /**
+   * The full table `<tr>` of a company. `getRow` only matches the name cell
+   * (the `virtualized-companies-table-row-{id}` testid sits on `NameCell`), so
+   * it cannot reach the select checkbox or the actions menu of the same row.
+   */
+  getTableRow(name: string): Locator {
+    return this.page.locator('tr').filter({ has: this.getRow(name) });
+  }
+
   /** Open the row's actions menu and pick "Delete" (opens the confirm dialog). */
   async openRowDelete(name: string): Promise<void> {
-    await this.getRow(name)
+    await this.getTableRow(name)
       .locator('[data-testid^="virtualized-companies-table-actions-"]')
       .click();
     // Menu item only: the bulk "delete-selected-button" shares the prefix.
@@ -100,7 +109,7 @@ export class CompaniesListPage extends BasePage {
 
   /** Tick the row's selection checkbox (bulk actions). */
   async selectRow(name: string): Promise<void> {
-    await this.getRow(name)
+    await this.getTableRow(name)
       .locator('[data-testid^="virtualized-companies-table-select-"]')
       .check();
   }

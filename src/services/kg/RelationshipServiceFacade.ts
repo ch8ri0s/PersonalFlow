@@ -32,6 +32,7 @@ import type {
   GraphEdgeRelation,
   EmploymentAsOf,
   ContactAtCompany,
+  OnboardingGraphSnapshot,
 } from './RelationshipService.types';
 
 export interface RelationshipServiceFacadeOptions {
@@ -489,6 +490,13 @@ export class RelationshipServiceFacade
     periodEnd?: string
   ): Promise<ServiceResult<ContactAtCompany[]>> {
     return this.queryService.contactsAtCompany(companyId, date, periodEnd);
+  }
+
+  // Story 93.2 — the onboarding graph pane's compact read.
+  async getOnboardingGraph(
+    limit?: number
+  ): Promise<ServiceResult<OnboardingGraphSnapshot>> {
+    return this.queryService.getOnboardingGraph(limit);
   }
 
   async findOrphanedEntities(

@@ -64,4 +64,9 @@ export const relationAPI = {
       ipcRenderer.invoke('kg:relation:contactsAtCompany', params),
       transformContactAtCompanyFromBackend
     ),
+  // Story 93.2 — the onboarding graph pane's compact read. Forwarded opaquely
+  // (the typed client converts keys both ways); `{}` when called bare, since
+  // the channel's schema is an object.
+  getOnboardingGraph: (params?: Record<string, unknown>) =>
+    ipcRenderer.invoke('kg:relation:getOnboardingGraph', params ?? {}),
 };

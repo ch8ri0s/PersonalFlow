@@ -65,13 +65,13 @@ context:
 
 **Execution:**
 
-- [ ] backend chain above -- `getOnboardingGraph(limit≤10000)` → `{ contact_total, organisation_total, contacts:[{id}], organisations:[{id,name}], links:[{contact_id,organisation_id}] }`, arrival order `created_at, id`; zod `{limit?}`; rate limit 300/min -- compact 10k read.
-- [ ] `src/renderer/src/components/onboarding/graph/onboardingGraphThrottle.ts` -- pure `createApplyGate({minIntervalMs, now, schedule})` (latest wins) + `transitionFor({firstContactAt, now, reducedMotion})` -- the motion rules.
-- [ ] `.../onboardingGraphModel.ts` -- pure `selectDrawn(snapshot, threshold)`, `layout(drawn, previousPositions)`, `DRAW_NODE_THRESHOLD`, sizes -- sampling, stable positions.
-- [ ] `.../useOnboardingGraph.ts` -- fetch, subscribe, gate, expose `{snapshot, drawn, transition}`.
-- [ ] `.../OnboardingGraphPane.tsx`, `OnboardingGraphPlaceholder.tsx`, `OnboardingGraphCanvas.tsx`, `OnboardingGraphText.tsx` -- region, SVG, sigma, text.
-- [ ] locales + `tests/setup/vitest.setup.ts` mock.
-- [ ] tests -- throttle (fake clock: burst, interval, reduced motion, 5s cutoff); model (threshold boundary, 10k → ≤ threshold, org share, stable positions, ≥1.5×); hook (refetch on change, failed fetch keeps data); pane (placeholder vs canvas, no tabbable, legend not live, sampled caption); handler; node-db service SQL incl. a 10k timing measurement.
+- [x] backend chain above -- `getOnboardingGraph(limit≤10000)` → `{ contact_total, organisation_total, contacts:[{id}], organisations:[{id,name}], links:[{contact_id,organisation_id}] }`, arrival order `created_at, id`; zod `{limit?}`; rate limit 300/min -- compact 10k read.
+- [x] `src/renderer/src/components/onboarding/graph/onboardingGraphThrottle.ts` -- pure `createApplyGate({minIntervalMs, now, schedule})` (latest wins) + `transitionFor({firstContactAt, now, reducedMotion})` -- the motion rules.
+- [x] `.../onboardingGraphModel.ts` -- pure `selectDrawn(snapshot, threshold)`, `layout(drawn, previousPositions)`, `DRAW_NODE_THRESHOLD`, sizes -- sampling, stable positions.
+- [x] `.../useOnboardingGraph.ts` -- fetch, subscribe, gate, expose `{snapshot, drawn, transition}`.
+- [x] `.../OnboardingGraphPane.tsx`, `OnboardingGraphPlaceholder.tsx`, `OnboardingGraphCanvas.tsx`, `OnboardingGraphText.tsx` -- region, SVG, sigma, text.
+- [x] locales + `tests/setup/vitest.setup.ts` mock.
+- [x] tests -- throttle (fake clock: burst, interval, reduced motion, 5s cutoff); model (threshold boundary, 10k → ≤ threshold, org share, stable positions, ≥1.5×); hook (refetch on change, failed fetch keeps data); pane (placeholder vs canvas, no tabbable, legend not live, sampled caption); handler; node-db service SQL incl. a 10k timing measurement.
 
 **Acceptance Criteria:**
 
@@ -81,6 +81,11 @@ context:
 ## Implementation Notes
 
 Decisions taken without the human, under the build's pre-approval: a dedicated compact read, because `getByType` caps at 5,000 and ships full property blobs. "You" is drawn in both states, inside onboarding only (OQ6 for elsewhere stays open). The placeholder is SVG, because sigma cannot draw dashes. Arrival-order sampling keeps the picture stable.
+
+- Links are read as every current `works_at` pair, then filtered in code. A SQL join against the capped id sets took about 1.2s on 10k contacts; the code filter measures 8.6ms on 10,500 contacts and 800 organisations (`onboarding-graph-read.test.ts`).
+- Below 800px the labelled region itself moves to the end of the left column, so there is one graph region at every width. The canvas module is lazy-loaded once a contact exists, because importing sigma crashes in happy-dom. The camera is pinned to a fixed extent, so nothing moves as the graph grows. The light-mode "You" ring is a navy node drawn behind it.
+- Fetch requests pass through the same 333ms gate as applies, so a long sync never outruns the redraw cap or the channel's rate limit.
+- `UnifiedDataSubscriptionManager`: the 150ms trailing debounce now has a 1000ms max wait. A sync committing faster than every 150ms had starved every live view until it paused, which would have made the pane jump instead of fill.
 
 ## Spec Change Log
 

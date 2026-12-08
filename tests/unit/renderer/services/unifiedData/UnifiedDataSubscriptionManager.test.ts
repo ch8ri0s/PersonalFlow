@@ -143,12 +143,36 @@ describe('UnifiedDataSubscriptionManager — notify() coalescing', () => {
 
     manager.notify(makeChange({ entityId: 'c-1' }));
     vi.advanceTimersByTime(150);
-    expect(callback).toHaveBeenNthCalledWith(1, [makeChange({ entityId: 'c-1' })]);
+    expect(callback).toHaveBeenNthCalledWith(1, [
+      makeChange({ entityId: 'c-1' }),
+    ]);
 
     manager.notify(makeChange({ entityId: 'c-2' }));
     vi.advanceTimersByTime(150);
-    expect(callback).toHaveBeenNthCalledWith(2, [makeChange({ entityId: 'c-2' })]);
+    expect(callback).toHaveBeenNthCalledWith(2, [
+      makeChange({ entityId: 'c-2' }),
+    ]);
 
+    expect(callback).toHaveBeenCalledTimes(2);
+  });
+  it('flushes a burst that never goes quiet at most 1000ms after its first change (Story 93.2)', () => {
+    const callback = vi.fn();
+    manager.subscribe('contact', callback);
+
+    // A change every 100ms keeps restarting the 150ms trailing window.
+    for (let i = 0; i < 9; i++) {
+      manager.notify(makeChange({ entityId: `c-${i}` }));
+      vi.advanceTimersByTime(100);
+    }
+    expect(callback).not.toHaveBeenCalled(); // t=900ms
+    manager.notify(makeChange({ entityId: 'c-9' }));
+    vi.advanceTimersByTime(100); // t=1000ms: the max wait fires
+    expect(callback).toHaveBeenCalledTimes(1);
+    expect(callback.mock.calls[0][0]).toHaveLength(10);
+
+    // The next burst starts its own max-wait window.
+    manager.notify(makeChange({ entityId: 'c-10' }));
+    vi.advanceTimersByTime(150);
     expect(callback).toHaveBeenCalledTimes(2);
   });
 });

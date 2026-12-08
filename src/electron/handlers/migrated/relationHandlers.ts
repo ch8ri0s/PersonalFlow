@@ -209,5 +209,18 @@ export function registerRelationHandlers(
     },
   });
 
+  // Onboarding graph pane (Story 93.2) — true totals plus capped contact,
+  // organisation and current works_at rows. The pane refetches on every
+  // kg:change (at most ~3 fetches a second), hence the 300/min budget.
+  factory.register({
+    channel: 'kg:relation:getOnboardingGraph',
+    schema: schemas.relation.onboardingGraph,
+    rateLimit: { maxRequests: 300, windowMs: 60000 },
+    requires: requiresRelationshipService,
+    handler: async (params, _event, _context, kgRelationshipService) => {
+      return await kgRelationshipService.getOnboardingGraph(params.limit);
+    },
+  });
+
   logger.info('Relationship handlers registered with factory');
 }

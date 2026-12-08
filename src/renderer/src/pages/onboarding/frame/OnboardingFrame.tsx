@@ -2,7 +2,7 @@
 /**
  * The onboarding frame (Story 93.1): a pathless layout route outside the
  * shell. It holds the step's `onboarding-pane` (rendered by each step through
- * `OnboardingPane`) beside the graph-pane slot, and the one polite live
+ * `OnboardingPane`) beside the live graph pane (Story 93.2), and the one polite live
  * region, mounted for the frame's whole life so it survives step changes.
  *
  * The error boundary and Suspense sit inside the frame, around the outlet: a
@@ -12,25 +12,17 @@ import React, { Suspense, useCallback, useMemo, useState } from 'react';
 import { Outlet } from 'react-router-dom';
 import { RouteErrorBoundary } from '../../../components/ErrorBoundary';
 import { LoadingSpinner } from '../../../components/LoadingSpinner';
+import { OnboardingGraphPane } from '../../../components/onboarding/graph/OnboardingGraphPane';
+import { OnboardingGraphText } from '../../../components/onboarding/graph/OnboardingGraphText';
+import { useOnboardingGraph } from '../../../components/onboarding/graph/useOnboardingGraph';
+import {
+  GRAPH_PANE_QUERY,
+  useMediaQuery,
+} from '../../../components/onboarding/graph/useMediaQuery';
 import {
   OnboardingFrameContext,
   type OnboardingFrameContextValue,
 } from './onboardingFrameContext';
-
-/**
- * The graph-pane slot. Story 93.2 draws the live graph here. Not interactive
- * and out of the tab order; not drawn when it would be under 320px wide
- * (viewport under 480 + 320px, e.g. at 200% zoom).
- */
-const GraphPaneSlot: React.FC = () => (
-  <div
-    data-testid="onboarding-graph-slot"
-    data-story="93.2"
-    aria-hidden="true"
-    className="min-w-[320px] flex-1 border-l border-setup-pill-border max-[799px]:hidden"
-    style={{ background: 'var(--gradient-hero)' }}
-  />
-);
 
 export const OnboardingFrame: React.FC = () => {
   const [message, setMessage] = useState('');
@@ -41,9 +33,26 @@ export const OnboardingFrame: React.FC = () => {
     setMessage((previous) => (previous === next ? `${next}\u00a0` : next));
   }, []);
 
+  // The frame's one graph read (Story 93.2). From 800px the pane draws it;
+  // below, the pane is not drawn and its text closes the left column.
+  const graph = useOnboardingGraph();
+  const paneDrawn = useMediaQuery(GRAPH_PANE_QUERY);
+  const { snapshot, drawn } = graph;
+  const graphText = useMemo(
+    () =>
+      paneDrawn ? undefined : (
+        <OnboardingGraphText
+          snapshot={snapshot}
+          drawn={drawn}
+          variant="inline"
+        />
+      ),
+    [paneDrawn, snapshot, drawn]
+  );
+
   const context = useMemo<OnboardingFrameContextValue>(
-    () => ({ announce }),
-    [announce]
+    () => ({ announce, graphText }),
+    [announce, graphText]
   );
 
   return (
@@ -63,7 +72,7 @@ export const OnboardingFrame: React.FC = () => {
             <Outlet />
           </Suspense>
         </RouteErrorBoundary>
-        <GraphPaneSlot />
+        {paneDrawn ? <OnboardingGraphPane graph={graph} /> : null}
       </div>
       <div
         role="status"

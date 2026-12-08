@@ -33,6 +33,7 @@ describe('Relation IPC Handlers', () => {
         getBatchRelationships: vi.fn(),
         queryRelations: vi.fn(),
         getGraphEdges: vi.fn(),
+        getOnboardingGraph: vi.fn(),
       },
     } as any;
 
@@ -53,6 +54,7 @@ describe('Relation IPC Handlers', () => {
         'kg:relation:getGraphEdges',
         'kg:relation:employerAsOf',
         'kg:relation:contactsAtCompany',
+        'kg:relation:getOnboardingGraph',
       ]);
     });
 
@@ -388,6 +390,52 @@ describe('Relation IPC Handlers', () => {
       expect(
         mockServices.kgRelationshipService!.contactsAtCompany
       ).toHaveBeenCalledWith('acme', '2021-01-01', '2021-12-31');
+    });
+  });
+
+  describe('kg:relation:getOnboardingGraph Handler (Story 93.2)', () => {
+    const snapshot = {
+      contact_total: 2,
+      organisation_total: 1,
+      contacts: [{ id: 'c1' }, { id: 'c2' }],
+      organisations: [{ id: 'o1', name: 'Acme' }],
+      links: [{ contact_id: 'c1', organisation_id: 'o1' }],
+    };
+
+    it('is bound to its own schema and tolerates three fetches a second', () => {
+      const config = registeredHandlers.get('kg:relation:getOnboardingGraph')!;
+      expect(config.schema).toBe(schemas.relation.onboardingGraph);
+      expect(config.rateLimit.maxRequests).toBeGreaterThanOrEqual(180);
+      expect(config.rateLimit.windowMs).toBe(60000);
+    });
+
+    it('delegates the optional limit to the facade', async () => {
+      mockServices.kgRelationshipService!.getOnboardingGraph = vi
+        .fn()
+        .mockResolvedValue({ success: true, data: snapshot });
+      const handler = registeredHandlers.get('kg:relation:getOnboardingGraph');
+
+      expect(await handler.handler({})).toEqual({
+        success: true,
+        data: snapshot,
+      });
+      expect(
+        mockServices.kgRelationshipService!.getOnboardingGraph
+      ).toHaveBeenCalledWith(undefined);
+
+      await handler.handler({ limit: 500 });
+      expect(
+        mockServices.kgRelationshipService!.getOnboardingGraph
+      ).toHaveBeenLastCalledWith(500);
+    });
+
+    it('accepts no limit or one up to 10,000, nothing else', () => {
+      const schema = schemas.relation.onboardingGraph;
+      expect(schema.safeParse({}).success).toBe(true);
+      expect(schema.safeParse({ limit: 10000 }).success).toBe(true);
+      expect(schema.safeParse({ limit: 10001 }).success).toBe(false);
+      expect(schema.safeParse({ limit: 0 }).success).toBe(false);
+      expect(schema.safeParse({ limit: 1.5 }).success).toBe(false);
     });
   });
 

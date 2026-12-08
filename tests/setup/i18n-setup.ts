@@ -1401,6 +1401,8 @@ i18n.use(initReactI18next).init({
           summary: enLocale.onboarding.summary,
           localAi: enLocale.onboarding.localAi,
           assistant: enLocale.onboarding.assistant,
+          // Story 93.2: the graph pane — the real catalog
+          graph: enLocale.onboarding.graph,
           tips: {
             cmdK: 'Press Cmd+K to quickly search contacts, companies, and commands',
             sidebar:

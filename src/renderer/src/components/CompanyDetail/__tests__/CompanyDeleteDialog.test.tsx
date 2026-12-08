@@ -26,7 +26,7 @@ const renderDialog = (
     <CompanyDeleteDialog
       open
       onOpenChange={onOpenChange}
-      names={['Acme Corp']}
+      companies={[{ id: 'c1', name: 'Acme Corp' }]}
       linkedContactCount={0}
       onConfirm={onConfirm}
       {...props}
@@ -111,7 +111,11 @@ describe('CompanyDeleteDialog', () => {
 
   it('bulk: titles with the count, lists every name and sums the impact', () => {
     renderDialog({
-      names: ['Acme Corp', 'Globex', 'Initech'],
+      companies: [
+        { id: 'c1', name: 'Acme Corp' },
+        { id: 'c2', name: 'Globex' },
+        { id: 'c3', name: 'Initech' },
+      ],
       linkedContactCount: 5,
     });
 

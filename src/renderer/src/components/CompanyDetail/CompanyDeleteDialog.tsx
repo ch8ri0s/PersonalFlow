@@ -16,8 +16,8 @@ import {
 interface CompanyDeleteDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  /** Names of the companies about to be deleted (one for a single delete). */
-  names: string[];
+  /** Companies about to be deleted (one for a single delete). */
+  companies: Array<{ id: string; name: string }>;
   /** Total contacts linked to the companies about to be deleted. */
   linkedContactCount: number;
   /** Runs the delete; the dialog stays open until it settles. */
@@ -33,13 +33,13 @@ interface CompanyDeleteDialogProps {
 export const CompanyDeleteDialog: React.FC<CompanyDeleteDialogProps> = ({
   open,
   onOpenChange,
-  names,
+  companies,
   linkedContactCount,
   onConfirm,
   isDeleting = false,
 }) => {
   const { t } = useTranslation();
-  const isBulk = names.length > 1;
+  const isBulk = companies.length > 1;
 
   // preventDefault: Radix closes an AlertDialog on action click; keep it open
   // until the delete settles so a failure is visible and a double-click inert.
@@ -55,13 +55,17 @@ export const CompanyDeleteDialog: React.FC<CompanyDeleteDialogProps> = ({
         <AlertDialogHeader>
           <AlertDialogTitle>
             {isBulk
-              ? t('companies.deleteCompaniesTitle', { count: names.length })
+              ? t('companies.deleteCompaniesTitle', { count: companies.length })
               : t('companies.deleteCompany')}
           </AlertDialogTitle>
           <AlertDialogDescription>
             {isBulk
-              ? t('companies.deleteBulkConfirmation', { count: names.length })
-              : t('companies.deleteConfirmation', { name: names[0] ?? '' })}
+              ? t('companies.deleteBulkConfirmation', {
+                  count: companies.length,
+                })
+              : t('companies.deleteConfirmation', {
+                  name: companies[0]?.name ?? '',
+                })}
           </AlertDialogDescription>
         </AlertDialogHeader>
         {isBulk && (
@@ -69,8 +73,8 @@ export const CompanyDeleteDialog: React.FC<CompanyDeleteDialogProps> = ({
             className="max-h-32 overflow-y-auto text-sm text-muted-foreground list-disc pl-5"
             data-testid="company-delete-names"
           >
-            {names.map((name, index) => (
-              <li key={`${name}-${index}`}>{name}</li>
+            {companies.map((company) => (
+              <li key={company.id}>{company.name}</li>
             ))}
           </ul>
         )}

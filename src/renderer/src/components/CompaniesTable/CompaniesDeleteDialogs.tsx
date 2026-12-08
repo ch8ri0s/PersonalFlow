@@ -18,7 +18,7 @@ export const CompaniesDeleteDialogs: React.FC<CompaniesDeleteDialogsProps> = ({
       onOpenChange={(open) => {
         if (!open) del.closeSingle();
       }}
-      names={del.singleNames}
+      companies={del.singleCompanies}
       linkedContactCount={del.singleContactCount}
       onConfirm={del.confirmSingle}
       isDeleting={del.isDeleting}
@@ -28,7 +28,7 @@ export const CompaniesDeleteDialogs: React.FC<CompaniesDeleteDialogsProps> = ({
       onOpenChange={(open) => {
         if (!open) del.closeBulk();
       }}
-      names={del.bulkNames}
+      companies={del.bulkCompanies}
       linkedContactCount={del.bulkContactCount}
       onConfirm={del.confirmBulk}
       isDeleting={del.isDeleting}

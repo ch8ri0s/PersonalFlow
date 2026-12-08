@@ -45,7 +45,7 @@ export const CompanyDetailDialogs: React.FC<CompanyDetailDialogsProps> = ({
       <CompanyDeleteDialog
         open={deleteDialogOpen}
         onOpenChange={setDeleteDialogOpen}
-        names={[company.name]}
+        companies={[company]}
         linkedContactCount={linkedContactCount}
         onConfirm={onDeleteConfirm}
       />

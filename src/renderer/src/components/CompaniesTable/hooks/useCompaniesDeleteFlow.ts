@@ -36,7 +36,7 @@ function useSelectedRowInfo(
   companies: DisplayCompany[],
   selectedIds: string[],
   summarize: boolean
-): { names: string[]; contactCount: number } {
+): { companies: Array<{ id: string; name: string }>; contactCount: number } {
   const info = useRef(new Map<string, SelectedInfo>());
   useEffect(() => {
     const selected = new Set(selectedIds);
@@ -53,10 +53,13 @@ function useSelectedRowInfo(
     }
   }, [companies, selectedIds]);
 
-  if (!summarize) return { names: [], contactCount: 0 };
+  if (!summarize) return { companies: [], contactCount: 0 };
   const rows = selectedIds.map((id) => info.current.get(id));
   return {
-    names: rows.map((row, i) => row?.name ?? selectedIds[i]),
+    companies: rows.map((row, i) => ({
+      id: selectedIds[i],
+      name: row?.name ?? selectedIds[i],
+    })),
     contactCount: rows.reduce((sum, row) => sum + (row?.contactCount ?? 0), 0),
   };
 }
@@ -156,7 +159,7 @@ export function useCompaniesDeleteFlow({
     onBulkDelete: onDeleteCompany ? () => setIsBulkOpen(true) : undefined,
     // single
     isSingleOpen: deleteModalCompany !== null,
-    singleNames: deleteModalCompany ? [deleteModalCompany.name] : [],
+    singleCompanies: deleteModalCompany ? [deleteModalCompany] : [],
     singleContactCount: deleteModalCompany
       ? contactCountOf(deleteModalCompany)
       : 0,
@@ -170,7 +173,7 @@ export function useCompaniesDeleteFlow({
       if (!isDeleting) setIsBulkOpen(false);
     },
     confirmBulk,
-    bulkNames: bulk.names,
+    bulkCompanies: bulk.companies,
     bulkContactCount: bulk.contactCount,
   };
 }

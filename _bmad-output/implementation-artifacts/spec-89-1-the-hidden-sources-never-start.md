@@ -2,7 +2,7 @@
 title: 'Story 89.1 — The hidden sources never start'
 type: 'feature'
 created: '2026-12-08'
-status: 'in-review'
+status: 'done'
 baseline_commit: '1ab080610917d0cfc5b14e3e22ccc7369e991858'
 route: 'dispatch'
 review_loop_iteration: 0

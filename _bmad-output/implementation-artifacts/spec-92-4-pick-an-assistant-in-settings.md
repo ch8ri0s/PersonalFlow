@@ -2,7 +2,7 @@
 title: 'Story 92.4: Pick an assistant in Settings'
 type: 'feature'
 created: '2026-12-08'
-status: 'in-review'
+status: 'done'
 baseline_commit: '808737e69a5ceac449c43bd8ed67f67aa63c83f1'
 route: 'dispatch'
 review_loop_iteration: 0

@@ -4127,6 +4127,11 @@ severity: low
 reason: Story 90.4 exports `splitPhoneExtension` from `phoneQuery.ts` so there is one extension stripper. 90.1's private `phoneKey` dedup key normalises through `normalizePhoneToE164` but strips extensions on its own (or not at all). Once PR #1146 merges, switch `phoneKey` to `splitPhoneExtension(...).main` before normalising, so search and dedup agree on what an extension is. Do not touch `VCardImportService` before #1146 lands. (Id minted on the 90.4 branch: renumber if a parallel branch took DW-381.)
 status: open
 
-- source_spec: `_bmad-output/implementation-artifacts/spec-90-4-find-a-contact-by-phone-whatever-the-formatting.md`
-  summary: The command palette's zero-result fallback (`useCommandPaletteLogic`) still calls `searchClient.semantic` when deterministic search finds nothing, so an unmatched phone number reaches semantic search.
-  evidence: Pre-existing fallback untouched by 90.4; conflicts with the epic rule that deterministic lookups make no AI call. Story 90.5 (results first, AI beside them; no AI error with no model) is the natural owner.
+### DW-382: Command palette zero-result fallback still calls semantic search
+
+origin: Story 90.4 review (pass 1), 2026-12-08
+location: src/renderer/src/components/CommandPalette/useCommandPaletteLogic.ts (zero-result `searchClient.semantic` fallback)
+source_spec: `_bmad-output/implementation-artifacts/spec-90-4-find-a-contact-by-phone-whatever-the-formatting.md`
+severity: medium
+reason: When deterministic search returns nothing for a query of 3+ characters, the palette falls back to `searchClient.semantic`, so an unmatched phone number (or name) still reaches semantic search. Pre-existing and untouched by 90.4; it conflicts with the epic rule that deterministic lookups make no AI call. Story 90.5 (results first, AI beside them; no AI error with no model) is the natural owner. (Id minted on the 90.4 branch: renumber if a parallel branch took DW-382.)
+status: open

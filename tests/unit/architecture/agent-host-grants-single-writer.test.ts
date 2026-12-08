@@ -9,10 +9,11 @@
  *  - the repository's `insertPending` / `upsert` and ConsentService's host
  *    writes (`grantHostConsent`, `revokeHostConsent`, `runHostGrantWrite`)
  *    are called only by `AgentHostGrantService`;
- *  - the service's writes have exactly the three named callers: the privacy
+ *  - the service's writes have exactly the four named callers: the privacy
  *    handlers (`enableHost`, `revokeHost`, `updateGrant`), the ledger gate
- *    (`ensurePendingGrant` only) and the settings handler
- *    (`enableLegacyOnAgentAccess` only). There is no upgrade step;
+ *    (`ensurePendingGrant` only), the settings handler
+ *    (`enableLegacyOnAgentAccess` only) and the assistant connect handler
+ *    (`connectHost` only, Story 92.5). There is no upgrade step;
  *  - readers: the ledger gate, the headless gate and the service itself;
  *  - the headless server (`src/mcp/**`) never writes a grant.
  */
@@ -141,7 +142,7 @@ describe(
       }
     );
 
-    it('the service writes have exactly the three named callers', () => {
+    it('the service writes have exactly the four named callers', () => {
       expect(callersOf('enableHost')).toEqual([
         'src/electron/handlers/migrated/privacyHandlers.ts',
       ]);
@@ -164,6 +165,10 @@ describe(
       ).toBe(false);
       expect(callersOf('enableLegacyOnAgentAccess')).toEqual([
         'src/electron/handlers/migrated/settingsHandlers.ts',
+      ]);
+      // Story 92.5: the guided connect grants one named assistant.
+      expect(callersOf('connectHost')).toEqual([
+        'src/electron/handlers/migrated/assistantConnectHandlers.ts',
       ]);
     });
 
@@ -202,6 +207,7 @@ describe(
         'updateGrant',
         'ensurePendingGrant',
         'enableLegacyOnAgentAccess',
+        'connectHost',
       ];
       const offenders = sources
         .filter(({ file }) => file.startsWith('src/mcp/'))

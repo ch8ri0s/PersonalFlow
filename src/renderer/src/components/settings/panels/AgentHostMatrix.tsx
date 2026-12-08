@@ -30,12 +30,17 @@ const LIFECYCLE_NOTE: Readonly<Record<AgentHostLifecycleAction, string>> = {
 export interface AgentHostMatrixProps {
   /** The master `mcp_enabled` switch; a flip reloads the list. */
   agentAccessEnabled: boolean;
+  /** Story 92.5: each new value reloads the list (a guided connect). */
+  reloadRequest?: number;
 }
 
-const AgentHostMatrix: FC<AgentHostMatrixProps> = ({ agentAccessEnabled }) => {
+const AgentHostMatrix: FC<AgentHostMatrixProps> = ({
+  agentAccessEnabled,
+  reloadRequest = 0,
+}) => {
   const { tSettings } = useTranslation();
   const { grants, status, isHostBusy, reload, changeLifecycle, changeGrant } =
-    useAgentHostGrants(agentAccessEnabled);
+    useAgentHostGrants(`${agentAccessEnabled}:${reloadRequest}`);
   const [note, setNote] = useState<string | null>(null);
   const [revokeHostId, setRevokeHostId] = useState<string | null>(null);
 

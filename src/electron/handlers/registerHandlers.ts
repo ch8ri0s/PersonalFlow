@@ -34,6 +34,7 @@ import { registerSearchHandlers } from './migrated/searchHandlers';
 import { registerSettingsHandlers } from './migrated/settingsHandlers';
 import { registerAgentSkillHandlers } from './migrated/agentSkillHandlers';
 import { registerAssistantRegistrationHandlers } from './migrated/assistantRegistrationHandlers';
+import { registerAssistantConnectHandlers } from './migrated/assistantConnectHandlers';
 import { registerContactWorkflowHandlers } from './migrated/contactWorkflowHandlers';
 import { registerMergeWorkflowHandlers } from './migrated/mergeWorkflowHandlers';
 import { registerImportWorkflowHandlers } from './migrated/importWorkflowHandlers';
@@ -149,6 +150,12 @@ function registerCoreHandlers(
     'Assistant registration handlers',
     factory,
     registerAssistantRegistrationHandlers,
+    services
+  );
+  registerAndLog(
+    'Assistant connect handlers',
+    factory,
+    (f, s) => registerAssistantConnectHandlers(f, s),
     services
   );
   registerAndLog(

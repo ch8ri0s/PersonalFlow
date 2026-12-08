@@ -4,8 +4,10 @@
  * real IntegrationsPanel and AI Agent Access section (only the IPC bridge is
  * mocked): "Pick an assistant" swaps the panel for the guide with focus on
  * its title; Back restores the panel, focuses the opener and has run no
- * write; a pick (D1) returns to the snippet area, expanded, scrolled to and
- * focused.
+ * write; a copyable-setup pick (D1, Other or Manual setup until Story 92.6)
+ * returns to the snippet area, expanded, scrolled to and focused. The named
+ * assistants' connect flow (Story 92.5) is in
+ * IntegrationsPanel.assistantConnect.test.tsx.
  */
 import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
@@ -118,11 +120,11 @@ describe('IntegrationsPanel — assistant guide (Story 92.4)', () => {
     expect(writeCalls()).toEqual([]);
   });
 
-  it('a pick (D1) returns to the snippet area: expanded, scrolled to and focused, nothing written', async () => {
+  it('an Other pick (D1) returns to the snippet area: expanded, scrolled to and focused, nothing written', async () => {
     renderPanel();
     await openGuide();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Claude Desktop' }));
+    fireEvent.click(screen.getByRole('button', { name: copy.other }));
 
     await waitFor(() =>
       expect(screen.queryByTestId('assistant-guide')).toBeNull()

@@ -93,6 +93,10 @@ vi.mock(
   () => ({ registerAssistantRegistrationHandlers: vi.fn() })
 );
 vi.mock(
+  '../../../src/electron/handlers/migrated/assistantConnectHandlers',
+  () => ({ registerAssistantConnectHandlers: vi.fn() })
+);
+vi.mock(
   '../../../src/electron/handlers/migrated/contactWorkflowHandlers',
   () => ({ registerContactWorkflowHandlers: vi.fn() })
 );
@@ -654,6 +658,22 @@ describe('assistant registration wiring (Story 92.3)', () => {
     vi.mocked(registerAssistantRegistrationHandlers).mockClear();
     await registerHandlersWithFactory({ db: null } as any, {} as any);
     expect(registerAssistantRegistrationHandlers).toHaveBeenCalledTimes(1);
+    await shutdownHandlers();
+  });
+});
+
+describe('assistant connect wiring (Story 92.5)', () => {
+  it('registers the kg:settings:connectAssistant group once', async () => {
+    const [
+      { registerHandlersWithFactory, shutdownHandlers },
+      { registerAssistantConnectHandlers },
+    ] = await Promise.all([
+      import('../../../src/electron/handlers/registerHandlers'),
+      import('../../../src/electron/handlers/migrated/assistantConnectHandlers'),
+    ]);
+    vi.mocked(registerAssistantConnectHandlers).mockClear();
+    await registerHandlersWithFactory({ db: null } as any, {} as any);
+    expect(registerAssistantConnectHandlers).toHaveBeenCalledTimes(1);
     await shutdownHandlers();
   });
 });

@@ -85,11 +85,11 @@ context:
 
 **Execution:**
 
-- [ ] Service `connectHost` + node tests on a real DB: the four states, defaults reset, no `legacy-unnamed`, audit counts, listener notify.
-- [ ] Settings write option + connect handler + schema + registration + types + snapshot + handler tests (order, short-circuits, switch skip, legacy never called, writer env).
-- [ ] Picker/guide hooks; dialog, results, hook, pure mapper; Settings wiring.
-- [ ] i18n en/fr, including the UX-DR70 rewrite.
-- [ ] Tests: `assistantConnectResult.test.ts` (every server/skills code → row), `AssistantConnectDialog.test.tsx` (item order and conditions, focus on Cancel, Esc/Cancel no IPC + focus return, DialogDescription), `useAssistantGuideView`/flow test (confirm → in progress → results focus; result route no dialog; Try again).
+- [x] Service `connectHost` + node tests on a real DB: the four states, defaults reset, no `legacy-unnamed`, audit counts, listener notify.
+- [x] Settings write option + connect handler + schema + registration + types + snapshot + handler tests (order, short-circuits, switch skip, legacy never called, writer env).
+- [x] Picker/guide hooks; dialog, results, hook, pure mapper; Settings wiring.
+- [x] i18n en/fr, including the UX-DR70 rewrite.
+- [x] Tests: `assistantConnectResult.test.ts` (every server/skills code → row), `AssistantConnectDialog.test.tsx` (item order and conditions, focus on Cancel, Esc/Cancel no IPC + focus return, DialogDescription), `useAssistantGuideView`/flow test (confirm → in progress → results focus; result route no dialog; Try again).
 
 **Acceptance Criteria:**
 

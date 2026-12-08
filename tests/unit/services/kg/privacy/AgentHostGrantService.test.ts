@@ -316,6 +316,150 @@ describe('AgentHostGrantService', () => {
     });
   });
 
+  describe('Story 92.5: connectHost', () => {
+    const rowOf = (host: string) =>
+      raw
+        .prepare(`SELECT * FROM agent_host_grants WHERE host_id = ?`)
+        .get(host);
+    const consents = () => store.entities.filter((e) => e.type === 'Consent');
+    const grantAudits = () =>
+      audit.logEvent.mock.calls.filter(
+        ([type, , meta]) =>
+          type === 'consent_change' &&
+          JSON.parse(meta.metadata_json).action === 'grant'
+      );
+
+    it('no row: the default row plus a granted Consent → created; no legacy-unnamed; notifies', async () => {
+      const result = await service.connectHost('claude-desktop');
+      expect(result).toEqual({ success: true, data: 'created' });
+      expect(await state('claude-desktop')).toBe('enabled');
+      expect(rows().map((row) => (row as { host_id: string }).host_id)).toEqual(
+        ['claude-desktop']
+      );
+      expect(rowOf('legacy-unnamed')).toBeUndefined();
+      const grant = await service.getGrant('claude-desktop');
+      expect(grant.data).toMatchObject({
+        merge_mode: 'off',
+        summaries_only: false,
+        display_name: null,
+        redacted_fields: ['email', 'phone', 'notes', 'observations'],
+      });
+      expect(grantAudits()).toHaveLength(1);
+      expect(changes).toEqual(['claude-desktop']);
+    });
+
+    it('pending: the row is kept as it is and the Consent granted → created', async () => {
+      await service.ensurePendingGrant('codex-cli');
+      await service.updateGrant({
+        host_id: 'codex-cli',
+        tool_modes: [{ tool: 'find-contacts', mode: 'off' }],
+      });
+      const before = rowOf('codex-cli');
+      audit.logEvent.mockClear();
+      changes = [];
+      const result = await service.connectHost('codex-cli');
+      expect(result).toEqual({ success: true, data: 'created' });
+      expect(await state('codex-cli')).toBe('enabled');
+      expect(rowOf('codex-cli')).toEqual(before);
+      expect(grantAudits()).toHaveLength(1);
+      expect(changes).toEqual(['codex-cli']);
+    });
+
+    it('enabled: nothing is written or audited and the row stays byte-identical → kept', async () => {
+      await service.enableHost('claude-desktop');
+      await service.updateGrant({
+        host_id: 'claude-desktop',
+        merge_mode: 'propose',
+        redacted_fields: ['email'],
+        summaries_only: true,
+      });
+      const before = rowOf('claude-desktop');
+      const consentBefore = JSON.stringify(consents());
+      audit.logEvent.mockClear();
+      changes = [];
+      const result = await service.connectHost('claude-desktop');
+      expect(result).toEqual({ success: true, data: 'kept' });
+      expect(rowOf('claude-desktop')).toEqual(before);
+      expect(JSON.stringify(consents())).toBe(consentBefore);
+      expect(audit.logEvent).not.toHaveBeenCalled();
+      expect(changes).toEqual([]);
+    });
+
+    it('revoked: the row is reset to the defaults and the Consent granted again → renewed', async () => {
+      await service.enableHost('codex-cli');
+      await service.updateGrant({
+        host_id: 'codex-cli',
+        tool_modes: [{ tool: 'add-note', mode: 'off' }],
+        merge_mode: 'propose',
+        redacted_fields: ['email'],
+        summaries_only: true,
+      });
+      await service.revokeHost('codex-cli');
+      const createdAt = (rowOf('codex-cli') as { created_at: string })
+        .created_at;
+      audit.logEvent.mockClear();
+      changes = [];
+      const result = await service.connectHost('codex-cli');
+      expect(result).toEqual({ success: true, data: 'renewed' });
+      expect(await state('codex-cli')).toBe('enabled');
+      expect(rowOf('codex-cli')).toMatchObject({
+        tool_modes: '{}',
+        merge_mode: 'off',
+        redacted_fields: JSON.stringify([
+          'email',
+          'phone',
+          'notes',
+          'observations',
+        ]),
+        summaries_only: 0,
+        display_name: null,
+        created_at: createdAt,
+      });
+      const consent = consents();
+      expect(consent).toHaveLength(1);
+      expect(consent[0].properties).toMatchObject({
+        granted: true,
+        revoked_at: null,
+      });
+      expect(grantAudits()).toHaveLength(1);
+      expect(changes).toEqual(['codex-cli']);
+    });
+
+    it('a failed grant rolls the new row back and notifies nothing', async () => {
+      audit.logEvent.mockResolvedValueOnce({ success: false, error: 'disk' });
+      const result = await service.connectHost('claude-desktop');
+      expect(result.success).toBe(false);
+      expect(rows()).toEqual([]);
+      expect(changes).toEqual([]);
+    });
+
+    it('a failed grant rolls the reset of a revoked row back', async () => {
+      await service.enableHost('codex-cli');
+      await service.updateGrant({
+        host_id: 'codex-cli',
+        merge_mode: 'propose',
+      });
+      await service.revokeHost('codex-cli');
+      const before = rowOf('codex-cli');
+      changes = [];
+      audit.logEvent.mockResolvedValueOnce({ success: false, error: 'disk' });
+      const result = await service.connectHost('codex-cli');
+      expect(result.success).toBe(false);
+      // The row is SQLite and rolls back; the fake entity store is not
+      // transactional, so the Consent half is not asserted here.
+      expect(rowOf('codex-cli')).toEqual(before);
+      expect(changes).toEqual([]);
+    });
+
+    it('fails without writing when the state cannot be read', async () => {
+      raw.exec('DROP TABLE agent_host_grants');
+      const result = await service.connectHost('claude-desktop');
+      expect(result.success).toBe(false);
+      expect(audit.logEvent).not.toHaveBeenCalled();
+      expect(changes).toEqual([]);
+    });
+  });
+
   describe('updateGrant', () => {
     beforeEach(async () => {
       await service.enableHost('claude-code');

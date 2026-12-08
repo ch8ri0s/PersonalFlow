@@ -8,8 +8,9 @@
  * else writes either (pinned by
  * `tests/unit/architecture/agent-host-grants-single-writer.test.ts`). Its
  * callers are the privacy handlers, the ledger gate (`ensurePendingGrant`
- * only) and the settings handler (`enableLegacyOnAgentAccess` only). There
- * is no upgrade path (green field, 2026-11-20).
+ * only), the settings handler (`enableLegacyOnAgentAccess` only) and the
+ * assistant connect handler (`connectHost` only, Story 92.5). There is no
+ * upgrade path (green field, 2026-11-20).
  *
  * Every write notifies its change listeners after it committed, so the
  * ledger gate's cache is cleared and the next call reads the new grant.
@@ -96,6 +97,13 @@ export type UpdateAgentHostGrantInput = z.infer<
 
 /** What {@link AgentHostGrantService.enableLegacyOnAgentAccess} did. */
 export type LegacyGrantOutcome = 'created' | 'exists';
+
+/**
+ * What {@link AgentHostGrantService.connectHost} did (Story 92.5):
+ * `created` (no row or a pending one: granted), `kept` (already enabled:
+ * nothing written), `renewed` (revoked: reset to the defaults and granted).
+ */
+export type ConnectHostOutcome = 'created' | 'kept' | 'renewed';
 
 export type AgentHostGrantChangeListener = (hostId: AssistantHostId) => void;
 
@@ -312,7 +320,81 @@ export class AgentHostGrantService {
     return { success: true, data: 'created' };
   }
 
+  /**
+   * The guided connect (Story 92.5, AD-30): grant `hostId` its default
+   * rights in one confirmation.
+   *
+   * - no row, or a pending one → the default row is inserted when missing (a
+   *   pending row is kept as it is, like Settings Enable) and the Consent is
+   *   granted → `created`;
+   * - enabled → nothing is written or audited, the row's settings stay →
+   *   `kept`;
+   * - revoked → the row is reset to the enabled-host defaults and the
+   *   Consent granted again → `renewed`.
+   *
+   * The insert or reset runs in `grantHostConsent`'s `prepare`, so the row
+   * and the Consent commit or roll back together. `prepare` re-reads the row
+   * and refuses when it no longer matches the branch chosen. Never creates
+   * the `legacy-unnamed` grant.
+   */
+  async connectHost(
+    hostId: AssistantHostId
+  ): Promise<ServiceResult<ConnectHostOutcome>> {
+    let state: AgentHostState;
+    try {
+      state = (await this.loadState(hostId)).state;
+    } catch (error) {
+      return {
+        success: false,
+        error: error instanceof Error ? error.message : String(error),
+      };
+    }
+    if (state === 'enabled') return { success: true, data: 'kept' };
+
+    const branch = state;
+    const granted = await this.options.consentService.grantHostConsent(hostId, {
+      prepare: () => this.prepareConnect(hostId, branch),
+    });
+    if (!granted.success) return { success: false, error: granted.error };
+    this.notify(hostId);
+    return {
+      success: true,
+      data: branch === 'revoked' ? 'renewed' : 'created',
+    };
+  }
+
   // ── internals ─────────────────────────────────────────────────────────────
+
+  /**
+   * `connectHost`'s row step, inside the grant transaction (synchronous: the
+   * grant does not await it). Throws, rolling back, when the row no longer
+   * matches the state the branch was chosen from.
+   */
+  private prepareConnect(
+    hostId: AssistantHostId,
+    branch: Exclude<AgentHostState, 'enabled'>
+  ): void {
+    if (branch === 'none') {
+      if (!this.insertDefaultRow(hostId)) {
+        throw new Error(`Agent host ${hostId} changed while connecting`);
+      }
+      return;
+    }
+    const row = this.options.repository.get(hostId);
+    if (!row) throw new Error(`Agent host ${hostId} changed while connecting`);
+    if (branch === 'pending') return;
+    // Revoked: the fresh grant takes the enabled-host defaults.
+    this.options.repository.upsert({
+      host_id: hostId,
+      display_name: null,
+      tool_modes: {},
+      merge_mode: 'off',
+      redacted_fields: [...DEFAULT_REDACTED_FIELDS],
+      summaries_only: false,
+      created_at: row.created_at,
+      updated_at: this.now(),
+    });
+  }
 
   /**
    * Insert the enabled-host defaults for `hostId` unless it has a row: no

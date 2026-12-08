@@ -7,23 +7,46 @@
  *
  * Opening and leaving it writes nothing: it only reads the host table rows
  * and the grants. What a pick opens is the caller's (`onPick`).
+ *
+ * Story 92.5: `entryStates` / `entryStatusWords` and `pickerRef` pass
+ * through to the picker (progress on the entry, focus back to it), and
+ * `children` replaces the picker (the connect results). `titleId` lets the
+ * caller name its own list by the guide title.
  */
 import { useEffect, useId, useRef } from 'react';
+import type { ReactNode, Ref } from 'react';
 import { useTranslation } from '../../hooks';
 import { Button } from '../../ui';
 import { getPlatform } from '../../utils/platform';
-import { AssistantPicker } from './AssistantPicker';
+import { AssistantPicker, type AssistantPickerHandle } from './AssistantPicker';
 import { useAssistantPickerData } from './useAssistantPickerData';
+import type { ChoiceRowState } from '../setup';
 import type { AssistantEntry } from './assistantEntries';
 
 export interface AssistantGuideProps {
   onBack: () => void;
   onPick: (entry: AssistantEntry) => void;
+  entryStates?: Readonly<Record<string, ChoiceRowState>>;
+  entryStatusWords?: Readonly<Record<string, string>>;
+  pickerRef?: Ref<AssistantPickerHandle>;
+  /** Replaces the picker when given (e.g. the connect results). */
+  children?: ReactNode;
+  /** The title's id (defaults to a generated one). */
+  titleId?: string;
 }
 
-export const AssistantGuide = ({ onBack, onPick }: AssistantGuideProps) => {
+export const AssistantGuide = ({
+  onBack,
+  onPick,
+  entryStates,
+  entryStatusWords,
+  pickerRef,
+  children,
+  titleId: givenTitleId,
+}: AssistantGuideProps) => {
   const { t } = useTranslation();
-  const titleId = useId();
+  const generatedTitleId = useId();
+  const titleId = givenTitleId ?? generatedTitleId;
   const titleRef = useRef<HTMLHeadingElement>(null);
   const { rows, grants, isLoading } = useAssistantPickerData();
 
@@ -51,15 +74,19 @@ export const AssistantGuide = ({ onBack, onPick }: AssistantGuideProps) => {
         </p>
       </div>
       <div aria-busy={isLoading || undefined} className="pb-[16px]">
-        {!isLoading && (
-          <AssistantPicker
-            rows={rows}
-            grants={grants}
-            platform={getPlatform()}
-            onPick={onPick}
-            labelledBy={titleId}
-          />
-        )}
+        {children ??
+          (!isLoading && (
+            <AssistantPicker
+              ref={pickerRef}
+              rows={rows}
+              grants={grants}
+              platform={getPlatform()}
+              onPick={onPick}
+              labelledBy={titleId}
+              entryStates={entryStates}
+              entryStatusWords={entryStatusWords}
+            />
+          ))}
       </div>
       <div
         data-testid="assistant-guide-footer"

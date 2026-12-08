@@ -25,11 +25,21 @@ export interface AgentActivityNavigateDetail {
   tab: 'agentActivity';
 }
 
+/** Story 92.5 (D5): open the AI Providers tab (the local-AI path). */
+export interface AiProvidersNavigateDetail {
+  tab: 'aiProviders';
+}
+
 export type SettingsNavigateDetail =
-  PrivacyAuditNavigateDetail | AgentActivityNavigateDetail;
+  | PrivacyAuditNavigateDetail
+  | AgentActivityNavigateDetail
+  | AiProvidersNavigateDetail;
 
 /** The Settings tab id of Agent Activity (Story 71.6). */
 export const AGENT_ACTIVITY_TAB = 'agentActivity';
+
+/** The Settings tab id of AI Providers (Story 92.5). */
+export const AI_PROVIDERS_TAB = 'aiProviders';
 
 /** Open Privacy → Audit Log, optionally highlighting one entry. */
 export function navigateToPrivacyAudit(entryId?: string): void {
@@ -47,12 +57,20 @@ export function navigateToAgentActivity(): void {
   window.dispatchEvent(new CustomEvent(SETTINGS_NAVIGATE_EVENT, { detail }));
 }
 
+/** Story 92.5 (D5): open Settings → AI Providers (set up local AI). */
+export function navigateToAiProviders(): void {
+  const detail: AiProvidersNavigateDetail = { tab: AI_PROVIDERS_TAB };
+  window.dispatchEvent(new CustomEvent(SETTINGS_NAVIGATE_EVENT, { detail }));
+}
+
 export function isSettingsNavigateDetail(
   value: unknown
 ): value is SettingsNavigateDetail {
   if (!value || typeof value !== 'object') return false;
   const detail = value as Record<string, unknown>;
-  if (detail.tab === AGENT_ACTIVITY_TAB) return true;
+  if (detail.tab === AGENT_ACTIVITY_TAB || detail.tab === AI_PROVIDERS_TAB) {
+    return true;
+  }
   return (
     detail.tab === 'privacy' &&
     detail.section === 'audit' &&

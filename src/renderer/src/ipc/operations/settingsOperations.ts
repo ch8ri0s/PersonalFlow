@@ -115,6 +115,20 @@ export interface AssistantRegistrationResult {
 }
 
 /**
+ * `kg:settings:connectAssistant` data (Story 92.5), snake_case: grant →
+ * switch → writer. `registration` is `null` when the grant or the switch
+ * failed (the writer did not run). Codes only; the renderer words them.
+ */
+export interface AssistantConnectResult {
+  consent: {
+    status: 'granted' | 'failed';
+    outcome?: 'created' | 'kept' | 'renewed';
+  };
+  access: { status: 'already_on' | 'turned_on' | 'failed' | 'skipped' };
+  registration: AssistantRegistrationResult | null;
+}
+
+/**
  * Encryption status
  */
 export interface EncryptionStatus {
@@ -188,6 +202,13 @@ export interface SettingsOperations {
   registerAssistant: (params: {
     host_id: 'claude-desktop' | 'codex-cli';
   }) => Promise<ServiceResult<AssistantRegistrationResult>>;
+
+  /** Connect a named assistant in one confirmation (Story 92.5): its grant,
+   * the global switch when off, then the writer. Channel:
+   * kg:settings:connectAssistant */
+  connectAssistant: (params: {
+    host_id: 'claude-desktop' | 'codex-cli';
+  }) => Promise<ServiceResult<AssistantConnectResult>>;
 }
 
 /**

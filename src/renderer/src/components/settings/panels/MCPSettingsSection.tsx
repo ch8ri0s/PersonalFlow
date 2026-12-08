@@ -107,6 +107,11 @@ export interface MCPSettingsSectionProps {
   snippetAreaRef?: Ref<HTMLDivElement>;
   /** Each new non-zero value expands the snippet area. */
   snippetsExpandRequest?: number;
+  /**
+   * Story 92.5: each new value re-reads `mcp_enabled` and the host grants
+   * (after a guided connect wrote them while the panel was hidden).
+   */
+  reloadRequest?: number;
 }
 
 const MCPSettingsSection: FC<MCPSettingsSectionProps> = ({
@@ -114,6 +119,7 @@ const MCPSettingsSection: FC<MCPSettingsSectionProps> = ({
   pickAssistantRef,
   snippetAreaRef,
   snippetsExpandRequest,
+  reloadRequest = 0,
 }) => {
   const { t, tSettings } = useTranslation();
   const [mcpEnabled, setMcpEnabled] = useState(false);
@@ -176,7 +182,7 @@ const MCPSettingsSection: FC<MCPSettingsSectionProps> = ({
     return () => {
       isMounted = false;
     };
-  }, []);
+  }, [reloadRequest]);
 
   const applyMcpEnabled = useCallback(
     async (checked: boolean) => {
@@ -306,7 +312,10 @@ const MCPSettingsSection: FC<MCPSettingsSectionProps> = ({
           )}
 
           {/* Story 71.4: one row per known Assistant Host */}
-          <AgentHostMatrix agentAccessEnabled={mcpEnabled} />
+          <AgentHostMatrix
+            agentAccessEnabled={mcpEnabled}
+            reloadRequest={reloadRequest}
+          />
 
           <div className="flex flex-wrap gap-2">
             {onPickAssistant && (

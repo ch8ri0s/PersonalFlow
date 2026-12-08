@@ -54,6 +54,7 @@ const mockGetSetting = vi.fn().mockResolvedValue({ success: false });
 const mockDownloadLocalTextModel = vi
   .fn()
   .mockResolvedValue({ modelId: 'onnx-community/gemma-3-1b-it-ONNX' });
+const mockGetLocalAIStatus = vi.fn();
 const mockServices = {
   db: {},
   kgSettingsService: {
@@ -62,12 +63,15 @@ const mockServices = {
   },
   aiProviderManager: {
     downloadLocalTextModel: mockDownloadLocalTextModel,
+    getLocalAIStatus: mockGetLocalAIStatus,
   },
 } as any;
 
 // Import after mocks
 import { registerAiProviderHandlers } from '../../../../src/electron/handlers/migrated/aiProviderHandlers';
 import { bindServiceRequirement } from '../../../../src/electron/handlers/serviceRequirement';
+import { makeLocalAIStatus } from '../../../helpers/fakeLocalAIStatus';
+import type { LocalAIState } from '../../../../src/services/ai/LocalAIStatusService';
 
 describe('aiProviderHandlers', () => {
   let handlers: Record<string, any>;
@@ -77,6 +81,7 @@ describe('aiProviderHandlers', () => {
     mockRegister.mockReset();
 
     // Register handlers to capture them
+    mockGetLocalAIStatus.mockResolvedValue(makeLocalAIStatus('not_running'));
     registerAiProviderHandlers(mockFactory, mockServices);
 
     // Build a map of channel -> handler
@@ -100,7 +105,84 @@ describe('aiProviderHandlers', () => {
     expect(channels).toContain('ai:deleteLocalModel');
     expect(channels).toContain('ai:redownloadLocalModel');
     expect(channels).toContain('ai:resetUsage');
+    expect(channels).toContain('ai:getLocalAIStatus');
+    expect(channels).toContain('ai:getOllamaStatus');
   });
+
+  // ── Local AI status (Story 91.2) ──
+
+  it('ai:getLocalAIStatus returns the cached status, or a fresh read with recheck', async () => {
+    const status = makeLocalAIStatus('model_missing');
+    mockGetLocalAIStatus.mockResolvedValue(status);
+
+    const cached = await handlers['ai:getLocalAIStatus'](
+      {},
+      {} as any,
+      {} as any
+    );
+    expect(cached).toEqual({ success: true, data: status });
+    expect(mockGetLocalAIStatus).toHaveBeenLastCalledWith({ recheck: false });
+
+    await handlers['ai:getLocalAIStatus'](
+      { recheck: true },
+      {} as any,
+      {} as any
+    );
+    expect(mockGetLocalAIStatus).toHaveBeenLastCalledWith({ recheck: true });
+  });
+
+  it('ai:getLocalAIStatus allows the 3 s recheck (120/min) and validates recheck', () => {
+    const config = mockRegister.mock.calls
+      .map((call: any[]) => call[0])
+      .find((c: any) => c.channel === 'ai:getLocalAIStatus');
+    expect(config.rateLimit).toEqual({ maxRequests: 120, windowMs: 60000 });
+    expect(config.schema.safeParse({ recheck: true }).success).toBe(true);
+    expect(config.schema.safeParse({}).success).toBe(true);
+    expect(config.schema.safeParse({ recheck: 'yes' }).success).toBe(false);
+  });
+
+  it('ai:getLocalAIStatus without a manager is SERVICE_UNAVAILABLE', async () => {
+    mockRegister.mockReset();
+    registerAiProviderHandlers(mockFactory, {
+      ...mockServices,
+      aiProviderManager: null,
+    });
+    const config = mockRegister.mock.calls
+      .map((call: any[]) => call[0])
+      .find((c: any) => c.channel === 'ai:getLocalAIStatus');
+    const result = await bindServiceRequirement(config)(
+      {},
+      {} as any,
+      {} as any
+    );
+    expect(result.success).toBe(false);
+  });
+
+  it.each<[LocalAIState, { installed: boolean; running: boolean }]>([
+    ['os_unsupported', { installed: false, running: false }],
+    ['below_memory_floor', { installed: false, running: false }],
+    ['not_installed', { installed: false, running: false }],
+    ['not_running', { installed: true, running: false }],
+    ['ollama_outdated', { installed: true, running: true }],
+    ['model_missing', { installed: true, running: true }],
+    ['other_model_available', { installed: true, running: true }],
+    ['ready', { installed: true, running: true }],
+  ])(
+    'legacy ai:getOllamaStatus adapts %s without probing',
+    async (state, expected) => {
+      const fetchSpy = vi.spyOn(globalThis, 'fetch');
+      mockGetLocalAIStatus.mockResolvedValue(makeLocalAIStatus(state));
+      const result = await handlers['ai:getOllamaStatus'](
+        {},
+        {} as any,
+        {} as any
+      );
+      expect(result).toEqual({ success: true, data: expected });
+      expect(mockGetLocalAIStatus).toHaveBeenCalledWith();
+      expect(fetchSpy).not.toHaveBeenCalled();
+      fetchSpy.mockRestore();
+    }
+  );
 
   // ── saveApiKey ──
 
@@ -187,9 +269,9 @@ describe('aiProviderHandlers', () => {
   // ── deleteLocalModel ──
 
   it('deleteLocalModel returns error when no fallback available', async () => {
-    // Ollama not running (fetch throws)
-    const originalFetch = globalThis.fetch;
-    globalThis.fetch = vi.fn().mockRejectedValue(new Error('ECONNREFUSED'));
+    // Local AI not ready (the status read, never a probe here)
+    const fetchSpy = vi.spyOn(globalThis, 'fetch');
+    mockGetLocalAIStatus.mockResolvedValue(makeLocalAIStatus('model_missing'));
     // No cloud keys
     mockGetIntegrationCredentials.mockResolvedValue(null);
 
@@ -200,8 +282,10 @@ describe('aiProviderHandlers', () => {
     );
     expect(result.success).toBe(false);
     expect(result.error).toBe('LOCAL_MODEL_DELETE_BLOCKED_NO_FALLBACK');
-
-    globalThis.fetch = originalFetch;
+    // The fallback check reads the cache: no forced recheck, no fetch.
+    expect(mockGetLocalAIStatus).toHaveBeenCalledWith();
+    expect(fetchSpy).not.toHaveBeenCalled();
+    fetchSpy.mockRestore();
   });
 
   // ── resetUsage ──

@@ -12,6 +12,11 @@
  *   (chat, generateText, generateObject) or fall back as before
  *   (extraction → [], dedup → embedding cosine, sender → business_contact).
  *
+ * Ollama status (Story 91.2): `LocalAIStatusService`, owned here, is the
+ * only Ollama prober and poller. `canChat`, `capabilities.chat/generate` and
+ * the provider's availability equal `state === 'ready'` from its cache; a
+ * failed or timed-out call invalidates it.
+ *
  * Configuration values for caching/retry are centralized in
  * src/config/ai.config.ts; Ollama constants live in ./ollamaConfig.ts.
  */
@@ -46,9 +51,23 @@ import {
 } from './helpers/AIProviderHelpers';
 import { OllamaPromptServices } from './helpers/OllamaPromptServices';
 import { resolveOllamaModel } from './ollamaConfig';
+import { LocalAIStatusService } from './LocalAIStatusService';
+import type {
+  LocalAIStatus,
+  LocalAIStatusListener,
+} from './LocalAIStatusService';
 import { getAIConfigDefaults } from '../../config/ai.config';
 import type { SettingsService } from '../kg/SettingsService';
 import { logger } from '../../utils/logger';
+
+/** The part of the status read the manager uses (injectable for tests). */
+export interface LocalAIStatusReader {
+  getStatus(options?: { recheck?: boolean }): Promise<LocalAIStatus>;
+  invalidate(): void;
+  onChange(listener: LocalAIStatusListener): () => void;
+  start(): void;
+  stop(): void;
+}
 
 /**
  * Features that depend on the local (Transformers.js) embeddings provider.
@@ -78,11 +97,13 @@ export class AIProviderManager implements GenerationPort {
   private readonly settingsService?: SettingsService;
   private readonly ollama: OllamaProvider;
   private readonly promptServices: OllamaPromptServices;
+  private readonly localAIStatus: LocalAIStatusReader;
 
   constructor(
     private readonly db: IDatabaseAccess,
     config?: AIProviderManagerConfig,
-    settingsService?: SettingsService
+    settingsService?: SettingsService,
+    localAIStatus?: LocalAIStatusReader
   ) {
     this.config = {
       preferredProvider: config?.preferredProvider || 'auto',
@@ -94,8 +115,17 @@ export class AIProviderManager implements GenerationPort {
       isolatedInference: config?.isolatedInference,
     };
     this.settingsService = settingsService;
+    this.localAIStatus =
+      localAIStatus ??
+      new LocalAIStatusService({
+        resolveModel: () => this.resolveModel(),
+        ttlMs: this.CACHE_TTL,
+        refreshIntervalMs: this.RETRY_INTERVAL,
+      });
     this.ollama = new OllamaProvider(db, {
       resolveModel: () => this.resolveModel(),
+      isReady: () => this.isLocalAIReady(),
+      onUnavailable: () => this.onGenerationUnavailable(),
     });
     this.promptServices = new OllamaPromptServices(this.ollama, (text) =>
       this.generateEmbedding(text)
@@ -124,6 +154,8 @@ export class AIProviderManager implements GenerationPort {
     await initializeProviders(this.providers);
     await this.selectActiveProvider();
     this.startPeriodicRetry();
+    // The status read refreshes on its own interval (the only Ollama poller).
+    this.localAIStatus.start();
 
     this.isInitialized = true;
   }
@@ -142,6 +174,42 @@ export class AIProviderManager implements GenerationPort {
     }
   }
 
+  // ===== Local AI status (Story 91.2) =====
+
+  /**
+   * The local AI status: cached for the provider TTL, one shared read when
+   * stale, a fresh read with `recheck`. Never throws.
+   */
+  async getLocalAIStatus(options?: {
+    recheck?: boolean;
+  }): Promise<LocalAIStatus> {
+    return this.localAIStatus.getStatus(options);
+  }
+
+  /** Subscribe to status changes (state, model, found model). */
+  onLocalAIStatusChange(listener: LocalAIStatusListener): () => void {
+    return this.localAIStatus.onChange(listener);
+  }
+
+  /** `state === 'ready'` from the cache (a stale cache reads once). */
+  private async isLocalAIReady(): Promise<boolean> {
+    try {
+      return (await this.localAIStatus.getStatus()).state === 'ready';
+    } catch {
+      return false;
+    }
+  }
+
+  /**
+   * A generation call failed after the status said `ready` (connection,
+   * timeout, model missing): drop the cached status and refresh it in the
+   * background so the renderer hears about the change.
+   */
+  private onGenerationUnavailable(): void {
+    this.localAIStatus.invalidate();
+    this.localAIStatus.getStatus().catch(() => undefined);
+  }
+
   /**
    * Re-check availability after the user changes AI settings. Generation
    * routing does not depend on `ai.mode` (AD-29); `ai.model` is read per
@@ -149,6 +217,8 @@ export class AIProviderManager implements GenerationPort {
    */
   async reloadMode(): Promise<void> {
     this.invalidateCache();
+    // `ai.model` may have changed: the cached status names the old tag.
+    this.localAIStatus.invalidate();
     await this.selectActiveProvider();
   }
 
@@ -183,6 +253,8 @@ export class AIProviderManager implements GenerationPort {
   async isProviderAvailable(providerName: string): Promise<boolean> {
     const provider = this.providers.get(providerName);
     if (!provider) return false;
+    // Ollama availability is the status read's own cache (no second TTL).
+    if (providerName === 'ollama') return this.isLocalAIReady();
 
     const cached = this.providerCache.get(providerName);
     if (cached && Date.now() - cached.checkedAt < this.CACHE_TTL) {
@@ -334,11 +406,11 @@ export class AIProviderManager implements GenerationPort {
   }
 
   /**
-   * Honest chat-capability signal: true when Ollama answered the
-   * reachability probe (cached for the provider TTL). Never throws.
+   * Honest chat-capability signal: the local AI status is `ready` (cached
+   * for the provider TTL). Never throws.
    */
   async canChat(): Promise<boolean> {
-    return this.isProviderAvailable('ollama');
+    return this.isLocalAIReady();
   }
 
   /**
@@ -391,18 +463,19 @@ export class AIProviderManager implements GenerationPort {
   }
 
   /**
-   * Per-capability serveability. `chat` and `generate` follow Ollama
-   * (generation backend); `embed` follows the local Transformers provider,
-   * which never depends on Ollama.
+   * Per-capability serveability. `chat` and `generate` equal the local AI
+   * status being `ready` (Ollama running WITH `ai.model` pulled — DW-395);
+   * `embed` follows the local Transformers provider, which never depends
+   * on Ollama.
    */
   async getCapabilities(): Promise<AICapabilities> {
-    const [ollamaReachable, transformersHealthy] = await Promise.all([
-      this.isProviderAvailable('ollama'),
+    const [ready, transformersHealthy] = await Promise.all([
+      this.isLocalAIReady(),
       this.isProviderAvailable('transformers'),
     ]);
     return {
-      chat: ollamaReachable,
-      generate: ollamaReachable,
+      chat: ready,
+      generate: ready,
       embed: transformersHealthy,
     };
   }
@@ -421,8 +494,7 @@ export class AIProviderManager implements GenerationPort {
    * Get overall AI status for frontend. `available` / `degradedFeatures`
    * track the local embeddings provider, so an absent Ollama never marks
    * semantic search or embeddings degraded; generation shows in
-   * `capabilities.chat` / `capabilities.generate` (Story 91.2 owns the
-   * full status read).
+   * `capabilities.chat` / `capabilities.generate` (from the status read).
    */
   async getAIStatus(): Promise<AIStatus> {
     const providerDetails = await this.getProviderStatus();
@@ -440,7 +512,8 @@ export class AIProviderManager implements GenerationPort {
   }
 
   /**
-   * Start periodic provider availability retry
+   * Start periodic provider availability retry. Ollama is skipped: its
+   * status read refreshes on its own interval (the only Ollama poller).
    */
   startPeriodicRetry(): void {
     if (this.retryIntervalId) return;
@@ -448,6 +521,7 @@ export class AIProviderManager implements GenerationPort {
     this.retryIntervalId = setInterval(async () => {
       try {
         for (const providerName of this.providers.keys()) {
+          if (providerName === 'ollama') continue;
           const wasAvailable = this.providerCache.get(providerName)?.available;
           const isNowAvailable = await this.checkProviderHealth(providerName);
 
@@ -476,6 +550,7 @@ export class AIProviderManager implements GenerationPort {
         // Periodic retry should never crash the interval
       }
     }, this.RETRY_INTERVAL);
+    this.retryIntervalId.unref?.();
   }
 
   /**
@@ -493,6 +568,7 @@ export class AIProviderManager implements GenerationPort {
    */
   async cleanup(): Promise<void> {
     this.stopPeriodicRetry();
+    this.localAIStatus.stop();
     this.providerCache.clear();
     await cleanupProviders(this.providers);
     this.providers.clear();

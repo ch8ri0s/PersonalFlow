@@ -54,7 +54,6 @@ describe('AI IPC Handlers', () => {
         'ai:getHardwareProfile',
         'ai:resetHardwareProfile',
         'ai:getPendingHardwareRecommendation',
-        'ai:getOllamaStatus',
       ]);
     });
   });

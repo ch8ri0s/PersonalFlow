@@ -1826,6 +1826,7 @@
     "privacy.allowlist.updateDownload": "Téléchargement des mises à jour de l'application",
     "privacy.allowlist.localhost": "Modèles IA locaux via Transformers.js",
     "privacy.allowlist.loopback": "Développement local et services IA",
+    "privacy.allowlist.loopbackIpv6": "IA locale via Ollama en boucle locale IPv6",
     "privacy.commitments.loading": "Chargement de la liste autorisée réseau...",
     "updates": {
       "title": "Mises à jour",

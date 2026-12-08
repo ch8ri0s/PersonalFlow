@@ -2154,6 +2154,7 @@
     "privacy.allowlist.updateDownload": "Application update downloads",
     "privacy.allowlist.localhost": "Local AI models via Transformers.js",
     "privacy.allowlist.loopback": "Local development and AI services",
+    "privacy.allowlist.loopbackIpv6": "Local AI through Ollama over IPv6 loopback",
     "privacy.commitments.loading": "Loading network allowlist...",
     "updates": {
       "title": "Updates",

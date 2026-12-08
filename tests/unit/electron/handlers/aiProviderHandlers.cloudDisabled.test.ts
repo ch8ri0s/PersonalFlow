@@ -70,6 +70,8 @@ const mockServices = {
   },
   aiProviderManager: {
     downloadLocalTextModel: vi.fn().mockResolvedValue({ modelId: 'gemma' }),
+    // Local AI not ready (Story 91.2: the fallback check reads the status).
+    getLocalAIStatus: vi.fn().mockResolvedValue({ state: 'not_running' }),
   },
 } as any;
 
@@ -127,12 +129,10 @@ describe('aiProviderHandlers — cloud tier disabled', () => {
   // ── deleteLocalModel ──
 
   it('does not count a stored cloud key as a fallback when deleting the local model', async () => {
-    // Ollama probe fails, so the only candidate fallback is the stored cloud
-    // key + granted consent mocked above. With the tier disabled that key is
-    // unreachable at runtime, so it must not be treated as a safety net.
-    const fetchSpy = vi
-      .spyOn(globalThis, 'fetch')
-      .mockRejectedValue(new Error('ECONNREFUSED'));
+    // Local AI is not ready, so the only candidate fallback is the stored
+    // cloud key + granted consent mocked above. With the tier disabled that
+    // key is unreachable at runtime, so it must not be treated as a safety net.
+    const fetchSpy = vi.spyOn(globalThis, 'fetch');
 
     try {
       const result = await handlers['ai:deleteLocalModel'](

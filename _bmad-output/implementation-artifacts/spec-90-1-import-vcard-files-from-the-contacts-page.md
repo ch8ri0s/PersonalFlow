@@ -2,7 +2,7 @@
 title: 'Story 90.1 — Import vCard files from the contacts page'
 type: 'feature'
 created: '2026-12-08'
-status: 'done'
+status: 'in-review'
 baseline_commit: '1ab080610917d0cfc5b14e3e22ccc7369e991858'
 route: 'dispatch'
 review_loop_iteration: 0

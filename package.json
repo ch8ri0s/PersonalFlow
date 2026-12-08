@@ -432,8 +432,7 @@
     "prebuild-install": {
       "node-abi": "^4.31.0"
     },
-    "cross-spawn": "^7.0.7",
-    "tar": "^8.1.5"
+    "cross-spawn": "^7.0.7"
   },
   "build": {
     "appId": "com.personalflow.crm",

@@ -30,6 +30,7 @@
  *   - Quit runs {@link discardAgentLedgerFilesSync} first: every session,
  *     a draining one included, is told `shutdown`; the files go.
  */
+import { join } from 'node:path';
 import { app, Notification } from 'electron';
 import { logger } from '../../../utils/logger';
 import { agentLedgerPathsFor, paths } from '../../../config/applicationPaths';
@@ -44,7 +45,12 @@ import {
 import { removeDescriptor } from './descriptorFile';
 import { removeDisabledMarker, writeDisabledMarker } from './disabledMarker';
 import { AgentLedgerServer } from './agentLedgerServer';
-import { resolveLedgerEndpoint } from './endpointPath';
+import {
+  recordedFallbackDirectory,
+  removeFallbackDirectory,
+  LEDGER_SOCKET_FILE_NAME,
+  resolveLedgerEndpoint,
+} from './endpointPath';
 import {
   notServedYetCallHandler,
   type AgentLedgerCallHandler,
@@ -340,8 +346,21 @@ function removeLeftoverFiles(options: StartAgentLedgerOptions): void {
       platform: options.platform,
       tmpdir: options.tmpdir,
     });
+    // A fallback directory has a random name, so the previous run's one is
+    // found through the descriptor that recorded it, before that goes.
+    const recorded = recordedFallbackDirectory(
+      endpoint.descriptorPath,
+      options.tmpdir
+    );
     removeDescriptor(endpoint.descriptorPath);
     unlinkSocketFile(endpoint.socketPath);
+    if (recorded) {
+      unlinkSocketFile(join(recorded, LEDGER_SOCKET_FILE_NAME));
+      removeFallbackDirectory({
+        socketDirectory: recorded,
+        usesTmpdirFallback: true,
+      });
+    }
   } catch (error) {
     logger.debug('Agent ledger leftover cleanup skipped', {
       error: error instanceof Error ? error.message : String(error),

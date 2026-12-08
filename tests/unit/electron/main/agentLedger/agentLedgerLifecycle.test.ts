@@ -111,6 +111,36 @@ describe('agent ledger lifecycle', () => {
     expect(existsSync(socketPath)).toBe(false);
   });
 
+  it("removes a crashed run's random tmpdir fallback directory, found through its descriptor", async () => {
+    const shortTmp = mkdtempSync(join(tmpdir(), 'pf-t-'));
+    try {
+      const longUserData = join(userDataPath, 'x'.repeat(60), 'y'.repeat(60));
+      const { ledgerDirectory, descriptorPath, socketDirectory, socketPath } =
+        resolveLedgerEndpoint({ userDataPath: longUserData, tmpdir: shortTmp });
+      mkdirSync(ledgerDirectory, { recursive: true, mode: 0o700 });
+      mkdirSync(socketDirectory, { mode: 0o700 });
+      writeFileSync(
+        descriptorPath,
+        JSON.stringify({ version: 1, endpoint: socketPath, key: '00' })
+      );
+      const crashed = spawnSync(process.execPath, [
+        '-e',
+        "require('net').createServer().listen(process.argv[1], () => process.exit(0))",
+        socketPath,
+      ]);
+      expect(crashed.status).toBe(0);
+
+      expect(
+        (await start({ userDataPath: longUserData, tmpdir: shortTmp })).state
+      ).toBe('disabled');
+      expect(existsSync(descriptorPath)).toBe(false);
+      expect(existsSync(socketPath)).toBe(false);
+      expect(existsSync(socketDirectory)).toBe(false);
+    } finally {
+      rmSync(shortTmp, { recursive: true, force: true });
+    }
+  });
+
   it('leaves leftovers alone without the single-instance lock', async () => {
     const { ledgerDirectory, descriptorPath } = endpoint();
     mkdirSync(ledgerDirectory, { recursive: true, mode: 0o700 });

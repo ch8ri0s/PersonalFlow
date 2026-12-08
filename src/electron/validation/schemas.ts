@@ -101,6 +101,7 @@ export {
   settingsGetAllSchema,
   settingsUpdateSchema,
   settingsBatchUpdateSchema,
+  settingsListAssistantsSchema,
   settingsSchemas,
 } from './settingsSchemas';
 export {

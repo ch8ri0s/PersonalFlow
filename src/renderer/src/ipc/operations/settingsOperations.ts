@@ -36,6 +36,20 @@ export interface DatabaseInfo {
   version?: string;
 }
 
+/**
+ * One assistant picker row (Story 92.4, FR-L24): a host table row for this
+ * platform, from `kg:settings:listAssistants`. snake_case, because the
+ * settings client is untransformed. `entry_present` stays `null` until the
+ * Story 92.3 file check exists.
+ */
+export interface AssistantPickerRow {
+  host_id: string;
+  label_host_id: string;
+  verification: 'verified' | 'not-verified';
+  registration: 'self' | 'manual';
+  entry_present: boolean | null;
+}
+
 /** How a consent write was audited: a new entry, a no-op, or a failed write. */
 export type ConsentAuditStatus = 'recorded' | 'unchanged' | 'failed';
 
@@ -99,6 +113,9 @@ export interface SettingsOperations {
 
   /** Get database info. Channel: kg:settings:getDatabaseInfo */
   getDatabaseInfo: () => Promise<ServiceResult<DatabaseInfo>>;
+
+  /** The assistant picker's rows for this platform (read-only). Channel: kg:settings:listAssistants */
+  listAssistants: () => Promise<ServiceResult<AssistantPickerRow[]>>;
 
   /** Show database folder in OS file manager. Channel: kg:settings:showDatabaseFolder */
   showDatabaseFolder: () => Promise<ServiceResult<void>>;

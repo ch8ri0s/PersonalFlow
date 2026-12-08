@@ -4040,6 +4040,34 @@
       "failed": "Échec",
       "notAvailable": "Non disponible",
       "srPrefix": "{{state}} : "
+    },
+    "assistant": {
+      "title": "Connecter un assistant",
+      "lede": "Rien ne change tant que vous n'avez pas confirmé.",
+      "open": "Choisir un assistant",
+      "back": "Retour",
+      "other": "Autre assistant",
+      "statuses": {
+        "supported": "Pris en charge",
+        "notVerified": "Non vérifié",
+        "manualSetup": "Configuration manuelle",
+        "connected": "Connecté"
+      },
+      "needs": {
+        "claudeDesktop": {
+          "mac": "Nécessite l'app Claude Desktop sur ce Mac.",
+          "windows": "Nécessite l'app Claude Desktop sur ce PC."
+        },
+        "chatgptDesktop": {
+          "mac": "Nécessite l'app de bureau ChatGPT sur ce Mac. L'offre gratuite suffit.",
+          "windows": "Nécessite l'app de bureau ChatGPT sur ce PC."
+        },
+        "generic": "Nécessite {{name}} sur cet ordinateur.",
+        "other": "Tout assistant qui exécute des serveurs MCP locaux."
+      },
+      "manualSetupDetail": "Vous le configurez en y copiant la configuration.",
+      "notTested": "Il n'a pas été testé avec PersonalFLOW.",
+      "cannotConnect": "ChatGPT sur le web et sur mobile ne peut pas se connecter à PersonalFLOW."
     }
   },
   "pagination": {

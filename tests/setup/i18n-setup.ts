@@ -1440,6 +1440,8 @@ i18n.use(initReactI18next).init({
             startExploring: 'Start Exploring',
           },
           status: enLocale.onboarding.status,
+          // Story 92.4: the assistant guide's shipped strings
+          assistant: enLocale.onboarding.assistant,
           tips: {
             cmdK: 'Press Cmd+K to quickly search contacts, companies, and commands',
             sidebar:

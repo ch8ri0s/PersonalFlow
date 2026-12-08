@@ -28,6 +28,7 @@ import { appleSyncClient, settingsClient } from '../../../ipc/clients';
 import { useConsentGatedConnect } from '../../../hooks/privacy/useConsentGatedConnect';
 import { logger } from '../../../utils/logger';
 import type { AppleSyncStatus } from '../../../ipc/operations/appleSyncOperations';
+import { useAssistantGuideView } from './useAssistantGuideView';
 
 interface WelcomeModalData {
   sampleNames: string[];
@@ -75,6 +76,9 @@ const IntegrationsPanel: FC<IntegrationsPanelProps> = ({
   // Reset imports confirmation state
   const [resetOpen, setResetOpen] = useState(false);
   const [resetting, setResetting] = useState(false);
+
+  // Story 92.4: the assistant guide swaps in for the panel (UX-DR11).
+  const assistantGuide = useAssistantGuideView();
 
   // Welcome modal state (Task 4)
   const [showWelcomeModal, setShowWelcomeModal] = useState(false);
@@ -244,163 +248,169 @@ const IntegrationsPanel: FC<IntegrationsPanelProps> = ({
   };
 
   return (
-    <div className="space-y-4">
-      <Card data-testid="integrations-panel">
-        <CardHeader>
-          <CardTitle className="text-sm font-medium text-foreground">
-            {tCompanies('connectedServices')}
-          </CardTitle>
-          <CardDescription className="text-xs">
-            {tCompanies('manageIntegrations')}
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          {services.map((service) => (
-            <IntegrationCard
-              key={service.id}
-              service={service}
-              onConnect={handleConnect}
-              onViewDetails={handleViewDetails}
-            />
-          ))}
-          {/* LinkedIn Data Portability (DMA) — a second, independent LinkedIn
+    <>
+      {assistantGuide.guide}
+      <div className="space-y-4" hidden={assistantGuide.isOpen}>
+        <Card data-testid="integrations-panel">
+          <CardHeader>
+            <CardTitle className="text-sm font-medium text-foreground">
+              {tCompanies('connectedServices')}
+            </CardTitle>
+            <CardDescription className="text-xs">
+              {tCompanies('manageIntegrations')}
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            {services.map((service) => (
+              <IntegrationCard
+                key={service.id}
+                service={service}
+                onConnect={handleConnect}
+                onViewDetails={handleViewDetails}
+              />
+            ))}
+            {/* LinkedIn Data Portability (DMA) — a second, independent LinkedIn
               connection alongside the Chrome extension capture flow above. */}
-          <LinkedInDmaCard />
-        </CardContent>
-      </Card>
+            <LinkedInDmaCard />
+          </CardContent>
+        </Card>
 
-      {/* Consent disclosure before connecting Gmail / Mac Contacts (Story 62.2) */}
-      {consentDialog}
+        {/* Consent disclosure before connecting Gmail / Mac Contacts (Story 62.2) */}
+        {consentDialog}
 
-      {/* AI Agent Access panel (Story 69.9) */}
-      <MCPSettingsSection />
+        {/* AI Agent Access panel (Story 69.9) */}
+        <MCPSettingsSection {...assistantGuide.mcpSectionProps} />
 
-      {/* Integration Detail Dialog (AC4) */}
-      <IntegrationDetailDialog
-        open={detailOpen}
-        onOpenChange={(open) => {
-          setDetailOpen(open);
-          if (!open) setFocusConsent(false);
-        }}
-        service={currentDetailService}
-        focusConsent={focusConsent}
-        onRefresh={handleRefresh}
-        onDisconnect={handleDisconnectRequest}
-        onConsentChange={() => {
-          void actions.onConsentChange?.();
-        }}
-        onConsentGranted={actions.onConsentGranted}
-        onTriggerImport={
-          currentDetailService?.id === 'macContacts'
-            ? handleMacContactsImport
-            : undefined
-        }
-        onResetImports={
-          currentDetailService?.id === 'macContacts'
-            ? () => setResetOpen(true)
-            : undefined
-        }
-      />
+        {/* Integration Detail Dialog (AC4) */}
+        <IntegrationDetailDialog
+          open={detailOpen}
+          onOpenChange={(open) => {
+            setDetailOpen(open);
+            if (!open) setFocusConsent(false);
+          }}
+          service={currentDetailService}
+          focusConsent={focusConsent}
+          onRefresh={handleRefresh}
+          onDisconnect={handleDisconnectRequest}
+          onConsentChange={() => {
+            void actions.onConsentChange?.();
+          }}
+          onConsentGranted={actions.onConsentGranted}
+          onTriggerImport={
+            currentDetailService?.id === 'macContacts'
+              ? handleMacContactsImport
+              : undefined
+          }
+          onResetImports={
+            currentDetailService?.id === 'macContacts'
+              ? () => setResetOpen(true)
+              : undefined
+          }
+        />
 
-      {/* Apple Contacts Welcome Modal (Story 9-5) */}
-      <AppleContactsWelcomeModal
-        open={showWelcomeModal}
-        onOpenChange={setShowWelcomeModal}
-        sampleNames={welcomeModalData.sampleNames}
-        contactCount={welcomeModalData.contactCount}
-        permissionBlocked={welcomeModalData.permissionBlocked}
-        onImportComplete={() => {
-          setShowWelcomeModal(false);
-          // Refresh the macContacts service status to update the card
-          actions.onRefresh('macContacts').catch(() => {});
-        }}
-        onDismiss={() => {
-          setShowWelcomeModal(false);
-        }}
-      />
+        {/* Apple Contacts Welcome Modal (Story 9-5) */}
+        <AppleContactsWelcomeModal
+          open={showWelcomeModal}
+          onOpenChange={setShowWelcomeModal}
+          sampleNames={welcomeModalData.sampleNames}
+          contactCount={welcomeModalData.contactCount}
+          permissionBlocked={welcomeModalData.permissionBlocked}
+          onImportComplete={() => {
+            setShowWelcomeModal(false);
+            // Refresh the macContacts service status to update the card
+            actions.onRefresh('macContacts').catch(() => {});
+          }}
+          onDismiss={() => {
+            setShowWelcomeModal(false);
+          }}
+        />
 
-      {/* Disconnect Confirmation Dialog (Task 4.4) */}
-      <AlertDialog open={disconnectOpen} onOpenChange={setDisconnectOpen}>
-        <AlertDialogContent data-testid="disconnect-confirmation-dialog">
-          <AlertDialogHeader>
-            <AlertDialogTitle>
-              {tCompanies('disconnectTitle', {
-                name: disconnectService?.name || '',
-              })}
-            </AlertDialogTitle>
-            <AlertDialogDescription>
-              {tCompanies('disconnectDescription', {
-                name: disconnectService?.name || '',
-              })}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel
-              disabled={disconnecting}
-              data-testid="disconnect-cancel-button"
-            >
-              {tCommon('cancel')}
-            </AlertDialogCancel>
-            <Button
-              variant="destructive"
-              onClick={handleDisconnectConfirm}
-              disabled={disconnecting}
-              data-testid="disconnect-confirm-button"
-            >
-              {disconnecting ? (
-                <>
-                  <Loader2 className="h-4 w-4 animate-spin mr-2" />
-                  {tCompanies('disconnecting')}
-                </>
-              ) : (
-                tCompanies('disconnect')
-              )}
-            </Button>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+        {/* Disconnect Confirmation Dialog (Task 4.4) */}
+        <AlertDialog open={disconnectOpen} onOpenChange={setDisconnectOpen}>
+          <AlertDialogContent data-testid="disconnect-confirmation-dialog">
+            <AlertDialogHeader>
+              <AlertDialogTitle>
+                {tCompanies('disconnectTitle', {
+                  name: disconnectService?.name || '',
+                })}
+              </AlertDialogTitle>
+              <AlertDialogDescription>
+                {tCompanies('disconnectDescription', {
+                  name: disconnectService?.name || '',
+                })}
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel
+                disabled={disconnecting}
+                data-testid="disconnect-cancel-button"
+              >
+                {tCommon('cancel')}
+              </AlertDialogCancel>
+              <Button
+                variant="destructive"
+                onClick={handleDisconnectConfirm}
+                disabled={disconnecting}
+                data-testid="disconnect-confirm-button"
+              >
+                {disconnecting ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin mr-2" />
+                    {tCompanies('disconnecting')}
+                  </>
+                ) : (
+                  tCompanies('disconnect')
+                )}
+              </Button>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
 
-      {/* Reset Apple Contacts Import Confirmation */}
-      <AlertDialog open={resetOpen} onOpenChange={setResetOpen}>
-        <AlertDialogContent data-testid="reset-imports-confirmation-dialog">
-          <AlertDialogHeader>
-            <AlertDialogTitle>
-              {t('settings.integrations.macContacts.resetConfirm.title')}
-            </AlertDialogTitle>
-            <AlertDialogDescription>
-              {t('settings.integrations.macContacts.resetConfirm.description', {
-                count:
-                  services.find((s) => s.id === 'macContacts')?.status
-                    .lastImportStats?.created ?? 0,
-              })}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel
-              disabled={resetting}
-              data-testid="reset-cancel-button"
-            >
-              {tCommon('cancel')}
-            </AlertDialogCancel>
-            <AlertDialogAction
-              onClick={handleResetConfirm}
-              disabled={resetting}
-              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-              data-testid="reset-confirm-button"
-            >
-              {resetting ? (
-                <>
-                  <Loader2 className="h-4 w-4 animate-spin mr-2" />
-                  {t('settings.integrations.macContacts.resetting')}
-                </>
-              ) : (
-                t('settings.integrations.macContacts.resetConfirm.confirm')
-              )}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
-    </div>
+        {/* Reset Apple Contacts Import Confirmation */}
+        <AlertDialog open={resetOpen} onOpenChange={setResetOpen}>
+          <AlertDialogContent data-testid="reset-imports-confirmation-dialog">
+            <AlertDialogHeader>
+              <AlertDialogTitle>
+                {t('settings.integrations.macContacts.resetConfirm.title')}
+              </AlertDialogTitle>
+              <AlertDialogDescription>
+                {t(
+                  'settings.integrations.macContacts.resetConfirm.description',
+                  {
+                    count:
+                      services.find((s) => s.id === 'macContacts')?.status
+                        .lastImportStats?.created ?? 0,
+                  }
+                )}
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel
+                disabled={resetting}
+                data-testid="reset-cancel-button"
+              >
+                {tCommon('cancel')}
+              </AlertDialogCancel>
+              <AlertDialogAction
+                onClick={handleResetConfirm}
+                disabled={resetting}
+                className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                data-testid="reset-confirm-button"
+              >
+                {resetting ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin mr-2" />
+                    {t('settings.integrations.macContacts.resetting')}
+                  </>
+                ) : (
+                  t('settings.integrations.macContacts.resetConfirm.confirm')
+                )}
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+      </div>
+    </>
   );
 };
 

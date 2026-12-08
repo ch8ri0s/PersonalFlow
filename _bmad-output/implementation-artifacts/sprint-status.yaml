@@ -871,7 +871,7 @@ development_status:
   92-1-one-host-table-with-a-launch-path-that-survives-updates: done
   92-2-the-skills-rendered-from-the-catalog: backlog
   92-3-one-writer-places-personalflow-in-an-assistants-config: backlog
-  92-4-pick-an-assistant-in-settings: backlog
+  92-4-pick-an-assistant-in-settings: in-progress
   92-5-connect-a-named-assistant-in-one-confirmation: backlog
   92-6-a-copyable-setup-for-any-other-assistant: backlog
   92-7-approve-an-assistant-at-its-first-connection: backlog

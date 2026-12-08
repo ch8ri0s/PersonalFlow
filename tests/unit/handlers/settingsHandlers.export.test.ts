@@ -96,6 +96,7 @@ describe('Settings Export Database Handler (AC4)', () => {
         'kg:settings:getAll',
         'kg:settings:getDatabaseInfo',
         'kg:settings:showDatabaseFolder',
+        'kg:settings:listAssistants',
         'kg:settings:getEncryptionStatus',
         'kg:settings:exportDatabase',
         'kg:settings:getNotesPath',

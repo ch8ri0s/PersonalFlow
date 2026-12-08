@@ -1272,6 +1272,18 @@
           "description": "Un exemple d'appel {{tool}} et le JSON exact que PersonalFLOW renvoie avec les réglages par défaut : les adresses e-mail, les numéros de téléphone, les notes et les observations sont omis, et la réponse les nomme sous omitted_fields.",
           "requestLabel": "Requête",
           "responseLabel": "Réponse"
+        },
+        "skill": {
+          "link": "Lire la compétence PersonalFLOW",
+          "title": "Compétence PersonalFLOW",
+          "description": "Les instructions qu'un assistant lit pour utiliser PersonalFLOW. Vous pouvez les lire ici et les copier dans les compétences d'un assistant ; rien ne peut être modifié ici.",
+          "textLabel": "Texte de la compétence ({{name}}/SKILL.md)",
+          "loading": "Chargement de la compétence…",
+          "loadFailed": "Impossible de charger la compétence. Fermez cette fenêtre et réessayez.",
+          "copy": "Copier",
+          "copyLabel": "Copier le texte de la compétence",
+          "copied": "Copié",
+          "close": "Fermer"
         }
       },
       "consentBlockedLabel": "Bloqué par le consentement",

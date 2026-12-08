@@ -12,12 +12,16 @@
  *   letting the real plugins register against a recording stand-in for
  *   `McpServer`. Prompt registration reads no services, which is why no
  *   database and no `initialize()` is needed here.
+ * - Refusals — the answers the proxy gives when PersonalFLOW cannot serve a
+ *   call (`PROXY_REFUSAL_MESSAGES`, Story 70.5), so the skill explains every
+ *   code with the exact message the assistant receives (Story 92.2).
  */
 
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { catalogForProfile } from '../catalog';
 import type { AgentProfile, AgentToolClass } from '../catalog/types';
 import type { MCPPlugin } from '../types';
+import { PROXY_REFUSAL_MESSAGES } from '../proxy/toolRelay';
 
 import { ContactsPlugin } from '../plugins/contacts/contacts.plugin';
 import { RelationshipsPlugin } from '../plugins/relationships/relationships.plugin';
@@ -41,9 +45,16 @@ export interface SkillPrompt {
   plugin: string;
 }
 
+/** One proxy refusal: the code an assistant receives and its message. */
+export interface SkillRefusal {
+  code: string;
+  message: string;
+}
+
 export interface SkillCatalog {
   tools: SkillTool[];
   prompts: SkillPrompt[];
+  refusals: SkillRefusal[];
 }
 
 /** Shape of the config object `registerPrompt` takes. */
@@ -81,9 +92,17 @@ function collectPrompts(): SkillPrompt[] {
   return [...prompts.values()];
 }
 
+function collectRefusals(): SkillRefusal[] {
+  return Object.entries(PROXY_REFUSAL_MESSAGES).map(([code, message]) => ({
+    code,
+    message,
+  }));
+}
+
 /**
- * The tools of `profile` (default `full`; per-profile Skills are 69.11) and
- * every prompt.
+ * The tools of `profile`, every prompt and every proxy refusal. The default
+ * profile is `full`: the one every named host gets, so the one skill covers
+ * them all (a slim-profile skill is deferred).
  */
 export function collectSkillCatalog(
   profile: AgentProfile = 'full'
@@ -94,5 +113,5 @@ export function collectSkillCatalog(
     description: entry.description,
     class: entry.class,
   }));
-  return { tools, prompts: collectPrompts() };
+  return { tools, prompts: collectPrompts(), refusals: collectRefusals() };
 }

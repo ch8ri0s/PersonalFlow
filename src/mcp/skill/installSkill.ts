@@ -6,13 +6,18 @@
  * create `<dir>/use-personalflow/SKILL.md`. Nothing is guessed — an agent
  * harness decides where its skills live, and writing to a default we invented
  * would scatter files the user never asked for.
+ *
+ * The files written are the Skill Pack list (`renderSkillPackFiles`, Story
+ * 92.2), the same list the Skill Pack ZIP is built from, so the folder cannot
+ * drift from the ZIP.
  */
 
 import * as nodeFs from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
+import { renderSkillPackFiles, SKILL_DIR_NAME } from './skillPack';
 
 /** Subdirectory created inside the caller's skills directory. */
-export const SKILL_DIR_NAME = 'use-personalflow';
+export { SKILL_DIR_NAME };
 
 /** The slice of `node:fs` this module needs — injectable for tests. */
 export interface SkillFs {
@@ -21,7 +26,7 @@ export interface SkillFs {
 }
 
 /**
- * Write the skill document, returning the path written.
+ * Write the skill folder, returning the path of the SKILL.md written.
  *
  * @param targetDir Skills directory, e.g. `~/.claude/skills`.
  * @param content   Rendered SKILL.md.
@@ -37,10 +42,11 @@ export function installSkill(
     );
   }
 
-  const dir = join(targetDir.trim(), SKILL_DIR_NAME);
-  fs.mkdirSync(dir, { recursive: true });
-
-  const file = join(dir, 'SKILL.md');
-  fs.writeFileSync(file, content, 'utf8');
-  return file;
+  const root = targetDir.trim();
+  for (const file of renderSkillPackFiles(content)) {
+    const target = join(root, ...file.path.split('/'));
+    fs.mkdirSync(dirname(target), { recursive: true });
+    fs.writeFileSync(target, file.content, 'utf8');
+  }
+  return join(root, SKILL_DIR_NAME, 'SKILL.md');
 }

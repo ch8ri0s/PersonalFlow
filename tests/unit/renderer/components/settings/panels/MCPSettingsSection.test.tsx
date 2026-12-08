@@ -507,6 +507,21 @@ describe('MCPSettingsSection (Story 69.9)', () => {
     expect(writeText.mock.calls[0][0]).toContain('personalflow');
   });
 
+  it('offers the skills link in the expanded snippet panel (Story 92.2)', async () => {
+    await renderPanel();
+    expect(screen.queryByRole('button', { name: enMcp.skill.link })).toBeNull();
+
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('mcp-config-toggle'));
+    });
+
+    expect(
+      within(screen.getByTestId('mcp-config-section')).getByRole('button', {
+        name: enMcp.skill.link,
+      })
+    ).toHaveAttribute('aria-haspopup', 'dialog');
+  });
+
   it('shows copyable Claude Code and Codex snippets from the main process (Story 70.5)', async () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.assign(navigator, { clipboard: { writeText } });

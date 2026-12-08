@@ -33,6 +33,17 @@ export interface DatabaseInfo {
   version?: string;
 }
 
+/**
+ * The rendered agent skill (Story 92.2), returned by getAgentSkill.
+ * snake_case: settingsClient does not transform keys.
+ */
+export interface AgentSkill {
+  /** The rendered `use-personalflow/SKILL.md`, shown as raw text. */
+  skill_md: string;
+  /** The skill's folder name, `use-personalflow`. */
+  skill_name: string;
+}
+
 /** How a consent write was audited: a new entry, a no-op, or a failed write. */
 export type ConsentAuditStatus = 'recorded' | 'unchanged' | 'failed';
 
@@ -96,6 +107,9 @@ export interface SettingsOperations {
 
   /** Get database info. Channel: kg:settings:getDatabaseInfo */
   getDatabaseInfo: () => Promise<ServiceResult<DatabaseInfo>>;
+
+  /** The rendered agent skill text (Story 92.2). Channel: kg:settings:getAgentSkill */
+  getAgentSkill: () => Promise<ServiceResult<AgentSkill>>;
 
   /** Show database folder in OS file manager. Channel: kg:settings:showDatabaseFolder */
   showDatabaseFolder: () => Promise<ServiceResult<void>>;

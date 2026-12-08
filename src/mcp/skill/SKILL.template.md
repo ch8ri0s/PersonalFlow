@@ -121,11 +121,22 @@ they change it in PersonalFLOW.
 Every call you make is recorded in PersonalFLOW's audit log — scope only, never
 contact data. The user can see what you looked at.
 
-**While the PersonalFLOW app is open, this server is read-only.** The app is
-the only process allowed to write the database. If it was open when this
-server started, audit entries are not recorded. Whenever it is open, `write`
-and `propose-only` tools answer `TOOL_OFF` with a message saying so. The fix is
-closing the app, not changing Settings.
+## When PersonalFLOW cannot answer
+
+Every tool except `start-personalflow` answers through the PersonalFLOW app
+on the user's computer. When the app cannot serve a call, the call returns an error whose JSON carries a
+`code` and a `message` written so you can pass it on. Relay that message in
+your own words, do not report a broken server, and do not retry in a loop:
+
+{{REFUSAL_TABLE}}
+
+On `LEDGER_NOT_RUNNING`, offer to open the app with `start-personalflow`. It
+is served by the connection itself, so it is in the server's tool list but not
+in the table below, and it does nothing but open PersonalFLOW. When it answers
+that PersonalFLOW is starting or already running, wait a few seconds and try
+the request once more; if that fails too, or `start-personalflow` itself
+returns an error, relay its message. No contact data is served while the app
+is closed.
 
 ## Tools
 
@@ -213,8 +224,8 @@ re-propose, and do not try to merge or update the existing contact yourself.
 
 ## Keeping the CRM current from email
 
-When you also have an email tool on this connection, you are the bridge the
-user chose instead of an in-app mailbox scan. These tools exist for exactly
+When you also have an email tool on this connection, you are how the user
+keeps PersonalFLOW current from their mail. These tools exist for exactly
 that, and the `triage-inbox` prompt walks through them:
 
 - **`record-interaction`** — the user exchanged mail (or met, or called) with a
@@ -223,11 +234,11 @@ that, and the `triage-inbox` prompt walks through them:
   is harmless, and it stores no subject, body or address. This is what keeps
   "last contacted" honest in the app.
 - **`propose-contact`** — a correspondent who is *not* in the graph. It queues
-  a suggestion the user reviews and approves in the app, after the same noise
-  filter and dedup the in-app scan applies. **Do not use `add-contact` for
-  people you discovered on your own**: the user confirms every AI-derived
-  contact before it enters the graph. Reserve `add-contact` for people the user
-  asked you to add.
+  a suggestion the user reviews and approves in the app, after the noise
+  filter and dedup PersonalFLOW applies to every proposed contact. **Do not
+  use `add-contact` for people you discovered on your own**: the user confirms
+  every AI-derived contact before it enters the graph. Reserve `add-contact`
+  for people the user asked you to add.
 
   Pass `origin` to say where the person's details came from:
   `"host_connector"` (one of your own connectors, such as the mailbox),
@@ -279,6 +290,18 @@ the user; they delete it in the app.
 ## Prompts
 
 {{PROMPT_TABLE}}
+
+## Keeping this skill up to date
+
+This skill was written for PersonalFLOW {{VERSION}}, and its tool table is the
+tool list of that version. The server's own tool list is always current. Check
+whether this skill is out of date only when a call fails because the tool is
+unknown, or when the user says PersonalFLOW was updated: then compare the
+version the server reports with this skill's `metadata.version`. If they
+differ, trust the server's list and tell the user once that the skill is out
+of date. The current text is in PersonalFLOW → Settings → Integrations → AI
+Agent Access, under the setup section, ready to copy into the assistant's
+skills.
 
 ## Reporting back
 

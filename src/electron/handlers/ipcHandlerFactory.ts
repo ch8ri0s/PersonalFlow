@@ -525,6 +525,9 @@ export class IPCHandlerFactory {
       'client_secret',
       'refresh_token',
       'access_token',
+      // Story 90.1: whole vCard files (`bulk-import:import-vcard` is audited)
+      'content_base64',
+      'contentBase64',
     ];
 
     for (const key of Object.keys(sanitized)) {

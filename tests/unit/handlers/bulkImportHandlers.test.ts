@@ -203,6 +203,7 @@ Alice,Williams,alice@example.com,,Widget Co`;
         'bulk-import:get-session',
         'bulk-import:detect-duplicates',
         'bulk-import:cancel-import',
+        'bulk-import:import-vcard',
       ]);
     });
   });

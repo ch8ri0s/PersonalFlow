@@ -24,6 +24,12 @@ export interface BulkImportOptions {
    * when the user picked "Skip Duplicates (Recommended)".
    */
   duplicate_handling?: 'skip' | 'update' | 'create_anyway';
+  /**
+   * Similarity a match must reach to count as an existing duplicate. Absent:
+   * the helper's long-standing 0.7 (CSV, unchanged). The vCard import passes
+   * `DEFAULT_DEDUP_CONFIG.thresholds.autoMerge` (Story 90.1).
+   */
+  duplicate_threshold?: number;
   create_relations?: boolean;
   fail_on_error?: boolean;
   user_id?: string;

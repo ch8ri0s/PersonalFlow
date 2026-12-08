@@ -9,6 +9,9 @@ import type { Entity } from '../../EntityService.types';
 import type { BulkImportItem } from './types';
 import type { DeduplicationService } from '../deduplication/DeduplicationService';
 
+/** The threshold CSV import has always used (kept when none is passed). */
+const DEFAULT_CONTACT_DUPLICATE_THRESHOLD = 0.7;
+
 export class BulkImportDuplication {
   private deduplicationService?: DeduplicationService;
 
@@ -20,15 +23,18 @@ export class BulkImportDuplication {
   }
 
   /**
-   * Find duplicate entity for deduplication
+   * Find duplicate entity for deduplication.
+   *
+   * @param threshold - contact similarity floor; defaults to 0.7 (CSV).
    */
   async findDuplicate(
-    item: BulkImportItem
+    item: BulkImportItem,
+    threshold: number = DEFAULT_CONTACT_DUPLICATE_THRESHOLD
   ): Promise<ServiceResult<Entity | null>> {
     try {
       switch (item.entity_type) {
         case 'Contact':
-          return await this.findDuplicateContact(item.data);
+          return await this.findDuplicateContact(item.data, threshold);
         case 'Company':
           return await this.findDuplicateCompany(item.data);
         case 'Email':
@@ -49,7 +55,8 @@ export class BulkImportDuplication {
    * Find duplicate contact
    */
   private async findDuplicateContact(
-    data: Record<string, any>
+    data: Record<string, any>,
+    threshold: number
   ): Promise<ServiceResult<Entity | null>> {
     // Prefer DeduplicationService canonical pipeline when available
     if (this.deduplicationService) {
@@ -69,7 +76,7 @@ export class BulkImportDuplication {
 
       const flatResult = await this.deduplicationService.findDuplicatesFlat(
         entity,
-        { threshold: 0.7, entityType: 'Contact', maxCandidates: 1 }
+        { threshold, entityType: 'Contact', maxCandidates: 1 }
       );
 
       if (flatResult.success && flatResult.data && flatResult.data.length > 0) {
@@ -87,7 +94,7 @@ export class BulkImportDuplication {
         last_name: data.last_name,
         email: data.email,
       },
-      similarity_threshold: 0.7,
+      similarity_threshold: threshold,
       max_results: 1,
     });
 

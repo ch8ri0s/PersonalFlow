@@ -1,46 +1,60 @@
 ---
-title: Implementation readiness — sprint-planning gate 2026-12-05
-checked: 2026-12-05
-baseline: origin/dev cf5880e4c (after PR #1120)
-gate_current: 'FAIL for the Contact-Focused Release (no epics trace FR-L1..FR-L30; architecture contradicts FR-L17/FR-L21; UX spines and PRD disagree). In-flight Assistant Front-End epics (70, 71, 72, 77) unaffected.'
-decision: 'Olivier: save the findings. Tracker not regenerated or edited.'
-previous: reviews/implementation-readiness-report-2026-11-25.md
+title: Implementation readiness — sprint-planning gate 2026-12-07
+checked: 2026-12-07
+baseline: origin/dev 198ca814a (after PR #1139), plus PR #1141 (Epics 89–94, open)
+gate_current: "CONCERNS for the Contact-Focused Release: implementable once PR #1141 merges. All five 2026-12-05 blockers resolved. Concern 2 (PRD lagging the architecture) fixed in the same PR as this report."
+decision: "Olivier: fix concern 2 first, then save the findings. Tracker not regenerated; the Epic 89–94 rows were hand-added in PR #1141."
+previous: reviews/implementation-readiness-report-2026-12-05.md
 ---
 
-# Implementation readiness — sprint-planning gate 2026-12-05
+# Implementation readiness — sprint-planning gate 2026-12-07
 
-**Question:** could a developer implement the next stories without inventing decisions nothing records?
+**Question:** could a developer implement Epics 89–94 without inventing decisions nothing records?
 
-**Verdict: FAIL for the Contact-Focused Release** (`bmad-sprint-planning`, run "with the latest update on prd and spec").
+**Verdict: CONCERNS.** The plan is implementable once PR #1141 merges. Nothing left is a blocker.
 
-**Inputs read as "the latest PRD and spec":**
+**Inputs read:**
 
-- PRD: `prds/prd-PersonalFlow-2026-11-25/prd.md` (final, updated 2026-11-26, `FR-L1`–`FR-L30`) with its `addendum.md`.
-- Spec: the UX spines `ux-designs/ux-PersonalFlow-2026-11-26/EXPERIENCE.md` and `DESIGN.md` (draft, updated 2026-11-27) with `review-prd-consistency.md`. No `bmad-spec` output dated after the PRD exists.
+- PRD: `prds/prd-PersonalFlow-2026-11-25/prd.md` (final; updated 2026-12-07 by this run, see concern 2).
+- Architecture: `architecture.md` AD-29 to AD-32 (PRs #1135, #1136, #1137).
+- UX: `ux-designs/ux-PersonalFlow-2026-11-26/EXPERIENCE.md` and `DESIGN.md` (draft, updated 2026-12-07, PR #1138) with `reconcile-prd-2026-12-05.md`.
+- Epics: `epics/program-contact-focused-release.md` and `epic-89` to `epic-94` (51 stories), on the PR #1141 branch.
 
-**Scope of the verdict.** The FAIL applies to the new release only. The in-flight Assistant Front-End epics (70, 71, 72, 77) stay on the roadmap (PRD §6.2), and 77.3 and 77.4 merged this week. Nothing about them changed in this run.
+## The 2026-12-05 findings
 
-## Findings (by severity)
+| #   | 2026-12-05 finding                            | Now                                                                                    |
+| --- | --------------------------------------------- | -------------------------------------------------------------------------------------- |
+| 1   | No epics trace FR-L1 to FR-L30                | Resolved by PR #1141: Epics 89–94; every FR, NFR-CF and UX-DR is cited in a story body |
+| 2   | Architecture contradicts the PRD on local AI  | Resolved on dev: AD-29 (Ollama only, Gemma retired), AD-30 to AD-32; Q3 and Q9 closed  |
+| 3   | UX spines and PRD disagree                    | Resolved on dev: PRD #1131, UX #1133 and #1138                                         |
+| 4   | FR-L ID collision with Epic 24                | Resolved by PR #1141: `FR-CF` row in the epics index namespacing table                 |
+| 5   | Tracker does not reflect the PRD §8 overrides | Resolved by PR #1141: Epic 8, 69, 82, 84 and 85 rows hand-edited with reasons          |
 
-| #   | Severity    | Finding                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         | Where                                                                                         | Fix with                                                                   |
-| --- | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
-| 1   | **Blocker** | **No epics or stories trace `FR-L1`–`FR-L30`.** Onboarding rework, vCard import, hiding sources, the upgrade path (FR-L28), phone/email lookup, the graph standing alone, Ollama as default, guided setup, and the assistant connection have no epic, story or spec. A search of `_bmad-output`, `specs`, `docs` and `.scratch` for `FR-L7`–`FR-L30`, "Contact-Focused" and the PRD path finds only the PRD and UX folders.                                                                                                                                                                                                     | `epics/`                                                                                      | `bmad-create-epics-and-stories`                                            |
-| 2   | **Blocker** | **Architecture contradicts the PRD on local AI.** `architecture.md:502` records "Local generation model: `onnx-community/gemma-3-1b-it-ONNX` … AI provider modes: local default, Ollama fallback". FR-L17 makes Ollama the default; FR-L21 drops the bundled generation model (unreachable, deleted on upgrade). PRD §10 says Q3 (ChatGPT desktop verification) and Q9 (recommended model, memory floor, SM-L4 threshold) must close before architecture closes; both are open.                                                                                                                                                 | `architecture.md:502`; PRD §10                                                                | Close Q3/Q9, then `bmad-architecture` amendment naming the AD it overrides |
-| 3   | **High**    | **UX spines and PRD disagree on the flow.** The product owner's decisions of 2026-11-27 changed what the PRD states, and the PRD was not updated. `review-prd-consistency.md`: 0 critical, 4 high, 8 medium, 11 low. High: F1 the copyable setup FR-L24 relies on has no screen; F2 the spines say skills have no FR, but the AFE PRD owns them (FR-16–FR-19) and FR-L23 constrains them; F3 self-registration in every assistant is assumed, verified only for ChatGPT (FR-L25); F4 the completion step no longer offers "connect an assistant" / "set up local AI" (FR-L6, UJ-L1). Epics written now would inherit the drift. | `ux-PersonalFlow-2026-11-26/review-prd-consistency.md`                                        | `bmad-prd` update (absorb the 2026-11-27 decisions) or `bmad-ux`           |
-| 4   | Medium      | **Requirement-ID collision.** Epic 24 (licensing) already uses `FR-L1`–`FR-L6` and `NFR-L1`–`NFR-L2`. The new PRD reuses `FR-L1`–`FR-L30`. The epics index has a namespacing table for this; give the Contact-Focused track its own prefix there (e.g. `FR-CF`) before epics cite it.                                                                                                                                                                                                                                                                                                                                           | `epics/epic-24-premium-feature-licensing.md:13`; `epics/index.md` (FR Namespacing Convention) | `bmad-create-epics-and-stories` (index table)                              |
-| 5   | Low         | **PRD §8 overrides are not reflected in the tracker.** Epic 8 (`done`) is superseded by FR-L1–FR-L6, so the onboarding rework is new work, not a reopen. Epic 82 is reshaped by FR-L22, FR-L24, FR-L25 (its row still says "Cut 2; run bmad-ux before dev"). Of Epic 85 only the hiding intent applies (its row still gates on Epics 70, 77, 78 per FR-36, which PRD §8 overrides). Matters once the new epics are authored.                                                                                                                                                                                                    | `implementation-artifacts/sprint-status.yaml` (`epic-8`, `epic-82`, `epic-85`)                | Hand edit when the new epics are registered                                |
+## Concerns (by severity)
 
-**Suggested order:** 3 → 2 → 4 → 1 → 5. Reconcile PRD and UX first, then close Q3/Q9 and amend the architecture, then write the epics against a stable, prefixed requirement set, then register them in the tracker.
+| #   | Severity | Concern                                                                                                                                                                                                                                                                                                               | Where                                                         | Fix with                                          |
+| --- | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- | ------------------------------------------------- |
+| 1   | Medium   | **The stories exist only on the PR #1141 branch.** No story starts until it merges; the tracker rows are there too.                                                                                                                                                                                                   | PR #1141                                                      | Merge #1141                                       |
+| 2   | Medium   | **PRD lagged the architecture and UX.** §10 listed Q3 and Q9 as open; FR-L18 had no `ollama_outdated` or below-memory-floor state and no model; SM-L4 read "to set with Q9"; FR-L25 was still a goal. **Fixed 2026-12-07** in the same PR as this report (PRD memlog entries 58–60).                                  | `prds/prd-PersonalFlow-2026-11-25/prd.md`                     | Done (`bmad-prd` update)                          |
+| 3   | Low      | **Small UX decisions recorded nowhere.** Whether the upgrade dialog shows before or after the first screen loads (rest of OQ9); whether the install row's "ollama.com" is a link (OQ16). OQ1 privacy sentences and OQ17 mock strings are sample copy, fine behind i18n keys. DESIGN visual items 1, 2 and 4 are open. | `EXPERIENCE.md` Open Questions; `DESIGN.md` open visual items | `bmad-ux`, or decide while building 94.x and 91.x |
+| 4   | Low      | **"89, 90 and 91 in parallel" has cross-epic links.** 91.5 needs 90.4; 91.9 and 92.4 need 90.7. Recorded in the stories; schedule 90.4 and 90.7 early.                                                                                                                                                                | `epic-91`, `epic-92`                                          | Ordering only                                     |
 
-## Carried from 2026-11-25
+## What the PRD update changed (concern 2)
 
-- **Epic 60:** run `bmad-correct-course` before any story starts (predates Epic 62's consent model). Row still `backlog`.
-- **70.1 tmpdir fallback naming** (predictable `pf-ledger-<hash>` on a shared `/tmp`; fails closed): owner decision still open in `deferred-work.md`.
-- **70.9** (Windows named pipe + DACL) is still `backlog`: ship before Alpha Wave 1 on Windows, or amend AD-21 to scope Alpha Wave 1 to macOS and Linux.
+- **FR-L18:** two states added: Ollama older than the app needs, and a computer below the memory floor (8 GB on Apple Silicon, 16 GB on Intel Macs, Windows and other machines without a supported GPU), shown like a system too old for Ollama. Model named: `qwen3.5:4b-q4_K_M`, alternative `qwen3.5:9b-q4_K_M`, provisional until the evaluation.
+- **FR-L19 and SM-L4:** the bar is set by the evaluation story (Epic 91), which also confirms the model and the minimum Ollama version.
+- **FR-L24, FR-L25, FR-L33:** Claude Desktop and the ChatGPT desktop app are Supported with guided registration on macOS (Q3, 2026-12-07; ChatGPT on the Free plan). FR-L25 is no longer a goal; the release smoke test repeats the check. Claude Desktop's skills are a guided upload step. On Windows both are "Not verified", because AD-30's Windows paths are untested (the PRD said "Yes" for Claude Desktop on Windows; Story 92.1 already marks Windows entries Not verified).
+- **§10 and §11:** Q3, Q9 and A-3 closed. The addendum points to AD-29, AD-30 and the two research files.
+
+## Carried from 2026-12-05
+
+- **Epic 60:** run `bmad-correct-course` before any story starts. Row still `backlog`.
+- **70.1 tmpdir fallback naming:** owner decision still open in `deferred-work.md`.
+- **70.9** (Windows named pipe + DACL) still `backlog`. Epic 92 handles this: without 70.9, Windows entries are Not verified or manual.
 
 ## Tracking reconciliation
 
-- **Not regenerated, not edited.** FAIL stops before tracking, and the generator must never run for real on this hand-maintained tracker (planning `README.md`).
-- `sprint_plan.py validate`: valid, no problems.
-- `npm run check:sprint-status`: 0 unexplained, 0 stale exceptions, 38 explained.
-- Parallel-run check: no sibling worktree has uncommitted changes to this file or `sprint-status.yaml`. (`gh pr list` failed on TLS, so open PRs were not checked.)
+- **Not regenerated.** The generator must not run on this hand-maintained tracker. The six epics and 51 stories were hand-added in PR #1141.
+- `sprint_plan.py validate` on the PR #1141 copy of `sprint-status.yaml`: valid, no problems.
+- `npm run check:sprint-status`: not run locally (this worktree is behind dev); the PR's own Sprint-status consistency job covers it.
+- Parallel-run check: the only open PR touching `sprint-status.yaml` is #1141, from this session.

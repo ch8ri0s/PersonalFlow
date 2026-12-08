@@ -11,7 +11,6 @@
  * `AIProviderManager`) is the only prober. Registered from
  * `registerAiProviderHandlers`.
  */
-import { z } from 'zod';
 import type { IPCHandlerFactory } from '../ipcHandlerFactory';
 import type { AiProviderHandlerServices } from './ai-provider-services.types';
 import type { AIProviderManager } from '../../../services/ai/AIProviderManager';
@@ -66,7 +65,7 @@ export function registerLocalAIStatusHandlers(
 
   factory.register({
     channel: 'ai:getOllamaStatus',
-    schema: z.object({}),
+    schema: schemas.ai.getOllamaStatus,
     rateLimit: { maxRequests: 30, windowMs: 60000 },
     requires: requiresAIProviderManager,
     handler: async (_params, _event, _context, aiProviderManager) => {

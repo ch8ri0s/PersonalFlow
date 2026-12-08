@@ -219,6 +219,7 @@ export const aiCheckHardwareSchema = z.object({});
 export const aiGetHardwareProfileSchema = z.object({});
 export const aiResetHardwareProfileSchema = z.object({});
 export const aiGetPendingHardwareRecommendationSchema = z.object({});
+export const aiGetOllamaStatusSchema = z.object({});
 /** `ai:getLocalAIStatus` (Story 91.2): `recheck` forces a fresh status read. */
 export const aiGetLocalAIStatusSchema = z.object({
   recheck: z.boolean().optional(),
@@ -267,5 +268,6 @@ export const aiSchemas = {
   getHardwareProfile: aiGetHardwareProfileSchema,
   resetHardwareProfile: aiResetHardwareProfileSchema,
   getPendingHardwareRecommendation: aiGetPendingHardwareRecommendationSchema,
+  getOllamaStatus: aiGetOllamaStatusSchema,
   getLocalAIStatus: aiGetLocalAIStatusSchema,
 };

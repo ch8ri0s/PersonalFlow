@@ -29,6 +29,12 @@ import {
   buildUserUpdateData,
 } from './helpers/UserCRUDHelper';
 import { UserSessionService } from './UserSessionService';
+import {
+  deriveOnboardingStatus,
+  readOnboardingStatus,
+  ONBOARDING_STEP_COUNT,
+  type OnboardingStatus,
+} from './helpers/onboardingStatus';
 import type {
   UserOptions,
   UserEntity,
@@ -435,26 +441,17 @@ export class UserService extends BaseService {
   }
 
   /**
-   * Get onboarding status for the current user
+   * Get onboarding status for the current user — the single reader (AD-32).
+   * Delegates to the leaf `readOnboardingStatus`, which the pre-init early
+   * IPC handler also calls, so both answer the same for the same row.
    */
-  async getOnboardingStatus(): Promise<
-    ServiceResult<{ completed: boolean; step: number }>
-  > {
+  async getOnboardingStatus(): Promise<ServiceResult<OnboardingStatus>> {
     return safeExecute(
       async () => {
-        const userResult = await this.getCurrentUser();
-        if (!userResult.data) {
-          return { completed: false, step: 0 };
+        if (!this.db) {
+          throw new Error('Database not available');
         }
-
-        const props = userResult.data.properties as Record<string, any>;
-        const completed =
-          props.onboarding_completed === 1 ||
-          props.onboarding_completed === true;
-        const step =
-          typeof props.onboarding_step === 'number' ? props.onboarding_step : 0;
-
-        return { completed, step };
+        return readOnboardingStatus(this.db as IDatabaseAccess);
       },
       {
         service: this.serviceName,
@@ -464,12 +461,13 @@ export class UserService extends BaseService {
   }
 
   /**
-   * Update onboarding step and/or mark as completed
+   * Update onboarding step and/or mark as completed. Returns the status the
+   * reader derives from the written values.
    */
   async updateOnboardingStatus(
     step: number,
     completed: boolean
-  ): Promise<ServiceResult<{ completed: boolean; step: number }>> {
+  ): Promise<ServiceResult<OnboardingStatus>> {
     return safeExecute(
       async () => {
         const userResult = await this.getCurrentUser();
@@ -495,7 +493,7 @@ export class UserService extends BaseService {
           throw new Error('Failed to update onboarding status');
         }
 
-        return { completed, step };
+        return deriveOnboardingStatus({ completed, step });
       },
       {
         service: this.serviceName,
@@ -504,15 +502,13 @@ export class UserService extends BaseService {
     );
   }
 
-  /** The final onboarding step number (manual or gmail path) */
-  static readonly ONBOARDING_FINAL_STEP = 2;
+  /** The final onboarding step number (step 3, "Setup complete") */
+  static readonly ONBOARDING_FINAL_STEP = ONBOARDING_STEP_COUNT;
 
   /**
    * Mark onboarding as fully completed
    */
-  async completeOnboarding(): Promise<
-    ServiceResult<{ completed: boolean; step: number }>
-  > {
+  async completeOnboarding(): Promise<ServiceResult<OnboardingStatus>> {
     return this.updateOnboardingStatus(UserService.ONBOARDING_FINAL_STEP, true);
   }
 

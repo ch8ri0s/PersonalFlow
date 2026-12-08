@@ -134,14 +134,24 @@ describe('Story 6-9: No Account Required', () => {
       expect(routesContent).toMatch(/Dashboard/);
       // Story 86.3: "/" renders the Dashboard element as a child of the one
       // shell layout route; the only gate before it is the onboarding
-      // redirect to /welcome, never a login page.
+      // redirect to the resume step (Story 93.1), never a login page.
       expect(routesContent).toMatch(/<Route\s+element=\{<AppShell\b/);
       expect(routesContent).toMatch(/path=["']\/["'] element=\{dashboard\}/);
-      expect(routesContent).toMatch(
-        /path=["']\/["'] element=\{<Navigate to=["']\/welcome["'] replace \/>\}/
-      );
       // No redirect from "/" to "/login"
       expect(routesContent).not.toMatch(/Navigate\s+to=["']\/login["']/);
+
+      // The onboarding gate lives in onboardingRoutes.tsx: "/" goes to the
+      // resume step's route, which is always an onboarding step route.
+      const onboardingContent = readSourceFile(
+        '../../../src/renderer/src/layout/onboardingRoutes.tsx'
+      );
+      expect(onboardingContent).toMatch(
+        /path=["']\/["'] element=\{<Navigate to=\{resumeRoute\} replace \/>\}/
+      );
+      expect(onboardingContent).toMatch(
+        /const resumeRoute = routeForStep\(resumeStep\)/
+      );
+      expect(onboardingContent).not.toMatch(/Navigate\s+to=["']\/login["']/);
     });
   });
 

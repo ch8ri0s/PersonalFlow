@@ -12,6 +12,7 @@
 import { describe, test, expect, beforeEach, afterEach, vi } from 'vitest';
 import Database from 'better-sqlite3';
 import { UserService } from '../../src/services/kg/UserService';
+import { readOnboardingStatus } from '../../src/services/kg/helpers/onboardingStatus';
 import { SettingsService } from '../../src/services/kg/SettingsService';
 import { ContactWorkflowService } from '../../src/services/kg/workflows/ContactWorkflowService';
 import { ContactRelationService } from '../../src/services/kg/workflows/ContactRelationService';
@@ -221,51 +222,125 @@ describe('Onboarding Service Integration', () => {
   // ── B. UserService: Onboarding status ───────────────────────────────────
 
   describe('Onboarding status get/update', () => {
-    test('new user has onboarding not completed, step 0', async () => {
+    test('new user has onboarding not started, step 1', async () => {
       const result = await services.userService.getOnboardingStatus();
 
       expect(result.success).toBe(true);
-      expect(result.data).toEqual({ completed: false, step: 0 });
+      expect(result.data).toEqual({
+        state: 'not_started',
+        step: 1,
+        completed: false,
+      });
     });
 
     test('updateOnboardingStatus persists step number', async () => {
       const updateResult = await services.userService.updateOnboardingStatus(
-        1,
+        2,
         false
       );
       expect(updateResult.success).toBe(true);
-      expect(updateResult.data).toEqual({ completed: false, step: 1 });
+      expect(updateResult.data).toEqual({
+        state: 'in_progress',
+        step: 2,
+        completed: false,
+      });
 
       // Verify it was persisted by reading back
       const getResult = await services.userService.getOnboardingStatus();
-      expect(getResult.data).toEqual({ completed: false, step: 1 });
+      expect(getResult.data).toEqual({
+        state: 'in_progress',
+        step: 2,
+        completed: false,
+      });
     });
 
-    test('updateOnboardingStatus marks completed', async () => {
+    test('a legacy step 1 uncompleted reads as in progress at step 1', async () => {
+      await services.userService.updateOnboardingStatus(1, false);
+
+      const result = await services.userService.getOnboardingStatus();
+      expect(result.data).toEqual({
+        state: 'in_progress',
+        step: 1,
+        completed: false,
+      });
+    });
+
+    test('updateOnboardingStatus marks completed (e2e bypass (2, true))', async () => {
       await services.userService.updateOnboardingStatus(2, true);
 
       const result = await services.userService.getOnboardingStatus();
-      expect(result.data).toEqual({ completed: true, step: 2 });
+      expect(result.data).toEqual({
+        state: 'completed',
+        step: 3,
+        completed: true,
+      });
     });
 
     test('completeOnboarding sets step to ONBOARDING_FINAL_STEP and completed=true', async () => {
+      expect(UserService.ONBOARDING_FINAL_STEP).toBe(3);
       await services.userService.completeOnboarding();
 
       const result = await services.userService.getOnboardingStatus();
       expect(result.data).toEqual({
-        completed: true,
+        state: 'completed',
         step: UserService.ONBOARDING_FINAL_STEP,
+        completed: true,
+      });
+    });
+
+    test('a reset (0, false) reads as not started again', async () => {
+      await services.userService.updateOnboardingStatus(3, true);
+      await services.userService.updateOnboardingStatus(0, false);
+
+      const result = await services.userService.getOnboardingStatus();
+      expect(result.data).toEqual({
+        state: 'not_started',
+        step: 1,
+        completed: false,
       });
     });
 
     test('onboarding status survives multiple updates', async () => {
-      // Simulate: enter gmail path (step 1) → then complete
       await services.userService.updateOnboardingStatus(1, false);
       await services.userService.updateOnboardingStatus(2, false);
-      await services.userService.updateOnboardingStatus(2, true);
+      await services.userService.updateOnboardingStatus(3, false);
 
+      const inProgress = await services.userService.getOnboardingStatus();
+      expect(inProgress.data).toEqual({
+        state: 'in_progress',
+        step: 3,
+        completed: false,
+      });
+
+      await services.userService.updateOnboardingStatus(3, true);
       const result = await services.userService.getOnboardingStatus();
-      expect(result.data).toEqual({ completed: true, step: 2 });
+      expect(result.data).toEqual({
+        state: 'completed',
+        step: 3,
+        completed: true,
+      });
+    });
+
+    test('the early-handler reader reads the row the service writes (AD-32)', async () => {
+      // The pre-init early IPC handler calls readOnboardingStatus directly.
+      expect(await readOnboardingStatus(services.dbService)).toEqual({
+        state: 'not_started',
+        step: 1,
+        completed: false,
+      });
+
+      await services.userService.updateOnboardingStatus(2, false);
+      const service = await services.userService.getOnboardingStatus();
+      expect(await readOnboardingStatus(services.dbService)).toEqual(
+        service.data
+      );
+
+      await services.userService.completeOnboarding();
+      expect(await readOnboardingStatus(services.dbService)).toEqual({
+        state: 'completed',
+        step: 3,
+        completed: true,
+      });
     });
 
     test('onboarding update does not corrupt other user properties', async () => {
@@ -490,7 +565,11 @@ describe('Onboarding Service Integration', () => {
     test('complete manual onboarding sequence: step tracking → contact creation → completion', async () => {
       // 1. Verify fresh onboarding state
       const initial = await services.userService.getOnboardingStatus();
-      expect(initial.data).toEqual({ completed: false, step: 0 });
+      expect(initial.data).toEqual({
+        state: 'not_started',
+        step: 1,
+        completed: false,
+      });
 
       // 2. Enter manual path (step 1)
       await services.userService.updateOnboardingStatus(1, false);

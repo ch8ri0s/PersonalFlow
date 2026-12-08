@@ -12,6 +12,7 @@ import type {
   CareerBackfillResult,
   GapType,
 } from '../ipc/operations/intelligenceOperations';
+import type { OnboardingStatusResult } from '../ipc/operations/miscOperations';
 
 // Extraction queue status
 export interface ExtractionQueueStatus {
@@ -174,13 +175,11 @@ export interface UserOperations {
   update: (data: any) => Promise<ServiceResult>;
   getPreferences: () => Promise<ServiceResult>;
   setPreference: (key: string, value: any) => Promise<ServiceResult>;
-  getOnboarding: () => Promise<
-    ServiceResult<{ completed: boolean; step: number }>
-  >;
+  getOnboarding: () => Promise<ServiceResult<OnboardingStatusResult>>;
   updateOnboarding: (
     step: number,
     completed: boolean
-  ) => Promise<ServiceResult<{ completed: boolean; step: number }>>;
+  ) => Promise<ServiceResult<OnboardingStatusResult>>;
 }
 
 // Bulk operation result types

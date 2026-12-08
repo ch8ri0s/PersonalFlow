@@ -880,7 +880,7 @@ development_status:
   92-10-the-assistant-can-tell-me-why-it-cannot-reach-personalflow: backlog
   epic-92-retrospective: optional
   epic-93: backlog # A first run that shows your own graph (10 stories)
-  93-1-the-onboarding-frame: backlog
+  93-1-the-onboarding-frame: review
   93-2-a-live-graph-pane-beside-the-steps: backlog
   93-3-step-1-offers-only-the-supported-ways-in: backlog
   93-4-sync-apple-contacts-from-step-1: backlog

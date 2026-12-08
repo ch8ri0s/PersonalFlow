@@ -25,8 +25,7 @@ import { ContactsListPage, DuplicatesPage } from '../pages';
 import { seedDuplicates } from '../helpers/seeders';
 
 type IpcResult<T = unknown> =
-  | { ok: true; value: T }
-  | { ok: false; reason: string };
+  { ok: true; value: T } | { ok: false; reason: string };
 
 test.describe('Merge Undo @regression @duplicates @merge @undo', () => {
   test.afterEach(async ({ consoleMonitor, logCapture }) => {

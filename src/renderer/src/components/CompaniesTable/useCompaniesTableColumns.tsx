@@ -15,6 +15,8 @@ interface UseCompaniesTableColumnsOptions {
   onToggleSelection: (companyId: string) => void;
   onNavigate: (companyId: string) => void;
   onViewContacts: (company: { id: string; name: string }) => void;
+  /** Row delete action; the menu item is omitted when not provided. */
+  onDelete?: (company: DisplayCompany) => void;
   tCompanies: (key: string) => string;
   tContacts: (key: string) => string;
   /** Story 72.1: visible companies kept private from AI assistants (lock). */
@@ -33,6 +35,7 @@ export function useCompaniesTableColumns({
   onToggleSelection,
   onNavigate,
   onViewContacts,
+  onDelete,
   tCompanies,
   tContacts,
   sensitiveIds = NO_SENSITIVE,
@@ -94,6 +97,7 @@ export function useCompaniesTableColumns({
             company={row.original}
             onNavigate={onNavigate}
             onViewContacts={onViewContacts}
+            onDelete={onDelete}
           />
         ),
         enableSorting: false,
@@ -104,6 +108,7 @@ export function useCompaniesTableColumns({
       onToggleSelection,
       onNavigate,
       onViewContacts,
+      onDelete,
       tCompanies,
       tContacts,
       sensitiveIds,

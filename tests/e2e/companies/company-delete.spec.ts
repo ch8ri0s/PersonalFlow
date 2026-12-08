@@ -96,6 +96,20 @@ async function seedCompanyWithEmployee(
   }
 }
 
+/** Helper: create a company through the modal on the companies list. */
+async function createCompanyViaModal(
+  mainWindow: Page,
+  companiesPage: CompaniesListPage,
+  name: string
+): Promise<void> {
+  await companiesPage.clickCreateCompany();
+  const modal = mainWindow.locator('[role="dialog"]').first();
+  await modal.locator('[data-testid="company-name-input"]').fill(name);
+  await modal.locator('[data-testid="company-modal-submit"]').click();
+  await expect(modal).not.toBeVisible({ timeout: 15000 });
+  await expect(companiesPage.getRow(name)).toBeVisible({ timeout: 10000 });
+}
+
 test.describe('Company Delete @regression @company', () => {
   test.afterEach(async ({ consoleMonitor, logCapture }) => {
     consoleMonitor.assertNoErrors(ERROR_IGNORE_PATTERNS);
@@ -219,5 +233,85 @@ test.describe('Company Delete @regression @company', () => {
     await expect(companiesPage.getRow(linkedName)).toBeVisible({
       timeout: 10000,
     });
+  });
+  test('row delete: cancel keeps the company, confirm removes it', async ({
+    mainWindow,
+  }) => {
+    const companiesPage = new CompaniesListPage(mainWindow);
+    await companiesPage.navigate();
+    await companiesPage.assertLoaded();
+    const name = `RowDelCo${Date.now().toString().slice(-6)}`;
+    await createCompanyViaModal(mainWindow, companiesPage, name);
+
+    // Cancel: nothing is deleted
+    await companiesPage.openRowDelete(name);
+    await expect(companiesPage.deleteDialog).toBeVisible({ timeout: 3000 });
+    await expect(companiesPage.deleteDialog).toContainText(name);
+    await mainWindow.locator('[data-testid="company-delete-cancel"]').click();
+    await expect(companiesPage.deleteDialog).not.toBeVisible({ timeout: 5000 });
+    await expect(companiesPage.getRow(name)).toBeVisible();
+
+    // Confirm: the row disappears from the refreshed list
+    await companiesPage.openRowDelete(name);
+    await mainWindow.locator('[data-testid="company-delete-confirm"]').click();
+    await expect(companiesPage.deleteDialog).not.toBeVisible({
+      timeout: 10000,
+    });
+    await expect(companiesPage.getRow(name)).not.toBeVisible({
+      timeout: 10000,
+    });
+  });
+
+  test('row delete warns about what is linked', async ({ mainWindow }) => {
+    const companiesPage = new CompaniesListPage(mainWindow);
+    await companiesPage.navigate();
+    await companiesPage.assertLoaded();
+    const name = `LinkDelCo${Date.now().toString().slice(-6)}`;
+    await seedCompanyWithEmployee(mainWindow, name);
+    await companiesPage.navigate();
+    await companiesPage.assertLoaded();
+    await expect(companiesPage.getRow(name)).toBeVisible({ timeout: 10000 });
+
+    await companiesPage.openRowDelete(name);
+
+    await expect(
+      mainWindow.locator('[data-testid="company-delete-linked-contacts"]')
+    ).toContainText(/\d+ links? to /, { timeout: 5000 });
+    // The warning is the backend cascade count, never the "nothing linked" text.
+    await expect(
+      mainWindow.locator('[data-testid="company-delete-no-linked-contacts"]')
+    ).toHaveCount(0);
+    await mainWindow.locator('[data-testid="company-delete-cancel"]').click();
+    await expect(companiesPage.getRow(name)).toBeVisible();
+  });
+
+  test('bulk delete removes every selected company after confirmation', async ({
+    mainWindow,
+  }) => {
+    const companiesPage = new CompaniesListPage(mainWindow);
+    await companiesPage.navigate();
+    await companiesPage.assertLoaded();
+    const stamp = Date.now().toString().slice(-6);
+    const names = [`BulkDelA${stamp}`, `BulkDelB${stamp}`];
+    for (const name of names) {
+      await createCompanyViaModal(mainWindow, companiesPage, name);
+    }
+
+    for (const name of names) await companiesPage.selectRow(name);
+    await companiesPage.deleteSelectedButton.click();
+
+    await expect(companiesPage.deleteDialog).toBeVisible({ timeout: 3000 });
+    for (const name of names) {
+      await expect(companiesPage.deleteDialog).toContainText(name);
+    }
+    await mainWindow.locator('[data-testid="company-delete-confirm"]').click();
+    await expect(companiesPage.deleteDialog).not.toBeVisible({
+      timeout: 15000,
+    });
+    for (const name of names) {
+      await expect(companiesPage.getRow(name)).not.toBeVisible({
+        timeout: 10000,
+      });
+    }
   });
 });

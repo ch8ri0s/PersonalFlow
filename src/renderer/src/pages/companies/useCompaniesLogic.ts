@@ -11,8 +11,9 @@ import { Company } from '../../types';
 import { useCompanies } from '../../hooks';
 import { analyticsService } from '../../services/AnalyticsService';
 import { logger } from '../../utils/logger';
-import { companyClient } from '../../ipc/clients';
+import { companyClient, entityDirectClient } from '../../ipc/clients';
 import { useUIStore } from '../../stores/uiStore';
+import { RateLimitedError } from '../../components/CompaniesTable/hooks/useCompaniesTableActions';
 
 export interface OrphanScanResult {
   count: number;
@@ -39,27 +40,42 @@ export interface UseCompaniesLogicReturn {
   deleteOrphans: () => Promise<number>;
   clearOrphanScan: () => void;
 
+  // Row / bulk delete
+  /** Deletes one company; throws when the backend reports failure. */
+  deleteCompany: (companyId: string) => Promise<void>;
+  /** Drops cached pages; call before `refetch` after a delete run. */
+  clearCache: () => void;
+
   // Handlers
   handleAIRefresh: () => Promise<void>;
   refetch: () => void;
 }
 
+/** Deletes one company; throws when the backend reports failure. */
+async function deleteCompany(companyId: string): Promise<void> {
+  const result = await entityDirectClient.delete({ id: companyId });
+  if (!result.success) {
+    const message = result.error || 'Failed to delete company';
+    if (result.code === 'RATE_LIMITED') {
+      const { retryAfter } = result as { retryAfter?: number };
+      throw new RateLimitedError(message, retryAfter ?? 60);
+    }
+    throw new Error(message);
+  }
+}
+
 export function useCompaniesLogic(): UseCompaniesLogicReturn {
   // Server-side pagination state from Zustand store (persists across route changes)
-  const paginationState = useUIStore(
-    (state) => state.paginationState.companies
-  );
+  const pagination = useUIStore((state) => state.paginationState.companies);
   const setPaginationFor = useUIStore((state) => state.setPaginationFor);
-
-  const pagination = paginationState;
   const setPagination = useCallback(
     (newState: { pageIndex: number; pageSize: number }) => {
       setPaginationFor('companies', {
         ...newState,
-        sort: paginationState.sort,
+        sort: pagination.sort,
       });
     },
-    [setPaginationFor, paginationState.sort]
+    [setPaginationFor, pagination.sort]
   );
 
   const {
@@ -72,7 +88,7 @@ export function useCompaniesLogic(): UseCompaniesLogicReturn {
   } = useCompanies(undefined, undefined, {
     limit: pagination.pageSize,
     offset: pagination.pageIndex * pagination.pageSize,
-    sort: paginationState.sort ? [paginationState.sort] : undefined,
+    sort: pagination.sort ? [pagination.sort] : undefined,
   });
   const companies = rawCompanies ?? [];
   const totalCompanies = meta?.total ?? companies.length;
@@ -212,6 +228,8 @@ export function useCompaniesLogic(): UseCompaniesLogicReturn {
     scanForOrphans,
     deleteOrphans,
     clearOrphanScan,
+    deleteCompany,
+    clearCache,
     handleAIRefresh,
     refetch,
   };

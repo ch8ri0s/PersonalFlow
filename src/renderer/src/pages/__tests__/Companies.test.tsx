@@ -29,6 +29,8 @@ const defaultOrphanFields = {
   deleteOrphans: vi.fn().mockResolvedValue(0),
   clearOrphanScan: vi.fn(),
   handleAIRefresh: vi.fn().mockResolvedValue(undefined),
+  deleteCompany: vi.fn().mockResolvedValue(undefined),
+  clearCache: vi.fn(),
 };
 
 vi.mock('../../pages/companies/useCompaniesLogic', () => ({
@@ -71,12 +73,23 @@ vi.mock('../../components/CompaniesTable', () => ({
     isLoading,
     error,
     onRetry,
+    onDeleteCompany,
+    onDeleted,
     ...props
   }: any) => (
     <div data-testid="virtualized-companies-table" {...props}>
       <div data-testid="companies-table-loading">{String(isLoading)}</div>
       <div data-testid="companies-table-error">{error || 'null'}</div>
       <div data-testid="companies-count">{companies?.length || 0}</div>
+      <button
+        onClick={async () => {
+          await onDeleteCompany('company-1');
+          await onDeleted();
+        }}
+        data-testid="companies-table-delete-run"
+      >
+        Delete run
+      </button>
       {onRetry && (
         <button onClick={onRetry} data-testid="companies-table-retry">
           Retry
@@ -454,6 +467,25 @@ describe('Companies Page', () => {
 
       const retryButton = screen.getByTestId('companies-table-retry');
       expect(retryButton).toBeInTheDocument();
+    });
+
+    it('should wire row/bulk delete: onDeleteCompany deletes, onDeleted clears cache then refetches', async () => {
+      const deleteCompany = vi.fn().mockResolvedValue(undefined);
+      const clearCache = vi.fn();
+      mockRefetch.mockResolvedValue(undefined);
+      mockUseCompaniesLogic.mockReturnValue({
+        ...mockUseCompaniesLogic(),
+        deleteCompany,
+        clearCache,
+      });
+      render(<Companies />);
+
+      fireEvent.click(screen.getByTestId('companies-table-delete-run'));
+      await waitFor(() => expect(mockRefetch).toHaveBeenCalled());
+
+      expect(deleteCompany).toHaveBeenCalledWith('company-1');
+      expect(clearCache).toHaveBeenCalledTimes(1);
+      expect(mockRefetch).toHaveBeenCalledTimes(1);
     });
 
     it('should handle empty companies array', () => {

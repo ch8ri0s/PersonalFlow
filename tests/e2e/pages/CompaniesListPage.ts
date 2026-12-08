@@ -85,6 +85,35 @@ export class CompaniesListPage extends BasePage {
       .count();
   }
 
+  /** Open the row's actions menu and pick "Delete" (opens the confirm dialog). */
+  async openRowDelete(name: string): Promise<void> {
+    await this.getRow(name)
+      .locator('[data-testid^="virtualized-companies-table-actions-"]')
+      .click();
+    await this.page
+      .locator('[data-testid^="virtualized-companies-table-delete-"]')
+      .click();
+  }
+
+  /** Tick the row's selection checkbox (bulk actions). */
+  async selectRow(name: string): Promise<void> {
+    await this.getRow(name)
+      .locator('[data-testid^="virtualized-companies-table-select-"]')
+      .check();
+  }
+
+  /** The bulk "Delete Selected" button (visible once rows are selected). */
+  get deleteSelectedButton(): Locator {
+    return this.page.locator(
+      '[data-testid="virtualized-companies-table-delete-selected-button"]'
+    );
+  }
+
+  /** The delete confirmation dialog shared by row, bulk and detail delete. */
+  get deleteDialog(): Locator {
+    return this.page.locator('[data-testid="company-delete-dialog"]');
+  }
+
   /** Assert the page loaded. */
   async assertLoaded(): Promise<void> {
     await expect(this.container).toBeVisible();

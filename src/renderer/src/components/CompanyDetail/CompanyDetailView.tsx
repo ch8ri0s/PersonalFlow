@@ -175,6 +175,7 @@ export const CompanyDetailView: React.FC<CompanyDetailViewProps> = ({
         deleteDialogOpen={deleteDialogOpen}
         setDeleteDialogOpen={setDeleteDialogOpen}
         onDeleteConfirm={handleDeleteConfirm}
+        linkedContactCount={contacts.length}
       />
     </div>
   );

@@ -306,6 +306,31 @@ i18n.use(initReactI18next).init({
           domain: 'Domain',
           industry: 'Industry',
           addCompany: 'Add Company',
+          deleteCompany: enLocale.companies.deleteCompany,
+          deleteConfirmation: enLocale.companies.deleteConfirmation,
+          deleteError: enLocale.companies.deleteError,
+          deleteSelected: enLocale.companies.deleteSelected,
+          deleteCompaniesTitle: enLocale.companies.deleteCompaniesTitle,
+          deleteBulkConfirmation_one:
+            enLocale.companies.deleteBulkConfirmation_one,
+          deleteBulkConfirmation_other:
+            enLocale.companies.deleteBulkConfirmation_other,
+          deleteLinkedContacts_one: enLocale.companies.deleteLinkedContacts_one,
+          deleteLinkedContacts_other:
+            enLocale.companies.deleteLinkedContacts_other,
+          deleteLinkedContactsBulk_one:
+            enLocale.companies.deleteLinkedContactsBulk_one,
+          deleteLinkedContactsBulk_other:
+            enLocale.companies.deleteLinkedContactsBulk_other,
+          deleteNoLinkedContacts: enLocale.companies.deleteNoLinkedContacts,
+          companiesDeleted_one: enLocale.companies.companiesDeleted_one,
+          companiesDeleted_other: enLocale.companies.companiesDeleted_other,
+          deleteBulkFailed: enLocale.companies.deleteBulkFailed,
+          actionsMenuLabel: enLocale.companies.actionsMenuLabel,
+          actionsFor: enLocale.companies.actionsFor,
+          openMenu: enLocale.companies.openMenu,
+          viewContactsCount: enLocale.companies.viewContactsCount,
+          viewDetails: enLocale.companies.viewDetails,
         },
         duplicates: {
           mergeHistory: enLocale.duplicates.mergeHistory,

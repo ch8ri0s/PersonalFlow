@@ -1,16 +1,6 @@
 // SPDX-License-Identifier: EUPL-1.2
 import React from 'react';
-import { useTranslation } from 'react-i18next';
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from '../../ui';
+import { CompanyDeleteDialog } from './CompanyDeleteDialog';
 import { NoteEditorDialog } from './AddNoteDialog';
 import type { NoteData } from './AddNoteDialog';
 import type { Company } from '../../types/domain/company';
@@ -24,6 +14,8 @@ interface CompanyDetailDialogsProps {
   deleteDialogOpen: boolean;
   setDeleteDialogOpen: (open: boolean) => void;
   onDeleteConfirm: () => void;
+  /** Contacts linked to the company (current + former), shown as delete impact. */
+  linkedContactCount: number;
 }
 
 export const CompanyDetailDialogs: React.FC<CompanyDetailDialogsProps> = ({
@@ -35,9 +27,8 @@ export const CompanyDetailDialogs: React.FC<CompanyDetailDialogsProps> = ({
   deleteDialogOpen,
   setDeleteDialogOpen,
   onDeleteConfirm,
+  linkedContactCount,
 }) => {
-  const { t } = useTranslation();
-
   return (
     <>
       <NoteEditorDialog
@@ -51,28 +42,13 @@ export const CompanyDetailDialogs: React.FC<CompanyDetailDialogsProps> = ({
         onNoteUpdated={onNoteRefresh}
       />
 
-      <AlertDialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
-        <AlertDialogContent data-testid="company-delete-dialog">
-          <AlertDialogHeader>
-            <AlertDialogTitle>{t('companies.deleteCompany')}</AlertDialogTitle>
-            <AlertDialogDescription>
-              {t('companies.deleteConfirmation', { name: company.name })}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel data-testid="company-delete-cancel">
-              {t('common.cancel')}
-            </AlertDialogCancel>
-            <AlertDialogAction
-              onClick={onDeleteConfirm}
-              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-              data-testid="company-delete-confirm"
-            >
-              {t('common.delete')}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <CompanyDeleteDialog
+        open={deleteDialogOpen}
+        onOpenChange={setDeleteDialogOpen}
+        names={[company.name]}
+        linkedContactCount={linkedContactCount}
+        onConfirm={onDeleteConfirm}
+      />
     </>
   );
 };

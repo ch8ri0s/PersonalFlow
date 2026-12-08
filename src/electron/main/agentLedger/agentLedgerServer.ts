@@ -42,7 +42,10 @@ import {
   removeDescriptor,
   writeDescriptor,
 } from './descriptorFile';
-import type { LedgerEndpointPaths } from './endpointPath';
+import {
+  removeFallbackDirectory,
+  type LedgerEndpointPaths,
+} from './endpointPath';
 import { NonceLedger } from './helloHandshake';
 import { AgentCallQueue } from './agentCallQueue';
 import { LedgerAuditor } from './ledgerAudit';
@@ -135,7 +138,10 @@ export class AgentLedgerServer {
         socketPath: endpoint.socketPath,
       });
     }
-    this.throwIfAborted();
+    if (this.aborted) {
+      removeFallbackDirectory(endpoint);
+      this.throwIfAborted();
+    }
 
     const key = generateLedgerKey();
     writeDescriptor(endpoint.descriptorPath, {
@@ -177,6 +183,7 @@ export class AgentLedgerServer {
     } catch (error) {
       this.listener = null;
       await listener.close();
+      removeFallbackDirectory(this.options.endpoint);
       this.discardDescriptor();
       throw error;
     }
@@ -200,7 +207,10 @@ export class AgentLedgerServer {
     this.shuttingDown = true;
     this.endSessions('shutdown');
     this.stopAccepting();
-    if (this.listener) unlinkSocketFile(this.options.endpoint.socketPath);
+    if (this.listener) {
+      unlinkSocketFile(this.options.endpoint.socketPath);
+      removeFallbackDirectory(this.options.endpoint);
+    }
     this.cutDrain?.();
   }
 
@@ -227,6 +237,7 @@ export class AgentLedgerServer {
     if (listener) {
       await drain(listener, STOP_DRAIN_MS);
       await listener.close();
+      removeFallbackDirectory(this.options.endpoint);
     }
   }
 

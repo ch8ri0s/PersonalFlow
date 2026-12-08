@@ -73,6 +73,47 @@ export interface McpBulkSettingsUpdateData {
 export type SettingUpdateData =
   McpSettingUpdateData | McpBulkSettingsUpdateData | Record<string, unknown>;
 
+/** Why a registration step failed (Story 92.3). Codes only. */
+export type AssistantRegistrationFailureCode =
+  | 'CONFIG_MALFORMED'
+  | 'CONFIG_SYMLINK'
+  | 'CONFIG_READ_ONLY'
+  | 'CONFIG_UNSUPPORTED_LAYOUT'
+  | 'WRITE_FAILED'
+  | 'ENTRY_LOST_RESTART'
+  | 'LAUNCH_REFUSED'
+  | 'UNSUPPORTED_PLATFORM';
+
+export interface AssistantRegistrationFailure {
+  status: 'failed';
+  code: AssistantRegistrationFailureCode;
+  retryable: boolean;
+  path: string | null;
+}
+
+/** The config-file step of `kg:settings:registerAssistant`. */
+export type AssistantServerStep =
+  | { status: 'registered'; path: string; backup_path: string | null }
+  | { status: 'up_to_date'; path: string }
+  | { status: 'already_present'; path: string; existing_key: string }
+  | (AssistantRegistrationFailure & { refusal?: LaunchRefusal });
+
+/** The skills step: Codex copies, Claude Desktop gets the ZIP to upload. */
+export type AssistantSkillsStep =
+  | { status: 'installed'; path: string }
+  | { status: 'up_to_date'; path: string }
+  | { status: 'one_step_left'; path: string }
+  | { status: 'skipped' }
+  | AssistantRegistrationFailure;
+
+/** `kg:settings:registerAssistant` data (snake_case: untransformed client). */
+export interface AssistantRegistrationResult {
+  host_id: 'claude-desktop' | 'codex-cli';
+  server: AssistantServerStep;
+  skills: AssistantSkillsStep;
+  restart_required: boolean;
+}
+
 /**
  * Encryption status
  */
@@ -140,6 +181,13 @@ export interface SettingsOperations {
 
   /** Show notes folder in OS file manager. Channel: kg:settings:showNotesFolder */
   showNotesFolder: () => Promise<ServiceResult<void>>;
+
+  /** Place PersonalFLOW's entry and skills in a named assistant's config
+   * (Story 92.3). Each step reports its own code. Grants nothing.
+   * Channel: kg:settings:registerAssistant */
+  registerAssistant: (params: {
+    host_id: 'claude-desktop' | 'codex-cli';
+  }) => Promise<ServiceResult<AssistantRegistrationResult>>;
 }
 
 /**

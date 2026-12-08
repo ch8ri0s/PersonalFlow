@@ -300,8 +300,8 @@ unknown, or when the user says PersonalFLOW was updated: then compare the
 version the server reports with this skill's `metadata.version`. If they
 differ, trust the server's list and tell the user once that the skill is out
 of date. The current text is in PersonalFLOW → Settings → Integrations → AI
-Agent Access, under the setup section, ready to copy into the assistant's
-skills.
+Agent Access, under "Assistant configuration", ready to copy into the
+assistant's skills.
 
 ## Reporting back
 

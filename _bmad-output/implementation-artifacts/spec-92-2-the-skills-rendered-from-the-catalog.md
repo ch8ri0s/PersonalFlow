@@ -7,7 +7,6 @@ baseline_commit: 'fc7fff04a9c54ee2d5d37027c960525138b18ec7'
 route: 'dispatch'
 review_loop_iteration: 0
 context:
-  - '{project-root}/_bmad-output/implementation-artifacts/epic-92-context.md'
   - '{project-root}/src/renderer/CLAUDE.md'
   - '{project-root}/src/electron/CLAUDE.md'
 ---
@@ -125,7 +124,7 @@ Pass 1, 2026-12-08: blind hunter, edge-case hunter, verification gap.
 |---|---|---|---|---|
 | 1 | The staleness rule fires every session, because the proxy always lists `start-personalflow` (all three layers) | medium | patch | `proxyToolList` appends it. Rule rewritten per 69.11: check only after an unknown-tool error or a reported update, and compare `metadata.version`. `start-personalflow` is named as served by the connection, not in the table. |
 | 2 | Slim hosts would always be told the skill is stale | low | patch | Fixed by #1's rewrite. DW-482 covers a slim skill. |
-| 3 | The skill points to a link inside a collapsed panel | low | patch | Wording now says "under the setup section". |
+| 3 | The skill points to a link inside a collapsed panel | low | patch | Wording now names the "Assistant configuration" section (`integrations.mcp.configTitle`). |
 | 4 | "Every tool answers through the app" contradicts `start-personalflow`; the already-running and error branches are not covered | low | patch | `start-personalflow` is now the stated exception. Retry once on "starting" or "already running", otherwise relay the message. |
 | 5 | The clipboard-rejection path is untested | medium | patch | Test added: the button stays "Copy" and the live region stays empty. |
 | 6 | An over-long template line breaks the wrap | low | patch | Re-wrapped. |

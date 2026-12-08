@@ -71,6 +71,7 @@ export function createFakeLocalAIStatus(
   const listeners = new Set<LocalAIStatusListener>();
   return {
     getStatus: vi.fn(async () => current),
+    getCachedStatus: vi.fn(() => current),
     invalidate: vi.fn(),
     onChange: (listener) => {
       listeners.add(listener);

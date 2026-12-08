@@ -75,6 +75,9 @@ describe('enrichLinkedInProfile over the Ollama port (Story 51.2 / 91.1)', () =>
     );
     await manager.initialize();
     manager.stopPeriodicRetry();
+    // initialize() starts the first status read in the background; wait for
+    // it so the status reflects the stub's mode at facade creation.
+    await manager.getLocalAIStatus();
 
     facade = new IntelligenceServiceFacade(
       db,

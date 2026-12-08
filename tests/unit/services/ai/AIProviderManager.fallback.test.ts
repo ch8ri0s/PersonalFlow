@@ -344,13 +344,21 @@ describe('AIProviderManager Fallback Chain', () => {
       const transformersProvider = createMockProvider('transformers', true);
       (manager as any).providers.set('ollama', ollamaProvider);
       (manager as any).providers.set('transformers', transformersProvider);
-      (manager as any).activeProviderName = 'transformers';
+      // Ollama active (the normal auto case with a ready Ollama).
+      (manager as any).activeProviderName = 'ollama';
 
       manager.startPeriodicRetry();
       await vi.advanceTimersByTimeAsync((manager as any).RETRY_INTERVAL + 1);
 
       expect(transformersProvider.isAvailable).toHaveBeenCalled();
       expect(ollamaProvider.isAvailable).not.toHaveBeenCalled();
+      expect(localAIStatus.getStatus).not.toHaveBeenCalled();
+      expect(manager.getActiveProvider()).toBe('ollama');
+
+      // Ollama no longer ready in the cache → auto re-selects, still no read.
+      localAIStatus.setState('not_running');
+      await vi.advanceTimersByTimeAsync((manager as any).RETRY_INTERVAL + 1);
+      expect(manager.getActiveProvider()).toBe('transformers');
       expect(localAIStatus.getStatus).not.toHaveBeenCalled();
 
       await manager.cleanup();

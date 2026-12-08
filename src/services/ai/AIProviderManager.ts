@@ -63,6 +63,8 @@ import { logger } from '../../utils/logger';
 /** The part of the status read the manager uses (injectable for tests). */
 export interface LocalAIStatusReader {
   getStatus(options?: { recheck?: boolean }): Promise<LocalAIStatus>;
+  /** The last read, without triggering one (null before the first read). */
+  getCachedStatus(): LocalAIStatus | null;
   invalidate(): void;
   onChange(listener: LocalAIStatusListener): () => void;
   start(): void;
@@ -127,6 +129,11 @@ export class AIProviderManager implements GenerationPort {
       isReady: () => this.isLocalAIReady(),
       onUnavailable: () => this.onGenerationUnavailable(),
     });
+    // The reported "active" provider follows the status (cache is fresh here).
+    this.localAIStatus.onChange(() => {
+      if (this.config.preferredProvider !== 'auto') return;
+      this.selectActiveProvider().catch(() => undefined);
+    });
     this.promptServices = new OllamaPromptServices(this.ollama, (text) =>
       this.generateEmbedding(text)
     );
@@ -155,7 +162,9 @@ export class AIProviderManager implements GenerationPort {
     await this.selectActiveProvider();
     this.startPeriodicRetry();
     // The status read refreshes on its own interval (the only Ollama poller).
+    // The first read runs in the background: startup never waits on Ollama.
     this.localAIStatus.start();
+    this.localAIStatus.getStatus().catch(() => undefined);
 
     this.isInitialized = true;
   }
@@ -189,6 +198,18 @@ export class AIProviderManager implements GenerationPort {
   /** Subscribe to status changes (state, model, found model). */
   onLocalAIStatusChange(listener: LocalAIStatusListener): () => void {
     return this.localAIStatus.onChange(listener);
+  }
+
+  /**
+   * Availability for the reported "active" provider: Ollama from the last
+   * status read only, so selection (startup, periodic retry) never triggers
+   * an Ollama read.
+   */
+  private async isAvailableForSelection(name: string): Promise<boolean> {
+    if (name === 'ollama') {
+      return this.localAIStatus.getCachedStatus()?.state === 'ready';
+    }
+    return this.isProviderAvailable(name);
   }
 
   /** `state === 'ready'` from the cache (a stale cache reads once). */
@@ -230,7 +251,7 @@ export class AIProviderManager implements GenerationPort {
     try {
       this.activeProviderName = await selectActiveProviderName(
         this.config.preferredProvider ?? 'auto',
-        this.isProviderAvailable.bind(this)
+        (name) => this.isAvailableForSelection(name)
       );
     } catch (error) {
       logger.debug('[AIProviderManager] active provider selection fell back', {
@@ -540,7 +561,7 @@ export class AIProviderManager implements GenerationPort {
 
         this.lastCheckedAt = new Date();
 
-        const currentAvailable = await this.isProviderAvailable(
+        const currentAvailable = await this.isAvailableForSelection(
           this.activeProviderName
         );
         if (!currentAvailable && this.config.preferredProvider === 'auto') {

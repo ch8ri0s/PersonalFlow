@@ -4057,7 +4057,7 @@
       "count": 34
     },
     "@typescript-eslint/no-redundant-type-constituents": {
-      "count": 34
+      "count": 32
     }
   },
   "src/types/services/ai.types.ts": {

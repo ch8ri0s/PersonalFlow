@@ -42,8 +42,8 @@ export interface Services {
   opikService: OpikService | null; // Observability/monitoring integration
 
   // AI PROCESS MANAGEMENT
-  llmRegistry: any | null; // LLMProviderRegistry - stateless GenerationPort delegate over AIProviderManager (AD-29)
-  aiProviderManager: any | null; // AIProviderManager - the generation port (Ollama) + local embeddings (Transformers.js)
+  llmRegistry: any; // LLMProviderRegistry - stateless GenerationPort delegate over AIProviderManager (AD-29)
+  aiProviderManager: any; // AIProviderManager - the generation port (Ollama) + local embeddings (Transformers.js)
 
   // THE 7 CORE KNOWLEDGE GRAPH SERVICES
   kgEntityService: any | null; // EntityService - handles all entity CRUD

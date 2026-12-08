@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: EUPL-1.2
 import React from 'react';
 import { CompanyDeleteDialog } from './CompanyDeleteDialog';
+import { useCompanyDeleteImpact } from './useCompanyDeleteImpact';
 import { NoteEditorDialog } from './AddNoteDialog';
 import type { NoteData } from './AddNoteDialog';
 import type { Company } from '../../types/domain/company';
@@ -14,8 +15,6 @@ interface CompanyDetailDialogsProps {
   deleteDialogOpen: boolean;
   setDeleteDialogOpen: (open: boolean) => void;
   onDeleteConfirm: () => void;
-  /** Contacts linked to the company (current + former), shown as delete impact. */
-  linkedContactCount: number;
 }
 
 export const CompanyDetailDialogs: React.FC<CompanyDetailDialogsProps> = ({
@@ -27,8 +26,8 @@ export const CompanyDetailDialogs: React.FC<CompanyDetailDialogsProps> = ({
   deleteDialogOpen,
   setDeleteDialogOpen,
   onDeleteConfirm,
-  linkedContactCount,
 }) => {
+  const impact = useCompanyDeleteImpact([company.id], deleteDialogOpen);
   return (
     <>
       <NoteEditorDialog
@@ -46,7 +45,7 @@ export const CompanyDetailDialogs: React.FC<CompanyDetailDialogsProps> = ({
         open={deleteDialogOpen}
         onOpenChange={setDeleteDialogOpen}
         companies={[company]}
-        linkedContactCount={linkedContactCount}
+        impact={impact}
         onConfirm={onDeleteConfirm}
       />
     </>

@@ -262,9 +262,7 @@ test.describe('Company Delete @regression @company', () => {
     });
   });
 
-  test('row delete warns about linked contacts and keeps the contact', async ({
-    mainWindow,
-  }) => {
+  test('row delete warns about what is linked', async ({ mainWindow }) => {
     const companiesPage = new CompaniesListPage(mainWindow);
     await companiesPage.navigate();
     await companiesPage.assertLoaded();
@@ -278,7 +276,11 @@ test.describe('Company Delete @regression @company', () => {
 
     await expect(
       mainWindow.locator('[data-testid="company-delete-linked-contacts"]')
-    ).toContainText('1 contact is linked', { timeout: 5000 });
+    ).toContainText(/\d+ links? to /, { timeout: 5000 });
+    // The warning is the backend cascade count, never the "nothing linked" text.
+    await expect(
+      mainWindow.locator('[data-testid="company-delete-no-linked-contacts"]')
+    ).toHaveCount(0);
     await mainWindow.locator('[data-testid="company-delete-cancel"]').click();
     await expect(companiesPage.getRow(name)).toBeVisible();
   });

@@ -7,6 +7,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
 import { useCompaniesLogic } from '../useCompaniesLogic';
+import { RateLimitedError } from '../../../components/CompaniesTable/hooks/useCompaniesTableActions';
 
 const { mockUseCompanies, mockDelete, mockClearCache, mockRefetch } =
   vi.hoisted(() => ({
@@ -78,11 +79,49 @@ describe('useCompaniesLogic — delete', () => {
     );
   });
 
-  it('exposes clearCache from useCompanies for the post-delete refresh', () => {
+  it('deleteCompany maps a RATE_LIMITED result to RateLimitedError with its retryAfter', async () => {
+    mockDelete.mockResolvedValue({
+      success: false,
+      error: 'Rate limit exceeded',
+      code: 'RATE_LIMITED',
+      retryAfter: 12,
+    });
     const { result } = renderHook(() => useCompaniesLogic());
 
-    result.current.clearCache();
+    const error = await result.current
+      .deleteCompany('company-1')
+      .catch((e) => e);
 
-    expect(mockClearCache).toHaveBeenCalledTimes(1);
+    expect(error).toBeInstanceOf(RateLimitedError);
+    expect(error.retryAfter).toBe(12);
+  });
+
+  it('deleteCompany assumes a full minute when RATE_LIMITED carries no retryAfter', async () => {
+    mockDelete.mockResolvedValue({ success: false, code: 'RATE_LIMITED' });
+    const { result } = renderHook(() => useCompaniesLogic());
+
+    const error = await result.current
+      .deleteCompany('company-1')
+      .catch((e) => e);
+
+    expect(error).toBeInstanceOf(RateLimitedError);
+    expect(error.retryAfter).toBe(60);
+  });
+
+  it('deleteCompany keeps other failures as plain errors (no retry)', async () => {
+    mockDelete.mockResolvedValue({ success: false, error: 'x', code: 'DB' });
+    const { result } = renderHook(() => useCompaniesLogic());
+
+    const error = await result.current
+      .deleteCompany('company-1')
+      .catch((e) => e);
+
+    expect(error).not.toBeInstanceOf(RateLimitedError);
+  });
+
+  it('hands clearCache from useCompanies to the page for the post-delete refresh', () => {
+    const { result } = renderHook(() => useCompaniesLogic());
+
+    expect(result.current.clearCache).toBe(mockClearCache);
   });
 });

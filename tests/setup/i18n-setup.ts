@@ -310,22 +310,23 @@ i18n.use(initReactI18next).init({
           deleteConfirmation: enLocale.companies.deleteConfirmation,
           deleteError: enLocale.companies.deleteError,
           deleteSelected: enLocale.companies.deleteSelected,
+          deleteImpactLoading: enLocale.companies.deleteImpactLoading,
+          deleteImpactUnavailable: enLocale.companies.deleteImpactUnavailable,
+          deleteNoLinks: enLocale.companies.deleteNoLinks,
+          deleteLinks_one: enLocale.companies.deleteLinks_one,
+          deleteLinks_other: enLocale.companies.deleteLinks_other,
+          deleteLinksBulk_one: enLocale.companies.deleteLinksBulk_one,
+          deleteLinksBulk_other: enLocale.companies.deleteLinksBulk_other,
+          deleteBulkPartial_one: enLocale.companies.deleteBulkPartial_one,
+          deleteBulkPartial_other: enLocale.companies.deleteBulkPartial_other,
+          selectCompany: enLocale.companies.selectCompany,
           deleteCompaniesTitle: enLocale.companies.deleteCompaniesTitle,
           deleteBulkConfirmation_one:
             enLocale.companies.deleteBulkConfirmation_one,
           deleteBulkConfirmation_other:
             enLocale.companies.deleteBulkConfirmation_other,
-          deleteLinkedContacts_one: enLocale.companies.deleteLinkedContacts_one,
-          deleteLinkedContacts_other:
-            enLocale.companies.deleteLinkedContacts_other,
-          deleteLinkedContactsBulk_one:
-            enLocale.companies.deleteLinkedContactsBulk_one,
-          deleteLinkedContactsBulk_other:
-            enLocale.companies.deleteLinkedContactsBulk_other,
-          deleteNoLinkedContacts: enLocale.companies.deleteNoLinkedContacts,
           companiesDeleted_one: enLocale.companies.companiesDeleted_one,
           companiesDeleted_other: enLocale.companies.companiesDeleted_other,
-          deleteBulkFailed: enLocale.companies.deleteBulkFailed,
           actionsMenuLabel: enLocale.companies.actionsMenuLabel,
           actionsFor: enLocale.companies.actionsFor,
           openMenu: enLocale.companies.openMenu,

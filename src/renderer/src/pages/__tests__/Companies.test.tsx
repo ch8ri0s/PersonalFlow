@@ -84,7 +84,7 @@ vi.mock('../../components/CompaniesTable', () => ({
       <button
         onClick={async () => {
           await onDeleteCompany('company-1');
-          await onDeleted();
+          await onDeleted(1);
         }}
         data-testid="companies-table-delete-run"
       >
@@ -486,6 +486,52 @@ describe('Companies Page', () => {
       expect(deleteCompany).toHaveBeenCalledWith('company-1');
       expect(clearCache).toHaveBeenCalledTimes(1);
       expect(mockRefetch).toHaveBeenCalledTimes(1);
+      // The cache must be dropped BEFORE the refetch, or it serves stale rows.
+      expect(clearCache.mock.invocationCallOrder[0]).toBeLessThan(
+        mockRefetch.mock.invocationCallOrder[0]
+      );
+    });
+
+    describe('page clamp after a delete', () => {
+      const setPagination = vi.fn();
+      const run = async (
+        totalCompanies: number,
+        pageIndex: number,
+        pageSize = 20
+      ) => {
+        mockRefetch.mockResolvedValue(undefined);
+        mockUseCompaniesLogic.mockReturnValue({
+          ...mockUseCompaniesLogic(),
+          totalCompanies,
+          pagination: { pageIndex, pageSize },
+          setPagination,
+          deleteCompany: vi.fn().mockResolvedValue(undefined),
+          clearCache: vi.fn(),
+        });
+        render(<Companies />);
+        fireEvent.click(screen.getByTestId('companies-table-delete-run'));
+        await waitFor(() => expect(mockRefetch).toHaveBeenCalled());
+      };
+
+      beforeEach(() => setPagination.mockClear());
+
+      it('steps back when the delete empties the last page (21 rows, page 2, delete 1)', async () => {
+        await run(21, 1);
+        expect(setPagination).toHaveBeenCalledWith({
+          pageIndex: 0,
+          pageSize: 20,
+        });
+      });
+
+      it('stays on the page while it still has rows', async () => {
+        await run(25, 1);
+        expect(setPagination).not.toHaveBeenCalled();
+      });
+
+      it('never goes below the first page when everything is deleted', async () => {
+        await run(1, 0);
+        expect(setPagination).not.toHaveBeenCalled();
+      });
     });
 
     it('should handle empty companies array', () => {

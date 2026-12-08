@@ -42,7 +42,7 @@ interface VirtualizedCompaniesTableProps {
    */
   onDeleteCompany?: (companyId: string) => Promise<void>;
   /** Called once after a delete run so the parent can refresh the list. */
-  onDeleted?: () => void | Promise<void>;
+  onDeleted?: (deletedCount: number) => void | Promise<void>;
   /** Total companies from server (enables server-side pagination) */
   totalCompanies?: number;
   /** Server-side pagination state */

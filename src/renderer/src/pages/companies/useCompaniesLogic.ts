@@ -13,6 +13,7 @@ import { analyticsService } from '../../services/AnalyticsService';
 import { logger } from '../../utils/logger';
 import { companyClient, entityDirectClient } from '../../ipc/clients';
 import { useUIStore } from '../../stores/uiStore';
+import { RateLimitedError } from '../../components/CompaniesTable/hooks/useCompaniesTableActions';
 
 export interface OrphanScanResult {
   count: number;
@@ -54,7 +55,12 @@ export interface UseCompaniesLogicReturn {
 async function deleteCompany(companyId: string): Promise<void> {
   const result = await entityDirectClient.delete({ id: companyId });
   if (!result.success) {
-    throw new Error(result.error || 'Failed to delete company');
+    const message = result.error || 'Failed to delete company';
+    if (result.code === 'RATE_LIMITED') {
+      const { retryAfter } = result as { retryAfter?: number };
+      throw new RateLimitedError(message, retryAfter ?? 60);
+    }
+    throw new Error(message);
   }
 }
 

@@ -90,8 +90,11 @@ export class CompaniesListPage extends BasePage {
     await this.getRow(name)
       .locator('[data-testid^="virtualized-companies-table-actions-"]')
       .click();
+    // Menu item only: the bulk "delete-selected-button" shares the prefix.
     await this.page
-      .locator('[data-testid^="virtualized-companies-table-delete-"]')
+      .locator(
+        '[role="menuitem"][data-testid^="virtualized-companies-table-delete-"]'
+      )
       .click();
   }
 

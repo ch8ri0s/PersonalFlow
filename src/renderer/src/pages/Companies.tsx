@@ -68,10 +68,21 @@ const Companies: React.FC = () => {
   }, [refetch]);
 
   // After a row/bulk delete: drop cached pages, then refetch (as deleteOrphans)
-  const handleDeleted = useCallback(async () => {
-    clearCache();
-    await refetch();
-  }, [clearCache, refetch]);
+  // If that emptied the last page, step back so the user never sees a blank page.
+  const handleDeleted = useCallback(
+    async (deletedCount: number) => {
+      const lastPage = Math.max(
+        0,
+        Math.ceil((totalCompanies - deletedCount) / pagination.pageSize) - 1
+      );
+      if (pagination.pageIndex > lastPage) {
+        setPagination({ pageIndex: lastPage, pageSize: pagination.pageSize });
+      }
+      clearCache();
+      await refetch();
+    },
+    [clearCache, refetch, totalCompanies, pagination, setPagination]
+  );
 
   // Handle "Delete Orphans" button click — scan first, then show dialog
   const handleDeleteOrphansClick = useCallback(async () => {

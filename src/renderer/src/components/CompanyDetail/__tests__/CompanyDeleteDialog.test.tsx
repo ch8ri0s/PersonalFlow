@@ -11,11 +11,24 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { CompanyDeleteDialog } from '../CompanyDeleteDialog';
 import { CompanyDetailDialogs } from '../CompanyDetailDialogs';
+import type { CompanyDeleteImpact } from '../useCompanyDeleteImpact';
 import type { Company } from '../../../types/domain/company';
 
 vi.mock('../AddNoteDialog', () => ({
   NoteEditorDialog: () => null,
 }));
+
+const { mockGetCascadeImpact } = vi.hoisted(() => ({
+  mockGetCascadeImpact: vi.fn(),
+}));
+vi.mock('../../../ipc/clients', () => ({
+  entityDirectClient: { getCascadeImpact: mockGetCascadeImpact },
+}));
+
+const ready = (relationCount: number): CompanyDeleteImpact => ({
+  status: 'ready',
+  relationCount,
+});
 
 const renderDialog = (
   props: Partial<React.ComponentProps<typeof CompanyDeleteDialog>> = {}
@@ -27,7 +40,7 @@ const renderDialog = (
       open
       onOpenChange={onOpenChange}
       companies={[{ id: 'c1', name: 'Acme Corp' }]}
-      linkedContactCount={0}
+      impact={ready(0)}
       onConfirm={onConfirm}
       {...props}
     />
@@ -80,26 +93,26 @@ describe('CompanyDeleteDialog', () => {
   });
 
   it('warns about linked contacts when there are some', () => {
-    renderDialog({ linkedContactCount: 3 });
+    renderDialog({ impact: ready(3) });
 
     const warning = screen.getByTestId('company-delete-linked-contacts');
-    expect(warning).toHaveTextContent('3 contacts are linked');
-    expect(warning).toHaveTextContent('contacts are kept');
+    expect(warning).toHaveTextContent('3 links to contacts and other records');
+    expect(warning).toHaveTextContent('records themselves are kept');
     expect(
       screen.queryByTestId('company-delete-no-linked-contacts')
     ).not.toBeInTheDocument();
   });
 
   it('uses the singular form for exactly one linked contact', () => {
-    renderDialog({ linkedContactCount: 1 });
+    renderDialog({ impact: ready(1) });
 
     expect(
       screen.getByTestId('company-delete-linked-contacts')
-    ).toHaveTextContent('1 contact is linked');
+    ).toHaveTextContent('1 link to a contact or other record');
   });
 
   it('shows no warning when no contact is linked', () => {
-    renderDialog({ linkedContactCount: 0 });
+    renderDialog({ impact: ready(0) });
 
     expect(
       screen.queryByTestId('company-delete-linked-contacts')
@@ -109,6 +122,41 @@ describe('CompanyDeleteDialog', () => {
     ).toBeInTheDocument();
   });
 
+  it('while loading, shows a checking message and no verdict', () => {
+    renderDialog({ impact: { status: 'loading' } });
+
+    expect(
+      screen.getByTestId('company-delete-impact-loading')
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByTestId('company-delete-no-linked-contacts')
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByTestId('company-delete-linked-contacts')
+    ).not.toBeInTheDocument();
+  });
+
+  it('when the impact is unavailable, never claims nothing is affected', () => {
+    renderDialog({ impact: { status: 'unavailable' } });
+
+    expect(
+      screen.getByTestId('company-delete-impact-unavailable')
+    ).toHaveTextContent('Could not check what is linked');
+    expect(
+      screen.queryByTestId('company-delete-no-linked-contacts')
+    ).not.toBeInTheDocument();
+  });
+
+  it('announces the impact politely (status), not as an urgent alert', () => {
+    renderDialog({ impact: ready(2) });
+
+    expect(screen.getByTestId('company-delete-impact')).toHaveAttribute(
+      'role',
+      'status'
+    );
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
   it('bulk: titles with the count, lists every name and sums the impact', () => {
     renderDialog({
       companies: [
@@ -116,7 +164,7 @@ describe('CompanyDeleteDialog', () => {
         { id: 'c2', name: 'Globex' },
         { id: 'c3', name: 'Initech' },
       ],
-      linkedContactCount: 5,
+      impact: ready(5),
     });
 
     expect(screen.getByText('Delete 3 companies')).toBeInTheDocument();
@@ -126,7 +174,9 @@ describe('CompanyDeleteDialog', () => {
     expect(names).toHaveTextContent('Initech');
     expect(
       screen.getByTestId('company-delete-linked-contacts')
-    ).toHaveTextContent('5 contacts are linked to the selected companies');
+    ).toHaveTextContent(
+      '5 links to contacts and other records of the selected companies'
+    );
   });
 
   it('while deleting, disables both buttons and ignores another confirm', async () => {
@@ -144,6 +194,14 @@ describe('CompanyDeleteDialog', () => {
 describe('CompanyDetailDialogs delete dialog', () => {
   const company = { id: 'c1', name: 'Acme Corp' } as Company;
 
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockGetCascadeImpact.mockResolvedValue({
+      success: true,
+      data: { relationCount: 0, observationCount: 0 },
+    });
+  });
+
   const renderDetail = (
     overrides: Partial<React.ComponentProps<typeof CompanyDetailDialogs>> = {}
   ) => {
@@ -159,7 +217,6 @@ describe('CompanyDetailDialogs delete dialog', () => {
         deleteDialogOpen
         setDeleteDialogOpen={setDeleteDialogOpen}
         onDeleteConfirm={onDeleteConfirm}
-        linkedContactCount={2}
         {...overrides}
       />
     );
@@ -173,14 +230,24 @@ describe('CompanyDetailDialogs delete dialog', () => {
     ).not.toBeInTheDocument();
   });
 
-  it('shows the company name and the linked-contacts warning', () => {
+  it('shows the company name and the cascade impact of that company', async () => {
+    mockGetCascadeImpact.mockResolvedValue({
+      success: true,
+      data: { relationCount: 2, observationCount: 0 },
+    });
     renderDetail();
     expect(
       screen.getByText(/permanently delete Acme Corp/)
     ).toBeInTheDocument();
     expect(
-      screen.getByTestId('company-delete-linked-contacts')
-    ).toHaveTextContent('2 contacts are linked');
+      await screen.findByTestId('company-delete-linked-contacts')
+    ).toHaveTextContent('2 links to contacts and other records');
+    expect(mockGetCascadeImpact).toHaveBeenCalledWith({ id: 'c1' });
+  });
+
+  it('does not query the impact while the dialog is closed', () => {
+    renderDetail({ deleteDialogOpen: false });
+    expect(mockGetCascadeImpact).not.toHaveBeenCalled();
   });
 
   it('cancel does not call onDeleteConfirm', async () => {

@@ -12,11 +12,21 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { VirtualizedCompaniesTable } from '..';
+import { RateLimitedError } from '../hooks/useCompaniesTableActions';
 import type { Company as EntityCompany } from '../../../types';
 
-const { toastSuccess, toastError } = vi.hoisted(() => ({
+const { toastSuccess, toastError, mockGetCascadeImpact } = vi.hoisted(() => ({
   toastSuccess: vi.fn(),
   toastError: vi.fn(),
+  mockGetCascadeImpact: vi.fn(),
+}));
+
+// Backend cascade impact: relations removed by deleting each company. c4 has
+// only FORMER employees (current contactCount 0) yet still loses 2 relations.
+const relationCounts: Record<string, number> = { c1: 3, c2: 0, c3: 2, c4: 2 };
+
+vi.mock('../../../ipc/clients', () => ({
+  entityDirectClient: { getCascadeImpact: mockGetCascadeImpact },
 }));
 
 vi.mock('../../../hooks/app/useToast', () => ({
@@ -68,6 +78,11 @@ const companies = [
   { id: 'c3', name: 'Initech', contactCount: 2 },
 ] as EntityCompany[];
 
+const page2 = [
+  { id: 'c4', name: 'Hooli', contactCount: 0 },
+  { id: 'c5', name: 'Umbrella', contactCount: 1 },
+] as EntityCompany[];
+
 const setup = (
   props: Partial<React.ComponentProps<typeof VirtualizedCompaniesTable>> = {}
 ) => {
@@ -107,7 +122,13 @@ const select = (user: ReturnType<typeof userEvent.setup>, ids: string[]) =>
   );
 
 describe('VirtualizedCompaniesTable — delete', () => {
-  beforeEach(() => vi.clearAllMocks());
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockGetCascadeImpact.mockImplementation(async ({ id }: { id: string }) => ({
+      success: true,
+      data: { relationCount: relationCounts[id] ?? 0, observationCount: 0 },
+    }));
+  });
 
   describe('row delete', () => {
     it('asks for confirmation first and deletes nothing yet', async () => {
@@ -155,25 +176,53 @@ describe('VirtualizedCompaniesTable — delete', () => {
       );
     });
 
-    it('warns about the linked contacts of that company', async () => {
+    it('warns about what deleting that company removes (backend cascade count)', async () => {
       const { user } = setup();
       await openRowDelete(user, 'c1');
 
       expect(
-        screen.getByTestId('company-delete-linked-contacts')
-      ).toHaveTextContent('3 contacts are linked');
+        await screen.findByTestId('company-delete-linked-contacts')
+      ).toHaveTextContent('3 links to contacts and other records');
+      expect(mockGetCascadeImpact).toHaveBeenCalledWith({ id: 'c1' });
     });
 
-    it('shows no warning for a company without contacts', async () => {
+    it('shows no warning for a company with nothing linked', async () => {
       const { user } = setup();
       await openRowDelete(user, 'c2');
 
       expect(
+        await screen.findByTestId('company-delete-no-linked-contacts')
+      ).toBeInTheDocument();
+      expect(
         screen.queryByTestId('company-delete-linked-contacts')
       ).not.toBeInTheDocument();
+    });
+
+    it('warns for a company with only FORMER employees (current contact count is 0)', async () => {
+      // Regression: the table count (current employees only) read 0 while the
+      // delete still removes the former employees' relations.
+      const { user } = setup({ companies: [...companies, ...page2] });
+      await openRowDelete(user, 'c4');
+
       expect(
-        screen.getByTestId('company-delete-no-linked-contacts')
+        await screen.findByTestId('company-delete-linked-contacts')
+      ).toHaveTextContent('2 links to contacts and other records');
+      expect(
+        screen.queryByTestId('company-delete-no-linked-contacts')
+      ).not.toBeInTheDocument();
+    });
+
+    it('never claims nothing is affected when the impact cannot be checked', async () => {
+      mockGetCascadeImpact.mockResolvedValue({ success: false, error: 'x' });
+      const { user } = setup();
+      await openRowDelete(user, 'c2');
+
+      expect(
+        await screen.findByTestId('company-delete-impact-unavailable')
       ).toBeInTheDocument();
+      expect(
+        screen.queryByTestId('company-delete-no-linked-contacts')
+      ).not.toBeInTheDocument();
     });
 
     it('on failure toasts, keeps the dialog open and does not refresh', async () => {
@@ -238,7 +287,7 @@ describe('VirtualizedCompaniesTable — delete', () => {
       ).toBeInTheDocument();
     });
 
-    it('lists the selected companies and sums their linked contacts', async () => {
+    it('lists the selected companies in selection order and sums the cascade impact', async () => {
       const { user } = setup();
       await select(user, ['c1', 'c3']);
 
@@ -251,12 +300,16 @@ describe('VirtualizedCompaniesTable — delete', () => {
         within(dialog).getByText('Delete 2 companies')
       ).toBeInTheDocument();
       const names = within(dialog).getByTestId('company-delete-names');
-      expect(names).toHaveTextContent('Acme Corp');
-      expect(names).toHaveTextContent('Initech');
-      expect(names).not.toHaveTextContent('Globex');
       expect(
-        within(dialog).getByTestId('company-delete-linked-contacts')
-      ).toHaveTextContent('5 contacts are linked to the selected companies');
+        within(names)
+          .getAllByRole('listitem')
+          .map((li) => li.textContent)
+      ).toEqual(['Acme Corp', 'Initech']);
+      expect(
+        await within(dialog).findByTestId('company-delete-linked-contacts')
+      ).toHaveTextContent(
+        '5 links to contacts and other records of the selected companies'
+      );
     });
 
     it('cancel deletes nothing and keeps the selection', async () => {
@@ -302,7 +355,7 @@ describe('VirtualizedCompaniesTable — delete', () => {
       ).not.toBeInTheDocument();
     });
 
-    it('partial failure toasts the error, still refreshes and clears the selection', async () => {
+    it('partial failure toasts the counts, still refreshes and keeps only the failed rows selected', async () => {
       const { user, onDeleteCompany, onDeleted } = setup();
       onDeleteCompany.mockImplementation(async (id: string) => {
         if (id === 'c3') throw new Error('boom');
@@ -315,14 +368,79 @@ describe('VirtualizedCompaniesTable — delete', () => {
       await user.click(screen.getByTestId('company-delete-confirm'));
 
       await waitFor(() => expect(onDeleted).toHaveBeenCalledTimes(1));
+      expect(onDeleted).toHaveBeenCalledWith(1);
       expect(onDeleteCompany).toHaveBeenCalledTimes(2);
       expect(toastError).toHaveBeenCalledWith(
-        'Some companies could not be deleted'
+        '1 deleted. 1 company could not be deleted and stays selected.'
       );
       expect(toastSuccess).not.toHaveBeenCalled();
+      // Only the failed row (c3) is still selected, ready for a retry.
       expect(
-        screen.queryByTestId('virtualized-companies-table-selected-actions')
-      ).not.toBeInTheDocument();
+        screen.getByTestId('virtualized-companies-table-selected-count')
+      ).toHaveTextContent('1');
+      expect(
+        screen.getByTestId('virtualized-companies-table-select-c3')
+      ).toBeChecked();
+      expect(
+        screen.getByTestId('virtualized-companies-table-select-c1')
+      ).not.toBeChecked();
+    });
+
+    it('waits out the rate limiter instead of failing rows (kg:entity:delete is 50/min)', async () => {
+      const { user, onDeleteCompany, onDeleted } = setup();
+      let limited = true;
+      onDeleteCompany.mockImplementation(async (id: string) => {
+        if (id === 'c3' && limited) {
+          limited = false;
+          throw new RateLimitedError('Rate limit exceeded', 1);
+        }
+      });
+      await select(user, ['c1', 'c3']);
+      await user.click(
+        screen.getByTestId('virtualized-companies-table-delete-selected-button')
+      );
+
+      await user.click(screen.getByTestId('company-delete-confirm'));
+
+      await waitFor(() => expect(onDeleted).toHaveBeenCalledWith(2), {
+        timeout: 4000,
+      });
+      expect(onDeleteCompany).toHaveBeenCalledTimes(3); // c1, c3 (limited), c3
+      expect(toastSuccess).toHaveBeenCalledWith('2 companies deleted');
+      expect(toastError).not.toHaveBeenCalled();
+    });
+
+    it('names a selection that spans pages, including rows no longer on screen', async () => {
+      const user = userEvent.setup();
+      const onDeleteCompany = vi.fn().mockResolvedValue(undefined);
+      const view = (list: EntityCompany[]) => (
+        <MemoryRouter>
+          <VirtualizedCompaniesTable
+            companies={list}
+            onDeleteCompany={onDeleteCompany}
+          />
+        </MemoryRouter>
+      );
+      const { rerender } = render(view(companies));
+      await select(user, ['c1']);
+
+      rerender(view(page2)); // next server page: c1 is no longer in `companies`
+      await select(user, ['c4']);
+      await user.click(
+        screen.getByTestId('virtualized-companies-table-delete-selected-button')
+      );
+
+      const names = within(screen.getByTestId('company-delete-names'));
+      expect(
+        names.getAllByRole('listitem').map((li) => li.textContent)
+      ).toEqual(['Acme Corp', 'Hooli']);
+      await user.click(screen.getByTestId('company-delete-confirm'));
+      await waitFor(() =>
+        expect(onDeleteCompany.mock.calls.map((c) => c[0])).toEqual([
+          'c1',
+          'c4',
+        ])
+      );
     });
 
     it('is not offered when no onDeleteCompany is given', async () => {

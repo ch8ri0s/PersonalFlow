@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: EUPL-1.2
 import React from 'react';
 import { useTranslation } from 'react-i18next';
-import { AlertTriangle } from 'lucide-react';
+import { AlertTriangle, Loader2 } from 'lucide-react';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -12,14 +12,70 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '../../ui';
+import type { CompanyDeleteImpact } from './useCompanyDeleteImpact';
+
+/** Impact line: relations (contacts incl. former, other links) that go with the company. */
+const ImpactMessage: React.FC<{
+  impact: CompanyDeleteImpact;
+  isBulk: boolean;
+}> = ({ impact, isBulk }) => {
+  const { t } = useTranslation();
+  if (impact.status === 'loading') {
+    return (
+      <p
+        className="flex items-center gap-2 text-muted-foreground"
+        data-testid="company-delete-impact-loading"
+      >
+        <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+        {t('companies.deleteImpactLoading')}
+      </p>
+    );
+  }
+  if (impact.status === 'unavailable') {
+    return (
+      <p
+        className="text-muted-foreground"
+        data-testid="company-delete-impact-unavailable"
+      >
+        {t('companies.deleteImpactUnavailable')}
+      </p>
+    );
+  }
+  if (impact.relationCount === 0) {
+    return (
+      <p
+        className="text-muted-foreground"
+        data-testid="company-delete-no-linked-contacts"
+      >
+        {t('companies.deleteNoLinks')}
+      </p>
+    );
+  }
+  return (
+    <div
+      className="flex items-start gap-2 rounded-md border border-destructive/30 bg-destructive/10 p-3"
+      data-testid="company-delete-linked-contacts"
+    >
+      <AlertTriangle
+        className="h-4 w-4 mt-0.5 flex-shrink-0 text-destructive"
+        aria-hidden="true"
+      />
+      <span>
+        {t(isBulk ? 'companies.deleteLinksBulk' : 'companies.deleteLinks', {
+          count: impact.relationCount,
+        })}
+      </span>
+    </div>
+  );
+};
 
 interface CompanyDeleteDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   /** Companies about to be deleted (one for a single delete). */
   companies: Array<{ id: string; name: string }>;
-  /** Total contacts linked to the companies about to be deleted. */
-  linkedContactCount: number;
+  /** What the delete removes (see `useCompanyDeleteImpact`). */
+  impact: CompanyDeleteImpact;
   /** Runs the delete; the dialog stays open until it settles. */
   onConfirm: () => void | Promise<void>;
   isDeleting?: boolean;
@@ -34,7 +90,7 @@ export const CompanyDeleteDialog: React.FC<CompanyDeleteDialogProps> = ({
   open,
   onOpenChange,
   companies,
-  linkedContactCount,
+  impact,
   onConfirm,
   isDeleting = false,
 }) => {
@@ -78,33 +134,14 @@ export const CompanyDeleteDialog: React.FC<CompanyDeleteDialogProps> = ({
             ))}
           </ul>
         )}
-        {linkedContactCount > 0 ? (
-          <div
-            className="flex items-start gap-2 rounded-md border border-destructive/30 bg-destructive/10 p-3 text-sm"
-            role="alert"
-            data-testid="company-delete-linked-contacts"
-          >
-            <AlertTriangle
-              className="h-4 w-4 mt-0.5 flex-shrink-0 text-destructive"
-              aria-hidden="true"
-            />
-            <span>
-              {t(
-                isBulk
-                  ? 'companies.deleteLinkedContactsBulk'
-                  : 'companies.deleteLinkedContacts',
-                { count: linkedContactCount }
-              )}
-            </span>
-          </div>
-        ) : (
-          <p
-            className="text-sm text-muted-foreground"
-            data-testid="company-delete-no-linked-contacts"
-          >
-            {t('companies.deleteNoLinkedContacts')}
-          </p>
-        )}
+        <div
+          role="status"
+          className="text-sm"
+          data-testid="company-delete-impact"
+          data-impact-status={impact.status}
+        >
+          <ImpactMessage impact={impact} isBulk={isBulk} />
+        </div>
         <AlertDialogFooter>
           <AlertDialogCancel
             disabled={isDeleting}

@@ -5,7 +5,10 @@ import { useTranslation } from '../../../hooks';
 import { useToast } from '../../../hooks/app/useToast';
 import { logger } from '../../../utils/logger';
 import type { DisplayCompany } from '../normalizeCompany';
-import { useCompaniesTableActions } from './useCompaniesTableActions';
+import {
+  BulkDeleteError,
+  useCompaniesTableActions,
+} from './useCompaniesTableActions';
 
 interface UseCompaniesDeleteFlowOptions {
   /** Rows currently on screen (used to remember selected rows across pages). */
@@ -15,53 +18,32 @@ interface UseCompaniesDeleteFlowOptions {
   onSelectionChange: (ids: string[]) => void;
   /** Deletes one company; must throw on failure. Delete UI is hidden without it. */
   onDeleteCompany?: (companyId: string) => Promise<void>;
-  /** Called once after a delete run so the list can refresh. */
-  onDeleted?: () => void | Promise<void>;
+  /** Called once after a delete run with how many were deleted (list refresh). */
+  onDeleted?: (deletedCount: number) => void | Promise<void>;
 }
-
-interface SelectedInfo {
-  name: string;
-  contactCount: number;
-}
-
-const contactCountOf = (
-  company: Pick<DisplayCompany, 'contactCount' | 'contact_count'>
-): number => company.contactCount ?? company.contact_count ?? 0;
 
 /**
  * Selection survives page changes, but `companies` only holds the current
- * page: remember each selected row so the bulk dialog can name them all.
+ * page: remember each selected row's name so the bulk dialog can list them all.
  */
-function useSelectedRowInfo(
+function useSelectedRowNames(
   companies: DisplayCompany[],
   selectedIds: string[],
   summarize: boolean
-): { companies: Array<{ id: string; name: string }>; contactCount: number } {
-  const info = useRef(new Map<string, SelectedInfo>());
+): Array<{ id: string; name: string }> {
+  const names = useRef(new Map<string, string>());
   useEffect(() => {
     const selected = new Set(selectedIds);
     for (const company of companies) {
-      if (selected.has(company.id)) {
-        info.current.set(company.id, {
-          name: company.name,
-          contactCount: contactCountOf(company),
-        });
-      }
+      if (selected.has(company.id)) names.current.set(company.id, company.name);
     }
-    for (const id of info.current.keys()) {
-      if (!selected.has(id)) info.current.delete(id);
+    for (const id of names.current.keys()) {
+      if (!selected.has(id)) names.current.delete(id);
     }
   }, [companies, selectedIds]);
 
-  if (!summarize) return { companies: [], contactCount: 0 };
-  const rows = selectedIds.map((id) => info.current.get(id));
-  return {
-    companies: rows.map((row, i) => ({
-      id: selectedIds[i],
-      name: row?.name ?? selectedIds[i],
-    })),
-    contactCount: rows.reduce((sum, row) => sum + (row?.contactCount ?? 0), 0),
-  };
+  if (!summarize) return [];
+  return selectedIds.map((id) => ({ id, name: names.current.get(id) ?? id }));
 }
 
 /**
@@ -89,15 +71,18 @@ export function useCompaniesDeleteFlow({
   const [isBulkOpen, setIsBulkOpen] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
 
-  const bulk = useSelectedRowInfo(companies, selectedIds, isBulkOpen);
+  const bulkCompanies = useSelectedRowNames(companies, selectedIds, isBulkOpen);
 
-  const refresh = useCallback(async () => {
-    try {
-      await onDeleted?.();
-    } catch (error) {
-      logger.error('Failed to refresh companies after delete', { error });
-    }
-  }, [onDeleted]);
+  const refresh = useCallback(
+    async (deletedCount: number) => {
+      try {
+        await onDeleted?.(deletedCount);
+      } catch (error) {
+        logger.error('Failed to refresh companies after delete', { error });
+      }
+    },
+    [onDeleted]
+  );
 
   const confirmSingle = useCallback(async () => {
     if (!deleteModalCompany || isDeleting) return;
@@ -107,7 +92,7 @@ export function useCompaniesDeleteFlow({
       await confirmDeleteCompany(company);
       toast.success(tCompanies('companiesDeleted', { count: 1 }));
       onSelectionChange(selectedIds.filter((id) => id !== company.id));
-      await refresh();
+      await refresh(1);
     } catch {
       // The hook already logged; keep the dialog open so the user can retry.
       toast.error(tCompanies('deleteError'));
@@ -129,17 +114,22 @@ export function useCompaniesDeleteFlow({
     if (isDeleting || selectedIds.length === 0) return;
     const ids = [...selectedIds];
     setIsDeleting(true);
+    let deleted = ids.length;
+    let failedIds: string[] = [];
     try {
       await deleteBulkCompanies(ids);
       toast.success(tCompanies('companiesDeleted', { count: ids.length }));
-      setIsBulkOpen(false);
-    } catch {
-      // Partial failure: some rows may be gone, so refresh either way.
-      toast.error(tCompanies('deleteBulkFailed'));
-      setIsBulkOpen(false);
+    } catch (error) {
+      // Failed rows stay selected so the user can see and retry exactly them.
+      failedIds = error instanceof BulkDeleteError ? error.failedIds : ids;
+      deleted = ids.length - failedIds.length;
+      toast.error(
+        tCompanies('deleteBulkPartial', { count: failedIds.length, deleted })
+      );
     } finally {
-      onSelectionChange([]);
-      await refresh();
+      setIsBulkOpen(false);
+      onSelectionChange(failedIds);
+      await refresh(deleted);
       setIsDeleting(false);
     }
   }, [
@@ -160,20 +150,12 @@ export function useCompaniesDeleteFlow({
     // single
     isSingleOpen: deleteModalCompany !== null,
     singleCompanies: deleteModalCompany ? [deleteModalCompany] : [],
-    singleContactCount: deleteModalCompany
-      ? contactCountOf(deleteModalCompany)
-      : 0,
-    closeSingle: () => {
-      if (!isDeleting) setDeleteModalCompany(null);
-    },
+    closeSingle: () => void (isDeleting || setDeleteModalCompany(null)),
     confirmSingle,
     // bulk
     isBulkOpen,
-    closeBulk: () => {
-      if (!isDeleting) setIsBulkOpen(false);
-    },
+    closeBulk: () => void (isDeleting || setIsBulkOpen(false)),
     confirmBulk,
-    bulkCompanies: bulk.companies,
-    bulkContactCount: bulk.contactCount,
+    bulkCompanies,
   };
 }

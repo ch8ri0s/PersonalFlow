@@ -1,6 +1,12 @@
 # Story 60.2: Cost Ledger & Monthly Spend Cap
 
-Status: ready-for-dev
+Status: backlog
+
+> **Held 2026-12-08: re-plan before use.** Epic 60 is deferred past the Contact-Focused Release (`planning-artifacts/sprint-change-proposal-2026-12-08.md`). Do not start this story from the text below. Corrections verified against code on 2026-12-08:
+>
+> - Replace "two-lock egress with `hasConsent`" with the activation gate (see 60-1 AC5) plus `verifyRequest` plus the cap. Gate order in 60-3 stays: consent, then cap and ledger (one transaction), then allowlist, then send.
+> - Migration filename and number come from the migration directory at build time (latest is `20261127000000`). Follow the self-contained native-ESM migration rules in `src/database/CLAUDE.md`.
+> - Depends on the re-planned 60-1.
 
 <!-- Note: Validation is optional. Run validate-create-story for quality check before dev-story. -->
 

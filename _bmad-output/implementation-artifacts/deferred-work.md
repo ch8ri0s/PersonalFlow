@@ -3197,9 +3197,10 @@ resolution: Story 71.4 (2026-11-25, `_bmad-output/implementation-artifacts/spec-
 - source_spec: `_bmad-output/implementation-artifacts/spec-70-1-personalflow-listens-for-agents-on-a-private-local-connection.md`
   summary: The tmpdir fallback directory name (`pf-ledger-<sha256(userData)[:16]>`) is predictable, so another local user on a shared `/tmp` can pre-create it and keep agent access off.
   evidence: This fails closed (DoS, no disclosure) and only applies when userData exceeds `sun_path`. The fix (random `mkdtemp` name, found through the descriptor, cleaned on stop) changes the frozen 70.1 intent, so it needs Olivier's call.
-  status: open
+  status: done 2026-12-08
   severity: low
   triaged: 2026-11-19 needs decision — endpointPath.ts:44 still names the fallback dir pf-ledger-<sha256(userData)>, which is predictable. Fails closed (DoS only). A random mkdtemp name changes the frozen 70.1 intent: Olivier's call.
+  resolution: 2026-12-08 Olivier approved the random name. `tmpdirFallbackName()` now returns `pf-ledger-<16 random hex>` (new on every resolve); the descriptor already records the real socket path, so the proxy needs no change. The directory is removed on stop, on quit (`beginShutdownSync`), on a failed or aborted bind, and a crashed run's directory is found through its descriptor by `removeLeftoverFiles` (only when it sits directly under tmpdir with the `pf-ledger-` prefix). Tests: agentLedgerServer (random name, removal on stop, descriptor-recorded lookup, foreign endpoint ignored) and agentLedgerLifecycle (crashed-run cleanup).
 
 ## Deferred from: review of Story 80.4 Suggestions Inbox updates live (2026-11-16)
 

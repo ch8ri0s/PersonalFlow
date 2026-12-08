@@ -4191,7 +4191,7 @@ reason: `canChat()` / `capabilities.chat` only check that `/api/tags` answers, n
 status: done 2026-12-08
 resolution: RESOLVED by Story 91.2. `canChat()`, `capabilities.chat/generate` and `OllamaProvider.isAvailable` now equal `LocalAIStatusService` state `ready` (Ollama current AND `ai.model` pulled); covered by `AIProviderManager.capabilities.test.ts`.
 
-### DW-401: `OLLAMA_HOST=0.0.0.0:<port>` falls back to the default port
+### DW-721: `OLLAMA_HOST=0.0.0.0:<port>` falls back to the default port
 
 origin: Story 91.2 review (blind hunter, edge-case hunter), 2026-12-08
 location: src/services/ai/ollamaConfig.ts (resolveOllamaBaseUrl)
@@ -4200,7 +4200,7 @@ severity: low
 reason: Story 91.2's frozen intent ignores any non-loopback `OLLAMA_HOST`, including the wildcard bind `0.0.0.0` that users set to expose Ollama on all interfaces. Loopback still reaches such a daemon, so the default port keeps working, but with a custom port (`0.0.0.0:11500`) the app probes 11434 and reports `not_running` while Ollama serves. Product decision: map a wildcard bind to `127.0.0.1` on the same port, or keep ignoring it (the status already says why).
 status: open
 
-### DW-402: The production wiring of the local AI status broadcast has no test
+### DW-722: The production wiring of the local AI status broadcast has no test
 
 origin: Story 91.2 review (verification gap), 2026-12-08
 location: src/electron/initialization/intelligence-services.ts (`aiProviderManager.onLocalAIStatusChange(broadcastLocalAIStatusChanged)`)

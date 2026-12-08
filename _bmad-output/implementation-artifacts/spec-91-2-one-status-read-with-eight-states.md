@@ -42,14 +42,14 @@ context:
 
 ## I/O & Edge-Case Matrix
 
-| Scenario | Input / State | Expected Output / Behavior | Error Handling |
-| --- | --- | --- | --- |
-| Floor boundary | Apple Silicon 7.9 / 7.0 GiB; Intel 15.4 / 15.0 GiB | passes / `below_memory_floor` each | N/A |
-| Below floor, Ollama up | Intel, 8 GiB, fake Ollama ready | `below_memory_floor`, no fetch | N/A |
-| Other model | default tag absent; `llama3.1:8b` has `tools`, fits | `other_model_available`, `found_model='llama3.1:8b'` | N/A |
-| Flap guard | previous `ready`; version probe fails once then succeeds | `ready` | N/A |
-| NL query timeout | request aborts at 120 s | `NO_PROVIDER`, status invalidated | no parse error |
-| `OLLAMA_HOST=192.168.1.5` | module load | base URL default, `host_override_ignored.reason='not_loopback'` | N/A |
+| Scenario                  | Input / State                                            | Expected Output / Behavior                                      | Error Handling |
+| ------------------------- | -------------------------------------------------------- | --------------------------------------------------------------- | -------------- |
+| Floor boundary            | Apple Silicon 7.9 / 7.0 GiB; Intel 15.4 / 15.0 GiB       | passes / `below_memory_floor` each                              | N/A            |
+| Below floor, Ollama up    | Intel, 8 GiB, fake Ollama ready                          | `below_memory_floor`, no fetch                                  | N/A            |
+| Other model               | default tag absent; `llama3.1:8b` has `tools`, fits      | `other_model_available`, `found_model='llama3.1:8b'`            | N/A            |
+| Flap guard                | previous `ready`; version probe fails once then succeeds | `ready`                                                         | N/A            |
+| NL query timeout          | request aborts at 120 s                                  | `NO_PROVIDER`, status invalidated                               | no parse error |
+| `OLLAMA_HOST=192.168.1.5` | module load                                              | base URL default, `host_override_ignored.reason='not_loopback'` | N/A            |
 
 </frozen-after-approval>
 
@@ -103,30 +103,30 @@ context:
 
 Pass 1 (blind hunter BH, edge-case hunter EC, verification gap VG):
 
-| # | Finding | Verdict | Evidence | Route |
-| --- | --- | --- | --- | --- |
-| 1 | BH1/EC1/EC2: invalidate() during an in-flight read is lost (stale cleared unconditionally; getStatus returns the older read) | medium | `read()` set `stale=false` after any read; `onGenerationUnavailable` hit the in-flight read and `ready` stayed cached for the TTL | patch (epoch counter, chain a fresh read) |
-| 2 | BH2/EC12: legacy `ai:getOllamaStatus` reports installed=false on os_unsupported / below_memory_floor | low | True, but local AI is unavailable there anyway; correcting it needs a probe outside the status read (frozen Never). Panels go in 91.10 | reject |
-| 3 | BH3: legacy channel errors without a manager | false | Both readers use `result?.data?.running` / `result?.success` and fall back silently; the manager is always wired in production | reject |
-| 4 | BH4: flap-guard retry is immediate; hung daemon ~8 s read | low | Retry-once is the spec rule; probes are bounded at 2 s each and the cache serves between reads | reject |
-| 5 | BH5: `isLocalAIReady` duplicates `canChat()` | low | Two copies of the readiness rule (handler + manager) | patch (direct deletion) |
-| 6 | BH6/EC11: 8-probe cap can skip a usable 9th model | low | Cap is frozen intent (bounded cost); needs more than 8 fitting models with tools sorted late | reject |
-| 7 | BH7: `ai.model` exempt from tools/size checks | false | Frozen intent: `ready` = resolved `ai.model` pulled; the user chose that model | reject |
-| 8 | BH8/EC8: `OLLAMA_HOST=0.0.0.0:<port>` probes the default port | low | Frozen intent ignores non-loopback hosts; only custom ports break and the status says why | defer (DW-401, product call) |
-| 9 | BH9/EC9: `0.0.0.0` dev builds / rc suffix vs min version | low | Developer-only builds; rc of the exact minimum is negligible | reject |
-| 10 | BH10: renderer status type hand-copied | low | Matches the repo's renderer-type pattern; no named caller diverges today | reject |
-| 11 | BH11/EC4: startup change event dropped before the window exists | low | `getMainWindow()` null at first read; consumers must pull on mount | patch (doc comments) |
-| 12 | BH12: change detection ignores `ollama_version` | low | Upgrade while staying ready emits nothing | patch (one comparison) |
-| 13 | BH13/EC13: `getModelInfo()` can trigger a status read | low | `getAIStatus()` already reads via `getCapabilities()`; no new stall | reject |
-| 14 | BH14/EC5/EC6: last-resort fallback un-normalized model; memoryFacts can throw again | low | Direct corrections | patch |
-| 15 | BH15: tests miss version-ok/tags-fail, NaN size, invalidate-in-flight | low | Branches unexercised | patch (tags-fail + in-flight tests) |
-| 16 | EC3: preferredProvider 'ollama' never reselected on change | low | Production always passes 'auto' | reject |
-| 17 | EC7: cleanup() keeps listeners | low | Cleanup runs at quit; reads stop with the interval | reject |
-| 18 | EC10: quoted Windows PATH entries missed | low | Direct correction (strip quotes) | patch |
-| 19 | VG1: startup promotion to 'ollama' via onChange unverified | medium | Pre-verified by VG | patch (test) |
-| 20 | VG2: initialize() start()/first read unverified | medium | Pre-verified by VG | patch (test) |
-| 21 | VG3: production broadcast wiring untested | medium | Pre-verified; no renderer consumer until 91.9 | defer (DW-402) |
-| 22 | VG4: deleteLocalModel allowed path (ready) untested | medium | Pre-verified by VG | patch (test) |
+| #   | Finding                                                                                                                      | Verdict | Evidence                                                                                                                               | Route                                     |
+| --- | ---------------------------------------------------------------------------------------------------------------------------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------- |
+| 1   | BH1/EC1/EC2: invalidate() during an in-flight read is lost (stale cleared unconditionally; getStatus returns the older read) | medium  | `read()` set `stale=false` after any read; `onGenerationUnavailable` hit the in-flight read and `ready` stayed cached for the TTL      | patch (epoch counter, chain a fresh read) |
+| 2   | BH2/EC12: legacy `ai:getOllamaStatus` reports installed=false on os_unsupported / below_memory_floor                         | low     | True, but local AI is unavailable there anyway; correcting it needs a probe outside the status read (frozen Never). Panels go in 91.10 | reject                                    |
+| 3   | BH3: legacy channel errors without a manager                                                                                 | false   | Both readers use `result?.data?.running` / `result?.success` and fall back silently; the manager is always wired in production         | reject                                    |
+| 4   | BH4: flap-guard retry is immediate; hung daemon ~8 s read                                                                    | low     | Retry-once is the spec rule; probes are bounded at 2 s each and the cache serves between reads                                         | reject                                    |
+| 5   | BH5: `isLocalAIReady` duplicates `canChat()`                                                                                 | low     | Two copies of the readiness rule (handler + manager)                                                                                   | patch (direct deletion)                   |
+| 6   | BH6/EC11: 8-probe cap can skip a usable 9th model                                                                            | low     | Cap is frozen intent (bounded cost); needs more than 8 fitting models with tools sorted late                                           | reject                                    |
+| 7   | BH7: `ai.model` exempt from tools/size checks                                                                                | false   | Frozen intent: `ready` = resolved `ai.model` pulled; the user chose that model                                                         | reject                                    |
+| 8   | BH8/EC8: `OLLAMA_HOST=0.0.0.0:<port>` probes the default port                                                                | low     | Frozen intent ignores non-loopback hosts; only custom ports break and the status says why                                              | defer (DW-721, product call)              |
+| 9   | BH9/EC9: `0.0.0.0` dev builds / rc suffix vs min version                                                                     | low     | Developer-only builds; rc of the exact minimum is negligible                                                                           | reject                                    |
+| 10  | BH10: renderer status type hand-copied                                                                                       | low     | Matches the repo's renderer-type pattern; no named caller diverges today                                                               | reject                                    |
+| 11  | BH11/EC4: startup change event dropped before the window exists                                                              | low     | `getMainWindow()` null at first read; consumers must pull on mount                                                                     | patch (doc comments)                      |
+| 12  | BH12: change detection ignores `ollama_version`                                                                              | low     | Upgrade while staying ready emits nothing                                                                                              | patch (one comparison)                    |
+| 13  | BH13/EC13: `getModelInfo()` can trigger a status read                                                                        | low     | `getAIStatus()` already reads via `getCapabilities()`; no new stall                                                                    | reject                                    |
+| 14  | BH14/EC5/EC6: last-resort fallback un-normalized model; memoryFacts can throw again                                          | low     | Direct corrections                                                                                                                     | patch                                     |
+| 15  | BH15: tests miss version-ok/tags-fail, NaN size, invalidate-in-flight                                                        | low     | Branches unexercised                                                                                                                   | patch (tags-fail + in-flight tests)       |
+| 16  | EC3: preferredProvider 'ollama' never reselected on change                                                                   | low     | Production always passes 'auto'                                                                                                        | reject                                    |
+| 17  | EC7: cleanup() keeps listeners                                                                                               | low     | Cleanup runs at quit; reads stop with the interval                                                                                     | reject                                    |
+| 18  | EC10: quoted Windows PATH entries missed                                                                                     | low     | Direct correction (strip quotes)                                                                                                       | patch                                     |
+| 19  | VG1: startup promotion to 'ollama' via onChange unverified                                                                   | medium  | Pre-verified by VG                                                                                                                     | patch (test)                              |
+| 20  | VG2: initialize() start()/first read unverified                                                                              | medium  | Pre-verified by VG                                                                                                                     | patch (test)                              |
+| 21  | VG3: production broadcast wiring untested                                                                                    | medium  | Pre-verified; no renderer consumer until 91.9                                                                                          | defer (DW-722)                            |
+| 22  | VG4: deleteLocalModel allowed path (ready) untested                                                                          | medium  | Pre-verified by VG                                                                                                                     | patch (test)                              |
 
 Patches landed in `3cd222f52`; full verification re-run green (346 files, 5979 tests).
 

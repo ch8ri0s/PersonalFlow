@@ -424,7 +424,15 @@
     "createContact": "Create Contact",
     "deleteContact": "Delete Contact",
     "contactDetails": "Contact Details",
+    "workflow": {
+      "failedToCreate": "Failed to create contact",
+      "failedToCreateAfterConfirmation": "Failed to create contact after confirmation",
+      "failedToCreateMerged": "Failed to create the merged contact",
+      "failedToCreateWithCompany": "Failed to create contact with company",
+      "failedToUpdate": "Failed to update contact"
+    },
     "form": {
+      "saveFailed": "Failed to save contact",
       "firstName": "First Name",
       "firstNamePlaceholder": "Enter first name",
       "lastName": "Last Name",

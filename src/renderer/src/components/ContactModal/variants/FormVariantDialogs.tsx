@@ -29,6 +29,15 @@ export interface FormVariantDialogsProps {
   onError: (field: string) => void;
 }
 
+/**
+ * Message to surface for a failed dialog flow. An Error with an empty message
+ * (or a non-Error throw) maps to the 'submit' sentinel so FormVariant shows its
+ * generic localized message instead of an empty string.
+ */
+function errorMessageOf(error: unknown): string {
+  return error instanceof Error && error.message ? error.message : 'submit';
+}
+
 // =============================================================================
 // Component
 // =============================================================================
@@ -47,7 +56,7 @@ export const FormVariantDialogs: React.FC<FormVariantDialogsProps> = ({
         await workflowHook.handleMergeComplete(mergedData, workflowOptions);
         onSuccess();
       } catch (error: unknown) {
-        const message = error instanceof Error ? error.message : 'submit';
+        const message = errorMessageOf(error);
         onError(message);
       }
     },
@@ -59,7 +68,7 @@ export const FormVariantDialogs: React.FC<FormVariantDialogsProps> = ({
       await workflowHook.handleMergeSkip(formData, workflowOptions);
       onSuccess();
     } catch (error: unknown) {
-      const message = error instanceof Error ? error.message : 'submit';
+      const message = errorMessageOf(error);
       onError(message);
     }
   }, [workflowHook, formData, workflowOptions, onSuccess, onError]);
@@ -78,7 +87,7 @@ export const FormVariantDialogs: React.FC<FormVariantDialogsProps> = ({
         );
         onSuccess();
       } catch (error: unknown) {
-        const message = error instanceof Error ? error.message : 'submit';
+        const message = errorMessageOf(error);
         onError(message);
       }
     },

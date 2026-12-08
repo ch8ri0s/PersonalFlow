@@ -276,4 +276,34 @@ describe('ContactModal with the real form — update', () => {
     await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
     expect(screen.queryByText(/Disk full/)).not.toBeInTheDocument();
   });
+
+  it('announces a rejected save to assistive tech via role="alert"', async () => {
+    h.updateContact.mockResolvedValue({ success: false, error: 'Disk full' });
+    const { user } = setupEdit();
+    await user.click(submitButton(/update contact/i));
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('Disk full');
+  });
+
+  it('an empty backend error shows the localized workflow message, not a raw key', async () => {
+    h.updateContact.mockResolvedValue({ success: false, error: '' });
+    const { user } = setupEdit();
+    await user.click(submitButton(/update contact/i));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Failed to update contact'
+    );
+  });
+
+  it('falls back to the localized generic message when the failure carries no text at all', async () => {
+    h.updateContact.mockRejectedValue(new Error(''));
+    const { user, onSubmit } = setupEdit();
+    await user.click(submitButton(/update contact/i));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Failed to save contact'
+    );
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
 });

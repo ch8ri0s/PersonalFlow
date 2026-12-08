@@ -143,6 +143,23 @@ describe('ContactModal duplicate dialogs (create)', () => {
     expect(await screen.findByText('db down')).toBeInTheDocument();
   });
 
+  it('a dialog flow failing with an empty-message Error shows the generic message', async () => {
+    h.createMutate
+      .mockResolvedValueOnce({
+        requiresConfirmation: true,
+        confirmationData: { duplicates: [duplicate] },
+      })
+      .mockRejectedValueOnce(new Error(''));
+    const { user, onSubmit } = setup();
+    await fillAndSubmit(user, /create contact/i);
+    await user.click(
+      await screen.findByRole('button', { name: 'Create Anyway' })
+    );
+
+    expect(await screen.findByText('Failed to save contact')).toBeVisible();
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
   it('going Back from the merge dialog creates nothing', async () => {
     h.createMutate.mockResolvedValueOnce({
       requiresConfirmation: true,

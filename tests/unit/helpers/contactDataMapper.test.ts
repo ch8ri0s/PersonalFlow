@@ -105,4 +105,22 @@ describe('mapContactToModalData', () => {
     expect(result.notes).toBe('Some notes');
     expect(result.linkedinUrl).toBe('https://linkedin.com/in/alice');
   });
+
+  it('prefers contact.linkedin, falls back to contact.linkedinUrl, else undefined', () => {
+    const base = { firstName: 'A', lastName: 'B' };
+    expect(
+      mapContactToModalData({
+        ...base,
+        linkedin: 'https://linkedin.com/in/a',
+        linkedinUrl: 'https://linkedin.com/in/other',
+      } as any).linkedinUrl
+    ).toBe('https://linkedin.com/in/a');
+    expect(
+      mapContactToModalData({
+        ...base,
+        linkedinUrl: 'https://linkedin.com/in/b',
+      } as any).linkedinUrl
+    ).toBe('https://linkedin.com/in/b');
+    expect(mapContactToModalData(base as any).linkedinUrl).toBeUndefined();
+  });
 });

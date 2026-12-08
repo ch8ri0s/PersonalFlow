@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: EUPL-1.2
 /**
  * Integration Services Initialization
- * Gmail, LinkedIn, Apple Contacts (via PluginRegistry), Opik, PostHog
+ * Connector plugins (via PluginRegistry), Opik, PostHog.
+ * AD-31: plugins on HIDDEN_SOURCES are registered but never loaded.
  */
 
 import { logger } from '../../utils/logger';
@@ -24,6 +25,7 @@ import { NetworkStatusService } from '../../services/NetworkStatusService';
 import { OfflineQueueService } from '../../services/OfflineQueueService';
 import { OfflineQueueRepository } from '../../repositories/OfflineQueueRepository';
 import { PluginRegistry } from '../../plugins/core/PluginRegistry';
+import { HIDDEN_SOURCES } from '../../shared/hiddenSources';
 import { createPluginContext } from '../../plugins/core/PluginContextFactory';
 import { GmailPlugin } from '../../plugins/gmail/index';
 import { LinkedInPlugin } from '../../plugins/linkedin/index';
@@ -154,9 +156,11 @@ export async function initializeIntegrationServices(
     });
   });
 
-  // Story 34-2/35-1/36-1: Plugin registry — Gmail, LinkedIn, and Apple Contacts
-  // are registered plugins. plugin.{name}.enabled (defaults to true) controls loading.
-  const pluginRegistry = new PluginRegistry();
+  // Story 34-2/35-1/36-1: Plugin registry. plugin.{name}.enabled (defaults to
+  // true) controls loading — except for AD-31 hidden sources (Story 89.1),
+  // which never load: no onLoad, so no scheduler, OAuth route, IPC channel or
+  // startup backfill runs for them, whatever the stored setting says.
+  const pluginRegistry = new PluginRegistry({ hidden: HIDDEN_SOURCES });
   pluginRegistry.register(new GmailPlugin());
   pluginRegistry.register(new LinkedInPlugin());
   pluginRegistry.register(new AppleContactsPlugin());
@@ -192,8 +196,12 @@ export async function initializeIntegrationServices(
     })
   );
 
+  const loadedPlugins = pluginRegistry
+    .listPlugins()
+    .filter((p) => p.status === 'loaded')
+    .map((p) => p.name);
   logger.info(
-    'Integration services initialized: GmailPlugin, LinkedInPlugin, AppleContactsPlugin, CalendarPlugin, OutlookPlugin, Opik, PostHog, NavigationTracking, NetworkStatus, OfflineQueue, PluginRegistry'
+    `Integration services initialized: plugins [${loadedPlugins.join(', ')}], Opik, PostHog, NavigationTracking, NetworkStatus, OfflineQueue, PluginRegistry`
   );
 
   return {

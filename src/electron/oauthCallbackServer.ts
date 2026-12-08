@@ -13,6 +13,7 @@ import { createServer, IncomingMessage, ServerResponse } from 'node:http';
 import { URL } from 'node:url';
 import { BrowserWindow } from 'electron';
 import { logger } from '../utils/logger';
+import { shouldStartOAuthCallbackServer } from '../shared/hiddenSources';
 
 let server: ReturnType<typeof createServer> | null = null;
 let mainWindow: BrowserWindow | null = null;
@@ -166,6 +167,25 @@ export function startOAuthCallbackServer(
     // Try ports in sequence
     tryPorts(getOAuthPorts(), 0, resolve, reject);
   });
+}
+
+/**
+ * AD-31 (Story 89.1): the server only serves hidden sources (the LinkedIn
+ * extension's routes and the legacy Google callback), so it starts only while
+ * one of them is visible. Resolves to the port, or `null` when not started.
+ */
+export async function startOAuthCallbackServerForVisibleSources(
+  window: BrowserWindow
+): Promise<number | null> {
+  if (!shouldStartOAuthCallbackServer()) {
+    logger.info(
+      'OAuth callback server not started: every source it serves is hidden'
+    );
+    return null;
+  }
+  const port = await startOAuthCallbackServer(window);
+  logger.info('OAuth callback server started for LinkedIn extension');
+  return port;
 }
 
 /**

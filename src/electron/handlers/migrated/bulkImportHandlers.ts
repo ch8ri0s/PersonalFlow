@@ -10,6 +10,7 @@
  *  - `bulkImport/mappingHandlers`    — auto-detect / configure-mapping
  *  - `bulkImport/validationHandlers` — validate / generate-error-report
  *  - `bulkImport/executionHandlers`  — execute / get-progress / cancel
+ *  - `bulkImport/vcardHandlers`      — import-vcard (Story 90.1)
  *  - `bulkImport/sessionHandlers`    — get-history / get-session /
  *                                       detect-duplicates
  *
@@ -33,6 +34,7 @@ import { registerBulkImportMappingHandlers } from './bulkImport/mappingHandlers'
 import { registerBulkImportValidationHandlers } from './bulkImport/validationHandlers';
 import { registerBulkImportExecutionHandlers } from './bulkImport/executionHandlers';
 import { registerBulkImportSessionHandlers } from './bulkImport/sessionHandlers';
+import { registerBulkImportVCardHandlers } from './bulkImport/vcardHandlers';
 
 export function registerBulkImportHandlers(
   factory: IPCHandlerFactory,
@@ -43,6 +45,7 @@ export function registerBulkImportHandlers(
   registerBulkImportValidationHandlers(factory, services);
   registerBulkImportExecutionHandlers(factory, services);
   registerBulkImportSessionHandlers(factory, services);
+  registerBulkImportVCardHandlers(factory, services);
 
   logger.info('✅ Bulk Import IPC handlers registered');
 }

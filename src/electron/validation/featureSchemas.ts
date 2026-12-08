@@ -323,6 +323,30 @@ export const bulkImportExecuteSchema = z.object({
   }),
 });
 
+/**
+ * Story 90.1 — `bulk-import:import-vcard`. Files arrive base64-encoded so the
+ * main process decodes each value's CHARSET from the raw bytes. 50 files of at
+ * most 10 MB each (base64 length of a 10 MB file).
+ */
+export const VCARD_IMPORT_MAX_FILES = 50;
+export const VCARD_IMPORT_MAX_FILE_BYTES = 10 * 1024 * 1024;
+const VCARD_IMPORT_MAX_BASE64_LENGTH =
+  Math.ceil(VCARD_IMPORT_MAX_FILE_BYTES / 3) * 4;
+
+export const bulkImportImportVCardSchema = z.object({
+  files: z
+    .array(
+      z.object({
+        name: z.string().min(1).max(255),
+        content_base64: z.string().max(VCARD_IMPORT_MAX_BASE64_LENGTH),
+      })
+    )
+    .min(1)
+    .max(VCARD_IMPORT_MAX_FILES),
+  duplicate_handling: z.enum(['skip', 'update', 'create_anyway']),
+  user_id: z.string().optional(),
+});
+
 export const bulkImportGetProgressSchema = z.object({
   session_id: z.string().min(1),
 });
@@ -425,6 +449,7 @@ export const bulkImportSchemas = {
   getHistory: bulkImportGetHistorySchema,
   getSession: bulkImportGetSessionSchema,
   detectDuplicates: bulkImportDetectDuplicatesSchema,
+  importVCard: bulkImportImportVCardSchema,
 };
 
 export const exportSchemas = {

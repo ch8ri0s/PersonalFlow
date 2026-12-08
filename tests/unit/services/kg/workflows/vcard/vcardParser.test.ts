@@ -1,0 +1,203 @@
+// SPDX-License-Identifier: EUPL-1.2
+/**
+ * Story 90.1 — vCard reader: 2.1 / 3.0 / 4.0 format support.
+ */
+import { describe, it, expect } from 'vitest';
+import {
+  parseVCardBytes,
+  parseVCardText,
+  splitComponents,
+  unescapeValue,
+  type VCard,
+} from '../../../../../../src/services/kg/workflows/vcard/vcardParser';
+
+function prop(card: VCard, name: string) {
+  return card.properties.filter((p) => p.name === name);
+}
+
+const crlf = (...lines: string[]) => lines.join('\r\n') + '\r\n';
+
+describe('parseVCard', () => {
+  it('reads every card of a multi-contact 3.0 file', () => {
+    const text = crlf(
+      'BEGIN:VCARD',
+      'VERSION:3.0',
+      'FN:Ada Lovelace',
+      'END:VCARD',
+      'BEGIN:VCARD',
+      'VERSION:3.0',
+      'FN:Alan Turing',
+      'END:VCARD',
+      'BEGIN:VCARD',
+      'VERSION:3.0',
+      'FN:Grace Hopper',
+      'END:VCARD'
+    );
+    const { cards, unreadable } = parseVCardText(text);
+    expect(cards.map((c) => prop(c, 'FN')[0]?.raw_value)).toEqual([
+      'Ada Lovelace',
+      'Alan Turing',
+      'Grace Hopper',
+    ]);
+    expect(cards.map((c) => c.position)).toEqual([1, 2, 3]);
+    expect(cards[0]?.version).toBe('3.0');
+    expect(unreadable).toEqual([]);
+  });
+
+  it('decodes 2.1 quoted-printable with a CHARSET from the raw bytes', () => {
+    const { cards } = parseVCardText(
+      crlf(
+        'BEGIN:VCARD',
+        'VERSION:2.1',
+        'N;CHARSET=ISO-8859-1;ENCODING=QUOTED-PRINTABLE:Z=E9',
+        'END:VCARD'
+      )
+    );
+    expect(prop(cards[0]!, 'N')[0]?.raw_value).toBe('Zé');
+  });
+
+  it('decodes UTF-8 quoted-printable and joins QP soft line breaks', () => {
+    const { cards } = parseVCardText(
+      crlf(
+        'BEGIN:VCARD',
+        'VERSION:2.1',
+        'NOTE;CHARSET=UTF-8;ENCODING=QUOTED-PRINTABLE:Caf=C3=A9 au =',
+        'lait',
+        'END:VCARD'
+      )
+    );
+    expect(prop(cards[0]!, 'NOTE')[0]?.raw_value).toBe('Café au lait');
+  });
+
+  it('reads a raw latin1 value carrying CHARSET=ISO-8859-1', () => {
+    const head = new TextEncoder().encode(
+      'BEGIN:VCARD\r\nVERSION:2.1\r\nFN;CHARSET=ISO-8859-1:Ren'
+    );
+    const tail = new TextEncoder().encode('\r\nEND:VCARD\r\n');
+    const bytes = new Uint8Array([...head, 0xe9, ...tail]);
+    const { cards } = parseVCardBytes(bytes);
+    expect(prop(cards[0]!, 'FN')[0]?.raw_value).toBe('René');
+  });
+
+  it('unfolds folded lines', () => {
+    const { cards } = parseVCardText(
+      crlf(
+        'BEGIN:VCARD',
+        'VERSION:3.0',
+        'NOTE:a long',
+        '  note here',
+        'END:VCARD'
+      )
+    );
+    expect(prop(cards[0]!, 'NOTE')[0]?.raw_value).toBe('a long note here');
+  });
+
+  it('reads bare 2.1 params as TYPE and strips itemN. group prefixes', () => {
+    const { cards } = parseVCardText(
+      crlf(
+        'BEGIN:VCARD',
+        'VERSION:2.1',
+        'TEL;CELL;PREF:+41 79 123 45 67',
+        'item1.EMAIL;type=INTERNET;type=pref:a@b.ch',
+        'END:VCARD'
+      )
+    );
+    const tel = prop(cards[0]!, 'TEL')[0]!;
+    expect(tel.types).toEqual(['cell', 'pref']);
+    const email = prop(cards[0]!, 'EMAIL')[0]!;
+    expect(email.group).toBe('item1');
+    expect(email.types).toEqual(['internet', 'pref']);
+  });
+
+  it('keeps 4.0 tel: URIs and parameter lists intact', () => {
+    const { cards } = parseVCardText(
+      crlf(
+        'BEGIN:VCARD',
+        'VERSION:4.0',
+        'TEL;VALUE=uri;TYPE="voice,cell";PREF=1:tel:+1-555-555-0100',
+        'END:VCARD'
+      )
+    );
+    const tel = prop(cards[0]!, 'TEL')[0]!;
+    expect(tel.raw_value).toBe('tel:+1-555-555-0100');
+    expect(tel.types).toEqual(['voice', 'cell']);
+    expect(tel.params.PREF).toEqual(['1']);
+  });
+
+  it('absorbs a non-indented 2.1 base64 PHOTO block', () => {
+    const { cards } = parseVCardText(
+      crlf(
+        'BEGIN:VCARD',
+        'VERSION:2.1',
+        'PHOTO;ENCODING=BASE64;TYPE=JPEG:/9j/4AAQSkZJRgABAQ',
+        'AAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgK',
+        'DBQNDAsLDBkSEw8U',
+        '',
+        'FN:Photo Person',
+        'END:VCARD'
+      )
+    );
+    const names = cards[0]!.properties.map((p) => p.name);
+    expect(names).toEqual(['VERSION', 'PHOTO', 'FN']);
+    expect(prop(cards[0]!, 'FN')[0]?.raw_value).toBe('Photo Person');
+  });
+
+  it('reports no cards for a file without BEGIN:VCARD', () => {
+    expect(parseVCardText('hello\nworld\n')).toEqual({
+      cards: [],
+      unreadable: [],
+    });
+  });
+
+  it('names a card missing END:VCARD and keeps the other cards', () => {
+    const { cards, unreadable } = parseVCardText(
+      crlf(
+        'BEGIN:VCARD',
+        'VERSION:3.0',
+        'FN:Broken Entry',
+        'BEGIN:VCARD',
+        'VERSION:3.0',
+        'FN:Whole Entry',
+        'END:VCARD',
+        'BEGIN:VCARD',
+        'N:Tail;Truncated;;;'
+      )
+    );
+    expect(cards.map((c) => prop(c, 'FN')[0]?.raw_value)).toEqual([
+      'Whole Entry',
+    ]);
+    expect(unreadable).toEqual([
+      { position: 1, name: 'Broken Entry', reason: 'missing_end' },
+      { position: 3, name: 'Truncated Tail', reason: 'missing_end' },
+    ]);
+  });
+
+  it('reads UTF-16 files with a BOM', () => {
+    const text = crlf('BEGIN:VCARD', 'VERSION:3.0', 'FN:Zoë', 'END:VCARD');
+    const bytes = new Uint8Array(2 + text.length * 2);
+    bytes[0] = 0xff;
+    bytes[1] = 0xfe;
+    for (let i = 0; i < text.length; i++) {
+      bytes[2 + i * 2] = text.charCodeAt(i) & 0xff;
+      bytes[3 + i * 2] = text.charCodeAt(i) >> 8;
+    }
+    const { cards } = parseVCardBytes(bytes);
+    expect(prop(cards[0]!, 'FN')[0]?.raw_value).toBe('Zoë');
+  });
+});
+
+describe('escapes', () => {
+  it('splits structured values on unescaped semicolons only', () => {
+    expect(splitComponents('Doe\\;Smith;Jane;;Dr.;')).toEqual([
+      'Doe;Smith',
+      'Jane',
+      '',
+      'Dr.',
+      '',
+    ]);
+  });
+
+  it('unescapes commas, semicolons, backslashes and newlines', () => {
+    expect(unescapeValue('a\\, b\\; c\\\\d\\nline')).toBe('a, b; c\\d\nline');
+  });
+});

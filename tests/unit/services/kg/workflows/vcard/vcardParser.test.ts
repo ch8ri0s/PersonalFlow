@@ -260,6 +260,33 @@ describe('size caps', () => {
       'start'.length + 3 * 100_000
     );
   });
+
+  it('scans a long folded head with no colon in linear time', () => {
+    // 100k folded lines, none carrying the value colon: the head scan must
+    // look at each new part once, and stop after the head cap.
+    const folds = Array.from({ length: 100_000 }, () => ' ;X-PARAM=abc').join(
+      '\r\n'
+    );
+    const text = crlf('BEGIN:VCARD', 'X-HEAD', folds, 'FN:Kept', 'END:VCARD');
+    const started = performance.now();
+    const { cards } = parseVCardText(text);
+    expect(performance.now() - started).toBeLessThan(2000);
+    expect(prop(cards[0]!, 'FN')[0]?.raw_value).toBe('Kept');
+  });
+
+  it('still reads QP when the head colon arrives on a later fold', () => {
+    const text = crlf(
+      'BEGIN:VCARD',
+      'VERSION:2.1',
+      'NOTE;ENCODING=QUOTED-PRINTABLE',
+      ' ;CHARSET=UTF-8:a=',
+      'b',
+      'END:VCARD'
+    );
+    expect(prop(parseVCardText(text).cards[0]!, 'NOTE')[0]?.raw_value).toBe(
+      'ab'
+    );
+  });
 });
 
 describe('escapes', () => {

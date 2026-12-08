@@ -131,12 +131,6 @@ function bytesFromLatin1(text: string): Uint8Array {
   return bytes;
 }
 
-function isQuotedPrintableLine(line: string): boolean {
-  const colon = findValueColon(line);
-  if (colon < 0) return false;
-  return /QUOTED-PRINTABLE/i.test(line.slice(0, colon));
-}
-
 function isBase64Line(line: string): boolean {
   const colon = findValueColon(line);
   if (colon < 0) return false;
@@ -147,6 +141,8 @@ function isBase64Line(line: string): boolean {
 export const VCARD_MAX_LOGICAL_LINE_LENGTH = 4 * 1024 * 1024;
 /** A file with more physical lines than this is rejected. */
 export const VCARD_MAX_PHYSICAL_LINES = 500_000;
+/** A name/params head longer than this with no `:` stops being scanned. */
+export const VCARD_MAX_HEAD_LENGTH = 8 * 1024;
 
 /** The file is beyond what the reader accepts; nothing of it is imported. */
 export class VCardFileRejectedError extends Error {
@@ -170,19 +166,39 @@ class LogicalLine {
   private length: number;
   /** null while the name/params head has not reached its `:` yet. */
   private qp: boolean | null = null;
+  /** Head text scanned so far (only until the value colon). */
+  private readonly headParts: string[] = [];
+  private headLength = 0;
+  private headInQuotes = false;
   readonly base64: boolean;
 
   constructor(first: string) {
     this.parts = [first];
     this.length = first.length;
-    this.readHead();
+    this.scanHead(first);
     this.base64 = isBase64Line(first);
   }
 
-  private readHead(): void {
+  /**
+   * Scan only the newly added part for the value colon, carrying the quote
+   * state between parts, so a long folded head stays linear. A head past
+   * VCARD_MAX_HEAD_LENGTH with no colon is treated as not quoted-printable.
+   */
+  private scanHead(part: string): void {
     if (this.qp !== null) return;
-    const head = this.parts.join('');
-    if (findValueColon(head) >= 0) this.qp = isQuotedPrintableLine(head);
+    for (let i = 0; i < part.length; i++) {
+      const ch = part[i];
+      if (ch === '"') {
+        this.headInQuotes = !this.headInQuotes;
+      } else if (ch === ':' && !this.headInQuotes) {
+        this.headParts.push(part.slice(0, i));
+        this.qp = /QUOTED-PRINTABLE/i.test(this.headParts.join(''));
+        return;
+      }
+    }
+    this.headParts.push(part);
+    this.headLength += part.length;
+    if (this.headLength > VCARD_MAX_HEAD_LENGTH) this.qp = false;
   }
 
   private endsWithSoftBreak(): boolean {
@@ -207,8 +223,9 @@ class LogicalLine {
       this.parts[last] = this.parts[last]!.slice(0, -1);
       this.length--;
     }
-    this.push(folded ? line.slice(1) : line);
-    if (this.qp === null) this.readHead();
+    const part = folded ? line.slice(1) : line;
+    this.push(part);
+    this.scanHead(part);
     return true;
   }
 

@@ -384,6 +384,28 @@ describe('importVCardFiles', () => {
     expect(report.merged).toBe(1);
   });
 
+  it('collapses phones without backtracking on long whitespace runs', async () => {
+    const { engine, calls } = fakeEngine();
+    const spaces = ' '.repeat(50_000);
+    const started = performance.now();
+    await importVCardFiles(engine, {
+      files: [
+        file(
+          'odd.vcf',
+          card('FN:Space One', `TEL:1${spaces}x`) +
+            card('FN:Space Two', `TEL:+41 21 555 01 00   ext.   7`) +
+            card('FN:Space Three', 'TEL:+41215550100 x7')
+        ),
+      ],
+      duplicate_handling: 'skip',
+    });
+    expect(performance.now() - started).toBeLessThan(1000);
+    expect(calls[0]?.items?.map((i) => i.data.last_name)).toEqual([
+      'One',
+      'Two',
+    ]);
+  });
+
   it('reports a file past the reader caps as rejected and imports the others', async () => {
     const { engine, calls } = fakeEngine();
     const huge =

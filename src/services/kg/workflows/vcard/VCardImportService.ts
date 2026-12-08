@@ -219,15 +219,23 @@ function readFile(
 
 // --- in-memory collapse ---------------------------------------------------
 
-const PHONE_EXTENSION = /\s*(?:;?ext[.=]?|x|#)\s*(\d+)\s*$/i;
+/**
+ * Extension marker at the end of an already whitespace-collapsed, trimmed
+ * number. No leading `\s*`, so it cannot backtrack over a whitespace run.
+ */
+const PHONE_EXTENSION = /(?:;?ext[.=]?|x|#) ?(\d+)$/i;
+/** Longer "numbers" are not phone numbers; skip them for collapsing. */
+const MAX_PHONE_KEY_INPUT = 64;
 
 /**
  * E.164 (or digits) plus the extension when there is one, so colleagues on
  * one switchboard number with different extensions stay separate.
  */
-function phoneKey(number: string): string | null {
+function phoneKey(raw: string): string | null {
+  if (raw.length > MAX_PHONE_KEY_INPUT) return null;
+  const number = raw.replaceAll(/\s+/g, ' ').trim();
   const ext = PHONE_EXTENSION.exec(number);
-  const main = ext ? number.slice(0, ext.index) : number;
+  const main = ext ? number.slice(0, ext.index).trim() : number;
   const suffix = ext ? `;ext=${ext[1]}` : '';
   const e164 = normalizePhoneToE164(main)?.e164;
   if (e164) return `phone:${e164}${suffix}`;

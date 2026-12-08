@@ -4043,7 +4043,7 @@
     },
     "assistant": {
       "title": "Connecter un assistant",
-      "lede": "Rien ne change tant que vous n'avez pas confirmé.",
+      "lede": "Choisissez l'assistant que vous utilisez. Le choisir ne change rien à lui seul.",
       "open": "Choisir un assistant",
       "back": "Retour",
       "other": "Autre assistant",

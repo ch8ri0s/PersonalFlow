@@ -9,6 +9,7 @@
 import React from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import {
+  act,
   render,
   screen,
   within,
@@ -146,6 +147,43 @@ describe('AssistantGuide', () => {
     const items = screen.getAllByRole('listitem');
     await waitFor(() =>
       expect(within(items[1]).getByText(copy.statuses.connected)).toBeTruthy()
+    );
+  });
+
+  it('waits for the grants: no list while they load, then Connected routed to result', async () => {
+    let resolveGrants: (value: unknown) => void = () => {};
+    const pendingGrants = new Promise((resolve) => {
+      resolveGrants = resolve;
+    });
+    mockInvoke.mockImplementation(async (channel: string) => {
+      if (channel === 'kg:settings:listAssistants') {
+        return { success: true, data: darwinRows };
+      }
+      if (channel === 'kg:privacy:listAgentHostGrants') return pendingGrants;
+      return { success: true, data: null };
+    });
+    const onPick = vi.fn();
+    render(<AssistantGuide onBack={vi.fn()} onPick={onPick} />);
+
+    // The rows have resolved; the grants have not.
+    await waitFor(() =>
+      expect(mockInvoke).toHaveBeenCalledWith('kg:settings:listAssistants', {})
+    );
+    await act(async () => {});
+    expect(screen.queryByRole('list')).toBeNull();
+    expect(screen.queryByText(copy.statuses.supported)).toBeNull();
+
+    await act(async () => {
+      resolveGrants({ success: true, data: [grant('codex-cli', 'enabled')] });
+    });
+    const items = within(await screen.findByRole('list')).getAllByRole(
+      'listitem'
+    );
+    expect(within(items[1]).getByText(copy.statuses.connected)).toBeTruthy();
+
+    fireEvent.click(within(items[1]).getAllByRole('button')[0]);
+    expect(onPick).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'codex-cli', route: 'result' })
     );
   });
 

@@ -2,7 +2,7 @@
 title: 'Story 92.4: Pick an assistant in Settings'
 type: 'feature'
 created: '2026-12-08'
-status: 'in-progress'
+status: 'in-review'
 baseline_commit: '808737e69a5ceac449c43bd8ed67f67aa63c83f1'
 route: 'dispatch'
 review_loop_iteration: 0
@@ -70,18 +70,50 @@ context:
 
 **Execution:**
 
-- [ ] `src/electron/mcp/assistantPickerRows.ts` + handler + schema + operations + snapshot -- typed read-only channel built from the table.
-- [ ] `src/renderer/src/components/assistant/assistantEntries.ts` -- status precedence, untested flag, route, needs-key selection.
-- [ ] `AssistantPicker.tsx`, `AssistantGuide.tsx`, `useAssistantPickerData.ts` -- UI and data per the constraints.
-- [ ] Settings mount (IntegrationsPanel, MCPSettingsSection) -- open, Back, D1 pick target.
-- [ ] `src/renderer/src/i18n/locales/{en,fr}.json` -- `onboarding.assistant.{title,lede,back,other,statuses.*,needs.*,manualSetupDetail,notTested,cannotConnect,open}` plus the Settings button label.
-- [ ] Tests: `tests/unit/electron/mcp/assistantPickerRows.test.ts` (darwin/win32/linux pinned), handler test, `tests/unit/components/assistant/assistantEntries.test.ts` (matrix), `AssistantPicker.test.tsx` / `AssistantGuide.test.tsx` (order, statuses, note visible only on focus/pick and always in describedby, scrollIntoView on focus, footer outside the list, title focused, Back, zero settings/privacy writes on open→Back), IntegrationsPanel/MCP section test for open and D1.
+- [x] `src/electron/mcp/assistantPickerRows.ts` + handler + schema + operations + snapshot -- typed read-only channel built from the table.
+- [x] `src/renderer/src/components/assistant/assistantEntries.ts` -- status precedence, untested flag, route, needs-key selection.
+- [x] `AssistantPicker.tsx`, `AssistantGuide.tsx`, `useAssistantPickerData.ts` -- UI and data per the constraints.
+- [x] Settings mount (IntegrationsPanel, MCPSettingsSection) -- open, Back, D1 pick target.
+- [x] `src/renderer/src/i18n/locales/{en,fr}.json` -- `onboarding.assistant.{title,lede,back,other,statuses.*,needs.*,manualSetupDetail,notTested,cannotConnect,open}` plus the Settings button label.
+- [x] Tests: `tests/unit/electron/mcp/assistantPickerRows.test.ts` (darwin/win32/linux pinned), handler test, `tests/unit/components/assistant/assistantEntries.test.ts` (matrix), `AssistantPicker.test.tsx` / `AssistantGuide.test.tsx` (order, statuses, note visible only on focus/pick and always in describedby, scrollIntoView on focus, footer outside the list, title focused, Back, zero settings/privacy writes on open→Back), IntegrationsPanel/MCP section test for open and D1.
 
 **Acceptance Criteria:**
 
 - Given Settings → Integrations, when "Pick an assistant" is activated, then the guide shows Claude Desktop, ChatGPT desktop, then "Other assistant" last, each with a status and a "needs" line, and focus is on its title.
 - Given an untested entry, when it is focused, then its "not tested" note becomes visible and the other notes stay sr-only.
 - Given the guide, when the user presses Back without picking, then Settings returns, no write IPC ran, and focus is on the opener.
+
+## Implementation Notes
+
+- New channel `kg:settings:listAssistants` lives in the existing settings handler group (no new registerHandlers entry); rows are built by `listAssistantPickerRows(platform)` in `src/electron/mcp/assistantPickerRows.ts`.
+- The guide waits for both the rows and the grants before rendering, so a Connected entry never flashes as Supported.
+- IntegrationsPanel keeps the panel mounted but `hidden` while the guide shows (`useAssistantGuideView.tsx`), so Back keeps panel state and focus returns to the opener. Most of the IntegrationsPanel diff is re-indentation (`git diff -w`).
+- The Settings button reuses `onboarding.assistant.open`. The ChatGPT entry name comes from the existing host label key (`ChatGPT Desktop`).
+- `npm run typecheck:renderer` fails locally only on `better-sqlite3-multiple-ciphers` typings resolved from the outer checkout's `node_modules` (environment, not this change); main typecheck passes.
+- Not checked by hand: 716px window in en/fr (jsdom proves structure only).
+
+## Spec Change Log
+
+## Review Triage Log
+
+| #   | Layer            | Finding                                                                  | Verdict | Route / evidence                                                                                       |
+| --- | ---------------- | ------------------------------------------------------------------------ | ------- | ------------------------------------------------------------------------------------------------------ |
+| 1   | blind            | Every pick goes to the same snippet area; entry/route unused             | false   | Intended: decision D1 sends every pick to the snippet area; route is passed out for 92.5/92.6          |
+| 2   | blind            | Lede "Nothing changes until you confirm" promises a missing confirm step | medium  | patch: lede reworded (en, fr)                                                                          |
+| 3   | blind            | Loading state renders an empty `aria-busy` block                         | low     | rejected: both reads are local IPC and settle in milliseconds; a loading UI adds a branch              |
+| 4   | blind            | Escape does not go Back                                                  | low     | rejected: not an AC; Back button and Settings navigation remain                                        |
+| 5   | blind            | `registration` hard-coded `self` instead of a table field                | false   | Decision D3; editing 92.1's table is out of bounds; fixture covers Manual                              |
+| 6   | blind            | Picker row type declared twice (main and renderer), can drift            | low     | patch: one shared type in `agentSurfaceTypes.ts`                                                       |
+| 7   | blind            | Rows filtered by main platform, wording by renderer platform             | low     | rejected: preload always sets `window.electron.platform`; both read the same process platform          |
+| 8   | blind            | Linux gives no reason the named assistants are missing                   | low     | rejected: Linux is not a target platform (D4)                                                          |
+| 9   | blind            | `scroll-mb-[88px]` tied to this footer's height                          | low     | rejected: Epic 93 mounts its own footer and can adjust; adding a prop is new surface                   |
+| 10  | blind            | "Back keeps panel state" untested                                        | low     | rejected: focus-return and zero-write tests cover the AC; state retention is a side effect of `hidden` |
+| 11  | blind            | `manualSetupDetail` wording; no en/fr parity check for most keys         | false   | Wording follows UX-DR29 sample copy; the repo's locale-parity architecture test covers every key       |
+| 12  | blind            | IntegrationsPanel fully re-indented                                      | low     | rejected: cosmetic; noted for reviewers (`git diff -w`)                                                |
+| 13  | edge-case        | Mac Contacts welcome modal can open over the guide mid-connect           | low     | rejected: needs a connect in flight while opening the guide; modal remains usable and dismissible      |
+| 14  | edge-case        | Duplicate `host_id` or `other` id breaks keys                            | false   | `assertOneIdPerConfigEntry` CI gate rejects duplicate ids; no table id is `other`                      |
+| 15  | edge-case        | Malformed rows only checked with `Array.isArray`                         | false   | Rows come from our own typed main handler, not external input                                          |
+| 16  | verification-gap | Grant-loading gate not pinned by a test                                  | medium  | patch: deferred-grants test added                                                                      |
 
 ## Design Notes
 

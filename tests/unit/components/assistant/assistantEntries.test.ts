@@ -16,8 +16,8 @@ import en from '../../../../src/renderer/src/i18n/locales/en.json';
 import fr from '../../../../src/renderer/src/i18n/locales/fr.json';
 
 function row(
-  hostId: string,
-  labelHostId: string,
+  hostId: AssistantPickerRow['host_id'],
+  labelHostId: AssistantPickerRow['label_host_id'],
   overrides: Partial<AssistantPickerRow> = {}
 ): AssistantPickerRow {
   return {

@@ -4043,7 +4043,7 @@
     },
     "assistant": {
       "title": "Connect an assistant",
-      "lede": "Nothing changes until you confirm.",
+      "lede": "Choose the assistant you use. Picking one changes nothing on its own.",
       "open": "Pick an assistant",
       "back": "Back",
       "other": "Other assistant",

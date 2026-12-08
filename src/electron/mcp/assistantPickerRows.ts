@@ -8,29 +8,14 @@
  * document (Linux) gets `[]`, so the picker shows only "Other assistant".
  * Reads no file and writes nothing (AD-30 belongs to the 92.3 writer).
  */
-import type { AssistantHostId } from '../../shared/agentSurface/agentSurfaceTypes';
+import type { AssistantPickerRow } from '../../shared/agentSurface/agentSurfaceTypes';
 import {
   ASSISTANT_HOST_TABLE,
   type AssistantHostRow,
-  type HostLocationVerification,
-  type HostTableHostId,
   type HostTablePlatform,
 } from './assistantHostTable';
 
-/** How PersonalFLOW gets into the assistant's config. */
-export type AssistantRegistration = 'self' | 'manual';
-
-export interface AssistantPickerRow {
-  host_id: HostTableHostId;
-  label_host_id: AssistantHostId;
-  verification: HostLocationVerification;
-  registration: AssistantRegistration;
-  /**
-   * Whether PersonalFLOW's entry is in the assistant's config. Always `null`
-   * until Story 92.3's file check exists (D2): unknown, never "absent".
-   */
-  entry_present: boolean | null;
-}
+export type { AssistantPickerRow };
 
 function isTablePlatform(platform: string): platform is HostTablePlatform {
   return platform === 'darwin' || platform === 'win32';

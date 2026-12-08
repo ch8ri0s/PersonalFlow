@@ -14,6 +14,7 @@ import { logger } from '../../../utils/logger';
 import { SecureConfigService } from '../../../services/kg/SecureConfigService';
 import { CLOUD_AI_PROVIDERS_ENABLED } from '../../../shared/featureFlags';
 import { getSharedAuditLogService } from './privacyHandlers';
+import { OLLAMA_BASE_URL } from '../../../services/ai/ollamaConfig';
 
 const VALID_PROVIDERS = ['anthropic', 'openai', 'mistral'] as const;
 type AIProviderName = (typeof VALID_PROVIDERS)[number];
@@ -184,7 +185,7 @@ function getSecureConfigService(
 /** True when a local Ollama daemon answers within the probe timeout. */
 async function hasOllamaFallback(): Promise<boolean> {
   try {
-    const response = await globalThis.fetch('http://localhost:11434/api/tags', {
+    const response = await globalThis.fetch(`${OLLAMA_BASE_URL}/api/tags`, {
       method: 'GET',
       signal: AbortSignal.timeout(2_000),
     });

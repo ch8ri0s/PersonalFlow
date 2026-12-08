@@ -855,7 +855,7 @@ development_status:
   90-8-the-graph-and-contacts-list-with-nothing-set-up: backlog
   epic-90-retrospective: optional
   epic-91: backlog # Local AI through Ollama (11 stories)
-  91-1-one-generation-port-with-a-pinned-model: backlog
+  91-1-one-generation-port-with-a-pinned-model: review # Story 91.1 build (bmad-build), flip review→done once the PR merges; spec-91-1-one-generation-port-with-a-pinned-model.md
   91-2-one-status-read-with-eight-states: backlog
   91-3-no-bundled-model-and-no-cloud-ai: backlog
   91-4-in-app-chat-runs-on-local-ai: backlog

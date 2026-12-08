@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: LicenseRef-PersonalFLOW-Commercial
 /**
- * Story 5.13: per-scan wrapper around `TransformersService.classifySenderWithLLM`.
+ * Story 5.13: per-scan wrapper around the generation port's `classifySender`
+ * (Story 91.1 / AD-29: Ollama via AIProviderManager, formerly the bundled
+ * Gemma model).
  *
  * Encapsulates the call-cap, redaction, latency-logging and counter-update
  * logic so `GmailScanService.ts` stays under the 500-line ceiling. The
@@ -9,7 +11,7 @@
  * counters in `GmailScanService` update transparently.
  */
 import { logger } from '../../../utils/logger';
-import type { TransformersService } from '../../../services/kg/TransformersService';
+import type { GenerationPort } from '../../../services/ai/GenerationPort';
 import type { ContactType } from '../../../services/kg/integrations/ContactClassifier';
 import type { ScanProgress } from './GmailScanService.types';
 import { GMAIL_LLM_CALL_CAP } from './GmailScanService.types';
@@ -21,9 +23,12 @@ export interface LlmFallbackState {
   capWarned: boolean;
 }
 
+/** The slice of the generation port the Gmail fallback needs. */
+export type SenderClassifierPort = Pick<GenerationPort, 'classifySender'>;
+
 export interface LlmFallbackDeps {
-  /** The transformers service (Gemma 3 1B). */
-  transformersService: TransformersService;
+  /** The generation port's sender classifier (never throws). */
+  classifier: SenderClassifierPort;
   /** Mutable per-scan state (reset by the caller on `startScan`). */
   state: LlmFallbackState;
   /** Live `ScanProgress` reference so we can mirror `llm_calls_made`. */
@@ -48,7 +53,7 @@ export function buildLlmFallback(
   headers?: Record<string, string>;
 }) => Promise<LlmFallbackResult> {
   return async (input) => {
-    const { state, transformersService, getScanProgress } = deps;
+    const { state, classifier, getScanProgress } = deps;
 
     if (state.callsMade >= GMAIL_LLM_CALL_CAP) {
       if (!state.capWarned) {
@@ -61,7 +66,12 @@ export function buildLlmFallback(
     }
 
     const startedAt = Date.now();
-    const result = await transformersService.classifySenderWithLLM(input);
+    let result: LlmFallbackResult;
+    try {
+      result = await classifier.classifySender(input);
+    } catch {
+      result = { classification: 'business_contact', confidence: 0 };
+    }
     const latencyMs = Date.now() - startedAt;
 
     state.callsMade++;
@@ -70,18 +80,14 @@ export function buildLlmFallback(
       progress.llm_calls_made = state.callsMade;
     }
 
-    if (!result.success || !result.data) {
-      return { classification: 'business_contact', confidence: 0 };
-    }
-
     logger.debug('GmailScanService: LLM sender classification', {
       email: redactEmail(input.email),
-      classification: result.data.classification,
-      confidence: result.data.confidence,
+      classification: result.classification,
+      confidence: result.confidence,
       latencyMs,
     });
 
-    return result.data;
+    return result;
   };
 }
 

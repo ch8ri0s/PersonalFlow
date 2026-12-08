@@ -13,8 +13,8 @@
  * 5. Rate limiting at IPC handler (30/60s)
  */
 
-import { generateText, Output } from 'ai';
-import type { LLMProviderRegistry } from '../../ai/LLMProviderRegistry';
+import type { GenerationPort } from '../../ai/GenerationPort';
+import { AIModeProviderUnavailableError } from '../../ai/types';
 import { logger } from '../../../utils/logger';
 import {
   KGQueryPlanSchema,
@@ -45,35 +45,35 @@ export interface NLQueryServiceResult {
 
 export class NLQueryService {
   constructor(
-    private readonly registry: LLMProviderRegistry,
+    private readonly port: GenerationPort,
     private readonly executor: NLQueryExecutor
   ) {}
 
   /**
    * Process a natural language query end-to-end:
-   * 1. Select a model from the registry
-   * 2. Generate a query plan via LLM
-   * 3. Validate with Zod (retry once on failure)
-   * 4. Execute via NLQueryExecutor
+   * 1. Generate a query plan through the generation port (Ollama, `think: false`)
+   * 2. Validate with Zod (retry once on failure)
+   * 3. Execute via NLQueryExecutor
+   *
+   * An unreachable Ollama is `NO_PROVIDER`, never a parse error.
    */
   async query(options: NLQueryOptions): Promise<NLQueryServiceResult> {
     const { query } = options;
 
-    // 1. Select best available model for 'query' task
-    const modelId = await this.registry.selectModel('query');
-    if (!modelId) {
-      logger.info('[NLQueryService] No LLM provider available for NL query');
-      return {
-        success: false,
-        error_code: NL_QUERY_ERRORS.NO_PROVIDER,
-      };
-    }
-
-    // 2. Generate query plan from LLM
+    // 1-2. Generate and validate a query plan
     let queryPlan: KGQueryPlan;
     try {
-      queryPlan = await this.generateQueryPlan(modelId, query);
+      queryPlan = await this.generateQueryPlan(query);
     } catch (error) {
+      if (error instanceof AIModeProviderUnavailableError) {
+        logger.info('[NLQueryService] No LLM provider available for NL query', {
+          reason: error.reason,
+        });
+        return {
+          success: false,
+          error_code: NL_QUERY_ERRORS.NO_PROVIDER,
+        };
+      }
       const message = error instanceof Error ? error.message : 'Unknown error';
       logger.warn('[NLQueryService] Query plan generation failed', {
         error: message,
@@ -117,64 +117,40 @@ export class NLQueryService {
 
   /**
    * Generate and validate a KGQueryPlan from a natural language question.
-   * Retries once with a clarified prompt if Zod validation fails.
+   * Retries once with a clarified prompt if the structured output does not
+   * validate.
    */
-  private async generateQueryPlan(
-    modelId: string,
-    question: string
-  ): Promise<KGQueryPlan> {
-    const model = this.registry.getModel(modelId);
+  private async generateQueryPlan(question: string): Promise<KGQueryPlan> {
     const systemPrompt = buildSystemPrompt();
 
-    // First attempt
-    const firstResult = await generateText({
-      model,
-      output: Output.object({ schema: KGQueryPlanSchema }),
+    const first = await this.port.generateObject({
+      task: 'query',
+      schema: KGQueryPlanSchema,
       system: systemPrompt,
       prompt: buildUserPrompt(question),
     });
-
-    if (firstResult.output) {
-      return firstResult.output;
+    if (first.output) {
+      return first.output;
     }
 
-    // First attempt failed Zod validation — retry once with error context
-    const validationError = this.extractValidationError(firstResult);
+    // First attempt failed validation — retry once with error context
+    const validationError = first.error ?? 'LLM did not return a valid object';
     logger.info('[NLQueryService] First attempt failed validation, retrying', {
       validationError,
     });
 
-    const retryResult = await generateText({
-      model,
-      output: Output.object({ schema: KGQueryPlanSchema }),
+    const retry = await this.port.generateObject({
+      task: 'query',
+      schema: KGQueryPlanSchema,
       system: systemPrompt,
       prompt: buildRetryPrompt(question, validationError),
     });
-
-    if (retryResult.output) {
-      return retryResult.output;
+    if (retry.output) {
+      return retry.output;
     }
 
-    // Both attempts failed
     throw new Error(
-      `Query plan validation failed after retry: ${this.extractValidationError(retryResult)}`
+      `Query plan validation failed after retry: ${retry.error ?? 'LLM did not return a valid object'}`
     );
-  }
-
-  /**
-   * Extract a human-readable validation error from a generateText result.
-   */
-  private extractValidationError(result: { output?: unknown }): string {
-    if (!result.output) {
-      return 'LLM did not return a valid object';
-    }
-    // If we got here, the output existed but didn't match schema
-    const parseResult = KGQueryPlanSchema.safeParse(result.output);
-    if (!parseResult.success) {
-      return parseResult.error.issues
-        .map((i) => `${i.path.join('.')}: ${i.message}`)
-        .join('; ');
-    }
-    return 'Unknown validation error';
   }
 }

@@ -14,9 +14,10 @@
  *   - delimiter-ish content in entity text is neutralized by the sanitizer.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { TransformersService } from '../../../../src/services/kg/TransformersService';
-import type { IDatabaseAccess } from '../../../../src/types/IDatabaseAccess';
-import { createMockDatabase } from '../../../helpers/mockDatabase';
+import {
+  buildPromptServicesOverPipeline,
+  type PromptServicesUnderTest,
+} from '../../../helpers/promptServicesOverPipeline';
 
 vi.mock('@huggingface/transformers', () => ({
   pipeline: vi.fn(),
@@ -48,7 +49,7 @@ const NON_DUP_JSON = JSON.stringify({
 });
 
 describe('DuplicationAnalysisService JSON contract (Story 51.4)', () => {
-  let service: TransformersService;
+  let service: PromptServicesUnderTest;
   let mockTextPipeline: ReturnType<typeof vi.fn>;
 
   beforeEach(async () => {
@@ -59,17 +60,7 @@ describe('DuplicationAnalysisService JSON contract (Story 51.4)', () => {
         ? Promise.resolve(mockTextPipeline)
         : Promise.resolve(vi.fn())
     );
-    service = new TransformersService(
-      createMockDatabase() as unknown as IDatabaseAccess,
-      {
-        useLocalModels: true,
-        embeddingModel: 'Xenova/all-MiniLM-L6-v2',
-        textModel: 'onnx-community/gemma-3-1b-it-ONNX',
-        cacheModels: true,
-        modelsPath: './test-models',
-      }
-    );
-    await service.initialize();
+    service = buildPromptServicesOverPipeline(mockTextPipeline);
   });
 
   afterEach(() => {

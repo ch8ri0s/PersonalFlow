@@ -16,12 +16,6 @@ import type {
   ProviderConfig,
 } from './types';
 import { LOCAL_CHAT_MAX_NEW_TOKENS } from './types';
-import {
-  cosineSimilarity,
-  convertToEntityFormat,
-  createDuplicationResult,
-  createErrorDuplicationResult,
-} from './helpers/TransformersHelpers';
 
 export class TransformersProvider implements AIProvider {
   public readonly name = 'transformers';
@@ -81,85 +75,32 @@ export class TransformersProvider implements AIProvider {
   }
 
   /**
-   * Extract entities from text using Gemma-3-1B-IT LLM
+   * Story 91.1 (AD-29): LLM entity extraction generates on Ollama through
+   * `AIProviderManager.extractEntities()`; the bundled pipeline no longer
+   * serves it. Kept as a throwing stub so the `AIProvider` interface stays
+   * satisfied without a silent dead path.
    */
   async extractEntities(
-    text: string,
-    entityTypes: string[]
+    _text: string,
+    _entityTypes: string[]
   ): Promise<Entity[]> {
-    const result = await this.transformersService.extractEntitiesWithLLM(
-      text,
-      entityTypes
-    );
-
-    if (!result.success || !result.data) {
-      // Story 51.3 (AC2, OQ3 minimal resolution): the Entity[] signature is
-      // kept (several callers legitimately treat [] as "nothing found"), but
-      // an extraction FAILURE is no longer conflated silently with a genuine
-      // empty result — it is logged at warn with the typed error. Full
-      // propagation of the distinction is deferred (see story record).
-      const logger = (await import('../../utils/logger')).logger;
-      logger.warn(
-        'extractEntities: local extraction FAILED (validation or generation) — returning [] for caller compatibility; this is NOT an empty extraction',
-        { error: result.error }
-      );
-      return [];
-    }
-
-    // Convert extracted data to Entity format
-    return result.data.map((extracted: any) =>
-      convertToEntityFormat(extracted)
+    throw new Error(
+      'TransformersProvider.extractEntities is unsupported: extraction generates on Ollama — see AIProviderManager.extractEntities().'
     );
   }
 
   /**
-   * Analyze two entity texts for duplication using embeddings + LLM
+   * Story 91.1 (AD-29): duplication analysis generates on Ollama through
+   * `AIProviderManager.analyzeForDuplication()` (which keeps the embedding
+   * cosine fallback). Throwing stub for the `AIProvider` interface.
    */
   async analyzeForDuplication(
-    text1: string,
-    text2: string
+    _text1: string,
+    _text2: string
   ): Promise<DuplicationAnalysis> {
-    // Use TransformersService's deduplication analysis
-    const result = await this.transformersService.analyzeForDuplication(
-      text1,
-      text2
+    throw new Error(
+      'TransformersProvider.analyzeForDuplication is unsupported: duplication analysis generates on Ollama — see AIProviderManager.analyzeForDuplication().'
     );
-
-    if (!result.success || !result.data) {
-      // Fall back to simple embedding comparison
-      return this.fallbackDuplicationAnalysis(text1, text2);
-    }
-
-    return {
-      isDuplicate: result.data.isDuplicate,
-      confidence: result.data.confidence,
-      // Schema default is '' — strip it so "no reasoning" is `undefined` on
-      // both the local and cloud paths (LLMExtractionHelpers parity).
-      reasoning: result.data.reasoning || undefined,
-      method: 'transformers-llm',
-      matchedFields: result.data.matchedFields,
-      conflictingFields: result.data.conflictingFields,
-    };
-  }
-
-  /**
-   * Fallback duplication analysis using only embeddings
-   */
-  private async fallbackDuplicationAnalysis(
-    text1: string,
-    text2: string
-  ): Promise<DuplicationAnalysis> {
-    try {
-      const [emb1, emb2] = await Promise.all([
-        this.generateEmbedding(text1),
-        this.generateEmbedding(text2),
-      ]);
-
-      const similarity = cosineSimilarity(emb1, emb2);
-      return createDuplicationResult(similarity, 'transformers-embeddings');
-    } catch {
-      return createErrorDuplicationResult();
-    }
   }
 
   /**

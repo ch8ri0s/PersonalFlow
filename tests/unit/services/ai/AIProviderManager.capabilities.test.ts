@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: EUPL-1.2
 /**
- * Story 51.2 (AC4/AC5/AC6): per-capability availability in getAIStatus().
+ * Per-capability availability in getAIStatus() (Story 51.2, re-based on
+ * AD-29 by Story 91.1).
  *
- * The pre-fix bug (UU-1): status said available=true while chat() threw.
- * Capabilities must reflect ACTUAL serveability — generate/embed follow the
- * transformers health (they always run locally, mode-independent); chat
- * follows the ACTIVE provider and is false when the provider has no chat.
- * All existing AIStatus fields stay untouched (additive contract).
+ * Capabilities reflect ACTUAL serveability: `chat` and `generate` follow
+ * Ollama (the only generation backend); `embed` follows the local
+ * Transformers.js provider, which never depends on Ollama. `available` /
+ * `degradedFeatures` track the embeddings provider, so an absent Ollama never
+ * marks semantic search or embeddings degraded.
  */
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { AIProviderManager } from '../../../../src/services/ai/AIProviderManager';
@@ -29,7 +30,7 @@ function createMockProvider(name: string, available: boolean): AIProvider {
   };
 }
 
-describe('AIProviderManager.getAIStatus capabilities (Story 51.2)', () => {
+describe('AIProviderManager.getAIStatus capabilities (AD-29)', () => {
   let mockDb: IDatabaseAccess;
 
   beforeEach(() => {
@@ -37,73 +38,71 @@ describe('AIProviderManager.getAIStatus capabilities (Story 51.2)', () => {
   });
 
   function makeManager(options: {
-    mode: 'local' | 'ollama';
+    ollamaReachable: boolean;
     transformersAvailable?: boolean;
-    activeChatless?: boolean;
   }): AIProviderManager {
-    const transformers = createMockProvider(
+    const manager = new AIProviderManager(mockDb, { mode: 'ollama' });
+    (manager as any).providers.set(
       'transformers',
-      options.transformersAvailable ?? true
+      createMockProvider('transformers', options.transformersAvailable ?? true)
     );
-    const ollama = createMockProvider('ollama', true);
-    if (options.activeChatless) {
-      delete (ollama as { chat?: unknown }).chat;
-    }
-    const manager = new AIProviderManager(mockDb, { mode: options.mode });
-    (manager as any).providers.set('transformers', transformers);
-    (manager as any).providers.set('ollama', ollama);
-    (manager as any).activeProviderName =
-      options.mode === 'ollama' ? 'ollama' : 'transformers';
+    (manager as any).providers.set(
+      'ollama',
+      createMockProvider('ollama', options.ollamaReachable)
+    );
+    (manager as any).activeProviderName = options.ollamaReachable
+      ? 'ollama'
+      : 'transformers';
     (manager as any).isInitialized = true;
     return manager;
   }
 
-  it('transformers active + healthy → all three capabilities true', async () => {
-    const mgr = makeManager({ mode: 'local' });
-    const status = await mgr.getAIStatus();
-
+  it('Ollama reachable + transformers healthy → all three capabilities true', async () => {
+    const status = await makeManager({ ollamaReachable: true }).getAIStatus();
     expect(status.capabilities).toEqual({
       chat: true,
       generate: true,
       embed: true,
     });
+    expect(status.available).toBe(true);
+    expect(status.degradedFeatures).toEqual([]);
   });
 
-  it('existing AIStatus fields are unchanged (additive contract, AC5)', async () => {
-    const mgr = makeManager({ mode: 'local' });
-    const status = await mgr.getAIStatus();
-
+  it('Ollama unreachable → chat/generate false, embeddings unaffected and nothing degraded', async () => {
+    const status = await makeManager({ ollamaReachable: false }).getAIStatus();
+    expect(status.capabilities).toEqual({
+      chat: false,
+      generate: false,
+      embed: true,
+    });
     expect(status.available).toBe(true);
     expect(status.provider).toBe('transformers');
     expect(status.degradedFeatures).toEqual([]);
+  });
+
+  it('existing AIStatus fields are present (additive contract)', async () => {
+    const status = await makeManager({ ollamaReachable: true }).getAIStatus();
     expect(status.providerDetails).toBeDefined();
     expect(status.lastCheckedAt !== undefined).toBe(true);
   });
 
-  it('active provider without chat() → chat false, generate/embed follow transformers', async () => {
-    const mgr = makeManager({ mode: 'ollama', activeChatless: true });
-    const status = await mgr.getAIStatus();
-
-    expect(status.capabilities.chat).toBe(false);
-    expect(status.capabilities.generate).toBe(true);
-    expect(status.capabilities.embed).toBe(true);
+  it('unhealthy transformers → embed false and embedding features degraded', async () => {
+    const status = await makeManager({
+      ollamaReachable: true,
+      transformersAvailable: false,
+    }).getAIStatus();
+    expect(status.capabilities.embed).toBe(false);
+    expect(status.capabilities.chat).toBe(true);
+    expect(status.available).toBe(false);
+    expect(status.degradedFeatures).toContain('semantic-search');
   });
 
-  it('unhealthy transformers → generate/embed false; chat false in local mode', async () => {
-    const mgr = makeManager({ mode: 'local', transformersAvailable: false });
-    const status = await mgr.getAIStatus();
-
-    expect(status.capabilities).toEqual({
-      chat: false,
-      generate: false,
-      embed: false,
-    });
-  });
-
-  it('getCapabilityStatus accessor mirrors getAIStatus capabilities', async () => {
-    const mgr = makeManager({ mode: 'local' });
-    expect(await mgr.getCapabilityStatus('chat')).toBe(true);
-    expect(await mgr.getCapabilityStatus('generate')).toBe(true);
-    expect(await mgr.getCapabilityStatus('embed')).toBe(true);
+  it('canChat and getCapabilityStatus mirror the Ollama probe', async () => {
+    const up = makeManager({ ollamaReachable: true });
+    expect(await up.canChat()).toBe(true);
+    expect(await up.getCapabilityStatus('generate')).toBe(true);
+    const down = makeManager({ ollamaReachable: false });
+    expect(await down.canChat()).toBe(false);
+    expect(await down.getCapabilityStatus('embed')).toBe(true);
   });
 });

@@ -4117,3 +4117,48 @@ source_spec: `_bmad-output/implementation-artifacts/spec-71-8-runaway-agents-are
 severity: medium (unverified in practice)
 reason: Ceilings are counted after a call in `record`, and 71.8's frozen rule lets the call that crosses a ceiling complete. Each session's lane in the 70.4 queue runs one call at a time, so the overshoot is one crossing call per open session of that host, up to the 32-slot queue: a host that opens many connections could pull up to about 32 × 500 entities past the ceiling in one burst. Fixing it means reserving in-flight headroom per host in `check` (or capping concurrent ceiling-bound calls per host), which is a design choice beyond a patch. Pairs naturally with DW-324 (per-host queue share).
 status: open
+
+### DW-391: Extraction and dedup have two Ollama prompt paths chosen by stale registry flags
+
+origin: Story 91.1 review (blind hunter, edge-case hunter), 2026-12-08
+location: src/services/kg/intelligence/helpers/LLMExtractionHelpers.ts (tryRegistryExtraction, readDedupFlags); src/services/kg/intelligence/DuplicationIntelligenceService.ts (analyzeDuplication)
+source_spec: `_bmad-output/implementation-artifacts/spec-91-1-one-generation-port-with-a-pinned-model.md`
+severity: medium
+reason: After AD-29 both branches generate on Ollama through the port, so `ai.useRegistryForExtraction` / `ai.useRegistryForDedup` / `ai.localModelDeleted` now only pick between two prompt/schema variants with different method labels (`llm-registry` vs `ollama-llm`). With a flag on and Ollama down, the structured path fails and falls through to the manager path, which sends a second failing request. Collapse to one path when 91.7 (extraction) and 91.8 (dedup band) define the degraded behaviour.
+status: open
+
+### DW-392: Settings still offers local and cloud AI modes that no longer change routing
+
+origin: Story 91.1 review (blind hunter), 2026-12-08
+location: src/renderer/src/components/settings/panels/useAIProvidersPanel.ts; AIProvidersPanel.tsx; src/renderer/src/pages/settings/useSettingsLogic.ts ('embedded' keyword)
+source_spec: `_bmad-output/implementation-artifacts/spec-91-1-one-generation-port-with-a-pinned-model.md`
+severity: medium
+reason: Since 91.1 generation always runs on Ollama whatever `ai.mode` says, but the panel still lets the user pick "local (in-app SLM)" or cloud and says nothing about it having no effect. Removal is owned by 91.3 (no bundled model / no cloud UI) and 91.10 (Settings → AI); track until those land.
+status: open
+
+### DW-393: The Gmail sender-classification LLM fallback is never wired in production
+
+origin: Story 91.1 review (blind hunter, verification gap), 2026-12-08
+location: src/plugins/gmail/services/GmailScanService.ts (setLlmFallback)
+source_spec: `_bmad-output/implementation-artifacts/spec-91-1-one-generation-port-with-a-pinned-model.md`
+severity: medium
+reason: `setLlmFallback` has no production caller (only the CI-skipped ClassifierPerformance perf test), so stage-2 classification never runs in the app even though it now targets the generation port's `classifySender`. Pre-existing; 91.1 was forbidden from adding entry points. Wire `aiProviderManager` into the Gmail scan (91.7 covers sender classification with status not ready), or retire the fallback.
+status: open
+
+### DW-394: The prompt-eval harness still measures the bundled Gemma model
+
+origin: Story 91.1 review (blind hunter), 2026-12-08
+location: eval/prompts/providers/localModelProvider.ts
+source_spec: `_bmad-output/implementation-artifacts/spec-91-1-one-generation-port-with-a-pinned-model.md`
+severity: medium
+reason: The harness builds the extraction, dedup and sender services over `TextGenerationService` (Gemma), while production now runs them on Ollama (`qwen3.5:4b-q4_K_M`, `think: false`, `num_ctx` 8192). Prompt-quality numbers and the Story 51.7 ratchet no longer describe the shipped path. Story 91.6's evaluation must switch the harness to the port (`createOllamaTextGeneration`).
+status: open
+
+### DW-395: Capability reporting says chat works when the pinned model is not pulled
+
+origin: Story 91.1 review (blind hunter, edge-case hunter), 2026-12-08
+location: src/services/ai/AIProviderManager.ts (canChat, getCapabilities)
+source_spec: `_bmad-output/implementation-artifacts/spec-91-1-one-generation-port-with-a-pinned-model.md`
+severity: medium
+reason: `canChat()` / `capabilities.chat` only check that `/api/tags` answers, not that `ai.model` is present, so a fresh install with Ollama running but the model not pulled reports chat available while each call fails with the typed `model_missing` error. Story 91.2's status read (`model_missing`, `other_model_available`) is the fix; the capability fields should derive from it.
+status: open

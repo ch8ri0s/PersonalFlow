@@ -3,11 +3,12 @@
  * NLQueryService Unit Tests (Story 29.3)
  *
  * Tests the end-to-end NL query pipeline:
- * - Provider availability check (selectModel)
- * - LLM query plan generation via `ai` SDK
+ * - Query plan generation through the generation port (Story 91.1, AD-29)
+ * - Unreachable Ollama → NO_PROVIDER (never a parse error)
  * - Zod validation with retry on failure
  * - Executor delegation and error handling
  * - Timeout detection
+ * - The real Ollama request body (model, num_ctx, think:false, format)
  */
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
@@ -23,19 +24,14 @@ vi.mock('../../../../../src/utils/logger', () => ({
   },
 }));
 
-const mockGenerateText = vi.fn();
-const mockOutputObject = vi.fn();
-
-vi.mock('ai', () => ({
-  generateText: (...args: unknown[]) => mockGenerateText(...args),
-  Output: {
-    object: (...args: unknown[]) => mockOutputObject(...args),
-  },
-}));
-
 // ─── Imports after mocks ────────────────────────────────────────────────────
 
 import { NLQueryService } from '../../../../../src/services/kg/intelligence/NLQueryService';
+import { AIProviderManager } from '../../../../../src/services/ai/AIProviderManager';
+import { AIModeProviderUnavailableError } from '../../../../../src/services/ai/types';
+import type { IDatabaseAccess } from '../../../../../src/types/IDatabaseAccess';
+import type { SettingsService } from '../../../../../src/services/kg/SettingsService';
+import { installOllamaFetchStub } from '../../../../helpers/ollamaFetchStub';
 import type {
   KGQueryPlan,
   NLQueryResult,
@@ -63,10 +59,13 @@ const QUERY_RESULT: NLQueryResult = {
   total: 1,
 };
 
-function makeRegistry(hasModel = true) {
+const mockGenerateObject = vi.fn();
+
+function makeRegistry() {
   return {
-    selectModel: vi.fn().mockResolvedValue(hasModel ? 'ollama:llama3' : null),
-    getModel: vi.fn().mockReturnValue({ modelId: 'ollama:llama3' }),
+    generateObject: mockGenerateObject,
+    generateText: vi.fn(),
+    classifySender: vi.fn(),
   } as any;
 }
 
@@ -85,7 +84,7 @@ describe('NLQueryService', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
-    mockOutputObject.mockReturnValue({ type: 'object', schema: {} });
+    mockGenerateObject.mockReset();
     registry = makeRegistry();
     executor = makeExecutor();
     service = new NLQueryService(registry, executor);
@@ -94,15 +93,17 @@ describe('NLQueryService', () => {
   // ─── No provider ────────────────────────────────────────────────────
 
   describe('no LLM provider available', () => {
-    it('returns NO_PROVIDER when selectModel returns null', async () => {
-      registry = makeRegistry(false);
-      service = new NLQueryService(registry, executor);
+    it('returns NO_PROVIDER when the port reports Ollama unreachable', async () => {
+      mockGenerateObject.mockRejectedValueOnce(
+        new AIModeProviderUnavailableError('ollama', 'ollama_unreachable')
+      );
 
       const result = await service.query({ query: 'find alice' });
 
       expect(result.success).toBe(false);
       expect(result.error_code).toBe('NL_QUERY_NO_PROVIDER');
-      expect(mockGenerateText).not.toHaveBeenCalled();
+      expect(mockGenerateObject).toHaveBeenCalledTimes(1);
+      expect(executor.execute).not.toHaveBeenCalled();
     });
   });
 
@@ -110,28 +111,25 @@ describe('NLQueryService', () => {
 
   describe('successful query', () => {
     it('generates plan via LLM and executes it', async () => {
-      mockGenerateText.mockResolvedValueOnce({ output: VALID_PLAN });
+      mockGenerateObject.mockResolvedValueOnce({ output: VALID_PLAN });
 
       const result = await service.query({ query: 'find alice' });
 
       expect(result.success).toBe(true);
       expect(result.data).toEqual(QUERY_RESULT);
-      expect(registry.selectModel).toHaveBeenCalledWith('query');
-      expect(registry.getModel).toHaveBeenCalledWith('ollama:llama3');
+      expect(mockGenerateObject.mock.calls[0][0].task).toBe('query');
       expect(executor.execute).toHaveBeenCalledWith(VALID_PLAN);
     });
 
-    it('calls generateText with system prompt, user prompt, and Output.object', async () => {
-      mockGenerateText.mockResolvedValueOnce({ output: VALID_PLAN });
+    it('calls generateObject with system prompt, user prompt, and the plan schema', async () => {
+      mockGenerateObject.mockResolvedValueOnce({ output: VALID_PLAN });
 
       await service.query({ query: 'who works at Google?' });
 
-      expect(mockGenerateText).toHaveBeenCalledTimes(1);
-      const callArgs = mockGenerateText.mock.calls[0][0];
-      expect(callArgs).toHaveProperty('model');
+      expect(mockGenerateObject).toHaveBeenCalledTimes(1);
+      const callArgs = mockGenerateObject.mock.calls[0][0];
       expect(callArgs).toHaveProperty('system');
-      expect(callArgs).toHaveProperty('prompt');
-      expect(callArgs).toHaveProperty('output');
+      expect(callArgs).toHaveProperty('schema');
       expect(callArgs.prompt).toContain('who works at Google?');
     });
   });
@@ -141,20 +139,24 @@ describe('NLQueryService', () => {
   describe('validation failure with retry', () => {
     it('retries once when first attempt output is null, succeeds on retry', async () => {
       // First attempt: output is null (Zod validation failed)
-      mockGenerateText.mockResolvedValueOnce({ output: null });
+      mockGenerateObject.mockResolvedValueOnce({
+        output: null,
+        error: 'query_type: Invalid enum value',
+      });
       // Retry: output is valid
-      mockGenerateText.mockResolvedValueOnce({ output: VALID_PLAN });
+      mockGenerateObject.mockResolvedValueOnce({ output: VALID_PLAN });
 
       const result = await service.query({ query: 'find contacts at Acme' });
 
       expect(result.success).toBe(true);
       expect(result.data).toEqual(QUERY_RESULT);
-      expect(mockGenerateText).toHaveBeenCalledTimes(2);
+      expect(mockGenerateObject).toHaveBeenCalledTimes(2);
 
-      // Retry prompt should include the original question
-      const retryArgs = mockGenerateText.mock.calls[1][0];
+      // Retry prompt should include the original question and the error
+      const retryArgs = mockGenerateObject.mock.calls[1][0];
       expect(retryArgs.prompt).toContain('find contacts at Acme');
       expect(retryArgs.prompt).toContain('Validation error');
+      expect(retryArgs.prompt).toContain('query_type: Invalid enum value');
     });
   });
 
@@ -162,15 +164,15 @@ describe('NLQueryService', () => {
 
   describe('both attempts fail', () => {
     it('returns PARSE_ERROR when both LLM attempts produce null output', async () => {
-      mockGenerateText.mockResolvedValueOnce({ output: null });
-      mockGenerateText.mockResolvedValueOnce({ output: null });
+      mockGenerateObject.mockResolvedValueOnce({ output: null });
+      mockGenerateObject.mockResolvedValueOnce({ output: null });
 
       const result = await service.query({ query: 'find someone' });
 
       expect(result.success).toBe(false);
       expect(result.error_code).toBe('NL_QUERY_PARSE_ERROR');
       expect(result.error).toContain('validation failed after retry');
-      expect(mockGenerateText).toHaveBeenCalledTimes(2);
+      expect(mockGenerateObject).toHaveBeenCalledTimes(2);
       expect(executor.execute).not.toHaveBeenCalled();
     });
   });
@@ -179,7 +181,7 @@ describe('NLQueryService', () => {
 
   describe('execution failure', () => {
     it('returns PLAN_INVALID when executor.execute throws', async () => {
-      mockGenerateText.mockResolvedValueOnce({ output: VALID_PLAN });
+      mockGenerateObject.mockResolvedValueOnce({ output: VALID_PLAN });
       executor.execute.mockRejectedValueOnce(
         new Error('Entity type not recognized')
       );
@@ -196,7 +198,7 @@ describe('NLQueryService', () => {
 
   describe('timeout detection', () => {
     it('returns TIMEOUT when executor throws with TIMEOUT message', async () => {
-      mockGenerateText.mockResolvedValueOnce({ output: VALID_PLAN });
+      mockGenerateObject.mockResolvedValueOnce({ output: VALID_PLAN });
       executor.execute.mockRejectedValueOnce(new Error('NL_QUERY_TIMEOUT'));
 
       const result = await service.query({ query: 'find contacts' });
@@ -206,7 +208,7 @@ describe('NLQueryService', () => {
     });
 
     it('returns TIMEOUT when error message contains "timeout" (lowercase)', async () => {
-      mockGenerateText.mockResolvedValueOnce({ output: VALID_PLAN });
+      mockGenerateObject.mockResolvedValueOnce({ output: VALID_PLAN });
       executor.execute.mockRejectedValueOnce(
         new Error('Query execution timeout after 3s')
       );
@@ -221,8 +223,8 @@ describe('NLQueryService', () => {
   // ─── LLM throws ────────────────────────────────────────────────────
 
   describe('LLM call throws', () => {
-    it('returns PARSE_ERROR when generateText throws an exception', async () => {
-      mockGenerateText.mockRejectedValueOnce(
+    it('returns PARSE_ERROR when generation throws a non-connection error', async () => {
+      mockGenerateObject.mockRejectedValueOnce(
         new Error('Network connection failed')
       );
 
@@ -232,5 +234,100 @@ describe('NLQueryService', () => {
       expect(result.error_code).toBe('NL_QUERY_PARSE_ERROR');
       expect(result.error).toBe('Network connection failed');
     });
+  });
+});
+
+// ─── Real request through the port (Story 91.1) ─────────────────────────────
+
+describe('NLQueryService over the real generation port', () => {
+  function makePort(model: unknown): AIProviderManager {
+    const settings = {
+      getSetting: vi.fn(async (key: string) => ({
+        success: true,
+        data: key === 'ai.model' ? model : null,
+      })),
+    } as unknown as SettingsService;
+    return new AIProviderManager({} as IDatabaseAccess, undefined, settings);
+  }
+
+  it('sends model, num_ctx 8192, think:false and a JSON-schema format', async () => {
+    const stub = installOllamaFetchStub({
+      kind: 'reply',
+      content: JSON.stringify(VALID_PLAN),
+    });
+    try {
+      const executor = makeExecutor();
+      const service = new NLQueryService(
+        makePort('qwen3.5:9b-q4_K_M'),
+        executor
+      );
+
+      const result = await service.query({ query: 'find alice' });
+
+      expect(result.success).toBe(true);
+      expect(executor.execute).toHaveBeenCalledWith(VALID_PLAN);
+      const body = stub.chatCalls()[0].body!;
+      expect(body.model).toBe('qwen3.5:9b-q4_K_M');
+      expect(body.options.num_ctx).toBe(8192);
+      expect(body.think).toBe(false);
+      expect(body.format).toMatchObject({ type: 'object' });
+    } finally {
+      stub.restore();
+    }
+  });
+
+  it('a legacy ai.model value sends the default tag', async () => {
+    const stub = installOllamaFetchStub({
+      kind: 'reply',
+      content: JSON.stringify(VALID_PLAN),
+    });
+    try {
+      const service = new NLQueryService(makePort('embedded'), makeExecutor());
+      await service.query({ query: 'find alice' });
+      expect(stub.chatCalls()[0].body!.model).toBe('qwen3.5:4b-q4_K_M');
+    } finally {
+      stub.restore();
+    }
+  });
+
+  it('Ollama down → NO_PROVIDER, one request, no throw', async () => {
+    const stub = installOllamaFetchStub({ kind: 'down' });
+    try {
+      const executor = makeExecutor();
+      const service = new NLQueryService(makePort(null), executor);
+
+      const result = await service.query({ query: 'find alice' });
+
+      expect(result).toEqual({
+        success: false,
+        error_code: 'NL_QUERY_NO_PROVIDER',
+      });
+      expect(stub.chatCalls()).toHaveLength(1);
+      expect(executor.execute).not.toHaveBeenCalled();
+    } finally {
+      stub.restore();
+    }
+  });
+
+  it('a model that is not pulled (404) → NO_PROVIDER, not PARSE_ERROR', async () => {
+    const stub = installOllamaFetchStub({
+      kind: 'status',
+      status: 404,
+      error: "model 'qwen3.5:4b-q4_K_M' not found",
+    });
+    try {
+      const executor = makeExecutor();
+      const service = new NLQueryService(makePort(null), executor);
+
+      const result = await service.query({ query: 'find alice' });
+
+      expect(result).toEqual({
+        success: false,
+        error_code: 'NL_QUERY_NO_PROVIDER',
+      });
+      expect(executor.execute).not.toHaveBeenCalled();
+    } finally {
+      stub.restore();
+    }
   });
 });

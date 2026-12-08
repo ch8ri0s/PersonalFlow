@@ -20,6 +20,10 @@ import {
   createDatabaseWrapper,
 } from '../helpers/facade-factory';
 import { KG_SCHEMA } from '../setup/testSchema';
+import {
+  AI_MODE_DEFAULT,
+  OLLAMA_DEFAULT_MODEL,
+} from '../../src/services/ai/ollamaConfig';
 
 describe('AppSettingsService.getSetting response shape (real DB, no mocks)', () => {
   let db: Database.Database;
@@ -92,5 +96,17 @@ describe('AppSettingsService.getSetting response shape (real DB, no mocks)', () 
 
     expect(result.success).toBe(true);
     expect(result.data).toBe('prefer_apple');
+  });
+
+  it('seeds a fresh install with ai.mode=ollama and the pinned default model (Story 91.1)', async () => {
+    await settingsService.initialize();
+
+    const mode = await settingsService.getSetting('ai.mode');
+    const model = await settingsService.getSetting('ai.model');
+
+    expect(AI_MODE_DEFAULT).toBe('ollama');
+    expect(OLLAMA_DEFAULT_MODEL).toBe('qwen3.5:4b-q4_K_M');
+    expect(mode.data).toBe('ollama');
+    expect(model.data).toBe('qwen3.5:4b-q4_K_M');
   });
 });

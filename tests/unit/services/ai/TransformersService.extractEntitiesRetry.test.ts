@@ -12,9 +12,10 @@
  *     truncating mid-JSON at the old 300 cap).
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { TransformersService } from '../../../../src/services/kg/TransformersService';
-import type { IDatabaseAccess } from '../../../../src/types/IDatabaseAccess';
-import { createMockDatabase } from '../../../helpers/mockDatabase';
+import {
+  buildPromptServicesOverPipeline,
+  type PromptServicesUnderTest,
+} from '../../../helpers/promptServicesOverPipeline';
 
 vi.mock('@huggingface/transformers', () => ({
   pipeline: vi.fn(),
@@ -35,8 +36,8 @@ const VALID_ENTITIES = JSON.stringify([
   { type: 'Company', name: 'Stripe', properties: { company_name: 'Stripe' } },
 ]);
 
-describe('TransformersService.extractEntitiesWithLLM retry (Story 51.3)', () => {
-  let service: TransformersService;
+describe('EntityExtractionService.extractEntitiesWithLLM retry (Story 51.3)', () => {
+  let service: PromptServicesUnderTest;
   let mockTextPipeline: ReturnType<typeof vi.fn>;
 
   beforeEach(async () => {
@@ -47,17 +48,7 @@ describe('TransformersService.extractEntitiesWithLLM retry (Story 51.3)', () => 
         ? Promise.resolve(mockTextPipeline)
         : Promise.resolve(vi.fn())
     );
-    service = new TransformersService(
-      createMockDatabase() as unknown as IDatabaseAccess,
-      {
-        useLocalModels: true,
-        embeddingModel: 'Xenova/all-MiniLM-L6-v2',
-        textModel: 'onnx-community/gemma-3-1b-it-ONNX',
-        cacheModels: true,
-        modelsPath: './test-models',
-      }
-    );
-    await service.initialize();
+    service = buildPromptServicesOverPipeline(mockTextPipeline);
   });
 
   afterEach(() => {

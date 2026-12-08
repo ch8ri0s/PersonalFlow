@@ -38,6 +38,8 @@ function makeStubTransformers(): TransformersService {
   return {
     initialize: async () => {},
     isInitialized: () => true,
+    // Story 91.3: semanticSearch checks the model is on disk before embedding.
+    isEmbeddingModelPresent: () => true,
     generateEmbedding: async (text: string) => {
       const v = new Float32Array(384);
       let h = 0;

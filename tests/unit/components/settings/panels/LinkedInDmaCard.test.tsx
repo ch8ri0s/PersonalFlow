@@ -59,8 +59,7 @@ vi.mock('../../../../../src/renderer/src/ui', () => ({
 }));
 
 // Mock useTranslation — return the raw key (with params appended when
-// present) so assertions target stable literal keys, same pattern as
-// HardwareProfileCard.test.tsx.
+// present) so assertions target stable literal keys.
 vi.mock('../../../../../src/renderer/src/hooks', () => ({
   useTranslation: () => ({
     t: (key: string) => key,

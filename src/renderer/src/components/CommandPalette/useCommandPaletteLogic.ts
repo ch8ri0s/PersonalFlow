@@ -172,6 +172,9 @@ export const useCommandPaletteLogic = (
     ContactSearchResult[]
   >([]);
   const [isSemanticSearching, setIsSemanticSearching] = React.useState(false);
+  // Story 91.3: the embeddings model is not on disk yet, so the semantic
+  // fallback cannot run; the palette says so in one sentence.
+  const [semanticNotReady, setSemanticNotReady] = React.useState(false);
   const [nlResults, setNlResults] = React.useState<ContactSearchResult[]>([]);
   const [isNlQuerying, setIsNlQuerying] = React.useState(false);
   const [nlError, setNlError] = React.useState<string | null>(null);
@@ -222,7 +225,10 @@ export const useCommandPaletteLogic = (
             limit: 5,
           });
 
-          if (!cancelled && res.success && res.data) {
+          if (cancelled) return;
+          const errorCode = (res as { errorCode?: string }).errorCode;
+          setSemanticNotReady(errorCode === 'SEMANTIC_SEARCH_NOT_READY');
+          if (res.success && res.data) {
             const resData = res.data as any;
             const semanticData: ContactSearchResult[] = (
               Array.isArray(resData) ? resData : resData.results || []
@@ -239,7 +245,10 @@ export const useCommandPaletteLogic = (
           }
         } catch {
           // Semantic search failure is non-fatal
-          if (!cancelled) setSemanticResults([]);
+          if (!cancelled) {
+            setSemanticResults([]);
+            setSemanticNotReady(false);
+          }
         } finally {
           if (!cancelled) setIsSemanticSearching(false);
         }
@@ -251,6 +260,7 @@ export const useCommandPaletteLogic = (
     } else {
       setSemanticResults([]);
       setIsSemanticSearching(false);
+      setSemanticNotReady(false);
     }
   }, [results.length, inputValue, hasSearched, isSearching, isCommandMode]);
 
@@ -331,6 +341,7 @@ export const useCommandPaletteLogic = (
       setInputValue('');
       clearSearch();
       setSemanticResults([]);
+      setSemanticNotReady(false);
       setNlResults([]);
       setNlError(null);
       setIsNlQuerying(false);
@@ -407,15 +418,28 @@ export const useCommandPaletteLogic = (
   // Default view: show command examples when input is empty
   const showDefaultView = showRecent;
 
+  const anySearching = isSearching || isSemanticSearching || isNlQuerying;
+  // Typed text, no exact or semantic match, nothing in flight: the palette
+  // shows "No results" with the create rows (and the semantic-not-ready
+  // sentence when it applies, Story 91.3).
+  const hasNoResults =
+    !isCommandMode &&
+    inputValue.trim().length > 0 &&
+    results.length === 0 &&
+    semanticResults.length === 0 &&
+    !anySearching;
+
   return {
     inputValue,
     setInputValue,
     isCommandMode,
-    isSearching: isSearching || isSemanticSearching || isNlQuerying,
+    isSearching: anySearching,
+    hasNoResults,
     results,
     contactResults,
     companyResults,
     semanticResults,
+    semanticNotReady,
     filteredCommands,
     recentEntries,
     defaultRecentEntries,

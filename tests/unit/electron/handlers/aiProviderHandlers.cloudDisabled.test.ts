@@ -68,9 +68,6 @@ const mockServices = {
     setSetting: mockSetSetting,
     getSetting: mockGetSetting,
   },
-  aiProviderManager: {
-    downloadLocalTextModel: vi.fn().mockResolvedValue({ modelId: 'gemma' }),
-  },
 } as any;
 
 // Import after mocks

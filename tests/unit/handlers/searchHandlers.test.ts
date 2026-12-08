@@ -296,6 +296,7 @@ describe('Search IPC Handlers', () => {
           entity_types: undefined,
           limit: undefined,
           similarity_threshold: undefined,
+          use_embeddings: true,
         }
       );
     });
@@ -330,6 +331,7 @@ describe('Search IPC Handlers', () => {
           entity_types: ['Contact'],
           limit: undefined,
           similarity_threshold: undefined,
+          use_embeddings: true,
         }
       );
     });
@@ -365,6 +367,7 @@ describe('Search IPC Handlers', () => {
           entity_types: undefined,
           limit: 5,
           similarity_threshold: 0.8,
+          use_embeddings: true,
         }
       );
     });

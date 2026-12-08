@@ -1630,21 +1630,6 @@
       "count": 1
     }
   },
-  "src/renderer/src/components/settings/panels/AIProvidersPanel.sections.tsx": {
-    "complexity": {
-      "count": 1
-    }
-  },
-  "src/renderer/src/components/settings/panels/AIProvidersPanel.tsx": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/renderer/src/components/settings/panels/AISettingsPanel.tsx": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 1
-    }
-  },
   "src/renderer/src/components/settings/panels/AppleContactsSyncPanel.tsx": {
     "complexity": {
       "count": 1
@@ -1679,14 +1664,6 @@
       "count": 2
     },
     "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/renderer/src/components/settings/panels/HardwareProfileCard.tsx": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 3
-    },
-    "sonarjs/cognitive-complexity": {
       "count": 1
     }
   },
@@ -1729,11 +1706,6 @@
       "count": 1
     }
   },
-  "src/renderer/src/components/settings/panels/ProviderCard.tsx": {
-    "complexity": {
-      "count": 1
-    }
-  },
   "src/renderer/src/components/settings/panels/hooks/useAppleSync.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 3
@@ -1747,12 +1719,6 @@
   },
   "src/renderer/src/components/settings/panels/useAIProvidersPanel.ts": {
     "@typescript-eslint/no-explicit-any": {
-      "count": 8
-    },
-    "complexity": {
-      "count": 1
-    },
-    "max-lines-per-function": {
       "count": 1
     }
   },
@@ -1796,11 +1762,6 @@
   "src/renderer/src/hooks/ai/useExtractionStatus.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 4
-    }
-  },
-  "src/renderer/src/hooks/ai/useHardwareRecommendation.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 2
     }
   },
   "src/renderer/src/hooks/ai/useSuggestions.ts": {
@@ -3528,9 +3489,6 @@
   "src/services/kg/search/SemanticSearchService.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 6
-    },
-    "@typescript-eslint/prefer-readonly": {
-      "count": 4
     }
   },
   "src/services/kg/search/duplicateSearch/scoring.ts": {

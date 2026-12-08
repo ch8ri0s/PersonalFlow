@@ -37,6 +37,7 @@ import type {
   SearchResult,
 } from './search/SemanticSearchService';
 
+import type { SemanticSearchServiceResult } from './SearchService.types';
 import type { DuplicateSearchOptions } from './search/DuplicateSearchService';
 
 import type {
@@ -162,13 +163,27 @@ export class SearchServiceFacade extends BaseService implements SearchService {
   }
 
   /**
+   * Wire the embeddings stack into semantic (and so hybrid) search once it
+   * exists (Story 91.3). Duplicate search stays unwired on purpose.
+   */
+  setSemanticDependencies(
+    transformersService: TransformersService,
+    vectorRepository?: IVectorRepository
+  ): void {
+    this.semanticSearchService.setVectorDependencies(
+      transformersService,
+      vectorRepository
+    );
+  }
+
+  /**
    * Semantic search using vector embeddings
    * Delegates to SemanticSearchService
    */
   async semanticSearch(
     options: SemanticSearchOptions,
     context?: RequestContext
-  ): Promise<ServiceResult<SearchResult[]>> {
+  ): Promise<SemanticSearchServiceResult<SearchResult[]>> {
     return this.semanticSearchService.semanticSearch(options, context);
   }
 

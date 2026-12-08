@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: EUPL-1.2
 import { isHiddenEntityType } from '../../../types/kg/hiddenKinds';
 import { BaseService } from '../../BaseService';
-import type { ServiceResult } from '../../../utils/ServiceResultBuilder';
+import type { SemanticSearchServiceResult } from '../SearchService.types';
 import type { IDatabaseAccess } from '../../../types/IDatabaseAccess';
 import type { AgentReadScope } from '../../../types/kg/agentReadScopeToken';
 import type { Entity, EntityType } from '../EntityService.types';
@@ -48,8 +48,10 @@ const SCOPED_VECTOR_MAX_ROUNDS = 5;
  * Handles vector-based semantic search operations using embeddings
  */
 export class SemanticSearchService extends BaseService {
-  private readonly transformersService?: TransformersService;
-  private readonly vectorRepository?: IVectorRepository;
+  // Not readonly: production builds the search facade before the
+  // embeddings stack exists and injects it later (setVectorDependencies).
+  private transformersService?: TransformersService;
+  private vectorRepository?: IVectorRepository;
   private readonly entityRepository: EntityRepository;
   private readonly relationRepository: RelationRepository;
 
@@ -70,14 +72,54 @@ export class SemanticSearchService extends BaseService {
   }
 
   /**
+   * Inject the embeddings stack after construction (Story 91.3). The search
+   * facade is built in core-services, before intelligence-services creates
+   * TransformersService, so without this call production semantic search
+   * never ran vectors and always answered [].
+   */
+  setVectorDependencies(
+    transformersService: TransformersService,
+    vectorRepository?: IVectorRepository
+  ): void {
+    this.transformersService = transformersService;
+    this.vectorRepository = vectorRepository;
+  }
+
+  /**
    * Semantic search using vector embeddings
    */
   async semanticSearch(
     options: SemanticSearchOptions,
     context?: RequestContext,
     agent_scope?: AgentReadScope
-  ): Promise<ServiceResult<SearchResult[]>> {
+  ): Promise<SemanticSearchServiceResult<SearchResult[]>> {
     const reqContext = context || this.createDefaultContext('semanticSearch');
+
+    // Story 91.3 (FR-L21): vector search needs the embeddings model on disk.
+    // Checked by file presence BEFORE any embed() — embedding a query with
+    // the model absent would start a download. Not retried: a missing model
+    // is a state, not a transient failure.
+    if (
+      options.use_embeddings &&
+      this.transformersService &&
+      this.vectorRepository &&
+      !this.transformersService.isEmbeddingModelPresent()
+    ) {
+      logService.info(
+        'Semantic search not ready: embeddings model absent',
+        reqContext,
+        {
+          service: 'SemanticSearchService',
+          operation: 'semanticSearch',
+        }
+      );
+      return {
+        success: false,
+        error:
+          'Semantic search is not ready: the embeddings model is not on disk',
+        errorCode: 'SEMANTIC_SEARCH_NOT_READY',
+      };
+    }
 
     // Log semantic search operation
     logService.debug('Performing semantic search', reqContext, {

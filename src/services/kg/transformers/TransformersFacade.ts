@@ -6,8 +6,9 @@
  *
  * Story 91.1 (AD-29): LLM entity extraction, sender classification and
  * duplication analysis no longer run here — they generate on Ollama through
- * `AIProviderManager` (the generation port). The bundled text pipeline stays
- * until Story 91.3 removes it.
+ * `AIProviderManager` (the generation port). The bundled text pipeline code
+ * stays but is unreachable since Story 91.3 (no download entry point, the
+ * AD-14 child refuses generation); Epic 94 deletes the model files.
  *
  * Vector similarity search previously lived here (`findSimilar`, backed by
  * an in-memory linear scan over all embedded entities) but has been
@@ -84,6 +85,15 @@ export class TransformersFacade extends BaseService {
     onProgress?: (event: DownloadProgressEvent) => void
   ): Promise<ServiceResult<{ modelId: string }>> {
     return this.pipelineManager.downloadTextModel(onProgress);
+  }
+
+  /**
+   * Story 91.3: true when the embeddings model is on disk (file presence,
+   * never an `embed()` call). See
+   * `TransformersPipelineManager.isEmbeddingModelPresent`.
+   */
+  isEmbeddingModelPresent(): boolean {
+    return this.pipelineManager.isEmbeddingModelPresent();
   }
 
   generateEmbedding(text: string): Promise<ServiceResult<EmbeddingResult>> {

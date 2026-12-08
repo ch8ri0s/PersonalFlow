@@ -94,6 +94,8 @@ vi.mock('react-i18next', () => ({
         'commandPalette.noContactsFound': 'No contacts found.',
         'commandPalette.noResultsFor': `No results for "${options?.query || ''}"`,
         'commandPalette.semanticMatches': 'Similar matches',
+        'commandPalette.semanticNotReady':
+          'Semantic search is not ready yet, so only exact matches are shown.',
         'commandPalette.createNewContact': 'Create new contact',
         'commandPalette.createContactNamed': `Create "${options?.name || ''}"`,
         'commandPalette.createCompanyNamed': `Create company "${options?.name || ''}"`,
@@ -328,6 +330,71 @@ describe('CommandPalette', () => {
       expect(
         screen.getByTestId('command-palette-create-company')
       ).toBeInTheDocument();
+    });
+
+    describe('semantic fallback readiness (Story 91.3)', () => {
+      const SENTENCE =
+        'Semantic search is not ready yet, so only exact matches are shown.';
+
+      it('says semantic search is not ready, keeping the create rows', async () => {
+        mockHasSearched = true;
+        const invoke = vi.fn().mockResolvedValue({
+          success: false,
+          error: 'Semantic search is not ready',
+          errorCode: 'SEMANTIC_SEARCH_NOT_READY',
+        });
+        (window as any).kg = { invoke };
+        const user = userEvent.setup();
+
+        renderWithRouter(<CommandPalette open={true} onOpenChange={vi.fn()} />);
+        await user.type(screen.getByTestId('command-palette-input'), 'xyz');
+
+        expect(
+          await screen.findByTestId('command-palette-semantic-not-ready')
+        ).toHaveTextContent(SENTENCE);
+        expect(invoke).toHaveBeenCalledWith(
+          'kg:search:semantic',
+          expect.objectContaining({ query: 'xyz' })
+        );
+        expect(
+          screen.getByTestId('command-palette-no-results')
+        ).toBeInTheDocument();
+        expect(
+          screen.getByTestId('command-palette-create-contact')
+        ).toBeInTheDocument();
+        expect(
+          screen.getByTestId('command-palette-create-company')
+        ).toBeInTheDocument();
+      });
+
+      it('shows semantic matches and no sentence when the model is present', async () => {
+        mockHasSearched = true;
+        (window as any).kg = {
+          invoke: vi.fn().mockResolvedValue({
+            success: true,
+            data: [
+              {
+                entity: {
+                  id: 'contact-9',
+                  type: 'Contact',
+                  name: 'Xavier Yz',
+                  properties: {},
+                },
+                similarity: 0.9,
+              },
+            ],
+          }),
+        };
+        const user = userEvent.setup();
+
+        renderWithRouter(<CommandPalette open={true} onOpenChange={vi.fn()} />);
+        await user.type(screen.getByTestId('command-palette-input'), 'xyz');
+
+        expect(await screen.findByText('Xavier Yz')).toBeInTheDocument();
+        expect(
+          screen.queryByTestId('command-palette-semantic-not-ready')
+        ).toBeNull();
+      });
     });
   });
 

@@ -46,18 +46,21 @@ export interface AiProviderHandlerServices {
   /**
    * SettingsService — backs the `ai.<provider>.configured` flag persistence
    * (`ai:saveApiKey`, `ai:deleteApiKey`), the `ai.localModelDeleted`
-   * deletion flag (`ai:getLocalModelInfoV2`, `ai:deleteLocalModel`,
-   * `ai:redownloadLocalModel`), the `ai.cloudConsented` consent probe used
-   * by the local-model deletion fallback check, and the per-provider
-   * token-usage counters reset by `ai:resetUsage`.
+   * deletion flag (`ai:getLocalModelInfoV2`, `ai:deleteLocalModel`), the
+   * `ai.cloudConsented` consent probe used by the local-model deletion
+   * fallback check, and the per-provider token-usage counters reset by
+   * `ai:resetUsage`.
+   *
+   * `ai:redownloadLocalModel` needs no service since Story 91.3: it refuses
+   * with `LOCAL_MODEL_RETIRED` and never downloads the bundled model or
+   * writes a setting (generation runs on Ollama, AD-29).
    */
   kgSettingsService: SettingsService | null;
 
   /**
-   * AIProviderManager — multi-provider router (Transformers.js / Ollama /
-   * cloud) used by `ai:redownloadLocalModel` to trigger
-   * `downloadLocalTextModel(onProgress)` and stream
-   * `ai:localModelDownloadProgress` events back to the renderer.
+   * AIProviderManager — the generation port (AD-29). No handler in this file
+   * reads it since Story 91.3 retired the bundled-model download; it stays
+   * on the services bag for the local AI status work (Story 91.2).
    */
   aiProviderManager: AIProviderManager | null;
 }

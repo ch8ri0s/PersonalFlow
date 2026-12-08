@@ -4,7 +4,7 @@
  * Handles API key storage, connection testing, and local model management
  * for the multi-tier LLM provider system (Story 29.4)
  */
-import { app, BrowserWindow } from 'electron';
+import { app } from 'electron';
 import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
 import { z } from 'zod';
@@ -15,6 +15,9 @@ import { SecureConfigService } from '../../../services/kg/SecureConfigService';
 import { CLOUD_AI_PROVIDERS_ENABLED } from '../../../shared/featureFlags';
 import { getSharedAuditLogService } from './privacyHandlers';
 import { OLLAMA_BASE_URL } from '../../../services/ai/ollamaConfig';
+
+/** Refusal code for the retired bundled-model download (Story 91.3). */
+export const LOCAL_MODEL_RETIRED = 'LOCAL_MODEL_RETIRED';
 
 const VALID_PROVIDERS = ['anthropic', 'openai', 'mistral'] as const;
 type AIProviderName = (typeof VALID_PROVIDERS)[number];
@@ -593,67 +596,17 @@ export function registerAiProviderHandlers(
     },
   });
 
-  // AI Provider: Re-download local model (actually downloads + streams progress)
+  // AI Provider: Re-download local model — retired (Story 91.3, AD-29).
+  // The bundled generation model is never downloaded again: generation runs
+  // on Ollama. The channel stays registered (no allowlist/preload change) and
+  // refuses without downloading or writing any setting; it needs no service.
   factory.register({
     channel: 'ai:redownloadLocalModel',
     schema: noParamsSchema,
     rateLimit: { maxRequests: 3, windowMs: 60000 },
-    requires: [
-      requiresSettingsService,
-      {
-        service: () => services.aiProviderManager,
-        error: 'AI provider manager not available',
-      },
-    ],
-    handler: async (
-      _params,
-      _event,
-      _context,
-      [kgSettingsService, aiProviderManager]
-    ) => {
-      // Clear deletion flag up-front so concurrent reads see the expected state.
-      // If the download fails later we restore it.
-      await kgSettingsService.setSetting({
-        key: 'ai.localModelDeleted',
-        value: 'false',
-        category: 'ai',
-        description: 'Local text model re-download initiated',
-      });
-
-      const broadcast = (data: unknown): void => {
-        for (const window of BrowserWindow.getAllWindows()) {
-          window.webContents.send('ai:localModelDownloadProgress', data);
-        }
-      };
-
-      try {
-        logger.info('Local model download started');
-        broadcast({ status: 'initiate' });
-        const result = await aiProviderManager.downloadLocalTextModel(
-          (event: unknown) => broadcast(event)
-        );
-        broadcast({ status: 'ready', modelId: result.modelId });
-        logger.info('Local model download complete', result);
-        return {
-          success: true,
-          data: { message: 'Download complete', modelId: result.modelId },
-        };
-      } catch (error) {
-        // Restore deletion flag on failure so the UI reflects reality
-        await kgSettingsService.setSetting({
-          key: 'ai.localModelDeleted',
-          value: 'true',
-          category: 'ai',
-          description: 'Restored after failed download',
-        });
-        const message =
-          error instanceof Error ? error.message : 'Download failed';
-        broadcast({ status: 'error', error: message });
-        logger.error('Local model download failed', {
-          error: message,
-        });
-        return { success: false, error: message };
-      }
+    handler: async () => {
+      logger.info('Refused ai:redownloadLocalModel: bundled model retired');
+      return { success: false, error: LOCAL_MODEL_RETIRED };
     },
   });
 

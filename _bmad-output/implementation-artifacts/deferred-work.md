@@ -4119,7 +4119,7 @@ severity: medium (unverified in practice)
 reason: Ceilings are counted after a call in `record`, and 71.8's frozen rule lets the call that crosses a ceiling complete. Each session's lane in the 70.4 queue runs one call at a time, so the overshoot is one crossing call per open session of that host, up to the 32-slot queue: a host that opens many connections could pull up to about 32 × 500 entities past the ceiling in one burst. Fixing it means reserving in-flight headroom per host in `check` (or capping concurrent ceiling-bound calls per host), which is a design choice beyond a patch. Pairs naturally with DW-324 (per-host queue share).
 status: open
 
-### DW-381: Wrapped status words sit at line-height 1
+### DW-401: Wrapped status words sit at line-height 1
 
 origin: Story 90.7 review (blind hunter), 2026-12-08
 location: src/renderer/src/styles/globals.css (`--setup-text-status-label-line-height`), src/renderer/src/components/setup/ChoiceRow.parts.tsx (ChoiceStatusLine)

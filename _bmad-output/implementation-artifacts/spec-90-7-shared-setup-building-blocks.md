@@ -22,6 +22,7 @@ context:
 ## Boundaries & Constraints
 
 **Always:**
+
 - Token values are DESIGN.md frontmatter literals, defined in `:root` and redefined in `.dark` (no `-dark` property names). They are not redefined in any `[data-palette]` block, so every palette renders the tested default values (UX-DR3: only the default palette ships on these screens). `graph-node`/`graph-node-organisation` use DESIGN's values, not aliases of `--chart-3/4`, which differ (open item 4: "the approved value is the one in this file").
 - Type sizes are `calc(Nrem / 14)`. Radius, hit sizes and geometry are in px. Never use bare Tailwind spacing, `rounded-*` or `h-8` for a DESIGN dimension (the 14px root makes them wrong).
 - Every focusable part uses one exported focus class: a 2px `--setup-focus-ring` outline, 2px offset, with no shadcn 3px ring. Decorative parts (icon tile, chevron, drawn mark) are `aria-hidden`. Nothing is hover-only. Hit targets are at least 24×24. Action buttons are 32px.
@@ -31,6 +32,7 @@ context:
 - All strings use i18n keys in en and fr, and React keys are stable IDs.
 
 **Never:**
+
 - No `--shell-*` additions or edits: the shell test pins that family. No edits to the stale `tailwind.css`. No new colour family. No dark ring token (open item 1). No graph node sizes (open item 2: they belong to the graph pane).
 - No screens, routes or wiring into existing pages (90.8, 91.9, 92.4 and 93 do that). No privacy-line, summary-tile or dialog components. No new dependency (no axe).
 
@@ -49,6 +51,7 @@ context:
 ## Tasks & Acceptance
 
 **Execution:**
+
 - [x] `src/renderer/src/styles/globals.css` -- add colour tokens (content-bg, card, nav-fg, nav-fg-muted, nav-active-bar, status-track, pill-border, focus-ring, offline-fg/bg, failed-fg, icon-tile-bg, success-fg/bg, accent-orange, accent-orange-fg, hero-from/mid/to, brand-mark-from/to, graph-node, graph-node-organisation, graph-ring, graph-edge, graph-edge-opacity), the type roles of UX-DR4 (size/weight/line-height/letter-spacing), the radius scale (2/10/12/14/9999px), the spacing tokens (pane-width 480, pane-padding-x 44, min-window-width 1024, dialog-margin 48, link-min-height 24) and the row shadow (light and dark). Then add the `@theme inline` utilities.
 - [x] `src/renderer/src/components/setup/setupClasses.ts` -- shared `setupFocusRing` and typography class constants.
 - [x] `src/renderer/src/components/setup/StatusMark.tsx` -- `StatusMark({ state, form: 'circle'|'chip', size?: 20|26, stepNumber?, label?, nameVisibility?: 'visible'|'srOnly'|'none' })` plus `useStatusName`. Exports `STATUS_STATES`.
@@ -60,6 +63,7 @@ context:
 - [x] `tests/unit/components/setup/{StatusMark,ChoiceRow,SetupRow}.test.tsx` -- role, name, description and attribute tests for the matrix below, plus en/fr key parity for `onboarding.status`.
 
 **Acceptance Criteria:**
+
 - Given `StatusMark` with each of the six states, when it renders, then the drawn mark is `aria-hidden` and the text is the `onboarding.status.*` name, or the label when one is given.
 - Given a `ChoiceRow` in each state (idle, inProgress, done, failed, unavailable, notConnectedYet, needsYourApproval), when it renders, then the button name equals the title. The chevron is present except in inProgress and unavailable. inProgress and unavailable have `aria-disabled="true"`, no `disabled`, and ignore clicks; inProgress has `aria-busy` on the `li` and a `progress` element with `aria-valuetext`. The action button follows the primary button in tab order, and Approve's accessible name is its given `accessibleName`.
 - Given `notePlacement="start"`, when it renders, then the note precedes the button in DOM order and is in its description.
@@ -78,30 +82,30 @@ context:
 
 ## Review Triage Log
 
-| # | Layer | Finding | Verdict | Route / evidence |
-|---|---|---|---|---|
-| 1 | blind, edge | RowActionButton inherits shadcn outline colours and rem sizes | false | DESIGN › Components: buttons are the app's shadcn components "used unchanged"; only the height (32px) and focus ring are overridden, as specified |
-| 2 | blind | `aria-busy` on the In progress `li` suppresses announcements | false | UX-DR21 requires `aria-busy` on the `li`; outcome announcements go through the single onboarding live region (EXPERIENCE › Live regions), not built here |
-| 3 | blind, edge | `status` on an idle row is silently dropped | low | Rejected: DESIGN says the idle status slot is empty, so a caller is unlikely to pass one, and a guard would add a branch |
-| 4 | blind | Status inset assumes an icon tile | low | patch: inset falls back to 16px when no tile renders, with a test |
-| 5 | blind | `detail` ReactNode sits inside a button and a `p` | low | patch: JSDoc says phrasing content only |
-| 6 | blind | status-label line-height 1 when words wrap | low | defer DW-381: the value is a DESIGN token, so changing it is a design call |
-| 7 | blind, edge | `--setup-graph-ring` resolves to navy in dark | low | Rejected: the frozen intent forbids a dark ring token (open item 1); the token comment documents light-only |
-| 8 | blind | Waiting circle with no number is a 1.3:1 outline only | low | Rejected: DESIGN draws Waiting only as a numbered setup-row mark, so the case can't be reached by the specified uses |
-| 9 | blind, edge | SetupTextLink `href` middle-click bypasses onClick | medium | patch: `onAuxClick` prevents the default; test asserts `defaultPrevented` |
-| 10 | blind | Contrast-test helpers duplicated from the shell test | low | Rejected: Sonar excludes test files from duplication (`sonar.test.inclusions`), and the spec chose a copy so the shell test stays untouched |
-| 11 | blind | parseRules flattens nested at-rules | low | Rejected: there are no nested `:root`/`.dark` blocks today; the parser is the same one the shell test uses |
-| 12 | blind | Missing tests: unavailable words equal the fallback, `defaultPrevented`, dangling `aria-labelledby` in a rerender | low | patch: distinct words, `defaultPrevented` asserted, heading kept |
-| 13 | blind | Invisible U+00A0 in French expectations | low | patch: written as an escape |
-| 14 | blind | `.dark` comment misdescribes the block | low | patch: comment reworded |
-| 15 | blind | `forwardRef` on React 19 | low | Rejected: still supported; this is consistency only |
-| 16 | edge | In progress row without `progress` renders no progress element | medium | patch: indeterminate `progress` with the status words as valuetext |
-| 17 | edge | progress max <= 0; detail `0`; note `''`; label `''` | low | Rejected: unlikely inputs; each guard adds branches |
-| 18 | edge | Focusing a needsAttention title doesn't read its chip | low | Rejected: the focus table targets Failed or result rows; the chip is the next sibling text |
-| 19 | edge | The action is not the immediate next sibling of the primary | false | EXPERIENCE › Choice row sets DOM order primary, status, action, note; the action is still the next tab stop (tested) |
-| 20 | edge | target-less contrast rows bypass the exception list | low | Rejected: DESIGN marks them "not used" or "label identifies it"; the test pins their ratios and the exact below-target set |
-| 21 | verification-gap | Per-state tone and icon untested | medium | patch: `it.each(STATUS_STATES)` for circle and chip |
-| 22 | (self) | Status line came after the action in the DOM | low | patch: reordered to primary, status, action |
+| #   | Layer            | Finding                                                                                                           | Verdict | Route / evidence                                                                                                                                         |
+| --- | ---------------- | ----------------------------------------------------------------------------------------------------------------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | blind, edge      | RowActionButton inherits shadcn outline colours and rem sizes                                                     | false   | DESIGN › Components: buttons are the app's shadcn components "used unchanged"; only the height (32px) and focus ring are overridden, as specified        |
+| 2   | blind            | `aria-busy` on the In progress `li` suppresses announcements                                                      | false   | UX-DR21 requires `aria-busy` on the `li`; outcome announcements go through the single onboarding live region (EXPERIENCE › Live regions), not built here |
+| 3   | blind, edge      | `status` on an idle row is silently dropped                                                                       | low     | Rejected: DESIGN says the idle status slot is empty, so a caller is unlikely to pass one, and a guard would add a branch                                 |
+| 4   | blind            | Status inset assumes an icon tile                                                                                 | low     | patch: inset falls back to 16px when no tile renders, with a test                                                                                        |
+| 5   | blind            | `detail` ReactNode sits inside a button and a `p`                                                                 | low     | patch: JSDoc says phrasing content only                                                                                                                  |
+| 6   | blind            | status-label line-height 1 when words wrap                                                                        | low     | defer DW-401: the value is a DESIGN token, so changing it is a design call                                                                               |
+| 7   | blind, edge      | `--setup-graph-ring` resolves to navy in dark                                                                     | low     | Rejected: the frozen intent forbids a dark ring token (open item 1); the token comment documents light-only                                              |
+| 8   | blind            | Waiting circle with no number is a 1.3:1 outline only                                                             | low     | Rejected: DESIGN draws Waiting only as a numbered setup-row mark, so the case can't be reached by the specified uses                                     |
+| 9   | blind, edge      | SetupTextLink `href` middle-click bypasses onClick                                                                | medium  | patch: `onAuxClick` prevents the default; test asserts `defaultPrevented`                                                                                |
+| 10  | blind            | Contrast-test helpers duplicated from the shell test                                                              | low     | Rejected: Sonar excludes test files from duplication (`sonar.test.inclusions`), and the spec chose a copy so the shell test stays untouched              |
+| 11  | blind            | parseRules flattens nested at-rules                                                                               | low     | Rejected: there are no nested `:root`/`.dark` blocks today; the parser is the same one the shell test uses                                               |
+| 12  | blind            | Missing tests: unavailable words equal the fallback, `defaultPrevented`, dangling `aria-labelledby` in a rerender | low     | patch: distinct words, `defaultPrevented` asserted, heading kept                                                                                         |
+| 13  | blind            | Invisible U+00A0 in French expectations                                                                           | low     | patch: written as an escape                                                                                                                              |
+| 14  | blind            | `.dark` comment misdescribes the block                                                                            | low     | patch: comment reworded                                                                                                                                  |
+| 15  | blind            | `forwardRef` on React 19                                                                                          | low     | Rejected: still supported; this is consistency only                                                                                                      |
+| 16  | edge             | In progress row without `progress` renders no progress element                                                    | medium  | patch: indeterminate `progress` with the status words as valuetext                                                                                       |
+| 17  | edge             | progress max <= 0; detail `0`; note `''`; label `''`                                                              | low     | Rejected: unlikely inputs; each guard adds branches                                                                                                      |
+| 18  | edge             | Focusing a needsAttention title doesn't read its chip                                                             | low     | Rejected: the focus table targets Failed or result rows; the chip is the next sibling text                                                               |
+| 19  | edge             | The action is not the immediate next sibling of the primary                                                       | false   | EXPERIENCE › Choice row sets DOM order primary, status, action, note; the action is still the next tab stop (tested)                                     |
+| 20  | edge             | target-less contrast rows bypass the exception list                                                               | low     | Rejected: DESIGN marks them "not used" or "label identifies it"; the test pins their ratios and the exact below-target set                               |
+| 21  | verification-gap | Per-state tone and icon untested                                                                                  | medium  | patch: `it.each(STATUS_STATES)` for circle and chip                                                                                                      |
+| 22  | (self)           | Status line came after the action in the DOM                                                                      | low     | patch: reordered to primary, status, action                                                                                                              |
 
 ## Design Notes
 
@@ -112,6 +116,7 @@ Row hover uses `has-[>button:hover]` on the `li` so that only the border changes
 ## Verification
 
 **Commands:**
+
 - `npm run typecheck` -- expected: 0 errors
 - `npm run lint` -- expected: 0 errors
 - `npx vitest run tests/unit/architecture/setup-tokens-contrast.test.ts tests/unit/architecture/shell-palette-contrast.test.ts tests/unit/components/setup` -- expected: all pass

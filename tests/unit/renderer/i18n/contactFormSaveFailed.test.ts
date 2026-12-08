@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import en from '../../../src/renderer/src/i18n/locales/en.json';
-import fr from '../../../src/renderer/src/i18n/locales/fr.json';
+import en from '../../../../src/renderer/src/i18n/locales/en.json';
+import fr from '../../../../src/renderer/src/i18n/locales/fr.json';
 
 describe('contacts.form.saveFailed', () => {
   it('exists, non-empty and distinct, in en and fr', () => {

@@ -104,7 +104,7 @@ PR #1146 (90.1) is not merged yet. Its private `phoneKey` dedup key uses the sam
 - `ContactPhoneRepository.listContactPhones` falls back to `Phone.name` for the number and to `country_code` for the country (legacy rows), and scopes only the contact (never the Phone) under `agent_scope`.
 - `ContactLookupService` calls `FullTextSearchService` directly (the facade's `fullTextSearch` drops `limit`/`agent_scope`). The "both legs" set uses the uncapped phone matches; only phone-only fill is capped.
 - Facade methods `findContactsByPhone` / `searchContacts` wrap the service in `safeExecute`; option types live in `SearchService.types` (`ContactPhoneSearchOptions`, `ContactSearchOptions`).
-- DW-381 logged for `phoneKey` to adopt `splitPhoneExtension` after PR #1146.
+- DW-390 logged for `phoneKey` to adopt `splitPhoneExtension` after PR #1146.
 - Perf (node-db, 10,000 contacts): each lookup ~30–70 ms.
 
 ## Spec Change Log
@@ -113,23 +113,23 @@ PR #1146 (90.1) is not merged yet. Its private `phoneKey` dedup key uses the sam
 
 Pass 1 (2026-12-08): blind-hunter, edge-case-hunter, verification-gap.
 
-| # | Finding | Verdict | Evidence / route |
-|---|---|---|---|
-| 1 | Digits-only query skips the text leg (postcodes, years, company numbers lost vs the old `fullText`) — all three layers | medium | `parsed.text` was `''`, so FTS never ran. Patched: the text leg gets the whole query unless a phone leg runs and text remains. |
-| 2 | `entity_types` without Contact plus a phone run drops the digits from both legs | medium | Same root cause as #1, fixed by the same patch. The unit test now expects `'Acme 1234'`. |
-| 3 | A number stored as a JSON number makes `.slice` throw and kills the search | low | `json_extract` returns an integer. Patched with `CAST(... AS TEXT)` plus a repository test. |
-| 4 | Stale "Backend returns Entity[]" comment in the hook | low | Patched with a comment fix. |
-| 5 | The palette's 0-result semantic fallback calls a model for an unmatched number | medium (pre-existing) | `useCommandPaletteLogic` was not changed by this diff, and the behaviour belongs to Story 90.5. Deferred. |
-| 6 | Dates and years read as phone runs | false | Spec AC: 4+ digits run a phone match, and mixed queries run both legs. After #1 the text leg still sees the full digits-only query. |
-| 7 | Phone-only hits have no highlight or match reason | low | Rejected: not required by the ACs, and the fix adds new fields. |
-| 8 | No "more results" hint | false | That requirement belongs to Story 90.3's AC, not 90.4's. |
-| 9 | Perf with many countries or with `agent_scope` | false | At most about 245 regions, and a parse takes microseconds. The in-app path passes no scope. |
-| 10 | `getContactPhoneRepository` has no caller | false | `src/repositories/CLAUDE.md` requires registering new repositories in RepositoryManager. Same as `CrmSummaryRepository`. |
-| 11 | `default_country` not exposed on `searchContacts`; query parsed twice | low | Rejected: `default_country` serves service callers such as 91.5, and the second parse costs microseconds. |
-| 12 | `ContactSearchHit.entity.name` typed non-null | low | Rejected: contact rows carry names, and widening the type ripples into the hook types. |
-| 13 | Tracker `in-progress` vs spec `in-review` | false | The workflow syncs the tracker at step 5. |
-| 14 | No palette or overlay test proving phone queries reach `kg:search:contacts` | low | Rejected: the hook test covers the channel switch, and the palette and overlay consume the hook unchanged. |
-| 15 | `rowToEntity` throws on malformed contact JSON | low | Rejected: this `RowTransformers` path is shared with FTS and predates this change. Writers always `JSON.stringify`. |
-| 16 | `tel:+41…` glued token gives no phone leg | low | Rejected: rare input, and the fix adds parser branches. |
-| 17 | Phone run cut at the 64-char window | low | Rejected: needs a query over 64 chars with the number at the end. |
-| 18 | Both-leg match ranked beyond `limit` in FTS is dropped | low | Rejected: only happens when the text part has more than `limit` hits, and the user refines. The frozen order rule stands. |
+| #   | Finding                                                                                                                | Verdict               | Evidence / route                                                                                                                    |
+| --- | ---------------------------------------------------------------------------------------------------------------------- | --------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | Digits-only query skips the text leg (postcodes, years, company numbers lost vs the old `fullText`) — all three layers | medium                | `parsed.text` was `''`, so FTS never ran. Patched: the text leg gets the whole query unless a phone leg runs and text remains.      |
+| 2   | `entity_types` without Contact plus a phone run drops the digits from both legs                                        | medium                | Same root cause as #1, fixed by the same patch. The unit test now expects `'Acme 1234'`.                                            |
+| 3   | A number stored as a JSON number makes `.slice` throw and kills the search                                             | low                   | `json_extract` returns an integer. Patched with `CAST(... AS TEXT)` plus a repository test.                                         |
+| 4   | Stale "Backend returns Entity[]" comment in the hook                                                                   | low                   | Patched with a comment fix.                                                                                                         |
+| 5   | The palette's 0-result semantic fallback calls a model for an unmatched number                                         | medium (pre-existing) | `useCommandPaletteLogic` was not changed by this diff, and the behaviour belongs to Story 90.5. Deferred.                           |
+| 6   | Dates and years read as phone runs                                                                                     | false                 | Spec AC: 4+ digits run a phone match, and mixed queries run both legs. After #1 the text leg still sees the full digits-only query. |
+| 7   | Phone-only hits have no highlight or match reason                                                                      | low                   | Rejected: not required by the ACs, and the fix adds new fields.                                                                     |
+| 8   | No "more results" hint                                                                                                 | false                 | That requirement belongs to Story 90.3's AC, not 90.4's.                                                                            |
+| 9   | Perf with many countries or with `agent_scope`                                                                         | false                 | At most about 245 regions, and a parse takes microseconds. The in-app path passes no scope.                                         |
+| 10  | `getContactPhoneRepository` has no caller                                                                              | false                 | `src/repositories/CLAUDE.md` requires registering new repositories in RepositoryManager. Same as `CrmSummaryRepository`.            |
+| 11  | `default_country` not exposed on `searchContacts`; query parsed twice                                                  | low                   | Rejected: `default_country` serves service callers such as 91.5, and the second parse costs microseconds.                           |
+| 12  | `ContactSearchHit.entity.name` typed non-null                                                                          | low                   | Rejected: contact rows carry names, and widening the type ripples into the hook types.                                              |
+| 13  | Tracker `in-progress` vs spec `in-review`                                                                              | false                 | The workflow syncs the tracker at step 5.                                                                                           |
+| 14  | No palette or overlay test proving phone queries reach `kg:search:contacts`                                            | low                   | Rejected: the hook test covers the channel switch, and the palette and overlay consume the hook unchanged.                          |
+| 15  | `rowToEntity` throws on malformed contact JSON                                                                         | low                   | Rejected: this `RowTransformers` path is shared with FTS and predates this change. Writers always `JSON.stringify`.                 |
+| 16  | `tel:+41…` glued token gives no phone leg                                                                              | low                   | Rejected: rare input, and the fix adds parser branches.                                                                             |
+| 17  | Phone run cut at the 64-char window                                                                                    | low                   | Rejected: needs a query over 64 chars with the number at the end.                                                                   |
+| 18  | Both-leg match ranked beyond `limit` in FTS is dropped                                                                 | low                   | Rejected: only happens when the text part has more than `limit` hits, and the user refines. The frozen order rule stands.           |

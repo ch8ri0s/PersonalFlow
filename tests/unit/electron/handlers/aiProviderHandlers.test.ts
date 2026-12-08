@@ -55,6 +55,7 @@ const mockDownloadLocalTextModel = vi
   .fn()
   .mockResolvedValue({ modelId: 'onnx-community/gemma-3-1b-it-ONNX' });
 const mockGetLocalAIStatus = vi.fn();
+const mockCanChat = vi.fn();
 const mockServices = {
   db: {},
   kgSettingsService: {
@@ -64,6 +65,7 @@ const mockServices = {
   aiProviderManager: {
     downloadLocalTextModel: mockDownloadLocalTextModel,
     getLocalAIStatus: mockGetLocalAIStatus,
+    canChat: mockCanChat,
   },
 } as any;
 
@@ -82,6 +84,7 @@ describe('aiProviderHandlers', () => {
 
     // Register handlers to capture them
     mockGetLocalAIStatus.mockResolvedValue(makeLocalAIStatus('not_running'));
+    mockCanChat.mockResolvedValue(false);
     registerAiProviderHandlers(mockFactory, mockServices);
 
     // Build a map of channel -> handler
@@ -269,9 +272,9 @@ describe('aiProviderHandlers', () => {
   // ── deleteLocalModel ──
 
   it('deleteLocalModel returns error when no fallback available', async () => {
-    // Local AI not ready (the status read, never a probe here)
+    // Local AI not ready (the cached status read, never a probe here)
     const fetchSpy = vi.spyOn(globalThis, 'fetch');
-    mockGetLocalAIStatus.mockResolvedValue(makeLocalAIStatus('model_missing'));
+    mockCanChat.mockResolvedValue(false);
     // No cloud keys
     mockGetIntegrationCredentials.mockResolvedValue(null);
 
@@ -282,10 +285,25 @@ describe('aiProviderHandlers', () => {
     );
     expect(result.success).toBe(false);
     expect(result.error).toBe('LOCAL_MODEL_DELETE_BLOCKED_NO_FALLBACK');
-    // The fallback check reads the cache: no forced recheck, no fetch.
-    expect(mockGetLocalAIStatus).toHaveBeenCalledWith();
+    // The fallback check is canChat() (cached status): no fetch here.
+    expect(mockCanChat).toHaveBeenCalled();
     expect(fetchSpy).not.toHaveBeenCalled();
     fetchSpy.mockRestore();
+  });
+
+  it('deleteLocalModel is allowed when local AI is ready and no cloud key exists', async () => {
+    mockCanChat.mockResolvedValue(true);
+    mockGetIntegrationCredentials.mockResolvedValue(null);
+
+    const result = await handlers['ai:deleteLocalModel'](
+      {},
+      {} as any,
+      {} as any
+    );
+
+    expect(result.success).toBe(true);
+    expect(result.data.fallbackProvider).toBe('Ollama');
+    expect(mockGetIntegrationCredentials).not.toHaveBeenCalled();
   });
 
   // ── resetUsage ──

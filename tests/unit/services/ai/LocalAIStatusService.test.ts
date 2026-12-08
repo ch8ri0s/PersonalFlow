@@ -308,6 +308,17 @@ describe('LocalAIStatusService — install detection', () => {
       'D:\\tools\\ollama.exe',
     ],
     [
+      'Windows quoted PATH entry',
+      machine({
+        platform: 'win32',
+        release: '10.0.22631',
+        arch: 'x64',
+        cpu: 'Intel',
+      }),
+      { PATH: 'C:\\Windows;"C:\\Program Files\\Ollama"' },
+      'C:\\Program Files\\Ollama\\ollama.exe',
+    ],
+    [
       'Linux /usr/bin',
       machine({ platform: 'linux', release: '6.8.0', arch: 'x64', cpu: 'AMD' }),
       {},
@@ -481,6 +492,91 @@ describe('LocalAIStatusService — flap guard, cache and events', () => {
     await service.getStatus({ recheck: true });
 
     expect(seen).toEqual(['ready', 'model_missing']);
+  });
+
+  it('emits when only the Ollama version changes', async () => {
+    const ollama: FakeOllama = { version: '9.9.9', tags: READY_TAGS };
+    const { service } = makeService({ ollama });
+    const seen: Array<string | null> = [];
+    service.onChange((s) => seen.push(s.ollama_version));
+
+    await service.getStatus();
+    ollama.version = '10.0.0';
+    await service.getStatus({ recheck: true });
+
+    expect(seen).toEqual(['9.9.9', '10.0.0']);
+  });
+
+  it('/api/version answers but /api/tags fails → not_running', async () => {
+    const fetch = vi.fn(async (url: string) => {
+      if (url.endsWith('/api/version')) {
+        return new Response(JSON.stringify({ version: '9.9.9' }));
+      }
+      return new Response('{}', { status: 500 });
+    });
+    const service = new LocalAIStatusService({
+      fetch: fetch as unknown as typeof globalThis.fetch,
+      exists: () => false,
+      os: machine(),
+      env: {},
+      baseUrl: BASE,
+      ttlMs: 30_000,
+      refreshIntervalMs: 60_000,
+    });
+    expect(await service.getStatus()).toMatchObject({
+      state: 'not_running',
+      ollama_version: '9.9.9',
+    });
+  });
+
+  it('an invalidate() during an in-flight read is not lost: the next status is a new read and emits', async () => {
+    // First read: ready. Then a read is in flight (version reply held) when
+    // a generation failure invalidates; Ollama is down by then.
+    let down = false;
+    const fetch = vi.fn(async (url: string) => {
+      if (url.endsWith('/api/version')) {
+        if (down) throw new TypeError('fetch failed');
+        return new Response(JSON.stringify({ version: '9.9.9' }));
+      }
+      return new Response(JSON.stringify({ models: READY_TAGS }));
+    });
+    let resolveGate!: () => void;
+    const gate = new Promise<void>((resolve) => (resolveGate = resolve));
+    let holdNext = false;
+    const gatedFetch = vi.fn(async (url: string) => {
+      if (holdNext && url.endsWith('/api/version')) {
+        holdNext = false;
+        await gate;
+        return new Response(JSON.stringify({ version: '9.9.9' }));
+      }
+      return fetch(url);
+    });
+    const service = new LocalAIStatusService({
+      fetch: gatedFetch as unknown as typeof globalThis.fetch,
+      exists: () => true,
+      os: machine(),
+      env: {},
+      baseUrl: BASE,
+      ttlMs: 30_000,
+      refreshIntervalMs: 60_000,
+    });
+    const seen: string[] = [];
+    service.onChange((s) => seen.push(s.state));
+    expect((await service.getStatus()).state).toBe('ready');
+
+    holdNext = true;
+    const inFlight = service.getStatus({ recheck: true });
+    // While that read is held, generation fails: Ollama is now down.
+    down = true;
+    service.invalidate();
+    const next = service.getStatus();
+    resolveGate();
+
+    expect((await inFlight).state).toBe('ready');
+    expect((await next).state).toBe('not_running');
+    expect(seen).toEqual(['ready', 'not_running']);
+    // The stale read did not clear the invalidation, and the fresh one did.
+    expect((await service.getStatus()).state).toBe('not_running');
   });
 
   it('a throwing listener does not break the read', async () => {

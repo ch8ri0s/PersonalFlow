@@ -13,7 +13,6 @@
  */
 import type { IPCHandlerFactory } from '../ipcHandlerFactory';
 import type { AiProviderHandlerServices } from './ai-provider-services.types';
-import type { AIProviderManager } from '../../../services/ai/AIProviderManager';
 import type { LocalAIState } from '../../../services/ai/LocalAIStatusService';
 import { schemas } from '../../validation/schemas';
 
@@ -24,21 +23,6 @@ const OLLAMA_RUNNING_STATES: ReadonlySet<LocalAIState> = new Set([
   'other_model_available',
   'ready',
 ]);
-
-/**
- * True when the cached local AI status says `ready` (a stale cache reads
- * once; never a forced recheck). Never throws.
- */
-export async function isLocalAIReady(
-  aiProviderManager: AIProviderManager | null
-): Promise<boolean> {
-  if (!aiProviderManager) return false;
-  try {
-    return (await aiProviderManager.getLocalAIStatus()).state === 'ready';
-  } catch {
-    return false;
-  }
-}
 
 export function registerLocalAIStatusHandlers(
   factory: IPCHandlerFactory,

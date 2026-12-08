@@ -8,10 +8,30 @@ import {
   type Mock,
 } from 'vitest';
 import { AIProviderManager } from '../../../../src/services/ai/AIProviderManager';
+import type { LocalAIStatusReader } from '../../../../src/services/ai/AIProviderManager';
+import type {
+  LocalAIStatus,
+  LocalAIStatusListener,
+} from '../../../../src/services/ai/LocalAIStatusService';
 import {
   createFakeLocalAIStatus,
+  makeLocalAIStatus,
   type FakeLocalAIStatus,
 } from '../../../helpers/fakeLocalAIStatus';
+
+// initialize() builds a TransformersProvider: keep it inert here.
+vi.mock('../../../../src/services/ai/TransformersProvider', () => ({
+  TransformersProvider: class {
+    name = 'transformers';
+    isAvailable = vi.fn().mockResolvedValue(true);
+    initialize = vi.fn().mockResolvedValue(undefined);
+    generateEmbedding = vi.fn();
+    extractEntities = vi.fn();
+    analyzeForDuplication = vi.fn();
+    getModelInfo = vi.fn().mockResolvedValue({ name: 'transformers' });
+    cleanup = vi.fn().mockResolvedValue(undefined);
+  },
+}));
 import type { DatabaseService } from '../../../../src/types/services';
 import type {
   AIProvider,
@@ -384,6 +404,76 @@ describe('AIProviderManager Fallback Chain', () => {
 
       await manager.cleanup();
       expect((manager as any).retryIntervalId).toBeNull();
+    });
+  });
+
+  describe('initialize() and the status read (Story 91.2)', () => {
+    /** Cached status is null until the first getStatus() resolves `ready`. */
+    function firstReadReader(): LocalAIStatusReader & {
+      getStatus: ReturnType<typeof vi.fn>;
+      start: ReturnType<typeof vi.fn>;
+      resolveFirstRead: () => void;
+    } {
+      let cached: LocalAIStatus | null = null;
+      const listeners = new Set<LocalAIStatusListener>();
+      let resolveFirstRead!: () => void;
+      const firstRead = new Promise<void>((r) => (resolveFirstRead = r));
+      return {
+        getStatus: vi.fn(async () => {
+          await firstRead;
+          if (!cached) {
+            cached = makeLocalAIStatus('ready');
+            for (const listener of listeners) listener(cached);
+          }
+          return cached;
+        }),
+        getCachedStatus: () => cached,
+        invalidate: vi.fn(),
+        onChange: (listener) => {
+          listeners.add(listener);
+          return () => listeners.delete(listener);
+        },
+        start: vi.fn(),
+        stop: vi.fn(),
+        resolveFirstRead,
+      };
+    }
+
+    it('starts the status refresh and one non-forced background read, without waiting on it', async () => {
+      const reader = firstReadReader();
+      manager = new AIProviderManager(
+        mockDb,
+        { preferredProvider: 'auto' },
+        undefined,
+        reader
+      );
+
+      // Resolves although the first status read is still pending.
+      await manager.initialize();
+      manager.stopPeriodicRetry();
+
+      expect(reader.start).toHaveBeenCalledTimes(1);
+      expect(reader.getStatus).toHaveBeenCalledTimes(1);
+      expect(reader.getStatus).toHaveBeenCalledWith();
+      reader.resolveFirstRead();
+    });
+
+    it('the active provider becomes ollama when the first read reports ready (no status at selection time)', async () => {
+      const reader = firstReadReader();
+      manager = new AIProviderManager(
+        mockDb,
+        { preferredProvider: 'auto' },
+        undefined,
+        reader
+      );
+      await manager.initialize();
+      manager.stopPeriodicRetry();
+      expect(manager.getActiveProvider()).toBe('transformers');
+
+      reader.resolveFirstRead();
+      await vi.waitFor(() =>
+        expect(manager.getActiveProvider()).toBe('ollama')
+      );
     });
   });
 });

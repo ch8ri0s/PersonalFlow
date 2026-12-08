@@ -14,10 +14,7 @@ import { logger } from '../../../utils/logger';
 import { SecureConfigService } from '../../../services/kg/SecureConfigService';
 import { CLOUD_AI_PROVIDERS_ENABLED } from '../../../shared/featureFlags';
 import { getSharedAuditLogService } from './privacyHandlers';
-import {
-  isLocalAIReady,
-  registerLocalAIStatusHandlers,
-} from './localAIStatusHandlers';
+import { registerLocalAIStatusHandlers } from './localAIStatusHandlers';
 
 const VALID_PROVIDERS = ['anthropic', 'openai', 'mistral'] as const;
 type AIProviderName = (typeof VALID_PROVIDERS)[number];
@@ -228,7 +225,8 @@ async function findCloudFallback(
 async function hasExternalFallback(
   services: AiProviderHandlerServices
 ): Promise<{ available: boolean; fallback_provider?: string }> {
-  if (await isLocalAIReady(services.aiProviderManager)) {
+  // Local AI `ready` (cached status read, never a probe — Story 91.2).
+  if ((await services.aiProviderManager?.canChat()) === true) {
     return { available: true, fallback_provider: 'Ollama' };
   }
 

@@ -952,7 +952,9 @@ export const aiEvents = createIPCEventClient<AIEvents>({
 
 /**
  * Local AI status events (prefix: 'ai', Story 91.2). camelCase payload, the
- * same shape `aiClient.getLocalAIStatus()` returns.
+ * same shape `aiClient.getLocalAIStatus()` returns. The first status may be
+ * broadcast before the window exists and be dropped: consumers read
+ * `aiClient.getLocalAIStatus()` on mount and treat this event as changes only.
  */
 export const localAIStatusEvents = createIPCEventClient<LocalAIStatusEvents>({
   channelPrefix: 'ai',

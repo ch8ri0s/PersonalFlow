@@ -149,6 +149,10 @@ export class LocalAIStatusService {
   private inFlight: Promise<LocalAIStatus> | null = null;
   private readonly listeners = new Set<LocalAIStatusListener>();
   private intervalId: NodeJS.Timeout | null = null;
+  /** Bumped by invalidate(); a read only clears `stale` if it is unchanged. */
+  private epoch = 0;
+  /** Epoch at which the in-flight read started. */
+  private inFlightEpoch = 0;
 
   constructor(options: LocalAIStatusServiceOptions) {
     this.resolveModel =
@@ -173,8 +177,14 @@ export class LocalAIStatusService {
    * concurrent caller. `recheck` forces a fresh read. Never throws.
    */
   async getStatus(options?: { recheck?: boolean }): Promise<LocalAIStatus> {
-    if (this.inFlight) return this.inFlight;
+    if (this.inFlight) {
+      // A read that started before the latest invalidate() is outdated:
+      // wait for it, then read again.
+      if (this.inFlightEpoch === this.epoch) return this.inFlight;
+      return this.inFlight.then(() => this.getStatus(options));
+    }
     if (!options?.recheck && this.last && !this.isStale()) return this.last;
+    this.inFlightEpoch = this.epoch;
     const read = this.read().finally(() => {
       if (this.inFlight === read) this.inFlight = null;
     });
@@ -194,9 +204,10 @@ export class LocalAIStatusService {
    */
   invalidate(): void {
     this.stale = true;
+    this.epoch++;
   }
 
-  /** Subscribe to state / model / found-model changes. Returns unsubscribe. */
+  /** Subscribe to state / model / found-model / version changes. Returns unsubscribe. */
   onChange(listener: LocalAIStatusListener): () => void {
     this.listeners.add(listener);
     return () => {
@@ -227,6 +238,7 @@ export class LocalAIStatusService {
 
   private async read(): Promise<LocalAIStatus> {
     const previous = this.last;
+    const startEpoch = this.epoch;
     let status: LocalAIStatus;
     try {
       status = await this.evaluate(previous?.state ?? null);
@@ -237,17 +249,21 @@ export class LocalAIStatusService {
       });
       status = this.build({
         state: 'not_running',
-        model: previous?.model ?? resolveOllamaModel(undefined),
-        ...this.memoryFacts(),
+        model: normalizeOllamaTag(
+          previous?.model ?? resolveOllamaModel(undefined)
+        ),
+        ...this.safeMemoryFacts(),
       });
     }
     this.last = status;
     this.lastReadAt = this.now();
-    this.stale = false;
+    // An invalidate() during this read keeps the cache stale.
+    if (this.epoch === startEpoch) this.stale = false;
     if (
       previous?.state !== status.state ||
       previous.model !== status.model ||
-      previous.found_model !== status.found_model
+      previous.found_model !== status.found_model ||
+      previous.ollama_version !== status.ollama_version
     ) {
       this.emit(status);
     }
@@ -372,6 +388,21 @@ export class LocalAIStatusService {
     return cpuModel.includes('Apple');
   }
 
+  /** memoryFacts() that never throws (last-resort fallback only). */
+  private safeMemoryFacts(): {
+    total_memory_gb: number;
+    memory_floor_gb: number;
+  } {
+    try {
+      return this.memoryFacts();
+    } catch {
+      return {
+        total_memory_gb: 0,
+        memory_floor_gb: LOCAL_AI_MEMORY_FLOOR_GB.other,
+      };
+    }
+  }
+
   private memoryFacts(): { total_memory_gb: number; memory_floor_gb: number } {
     return {
       // Reported memory is always at or below installed (firmware and iGPU
@@ -407,8 +438,10 @@ export class LocalAIStatusService {
     }
     const pathValue = this.env['PATH'] ?? this.env['Path'] ?? '';
     const binary = isWindows ? 'ollama.exe' : 'ollama';
-    for (const dir of pathValue.split(isWindows ? ';' : ':')) {
-      if (dir.trim() !== '') candidates.push(p.join(dir.trim(), binary));
+    for (const entry of pathValue.split(isWindows ? ';' : ':')) {
+      // Windows PATH entries may be quoted ("C:\Program Files\Ollama").
+      const dir = entry.trim().replace(/^"(.*)"$/, '$1');
+      if (dir !== '') candidates.push(p.join(dir, binary));
     }
     return candidates;
   }

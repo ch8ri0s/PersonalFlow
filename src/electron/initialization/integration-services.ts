@@ -311,7 +311,12 @@ export function buildElectronContext(
     settingsService: deps.kgSettingsService,
     transactionManager: deps.transactionManager,
   });
-  const oauthHandler = OAuthRedirectHandler.getInstance();
+  // Resolved on first use: constructing the handler registers the custom
+  // OAuth scheme and its open-url listener, which only the OAuth plugins
+  // (all hidden sources, AD-31) need — so no callback route exists unless one
+  // of them actually starts a flow.
+  const oauthHandler = (): OAuthRedirectHandler =>
+    OAuthRedirectHandler.getInstance();
   const secureConfigService = new SecureConfigService(deps.db);
   return {
     ...baseContext,
@@ -357,18 +362,18 @@ export function buildElectronContext(
     },
     oauth: {
       startLoopbackServer: (config) =>
-        oauthHandler.startLoopbackServer({
+        oauthHandler().startLoopbackServer({
           ...config,
           host: config.host as '127.0.0.1' | '[::1]',
         }),
       registerCallback: (state, handler) =>
-        oauthHandler.registerCallback(state, handler),
-      unregisterCallback: (state) => oauthHandler.unregisterCallback(state),
-      stopLoopbackServer: () => oauthHandler.stopLoopbackServer(),
+        oauthHandler().registerCallback(state, handler),
+      unregisterCallback: (state) => oauthHandler().unregisterCallback(state),
+      stopLoopbackServer: () => oauthHandler().stopLoopbackServer(),
       registerLinkedinImportHandler: (handler) =>
-        oauthHandler.registerLinkedinImportHandler(handler),
+        oauthHandler().registerLinkedinImportHandler(handler),
       clearLinkedinImportHandler: () =>
-        oauthHandler.clearLinkedinImportHandler(),
+        oauthHandler().clearLinkedinImportHandler(),
     },
     httpServer: {
       getPort: () => getOAuthCallbackPort(),

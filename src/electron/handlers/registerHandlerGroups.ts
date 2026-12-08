@@ -83,19 +83,20 @@ export function registerEmailTagAndProvenanceHandlers(
   factory: IPCHandlerFactory,
   services: HandlerGroupServices
 ): void {
-  const sharedContactInteractionRepo = handlerRepo(
-    services,
-    (rm) => rm.getContactInteractionRepository(),
-    (db) => new ContactInteractionRepository(db)
-  );
-  const jobChangeSuppressionRepo = handlerRepo(
-    services,
-    (rm) => rm.getJobChangeHintSuppressionRepository(),
-    (db) => new JobChangeHintSuppressionRepository(db)
-  );
   // AD-31 (Story 89.1): the workflow only reads hidden sources, so it is not
-  // registered while both are hidden. Provenance and strength below stay.
+  // registered (nor its stores built) while both are hidden. Provenance and
+  // strength below stay.
   if (!areAllHidden(EMAIL_TAG_WORKFLOW_SOURCES)) {
+    const sharedContactInteractionRepo = handlerRepo(
+      services,
+      (rm) => rm.getContactInteractionRepository(),
+      (db) => new ContactInteractionRepository(db)
+    );
+    const jobChangeSuppressionRepo = handlerRepo(
+      services,
+      (rm) => rm.getJobChangeHintSuppressionRepository(),
+      (db) => new JobChangeHintSuppressionRepository(db)
+    );
     const jobChangeHintService =
       services.db && services.suggestionRepository && jobChangeSuppressionRepo
         ? new JobChangeHintService({

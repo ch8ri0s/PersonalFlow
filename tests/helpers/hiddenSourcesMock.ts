@@ -14,7 +14,8 @@
  *   setHiddenSources(HIDDEN_LIST);  // list active (the default)
  *
  * The mocked predicates read the switchable list, so code under test sees
- * whichever list the test chose. The real list stays the default.
+ * whichever list the test chose. The real list stays the default
+ * (`hiddenSources.test.ts` pins DEFAULT_HIDDEN_SOURCES to HIDDEN_SOURCES).
  */
 export const DEFAULT_HIDDEN_SOURCES: readonly string[] = [
   'gmail',
@@ -38,17 +39,15 @@ export async function mockHiddenSources(
 ): Promise<Record<string, unknown>> {
   const actual = (await importOriginal()) as Record<string, unknown>;
   const isHiddenSource = (name: string): boolean =>
-    state.list.includes(name.trim().toLowerCase());
+    state.list.includes(String(name).trim().toLowerCase());
   const areAllHidden = (sources: readonly string[]): boolean =>
     sources.every(isHiddenSource);
   return {
     ...actual,
-    get HIDDEN_SOURCES() {
-      return state.list;
+    get HIDDEN_SOURCES(): readonly string[] {
+      return Object.freeze([...state.list]);
     },
     isHiddenSource,
     areAllHidden,
-    shouldStartOAuthCallbackServer: () =>
-      !areAllHidden(actual.OAUTH_CALLBACK_SERVER_SOURCES as readonly string[]),
   };
 }

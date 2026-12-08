@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: EUPL-1.2
 /**
  * Story 89.1 — AD-31 / AD-20 release gate: with the hidden-sources list
- * active, booting the real handler registration and the real composition
- * root registers no IPC channel family of a hidden source, and no hidden
- * plugin's `onLoad` runs.
+ * active, booting the real handler registration registers no IPC channel
+ * family of a hidden source, and the real `PluginRegistry` with the real
+ * plugin classes runs no hidden plugin's `onLoad`. (That the composition root
+ * hands the registry `HIDDEN_SOURCES` is pinned in
+ * `integration-services.registration.test.ts`.)
  *
  * Real handler modules and a real `IPCHandlerFactory` run here (only
  * `electron` is stubbed), so the channel list is what production registers.
@@ -93,9 +95,27 @@ function hiddenChannels(channels: readonly string[]): string[] {
   );
 }
 
-async function bootHandlers(): Promise<string[]> {
+/** A db stub so the handler groups gated on `services.db` register too. */
+function stubDb() {
+  const statement = {
+    run: vi.fn(() => ({ changes: 0 })),
+    get: vi.fn(() => undefined),
+    all: vi.fn(() => []),
+  };
+  return {
+    prepare: vi.fn(() => statement),
+    exec: vi.fn(),
+    get: vi.fn(() => undefined),
+    all: vi.fn(() => []),
+    run: vi.fn(() => ({ changes: 0 })),
+    isConnected: () => true,
+    transaction: (fn: (...args: unknown[]) => unknown) => fn,
+  };
+}
+
+async function bootHandlers(db: unknown = null): Promise<string[]> {
   await registerHandlersWithFactory(
-    { kgUserService: null, db: null } as never,
+    { kgUserService: null, db } as never,
     { isDestroyed: () => false, webContents: { send: vi.fn() } } as never
   );
   const channels = getHandlerMetrics().registeredChannels as string[];
@@ -115,6 +135,15 @@ describe('hidden sources — core handler boot (AD-31, AD-20)', () => {
     // Positive control: the boot really registered the core surface.
     expect(channels).toContain('kg:entity:get');
     expect(channels.length).toBeGreaterThan(50);
+    expect(hiddenChannels(channels)).toEqual([]);
+  });
+
+  it('registers no hidden channel family with a db, so db-gated groups register too', async () => {
+    setHiddenSources(DEFAULT_HIDDEN_SOURCES);
+    const withoutDb = await bootHandlers();
+    const channels = await bootHandlers(stubDb());
+
+    expect(channels.length).toBeGreaterThan(withoutDb.length);
     expect(hiddenChannels(channels)).toEqual([]);
   });
 

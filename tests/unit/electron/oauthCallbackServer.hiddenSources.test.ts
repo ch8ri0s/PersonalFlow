@@ -23,6 +23,7 @@ import {
   setHiddenSources,
 } from '../../helpers/hiddenSourcesMock';
 import {
+  OAUTH_CALLBACK_SERVER_SOURCES,
   getOAuthCallbackPort,
   startOAuthCallbackServerForVisibleSources,
   stopOAuthCallbackServer,
@@ -37,6 +38,15 @@ describe('startOAuthCallbackServerForVisibleSources (AD-31)', () => {
   afterEach(() => {
     stopOAuthCallbackServer();
     resetHiddenSources();
+    vi.unstubAllEnvs();
+  });
+
+  it('serves only hidden sources: LinkedIn extension and the Google callback', () => {
+    expect(OAUTH_CALLBACK_SERVER_SOURCES).toEqual([
+      'gmail',
+      'calendar',
+      'linkedin',
+    ]);
   });
 
   it('does not start the server while every source it serves is hidden', async () => {
@@ -53,6 +63,5 @@ describe('startOAuthCallbackServerForVisibleSources (AD-31)', () => {
     const port = await startOAuthCallbackServerForVisibleSources(windowMock);
     expect(port).toBeGreaterThan(0);
     expect(getOAuthCallbackPort()).toBe(port);
-    vi.unstubAllEnvs();
   });
 });

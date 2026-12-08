@@ -21,27 +21,11 @@ export type HiddenSource = (typeof HIDDEN_SOURCES)[number];
 
 /** True when `name` (a plugin or connector name) is on the hidden list. */
 export function isHiddenSource(name: string): boolean {
-  const normalized = name.trim().toLowerCase();
+  const normalized = String(name).trim().toLowerCase();
   return (HIDDEN_SOURCES as readonly string[]).includes(normalized);
 }
 
 /** True when every one of `sources` is hidden — a surface serving only them stays off. */
 export function areAllHidden(sources: readonly string[]): boolean {
   return sources.every(isHiddenSource);
-}
-
-/**
- * The sources the shared loopback OAuth callback server (port 8080) serves:
- * the LinkedIn extension's `/api/linkedin/*` routes and the legacy Google
- * `/oauth/callback` route used by Gmail and Google Calendar.
- */
-export const OAUTH_CALLBACK_SERVER_SOURCES = [
-  'gmail',
-  'calendar',
-  'linkedin',
-] as const;
-
-/** Start the callback server only when some source it serves is visible. */
-export function shouldStartOAuthCallbackServer(): boolean {
-  return !areAllHidden(OAUTH_CALLBACK_SERVER_SOURCES);
 }

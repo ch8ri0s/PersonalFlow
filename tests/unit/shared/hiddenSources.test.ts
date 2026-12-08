@@ -5,11 +5,10 @@
 import { describe, it, expect } from 'vitest';
 import {
   HIDDEN_SOURCES,
-  OAUTH_CALLBACK_SERVER_SOURCES,
   areAllHidden,
   isHiddenSource,
-  shouldStartOAuthCallbackServer,
 } from '../../../src/shared/hiddenSources';
+import { DEFAULT_HIDDEN_SOURCES } from '../../helpers/hiddenSourcesMock';
 
 describe('HIDDEN_SOURCES (AD-31)', () => {
   it('names exactly the four sources this release hides, by plugin name', () => {
@@ -40,12 +39,7 @@ describe('HIDDEN_SOURCES (AD-31)', () => {
     expect(areAllHidden(['gmail', 'apple-contacts'])).toBe(false);
   });
 
-  it('keeps the OAuth callback server off: every source it serves is hidden', () => {
-    expect(OAUTH_CALLBACK_SERVER_SOURCES).toEqual([
-      'gmail',
-      'calendar',
-      'linkedin',
-    ]);
-    expect(shouldStartOAuthCallbackServer()).toBe(false);
+  it('the test helper default mirrors the real list', () => {
+    expect(DEFAULT_HIDDEN_SOURCES).toEqual(HIDDEN_SOURCES);
   });
 });

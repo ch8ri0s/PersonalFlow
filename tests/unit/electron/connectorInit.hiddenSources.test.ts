@@ -51,6 +51,12 @@ describe('isHiddenConnector', () => {
     expect(
       isHiddenConnector({ name: 'fastmail-cal', sourceType: 'calendar' })
     ).toBe(true);
+    expect(
+      isHiddenConnector({
+        name: 'other-cal',
+        sourceType: ' Calendar ' as never,
+      })
+    ).toBe(true);
   });
 
   it('lets a non-hidden connector through', () => {

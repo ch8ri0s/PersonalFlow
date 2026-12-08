@@ -13,7 +13,18 @@ import { createServer, IncomingMessage, ServerResponse } from 'node:http';
 import { URL } from 'node:url';
 import { BrowserWindow } from 'electron';
 import { logger } from '../utils/logger';
-import { shouldStartOAuthCallbackServer } from '../shared/hiddenSources';
+import { areAllHidden } from '../shared/hiddenSources';
+
+/**
+ * AD-31 (Story 89.1): the sources this server serves — the LinkedIn
+ * extension's `/api/linkedin/*` routes and the legacy Google
+ * `/oauth/callback` route used by Gmail and Google Calendar.
+ */
+export const OAUTH_CALLBACK_SERVER_SOURCES = [
+  'gmail',
+  'calendar',
+  'linkedin',
+] as const;
 
 let server: ReturnType<typeof createServer> | null = null;
 let mainWindow: BrowserWindow | null = null;
@@ -177,14 +188,14 @@ export function startOAuthCallbackServer(
 export async function startOAuthCallbackServerForVisibleSources(
   window: BrowserWindow
 ): Promise<number | null> {
-  if (!shouldStartOAuthCallbackServer()) {
+  if (areAllHidden(OAUTH_CALLBACK_SERVER_SOURCES)) {
     logger.info(
       'OAuth callback server not started: every source it serves is hidden'
     );
     return null;
   }
   const port = await startOAuthCallbackServer(window);
-  logger.info('OAuth callback server started for LinkedIn extension');
+  logger.info('OAuth callback server started', { port });
   return port;
 }
 

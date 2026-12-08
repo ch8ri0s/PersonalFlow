@@ -28,7 +28,8 @@ export function isHiddenConnector(
 ): boolean {
   return (
     isHiddenSource(metadata.name) ||
-    (metadata.sourceType === 'calendar' && isHiddenSource('calendar'))
+    (String(metadata.sourceType).trim().toLowerCase() === 'calendar' &&
+      isHiddenSource('calendar'))
   );
 }
 

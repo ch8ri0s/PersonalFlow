@@ -96,7 +96,7 @@ describe('company delete with linked employees', () => {
     for (const id of employeeIds) {
       const contact = await entities.getEntity(id);
       expect(contact.data).not.toBeNull();
-      expect(contact.data!.is_current).toBeTruthy();
+      expect(contact.data!.is_current).toBe(1);
     }
   });
 

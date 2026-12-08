@@ -248,6 +248,10 @@ describe('ContactModal with the real form — update', () => {
     const { user } = setupEdit();
     await user.click(submitButton(/update contact/i));
     await waitFor(() => expect(h.updateContact).toHaveBeenCalled());
+    // Preconditions: the modal and form are still mounted, so a failure below
+    // is the missing error message, not a crash or an unmounted form.
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    expect(lastName()).toHaveValue('Lovelace');
     expect(await screen.findByText(/Disk full/)).toBeVisible();
   });
 
@@ -258,6 +262,9 @@ describe('ContactModal with the real form — update', () => {
     await user.type(lastName(), 'Lovelace');
     await user.click(submitButton(/create contact/i));
     await waitFor(() => expect(h.createMutate).toHaveBeenCalled());
+    // Preconditions: the modal and form are still mounted with the user's data.
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    expect(lastName()).toHaveValue('Lovelace');
     expect(await screen.findByText(/Database locked/)).toBeVisible();
   });
 });

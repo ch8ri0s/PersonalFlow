@@ -204,9 +204,10 @@ describe('ContactModals', () => {
         await user.click(
           screen.getByRole('button', { name: /show advanced options/i })
         );
-        expect(await screen.findByLabelText('LinkedIn URL')).toHaveValue(
-          'https://www.linkedin.com/in/ada'
-        );
+        // Precondition: the field exists, so a failure below is the wrong value.
+        const linkedin = await screen.findByLabelText('LinkedIn URL');
+        expect(linkedin).toBeInTheDocument();
+        expect(linkedin).toHaveValue('https://www.linkedin.com/in/ada');
       }
     );
   });

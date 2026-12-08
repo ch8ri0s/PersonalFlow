@@ -9,8 +9,10 @@
  * latest wins. A failed fetch keeps the last snapshot.
  *
  * Fetched snapshots pass through the apply gate (at most every 333ms, 1000ms
- * with reduced motion); each applied batch is sampled, laid out against the
- * previous positions and stamped with its grow transition.
+ * with reduced motion); each applied batch is sampled, laid out against every
+ * position assigned so far and stamped with its grow transition. When the
+ * reduced-motion preference flips, the new gate receives any snapshot the old
+ * one was still holding.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { relationDirectClient } from '../../../ipc/clients';
@@ -27,9 +29,11 @@ import {
   type Schedule,
 } from './onboardingGraphThrottle';
 import {
+  createLayoutState,
   layout,
   selectDrawn,
   type DrawnGraph,
+  type LayoutState,
   type Point,
 } from './onboardingGraphModel';
 import { REDUCED_MOTION_QUERY, useMediaQuery } from './useMediaQuery';
@@ -115,17 +119,23 @@ export function useOnboardingGraph(): OnboardingGraphState {
   const reducedMotionRef = useRef(reducedMotion);
   reducedMotionRef.current = reducedMotion;
   const [state, setState] = useState<OnboardingGraphState>(INITIAL_STATE);
-  const positionsRef = useRef<ReadonlyMap<string, Point>>(new Map());
+  const layoutStateRef = useRef<LayoutState>(createLayoutState());
+  /** Set once, on the first batch with a contact; never reset. */
   const firstContactAtRef = useRef<number | null>(null);
   const gateRef = useRef<ApplyGate<OnboardingGraphView> | null>(null);
+  const lastOfferedRef = useRef<OnboardingGraphView | null>(null);
+  const lastAppliedRef = useRef<OnboardingGraphView | null>(null);
 
   const apply = useCallback((snapshot: OnboardingGraphView) => {
+    lastAppliedRef.current = snapshot;
     const now = Date.now();
     const drawn = selectDrawn(snapshot);
-    const positions = layout(drawn, positionsRef.current);
-    positionsRef.current = positions;
-    if (drawn.contacts.length === 0) firstContactAtRef.current = null;
-    else firstContactAtRef.current ??= now;
+    const { positions, state: layoutState } = layout(
+      drawn,
+      layoutStateRef.current
+    );
+    layoutStateRef.current = layoutState;
+    if (drawn.contacts.length > 0) firstContactAtRef.current ??= now;
     const transition = transitionFor({
       firstContactAt: firstContactAtRef.current,
       now,
@@ -151,6 +161,9 @@ export function useOnboardingGraph(): OnboardingGraphState {
       apply,
     });
     gateRef.current = gate;
+    // A snapshot the previous gate was still holding is not lost.
+    const pending = lastOfferedRef.current;
+    if (pending && pending !== lastAppliedRef.current) gate.offer(pending);
     return () => {
       gate.dispose();
       if (gateRef.current === gate) gateRef.current = null;
@@ -158,9 +171,10 @@ export function useOnboardingGraph(): OnboardingGraphState {
   }, [reducedMotion, apply]);
 
   useEffect(() => {
-    const fetcher = createFetcher((snapshot) =>
-      gateRef.current?.offer(snapshot)
-    );
+    const fetcher = createFetcher((snapshot) => {
+      lastOfferedRef.current = snapshot;
+      gateRef.current?.offer(snapshot);
+    });
     // Fetches start at most every 333ms, the redraw cap: a long sync never
     // asks for more snapshots than the pane can apply (and stays well under
     // the channel's rate limit). The gate also folds one subscription flush,

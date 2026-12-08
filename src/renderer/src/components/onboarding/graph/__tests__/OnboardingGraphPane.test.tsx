@@ -6,7 +6,8 @@
  * legend that is not live; the dashed placeholder until a contact exists,
  * then a sigma canvas that grows only each batch's new nodes; the sampled
  * caption; and sigma's lifecycle (no zero-width create, killed on unmount
- * and on the switch back to the placeholder).
+ * and on the switch back to the placeholder, placeholder when it cannot
+ * start); a label dropped from a node that no longer has one.
  */
 import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -22,12 +23,14 @@ const sigmaInstances: Array<{
   setCustomBBox: ReturnType<typeof vi.fn>;
 }> = [];
 const mockAnimateNodes = vi.fn((..._args: unknown[]) => vi.fn());
+let sigmaThrows = false;
 
 vi.mock('sigma', () => ({
   default: class MockSigma {
     kill = vi.fn();
     setCustomBBox = vi.fn();
     constructor(graph: Graph, _container: HTMLElement, settings: object) {
+      if (sigmaThrows) throw new Error('no WebGL');
       sigmaInstances.push({
         graph,
         settings: settings as Record<string, unknown>,
@@ -47,8 +50,10 @@ import type { OnboardingGraphState } from '../useOnboardingGraph';
 import {
   CONTACT_SIZE,
   YOU_NODE_ID,
+  createLayoutState,
   layout,
   selectDrawn,
+  type LayoutState,
 } from '../onboardingGraphModel';
 import { YOU_RING_NODE_ID } from '../onboardingGraphSigma';
 
@@ -76,15 +81,19 @@ function graphOf(
 }
 
 let previous: OnboardingGraphState | null = null;
+let layoutState: LayoutState = createLayoutState();
 function stateOf(
   snapshot: OnboardingGraphView | null,
   transition = 0,
   threshold?: number
 ): OnboardingGraphState {
   const drawn = snapshot ? selectDrawn(snapshot, threshold) : null;
-  const positions = drawn
-    ? layout(drawn, previous?.positions ?? new Map())
-    : new Map();
+  let positions = new Map();
+  if (drawn) {
+    const result = layout(drawn, layoutState);
+    positions = result.positions;
+    layoutState = result.state;
+  }
   previous = {
     snapshot,
     drawn,
@@ -110,6 +119,8 @@ const lastSigma = () => sigmaInstances[sigmaInstances.length - 1];
 describe('OnboardingGraphPane', async () => {
   beforeEach(() => {
     previous = null;
+    layoutState = createLayoutState();
+    sigmaThrows = false;
     width = 600;
     sigmaInstances.length = 0;
     mockAnimateNodes.mockClear();
@@ -168,7 +179,9 @@ describe('OnboardingGraphPane', async () => {
       );
       // Dashed shapes only, plus the orange "You" node — no sample people.
       expect(placeholder.querySelector('[stroke-dasharray]')).not.toBeNull();
-      expect(placeholder).toHaveTextContent('You');
+      const you = screen.getByTestId('onboarding-graph-placeholder-you');
+      expect(you).toHaveTextContent('You');
+      expect(you).toHaveAttribute('aria-hidden', 'true');
       expect(sigmaInstances).toHaveLength(0);
     });
 
@@ -276,6 +289,7 @@ describe('OnboardingGraphPane', async () => {
 
       document.documentElement.classList.add('dark');
       previous = null;
+      layoutState = createLayoutState();
       render(<OnboardingGraphPane graph={stateOf(graphOf(2), 0)} />);
       await canvas();
       expect(lastSigma().graph.hasNode(YOU_RING_NODE_ID)).toBe(false);
@@ -311,6 +325,27 @@ describe('OnboardingGraphPane', async () => {
         CONTACT_SIZE
       );
       expect(sigmaInstances).toHaveLength(1);
+    });
+
+    it('drops a label from a node whose spec no longer has one', async () => {
+      const { rerender } = render(
+        <OnboardingGraphPane graph={stateOf(graphOf(4, 2), 0)} />
+      );
+      await canvas();
+      expect(lastSigma().graph.getNodeAttribute('o0', 'label')).toBe('Org 0');
+      const renamed = graphOf(4, 2);
+      renamed.organisations[0] = { id: 'o0', name: '' };
+      rerender(<OnboardingGraphPane graph={stateOf(renamed, 0)} />);
+      expect(lastSigma().graph.hasNodeAttribute('o0', 'label')).toBe(false);
+    });
+
+    it('keeps the placeholder when sigma cannot start', async () => {
+      sigmaThrows = true;
+      render(<OnboardingGraphPane graph={stateOf(graphOf(3), 0)} />);
+      expect(
+        await screen.findByTestId('onboarding-graph-placeholder')
+      ).toBeInTheDocument();
+      expect(screen.queryByTestId('onboarding-graph-canvas')).toBeNull();
     });
 
     it('applies a batch without transition in one step', async () => {

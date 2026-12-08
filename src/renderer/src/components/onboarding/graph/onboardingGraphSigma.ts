@@ -209,6 +209,8 @@ function syncNodes(
     };
     if (graph.hasNode(spec.id)) {
       graph.mergeNodeAttributes(spec.id, { ...attributes, size: spec.size });
+      // A merge never deletes: drop a label the spec no longer has.
+      if (!spec.label) graph.removeNodeAttribute(spec.id, 'label');
     } else {
       graph.addNode(spec.id, { ...attributes, size: grow ? 0 : spec.size });
       if (grow) targets[spec.id] = { size: spec.size };

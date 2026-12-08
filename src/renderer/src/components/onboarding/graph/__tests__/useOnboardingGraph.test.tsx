@@ -4,8 +4,9 @@
  *
  * Story 93.2 — `useOnboardingGraph`: fetch on mount, refetch on `kg:change`
  * (contact, company, entity — no polling), one fetch in flight and one
- * queued, a failed fetch keeps the last snapshot, and the motion rules
- * stamped on each applied batch.
+ * queued, a failed fetch keeps the last snapshot, the motion rules
+ * stamped on each applied batch, and a held snapshot surviving a
+ * reduced-motion toggle.
  */
 import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -76,6 +77,30 @@ function setReducedMotion(reduce: boolean): void {
     removeEventListener: vi.fn(),
     dispatchEvent: vi.fn(),
   }));
+}
+
+/** A reduced-motion query whose value the test flips, firing its listener. */
+function toggleableReducedMotion(initial: boolean): (reduce: boolean) => void {
+  let reduce = initial;
+  const listeners = new Set<() => void>();
+  window.matchMedia = vi.fn().mockImplementation((query: string) => ({
+    get matches() {
+      return reduce && query.includes('prefers-reduced-motion');
+    },
+    media: query,
+    onchange: null,
+    addListener: vi.fn(),
+    removeListener: vi.fn(),
+    addEventListener: (_type: string, listener: () => void) =>
+      listeners.add(listener),
+    removeEventListener: (_type: string, listener: () => void) =>
+      listeners.delete(listener),
+    dispatchEvent: vi.fn(),
+  }));
+  return (next) => {
+    reduce = next;
+    listeners.forEach((listener) => listener());
+  };
 }
 
 describe('useOnboardingGraph', () => {
@@ -258,6 +283,28 @@ describe('useOnboardingGraph', () => {
       await flush(APPLY_INTERVAL_REDUCED_MS);
       expect(result.current.batch).toBe(2);
       expect(result.current.transition).toBe(0);
+    });
+
+    it('applies a snapshot the reduced-motion gate was holding when the preference flips', async () => {
+      const setReduce = toggleableReducedMotion(true);
+      mockGetOnboardingGraph.mockResolvedValue(ok(graphOf(40)));
+      const { result } = renderHook(() => useOnboardingGraph());
+      await flush();
+      expect(result.current.batch).toBe(1);
+
+      // Fetched at ~400ms; the 1000ms gate holds it until t=1000.
+      await flush(400);
+      mockGetOnboardingGraph.mockResolvedValue(ok(graphOf(41)));
+      act(() => changeBus.deliver('contact'));
+      await flush(10);
+      expect(mockGetOnboardingGraph).toHaveBeenCalledTimes(2);
+      expect(result.current.batch).toBe(1);
+
+      act(() => setReduce(false));
+      await flush();
+      expect(result.current.batch).toBe(2);
+      expect(result.current.snapshot?.contactTotal).toBe(41);
+      expect(mockGetOnboardingGraph).toHaveBeenCalledTimes(2);
     });
   });
 });

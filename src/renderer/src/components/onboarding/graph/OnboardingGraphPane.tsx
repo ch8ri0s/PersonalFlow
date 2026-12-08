@@ -8,8 +8,9 @@
  * The frame renders it only from 800px wide (480px left pane + 320px pane);
  * below that the text moves to the end of the left column instead.
  */
-import React, { Suspense, lazy } from 'react';
+import React, { Component, Suspense, lazy, type ReactNode } from 'react';
 import { useTranslation } from '../../../hooks/app/useTranslation';
+import { logger } from '../../../utils/logger';
 import type { OnboardingGraphState } from './useOnboardingGraph';
 import { OnboardingGraphText } from './OnboardingGraphText';
 import { OnboardingGraphPlaceholder } from './OnboardingGraphPlaceholder';
@@ -21,6 +22,32 @@ const OnboardingGraphCanvas = lazy(() =>
     default: module.OnboardingGraphCanvas,
   }))
 );
+
+/** A canvas that fails to load or render falls back to the placeholder. */
+class CanvasBoundary extends Component<
+  { children: ReactNode },
+  { failed: boolean }
+> {
+  state = { failed: false };
+
+  static getDerivedStateFromError(): { failed: boolean } {
+    return { failed: true };
+  }
+
+  componentDidCatch(error: Error): void {
+    logger.warn('Onboarding graph: canvas failed; showing the placeholder', {
+      error: error.message,
+    });
+  }
+
+  render(): ReactNode {
+    return this.state.failed ? (
+      <OnboardingGraphPlaceholder />
+    ) : (
+      this.props.children
+    );
+  }
+}
 
 export interface OnboardingGraphPaneProps {
   graph: OnboardingGraphState;
@@ -44,14 +71,16 @@ export const OnboardingGraphPane: React.FC<OnboardingGraphPaneProps> = ({
     >
       <div className="absolute top-[44px] right-[10px] bottom-[60px] left-[10px]">
         {hasContacts && drawn ? (
-          <Suspense fallback={null}>
-            <OnboardingGraphCanvas
-              drawn={drawn}
-              positions={positions}
-              transition={transition}
-              batch={batch}
-            />
-          </Suspense>
+          <CanvasBoundary>
+            <Suspense fallback={null}>
+              <OnboardingGraphCanvas
+                drawn={drawn}
+                positions={positions}
+                transition={transition}
+                batch={batch}
+              />
+            </Suspense>
+          </CanvasBoundary>
         ) : (
           <OnboardingGraphPlaceholder />
         )}

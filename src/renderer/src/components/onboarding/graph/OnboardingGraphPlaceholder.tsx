@@ -4,6 +4,8 @@
  * "You" node (navy ring in light only) plus empty dashed circles joined by
  * dashed edges. Never sample people. Static SVG, because sigma cannot draw
  * dashes; hidden from assistive technology (the pane's text says "waiting").
+ * The "You" label is an HTML span centred over the SVG, so it keeps the
+ * label type role's size instead of scaling with the viewBox.
  */
 import React from 'react';
 import { useTranslation } from '../../../hooks/app/useTranslation';
@@ -83,55 +85,55 @@ const DASHED = {
 export const OnboardingGraphPlaceholder: React.FC = () => {
   const { t } = useTranslation();
   return (
-    <svg
-      data-testid="onboarding-graph-placeholder"
-      aria-hidden="true"
-      focusable="false"
-      className="h-full w-full"
-      viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
-      preserveAspectRatio="xMidYMid meet"
-    >
-      <g {...DASHED}>
-        {SHAPE.edges.map((edge) => (
-          <line
-            key={edge.id}
-            x1={edge.from.x}
-            y1={edge.from.y}
-            x2={edge.to.x}
-            y2={edge.to.y}
-          />
-        ))}
-        {SHAPE.circles.map((circle) => (
-          <circle key={circle.id} cx={circle.x} cy={circle.y} r={circle.r} />
-        ))}
-      </g>
-      <circle
-        cx={CENTRE.x}
-        cy={CENTRE.y}
-        r={23}
-        fill="var(--setup-accent-orange)"
-      />
-      {/* Light only: dark mode draws no ring (DESIGN open item 1). */}
-      <circle
-        data-testid="onboarding-graph-you-ring"
-        className="dark:hidden"
-        cx={CENTRE.x}
-        cy={CENTRE.y}
-        r={24}
-        fill="none"
-        stroke="var(--setup-graph-ring)"
-        strokeWidth={2}
-      />
-      <text
-        x={CENTRE.x}
-        y={CENTRE.y + 4}
-        textAnchor="middle"
-        fill="var(--setup-accent-orange-fg)"
-        className="text-setup-graph-label"
-        style={{ fontWeight: 600 }}
+    <div className="relative h-full w-full">
+      <svg
+        data-testid="onboarding-graph-placeholder"
+        aria-hidden="true"
+        focusable="false"
+        className="h-full w-full"
+        viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
+        preserveAspectRatio="xMidYMid meet"
+      >
+        <g {...DASHED}>
+          {SHAPE.edges.map((edge) => (
+            <line
+              key={edge.id}
+              x1={edge.from.x}
+              y1={edge.from.y}
+              x2={edge.to.x}
+              y2={edge.to.y}
+            />
+          ))}
+          {SHAPE.circles.map((circle) => (
+            <circle key={circle.id} cx={circle.x} cy={circle.y} r={circle.r} />
+          ))}
+        </g>
+        <circle
+          cx={CENTRE.x}
+          cy={CENTRE.y}
+          r={23}
+          fill="var(--setup-accent-orange)"
+        />
+        {/* Light only: dark mode draws no ring (DESIGN open item 1). */}
+        <circle
+          data-testid="onboarding-graph-you-ring"
+          className="dark:hidden"
+          cx={CENTRE.x}
+          cy={CENTRE.y}
+          r={24}
+          fill="none"
+          stroke="var(--setup-graph-ring)"
+          strokeWidth={2}
+        />
+      </svg>
+      <span
+        data-testid="onboarding-graph-placeholder-you"
+        aria-hidden="true"
+        className="pointer-events-none absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 text-setup-graph-label"
+        style={{ fontWeight: 600, color: 'var(--setup-accent-orange-fg)' }}
       >
         {t('onboarding.graph.you')}
-      </text>
-    </svg>
+      </span>
+    </div>
   );
 };

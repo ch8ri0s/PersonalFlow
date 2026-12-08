@@ -7,21 +7,18 @@
  * property blobs, so a 10,000-contact address book stays one cheap read the
  * pane can repeat on every `kg:change`.
  *
- * Links are read as every current `works_at` pair (one index range on
- * `relation_type`) and filtered here against the returned ids. Joining
- * relations to the capped id sets in SQL made the planner probe every
- * contact × organisation pair: ~1s on 10k contacts and 800 organisations,
- * against a few ms this way. No id list is ever bound as SQL parameters
- * (SQLite caps those at 999).
+ * Links: every current `works_at` row is read once and filtered here
+ * against the returned contact and organisation ids. Joining relations to
+ * the capped id sets in SQL made the planner probe every contact ×
+ * organisation pair: measured ~1s on 10,500 contacts / 800 organisations,
+ * against ~9ms this way. No id list is ever bound as SQL parameters (SQLite
+ * caps those at 999).
  */
 import type { IDatabaseAccess } from '../../../../types/IDatabaseAccess';
 import type { OnboardingGraphSnapshot } from '../../RelationshipService.types';
 
 /** Most contacts (and organisations) one read returns. */
 export const ONBOARDING_GRAPH_MAX_ROWS = 10000;
-
-/** A contact can hold several current roles; links are capped at twice the rows. */
-const LINKS_PER_ROW = 2;
 
 const LIVE_ENTITY = 'is_current = 1 AND deleted_at IS NULL';
 
@@ -91,7 +88,6 @@ export async function readOnboardingGraph(
         contactIds.has(pair.contact_id) &&
         organisationIds.has(pair.organisation_id)
     )
-    .slice(0, cap * LINKS_PER_ROW)
     .map((pair) => ({
       contact_id: pair.contact_id,
       organisation_id: pair.organisation_id,

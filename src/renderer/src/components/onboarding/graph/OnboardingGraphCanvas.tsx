@@ -7,7 +7,8 @@
  * assistive technology (the pane's text is the equivalent).
  *
  * Sigma is created only once the container has a width, and killed on
- * unmount — which is also the switch back to the placeholder.
+ * unmount — which is also the switch back to the placeholder. If sigma
+ * cannot start (no WebGL), the placeholder stays instead of an empty canvas.
  */
 import React, { useEffect, useRef, useState } from 'react';
 import Graph from 'graphology';
@@ -17,6 +18,7 @@ import { useContainerWidthReady } from '../../RelationshipGraph/hooks/useContain
 import { useTranslation } from '../../../hooks/app/useTranslation';
 import { logger } from '../../../utils/logger';
 import type { DrawnGraph, Point } from './onboardingGraphModel';
+import { OnboardingGraphPlaceholder } from './OnboardingGraphPlaceholder';
 import {
   pinCamera,
   readPalette,
@@ -64,6 +66,7 @@ export const OnboardingGraphCanvas: React.FC<OnboardingGraphCanvasProps> = ({
   const containerRef = useRef<HTMLDivElement>(null);
   const widthReady = useContainerWidthReady(containerRef);
   const [renderer, setRenderer] = useState<Renderer | null>(null);
+  const [failed, setFailed] = useState(false);
   const growRef = useRef<Grow | null>(null);
 
   useEffect(() => {
@@ -78,6 +81,7 @@ export const OnboardingGraphCanvas: React.FC<OnboardingGraphCanvasProps> = ({
       logger.warn('Onboarding graph: sigma could not start', {
         error: error instanceof Error ? error.message : String(error),
       });
+      setFailed(true);
       return undefined;
     }
     pinCamera(sigma);
@@ -112,6 +116,8 @@ export const OnboardingGraphCanvas: React.FC<OnboardingGraphCanvasProps> = ({
       growRef.current = { cancel, targets };
     }
   }, [renderer, batch, drawn, positions, transition, youLabel]);
+
+  if (failed) return <OnboardingGraphPlaceholder />;
 
   return (
     <div

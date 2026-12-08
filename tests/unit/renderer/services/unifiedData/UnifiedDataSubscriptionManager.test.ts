@@ -170,9 +170,21 @@ describe('UnifiedDataSubscriptionManager — notify() coalescing', () => {
     expect(callback).toHaveBeenCalledTimes(1);
     expect(callback.mock.calls[0][0]).toHaveLength(10);
 
-    // The next burst starts its own max-wait window.
-    manager.notify(makeChange({ entityId: 'c-10' }));
-    vi.advanceTimersByTime(150);
+    // The next burst starts its own max-wait window: a stale window start
+    // would flush each of these notifies at once (delay 0).
+    for (let i = 10; i < 14; i++) {
+      if (i > 10) vi.advanceTimersByTime(100);
+      manager.notify(makeChange({ entityId: `c-${i}` }));
+    }
+    vi.advanceTimersByTime(149); // 149ms after the last notify
+    expect(callback).toHaveBeenCalledTimes(1);
+    vi.advanceTimersByTime(1); // 150ms after the last notify
     expect(callback).toHaveBeenCalledTimes(2);
+    expect(callback.mock.calls[1][0].map((c: Change) => c.entityId)).toEqual([
+      'c-10',
+      'c-11',
+      'c-12',
+      'c-13',
+    ]);
   });
 });

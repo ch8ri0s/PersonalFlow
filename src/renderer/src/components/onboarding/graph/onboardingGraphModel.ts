@@ -3,12 +3,13 @@
  * The onboarding graph pane's model (Story 93.2), pure: which nodes are drawn
  * and where they sit.
  *
- * - Sampling: past `DRAW_NODE_THRESHOLD` nodes, organisations with the most
- *   contacts take at most 25% of the budget, then contacts fill the rest in
- *   arrival order, oldest first, so the picture is stable as more arrive.
- * - Layout: positions persist per id across refetches; a new node gets a
- *   deterministic place (from its id) inside a fixed extent, so the camera
- *   never has to refit and nothing already drawn moves.
+ * - Sampling: past `DRAW_NODE_THRESHOLD` nodes, contacts are drawn first, in
+ *   arrival order, oldest first, leaving room for at most 25% organisations;
+ *   then the organisations holding the most of those drawn contacts fill that
+ *   room, so the picture is stable as more arrive.
+ * - Layout: positions persist per id across refetches (even while a node is
+ *   not drawn); a new node gets a deterministic place inside a fixed extent,
+ *   so the camera never has to refit and nothing already drawn moves.
  * - Sizes: an organisation is at least 1.5× a contact's diameter and grows
  *   with its contacts, so sigma's label grid (largest node wins a cell) keeps
  *   the biggest organisations' labels. "You" is the largest node.
@@ -28,6 +29,8 @@ export const CONTACT_SIZE = 3;
 export const ORGANISATION_MIN_SIZE = CONTACT_SIZE * 1.5;
 export const ORGANISATION_MAX_SIZE = 9;
 export const YOU_SIZE = 10;
+/** An organisation reaches `ORGANISATION_MAX_SIZE` at about this many contacts. */
+export const ORGANISATION_SIZE_FULL_AT = 512;
 
 /** Positions live in [-LAYOUT_EXTENT, LAYOUT_EXTENT] on both axes. */
 export const LAYOUT_EXTENT = 100;
@@ -40,7 +43,7 @@ export interface Point {
 export interface DrawnOrganisation {
   id: string;
   name: string;
-  /** Contacts linked to it in the snapshot. */
+  /** Distinct contacts linked to it in the snapshot. */
   contactCount: number;
   size: number;
 }
@@ -55,7 +58,7 @@ export interface DrawnGraph {
   contacts: string[];
   /** Drawn organisations, arrival order. */
   organisations: DrawnOrganisation[];
-  /** Links whose two ends are both drawn. */
+  /** Links whose two ends are both drawn, one per pair. */
   links: DrawnLink[];
   /** Ids joined to "You": every drawn organisation and every drawn contact with no drawn organisation. */
   youLinks: string[];
@@ -64,24 +67,49 @@ export interface DrawnGraph {
   organisationTotal: number;
 }
 
+/**
+ * Log scale from `ORGANISATION_MIN_SIZE` (no contacts) to
+ * `ORGANISATION_MAX_SIZE` (about `ORGANISATION_SIZE_FULL_AT` contacts), so a
+ * bigger organisation stays bigger across the whole range.
+ */
 export function organisationSize(contactCount: number): number {
-  return Math.min(
-    ORGANISATION_MAX_SIZE,
-    ORGANISATION_MIN_SIZE + 1.2 * Math.log2(1 + Math.max(0, contactCount))
+  const scale = Math.min(
+    1,
+    Math.log2(1 + Math.max(0, contactCount)) /
+      Math.log2(1 + ORGANISATION_SIZE_FULL_AT)
+  );
+  return (
+    ORGANISATION_MIN_SIZE +
+    (ORGANISATION_MAX_SIZE - ORGANISATION_MIN_SIZE) * scale
   );
 }
 
-function countContacts(snapshot: OnboardingGraphView): Map<string, number> {
+/** One link per (contact, organisation) pair. */
+function dedupeLinks(links: readonly DrawnLink[]): DrawnLink[] {
+  const seen = new Set<string>();
+  return links.filter((link) => {
+    const key = `${link.contactId}\u0000${link.organisationId}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
+function countByOrganisation(links: readonly DrawnLink[]): Map<string, number> {
   const counts = new Map<string, number>();
-  for (const link of snapshot.links) {
+  for (const link of links) {
     counts.set(link.organisationId, (counts.get(link.organisationId) ?? 0) + 1);
   }
   return counts;
 }
 
-/** Organisations with the most contacts first; arrival order breaks ties. */
+/**
+ * Organisations linked to the most drawn contacts first, then the most
+ * contacts overall, then arrival order.
+ */
 function pickOrganisations(
   snapshot: OnboardingGraphView,
+  drawnCounts: Map<string, number>,
   counts: Map<string, number>,
   budget: number
 ): Set<string> {
@@ -89,9 +117,12 @@ function pickOrganisations(
     .map((org, index) => ({
       id: org.id,
       index,
+      drawn: drawnCounts.get(org.id) ?? 0,
       count: counts.get(org.id) ?? 0,
     }))
-    .sort((a, b) => b.count - a.count || a.index - b.index);
+    .sort(
+      (a, b) => b.drawn - a.drawn || b.count - a.count || a.index - b.index
+    );
   return new Set(ranked.slice(0, budget).map((org) => org.id));
 }
 
@@ -99,24 +130,34 @@ export function selectDrawn(
   snapshot: OnboardingGraphView,
   threshold: number = DRAW_NODE_THRESHOLD
 ): DrawnGraph {
-  const counts = countContacts(snapshot);
-  const nodeCount = snapshot.contacts.length + snapshot.organisations.length;
-  const sampled = nodeCount > threshold;
+  const allLinks = dedupeLinks(snapshot.links);
+  const counts = countByOrganisation(allLinks);
+  const organisationCount = snapshot.organisations.length;
+  const sampled = snapshot.contacts.length + organisationCount > threshold;
+  const organisationBudget = Math.min(
+    organisationCount,
+    Math.floor(threshold * ORGANISATION_SHARE)
+  );
 
-  const organisationIds = sampled
-    ? pickOrganisations(
-        snapshot,
-        counts,
-        Math.floor(threshold * ORGANISATION_SHARE)
-      )
-    : new Set(snapshot.organisations.map((org) => org.id));
   const contactBudget = sampled
-    ? Math.max(0, threshold - organisationIds.size)
+    ? Math.max(0, threshold - organisationBudget)
     : snapshot.contacts.length;
   const contacts = snapshot.contacts
     .slice(0, contactBudget)
     .map((contact) => contact.id);
   const contactIds = new Set(contacts);
+  const contactLinks = allLinks.filter((link) =>
+    contactIds.has(link.contactId)
+  );
+
+  const organisationIds = sampled
+    ? pickOrganisations(
+        snapshot,
+        countByOrganisation(contactLinks),
+        counts,
+        organisationBudget
+      )
+    : new Set(snapshot.organisations.map((org) => org.id));
 
   const organisations = snapshot.organisations
     .filter((org) => organisationIds.has(org.id))
@@ -129,9 +170,8 @@ export function selectDrawn(
         size: organisationSize(contactCount),
       };
     });
-  const links = snapshot.links.filter(
-    (link) =>
-      contactIds.has(link.contactId) && organisationIds.has(link.organisationId)
+  const links = contactLinks.filter((link) =>
+    organisationIds.has(link.organisationId)
   );
   const linked = new Set(links.map((link) => link.contactId));
 
@@ -198,28 +238,46 @@ function contactPoint(id: string, organisation: Point | undefined): Point {
 }
 
 /**
- * Positions for every drawn node plus "You". A node already placed keeps its
+ * What the layout carries across calls: every position it ever assigned
+ * (drawn now or not, so a node that leaves and returns keeps its place) and
+ * the next organisation spiral slot, which only grows (so a new organisation
+ * never takes a slot another one held).
+ */
+export interface LayoutState {
+  readonly positions: ReadonlyMap<string, Point>;
+  readonly nextOrganisationSlot: number;
+}
+
+export function createLayoutState(): LayoutState {
+  return { positions: new Map(), nextOrganisationSlot: 0 };
+}
+
+export interface LayoutResult {
+  /** Positions of every drawn node plus "You". */
+  positions: Map<string, Point>;
+  /** Pass to the next call. */
+  state: LayoutState;
+}
+
+/**
+ * Positions for every drawn node plus "You". A node placed before keeps its
  * position; a new organisation takes the next spiral slot; a new contact sits
  * around its first drawn organisation, or near "You" when it has none.
  */
-export function layout(
-  drawn: DrawnGraph,
-  previousPositions: ReadonlyMap<string, Point>
-): Map<string, Point> {
+export function layout(drawn: DrawnGraph, state: LayoutState): LayoutResult {
+  const known = new Map(state.positions);
+  let slot = state.nextOrganisationSlot;
   const positions = new Map<string, Point>();
   positions.set(YOU_NODE_ID, { x: 0, y: 0 });
 
-  let slot = drawn.organisations.filter((org) =>
-    previousPositions.has(org.id)
-  ).length;
   for (const org of drawn.organisations) {
-    const kept = previousPositions.get(org.id);
-    if (kept) {
-      positions.set(org.id, kept);
-    } else {
-      positions.set(org.id, organisationPoint(org.id, slot));
+    let point = known.get(org.id);
+    if (!point) {
+      point = organisationPoint(org.id, slot);
       slot += 1;
+      known.set(org.id, point);
     }
+    positions.set(org.id, point);
   }
 
   const organisationOf = new Map<string, string>();
@@ -229,16 +287,16 @@ export function layout(
     }
   }
   for (const id of drawn.contacts) {
-    const kept = previousPositions.get(id);
-    const organisationId = organisationOf.get(id);
-    positions.set(
-      id,
-      kept ??
-        contactPoint(
-          id,
-          organisationId ? positions.get(organisationId) : undefined
-        )
-    );
+    let point = known.get(id);
+    if (!point) {
+      const organisationId = organisationOf.get(id);
+      point = contactPoint(
+        id,
+        organisationId ? positions.get(organisationId) : undefined
+      );
+      known.set(id, point);
+    }
+    positions.set(id, point);
   }
-  return positions;
+  return { positions, state: { positions: known, nextOrganisationSlot: slot } };
 }

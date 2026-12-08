@@ -2,7 +2,7 @@
 title: 'Story 93.2: A live graph pane beside the steps'
 type: 'feature'
 created: '2026-12-08'
-status: 'in-progress'
+status: 'done'
 baseline_commit: '2afb9dfbf5193a76fa926e8b56fdb0fe558ce752'
 route: 'dispatch'
 review_loop_iteration: 0
@@ -90,6 +90,30 @@ Decisions taken without the human, under the build's pre-approval: a dedicated c
 ## Spec Change Log
 
 ## Review Triage Log
+
+| #   | Finding                                                                                  | Layer                     | Verdict     | Action                                                                                                                            |
+| --- | ---------------------------------------------------------------------------------------- | ------------------------- | ----------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | `layout()` slot = kept-org count: a new org lands on an existing one after an org leaves | blind, edge               | medium      | patch: persisted layout state with a monotonic slot counter                                                                       |
+| 2   | Positions dropped for nodes leaving the drawn set; a returning node moves                | blind                     | medium      | patch: same layout state keeps every assigned position                                                                            |
+| 3   | Sampled orgs ranked by global count, unrelated to the oldest-N contacts drawn            | blind                     | medium      | patch: contacts first, orgs ranked by links to drawn contacts                                                                     |
+| 4   | `organisationSize` saturates at ~12 contacts; label grid can't favour big orgs           | blind                     | low         | patch: log scale to ~512 contacts                                                                                                 |
+| 5   | Canvas palette read once; theme switch keeps stale colours and ring                      | blind, edge               | low         | defer DW-590 (only a system theme change can reach it in onboarding)                                                              |
+| 6   | Sigma failure leaves a blank pane; lazy-import rejection escapes the pane                | blind, edge               | medium      | patch: placeholder fallback + boundary                                                                                            |
+| 7   | Frame re-renders the step subtree on every applied batch                                 | blind                     | low         | reject: ≤3 renders/s of light step trees; fix needs a second context                                                              |
+| 8   | Unbounded works_at read; misleading "index range" comment                                | blind, edge               | low         | patch: comment corrected; reading every pair measured ~9ms at 10.5k                                                               |
+| 9   | Links sliced at cap×2 silently drop later contacts' links                                | blind, edge, verification | low         | patch: slice deleted                                                                                                              |
+| 10  | Reduced-motion toggle disposes a pending snapshot                                        | blind, edge, verification | low         | patch: re-offer the pending snapshot to the new gate                                                                              |
+| 11  | Global 1000ms max wait changes every live view                                           | blind                     | false       | before, a sync committing at ≥150ms spacing already delivered per batch (up to ~6/s); the cap only bounds the starved case to 1/s |
+| 12  | Spec status/timings/mock path disagree with the diff                                     | blind                     | reject      | fix would edit this build's spec                                                                                                  |
+| 13  | French catalogue never exercised in tests                                                | blind                     | low         | reject: fr keys verified present with `_one`/`_other`; `validate:i18n` checks parity                                              |
+| 14  | Placeholder "You" label is SVG text in viewBox units, under 11px in a 320–544px pane     | blind                     | medium      | patch: HTML label over the SVG                                                                                                    |
+| 15  | Renamed-to-empty org keeps its stale label                                               | blind, edge               | low         | patch: remove the attribute                                                                                                       |
+| 16  | Duplicate contact/org links inflate counts and edges                                     | edge                      | low         | patch: dedupe pairs                                                                                                               |
+| 17  | A hung IPC fetch leaves `inFlight` set forever                                           | edge                      | maybe-false | reject: no evidence an invoke can hang without rejecting; low if true                                                             |
+| 18  | `firstContactAt` resets at 0 contacts, re-arming transitions after 5s                    | edge                      | low         | patch: never reset once set                                                                                                       |
+| 19  | Narrow viewport during Suspense fallback/error shows no graph region                     | edge                      | low         | reject: transient loading state; fix moves the region into the frame                                                              |
+| 20  | `useMediaQuery` change listener untested                                                 | verification              | medium      | patch: unit test both directions                                                                                                  |
+| 21  | Max-wait test's second burst can't catch a stale `firstPendingAt`                        | verification              | medium      | patch: multi-notify second burst                                                                                                  |
 
 ## Verification
 

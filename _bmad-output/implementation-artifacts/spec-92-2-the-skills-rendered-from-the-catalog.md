@@ -22,6 +22,7 @@ context:
 ## Boundaries & Constraints
 
 **Always:**
+
 - One source for both outputs: `renderSkillPackFiles()` feeds both `installSkill` and the ZIP.
 - The ZIP is folder-rooted (`use-personalflow/SKILL.md`; Claude's upload does not recognise a bare root `SKILL.md`), STORED (no deflate), with a fixed timestamp and order, so it is byte-identical on every machine.
 - Frontmatter `name` is at most 64 chars of `[a-z0-9-]`. `description` is non-empty, at most 1024 chars and has no XML tags (Claude skill limits). Assert these.
@@ -30,6 +31,7 @@ context:
 - Every user-facing string goes in both `en.json` and `fr.json`. The dialog has a `DialogDescription`.
 
 **Never:**
+
 - Add a zip dependency, or commit a binary ZIP.
 - Touch the host table, `mcpLaunchConfig.ts`, the `getDatabaseInfo` snippet block or any config writer (92.1 and 92.3 own them).
 - Write the ZIP to the user's disk (92.3 does that).
@@ -38,14 +40,14 @@ context:
 
 ## I/O & Edge-Case Matrix
 
-| Scenario | Input / State | Expected Output / Behavior | Error Handling |
-|---|---|---|---|
-| Pack files | committed `SKILL_MD` | `[{path:'use-personalflow/SKILL.md', content: SKILL_MD}]` | N/A |
-| ZIP build twice | same files | byte-identical buffers. The entries parse back to the same paths, bytes and CRC-32 | N/A |
-| Folder install | target dir | `<dir>/use-personalflow/SKILL.md` written from the pack list | empty dir still throws today's message |
-| Open skills link | IPC ok | dialog shows the text in a focusable read-only region; Copy says "Copied" for 2s | N/A |
-| Open skills link | IPC fails | dialog shows an error line; no crash | logged |
-| Esc / close | dialog open | closes, focus returns to the link | N/A |
+| Scenario         | Input / State        | Expected Output / Behavior                                                         | Error Handling                         |
+| ---------------- | -------------------- | ---------------------------------------------------------------------------------- | -------------------------------------- |
+| Pack files       | committed `SKILL_MD` | `[{path:'use-personalflow/SKILL.md', content: SKILL_MD}]`                          | N/A                                    |
+| ZIP build twice  | same files           | byte-identical buffers. The entries parse back to the same paths, bytes and CRC-32 | N/A                                    |
+| Folder install   | target dir           | `<dir>/use-personalflow/SKILL.md` written from the pack list                       | empty dir still throws today's message |
+| Open skills link | IPC ok               | dialog shows the text in a focusable read-only region; Copy says "Copied" for 2s   | N/A                                    |
+| Open skills link | IPC fails            | dialog shows an error line; no crash                                               | logged                                 |
+| Esc / close      | dialog open          | closes, focus returns to the link                                                  | N/A                                    |
 
 </frozen-after-approval>
 
@@ -62,6 +64,7 @@ context:
 ## Tasks & Acceptance
 
 **Execution:**
+
 - [x] `src/mcp/skill/skillPack.ts` (new) -- `renderSkillPackFiles(markdown)`, `renderSkillPackZip(files)` (STORED, `zlib.crc32`, fixed DOS date 1980-01-01, a directory entry plus a file entry), `SKILL_PACK_FILE_NAME = 'use-personalflow.zip'` -- the single source for both outputs.
 - [x] `src/mcp/skill/installSkill.ts` -- write the files from `renderSkillPackFiles` -- the folder cannot drift from the ZIP.
 - [x] `src/mcp/skill/SKILL.template.md` + `renderSkill.ts` + `collectSkillCatalog.ts` --
@@ -83,6 +86,7 @@ context:
   - `tests/unit/renderer/components/settings/panels/AgentSkillView.test.tsx`: a11y and i18n read from the shipped en and fr locales.
 
 **Acceptance Criteria:**
+
 - Given the AD-26 catalog, when the skill renderer runs, then the skill folder and the Skill Pack ZIP carry the same `use-personalflow/SKILL.md` bytes, and CI fails if either drifts from the committed render.
 - Given the rendered skill, when CI runs, then no text names Gmail, Outlook, calendar or the LinkedIn extension, and every proxy refusal code is explained.
 - Given the skills link in Settings → AI Agent Access, when the user opens it, then a read-only dialog shows the rendered `SKILL.md`, which can be copied, in English and French.
@@ -96,6 +100,7 @@ Deferred (deferred-work entries): mirroring the full MCP prompt bodies into the 
 ## Verification
 
 **Commands:**
+
 - `npm run mcp:skill:gen && git diff --stat` -- regenerated artifacts committed
 - `npx vitest run tests/unit/mcp/skill tests/unit/handlers/registerHandlers.test.ts tests/unit/renderer/components/settings/panels` -- pass
 - `npm run typecheck && npm run lint && npm run validate:ipc` -- pass
@@ -111,6 +116,7 @@ Deferred (deferred-work entries): mirroring the full MCP prompt bodies into the 
 - PR #1144 (`src/shared/hiddenSources.ts`) was still open, so the hidden-source terms stay test-local in `skillPack.test.ts`, labelled for replacement. Story 89.4 generalises them.
 - Manual check: a pack built from the real files passes `unzip -t` and lists `use-personalflow/` and `use-personalflow/SKILL.md`, dated 1980-01-01. The extracted file is byte-identical to the committed `SKILL.md`.
 - Locally, `mcp:skill:gen` (tsx) only runs with the sandbox off, because tsx opens an IPC pipe. The tests run inside it.
+- Update after #1144 merged (c6601410e): merging dev in switched the hidden-source assertion to the shared `HIDDEN_SOURCES` list (`src/shared/hiddenSources.ts`); LinkedIn is matched as "LinkedIn extension" until 89.4 changes the contact-field wording. This replaces the test-local list the frozen block anticipated.
 - Deferred: DW-481 (prompt bodies, 69.11 AC3) and DW-482 (slim-profile skill).
 - The spec is about 1,150 words, over the 1,600-token target. It is kept as one spec because both outputs and the view form one cohesive story.
 
@@ -120,26 +126,26 @@ Deferred (deferred-work entries): mirroring the full MCP prompt bodies into the 
 
 Pass 1, 2026-12-08: blind hunter, edge-case hunter, verification gap.
 
-| # | Finding | Verdict | Route | Evidence |
-|---|---|---|---|---|
-| 1 | The staleness rule fires every session, because the proxy always lists `start-personalflow` (all three layers) | medium | patch | `proxyToolList` appends it. Rule rewritten per 69.11: check only after an unknown-tool error or a reported update, and compare `metadata.version`. `start-personalflow` is named as served by the connection, not in the table. |
-| 2 | Slim hosts would always be told the skill is stale | low | patch | Fixed by #1's rewrite. DW-482 covers a slim skill. |
-| 3 | The skill points to a link inside a collapsed panel | low | patch | Wording now names the "Assistant configuration" section (`integrations.mcp.configTitle`). |
-| 4 | "Every tool answers through the app" contradicts `start-personalflow`; the already-running and error branches are not covered | low | patch | `start-personalflow` is now the stated exception. Retry once on "starting" or "already running", otherwise relay the message. |
-| 5 | The clipboard-rejection path is untested | medium | patch | Test added: the button stays "Copy" and the live region stays empty. |
-| 6 | An over-long template line breaks the wrap | low | patch | Re-wrapped. |
-| 7 | Reuses the `settings.getAll` schema | low | reject | Same pattern as `getDatabaseInfo`. No parameter is read. |
-| 8 | Payload type declared on both sides | low | reject | Follows the repo pattern (`DatabaseInfo`). Two string fields. |
-| 9 | No real-unzip test | low | reject | Checked with `unzip -t` by hand. The test's reader is independent of the writer. |
-| 10 | No feedback or retry on copy or load failure; error colour | low | reject | Rare, and fixing it adds UI states. The text stays selectable. |
-| 11 | "Copied" survives a quick close and reopen | low | reject | Cosmetic, clears after 2s. Fixing it needs a new effect. |
-| 12 | No direct test for `collectRefusals` | low | reject | Pinned end to end by skillSync and the refusal-row assertion. |
-| 13 | `MCP_DISABLED` described twice | false | reject | Both say stop and do not retry. |
-| 14 | `installSkill` hardcodes its return path | low | reject | One-file pack: the returned path is the only file written. |
-| 15 | 69.11 AC3 deferred as low; bookkeeping in the DW reason | low | reject | Recorded in the spec and the ledger. The id note follows the numbering policy. |
-| 16 | Tests do not restore the clipboard or the i18n bundle | low | reject | Vitest isolates files, and each test stubs its own clipboard. |
-| 17 | A TIMEOUT on a write invites a duplicate retry | false | reject | The TIMEOUT message already says the call was not retried and to check first. |
-| 18 | The dialog without `returnFocusRef` loses focus | low | reject | The only caller passes it. Reuse goes through `AgentSkillLink`. |
-| 19 | ZIP and install accept unsafe or duplicate paths | low | reject | The only input is the fixed one-file list. |
-| 20 | Refusal-row test compares raw text, not the `cell()` form | low | reject | No message holds a pipe or newline today. A future one fails loudly. |
-| 21 | "Every proxy refusal code" misses `start-personalflow`'s own error | low | patch | Covered by #4's "relay its message". |
+| #   | Finding                                                                                                                       | Verdict | Route  | Evidence                                                                                                                                                                                                                        |
+| --- | ----------------------------------------------------------------------------------------------------------------------------- | ------- | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | The staleness rule fires every session, because the proxy always lists `start-personalflow` (all three layers)                | medium  | patch  | `proxyToolList` appends it. Rule rewritten per 69.11: check only after an unknown-tool error or a reported update, and compare `metadata.version`. `start-personalflow` is named as served by the connection, not in the table. |
+| 2   | Slim hosts would always be told the skill is stale                                                                            | low     | patch  | Fixed by #1's rewrite. DW-482 covers a slim skill.                                                                                                                                                                              |
+| 3   | The skill points to a link inside a collapsed panel                                                                           | low     | patch  | Wording now names the "Assistant configuration" section (`integrations.mcp.configTitle`).                                                                                                                                       |
+| 4   | "Every tool answers through the app" contradicts `start-personalflow`; the already-running and error branches are not covered | low     | patch  | `start-personalflow` is now the stated exception. Retry once on "starting" or "already running", otherwise relay the message.                                                                                                   |
+| 5   | The clipboard-rejection path is untested                                                                                      | medium  | patch  | Test added: the button stays "Copy" and the live region stays empty.                                                                                                                                                            |
+| 6   | An over-long template line breaks the wrap                                                                                    | low     | patch  | Re-wrapped.                                                                                                                                                                                                                     |
+| 7   | Reuses the `settings.getAll` schema                                                                                           | low     | reject | Same pattern as `getDatabaseInfo`. No parameter is read.                                                                                                                                                                        |
+| 8   | Payload type declared on both sides                                                                                           | low     | reject | Follows the repo pattern (`DatabaseInfo`). Two string fields.                                                                                                                                                                   |
+| 9   | No real-unzip test                                                                                                            | low     | reject | Checked with `unzip -t` by hand. The test's reader is independent of the writer.                                                                                                                                                |
+| 10  | No feedback or retry on copy or load failure; error colour                                                                    | low     | reject | Rare, and fixing it adds UI states. The text stays selectable.                                                                                                                                                                  |
+| 11  | "Copied" survives a quick close and reopen                                                                                    | low     | reject | Cosmetic, clears after 2s. Fixing it needs a new effect.                                                                                                                                                                        |
+| 12  | No direct test for `collectRefusals`                                                                                          | low     | reject | Pinned end to end by skillSync and the refusal-row assertion.                                                                                                                                                                   |
+| 13  | `MCP_DISABLED` described twice                                                                                                | false   | reject | Both say stop and do not retry.                                                                                                                                                                                                 |
+| 14  | `installSkill` hardcodes its return path                                                                                      | low     | reject | One-file pack: the returned path is the only file written.                                                                                                                                                                      |
+| 15  | 69.11 AC3 deferred as low; bookkeeping in the DW reason                                                                       | low     | reject | Recorded in the spec and the ledger. The id note follows the numbering policy.                                                                                                                                                  |
+| 16  | Tests do not restore the clipboard or the i18n bundle                                                                         | low     | reject | Vitest isolates files, and each test stubs its own clipboard.                                                                                                                                                                   |
+| 17  | A TIMEOUT on a write invites a duplicate retry                                                                                | false   | reject | The TIMEOUT message already says the call was not retried and to check first.                                                                                                                                                   |
+| 18  | The dialog without `returnFocusRef` loses focus                                                                               | low     | reject | The only caller passes it. Reuse goes through `AgentSkillLink`.                                                                                                                                                                 |
+| 19  | ZIP and install accept unsafe or duplicate paths                                                                              | low     | reject | The only input is the fixed one-file list.                                                                                                                                                                                      |
+| 20  | Refusal-row test compares raw text, not the `cell()` form                                                                     | low     | reject | No message holds a pipe or newline today. A future one fails loudly.                                                                                                                                                            |
+| 21  | "Every proxy refusal code" misses `start-personalflow`'s own error                                                            | low     | patch  | Covered by #4's "relay its message".                                                                                                                                                                                            |

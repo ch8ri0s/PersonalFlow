@@ -78,7 +78,9 @@ export async function fetchLinkedinStatus(): Promise<IntegrationStatus | null> {
     logger.debug('LinkedIn status:', status);
     return status;
   } catch (error) {
-    logger.error('LinkedIn status not available:', {
+    // AD-31 (Story 89.1): a hidden source registers no IPC channel, so this
+    // is an expected miss, not an error (renderer hiding lands in 89.2).
+    logger.debug('LinkedIn status not available:', {
       error: describeError(error),
     });
     return null;

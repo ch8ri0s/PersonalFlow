@@ -12,13 +12,29 @@ interface PluginEntry {
  *
  * Manages plugin lifecycle (register → load → unload) with:
  * - Settings-based enable/disable per plugin
+ * - A build-time hidden list (AD-31) that the `enabled` setting cannot override
  * - Error isolation — one plugin's failure never blocks another
  * - Cross-plugin discovery via getPlugin()
  */
 const VALID_PLUGIN_NAME = /^[a-z][a-z0-9-]*$/;
 
+export interface PluginRegistryOptions {
+  /**
+   * AD-31: plugin names that never load. Checked before the per-plugin
+   * context is built and before the `enabled` setting is read, so a stored
+   * `plugin.<name>.enabled=true` cannot bring a hidden plugin back. The
+   * composition root passes `HIDDEN_SOURCES`.
+   */
+  hidden?: readonly string[];
+}
+
 export class PluginRegistry {
-  private plugins = new Map<string, PluginEntry>();
+  private readonly plugins = new Map<string, PluginEntry>();
+  private readonly hidden: ReadonlySet<string>;
+
+  constructor(options: PluginRegistryOptions = {}) {
+    this.hidden = new Set(options.hidden ?? []);
+  }
 
   register(plugin: Plugin): void {
     if (!VALID_PLUGIN_NAME.test(plugin.name)) {
@@ -39,6 +55,11 @@ export class PluginRegistry {
     contextFactory: (pluginName: string) => PluginContext
   ): Promise<void> {
     for (const [name, entry] of this.plugins) {
+      if (this.hidden.has(name)) {
+        entry.status = 'hidden';
+        logger.info(`Plugin "${name}" is a hidden source — not loaded`);
+        continue;
+      }
       try {
         const context = contextFactory(name);
 

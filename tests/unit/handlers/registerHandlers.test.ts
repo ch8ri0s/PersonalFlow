@@ -201,6 +201,23 @@ vi.mock(
   () => ({ registerEmailTagWorkflowHandlers: vi.fn() })
 );
 
+// Story 89.1: mocked so the AD-31 gate tests below can see which hidden-source
+// groups register; provenance must survive the email-tag gate.
+vi.mock('../../../src/electron/handlers/migrated/linkedinTabHandlers', () => ({
+  registerLinkedInTabHandlers: vi.fn(),
+}));
+vi.mock('../../../src/electron/handlers/migrated/provenanceHandlers', () => ({
+  registerProvenanceHandlers: vi.fn(),
+}));
+
+// Story 89.1: every suite here pins today's wiring with the AD-31 list
+// inactive; the 'hidden sources' suite switches it on.
+vi.mock('../../../src/shared/hiddenSources', async (importOriginal) =>
+  (await import('../../helpers/hiddenSourcesMock')).mockHiddenSources(
+    importOriginal
+  )
+);
+
 // Mocked so the typed-records wiring test below can inspect its services.
 vi.mock('../../../src/electron/handlers/migrated/recordsHandlers', () => ({
   registerRecordsHandlers: vi.fn(),
@@ -217,6 +234,67 @@ vi.mock(
     MergeFieldSelectionService: class MockMergeFieldSelectionService {},
   })
 );
+
+beforeEach(async () => {
+  const { setHiddenSources } = await import('../../helpers/hiddenSourcesMock');
+  setHiddenSources([]);
+});
+
+describe('hidden sources never register (Story 89.1, AD-31)', () => {
+  async function boot(hidden: readonly string[]) {
+    const [
+      { setHiddenSources },
+      { registerHandlersWithFactory, shutdownHandlers },
+      { registerEmailTagWorkflowHandlers },
+      { registerLinkedInTabHandlers },
+      { registerProvenanceHandlers },
+    ] = await Promise.all([
+      import('../../helpers/hiddenSourcesMock'),
+      import('../../../src/electron/handlers/registerHandlers'),
+      import('../../../src/electron/handlers/migrated/emailTagWorkflowHandlers'),
+      import('../../../src/electron/handlers/migrated/linkedinTabHandlers'),
+      import('../../../src/electron/handlers/migrated/provenanceHandlers'),
+    ]);
+    setHiddenSources(hidden);
+    vi.mocked(registerEmailTagWorkflowHandlers).mockClear();
+    vi.mocked(registerLinkedInTabHandlers).mockClear();
+    vi.mocked(registerProvenanceHandlers).mockClear();
+    await registerHandlersWithFactory(
+      { db: null, suggestionRepository: null, kgUserService: null } as any,
+      {} as any
+    );
+    await shutdownHandlers();
+    return {
+      emailTag: vi.mocked(registerEmailTagWorkflowHandlers),
+      linkedinTab: vi.mocked(registerLinkedInTabHandlers),
+      provenance: vi.mocked(registerProvenanceHandlers),
+    };
+  }
+
+  it('skips the LinkedIn tab and email-tag groups but keeps provenance when the list is active', async () => {
+    const { emailTag, linkedinTab, provenance } = await boot([
+      'gmail',
+      'linkedin',
+      'calendar',
+      'outlook',
+    ]);
+    expect(linkedinTab).not.toHaveBeenCalled();
+    expect(emailTag).not.toHaveBeenCalled();
+    expect(provenance).toHaveBeenCalledTimes(1);
+  });
+
+  it('registers both groups when the list is inactive', async () => {
+    const { emailTag, linkedinTab } = await boot([]);
+    expect(linkedinTab).toHaveBeenCalledTimes(1);
+    expect(emailTag).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the email-tag group while one of its sources (calendar) is visible', async () => {
+    const { emailTag, linkedinTab } = await boot(['gmail', 'linkedin']);
+    expect(emailTag).toHaveBeenCalledTimes(1);
+    expect(linkedinTab).not.toHaveBeenCalled();
+  });
+});
 
 describe('registerSystemHandlersOnly', () => {
   // vi.resetModules() forces a fresh re-evaluation of the ENTIRE handler

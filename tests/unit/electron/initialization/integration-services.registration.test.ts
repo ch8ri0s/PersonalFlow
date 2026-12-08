@@ -9,6 +9,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   registeredPluginNames: [] as string[],
+  registryOptions: [] as unknown[],
   loadAll: vi.fn().mockResolvedValue(undefined),
   initializeOpik: vi.fn().mockResolvedValue(undefined),
   initializeNavigation: vi.fn().mockResolvedValue(undefined),
@@ -58,11 +59,22 @@ vi.mock('../../../../src/repositories/OfflineQueueRepository', () => ({
 
 vi.mock('../../../../src/plugins/core/PluginRegistry', () => ({
   PluginRegistry: class {
+    constructor(options?: unknown) {
+      mocks.registryOptions.push(options);
+    }
+
     register(plugin: { name: string }): void {
       mocks.registeredPluginNames.push(plugin.name);
     }
 
     loadAll = mocks.loadAll;
+
+    listPlugins(): Array<{ name: string; status: string }> {
+      return mocks.registeredPluginNames.map((name) => ({
+        name,
+        status: name === 'apple-contacts' ? 'loaded' : 'hidden',
+      }));
+    }
   },
 }));
 
@@ -106,6 +118,30 @@ describe('initializeIntegrationServices plugin registration', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.registeredPluginNames.length = 0;
+    mocks.registryOptions.length = 0;
+  });
+
+  it('hands the registry the AD-31 hidden-sources list (Story 89.1)', async () => {
+    const { HIDDEN_SOURCES } =
+      await import('../../../../src/shared/hiddenSources');
+    await initializeIntegrationServices({} as never, {
+      kgEntityService: {} as never,
+      kgRelationshipService: {} as never,
+      kgSearchService: {} as never,
+      kgSettingsService: {} as never,
+      transactionManager: {} as never,
+      suggestionRepository: {} as never,
+      activityRegistryService: null,
+      consentService: {} as never,
+    });
+
+    expect(mocks.registryOptions).toEqual([{ hidden: HIDDEN_SOURCES }]);
+    expect(HIDDEN_SOURCES).toEqual([
+      'gmail',
+      'linkedin',
+      'calendar',
+      'outlook',
+    ]);
   });
 
   it('registers Outlook in the production plugin inventory before loading plugins', async () => {

@@ -131,6 +131,49 @@ describe('PluginRegistry', () => {
   // loadAll
   // -----------------------------------------------------------------------
 
+  describe('loadAll() with a hidden list (Story 89.1, AD-31)', () => {
+    it('never loads a hidden plugin, even with plugin.<name>.enabled=true stored', async () => {
+      const hiddenRegistry = new PluginRegistry({ hidden: ['gmail'] });
+      const gmail = createMockPlugin('gmail');
+      const apple = createMockPlugin('apple-contacts');
+      hiddenRegistry.register(gmail);
+      hiddenRegistry.register(apple);
+      const contexts = new Map<string, PluginContext>();
+      const contextFactory = vi.fn((name: string) => {
+        const ctx = createMockContext(true);
+        contexts.set(name, ctx);
+        return ctx;
+      });
+
+      await hiddenRegistry.loadAll(contextFactory);
+
+      expect(gmail.onLoad).not.toHaveBeenCalled();
+      expect(hiddenRegistry.getPlugin('gmail')?.status).toBe('hidden');
+      // No context is built and no setting read for a hidden plugin.
+      expect(contextFactory).not.toHaveBeenCalledWith('gmail');
+      expect(contexts.has('gmail')).toBe(false);
+      expect(apple.onLoad).toHaveBeenCalledTimes(1);
+      expect(hiddenRegistry.getPlugin('apple-contacts')?.status).toBe('loaded');
+    });
+
+    it('does not unload a hidden plugin it never loaded', async () => {
+      const hiddenRegistry = new PluginRegistry({ hidden: ['gmail'] });
+      const gmail = createMockPlugin('gmail');
+      hiddenRegistry.register(gmail);
+      await hiddenRegistry.loadAll(() => createMockContext(true));
+      await hiddenRegistry.unloadAll();
+      expect(gmail.onUnload).not.toHaveBeenCalled();
+      expect(hiddenRegistry.getPlugin('gmail')?.status).toBe('hidden');
+    });
+
+    it('loads every plugin when no hidden list is given', async () => {
+      const gmail = createMockPlugin('gmail');
+      registry.register(gmail);
+      await registry.loadAll(() => createMockContext(true));
+      expect(gmail.onLoad).toHaveBeenCalledTimes(1);
+    });
+  });
+
   describe('loadAll()', () => {
     it('loads a plugin when enabled setting is true', async () => {
       const plugin = createMockPlugin('gmail');

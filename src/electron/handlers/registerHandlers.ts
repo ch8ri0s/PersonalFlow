@@ -66,6 +66,7 @@ import { notifyTaskWrite } from '../taskReminders';
 import { registerChatHandlers } from './migrated/chatHandlers';
 import { registerLinkedInTabHandlers } from './migrated/linkedinTabHandlers';
 import { LinkedInTabBrowserService } from '../services/linkedinTabBrowserService';
+import { isHiddenSource } from '../../shared/hiddenSources';
 import { ObservationRepository } from '../../repositories/ObservationRepository';
 import { TransactionManager } from '../../services/kg/TransactionManager';
 import { FieldProvenanceRepository } from '../../repositories/FieldProvenanceRepository';
@@ -345,6 +346,43 @@ function registerFactoryHandlers(
   return factory.getMetrics().totalHandlers;
 }
 
+/**
+ * AD-31 (Story 89.1): the embedded LinkedIn tab is a hidden source — no
+ * browser view and no kg:linkedin-tab:* channels while it is hidden.
+ */
+function registerLinkedInTabGroup(
+  factory: IPCHandlerFactory,
+  services: Services,
+  mainWindow: BrowserWindow
+): void {
+  if (isHiddenSource('linkedin')) return;
+  linkedInTabBrowserService ??= new LinkedInTabBrowserService();
+  const linkedInTabService = linkedInTabBrowserService;
+  const linkedInTabObservationRepo = handlerRepo(
+    services,
+    (rm) => rm.getObservationRepository(),
+    (db) => new ObservationRepository(db)
+  );
+  const linkedInTabTransactionManager = services.db
+    ? new TransactionManager(services.db)
+    : null;
+  registerAndLog(
+    'LinkedIn tab handlers',
+    factory,
+    (f, s) =>
+      registerLinkedInTabHandlers(f, linkedInTabService, mainWindow, {
+        kgEntityService: s.kgEntityService,
+        contactHydrationService: s.contactHydrationService ?? null,
+        kgEntityWriteService: s.kgEntityService,
+        kgRelationshipService: s.kgRelationshipService,
+        observationRepository: linkedInTabObservationRepo,
+        transactionManager: linkedInTabTransactionManager,
+        kgIntelligenceService: s.kgIntelligenceService ?? null,
+      }),
+    services
+  );
+}
+
 export async function registerHandlersWithFactory(
   services: Services,
   mainWindow: BrowserWindow
@@ -362,31 +400,7 @@ export async function registerHandlersWithFactory(
   try {
     factoryHandlerCount = registerFactoryHandlers(factory, services);
 
-    linkedInTabBrowserService ??= new LinkedInTabBrowserService();
-    const linkedInTabService = linkedInTabBrowserService;
-    const linkedInTabObservationRepo = handlerRepo(
-      services,
-      (rm) => rm.getObservationRepository(),
-      (db) => new ObservationRepository(db)
-    );
-    const linkedInTabTransactionManager = services.db
-      ? new TransactionManager(services.db)
-      : null;
-    registerAndLog(
-      'LinkedIn tab handlers',
-      factory,
-      (f, s) =>
-        registerLinkedInTabHandlers(f, linkedInTabService, mainWindow, {
-          kgEntityService: s.kgEntityService,
-          contactHydrationService: s.contactHydrationService ?? null,
-          kgEntityWriteService: s.kgEntityService,
-          kgRelationshipService: s.kgRelationshipService,
-          observationRepository: linkedInTabObservationRepo,
-          transactionManager: linkedInTabTransactionManager,
-          kgIntelligenceService: s.kgIntelligenceService ?? null,
-        }),
-      services
-    );
+    registerLinkedInTabGroup(factory, services, mainWindow);
     factoryHandlerCount = factory.getMetrics().totalHandlers;
 
     logger.info(`✅ All handlers: ${factoryHandlerCount} total registered`);

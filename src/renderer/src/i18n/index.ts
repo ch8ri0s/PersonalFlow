@@ -8,6 +8,7 @@ import { logger } from '../utils/logger';
 import enTranslations from './locales/en.json';
 import frTranslations from './locales/fr.json';
 import { settingsClient } from '../ipc/clients';
+import { bindHtmlLang } from './htmlLang';
 
 // Available languages
 export const SUPPORTED_LANGUAGES = {
@@ -77,6 +78,9 @@ i18n
       useSuspense: false, // Disable suspense for SSR compatibility
     },
   });
+
+// `<html lang>` follows the i18n language, live (Story 93.1)
+bindHtmlLang(i18n);
 
 // Function to change language and persist to settings
 export const changeLanguage = async (language: SupportedLanguage) => {

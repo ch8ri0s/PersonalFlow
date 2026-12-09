@@ -9,6 +9,10 @@
  * Requests go through `globalThis.fetch` resolved at CALL time, so the
  * network guard installed on the global (`installNodeGuard`) sees them even
  * when it is installed after this module loads.
+ *
+ * It never probes Ollama (Story 91.2): availability comes from the status
+ * read (`isReady`), and a failed or timed-out call reports back through
+ * `onUnavailable` so the cached status is invalidated.
  */
 
 import { createOllama } from 'ai-sdk-ollama';
@@ -55,10 +59,14 @@ export interface OllamaProviderOptions {
   resolveModel?: OllamaModelResolver;
   /** Per-request time limit; defaults to {@link OLLAMA_REQUEST_TIMEOUT_MS}. */
   requestTimeoutMs?: number;
+  /**
+   * Whether the status read says `ready` (from its cache). The provider
+   * owns no probe; without it the provider reports unavailable.
+   */
+  isReady?: () => Promise<boolean>;
+  /** Called when a request fails with a typed unavailable error. */
+  onUnavailable?: (error: AIModeProviderUnavailableError) => void;
 }
-
-/** Timeout for the reachability probe used by capability reporting. */
-const PROBE_TIMEOUT_MS = 2000;
 
 type AIGenerateTextOptions = Parameters<typeof aiGenerateText>[0];
 
@@ -66,32 +74,28 @@ export class OllamaProvider implements AIProvider {
   public readonly name = 'ollama';
   private readonly resolveModel: OllamaModelResolver;
   private readonly requestTimeoutMs: number;
-  /** Result of the most recent probe (reported by getModelInfo, no new probe). */
-  private lastProbeOk = false;
+  private readonly isReady: () => Promise<boolean>;
+  private readonly onUnavailable?: (
+    error: AIModeProviderUnavailableError
+  ) => void;
 
   constructor(_db?: IDatabaseAccess, options?: OllamaProviderOptions) {
     this.resolveModel =
       options?.resolveModel ?? (async () => OLLAMA_DEFAULT_MODEL);
     this.requestTimeoutMs =
       options?.requestTimeoutMs ?? OLLAMA_REQUEST_TIMEOUT_MS;
+    this.isReady = options?.isReady ?? (async () => false);
+    this.onUnavailable = options?.onUnavailable;
   }
 
   /**
-   * Whether Ollama answers right now. Used only for capability reporting
-   * (the manager caches it); generation never pre-gates on it — a request
-   * is sent and a connection failure becomes the typed unavailable error.
-   * Story 91.2 replaces this with the single status read.
+   * True when the status read says `ready` (cached; no probe here). Used
+   * only for capability reporting: generation never pre-gates on it.
    */
   async isAvailable(): Promise<boolean> {
     try {
-      const response = await globalThis.fetch(`${OLLAMA_BASE_URL}/api/tags`, {
-        method: 'GET',
-        signal: AbortSignal.timeout(PROBE_TIMEOUT_MS),
-      });
-      this.lastProbeOk = response.ok;
-      return response.ok;
+      return await this.isReady();
     } catch {
-      this.lastProbeOk = false;
       return false;
     }
   }
@@ -204,22 +208,47 @@ export class OllamaProvider implements AIProvider {
         maxRetries: 0,
       } as AIGenerateTextOptions);
     } catch (error) {
-      if (isOllamaConnectionError(error)) {
-        throw new AIModeProviderUnavailableError(
-          'ollama',
-          'ollama_unreachable',
-          `Ollama is not reachable on ${OLLAMA_BASE_URL}`
-        );
-      }
-      if (isOllamaModelMissingError(error)) {
-        throw new AIModeProviderUnavailableError(
-          'ollama',
-          'model_missing',
-          `Model '${modelId}' is not pulled in Ollama`
-        );
-      }
-      throw error;
+      const unavailable = this.toUnavailableError(error, {
+        modelId,
+        timedOut: timeout.aborted && !request.abortSignal?.aborted,
+      });
+      if (!unavailable) throw error;
+      this.onUnavailable?.(unavailable);
+      throw unavailable;
     }
+  }
+
+  /**
+   * Map a failed request to the typed unavailable error, or null when it is
+   * not one (a caller's own abort or a model error is rethrown as is). Only
+   * this provider's timeout counts as `ollama_timeout`, never a caller abort.
+   */
+  private toUnavailableError(
+    error: unknown,
+    context: { modelId: string; timedOut: boolean }
+  ): AIModeProviderUnavailableError | null {
+    if (context.timedOut) {
+      return new AIModeProviderUnavailableError(
+        'ollama',
+        'ollama_timeout',
+        `Ollama did not answer within ${this.requestTimeoutMs} ms`
+      );
+    }
+    if (isOllamaConnectionError(error)) {
+      return new AIModeProviderUnavailableError(
+        'ollama',
+        'ollama_unreachable',
+        `Ollama is not reachable on ${OLLAMA_BASE_URL}`
+      );
+    }
+    if (isOllamaModelMissingError(error)) {
+      return new AIModeProviderUnavailableError(
+        'ollama',
+        'model_missing',
+        `Model '${context.modelId}' is not pulled in Ollama`
+      );
+    }
+    return null;
   }
 
   /**
@@ -257,7 +286,7 @@ export class OllamaProvider implements AIProvider {
       name: this.name,
       chatModel: await this.resolveModel(),
       embeddingDimensions: undefined,
-      available: this.lastProbeOk,
+      available: await this.isAvailable(),
       active: false,
     };
   }

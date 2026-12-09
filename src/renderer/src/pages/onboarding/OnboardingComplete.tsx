@@ -1,411 +1,91 @@
 // SPDX-License-Identifier: EUPL-1.2
-import React, { useCallback, useMemo } from 'react';
-import { useSearchParams } from 'react-router-dom';
-import {
-  CheckCircle,
-  Users,
-  Building2,
-  Link2,
-  ArrowRight,
-  Mail,
-  UserPlus,
-  Globe,
-} from 'lucide-react';
-import { LinkedInIcon } from '../../components/icons/LinkedInIcon';
+/**
+ * Step 3 of 3, "Setup complete" (Story 93.1 frame). The summary tiles are
+ * Story 93.9's; until then the content is a placeholder. Entering the step
+ * records it. "Open the graph" (primary, → /network) and "Open contacts"
+ * (outline, → /contacts) set `onboarding_completed`; the footer is Back only.
+ */
+import React, { useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useTranslation } from '../../hooks/app/useTranslation';
 import { useOnboarding } from '../../hooks/app/useOnboarding';
 import { useUIStore } from '../../stores/uiStore';
+import { buttonVariants } from '../../ui/shadcn/button';
+import { setupCn, setupFocusRing } from '../../components/setup';
+import { OnboardingPane } from './frame/OnboardingPane';
+import {
+  OnboardingFooter,
+  ONBOARDING_PRIMARY_BUTTON,
+} from './frame/OnboardingFooter';
+import { ONBOARDING_STEP_ROUTES } from './frame/onboardingSteps';
 
-/** Translucent card surface that follows the active theme. */
-const GLASS_CARD_STYLE = {
-  background: 'color-mix(in srgb, var(--card) 65%, transparent)',
-} as const;
+const EXIT_BUTTON =
+  'h-auto min-h-[36px] whitespace-normal rounded-setup-md px-[16px] py-[6px]';
 
-type IconComponent = React.ComponentType<{
-  className?: string;
-  'aria-hidden'?: boolean;
-}>;
-
-/** One import figure: an icon, the count and what it counts. */
-const StatTile: React.FC<{
-  icon: IconComponent;
-  value: number;
-  label: string;
-}> = ({ icon: Icon, value, label }) => (
-  <div
-    className="flex flex-col items-center p-4 rounded-lg border border-border backdrop-blur-sm"
-    style={GLASS_CARD_STYLE}
-  >
-    <Icon className="w-6 h-6 text-foreground mb-2" aria-hidden />
-    <span className="text-2xl font-bold text-foreground">{value}</span>
-    <span className="text-xs text-muted-foreground text-center">{label}</span>
-  </div>
-);
-
-/** One suggested next step: an icon and a line of text on a glass card. */
-const NextStepRow: React.FC<{
-  icon: IconComponent;
-  label: string;
-}> = ({ icon: Icon, label }) => (
-  <div
-    className="flex items-center gap-3 p-3 rounded-lg border border-border"
-    style={GLASS_CARD_STYLE}
-  >
-    <Icon className="w-5 h-5 text-foreground flex-shrink-0" aria-hidden />
-    <span className="text-sm text-foreground">{label}</span>
-  </div>
-);
-
-/**
- * Connection revelation data — companies with multiple contacts
- */
-export interface ConnectionRevelation {
-  company: string;
-  count: number;
-}
-
-/**
- * Props for the internal stats display sections
- */
-interface GmailStatsProps {
-  contacts: number;
-  companies: number;
-  relationships: number;
-  t: (key: string, params?: Record<string, unknown>) => string;
-}
-
-interface ManualStatsProps {
-  contacts: number;
-  t: (key: string, params?: Record<string, unknown>) => string;
-}
-
-interface ConnectionRevelationCardProps {
-  connections: ConnectionRevelation[];
-  t: (key: string, params?: Record<string, unknown>) => string;
-}
-
-interface NextStepsCardProps {
-  t: (key: string, params?: Record<string, unknown>) => string;
-}
-
-/**
- * Gmail stats display — shows import statistics
- */
-const GmailStats: React.FC<GmailStatsProps> = ({
-  contacts,
-  companies,
-  relationships,
-  t,
-}) => (
-  <div className="w-full max-w-md" data-testid="gmail-stats">
-    <h2 className="text-xl font-semibold text-foreground mb-4 text-center">
-      {t('onboarding.complete.gmailStats.title')}
-    </h2>
-    <div className="grid grid-cols-3 gap-4">
-      <StatTile
-        icon={Users}
-        value={contacts}
-        label={t('onboarding.complete.gmailStats.contacts', {
-          count: contacts,
-        })}
-      />
-      <StatTile
-        icon={Building2}
-        value={companies}
-        label={t('onboarding.complete.gmailStats.companies', {
-          count: companies,
-        })}
-      />
-      <StatTile
-        icon={Link2}
-        value={relationships}
-        label={t('onboarding.complete.gmailStats.relationships', {
-          count: relationships,
-        })}
-      />
-    </div>
-  </div>
-);
-
-/**
- * Manual stats display — shows created contacts count
- */
-const ManualStats: React.FC<ManualStatsProps> = ({ contacts, t }) => (
-  <div className="w-full max-w-md" data-testid="manual-stats">
-    <h2 className="text-xl font-semibold text-foreground mb-4 text-center">
-      {t('onboarding.complete.manualStats.title')}
-    </h2>
-    <div
-      className="flex items-center justify-center gap-3 p-6 rounded-lg border border-border backdrop-blur-sm"
-      style={GLASS_CARD_STYLE}
-    >
-      <Users className="w-8 h-8 text-foreground" aria-hidden="true" />
-      <span className="text-lg text-foreground">
-        {contacts === 1
-          ? t('onboarding.complete.manualStats.contacts', { count: contacts })
-          : t('onboarding.complete.manualStats.contactsPlural', {
-              count: contacts,
-            })}
-      </span>
-    </div>
-  </div>
-);
-
-/**
- * LinkedIn stats display — shows captured contacts
- */
-interface LinkedInStatsProps {
-  contacts: number;
-  companies: number;
-  t: (key: string, params?: Record<string, unknown>) => string;
-}
-
-const LinkedInStats: React.FC<LinkedInStatsProps> = ({
-  contacts,
-  companies,
-  t,
-}) => (
-  <div className="w-full max-w-md" data-testid="linkedin-stats">
-    <h2 className="text-xl font-semibold text-foreground mb-4 text-center">
-      {t('onboarding.complete.linkedinStats.title')}
-    </h2>
-    <div className="grid grid-cols-2 gap-4">
-      <StatTile
-        icon={Users}
-        value={contacts}
-        label={t('onboarding.complete.linkedinStats.contacts', {
-          count: contacts,
-        })}
-      />
-      <StatTile
-        icon={Building2}
-        value={companies}
-        label={t('onboarding.complete.linkedinStats.companies', {
-          count: companies,
-        })}
-      />
-    </div>
-  </div>
-);
-
-/**
- * LinkedIn next steps card
- */
-const LinkedInNextStepsCard: React.FC<NextStepsCardProps> = ({ t }) => (
-  <div className="w-full max-w-md mt-6" data-testid="linkedin-next-steps">
-    <h3 className="text-lg font-semibold text-foreground mb-3 text-center">
-      {t('onboarding.complete.nextSteps.title')}
-    </h3>
-    <div className="space-y-2">
-      <NextStepRow
-        icon={LinkedInIcon}
-        label={t('onboarding.complete.linkedinNextSteps.keepBrowsing')}
-      />
-      <NextStepRow
-        icon={Mail}
-        label={t('onboarding.complete.linkedinNextSteps.tryGmail')}
-      />
-      <NextStepRow
-        icon={Globe}
-        label={t('onboarding.complete.nextSteps.exploreNetwork')}
-      />
-    </div>
-  </div>
-);
-
-/**
- * Connection revelation card — shows discovered company relationships
- */
-const ConnectionRevelationCard: React.FC<ConnectionRevelationCardProps> = ({
-  connections,
-  t,
-}) => {
-  if (connections.length === 0) return null;
-
-  return (
-    <div className="w-full max-w-md mt-6" data-testid="connection-revelation">
-      <h3 className="text-lg font-semibold text-foreground mb-3 text-center">
-        {t('onboarding.complete.revelation.title')}
-      </h3>
-      <div className="space-y-2">
-        {connections.map((connection) => (
-          <div
-            key={connection.company}
-            className="flex items-center gap-3 p-3 rounded-lg border border-border"
-            style={GLASS_CARD_STYLE}
-          >
-            <Building2
-              className="w-5 h-5 text-foreground flex-shrink-0"
-              aria-hidden="true"
-            />
-            <span className="text-sm text-foreground">
-              {t('onboarding.complete.revelation.sharedCompany', {
-                count: connection.count,
-                company: connection.company,
-              })}
-            </span>
-          </div>
-        ))}
-      </div>
-      <p className="text-xs text-muted-foreground text-center mt-2">
-        {t('onboarding.complete.revelation.exploreNetwork')}
-      </p>
-    </div>
-  );
-};
-
-/**
- * Next steps card — shows suggestions for what to do next (manual path)
- */
-const NextStepsCard: React.FC<NextStepsCardProps> = ({ t }) => (
-  <div className="w-full max-w-md mt-6" data-testid="next-steps">
-    <h3 className="text-lg font-semibold text-foreground mb-3 text-center">
-      {t('onboarding.complete.nextSteps.title')}
-    </h3>
-    <div className="space-y-2">
-      <NextStepRow
-        icon={UserPlus}
-        label={t('onboarding.complete.nextSteps.addMore')}
-      />
-      <NextStepRow
-        icon={Mail}
-        label={t('onboarding.complete.nextSteps.connectGmail')}
-      />
-      <NextStepRow
-        icon={Globe}
-        label={t('onboarding.complete.nextSteps.exploreNetwork')}
-      />
-    </div>
-  </div>
-);
-
-/**
- * OnboardingComplete page — renders OUTSIDE the AppShell (no sidebar, no header).
- * Shows completion stats and connection revelations based on onboarding path.
- *
- * URL params:
- * - path: 'gmail' | 'manual' — which onboarding path was taken
- * - contacts: number — count of contacts created/imported
- * - companies: number — count of companies detected (gmail path)
- * - relationships: number — count of relationships discovered (gmail path)
- * - connections: JSON string — array of ConnectionRevelation objects (gmail path)
- */
 export const OnboardingComplete: React.FC = () => {
+  const navigate = useNavigate();
   // Exits into shell routes leave a stored Graph mode (Story 86.7).
   const navigateClassic = useUIStore((state) => state.navigateClassic);
-  const [searchParams] = useSearchParams();
   const { t } = useTranslation();
-  const { completeOnboarding } = useOnboarding();
+  const { recordStep, completeOnboarding } = useOnboarding();
 
-  const path = searchParams.get('path') || 'manual';
-  const contactsCount = parseInt(searchParams.get('contacts') || '0', 10);
-  const companiesCount = parseInt(searchParams.get('companies') || '0', 10);
-  const relationshipsCount = parseInt(
-    searchParams.get('relationships') || '0',
-    10
-  );
+  useEffect(() => {
+    void recordStep(3);
+  }, [recordStep]);
 
-  const connections: ConnectionRevelation[] = useMemo(() => {
-    const raw = searchParams.get('connections');
-    if (!raw) return [];
-    try {
-      const parsed: unknown = JSON.parse(raw);
-      if (!Array.isArray(parsed)) return [];
-      return parsed.filter(
-        (item: unknown): item is ConnectionRevelation =>
-          typeof item === 'object' &&
-          item !== null &&
-          typeof (item as Record<string, unknown>).company === 'string' &&
-          typeof (item as Record<string, unknown>).count === 'number'
-      );
-    } catch {
-      return [];
-    }
-  }, [searchParams]);
-
-  const handleGoToDashboard = useCallback(async () => {
-    try {
-      await completeOnboarding();
-    } catch {
-      // Best-effort — navigate even if backend fails
-    }
-    navigateClassic('/dashboard');
-  }, [completeOnboarding, navigateClassic]);
-
-  const isGmail = path === 'gmail';
-  const isLinkedIn = path === 'linkedin';
+  // Start the write, then leave: the route changes before the completed flag
+  // flips, so the frame's "completed → /dashboard" redirect never shows.
+  const exitTo = async (route: '/network' | '/contacts') => {
+    const completing = completeOnboarding();
+    navigateClassic(route);
+    await completing;
+  };
 
   return (
-    <div
-      className="min-h-screen flex flex-col items-center justify-center p-6"
-      style={{ background: 'var(--gradient-hero)' }}
+    <OnboardingPane
+      step={3}
+      title={t('onboarding.summary.title')}
+      lede={t('onboarding.summary.lede')}
+      privacy={t('onboarding.summary.privacy')}
+      footer={
+        <OnboardingFooter
+          kind="step3"
+          onBack={() => navigate(ONBOARDING_STEP_ROUTES[2])}
+        />
+      }
     >
-      {/* Celebration header */}
-      <div className="mb-8 text-center" data-testid="celebration-header">
-        <div
-          className="w-20 h-20 rounded-full flex items-center justify-center mx-auto mb-4 animate-bounce"
-          style={{
-            background: 'color-mix(in srgb, var(--foreground) 8%, transparent)',
-          }}
-        >
-          <CheckCircle
-            className="w-10 h-10 text-foreground"
-            aria-hidden="true"
-          />
+      <div className="flex flex-col gap-[16px]">
+        {/* Placeholder until Story 93.9 (summary tiles). */}
+        <div data-testid="onboarding-summary-placeholder" data-story="93.9" />
+        <div className="flex flex-wrap gap-[8px]">
+          <button
+            type="button"
+            data-testid="onboarding-open-graph"
+            onClick={() => void exitTo('/network')}
+            className={setupCn(
+              buttonVariants({ variant: 'default' }),
+              EXIT_BUTTON,
+              ONBOARDING_PRIMARY_BUTTON,
+              setupFocusRing
+            )}
+          >
+            {t('onboarding.summary.openGraph')}
+          </button>
+          <button
+            type="button"
+            data-testid="onboarding-open-contacts"
+            onClick={() => void exitTo('/contacts')}
+            className={setupCn(
+              buttonVariants({ variant: 'outline' }),
+              EXIT_BUTTON,
+              setupFocusRing
+            )}
+          >
+            {t('onboarding.summary.openContacts')}
+          </button>
         </div>
-        <p className="text-sm font-medium text-muted-foreground mb-2">
-          {t('onboarding.complete.celebration')}
-        </p>
-        <h1 className="text-3xl font-bold tracking-tight text-foreground mb-2">
-          {t('onboarding.complete.title')}
-        </h1>
-        <p className="text-muted-foreground text-lg max-w-md">
-          {t('onboarding.complete.subtitle')}
-        </p>
       </div>
-
-      {/* Path-specific stats */}
-      {isGmail ? (
-        <>
-          <GmailStats
-            contacts={contactsCount}
-            companies={companiesCount}
-            relationships={relationshipsCount}
-            t={t}
-          />
-          <ConnectionRevelationCard connections={connections} t={t} />
-        </>
-      ) : isLinkedIn ? (
-        <>
-          <LinkedInStats
-            contacts={contactsCount}
-            companies={companiesCount}
-            t={t}
-          />
-          <LinkedInNextStepsCard t={t} />
-        </>
-      ) : (
-        <>
-          <ManualStats contacts={contactsCount} t={t} />
-          <NextStepsCard t={t} />
-        </>
-      )}
-
-      {/* Go to Dashboard CTA */}
-      <div className="mt-10">
-        <button
-          onClick={handleGoToDashboard}
-          data-testid="go-to-dashboard"
-          className="inline-flex items-center gap-2 px-8 py-3 rounded-lg font-medium transition-colors focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 text-white hover:opacity-90"
-          style={{ background: '#FA9819' }}
-        >
-          {isGmail
-            ? t('onboarding.complete.startExploring')
-            : t('onboarding.complete.goToDashboard')}
-          <ArrowRight className="w-4 h-4" aria-hidden="true" />
-        </button>
-      </div>
-    </div>
+    </OnboardingPane>
   );
 };
 

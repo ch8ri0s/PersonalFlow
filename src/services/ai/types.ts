@@ -286,6 +286,7 @@ export class AIModeProviderUnavailableError extends Error {
       | 'no_api_key'
       | 'consent_missing'
       | 'ollama_unreachable'
+      | 'ollama_timeout'
       | 'model_missing'
       | 'slm_not_installed'
       | 'unknown',

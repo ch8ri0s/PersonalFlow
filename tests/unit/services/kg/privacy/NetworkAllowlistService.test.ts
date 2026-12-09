@@ -149,7 +149,7 @@ describe('NetworkAllowlistService', () => {
     it('should not grow unexpectedly (catches accidental additions)', () => {
       // If this fails, a new domain was added to the allowlist.
       // This is intentional - update the expected count when adding legitimate domains.
-      expect(ALLOWED_DOMAINS).toHaveLength(14);
+      expect(ALLOWED_DOMAINS).toHaveLength(15);
     });
 
     it('should contain exactly the expected domains', () => {
@@ -161,6 +161,7 @@ describe('NetworkAllowlistService', () => {
         '*.linkedin.com',
         '*.posthog.com',
         '127.0.0.1',
+        '[::1]',
         'accounts.google.com',
         'api.anthropic.com',
         'api.mistral.ai',
@@ -170,6 +171,12 @@ describe('NetworkAllowlistService', () => {
         'localhost',
         'login.microsoftonline.com',
       ]);
+    });
+
+    it('lets the IPv6 loopback Ollama URL through (Story 91.2)', () => {
+      expect(verifyRequest('http://[::1]:11434/api/version')).toBe(true);
+      const entry = ALLOWED_DOMAINS.find((d) => d.domain === '[::1]');
+      expect(entry?.category).toBe('local');
     });
 
     it('should mark the telemetry endpoint as consent-gated', () => {

@@ -72,6 +72,30 @@ vi.mock('../../../src/renderer/src/pages/Welcome', () => ({
   Welcome: () => <div data-testid="welcome">Welcome</div>,
 }));
 
+vi.mock('../../../src/renderer/src/pages/onboarding/AskYourContacts', () => ({
+  AskYourContacts: () => (
+    <div data-testid="ask-your-contacts">Ask your contacts</div>
+  ),
+}));
+
+vi.mock(
+  '../../../src/renderer/src/pages/onboarding/OnboardingComplete',
+  () => ({
+    OnboardingComplete: () => (
+      <div data-testid="onboarding-complete">Setup complete</div>
+    ),
+  })
+);
+
+vi.mock(
+  '../../../src/renderer/src/pages/onboarding/OnboardingGuidePlaceholder',
+  () => ({
+    OnboardingGuidePlaceholder: ({ guide }: { guide: string }) => (
+      <div data-testid={`guide-${guide}`}>Guide</div>
+    ),
+  })
+);
+
 vi.mock('../../../src/renderer/src/pages/Contacts', () => ({
   default: () => <div data-testid="contacts">Contacts</div>,
 }));
@@ -92,10 +116,12 @@ vi.mock('../../../src/renderer/src/pages/OAuthCallback', () => ({
   default: () => <div data-testid="oauth-callback">OAuth</div>,
 }));
 
-const mockOnboarding = (completed: boolean) => {
+const mockOnboarding = (completed: boolean, step = 1) => {
   window.kg.user.getOnboarding = vi.fn().mockResolvedValue({
     success: true,
-    data: { completed, step: 0 },
+    data: completed
+      ? { state: 'completed', step: 3, completed: true }
+      : { state: step === 1 ? 'not_started' : 'in_progress', step, completed },
   });
 };
 
@@ -202,5 +228,75 @@ describe('Onboarding routing gating', () => {
       expect(screen.getAllByTestId('app-shell')).toHaveLength(1);
       expect(shellMounts.count).toBe(1);
     });
+  });
+
+  describe('Story 93.1: resume and the onboarding frame', () => {
+    it.each([
+      [1, '/', 'welcome'],
+      [2, '/', 'ask-your-contacts'],
+      [3, '/', 'onboarding-complete'],
+      [2, '/dashboard', 'ask-your-contacts'],
+    ])(
+      'stored step %i: %s redirects to the resume step',
+      async (step, path, testId) => {
+        mockOnboarding(false, step);
+        await renderRoutesAt(path);
+
+        expect(await screen.findByTestId(testId)).toBeInTheDocument();
+        expect(screen.getByTestId('onboarding-frame')).toBeInTheDocument();
+        expect(shellMounts.count).toBe(0);
+      }
+    );
+
+    it('a relaunch with a guide open from step 3 resumes at step 3, not the guide', async () => {
+      // A guide records nothing, so the stored step is still the opener's.
+      mockOnboarding(false, 3);
+      await renderRoutesAt('/');
+
+      expect(
+        await screen.findByTestId('onboarding-complete')
+      ).toBeInTheDocument();
+      expect(screen.queryByTestId('guide-localAi')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('guide-assistant')).not.toBeInTheDocument();
+    });
+
+    it.each([
+      ['/welcome', 'welcome'],
+      ['/onboarding/ai', 'ask-your-contacts'],
+      ['/onboarding/complete', 'onboarding-complete'],
+      ['/onboarding/local-ai', 'guide-localAi'],
+      ['/onboarding/assistant', 'guide-assistant'],
+    ])(
+      'renders %s inside the one frame, outside the shell',
+      async (path, testId) => {
+        mockOnboarding(false, 2);
+        await renderRoutesAt(path);
+
+        const page = await screen.findByTestId(testId);
+        expect(screen.getByTestId('onboarding-frame')).toContainElement(page);
+        expect(screen.getAllByTestId('onboarding-frame')).toHaveLength(1);
+        expect(screen.getAllByTestId('onboarding-live-region')).toHaveLength(1);
+        expect(screen.queryByTestId('app-shell')).not.toBeInTheDocument();
+        expect(shellMounts.count).toBe(0);
+      }
+    );
+
+    it.each([
+      '/welcome',
+      '/onboarding/ai',
+      '/onboarding/complete',
+      '/onboarding/local-ai',
+    ])(
+      'sends %s to the dashboard once onboarding is completed',
+      async (path) => {
+        mockOnboarding(true);
+        await renderRoutesAt(path);
+
+        expect(await screen.findByTestId('dashboard')).toBeInTheDocument();
+        expect(
+          screen.queryByTestId('onboarding-frame')
+        ).not.toBeInTheDocument();
+      }
+    );
   });
 });

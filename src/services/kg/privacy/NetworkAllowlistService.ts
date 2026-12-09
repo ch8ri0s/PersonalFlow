@@ -150,6 +150,11 @@ export const ALLOWED_DOMAINS: readonly AllowedDomain[] = Object.freeze([
     'Local development and AI services',
     'privacy.allowlist.loopback'
   ),
+  local(
+    '[::1]',
+    'Local AI through Ollama over IPv6 loopback',
+    'privacy.allowlist.loopbackIpv6'
+  ),
 ]);
 
 /**

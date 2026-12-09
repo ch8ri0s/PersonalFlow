@@ -32,6 +32,7 @@ import { entityDirectClient } from '../../ipc/clients';
 import { TypedRecordsToolbar } from '../../components/records/TypedRecordsToolbar';
 import { useTypedRecords } from '../../components/records/useTypedRecords';
 import { useRecordColumns } from '../../components/records/useRecordColumns';
+import { SearchMoreResultsHint } from '../../components/shared/SearchMoreResultsHint';
 
 /**
  * Map one text-search result to the table's `Contact` shape. `searchClient`
@@ -92,6 +93,7 @@ export const ContactsPage: React.FC = () => {
     setSearchQuery,
     searchResults: allSearchResults,
     hasSearched,
+    searchHasMore,
   } = contactsLogic;
 
   // The full-text search also returns companies; this table lists contacts.
@@ -272,6 +274,12 @@ export const ContactsPage: React.FC = () => {
         data-testid="page-contacts-header"
       />
       <TypedRecordsToolbar records={records} />
+      {isSearchActive && hasSearched && searchHasMore && (
+        <SearchMoreResultsHint
+          shownCount={searchResults.length}
+          className="px-4 pb-2"
+        />
+      )}
       <div
         className="flex-1 overflow-hidden"
         data-testid="page-contacts-content"

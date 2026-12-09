@@ -23,6 +23,7 @@ const mockClearSearch = vi.fn();
 let mockResults: any[] = [];
 let mockIsSearching = false;
 let mockHasSearched = false;
+let mockHasMore = false;
 
 vi.mock(
   '../../../../src/renderer/src/hooks/domain/useContactTextSearch',
@@ -33,6 +34,7 @@ vi.mock(
       setSearchQuery: mockSetSearchQuery,
       clearSearch: mockClearSearch,
       hasSearched: mockHasSearched,
+      hasMore: mockHasMore,
     }),
   })
 );
@@ -118,6 +120,7 @@ vi.mock('react-i18next', () => ({
         'commandPalette.lastInteraction.daysAgo': `${options?.count || 0} days ago`,
         'commandPalette.lastInteraction.weeksAgo': `${options?.count || 0} weeks ago`,
         'commandPalette.lastInteraction.monthsAgo': `${options?.count || 0} months ago`,
+        'contactSearch.moreResults': `Only the first ${options?.count} results are shown. Type more to narrow the search.`,
         'navigation.commands': 'Commands',
         'navigation.contacts': 'Contacts',
         'navigation.companies': 'Companies',
@@ -142,6 +145,7 @@ describe('CommandPalette', () => {
     mockResults = [];
     mockIsSearching = false;
     mockHasSearched = false;
+    mockHasMore = false;
     mockRecentEntries = [];
     mockIsLoadingRecent = false;
 
@@ -227,6 +231,67 @@ describe('CommandPalette', () => {
 
       expect(screen.getByText('John Doe')).toBeInTheDocument();
       expect(screen.getByText(/Engineer at Acme Corp/)).toBeInTheDocument();
+    });
+
+    describe('name and email with no model (Story 90.3)', () => {
+      const zoe = {
+        entity: {
+          id: 'contact-zoe',
+          type: 'Contact',
+          name: 'Zoé Lefèvre',
+          properties: {},
+        },
+      };
+
+      it.each([['zoe'], ['zoe.lefevre@example.org'], ['lefevre@exa']])(
+        'lists the deterministic match for %j and makes no AI call',
+        async (query) => {
+          mockResults = [zoe];
+          mockHasSearched = true;
+          const invoke = vi.fn().mockResolvedValue({ success: true, data: [] });
+          (window as any).kg = { invoke };
+          const user = userEvent.setup();
+
+          renderWithRouter(
+            <CommandPalette open={true} onOpenChange={vi.fn()} />
+          );
+          await user.type(screen.getByTestId('command-palette-input'), query);
+
+          expect(screen.getByText('Zoé Lefèvre')).toBeInTheDocument();
+          const channels = invoke.mock.calls.map(([channel]) => channel);
+          expect(channels).not.toContain('kg:search:semantic');
+          expect(channels).not.toContain('kg:intelligence:nlQuery');
+        }
+      );
+
+      it('says more results exist after the exact matches', async () => {
+        mockResults = [zoe];
+        mockHasSearched = true;
+        mockHasMore = true;
+        const user = userEvent.setup();
+
+        renderWithRouter(<CommandPalette open={true} onOpenChange={vi.fn()} />);
+        await user.type(screen.getByTestId('command-palette-input'), '@gmail');
+
+        expect(
+          screen.getByTestId('command-palette-more-results')
+        ).toHaveTextContent(
+          'Only the first 1 results are shown. Type more to narrow the search.'
+        );
+      });
+
+      it('shows no hint when every match is listed', async () => {
+        mockResults = [zoe];
+        mockHasSearched = true;
+        const user = userEvent.setup();
+
+        renderWithRouter(<CommandPalette open={true} onOpenChange={vi.fn()} />);
+        await user.type(screen.getByTestId('command-palette-input'), 'zoe');
+
+        expect(
+          screen.queryByTestId('command-palette-more-results')
+        ).not.toBeInTheDocument();
+      });
     });
 
     it('should display avatar with initials fallback', async () => {

@@ -41,6 +41,8 @@ export interface UseContactsLogicReturn {
   searchResults: ContactSearchResult[];
   isSearching: boolean;
   hasSearched: boolean;
+  /** More contacts match than the capped list shows (Story 90.3). */
+  searchHasMore: boolean;
   searchError: string | null;
   clearSearch: () => void;
 
@@ -131,6 +133,7 @@ export function useContactsLogic(): UseContactsLogicReturn {
     error: searchError,
     hasSearched,
     clearSearch,
+    hasMore: searchHasMore,
   } = useContactTextSearch({ debounceMs: 100, limit: 50 });
 
   // Handle company filter changes — reset pagination on filter change
@@ -253,6 +256,7 @@ export function useContactsLogic(): UseContactsLogicReturn {
     searchResults,
     isSearching,
     hasSearched,
+    searchHasMore,
     searchError,
     clearSearch,
     // Modal state

@@ -172,6 +172,7 @@
     "test:unit": "vitest run tests/unit",
     "test:cli": "vitest run tests/unit/cli",
     "test:integration": "vitest run tests/integration",
+    "test:release-gate": "vitest run --project node-db tests/integration/kg/ContactLookupService.release-gate.test.ts tests/integration/kg/ContactLookupService.phone.test.ts",
     "build:cli": "tsc -p tsconfig.cli.json && echo '{\"type\":\"commonjs\"}' > dist-cli/package.json",
     "test:changed": "vitest run --changed HEAD",
     "test:affected": "vitest run --changed origin/dev...HEAD",

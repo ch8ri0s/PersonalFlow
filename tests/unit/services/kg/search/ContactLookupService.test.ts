@@ -1,17 +1,19 @@
 // SPDX-License-Identifier: EUPL-1.2
 /**
- * ContactLookupService (Story 90.4): the phone leg and the union with the
- * text leg, over in-memory fakes of the repository and the FTS service. The
- * SQL side is covered by ContactPhoneRepository.test.ts and the 10,000
- * contact integration test.
+ * ContactLookupService (Stories 90.4, 90.3): the phone leg, the email leg and
+ * the union with the text leg, over in-memory fakes of the repositories and
+ * the FTS service. The SQL side is covered by ContactPhoneRepository.test.ts,
+ * ContactEmailRepository.test.ts and the 10,000-contact integration tests.
  */
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import {
   ContactLookupService,
+  type ContactEmailReads,
   type ContactPhoneReads,
   type ContactTextSearch,
 } from '../../../../../src/services/kg/search/ContactLookupService';
 import type { ContactPhoneRow } from '../../../../../src/repositories/ContactPhoneRepository';
+import type { ContactEmailRow } from '../../../../../src/repositories/ContactEmailRepository';
 import type { SearchResult } from '../../../../../src/services/kg/SearchService.types';
 import {
   _resetSystemDefaultCountryForTest,
@@ -59,6 +61,18 @@ const PHONES: ContactPhoneRow[] = [
   },
 ];
 
+const EMAILS: ContactEmailRow[] = [
+  {
+    contact_id: 'c-carol',
+    contact_name: 'Carol',
+    address: 'Carol.Zoé@Example.org',
+  },
+  { contact_id: 'c-bob', contact_name: 'bob', address: 'bob@gmail.com' },
+  { contact_id: 'c-alice', contact_name: 'Alice', address: 'alice@gmail.com' },
+  { contact_id: 'c-alice', contact_name: 'Alice', address: 'a@gmail.com' },
+  { contact_id: 'c-albert', contact_name: 'Albert', address: null },
+];
+
 function entityRow(id: string) {
   return {
     id,
@@ -85,6 +99,9 @@ describe('ContactLookupService', () => {
     listContactPhones: ReturnType<typeof vi.fn>;
     findContactsByIds: ReturnType<typeof vi.fn>;
   };
+  let emails: ContactEmailReads & {
+    listContactEmails: ReturnType<typeof vi.fn>;
+  };
   let textSearch: ContactTextSearch & {
     fullTextSearch: ReturnType<typeof vi.fn>;
   };
@@ -101,10 +118,11 @@ describe('ContactLookupService', () => {
           .map(entityRow)
       ),
     };
+    emails = { listContactEmails: vi.fn(() => EMAILS) };
     textSearch = {
       fullTextSearch: vi.fn(async () => ({ success: true, data: [] })),
     };
-    service = new ContactLookupService({ phones, textSearch });
+    service = new ContactLookupService({ phones, emails, textSearch });
   });
 
   afterEach(() => {
@@ -286,7 +304,68 @@ describe('ContactLookupService', () => {
 
     it('treats a successful text leg without data as no hits', async () => {
       textSearch.fullTextSearch.mockResolvedValue({ success: true });
-      expect(await service.searchContacts('Alice', { limit: 50 })).toEqual([]);
+      expect(await service.searchContacts('Xavier', { limit: 50 })).toEqual([]);
+    });
+
+    describe('email leg (Story 90.3)', () => {
+      it('finds contacts by part of an address, any case or accent, by name', async () => {
+        expect(
+          ids(await service.searchContacts('@GMAIL.COM', { limit: 50 }))
+        ).toEqual(['c-alice', 'c-bob']);
+        expect(
+          ids(await service.searchContacts('carol.zoe@', { limit: 50 }))
+        ).toEqual(['c-carol']);
+      });
+
+      it('appends email-only matches after the FTS hits, without duplicates', async () => {
+        textSearch.fullTextSearch.mockResolvedValue({
+          success: true,
+          data: [textHit('c-bob'), textHit('c-carol')],
+        });
+        const results = await service.searchContacts('gmail', { limit: 50 });
+        expect(ids(results)).toEqual(['c-bob', 'c-carol', 'c-alice']);
+        // The FTS hit object is kept; only the email-only contact is loaded.
+        expect(results[0].score).toBe(-1);
+        expect(phones.findContactsByIds).toHaveBeenCalledWith(['c-alice']);
+      });
+
+      it('caps email matches at limit and loads only what is shown', async () => {
+        const results = await service.searchContacts('gmail.com', {
+          limit: 1,
+        });
+        expect(ids(results)).toEqual(['c-alice']);
+        expect(phones.findContactsByIds).toHaveBeenCalledWith(['c-alice']);
+      });
+
+      it('puts a contact matched by email and phone first', async () => {
+        const results = await service.searchContacts('bob@ 1234', {
+          limit: 50,
+        });
+        expect(ids(results)).toEqual(['c-bob', 'c-alice', 'c-carol']);
+      });
+
+      it('reads no addresses for several words or a short token', async () => {
+        await service.searchContacts('al', { limit: 50 });
+        await service.searchContacts('zoe lef', { limit: 50 });
+        expect(emails.listContactEmails).not.toHaveBeenCalled();
+      });
+
+      it('skips the email leg when Contact is not among the entity types', async () => {
+        await service.searchContacts('acme.com', {
+          entity_types: ['Company'],
+          limit: 50,
+        });
+        expect(emails.listContactEmails).not.toHaveBeenCalled();
+      });
+
+      it('passes the agent scope to the repository', async () => {
+        const scope = createAgentReadScope();
+        await service.searchContacts('gmail', {
+          limit: 50,
+          agent_scope: scope,
+        });
+        expect(emails.listContactEmails).toHaveBeenCalledWith(scope);
+      });
     });
   });
 });

@@ -22,6 +22,7 @@ import type { IVectorRepository } from '../../repositories/interfaces/IVectorRep
 import type { OpikService } from './integrations/OpikService';
 import { safeExecute } from '../../utils/modernErrorHandling';
 import { ContactPhoneRepository } from '../../repositories/ContactPhoneRepository';
+import { ContactEmailRepository } from '../../repositories/ContactEmailRepository';
 import {
   ContactLookupService,
   type FindContactsByPhoneOptions,
@@ -140,6 +141,7 @@ export class SearchServiceFacade extends BaseService implements SearchService {
     );
     this.contactLookupService = new ContactLookupService({
       phones: new ContactPhoneRepository(db),
+      emails: new ContactEmailRepository(db),
       textSearch: this.fullTextSearchService,
     });
   }

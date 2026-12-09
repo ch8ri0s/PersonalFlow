@@ -28,6 +28,8 @@ i18n.use(initReactI18next).init({
         // assignment below is the one that applies.)
         // Story 91.4: local AI status sentences — the real catalog
         localAiStatus: enLocale.localAiStatus,
+        // Story 90.3: the contacts search "more results" hint — the real catalog
+        contactSearch: enLocale.contactSearch,
         // Import essential translations for tests
         common: {
           save: 'Save',

@@ -35,6 +35,7 @@ import {
 } from './CommandPaletteItems';
 import type { CommandItem } from './CommandPaletteItems';
 import type { ContactSearchResult } from '../../hooks/domain/useContactTextSearch';
+import { SearchMoreResultsHint } from '../shared/SearchMoreResultsHint';
 import type { NavigationEntry } from '../../hooks/domain/useNavigationHistory';
 import {
   useCommandPaletteLogic,
@@ -211,12 +212,15 @@ const EmptyStateMessage: React.FC<{
 const SearchResultsSection: React.FC<{
   contactResults: ContactSearchResult[];
   companyResults: ContactSearchResult[];
+  /** Story 90.3: more matches than shown — a hint follows the exact groups. */
+  hasMoreResults: boolean;
   semanticResults: ContactSearchResult[];
   onSelectEntity: (id: string, entityType: string) => void;
   formatLastInteraction: (date?: string) => string;
 }> = ({
   contactResults,
   companyResults,
+  hasMoreResults,
   semanticResults,
   onSelectEntity,
   formatLastInteraction,
@@ -248,6 +252,13 @@ const SearchResultsSection: React.FC<{
             />
           ))}
         </Command.Group>
+      )}
+      {hasMoreResults && (
+        <SearchMoreResultsHint
+          shownCount={contactResults.length + companyResults.length}
+          className="px-3 py-2"
+          data-testid="command-palette-more-results"
+        />
       )}
       {semanticResults.length > 0 && (
         <Command.Group heading={t('commandPalette.semanticMatches')}>
@@ -285,6 +296,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
     hasNoResults,
     contactResults,
     companyResults,
+    hasMoreResults,
     semanticResults,
     semanticNotReady,
     filteredCommands,
@@ -419,6 +431,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
               <SearchResultsSection
                 contactResults={contactResults}
                 companyResults={companyResults}
+                hasMoreResults={hasMoreResults}
                 semanticResults={semanticResults}
                 onSelectEntity={handleSelectEntity}
                 formatLastInteraction={formatLastInteraction}

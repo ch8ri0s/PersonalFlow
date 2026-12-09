@@ -4253,7 +4253,7 @@ status: open
   summary: `pflow` CLI `detectMode()` pings `/api/linkedin/health` on port 8080, which no longer answers (LinkedIn hidden, callback server off), so the CLI always reports `mode: standalone` while the app runs; give the CLI a non-hidden liveness probe.
   evidence: Found while planning 89.1, 2026-12-08 (`src/cli/lib/mode-detect.ts`). The CLI opens the DB itself in both modes, so only the reported `mode` field is wrong.
 
-### DW-461: Cloud-key, local-model and hardware IPC handlers stay registered with no UI caller
+### DW-823: Cloud-key, local-model and hardware IPC handlers stay registered with no UI caller
 
 origin: Story 91.3 build, 2026-12-08
 location: src/electron/handlers/migrated/aiProviderHandlers.ts (ai:saveApiKey, ai:hasApiKey, ai:deleteApiKey, ai:getMaskedApiKey, ai:testConnection, ai:resetUsage, ai:getLocalModelInfoV2, ai:deleteLocalModel, ai:redownloadLocalModel); src/electron/handlers/migrated/aiHandlers.ts (ai:getLocalModelInfo, ai:checkHardware, ai:getHardwareProfile, ai:resetHardwareProfile, ai:getPendingHardwareRecommendation); src/electron/serviceManager.ts (applyHardwareProfile, `ai:hardware-recommendation` broadcast); src/renderer/src/ipc/operations/intelligenceOperations.ts and src/renderer/src/ipc/events/aiEvents.ts (matching typed client methods, `localModelDownloadProgress`, `HardwareRecommendationPayload`); src/shared/featureFlags.ts (CLOUD_AI_PROVIDERS_ENABLED)
@@ -4262,7 +4262,7 @@ severity: low
 reason: 91.3 removed every screen that called these channels but deliberately kept the channels, allowlist and preload mirrors unchanged (91.2 was adding a channel in the same files). They are fail-closed (cloud saves/tests refuse, the redownload refuses with `LOCAL_MODEL_RETIRED`) but dead. Retire them, their typed client methods, the first-launch hardware check and the `CLOUD_AI_PROVIDERS_ENABLED` guard in one change once 91.2/91.10 land; never delete stored keys (AD-31 / Epic 94 own credential clean-up). Keep `HardwareCompatibilityService` if 91.2 uses it for the memory floor.
 status: open
 
-### DW-462: NL-query and chat enrichment semantic lookups never run vectors
+### DW-824: NL-query and chat enrichment semantic lookups never run vectors
 
 origin: Story 91.3 build, 2026-12-08
 location: src/services/kg/intelligence/NLQueryExecutor.ts (executeSemantic); src/services/kg/chat/ChatEnrichmentRelations.ts
@@ -4271,16 +4271,16 @@ severity: low
 reason: Both call `semanticSearch` without `use_embeddings`, so they always get `[]`. 91.3 wired the embeddings stack into the search facade and made the palette pass `use_embeddings: true`, but left these callers alone to keep NL-query/chat behaviour unchanged ahead of 91.5. Decide per caller (91.5 for NL queries) whether to pass `use_embeddings: true` and handle `SEMANTIC_SEARCH_NOT_READY`.
 status: open
 
-### DW-463: The privacy allowlist still lists OpenAI, Anthropic and Mistral domains
+### DW-825: The privacy allowlist still lists OpenAI, Anthropic and Mistral domains
 
 origin: Story 91.3 build, 2026-12-08
 location: src/services/kg/privacy/NetworkAllowlistService.ts; `settings.privacy.allowlist.*` i18n keys (en, fr)
 source_spec: `_bmad-output/implementation-artifacts/spec-91-3-no-bundled-model-and-no-cloud-ai.md`
 severity: low
-reason: No cloud AI exists any more (AD-29, NFR-CF6), yet the network allowlist and its privacy copy still allow and describe the three cloud AI hosts "with your own API key". Removing them changes the published privacy surface, so it was left out of 91.3; remove the entries and copy together with DW-461.
+reason: No cloud AI exists any more (AD-29, NFR-CF6), yet the network allowlist and its privacy copy still allow and describe the three cloud AI hosts "with your own API key". Removing them changes the published privacy surface, so it was left out of 91.3; remove the entries and copy together with DW-823.
 status: open
 
-### DW-464: Search embeddings queue behind the startup embedding backfill
+### DW-826: Search embeddings queue behind the startup embedding backfill
 
 origin: Story 91.3 build, 2026-12-08
 location: src/services/ai/process/handleAIProcessRequest.ts (serial inference queue); src/services/kg/search/SemanticSearchService.ts

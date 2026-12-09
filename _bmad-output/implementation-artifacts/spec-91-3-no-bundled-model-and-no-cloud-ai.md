@@ -33,18 +33,18 @@ context:
 **Never:**
 
 - No status read, no `ai:getOllamaStatus` / `hasOllamaFallback` / `HardwareCompatibilityService` / `getAIStatus` / `getCapabilities` change (91.2). No new Settings → AI design, model picker or guide (91.9/91.10): `OllamaContent` and `loadOllamaStatus` stay as they are.
-- No `ai.mode` migration or model-file deletion (Epic 94). No change to the `ai.useRegistryFor*` / `ai.localModelDeleted` routing (DW-391): choosing the surviving path decides the degraded behaviour 91.7 (extraction) and 91.8 (dedup review band) own; collapsing it now would weaken the dedup no-auto-merge guarantee before 91.8.
+- No `ai.mode` migration or model-file deletion (Epic 94). No change to the `ai.useRegistryFor*` / `ai.localModelDeleted` routing (DW-435): choosing the surviving path decides the degraded behaviour 91.7 (extraction) and 91.8 (dedup review band) own; collapsing it now would weaken the dedup no-auto-merge guarantee before 91.8.
 - No retirement of the backend cloud-key handlers: `CLOUD_AI_PROVIDERS_ENABLED` stays `false` as their fail-closed guard only, documented as never to be flipped.
 
 ## I/O & Edge-Case Matrix
 
-| Scenario                         | Input / State                              | Expected Output / Behavior                                                   | Error Handling           |
-| -------------------------------- | ------------------------------------------ | ---------------------------------------------------------------------------- | ------------------------ |
-| Child asked to generate          | `generate` / `warmup-text` request         | error response; pipeline factory only ever sees `feature-extraction`         | no crash, queue survives |
-| Legacy redownload call           | `ai:redownloadLocalModel`                  | `{success:false,error:'LOCAL_MODEL_RETIRED'}`; no download, no setting write | N/A                      |
-| Palette, model absent            | FTS 0 hits, query ≥ 3 chars, weights absent | one sentence "Semantic search is not ready yet…" plus the usual create rows  | no toast, no spinner     |
-| Palette, model present           | FTS 0 hits, weights present                | vector semantic results (`use_embeddings: true`)                             | failure → empty, as today |
-| Hybrid, model absent             | hybrid query                               | full-text-ranked results, no throw                                          | N/A                      |
+| Scenario                | Input / State                               | Expected Output / Behavior                                                   | Error Handling            |
+| ----------------------- | ------------------------------------------- | ---------------------------------------------------------------------------- | ------------------------- |
+| Child asked to generate | `generate` / `warmup-text` request          | error response; pipeline factory only ever sees `feature-extraction`         | no crash, queue survives  |
+| Legacy redownload call  | `ai:redownloadLocalModel`                   | `{success:false,error:'LOCAL_MODEL_RETIRED'}`; no download, no setting write | N/A                       |
+| Palette, model absent   | FTS 0 hits, query ≥ 3 chars, weights absent | one sentence "Semantic search is not ready yet…" plus the usual create rows  | no toast, no spinner      |
+| Palette, model present  | FTS 0 hits, weights present                 | vector semantic results (`use_embeddings: true`)                             | failure → empty, as today |
+| Hybrid, model absent    | hybrid query                                | full-text-ranked results, no throw                                           | N/A                       |
 
 </frozen-after-approval>
 
@@ -77,7 +77,7 @@ context:
 - [x] Palette -- `semanticNotReady` state; one sentence (`commandPalette.semanticNotReady`, en + fr).
 - [x] i18n en/fr -- remove orphaned keys (`settings.aiProviders.mode.*`, `.local.*`, `.cloud.*`, `.usage.*`, `hardware.*`, `settings.modelSelection`/`builtInLocalModel`/`installedLocalModel`, etc. — only those no longer referenced).
 - [x] Tests -- child factory sees only `feature-extraction`; redownload refusal; presence check (files present/absent/no modelsPath); semantic not-ready + hybrid FTS-only; palette sentence; panel renders Ollama only, no download/cloud/hardware; update/delete tests and `tests/e2e/settings/settings-ai-mode.spec.ts` for removed UI.
-- [x] `deferred-work.md` -- mark DW-392 resolved; add DW for backend cloud-key/hardware/local-model handlers left unreachable.
+- [x] `deferred-work.md` -- mark DW-436 resolved; add DW for backend cloud-key/hardware/local-model handlers left unreachable.
 
 **Acceptance Criteria:**
 
@@ -87,26 +87,26 @@ context:
 
 ## Review Triage Log
 
-| # | Layer | Finding | Verdict | Route | Evidence |
-|---|-------|---------|---------|-------|----------|
-| 1 | edge-case | Palette keeps the previous query's semantic matches when the next answer fails or is not ready | low | patch | `useCommandPaletteLogic` only set results on success; now clears them on any non-success answer and resets `semanticNotReady` when a request starts. |
-| 2 | edge-case | Palette semantic search drops every Company | low | patch | `vectorSemanticSearch` passed `entity_types[0]` ('Contact') to the index; now filters only for a single type (`indexTypeFilter`) and hydration keeps the requested types. Integration test asserts the index filter (red-checked). |
-| 3 | blind | Boot wiring uses an unguarded `as unknown as SearchServiceFacade` cast | low | patch | Replaced with an `instanceof SearchServiceFacade` guard plus a warning; `SearchService.types.ts` stays a dependency leaf (no new type edges). |
-| 4 | verification-gap | Late semantic wiring (facade built before the embeddings stack) is untested | low | patch | Pre-verified. Added two integration cases in `tests/integration/kg/hybrid-search.test.ts`: late-wired facade answers `SEMANTIC_SEARCH_NOT_READY` when the model is absent, and returns Contacts and Companies when wired and ready. |
-| 5 | edge-case | Upgraders can no longer delete the bundled Gemma model or stored cloud keys from the UI | low | reject | Out of scope by intent: FR-L21 makes the bundled path unreachable, not removed, and Epic 94 / AD-31 delete the model by exact id and own credential clean-up. Leftover handlers already tracked as DW-461. |
-| 6 | blind | Caller can override `use_embeddings` on `kg:search:semantic` | false | reject | The handler's Zod schema has no `use_embeddings` field, so the handler always sets it. |
-| 7 | edge-case | Hybrid search reports `BOTH_RETRIEVERS_FAILED` when FTS is empty and vectors are not ready | false | reject | Pre-existing RRF behaviour: `extractRanked` already tolerates a failed vector lane; unchanged by this diff. |
-| 8 | edge-case | Presence check ignores `config.json` | low | reject | Transformers.js FileCache writes atomically and the ONNX weights and tokenizer are the last large files; a missing config with both present is unlikely and fails loudly on load. |
-| 9 | edge-case | Ollama status card flashes "checking" on mount | false | reject | Pre-existing in `OllamaContent`; this diff only removed the surrounding cards. |
-| 10 | blind | Diff omits i18n changes | false | reject | Reviewer limitation: en/fr locale and test-mirror edits are in the commit (orphans removed, `commandPalette.semanticNotReady` added). |
-| 11 | blind | Orphan IPC surface (cloud keys, local model, hardware) | low | reject | Already recorded as DW-461; deliberately kept because 91.2 edits the same handler files. |
-| 12 | blind | Lockfile changes not visible | false | reject | Excluded from the review diff by size; verified separately (only the three `@ai-sdk` cloud packages removed). |
-| 13 | edge-case | "Not ready" never clears | false | reject | The startup `EmbeddingBackfillService` downloads the embeddings model; the check reads disk on every query. |
-| 14 | blind | `errorCode` typed as optional extension rather than discriminated union | low | reject | Consistent with existing `ServiceResult` extensions in the tree; no caller diverges. |
-| 15 | edge-case | Presence check assumes ready when caching is off / paths missing, and duplicates the q8 dtype path | low | reject | Those configurations only occur in tests and dev; the existing loader would download on demand there. |
-| 16 | verification-gap | Unused mocks left in updated tests | low | reject | Cosmetic; no test outcome depends on them. |
-| 17 | edge-case | Query embeddings queue behind the backfill | low | reject | Already recorded as DW-464. |
-| 18 | edge-case | Stale `ai.*` settings and `ai.localModelDeleted` routing remain | low | reject | Tracked by DW-391 (stale flags, deferred to 91.7/91.8) and Epic 94. |
+| #   | Layer            | Finding                                                                                            | Verdict | Route  | Evidence                                                                                                                                                                                                                            |
+| --- | ---------------- | -------------------------------------------------------------------------------------------------- | ------- | ------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | edge-case        | Palette keeps the previous query's semantic matches when the next answer fails or is not ready     | low     | patch  | `useCommandPaletteLogic` only set results on success; now clears them on any non-success answer and resets `semanticNotReady` when a request starts.                                                                                |
+| 2   | edge-case        | Palette semantic search drops every Company                                                        | low     | patch  | `vectorSemanticSearch` passed `entity_types[0]` ('Contact') to the index; now filters only for a single type (`indexTypeFilter`) and hydration keeps the requested types. Integration test asserts the index filter (red-checked).  |
+| 3   | blind            | Boot wiring uses an unguarded `as unknown as SearchServiceFacade` cast                             | low     | patch  | Replaced with an `instanceof SearchServiceFacade` guard plus a warning; `SearchService.types.ts` stays a dependency leaf (no new type edges).                                                                                       |
+| 4   | verification-gap | Late semantic wiring (facade built before the embeddings stack) is untested                        | low     | patch  | Pre-verified. Added two integration cases in `tests/integration/kg/hybrid-search.test.ts`: late-wired facade answers `SEMANTIC_SEARCH_NOT_READY` when the model is absent, and returns Contacts and Companies when wired and ready. |
+| 5   | edge-case        | Upgraders can no longer delete the bundled Gemma model or stored cloud keys from the UI            | low     | reject | Out of scope by intent: FR-L21 makes the bundled path unreachable, not removed, and Epic 94 / AD-31 delete the model by exact id and own credential clean-up. Leftover handlers already tracked as DW-823.                          |
+| 6   | blind            | Caller can override `use_embeddings` on `kg:search:semantic`                                       | false   | reject | The handler's Zod schema has no `use_embeddings` field, so the handler always sets it.                                                                                                                                              |
+| 7   | edge-case        | Hybrid search reports `BOTH_RETRIEVERS_FAILED` when FTS is empty and vectors are not ready         | false   | reject | Pre-existing RRF behaviour: `extractRanked` already tolerates a failed vector lane; unchanged by this diff.                                                                                                                         |
+| 8   | edge-case        | Presence check ignores `config.json`                                                               | low     | reject | Transformers.js FileCache writes atomically and the ONNX weights and tokenizer are the last large files; a missing config with both present is unlikely and fails loudly on load.                                                   |
+| 9   | edge-case        | Ollama status card flashes "checking" on mount                                                     | false   | reject | Pre-existing in `OllamaContent`; this diff only removed the surrounding cards.                                                                                                                                                      |
+| 10  | blind            | Diff omits i18n changes                                                                            | false   | reject | Reviewer limitation: en/fr locale and test-mirror edits are in the commit (orphans removed, `commandPalette.semanticNotReady` added).                                                                                               |
+| 11  | blind            | Orphan IPC surface (cloud keys, local model, hardware)                                             | low     | reject | Already recorded as DW-823; deliberately kept because 91.2 edits the same handler files.                                                                                                                                            |
+| 12  | blind            | Lockfile changes not visible                                                                       | false   | reject | Excluded from the review diff by size; verified separately (only the three `@ai-sdk` cloud packages removed).                                                                                                                       |
+| 13  | edge-case        | "Not ready" never clears                                                                           | false   | reject | The startup `EmbeddingBackfillService` downloads the embeddings model; the check reads disk on every query.                                                                                                                         |
+| 14  | blind            | `errorCode` typed as optional extension rather than discriminated union                            | low     | reject | Consistent with existing `ServiceResult` extensions in the tree; no caller diverges.                                                                                                                                                |
+| 15  | edge-case        | Presence check assumes ready when caching is off / paths missing, and duplicates the q8 dtype path | low     | reject | Those configurations only occur in tests and dev; the existing loader would download on demand there.                                                                                                                               |
+| 16  | verification-gap | Unused mocks left in updated tests                                                                 | low     | reject | Cosmetic; no test outcome depends on them.                                                                                                                                                                                          |
+| 17  | edge-case        | Query embeddings queue behind the backfill                                                         | low     | reject | Already recorded as DW-826.                                                                                                                                                                                                         |
+| 18  | edge-case        | Stale `ai.*` settings and `ai.localModelDeleted` routing remain                                    | low     | reject | Tracked by DW-435 (stale flags, deferred to 91.7/91.8) and Epic 94.                                                                                                                                                                 |
 
 ## Design Notes
 
@@ -129,6 +129,6 @@ Semantic readiness lives on the main side by file presence (cheap, no `@huggingf
 - Hybrid with 0 FTS hits and the vector lane not ready still returns `BOTH_RETRIEVERS_FAILED` (pre-existing contract; the matrix row assumes FTS has hits).
 - `hasNoResults` moved into `useCommandPaletteLogic` to keep `CommandPalette` under max-lines; behaviour unchanged.
 - `aiProviderManager` stays on `AiProviderHandlerServices` (no handler here reads it after the redownload refusal, but 91.2 reads it for the local-model deletion check; dropping it would conflict).
-- DW-391 (flag-chosen dual prompt paths) left open on purpose, see Never. New DW-461..464.
+- DW-435 (flag-chosen dual prompt paths) left open on purpose, see Never. New DW-823..826.
 - i18n: pre-existing orphans `settings.aiProviders.title`/`.description` removed too; `ollama.availableModels`/`.checking` kept for 91.10. The `tests/setup/i18n-setup.ts` mirror was pruned. Live no-provider copy (`chat.query.noProvider`, `intelligence.nlQuery.noProvider`) no longer offers a cloud provider.
 - `tests/e2e/settings/settings-ai-hardware.spec.ts` deleted; e2e not run.

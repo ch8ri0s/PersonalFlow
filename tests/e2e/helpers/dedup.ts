@@ -234,3 +234,36 @@ export function resolveShownId(
   }
   return match;
 }
+
+/** Everything a contact owns that a merge moves and an undo must give back. */
+export interface ContactOwnership {
+  /** Email addresses, as projected on the contact (sorted). */
+  emails: string[];
+  /** Phone numbers, as projected on the contact (sorted, E.164). */
+  phones: string[];
+  /** Email entity ids behind `has_email` relations (sorted). */
+  hasEmail: string[];
+  /** Phone entity ids behind `has_phone` relations (sorted). */
+  hasPhone: string[];
+  /** Company ids behind `works_at` relations (sorted). */
+  worksAt: string[];
+}
+
+const sorted = (values: string[]): string[] =>
+  [...values].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+
+/** Snapshot what a contact owns, read back over IPC. */
+export async function contactOwnership(
+  page: Page,
+  id: string
+): Promise<ContactOwnership> {
+  const contact = await readContact(page, id);
+  if (!contact) throw new Error(`contactOwnership: ${id} is not readable`);
+  return {
+    emails: sorted(contact.emails),
+    phones: sorted(contact.phones),
+    hasEmail: sorted(await relationTargets(page, id, 'has_email')),
+    hasPhone: sorted(await relationTargets(page, id, 'has_phone')),
+    worksAt: sorted(await relationTargets(page, id, 'works_at')),
+  };
+}

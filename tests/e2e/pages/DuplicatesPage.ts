@@ -153,6 +153,17 @@ export class DuplicatesPage extends BasePage {
     return this.page.locator(`[data-testid="merge-preview-field-${field}"]`);
   }
 
+  get mergePreviewCancelButton(): Locator {
+    return this.page.locator('[data-testid="merge-preview-cancel-button"]');
+  }
+
+  /** "Back" from the side-by-side review to the list. */
+  get comparisonBackButton(): Locator {
+    return this.page.locator(
+      '[data-testid="duplicates-comparison-back-button"]'
+    );
+  }
+
   get mergePreviewConfirmButton(): Locator {
     return this.page.locator('[data-testid="merge-preview-confirm-button"]');
   }

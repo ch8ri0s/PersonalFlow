@@ -37,7 +37,7 @@ import { useMergeNotifications } from '../../hooks/mergeOperations';
 interface NWayMergeViewProps {
   duplicateGroupId: string;
   onBack?: () => void;
-  onMergeComplete?: (mergedEntityId: string) => void;
+  onMergeComplete?: (mergedEntityId: string) => void | Promise<void>;
 }
 
 export const NWayMergeView: React.FC<NWayMergeViewProps> = ({
@@ -113,7 +113,7 @@ export const NWayMergeView: React.FC<NWayMergeViewProps> = ({
         });
 
         // Navigate to merged contact
-        onMergeComplete?.(merged.merged_entity_id);
+        await onMergeComplete?.(merged.merged_entity_id);
       } else {
         const errorMsg =
           response.error ||

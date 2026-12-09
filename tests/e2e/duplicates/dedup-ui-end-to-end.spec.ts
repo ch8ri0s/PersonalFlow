@@ -33,6 +33,8 @@ import type { Page } from '@playwright/test';
 import { test, expect } from '../fixtures/electron-app.fixture';
 import { CompaniesListPage, ContactsListPage, DuplicatesPage } from '../pages';
 import {
+  type ContactOwnership,
+  contactOwnership,
   createCompany,
   createContact,
   deleteEntity,
@@ -82,6 +84,47 @@ async function seedContactPair(page: Page) {
     [robert.id]: 'Robert',
   };
   return { bobId: bob.id, robertId: robert.id, companyId, firstNameOf };
+}
+
+/** The four ownership categories a merge moves and an undo gives back. */
+const OWNERSHIP_KEYS: Array<keyof ContactOwnership> = [
+  'emails',
+  'phones',
+  'hasEmail',
+  'hasPhone',
+  'worksAt',
+];
+
+/**
+ * Snapshot both seeded contacts and pin the seed itself, so later
+ * assertions about "the loser's items" are about known, distinct items:
+ * Bob alone owns the phone; Robert alone owns robert.smith@acme.com and the
+ * works_at to Acme Corp; both share bob.smith@acme.com.
+ */
+async function snapshotPair(
+  page: Page,
+  seed: { bobId: string; robertId: string; companyId: string }
+): Promise<Record<string, ContactOwnership>> {
+  const bob = await contactOwnership(page, seed.bobId);
+  const robert = await contactOwnership(page, seed.robertId);
+  expect(bob.phones, 'seed: Bob owns the phone').toEqual(['+41215550101']);
+  expect(bob.hasPhone, 'seed: Bob has one phone relation').toHaveLength(1);
+  expect(robert.phones, 'seed: Robert has no phone').toEqual([]);
+  expect(bob.emails, 'seed: Bob has only the shared email').toEqual([
+    'bob.smith@acme.com',
+  ]);
+  expect(
+    robert.emails,
+    'seed: Robert has the shared and his own email'
+  ).toEqual(['bob.smith@acme.com', 'robert.smith@acme.com']);
+  expect(robert.hasEmail, 'seed: Robert has two email relations').toHaveLength(
+    2
+  );
+  expect(bob.worksAt, 'seed: Bob has no employer').toEqual([]);
+  expect(robert.worksAt, 'seed: Robert works at Acme Corp').toEqual([
+    seed.companyId,
+  ]);
+  return { [seed.bobId]: bob, [seed.robertId]: robert };
 }
 
 /** An unrelated contact that must never be pulled into a group. */
@@ -160,6 +203,11 @@ test.describe('Dedup end-to-end through the UI @regression @duplicates @merge', 
   }) => {
     const { bobId, robertId, companyId, firstNameOf } =
       await seedContactPair(mainWindow);
+    const before = await snapshotPair(mainWindow, {
+      bobId,
+      robertId,
+      companyId,
+    });
     const bystanderId = await seedBystander(mainWindow);
     await detectDuplicates(mainWindow, 'Contact');
     const group = await groupContaining(mainWindow, 'Contact', [
@@ -191,19 +239,34 @@ test.describe('Dedup end-to-end through the UI @regression @duplicates @merge', 
         ?.status
     ).toBe('reviewed');
 
-    // Persisted result: the survivor keeps the picked value and the union
-    // of both records' contact points and employment.
+    // Persisted result: the survivor keeps the picked value...
     const survivor = await readContact(mainWindow, survivorId);
     expect(survivor?.firstName).toBe(pickedFirstName);
     expect(survivor?.lastName).toBe('Smith');
-    expect(survivor?.emails).toEqual(
-      expect.arrayContaining(['bob.smith@acme.com', 'robert.smith@acme.com'])
-    );
-    // Phones are stored normalized (E.164).
-    expect(survivor?.phones).toContain('+41215550101');
-    expect(await relationTargets(mainWindow, survivorId, 'works_at')).toContain(
-      companyId
-    );
+
+    // ...and owns every item the LOSER owned (each item checked by name, so
+    // whichever side the review keeps, the moved items are proven), on top
+    // of its own.
+    const after = await contactOwnership(mainWindow, survivorId);
+    for (const key of OWNERSHIP_KEYS) {
+      for (const item of before[loserId][key]) {
+        expect(after[key], `loser-owned ${key} "${item}" moved`).toContain(
+          item
+        );
+      }
+      for (const item of before[survivorId][key]) {
+        expect(after[key], `survivor-owned ${key} "${item}" kept`).toContain(
+          item
+        );
+      }
+    }
+    // The full union, spelled out (phones are stored normalized, E.164).
+    expect(after.emails).toEqual([
+      'bob.smith@acme.com',
+      'robert.smith@acme.com',
+    ]);
+    expect(after.phones).toEqual(['+41215550101']);
+    expect(after.worksAt).toEqual([companyId]);
     expect(await entityExists(mainWindow, loserId)).toBe(false);
 
     // What the user sees: one Smith row with the picked name, plus the
@@ -222,7 +285,13 @@ test.describe('Dedup end-to-end through the UI @regression @duplicates @merge', 
   test('undoes a UI merge from the Merge History tab and restores both contacts', async ({
     mainWindow,
   }) => {
-    const { bobId, robertId, firstNameOf } = await seedContactPair(mainWindow);
+    const { bobId, robertId, companyId, firstNameOf } =
+      await seedContactPair(mainWindow);
+    const before = await snapshotPair(mainWindow, {
+      bobId,
+      robertId,
+      companyId,
+    });
     await detectDuplicates(mainWindow, 'Contact');
     const group = await groupContaining(mainWindow, 'Contact', [
       bobId,
@@ -260,6 +329,17 @@ test.describe('Dedup end-to-end through the UI @regression @duplicates @merge', 
     expect((await readContact(mainWindow, loserId))?.firstName).toBe(
       firstNameOf[loserId]
     );
+
+    // Every email, phone and works_at is back with its original owner: the
+    // survivor gives back what it received, the loser gets its own back.
+    for (const id of [survivorId, loserId]) {
+      const restored = await contactOwnership(mainWindow, id);
+      for (const key of OWNERSHIP_KEYS) {
+        expect(restored[key], `${firstNameOf[id]}'s ${key} after undo`).toEqual(
+          before[id][key]
+        );
+      }
+    }
 
     const contactsPage = new ContactsListPage(mainWindow);
     await contactsPage.navigate();
@@ -383,6 +463,19 @@ test.describe('Dedup end-to-end through the UI @regression @duplicates @merge', 
     await expect(duplicatesPage.mergePreview).toBeVisible();
     await expect(duplicatesPage.mergePreviewConfirmButton).toBeEnabled();
     expect(await entityExists(mainWindow, survivorId)).toBe(true);
+
+    // Nothing was resolved: the group is still pending, in the store and on
+    // its card once the user backs out of the review.
+    expect(
+      (await listGroups(mainWindow, 'Contact')).find((g) => g.id === group.id)
+        ?.status
+    ).toBe('pending');
+    await duplicatesPage.mergePreviewCancelButton.click();
+    await expect(duplicatesPage.mergePreview).toBeHidden();
+    await duplicatesPage.comparisonBackButton.click();
+    await expect(
+      duplicatesPage.groupStatusBadge(group.id, 'pending')
+    ).toBeVisible();
 
     // The failure is expected here; keep afterEach strict for anything else.
     consoleMonitor.assertNoErrors([

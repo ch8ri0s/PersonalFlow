@@ -341,6 +341,7 @@ export {
   bulkImportGetHistorySchema,
   bulkImportGetSessionSchema,
   bulkImportDetectDuplicatesSchema,
+  bulkImportImportVCardSchema,
   exportToVCardSchema,
   exportToCsvSchema,
   exportGetFieldsSchema,

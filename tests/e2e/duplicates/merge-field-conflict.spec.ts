@@ -39,8 +39,7 @@ import { test, expect } from '../fixtures/electron-app.fixture';
 import { DuplicatesPage } from '../pages';
 
 type IpcResult<T = unknown> =
-  | { ok: true; value: T }
-  | { ok: false; reason: string };
+  { ok: true; value: T } | { ok: false; reason: string };
 
 type CreatedRelation = { relation_type: string; to_entity_id: string };
 

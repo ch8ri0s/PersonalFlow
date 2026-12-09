@@ -4145,12 +4145,56 @@ severity: medium (unverified in practice)
 reason: Ceilings are counted after a call in `record`, and 71.8's frozen rule lets the call that crosses a ceiling complete. Each session's lane in the 70.4 queue runs one call at a time, so the overshoot is one crossing call per open session of that host, up to the 32-slot queue: a host that opens many connections could pull up to about 32 × 500 entities past the ceiling in one burst. Fixing it means reserving in-flight headroom per host in `check` (or capping concurrent ceiling-bound calls per host), which is a design choice beyond a patch. Pairs naturally with DW-324 (per-host queue share).
 status: open
 
+### DW-401: Wrapped status words sit at line-height 1
+
+origin: Story 90.7 review (blind hunter), 2026-12-08
+location: src/renderer/src/styles/globals.css (`--setup-text-status-label-line-height`), src/renderer/src/components/setup/ChoiceRow.parts.tsx (ChoiceStatusLine)
+source_spec: `_bmad-output/implementation-artifacts/spec-90-7-shared-setup-building-blocks.md`
+severity: low
+reason: DESIGN sets `status-label` to 12px/600/line-height 1, which suits a one-line chip. The choice-row status slot also uses it for a failure reason, which can wrap in the 480px pane (French especially), and at line-height 1 the wrapped lines touch. The fix is a DESIGN call: give the status-slot words a 1.35 line height, or add a separate role. Natural moment: when 90.8 or 93 first renders a Failed row with a real reason.
+status: open
+
 ### DW-430: Search handlers log the full search params, including names, emails and phone numbers
 
 origin: automated security review of PR #1152 (Story 90.4), 2026-12-08
 location: src/electron/handlers/migrated/searchHandlers.ts (`kg:search:name`, `kg:search:email`, `kg:search:phone`, semantic, full-text and hybrid handlers)
 severity: low
 reason: Each of these handlers calls `logger.debug('<label>', params)`, which writes the user's raw search (a person's name, an email address, a phone number) to the log. It is debug level only and predates the Contact-Focused Release; the new `kg:search:contacts` handler from 90.4 logs nothing. Log only non-identifying shape instead (query length, `entity_types`, `limit`), in line with the redaction `sanitizeParams` already applies in `ipcHandlerFactory.ts`. Number chosen past dev's DW-380 and the open PRs' highest (DW-421).
+
+### DW-431: vCard collapse merges different people who share an email or phone
+
+origin: Story 90.1 review (blind hunter), 2026-12-08
+location: src/services/kg/workflows/vcard/VCardImportService.ts (`collapseEntries`)
+source_spec: `_bmad-output/implementation-artifacts/spec-90-1-import-vcard-files-from-the-contacts-page.md`
+severity: medium
+reason: The frozen 90.1 rule merges entries that share an email, an E.164 phone or a UID, transitively. A role mailbox (`info@acme.com`), a family landline or a switchboard number without extension joins different people into one contact. Fix needs a name-compatibility rule (or role-mailbox list from `src/shared/matching/roleEmailAddresses.ts`) and a human decision on the frozen rule.
+status: open
+
+### DW-432: Bulk-import merge path updates properties only and overwrites notes/location
+
+origin: Story 90.1 review (blind hunter), 2026-12-08
+location: src/services/kg/workflows/bulkImport/BulkImportEngine.ts (`tryMergeDuplicate`)
+source_spec: `_bmad-output/implementation-artifacts/spec-90-1-import-vcard-files-from-the-contacts-page.md`
+severity: medium
+reason: In "update existing contacts" mode the engine calls `updateEntity` with the item data: extra emails, phones and the company land only as properties (no Email/Phone/Company relations), and `notes`/`location`/`addresses` replace the existing values. Pre-existing for CSV; the vCard path inherits it.
+status: open
+
+### DW-433: A rolled-back bulk-import batch is counted as both created and failed
+
+origin: Story 90.1 review (blind hunter, edge-case hunter, verification gap), 2026-12-08
+location: src/services/kg/workflows/bulkImport/BulkImportEngine.ts (`runBatches` / `handleBatchFailure`)
+source_spec: `_bmad-output/implementation-artifacts/spec-90-1-import-vcard-files-from-the-contacts-page.md`
+severity: medium (unverified frequency)
+reason: Items pushed into `result.created` / `merged` / `skipped` inside a batch whose transaction later rolls back stay there, while `handleBatchFailure` also records every item as an error. The vCard report would show them as added and not imported. Fix: snapshot the result arrays per batch and truncate on failure.
+status: open
+
+### DW-434: vCard report ignores relation-creation warnings
+
+origin: Story 90.1 review (verification gap), 2026-12-08
+location: src/services/kg/workflows/vcard/VCardImportService.ts (report build)
+source_spec: `_bmad-output/implementation-artifacts/spec-90-1-import-vcard-files-from-the-contacts-page.md`
+severity: low
+reason: When the engine fails to create a contact's Email/Phone/Company relations it records only a warning; the vCard report counts the contact as added and does not say its phones or emails were not stored. Surface such contacts as a partial-import reason.
 status: open
 
 - source_spec: `_bmad-output/implementation-artifacts/spec-89-1-the-hidden-sources-never-start.md`

@@ -845,13 +845,13 @@ development_status:
   89-6-hidden-source-entry-point-inventory-and-fresh-install-check: backlog
   epic-89-retrospective: optional
   epic-90: backlog # Contacts in and found without any AI (8 stories)
-  90-1-import-vcard-files-from-the-contacts-page: backlog
+  90-1-import-vcard-files-from-the-contacts-page: review
   90-2-windows-export-steps-on-the-import-page: backlog
   90-3-find-a-contact-by-name-or-email-with-no-model: backlog
   90-4-find-a-contact-by-phone-whatever-the-formatting: backlog
   90-5-search-results-first-ai-beside-them: backlog
   90-6-assistants-find-the-same-contacts-as-search: backlog
-  90-7-shared-setup-building-blocks: backlog
+  90-7-shared-setup-building-blocks: done
   90-8-the-graph-and-contacts-list-with-nothing-set-up: backlog
   epic-90-retrospective: optional
   epic-91: backlog # Local AI through Ollama (11 stories)

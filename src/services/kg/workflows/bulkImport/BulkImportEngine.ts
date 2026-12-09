@@ -102,6 +102,7 @@ export class BulkImportEngine {
       created: [],
       updated: [],
       merged: [],
+      skipped: [],
       errors: [],
       warnings: [],
       processing_time_ms: 0,
@@ -233,14 +234,22 @@ export class BulkImportEngine {
     options: BulkImportOptions,
     result: BulkImportResult
   ): Promise<Entity | null> {
+    // Only pass a threshold when the run sets one: CSV keeps the helper's
+    // default and its exact call shape.
     const duplicateResult =
-      await this.ctx.duplicationHelper.findDuplicate(item);
+      options.duplicate_threshold === undefined
+        ? await this.ctx.duplicationHelper.findDuplicate(item)
+        : await this.ctx.duplicationHelper.findDuplicate(
+            item,
+            options.duplicate_threshold
+          );
     if (!duplicateResult.success || !duplicateResult.data) return null;
 
     // Skip: do not create a second contact AND do not write CSV fields
     // onto the live one. Returning the existing entity still short-circuits
     // create in processItem.
     if (options.duplicate_handling === 'skip') {
+      result.skipped.push(duplicateResult.data);
       return duplicateResult.data;
     }
 

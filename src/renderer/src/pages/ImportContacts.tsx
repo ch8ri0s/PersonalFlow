@@ -2,9 +2,9 @@
 /**
  * Import Contacts Page
  *
- * Main page for CSV bulk import workflow
+ * One CSV file runs the CSV wizard; vCard files run `VCardImportFlow`.
  * Feature: 001-csv-bulk-import (T033-T036)
- * Story: 10.1 - Import Contacts from CSV
+ * Story: 10.1 - Import Contacts from CSV; 90.1 - Import vCard files
  */
 
 import React, { useState } from 'react';
@@ -23,7 +23,8 @@ import {
 import { PageHeader } from '../components/molecules/PageHeader';
 import { Button } from '../ui';
 import { logger } from '../utils/logger';
-import { CSVUploadZone } from '../components/BulkImport/CSVUploadZone';
+import { ContactFileChooser } from '../components/BulkImport/ContactFileChooser';
+import { VCardImportFlow } from '../components/BulkImport/VCardImportFlow';
 import { ColumnMappingInterface } from '../components/BulkImport/ColumnMappingInterface';
 import { ValidationResults } from '../components/BulkImport/ValidationResults';
 import {
@@ -98,6 +99,7 @@ const ImportContacts: React.FC = () => {
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [isValidating, setIsValidating] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
+  const [vcardFiles, setVcardFiles] = useState<File[] | null>(null);
 
   const handleFileSelected = async (file: File) => {
     setIsUploading(true);
@@ -329,7 +331,18 @@ const ImportContacts: React.FC = () => {
         className="mt-6 space-y-6"
         data-testid="page-import-contacts-content"
       >
+        {vcardFiles && (
+          <div className="rounded-lg border bg-card p-8">
+            <VCardImportFlow
+              files={vcardFiles}
+              onFilesChange={setVcardFiles}
+              onExit={() => setVcardFiles(null)}
+              onViewContacts={() => navigate('/contacts')}
+            />
+          </div>
+        )}
         <div
+          hidden={vcardFiles !== null}
           className="rounded-lg border bg-card p-6"
           data-testid="page-import-contacts-steps-container"
         >
@@ -387,16 +400,20 @@ const ImportContacts: React.FC = () => {
         </div>
 
         {/* Step Content */}
-        <div className="rounded-lg border bg-card p-8">
+        <div
+          className="rounded-lg border bg-card p-8"
+          hidden={vcardFiles !== null}
+        >
           {currentStep === 'upload' && (
             <div>
               <h2 className="text-lg font-semibold text-foreground mb-6">
-                {t('bulkImport.uploadCsvFile')}
+                {t('bulkImport.chooseFilesTitle')}
               </h2>
-              <CSVUploadZone
-                onFileSelected={handleFileSelected}
+              <ContactFileChooser
+                onCsvSelected={handleFileSelected}
+                onVCardsSelected={setVcardFiles}
                 isUploading={isUploading}
-                error={uploadError}
+                uploadError={uploadError}
               />
             </div>
           )}

@@ -387,6 +387,38 @@ export interface BulkImportOperations {
     headers?: string[];
     csvColumns?: string[];
   }) => Promise<ServiceResult<unknown>>;
+
+  /**
+   * Import one or more vCard files (Story 90.1). Files travel base64-encoded
+   * so the main process can decode each value's CHARSET from the raw bytes.
+   *
+   * Channel: bulk-import:import-vcard
+   */
+  'import-vcard': (params: {
+    files: Array<{ name: string; contentBase64: string }>;
+    duplicateHandling: 'skip' | 'update' | 'create_anyway';
+  }) => Promise<ServiceResult<VCardImportReport>>;
+}
+
+/** Report of `bulk-import:import-vcard`, camelCased at the bridge. */
+export interface VCardImportReport {
+  added: number;
+  merged: number;
+  skipped: number;
+  files: Array<{
+    /** Position in the request — stable id for the report rows. */
+    index: number;
+    name: string;
+    status: 'read' | 'no_contacts' | 'duplicate' | 'rejected';
+    contactCount: number;
+  }>;
+  notImported: Array<{
+    fileIndex: number;
+    file: string;
+    position: number;
+    name: string | null;
+    reason: 'unreadable' | 'group' | 'no_name' | 'failed';
+  }>;
 }
 
 // =============================================================================

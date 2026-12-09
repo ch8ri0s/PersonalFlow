@@ -3,6 +3,8 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
 import {
   useCompaniesTableActions,
+  BulkDeleteError,
+  RateLimitedError,
   Company,
 } from '../hooks/useCompaniesTableActions';
 
@@ -440,6 +442,116 @@ describe('useCompaniesTableActions', () => {
       });
 
       expect(thrownError?.message).toBe('Failed to delete 2 company(s)');
+    });
+
+    it('throws a BulkDeleteError that names the failed ids and the deleted count', async () => {
+      const del = vi.fn(async (id: string) => {
+        if (id === 'company-2') throw new Error('Failed');
+      });
+      const { result } = renderHook(() =>
+        useCompaniesTableActions({ onDeleteCompany: del })
+      );
+
+      let thrown: unknown;
+      await act(async () => {
+        try {
+          await result.current.deleteBulkCompanies(['company-1', 'company-2']);
+        } catch (e) {
+          thrown = e;
+        }
+      });
+
+      expect(thrown).toBeInstanceOf(BulkDeleteError);
+      expect((thrown as BulkDeleteError).failedIds).toEqual(['company-2']);
+      expect((thrown as BulkDeleteError).deletedCount).toBe(1);
+    });
+
+    describe('rate limiter (kg:entity:delete allows 50 per minute)', () => {
+      beforeEach(() => vi.useFakeTimers());
+      afterEach(() => vi.useRealTimers());
+
+      /** A delete that behaves like the main-process limiter: 50 per 60 s window. */
+      const limitedDelete = () => {
+        let windowStart = Date.now();
+        let used = 0;
+        const deleted: string[] = [];
+        const del = vi.fn(async (id: string) => {
+          if (Date.now() - windowStart >= 60_000) {
+            windowStart = Date.now();
+            used = 0;
+          }
+          if (used >= 50) {
+            const retryAfter = Math.ceil(
+              (windowStart + 60_000 - Date.now()) / 1000
+            );
+            throw new RateLimitedError('Rate limit exceeded', retryAfter);
+          }
+          used += 1;
+          deleted.push(id);
+        });
+        return { del, deleted };
+      };
+
+      it('deletes 60 companies without failing any: waits for the window instead', async () => {
+        const { del, deleted } = limitedDelete();
+        const ids = Array.from({ length: 60 }, (_, i) => `company-${i}`);
+        const { result } = renderHook(() =>
+          useCompaniesTableActions({ onDeleteCompany: del })
+        );
+
+        let run!: Promise<void>;
+        act(() => {
+          run = result.current.deleteBulkCompanies(ids);
+        });
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(61_000);
+        });
+        await run;
+
+        expect(deleted).toEqual(ids);
+      });
+
+      it('reports (not swallows) rows still rate limited after the retries', async () => {
+        const del = vi.fn(async (id: string) => {
+          if (id === 'company-2') throw new RateLimitedError('limited', 1);
+        });
+        const { result } = renderHook(() =>
+          useCompaniesTableActions({ onDeleteCompany: del })
+        );
+
+        let thrown: unknown;
+        let run!: Promise<void>;
+        act(() => {
+          run = result.current
+            .deleteBulkCompanies(['company-1', 'company-2', 'company-3'])
+            .catch((e) => {
+              thrown = e;
+            });
+        });
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(10_000);
+        });
+        await run;
+
+        expect((thrown as BulkDeleteError).failedIds).toEqual(['company-2']);
+        // 1 + 2 retries for company-2, one call each for the others
+        expect(del).toHaveBeenCalledTimes(5);
+      });
+
+      it('does not retry ordinary errors', async () => {
+        const del = vi.fn().mockRejectedValue(new Error('boom'));
+        const { result } = renderHook(() =>
+          useCompaniesTableActions({ onDeleteCompany: del })
+        );
+
+        await act(async () => {
+          await result.current
+            .deleteBulkCompanies(['company-1'])
+            .catch(() => undefined);
+        });
+
+        expect(del).toHaveBeenCalledTimes(1);
+      });
     });
 
     it('should do nothing when onDeleteCompany not provided', async () => {

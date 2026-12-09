@@ -159,7 +159,8 @@ const UNSTABLE_PATH_PATTERNS: readonly RegExp[] = [
   /\/Cellar\//,
   /node_modules\/electron\/dist/,
   /\/\.nvm\/versions\//,
-  /(^|\/)app-\d+\.\d+\.\d+[^/]*\//,
+  // One-character lookahead (not a `[^/]*` tail) keeps this linear-time.
+  /(?:^|\/)app-\d+\.\d+\.\d+(?=[-+./])/,
   // A Linux AppImage mounts itself at a new /tmp/.mount_XXXX on each launch.
   /\/\.mount_[^/]+\//,
 ];

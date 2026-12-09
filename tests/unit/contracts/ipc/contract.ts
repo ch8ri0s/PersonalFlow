@@ -21,6 +21,7 @@
  *  5. envelope — the wrapper's answer is a ServiceResult (`success` boolean)
  *     and the renderer function surfaces it without throwing.
  */
+import type { Mock } from 'vitest';
 import type { ZodType } from 'zod';
 import { invokeLog, mainHandlers } from './electronMock';
 import type { RegisteredChannel } from './harness';
@@ -71,6 +72,15 @@ export interface ContractCase {
    * tolerated; any other VALIDATION_ERROR still fails the case.
    */
   businessRefusal?: string;
+  /**
+   * Response-shape check. `serviceReturns` makes one stub service method
+   * (dotted path from the services root) answer once with the real service
+   * shape, so the handler's real envelope reaches the renderer client.
+   * `rendererReads` then mirrors the call site's read of the client result
+   * and returns a problem per value the call site would not find.
+   */
+  serviceReturns?: { path: string; value: unknown };
+  rendererReads?: (rendererResult: unknown) => string[];
 }
 
 export interface CaseOutcome {
@@ -184,10 +194,22 @@ function validate(schema: ZodType, payload: unknown, kase: ContractCase) {
 /** Run one case against a booted registry. */
 export async function runCase(
   kase: ContractCase,
-  registry: Map<string, RegisteredChannel>
+  registry: Map<string, RegisteredChannel>,
+  services?: unknown
 ): Promise<CaseOutcome> {
   const problems: string[] = [];
   const start = invokeLog.length;
+  const serviceStub = kase.serviceReturns
+    ? (kase.serviceReturns.path
+        .split('.')
+        .reduce<any>((node, key) => node?.[key], services) as Mock | undefined)
+    : undefined;
+  const callsBefore = serviceStub?.mock.calls.length ?? 0;
+  if (kase.serviceReturns) {
+    if (!serviceStub)
+      problems.push(`no stub service at '${kase.serviceReturns.path}'`);
+    else serviceStub.mockResolvedValueOnce(kase.serviceReturns.value);
+  }
   let rendererResult: unknown;
   try {
     rendererResult = await kase.call();
@@ -281,6 +303,12 @@ export async function runCase(
       problems.push('main answered without a ServiceResult envelope');
     }
   }
+  if (serviceStub && serviceStub.mock.calls.length === callsBefore) {
+    problems.push(
+      `handler never called '${kase.serviceReturns!.path}', so its shape was not checked`
+    );
+  }
+  if (kase.rendererReads) problems.push(...kase.rendererReads(rendererResult));
   return { channel: kase.channel, payload, response, rendererResult, problems };
 }
 

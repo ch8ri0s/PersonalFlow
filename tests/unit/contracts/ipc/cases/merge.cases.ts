@@ -149,6 +149,36 @@ export function mergeCases(): ContractCase[] {
         'src/renderer/src/components/DuplicateManagement/NWayMergeView.tsx:94',
       args: [nway],
       call: () => mergeDirectClient.executeWithSelections(nway),
+      // EntityMergeService.mergeWithFieldSelections's real answer: safeExecute
+      // wraps the transaction's return value in a ServiceResult.
+      serviceReturns: {
+        path: 'duplicatesFacade.merge.mergeWithFieldSelections',
+        value: {
+          success: true,
+          data: {
+            success: true,
+            merged_entity_id: 'nway-survivor-id',
+            merge_history_id: 'nway-history-id',
+            deleted_entity_count: 2,
+            deleted_relation_count: 0,
+          },
+        },
+      },
+      // NWayMergeView.tsx:103-116 — `response.success ? response.data` and
+      // then both ids; a miss shows "Failed to load merge candidates" (#1169).
+      rendererReads: (result) => {
+        const r = result as {
+          success?: boolean;
+          data?: { merged_entity_id?: string; merge_history_id?: string };
+        };
+        const merged = r?.success ? r.data : undefined;
+        const problems: string[] = [];
+        if (merged?.merged_entity_id !== 'nway-survivor-id')
+          problems.push('NWayMergeView reads no data.merged_entity_id');
+        if (merged?.merge_history_id !== 'nway-history-id')
+          problems.push('NWayMergeView reads no data.merge_history_id');
+        return problems;
+      },
     },
     {
       channel: 'merge:preview-with-selections',

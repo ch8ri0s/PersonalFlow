@@ -170,6 +170,8 @@ function registerPluginGroups(factory: IPCHandlerFactory, hidden: boolean) {
 export interface MainBoot {
   channels: Map<string, RegisteredChannel>;
   factories: IPCHandlerFactory[];
+  /** The auto-stub services the core handlers were registered with. */
+  services: unknown;
 }
 
 /**
@@ -214,7 +216,8 @@ export async function bootMain(hidden: boolean): Promise<MainBoot> {
     registerEarlyStubHandlers();
     const early = new Set(mainHandlers.keys());
 
-    await registerHandlersWithFactory(stubServices(), fakeWindow as never);
+    const services = stubServices();
+    await registerHandlersWithFactory(services, fakeWindow as never);
     const core = new Set(schemas.keys());
 
     const pluginFactory = new IPCHandlerFactory(userSessionManager as never);
@@ -247,7 +250,7 @@ export async function bootMain(hidden: boolean): Promise<MainBoot> {
         origin,
       });
     }
-    return { channels, factories: [pluginFactory] };
+    return { channels, factories: [pluginFactory], services };
   } finally {
     spy.mockRestore();
   }

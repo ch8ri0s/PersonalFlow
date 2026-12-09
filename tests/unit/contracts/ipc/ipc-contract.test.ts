@@ -86,7 +86,7 @@ const title = (c: ContractCase) =>
 describe('IPC contract — renderer → preload → main', () => {
   for (const kase of cases) {
     const body = async () => {
-      const outcome = await runCase(kase, boot.channels);
+      const outcome = await runCase(kase, boot.channels, boot.services);
       outcomes.set(kase, outcome);
       if (kase.knownMismatch) {
         // Pinned: once the documented problem is gone (fixed, or the case

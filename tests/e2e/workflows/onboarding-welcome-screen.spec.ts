@@ -72,4 +72,67 @@ test.describe('Onboarding Welcome screen @regression @workflows @onboarding', ()
     await expect(manualPath).toBeVisible();
     await expect(manualPath).not.toHaveAttribute('aria-disabled', 'true');
   });
+
+  test('welcome renders as step 1 of 3 in the onboarding frame and Skip goes to step 2 (Story 93.1)', async ({
+    mainWindow,
+  }) => {
+    await mainWindow.evaluate(async () => {
+      await globalThis.kg.user.updateOnboarding(0, false);
+      globalThis.localStorage.removeItem('personalflow:onboarding_status');
+    });
+    await mainWindow.reload();
+    await mainWindow.waitForLoadState('domcontentloaded');
+    await mainWindow.locator('#root:not(:empty)').waitFor({ timeout: 15_000 });
+    await expect(mainWindow).toHaveURL(/\/welcome/, { timeout: 15_000 });
+
+    // Outside the shell: one onboarding pane, no sidebar
+    await expect(mainWindow.locator('[data-onboarding-pane]')).toHaveCount(1);
+    await expect(mainWindow.locator('[data-testid="sidebar"]')).toHaveCount(0);
+
+    const heading = mainWindow.getByRole('heading', { level: 1 });
+    await expect(heading).toHaveText(/^Step 1 of 3:/);
+    await expect(heading).toBeFocused();
+    await expect(mainWindow).toHaveTitle(/^Step 1 of 3: .+ — PersonalFLOW$/);
+    await expect(
+      mainWindow.locator('[data-testid="onboarding-privacy"]')
+    ).toBeVisible();
+
+    // Entering step 1 records it: a fresh install is now in progress
+    await expect
+      .poll(async () =>
+        mainWindow.evaluate(async () => {
+          const result = await globalThis.kg.user.getOnboarding();
+          return result.data?.state;
+        })
+      )
+      .toBe('in_progress');
+
+    // Skip on step 1 → step 2, onboarding not completed
+    await mainWindow.getByRole('button', { name: 'Skip' }).click();
+    await expect(mainWindow).toHaveURL(/\/onboarding\/ai/, { timeout: 5_000 });
+    await expect(heading).toHaveText(/^Step 2 of 3:/);
+    await expect(heading).toBeFocused();
+    await expect(
+      mainWindow.locator('[data-testid="onboarding-privacy"]')
+    ).toHaveCount(0);
+
+    // A relaunch resumes at step 2
+    await expect
+      .poll(async () =>
+        mainWindow.evaluate(async () => {
+          const result = await globalThis.kg.user.getOnboarding();
+          return [result.data?.state, result.data?.step];
+        })
+      )
+      .toEqual(['in_progress', 2]);
+    // Relaunch at the root route (HashRouter): only the `/` → resume-step
+    // redirect can bring the app back to step 2.
+    await mainWindow.evaluate(() => {
+      globalThis.localStorage.removeItem('personalflow:onboarding_status');
+      globalThis.history.replaceState(null, '', '#/');
+    });
+    await mainWindow.reload();
+    await mainWindow.locator('#root:not(:empty)').waitFor({ timeout: 15_000 });
+    await expect(mainWindow).toHaveURL(/\/onboarding\/ai/, { timeout: 15_000 });
+  });
 });

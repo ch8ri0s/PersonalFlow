@@ -4188,6 +4188,25 @@ location: src/services/ai/AIProviderManager.ts (canChat, getCapabilities)
 source_spec: `_bmad-output/implementation-artifacts/spec-91-1-one-generation-port-with-a-pinned-model.md`
 severity: medium
 reason: `canChat()` / `capabilities.chat` only check that `/api/tags` answers, not that `ai.model` is present, so a fresh install with Ollama running but the model not pulled reports chat available while each call fails with the typed `model_missing` error. Story 91.2's status read (`model_missing`, `other_model_available`) is the fix; the capability fields should derive from it.
+status: done 2026-12-08
+resolution: RESOLVED by Story 91.2. `canChat()`, `capabilities.chat/generate` and `OllamaProvider.isAvailable` now equal `LocalAIStatusService` state `ready` (Ollama current AND `ai.model` pulled); covered by `AIProviderManager.capabilities.test.ts`.
+
+### DW-721: `OLLAMA_HOST=0.0.0.0:<port>` falls back to the default port
+
+origin: Story 91.2 review (blind hunter, edge-case hunter), 2026-12-08
+location: src/services/ai/ollamaConfig.ts (resolveOllamaBaseUrl)
+source_spec: `_bmad-output/implementation-artifacts/spec-91-2-one-status-read-with-eight-states.md`
+severity: low
+reason: Story 91.2's frozen intent ignores any non-loopback `OLLAMA_HOST`, including the wildcard bind `0.0.0.0` that users set to expose Ollama on all interfaces. Loopback still reaches such a daemon, so the default port keeps working, but with a custom port (`0.0.0.0:11500`) the app probes 11434 and reports `not_running` while Ollama serves. Product decision: map a wildcard bind to `127.0.0.1` on the same port, or keep ignoring it (the status already says why).
+status: open
+
+### DW-722: The production wiring of the local AI status broadcast has no test
+
+origin: Story 91.2 review (verification gap), 2026-12-08
+location: src/electron/initialization/intelligence-services.ts (`aiProviderManager.onLocalAIStatusChange(broadcastLocalAIStatusChanged)`)
+source_spec: `_bmad-output/implementation-artifacts/spec-91-2-one-status-read-with-eight-states.md`
+severity: medium
+reason: `localAIStatusBroadcast.test.ts` subscribes its own manager, so deleting the subscription line in `initializeIntelligenceServices` keeps every test green and the renderer would never get `ai:localAIStatusChanged`. No renderer consumer exists yet; Story 91.9 (the first one) should add a wiring test under `tests/unit/electron/initialization/` or assert the event end to end.
 status: open
 
 ### DW-401: Wrapped status words sit at line-height 1
@@ -4261,6 +4280,32 @@ status: open
 - source_spec: `_bmad-output/implementation-artifacts/spec-89-1-the-hidden-sources-never-start.md`
   summary: `pflow` CLI `detectMode()` pings `/api/linkedin/health` on port 8080, which no longer answers (LinkedIn hidden, callback server off), so the CLI always reports `mode: standalone` while the app runs; give the CLI a non-hidden liveness probe.
   evidence: Found while planning 89.1, 2026-12-08 (`src/cli/lib/mode-detect.ts`). The CLI opens the DB itself in both modes, so only the reported `mode` field is wrong.
+
+### DW-582: A failed completion write leaves onboarding open behind the shell
+
+origin: Story 93.1 review (edge-case hunter), 2026-12-08
+location: src/renderer/src/pages/onboarding/OnboardingComplete.tsx (`exitTo`), src/renderer/src/hooks/app/useOnboarding.ts (`completeOnboarding`)
+source_spec: `_bmad-output/implementation-artifacts/spec-93-1-the-onboarding-frame.md`
+severity: medium
+reason: Step 3 starts `completeOnboarding()`, navigates to the shell at once, and only then awaits the write, so the exit feels instant. If the write fails, the user is in the classic shell while the stored state still reads in progress, and the next launch resumes at step 3. The fix needs a product call: retry silently in the background, show a toast, or hold the exit until the write lands. Natural moment: 93.8 (finish and hand-off).
+status: open
+
+### DW-583: Focus drops when the footer swaps Skip for Continue
+
+origin: Story 93.1 review (edge-case hunter), 2026-12-08
+location: src/renderer/src/pages/onboarding/frame/OnboardingFooter.tsx
+source_spec: `_bmad-output/implementation-artifacts/spec-93-1-the-onboarding-frame.md`
+severity: low
+reason: The footer renders a different button when a step's count or row status changes from empty to filled (Skip becomes Continue). If keyboard focus sits on Skip at that moment, the element unmounts and focus falls to `body`. It can't happen yet because 93.1 always passes zero counts; it becomes reachable once 93.3 and 93.7 feed live counts. Fix: keep one button element and swap its label and handler, or move focus to the new primary.
+status: open
+
+### DW-584: Dead pre-React UI in public/ calls a missing preload API
+
+origin: Story 93.1 review (blind hunter), 2026-12-08
+location: public/index.html, public/renderer.js
+source_spec: `_bmad-output/implementation-artifacts/spec-93-1-the-onboarding-frame.md`
+severity: low
+reason: The legacy vanilla UI calls `electronAPI.getOnboardingStatus`, which no preload exposes. It is a second, dead onboarding reader next to `UserService.getOnboardingStatus`. Confirm that no build or e2e path loads `public/index.html`, then delete both files.
 
 ## Deferred from: Story 92.2 The skills, rendered from the catalog (2026-12-08)
 

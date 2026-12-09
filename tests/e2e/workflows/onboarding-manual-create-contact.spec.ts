@@ -4,7 +4,8 @@
  * Companion to `onboarding-manual-path.spec.ts`, which only covers the SKIP
  * escape path. This spec drives the FULL flow: Welcome → "Add Your First
  * Contact" → fill the form → Save Contact → success step → "Continue to App"
- * → main app shell. Then asserts the contact actually persisted to the
+ * → step 3 "Setup complete" → "Open contacts" → main app shell. Then
+ * asserts the contact actually persisted to the
  * Knowledge Graph by querying it back over IPC.
  *
  * What's exercised end-to-end (real, not mocked):
@@ -97,20 +98,31 @@ test.describe('Onboarding manual create-contact full path @regression @workflows
       mainWindow.getByRole('button', { name: /Add Another Contact/i })
     ).toBeVisible();
 
-    // ── Click Continue → "You're All Set!" completion screen ──────────
-    // After the success step's Continue, the user lands on the
-    // OnboardingComplete page (Story 8.4) with a final "Go to Dashboard"
-    // CTA. One more click to reach the main app shell.
+    // ── Click Continue → step 3 of 3, "Setup complete" ────────────────
+    // After the success step's Continue, the user lands on step 3 inside
+    // the onboarding frame (Story 93.1). "Open contacts" sets
+    // onboarding_completed and opens the shell's contacts page.
     await continueButton.click();
-    const goToDashboard = mainWindow.getByRole('button', {
-      name: /Go to Dashboard/i,
+    await expect(mainWindow).toHaveURL(/\/onboarding\/complete/, {
+      timeout: 15_000,
     });
-    await expect(goToDashboard).toBeVisible({ timeout: 15_000 });
-    await goToDashboard.click();
+    await expect(
+      mainWindow.getByRole('heading', { level: 1, name: /Setup complete/ })
+    ).toBeVisible({ timeout: 15_000 });
+    await expect(
+      mainWindow.getByRole('button', { name: 'Open the graph' })
+    ).toBeVisible();
+    await mainWindow.getByRole('button', { name: 'Open contacts' }).click();
 
     // ── Main app shell ─────────────────────────────────────────────────
+    await expect(mainWindow).toHaveURL(/\/contacts/, { timeout: 15_000 });
     const sidebar = mainWindow.locator('[data-testid="sidebar"]');
     await expect(sidebar.first()).toBeVisible({ timeout: 15_000 });
+    const status = await mainWindow.evaluate(async () =>
+      globalThis.kg.user.getOnboarding()
+    );
+    expect(status.data?.completed).toBe(true);
+    expect(status.data?.state).toBe('completed');
 
     // ── KG persistence check: list contacts and match the unique suffix ─
     // Confirms the streamlined create pipeline actually wrote the entity

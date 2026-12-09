@@ -11,7 +11,6 @@ import { logger } from '../../../utils/logger';
 import { HardwareCompatibilityService } from '../../../services/ai/HardwareCompatibilityService';
 import type { HardwareProfile } from '../../../services/ai/HardwareCompatibilityService';
 import { consumePendingHardwareRecommendation } from '../../serviceManager';
-import { OLLAMA_BASE_URL } from '../../../services/ai/ollamaConfig';
 
 export function registerAiHandlers(
   factory: IPCHandlerFactory,
@@ -346,33 +345,6 @@ export function registerAiHandlers(
     handler: async () => {
       const pending = consumePendingHardwareRecommendation();
       return { success: true, data: pending };
-    },
-  });
-
-  // AI: Check Ollama status (BS-2: Ollama install status in Settings)
-  factory.register({
-    channel: 'ai:getOllamaStatus',
-    schema: schemas.ai.getOllamaStatus,
-    rateLimit: { maxRequests: 30, windowMs: 60000 },
-    handler: async () => {
-      try {
-        const controller = new AbortController();
-        const timeoutId = setTimeout(() => controller.abort(), 2000);
-        const response = await globalThis.fetch(`${OLLAMA_BASE_URL}/api/tags`, {
-          method: 'GET',
-          signal: controller.signal,
-        });
-        clearTimeout(timeoutId);
-        return {
-          success: true,
-          data: { installed: true, running: response.ok },
-        };
-      } catch {
-        return {
-          success: true,
-          data: { installed: false, running: false },
-        };
-      }
     },
   });
 

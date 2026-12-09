@@ -1263,9 +1263,6 @@ i18n.use(initReactI18next).init({
         },
         onboarding: {
           welcome: {
-            title: 'Welcome to PersonalFLOW',
-            subtitle:
-              "Your private, local-first CRM. Choose how you'd like to get started.",
             gmailPath: {
               title: 'Connect Gmail',
               description:
@@ -1281,10 +1278,6 @@ i18n.use(initReactI18next).init({
                 'Capture LinkedIn profiles with our Chrome extension',
               compatibility: 'Works with Chrome, Edge, Brave, and Arc',
             },
-            skip: 'Skip for now',
-            skipAriaLabel: 'Skip onboarding and go to dashboard',
-            languageSelector: 'Select language',
-            systemLanguage: 'System',
           },
           manual: {
             title: 'Add Your First Contact',
@@ -1401,45 +1394,13 @@ i18n.use(initReactI18next).init({
                 'The LinkedIn extension requires an internet connection. Please check your connection and try again.',
             },
           },
-          complete: {
-            title: "You're All Set!",
-            subtitle: 'PersonalFLOW is ready to help you manage your network.',
-            celebration: 'Setup Complete',
-            gmailStats: {
-              title: "Here's What We Found",
-              contacts: '{{count}} contacts imported',
-              companies: '{{count}} companies detected',
-              relationships: '{{count}} relationships discovered',
-            },
-            manualStats: {
-              title: 'Great Start!',
-              contacts: '{{count}} contact created',
-              contactsPlural: '{{count}} contacts created',
-            },
-            linkedinStats: {
-              title: 'LinkedIn Extension Active',
-              contacts: '{{count}} contacts captured',
-              companies: '{{count}} companies detected',
-            },
-            linkedinNextSteps: {
-              keepBrowsing: 'Keep browsing LinkedIn to grow your network',
-              tryGmail: 'Try Gmail import too',
-            },
-            nextSteps: {
-              title: "What's Next?",
-              addMore: 'Add more contacts',
-              connectGmail: 'Connect Gmail to discover contacts',
-              exploreNetwork: 'Explore your network graph',
-            },
-            revelation: {
-              title: 'Connections Discovered',
-              sharedCompany: '{{count}} contacts work at {{company}}!',
-              exploreNetwork: 'Explore your network to see all connections',
-            },
-            goToDashboard: 'Go to Dashboard',
-            startExploring: 'Start Exploring',
-          },
           status: enLocale.onboarding.status,
+          // Story 93.1: the onboarding frame — the real catalog
+          steps: enLocale.onboarding.steps,
+          ai: enLocale.onboarding.ai,
+          summary: enLocale.onboarding.summary,
+          localAi: enLocale.onboarding.localAi,
+          assistant: enLocale.onboarding.assistant,
           tips: {
             cmdK: 'Press Cmd+K to quickly search contacts, companies, and commands',
             sidebar:

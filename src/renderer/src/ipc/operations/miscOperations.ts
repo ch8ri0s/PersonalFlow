@@ -18,6 +18,17 @@
 
 import type { ServiceResult } from '../createIPCClient';
 
+/**
+ * `kg:user:getOnboarding` / `kg:user:updateOnboarding` payload (Story 93.1):
+ * `state` plus the step to resume at (1–3); `completed` stays for older
+ * callers. Single-word keys, so no case conversion at the bridge.
+ */
+export interface OnboardingStatusResult {
+  state: 'not_started' | 'in_progress' | 'completed';
+  step: number;
+  completed: boolean;
+}
+
 // =============================================================================
 // Version Direct Operations (window.kg.version.*)
 // =============================================================================
@@ -67,14 +78,14 @@ export interface UserDirectOperations {
     value: unknown
   ) => Promise<ServiceResult<unknown>>;
 
-  /** Get the current onboarding state */
-  getOnboarding: () => Promise<ServiceResult<unknown>>;
+  /** Get the current onboarding state (AD-32 single reader) */
+  getOnboarding: () => Promise<ServiceResult<OnboardingStatusResult>>;
 
-  /** Update onboarding progress */
+  /** Update onboarding progress; answers the derived status */
   updateOnboarding: (
     step: number,
     completed: boolean
-  ) => Promise<ServiceResult<unknown>>;
+  ) => Promise<ServiceResult<OnboardingStatusResult>>;
 
   /** List all emails owned by the current user (has_email relations). */
   getEmails: () => Promise<

@@ -7,6 +7,10 @@
  * On every step or guide change focus moves to the `h1` (`tabindex="-1"`),
  * whose text starts with an `sr-only` "Step n of 3:", and the document title
  * becomes "Step n of 3: {title} — PersonalFLOW". No transition.
+ *
+ * Below 800px the graph pane is not drawn: its labelled region, holding the
+ * pane's text (frame context `graphText`), closes the column after the
+ * navigation row instead (Story 93.2).
  */
 import React, { useEffect, useRef } from 'react';
 import { useLocation } from 'react-router-dom';
@@ -16,6 +20,7 @@ import { setupCn } from '../../../components/setup';
 import { BrandMark } from './BrandMark';
 import { StepIndicator } from './StepIndicator';
 import { PrivacyLine } from './PrivacyLine';
+import { useOnboardingFrame } from './onboardingFrameContext';
 import {
   ONBOARDING_STEP_TOTAL,
   type OnboardingStepNumber,
@@ -54,6 +59,7 @@ export const OnboardingPane: React.FC<OnboardingPaneProps> = ({
 }) => {
   const { t } = useTranslation();
   const { pathname } = useLocation();
+  const { graphText } = useOnboardingFrame();
   const headingRef = useRef<HTMLHeadingElement>(null);
   const stepLabel = { current: step, total: ONBOARDING_STEP_TOTAL };
 
@@ -111,6 +117,16 @@ export const OnboardingPane: React.FC<OnboardingPaneProps> = ({
       {privacy ? <PrivacyLine>{privacy}</PrivacyLine> : null}
       <hr className="border-0 border-t border-setup-status-track" />
       {footer}
+      {graphText ? (
+        <div
+          role="region"
+          aria-label={t('onboarding.graph.region')}
+          data-testid="onboarding-graph-text-column"
+          className="min-[800px]:hidden"
+        >
+          {graphText}
+        </div>
+      ) : null}
     </main>
   );
 };

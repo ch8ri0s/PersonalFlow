@@ -157,6 +157,13 @@ export const contactsAtCompanySchema = z
     path: ['period_end'],
   });
 
+// ── Onboarding graph pane (Story 93.2) ─────────────────────────────────────
+
+/** The pane's compact read; the server returns at most 10,000 contacts. */
+export const onboardingGraphSchema = z.object({
+  limit: z.number().int().positive().max(10000).optional(),
+});
+
 // ── Inferred connections (co-attendance, slice 1) ──────────────────────────
 
 /** Single inference signal in slice 1. */
@@ -193,6 +200,7 @@ export const relationSchemas = {
   graphEdges: relationGraphEdgesSchema,
   employerAsOf: employerAsOfSchema,
   contactsAtCompany: contactsAtCompanySchema,
+  onboardingGraph: onboardingGraphSchema,
   inferConnections: inferConnectionsSchema,
   promoteInferred: promoteInferredSchema,
   dismissInferred: dismissInferredSchema,

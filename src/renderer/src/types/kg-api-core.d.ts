@@ -159,6 +159,10 @@ export interface RelationOperations {
     date: string;
     periodEnd?: string;
   }) => Promise<ServiceResult<ContactAtCompanyView[]>>;
+  /** Story 93.2 — the onboarding graph pane's compact read. */
+  getOnboardingGraph: (params?: {
+    limit?: number;
+  }) => Promise<ServiceResult<OnboardingGraphView>>;
 }
 
 /** A `works_at` active on a point in time (renderer camelCase view). Story 56.2. */
@@ -180,6 +184,18 @@ export interface ContactAtCompanyView {
   jobTitle: string | null;
   startDate: string | null;
   endDate: string | null;
+}
+
+/**
+ * The onboarding graph pane's snapshot (Story 93.2), camelCase. Totals are
+ * true counts; the arrays are capped and in arrival order (oldest first).
+ */
+export interface OnboardingGraphView {
+  contactTotal: number;
+  organisationTotal: number;
+  contacts: Array<{ id: string }>;
+  organisations: Array<{ id: string; name: string }>;
+  links: Array<{ contactId: string; organisationId: string }>;
 }
 
 // Company Dashboard types

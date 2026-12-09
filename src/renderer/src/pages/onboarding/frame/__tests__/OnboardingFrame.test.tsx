@@ -5,6 +5,8 @@
  * The onboarding frame end to end through the real routes (Story 93.1):
  * pane parts and order, focus to the `h1`, the sr-only step prefix, the
  * document title, the one polite live region, the guides and step 3's exits.
+ * Story 93.2: the graph pane region (wide) or its text closing the left
+ * column (narrow), from the frame's one graph read (stubbed here).
  */
 import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
@@ -18,6 +20,33 @@ import { changeLanguage } from '../../../../i18n';
 import { OnboardingFrame } from '../OnboardingFrame';
 import { useOnboardingFrame } from '../onboardingFrameContext';
 import { HIDDEN_SOURCES } from '../../../../../../shared/hiddenSources';
+
+const mockUseOnboardingGraph = vi.fn();
+vi.mock('../../../../components/onboarding/graph/useOnboardingGraph', () => ({
+  useOnboardingGraph: () => mockUseOnboardingGraph(),
+}));
+
+const EMPTY_GRAPH = {
+  snapshot: null,
+  drawn: null,
+  positions: new Map(),
+  transition: 0,
+  batch: 0,
+};
+
+/** Viewport width as the frame's media queries see it. */
+const setViewportWide = (wide: boolean) => {
+  window.matchMedia = vi.fn().mockImplementation((query: string) => ({
+    matches: wide && query === '(min-width: 800px)',
+    media: query,
+    onchange: null,
+    addListener: vi.fn(),
+    removeListener: vi.fn(),
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+    dispatchEvent: vi.fn(),
+  }));
+};
 
 let mockNavigateClassic: ReturnType<typeof spyOnNavigateClassic>;
 
@@ -72,6 +101,8 @@ describe('OnboardingFrame', () => {
     _resetOnboardingCache();
     await changeLanguage('en');
     mockNavigateClassic = spyOnNavigateClassic();
+    mockUseOnboardingGraph.mockReturnValue(EMPTY_GRAPH);
+    setViewportWide(false);
     window.kg.user.getOnboarding = vi.fn().mockResolvedValue({
       success: true,
       data: { state: 'not_started', step: 1, completed: false },
@@ -120,10 +151,65 @@ describe('OnboardingFrame', () => {
     expect(screen.getByTestId('onboarding-brand')).toHaveTextContent(
       'PersonalFLOW'
     );
-    expect(screen.getByTestId('onboarding-graph-slot')).toHaveAttribute(
-      'aria-hidden',
-      'true'
-    );
+  });
+
+  describe('graph pane (Story 93.2)', () => {
+    it('wide: exactly one labelled graph region, nothing tabbable, legend not live', async () => {
+      setViewportWide(true);
+      renderAt('/welcome');
+      await expectStep(1, 'Bring your contacts in');
+
+      const regions = screen.getAllByRole('region', { name: 'Your graph' });
+      expect(regions).toHaveLength(1);
+      const [region] = regions;
+      expect(region).not.toHaveAttribute('aria-hidden');
+      expect(
+        region.querySelectorAll(
+          'a, button, input, select, textarea, [tabindex]:not([tabindex="-1"])'
+        )
+      ).toHaveLength(0);
+      expect(
+        screen.getByTestId('onboarding-graph-legend').closest('[aria-live]')
+      ).toBeNull();
+      expect(screen.getByTestId('onboarding-graph-caption')).toHaveTextContent(
+        'Waiting for contacts'
+      );
+      expect(
+        screen.queryByTestId('onboarding-graph-text-column')
+      ).not.toBeInTheDocument();
+      // The graph pane follows the left column (main) in reading order.
+      const pane = document.querySelector('[data-onboarding-pane]')!;
+      expect(
+        pane.compareDocumentPosition(region) & Node.DOCUMENT_POSITION_FOLLOWING
+      ).toBeTruthy();
+    });
+
+    it('narrow: no pane; the one graph region, with its text, closes the left column', async () => {
+      renderAt('/onboarding/ai');
+      await expectStep(2, 'Ask your contacts');
+
+      expect(
+        screen.queryByTestId('onboarding-graph-pane')
+      ).not.toBeInTheDocument();
+      const regions = screen.getAllByRole('region', { name: 'Your graph' });
+      expect(regions).toHaveLength(1);
+      const [column] = regions;
+      expect(column).toBe(screen.getByTestId('onboarding-graph-text-column'));
+      const main = document.querySelector('[data-onboarding-pane]')!;
+      expect(main.lastElementChild).toBe(column);
+      expect(
+        column.querySelectorAll(
+          'a, button, input, select, textarea, [tabindex]:not([tabindex="-1"])'
+        )
+      ).toHaveLength(0);
+      expect(
+        column.querySelectorAll('[aria-live], [role="status"]')
+      ).toHaveLength(0);
+      expect(column.className).toMatch(/min-\[800px\]:hidden/);
+      expect(column).toHaveTextContent('Your graph fills in as you go');
+      expect(column).toHaveTextContent('0 contacts');
+      expect(column).toHaveTextContent('Waiting for contacts');
+    });
   });
 
   it('records step 1 on entry', async () => {

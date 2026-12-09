@@ -10,6 +10,7 @@ import { safeExecute } from '../../../utils/modernErrorHandling';
 import { batchCheckRelationExists } from './helpers/batchCheckRelationExists';
 import { sqliteToBool } from '../../../utils/sqliteBooleans';
 import { RelationRepository } from '../../../repositories/RelationRepository';
+import { readOnboardingGraph } from './helpers/readOnboardingGraph';
 
 // Import types from RelationshipService.types
 import type {
@@ -17,6 +18,7 @@ import type {
   GraphEdgeRelation,
   EmploymentAsOf,
   ContactAtCompany,
+  OnboardingGraphSnapshot,
 } from '../RelationshipService.types';
 
 /**
@@ -483,6 +485,24 @@ export class RelationshipQueryService extends BaseService {
         }));
       },
       { service: this.serviceName, operation: 'contactsAtCompany' }
+    );
+  }
+
+  /**
+   * Story 93.2 — the onboarding graph pane's compact read: true contact and
+   * organisation totals plus at most `limit` (≤ 10,000) contacts and
+   * organisations in arrival order, and the current `works_at` rows between
+   * them. See `readOnboardingGraph`.
+   */
+  async getOnboardingGraph(
+    limit?: number
+  ): Promise<ServiceResult<OnboardingGraphSnapshot>> {
+    return safeExecute(
+      () => readOnboardingGraph(this.db as IDatabaseAccess, limit),
+      {
+        service: this.serviceName,
+        operation: 'getOnboardingGraph',
+      }
     );
   }
 }

@@ -12,6 +12,7 @@ import type { ServiceResult } from '../createIPCClient';
 import type {
   EmploymentAsOfView,
   ContactAtCompanyView,
+  OnboardingGraphView,
 } from '../../types/kg-api-core';
 
 // =============================================================================
@@ -160,4 +161,12 @@ export interface RelationDirectOperations {
     date: string;
     periodEnd?: string;
   }) => Promise<ServiceResult<ContactAtCompanyView[]>>;
+
+  /**
+   * Story 93.2 — the onboarding graph pane's compact read: true totals plus
+   * capped contacts, organisations and current works_at links (≤ 10,000).
+   */
+  getOnboardingGraph: (params?: {
+    limit?: number;
+  }) => Promise<ServiceResult<OnboardingGraphView>>;
 }

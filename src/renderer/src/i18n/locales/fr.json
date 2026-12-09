@@ -3921,6 +3921,18 @@
       "manualSetupDetail": "Vous le configurez en y copiant la configuration.",
       "notTested": "Il n'a pas été testé avec PersonalFLOW.",
       "cannotConnect": "ChatGPT sur le web et sur mobile ne peut pas se connecter à PersonalFLOW."
+    },
+    "graph": {
+      "region": "Votre graphe",
+      "header": "Votre graphe se remplit au fur et à mesure",
+      "you": "Vous",
+      "legendContacts_one": "<count>{{count, number}}</count> contact",
+      "legendContacts_other": "<count>{{count, number}}</count> contacts",
+      "legendOrganisations_one": "<count>{{count, number}}</count> organisation",
+      "legendOrganisations_other": "<count>{{count, number}}</count> organisations",
+      "captionWaiting": "En attente de contacts",
+      "captionSampled_one": "{{count, number}} contact affiché sur {{total, number}}",
+      "captionSampled_other": "{{count, number}} contacts affichés sur {{total, number}}"
     }
   },
   "pagination": {

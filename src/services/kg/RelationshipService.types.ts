@@ -186,6 +186,20 @@ export interface EmploymentAsOf {
   is_current: boolean;
 }
 
+/**
+ * Story 93.2 — the onboarding graph pane's compact snapshot. `contact_total`
+ * and `organisation_total` are true `COUNT(*)` totals; the arrays are capped
+ * and in arrival order (`created_at, id`). `links` are current `works_at`
+ * rows between a returned contact and a returned organisation.
+ */
+export interface OnboardingGraphSnapshot {
+  contact_total: number;
+  organisation_total: number;
+  contacts: Array<{ id: string }>;
+  organisations: Array<{ id: string; name: string }>;
+  links: Array<{ contact_id: string; organisation_id: string }>;
+}
+
 /** Story 56.2 (FR-AR40) — one contact whose `works_at` at a company was active
  *  on (or overlapped) the queried date/period. */
 export interface ContactAtCompany {
@@ -375,6 +389,11 @@ export interface RelationshipService {
     date: string,
     periodEnd?: string
   ): Promise<ServiceResult<ContactAtCompany[]>>;
+
+  // Story 93.2 — the onboarding graph pane's compact read
+  getOnboardingGraph(
+    limit?: number
+  ): Promise<ServiceResult<OnboardingGraphSnapshot>>;
 
   // Batch
   batchCheckRelationExists(

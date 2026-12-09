@@ -139,6 +139,17 @@ if (typeof window !== 'undefined') {
         network: vi.fn().mockResolvedValue({ success: true, data: [] }),
         findRelations: vi.fn().mockResolvedValue({ success: true, data: [] }),
         getBatch: vi.fn().mockResolvedValue({ success: true, data: {} }),
+        // Story 93.2: the onboarding graph pane's read — an empty graph
+        getOnboardingGraph: vi.fn().mockResolvedValue({
+          success: true,
+          data: {
+            contact_total: 0,
+            organisation_total: 0,
+            contacts: [],
+            organisations: [],
+            links: [],
+          },
+        }),
       },
 
       // Unified search across all entities

@@ -215,7 +215,7 @@ const DEFAULT_CONFIG: AIConfig = {
  */
 export class AIConfigManager {
   private config: AIConfig;
-  private listeners: Array<(config: AIConfig) => void> = [];
+  private readonly listeners: Array<(config: AIConfig) => void> = [];
 
   constructor(initialConfig?: Partial<AIConfig>) {
     this.config = { ...DEFAULT_CONFIG, ...initialConfig };

@@ -4383,6 +4383,24 @@ severity: low
 reason: Since 91.3 the palette semantic fallback and the hybrid vector lane embed the query in the AD-14 child, on the same serial queue as the startup `EmbeddingBackfillService`. On a large graph a search can wait behind the backfill (the Network page falls back to full text after 500 ms; the palette shows its spinner). Consider a priority lane for query embeddings if it is noticeable.
 status: open
 
+### DW-860: Onboarding graph canvas keeps its colours across a theme change
+
+origin: Story 93.2 review (blind and edge-case hunters), 2026-12-08
+location: src/renderer/src/components/onboarding/graph/OnboardingGraphCanvas.tsx, onboardingGraphSigma.ts
+source_spec: `_bmad-output/implementation-artifacts/spec-93-2-a-live-graph-pane-beside-the-steps.md`
+severity: low
+reason: `readPalette` runs once, when sigma is created, so a light/dark switch during onboarding keeps the old node and edge colours and the light-only navy ring around "You". The dashed placeholder follows the theme because it uses CSS variables. Onboarding has no theme control of its own, so only a system theme change mid-onboarding can trigger this. Fix: watch the `dark` class on `documentElement`, re-read the palette and re-sync colours and the ring.
+status: open
+
+### DW-861: Onboarding graph sampling threshold not tuned against real WebGL
+
+origin: Story 93.2 build, 2026-12-08
+location: src/renderer/src/components/onboarding/graph/onboardingGraphModel.ts (`DRAW_NODE_THRESHOLD`)
+source_spec: `_bmad-output/implementation-artifacts/spec-93-2-a-live-graph-pane-beside-the-steps.md`
+severity: low
+reason: The 10k read is measured (about 9ms on 10,500 contacts and 800 organisations, node-db test), but the 2,000-node draw threshold and the label density at about 500 contacts in a 544px pane were not measured in the running app. The build sandbox has no GPU session. Natural moment: 93.10's first-run walkthrough and SM-L1 timing on the 500 and 10k fixtures.
+status: open
+
 ### DW-760: Step 1's ways in open interim pages until Stories 93.4–93.6
 
 origin: Story 93.3 build, 2026-12-08 (decided without the owner)
@@ -4398,7 +4416,7 @@ origin: Story 93.3 build, 2026-12-08 (agreed with the 93.2 builder)
 location: src/renderer/src/pages/onboarding/step1/useStoredContactCount.ts, src/renderer/src/components/onboarding/graph/useOnboardingGraph.ts (Story 93.2)
 source_spec: `_bmad-output/implementation-artifacts/spec-93-3-step-1-offers-only-the-supported-ways-in.md`
 severity: low
-reason: Step 1's Continue count reads `kg:entity:getByType` total; 93.2's graph pane reads its own `contactTotal` over `kg:relation:getOnboardingGraph`. Both count `is_current = 1 AND deleted_at IS NULL` contacts, so they agree, but they refresh on different timers and can briefly differ during a sync. Once 93.2 merges, expose `contactCount` on the onboarding frame context, read it in `Welcome`, and delete `useStoredContactCount`. Whichever of 93.2/93.3 merges second does it.
+reason: Step 1's Continue count reads `kg:entity:getByType` total; 93.2's graph pane reads its own `contactTotal` over `kg:relation:getOnboardingGraph`. Both count `is_current = 1 AND deleted_at IS NULL` contacts, so they agree, but they refresh on different timers and can briefly differ during a sync. Once 93.2 merges, expose `contactCount` on the onboarding frame context, read it in `Welcome`, and delete `useStoredContactCount`. Whichever of 93.2/93.3 merges second does it. 93.2 merged second (2026-12-09) and left it open: `useOnboardingGraph` keeps `snapshot` null until a read succeeds and has no failed-first-read or 5 s timeout outcome, which step 1's footer relies on to show Skip rather than hang. Folding the counts needs a settled/failed state on the graph hook first, so it is not a merge-time change.
 status: open
 
 ### DW-762: The graph's empty work-relationships card still links to the hidden LinkedIn onboarding

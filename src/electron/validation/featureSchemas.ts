@@ -276,7 +276,9 @@ export const privacyVerifyRequestSchema = z.object({
 // Column mapping schema
 const columnMappingSchema = z.object({
   csv_column_name: z.string().min(1),
-  mapped_to_field: z.string().optional(),
+  // null = "don't import this column": the mapping UI's skip choice and its
+  // auto-detect fallback both send null; consumers treat any falsy as skip.
+  mapped_to_field: z.string().nullish(),
   transform: z.string().optional(),
 });
 

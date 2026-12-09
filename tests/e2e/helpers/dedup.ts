@@ -82,7 +82,7 @@ export async function detectDuplicates(
 ): Promise<void> {
   const res = await page.evaluate(async (type) => {
     const kg = (window as unknown as { kg?: any }).kg;
-    const r = await kg.duplicate.findAll({ entityType: type });
+    const r = await kg.duplicate.findAll({ entity_type: type });
     return { ok: Boolean(r?.success), error: r?.error };
   }, entityType);
   if (!res.ok) {

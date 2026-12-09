@@ -33,6 +33,19 @@ const MAX_GRAPH_SEEDS = 5;
 /** Max company matches for relation queries */
 const MAX_COMPANY_MATCHES = 3;
 
+/**
+ * Result limit of a phone/email lookup (contacts only): the same as the
+ * contacts table's `kg:search:contacts` call, so a lookup returns the same
+ * contacts as the table's search box.
+ */
+const LOOKUP_MATCH_LIMIT = 50;
+
+/**
+ * Result limit of an `fts` plan: `fullTextSearch`'s default, so the
+ * in-memory post-processing filters see as many rows as before Story 91.5.
+ */
+const FTS_PLAN_MATCH_LIMIT = 100;
+
 /** Entity shape returned by traverseRelations (batchGetEntities + rowToEntity) */
 interface TraversedEntity {
   id: string;
@@ -82,7 +95,26 @@ export class NLQueryExecutor {
     return {
       results: filtered,
       query_plan: plan,
+      answered_by: 'plan',
       total: filtered.length,
+    };
+  }
+
+  /**
+   * Story 91.5: answer a phone or email lookup with the contacts matcher
+   * (`searchContacts`, Story 90.4) — no plan, no model.
+   */
+  async executeLookup(term: string): Promise<NLQueryResult> {
+    const items = await this.searchContacts(
+      term,
+      ['Contact'],
+      LOOKUP_MATCH_LIMIT
+    );
+    return {
+      results: items,
+      query_plan: null,
+      answered_by: 'lookup',
+      total: items.length,
     };
   }
 
@@ -122,16 +154,32 @@ export class NLQueryExecutor {
   }
 
   /**
-   * Full-text search via SearchServiceFacade.fullTextSearch.
+   * Keyword search through the contacts matcher (Story 91.5): the same text
+   * leg ∪ phone leg as the contacts search box, so a name the model plans as
+   * `fts` returns what deterministic search returns.
    */
   private async executeFTS(
     plan: KGQueryPlan,
     entityTypes: EntityType[]
   ): Promise<NLQueryResultItem[]> {
-    const searchTerms = plan.search_terms.join(' ');
+    return this.searchContacts(
+      plan.search_terms.join(' '),
+      entityTypes,
+      FTS_PLAN_MATCH_LIMIT
+    );
+  }
 
+  /** `searchService.searchContacts` mapped to result items. */
+  private async searchContacts(
+    query: string,
+    entityTypes: EntityType[],
+    limit: number
+  ): Promise<NLQueryResultItem[]> {
     const result = await this.withTimeout(
-      this.searchService.fullTextSearch(searchTerms, entityTypes)
+      this.searchService.searchContacts(query, {
+        entity_types: entityTypes,
+        limit,
+      })
     );
 
     if (!result.success || !result.data) {

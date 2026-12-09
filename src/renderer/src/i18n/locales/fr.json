@@ -290,6 +290,8 @@
     "tryAgain": "Réessayer",
     "emptyPendingTitle": "Aucune suggestion en attente",
     "emptyPendingDescription": "Les suggestions IA apparaîtront ici lorsque vous importerez des données ou extrairez des entités.",
+    "emptyPendingAssistantTitle": "Rien à examiner pour l'instant",
+    "emptyPendingAssistantDescription": "Les propositions d'un assistant connecté apparaissent ici.",
     "emptyDeferredTitle": "Aucune suggestion en veille",
     "emptyDeferredDescription": "Les suggestions que vous mettez en veille apparaîtront ici.",
     "emptyApprovedTitle": "Aucune suggestion approuvée",
@@ -2516,7 +2518,8 @@
       "contactCount": "{{count}} contacts"
     },
     "nlQuery": {
-      "noProvider": "La recherche en langage naturel nécessite l'IA locale (Ollama). Vérifiez Paramètres > Fournisseurs IA.",
+      "noProvider": "Répondre aux questions nécessite l'IA locale, qui n'est pas encore prête. La recherche de contacts fonctionne toujours.",
+      "tooLong": "Cette question est trop longue pour y répondre. Raccourcissez-la et posez-la à nouveau.",
       "parseError": "Je n'ai pas compris cette requête — essayez de reformuler.",
       "processing": "Compréhension de votre question...",
       "modeLabel": "Requête IA"
@@ -3177,6 +3180,10 @@
     "hops_one": "{{count}} saut",
     "hops_other": "{{count}} sauts"
   },
+  "contactSearch": {
+    "moreResults_one": "Seul le premier résultat est affiché. Précisez la recherche pour affiner la liste.",
+    "moreResults_other": "Seuls les {{count}} premiers résultats sont affichés. Précisez la recherche pour affiner la liste."
+  },
   "commandPalette": {
     "title": "Palette de commandes",
     "description": "Recherchez des contacts, entreprises ou tapez / pour les commandes. Utilisez les flèches pour naviguer et Entrée pour sélectionner.",
@@ -3184,8 +3191,9 @@
     "commandPlaceholder": "Tapez une commande...",
     "noCommandsFound": "Aucune commande trouvée.",
     "noContactsFound": "Aucun contact trouvé.",
-    "noResultsFor": "Aucun résultat pour \"{{query}}\"",
+    "noResultsFor": "Aucune correspondance exacte pour \"{{query}}\"",
     "semanticMatches": "Résultats similaires",
+    "aiInterpretation": "Réponses à votre question",
     "createNewContact": "Créer un nouveau contact",
     "createContactNamed": "Créer \"{{name}}\"",
     "startTyping": "Commencez à taper pour rechercher des contacts...",
@@ -4153,6 +4161,7 @@
       "resultCount_other": "{{count}} résultats trouvés",
       "noResults": "Aucun contact trouvé correspondant à votre requête.",
       "noProvider": "Répondre aux questions nécessite l'IA locale, qui n'est pas encore prête.",
+      "tooLong": "Cette question est trop longue pour y répondre. Raccourcissez-la et posez-la à nouveau.",
       "entityType": {
         "Contact": "Contact",
         "Company": "Entreprise",

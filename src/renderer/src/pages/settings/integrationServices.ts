@@ -9,6 +9,7 @@ import type {
   IntegrationService,
   IntegrationStatus,
 } from '../../components/settings/types';
+import { isIntegrationServiceHidden } from '../../hooks/app/integrationServiceSources';
 
 /** Per-service statuses feeding the integration cards. */
 export interface IntegrationStatuses {
@@ -21,7 +22,7 @@ export interface IntegrationStatuses {
 
 /**
  * The integration cards for Settings → Integrations, in display order. Mac
- * Contacts only on macOS.
+ * Contacts only on macOS; a card whose source is hidden is left out.
  */
 export const createIntegrationServices = (
   tSettings: (key: string) => string,
@@ -31,7 +32,8 @@ export const createIntegrationServices = (
     macContactsStatus,
     calendarStatus,
     outlookStatus,
-  }: IntegrationStatuses
+  }: IntegrationStatuses,
+  isHidden: (source: string) => boolean
 ): IntegrationService[] => {
   const services: IntegrationService[] = [
     {
@@ -78,5 +80,7 @@ export const createIntegrationServices = (
     status: outlookStatus || { connected: false },
   });
 
-  return services;
+  return services.filter(
+    (service) => !isIntegrationServiceHidden(service.id, isHidden)
+  );
 };

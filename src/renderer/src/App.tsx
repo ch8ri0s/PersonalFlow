@@ -2,12 +2,10 @@
 import React, { useEffect } from 'react';
 import { Toaster } from 'react-hot-toast';
 import { useStartupOptimization } from './hooks/app/useStartupOptimization';
-import { useGmailOAuthCompleted } from './hooks/app/useGmailOAuthCompleted';
-import { useOutlookOAuthCompleted } from './hooks/app/useOutlookOAuthCompleted';
-import { useOutlookSyncProgress } from './hooks/app/useOutlookSyncProgress';
 import { useOpenAgentActivity } from './hooks/app/useOpenAgentActivity';
 import { useOpenAgentAccess } from './hooks/app/useOpenAgentAccess';
 import { GlobalConfirmationModal } from './components/GlobalConfirmationModal';
+import { HiddenSourceListeners } from './components/HiddenSourceListeners';
 import { getToastConfig } from './config/toastConfig';
 import { useTheme } from './hooks/app/useTheme';
 
@@ -28,9 +26,6 @@ const App: React.FC = () => {
   const { deferredAsyncAction } = useStartupOptimization();
   const { isDarkMode } = useTheme();
   const toastConfig = getToastConfig(isDarkMode);
-  useGmailOAuthCompleted();
-  useOutlookOAuthCompleted();
-  useOutlookSyncProgress();
   useOpenAgentActivity();
   useOpenAgentAccess();
 
@@ -43,6 +38,8 @@ const App: React.FC = () => {
 
   return (
     <>
+      {/* Gmail / Outlook listeners, unmounted while hidden (Story 89.2) */}
+      <HiddenSourceListeners />
       <div className="App">
         <AppRoutes />
       </div>

@@ -95,7 +95,7 @@
     "src/renderer/src/hooks/activity/useActivityCenter.ts": [
       {
         "name": "useActivityCenter",
-        "lines": 243
+        "lines": 240
       }
     ],
     "src/renderer/src/hooks/ai/useExtractionStatus.ts": [
@@ -113,7 +113,7 @@
     "src/renderer/src/hooks/app/useIntegrationStatus.ts": [
       {
         "name": "useIntegrationStatus",
-        "lines": 261
+        "lines": 254
       }
     ],
     "src/renderer/src/hooks/app/useToast.ts": [

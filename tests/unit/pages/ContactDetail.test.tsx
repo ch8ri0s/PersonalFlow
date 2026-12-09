@@ -610,6 +610,20 @@ const createGetDetailResponse = (
   },
 });
 
+import {
+  resetHiddenSourcesForTests as resetHiddenSourcesForListTests,
+  setHiddenSourcesForTests as setHiddenSourcesForListTests,
+} from '../../../src/renderer/src/hooks/app/useHiddenSources';
+
+// Story 89.2 (AD-31): these tests pin today's behaviour, so they run with the
+// hidden-sources list inactive; list-active tests switch it back on.
+beforeEach(() => {
+  setHiddenSourcesForListTests([]);
+});
+afterEach(() => {
+  resetHiddenSourcesForListTests();
+});
+
 describe('ContactDetail Page', () => {
   const user = userEvent.setup();
 
@@ -1019,6 +1033,32 @@ describe('ContactDetail Page', () => {
           calls
         )
       );
+    });
+
+    // Story 89.2 (AD-31): with LinkedIn hidden there is no Enrich action and
+    // the column never mounts, even when remembered in the session.
+    it('offers no Enrich and never mounts the column while LinkedIn is hidden', async () => {
+      setHiddenSourcesForListTests([
+        'gmail',
+        'linkedin',
+        'calendar',
+        'outlook',
+      ]);
+      rememberLinkedInColumn(true);
+      renderContactDetail();
+
+      await screen.findByTestId('contact-tab-information');
+      expect(screen.queryByTestId('contact-enrich-btn')).toBeNull();
+      expect(screen.queryByTestId('linkedin-column')).toBeNull();
+      expect(useUIStore.getState().enhancementSidebarOpen).toBe(false);
+    });
+
+    it('reopens the remembered column while the list is inactive', async () => {
+      rememberLinkedInColumn(true);
+      renderContactDetail();
+
+      expect(await screen.findByTestId('linkedin-column')).toBeInTheDocument();
+      expect(screen.getByTestId('contact-enrich-btn')).toBeInTheDocument();
     });
 
     it('logs a warning, without throwing, when that refetch fails', async () => {

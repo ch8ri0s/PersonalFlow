@@ -214,7 +214,6 @@ describe('Onboarding routing gating', () => {
     it.each([
       ['/welcome', 'welcome'],
       ['/onboarding/manual', 'manual-onboarding'],
-      ['/oauth/callback', 'oauth-callback'],
     ])('renders %s without the shell', async (path, testId) => {
       mockOnboarding(false);
       await renderRoutesAt(path);
@@ -311,6 +310,53 @@ describe('Onboarding routing gating', () => {
         ).not.toBeInTheDocument();
       }
     );
+  });
+
+  // Story 89.2 (AD-31): the OAuth callback page only completes a Gmail
+  // connect. The route stays registered either way (never the shell's `*`).
+  describe('Story 89.2: /oauth/callback follows the hidden list', () => {
+    const setHidden = async (list: readonly string[]) => {
+      const { setHiddenSourcesForTests } =
+        await import('../../../src/renderer/src/hooks/app/useHiddenSources');
+      setHiddenSourcesForTests(list);
+    };
+
+    it('renders /oauth/callback without the shell while the list is inactive', async () => {
+      await setHidden([]);
+      mockOnboarding(false);
+      await renderRoutesAt('/oauth/callback');
+
+      expect(await screen.findByTestId('oauth-callback')).toBeInTheDocument();
+      expect(screen.queryByTestId('app-shell')).not.toBeInTheDocument();
+      expect(shellMounts.count).toBe(0);
+    });
+
+    it('redirects /oauth/callback home, never mounting OAuthCallback, while the full list is active', async () => {
+      await setHidden(['gmail', 'linkedin', 'calendar', 'outlook']);
+      mockOnboarding(true);
+      await renderRoutesAt('/oauth/callback');
+
+      expect(await screen.findByTestId('dashboard')).toBeInTheDocument();
+      expect(screen.queryByTestId('oauth-callback')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('not-found')).not.toBeInTheDocument();
+    });
+
+    it('redirects /oauth/callback while Gmail alone is hidden (calendar visible)', async () => {
+      await setHidden(['gmail']);
+      mockOnboarding(true);
+      await renderRoutesAt('/oauth/callback');
+
+      expect(await screen.findByTestId('dashboard')).toBeInTheDocument();
+      expect(screen.queryByTestId('oauth-callback')).not.toBeInTheDocument();
+    });
+
+    it('keeps the callback while Gmail is visible, even with calendar hidden', async () => {
+      await setHidden(['calendar']);
+      mockOnboarding(false);
+      await renderRoutesAt('/oauth/callback');
+
+      expect(await screen.findByTestId('oauth-callback')).toBeInTheDocument();
+    });
   });
 
   describe('Story 93.3: hidden legacy routes (AD-31)', () => {

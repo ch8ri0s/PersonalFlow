@@ -267,6 +267,7 @@ exports[`IPC Contract Integrity > channel snapshot > registered channel list mat
   "kg:settings:getAll",
   "kg:settings:getDatabaseInfo",
   "kg:settings:getEncryptionStatus",
+  "kg:settings:getHiddenSources",
   "kg:settings:getNotesPath",
   "kg:settings:listAssistants",
   "kg:settings:registerAssistant",

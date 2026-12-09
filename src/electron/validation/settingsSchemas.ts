@@ -44,6 +44,9 @@ export const settingsBatchUpdateSchema = z.object({
 
 /** `kg:settings:listAssistants` takes no parameters (Story 92.4). */
 export const settingsListAssistantsSchema = z.object({}).strict();
+
+/** `kg:settings:getHiddenSources` takes no parameters (Story 89.2, AD-31). */
+export const settingsGetHiddenSourcesSchema = z.object({}).strict();
 /**
  * Hosts the config writer can place PersonalFLOW into (Story 92.3): the
  * host-table row ids only. `chatgpt-desktop` is a label id with no row.
@@ -72,6 +75,7 @@ export const settingsSchemas = {
   update: settingsUpdateSchema,
   batchUpdate: settingsBatchUpdateSchema,
   listAssistants: settingsListAssistantsSchema,
+  getHiddenSources: settingsGetHiddenSourcesSchema,
   registerAssistant: settingsRegisterAssistantSchema,
   /** Story 92.5: the same shape as `registerAssistant` (host-table ids). */
   connectAssistant: settingsRegisterAssistantSchema,

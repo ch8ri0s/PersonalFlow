@@ -53,6 +53,10 @@ export {
   type ContactEntityRow,
 } from './ContactPhoneRepository';
 export {
+  ContactEmailRepository,
+  type ContactEmailRow,
+} from './ContactEmailRepository';
+export {
   GapDispositionRepository,
   type MergeAncestorRow,
   type RelationWriteRow,

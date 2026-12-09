@@ -32,6 +32,10 @@ import { useUIStore } from '../../stores/uiStore';
 import type { ClassicRouter } from '../../stores/uiStore';
 import { initialGraphMode } from '../../stores/ui/graphSlice';
 import { logger } from '../../utils/logger';
+import {
+  setHiddenSourcesForTests,
+  resetHiddenSourcesForTests,
+} from '../../hooks/app/useHiddenSources';
 
 const { navigateInstances, shellMountNavigation, onboarding } = vi.hoisted(
   () => ({
@@ -161,6 +165,9 @@ const renderRoutesAt = (path: string) =>
 
 describe('AppRoutes — router registration for navigateClassic (Story 86.6)', () => {
   beforeEach(() => {
+    // The OAuth callback is pinned with the hidden-sources list inactive
+    // (Story 89.2 redirects it while Gmail is hidden).
+    setHiddenSourcesForTests([]);
     localStorage.clear();
     registerSpy.mockClear();
     navigateInstances.length = 0;
@@ -178,6 +185,7 @@ describe('AppRoutes — router registration for navigateClassic (Story 86.6)', (
   });
 
   afterEach(() => {
+    resetHiddenSourcesForTests();
     useUIStore.setState({ registerClassicRouter: realRegister });
     vi.restoreAllMocks();
     localStorage.clear();

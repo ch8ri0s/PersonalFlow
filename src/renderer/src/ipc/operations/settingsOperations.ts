@@ -197,6 +197,9 @@ export interface SettingsOperations {
   /** The assistant picker's rows for this platform (read-only). Channel: kg:settings:listAssistants */
   listAssistants: () => Promise<ServiceResult<AssistantPickerRow[]>>;
 
+  /** AD-31's hidden-sources list (plugin names, read-only). Channel: kg:settings:getHiddenSources */
+  getHiddenSources: () => Promise<ServiceResult<string[]>>;
+
   /** Show database folder in OS file manager. Channel: kg:settings:showDatabaseFolder */
   showDatabaseFolder: () => Promise<ServiceResult<void>>;
 

@@ -28,6 +28,8 @@ i18n.use(initReactI18next).init({
         // assignment below is the one that applies.)
         // Story 91.4: local AI status sentences — the real catalog
         localAiStatus: enLocale.localAiStatus,
+        // Story 90.3: the contacts search "more results" hint — the real catalog
+        contactSearch: enLocale.contactSearch,
         // Import essential translations for tests
         common: {
           save: 'Save',
@@ -198,6 +200,14 @@ i18n.use(initReactI18next).init({
           emptyPendingTitle: 'No pending suggestions',
           emptyPendingDescription:
             'AI suggestions will appear here when you import data or extract entities.',
+          // Story 89.3: the tag-scan button and the pending tab's copy while
+          // Gmail is hidden — the real catalog.
+          scanForTags: enLocale.suggestions.scanForTags,
+          scanningForTags: enLocale.suggestions.scanningForTags,
+          emptyPendingAssistantTitle:
+            enLocale.suggestions.emptyPendingAssistantTitle,
+          emptyPendingAssistantDescription:
+            enLocale.suggestions.emptyPendingAssistantDescription,
           emptyDeferredTitle: 'No snoozed suggestions',
           emptyDeferredDescription:
             'Suggestions you snooze for later review will appear here.',
@@ -218,6 +228,8 @@ i18n.use(initReactI18next).init({
           scanProgressLabel: 'Duplicate scan progress',
           scanProgressStatus: '{{percent}}% complete',
           scanProgressStatusWithStage: '{{stage}} — {{percent}}% complete',
+          // Story 91.5: the palette's plain-language question sentences.
+          nlQuery: enLocale.intelligence.nlQuery,
         },
         linkedinTab: {
           column: {
@@ -1011,8 +1023,9 @@ i18n.use(initReactI18next).init({
           commandPlaceholder: 'Type a command...',
           noCommandsFound: 'No commands found.',
           noContactsFound: 'No contacts found.',
-          noResultsFor: 'No results for "{{query}}"',
+          noResultsFor: 'No exact matches for "{{query}}"',
           semanticMatches: 'Similar matches',
+          aiInterpretation: 'Answers to your question',
           semanticNotReady:
             'Semantic search is not ready yet, so only exact matches are shown.',
           createNewContact: 'Create new contact',
@@ -1316,6 +1329,8 @@ i18n.use(initReactI18next).init({
           inputPlaceholder: enLocale.chat.inputPlaceholder,
           sendLabel: enLocale.chat.sendLabel,
           localAiNotReady: enLocale.chat.localAiNotReady,
+          // Story 91.5: query replies (no provider, too long, no results).
+          query: enLocale.chat.query,
           clarifyDefault:
             'I could not extract enough information. Please include a name, email, or company.',
           extractionError:

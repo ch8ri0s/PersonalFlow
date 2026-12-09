@@ -19,6 +19,14 @@ export const HIDDEN_SOURCES = [
 
 export type HiddenSource = (typeof HIDDEN_SOURCES)[number];
 
+/**
+ * The sources the email/calendar tag workflow reads (Gmail headers, calendar
+ * events). Main registers `emailTagWorkflowHandlers` and the Suggestions view
+ * offers "Scan for tags" only while not all of them are hidden (Story 89.3):
+ * one list, so the renderer never offers a channel main did not register.
+ */
+export const EMAIL_TAG_WORKFLOW_SOURCES = ['gmail', 'calendar'] as const;
+
 /** True when `name` (a plugin or connector name) is on the hidden list. */
 export function isHiddenSource(name: string): boolean {
   const normalized = String(name).trim().toLowerCase();

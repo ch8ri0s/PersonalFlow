@@ -838,8 +838,8 @@ development_status:
   # Order: 89 ∥ 90 ∥ 91, then 92, 93, 94. Cross-epic: 91-5 needs 90-4; 91-9, 92-4 need 90-7.
   epic-89: in-progress # Only the sources this release supports (6 stories)
   89-1-the-hidden-sources-never-start: done # spec done (PR #1144); this flip lands with the PR merge to dev
-  89-2-no-screen-offers-a-hidden-source: backlog
-  89-3-the-suggestions-view-no-longer-scans-a-mailbox: backlog
+  89-2-no-screen-offers-a-hidden-source: done
+  89-3-the-suggestions-view-no-longer-scans-a-mailbox: done
   89-4-assistants-are-never-pointed-to-a-hidden-source: backlog
   89-5-last-contacted-counts-only-what-i-or-an-assistant-recorded: backlog
   89-6-hidden-source-entry-point-inventory-and-fresh-install-check: backlog
@@ -847,9 +847,9 @@ development_status:
   epic-90: in-progress # Contacts in and found without any AI (8 stories)
   90-1-import-vcard-files-from-the-contacts-page: done # merged #1146; post-merge review pass 2 (2026-12-09): 12 patched in fix/90-1-review-followups
   90-2-windows-export-steps-on-the-import-page: backlog
-  90-3-find-a-contact-by-name-or-email-with-no-model: backlog
+  90-3-find-a-contact-by-name-or-email-with-no-model: done # lands with its PR (squash-merge to dev)
   90-4-find-a-contact-by-phone-whatever-the-formatting: done # lands with its PR (squash-merge to dev)
-  90-5-search-results-first-ai-beside-them: backlog
+  90-5-search-results-first-ai-beside-them: done # lands with its PR (squash-merge to dev)
   90-6-assistants-find-the-same-contacts-as-search: backlog
   90-7-shared-setup-building-blocks: done
   90-8-the-graph-and-contacts-list-with-nothing-set-up: backlog
@@ -859,7 +859,7 @@ development_status:
   91-2-one-status-read-with-eight-states: done
   91-3-no-bundled-model-and-no-cloud-ai: done
   91-4-in-app-chat-runs-on-local-ai: done # Story 91.4 build (bmad-build); spec-91-4-in-app-chat-runs-on-local-ai.md
-  91-5-ask-about-my-contacts-in-plain-language: backlog
+  91-5-ask-about-my-contacts-in-plain-language: done # Story 91.5 build (bmad-build), flipped in the PR so the merge marks it done; spec-91-5-ask-about-my-contacts-in-plain-language.md
   91-6-evaluate-the-default-model: backlog
   91-7-extraction-never-loses-what-i-typed: backlog
   91-8-the-duplicate-check-never-auto-merges-without-ai: backlog

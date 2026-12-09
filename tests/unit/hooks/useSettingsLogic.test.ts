@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { renderHook, act, waitFor } from '@testing-library/react';
 import { useSettingsLogic } from '../../../src/renderer/src/pages/settings/useSettingsLogic';
 
@@ -28,6 +28,20 @@ vi.mock('../../../src/renderer/src/hooks/app/useIntegrationStatus', () => ({
 import { useSettings } from '../../../src/renderer/src/hooks/app/useSettings';
 import { useSettingsSearch } from '../../../src/renderer/src/hooks/ui/useSettingsSearch';
 import { useIntegrationStatus } from '../../../src/renderer/src/hooks/app/useIntegrationStatus';
+
+import {
+  resetHiddenSourcesForTests as resetHiddenSourcesForListTests,
+  setHiddenSourcesForTests as setHiddenSourcesForListTests,
+} from '../../../src/renderer/src/hooks/app/useHiddenSources';
+
+// Story 89.2 (AD-31): these tests pin today's behaviour, so they run with the
+// hidden-sources list inactive; list-active tests switch it back on.
+beforeEach(() => {
+  setHiddenSourcesForListTests([]);
+});
+afterEach(() => {
+  resetHiddenSourcesForListTests();
+});
 
 describe('useSettingsLogic', () => {
   const mockSettings = {
@@ -416,5 +430,48 @@ describe('useSettingsLogic', () => {
 
     expect(result.current.searchQuery).toBe(mockSearchQuery);
     expect(result.current.searchResults).toEqual(mockSearchResults);
+  });
+
+  // Story 89.2 (AD-31): with the list active, no hidden card and no search
+  // item named after a hidden source is offered.
+  describe('hidden sources (Story 89.2)', () => {
+    const searchItemIds = (): string[] =>
+      (useSettingsSearch as any).mock.calls
+        .at(-1)[0]
+        .map((item: { id: string }) => item.id);
+
+    it('offers no hidden card or search item while the list is active', () => {
+      setHiddenSourcesForListTests([
+        'gmail',
+        'linkedin',
+        'calendar',
+        'outlook',
+      ]);
+      const { result } = renderHook(() =>
+        useSettingsLogic('light', mockSetThemeMode)
+      );
+
+      const ids = result.current.integrationServices.map((s) => s.id);
+      for (const hidden of ['gmail', 'linkedin', 'calendar', 'outlook']) {
+        expect(ids).not.toContain(hidden);
+        expect(searchItemIds()).not.toContain(hidden);
+      }
+      expect(searchItemIds()).not.toContain('capture-health');
+      expect(searchItemIds()).toContain('apple-contacts');
+    });
+
+    it('offers them while the list is inactive', () => {
+      const { result } = renderHook(() =>
+        useSettingsLogic('light', mockSetThemeMode)
+      );
+
+      const ids = result.current.integrationServices.map((s) => s.id);
+      expect(ids).toEqual(
+        expect.arrayContaining(['gmail', 'linkedin', 'calendar', 'outlook'])
+      );
+      expect(searchItemIds()).toEqual(
+        expect.arrayContaining(['gmail', 'linkedin', 'capture-health'])
+      );
+    });
   });
 });

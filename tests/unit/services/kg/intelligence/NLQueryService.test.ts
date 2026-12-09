@@ -26,7 +26,17 @@ vi.mock('../../../../../src/utils/logger', () => ({
 
 // ─── Imports after mocks ────────────────────────────────────────────────────
 
-import { NLQueryService } from '../../../../../src/services/kg/intelligence/NLQueryService';
+import {
+  NLQueryService,
+  readinessFromLocalAIStatus,
+} from '../../../../../src/services/kg/intelligence/NLQueryService';
+import { NLQueryExecutor } from '../../../../../src/services/kg/intelligence/NLQueryExecutor';
+import {
+  NL_QUERY_MAX_OUTPUT_TOKENS,
+  buildSystemPrompt,
+  buildUserPrompt,
+  questionFitsContext,
+} from '../../../../../src/services/kg/intelligence/nl-query-prompts';
 import { AIProviderManager } from '../../../../../src/services/ai/AIProviderManager';
 import { OllamaProvider } from '../../../../../src/services/ai/OllamaProvider';
 import { AIModeProviderUnavailableError } from '../../../../../src/services/ai/types';
@@ -57,6 +67,7 @@ const QUERY_RESULT: NLQueryResult = {
     },
   ],
   query_plan: VALID_PLAN,
+  answered_by: 'plan',
   total: 1,
 };
 
@@ -270,8 +281,20 @@ describe('NLQueryService over the real generation port', () => {
       const body = stub.chatCalls()[0].body!;
       expect(body.model).toBe('qwen3.5:9b-q4_K_M');
       expect(body.options.num_ctx).toBe(8192);
+      // Story 91.5: the budget's output reserve is sent as num_predict.
+      expect(body.options.num_predict).toBe(NL_QUERY_MAX_OUTPUT_TOKENS);
       expect(body.think).toBe(false);
       expect(body.format).toMatchObject({ type: 'object' });
+      // Story 91.5: the budget counts only system + prompt, so the request
+      // must carry nothing else in its messages (the schema travels as
+      // `format`, not as prompt text).
+      const messageBytes = (body.messages as Array<{ content: string }>)
+        .map((m) => Buffer.byteLength(m.content, 'utf8'))
+        .reduce((sum, n) => sum + n, 0);
+      expect(messageBytes).toBe(
+        Buffer.byteLength(buildSystemPrompt(), 'utf8') +
+          Buffer.byteLength(buildUserPrompt('find alice'), 'utf8')
+      );
     } finally {
       stub.restore();
     }
@@ -372,3 +395,231 @@ describe('NLQueryService over the real generation port', () => {
     }
   });
 });
+
+// ─── Story 91.5: budget → lookup → gate → plan ──────────────────────────────
+
+describe('NLQueryService order (Story 91.5)', () => {
+  /** Contacts matcher stub: ids depend on the query, so parity is visible. */
+  function makeSearchService() {
+    const byQuery: Record<string, string[]> = {
+      '079 123 45 67': ['c-phone-1', 'c-phone-2'],
+      '+41 (79) 123-45-67': ['c-phone-1', 'c-phone-2', 'c-phone-3'],
+      'anna@example.com': ['c-anna'],
+    };
+    return {
+      searchContacts: vi.fn(async (query: string) => ({
+        success: true,
+        data: (byQuery[query] ?? []).map((id) => ({
+          entity: { id, type: 'Contact', name: id, properties: {} },
+          score: 1,
+        })),
+      })),
+      fullTextSearch: vi.fn(),
+      semanticSearch: vi.fn(),
+    };
+  }
+
+  function makePortMock() {
+    return {
+      generateObject: vi.fn().mockResolvedValue({ output: VALID_PLAN }),
+      generateText: vi.fn(),
+      classifySender: vi.fn(),
+    };
+  }
+
+  function readiness(state: string | Error) {
+    return readinessFromLocalAIStatus({
+      getLocalAIStatus: vi.fn(async () => {
+        if (state instanceof Error) throw state;
+        return { state };
+      }),
+    });
+  }
+
+  function build(state: string | Error = 'ready') {
+    const searchService = makeSearchService();
+    const port = makePortMock();
+    const executor = new NLQueryExecutor(searchService as any, {
+      traverseRelations: vi.fn(),
+    } as any);
+    const service = new NLQueryService(
+      port as any,
+      executor,
+      readiness(state)
+    );
+    return { service, port, searchService };
+  }
+
+  async function directIds(
+    searchService: ReturnType<typeof makeSearchService>,
+    term: string
+  ): Promise<string[]> {
+    const direct = await searchService.searchContacts(term);
+    return direct.data.map((item) => item.entity.id);
+  }
+
+  it.each([
+    ['who has 079 123 45 67', '079 123 45 67', 'not_running'],
+    ['who has +41 (79) 123-45-67', '+41 (79) 123-45-67', 'not_installed'],
+    ['whose email is anna@example.com?', 'anna@example.com', 'ready'],
+    ['who has 079 123 45 67', '079 123 45 67', 'model_missing'],
+  ])(
+    'lookup %j returns the same contacts as searchContacts(%j) in state %s, port never called',
+    async (question, term, state) => {
+      const { service, port, searchService } = build(state);
+
+      const result = await service.query({ query: question });
+
+      expect(result.success).toBe(true);
+      expect(result.data?.answered_by).toBe('lookup');
+      expect(result.data?.query_plan).toBeNull();
+      expect(searchService.searchContacts).toHaveBeenCalledWith(term, {
+        entity_types: ['Contact'],
+        limit: 50,
+      });
+      const ids = result.data!.results.map((r) => r.entity_id);
+      expect(ids).toEqual(await directIds(searchService, term));
+      expect(port.generateObject).not.toHaveBeenCalled();
+    }
+  );
+
+  it('a lookup answers even when the status read throws', async () => {
+    const { service, port } = build(new Error('ipc down'));
+
+    const result = await service.query({ query: 'who has 079 123 45 67' });
+
+    expect(result.success).toBe(true);
+    expect(port.generateObject).not.toHaveBeenCalled();
+  });
+
+  it('ready: a plain question is planned through the port (task query, maxOutputTokens)', async () => {
+    const { service, port } = build('ready');
+
+    const result = await service.query({ query: 'who works at Acme?' });
+
+    expect(result.success).toBe(true);
+    expect(result.data?.answered_by).toBe('plan');
+    expect(port.generateObject).toHaveBeenCalledTimes(1);
+    const request = port.generateObject.mock.calls[0][0];
+    expect(request.task).toBe('query');
+    expect(request.maxOutputTokens).toBe(NL_QUERY_MAX_OUTPUT_TOKENS);
+  });
+
+  it('the retry request also sends maxOutputTokens', async () => {
+    const { service, port } = build('ready');
+    port.generateObject
+      .mockResolvedValueOnce({ output: null, error: 'bad' })
+      .mockResolvedValueOnce({ output: VALID_PLAN });
+
+    await service.query({ query: 'who works at Acme?' });
+
+    expect(port.generateObject).toHaveBeenCalledTimes(2);
+    expect(port.generateObject.mock.calls[1][0].maxOutputTokens).toBe(
+      NL_QUERY_MAX_OUTPUT_TOKENS
+    );
+  });
+
+  it.each(['who did I meet in 2024?', 'who did I meet since 2024-01-15?'])(
+    'a year or date is not a lookup: %j takes the plan path',
+    async (question) => {
+      const { service, port } = build('ready');
+
+      const result = await service.query({ query: question });
+
+      expect(result.data?.answered_by).toBe('plan');
+      expect(port.generateObject).toHaveBeenCalledTimes(1);
+    }
+  );
+
+  it.each([
+    'not_running',
+    'not_installed',
+    'ollama_outdated',
+    'model_missing',
+    'other_model_available',
+    'below_memory_floor',
+    'os_unsupported',
+  ])('not ready (%s): NO_PROVIDER, port not called', async (state) => {
+    const { service, port } = build(state);
+
+    const result = await service.query({ query: 'who works at Acme?' });
+
+    expect(result).toEqual({
+      success: false,
+      error_code: 'NL_QUERY_NO_PROVIDER',
+    });
+    expect(port.generateObject).not.toHaveBeenCalled();
+  });
+
+  it('a status read that throws counts as not ready', async () => {
+    const { service, port } = build(new Error('status read failed'));
+
+    const result = await service.query({ query: 'who works at Acme?' });
+
+    expect(result.error_code).toBe('NL_QUERY_NO_PROVIDER');
+    expect(port.generateObject).not.toHaveBeenCalled();
+  });
+
+  it('no gate wired: the port is called as before', async () => {
+    const port = makePortMock();
+    const service = new NLQueryService(port as any, makeExecutor());
+
+    await service.query({ query: 'who works at Acme?' });
+
+    expect(port.generateObject).toHaveBeenCalledTimes(1);
+  });
+
+  describe('num_ctx budget', () => {
+    /** Largest question of `unit` repeats that still fits the budget. */
+    function largestFitting(unit: string): number {
+      let low = 0;
+      let high = 20_000;
+      while (low < high) {
+        const mid = Math.ceil((low + high) / 2);
+        if (questionFitsContext(unit.repeat(mid))) low = mid;
+        else high = mid - 1;
+      }
+      return low;
+    }
+
+    it('accepts the largest fitting question and refuses one more character, port never called', async () => {
+      const n = largestFitting('a');
+      expect(n).toBeGreaterThan(0);
+
+      const fits = build('ready');
+      const accepted = await fits.service.query({ query: 'a'.repeat(n) });
+      expect(accepted.success).toBe(true);
+      expect(fits.port.generateObject).toHaveBeenCalledTimes(1);
+      // Never cut: the whole question reaches the prompt.
+      expect(fits.port.generateObject.mock.calls[0][0].prompt).toContain(
+        'a'.repeat(n)
+      );
+
+      const over = build('ready');
+      const refused = await over.service.query({
+        query: 'a'.repeat(n + 1),
+      });
+      expect(refused).toEqual({
+        success: false,
+        error_code: 'NL_QUERY_TOO_LONG',
+      });
+      expect(over.port.generateObject).not.toHaveBeenCalled();
+    });
+
+    it('counts bytes, not characters: multi-byte text is refused earlier', () => {
+      expect(largestFitting('é')).toBeLessThan(largestFitting('a'));
+    });
+
+    it('refuses an over-budget question before the lookup and the gate', async () => {
+      const { service, port, searchService } = build(new Error('no status'));
+      const question = `who has 079 123 45 67 ${'x'.repeat(10_000)}`;
+
+      const result = await service.query({ query: question });
+
+      expect(result.error_code).toBe('NL_QUERY_TOO_LONG');
+      expect(searchService.searchContacts).not.toHaveBeenCalled();
+      expect(port.generateObject).not.toHaveBeenCalled();
+    });
+  });
+});
+

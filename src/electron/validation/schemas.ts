@@ -102,6 +102,7 @@ export {
   settingsUpdateSchema,
   settingsBatchUpdateSchema,
   settingsListAssistantsSchema,
+  settingsGetHiddenSourcesSchema,
   settingsSchemas,
 } from './settingsSchemas';
 export {

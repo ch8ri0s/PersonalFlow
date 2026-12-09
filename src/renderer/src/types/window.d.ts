@@ -163,7 +163,9 @@ interface NLQueryResultItemData {
 
 interface NLQueryResultData {
   results: NLQueryResultItemData[];
-  queryPlan: Record<string, unknown>;
+  /** Null when a phone/email lookup answered without the model (Story 91.5). */
+  queryPlan: Record<string, unknown> | null;
+  answeredBy: 'lookup' | 'plan';
   total: number;
 }
 

@@ -27,13 +27,24 @@ export interface UseCaptureDiagnosticsReturn {
   refresh: () => Promise<void>;
 }
 
-export function useCaptureDiagnostics(): UseCaptureDiagnosticsReturn {
+export interface UseCaptureDiagnosticsOptions {
+  /**
+   * `false` while the LinkedIn source is hidden (Story 89.2, AD-31): no read
+   * is made, `refresh` does nothing and the state stays empty, not loading.
+   */
+  enabled?: boolean;
+}
+
+export function useCaptureDiagnostics({
+  enabled = true,
+}: UseCaptureDiagnosticsOptions = {}): UseCaptureDiagnosticsReturn {
   const [data, setData] = useState<CaptureDiagnostics | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(enabled);
   const [error, setError] = useState<string | null>(null);
   const mountedRef = useRef(true);
 
   const refresh = useCallback(async () => {
+    if (!enabled) return;
     setLoading(true);
     try {
       const result = await linkedinClient.getCaptureDiagnostics();
@@ -51,7 +62,7 @@ export function useCaptureDiagnostics(): UseCaptureDiagnosticsReturn {
     } finally {
       if (mountedRef.current) setLoading(false);
     }
-  }, []);
+  }, [enabled]);
 
   useEffect(() => {
     mountedRef.current = true;

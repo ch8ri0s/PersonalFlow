@@ -290,6 +290,8 @@
     "tryAgain": "Try again",
     "emptyPendingTitle": "No pending suggestions",
     "emptyPendingDescription": "AI suggestions will appear here when you import data or extract entities.",
+    "emptyPendingAssistantTitle": "Nothing to review yet",
+    "emptyPendingAssistantDescription": "Proposals from a connected assistant appear here.",
     "emptyDeferredTitle": "No snoozed suggestions",
     "emptyDeferredDescription": "Suggestions you snooze for later review will appear here.",
     "emptyApprovedTitle": "No approved suggestions",
@@ -2521,7 +2523,8 @@
       "contactCount": "{{count}} contacts"
     },
     "nlQuery": {
-      "noProvider": "Natural language search needs local AI (Ollama). Check Settings > AI Providers.",
+      "noProvider": "Answering questions needs local AI, which is not ready yet. Contact search still works.",
+      "tooLong": "That question is too long to answer. Please shorten it and ask again.",
       "parseError": "I couldn't understand that query — try rephrasing.",
       "processing": "Understanding your question...",
       "modeLabel": "AI Query"
@@ -3177,6 +3180,10 @@
     "hops_one": "{{count}} hop",
     "hops_other": "{{count}} hops"
   },
+  "contactSearch": {
+    "moreResults_one": "Only the first result is shown. Type more to narrow the search.",
+    "moreResults_other": "Only the first {{count}} results are shown. Type more to narrow the search."
+  },
   "commandPalette": {
     "title": "Command Palette",
     "description": "Search contacts, companies or type / for commands. Use arrow keys to navigate and Enter to select.",
@@ -3184,8 +3191,9 @@
     "commandPlaceholder": "Type a command...",
     "noCommandsFound": "No commands found.",
     "noContactsFound": "No contacts found.",
-    "noResultsFor": "No results for \"{{query}}\"",
+    "noResultsFor": "No exact matches for \"{{query}}\"",
     "semanticMatches": "Similar matches",
+    "aiInterpretation": "Answers to your question",
     "createNewContact": "Create new contact",
     "createContactNamed": "Create \"{{name}}\"",
     "startTyping": "Start typing to search contacts...",
@@ -4153,6 +4161,7 @@
       "resultCount_other": "{{count}} results found",
       "noResults": "No contacts found matching your query.",
       "noProvider": "Answering questions needs local AI, which is not ready yet.",
+      "tooLong": "That question is too long to answer. Please shorten it and ask again.",
       "entityType": {
         "Contact": "Contact",
         "Company": "Company",

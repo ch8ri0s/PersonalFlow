@@ -7,7 +7,7 @@
  * REAL i18next instance from tests/setup/i18n-setup.ts, so assertions use
  * the English copy or stable testids.
  */
-import { vi, describe, it, expect, beforeEach } from 'vitest';
+import { vi, describe, it, expect, beforeEach, afterEach } from 'vitest';
 import React from 'react';
 import {
   act,
@@ -28,18 +28,25 @@ let hookState: {
   error: string | null;
 };
 
-const { mockGetSyncHealth, mockSettingsGet, mockOutlookHealth } = vi.hoisted(
-  () => ({
-    mockGetSyncHealth: vi.fn(),
-    mockSettingsGet: vi.fn(),
-    mockOutlookHealth: vi.fn(),
-  })
-);
+const {
+  mockGetSyncHealth,
+  mockSettingsGet,
+  mockOutlookHealth,
+  mockUseCaptureDiagnostics,
+} = vi.hoisted(() => ({
+  mockGetSyncHealth: vi.fn(),
+  mockSettingsGet: vi.fn(),
+  mockOutlookHealth: vi.fn(),
+  mockUseCaptureDiagnostics: vi.fn(),
+}));
 
 vi.mock(
   '../../../../../src/renderer/src/hooks/app/useCaptureDiagnostics',
   () => ({
-    useCaptureDiagnostics: () => ({ ...hookState, refresh: mockRefresh }),
+    useCaptureDiagnostics: (options: unknown) => {
+      mockUseCaptureDiagnostics(options);
+      return { ...hookState, refresh: mockRefresh };
+    },
   })
 );
 
@@ -88,6 +95,20 @@ beforeEach(() => {
     },
   });
   mockSettingsGet.mockResolvedValue({ success: true, data: 0 });
+});
+
+import {
+  resetHiddenSourcesForTests as resetHiddenSourcesForListTests,
+  setHiddenSourcesForTests as setHiddenSourcesForListTests,
+} from '../../../../../src/renderer/src/hooks/app/useHiddenSources';
+
+// Story 89.2 (AD-31): these tests pin today's behaviour, so they run with the
+// hidden-sources list inactive; list-active tests switch it back on.
+beforeEach(() => {
+  setHiddenSourcesForListTests([]);
+});
+afterEach(() => {
+  resetHiddenSourcesForListTests();
 });
 
 describe('DiagnosticsPanel — capture health', () => {
@@ -516,4 +537,53 @@ describe('DiagnosticsPanel — consent backfill failures (Story 62.6 AC11)', () 
       ).toBeNull();
     }
   );
+});
+
+// Story 89.2 (AD-31): with the list active, the LinkedIn capture snapshot is
+// neither read nor shown, and only Apple Contacts gets a connector row (no
+// `outlook:*` call).
+describe('DiagnosticsPanel — hidden sources (Story 89.2)', () => {
+  it('reads and shows no capture snapshot and lists Apple Contacts only while the list is active', async () => {
+    setHiddenSourcesForListTests(['gmail', 'linkedin', 'calendar', 'outlook']);
+    render(<DiagnosticsPanel />);
+
+    await screen.findByTestId('connector-sync-health-appleContacts-readout');
+    expect(mockUseCaptureDiagnostics).toHaveBeenLastCalledWith({
+      enabled: false,
+    });
+    expect(
+      screen.queryByTestId('diagnostics-capture-health')
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByTestId('diagnostics-offline-queue')
+    ).not.toBeInTheDocument();
+    // Even with a snapshot on hand, the header names no report time.
+    expect(
+      screen.queryByTestId('diagnostics-last-reported')
+    ).not.toBeInTheDocument();
+    for (const id of ['outlook', 'gmail', 'linkedin', 'calendar']) {
+      expect(
+        screen.queryByTestId(`connector-sync-health-${id}`)
+      ).not.toBeInTheDocument();
+    }
+    expect(mockOutlookHealth).not.toHaveBeenCalled();
+  });
+
+  it('reads the capture snapshot and lists every connector while the list is inactive', async () => {
+    render(<DiagnosticsPanel />);
+
+    expect(
+      await screen.findByTestId('diagnostics-capture-health')
+    ).toBeInTheDocument();
+    expect(mockUseCaptureDiagnostics).toHaveBeenLastCalledWith({
+      enabled: true,
+    });
+    expect(screen.getByTestId('diagnostics-last-reported')).toBeInTheDocument();
+    for (const id of ['outlook', 'gmail', 'linkedin', 'calendar']) {
+      expect(
+        screen.getByTestId(`connector-sync-health-${id}`)
+      ).toBeInTheDocument();
+    }
+    await waitFor(() => expect(mockOutlookHealth).toHaveBeenCalled());
+  });
 });

@@ -563,10 +563,8 @@ export function registerSettingsHandlers(
     channel: 'kg:settings:getHiddenSources',
     schema: schemas.settings.getHiddenSources,
     rateLimit: { maxRequests: 60, windowMs: 60000 },
-    handler: async () => ({
-      success: true,
-      data: [...HIDDEN_SOURCES],
-    }),
+    handler: () =>
+      Promise.resolve({ success: true, data: [...HIDDEN_SOURCES] }),
   });
 
   // Show Database Folder in System File Manager

@@ -36,11 +36,11 @@ type CachedOnboardingStatus = {
   state: OnboardingStateName;
 };
 
-const STATES: readonly OnboardingStateName[] = [
+const STATES: ReadonlySet<string> = new Set<OnboardingStateName>([
   'not_started',
   'in_progress',
   'completed',
-];
+]);
 
 /**
  * Normalise a payload or cache entry. A `state` from the reader is trusted;
@@ -56,7 +56,7 @@ function normalize(raw: {
   const completed = raw.completed === true;
   const step = typeof raw.step === 'number' ? raw.step : 0;
   const validStep = Number.isInteger(step) && step >= 1 && step <= 3;
-  if (STATES.includes(raw.state as OnboardingStateName)) {
+  if (typeof raw.state === 'string' && STATES.has(raw.state)) {
     const state = raw.state as OnboardingStateName;
     if (state === 'completed') {
       return { isCompleted: true, currentStep: 3, state };

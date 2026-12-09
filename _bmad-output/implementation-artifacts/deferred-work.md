@@ -4533,6 +4533,26 @@ severity: low
 reason: `NL_QUERY_TIMEOUT`, `RATE_LIMITED` and `SERVICE_UNAVAILABLE` fall through to the palette's `parseError` sentence ("I couldn't understand that query — try rephrasing") and to the chat's generic error. Rephrasing fixes none of them. Pre-existing; add one sentence per code (en + fr) at both entry points.
 status: open
 
+## Deferred from: Story 91.7 Extraction never loses what I typed (2026-12-09)
+
+### DW-1090: A long paste routed to the query or enrichment flow is not put back in the input box
+
+origin: Story 91.7 build (end-to-end self-review), 2026-12-09
+location: src/renderer/src/components/AIAssistant/hooks/chatFlowHandlers.ts (`handleQueryFlow`, `handleEnrichmentFlow`), src/renderer/src/components/AIAssistant/hooks/useChatMessages.ts (`routeMessage`)
+source_spec: `_bmad-output/implementation-artifacts/spec-91-7-extraction-never-loses-what-i-typed.md`
+severity: low
+reason: 91.7 restores the sent text only after an extraction reply (failure, clarify, over-cap), as its frozen scope says. A paste that `classifyIntent` sends to the query flow gets 91.5's `chat.query.tooLong` line with an empty input, and on a contact page a non-query message goes to enrichment, whose over-cap Zod failure shows the generic error with an empty input. The text stays in the transcript, so nothing is lost, but the user has to copy it back. Extend `keepInput` to those flows (and an over-cap check before `chatClient.enrich`).
+status: open
+
+### DW-1091: Chunked extraction has no run-level deadline or chunk cap
+
+origin: Story 91.7 review (blind hunter, edge-case hunter), 2026-12-10
+location: src/services/kg/transformers/extraction/EntityExtractionService.ts (`extractEntitiesWithLLM`), src/services/kg/intelligence/helpers/LLMExtractionHelpers.ts (`extractEntitiesViaLLM`), src/services/kg/chat/ChatEnhancedExtraction.ts (`tryEnhancedExtraction`)
+source_spec: `_bmad-output/implementation-artifacts/spec-91-7-extraction-never-loses-what-i-typed.md`
+severity: medium
+reason: 91.7 replaced the 2000-character cut with chunking, so a long input (contact or company enrichment, workflow text) runs one sequential model call per chunk, each with its own 30 s / request timeout and no overall deadline or cancellation. A failing chunk aborts the run, but a slow working model can hold a handler for minutes. Decide a policy for bulk callers (run deadline that fails typed, chunk cap with a "too long" refusal, or background processing) without reintroducing a silent cut.
+status: open
+
 ## Deferred from: Story 89.3 The Suggestions view no longer scans a mailbox (2026-12-09)
 
 ### DW-1020: Stored suggestions from a hidden source stay listed in the Suggestions view

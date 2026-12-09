@@ -94,6 +94,12 @@ export interface ChatMessageData {
    * swap it for the local-AI-not-ready line. Never persisted.
    */
   failed?: true;
+  /**
+   * Story 91.7: set on extraction replies after which the sent text goes back
+   * into the (empty) input box — a failure, a clarify reply or an over-cap
+   * refusal. Never persisted.
+   */
+  keepInput?: 'error' | 'clarify' | 'too_long';
 }
 
 // -- Builder functions --

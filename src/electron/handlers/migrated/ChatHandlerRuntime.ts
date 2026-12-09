@@ -14,10 +14,11 @@ import { ChatEnrichmentService } from '../../../services/kg/chat/ChatEnrichmentS
 import { ChatSessionService } from '../../../services/kg/chat/ChatSessionService';
 import { ChatMessageRepository } from '../../../repositories/ChatMessageRepository';
 import { SuggestionApprovalService } from '../../../services/kg/workflows/SuggestionApprovalService';
-import type {
-  LocalAIStatusReader,
-  NLQueryService,
-} from '../../../services/kg/intelligence/NLQueryService';
+import type { NLQueryService } from '../../../services/kg/intelligence/NLQueryService';
+import {
+  readinessFromLocalAIStatus,
+  type LocalAIStatusReader,
+} from '../../../services/ai/localAIReadiness';
 import type { GenerationPort } from '../../../services/ai/GenerationPort';
 
 export interface ChatHandlerDeps {
@@ -32,7 +33,7 @@ export interface ChatHandlerDeps {
   repositoryManager?: RepositoryManager | null;
   /** AD-28: composition-root port; suggestion writes announce through it. */
   graphChangePort?: GraphChangePort | null;
-  /** Story 91.5: local AI status reader for the NL query gate. */
+  /** Local AI status reader for the NL query (91.5) and extraction (91.7) gates. */
   aiProviderManager?: LocalAIStatusReader | null;
 }
 
@@ -71,6 +72,7 @@ export class ChatHandlerRuntime {
       searchService: this.deps.kgSearchService,
       entityService: this.deps.kgEntityService ?? undefined,
       llmRegistry: this.deps.llmRegistry ?? undefined,
+      readiness: readinessFromLocalAIStatus(this.deps.aiProviderManager),
     });
     this.extractionRegistryRef = this.deps.llmRegistry;
     return this.extraction;
@@ -197,7 +199,7 @@ export class ChatHandlerRuntime {
     }
     const { NLQueryExecutor } =
       await import('../../../services/kg/intelligence/NLQueryExecutor');
-    const { NLQueryService, readinessFromLocalAIStatus } =
+    const { NLQueryService } =
       await import('../../../services/kg/intelligence/NLQueryService');
     const executor = new NLQueryExecutor(
       this.deps.kgSearchService,

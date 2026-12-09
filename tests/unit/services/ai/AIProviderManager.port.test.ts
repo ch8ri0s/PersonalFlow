@@ -134,6 +134,74 @@ describe('AIProviderManager as the generation port (AD-29)', () => {
     });
   });
 
+  describe('local AI not ready (Story 91.7 gate)', () => {
+    function statusReader(read: () => Promise<{ state: string }>) {
+      return {
+        getStatus: vi.fn(read),
+        getCachedStatus: vi.fn(() => null),
+        invalidate: vi.fn(),
+        onChange: vi.fn(() => () => undefined),
+        start: vi.fn(),
+        stop: vi.fn(),
+      };
+    }
+
+    async function makeGatedManager(
+      read: () => Promise<{ state: string }>
+    ): Promise<AIProviderManager> {
+      manager = new AIProviderManager(
+        {} as IDatabaseAccess,
+        { preferredProvider: 'auto' },
+        settingsWith({}),
+        statusReader(read) as never
+      );
+      await manager.initialize();
+      manager.stopPeriodicRetry();
+      return manager;
+    }
+
+    it.each([
+      ['not_running', async () => ({ state: 'not_running' })],
+      ['model_missing', async () => ({ state: 'model_missing' })],
+      [
+        'a status read that throws',
+        async (): Promise<{ state: string }> => {
+          throw new Error('status read failed');
+        },
+      ],
+    ])(
+      '%s: extraction → [] and sender → business_contact/0 without calling the port or warning',
+      async (_label, read) => {
+        const { logger } = await import('../../../../src/utils/logger');
+        const mgr = await makeGatedManager(read);
+        vi.mocked(logger.warn).mockClear();
+        vi.mocked(logger.info).mockClear();
+
+        await expect(
+          mgr.extractEntities('Sarah Chen works at Stripe', ['Contact'])
+        ).resolves.toEqual([]);
+        await expect(
+          mgr.classifySender({ email: 'anna@example.com' })
+        ).resolves.toEqual({
+          classification: 'business_contact',
+          confidence: 0,
+        });
+
+        expect(stub.chatCalls()).toHaveLength(0);
+        expect(logger.warn).not.toHaveBeenCalled();
+        expect(logger.info).not.toHaveBeenCalled();
+      }
+    );
+
+    it('ready: extraction and sender classification reach the port', async () => {
+      stub.setMode({ kind: 'reply', content: JSON.stringify([]) });
+      const mgr = await makeGatedManager(async () => ({ state: 'ready' }));
+      await mgr.extractEntities('Sarah Chen works at Stripe', ['Contact']);
+      await mgr.classifySender({ email: 'anna@example.com' });
+      expect(stub.chatCalls()).toHaveLength(2);
+    });
+  });
+
   describe('routing with Ollama up', () => {
     it('chat goes to Ollama whatever the stored ai.mode, with ai.model', async () => {
       const mgr = await makeManager({

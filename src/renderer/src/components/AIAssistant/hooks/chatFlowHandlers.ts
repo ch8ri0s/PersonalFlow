@@ -24,6 +24,7 @@ import {
 } from './chatMessageBuilders';
 import type { ChatMessageData } from './chatMessageBuilders';
 import { chatClient } from '../../../ipc/chatClient';
+import { logger } from '../../../utils/logger';
 import { readIntentRedirect } from './chatIpcTypes';
 import { CHAT_QUERY_MAX_CHARS } from '../../../../../shared/nlQueryLimits';
 import type {
@@ -41,6 +42,23 @@ function queryTooLongMessage(t: TFunction): ChatMessageData {
         'That question is too long to answer. Please shorten it and ask again.',
     })
   );
+}
+
+/**
+ * Plain assistant line for a message too long to extract (Story 91.7): the
+ * text is kept, nothing is sent or cut.
+ */
+function extractTooLongMessage(t: TFunction): ChatMessageData {
+  return {
+    ...assistantMsg(
+      `extract-too-long-${Date.now()}`,
+      t('chat.extract.tooLong', {
+        defaultValue:
+          'That message is too long to process at once. Your text is back in the message box: shorten it or split it, then send it again.',
+      })
+    ),
+    keepInput: 'too_long',
+  };
 }
 
 /** NL query flow: call query IPC, build response message (Story 38-4) */
@@ -136,15 +154,37 @@ export async function handleEnrichmentFlow(options: {
   );
 }
 
-/** Standard extraction flow: call extract IPC, build response message */
+/** The extract IPC call; null (logged at debug) when it throws. */
+async function extractOrNull(
+  message: string
+): Promise<Awaited<ReturnType<typeof chatClient.extract>> | null> {
+  try {
+    return await chatClient.extract({ message });
+  } catch (error) {
+    logger.debug('[chat] extract IPC threw', {
+      error: error instanceof Error ? error.message : String(error),
+    });
+    return null;
+  }
+}
+
+/**
+ * Standard extraction flow: call extract IPC, build response message.
+ * Story 91.7: a failed, clarify or over-cap reply carries `keepInput`, so
+ * the send path puts the text back into the empty input box.
+ */
 export async function handleExtractionFlow(options: {
   messageText: string;
   t: TFunction;
   sessionId?: string;
 }): Promise<ChatMessageData> {
-  const result = await chatClient.extract({
-    message: options.messageText,
-  });
+  // Over the IPC cap: refused here, never cut or sent.
+  if (options.messageText.length > CHAT_QUERY_MAX_CHARS) {
+    return extractTooLongMessage(options.t);
+  }
+
+  const result = await extractOrNull(options.messageText);
+  if (!result) return { ...buildErrorMessage(options.t), keepInput: 'error' };
 
   // IG-1: backend re-classified as query-intent. Re-route to the query
   // path so the user still gets a useful response. sessionId is only
@@ -157,15 +197,17 @@ export async function handleExtractionFlow(options: {
     redirect.redirect_to === 'query' &&
     options.sessionId
   ) {
-    return handleQueryFlow({
+    const q = await handleQueryFlow({
       messageText: options.messageText,
       sessionId: options.sessionId,
       t: options.t,
     });
+    // An extraction send rerouted to query still keeps the text on failure.
+    return q.failed ? { ...q, keepInput: 'error' } : q;
   }
 
   if (!result.success || !result.data) {
-    return buildErrorMessage(options.t);
+    return { ...buildErrorMessage(options.t), keepInput: 'error' };
   }
 
   // Ambient ChatExtractionResultData describes the single-contact case
@@ -179,6 +221,8 @@ export async function handleExtractionFlow(options: {
       !!data.event_title);
 
   if (isBatch) return buildBatchPreviewMessage(data);
-  if (data.action === 'clarify') return buildClarifyMessage(data, options.t);
+  if (data.action === 'clarify') {
+    return { ...buildClarifyMessage(data, options.t), keepInput: 'clarify' };
+  }
   return buildPreviewMessage(data);
 }

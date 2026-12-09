@@ -35,33 +35,16 @@ import {
 } from './nl-query-prompts';
 import { findLookupTerm } from './nl-query-lookup';
 import type { NLQueryExecutor } from './NLQueryExecutor';
+import {
+  readinessFromLocalAIStatus,
+  type LocalAIReadiness,
+  type LocalAIStatusReader,
+} from '../../ai/localAIReadiness';
 
-/**
- * Local AI readiness gate (Story 91.5): `true` only when the one status read
- * says `ready`. Production adapts `AIProviderManager.getLocalAIStatus()`.
- */
-export interface NLQueryReadiness {
-  isGenerationReady(): Promise<boolean>;
-}
-
-/** The one local AI status read (`AIProviderManager.getLocalAIStatus`). */
-export interface LocalAIStatusReader {
-  getLocalAIStatus(): Promise<{ state: string }>;
-}
-
-/**
- * Readiness over the local AI status reader; `undefined` when no reader is
- * wired (the service then calls the port as before).
- */
-export function readinessFromLocalAIStatus(
-  reader: LocalAIStatusReader | null | undefined
-): NLQueryReadiness | undefined {
-  if (!reader) return undefined;
-  return {
-    isGenerationReady: async () =>
-      (await reader.getLocalAIStatus()).state === 'ready',
-  };
-}
+/** Local AI readiness gate (Story 91.5); lives in the leaf `localAIReadiness`. */
+export type NLQueryReadiness = LocalAIReadiness;
+export { readinessFromLocalAIStatus };
+export type { LocalAIStatusReader };
 
 /** Options for NL query execution */
 export interface NLQueryOptions {

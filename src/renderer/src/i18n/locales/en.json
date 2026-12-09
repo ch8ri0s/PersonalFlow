@@ -4066,6 +4066,10 @@
     "inputPlaceholder": "Ask me anything about your CRM data...",
     "sendLabel": "Send message",
     "localAiNotReady": "I could not process that message because local AI is not ready yet; the notice above the message box says what is missing.",
+    "localAiNotReadyKept": "I could not process that message because local AI is not ready yet. Your text is back in the message box; the notice above it says what is missing.",
+    "extract": {
+      "tooLong": "That message is too long to process at once. Your text is back in the message box: shorten it or split it, then send it again."
+    },
     "clarifyDefault": "I could not extract enough information. Please include a name, email, or company.",
     "extractionError": "Something went wrong during extraction. Please try again.",
     "confirmSuccess": "Contact created successfully!",

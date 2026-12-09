@@ -154,6 +154,19 @@ describe('Settings Database IPC Handlers', () => {
         '--profile',
         'full',
       ]);
+      // Story 92.7: "Other assistant" connects under its own id, so its
+      // first call waits for approval; the generic snippet is unchanged.
+      const other = JSON.parse(mcp.other_snippet);
+      expect(other.mcpServers.personalflow.args).toEqual([
+        mcp.server_path,
+        '--descriptor',
+        '/mock/userData/agent-ledger/descriptor.json',
+        '--host',
+        'other-assistant',
+        '--profile',
+        'full',
+      ]);
+      expect(mcp.config_json).not.toContain('--host');
       expect(mcp.skill_install_command).toBe(
         `node ${mcp.server_path} --install-skill /mock/home/.agents/skills`
       );

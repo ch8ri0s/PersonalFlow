@@ -68,8 +68,11 @@ function readSwitchOn(data: unknown): boolean {
   return false;
 }
 
-/** Whether agent access reads as off. An unreadable value says so too. */
-async function readSwitchOff(): Promise<boolean> {
+/**
+ * Whether agent access reads as off. An unreadable value says so too.
+ * Shared with the approval flow (Story 92.7): wording only, main decides.
+ */
+export async function readSwitchOff(): Promise<boolean> {
   try {
     const result = await settingsClient.get({ key: 'mcp_enabled' });
     return !(result?.success && readSwitchOn(result.data));

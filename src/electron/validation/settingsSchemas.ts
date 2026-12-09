@@ -5,6 +5,7 @@
 import { z } from 'zod';
 import { uuidSchema } from './commonSchemas';
 import type { HostTableHostId } from '../mcp/assistantHostTable';
+import { ASSISTANT_HOST_IDS } from '../../shared/agentSurface/agentSurfaceTypes';
 
 export const settingsGetSchema = z.object({
   key: z.string().min(1),
@@ -57,6 +58,14 @@ export const settingsRegisterAssistantSchema = z
   .object({ host_id: z.enum(REGISTRABLE_HOST_IDS) })
   .strict();
 
+/**
+ * `kg:settings:approveAssistant` (Story 92.7): any closed-set host but
+ * `legacy-unnamed`, which never waits for approval.
+ */
+export const settingsApproveAssistantSchema = z
+  .object({ host_id: z.enum(ASSISTANT_HOST_IDS).exclude(['legacy-unnamed']) })
+  .strict();
+
 export const settingsSchemas = {
   get: settingsGetSchema,
   getAll: settingsGetAllSchema,
@@ -66,4 +75,5 @@ export const settingsSchemas = {
   registerAssistant: settingsRegisterAssistantSchema,
   /** Story 92.5: the same shape as `registerAssistant` (host-table ids). */
   connectAssistant: settingsRegisterAssistantSchema,
+  approveAssistant: settingsApproveAssistantSchema,
 };

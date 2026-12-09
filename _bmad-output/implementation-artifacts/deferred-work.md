@@ -4489,7 +4489,8 @@ location: src/electron/mcp/mcpLaunchConfig.ts (`buildMcpClientConfigJson`, gener
 source_spec: `_bmad-output/implementation-artifacts/spec-92-6-a-copyable-setup-for-any-other-assistant.md`
 severity: medium
 reason: The copyable setup gives Other the generic `mcp.json` snippet, which carries no `--host`, so the assistant connects as `legacy-unnamed`. `hostGrantGate` never creates a pending row for `legacy-unnamed`, so it never "appears pending" for Story 92.7's approval flow, and a user who already has an enabled `legacy-unnamed` grant (Story 71.3 decision A) lets Other in without approval. 92.6's own ACs hold (the flow grants nothing). 92.7 must give Other a host identity.
-status: open
+status: done 2026-12-09
+resolution: Story 92.7 gives Other its own closed-set host id, `other-assistant` (`ASSISTANT_HOST_IDS`), and a main-rendered snippet (`getDatabaseInfo` → `mcp_other_snippet`, `buildMcpClientConfigJson({ host: 'other-assistant', profile: 'full' })`). `copyableSetupContent` shows it for Other; the generic `mcp_config_json` is unchanged and stays with the AI Agent Access panel (DW-1071). Its first call now gets a pending grant, and the copyable setup offers Approve.
 
 ### DW-1031: The Skill Pack install command is POSIX shell only
 
@@ -4509,4 +4510,42 @@ location: src/renderer/src/components/AIAssistant/components/AIContextualChat.ts
 source_spec: `_bmad-output/implementation-artifacts/spec-91-4-in-app-chat-runs-on-local-ai.md`
 severity: low
 reason: The guided local AI setup (91.9) does not exist yet, and `/onboarding/local-ai` redirects to `/dashboard` after onboarding, so the chat link opens the AI Providers tab. Once 91.9 mounts the guide inside Settings, repoint the link (and the router state) at the guide.
+status: open
+
+## Deferred from: Story 92.7 Approve an assistant at its first connection (2026-12-09)
+
+### DW-1070: Every hand-set-up "other" tool shares the `other-assistant` id and grant
+
+origin: Story 92.7 spec (design note), 2026-12-09
+location: src/shared/agentSurface/agentSurfaceTypes.ts (`ASSISTANT_HOST_IDS`), src/electron/handlers/migrated/settingsHandlers.ts (`mcp_other_snippet`)
+source_spec: `_bmad-output/implementation-artifacts/spec-92-7-approve-an-assistant-at-its-first-connection.md`
+severity: low
+reason: Any tool that pastes the "Other assistant" snippet connects as `other-assistant`, so approving one approves every other tool using the same snippet, and Agent Activity cannot tell them apart. Strictly better than `legacy-unnamed` (no approval at all). Per-tool ids would need an open id space (or a user-named id) in the closed host set, the gate and the labels.
+status: open
+
+### DW-1071: The AI Agent Access snippet still connects as `legacy-unnamed`
+
+origin: Story 92.7 spec (design note), 2026-12-09
+location: src/renderer/src/components/settings/panels/MCPSettingsSection.tsx (generic `mcp_config_json`), src/electron/mcp/mcpLaunchConfig.ts (`buildMcpClientConfigJson()` without a host)
+source_spec: `_bmad-output/implementation-artifacts/spec-92-7-approve-an-assistant-at-its-first-connection.md`
+severity: low
+reason: Decision A of 71.3: turning agent access on enables `legacy-unnamed`, and the panel's host-less snippet relies on it. An assistant set up from that snippet never waits for approval. Out of 92.7's scope (92.6 pinned the generic output); revisit with the panel's redesign or when `legacy-unnamed` is retired.
+status: open
+
+### DW-1072: A first call while agent access is off leaves no pending row, so the setup stays "Not connected yet"
+
+origin: Story 92.7 spec (I/O matrix), 2026-12-09
+location: src/mcp/hostGrantGate.ts (gate order: `mcp_enabled` before the host grant), src/renderer/src/components/assistant/CopyableSetupStatus.tsx
+source_spec: `_bmad-output/implementation-artifacts/spec-92-7-approve-an-assistant-at-its-first-connection.md`
+severity: low
+reason: AD-30's gate refuses `MCP_DISABLED` before the grant step, so no pending grant is written and the copyable setup cannot offer Approve. The assistant relays the refusal (92.10); the user must turn access on in Settings and have the assistant call again. Writing the pending row before the switch check would change AD-30's gate order and is not done here.
+status: open
+
+### DW-1073: An approval whose grant lands but whose switch write fails reads as "Couldn't approve"
+
+origin: Story 92.7 implementation, 2026-12-09
+location: src/renderer/src/hooks/privacy/useAgentHostGrants.ts (`isAssistantApproved`), src/electron/handlers/migrated/assistantConnectHandlers.ts (`kg:settings:approveAssistant`)
+source_spec: `_bmad-output/implementation-artifacts/spec-92-7-approve-an-assistant-at-its-first-connection.md`
+severity: low
+reason: `approveAssistant` writes the grant, then turns `mcp_enabled` on. When only the switch write fails, the host is enabled (the status reads "Connected" after the re-read) while the failure line says "Couldn't approve. Try again." Trying again is idempotent (a kept grant, a second switch write), so nothing is lost, but the wording could name the switch instead.
 status: open

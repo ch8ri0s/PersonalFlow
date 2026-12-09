@@ -12,6 +12,7 @@ import { AssistantConnectDialog } from '../../../../src/renderer/src/components/
 import en from '../../../../src/renderer/src/i18n/locales/en.json';
 
 const copy = en.onboarding.assistant.confirm;
+const approveCopy = en.onboarding.assistant.approve;
 
 function renderDialog(
   props: Partial<React.ComponentProps<typeof AssistantConnectDialog>> = {}
@@ -125,5 +126,59 @@ describe('AssistantConnectDialog', () => {
     const handlers = renderDialog();
     fireEvent.click(screen.getByRole('button', { name: copy.connect }));
     expect(handlers.onConfirm).toHaveBeenCalledTimes(1);
+  });
+
+  describe('approval mode (Story 92.7)', () => {
+    it('"Approve {name}?", rights only: no configuration or skills items', () => {
+      renderDialog({ mode: 'approve', name: 'Other assistant' });
+      expect(itemIds()).toEqual(['rights']);
+      expect(
+        screen.getByRole('alertdialog', {
+          name: approveCopy.title.replace('{{name}}', 'Other assistant'),
+        })
+      ).toBeTruthy();
+      expect(
+        screen.getByText(copy.rights.replaceAll('{{name}}', 'Other assistant'))
+      ).toBeTruthy();
+      expect(screen.getByTestId('assistant-connect-dialog')).toHaveAttribute(
+        'data-mode',
+        'approve'
+      );
+    });
+
+    it('the conditional sentences keep their order: switch, Codex, not tested', () => {
+      renderDialog({
+        mode: 'approve',
+        name: 'ChatGPT desktop app',
+        switchOff: true,
+        sharesWithCodex: true,
+        untested: true,
+      });
+      expect(itemIds()).toEqual([
+        'rights',
+        'globalSwitch',
+        'codex',
+        'notTested',
+      ]);
+    });
+
+    it('the lede and the primary button use the approve wording', async () => {
+      const handlers = renderDialog({ mode: 'approve', name: 'Cursor' });
+      const description = document.getElementById(
+        screen
+          .getByRole('alertdialog')
+          .getAttribute('aria-describedby') as string
+      );
+      expect(description).toHaveTextContent(
+        approveCopy.lede.replace('{{name}}', 'Cursor')
+      );
+      expect(screen.queryByRole('button', { name: copy.connect })).toBeNull();
+      const cancel = screen.getByRole('button', { name: copy.cancel });
+      await waitFor(() => expect(document.activeElement).toBe(cancel));
+      fireEvent.click(
+        screen.getByRole('button', { name: approveCopy.confirm })
+      );
+      expect(handlers.onConfirm).toHaveBeenCalledTimes(1);
+    });
   });
 });

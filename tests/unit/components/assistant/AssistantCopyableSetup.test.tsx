@@ -41,6 +41,7 @@ const chatgpt: AssistantEntry = {
 const readyInfo = {
   database_path: '/db.sqlite',
   mcp_config_json: 'GENERIC_JSON',
+  mcp_other_snippet: 'OTHER_JSON',
   mcp_codex_snippet: 'CODEX_TOML',
   mcp_skill_install_command: 'INSTALL_CMD',
 };
@@ -89,7 +90,7 @@ describe('AssistantCopyableSetup (Story 92.6)', () => {
     expect(document.activeElement).toBe(heading);
 
     const config = await screen.findByTestId('assistant-copyable-config');
-    expect(config.textContent).toBe('GENERIC_JSON');
+    expect(config.textContent).toBe('OTHER_JSON');
     const install = screen.getByTestId('assistant-copyable-install');
     expect(install.textContent).toBe('INSTALL_CMD');
 
@@ -115,16 +116,25 @@ describe('AssistantCopyableSetup (Story 92.6)', () => {
     expect(steps.tagName).toBe('OL');
     expect(steps.textContent).toContain('Cursor');
     expect(steps.textContent).toContain('LM Studio');
+    await waitFor(() =>
+      expect(screen.getByTestId('assistant-copyable-status')).toHaveAttribute(
+        'data-state',
+        'none'
+      )
+    );
     expect(screen.getByTestId('assistant-copyable-status').textContent).toBe(
-      copy.copyable.notConnectedYet
+      copy.copyable.status.notConnectedYet
     );
 
     fireEvent.click(
       screen.getByRole('button', { name: copy.result.backToList })
     );
     expect(onBackToList).toHaveBeenCalledTimes(1);
-    // Read-only: the one call is the info read.
-    expect(mockInvoke.mock.calls.map(([channel]) => channel)).toEqual([
+    // Read-only: the info read and the watched host's grant read.
+    expect(
+      [...new Set(mockInvoke.mock.calls.map(([channel]) => channel))].sort()
+    ).toEqual([
+      'kg:privacy:listAgentHostGrants',
       'kg:settings:getDatabaseInfo',
     ]);
   });

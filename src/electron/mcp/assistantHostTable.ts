@@ -29,10 +29,14 @@ import {
   type LaunchRefusal,
 } from './mcpLaunchConfig';
 
-/** A host id a row may carry: never the label-only or the reserved id. */
+/**
+ * A host id a row may carry: never the label-only id, the shared "Other
+ * assistant" id (Story 92.7: a copyable setup, no config file) or the
+ * reserved id.
+ */
 export type HostTableHostId = Exclude<
   AssistantHostId,
-  'chatgpt-desktop' | 'legacy-unnamed'
+  'chatgpt-desktop' | 'other-assistant' | 'legacy-unnamed'
 >;
 
 /** Platforms the table documents. Any other platform has no location. */

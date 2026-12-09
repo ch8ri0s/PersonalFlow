@@ -25,12 +25,14 @@ const mockInvoke = window.kg.invoke as ReturnType<typeof vi.fn>;
  * run on open → Back, nor from the copyable setup.
  */
 const WRITE_CHANNEL =
-  /^kg:(settings:(update|set|batchUpdate|delete|changeNotesPath|connectAssistant|registerAssistant)|privacy:(grantConsent|revokeConsent|declineConsent|setTelemetryEnabled|updateAgentHostGrant))$/;
+  /^kg:(settings:(update|set|batchUpdate|delete|changeNotesPath|connectAssistant|registerAssistant|approveAssistant)|privacy:(grantConsent|revokeConsent|declineConsent|setTelemetryEnabled|updateAgentHostGrant))$/;
 
 const CONFIG_JSON = '{"mcpServers":{"personalflow":{"command":"node"}}}';
 const INSTALL_COMMAND =
   'node /repo/dist-mcp/mcp/server.js --install-skill /Users/ada/.agents/skills';
 const DESKTOP_JSON = '{"mcpServers":{"personalflow":{"args":["--host"]}}}';
+const OTHER_JSON =
+  '{"mcpServers":{"personalflow":{"args":["--host","other-assistant"]}}}';
 
 const darwinRows = [
   {
@@ -98,6 +100,7 @@ describe('IntegrationsPanel — assistant guide (Story 92.4)', () => {
             database_path: '/db.sqlite',
             mcp_config_json: CONFIG_JSON,
             mcp_claude_desktop_snippet: DESKTOP_JSON,
+            mcp_other_snippet: OTHER_JSON,
             mcp_skill_install_command: INSTALL_COMMAND,
           },
         };
@@ -161,9 +164,13 @@ describe('IntegrationsPanel — assistant guide (Story 92.4)', () => {
     const other = screen.getByRole('button', { name: copy.other });
     fireEvent.click(other);
 
+    // Story 92.7: Other is named "Other assistant" (its own host id).
     const heading = await screen.findByRole('heading', {
       level: 3,
-      name: copy.copyable.title,
+      name: copy.copyable.titleNamed.replace(
+        '{{name}}',
+        settingsCopy.hosts.hostLabels['other-assistant']
+      ),
     });
     await waitFor(() => expect(document.activeElement).toBe(heading));
     expect(screen.queryByRole('alertdialog')).toBeNull();
@@ -191,8 +198,9 @@ describe('IntegrationsPanel — assistant guide (Story 92.4)', () => {
       })
     );
     await waitFor(() => expect(writeText).toHaveBeenCalledTimes(2));
+    // Story 92.7: the `--host other-assistant` entry, not the generic one.
     expect(writeText.mock.calls.map(([text]) => text)).toEqual([
-      CONFIG_JSON,
+      OTHER_JSON,
       INSTALL_COMMAND,
     ]);
 

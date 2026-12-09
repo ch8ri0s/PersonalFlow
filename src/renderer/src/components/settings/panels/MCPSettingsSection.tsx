@@ -177,6 +177,10 @@ const MCPSettingsSection: FC<MCPSettingsSectionProps> = ({
     };
   }, [reloadRequest]);
 
+  // Story 92.7: an approval in the matrix turned agent access on in main, so
+  // a stale Off switch here must not later create the legacy grant.
+  const handleAgentAccessOn = useCallback(() => setMcpEnabled(true), []);
+
   const applyMcpEnabled = useCallback(
     async (checked: boolean) => {
       if (inFlightRef.current) return;
@@ -308,6 +312,7 @@ const MCPSettingsSection: FC<MCPSettingsSectionProps> = ({
           <AgentHostMatrix
             agentAccessEnabled={mcpEnabled}
             reloadRequest={reloadRequest}
+            onAgentAccessOn={handleAgentAccessOn}
           />
 
           <div className="flex flex-wrap gap-2">

@@ -348,6 +348,7 @@
         "hermes": "Hermes",
         "lm-studio": "LM Studio",
         "anythingllm": "AnythingLLM",
+        "other-assistant": "another assistant",
         "legacy-unnamed": "an unnamed assistant"
       },
       "emptyTitle": "No suggestions from assistants",
@@ -1490,6 +1491,7 @@
             "hermes": "Hermes",
             "lm-studio": "LM Studio",
             "anythingllm": "AnythingLLM",
+            "other-assistant": "Other assistant",
             "legacy-unnamed": "Assistant connected without a name"
           },
           "state": {
@@ -3945,6 +3947,12 @@
         "codex": "Codex uses the same configuration as the ChatGPT desktop app, so Codex gains the same access.",
         "notTested": "{{name}} has not been tested with PersonalFLOW."
       },
+      "approve": {
+        "title": "Approve {{name}}?",
+        "lede": "{{name}} connected to PersonalFLOW and is waiting for your approval. Approving gives it:",
+        "confirm": "Approve",
+        "cancel": "Cancel"
+      },
       "result": {
         "connecting": "Connecting",
         "connected": "Connected",
@@ -4024,7 +4032,17 @@
           "hint": "Run it in Terminal. It adds the PersonalFLOW skills to the .agents/skills folder in your home folder; change the folder to wherever your assistant reads skills."
         },
         "loadFailed": "PersonalFLOW couldn't load the setup. Go back to the list and try again.",
-        "notConnectedYet": "Not connected yet"
+        "status": {
+          "notConnectedYet": "Not connected yet",
+          "needsApproval": "Needs your approval",
+          "connected": "Connected",
+          "ignored": "Ignored",
+          "ignoredHint": "To let it connect, turn it on in \"What assistants may do\" in Settings.",
+          "approve": "Approve",
+          "approveLabel": "Approve {{name}}",
+          "approving": "Approving…",
+          "approveFailed": "Couldn't approve. Try again."
+        }
       }
     },
     "graph": {

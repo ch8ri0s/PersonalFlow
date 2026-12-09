@@ -19,12 +19,19 @@
  *
  * For the ChatGPT desktop app the grant goes on its host-table row id,
  * `codex-cli` (one grant shared with Codex).
+ *
+ * `kg:settings:approveAssistant` (Story 92.7): approve a hand-set-up
+ * assistant that is waiting (a pending grant from its first call), from the
+ * copyable setup or Settings. Grant → switch, the same two steps, and never
+ * the writer: the user placed the entry by hand. Any closed-set host but
+ * `legacy-unnamed` (the schema rejects it).
  */
 import { IPCHandlerFactory } from '../ipcHandlerFactory';
 import { schemas } from '../../validation/schemas';
 import { logger } from '../../../utils/logger';
 import { restoreHost } from '../../main/agentLedger';
 import type { ConnectHostOutcome } from '../../../services/kg/privacy/AgentHostGrantService';
+import type { AssistantHostId } from '../../../shared/agentSurface/agentSurfaceTypes';
 import type { RegisterAssistantResult } from '../../mcp/hostConfig/registerAssistant';
 import type { SettingsHandlerServices } from './settings-services.types';
 import { ensureAgentAccessOn } from './settingsHandlers';
@@ -40,8 +47,14 @@ export interface AssistantConnectResult {
   registration: RegisterAssistantResult | null;
 }
 
+/** `kg:settings:approveAssistant` data (Story 92.7): no writer step. */
+export type AssistantApproveResult = Omit<
+  AssistantConnectResult,
+  'registration'
+>;
+
 /** After a committed grant write, clear a sticky revoke on open sessions. */
-function restoreLiveSessions(hostId: 'claude-desktop' | 'codex-cli'): void {
+function restoreLiveSessions(hostId: AssistantHostId): void {
   try {
     restoreHost(hostId);
   } catch (error) {
@@ -54,7 +67,7 @@ function restoreLiveSessions(hostId: 'claude-desktop' | 'codex-cli'): void {
 
 async function grantHost(
   services: SettingsHandlerServices,
-  hostId: 'claude-desktop' | 'codex-cli'
+  hostId: AssistantHostId
 ): Promise<AssistantConnectResult['consent']> {
   const grants = services.agentHostGrantService;
   if (!grants) {
@@ -116,6 +129,21 @@ export function registerAssistantConnectHandlers(
         await import('../../mcp/hostConfig/registerAssistant');
       const registration = await registerAssistant(hostId, resolveEnv());
       const data: AssistantConnectResult = { consent, access, registration };
+      return { success: true, data };
+    },
+  });
+
+  factory.register({
+    channel: 'kg:settings:approveAssistant',
+    schema: schemas.settings.approveAssistant,
+    rateLimit: { maxRequests: 10, windowMs: 60000 },
+    handler: async (params) => {
+      const consent = await grantHost(services, params.host_id);
+      const access: AssistantApproveResult['access'] =
+        consent.status === 'failed'
+          ? { status: 'skipped' }
+          : { status: await ensureAgentAccessOn(services) };
+      const data: AssistantApproveResult = { consent, access };
       return { success: true, data };
     },
   });

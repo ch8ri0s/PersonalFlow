@@ -704,4 +704,70 @@ describe('agentAccessDemystifierFixture', () => {
       }"
     `);
   });
+
+  it('Story 92.7: approving a pending host in the matrix shows agent access on (no stale Off switch)', async () => {
+    mockIpc({ enabled: false });
+    const base = mockInvoke.getMockImplementation() as (
+      channel: string,
+      params?: unknown
+    ) => Promise<unknown>;
+    let approved = false;
+    mockInvoke.mockImplementation(async (channel: string, params?: unknown) => {
+      if (channel === 'kg:privacy:listAgentHostGrants') {
+        return {
+          success: true,
+          data: [
+            {
+              host_id: 'other-assistant',
+              state: approved ? 'enabled' : 'pending',
+              display_name: null,
+              tool_modes: [],
+              merge_mode: 'off',
+              redacted_fields: [],
+              summaries_only: false,
+            },
+          ],
+        };
+      }
+      if (channel === 'kg:settings:approveAssistant') {
+        approved = true;
+        return {
+          success: true,
+          data: {
+            consent: { status: 'granted', outcome: 'created' },
+            access: { status: 'turned_on' },
+          },
+        };
+      }
+      return base(channel, params);
+    });
+    await renderPanel();
+    expect(screen.getByTestId('mcp-enabled-toggle')).toHaveAttribute(
+      'aria-checked',
+      'false'
+    );
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('agent-host-enable-other-assistant'));
+    });
+    await screen.findByRole('alertdialog');
+    await act(async () => {
+      fireEvent.click(
+        screen.getByRole('button', {
+          name: en.onboarding.assistant.approve.confirm,
+        })
+      );
+    });
+    await waitFor(() =>
+      expect(screen.getByTestId('mcp-enabled-toggle')).toHaveAttribute(
+        'aria-checked',
+        'true'
+      )
+    );
+    // Only the approval was written: no settings update from the renderer.
+    expect(
+      mockInvoke.mock.calls.filter(
+        ([channel]) => channel === 'kg:settings:update'
+      )
+    ).toEqual([]);
+  });
 });

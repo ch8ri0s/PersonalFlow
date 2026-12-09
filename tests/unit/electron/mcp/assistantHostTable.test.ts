@@ -163,6 +163,17 @@ describe('ASSISTANT_HOST_TABLE', () => {
     expect(findHostRow('chatgpt-desktop')).toBeUndefined();
   });
 
+  it('maps no file to other-assistant: a copyable setup only (Story 92.7)', () => {
+    expect(ASSISTANT_HOST_IDS).toContain('other-assistant');
+    expect(ASSISTANT_HOST_TABLE.map((row) => row.hostId)).not.toContain(
+      'other-assistant'
+    );
+    expect(ASSISTANT_HOST_TABLE.map((row) => row.labelHostId)).not.toContain(
+      'other-assistant'
+    );
+    expect(findHostRow('other-assistant')).toBeUndefined();
+  });
+
   it('marks every Windows location not-verified (Story 70.9)', () => {
     for (const row of ASSISTANT_HOST_TABLE) {
       expect(row.platforms.win32.verification).toBe('not-verified');
@@ -302,5 +313,6 @@ describe('renderHostConfigEntry', () => {
   it('a host without a row renders nothing', () => {
     expect(renderHostConfigEntry('claude-code')).toBeNull();
     expect(renderHostConfigEntry('chatgpt-desktop')).toBeNull();
+    expect(renderHostConfigEntry('other-assistant')).toBeNull();
   });
 });

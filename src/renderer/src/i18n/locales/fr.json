@@ -348,6 +348,7 @@
         "hermes": "Hermes",
         "lm-studio": "LM Studio",
         "anythingllm": "AnythingLLM",
+        "other-assistant": "un autre assistant",
         "legacy-unnamed": "un assistant sans nom"
       },
       "emptyTitle": "Aucune suggestion des assistants",
@@ -1162,6 +1163,7 @@
             "hermes": "Hermes",
             "lm-studio": "LM Studio",
             "anythingllm": "AnythingLLM",
+            "other-assistant": "Autre assistant",
             "legacy-unnamed": "Assistant connecté sans nom"
           },
           "state": {
@@ -3945,6 +3947,12 @@
         "codex": "Codex utilise la même configuration que l'app de bureau ChatGPT : Codex obtient donc le même accès.",
         "notTested": "{{name}} n'a pas été testé avec PersonalFLOW."
       },
+      "approve": {
+        "title": "Approuver {{name}} ?",
+        "lede": "{{name}} s'est connecté à PersonalFLOW et attend votre approbation. L'approuver lui donne :",
+        "confirm": "Approuver",
+        "cancel": "Annuler"
+      },
       "result": {
         "connecting": "Connexion en cours",
         "connected": "Connecté",
@@ -4024,7 +4032,17 @@
           "hint": "Lancez-la dans le Terminal. Elle ajoute les skills PersonalFLOW au dossier .agents/skills de votre dossier personnel ; changez le dossier pour celui où votre assistant lit ses skills."
         },
         "loadFailed": "PersonalFLOW n'a pas pu charger la configuration. Revenez à la liste et réessayez.",
-        "notConnectedYet": "Pas encore connecté"
+        "status": {
+          "notConnectedYet": "Pas encore connecté",
+          "needsApproval": "Attend votre approbation",
+          "connected": "Connecté",
+          "ignored": "Ignoré",
+          "ignoredHint": "Pour le laisser se connecter, activez-le dans « Ce que les assistants peuvent faire » dans les Paramètres.",
+          "approve": "Approuver",
+          "approveLabel": "Approuver {{name}}",
+          "approving": "Approbation…",
+          "approveFailed": "Impossible d'approuver. Réessayez."
+        }
       }
     },
     "graph": {

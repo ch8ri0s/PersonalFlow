@@ -30,8 +30,11 @@ vi.mock('../../../src/electron/mcp/hostConfig/registerAssistant', () => ({
 }));
 
 import { registerAssistantConnectHandlers } from '../../../src/electron/handlers/migrated/assistantConnectHandlers';
+import { settingsApproveAssistantSchema } from '../../../src/electron/validation/settingsSchemas';
+import { ASSISTANT_HOST_IDS } from '../../../src/shared/agentSurface/agentSurfaceTypes';
 
 const CHANNEL = 'kg:settings:connectAssistant';
+const APPROVE_CHANNEL = 'kg:settings:approveAssistant';
 
 const ENV = {
   platform: 'darwin' as const,
@@ -85,9 +88,12 @@ function setup(
   registerAssistantConnectHandlers(factory, services as never, resolveEnv);
   const invoke = (params: unknown) =>
     registeredHandlers.get(CHANNEL)!.handler(params);
+  const approve = (params: unknown) =>
+    registeredHandlers.get(APPROVE_CHANNEL)!.handler(params);
   return {
     factory,
     invoke,
+    approve,
     connectHost,
     enableLegacyOnAgentAccess,
     setSetting,
@@ -110,9 +116,9 @@ beforeEach(() => {
 });
 
 describe('registerAssistantConnectHandlers', () => {
-  it('registers exactly kg:settings:connectAssistant', () => {
+  it('registers exactly kg:settings:connectAssistant and approveAssistant', () => {
     const { factory } = setup();
-    expectRegisteredChannels(factory, [CHANNEL]);
+    expectRegisteredChannels(factory, [CHANNEL, APPROVE_CHANNEL]);
   });
 
   it('first connect with the switch off: grant, then the audited switch, then the writer', async () => {
@@ -257,5 +263,89 @@ describe('registerAssistantConnectHandlers', () => {
       access: { status: 'already_on' },
       registration: failed,
     });
+  });
+});
+
+describe('kg:settings:approveAssistant (Story 92.7)', () => {
+  it('a pending host with the switch on: granted, no switch write, never the writer', async () => {
+    const kit = setup({ enforced: true });
+    const result = await kit.approve({ host_id: 'other-assistant' });
+    expect(calls).toEqual(['grant:other-assistant']);
+    expect(result).toEqual({
+      success: true,
+      data: {
+        consent: { status: 'granted', outcome: 'created' },
+        access: { status: 'already_on' },
+      },
+    });
+    expect(kit.setSetting).not.toHaveBeenCalled();
+    expect(mockRegisterAssistant).not.toHaveBeenCalled();
+    expect(kit.resolveEnv).not.toHaveBeenCalled();
+    expect(mockRestoreHost).toHaveBeenCalledWith('other-assistant');
+  });
+
+  it('the switch off: grant, then the audited switch, no legacy grant, never the writer', async () => {
+    const kit = setup({ enforced: false });
+    const result = await kit.approve({ host_id: 'codex-cli' });
+    expect(calls).toEqual(['grant:codex-cli', 'set:mcp_enabled=true']);
+    expect(result.data).toEqual({
+      consent: { status: 'granted', outcome: 'created' },
+      access: { status: 'turned_on' },
+    });
+    expect(mockNotifyMcpEnabledChanged).toHaveBeenCalledTimes(1);
+    expect(kit.enableLegacyOnAgentAccess).not.toHaveBeenCalled();
+    expect(mockRegisterAssistant).not.toHaveBeenCalled();
+  });
+
+  it('a kept grant restores no sessions', async () => {
+    const kit = setup({
+      connect: { success: true, data: 'kept' },
+      enforced: true,
+    });
+    await kit.approve({ host_id: 'cursor' });
+    expect(mockRestoreHost).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['a failed result', { success: false, error: 'disk' }],
+    ['a throw', new Error('boom')],
+  ])('grant fails (%s): access is skipped', async (_label, connect) => {
+    const kit = setup({ connect });
+    const result = await kit.approve({ host_id: 'other-assistant' });
+    expect(calls).toEqual(['grant:other-assistant']);
+    expect(result).toEqual({
+      success: true,
+      data: { consent: { status: 'failed' }, access: { status: 'skipped' } },
+    });
+    expect(kit.setSetting).not.toHaveBeenCalled();
+    expect(mockRegisterAssistant).not.toHaveBeenCalled();
+  });
+
+  it('the switch write fails: access failed, the grant stays', async () => {
+    const kit = setup({ setResult: { success: false, error: 'locked' } });
+    const result = await kit.approve({ host_id: 'claude-desktop' });
+    expect(result.data).toEqual({
+      consent: { status: 'granted', outcome: 'created' },
+      access: { status: 'failed' },
+    });
+    expect(mockRegisterAssistant).not.toHaveBeenCalled();
+  });
+
+  it('the schema accepts every closed-set host but legacy-unnamed', () => {
+    for (const hostId of ASSISTANT_HOST_IDS) {
+      const parsed = settingsApproveAssistantSchema.safeParse({
+        host_id: hostId,
+      });
+      expect(parsed.success).toBe(hostId !== 'legacy-unnamed');
+    }
+    expect(
+      settingsApproveAssistantSchema.safeParse({ host_id: 'vscode' }).success
+    ).toBe(false);
+    expect(
+      settingsApproveAssistantSchema.safeParse({
+        host_id: 'cursor',
+        extra: true,
+      }).success
+    ).toBe(false);
   });
 });

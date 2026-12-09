@@ -3980,6 +3980,51 @@
           "failed": "{{name}} could not be connected."
         },
         "backToList": "Back to the list"
+      },
+      "manualSetupCodexNotice": "Codex uses the same configuration as the ChatGPT desktop app, so this setup connects Codex too.",
+      "copyable": {
+        "title": "Set up your assistant",
+        "titleNamed": "Set up {{name}}",
+        "steps": {
+          "other": {
+            "openSettings": "Open your assistant's MCP server settings. In Cursor or LM Studio, that is its mcp.json file.",
+            "pasteConfig": "Add the configuration below and save the file.",
+            "installSkills": "Run the Skill Pack install command in Terminal, so your assistant knows how to work with your contacts.",
+            "restart": "Restart your assistant."
+          },
+          "claudeDesktop": {
+            "openConfig": "In Claude Desktop, open Settings > Developer > Edit Config to open claude_desktop_config.json.",
+            "pasteConfig": "Add the personalflow entry below under mcpServers and save the file.",
+            "installSkills": "Run the Skill Pack install command in Terminal (Claude Desktop's Code tab reads that folder). For chats, add the skills under Customize > Skills (the skills link below shows them).",
+            "restart": "Restart {{name}}."
+          },
+          "codex": {
+            "openConfig": "Open ~/.codex/config.toml, the configuration the ChatGPT desktop app shares with Codex.",
+            "pasteConfig": "Add the table below and save the file.",
+            "installSkills": "Run the Skill Pack install command in Terminal, so {{name}} knows how to work with your contacts.",
+            "restart": "Restart {{name}}."
+          }
+        },
+        "config": {
+          "other": {
+            "title": "Configuration (mcp.json)",
+            "hint": "Paste it into your assistant's MCP server configuration."
+          },
+          "claudeDesktop": {
+            "title": "Configuration (claude_desktop_config.json)",
+            "hint": "Merge the personalflow entry into the mcpServers of your existing file."
+          },
+          "codex": {
+            "title": "Configuration (config.toml)",
+            "hint": "Add this table to ~/.codex/config.toml."
+          }
+        },
+        "install": {
+          "title": "Skill Pack install command",
+          "hint": "Run it in Terminal. It adds the PersonalFLOW skills to the .agents/skills folder in your home folder; change the folder to wherever your assistant reads skills."
+        },
+        "loadFailed": "PersonalFLOW couldn't load the setup. Go back to the list and try again.",
+        "notConnectedYet": "Not connected yet"
       }
     },
     "graph": {

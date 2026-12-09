@@ -11,21 +11,22 @@
  *   result rows;
  * - `result` (Connected) → `registerAssistant` only, no dialog, same rows,
  *   while agent access is on; with it off, the dialog as for `confirm`;
- * - `copyableSetup` (Manual setup or Other) keeps 92.4's D1 until 92.6:
- *   back to the AI Agent Access snippet area, expanded, scrolled to and
- *   focused.
+ * - `copyableSetup` (Manual setup or Other, Story 92.6) → the copyable
+ *   setup in place of the picker, with no dialog; it writes nothing and
+ *   grants nothing. "Back to the list" returns focus to the entry.
  *
  * After a connect or Try again the hidden panel re-reads `mcp_enabled` and
  * the grants (`reloadRequest`), so a stale Off switch cannot later create
  * the `legacy-unnamed` grant.
  */
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
-import type { ReactNode } from 'react';
+import type { ReactNode, RefObject } from 'react';
 import { useTranslation } from '../../../hooks';
 import { AssistantGuide } from '../../assistant/AssistantGuide';
 import type { AssistantPickerHandle } from '../../assistant/AssistantPicker';
 import { AssistantConnectDialog } from '../../assistant/AssistantConnectDialog';
 import { AssistantConnectResults } from '../../assistant/AssistantConnectResults';
+import { AssistantCopyableSetup } from '../../assistant/AssistantCopyableSetup';
 import { useAssistantConnect } from '../../assistant/useAssistantConnect';
 import type { AssistantEntry } from '../../assistant/assistantEntries';
 import type { ConnectResultView } from '../../assistant/assistantConnectResult';
@@ -36,9 +37,6 @@ import {
   navigateToAiProviders,
 } from '../../../pages/settings/settingsNavigation';
 import type { MCPSettingsSectionProps } from './MCPSettingsSection';
-
-/** Where focus lands when the guide closes. */
-type GuideReturnFocus = 'opener' | 'snippets';
 
 export interface AssistantGuideView {
   /** True while the guide replaces the panel. */
@@ -51,7 +49,6 @@ export interface AssistantGuideView {
 
 interface ConnectGuideProps {
   onBack: () => void;
-  onCopyableSetup: () => void;
   onSettled: () => void;
   onSetUpLocalAi: () => void;
 }
@@ -60,10 +57,31 @@ interface ConnectGuideProps {
 const sharesWithCodex = (entry: AssistantEntry): boolean =>
   entry.labelHostId === 'chatgpt-desktop';
 
+/**
+ * The copyable setup's open entry (Story 92.6). Back to the list clears it,
+ * and once the picker is back its entry takes focus.
+ */
+function useCopyableEntry(pickerRef: RefObject<AssistantPickerHandle | null>) {
+  const [copyableEntry, setCopyableEntry] = useState<AssistantEntry | null>(
+    null
+  );
+  const focusOnListRef = useRef<string | null>(null);
+  const closeCopyable = useCallback(() => {
+    focusOnListRef.current = copyableEntry?.id ?? null;
+    setCopyableEntry(null);
+  }, [copyableEntry]);
+  useEffect(() => {
+    if (copyableEntry || !focusOnListRef.current) return;
+    const id = focusOnListRef.current;
+    focusOnListRef.current = null;
+    pickerRef.current?.focusEntry(id);
+  }, [copyableEntry, pickerRef]);
+  return { copyableEntry, openCopyable: setCopyableEntry, closeCopyable };
+}
+
 /** The guide with the connect flow: dialog, progress, results, announcements. */
 const ConnectGuide = ({
   onBack,
-  onCopyableSetup,
   onSettled,
   onSetUpLocalAi,
 }: ConnectGuideProps) => {
@@ -80,21 +98,23 @@ const ConnectGuide = ({
   }, [onSettled]);
   const { phase, pick, confirm, cancel, retry, reset, isBusy } =
     useAssistantConnect({ onSettled: handleSettled });
+  const { copyableEntry, openCopyable, closeCopyable } =
+    useCopyableEntry(pickerRef);
   const entry = phase.kind === 'idle' ? lastEntryRef.current : phase.entry;
   const name = entry?.labelHostId
     ? agentHostLabel(entry.labelHostId, tSettings)
     : '';
 
   // A pick while another one reads the switch or connects is ignored, the
-  // Other / Manual setup picks (which close the guide) included.
+  // Other / Manual setup picks (the copyable setup) included.
   const handlePick = useCallback(
     (picked: AssistantEntry) => {
       if (isBusy()) return;
       lastEntryRef.current = picked;
-      if (picked.route === 'copyableSetup') onCopyableSetup();
+      if (picked.route === 'copyableSetup') openCopyable(picked);
       else pick(picked);
     },
-    [isBusy, onCopyableSetup, pick]
+    [isBusy, openCopyable, pick]
   );
 
   // Back to the list: the picker returns and its entry takes focus.
@@ -127,6 +147,29 @@ const ConnectGuide = ({
 
   const view = phase.kind === 'result' ? phase.view : null;
 
+  // One child or `undefined`: the guide shows its picker only without one.
+  let guideContent: ReactNode = undefined;
+  if (copyableEntry) {
+    guideContent = (
+      <AssistantCopyableSetup
+        entry={copyableEntry}
+        name={name}
+        onBackToList={closeCopyable}
+      />
+    );
+  } else if (view) {
+    guideContent = (
+      <AssistantConnectResults
+        view={view}
+        name={name}
+        labelledBy={titleId}
+        onRetry={retry}
+        onSetUpLocalAi={onSetUpLocalAi}
+        onBackToList={handleBackToList}
+      />
+    );
+  }
+
   return (
     <>
       <AssistantGuide
@@ -145,16 +188,7 @@ const ConnectGuide = ({
             : undefined
         }
       >
-        {view && (
-          <AssistantConnectResults
-            view={view}
-            name={name}
-            labelledBy={titleId}
-            onRetry={retry}
-            onSetUpLocalAi={onSetUpLocalAi}
-            onBackToList={handleBackToList}
-          />
-        )}
+        {guideContent}
       </AssistantGuide>
       <AssistantConnectDialog
         open={phase.kind === 'confirming'}
@@ -204,23 +238,14 @@ const ConnectAnnouncer = ({
 
 export function useAssistantGuideView(): AssistantGuideView {
   const [isOpen, setIsOpen] = useState(false);
-  const [returnFocus, setReturnFocus] = useState<GuideReturnFocus | null>(null);
-  const [snippetsExpandRequest, setSnippetsExpandRequest] = useState(0);
+  const [returnFocus, setReturnFocus] = useState(false);
   const [reloadRequest, setReloadRequest] = useState(0);
   const pickAssistantRef = useRef<HTMLButtonElement>(null);
-  const snippetAreaRef = useRef<HTMLDivElement>(null);
 
-  const close = useCallback((focus: GuideReturnFocus) => {
+  const handleBack = useCallback(() => {
     setIsOpen(false);
-    setReturnFocus(focus);
+    setReturnFocus(true);
   }, []);
-
-  const handleBack = useCallback(() => close('opener'), [close]);
-
-  const handleCopyableSetup = useCallback(() => {
-    setSnippetsExpandRequest((count) => count + 1);
-    close('snippets');
-  }, [close]);
 
   const handleSettled = useCallback(
     () => setReloadRequest((count) => count + 1),
@@ -240,15 +265,9 @@ export function useAssistantGuideView(): AssistantGuideView {
 
   // Runs once the panel is visible again, so its elements can take focus.
   useEffect(() => {
-    if (isOpen || returnFocus === null) return;
-    if (returnFocus === 'snippets') {
-      const area = snippetAreaRef.current;
-      area?.scrollIntoView?.({ block: 'start' });
-      area?.focus();
-    } else {
-      pickAssistantRef.current?.focus();
-    }
-    setReturnFocus(null);
+    if (isOpen || !returnFocus) return;
+    pickAssistantRef.current?.focus();
+    setReturnFocus(false);
   }, [isOpen, returnFocus]);
 
   return {
@@ -256,7 +275,6 @@ export function useAssistantGuideView(): AssistantGuideView {
     guide: isOpen ? (
       <ConnectGuide
         onBack={handleBack}
-        onCopyableSetup={handleCopyableSetup}
         onSettled={handleSettled}
         onSetUpLocalAi={handleSetUpLocalAi}
       />
@@ -264,8 +282,6 @@ export function useAssistantGuideView(): AssistantGuideView {
     mcpSectionProps: {
       onPickAssistant,
       pickAssistantRef,
-      snippetAreaRef,
-      snippetsExpandRequest,
       reloadRequest,
     },
   };

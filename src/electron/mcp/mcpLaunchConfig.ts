@@ -55,6 +55,8 @@ export const DESCRIPTOR_ARG = '--descriptor';
 export const HOST_ARG = '--host';
 /** Launch argument that declares the tool profile (70.5). */
 export const PROFILE_ARG = '--profile';
+/** Proxy argument that writes the agent skill into a folder (Story 92.6). */
+export const SKILL_INSTALL_ARG = '--install-skill';
 
 /** Key an MCP client uses for this server in its config file. */
 export const MCP_SERVER_KEY = 'personalflow';
@@ -197,14 +199,20 @@ export function resolveSnippetRefusal(): LaunchRefusal | null {
 }
 
 /**
- * The generic `mcp.json` snippet shown in Settings → Integrations → AI Agent
- * Access, rendered in the main process so the renderer never reconstructs a
- * path or a command of its own. No `--host`: it connects as
- * `legacy-unnamed` (Story 70.5, D4). `null` while the launch path is
- * refused (Story 92.1).
+ * The `mcpServers` JSON snippet, rendered in the main process so the
+ * renderer never reconstructs a path or a command of its own.
+ *
+ * Without options it is the generic `mcp.json` snippet shown in Settings →
+ * Integrations → AI Agent Access: no `--host`, so it connects as
+ * `legacy-unnamed` (Story 70.5, D4). With a host and profile it is that
+ * assistant's entry (Story 92.6: `claude_desktop_config.json`); the caller
+ * passes the host id, since this module must not import the host table.
+ * `null` while the launch path is refused (Story 92.1).
  */
-export function buildMcpClientConfigJson(): string | null {
-  const config = resolveMcpLaunchConfig();
+export function buildMcpClientConfigJson(
+  options: McpLaunchOptions = {}
+): string | null {
+  const config = resolveMcpLaunchConfig(options);
   if (launchPathRefusal(config)) return null;
   const { command, args, env } = config;
 
@@ -287,4 +295,39 @@ export function buildCodexSnippet(host: AssistantHostId): string | null {
     );
   }
   return lines.join('\n');
+}
+
+/** `KEY=<value>` shell assignments: only the value is quoted. */
+export function envAssignments(env: Record<string, string>): string[] {
+  return Object.entries(env).map(
+    ([key, value]) => `${key}=${shellQuote(value)}`
+  );
+}
+
+/**
+ * The Skill Pack install command for the copyable setup (Story 92.6): runs
+ * the proxy with `--install-skill` into `<homeDir>/.agents/skills`, the
+ * shared skills folder AD-30 names for Codex and Claude Code. `homeDir` is
+ * absolute (`app.getPath('home')`), so the command never relies on `~`.
+ *
+ * POSIX shell (DW-1031: the `VAR=1 cmd` prefix does not work in cmd.exe or
+ * PowerShell). Each env assignment is `KEY=<quoted value>`, so it stays an
+ * assignment (`ELECTRON_RUN_AS_NODE=1`); every other token goes through
+ * {@link shellQuote}. No descriptor, host or
+ * profile: the skill command runs before the proxy parses its own
+ * arguments. `null` while the launch path is refused (Story 92.1).
+ */
+export function buildSkillInstallCommand(homeDir: string): string | null {
+  const config = resolveMcpLaunchConfig();
+  if (launchPathRefusal(config)) return null;
+  const { command, env, serverPath } = config;
+  return [
+    ...envAssignments(env),
+    ...[
+      command,
+      serverPath,
+      SKILL_INSTALL_ARG,
+      join(homeDir, '.agents', 'skills'),
+    ].map(shellQuote),
+  ].join(' ');
 }

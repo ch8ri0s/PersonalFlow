@@ -9,8 +9,7 @@
  * - Data-flow sentence (assistant provider boundary)
  * - The per-host matrix (Story 71.4; replaced the 69.9 D3 interim switches)
  * - Snippet area (main-process rendered) + the activity entry for 71.6
- * - Story 92.4: "Pick an assistant", which opens the assistant guide; the
- *   snippet area is the guide's pick target (D1)
+ * - Story 92.4: "Pick an assistant", which opens the assistant guide
  */
 import {
   FC,
@@ -103,10 +102,6 @@ export interface MCPSettingsSectionProps {
   onPickAssistant?: () => void;
   /** The "Pick an assistant" button: Back from the guide focuses it. */
   pickAssistantRef?: Ref<HTMLButtonElement>;
-  /** The snippet area: a guide pick scrolls to and focuses it (D1). */
-  snippetAreaRef?: Ref<HTMLDivElement>;
-  /** Each new non-zero value expands the snippet area. */
-  snippetsExpandRequest?: number;
   /**
    * Story 92.5: each new value re-reads `mcp_enabled` and the host grants
    * (after a guided connect wrote them while the panel was hidden).
@@ -117,8 +112,6 @@ export interface MCPSettingsSectionProps {
 const MCPSettingsSection: FC<MCPSettingsSectionProps> = ({
   onPickAssistant,
   pickAssistantRef,
-  snippetAreaRef,
-  snippetsExpandRequest,
   reloadRequest = 0,
 }) => {
   const { t, tSettings } = useTranslation();
@@ -383,8 +376,6 @@ const MCPSettingsSection: FC<MCPSettingsSectionProps> = ({
             snippetsRefused={snippetsRefused}
             mcpServerPath={mcpServerPath}
             dbPath={dbPath}
-            areaRef={snippetAreaRef}
-            expandRequest={snippetsExpandRequest}
           />
         </CardContent>
       </Card>

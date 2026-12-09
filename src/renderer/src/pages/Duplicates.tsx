@@ -270,7 +270,17 @@ const Duplicates: React.FC = () => {
 
   // Handle successful N-way merge
   const handleNWayMergeComplete = useCallback(
-    (mergedEntityId: string) => {
+    async (mergedEntityId: string) => {
+      // Resolve the group like the two-record merge does
+      // (handleMergeSuccess); otherwise it stays `pending` with its merged
+      // members gone.
+      if (selectedGroup) {
+        await markReviewed(
+          selectedGroup.id,
+          'merge',
+          `N-way merge into ${mergedEntityId}`
+        );
+      }
       notifications.showMergeSuccess({
         mergedCount: selectedGroup?.members?.length || 2,
         canUndo: true,
@@ -280,7 +290,7 @@ const Duplicates: React.FC = () => {
       setRefreshKey((prev) => prev + 1);
       setHistoryRefreshKey((prev) => prev + 1);
     },
-    [selectedGroup, notifications]
+    [selectedGroup, markReviewed, notifications]
   );
 
   // If a group is selected, show comparison view

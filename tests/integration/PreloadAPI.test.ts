@@ -280,7 +280,7 @@ describe('Preload API Integration Tests', () => {
       });
       expect(mockIpcRenderer.invoke).toHaveBeenCalledWith(
         'kg:workflow:mergeEntities',
-        { primaryId: 'id-1', secondaryIds: ['id-2', 'id-3'] }
+        { primary_entity_id: 'id-1', duplicate_entity_ids: ['id-2', 'id-3'] }
       );
     });
   });

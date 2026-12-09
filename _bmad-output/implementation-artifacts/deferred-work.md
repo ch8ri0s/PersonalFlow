@@ -4523,7 +4523,7 @@ source_spec: `_bmad-output/implementation-artifacts/spec-91-5-ask-about-my-conta
 severity: low
 reason: FR-L15 asks for deterministic results first, but the palette's section order belongs to Epic 90's layout, and Story 91.5 forbids a palette re-layout. Move the NL section (answer, `noProvider` notice, "too long" sentence) below the contact and company results when Epic 90 revisits the palette. The section's setup link also opens Settings → AI Providers, like DW-1010; repoint both at the guide together.
 status: done 2026-12-10
-resolution: Story 90.5 (`spec-90-5-search-results-first-ai-beside-them.md`, PR #1182). `NLQuerySection` now renders after the contact, company and semantic groups, its results sit under their own "Interpreted by local AI" heading (`commandPalette.aiInterpretation`) and repeat no listed row, and "No results" and the input spinner no longer wait on the AI calls. The setup-link repoint to the guide is not done (the guide, 91.9, is still backlog) and moves to DW-1100 with DW-1010.
+resolution: Story 90.5 (`spec-90-5-search-results-first-ai-beside-them.md`, PR #1182). `NLQuerySection` now renders after the contact, company and semantic groups, its results sit under their own "Answers to your question" heading (`commandPalette.aiInterpretation`) and repeat no listed row, and "No results" and the input spinner no longer wait on the AI calls. The setup-link repoint to the guide is not done (the guide, 91.9, is still backlog) and moves to DW-1100 with DW-1010.
 
 ### DW-1051: Plain-language timeouts, rate limits and service errors still say "try rephrasing"
 

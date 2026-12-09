@@ -85,6 +85,7 @@ context:
 - The interpretation heading is `commandPalette.aiInterpretation` ("Interpreted by local AI" / "Interprété par l'IA locale"); `tests/setup/i18n-setup.ts` carries it too.
 - Red check: against the base sources, 5 of the 6 new tests fail; the pre-route lookup test passes on both (it guards against gating the `nlQuery` call).
 - Ledger: DW-1050 (ordering) and DW-1061 marked done; the guide repoint half of DW-1050 is DW-1100.
+- Review pass 1 changed the heading copy to "Answers to your question" / "Réponses à votre question" (the pre-route answers run no model), and the no-results copy to "No exact matches for" / "Aucune correspondance exacte pour". DW-1101 records the Enter-selection change.
 
 ## Spec Change Log
 

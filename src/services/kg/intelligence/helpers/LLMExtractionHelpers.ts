@@ -159,17 +159,16 @@ async function extractEntitiesViaLLM(
     const sanitizedChunk = sanitizeChunk(chunk);
     if (!sanitizedChunk) continue;
     const prompt = buildExtractionPrompt(sanitizedChunk, entityTypes);
-    const { output } = await withTimeout(
-      (abortSignal) =>
-        port.generateObject({
-          task: 'extraction',
-          schema: entityExtractionSchema,
-          prompt,
-          maxOutputTokens: EXTRACTION_MAX_OUTPUT_TOKENS,
-          abortSignal,
-        }),
-      LLM_TIMEOUT_MS
-    );
+    const generate = (abortSignal: AbortSignal) =>
+      port.generateObject({
+        task: 'extraction',
+        schema: entityExtractionSchema,
+        prompt,
+        maxOutputTokens: EXTRACTION_MAX_OUTPUT_TOKENS,
+        abortSignal,
+      });
+    // Sequential on purpose (one local daemon).
+    const { output } = await withTimeout(generate, LLM_TIMEOUT_MS); // NOSONAR S9382
     // source_text comes from the chunk the entity was found in.
     if (output) {
       merged.push(...mapLLMEntitiesToExtracted(output.entities, chunk));

@@ -35,16 +35,12 @@ import {
 } from './nl-query-prompts';
 import { findLookupTerm } from './nl-query-lookup';
 import type { NLQueryExecutor } from './NLQueryExecutor';
-import {
-  readinessFromLocalAIStatus,
-  type LocalAIReadiness,
-  type LocalAIStatusReader,
-} from '../../ai/localAIReadiness';
+import type { LocalAIReadiness } from '../../ai/localAIReadiness';
 
 /** Local AI readiness gate (Story 91.5); lives in the leaf `localAIReadiness`. */
 export type NLQueryReadiness = LocalAIReadiness;
-export { readinessFromLocalAIStatus };
-export type { LocalAIStatusReader };
+export { readinessFromLocalAIStatus } from '../../ai/localAIReadiness';
+export type { LocalAIStatusReader } from '../../ai/localAIReadiness';
 
 /** Options for NL query execution */
 export interface NLQueryOptions {

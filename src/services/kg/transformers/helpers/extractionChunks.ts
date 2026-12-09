@@ -75,7 +75,7 @@ export function extractionChunkBudget({
 
 /** Boundary levels, coarsest first. A cut falls right AFTER each match. */
 const BOUNDARY_LEVELS: readonly RegExp[] = [
-  /\n[ \t]*\n\s*/g, // paragraph
+  /\n[ \t]*\n/g, // paragraph
   /\n/g, // line
   /[.!?]+\s+/g, // sentence
   /\s+/g, // whitespace
@@ -96,8 +96,9 @@ function cutAfter(text: string, boundary: RegExp): string[] {
   return pieces;
 }
 
-function isHighSurrogate(code: number): boolean {
-  return code >= 0xd800 && code <= 0xdbff;
+/** True when a surrogate pair (one astral code point) starts at `index`. */
+function startsSurrogatePair(text: string, index: number): boolean {
+  return (text.codePointAt(index) ?? 0) > 0xffff;
 }
 
 /**
@@ -122,9 +123,9 @@ function fittingPrefixLength(
       hi = mid - 1;
     }
   }
-  if (best > 0 && isHighSurrogate(text.charCodeAt(best - 1))) best -= 1;
+  if (best > 0 && startsSurrogatePair(text, best - 1)) best -= 1;
   if (best > 0) return best;
-  return isHighSurrogate(text.charCodeAt(0)) && text.length > 1 ? 2 : 1;
+  return startsSurrogatePair(text, 0) ? 2 : 1;
 }
 
 /** Hard split of a run with no boundary, prefix by fitting prefix. */
@@ -221,7 +222,7 @@ export function splitForExtraction(
   maxBytes: number,
   measure: (chunk: string) => number
 ): string[] {
-  if (!(maxBytes > 0)) {
+  if (Number.isNaN(maxBytes) || maxBytes <= 0) {
     throw new Error('splitForExtraction: maxBytes must be positive');
   }
   if (text === '') return [];
@@ -244,7 +245,8 @@ function fillMissing<T extends object>(
   const laterBag = (later as PropertyBag)[bag];
   if (!isPropertyBag(laterBag)) return kept;
   if (keptBag !== undefined && !isPropertyBag(keptBag)) return kept;
-  return { ...kept, [bag]: { ...laterBag, ...(keptBag ?? {}) } };
+  const keptProps = isPropertyBag(keptBag) ? keptBag : undefined;
+  return { ...kept, [bag]: { ...laterBag, ...keptProps } };
 }
 
 /**

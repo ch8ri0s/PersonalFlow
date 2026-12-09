@@ -188,9 +188,9 @@ export class EntityExtractionService {
         for (const chunk of chunks) {
           const sanitizedChunk = sanitizeChunk(chunk);
           if (!sanitizedChunk) continue;
-          merged.push(
-            ...(await this.extractChunk(sanitizedChunk, validatedTypes))
-          );
+          // Sequential on purpose (one local daemon).
+          const found = await this.extractChunk(sanitizedChunk, validatedTypes); // NOSONAR S9382
+          merged.push(...found);
         }
         const accepted = dedupeExtracted(merged);
 

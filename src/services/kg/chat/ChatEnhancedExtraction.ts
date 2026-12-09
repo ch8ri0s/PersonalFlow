@@ -214,7 +214,7 @@ export async function tryEnhancedExtraction(
     // Sequential on purpose: one local daemon; parallel calls only queue.
     for (const chunk of chunkMessage(message, entityTypes)) {
       const prompt = buildChatExtractionPrompt(chunk.safe, entityTypes);
-      const found = await extractChunk(prompt, llmRegistry);
+      const found = await extractChunk(prompt, llmRegistry); // NOSONAR S9382
       // Each entity keeps the raw chunk it came from (its source_text).
       entities.push(...found.map((e) => ({ ...e, chunk: chunk.raw })));
     }

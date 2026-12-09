@@ -5,7 +5,6 @@
 import React, { Suspense, lazy, useEffect } from 'react';
 import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { RouteErrorBoundary } from '../components/ErrorBoundary';
-import { LoadingSpinner } from '../components/LoadingSpinner';
 
 // Lazy load pages for better HMR performance
 const Dashboard = lazy(() => import('../pages/Dashboard'));
@@ -27,31 +26,6 @@ const Tasks = lazy(() => import('../pages/Tasks'));
 const Bookmarks = lazy(() => import('../pages/Bookmarks'));
 const BookmarkDetail = lazy(() => import('../pages/BookmarkDetail'));
 
-// Onboarding pages (rendered outside the AppShell)
-const Welcome = lazy(() =>
-  import('../pages/Welcome').then((m) => ({ default: m.Welcome }))
-);
-const GmailOnboarding = lazy(() =>
-  import('../pages/onboarding/GmailOnboarding').then((m) => ({
-    default: m.GmailOnboarding,
-  }))
-);
-const ManualOnboarding = lazy(() =>
-  import('../pages/onboarding/ManualOnboarding').then((m) => ({
-    default: m.ManualOnboarding,
-  }))
-);
-const LinkedInOnboarding = lazy(() =>
-  import('../pages/onboarding/LinkedInOnboarding').then((m) => ({
-    default: m.LinkedInOnboarding,
-  }))
-);
-const OnboardingComplete = lazy(() =>
-  import('../pages/onboarding/OnboardingComplete').then((m) => ({
-    default: m.OnboardingComplete,
-  }))
-);
-
 // Development-only pages
 const ErrorBoundaryTest = lazy(() => import('../pages/ErrorBoundaryTest'));
 
@@ -63,14 +37,7 @@ import { useTheme } from '../hooks/app/useTheme';
 import { useOnboarding } from '../hooks/app/useOnboarding';
 import { useClassicRouterRegistration } from './useClassicRouterRegistration';
 import { usePageViewTracking } from '../hooks/app/usePageViewTracking';
-
-// Lightweight loading component for faster initial render. Used outside the
-// shell only — inside it, the shell's slot boundary shows its own spinner.
-const PageLoading = () => (
-  <div className="flex items-center justify-center min-h-screen">
-    <LoadingSpinner size="md" centered={false} />
-  </div>
-);
+import { onboardingRoutes, PageLoading } from './onboardingRoutes';
 
 /**
  * DEV-only: returns true when ?dev-welcome is in the URL or was previously
@@ -99,7 +66,11 @@ function useDevWelcomeBypass(): boolean {
 
 export const AppRoutes: React.FC = () => {
   const { themeMode, setThemeMode } = useTheme();
-  const { isCompleted, loading: onboardingLoading } = useOnboarding();
+  const {
+    isCompleted,
+    currentStep,
+    loading: onboardingLoading,
+  } = useOnboarding();
   const devBypass = useDevWelcomeBypass();
   // Story 86.6: give `navigateClassic` the router, once, in both view modes.
   useClassicRouterRegistration();
@@ -115,18 +86,6 @@ export const AppRoutes: React.FC = () => {
     return <PageLoading />;
   }
 
-  // Onboarding pages send a returning user to the dashboard (unless the
-  // DEV-only ?dev-welcome bypass is on). Shell-less routes have no sized
-  // ancestor, so their error fallback fills the window (`fill="screen"`).
-  const onboardingRoute = (routeName: string, page: React.ReactNode) =>
-    isCompleted && !devBypass ? (
-      <Navigate to="/dashboard" replace />
-    ) : (
-      <RouteErrorBoundary routeName={routeName} fill="screen">
-        <Suspense fallback={<PageLoading />}>{page}</Suspense>
-      </RouteErrorBoundary>
-    );
-
   // Shared element for / and /dashboard once onboarding is complete
   const dashboard = (
     <RouteErrorBoundary routeName="Dashboard">
@@ -136,42 +95,13 @@ export const AppRoutes: React.FC = () => {
 
   return (
     <Routes>
-      {/* Onboarding gate: new users opening / or /dashboard go to /welcome.
-          Evaluated before the shell route, so AppShell never mounts for it. */}
-      {!isCompleted && (
-        <>
-          <Route path="/" element={<Navigate to="/welcome" replace />} />
-          <Route
-            path="/dashboard"
-            element={<Navigate to="/welcome" replace />}
-          />
-        </>
-      )}
-
-      {/* Shell-less routes — no top bar, no sidebar */}
-      <Route
-        path="/welcome"
-        element={onboardingRoute('Welcome', <Welcome />)}
-      />
-      {/* Gmail onboarding flow (Story 8-2) */}
-      <Route
-        path="/onboarding/gmail"
-        element={onboardingRoute('Gmail Onboarding', <GmailOnboarding />)}
-      />
-      {/* LinkedIn onboarding flow (Story 8-5) */}
-      <Route
-        path="/onboarding/linkedin"
-        element={onboardingRoute('LinkedIn Onboarding', <LinkedInOnboarding />)}
-      />
-      <Route
-        path="/onboarding/manual"
-        element={onboardingRoute('Manual Onboarding', <ManualOnboarding />)}
-      />
-      {/* Onboarding completion (Story 8-4) */}
-      <Route
-        path="/onboarding/complete"
-        element={onboardingRoute('Onboarding Complete', <OnboardingComplete />)}
-      />
+      {/* Onboarding gate, frame and legacy pages (Story 93.1): shell-less
+          routes — no top bar, no sidebar, no palette. */}
+      {onboardingRoutes({
+        isCompleted,
+        devBypass,
+        resumeStep: currentStep,
+      })}
       <Route
         path="/oauth/callback"
         element={

@@ -3862,12 +3862,9 @@
   },
   "onboarding": {
     "welcome": {
-      "title": "Bienvenue dans PersonalFLOW",
-      "subtitle": "Connectez Gmail pour découvrir automatiquement votre réseau — cela prend environ 2 minutes et rien ne quitte votre Mac.",
       "gmailPath": {
         "title": "Connecter Gmail",
-        "description": "Scannez votre historique d'e-mails et ajoutez automatiquement les personnes avec qui vous échangez le plus. Vos e-mails restent sur votre Mac — seuls les noms et adresses sont importés.",
-        "recommended": "Recommandé"
+        "description": "Scannez votre historique d'e-mails et ajoutez automatiquement les personnes avec qui vous échangez le plus. Vos e-mails restent sur votre Mac — seuls les noms et adresses sont importés."
       },
       "manualPath": {
         "title": "Ajouter des contacts manuellement",
@@ -3875,13 +3872,8 @@
       },
       "linkedinPath": {
         "title": "Utiliser l'extension LinkedIn",
-        "description": "Capturez un contact lors de votre prochaine visite sur son profil LinkedIn. Installez l'extension sur Chrome, Edge, Brave ou Arc.",
-        "compatibility": "Compatible avec Chrome, Edge, Brave et Arc"
-      },
-      "skip": "Passer pour l'instant",
-      "skipAriaLabel": "Passer l'onboarding et aller au tableau de bord",
-      "languageSelector": "Choisir la langue",
-      "systemLanguage": "Système"
+        "description": "Capturez un contact lors de votre prochaine visite sur son profil LinkedIn. Installez l'extension sur Chrome, Edge, Brave ou Arc."
+      }
     },
     "manual": {
       "title": "Ajouter votre premier contact",
@@ -3988,44 +3980,6 @@
         "description": "L'extension LinkedIn nécessite une connexion internet. Veuillez vérifier votre connexion et réessayer."
       }
     },
-    "complete": {
-      "title": "Vous êtes prêt !",
-      "subtitle": "PersonalFLOW est prêt à vous aider à gérer votre réseau.",
-      "celebration": "Configuration terminée",
-      "gmailStats": {
-        "title": "Voici ce que nous avons trouvé",
-        "contacts": "{{count}} contacts importés",
-        "companies": "{{count}} entreprises détectées",
-        "relationships": "{{count}} relations découvertes"
-      },
-      "manualStats": {
-        "title": "Bon début !",
-        "contacts": "{{count}} contact créé",
-        "contactsPlural": "{{count}} contacts créés"
-      },
-      "linkedinStats": {
-        "title": "Extension LinkedIn active",
-        "contacts": "{{count}} contacts capturés",
-        "companies": "{{count}} entreprises détectées"
-      },
-      "linkedinNextSteps": {
-        "keepBrowsing": "Continuez à naviguer sur LinkedIn pour enrichir votre réseau",
-        "tryGmail": "Essayez aussi l'import Gmail"
-      },
-      "nextSteps": {
-        "title": "Et maintenant ?",
-        "addMore": "Ajouter plus de contacts",
-        "connectGmail": "Connecter Gmail pour découvrir des contacts",
-        "exploreNetwork": "Explorer votre graphe de réseau"
-      },
-      "revelation": {
-        "title": "Connexions découvertes",
-        "sharedCompany": "{{count}} contacts travaillent chez {{company}} !",
-        "exploreNetwork": "Explorez votre réseau pour voir toutes les connexions"
-      },
-      "goToDashboard": "Aller au tableau de bord",
-      "startExploring": "Commencer l'exploration"
-    },
     "tips": {
       "cmdK": "Appuyez sur Cmd+K pour rechercher rapidement des contacts, entreprises et commandes",
       "sidebar": "Utilisez la barre latérale pour naviguer entre les contacts, entreprises et votre réseau",
@@ -4041,6 +3995,42 @@
       "failed": "Échec",
       "notAvailable": "Non disponible",
       "srPrefix": "{{state}} : "
+    },
+    "steps": {
+      "indicator": "Étape {{current}} sur {{total}}",
+      "srPrefix": "Étape {{current}} sur {{total}} : ",
+      "documentTitle": "Étape {{current}} sur {{total}} : {{title}} — PersonalFLOW",
+      "back": "Retour",
+      "skip": "Passer",
+      "continue": "Continuer",
+      "continueWithContacts_one": "Continuer avec {{count}} contact",
+      "continueWithContacts_other": "Continuer avec {{count}} contacts",
+      "continueWithoutAi": "Continuer sans IA",
+      "language": "Langue",
+      "welcome": {
+        "title": "Importez vos contacts",
+        "lede": "Choisissez une source. Vous pourrez en ajouter d'autres plus tard dans les Paramètres.",
+        "privacy": "Les contacts que vous ajoutez sont stockés sur cet ordinateur."
+      }
+    },
+    "ai": {
+      "title": "Interrogez vos contacts",
+      "lede": "Configurez un assistant que vous utilisez déjà, ou une IA locale sur cet ordinateur. Vous pouvez passer cette étape."
+    },
+    "summary": {
+      "title": "Configuration terminée",
+      "lede": "Vos contacts sont prêts à être explorés.",
+      "privacy": "Vos contacts sont stockés sur cet ordinateur.",
+      "openGraph": "Ouvrir le graphe",
+      "openContacts": "Ouvrir les contacts"
+    },
+    "localAi": {
+      "title": "Configurer l'IA locale",
+      "lede": "Exécutez un modèle sur cet ordinateur avec Ollama."
+    },
+    "assistant": {
+      "title": "Connecter un assistant",
+      "lede": "Laissez un assistant que vous utilisez déjà interroger vos contacts."
     }
   },
   "pagination": {

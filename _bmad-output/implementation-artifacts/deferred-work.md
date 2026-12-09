@@ -4280,3 +4280,30 @@ status: open
 - source_spec: `_bmad-output/implementation-artifacts/spec-89-1-the-hidden-sources-never-start.md`
   summary: `pflow` CLI `detectMode()` pings `/api/linkedin/health` on port 8080, which no longer answers (LinkedIn hidden, callback server off), so the CLI always reports `mode: standalone` while the app runs; give the CLI a non-hidden liveness probe.
   evidence: Found while planning 89.1, 2026-12-08 (`src/cli/lib/mode-detect.ts`). The CLI opens the DB itself in both modes, so only the reported `mode` field is wrong.
+
+### DW-582: A failed completion write leaves onboarding open behind the shell
+
+origin: Story 93.1 review (edge-case hunter), 2026-12-08
+location: src/renderer/src/pages/onboarding/OnboardingComplete.tsx (`exitTo`), src/renderer/src/hooks/app/useOnboarding.ts (`completeOnboarding`)
+source_spec: `_bmad-output/implementation-artifacts/spec-93-1-the-onboarding-frame.md`
+severity: medium
+reason: Step 3 starts `completeOnboarding()`, navigates to the shell at once, and only then awaits the write, so the exit feels instant. If the write fails, the user is in the classic shell while the stored state still reads in progress, and the next launch resumes at step 3. The fix needs a product call: retry silently in the background, show a toast, or hold the exit until the write lands. Natural moment: 93.8 (finish and hand-off).
+status: open
+
+### DW-583: Focus drops when the footer swaps Skip for Continue
+
+origin: Story 93.1 review (edge-case hunter), 2026-12-08
+location: src/renderer/src/pages/onboarding/frame/OnboardingFooter.tsx
+source_spec: `_bmad-output/implementation-artifacts/spec-93-1-the-onboarding-frame.md`
+severity: low
+reason: The footer renders a different button when a step's count or row status changes from empty to filled (Skip becomes Continue). If keyboard focus sits on Skip at that moment, the element unmounts and focus falls to `body`. It can't happen yet because 93.1 always passes zero counts; it becomes reachable once 93.3 and 93.7 feed live counts. Fix: keep one button element and swap its label and handler, or move focus to the new primary.
+status: open
+
+### DW-584: Dead pre-React UI in public/ calls a missing preload API
+
+origin: Story 93.1 review (blind hunter), 2026-12-08
+location: public/index.html, public/renderer.js
+source_spec: `_bmad-output/implementation-artifacts/spec-93-1-the-onboarding-frame.md`
+severity: low
+reason: The legacy vanilla UI calls `electronAPI.getOnboardingStatus`, which no preload exposes. It is a second, dead onboarding reader next to `UserService.getOnboardingStatus`. Confirm that no build or e2e path loads `public/index.html`, then delete both files.
+status: open

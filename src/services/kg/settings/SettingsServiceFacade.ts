@@ -27,6 +27,7 @@ import * as path from 'node:path';
 import { BaseService } from '../../BaseService';
 import type { ServiceResult } from '../../../utils/ServiceResultBuilder';
 import type { IDatabaseAccess } from '../../../types/IDatabaseAccess';
+import type { LaunchRefusal } from '../../../shared/agentSurface/agentSurfaceTypes';
 import { logger } from '../../../utils/logger';
 import { safeExecute } from '../../../utils/modernErrorHandling';
 import { ValidationError } from '../../../utils/errors';
@@ -73,6 +74,11 @@ export interface DatabaseInfo {
   mcp_claude_code_snippet?: string;
   /** Ready-to-paste Codex `config.toml` table (`--host codex-cli`, 70.5). */
   mcp_codex_snippet?: string;
+  /**
+   * Why every snippet above is omitted: the app runs from a translocated or
+   * toolchain path that an update moves (AD-26, Story 92.1).
+   */
+  mcp_snippets_refused?: LaunchRefusal;
 }
 
 /**
@@ -84,6 +90,7 @@ export interface McpLaunchInfo {
   config_json?: string;
   claude_code_snippet?: string;
   codex_snippet?: string;
+  snippets_refused?: LaunchRefusal;
 }
 
 export interface EncryptionStatus {
@@ -412,6 +419,9 @@ export class SettingsServiceFacade extends BaseService {
             : {}),
           ...(mcp.codex_snippet
             ? { mcp_codex_snippet: mcp.codex_snippet }
+            : {}),
+          ...(mcp.snippets_refused
+            ? { mcp_snippets_refused: mcp.snippets_refused }
             : {}),
         };
       },

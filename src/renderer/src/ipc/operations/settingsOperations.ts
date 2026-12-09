@@ -9,6 +9,7 @@
  */
 
 import type { ServiceResult } from '../createIPCClient';
+import type { LaunchRefusal } from '../../../../shared/agentSurface/agentSurfaceTypes';
 
 /**
  * Database info returned by getDatabaseInfo.
@@ -30,6 +31,8 @@ export interface DatabaseInfo {
   mcp_claude_code_snippet?: string;
   /** Codex `config.toml` table, `--host codex-cli` (Story 70.5). */
   mcp_codex_snippet?: string;
+  /** Why the snippets are omitted: an unstable launch path (Story 92.1). */
+  mcp_snippets_refused?: LaunchRefusal;
   version?: string;
 }
 

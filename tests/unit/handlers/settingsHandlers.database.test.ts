@@ -18,6 +18,21 @@ vi.mock('electron', () => ({
   },
 }));
 
+// Story 92.1: the refusal predicate itself is covered in mcpPackaging.test.ts;
+// here only the handler's branch on its result is under test.
+const mockSnippetRefusal = vi.hoisted(() =>
+  vi.fn((): LaunchRefusal | null => null)
+);
+vi.mock(
+  '../../../src/electron/mcp/mcpLaunchConfig',
+  async (importOriginal) => ({
+    ...(await importOriginal<
+      typeof import('../../../src/electron/mcp/mcpLaunchConfig')
+    >()),
+    resolveSnippetRefusal: mockSnippetRefusal,
+  })
+);
+
 vi.mock('../../../src/electron/appSetup', () => ({
   paths: {
     dbPath: '/mock/userData/database-dev.db',
@@ -26,6 +41,7 @@ vi.mock('../../../src/electron/appSetup', () => ({
 }));
 
 import { shell } from 'electron';
+import type { LaunchRefusal } from '../../../src/shared/agentSurface/agentSurfaceTypes';
 import { registerSettingsHandlers } from '../../../src/electron/handlers/migrated/settingsHandlers';
 import type { IPCHandlerFactory } from '../../../src/electron/handlers/ipcHandlerFactory';
 import type { Services } from '../../../src/types/serviceManager';
@@ -126,6 +142,24 @@ describe('Settings Database IPC Handlers', () => {
       expect(result.success).toBe(true);
       expect(result.data.database_path).toBe('/mock/userData/database-dev.db');
       expect(result.data.file_size_bytes).toBe(1048576);
+    });
+
+    it('omits every snippet and passes the reason when refused (Story 92.1)', async () => {
+      mockSnippetRefusal.mockReturnValueOnce('translocated');
+      const getDatabaseInfo = mockServices.kgSettingsService!
+        .getDatabaseInfo as ReturnType<typeof vi.fn>;
+      getDatabaseInfo.mockResolvedValue({
+        success: true,
+        data: { database_path: '/mock/userData/database-dev.db' },
+      });
+
+      const handler = registeredHandlers.get('kg:settings:getDatabaseInfo');
+      const result = await handler.handler();
+
+      expect(result.success).toBe(true);
+      const [, mcp] = getDatabaseInfo.mock.calls[0];
+      // No server path either: it would move with the app.
+      expect(mcp).toEqual({ snippets_refused: 'translocated' });
     });
 
     it('should propagate service errors', async () => {

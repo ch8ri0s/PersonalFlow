@@ -4242,6 +4242,16 @@ severity: low
 reason: When the engine fails to create a contact's Email/Phone/Company relations it records only a warning; the vCard report counts the contact as added and does not say its phones or emails were not stored. Surface such contacts as a partial-import reason.
 status: open
 
+### DW-605: Settings falls back to a hand-written `node` mcp.json when `getDatabaseInfo` fails
+
+origin: Story 92.1 review (blind hunter), 2026-12-08
+location: src/renderer/src/components/settings/panels/MCPSettingsSection.tsx (`mcpJsonSnippet` fallback), src/services/kg/settings/SettingsServiceFacade.ts (`getDatabaseInfo`)
+source_spec: `_bmad-output/implementation-artifacts/spec-92-1-one-host-table-with-a-launch-path-that-survives-updates.md`
+severity: low
+reason: The MCP launch details ride on `getDatabaseInfo`, which fails when the database file cannot be stat'ed. The panel then shows its placeholder snippet (`command: 'node'`, `<path-to-personalflow>`), which a packaged install without system Node cannot run, and the Story 92.1 refusal reason is lost with the rest of the payload. Pre-existing (#737 fallback). Fix by sending the launch details on their own channel, or by dropping the placeholder and showing a retry note.
+Number chosen past dev's DW-430 and the open PRs' highest (DW-584).
+status: open
+
 - source_spec: `_bmad-output/implementation-artifacts/spec-89-1-the-hidden-sources-never-start.md`
   summary: Until Stories 89.2/89.3 land, renderer surfaces still call channels 89.1 no longer registers — the contact page LinkedIn tab (`kg:linkedin-tab:*`), the Suggestions tag scan (`kg:workflow:runEmailTagExtraction`, `useTagScan`), the activity-center retry of old `gmail_scan` rows (`reinvokeWorkflow` throws "Gmail plugin not available"), onboarding Gmail OAuth polling and Settings → Integrations status calls.
   evidence: 89.1 review (edge-case hunter, blind hunter), 2026-12-08. The frozen 89.1 intent excludes renderer changes (89.2) and the Suggestions scan (89.3); those stories hide the entry points. Settings status calls are try/caught; the others can show an error until 89.2/89.3 merge, so they should land close together.

@@ -198,6 +198,14 @@ i18n.use(initReactI18next).init({
           emptyPendingTitle: 'No pending suggestions',
           emptyPendingDescription:
             'AI suggestions will appear here when you import data or extract entities.',
+          // Story 89.3: the tag-scan button and the pending tab's copy while
+          // Gmail is hidden — the real catalog.
+          scanForTags: enLocale.suggestions.scanForTags,
+          scanningForTags: enLocale.suggestions.scanningForTags,
+          emptyPendingAssistantTitle:
+            enLocale.suggestions.emptyPendingAssistantTitle,
+          emptyPendingAssistantDescription:
+            enLocale.suggestions.emptyPendingAssistantDescription,
           emptyDeferredTitle: 'No snoozed suggestions',
           emptyDeferredDescription:
             'Suggestions you snooze for later review will appear here.',

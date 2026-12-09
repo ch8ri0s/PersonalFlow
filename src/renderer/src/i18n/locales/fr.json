@@ -290,6 +290,8 @@
     "tryAgain": "Réessayer",
     "emptyPendingTitle": "Aucune suggestion en attente",
     "emptyPendingDescription": "Les suggestions IA apparaîtront ici lorsque vous importerez des données ou extrairez des entités.",
+    "emptyPendingAssistantTitle": "Rien à examiner pour l'instant",
+    "emptyPendingAssistantDescription": "Les propositions d'un assistant connecté apparaissent ici.",
     "emptyDeferredTitle": "Aucune suggestion en veille",
     "emptyDeferredDescription": "Les suggestions que vous mettez en veille apparaîtront ici.",
     "emptyApprovedTitle": "Aucune suggestion approuvée",

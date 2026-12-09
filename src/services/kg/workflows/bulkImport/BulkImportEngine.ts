@@ -62,7 +62,7 @@ interface RunState {
 }
 
 export class BulkImportEngine {
-  constructor(private ctx: BulkImportEngineContext) {}
+  constructor(private readonly ctx: BulkImportEngineContext) {}
 
   /** Execute the bulk import. Mirrors the monolith's safeExecute body. */
   async run(options: BulkImportOptions): Promise<BulkImportResult> {

@@ -13,10 +13,10 @@ import type { DeduplicationService } from '../deduplication/DeduplicationService
 const DEFAULT_CONTACT_DUPLICATE_THRESHOLD = 0.7;
 
 export class BulkImportDuplication {
-  private deduplicationService?: DeduplicationService;
+  private readonly deduplicationService?: DeduplicationService;
 
   constructor(
-    private searchService: any,
+    private readonly searchService: any,
     deduplicationService?: DeduplicationService
   ) {
     this.deduplicationService = deduplicationService;

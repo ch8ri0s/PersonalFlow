@@ -21,16 +21,16 @@ export interface Message {
  */
 export interface ChatOptions {
   /**
-   * Output-token budget for this call. Honoured only on the local
-   * Transformers (Gemma) path, which has a fixed small default cap
-   * ({@link LOCAL_CHAT_MAX_NEW_TOKENS}). Ollama and cloud chat ignore it —
-   * they have no such cap, so passing a budget could only LOWER their limit.
+   * Output-token budget for this call. On Ollama (the only generation
+   * backend since Story 91.1) it is sent as `options.num_predict`, over the
+   * default chat budget ({@link LOCAL_CHAT_MAX_NEW_TOKENS}).
    */
   max_new_tokens?: number;
 }
 
 /**
- * Default output-token budget for local Gemma chat (Story 51.2): chat callers
+ * Default output-token budget for chat (Story 51.2; sent to Ollama as
+ * `num_predict` since Story 91.1): chat callers
  * (the rich-profile extractor) emit whole JSON documents that the 200-token
  * generateText default would truncate into invalid JSON. Shared with the
  * prompt-eval chat port so the eval measures the shipped budget.
@@ -162,9 +162,10 @@ export interface ProviderConfig {
 }
 
 /**
- * User-selected AI mode. Single source of truth for where text generation
- * (chat/summaries) is routed. Embeddings, entity extraction, and duplicate
- * detection always run locally on Transformers.js regardless of this value.
+ * Stored AI mode. AD-29 collapses it to `ollama`: generation always goes to
+ * Ollama through `AIProviderManager` whatever the stored value, and
+ * embeddings always run on Transformers.js. `local` / `cloud` remain only
+ * as legacy values until Epic 94 migrates them.
  */
 export type AIMode = 'local' | 'cloud' | 'ollama';
 
@@ -179,24 +180,23 @@ export type AICloudProvider = 'anthropic' | 'openai' | 'mistral';
 export interface AIProviderManagerConfig {
   preferredProvider?: 'auto' | 'transformers' | 'ollama';
   /**
-   * @deprecated Use `fallbackChain` instead. Retained for backward compatibility.
-   * When true and `fallbackChain` is not provided, a legacy single-step fallback
-   * to `transformers` is applied.
+   * @deprecated No longer affects routing (AD-29: generation always goes to
+   * Ollama, with no cross-provider fallback). Kept for config compatibility.
    */
   enableFallback?: boolean;
   /**
-   * Ordered list of provider names to try if the active provider fails.
-   * Empty array = no fallback (strict mode). Takes precedence over
-   * `enableFallback`.
+   * No longer affects routing (AD-29: generation always goes to Ollama, with
+   * no cross-provider fallback). Kept for config compatibility.
    */
   fallbackChain?: string[];
   /**
-   * User-selected AI mode read from `ai.mode` setting. Drives provider
-   * selection and whether cross-mode fallback is allowed.
+   * Stored `ai.mode` value. No longer affects routing (AD-29: generation
+   * always goes to Ollama). Kept for config compatibility.
    */
   mode?: AIMode;
   /**
-   * Active cloud provider when `mode='cloud'`. Meaningless otherwise.
+   * Stored cloud provider. No longer affects routing (AD-29). Kept for
+   * config compatibility until Story 91.3 removes the cloud path.
    */
   cloudProvider?: AICloudProvider;
   /**
@@ -286,6 +286,7 @@ export class AIModeProviderUnavailableError extends Error {
       | 'no_api_key'
       | 'consent_missing'
       | 'ollama_unreachable'
+      | 'model_missing'
       | 'slm_not_installed'
       | 'unknown',
     public details?: string

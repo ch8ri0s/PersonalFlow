@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: EUPL-1.2
 /**
- * Story 5.13: Stage-2 Gemma fallback for ambiguous email senders.
+ * Story 5.13: Stage-2 LLM fallback for ambiguous email senders. Since Story
+ * 91.1 (AD-29) it generates on Ollama through the generation port
+ * (`AIProviderManager.classifySender`).
  *
  * Mirrors the entity-extraction pattern: tight prompt with
  * `<system_instructions>` boundaries, JSON-only output, robust regex-free
@@ -16,7 +18,7 @@ import type { ServiceResult } from '../../../../utils/ServiceResultBuilder';
 import { safeExecute } from '../../../../utils/modernErrorHandling';
 import { sanitizeForPrompt } from '../helpers/promptSafety';
 import { extractFirstJsonObject } from '../helpers/jsonExtractor';
-import type { TextGenerationService } from '../text/TextGenerationService';
+import type { TextGenerationPort } from '../../../ai/GenerationPort';
 
 const SERVICE_NAME = 'TransformersService';
 
@@ -32,7 +34,7 @@ interface ClassificationResult {
 }
 
 export class SenderClassificationService {
-  constructor(private readonly textGenerationService: TextGenerationService) {}
+  constructor(private readonly textGenerationService: TextGenerationPort) {}
 
   async classifySenderWithLLM(input: {
     email: string;

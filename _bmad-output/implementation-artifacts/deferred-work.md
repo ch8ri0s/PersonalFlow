@@ -4522,7 +4522,8 @@ location: src/renderer/src/components/CommandPalette/CommandPalette.tsx (`NLQuer
 source_spec: `_bmad-output/implementation-artifacts/spec-91-5-ask-about-my-contacts-in-plain-language.md`
 severity: low
 reason: FR-L15 asks for deterministic results first, but the palette's section order belongs to Epic 90's layout, and Story 91.5 forbids a palette re-layout. Move the NL section (answer, `noProvider` notice, "too long" sentence) below the contact and company results when Epic 90 revisits the palette. The section's setup link also opens Settings → AI Providers, like DW-1010; repoint both at the guide together.
-status: open
+status: done 2026-12-10
+resolution: Story 90.5 (`spec-90-5-search-results-first-ai-beside-them.md`, PR #1182). `NLQuerySection` now renders after the contact, company and semantic groups, its results sit under their own "Answers to your question" heading (`commandPalette.aiInterpretation`) and repeat no listed row, and "No results" and the input spinner no longer wait on the AI calls. The setup-link repoint to the guide is not done (the guide, 91.9, is still backlog) and moves to DW-1100 with DW-1010.
 
 ### DW-1051: Plain-language timeouts, rate limits and service errors still say "try rephrasing"
 
@@ -4549,6 +4550,8 @@ location: src/renderer/src/components/CommandPalette/useCommandPaletteLogic.ts (
 source_spec: `_bmad-output/implementation-artifacts/spec-90-3-find-a-contact-by-name-or-email-with-no-model.md`
 severity: low
 reason: Deterministic name, email and phone results never trigger a model call (tested in `CommandPalette.test.tsx`). But when the deterministic search finds nothing, the palette still asks `kg:search:semantic`, which needs the embeddings model. Story 90.5 owns the palette's AI-beside-results behaviour (FR-L15 / NFR-CF8), so 90.3 left it unchanged.
+status: done 2026-12-10
+resolution: Story 90.5 (`spec-90-5-search-results-first-ai-beside-them.md`, PR #1182), by reading the entry against FR-L21 rather than removing the call. FR-L21 keeps built-in semantic search working without Ollama, saying it is not ready until its embeddings model is on disk (91.3 checks the file before any embed). So the zero-hit fallback stays, but as an AI group added beside the deterministic outcome: "No results" and the create rows render at once and stay when semantic matches arrive, and the fallback shows no spinner. Deterministic hits still never reach it (90.3 test). With no embeddings model no model runs; with one present, a zero-hit query still embeds locally, as FR-L21 intends.
 
 ## Deferred from: Story 89.3 The Suggestions view no longer scans a mailbox (2026-12-09)
 
@@ -4559,4 +4562,24 @@ location: src/renderer/src/components/suggestions/SuggestionsInbox.tsx, src/rend
 source_spec: `_bmad-output/implementation-artifacts/spec-89-3-the-suggestions-view-no-longer-scans-a-mailbox.md`
 severity: low
 reason: Upgraded installs may hold pending suggestions created by the Gmail scan (`gmail_scan`) or other hidden-source pipelines. Story 89.3 keeps them listed with their raw provenance line ("Source: gmail_scan"), because the epic keeps hidden-source data and Epic 77 provenance must not be rewritten. The line names a hidden source on an upgraded install only; Epic 94's upgrade walk should decide whether to relabel, archive or keep them.
+status: open
+
+## Deferred from: Story 90.5 Search results first, AI beside them (2026-12-10)
+
+### DW-1100: The palette's "Set up local AI" link opens Settings → AI Providers, not the local AI guide
+
+origin: Story 90.5 build (second half of DW-1050), 2026-12-10
+location: src/renderer/src/components/CommandPalette/useCommandPaletteLogic.ts (`handleOpenLocalAISetup`), src/renderer/src/components/AIAssistant/components/AIContextualChat.tsx (`openLocalAISetup`, DW-1010), src/renderer/src/pages/settings/settingsNavigation.ts (`aiProvidersRouterState`)
+source_spec: `_bmad-output/implementation-artifacts/spec-90-5-search-results-first-ai-beside-them.md`
+severity: low
+reason: DW-1050 asked to repoint the palette's setup link at the guide together with the chat's (DW-1010). The guided local AI setup (Story 91.9) is still backlog, so there is nothing to point at. Repoint both links when 91.9 mounts the guide.
+status: open
+
+### DW-1101: With zero exact matches, Enter in the palette opens "Create contact" even when similar matches are listed
+
+origin: Story 90.5 review (blind hunter), 2026-12-10
+location: src/renderer/src/components/CommandPalette/CommandPalette.tsx (`NoResultsSection` before the AI groups)
+source_spec: `_bmad-output/implementation-artifacts/spec-90-5-search-results-first-ai-beside-them.md`
+severity: low
+reason: Story 90.5 keeps "No exact matches" and the create rows when semantic or plain-language rows arrive (FR-L15: the deterministic outcome is never replaced). cmdk selects the first item, so Enter now opens the create-contact modal (pre-filled, nothing saved) instead of the first similar match, which used to hide the create rows. Arrow keys still reach the matches. Decide whether the first AI row should take the initial selection or the create rows should move below the AI groups.
 status: open

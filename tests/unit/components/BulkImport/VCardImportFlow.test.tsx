@@ -167,7 +167,13 @@ describe('VCardImportFlow', () => {
     expect(screen.getByTestId('vcard-report-files')).toHaveTextContent(
       'big.vcf: the file could not be read'
     );
-    expect(screen.getByTestId('vcard-report').tagName).toBe('OUTPUT');
+    // The report is a labelled section, not a live region read out whole.
+    const reportRegion = screen.getByTestId('vcard-report');
+    expect(reportRegion.tagName).toBe('SECTION');
+    expect(reportRegion).toHaveAccessibleName('Import finished');
+    expect(
+      screen.getByRole('heading', { name: 'Import finished', level: 2 })
+    ).toBeInTheDocument();
     expect(
       screen.getByRole('heading', { name: 'Import finished' })
     ).toHaveFocus();
@@ -196,9 +202,17 @@ describe('VCardImportFlow', () => {
     renderFlow([vcf('a.vcf')]);
 
     fireEvent.click(screen.getByTestId('vcard-import-start'));
+    // Only the reason is the live alert; the focused heading sits outside it,
+    // so the title is not announced twice.
     const alert = await screen.findByRole('alert');
-    expect(alert).toHaveTextContent('The import did not finish');
     expect(alert).toHaveTextContent('database is locked');
+    expect(alert).not.toHaveTextContent('The import did not finish');
+    expect(
+      screen.getByRole('heading', {
+        name: 'The import did not finish',
+        level: 2,
+      })
+    ).toHaveFocus();
 
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
     await screen.findByTestId('vcard-report');

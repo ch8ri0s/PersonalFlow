@@ -2,12 +2,18 @@
 /**
  * Story 90.1 — one vCard → bulk-import contact data.
  */
-import { describe, it, expect } from 'vitest';
+import { afterEach, describe, it, expect } from 'vitest';
 import { parseVCardText } from '../../../../../../src/services/kg/workflows/vcard/vcardParser';
 import {
   mapVCard,
   toContactData,
 } from '../../../../../../src/services/kg/workflows/vcard/vcardToContact';
+import {
+  _resetSystemDefaultCountryForTest,
+  setSystemDefaultCountry,
+} from '../../../../../../src/services/kg/contacts/phoneNumberUtils';
+
+afterEach(() => _resetSystemDefaultCountryForTest());
 
 function mapOne(...lines: string[]) {
   const { cards } = parseVCardText(
@@ -72,6 +78,23 @@ describe('mapVCard', () => {
     expect(data.emails).toEqual([
       { address: 'second@example.com', type: 'other', is_primary: false },
     ]);
+  });
+
+  it('never puts one number in both phone and phones[] across formats', () => {
+    setSystemDefaultCountry('CH');
+    const contact = contactOf(
+      'FN:Kim Two',
+      'TEL;TYPE=CELL:+41 79 123 45 67',
+      'TEL;TYPE=HOME:079 123 45 67'
+    );
+    expect(contact.phone).toBe('+41 79 123 45 67');
+    expect(contact.phones ?? []).toEqual([]);
+  });
+
+  it('drops EMAIL values that are not addresses', () => {
+    const contact = contactOf('FN:Lea Three', 'EMAIL:n/a', 'EMAIL:-');
+    expect(contact.email).toBeUndefined();
+    expect(contact.emails ?? []).toEqual([]);
   });
 
   it('reads 4.0 tel: URIs and PREF=1', () => {

@@ -260,7 +260,9 @@ export class IPCHandlerFactory {
                 requestId: requestContext.requestId,
                 correlationId: requestContext.correlationId,
                 errors: validation.error.issues,
-                params: params, // Log the actual parameters for debugging
+                // Redacted like every other log line: a rejected vCard import
+                // would otherwise write whole address books at warn level.
+                params: this.sanitizeParams(params),
               });
               return {
                 success: false,

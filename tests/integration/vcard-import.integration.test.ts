@@ -110,6 +110,15 @@ describe('vCard import (real SQLite)', () => {
     );
     expect(emailRelations).toHaveLength(1);
 
+    // Matrix row 1: the ORG line becomes a Company the contact works at.
+    const companyIds = getAllRelationsForEntity(env.db, contact.id)
+      .filter((r) => r.relation_type === 'works_at')
+      .map((r) => r.to_entity_id);
+    const companyNames = getAllEntitiesByType(env.db, 'Company')
+      .filter((c) => companyIds.includes(c.id))
+      .map((c) => c.name);
+    expect(companyNames).toEqual(['Analytical Engines']);
+
     const createdContacts = recording.changes
       .filter((c) => c.entity_type === 'Contact' && c.operation === 'created')
       .flatMap((c) => c.entity_ids);

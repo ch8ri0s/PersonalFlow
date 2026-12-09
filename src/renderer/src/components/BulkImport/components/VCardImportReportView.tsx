@@ -77,14 +77,21 @@ export const VCardImportReportView: React.FC<VCardImportReportViewProps> = ({
 }) => {
   const { t } = useTranslation();
   return (
-    <output data-testid="vcard-report" className="block space-y-4">
-      <h3
+    // Not a live region: focus moves to the heading, and a long
+    // not-imported list must not be read out as one status update.
+    <section
+      data-testid="vcard-report"
+      aria-labelledby="vcard-report-heading"
+      className="block space-y-4"
+    >
+      <h2
+        id="vcard-report-heading"
         ref={headingRef}
         tabIndex={-1}
         className="text-lg font-semibold text-foreground outline-none"
       >
         {t('bulkImport.vcard.reportTitle')}
-      </h3>
+      </h2>
       <ul data-testid="vcard-report-counts" className="text-sm space-y-1">
         <li>{t('bulkImport.vcard.added', { count: report.added })}</li>
         <li>{t('bulkImport.vcard.merged', { count: report.merged })}</li>
@@ -95,6 +102,6 @@ export const VCardImportReportView: React.FC<VCardImportReportViewProps> = ({
       <p className="text-sm text-muted-foreground">
         {t('bulkImport.vcard.photosGroupsNote')}
       </p>
-    </output>
+    </section>
   );
 };

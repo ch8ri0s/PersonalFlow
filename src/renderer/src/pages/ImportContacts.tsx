@@ -411,7 +411,11 @@ const ImportContacts: React.FC = () => {
               </h2>
               <ContactFileChooser
                 onCsvSelected={handleFileSelected}
-                onVCardsSelected={setVcardFiles}
+                onVCardsSelected={(files) => {
+                  // A CSV upload error must not resurface after the vCard path.
+                  setUploadError(null);
+                  setVcardFiles(files);
+                }}
                 isUploading={isUploading}
                 uploadError={uploadError}
               />

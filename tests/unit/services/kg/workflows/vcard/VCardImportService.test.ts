@@ -4,13 +4,17 @@
  * report. The engine is faked; the real-SQLite path is covered by
  * tests/integration/vcard-import.integration.test.ts.
  */
-import { describe, it, expect, vi } from 'vitest';
+import { afterEach, describe, it, expect, vi } from 'vitest';
 import {
   importVCardFiles,
   type VCardBulkImporter,
 } from '../../../../../../src/services/kg/workflows/vcard/VCardImportService';
 import { DEFAULT_DEDUP_CONFIG } from '../../../../../../src/services/kg/workflows/deduplication/config';
 import type { BulkImportOptions } from '../../../../../../src/services/kg/workflows/helpers/types';
+import {
+  _resetSystemDefaultCountryForTest,
+  setSystemDefaultCountry,
+} from '../../../../../../src/services/kg/contacts/phoneNumberUtils';
 
 vi.mock('../../../../../../src/utils/logger', () => ({
   logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() },
@@ -68,6 +72,8 @@ function fakeEngine(outcome: FakeOutcome = {}) {
 }
 
 describe('importVCardFiles', () => {
+  afterEach(() => _resetSystemDefaultCountryForTest());
+
   it('imports every card of a multi-contact file with auto-merge dedup', async () => {
     const { engine, calls } = fakeEngine();
     const report = await importVCardFiles(engine, {
@@ -319,6 +325,70 @@ describe('importVCardFiles', () => {
         reason: 'failed',
       },
     ]);
+  });
+
+  it('does not count entries folded into a failed contact as merged', async () => {
+    const { engine } = fakeEngine({ created: 1, errors: [0] });
+    const report = await importVCardFiles(engine, {
+      files: [
+        file(
+          'a.vcf',
+          card('FN:Fay One', 'EMAIL:fay@example.com') +
+            card('FN:Fay Two', 'EMAIL:fay@example.com') +
+            card('FN:Fay Three', 'EMAIL:fay@example.com') +
+            card('FN:Gil Other', 'EMAIL:gil@example.com')
+        ),
+      ],
+      duplicate_handling: 'skip',
+    });
+    expect(report.merged).toBe(0);
+    expect(report.not_imported.map((e) => e.name)).toEqual([
+      'Fay One',
+      'Fay Two',
+      'Fay Three',
+    ]);
+  });
+
+  it('names a failed contact once when the engine records its index twice', async () => {
+    const { engine } = fakeEngine({ created: 0, errors: [0, 0] });
+    const report = await importVCardFiles(engine, {
+      files: [file('a.vcf', card('FN:Hal Once', 'EMAIL:hal@example.com'))],
+      duplicate_handling: 'skip',
+    });
+    expect(report.not_imported).toHaveLength(1);
+    expect(report.merged).toBe(0);
+  });
+
+  it('collapses a national-format and an international-format phone', async () => {
+    setSystemDefaultCountry('CH');
+    const { engine, calls } = fakeEngine();
+    const report = await importVCardFiles(engine, {
+      files: [
+        file('a.vcf', card('FN:Ida One', 'TEL:079 123 45 67')),
+        file('b.vcf', card('FN:Ida Two', 'TEL:+41 79 123 45 67')),
+        file('c.vcf', card('FN:Ida Three', 'TEL:0041 79 123 45 67')),
+      ],
+      duplicate_handling: 'skip',
+    });
+    expect(calls[0]!.items).toHaveLength(1);
+    expect(report.merged).toBe(2);
+  });
+
+  it('never collapses entries on a placeholder email', async () => {
+    const { calls } = await (async () => {
+      const fake = fakeEngine();
+      await importVCardFiles(fake.engine, {
+        files: [
+          file(
+            'a.vcf',
+            card('FN:Jo One', 'EMAIL:n/a') + card('FN:Jo Two', 'EMAIL:n/a')
+          ),
+        ],
+        duplicate_handling: 'skip',
+      });
+      return fake;
+    })();
+    expect(calls[0]!.items).toHaveLength(2);
   });
 
   it('names every entry folded into a contact the engine failed to write', async () => {

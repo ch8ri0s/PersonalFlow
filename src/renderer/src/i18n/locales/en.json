@@ -2927,7 +2927,7 @@
     "pageDescription": "Import contacts from a CSV file or from vCard (.vcf) files",
     "backToContacts": "Back to Contacts",
     "viewHistory": "View History",
-    "stepUpload": "Upload CSV",
+    "stepUpload": "Choose file",
     "stepMapping": "Map Columns",
     "stepValidation": "Validate Data",
     "stepConfigure": "Configure",

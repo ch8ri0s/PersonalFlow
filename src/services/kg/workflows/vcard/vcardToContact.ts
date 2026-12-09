@@ -13,6 +13,7 @@
  * `KIND:group` / `X-ADDRESSBOOKSERVER-KIND:group` card is reported as a group.
  */
 
+import { normalizePhoneToE164 } from '../../contacts/phoneNumberUtils';
 import {
   splitComponents,
   unescapeValue,
@@ -133,7 +134,9 @@ function readEmails(card: VCard): VCardContactDraft['all_emails'] {
       .replace(/^mailto:/i, '')
       .trim()
       .toLowerCase();
-    if (!address || seen.has(address)) continue;
+    // Placeholders like `n/a` or `-` are not addresses (and must not
+    // become collapse keys that join unrelated people).
+    if (!address.includes('@') || seen.has(address)) continue;
     seen.add(address);
     out.push({ address, type: emailType(property.types) });
   }
@@ -148,12 +151,38 @@ function cleanPhone(raw: string): string {
     .trim();
 }
 
+/**
+ * Extension marker at the end of an already whitespace-collapsed, trimmed
+ * number. No leading `\s*`, so it cannot backtrack over a whitespace run.
+ */
+const PHONE_EXTENSION = /(?:;?ext[.=]?|x|#) ?(\d+)$/i;
+/** Longer "numbers" are not phone numbers; skip them for collapsing. */
+const MAX_PHONE_KEY_INPUT = 64;
+
+/**
+ * E.164 (or digits) plus the extension when there is one, so colleagues on
+ * one switchboard number with different extensions stay separate.
+ */
+export function phoneKey(raw: string): string | null {
+  if (raw.length > MAX_PHONE_KEY_INPUT) return null;
+  const number = raw.replaceAll(/\s+/g, ' ').trim();
+  const ext = PHONE_EXTENSION.exec(number);
+  const main = ext ? number.slice(0, ext.index).trim() : number;
+  const suffix = ext ? `;ext=${ext[1]}` : '';
+  const e164 = normalizePhoneToE164(main)?.e164;
+  if (e164) return `phone:${e164}${suffix}`;
+  const digits = main.replaceAll(/\D/g, '');
+  return digits.length >= 6 ? `phone:${digits}${suffix}` : null;
+}
+
 function readPhones(card: VCard): VCardContactDraft['all_phones'] {
   const seen = new Set<string>();
   const out: VCardContactDraft['all_phones'] = [];
   for (const property of preferredFirst(values(card, 'TEL'))) {
     const number = cleanPhone(property.raw_value);
-    const key = number.replaceAll(/[^\d+]/g, '');
+    // Same key as the cross-entry collapse, so `+41 79…` and `079…` on one
+    // card never land in both `phone` and `phones[]`.
+    const key = phoneKey(number) ?? number.replaceAll(/[^\d+]/g, '');
     if (!key || seen.has(key)) continue;
     seen.add(key);
     out.push({ number, type: phoneType(property.types) });

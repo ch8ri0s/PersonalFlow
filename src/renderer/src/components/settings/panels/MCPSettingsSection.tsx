@@ -9,8 +9,18 @@
  * - Data-flow sentence (assistant provider boundary)
  * - The per-host matrix (Story 71.4; replaced the 69.9 D3 interim switches)
  * - Snippet area (main-process rendered) + the activity entry for 71.6
+ * - Story 92.4: "Pick an assistant", which opens the assistant guide; the
+ *   snippet area is the guide's pick target (D1)
  */
-import { FC, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  FC,
+  Ref,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { Bot } from 'lucide-react';
 import {
   Badge,
@@ -88,8 +98,24 @@ function statusMessageFor(
   return tSettings(`${prefix}AuditFailed`);
 }
 
-const MCPSettingsSection: FC = () => {
-  const { tSettings } = useTranslation();
+export interface MCPSettingsSectionProps {
+  /** Story 92.4: opens the assistant guide; the button shows only when set. */
+  onPickAssistant?: () => void;
+  /** The "Pick an assistant" button: Back from the guide focuses it. */
+  pickAssistantRef?: Ref<HTMLButtonElement>;
+  /** The snippet area: a guide pick scrolls to and focuses it (D1). */
+  snippetAreaRef?: Ref<HTMLDivElement>;
+  /** Each new non-zero value expands the snippet area. */
+  snippetsExpandRequest?: number;
+}
+
+const MCPSettingsSection: FC<MCPSettingsSectionProps> = ({
+  onPickAssistant,
+  pickAssistantRef,
+  snippetAreaRef,
+  snippetsExpandRequest,
+}) => {
+  const { t, tSettings } = useTranslation();
   const [mcpEnabled, setMcpEnabled] = useState(false);
   const [isToggling, setIsToggling] = useState(false);
   const [dbPath, setDbPath] = useState('');
@@ -283,6 +309,18 @@ const MCPSettingsSection: FC = () => {
           <AgentHostMatrix agentAccessEnabled={mcpEnabled} />
 
           <div className="flex flex-wrap gap-2">
+            {onPickAssistant && (
+              <Button
+                ref={pickAssistantRef}
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={onPickAssistant}
+                data-testid="assistant-guide-open"
+              >
+                {t('onboarding.assistant.open')}
+              </Button>
+            )}
             <Button
               type="button"
               variant="outline"
@@ -336,6 +374,8 @@ const MCPSettingsSection: FC = () => {
             snippetsRefused={snippetsRefused}
             mcpServerPath={mcpServerPath}
             dbPath={dbPath}
+            areaRef={snippetAreaRef}
+            expandRequest={snippetsExpandRequest}
           />
         </CardContent>
       </Card>

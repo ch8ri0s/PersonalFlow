@@ -1,7 +1,10 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { HybridSearchService } from '../../../../../src/services/kg/search/HybridSearchService';
 import type { ServiceResult } from '../../../../../src/types/services';
-import type { SearchResult } from '../../../../../src/services/kg/search/SemanticSearchService';
+import {
+  SemanticSearchService,
+  type SearchResult,
+} from '../../../../../src/services/kg/search/SemanticSearchService';
 
 // Light-weight mocks — we only assert composition behaviour.
 function makeDb(): any {
@@ -21,31 +24,27 @@ function makeDb(): any {
 
 function makeFts(results: string[]) {
   return {
-    fullTextSearch: vi.fn(
-      async (): Promise<ServiceResult<SearchResult[]>> => ({
-        success: true,
-        data: results.map((id) => ({
-          entity: { id, name: id } as any,
-          score: 1,
-        })),
-        error: undefined,
-      })
-    ),
+    fullTextSearch: vi.fn(async (): Promise<ServiceResult<SearchResult[]>> => ({
+      success: true,
+      data: results.map((id) => ({
+        entity: { id, name: id } as any,
+        score: 1,
+      })),
+      error: undefined,
+    })),
   };
 }
 
 function makeSemantic(results: string[]) {
   return {
-    semanticSearch: vi.fn(
-      async (): Promise<ServiceResult<SearchResult[]>> => ({
-        success: true,
-        data: results.map((id) => ({
-          entity: { id, name: id, embedding: Float32Array.from([1, 0]) } as any,
-          score: 1,
-        })),
-        error: undefined,
-      })
-    ),
+    semanticSearch: vi.fn(async (): Promise<ServiceResult<SearchResult[]>> => ({
+      success: true,
+      data: results.map((id) => ({
+        entity: { id, name: id, embedding: Float32Array.from([1, 0]) } as any,
+        score: 1,
+      })),
+      error: undefined,
+    })),
   };
 }
 
@@ -136,6 +135,30 @@ describe('HybridSearchService', () => {
       const result = await s.hybridSearch({ query: 'q' });
       expect(result.success).toBe(true);
       expect(result.data!.length).toBeGreaterThan(0);
+    });
+
+    it('returns the full-text half when the embeddings model is absent (Story 91.3)', async () => {
+      const fts = makeFts(['a', 'b']);
+      const transformers = {
+        isEmbeddingModelPresent: vi.fn().mockReturnValue(false),
+        generateEmbedding: vi.fn(),
+      };
+      const vectorRepo = { searchSimilar: vi.fn() };
+      const semantic = new SemanticSearchService(
+        makeDb(),
+        transformers as any,
+        vectorRepo as any
+      );
+      const s = new HybridSearchService(makeDb(), fts as any, semantic);
+      await s.initialize();
+
+      const result = await s.hybridSearch({ query: 'q' });
+
+      expect(result.success).toBe(true);
+      expect(result.data!.map((r) => r.entity.id)).toEqual(['a', 'b']);
+      expect(result.data!.every((r) => r.vector_rank === undefined)).toBe(true);
+      expect(transformers.generateEmbedding).not.toHaveBeenCalled();
+      expect(vectorRepo.searchSimilar).not.toHaveBeenCalled();
     });
 
     it('returns ServiceResult.error when both retrievers reject', async () => {

@@ -89,7 +89,6 @@ describe('createElectronAIProcess', () => {
     const manager = createElectronAIProcessManager({
       modelsPath: '/models',
       embeddingModel: 'embed-model',
-      textModel: 'text-model',
     });
 
     expect(resolveModulePathMock).toHaveBeenCalledWith(
@@ -109,13 +108,23 @@ describe('createElectronAIProcess', () => {
       env: expect.objectContaining({
         PERSONALFLOW_MODELS_PATH: '/models',
         PERSONALFLOW_EMBEDDING_MODEL: 'embed-model',
-        PERSONALFLOW_TEXT_MODEL: 'text-model',
       }),
     });
     expect(forked).toBe(child);
   });
 
-  it('uses default embedding and text model ids when omitted', () => {
+  it('never passes a text model to the child (Story 91.3: embeddings only)', () => {
+    createElectronAIProcessManager({ modelsPath: '/models' });
+    fork.mockReturnValue({});
+    managerInstances[0]!.options.fork();
+
+    const forkOptions = fork.mock.calls[0]![2] as {
+      env: Record<string, string | undefined>;
+    };
+    expect(forkOptions.env).not.toHaveProperty('PERSONALFLOW_TEXT_MODEL');
+  });
+
+  it('uses the default embedding model id when omitted', () => {
     createElectronAIProcessManager({ modelsPath: '/models' });
     fork.mockReturnValue({});
     managerInstances[0]!.options.fork();
@@ -126,7 +135,6 @@ describe('createElectronAIProcess', () => {
       expect.objectContaining({
         env: expect.objectContaining({
           PERSONALFLOW_EMBEDDING_MODEL: 'Xenova/all-MiniLM-L6-v2',
-          PERSONALFLOW_TEXT_MODEL: 'onnx-community/gemma-3-1b-it-ONNX',
         }),
       })
     );
@@ -172,7 +180,6 @@ describe('createElectronAIProcess', () => {
     expect(isolatedInferenceOptionsForUserData('/tmp/userdata')).toEqual({
       modelsPath: '/tmp/userdata/models',
       embeddingModel: 'Xenova/all-MiniLM-L6-v2',
-      textModel: 'onnx-community/gemma-3-1b-it-ONNX',
     });
 
     const client = await spawnIsolatedInferenceForUserData('/tmp/userdata');

@@ -9,7 +9,10 @@
  */
 
 import type { ServiceResult } from '../createIPCClient';
-import type { LaunchRefusal } from '../../../../shared/agentSurface/agentSurfaceTypes';
+import type {
+  AssistantPickerRow,
+  LaunchRefusal,
+} from '../../../../shared/agentSurface/agentSurfaceTypes';
 
 /**
  * Database info returned by getDatabaseInfo.
@@ -35,6 +38,9 @@ export interface DatabaseInfo {
   mcp_snippets_refused?: LaunchRefusal;
   version?: string;
 }
+
+/** One assistant picker row (Story 92.4): the shared shape, snake_case. */
+export type { AssistantPickerRow };
 
 /** How a consent write was audited: a new entry, a no-op, or a failed write. */
 export type ConsentAuditStatus = 'recorded' | 'unchanged' | 'failed';
@@ -99,6 +105,9 @@ export interface SettingsOperations {
 
   /** Get database info. Channel: kg:settings:getDatabaseInfo */
   getDatabaseInfo: () => Promise<ServiceResult<DatabaseInfo>>;
+
+  /** The assistant picker's rows for this platform (read-only). Channel: kg:settings:listAssistants */
+  listAssistants: () => Promise<ServiceResult<AssistantPickerRow[]>>;
 
   /** Show database folder in OS file manager. Channel: kg:settings:showDatabaseFolder */
   showDatabaseFolder: () => Promise<ServiceResult<void>>;

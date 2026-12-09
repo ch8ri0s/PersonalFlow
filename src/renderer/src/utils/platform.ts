@@ -16,6 +16,15 @@ export function isMac(): boolean {
   return globalThis.window?.electron?.platform === 'darwin';
 }
 
+/**
+ * The renderer's platform (`window.electron.platform`, e.g. `darwin`,
+ * `win32`, `linux`), or `''` when the preload global is absent. Used for
+ * platform wording such as the assistant picker's "needs" lines (UX-DR10).
+ */
+export function getPlatform(): string {
+  return globalThis.window?.electron?.platform ?? '';
+}
+
 /** macOS glyphs, in Apple's canonical order (⌥ before ⇧ before ⌘). */
 const MAC_GLYPH: Record<ShortcutModifier, string> = { alt: '⌥', shift: '⇧' };
 const MAC_ORDER: readonly ShortcutModifier[] = ['alt', 'shift'];

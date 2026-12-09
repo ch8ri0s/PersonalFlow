@@ -12,6 +12,11 @@ import type { IsolatedInferenceClient } from '../../services/ai/process/protocol
 import { resolveAIProcessModulePath } from './resolveAIProcessModulePath';
 
 export const DEFAULT_EMBEDDING_MODEL = 'Xenova/all-MiniLM-L6-v2';
+/**
+ * Bundled generation model id. The AD-14 child no longer loads it (Story
+ * 91.3, embeddings only); it stays exported for the unreachable main-side
+ * bundled code, which Epic 94 deletes by this exact id.
+ */
 export const DEFAULT_TEXT_MODEL = 'onnx-community/gemma-3-1b-it-ONNX';
 
 let singleton: AIProcessManager | null = null;
@@ -19,7 +24,6 @@ let singleton: AIProcessManager | null = null;
 export interface SpawnIsolatedInferenceOptions {
   modelsPath: string;
   embeddingModel?: string;
-  textModel?: string;
 }
 
 export function createElectronAIProcessManager(
@@ -42,7 +46,6 @@ export function createElectronAIProcessManager(
           PERSONALFLOW_MODELS_PATH: options.modelsPath,
           PERSONALFLOW_EMBEDDING_MODEL:
             options.embeddingModel ?? DEFAULT_EMBEDDING_MODEL,
-          PERSONALFLOW_TEXT_MODEL: options.textModel ?? DEFAULT_TEXT_MODEL,
         },
       }),
   });
@@ -80,7 +83,7 @@ export async function shutdownIsolatedInference(): Promise<void> {
 
 /**
  * Boot helper: models live under userData/models with the product default
- * embedding + text model ids. Callers pass app.getPath('userData').
+ * embedding model id. Callers pass app.getPath('userData').
  */
 export function isolatedInferenceOptionsForUserData(
   userDataPath: string
@@ -88,7 +91,6 @@ export function isolatedInferenceOptionsForUserData(
   return {
     modelsPath: path.join(userDataPath, 'models'),
     embeddingModel: DEFAULT_EMBEDDING_MODEL,
-    textModel: DEFAULT_TEXT_MODEL,
   };
 }
 

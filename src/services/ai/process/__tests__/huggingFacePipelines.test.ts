@@ -2,8 +2,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   createHuggingFaceInferencePipelines,
+  LOCAL_GENERATION_RETIRED,
   loadHuggingFaceFactory,
 } from '../huggingFacePipelines';
+import { handleAIProcessRequest } from '../handleAIProcessRequest';
 
 const env = {
   cacheDir: '',
@@ -33,7 +35,6 @@ describe('createHuggingFaceInferencePipelines', () => {
       {
         modelsPath: '/models',
         embeddingModel: 'embed-model',
-        textModel: 'text-model',
       },
       loadFactory
     );
@@ -54,47 +55,73 @@ describe('createHuggingFaceInferencePipelines', () => {
     expect(result.data).toEqual(new Float32Array([3, 4]));
   });
 
-  it('warmupText loads the text pipeline without generating', async () => {
-    const textFn = vi.fn();
-    const factory = vi.fn().mockResolvedValue(textFn);
+  it('warmupText and generate reject without building any pipeline (Story 91.3)', async () => {
+    const factory = vi.fn();
+    const loadFactory = vi.fn().mockResolvedValue(factory);
     const pipelines = createHuggingFaceInferencePipelines(
-      {
-        embeddingModel: 'embed-model',
-        textModel: 'text-model',
-      },
-      async () => factory
+      { modelsPath: '/models', embeddingModel: 'embed-model' },
+      loadFactory
     );
 
-    await pipelines.warmupText();
-
-    expect(factory).toHaveBeenCalledWith('text-generation', 'text-model', {
-      dtype: 'q4',
-      revision: 'main',
-      cache_dir: undefined,
-    });
-    expect(textFn).not.toHaveBeenCalled();
+    await expect(pipelines.warmupText()).rejects.toThrow(
+      LOCAL_GENERATION_RETIRED
+    );
+    await expect(
+      pipelines.generate([{ role: 'user', content: 'hi' }], {})
+    ).rejects.toThrow(LOCAL_GENERATION_RETIRED);
+    expect(loadFactory).not.toHaveBeenCalled();
+    expect(factory).not.toHaveBeenCalled();
   });
 
-  it('generate uses the text pipeline and reuses it after warmup', async () => {
-    const textFn = vi.fn().mockResolvedValue([{ generated_text: 'hi' }]);
-    const factory = vi.fn().mockResolvedValue(textFn);
+  it('answers generate/warmup-text with an error and keeps serving embeddings', async () => {
+    const embedFn = vi.fn().mockResolvedValue({ data: new Float32Array([1]) });
+    const factory = vi.fn().mockResolvedValue(embedFn);
     const pipelines = createHuggingFaceInferencePipelines(
-      {
-        modelsPath: '/models',
-        embeddingModel: 'embed-model',
-        textModel: 'text-model',
-      },
+      { modelsPath: '/models', embeddingModel: 'embed-model' },
       async () => factory
     );
 
-    await pipelines.warmupText();
-    const messages = [{ role: 'user', content: 'hi' }];
-    const options = { max_new_tokens: 2 };
-    await expect(pipelines.generate(messages, options)).resolves.toEqual([
-      { generated_text: 'hi' },
-    ]);
-    expect(factory).toHaveBeenCalledTimes(1);
-    expect(textFn).toHaveBeenCalledWith(messages, options);
+    const generated = await handleAIProcessRequest(
+      {
+        id: 'g1',
+        type: 'generate',
+        payload: { messages: [{ role: 'user', content: 'hi' }], options: {} },
+      },
+      pipelines
+    );
+    const warmed = await handleAIProcessRequest(
+      { id: 'w1', type: 'warmup-text' },
+      pipelines
+    );
+    const embedded = await handleAIProcessRequest(
+      {
+        id: 'e1',
+        type: 'embed',
+        payload: { input: 'hello', pooling: 'mean', normalize: true },
+      },
+      pipelines
+    );
+
+    expect(generated).toEqual({
+      id: 'g1',
+      success: false,
+      error: LOCAL_GENERATION_RETIRED,
+    });
+    expect(warmed).toEqual({
+      id: 'w1',
+      success: false,
+      error: LOCAL_GENERATION_RETIRED,
+    });
+    expect(embedded).toEqual({
+      id: 'e1',
+      success: true,
+      result: { data: new Float32Array([1]) },
+    });
+    // The pipeline factory only ever sees the embeddings task.
+    expect(factory.mock.calls.length).toBeGreaterThan(0);
+    for (const call of factory.mock.calls) {
+      expect(call[0]).toBe('feature-extraction');
+    }
   });
 
   it('throws when the embedding pipeline returns no data', async () => {
@@ -103,7 +130,6 @@ describe('createHuggingFaceInferencePipelines', () => {
     const pipelines = createHuggingFaceInferencePipelines(
       {
         embeddingModel: 'embed-model',
-        textModel: 'text-model',
       },
       async () => factory
     );

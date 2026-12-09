@@ -161,13 +161,6 @@ function buildSettingsItems(tSettings: (key: string) => string) {
     },
     // AI tab
     {
-      id: 'ai-model',
-      title: tSettings('items.aiModel.title'),
-      description: tSettings('items.aiModel.description'),
-      keywords: ['model', 'provider', 'local', 'embedded'],
-      tabId: 'ai',
-    },
-    {
       id: 'deduplication',
       title: tSettings('items.deduplication.title'),
       description: tSettings('items.deduplication.description'),
@@ -179,7 +172,7 @@ function buildSettingsItems(tSettings: (key: string) => string) {
       id: 'ai-providers',
       title: tSettings('tabs.aiProviders'),
       description: tSettings('items.aiProviders.description'),
-      keywords: ['ollama', 'local model', 'llm'],
+      keywords: ['ollama', 'local ai', 'model', 'llm'],
       tabId: 'aiProviders',
     },
     // Diagnostics tab (Story 57.2) — settings search indexes THESE items,

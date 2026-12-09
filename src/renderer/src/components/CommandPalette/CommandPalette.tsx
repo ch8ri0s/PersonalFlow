@@ -72,12 +72,17 @@ const KeyboardHints: React.FC = () => {
   );
 };
 
-/** No results state with create contact and company options */
+/**
+ * No results state with create contact and company options. When the
+ * semantic fallback could not run because its embeddings model is not on
+ * disk yet (Story 91.3), one sentence says so above the create rows.
+ */
 const NoResultsSection: React.FC<{
   inputValue: string;
+  semanticNotReady: boolean;
   onCreateContact: () => void;
   onCreateCompany: () => void;
-}> = ({ inputValue, onCreateContact, onCreateCompany }) => {
+}> = ({ inputValue, semanticNotReady, onCreateContact, onCreateCompany }) => {
   const { t } = useTranslation();
 
   return (
@@ -85,6 +90,14 @@ const NoResultsSection: React.FC<{
       <p data-testid="command-palette-no-results">
         {t('commandPalette.noResultsFor', { query: inputValue.trim() })}
       </p>
+      {semanticNotReady && (
+        <p
+          className="mt-1 text-xs"
+          data-testid="command-palette-semantic-not-ready"
+        >
+          {t('commandPalette.semanticNotReady')}
+        </p>
+      )}
       <div className="flex flex-col gap-1 mt-3">
         <Command.Item
           value="create-new-contact"
@@ -269,10 +282,11 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
     setInputValue,
     isCommandMode,
     isSearching,
-    results,
+    hasNoResults,
     contactResults,
     companyResults,
     semanticResults,
+    semanticNotReady,
     filteredCommands,
     defaultRecentEntries,
     showDefaultView,
@@ -300,13 +314,6 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
     },
     [onOpenChange]
   );
-
-  const hasNoResults =
-    !isCommandMode &&
-    inputValue.trim().length > 0 &&
-    results.length === 0 &&
-    semanticResults.length === 0 &&
-    !isSearching;
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -363,6 +370,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
             {hasNoResults && (
               <NoResultsSection
                 inputValue={inputValue}
+                semanticNotReady={semanticNotReady}
                 onCreateContact={handleCreateFromSearch}
                 onCreateCompany={handleCreateCompanyFromSearch}
               />

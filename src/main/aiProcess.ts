@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: EUPL-1.2
 /**
  * Electron utilityProcess entry. Inference only — never open SQLite (AD-2).
+ * Embeddings only since Story 91.3: generation runs on Ollama (AD-29).
  * Do not import the app logger: electron-log pulls `app` from electron.
  */
 import { handleAIProcessRequest } from '../services/ai/process/handleAIProcessRequest';
@@ -16,8 +17,6 @@ const pipelines = createHuggingFaceInferencePipelines({
   modelsPath: process.env.PERSONALFLOW_MODELS_PATH,
   embeddingModel:
     process.env.PERSONALFLOW_EMBEDDING_MODEL || 'Xenova/all-MiniLM-L6-v2',
-  textModel:
-    process.env.PERSONALFLOW_TEXT_MODEL || 'onnx-community/gemma-3-1b-it-ONNX',
 });
 
 // Queued requests report `started` when dequeued (DW-211) so main's

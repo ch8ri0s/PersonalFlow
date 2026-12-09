@@ -80,6 +80,18 @@ export interface SemanticSearchOptions extends SearchOptions {
   similarity_threshold?: number;
 }
 
+/**
+ * Story 91.3 (FR-L21): typed failure code of a semantic search.
+ * `SEMANTIC_SEARCH_NOT_READY` = vector search was requested but the
+ * embeddings model is not on disk yet; callers state it, never throw.
+ */
+export type SemanticSearchErrorCode = 'SEMANTIC_SEARCH_NOT_READY';
+
+/** A semantic search result that may carry {@link SemanticSearchErrorCode}. */
+export type SemanticSearchServiceResult<T> = ServiceResult<T> & {
+  errorCode?: SemanticSearchErrorCode;
+};
+
 export interface HybridSearchOptions {
   query: string;
   entity_types?: EntityType[];
@@ -188,7 +200,7 @@ export interface SearchService {
   semanticSearch(
     options: SemanticSearchOptions,
     context?: RequestContext
-  ): Promise<ServiceResult<SearchResult[]>>;
+  ): Promise<SemanticSearchServiceResult<SearchResult[]>>;
   hybridSearch(
     options: HybridSearchOptions,
     context?: RequestContext,

@@ -3248,6 +3248,26 @@ resolution: Story 71.4 (2026-11-25, `_bmad-output/implementation-artifacts/spec-
   severity: low
   triaged: 2026-11-19 still open — AuditLogRow still prints raw integration slug; no owning story
 
+## Deferred from: Story 92.2 The skills, rendered from the catalog (2026-12-08)
+
+### DW-782: Mirror the full MCP prompt bodies into the skill (69.11 AC3)
+
+origin: Story 92.2 build (Design Notes), 2026-12-08
+location: src/mcp/skill/SKILL.template.md (`{{PROMPT_TABLE}}`), src/mcp/skill/collectSkillCatalog.ts (`collectPrompts`), src/mcp/plugins/*/prompts
+source_spec: `_bmad-output/implementation-artifacts/spec-92-2-the-skills-rendered-from-the-catalog.md`
+severity: low
+reason: Story 69.11 (absorbed by 92.2) asks that the content of the `who-is-this`, `just-met-someone` and `weekly-review` prompts be mirrored into the skill and tool descriptions, so no flow depends on MCP prompts (AR-26). Today the skill mirrors only the prompt table (name and description). Rendering the prompt bodies needs the prompt text collected without running the prompt callbacks against services. Numbered past the highest id on dev and every open PR (DW-421, PR #1155) plus 60.
+status: open
+
+### DW-783: A skill for the slim profile
+
+origin: Story 92.2 build (Design Notes), 2026-12-08
+location: src/mcp/skill/collectSkillCatalog.ts (`collectSkillCatalog(profile)`), scripts/generate-mcp-skill.ts, src/mcp/skill/skillPack.ts
+source_spec: `_bmad-output/implementation-artifacts/spec-92-2-the-skills-rendered-from-the-catalog.md`
+severity: low
+reason: The one rendered skill covers the `full` profile, the profile every named host gets. A host launched with `--profile slim` reads a tool table listing tools it is not served. A slim skill would need a second render, a second pack folder name and a rule for which one each host receives (92.3's writer and the host table).
+status: open
+
 ## Deferred from: planning of Story 70.2 Agent commands run on the app's own services (2026-11-17)
 
 - source_spec: `_bmad-output/implementation-artifacts/spec-70-2-agent-commands-run-on-the-app-s-own-services.md`
@@ -4179,7 +4199,8 @@ location: src/renderer/src/components/settings/panels/useAIProvidersPanel.ts; AI
 source_spec: `_bmad-output/implementation-artifacts/spec-91-1-one-generation-port-with-a-pinned-model.md`
 severity: medium
 reason: Since 91.1 generation always runs on Ollama whatever `ai.mode` says, but the panel still lets the user pick "local (in-app SLM)" or cloud and says nothing about it having no effect. Removal is owned by 91.3 (no bundled model / no cloud UI) and 91.10 (Settings → AI); track until those land.
-status: open
+status: done 2026-12-08
+resolution: Resolved by Story 91.3 (`spec-91-3-no-bundled-model-and-no-cloud-ai.md`). `AIProvidersPanel` is now one Ollama card around `OllamaContent`; the mode selector, Local/Cloud sections, consent dialog, migration banner, usage card, bundled-model download/delete and `useLocalModelDownload` auto-download were deleted, and `useAIProvidersPanel` no longer reads or writes `ai.mode`. The stale `ai-model` settings-search item ('embedded' keyword) was removed from `useSettingsLogic.ts`. The Settings → AI redesign itself stays with 91.10.
 
 ### DW-437: The Gmail sender-classification LLM fallback is never wired in production
 
@@ -4346,24 +4367,40 @@ source_spec: `_bmad-output/implementation-artifacts/spec-93-1-the-onboarding-fra
 severity: low
 reason: The legacy vanilla UI calls `electronAPI.getOnboardingStatus`, which no preload exposes. It is a second, dead onboarding reader next to `UserService.getOnboardingStatus`. Confirm that no build or e2e path loads `public/index.html`, then delete both files.
 
-## Deferred from: Story 92.2 The skills, rendered from the catalog (2026-12-08)
+### DW-823: Cloud-key, local-model and hardware IPC handlers stay registered with no UI caller
 
-### DW-782: Mirror the full MCP prompt bodies into the skill (69.11 AC3)
-
-origin: Story 92.2 build (Design Notes), 2026-12-08
-location: src/mcp/skill/SKILL.template.md (`{{PROMPT_TABLE}}`), src/mcp/skill/collectSkillCatalog.ts (`collectPrompts`), src/mcp/plugins/*/prompts
-source_spec: `_bmad-output/implementation-artifacts/spec-92-2-the-skills-rendered-from-the-catalog.md`
+origin: Story 91.3 build, 2026-12-08
+location: src/electron/handlers/migrated/aiProviderHandlers.ts (ai:saveApiKey, ai:hasApiKey, ai:deleteApiKey, ai:getMaskedApiKey, ai:testConnection, ai:resetUsage, ai:getLocalModelInfoV2, ai:deleteLocalModel, ai:redownloadLocalModel); src/electron/handlers/migrated/aiHandlers.ts (ai:getLocalModelInfo, ai:checkHardware, ai:getHardwareProfile, ai:resetHardwareProfile, ai:getPendingHardwareRecommendation); src/electron/serviceManager.ts (applyHardwareProfile, `ai:hardware-recommendation` broadcast); src/renderer/src/ipc/operations/intelligenceOperations.ts and src/renderer/src/ipc/events/aiEvents.ts (matching typed client methods, `localModelDownloadProgress`, `HardwareRecommendationPayload`); src/shared/featureFlags.ts (CLOUD_AI_PROVIDERS_ENABLED)
+source_spec: `_bmad-output/implementation-artifacts/spec-91-3-no-bundled-model-and-no-cloud-ai.md`
 severity: low
-reason: Story 69.11 (absorbed by 92.2) asks that the content of the `who-is-this`, `just-met-someone` and `weekly-review` prompts be mirrored into the skill and tool descriptions, so no flow depends on MCP prompts (AR-26). Today the skill mirrors only the prompt table (name and description). Rendering the prompt bodies needs the prompt text collected without running the prompt callbacks against services. Numbered past the highest id on dev and every open PR (DW-421, PR #1155) plus 60.
+reason: 91.3 removed every screen that called these channels but deliberately kept the channels, allowlist and preload mirrors unchanged (91.2 was adding a channel in the same files). They are fail-closed (cloud saves/tests refuse, the redownload refuses with `LOCAL_MODEL_RETIRED`) but dead. Retire them, their typed client methods, the first-launch hardware check and the `CLOUD_AI_PROVIDERS_ENABLED` guard in one change once 91.2/91.10 land; never delete stored keys (AD-31 / Epic 94 own credential clean-up). Keep `HardwareCompatibilityService` if 91.2 uses it for the memory floor.
 status: open
 
-### DW-783: A skill for the slim profile
+### DW-824: NL-query and chat enrichment semantic lookups never run vectors
 
-origin: Story 92.2 build (Design Notes), 2026-12-08
-location: src/mcp/skill/collectSkillCatalog.ts (`collectSkillCatalog(profile)`), scripts/generate-mcp-skill.ts, src/mcp/skill/skillPack.ts
-source_spec: `_bmad-output/implementation-artifacts/spec-92-2-the-skills-rendered-from-the-catalog.md`
+origin: Story 91.3 build, 2026-12-08
+location: src/services/kg/intelligence/NLQueryExecutor.ts (executeSemantic); src/services/kg/chat/ChatEnrichmentRelations.ts
+source_spec: `_bmad-output/implementation-artifacts/spec-91-3-no-bundled-model-and-no-cloud-ai.md`
 severity: low
-reason: The one rendered skill covers the `full` profile, the profile every named host gets. A host launched with `--profile slim` reads a tool table listing tools it is not served. A slim skill would need a second render, a second pack folder name and a rule for which one each host receives (92.3's writer and the host table).
+reason: Both call `semanticSearch` without `use_embeddings`, so they always get `[]`. 91.3 wired the embeddings stack into the search facade and made the palette pass `use_embeddings: true`, but left these callers alone to keep NL-query/chat behaviour unchanged ahead of 91.5. Decide per caller (91.5 for NL queries) whether to pass `use_embeddings: true` and handle `SEMANTIC_SEARCH_NOT_READY`.
+status: open
+
+### DW-825: The privacy allowlist still lists OpenAI, Anthropic and Mistral domains
+
+origin: Story 91.3 build, 2026-12-08
+location: src/services/kg/privacy/NetworkAllowlistService.ts; `settings.privacy.allowlist.*` i18n keys (en, fr)
+source_spec: `_bmad-output/implementation-artifacts/spec-91-3-no-bundled-model-and-no-cloud-ai.md`
+severity: low
+reason: No cloud AI exists any more (AD-29, NFR-CF6), yet the network allowlist and its privacy copy still allow and describe the three cloud AI hosts "with your own API key". Removing them changes the published privacy surface, so it was left out of 91.3; remove the entries and copy together with DW-823.
+status: open
+
+### DW-826: Search embeddings queue behind the startup embedding backfill
+
+origin: Story 91.3 build, 2026-12-08
+location: src/services/ai/process/handleAIProcessRequest.ts (serial inference queue); src/services/kg/search/SemanticSearchService.ts
+source_spec: `_bmad-output/implementation-artifacts/spec-91-3-no-bundled-model-and-no-cloud-ai.md`
+severity: low
+reason: Since 91.3 the palette semantic fallback and the hybrid vector lane embed the query in the AD-14 child, on the same serial queue as the startup `EmbeddingBackfillService`. On a large graph a search can wait behind the backfill (the Network page falls back to full text after 500 ms; the palette shows its spinner). Consider a priority lane for query embeddings if it is noticeable.
 status: open
 
 ### DW-760: Step 1's ways in open interim pages until Stories 93.4–93.6

@@ -444,29 +444,6 @@ export class AIProviderManager implements GenerationPort {
   }
 
   /**
-   * Trigger download of the bundled text-generation model (Gemma-3-1B-IT).
-   * Still reachable from the legacy Settings UI until Story 91.3 removes
-   * the bundled path; generation no longer uses it.
-   */
-  async downloadLocalTextModel(
-    onProgress?: (event: {
-      status: string;
-      file?: string;
-      progress?: number;
-      loaded?: number;
-      total?: number;
-    }) => void
-  ): Promise<{ modelId: string }> {
-    const transformers = this.providers.get('transformers');
-    if (!(transformers instanceof TransformersProvider)) {
-      throw new Error(
-        'Transformers provider does not expose downloadTextModel'
-      );
-    }
-    return transformers.downloadTextModel(onProgress);
-  }
-
-  /**
    * Get status of all providers
    */
   async getProviderStatus(): Promise<ProviderStatus> {

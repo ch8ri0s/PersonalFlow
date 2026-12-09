@@ -59,7 +59,7 @@ export async function handleQueryFlow(options: {
         `query-no-provider-${Date.now()}`,
         options.t('chat.query.noProvider', {
           defaultValue:
-            'Natural language queries require a configured AI provider. Please set up Ollama or a cloud provider in Settings.',
+            'Natural language queries need local AI. Start Ollama, then check Settings > AI Providers.',
         })
       );
     }

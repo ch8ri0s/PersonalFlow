@@ -1142,10 +1142,6 @@
         "title": "Apple Contacts",
         "description": "Import and sync contacts from macOS Contacts"
       },
-      "aiModel": {
-        "title": "AI Model",
-        "description": "View the built-in local AI model"
-      },
       "deduplication": {
         "title": "Deduplication",
         "description": "Configure duplicate detection thresholds"
@@ -1156,7 +1152,7 @@
       },
       "aiProviders": {
         "title": "AI Providers",
-        "description": "Configure cloud AI providers, API keys, Ollama, and local model"
+        "description": "Check that local AI (Ollama) is running"
       },
       "captureHealth": {
         "title": "Capture Health",
@@ -1661,14 +1657,9 @@
     "syncFrequency": "Sync Frequency (minutes)",
     "enableAI": "Enable AI Features",
     "aiDescription": "Use AI to enhance your contact management",
-    "localModel": "Local Model",
     "openai": "OpenAI",
     "anthropic": "Anthropic Claude",
-    "useLocalModel": "Use Local Model",
-    "localModelDescription": "Run AI directly on your device with no data sharing",
     "apiKeyDescription": "Your API key is stored locally and never shared",
-    "clearModelCache": "Clear Model Cache",
-    "availableModels": "Available Models",
     "tabs": {
       "general": "General",
       "profile": "Profile",
@@ -1788,8 +1779,6 @@
     "applicationSettings": "Application Settings",
     "customizePreferences": "Customize your application preferences",
     "aiSettings": "AI & Automation Settings",
-    "modelSelection": "Model Selection",
-    "modelCache": "Model Cache",
     "clearCache": "Clear Cache",
     "cacheCleared": "Cache cleared successfully",
     "privacySettings": "Privacy Settings",
@@ -1877,8 +1866,6 @@
     "failedToSavePrompt": "Failed to save prompt",
     "promptsReset": "All prompts have been reset to defaults",
     "failedToResetPrompts": "Failed to reset prompts",
-    "installedLocalModel": "Installed Local Model:",
-    "builtInLocalModel": "Built-in local model for AI tasks",
     "cloudSyncComingSoon": "Cloud synchronization will be available in a future update",
     "syncWithMacOS": "Sync your contacts with macOS Contacts app",
     "appleContactsNotAvailable": "Apple Contacts Not Available",
@@ -2189,19 +2176,6 @@
     "loadFailed": "Failed to load settings",
     "unexpectedError": "An unexpected error occurred",
     "aiProviders": {
-      "title": "AI Providers",
-      "description": "Configure AI providers and manage model access",
-      "tierStatus": {
-        "title": "AI Provider Status",
-        "inAppSlm": "In-App SLM",
-        "ollama": "Ollama (Local)",
-        "cloud": "Cloud Providers",
-        "alwaysOn": "Always on",
-        "detected": "Connected",
-        "notDetected": "Not detected",
-        "configured": "Configured",
-        "notConfigured": "Not configured"
-      },
       "ollama": {
         "title": "Ollama",
         "description": "Local AI inference via Ollama",
@@ -2210,116 +2184,6 @@
         "availableModels": "Available models",
         "helpLink": "Install Ollama",
         "checking": "Checking..."
-      },
-      "cloud": {
-        "title": "Cloud AI Providers",
-        "description": "Connect to cloud AI services for enhanced capabilities",
-        "anthropic": "Anthropic (Claude)",
-        "openai": "OpenAI",
-        "mistral": "Mistral AI",
-        "apiKeyPlaceholder": "Enter API key...",
-        "testConnection": "Test Connection",
-        "testing": "Testing...",
-        "connected": "Connected",
-        "connectionFailed": "Connection failed",
-        "modelName": "Model: {{model}}",
-        "saveKey": "Save Key",
-        "deleteKey": "Delete Key",
-        "keyConfigured": "API key configured",
-        "keyNotConfigured": "No API key",
-        "showKey": "Show API key",
-        "hideKey": "Hide API key",
-        "keySaved": "API key saved securely",
-        "keyDeleted": "API key removed",
-        "keySecureNote": "API keys are stored in your system keychain and never sent to the renderer."
-      },
-      "consent": {
-        "title": "Enable Cloud AI",
-        "description": "When Cloud AI is enabled, text generation prompts (not your contact data) may be sent to third-party AI providers. Contact data (names, emails, phones) is NEVER sent unless you explicitly configure it.",
-        "enableLabel": "Cloud AI",
-        "confirm": "I understand, enable Cloud AI",
-        "cancel": "Cancel",
-        "enabled": "Cloud AI enabled",
-        "disabled": "Cloud AI disabled",
-        "revokedMessage": "Cloud AI consent revoked. No data will be sent to cloud providers."
-      },
-      "usage": {
-        "title": "Token Usage",
-        "description": "Cumulative token usage per cloud provider",
-        "promptTokens": "Prompt tokens",
-        "completionTokens": "Completion tokens",
-        "totalTokens": "Total tokens",
-        "resetUsage": "Reset Usage",
-        "usageReset": "Usage counters reset",
-        "lastReset": "Last reset: {{date}}",
-        "noUsage": "No usage recorded"
-      },
-      "localModel": {
-        "title": "In-App SLM (Gemma-3-1b)",
-        "description": "Bundled local model for offline AI features",
-        "installed": "Installed",
-        "notInstalled": "Not installed (deleted)",
-        "modelId": "Model",
-        "diskSize": "Disk usage",
-        "deleteButton": "Delete local model",
-        "redownloadButton": "Re-download",
-        "deleteDisabledTooltip": "Configure Ollama or a cloud provider with consent before deleting the local model",
-        "deleteConfirmTitle": "Delete Local Model?",
-        "deleteConfirmDescription": "This will free {{size}} of disk space. The app will rely exclusively on {{fallback}} for AI features (entity extraction, deduplication, natural-language query). If {{fallback}} becomes unreachable, AI features will be disabled until you restore the provider or re-download the local model.",
-        "deleteConfirmButton": "Delete local model",
-        "deleting": "Deleting...",
-        "deleted": "Local model deleted — {{size}} reclaimed",
-        "deleteFailed": "Failed to delete local model",
-        "deleteBlockedNoFallback": "Cannot delete: no external provider available",
-        "downloading": "Downloading...",
-        "downloadProgress": "{{percent}}% ({{downloaded}} / {{total}})",
-        "downloadComplete": "Model re-downloaded successfully",
-        "downloadFailed": "Download failed"
-      },
-      "errors": {
-        "saveKeyFailed": "Failed to save API key",
-        "deleteKeyFailed": "Failed to delete API key",
-        "consentUpdateFailed": "Failed to update consent",
-        "consentSaveFailed": "Failed to save consent",
-        "resetUsageFailed": "Failed to reset usage",
-        "modeUpdateFailed": "Failed to change AI mode",
-        "modeProviderUnavailable": "The selected AI mode cannot be used right now",
-        "slmNotInstalled": "The local SLM is not installed — re-download it to use Local mode"
-      },
-      "mode": {
-        "title": "AI Mode",
-        "description": "Choose exactly one place where your chat prompts and summaries are processed. Entity extraction, duplicate detection, and embeddings always run on-device regardless of this setting — your contact data never leaves your device.",
-        "local": {
-          "label": "Local SLM",
-          "summary": "On-device Gemma-3-1B model",
-          "description": "All AI runs inside PersonalFLOW using the bundled small language model. Fully offline, nothing leaves your Mac.",
-          "slmMissingWarning": "The local SLM has been deleted. Re-download it below before using Local mode, or switch to Cloud / Ollama."
-        },
-        "cloud": {
-          "label": "Cloud",
-          "summary": "One cloud LLM provider of your choice",
-          "description": "Chat and summaries are sent to the cloud provider you pick below. Entity extraction, deduplication, and embeddings still stay on-device.",
-          "providerLabel": "Active cloud provider",
-          "scopeNotice": "Cloud mode only routes chat and summaries. Entity extraction, duplicate detection, and embeddings always run locally on the in-app SLM, even in Cloud mode."
-        },
-        "ollama": {
-          "label": "Ollama",
-          "summary": "Local Ollama runtime",
-          "description": "Chat and summaries are routed to a local Ollama instance. Requires Ollama to be installed and running on this machine."
-        },
-        "readOnlyBadge": "Read-only",
-        "switchToEdit": "Switch to this mode to edit settings.",
-        "cloudConfirm": {
-          "title": "Enable Cloud AI?",
-          "body": "In Cloud mode, your chat prompts and summaries will be sent to the selected cloud provider. Contact fields (names, emails, phones) are never sent. Embeddings and extraction still run on-device. You can switch back at any time.",
-          "confirm": "Enable Cloud AI",
-          "cancel": "Cancel"
-        },
-        "migrationBanner": {
-          "title": "You have saved cloud API keys",
-          "body": "Switch to Cloud mode to use them for chat and summaries. Your local mode stays the default until you choose.",
-          "dismiss": "Dismiss"
-        }
       }
     }
   },
@@ -2655,7 +2519,7 @@
       "contactCount": "{{count}} contacts"
     },
     "nlQuery": {
-      "noProvider": "Natural language query requires a local LLM (Ollama) or cloud AI provider. Configure in Settings > AI Providers.",
+      "noProvider": "Natural language search needs local AI (Ollama). Check Settings > AI Providers.",
       "parseError": "I couldn't understand that query — try rephrasing.",
       "processing": "Understanding your question...",
       "modeLabel": "AI Query"
@@ -3355,7 +3219,8 @@
     },
     "badges": {
       "new": "New"
-    }
+    },
+    "semanticNotReady": "Semantic search is not ready yet, so only exact matches are shown."
   },
   "navigation": {
     "dashboard": "Dashboard",
@@ -4089,40 +3954,6 @@
       "successSummary": "Enhanced with {{sources}} source(s) ({{confidence}}% confidence)"
     }
   },
-  "hardware": {
-    "settingsTitle": "AI Hardware",
-    "settingsDescription": "Hardware compatibility assessment for local AI inference",
-    "verdict": "Compatibility",
-    "verdictLocalCapable": "Local AI Ready",
-    "verdictOllamaRecommended": "Ollama Recommended",
-    "verdictAiLimited": "Limited",
-    "ram": "RAM",
-    "cpu": "CPU",
-    "gpu": "GPU",
-    "platform": "Platform",
-    "detected": "Detected",
-    "notDetected": "Not detected",
-    "loading": "Checking hardware...",
-    "noProfile": "Hardware assessment has not been run yet.",
-    "runCheck": "Run Hardware Check",
-    "rerunCheck": "Re-run Check",
-    "ollamaRecommendedTitle": "For best AI performance, install Ollama",
-    "ollamaExplanation": "Your hardware works best with Ollama for AI features. Ollama runs models more efficiently using your system's native GPU acceleration.",
-    "downloadOllama": "Download Ollama",
-    "learnMore": "Learn more",
-    "showLess": "Show less",
-    "dismissRecommendation": "Dismiss recommendation",
-    "ollamaStatus": "Ollama",
-    "ollamaRunning": "Running",
-    "ollamaNotDetected": "Not detected",
-    "rerunError": "Hardware check failed. Please try again.",
-    "errorServiceUnavailable": "Settings service is not ready yet. Please wait a moment and try again.",
-    "errorDetectionFailed": "Hardware detection failed. Your system configuration may not be supported.",
-    "errorPersistFailed": "Hardware was detected but the result could not be saved. Check database access.",
-    "errorRateLimited": "Too many requests. Please wait a minute before trying again.",
-    "canirunLink": "Check on CanIRun.ai",
-    "canirunTooltip": "See detailed hardware compatibility for our AI model"
-  },
   "chat": {
     "clarifyDefault": "I could not extract enough information. Please include a name, email, or company.",
     "extractionError": "Something went wrong during extraction. Please try again.",
@@ -4195,7 +4026,7 @@
       "resultCount_one": "{{count}} result found",
       "resultCount_other": "{{count}} results found",
       "noResults": "No contacts found matching your query.",
-      "noProvider": "Natural language queries require a configured AI provider. Please set up Ollama or a cloud provider in Settings.",
+      "noProvider": "Natural language queries need local AI. Start Ollama, then check Settings > AI Providers.",
       "entityType": {
         "Contact": "Contact",
         "Company": "Company",

@@ -814,10 +814,6 @@
         "title": "Contacts Apple",
         "description": "Importez et synchronisez les contacts depuis macOS"
       },
-      "aiModel": {
-        "title": "Modèle IA",
-        "description": "Consultez le modèle d'IA local intégré"
-      },
       "deduplication": {
         "title": "Déduplication",
         "description": "Configurez les seuils de détection des doublons"
@@ -828,7 +824,7 @@
       },
       "aiProviders": {
         "title": "Fournisseurs IA",
-        "description": "Configurer les fournisseurs IA cloud, clés API, Ollama et le modèle local"
+        "description": "Vérifier que l'IA locale (Ollama) fonctionne"
       },
       "captureHealth": {
         "title": "Santé des captures",
@@ -1333,14 +1329,9 @@
     "syncFrequency": "Fréquence de synchronisation (minutes)",
     "enableAI": "Activer les fonctionnalités IA",
     "aiDescription": "Utilisez l'IA pour améliorer votre gestion des contacts",
-    "localModel": "Modèle Local",
     "openai": "OpenAI",
     "anthropic": "Anthropic Claude",
-    "useLocalModel": "Utiliser le modèle local",
-    "localModelDescription": "Exécutez l'IA directement sur votre appareil sans partage de données",
     "apiKeyDescription": "Votre clé API est stockée localement et jamais partagée",
-    "clearModelCache": "Vider le cache du modèle",
-    "availableModels": "Modèles disponibles",
     "tabs": {
       "general": "Général",
       "profile": "Profil",
@@ -1460,8 +1451,6 @@
     "applicationSettings": "Paramètres de l'Application",
     "customizePreferences": "Personnalisez vos préférences d'application",
     "aiSettings": "Paramètres IA et Automatisation",
-    "modelSelection": "Sélection du Modèle",
-    "modelCache": "Cache du Modèle",
     "clearCache": "Vider le Cache",
     "cacheCleared": "Cache vidé avec succès",
     "privacySettings": "Paramètres de Confidentialité",
@@ -1549,8 +1538,6 @@
     "failedToSavePrompt": "Échec de l'enregistrement du prompt",
     "promptsReset": "Tous les prompts ont été réinitialisés aux valeurs par défaut",
     "failedToResetPrompts": "Échec de la réinitialisation des prompts",
-    "installedLocalModel": "Modèle Local Installé :",
-    "builtInLocalModel": "Modèle local intégré pour les tâches IA",
     "cloudSyncComingSoon": "La synchronisation cloud sera disponible dans une prochaine mise à jour",
     "syncWithMacOS": "Synchronisez vos contacts avec l'application Contacts de macOS",
     "appleContactsNotAvailable": "Contacts Apple Non Disponibles",
@@ -1861,19 +1848,6 @@
     "loadFailed": "Échec du chargement des paramètres",
     "unexpectedError": "Une erreur inattendue s'est produite",
     "aiProviders": {
-      "title": "Fournisseurs IA",
-      "description": "Configurer les fournisseurs d'IA et gérer l'accès aux modèles",
-      "tierStatus": {
-        "title": "État des fournisseurs IA",
-        "inAppSlm": "SLM intégré",
-        "ollama": "Ollama (local)",
-        "cloud": "Fournisseurs cloud",
-        "alwaysOn": "Toujours actif",
-        "detected": "Connecté",
-        "notDetected": "Non détecté",
-        "configured": "Configuré",
-        "notConfigured": "Non configuré"
-      },
       "ollama": {
         "title": "Ollama",
         "description": "Inférence IA locale via Ollama",
@@ -1882,116 +1856,6 @@
         "availableModels": "Modèles disponibles",
         "helpLink": "Installer Ollama",
         "checking": "Vérification..."
-      },
-      "cloud": {
-        "title": "Fournisseurs IA cloud",
-        "description": "Connectez-vous aux services IA cloud pour des fonctionnalités avancées",
-        "anthropic": "Anthropic (Claude)",
-        "openai": "OpenAI",
-        "mistral": "Mistral AI",
-        "apiKeyPlaceholder": "Saisir la clé API...",
-        "testConnection": "Tester la connexion",
-        "testing": "Test en cours...",
-        "connected": "Connecté",
-        "connectionFailed": "Échec de la connexion",
-        "modelName": "Modèle : {{model}}",
-        "saveKey": "Enregistrer la clé",
-        "deleteKey": "Supprimer la clé",
-        "keyConfigured": "Clé API configurée",
-        "keyNotConfigured": "Pas de clé API",
-        "showKey": "Afficher la clé API",
-        "hideKey": "Masquer la clé API",
-        "keySaved": "Clé API enregistrée en toute sécurité",
-        "keyDeleted": "Clé API supprimée",
-        "keySecureNote": "Les clés API sont stockées dans le trousseau de votre système et ne sont jamais envoyées au processus d'affichage."
-      },
-      "consent": {
-        "title": "Activer l'IA cloud",
-        "description": "Lorsque l'IA cloud est activée, les invites de génération de texte (pas vos données de contact) peuvent être envoyées à des fournisseurs IA tiers. Les données de contact (noms, emails, téléphones) ne sont JAMAIS envoyées sauf configuration explicite de votre part.",
-        "enableLabel": "IA cloud",
-        "confirm": "J'ai compris, activer l'IA cloud",
-        "cancel": "Annuler",
-        "enabled": "IA cloud activée",
-        "disabled": "IA cloud désactivée",
-        "revokedMessage": "Consentement IA cloud révoqué. Aucune donnée ne sera envoyée aux fournisseurs cloud."
-      },
-      "usage": {
-        "title": "Utilisation des tokens",
-        "description": "Utilisation cumulée des tokens par fournisseur cloud",
-        "promptTokens": "Tokens d'invite",
-        "completionTokens": "Tokens de complétion",
-        "totalTokens": "Tokens totaux",
-        "resetUsage": "Réinitialiser l'utilisation",
-        "usageReset": "Compteurs d'utilisation réinitialisés",
-        "lastReset": "Dernière réinitialisation : {{date}}",
-        "noUsage": "Aucune utilisation enregistrée"
-      },
-      "localModel": {
-        "title": "SLM intégré (Gemma-3-1b)",
-        "description": "Modèle local intégré pour les fonctionnalités IA hors ligne",
-        "installed": "Installé",
-        "notInstalled": "Non installé (supprimé)",
-        "modelId": "Modèle",
-        "diskSize": "Espace disque",
-        "deleteButton": "Supprimer le modèle local",
-        "redownloadButton": "Re-télécharger",
-        "deleteDisabledTooltip": "Configurez Ollama ou un fournisseur cloud avec consentement avant de supprimer le modèle local",
-        "deleteConfirmTitle": "Supprimer le modèle local ?",
-        "deleteConfirmDescription": "Cela libérera {{size}} d'espace disque. L'application s'appuiera exclusivement sur {{fallback}} pour les fonctionnalités IA (extraction d'entités, déduplication, requête en langage naturel). Si {{fallback}} devient inaccessible, les fonctionnalités IA seront désactivées jusqu'à ce que vous restauriez le fournisseur ou re-téléchargiez le modèle local.",
-        "deleteConfirmButton": "Supprimer le modèle local",
-        "deleting": "Suppression...",
-        "deleted": "Modèle local supprimé — {{size}} récupérés",
-        "deleteFailed": "Échec de la suppression du modèle local",
-        "deleteBlockedNoFallback": "Impossible de supprimer : aucun fournisseur externe disponible",
-        "downloading": "Téléchargement...",
-        "downloadProgress": "{{percent}}% ({{downloaded}} / {{total}})",
-        "downloadComplete": "Modèle re-téléchargé avec succès",
-        "downloadFailed": "Échec du téléchargement"
-      },
-      "errors": {
-        "saveKeyFailed": "Échec de l'enregistrement de la clé API",
-        "deleteKeyFailed": "Échec de la suppression de la clé API",
-        "consentUpdateFailed": "Échec de la mise à jour du consentement",
-        "consentSaveFailed": "Échec de l'enregistrement du consentement",
-        "resetUsageFailed": "Échec de la réinitialisation de l'utilisation",
-        "modeUpdateFailed": "Échec du changement de mode IA",
-        "modeProviderUnavailable": "Le mode IA sélectionné n'est pas disponible pour le moment",
-        "slmNotInstalled": "Le SLM local n'est pas installé — re-téléchargez-le pour utiliser le mode Local"
-      },
-      "mode": {
-        "title": "Mode IA",
-        "description": "Choisissez un seul endroit où vos requêtes de chat et résumés sont traités. L'extraction d'entités, la détection des doublons et les embeddings s'exécutent toujours sur votre appareil — vos données de contact ne quittent jamais votre Mac.",
-        "local": {
-          "label": "SLM local",
-          "summary": "Modèle Gemma-3-1B intégré",
-          "description": "Toute l'IA s'exécute dans PersonalFLOW avec le petit modèle de langage intégré. Entièrement hors ligne.",
-          "slmMissingWarning": "Le SLM local a été supprimé. Re-téléchargez-le avant d'utiliser le mode Local, ou passez à Cloud / Ollama."
-        },
-        "cloud": {
-          "label": "Cloud",
-          "summary": "Un fournisseur LLM cloud de votre choix",
-          "description": "Les chats et résumés sont envoyés au fournisseur cloud que vous sélectionnez. L'extraction, la déduplication et les embeddings restent sur l'appareil.",
-          "providerLabel": "Fournisseur cloud actif",
-          "scopeNotice": "Le mode Cloud ne route que les chats et résumés. L'extraction d'entités, la détection des doublons et les embeddings s'exécutent toujours localement, même en mode Cloud."
-        },
-        "ollama": {
-          "label": "Ollama",
-          "summary": "Runtime Ollama local",
-          "description": "Les chats et résumés sont routés vers une instance Ollama locale. Ollama doit être installé et en cours d'exécution."
-        },
-        "readOnlyBadge": "Lecture seule",
-        "switchToEdit": "Activez ce mode pour modifier les réglages.",
-        "cloudConfirm": {
-          "title": "Activer l'IA Cloud ?",
-          "body": "En mode Cloud, vos requêtes de chat et résumés seront envoyés au fournisseur cloud sélectionné. Les champs de contact (noms, e-mails, téléphones) ne sont jamais envoyés. Les embeddings et l'extraction restent sur l'appareil. Vous pouvez revenir en arrière à tout moment.",
-          "confirm": "Activer l'IA Cloud",
-          "cancel": "Annuler"
-        },
-        "migrationBanner": {
-          "title": "Vous avez des clés API cloud enregistrées",
-          "body": "Passez en mode Cloud pour les utiliser pour les chats et résumés. Le mode Local reste la valeur par défaut jusqu'à votre choix.",
-          "dismiss": "Ignorer"
-        }
       }
     }
   },
@@ -2650,7 +2514,7 @@
       "contactCount": "{{count}} contacts"
     },
     "nlQuery": {
-      "noProvider": "La recherche en langage naturel nécessite un LLM local (Ollama) ou un fournisseur IA cloud. Configurez dans Paramètres > Fournisseurs IA.",
+      "noProvider": "La recherche en langage naturel nécessite l'IA locale (Ollama). Vérifiez Paramètres > Fournisseurs IA.",
       "parseError": "Je n'ai pas compris cette requête — essayez de reformuler.",
       "processing": "Compréhension de votre question...",
       "modeLabel": "Requête IA"
@@ -3355,7 +3219,8 @@
     },
     "badges": {
       "new": "Nouveau"
-    }
+    },
+    "semanticNotReady": "La recherche sémantique n'est pas encore prête, seules les correspondances exactes sont affichées."
   },
   "navigation": {
     "dashboard": "Tableau de bord",
@@ -4089,40 +3954,6 @@
       "successSummary": "Amélioré avec {{sources}} source(s) ({{confidence}}% de confiance)"
     }
   },
-  "hardware": {
-    "settingsTitle": "Matériel IA",
-    "settingsDescription": "Évaluation de compatibilité matérielle pour l'inférence IA locale",
-    "verdict": "Compatibilité",
-    "verdictLocalCapable": "IA locale prête",
-    "verdictOllamaRecommended": "Ollama recommandé",
-    "verdictAiLimited": "Limité",
-    "ram": "RAM",
-    "cpu": "CPU",
-    "gpu": "GPU",
-    "platform": "Plateforme",
-    "detected": "Détecté",
-    "notDetected": "Non détecté",
-    "loading": "Vérification du matériel...",
-    "noProfile": "L'évaluation matérielle n'a pas encore été effectuée.",
-    "runCheck": "Lancer la vérification",
-    "rerunCheck": "Relancer la vérification",
-    "ollamaRecommendedTitle": "Pour de meilleures performances IA, installez Ollama",
-    "ollamaExplanation": "Votre matériel fonctionne mieux avec Ollama pour les fonctionnalités IA. Ollama exécute les modèles plus efficacement en utilisant l'accélération GPU native de votre système.",
-    "downloadOllama": "Télécharger Ollama",
-    "learnMore": "En savoir plus",
-    "showLess": "Réduire",
-    "dismissRecommendation": "Ignorer la recommandation",
-    "ollamaStatus": "Ollama",
-    "ollamaRunning": "En cours d'exécution",
-    "ollamaNotDetected": "Non détecté",
-    "rerunError": "La vérification matérielle a échoué. Veuillez réessayer.",
-    "errorServiceUnavailable": "Le service de paramètres n'est pas encore prêt. Veuillez patienter un instant et réessayer.",
-    "errorDetectionFailed": "La détection matérielle a échoué. Votre configuration système n'est peut-être pas supportée.",
-    "errorPersistFailed": "Le matériel a été détecté mais le résultat n'a pas pu être enregistré. Vérifiez l'accès à la base de données.",
-    "errorRateLimited": "Trop de requêtes. Veuillez patienter une minute avant de réessayer.",
-    "canirunLink": "Vérifier sur CanIRun.ai",
-    "canirunTooltip": "Voir la compatibilité matérielle détaillée pour notre modèle IA"
-  },
   "chat": {
     "clarifyDefault": "Je n'ai pas pu extraire suffisamment d'informations. Veuillez inclure un nom, un email ou une entreprise.",
     "extractionError": "Une erreur est survenue lors de l'extraction. Veuillez réessayer.",
@@ -4195,7 +4026,7 @@
       "resultCount_one": "{{count}} résultat trouvé",
       "resultCount_other": "{{count}} résultats trouvés",
       "noResults": "Aucun contact trouvé correspondant à votre requête.",
-      "noProvider": "Les requêtes en langage naturel nécessitent un fournisseur IA configuré. Veuillez configurer Ollama ou un fournisseur cloud dans les Paramètres.",
+      "noProvider": "Les requêtes en langage naturel nécessitent l'IA locale. Lancez Ollama, puis vérifiez Paramètres > Fournisseurs IA.",
       "entityType": {
         "Contact": "Contact",
         "Company": "Entreprise",

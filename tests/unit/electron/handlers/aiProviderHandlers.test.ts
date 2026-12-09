@@ -51,9 +51,6 @@ const mockFactory = { register: mockRegister } as any;
 // Mock services
 const mockSetSetting = vi.fn().mockResolvedValue({ success: true });
 const mockGetSetting = vi.fn().mockResolvedValue({ success: false });
-const mockDownloadLocalTextModel = vi
-  .fn()
-  .mockResolvedValue({ modelId: 'onnx-community/gemma-3-1b-it-ONNX' });
 const mockGetLocalAIStatus = vi.fn();
 const mockCanChat = vi.fn();
 const mockServices = {
@@ -63,7 +60,6 @@ const mockServices = {
     getSetting: mockGetSetting,
   },
   aiProviderManager: {
-    downloadLocalTextModel: mockDownloadLocalTextModel,
     getLocalAIStatus: mockGetLocalAIStatus,
     canChat: mockCanChat,
   },
@@ -328,36 +324,32 @@ describe('aiProviderHandlers', () => {
 
   // ── redownloadLocalModel ──
 
-  it('redownloadLocalModel clears deletion flag and triggers real download', async () => {
+  it('redownloadLocalModel refuses with LOCAL_MODEL_RETIRED and writes no setting (Story 91.3)', async () => {
     const result = await handlers['ai:redownloadLocalModel'](
       {},
       {} as any,
       {} as any
     );
-    expect(result.success).toBe(true);
-    expect(mockSetSetting).toHaveBeenCalledWith(
-      expect.objectContaining({
-        key: 'ai.localModelDeleted',
-        value: 'false',
-      })
-    );
-    expect(mockDownloadLocalTextModel).toHaveBeenCalled();
+    expect(result).toEqual({ success: false, error: 'LOCAL_MODEL_RETIRED' });
+    expect(mockSetSetting).not.toHaveBeenCalled();
   });
 
-  it('redownloadLocalModel restores deletion flag when download fails', async () => {
-    mockDownloadLocalTextModel.mockRejectedValueOnce(new Error('network down'));
-    const result = await handlers['ai:redownloadLocalModel'](
+  it('redownloadLocalModel refuses the same way without any service', async () => {
+    mockRegister.mockReset();
+    registerAiProviderHandlers(mockFactory, {
+      db: null,
+      kgSettingsService: null,
+    } as any);
+    const config = mockRegister.mock.calls
+      .map((call: any[]) => call[0])
+      .find((c: any) => c.channel === 'ai:redownloadLocalModel');
+    expect(config.requires).toBeUndefined();
+    const result = await bindServiceRequirement(config)(
       {},
       {} as any,
       {} as any
     );
-    expect(result.success).toBe(false);
-    // First call: set to 'false' (initiating); second call: restored to 'true'
-    const restoreCall = mockSetSetting.mock.calls.find(
-      ([arg]) =>
-        arg && arg.key === 'ai.localModelDeleted' && arg.value === 'true'
-    );
-    expect(restoreCall).toBeTruthy();
+    expect(result).toEqual({ success: false, error: 'LOCAL_MODEL_RETIRED' });
   });
 
   // ── kgSettingsService null ──

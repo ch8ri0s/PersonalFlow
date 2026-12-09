@@ -40,10 +40,10 @@ import { registerSensitivityHandlers } from './migrated/sensitivityHandlers';
 import { EntitySensitivityRepository } from '../../repositories/EntitySensitivityRepository';
 import { EntitySensitivityService } from '../../services/kg/privacy/EntitySensitivityService';
 import { NOOP_GRAPH_CHANGE_PORT } from '../../services/kg/graphChange';
-import { areAllHidden } from '../../shared/hiddenSources';
-
-/** The sources the email/calendar tag workflow reads (Gmail headers, calendar events). */
-const EMAIL_TAG_WORKFLOW_SOURCES = ['gmail', 'calendar'] as const;
+import {
+  areAllHidden,
+  EMAIL_TAG_WORKFLOW_SOURCES,
+} from '../../shared/hiddenSources';
 
 export function registerAndLog<TServices>(
   name: string,

@@ -14,6 +14,7 @@ import {
   type SuggestionQueryOptions,
 } from '../../hooks/ai/useSuggestions';
 import { gmailClient, gmailScanClient } from '../../ipc/clients';
+import { useHiddenSources } from '../../hooks/app/useHiddenSources';
 import { isConsentRefusalCode } from '../../utils/consentRefusalMessage';
 import { AGENT_SOURCE_PREFIX } from '../../../../shared/agentSurface/agentProposal';
 
@@ -147,8 +148,12 @@ export interface UseSuggestionsInboxReturn {
   clearScanConsentCode: () => void;
 }
 
-/** Gmail scan trigger + polling, extracted to reduce main hook size. */
-function useGmailScanTrigger(refreshSuggestions: () => void) {
+/**
+ * Gmail scan trigger + polling, extracted to reduce main hook size.
+ * `enabled` is off while Gmail is hidden (AD-31, Story 89.3): the hook still
+ * runs, but `triggerGmailScan` returns at once and starts no scan or poll.
+ */
+function useGmailScanTrigger(refreshSuggestions: () => void, enabled: boolean) {
   const scanTriggeredRef = useRef(false);
   const scanInProgressRef = useRef(false);
   const pollIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -165,7 +170,7 @@ function useGmailScanTrigger(refreshSuggestions: () => void) {
   }, []);
 
   const triggerGmailScan = useCallback(async () => {
-    if (scanInProgressRef.current) return;
+    if (!enabled || scanInProgressRef.current) return;
     scanInProgressRef.current = true;
     try {
       const result = await gmailClient.refresh({ force: true });
@@ -218,7 +223,7 @@ function useGmailScanTrigger(refreshSuggestions: () => void) {
     } catch {
       scanInProgressRef.current = false;
     }
-  }, [refreshSuggestions]);
+  }, [refreshSuggestions, enabled]);
 
   const clearScanConsentCode = useCallback(() => setScanConsentCode(null), []);
 
@@ -396,14 +401,16 @@ export function useSuggestionsInbox(): UseSuggestionsInboxReturn {
     initialQueryOptions: queryOptions,
   });
 
-  const scan = useGmailScanTrigger(refreshSuggestions);
+  const { isHidden } = useHiddenSources();
+  const scan = useGmailScanTrigger(refreshSuggestions, !isHidden('gmail'));
   const { scanTriggeredRef, triggerGmailScan } = scan;
 
   useEffect(() => {
     fetchSuggestions(queryOptions);
   }, [queryOptions, fetchSuggestions]);
 
-  // Enhanced refresh: re-query DB and trigger a Gmail scan for fresh suggestions
+  // Enhanced refresh: re-query DB and, while Gmail is visible, trigger a Gmail
+  // scan for fresh suggestions (also the error banner's Try again)
   const refresh = useCallback(() => {
     try {
       refreshSuggestions();
@@ -413,7 +420,8 @@ export function useSuggestionsInbox(): UseSuggestionsInboxReturn {
     triggerGmailScan();
   }, [refreshSuggestions, triggerGmailScan]);
 
-  // Auto-trigger a Gmail scan on first load when inbox is truly empty
+  // Auto-trigger a Gmail scan on first load when inbox is truly empty (a no-op
+  // while Gmail is hidden)
   useEffect(() => {
     if (scanTriggeredRef.current || isLoading) return;
     // Use pending count (not suggestions.length) to avoid triggering on empty filter views

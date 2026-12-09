@@ -98,25 +98,27 @@ export const NWayMergeView: React.FC<NWayMergeViewProps> = ({
         fieldSelections: selections,
       });
 
-      if (
-        response.success &&
-        response.merged_entity_id &&
-        response.merge_history_id
-      ) {
+      // The handler answers with a ServiceResult envelope: the merge outcome
+      // is under `data`, not at the top level.
+      const merged = response.success ? response.data : undefined;
+      if (merged?.merged_entity_id && merged.merge_history_id) {
         // Show success notification with undo button
         // Note: onNavigate is for undo restore navigation (different from merge complete)
         showMergeSuccess({
           mergeResult: {
-            merge_history_id: response.merge_history_id,
-            deleted_entity_count: response.deleted_entity_count,
+            merge_history_id: merged.merge_history_id,
+            deleted_entity_count: merged.deleted_entity_count,
           },
           onUndoNavigate: onBack,
         });
 
         // Navigate to merged contact
-        onMergeComplete?.(response.merged_entity_id);
+        onMergeComplete?.(merged.merged_entity_id);
       } else {
-        const errorMsg = response.error || t('duplicates.fieldSelection.error');
+        const errorMsg =
+          response.error ||
+          merged?.error ||
+          t('duplicates.fieldSelection.error');
         setMergeError(errorMsg);
         showMergeError(errorMsg);
       }

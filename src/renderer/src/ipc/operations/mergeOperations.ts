@@ -397,7 +397,7 @@ export interface MergeDirectOperations {
     representativeEntityId: string;
     duplicateEntityIds: string[];
     fieldSelections: MergeFieldSelections;
-  }) => Promise<MergeWithFieldSelectionsResponse>;
+  }) => Promise<ServiceResult<MergeWithFieldSelectionsResponse>>;
 
   /**
    * Validate field selections before merge (direct API)

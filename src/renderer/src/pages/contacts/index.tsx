@@ -96,7 +96,8 @@ export const ContactsPage: React.FC = () => {
     searchHasMore,
   } = contactsLogic;
 
-  // The full-text search also returns companies; this table lists contacts.
+  // The table searches contacts only (Story 90.3); companies are still
+  // dropped defensively, as the hook's result type allows them.
   const searchResults = useMemo(
     () => allSearchResults?.filter((r) => r.entity.type !== 'Company') ?? [],
     [allSearchResults]
@@ -274,12 +275,11 @@ export const ContactsPage: React.FC = () => {
         data-testid="page-contacts-header"
       />
       <TypedRecordsToolbar records={records} />
-      {isSearchActive && hasSearched && searchHasMore && (
-        <SearchMoreResultsHint
-          shownCount={searchResults.length}
-          className="px-4 pb-2"
-        />
-      )}
+      <SearchMoreResultsHint
+        visible={isSearchActive && hasSearched && searchHasMore}
+        shownCount={searchResults.length}
+        className="px-4 pb-2"
+      />
       <div
         className="flex-1 overflow-hidden"
         data-testid="page-contacts-content"

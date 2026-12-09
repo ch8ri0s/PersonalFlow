@@ -2,7 +2,7 @@
 title: 'Story 90.3: Find a contact by name or email with no model'
 type: 'feature'
 created: '2026-12-09'
-status: 'in-review'
+status: 'done'
 baseline_commit: 'ca865d3997be41f1f358219ad5425c263cd260e2'
 route: 'dispatch'
 review_loop_iteration: 0
@@ -100,6 +100,29 @@ The 90.4 spec's Code Map still holds. Additions:
 ## Spec Change Log
 
 ## Review Triage Log
+
+Pass 1 (2026-12-09): blind-hunter, edge-case-hunter, verification-gap.
+
+| #   | Finding                                                                                              | Verdict | Evidence / route                                                                                                                                                           |
+| --- | ---------------------------------------------------------------------------------------------------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | The email leg misses the contact form's `properties.emails[]` list (blind, edge)                     | medium  | `contactProposalFields.ts` writes `emails[{address}]`. Patched: a `json_each` branch (objects or strings), with a repository test. The phone twin was deferred as DW-1060. |
+| 2   | `hasMore` is never true at `limit >= 100` (all three layers)                                         | low     | `min(limit+1, 100)`. Patched: the hook caps `limit` at 99, with a test.                                                                                                    |
+| 3   | The contacts page sets `hasMore` from contacts plus companies but counts contacts only (blind, edge) | medium  | Patched: the hook takes `entityTypes`, and the contacts table searches `['Contact']`.                                                                                      |
+| 4   | Every 3+ character word runs the email leg                                                           | false   | Spec rule (frozen): a single token of 3+ characters. Address matches are real matches.                                                                                     |
+| 5   | An exact address has no rank over fragments                                                          | false   | FTS quotes the whole token as one phrase, so a full address yields at most a few FTS hits. Email-only matches follow them.                                                 |
+| 6   | The gate does not time a query that both legs match ~10k times                                       | low     | Patched: a `person` case (FTS ∪ email, capped).                                                                                                                            |
+| 7   | `role="status"` inside cmdk's listbox; a live region mounted with its text                           | medium  | Patched: the region stays mounted and only its text toggles. The palette hint moved below `Command.List`.                                                                  |
+| 8   | The palette "no AI call" test cannot fail                                                            | low     | Rejected: the fallback contract is "0 results → semantic". The test pins that deterministic hits do not reach it. The fallback itself is DW-1061 / Story 90.5.             |
+| 9   | Spec Code Map and verification drift                                                                 | false   | The fix edits this build's spec (rejected by rule). The status is synced at landing.                                                                                       |
+| 10  | `getContactEmailRepository` has no caller                                                            | false   | `src/repositories/CLAUDE.md` requires registering repositories in RepositoryManager, as 90.4 did.                                                                          |
+| 11  | A pasted `<a@b.c>` or `mailto:` is not trimmed                                                       | low     | Rejected: rare in a search box, and the fix adds parsing branches.                                                                                                         |
+| 12  | Per-keystroke cost grows linearly; `address!` assertion                                              | low     | The scan is proved under 1 s at 10k (NFR-CF1). The `!` was replaced by a `typeof` check.                                                                                   |
+| 13  | Email-entity hits show no matched address or highlight                                               | low     | Rejected: not in the ACs, and showing it needs new result fields.                                                                                                          |
+| 14  | The fold logic exists twice (backend and renderer)                                                   | low     | Rejected: the renderer cannot import services. The renderer fold is index-preserving on purpose.                                                                           |
+| 15  | A digits-only phone query also runs the email leg on the digits                                      | low     | Rejected: consistent with 90.4's rule that a digits-only query reaches the text leg whole.                                                                                 |
+| 16  | An Email with `address: ''` does not fall back to its name                                           | low     | Patched with `NULLIF`, plus a test.                                                                                                                                        |
+| 17  | An id deleted between the reads returns fewer than `limit` rows                                      | low     | Rejected: a race on a live keystroke; the next keystroke corrects it.                                                                                                      |
+| 18  | The gate header leaves out `ContactEmailRepository`                                                  | low     | Patched.                                                                                                                                                                   |
 
 ## Verification
 

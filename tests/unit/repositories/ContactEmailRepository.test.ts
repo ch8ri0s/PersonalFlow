@@ -94,6 +94,35 @@ describe('ContactEmailRepository', () => {
     ]);
   });
 
+  it("reads the contact form's emails list, objects or strings", () => {
+    seed.entity('c-carol', 'Contact', {
+      name: 'Carol',
+      properties: {
+        emails: [
+          { address: 'carol@form.ch', type: 'work', is_primary: true },
+          'carol@plain.ch',
+          { type: 'other' },
+          42,
+        ],
+      },
+    });
+    seed.entity('c-dan', 'Contact', {
+      name: 'Dan',
+      properties: { emails: 'not-a-list@x.ch' },
+    });
+    const carol = repo
+      .listContactEmails()
+      .filter((r) => r.contact_id === 'c-carol')
+      .map((r) => r.address);
+    expect(carol).toEqual(['carol@form.ch', 'carol@plain.ch', null, null]);
+    expect(rows().some((r) => r.contact_id === 'c-dan')).toBe(false);
+  });
+
+  it('falls back to the Email name when the address is empty', () => {
+    email('e-alice-empty', 'c-alice', { address: '' }, { name: 'alice@n.ch' });
+    expect(rows().map((r) => r.address)).toContain('alice@n.ch');
+  });
+
   it('excludes soft-deleted contacts, emails and relations', () => {
     seed.entity('c-gone', 'Contact', {
       name: 'Gone',

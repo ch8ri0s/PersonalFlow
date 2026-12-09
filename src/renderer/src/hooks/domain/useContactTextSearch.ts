@@ -70,8 +70,16 @@ export interface UseContactTextSearchOptions {
   debounceMs?: number;
   /** Minimum query length before searching (default: 1) */
   minQueryLength?: number;
-  /** Maximum results to return (default: 50, the box's cap — Story 90.3) */
+  /**
+   * Maximum results to return (default: 50, the box's cap — Story 90.3).
+   * At most 99, so one more row can still be asked for to set `hasMore`.
+   */
   limit?: number;
+  /**
+   * Entity types searched (default: contacts and companies). The contacts
+   * table passes `['Contact']`, so the cap and `hasMore` count what it lists.
+   */
+  entityTypes?: readonly string[];
 }
 
 /**
@@ -98,6 +106,8 @@ export interface UseContactTextSearchReturn {
 
 /** `kg:search:contacts` accepts at most this many rows per call. */
 const CONTACT_SEARCH_MAX_ROWS = 100;
+
+const DEFAULT_ENTITY_TYPES: readonly string[] = ['Contact', 'Company'];
 
 const COMBINING_MARKS = /\p{M}/gu;
 
@@ -182,7 +192,16 @@ function computeAllHighlightRanges(
 export function useContactTextSearch(
   options: UseContactTextSearchOptions = {}
 ): UseContactTextSearchReturn {
-  const { debounceMs = 100, minQueryLength = 1, limit = 50 } = options;
+  const {
+    debounceMs = 100,
+    minQueryLength = 1,
+    limit: requestedLimit = 50,
+    entityTypes = DEFAULT_ENTITY_TYPES,
+  } = options;
+  // Leave room for the one extra row that tells whether more results exist.
+  const limit = Math.min(requestedLimit, CONTACT_SEARCH_MAX_ROWS - 1);
+  // A caller's inline array must not re-create the search callback.
+  const entityTypesKey = entityTypes.join(',');
 
   const [searchQuery, setSearchQueryState] = useState('');
   const [results, setResults] = useState<ContactSearchResult[]>([]);
@@ -217,8 +236,8 @@ export function useContactTextSearch(
         // One row past the cap tells whether more results exist.
         const response = await searchClient.contacts({
           query,
-          entityTypes: ['Contact', 'Company'],
-          limit: Math.min(limit + 1, CONTACT_SEARCH_MAX_ROWS),
+          entityTypes: entityTypesKey.split(','),
+          limit: limit + 1,
         });
 
         // Guard against stale responses (race condition)
@@ -272,7 +291,7 @@ export function useContactTextSearch(
         }
       }
     },
-    [minQueryLength, limit]
+    [minQueryLength, limit, entityTypesKey]
   );
 
   /**

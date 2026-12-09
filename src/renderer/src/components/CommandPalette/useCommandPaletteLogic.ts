@@ -470,8 +470,12 @@ export const useCommandPaletteLogic = (
     isSearching: anySearching,
     hasNoResults,
     results,
-    // Story 90.3: more contacts match than the 10 shown.
-    hasMoreResults: !isCommandMode && hasMore,
+    // Story 90.3: how many results are shown when more match (the hint's
+    // count), or null when there is no hint to show.
+    moreResultsShown:
+      !isCommandMode && !showDefaultView && hasMore
+        ? contactResults.length + companyResults.length
+        : null,
     contactResults,
     companyResults,
     semanticResults,

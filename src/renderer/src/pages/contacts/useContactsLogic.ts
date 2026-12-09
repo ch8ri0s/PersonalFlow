@@ -14,6 +14,9 @@ import { useContactsCRUD } from './useContactsCRUD';
 import { parseNameFromSearch } from '../../utils/nameParser';
 import { useUIStore } from '../../stores/uiStore';
 
+/** Entity types the contacts table searches (stable reference). */
+const CONTACT_ONLY: readonly string[] = ['Contact'];
+
 export interface UseContactsLogicReturn {
   // Data
   contacts: Contact[];
@@ -134,7 +137,13 @@ export function useContactsLogic(): UseContactsLogicReturn {
     hasSearched,
     clearSearch,
     hasMore: searchHasMore,
-  } = useContactTextSearch({ debounceMs: 100, limit: 50 });
+  } = useContactTextSearch({
+    debounceMs: 100,
+    limit: 50,
+    // The table lists contacts only, so the cap and the "more results" hint
+    // count contacts (Story 90.3).
+    entityTypes: CONTACT_ONLY,
+  });
 
   // Handle company filter changes — reset pagination on filter change
   const handleCompanyFilterChange = useCallback(

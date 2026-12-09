@@ -4,7 +4,7 @@
  * no model, the name, email and phone lookups (FR-L12–L14) find the right
  * contacts on a real migrated database of 10,000 contacts, each in under
  * 1 s, through `SearchServiceFacade` → `ContactLookupService` →
- * `ContactPhoneRepository`. The facade is built with no embedding service,
+ * `ContactEmailRepository` / `ContactPhoneRepository`. The facade is built with no embedding service,
  * no vector store and no AI provider, so nothing here can reach a model.
  *
  * Pass or fail; rerun at release with `npm run test:release-gate`.
@@ -202,6 +202,12 @@ describe('SM-L3 release gate: lookups with no model on 10,000 contacts', () => {
 
     it('folds accents beyond é ("bjorn angstrom")', async () => {
       expect(await timedSearch('bjorn angstrom')).toEqual(['c-bjorn']);
+    });
+
+    it('caps a word both FTS and the email leg match ~10,000 times', async () => {
+      // "person" prefixes every bulk name and is in every bulk address.
+      const ids = await timedSearch('person', BOX_LIMIT + 1);
+      expect(ids).toHaveLength(BOX_LIMIT + 1);
     });
 
     it('finds a bulk contact by full name', async () => {

@@ -46,5 +46,5 @@ export function emailQueryToken(query: string): string | null {
 
 /** True when `address` contains the folded `token` (from `emailQueryToken`). */
 export function emailMatches(token: string, address: string | null): boolean {
-  return Boolean(address) && foldSearchText(address!).includes(token);
+  return typeof address === 'string' && foldSearchText(address).includes(token);
 }

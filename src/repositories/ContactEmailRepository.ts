@@ -53,30 +53,45 @@ export class ContactEmailRepository extends BaseRepository<Entity> {
 
   /**
    * Every current address of every current, non-deleted contact: linked
-   * Email entities (address, falling back to the entity name), then the
-   * contact's own `properties.email`. With an agent scope, the contact and
-   * the Email entity must both be in scope.
+   * Email entities (address, falling back to the entity name when it is
+   * missing or empty), then the contact's own `properties.email` and each
+   * entry of the contact form's `properties.emails` list (`{address}`
+   * objects or plain strings). With an agent scope, the contact and the
+   * Email entity must both be in scope.
    */
   listContactEmails(agent_scope?: AgentReadScope): ContactEmailRow[] {
     const scopedContact = agent_scope
       ? ` AND ${agentScopedEntitySql('c')}`
       : '';
     const scopedEmail = agent_scope ? ` AND ${agentScopedEntitySql('em')}` : '';
+    const currentContact = `c.type = 'Contact' AND c.is_current = 1 AND c.deleted_at IS NULL${scopedContact}`;
     return this.executeQuery<ContactEmailRow>(
       `SELECT c.id AS contact_id, c.name AS contact_name,
-              COALESCE(${jsonTextSql('em', 'address')}, em.name) AS address
+              COALESCE(NULLIF(${jsonTextSql('em', 'address')}, ''), em.name) AS address
        FROM relations r
        JOIN entities c ON c.id = r.from_entity_id
        JOIN entities em ON em.id = r.to_entity_id
        WHERE r.relation_type = 'has_email'
          AND r.is_current = 1 AND r.deleted_at IS NULL
-         AND c.type = 'Contact' AND c.is_current = 1 AND c.deleted_at IS NULL
-         AND em.type = 'Email' AND em.is_current = 1 AND em.deleted_at IS NULL${scopedContact}${scopedEmail}
+         AND ${currentContact}
+         AND em.type = 'Email' AND em.is_current = 1 AND em.deleted_at IS NULL${scopedEmail}
        UNION ALL
        SELECT c.id, c.name, ${jsonTextSql('c', 'email')}
        FROM entities c
-       WHERE c.type = 'Contact' AND c.is_current = 1 AND c.deleted_at IS NULL
-         AND ${jsonTextSql('c', 'email')} IS NOT NULL${scopedContact}`
+       WHERE ${currentContact}
+         AND ${jsonTextSql('c', 'email')} IS NOT NULL
+       UNION ALL
+       SELECT c.id, c.name,
+              CASE je.type
+                WHEN 'object' THEN CAST(json_extract(je.value, '$.address') AS TEXT)
+                WHEN 'text' THEN je.value
+              END
+       FROM entities c,
+            json_each(CASE WHEN json_valid(c.properties)
+                             AND json_type(c.properties, '$.emails') = 'array'
+                           THEN c.properties ELSE '{"emails":[]}' END,
+                      '$.emails') je
+       WHERE ${currentContact}`
     );
   }
 

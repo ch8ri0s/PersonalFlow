@@ -451,8 +451,18 @@ describe('useContactTextSearch', () => {
       expect(mockSearchClient.contacts).toHaveBeenCalledTimes(1);
     });
 
-    it('should accept custom result limit, never asking past the channel max', async () => {
-      mockSearchClient.contacts.mockResolvedValue({ success: true, data: [] });
+    it('caps a custom limit at 99 so hasMore still works at the channel max', async () => {
+      mockSearchClient.contacts.mockResolvedValue({
+        success: true,
+        data: Array.from({ length: 100 }, (_, i) => ({
+          entity: {
+            id: `c${i}`,
+            type: 'Contact',
+            name: `C${i}`,
+            properties: {},
+          },
+        })),
+      });
 
       const { result } = renderHook(() => useContactTextSearch({ limit: 100 }));
 
@@ -469,6 +479,31 @@ describe('useContactTextSearch', () => {
         query: 'test',
         entityTypes: ['Contact', 'Company'],
         limit: 100,
+      });
+      expect(result.current.results).toHaveLength(99);
+      expect(result.current.hasMore).toBe(true);
+    });
+
+    it('searches only the entity types asked for', async () => {
+      mockSearchClient.contacts.mockResolvedValue({ success: true, data: [] });
+
+      const { result } = renderHook(() =>
+        useContactTextSearch({ entityTypes: ['Contact'] })
+      );
+
+      act(() => {
+        result.current.setSearchQuery('ann');
+      });
+
+      await act(async () => {
+        vi.advanceTimersByTime(150);
+        await vi.runAllTimersAsync();
+      });
+
+      expect(mockSearchClient.contacts).toHaveBeenCalledWith({
+        query: 'ann',
+        entityTypes: ['Contact'],
+        limit: 51,
       });
     });
   });

@@ -164,8 +164,8 @@ export interface IntelligenceServices {
   transformersService: TransformersService;
   aiProviderManager: AIProviderManager;
   entityEmbeddingService: EntityEmbeddingService;
-  /** Multi-tier LLM provider registry (Story 29.1). Null when init fails or not yet ready. */
-  llmRegistry: LLMProviderRegistry | null;
+  /** Stateless generation-port delegate over AIProviderManager (AD-29). */
+  llmRegistry: LLMProviderRegistry;
 }
 
 // ---------------------------------------------------------------------------

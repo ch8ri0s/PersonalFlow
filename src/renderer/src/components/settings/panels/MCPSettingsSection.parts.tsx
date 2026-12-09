@@ -25,6 +25,7 @@ import {
   DEFAULT_REDACTED_FIELDS,
   type RedactionField,
 } from '../../../../../shared/agentSurface/agentHostGrant';
+import type { LaunchRefusal } from '../../../../../shared/agentSurface/agentSurfaceTypes';
 
 /** What an assistant reads under the default grant (Story 72.4 filter). */
 const RECEIVES_ITEMS = [
@@ -294,12 +295,18 @@ export const AgentAccessConfigSnippet: FC<{
   claudeCodeSnippet: string;
   /** Story 70.5: `--host codex-cli`, rendered by `mcpLaunchConfig.ts`. */
   codexSnippet: string;
+  /**
+   * Story 92.1 (AD-26): why the main process refused every snippet. When
+   * set, a note replaces the snippets and the placeholder `mcp.json`.
+   */
+  snippetsRefused?: LaunchRefusal | null;
   mcpServerPath: string;
   dbPath: string;
 }> = ({
   mcpJsonSnippet,
   claudeCodeSnippet,
   codexSnippet,
+  snippetsRefused = null,
   mcpServerPath,
   dbPath,
 }) => {
@@ -325,14 +332,20 @@ export const AgentAccessConfigSnippet: FC<{
 
       {configExpanded && (
         <div className="mt-3 space-y-3">
-          <div className="flex items-center gap-2 text-xs text-muted-foreground">
-            <span className="font-medium">
-              {tSettings('integrations.mcp.binaryPath')}:
-            </span>
-            <code className="bg-muted px-1.5 py-0.5 rounded text-xs">
-              {mcpServerPath || 'dist-mcp/mcp/server.js'}
-            </code>
-          </div>
+          {/* Story 92.1: a refused path would move, so it is not shown. */}
+          {!snippetsRefused && (
+            <div
+              className="flex items-center gap-2 text-xs text-muted-foreground"
+              data-testid="mcp-server-path"
+            >
+              <span className="font-medium">
+                {tSettings('integrations.mcp.binaryPath')}:
+              </span>
+              <code className="bg-muted px-1.5 py-0.5 rounded text-xs">
+                {mcpServerPath || 'dist-mcp/mcp/server.js'}
+              </code>
+            </div>
+          )}
 
           {dbPath && (
             <div className="flex items-center gap-2 text-xs text-muted-foreground">
@@ -345,44 +358,77 @@ export const AgentAccessConfigSnippet: FC<{
             </div>
           )}
 
-          <p
-            className="text-xs text-muted-foreground"
-            data-testid="mcp-named-host-note"
-          >
-            {tSettings('integrations.mcp.namedHostNote')}
-          </p>
-
-          {claudeCodeSnippet && (
-            <CopyableSnippet
-              title={tSettings('integrations.mcp.claudeCodeTitle')}
-              hint={tSettings('integrations.mcp.claudeCodeHint')}
-              snippet={claudeCodeSnippet}
-              testId="mcp-claude-code-snippet"
-              copyTestId="mcp-claude-code-copy-button"
+          {snippetsRefused ? (
+            <p
+              className="text-sm text-muted-foreground bg-muted p-2 rounded"
+              data-testid="mcp-snippets-refused"
+              data-reason={snippetsRefused}
+            >
+              {tSettings(SNIPPETS_REFUSED_KEYS[snippetsRefused])}
+            </p>
+          ) : (
+            <NamedHostSnippets
+              mcpJsonSnippet={mcpJsonSnippet}
+              claudeCodeSnippet={claudeCodeSnippet}
+              codexSnippet={codexSnippet}
             />
           )}
-
-          {codexSnippet && (
-            <CopyableSnippet
-              title={tSettings('integrations.mcp.codexTitle')}
-              hint={tSettings('integrations.mcp.codexHint')}
-              snippet={codexSnippet}
-              testId="mcp-codex-snippet"
-              copyTestId="mcp-codex-copy-button"
-            />
-          )}
-
-          <CopyableSnippet
-            title={tSettings('integrations.mcp.mcpJsonTitle')}
-            hint={tSettings('integrations.mcp.mcpJsonHint')}
-            snippet={mcpJsonSnippet}
-            testId="mcp-json-snippet"
-            copyTestId="mcp-copy-button"
-          />
 
           <AgentSkillLink />
         </div>
       )}
     </div>
+  );
+};
+
+/** Locale key per refusal reason (Story 92.1). */
+const SNIPPETS_REFUSED_KEYS: Record<LaunchRefusal, string> = {
+  translocated: 'integrations.mcp.snippetsRefused.translocated',
+  'unstable-path': 'integrations.mcp.snippetsRefused.unstablePath',
+};
+
+const NamedHostSnippets: FC<{
+  mcpJsonSnippet: string;
+  claudeCodeSnippet: string;
+  codexSnippet: string;
+}> = ({ mcpJsonSnippet, claudeCodeSnippet, codexSnippet }) => {
+  const { tSettings } = useTranslation();
+  return (
+    <>
+      <p
+        className="text-xs text-muted-foreground"
+        data-testid="mcp-named-host-note"
+      >
+        {tSettings('integrations.mcp.namedHostNote')}
+      </p>
+
+      {claudeCodeSnippet && (
+        <CopyableSnippet
+          title={tSettings('integrations.mcp.claudeCodeTitle')}
+          hint={tSettings('integrations.mcp.claudeCodeHint')}
+          snippet={claudeCodeSnippet}
+          testId="mcp-claude-code-snippet"
+          copyTestId="mcp-claude-code-copy-button"
+        />
+      )}
+
+      {codexSnippet && (
+        <CopyableSnippet
+          title={tSettings('integrations.mcp.codexTitle')}
+          hint={tSettings('integrations.mcp.codexHint')}
+          snippet={codexSnippet}
+          testId="mcp-codex-snippet"
+          copyTestId="mcp-codex-copy-button"
+        />
+      )}
+
+      <CopyableSnippet
+        title={tSettings('integrations.mcp.mcpJsonTitle')}
+        hint={tSettings('integrations.mcp.mcpJsonHint')}
+        snippet={mcpJsonSnippet}
+        testId="mcp-json-snippet"
+        copyTestId="mcp-copy-button"
+      />
+    </>
   );
 };

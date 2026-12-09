@@ -11,6 +11,7 @@ import { logger } from '../../../utils/logger';
 import { HardwareCompatibilityService } from '../../../services/ai/HardwareCompatibilityService';
 import type { HardwareProfile } from '../../../services/ai/HardwareCompatibilityService';
 import { consumePendingHardwareRecommendation } from '../../serviceManager';
+import { OLLAMA_BASE_URL } from '../../../services/ai/ollamaConfig';
 
 export function registerAiHandlers(
   factory: IPCHandlerFactory,
@@ -357,10 +358,10 @@ export function registerAiHandlers(
       try {
         const controller = new AbortController();
         const timeoutId = setTimeout(() => controller.abort(), 2000);
-        const response = await globalThis.fetch(
-          'http://localhost:11434/api/tags',
-          { method: 'GET', signal: controller.signal }
-        );
+        const response = await globalThis.fetch(`${OLLAMA_BASE_URL}/api/tags`, {
+          method: 'GET',
+          signal: controller.signal,
+        });
         clearTimeout(timeoutId);
         return {
           success: true,

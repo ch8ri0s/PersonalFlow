@@ -45,7 +45,7 @@ import type {
   RecordGapDispositionOptions,
 } from './IntelligenceService.types';
 import type { AIStatus } from '../ai/types';
-import type { LLMProviderRegistry } from '../ai/LLMProviderRegistry';
+import type { GenerationPort } from '../ai/GenerationPort';
 import type { SettingsService } from './SettingsService';
 import type {
   QueueStatus,
@@ -107,7 +107,7 @@ export class IntelligenceServiceFacade extends BaseService {
     private readonly auditLogService?: AuditLogService,
     private readonly entityRepository?: IEntityRepository,
     llmDeps?: {
-      llmRegistry?: LLMProviderRegistry;
+      llmRegistry?: GenerationPort;
       settingsService?: SettingsService;
       /**
        * AD-28 (Story 80.3): outward channel for writes this facade makes
@@ -260,8 +260,8 @@ export class IntelligenceServiceFacade extends BaseService {
    * LLM-assisted rich LinkedIn profile extraction (P3). Takes captured
    * profile content (visible text + optional Voyager JSON) and returns a
    * validated rich profile (experiences/education/skills/about) via the
-   * active AI provider. Routing follows `ai.mode` (local gemma → Ollama →
-   * consented cloud) — model choice is configuration, not code.
+   * generation port (AD-29: local Ollama, model from `ai.model`) — model
+   * choice is configuration, not code.
    *
    * Delegates to: LinkedInProfileEnricher (→ AIProviderManager.chat()).
    * Returns a typed `provider_unavailable` result rather than throwing when

@@ -7,6 +7,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { TransformersService } from '../../../../src/services/kg/TransformersService';
 import type { DatabaseService } from '../../../../src/types/services';
 import { createMockDatabase } from '../../../helpers/mockDatabase';
+import { buildPromptServicesOverPipeline } from '../../../helpers/promptServicesOverPipeline';
 import type { Entity } from '../../../../src/services/kg/EntityServiceFacade';
 
 // Mock @huggingface/transformers module
@@ -384,6 +385,18 @@ describe('TransformersService', () => {
     });
   });
 
+  describe('LLM generation is no longer exposed (Story 91.1, AD-29)', () => {
+    it('does not expose LLM extraction, sender classification or dedup analysis', () => {
+      const facade = transformersService as unknown as Record<string, unknown>;
+      expect(facade.extractEntitiesWithLLM).toBeUndefined();
+      expect(facade.classifySenderWithLLM).toBeUndefined();
+      expect(facade.analyzeForDuplication).toBeUndefined();
+    });
+  });
+
+  // The prompt services below now run on Ollama through the generation
+  // port in production; their prompt/parse contract is driven here over the
+  // same mocked pipeline.
   describe('LLM Entity Extraction', () => {
     it('should extract entities using LLM', async () => {
       const text =
@@ -414,10 +427,9 @@ describe('TransformersService', () => {
         },
       ]);
 
-      const result = await transformersService.extractEntitiesWithLLM(text, [
-        'Contact',
-        'Company',
-      ]);
+      const result = await buildPromptServicesOverPipeline(
+        mockTextGenerationPipeline
+      ).extractEntitiesWithLLM(text, ['Contact', 'Company']);
 
       expect(result.success).toBe(true);
       expect(result.data).toBeDefined();
@@ -436,8 +448,9 @@ describe('TransformersService', () => {
         },
       ]);
 
-      const result =
-        await transformersService.extractEntitiesWithLLM('Some text');
+      const result = await buildPromptServicesOverPipeline(
+        mockTextGenerationPipeline
+      ).extractEntitiesWithLLM('Some text');
 
       // Pre-51.3 this was success+[] — indistinguishable from a genuine
       // zero-entity extraction. Now it is a typed validation failure.
@@ -472,10 +485,9 @@ describe('TransformersService', () => {
         },
       ]);
 
-      const result = await transformersService.analyzeForDuplication(
-        entity1Text,
-        entity2Text
-      );
+      const result = await buildPromptServicesOverPipeline(
+        mockTextGenerationPipeline
+      ).analyzeForDuplication(entity1Text, entity2Text);
 
       expect(result.success).toBe(true);
       expect(result.data).toBeDefined();
@@ -505,10 +517,9 @@ describe('TransformersService', () => {
         },
       ]);
 
-      const result = await transformersService.analyzeForDuplication(
-        entity1Text,
-        entity2Text
-      );
+      const result = await buildPromptServicesOverPipeline(
+        mockTextGenerationPipeline
+      ).analyzeForDuplication(entity1Text, entity2Text);
 
       expect(result.success).toBe(true);
       expect(result.data!.isDuplicate).toBe(false);
@@ -536,10 +547,9 @@ describe('TransformersService', () => {
         },
       ]);
 
-      const result = await transformersService.analyzeForDuplication(
-        entity1Text,
-        entity2Text
-      );
+      const result = await buildPromptServicesOverPipeline(
+        mockTextGenerationPipeline
+      ).analyzeForDuplication(entity1Text, entity2Text);
 
       expect(result.success).toBe(true);
       expect(result.data!.confidence).toBeGreaterThan(0);

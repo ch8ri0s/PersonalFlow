@@ -44,6 +44,8 @@ function mockIpc(options: {
   enabled?: boolean;
   update?: UpdateResponse;
   allow?: Record<string, unknown>;
+  /** Replaces the `getDatabaseInfo` payload (Story 92.1 refusal cases). */
+  dbInfo?: Record<string, unknown>;
 }) {
   const {
     enabled = true,
@@ -56,6 +58,7 @@ function mockIpc(options: {
       },
     },
     allow = {},
+    dbInfo,
   } = options;
   mockInvoke.mockImplementation(
     async (channel: string, params?: { key?: string }) => {
@@ -68,6 +71,7 @@ function mockIpc(options: {
         return { success: true, data: null };
       }
       if (channel === 'kg:settings:getDatabaseInfo') {
+        if (dbInfo) return { success: true, data: dbInfo };
         return {
           success: true,
           data: {
@@ -550,6 +554,46 @@ describe('MCPSettingsSection (Story 69.9)', () => {
       fireEvent.click(screen.getByTestId('mcp-claude-code-copy-button'));
     });
     expect(writeText).toHaveBeenCalledWith(claude.textContent);
+  });
+
+  it.each([
+    ['translocated', enMcp.snippetsRefused.translocated],
+    ['unstable-path', enMcp.snippetsRefused.unstablePath],
+  ])(
+    'shows the refusal note instead of any snippet when the launch path is %s (Story 92.1)',
+    async (reason, copy) => {
+      mockIpc({
+        dbInfo: {
+          database_path: '/Users/test/.personalflow/data/personalflow.db',
+          mcp_server_path: '/x/server.js',
+          mcp_snippets_refused: reason,
+        },
+      });
+      await renderPanel();
+      await act(async () => {
+        fireEvent.click(screen.getByTestId('mcp-config-toggle'));
+      });
+
+      const note = screen.getByTestId('mcp-snippets-refused');
+      expect(note).toHaveTextContent(copy);
+      expect(note).toHaveAttribute('data-reason', reason);
+      // The placeholder mcp.json fallback must not stand in for a refusal.
+      expect(screen.queryByTestId('mcp-json-snippet')).toBeNull();
+      expect(screen.queryByTestId('mcp-claude-code-snippet')).toBeNull();
+      expect(screen.queryByTestId('mcp-codex-snippet')).toBeNull();
+      expect(screen.queryByTestId('mcp-named-host-note')).toBeNull();
+      // Nor the proxy path, which moves with the app.
+      expect(screen.queryByTestId('mcp-server-path')).toBeNull();
+    }
+  );
+
+  it('ships the refusal copy in French too (Story 92.1)', () => {
+    const frMcp = fr.settings.integrations.mcp;
+    expect(frMcp.snippetsRefused.translocated).toBeTruthy();
+    expect(frMcp.snippetsRefused.unstablePath).toBeTruthy();
+    expect(frMcp.snippetsRefused.translocated).not.toBe(
+      enMcp.snippetsRefused.translocated
+    );
   });
 
   it('toggle has an accessible aria-label', async () => {

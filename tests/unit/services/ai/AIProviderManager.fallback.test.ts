@@ -244,23 +244,6 @@ describe('AIProviderManager Fallback Chain', () => {
       );
       expect(ollamaProvider.generateEmbedding).not.toHaveBeenCalled();
     });
-
-    it('extractEntities always uses transformers regardless of active provider', async () => {
-      manager = new AIProviderManager(mockDb, { preferredProvider: 'auto' });
-
-      const ollamaProvider = createMockProvider('ollama', true);
-      const transformersProvider = createMockProvider('transformers', true);
-
-      (manager as any).providers.set('ollama', ollamaProvider);
-      (manager as any).providers.set('transformers', transformersProvider);
-      (manager as any).activeProviderName = 'ollama';
-      (manager as any).isInitialized = true;
-
-      await manager.extractEntities('test text', ['Contact']);
-
-      expect(transformersProvider.extractEntities).toHaveBeenCalled();
-      expect(ollamaProvider.extractEntities).not.toHaveBeenCalled();
-    });
   });
 
   describe('Periodic Retry', () => {

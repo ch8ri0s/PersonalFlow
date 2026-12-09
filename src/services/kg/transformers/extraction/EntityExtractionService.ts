@@ -17,7 +17,7 @@ import { safeExecute } from '../../../../utils/modernErrorHandling';
 import { sanitizeForPrompt } from '../helpers/promptSafety';
 import { validateAndRetry } from '../helpers/validateAndRetry';
 import { EntitySchema } from '../../validators/StructuredOutputSchemas';
-import type { TextGenerationService } from '../text/TextGenerationService';
+import type { TextGenerationPort } from '../../../ai/GenerationPort';
 
 const SERVICE_NAME = 'TransformersService';
 
@@ -86,7 +86,7 @@ function validateEntityTypes(entityTypes: string[]): string[] {
 }
 
 export class EntityExtractionService {
-  constructor(private readonly textGenerationService: TextGenerationService) {}
+  constructor(private readonly textGenerationService: TextGenerationPort) {}
 
   async extractEntitiesWithLLM(
     text: string,

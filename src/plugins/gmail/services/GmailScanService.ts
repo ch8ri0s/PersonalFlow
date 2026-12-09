@@ -12,7 +12,6 @@ import type {
   ScanOptions,
   DiscoveredContact,
 } from './GmailScanService.types';
-import type { TransformersService } from '../../../services/kg/TransformersService';
 import { fetchMessageList } from './gmailApiClient';
 import { CompanyExtractionService } from '../../../services/kg/integrations/CompanyExtractionService';
 import { GmailScanSkipCache, type SkipReason } from './GmailScanSkipCache';
@@ -33,6 +32,7 @@ import {
 import {
   buildLlmFallback,
   type LlmFallbackState,
+  type SenderClassifierPort,
 } from './GmailScanLlmFallback';
 import { processAllMessages } from './gmailScan/messageProcessor';
 import type { MessageProcessorContext } from './gmailScan/messageProcessor';
@@ -59,15 +59,13 @@ export class GmailScanService {
    * Story 5.12: Inline classifier + per-scan cache. Cleared on every
    * `startScan` so caches don't leak across scans.
    * Story 5.13: classifier may be reconstructed with an LLM fallback when
-   * `setLlmFallback` wires a `TransformersService`.
+   * `setLlmFallback` wires the generation port's sender classifier.
    */
   private contactClassifier = new ContactClassifier();
   private readonly senderClassificationCache = new Map<
     string,
     ClassificationResult
   >();
-  /** Story 5.13: optional Gemma fallback for ambiguous senders. */
-  private transformersService: TransformersService | null = null;
   /** Story 5.13: per-scan LLM call accounting (managed by the helper). */
   private readonly llmFallbackState: LlmFallbackState = {
     callsMade: 0,
@@ -102,15 +100,15 @@ export class GmailScanService {
 
   /**
    * Story 5.13: wire the optional LLM fallback. When set, ambiguous senders
-   * (stage-1 confidence in [0.5, 0.75]) are re-classified by Gemma 3 1B,
-   * subject to the per-scan call cap.
+   * (stage-1 confidence in [0.5, 0.75]) are re-classified through the
+   * generation port (Ollama, task `classification`), subject to the per-scan
+   * call cap.
    */
-  setLlmFallback(transformersService: TransformersService | null): void {
-    this.transformersService = transformersService;
+  setLlmFallback(classifier: SenderClassifierPort | null): void {
     this.contactClassifier = new ContactClassifier({
-      llmFallback: transformersService
+      llmFallback: classifier
         ? buildLlmFallback({
-            transformersService,
+            classifier,
             state: this.llmFallbackState,
             getScanProgress: () => this.scanProgress,
           })

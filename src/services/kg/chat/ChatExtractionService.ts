@@ -13,7 +13,7 @@
 import { randomUUID } from 'node:crypto';
 import { logger } from '../../../utils/logger';
 import type { ServiceResult } from '../../../utils/ServiceResultBuilder';
-import type { LLMProviderRegistry } from '../../ai/LLMProviderRegistry';
+import type { GenerationPort } from '../../ai/GenerationPort';
 import { tryEnhancedExtraction } from './ChatEnhancedExtraction';
 
 /**
@@ -85,7 +85,7 @@ interface ChatExtractionDependencies {
   intelligenceService: ChatIntelligenceService;
   searchService: ChatSearchService;
   entityService?: ChatEntityService;
-  llmRegistry?: LLMProviderRegistry;
+  llmRegistry?: GenerationPort;
 }
 
 /**
@@ -111,7 +111,7 @@ export class ChatExtractionService {
   private readonly intelligenceService: ChatIntelligenceService;
   private readonly searchService: ChatSearchService;
   private readonly entityService?: ChatEntityService;
-  private readonly llmRegistry?: LLMProviderRegistry;
+  private readonly llmRegistry?: GenerationPort;
 
   constructor(dependencies: ChatExtractionDependencies) {
     this.intelligenceService = dependencies.intelligenceService;

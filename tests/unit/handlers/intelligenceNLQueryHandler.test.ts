@@ -13,6 +13,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { registerIntelligenceHandlers } from '../../../src/electron/handlers/migrated/intelligenceHandlers';
 import { intelligenceNLQuerySchema } from '../../../src/electron/validation/intelligenceSchemas';
 import type { Services } from '../../../src/types/serviceManager';
+import { AIModeProviderUnavailableError } from '../../../src/services/ai/types';
 import {
   makeMockFactory,
   expectRegisteredChannels,
@@ -193,11 +194,15 @@ describe('kg:intelligence:nlQuery handler', () => {
   // ─── Privacy middleware ────────────────────────────────────────────
 
   describe('privacy middleware', () => {
-    it('selectModel returning null means LLM is never called', async () => {
-      // Provide a registry that has no model
+    it('an unreachable Ollama returns NO_PROVIDER and never touches the graph', async () => {
       (mockServices as any).llmRegistry = {
-        selectModel: vi.fn().mockResolvedValue(null),
-        getModel: vi.fn(),
+        generateObject: vi
+          .fn()
+          .mockRejectedValue(
+            new AIModeProviderUnavailableError('ollama', 'ollama_unreachable')
+          ),
+        generateText: vi.fn(),
+        classifySender: vi.fn(),
       };
 
       // Must re-register to pick up the new registry
@@ -209,7 +214,9 @@ describe('kg:intelligence:nlQuery handler', () => {
 
       expect(result.success).toBe(false);
       expect(result.error_code).toBe('NL_QUERY_NO_PROVIDER');
-      expect((mockServices as any).llmRegistry.getModel).not.toHaveBeenCalled();
+      expect(
+        mockServices.kgSearchService!.fullTextSearch
+      ).not.toHaveBeenCalled();
     });
   });
 });

@@ -15,13 +15,15 @@ import { ChatSessionService } from '../../../services/kg/chat/ChatSessionService
 import { ChatMessageRepository } from '../../../repositories/ChatMessageRepository';
 import { SuggestionApprovalService } from '../../../services/kg/workflows/SuggestionApprovalService';
 import type { NLQueryService } from '../../../services/kg/intelligence/NLQueryService';
+import type { GenerationPort } from '../../../services/ai/GenerationPort';
 
 export interface ChatHandlerDeps {
   kgIntelligenceService: any;
   kgSearchService: any;
   kgEntityService: any;
   kgRelationshipService: any;
-  llmRegistry: any;
+  /** Generation port (stateless registry delegate over AIProviderManager). */
+  llmRegistry: GenerationPort | null;
   db: IDatabaseAccess | null;
   noteFileService: { getNotesDir(): string } | null;
   repositoryManager?: RepositoryManager | null;

@@ -1465,6 +1465,10 @@
         "codexTitle": "Codex",
         "codexHint": "Add this to Codex's config.toml to connect Codex.",
         "namedHostNote": "A named assistant (Claude Code, Codex) can read your contacts once you enable it for PersonalFLOW. Its tools answer only while PersonalFLOW is open.",
+        "snippetsRefused": {
+          "translocated": "PersonalFLOW is running from a temporary location macOS uses until the app is moved, so a setup copied now would stop working. Move PersonalFLOW to your Applications folder, open it again, then come back here.",
+          "unstablePath": "PersonalFLOW is running from a location an update replaces, so a setup copied now would stop working after the next update. Open the installed PersonalFLOW app, then come back here."
+        },
         "mcpJsonTitle": "Other assistants (configuration file)",
         "mcpJsonHint": "Add this to your assistant's configuration file. It connects without naming the assistant.",
         "copyButton": "Copy",

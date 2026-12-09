@@ -4,6 +4,7 @@ import {
   tryEnhancedExtraction,
   sanitizeChatMessageForPrompt,
 } from '../../../../../src/services/kg/chat/ChatEnhancedExtraction';
+import { AIModeProviderUnavailableError } from '../../../../../src/services/ai/types';
 
 // Mock dependencies
 vi.mock('../../../../../src/utils/logger', () => ({
@@ -15,13 +16,6 @@ vi.mock('../../../../../src/utils/logger', () => ({
   },
 }));
 
-vi.mock('ai', () => ({
-  generateText: vi.fn(),
-  Output: {
-    object: vi.fn().mockReturnValue('mock-output-spec'),
-  },
-}));
-
 vi.mock(
   '../../../../../src/services/ai/schemas/entity-extraction-schema',
   () => ({
@@ -29,17 +23,19 @@ vi.mock(
   })
 );
 
-describe('ChatEnhancedExtraction', () => {
+describe('ChatEnhancedExtraction (through the generation port)', () => {
   let mockRegistry: {
-    selectModel: ReturnType<typeof vi.fn>;
-    getModel: ReturnType<typeof vi.fn>;
+    generateObject: ReturnType<typeof vi.fn>;
+    generateText: ReturnType<typeof vi.fn>;
+    classifySender: ReturnType<typeof vi.fn>;
   };
 
   beforeEach(() => {
     vi.clearAllMocks();
     mockRegistry = {
-      selectModel: vi.fn(),
-      getModel: vi.fn(),
+      generateObject: vi.fn(),
+      generateText: vi.fn(),
+      classifySender: vi.fn(),
     };
   });
 
@@ -52,8 +48,10 @@ describe('ChatEnhancedExtraction', () => {
     expect(result).toBeNull();
   });
 
-  it('should return null when no model is available', async () => {
-    mockRegistry.selectModel.mockResolvedValue(null);
+  it('should return null when Ollama is unreachable (typed unavailable error)', async () => {
+    mockRegistry.generateObject.mockRejectedValue(
+      new AIModeProviderUnavailableError('ollama', 'ollama_unreachable')
+    );
     const result = await tryEnhancedExtraction(
       'Met John Doe',
       ['Contact'],
@@ -63,11 +61,7 @@ describe('ChatEnhancedExtraction', () => {
   });
 
   it('should return entities when LLM extraction succeeds', async () => {
-    mockRegistry.selectModel.mockResolvedValue('ollama:llama3');
-    mockRegistry.getModel.mockReturnValue('mock-model');
-
-    const { generateText } = await import('ai');
-    (generateText as ReturnType<typeof vi.fn>).mockResolvedValue({
+    mockRegistry.generateObject.mockResolvedValue({
       output: {
         entities: [
           {
@@ -91,14 +85,14 @@ describe('ChatEnhancedExtraction', () => {
     expect(result![0].name).toBe('John Doe');
     expect(result![0].type).toBe('Contact');
     expect(result![0].properties.first_name).toBe('John');
+    const request = mockRegistry.generateObject.mock.calls[0][0];
+    expect(request.task).toBe('extraction');
+    expect(request.abortSignal).toBeInstanceOf(AbortSignal);
+    expect(request.prompt).toContain('CHAT_MESSAGE');
   });
 
   it('should return null when LLM returns empty entities', async () => {
-    mockRegistry.selectModel.mockResolvedValue('ollama:llama3');
-    mockRegistry.getModel.mockReturnValue('mock-model');
-
-    const { generateText } = await import('ai');
-    (generateText as ReturnType<typeof vi.fn>).mockResolvedValue({
+    mockRegistry.generateObject.mockResolvedValue({
       output: { entities: [] },
     });
 
@@ -111,14 +105,11 @@ describe('ChatEnhancedExtraction', () => {
     expect(result).toBeNull();
   });
 
-  it('should return null and not throw when LLM call fails', async () => {
-    mockRegistry.selectModel.mockResolvedValue('ollama:llama3');
-    mockRegistry.getModel.mockReturnValue('mock-model');
-
-    const { generateText } = await import('ai');
-    (generateText as ReturnType<typeof vi.fn>).mockRejectedValue(
-      new Error('LLM unavailable')
-    );
+  it('should return null when the structured output does not validate', async () => {
+    mockRegistry.generateObject.mockResolvedValue({
+      output: null,
+      error: 'could not parse',
+    });
 
     const result = await tryEnhancedExtraction(
       'Met John Doe',
@@ -129,10 +120,8 @@ describe('ChatEnhancedExtraction', () => {
     expect(result).toBeNull();
   });
 
-  it('should return null when selectModel throws', async () => {
-    mockRegistry.selectModel.mockRejectedValue(
-      new Error('Registry not initialized')
-    );
+  it('should return null and not throw when LLM call fails', async () => {
+    mockRegistry.generateObject.mockRejectedValue(new Error('LLM unavailable'));
 
     const result = await tryEnhancedExtraction(
       'Met John Doe',

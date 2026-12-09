@@ -499,7 +499,8 @@ export function registerLinkedInTabHandlers(
       try {
         // Capture the whole-profile text blob from the open page (same
         // ISOLATED-world boundary as the field read), then run the LLM
-        // enricher via the intelligence facade (routing follows ai.mode).
+        // enricher via the intelligence facade (generation always runs on
+        // Ollama through the generation port, AD-29).
         const visibleText = await service.readProfileContentBlob();
         if (!visibleText) {
           return { success: false, error: 'LINKEDIN_TAB_SELECTOR_FAILURE' };

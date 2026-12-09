@@ -1,19 +1,13 @@
 // SPDX-License-Identifier: EUPL-1.2
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 
-// Mock the 'ai' package before any imports
-vi.mock('ai', () => ({
-  generateText: vi.fn(),
-  Output: {
-    object: vi.fn((opts: any) => opts),
-  },
-}));
-
 import { EntityExtractionService } from '../../../../../src/services/kg/intelligence/EntityExtractionService';
 import { createMockDatabase } from '../../../../helpers/mockDatabase';
-import { generateText } from 'ai';
+import { AIModeProviderUnavailableError } from '../../../../../src/services/ai/types';
 
-const mockGenerateText = vi.mocked(generateText);
+// Story 91.1: the registry is a GenerationPort; extraction goes through
+// generateObject({ task: 'extraction', ... }) on the one Ollama port.
+const mockGenerateObject = vi.fn();
 
 function createMockAiProvider(): any {
   return {
@@ -29,8 +23,9 @@ function createMockAiProvider(): any {
 
 function createMockLlmRegistry(): any {
   return {
-    selectModel: vi.fn().mockResolvedValue('ollama:llama3'),
-    getModel: vi.fn().mockReturnValue({ modelId: 'ollama:llama3' }),
+    generateObject: mockGenerateObject,
+    generateText: vi.fn(),
+    classifySender: vi.fn(),
   };
 }
 
@@ -50,6 +45,7 @@ describe('EntityExtractionService — LLM routing (Story 29.5)', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    mockGenerateObject.mockReset();
     mockDb = createMockDatabase();
   });
 
@@ -61,7 +57,7 @@ describe('EntityExtractionService — LLM routing (Story 29.5)', () => {
       });
       const mockAiProvider = createMockAiProvider();
 
-      mockGenerateText.mockResolvedValue({
+      mockGenerateObject.mockResolvedValue({
         output: {
           entities: [
             {
@@ -78,7 +74,7 @@ describe('EntityExtractionService — LLM routing (Story 29.5)', () => {
             },
           ],
         },
-      } as any);
+      });
 
       const service = new EntityExtractionService(mockDb, {
         entityService: {},
@@ -95,8 +91,9 @@ describe('EntityExtractionService — LLM routing (Story 29.5)', () => {
       });
 
       expect(result.success).toBe(true);
-      expect(mockRegistry.selectModel).toHaveBeenCalledWith('extraction');
-      expect(mockGenerateText).toHaveBeenCalled();
+      expect(mockGenerateObject).toHaveBeenCalledWith(
+        expect.objectContaining({ task: 'extraction' })
+      );
       // SLM path should NOT have been called (AC #6: mutually exclusive)
       expect(mockAiProvider.extractEntities).not.toHaveBeenCalled();
       // LLM entities should be in result
@@ -112,7 +109,7 @@ describe('EntityExtractionService — LLM routing (Story 29.5)', () => {
         'ai.useRegistryForExtraction': true,
       });
 
-      mockGenerateText.mockResolvedValue({
+      mockGenerateObject.mockResolvedValue({
         output: {
           entities: [
             {
@@ -123,7 +120,7 @@ describe('EntityExtractionService — LLM routing (Story 29.5)', () => {
             },
           ],
         },
-      } as any);
+      });
 
       const service = new EntityExtractionService(mockDb, {
         entityService: {},
@@ -156,7 +153,7 @@ describe('EntityExtractionService — LLM routing (Story 29.5)', () => {
       });
       const mockAiProvider = createMockAiProvider();
 
-      mockGenerateText.mockRejectedValue(new Error('Ollama timeout'));
+      mockGenerateObject.mockRejectedValue(new Error('Ollama timeout'));
 
       const service = new EntityExtractionService(mockDb, {
         entityService: {},
@@ -220,7 +217,7 @@ describe('EntityExtractionService — LLM routing (Story 29.5)', () => {
 
       expect(result.success).toBe(true);
       expect(mockAiProvider.extractEntities).toHaveBeenCalled();
-      expect(mockGenerateText).not.toHaveBeenCalled();
+      expect(mockGenerateObject).not.toHaveBeenCalled();
     });
   });
 
@@ -232,10 +229,10 @@ describe('EntityExtractionService — LLM routing (Story 29.5)', () => {
       });
       const mockAiProvider = createMockAiProvider();
 
-      // Return null from generateText (schema validation failure)
-      mockGenerateText.mockResolvedValue({
+      // Port returns output null (schema validation failure)
+      mockGenerateObject.mockResolvedValue({
         output: null,
-      } as any);
+      });
 
       const service = new EntityExtractionService(mockDb, {
         entityService: {},
@@ -259,11 +256,11 @@ describe('EntityExtractionService — LLM routing (Story 29.5)', () => {
   });
 
   describe('AC #5: Feature-flag gated, default off', () => {
-    it('when local SLM deleted and no registry model, returns without crashing', async () => {
-      const mockRegistry = {
-        selectModel: vi.fn().mockResolvedValue(null),
-        getModel: vi.fn(),
-      };
+    it('when local SLM deleted and Ollama unreachable, returns without crashing', async () => {
+      const mockRegistry = createMockLlmRegistry();
+      mockGenerateObject.mockRejectedValue(
+        new AIModeProviderUnavailableError('ollama', 'ollama_unreachable')
+      );
       const mockSettings = createMockSettingsService({
         'ai.localModelDeleted': true,
         'ai.useRegistryForExtraction': false,
@@ -285,7 +282,9 @@ describe('EntityExtractionService — LLM routing (Story 29.5)', () => {
 
       // Should not crash — returns gracefully
       expect(result.success).toBe(true);
-      expect(mockRegistry.selectModel).toHaveBeenCalledWith('extraction');
+      expect(mockGenerateObject).toHaveBeenCalledWith(
+        expect.objectContaining({ task: 'extraction' })
+      );
     });
 
     it('when local SLM deleted and registry fails, returns without crashing', async () => {
@@ -294,7 +293,7 @@ describe('EntityExtractionService — LLM routing (Story 29.5)', () => {
         'ai.localModelDeleted': true,
       });
 
-      mockGenerateText.mockRejectedValue(new Error('Provider unavailable'));
+      mockGenerateObject.mockRejectedValue(new Error('Provider unavailable'));
 
       const service = new EntityExtractionService(mockDb, {
         entityService: {},
@@ -322,7 +321,7 @@ describe('EntityExtractionService — LLM routing (Story 29.5)', () => {
       });
       const mockAiProvider = createMockAiProvider();
 
-      mockGenerateText.mockResolvedValue({
+      mockGenerateObject.mockResolvedValue({
         output: {
           entities: [
             {
@@ -333,7 +332,7 @@ describe('EntityExtractionService — LLM routing (Story 29.5)', () => {
             },
           ],
         },
-      } as any);
+      });
 
       const service = new EntityExtractionService(mockDb, {
         entityService: {},
@@ -349,7 +348,7 @@ describe('EntityExtractionService — LLM routing (Story 29.5)', () => {
         use_llm: true,
       });
 
-      expect(mockGenerateText).toHaveBeenCalledTimes(1);
+      expect(mockGenerateObject).toHaveBeenCalledTimes(1);
       expect(mockAiProvider.extractEntities).not.toHaveBeenCalled();
     });
   });

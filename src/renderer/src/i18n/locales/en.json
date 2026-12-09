@@ -2519,7 +2519,8 @@
       "contactCount": "{{count}} contacts"
     },
     "nlQuery": {
-      "noProvider": "Natural language search needs local AI (Ollama). Check Settings > AI Providers.",
+      "noProvider": "Answering questions needs local AI, which is not ready yet. Contact search still works.",
+      "tooLong": "That question is too long to answer. Please shorten it and ask again.",
       "parseError": "I couldn't understand that query — try rephrasing.",
       "processing": "Understanding your question...",
       "modeLabel": "AI Query"
@@ -4090,6 +4091,7 @@
       "resultCount_other": "{{count}} results found",
       "noResults": "No contacts found matching your query.",
       "noProvider": "Answering questions needs local AI, which is not ready yet.",
+      "tooLong": "That question is too long to answer. Please shorten it and ask again.",
       "entityType": {
         "Contact": "Contact",
         "Company": "Company",

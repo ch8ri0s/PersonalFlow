@@ -295,6 +295,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
     handleSelectRecentEntry,
     handleCreateFromSearch,
     handleCreateCompanyFromSearch,
+    handleOpenLocalAISetup,
     handleCloseAutoFocus,
     isNlMode,
     isNlQuerying,
@@ -410,6 +411,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
               nlResults={nlResults}
               onSelectEntity={handleSelectEntity}
               formatLastInteraction={formatLastInteraction}
+              onOpenLocalAISetup={handleOpenLocalAISetup}
             />
 
             {/* Unified search results (contacts + companies) */}

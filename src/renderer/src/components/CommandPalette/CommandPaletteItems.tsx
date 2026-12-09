@@ -13,6 +13,8 @@ import { Plus } from 'lucide-react';
 import { Avatar, AvatarFallback, AvatarImage } from '../../ui/Avatar';
 import type { ContactSearchResult } from '../../hooks/domain/useContactTextSearch';
 import type { NavigationEntry } from '../../hooks/domain/useNavigationHistory';
+import { useLocalAIStatus } from '../../hooks/ai/useLocalAIStatus';
+import { LocalAIStatusNotice } from '../ai/LocalAIStatusNotice';
 
 /** Command item definition */
 export interface CommandItem {
@@ -241,6 +243,43 @@ export const SlashCommandSection: React.FC<{
   );
 };
 
+/**
+ * Story 91.5: the NL `noProvider` state — the local AI status sentence for
+ * the current state, with the setup link where allowed. While the status is
+ * unknown or reads `ready` (a race with a failure right after `ready`), the
+ * generic `intelligence.nlQuery.noProvider` sentence shows. No error styling.
+ */
+export const NLQueryNoProvider: React.FC<{ onOpenSetup: () => void }> = ({
+  onOpenSetup,
+}) => {
+  const { t } = useTranslation();
+  const { status } = useLocalAIStatus();
+
+  if (!status || status.state === 'ready') {
+    return (
+      <div
+        className="py-4 px-4 text-center text-sm text-muted-foreground"
+        data-testid="nl-query-error"
+        data-error="noProvider"
+        role="status"
+        aria-live="polite"
+      >
+        {t('intelligence.nlQuery.noProvider')}
+      </div>
+    );
+  }
+
+  return (
+    <div
+      className="py-2 px-0 text-center"
+      data-testid="nl-query-error"
+      data-error="noProvider"
+    >
+      <LocalAIStatusNotice status={status} onOpenSetup={onOpenSetup} />
+    </div>
+  );
+};
+
 /** NL query results and error section (Story 29.3) */
 export const NLQuerySection: React.FC<{
   isNlMode: boolean;
@@ -249,6 +288,8 @@ export const NLQuerySection: React.FC<{
   nlResults: ContactSearchResult[];
   onSelectEntity: (id: string, entityType: string) => void;
   formatLastInteraction: (date?: string) => string;
+  /** Story 91.5: opens local AI setup (closes the palette first). */
+  onOpenLocalAISetup: () => void;
 }> = ({
   isNlMode,
   isNlQuerying,
@@ -256,6 +297,7 @@ export const NLQuerySection: React.FC<{
   nlResults,
   onSelectEntity,
   formatLastInteraction,
+  onOpenLocalAISetup,
 }) => {
   const { t } = useTranslation();
 
@@ -269,11 +311,17 @@ export const NLQuerySection: React.FC<{
     );
   }
 
+  if (nlError === 'noProvider') {
+    return <NLQueryNoProvider onOpenSetup={onOpenLocalAISetup} />;
+  }
+
   if (nlError) {
     return (
       <div
         className="py-4 px-4 text-center text-sm text-muted-foreground"
         data-testid="nl-query-error"
+        role="status"
+        aria-live="polite"
       >
         {t(`intelligence.nlQuery.${nlError}`)}
       </div>

@@ -218,6 +218,8 @@ i18n.use(initReactI18next).init({
           scanProgressLabel: 'Duplicate scan progress',
           scanProgressStatus: '{{percent}}% complete',
           scanProgressStatusWithStage: '{{stage}} — {{percent}}% complete',
+          // Story 91.5: the palette's plain-language question sentences.
+          nlQuery: enLocale.intelligence.nlQuery,
         },
         linkedinTab: {
           column: {
@@ -1316,6 +1318,8 @@ i18n.use(initReactI18next).init({
           inputPlaceholder: enLocale.chat.inputPlaceholder,
           sendLabel: enLocale.chat.sendLabel,
           localAiNotReady: enLocale.chat.localAiNotReady,
+          // Story 91.5: query replies (no provider, too long, no results).
+          query: enLocale.chat.query,
           clarifyDefault:
             'I could not extract enough information. Please include a name, email, or company.',
           extractionError:

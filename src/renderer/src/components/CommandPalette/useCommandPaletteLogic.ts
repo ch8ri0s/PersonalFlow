@@ -17,6 +17,14 @@ import type { CommandItem } from './CommandPaletteItems';
 import { usePaletteCloseFocus } from './usePaletteCloseFocus';
 import { searchClient, intelligenceDirectClient } from '../../ipc/clients';
 import { isCompany, isContact } from '../../../../services/kg/entityType';
+import { NL_QUERY_MAX_CHARS } from '../../../../shared/nlQueryLimits';
+import { aiProvidersRouterState } from '../../pages/settings/settingsNavigation';
+
+/** NL query error codes the palette shows as a sentence (Story 91.5). */
+const NL_ERROR_BY_CODE: ReadonlyMap<string, string> = new Map([
+  ['NL_QUERY_NO_PROVIDER', 'noProvider'],
+  ['NL_QUERY_TOO_LONG', 'tooLong'],
+]);
 
 /**
  * "Go to" commands as `[id, label key suffix, route]`. Mirrors the Classic
@@ -277,12 +285,22 @@ export const useCommandPaletteLogic = (
       return;
     }
 
+    // Story 91.5: an over-cap question is refused here with the "too long"
+    // sentence — never cut, never sent.
+    const question = inputValue.trim();
+    if (question.length > NL_QUERY_MAX_CHARS) {
+      setNlResults([]);
+      setIsNlQuerying(false);
+      setNlError('tooLong');
+      return;
+    }
+
     let cancelled = false;
     const timer = setTimeout(async () => {
       setIsNlQuerying(true);
       setNlError(null);
       try {
-        const res = await intelligenceDirectClient.nlQuery(inputValue.trim());
+        const res = await intelligenceDirectClient.nlQuery(question);
         if (cancelled) return;
 
         if (res.success && res.data) {
@@ -309,13 +327,9 @@ export const useCommandPaletteLogic = (
           setNlResults(mapped);
         } else {
           const errorCode = (res as { errorCode?: string }).errorCode;
-          if (errorCode === 'NL_QUERY_NO_PROVIDER') {
-            setNlError('noProvider');
-          } else if (errorCode === 'NL_QUERY_PARSE_ERROR') {
-            setNlError('parseError');
-          } else {
-            setNlError('parseError');
-          }
+          setNlError(
+            (errorCode && NL_ERROR_BY_CODE.get(errorCode)) || 'parseError'
+          );
           setNlResults([]);
         }
       } catch {
@@ -385,6 +399,15 @@ export const useCommandPaletteLogic = (
     },
     [navigate, onOpenChange]
   );
+
+  // Story 91.5: the local AI setup link of the NL `noProvider` notice closes
+  // the palette and opens Settings → AI Providers (AD-116: navigateClassic,
+  // so it also leaves Graph mode).
+  const handleOpenLocalAISetup = React.useCallback(() => {
+    markNavigated();
+    onOpenChange(false);
+    navigateClassic('/settings', aiProvidersRouterState());
+  }, [markNavigated, navigateClassic, onOpenChange]);
 
   const handleCreateFromSearch = React.useCallback(() => {
     onOpenChange(false);
@@ -459,6 +482,7 @@ export const useCommandPaletteLogic = (
     handleSelectRecentEntry,
     handleCreateFromSearch,
     handleCreateCompanyFromSearch,
+    handleOpenLocalAISetup,
     handleCloseAutoFocus,
   };
 };

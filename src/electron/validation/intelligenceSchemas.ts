@@ -9,6 +9,7 @@ import {
   GAP_REVIEW_MAX_PAGE,
   GAP_REVIEW_MAX_PAGE_SIZE,
 } from '../../shared/gapReviewLimits';
+import { NL_QUERY_MAX_CHARS } from '../../shared/nlQueryLimits';
 
 // ===== INTELLIGENCE OPERATION SCHEMAS =====
 export const intelligenceGenerateTextSchema = z.object({
@@ -227,7 +228,7 @@ export const aiGetLocalAIStatusSchema = z.object({
 
 // NL Query schema (Story 29.3) — input validation only; KGQueryPlan validation is in nl-query-types.ts
 export const intelligenceNLQuerySchema = z.object({
-  query: z.string().trim().min(1).max(500),
+  query: z.string().trim().min(1).max(NL_QUERY_MAX_CHARS),
 });
 
 export const intelligenceSchemas = {

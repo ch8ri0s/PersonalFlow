@@ -4308,7 +4308,7 @@ severity: low
 reason: The legacy vanilla UI calls `electronAPI.getOnboardingStatus`, which no preload exposes. It is a second, dead onboarding reader next to `UserService.getOnboardingStatus`. Confirm that no build or e2e path loads `public/index.html`, then delete both files.
 status: open
 
-### DW-590: Onboarding graph canvas keeps its colours across a theme change
+### DW-860: Onboarding graph canvas keeps its colours across a theme change
 
 origin: Story 93.2 review (blind and edge-case hunters), 2026-12-08
 location: src/renderer/src/components/onboarding/graph/OnboardingGraphCanvas.tsx, onboardingGraphSigma.ts
@@ -4317,7 +4317,7 @@ severity: low
 reason: `readPalette` runs once, when sigma is created, so a light/dark switch during onboarding keeps the old node and edge colours and the light-only navy ring around "You". The dashed placeholder follows the theme because it uses CSS variables. Onboarding has no theme control of its own, so only a system theme change mid-onboarding can trigger this. Fix: watch the `dark` class on `documentElement`, re-read the palette and re-sync colours and the ring.
 status: open
 
-### DW-591: Onboarding graph sampling threshold not tuned against real WebGL
+### DW-861: Onboarding graph sampling threshold not tuned against real WebGL
 
 origin: Story 93.2 build, 2026-12-08
 location: src/renderer/src/components/onboarding/graph/onboardingGraphModel.ts (`DRAW_NODE_THRESHOLD`)

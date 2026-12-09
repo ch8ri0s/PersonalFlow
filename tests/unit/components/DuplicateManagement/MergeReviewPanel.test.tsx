@@ -34,6 +34,7 @@ const mockMergeApi = vi.hoisted(() => ({
 }));
 const mockDuplicateDirectApi = vi.hoisted(() => ({
   dismiss: vi.fn(),
+  markReviewed: vi.fn(),
 }));
 const mockDuplicatePinApi = vi.hoisted(() => ({
   pinField: vi.fn(),
@@ -123,6 +124,10 @@ describe('MergeReviewPanel', () => {
     mockDuplicateDirectApi.dismiss.mockResolvedValue({
       success: true,
       data: { groupId: 'group-1', dismissed: true },
+    });
+    mockDuplicateDirectApi.markReviewed.mockResolvedValue({
+      success: true,
+      data: { groupId: 'group-1', status: 'reviewed' },
     });
     mockDuplicatePinApi.pinField.mockResolvedValue({
       success: true,
@@ -284,6 +289,50 @@ describe('MergeReviewPanel', () => {
       });
 
       await waitFor(() => expect(onConfirmed).toHaveBeenCalledTimes(1));
+    });
+
+    it('marks the merged group reviewed so its card leaves the pending list', async () => {
+      const onConfirmed = vi.fn();
+      renderPanel({ onConfirmed });
+
+      fireEvent.click(screen.getByTestId('merge-review-confirm-button'));
+
+      await waitFor(() => expect(onConfirmed).toHaveBeenCalledTimes(1));
+      expect(mockDuplicateDirectApi.markReviewed).toHaveBeenCalledTimes(1);
+      expect(mockDuplicateDirectApi.markReviewed).toHaveBeenCalledWith(
+        'group-1',
+        'merge'
+      );
+    });
+
+    it('still confirms when marking the group reviewed fails (merge already done)', async () => {
+      mockDuplicateDirectApi.markReviewed.mockResolvedValue({
+        success: false,
+        error: 'db locked',
+      });
+      const onConfirmed = vi.fn();
+      renderPanel({ onConfirmed });
+
+      fireEvent.click(screen.getByTestId('merge-review-confirm-button'));
+
+      await waitFor(() => expect(onConfirmed).toHaveBeenCalledTimes(1));
+      expect(mockDuplicateDirectApi.markReviewed).toHaveBeenCalledWith(
+        'group-1',
+        'merge'
+      );
+      expect(screen.queryByTestId('merge-review-error')).toBeNull();
+    });
+
+    it('does not mark the group reviewed when the merge fails', async () => {
+      mockMergeApi.execute.mockResolvedValue({ success: false, error: 'boom' });
+      renderPanel();
+
+      fireEvent.click(screen.getByTestId('merge-review-confirm-button'));
+
+      await waitFor(() => {
+        expect(screen.getByTestId('merge-review-error')).toBeInTheDocument();
+      });
+      expect(mockDuplicateDirectApi.markReviewed).not.toHaveBeenCalled();
     });
 
     it('does not call onConfirmed when the merge fails', async () => {

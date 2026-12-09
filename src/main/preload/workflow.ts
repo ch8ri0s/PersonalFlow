@@ -49,9 +49,11 @@ export const workflowAPI = {
     primaryEntityId: string;
     duplicateEntityIds: string[];
   }) =>
+    // Keys follow workflowMergeEntitiesSchema; the old primaryId /
+    // secondaryIds payload was rejected by validation.
     ipcRenderer.invoke('kg:workflow:mergeEntities', {
-      primaryId: params.primaryEntityId,
-      secondaryIds: params.duplicateEntityIds,
+      primary_entity_id: params.primaryEntityId,
+      duplicate_entity_ids: params.duplicateEntityIds,
     }),
   importData: (params: { data: any; format: string }) =>
     ipcRenderer.invoke('kg:workflow:import', params),

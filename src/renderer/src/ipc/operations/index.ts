@@ -54,6 +54,9 @@ export type {
   DatabaseInfo,
   EncryptionStatus,
   AssistantPickerRow,
+  AssistantConnectResult,
+  AssistantRegistrationFailure,
+  AssistantRegistrationResult,
 } from './settingsOperations';
 
 // Intelligence Operations (Architecture Correction Step 4.4)

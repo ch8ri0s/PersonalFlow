@@ -109,6 +109,7 @@ export const SettingsTabs: React.FC<SettingsTabsProps> = ({
             value={id}
             className="flex items-center gap-2"
             data-testid={`page-settings-tab-${id}`}
+            data-settings-tab={id}
           >
             <Icon className="h-4 w-4" aria-hidden="true" />
             <span className="hidden sm:inline">{label}</span>

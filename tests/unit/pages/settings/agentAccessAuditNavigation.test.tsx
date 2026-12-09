@@ -24,7 +24,10 @@ import {
 import { MemoryRouter } from 'react-router-dom';
 import { SettingsPage } from '../../../../src/renderer/src/pages/settings';
 import { agentAccessRouterState } from '../../../../src/renderer/src/pages/settings/agentAccessNavigation';
-import { agentActivityRouterState } from '../../../../src/renderer/src/pages/settings/settingsNavigation';
+import {
+  agentActivityRouterState,
+  navigateToAiProviders,
+} from '../../../../src/renderer/src/pages/settings/settingsNavigation';
 
 const { stub } = vi.hoisted(() => ({
   stub: (testId: string) => () => <div data-testid={testId} />,
@@ -292,6 +295,23 @@ describe('AI Agent Access → Privacy audit deep link (Story 69.9)', () => {
     );
     expect(tab.getByTestId('agent-activity-panel')).toBeInTheDocument();
     expect(screen.queryByTestId('audit-log-panel')).not.toBeInTheDocument();
+  });
+
+  it('Story 92.5 (D5): navigateToAiProviders opens the AI Providers tab', async () => {
+    await act(async () => {
+      renderPage();
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('page-settings-tab-integrations'));
+    });
+    await act(async () => {
+      navigateToAiProviders();
+    });
+
+    const tab = within(
+      await screen.findByTestId('page-settings-aiProviders-panel')
+    );
+    expect(tab.getByTestId('ai-providers-panel')).toBeInTheDocument();
   });
 
   it('Story 70.6 / 71.6: router state from the tray opens Agent Activity once the page mounts, once per entry', async () => {

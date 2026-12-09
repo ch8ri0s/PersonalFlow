@@ -1255,7 +1255,7 @@
         },
         "consent": {
           "title": "Activer l'accès agent IA ?",
-          "description": "Un assistant que vous connectez peut lire les noms, entreprises, postes et relations, et peut ajouter ou modifier des contacts par défaut. Par défaut, il ne reçoit jamais les adresses e-mail, les numéros de téléphone, les notes ni les observations. Rien ne quitte votre appareil tant que cet assistant ne l'envoie pas à son fournisseur d'IA.",
+          "description": "Un assistant que vous connectez peut lire les noms, entreprises, postes et relations et, par défaut, proposer des contacts à ajouter ou à modifier ; rien n'est enregistré tant que vous ne l'acceptez pas dans Suggestions. Par défaut, il ne reçoit jamais les adresses e-mail, les numéros de téléphone, les notes ni les observations. Rien ne quitte votre appareil tant que cet assistant ne l'envoie pas à son fournisseur d'IA.",
           "receivesTitle": "Ce qu'un assistant peut lire",
           "receivesProfile": "Noms, entreprises, postes et tags",
           "receivesRelationships": "Relations entre contacts, avec leur contexte, lorsqu'il explore votre réseau",
@@ -1265,8 +1265,8 @@
           "neverPhone": "Numéros de téléphone",
           "neverNotes": "Notes et titres des notes",
           "neverObservations": "Observations enregistrées sur un contact",
-          "changesTitle": "Ce qu'il peut modifier par défaut",
-          "changesWrite": "Ajouter et modifier des contacts, ajouter des notes, enregistrer des interactions et relier des contacts. Vous pouvez le désactiver sous Ce que les assistants peuvent faire.",
+          "changesTitle": "Ce qu'il peut proposer par défaut",
+          "changesWrite": "Proposer de nouveaux contacts, des modifications, des notes, des interactions et des liens entre contacts. Rien n'est enregistré tant que vous ne l'acceptez pas dans Suggestions. Vous pouvez le désactiver sous Ce que les assistants peuvent faire.",
           "changesDelete": "Supprimer des contacts ou mettre fin à des relations reste désactivé tant que vous ne l'autorisez pas.",
           "youCanTitle": "Vous pouvez",
           "youCanTurnOff": "Désactiver l'accès agent à tout moment. Les assistants sont refusés dès leur prochain appel.",
@@ -3932,7 +3932,55 @@
       },
       "manualSetupDetail": "Vous le configurez en y copiant la configuration.",
       "notTested": "Il n'a pas été testé avec PersonalFLOW.",
-      "cannotConnect": "ChatGPT sur le web et sur mobile ne peut pas se connecter à PersonalFLOW."
+      "cannotConnect": "ChatGPT sur le web et sur mobile ne peut pas se connecter à PersonalFLOW.",
+      "confirm": {
+        "title": "Connecter {{name}} ?",
+        "connect": "Connecter",
+        "cancel": "Annuler",
+        "lede": "Confirmer configure {{name}} avec PersonalFLOW :",
+        "rights": "{{name}} peut lire les noms, entreprises, postes et relations. Par défaut, il peut proposer des contacts à ajouter ou à modifier ; rien n'est enregistré tant que vous ne l'acceptez pas dans Suggestions. Par défaut, il ne reçoit jamais les adresses e-mail, les numéros de téléphone, les notes ni les observations. La suppression de contacts et la fin de relations restent désactivées tant que vous ne les autorisez pas. Vous pouvez révoquer son accès à tout moment dans les Paramètres.",
+        "configuration": "PersonalFLOW s'ajoute à la configuration de {{name}}. Tout le reste de cette configuration reste inchangé.",
+        "skills": "Les compétences PersonalFLOW sont ajoutées, pour que {{name}} sache travailler avec vos contacts.",
+        "globalSwitch": "L'accès agent est désactivé. Confirmer l'active : les assistants que vous aviez déjà approuvés peuvent de nouveau accéder à PersonalFLOW, et tout autre assistant devra toujours être approuvé séparément.",
+        "codex": "Codex utilise la même configuration que l'app de bureau ChatGPT : Codex obtient donc le même accès.",
+        "notTested": "{{name}} n'a pas été testé avec PersonalFLOW."
+      },
+      "result": {
+        "connecting": "Connexion en cours",
+        "connected": "Connecté",
+        "connectedDetail": "PersonalFLOW est configuré dans {{name}}.",
+        "alreadyPresent": "PersonalFLOW était déjà configuré dans {{name}}, son entrée a donc été laissée telle quelle.",
+        "restart": "Redémarrez {{name}} pour commencer à utiliser PersonalFLOW.",
+        "skillsAdded": "Compétences ajoutées",
+        "skillsAddedDetail": "{{name}} dispose des compétences PersonalFLOW.",
+        "skillsOneStepLeft": "Ajouter les compétences",
+        "oneStepLeft": "Encore une étape",
+        "skillsOneStepLeftDetail": "Dans Claude Desktop, ouvrez Personnaliser > Compétences, activez l'exécution de code, puis importez {{path}}.",
+        "skillsFailed": "Compétences non ajoutées",
+        "failed": "{{name}} n'a pas pu être connecté",
+        "tryAgain": "Réessayer",
+        "tryAgainLabel": "Réessayer de connecter {{name}}",
+        "localAi": "Configurer plutôt l'IA locale avec Ollama",
+        "reasons": {
+          "consent": "PersonalFLOW n'a pas pu enregistrer l'accès pour {{name}}. Rien n'a été modifié.",
+          "access": "PersonalFLOW n'a pas pu activer l'accès agent, la configuration de {{name}} n'a donc pas été modifiée.",
+          "unknown": "Un problème est survenu. Vos contacts ne sont pas touchés.",
+          "CONFIG_MALFORMED": "Le fichier {{path}} est illisible, PersonalFLOW l'a donc laissé inchangé.",
+          "CONFIG_SYMLINK": "Le fichier {{path}} est un lien vers un autre fichier, PersonalFLOW l'a donc laissé inchangé.",
+          "CONFIG_READ_ONLY": "Le fichier {{path}} est en lecture seule, PersonalFLOW l'a donc laissé inchangé.",
+          "CONFIG_UNSUPPORTED_LAYOUT": "Le fichier {{path}} est organisé d'une façon que PersonalFLOW ne modifie pas, il a donc été laissé inchangé.",
+          "WRITE_FAILED": "PersonalFLOW n'a pas pu écrire {{path}}.",
+          "ENTRY_LOST_RESTART": "{{name}} a modifié sa configuration au même moment. Redémarrez {{name}} et réessayez.",
+          "LAUNCH_REFUSED": "PersonalFLOW s'exécute depuis un emplacement temporaire. Déplacez-le dans Applications et rouvrez-le.",
+          "UNSUPPORTED_PLATFORM": "{{name}} ne peut pas être configuré sur cet ordinateur."
+        },
+        "announce": {
+          "connected": "{{name}} connecté.",
+          "skillsFailed": "{{name}} connecté ; compétences non ajoutées.",
+          "failed": "{{name}} n'a pas pu être connecté."
+        },
+        "backToList": "Retour à la liste"
+      }
     },
     "graph": {
       "region": "Votre graphe",

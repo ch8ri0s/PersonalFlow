@@ -1583,7 +1583,7 @@
         },
         "consent": {
           "title": "Enable AI agent access?",
-          "description": "An assistant you connect can read names, companies, job titles and relationships, and can add or update contacts by default. By default it never receives email addresses, phone numbers, notes or observations. Nothing leaves your device until that assistant sends it to its AI provider.",
+          "description": "An assistant you connect can read names, companies, job titles and relationships, and by default can propose contacts to add or update; nothing is saved until you accept it in Suggestions. By default it never receives email addresses, phone numbers, notes or observations. Nothing leaves your device until that assistant sends it to its AI provider.",
           "receivesTitle": "What an assistant can read",
           "receivesProfile": "Names, companies, job titles and tags",
           "receivesRelationships": "Relationships between contacts, with their context, when it explores your network",
@@ -1593,8 +1593,8 @@
           "neverPhone": "Phone numbers",
           "neverNotes": "Notes and note titles",
           "neverObservations": "Observations recorded about a contact",
-          "changesTitle": "What it can change by default",
-          "changesWrite": "Add and update contacts, add notes, record interactions and link contacts. You can turn this off under What assistants may do.",
+          "changesTitle": "What it can propose by default",
+          "changesWrite": "Propose new contacts, updates, notes, interactions and links between contacts. Nothing is saved until you accept it in Suggestions. You can turn this off under What assistants may do.",
           "changesDelete": "Deleting contacts or ending relationships stays off until you allow it.",
           "youCanTitle": "You can",
           "youCanTurnOff": "Turn agent access off any time. Assistants are refused from their next call.",
@@ -3932,7 +3932,55 @@
       },
       "manualSetupDetail": "You set it up by copying the setup in.",
       "notTested": "It has not been tested with PersonalFLOW.",
-      "cannotConnect": "ChatGPT on the web and on mobile can't connect to PersonalFLOW."
+      "cannotConnect": "ChatGPT on the web and on mobile can't connect to PersonalFLOW.",
+      "confirm": {
+        "title": "Connect {{name}}?",
+        "connect": "Connect",
+        "cancel": "Cancel",
+        "lede": "Confirming sets up {{name}} with PersonalFLOW:",
+        "rights": "{{name}} can read names, companies, job titles and relationships. By default it can propose contacts to add or update; nothing is saved until you accept it in Suggestions. By default it never receives email addresses, phone numbers, notes or observations. Deleting contacts and ending relationships stay off until you allow them. You can revoke its access any time in Settings.",
+        "configuration": "PersonalFLOW adds itself to {{name}}'s configuration. Everything else in it stays as it is.",
+        "skills": "The PersonalFLOW skills are added, so {{name}} knows how to work with your contacts.",
+        "globalSwitch": "Agent access is off. Confirming turns it on: assistants you approved before can reach PersonalFLOW again, and any other assistant still needs its own approval.",
+        "codex": "Codex uses the same configuration as the ChatGPT desktop app, so Codex gains the same access.",
+        "notTested": "{{name}} has not been tested with PersonalFLOW."
+      },
+      "result": {
+        "connecting": "Connecting",
+        "connected": "Connected",
+        "connectedDetail": "PersonalFLOW is set up in {{name}}.",
+        "alreadyPresent": "PersonalFLOW was already set up in {{name}}, so its entry was left as it is.",
+        "restart": "Restart {{name}} to start using PersonalFLOW.",
+        "skillsAdded": "Skills added",
+        "skillsAddedDetail": "{{name}} has the PersonalFLOW skills.",
+        "skillsOneStepLeft": "Add the skills",
+        "oneStepLeft": "One step left",
+        "skillsOneStepLeftDetail": "In Claude Desktop, open Customize > Skills, turn on code execution, then upload {{path}}.",
+        "skillsFailed": "Skills not added",
+        "failed": "{{name}} could not be connected",
+        "tryAgain": "Try again",
+        "tryAgainLabel": "Try connecting {{name}} again",
+        "localAi": "Set up local AI with Ollama instead",
+        "reasons": {
+          "consent": "PersonalFLOW couldn't save access for {{name}}. Nothing was changed.",
+          "access": "PersonalFLOW couldn't turn agent access on, so {{name}}'s configuration was not changed.",
+          "unknown": "Something went wrong. Your contacts are not affected.",
+          "CONFIG_MALFORMED": "The file {{path}} can't be read, so PersonalFLOW left it unchanged.",
+          "CONFIG_SYMLINK": "The file {{path}} is a link to another file, so PersonalFLOW left it unchanged.",
+          "CONFIG_READ_ONLY": "The file {{path}} is read-only, so PersonalFLOW left it unchanged.",
+          "CONFIG_UNSUPPORTED_LAYOUT": "The file {{path}} is laid out in a way PersonalFLOW doesn't change, so it was left unchanged.",
+          "WRITE_FAILED": "PersonalFLOW couldn't write {{path}}.",
+          "ENTRY_LOST_RESTART": "{{name}} changed its configuration at the same time. Restart {{name}} and try again.",
+          "LAUNCH_REFUSED": "PersonalFLOW is running from a temporary location. Move it to Applications and open it again.",
+          "UNSUPPORTED_PLATFORM": "{{name}} can't be set up on this computer."
+        },
+        "announce": {
+          "connected": "{{name}} connected.",
+          "skillsFailed": "{{name}} connected; skills not added.",
+          "failed": "{{name}} could not be connected."
+        },
+        "backToList": "Back to the list"
+      }
     },
     "graph": {
       "region": "Your graph",

@@ -7,7 +7,7 @@
  * A failed row read leaves `rows` empty, so only "Other assistant" shows; a
  * failed grant read leaves `grants` empty, so no entry is Connected.
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { settingsClient } from '../../ipc/clients';
 import type { AssistantPickerRow } from '../../ipc/operations';
 import { useAgentHostGrants } from '../../hooks/privacy/useAgentHostGrants';
@@ -22,10 +22,20 @@ export interface AssistantPickerData {
 
 const NO_GRANTS: AssistantGrantLike[] = [];
 
-export function useAssistantPickerData(): AssistantPickerData {
+/**
+ * `grantsReloadKey`: the grants are read again whenever it changes (Story
+ * 92.5: after each connect). While such a reload runs the last grants stay
+ * shown, so the picker does not unmount.
+ */
+export function useAssistantPickerData(
+  grantsReloadKey: unknown = null
+): AssistantPickerData {
   const [rows, setRows] = useState<AssistantPickerRow[]>([]);
   const [isLoading, setIsLoading] = useState(true);
-  const { grants, status } = useAgentHostGrants(null);
+  const { grants, status } = useAgentHostGrants(grantsReloadKey);
+  const settledGrantsRef = useRef<AssistantGrantLike[] | null>(null);
+  if (status === 'ready') settledGrantsRef.current = grants;
+  else if (status === 'error') settledGrantsRef.current = NO_GRANTS;
 
   useEffect(() => {
     let isMounted = true;
@@ -48,9 +58,10 @@ export function useAssistantPickerData(): AssistantPickerData {
 
   // Wait for the grants too, so a Connected entry never shows as Supported
   // (and routes to `confirm`) for a moment. A failed grant read settles.
+  const settledGrants = settledGrantsRef.current;
   return {
     rows,
-    grants: status === 'ready' ? grants : NO_GRANTS,
-    isLoading: isLoading || status === 'loading',
+    grants: settledGrants ?? NO_GRANTS,
+    isLoading: isLoading || settledGrants === null,
   };
 }

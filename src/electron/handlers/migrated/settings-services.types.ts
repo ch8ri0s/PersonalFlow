@@ -45,9 +45,11 @@ export interface SettingsHandlerServices {
    * Story 71.3 (decision A): when an `mcp_enabled` write persists as on and
    * no `legacy-unnamed` grant exists, the handler calls
    * `enableLegacyOnAgentAccess()` — its only use of this service.
+   * Story 92.5: the assistant connect handler (same services) calls
+   * `connectHost()` only.
    */
   agentHostGrantService?: Pick<
     AgentHostGrantService,
-    'enableLegacyOnAgentAccess'
+    'enableLegacyOnAgentAccess' | 'connectHost'
   > | null;
 }

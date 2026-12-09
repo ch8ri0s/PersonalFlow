@@ -64,4 +64,6 @@ export const settingsSchemas = {
   batchUpdate: settingsBatchUpdateSchema,
   listAssistants: settingsListAssistantsSchema,
   registerAssistant: settingsRegisterAssistantSchema,
+  /** Story 92.5: the same shape as `registerAssistant` (host-table ids). */
+  connectAssistant: settingsRegisterAssistantSchema,
 };

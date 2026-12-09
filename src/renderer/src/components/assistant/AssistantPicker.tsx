@@ -10,10 +10,22 @@
  * is `sr-only` but stays in the entry's `aria-describedby`. The focused
  * entry scrolls into view above a pinned footer (`block: 'nearest'`).
  */
-import { useCallback, useMemo, useRef, useState } from 'react';
+import {
+  forwardRef,
+  useCallback,
+  useImperativeHandle,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import type { FocusEvent } from 'react';
 import { useTranslation } from '../../hooks';
-import { ChoiceList, ChoiceRow, setupText } from '../setup';
+import {
+  ChoiceList,
+  ChoiceRow,
+  setupText,
+  type ChoiceRowState,
+} from '../setup';
 import type { AssistantPickerRow } from '../../ipc/operations';
 import { agentHostLabel } from '../settings/panels/agentHostMatrixLabels';
 import {
@@ -34,6 +46,18 @@ export interface AssistantPickerProps {
   onPick: (entry: AssistantEntry) => void;
   /** Id of the element that names the list (the guide title). */
   labelledBy: string;
+  /**
+   * Story 92.5: a working state per entry id (e.g. `inProgress` while it
+   * connects). Entries not listed are `idle`.
+   */
+  entryStates?: Readonly<Record<string, ChoiceRowState>>;
+  /** Status words for an entry with a working state (its progress text). */
+  entryStatusWords?: Readonly<Record<string, string>>;
+}
+
+/** Story 92.5: lets the guide return focus to an entry (Cancel, `Esc`). */
+export interface AssistantPickerHandle {
+  focusEntry: (id: string) => void;
 }
 
 const STATUS_KEY = 'onboarding.assistant.statuses';
@@ -50,17 +74,25 @@ function entryIdOf(
   return null;
 }
 
-export const AssistantPicker = ({
-  rows,
-  grants,
-  platform,
-  onPick,
-  labelledBy,
-}: AssistantPickerProps) => {
+export const AssistantPicker = forwardRef<
+  AssistantPickerHandle,
+  AssistantPickerProps
+>(function AssistantPicker(
+  { rows, grants, platform, onPick, labelledBy, entryStates, entryStatusWords },
+  ref
+) {
   const { t, tSettings } = useTranslation();
   const [focusedId, setFocusedId] = useState<string | null>(null);
   const [pickedId, setPickedId] = useState<string | null>(null);
   const buttonsRef = useRef(new Map<string, HTMLButtonElement>());
+
+  useImperativeHandle(
+    ref,
+    () => ({
+      focusEntry: (id: string) => buttonsRef.current.get(id)?.focus(),
+    }),
+    []
+  );
 
   const entries = useMemo(
     () => deriveAssistantEntries({ rows, grants }),
@@ -111,18 +143,27 @@ export const AssistantPicker = ({
         {entries.map((entry) => {
           const name = nameOf(entry);
           const noteShown = entry.id === focusedId || entry.id === pickedId;
+          const state = entryStates?.[entry.id] ?? 'idle';
           return (
             <ChoiceRow
               key={entry.id}
               id={`assistant-${entry.id}`}
               variant="picker"
-              state="idle"
+              state={state}
               title={name}
               detail={detailOf(entry, name)}
-              status={{
-                mark: ASSISTANT_STATUS_MARK[entry.status],
-                words: t(`${STATUS_KEY}.${entry.status}`),
-              }}
+              status={
+                state === 'idle'
+                  ? {
+                      mark: ASSISTANT_STATUS_MARK[entry.status],
+                      words: t(`${STATUS_KEY}.${entry.status}`),
+                    }
+                  : {
+                      words:
+                        entryStatusWords?.[entry.id] ??
+                        t(`${STATUS_KEY}.${entry.status}`),
+                    }
+              }
               note={
                 hasNotTestedNote(entry)
                   ? t('onboarding.assistant.notTested')
@@ -143,4 +184,4 @@ export const AssistantPicker = ({
       </p>
     </div>
   );
-};
+});

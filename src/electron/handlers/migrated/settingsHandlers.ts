@@ -86,6 +86,12 @@ interface ConsentAuditedWrite<R extends ServiceResultLike> {
   write: () => Promise<R | undefined>;
   /** Did this key's write persist? Defaults to the overall result. */
   persisted?: (result: R, index: number) => boolean;
+  /**
+   * Turning `mcp_enabled` on creates the `legacy-unnamed` grant (71.3,
+   * decision A). Default true; the guided connect (Story 92.5) passes false,
+   * since it grants one named assistant instead.
+   */
+  createLegacyGrant?: boolean;
 }
 
 /** The enforced value of a consent key, or null when it cannot be read. */
@@ -185,13 +191,20 @@ async function onAgentAccessTurnedOn(
  * persist are not audited. Returns the write's own result untouched plus one
  * audit outcome per persisted consent key.
  */
-async function writeSettingWithConsentAudit<R extends ServiceResultLike>(
+export async function writeSettingWithConsentAudit<R extends ServiceResultLike>(
   options: ConsentAuditedWrite<R>
 ): Promise<{
   result: R | undefined;
   audits: Map<string, ConsentAuditOutcome>;
 }> {
-  const { services, userId, writes, write, persisted } = options;
+  const {
+    services,
+    userId,
+    writes,
+    write,
+    persisted,
+    createLegacyGrant = true,
+  } = options;
   const consentWrites = writes
     .map((pending, index) => ({ ...pending, index }))
     .filter((pending) => isMcpConsentKey(pending.key));
@@ -220,7 +233,7 @@ async function writeSettingWithConsentAudit<R extends ServiceResultLike>(
       pending.key === 'mcp_enabled' &&
       coerceMcpConsentValue(pending.next, mcpConsentDefault(pending.key))
   );
-  if (turnedOn) await onAgentAccessTurnedOn(services);
+  if (turnedOn && createLegacyGrant) await onAgentAccessTurnedOn(services);
   onMcpConsentWritten(persistedWrites.map((pending) => pending.key));
   const outcomes = await Promise.all(
     persistedWrites.map((pending) =>
@@ -236,6 +249,40 @@ async function writeSettingWithConsentAudit<R extends ServiceResultLike>(
   );
   persistedWrites.forEach((pending, i) => audits.set(pending.key, outcomes[i]));
   return { result, audits };
+}
+
+/** What {@link ensureAgentAccessOn} did with the global switch. */
+export type AgentAccessSwitchOutcome = 'already_on' | 'turned_on' | 'failed';
+
+/**
+ * Story 92.5: the guided connect's global-switch step. Reads the value the
+ * MCP gate enforces and writes `mcp_enabled: true` only when it is off,
+ * through the audited path (`consent_change`, ledger notify) with the
+ * legacy grant step skipped. An unreadable value is `failed` (fail closed:
+ * the caller does not run the writer).
+ */
+export async function ensureAgentAccessOn(
+  services: SettingsHandlerServices
+): Promise<AgentAccessSwitchOutcome> {
+  const key = 'mcp_enabled';
+  const enforced = await readEnforcedConsent(services, key);
+  if (enforced === null) return 'failed';
+  if (enforced) return 'already_on';
+  try {
+    const { result } = await writeSettingWithConsentAudit({
+      services,
+      writes: [{ key, next: true }],
+      write: async () =>
+        services.kgSettingsService?.setSetting({ key, value: true }),
+      createLegacyGrant: false,
+    });
+    return result?.success ? 'turned_on' : 'failed';
+  } catch (error) {
+    logger.warn('Could not turn agent access on', {
+      error: error instanceof Error ? error.message : String(error),
+    });
+    return 'failed';
+  }
 }
 
 const SERVICE_UNAVAILABLE_RESULT = {

@@ -4499,3 +4499,14 @@ source_spec: `_bmad-output/implementation-artifacts/spec-92-6-a-copyable-setup-f
 severity: low
 reason: The command is rendered as `ELECTRON_RUN_AS_NODE=1 <command> <serverPath> --install-skill <home>/.agents/skills` with POSIX quoting. On Windows (Not verified, Story 70.9) the `VAR=1 cmd` prefix does not work in cmd.exe or PowerShell, and single-quote escaping differs. Render a platform-specific form when Windows is verified.
 status: open
+
+## Deferred from: Story 91.4 In-app chat runs on local AI (2026-12-09)
+
+### DW-1010: The chat's "Set up local AI" link opens Settings → AI Providers, not the local AI guide
+
+origin: Story 91.4 spec, 2026-12-09
+location: src/renderer/src/components/AIAssistant/components/AIContextualChat.tsx (`openLocalAISetup`), src/renderer/src/pages/settings/settingsNavigation.ts (`aiProvidersRouterState`)
+source_spec: `_bmad-output/implementation-artifacts/spec-91-4-in-app-chat-runs-on-local-ai.md`
+severity: low
+reason: The guided local AI setup (91.9) does not exist yet, and `/onboarding/local-ai` redirects to `/dashboard` after onboarding, so the chat link opens the AI Providers tab. Once 91.9 mounts the guide inside Settings, repoint the link (and the router state) at the guide.
+status: open

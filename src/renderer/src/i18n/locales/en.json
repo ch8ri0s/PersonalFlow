@@ -4060,6 +4060,9 @@
     }
   },
   "chat": {
+    "inputPlaceholder": "Ask me anything about your CRM data...",
+    "sendLabel": "Send message",
+    "localAiNotReady": "I could not process that message because local AI is not ready yet; the notice above the message box says what is missing.",
     "clarifyDefault": "I could not extract enough information. Please include a name, email, or company.",
     "extractionError": "Something went wrong during extraction. Please try again.",
     "confirmSuccess": "Contact created successfully!",
@@ -4131,7 +4134,7 @@
       "resultCount_one": "{{count}} result found",
       "resultCount_other": "{{count}} results found",
       "noResults": "No contacts found matching your query.",
-      "noProvider": "Natural language queries need local AI. Start Ollama, then check Settings > AI Providers.",
+      "noProvider": "Answering questions needs local AI, which is not ready yet.",
       "entityType": {
         "Contact": "Contact",
         "Company": "Company",
@@ -4139,6 +4142,19 @@
         "Tag": "Tag"
       }
     }
+  },
+  "localAiStatus": {
+    "sentence": {
+      "os_unsupported": "Local AI is not available on this operating system.",
+      "below_memory_floor": "Local AI needs more memory than this computer has.",
+      "not_installed": "Local AI needs Ollama, which is not installed yet.",
+      "not_running": "Local AI is not running: start Ollama to use it (your contacts work without it).",
+      "ollama_outdated": "Your version of Ollama is too old for local AI and needs an update.",
+      "model_missing": "Local AI needs the model {{model}}, which is not downloaded yet.",
+      "other_model_available": "Local AI found the model {{foundModel}} instead of the one it expects."
+    },
+    "modelInUse": "Local AI is ready, using {{model}}.",
+    "setupLink": "Set up local AI"
   },
   "linkedinTab": {
     "column": {

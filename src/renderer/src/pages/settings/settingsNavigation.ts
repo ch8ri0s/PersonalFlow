@@ -111,3 +111,26 @@ export function isAgentActivityRouterState(
     (value as Record<string, unknown>).openAgentActivity === true
   );
 }
+
+/**
+ * Story 91.4 — router state that asks the Settings page to open AI Providers
+ * once it is mounted (the chat's "Set up local AI" link reaches Settings from
+ * any route, so no Settings listener exists when it navigates).
+ */
+export interface AiProvidersRouterState {
+  openAiProviders: true;
+}
+
+export function aiProvidersRouterState(): AiProvidersRouterState {
+  return { openAiProviders: true };
+}
+
+export function isAiProvidersRouterState(
+  value: unknown
+): value is AiProvidersRouterState {
+  return (
+    !!value &&
+    typeof value === 'object' &&
+    (value as Record<string, unknown>).openAiProviders === true
+  );
+}

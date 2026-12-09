@@ -24,7 +24,10 @@ i18n.use(initReactI18next).init({
         aiPrivacy: enLocale.aiPrivacy,
         // Saved paths (bookmarks): the real catalog, incl. the delete confirmation
         savedPaths: enLocale.savedPaths,
-        errors: enLocale.errors,
+        // (A duplicate `errors: enLocale.errors` stood here; the DW-234
+        // assignment below is the one that applies.)
+        // Story 91.4: local AI status sentences — the real catalog
+        localAiStatus: enLocale.localAiStatus,
         // Import essential translations for tests
         common: {
           save: 'Save',
@@ -1310,6 +1313,9 @@ i18n.use(initReactI18next).init({
           },
         },
         chat: {
+          inputPlaceholder: enLocale.chat.inputPlaceholder,
+          sendLabel: enLocale.chat.sendLabel,
+          localAiNotReady: enLocale.chat.localAiNotReady,
           clarifyDefault:
             'I could not extract enough information. Please include a name, email, or company.',
           extractionError:
@@ -1380,7 +1386,7 @@ i18n.use(initReactI18next).init({
             resultCount_other: '{{count}} results found',
             noResults: 'No contacts found matching your query.',
             noProvider:
-              'Natural language queries need local AI. Start Ollama, then check Settings > AI Providers.',
+              'Answering questions needs local AI, which is not ready yet.',
             entityType: {
               Contact: 'Contact',
               Company: 'Company',

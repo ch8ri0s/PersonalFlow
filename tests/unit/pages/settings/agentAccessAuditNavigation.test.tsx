@@ -26,6 +26,7 @@ import { SettingsPage } from '../../../../src/renderer/src/pages/settings';
 import { agentAccessRouterState } from '../../../../src/renderer/src/pages/settings/agentAccessNavigation';
 import {
   agentActivityRouterState,
+  aiProvidersRouterState,
   navigateToAiProviders,
 } from '../../../../src/renderer/src/pages/settings/settingsNavigation';
 
@@ -341,6 +342,30 @@ describe('AI Agent Access → Privacy audit deep link (Story 69.9)', () => {
     expect(
       screen.queryByTestId('agent-activity-panel')
     ).not.toBeInTheDocument();
+  });
+
+  it('Story 91.4: router state from the chat setup link opens AI Providers once the page mounts, once per entry', async () => {
+    const entry = {
+      pathname: '/settings',
+      state: aiProvidersRouterState(),
+      key: 'chat-setup-1',
+    };
+    let view!: ReturnType<typeof renderPage>;
+    await act(async () => {
+      view = renderPage([entry]);
+    });
+
+    const tab = within(
+      await screen.findByTestId('page-settings-aiProviders-panel')
+    );
+    expect(tab.getByTestId('ai-providers-panel')).toBeInTheDocument();
+
+    // The same location entry is not applied again on a remount.
+    view.unmount();
+    await act(async () => {
+      renderPage([entry]);
+    });
+    expect(screen.queryByTestId('ai-providers-panel')).not.toBeInTheDocument();
   });
 
   it('Story 71.9: router state from a pending-host notice opens AI Agent Access once; another tab then stays active', async () => {

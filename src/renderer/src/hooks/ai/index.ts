@@ -20,6 +20,11 @@ export {
 export { useAIStatus, AI_DEPENDENT_FEATURES } from './useAIStatus';
 
 export {
+  useLocalAIStatus,
+  type UseLocalAIStatusReturn,
+} from './useLocalAIStatus';
+
+export {
   useSuggestions,
   type Suggestion,
   type SuggestionType,

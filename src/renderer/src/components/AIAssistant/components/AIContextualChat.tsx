@@ -6,6 +6,12 @@ import { ChatMessage } from './ChatMessage';
 import { QuickActions } from './QuickActions';
 import { LoadingIndicator } from './LoadingIndicator';
 import { ChatInput } from './ChatInput';
+import { LocalAIStatusNotice } from '../../ai/LocalAIStatusNotice';
+import { useLocalAIStatus } from '../../../hooks/ai/useLocalAIStatus';
+import { useUIStore } from '../../../stores/uiStore';
+import { aiProvidersRouterState } from '../../../pages/settings/settingsNavigation';
+
+const SETTINGS_PATH = '/settings';
 
 interface AIContextualChatProps {
   currentPage: string;
@@ -30,6 +36,17 @@ const AIContextualChat: React.FC<AIContextualChatProps> = ({
     handleConfirmEnrichment,
     handleDismissEnrichment,
   } = useChatMessages(currentPage, selectedData);
+
+  // Story 91.4: the one local AI status, shown above the input. The chat
+  // stays usable in every state; the link opens Settings → AI Providers.
+  // `navigateClassic` (AD-116) so the link also works from Graph mode, where
+  // the panel stays mounted.
+  const { status: localAIStatus } = useLocalAIStatus();
+  const navigateClassic = useUIStore((state) => state.navigateClassic);
+  const openLocalAISetup = React.useCallback(
+    () => navigateClassic(SETTINGS_PATH, aiProvidersRouterState()),
+    [navigateClassic]
+  );
 
   const messagesEndRef = React.useRef<HTMLDivElement>(null);
 
@@ -102,6 +119,12 @@ const AIContextualChat: React.FC<AIContextualChatProps> = ({
       <QuickActions
         currentPage={currentPage}
         onActionClick={handleSuggestionClick}
+      />
+
+      {/* Local AI status (Story 91.4) */}
+      <LocalAIStatusNotice
+        status={localAIStatus}
+        onOpenSetup={openLocalAISetup}
       />
 
       {/* Input Area */}

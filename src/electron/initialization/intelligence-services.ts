@@ -11,6 +11,7 @@ import type { IDatabaseAccess } from '../../types/IDatabaseAccess';
 import type { EntityService } from '../../services/kg/EntityService.types';
 import type { RelationshipService } from '../../services/kg/RelationshipService.types';
 import type { SearchService } from '../../services/kg/SearchService.types';
+import { SearchServiceFacade } from '../../services/kg/SearchServiceFacade';
 import { TransformersService } from '../../services/kg/TransformersService';
 import { HTMLParserService } from '../../services/kg/HTMLParserService';
 import { StructuredOutputValidator } from '../../services/kg/StructuredOutputValidator';
@@ -114,6 +115,22 @@ export async function initializeIntelligenceServices(
 
   const vectorRepository = repositoryManager.getVectorRepository();
   const entityRepository = repositoryManager.getEntityRepository();
+
+  // Story 91.3: the search facade is built in core-services before the
+  // embeddings stack exists; without this, semantic search (palette and the
+  // hybrid vector lane) never ran vectors in production and answered [].
+  // The services bag types it as the structural SearchService (a leaf
+  // contract), so narrow to the facade rather than cast blindly.
+  if (kgSearchService instanceof SearchServiceFacade) {
+    kgSearchService.setSemanticDependencies(
+      transformersService,
+      vectorRepository ?? undefined
+    );
+  } else {
+    logger.warn(
+      'Semantic search not wired: kgSearchService is not a SearchServiceFacade'
+    );
+  }
 
   const entityEmbeddingService = await initializeEmbeddingPipeline(db, {
     transformersService,

@@ -9,6 +9,8 @@
  * with the same signatures so EmbeddingService / TextGenerationService stay
  * unchanged. Hugging Face is not imported on that path (AD-14).
  */
+import { existsSync } from 'node:fs';
+import path from 'node:path';
 import type { ServiceResult } from '../../../../utils/ServiceResultBuilder';
 import { safeExecute } from '../../../../utils/modernErrorHandling';
 import type { IsolatedInferenceClient } from '../../../ai/process/protocol';
@@ -48,6 +50,27 @@ export class TransformersPipelineManager {
 
   getTextModelId(): string {
     return this.config.textModel!;
+  }
+
+  /**
+   * Story 91.3 (FR-L21): is the embeddings model on disk? True when the q8
+   * weights (`onnx/model_quantized.onnx`) and `tokenizer.json` exist under
+   * `<modelsPath>/<embeddingModel>/` — the Transformers.js file cache writes
+   * them atomically, so presence means complete.
+   *
+   * Decided by file presence only: it never calls `embed()`, which would
+   * start a download. Without a configured cache directory (`cacheModels`
+   * and `modelsPath`, the same condition `loadInProcessFactory` uses to point
+   * the cache) the location is unknown, so readiness is assumed.
+   */
+  isEmbeddingModelPresent(): boolean {
+    const { modelsPath, embeddingModel, cacheModels } = this.config;
+    if (!cacheModels || !modelsPath || !embeddingModel) return true;
+    const modelDir = path.join(modelsPath, embeddingModel);
+    return (
+      existsSync(path.join(modelDir, 'onnx', 'model_quantized.onnx')) &&
+      existsSync(path.join(modelDir, 'tokenizer.json'))
+    );
   }
 
   async ensureReady(): Promise<void> {

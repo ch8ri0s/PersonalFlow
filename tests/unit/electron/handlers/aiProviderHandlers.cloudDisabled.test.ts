@@ -69,7 +69,6 @@ const mockServices = {
     getSetting: mockGetSetting,
   },
   aiProviderManager: {
-    downloadLocalTextModel: vi.fn().mockResolvedValue({ modelId: 'gemma' }),
     // Local AI not ready (Story 91.2: the fallback check reads the status).
     canChat: vi.fn().mockResolvedValue(false),
   },

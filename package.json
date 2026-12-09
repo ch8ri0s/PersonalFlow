@@ -252,9 +252,6 @@
     "url": "https://github.com/ch8ri0s/PersonalFlow/issues"
   },
   "dependencies": {
-    "@ai-sdk/anthropic": "^4.0.2",
-    "@ai-sdk/mistral": "^4.0.1",
-    "@ai-sdk/openai": "^4.0.3",
     "@huggingface/transformers": "^4.3.1",
     "@modelcontextprotocol/sdk": "^1.27.1",
     "@radix-ui/react-alert-dialog": "^1.1.15",

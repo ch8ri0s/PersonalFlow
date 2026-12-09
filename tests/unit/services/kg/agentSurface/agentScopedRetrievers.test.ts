@@ -66,6 +66,7 @@ describe('scoped retrievers (Story 72.5)', () => {
       ),
     };
     const transformers = {
+      isEmbeddingModelPresent: () => true,
       generateEmbedding: vi
         .fn()
         .mockResolvedValue({ success: true, data: { embedding: [0.1] } }),
@@ -107,6 +108,8 @@ describe('scoped retrievers (Story 72.5)', () => {
       ),
     };
     const transformers = {
+      // Story 91.3: semanticSearch checks the model is on disk first.
+      isEmbeddingModelPresent: () => true,
       generateEmbedding: vi
         .fn()
         .mockResolvedValue({ success: true, data: { embedding: [0.1] } }),

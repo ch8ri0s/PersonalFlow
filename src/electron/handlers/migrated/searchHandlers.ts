@@ -84,11 +84,16 @@ function registerAdvancedSearchHandlers(
     handler: async (params, _event, _context, kgSearchService) => {
       logger.debug('Semantic search', params);
       // Facade signature: semanticSearch(options: SemanticSearchOptions, ctx?)
+      // `use_embeddings: true` (Story 91.3): without it the service never ran
+      // vectors and always answered []. With the embeddings model absent it
+      // answers `errorCode: 'SEMANTIC_SEARCH_NOT_READY'`, which the palette
+      // states in one sentence.
       return await kgSearchService.semanticSearch({
         query: params.query,
         entity_types: params.entity_types,
         limit: params.limit,
         similarity_threshold: params.threshold,
+        use_embeddings: true,
       });
     },
   });

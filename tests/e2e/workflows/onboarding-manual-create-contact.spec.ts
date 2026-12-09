@@ -2,14 +2,15 @@
  * Onboarding Manual Path — full create-contact happy path E2E
  *
  * Companion to `onboarding-manual-path.spec.ts`, which only covers the SKIP
- * escape path. This spec drives the FULL flow: Welcome → "Add Your First
- * Contact" → fill the form → Save Contact → success step → "Continue to App"
- * → step 3 "Setup complete" → "Open contacts" → main app shell. Then
+ * escape path. This spec drives the FULL flow: Welcome → "Create a
+ * contact" → fill the form → Save Contact → success step → "Continue to App"
+ * → step 1 "Continue with 1 contact" → step 2 Skip → step 3 "Setup complete"
+ * → "Open contacts" → main app shell. Then
  * asserts the contact actually persisted to the
  * Knowledge Graph by querying it back over IPC.
  *
  * What's exercised end-to-end (real, not mocked):
- *   - Welcome screen Gmail / LinkedIn / Manual choice rendering
+ *   - Step 1's ways in (Story 93.3)
  *   - Routing from `/welcome` → `/onboarding/manual`
  *   - ManualOnboarding form (first-name/last-name/email + optional fields)
  *   - The streamlined contact-create IPC pipeline
@@ -53,10 +54,9 @@ test.describe('Onboarding manual create-contact full path @regression @workflows
       mainWindow.locator('[data-testid="language-selector"]')
     ).toBeVisible({ timeout: 15_000 });
 
-    // ── Click the Manual path ──────────────────────────────────────────
-    // i18n label was renamed to "Add Contacts Manually" — anchor on the
-    // stable data-testid instead.
-    await mainWindow.locator('[data-testid="welcome-path-manual"]').click();
+    // ── Activate the "Create a contact" way in (Story 93.3) ────────────
+    // Until Story 93.6 it opens the existing manual form.
+    await mainWindow.getByRole('button', { name: 'Create a contact' }).click();
     await expect(mainWindow).toHaveURL(/\/onboarding\/manual/, {
       timeout: 10_000,
     });
@@ -98,11 +98,23 @@ test.describe('Onboarding manual create-contact full path @regression @workflows
       mainWindow.getByRole('button', { name: /Add Another Contact/i })
     ).toBeVisible();
 
-    // ── Click Continue → step 3 of 3, "Setup complete" ────────────────
-    // After the success step's Continue, the user lands on step 3 inside
-    // the onboarding frame (Story 93.1). "Open contacts" sets
-    // onboarding_completed and opens the shell's contacts page.
+    // ── Click Continue → back to step 1 (Story 93.3) ──────────────────
+    // The interim "Create a contact" way in returns to step 1, whose footer
+    // now offers "Continue with 1 contact" (the count refetches on
+    // kg:change). Continue → step 2; Skip → step 3 "Setup complete".
     await continueButton.click();
+    await expect(mainWindow).toHaveURL(/\/welcome/, { timeout: 15_000 });
+    const continueWithCount = mainWindow.locator(
+      '[data-testid="onboarding-continue"]'
+    );
+    await expect(continueWithCount).toHaveText('Continue with 1 contact', {
+      timeout: 15_000,
+    });
+    await continueWithCount.click();
+    await expect(mainWindow).toHaveURL(/\/onboarding\/ai/, {
+      timeout: 15_000,
+    });
+    await mainWindow.getByRole('button', { name: 'Skip' }).click();
     await expect(mainWindow).toHaveURL(/\/onboarding\/complete/, {
       timeout: 15_000,
     });

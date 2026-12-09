@@ -4315,7 +4315,8 @@ location: src/renderer/src/pages/onboarding/frame/OnboardingFooter.tsx
 source_spec: `_bmad-output/implementation-artifacts/spec-93-1-the-onboarding-frame.md`
 severity: low
 reason: The footer renders a different button when a step's count or row status changes from empty to filled (Skip becomes Continue). If keyboard focus sits on Skip at that moment, the element unmounts and focus falls to `body`. It can't happen yet because 93.1 always passes zero counts; it becomes reachable once 93.3 and 93.7 feed live counts. Fix: keep one button element and swap its label and handler, or move focus to the new primary.
-status: open
+status: done 2026-12-08
+resolution: Story 93.3. `OnboardingFooter`'s forward control is one `<button>` (no wrapper) that swaps label, variant, handler and test id, for step 1 and step 2 alike; unit tests assert the focused Skip node is the same node that then reads Continue and keeps focus.
 
 ### DW-584: Dead pre-React UI in public/ calls a missing preload API
 
@@ -4324,4 +4325,31 @@ location: public/index.html, public/renderer.js
 source_spec: `_bmad-output/implementation-artifacts/spec-93-1-the-onboarding-frame.md`
 severity: low
 reason: The legacy vanilla UI calls `electronAPI.getOnboardingStatus`, which no preload exposes. It is a second, dead onboarding reader next to `UserService.getOnboardingStatus`. Confirm that no build or e2e path loads `public/index.html`, then delete both files.
+status: open
+
+### DW-760: Step 1's ways in open interim pages until Stories 93.4–93.6
+
+origin: Story 93.3 build, 2026-12-08 (decided without the owner)
+location: src/renderer/src/pages/onboarding/step1/useWayInActions.ts
+source_spec: `_bmad-output/implementation-artifacts/spec-93-3-step-1-offers-only-the-supported-ways-in.md`
+severity: low
+reason: So that no step-1 row is dead before the in-step flows exist, each way in navigates to an existing page: Create a contact → `/onboarding/manual` (the old form, outside the shell), Import a file → `/import-contacts` and Apple Contacts → `/settings` (both mount the shell mid-onboarding, and the user returns to step 1 only through `/` or `/dashboard`). The legacy manual page's own "Skip for now" also completes onboarding and goes to the dashboard, skipping steps 2 and 3; its "Continue to App" now returns to step 1, whose footer shows the new count. The interim activations never write the session store (`setWayInState`), so the rows stay idle; Stories 93.4–93.6 must write their row's state themselves. The owner has not confirmed this interim. Stories 93.4 (Apple consent + sync), 93.5 (import dialog) and 93.6 (inline form) each replace one entry of the activation map; close this entry when all three have landed.
+status: open
+
+### DW-761: Step 1's footer count and the graph legend count come from two reads
+
+origin: Story 93.3 build, 2026-12-08 (agreed with the 93.2 builder)
+location: src/renderer/src/pages/onboarding/step1/useStoredContactCount.ts, src/renderer/src/components/onboarding/graph/useOnboardingGraph.ts (Story 93.2)
+source_spec: `_bmad-output/implementation-artifacts/spec-93-3-step-1-offers-only-the-supported-ways-in.md`
+severity: low
+reason: Step 1's Continue count reads `kg:entity:getByType` total; 93.2's graph pane reads its own `contactTotal` over `kg:relation:getOnboardingGraph`. Both count `is_current = 1 AND deleted_at IS NULL` contacts, so they agree, but they refresh on different timers and can briefly differ during a sync. Once 93.2 merges, expose `contactCount` on the onboarding frame context, read it in `Welcome`, and delete `useStoredContactCount`. Whichever of 93.2/93.3 merges second does it.
+status: open
+
+### DW-762: The graph's empty work-relationships card still links to the hidden LinkedIn onboarding
+
+origin: Story 93.3 build, 2026-12-08
+location: src/renderer/src/components/RelationshipGraph/GraphModeEmptyState.tsx (`MODE_EMPTY_STATES.workRelationships.route`)
+source_spec: `_bmad-output/implementation-artifacts/spec-93-3-step-1-offers-only-the-supported-ways-in.md`
+severity: low
+reason: The empty-state remedy navigates to `/onboarding/linkedin`. Since 93.3 that route redirects (to step 1 before completion, to the dashboard after), so the card's action is a dead end and implies a hidden source. Point it at the FR-L1 choices (Story 90.8's `empty-choices`) or `/contacts` when 90.8 lands.
 status: open

@@ -3861,20 +3861,6 @@
     }
   },
   "onboarding": {
-    "welcome": {
-      "gmailPath": {
-        "title": "Connect Gmail",
-        "description": "Scan your email history and automatically add the people you talk to most. Your emails stay on your Mac — only names and addresses are imported."
-      },
-      "manualPath": {
-        "title": "Add Contacts Manually",
-        "description": "Start with a handful of your most important contacts. You can connect Gmail or LinkedIn later from Settings."
-      },
-      "linkedinPath": {
-        "title": "Use LinkedIn Extension",
-        "description": "Capture a contact the next time you visit their LinkedIn profile. Install the extension in Chrome, Edge, Brave, or Arc."
-      }
-    },
     "manual": {
       "title": "Add Your First Contact",
       "subtitle": "Enter the details of someone you'd like to keep in touch with.",
@@ -4009,8 +3995,23 @@
       "language": "Language",
       "welcome": {
         "title": "Bring your contacts in",
-        "lede": "Choose a way in. You can add more ways later from Settings.",
-        "privacy": "Contacts you add are stored on this computer."
+        "lede": "Choose a way in. You can add more ways later from Settings."
+      }
+    },
+    "contacts": {
+      "privacy": "Your contacts stay on this computer.",
+      "appleContacts": {
+        "title": "Apple Contacts",
+        "detail": "Sync the contacts on this Mac."
+      },
+      "importFile": {
+        "title": "Import a file",
+        "detail": "A CSV or vCard file.",
+        "exportNote": "From another app? Export your contacts as a CSV or vCard file first."
+      },
+      "createContact": {
+        "title": "Create a contact",
+        "detail": "Type in one person's details."
       }
     },
     "ai": {

@@ -631,6 +631,44 @@ describe('Onboarding Service Integration', () => {
     });
   });
 
+  // ── E2. Step 1's stored contact count (Story 93.3) ──────────────────────
+  // The renderer reads `kg:entity:getByType({type:'Contact', lightweight,
+  // limit: 1})` → `data.total`; the handler forwards to `queryEntities`.
+
+  describe("Step 1's stored contact count", () => {
+    const countContacts = () =>
+      services.entityService.queryEntities(
+        { type: 'Contact' },
+        { limit: 1, offset: 0 }
+      );
+
+    test('a fresh database counts 0 contacts, even after admin provisioning', async () => {
+      // The first onboarding read provisions the admin user (a `User`
+      // entity), which must not count as a contact.
+      await services.userService.getOnboardingStatus();
+      const result = await countContacts();
+
+      expect(result.success).toBe(true);
+      expect(result.data!.total).toBe(0);
+    });
+
+    test('total counts every stored contact, not the one-row page', async () => {
+      for (const first_name of ['Ada', 'Grace']) {
+        await services.contactWorkflowService.createContact({
+          contact_data: { first_name, last_name: 'Test' },
+          skip_deduplication: true,
+          create_relations: true,
+        });
+      }
+
+      const result = await countContacts();
+
+      expect(result.success).toBe(true);
+      expect(result.data!.entities).toHaveLength(1);
+      expect(result.data!.total).toBe(2);
+    });
+  });
+
   // ── F. SettingsService: contextual tips persistence ─────────────────────
 
   describe('Contextual tips settings persistence', () => {

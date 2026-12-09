@@ -61,3 +61,10 @@ export const setupText = {
   statusLabel: 'text-setup-status-label text-setup-nav-fg',
   link: 'text-setup-row-detail text-setup-nav-fg underline underline-offset-2',
 } as const;
+
+/**
+ * A standalone underlined text link with a 24px hit height (DESIGN › Text
+ * links): `SetupTextLink` and the onboarding footer's Skip. Add
+ * `setupFocusRing` alongside it.
+ */
+export const setupTextLinkClass = `inline-flex min-h-setup-link-min-height items-center gap-[4px] rounded-setup-sm text-left ${setupText.link}`;

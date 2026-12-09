@@ -114,8 +114,6 @@ export class ElectronAdapter {
       htmlParserService,
       structuredOutputValidator,
       kgSettingsService: settingsService,
-      secureConfigService,
-      consentService,
       graphChangePort: infrastructure.graphChangePort,
     });
 

@@ -4163,6 +4163,70 @@ severity: medium
 reason: When deterministic search returns nothing for a query of 3+ characters, the palette falls back to `searchClient.semantic`, so an unmatched phone number (or name) still reaches semantic search. Pre-existing and untouched by 90.4; it conflicts with the epic rule that deterministic lookups make no AI call. Story 90.5 (results first, AI beside them; no AI error with no model) is the natural owner. (Id minted on the 90.4 branch: renumber if a parallel branch took DW-391.)
 status: open
 
+### DW-435: Extraction and dedup have two Ollama prompt paths chosen by stale registry flags
+
+origin: Story 91.1 review (blind hunter, edge-case hunter), 2026-12-08
+location: src/services/kg/intelligence/helpers/LLMExtractionHelpers.ts (tryRegistryExtraction, readDedupFlags); src/services/kg/intelligence/DuplicationIntelligenceService.ts (analyzeDuplication)
+source_spec: `_bmad-output/implementation-artifacts/spec-91-1-one-generation-port-with-a-pinned-model.md`
+severity: medium
+reason: After AD-29 both branches generate on Ollama through the port, so `ai.useRegistryForExtraction` / `ai.useRegistryForDedup` / `ai.localModelDeleted` now only pick between two prompt/schema variants with different method labels (`llm-registry` vs `ollama-llm`). With a flag on and Ollama down, the structured path fails and falls through to the manager path, which sends a second failing request. Collapse to one path when 91.7 (extraction) and 91.8 (dedup band) define the degraded behaviour.
+status: open
+
+### DW-436: Settings still offers local and cloud AI modes that no longer change routing
+
+origin: Story 91.1 review (blind hunter), 2026-12-08
+location: src/renderer/src/components/settings/panels/useAIProvidersPanel.ts; AIProvidersPanel.tsx; src/renderer/src/pages/settings/useSettingsLogic.ts ('embedded' keyword)
+source_spec: `_bmad-output/implementation-artifacts/spec-91-1-one-generation-port-with-a-pinned-model.md`
+severity: medium
+reason: Since 91.1 generation always runs on Ollama whatever `ai.mode` says, but the panel still lets the user pick "local (in-app SLM)" or cloud and says nothing about it having no effect. Removal is owned by 91.3 (no bundled model / no cloud UI) and 91.10 (Settings → AI); track until those land.
+status: open
+
+### DW-437: The Gmail sender-classification LLM fallback is never wired in production
+
+origin: Story 91.1 review (blind hunter, verification gap), 2026-12-08
+location: src/plugins/gmail/services/GmailScanService.ts (setLlmFallback)
+source_spec: `_bmad-output/implementation-artifacts/spec-91-1-one-generation-port-with-a-pinned-model.md`
+severity: medium
+reason: `setLlmFallback` has no production caller (only the CI-skipped ClassifierPerformance perf test), so stage-2 classification never runs in the app even though it now targets the generation port's `classifySender`. Pre-existing; 91.1 was forbidden from adding entry points. Wire `aiProviderManager` into the Gmail scan (91.7 covers sender classification with status not ready), or retire the fallback.
+status: open
+
+### DW-438: The prompt-eval harness still measures the bundled Gemma model
+
+origin: Story 91.1 review (blind hunter), 2026-12-08
+location: eval/prompts/providers/localModelProvider.ts
+source_spec: `_bmad-output/implementation-artifacts/spec-91-1-one-generation-port-with-a-pinned-model.md`
+severity: medium
+reason: The harness builds the extraction, dedup and sender services over `TextGenerationService` (Gemma), while production now runs them on Ollama (`qwen3.5:4b-q4_K_M`, `think: false`, `num_ctx` 8192). Prompt-quality numbers and the Story 51.7 ratchet no longer describe the shipped path. Story 91.6's evaluation must switch the harness to the port (`createOllamaTextGeneration`).
+status: open
+
+### DW-439: Capability reporting says chat works when the pinned model is not pulled
+
+origin: Story 91.1 review (blind hunter, edge-case hunter), 2026-12-08
+location: src/services/ai/AIProviderManager.ts (canChat, getCapabilities)
+source_spec: `_bmad-output/implementation-artifacts/spec-91-1-one-generation-port-with-a-pinned-model.md`
+severity: medium
+reason: `canChat()` / `capabilities.chat` only check that `/api/tags` answers, not that `ai.model` is present, so a fresh install with Ollama running but the model not pulled reports chat available while each call fails with the typed `model_missing` error. Story 91.2's status read (`model_missing`, `other_model_available`) is the fix; the capability fields should derive from it.
+status: done 2026-12-08
+resolution: RESOLVED by Story 91.2. `canChat()`, `capabilities.chat/generate` and `OllamaProvider.isAvailable` now equal `LocalAIStatusService` state `ready` (Ollama current AND `ai.model` pulled); covered by `AIProviderManager.capabilities.test.ts`.
+
+### DW-721: `OLLAMA_HOST=0.0.0.0:<port>` falls back to the default port
+
+origin: Story 91.2 review (blind hunter, edge-case hunter), 2026-12-08
+location: src/services/ai/ollamaConfig.ts (resolveOllamaBaseUrl)
+source_spec: `_bmad-output/implementation-artifacts/spec-91-2-one-status-read-with-eight-states.md`
+severity: low
+reason: Story 91.2's frozen intent ignores any non-loopback `OLLAMA_HOST`, including the wildcard bind `0.0.0.0` that users set to expose Ollama on all interfaces. Loopback still reaches such a daemon, so the default port keeps working, but with a custom port (`0.0.0.0:11500`) the app probes 11434 and reports `not_running` while Ollama serves. Product decision: map a wildcard bind to `127.0.0.1` on the same port, or keep ignoring it (the status already says why).
+status: open
+
+### DW-722: The production wiring of the local AI status broadcast has no test
+
+origin: Story 91.2 review (verification gap), 2026-12-08
+location: src/electron/initialization/intelligence-services.ts (`aiProviderManager.onLocalAIStatusChange(broadcastLocalAIStatusChanged)`)
+source_spec: `_bmad-output/implementation-artifacts/spec-91-2-one-status-read-with-eight-states.md`
+severity: medium
+reason: `localAIStatusBroadcast.test.ts` subscribes its own manager, so deleting the subscription line in `initializeIntelligenceServices` keeps every test green and the renderer would never get `ai:localAIStatusChanged`. No renderer consumer exists yet; Story 91.9 (the first one) should add a wiring test under `tests/unit/electron/initialization/` or assert the event end to end.
+status: open
+
 ### DW-401: Wrapped status words sit at line-height 1
 
 origin: Story 90.7 review (blind hunter), 2026-12-08
@@ -4213,6 +4277,16 @@ location: src/services/kg/workflows/vcard/VCardImportService.ts (report build)
 source_spec: `_bmad-output/implementation-artifacts/spec-90-1-import-vcard-files-from-the-contacts-page.md`
 severity: low
 reason: When the engine fails to create a contact's Email/Phone/Company relations it records only a warning; the vCard report counts the contact as added and does not say its phones or emails were not stored. Surface such contacts as a partial-import reason.
+status: open
+
+### DW-605: Settings falls back to a hand-written `node` mcp.json when `getDatabaseInfo` fails
+
+origin: Story 92.1 review (blind hunter), 2026-12-08
+location: src/renderer/src/components/settings/panels/MCPSettingsSection.tsx (`mcpJsonSnippet` fallback), src/services/kg/settings/SettingsServiceFacade.ts (`getDatabaseInfo`)
+source_spec: `_bmad-output/implementation-artifacts/spec-92-1-one-host-table-with-a-launch-path-that-survives-updates.md`
+severity: low
+reason: The MCP launch details ride on `getDatabaseInfo`, which fails when the database file cannot be stat'ed. The panel then shows its placeholder snippet (`command: 'node'`, `<path-to-personalflow>`), which a packaged install without system Node cannot run, and the Story 92.1 refusal reason is lost with the rest of the payload. Pre-existing (#737 fallback). Fix by sending the launch details on their own channel, or by dropping the placeholder and showing a retry note.
+Number chosen past dev's DW-430 and the open PRs' highest (DW-584).
 status: open
 
 - source_spec: `_bmad-output/implementation-artifacts/spec-89-1-the-hidden-sources-never-start.md`

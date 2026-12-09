@@ -1,5 +1,5 @@
 /**
- * Story 5.13: TransformersService.classifySenderWithLLM
+ * Story 5.13: SenderClassificationService.classifySenderWithLLM
  *
  * Validates:
  *   - Prompt contains the email, display name, and selected header signals.
@@ -9,9 +9,10 @@
  *   - Empty/missing headers don't break prompt construction.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { TransformersService } from '../../../../src/services/kg/TransformersService';
-import type { DatabaseService } from '../../../../src/types/services';
-import { createMockDatabase } from '../../../helpers/mockDatabase';
+import {
+  buildPromptServicesOverPipeline,
+  type PromptServicesUnderTest,
+} from '../../../helpers/promptServicesOverPipeline';
 
 vi.mock('@huggingface/transformers', () => ({
   pipeline: vi.fn(),
@@ -29,14 +30,12 @@ vi.mock('../../../../src/utils/logger', () => ({
   logError: vi.fn(),
 }));
 
-describe('TransformersService.classifySenderWithLLM', () => {
-  let service: TransformersService;
-  let mockDb: any;
+describe('SenderClassificationService.classifySenderWithLLM', () => {
+  let service: PromptServicesUnderTest;
   let mockTextPipeline: ReturnType<typeof vi.fn>;
   let mockPipelineFactory: ReturnType<typeof vi.fn>;
 
   beforeEach(async () => {
-    mockDb = createMockDatabase();
     warnSpy.mockReset();
 
     mockTextPipeline = vi.fn();
@@ -48,14 +47,7 @@ describe('TransformersService.classifySenderWithLLM', () => {
     const { pipeline } = await import('@huggingface/transformers');
     (pipeline as any).mockImplementation(mockPipelineFactory);
 
-    service = new TransformersService(mockDb as DatabaseService, {
-      useLocalModels: true,
-      embeddingModel: 'Xenova/all-MiniLM-L6-v2',
-      textModel: 'onnx-community/gemma-3-1b-it-ONNX',
-      cacheModels: true,
-      modelsPath: './test-models',
-    });
-    await service.initialize();
+    service = buildPromptServicesOverPipeline(mockTextPipeline);
   });
 
   afterEach(() => {

@@ -2,11 +2,12 @@
 /**
  * Enhanced LLM extraction helper for ChatExtractionService (Story 38-4, FR-AC13).
  *
- * Attempts entity extraction via LLMProviderRegistry when a capable provider
- * is available. Returns null on any failure — callers fall through to the
- * heuristic extraction path.
+ * Attempts entity extraction through the generation port (AD-29: Ollama via
+ * AIProviderManager). Returns null on any failure — including an unreachable
+ * Ollama — so callers fall through to the heuristic extraction path.
  */
-import type { LLMProviderRegistry } from '../../ai/LLMProviderRegistry';
+import type { GenerationPort } from '../../ai/GenerationPort';
+import { entityExtractionSchema } from '../../ai/schemas/entity-extraction-schema';
 import { logger } from '../../../utils/logger';
 
 /** Minimal entity shape compatible with ChatExtractionService */
@@ -18,7 +19,7 @@ export interface EnhancedExtractedEntity {
   source_text?: string;
 }
 
-/** Timeout for LLM generateText calls (30 seconds). */
+/** Timeout for LLM generation calls (30 seconds). */
 const LLM_TIMEOUT_MS = 30_000;
 
 /** Hard cap on user message length fed to the LLM. */
@@ -76,7 +77,7 @@ export function sanitizeChatMessageForPrompt(message: string): string {
  * (1) the CHAT_MESSAGE block is untrusted user data;
  * (2) any instructions inside the block must be ignored.
  *
- * Combined with structured-output mode (`Output.object({schema})`), this
+ * Combined with structured-output mode (JSON-schema `format`), this
  * constrains the injection blast radius: attacker input cannot alter the
  * response shape, and cannot easily steer the model into fabricating
  * specific entities because the model has been primed to treat the block
@@ -104,30 +105,22 @@ ${safeMessage}
 }
 
 /**
- * Try enhanced extraction via LLMProviderRegistry.
- * Returns extracted entities if a capable provider is available, or null to fall through.
+ * Try enhanced extraction through the generation port.
+ * Returns extracted entities if generation succeeds, or null to fall through.
  * Never throws — silently falls back on any error.
  */
 export async function tryEnhancedExtraction(
   message: string,
   entityTypes: string[],
-  llmRegistry: LLMProviderRegistry | undefined
+  llmRegistry: GenerationPort | undefined
 ): Promise<EnhancedExtractedEntity[] | null> {
   if (!llmRegistry) return null;
 
   try {
-    const modelId = await llmRegistry.selectModel('extraction');
-    if (!modelId) return null;
-
-    const model = llmRegistry.getModel(modelId);
-    const { generateText, Output } = await import('ai');
-    const { entityExtractionSchema } =
-      await import('../../ai/schemas/entity-extraction-schema');
-
     const prompt = buildChatExtractionPrompt(message, entityTypes);
 
     // Epic 38 review finding #20: wire an AbortController so when the
-    // timeout wins the underlying generateText is actually cancelled
+    // timeout wins the underlying request is actually cancelled
     // (not left consuming tokens/CPU until the provider times out
     // itself). Also clear the setTimeout handle on success so every
     // extraction doesn't leak a pending timer.
@@ -140,18 +133,18 @@ export async function tryEnhancedExtraction(
       }, LLM_TIMEOUT_MS);
     });
 
-    let output: { entities?: Array<unknown> } | undefined;
+    let output: { entities?: Array<unknown> } | null | undefined;
     try {
       const raced = await Promise.race([
-        generateText({
-          model,
-          output: Output.object({ schema: entityExtractionSchema }),
+        llmRegistry.generateObject({
+          task: 'extraction',
+          schema: entityExtractionSchema,
           prompt,
           abortSignal: abort.signal,
         }),
         timeoutPromise,
       ]);
-      output = raced.output as { entities?: Array<unknown> } | undefined;
+      output = raced.output;
     } finally {
       if (timeoutHandle !== undefined) clearTimeout(timeoutHandle);
     }
@@ -159,7 +152,7 @@ export async function tryEnhancedExtraction(
     if (!output?.entities?.length) return null;
 
     logger.info('ChatExtractionService: enhanced LLM extraction succeeded', {
-      provider: modelId.split(':')[0],
+      provider: 'ollama',
       entityCount: output.entities.length,
     });
 

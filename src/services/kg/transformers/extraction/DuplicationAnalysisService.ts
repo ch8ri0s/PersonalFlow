@@ -26,7 +26,7 @@ import {
 } from '../../../ai/schemas/dedup-analysis-schema';
 import { sanitizeForPrompt } from '../helpers/promptSafety';
 import { validateAndRetry } from '../helpers/validateAndRetry';
-import type { TextGenerationService } from '../text/TextGenerationService';
+import type { TextGenerationPort } from '../../../ai/GenerationPort';
 
 const SERVICE_NAME = 'TransformersService';
 
@@ -150,7 +150,7 @@ Compare the fields, then return the JSON object now.`;
 }
 
 export class DuplicationAnalysisService {
-  constructor(private readonly textGenerationService: TextGenerationService) {}
+  constructor(private readonly textGenerationService: TextGenerationPort) {}
 
   async analyzeForDuplication(
     entity1Text: string,

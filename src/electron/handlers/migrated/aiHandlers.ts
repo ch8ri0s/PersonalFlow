@@ -348,32 +348,5 @@ export function registerAiHandlers(
     },
   });
 
-  // AI: Check Ollama status (BS-2: Ollama install status in Settings)
-  factory.register({
-    channel: 'ai:getOllamaStatus',
-    schema: schemas.ai.getOllamaStatus,
-    rateLimit: { maxRequests: 30, windowMs: 60000 },
-    handler: async () => {
-      try {
-        const controller = new AbortController();
-        const timeoutId = setTimeout(() => controller.abort(), 2000);
-        const response = await globalThis.fetch(
-          'http://localhost:11434/api/tags',
-          { method: 'GET', signal: controller.signal }
-        );
-        clearTimeout(timeoutId);
-        return {
-          success: true,
-          data: { installed: true, running: response.ok },
-        };
-      } catch {
-        return {
-          success: true,
-          data: { installed: false, running: false },
-        };
-      }
-    },
-  });
-
   logger.info('AI handlers registered with factory');
 }

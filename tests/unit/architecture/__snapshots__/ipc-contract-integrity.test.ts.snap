@@ -15,6 +15,7 @@ exports[`IPC Contract Integrity > channel snapshot > registered channel list mat
   "ai:generateEmbedding",
   "ai:generateText",
   "ai:getHardwareProfile",
+  "ai:getLocalAIStatus",
   "ai:getLocalModelInfo",
   "ai:getLocalModelInfoV2",
   "ai:getMaskedApiKey",

@@ -17,7 +17,7 @@ import type { ServiceResult } from '../../../utils/ServiceResultBuilder';
 import type { IDatabaseAccess } from '../../../types/IDatabaseAccess';
 import type { Entity } from '../EntityService.types';
 import type { AIProviderManager } from '../../ai/AIProviderManager';
-import type { LLMProviderRegistry } from '../../ai/LLMProviderRegistry';
+import type { GenerationPort } from '../../ai/GenerationPort';
 import type { SettingsService } from '../SettingsService';
 import type {
   DeduplicationOptions,
@@ -33,12 +33,12 @@ import { bufferToFloat32 } from '../workflows/deduplication/scoring/bufferToFloa
 import { logger } from '../../../utils/logger';
 
 interface DuplicationLLMDependencies {
-  llmRegistry?: LLMProviderRegistry;
+  llmRegistry?: GenerationPort;
   settingsService?: SettingsService;
 }
 
 export class DuplicationIntelligenceService extends BaseService {
-  private readonly llmRegistry?: LLMProviderRegistry;
+  private readonly llmRegistry?: GenerationPort;
   private readonly settingsService?: SettingsService;
 
   constructor(
@@ -98,9 +98,10 @@ export class DuplicationIntelligenceService extends BaseService {
   }
 
   /**
-   * Analyze two entity texts for duplication using LLM via registry (Story 29.5)
-   * Feature-flag gated: uses LLMProviderRegistry when ai.useRegistryForDedup is true.
-   * Falls back to existing AIProviderManager path otherwise.
+   * Analyze two entity texts for duplication using the LLM through the
+   * generation port (Story 29.5, AD-29). Feature-flag gated
+   * (`ai.useRegistryForDedup`); otherwise the AIProviderManager prompt path
+   * (also Ollama, with its embedding-cosine fallback) answers.
    */
   async analyzeDuplication(
     text1: string,
@@ -111,37 +112,27 @@ export class DuplicationIntelligenceService extends BaseService {
     );
 
     if ((useRegistry || forceRegistry) && this.llmRegistry) {
-      const modelId = await this.llmRegistry.selectModel('dedup');
-      if (modelId) {
-        try {
-          const result = await analyzeDuplicationViaLLM(
-            text1,
-            text2,
-            this.llmRegistry
-          );
-          logger.info('Dedup analysis via LLM registry', {
-            provider: modelId.split(':')[0],
-            isDuplicate: result.isDuplicate,
-          });
-          return result; // Mutually exclusive — do NOT also call SLM (AC #6)
-        } catch (err) {
-          logger.warn('LLM registry dedup failed, falling back', { err });
-          if (forceRegistry) {
-            return {
-              isDuplicate: false,
-              confidence: 0,
-              reasoning: 'AI provider unavailable',
-              method: 'error',
-            };
-          }
+      try {
+        const result = await analyzeDuplicationViaLLM(
+          text1,
+          text2,
+          this.llmRegistry
+        );
+        logger.info('Dedup analysis via generation port', {
+          provider: 'ollama',
+          isDuplicate: result.isDuplicate,
+        });
+        return result; // Mutually exclusive — do NOT also call SLM (AC #6)
+      } catch (err) {
+        logger.warn('LLM registry dedup failed, falling back', { err });
+        if (forceRegistry) {
+          return {
+            isDuplicate: false,
+            confidence: 0,
+            reasoning: 'AI provider unavailable',
+            method: 'error',
+          };
         }
-      } else if (forceRegistry) {
-        return {
-          isDuplicate: false,
-          confidence: 0,
-          reasoning: 'AI provider unavailable',
-          method: 'error',
-        };
       }
     }
 

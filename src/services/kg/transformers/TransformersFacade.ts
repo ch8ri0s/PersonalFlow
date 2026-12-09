@@ -1,9 +1,13 @@
 // SPDX-License-Identifier: EUPL-1.2
 /**
- * Public facade for the Transformers.js wrapper. Composes the six
- * sub-services (pipeline manager, embedding, text generation, entity
- * extraction, sender classification, duplication analysis) and delegates
- * each public method to the right one.
+ * Public facade for the Transformers.js wrapper. Composes the pipeline
+ * manager, embedding and text-generation sub-services and delegates each
+ * public method to the right one.
+ *
+ * Story 91.1 (AD-29): LLM entity extraction, sender classification and
+ * duplication analysis no longer run here — they generate on Ollama through
+ * `AIProviderManager` (the generation port). The bundled text pipeline stays
+ * until Story 91.3 removes it.
  *
  * Vector similarity search previously lived here (`findSimilar`, backed by
  * an in-memory linear scan over all embedded entities) but has been
@@ -33,9 +37,6 @@ import {
 } from './pipeline/TransformersPipelineManager';
 import { EmbeddingService } from './embeddings/EmbeddingService';
 import { TextGenerationService } from './text/TextGenerationService';
-import { EntityExtractionService } from './extraction/EntityExtractionService';
-import { SenderClassificationService } from './extraction/SenderClassificationService';
-import { DuplicationAnalysisService } from './extraction/DuplicationAnalysisService';
 import type { IsolatedInferenceClient } from '../../ai/process/protocol';
 
 const DEFAULT_CONFIG: TransformersConfig = {
@@ -51,9 +52,6 @@ export class TransformersFacade extends BaseService {
   private readonly pipelineManager: TransformersPipelineManager;
   private readonly embeddingService: EmbeddingService;
   private readonly textGenerationService: TextGenerationService;
-  private readonly entityExtractionService: EntityExtractionService;
-  private readonly senderClassificationService: SenderClassificationService;
-  private readonly duplicationAnalysisService: DuplicationAnalysisService;
 
   constructor(
     db: IDatabaseAccess,
@@ -74,15 +72,6 @@ export class TransformersFacade extends BaseService {
     );
     this.textGenerationService = new TextGenerationService(
       this.pipelineManager
-    );
-    this.entityExtractionService = new EntityExtractionService(
-      this.textGenerationService
-    );
-    this.senderClassificationService = new SenderClassificationService(
-      this.textGenerationService
-    );
-    this.duplicationAnalysisService = new DuplicationAnalysisService(
-      this.textGenerationService
     );
   }
 
@@ -126,35 +115,10 @@ export class TransformersFacade extends BaseService {
     return this.textGenerationService.generateChat(messages, options);
   }
 
-  extractEntitiesWithLLM(
-    text: string,
-    entityTypes?: string[]
-  ): Promise<ServiceResult<any[]>> {
-    return this.entityExtractionService.extractEntitiesWithLLM(
-      text,
-      entityTypes
-    );
-  }
-
-  classifySenderWithLLM(input: {
-    email: string;
-    displayName?: string;
-    headers?: Record<string, string>;
-  }) {
-    return this.senderClassificationService.classifySenderWithLLM(input);
-  }
-
   generateEntityEmbedding(
     entity: Entity
   ): Promise<ServiceResult<EmbeddingResult>> {
     return this.embeddingService.generateEntityEmbedding(entity);
-  }
-
-  analyzeForDuplication(entity1Text: string, entity2Text: string) {
-    return this.duplicationAnalysisService.analyzeForDuplication(
-      entity1Text,
-      entity2Text
-    );
   }
 
   protected async ensureInitialized(): Promise<ServiceResult<void>> {

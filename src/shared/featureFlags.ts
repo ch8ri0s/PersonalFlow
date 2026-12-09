@@ -14,10 +14,10 @@
  * - **Renderer**: the Cloud mode option, API-key entry/test/masked-key UI, and
  *   token-usage display are hidden (`AIProvidersPanel.parts.tsx`,
  *   `useAIProvidersPanel.ts`).
- * - **Runtime (fail closed)**: `LLMProviderRegistry` and `AIProviderManager`
- *   refuse to honor a stored `ai.mode === 'cloud'` (it resolves to `'local'`),
- *   never load cloud API keys from `SecureConfigService`, and never register a
- *   cloud provider — regardless of stored credentials or consent. IPC handlers
+ * - **Runtime (fail closed)**: since Story 91.1 (AD-29) no runtime code path
+ *   generates on a cloud provider at all — `AIProviderManager` always routes
+ *   generation to Ollama and `LLMProviderRegistry` is a stateless delegate
+ *   with no cloud SDK, key or consent read. IPC handlers
  *   `ai:saveApiKey` / `ai:testConnection` refuse cloud provider requests, and
  *   a stored cloud key no longer counts as a fallback that would allow
  *   deleting the local model (`aiProviderHandlers.ts`).

@@ -116,6 +116,41 @@ describe('createIPCEventClient', () => {
       expect(callback).toHaveBeenCalledWith({ firstName: 'Ada' });
     });
 
+    it('localAIStatusEvents delivers ai:localAIStatusChanged in the camelCase LocalAIStatus shape (Story 91.2)', async () => {
+      const { localAIStatusEvents } =
+        await import('../../../src/renderer/src/ipc/clients');
+      const callback = vi.fn();
+      localAIStatusEvents.on('localAIStatusChanged', callback);
+
+      const [channel, wrappedCb] = mockKg.on.mock.calls[0];
+      expect(channel).toBe('ai:localAIStatusChanged');
+      wrappedCb({
+        state: 'other_model_available',
+        model: 'qwen3.5:4b-q4_K_M',
+        found_model: 'llama3.1:8b',
+        ollama_version: '0.40.0',
+        min_version: '0.40.0',
+        total_memory_gb: 16,
+        memory_floor_gb: 8,
+        base_url: 'http://127.0.0.1:11434',
+        host_override_ignored: { value: '0.0.0.0', reason: 'not_loopback' },
+        checked_at: '2026-12-08T00:00:00.000Z',
+      });
+
+      expect(callback).toHaveBeenCalledWith({
+        state: 'other_model_available',
+        model: 'qwen3.5:4b-q4_K_M',
+        foundModel: 'llama3.1:8b',
+        ollamaVersion: '0.40.0',
+        minVersion: '0.40.0',
+        totalMemoryGb: 16,
+        memoryFloorGb: 8,
+        baseUrl: 'http://127.0.0.1:11434',
+        hostOverrideIgnored: { value: '0.0.0.0', reason: 'not_loopback' },
+        checkedAt: '2026-12-08T00:00:00.000Z',
+      });
+    });
+
     it('passes payload through unchanged when transformToCamelCase is disabled', () => {
       const client = createIPCEventClient<{ update: { first_name: string } }>({
         channelPrefix: 'contact',

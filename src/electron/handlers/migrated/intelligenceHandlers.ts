@@ -350,7 +350,7 @@ export function registerIntelligenceHandlers(
   });
 
   // ===== NATURAL LANGUAGE QUERY (Story 29.3) =====
-  // Lazily construct NLQueryService — rebuilt when llmRegistry changes (provider reconfiguration).
+  // Lazily construct NLQueryService over the generation port — rebuilt when the llmRegistry reference changes.
   // Promise-based guard prevents duplicate construction from concurrent requests.
   let nlQueryService:
     | import('../../../services/kg/intelligence/NLQueryService').NLQueryService

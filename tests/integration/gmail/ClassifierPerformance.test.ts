@@ -10,7 +10,7 @@
  * Both budgets are generous to absorb dev-machine variance. Real Gmail API
  * calls are stubbed via `vi.mock` so the latency we measure is purely the
  * classifier + extractor pipeline. The stage-2 LLM call is mocked with a
- * synthetic ~50ms latency to mimic Gemma 3 1B on a fast local box; the LLM
+ * synthetic ~50ms latency to mimic a local model on a fast box; the LLM
  * cap (100 calls) keeps total stage-2 time bounded.
  *
  * NOTE: gated with `it.skipIf(process.env.CI)` because CI machines are too
@@ -160,26 +160,21 @@ function buildMockGmailService(): MinimalGmailService {
   };
 }
 
-interface MinimalTransformersService {
-  classifySenderWithLLM: ReturnType<typeof vi.fn>;
+interface MinimalSenderClassifier {
+  classifySender: ReturnType<typeof vi.fn>;
 }
 
-function buildMockTransformersService(
-  latencyMs = 50
-): MinimalTransformersService {
+function buildMockSenderClassifier(latencyMs = 50): MinimalSenderClassifier {
   return {
-    classifySenderWithLLM: vi.fn(async (input: { email: string }) => {
+    classifySender: vi.fn(async (input: { email: string }) => {
       // Simulate LLM call latency.
       await new Promise((res) => setTimeout(res, latencyMs));
       const fixture = senderFixtures.find(
         (f) => f.email.toLowerCase() === input.email.toLowerCase()
       );
       return {
-        success: true,
-        data: {
-          classification: fixture?.expected ?? 'business_contact',
-          confidence: 0.9,
-        },
+        classification: fixture?.expected ?? 'business_contact',
+        confidence: 0.9,
       };
     }),
   };
@@ -323,8 +318,8 @@ describe.skipIf(process.env.CI)('Synthetic 1000-message scan perf', () => {
       gmailService as never,
       entityService as never
     );
-    const transformers = buildMockTransformersService(50);
-    service.setLlmFallback(transformers as never);
+    const classifier = buildMockSenderClassifier(50);
+    service.setLlmFallback(classifier as never);
 
     const start = performance.now();
     const finalProgress = await runScanToCompletion(service);

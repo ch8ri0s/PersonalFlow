@@ -1,29 +1,32 @@
 // SPDX-License-Identifier: EUPL-1.2
 /**
- * Story 51.2 (AC3/AC7) — the UU-1 kill shot.
+ * Story 51.2 (AC3/AC7), rebased on Story 91.1 (AD-29: Ollama is the only
+ * generation backend).
  *
- * With `ai.mode='local'` and NO Ollama, `IntelligenceServiceFacade.
- * enrichLinkedInProfile` must return a schema-valid `LinkedInRichProfile`
- * — not `provider_unavailable`, not `llm_call_failed`. Drives the REAL
+ * `IntelligenceServiceFacade.enrichLinkedInProfile` drives the REAL
  * facade → LinkedInProfileEnricher → AIProviderManager.chat() →
- * TransformersProvider → TransformersFacade → TextGenerationService chain
- * with only the HF pipeline mocked (faithful stub returning a Gemma-style
- * JSON reply; native-module-free per testing rules).
+ * OllamaProvider chain against a stubbed global fetch (an in-memory
+ * Ollama). With Ollama up it returns a schema-valid `LinkedInRichProfile`;
+ * with Ollama down it returns a typed `provider_unavailable` and never
+ * reroutes to the bundled model.
  *
  * Reuses Story 51.1's golden LinkedIn-text fixture (li-basic) as input.
  */
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
-import { AIProviderManager } from '../../../../../../src/services/ai/AIProviderManager';
-import { TransformersProvider } from '../../../../../../src/services/ai/TransformersProvider';
-import { IntelligenceServiceFacade } from '../../../../../../src/services/kg/IntelligenceServiceFacade';
-import type { IDatabaseAccess } from '../../../../../../src/types/IDatabaseAccess';
-import { createMockDatabase } from '../../../../../helpers/mockDatabase';
 
-vi.mock('@huggingface/transformers', () => ({
-  pipeline: vi.fn(),
-  env: { cacheDir: '', allowLocalModels: false },
+const hoisted = vi.hoisted(() => ({
+  generateChat: vi.fn(),
+}));
+
+vi.mock('../../../../../../src/services/kg/TransformersService', () => ({
+  TransformersService: class {
+    initialize = vi.fn(async () => {});
+    cleanup = vi.fn(async () => {});
+    generateEmbedding = vi.fn();
+    generateChat = hoisted.generateChat;
+  },
 }));
 
 vi.mock('../../../../../../src/utils/logger', () => ({
@@ -31,14 +34,28 @@ vi.mock('../../../../../../src/utils/logger', () => ({
   logError: vi.fn(),
 }));
 
+import { AIProviderManager } from '../../../../../../src/services/ai/AIProviderManager';
+import { IntelligenceServiceFacade } from '../../../../../../src/services/kg/IntelligenceServiceFacade';
+import { OLLAMA_NUM_CTX } from '../../../../../../src/services/ai/ollamaConfig';
+import type { IDatabaseAccess } from '../../../../../../src/types/IDatabaseAccess';
+import { createMockDatabase } from '../../../../../helpers/mockDatabase';
+import { createMachineIndependentStatus } from '../../../../../helpers/fakeLocalAIStatus';
+import {
+  installOllamaFetchStub,
+  type OllamaFetchStub,
+} from '../../../../../helpers/ollamaFetchStub';
+
+vi.unmock('fs');
+
 const FIXTURES = path.resolve(
   __dirname,
   '../../../../../../eval/prompts/fixtures/linkedin-text/profiles.json'
 );
 
-describe('enrichLinkedInProfile in local mode (Story 51.2, AC3)', () => {
+describe('enrichLinkedInProfile over the Ollama port (Story 51.2 / 91.1)', () => {
   let facade: IntelligenceServiceFacade;
-  let mockTextPipeline: ReturnType<typeof vi.fn>;
+  let manager: AIProviderManager;
+  let stub: OllamaFetchStub;
   let richProfileReply: string;
   let fixture: {
     id: string;
@@ -47,21 +64,42 @@ describe('enrichLinkedInProfile in local mode (Story 51.2, AC3)', () => {
     expected: Record<string, string>;
   };
 
-  beforeEach(async () => {
+  async function makeFacade(): Promise<void> {
+    const db = createMockDatabase() as unknown as IDatabaseAccess;
+    manager = new AIProviderManager(
+      db,
+      { preferredProvider: 'auto' },
+      undefined,
+      // Real status read against the stubbed Ollama (Story 91.2).
+      createMachineIndependentStatus()
+    );
+    await manager.initialize();
+    manager.stopPeriodicRetry();
+    // initialize() starts the first status read in the background; wait for
+    // it so the status reflects the stub's mode at facade creation.
+    await manager.getLocalAIStatus();
+
+    facade = new IntelligenceServiceFacade(
+      db,
+      {} as any, // entityService — unused by enrichLinkedInProfile
+      {} as any, // relationshipService — unused
+      {} as any, // searchService — unused
+      manager,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      { findById: vi.fn(), findAll: vi.fn() } as any // entityRepository stub
+    );
+  }
+
+  beforeEach(() => {
     const fixtures = JSON.parse(fs.readFileSync(FIXTURES, 'utf8'));
     fixture = fixtures.find((f: { id: string }) => f.id === 'li-basic');
     expect(fixture).toBeDefined();
 
-    mockTextPipeline = vi.fn();
-    const { pipeline } = await import('@huggingface/transformers');
-    (pipeline as any).mockImplementation((task: string) =>
-      task === 'text-generation'
-        ? Promise.resolve(mockTextPipeline)
-        : Promise.resolve(vi.fn())
-    );
-
-    // Faithful Gemma-style reply: the model emits the rich-profile JSON the
-    // extractor's system prompt demands, derived from the golden fixture.
+    // The model emits the rich-profile JSON the extractor's system prompt
+    // demands, derived from the golden fixture.
     richProfileReply = JSON.stringify({
       first_name: fixture.expected.first_name,
       last_name: fixture.expected.last_name,
@@ -81,37 +119,17 @@ describe('enrichLinkedInProfile in local mode (Story 51.2, AC3)', () => {
       emails: [],
       phones: [],
     });
-    mockTextPipeline.mockResolvedValue([
-      { generated_text: [{ role: 'assistant', content: richProfileReply }] },
-    ]);
-
-    const db = createMockDatabase() as unknown as IDatabaseAccess;
-
-    // Real manager in strict local mode with ONLY the real transformers
-    // provider registered — "no Ollama installed".
-    const manager = new AIProviderManager(db, { mode: 'local' });
-    const transformersProvider = new TransformersProvider(db);
-    await transformersProvider.initialize();
-    (manager as any).providers.clear();
-    (manager as any).providers.set('transformers', transformersProvider);
-    (manager as any).activeProviderName = 'transformers';
-    (manager as any).isInitialized = true;
-
-    facade = new IntelligenceServiceFacade(
-      db,
-      {} as any, // entityService — unused by enrichLinkedInProfile
-      {} as any, // relationshipService — unused
-      {} as any, // searchService — unused
-      manager,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      { findById: vi.fn(), findAll: vi.fn() } as any // entityRepository stub
-    );
+    stub = installOllamaFetchStub({ kind: 'reply', content: richProfileReply });
   });
 
-  it('returns a schema-valid rich profile — not provider_unavailable, not llm_call_failed', async () => {
+  afterEach(async () => {
+    await manager?.cleanup();
+    stub.restore();
+    vi.clearAllMocks();
+  });
+
+  it('returns a schema-valid rich profile from Ollama', async () => {
+    await makeFacade();
     const result = await facade.enrichLinkedInProfile({
       visibleText: fixture.visible_text,
       profileUrl: fixture.profile_url,
@@ -119,7 +137,7 @@ describe('enrichLinkedInProfile in local mode (Story 51.2, AC3)', () => {
 
     expect(result.error).toBeUndefined();
     expect(result.success).toBe(true);
-    expect(result.provider).toBe('transformers');
+    expect(result.provider).toBe('ollama');
     expect(result.data).toMatchObject({
       first_name: fixture.expected.first_name,
       last_name: fixture.expected.last_name,
@@ -131,41 +149,60 @@ describe('enrichLinkedInProfile in local mode (Story 51.2, AC3)', () => {
     expect(result.data?.experiences[0]?.is_current).toBe(true);
   });
 
-  it('preserves role separation end-to-end (AC2) — system turn reaches the pipeline', async () => {
+  it('preserves role separation (AC2) and sends the pinned request contract', async () => {
+    await makeFacade();
     await facade.enrichLinkedInProfile({
       visibleText: fixture.visible_text,
       profileUrl: fixture.profile_url,
     });
 
-    const [pipelineMessages] = mockTextPipeline.mock.calls[0];
-    expect(pipelineMessages[0].role).toBe('system');
-    expect(pipelineMessages[0].content).toContain('snake_case');
-    expect(pipelineMessages[1].role).toBe('user');
-    expect(pipelineMessages[1].content).toContain(fixture.profile_url);
+    const body = stub.chatCalls()[0].body!;
+    expect(body.messages[0].role).toBe('system');
+    expect(body.messages[0].content).toContain('snake_case');
+    expect(body.messages[1].role).toBe('user');
+    expect(body.messages[1].content).toContain(fixture.profile_url);
+    expect(body.think).toBe(false);
+    expect(body.options.num_ctx).toBe(OLLAMA_NUM_CTX);
   });
 
-  it('does NOT reroute to any other provider (AC7 strict no-fallback)', async () => {
-    mockTextPipeline.mockRejectedValue(new Error('generation failed'));
+  it('returns provider_unavailable when Ollama is down — no reroute to the bundled model (AC7)', async () => {
+    stub.setMode({ kind: 'down' });
+    await makeFacade();
 
     const result = await facade.enrichLinkedInProfile({
       visibleText: fixture.visible_text,
     });
 
-    // Typed failure from the local provider — never a silent reroute.
+    expect(result.success).toBe(false);
+    expect(result.error).toBe('provider_unavailable');
+    expect(stub.chatCalls()).toHaveLength(0);
+    expect(hoisted.generateChat).not.toHaveBeenCalled();
+  });
+
+  it('returns llm_call_failed when the chat call itself fails', async () => {
+    await makeFacade(); // probe succeeds while Ollama is up
+    stub.setMode({ kind: 'status', status: 500, error: 'generation failed' });
+
+    const result = await facade.enrichLinkedInProfile({
+      visibleText: fixture.visible_text,
+    });
+
     expect(result.success).toBe(false);
     expect(result.error).toBe('llm_call_failed');
+    expect(hoisted.generateChat).not.toHaveBeenCalled();
   });
 
   describe('truncation-aware retry budget (DW-10)', () => {
-    const reply = (content: string) => [
-      { generated_text: [{ role: 'assistant', content }] },
-    ];
-
-    it('retries a reply cut off by the 512 budget with max_new_tokens 1024 and returns the profile', async () => {
+    it('retries a truncated reply with num_predict 1024 and returns the profile', async () => {
       // First reply: the budget ran out mid-object (no closing brace).
-      mockTextPipeline.mockResolvedValueOnce(
-        reply(richProfileReply.slice(0, richProfileReply.indexOf('"skills"')))
-      );
+      stub.setMode({
+        kind: 'replies',
+        contents: [
+          richProfileReply.slice(0, richProfileReply.indexOf('"skills"')),
+          richProfileReply,
+        ],
+      });
+      await makeFacade();
 
       const result = await facade.enrichLinkedInProfile({
         visibleText: fixture.visible_text,
@@ -177,24 +214,32 @@ describe('enrichLinkedInProfile in local mode (Story 51.2, AC3)', () => {
         first_name: fixture.expected.first_name,
         current_company: fixture.expected.current_company,
       });
-      expect(mockTextPipeline).toHaveBeenCalledTimes(2);
-      expect(mockTextPipeline.mock.calls[0][1].max_new_tokens).toBe(512);
-      expect(mockTextPipeline.mock.calls[1][1].max_new_tokens).toBe(1024);
+      const chats = stub.chatCalls();
+      expect(chats).toHaveLength(2);
+      // First call: the shipped chat budget; retry: raised budget.
+      expect(chats[0].body!.options.num_predict).toBe(512);
+      expect(chats[1].body!.options.num_predict).toBe(1024);
     });
 
-    it('keeps max_new_tokens 512 on the retry of a schema-only failure', async () => {
-      mockTextPipeline.mockResolvedValueOnce(
-        reply(JSON.stringify({ experiences: [{ title: 'No company' }] }))
-      );
+    it('does not raise the budget on the retry of a schema-only failure', async () => {
+      stub.setMode({
+        kind: 'replies',
+        contents: [
+          JSON.stringify({ experiences: [{ title: 'No company' }] }),
+          richProfileReply,
+        ],
+      });
+      await makeFacade();
 
       const result = await facade.enrichLinkedInProfile({
         visibleText: fixture.visible_text,
       });
 
       expect(result.success).toBe(true);
-      expect(mockTextPipeline).toHaveBeenCalledTimes(2);
-      expect(mockTextPipeline.mock.calls[0][1].max_new_tokens).toBe(512);
-      expect(mockTextPipeline.mock.calls[1][1].max_new_tokens).toBe(512);
+      const chats = stub.chatCalls();
+      expect(chats).toHaveLength(2);
+      expect(chats[0].body!.options.num_predict).toBe(512);
+      expect(chats[1].body!.options.num_predict).toBe(512);
     });
   });
 });

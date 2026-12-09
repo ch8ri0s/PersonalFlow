@@ -45,4 +45,4 @@ Unit tests colocate under `__tests__/` (mocked deps, vitest `node` project). Int
 ## Troubleshooting
 
 - **SQLITE_CORRUPT / SQLITE_LOCKED**: see `src/database/CLAUDE.md` (dev DB reset, `DatabaseManager.getInstance()`)
-- **Ollama connection failed**: falls back to Transformers.js automatically
+- **Ollama connection failed**: generation does NOT fall back to Transformers.js (AD-29). Port methods throw `AIModeProviderUnavailableError('ollama','ollama_unreachable')` and callers degrade (NL query → `NO_PROVIDER`, extraction → `[]`, dedup → embedding cosine, sender → `business_contact`/0). Embeddings never depend on Ollama.

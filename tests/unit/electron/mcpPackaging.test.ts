@@ -30,9 +30,11 @@ import {
   buildCodexSnippet,
   buildMcpClientConfigJson,
   hostArgs,
+  launchPathRefusal,
   profileArgs,
   resolveMcpLaunchConfig,
   resolveMcpServerPath,
+  resolveSnippetRefusal,
   shellQuote,
 } from '../../../src/electron/mcp/mcpLaunchConfig';
 
@@ -43,6 +45,23 @@ const builderConfig = require_('../../../electron-builder.config.cjs');
 const packageJson = require_('../../../package.json');
 
 const MCP_GLOB = 'dist-mcp/**/*';
+
+// The runner's own execPath is a toolchain node (nvm, Homebrew), which the
+// AD-26 refusal rejects (Story 92.1). Packaged cases run as an installed app.
+const REAL_EXEC_PATH = process.execPath;
+const INSTALLED_EXEC_PATH =
+  '/Applications/PersonalFLOW.app/Contents/MacOS/PersonalFLOW';
+
+function setExecPath(value: string) {
+  Object.defineProperty(process, 'execPath', {
+    value,
+    configurable: true,
+    writable: true,
+  });
+}
+
+beforeEach(() => setExecPath(INSTALLED_EXEC_PATH));
+afterEach(() => setExecPath(REAL_EXEC_PATH));
 
 describe('MCP packaging', () => {
   afterEach(() => {
@@ -288,7 +307,7 @@ describe('buildMcpClientConfigJson', () => {
   });
 
   it('emits a config whose command, args and env match the resolver, without --host (D4)', () => {
-    const parsed = JSON.parse(buildMcpClientConfigJson());
+    const parsed = JSON.parse(buildMcpClientConfigJson()!);
     const resolved = resolveMcpLaunchConfig();
     const server = parsed.mcpServers[MCP_SERVER_KEY];
 
@@ -304,7 +323,7 @@ describe('buildMcpClientConfigJson', () => {
       '/Applications/App.app/Resources/app.asar'
     );
 
-    const parsed = JSON.parse(buildMcpClientConfigJson());
+    const parsed = JSON.parse(buildMcpClientConfigJson()!);
     const server = parsed.mcpServers[MCP_SERVER_KEY];
 
     expect(server.args[0]).toContain('app.asar.unpacked');
@@ -322,7 +341,7 @@ describe('named-assistant snippets (Story 70.5, D4)', () => {
   });
 
   it('Claude Code: a claude mcp add command with --host, --profile and --descriptor', () => {
-    const snippet = buildClaudeCodeSnippet();
+    const snippet = buildClaudeCodeSnippet()!;
     expect(snippet).toMatch(
       /^claude mcp add --scope user personalflow -- node /
     );
@@ -339,7 +358,7 @@ describe('named-assistant snippets (Story 70.5, D4)', () => {
     mockApp.getAppPath.mockReturnValue(
       '/Applications/My App.app/Contents/Resources/app.asar'
     );
-    const snippet = buildClaudeCodeSnippet();
+    const snippet = buildClaudeCodeSnippet()!;
     expect(snippet).toContain('-e ELECTRON_RUN_AS_NODE=1 personalflow --');
     expect(snippet).toContain(
       "'/Applications/My App.app/Contents/Resources/app.asar.unpacked/dist-mcp/mcp/server.js'"
@@ -347,7 +366,7 @@ describe('named-assistant snippets (Story 70.5, D4)', () => {
   });
 
   it('Codex: a config.toml table with --host codex-cli, --profile and --descriptor', () => {
-    const lines = buildCodexSnippet().split('\n');
+    const lines = buildCodexSnippet('codex-cli')!.split('\n');
     expect(lines[0]).toBe('[mcp_servers.personalflow]');
     expect(lines[1]).toBe('command = "node"');
     expect(lines[2]).toBe(
@@ -371,7 +390,7 @@ describe('named-assistant snippets (Story 70.5, D4)', () => {
     mockApp.getAppPath.mockReturnValue(
       '/Applications/App.app/Resources/app.asar'
     );
-    expect(buildCodexSnippet().split('\n')[3]).toBe(
+    expect(buildCodexSnippet('codex-cli')!.split('\n')[3]).toBe(
       'env = { ELECTRON_RUN_AS_NODE = "1" }'
     );
   });
@@ -379,5 +398,106 @@ describe('named-assistant snippets (Story 70.5, D4)', () => {
   it('shellQuote escapes single quotes', () => {
     expect(shellQuote("it's")).toBe(`'it'\\''s'`);
     expect(shellQuote('plain/path-1.js')).toBe('plain/path-1.js');
+  });
+});
+
+describe('launch-path refusal (AD-26, Story 92.1)', () => {
+  beforeEach(() => {
+    mockApp.isPackaged = true;
+    mockApp.getAppPath.mockReturnValue(
+      '/Applications/PersonalFLOW.app/Contents/Resources/app.asar'
+    );
+  });
+
+  afterEach(() => {
+    mockApp.isPackaged = false;
+    mockApp.getAppPath.mockReturnValue('/repo');
+  });
+
+  it('renders every snippet from /Applications', () => {
+    expect(resolveSnippetRefusal()).toBeNull();
+    expect(buildMcpClientConfigJson()).not.toBeNull();
+    expect(buildClaudeCodeSnippet()).not.toBeNull();
+    expect(buildCodexSnippet('codex-cli')).not.toBeNull();
+  });
+
+  it('refuses every snippet while the app is translocated', () => {
+    const translocated =
+      '/private/var/folders/ab/xyz/T/AppTranslocation/1234-ABCD/d/PersonalFLOW.app';
+    setExecPath(`${translocated}/Contents/MacOS/PersonalFLOW`);
+    mockApp.getAppPath.mockReturnValue(
+      `${translocated}/Contents/Resources/app.asar`
+    );
+
+    expect(resolveSnippetRefusal()).toBe('translocated');
+    expect(buildMcpClientConfigJson()).toBeNull();
+    expect(buildClaudeCodeSnippet()).toBeNull();
+    expect(buildCodexSnippet('codex-cli')).toBeNull();
+  });
+
+  it('refuses a translocated proxy path even when the command looks stable', () => {
+    mockApp.getAppPath.mockReturnValue(
+      '/private/var/folders/x/AppTranslocation/1/d/PersonalFLOW.app/Contents/Resources/app.asar'
+    );
+    expect(resolveSnippetRefusal()).toBe('translocated');
+  });
+
+  it.each([
+    ['Homebrew Cellar', '/opt/homebrew/Cellar/personalflow/1.2.3/PersonalFLOW'],
+    [
+      'dev Electron',
+      '/repo/node_modules/electron/dist/Electron.app/Contents/MacOS/Electron',
+    ],
+    ['nvm', '/Users/u/.nvm/versions/node/v22.0.0/bin/node'],
+    ['AppImage mount', '/media/u/.mount_PersonXy12/personalflow'],
+    [
+      'Squirrel',
+      String.raw`C:\Users\u\AppData\Local\PersonalFLOW\app-1.2.3\PersonalFLOW.exe`,
+    ],
+  ])('refuses a toolchain or versioned command (%s)', (_label, command) => {
+    expect(
+      launchPathRefusal({
+        command,
+        serverPath:
+          '/Applications/PersonalFLOW.app/Contents/Resources/app.asar.unpacked/dist-mcp/mcp/server.js',
+        packaged: true,
+      })
+    ).toBe('unstable-path');
+  });
+
+  it('prefers translocated over unstable-path', () => {
+    expect(
+      launchPathRefusal({
+        command: '/x/AppTranslocation/1/d/node_modules/electron/dist/Electron',
+        serverPath: '/x/server.js',
+        packaged: true,
+      })
+    ).toBe('translocated');
+  });
+
+  it.each([
+    '/Applications/PersonalFLOW.app/Contents/MacOS/PersonalFLOW',
+    '/Users/u/Applications/myapp-1.2.3/PersonalFLOW',
+    String.raw`C:\Program Files\PersonalFLOW\PersonalFLOW.exe`,
+  ])('accepts a stable packaged command (%s)', (command) => {
+    expect(
+      launchPathRefusal({ command, serverPath: '/a/server.js', packaged: true })
+    ).toBeNull();
+  });
+
+  it('never refuses a dev checkout, which runs node on purpose', () => {
+    mockApp.isPackaged = false;
+    setExecPath(
+      '/repo/node_modules/electron/dist/Electron.app/Contents/MacOS/Electron'
+    );
+    expect(resolveMcpLaunchConfig().command).toBe('node');
+    expect(resolveSnippetRefusal()).toBeNull();
+    expect(
+      launchPathRefusal({
+        command: '/opt/homebrew/Cellar/node/22/bin/node',
+        serverPath: '/repo/dist-mcp/mcp/server.js',
+        packaged: false,
+      })
+    ).toBeNull();
   });
 });

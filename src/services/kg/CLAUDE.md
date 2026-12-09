@@ -32,9 +32,9 @@ Live LLM prompts are inline in `transformers/extraction/*`, `intelligence/linked
 
 ## Local-first AI/LLM stack
 
-- Text generation: `onnx-community/gemma-3-1b-it-ONNX` (1B params, q4 quantized) — mind the chat-template token budget.
-- Embeddings: `Xenova/all-MiniLM-L6-v2` (384 dimensions, stored as SQLite BLOBs).
-- Provider: `AIProviderManager` — Ollama first, falls back to Transformers.js automatically.
+- Text generation: the user's Ollama only (AD-29), through ONE port — `AIProviderManager` over `OllamaProvider`. Model tag, base URL, `num_ctx` and per-task `think` live in `src/services/ai/ollamaConfig.ts` (the one constant module); the model comes from `ai.model` via `resolveOllamaModel`. Callers depend on the `GenerationPort` type; `LLMProviderRegistry` is a stateless delegate. Never import `ai` / an Ollama client outside the port files.
+- The prompt-level services in `transformers/extraction/*` depend on `TextGenerationPort`; production backs them with the Ollama adapter (`ai/helpers/OllamaTextGenerationAdapter.ts`). The bundled Gemma pipeline is unreachable for generation (removed in 91.3).
+- Embeddings: `Xenova/all-MiniLM-L6-v2` (384 dimensions, stored as SQLite BLOBs) on Transformers.js — never Ollama.
 
 ## Domain semantics worth knowing before editing
 

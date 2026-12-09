@@ -14,6 +14,7 @@ import { logger } from '../../../utils/logger';
 import { SecureConfigService } from '../../../services/kg/SecureConfigService';
 import { CLOUD_AI_PROVIDERS_ENABLED } from '../../../shared/featureFlags';
 import { getSharedAuditLogService } from './privacyHandlers';
+import { registerLocalAIStatusHandlers } from './localAIStatusHandlers';
 
 const VALID_PROVIDERS = ['anthropic', 'openai', 'mistral'] as const;
 type AIProviderName = (typeof VALID_PROVIDERS)[number];
@@ -181,19 +182,6 @@ function getSecureConfigService(
   return new SecureConfigService(services.db);
 }
 
-/** True when a local Ollama daemon answers within the probe timeout. */
-async function hasOllamaFallback(): Promise<boolean> {
-  try {
-    const response = await globalThis.fetch('http://localhost:11434/api/tags', {
-      method: 'GET',
-      signal: AbortSignal.timeout(2_000),
-    });
-    return response.ok;
-  } catch {
-    return false; // Ollama not available
-  }
-}
-
 /** True when global cloud consent has been granted. */
 async function hasCloudConsent(
   services: AiProviderHandlerServices
@@ -237,7 +225,8 @@ async function findCloudFallback(
 async function hasExternalFallback(
   services: AiProviderHandlerServices
 ): Promise<{ available: boolean; fallback_provider?: string }> {
-  if (await hasOllamaFallback()) {
+  // Local AI `ready` (cached status read, never a probe — Story 91.2).
+  if ((await services.aiProviderManager?.canChat()) === true) {
     return { available: true, fallback_provider: 'Ollama' };
   }
 
@@ -266,6 +255,10 @@ export function registerAiProviderHandlers(
     service: () => getSecureConfigService(services),
     error: 'Database not available',
   };
+
+  // Local AI status (Story 91.2): `ai:getLocalAIStatus` + the legacy
+  // `ai:getOllamaStatus` adapter.
+  registerLocalAIStatusHandlers(factory, services);
 
   // AI Provider: Save API Key
   factory.register({

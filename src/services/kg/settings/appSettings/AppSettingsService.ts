@@ -32,6 +32,10 @@ import { extractEntities } from '../helpers/extractEntities';
 import { MCP_CONSENT_DEFAULT_SETTINGS } from './mcpConsentDefaults';
 import { UI_DEFAULT_SETTINGS } from './uiDefaults';
 import { PRIVACY_DEFAULT_SETTINGS } from './privacyDefaults';
+import {
+  AI_MODE_DEFAULT,
+  OLLAMA_DEFAULT_MODEL,
+} from '../../../ai/ollamaConfig';
 import type {
   AppSettingsServiceServices,
   SettingEntity,
@@ -425,17 +429,18 @@ export class AppSettingsService extends BaseService {
       },
       {
         key: 'ai.model',
-        value: 'embedded',
+        value: OLLAMA_DEFAULT_MODEL,
         category: 'ai',
-        description: 'AI model to use (embedded or openai)',
+        description:
+          'Ollama model tag used for all text generation (chat, plain-language questions, extraction, sender classification, duplicate analysis).',
         is_user_configurable: true,
       },
       {
         key: 'ai.mode',
-        value: 'local',
+        value: AI_MODE_DEFAULT,
         category: 'ai',
         description:
-          'User-selected AI mode: local (in-app SLM), cloud (Anthropic/OpenAI/Mistral), or ollama. Embeddings, entity extraction, and duplicate detection always run locally regardless of this setting.',
+          'AI mode. Text generation always runs on the local Ollama install (AD-29); embeddings and semantic search always run in-app on Transformers.js.',
         is_user_configurable: true,
       },
       {

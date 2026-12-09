@@ -17,6 +17,7 @@
  */
 
 import type { ServiceResult } from '../createIPCClient';
+import type { LocalAIStatus } from '../events/aiEvents';
 import type { EngagementSuggestion } from '../../components/intelligence/types/connectionRecommendationTypes';
 
 // =============================================================================
@@ -331,10 +332,20 @@ export interface AIHardwareOperations {
   getHardwareProfile: () => Promise<ServiceResult<unknown>>;
 
   /**
-   * Get Ollama service status and availability
+   * Legacy Ollama install/running flags, derived from the local AI status
+   * (no probe). Removed with the old Settings panels by Story 91.10.
    * Channel: ai:getOllamaStatus
    */
   getOllamaStatus: () => Promise<ServiceResult<unknown>>;
+
+  /**
+   * The local AI status (eight states, Story 91.2). `recheck` forces a
+   * fresh read; otherwise the main process serves its cache.
+   * Channel: ai:getLocalAIStatus
+   */
+  getLocalAIStatus: (params?: {
+    recheck?: boolean;
+  }) => Promise<ServiceResult<LocalAIStatus>>;
 
   /**
    * Reset the cached hardware profile

@@ -26,10 +26,9 @@ import {
  *
  * Provider-agnostic by design: it depends only on a narrow `{ chat() }` port,
  * so the "smarter model" is purely a configuration choice — the same code runs
- * against local gemma-3-1b, a bigger local Ollama model, or (with explicit
- * consent) a cloud model, via `AIProviderManager.chat()` which already honours
- * the `ai.mode` setting. Nothing here relaxes the privacy posture; the caller
- * chooses which provider the content is routed to.
+ * against whichever local Ollama model `ai.model` names, via
+ * `AIProviderManager.chat()` (AD-29: Ollama is the only generation backend).
+ * Nothing here relaxes the privacy posture.
  */
 
 /** Narrow port over AIProviderManager.chat — keeps this unit trivially testable. */
@@ -155,8 +154,7 @@ export class LinkedInProfileLLMExtractor {
         // Retry-rate observability (review follow-up): successful retries
         // are the key prompt-quality signal for Story 51.7's ratchet.
         // `first_attempt_truncated` is an observed fact about the first reply
-        // in every ai.mode — NOT "raised budget used": Ollama and cloud chat
-        // ignore the budget hint (DW-10).
+        // — the raised budget reaches Ollama as `num_predict` (DW-10).
         const logger = (await import('../../../../utils/logger')).logger;
         logger.info(
           '[LinkedInProfileLLMExtractor] rich-profile extraction recovered after one retry',

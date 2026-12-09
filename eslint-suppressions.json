@@ -112,7 +112,7 @@
   },
   "src/electron/handlers/migrated/ChatHandlerRuntime.ts": {
     "@typescript-eslint/no-explicit-any": {
-      "count": 5
+      "count": 4
     }
   },
   "src/electron/handlers/migrated/ai-services.types.ts": {
@@ -287,7 +287,7 @@
   },
   "src/electron/handlers/migrated/intelligence-services.types.ts": {
     "@typescript-eslint/no-explicit-any": {
-      "count": 3
+      "count": 2
     }
   },
   "src/electron/handlers/migrated/merge-field-selection-services.types.ts": {
@@ -750,14 +750,6 @@
   "src/plugins/gmail/scanning/GmailScanAdapter.ts": {
     "@typescript-eslint/prefer-readonly": {
       "count": 3
-    }
-  },
-  "src/plugins/gmail/services/GmailScanService.ts": {
-    "@typescript-eslint/prefer-optional-chain": {
-      "count": 1
-    },
-    "@typescript-eslint/prefer-readonly": {
-      "count": 7
     }
   },
   "src/plugins/gmail/services/GmailScanSkipCache.ts": {
@@ -2758,19 +2750,6 @@
       "count": 1
     }
   },
-  "src/services/ai/OllamaProvider.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 2
-    },
-    "@typescript-eslint/prefer-readonly": {
-      "count": 1
-    }
-  },
-  "src/services/ai/TransformersProvider.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 1
-    }
-  },
   "src/services/ai/helpers/TransformersHelpers.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 1
@@ -3240,9 +3219,6 @@
     },
     "@typescript-eslint/prefer-optional-chain": {
       "count": 1
-    },
-    "@typescript-eslint/prefer-readonly": {
-      "count": 3
     }
   },
   "src/services/kg/intelligence/EmbeddingQueue.ts": {
@@ -3261,9 +3237,6 @@
   "src/services/kg/intelligence/EntityExtractionService.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 9
-    },
-    "unicorn/prefer-string-replace-all": {
-      "count": 1
     }
   },
   "src/services/kg/intelligence/ExtractionQueue.ts": {
@@ -3638,7 +3611,7 @@
   },
   "src/services/kg/transformers/TransformersFacade.ts": {
     "@typescript-eslint/no-explicit-any": {
-      "count": 2
+      "count": 1
     }
   },
   "src/services/kg/transformers/TransformersFacade.types.ts": {
@@ -4084,7 +4057,7 @@
       "count": 34
     },
     "@typescript-eslint/no-redundant-type-constituents": {
-      "count": 35
+      "count": 32
     }
   },
   "src/types/services/ai.types.ts": {

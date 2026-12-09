@@ -74,7 +74,7 @@ describe('useContactTextSearch', () => {
       expect(mockSearchClient.contacts).toHaveBeenCalledWith({
         query: 'Joh',
         entityTypes: ['Contact', 'Company'],
-        limit: 50,
+        limit: 51,
       });
     });
 
@@ -194,7 +194,8 @@ describe('useContactTextSearch', () => {
       expect(mockSearchClient.contacts).toHaveBeenCalledWith({
         query: '079 123 45 67',
         entityTypes: ['Contact', 'Company'],
-        limit: 50,
+        // One row past the cap of 50 (Story 90.3).
+        limit: 51,
       });
       expect(result.current.results.map((r) => r.entity.id)).toEqual(['c-ch']);
       expect(result.current.error).toBeNull();
@@ -450,8 +451,18 @@ describe('useContactTextSearch', () => {
       expect(mockSearchClient.contacts).toHaveBeenCalledTimes(1);
     });
 
-    it('should accept custom result limit', async () => {
-      mockSearchClient.contacts.mockResolvedValue({ success: true, data: [] });
+    it('caps a custom limit at 99 so hasMore still works at the channel max', async () => {
+      mockSearchClient.contacts.mockResolvedValue({
+        success: true,
+        data: Array.from({ length: 100 }, (_, i) => ({
+          entity: {
+            id: `c${i}`,
+            type: 'Contact',
+            name: `C${i}`,
+            properties: {},
+          },
+        })),
+      });
 
       const { result } = renderHook(() => useContactTextSearch({ limit: 100 }));
 
@@ -469,6 +480,139 @@ describe('useContactTextSearch', () => {
         entityTypes: ['Contact', 'Company'],
         limit: 100,
       });
+      expect(result.current.results).toHaveLength(99);
+      expect(result.current.hasMore).toBe(true);
+    });
+
+    it('searches only the entity types asked for', async () => {
+      mockSearchClient.contacts.mockResolvedValue({ success: true, data: [] });
+
+      const { result } = renderHook(() =>
+        useContactTextSearch({ entityTypes: ['Contact'] })
+      );
+
+      act(() => {
+        result.current.setSearchQuery('ann');
+      });
+
+      await act(async () => {
+        vi.advanceTimersByTime(150);
+        await vi.runAllTimersAsync();
+      });
+
+      expect(mockSearchClient.contacts).toHaveBeenCalledWith({
+        query: 'ann',
+        entityTypes: ['Contact'],
+        limit: 51,
+      });
+    });
+  });
+
+  describe('more results (Story 90.3)', () => {
+    const hit = (id: string, name: string) => ({
+      entity: { id, type: 'Contact', name, properties: {} },
+    });
+
+    async function search(
+      hook: { current: ReturnType<typeof useContactTextSearch> },
+      query: string
+    ) {
+      act(() => {
+        hook.current.setSearchQuery(query);
+      });
+      await act(async () => {
+        vi.advanceTimersByTime(150);
+        await vi.runAllTimersAsync();
+      });
+    }
+
+    it('asks for one row past the cap, shows the cap and flags more', async () => {
+      mockSearchClient.contacts.mockResolvedValue({
+        success: true,
+        data: [hit('a', 'Ann'), hit('b', 'Ben'), hit('c', 'Cy')],
+      });
+      const { result } = renderHook(() => useContactTextSearch({ limit: 2 }));
+
+      await search(result, '@gmail.com');
+
+      expect(mockSearchClient.contacts).toHaveBeenCalledWith({
+        query: '@gmail.com',
+        entityTypes: ['Contact', 'Company'],
+        limit: 3,
+      });
+      expect(result.current.results.map((r) => r.entity.id)).toEqual([
+        'a',
+        'b',
+      ]);
+      expect(result.current.hasMore).toBe(true);
+    });
+
+    it('does not flag more when everything fits, and resets on clear and errors', async () => {
+      mockSearchClient.contacts.mockResolvedValueOnce({
+        success: true,
+        data: [hit('a', 'Ann'), hit('b', 'Ben'), hit('c', 'Cy')],
+      });
+      const { result } = renderHook(() => useContactTextSearch({ limit: 2 }));
+      await search(result, 'a');
+      expect(result.current.hasMore).toBe(true);
+
+      act(() => {
+        result.current.clearSearch();
+      });
+      expect(result.current.hasMore).toBe(false);
+
+      mockSearchClient.contacts.mockResolvedValueOnce({
+        success: true,
+        data: [hit('a', 'Ann'), hit('b', 'Ben'), hit('c', 'Cy')],
+      });
+      await search(result, 'b');
+      expect(result.current.hasMore).toBe(true);
+      mockSearchClient.contacts.mockResolvedValueOnce({
+        success: false,
+        error: 'boom',
+      });
+      await search(result, 'bo');
+      expect(result.current.hasMore).toBe(false);
+
+      mockSearchClient.contacts.mockResolvedValueOnce({
+        success: true,
+        data: [hit('a', 'Ann'), hit('b', 'Ben'), hit('c', 'Cy')],
+      });
+      await search(result, 'c');
+      expect(result.current.hasMore).toBe(true);
+      mockSearchClient.contacts.mockRejectedValueOnce(new Error('down'));
+      await search(result, 'cy');
+      expect(result.current.hasMore).toBe(false);
+
+      mockSearchClient.contacts.mockResolvedValueOnce({
+        success: true,
+        data: [hit('a', 'Ann'), hit('b', 'Ben'), hit('c', 'Cy')],
+      });
+      await search(result, 'd');
+      expect(result.current.hasMore).toBe(true);
+      act(() => {
+        result.current.setSearchQuery('');
+      });
+      expect(result.current.hasMore).toBe(false);
+
+      mockSearchClient.contacts.mockResolvedValueOnce({
+        success: true,
+        data: [hit('a', 'Ann')],
+      });
+      await search(result, 'ann');
+      expect(result.current.hasMore).toBe(false);
+    });
+
+    it('highlights an accented name from an unaccented query', async () => {
+      mockSearchClient.contacts.mockResolvedValue({
+        success: true,
+        data: [hit('z', 'Chloé Zoé')],
+      });
+      const { result } = renderHook(() => useContactTextSearch());
+
+      await search(result, 'ZOE');
+
+      expect(result.current.results[0].highlightRanges?.name).toEqual([[6, 9]]);
     });
   });
 

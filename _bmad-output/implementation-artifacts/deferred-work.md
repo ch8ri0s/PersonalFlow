@@ -4533,6 +4533,23 @@ severity: low
 reason: `NL_QUERY_TIMEOUT`, `RATE_LIMITED` and `SERVICE_UNAVAILABLE` fall through to the palette's `parseError` sentence ("I couldn't understand that query — try rephrasing") and to the chat's generic error. Rephrasing fixes none of them. Pre-existing; add one sentence per code (en + fr) at both entry points.
 status: open
 
+### DW-1060: The phone leg ignores the contact form's `properties.phones` list
+
+origin: Story 90.3 review (blind hunter, edge-case hunter), 2026-12-09
+location: src/repositories/ContactPhoneRepository.ts (`listContactPhones`)
+source_spec: `_bmad-output/implementation-artifacts/spec-90-3-find-a-contact-by-name-or-email-with-no-model.md`
+severity: low
+reason: Story 90.3 made the email leg read the contact form's `properties.emails[{address}]` list next to linked `Email` entities. The phone leg (Story 90.4) still reads only `has_phone` Phone entities, so a number kept only in `properties.phones[{number}]` (`contactProposalFields.ts`) is not found by phone. Add the same `json_each` branch to `listContactPhones`, with a repository test. Story 90.6's parity test should cover both shapes.
+status: open
+
+### DW-1061: The command palette's zero-hit semantic fallback still calls the embeddings model
+
+origin: Story 90.3 build, 2026-12-09
+location: src/renderer/src/components/CommandPalette/useCommandPaletteLogic.ts (semantic fallback effect)
+source_spec: `_bmad-output/implementation-artifacts/spec-90-3-find-a-contact-by-name-or-email-with-no-model.md`
+severity: low
+reason: Deterministic name, email and phone results never trigger a model call (tested in `CommandPalette.test.tsx`). But when the deterministic search finds nothing, the palette still asks `kg:search:semantic`, which needs the embeddings model. Story 90.5 owns the palette's AI-beside-results behaviour (FR-L15 / NFR-CF8), so 90.3 left it unchanged.
+
 ## Deferred from: Story 91.7 Extraction never loses what I typed (2026-12-09)
 
 ### DW-1090: A long paste routed to the query or enrichment flow is not put back in the input box

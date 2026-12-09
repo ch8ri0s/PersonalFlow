@@ -3178,6 +3178,10 @@
     "hops_one": "{{count}} saut",
     "hops_other": "{{count}} sauts"
   },
+  "contactSearch": {
+    "moreResults_one": "Seul le premier résultat est affiché. Précisez la recherche pour affiner la liste.",
+    "moreResults_other": "Seuls les {{count}} premiers résultats sont affichés. Précisez la recherche pour affiner la liste."
+  },
   "commandPalette": {
     "title": "Palette de commandes",
     "description": "Recherchez des contacts, entreprises ou tapez / pour les commandes. Utilisez les flèches pour naviguer et Entrée pour sélectionner.",

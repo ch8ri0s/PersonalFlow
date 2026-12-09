@@ -77,7 +77,7 @@ export function extractionChunkBudget({
 const BOUNDARY_LEVELS: readonly RegExp[] = [
   /\n[ \t]*\n/g, // paragraph
   /\n/g, // line
-  /[.!?]+\s+/g, // sentence
+  /[.!?]\s+/g, // sentence (last mark of a run; no backtracking)
   /\s+/g, // whitespace
 ];
 

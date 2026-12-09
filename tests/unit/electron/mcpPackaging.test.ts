@@ -29,6 +29,8 @@ import {
   buildClaudeCodeSnippet,
   buildCodexSnippet,
   buildMcpClientConfigJson,
+  buildSkillInstallCommand,
+  envAssignments,
   hostArgs,
   launchPathRefusal,
   profileArgs,
@@ -398,6 +400,105 @@ describe('named-assistant snippets (Story 70.5, D4)', () => {
   it('shellQuote escapes single quotes', () => {
     expect(shellQuote("it's")).toBe(`'it'\\''s'`);
     expect(shellQuote('plain/path-1.js')).toBe('plain/path-1.js');
+  });
+});
+
+describe('copyable setup artefacts (Story 92.6)', () => {
+  beforeEach(() => {
+    mockApp.isPackaged = false;
+    mockApp.getAppPath.mockReturnValue('/repo');
+  });
+
+  afterEach(() => {
+    mockApp.isPackaged = false;
+    mockApp.getAppPath.mockReturnValue('/repo');
+  });
+
+  it('the generic JSON is unchanged by the optional host/profile', () => {
+    expect(buildMcpClientConfigJson({})).toBe(buildMcpClientConfigJson());
+    expect(buildMcpClientConfigJson()).toBe(
+      JSON.stringify(
+        {
+          mcpServers: {
+            personalflow: {
+              command: 'node',
+              args: [
+                '/repo/dist-mcp/mcp/server.js',
+                '--descriptor',
+                paths.agentLedgerDescriptorPath,
+              ],
+              env: {},
+            },
+          },
+        },
+        null,
+        2
+      )
+    );
+  });
+
+  it('Claude Desktop JSON: an mcpServers entry with --host claude-desktop --profile full', () => {
+    const parsed = JSON.parse(
+      buildMcpClientConfigJson({ host: 'claude-desktop', profile: 'full' })!
+    );
+    const server = parsed.mcpServers[MCP_SERVER_KEY];
+    expect(server.args).toEqual([
+      '/repo/dist-mcp/mcp/server.js',
+      '--descriptor',
+      paths.agentLedgerDescriptorPath,
+      '--host',
+      'claude-desktop',
+      '--profile',
+      'full',
+    ]);
+  });
+
+  it('install command, dev: node runs the proxy into <home>/.agents/skills', () => {
+    expect(buildSkillInstallCommand('/Users/ada')).toBe(
+      'node /repo/dist-mcp/mcp/server.js --install-skill /Users/ada/.agents/skills'
+    );
+  });
+
+  it('install command, packaged: a bare env prefix, quoted paths and an absolute folder', () => {
+    mockApp.isPackaged = true;
+    mockApp.getAppPath.mockReturnValue(
+      '/Applications/My App.app/Contents/Resources/app.asar'
+    );
+    setExecPath('/Applications/My App.app/Contents/MacOS/PersonalFLOW');
+    const command = buildSkillInstallCommand('/Users/Ada Lovelace')!;
+    expect(command.startsWith('ELECTRON_RUN_AS_NODE=1 ')).toBe(true);
+    expect(command).toBe(
+      [
+        'ELECTRON_RUN_AS_NODE=1',
+        "'/Applications/My App.app/Contents/MacOS/PersonalFLOW'",
+        "'/Applications/My App.app/Contents/Resources/app.asar.unpacked/dist-mcp/mcp/server.js'",
+        '--install-skill',
+        "'/Users/Ada Lovelace/.agents/skills'",
+      ].join(' ')
+    );
+    expect(command).not.toContain('~');
+    expect(command).not.toContain('--descriptor');
+  });
+
+  it('env assignments quote only the value, so they stay assignments', () => {
+    expect(envAssignments({ ELECTRON_RUN_AS_NODE: '1', NAME: 'a b' })).toEqual([
+      'ELECTRON_RUN_AS_NODE=1',
+      "NAME='a b'",
+    ]);
+  });
+
+  it('install command: null while the launch path is refused', () => {
+    const translocated =
+      '/private/var/folders/ab/xyz/T/AppTranslocation/1234-ABCD/d/PersonalFLOW.app';
+    mockApp.isPackaged = true;
+    setExecPath(`${translocated}/Contents/MacOS/PersonalFLOW`);
+    mockApp.getAppPath.mockReturnValue(
+      `${translocated}/Contents/Resources/app.asar`
+    );
+    expect(buildSkillInstallCommand('/Users/ada')).toBeNull();
+    expect(
+      buildMcpClientConfigJson({ host: 'claude-desktop', profile: 'full' })
+    ).toBeNull();
   });
 });
 

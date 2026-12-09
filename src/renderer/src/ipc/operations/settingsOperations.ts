@@ -34,6 +34,10 @@ export interface DatabaseInfo {
   mcp_claude_code_snippet?: string;
   /** Codex `config.toml` table, `--host codex-cli` (Story 70.5). */
   mcp_codex_snippet?: string;
+  /** Claude Desktop `mcpServers` JSON, `--host claude-desktop` (Story 92.6). */
+  mcp_claude_desktop_snippet?: string;
+  /** Skill Pack install command, `--install-skill` (Story 92.6). */
+  mcp_skill_install_command?: string;
   /** Why the snippets are omitted: an unstable launch path (Story 92.1). */
   mcp_snippets_refused?: LaunchRefusal;
   version?: string;

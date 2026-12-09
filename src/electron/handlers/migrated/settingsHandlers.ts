@@ -3,14 +3,16 @@
  * Settings IPC Handlers using Factory Pattern
  * Migrated from unifiedHandlers.ts with Zod validation
  */
-import { shell, dialog } from 'electron';
+import { app, shell, dialog } from 'electron';
 import * as fs from 'node:fs';
 import {
   buildClaudeCodeSnippet,
   buildCodexSnippet,
   buildMcpClientConfigJson,
+  buildSkillInstallCommand,
   resolveMcpServerPath,
   resolveSnippetRefusal,
+  SNIPPET_PROFILE,
 } from '../../mcp/mcpLaunchConfig';
 import { codexTomlRow } from '../../mcp/assistantHostTable';
 import { listAssistantPickerRows } from '../../mcp/assistantPickerRows';
@@ -539,6 +541,15 @@ export function registerSettingsHandlers(
               claude_code_snippet: buildClaudeCodeSnippet() ?? undefined,
               codex_snippet:
                 buildCodexSnippet(codexTomlRow().hostId) ?? undefined,
+              // Story 92.6: the copyable setup's Claude Desktop entry and
+              // Skill Pack install command, rendered here like the rest.
+              claude_desktop_snippet:
+                buildMcpClientConfigJson({
+                  host: 'claude-desktop',
+                  profile: SNIPPET_PROFILE,
+                }) ?? undefined,
+              skill_install_command:
+                buildSkillInstallCommand(app.getPath('home')) ?? undefined,
             }
       );
     },

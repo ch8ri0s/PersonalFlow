@@ -10,8 +10,11 @@
  *
  * Story 92.5: `entryStates` / `entryStatusWords` and `pickerRef` pass
  * through to the picker (progress on the entry, focus back to it), and
- * `children` replaces the picker (the connect results). `titleId` lets the
- * caller name its own list by the guide title.
+ * `children` replaces the picker (the connect results, or Story 92.6's
+ * copyable setup, which focuses its own heading: the title takes focus
+ * only once, at mount). Pass one child or none: an array of `null`s still
+ * hides the picker. `titleId` lets the caller name its own list by the
+ * guide title.
  */
 import { useEffect, useId, useRef } from 'react';
 import type { ReactNode, Ref } from 'react';
@@ -29,7 +32,7 @@ export interface AssistantGuideProps {
   entryStates?: Readonly<Record<string, ChoiceRowState>>;
   entryStatusWords?: Readonly<Record<string, string>>;
   pickerRef?: Ref<AssistantPickerHandle>;
-  /** Replaces the picker when given (e.g. the connect results). */
+  /** Replaces the picker when given (the connect results or copyable setup). */
   children?: ReactNode;
   /** The title's id (defaults to a generated one). */
   titleId?: string;

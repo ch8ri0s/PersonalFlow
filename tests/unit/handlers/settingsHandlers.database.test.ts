@@ -7,7 +7,9 @@ const mockShell = vi.hoisted(() => ({
 
 vi.mock('electron', () => ({
   app: {
-    getPath: vi.fn().mockReturnValue('/mock/userData'),
+    getPath: vi.fn((name: string) =>
+      name === 'home' ? '/mock/home' : '/mock/userData'
+    ),
     getAppPath: vi.fn().mockReturnValue('/mock/app'),
     getName: vi.fn().mockReturnValue('personalflow'),
     getVersion: vi.fn().mockReturnValue('0.4.0'),
@@ -139,6 +141,21 @@ describe('Settings Database IPC Handlers', () => {
       expect(mcp.codex_snippet).toContain('"--host", "codex-cli"');
       expect(mcp.codex_snippet).toContain(
         '"--descriptor", "/mock/userData/agent-ledger/descriptor.json"'
+      );
+      // Story 92.6: the copyable setup's Claude Desktop entry and Skill Pack
+      // install command, into the home folder (not userData).
+      const desktop = JSON.parse(mcp.claude_desktop_snippet);
+      expect(desktop.mcpServers.personalflow.args).toEqual([
+        mcp.server_path,
+        '--descriptor',
+        '/mock/userData/agent-ledger/descriptor.json',
+        '--host',
+        'claude-desktop',
+        '--profile',
+        'full',
+      ]);
+      expect(mcp.skill_install_command).toBe(
+        `node ${mcp.server_path} --install-skill /mock/home/.agents/skills`
       );
       expect(result.success).toBe(true);
       expect(result.data.database_path).toBe('/mock/userData/database-dev.db');

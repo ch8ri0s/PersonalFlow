@@ -4339,7 +4339,8 @@ source_spec: `_bmad-output/implementation-artifacts/spec-92-4-pick-an-assistant-
 severity: low
 reason: The picker computes each entry's route (`confirm`, `copyableSetup`, `result`), but until Stories 92.5 (confirm dialog and result rows) and 92.6 (copyable setup) exist, every pick returns to the AI Agent Access snippet area, today's real connect path. Replace the `confirm` and `result` branches in 92.5 and the `copyableSetup` branch in 92.6.
 Number chosen past dev's DW-430 and the open PRs' highest (DW-605).
-status: open
+status: done 2026-12-09
+resolution: Story 92.6 replaced the last (`copyableSetup`) branch: Other or a Manual setup entry now opens the copyable setup inside the guide (`AssistantCopyableSetup`, wired in `useAssistantGuideView.tsx`), and the D1 plumbing (`snippetAreaRef`, `snippetsExpandRequest`, `areaRef`, `expandRequest`) is gone. Story 92.5 had already replaced the `confirm` and `result` branches.
 
 ### DW-582: A failed completion write leaves onboarding open behind the shell
 
@@ -4477,6 +4478,26 @@ source_spec: `_bmad-output/implementation-artifacts/spec-92-5-connect-a-named-as
 severity: medium
 reason: Main declares the connect result (`consent`, `access`, `registration` and the `created | kept | renewed` outcome); the renderer declares a hand-written copy, and `runCall` casts the IPC answer to it, so a renamed code compiles on both sides and the result rows silently fall back to the generic reason. Same root cause as DW-900 (no shared main/renderer result types for the assistant registration channels); fix both together with one shared type module.
 Number chosen past dev's and the open PRs' highest id when it was assigned (DW-641); still unique. Story 92.5 also replaced the `confirm` and `result` branches named in DW-641; only its `copyableSetup` branch (92.6) remains.
+status: open
+
+## Deferred from: Story 92.6 A copyable setup for any other assistant (2026-12-09)
+
+### DW-1030: "Other assistant" connects as `legacy-unnamed`, so it never waits for approval
+
+origin: Story 92.6 spec (design note), 2026-12-09
+location: src/electron/mcp/mcpLaunchConfig.ts (`buildMcpClientConfigJson`, generic snippet), src/renderer/src/components/assistant/copyableSetupContent.ts
+source_spec: `_bmad-output/implementation-artifacts/spec-92-6-a-copyable-setup-for-any-other-assistant.md`
+severity: medium
+reason: The copyable setup gives Other the generic `mcp.json` snippet, which carries no `--host`, so the assistant connects as `legacy-unnamed`. `hostGrantGate` never creates a pending row for `legacy-unnamed`, so it never "appears pending" for Story 92.7's approval flow, and a user who already has an enabled `legacy-unnamed` grant (Story 71.3 decision A) lets Other in without approval. 92.6's own ACs hold (the flow grants nothing). 92.7 must give Other a host identity.
+status: open
+
+### DW-1031: The Skill Pack install command is POSIX shell only
+
+origin: Story 92.6 spec (design note), 2026-12-09
+location: src/electron/mcp/mcpLaunchConfig.ts (`buildSkillInstallCommand`)
+source_spec: `_bmad-output/implementation-artifacts/spec-92-6-a-copyable-setup-for-any-other-assistant.md`
+severity: low
+reason: The command is rendered as `ELECTRON_RUN_AS_NODE=1 <command> <serverPath> --install-skill <home>/.agents/skills` with POSIX quoting. On Windows (Not verified, Story 70.9) the `VAR=1 cmd` prefix does not work in cmd.exe or PowerShell, and single-quote escaping differs. Render a platform-specific form when Windows is verified.
 status: open
 
 ## Deferred from: Story 91.4 In-app chat runs on local AI (2026-12-09)

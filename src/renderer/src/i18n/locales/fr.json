@@ -3980,6 +3980,51 @@
           "failed": "{{name}} n'a pas pu être connecté."
         },
         "backToList": "Retour à la liste"
+      },
+      "manualSetupCodexNotice": "Codex utilise la même configuration que l'app de bureau ChatGPT : cette configuration connecte donc aussi Codex.",
+      "copyable": {
+        "title": "Configurer votre assistant",
+        "titleNamed": "Configurer {{name}}",
+        "steps": {
+          "other": {
+            "openSettings": "Ouvrez les réglages des serveurs MCP de votre assistant. Dans Cursor ou LM Studio, c'est son fichier mcp.json.",
+            "pasteConfig": "Ajoutez la configuration ci-dessous et enregistrez le fichier.",
+            "installSkills": "Lancez la commande d'installation du Skill Pack dans le Terminal, pour que votre assistant sache travailler avec vos contacts.",
+            "restart": "Redémarrez votre assistant."
+          },
+          "claudeDesktop": {
+            "openConfig": "Dans Claude Desktop, ouvrez Réglages > Développeur > Modifier la configuration pour ouvrir claude_desktop_config.json.",
+            "pasteConfig": "Ajoutez l'entrée personalflow ci-dessous dans mcpServers et enregistrez le fichier.",
+            "installSkills": "Lancez la commande d'installation du Skill Pack dans le Terminal (l'onglet Code de Claude Desktop lit ce dossier). Pour les conversations, ajoutez les skills sous Personnaliser > Skills (le lien vers les skills ci-dessous les affiche).",
+            "restart": "Redémarrez {{name}}."
+          },
+          "codex": {
+            "openConfig": "Ouvrez ~/.codex/config.toml, la configuration que l'app de bureau ChatGPT partage avec Codex.",
+            "pasteConfig": "Ajoutez la table ci-dessous et enregistrez le fichier.",
+            "installSkills": "Lancez la commande d'installation du Skill Pack dans le Terminal, pour que {{name}} sache travailler avec vos contacts.",
+            "restart": "Redémarrez {{name}}."
+          }
+        },
+        "config": {
+          "other": {
+            "title": "Configuration (mcp.json)",
+            "hint": "Collez-la dans la configuration des serveurs MCP de votre assistant."
+          },
+          "claudeDesktop": {
+            "title": "Configuration (claude_desktop_config.json)",
+            "hint": "Fusionnez l'entrée personalflow dans les mcpServers de votre fichier existant."
+          },
+          "codex": {
+            "title": "Configuration (config.toml)",
+            "hint": "Ajoutez cette table à ~/.codex/config.toml."
+          }
+        },
+        "install": {
+          "title": "Commande d'installation du Skill Pack",
+          "hint": "Lancez-la dans le Terminal. Elle ajoute les skills PersonalFLOW au dossier .agents/skills de votre dossier personnel ; changez le dossier pour celui où votre assistant lit ses skills."
+        },
+        "loadFailed": "PersonalFLOW n'a pas pu charger la configuration. Revenez à la liste et réessayez.",
+        "notConnectedYet": "Pas encore connecté"
       }
     },
     "graph": {

@@ -870,7 +870,7 @@ development_status:
   epic-92: backlog # Connect an assistant in one confirmation (10 stories)
   92-1-one-host-table-with-a-launch-path-that-survives-updates: done
   92-2-the-skills-rendered-from-the-catalog: done # spec-92-2-the-skills-rendered-from-the-catalog.md done (bmad-build 2026-12-08); this flip lands with the PR merge to dev
-  92-3-one-writer-places-personalflow-in-an-assistants-config: backlog
+  92-3-one-writer-places-personalflow-in-an-assistants-config: done # spec-92-3-one-writer-places-personalflow-in-an-assistants-config.md done (bmad-build 2026-12-08); this flip lands with the PR merge to dev; host-config writer in main, kg:settings:registerAssistant; review: 8 patched, 13 rejected, DW-900..901 deferred
   92-4-pick-an-assistant-in-settings: done
   92-5-connect-a-named-assistant-in-one-confirmation: backlog
   92-6-a-copyable-setup-for-any-other-assistant: backlog

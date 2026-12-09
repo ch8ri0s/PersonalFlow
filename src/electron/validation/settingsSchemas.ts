@@ -4,6 +4,7 @@
  */
 import { z } from 'zod';
 import { uuidSchema } from './commonSchemas';
+import type { HostTableHostId } from '../mcp/assistantHostTable';
 
 export const settingsGetSchema = z.object({
   key: z.string().min(1),
@@ -42,6 +43,19 @@ export const settingsBatchUpdateSchema = z.object({
 
 /** `kg:settings:listAssistants` takes no parameters (Story 92.4). */
 export const settingsListAssistantsSchema = z.object({}).strict();
+/**
+ * Hosts the config writer can place PersonalFLOW into (Story 92.3): the
+ * host-table row ids only. `chatgpt-desktop` is a label id with no row.
+ * A test keeps this list equal to `ASSISTANT_HOST_TABLE`.
+ */
+export const REGISTRABLE_HOST_IDS = [
+  'claude-desktop',
+  'codex-cli',
+] as const satisfies readonly HostTableHostId[];
+
+export const settingsRegisterAssistantSchema = z
+  .object({ host_id: z.enum(REGISTRABLE_HOST_IDS) })
+  .strict();
 
 export const settingsSchemas = {
   get: settingsGetSchema,
@@ -49,4 +63,5 @@ export const settingsSchemas = {
   update: settingsUpdateSchema,
   batchUpdate: settingsBatchUpdateSchema,
   listAssistants: settingsListAssistantsSchema,
+  registerAssistant: settingsRegisterAssistantSchema,
 };

@@ -4447,3 +4447,21 @@ source_spec: `_bmad-output/implementation-artifacts/spec-93-3-step-1-offers-only
 severity: low
 reason: The empty-state remedy navigates to `/onboarding/linkedin`. Since 93.3 that route redirects (to step 1 before completion, to the dashboard after), so the card's action is a dead end and implies a hidden source. Point it at the FR-L1 choices (Story 90.8's `empty-choices`) or `/contacts` when 90.8 lands.
 status: open
+
+### DW-900: The renderer's copy of the `registerAssistant` result types can drift from main
+
+origin: Story 92.3 review (verification gap, blind hunter), 2026-12-08
+location: src/renderer/src/ipc/operations/settingsOperations.ts (`AssistantRegistrationResult` and its step unions), src/electron/mcp/hostConfig/hostConfigWriter.ts, skillsPlacement.ts
+source_spec: `_bmad-output/implementation-artifacts/spec-92-3-one-writer-places-personalflow-in-an-assistants-config.md`
+severity: medium
+reason: Main defines the step result codes in `hostConfigWriter.ts`/`skillsPlacement.ts`; the renderer declares its own hand-written copy, and no type or test ties them (the IPC mirror check compares channel names only). A new or renamed code would reach the UI unhandled. No renderer consumer exists until 92.4/92.5; close it then by moving the result types to `src/shared/` (as `LaunchRefusal` is) and importing them on both sides.
+status: open
+
+### DW-901: A `.mcpb` installed in Claude Desktop's extensions folder is not detected
+
+origin: Story 92.3 spec (design note), 2026-12-08
+location: src/electron/mcp/hostConfig/entryPlan.ts (`findOtherProxyKey`)
+source_spec: `_bmad-output/implementation-artifacts/spec-92-3-one-writer-places-personalflow-in-an-assistants-config.md`
+severity: low
+reason: The writer reports an existing PersonalFLOW entry when another key in the same config file launches the proxy (`dist-mcp/mcp/server.js`). A `.mcpb` lives in Claude Desktop's extensions folder, not in `claude_desktop_config.json`, so an installed `.mcpb` plus our entry would show PersonalFLOW twice. Neither the `.mcpb` nor the Claude plugin exists yet (69.13 is backlog), so there is no manifest name or extension id to match. Add the check when the `.mcpb` gets its id.
+status: open

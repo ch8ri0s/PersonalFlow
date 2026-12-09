@@ -227,7 +227,10 @@ const PaletteFooter: React.FC<{
   </>
 );
 
-/** Search results sections (contacts + companies, exact + semantic matches) */
+/**
+ * Search results sections: the deterministic contacts and companies first,
+ * then the semantic matches group added beside them (Story 90.5).
+ */
 const SearchResultsSection: React.FC<{
   contactResults: ContactSearchResult[];
   companyResults: ContactSearchResult[];
@@ -424,17 +427,6 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
               onSelectCommand={handleSelectCommand}
             />
 
-            {/* NL query results and errors (Story 29.3) */}
-            <NLQuerySection
-              isNlMode={isNlMode}
-              isNlQuerying={isNlQuerying}
-              nlError={nlError}
-              nlResults={nlResults}
-              onSelectEntity={handleSelectEntity}
-              formatLastInteraction={formatLastInteraction}
-              onOpenLocalAISetup={handleOpenLocalAISetup}
-            />
-
             {/* Unified search results (contacts + companies) */}
             {!isCommandMode && !showDefaultView && (
               <SearchResultsSection
@@ -445,6 +437,19 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
                 formatLastInteraction={formatLastInteraction}
               />
             )}
+
+            {/* Story 90.5 (FR-L15): the plain-language interpretation comes
+                after the deterministic results, in its own group, and never
+                replaces them (Story 29.3 / 91.5 section). */}
+            <NLQuerySection
+              isNlMode={isNlMode}
+              isNlQuerying={isNlQuerying}
+              nlError={nlError}
+              nlResults={nlResults}
+              onSelectEntity={handleSelectEntity}
+              formatLastInteraction={formatLastInteraction}
+              onOpenLocalAISetup={handleOpenLocalAISetup}
+            />
           </Command.List>
 
           <PaletteFooter moreResultsShown={moreResultsShown} />

@@ -1023,8 +1023,9 @@ i18n.use(initReactI18next).init({
           commandPlaceholder: 'Type a command...',
           noCommandsFound: 'No commands found.',
           noContactsFound: 'No contacts found.',
-          noResultsFor: 'No results for "{{query}}"',
+          noResultsFor: 'No exact matches for "{{query}}"',
           semanticMatches: 'Similar matches',
+          aiInterpretation: 'Answers to your question',
           semanticNotReady:
             'Semantic search is not ready yet, so only exact matches are shown.',
           createNewContact: 'Create new contact',

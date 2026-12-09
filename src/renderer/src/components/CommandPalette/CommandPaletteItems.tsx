@@ -330,7 +330,7 @@ export const NLQuerySection: React.FC<{
 
   if (nlResults.length > 0) {
     return (
-      <Command.Group heading={t('commandPalette.semanticMatches')}>
+      <Command.Group heading={t('commandPalette.aiInterpretation')}>
         {nlResults.map((result) => (
           <ContactResultItem
             key={result.entity.id}

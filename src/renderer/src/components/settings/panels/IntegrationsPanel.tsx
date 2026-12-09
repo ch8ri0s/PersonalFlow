@@ -29,6 +29,7 @@ import { useConsentGatedConnect } from '../../../hooks/privacy/useConsentGatedCo
 import { logger } from '../../../utils/logger';
 import type { AppleSyncStatus } from '../../../ipc/operations/appleSyncOperations';
 import { useAssistantGuideView } from './useAssistantGuideView';
+import { useHiddenSources } from '../../../hooks/app/useHiddenSources';
 
 interface WelcomeModalData {
   sampleNames: string[];
@@ -45,6 +46,51 @@ const toWelcomeModalData = (status: AppleSyncStatus): WelcomeModalData => ({
   permissionBlocked:
     status.permission !== undefined && status.permission !== 'authorized',
 });
+
+/**
+ * The "Connected services" card: the source cards plus the LinkedIn DMA card.
+ * Story 89.2 (AD-31): the DMA card is not mounted while LinkedIn is hidden,
+ * and the card itself is not rendered when it would have nothing to offer.
+ */
+const ConnectedServicesCard: FC<{
+  services: IntegrationService[];
+  onConnect: (serviceId: string) => unknown;
+  onViewDetails: (
+    service: IntegrationService,
+    target?: 'details' | 'consent'
+  ) => void;
+}> = ({ services, onConnect, onViewDetails }) => {
+  const { tCompanies } = useTranslation();
+  const { isHidden } = useHiddenSources();
+  const showDma = !isHidden('linkedin');
+  if (services.length === 0 && !showDma) return null;
+  return (
+    <Card data-testid="integrations-panel">
+      <CardHeader>
+        <CardTitle className="text-sm font-medium text-foreground">
+          {tCompanies('connectedServices')}
+        </CardTitle>
+        <CardDescription className="text-xs">
+          {tCompanies('manageIntegrations')}
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        {services.map((service) => (
+          <IntegrationCard
+            key={service.id}
+            service={service}
+            onConnect={onConnect}
+            onViewDetails={onViewDetails}
+          />
+        ))}
+        {/* LinkedIn Data Portability (DMA) — a second, independent LinkedIn
+          connection alongside the Chrome extension capture flow above. Lives
+          in the linkedin plugin. */}
+        {showDma && <LinkedInDmaCard />}
+      </CardContent>
+    </Card>
+  );
+};
 
 const IntegrationsPanel: FC<IntegrationsPanelProps> = ({
   services,
@@ -251,29 +297,11 @@ const IntegrationsPanel: FC<IntegrationsPanelProps> = ({
     <>
       {assistantGuide.guide}
       <div className="space-y-4" hidden={assistantGuide.isOpen}>
-        <Card data-testid="integrations-panel">
-          <CardHeader>
-            <CardTitle className="text-sm font-medium text-foreground">
-              {tCompanies('connectedServices')}
-            </CardTitle>
-            <CardDescription className="text-xs">
-              {tCompanies('manageIntegrations')}
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            {services.map((service) => (
-              <IntegrationCard
-                key={service.id}
-                service={service}
-                onConnect={handleConnect}
-                onViewDetails={handleViewDetails}
-              />
-            ))}
-            {/* LinkedIn Data Portability (DMA) — a second, independent LinkedIn
-              connection alongside the Chrome extension capture flow above. */}
-            <LinkedInDmaCard />
-          </CardContent>
-        </Card>
+        <ConnectedServicesCard
+          services={services}
+          onConnect={handleConnect}
+          onViewDetails={handleViewDetails}
+        />
 
         {/* Consent disclosure before connecting Gmail / Mac Contacts (Story 62.2) */}
         {consentDialog}

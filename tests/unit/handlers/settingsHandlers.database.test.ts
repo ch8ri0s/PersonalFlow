@@ -44,6 +44,7 @@ vi.mock('../../../src/electron/appSetup', () => ({
 
 import { shell } from 'electron';
 import type { LaunchRefusal } from '../../../src/shared/agentSurface/agentSurfaceTypes';
+import { HIDDEN_SOURCES } from '../../../src/shared/hiddenSources';
 import { registerSettingsHandlers } from '../../../src/electron/handlers/migrated/settingsHandlers';
 import type { IPCHandlerFactory } from '../../../src/electron/handlers/ipcHandlerFactory';
 import type { Services } from '../../../src/types/serviceManager';
@@ -88,6 +89,7 @@ describe('Settings Database IPC Handlers', () => {
         'kg:settings:getDatabaseInfo',
         'kg:settings:showDatabaseFolder',
         'kg:settings:listAssistants',
+        'kg:settings:getHiddenSources',
         'kg:settings:getEncryptionStatus',
         'kg:settings:exportDatabase',
         'kg:settings:getNotesPath',
@@ -287,6 +289,27 @@ describe('Settings Database IPC Handlers', () => {
       expect(handler.schema.safeParse({ platform: 'win32' }).success).toBe(
         false
       );
+    });
+  });
+
+  // Story 89.2 (AD-31): the renderer's one source for the hidden list.
+  describe('kg:settings:getHiddenSources', () => {
+    it('returns the shared hidden-sources list, needing no service', async () => {
+      const handler = registeredHandlers.get('kg:settings:getHiddenSources');
+      expect(handler.requires).toBeUndefined();
+      expect(handler.rateLimit).toEqual({ maxRequests: 60, windowMs: 60000 });
+
+      const result = await handler.handler({}, undefined, undefined);
+
+      expect(result).toEqual({ success: true, data: [...HIDDEN_SOURCES] });
+      // A copy: a caller mutating the answer never touches the constant.
+      expect(result.data).not.toBe(HIDDEN_SOURCES);
+    });
+
+    it('accepts no parameters (strict empty schema)', () => {
+      const handler = registeredHandlers.get('kg:settings:getHiddenSources');
+      expect(handler.schema.safeParse({}).success).toBe(true);
+      expect(handler.schema.safeParse({ source: 'gmail' }).success).toBe(false);
     });
   });
 

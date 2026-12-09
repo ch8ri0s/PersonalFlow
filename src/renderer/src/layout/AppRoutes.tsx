@@ -37,6 +37,7 @@ import { useTheme } from '../hooks/app/useTheme';
 import { useOnboarding } from '../hooks/app/useOnboarding';
 import { useClassicRouterRegistration } from './useClassicRouterRegistration';
 import { usePageViewTracking } from '../hooks/app/usePageViewTracking';
+import { useHiddenSources } from '../hooks/app/useHiddenSources';
 import { onboardingRoutes, PageLoading } from './onboardingRoutes';
 
 /**
@@ -75,6 +76,12 @@ export const AppRoutes: React.FC = () => {
   // Story 86.6: give `navigateClassic` the router, once, in both view modes.
   useClassicRouterRegistration();
   usePageViewTracking();
+  // Story 89.2 (AD-31): the OAuth callback page only completes a Gmail
+  // connect (`gmailClient.completeOAuth`); while Gmail is hidden the route
+  // stays registered (an unregistered path would fall into the shell's `*`)
+  // and redirects home.
+  const { isHidden } = useHiddenSources();
+  const oauthCallbackHidden = isHidden('gmail');
 
   // Both view modes route the same way (Story 86.7): the shell-less routes
   // render outside the shell, so a stored Graph mode never blocks the OAuth
@@ -105,11 +112,15 @@ export const AppRoutes: React.FC = () => {
       <Route
         path="/oauth/callback"
         element={
-          <RouteErrorBoundary routeName="OAuth Callback" fill="screen">
-            <Suspense fallback={<PageLoading />}>
-              <OAuthCallback />
-            </Suspense>
-          </RouteErrorBoundary>
+          oauthCallbackHidden ? (
+            <Navigate to="/" replace />
+          ) : (
+            <RouteErrorBoundary routeName="OAuth Callback" fill="screen">
+              <Suspense fallback={<PageLoading />}>
+                <OAuthCallback />
+              </Suspense>
+            </RouteErrorBoundary>
+          )
         }
       />
 

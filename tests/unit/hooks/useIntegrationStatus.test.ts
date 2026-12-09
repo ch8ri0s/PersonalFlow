@@ -8,7 +8,7 @@
  * with NO payload fails validation and the Refresh button always errors.
  * These tests pin the payload of every calendar invocation to `{}`.
  */
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { renderHook, act, waitFor } from '@testing-library/react';
 import {
   CONSENT_BACKFILL_SEAL_KEY,
@@ -82,6 +82,20 @@ import {
   publishOutlookSyncCompletion,
   resetOutlookSyncCompletionStore,
 } from '../../../src/renderer/src/hooks/app/outlookSyncCompletionStore';
+
+import {
+  resetHiddenSourcesForTests as resetHiddenSourcesForListTests,
+  setHiddenSourcesForTests as setHiddenSourcesForListTests,
+} from '../../../src/renderer/src/hooks/app/useHiddenSources';
+
+// Story 89.2 (AD-31): these tests pin today's behaviour, so they run with the
+// hidden-sources list inactive; list-active tests switch it back on.
+beforeEach(() => {
+  setHiddenSourcesForListTests([]);
+});
+afterEach(() => {
+  resetHiddenSourcesForListTests();
+});
 
 describe('useIntegrationStatus — calendar channels', () => {
   let mockInvoke: ReturnType<typeof vi.fn>;
@@ -1266,5 +1280,61 @@ describe('useIntegrationStatus — consent state fidelity', () => {
 
     expect(mockInvoke).not.toHaveBeenCalled();
     expect(result.current.gmailStatus?.consentBlocked).toBe(false);
+  });
+});
+
+// Story 89.2 (AD-31): a hidden card's status is never asked for, so no call
+// reaches a channel main does not register.
+describe('useIntegrationStatus — hidden sources (Story 89.2)', () => {
+  let mockInvoke: ReturnType<typeof vi.fn>;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockGetConsents.mockResolvedValue({ success: true, data: [] });
+    mockSettingsGet.mockResolvedValue({ success: true, data: null });
+    mockOutlookSyncStatus.mockResolvedValue({ success: true, data: null });
+    mockInvoke = vi.fn(async () => ({ success: true, data: {} }));
+    Object.defineProperty(globalThis, 'kg', {
+      value: { invoke: mockInvoke, on: vi.fn(() => () => {}) },
+      writable: true,
+      configurable: true,
+    });
+  });
+
+  const invokedChannels = (): string[] =>
+    mockInvoke.mock.calls.map((call) => String(call[0]));
+
+  it('loads only the Apple Contacts status while the list is active', async () => {
+    setHiddenSourcesForListTests(['gmail', 'linkedin', 'calendar', 'outlook']);
+    const { result } = renderHook(() => useIntegrationStatus());
+
+    await act(async () => {
+      await result.current.loadAllStatuses();
+    });
+
+    expect(invokedChannels()).toContain('macContacts:getStatus');
+    expect(
+      invokedChannels().filter((c) => /gmail|linkedin|calendar|outlook/.test(c))
+    ).toEqual([]);
+    expect(mockOutlookSyncStatus).not.toHaveBeenCalled();
+    expect(mockGetConsents).toHaveBeenCalled();
+  });
+
+  it('loads every status while the list is inactive', async () => {
+    const { result } = renderHook(() => useIntegrationStatus());
+
+    await act(async () => {
+      await result.current.loadAllStatuses();
+    });
+
+    expect(invokedChannels()).toEqual(
+      expect.arrayContaining([
+        'gmail:getStatus',
+        'linkedin:getStatus',
+        'macContacts:getStatus',
+        'calendar:getStatus',
+        'outlook:getStatus',
+      ])
+    );
   });
 });

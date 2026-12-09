@@ -37,6 +37,7 @@ import {
   isGmailSourcedWorkflow,
   useGmailConsentRetry,
 } from './useGmailConsentRetry';
+import { useHiddenSources } from '../../hooks/app/useHiddenSources';
 
 // ── Artifact link mapping ───────────────────────────────────────────────────
 
@@ -276,11 +277,13 @@ export interface ActivityCardProps {
  */
 export const ActivityCard: React.FC<ActivityCardProps> = (props) => {
   const { t } = useTranslation();
+  const { isHidden } = useHiddenSources();
   const { activity } = props;
   const message =
     activity.status === 'failed' ? activityConsentMessage(activity, t) : null;
   if (message === null) return <ActivityCardView {...props} consent={null} />;
-  if (isGmailSourcedWorkflow(activity.workflowType)) {
+  // Story 89.2 (AD-31): no Gmail consent row while Gmail is hidden.
+  if (isGmailSourcedWorkflow(activity.workflowType) && !isHidden('gmail')) {
     return <GmailConsentActivityCard {...props} message={message} />;
   }
   return (

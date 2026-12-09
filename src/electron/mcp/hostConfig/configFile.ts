@@ -135,9 +135,8 @@ export function backupStamp(now: Date): string {
 
 function backupPattern(fileName: string): RegExp {
   const escaped = fileName.replaceAll(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`);
-  return new RegExp(
-    `^${escaped}${BACKUP_INFIX.replaceAll('.', String.raw`\.`)}${STAMP_PATTERN}$`
-  );
+  const infix = BACKUP_INFIX.replaceAll('.', String.raw`\.`);
+  return new RegExp(`^${escaped}${infix}${STAMP_PATTERN}$`);
 }
 
 /** Delete all but the newest {@link BACKUP_KEEP} backups of `path`. */
@@ -147,9 +146,9 @@ async function pruneBackups(path: string, fs: HostConfigFs): Promise<void> {
   const backups = (await fs.readdir(dir))
     .filter((name) => pattern.test(name))
     .sort((a, b) => (a < b ? 1 : -1));
-  for (const stale of backups.slice(BACKUP_KEEP)) {
-    await fs.unlink(join(dir, stale));
-  }
+  await Promise.all(
+    backups.slice(BACKUP_KEEP).map((stale) => fs.unlink(join(dir, stale)))
+  );
 }
 
 export interface AtomicWriteInput {

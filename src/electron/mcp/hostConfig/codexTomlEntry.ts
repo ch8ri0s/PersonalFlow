@@ -281,6 +281,12 @@ function startsWith(
   return prefix.every((part, i) => path[i] === part);
 }
 
+/** Stretch the newest span to `end` (a key/value inside the entry table). */
+function extendLastSpan(spans: Span[], end: number): void {
+  const last = spans.at(-1);
+  if (last) last.end = end;
+}
+
 /**
  * The line spans of every `[mcp_servers.<key>]` table and subtable, each
  * from its header to its last key/value (trailing comments and blank lines
@@ -306,7 +312,7 @@ function locateEntry(lines: readonly string[], serverKey: string): Located {
       if (inEntry) spans.push({ start: statement.start, end: statement.end });
     } else if (statement.kind === 'kv') {
       if (inEntry) {
-        spans[spans.length - 1].end = statement.end;
+        extendLastSpan(spans, statement.end);
       } else if (!keyIsSupported([...table, ...statement.keyPath], entryPath)) {
         return { ok: false };
       }

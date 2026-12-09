@@ -178,38 +178,100 @@ describe('OllamaProvider request contract (AD-29)', () => {
     expect(stub.chatCalls()[0].body!.options.num_predict).toBe(0);
   });
 
-  it('bounds every request with a timeout even when the caller passes no signal', async () => {
+  /** A stalled daemon: never answers, only settles when the request aborts. */
+  function installStalledFetch(): (AbortSignal | undefined)[] {
     const signals: (AbortSignal | undefined)[] = [];
-    // A stalled daemon: never answers, only settles when the request aborts.
     // (afterEach's stub.restore() puts the original fetch back.)
     globalThis.fetch = vi.fn(
       (_input: unknown, init?: RequestInit) =>
         new Promise<Response>((_resolve, reject) => {
           const signal = init?.signal ?? undefined;
           signals.push(signal);
+          // Like real fetch: an already-aborted signal rejects at once.
+          if (signal?.aborted) reject(signal.reason);
           signal?.addEventListener('abort', () => reject(signal.reason));
         })
     ) as unknown as typeof fetch;
+    return signals;
+  }
 
-    const provider = new OllamaProvider(undefined, { requestTimeoutMs: 20 });
-    await expect(
-      provider.generateText({ task: 'query', prompt: 'x' })
-    ).rejects.toBeDefined();
+  it('bounds every request with a timeout: its own timeout is the typed ollama_timeout (Story 91.2)', async () => {
+    const signals = installStalledFetch();
+    const onUnavailable = vi.fn();
+    const provider = new OllamaProvider(undefined, {
+      requestTimeoutMs: 20,
+      onUnavailable,
+    });
+    const error = await provider
+      .generateText({ task: 'query', prompt: 'x' })
+      .catch((e: unknown) => e);
+
+    expect(error).toBeInstanceOf(AIModeProviderUnavailableError);
+    expect(error).toMatchObject({ mode: 'ollama', reason: 'ollama_timeout' });
     expect(signals).toHaveLength(1);
     expect(signals[0]).toBeInstanceOf(AbortSignal);
     expect(signals[0]!.aborted).toBe(true);
+    expect(onUnavailable).toHaveBeenCalledTimes(1);
+    expect(onUnavailable.mock.calls[0][0]).toBe(error);
   });
 
-  it('initialize() makes no request; isAvailable() probes the pinned URL and never throws', async () => {
-    const provider = new OllamaProvider();
-    await provider.initialize();
-    expect(stub.calls).toHaveLength(0);
+  it("a caller's own abort is never mapped to ollama_timeout and never invalidates", async () => {
+    installStalledFetch();
+    const onUnavailable = vi.fn();
+    const provider = new OllamaProvider(undefined, {
+      requestTimeoutMs: 60_000,
+      onUnavailable,
+    });
+    const controller = new AbortController();
+    const pending = provider
+      .generateText({
+        task: 'query',
+        prompt: 'x',
+        abortSignal: controller.signal,
+      })
+      .catch((e: unknown) => e);
+    controller.abort();
+    const error = await pending;
 
-    expect(await provider.isAvailable()).toBe(true);
-    expect(stub.calls[0].url).toBe(`${OLLAMA_BASE_URL}/api/tags`);
+    expect(error).not.toBeInstanceOf(AIModeProviderUnavailableError);
+    expect(onUnavailable).not.toHaveBeenCalled();
+  });
+
+  it('connection and model-missing failures call onUnavailable (status invalidation)', async () => {
+    const onUnavailable = vi.fn();
+    const provider = new OllamaProvider(undefined, { onUnavailable });
 
     stub.setMode({ kind: 'down' });
+    await provider.generateText({ task: 'query', prompt: 'x' }).catch(() => {});
+    stub.setMode({ kind: 'status', status: 404, error: "model 'x' not found" });
+    await provider.generateText({ task: 'query', prompt: 'x' }).catch(() => {});
+
+    expect(onUnavailable.mock.calls.map((c) => c[0].reason)).toEqual([
+      'ollama_unreachable',
+      'model_missing',
+    ]);
+  });
+
+  it('initialize() and isAvailable() make no request: availability is the status read', async () => {
+    let ready = true;
+    const provider = new OllamaProvider(undefined, {
+      isReady: async () => ready,
+    });
+    await provider.initialize();
+    expect(await provider.isAvailable()).toBe(true);
+    expect((await provider.getModelInfo()).available).toBe(true);
+    ready = false;
     expect(await provider.isAvailable()).toBe(false);
+    expect(stub.calls).toHaveLength(0);
+
+    // Without a status getter it reports unavailable and never throws.
+    expect(await new OllamaProvider().isAvailable()).toBe(false);
+    const throwing = new OllamaProvider(undefined, {
+      isReady: async () => {
+        throw new Error('boom');
+      },
+    });
+    expect(await throwing.isAvailable()).toBe(false);
   });
 
   it('the Ollama base URL passes the network allowlist', () => {

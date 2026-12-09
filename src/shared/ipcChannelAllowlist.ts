@@ -127,6 +127,16 @@ export const OPEN_AGENT_ACCESS_EVENT = 'app:open-agent-access';
 export const AGENT_ACTIVITY_RECORDED_EVENT = 'app:agent-activity-recorded';
 
 /**
+ * Story 91.2 — main → renderer event carrying the new local AI status
+ * whenever its state, model or found model changes (payload: the status,
+ * snake_case; the renderer's event client converts it to camelCase).
+ * The startup status may fire before the window exists and is then dropped:
+ * consumers read `ai:getLocalAIStatus` on mount and treat this event as
+ * changes only.
+ */
+export const LOCAL_AI_STATUS_CHANGED_EVENT = 'ai:localAIStatusChanged';
+
+/**
  * DW-277 — `code` of a {@link GMAIL_OAUTH_FAILED_EVENT} for an attempt that got
  * no callback before the loopback window closed (the Google tab was closed).
  * Shared by the plugin (sender) and the renderer bridge (translated copy).
@@ -182,6 +192,7 @@ export const IPC_EVENT_CHANNELS = [
   'activity:progress',
   'ai:hardware-recommendation',
   'ai:localModelDownloadProgress',
+  LOCAL_AI_STATUS_CHANGED_EVENT,
   'company:bulkEnrichmentProgress',
 ] as const;
 

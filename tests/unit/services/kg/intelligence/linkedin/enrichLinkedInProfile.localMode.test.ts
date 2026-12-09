@@ -39,6 +39,7 @@ import { IntelligenceServiceFacade } from '../../../../../../src/services/kg/Int
 import { OLLAMA_NUM_CTX } from '../../../../../../src/services/ai/ollamaConfig';
 import type { IDatabaseAccess } from '../../../../../../src/types/IDatabaseAccess';
 import { createMockDatabase } from '../../../../../helpers/mockDatabase';
+import { createMachineIndependentStatus } from '../../../../../helpers/fakeLocalAIStatus';
 import {
   installOllamaFetchStub,
   type OllamaFetchStub,
@@ -65,9 +66,18 @@ describe('enrichLinkedInProfile over the Ollama port (Story 51.2 / 91.1)', () =>
 
   async function makeFacade(): Promise<void> {
     const db = createMockDatabase() as unknown as IDatabaseAccess;
-    manager = new AIProviderManager(db, { preferredProvider: 'auto' });
+    manager = new AIProviderManager(
+      db,
+      { preferredProvider: 'auto' },
+      undefined,
+      // Real status read against the stubbed Ollama (Story 91.2).
+      createMachineIndependentStatus()
+    );
     await manager.initialize();
     manager.stopPeriodicRetry();
+    // initialize() starts the first status read in the background; wait for
+    // it so the status reflects the stub's mode at facade creation.
+    await manager.getLocalAIStatus();
 
     facade = new IntelligenceServiceFacade(
       db,

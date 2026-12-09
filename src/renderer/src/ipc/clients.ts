@@ -34,7 +34,7 @@ import type { ExportEvents } from './events/exportEvents';
 import type { AppEvents } from './events/appEvents';
 import type { LinkedInEvents } from './events/linkedinEvents';
 import type { CompanyEvents } from './events/companyEvents';
-import type { AIEvents } from './events/aiEvents';
+import type { AIEvents, LocalAIStatusEvents } from './events/aiEvents';
 import type { DatasourceScanEvents } from './events/datasourceEvents';
 import type {
   ContactOperations,
@@ -684,7 +684,7 @@ export const suggestionClient = createIPCClient<SuggestionOperations>(
  * @example
  * ```typescript
  * const profile = await aiClient.getHardwareProfile();
- * const ollamaStatus = await aiClient.getOllamaStatus();
+ * const localAI = await aiClient.getLocalAIStatus({ recheck: true });
  * const modelInfo = await aiClient.getLocalModelInfo();
  * ```
  */
@@ -948,6 +948,17 @@ export const companyEvents = createIPCEventClient<CompanyEvents>({
 /** AI events (prefix: 'ai') */
 export const aiEvents = createIPCEventClient<AIEvents>({
   channelPrefix: 'ai',
+});
+
+/**
+ * Local AI status events (prefix: 'ai', Story 91.2). camelCase payload, the
+ * same shape `aiClient.getLocalAIStatus()` returns. The first status may be
+ * broadcast before the window exists and be dropped: consumers read
+ * `aiClient.getLocalAIStatus()` on mount and treat this event as changes only.
+ */
+export const localAIStatusEvents = createIPCEventClient<LocalAIStatusEvents>({
+  channelPrefix: 'ai',
+  transformToCamelCase: true,
 });
 
 /**

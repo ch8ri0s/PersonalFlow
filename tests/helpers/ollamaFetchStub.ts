@@ -8,6 +8,7 @@
  * call keeps the URL and the parsed JSON body actually sent.
  */
 import { vi } from 'vitest';
+import { OLLAMA_DEFAULT_MODEL } from '../../src/services/ai/ollamaConfig';
 
 export interface RecordedOllamaCall {
   url: string;
@@ -80,8 +81,19 @@ export function installOllamaFetchStub(
         headers: { 'content-type': 'application/json' },
       });
     }
+    // Status probes (Story 91.2): a current Ollama with the default tag.
+    if (url.endsWith('/api/version')) {
+      return new Response(JSON.stringify({ version: '9.9.9' }), {
+        status: 200,
+      });
+    }
     if (url.endsWith('/api/tags')) {
-      return new Response(JSON.stringify({ models: [] }), { status: 200 });
+      return new Response(
+        JSON.stringify({
+          models: [{ name: OLLAMA_DEFAULT_MODEL, size: 3_400_000_000 }],
+        }),
+        { status: 200 }
+      );
     }
     if (mode.kind === 'replies') {
       const content =

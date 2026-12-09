@@ -148,6 +148,7 @@ export {
   aiResetHardwareProfileSchema,
   aiGetPendingHardwareRecommendationSchema,
   aiGetOllamaStatusSchema,
+  aiGetLocalAIStatusSchema,
   intelligenceSchemas,
   aiSchemas,
 } from './intelligenceSchemas';

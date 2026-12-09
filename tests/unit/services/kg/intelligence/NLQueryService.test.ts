@@ -28,6 +28,7 @@ vi.mock('../../../../../src/utils/logger', () => ({
 
 import { NLQueryService } from '../../../../../src/services/kg/intelligence/NLQueryService';
 import { AIProviderManager } from '../../../../../src/services/ai/AIProviderManager';
+import { OllamaProvider } from '../../../../../src/services/ai/OllamaProvider';
 import { AIModeProviderUnavailableError } from '../../../../../src/services/ai/types';
 import type { IDatabaseAccess } from '../../../../../src/types/IDatabaseAccess';
 import type { SettingsService } from '../../../../../src/services/kg/SettingsService';
@@ -328,6 +329,46 @@ describe('NLQueryService over the real generation port', () => {
       expect(executor.execute).not.toHaveBeenCalled();
     } finally {
       stub.restore();
+    }
+  });
+
+  it('a request that hits the time limit → NO_PROVIDER and the status is invalidated (Story 91.2)', async () => {
+    // A stalled daemon: answers nothing, settles only when the request aborts.
+    const original = globalThis.fetch;
+    globalThis.fetch = vi.fn(
+      (_input: unknown, init?: RequestInit) =>
+        new Promise<Response>((_resolve, reject) => {
+          init?.signal?.addEventListener('abort', () =>
+            reject(init.signal!.reason)
+          );
+        })
+    ) as unknown as typeof fetch;
+    try {
+      const onUnavailable = vi.fn();
+      // The real provider, with a short limit standing in for the 120 s one.
+      const provider = new OllamaProvider(undefined, {
+        requestTimeoutMs: 20,
+        onUnavailable,
+      });
+      const port = {
+        generateObject: (r: any) => provider.generateObject(r),
+        generateText: (r: any) => provider.generateText(r),
+        classifySender: vi.fn(),
+      } as any;
+      const executor = makeExecutor();
+      const service = new NLQueryService(port, executor);
+
+      const result = await service.query({ query: 'find alice' });
+
+      expect(result).toEqual({
+        success: false,
+        error_code: 'NL_QUERY_NO_PROVIDER',
+      });
+      expect(onUnavailable).toHaveBeenCalledTimes(1);
+      expect(onUnavailable.mock.calls[0][0].reason).toBe('ollama_timeout');
+      expect(executor.execute).not.toHaveBeenCalled();
+    } finally {
+      globalThis.fetch = original;
     }
   });
 });

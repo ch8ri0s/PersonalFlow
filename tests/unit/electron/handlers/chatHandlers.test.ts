@@ -19,10 +19,14 @@ const stageLinkSuggestionMock = vi.fn();
 const getStagedLinkSuggestionMock = vi.fn(() => null);
 const clearStagedLinkSuggestionMock = vi.fn();
 const extractForChatMock = vi.fn();
+const extractionCtorMock = vi.fn();
 vi.mock('../../../../src/services/kg/chat/ChatExtractionService', () => ({
   ChatExtractionService: class MockChatExtractionService {
     extractFromMessage = vi.fn();
     extractForChat = extractForChatMock;
+    constructor(options: unknown) {
+      extractionCtorMock(options);
+    }
   },
 }));
 vi.mock('../../../../src/services/kg/chat/ChatLinkStaging', () => ({
@@ -84,6 +88,7 @@ describe('chatHandlers', () => {
     loadSessionHistoryMock.mockReset();
     getLatestSessionIdMock.mockReset();
     extractForChatMock.mockReset();
+    extractionCtorMock.mockReset();
     stageLinkSuggestionMock.mockReset();
     getStagedLinkSuggestionMock.mockReset();
     clearStagedLinkSuggestionMock.mockReset();
@@ -143,6 +148,34 @@ describe('chatHandlers', () => {
   });
 
   describe('kg:chat:extract handler', () => {
+    it('builds chat extraction on the injected GenerationPort (Story 91.4)', async () => {
+      const port = {
+        generateText: vi.fn(),
+        generateObject: vi.fn(),
+        classifySender: vi.fn(),
+      };
+      extractForChatMock.mockResolvedValue({
+        success: true,
+        data: { kind: 'single', result: { action: 'clarify', fields: {} } },
+      });
+      registerChatHandlers(
+        mockFactory as any,
+        {
+          ...mockServices,
+          llmRegistry: port,
+        } as any
+      );
+
+      await registeredHandlers
+        .get('kg:chat:extract')!
+        .handler({ message: 'Add John Doe' }, {}, { userId: 'test-user' });
+
+      expect(extractionCtorMock).toHaveBeenCalledTimes(1);
+      const options = extractionCtorMock.mock.calls[0][0];
+      expect(options.llmRegistry).toBe(port);
+      expect(options).not.toHaveProperty('model');
+    });
+
     it('should return SERVICE_UNAVAILABLE when intelligence service is missing', async () => {
       const servicesWithoutIntel = {
         ...mockServices,
@@ -533,6 +566,36 @@ describe('chatHandlers', () => {
       expect(result.success).toBe(false);
       expect(result.error).toBe('intent-mismatch');
       expect(result.redirect_to).toBe('write');
+    });
+
+    // Story 91.4 AC 1: chat generates through the injected port, which reads
+    // `ai.model` per request — the chat path never names a model itself.
+    it('generates the query plan through the injected GenerationPort without a model override', async () => {
+      const port = {
+        generateText: vi.fn(),
+        generateObject: vi.fn().mockResolvedValue({ output: null }),
+        classifySender: vi.fn(),
+      };
+      registerChatHandlers(
+        mockFactory as any,
+        {
+          ...mockServices,
+          llmRegistry: port,
+        } as any
+      );
+      const handler = registeredHandlers.get('kg:chat:query')!.handler;
+
+      await handler(
+        { message: 'Who works at Acme?' },
+        {},
+        { userId: 'test-user' }
+      );
+
+      expect(port.generateObject).toHaveBeenCalled();
+      for (const [request] of port.generateObject.mock.calls) {
+        expect(request).not.toHaveProperty('model');
+        expect(request.task).toBe('query');
+      }
     });
 
     it('should set rate limit of 30/min for query', () => {

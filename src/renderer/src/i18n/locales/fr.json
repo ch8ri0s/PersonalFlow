@@ -4015,6 +4015,9 @@
     }
   },
   "chat": {
+    "inputPlaceholder": "Posez-moi une question sur vos données CRM...",
+    "sendLabel": "Envoyer le message",
+    "localAiNotReady": "Je n'ai pas pu traiter ce message car l'IA locale n'est pas encore prête ; l'avis au-dessus de la zone de saisie indique ce qui manque.",
     "clarifyDefault": "Je n'ai pas pu extraire suffisamment d'informations. Veuillez inclure un nom, un email ou une entreprise.",
     "extractionError": "Une erreur est survenue lors de l'extraction. Veuillez réessayer.",
     "confirmSuccess": "Contact créé avec succès !",
@@ -4086,7 +4089,7 @@
       "resultCount_one": "{{count}} résultat trouvé",
       "resultCount_other": "{{count}} résultats trouvés",
       "noResults": "Aucun contact trouvé correspondant à votre requête.",
-      "noProvider": "Les requêtes en langage naturel nécessitent l'IA locale. Lancez Ollama, puis vérifiez Paramètres > Fournisseurs IA.",
+      "noProvider": "Répondre aux questions nécessite l'IA locale, qui n'est pas encore prête.",
       "entityType": {
         "Contact": "Contact",
         "Company": "Entreprise",
@@ -4094,6 +4097,19 @@
         "Tag": "Tag"
       }
     }
+  },
+  "localAiStatus": {
+    "sentence": {
+      "os_unsupported": "L'IA locale n'est pas disponible sur ce système d'exploitation.",
+      "below_memory_floor": "L'IA locale nécessite plus de mémoire que cet ordinateur n'en possède.",
+      "not_installed": "L'IA locale nécessite Ollama, qui n'est pas encore installé.",
+      "not_running": "L'IA locale ne fonctionne pas : lancez Ollama pour l'utiliser (vos contacts fonctionnent sans elle).",
+      "ollama_outdated": "Votre version d'Ollama est trop ancienne pour l'IA locale et doit être mise à jour.",
+      "model_missing": "L'IA locale nécessite le modèle {{model}}, qui n'est pas encore téléchargé.",
+      "other_model_available": "L'IA locale a trouvé le modèle {{foundModel}} au lieu de celui attendu."
+    },
+    "modelInUse": "L'IA locale est prête et utilise {{model}}.",
+    "setupLink": "Configurer l'IA locale"
   },
   "linkedinTab": {
     "column": {

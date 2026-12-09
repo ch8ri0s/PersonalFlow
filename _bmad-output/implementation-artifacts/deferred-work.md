@@ -4189,6 +4189,25 @@ location: src/services/ai/AIProviderManager.ts (canChat, getCapabilities)
 source_spec: `_bmad-output/implementation-artifacts/spec-91-1-one-generation-port-with-a-pinned-model.md`
 severity: medium
 reason: `canChat()` / `capabilities.chat` only check that `/api/tags` answers, not that `ai.model` is present, so a fresh install with Ollama running but the model not pulled reports chat available while each call fails with the typed `model_missing` error. Story 91.2's status read (`model_missing`, `other_model_available`) is the fix; the capability fields should derive from it.
+status: done 2026-12-08
+resolution: RESOLVED by Story 91.2. `canChat()`, `capabilities.chat/generate` and `OllamaProvider.isAvailable` now equal `LocalAIStatusService` state `ready` (Ollama current AND `ai.model` pulled); covered by `AIProviderManager.capabilities.test.ts`.
+
+### DW-721: `OLLAMA_HOST=0.0.0.0:<port>` falls back to the default port
+
+origin: Story 91.2 review (blind hunter, edge-case hunter), 2026-12-08
+location: src/services/ai/ollamaConfig.ts (resolveOllamaBaseUrl)
+source_spec: `_bmad-output/implementation-artifacts/spec-91-2-one-status-read-with-eight-states.md`
+severity: low
+reason: Story 91.2's frozen intent ignores any non-loopback `OLLAMA_HOST`, including the wildcard bind `0.0.0.0` that users set to expose Ollama on all interfaces. Loopback still reaches such a daemon, so the default port keeps working, but with a custom port (`0.0.0.0:11500`) the app probes 11434 and reports `not_running` while Ollama serves. Product decision: map a wildcard bind to `127.0.0.1` on the same port, or keep ignoring it (the status already says why).
+status: open
+
+### DW-722: The production wiring of the local AI status broadcast has no test
+
+origin: Story 91.2 review (verification gap), 2026-12-08
+location: src/electron/initialization/intelligence-services.ts (`aiProviderManager.onLocalAIStatusChange(broadcastLocalAIStatusChanged)`)
+source_spec: `_bmad-output/implementation-artifacts/spec-91-2-one-status-read-with-eight-states.md`
+severity: medium
+reason: `localAIStatusBroadcast.test.ts` subscribes its own manager, so deleting the subscription line in `initializeIntelligenceServices` keeps every test green and the renderer would never get `ai:localAIStatusChanged`. No renderer consumer exists yet; Story 91.9 (the first one) should add a wiring test under `tests/unit/electron/initialization/` or assert the event end to end.
 status: open
 
 ### DW-401: Wrapped status words sit at line-height 1
@@ -4241,6 +4260,16 @@ location: src/services/kg/workflows/vcard/VCardImportService.ts (report build)
 source_spec: `_bmad-output/implementation-artifacts/spec-90-1-import-vcard-files-from-the-contacts-page.md`
 severity: low
 reason: When the engine fails to create a contact's Email/Phone/Company relations it records only a warning; the vCard report counts the contact as added and does not say its phones or emails were not stored. Surface such contacts as a partial-import reason.
+status: open
+
+### DW-605: Settings falls back to a hand-written `node` mcp.json when `getDatabaseInfo` fails
+
+origin: Story 92.1 review (blind hunter), 2026-12-08
+location: src/renderer/src/components/settings/panels/MCPSettingsSection.tsx (`mcpJsonSnippet` fallback), src/services/kg/settings/SettingsServiceFacade.ts (`getDatabaseInfo`)
+source_spec: `_bmad-output/implementation-artifacts/spec-92-1-one-host-table-with-a-launch-path-that-survives-updates.md`
+severity: low
+reason: The MCP launch details ride on `getDatabaseInfo`, which fails when the database file cannot be stat'ed. The panel then shows its placeholder snippet (`command: 'node'`, `<path-to-personalflow>`), which a packaged install without system Node cannot run, and the Story 92.1 refusal reason is lost with the rest of the payload. Pre-existing (#737 fallback). Fix by sending the launch details on their own channel, or by dropping the placeholder and showing a retry note.
+Number chosen past dev's DW-430 and the open PRs' highest (DW-584).
 status: open
 
 - source_spec: `_bmad-output/implementation-artifacts/spec-89-1-the-hidden-sources-never-start.md`

@@ -24,6 +24,7 @@ import {
 } from '../../../ui';
 import { useTranslation } from '../../../hooks';
 import { settingsClient } from '../../../ipc/clients';
+import type { LaunchRefusal } from '../../../../../shared/agentSurface/agentSurfaceTypes';
 import {
   AgentAccessConfigSnippet,
   AgentAccessConsentDialog,
@@ -99,6 +100,10 @@ const MCPSettingsSection: FC = () => {
     claudeCode: '',
     codex: '',
   });
+  // Story 92.1 (AD-26): the main process refused every snippet.
+  const [snippetsRefused, setSnippetsRefused] = useState<LaunchRefusal | null>(
+    null
+  );
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [statusAuditId, setStatusAuditId] = useState<string | null>(null);
   const [showConsent, setShowConsent] = useState(false);
@@ -135,6 +140,7 @@ const MCPSettingsSection: FC = () => {
             claudeCode: dbInfoResult.data.mcp_claude_code_snippet ?? '',
             codex: dbInfoResult.data.mcp_codex_snippet ?? '',
           });
+          setSnippetsRefused(dbInfoResult.data.mcp_snippets_refused ?? null);
         }
       } catch {
         // Best-effort — defaults are sensible
@@ -327,6 +333,7 @@ const MCPSettingsSection: FC = () => {
             mcpJsonSnippet={mcpJsonSnippet}
             claudeCodeSnippet={hostSnippets.claudeCode}
             codexSnippet={hostSnippets.codex}
+            snippetsRefused={snippetsRefused}
             mcpServerPath={mcpServerPath}
             dbPath={dbPath}
           />

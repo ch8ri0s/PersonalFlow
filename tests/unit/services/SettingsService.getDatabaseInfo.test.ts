@@ -1,16 +1,14 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import fs from 'fs';
+import fs from 'node:fs';
 import { SettingsService } from '../../../src/services/kg/SettingsService';
 
-vi.mock('fs', () => ({
-  default: {
-    promises: {
-      stat: vi.fn(),
-    },
-  },
-  promises: {
-    stat: vi.fn(),
-  },
+// The facade imports 'node:fs'. One shared `stat` mock behind both the
+// default and the named export: with two separate fns the test configured
+// one while the facade, depending on interop, could read the other.
+const mockStat = vi.hoisted(() => vi.fn());
+vi.mock('node:fs', () => ({
+  default: { promises: { stat: mockStat } },
+  promises: { stat: mockStat },
 }));
 
 describe('SettingsService.getDatabaseInfo', () => {
@@ -74,6 +72,28 @@ describe('SettingsService.getDatabaseInfo', () => {
         'claude mcp add personalflow -- node x --host claude-code',
       mcp_codex_snippet: '[mcp_servers.personalflow]',
     });
+  });
+
+  it('still succeeds with no snippets and the refusal reason (Story 92.1)', async () => {
+    (fs.promises.stat as unknown as ReturnType<typeof vi.fn>).mockResolvedValue(
+      {
+        size: 1,
+        mtime: new Date('2026-02-15T10:00:00.000Z'),
+      }
+    );
+
+    const result = await settingsService.getDatabaseInfo(
+      '/path/to/database.db',
+      { server_path: '/app/server.js', snippets_refused: 'translocated' }
+    );
+
+    expect(result.success).toBe(true);
+    expect(result.data).toMatchObject({
+      mcp_server_path: '/app/server.js',
+      mcp_snippets_refused: 'translocated',
+    });
+    expect(result.data).not.toHaveProperty('mcp_config_json');
+    expect(result.data).not.toHaveProperty('mcp_codex_snippet');
   });
 
   it('should return error when file does not exist', async () => {

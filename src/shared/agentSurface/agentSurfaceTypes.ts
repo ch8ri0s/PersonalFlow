@@ -30,6 +30,18 @@ export const ASSISTANT_HOST_IDS = [
 
 export type AssistantHostId = (typeof ASSISTANT_HOST_IDS)[number];
 
+/**
+ * Why PersonalFLOW refuses to render an assistant launch command (AD-26,
+ * Story 92.1):
+ * - `translocated`: macOS runs the app from a randomised read-only copy
+ *   (`/AppTranslocation/`) until it is moved to Applications; that path
+ *   disappears at the next launch.
+ * - `unstable-path`: the executable sits in a versioned or toolchain path
+ *   (Homebrew Cellar, `node_modules/electron/dist`, nvm, a Squirrel
+ *   `app-x.y.z` folder, an AppImage mount) that an update or relaunch moves.
+ */
+export type LaunchRefusal = 'translocated' | 'unstable-path';
+
 /** The reserved host id; see {@link ASSISTANT_HOST_IDS}. */
 export const LEGACY_UNNAMED_HOST_ID =
   'legacy-unnamed' satisfies AssistantHostId;

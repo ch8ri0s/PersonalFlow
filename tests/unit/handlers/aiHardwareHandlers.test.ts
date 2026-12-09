@@ -347,25 +347,7 @@ describe('AI Hardware IPC Handlers', () => {
     });
   });
 
-  describe('ai:getOllamaStatus', () => {
-    it('registers the channel', () => {
-      const handler = factory.getHandler('ai:getOllamaStatus');
-      expect(handler).toBeDefined();
-    });
-
-    it('returns installed:false when fetch fails', async () => {
-      const originalFetch = globalThis.fetch;
-      globalThis.fetch = vi
-        .fn()
-        .mockRejectedValue(new Error('Connection refused'));
-
-      const handler = factory.getHandler('ai:getOllamaStatus')!;
-      const result = await handler({});
-
-      expect(result.success).toBe(true);
-      expect(result.data).toEqual({ installed: false, running: false });
-
-      globalThis.fetch = originalFetch;
-    });
+  it('ai:getOllamaStatus moved to the AI provider handlers (Story 91.2)', () => {
+    expect(factory.getHandler('ai:getOllamaStatus')).toBeUndefined();
   });
 });

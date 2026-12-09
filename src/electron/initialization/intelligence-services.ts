@@ -22,6 +22,7 @@ import type { RepositoryManager } from '../../repositories/RepositoryManager';
 import { AIProviderManager } from '../../services/ai/AIProviderManager';
 import { IntelligenceServiceFacade } from '../../services/kg/IntelligenceServiceFacade';
 import { LLMProviderRegistry } from '../../services/ai/LLMProviderRegistry';
+import { broadcastLocalAIStatusChanged } from '../main/localAIStatusBroadcast';
 import type { GraphChangePort } from '../../services/kg/graphChange/GraphChangePort';
 import type { IEntityRepository } from '../../repositories/interfaces/IEntityRepository';
 import type { IVectorRepository } from '../../repositories/interfaces/IVectorRepository';
@@ -100,6 +101,8 @@ export async function initializeIntelligenceServices(
     },
     dependencies.kgSettingsService
   );
+  // Story 91.2: every local AI status change reaches the main window.
+  aiProviderManager.onLocalAIStatusChange(broadcastLocalAIStatusChanged);
   await aiProviderManager.initialize();
   logger.info(
     '✓ AIProviderManager initialized (generation on Ollama; embeddings always local)'

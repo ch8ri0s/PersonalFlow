@@ -1133,6 +1133,10 @@
         "codexTitle": "Codex",
         "codexHint": "Ajoutez ceci au fichier config.toml de Codex pour connecter Codex.",
         "namedHostNote": "Un assistant nommé (Claude Code, Codex) peut lire vos contacts une fois que vous l'avez activé pour PersonalFLOW. Ses outils ne répondent que lorsque PersonalFLOW est ouvert.",
+        "snippetsRefused": {
+          "translocated": "PersonalFLOW s'exécute depuis un emplacement temporaire que macOS utilise tant que l'app n'a pas été déplacée : une configuration copiée maintenant cesserait de fonctionner. Déplacez PersonalFLOW dans votre dossier Applications, rouvrez-le, puis revenez ici.",
+          "unstablePath": "PersonalFLOW s'exécute depuis un emplacement qu'une mise à jour remplace : une configuration copiée maintenant cesserait de fonctionner après la prochaine mise à jour. Ouvrez l'app PersonalFLOW installée, puis revenez ici."
+        },
         "mcpJsonTitle": "Autres assistants (fichier de configuration)",
         "mcpJsonHint": "Ajoutez ceci au fichier de configuration de votre assistant. Il se connecte sans nommer l'assistant.",
         "copyButton": "Copier",
@@ -1813,6 +1817,7 @@
     "privacy.allowlist.updateDownload": "Téléchargement des mises à jour de l'application",
     "privacy.allowlist.localhost": "Modèles IA locaux via Transformers.js",
     "privacy.allowlist.loopback": "Développement local et services IA",
+    "privacy.allowlist.loopbackIpv6": "IA locale via Ollama en boucle locale IPv6",
     "privacy.commitments.loading": "Chargement de la liste autorisée réseau...",
     "updates": {
       "title": "Mises à jour",

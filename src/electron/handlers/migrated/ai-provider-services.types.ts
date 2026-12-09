@@ -58,9 +58,9 @@ export interface AiProviderHandlerServices {
   kgSettingsService: SettingsService | null;
 
   /**
-   * AIProviderManager — the generation port (AD-29). No handler in this file
-   * reads it since Story 91.3 retired the bundled-model download; it stays
-   * on the services bag for the local AI status work (Story 91.2).
+   * AIProviderManager — the generation port (AD-29). The external-fallback
+   * check reads `canChat()` from it (Story 91.2); the bundled-model download
+   * it used to serve is retired (Story 91.3).
    */
   aiProviderManager: AIProviderManager | null;
 }

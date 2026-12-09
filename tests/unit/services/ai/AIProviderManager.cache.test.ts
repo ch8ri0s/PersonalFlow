@@ -9,8 +9,12 @@
  *   - getAIStatus sets lastCheckedAt after a successful check
  */
 
-import { describe, it, expect, afterEach, vi } from 'vitest';
+import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
 import { AIProviderManager } from '../../../../src/services/ai/AIProviderManager';
+import {
+  createFakeLocalAIStatus,
+  type FakeLocalAIStatus,
+} from '../../../helpers/fakeLocalAIStatus';
 import type { DatabaseService } from '../../../../src/types/services';
 import type {
   AIProvider,
@@ -57,6 +61,12 @@ function createMockProvider(name: string, available: boolean): AIProvider {
 
 describe('AIProviderManager — cache and error branches', () => {
   let manager: AIProviderManager;
+  // Ollama availability comes from the status read (Story 91.2).
+  let localAIStatus: FakeLocalAIStatus = createFakeLocalAIStatus('ready');
+
+  beforeEach(() => {
+    localAIStatus = createFakeLocalAIStatus('ready');
+  });
 
   afterEach(async () => {
     if (manager) await manager.cleanup();
@@ -65,13 +75,23 @@ describe('AIProviderManager — cache and error branches', () => {
 
   describe('isProviderAvailable', () => {
     it('returns false immediately for an unknown provider name', async () => {
-      manager = new AIProviderManager(mockDb, { preferredProvider: 'auto' });
+      manager = new AIProviderManager(
+        mockDb,
+        { preferredProvider: 'auto' },
+        undefined,
+        localAIStatus
+      );
       const result = await manager.isProviderAvailable('unknown-provider');
       expect(result).toBe(false);
     });
 
     it('returns cached value without calling health check within TTL', async () => {
-      manager = new AIProviderManager(mockDb, { preferredProvider: 'auto' });
+      manager = new AIProviderManager(
+        mockDb,
+        { preferredProvider: 'auto' },
+        undefined,
+        localAIStatus
+      );
       const provider = createMockProvider('transformers', true);
       (manager as any).providers.set('transformers', provider);
 
@@ -85,7 +105,12 @@ describe('AIProviderManager — cache and error branches', () => {
     });
 
     it('re-checks after cache is invalidated (stale path)', async () => {
-      manager = new AIProviderManager(mockDb, { preferredProvider: 'auto' });
+      manager = new AIProviderManager(
+        mockDb,
+        { preferredProvider: 'auto' },
+        undefined,
+        localAIStatus
+      );
       const provider = createMockProvider('transformers', true);
       (manager as any).providers.set('transformers', provider);
 
@@ -103,7 +128,12 @@ describe('AIProviderManager — cache and error branches', () => {
 
   describe('checkProviderHealth', () => {
     it('returns false when provider.isAvailable() throws, without propagating', async () => {
-      manager = new AIProviderManager(mockDb, { preferredProvider: 'auto' });
+      manager = new AIProviderManager(
+        mockDb,
+        { preferredProvider: 'auto' },
+        undefined,
+        localAIStatus
+      );
       const provider = createMockProvider('transformers', false);
       (provider.isAvailable as ReturnType<typeof vi.fn>).mockRejectedValue(
         new Error('Provider crashed')
@@ -118,16 +148,21 @@ describe('AIProviderManager — cache and error branches', () => {
 
   describe('invalidateCache', () => {
     it('clears all cached entries when called with no argument', async () => {
-      manager = new AIProviderManager(mockDb, { preferredProvider: 'auto' });
+      manager = new AIProviderManager(
+        mockDb,
+        { preferredProvider: 'auto' },
+        undefined,
+        localAIStatus
+      );
       const p1 = createMockProvider('ollama', true);
       const p2 = createMockProvider('transformers', true);
       (manager as any).providers.set('ollama', p1);
       (manager as any).providers.set('transformers', p2);
 
-      // Populate cache for both providers
+      // Populate the cache (Ollama is served by the status read, not here)
       await manager.isProviderAvailable('ollama');
       await manager.isProviderAvailable('transformers');
-      expect((manager as any).providerCache.size).toBe(2);
+      expect((manager as any).providerCache.size).toBe(1);
 
       // Clear all
       manager.invalidateCache();
@@ -135,7 +170,12 @@ describe('AIProviderManager — cache and error branches', () => {
     });
 
     it('clears only the named provider when a name is supplied', async () => {
-      manager = new AIProviderManager(mockDb, { preferredProvider: 'auto' });
+      manager = new AIProviderManager(
+        mockDb,
+        { preferredProvider: 'auto' },
+        undefined,
+        localAIStatus
+      );
       const p1 = createMockProvider('ollama', true);
       const p2 = createMockProvider('transformers', true);
       (manager as any).providers.set('ollama', p1);
@@ -154,7 +194,12 @@ describe('AIProviderManager — cache and error branches', () => {
 
   describe('getAIStatus', () => {
     it('returns empty degradedFeatures when provider is available', async () => {
-      manager = new AIProviderManager(mockDb, { preferredProvider: 'auto' });
+      manager = new AIProviderManager(
+        mockDb,
+        { preferredProvider: 'auto' },
+        undefined,
+        localAIStatus
+      );
       const provider = createMockProvider('transformers', true);
       (manager as any).providers.set('transformers', provider);
       (manager as any).activeProviderName = 'transformers';
@@ -166,7 +211,12 @@ describe('AIProviderManager — cache and error branches', () => {
     });
 
     it('lists all degraded features when active provider is unavailable', async () => {
-      manager = new AIProviderManager(mockDb, { preferredProvider: 'auto' });
+      manager = new AIProviderManager(
+        mockDb,
+        { preferredProvider: 'auto' },
+        undefined,
+        localAIStatus
+      );
       const provider = createMockProvider('transformers', false);
       (manager as any).providers.set('transformers', provider);
       (manager as any).activeProviderName = 'transformers';
@@ -181,7 +231,12 @@ describe('AIProviderManager — cache and error branches', () => {
     });
 
     it('populates lastCheckedAt after isProviderAvailable is called', async () => {
-      manager = new AIProviderManager(mockDb, { preferredProvider: 'auto' });
+      manager = new AIProviderManager(
+        mockDb,
+        { preferredProvider: 'auto' },
+        undefined,
+        localAIStatus
+      );
       const provider = createMockProvider('transformers', true);
       (manager as any).providers.set('transformers', provider);
       (manager as any).activeProviderName = 'transformers';

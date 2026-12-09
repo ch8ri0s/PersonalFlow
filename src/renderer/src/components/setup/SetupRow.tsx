@@ -14,7 +14,12 @@ import {
 import { useTranslation } from 'react-i18next';
 import { buttonVariants } from '../../ui/shadcn/button';
 import { StatusMark, useStatusName } from './StatusMark';
-import { setupCn, setupFocusRing, setupText } from './setupClasses';
+import {
+  setupCn,
+  setupFocusRing,
+  setupText,
+  setupTextLinkClass,
+} from './setupClasses';
 
 export type SetupRowState =
   'done' | 'inProgress' | 'waiting' | 'needsAttention' | 'failed';
@@ -153,11 +158,7 @@ export const SetupTextLink = ({
   href,
   icon,
 }: SetupTextLinkProps) => {
-  const className = setupCn(
-    'inline-flex min-h-setup-link-min-height items-center gap-[4px] rounded-setup-sm text-left',
-    setupText.link,
-    setupFocusRing
-  );
+  const className = setupCn(setupTextLinkClass, setupFocusRing);
   const content = (
     <>
       {icon && (

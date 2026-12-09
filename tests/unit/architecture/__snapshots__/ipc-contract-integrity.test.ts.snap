@@ -244,6 +244,7 @@ exports[`IPC Contract Integrity > channel snapshot > registered channel list mat
   "kg:search:byName",
   "kg:search:byPhone",
   "kg:search:companyDashboard",
+  "kg:search:contacts",
   "kg:search:duplicates",
   "kg:search:findAllPaths",
   "kg:search:findPath",

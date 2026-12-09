@@ -26,6 +26,9 @@ import {
   type OnboardingStepNumber,
 } from './onboardingSteps';
 
+/** Default `id` of the step `h1`, so a step's list can be labelled by it. */
+export const ONBOARDING_HEADING_ID = 'onboarding-step-title';
+
 export interface OnboardingPaneProps {
   /** The step shown: a guide shows the step it returns to. */
   step: OnboardingStepNumber;
@@ -38,6 +41,8 @@ export interface OnboardingPaneProps {
   footer: React.ReactNode;
   /** Top-right control of the brand row (step 1's language control). */
   headerAction?: React.ReactNode;
+  /** `id` of the `h1` (a step's `ChoiceList` is labelled by it). */
+  headingId?: string;
   testId?: string;
 }
 
@@ -49,6 +54,7 @@ export const OnboardingPane: React.FC<OnboardingPaneProps> = ({
   privacy,
   footer,
   headerAction,
+  headingId = ONBOARDING_HEADING_ID,
   testId,
 }) => {
   const { t } = useTranslation();
@@ -95,6 +101,7 @@ export const OnboardingPane: React.FC<OnboardingPaneProps> = ({
       <StepIndicator step={step} />
       <div className="flex flex-col gap-[8px]">
         <h1
+          id={headingId}
           ref={headingRef}
           tabIndex={-1}
           className="text-setup-step-title text-setup-nav-fg outline-none"

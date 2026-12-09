@@ -4,7 +4,7 @@
  * Pins the behavior class: "a user inside the app (post-onboarding) can
  * trigger a Gmail scan and the discovered senders land in a reviewable
  * suggestions surface" — with the gmail:* main-process IPC surface mocked
- * (same pattern as onboarding-gmail-happy-path.spec.ts), so it runs without
+ * (the pattern of the since-deleted Gmail onboarding e2e specs), so it runs without
  * OAuth/network.
  *
  * REALITY CHECK vs the gap item's wording (verified by reading src/):

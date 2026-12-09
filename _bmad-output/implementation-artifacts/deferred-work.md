@@ -4145,6 +4145,24 @@ severity: medium (unverified in practice)
 reason: Ceilings are counted after a call in `record`, and 71.8's frozen rule lets the call that crosses a ceiling complete. Each session's lane in the 70.4 queue runs one call at a time, so the overshoot is one crossing call per open session of that host, up to the 32-slot queue: a host that opens many connections could pull up to about 32 × 500 entities past the ceiling in one burst. Fixing it means reserving in-flight headroom per host in `check` (or capping concurrent ceiling-bound calls per host), which is a design choice beyond a patch. Pairs naturally with DW-324 (per-host queue share).
 status: open
 
+### DW-390: Dedup `phoneKey` should adopt the shared `splitPhoneExtension`
+
+origin: Story 90.4 Design Notes, 2026-12-08
+location: `phoneKey` (Story 90.1, PR #1146, not merged yet), src/services/kg/contacts/phoneQuery.ts (`splitPhoneExtension`)
+source_spec: `_bmad-output/implementation-artifacts/spec-90-4-find-a-contact-by-phone-whatever-the-formatting.md`
+severity: low
+reason: Story 90.4 exports `splitPhoneExtension` from `phoneQuery.ts` so there is one extension stripper. 90.1's private `phoneKey` dedup key normalises through `normalizePhoneToE164` but strips extensions on its own (or not at all). Once PR #1146 merges, switch `phoneKey` to `splitPhoneExtension(...).main` before normalising, so search and dedup agree on what an extension is. Do not touch `VCardImportService` before #1146 lands. (Id minted on the 90.4 branch: renumber if a parallel branch took DW-390.)
+status: open
+
+### DW-391: Command palette zero-result fallback still calls semantic search
+
+origin: Story 90.4 review (pass 1), 2026-12-08
+location: src/renderer/src/components/CommandPalette/useCommandPaletteLogic.ts (zero-result `searchClient.semantic` fallback)
+source_spec: `_bmad-output/implementation-artifacts/spec-90-4-find-a-contact-by-phone-whatever-the-formatting.md`
+severity: medium
+reason: When deterministic search returns nothing for a query of 3+ characters, the palette falls back to `searchClient.semantic`, so an unmatched phone number (or name) still reaches semantic search. Pre-existing and untouched by 90.4; it conflicts with the epic rule that deterministic lookups make no AI call. Story 90.5 (results first, AI beside them; no AI error with no model) is the natural owner. (Id minted on the 90.4 branch: renumber if a parallel branch took DW-391.)
+status: open
+
 ### DW-435: Extraction and dedup have two Ollama prompt paths chosen by stale registry flags
 
 origin: Story 91.1 review (blind hunter, edge-case hunter), 2026-12-08
@@ -4297,7 +4315,8 @@ location: src/renderer/src/pages/onboarding/frame/OnboardingFooter.tsx
 source_spec: `_bmad-output/implementation-artifacts/spec-93-1-the-onboarding-frame.md`
 severity: low
 reason: The footer renders a different button when a step's count or row status changes from empty to filled (Skip becomes Continue). If keyboard focus sits on Skip at that moment, the element unmounts and focus falls to `body`. It can't happen yet because 93.1 always passes zero counts; it becomes reachable once 93.3 and 93.7 feed live counts. Fix: keep one button element and swap its label and handler, or move focus to the new primary.
-status: open
+status: done 2026-12-08
+resolution: Story 93.3. `OnboardingFooter`'s forward control is one `<button>` (no wrapper) that swaps label, variant, handler and test id, for step 1 and step 2 alike; unit tests assert the focused Skip node is the same node that then reads Continue and keeps focus.
 
 ### DW-584: Dead pre-React UI in public/ calls a missing preload API
 
@@ -4324,4 +4343,31 @@ location: src/renderer/src/components/onboarding/graph/onboardingGraphModel.ts (
 source_spec: `_bmad-output/implementation-artifacts/spec-93-2-a-live-graph-pane-beside-the-steps.md`
 severity: low
 reason: The 10k read is measured (about 9ms on 10,500 contacts and 800 organisations, node-db test), but the 2,000-node draw threshold and the label density at about 500 contacts in a 544px pane were not measured in the running app. The build sandbox has no GPU session. Natural moment: 93.10's first-run walkthrough and SM-L1 timing on the 500 and 10k fixtures.
+status: open
+
+### DW-760: Step 1's ways in open interim pages until Stories 93.4–93.6
+
+origin: Story 93.3 build, 2026-12-08 (decided without the owner)
+location: src/renderer/src/pages/onboarding/step1/useWayInActions.ts
+source_spec: `_bmad-output/implementation-artifacts/spec-93-3-step-1-offers-only-the-supported-ways-in.md`
+severity: low
+reason: So that no step-1 row is dead before the in-step flows exist, each way in navigates to an existing page: Create a contact → `/onboarding/manual` (the old form, outside the shell), Import a file → `/import-contacts` and Apple Contacts → `/settings` (both mount the shell mid-onboarding, and the user returns to step 1 only through `/` or `/dashboard`). The legacy manual page's own "Skip for now" also completes onboarding and goes to the dashboard, skipping steps 2 and 3; its "Continue to App" now returns to step 1, whose footer shows the new count. The interim activations never write the session store (`setWayInState`), so the rows stay idle; Stories 93.4–93.6 must write their row's state themselves. The owner has not confirmed this interim. Stories 93.4 (Apple consent + sync), 93.5 (import dialog) and 93.6 (inline form) each replace one entry of the activation map; close this entry when all three have landed.
+status: open
+
+### DW-761: Step 1's footer count and the graph legend count come from two reads
+
+origin: Story 93.3 build, 2026-12-08 (agreed with the 93.2 builder)
+location: src/renderer/src/pages/onboarding/step1/useStoredContactCount.ts, src/renderer/src/components/onboarding/graph/useOnboardingGraph.ts (Story 93.2)
+source_spec: `_bmad-output/implementation-artifacts/spec-93-3-step-1-offers-only-the-supported-ways-in.md`
+severity: low
+reason: Step 1's Continue count reads `kg:entity:getByType` total; 93.2's graph pane reads its own `contactTotal` over `kg:relation:getOnboardingGraph`. Both count `is_current = 1 AND deleted_at IS NULL` contacts, so they agree, but they refresh on different timers and can briefly differ during a sync. Once 93.2 merges, expose `contactCount` on the onboarding frame context, read it in `Welcome`, and delete `useStoredContactCount`. Whichever of 93.2/93.3 merges second does it. 93.2 merged second (2026-12-09) and left it open: `useOnboardingGraph` keeps `snapshot` null until a read succeeds and has no failed-first-read or 5 s timeout outcome, which step 1's footer relies on to show Skip rather than hang. Folding the counts needs a settled/failed state on the graph hook first, so it is not a merge-time change.
+status: open
+
+### DW-762: The graph's empty work-relationships card still links to the hidden LinkedIn onboarding
+
+origin: Story 93.3 build, 2026-12-08
+location: src/renderer/src/components/RelationshipGraph/GraphModeEmptyState.tsx (`MODE_EMPTY_STATES.workRelationships.route`)
+source_spec: `_bmad-output/implementation-artifacts/spec-93-3-step-1-offers-only-the-supported-ways-in.md`
+severity: low
+reason: The empty-state remedy navigates to `/onboarding/linkedin`. Since 93.3 that route redirects (to step 1 before completion, to the dashboard after), so the card's action is a dead end and implies a hidden source. Point it at the FR-L1 choices (Story 90.8's `empty-choices`) or `/contacts` when 90.8 lands.
 status: open

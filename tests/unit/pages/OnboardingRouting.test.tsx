@@ -112,6 +112,19 @@ vi.mock('../../../src/renderer/src/pages/onboarding/GmailOnboarding', () => ({
   GmailOnboarding: () => <div data-testid="gmail-onboarding">Gmail</div>,
 }));
 
+vi.mock(
+  '../../../src/renderer/src/pages/onboarding/LinkedInOnboarding',
+  () => ({
+    LinkedInOnboarding: () => (
+      <div data-testid="linkedin-onboarding">LinkedIn</div>
+    ),
+  })
+);
+
+vi.mock('../../../src/renderer/src/pages/onboarding/ManualOnboarding', () => ({
+  ManualOnboarding: () => <div data-testid="manual-onboarding">Manual</div>,
+}));
+
 vi.mock('../../../src/renderer/src/pages/OAuthCallback', () => ({
   default: () => <div data-testid="oauth-callback">OAuth</div>,
 }));
@@ -200,7 +213,7 @@ describe('Onboarding routing gating', () => {
   describe('Story 86.3: one shell route', () => {
     it.each([
       ['/welcome', 'welcome'],
-      ['/onboarding/gmail', 'gmail-onboarding'],
+      ['/onboarding/manual', 'manual-onboarding'],
       ['/oauth/callback', 'oauth-callback'],
     ])('renders %s without the shell', async (path, testId) => {
       mockOnboarding(false);
@@ -295,6 +308,38 @@ describe('Onboarding routing gating', () => {
         expect(await screen.findByTestId('dashboard')).toBeInTheDocument();
         expect(
           screen.queryByTestId('onboarding-frame')
+        ).not.toBeInTheDocument();
+      }
+    );
+  });
+
+  describe('Story 93.3: hidden legacy routes (AD-31)', () => {
+    it.each(['/onboarding/gmail', '/onboarding/linkedin'])(
+      'redirects %s to step 1 while its source is hidden',
+      async (path) => {
+        mockOnboarding(false);
+        await renderRoutesAt(path);
+
+        expect(await screen.findByTestId('welcome')).toBeInTheDocument();
+        expect(
+          screen.queryByTestId('gmail-onboarding')
+        ).not.toBeInTheDocument();
+        expect(
+          screen.queryByTestId('linkedin-onboarding')
+        ).not.toBeInTheDocument();
+        expect(shellMounts.count).toBe(0);
+      }
+    );
+
+    it.each(['/onboarding/gmail', '/onboarding/linkedin'])(
+      'redirects %s to the dashboard once onboarding is completed',
+      async (path) => {
+        mockOnboarding(true);
+        await renderRoutesAt(path);
+
+        expect(await screen.findByTestId('dashboard')).toBeInTheDocument();
+        expect(
+          screen.queryByTestId('gmail-onboarding')
         ).not.toBeInTheDocument();
       }
     );

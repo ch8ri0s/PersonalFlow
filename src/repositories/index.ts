@@ -48,6 +48,11 @@ export {
   type CrmSummaryTagCount,
 } from './CrmSummaryRepository';
 export {
+  ContactPhoneRepository,
+  type ContactPhoneRow,
+  type ContactEntityRow,
+} from './ContactPhoneRepository';
+export {
   GapDispositionRepository,
   type MergeAncestorRow,
   type RelationWriteRow,

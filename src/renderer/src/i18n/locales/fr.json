@@ -3861,20 +3861,6 @@
     }
   },
   "onboarding": {
-    "welcome": {
-      "gmailPath": {
-        "title": "Connecter Gmail",
-        "description": "Scannez votre historique d'e-mails et ajoutez automatiquement les personnes avec qui vous échangez le plus. Vos e-mails restent sur votre Mac — seuls les noms et adresses sont importés."
-      },
-      "manualPath": {
-        "title": "Ajouter des contacts manuellement",
-        "description": "Commencez avec quelques contacts importants. Vous pourrez connecter Gmail ou LinkedIn plus tard depuis les Paramètres."
-      },
-      "linkedinPath": {
-        "title": "Utiliser l'extension LinkedIn",
-        "description": "Capturez un contact lors de votre prochaine visite sur son profil LinkedIn. Installez l'extension sur Chrome, Edge, Brave ou Arc."
-      }
-    },
     "manual": {
       "title": "Ajouter votre premier contact",
       "subtitle": "Saisissez les informations d'une personne avec laquelle vous souhaitez rester en contact.",
@@ -4009,8 +3995,23 @@
       "language": "Langue",
       "welcome": {
         "title": "Importez vos contacts",
-        "lede": "Choisissez une source. Vous pourrez en ajouter d'autres plus tard dans les Paramètres.",
-        "privacy": "Les contacts que vous ajoutez sont stockés sur cet ordinateur."
+        "lede": "Choisissez une source. Vous pourrez en ajouter d'autres plus tard dans les Paramètres."
+      }
+    },
+    "contacts": {
+      "privacy": "Vos contacts restent sur cet ordinateur.",
+      "appleContacts": {
+        "title": "Contacts Apple",
+        "detail": "Synchronisez les contacts de ce Mac."
+      },
+      "importFile": {
+        "title": "Importer un fichier",
+        "detail": "Un fichier CSV ou vCard.",
+        "exportNote": "Depuis une autre application ? Exportez d'abord vos contacts en fichier CSV ou vCard."
+      },
+      "createContact": {
+        "title": "Créer un contact",
+        "detail": "Saisissez les coordonnées d'une personne."
       }
     },
     "ai": {

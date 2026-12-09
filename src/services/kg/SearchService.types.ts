@@ -98,6 +98,22 @@ export interface HybridSearchResult<T = Entity> extends SearchResult<T> {
   boosted_terms?: string[]; // query terms that triggered name-match boost
 }
 
+/** Story 90.4: options of `findContactsByPhone`. */
+export interface ContactPhoneSearchOptions {
+  limit: number;
+  /** Extra region to read the query in; the system country is always tried. */
+  default_country?: string;
+  agent_scope?: AgentReadScope;
+}
+
+/** Story 90.4: options of `searchContacts` (text leg ∪ phone leg). */
+export interface ContactSearchOptions {
+  /** Types the text leg searches; the phone leg runs only when Contact is in. */
+  entity_types?: EntityType[];
+  limit: number;
+  agent_scope?: AgentReadScope;
+}
+
 export interface DuplicateSearchOptions {
   entity_type: EntityType;
   properties: Record<string, any>;
@@ -210,6 +226,14 @@ export interface SearchService {
     query: EntityQuery,
     context?: RequestContext
   ): Promise<ServiceResult<Entity[]>>;
+  findContactsByPhone(
+    query: string,
+    options: ContactPhoneSearchOptions
+  ): Promise<ServiceResult<SearchResult[]>>;
+  searchContacts(
+    query: string,
+    options: ContactSearchOptions
+  ): Promise<ServiceResult<SearchResult[]>>;
   searchByName(
     name: string,
     entityType?: EntityType

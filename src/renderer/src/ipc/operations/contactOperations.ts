@@ -505,6 +505,20 @@ export interface EntityInvokeOperations {
 }
 
 /**
+ * One `kg:search:contacts` hit (Story 90.4). The client converts keys to
+ * camelCase; `properties` is the entity's property bag.
+ */
+export interface ContactSearchHit {
+  entity: {
+    id: string;
+    type: string;
+    name: string;
+    properties: Record<string, unknown>;
+  };
+  score?: number;
+}
+
+/**
  * Search operations used by contact hooks.
  * Channel: kg:search:METHOD
  */
@@ -514,6 +528,16 @@ export interface SearchOperations {
     entityTypes?: string[];
     limit?: number;
   }) => Promise<ServiceResult<any[]>>;
+
+  /**
+   * Story 90.4: the contacts search box — text ∪ phone (any formatting),
+   * deterministic, no model. Channel: kg:search:contacts.
+   */
+  contacts: (params: {
+    query: string;
+    entityTypes?: string[];
+    limit?: number;
+  }) => Promise<ServiceResult<ContactSearchHit[]>>;
 
   /** Semantic search across entities */
   semantic: (params: {

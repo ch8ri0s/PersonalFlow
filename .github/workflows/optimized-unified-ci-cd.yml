@@ -517,8 +517,8 @@ jobs:
         run: node scripts/verify-packaged-mac-app.cjs
 
   # --- Playwright e2e (full electron + chrome-extension projects) ---
-  # Gates PR + dev merges so test-only regressions like the mockChannel
-  # function-serialization bug in onboarding-gmail-error-paths can't ship
+  # Gates PR + dev merges so test-only regressions like a mockChannel
+  # helper that silently failed to serialize its handler function can't ship
   # silently again. Same suite as `npm run test:e2e` locally, but SHARDED:
   # playwright.config.ts pins workers=1 (Electron apps need sequential
   # execution per machine), so the ~26min suite is split ACROSS runners

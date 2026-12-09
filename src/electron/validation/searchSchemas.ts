@@ -40,6 +40,17 @@ export const searchFullTextSchema = z.object({
   limit: z.number().int().positive().max(100).optional().default(10),
 });
 
+// Story 90.4: the contacts search box (text leg ∪ phone leg, no model). The
+// query is capped here, before any regex runs; the phone parser itself only
+// reads the first 64 characters.
+export const CONTACT_SEARCH_QUERY_MAX = 256;
+
+export const searchContactsSchema = z.object({
+  query: z.string().min(1).max(CONTACT_SEARCH_QUERY_MAX),
+  entity_types: z.array(entityTypeSchema).optional(),
+  limit: z.number().int().positive().max(100).optional().default(50),
+});
+
 export const searchCompanyDashboardSchema = z.object({
   search: z.string().optional(),
   industry: z.string().optional(),
@@ -97,6 +108,7 @@ export const searchSchemas = {
   semantic: searchSemanticSchema,
   duplicates: searchDuplicatesSchema,
   fullText: searchFullTextSchema,
+  contacts: searchContactsSchema,
   hybrid: searchHybridSchema,
   companyDashboard: searchCompanyDashboardSchema,
   findPath: searchFindPathSchema,

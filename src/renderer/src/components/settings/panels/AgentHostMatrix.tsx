@@ -21,6 +21,7 @@ import { useIPCEvent } from '../../../ipc/hooks/useIPCEvent';
 import { AGENT_HOST_GRANTS_CHANGED_EVENT } from '../../../../../shared/ipcChannelAllowlist';
 import { useAgentHostApproval } from './useAgentHostApproval';
 import {
+  isApprovableHostId,
   useAgentHostGrants,
   type AgentHostGrantChanges,
   type AgentHostLifecycleAction,
@@ -112,7 +113,11 @@ const AgentHostMatrix: FC<AgentHostMatrixProps> = ({
         setRevokeHostId(grant.hostId);
         return;
       }
-      if (action === 'enable' && grant.state === 'pending') {
+      if (
+        action === 'enable' &&
+        grant.state === 'pending' &&
+        isApprovableHostId(grant.hostId)
+      ) {
         setNote(null);
         requestApproval(grant.hostId);
         return;

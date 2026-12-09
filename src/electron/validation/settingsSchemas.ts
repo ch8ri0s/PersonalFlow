@@ -63,10 +63,15 @@ export const settingsRegisterAssistantSchema = z
 
 /**
  * `kg:settings:approveAssistant` (Story 92.7): any closed-set host but
- * `legacy-unnamed`, which never waits for approval.
+ * `legacy-unnamed`, which never waits for approval, and the label-only
+ * `chatgpt-desktop`, whose grant lives on `codex-cli`.
  */
 export const settingsApproveAssistantSchema = z
-  .object({ host_id: z.enum(ASSISTANT_HOST_IDS).exclude(['legacy-unnamed']) })
+  .object({
+    host_id: z
+      .enum(ASSISTANT_HOST_IDS)
+      .exclude(['legacy-unnamed', 'chatgpt-desktop']),
+  })
   .strict();
 
 export const settingsSchemas = {

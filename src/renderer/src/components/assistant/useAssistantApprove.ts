@@ -17,10 +17,8 @@
  * switch must not later create the `legacy-unnamed` grant).
  */
 import { useCallback, useRef, useState } from 'react';
-import { settingsClient } from '../../ipc/clients';
 import type { ApprovableHostId } from '../../ipc/operations';
-import { isAssistantApproved } from '../../hooks/privacy/useAgentHostGrants';
-import { logger } from '../../utils/logger';
+import { requestAssistantApproval } from '../../hooks/privacy/useAgentHostGrants';
 import { readSwitchOff } from './useAssistantConnect';
 
 export type AssistantApprovePhase =
@@ -34,25 +32,8 @@ export interface UseAssistantApproveResult {
   start: () => void;
   confirm: () => void;
   cancel: () => void;
-}
-
-async function callApprove(hostId: ApprovableHostId): Promise<boolean> {
-  try {
-    const result = await settingsClient.approveAssistant({ host_id: hostId });
-    if (isAssistantApproved(result ?? null)) return true;
-    logger.warn('Assistant approval failed', {
-      hostId,
-      consent: result?.data?.consent?.status,
-      access: result?.data?.access?.status,
-    });
-    return false;
-  } catch (error) {
-    logger.warn('Assistant approval failed', {
-      hostId,
-      error: error instanceof Error ? error.name : typeof error,
-    });
-    return false;
-  }
+  /** Drops a pending confirmation or a failure (the host left `pending`). */
+  reset: () => void;
 }
 
 export function useAssistantApprove(options: {
@@ -79,7 +60,7 @@ export function useAssistantApprove(options: {
     if (phaseRef.current.kind !== 'confirming') return;
     busyRef.current = true;
     setPhase({ kind: 'approving' });
-    void callApprove(hostId).then((approved) => {
+    void requestAssistantApproval(hostId).then((approved) => {
       busyRef.current = false;
       setPhase(approved ? { kind: 'idle' } : { kind: 'failed' });
       onSettled?.(approved);
@@ -94,5 +75,14 @@ export function useAssistantApprove(options: {
     );
   }, []);
 
-  return { phase, start, confirm, cancel };
+  // The host left `pending` (approved or Ignored elsewhere): an open
+  // confirmation or a stale failure no longer applies. A call in flight
+  // finishes on its own.
+  const reset = useCallback(() => {
+    setPhase((current) =>
+      current.kind === 'approving' ? current : { kind: 'idle' }
+    );
+  }, []);
+
+  return { phase, start, confirm, cancel, reset };
 }

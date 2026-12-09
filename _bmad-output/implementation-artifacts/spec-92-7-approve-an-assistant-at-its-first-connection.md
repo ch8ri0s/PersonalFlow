@@ -2,7 +2,7 @@
 title: 'Story 92.7: Approve an assistant at its first connection'
 type: 'feature'
 created: '2026-12-09'
-status: 'in-review'
+status: 'done'
 baseline_commit: '36aa6288477c4a2617dfd3bffac60f4e4c28c458'
 route: 'dispatch'
 review_loop_iteration: 0
@@ -110,6 +110,29 @@ context:
 ## Spec Change Log
 
 ## Review Triage Log
+
+| # | Layer | Finding | Verdict | Route / evidence |
+| --- | --- | --- | --- | --- |
+| 1 | blind, edge-case | `approveAssistant` grants whatever the state; a dialog left open across an Ignore renews a revoked host, and a `none` host gets an enabled grant | medium | patch: main reads `loadState` and approves only `pending` or `enabled` (`kept`); `revoked`, `none` and an unreadable grant are refused as a failed consent; handler tests per state |
+| 2 | blind, edge-case | The approve schema and `ApprovableHostId` accept the label-only `chatgpt-desktop` | low | patch: excluded in the schema, the type and `isApprovableHostId`; schema test updated |
+| 3 | blind, edge-case | The failure line stays after the host leaves pending; the dialog stays open across an Ignore | low | patch: `reset()` when the state leaves `pending`; two tests |
+| 4 | edge-case | Cancel after Approve unmounted drops focus to the body | low | patch: falls back to the status line (covered by the Ignore-while-open test) |
+| 5 | blind | `callApprove` and `approveWrite` duplicate the call, check and logging | low | patch: one exported `requestAssistantApproval` |
+| 6 | edge-case | Enable on a pending `legacy-unnamed` row would go to an approval the schema rejects | low | patch: only approvable ids open the dialog; others stay direct (the gate never makes that row pending, so unreachable today) |
+| 7 | verification-gap | No panel-level test that approving from the copyable setup makes the hidden panel re-read the switch and grants | medium | patch: `IntegrationsPanel.assistantConnect.test.tsx` case |
+| 8 | blind | The matrix's Codex sentence on the "Codex" row reads oddly | low | rejected: the spec says the Codex sentence goes with `codex-cli`, and it is true (approving it lets ChatGPT desktop in too) |
+| 9 | blind | The matrix "not tested" applies only to `other-assistant`, not to Goose etc. | low | rejected: the spec scopes "not tested" to Other / untested picker entries; other hosts have no verification data in the matrix |
+| 10 | blind | Focus race after a failed approval in the setup | false | Radix closes the dialog and runs `onCloseAutoFocus` synchronously on the Approve click, before the IPC answer, so the failure effect always focuses last; the failure test asserts it |
+| 11 | blind | The matrix moves focus to the badge after a failed approval | low | rejected: the badge still reads Pending (the resulting status), and the polite note says the update failed |
+| 12 | blind | One approval re-reads the grants several times | low | rejected: local IPC reads of a few rows; coalescing adds state for no visible effect |
+| 13 | blind | `named` entries are never watched | false | picker rows come only from `ASSISTANT_HOST_TABLE` (`claude-desktop`, `codex-cli`), so `named` is unreachable (92.6 triage #3) |
+| 14 | blind | The grant subscription runs before the build and has no teardown | low | rejected: a broadcast is wanted even if the dispatcher build fails; it is replaced on re-install (tested) and dies with the process |
+| 15 | blind | "Other assistant wants to use PersonalFLOW" reads like a product name | low | rejected: it matches the Settings row label the notice sends the user to |
+| 16 | blind | `badgeRef(hostId)` is a new callback per render | low | rejected: React re-attaches the same element; no user effect |
+| 17 | blind | The handler test's stub never modelled a pending host | low | patch: the stub now has `loadState` with a state option (finding 1) |
+| 18 | edge-case | A failed first grant read shows "Not connected yet" | low | rejected: a local IPC read; the next grant event re-reads |
+| 19 | edge-case | A host-id change carries over the old state | false | the setup unmounts on Back to the list; one mount shows one entry |
+| 20 | edge-case | Grant written but switch failed reads "update failed" in the matrix | low | already logged as DW-1073 |
 
 ## Design Notes
 

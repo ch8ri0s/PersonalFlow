@@ -40,9 +40,40 @@ export function isAssistantApproved(
   );
 }
 
-/** A host id `approveAssistant` accepts (never `legacy-unnamed`). */
+/** A host id `approveAssistant` accepts (never `legacy-unnamed` or `chatgpt-desktop`). */
 export function isApprovableHostId(hostId: string): hostId is ApprovableHostId {
-  return isAssistantHostId(hostId) && hostId !== 'legacy-unnamed';
+  return (
+    isAssistantHostId(hostId) &&
+    hostId !== 'legacy-unnamed' &&
+    hostId !== 'chatgpt-desktop'
+  );
+}
+
+/**
+ * One `kg:settings:approveAssistant` call (Story 92.7), shared by the
+ * copyable setup and the Settings matrix. Resolves true when approved;
+ * a refusal or a rejected channel is logged at warn and resolves false.
+ */
+export async function requestAssistantApproval(
+  hostId: string
+): Promise<boolean> {
+  if (!isApprovableHostId(hostId)) return false;
+  try {
+    const result = await settingsClient.approveAssistant({ host_id: hostId });
+    if (isAssistantApproved(result ?? null)) return true;
+    logger.warn('Assistant approval failed', {
+      hostId,
+      consent: result?.data?.consent?.status,
+      access: result?.data?.access?.status,
+    });
+    return false;
+  } catch (error) {
+    logger.warn('Assistant approval failed', {
+      hostId,
+      error: error instanceof Error ? error.name : typeof error,
+    });
+    return false;
+  }
 }
 
 export type AgentHostGrantsStatus = 'loading' | 'ready' | 'error';
@@ -99,25 +130,7 @@ function lifecycleWrite(hostId: string, action: AgentHostLifecycleAction) {
 
 /** The approval write; codes, not a grant, so `data` stays empty (reload). */
 async function approveWrite(hostId: string): Promise<{ success: boolean }> {
-  if (!isApprovableHostId(hostId)) return { success: false };
-  try {
-    const result = await settingsClient.approveAssistant({ host_id: hostId });
-    const approved = isAssistantApproved(result ?? null);
-    if (!approved) {
-      logger.warn('Assistant approval failed', {
-        hostId,
-        consent: result?.data?.consent?.status,
-        access: result?.data?.access?.status,
-      });
-    }
-    return { success: approved };
-  } catch (error) {
-    logger.warn('Assistant approval failed', {
-      hostId,
-      error: error instanceof Error ? error.name : typeof error,
-    });
-    return { success: false };
-  }
+  return { success: await requestAssistantApproval(hostId) };
 }
 
 export function useAgentHostGrants(

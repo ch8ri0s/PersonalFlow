@@ -144,8 +144,14 @@ export type AssistantApproveResult = Omit<
   'registration'
 >;
 
-/** Hosts `kg:settings:approveAssistant` accepts: never `legacy-unnamed`. */
-export type ApprovableHostId = Exclude<AssistantHostId, 'legacy-unnamed'>;
+/**
+ * Hosts `kg:settings:approveAssistant` accepts: never `legacy-unnamed` or the
+ * label-only `chatgpt-desktop` (its grant lives on `codex-cli`).
+ */
+export type ApprovableHostId = Exclude<
+  AssistantHostId,
+  'legacy-unnamed' | 'chatgpt-desktop'
+>;
 
 /**
  * Encryption status

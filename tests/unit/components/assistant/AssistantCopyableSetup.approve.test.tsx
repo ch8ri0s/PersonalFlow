@@ -313,6 +313,42 @@ describe('AssistantCopyableSetup — live approval status (Story 92.7)', () => {
     }
   );
 
+  it('Ignored elsewhere while the dialog is open: the dialog closes, nothing is written', async () => {
+    grantState = 'pending';
+    renderSetup(other, 'Other assistant');
+    await expectState('pending');
+    fireEvent.click(screen.getByTestId('assistant-copyable-approve'));
+    await screen.findByRole('alertdialog');
+    grantState = 'revoked';
+    changed();
+    await expectState('revoked');
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    expect(callsTo('kg:settings:approveAssistant')).toEqual([]);
+    await waitFor(() => expect(document.activeElement).toBe(statusLine()));
+  });
+
+  it('a failure line goes once the host leaves pending', async () => {
+    grantState = 'pending';
+    approveResponse = {
+      success: true,
+      data: { consent: { status: 'failed' }, access: { status: 'skipped' } },
+    };
+    renderSetup(other, 'Other assistant');
+    await expectState('pending');
+    fireEvent.click(screen.getByTestId('assistant-copyable-approve'));
+    await screen.findByRole('alertdialog');
+    fireEvent.click(screen.getByRole('button', { name: copy.approve.confirm }));
+    await screen.findByTestId('assistant-copyable-approve-failed');
+    grantState = 'enabled';
+    changed();
+    await expectState('enabled');
+    await waitFor(() =>
+      expect(
+        screen.queryByTestId('assistant-copyable-approve-failed')
+      ).toBeNull()
+    );
+  });
+
   it('Cancel writes nothing and returns focus to Approve', async () => {
     grantState = 'pending';
     renderSetup(other, 'Other assistant');

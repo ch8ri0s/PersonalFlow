@@ -24,7 +24,11 @@
  * assistant that is waiting (a pending grant from its first call), from the
  * copyable setup or Settings. Grant → switch, the same two steps, and never
  * the writer: the user placed the entry by hand. Any closed-set host but
- * `legacy-unnamed` (the schema rejects it).
+ * `legacy-unnamed` and the label-only `chatgpt-desktop` (the schema rejects
+ * them). Main approves only a host that is waiting (`pending`) or already
+ * enabled (`kept`): a host Ignored meanwhile (`revoked`) or one that never
+ * called (`none`) is refused as a failed consent, so a dialog left open
+ * across an Ignore cannot renew the host.
  */
 import { IPCHandlerFactory } from '../ipcHandlerFactory';
 import { schemas } from '../../validation/schemas';
@@ -94,6 +98,30 @@ async function grantHost(
   }
 }
 
+/** Whether `hostId` may be approved now: waiting or already enabled. */
+async function isApprovable(
+  services: SettingsHandlerServices,
+  hostId: AssistantHostId
+): Promise<boolean> {
+  const grants = services.agentHostGrantService;
+  if (!grants) return false;
+  try {
+    const { state } = await grants.loadState(hostId);
+    if (state === 'pending' || state === 'enabled') return true;
+    logger.warn('Assistant not approved: the host is not waiting', {
+      host_id: hostId,
+      state,
+    });
+    return false;
+  } catch (error) {
+    logger.warn('Assistant not approved: grant unreadable', {
+      host_id: hostId,
+      error: error instanceof Error ? error.message : String(error),
+    });
+    return false;
+  }
+}
+
 export function registerAssistantConnectHandlers(
   factory: IPCHandlerFactory,
   services: SettingsHandlerServices,
@@ -138,7 +166,12 @@ export function registerAssistantConnectHandlers(
     schema: schemas.settings.approveAssistant,
     rateLimit: { maxRequests: 10, windowMs: 60000 },
     handler: async (params) => {
-      const consent = await grantHost(services, params.host_id);
+      const consent: AssistantApproveResult['consent'] = (await isApprovable(
+        services,
+        params.host_id
+      ))
+        ? await grantHost(services, params.host_id)
+        : { status: 'failed' };
       const access: AssistantApproveResult['access'] =
         consent.status === 'failed'
           ? { status: 'skipped' }

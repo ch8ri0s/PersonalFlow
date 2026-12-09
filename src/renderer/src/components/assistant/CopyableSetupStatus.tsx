@@ -16,7 +16,9 @@
  * change once: never the first read, never a re-read with the same state.
  * After a confirmed approval focus goes to the status line; a failure keeps
  * the status and focuses "Couldn't approve. Try again." instead. Cancel or
- * `Esc` writes nothing and returns focus to Approve.
+ * `Esc` writes nothing and returns focus to Approve. When the host leaves
+ * `pending` (approved or Ignored elsewhere), an open confirmation closes and a
+ * failure line goes.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from '../../hooks';
@@ -100,8 +102,19 @@ export const CopyableSetupStatus = ({
     event.preventDefault();
     const confirmed = confirmedRef.current;
     confirmedRef.current = false;
-    (confirmed ? statusRef.current : approveRef.current)?.focus();
+    // Approve may have gone (the host left `pending`): the status line then.
+    (confirmed
+      ? statusRef.current
+      : (approveRef.current ?? statusRef.current)
+    )?.focus();
   }, []);
+
+  // The host left `pending` (approved or Ignored elsewhere): close an open
+  // confirmation and drop a stale failure line.
+  const { reset } = approve;
+  useEffect(() => {
+    if (state !== 'pending') reset();
+  }, [state, reset]);
 
   const failed = approve.phase.kind === 'failed';
   useEffect(() => {

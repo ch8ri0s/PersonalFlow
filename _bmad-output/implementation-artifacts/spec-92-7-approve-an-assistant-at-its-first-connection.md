@@ -2,7 +2,7 @@
 title: 'Story 92.7: Approve an assistant at its first connection'
 type: 'feature'
 created: '2026-12-09'
-status: 'in-progress'
+status: 'in-review'
 baseline_commit: '36aa6288477c4a2617dfd3bffac60f4e4c28c458'
 route: 'dispatch'
 review_loop_iteration: 0
@@ -89,13 +89,13 @@ context:
 
 **Execution:**
 
-- [ ] Host id + labels + Other snippet (main → facade → renderer type → mapper) -- DW-1030.
-- [ ] `approveAssistant` channel, schema, allowlist, preload, client, contract snapshot; handler tests (pending → granted, switch off → turned_on, grant failure → access skipped, `legacy-unnamed` rejected by the schema, writer never called).
-- [ ] Grants-changed broadcast + install subscription; test that a `notify` sends the event.
-- [ ] Dialog approve mode + tests (title, items, no configuration or skills items, conditional sentences).
-- [ ] Live setup status + approve hook + tests: each state, announce once, Approve → dialog → call → focus on status, failure line, Cancel writes nothing, event triggers re-read.
-- [ ] Matrix: event reload, pending Enable → dialog → `approveAssistant` → focus badge; Ignore → revoke; revoked Enable stays direct.
-- [ ] i18n en + fr; `deferred-work.md` updates.
+- [x] Host id + labels + Other snippet (main → facade → renderer type → mapper) -- DW-1030.
+- [x] `approveAssistant` channel, schema, allowlist, preload, client, contract snapshot; handler tests (pending → granted, switch off → turned_on, grant failure → access skipped, `legacy-unnamed` rejected by the schema, writer never called).
+- [x] Grants-changed broadcast + install subscription; test that a `notify` sends the event.
+- [x] Dialog approve mode + tests (title, items, no configuration or skills items, conditional sentences).
+- [x] Live setup status + approve hook + tests: each state, announce once, Approve → dialog → call → focus on status, failure line, Cancel writes nothing, event triggers re-read.
+- [x] Matrix: event reload, pending Enable → dialog → `approveAssistant` → focus badge; Ignore → revoke; revoked Enable stays direct.
+- [x] i18n en + fr; `deferred-work.md` updates.
 
 **Acceptance Criteria:**
 

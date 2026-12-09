@@ -3958,8 +3958,7 @@
       "approve": {
         "title": "Approve {{name}}?",
         "lede": "{{name}} connected to PersonalFLOW and is waiting for your approval. Approving gives it:",
-        "confirm": "Approve",
-        "cancel": "Cancel"
+        "confirm": "Approve"
       },
       "result": {
         "connecting": "Connecting",

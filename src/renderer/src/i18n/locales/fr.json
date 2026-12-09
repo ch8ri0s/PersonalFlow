@@ -3958,8 +3958,7 @@
       "approve": {
         "title": "Approuver {{name}} ?",
         "lede": "{{name}} s'est connecté à PersonalFLOW et attend votre approbation. L'approuver lui donne :",
-        "confirm": "Approuver",
-        "cancel": "Annuler"
+        "confirm": "Approuver"
       },
       "result": {
         "connecting": "Connexion en cours",

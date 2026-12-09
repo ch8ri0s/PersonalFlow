@@ -3,6 +3,9 @@
  * ConnectorSyncHealthList — per-connector sync-health readout for the
  * Diagnostics panel (Story 57.2, AC6).
  *
+ * A connector whose source is hidden (AD-31) gets no row and no read
+ * (Story 89.2).
+ *
  * Defensive by construction: Apple Contacts (`macContacts:getSyncHealth`,
  * Story 53.6) and Outlook (`outlook:getSyncHealth`, Story 54.3) have a real
  * sync-health surface. Every other known connector renders an explicit
@@ -20,14 +23,35 @@ import type { AppleSyncHealth } from '../../../../ipc/operations/appleSyncOperat
 import type { OutlookSyncHealth } from '../../../../ipc/operations/outlookOperations';
 import { useTranslation } from '../../../../hooks';
 import { logger } from '../../../../utils/logger';
+import { useHiddenSources } from '../../../../hooks/app/useHiddenSources';
 
-/** Connectors the panel knows about, in display order. Stable ids double as React keys. */
+/**
+ * Connectors the panel knows about, in display order. Stable ids double as
+ * React keys. `source` is the plugin (AD-31 name): a hidden one gets no row
+ * (Story 89.2).
+ */
 const KNOWN_CONNECTORS = [
-  { id: 'appleContacts', labelKey: 'diagnostics.connectors.appleContacts' },
-  { id: 'outlook', labelKey: 'diagnostics.connectors.outlook' },
-  { id: 'gmail', labelKey: 'diagnostics.connectors.gmail' },
-  { id: 'linkedin', labelKey: 'diagnostics.connectors.linkedin' },
-  { id: 'calendar', labelKey: 'diagnostics.connectors.calendar' },
+  {
+    id: 'appleContacts',
+    source: 'apple-contacts',
+    labelKey: 'diagnostics.connectors.appleContacts',
+  },
+  {
+    id: 'outlook',
+    source: 'outlook',
+    labelKey: 'diagnostics.connectors.outlook',
+  },
+  { id: 'gmail', source: 'gmail', labelKey: 'diagnostics.connectors.gmail' },
+  {
+    id: 'linkedin',
+    source: 'linkedin',
+    labelKey: 'diagnostics.connectors.linkedin',
+  },
+  {
+    id: 'calendar',
+    source: 'calendar',
+    labelKey: 'diagnostics.connectors.calendar',
+  },
 ] as const;
 
 type TranslateFn = (key: string, params?: Record<string, unknown>) => string;
@@ -237,6 +261,8 @@ export const ConnectorSyncHealthList: FC<ConnectorSyncHealthListProps> = ({
   'data-testid': dataTestId,
 }) => {
   const { tSettings } = useTranslation();
+  const { isHidden } = useHiddenSources();
+  const connectors = KNOWN_CONNECTORS.filter(({ source }) => !isHidden(source));
   const [appleHealth, setAppleHealth] = useState<AppleSyncHealth | null>(null);
   const [appleFailed, setAppleFailed] = useState(false);
   const [appleLoading, setAppleLoading] = useState(true);
@@ -285,7 +311,7 @@ export const ConnectorSyncHealthList: FC<ConnectorSyncHealthListProps> = ({
         {tSettings('diagnostics.syncHealth.description')}
       </p>
       <div className="space-y-2">
-        {KNOWN_CONNECTORS.map(({ id, labelKey }) => (
+        {connectors.map(({ id, labelKey }) => (
           <ConnectorRow
             key={id}
             label={tSettings(labelKey)}

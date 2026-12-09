@@ -12,6 +12,7 @@
 import type { Page } from 'playwright';
 import { test, expect } from '../fixtures/electron-app.fixture';
 import { SettingsPage } from '../pages';
+import { isHiddenSource } from '../../../src/shared/hiddenSources';
 
 /** Handlers register asynchronously during boot — replace them only after
  *  the main process reports ready, or the late real registration wins. */
@@ -29,6 +30,9 @@ async function waitForServicesReady(mainWindow: Page): Promise<void> {
 }
 
 test.describe('Settings — Calendar integration @regression @settings @integrations', () => {
+  // Kept for a future un-hide; the source is hidden for every user.
+  test.skip(isHiddenSource('calendar'), 'Hidden by AD-31 (Story 89.2)');
+
   test('shows the disconnected calendar card with an enabled connect button', async ({
     electronApp,
     mainWindow,

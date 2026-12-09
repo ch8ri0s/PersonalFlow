@@ -37,6 +37,7 @@ import {
   type LinkedInColumnApi,
 } from './linkedin/useLinkedInColumn';
 import { usePaneIconOnly } from './linkedin/usePaneIconOnly';
+import { useHiddenSources } from '../../hooks/app/useHiddenSources';
 
 type Translate = (key: string, options?: Record<string, unknown>) => string;
 
@@ -118,7 +119,7 @@ const ContactDetailSubtitle = ({
 type ViewProps = { model: ContactDetailLoadedViewModel };
 
 const ContactDetailHeaderSection: React.FC<
-  ViewProps & { column: LinkedInColumnApi; iconOnly: boolean }
+  ViewProps & { column: LinkedInColumnApi | null; iconOnly: boolean }
 > = ({ model: m, column, iconOnly }) => (
   <DetailPageHeader
     backLabel={m.t('contacts.backToContacts')}
@@ -137,12 +138,14 @@ const ContactDetailHeaderSection: React.FC<
       },
       onRequestDelete: () => m.handleDeleteDialogOpenChange(true),
       onEdit: m.onEdit,
-      enrich: {
-        isOpen: column.isOpen,
-        isMounted: column.isMounted,
-        onToggle: column.toggle,
-        buttonRef: column.enrichButtonRef,
-      },
+      enrich: column
+        ? {
+            isOpen: column.isOpen,
+            isMounted: column.isMounted,
+            onToggle: column.toggle,
+            buttonRef: column.enrichButtonRef,
+          }
+        : undefined,
     })}
     onPrevious={m.navigateToPrevious}
     onNext={m.navigateToNext}
@@ -272,8 +275,9 @@ const ContactLinkedInColumn: React.FC<
   />
 );
 
-export const ContactDetailLoadedView: React.FC<ViewProps> = ({ model: m }) => {
-  const column = useLinkedInColumn();
+const ContactDetailLayout: React.FC<
+  ViewProps & { column: LinkedInColumnApi | null }
+> = ({ model: m, column }) => {
   const [paneNode, setPaneNode] = useState<HTMLDivElement | null>(null);
   const iconOnly = usePaneIconOnly(paneNode);
 
@@ -322,9 +326,33 @@ export const ContactDetailLoadedView: React.FC<ViewProps> = ({ model: m }) => {
         </div>
       </div>
 
-      {column.isMounted && <ContactLinkedInColumn model={m} column={column} />}
+      {column?.isMounted && <ContactLinkedInColumn model={m} column={column} />}
 
       <ContactDetailDialogs model={m} />
     </div>
+  );
+};
+
+/**
+ * The page with the LinkedIn column: its owner hook is called only here, so
+ * a hidden LinkedIn source never runs it (no session-memory reopen, no
+ * sidebar flag, no chat-panel exclusion).
+ */
+const ContactDetailWithLinkedInColumn: React.FC<ViewProps> = ({ model }) => {
+  const column = useLinkedInColumn();
+  return <ContactDetailLayout model={model} column={column} />;
+};
+
+/**
+ * Story 89.2 (AD-31): while LinkedIn is hidden the page has no "Enrich"
+ * action and the column never mounts; the contact's LinkedIn URL field stays
+ * editable in the edit modal (FR-L10).
+ */
+export const ContactDetailLoadedView: React.FC<ViewProps> = ({ model }) => {
+  const { isHidden } = useHiddenSources();
+  return isHidden('linkedin') ? (
+    <ContactDetailLayout model={model} column={null} />
+  ) : (
+    <ContactDetailWithLinkedInColumn model={model} />
   );
 };

@@ -14,6 +14,7 @@ import {
 } from '../../mcp/mcpLaunchConfig';
 import { codexTomlRow } from '../../mcp/assistantHostTable';
 import { listAssistantPickerRows } from '../../mcp/assistantPickerRows';
+import { HIDDEN_SOURCES } from '../../../shared/hiddenSources';
 import { IPCHandlerFactory } from '../ipcHandlerFactory';
 import type { SettingsHandlerServices } from './settings-services.types';
 import type { ServiceResult } from '../../../utils/ServiceResultBuilder';
@@ -553,6 +554,18 @@ export function registerSettingsHandlers(
     handler: async () => ({
       success: true,
       data: listAssistantPickerRows(process.platform),
+    }),
+  });
+
+  // Story 89.2 (AD-31): the renderer reads the one hidden-sources list here,
+  // never from a list of its own. Read-only, no service needed.
+  factory.register({
+    channel: 'kg:settings:getHiddenSources',
+    schema: schemas.settings.getHiddenSources,
+    rateLimit: { maxRequests: 60, windowMs: 60000 },
+    handler: async () => ({
+      success: true,
+      data: [...HIDDEN_SOURCES],
     }),
   });
 

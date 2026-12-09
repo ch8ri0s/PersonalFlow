@@ -26,6 +26,7 @@
 import type { Page } from 'playwright';
 import { test, expect } from '../fixtures/fresh-electron-app.fixture';
 import { SettingsPage } from '../pages';
+import { isHiddenSource } from '../../../src/shared/hiddenSources';
 
 /** Handlers register asynchronously during boot — replace them only after
  *  the main process reports ready, or the late real registration wins. */
@@ -49,6 +50,9 @@ interface CalendarConnectMockState {
 }
 
 test.describe('Settings — Calendar connect flow @regression @settings @integrations @calendar', () => {
+  // Kept for a future un-hide; the source is hidden for every user.
+  test.skip(isHiddenSource('calendar'), 'Hidden by AD-31 (Story 89.2)');
+
   test.afterEach(async ({ consoleMonitor, logCapture }) => {
     consoleMonitor.assertNoErrors([
       /DevTools/,

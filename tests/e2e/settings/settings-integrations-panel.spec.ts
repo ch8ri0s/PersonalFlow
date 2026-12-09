@@ -7,6 +7,13 @@
 import type { Page } from 'playwright';
 import { test, expect } from '../fixtures/fresh-electron-app.fixture';
 import { SettingsPage } from '../pages';
+import {
+  areAllHidden,
+  isHiddenSource,
+} from '../../../src/shared/hiddenSources';
+
+/** Positive tests for a hidden source stay for a future un-hide (Story 89.2). */
+const HIDDEN_REASON = 'Hidden by AD-31 (Story 89.2)';
 
 /** Handlers register asynchronously during boot — replace them only after
  *  the main process reports ready, or the late real registration wins. */
@@ -50,6 +57,7 @@ test.describe('Settings Integrations Panel @regression @settings @integrations',
   test('Gmail card shows disconnected state with connect button', async ({
     mainWindow,
   }) => {
+    test.skip(isHiddenSource('gmail'), HIDDEN_REASON);
     // Gmail card uses dynamic testid: `${id}-integration-card` where id="gmail"
     const gmailCard = mainWindow.locator(
       '[data-testid="gmail-integration-card"]'
@@ -71,6 +79,7 @@ test.describe('Settings Integrations Panel @regression @settings @integrations',
   test('LinkedIn extension card shows disconnected sideloading affordances', async ({
     mainWindow,
   }) => {
+    test.skip(isHiddenSource('linkedin'), HIDDEN_REASON);
     const linkedinCard = mainWindow.locator(
       '[data-testid="linkedin-integration-card"]'
     );
@@ -94,6 +103,48 @@ test.describe('Settings Integrations Panel @regression @settings @integrations',
     await expect(
       linkedinCard.locator('[data-testid="linkedin-extension-connected-badge"]')
     ).not.toBeVisible();
+  });
+
+  // Story 89.2 (AD-31): no hidden source card, no LinkedIn DMA card; Apple
+  // Contacts stays on macOS only.
+  test('offers no card for a hidden source and no LinkedIn DMA card', async ({
+    mainWindow,
+  }) => {
+    test.skip(
+      !areAllHidden(['gmail', 'linkedin', 'calendar', 'outlook']),
+      'Hidden-sources list inactive'
+    );
+    const platform = await mainWindow.evaluate(
+      () =>
+        (window as unknown as { electron?: { platform?: string } }).electron
+          ?.platform
+    );
+    await expect(
+      mainWindow.locator('[data-testid="mcp-settings-section"]')
+    ).toBeVisible();
+
+    // Every card's test ids start with its service id (connected or not);
+    // `linkedin-` also covers the LinkedIn DMA card.
+    const content = mainWindow.locator(
+      '[data-testid="page-settings-integrations-panel"]'
+    );
+    for (const id of ['gmail', 'linkedin', 'calendar', 'outlook']) {
+      await expect(content.locator(`[data-testid^="${id}-"]`)).toHaveCount(0);
+    }
+
+    // Off macOS no source is left, so the "Connected services" card is not
+    // rendered at all; on macOS it holds Apple Contacts only.
+    const panel = mainWindow.locator('[data-testid="integrations-panel"]');
+    if (platform !== 'darwin') {
+      await expect(panel).toHaveCount(0);
+      return;
+    }
+    await expect(panel).toBeVisible();
+    await expect(
+      panel.locator(
+        '[data-testid="macContacts-integration-card"], [data-testid="macContacts-connected-card"]'
+      )
+    ).toHaveCount(1);
   });
 
   test('MCP access is consent-gated: enable toggle defaults to off', async ({
@@ -140,6 +191,7 @@ test.describe('Settings Gmail consent disclosure on a fresh DB @regression @sett
     electronApp,
     mainWindow,
   }) => {
+    test.skip(isHiddenSource('gmail'), HIDDEN_REASON);
     await waitForServicesReady(mainWindow);
     await electronApp.evaluate(async ({ ipcMain }) => {
       const counter = globalThis as unknown as StartOAuthCounter;

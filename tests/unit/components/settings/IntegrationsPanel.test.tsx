@@ -1,4 +1,4 @@
-import { vi } from 'vitest';
+import { vi, beforeEach, afterEach } from 'vitest';
 import React from 'react';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import IntegrationsPanel from '../../../../src/renderer/src/components/settings/panels/IntegrationsPanel';
@@ -293,6 +293,20 @@ vi.mock('../../../../src/renderer/src/hooks/app/useTranslation', () => ({
     },
   }),
 }));
+
+import {
+  resetHiddenSourcesForTests as resetHiddenSourcesForListTests,
+  setHiddenSourcesForTests as setHiddenSourcesForListTests,
+} from '../../../../src/renderer/src/hooks/app/useHiddenSources';
+
+// Story 89.2 (AD-31): these tests pin today's behaviour, so they run with the
+// hidden-sources list inactive; list-active tests switch it back on.
+beforeEach(() => {
+  setHiddenSourcesForListTests([]);
+});
+afterEach(() => {
+  resetHiddenSourcesForListTests();
+});
 
 describe('IntegrationsPanel', () => {
   const mockOnShowMessage = vi.fn();
@@ -1284,10 +1298,11 @@ describe('IntegrationsPanel', () => {
     function renderWithOutlook(
       outlookStatus: IntegrationService['status'] | null
     ) {
-      const services = createIntegrationServices(tSettingsKey, {
-        ...baseStatuses,
-        outlookStatus,
-      });
+      const services = createIntegrationServices(
+        tSettingsKey,
+        { ...baseStatuses, outlookStatus },
+        () => false
+      );
       return render(
         <IntegrationsPanel
           services={services}
@@ -1604,6 +1619,122 @@ describe('IntegrationsPanel', () => {
 
       // Post-import state: shows lastImport i18n key
       expect(screen.getByText(/lastImport/)).toBeInTheDocument();
+    });
+  });
+
+  // Story 89.2 (AD-31): with the list active, only Apple Contacts (darwin)
+  // stays; the LinkedIn DMA card is not offered.
+  describe('Story 89.2 — hidden sources', () => {
+    const FULL_LIST = ['gmail', 'linkedin', 'calendar', 'outlook'];
+    const tKey = (key: string) => key;
+    const noStatuses = {
+      gmailStatus: null,
+      linkedinStatus: null,
+      macContactsStatus: null,
+      calendarStatus: null,
+      outlookStatus: null,
+    };
+    const isHiddenIn =
+      (list: readonly string[]) =>
+      (source: string): boolean =>
+        list.includes(source);
+    const realElectron = (window as any).electron;
+    const setPlatform = (platform: string) => {
+      (window as any).electron = { ...realElectron, platform };
+    };
+
+    afterEach(() => {
+      (window as any).electron = realElectron;
+    });
+
+    it('lists only Apple Contacts on darwin while the list is active', () => {
+      setPlatform('darwin');
+      const ids = createIntegrationServices(
+        tKey,
+        noStatuses,
+        isHiddenIn(FULL_LIST)
+      ).map((service) => service.id);
+      expect(ids).toEqual(['macContacts']);
+    });
+
+    it('lists no source card on another OS while the list is active', () => {
+      setPlatform('win32');
+      expect(
+        createIntegrationServices(tKey, noStatuses, isHiddenIn(FULL_LIST))
+      ).toEqual([]);
+    });
+
+    it('lists every card while the list is inactive', () => {
+      setPlatform('darwin');
+      const ids = createIntegrationServices(
+        tKey,
+        noStatuses,
+        isHiddenIn([])
+      ).map((service) => service.id);
+      expect(ids).toEqual([
+        'gmail',
+        'linkedin',
+        'macContacts',
+        'calendar',
+        'outlook',
+      ]);
+    });
+
+    it('renders no Connected services card off macOS while the list is active, keeping the assistant section', () => {
+      setHiddenSourcesForListTests(FULL_LIST);
+      setPlatform('win32');
+      render(
+        <IntegrationsPanel
+          services={createIntegrationServices(
+            tKey,
+            noStatuses,
+            isHiddenIn(FULL_LIST)
+          )}
+          actions={mockActions}
+          onShowMessage={mockOnShowMessage}
+        />
+      );
+
+      expect(screen.queryByTestId('integrations-panel')).toBeNull();
+      expect(screen.getByTestId('mcp-settings-section')).toBeInTheDocument();
+    });
+
+    it('keeps the Connected services card with Apple Contacts on darwin and no LinkedIn DMA card while the list is active', () => {
+      setHiddenSourcesForListTests(FULL_LIST);
+      setPlatform('darwin');
+      render(
+        <IntegrationsPanel
+          services={createIntegrationServices(
+            tKey,
+            noStatuses,
+            isHiddenIn(FULL_LIST)
+          )}
+          actions={mockActions}
+          onShowMessage={mockOnShowMessage}
+        />
+      );
+
+      expect(screen.getByTestId('integrations-panel')).toBeInTheDocument();
+      expect(
+        screen.getByTestId('macContacts-integration-card')
+      ).toBeInTheDocument();
+      expect(screen.queryAllByTestId(/^linkedin-dma/)).toHaveLength(0);
+    });
+
+    it('renders the LinkedIn DMA card while the list is inactive', async () => {
+      render(
+        <IntegrationsPanel
+          services={[]}
+          actions={mockActions}
+          onShowMessage={mockOnShowMessage}
+        />
+      );
+
+      await waitFor(() =>
+        expect(screen.queryAllByTestId(/^linkedin-dma/).length).toBeGreaterThan(
+          0
+        )
+      );
     });
   });
 });

@@ -13,6 +13,7 @@ import { test, expect } from '../fixtures/electron-app.fixture';
 import type { Page } from '@playwright/test';
 import { ContactsListPage, ContactDetailPage, SidebarPage } from '../pages';
 import { submitMultiStepModal } from '../helpers';
+import { isHiddenSource } from '../../../src/shared/hiddenSources';
 
 const ERROR_IGNORE_PATTERNS = [
   /DevTools/,
@@ -82,6 +83,9 @@ async function assertBesideWithoutOverlap(
 }
 
 test.describe('LinkedIn column @regression @contact', () => {
+  // Kept for a future un-hide; the source is hidden for every user.
+  test.skip(isHiddenSource('linkedin'), 'Hidden by AD-31 (Story 89.2)');
+
   test.afterEach(async ({ mainWindow, consoleMonitor, logCapture }) => {
     // The app is worker-scoped: restore the default 1200x800 window.
     await mainWindow.setViewportSize({ width: 1200, height: 800 });
@@ -222,5 +226,25 @@ test.describe('LinkedIn column @regression @contact', () => {
     await expect(sidebar.root).toHaveAttribute('data-state', 'pinned');
     await sidebar.waitForWidth('pinned');
     await sidebar.unpin();
+  });
+});
+
+// Story 89.2 (AD-31): while LinkedIn is hidden the contact page offers no
+// Enrich action and the column never mounts.
+test.describe('Contact page with LinkedIn hidden @regression @contact', () => {
+  test.skip(!isHiddenSource('linkedin'), 'LinkedIn is not hidden');
+
+  test.afterEach(async ({ consoleMonitor, logCapture }) => {
+    consoleMonitor.assertNoErrors(ERROR_IGNORE_PATTERNS);
+    logCapture.assertNoFatalErrors();
+  });
+
+  test('has no Enrich button and no LinkedIn column', async ({
+    mainWindow,
+  }) => {
+    const detailPage = await createAndOpenContact(mainWindow);
+    await expect(detailPage.detailsPane).toBeVisible();
+    await expect(detailPage.enrichButton).toHaveCount(0);
+    await expect(detailPage.linkedInColumn).toHaveCount(0);
   });
 });

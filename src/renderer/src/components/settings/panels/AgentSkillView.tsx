@@ -136,13 +136,12 @@ export const AgentSkillDialog: FC<{
         </DialogHeader>
 
         {state.status === 'loading' && (
-          <p
-            className="text-sm text-muted-foreground"
-            role="status"
+          <output
+            className="block text-sm text-muted-foreground"
             data-testid="agent-skill-loading"
           >
             {tSettings('integrations.mcp.skill.loading')}
-          </p>
+          </output>
         )}
 
         {state.status === 'error' && (
@@ -156,8 +155,10 @@ export const AgentSkillDialog: FC<{
         )}
 
         {skill && (
+          // tabIndex is deliberate: a scrollable region must take keyboard
+          // focus so keyboard users can scroll it (WCAG 2.1.1).
           <pre
-            tabIndex={0}
+            tabIndex={0} // NOSONAR typescript:S6845 — focusable scroll region
             aria-label={tSettings('integrations.mcp.skill.textLabel', {
               name: skill.skill_name,
             })}

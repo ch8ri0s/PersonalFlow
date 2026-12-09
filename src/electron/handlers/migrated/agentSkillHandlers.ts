@@ -24,9 +24,10 @@ export function registerAgentSkillHandlers(factory: IPCHandlerFactory): void {
     channel: 'kg:settings:getAgentSkill',
     schema: schemas.settings.getAll, // no parameters
     rateLimit: { maxRequests: 30, windowMs: 60000 },
-    handler: async () => ({
-      success: true,
-      data: { skill_md: SKILL_MD, skill_name: SKILL_DIR_NAME },
-    }),
+    handler: () =>
+      Promise.resolve({
+        success: true,
+        data: { skill_md: SKILL_MD, skill_name: SKILL_DIR_NAME },
+      }),
   });
 }

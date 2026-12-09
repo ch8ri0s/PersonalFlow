@@ -4145,6 +4145,24 @@ severity: medium (unverified in practice)
 reason: Ceilings are counted after a call in `record`, and 71.8's frozen rule lets the call that crosses a ceiling complete. Each session's lane in the 70.4 queue runs one call at a time, so the overshoot is one crossing call per open session of that host, up to the 32-slot queue: a host that opens many connections could pull up to about 32 × 500 entities past the ceiling in one burst. Fixing it means reserving in-flight headroom per host in `check` (or capping concurrent ceiling-bound calls per host), which is a design choice beyond a patch. Pairs naturally with DW-324 (per-host queue share).
 status: open
 
+### DW-390: Dedup `phoneKey` should adopt the shared `splitPhoneExtension`
+
+origin: Story 90.4 Design Notes, 2026-12-08
+location: `phoneKey` (Story 90.1, PR #1146, not merged yet), src/services/kg/contacts/phoneQuery.ts (`splitPhoneExtension`)
+source_spec: `_bmad-output/implementation-artifacts/spec-90-4-find-a-contact-by-phone-whatever-the-formatting.md`
+severity: low
+reason: Story 90.4 exports `splitPhoneExtension` from `phoneQuery.ts` so there is one extension stripper. 90.1's private `phoneKey` dedup key normalises through `normalizePhoneToE164` but strips extensions on its own (or not at all). Once PR #1146 merges, switch `phoneKey` to `splitPhoneExtension(...).main` before normalising, so search and dedup agree on what an extension is. Do not touch `VCardImportService` before #1146 lands. (Id minted on the 90.4 branch: renumber if a parallel branch took DW-390.)
+status: open
+
+### DW-391: Command palette zero-result fallback still calls semantic search
+
+origin: Story 90.4 review (pass 1), 2026-12-08
+location: src/renderer/src/components/CommandPalette/useCommandPaletteLogic.ts (zero-result `searchClient.semantic` fallback)
+source_spec: `_bmad-output/implementation-artifacts/spec-90-4-find-a-contact-by-phone-whatever-the-formatting.md`
+severity: medium
+reason: When deterministic search returns nothing for a query of 3+ characters, the palette falls back to `searchClient.semantic`, so an unmatched phone number (or name) still reaches semantic search. Pre-existing and untouched by 90.4; it conflicts with the epic rule that deterministic lookups make no AI call. Story 90.5 (results first, AI beside them; no AI error with no model) is the natural owner. (Id minted on the 90.4 branch: renumber if a parallel branch took DW-391.)
+status: open
+
 ### DW-435: Extraction and dedup have two Ollama prompt paths chosen by stale registry flags
 
 origin: Story 91.1 review (blind hunter, edge-case hunter), 2026-12-08

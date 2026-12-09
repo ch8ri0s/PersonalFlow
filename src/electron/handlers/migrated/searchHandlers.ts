@@ -108,6 +108,21 @@ function registerAdvancedSearchHandlers(
     },
   });
 
+  // Story 90.4: contacts search box — text leg ∪ phone leg, no model. The
+  // table, the command palette and the graph overlay all call this.
+  factory.register({
+    channel: 'kg:search:contacts',
+    schema: schemas.search.contacts,
+    rateLimit: { maxRequests: 200, windowMs: 60000 },
+    requires: requiresSearchService,
+    handler: async (params, _event, _context, kgSearchService) => {
+      return await kgSearchService.searchContacts(params.query, {
+        entity_types: params.entity_types,
+        limit: params.limit,
+      });
+    },
+  });
+
   // Hybrid Search (RRF + heading boost + MMR)
   factory.register({
     channel: 'kg:search:hybrid',

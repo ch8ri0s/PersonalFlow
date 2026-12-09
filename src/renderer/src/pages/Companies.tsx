@@ -45,6 +45,8 @@ const Companies: React.FC = () => {
     scanForOrphans,
     deleteOrphans,
     clearOrphanScan,
+    deleteCompany,
+    clearCache,
   } = companiesLogic;
 
   // Sort change handler — updates Zustand store and resets to page 1
@@ -64,6 +66,23 @@ const Companies: React.FC = () => {
     logger.debug('Company created successfully, refreshing list');
     refetch();
   }, [refetch]);
+
+  // After a row/bulk delete: drop cached pages, then refetch (as deleteOrphans)
+  // If that emptied the last page, step back so the user never sees a blank page.
+  const handleDeleted = useCallback(
+    async (deletedCount: number) => {
+      const lastPage = Math.max(
+        0,
+        Math.ceil((totalCompanies - deletedCount) / pagination.pageSize) - 1
+      );
+      if (pagination.pageIndex > lastPage) {
+        setPagination({ pageIndex: lastPage, pageSize: pagination.pageSize });
+      }
+      clearCache();
+      await refetch();
+    },
+    [clearCache, refetch, totalCompanies, pagination, setPagination]
+  );
 
   // Handle "Delete Orphans" button click — scan first, then show dialog
   const handleDeleteOrphansClick = useCallback(async () => {
@@ -235,6 +254,8 @@ const Companies: React.FC = () => {
           isLoading={loading}
           error={error}
           onRetry={refetch}
+          onDeleteCompany={deleteCompany}
+          onDeleted={handleDeleted}
           totalCompanies={totalCompanies}
           serverPagination={pagination}
           onServerPaginationChange={setPagination}

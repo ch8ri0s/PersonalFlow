@@ -3,8 +3,6 @@ import React, {
   useCallback,
   useMemo,
   useState,
-  useEffect,
-  useRef,
   forwardRef,
   useImperativeHandle,
 } from 'react';
@@ -30,12 +28,21 @@ import {
   CompaniesTableError,
 } from './CompaniesTableStates';
 import { SelectedActionsBar } from './SelectedActionsBar';
+import { CompaniesDeleteDialogs } from './CompaniesDeleteDialogs';
+import { useCompaniesDeleteFlow } from './hooks/useCompaniesDeleteFlow';
 
 interface VirtualizedCompaniesTableProps {
   companies?: EntityCompany[] | DisplayCompany[];
   isLoading?: boolean;
   error?: string | null;
   onRetry?: () => void;
+  /**
+   * Deletes one company (must throw on failure). Enables the row "Delete"
+   * action and the bulk "Delete selected" button with their confirmations.
+   */
+  onDeleteCompany?: (companyId: string) => Promise<void>;
+  /** Called once after a delete run so the parent can refresh the list. */
+  onDeleted?: (deletedCount: number) => void | Promise<void>;
   /** Total companies from server (enables server-side pagination) */
   totalCompanies?: number;
   /** Server-side pagination state */
@@ -65,6 +72,8 @@ export const VirtualizedCompaniesTable = forwardRef<
       isLoading: propLoading,
       error: propError,
       onRetry,
+      onDeleteCompany,
+      onDeleted,
       totalCompanies,
       serverPagination,
       onServerPaginationChange,
@@ -115,16 +124,13 @@ export const VirtualizedCompaniesTable = forwardRef<
       []
     );
 
-    // Track mounted state to prevent state updates after unmount
-    const mountedRef = useRef(true);
-
-    // Cleanup on unmount
-    useEffect(() => {
-      mountedRef.current = true;
-      return () => {
-        mountedRef.current = false;
-      };
-    }, []);
+    const del = useCompaniesDeleteFlow({
+      companies,
+      selectedIds,
+      onSelectionChange: setSelectedIds,
+      onDeleteCompany,
+      onDeleted,
+    });
 
     // Expose refresh function via ref — calls parent's onRetry if available
     useImperativeHandle(ref, () => ({
@@ -150,6 +156,7 @@ export const VirtualizedCompaniesTable = forwardRef<
       onToggleSelection: toggleRowSelection,
       onNavigate: handleNavigate,
       onViewContacts: handleViewContacts,
+      onDelete: del.onRowDelete,
       tCompanies,
       tContacts,
       // Story 72.1: lock beside the name of companies private from AI assistants
@@ -178,6 +185,7 @@ export const VirtualizedCompaniesTable = forwardRef<
             canMerge={canMergeSelection}
             onMerge={() => setShowMergeDialog(true)}
             onClear={clearSelection}
+            onDelete={del.onBulkDelete}
             tCompanies={tCompanies}
           />
         )}
@@ -210,6 +218,8 @@ export const VirtualizedCompaniesTable = forwardRef<
             if (onRetry) onRetry();
           }}
         />
+
+        <CompaniesDeleteDialogs del={del} />
 
         {/* Contacts Modal */}
         {selectedCompany && (

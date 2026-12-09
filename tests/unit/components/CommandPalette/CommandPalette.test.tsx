@@ -395,6 +395,27 @@ describe('CommandPalette', () => {
           screen.queryByTestId('command-palette-semantic-not-ready')
         ).toBeNull();
       });
+
+      it('treats a thrown semantic call as no match, without the sentence', async () => {
+        mockHasSearched = true;
+        const invoke = vi.fn().mockRejectedValue(new Error('IPC down'));
+        (window as any).kg = { invoke };
+        const user = userEvent.setup();
+
+        renderWithRouter(<CommandPalette open={true} onOpenChange={vi.fn()} />);
+        await user.type(screen.getByTestId('command-palette-input'), 'xyz');
+
+        expect(
+          await screen.findByTestId('command-palette-no-results')
+        ).toBeInTheDocument();
+        expect(invoke).toHaveBeenCalledWith(
+          'kg:search:semantic',
+          expect.objectContaining({ query: 'xyz' })
+        );
+        expect(
+          screen.queryByTestId('command-palette-semantic-not-ready')
+        ).toBeNull();
+      });
     });
   });
 

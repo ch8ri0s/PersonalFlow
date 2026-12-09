@@ -5,7 +5,7 @@
  * 50 results are shown. Type more to narrow the search." Used by the contacts
  * search box and the command palette.
  *
- * The polite live region stays mounted and only its text changes, so screen
+ * The polite live region (`<output>`) stays mounted and only its text changes, so screen
  * readers announce the sentence when it appears (a region mounted together
  * with its text is often not announced).
  */
@@ -32,7 +32,8 @@ export const SearchMoreResultsHint: React.FC<SearchMoreResultsHintProps> = ({
 }) => {
   const { t } = useTranslation();
   return (
-    <div role="status">
+    // <output> is a polite status live region (implicit role="status").
+    <output className="block">
       {visible && (
         <p
           className={cn('text-xs text-muted-foreground', className)}
@@ -41,6 +42,6 @@ export const SearchMoreResultsHint: React.FC<SearchMoreResultsHintProps> = ({
           {t('contactSearch.moreResults', { count: shownCount })}
         </p>
       )}
-    </div>
+    </output>
   );
 };

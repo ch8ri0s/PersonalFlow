@@ -7,6 +7,7 @@ import { useOnboarding } from '../../hooks/app/useOnboarding';
 import { useUIStore } from '../../stores/uiStore';
 import { workflowContactClient } from '../../ipc/clients';
 import { isValidEmail } from '../../../../shared/validation/field';
+import { ONBOARDING_STEP_ROUTES } from './frame/onboardingSteps';
 
 type FormState = 'form' | 'success' | 'error';
 
@@ -111,9 +112,11 @@ export const ManualOnboarding: React.FC = () => {
     setFormState('form');
   }, []);
 
+  // Story 93.3: the interim "Create a contact" way in returns to step 1,
+  // whose footer then offers "Continue with {count} contacts".
   const handleContinue = useCallback(() => {
-    navigate(`/onboarding/complete?path=manual&contacts=${contactsCreated}`);
-  }, [navigate, contactsCreated]);
+    navigate(ONBOARDING_STEP_ROUTES[1]);
+  }, [navigate]);
 
   const handleBack = useCallback(() => {
     navigate('/welcome');

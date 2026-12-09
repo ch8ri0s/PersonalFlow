@@ -3873,20 +3873,6 @@
     }
   },
   "onboarding": {
-    "welcome": {
-      "gmailPath": {
-        "title": "Connecter Gmail",
-        "description": "Scannez votre historique d'e-mails et ajoutez automatiquement les personnes avec qui vous échangez le plus. Vos e-mails restent sur votre Mac — seuls les noms et adresses sont importés."
-      },
-      "manualPath": {
-        "title": "Ajouter des contacts manuellement",
-        "description": "Commencez avec quelques contacts importants. Vous pourrez connecter Gmail ou LinkedIn plus tard depuis les Paramètres."
-      },
-      "linkedinPath": {
-        "title": "Utiliser l'extension LinkedIn",
-        "description": "Capturez un contact lors de votre prochaine visite sur son profil LinkedIn. Installez l'extension sur Chrome, Edge, Brave ou Arc."
-      }
-    },
     "manual": {
       "title": "Ajouter votre premier contact",
       "subtitle": "Saisissez les informations d'une personne avec laquelle vous souhaitez rester en contact.",
@@ -4021,8 +4007,23 @@
       "language": "Langue",
       "welcome": {
         "title": "Importez vos contacts",
-        "lede": "Choisissez une source. Vous pourrez en ajouter d'autres plus tard dans les Paramètres.",
-        "privacy": "Les contacts que vous ajoutez sont stockés sur cet ordinateur."
+        "lede": "Choisissez une source. Vous pourrez en ajouter d'autres plus tard dans les Paramètres."
+      }
+    },
+    "contacts": {
+      "privacy": "Vos contacts restent sur cet ordinateur.",
+      "appleContacts": {
+        "title": "Contacts Apple",
+        "detail": "Synchronisez les contacts de ce Mac."
+      },
+      "importFile": {
+        "title": "Importer un fichier",
+        "detail": "Un fichier CSV ou vCard.",
+        "exportNote": "Depuis une autre application ? Exportez d'abord vos contacts en fichier CSV ou vCard."
+      },
+      "createContact": {
+        "title": "Créer un contact",
+        "detail": "Saisissez les coordonnées d'une personne."
       }
     },
     "ai": {
@@ -4042,7 +4043,31 @@
     },
     "assistant": {
       "title": "Connecter un assistant",
-      "lede": "Laissez un assistant que vous utilisez déjà interroger vos contacts."
+      "lede": "Choisissez l'assistant que vous utilisez. Le choisir ne change rien à lui seul.",
+      "open": "Choisir un assistant",
+      "back": "Retour",
+      "other": "Autre assistant",
+      "statuses": {
+        "supported": "Pris en charge",
+        "notVerified": "Non vérifié",
+        "manualSetup": "Configuration manuelle",
+        "connected": "Connecté"
+      },
+      "needs": {
+        "claudeDesktop": {
+          "mac": "Nécessite l'app Claude Desktop sur ce Mac.",
+          "windows": "Nécessite l'app Claude Desktop sur ce PC."
+        },
+        "chatgptDesktop": {
+          "mac": "Nécessite l'app de bureau ChatGPT sur ce Mac. L'offre gratuite suffit.",
+          "windows": "Nécessite l'app de bureau ChatGPT sur ce PC."
+        },
+        "generic": "Nécessite {{name}} sur cet ordinateur.",
+        "other": "Tout assistant qui exécute des serveurs MCP locaux."
+      },
+      "manualSetupDetail": "Vous le configurez en y copiant la configuration.",
+      "notTested": "Il n'a pas été testé avec PersonalFLOW.",
+      "cannotConnect": "ChatGPT sur le web et sur mobile ne peut pas se connecter à PersonalFLOW."
     }
   },
   "pagination": {

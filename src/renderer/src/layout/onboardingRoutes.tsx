@@ -12,10 +12,13 @@
  *   guide mount points; once completed it redirects to the dashboard (unless
  *   the DEV-only `?dev-welcome` bypass is on).
  * - The legacy `/onboarding/{gmail,linkedin,manual}` pages stay outside the
- *   frame, unchanged.
+ *   frame. A legacy page whose source is hidden (AD-31, Story 93.3) stays
+ *   registered (an unregistered path would fall through to `*` inside the
+ *   shell) but redirects to step 1; its code stays, unreachable.
  */
 import React, { Suspense, lazy } from 'react';
 import { Route, Navigate } from 'react-router-dom';
+import { isHiddenSource } from '../../../shared/hiddenSources';
 import { RouteErrorBoundary } from '../components/ErrorBoundary';
 import { LoadingSpinner } from '../components/LoadingSpinner';
 import { OnboardingFrame } from '../pages/onboarding/frame/OnboardingFrame';
@@ -65,6 +68,36 @@ export const PageLoading: React.FC = () => (
     <LoadingSpinner size="md" centered={false} />
   </div>
 );
+
+/**
+ * The legacy pages outside the frame. `source` is the plugin a page depends on
+ * (checked against AD-31's hidden list); `null` when it depends on none.
+ */
+const LEGACY_PAGES: ReadonlyArray<{
+  path: string;
+  routeName: string;
+  source: string | null;
+  page: React.ReactNode;
+}> = [
+  {
+    path: '/onboarding/gmail',
+    routeName: 'Gmail Onboarding',
+    source: 'gmail',
+    page: <GmailOnboarding />,
+  },
+  {
+    path: '/onboarding/linkedin',
+    routeName: 'LinkedIn Onboarding',
+    source: 'linkedin',
+    page: <LinkedInOnboarding />,
+  },
+  {
+    path: '/onboarding/manual',
+    routeName: 'Manual Onboarding',
+    source: null,
+    page: <ManualOnboarding />,
+  },
+];
 
 export interface OnboardingRoutesOptions {
   isCompleted: boolean;
@@ -128,19 +161,23 @@ export function onboardingRoutes({
         />
       </Route>
 
-      {/* Legacy pages (Stories 8-2, 8-5): outside the frame, unchanged. */}
-      <Route
-        path="/onboarding/gmail"
-        element={legacyPage('Gmail Onboarding', <GmailOnboarding />)}
-      />
-      <Route
-        path="/onboarding/linkedin"
-        element={legacyPage('LinkedIn Onboarding', <LinkedInOnboarding />)}
-      />
-      <Route
-        path="/onboarding/manual"
-        element={legacyPage('Manual Onboarding', <ManualOnboarding />)}
-      />
+      {/* Legacy pages (Stories 8-2, 8-5): outside the frame. */}
+      {LEGACY_PAGES.map(({ path, routeName, source, page }) => (
+        <Route
+          key={path}
+          path={path}
+          element={
+            source !== null && isHiddenSource(source) ? (
+              <Navigate
+                to={closed ? '/dashboard' : ONBOARDING_STEP_ROUTES[1]}
+                replace
+              />
+            ) : (
+              legacyPage(routeName, page)
+            )
+          }
+        />
+      ))}
     </>
   );
 }

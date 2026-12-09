@@ -53,6 +53,7 @@ export type {
   SettingsDirectOperations,
   DatabaseInfo,
   EncryptionStatus,
+  AssistantPickerRow,
 } from './settingsOperations';
 
 // Intelligence Operations (Architecture Correction Step 4.4)

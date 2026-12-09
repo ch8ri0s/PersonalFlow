@@ -1262,23 +1262,6 @@ i18n.use(initReactI18next).init({
           showingRange: '{{start}}\u2013{{end}} of {{total}}',
         },
         onboarding: {
-          welcome: {
-            gmailPath: {
-              title: 'Connect Gmail',
-              description:
-                'Automatically discover your contacts from your email history',
-            },
-            manualPath: {
-              title: 'Add Your First Contact',
-              description: 'Get started by manually entering your key contacts',
-            },
-            linkedinPath: {
-              title: 'Connect LinkedIn Extension',
-              description:
-                'Capture LinkedIn profiles with our Chrome extension',
-              compatibility: 'Works with Chrome, Edge, Brave, and Arc',
-            },
-          },
           manual: {
             title: 'Add Your First Contact',
             subtitle:
@@ -1397,9 +1380,12 @@ i18n.use(initReactI18next).init({
           status: enLocale.onboarding.status,
           // Story 93.1: the onboarding frame — the real catalog
           steps: enLocale.onboarding.steps,
+          // Story 93.3: step 1's ways in
+          contacts: enLocale.onboarding.contacts,
           ai: enLocale.onboarding.ai,
           summary: enLocale.onboarding.summary,
           localAi: enLocale.onboarding.localAi,
+          // Story 92.4: the assistant guide's shipped strings
           assistant: enLocale.onboarding.assistant,
           tips: {
             cmdK: 'Press Cmd+K to quickly search contacts, companies, and commands',

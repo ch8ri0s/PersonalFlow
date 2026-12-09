@@ -40,9 +40,13 @@ export const settingsBatchUpdateSchema = z.object({
   user_id: uuidSchema.optional(),
 });
 
+/** `kg:settings:listAssistants` takes no parameters (Story 92.4). */
+export const settingsListAssistantsSchema = z.object({}).strict();
+
 export const settingsSchemas = {
   get: settingsGetSchema,
   getAll: settingsGetAllSchema,
   update: settingsUpdateSchema,
   batchUpdate: settingsBatchUpdateSchema,
+  listAssistants: settingsListAssistantsSchema,
 };

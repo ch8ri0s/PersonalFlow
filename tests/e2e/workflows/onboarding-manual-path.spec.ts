@@ -5,7 +5,7 @@
  * without triggering any OAuth or external authentication flows.
  *
  * Flow under test:
- *   Welcome screen → click manual-path button → ManualOnboarding form
+ *   Welcome screen → "Create a contact" way in → ManualOnboarding form
  *   → click "Skip for now" (short escape path) → main app shell visible
  *
  * The skip path exercises the complete "manual onboarding path" entry without
@@ -55,12 +55,11 @@ test.describe('Onboarding manual path @regression @workflows @onboarding @manual
     await expect(languageSelector).toBeVisible({ timeout: 15_000 });
     await expect(mainWindow).toHaveURL(/\/welcome/, { timeout: 5_000 });
 
-    // ── Click the Manual path option ───────────────────────────────────
-    // i18n label was renamed to "Add Contacts Manually" — anchor on the
-    // stable data-testid instead.
-    const manualPathButton = mainWindow.locator(
-      '[data-testid="welcome-path-manual"]'
-    );
+    // ── Activate the "Create a contact" way in (Story 93.3) ────────────
+    // Until Story 93.6 it opens the existing manual form.
+    const manualPathButton = mainWindow.getByRole('button', {
+      name: 'Create a contact',
+    });
     await expect(manualPathButton).toBeVisible();
     await manualPathButton.click();
 
@@ -93,7 +92,7 @@ test.describe('Onboarding manual path @regression @workflows @onboarding @manual
     // ── Assert onboarding completion is persisted in the DB ────────────
     // The sidebar rendering only proves renderer state; the IPC read-back
     // proves completeOnboarding() actually wrote completed=true to SQLite
-    // (same pattern as onboarding-gmail-error-paths.spec.ts).
+    // (the pattern the deleted Gmail onboarding e2e specs used).
     const status = await mainWindow.evaluate(async () =>
       globalThis.kg.user.getOnboarding()
     );

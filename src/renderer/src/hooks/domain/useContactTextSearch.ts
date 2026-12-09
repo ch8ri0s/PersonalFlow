@@ -3,8 +3,9 @@
  * useContactTextSearch Hook
  *
  * React hook for performing debounced text search on contacts.
- * Uses the backend SearchService via IPC for full-text search across
- * name, email, company, job title, and notes fields.
+ * Uses the backend `kg:search:contacts` channel: full-text search across
+ * name, email, company, job title, and notes fields, plus (Story 90.4) a
+ * deterministic phone match in any formatting. No model is involved.
  *
  * Story 3.1: Text Search for Contacts
  * - AC #1: Results within 100ms, search across multiple fields
@@ -181,7 +182,9 @@ export function useContactTextSearch(
       setError(null);
 
       try {
-        const response = await searchClient.fullText({
+        // Story 90.4: one deterministic channel (text ∪ phone in any
+        // formatting, no model) for the table, the palette and the graph.
+        const response = await searchClient.contacts({
           query,
           entityTypes: ['Contact', 'Company'],
           limit,
@@ -196,7 +199,8 @@ export function useContactTextSearch(
           const resultsWithHighlights: ContactSearchResult[] = (
             response.data || []
           ).map((item: any) => {
-            // Backend returns Entity[] directly, not { entity: Entity }[]
+            // kg:search:contacts returns { entity }[]; a bare Entity is
+            // still accepted defensively.
             const result: SearchResultEntity = item.entity
               ? item
               : { entity: item };

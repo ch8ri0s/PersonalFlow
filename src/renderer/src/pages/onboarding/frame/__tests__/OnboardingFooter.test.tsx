@@ -2,7 +2,8 @@
 /**
  * @vitest-environment happy-dom
  *
- * The onboarding footer matrix (UX-DR58, Story 93.1).
+ * The onboarding footer matrix (UX-DR58, Story 93.1) and its one forward
+ * button (DW-583, Story 93.3).
  */
 import React from 'react';
 import { describe, it, expect, vi } from 'vitest';
@@ -84,9 +85,95 @@ describe('OnboardingFooter', () => {
       );
       expect(proceed()).not.toHaveFocus();
     });
+
+    it('holds the forward control back while the count is pending (null)', () => {
+      render(
+        <OnboardingFooter
+          kind="step1"
+          contactCount={null}
+          onSkip={vi.fn()}
+          onContinue={vi.fn()}
+        />
+      );
+      expect(skip()).not.toBeInTheDocument();
+      expect(proceed()).not.toBeInTheDocument();
+      expect(back()).not.toBeInTheDocument();
+    });
+
+    it('Skip is an underlined link-style button with the 24px hit height', () => {
+      render(
+        <OnboardingFooter
+          kind="step1"
+          contactCount={0}
+          onSkip={vi.fn()}
+          onContinue={vi.fn()}
+        />
+      );
+      const button = skip()!;
+      expect(button.tagName).toBe('BUTTON');
+      expect(button).toHaveAttribute('data-variant', 'link');
+      expect(button.className).toContain('min-h-setup-link-min-height');
+    });
+
+    it('keeps one button element, and its focus, when Skip becomes Continue (DW-583)', () => {
+      const onSkip = vi.fn();
+      const onContinue = vi.fn();
+      const { rerender } = render(
+        <OnboardingFooter
+          kind="step1"
+          contactCount={0}
+          onSkip={onSkip}
+          onContinue={onContinue}
+        />
+      );
+      const node = skip()!;
+      node.focus();
+
+      rerender(
+        <OnboardingFooter
+          kind="step1"
+          contactCount={2}
+          onSkip={onSkip}
+          onContinue={onContinue}
+        />
+      );
+
+      expect(proceed()).toBe(node);
+      expect(node).toHaveFocus();
+      expect(node).toHaveTextContent('Continue with 2 contacts');
+      expect(node).toHaveAttribute('data-variant', 'default');
+      fireEvent.click(node);
+      expect(onContinue).toHaveBeenCalledTimes(1);
+      expect(onSkip).not.toHaveBeenCalled();
+    });
   });
 
   describe('step 2', () => {
+    it('keeps one button element, and its focus, when Skip becomes Continue (DW-583)', () => {
+      const { rerender } = render(
+        <OnboardingFooter
+          kind="step2"
+          hasStatus={false}
+          onBack={vi.fn()}
+          onSkip={vi.fn()}
+          onContinue={vi.fn()}
+        />
+      );
+      const node = skip()!;
+      node.focus();
+      rerender(
+        <OnboardingFooter
+          kind="step2"
+          hasStatus
+          onBack={vi.fn()}
+          onSkip={vi.fn()}
+          onContinue={vi.fn()}
+        />
+      );
+      expect(proceed()).toBe(node);
+      expect(node).toHaveFocus();
+    });
+
     it('has Back and Skip while no row has a status', () => {
       const onBack = vi.fn();
       const onSkip = vi.fn();

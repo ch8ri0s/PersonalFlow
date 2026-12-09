@@ -17,6 +17,7 @@ import { _resetOnboardingCache } from '../../../../hooks/app/useOnboarding';
 import { changeLanguage } from '../../../../i18n';
 import { OnboardingFrame } from '../OnboardingFrame';
 import { useOnboardingFrame } from '../onboardingFrameContext';
+import { HIDDEN_SOURCES } from '../../../../../../shared/hiddenSources';
 
 let mockNavigateClassic: ReturnType<typeof spyOnNavigateClassic>;
 
@@ -75,6 +76,11 @@ describe('OnboardingFrame', () => {
       success: true,
       data: { state: 'not_started', step: 1, completed: false },
     });
+    // Step 1's stored contact count (Story 93.3): a fresh install.
+    window.kg.entity.getByType = vi.fn().mockResolvedValue({
+      success: true,
+      data: { entities: [], total: 0 },
+    });
     window.kg.user.updateOnboarding = vi.fn(
       async (step: number, completed: boolean) => ({
         success: true,
@@ -100,7 +106,7 @@ describe('OnboardingFrame', () => {
       screen.getByText(
         'Choose a way in. You can add more ways later from Settings.'
       ),
-      screen.getByTestId('welcome-path-manual'),
+      screen.getByRole('list', { name: /Bring your contacts in/ }),
       screen.getByTestId('onboarding-privacy'),
       pane.querySelector('hr')!,
       screen.getByTestId('onboarding-footer'),
@@ -135,8 +141,8 @@ describe('OnboardingFrame', () => {
     expect(screen.getByTestId('onboarding-privacy')).toBeInTheDocument();
     expect(screen.queryByTestId('onboarding-back')).not.toBeInTheDocument();
 
-    // Step 1 Skip → step 2
-    fireEvent.click(screen.getByRole('button', { name: 'Skip' }));
+    // Step 1 Skip → step 2 (Skip shows once the count read resolves)
+    fireEvent.click(await screen.findByRole('button', { name: 'Skip' }));
     await expectStep(2, 'Ask your contacts');
     expect(screen.getByTestId('location')).toHaveTextContent('/onboarding/ai');
     expect(screen.queryByTestId('onboarding-privacy')).not.toBeInTheDocument();
@@ -181,7 +187,7 @@ describe('OnboardingFrame', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Back' }));
     await expectStep(1, 'Bring your contacts in');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Skip' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Skip' }));
     await expectStep(2, 'Ask your contacts');
     fireEvent.click(screen.getByRole('button', { name: 'Skip' }));
     await expectStep(3, 'Setup complete');
@@ -250,6 +256,52 @@ describe('OnboardingFrame', () => {
         /border/
       );
     });
+  });
+
+  it('names no hidden source anywhere in the step-1 frame (Story 93.3)', async () => {
+    renderAt('/welcome');
+    await expectStep(1, 'Bring your contacts in');
+    await screen.findByRole('button', { name: 'Skip' });
+
+    const pattern = new RegExp(HIDDEN_SOURCES.join('|'), 'i');
+    expect(document.body.textContent).not.toMatch(pattern);
+  });
+
+  it('feeds the stored contact count to the step-1 footer (Story 93.3)', async () => {
+    window.kg.entity.getByType = vi.fn().mockResolvedValue({
+      success: true,
+      data: { entities: [], total: 3 },
+    });
+    renderAt('/welcome');
+    await expectStep(1, 'Bring your contacts in');
+
+    const proceed = await screen.findByTestId('onboarding-continue');
+    expect(proceed).toHaveTextContent('Continue with 3 contacts');
+    expect(screen.queryByTestId('onboarding-skip')).not.toBeInTheDocument();
+    expect(window.kg.entity.getByType).toHaveBeenCalledWith({
+      type: 'Contact',
+      lightweight: true,
+      limit: 1,
+    });
+  });
+
+  describe('hidden legacy routes (AD-31, Story 93.3)', () => {
+    it.each(['/onboarding/gmail', '/onboarding/linkedin'])(
+      '%s redirects to step 1 while its source is hidden',
+      async (path) => {
+        renderAt(path);
+        await expectStep(1, 'Bring your contacts in');
+        expect(screen.getByTestId('location')).toHaveTextContent('/welcome');
+      }
+    );
+
+    it.each(['/onboarding/gmail', '/onboarding/linkedin'])(
+      '%s redirects to the dashboard once onboarding is completed',
+      async (path) => {
+        renderAt(path, { isCompleted: true, resumeStep: 3 });
+        expect(await screen.findByTestId('dashboard')).toBeInTheDocument();
+      }
+    );
   });
 
   it('redirects every onboarding route to the dashboard once completed', async () => {

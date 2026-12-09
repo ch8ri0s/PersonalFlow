@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 // Mock electron modules before imports
 const mockShell = vi.hoisted(() => ({
@@ -85,6 +85,7 @@ describe('Settings Database IPC Handlers', () => {
         'kg:settings:getAll',
         'kg:settings:getDatabaseInfo',
         'kg:settings:showDatabaseFolder',
+        'kg:settings:listAssistants',
         'kg:settings:getEncryptionStatus',
         'kg:settings:exportDatabase',
         'kg:settings:getNotesPath',
@@ -206,6 +207,69 @@ describe('Settings Database IPC Handlers', () => {
         '/mock/userData/database-dev.db'
       );
       expect(result.success).toBe(true);
+    });
+  });
+
+  // Story 92.4: the picker's rows come from the AD-26 host table, never from
+  // a list in the renderer. The pure builder is pinned per platform in
+  // tests/unit/electron/mcp/assistantPickerRows.test.ts.
+  describe('kg:settings:listAssistants', () => {
+    const realPlatform = process.platform;
+    const setPlatform = (value: string) =>
+      Object.defineProperty(process, 'platform', {
+        value,
+        configurable: true,
+      });
+
+    afterEach(() => setPlatform(realPlatform));
+
+    it('returns the darwin rows from the host table, needing no service', async () => {
+      setPlatform('darwin');
+      const handler = registeredHandlers.get('kg:settings:listAssistants');
+      expect(handler.requires).toBeUndefined();
+      expect(handler.rateLimit).toEqual({ maxRequests: 60, windowMs: 60000 });
+
+      const result = await handler.handler({}, undefined, undefined);
+
+      expect(result).toEqual({
+        success: true,
+        data: [
+          {
+            host_id: 'claude-desktop',
+            label_host_id: 'claude-desktop',
+            verification: 'verified',
+            registration: 'self',
+            entry_present: null,
+          },
+          {
+            host_id: 'codex-cli',
+            label_host_id: 'chatgpt-desktop',
+            verification: 'verified',
+            registration: 'self',
+            entry_present: null,
+          },
+        ],
+      });
+      expect(
+        mockServices.kgSettingsService!.setSetting as ReturnType<typeof vi.fn>
+      ).not.toHaveBeenCalled();
+    });
+
+    it('returns [] on a platform the table does not document', async () => {
+      setPlatform('linux');
+      const handler = registeredHandlers.get('kg:settings:listAssistants');
+      expect(await handler.handler({}, undefined, undefined)).toEqual({
+        success: true,
+        data: [],
+      });
+    });
+
+    it('accepts no parameters (strict empty schema)', () => {
+      const handler = registeredHandlers.get('kg:settings:listAssistants');
+      expect(handler.schema.safeParse({}).success).toBe(true);
+      expect(handler.schema.safeParse({ platform: 'win32' }).success).toBe(
+        false
+      );
     });
   });
 

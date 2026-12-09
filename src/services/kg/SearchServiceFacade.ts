@@ -19,6 +19,13 @@ import type { AgentReadScope } from '../../types/kg/agentReadScopeToken';
 import type { TransformersService } from './TransformersService';
 import type { IVectorRepository } from '../../repositories/interfaces/IVectorRepository';
 import type { OpikService } from './integrations/OpikService';
+import { safeExecute } from '../../utils/modernErrorHandling';
+import { ContactPhoneRepository } from '../../repositories/ContactPhoneRepository';
+import {
+  ContactLookupService,
+  type FindContactsByPhoneOptions,
+  type SearchContactsOptions,
+} from './search/ContactLookupService';
 
 // Import specialized services
 import {
@@ -100,6 +107,7 @@ export class SearchServiceFacade extends BaseService implements SearchService {
   private readonly networkSearchService: NetworkSearchService;
   private readonly entitySearchService: EntitySearchService;
   private readonly hybridSearchService: HybridSearchService;
+  private readonly contactLookupService: ContactLookupService;
 
   constructor(
     db: IDatabaseAccess,
@@ -130,6 +138,10 @@ export class SearchServiceFacade extends BaseService implements SearchService {
       this.fullTextSearchService,
       this.semanticSearchService
     );
+    this.contactLookupService = new ContactLookupService({
+      phones: new ContactPhoneRepository(db),
+      textSearch: this.fullTextSearchService,
+    });
   }
 
   protected async initializeService(): Promise<void> {
@@ -271,6 +283,34 @@ export class SearchServiceFacade extends BaseService implements SearchService {
     entityTypes?: EntityType[]
   ): Promise<ServiceResult<SearchResult[]>> {
     return this.fullTextSearchService.fullTextSearch(query, entityTypes);
+  }
+
+  /**
+   * Story 90.4: contacts whose phone contains the query's phone run, in any
+   * format (no model). Delegates to ContactLookupService.
+   */
+  async findContactsByPhone(
+    query: string,
+    options: FindContactsByPhoneOptions
+  ): Promise<ServiceResult<SearchResult[]>> {
+    return safeExecute(
+      () => this.contactLookupService.findContactsByPhone(query, options),
+      { service: this.serviceName, operation: 'findContactsByPhone' }
+    );
+  }
+
+  /**
+   * Story 90.4: the contacts search box — text leg ∪ phone leg, deterministic
+   * (no model). Delegates to ContactLookupService.
+   */
+  async searchContacts(
+    query: string,
+    options: SearchContactsOptions
+  ): Promise<ServiceResult<SearchResult[]>> {
+    return safeExecute(
+      () => this.contactLookupService.searchContacts(query, options),
+      { service: this.serviceName, operation: 'searchContacts' }
+    );
   }
 
   /**

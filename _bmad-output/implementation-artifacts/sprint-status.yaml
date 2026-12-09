@@ -848,7 +848,7 @@ development_status:
   90-1-import-vcard-files-from-the-contacts-page: review
   90-2-windows-export-steps-on-the-import-page: backlog
   90-3-find-a-contact-by-name-or-email-with-no-model: backlog
-  90-4-find-a-contact-by-phone-whatever-the-formatting: backlog
+  90-4-find-a-contact-by-phone-whatever-the-formatting: done # lands with its PR (squash-merge to dev)
   90-5-search-results-first-ai-beside-them: backlog
   90-6-assistants-find-the-same-contacts-as-search: backlog
   90-7-shared-setup-building-blocks: done
@@ -871,7 +871,7 @@ development_status:
   92-1-one-host-table-with-a-launch-path-that-survives-updates: done
   92-2-the-skills-rendered-from-the-catalog: done # spec-92-2-the-skills-rendered-from-the-catalog.md done (bmad-build 2026-12-08); this flip lands with the PR merge to dev
   92-3-one-writer-places-personalflow-in-an-assistants-config: backlog
-  92-4-pick-an-assistant-in-settings: backlog
+  92-4-pick-an-assistant-in-settings: done
   92-5-connect-a-named-assistant-in-one-confirmation: backlog
   92-6-a-copyable-setup-for-any-other-assistant: backlog
   92-7-approve-an-assistant-at-its-first-connection: backlog
@@ -882,7 +882,7 @@ development_status:
   epic-93: backlog # A first run that shows your own graph (10 stories)
   93-1-the-onboarding-frame: done
   93-2-a-live-graph-pane-beside-the-steps: backlog
-  93-3-step-1-offers-only-the-supported-ways-in: backlog
+  93-3-step-1-offers-only-the-supported-ways-in: done # Story 93.3 build 2026-12-08: draft PR (stacked on 93.1 #1160); spec done; review pass 1: 6 patched, 1 deferred (DW-762), 6 rejected; DW-760..762
   93-4-sync-apple-contacts-from-step-1: backlog
   93-5-import-a-file-from-step-1: backlog
   93-6-create-a-contact-in-step-1: backlog

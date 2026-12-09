@@ -3873,20 +3873,6 @@
     }
   },
   "onboarding": {
-    "welcome": {
-      "gmailPath": {
-        "title": "Connect Gmail",
-        "description": "Scan your email history and automatically add the people you talk to most. Your emails stay on your Mac — only names and addresses are imported."
-      },
-      "manualPath": {
-        "title": "Add Contacts Manually",
-        "description": "Start with a handful of your most important contacts. You can connect Gmail or LinkedIn later from Settings."
-      },
-      "linkedinPath": {
-        "title": "Use LinkedIn Extension",
-        "description": "Capture a contact the next time you visit their LinkedIn profile. Install the extension in Chrome, Edge, Brave, or Arc."
-      }
-    },
     "manual": {
       "title": "Add Your First Contact",
       "subtitle": "Enter the details of someone you'd like to keep in touch with.",
@@ -4021,8 +4007,23 @@
       "language": "Language",
       "welcome": {
         "title": "Bring your contacts in",
-        "lede": "Choose a way in. You can add more ways later from Settings.",
-        "privacy": "Contacts you add are stored on this computer."
+        "lede": "Choose a way in. You can add more ways later from Settings."
+      }
+    },
+    "contacts": {
+      "privacy": "Your contacts stay on this computer.",
+      "appleContacts": {
+        "title": "Apple Contacts",
+        "detail": "Sync the contacts on this Mac."
+      },
+      "importFile": {
+        "title": "Import a file",
+        "detail": "A CSV or vCard file.",
+        "exportNote": "From another app? Export your contacts as a CSV or vCard file first."
+      },
+      "createContact": {
+        "title": "Create a contact",
+        "detail": "Type in one person's details."
       }
     },
     "ai": {
@@ -4042,7 +4043,31 @@
     },
     "assistant": {
       "title": "Connect an assistant",
-      "lede": "Let an assistant you already use ask your contacts."
+      "lede": "Choose the assistant you use. Picking one changes nothing on its own.",
+      "open": "Pick an assistant",
+      "back": "Back",
+      "other": "Other assistant",
+      "statuses": {
+        "supported": "Supported",
+        "notVerified": "Not verified",
+        "manualSetup": "Manual setup",
+        "connected": "Connected"
+      },
+      "needs": {
+        "claudeDesktop": {
+          "mac": "Needs the Claude Desktop app on this Mac.",
+          "windows": "Needs the Claude Desktop app on this PC."
+        },
+        "chatgptDesktop": {
+          "mac": "Needs the ChatGPT desktop app on this Mac. The Free plan works.",
+          "windows": "Needs the ChatGPT desktop app on this PC."
+        },
+        "generic": "Needs {{name}} on this computer.",
+        "other": "Any assistant that runs local MCP servers."
+      },
+      "manualSetupDetail": "You set it up by copying the setup in.",
+      "notTested": "It has not been tested with PersonalFLOW.",
+      "cannotConnect": "ChatGPT on the web and on mobile can't connect to PersonalFLOW."
     }
   },
   "pagination": {

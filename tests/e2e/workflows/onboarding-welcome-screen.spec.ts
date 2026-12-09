@@ -1,8 +1,10 @@
 /**
  * Onboarding Welcome Screen Tests
  *
- * Verifies that the Welcome screen renders correctly on first launch,
- * showing all three onboarding path choices (Gmail, LinkedIn, Manual).
+ * Verifies that step 1 renders on first launch and offers only the supported
+ * ways in (Story 93.3): Apple Contacts (macOS only), Import a file, Create a
+ * contact, and names no hidden source (AD-31). The hidden Gmail / LinkedIn
+ * onboarding routes redirect to step 1.
  *
  * Note: The default mainWindow fixture bypasses onboarding automatically.
  * This spec uses the mainWindow fixture, resets onboarding state (both
@@ -12,78 +14,95 @@
  * Selectors:
  *  - Welcome screen detection: data-testid="language-selector" (visible only
  *    on the Welcome page) + URL containing "/welcome"
- *  - Gmail path:    button[aria-label="Connect Gmail"]
- *  - LinkedIn path: data-testid="welcome-path-linkedin"
- *  - Manual path:   data-testid="welcome-path-manual" (translation was renamed
- *    from "Add Your First Contact" to "Add Contacts Manually"; the testid is
- *    the stable anchor and matches the LinkedIn-path locator strategy)
+ *  - Ways in: the choice rows' primary buttons, by accessible name (the title)
  */
+import type { Page } from '@playwright/test';
 import { test, expect } from '../fixtures/fresh-electron-app.fixture';
+import { HIDDEN_SOURCES } from '../../../src/shared/hiddenSources';
+
+/** Reset onboarding (DB + localStorage cache) and reload onto step 1. */
+async function openStep1(mainWindow: Page): Promise<void> {
+  // The mainWindow fixture has already bypassed onboarding (step=2, done=true).
+  // We must:
+  //   1. Reset the DB via IPC (step=0, done=false)
+  //   2. Clear the localStorage cache — useOnboarding stores completed status
+  //      in localStorage and reads it back on reload before the IPC call
+  //      resolves, which would bypass the DB reset and show the dashboard.
+  // Then hard-reload so the module-level in-memory cache is cleared too.
+  await mainWindow.evaluate(async () => {
+    await globalThis.kg.user.updateOnboarding(0, false);
+    globalThis.localStorage.removeItem('personalflow:onboarding_status');
+  });
+  await mainWindow.reload();
+  await mainWindow.waitForLoadState('domcontentloaded');
+  await mainWindow.locator('#root:not(:empty)').waitFor({ timeout: 15_000 });
+  await expect(mainWindow).toHaveURL(/\/welcome/, { timeout: 15_000 });
+  await expect(
+    mainWindow.locator('[data-testid="language-selector"]')
+  ).toBeVisible({ timeout: 15_000 });
+}
 
 test.describe('Onboarding Welcome screen @regression @workflows @onboarding', () => {
-  test('welcome screen renders and offers Gmail, LinkedIn, and Manual onboarding path choices', async ({
+  test('step 1 offers only the supported ways in and names no hidden source (Story 93.3)', async ({
     mainWindow,
   }) => {
-    // Reset onboarding state so the Welcome screen will render.
-    // The mainWindow fixture has already bypassed onboarding (step=2, done=true).
-    // We must:
-    //   1. Reset the DB via IPC (step=0, done=false)
-    //   2. Clear the localStorage cache — useOnboarding stores completed status
-    //      in localStorage and reads it back on reload before the IPC call
-    //      resolves, which would bypass the DB reset and show the dashboard.
-    // Then hard-reload so the module-level in-memory cache is cleared too.
-    await mainWindow.evaluate(async () => {
-      await globalThis.kg.user.updateOnboarding(0, false);
-      globalThis.localStorage.removeItem('personalflow:onboarding_status');
+    await openStep1(mainWindow);
+
+    const mac = process.platform === 'darwin';
+    const list = mainWindow.getByRole('list', {
+      name: /Bring your contacts in/,
     });
-    await mainWindow.reload();
-    await mainWindow.waitForLoadState('domcontentloaded');
-    await mainWindow.locator('#root:not(:empty)').waitFor({ timeout: 15_000 });
+    const expected = mac
+      ? ['Apple Contacts', 'Import a file', 'Create a contact']
+      : ['Import a file', 'Create a contact'];
+    await expect(list.getByRole('listitem')).toHaveCount(expected.length);
+    for (const title of expected) {
+      const row = list.getByRole('button', { name: title });
+      await expect(row).toBeVisible();
+      await expect(row).not.toHaveAttribute('aria-disabled', 'true');
+    }
+    if (!mac) {
+      await expect(list.getByText('Apple Contacts')).toHaveCount(0);
+      await expect(
+        list.getByText(/Export your contacts as a CSV or vCard file/)
+      ).toBeVisible();
+    }
 
-    // Wait for the Welcome screen to render. The language selector button is
-    // unique to the Welcome page (not present in the AppShell) and is a reliable
-    // indicator that the Welcome screen is active.
-    const languageSelector = mainWindow.locator(
-      '[data-testid="language-selector"]'
-    );
-    await expect(languageSelector).toBeVisible({ timeout: 15_000 });
+    // A fresh profile has no contacts: Skip, no Continue.
+    await expect(
+      mainWindow.locator('[data-testid="onboarding-skip"]')
+    ).toBeVisible();
+    await expect(
+      mainWindow.locator('[data-testid="onboarding-continue"]')
+    ).toHaveCount(0);
 
-    // Also assert the URL contains /welcome
-    await expect(mainWindow).toHaveURL(/\/welcome/, { timeout: 5_000 });
+    const text = (await mainWindow.locator('body').innerText()).toLowerCase();
+    for (const source of HIDDEN_SOURCES) {
+      expect(text).not.toContain(source);
+    }
+  });
 
-    // Assert Gmail path option is visible and enabled.
-    const gmailPath = mainWindow.getByRole('button', {
-      name: 'Connect Gmail',
-    });
-    await expect(gmailPath).toBeVisible();
-    await expect(gmailPath).not.toHaveAttribute('aria-disabled', 'true');
+  test('the hidden Gmail and LinkedIn onboarding routes redirect to step 1 (AD-31)', async ({
+    mainWindow,
+  }) => {
+    await openStep1(mainWindow);
 
-    // Assert LinkedIn path option is visible and enabled.
-    const linkedinPath = mainWindow.locator(
-      '[data-testid="welcome-path-linkedin"]'
-    );
-    await expect(linkedinPath).toBeVisible();
-    await expect(linkedinPath).not.toHaveAttribute('aria-disabled', 'true');
-
-    // Assert Manual path option is visible and enabled.
-    const manualPath = mainWindow.locator(
-      '[data-testid="welcome-path-manual"]'
-    );
-    await expect(manualPath).toBeVisible();
-    await expect(manualPath).not.toHaveAttribute('aria-disabled', 'true');
+    for (const path of ['/onboarding/gmail', '/onboarding/linkedin']) {
+      await mainWindow.evaluate((route) => {
+        // A fragment navigation fires popstate, which HashRouter follows.
+        globalThis.location.hash = route;
+      }, path);
+      await expect(mainWindow).toHaveURL(/\/welcome/, { timeout: 5_000 });
+      await expect(mainWindow.getByRole('heading', { level: 1 })).toHaveText(
+        /^Step 1 of 3:/
+      );
+    }
   });
 
   test('welcome renders as step 1 of 3 in the onboarding frame and Skip goes to step 2 (Story 93.1)', async ({
     mainWindow,
   }) => {
-    await mainWindow.evaluate(async () => {
-      await globalThis.kg.user.updateOnboarding(0, false);
-      globalThis.localStorage.removeItem('personalflow:onboarding_status');
-    });
-    await mainWindow.reload();
-    await mainWindow.waitForLoadState('domcontentloaded');
-    await mainWindow.locator('#root:not(:empty)').waitFor({ timeout: 15_000 });
-    await expect(mainWindow).toHaveURL(/\/welcome/, { timeout: 15_000 });
+    await openStep1(mainWindow);
 
     // Outside the shell: one onboarding pane, no sidebar
     await expect(mainWindow.locator('[data-onboarding-pane]')).toHaveCount(1);

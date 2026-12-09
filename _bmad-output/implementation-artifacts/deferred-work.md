@@ -4263,6 +4263,7 @@ origin: automated security review of PR #1152 (Story 90.4), 2026-12-08
 location: src/electron/handlers/migrated/searchHandlers.ts (`kg:search:name`, `kg:search:email`, `kg:search:phone`, semantic, full-text and hybrid handlers)
 severity: low
 reason: Each of these handlers calls `logger.debug('<label>', params)`, which writes the user's raw search (a person's name, an email address, a phone number) to the log. It is debug level only and predates the Contact-Focused Release; the new `kg:search:contacts` handler from 90.4 logs nothing. Log only non-identifying shape instead (query length, `entity_types`, `limit`), in line with the redaction `sanitizeParams` already applies in `ipcHandlerFactory.ts`. Number chosen past dev's DW-380 and the open PRs' highest (DW-421).
+status: open
 
 ### DW-431: vCard collapse merges different people who share an email or phone
 

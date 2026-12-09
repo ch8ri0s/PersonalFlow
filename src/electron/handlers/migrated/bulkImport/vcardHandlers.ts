@@ -2,7 +2,7 @@
 /**
  * Story 90.1 — `bulk-import:import-vcard`.
  *
- * Thin boundary: Zod validates the base64 files (1..50, ≤10 MB each) and the
+ * Thin boundary: Zod validates the base64 files (1..50 files, ≤7 MB of raw bytes in total) and the
  * duplicate mode, then `importVCardFiles` decodes, parses, collapses and runs
  * the bulk-import engine. Open graph views refresh from the entity facade's
  * own `kg:change` after each batch commit (AD-28) — no broadcast here.

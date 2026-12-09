@@ -219,6 +219,9 @@ class LogicalLine {
     const folded = line.startsWith(' ') || line.startsWith('\t');
     const softBreak = this.endsWithSoftBreak();
     if (!folded && !softBreak) return false;
+    // A stray trailing `=` on a card's last QP line must not swallow the
+    // card boundary.
+    if (!folded && /^(?:BEGIN|END):VCARD$/i.test(line.trim())) return false;
     if (softBreak) {
       const last = this.parts.length - 1;
       this.parts[last] = this.parts[last]!.slice(0, -1);

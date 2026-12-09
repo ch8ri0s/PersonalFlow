@@ -18,11 +18,11 @@ import type { ServiceResult } from '../../../../utils/ServiceResultBuilder';
 import type { BulkImportItem, BulkImportOptions } from '../helpers/types';
 import type { BulkImportResult } from '../bulkImport/BulkImportTypes';
 import { DEFAULT_DEDUP_CONFIG } from '../deduplication/config';
-import { normalizePhoneToE164 } from '../../contacts/phoneNumberUtils';
 import { parseVCardBytes, VCardFileRejectedError } from './vcardParser';
 import {
   definedOnly,
   mapVCard,
+  phoneKey,
   toContactData,
   type VCardContactDraft,
 } from './vcardToContact';
@@ -159,9 +159,14 @@ export async function importVCardFiles(
   report.added = engine.created.length;
   report.merged += engine.merged.length;
   report.skipped = engine.skipped.length;
-  for (const error of engine.errors) {
+  // An index can be recorded twice (item error, then the batch rolls back).
+  const failedGroups = new Set(engine.errors.map((error) => error.index));
+  for (const index of failedGroups) {
+    const entries = groups[index]?.entries ?? [];
+    // Entries folded into a contact that was not saved were not merged.
+    report.merged -= Math.max(entries.length - 1, 0);
     // Every entry folded into the failed contact is named.
-    for (const entry of groups[error.index]?.entries ?? []) {
+    for (const entry of entries) {
       not_imported.push({
         file_index: entry.file_index,
         file: entry.file,
@@ -218,30 +223,6 @@ function readFile(
 }
 
 // --- in-memory collapse ---------------------------------------------------
-
-/**
- * Extension marker at the end of an already whitespace-collapsed, trimmed
- * number. No leading `\s*`, so it cannot backtrack over a whitespace run.
- */
-const PHONE_EXTENSION = /(?:;?ext[.=]?|x|#) ?(\d+)$/i;
-/** Longer "numbers" are not phone numbers; skip them for collapsing. */
-const MAX_PHONE_KEY_INPUT = 64;
-
-/**
- * E.164 (or digits) plus the extension when there is one, so colleagues on
- * one switchboard number with different extensions stay separate.
- */
-function phoneKey(raw: string): string | null {
-  if (raw.length > MAX_PHONE_KEY_INPUT) return null;
-  const number = raw.replaceAll(/\s+/g, ' ').trim();
-  const ext = PHONE_EXTENSION.exec(number);
-  const main = ext ? number.slice(0, ext.index).trim() : number;
-  const suffix = ext ? `;ext=${ext[1]}` : '';
-  const e164 = normalizePhoneToE164(main)?.e164;
-  if (e164) return `phone:${e164}${suffix}`;
-  const digits = main.replaceAll(/\D/g, '');
-  return digits.length >= 6 ? `phone:${digits}${suffix}` : null;
-}
 
 function keysOf(draft: VCardContactDraft): string[] {
   const keys = draft.all_emails.map((e) => `email:${e.address}`);

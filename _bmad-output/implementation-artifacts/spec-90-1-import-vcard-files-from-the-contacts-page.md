@@ -2,10 +2,10 @@
 title: 'Story 90.1 — Import vCard files from the contacts page'
 type: 'feature'
 created: '2026-12-08'
-status: 'in-review'
+status: 'done'
 baseline_commit: '1ab080610917d0cfc5b14e3e22ccc7369e991858'
 route: 'dispatch'
-review_loop_iteration: 0
+review_loop_iteration: 1
 context:
   - '{project-root}/_bmad-output/implementation-artifacts/epic-90-context.md'
   - '{project-root}/src/electron/CLAUDE.md'
@@ -144,3 +144,37 @@ Spec is above 1600 tokens because one user goal spans parser, engine, IPC and UI
 - `npx vitest run tests/unit/services/kg/workflows/vcard tests/unit/handlers/bulkImport tests/unit/electron/ipc-contract-mirrors.test.ts` -- pass
 - `npx vitest run --project node-db tests/integration/vcard-import.integration.test.ts` -- pass
 - `npm run validate:ipc` -- no new drift
+
+### Review Findings
+
+Post-merge review pass 2 (2026-12-09), against `b8448e200` (#1146): 4 layers (blind hunter, edge-case hunter, verification gap, acceptance auditor), every finding verified against dev.
+
+- [x] [Review][Patch] A failed collapsed group counts its entries as both merged and not imported; an index the engine records twice (item error plus batch rollback) is listed twice [src/services/kg/workflows/vcard/VCardImportService.ts:128]
+- [x] [Review][Patch] In-card phone dedup uses raw digits, not `phoneKey`, so `+41 79 123 45 67` and `079 123 45 67` on one card land in both `phone` and `phones[]` [src/services/kg/workflows/vcard/vcardToContact.ts:156]
+- [x] [Review][Patch] EMAIL values without `@` (`n/a`, `-`) are kept, become collapse keys and transitively join unrelated people [src/services/kg/workflows/vcard/vcardToContact.ts:128]
+- [x] [Review][Patch] A schema-rejected request is logged with raw params, so a rejected `bulk-import:import-vcard` call writes every base64 vCard (names, emails, phones) at warn level [src/electron/handlers/ipcHandlerFactory.ts:263]
+- [x] [Review][Patch] A QP value ending in `=` swallows the following `END:VCARD`, turning a valid card into an unreadable one [src/services/kg/workflows/vcard/vcardParser.ts:218]
+- [x] [Review][Patch] No test collapses a national-format and an international-format phone; removing E.164 normalization from `phoneKey` passes every test [tests/unit/services/kg/workflows/vcard/VCardImportService.test.ts]
+- [x] [Review][Patch] The integration test imports `ORG:` but never asserts the Company relation from matrix row 1 [tests/integration/vcard-import.integration.test.ts]
+- [x] [Review][Patch] The stepper still says "Upload CSV" / "Télécharger CSV" over a chooser that also takes vCards (and "télécharger" means download) [src/renderer/src/i18n/locales/en.json:2930]
+- [x] [Review][Patch] Handler doc comment says "≤10 MB each"; the schema caps 7 MB raw in total [src/electron/handlers/migrated/bulkImport/vcardHandlers.ts:5]
+- [x] [Review][Patch] A stale CSV upload error reappears on the chooser after taking and leaving the vCard path [src/renderer/src/pages/ImportContacts.tsx:414]
+- [x] [Review][Patch] vCard views mix h2/h3, wrap the whole report in an `<output>` live region, and put a focused heading inside `role="alert"` (announced twice) [src/renderer/src/components/BulkImport/VCardImportFlow.tsx:54]
+- [x] [Review][Patch] DW-430 lost its `status: open` line when DW-431..434 were inserted [_bmad-output/implementation-artifacts/deferred-work.md:4265]
+
+**Rejected**
+
+- false — "IPC mirror test needs an `import-vcard` entry": the gate extracts channels from the contract and the registry automatically; CI passed with the new channel.
+- false — "engine error indices break past 100 groups": `processItem` and `handleBatchFailure` both record the global index (`i + index`, `offset + j`).
+- false — "execute handler destructures possibly-undefined `result.data`": `bulkImport` returns data on every success path; unreachable.
+- false — "`review_loop_iteration: 0` means no review ran": a 27-row triage log and DW-431..434 record pass 1; only the status flip was missed.
+- low — "skip mode reports in-memory collapses as merged": the frozen matrix defines merged as including the collapse; changing it edits the spec.
+- low — "`mergeDrafts` can mix first/last names from two entries": only entries already sharing an email/phone/UID are merged (wrong grouping is DW-431).
+- low — "digits fallback collapses beyond E.164": identical digit strings are the same number.
+- low — "`content_base64` not validated as base64": the renderer encodes it; a guard adds complexity for an unseen path.
+- low — "UTF-16 file with a Latin-1 CHARSET decodes as mojibake": contradictory input, not seen from real exporters.
+- low — "repeated identical refusal is not re-announced": needs a remount counter for a rare repeat.
+- low — "dev builds log vCard base64 via the IPC debug log": development builds only.
+- low — "no 25% progress announcement during import": epic-level UX, not in 90.1's ACs (pass-1 triage #20).
+- low — "update mode overwrites notes/location", "engine warnings and rejection reason dropped": already tracked as DW-432 and DW-434.
+- low — "epic-90 row still backlog": fixed by the tracker PR that follows this review.

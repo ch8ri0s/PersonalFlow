@@ -449,6 +449,22 @@ describe('ImportContacts Page', () => {
         );
       });
     });
+
+    it('does not show a stale CSV upload error after the vCard path', async () => {
+      (window.kg.invoke as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
+        success: false,
+        error: 'File too large',
+      });
+      renderImportContacts();
+      fireEvent.click(screen.getByTestId('upload-file-button'));
+      await screen.findByTestId('upload-error');
+
+      fireEvent.click(screen.getByTestId('choose-vcards-button'));
+      fireEvent.click(screen.getByTestId('vcard-back'));
+
+      expect(screen.getByTestId('csv-upload-zone')).toBeVisible();
+      expect(screen.queryByTestId('upload-error')).not.toBeInTheDocument();
+    });
   });
 
   describe('Mapping → Validation transition', () => {

@@ -93,18 +93,19 @@ const ImportFailed: React.FC<{
   return (
     <div className="space-y-4">
       <div
-        role="alert"
         data-testid="vcard-import-failed"
         className="p-4 rounded-lg border border-error-300 dark:border-error-700 bg-error-50 dark:bg-error-950 text-sm"
       >
-        <h3
+        {/* Focus lands on the heading; only the reason is a live alert, so
+            the title is not announced twice. */}
+        <h2
           ref={headingRef}
           tabIndex={-1}
           className="font-medium text-error-950 dark:text-error-100 outline-none"
         >
           {t('bulkImport.vcard.failedTitle')}
-        </h3>
-        <p className="text-error-700 dark:text-error-300">
+        </h2>
+        <p role="alert" className="text-error-700 dark:text-error-300">
           {reason || t('bulkImport.vcard.failedUnknown')}
         </p>
       </div>

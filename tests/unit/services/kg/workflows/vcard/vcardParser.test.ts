@@ -72,6 +72,24 @@ describe('parseVCard', () => {
     expect(prop(cards[0]!, 'NOTE')[0]?.raw_value).toBe('Café au lait');
   });
 
+  it('keeps the card boundary after a stray trailing QP "="', () => {
+    const { cards, unreadable } = parseVCardText(
+      crlf(
+        'BEGIN:VCARD',
+        'VERSION:2.1',
+        'FN:Max Four',
+        'NOTE;ENCODING=QUOTED-PRINTABLE:trailing=',
+        'END:VCARD',
+        'BEGIN:VCARD',
+        'VERSION:2.1',
+        'FN:Ned Five',
+        'END:VCARD'
+      )
+    );
+    expect(unreadable).toEqual([]);
+    expect(cards).toHaveLength(2);
+  });
+
   it('reads a raw latin1 value carrying CHARSET=ISO-8859-1', () => {
     const head = new TextEncoder().encode(
       'BEGIN:VCARD\r\nVERSION:2.1\r\nFN;CHARSET=ISO-8859-1:Ren'

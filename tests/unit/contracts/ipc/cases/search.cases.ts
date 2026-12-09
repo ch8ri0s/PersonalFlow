@@ -85,6 +85,7 @@ export function searchCases(): ContractCase[] {
         channel: 'kg:search:companyDashboard',
         site: 'searchDirectClient.companyDashboard',
         source: 'src/renderer/src/services/domain/CompanyService.ts:135',
+        reproduces: "argument value 'name' never reaches the IPC payload",
         knownMismatch:
           'searchDirectClient snake-cases orderBy/orderDirection to order_by/order_direction, but preload/search.ts reads params.orderBy/orderDirection, so sort is silently dropped — unreachable (CompanyService.getDashboard has no caller): dead, propose delete',
       },

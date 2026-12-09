@@ -104,6 +104,7 @@ export function contactCases(): ContractCase[] {
         channel: 'contact:checkDuplicates',
         site: 'contactClient.checkDuplicates',
         source: 'src/renderer/src/utils/duplicateDetection.ts:70',
+        reproduces: 'emails.0: Invalid input: expected object, received string',
         knownMismatch:
           'renderer sends emails/phones as strings, schema requires [{ value }] objects (VALIDATION_ERROR), and DuplicateSearchService reads `.address` — the Bulk Add pre-save duplicate check always fails and silently reports "no duplicates"',
       },

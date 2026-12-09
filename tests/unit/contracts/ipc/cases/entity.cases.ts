@@ -198,6 +198,7 @@ export function entityCases(): ContractCase[] {
         channel: 'kg:user:update',
         site: 'userDirectClient.update',
         source: `${PROFILE}:169`,
+        reproduces: 'Unrecognized keys: "full_name", "avatar_path"',
         knownMismatch:
           'useUserProfile sends data.full_name / data.avatar_path; the strict userUpdateSchema only knows name / avatar_url and rejects unknown keys (VALIDATION_ERROR) — Settings → Profile name and avatar never save',
       },

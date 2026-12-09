@@ -25,11 +25,12 @@ const twoRecord = () => {
   return args;
 };
 
-// Every caller passes createSnapshot: true and merge:execute always snapshots
-// (mergeHandlers.ts hard-codes it), so the preload drops the flag on purpose.
+// Every caller passes createSnapshot: true, and the merge path snapshots
+// unconditionally (EntityMergeService.mergeEntities → createMergeSnapshots),
+// so the preload drops the flag on purpose.
 const SNAPSHOT_IMPLIED = {
   'key:createSnapshot':
-    'main always snapshots a merge (mergeHandlers hard-codes create_snapshot); the flag has no wire meaning',
+    'every merge snapshots unconditionally (EntityMergeService.mergeEntities calls createMergeSnapshots); the flag has no wire meaning',
 };
 
 export function mergeCases(): ContractCase[] {
@@ -98,6 +99,8 @@ export function mergeCases(): ContractCase[] {
       site: 'mergeDirectClient.createSnapshot',
       source: 'src/renderer/src/hooks/mergeOperations/useMergeSnapshots.ts:31',
       args: [snapshot],
+      reproduces:
+        'strips payload keys (value never reaches the handler): metadata',
       knownMismatch:
         'preload sends `metadata`, schema knows only `reason` (stripped); the handler is an unimplemented stub that always fails and no screen calls it — dead, propose delete',
       call: () => mergeDirectClient.createSnapshot(snapshot),

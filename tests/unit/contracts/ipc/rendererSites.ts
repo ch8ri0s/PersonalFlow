@@ -9,7 +9,8 @@
  *
  *   - helper-wrapped literal channels (see HELPER_SITES): a module-private
  *     helper given a literal channel, and the exported functions of the
- *     hand-rolled linkedinTabOperations client.
+ *     hand-rolled linkedinTabOperations client, and the templated
+ *     `${serviceId}:<verb>` helpers in integrationStatusChannels.ts.
  *
  * Matching runs over the whole file, so a chain split across lines
  * (`fooClient\n  .method(`) and optional calls (`fooClient?.method(`) count.
@@ -67,6 +68,11 @@ function helperSites(): Array<{
       // useLinkedInDmaStatus: invokeDmaMutation('linkedin:dma…', payload, …)
       re: /\binvokeDmaMutation\s*\(\s*['"]([^'"]+)['"]/g,
       site: (m) => `kg.invoke:${m[1]}`,
+    },
+    {
+      // Settings → Integrations: the channel is `${serviceId}:<verb>`.
+      re: /\b(invokeConnectChannel|invokeDisconnectChannel|invokeRefreshChannel)\s*\(/g,
+      site: (m) => `integrationStatusChannels.${m[1]}`,
     },
     {
       re: new RegExp(String.raw`\b(${tabFns})\s*\(`, 'g'),

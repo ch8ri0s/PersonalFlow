@@ -176,6 +176,8 @@ export function integrationCases(): ContractCase[] {
         channel: 'linkedin:enrichProfile',
         site: 'linkedinClient.enrichProfile',
         source: 'src/renderer/src/utils/linkedinEnrichment.ts:145',
+        reproduces:
+          "'linkedin:enrichProfile' has no registered ipcMain handler",
         knownMismatch:
           'no handler registers linkedin:enrichProfile (not in ipc-mirror-baseline.json either: the operations interface has no Channel: marker) — its only caller enrichFromLinkedIn() is exported but never imported: dead, propose delete',
       },

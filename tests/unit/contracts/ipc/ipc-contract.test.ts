@@ -88,6 +88,11 @@ describe('IPC contract — renderer → preload → main', () => {
     const body = async () => {
       const outcome = await runCase(kase, boot.channels);
       outcomes.set(kase, outcome);
+      if (kase.knownMismatch) {
+        // Pinned: once the documented problem is gone (fixed, or the case
+        // broke for another reason) the body passes and it.fails reports it.
+        if (!outcome.problems.some((p) => p.includes(kase.reproduces!))) return;
+      }
       expect(outcome.problems, JSON.stringify(outcome.payload)).toEqual([]);
     };
     if (kase.knownMismatch) {
@@ -106,6 +111,13 @@ function stale(allow: Record<string, string>, live: Set<string>): string[] {
 // Runs after the cases above (vitest runs a file's tests in order), so the
 // instrumented preload has recorded every function the cases reached.
 describe('IPC contract — coverage guard', () => {
+  it('every known mismatch names the problem that reproduces it', () => {
+    const unpinned = cases
+      .filter((c) => c.knownMismatch && !c.reproduces)
+      .map((c) => title(c));
+    expect(unpinned).toEqual([]);
+  });
+
   it('every registered channel has a contract case or an allowlist reason', () => {
     const covered = new Set(cases.map((c) => c.channel));
     const live = new Set(boot.channels.keys());
@@ -119,6 +131,13 @@ describe('IPC contract — coverage guard', () => {
     expect(stale(CHANNEL_ALLOWLIST, live), 'stale CHANNEL_ALLOWLIST').toEqual(
       []
     );
+    const redundant = Object.keys(CHANNEL_ALLOWLIST).filter((ch) =>
+      covered.has(ch)
+    );
+    expect(
+      redundant,
+      'allowlisted but covered by a case: drop the entry'
+    ).toEqual([]);
   });
 
   it('every case names a channel main registers (or is a known mismatch)', () => {
@@ -142,6 +161,13 @@ describe('IPC contract — coverage guard', () => {
     expect(stale(PRELOAD_ALLOWLIST, live), 'stale PRELOAD_ALLOWLIST').toEqual(
       []
     );
+    const redundantFns = Object.keys(PRELOAD_ALLOWLIST).filter((fn) =>
+      preloadCalls.has(fn)
+    );
+    expect(
+      redundantFns,
+      'allowlisted but exercised by a case: drop the entry'
+    ).toEqual([]);
   });
 
   it('every renderer IPC call site has a contract case or a reason', () => {

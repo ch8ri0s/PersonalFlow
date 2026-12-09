@@ -6,114 +6,110 @@
  *
  * Prefer a contract case over an entry. An entry is right when there is no
  * renderer path to drive (main-only or extension-only channel, test-only
- * channel, dead code reported for deletion), not when a case is merely
+ * channel, code with no renderer caller, reported for a delete decision), not when a case is merely
  * tedious to write.
  */
 
 /** Registered main channels with no renderer contract case. */
 export const CHANNEL_ALLOWLIST: Record<string, string> = {
   'ai:analyzeDuplicates':
-    'registered, but no renderer code invokes it (no client call, preload function or literal kg.invoke) — dead handler, propose delete or wire',
+    'registered, but no renderer caller found by static scan (no client call, preload function or literal kg.invoke) — propose delete or wire after a main-side caller check',
   'ai:checkHardware':
-    'registered, but no renderer code invokes it (no client call, preload function or literal kg.invoke) — dead handler, propose delete or wire',
+    'registered, but no renderer caller found by static scan (no client call, preload function or literal kg.invoke) — propose delete or wire after a main-side caller check',
   'ai:deleteApiKey':
-    'registered, but no renderer code invokes it (no client call, preload function or literal kg.invoke) — dead handler, propose delete or wire',
+    'registered, but no renderer caller found by static scan (no client call, preload function or literal kg.invoke) — propose delete or wire after a main-side caller check',
   'ai:deleteLocalModel':
-    'registered, but no renderer code invokes it (no client call, preload function or literal kg.invoke) — dead handler, propose delete or wire',
+    'registered, but no renderer caller found by static scan (no client call, preload function or literal kg.invoke) — propose delete or wire after a main-side caller check',
   'ai:enrichEntity':
-    'registered, but no renderer code invokes it (no client call, preload function or literal kg.invoke) — dead handler, propose delete or wire',
+    'registered, but no renderer caller found by static scan (no client call, preload function or literal kg.invoke) — propose delete or wire after a main-side caller check',
   'ai:extractEntities':
-    'registered, but no renderer code invokes it (no client call, preload function or literal kg.invoke) — dead handler, propose delete or wire',
+    'registered, but no renderer caller found by static scan (no client call, preload function or literal kg.invoke) — propose delete or wire after a main-side caller check',
   'ai:generateEmbedding':
-    'registered, but no renderer code invokes it (no client call, preload function or literal kg.invoke) — dead handler, propose delete or wire',
+    'registered, but no renderer caller found by static scan (no client call, preload function or literal kg.invoke) — propose delete or wire after a main-side caller check',
   'ai:generateText':
-    'registered, but no renderer code invokes it (no client call, preload function or literal kg.invoke) — dead handler, propose delete or wire',
+    'registered, but no renderer caller found by static scan (no client call, preload function or literal kg.invoke) — propose delete or wire after a main-side caller check',
   'ai:getHardwareProfile':
-    'registered, but no renderer code invokes it (no client call, preload function or literal kg.invoke) — dead handler, propose delete or wire',
+    'registered, but no renderer caller found by static scan (no client call, preload function or literal kg.invoke) — propose delete or wire after a main-side caller check',
   'ai:getLocalModelInfo':
-    'registered, but no renderer code invokes it (no client call, preload function or literal kg.invoke) — dead handler, propose delete or wire',
+    'registered, but no renderer caller found by static scan (no client call, preload function or literal kg.invoke) — propose delete or wire after a main-side caller check',
   'ai:getLocalModelInfoV2':
-    'registered, but no renderer code invokes it (no client call, preload function or literal kg.invoke) — dead handler, propose delete or wire',
+    'registered, but no renderer caller found by static scan (no client call, preload function or literal kg.invoke) — propose delete or wire after a main-side caller check',
   'ai:getMaskedApiKey':
-    'registered, but no renderer code invokes it (no client call, preload function or literal kg.invoke) — dead handler, propose delete or wire',
+    'registered, but no renderer caller found by static scan (no client call, preload function or literal kg.invoke) — propose delete or wire after a main-side caller check',
   'ai:getPendingHardwareRecommendation':
-    'registered, but no renderer code invokes it (no client call, preload function or literal kg.invoke) — dead handler, propose delete or wire',
+    'registered, but no renderer caller found by static scan (no client call, preload function or literal kg.invoke) — propose delete or wire after a main-side caller check',
   'ai:getStats':
-    'registered, but no renderer code invokes it (no client call, preload function or literal kg.invoke) — dead handler, propose delete or wire',
+    'registered, but no renderer caller found by static scan (no client call, preload function or literal kg.invoke) — propose delete or wire after a main-side caller check',
   'ai:getStatus':
-    'registered, but no renderer code invokes it (no client call, preload function or literal kg.invoke) — dead handler, propose delete or wire',
+    'registered, but no renderer caller found by static scan (no client call, preload function or literal kg.invoke) — propose delete or wire after a main-side caller check',
   'ai:hasApiKey':
-    'registered, but no renderer code invokes it (no client call, preload function or literal kg.invoke) — dead handler, propose delete or wire',
+    'registered, but no renderer caller found by static scan (no client call, preload function or literal kg.invoke) — propose delete or wire after a main-side caller check',
   'ai:parseHtml':
-    'registered, but no renderer code invokes it (no client call, preload function or literal kg.invoke) — dead handler, propose delete or wire',
+    'registered, but no renderer caller found by static scan (no client call, preload function or literal kg.invoke) — propose delete or wire after a main-side caller check',
   'ai:redownloadLocalModel':
-    'registered, but no renderer code invokes it (no client call, preload function or literal kg.invoke) — dead handler, propose delete or wire',
+    'registered, but no renderer caller found by static scan (no client call, preload function or literal kg.invoke) — propose delete or wire after a main-side caller check',
   'ai:resetHardwareProfile':
-    'registered, but no renderer code invokes it (no client call, preload function or literal kg.invoke) — dead handler, propose delete or wire',
+    'registered, but no renderer caller found by static scan (no client call, preload function or literal kg.invoke) — propose delete or wire after a main-side caller check',
   'ai:resetUsage':
-    'registered, but no renderer code invokes it (no client call, preload function or literal kg.invoke) — dead handler, propose delete or wire',
+    'registered, but no renderer caller found by static scan (no client call, preload function or literal kg.invoke) — propose delete or wire after a main-side caller check',
   'ai:saveApiKey':
-    'registered, but no renderer code invokes it (no client call, preload function or literal kg.invoke) — dead handler, propose delete or wire',
+    'registered, but no renderer caller found by static scan (no client call, preload function or literal kg.invoke) — propose delete or wire after a main-side caller check',
   'ai:testConnection':
-    'registered, but no renderer code invokes it (no client call, preload function or literal kg.invoke) — dead handler, propose delete or wire',
+    'registered, but no renderer caller found by static scan (no client call, preload function or literal kg.invoke) — propose delete or wire after a main-side caller check',
   'bulk-import:cancel-import':
-    'registered, but no renderer code invokes it (no client call, preload function or literal kg.invoke) — dead handler, propose delete or wire',
+    'registered, but no renderer caller found by static scan (no client call, preload function or literal kg.invoke) — propose delete or wire after a main-side caller check',
   'bulk-import:detect-duplicates':
-    'registered, but no renderer code invokes it (no client call, preload function or literal kg.invoke) — dead handler, propose delete or wire',
+    'registered, but no renderer caller found by static scan (no client call, preload function or literal kg.invoke) — propose delete or wire after a main-side caller check',
   'bulk-import:get-preview':
-    'registered, but no renderer code invokes it (no client call, preload function or literal kg.invoke) — dead handler, propose delete or wire',
+    'registered, but no renderer caller found by static scan (no client call, preload function or literal kg.invoke) — propose delete or wire after a main-side caller check',
   'bulk-import:get-session':
-    'registered, but no renderer code invokes it (no client call, preload function or literal kg.invoke) — dead handler, propose delete or wire',
-  'calendar:disconnect':
-    'AD-31 hidden source (plugin:calendar): registered only with the hidden list off, and no renderer code invokes it',
+    'registered, but no renderer caller found by static scan (no client call, preload function or literal kg.invoke) — propose delete or wire after a main-side caller check',
   'calendar:listCalendars':
     'AD-31 hidden source (plugin:calendar): registered only with the hidden list off, and no renderer code invokes it',
-  'calendar:refresh':
-    'e2e-only (settings-integrations-calendar.spec.ts): AD-31 hidden source (plugin:calendar): registered only with the hidden list off, and no renderer code invokes it',
   'calendar:syncNow':
     'AD-31 hidden source (plugin:calendar): registered only with the hidden list off, and no renderer code invokes it',
   'connector:get-all-analytics':
-    'registered, but no renderer code invokes it (no client call, preload function or literal kg.invoke) — dead handler, propose delete or wire',
+    'registered, but no renderer caller found by static scan (no client call, preload function or literal kg.invoke) — propose delete or wire after a main-side caller check',
   'connector:get-all-health':
-    'registered, but no renderer code invokes it (no client call, preload function or literal kg.invoke) — dead handler, propose delete or wire',
+    'registered, but no renderer caller found by static scan (no client call, preload function or literal kg.invoke) — propose delete or wire after a main-side caller check',
   'connector:get-health':
-    'registered, but no renderer code invokes it (no client call, preload function or literal kg.invoke) — dead handler, propose delete or wire',
+    'registered, but no renderer caller found by static scan (no client call, preload function or literal kg.invoke) — propose delete or wire after a main-side caller check',
   'connector:get-metadata':
-    'registered, but no renderer code invokes it (no client call, preload function or literal kg.invoke) — dead handler, propose delete or wire',
+    'registered, but no renderer caller found by static scan (no client call, preload function or literal kg.invoke) — propose delete or wire after a main-side caller check',
   'connector:get-performance-trends':
-    'registered, but no renderer code invokes it (no client call, preload function or literal kg.invoke) — dead handler, propose delete or wire',
+    'registered, but no renderer caller found by static scan (no client call, preload function or literal kg.invoke) — propose delete or wire after a main-side caller check',
   'connector:get-rate-limit':
-    'registered, but no renderer code invokes it (no client call, preload function or literal kg.invoke) — dead handler, propose delete or wire',
+    'registered, but no renderer caller found by static scan (no client call, preload function or literal kg.invoke) — propose delete or wire after a main-side caller check',
   'connector:list-by-type':
-    'registered, but no renderer code invokes it (no client call, preload function or literal kg.invoke) — dead handler, propose delete or wire',
+    'registered, but no renderer caller found by static scan (no client call, preload function or literal kg.invoke) — propose delete or wire after a main-side caller check',
   'connector:sync':
-    'registered, but no renderer code invokes it (no client call, preload function or literal kg.invoke) — dead handler, propose delete or wire',
+    'registered, but no renderer caller found by static scan (no client call, preload function or literal kg.invoke) — propose delete or wire after a main-side caller check',
   'connector:validate':
-    'registered, but no renderer code invokes it (no client call, preload function or literal kg.invoke) — dead handler, propose delete or wire',
+    'registered, but no renderer caller found by static scan (no client call, preload function or literal kg.invoke) — propose delete or wire after a main-side caller check',
   'contact:addContactMethod':
-    'registered, but no renderer code invokes it (no client call, preload function or literal kg.invoke) — dead handler, propose delete or wire',
+    'registered, but no renderer caller found by static scan (no client call, preload function or literal kg.invoke) — propose delete or wire after a main-side caller check',
   'contact:autoTag':
-    'registered, but no renderer code invokes it (no client call, preload function or literal kg.invoke) — dead handler, propose delete or wire',
+    'registered, but no renderer caller found by static scan (no client call, preload function or literal kg.invoke) — propose delete or wire after a main-side caller check',
   'contact:batch:create':
-    'registered, but no renderer code invokes it (no client call, preload function or literal kg.invoke) — dead handler, propose delete or wire',
+    'registered, but no renderer caller found by static scan (no client call, preload function or literal kg.invoke) — propose delete or wire after a main-side caller check',
   'contact:checkDuplicatesWithDecision':
-    'registered, but no renderer code invokes it (no client call, preload function or literal kg.invoke) — dead handler, propose delete or wire',
+    'registered, but no renderer caller found by static scan (no client call, preload function or literal kg.invoke) — propose delete or wire after a main-side caller check',
   'contact:enhance':
-    'registered, but no renderer code invokes it (no client call, preload function or literal kg.invoke) — dead handler, propose delete or wire',
+    'registered, but no renderer caller found by static scan (no client call, preload function or literal kg.invoke) — propose delete or wire after a main-side caller check',
   'contact:export':
-    'registered, but no renderer code invokes it (no client call, preload function or literal kg.invoke) — dead handler, propose delete or wire',
+    'registered, but no renderer caller found by static scan (no client call, preload function or literal kg.invoke) — propose delete or wire after a main-side caller check',
   'contact:getDeduplicationConfig':
-    'registered, but no renderer code invokes it (no client call, preload function or literal kg.invoke) — dead handler, propose delete or wire',
+    'registered, but no renderer caller found by static scan (no client call, preload function or literal kg.invoke) — propose delete or wire after a main-side caller check',
   'contact:getRelationships':
-    'registered, but no renderer code invokes it (no client call, preload function or literal kg.invoke) — dead handler, propose delete or wire',
+    'registered, but no renderer caller found by static scan (no client call, preload function or literal kg.invoke) — propose delete or wire after a main-side caller check',
   'contact:import':
-    'registered, but no renderer code invokes it (no client call, preload function or literal kg.invoke) — dead handler, propose delete or wire',
+    'registered, but no renderer caller found by static scan (no client call, preload function or literal kg.invoke) — propose delete or wire after a main-side caller check',
   'contact:streamlined:checkDuplicates':
-    'registered, but no renderer code invokes it (no client call, preload function or literal kg.invoke) — dead handler, propose delete or wire',
+    'registered, but no renderer caller found by static scan (no client call, preload function or literal kg.invoke) — propose delete or wire after a main-side caller check',
   'contact:streamlined:validate':
-    'registered, but no renderer code invokes it (no client call, preload function or literal kg.invoke) — dead handler, propose delete or wire',
+    'registered, but no renderer caller found by static scan (no client call, preload function or literal kg.invoke) — propose delete or wire after a main-side caller check',
   'contact:updateDeduplicationPrompt':
-    'registered, but no renderer code invokes it (no client call, preload function or literal kg.invoke) — dead handler, propose delete or wire',
+    'registered, but no renderer caller found by static scan (no client call, preload function or literal kg.invoke) — propose delete or wire after a main-side caller check',
   'datasource:gmail:disconnect':
     'AD-31 hidden source (plugin:gmail): registered only with the hidden list off, and no renderer code invokes it',
   'datasource:gmail:refresh':
@@ -127,82 +123,78 @@ export const CHANNEL_ALLOWLIST: Record<string, string> = {
   'datasource:gmail:scan:status':
     'AD-31 hidden source (plugin:gmail): registered only with the hidden list off, and no renderer code invokes it',
   'duplicate:unpin-field':
-    'reached only through window.kg.duplicate.unpinField, which no renderer code calls — dead bridge + handler, propose delete',
+    'reached only through window.kg.duplicate.unpinField, which no renderer code calls (static scan) — propose deleting bridge + handler',
   'entity:propagateRename':
-    'registered, but no renderer code invokes it (no client call, preload function or literal kg.invoke) — dead handler, propose delete or wire',
-  'gmail:disconnect':
-    'AD-31 hidden source (plugin:gmail): registered only with the hidden list off, and no renderer code invokes it',
+    'registered, but no renderer caller found by static scan (no client call, preload function or literal kg.invoke) — propose delete or wire after a main-side caller check',
   'gmail:getUserProfile':
     'AD-31 hidden source (plugin:gmail): registered only with the hidden list off, and no renderer code invokes it',
   'gmail:refreshToken':
     'AD-31 hidden source (plugin:gmail): registered only with the hidden list off, and no renderer code invokes it',
   'gmail:scan:status':
-    'reached only through window.kg.gmailScan.getStatus, which no renderer code calls — dead bridge + handler, propose delete',
+    'reached only through window.kg.gmailScan.getStatus, which no renderer code calls (static scan) — propose deleting bridge + handler',
   'kg:attribute:option:upsert':
-    'registered, but no renderer code invokes it (no client call, preload function or literal kg.invoke) — dead handler, propose delete or wire',
+    'registered, but no renderer caller found by static scan (no client call, preload function or literal kg.invoke) — propose delete or wire after a main-side caller check',
   'kg:entity:createWithDuplicateCheck':
-    'reached only through window.kg.entity.createWithDuplicateCheck, which no renderer code calls — dead bridge + handler, propose delete',
+    'reached only through window.kg.entity.createWithDuplicateCheck, which no renderer code calls (static scan) — propose deleting bridge + handler',
   'kg:entity:query':
-    'reached only through window.kg.entity.query, which no renderer code calls — dead bridge + handler, propose delete',
+    'reached only through window.kg.entity.query, which no renderer code calls (static scan) — propose deleting bridge + handler',
   'kg:entity:search':
-    'reached only through window.kg.entity.search, which no renderer code calls — dead bridge + handler, propose delete',
+    'reached only through window.kg.entity.search, which no renderer code calls (static scan) — propose deleting bridge + handler',
   'kg:extension-intent':
-    'registered, but no renderer code invokes it (no client call, preload function or literal kg.invoke) — dead handler, propose delete or wire',
+    'main-only: the macOS broker reaches the same executeExtensionIntent over ExtensionIntentSocketServer (JSON-RPC socket), not through the renderer — keep; the ipcMain registration itself has no renderer caller',
   'kg:intelligence:embedding:backfill':
-    'reached only through window.kg.intelligence.embeddingBackfill, which no renderer code calls — dead bridge + handler, propose delete',
+    'reached only through window.kg.intelligence.embeddingBackfill, which no renderer code calls (static scan) — propose deleting bridge + handler',
   'kg:intelligence:embedding:coverage':
-    'reached only through window.kg.intelligence.embeddingCoverage, which no renderer code calls — dead bridge + handler, propose delete',
+    'reached only through window.kg.intelligence.embeddingCoverage, which no renderer code calls (static scan) — propose deleting bridge + handler',
   'kg:intelligence:enrichEntity':
-    'reached only through window.kg.intelligence.enrichEntity, which no renderer code calls — dead bridge + handler, propose delete',
+    'reached only through window.kg.intelligence.enrichEntity, which no renderer code calls (static scan) — propose deleting bridge + handler',
   'kg:intelligence:extractEntities':
-    'reached only through window.kg.intelligence.extractEntities, which no renderer code calls — dead bridge + handler, propose delete',
+    'reached only through window.kg.intelligence.extractEntities, which no renderer code calls (static scan) — propose deleting bridge + handler',
   'kg:intelligence:generateEmbedding':
-    'reached only through window.kg.intelligence.generateEmbedding, which no renderer code calls — dead bridge + handler, propose delete',
+    'reached only through window.kg.intelligence.generateEmbedding, which no renderer code calls (static scan) — propose deleting bridge + handler',
   'kg:linkedin-tab:destroy':
     'AD-31 hidden source (core): registered only with the hidden list off, and no renderer code invokes it',
   'kg:privacy:getAgentHostGrant':
-    'registered, but no renderer code invokes it (no client call, preload function or literal kg.invoke) — dead handler, propose delete or wire',
+    'registered, but no renderer caller found by static scan (no client call, preload function or literal kg.invoke) — propose delete or wire after a main-side caller check',
   'kg:privacy:getConsent':
-    'registered, but no renderer code invokes it (no client call, preload function or literal kg.invoke) — dead handler, propose delete or wire',
+    'registered, but no renderer caller found by static scan (no client call, preload function or literal kg.invoke) — propose delete or wire after a main-side caller check',
   'kg:privacy:getConsentHistory':
-    'registered, but no renderer code invokes it (no client call, preload function or literal kg.invoke) — dead handler, propose delete or wire',
+    'registered, but no renderer caller found by static scan (no client call, preload function or literal kg.invoke) — propose delete or wire after a main-side caller check',
   'kg:privacy:verifyRequest':
-    'registered, but no renderer code invokes it (no client call, preload function or literal kg.invoke) — dead handler, propose delete or wire',
+    'registered, but no renderer caller found by static scan (no client call, preload function or literal kg.invoke) — propose delete or wire after a main-side caller check',
   'kg:provenance:getByEntity':
-    'reached only through window.kg.provenance.getByEntity, which no renderer code calls — dead bridge + handler, propose delete',
+    'reached only through window.kg.provenance.getByEntity, which no renderer code calls (static scan) — propose deleting bridge + handler',
   'kg:relation:delete':
-    'reached only through window.kg.relation.delete, which no renderer code calls — dead bridge + handler, propose delete',
+    'reached only through window.kg.relation.delete, which no renderer code calls (static scan) — propose deleting bridge + handler',
   'kg:relation:get':
-    'reached only through window.kg.relation.get, which no renderer code calls — dead bridge + handler, propose delete',
+    'reached only through window.kg.relation.get, which no renderer code calls (static scan) — propose deleting bridge + handler',
   'kg:search:byEmail':
-    'reached only through window.kg.search.byEmail, which no renderer code calls — dead bridge + handler, propose delete',
+    'reached only through window.kg.search.byEmail, which no renderer code calls (static scan) — propose deleting bridge + handler',
   'kg:search:byName':
-    'registered, but no renderer code invokes it (no client call, preload function or literal kg.invoke) — dead handler, propose delete or wire',
+    'registered, but no renderer caller found by static scan (no client call, preload function or literal kg.invoke) — propose delete or wire after a main-side caller check',
   'kg:search:byPhone':
-    'reached only through window.kg.search.byPhone, which no renderer code calls — dead bridge + handler, propose delete',
+    'reached only through window.kg.search.byPhone, which no renderer code calls (static scan) — propose deleting bridge + handler',
   'kg:search:duplicates':
-    'reached only through window.kg.search.duplicates, which no renderer code calls — dead bridge + handler, propose delete',
+    'reached only through window.kg.search.duplicates, which no renderer code calls (static scan) — propose deleting bridge + handler',
   'kg:settings:batchUpdate':
-    'registered, but no renderer code invokes it (no client call, preload function or literal kg.invoke) — dead handler, propose delete or wire',
+    'registered, but no renderer caller found by static scan (no client call, preload function or literal kg.invoke) — propose delete or wire after a main-side caller check',
   'kg:settings:exportDatabase':
-    'registered, but no renderer code invokes it (no client call, preload function or literal kg.invoke) — dead handler, propose delete or wire',
+    'registered, but no renderer caller found by static scan (no client call, preload function or literal kg.invoke) — propose delete or wire after a main-side caller check',
   'kg:system:execTestSql':
     'e2e-only (suggestions-inbox.spec.ts): test-harness channel, no product caller',
   'kg:system:resetTestState':
     'e2e-only (electron-app.fixture.ts): test-harness channel, no product caller',
   'kg:system:storageStats':
-    'reached only through window.kg.storageStats, which no renderer code calls — dead bridge + handler, propose delete',
+    'reached only through window.kg.storageStats, which no renderer code calls (static scan) — propose deleting bridge + handler',
   'kg:workflow:deduplicateAll':
-    'reached only through window.kg.workflow.deduplicateAll, which no renderer code calls — dead bridge + handler, propose delete',
+    'reached only through window.kg.workflow.deduplicateAll, which no renderer code calls (static scan) — propose deleting bridge + handler',
   'kg:workflow:findMergeCandidates':
-    'registered, but no renderer code invokes it (no client call, preload function or literal kg.invoke) — dead handler, propose delete or wire',
+    'registered, but no renderer caller found by static scan (no client call, preload function or literal kg.invoke) — propose delete or wire after a main-side caller check',
   'kg:workflow:import':
-    'reached only through window.kg.workflow.importData, which no renderer code calls — dead bridge + handler, propose delete',
+    'reached only through window.kg.workflow.importData, which no renderer code calls (static scan) — propose deleting bridge + handler',
   'kg:workflow:previewMerge':
-    'registered, but no renderer code invokes it (no client call, preload function or literal kg.invoke) — dead handler, propose delete or wire',
+    'registered, but no renderer caller found by static scan (no client call, preload function or literal kg.invoke) — propose delete or wire after a main-side caller check',
   'linkedin:completeOAuth':
-    'AD-31 hidden source (plugin:linkedin): registered only with the hidden list off, and no renderer code invokes it',
-  'linkedin:disconnect':
     'AD-31 hidden source (plugin:linkedin): registered only with the hidden list off, and no renderer code invokes it',
   'linkedin:dmaPullConnections':
     'AD-31 hidden source (plugin:linkedin): registered only with the hidden list off, and no renderer code invokes it',
@@ -215,33 +207,31 @@ export const CHANNEL_ALLOWLIST: Record<string, string> = {
   'linkedin:refreshConnection':
     'AD-31 hidden source (plugin:linkedin): registered only with the hidden list off, and no renderer code invokes it',
   'macContacts:deleteSyncState':
-    'registered, but no renderer code invokes it (no client call, preload function or literal kg.invoke) — dead handler, propose delete or wire',
+    'registered, but no renderer caller found by static scan (no client call, preload function or literal kg.invoke) — propose delete or wire after a main-side caller check',
   'macContacts:getPermissionStatus':
-    'e2e-only (settings-integrations-apple-contacts.spec.ts): registered, but no renderer code invokes it (no client call, preload function or literal kg.invoke) — dead handler, propose delete or wire',
+    'e2e-only (settings-integrations-apple-contacts.spec.ts): registered, but no renderer caller found by static scan (no client call, preload function or literal kg.invoke) — propose delete or wire after a main-side caller check',
   'macContacts:viewContacts':
-    'registered, but no renderer code invokes it (no client call, preload function or literal kg.invoke) — dead handler, propose delete or wire',
+    'registered, but no renderer caller found by static scan (no client call, preload function or literal kg.invoke) — propose delete or wire after a main-side caller check',
   'merge:validate-selections':
-    'reached only through window.kg.merge.validateSelections, which no renderer code calls — dead bridge + handler, propose delete',
-  'outlook:disconnect':
-    'AD-31 hidden source (plugin:outlook): registered only with the hidden list off, and no renderer code invokes it',
+    'reached only through window.kg.merge.validateSelections, which no renderer code calls (static scan) — propose deleting bridge + handler',
   'suggestion:auditHistory':
-    'e2e-only (suggestions-inbox.spec.ts): registered, but no renderer code invokes it (no client call, preload function or literal kg.invoke) — dead handler, propose delete or wire',
+    'e2e-only (suggestions-inbox.spec.ts): registered, but no renderer caller found by static scan (no client call, preload function or literal kg.invoke) — propose delete or wire after a main-side caller check',
   'suggestion:blockedEmails':
-    'registered, but no renderer code invokes it (no client call, preload function or literal kg.invoke) — dead handler, propose delete or wire',
+    'registered, but no renderer caller found by static scan (no client call, preload function or literal kg.invoke) — propose delete or wire after a main-side caller check',
   'suggestion:get':
-    'e2e-only (suggestions-inbox.spec.ts): registered, but no renderer code invokes it (no client call, preload function or literal kg.invoke) — dead handler, propose delete or wire',
+    'e2e-only (suggestions-inbox.spec.ts): registered, but no renderer caller found by static scan (no client call, preload function or literal kg.invoke) — propose delete or wire after a main-side caller check',
   'suggestion:isEmailBlocked':
-    'registered, but no renderer code invokes it (no client call, preload function or literal kg.invoke) — dead handler, propose delete or wire',
+    'registered, but no renderer caller found by static scan (no client call, preload function or literal kg.invoke) — propose delete or wire after a main-side caller check',
   'suggestion:unblockEmail':
-    'registered, but no renderer code invokes it (no client call, preload function or literal kg.invoke) — dead handler, propose delete or wire',
+    'registered, but no renderer caller found by static scan (no client call, preload function or literal kg.invoke) — propose delete or wire after a main-side caller check',
   'system:getAppInfo':
-    'inline ipcMain.handle in src/main/index.ts; no renderer code invokes it — dead, propose delete',
+    'inline ipcMain.handle in src/main/index.ts; no renderer caller found by static scan — propose delete',
   'system:getServiceHealth':
-    'inline ipcMain.handle in src/main/index.ts; no renderer code invokes it — dead, propose delete',
+    'inline ipcMain.handle in src/main/index.ts; no renderer caller found by static scan — propose delete',
   'system:isServiceReady':
-    'inline ipcMain.handle in src/main/index.ts; no renderer code invokes it — dead, propose delete',
+    'inline ipcMain.handle in src/main/index.ts; no renderer caller found by static scan — propose delete',
   'version:getStatus':
-    'registered, but no renderer code invokes it (no client call, preload function or literal kg.invoke) — dead handler, propose delete or wire',
+    'registered, but no renderer caller found by static scan (no client call, preload function or literal kg.invoke) — propose delete or wire after a main-side caller check',
 };
 
 /** Exposed `window.kg` functions no case exercises. */
@@ -269,51 +259,51 @@ export const PRELOAD_ALLOWLIST: Record<string, string> = {
   'contact.updateTags':
     'duplicate bridge: the renderer reaches contact:updateTags through a typed kg.invoke client (covered by its case); window.kg.contact.updateTags has no renderer caller — propose delete',
   'duplicate.unpinField':
-    'no renderer caller, and duplicate:unpin-field has none either — dead, propose delete',
+    'no renderer caller found by static scan, and duplicate:unpin-field has none either (static scan) — propose delete',
   'entity.createWithDuplicateCheck':
-    'no renderer caller, and kg:entity:createWithDuplicateCheck has none either — dead, propose delete',
+    'no renderer caller found by static scan, and kg:entity:createWithDuplicateCheck has none either (static scan) — propose delete',
   'entity.query':
-    'no renderer caller, and kg:entity:query has none either — dead, propose delete',
+    'no renderer caller found by static scan, and kg:entity:query has none either (static scan) — propose delete',
   'entity.search':
-    'no renderer caller, and kg:entity:search has none either — dead, propose delete',
+    'no renderer caller found by static scan, and kg:entity:search has none either (static scan) — propose delete',
   'gmailScan.getContactSuggestions':
     'duplicate bridge: the renderer reaches gmail:getContactSuggestions through a typed kg.invoke client (covered by its case); window.kg.gmailScan.getContactSuggestions has no renderer caller — propose delete',
   'gmailScan.getProgress':
     'duplicate bridge: the renderer reaches gmail:scan:progress through a typed kg.invoke client (covered by its case); window.kg.gmailScan.getProgress has no renderer caller — propose delete',
   'gmailScan.getStatus':
-    'no renderer caller, and gmail:scan:status has none either — dead, propose delete',
+    'no renderer caller found by static scan, and gmail:scan:status has none either (static scan) — propose delete',
   'gmailScan.onProgress':
     'push-event subscription (main → renderer via ipcRenderer.on), not an invoke channel — outside this request/response contract',
   'gmailScan.rejectSuggestion':
     'duplicate bridge: the renderer reaches gmail:rejectSuggestion through a typed kg.invoke client (covered by its case); window.kg.gmailScan.rejectSuggestion has no renderer caller — propose delete',
   'intelligence.embeddingBackfill':
-    'no renderer caller, and kg:intelligence:embedding:backfill has none either — dead, propose delete',
+    'no renderer caller found by static scan, and kg:intelligence:embedding:backfill has none either (static scan) — propose delete',
   'intelligence.embeddingCoverage':
-    'no renderer caller, and kg:intelligence:embedding:coverage has none either — dead, propose delete',
+    'no renderer caller found by static scan, and kg:intelligence:embedding:coverage has none either (static scan) — propose delete',
   'intelligence.enrichEntity':
-    'no renderer caller, and kg:intelligence:enrichEntity has none either — dead, propose delete',
+    'no renderer caller found by static scan, and kg:intelligence:enrichEntity has none either (static scan) — propose delete',
   'intelligence.extractEntities':
-    'no renderer caller, and kg:intelligence:extractEntities has none either — dead, propose delete',
+    'no renderer caller found by static scan, and kg:intelligence:extractEntities has none either (static scan) — propose delete',
   'intelligence.generateEmbedding':
-    'no renderer caller, and kg:intelligence:generateEmbedding has none either — dead, propose delete',
+    'no renderer caller found by static scan, and kg:intelligence:generateEmbedding has none either (static scan) — propose delete',
   'merge.validateSelections':
-    'no renderer caller, and merge:validate-selections has none either — dead, propose delete',
+    'no renderer caller found by static scan, and merge:validate-selections has none either (static scan) — propose delete',
   'provenance.getByEntity':
-    'no renderer caller, and kg:provenance:getByEntity has none either — dead, propose delete',
+    'no renderer caller found by static scan, and kg:provenance:getByEntity has none either (static scan) — propose delete',
   'relation.delete':
-    'no renderer caller, and kg:relation:delete has none either — dead, propose delete',
+    'no renderer caller found by static scan, and kg:relation:delete has none either (static scan) — propose delete',
   'relation.findRelations':
     'duplicate bridge: the renderer reaches kg:relation:query through a typed kg.invoke client (covered by its case); window.kg.relation.findRelations has no renderer caller — propose delete (e2e employment-edit.spec.ts still calls it: migrate first)',
   'relation.get':
-    'no renderer caller, and kg:relation:get has none either — dead, propose delete',
+    'no renderer caller found by static scan, and kg:relation:get has none either (static scan) — propose delete',
   resetTestState:
     'test-harness function: the e2e fixture (electron-app.fixture.ts) resets state between tests; no product caller by design',
   'search.byEmail':
-    'no renderer caller, and kg:search:byEmail has none either — dead, propose delete',
+    'no renderer caller found by static scan, and kg:search:byEmail has none either (static scan) — propose delete',
   'search.byPhone':
-    'no renderer caller, and kg:search:byPhone has none either — dead, propose delete',
+    'no renderer caller found by static scan, and kg:search:byPhone has none either (static scan) — propose delete',
   'search.duplicates':
-    'no renderer caller, and kg:search:duplicates has none either — dead, propose delete',
+    'no renderer caller found by static scan, and kg:search:duplicates has none either (static scan) — propose delete',
   'search.findAllPaths':
     'duplicate bridge: the renderer reaches kg:search:findAllPaths through a typed kg.invoke client (covered by its case); window.kg.search.findAllPaths has no renderer caller — propose delete',
   'search.findPath':
@@ -333,13 +323,13 @@ export const PRELOAD_ALLOWLIST: Record<string, string> = {
   'settings.update':
     'duplicate bridge: the renderer reaches kg:settings:update through a typed kg.invoke client (covered by its case); window.kg.settings.update has no renderer caller — propose delete',
   storageStats:
-    'no renderer caller, and kg:system:storageStats has none either — dead, propose delete',
+    'no renderer caller found by static scan, and kg:system:storageStats has none either (static scan) — propose delete',
   'workflow.createContact':
     'duplicate bridge: the renderer reaches kg:workflow:createContact through a typed kg.invoke client (covered by its case); window.kg.workflow.createContact has no renderer caller — propose delete (e2e employment-edit.spec.ts still calls it: migrate first)',
   'workflow.deduplicateAll':
-    'no renderer caller, and kg:workflow:deduplicateAll has none either — dead, propose delete',
+    'no renderer caller found by static scan, and kg:workflow:deduplicateAll has none either (static scan) — propose delete',
   'workflow.importData':
-    'no renderer caller, and kg:workflow:import has none either — dead, propose delete',
+    'no renderer caller found by static scan, and kg:workflow:import has none either (static scan) — propose delete',
   'workflow.mergeEntities':
     'duplicate bridge: the renderer reaches kg:workflow:mergeEntities through a typed kg.invoke client (covered by its case); window.kg.workflow.mergeEntities has no renderer caller — propose delete',
   'workflow.updateContact':

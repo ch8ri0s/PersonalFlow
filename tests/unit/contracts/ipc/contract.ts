@@ -59,6 +59,18 @@ export interface ContractCase {
    * this explanation and listed in the PR as a product bug.
    */
   knownMismatch?: string;
+  /**
+   * Required with knownMismatch: a substring of the problem that reproduces
+   * it. If it stops appearing, the it.fails case reports as passing — so an
+   * unrelated harness breakage can't keep a known mismatch "failing".
+   */
+  reproduces?: string;
+  /**
+   * The exact VALIDATION_ERROR message a handler gives when the payload's
+   * ids are absent from stub storage ("Unknown view"). Only that message is
+   * tolerated; any other VALIDATION_ERROR still fails the case.
+   */
+  businessRefusal?: string;
 }
 
 export interface CaseOutcome {
@@ -243,16 +255,18 @@ export async function runCase(
         `main wrapper threw: ${error instanceof Error ? error.message : String(error)}`
       );
     }
-    // Only the wrapper's own verdicts are contract signals: FORBIDDEN (user
-    // whitelist) and its schema rejection ("Invalid request parameters").
-    // A handler's business VALIDATION_ERROR ("Unknown view", "unknown
-    // attribute") comes from stub services finding no data, not the contract.
+    // FORBIDDEN (user whitelist) and VALIDATION_ERROR are contract signals.
+    // The one exception is a case-declared business refusal: a handler that
+    // looks the payload's ids up in (stub) storage and answers "Unknown view"
+    // — the payload passed the schema, the data just doesn't exist here.
     const { code, error: message } =
       (response as { code?: string; error?: string } | undefined) ?? {};
+    const declaredRefusal =
+      code === 'VALIDATION_ERROR' &&
+      kase.businessRefusal !== undefined &&
+      String(message) === kase.businessRefusal;
     const wrapperRejected =
-      code === 'FORBIDDEN' ||
-      (code === 'VALIDATION_ERROR' &&
-        String(message).startsWith('Invalid request parameters'));
+      (code === 'VALIDATION_ERROR' || code === 'FORBIDDEN') && !declaredRefusal;
     if (wrapperRejected) {
       problems.push(
         `factory answered ${code}: ${(response as { error?: string }).error}`

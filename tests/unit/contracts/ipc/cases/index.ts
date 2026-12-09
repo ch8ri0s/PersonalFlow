@@ -10,6 +10,7 @@ import { entityCases } from './entity.cases';
 import { graphCases } from './graph.cases';
 import { appCases } from './app.cases';
 import { linkedinTabCases } from './linkedinTab.cases';
+import { integrationStatusCases } from './integrationStatus.cases';
 import { searchCases } from './search.cases';
 import { integrationCases } from './integrations.cases';
 import { intelligenceCases } from './intelligence.cases';
@@ -34,5 +35,6 @@ export function allCases(): ContractCase[] {
     ...graphCases(),
     ...appCases(),
     ...linkedinTabCases(),
+    ...integrationStatusCases(),
   ];
 }

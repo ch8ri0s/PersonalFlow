@@ -34,6 +34,12 @@ const IMPORT_PAGE = 'src/renderer/src/pages/ImportContacts.tsx';
 const ACT = 'src/renderer/src/hooks/activity/useActivityCenter.ts';
 const CONN = 'src/renderer/src/hooks/app/useConnectors.ts';
 
+/**
+ * Stub storage holds no attribute, contact or view, so handlers that look the
+ * payload's ids up refuse with these exact messages after the schema passed.
+ */
+const UNKNOWN_ATTR = 'Invalid filter: unknown attribute';
+
 /** A view config exercising a builtin and an attribute field ref plus sorts. */
 function viewConfig(): ViewConfigInput {
   return {
@@ -149,16 +155,20 @@ export function appCases(): ContractCase[] {
           `${R}/recordHooks.ts:141`
         ),
         label: 'saved view',
+        businessRefusal: UNKNOWN_ATTR,
       },
       recordsClient.query,
       { entityType: 'Contact', viewConfig: viewConfig(), limit: 50, offset: 0 }
     ),
     viaClient(
-      g(
-        'kg:attribute:value:set',
-        'attributeValueClient.set',
-        `${R}/recordHooks.ts:99`
-      ),
+      {
+        ...g(
+          'kg:attribute:value:set',
+          'attributeValueClient.set',
+          `${R}/recordHooks.ts:99`
+        ),
+        businessRefusal: 'Values can only be set on a current contact',
+      },
       attributeValueClient.set,
       { entityId: id(), values: { [id()]: text('value') } }
     ),
@@ -168,12 +178,18 @@ export function appCases(): ContractCase[] {
       { entityType: 'Contact' }
     ),
     viaClient(
-      g('kg:view:create', 'viewClient.create', `${R}/recordHooks.ts:192`),
+      {
+        ...g('kg:view:create', 'viewClient.create', `${R}/recordHooks.ts:192`),
+        businessRefusal: UNKNOWN_ATTR,
+      },
       viewClient.create,
       { entityType: 'Contact', name: text('view'), config: viewConfig() }
     ),
     viaClient(
-      g('kg:view:update', 'viewClient.update', `${R}/recordHooks.ts:201`),
+      {
+        ...g('kg:view:update', 'viewClient.update', `${R}/recordHooks.ts:201`),
+        businessRefusal: 'Unknown view',
+      },
       viewClient.update,
       { id: id(), patch: { config: viewConfig() } }
     ),
@@ -323,6 +339,8 @@ export function appCases(): ContractCase[] {
           'bulkImportClient.get-history',
           `${BI}/useImportHistory.ts:47`
         ),
+        reproduces:
+          'strips payload keys (value never reaches the handler): status',
         knownMismatch:
           'useImportHistory sends status (completed/failed filter); bulkImportGetHistorySchema has no status key, so zod strips it and the history filter is silently ignored',
       },
@@ -345,6 +363,7 @@ export function appCases(): ContractCase[] {
           'bulkImportClient.generate-error-report',
           `${IMPORT_PAGE}:235`
         ),
+        reproduces: 'output_path: Invalid file path',
         knownMismatch:
           'ImportContacts sends a relative output_path; safeFilePathSchema requires an absolute path, so every call is VALIDATION_ERROR — and the page ignores the result and toasts "downloaded" anyway (needs a save dialog: not a small fix)',
       },

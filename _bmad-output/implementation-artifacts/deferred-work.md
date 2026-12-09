@@ -4315,6 +4315,7 @@ status: open
   summary: Until Stories 89.2/89.3 land, renderer surfaces still call channels 89.1 no longer registers — the contact page LinkedIn tab (`kg:linkedin-tab:*`), the Suggestions tag scan (`kg:workflow:runEmailTagExtraction`, `useTagScan`), the activity-center retry of old `gmail_scan` rows (`reinvokeWorkflow` throws "Gmail plugin not available"), onboarding Gmail OAuth polling and Settings → Integrations status calls.
   evidence: 89.1 review (edge-case hunter, blind hunter), 2026-12-08. The frozen 89.1 intent excludes renderer changes (89.2) and the Suggestions scan (89.3); those stories hide the entry points. Settings status calls are try/caught; the others can show an error until 89.2/89.3 merge, so they should land close together.
   resolution: all but the Suggestions tag scan resolved by Story 89.2 (`spec-89-2-no-screen-offers-a-hidden-source.md`): the contact page's LinkedIn column and Enrich action never mount, stored `gmail_scan` / `data_source_scan` rows are not listed or retried, Settings → Integrations asks no hidden status, and onboarding Gmail polling is unreachable (`/onboarding/gmail` redirects, Story 93.3). The Suggestions tag scan stays open for Story 89.3.
+  resolution (Suggestions tag scan): resolved by Story 89.3 (`spec-89-3-the-suggestions-view-no-longer-scans-a-mailbox.md`): "Scan for tags" renders only while the tag workflow's sources (`EMAIL_TAG_WORKFLOW_SOURCES`, now in `src/shared/hiddenSources.ts` and shared with main's registration gate) are not all hidden, so `kg:workflow:runEmailTagExtraction` is never called while unregistered; the view's Gmail scan and consent row are off while Gmail is hidden. Item closed.
 - source_spec: `_bmad-output/implementation-artifacts/spec-89-1-the-hidden-sources-never-start.md`
   summary: No test runs the `src/main/index.ts` call site of `startOAuthCallbackServerForVisibleSources()`; a revert to `startOAuthCallbackServer()` would bind port 8080 again unnoticed. Story 89.6's fresh-install walk should assert the callback port is not listening after launch.
   evidence: 89.1 review (verification-gap), 2026-12-08. `main/index.ts` is coverage-excluded and has no unit path; the helper itself is unit-tested.
@@ -4548,4 +4549,14 @@ location: src/renderer/src/components/CommandPalette/useCommandPaletteLogic.ts (
 source_spec: `_bmad-output/implementation-artifacts/spec-90-3-find-a-contact-by-name-or-email-with-no-model.md`
 severity: low
 reason: Deterministic name, email and phone results never trigger a model call (tested in `CommandPalette.test.tsx`). But when the deterministic search finds nothing, the palette still asks `kg:search:semantic`, which needs the embeddings model. Story 90.5 owns the palette's AI-beside-results behaviour (FR-L15 / NFR-CF8), so 90.3 left it unchanged.
+
+## Deferred from: Story 89.3 The Suggestions view no longer scans a mailbox (2026-12-09)
+
+### DW-1020: Stored suggestions from a hidden source stay listed in the Suggestions view
+
+origin: Story 89.3 spec (decision: data is kept), 2026-12-09
+location: src/renderer/src/components/suggestions/SuggestionsInbox.tsx, src/renderer/src/components/suggestions/SuggestionSourceLine.tsx
+source_spec: `_bmad-output/implementation-artifacts/spec-89-3-the-suggestions-view-no-longer-scans-a-mailbox.md`
+severity: low
+reason: Upgraded installs may hold pending suggestions created by the Gmail scan (`gmail_scan`) or other hidden-source pipelines. Story 89.3 keeps them listed with their raw provenance line ("Source: gmail_scan"), because the epic keeps hidden-source data and Epic 77 provenance must not be rewritten. The line names a hidden source on an upgraded install only; Epic 94's upgrade walk should decide whether to relabel, archive or keep them.
 status: open

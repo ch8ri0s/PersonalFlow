@@ -4,6 +4,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import {
+  EMAIL_TAG_WORKFLOW_SOURCES,
   HIDDEN_SOURCES,
   areAllHidden,
   isHiddenSource,
@@ -37,6 +38,11 @@ describe('HIDDEN_SOURCES (AD-31)', () => {
   it('areAllHidden is true only when every source is hidden', () => {
     expect(areAllHidden(['gmail', 'calendar'])).toBe(true);
     expect(areAllHidden(['gmail', 'apple-contacts'])).toBe(false);
+  });
+
+  it('EMAIL_TAG_WORKFLOW_SOURCES (Story 89.3) is the one list main and the Suggestions view share, all hidden today', () => {
+    expect(EMAIL_TAG_WORKFLOW_SOURCES).toEqual(['gmail', 'calendar']);
+    expect(areAllHidden(EMAIL_TAG_WORKFLOW_SOURCES)).toBe(true);
   });
 
   it('the test helper default mirrors the real list', () => {

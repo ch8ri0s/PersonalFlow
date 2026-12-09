@@ -290,6 +290,8 @@
     "tryAgain": "Try again",
     "emptyPendingTitle": "No pending suggestions",
     "emptyPendingDescription": "AI suggestions will appear here when you import data or extract entities.",
+    "emptyPendingAssistantTitle": "Nothing to review yet",
+    "emptyPendingAssistantDescription": "Proposals from a connected assistant appear here.",
     "emptyDeferredTitle": "No snoozed suggestions",
     "emptyDeferredDescription": "Suggestions you snooze for later review will appear here.",
     "emptyApprovedTitle": "No approved suggestions",

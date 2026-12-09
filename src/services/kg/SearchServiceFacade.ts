@@ -294,7 +294,7 @@ export class SearchServiceFacade extends BaseService implements SearchService {
     options: FindContactsByPhoneOptions
   ): Promise<ServiceResult<SearchResult[]>> {
     return safeExecute(
-      async () => this.contactLookupService.findContactsByPhone(query, options),
+      () => this.contactLookupService.findContactsByPhone(query, options),
       { service: this.serviceName, operation: 'findContactsByPhone' }
     );
   }

@@ -140,7 +140,7 @@ describe('parseContactQuery', () => {
 
   it('truncates an over-length query instead of throwing', () => {
     const query = `${'9'.repeat(10)} ${'x'.repeat(246)}`;
-    expect(query.length).toBe(257);
+    expect(query).toHaveLength(257);
     expect(parseContactQuery(query).phone?.digits).toBe('9999999999');
   });
 });

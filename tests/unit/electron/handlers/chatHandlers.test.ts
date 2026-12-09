@@ -598,6 +598,40 @@ describe('chatHandlers', () => {
       }
     });
 
+    // Story 91.5: the chat's NL query reads the local AI status gate.
+    it('answers NL_QUERY_NO_PROVIDER without calling the port when local AI is not ready', async () => {
+      const port = {
+        generateText: vi.fn(),
+        generateObject: vi.fn(),
+        classifySender: vi.fn(),
+      };
+      registerChatHandlers(
+        mockFactory as any,
+        {
+          ...mockServices,
+          llmRegistry: port,
+          aiProviderManager: {
+            getLocalAIStatus: vi.fn().mockResolvedValue({
+              state: 'not_running',
+            }),
+          },
+        } as any
+      );
+      const handler = registeredHandlers.get('kg:chat:query')!.handler;
+
+      const result = await handler(
+        { message: 'Who works at Acme?' },
+        {},
+        { userId: 'test-user' }
+      );
+
+      expect(result).toEqual({
+        success: false,
+        error_code: 'NL_QUERY_NO_PROVIDER',
+      });
+      expect(port.generateObject).not.toHaveBeenCalled();
+    });
+
     it('should set rate limit of 30/min for query', () => {
       registerChatHandlers(mockFactory as any, mockServices as any);
       const config = registeredHandlers.get('kg:chat:query');

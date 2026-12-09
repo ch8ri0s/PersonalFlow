@@ -390,14 +390,18 @@ export function registerIntelligenceHandlers(
           nlQueryServiceBuilding = (async () => {
             const { NLQueryExecutor } =
               await import('../../../services/kg/intelligence/NLQueryExecutor');
-            const { NLQueryService } =
+            const { NLQueryService, readinessFromLocalAIStatus } =
               await import('../../../services/kg/intelligence/NLQueryService');
 
             const executor = new NLQueryExecutor(
               searchService,
               relationshipService
             );
-            nlQueryService = new NLQueryService(llmRegistry, executor);
+            nlQueryService = new NLQueryService(
+              llmRegistry,
+              executor,
+              readinessFromLocalAIStatus(services.aiProviderManager)
+            );
             nlQueryServiceRegistry = llmRegistry;
           })();
         }

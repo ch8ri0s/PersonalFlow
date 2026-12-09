@@ -25,11 +25,23 @@ import {
 import type { ChatMessageData } from './chatMessageBuilders';
 import { chatClient } from '../../../ipc/chatClient';
 import { readIntentRedirect } from './chatIpcTypes';
+import { CHAT_QUERY_MAX_CHARS } from '../../../../../shared/nlQueryLimits';
 import type {
   EnrichResultData,
   ExtractResultData,
   QueryResultsData,
 } from './chatIpcTypes';
+
+/** Plain assistant line for a question too long to answer (Story 91.5). */
+function queryTooLongMessage(t: TFunction): ChatMessageData {
+  return assistantMsg(
+    `query-too-long-${Date.now()}`,
+    t('chat.query.tooLong', {
+      defaultValue:
+        'That question is too long to answer. Please shorten it and ask again.',
+    })
+  );
+}
 
 /** NL query flow: call query IPC, build response message (Story 38-4) */
 export async function handleQueryFlow(options: {
@@ -37,6 +49,11 @@ export async function handleQueryFlow(options: {
   sessionId: string;
   t: TFunction;
 }): Promise<ChatMessageData> {
+  // Story 91.5: an over-cap question is refused here, never cut or sent.
+  if (options.messageText.length > CHAT_QUERY_MAX_CHARS) {
+    return queryTooLongMessage(options.t);
+  }
+
   const result = await chatClient.query({
     message: options.messageText,
     session_id: options.sessionId,
@@ -62,6 +79,9 @@ export async function handleQueryFlow(options: {
             'Answering questions needs local AI, which is not ready yet.',
         })
       );
+    }
+    if (redirect.error_code === 'NL_QUERY_TOO_LONG') {
+      return queryTooLongMessage(options.t);
     }
     return buildErrorMessage(options.t);
   }

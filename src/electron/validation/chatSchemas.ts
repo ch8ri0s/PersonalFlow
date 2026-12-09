@@ -4,6 +4,7 @@
  * Schemas for the kg:chat:* channel family (Story 38-1).
  */
 import { z } from 'zod';
+import { CHAT_QUERY_MAX_CHARS } from '../../shared/nlQueryLimits';
 
 // ===== CHAT EXTRACTION SCHEMAS =====
 
@@ -142,7 +143,7 @@ export const chatSessionLatestSchema = z.object({}).passthrough();
 
 /** Schema for kg:chat:query — natural language KG query via chat */
 export const chatQuerySchema = z.object({
-  message: z.string().min(1).max(2000),
+  message: z.string().min(1).max(CHAT_QUERY_MAX_CHARS),
   session_id: z.string().uuid().optional(),
 });
 

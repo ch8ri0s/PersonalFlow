@@ -2514,7 +2514,8 @@
       "contactCount": "{{count}} contacts"
     },
     "nlQuery": {
-      "noProvider": "La recherche en langage naturel nécessite l'IA locale (Ollama). Vérifiez Paramètres > Fournisseurs IA.",
+      "noProvider": "Répondre aux questions nécessite l'IA locale, qui n'est pas encore prête. La recherche de contacts fonctionne toujours.",
+      "tooLong": "Cette question est trop longue pour y répondre. Raccourcissez-la et posez-la à nouveau.",
       "parseError": "Je n'ai pas compris cette requête — essayez de reformuler.",
       "processing": "Compréhension de votre question...",
       "modeLabel": "Requête IA"
@@ -4135,6 +4136,7 @@
       "resultCount_other": "{{count}} résultats trouvés",
       "noResults": "Aucun contact trouvé correspondant à votre requête.",
       "noProvider": "Répondre aux questions nécessite l'IA locale, qui n'est pas encore prête.",
+      "tooLong": "Cette question est trop longue pour y répondre. Raccourcissez-la et posez-la à nouveau.",
       "entityType": {
         "Contact": "Contact",
         "Company": "Entreprise",

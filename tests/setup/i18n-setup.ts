@@ -1385,6 +1385,7 @@ i18n.use(initReactI18next).init({
           ai: enLocale.onboarding.ai,
           summary: enLocale.onboarding.summary,
           localAi: enLocale.onboarding.localAi,
+          // Story 92.4: the assistant guide's shipped strings
           assistant: enLocale.onboarding.assistant,
           tips: {
             cmdK: 'Press Cmd+K to quickly search contacts, companies, and commands',

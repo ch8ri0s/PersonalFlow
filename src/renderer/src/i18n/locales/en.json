@@ -4031,7 +4031,31 @@
     },
     "assistant": {
       "title": "Connect an assistant",
-      "lede": "Let an assistant you already use ask your contacts."
+      "lede": "Choose the assistant you use. Picking one changes nothing on its own.",
+      "open": "Pick an assistant",
+      "back": "Back",
+      "other": "Other assistant",
+      "statuses": {
+        "supported": "Supported",
+        "notVerified": "Not verified",
+        "manualSetup": "Manual setup",
+        "connected": "Connected"
+      },
+      "needs": {
+        "claudeDesktop": {
+          "mac": "Needs the Claude Desktop app on this Mac.",
+          "windows": "Needs the Claude Desktop app on this PC."
+        },
+        "chatgptDesktop": {
+          "mac": "Needs the ChatGPT desktop app on this Mac. The Free plan works.",
+          "windows": "Needs the ChatGPT desktop app on this PC."
+        },
+        "generic": "Needs {{name}} on this computer.",
+        "other": "Any assistant that runs local MCP servers."
+      },
+      "manualSetupDetail": "You set it up by copying the setup in.",
+      "notTested": "It has not been tested with PersonalFLOW.",
+      "cannotConnect": "ChatGPT on the web and on mobile can't connect to PersonalFLOW."
     }
   },
   "pagination": {

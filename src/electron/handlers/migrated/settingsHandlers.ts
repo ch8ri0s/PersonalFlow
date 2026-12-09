@@ -13,6 +13,7 @@ import {
   resolveSnippetRefusal,
 } from '../../mcp/mcpLaunchConfig';
 import { codexTomlRow } from '../../mcp/assistantHostTable';
+import { listAssistantPickerRows } from '../../mcp/assistantPickerRows';
 import { IPCHandlerFactory } from '../ipcHandlerFactory';
 import type { SettingsHandlerServices } from './settings-services.types';
 import type { ServiceResult } from '../../../utils/ServiceResultBuilder';
@@ -494,6 +495,18 @@ export function registerSettingsHandlers(
             }
       );
     },
+  });
+
+  // Story 92.4 (FR-L24): the assistant picker's rows for this platform,
+  // straight from the AD-26 host table. Read-only: no file is read or written.
+  factory.register({
+    channel: 'kg:settings:listAssistants',
+    schema: schemas.settings.listAssistants,
+    rateLimit: { maxRequests: 60, windowMs: 60000 },
+    handler: async () => ({
+      success: true,
+      data: listAssistantPickerRows(process.platform),
+    }),
   });
 
   // Show Database Folder in System File Manager

@@ -42,6 +42,27 @@ export type AssistantHostId = (typeof ASSISTANT_HOST_IDS)[number];
  */
 export type LaunchRefusal = 'translocated' | 'unstable-path';
 
+/**
+ * One assistant picker row (Story 92.4, FR-L24): a host table row for this
+ * platform, as `kg:settings:listAssistants` returns it (snake_case; the
+ * settings client is untransformed). One shape for main and renderer.
+ */
+export interface AssistantPickerRow {
+  /** The `--host` id and grant key (`codex-cli` for the ChatGPT desktop app). */
+  host_id: AssistantHostId;
+  /** The id whose label names the entry. */
+  label_host_id: AssistantHostId;
+  /** Whether the config location was verified on this platform. */
+  verification: 'verified' | 'not-verified';
+  /** How PersonalFLOW gets into the assistant's config. */
+  registration: 'self' | 'manual';
+  /**
+   * Whether PersonalFLOW's entry is in the assistant's config. Always `null`
+   * until Story 92.3's file check exists (D2): unknown, never "absent".
+   */
+  entry_present: boolean | null;
+}
+
 /** The reserved host id; see {@link ASSISTANT_HOST_IDS}. */
 export const LEGACY_UNNAMED_HOST_ID =
   'legacy-unnamed' satisfies AssistantHostId;

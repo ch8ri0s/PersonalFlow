@@ -4299,6 +4299,26 @@ status: open
   summary: `pflow` CLI `detectMode()` pings `/api/linkedin/health` on port 8080, which no longer answers (LinkedIn hidden, callback server off), so the CLI always reports `mode: standalone` while the app runs; give the CLI a non-hidden liveness probe.
   evidence: Found while planning 89.1, 2026-12-08 (`src/cli/lib/mode-detect.ts`). The CLI opens the DB itself in both modes, so only the reported `mode` field is wrong.
 
+### DW-640: The assistant picker's "Connected" status trusts the grant alone until the writer can check the file
+
+origin: Story 92.4 build (decision D2), 2026-12-08
+location: src/electron/mcp/assistantPickerRows.ts (`entry_present: null`), src/renderer/src/components/assistant/assistantEntries.ts (`isConnected`)
+source_spec: `_bmad-output/implementation-artifacts/spec-92-4-pick-an-assistant-in-settings.md`
+severity: low
+reason: AD-30 says an assistant is connected when its grant is active and the writer's own check finds PersonalFLOW's entry in the config file. Story 92.4 shipped before the 92.3 writer, so `kg:settings:listAssistants` always returns `entry_present: null` and the picker treats an enabled grant alone as Connected. When 92.3 lands, fill `entry_present` from the writer's inspect function (main side only, no renderer change: `false` already demotes the entry).
+Number chosen past dev's DW-430 and the open PRs' highest (DW-605).
+status: open
+
+### DW-641: Picking an assistant in Settings opens the snippet area instead of the confirm, setup or result view
+
+origin: Story 92.4 build (decision D1), 2026-12-08
+location: src/renderer/src/components/settings/panels/useAssistantGuideView.tsx (`handlePick`)
+source_spec: `_bmad-output/implementation-artifacts/spec-92-4-pick-an-assistant-in-settings.md`
+severity: low
+reason: The picker computes each entry's route (`confirm`, `copyableSetup`, `result`), but until Stories 92.5 (confirm dialog and result rows) and 92.6 (copyable setup) exist, every pick returns to the AI Agent Access snippet area, today's real connect path. Replace the `confirm` and `result` branches in 92.5 and the `copyableSetup` branch in 92.6.
+Number chosen past dev's DW-430 and the open PRs' highest (DW-605).
+status: open
+
 ### DW-582: A failed completion write leaves onboarding open behind the shell
 
 origin: Story 93.1 review (edge-case hunter), 2026-12-08

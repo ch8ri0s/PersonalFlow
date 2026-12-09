@@ -31,6 +31,10 @@ const catalog: SkillCatalog = {
       plugin: 'contacts',
     },
   ],
+  refusals: [
+    { code: 'TIMEOUT', message: 'Took | too long.' },
+    { code: 'LEDGER_NOT_RUNNING', message: 'Open the app.' },
+  ],
 };
 
 const TEMPLATE = 'v{{VERSION}}\n{{TOOL_TABLE}}\n---\n{{PROMPT_TABLE}}\n';
@@ -48,6 +52,19 @@ describe('renderSkill', () => {
     expect(out).toMatch(/find-contacts.*\bread\b/);
   });
 
+  it('renders every refusal code with its message, sorted by code', () => {
+    const out = renderSkill('{{REFUSAL_TABLE}}', catalog, {
+      version: '1.2.3',
+    });
+
+    expect(out).toContain('| `LEDGER_NOT_RUNNING` | Open the app. |');
+    // The message goes through the same cell escaping as a description.
+    expect(out).toContain('| `TIMEOUT` | Took \\| too long. |');
+    expect(out.indexOf('LEDGER_NOT_RUNNING')).toBeLessThan(
+      out.indexOf('TIMEOUT')
+    );
+  });
+
   it('substitutes the version', () => {
     expect(renderSkill(TEMPLATE, catalog, { version: '1.2.3' })).toContain(
       'v1.2.3'
@@ -58,6 +75,7 @@ describe('renderSkill', () => {
     const shuffled: SkillCatalog = {
       tools: [...catalog.tools].reverse(),
       prompts: catalog.prompts,
+      refusals: [...catalog.refusals].reverse(),
     };
 
     expect(renderSkill(TEMPLATE, shuffled, { version: '1.2.3' })).toBe(
@@ -99,6 +117,7 @@ describe('renderSkill', () => {
         },
       ],
       prompts: [],
+      refusals: [],
     };
 
     const out = renderSkill(TEMPLATE, wrapped, { version: '1.2.3' });

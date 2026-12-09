@@ -32,6 +32,7 @@ import { registerRelationHandlers } from './migrated/relationHandlers';
 import { registerRelationInferenceHandlers } from './migrated/relationInferenceHandlers';
 import { registerSearchHandlers } from './migrated/searchHandlers';
 import { registerSettingsHandlers } from './migrated/settingsHandlers';
+import { registerAgentSkillHandlers } from './migrated/agentSkillHandlers';
 import { registerContactWorkflowHandlers } from './migrated/contactWorkflowHandlers';
 import { registerMergeWorkflowHandlers } from './migrated/mergeWorkflowHandlers';
 import { registerImportWorkflowHandlers } from './migrated/importWorkflowHandlers';
@@ -135,6 +136,12 @@ function registerCoreHandlers(
     'Settings handlers',
     factory,
     registerSettingsHandlers,
+    services
+  );
+  registerAndLog(
+    'Agent skill handlers',
+    factory,
+    (f) => registerAgentSkillHandlers(f),
     services
   );
   registerAndLog(

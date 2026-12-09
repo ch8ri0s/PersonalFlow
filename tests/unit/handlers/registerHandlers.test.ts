@@ -85,6 +85,9 @@ vi.mock('../../../src/electron/handlers/migrated/searchHandlers', () => ({
 vi.mock('../../../src/electron/handlers/migrated/settingsHandlers', () => ({
   registerSettingsHandlers: vi.fn(),
 }));
+vi.mock('../../../src/electron/handlers/migrated/agentSkillHandlers', () => ({
+  registerAgentSkillHandlers: vi.fn(),
+}));
 vi.mock(
   '../../../src/electron/handlers/migrated/contactWorkflowHandlers',
   () => ({ registerContactWorkflowHandlers: vi.fn() })
@@ -313,6 +316,27 @@ describe('shutdownHandlers', () => {
       await import('../../../src/electron/handlers/registerHandlers');
     // shutdownHandlers when factory is null should be a no-op
     await expect(shutdownHandlers()).resolves.toBeUndefined();
+  });
+});
+
+describe('agent skill handlers (Story 92.2)', () => {
+  it('registers the agent skill group once, even without a database', async () => {
+    const [
+      { registerHandlersWithFactory, shutdownHandlers },
+      { registerAgentSkillHandlers },
+    ] = await Promise.all([
+      import('../../../src/electron/handlers/registerHandlers'),
+      import('../../../src/electron/handlers/migrated/agentSkillHandlers'),
+    ]);
+    vi.mocked(registerAgentSkillHandlers).mockClear();
+
+    await registerHandlersWithFactory(
+      { db: null, kgUserService: null } as any,
+      {} as any
+    );
+
+    expect(registerAgentSkillHandlers).toHaveBeenCalledTimes(1);
+    await shutdownHandlers();
   });
 });
 

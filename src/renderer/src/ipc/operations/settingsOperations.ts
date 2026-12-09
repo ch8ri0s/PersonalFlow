@@ -39,6 +39,17 @@ export interface DatabaseInfo {
   version?: string;
 }
 
+/**
+ * The rendered agent skill (Story 92.2), returned by getAgentSkill.
+ * snake_case: settingsClient does not transform keys.
+ */
+export interface AgentSkill {
+  /** The rendered `use-personalflow/SKILL.md`, shown as raw text. */
+  skill_md: string;
+  /** The skill's folder name, `use-personalflow`. */
+  skill_name: string;
+}
+
 /** One assistant picker row (Story 92.4): the shared shape, snake_case. */
 export type { AssistantPickerRow };
 
@@ -105,6 +116,9 @@ export interface SettingsOperations {
 
   /** Get database info. Channel: kg:settings:getDatabaseInfo */
   getDatabaseInfo: () => Promise<ServiceResult<DatabaseInfo>>;
+
+  /** The rendered agent skill text (Story 92.2). Channel: kg:settings:getAgentSkill */
+  getAgentSkill: () => Promise<ServiceResult<AgentSkill>>;
 
   /** The assistant picker's rows for this platform (read-only). Channel: kg:settings:listAssistants */
   listAssistants: () => Promise<ServiceResult<AssistantPickerRow[]>>;

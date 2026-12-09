@@ -1608,6 +1608,18 @@
           "description": "A sample {{tool}} call and the exact JSON PersonalFLOW returns with the default settings: email addresses, phone numbers, notes and observations are left out, and the response names them under omitted_fields.",
           "requestLabel": "Request",
           "responseLabel": "Response"
+        },
+        "skill": {
+          "link": "Read the PersonalFLOW skill",
+          "title": "PersonalFLOW skill",
+          "description": "The instructions an assistant reads to use PersonalFLOW. You can read them here and copy them into an assistant's skills; nothing here can be changed.",
+          "textLabel": "Skill text ({{name}}/SKILL.md)",
+          "loading": "Loading the skill…",
+          "loadFailed": "Could not load the skill. Close this window and try again.",
+          "copy": "Copy",
+          "copyLabel": "Copy the skill text",
+          "copied": "Copied",
+          "close": "Close"
         }
       },
       "consentBlockedLabel": "Blocked by consent",

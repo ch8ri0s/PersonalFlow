@@ -20,6 +20,7 @@ import {
   AGENT_ACCESS_SAMPLE_RESPONSE_JSON,
   AGENT_ACCESS_SAMPLE_TOOL,
 } from './agentAccessDemystifierFixture';
+import { AgentSkillLink } from './AgentSkillView';
 import {
   DEFAULT_REDACTED_FIELDS,
   type RedactionField,
@@ -388,6 +389,8 @@ export const AgentAccessConfigSnippet: FC<{
               codexSnippet={codexSnippet}
             />
           )}
+
+          <AgentSkillLink />
         </div>
       )}
     </div>

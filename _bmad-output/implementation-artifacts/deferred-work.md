@@ -3248,6 +3248,26 @@ resolution: Story 71.4 (2026-11-25, `_bmad-output/implementation-artifacts/spec-
   severity: low
   triaged: 2026-11-19 still open — AuditLogRow still prints raw integration slug; no owning story
 
+## Deferred from: Story 92.2 The skills, rendered from the catalog (2026-12-08)
+
+### DW-782: Mirror the full MCP prompt bodies into the skill (69.11 AC3)
+
+origin: Story 92.2 build (Design Notes), 2026-12-08
+location: src/mcp/skill/SKILL.template.md (`{{PROMPT_TABLE}}`), src/mcp/skill/collectSkillCatalog.ts (`collectPrompts`), src/mcp/plugins/*/prompts
+source_spec: `_bmad-output/implementation-artifacts/spec-92-2-the-skills-rendered-from-the-catalog.md`
+severity: low
+reason: Story 69.11 (absorbed by 92.2) asks that the content of the `who-is-this`, `just-met-someone` and `weekly-review` prompts be mirrored into the skill and tool descriptions, so no flow depends on MCP prompts (AR-26). Today the skill mirrors only the prompt table (name and description). Rendering the prompt bodies needs the prompt text collected without running the prompt callbacks against services. Numbered past the highest id on dev and every open PR (DW-421, PR #1155) plus 60.
+status: open
+
+### DW-783: A skill for the slim profile
+
+origin: Story 92.2 build (Design Notes), 2026-12-08
+location: src/mcp/skill/collectSkillCatalog.ts (`collectSkillCatalog(profile)`), scripts/generate-mcp-skill.ts, src/mcp/skill/skillPack.ts
+source_spec: `_bmad-output/implementation-artifacts/spec-92-2-the-skills-rendered-from-the-catalog.md`
+severity: low
+reason: The one rendered skill covers the `full` profile, the profile every named host gets. A host launched with `--profile slim` reads a tool table listing tools it is not served. A slim skill would need a second render, a second pack folder name and a rule for which one each host receives (92.3's writer and the host table).
+status: open
+
 ## Deferred from: planning of Story 70.2 Agent commands run on the app's own services (2026-11-17)
 
 - source_spec: `_bmad-output/implementation-artifacts/spec-70-2-agent-commands-run-on-the-app-s-own-services.md`

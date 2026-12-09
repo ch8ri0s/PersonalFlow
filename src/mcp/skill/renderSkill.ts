@@ -12,6 +12,7 @@ import type {
   SkillCatalog,
   SkillTool,
   SkillPrompt,
+  SkillRefusal,
 } from './collectSkillCatalog';
 
 export interface RenderOptions {
@@ -67,6 +68,16 @@ function promptTable(prompts: SkillPrompt[]): string {
   return ['| Prompt | Description |', '|---|---|', ...rows].join('\n');
 }
 
+function refusalTable(refusals: SkillRefusal[]): string {
+  const rows = [...refusals]
+    .sort((a, b) => byName({ name: a.code }, { name: b.code }))
+    .map((r) => `| \`${r.code}\` | ${cell(r.message)} |`);
+
+  return ['| Code | What PersonalFLOW tells you |', '|---|---|', ...rows].join(
+    '\n'
+  );
+}
+
 export function renderSkill(
   template: string,
   catalog: SkillCatalog,
@@ -76,6 +87,7 @@ export function renderSkill(
     VERSION: options.version,
     TOOL_TABLE: toolTable(catalog.tools),
     PROMPT_TABLE: promptTable(catalog.prompts),
+    REFUSAL_TABLE: refusalTable(catalog.refusals),
     TOOL_COUNT: String(catalog.tools.length),
   };
 

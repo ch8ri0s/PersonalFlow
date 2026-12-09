@@ -17,7 +17,7 @@ The core is `entities`, `relations`, and `observations`, plus satellite tables a
 
 ### Services: Facades + Specialists
 
-The old "7 services" model is dead. Facades (`EntityServiceFacade`, `RelationshipServiceFacade`, `SearchServiceFacade`, `IntelligenceServiceFacade`) sit over specialized sub-services; new behavior goes on a specialist, not a growing facade. Enumerate `src/services/kg/` (see `src/services/CLAUDE.md`) rather than trusting a list.
+Facades (`EntityServiceFacade`, `RelationshipServiceFacade`, `SearchServiceFacade`, `IntelligenceServiceFacade`) sit over specialized sub-services; new behavior goes on a specialist, not a growing facade. Enumerate `src/services/kg/` (see `src/services/CLAUDE.md`) rather than trusting a list.
 
 ### IPC Handlers (Factory Pattern)
 
@@ -53,15 +53,7 @@ Handlers are registered through `IPCHandlerFactory` in `src/electron/handlers/mi
 4. **Plan IPC channels** - What handlers needed?
 5. **Consider privacy** - Does it maintain local-first?
 
-**When to add new patterns:**
-
-| Action                      | Frequency                    |
-| --------------------------- | ---------------------------- |
-| New satellite tables        | RARELY (migration only)      |
-| New specialist services     | SOMETIMES (not on a facade)  |
-| New entity types            | SOMETIMES (graph-compatible) |
-| New service methods         | OFTEN (within boundaries)    |
-| Tests for new functionality | ALWAYS                       |
+New satellite tables come only from migrations. New behavior goes on a specialist service, not a growing facade. New entity types stay graph-compatible. Every new behavior ships with tests.
 
 ## Architecture Reference
 

@@ -4513,6 +4513,26 @@ severity: low
 reason: The guided local AI setup (91.9) does not exist yet, and `/onboarding/local-ai` redirects to `/dashboard` after onboarding, so the chat link opens the AI Providers tab. Once 91.9 mounts the guide inside Settings, repoint the link (and the router state) at the guide.
 status: open
 
+## Deferred from: Story 91.5 Ask about my contacts in plain language (2026-12-09)
+
+### DW-1050: The command palette renders the plain-language section above the deterministic results
+
+origin: Story 91.5 spec, 2026-12-09
+location: src/renderer/src/components/CommandPalette/CommandPalette.tsx (`NLQuerySection` before `SearchResultsSection`)
+source_spec: `_bmad-output/implementation-artifacts/spec-91-5-ask-about-my-contacts-in-plain-language.md`
+severity: low
+reason: FR-L15 asks for deterministic results first, but the palette's section order belongs to Epic 90's layout, and Story 91.5 forbids a palette re-layout. Move the NL section (answer, `noProvider` notice, "too long" sentence) below the contact and company results when Epic 90 revisits the palette. The section's setup link also opens Settings → AI Providers, like DW-1010; repoint both at the guide together.
+status: open
+
+### DW-1051: Plain-language timeouts, rate limits and service errors still say "try rephrasing"
+
+origin: Story 91.5 review (blind hunter, edge-case hunter), 2026-12-09
+location: src/renderer/src/components/CommandPalette/useCommandPaletteLogic.ts (`NL_ERROR_BY_CODE`), src/renderer/src/components/AIAssistant/hooks/chatFlowHandlers.ts (`handleQueryFlow`)
+source_spec: `_bmad-output/implementation-artifacts/spec-91-5-ask-about-my-contacts-in-plain-language.md`
+severity: low
+reason: `NL_QUERY_TIMEOUT`, `RATE_LIMITED` and `SERVICE_UNAVAILABLE` fall through to the palette's `parseError` sentence ("I couldn't understand that query — try rephrasing") and to the chat's generic error. Rephrasing fixes none of them. Pre-existing; add one sentence per code (en + fr) at both entry points.
+status: open
+
 ## Deferred from: Story 89.3 The Suggestions view no longer scans a mailbox (2026-12-09)
 
 ### DW-1020: Stored suggestions from a hidden source stay listed in the Suggestions view

@@ -14,7 +14,10 @@ import { ChatEnrichmentService } from '../../../services/kg/chat/ChatEnrichmentS
 import { ChatSessionService } from '../../../services/kg/chat/ChatSessionService';
 import { ChatMessageRepository } from '../../../repositories/ChatMessageRepository';
 import { SuggestionApprovalService } from '../../../services/kg/workflows/SuggestionApprovalService';
-import type { NLQueryService } from '../../../services/kg/intelligence/NLQueryService';
+import type {
+  LocalAIStatusReader,
+  NLQueryService,
+} from '../../../services/kg/intelligence/NLQueryService';
 import type { GenerationPort } from '../../../services/ai/GenerationPort';
 
 export interface ChatHandlerDeps {
@@ -29,6 +32,8 @@ export interface ChatHandlerDeps {
   repositoryManager?: RepositoryManager | null;
   /** AD-28: composition-root port; suggestion writes announce through it. */
   graphChangePort?: GraphChangePort | null;
+  /** Story 91.5: local AI status reader for the NL query gate. */
+  aiProviderManager?: LocalAIStatusReader | null;
 }
 
 type SessionAccessOk = {
@@ -192,13 +197,17 @@ export class ChatHandlerRuntime {
     }
     const { NLQueryExecutor } =
       await import('../../../services/kg/intelligence/NLQueryExecutor');
-    const { NLQueryService } =
+    const { NLQueryService, readinessFromLocalAIStatus } =
       await import('../../../services/kg/intelligence/NLQueryService');
     const executor = new NLQueryExecutor(
       this.deps.kgSearchService,
       this.deps.kgRelationshipService
     );
-    this.nlQuery = new NLQueryService(this.deps.llmRegistry, executor);
+    this.nlQuery = new NLQueryService(
+      this.deps.llmRegistry,
+      executor,
+      readinessFromLocalAIStatus(this.deps.aiProviderManager)
+    );
     this.nlQueryRegistryRef = this.deps.llmRegistry;
     return { ok: true, svc: this.nlQuery };
   }

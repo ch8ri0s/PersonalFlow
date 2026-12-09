@@ -186,8 +186,14 @@ export const useCommandPaletteLogic = (
   const [nlResults, setNlResults] = React.useState<ContactSearchResult[]>([]);
   const [isNlQuerying, setIsNlQuerying] = React.useState(false);
   const [nlError, setNlError] = React.useState<string | null>(null);
-  const { results, isSearching, setSearchQuery, clearSearch, hasSearched } =
-    useContactTextSearch({ debounceMs: 100, limit: 10 });
+  const {
+    results,
+    isSearching,
+    setSearchQuery,
+    clearSearch,
+    hasSearched,
+    hasMore,
+  } = useContactTextSearch({ debounceMs: 100, limit: 10 });
   const { recentEntries, refresh: refreshRecent } = useNavigationHistory({
     autoFetch: false,
     limit: 5,
@@ -464,6 +470,12 @@ export const useCommandPaletteLogic = (
     isSearching: anySearching,
     hasNoResults,
     results,
+    // Story 90.3: how many results are shown when more match (the hint's
+    // count), or null when there is no hint to show.
+    moreResultsShown:
+      !isCommandMode && !showDefaultView && hasMore
+        ? contactResults.length + companyResults.length
+        : null,
     contactResults,
     companyResults,
     semanticResults,

@@ -847,7 +847,7 @@ development_status:
   epic-90: in-progress # Contacts in and found without any AI (8 stories)
   90-1-import-vcard-files-from-the-contacts-page: done # merged #1146; post-merge review pass 2 (2026-12-09): 12 patched in fix/90-1-review-followups
   90-2-windows-export-steps-on-the-import-page: backlog
-  90-3-find-a-contact-by-name-or-email-with-no-model: backlog
+  90-3-find-a-contact-by-name-or-email-with-no-model: done # lands with its PR (squash-merge to dev)
   90-4-find-a-contact-by-phone-whatever-the-formatting: done # lands with its PR (squash-merge to dev)
   90-5-search-results-first-ai-beside-them: backlog
   90-6-assistants-find-the-same-contacts-as-search: backlog

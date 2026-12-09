@@ -35,6 +35,7 @@ import {
 } from './CommandPaletteItems';
 import type { CommandItem } from './CommandPaletteItems';
 import type { ContactSearchResult } from '../../hooks/domain/useContactTextSearch';
+import { SearchMoreResultsHint } from '../shared/SearchMoreResultsHint';
 import type { NavigationEntry } from '../../hooks/domain/useNavigationHistory';
 import {
   useCommandPaletteLogic,
@@ -207,6 +208,25 @@ const EmptyStateMessage: React.FC<{
   return <>{t('commandPalette.startTyping')}</>;
 };
 
+/**
+ * Below the list: the "more results" hint (Story 90.3) — outside the
+ * listbox, so it is not a list option — then the keyboard hints.
+ */
+const PaletteFooter: React.FC<{
+  /** Results shown when more match; null hides the hint. */
+  moreResultsShown: number | null;
+}> = ({ moreResultsShown }) => (
+  <>
+    <SearchMoreResultsHint
+      visible={moreResultsShown !== null}
+      shownCount={moreResultsShown ?? 0}
+      className="border-t px-3 py-2"
+      data-testid="command-palette-more-results"
+    />
+    <KeyboardHints />
+  </>
+);
+
 /** Search results sections (contacts + companies, exact + semantic matches) */
 const SearchResultsSection: React.FC<{
   contactResults: ContactSearchResult[];
@@ -285,6 +305,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
     hasNoResults,
     contactResults,
     companyResults,
+    moreResultsShown,
     semanticResults,
     semanticNotReady,
     filteredCommands,
@@ -426,7 +447,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
             )}
           </Command.List>
 
-          <KeyboardHints />
+          <PaletteFooter moreResultsShown={moreResultsShown} />
         </Command>
       </DialogContent>
     </Dialog>

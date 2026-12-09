@@ -4478,3 +4478,14 @@ severity: medium
 reason: Main declares the connect result (`consent`, `access`, `registration` and the `created | kept | renewed` outcome); the renderer declares a hand-written copy, and `runCall` casts the IPC answer to it, so a renamed code compiles on both sides and the result rows silently fall back to the generic reason. Same root cause as DW-900 (no shared main/renderer result types for the assistant registration channels); fix both together with one shared type module.
 Number chosen past dev's and the open PRs' highest id when it was assigned (DW-641); still unique. Story 92.5 also replaced the `confirm` and `result` branches named in DW-641; only its `copyableSetup` branch (92.6) remains.
 status: open
+
+## Deferred from: Story 91.4 In-app chat runs on local AI (2026-12-09)
+
+### DW-1010: The chat's "Set up local AI" link opens Settings → AI Providers, not the local AI guide
+
+origin: Story 91.4 spec, 2026-12-09
+location: src/renderer/src/components/AIAssistant/components/AIContextualChat.tsx (`openLocalAISetup`), src/renderer/src/pages/settings/settingsNavigation.ts (`aiProvidersRouterState`)
+source_spec: `_bmad-output/implementation-artifacts/spec-91-4-in-app-chat-runs-on-local-ai.md`
+severity: low
+reason: The guided local AI setup (91.9) does not exist yet, and `/onboarding/local-ai` redirects to `/dashboard` after onboarding, so the chat link opens the AI Providers tab. Once 91.9 mounts the guide inside Settings, repoint the link (and the router state) at the guide.
+status: open

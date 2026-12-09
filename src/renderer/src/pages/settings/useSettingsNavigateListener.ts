@@ -9,15 +9,18 @@
  *
  * Story 70.6 / 71.6 — a navigation to Settings whose router state asks for
  * Agent Activity (the tray's entry) is applied once the page is mounted,
- * once per location entry.
+ * once per location entry. Story 91.4 — the same for AI Providers (the
+ * chat's "Set up local AI" link).
  */
 import { useEffect, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import {
   SETTINGS_NAVIGATE_EVENT,
   isAgentActivityRouterState,
+  isAiProvidersRouterState,
   isSettingsNavigateDetail,
   navigateToAgentActivity,
+  navigateToAiProviders,
 } from './settingsNavigation';
 
 /** The location entry whose request was applied (survives remounts). */
@@ -66,10 +69,13 @@ export function useSettingsNavigateListener(options: {
   // Declared last: on mount it runs after the listener is in place and after
   // the effect above, whose first run would otherwise drop the new target.
   useEffect(() => {
-    if (!isAgentActivityRouterState(location.state)) return;
+    const openAgentActivity = isAgentActivityRouterState(location.state);
+    const openAiProviders = isAiProvidersRouterState(location.state);
+    if (!openAgentActivity && !openAiProviders) return;
     if (appliedLocationKey === location.key) return;
     appliedLocationKey = location.key;
-    navigateToAgentActivity();
+    if (openAgentActivity) navigateToAgentActivity();
+    else navigateToAiProviders();
   }, [location.key, location.state]);
 
   return target;

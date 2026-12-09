@@ -13,6 +13,7 @@ import {
   buildErrorMessage,
 } from './chatMessageBuilders';
 import { classifyIntent } from '../utils/intentClassifier';
+import { buildFailedSendReply } from './chatLocalAiReply';
 import { chatClient } from '../../../ipc/chatClient';
 import {
   collectConfirmedEntitiesFromHistory,
@@ -202,6 +203,24 @@ async function routeMessage(
     t: ctx.t,
     sessionId: ctx.sessionId.current,
   });
+}
+
+/**
+ * The reply to a sent message. A flow that fails (returns its failure reply
+ * or throws) gets the local-AI-not-ready line when the re-read status is not
+ * `ready` (Story 91.4); never throws.
+ */
+async function replyToMessage(
+  messageText: string,
+  ctx: HandlerContext
+): Promise<ChatMessageData> {
+  let reply: ChatMessageData;
+  try {
+    reply = await routeMessage(messageText, ctx);
+  } catch {
+    reply = buildErrorMessage(ctx.t);
+  }
+  return reply.failed ? buildFailedSendReply(ctx.t) : reply;
 }
 
 /** Handle confirm suggestion IPC call */
@@ -517,10 +536,8 @@ export const useChatMessages = (currentPage: string, selectedData?: any) => {
       setInputValue('');
       setIsLoading(true);
       try {
-        const responseMsg = await routeMessage(messageText, ctx);
+        const responseMsg = await replyToMessage(messageText, ctx);
         appendAndPersist(responseMsg, sessionId.current, setMessages);
-      } catch {
-        appendAndPersist(buildErrorMessage(t), sessionId.current, setMessages);
       } finally {
         setIsLoading(false);
       }

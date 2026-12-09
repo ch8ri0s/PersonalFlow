@@ -89,6 +89,11 @@ export interface ChatMessageData {
   batchPreviewData?: BatchPreviewData;
   enrichmentPreviewData?: EnrichmentPreviewData;
   queryResultData?: QueryResultData;
+  /**
+   * Story 91.4: set on the generic failure reply only, so the send path can
+   * swap it for the local-AI-not-ready line. Never persisted.
+   */
+  failed?: true;
 }
 
 // -- Builder functions --
@@ -199,6 +204,7 @@ export function buildErrorMessage(t: TFunction): ChatMessageData {
       defaultValue: 'Something went wrong during extraction. Please try again.',
     }),
     timestamp: new Date(),
+    failed: true,
   };
 }
 

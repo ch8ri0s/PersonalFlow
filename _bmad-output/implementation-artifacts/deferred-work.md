@@ -4492,7 +4492,7 @@ source_spec: `_bmad-output/implementation-artifacts/spec-92-6-a-copyable-setup-f
 severity: medium
 reason: The copyable setup gives Other the generic `mcp.json` snippet, which carries no `--host`, so the assistant connects as `legacy-unnamed`. `hostGrantGate` never creates a pending row for `legacy-unnamed`, so it never "appears pending" for Story 92.7's approval flow, and a user who already has an enabled `legacy-unnamed` grant (Story 71.3 decision A) lets Other in without approval. 92.6's own ACs hold (the flow grants nothing). 92.7 must give Other a host identity.
 status: done 2026-12-09
-resolution: Story 92.7 gives Other its own closed-set host id, `other-assistant` (`ASSISTANT_HOST_IDS`), and a main-rendered snippet (`getDatabaseInfo` → `mcp_other_snippet`, `buildMcpClientConfigJson({ host: 'other-assistant', profile: 'full' })`). `copyableSetupContent` shows it for Other; the generic `mcp_config_json` is unchanged and stays with the AI Agent Access panel (DW-1071). Its first call now gets a pending grant, and the copyable setup offers Approve.
+resolution: Story 92.7 (`spec-92-7-approve-an-assistant-at-its-first-connection.md`, PR #1183) gives Other its own closed-set host id, `other-assistant` (`ASSISTANT_HOST_IDS`), and a main-rendered snippet (`getDatabaseInfo` → `mcp_other_snippet`, `buildMcpClientConfigJson({ host: 'other-assistant', profile: 'full' })`). `copyableSetupContent` shows it for Other; the generic `mcp_config_json` is unchanged and stays with the AI Agent Access panel (DW-1071). Its first call now gets a pending grant, and the copyable setup offers Approve.
 
 ### DW-1031: The Skill Pack install command is POSIX shell only
 

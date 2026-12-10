@@ -9,8 +9,12 @@
  * slips through.
  *
  * Also the 49.5 AC6 / Task 4.2 parity: the graph-wide list is exactly the
- * contacts per-contact `gap-analysis` reports gaps for, minus What to Fix's
- * `missing_linkedin` display rule — the same figures the app's list shows.
+ * contacts per-contact `gap-analysis` reports gaps for.
+ *
+ * Story 89.4 (AD-31): while LinkedIn is hidden, an assistant never sees
+ * `missing_linkedin` — not per contact, not in the counts, not in the list
+ * (a contact whose only open gap it is is neither listed nor counted). The
+ * app's own gap surfaces still report it (DW-1081).
  */
 import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 
@@ -274,15 +278,11 @@ describe('MCP gap-analysis — read-only (another process holds the lock)', () =
         'missing_email',
         'incomplete_role',
         'missing_phone',
-        'missing_linkedin',
       ]);
-      expect(await gapTypes(ids.grace)).toEqual([
-        'orphan',
-        'incomplete_role',
-        'missing_linkedin',
-      ]);
+      expect(await gapTypes(ids.grace)).toEqual(['orphan', 'incomplete_role']);
       expect(await gapTypes(ids.barbara)).toEqual(['missing_company_relation']);
-      expect(await gapTypes(ids.linkedinOnly)).toEqual(['missing_linkedin']);
+      // Story 89.4: the missing LinkedIn profile is never reported.
+      expect(await gapTypes(ids.linkedinOnly)).toEqual([]);
     });
 
     it('returns full signals with the contact id', async () => {
@@ -320,7 +320,8 @@ describe('MCP gap-analysis — read-only (another process holds the lock)', () =
     });
 
     it('hides the gap the user dismissed in the app', async () => {
-      expect(await gapTypes(ids.ada)).toEqual(['missing_linkedin']);
+      // Phone dismissed; LinkedIn is a hidden source (Story 89.4).
+      expect(await gapTypes(ids.ada)).toEqual([]);
     });
 
     it.each([
@@ -343,7 +344,8 @@ describe('MCP gap-analysis — read-only (another process holds the lock)', () =
 
       // ada (dismissed), grace has a phone, alan has none.
       expect(result.counts.missing_phone).toEqual({ total: 2, open: 1 });
-      expect(result.counts.missing_linkedin).toEqual({ total: 4, open: 4 });
+      // Story 89.4: no key for a gap tied to a hidden source.
+      expect(result.counts).not.toHaveProperty('missing_linkedin');
       expect(result.counts.orphan).toEqual({ total: 2, open: 2 });
       expect(result.counts.missing_company_relation).toEqual({
         total: 1,
@@ -365,14 +367,15 @@ describe('MCP gap-analysis — read-only (another process holds the lock)', () =
       expect(first).toMatchObject({
         page: 1,
         page_size: 2,
-        total_contacts: 4,
+        // alan, grace, barbara; ada's only open gap is missing_linkedin.
+        total_contacts: 3,
         has_more: true,
       });
       expect(first.contacts).toHaveLength(2);
 
       const last = await call('gap-analysis', { page: 2, page_size: 2 });
       expect(last).toMatchObject({ page: 2, has_more: false });
-      expect(last.contacts).toHaveLength(2);
+      expect(last.contacts).toHaveLength(1);
     });
 
     it('rejects paging out of range', async () => {
@@ -384,7 +387,7 @@ describe('MCP gap-analysis — read-only (another process holds the lock)', () =
   });
 
   // 49.5 AC6 / Task 4.2: the agent and the app's What to Fix list agree.
-  it('lists exactly the contacts per-contact analysis reports, minus the display rule', async () => {
+  it('lists exactly the contacts per-contact analysis reports', async () => {
     const perContact = new Map<string, string[]>();
     for (const id of currentContactIds(dbPath)) {
       const types = await gapTypes(id);
@@ -404,20 +407,14 @@ describe('MCP gap-analysis — read-only (another process holds the lock)', () =
       if (!result.has_more) break;
     }
 
-    expect([...perContact.keys()].sort()).toEqual(
-      [...listed.keys(), ids.linkedinOnly].sort()
-    );
+    expect([...perContact.keys()].sort()).toEqual([...listed.keys()].sort());
     // ids.complete (no gaps) and ids.ada's dismissed phone keep them honest.
     expect(perContact.has(ids.complete)).toBe(false);
-    expect(perContact.get(ids.linkedinOnly)).toEqual(['missing_linkedin']);
-
-    // Contacts without a role or typed company lose missing_linkedin.
-    const withRoleOrCompany = new Set([ids.ada, ids.barbara]);
+    expect(perContact.has(ids.ada)).toBe(false);
+    // Story 89.4: no listed contact carries a hidden-source gap.
     for (const [id, types] of listed) {
-      const expected = withRoleOrCompany.has(id)
-        ? perContact.get(id)
-        : perContact.get(id)!.filter((t) => t !== 'missing_linkedin');
-      expect(types, id).toEqual(expected);
+      expect(types, id).toEqual(perContact.get(id));
+      expect(types, id).not.toContain('missing_linkedin');
     }
   });
 

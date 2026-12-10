@@ -41,8 +41,11 @@ import type {
   GapReviewOptions,
   GapReviewPage,
   GapRollup,
+  GapRollupCount,
   GapSignal,
+  GapType,
 } from '../IntelligenceService.types';
+import { HIDDEN_GAP_TYPES } from '../intelligence/gapPrimitives';
 import type { CrmSummaryCounts } from '../intelligence/CrmSummaryService';
 import type {
   DuplicateScanOptions,
@@ -101,6 +104,19 @@ export interface AgentReadServiceDeps {
 /** Who owns an email address, as an agent may learn it (D3). */
 export type AgentEmailOwner =
   { status: 'none' } | { status: 'visible'; id: string } | { status: 'hidden' };
+
+/**
+ * The rollup an assistant sees (Story 89.4): a gap type tied to a hidden
+ * source has no key, so `counts` is partial, unlike the in-app `GapRollup`.
+ */
+export interface AgentGapRollup extends Omit<GapRollup, 'counts'> {
+  counts: Partial<Record<GapType, GapRollupCount>>;
+}
+
+/** True for a gap type an assistant may see (AD-31, Story 89.4). */
+function isAgentVisibleGap(gapType: GapType): boolean {
+  return !HIDDEN_GAP_TYPES.includes(gapType);
+}
 
 /** A gap read when the gap engine is not available. */
 const GAP_ENGINE_UNAVAILABLE = 'Gap analysis is unavailable on this server';
@@ -320,19 +336,35 @@ export class AgentReadService {
     const hidden = this.entityQueryRepo
       .getAgentHiddenEmployerIds([contactId], scope)
       .has(contactId);
-    return insights.gapAnalysis(
+    const result = await insights.gapAnalysis(
       contactId,
       hidden
         ? { ignore_property_keys: AGENT_COMPANY_PROPERTY_KEYS }
         : undefined,
       scope
     );
+    // Story 89.4: a gap tied to a hidden source is never reported.
+    if (!result.success || !result.data) return result;
+    return {
+      ...result,
+      data: result.data.filter((gap) => isAgentVisibleGap(gap.gap_type)),
+    };
   }
 
-  async gapRollup(scope: AgentReadScope): Promise<ServiceResult<GapRollup>> {
+  async gapRollup(
+    scope: AgentReadScope
+  ): Promise<ServiceResult<AgentGapRollup>> {
     const insights = this.deps.insightsService;
     if (!insights) return { success: false, error: GAP_ENGINE_UNAVAILABLE };
-    return insights.gapRollup(scope);
+    const result = await insights.gapRollup(scope);
+    if (!result.success || !result.data) return result;
+    // Story 89.4: no key for a gap type tied to a hidden source.
+    const counts = Object.fromEntries(
+      Object.entries(result.data.counts).filter(([gapType]) =>
+        isAgentVisibleGap(gapType as GapType)
+      )
+    ) as AgentGapRollup['counts'];
+    return { ...result, data: { ...result.data, counts } };
   }
 
   async gapReview(
@@ -341,7 +373,11 @@ export class AgentReadService {
   ): Promise<ServiceResult<GapReviewPage>> {
     const insights = this.deps.insightsService;
     if (!insights) return { success: false, error: GAP_ENGINE_UNAVAILABLE };
-    return insights.gapReview(options, scope);
+    // Story 89.4: excluded inside the pass, so total_contacts stays exact.
+    return insights.gapReview(
+      { ...options, exclude_gap_types: HIDDEN_GAP_TYPES },
+      scope
+    );
   }
 
   /** A note's text: its file when it has one, else `properties.content`. */

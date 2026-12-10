@@ -32,7 +32,7 @@ should search.
 
 For "what am I missing" or data-cleanup questions, call `gap-analysis`: with a
 `contact_id` it lists that contact's gaps, without one it returns the counts
-and prioritized list of the What to Fix view, for the records you may see.
+and the prioritized list of contacts with gaps, for the records you may see.
 It is the only definition of missing data; do not invent your own.
 
 ## Access levels
@@ -154,7 +154,7 @@ is closed.
 | `find-contacts` | read | Search PersonalFLOW contacts by name, email, company, tag, or free text. |
 | `find-duplicates` | read | List candidate duplicate PersonalFLOW contacts as scored pairs. Read-only: the user merges them in the app. |
 | `find-path` | read | Find how two PersonalFLOW entities are connected — returns relationship paths between them (e.g. contact → company → contact). |
-| `gap-analysis` | read | Report what PersonalFLOW does not know. Gap types: missing_email, missing_phone, missing_company_relation, missing_linkedin, stale_interaction (no interaction in 90 days), orphan (no relations), incomplete_role. With contact_id: that contact's open gaps, highest severity first. Without: per gap type {total, open} counts and a page of contacts with open gaps, prioritized — the figures for records assistants may see. Gaps the user dismissed or snoozed are left out (open excludes them, total counts them). Like What to Fix, the list skips a contact whose only open gap is missing_linkedin and that has no role or company; it still counts in missing_linkedin and appears per contact. Read-only, deterministic, no AI. |
+| `gap-analysis` | read | Report what PersonalFLOW does not know. Gap types: missing_email, missing_phone, missing_company_relation, stale_interaction (no interaction in 90 days), orphan (no relations), incomplete_role. With contact_id: that contact's open gaps, highest severity first. Without: per gap type {total, open} counts and a page of contacts with open gaps, prioritized — the figures for records assistants may see. Gaps the user dismissed or snoozed are left out (open excludes them, total counts them). Read-only, deterministic, no AI. |
 | `get-contact` | read | Get a full contact profile from PersonalFLOW — all fields, relationships, and markdown notes. |
 | `get-network` | read | Show who a PersonalFLOW contact knows — direct connections (depth 1) or extended network (depth 2). |
 | `get-relations` | read | List the relationships of a PersonalFLOW entity (contact, company, …), optionally filtered by direction. |

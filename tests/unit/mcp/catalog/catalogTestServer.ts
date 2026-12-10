@@ -12,6 +12,7 @@ import { installAuditLogging } from '../../../../src/mcp/audit';
 import { registerCatalog } from '../../../../src/mcp/catalog/registerCatalog';
 import { MCP_SERVER_INFO } from '../../../../src/mcp/serverInfo';
 import type { ToolGate } from '../../../../src/mcp/consent';
+import type { AgentProfile } from '../../../../src/mcp/catalog/types';
 import { withLegacyAgentReads } from '../plugins/legacyAgentReads';
 
 export const ALLOW_ALL: ToolGate = {
@@ -26,7 +27,11 @@ export interface CatalogTestServer {
 }
 
 export async function startCatalogServer(
-  options: { gate?: ToolGate; services?: Record<string, any> } = {}
+  options: {
+    gate?: ToolGate;
+    services?: Record<string, any>;
+    profile?: AgentProfile;
+  } = {}
 ): Promise<CatalogTestServer> {
   const audit = { logEvent: vi.fn().mockResolvedValue({ success: true }) };
   const services: Record<string, any> = {
@@ -40,7 +45,7 @@ export async function startCatalogServer(
     server,
     withLegacyAgentReads(services) as any,
     options.gate ?? ALLOW_ALL,
-    'full'
+    options.profile ?? 'full'
   );
 
   const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();

@@ -5,6 +5,7 @@
  */
 
 import type { GapType } from '../IntelligenceService.types';
+import { isHiddenSource } from '../../../shared/hiddenSources';
 
 /**
  * Every gap type, in the tie-break order within one severity, so every
@@ -19,6 +20,25 @@ export const GAP_ORDER: readonly GapType[] = [
   'missing_phone',
   'missing_linkedin',
 ];
+
+/**
+ * Gap types that only make sense while a source is shown (AD-31, Story 89.4):
+ * gap type → the source (plugin) name it points the user to.
+ */
+export const GAP_TYPE_SOURCES: Readonly<Partial<Record<GapType, string>>> = {
+  missing_linkedin: 'linkedin',
+};
+
+/**
+ * The gap types whose source is hidden this release. Assistants never see
+ * them (`AgentReadService`); the in-app surfaces still do (DW-1081).
+ */
+export const HIDDEN_GAP_TYPES: readonly GapType[] = GAP_ORDER.filter(
+  (gapType) => {
+    const source = GAP_TYPE_SOURCES[gapType];
+    return source !== undefined && isHiddenSource(source);
+  }
+);
 
 /** `YYYY-MM-DD HH:MM:SS` — SQLite `CURRENT_TIMESTAMP`, which is UTC. */
 const SQLITE_UTC_TIMESTAMP = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(\.\d+)?$/;

@@ -20,6 +20,7 @@ import type {
   GapReviewOptions,
   GapReviewPage,
   GapSignal,
+  GapType,
 } from '../IntelligenceService.types';
 import { ValidationError } from '../../../utils/errors';
 import { toMs } from './gapPrimitives';
@@ -70,13 +71,22 @@ export function getRelationshipStrengthCapability(): RelationshipStrengthCapabil
 
 /**
  * The gaps this surface lists (AC4): `missing_linkedin` only when the contact
- * has a role or a typed company. A display rule of this list only;
- * `gapAnalysis`, the rollup and the profile panel still report the gap.
+ * has a role or a typed company. A display rule of this list only; the
+ * in-app `gapAnalysis`, rollup and profile panel still report the gap.
+ * `excluded` gap types are never listed: the agent read path passes the
+ * hidden-source gaps (Story 89.4), so assistants see none of them anywhere.
  */
-function listedGaps(evaluation: ContactGapEvaluation): GapSignal[] {
+function listedGaps(
+  evaluation: ContactGapEvaluation,
+  excluded: ReadonlySet<GapType>
+): GapSignal[] {
   const { properties, open } = evaluation;
-  if (hasRole(properties) || hasTypedCompany(properties)) return open;
-  return open.filter((gap) => gap.gap_type !== 'missing_linkedin');
+  const showLinkedin = hasRole(properties) || hasTypedCompany(properties);
+  return open.filter(
+    (gap) =>
+      !excluded.has(gap.gap_type) &&
+      (showLinkedin || gap.gap_type !== 'missing_linkedin')
+  );
 }
 
 function firstNonBlank(...values: unknown[]): string | null {
@@ -186,6 +196,7 @@ export function computeGapReview(
     page = 1,
     page_size = GAP_REVIEW_PAGE_SIZE,
     focus_entity_ids,
+    exclude_gap_types = [],
     strength = getRelationshipStrengthCapability(),
   }: ComputeGapReviewOptions
 ): GapReviewPage {
@@ -201,9 +212,10 @@ export function computeGapReview(
     );
   }
 
+  const excluded = new Set(exclude_gap_types);
   const candidates: Candidate[] = [];
   for (const evaluation of evaluateContactGaps(repo, dispositions, now)) {
-    const gaps = listedGaps(evaluation);
+    const gaps = listedGaps(evaluation, excluded);
     if (gaps.length === 0) continue;
     const id = evaluation.contact.id;
     candidates.push({

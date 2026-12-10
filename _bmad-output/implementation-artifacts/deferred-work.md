@@ -4768,6 +4768,27 @@ location: src/services/ai/LocalAIStatusService.ts (`usableModels`, `OLLAMA_MAX_S
 source_spec: `_bmad-output/implementation-artifacts/spec-91-10-local-ai-in-settings.md`
 severity: low
 reason: The picker reuses the status read's eligibility rule, which sorts fitting models (alternative first, then by name) and probes `/api/show` for at most eight of them before checking `tools`. A user with more than eight fitting models never sees the eligible ones past the cap, even if earlier ones lack tool calls. The cap protects the status read's 3 s recheck; the on-demand picker listing could probe more (in batches) or probe only models not yet known to lack tools.
+status: open
+
+## Deferred from: Story 89.4 Assistants are never pointed to a hidden source (2026-12-10)
+
+### DW-1080: The hidden-source check exempts the LinkedIn URL contact field
+
+origin: Story 89.4 spec decision, 2026-12-10
+location: tests/helpers/hiddenSourceText.ts (`HIDDEN_SOURCE_PATTERNS.linkedin`), src/mcp/catalog/entries.ts (`add-contact` / `update-contact` `linkedin_url`)
+source_spec: `_bmad-output/implementation-artifacts/spec-89-4-assistants-are-never-pointed-to-a-hidden-source.md`
+severity: low
+reason: The contact field `linkedin_url` and its wording "LinkedIn URL" / "LinkedIn profile URL" are contact data the epic keeps editable, not the hidden LinkedIn extension, so the AD-31 matcher exempts exactly those three forms (and SKILL.md keeps "LinkedIn URL"). If product decides the word "LinkedIn" must disappear from every assistant surface, rename the field's wording (e.g. "profile URL") and drop the exemption; the input key `linkedin_url` stays (renaming it breaks hosts holding the schema, AD-27).
+status: open
+
+### DW-1081: The in-app gap surfaces still show `missing_linkedin`
+
+origin: Story 89.4 spec, 2026-12-10
+location: src/services/kg/intelligence/InsightsService.ts (`gapAnalysis` / `gapRollup` / `gapReview`), the What to Fix list and the profile panel, the IPC gap schemas
+source_spec: `_bmad-output/implementation-artifacts/spec-89-4-assistants-are-never-pointed-to-a-hidden-source.md`
+severity: low
+reason: Story 89.4 drops gap types tied to a hidden source (`HIDDEN_GAP_TYPES`, today `missing_linkedin`) on the agent read path only (`AgentReadService`). The in-app What to Fix list, its count badge and the profile panel still report and count a missing LinkedIn profile while the LinkedIn source is hidden. Apply the same exclusion there (`computeGapReview` already takes `exclude_gap_types`; the rollup and per-contact reads need the filter and the renderer its copy) if the hidden source should vanish from the app too.
+status: open
 
 ### DW-1131: Service methods left without a caller by the IPC dead-channel cleanup
 

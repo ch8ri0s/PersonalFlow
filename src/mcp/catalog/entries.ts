@@ -20,7 +20,6 @@
 
 import * as z from 'zod/v4';
 import { GAP_REVIEW_MAX_PAGE } from '../../shared/gapReviewLimits';
-import { RECENCY_HALF_LIFE_DAYS } from '../../services/kg/integrations/recencyConstants';
 import type { AgentToolEntry } from './types';
 import {
   AGENT_ORIGINS,
@@ -30,9 +29,11 @@ import {
   FIND_PATH_MAX_DEPTH,
   GAP_ANALYSIS_DEFAULT_PAGE_SIZE,
   GAP_ANALYSIS_MAX_PAGE_SIZE,
-  INTERACTION_SOURCES,
+  ADVERTISED_INTERACTION_SOURCES,
+  hiddenSourceAsAgent,
   INTERACTION_TYPES,
 } from './vocabularies';
+import { AGENT_GAP_TYPE_LIST } from './gapAnalysisText';
 
 export * from './vocabularies';
 
@@ -215,18 +216,17 @@ export const RECORD_INTERACTION = defineAgentTool({
       .string()
       .min(1)
       .describe(
-        'Stable id of the underlying message or event (e.g. the Gmail message id). Recording the same ref twice is a no-op.'
+        "Stable id of the underlying message or event (e.g. your mail tool's message id). Recording the same ref twice is a no-op."
       ),
     interaction_type: z
       .enum(INTERACTION_TYPES)
       .optional()
       .describe('Kind of interaction (default: email)'),
+    // Story 89.4: a legacy hidden source is read as `agent`.
     source: z
-      .enum(INTERACTION_SOURCES)
+      .preprocess(hiddenSourceAsAgent, z.enum(ADVERTISED_INTERACTION_SOURCES))
       .optional()
-      .describe(
-        "Provenance channel (default: agent). Use 'gmail' with the Gmail message id so the in-app Gmail scan and you never double-count the same email."
-      ),
+      .describe('Provenance channel; may be left out (default: agent).'),
   }),
   class: 'write',
   profiles: FULL,
@@ -505,7 +505,7 @@ export const CRM_SUMMARY = defineAgentTool({
 export const GAP_ANALYSIS = defineAgentTool({
   name: 'gap-analysis',
   title: 'Gap Analysis',
-  description: `Report what PersonalFLOW does not know. Gap types: missing_email, missing_phone, missing_company_relation, missing_linkedin, stale_interaction (no interaction in ${RECENCY_HALF_LIFE_DAYS} days), orphan (no relations), incomplete_role. With contact_id: that contact's open gaps, highest severity first. Without: per gap type {total, open} counts and a page of contacts with open gaps, prioritized — the figures for records assistants may see. Gaps the user dismissed or snoozed are left out (open excludes them, total counts them). Like What to Fix, the list skips a contact whose only open gap is missing_linkedin and that has no role or company; it still counts in missing_linkedin and appears per contact. Read-only, deterministic, no AI.`,
+  description: `Report what PersonalFLOW does not know. Gap types: ${AGENT_GAP_TYPE_LIST}. With contact_id: that contact's open gaps, highest severity first. Without: per gap type {total, open} counts and a page of contacts with open gaps, prioritized — the figures for records assistants may see. Gaps the user dismissed or snoozed are left out (open excludes them, total counts them). Read-only, deterministic, no AI.`,
   input: z.object({
     contact_id: z
       .string()

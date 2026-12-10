@@ -258,6 +258,37 @@ describe('gapReview (Story 49.5)', () => {
     expect(page.total_contacts).toBe(5);
   });
 
+  it('leaves excluded gap types out of items, total_contacts and paging (Story 89.4)', async () => {
+    contact('li-role', { omit: ['linkedin_url'] });
+    contact('email-li-role', {
+      omit: ['email', 'linkedin_url'],
+      lastInteractionAt: isoDaysAgo(1),
+    });
+    contact('phone', { omit: ['phone'] });
+
+    // Without the option (the in-app list): unchanged.
+    const inApp = await review();
+    expect(ids(inApp)).toEqual(['email-li-role', 'li-role', 'phone']);
+    expect(inApp.total_contacts).toBe(3);
+
+    const agent = await review({
+      exclude_gap_types: ['missing_linkedin'],
+      page_size: 1,
+    });
+    expect(ids(agent)).toEqual(['email-li-role']);
+    expect(agent.items[0].gaps.map((g) => g.gap_type)).toEqual([
+      'missing_email',
+    ]);
+    // `li-role`'s only gap is excluded: not listed, not counted.
+    expect(agent.total_contacts).toBe(2);
+    const second = await review({
+      exclude_gap_types: ['missing_linkedin'],
+      page: 2,
+      page_size: 1,
+    });
+    expect(ids(second)).toEqual(['phone']);
+  });
+
   it('pages 50 contacts at a time, stable and without overlap (AC5)', async () => {
     for (let i = 0; i < 120; i++) {
       contact(`c-${String(i).padStart(3, '0')}`, { omit: ['email'] });

@@ -28,10 +28,7 @@ import {
 import { installSkill } from '../../../../src/mcp/skill/installSkill';
 import { SKILL_MD } from '../../../../src/mcp/skill/skillContent';
 import { PROXY_REFUSAL_MESSAGES } from '../../../../src/mcp/proxy/toolRelay';
-import {
-  HIDDEN_SOURCES,
-  type HiddenSource,
-} from '../../../../src/shared/hiddenSources';
+import { hiddenSourcesNamedIn } from '../../../helpers/hiddenSourceText';
 
 const require_ = createRequire(import.meta.url);
 const realFs = require_('node:fs');
@@ -226,22 +223,9 @@ describe('rendered skill text', () => {
   });
 
   it('names no hidden source', () => {
-    // The shared AD-31 list (Story 89.1). Story 89.4 generalises this check to
-    // every catalog text. The contact field `linkedin_url`, "LinkedIn URL" and
-    // the `missing_linkedin` gap type are catalog text 89.4 changes, so the
-    // LinkedIn source is matched as the extension; an assistant's own mailbox
-    // is allowed.
-    const termFor = (source: HiddenSource): RegExp =>
-      source === 'linkedin'
-        ? /linkedin extension/i
-        : new RegExp(String.raw`\b${source}\b`, 'i');
-
-    const named = HIDDEN_SOURCES.filter((source) =>
-      termFor(source).test(SKILL_MD)
-    );
-
-    expect(HIDDEN_SOURCES.length).toBeGreaterThan(0);
-    expect(named).toEqual([]);
+    // The shared AD-31 matcher (Story 89.4); hiddenSourceText.test.ts runs it
+    // over every assistant-facing surface.
+    expect(hiddenSourcesNamedIn(SKILL_MD)).toEqual([]);
   });
 
   it('no longer says the server is read-only while the app is open', () => {

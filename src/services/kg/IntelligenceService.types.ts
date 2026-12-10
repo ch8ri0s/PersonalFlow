@@ -222,6 +222,12 @@ export interface GapReviewOptions {
    * sits, from the same pass.
    */
   focus_entity_ids?: string[];
+  /**
+   * Gap types left out of the list, its order and `total_contacts` (Story
+   * 89.4: the agent surface drops gaps tied to a hidden source). A contact
+   * whose only listed gaps are excluded is not listed. Not on the IPC path.
+   */
+  exclude_gap_types?: readonly GapType[];
 }
 
 /** One contact on the "What to Fix" list with its open gaps (Story 49.5). */

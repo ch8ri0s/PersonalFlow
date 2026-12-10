@@ -129,7 +129,6 @@ describe('Gmail IPC Handlers - Factory Pattern', () => {
         'gmail:scan:start',
         'gmail:scan:progress',
         'gmail:scan:cancel',
-        'gmail:scan:status',
         'gmail:scan:createSuggestions',
         'gmail:refresh',
         'gmail:scan:last-timestamp',

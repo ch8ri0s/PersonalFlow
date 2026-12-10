@@ -39,7 +39,7 @@ export const ImportHistory: React.FC<ImportHistoryProps> = ({
   onClose,
   'data-testid': dataTestId,
 }) => {
-  const { sessions, filteredSessions, isLoading, filter, setFilter } =
+  const { filteredSessions, counts, isLoading, filter, setFilter } =
     useImportHistory();
 
   if (isLoading) {
@@ -55,7 +55,7 @@ export const ImportHistory: React.FC<ImportHistoryProps> = ({
 
       <HistoryFilters
         filter={filter}
-        sessions={sessions}
+        counts={counts}
         onFilterChange={setFilter}
       />
 

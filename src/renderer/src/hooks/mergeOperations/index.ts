@@ -30,5 +30,4 @@ export type {
   ExecuteMergeParams,
   ValidateMergeParams,
   GetHistoryParams,
-  CreateSnapshotParams,
 } from './types';

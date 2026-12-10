@@ -101,7 +101,7 @@ export function integrationStatusCases(): ContractCase[] {
       'outlook'
     ),
 
-    // Refresh: gmail / macContacts / outlook have explicit branches; the rest are templated.
+    // Refresh: gmail / linkedin / macContacts / outlook have explicit branches; the rest are templated.
     viaClient(
       spec(
         'gmail:forceReloadCredentials',
@@ -128,12 +128,12 @@ export function integrationStatusCases(): ContractCase[] {
       'calendar'
     ),
     viaClient(
-      {
-        ...spec('linkedin:refresh', 'invokeRefreshChannel', 'linkedin', 456),
-        reproduces: "'linkedin:refresh' has no registered ipcMain handler",
-        knownMismatch:
-          'IntegrationDetailDialog offers Refresh for every connected service; for LinkedIn the templated `${serviceId}:refresh` invokes linkedin:refresh, which no handler registers (the plugin has linkedin:refreshConnection) — the button always errors. Hidden in production by AD-31; invisible to the ipc-mirror gate because the channel is built from a template',
-      },
+      spec(
+        'linkedin:refreshConnection',
+        'invokeRefreshChannel',
+        'linkedin',
+        456
+      ),
       invokeRefreshChannel,
       'linkedin'
     ),

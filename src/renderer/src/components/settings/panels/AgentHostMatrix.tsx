@@ -18,12 +18,14 @@
  * (the grant, then main removes the host's config entry and skills). The
  * row then shows what was removed, what to remove by hand, or a leftover
  * with Try again (`useRevokeCleanup`).
+ *
+ * Story 92.9: the rows also show what the launch repair did, read from main
+ * on mount, on each reload and on `app:agent-host-grants-changed`
+ * (`useMatrixRepairs`, inside `useMatrixRevoke`): an enabled row's "repaired, restart" or "could
+ * not repair" line, and a revoked row's leftover with Try again.
  */
 import { FC, useCallback, useState } from 'react';
 import { useTranslation } from '../../../hooks';
-import { appEvents } from '../../../ipc/clients';
-import { useIPCEvent } from '../../../ipc/hooks/useIPCEvent';
-import { AGENT_HOST_GRANTS_CHANGED_EVENT } from '../../../../../shared/ipcChannelAllowlist';
 import { useAgentHostApproval } from './useAgentHostApproval';
 import {
   isApprovableHostId,
@@ -71,7 +73,6 @@ const AgentHostMatrix: FC<AgentHostMatrixProps> = ({
     revoke,
     changeGrant,
   } = useAgentHostGrants(`${agentAccessEnabled}:${reloadRequest}`);
-  useIPCEvent(appEvents, AGENT_HOST_GRANTS_CHANGED_EVENT, reload);
   const [note, setNote] = useState<string | null>(null);
   const [revokeHostId, setRevokeHostId] = useState<string | null>(null);
 
@@ -85,6 +86,10 @@ const AgentHostMatrix: FC<AgentHostMatrixProps> = ({
     isHostBusy,
     labelOf,
     setNote,
+    // Story 92.9: one `app:agent-host-grants-changed` subscription reloads
+    // the grants and the launch-repair outcomes.
+    reloadGrants: reload,
+    reloadKey: `${agentAccessEnabled}:${reloadRequest}`,
   });
 
   const runLifecycle = useCallback(
@@ -187,7 +192,7 @@ const AgentHostMatrix: FC<AgentHostMatrixProps> = ({
               onLifecycle={(action) => handleLifecycle(grant, action)}
               badgeRef={approval.badgeRef(grant.hostId)}
               onUpdate={(changes) => void handleUpdate(grant.hostId, changes)}
-              cleanup={renderCleanup(grant.hostId)}
+              cleanup={renderCleanup(grant)}
             />
           ))}
         </ul>

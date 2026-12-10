@@ -164,7 +164,7 @@ describe('entity/relationship writes announce themselves (Story 80.2)', () => {
     ]);
   });
 
-  it('company:autoTagContacts path — a tagged_with relation announces the contact and the tag', async () => {
+  it('tagging a contact — a tagged_with relation announces the contact and the tag', async () => {
     const contact = (
       await env.entityService.createEntity('Contact', {
         first_name: 'Dana',

@@ -33,13 +33,15 @@ export type { BulkImportItem, BulkImportOptions, CSVImportSummary };
 export type { BulkImportResult, BulkImportProgress };
 
 export class BulkImportService extends BaseService {
-  private entityService: any;
-  private relationshipService: any;
-  private searchService: any;
-  private transactionManager: TransactionManager;
-  private progressCallbacks: Array<(progress: BulkImportProgress) => void> = [];
-  private duplicationHelper: BulkImportDuplication;
-  private csvHelper: BulkImportCSV;
+  private readonly entityService: any;
+  private readonly relationshipService: any;
+  private readonly searchService: any;
+  private readonly transactionManager: TransactionManager;
+  private readonly progressCallbacks: Array<
+    (progress: BulkImportProgress) => void
+  > = [];
+  private readonly duplicationHelper: BulkImportDuplication;
+  private readonly csvHelper: BulkImportCSV;
   private activityRegistryService: ActivityRegistryService | null = null;
   private validationService: any | null = null;
   private contactRelationService: ContactRelationService | null = null;
@@ -51,7 +53,7 @@ export class BulkImportService extends BaseService {
     relationshipService: any,
     searchService: any,
     transactionManager: TransactionManager,
-    private auditLogService?: AuditLogService
+    private readonly auditLogService?: AuditLogService
   ) {
     super('BulkImportService', db);
     this.entityService = entityService;
@@ -225,7 +227,6 @@ export class BulkImportService extends BaseService {
 
   /** Get import history for user (T139) */
   async getImportHistory(options: {
-    user_id?: string;
     limit?: number;
     offset?: number;
     status?: string;

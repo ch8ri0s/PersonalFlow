@@ -33,7 +33,6 @@
 
 import type { RelationshipService } from '../../../services/kg/RelationshipService.types';
 import type { SearchService } from '../../../services/kg/SearchService.types';
-import type { ContactRelationService } from '../../../services/kg/workflows/ContactRelationService';
 import type { NoteFileService } from '../../../services/kg/NoteFileService';
 import type { ContactSourceRecordRepository } from '../../../repositories/ContactSourceRecordRepository';
 import type { FieldProvenanceRepository } from '../../../repositories/FieldProvenanceRepository';
@@ -89,14 +88,6 @@ export interface ContactWorkflowHandlerServices {
    * fix that should ship in its own change.
    */
   kgContactWorkflowService: any;
-
-  /**
-   * Contact relation service — `createEmailEntity`, `createPhoneEntity`,
-   * `createVideoAccountEntity`, `createContactRelation`. Used by the
-   * `contact:addContactMethod` batch handler to attach email / phone /
-   * video method entities to a contact.
-   */
-  kgContactRelationService: ContactRelationService | null;
 
   /**
    * Note file service — reads / writes the on-disk Markdown files backing

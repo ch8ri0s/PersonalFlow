@@ -20,7 +20,6 @@ import { SimpleVersionCheckService } from '../../../services/update/SimpleVersio
 let versionCheckService: SimpleVersionCheckService | null = null;
 let isCheckingUpdate = false;
 let isDownloading = false;
-let downloadProgress = 0;
 let isInitialized = false;
 
 /**
@@ -67,7 +66,6 @@ function configureAutoUpdater(): void {
 
   // Forward download progress to renderer (channel must match renderer listeners)
   autoUpdater.on('download-progress', (progress) => {
-    downloadProgress = progress.percent;
     sendToAllWindows('download-progress', {
       percent: progress.percent,
       bytesPerSecond: progress.bytesPerSecond,
@@ -252,7 +250,6 @@ export function registerUpdateHandlers(
         }
 
         isDownloading = true;
-        downloadProgress = 0;
 
         logger.info('Starting update download');
         await autoUpdater.downloadUpdate();
@@ -309,23 +306,6 @@ export function registerUpdateHandlers(
     },
   });
 
-  // ===== GET UPDATE STATUS =====
-  factory.register({
-    channel: 'version:getStatus',
-    schema: undefined,
-    rateLimit: { maxRequests: 60, windowMs: 60000 }, // 60 per minute
-    handler: async () => {
-      return {
-        success: true,
-        data: {
-          isChecking: isCheckingUpdate,
-          isDownloading,
-          downloadProgress,
-        },
-      };
-    },
-  });
-
   logger.info('✅ Update handlers registered with factory pattern');
 }
 
@@ -348,7 +328,6 @@ export function cleanupUpdateHandlers(): void {
   isInitialized = false;
   isCheckingUpdate = false;
   isDownloading = false;
-  downloadProgress = 0;
 
   logger.info('Update handlers cleaned up');
 }

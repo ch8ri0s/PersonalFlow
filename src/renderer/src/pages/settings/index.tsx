@@ -69,7 +69,7 @@ export const SettingsPage: FC<SettingsPageProps> = ({
     integrationActions,
   } = useSettingsLogic(themeMode, setThemeMode);
   const clearSearch = useCallback(() => handleSearch(''), [handleSearch]);
-  const privacyTarget = useSettingsNavigateListener({
+  const { privacyTarget, localAIGuideRequest } = useSettingsNavigateListener({
     activeTab,
     setActiveTab,
     clearSearch,
@@ -103,6 +103,7 @@ export const SettingsPage: FC<SettingsPageProps> = ({
         integrationServices={integrationServices}
         integrationActions={integrationActions}
         privacyTarget={privacyTarget}
+        localAIGuideRequest={localAIGuideRequest}
       />
 
       {process.env.NODE_ENV === 'development' && <ServiceStatusDebug />}

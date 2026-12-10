@@ -6,7 +6,6 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { registerContactWorkflowHandlers } from '../../../src/electron/handlers/migrated/contactWorkflowHandlers';
 import { registerMergeWorkflowHandlers } from '../../../src/electron/handlers/migrated/mergeWorkflowHandlers';
-import { registerImportWorkflowHandlers } from '../../../src/electron/handlers/migrated/importWorkflowHandlers';
 import { IPCHandlerFactory } from '../../../src/electron/handlers/ipcHandlerFactory';
 import type { Services } from '../../../src/types/serviceManager';
 import {
@@ -28,8 +27,6 @@ describe('Workflow IPC Handlers', () => {
       kgWorkflowService: {
         createContact: vi.fn(),
         updateContact: vi.fn(),
-        importData: vi.fn(),
-        deduplicateAllEntities: vi.fn(),
       },
       kgContactWorkflowService: {
         createContact: vi.fn(),
@@ -80,7 +77,6 @@ describe('Workflow IPC Handlers', () => {
     // Register all workflow handlers
     registerContactWorkflowHandlers(factory, mockServices);
     registerMergeWorkflowHandlers(factory, mockServices);
-    registerImportWorkflowHandlers(factory, mockServices);
   });
 
   describe('Handler Registration', () => {
@@ -99,23 +95,14 @@ describe('Workflow IPC Handlers', () => {
         // Contact query
         'contact:getRelationships',
         'contact:streamlined:validate',
-        'contact:streamlined:checkDuplicates',
-        'contact:checkDuplicatesWithDecision',
         // Contact batch
         'contact:batch:create',
-        'contact:export',
-        'contact:import',
-        'contact:addContactMethod',
         // Merge
         'kg:workflow:mergeEntities',
         'kg:workflow:previewMerge',
         'kg:workflow:findMergeCandidates',
         'contact:checkDuplicates',
         'contact:getDeduplicationConfig',
-        'contact:updateDeduplicationPrompt',
-        // Import
-        'kg:workflow:import',
-        'kg:workflow:deduplicateAll',
       ]);
     });
   });
@@ -406,104 +393,6 @@ describe('Workflow IPC Handlers', () => {
     });
   });
 
-  describe('kg:workflow:import Handler', () => {
-    it('should import data successfully', async () => {
-      const mockResult = {
-        success: true,
-        data: {
-          imported_count: 50,
-          failed_count: 0,
-          errors: [],
-        },
-      };
-
-      mockServices.kgWorkflowService!.importData = vi
-        .fn()
-        .mockResolvedValue(mockResult);
-
-      const handlerConfig = registeredHandlers.get('kg:workflow:import');
-      const result = await handlerConfig.handler({
-        data: [{ first_name: 'Test' }],
-        format: 'json',
-      });
-
-      expect(result.success).toBe(true);
-      expect(result.data.imported_count).toBe(50);
-      expect(mockServices.kgWorkflowService!.importData).toHaveBeenCalledWith(
-        [{ first_name: 'Test' }],
-        'json'
-      );
-    });
-
-    it('should have very strict rate limits for imports', () => {
-      const handlerConfig = registeredHandlers.get('kg:workflow:import');
-      expect(handlerConfig.rateLimit.maxRequests).toBe(5);
-    });
-
-    it('should throw error when service is not available', async () => {
-      mockServices.kgWorkflowService = undefined;
-
-      const handlerConfig = registeredHandlers.get('kg:workflow:import');
-
-      const result = await handlerConfig.handler({ data: [], format: 'csv' });
-      expect(result).toMatchObject({
-        success: false,
-        error: 'Workflow service not available',
-        code: 'SERVICE_UNAVAILABLE',
-      });
-    });
-  });
-
-  describe('kg:workflow:deduplicateAll Handler', () => {
-    it('should deduplicate all entities', async () => {
-      const mockResult = {
-        success: true,
-        data: {
-          total_duplicates_found: 10,
-          merged_count: 8,
-          skipped_count: 2,
-        },
-      };
-
-      mockServices.kgWorkflowService!.deduplicateAllEntities = vi
-        .fn()
-        .mockResolvedValue(mockResult);
-
-      const handlerConfig = registeredHandlers.get(
-        'kg:workflow:deduplicateAll'
-      );
-      const result = await handlerConfig.handler({});
-
-      expect(result.success).toBe(true);
-      expect(result.data.total_duplicates_found).toBe(10);
-      expect(
-        mockServices.kgWorkflowService!.deduplicateAllEntities
-      ).toHaveBeenCalled();
-    });
-
-    it('should have the strictest rate limits', () => {
-      const handlerConfig = registeredHandlers.get(
-        'kg:workflow:deduplicateAll'
-      );
-      expect(handlerConfig.rateLimit.maxRequests).toBe(2);
-    });
-
-    it('should throw error when service is not available', async () => {
-      mockServices.kgWorkflowService = undefined;
-
-      const handlerConfig = registeredHandlers.get(
-        'kg:workflow:deduplicateAll'
-      );
-
-      const result = await handlerConfig.handler({});
-      expect(result).toMatchObject({
-        success: false,
-        error: 'Workflow service not available',
-        code: 'SERVICE_UNAVAILABLE',
-      });
-    });
-  });
-
   describe('contact:checkDuplicates Handler (Legacy)', () => {
     it('should check for duplicates and transform results', async () => {
       const mockSearchResult = {
@@ -533,9 +422,16 @@ describe('Workflow IPC Handlers', () => {
       const result = await handlerConfig.handler({
         first_name: 'John',
         last_name: 'Doe',
-        emails: ['john@example.com'],
+        emails: [{ value: 'john@example.com' }],
       });
 
+      expect(mockServices.kgSearchService!.findDuplicates).toHaveBeenCalledWith(
+        expect.objectContaining({
+          properties: expect.objectContaining({
+            emails: [{ address: 'john@example.com', is_primary: true }],
+          }),
+        })
+      );
       expect(result.success).toBe(true);
       expect(result.data.hasDuplicates).toBe(true);
       expect(result.data.confidence).toBe(95);

@@ -38,7 +38,6 @@ export function mergeCases(): ContractCase[] {
   const preview = twoRecord();
   const validate = twoRecord();
   const history = { entityId: id(), limit: 50, offset: 0 };
-  const snapshot = { entityId: id(), metadata: { reason: text('reason') } };
   const undoId = id();
   const canUndoId = id();
   const snapshotsFor = id();
@@ -93,17 +92,6 @@ export function mergeCases(): ContractCase[] {
       site: 'mergeDirectClient.getRecent',
       source: 'src/renderer/src/hooks/mergeOperations/useMergeHistory.ts:79',
       call: () => mergeDirectClient.getRecent(10),
-    },
-    {
-      channel: 'merge:create-snapshot',
-      site: 'mergeDirectClient.createSnapshot',
-      source: 'src/renderer/src/hooks/mergeOperations/useMergeSnapshots.ts:31',
-      args: [snapshot],
-      reproduces:
-        'strips payload keys (value never reaches the handler): metadata',
-      knownMismatch:
-        'preload sends `metadata`, schema knows only `reason` (stripped); the handler is an unimplemented stub that always fails and no screen calls it — dead, propose delete',
-      call: () => mergeDirectClient.createSnapshot(snapshot),
     },
     {
       channel: 'merge:get-snapshots',

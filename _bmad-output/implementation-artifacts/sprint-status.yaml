@@ -863,7 +863,7 @@ development_status:
   91-6-evaluate-the-default-model: backlog
   91-7-extraction-never-loses-what-i-typed: done # Story 91.7 build (bmad-build), flipped in the PR so the merge marks it done; spec-91-7-extraction-never-loses-what-i-typed.md
   91-8-the-duplicate-check-never-auto-merges-without-ai: done # Story 91.8 build (bmad-build), flipped in the PR so the merge marks it done; spec-91-8-the-duplicate-check-never-auto-merges-without-ai.md
-  91-9-a-guided-local-ai-setup: backlog
+  91-9-a-guided-local-ai-setup: done # Story 91.9 build (bmad-build), flipped in the PR so the merge marks it done; spec-91-9-a-guided-local-ai-setup.md
   91-10-local-ai-in-settings: backlog
   91-11-the-ad-29-gate-in-ci: backlog
   epic-91-retrospective: optional
@@ -876,7 +876,7 @@ development_status:
   92-6-a-copyable-setup-for-any-other-assistant: done # spec-92-6-a-copyable-setup-for-any-other-assistant.md done (bmad-build 2026-12-09; review: 6 patched, 12 rejected, DW-1030..1031); this flip lands with the PR merge to dev
   92-7-approve-an-assistant-at-its-first-connection: done # spec-92-7-approve-an-assistant-at-its-first-connection.md done (bmad-build 2026-12-10; review: 8 patched, 11 rejected, DW-1070..1073); this flip lands with the PR merge to dev
   92-8-revoking-one-assistant-removes-its-entry: done # spec-92-8-revoking-one-assistant-removes-its-entry.md done (bmad-build 2026-12-10; review: 6 patched, 8 rejected, 1 false, DW-1110..1113); this flip lands with the PR merge to dev
-  92-9-stale-entries-are-repaired-at-launch: backlog
+  92-9-stale-entries-are-repaired-at-launch: done # spec-92-9-stale-entries-are-repaired-at-launch.md done (bmad-build 2026-12-10; review: 6 patched, 14 rejected, 3 false, DW-1150..1153); this flip lands with the PR merge to dev
   92-10-the-assistant-can-tell-me-why-it-cannot-reach-personalflow: backlog
   epic-92-retrospective: optional
   epic-93: in-progress # A first run that shows your own graph (10 stories)

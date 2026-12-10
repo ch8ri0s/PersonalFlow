@@ -25,6 +25,7 @@ describe('User IPC Handlers', () => {
       kgUserService: {
         getCurrentUser: vi.fn(),
         updateUser: vi.fn(),
+        updateProfile: vi.fn(),
         getUserPreferences: vi.fn(),
         setUserPreference: vi.fn(),
         createUser: vi.fn(),
@@ -140,7 +141,7 @@ describe('User IPC Handlers', () => {
         },
       };
 
-      mockServices.kgUserService!.updateUser = vi
+      mockServices.kgUserService!.updateProfile = vi
         .fn()
         .mockResolvedValue(mockResult);
 
@@ -151,7 +152,7 @@ describe('User IPC Handlers', () => {
 
       expect(result.success).toBe(true);
       expect(result.data.name).toBe('Jane Doe');
-      expect(mockServices.kgUserService!.updateUser).toHaveBeenCalledWith(
+      expect(mockServices.kgUserService!.updateProfile).toHaveBeenCalledWith(
         'user-123',
         { name: 'Jane Doe', email: 'jane@example.com' }
       );
@@ -167,7 +168,7 @@ describe('User IPC Handlers', () => {
         },
       };
 
-      mockServices.kgUserService!.updateUser = vi
+      mockServices.kgUserService!.updateProfile = vi
         .fn()
         .mockResolvedValue(mockResult);
 
@@ -176,7 +177,7 @@ describe('User IPC Handlers', () => {
         data: { avatar_url: 'https://example.com/avatar.jpg' },
       });
 
-      expect(mockServices.kgUserService!.updateUser).toHaveBeenCalledWith(
+      expect(mockServices.kgUserService!.updateProfile).toHaveBeenCalledWith(
         'user-123',
         expect.objectContaining({
           avatar_url: 'https://example.com/avatar.jpg',
@@ -214,7 +215,7 @@ describe('User IPC Handlers', () => {
     });
 
     it('should handle update failures', async () => {
-      mockServices.kgUserService!.updateUser = vi.fn().mockResolvedValue({
+      mockServices.kgUserService!.updateProfile = vi.fn().mockResolvedValue({
         success: false,
         error: 'Update failed',
       });
@@ -433,7 +434,9 @@ describe('User IPC Handlers', () => {
         success: true,
         data: { id: 'user-123', type: 'User', name: 'Test' },
       });
-      mockServices.kgUserService!.updateUser = vi.fn().mockResolvedValue(null);
+      mockServices.kgUserService!.updateProfile = vi
+        .fn()
+        .mockResolvedValue(null);
 
       const handlerConfig = registeredHandlers.get('kg:user:update');
 
@@ -572,14 +575,14 @@ describe('User IPC Handlers', () => {
         data: { id: 'user-123', type: 'User' },
       };
 
-      mockServices.kgUserService!.updateUser = vi
+      mockServices.kgUserService!.updateProfile = vi
         .fn()
         .mockResolvedValue(mockResult);
 
       const handlerConfig = registeredHandlers.get('kg:user:update');
       await handlerConfig.handler({ data: {} });
 
-      expect(mockServices.kgUserService!.updateUser).toHaveBeenCalledWith(
+      expect(mockServices.kgUserService!.updateProfile).toHaveBeenCalledWith(
         'user-123',
         {}
       );
@@ -601,14 +604,14 @@ describe('User IPC Handlers', () => {
         data: { id: 'user-123', type: 'User', properties: largeUpdate },
       };
 
-      mockServices.kgUserService!.updateUser = vi
+      mockServices.kgUserService!.updateProfile = vi
         .fn()
         .mockResolvedValue(mockResult);
 
       const handlerConfig = registeredHandlers.get('kg:user:update');
       await handlerConfig.handler({ data: largeUpdate });
 
-      expect(mockServices.kgUserService!.updateUser).toHaveBeenCalledWith(
+      expect(mockServices.kgUserService!.updateProfile).toHaveBeenCalledWith(
         'user-123',
         largeUpdate
       );

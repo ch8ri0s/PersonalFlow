@@ -27,10 +27,15 @@ vi.mock('../../../../src/utils/logger', () => ({
   },
 }));
 
+const { showSaveDialog } = vi.hoisted(() => ({
+  showSaveDialog: vi.fn(),
+}));
+
 vi.mock('electron', () => ({
   app: {
     getPath: vi.fn().mockReturnValue('/home/testuser'),
   },
+  dialog: { showSaveDialog },
 }));
 
 vi.mock('node:fs', async () => {
@@ -384,7 +389,11 @@ describe('validationHandlers', () => {
       ).toHaveBeenCalledWith({ errors: [] }, '/home/testuser/errors.csv');
     });
 
-    it('happy path without output_path: passes undefined for safe_output_path', async () => {
+    it('without output_path, writes the report where the user picks in the save dialog', async () => {
+      showSaveDialog.mockResolvedValueOnce({
+        canceled: false,
+        filePath: '/home/testuser/Downloads/errors.csv',
+      });
       const reportResult = { success: true, data: { error_count: 0 } };
       (services.validationService.generateErrorReport as any).mockResolvedValue(
         reportResult
@@ -396,9 +405,35 @@ describe('validationHandlers', () => {
       const result = await config.handler({ validation_result: {} });
 
       expect(result).toEqual(reportResult);
+      expect(showSaveDialog).toHaveBeenCalledWith(
+        expect.objectContaining({
+          defaultPath: expect.stringMatching(
+            /^\/home\/testuser\/validation-errors-\d{4}-\d{2}-\d{2}\.csv$/
+          ),
+          filters: [{ name: 'CSV Files', extensions: ['csv'] }],
+        })
+      );
       expect(
         services.validationService.generateErrorReport
-      ).toHaveBeenCalledWith({}, undefined);
+      ).toHaveBeenCalledWith({}, '/home/testuser/Downloads/errors.csv');
+    });
+
+    it('answers CANCELLED and writes nothing when the user cancels the save dialog', async () => {
+      showSaveDialog.mockResolvedValueOnce({ canceled: true, filePath: '' });
+
+      const config = registeredHandlers.get(
+        'bulk-import:generate-error-report'
+      )!;
+      const result = await config.handler({ validation_result: {} });
+
+      expect(result).toEqual({
+        success: false,
+        error: 'Error report cancelled by user',
+        code: 'CANCELLED',
+      });
+      expect(
+        services.validationService.generateErrorReport
+      ).not.toHaveBeenCalled();
     });
 
     it('rejects a validation_result that is not a record via the real Zod schema', () => {
@@ -439,6 +474,10 @@ describe('validationHandlers', () => {
     });
 
     it('throws result.error when report generation fails', async () => {
+      showSaveDialog.mockResolvedValueOnce({
+        canceled: false,
+        filePath: '/home/testuser/errors.csv',
+      });
       (services.validationService.generateErrorReport as any).mockResolvedValue(
         {
           success: false,

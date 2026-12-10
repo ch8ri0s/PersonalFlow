@@ -4,6 +4,9 @@
  *
  * - `ai:getLocalAIStatus` returns the one status read (eight states, facts
  *   behind it); `recheck` forces a fresh read, otherwise the cache serves.
+ * - `ai:adoptFoundLocalModel` ("Use this model", Story 91.9) saves the found
+ *   model as `ai.model` only when a fresh read still finds it, and returns
+ *   the status after it.
  * - `ai:getOllamaStatus` is a no-probe adapter over the same read, kept for
  *   the two legacy Settings readers until Story 91.10 deletes them.
  *
@@ -43,6 +46,17 @@ export function registerLocalAIStatusHandlers(
       const status = await aiProviderManager.getLocalAIStatus({
         recheck: params.recheck === true,
       });
+      return { success: true, data: status };
+    },
+  });
+
+  factory.register({
+    channel: 'ai:adoptFoundLocalModel',
+    schema: schemas.ai.adoptFoundLocalModel,
+    rateLimit: { maxRequests: 30, windowMs: 60000 },
+    requires: requiresAIProviderManager,
+    handler: async (params, _event, _context, aiProviderManager) => {
+      const status = await aiProviderManager.adoptFoundLocalModel(params.model);
       return { success: true, data: status };
     },
   });

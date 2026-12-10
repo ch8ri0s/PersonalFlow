@@ -9,6 +9,7 @@ import { schemas } from '../../validation/schemas';
 import { logger } from '../../../utils/logger';
 import { DeduplicationConfigLoader } from '../../../config/deduplication.config';
 import { z } from 'zod';
+import { toDuplicateSearchProperties } from './contactDuplicateCheckInput';
 
 export function registerMergeWorkflowHandlers(
   factory: IPCHandlerFactory,
@@ -87,21 +88,7 @@ export function registerMergeWorkflowHandlers(
         hasPhones: !!params.phones?.length,
       });
 
-      // Transform input to SearchService format
-      const properties: Record<string, any> = {
-        first_name: params.first_name,
-        last_name: params.last_name,
-      };
-
-      // Add optional fields
-      if (params.emails && params.emails.length > 0) {
-        properties.emails = params.emails;
-      }
-      if (params.phones && params.phones.length > 0) {
-        properties.phones = params.phones;
-      }
-      if (params.job_title) properties.job_title = params.job_title;
-      if (params.company) properties.company = params.company;
+      const properties = toDuplicateSearchProperties(params);
 
       // Call SearchService to find duplicates
       const searchResult = await kgSearchService.findDuplicates({
@@ -184,32 +171,6 @@ export function registerMergeWorkflowHandlers(
         data: {
           prompt: '', // Default prompt - can be customized in future
           config: config,
-        },
-      };
-    },
-  });
-
-  // ===== UPDATE DEDUPLICATION PROMPT =====
-  factory.register({
-    channel: 'contact:updateDeduplicationPrompt',
-    schema: z.string(),
-    rateLimit: { maxRequests: 20, windowMs: 60000 }, // 20 per minute
-    handler: async (prompt: string) => {
-      logger.debug('Updating deduplication prompt', {
-        promptLength: prompt.length,
-      });
-
-      // For now, we log the custom prompt but don't persist it
-      // In the future, this could be stored in settings
-      logger.info('Custom deduplication prompt requested', {
-        prompt: prompt.substring(0, 100), // Log first 100 chars
-      });
-
-      return {
-        success: true,
-        data: {
-          message: 'Deduplication prompt updated successfully',
-          prompt,
         },
       };
     },

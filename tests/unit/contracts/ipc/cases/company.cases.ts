@@ -12,18 +12,6 @@ export function companyCases(): ContractCase[] {
   return [
     viaClient(
       {
-        channel: 'company:autoTagContacts',
-        site: 'companyClient.autoTagContacts',
-        source: 'src/renderer/src/services/domain/CompanyService.ts:344',
-        reproduces: '<root>: Invalid input: expected object, received string',
-        knownMismatch:
-          'client passes a bare company id string; the schema requires an object with company_id AND tag_name, which the renderer API has no parameter for — unreachable (CompanyService.autoTagContacts has no caller): dead, propose delete',
-      },
-      companyClient.autoTagContacts,
-      id()
-    ),
-    viaClient(
-      {
         channel: 'company:bulkEnrichment',
         site: 'companyClient.bulkEnrichment',
         source:

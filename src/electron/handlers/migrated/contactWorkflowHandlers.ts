@@ -19,8 +19,8 @@ import { registerContactBatchHandlers } from './contact/contactBatchHandlers';
  * Sub-modules:
  * - contactCRUDHandlers: createContact, updateContact, streamlinedCreate
  * - contactNotesHandlers: getNotes, addNote, deleteNote
- * - contactQueryHandlers: getRelationships, validate, checkDuplicates, checkDuplicatesWithDecision
- * - contactBatchHandlers: batchCreate, export, import, addContactMethod
+ * - contactQueryHandlers: getRelationships, validate
+ * - contactBatchHandlers: batchCreate
  */
 export function registerContactWorkflowHandlers(
   factory: IPCHandlerFactory,

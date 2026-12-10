@@ -26,26 +26,6 @@ import type { SettingsService } from '../../../services/kg/SettingsService';
 
 export interface AiHandlerServices {
   /**
-   * IntelligenceService facade — backs `ai:getStatus` (presence probe),
-   * `ai:generateEmbedding`, `ai:extractEntities`, `ai:generateText`,
-   * `ai:analyzeDuplicates`, `ai:enrichEntity`, `ai:parseHtml`, and
-   * `ai:getStats`. Presence is gated for each handler to short-circuit
-   * with `SERVICE_UNAVAILABLE` when the service hasn't been wired.
-   *
-   * Typed as `any | null` (matching the legacy `Services` field) rather
-   * than `IntelligenceServiceFacade` because the formal
-   * `IntelligenceService` interface in IntelligenceService.types.ts only
-   * declares `generateEmbedding` and `extractEntities`. The remaining
-   * methods invoked here (`generateText`, `analyzeDuplicates`,
-   * `enrichEntity`, `parseHtmlContent`, `getProcessingStats`) live on the
-   * facade implementation but are not part of any published interface, so
-   * tightening the type would require a service-layer fix that's out of
-   * scope for the handler-narrowing pass. Same caveat as
-   * `contact-intelligence-services.types.ts` (batch 4).
-   */
-  kgIntelligenceService: any;
-
-  /**
    * SettingsService — backs `ai:checkHardware`, `ai:getHardwareProfile`,
    * and `ai:resetHardwareProfile` for persisting/reading the cached
    * hardware compatibility profile and AI provider preference under the

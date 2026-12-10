@@ -187,12 +187,6 @@ export const contactEntityClient =
  * // Get company by ID
  * const result = await companyClient.getById('uuid-123');
  *
- * // Get dashboard data
- * const dashboard = await companyClient.getDashboard({
- *   search: 'tech',
- *   limit: 20
- * });
- *
  * // Get company contacts
  * const contacts = await companyClient.getContacts('company-uuid');
  * ```
@@ -522,15 +516,6 @@ export const navigationDirectClient =
  */
 export const bookmarkDirectClient =
   createDirectIPCClient<BookmarkDirectOperations>('bookmark', defaultConfig);
-
-/**
- * Search Direct Client
- *
- * Provides direct access to window.kg.search methods.
- */
-export const searchDirectClient = createDirectIPCClient<{
-  companyDashboard: (params: any) => Promise<any>;
-}>('search', defaultConfig);
 
 /**
  * Contact Streamlined Client

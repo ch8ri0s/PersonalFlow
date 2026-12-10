@@ -2,7 +2,7 @@
 /**
  * DW-202 — the preload `gmailScan` bridge carries the consent refusal code.
  *
- * `window.kg.gmailScan.onProgress / getProgress / getStatus` hand the renderer
+ * `window.kg.gmailScan.onProgress / getProgress` hand the renderer
  * camelCase progress built by `transformScanProgressFromBackend`. The main
  * process puts `CONSENT_REQUIRED` / `CONSENT_UNAVAILABLE` on `error_code`;
  * dropping it here left onboarding showing the raw backend English.
@@ -94,16 +94,13 @@ describe('preload gmailScan progress transform (DW-202)', () => {
     unsubscribe();
   });
 
-  it('getProgress / getStatus results carry errorCode', async () => {
+  it('getProgress results carry errorCode', async () => {
     invokeMock.mockResolvedValue({ success: true, data: CONSENT_STOPPED });
 
     const progress = await gmailScanAPI.getProgress();
-    const status = await gmailScanAPI.getStatus();
 
     expect(invokeMock).toHaveBeenCalledWith('gmail:scan:progress', {});
-    expect(invokeMock).toHaveBeenCalledWith('gmail:scan:status', {});
     expect(progress.data.errorCode).toBe('CONSENT_REQUIRED');
-    expect(status.data.errorCode).toBe('CONSENT_REQUIRED');
   });
 
   it('unsubscribe removes the wrapped listener', () => {

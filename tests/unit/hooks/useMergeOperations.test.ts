@@ -12,7 +12,6 @@ const mockMergeApi = vi.hoisted(() => ({
   canUndo: vi.fn(),
   getHistory: vi.fn(),
   getRecent: vi.fn(),
-  createSnapshot: vi.fn(),
   getSnapshots: vi.fn(),
   restoreFromSnapshot: vi.fn(),
 }));
@@ -65,7 +64,6 @@ describe('useMergeOperations', () => {
       expect(typeof result.current.canUndoMerge).toBe('function');
       expect(typeof result.current.getMergeHistory).toBe('function');
       expect(typeof result.current.getRecentMerges).toBe('function');
-      expect(typeof result.current.createSnapshot).toBe('function');
       expect(typeof result.current.getSnapshots).toBe('function');
       expect(typeof result.current.restoreFromSnapshot).toBe('function');
       expect(typeof result.current.clearError).toBe('function');
@@ -746,74 +744,6 @@ describe('useMergeOperations', () => {
 
       expect(result.current.recentMerges).toEqual([]);
       expect(result.current.error).toBe('Failed to fetch');
-    });
-  });
-
-  describe('createSnapshot', () => {
-    const mockSnapshot = {
-      id: 'snapshot-1',
-      entity_id: 'entity-1',
-      data: { first_name: 'John' },
-      created_at: '2024-01-01T00:00:00Z',
-    };
-
-    it('should create snapshot successfully', async () => {
-      mockMergeApi.createSnapshot.mockResolvedValue({
-        success: true,
-        data: mockSnapshot,
-      });
-
-      const { result } = renderHook(() => useMergeOperations());
-
-      let snapshot: any;
-      await act(async () => {
-        snapshot = await result.current.createSnapshot({
-          entityId: 'entity-1',
-        });
-      });
-
-      expect(snapshot).toEqual(mockSnapshot);
-    });
-
-    it('should pass metadata to API', async () => {
-      mockMergeApi.createSnapshot.mockResolvedValue({
-        success: true,
-        data: mockSnapshot,
-      });
-
-      const { result } = renderHook(() => useMergeOperations());
-
-      const metadata = { reason: 'Before merge', user: 'admin' };
-      await act(async () => {
-        await result.current.createSnapshot({
-          entityId: 'entity-1',
-          metadata,
-        });
-      });
-
-      expect(mockMergeApi.createSnapshot).toHaveBeenCalledWith({
-        entityId: 'entity-1',
-        metadata,
-      });
-    });
-
-    it('should handle snapshot creation failure', async () => {
-      mockMergeApi.createSnapshot.mockResolvedValue({
-        success: false,
-        error: 'Entity not found',
-      });
-
-      const { result } = renderHook(() => useMergeOperations());
-
-      let snapshot: any;
-      await act(async () => {
-        snapshot = await result.current.createSnapshot({
-          entityId: 'invalid-id',
-        });
-      });
-
-      expect(snapshot).toBeNull();
-      expect(result.current.error).toBe('Entity not found');
     });
   });
 

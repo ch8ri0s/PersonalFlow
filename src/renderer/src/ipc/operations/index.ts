@@ -21,8 +21,6 @@ export type {
 export type {
   CompanyOperations,
   CompanyEntityOperations,
-  CompanyDashboardItem,
-  CompanyDashboardOptions,
   CompanyExtractionSuggestion,
 } from './companyOperations';
 

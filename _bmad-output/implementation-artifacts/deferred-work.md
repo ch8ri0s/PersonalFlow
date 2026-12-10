@@ -4761,6 +4761,23 @@ severity: medium
 reason: FR-L11 says "Last contacted" reflects interactions recorded by the user or an assistant. After Story 89.5 the only writers that move `entities.last_interaction_at` are assistant `record-interaction` calls (hidden Gmail/calendar ingest no longer does). The in-app "Log an interaction" action on a stale-interaction gap opens the Notes tab: a note counts toward gap-analysis recency (`has_note`), but it never reaches `contact_interactions`, so "Last contacted", engagement suggestions and the NL filter do not move when the user logs one. Add a user path (e.g. a "Log interaction" control writing `recordInteraction` with source `manual`/`user`) or have note creation feed the column.
 status: open
 
+### DW-1131: Service methods left without a caller by the IPC dead-channel cleanup
+
+origin: IPC dead-channel cleanup (follow-up to #1180), 2026-12-10
+location: src/services/kg/SearchServiceFacade.ts + src/services/kg/search/EntitySearchService.ts (`getCompanyDashboard` → `EntityQueryRepository.getCompanyDashboard` → `CompanyDashboardHelper`); src/services/kg/EntityServiceFacade.ts + src/services/kg/crud/EntityCRUDFacade.ts + EntityCreateService.ts (`createWithDuplicateCheck`); AIWorkflowService (`importData`, `deduplicateAllEntities`); IntelligenceService facade (`analyzeDuplicates`, `parseHtmlContent`, `getProcessingStats`)
+source_spec: n/a
+severity: low
+reason: The cleanup deleted the IPC handlers, preload bridges and schemas for `kg:search:companyDashboard`, `kg:entity:createWithDuplicateCheck`, `kg:workflow:import`, `kg:workflow:deduplicateAll`, `ai:analyzeDuplicates`, `ai:parseHtml` and `ai:getStats`, but kept the service layer out of scope to keep the diff reviewable. These methods now have no production caller (only their own tests, if any). Delete each chain after a caller grep, together with the tests that only exercise it; `check:repo-coverage` still needs a test per repository class.
+status: open
+
+### DW-1132: Built features that no UI reaches (from the IPC dead-channel classification)
+
+origin: IPC dead-channel cleanup (follow-up to #1180), 2026-12-10
+location: tests/unit/contracts/ipc/allowlist.ts (entries marked `WIRE-UP NEEDED` / `DECISION`)
+source_spec: n/a
+severity: medium
+reason: The classification found handlers that are built and tested but unreachable from the renderer. The user-visible gaps: a pinned dedup field cannot be unpinned (`duplicate:unpin-field`); renaming an entity leaves `[[Old]]` wiki links in notes stale (`entity:propagateRename`); embedding coverage/backfill have no UI (`kg:intelligence:embedding:*`, Epic 45 Story 5); the Story 23-0 hardware gate (`ai:checkHardware` and siblings) is never shown; merge selection validation (`merge:validate-selections`, spec 004 task 3.3) is never run; the merge source badge of done Story 39.2/39.3 never shows, because `kg:provenance:getByEntity` (window.kg.provenance.getByEntity) is its only data path and `MergeModalContent` never passes `provenance` to `MergeFieldComparison`. The `DECISION` entries (connector diagnostics, Story 10-1 import steps, `kg:settings:batchUpdate` / `exportDatabase`, IPC_CHANNEL_REGISTRY channels whose caller was removed, `contact:batch:create`, `suggestion:isEmailBlocked`) need an owner call: wire or delete. Each allowlist reason carries the evidence.
+
 ## Deferred from: Story 92.9 Stale entries are repaired at launch (2026-12-10)
 
 ### DW-1150: A stale `personalflow` entry next to another proxy key is not repaired

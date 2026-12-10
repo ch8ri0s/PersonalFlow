@@ -55,7 +55,6 @@ describe('Merge Workflow IPC Handlers', () => {
         'kg:workflow:findMergeCandidates',
         'contact:checkDuplicates',
         'contact:getDeduplicationConfig',
-        'contact:updateDeduplicationPrompt',
       ]);
     });
   });
@@ -300,15 +299,4 @@ describe('Merge Workflow IPC Handlers', () => {
     });
   });
 
-  describe('contact:updateDeduplicationPrompt Handler', () => {
-    it('should accept and return a custom prompt', async () => {
-      const handler = registeredHandlers.get(
-        'contact:updateDeduplicationPrompt'
-      );
-      const result = await handler.handler('Custom deduplication prompt');
-
-      expect(result.success).toBe(true);
-      expect(result.data.prompt).toBe('Custom deduplication prompt');
-    });
-  });
 });

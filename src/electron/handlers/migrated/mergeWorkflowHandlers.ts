@@ -176,31 +176,5 @@ export function registerMergeWorkflowHandlers(
     },
   });
 
-  // ===== UPDATE DEDUPLICATION PROMPT =====
-  factory.register({
-    channel: 'contact:updateDeduplicationPrompt',
-    schema: z.string(),
-    rateLimit: { maxRequests: 20, windowMs: 60000 }, // 20 per minute
-    handler: async (prompt: string) => {
-      logger.debug('Updating deduplication prompt', {
-        promptLength: prompt.length,
-      });
-
-      // For now, we log the custom prompt but don't persist it
-      // In the future, this could be stored in settings
-      logger.info('Custom deduplication prompt requested', {
-        prompt: prompt.substring(0, 100), // Log first 100 chars
-      });
-
-      return {
-        success: true,
-        data: {
-          message: 'Deduplication prompt updated successfully',
-          prompt,
-        },
-      };
-    },
-  });
-
   logger.info('✅ Merge workflow handlers registered');
 }

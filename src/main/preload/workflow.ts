@@ -55,7 +55,4 @@ export const workflowAPI = {
       primary_entity_id: params.primaryEntityId,
       duplicate_entity_ids: params.duplicateEntityIds,
     }),
-  importData: (params: { data: any; format: string }) =>
-    ipcRenderer.invoke('kg:workflow:import', params),
-  deduplicateAll: () => ipcRenderer.invoke('kg:workflow:deduplicateAll'),
 };

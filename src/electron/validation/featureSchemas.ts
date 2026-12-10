@@ -27,15 +27,6 @@ export const companySearchSchema = z.object({
   limit: z.number().int().positive().max(100).optional().default(10),
 });
 
-export const companyAutoTagContactsSchema = z.object({
-  company_id: z.string().min(1),
-  tag_name: z.string().min(1).max(100),
-  tag_color: z
-    .string()
-    .regex(/^#[0-9A-Fa-f]{6}$/)
-    .optional(),
-});
-
 export const companyBulkEnrichmentSchema = z
   .object({
     company_ids: z.array(z.string().min(1)).min(1).max(50).optional(),
@@ -57,29 +48,6 @@ export const companyGetContactsSchema = z.object({
 
 export const companyDeleteOrphansSchema = z.object({
   dry_run: z.boolean().optional().default(false),
-});
-
-// ===== CONTACT INTELLIGENCE OPERATION SCHEMAS =====
-export const contactAutoTagSchema = z.object({
-  contact_id: z.string().min(1),
-});
-
-export const contactEnhanceSchema = z.object({
-  contact: z.object({
-    id: z.string().min(1),
-  }),
-  enhancement_types: z
-    .array(
-      z.enum([
-        'linkedin',
-        'company',
-        'skills',
-        'education',
-        'experience',
-        'all',
-      ])
-    )
-    .optional(),
 });
 
 // ===== PRIVACY/CONSENT SCHEMAS (Story 6-4) =====
@@ -416,15 +384,9 @@ export const updateSchemas = {
 
 export const companySchemas = {
   search: companySearchSchema,
-  autoTagContacts: companyAutoTagContactsSchema,
   bulkEnrichment: companyBulkEnrichmentSchema,
   getContacts: companyGetContactsSchema,
   deleteOrphans: companyDeleteOrphansSchema,
-};
-
-export const contactIntelligenceSchemas = {
-  autoTag: contactAutoTagSchema,
-  enhance: contactEnhanceSchema,
 };
 
 export const privacySchemas = {

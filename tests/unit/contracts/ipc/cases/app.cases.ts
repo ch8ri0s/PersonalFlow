@@ -343,10 +343,6 @@ export function appCases(): ContractCase[] {
           'bulkImportClient.get-history',
           `${BI}/useImportHistory.ts:47`
         ),
-        reproduces:
-          'strips payload keys (value never reaches the handler): status',
-        knownMismatch:
-          'useImportHistory sends status (completed/failed filter); bulkImportGetHistorySchema has no status key, so zod strips it and the history filter is silently ignored',
       },
       bulkImportClient['get-history'],
       { status: 'completed', limit: 50 }

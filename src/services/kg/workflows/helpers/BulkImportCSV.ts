@@ -6,7 +6,7 @@
 
 import { safeExecute } from '../../../../utils/modernErrorHandling';
 import type { ServiceResult } from '../../../../utils/ServiceResultBuilder';
-import type { Entity } from '../../EntityService.types';
+import type { Entity, EntityQueryFilter } from '../../EntityService.types';
 import { toKgImportField } from '../../../../types/bulkImport';
 import type { BulkImportItem, BulkImportOptions } from './types';
 import type { BulkImportResult } from '../bulkImport/BulkImportTypes';
@@ -111,7 +111,6 @@ export class BulkImportCSV {
    * Get import history for user (T139)
    */
   async getImportHistory(options: {
-    user_id?: string;
     limit?: number;
     offset?: number;
     status?: string;
@@ -123,17 +122,12 @@ export class BulkImportCSV {
   > {
     return safeExecute(
       async () => {
-        const filters: Record<string, any> = {
+        // `status` is a session property: a top-level filter key is not an
+        // EntityQueryFilter field and was silently ignored.
+        const filters: EntityQueryFilter = {
           type: 'ImportSession',
+          ...(options.status ? { properties: { status: options.status } } : {}),
         };
-
-        if (options.user_id) {
-          filters.user_id = options.user_id;
-        }
-
-        if (options.status) {
-          filters.status = options.status;
-        }
 
         // NOTE: was `findEntities` — a method that has never existed on the
         // EntityService facade, so get-history threw INTERNAL_ERROR since

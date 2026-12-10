@@ -25,6 +25,11 @@ import fr from '../../../../../../src/renderer/src/i18n/locales/fr.json';
 
 const mockInvoke = window.kg.invoke as ReturnType<typeof vi.fn>;
 const hosts = en.settings.integrations.mcp.hosts;
+const approveCopy = en.onboarding.assistant.approve;
+const confirmCopy = en.onboarding.assistant.confirm;
+let approveFails = false;
+type Callback = (...args: unknown[]) => void;
+let listeners: Map<string, Callback>;
 
 type State = 'none' | 'pending' | 'enabled' | 'revoked';
 
@@ -65,6 +70,26 @@ function mockIpc(initial: Grant[] | 'fail' | 'throw') {
       const current = store.get(host);
       if (!current) return { success: false, error: 'Unknown host' };
       let next: Grant = current;
+      if (channel === 'kg:settings:approveAssistant') {
+        // Story 92.7: codes, not a grant (the matrix reloads).
+        if (approveFails) {
+          return {
+            success: true,
+            data: {
+              consent: { status: 'failed' },
+              access: { status: 'skipped' },
+            },
+          };
+        }
+        store.set(host, { ...current, state: 'enabled' });
+        return {
+          success: true,
+          data: {
+            consent: { status: 'granted', outcome: 'created' },
+            access: { status: 'turned_on' },
+          },
+        };
+      }
       if (channel === 'kg:privacy:grantConsent') {
         next = { ...current, state: 'enabled' };
       } else if (channel === 'kg:privacy:revokeConsent') {
@@ -123,6 +148,14 @@ async function chooseMode(testId: string, optionText: string) {
 describe('AgentHostMatrix (Story 71.4)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    approveFails = false;
+    listeners = new Map();
+    vi.mocked(window.kg.on).mockImplementation(
+      (channel: string, cb: Callback) => {
+        listeners.set(channel, cb);
+        return () => listeners.delete(channel);
+      }
+    );
   });
 
   it('lists every host with its state as text; a pending host shows Enable and Ignore', async () => {
@@ -167,24 +200,139 @@ describe('AgentHostMatrix (Story 71.4)', () => {
     ).toHaveTextContent(hosts.hostLabels['legacy-unnamed']);
   });
 
-  it('Enable on a pending host grants its Consent through kg:privacy', async () => {
+  it('Story 92.7: Enable on a pending host opens the approval dialog, then approveAssistant; focus on the badge', async () => {
     mockIpc([grant('codex-cli', 'pending')]);
     await renderMatrix();
     await act(async () => {
       fireEvent.click(screen.getByTestId('agent-host-enable-codex-cli'));
     });
+    const dialog = await screen.findByRole('alertdialog', {
+      name: approveCopy.title.replace('{{name}}', 'Codex CLI'),
+    });
+    // Access on: rights, then the Codex sentence; no configuration or skills.
+    expect(
+      Array.from(dialog.querySelectorAll('li')).map((li) =>
+        li.getAttribute('data-item')
+      )
+    ).toEqual(['rights', 'codex']);
+    expect(writes()).toEqual([]);
+    await act(async () => {
+      fireEvent.click(
+        screen.getByRole('button', { name: approveCopy.confirm })
+      );
+    });
     expect(writes()).toEqual([
-      [
-        'kg:privacy:grantConsent',
-        { integration_type: 'agent_host', host_id: 'codex-cli' },
-      ],
+      ['kg:settings:approveAssistant', { host_id: 'codex-cli' }],
     ]);
-    expect(screen.getByTestId('agent-host-state-codex-cli')).toHaveTextContent(
-      hosts.state.enabled
+    await waitFor(() =>
+      expect(
+        screen.getByTestId('agent-host-state-codex-cli')
+      ).toHaveTextContent(hosts.state.enabled)
     );
+    const focusTarget = screen.getByTestId('agent-host-state-focus-codex-cli');
+    expect(focusTarget).toHaveAttribute('tabindex', '-1');
+    await waitFor(() => expect(document.activeElement).toBe(focusTarget));
     expect(screen.getByTestId('agent-host-note')).toHaveTextContent(
       'Codex CLI'
     );
+  });
+
+  it('Story 92.7: the switch off adds its sentence; an approval tells the panel access is on', async () => {
+    mockIpc([grant('other-assistant', 'pending')]);
+    const onAgentAccessOn = vi.fn();
+    await act(async () => {
+      render(
+        <AgentHostMatrix
+          agentAccessEnabled={false}
+          onAgentAccessOn={onAgentAccessOn}
+        />
+      );
+    });
+    expect(
+      screen.getByTestId('agent-host-row-other-assistant')
+    ).toHaveTextContent(hosts.hostLabels['other-assistant']);
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('agent-host-enable-other-assistant'));
+    });
+    const dialog = await screen.findByRole('alertdialog');
+    expect(
+      Array.from(dialog.querySelectorAll('li')).map((li) =>
+        li.getAttribute('data-item')
+      )
+    ).toEqual(['rights', 'globalSwitch', 'notTested']);
+    await act(async () => {
+      fireEvent.click(
+        screen.getByRole('button', { name: approveCopy.confirm })
+      );
+    });
+    await waitFor(() => expect(onAgentAccessOn).toHaveBeenCalledTimes(1));
+  });
+
+  it('Story 92.7: cancelling the approval writes nothing and returns focus to Enable', async () => {
+    mockIpc([grant('codex-cli', 'pending')]);
+    await renderMatrix();
+    const enable = screen.getByTestId('agent-host-enable-codex-cli');
+    enable.focus();
+    await act(async () => {
+      fireEvent.click(enable);
+    });
+    await screen.findByRole('alertdialog');
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: confirmCopy.cancel }));
+    });
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    await waitFor(() => expect(document.activeElement).toBe(enable));
+    expect(writes()).toEqual([]);
+    expect(screen.getByTestId('agent-host-state-codex-cli')).toHaveTextContent(
+      hosts.state.pending
+    );
+  });
+
+  it('Story 92.7: a failed approval says so and leaves the host pending', async () => {
+    approveFails = true;
+    mockIpc([grant('codex-cli', 'pending')]);
+    const onAgentAccessOn = vi.fn();
+    await act(async () => {
+      render(
+        <AgentHostMatrix agentAccessEnabled onAgentAccessOn={onAgentAccessOn} />
+      );
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('agent-host-enable-codex-cli'));
+    });
+    await screen.findByRole('alertdialog');
+    await act(async () => {
+      fireEvent.click(
+        screen.getByRole('button', { name: approveCopy.confirm })
+      );
+    });
+    await waitFor(() =>
+      expect(screen.getByTestId('agent-host-note')).toHaveTextContent(
+        hosts.notes.updateFailed.replace('{{host}}', 'Codex CLI')
+      )
+    );
+    expect(screen.getByTestId('agent-host-state-codex-cli')).toHaveTextContent(
+      hosts.state.pending
+    );
+    expect(onAgentAccessOn).not.toHaveBeenCalled();
+  });
+
+  it('Story 92.7: app:agent-host-grants-changed reloads the list (a first call shows live)', async () => {
+    mockIpc([]);
+    await renderMatrix();
+    expect(screen.getByTestId('agent-host-empty')).toBeInTheDocument();
+    mockIpc([grant('other-assistant', 'pending')]);
+    await act(async () => {
+      listeners.get('app:agent-host-grants-changed')?.();
+    });
+    await waitFor(() =>
+      expect(
+        screen.getByTestId('agent-host-state-other-assistant')
+      ).toHaveTextContent(hosts.state.pending)
+    );
+    expect(
+      screen.getByTestId('agent-host-ignore-other-assistant')
+    ).toBeInTheDocument();
   });
 
   it('Ignore on a pending host revokes it (Ignore = revoke), without a dialog', async () => {
@@ -364,10 +512,11 @@ describe('AgentHostMatrix (Story 71.4)', () => {
   });
 
   it('a refused write says so and keeps the row as it was', async () => {
-    mockIpc([grant('cursor', 'pending')]);
+    // A revoked host's Enable stays direct (Story 92.7).
+    mockIpc([grant('cursor', 'revoked')]);
     mockInvoke.mockImplementation(async (channel: string) =>
       channel === 'kg:privacy:listAgentHostGrants'
-        ? { success: true, data: [grant('cursor', 'pending')] }
+        ? { success: true, data: [grant('cursor', 'revoked')] }
         : { success: false, error: 'nope' }
     );
     await renderMatrix();
@@ -378,7 +527,7 @@ describe('AgentHostMatrix (Story 71.4)', () => {
       hosts.notes.updateFailed
     );
     expect(screen.getByTestId('agent-host-state-cursor')).toHaveTextContent(
-      hosts.state.pending
+      hosts.state.revoked
     );
   });
 
@@ -463,7 +612,8 @@ describe('AgentHostMatrix (Story 71.4)', () => {
 
   it('two concurrent writes on different hosts keep each host busy until its own write resolves', async () => {
     const releases = new Map<string, () => void>();
-    const listed = [grant('cursor', 'pending'), grant('goose', 'pending')];
+    // Revoked hosts: Enable is a direct write (pending ones ask, 92.7).
+    const listed = [grant('cursor', 'revoked'), grant('goose', 'revoked')];
     mockInvoke.mockImplementation(
       async (channel: string, params?: Record<string, any>) => {
         if (channel === 'kg:privacy:listAgentHostGrants') {
@@ -495,7 +645,6 @@ describe('AgentHostMatrix (Story 71.4)', () => {
     );
     // goose's write is still in flight: it stays busy.
     expect(screen.getByTestId('agent-host-enable-goose')).toBeDisabled();
-    expect(screen.getByTestId('agent-host-ignore-goose')).toBeDisabled();
 
     await act(async () => {
       releases.get('goose')?.();
@@ -507,7 +656,7 @@ describe('AgentHostMatrix (Story 71.4)', () => {
   });
 
   it('a committed grant for a host not in the list reloads the list', async () => {
-    let listed: Grant[] = [grant('cursor', 'pending')];
+    let listed: Grant[] = [grant('cursor', 'revoked')];
     mockInvoke.mockImplementation(async (channel: string) => {
       if (channel === 'kg:privacy:listAgentHostGrants') {
         return { success: true, data: listed };

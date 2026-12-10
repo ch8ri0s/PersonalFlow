@@ -183,6 +183,9 @@ describe(
           exclude: (file) => file.startsWith('src/renderer/'),
         })
       ).toEqual([
+        // Story 92.7: the approve handler checks the host is waiting before
+        // it grants (it only reads; the grant goes through `connectHost`).
+        'src/electron/handlers/migrated/assistantConnectHandlers.ts',
         // Story 72.4: the ledger gate's snapshot store, shared with the
         // response filter (it only reads).
         'src/electron/main/agentDispatcher/hostGrantSnapshots.ts',

@@ -256,6 +256,7 @@ exports[`IPC Contract Integrity > channel snapshot > registered channel list mat
   "kg:sensitivity:get",
   "kg:sensitivity:getMany",
   "kg:sensitivity:set",
+  "kg:settings:approveAssistant",
   "kg:settings:batchUpdate",
   "kg:settings:changeNotesPath",
   "kg:settings:connectAssistant",

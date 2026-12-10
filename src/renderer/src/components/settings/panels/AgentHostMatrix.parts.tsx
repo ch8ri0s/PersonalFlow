@@ -4,7 +4,7 @@
  * as text and icon, never by colour alone, its lifecycle actions and its
  * permissions) and the revoke confirmation.
  */
-import { FC, useState } from 'react';
+import { FC, forwardRef, useState, type Ref } from 'react';
 import {
   CheckCircle2,
   ChevronDown,
@@ -61,22 +61,69 @@ const STATE_ACTIONS: Readonly<Record<HostState, AgentHostLifecycleAction[]>> = {
   revoked: ['enable'],
 };
 
-export const AgentHostStateBadge: FC<{ hostId: string; state: HostState }> = ({
-  hostId,
-  state,
-}) => {
+/**
+ * A host's state badge. `tabIndex=-1`: focus goes here after an approval
+ * from Settings (Story 92.7), the result of that action.
+ */
+export const AgentHostStateBadge = forwardRef<
+  HTMLSpanElement,
+  { hostId: string; state: HostState }
+>(function AgentHostStateBadge({ hostId, state }, ref) {
   const { tSettings } = useTranslation();
   const Icon = STATE_ICONS[state];
+  // The shared Badge forwards no ref: the focus target wraps it.
   return (
-    <Badge
-      variant={STATE_BADGE_VARIANT[state]}
-      className="gap-1"
-      data-testid={`agent-host-state-${hostId}`}
-      data-state={state}
+    <span
+      ref={ref}
+      tabIndex={-1}
+      className="inline-flex rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      data-testid={`agent-host-state-focus-${hostId}`}
     >
-      <Icon className="h-3 w-3" aria-hidden="true" />
-      {tSettings(hostsKey(`state.${state}`))}
-    </Badge>
+      <Badge
+        variant={STATE_BADGE_VARIANT[state]}
+        className="gap-1"
+        data-testid={`agent-host-state-${hostId}`}
+        data-state={state}
+      >
+        <Icon className="h-3 w-3" aria-hidden="true" />
+        {tSettings(hostsKey(`state.${state}`))}
+      </Badge>
+    </span>
+  );
+});
+
+/** The list's loading, load-failure (with Retry) and empty lines. */
+export const AgentHostListStatus: FC<{
+  status: 'loading' | 'ready' | 'error';
+  empty: boolean;
+  onRetry: () => void;
+}> = ({ status, empty, onRetry }) => {
+  const { tSettings } = useTranslation();
+  if (status === 'error') {
+    return (
+      <div
+        className="flex items-center gap-2"
+        role="alert"
+        data-testid="agent-host-error"
+      >
+        <p className="text-xs text-muted-foreground">
+          {tSettings(hostsKey('loadFailed'))}
+        </p>
+        <Button type="button" variant="outline" size="sm" onClick={onRetry}>
+          {tSettings(hostsKey('retry'))}
+        </Button>
+      </div>
+    );
+  }
+  if (!empty) return null;
+  const isLoading = status === 'loading';
+  return (
+    <p
+      className="text-xs text-muted-foreground"
+      data-testid={isLoading ? 'agent-host-loading' : 'agent-host-empty'}
+    >
+      {tSettings(hostsKey(isLoading ? 'loading' : 'empty'))}
+    </p>
   );
 };
 
@@ -123,6 +170,8 @@ export interface AgentHostRowProps {
   busy: boolean;
   onLifecycle: (action: AgentHostLifecycleAction) => void;
   onUpdate: (changes: AgentHostGrantChanges) => void;
+  /** Story 92.7: the state badge's ref (focused after an approval). */
+  badgeRef?: Ref<HTMLSpanElement>;
 }
 
 export const AgentHostRow: FC<AgentHostRowProps> = ({
@@ -131,6 +180,7 @@ export const AgentHostRow: FC<AgentHostRowProps> = ({
   busy,
   onLifecycle,
   onUpdate,
+  badgeRef,
 }) => {
   const { tSettings } = useTranslation();
   const [expanded, setExpanded] = useState(false);
@@ -149,7 +199,11 @@ export const AgentHostRow: FC<AgentHostRowProps> = ({
             <span className="text-sm font-medium text-foreground">
               {hostLabel}
             </span>
-            <AgentHostStateBadge hostId={hostId} state={grant.state} />
+            <AgentHostStateBadge
+              ref={badgeRef}
+              hostId={hostId}
+              state={grant.state}
+            />
           </div>
           <p className="text-xs text-muted-foreground">
             {tSettings(hostsKey(`stateHint.${grant.state}`))}

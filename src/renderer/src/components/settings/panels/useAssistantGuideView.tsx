@@ -13,7 +13,9 @@
  *   while agent access is on; with it off, the dialog as for `confirm`;
  * - `copyableSetup` (Manual setup or Other, Story 92.6) → the copyable
  *   setup in place of the picker, with no dialog; it writes nothing and
- *   grants nothing. "Back to the list" returns focus to the entry.
+ *   grants nothing, except a confirmed approval of its waiting host (Story
+ *   92.7), which re-reads like a connect. "Back to the list" returns focus
+ *   to the entry. Other is named "Other assistant" (`other-assistant`).
  *
  * After a connect or Try again the hidden panel re-reads `mcp_enabled` and
  * the grants (`reloadRequest`), so a stale Off switch cannot later create
@@ -56,6 +58,15 @@ interface ConnectGuideProps {
 /** The ChatGPT desktop app shares its configuration (and grant) with Codex. */
 const sharesWithCodex = (entry: AssistantEntry): boolean =>
   entry.labelHostId === 'chatgpt-desktop';
+
+/** The entry's display name; Other reads "Other assistant" (Story 92.7). */
+function entryName(
+  entry: AssistantEntry | null,
+  tSettings: (key: string) => string
+): string {
+  if (entry?.isOther) return agentHostLabel('other-assistant', tSettings);
+  return entry?.labelHostId ? agentHostLabel(entry.labelHostId, tSettings) : '';
+}
 
 /**
  * The copyable setup's open entry (Story 92.6). Back to the list clears it,
@@ -101,9 +112,7 @@ const ConnectGuide = ({
   const { copyableEntry, openCopyable, closeCopyable } =
     useCopyableEntry(pickerRef);
   const entry = phase.kind === 'idle' ? lastEntryRef.current : phase.entry;
-  const name = entry?.labelHostId
-    ? agentHostLabel(entry.labelHostId, tSettings)
-    : '';
+  const name = entryName(entry, tSettings);
 
   // A pick while another one reads the switch or connects is ignored, the
   // Other / Manual setup picks (the copyable setup) included.
@@ -155,6 +164,7 @@ const ConnectGuide = ({
         entry={copyableEntry}
         name={name}
         onBackToList={closeCopyable}
+        onSettled={handleSettled}
       />
     );
   } else if (view) {

@@ -497,3 +497,61 @@ describe('IntegrationsPanel — connect a named assistant (Story 92.5)', () => {
     }
   });
 });
+
+describe('IntegrationsPanel — approve "Other assistant" from the copyable setup (Story 92.7)', () => {
+  beforeEach(() => {
+    mockInvoke.mockReset();
+  });
+
+  it('Approve → confirm → approveAssistant; the hidden panel re-reads the switch and the grants', async () => {
+    mockIpc({
+      grants: [{ ...enabledGrant('other-assistant'), state: 'pending' }],
+    });
+    const base = mockInvoke.getMockImplementation() as (
+      channel: string,
+      params?: unknown
+    ) => Promise<unknown>;
+    mockInvoke.mockImplementation(async (channel: string, params?: unknown) =>
+      channel === 'kg:settings:approveAssistant'
+        ? {
+            success: true,
+            data: {
+              consent: { status: 'granted', outcome: 'created' },
+              access: { status: 'turned_on' },
+            },
+          }
+        : base(channel, params)
+    );
+    await openGuide();
+    fireEvent.click(screen.getByRole('button', { name: copy.other }));
+    const approve = await screen.findByTestId('assistant-copyable-approve');
+    const readsBefore = mcpEnabledReads();
+    const grantReadsBefore = callsTo('kg:privacy:listAgentHostGrants').length;
+
+    fireEvent.click(approve);
+    const dialog = await screen.findByRole('alertdialog');
+    fireEvent.click(
+      within(dialog).getByRole('button', { name: copy.approve.confirm })
+    );
+
+    await waitFor(() =>
+      expect(callsTo('kg:settings:approveAssistant')).toHaveLength(1)
+    );
+    expect(callsTo('kg:settings:approveAssistant')[0][1]).toEqual({
+      host_id: 'other-assistant',
+    });
+    // The hidden panel re-read the switch (beyond the dialog's own read) and
+    // the grants, so a stale Off switch cannot later create the legacy grant.
+    await waitFor(() =>
+      expect(mcpEnabledReads()).toBeGreaterThan(readsBefore + 1)
+    );
+    await waitFor(() =>
+      expect(callsTo('kg:privacy:listAgentHostGrants').length).toBeGreaterThan(
+        grantReadsBefore
+      )
+    );
+    expect(
+      mockInvoke.mock.calls.filter(([c]) => CONSENT_WRITES.test(String(c)))
+    ).toEqual([]);
+  });
+});

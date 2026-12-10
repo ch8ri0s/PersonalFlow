@@ -10,6 +10,7 @@
 
 import type { ServiceResult } from '../createIPCClient';
 import type {
+  AssistantHostId,
   AssistantPickerRow,
   LaunchRefusal,
 } from '../../../../shared/agentSurface/agentSurfaceTypes';
@@ -36,6 +37,8 @@ export interface DatabaseInfo {
   mcp_codex_snippet?: string;
   /** Claude Desktop `mcpServers` JSON, `--host claude-desktop` (Story 92.6). */
   mcp_claude_desktop_snippet?: string;
+  /** "Other assistant" `mcpServers` JSON, `--host other-assistant` (92.7). */
+  mcp_other_snippet?: string;
   /** Skill Pack install command, `--install-skill` (Story 92.6). */
   mcp_skill_install_command?: string;
   /** Why the snippets are omitted: an unstable launch path (Story 92.1). */
@@ -133,6 +136,24 @@ export interface AssistantConnectResult {
 }
 
 /**
+ * `kg:settings:approveAssistant` data (Story 92.7), snake_case: grant →
+ * switch, no writer (the user placed the entry by hand). Codes only.
+ */
+export type AssistantApproveResult = Omit<
+  AssistantConnectResult,
+  'registration'
+>;
+
+/**
+ * Hosts `kg:settings:approveAssistant` accepts: never `legacy-unnamed` or the
+ * label-only `chatgpt-desktop` (its grant lives on `codex-cli`).
+ */
+export type ApprovableHostId = Exclude<
+  AssistantHostId,
+  'legacy-unnamed' | 'chatgpt-desktop'
+>;
+
+/**
  * Encryption status
  */
 export interface EncryptionStatus {
@@ -216,6 +237,13 @@ export interface SettingsOperations {
   connectAssistant: (params: {
     host_id: 'claude-desktop' | 'codex-cli';
   }) => Promise<ServiceResult<AssistantConnectResult>>;
+
+  /** Approve a waiting (pending) assistant (Story 92.7): its grant, then
+   * the global switch when off. Never writes a config file. Channel:
+   * kg:settings:approveAssistant */
+  approveAssistant: (params: {
+    host_id: ApprovableHostId;
+  }) => Promise<ServiceResult<AssistantApproveResult>>;
 }
 
 /**

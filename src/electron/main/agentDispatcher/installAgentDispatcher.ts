@@ -15,6 +15,7 @@ import { setAgentLedgerCallHandler } from '../agentLedger';
 import type { AgentLedgerCallHandler } from '../agentLedger';
 import keychain from '../../../utils/keychain';
 import { broadcastAgentActivityRecorded } from './agentActivityBroadcast';
+import { broadcastAgentHostGrantsChanged } from './agentHostGrantsBroadcast';
 import { createAgentCallAuditor } from './agentCallAuditor';
 import { createAgentDispatcher } from './agentDispatcher';
 import { createAgentRateLimiter } from './agentRateLimiter';
@@ -39,6 +40,34 @@ export interface InstallAgentDispatcherOptions {
   notifier?: FirstCallNotifier;
   /** Defaults to broadcasting `app:agent-activity-recorded` (Story 71.6). */
   onAgentActivityRecorded?: () => void;
+  /** Defaults to broadcasting `app:agent-host-grants-changed` (Story 92.7). */
+  onAgentHostGrantsChanged?: () => void;
+}
+
+/** The grant-change subscription of the last install (replaced on re-install). */
+let unsubscribeGrantChanges: (() => void) | null = null;
+
+/**
+ * Story 92.7: every committed grant change reaches the renderer, fire and
+ * forget. A re-install replaces the earlier subscription.
+ */
+function subscribeGrantChanges(
+  services: ElectronServices,
+  onChanged: () => void
+): void {
+  unsubscribeGrantChanges?.();
+  unsubscribeGrantChanges = null;
+  const grants = services.privacy?.agentHostGrantService;
+  if (typeof grants?.onChange !== 'function') return;
+  unsubscribeGrantChanges = grants.onChange(() => {
+    try {
+      onChanged();
+    } catch (error) {
+      logger.warn('Agent host grants broadcast failed', {
+        error: error instanceof Error ? error.name : typeof error,
+      });
+    }
+  });
 }
 
 /** Builds the pack and installs the dispatcher. Resolves true when installed. */
@@ -52,6 +81,10 @@ export async function installAgentDispatcher(
     logger.warn('Agent dispatcher not installed: services are not ready');
     return false;
   }
+  subscribeGrantChanges(
+    services,
+    options.onAgentHostGrantsChanged ?? broadcastAgentHostGrantsChanged
+  );
   try {
     const pack = await buildAgentSurfaceServices(services);
     // Story 72.4: the gate and the filter share the grant snapshots, so the

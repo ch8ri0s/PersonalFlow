@@ -27,6 +27,7 @@ describe('agent surface types', () => {
       'hermes',
       'lm-studio',
       'anythingllm',
+      'other-assistant',
       'legacy-unnamed',
     ]);
     expect(LEGACY_UNNAMED_HOST_ID).toBe('legacy-unnamed');

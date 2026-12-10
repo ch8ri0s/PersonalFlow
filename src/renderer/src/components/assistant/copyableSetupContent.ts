@@ -4,8 +4,9 @@
  * pure data. Every snippet and command is rendered in the main process and
  * delivered by `getDatabaseInfo`; this only chooses which one to show.
  *
- * - Other → the generic `mcp_config_json` (no `--host`: `legacy-unnamed`,
- *   DW-1030);
+ * - Other → `mcp_other_snippet` (`--host other-assistant`, Story 92.7: its
+ *   first call waits for approval; the generic `mcp_config_json` is left to
+ *   the AI Agent Access panel);
  * - Manual `codex-cli` (ChatGPT desktop + Codex) → `mcp_codex_snippet`;
  * - Manual `claude-desktop` → `mcp_claude_desktop_snippet`;
  * - any other named host → no configuration (none is rendered for it).
@@ -13,8 +14,11 @@
  * A refused launch path (`mcp_snippets_refused`) drops both the
  * configuration and the install command; the view shows the refusal note.
  */
-import type { DatabaseInfo } from '../../ipc/operations';
-import type { LaunchRefusal } from '../../../../shared/agentSurface/agentSurfaceTypes';
+import type { ApprovableHostId, DatabaseInfo } from '../../ipc/operations';
+import type {
+  AssistantHostId,
+  LaunchRefusal,
+} from '../../../../shared/agentSurface/agentSurfaceTypes';
 import type { AssistantEntry } from './assistantEntries';
 
 const COPYABLE_KEY = 'onboarding.assistant.copyable';
@@ -63,13 +67,37 @@ export function copyableSetupKind(entry: AssistantEntry): CopyableSetupKind {
   return 'named';
 }
 
+/** The id Other's snippet connects under (Story 92.7). */
+export const OTHER_ASSISTANT_HOST_ID =
+  'other-assistant' satisfies AssistantHostId;
+
+/**
+ * The host whose grant the copyable setup watches (Story 92.7): Other →
+ * `other-assistant`; Manual `codex-cli` / `claude-desktop` → that id. A
+ * named host without a rendered configuration watches nothing (`null`).
+ */
+export function copyableSetupHostId(
+  entry: AssistantEntry
+): ApprovableHostId | null {
+  switch (copyableSetupKind(entry)) {
+    case 'other':
+      return OTHER_ASSISTANT_HOST_ID;
+    case 'codex':
+      return 'codex-cli';
+    case 'claudeDesktop':
+      return 'claude-desktop';
+    case 'named':
+      return null;
+  }
+}
+
 function configSnippetOf(
   kind: CopyableSetupKind,
   info: DatabaseInfo
 ): string | undefined {
   switch (kind) {
     case 'other':
-      return info.mcp_config_json;
+      return info.mcp_other_snippet;
     case 'codex':
       return info.mcp_codex_snippet;
     case 'claudeDesktop':

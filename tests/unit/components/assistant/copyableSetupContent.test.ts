@@ -6,6 +6,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   copyableSetupContent,
+  copyableSetupHostId,
   copyableSetupKind,
 } from '../../../../src/renderer/src/components/assistant/copyableSetupContent';
 import type { AssistantEntry } from '../../../../src/renderer/src/components/assistant/assistantEntries';
@@ -41,30 +42,40 @@ const info: DatabaseInfo = {
   file_size_bytes: 1,
   last_modified: '2026-12-09T00:00:00.000Z',
   mcp_config_json: 'GENERIC',
+  mcp_other_snippet: 'OTHER',
   mcp_codex_snippet: 'CODEX',
   mcp_claude_desktop_snippet: 'DESKTOP',
   mcp_skill_install_command: 'INSTALL',
 };
 
 const cases = [
-  { label: 'Other', entry: other, kind: 'other', snippet: 'GENERIC' },
+  {
+    label: 'Other',
+    entry: other,
+    kind: 'other',
+    snippet: 'OTHER',
+    watched: 'other-assistant',
+  },
   {
     label: 'Manual codex-cli (ChatGPT)',
     entry: named('codex-cli', 'chatgpt-desktop'),
     kind: 'codex',
     snippet: 'CODEX',
+    watched: 'codex-cli',
   },
   {
     label: 'Manual claude-desktop',
     entry: named('claude-desktop'),
     kind: 'claudeDesktop',
     snippet: 'DESKTOP',
+    watched: 'claude-desktop',
   },
   {
     label: 'an unknown named host',
     entry: named('cursor'),
     kind: 'named',
     snippet: null,
+    watched: null,
   },
 ] as const;
 
@@ -79,7 +90,11 @@ function lookup(key: string): unknown {
 }
 
 describe('copyableSetupContent (Story 92.6)', () => {
-  describe.each(cases)('$label', ({ entry, kind, snippet }) => {
+  describe.each(cases)('$label', ({ entry, kind, snippet, watched }) => {
+    it('watches its own host grant (Story 92.7)', () => {
+      expect(copyableSetupHostId(entry)).toBe(watched);
+    });
+
     it('ready: its configuration and the install command', () => {
       const content = copyableSetupContent(entry, info);
       expect(copyableSetupKind(entry)).toBe(kind);
@@ -124,6 +139,14 @@ describe('copyableSetupContent (Story 92.6)', () => {
       const ids = content.steps.map((step) => step.id);
       expect(new Set(ids).size).toBe(ids.length);
     });
+  });
+
+  it('Other never shows the generic host-less snippet (DW-1030)', () => {
+    const content = copyableSetupContent(other, {
+      ...info,
+      mcp_other_snippet: undefined,
+    });
+    expect(content.configSnippet).toBeNull();
   });
 
   it("Other's steps name Cursor and LM Studio", () => {

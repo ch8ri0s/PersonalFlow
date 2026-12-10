@@ -9,16 +9,29 @@
  * Only). Every change goes through the privacy client to the single grant
  * writer and applies from that host's next call; a revoke also reaches the
  * host's live sessions. The other hosts are not touched.
+ *
+ * Story 92.7: Enable on a pending host opens the approval dialog
+ * (`useAgentHostApproval`), and the list re-reads on
+ * `app:agent-host-grants-changed`, so a first call shows live.
  */
 import { FC, useCallback, useState } from 'react';
-import { Button } from '../../../ui';
 import { useTranslation } from '../../../hooks';
+import { appEvents } from '../../../ipc/clients';
+import { useIPCEvent } from '../../../ipc/hooks/useIPCEvent';
+import { AGENT_HOST_GRANTS_CHANGED_EVENT } from '../../../../../shared/ipcChannelAllowlist';
+import { useAgentHostApproval } from './useAgentHostApproval';
 import {
+  isApprovableHostId,
   useAgentHostGrants,
   type AgentHostGrantChanges,
   type AgentHostLifecycleAction,
 } from '../../../hooks/privacy/useAgentHostGrants';
-import { AgentHostRow, RevokeHostDialog } from './AgentHostMatrix.parts';
+import type { AgentHostGrant } from '../../../ipc/operations';
+import {
+  AgentHostListStatus,
+  AgentHostRow,
+  RevokeHostDialog,
+} from './AgentHostMatrix.parts';
 import { agentHostLabel, hostsKey } from './agentHostMatrixLabels';
 
 const LIFECYCLE_NOTE: Readonly<Record<AgentHostLifecycleAction, string>> = {
@@ -32,15 +45,26 @@ export interface AgentHostMatrixProps {
   agentAccessEnabled: boolean;
   /** Story 92.5: each new value reloads the list (a guided connect). */
   reloadRequest?: number;
+  /** Story 92.7: an approval turned agent access on (the panel re-reads). */
+  onAgentAccessOn?: () => void;
 }
 
 const AgentHostMatrix: FC<AgentHostMatrixProps> = ({
   agentAccessEnabled,
   reloadRequest = 0,
+  onAgentAccessOn,
 }) => {
   const { tSettings } = useTranslation();
-  const { grants, status, isHostBusy, reload, changeLifecycle, changeGrant } =
-    useAgentHostGrants(`${agentAccessEnabled}:${reloadRequest}`);
+  const {
+    grants,
+    status,
+    isHostBusy,
+    reload,
+    changeLifecycle,
+    approve,
+    changeGrant,
+  } = useAgentHostGrants(`${agentAccessEnabled}:${reloadRequest}`);
+  useIPCEvent(appEvents, AGENT_HOST_GRANTS_CHANGED_EVENT, reload);
   const [note, setNote] = useState<string | null>(null);
   const [revokeHostId, setRevokeHostId] = useState<string | null>(null);
 
@@ -63,16 +87,44 @@ const AgentHostMatrix: FC<AgentHostMatrixProps> = ({
     [changeLifecycle, labelOf, tSettings]
   );
 
+  const approval = useAgentHostApproval({
+    agentAccessEnabled,
+    approve,
+    onSettled: useCallback(
+      (hostId: string, approved: boolean) => {
+        setNote(
+          tSettings(
+            hostsKey(approved ? LIFECYCLE_NOTE.enable : 'notes.updateFailed'),
+            { host: labelOf(hostId) }
+          )
+        );
+        if (approved) onAgentAccessOn?.();
+      },
+      [labelOf, onAgentAccessOn, tSettings]
+    ),
+  });
+  const { requestApproval } = approval;
+
   const handleLifecycle = useCallback(
-    (hostId: string, action: AgentHostLifecycleAction) => {
-      // Revoking an enabled host asks first; Enable and Ignore are undoable.
+    (grant: AgentHostGrant, action: AgentHostLifecycleAction) => {
+      // Revoking an enabled host asks first; enabling a pending one asks
+      // for approval (92.7). Ignore and re-enabling a revoked host are direct.
       if (action === 'revoke') {
-        setRevokeHostId(hostId);
+        setRevokeHostId(grant.hostId);
         return;
       }
-      void runLifecycle(hostId, action);
+      if (
+        action === 'enable' &&
+        grant.state === 'pending' &&
+        isApprovableHostId(grant.hostId)
+      ) {
+        setNote(null);
+        requestApproval(grant.hostId);
+        return;
+      }
+      void runLifecycle(grant.hostId, action);
     },
-    [runLifecycle]
+    [requestApproval, runLifecycle]
   );
 
   const confirmRevoke = useCallback(() => {
@@ -105,36 +157,11 @@ const AgentHostMatrix: FC<AgentHostMatrixProps> = ({
         </p>
       </div>
 
-      {status === 'loading' && grants.length === 0 && (
-        <p
-          className="text-xs text-muted-foreground"
-          data-testid="agent-host-loading"
-        >
-          {tSettings(hostsKey('loading'))}
-        </p>
-      )}
-      {status === 'error' && (
-        <div
-          className="flex items-center gap-2"
-          role="alert"
-          data-testid="agent-host-error"
-        >
-          <p className="text-xs text-muted-foreground">
-            {tSettings(hostsKey('loadFailed'))}
-          </p>
-          <Button type="button" variant="outline" size="sm" onClick={reload}>
-            {tSettings(hostsKey('retry'))}
-          </Button>
-        </div>
-      )}
-      {status === 'ready' && grants.length === 0 && (
-        <p
-          className="text-xs text-muted-foreground"
-          data-testid="agent-host-empty"
-        >
-          {tSettings(hostsKey('empty'))}
-        </p>
-      )}
+      <AgentHostListStatus
+        status={status}
+        empty={grants.length === 0}
+        onRetry={reload}
+      />
       {status !== 'error' && grants.length > 0 && (
         <ul className="space-y-2" aria-label={tSettings(hostsKey('title'))}>
           {grants.map((grant) => (
@@ -143,7 +170,8 @@ const AgentHostMatrix: FC<AgentHostMatrixProps> = ({
               grant={grant}
               hostLabel={labelOf(grant.hostId)}
               busy={isHostBusy(grant.hostId)}
-              onLifecycle={(action) => handleLifecycle(grant.hostId, action)}
+              onLifecycle={(action) => handleLifecycle(grant, action)}
+              badgeRef={approval.badgeRef(grant.hostId)}
               onUpdate={(changes) => void handleUpdate(grant.hostId, changes)}
             />
           ))}
@@ -168,6 +196,7 @@ const AgentHostMatrix: FC<AgentHostMatrixProps> = ({
         onCancel={() => setRevokeHostId(null)}
         onConfirm={confirmRevoke}
       />
+      {approval.dialog}
     </section>
   );
 };

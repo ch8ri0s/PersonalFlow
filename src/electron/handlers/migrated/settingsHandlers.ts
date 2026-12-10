@@ -549,6 +549,13 @@ export function registerSettingsHandlers(
                   host: 'claude-desktop',
                   profile: SNIPPET_PROFILE,
                 }) ?? undefined,
+              // Story 92.7: "Other assistant" connects as `other-assistant`,
+              // so its first call waits for approval (DW-1030).
+              other_snippet:
+                buildMcpClientConfigJson({
+                  host: 'other-assistant',
+                  profile: SNIPPET_PROFILE,
+                }) ?? undefined,
               skill_install_command:
                 buildSkillInstallCommand(app.getPath('home')) ?? undefined,
             }

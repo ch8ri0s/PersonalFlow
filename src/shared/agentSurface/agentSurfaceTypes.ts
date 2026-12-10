@@ -12,6 +12,10 @@
 /**
  * Closed set of assistant hosts PersonalFLOW knows how to connect.
  *
+ * `other-assistant` is the shared id of the "Other assistant" copyable setup
+ * (Story 92.7): any hand-set-up tool that pastes that snippet connects under
+ * it, so its first call waits for approval like a named host.
+ *
  * `legacy-unnamed` is reserved for a connection made before hosts were named
  * (an install artefact without `--host`). It is never offered as a choice.
  */
@@ -25,6 +29,7 @@ export const ASSISTANT_HOST_IDS = [
   'hermes',
   'lm-studio',
   'anythingllm',
+  'other-assistant',
   'legacy-unnamed',
 ] as const;
 
@@ -77,7 +82,7 @@ export function isAssistantHostId(value: unknown): value is AssistantHostId {
 /**
  * Story 71.6 (Olivier, 2026-11-25, conservative): whether a host can send
  * what it reads to a cloud model. Only `lm-studio` and `anythingllm` are
- * local; `goose`, `hermes` and `legacy-unnamed` count as cloud because they
+ * local; `goose`, `hermes`, `other-assistant` and `legacy-unnamed` count as cloud because they
  * can use a cloud model. Read by Agent Activity's weekly counter.
  */
 export const ASSISTANT_HOST_IS_CLOUD: Readonly<
@@ -92,6 +97,7 @@ export const ASSISTANT_HOST_IS_CLOUD: Readonly<
   hermes: true,
   'lm-studio': false,
   anythingllm: false,
+  'other-assistant': true,
   'legacy-unnamed': true,
 };
 

@@ -127,6 +127,13 @@ export const OPEN_AGENT_ACCESS_EVENT = 'app:open-agent-access';
 export const AGENT_ACTIVITY_RECORDED_EVENT = 'app:agent-activity-recorded';
 
 /**
+ * Story 92.7 — main → renderer event sent after every committed Assistant
+ * Host grant change (no payload). An open copyable setup and the Settings
+ * host matrix re-read the grants, so a first call's pending row shows live.
+ */
+export const AGENT_HOST_GRANTS_CHANGED_EVENT = 'app:agent-host-grants-changed';
+
+/**
  * Story 91.2 — main → renderer event carrying the new local AI status
  * whenever its state, model or found model changes (payload: the status,
  * snake_case; the renderer's event client converts it to camelCase).
@@ -187,6 +194,7 @@ export const IPC_EVENT_CHANNELS = [
   OPEN_AGENT_ACTIVITY_EVENT,
   OPEN_AGENT_ACCESS_EVENT,
   AGENT_ACTIVITY_RECORDED_EVENT,
+  AGENT_HOST_GRANTS_CHANGED_EVENT,
   'export:progress',
   'app:networkStatusChanged',
   'activity:progress',

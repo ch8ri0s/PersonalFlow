@@ -38,6 +38,7 @@ export const FIRST_CALL_NOTICE_CATALOG: Record<
       hermes: 'Hermes',
       'lm-studio': 'LM Studio',
       anythingllm: 'AnythingLLM',
+      'other-assistant': 'Other assistant',
       'legacy-unnamed': 'an assistant (before upgrade)',
     },
     body: {
@@ -58,6 +59,7 @@ export const FIRST_CALL_NOTICE_CATALOG: Record<
       hermes: 'Hermes',
       'lm-studio': 'LM Studio',
       anythingllm: 'AnythingLLM',
+      'other-assistant': 'Autre assistant',
       'legacy-unnamed': 'un assistant (avant la mise à jour)',
     },
     body: {

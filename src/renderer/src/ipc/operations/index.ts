@@ -55,6 +55,8 @@ export type {
   EncryptionStatus,
   AssistantPickerRow,
   AssistantConnectResult,
+  AssistantApproveResult,
+  ApprovableHostId,
   AssistantRegistrationFailure,
   AssistantRegistrationResult,
 } from './settingsOperations';

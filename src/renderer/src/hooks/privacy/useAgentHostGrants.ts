@@ -7,7 +7,10 @@
  * single writer, `AgentHostGrantService`, in the main process:
  * - Enable → `grantConsent({ integrationType: 'agent_host', hostId })`;
  * - Revoke and Ignore → `revokeConsent(...)` (Ignore = revoke, 2026-11-25);
- * - tool modes, merge line, redaction, Summaries Only → `updateAgentHostGrant`.
+ * - tool modes, merge line, redaction, Summaries Only → `updateAgentHostGrant`;
+ * - Approve (Enable on a pending host, Story 92.7) → the settings client's
+ *   `approveAssistant` (grant, then the global switch when off; main writes
+ *   both). It answers codes, not a grant, so the list is reloaded.
  *
  * A successful write replaces that host's row with the grant the main
  * process returns; the other rows are left as they are. The list is
@@ -15,8 +18,63 @@
  * agent-access switch, so turning access on shows the legacy grant).
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { privacyClient } from '../../ipc/clients';
-import type { AgentHostGrant } from '../../ipc/operations';
+import { privacyClient, settingsClient } from '../../ipc/clients';
+import { logger } from '../../utils/logger';
+import type {
+  AgentHostGrant,
+  ApprovableHostId,
+  AssistantApproveResult,
+} from '../../ipc/operations';
+import { isAssistantHostId } from '../../../../shared/agentSurface/agentSurfaceTypes';
+
+/**
+ * Whether a `kg:settings:approveAssistant` answer counts as approved: the
+ * grant was written and the switch did not fail (Story 92.7).
+ */
+export function isAssistantApproved(
+  result: { success: boolean; data?: AssistantApproveResult } | null
+): boolean {
+  const data = result?.success ? result.data : undefined;
+  return (
+    data?.consent?.status === 'granted' && data.access?.status !== 'failed'
+  );
+}
+
+/** A host id `approveAssistant` accepts (never `legacy-unnamed` or `chatgpt-desktop`). */
+export function isApprovableHostId(hostId: string): hostId is ApprovableHostId {
+  return (
+    isAssistantHostId(hostId) &&
+    hostId !== 'legacy-unnamed' &&
+    hostId !== 'chatgpt-desktop'
+  );
+}
+
+/**
+ * One `kg:settings:approveAssistant` call (Story 92.7), shared by the
+ * copyable setup and the Settings matrix. Resolves true when approved;
+ * a refusal or a rejected channel is logged at warn and resolves false.
+ */
+export async function requestAssistantApproval(
+  hostId: string
+): Promise<boolean> {
+  if (!isApprovableHostId(hostId)) return false;
+  try {
+    const result = await settingsClient.approveAssistant({ host_id: hostId });
+    if (isAssistantApproved(result ?? null)) return true;
+    logger.warn('Assistant approval failed', {
+      hostId,
+      consent: result?.data?.consent?.status,
+      access: result?.data?.access?.status,
+    });
+    return false;
+  } catch (error) {
+    logger.warn('Assistant approval failed', {
+      hostId,
+      error: error instanceof Error ? error.name : typeof error,
+    });
+    return false;
+  }
+}
 
 export type AgentHostGrantsStatus = 'loading' | 'ready' | 'error';
 
@@ -41,6 +99,11 @@ export interface UseAgentHostGrantsResult {
     hostId: string,
     action: AgentHostLifecycleAction
   ) => Promise<boolean>;
+  /**
+   * Approve a pending host (Story 92.7): its default grant, and agent access
+   * on. Resolves true when it was approved; the list is reloaded.
+   */
+  approve: (hostId: string) => Promise<boolean>;
   /** Change a host's configuration. Resolves true when it was saved. */
   changeGrant: (
     hostId: string,
@@ -56,6 +119,18 @@ function isGrant(value: unknown): value is AgentHostGrant {
     typeof (value as { state?: unknown }).state === 'string' &&
     Array.isArray((value as { toolModes?: unknown }).toolModes)
   );
+}
+
+/** Enable → grantConsent; Revoke and Ignore → revokeConsent. */
+function lifecycleWrite(hostId: string, action: AgentHostLifecycleAction) {
+  return action === 'enable'
+    ? privacyClient.grantConsent({ integrationType: 'agent_host', hostId })
+    : privacyClient.revokeConsent({ integrationType: 'agent_host', hostId });
+}
+
+/** The approval write; codes, not a grant, so `data` stays empty (reload). */
+async function approveWrite(hostId: string): Promise<{ success: boolean }> {
+  return { success: await requestAssistantApproval(hostId) };
 }
 
 export function useAgentHostGrants(
@@ -134,17 +209,7 @@ export function useAgentHostGrants(
 
   const changeLifecycle = useCallback(
     (hostId: string, action: AgentHostLifecycleAction) =>
-      runWrite(hostId, () =>
-        action === 'enable'
-          ? privacyClient.grantConsent({
-              integrationType: 'agent_host',
-              hostId,
-            })
-          : privacyClient.revokeConsent({
-              integrationType: 'agent_host',
-              hostId,
-            })
-      ),
+      runWrite(hostId, () => lifecycleWrite(hostId, action)),
     [runWrite]
   );
 
@@ -156,10 +221,23 @@ export function useAgentHostGrants(
     [runWrite]
   );
 
+  const approve = useCallback(
+    (hostId: string) => runWrite(hostId, () => approveWrite(hostId)),
+    [runWrite]
+  );
+
   const isHostBusy = useCallback(
     (hostId: string) => busyHostIds.has(hostId),
     [busyHostIds]
   );
 
-  return { grants, status, isHostBusy, reload, changeLifecycle, changeGrant };
+  return {
+    grants,
+    status,
+    isHostBusy,
+    reload,
+    changeLifecycle,
+    approve,
+    changeGrant,
+  };
 }

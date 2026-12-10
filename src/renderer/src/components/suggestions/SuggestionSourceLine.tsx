@@ -31,6 +31,7 @@ const HOST_LABEL_KEYS: Record<AssistantHostId, string> = {
   hermes: 'suggestions.agentSource.hosts.hermes',
   'lm-studio': 'suggestions.agentSource.hosts.lm-studio',
   anythingllm: 'suggestions.agentSource.hosts.anythingllm',
+  'other-assistant': 'suggestions.agentSource.hosts.other-assistant',
   'legacy-unnamed': 'suggestions.agentSource.hosts.legacy-unnamed',
 };
 

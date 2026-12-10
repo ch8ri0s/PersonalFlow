@@ -14,4 +14,6 @@ export interface AppEvents {
   'app:open-agent-access': undefined;
   /** Story 71.6: the auditor wrote an agent call row (no payload). */
   'app:agent-activity-recorded': undefined;
+  /** Story 92.7: an Assistant Host grant changed (no payload). */
+  'app:agent-host-grants-changed': undefined;
 }

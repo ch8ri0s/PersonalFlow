@@ -13,17 +13,19 @@
  *    the configuration, then the Skill Pack install command — or the
  *    refusal note, or a "couldn't load" line;
  * 6. the skills link;
- * 7. the status, "Not connected yet" ({@link CopyableSetupStatus}, which
- *    92.7 replaces with the live approval state);
+ * 7. the live status ({@link CopyableSetupStatus}, Story 92.7): it follows
+ *    the grant of the host the snippet connects under, and a pending host
+ *    gets Approve;
  * 8. "Back to the list".
  *
- * It writes nothing and grants nothing: the only IPC is the
- * `getDatabaseInfo` read, and every snippet comes rendered from main.
+ * It writes nothing and grants nothing, except a confirmed approval
+ * (`kg:settings:approveAssistant`). The reads are `getDatabaseInfo` and the
+ * watched host's grant; every snippet comes rendered from main.
  */
 import { useEffect, useId, useRef } from 'react';
 import { AlertTriangle } from 'lucide-react';
 import { useTranslation } from '../../hooks';
-import { SetupTextLink, StatusMark } from '../setup';
+import { SetupTextLink } from '../setup';
 import {
   CopyableSnippet,
   SNIPPETS_REFUSED_KEYS,
@@ -32,18 +34,22 @@ import { AgentSkillLink } from '../settings/panels/AgentSkillView';
 import type { AssistantEntry } from './assistantEntries';
 import {
   copyableSetupContent,
+  copyableSetupHostId,
   type CopyableSetupContent,
 } from './copyableSetupContent';
 import { useCopyableSetupInfo } from './useCopyableSetupInfo';
+import { CopyableSetupStatus } from './CopyableSetupStatus';
 
 const COPYABLE_KEY = 'onboarding.assistant.copyable';
 
 export interface AssistantCopyableSetupProps {
   entry: AssistantEntry;
-  /** The assistant's display name, or `''` for Other. */
+  /** The assistant's display name ("Other assistant" for Other). */
   name: string;
   /** Leaves the setup for the picker (the caller focuses the entry). */
   onBackToList: () => void;
+  /** After an approval call (Story 92.7): the hidden Settings panel re-reads. */
+  onSettled?: () => void;
 }
 
 /** A notice line, styled like the confirm dialog's notices. */
@@ -59,21 +65,6 @@ const SetupNotice = ({ id, text }: { id: string; text: string }) => (
     <span>{text}</span>
   </p>
 );
-
-/** The status line; Story 92.7 replaces it with the live approval state. */
-export const CopyableSetupStatus = () => {
-  const { t } = useTranslation();
-  return (
-    <div data-testid="assistant-copyable-status">
-      <StatusMark
-        state="needsAttention"
-        form="circle"
-        size={20}
-        label={t(`${COPYABLE_KEY}.notConnectedYet`)}
-      />
-    </div>
-  );
-};
 
 /** The configuration and install command, or why they are not shown. */
 const CopyableSnippets = ({
@@ -133,11 +124,13 @@ export const AssistantCopyableSetup = ({
   entry,
   name,
   onBackToList,
+  onSettled,
 }: AssistantCopyableSetupProps) => {
   const { t } = useTranslation();
   const headingId = useId();
   const headingRef = useRef<HTMLHeadingElement>(null);
   const setupInfo = useCopyableSetupInfo();
+  const watchedHostId = copyableSetupHostId(entry);
   const content = copyableSetupContent(
     entry,
     setupInfo.status === 'ready' ? setupInfo.info : null
@@ -202,7 +195,13 @@ export const AssistantCopyableSetup = ({
       <div>
         <AgentSkillLink />
       </div>
-      <CopyableSetupStatus />
+      <CopyableSetupStatus
+        hostId={watchedHostId}
+        name={name}
+        sharesWithCodex={watchedHostId === 'codex-cli'}
+        untested={entry.untested}
+        onSettled={onSettled}
+      />
       <div>
         <SetupTextLink onClick={onBackToList}>
           {t('onboarding.assistant.result.backToList')}

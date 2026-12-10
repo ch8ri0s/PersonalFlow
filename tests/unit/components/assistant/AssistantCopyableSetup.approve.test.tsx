@@ -188,7 +188,7 @@ describe('AssistantCopyableSetup — live approval status (Story 92.7)', () => {
     // A re-read with the same state announces nothing new.
     changed();
     await waitFor(() =>
-      expect(callsTo('kg:privacy:listAgentHostGrants').length).toBe(reads + 1)
+      expect(callsTo('kg:privacy:listAgentHostGrants')).toHaveLength(reads + 1)
     );
     expect(announced()).toBe(status.needsApproval);
     expect(
@@ -202,7 +202,7 @@ describe('AssistantCopyableSetup — live approval status (Story 92.7)', () => {
     const before = callsTo('kg:privacy:listAgentHostGrants').length;
     changed();
     await waitFor(() =>
-      expect(callsTo('kg:privacy:listAgentHostGrants').length).toBe(before + 1)
+      expect(callsTo('kg:privacy:listAgentHostGrants')).toHaveLength(before + 1)
     );
   });
 

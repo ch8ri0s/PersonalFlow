@@ -3937,7 +3937,45 @@
     },
     "localAi": {
       "title": "Set up local AI",
-      "lede": "Run a model on this computer with Ollama."
+      "lede": "PersonalFLOW uses Ollama on this computer. It does not install or start it for you.",
+      "checkAgain": "Check again",
+      "noChange": "No change.",
+      "noChangeWith": "No change. {{sentence}}",
+      "useThisModel": "Use this model",
+      "back": "Back to Settings",
+      "worksWithout": "Contacts and the graph work without it.",
+      "needsInternet": "Downloading it needs an internet connection.",
+      "rows": {
+        "install": {
+          "title": "Install Ollama",
+          "checking": "Checking this computer.",
+          "notInstalled": "Get Ollama from ollama.com and install it. PersonalFLOW does not install Ollama.",
+          "found": "Found on this computer.",
+          "outdated": "Ollama {{version}} is installed, but PersonalFLOW needs version {{minVersion}} or later. Update it from ollama.com.",
+          "outdatedUnknown": "The installed Ollama is too old: PersonalFLOW needs version {{minVersion}} or later. Update it from ollama.com.",
+          "outdatedChip": "Too old"
+        },
+        "start": {
+          "title": "Start Ollama",
+          "waitingInstall": "Waiting for install.",
+          "running": "Ollama is running.",
+          "notRunningChip": "Not running",
+          "notRunning": {
+            "darwin": "Ollama is installed but not running. Open it from Applications, then check again.",
+            "win32": "Ollama is installed but not running. Open it from the Start menu, then check again.",
+            "other": "Ollama is installed but not running. Run ollama serve in a terminal, then check again."
+          }
+        },
+        "model": {
+          "title": "Choose a model",
+          "waitingStart": "Waiting for Ollama to start.",
+          "waitingUpdate": "Waiting for Ollama to be updated.",
+          "missing": "PersonalFLOW recommends {{model}}. Get it through Ollama with ollama pull {{model}}; PersonalFLOW does not download it.",
+          "other": "Found {{foundModel}} on this computer. PersonalFLOW recommends {{model}}; to use that one instead, get it with ollama pull {{model}}.",
+          "otherChip": "Other model found",
+          "using": "Using {{model}}."
+        }
+      }
     },
     "assistant": {
       "title": "Connect an assistant",

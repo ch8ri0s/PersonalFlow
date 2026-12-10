@@ -165,6 +165,14 @@ export const aiGetLocalAIStatusSchema = z.object({
   recheck: z.boolean().optional(),
 });
 
+/**
+ * `ai:adoptFoundLocalModel` (Story 91.9): the found model's raw tag, saved
+ * as `ai.model` only when a fresh status read still finds it.
+ */
+export const aiAdoptFoundLocalModelSchema = z.object({
+  model: z.string().min(1).max(256),
+});
+
 // NL Query schema (Story 29.3) — input validation only; KGQueryPlan validation is in nl-query-types.ts
 export const intelligenceNLQuerySchema = z.object({
   query: z.string().trim().min(1).max(NL_QUERY_MAX_CHARS),
@@ -199,4 +207,5 @@ export const aiSchemas = {
   getPendingHardwareRecommendation: aiGetPendingHardwareRecommendationSchema,
   getOllamaStatus: aiGetOllamaStatusSchema,
   getLocalAIStatus: aiGetLocalAIStatusSchema,
+  adoptFoundLocalModel: aiAdoptFoundLocalModelSchema,
 };

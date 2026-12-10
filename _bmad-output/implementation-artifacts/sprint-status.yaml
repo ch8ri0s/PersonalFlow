@@ -863,7 +863,7 @@ development_status:
   91-6-evaluate-the-default-model: backlog
   91-7-extraction-never-loses-what-i-typed: done # Story 91.7 build (bmad-build), flipped in the PR so the merge marks it done; spec-91-7-extraction-never-loses-what-i-typed.md
   91-8-the-duplicate-check-never-auto-merges-without-ai: done # Story 91.8 build (bmad-build), flipped in the PR so the merge marks it done; spec-91-8-the-duplicate-check-never-auto-merges-without-ai.md
-  91-9-a-guided-local-ai-setup: backlog
+  91-9-a-guided-local-ai-setup: done # Story 91.9 build (bmad-build), flipped in the PR so the merge marks it done; spec-91-9-a-guided-local-ai-setup.md
   91-10-local-ai-in-settings: backlog
   91-11-the-ad-29-gate-in-ci: backlog
   epic-91-retrospective: optional

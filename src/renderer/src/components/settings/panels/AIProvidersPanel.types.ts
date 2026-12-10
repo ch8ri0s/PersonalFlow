@@ -7,6 +7,10 @@
  * download were removed with their UI.
  */
 
+import type { LocalAIGuideRequest } from '../../../pages/settings/useSettingsNavigateListener';
+
 export interface AIProvidersPanelProps {
   'data-testid'?: string;
+  /** A deep link's one-shot request to open the local AI guide (Story 91.9). */
+  localAIGuideRequest?: LocalAIGuideRequest | null;
 }

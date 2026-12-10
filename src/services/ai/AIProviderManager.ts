@@ -197,6 +197,48 @@ export class AIProviderManager implements GenerationPort {
     return this.localAIStatus.getStatus(options);
   }
 
+  /**
+   * "Use this model" (Story 91.9): adopt the installed model the status
+   * found. A fresh read decides: only when it is still
+   * `other_model_available` with that exact `found_model` is `ai.model`
+   * saved (the raw `/api/tags` name, so the next probe matches it), then the
+   * status is read again. Otherwise nothing is written and the fresh status
+   * is returned. Never throws.
+   */
+  async adoptFoundLocalModel(model: string): Promise<LocalAIStatus> {
+    const fresh = await this.localAIStatus.getStatus({ recheck: true });
+    if (
+      fresh.state !== 'other_model_available' ||
+      fresh.found_model !== model ||
+      !this.settingsService
+    ) {
+      return fresh;
+    }
+    try {
+      const saved = await this.settingsService.setSetting({
+        key: 'ai.model',
+        value: model,
+        category: 'ai',
+      });
+      if (!saved.success) {
+        logger.warn('[AIProviderManager] could not save ai.model', {
+          error: saved.error,
+        });
+        return fresh;
+      }
+    } catch (error) {
+      logger.warn('[AIProviderManager] could not save ai.model', {
+        error: error instanceof Error ? error.message : String(error),
+      });
+      return fresh;
+    }
+    // A background read started under the old `ai.model` must not answer
+    // for the reread: invalidate() makes the next read wait for it, then
+    // read again.
+    this.localAIStatus.invalidate();
+    return this.localAIStatus.getStatus({ recheck: true });
+  }
+
   /** Subscribe to status changes (state, model, found model). */
   onLocalAIStatusChange(listener: LocalAIStatusListener): () => void {
     return this.localAIStatus.onChange(listener);

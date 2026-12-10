@@ -26,8 +26,9 @@ import { SettingsPage } from '../../../../src/renderer/src/pages/settings';
 import { agentAccessRouterState } from '../../../../src/renderer/src/pages/settings/agentAccessNavigation';
 import {
   agentActivityRouterState,
-  aiProvidersRouterState,
+  localAIGuideRouterState,
   navigateToAiProviders,
+  navigateToLocalAIGuide,
 } from '../../../../src/renderer/src/pages/settings/settingsNavigation';
 
 const { stub } = vi.hoisted(() => ({
@@ -139,7 +140,17 @@ vi.mock(
 );
 vi.mock(
   '../../../../src/renderer/src/components/settings/panels/AIProvidersPanel',
-  () => ({ default: stub('ai-providers-panel') })
+  () => ({
+    // Story 91.9: exposes the one-shot local AI guide request it receives.
+    default: (props: {
+      localAIGuideRequest?: { requestId: number } | null;
+    }) => (
+      <div
+        data-testid="ai-providers-panel"
+        data-guide-request={props.localAIGuideRequest?.requestId ?? ''}
+      />
+    ),
+  })
 );
 vi.mock(
   '../../../../src/renderer/src/components/settings/panels/DiagnosticsPanel',
@@ -344,10 +355,56 @@ describe('AI Agent Access → Privacy audit deep link (Story 69.9)', () => {
     ).not.toBeInTheDocument();
   });
 
-  it('Story 91.4: router state from the chat setup link opens AI Providers once the page mounts, once per entry', async () => {
+  it('Story 92.5 (D5): navigateToAiProviders opens AI Providers without the guide', async () => {
+    await act(async () => {
+      renderPage();
+    });
+    await act(async () => {
+      navigateToAiProviders();
+    });
+    expect(await screen.findByTestId('ai-providers-panel')).toHaveAttribute(
+      'data-guide-request',
+      ''
+    );
+  });
+
+  it('Story 91.9: navigateToLocalAIGuide opens AI Providers with a new guide request each time; leaving the tab drops it', async () => {
+    await act(async () => {
+      renderPage();
+    });
+    await act(async () => {
+      navigateToLocalAIGuide();
+    });
+    expect(await screen.findByTestId('ai-providers-panel')).toHaveAttribute(
+      'data-guide-request',
+      '1'
+    );
+
+    await act(async () => {
+      navigateToLocalAIGuide();
+    });
+    expect(screen.getByTestId('ai-providers-panel')).toHaveAttribute(
+      'data-guide-request',
+      '2'
+    );
+
+    // Leaving the tab drops the request: a plain revisit opens the panel.
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('page-settings-tab-integrations'));
+    });
+    await act(async () => {
+      navigateToAiProviders();
+    });
+    expect(await screen.findByTestId('ai-providers-panel')).toHaveAttribute(
+      'data-guide-request',
+      ''
+    );
+  });
+
+  it('Story 91.9: router state from the chat or palette setup link opens the local AI guide once the page mounts, once per entry', async () => {
     const entry = {
       pathname: '/settings',
-      state: aiProvidersRouterState(),
+      state: localAIGuideRouterState(),
       key: 'chat-setup-1',
     };
     let view!: ReturnType<typeof renderPage>;
@@ -358,7 +415,10 @@ describe('AI Agent Access → Privacy audit deep link (Story 69.9)', () => {
     const tab = within(
       await screen.findByTestId('page-settings-aiProviders-panel')
     );
-    expect(tab.getByTestId('ai-providers-panel')).toBeInTheDocument();
+    expect(tab.getByTestId('ai-providers-panel')).toHaveAttribute(
+      'data-guide-request',
+      '1'
+    );
 
     // The same location entry is not applied again on a remount.
     view.unmount();

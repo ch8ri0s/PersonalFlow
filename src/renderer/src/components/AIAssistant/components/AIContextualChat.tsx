@@ -9,7 +9,7 @@ import { ChatInput } from './ChatInput';
 import { LocalAIStatusNotice } from '../../ai/LocalAIStatusNotice';
 import { useLocalAIStatus } from '../../../hooks/ai/useLocalAIStatus';
 import { useUIStore } from '../../../stores/uiStore';
-import { aiProvidersRouterState } from '../../../pages/settings/settingsNavigation';
+import { localAIGuideRouterState } from '../../../pages/settings/settingsNavigation';
 
 const SETTINGS_PATH = '/settings';
 
@@ -38,13 +38,14 @@ const AIContextualChat: React.FC<AIContextualChatProps> = ({
   } = useChatMessages(currentPage, selectedData);
 
   // Story 91.4: the one local AI status, shown above the input. The chat
-  // stays usable in every state; the link opens Settings → AI Providers.
+  // stays usable in every state; the link opens Settings → AI Providers
+  // with the local AI guide open (Story 91.9).
   // `navigateClassic` (AD-116) so the link also works from Graph mode, where
   // the panel stays mounted.
   const { status: localAIStatus } = useLocalAIStatus();
   const navigateClassic = useUIStore((state) => state.navigateClassic);
   const openLocalAISetup = React.useCallback(
-    () => navigateClassic(SETTINGS_PATH, aiProvidersRouterState()),
+    () => navigateClassic(SETTINGS_PATH, localAIGuideRouterState()),
     [navigateClassic]
   );
 

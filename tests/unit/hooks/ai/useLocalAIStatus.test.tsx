@@ -131,4 +131,44 @@ describe('useLocalAIStatus (Story 91.4)', () => {
     });
     expect(result.current.status).toBeNull();
   });
+
+  it('Story 91.9: recheck() reads once with recheck: true and applies the answer; a failure returns null and keeps the status', async () => {
+    getLocalAIStatus.mockResolvedValue({
+      success: true,
+      data: makeStatus({ state: 'not_running' }),
+    });
+    const { result } = renderHook(() => useLocalAIStatus());
+    await waitFor(() =>
+      expect(result.current.status?.state).toBe('not_running')
+    );
+
+    getLocalAIStatus.mockResolvedValue({
+      success: true,
+      data: makeStatus({ state: 'model_missing' }),
+    });
+    let fresh: LocalAIStatus | null = null;
+    await act(async () => {
+      fresh = await result.current.recheck();
+    });
+    expect(getLocalAIStatus).toHaveBeenLastCalledWith({ recheck: true });
+    expect(fresh).toMatchObject({ state: 'model_missing' });
+    expect(result.current.status?.state).toBe('model_missing');
+
+    getLocalAIStatus.mockResolvedValue({ success: false, error: 'boom' });
+    await act(async () => {
+      fresh = await result.current.recheck();
+    });
+    expect(fresh).toBeNull();
+    getLocalAIStatus.mockRejectedValue(new Error('ipc down'));
+    await act(async () => {
+      fresh = await result.current.recheck();
+    });
+    expect(fresh).toBeNull();
+    expect(result.current.status?.state).toBe('model_missing');
+
+    act(() => {
+      result.current.applyStatus(makeStatus({ state: 'ready' }));
+    });
+    expect(result.current.status?.state).toBe('ready');
+  });
 });

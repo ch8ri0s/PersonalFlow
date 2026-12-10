@@ -470,7 +470,7 @@ describe('IntegrationsPanel — connect a named assistant (Story 92.5)', () => {
     expect(screen.queryByText(copy.result.localAi)).toBeNull();
   });
 
-  it('the local-AI link opens the AI Providers tab (D5) and focuses its trigger', async () => {
+  it('the local-AI link opens the local AI guide in AI Providers (D5, Story 91.9) and focuses its trigger', async () => {
     mockIpc({ connect: async () => CONSENT_FAILED });
     const navigate = vi.fn();
     window.addEventListener(SETTINGS_NAVIGATE_EVENT, navigate);
@@ -489,6 +489,7 @@ describe('IntegrationsPanel — connect a named assistant (Story 92.5)', () => {
       expect(navigate).toHaveBeenCalledTimes(1);
       expect((navigate.mock.calls[0][0] as CustomEvent).detail).toEqual({
         tab: 'aiProviders',
+        guide: 'localAi',
       });
       await waitFor(() => expect(document.activeElement).toBe(trigger));
     } finally {

@@ -25,9 +25,13 @@ export interface AgentActivityNavigateDetail {
   tab: 'agentActivity';
 }
 
-/** Story 92.5 (D5): open the AI Providers tab (the local-AI path). */
+/**
+ * Story 92.5 (D5): open the AI Providers tab (the local-AI path). Story
+ * 91.9: `guide: 'localAi'` opens it with the local AI guide showing.
+ */
 export interface AiProvidersNavigateDetail {
   tab: 'aiProviders';
+  guide?: 'localAi';
 }
 
 export type SettingsNavigateDetail =
@@ -57,9 +61,18 @@ export function navigateToAgentActivity(): void {
   window.dispatchEvent(new CustomEvent(SETTINGS_NAVIGATE_EVENT, { detail }));
 }
 
-/** Story 92.5 (D5): open Settings → AI Providers (set up local AI). */
+/** Story 92.5 (D5): open Settings → AI Providers. */
 export function navigateToAiProviders(): void {
   const detail: AiProvidersNavigateDetail = { tab: AI_PROVIDERS_TAB };
+  window.dispatchEvent(new CustomEvent(SETTINGS_NAVIGATE_EVENT, { detail }));
+}
+
+/** Story 91.9: open Settings → AI Providers with the local AI guide open. */
+export function navigateToLocalAIGuide(): void {
+  const detail: AiProvidersNavigateDetail = {
+    tab: AI_PROVIDERS_TAB,
+    guide: 'localAi',
+  };
   window.dispatchEvent(new CustomEvent(SETTINGS_NAVIGATE_EVENT, { detail }));
 }
 
@@ -78,8 +91,9 @@ export function isSettingsNavigateDetail(
 ): value is SettingsNavigateDetail {
   if (!value || typeof value !== 'object') return false;
   const detail = value as Record<string, unknown>;
-  if (detail.tab === AGENT_ACTIVITY_TAB || detail.tab === AI_PROVIDERS_TAB) {
-    return true;
+  if (detail.tab === AGENT_ACTIVITY_TAB) return true;
+  if (detail.tab === AI_PROVIDERS_TAB) {
+    return detail.guide === undefined || detail.guide === 'localAi';
   }
   return (
     detail.tab === 'privacy' &&
@@ -113,24 +127,26 @@ export function isAgentActivityRouterState(
 }
 
 /**
- * Story 91.4 — router state that asks the Settings page to open AI Providers
- * once it is mounted (the chat's "Set up local AI" link reaches Settings from
- * any route, so no Settings listener exists when it navigates).
+ * Story 91.9 — router state that asks the Settings page to open AI Providers
+ * with the local AI guide once it is mounted (the chat's and the palette's
+ * "Set up local AI" links reach Settings from any route, so no Settings
+ * listener exists when they navigate). Replaces Story 91.4's
+ * `openAiProviders` state (DW-1010, DW-1100).
  */
-export interface AiProvidersRouterState {
-  openAiProviders: true;
+export interface LocalAIGuideRouterState {
+  openLocalAIGuide: true;
 }
 
-export function aiProvidersRouterState(): AiProvidersRouterState {
-  return { openAiProviders: true };
+export function localAIGuideRouterState(): LocalAIGuideRouterState {
+  return { openLocalAIGuide: true };
 }
 
-export function isAiProvidersRouterState(
+export function isLocalAIGuideRouterState(
   value: unknown
-): value is AiProvidersRouterState {
+): value is LocalAIGuideRouterState {
   return (
     !!value &&
     typeof value === 'object' &&
-    (value as Record<string, unknown>).openAiProviders === true
+    (value as Record<string, unknown>).openLocalAIGuide === true
   );
 }

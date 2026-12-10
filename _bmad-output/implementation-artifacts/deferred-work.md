@@ -4513,7 +4513,8 @@ location: src/renderer/src/components/AIAssistant/components/AIContextualChat.ts
 source_spec: `_bmad-output/implementation-artifacts/spec-91-4-in-app-chat-runs-on-local-ai.md`
 severity: low
 reason: The guided local AI setup (91.9) does not exist yet, and `/onboarding/local-ai` redirects to `/dashboard` after onboarding, so the chat link opens the AI Providers tab. Once 91.9 mounts the guide inside Settings, repoint the link (and the router state) at the guide.
-status: open
+status: done 2026-12-10
+resolution: Story 91.9 (`spec-91-9-a-guided-local-ai-setup.md`). The chat link now navigates with `localAIGuideRouterState()` (`{openLocalAIGuide: true}`), which the Settings page turns into a `{tab: 'aiProviders', guide: 'localAi'}` request: AI Providers opens with the local AI guide showing. `aiProvidersRouterState` was removed.
 
 ## Deferred from: Story 92.7 Approve an assistant at its first connection (2026-12-09)
 
@@ -4644,7 +4645,8 @@ location: src/renderer/src/components/CommandPalette/useCommandPaletteLogic.ts (
 source_spec: `_bmad-output/implementation-artifacts/spec-90-5-search-results-first-ai-beside-them.md`
 severity: low
 reason: DW-1050 asked to repoint the palette's setup link at the guide together with the chat's (DW-1010). The guided local AI setup (Story 91.9) is still backlog, so there is nothing to point at. Repoint both links when 91.9 mounts the guide.
-status: open
+status: done 2026-12-10
+resolution: Story 91.9 (`spec-91-9-a-guided-local-ai-setup.md`). The palette's `handleOpenLocalAISetup` uses `localAIGuideRouterState()` like the chat (DW-1010), and the assistant guide's local-AI link dispatches `navigateToLocalAIGuide()`: all three open Settings → AI Providers with the guide open.
 
 ### DW-1101: With zero exact matches, Enter in the palette opens "Create contact" even when similar matches are listed
 
@@ -4653,4 +4655,15 @@ location: src/renderer/src/components/CommandPalette/CommandPalette.tsx (`NoResu
 source_spec: `_bmad-output/implementation-artifacts/spec-90-5-search-results-first-ai-beside-them.md`
 severity: low
 reason: Story 90.5 keeps "No exact matches" and the create rows when semantic or plain-language rows arrive (FR-L15: the deterministic outcome is never replaced). cmdk selects the first item, so Enter now opens the create-contact modal (pre-filled, nothing saved) instead of the first similar match, which used to hide the create rows. Arrow keys still reach the matches. Decide whether the first AI row should take the initial selection or the create rows should move below the AI groups.
+status: open
+
+## Deferred from: Story 91.9 A guided local AI setup (2026-12-10)
+
+### DW-1170: The local AI guide in Settings owns its own live region instead of the shell's
+
+origin: Story 91.9 spec (decision D1), 2026-12-10
+location: src/renderer/src/components/ai/localAIGuide/LocalAIGuide.tsx (the `local-ai-guide-announce` region), src/renderer/src/stores/uiStore.ts (status slice: the shell live region, not rendered yet)
+source_spec: `_bmad-output/implementation-artifacts/spec-91-9-a-guided-local-ai-setup.md`
+severity: low
+reason: EXPERIENCE › Live regions says guides hosted in Settings use the shell's single live region and add no second one. The shell's region is not rendered yet (`statusSlice` comment), so the Settings wrapper `LocalAIGuide` renders one polite region keyed by an incrementing id. `LocalAIGuideBody` only calls `announce(text)`, so once the shell region exists, pass its announce to the body from the Settings wrapper and delete the wrapper's region.
 status: open

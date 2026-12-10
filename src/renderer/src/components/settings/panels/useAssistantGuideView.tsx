@@ -36,7 +36,7 @@ import { agentHostLabel } from './agentHostMatrixLabels';
 import {
   AI_PROVIDERS_TAB,
   focusSettingsTab,
-  navigateToAiProviders,
+  navigateToLocalAIGuide,
 } from '../../../pages/settings/settingsNavigation';
 import type { MCPSettingsSectionProps } from './MCPSettingsSection';
 
@@ -262,12 +262,12 @@ export function useAssistantGuideView(): AssistantGuideView {
     []
   );
 
-  // D5: in Settings, the local-AI path is the AI Providers tab. This panel
+  // D5: in Settings, the local-AI path is the AI Providers guide. This panel
   // unmounts with the tab switch, so focus goes to that tab's trigger, not
   // to the hidden "Pick an assistant" button.
   const handleSetUpLocalAi = useCallback(() => {
     setIsOpen(false);
-    navigateToAiProviders();
+    navigateToLocalAIGuide();
     focusSettingsTab(AI_PROVIDERS_TAB);
   }, []);
 

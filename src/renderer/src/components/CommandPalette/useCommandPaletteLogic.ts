@@ -18,7 +18,7 @@ import { usePaletteCloseFocus } from './usePaletteCloseFocus';
 import { searchClient, intelligenceDirectClient } from '../../ipc/clients';
 import { isCompany, isContact } from '../../../../services/kg/entityType';
 import { NL_QUERY_MAX_CHARS } from '../../../../shared/nlQueryLimits';
-import { aiProvidersRouterState } from '../../pages/settings/settingsNavigation';
+import { localAIGuideRouterState } from '../../pages/settings/settingsNavigation';
 import { useLocalAIStatus } from '../../hooks/ai/useLocalAIStatus';
 
 /** NL query error codes the palette shows as a sentence (Story 91.5). */
@@ -410,12 +410,12 @@ export const useCommandPaletteLogic = (
   );
 
   // Story 91.5: the local AI setup link of the NL `noProvider` notice closes
-  // the palette and opens Settings → AI Providers (AD-116: navigateClassic,
-  // so it also leaves Graph mode).
+  // the palette and opens the local AI guide in Settings → AI Providers
+  // (Story 91.9; AD-116: navigateClassic, so it also leaves Graph mode).
   const handleOpenLocalAISetup = React.useCallback(() => {
     markNavigated();
     onOpenChange(false);
-    navigateClassic('/settings', aiProvidersRouterState());
+    navigateClassic('/settings', localAIGuideRouterState());
   }, [markNavigated, navigateClassic, onOpenChange]);
 
   const handleCreateFromSearch = React.useCallback(() => {

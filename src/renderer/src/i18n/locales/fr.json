@@ -3914,7 +3914,45 @@
     },
     "localAi": {
       "title": "Configurer l'IA locale",
-      "lede": "Exécutez un modèle sur cet ordinateur avec Ollama."
+      "lede": "PersonalFLOW utilise Ollama sur cet ordinateur. Il ne l'installe pas et ne le lance pas pour vous.",
+      "checkAgain": "Vérifier à nouveau",
+      "noChange": "Aucun changement.",
+      "noChangeWith": "Aucun changement. {{sentence}}",
+      "useThisModel": "Utiliser ce modèle",
+      "back": "Retour aux paramètres",
+      "worksWithout": "Les contacts et le graphe fonctionnent sans lui.",
+      "needsInternet": "Le téléchargement nécessite une connexion internet.",
+      "rows": {
+        "install": {
+          "title": "Installer Ollama",
+          "checking": "Vérification de cet ordinateur.",
+          "notInstalled": "Téléchargez Ollama sur ollama.com et installez-le. PersonalFLOW n'installe pas Ollama.",
+          "found": "Trouvé sur cet ordinateur.",
+          "outdated": "Ollama {{version}} est installé, mais PersonalFLOW nécessite la version {{minVersion}} ou plus récente. Mettez-le à jour depuis ollama.com.",
+          "outdatedUnknown": "La version installée d'Ollama est trop ancienne : PersonalFLOW nécessite la version {{minVersion}} ou plus récente. Mettez-le à jour depuis ollama.com.",
+          "outdatedChip": "Trop ancien"
+        },
+        "start": {
+          "title": "Lancer Ollama",
+          "waitingInstall": "En attente de l'installation.",
+          "running": "Ollama fonctionne.",
+          "notRunningChip": "Arrêté",
+          "notRunning": {
+            "darwin": "Ollama est installé mais ne fonctionne pas. Ouvrez-le depuis Applications, puis vérifiez à nouveau.",
+            "win32": "Ollama est installé mais ne fonctionne pas. Ouvrez-le depuis le menu Démarrer, puis vérifiez à nouveau.",
+            "other": "Ollama est installé mais ne fonctionne pas. Lancez ollama serve dans un terminal, puis vérifiez à nouveau."
+          }
+        },
+        "model": {
+          "title": "Choisir un modèle",
+          "waitingStart": "En attente du lancement d'Ollama.",
+          "waitingUpdate": "En attente de la mise à jour d'Ollama.",
+          "missing": "PersonalFLOW recommande {{model}}. Obtenez-le avec Ollama par ollama pull {{model}} ; PersonalFLOW ne le télécharge pas.",
+          "other": "{{foundModel}} a été trouvé sur cet ordinateur. PersonalFLOW recommande {{model}} ; pour l'utiliser à la place, obtenez-le par ollama pull {{model}}.",
+          "otherChip": "Autre modèle trouvé",
+          "using": "Utilise {{model}}."
+        }
+      }
     },
     "assistant": {
       "title": "Connecter un assistant",

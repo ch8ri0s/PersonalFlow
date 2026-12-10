@@ -365,28 +365,27 @@ export function appCases(): ContractCase[] {
         ...g(
           'bulk-import:generate-error-report',
           'bulkImportClient.generate-error-report',
-          `${IMPORT_PAGE}:235`
+          'src/renderer/src/components/BulkImport/hooks/requestErrorReport.ts:12'
         ),
-        reproduces: 'output_path: Invalid file path',
-        knownMismatch:
-          'ImportContacts sends a relative output_path; safeFilePathSchema requires an absolute path, so every call is VALIDATION_ERROR — and the page ignores the result and toasts "downloaded" anyway (needs a save dialog: not a small fix)',
       },
       bulkImportClient['generate-error-report'],
       {
+        // The page sends no outputPath: main asks where to save the file.
         validationResult: {
-          totalRows: 2,
-          validRows: 1,
-          invalidRows: 1,
+          sessionId: id(),
+          validCount: 1,
+          errorCount: 1,
+          duplicateCount: 0,
           errors: [
             {
               rowNumber: 2,
               fieldName: 'email',
-              errorType: 'invalid',
-              message: text('msg'),
+              errorType: 'invalid_format',
+              errorMessage: text('msg'),
             },
           ],
+          validatedAt: isoDate(),
         },
-        outputPath: `validation-errors-${id()}.csv`,
       }
     ),
     viaClient(

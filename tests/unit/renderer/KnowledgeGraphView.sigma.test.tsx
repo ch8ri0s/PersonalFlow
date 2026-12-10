@@ -10,6 +10,7 @@ import {
   waitFor,
   act,
   fireEvent,
+  within,
 } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
@@ -1613,6 +1614,42 @@ describe('useGraphModel', () => {
     expect(result.graph.hasNode(SEED_NODE_ID)).toBe(true);
   });
 
+  it('Company mode draws isolated contacts when no company exists (Story 90.8)', async () => {
+    const contact = (id: string) => ({
+      id,
+      label: id,
+      x: 0,
+      y: 0,
+      size: 10,
+      color: '#3b82f6',
+      entityType: 'Contact' as const,
+      isSeed: true,
+      hiddenNeighborCount: 0,
+    });
+    const seedNodes = [contact('iso-1'), contact('iso-2'), contact('iso-3')];
+
+    let result!: ReturnType<typeof useGraphModel>;
+
+    function TestComponent() {
+      result = useGraphModel({ seedNodes, viewMode: 'workRelationships' });
+      return null;
+    }
+
+    render(<TestComponent />);
+
+    await waitFor(() => {
+      expect(result.mirrorState.declutter).not.toBeNull();
+    });
+    expect(result.mirrorState.declutter).toMatchObject({
+      mode: 'workRelationships',
+      hubSurvivorCount: 0,
+      contactSurvivorCount: 3,
+    });
+    for (const id of ['iso-1', 'iso-2', 'iso-3']) {
+      expect(result.graph.getNodeAttribute(id, 'hidden')).toBe(false);
+    }
+  });
+
   it('selectNode dims non-connected nodes', async () => {
     const seedNodes = [
       {
@@ -2578,6 +2615,19 @@ describe('KnowledgeGraphView graph view fixes', () => {
     });
     expect(await screen.findByTestId('graph-focus-chip')).toBeDefined();
   }
+
+  it('no contact at all: the generic shell renders the host noContactsContent (Story 90.8)', async () => {
+    contactCount = 0;
+    await mountView({ noContactsContent: <div data-testid="slot" /> });
+
+    const shell = await screen.findByTestId(
+      'graph-mode-empty-state-no-contacts',
+      {},
+      { timeout: 3000 }
+    );
+    expect(within(shell).getByTestId('slot')).toBeDefined();
+    expect(screen.queryByTestId('sigma-canvas-container')).toBeNull();
+  });
 
   it('a failed load shows the error shell with Retry, and Retry brings the graph back (DW-79)', async () => {
     failing = true;

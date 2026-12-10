@@ -68,6 +68,22 @@ export interface LocalAIStatus {
 
 export type LocalAIStatusListener = (status: LocalAIStatus) => void;
 
+/** Why a model is offered in the Settings picker (Story 91.10). */
+export type LocalModelChoiceKind = 'default' | 'alternative' | 'installed';
+
+export interface LocalModelChoice {
+  model: string;
+  kind: LocalModelChoiceKind;
+}
+
+/** `ai:getLocalModelChoices`: the model in use and the models offered. */
+export interface LocalModelChoices {
+  /** `ai.model`, resolved and normalized (the model in use). */
+  current: string;
+  /** Default first, then the alternative (16 GB+), then eligible installed. */
+  choices: LocalModelChoice[];
+}
+
 /** The part of `node:os` the read uses. */
 export interface LocalAIOsFacts {
   platform(): string;
@@ -516,15 +532,16 @@ export class LocalAIStatusService {
   }
 
   /**
-   * First installed model that fits memory (`size` at most half the nominal
-   * memory) and supports tool calls. Candidates: the alternative tag first,
-   * then the rest by name; at most {@link OLLAMA_MAX_SHOW_PROBES} parallel
-   * `/api/show` calls.
+   * Installed models that fit memory (`size` at most half the nominal
+   * memory) and support tool calls, in candidate order: the alternative tag
+   * first, then the rest by name. At most {@link OLLAMA_MAX_SHOW_PROBES}
+   * parallel `/api/show` calls. The one eligibility rule shared by the status
+   * read and the Settings model picker.
    */
-  private async findUsableModel(
+  private async usableModels(
     installed: TagModel[],
     totalMemoryGb: number
-  ): Promise<string | null> {
+  ): Promise<string[]> {
     const maxBytes = (totalMemoryGb * GIB) / 2;
     const alternative = normalizeOllamaTag(OLLAMA_ALTERNATIVE_MODEL);
     const fitting = installed
@@ -539,7 +556,42 @@ export class LocalAIStatusService {
     const withTools = await Promise.all(
       fitting.map((m) => this.hasToolsCapability(m.name))
     );
-    const index = withTools.indexOf(true);
-    return index >= 0 ? (fitting[index]?.name ?? null) : null;
+    return fitting.filter((_m, i) => withTools[i]).map((m) => m.name);
+  }
+
+  /** First of {@link usableModels}, or null. */
+  private async findUsableModel(
+    installed: TagModel[],
+    totalMemoryGb: number
+  ): Promise<string | null> {
+    const usable = await this.usableModels(installed, totalMemoryGb);
+    return usable[0] ?? null;
+  }
+
+  /**
+   * On demand (Settings model picker, Story 91.10): the installed models
+   * that pass the same rule as the status read's found model. Tags in
+   * `exclude` are skipped before the probe cap. `[]` on an unsupported OS,
+   * below the memory floor (no network) or when Ollama does not answer.
+   * Leaves the status cache and listeners untouched. Never throws.
+   */
+  async listUsableModels(exclude: readonly string[] = []): Promise<string[]> {
+    try {
+      if (!this.isOsSupported()) return [];
+      const memory = this.memoryFacts();
+      if (memory.total_memory_gb < memory.memory_floor_gb) return [];
+      const tags = await this.probeTags();
+      if (tags === null) return [];
+      const skip = new Set(exclude.map(normalizeOllamaTag));
+      return await this.usableModels(
+        tags.filter((t) => !skip.has(t.name)),
+        memory.total_memory_gb
+      );
+    } catch (error) {
+      logger.warn('[LocalAIStatus] model listing failed', {
+        error: error instanceof Error ? error.message : String(error),
+      });
+      return [];
+    }
   }
 }

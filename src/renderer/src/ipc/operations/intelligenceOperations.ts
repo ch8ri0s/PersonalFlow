@@ -317,12 +317,27 @@ export interface RelationshipIntelligenceOperations {
 // AI Hardware Operations (ai:* via invoke)
 // =============================================================================
 
+/** Why a model is offered in the Settings picker (Story 91.10). */
+export type LocalModelChoiceKind = 'default' | 'alternative' | 'installed';
+
+export interface LocalModelChoice {
+  model: string;
+  kind: LocalModelChoiceKind;
+}
+
+/** `ai:getLocalModelChoices` result. */
+export interface LocalModelChoices {
+  /** The model in use (`ai.model`, resolved). */
+  current: string;
+  choices: LocalModelChoice[];
+}
+
 /**
  * AI hardware operations available through IPC.
  * Each method corresponds to an IPC channel: ai:${methodName}
  *
- * These provide hardware profiling, Ollama status checking,
- * and local model information for AI capability detection.
+ * These provide hardware profiling, the local AI status, the local model
+ * choice and local model information for AI capability detection.
  */
 export interface AIHardwareOperations {
   /**
@@ -330,13 +345,6 @@ export interface AIHardwareOperations {
    * Channel: ai:getHardwareProfile
    */
   getHardwareProfile: () => Promise<ServiceResult<unknown>>;
-
-  /**
-   * Legacy Ollama install/running flags, derived from the local AI status
-   * (no probe). Removed with the old Settings panels by Story 91.10.
-   * Channel: ai:getOllamaStatus
-   */
-  getOllamaStatus: () => Promise<ServiceResult<unknown>>;
 
   /**
    * The local AI status (eight states, Story 91.2). `recheck` forces a
@@ -353,6 +361,22 @@ export interface AIHardwareOperations {
    * Channel: ai:adoptFoundLocalModel
    */
   adoptFoundLocalModel: (params: {
+    model: string;
+  }) => Promise<ServiceResult<LocalAIStatus>>;
+
+  /**
+   * The Settings model picker (Story 91.10): the model in use and the
+   * models offered (default, alternative at 16 GB+, eligible installed).
+   * Channel: ai:getLocalModelChoices
+   */
+  getLocalModelChoices: () => Promise<ServiceResult<LocalModelChoices>>;
+
+  /**
+   * Save a picked model as `ai.model`; main writes nothing for the current
+   * model or one it no longer offers. Returns the status after it.
+   * Channel: ai:setLocalModel
+   */
+  setLocalModel: (params: {
     model: string;
   }) => Promise<ServiceResult<LocalAIStatus>>;
 

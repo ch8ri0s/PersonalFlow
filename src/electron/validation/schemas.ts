@@ -149,7 +149,6 @@ export {
   aiGetHardwareProfileSchema,
   aiResetHardwareProfileSchema,
   aiGetPendingHardwareRecommendationSchema,
-  aiGetOllamaStatusSchema,
   aiGetLocalAIStatusSchema,
   intelligenceSchemas,
   aiSchemas,

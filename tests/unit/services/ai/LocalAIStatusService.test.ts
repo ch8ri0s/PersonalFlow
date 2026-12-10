@@ -418,6 +418,103 @@ describe('LocalAIStatusService — other model selection', () => {
   });
 });
 
+describe('LocalAIStatusService — listUsableModels (Story 91.10)', () => {
+  it('lists every installed model that fits and has tools, alternative first', async () => {
+    const { service } = makeService({
+      ollama: {
+        version: '9.9.9',
+        tags: [
+          { name: 'zzz:1b', size: 1e9 },
+          { name: 'big:70b', size: 40e9 },
+          { name: 'notools:1b', size: 1e9 },
+          { name: OLLAMA_ALTERNATIVE_MODEL, size: 6.6e9 },
+          { name: 'aaa', size: 1e9 },
+        ],
+        capabilities: {
+          'zzz:1b': ['tools'],
+          'big:70b': ['tools'],
+          'notools:1b': ['completion'],
+          [OLLAMA_ALTERNATIVE_MODEL]: ['tools'],
+          'aaa:latest': ['tools'],
+        },
+      },
+    });
+    expect(await service.listUsableModels()).toEqual([
+      OLLAMA_ALTERNATIVE_MODEL,
+      'aaa:latest',
+      'zzz:1b',
+    ]);
+  });
+
+  it('skips excluded tags before the 8-probe cap', async () => {
+    const tags = Array.from({ length: 9 }, (_, i) => ({
+      name: `m${i}:1b`,
+      size: 1e9,
+    }));
+    const { service, fetch } = makeService({
+      ollama: {
+        version: '9.9.9',
+        tags,
+        capabilities: { 'm8:1b': ['tools'] },
+      },
+    });
+    expect(await service.listUsableModels(['m0:1b'])).toEqual(['m8:1b']);
+    expect(urls(fetch).filter((u) => u === '/api/show')).toHaveLength(8);
+  });
+
+  it('sends at most 8 /api/show calls', async () => {
+    const tags = Array.from({ length: 12 }, (_, i) => ({
+      name: `m${String(i).padStart(2, '0')}:1b`,
+      size: 1e9,
+    }));
+    const capabilities = Object.fromEntries(
+      tags.map((t) => [t.name, ['tools']])
+    );
+    const { service, fetch } = makeService({
+      ollama: { version: '9.9.9', tags, capabilities },
+    });
+    expect(await service.listUsableModels()).toHaveLength(8);
+    expect(urls(fetch).filter((u) => u === '/api/show')).toHaveLength(8);
+  });
+
+  it('is empty when Ollama does not answer', async () => {
+    const refused = makeService({ ollama: { version: '9.9.9' } });
+    refused.fetch.mockRejectedValue(new TypeError('fetch failed'));
+    expect(await refused.service.listUsableModels()).toEqual([]);
+
+    const erroring = makeService({ ollama: { version: '9.9.9' } });
+    erroring.fetch.mockResolvedValue(new Response('{}', { status: 500 }));
+    expect(await erroring.service.listUsableModels()).toEqual([]);
+  });
+
+  it('is empty with no network below the memory floor or on an old OS', async () => {
+    for (const os of [
+      machine({ totalmem: 4 * GIB }),
+      machine({ release: '22.6.0' }),
+    ]) {
+      const { service, fetch } = makeService({
+        os,
+        ollama: {
+          version: '9.9.9',
+          tags: [{ name: 'aaa:1b', size: 1e9 }],
+          capabilities: { 'aaa:1b': ['tools'] },
+        },
+      });
+      expect(await service.listUsableModels()).toEqual([]);
+      expect(fetch).not.toHaveBeenCalled();
+    }
+  });
+
+  it('leaves the status cache and listeners untouched', async () => {
+    const { service } = makeService({});
+    const listener = vi.fn();
+    service.onChange(listener);
+    await service.listUsableModels();
+    expect(service.getCachedStatus()).toBeNull();
+    expect(listener).not.toHaveBeenCalled();
+  });
+});
+
 describe('LocalAIStatusService — flap guard, cache and events', () => {
   it('retries a failed /api/version once when the previous state was ready', async () => {
     const { service, fetch } = makeService({

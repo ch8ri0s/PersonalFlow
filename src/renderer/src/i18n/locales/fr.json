@@ -826,8 +826,7 @@
         "description": "Permettre aux assistants IA de consulter les contacts de votre réseau"
       },
       "aiProviders": {
-        "title": "Fournisseurs IA",
-        "description": "Vérifier que l'IA locale (Ollama) fonctionne"
+        "description": "État de l'IA locale, le modèle utilisé et sa configuration"
       },
       "captureHealth": {
         "title": "Santé des captures",
@@ -1365,7 +1364,7 @@
       "privacy": "Confidentialité",
       "integrations": "Intégrations",
       "ai": "IA et automatisation",
-      "aiProviders": "Fournisseurs IA",
+      "aiProviders": "IA locale",
       "diagnostics": "Diagnostics",
       "sync": "Synchronisation",
       "analytics": "Analytique",
@@ -1875,14 +1874,16 @@
     "loadFailed": "Échec du chargement des paramètres",
     "unexpectedError": "Une erreur inattendue s'est produite",
     "aiProviders": {
-      "ollama": {
-        "title": "Ollama",
-        "description": "Inférence IA locale via Ollama",
-        "running": "En cours d'exécution",
-        "notRunning": "Non démarré",
-        "availableModels": "Modèles disponibles",
-        "helpLink": "Installer Ollama",
-        "checking": "Vérification..."
+      "localAi": {
+        "title": "IA locale",
+        "modelInUse": "Modèle utilisé : {{model}}",
+        "picker": {
+          "legend": "Modèle",
+          "default": "{{model}} (par défaut)",
+          "alternative": "{{model}} : meilleures réponses, plus lent",
+          "installed": "{{model}} (installé)",
+          "current": "{{model}} (utilisé)"
+        }
       }
     }
   },

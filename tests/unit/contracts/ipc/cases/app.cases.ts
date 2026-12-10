@@ -614,11 +614,20 @@ export function appCases(): ContractCase[] {
     ),
     viaClient(
       g(
-        'ai:getOllamaStatus',
-        'aiClient.getOllamaStatus',
-        'src/renderer/src/components/settings/panels/useAIProvidersPanel.ts:20'
+        'ai:getLocalModelChoices',
+        'aiClient.getLocalModelChoices',
+        'src/renderer/src/hooks/ai/useLocalModelChoices.ts:82'
       ),
-      aiClient.getOllamaStatus
+      aiClient.getLocalModelChoices
+    ),
+    viaClient(
+      g(
+        'ai:setLocalModel',
+        'aiClient.setLocalModel',
+        'src/renderer/src/hooks/ai/useLocalModelChoices.ts:123'
+      ),
+      aiClient.setLocalModel,
+      { model: 'qwen3.5:9b-q4_K_M' }
     ),
     viaClient(
       g(

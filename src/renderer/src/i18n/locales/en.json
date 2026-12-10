@@ -1154,8 +1154,7 @@
         "description": "Allow AI assistants to look up contacts from your network"
       },
       "aiProviders": {
-        "title": "AI Providers",
-        "description": "Check that local AI (Ollama) is running"
+        "description": "Local AI status, the model it uses and its setup"
       },
       "captureHealth": {
         "title": "Capture Health",
@@ -1693,7 +1692,7 @@
       "privacy": "Privacy",
       "integrations": "Integrations",
       "ai": "AI & Automation",
-      "aiProviders": "AI Providers",
+      "aiProviders": "Local AI",
       "diagnostics": "Diagnostics",
       "sync": "Synchronization",
       "analytics": "Analytics",
@@ -2203,14 +2202,16 @@
     "loadFailed": "Failed to load settings",
     "unexpectedError": "An unexpected error occurred",
     "aiProviders": {
-      "ollama": {
-        "title": "Ollama",
-        "description": "Local AI inference via Ollama",
-        "running": "Running",
-        "notRunning": "Not running",
-        "availableModels": "Available models",
-        "helpLink": "Install Ollama",
-        "checking": "Checking..."
+      "localAi": {
+        "title": "Local AI",
+        "modelInUse": "Model in use: {{model}}",
+        "picker": {
+          "legend": "Model",
+          "default": "{{model}} (default)",
+          "alternative": "{{model}}: better answers, slower",
+          "installed": "{{model}} (installed)",
+          "current": "{{model}} (in use)"
+        }
       }
     }
   },

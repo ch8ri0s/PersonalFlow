@@ -220,7 +220,6 @@ export const aiCheckHardwareSchema = z.object({});
 export const aiGetHardwareProfileSchema = z.object({});
 export const aiResetHardwareProfileSchema = z.object({});
 export const aiGetPendingHardwareRecommendationSchema = z.object({});
-export const aiGetOllamaStatusSchema = z.object({});
 /** `ai:getLocalAIStatus` (Story 91.2): `recheck` forces a fresh status read. */
 export const aiGetLocalAIStatusSchema = z.object({
   recheck: z.boolean().optional(),
@@ -231,6 +230,17 @@ export const aiGetLocalAIStatusSchema = z.object({
  * as `ai.model` only when a fresh status read still finds it.
  */
 export const aiAdoptFoundLocalModelSchema = z.object({
+  model: z.string().min(1).max(256),
+});
+
+/** `ai:getLocalModelChoices` (Story 91.10): no parameters. */
+export const aiGetLocalModelChoicesSchema = z.object({});
+
+/**
+ * `ai:setLocalModel` (Story 91.10): the picked tag, saved as `ai.model` only
+ * when main's recomputed choices still offer it.
+ */
+export const aiSetLocalModelSchema = z.object({
   model: z.string().min(1).max(256),
 });
 
@@ -277,7 +287,8 @@ export const aiSchemas = {
   getHardwareProfile: aiGetHardwareProfileSchema,
   resetHardwareProfile: aiResetHardwareProfileSchema,
   getPendingHardwareRecommendation: aiGetPendingHardwareRecommendationSchema,
-  getOllamaStatus: aiGetOllamaStatusSchema,
   getLocalAIStatus: aiGetLocalAIStatusSchema,
   adoptFoundLocalModel: aiAdoptFoundLocalModelSchema,
+  getLocalModelChoices: aiGetLocalModelChoicesSchema,
+  setLocalModel: aiSetLocalModelSchema,
 };

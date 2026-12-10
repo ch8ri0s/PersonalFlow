@@ -4583,3 +4583,48 @@ source_spec: `_bmad-output/implementation-artifacts/spec-90-5-search-results-fir
 severity: low
 reason: Story 90.5 keeps "No exact matches" and the create rows when semantic or plain-language rows arrive (FR-L15: the deterministic outcome is never replaced). cmdk selects the first item, so Enter now opens the create-contact modal (pre-filled, nothing saved) instead of the first similar match, which used to hide the create rows. Arrow keys still reach the matches. Decide whether the first AI row should take the initial selection or the create rows should move below the AI groups.
 status: open
+
+### DW-1120: Historical assistant interactions stored as `gmail` no longer count toward "Last contacted"
+
+origin: Story 89.5 build, 2026-12-10
+location: src/database/migrations/20261210000000-last-interaction-recorded-sources-only.ts, src/mcp/plugins/contacts/tools/recordInteraction.ts
+source_spec: `_bmad-output/implementation-artifacts/spec-89-5-last-contacted-counts-only-what-i-or-an-assistant-recorded.md`
+severity: low
+reason: Before Story 89.5, `record-interaction` stored an assistant's `source: 'gmail'` (or `'calendar'`) as given, so those rows look exactly like Gmail-scan or calendar-sync rows. The migration excludes every hidden-source row (AC1 literal), which also drops these assistant-recorded dates from "Last contacted". New writes are stored as `agent`. Recovering the old ones needs a way to tell them apart (e.g. a `source_ref` shape or a creation-path marker) — none is stored today.
+status: open
+
+### DW-1121: Relationship strength recency still counts hidden-source interactions
+
+origin: Story 89.5 build, 2026-12-10
+location: src/repositories/RelationshipScoreRepository.ts (`last_interaction_at`, `interactions_12m` facts), src/services/kg/relationship/relationshipStrengthScoring.ts
+source_spec: `_bmad-output/implementation-artifacts/spec-89-5-last-contacted-counts-only-what-i-or-an-assistant-recorded.md`
+severity: low
+reason: Story 89.5 excludes `HIDDEN_SOURCES` from every "Last contacted" read and write, but relationship-strength scoring reads `contact_interactions` directly and still counts Gmail/Calendar rows in its recency and frequency facts. It shows only a score/band, never a date, so it was left out of scope. Apply the same `recordedSourceSql` filter there (and recompute stored scores) if the score must ignore hidden sources too.
+status: open
+
+### DW-1122: The NL "not contacted in N days" filter leaves out contacts never contacted
+
+origin: Story 89.5 review, 2026-12-10
+location: src/services/kg/intelligence/NLQueryExecutor.ts (`applyPostProcessingFilters`)
+source_spec: `_bmad-output/implementation-artifacts/spec-89-5-last-contacted-counts-only-what-i-or-an-assistant-recorded.md`
+severity: low
+reason: Story 89.5 makes `last_interaction_before_days` read the real `last_interaction_at` (it read a property nothing wrote, so it returned nothing). It keeps the old rule that a contact with no date is excluded. After the 89.5 migration, contacts known only through Gmail or calendar have no date, so "who haven't I contacted in 90 days" does not list them although nobody recorded contact with them. Decide whether "never contacted" should count as "not contacted in N days".
+status: open
+
+### DW-1123: Re-sending a pre-89.5 `gmail` interaction through `record-interaction` adds a second history row
+
+origin: Story 89.5 review, 2026-12-10
+location: src/mcp/plugins/contacts/tools/recordInteraction.ts
+source_spec: `_bmad-output/implementation-artifacts/spec-89-5-last-contacted-counts-only-what-i-or-an-assistant-recorded.md`
+severity: low
+reason: `record-interaction` now stores a hidden source as `agent`, and idempotency is keyed on the stored `(contact_id, source, source_ref)`. A message an assistant recorded as `gmail` before 89.5 and sends again is stored as a new `agent` row, so the contact's history shows it twice ("Last contacted" is unaffected: MAX). Fix by checking for an existing `(contact, requested source, ref)` row before inserting, if duplicates show up in practice.
+status: open
+
+### DW-1124: Changing `HIDDEN_SOURCES` needs a recompute of the stored "Last contacted"
+
+origin: Story 89.5 review, 2026-12-10
+location: src/shared/hiddenSources.ts, src/repositories/helpers/recordedSources.ts
+source_spec: `_bmad-output/implementation-artifacts/spec-89-5-last-contacted-counts-only-what-i-or-an-assistant-recorded.md`
+severity: low
+reason: Readers of raw `contact_interactions` (`getLatestInteraction`, the gap rollup) use the live `HIDDEN_SOURCES`, while `entities.last_interaction_at` is stored and was recomputed once by `20261210000000-last-interaction-recorded-sources-only`. When a source is un-hidden (or another hidden), ship a recompute migration with the list change, or the stored column and the live readers diverge.
+status: open

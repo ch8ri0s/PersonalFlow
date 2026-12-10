@@ -33,6 +33,9 @@ export function rowToEntity(row: any): any {
     updated_at: row.updated_at ? new Date(row.updated_at) : undefined,
     created_by: row.created_by,
     updated_by: row.updated_by,
+    // Story 89.5: the recorded "Last contacted" column (NL recency filter on
+    // graph results).
+    last_interaction_at: row.last_interaction_at ?? undefined,
   };
 }
 

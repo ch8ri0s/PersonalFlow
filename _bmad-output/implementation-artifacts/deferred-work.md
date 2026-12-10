@@ -4514,7 +4514,7 @@ source_spec: `_bmad-output/implementation-artifacts/spec-91-4-in-app-chat-runs-o
 severity: low
 reason: The guided local AI setup (91.9) does not exist yet, and `/onboarding/local-ai` redirects to `/dashboard` after onboarding, so the chat link opens the AI Providers tab. Once 91.9 mounts the guide inside Settings, repoint the link (and the router state) at the guide.
 status: done 2026-12-10
-resolution: Story 91.9 (`spec-91-9-a-guided-local-ai-setup.md`). The chat link now navigates with `localAIGuideRouterState()` (`{openLocalAIGuide: true}`), which the Settings page turns into a `{tab: 'aiProviders', guide: 'localAi'}` request: AI Providers opens with the local AI guide showing. `aiProvidersRouterState` was removed.
+resolution: Story 91.9 (`spec-91-9-a-guided-local-ai-setup.md`, PR #1186). The chat link now navigates with `localAIGuideRouterState()` (`{openLocalAIGuide: true}`), which the Settings page turns into a `{tab: 'aiProviders', guide: 'localAi'}` request: AI Providers opens with the local AI guide showing. `aiProvidersRouterState` was removed.
 
 ## Deferred from: Story 92.7 Approve an assistant at its first connection (2026-12-09)
 
@@ -4646,7 +4646,7 @@ source_spec: `_bmad-output/implementation-artifacts/spec-90-5-search-results-fir
 severity: low
 reason: DW-1050 asked to repoint the palette's setup link at the guide together with the chat's (DW-1010). The guided local AI setup (Story 91.9) is still backlog, so there is nothing to point at. Repoint both links when 91.9 mounts the guide.
 status: done 2026-12-10
-resolution: Story 91.9 (`spec-91-9-a-guided-local-ai-setup.md`). The palette's `handleOpenLocalAISetup` uses `localAIGuideRouterState()` like the chat (DW-1010), and the assistant guide's local-AI link dispatches `navigateToLocalAIGuide()`: all three open Settings → AI Providers with the guide open.
+resolution: Story 91.9 (`spec-91-9-a-guided-local-ai-setup.md`, PR #1186). The palette's `handleOpenLocalAISetup` uses `localAIGuideRouterState()` like the chat (DW-1010), and the assistant guide's local-AI link dispatches `navigateToLocalAIGuide()`: all three open Settings → AI Providers with the guide open.
 
 ### DW-1101: With zero exact matches, Enter in the palette opens "Create contact" even when similar matches are listed
 

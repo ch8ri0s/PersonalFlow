@@ -428,7 +428,7 @@ describe('NLQueryExecutor', () => {
   // ─── Post-processing filter ─────────────────────────────────────────
 
   describe('post-processing filter: last_interaction_before_days', () => {
-    it('filters entities by last_interaction_date in-memory', async () => {
+    it('filters entities by last_interaction_at in-memory', async () => {
       const recentDate = new Date();
       recentDate.setDate(recentDate.getDate() - 10); // 10 days ago
 
@@ -443,9 +443,8 @@ describe('NLQueryExecutor', () => {
               id: 'recent',
               type: 'Contact',
               name: 'Recent Contact',
-              properties: {
-                last_interaction_date: recentDate.toISOString(),
-              },
+              properties: {},
+              last_interaction_at: recentDate.toISOString(),
             },
             score: 1.0,
           },
@@ -455,8 +454,10 @@ describe('NLQueryExecutor', () => {
               type: 'Contact',
               name: 'Old Contact',
               properties: {
-                last_interaction_date: oldDate.toISOString(),
+                // Story 89.5: a properties key is not the column — ignored.
+                last_interaction_date: recentDate.toISOString(),
               },
+              last_interaction_at: oldDate.toISOString(),
             },
             score: 0.8,
           },
@@ -486,6 +487,72 @@ describe('NLQueryExecutor', () => {
       expect(ids).toContain('old');
       expect(ids).not.toContain('no-interaction');
       expect(result.total).toBe(1);
+    });
+
+    it('reads last_interaction_at on semantic and graph results too', async () => {
+      const oldIso = new Date(Date.now() - 200 * 86_400_000).toISOString();
+      const recentIso = new Date(Date.now() - 5 * 86_400_000).toISOString();
+
+      searchService.semanticSearch.mockResolvedValueOnce({
+        success: true,
+        data: [
+          {
+            entity: {
+              id: 'sem-old',
+              type: 'Contact',
+              name: 'Old',
+              properties: {},
+              last_interaction_at: oldIso,
+            },
+            similarity: 0.9,
+          },
+          {
+            entity: {
+              id: 'sem-recent',
+              type: 'Contact',
+              name: 'Recent',
+              properties: {},
+              last_interaction_at: recentIso,
+            },
+            similarity: 0.8,
+          },
+        ],
+      });
+      const semantic = await executor.execute(
+        basePlan({
+          query_type: 'semantic',
+          filters: { last_interaction_before_days: 90 },
+        })
+      );
+      expect(semantic.results.map((r) => r.entity_id)).toEqual(['sem-old']);
+      expect(semantic.results[0].last_interaction_at).toBe(oldIso);
+
+      searchService.fullTextSearch.mockResolvedValueOnce({
+        success: true,
+        data: [makeFTSResult('seed1', 'Seed')],
+      });
+      relationshipService.traverseRelations.mockResolvedValueOnce({
+        success: true,
+        data: [
+          {
+            ...makeTraversedEntity('g-old', 'Old'),
+            last_interaction_at: oldIso,
+          },
+          {
+            ...makeTraversedEntity('g-recent', 'Recent'),
+            last_interaction_at: recentIso,
+          },
+          makeTraversedEntity('g-none', 'None'),
+        ],
+      });
+      const graph = await executor.execute(
+        basePlan({
+          query_type: 'graph',
+          search_terms: ['test'],
+          filters: { last_interaction_before_days: 90 },
+        })
+      );
+      expect(graph.results.map((r) => r.entity_id)).toEqual(['g-old']);
     });
   });
 

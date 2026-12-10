@@ -326,6 +326,18 @@ describe('bulkImportHelpers', () => {
       ]);
     });
 
+    it('skips a column the user set to "don\'t import" (mapped_to_field: null)', () => {
+      const rows = [{ csv_first: 'John', notes: 'skip me' }];
+      const mappings = [
+        { csv_column_name: 'csv_first', mapped_to_field: 'first_name' },
+        { csv_column_name: 'notes', mapped_to_field: null },
+      ];
+
+      const result = applyColumnMappings(rows, mappings);
+
+      expect(result).toEqual([{ first_name: 'John' }]);
+    });
+
     it('drops a row whose only present columns are unmapped (no mapped_to_field)', () => {
       const rows = [{ ignored_col: 'value' }];
       const mappings = [{ csv_column_name: 'ignored_col' }]; // no mapped_to_field

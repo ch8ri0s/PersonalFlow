@@ -194,6 +194,16 @@ describe('GapRollupRepository', () => {
         { contact_id: 'c-1', occurred_at: '2026-12-31T00:00:00.000Z' },
       ]);
     });
+
+    it('skips hidden-source rows (Story 89.5)', () => {
+      seed.interaction('i-agent', 'c-1', '2026-01-01T00:00:00.000Z', 'agent');
+      seed.interaction('i-gmail', 'c-1', '2026-06-01T00:00:00.000Z', 'gmail');
+      seed.interaction('i-cal', 'c-2', '2026-06-01T00:00:00.000Z', 'calendar');
+
+      expect(repo.getLatestInteractions('2026-12-31T00:00:00.000Z')).toEqual([
+        { contact_id: 'c-1', occurred_at: '2026-01-01T00:00:00.000Z' },
+      ]);
+    });
   });
 
   it('propagates an SQL error instead of returning an empty result', () => {

@@ -86,11 +86,13 @@ export interface Entity {
    */
   last_verified_at?: string;
   /**
-   * Story 55.5: timestamp of the most-recent durable interaction (Gmail email /
-   * calendar meeting), denormalized from `contact_interactions`. Maintained by a
-   * single MAX-guarded UPDATE in `ContactInteractionRepository.recordInteraction`
-   * and backed by `idx_entities_last_interaction`. NULL = never interacted
-   * (sorts last). Drives the LIVE `sort=last_interaction` on `kg:entity:getByType`.
+   * Story 55.5: timestamp of the most-recent durable interaction, denormalized
+   * from `contact_interactions`. Maintained by a single MAX-guarded UPDATE in
+   * `ContactInteractionRepository.recordInteraction` and backed by
+   * `idx_entities_last_interaction`. NULL = never interacted (sorts last).
+   * Drives the LIVE `sort=last_interaction` on `kg:entity:getByType`.
+   * Story 89.5: counts only recorded sources (the user or an assistant) —
+   * hidden-source rows (Gmail, Calendar) never feed it.
    */
   last_interaction_at?: string;
   /** Story 55.5: `interaction_type` of the most-recent interaction (`'email'` / `'meeting'`). */

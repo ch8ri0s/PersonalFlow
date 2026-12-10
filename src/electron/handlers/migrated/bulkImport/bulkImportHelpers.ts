@@ -134,7 +134,8 @@ export function applyColumnMappings(
   rows: any[],
   mappings: Array<{
     csv_column_name: string;
-    mapped_to_field?: string;
+    /** null / absent = the user chose "don't import" for this column. */
+    mapped_to_field?: string | null;
   }>
 ): any[] {
   const transformedData: any[] = [];

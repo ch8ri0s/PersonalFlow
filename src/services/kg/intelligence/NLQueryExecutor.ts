@@ -52,6 +52,7 @@ interface TraversedEntity {
   type: string;
   name: string | null;
   properties: Record<string, unknown>;
+  last_interaction_at?: string;
 }
 
 export class NLQueryExecutor {
@@ -192,6 +193,7 @@ export class NLQueryExecutor {
       entity_type: item.entity.type as NLQueryResultItem['entity_type'],
       properties: item.entity.properties || {},
       score: item.score,
+      last_interaction_at: item.entity.last_interaction_at,
     }));
   }
 
@@ -221,6 +223,7 @@ export class NLQueryExecutor {
       entity_type: item.entity.type as NLQueryResultItem['entity_type'],
       properties: item.entity.properties || {},
       score: item.similarity ?? item.score,
+      last_interaction_at: item.entity.last_interaction_at,
     }));
   }
 
@@ -334,6 +337,7 @@ export class NLQueryExecutor {
             entity_type:
               (entity.type as NLQueryResultItem['entity_type']) || 'Contact',
             properties: entity.properties || {},
+            last_interaction_at: entity.last_interaction_at,
           });
         }
       }
@@ -371,7 +375,10 @@ export class NLQueryExecutor {
   ): NLQueryResultItem[] {
     let filtered = items;
 
-    // Filter by last_interaction_before_days (in-memory)
+    // Filter by last_interaction_before_days (in-memory). Story 89.5: reads
+    // `entities.last_interaction_at` ("Last contacted", recorded sources
+    // only), carried on each item — `properties.last_interaction_date` was
+    // never written, so the filter used to return nothing.
     if (plan.filters?.last_interaction_before_days) {
       const cutoffDate = new Date();
       cutoffDate.setDate(
@@ -379,8 +386,7 @@ export class NLQueryExecutor {
       );
 
       filtered = filtered.filter((item) => {
-        const lastInteraction = (item.properties as Record<string, string>)
-          .last_interaction_date;
+        const lastInteraction = item.last_interaction_at;
         if (!lastInteraction) return false; // Exclude entities with no interaction data
         const interactionTime = new Date(lastInteraction).getTime();
         if (Number.isNaN(interactionTime)) return false; // Exclude malformed dates

@@ -491,11 +491,12 @@ export interface ActivityOperations {
   getRecent: (params?: {
     limit?: number;
   }) => Promise<ServiceResult<ActivitySummary[]>>;
+  // Raw preload shape: activityDirectClient snake-cases `activityId` on the way in.
   cancel: (params: {
-    activityId: string;
+    activity_id: string;
   }) => Promise<ServiceResult<{ cancelled: boolean }>>;
   retry: (params: {
-    activityId: string;
+    activity_id: string;
   }) => Promise<ServiceResult<ActivitySummary>>;
   onProgress: (
     callback: (event: ActivityProgressEvent) => void

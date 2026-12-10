@@ -53,6 +53,7 @@ const mockSetSetting = vi.fn().mockResolvedValue({ success: true });
 const mockGetSetting = vi.fn().mockResolvedValue({ success: false });
 const mockGetLocalAIStatus = vi.fn();
 const mockCanChat = vi.fn();
+const mockAdoptFoundLocalModel = vi.fn();
 const mockServices = {
   db: {},
   kgSettingsService: {
@@ -62,6 +63,7 @@ const mockServices = {
   aiProviderManager: {
     getLocalAIStatus: mockGetLocalAIStatus,
     canChat: mockCanChat,
+    adoptFoundLocalModel: mockAdoptFoundLocalModel,
   },
 } as any;
 
@@ -106,6 +108,53 @@ describe('aiProviderHandlers', () => {
     expect(channels).toContain('ai:resetUsage');
     expect(channels).toContain('ai:getLocalAIStatus');
     expect(channels).toContain('ai:getOllamaStatus');
+    expect(channels).toContain('ai:adoptFoundLocalModel');
+  });
+
+  // ── Use this model (Story 91.9) ──
+
+  it('ai:adoptFoundLocalModel passes the model to the manager and returns its status', async () => {
+    const status = makeLocalAIStatus('ready', { model: 'llama3.2:3b' });
+    mockAdoptFoundLocalModel.mockResolvedValue(status);
+
+    const result = await handlers['ai:adoptFoundLocalModel'](
+      { model: 'llama3.2:3b' },
+      {} as any,
+      {} as any
+    );
+
+    expect(mockAdoptFoundLocalModel).toHaveBeenCalledWith('llama3.2:3b');
+    expect(result).toEqual({ success: true, data: status });
+  });
+
+  it('ai:adoptFoundLocalModel is rate limited at 30/min and needs a model', () => {
+    const config = mockRegister.mock.calls
+      .map((call: any[]) => call[0])
+      .find((c: any) => c.channel === 'ai:adoptFoundLocalModel');
+    expect(config.rateLimit).toEqual({ maxRequests: 30, windowMs: 60000 });
+    expect(config.schema.safeParse({ model: 'llama3.2:3b' }).success).toBe(
+      true
+    );
+    expect(config.schema.safeParse({ model: '' }).success).toBe(false);
+    expect(config.schema.safeParse({}).success).toBe(false);
+  });
+
+  it('ai:adoptFoundLocalModel without a manager is SERVICE_UNAVAILABLE', async () => {
+    mockRegister.mockReset();
+    registerAiProviderHandlers(mockFactory, {
+      ...mockServices,
+      aiProviderManager: null,
+    });
+    const config = mockRegister.mock.calls
+      .map((call: any[]) => call[0])
+      .find((c: any) => c.channel === 'ai:adoptFoundLocalModel');
+    const result = await bindServiceRequirement(config)(
+      { model: 'llama3.2:3b' },
+      {} as any,
+      {} as any
+    );
+    expect(result.success).toBe(false);
+    expect(mockAdoptFoundLocalModel).not.toHaveBeenCalled();
   });
 
   // ── Local AI status (Story 91.2) ──

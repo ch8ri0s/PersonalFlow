@@ -35,7 +35,10 @@ import type {
   IntegrationActions,
 } from '../../components/settings/types';
 import type { Settings } from '../../hooks/app/useSettings';
-import type { PrivacyNavigationTarget } from './useSettingsNavigateListener';
+import type {
+  LocalAIGuideRequest,
+  PrivacyNavigationTarget,
+} from './useSettingsNavigateListener';
 
 interface SettingsTabsProps {
   activeTab: string;
@@ -49,6 +52,8 @@ interface SettingsTabsProps {
   integrationActions: IntegrationActions;
   /** Section/entry requested by a deep link (Story 69.9). */
   privacyTarget?: PrivacyNavigationTarget | null;
+  /** Opens the local AI guide in AI Providers (Story 91.9). */
+  localAIGuideRequest?: LocalAIGuideRequest | null;
 }
 
 export const SettingsTabs: React.FC<SettingsTabsProps> = ({
@@ -62,6 +67,7 @@ export const SettingsTabs: React.FC<SettingsTabsProps> = ({
   integrationServices,
   integrationActions,
   privacyTarget = null,
+  localAIGuideRequest = null,
 }) => {
   const { tSettings } = useTranslation();
 
@@ -180,7 +186,7 @@ export const SettingsTabs: React.FC<SettingsTabsProps> = ({
           value="aiProviders"
           data-testid="page-settings-aiProviders-panel"
         >
-          <AIProvidersPanel />
+          <AIProvidersPanel localAIGuideRequest={localAIGuideRequest} />
         </TabsContent>
 
         <TabsContent

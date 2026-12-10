@@ -56,7 +56,7 @@ vi.mock('../../../../../src/renderer/src/ipc/chatClient', () => ({
 import AIContextualChat from '../../../../../src/renderer/src/components/AIAssistant/components/AIContextualChat';
 import { __resetWindowChatSessionForTests } from '../../../../../src/renderer/src/components/AIAssistant/hooks/useChatMessages';
 import { useUIStore } from '../../../../../src/renderer/src/stores/uiStore';
-import { isAiProvidersRouterState } from '../../../../../src/renderer/src/pages/settings/settingsNavigation';
+import { isLocalAIGuideRouterState } from '../../../../../src/renderer/src/pages/settings/settingsNavigation';
 
 function makeStatus(overrides: Partial<LocalAIStatus> = {}): LocalAIStatus {
   return {
@@ -165,7 +165,7 @@ describe('AIContextualChat — local AI status (Story 91.4)', () => {
     expect(input()).not.toBeDisabled();
   });
 
-  it('the link opens Settings with the AI Providers router state', async () => {
+  it('the link opens Settings on the local AI guide (Story 91.9)', async () => {
     const navigateClassic = vi.fn();
     useUIStore.setState({ navigateClassic });
     getLocalAIStatus.mockResolvedValue({
@@ -179,7 +179,7 @@ describe('AIContextualChat — local AI status (Story 91.4)', () => {
     expect(navigateClassic).toHaveBeenCalledTimes(1);
     const [path, state] = navigateClassic.mock.calls[0];
     expect(path).toBe('/settings');
-    expect(isAiProvidersRouterState(state)).toBe(true);
+    expect(isLocalAIGuideRouterState(state)).toBe(true);
   });
 
   it('a failed send while not_running replies with the not-ready line, not the error', async () => {

@@ -498,8 +498,9 @@ export class GapAnalysisService {
    * `contact_interactions` row (when an interaction reader is wired), and the
    * creation time of the newest note.
    *
-   * `contact_interactions` and `last_interaction_at` hold Gmail, Calendar
-   * (meeting start time) and MCP interactions. Notes never reach
+   * Both interaction reads count only recorded sources: the column and the
+   * reader skip hidden-source rows (Gmail, Calendar — Story 89.5), so they
+   * reflect what the user or an assistant (MCP) recorded. Notes never reach
    * `contact_interactions`, so they are read through `has_note`. A note is
    * dated by the Note entity itself, not by its relation: a merge re-creates
    * the relation, which would make an old note look new. `participated_in` is

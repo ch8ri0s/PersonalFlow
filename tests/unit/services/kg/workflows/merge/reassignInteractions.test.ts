@@ -37,7 +37,7 @@ describe('reassignInteractions', () => {
       .run(
         id,
         contactId,
-        row.source ?? 'gmail',
+        row.source ?? 'agent',
         row.type ?? 'email',
         row.at,
         row.ref
@@ -104,7 +104,7 @@ describe('reassignInteractions', () => {
       seed('s1', 'survivor', { at: '2026-01-01T00:00:00.000Z', ref: 'm-s1' });
       seed('a1', 'loser1', { at: '2026-02-01T00:00:00.000Z', ref: 'm-a1' });
       seed('b1', 'loser2', {
-        source: 'calendar',
+        source: 'manual',
         type: 'meeting',
         at: '2026-03-01T00:00:00.000Z',
         ref: 'evt-b1',

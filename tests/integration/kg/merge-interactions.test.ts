@@ -25,7 +25,7 @@ import {
 } from '../../../src/repositories/ContactSnapshotRepository';
 
 interface Seed {
-  source: 'gmail' | 'calendar';
+  source: 'agent' | 'manual';
   at: string;
   ref: string;
 }
@@ -67,7 +67,7 @@ describe('Merge re-homes contact_interactions (DW-55/DW-59)', () => {
     interactions.recordInteraction({
       contact_id: contactId,
       source: seed.source,
-      interaction_type: seed.source === 'gmail' ? 'email' : 'meeting',
+      interaction_type: seed.source === 'agent' ? 'email' : 'meeting',
       occurred_at: seed.at,
       source_ref: seed.ref,
     });
@@ -114,17 +114,17 @@ describe('Merge re-homes contact_interactions (DW-55/DW-59)', () => {
     const survivor = await createContact('Survivor');
     const loser = await createContact('Loser');
     const survivorOwn = record(survivor, {
-      source: 'gmail',
+      source: 'agent',
       at: '2026-01-10T09:00:00.000Z',
       ref: 'msg-survivor',
     });
     const loserEmail = record(loser, {
-      source: 'gmail',
+      source: 'agent',
       at: '2026-02-01T09:00:00.000Z',
       ref: 'msg-loser',
     });
     const loserMeeting = record(loser, {
-      source: 'calendar',
+      source: 'manual',
       at: '2026-03-05T14:00:00.000Z',
       ref: 'evt-loser',
     });
@@ -182,14 +182,14 @@ describe('Merge re-homes contact_interactions (DW-55/DW-59)', () => {
     const survivor = await createContact('Survivor');
     const loser = await createContact('Loser');
     const shared: Seed = {
-      source: 'calendar',
+      source: 'manual',
       at: '2026-04-01T10:00:00.000Z',
       ref: 'evt-both-attended',
     };
     const survivorShared = record(survivor, shared);
     const loserShared = record(loser, shared);
     const loserOnly = record(loser, {
-      source: 'gmail',
+      source: 'agent',
       at: '2026-02-01T09:00:00.000Z',
       ref: 'msg-loser',
     });
@@ -213,7 +213,7 @@ describe('Merge re-homes contact_interactions (DW-55/DW-59)', () => {
     const merged = await merge(pair.survivor, [pair.loser]);
     // Recorded on the survivor after the merge: not the loser's, must stay.
     const postMerge = record(pair.survivor, {
-      source: 'gmail',
+      source: 'agent',
       at: '2026-02-15T08:00:00.000Z',
       ref: 'msg-after-merge',
     });
@@ -221,7 +221,7 @@ describe('Merge re-homes contact_interactions (DW-55/DW-59)', () => {
     // recordInteraction's is_current guard skips the bump. Only the undo
     // recompute of the restored contact can surface it.
     const whileMerged = record(pair.loser, {
-      source: 'gmail',
+      source: 'agent',
       at: '2026-03-20T08:00:00.000Z',
       ref: 'msg-to-dead-loser',
     });
@@ -317,14 +317,14 @@ describe('Merge re-homes contact_interactions (DW-55/DW-59)', () => {
     const loser1 = await createContact('LoserOne');
     const loser2 = await createContact('LoserTwo');
     const team: Seed = {
-      source: 'calendar',
+      source: 'manual',
       at: '2026-05-20T10:00:00.000Z',
       ref: 'evt-team-sync',
     };
     const loser1Team = record(loser1, team);
     const loser2Team = record(loser2, team);
     const loser2Mail = record(loser2, {
-      source: 'gmail',
+      source: 'agent',
       at: '2026-05-01T10:00:00.000Z',
       ref: 'msg-l2',
     });

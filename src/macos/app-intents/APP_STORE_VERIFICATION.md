@@ -109,7 +109,7 @@
 #### AddContactIntent.swift
 | String | Location | Status | i18n Key |
 |--------|----------|--------|----------|
-| "Add contact to PersonalFlow" | title | ✅ LocalizedStringResource | "intent.addContact.title" |
+| "Add contact to PersonalFLOW" | title | ✅ LocalizedStringResource | "intent.addContact.title" |
 | "Add a contact from a URL..." | description | ✅ LocalizedStringResource | "intent.addContact.description" |
 | "URL or vCard" | parameter title | ✅ LocalizedStringResource | "intent.addContact.parameter.source" |
 | "Please provide a URL or vCard" | error | ⚠️ HARDCODED | Needs i18n |
@@ -161,8 +161,8 @@ Example strings file structure:
 /* AddContactIntent */
 "intent.addContact.parameter.source.error.empty" = "Please provide a URL or vCard.";
 "intent.addContact.parameter.source.error.invalid" = "Please provide a valid URL or vCard.";
-"intent.addContact.success.queued" = "Contact queued. PersonalFlow will process it when it launches. (Queue: %d)";
-"intent.addContact.success" = "✓ Contact added. It will appear in PersonalFlow.";
+"intent.addContact.success.queued" = "Contact queued. PersonalFLOW will process it when it launches. (Queue: %d)";
+"intent.addContact.success" = "✓ Contact added. It will appear in PersonalFLOW.";
 ```
 
 ---

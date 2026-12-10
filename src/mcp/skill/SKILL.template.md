@@ -32,7 +32,7 @@ should search.
 
 For "what am I missing" or data-cleanup questions, call `gap-analysis`: with a
 `contact_id` it lists that contact's gaps, without one it returns the counts
-and prioritized list of the What to Fix view, for the records you may see.
+and the prioritized list of contacts with gaps, for the records you may see.
 It is the only definition of missing data; do not invent your own.
 
 ## Access levels

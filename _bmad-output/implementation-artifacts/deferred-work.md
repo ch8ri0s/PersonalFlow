@@ -4761,6 +4761,25 @@ severity: medium
 reason: FR-L11 says "Last contacted" reflects interactions recorded by the user or an assistant. After Story 89.5 the only writers that move `entities.last_interaction_at` are assistant `record-interaction` calls (hidden Gmail/calendar ingest no longer does). The in-app "Log an interaction" action on a stale-interaction gap opens the Notes tab: a note counts toward gap-analysis recency (`has_note`), but it never reaches `contact_interactions`, so "Last contacted", engagement suggestions and the NL filter do not move when the user logs one. Add a user path (e.g. a "Log interaction" control writing `recordInteraction` with source `manual`/`user`) or have note creation feed the column.
 status: open
 
+## Deferred from: Story 89.4 Assistants are never pointed to a hidden source (2026-12-10)
+
+### DW-1080: The hidden-source check exempts the LinkedIn URL contact field
+
+origin: Story 89.4 spec decision, 2026-12-10
+location: tests/helpers/hiddenSourceText.ts (`HIDDEN_SOURCE_PATTERNS.linkedin`), src/mcp/catalog/entries.ts (`add-contact` / `update-contact` `linkedin_url`)
+source_spec: `_bmad-output/implementation-artifacts/spec-89-4-assistants-are-never-pointed-to-a-hidden-source.md`
+severity: low
+reason: The contact field `linkedin_url` and its wording "LinkedIn URL" / "LinkedIn profile URL" are contact data the epic keeps editable, not the hidden LinkedIn extension, so the AD-31 matcher exempts exactly those three forms (and SKILL.md keeps "LinkedIn URL"). If product decides the word "LinkedIn" must disappear from every assistant surface, rename the field's wording (e.g. "profile URL") and drop the exemption; the input key `linkedin_url` stays (renaming it breaks hosts holding the schema, AD-27).
+status: open
+
+### DW-1081: The in-app gap surfaces still show `missing_linkedin`
+
+origin: Story 89.4 spec, 2026-12-10
+location: src/services/kg/intelligence/InsightsService.ts (`gapAnalysis` / `gapRollup` / `gapReview`), the What to Fix list and the profile panel, the IPC gap schemas
+source_spec: `_bmad-output/implementation-artifacts/spec-89-4-assistants-are-never-pointed-to-a-hidden-source.md`
+severity: low
+reason: Story 89.4 drops gap types tied to a hidden source (`HIDDEN_GAP_TYPES`, today `missing_linkedin`) on the agent read path only (`AgentReadService`). The in-app What to Fix list, its count badge and the profile panel still report and count a missing LinkedIn profile while the LinkedIn source is hidden. Apply the same exclusion there (`computeGapReview` already takes `exclude_gap_types`; the rollup and per-contact reads need the filter and the renderer its copy) if the hidden source should vanish from the app too.
+
 ### DW-1131: Service methods left without a caller by the IPC dead-channel cleanup
 
 origin: IPC dead-channel cleanup (follow-up to #1180), 2026-12-10

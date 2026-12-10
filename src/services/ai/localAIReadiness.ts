@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: EUPL-1.2
 /**
  * Local AI readiness gate shared by the generation callers (Stories 91.5,
- * 91.7). A leaf module (no imports), so handlers can wire the gate without
+ * 91.7, 91.8). A leaf module (no imports), so handlers can wire the gate without
  * loading the services that use it.
  */
 
@@ -27,4 +27,31 @@ export function readinessFromLocalAIStatus(
     isGenerationReady: async () =>
       (await reader.getLocalAIStatus()).state === 'ready',
   };
+}
+
+/** Duck check: the value exposes the one status read (test doubles may not). */
+export function hasLocalAIStatusReader(
+  value: unknown
+): value is LocalAIStatusReader {
+  return (
+    typeof (value as Partial<LocalAIStatusReader> | null | undefined)
+      ?.getLocalAIStatus === 'function'
+  );
+}
+
+/**
+ * Story 91.8: `true` when `value` has no status read (test doubles, old
+ * wiring → ungated) or the read says `ready`; a read that throws is not
+ * ready.
+ */
+export async function isReadyOrUngated(value: unknown): Promise<boolean> {
+  const readiness = readinessFromLocalAIStatus(
+    hasLocalAIStatusReader(value) ? value : undefined
+  );
+  if (!readiness) return true;
+  try {
+    return await readiness.isGenerationReady();
+  } catch {
+    return false;
+  }
 }

@@ -99,28 +99,34 @@ export function convertToEntityFormat(extracted: any): Entity {
 }
 
 /**
- * Create duplication analysis result from similarity score
+ * Embedding-only dedup verdict (Story 91.8): the cosine is kept as
+ * `confidence`, but a guess is never a merge verdict — `isDuplicate: false`
+ * and the pair goes to review.
  */
-export function createDuplicationResult(
+export function createReviewDuplicationResult(
   similarity: number,
   method: string
 ): DuplicationAnalysis {
   return {
-    isDuplicate: similarity > 0.85,
+    isDuplicate: false,
     confidence: similarity,
-    reasoning: `Embedding-based similarity: ${(similarity * 100).toFixed(1)}%`,
+    reasoning: `Embedding-based similarity: ${(similarity * 100).toFixed(1)}% (no AI verdict, needs review)`,
     method,
+    requiresReview: true,
   };
 }
 
 /**
- * Create error duplication result
+ * Create error duplication result (always for review, Story 91.8).
  */
-export function createErrorDuplicationResult(): DuplicationAnalysis {
+export function createErrorDuplicationResult(
+  reasoning = 'Analysis failed'
+): DuplicationAnalysis {
   return {
     isDuplicate: false,
     confidence: 0,
-    reasoning: 'Analysis failed',
+    reasoning,
     method: 'error',
+    requiresReview: true,
   };
 }

@@ -15,7 +15,11 @@
  *  - the creation-time check scores a new contact whose second email is the
  *    candidate's only one as an email match;
  *  - DW-359: a shared role mailbox (info@) is no email evidence on the
- *    sweep and the scan.
+ *    sweep and the scan;
+ *  - Story 91.8 (AD-29): a mid-band pair with local AI not `ready` goes to
+ *    review on the sweep (even with `autoMerge: true`) and the creation-time
+ *    check — the live paths are deterministic and never consult the dedup
+ *    LLM band.
  */
 import {
   describe,
@@ -53,6 +57,9 @@ import { up as upContactSourceRecords } from '../../../src/database/migrations/2
 import { up as upSourceOnContactSourceRecords } from '../../../src/database/migrations/20260920000000-add-source-to-contact-source-records';
 import { up as upContactBlockingKeys } from '../../../src/database/migrations/20260709000000-add-contact-blocking-keys';
 import { up as upContactBlockingKeyValues } from '../../../src/database/migrations/20261125120000-add-contact-blocking-key-values';
+import { DEFAULT_DEDUP_CONFIG } from '../../../src/services/kg/workflows/deduplication/config/DeduplicationConfig';
+import { AIProviderManager } from '../../../src/services/ai/AIProviderManager';
+import { DuplicationIntelligenceService } from '../../../src/services/kg/intelligence/DuplicationIntelligenceService';
 
 const A_ID = '00000000-0000-4000-8000-00000000000a';
 const B_ID = '00000000-0000-4000-8000-00000000000b';
@@ -154,7 +161,9 @@ describe('DW-358: one pair builder and live-record same-source on every dedup pa
     };
   }
 
-  function createSweep(): HistoricalDedupSweep {
+  function createSweep(
+    mergeEntities: EntityMergeService['mergeEntities'] = vi.fn()
+  ): HistoricalDedupSweep {
     return new HistoricalDedupSweep({
       db: dbAccess,
       matcher,
@@ -164,7 +173,7 @@ describe('DW-358: one pair builder and live-record same-source on every dedup pa
       ),
       duplicateGroupRepo: new DuplicateGroupRepository(dbAccess),
       entityMergeService: {
-        mergeEntities: vi.fn(),
+        mergeEntities,
       } as unknown as EntityMergeService,
       sourceRecordRepo,
     });
@@ -502,5 +511,116 @@ describe('DW-358: one pair builder and live-record same-source on every dedup pa
     const [newRecord, candidateRecord] = scorePair.mock.calls[0];
     expect(newRecord.email).toBe('Anna.Muster@work.ch');
     expect(candidateRecord.email).toBe('anna.muster@work.ch');
+  });
+
+  describe('Story 91.8: a mid-band pair goes to review without AI (status not ready, never read by the live paths)', () => {
+    const { autoMerge: AUTO, reviewThreshold: REVIEW } =
+      DEFAULT_DEDUP_CONFIG.thresholds;
+    const anna = {
+      first_name: 'Anna',
+      last_name: 'Muster',
+      company: 'Acme AG',
+      phone: '+41 79 111 22 33',
+    };
+    // Same name, different company, a phone on one side only: mid-band (≈ 0.88).
+    const annaB = {
+      first_name: 'Anna',
+      last_name: 'Muster',
+      company: 'Globex GmbH',
+    };
+
+    function spyOnTheBand() {
+      // Local AI is not ready. The live paths are deterministic and never
+      // read the status or reach the band, so this stub cannot change their
+      // outcome: the test pins that a mid-band pair is reviewed without AI.
+      const statusRead = vi
+        .spyOn(AIProviderManager.prototype, 'getLocalAIStatus')
+        .mockResolvedValue({ state: 'not_running' } as never);
+      const managerBand = vi.spyOn(
+        AIProviderManager.prototype,
+        'analyzeForDuplication'
+      );
+      const serviceBand = vi.spyOn(
+        DuplicationIntelligenceService.prototype,
+        'analyzeDuplication'
+      );
+      return { statusRead, managerBand, serviceBand };
+    }
+
+    test('the sweep with autoMerge: true queues it for review and never merges; the scan bands it review', async () => {
+      const band = spyOnTheBand();
+      seedContact(A_ID, anna);
+      seedContact(B_ID, annaB);
+      // Live records from different connectors on both sides, so the sweep's
+      // source-safety guard is NOT what keeps the pair from merging.
+      sourceRecord({ entityId: A_ID, connector: 'apple', remoteId: 'am-a' });
+      sourceRecord({ entityId: B_ID, connector: 'gmail', remoteId: 'am-b' });
+      const mergeEntities = vi.fn();
+
+      const result = await createSweep(mergeEntities).run({ autoMerge: true });
+
+      const { result: scored } = scoredPair();
+      expect(scored.sameSource).toBe(false);
+      expect(scored.band).toBe('review');
+      expect(scored.overall).toBeGreaterThanOrEqual(REVIEW);
+      expect(scored.overall).toBeLessThan(AUTO);
+      expect(mergeEntities).not.toHaveBeenCalled();
+      expect(result.autoMerged).toBe(0);
+      expect(result.queued).toBe(1);
+
+      // The queued review group is pending, deterministic and carries no
+      // `llm_verified` anywhere; both contacts are still current.
+      const groups = db
+        .prepare('SELECT * FROM duplicate_groups')
+        .all() as Array<Record<string, unknown>>;
+      expect(groups).toHaveLength(1);
+      expect(groups[0]).toMatchObject({
+        status: 'pending',
+        detection_method: 'fuzzy',
+      });
+      const members = db
+        .prepare('SELECT * FROM duplicate_group_members')
+        .all() as Array<Record<string, unknown>>;
+      expect(members.map((m) => m.entity_id).sort()).toEqual([A_ID, B_ID]);
+      expect(JSON.stringify([groups, members])).not.toContain('llm_verified');
+      const current = db
+        .prepare('SELECT COUNT(*) AS n FROM entities WHERE is_current = 1')
+        .get() as { n: number };
+      expect(current.n).toBe(2);
+
+      // The scan bands the same pair review, too.
+      scorePair.mockClear();
+      await runScan();
+      expect(scoredPair().result.band).toBe('review');
+
+      expect(band.managerBand).not.toHaveBeenCalled();
+      expect(band.serviceBand).not.toHaveBeenCalled();
+      expect(band.statusRead).not.toHaveBeenCalled();
+    });
+
+    test('the creation-time check bands it review', () => {
+      const band = spyOnTheBand();
+      const candidate = {
+        id: B_ID,
+        type: 'Contact',
+        name: 'Anna Muster',
+        properties: { ...annaB, source: 'gmail' },
+      } as unknown as Entity;
+
+      const result = scoreBestMatchCandidate(
+        matcher,
+        { ...anna, source: 'apple' } as never,
+        candidate
+      );
+
+      expect(result).not.toBeNull();
+      expect(result!.sameSource).toBe(false);
+      expect(result!.band).toBe('review');
+      expect(result!.overall).toBeGreaterThanOrEqual(REVIEW);
+      expect(result!.overall).toBeLessThan(AUTO);
+      expect(band.managerBand).not.toHaveBeenCalled();
+      expect(band.serviceBand).not.toHaveBeenCalled();
+      expect(band.statusRead).not.toHaveBeenCalled();
+    });
   });
 });

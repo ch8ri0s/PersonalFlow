@@ -4191,6 +4191,7 @@ source_spec: `_bmad-output/implementation-artifacts/spec-91-1-one-generation-por
 severity: medium
 reason: After AD-29 both branches generate on Ollama through the port, so `ai.useRegistryForExtraction` / `ai.useRegistryForDedup` / `ai.localModelDeleted` now only pick between two prompt/schema variants with different method labels (`llm-registry` vs `ollama-llm`). With a flag on and Ollama down, the structured path fails and falls through to the manager path, which sends a second failing request. Collapse to one path when 91.7 (extraction) and 91.8 (dedup band) define the degraded behaviour.
 status: open
+note: 2026-12-10 — dedup half resolved by Story 91.8 (`spec-91-8-the-duplicate-check-never-auto-merges-without-ai.md`): `readDedupFlags` is gone, `DuplicationIntelligenceService.analyzeDuplication` always takes the port path when a port is wired (whatever `ai.useRegistryForDedup` says), gates on readiness first and answers a port failure with a review verdict without calling the manager path (no second request). Still open: the extraction half (`readExtractionFlags` / `tryRegistryExtraction`), and the manager's own dedup prompt (`DuplicationAnalysisService`, `<entity_1>` tags, `ollama-llm`), which the band still uses when no port is wired — two dedup prompts remain for one task. The settings keys are kept (`ai.localModelDeleted` is still read by extraction).
 
 ### DW-436: Settings still offers local and cloud AI modes that no longer change routing
 
@@ -4571,6 +4572,17 @@ location: src/services/kg/transformers/extraction/EntityExtractionService.ts (`e
 source_spec: `_bmad-output/implementation-artifacts/spec-91-7-extraction-never-loses-what-i-typed.md`
 severity: medium
 reason: 91.7 replaced the 2000-character cut with chunking, so a long input (contact or company enrichment, workflow text) runs one sequential model call per chunk, each with its own 30 s / request timeout and no overall deadline or cancellation. A failing chunk aborts the run, but a slow working model can hold a handler for minutes. Decide a policy for bulk callers (run deadline that fails typed, chunk cap with a "too long" refusal, or background processing) without reintroducing a silent cut.
+status: open
+
+## Deferred from: Story 91.8 The duplicate check never auto-merges without AI (2026-12-10)
+
+### DW-1130: `useLLMVerification`, `llmVerificationThreshold` and the `llm_verified` match type have no reader or writer
+
+origin: Story 91.8 build (decision made without a human), 2026-12-10
+location: src/config/deduplication.config.ts (`vector.useLLMVerification`, `vector.llmVerificationThreshold`, `DEDUP_VECTOR_USE_LLM` / `DEDUP_VECTOR_LLM_THRESHOLD`, the help text), src/services/kg/workflows/deduplication/interfaces.ts (`MatchType` `'llm_verified'`, `useLLMVerification?`, the `isMatchType` guard)
+source_spec: `_bmad-output/implementation-artifacts/spec-91-8-the-duplicate-check-never-auto-merges-without-ai.md`
+severity: low
+reason: The live dedup paths (sweep, scan, creation-time, import through creation) are deterministic and never consult the LLM band, and nothing sets `llm_verified`. The config still advertises an LLM-verified "borderline" band (70–85 %) with an env override, which misleads anyone reading it. The band itself (`DuplicationIntelligenceService.analyzeDuplication`, reached only from tests; the facade does not expose it) and its new `requiresReview` marker therefore have no production consumer either: a future caller must route `requiresReview: true` to the review queue, never read `isDuplicate: false` as "distinct". Story 91.8 left them in place (removing the MatchType value touches the dedup interfaces for no behaviour change). Delete the config fields, env vars and help text, and drop `llm_verified` from `MatchType` once no stored row can carry it. (Id minted on the 91.8 branch: renumber if a parallel branch took DW-1130.)
 status: open
 
 ## Deferred from: Story 89.3 The Suggestions view no longer scans a mailbox (2026-12-09)

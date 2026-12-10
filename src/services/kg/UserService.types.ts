@@ -40,6 +40,14 @@ export interface UserProfileUpdate {
   timezone?: string;
 }
 
+/**
+ * What `updateUser` merges into the user entity's properties: the account
+ * fields plus the Settings → Profile fields (`name` already mapped to
+ * `full_name`).
+ */
+export type UserPropertiesUpdate = Partial<UserOptions> &
+  Omit<UserProfileUpdate, 'name'>;
+
 export interface UserEntity extends Entity {
   properties: {
     username: string;

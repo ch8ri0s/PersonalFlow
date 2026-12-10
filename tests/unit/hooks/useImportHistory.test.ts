@@ -42,12 +42,20 @@ describe('useImportHistory', () => {
     },
   ];
 
+  // Server-side status filter, as the real get-history applies it.
+  const byStatus = (_channel: string, params: { status?: string }) =>
+    Promise.resolve({
+      success: true,
+      data: {
+        sessions: params?.status
+          ? mockSessions.filter((s) => s.status === params.status)
+          : mockSessions,
+      },
+    });
+
   beforeEach(() => {
     vi.clearAllMocks();
-    (window.kg.invoke as ReturnType<typeof vi.fn>).mockResolvedValue({
-      success: true,
-      data: { sessions: mockSessions },
-    });
+    (window.kg.invoke as ReturnType<typeof vi.fn>).mockImplementation(byStatus);
   });
 
   it('loads history on mount', async () => {
@@ -57,10 +65,14 @@ describe('useImportHistory', () => {
       expect(result.current.isLoading).toBe(false);
     });
 
-    expect(window.kg.invoke).toHaveBeenCalledWith('bulk-import:get-history', {
-      status: undefined,
-      limit: 50,
-    });
+    // One server-filtered page per tab, loaded once.
+    for (const status of [undefined, 'completed', 'failed']) {
+      expect(window.kg.invoke).toHaveBeenCalledWith('bulk-import:get-history', {
+        status,
+        limit: 50,
+      });
+    }
+    expect(window.kg.invoke).toHaveBeenCalledTimes(3);
     expect(result.current.sessions).toHaveLength(2);
 
     // Verify row-count fields are mapped correctly from the camelCase response
@@ -109,6 +121,22 @@ describe('useImportHistory', () => {
       expect(result.current.filteredSessions).toHaveLength(1);
       expect(result.current.filteredSessions[0].status).toBe('failed');
     });
+  });
+
+  it('keeps every tab count right whichever tab is active', async () => {
+    const { result } = renderHook(() => useImportHistory());
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+    for (const tab of ['all', 'completed', 'failed'] as const) {
+      act(() => result.current.setFilter(tab));
+      expect(result.current.counts).toEqual({
+        all: 2,
+        completed: 1,
+        failed: 1,
+      });
+    }
+    // Switching tabs reuses the loaded pages: no refetch.
+    expect(window.kg.invoke).toHaveBeenCalledTimes(3);
   });
 
   it('handles empty history gracefully', async () => {

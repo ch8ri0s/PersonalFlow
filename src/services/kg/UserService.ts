@@ -43,6 +43,7 @@ import type {
   AuthResult,
   UserProfile,
   UserProfileUpdate,
+  UserPropertiesUpdate,
 } from './UserService.types';
 
 // Re-export the canonical types so existing importers (the helper files
@@ -56,6 +57,7 @@ export type {
   AuthResult,
   UserProfile,
   UserProfileUpdate,
+  UserPropertiesUpdate,
 } from './UserService.types';
 
 /**
@@ -216,7 +218,7 @@ export class UserService extends BaseService {
    */
   async updateUser(
     userId: string,
-    updates: Partial<UserOptions>
+    updates: UserPropertiesUpdate
   ): Promise<ServiceResult<UserEntity>> {
     return safeExecute(
       async () => {
@@ -262,7 +264,7 @@ export class UserService extends BaseService {
     return this.updateUser(userId, {
       ...rest,
       ...(name === undefined ? {} : { full_name: name }),
-    } as Partial<UserOptions>);
+    });
   }
 
   /**

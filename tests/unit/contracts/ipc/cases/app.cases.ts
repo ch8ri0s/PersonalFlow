@@ -341,7 +341,7 @@ export function appCases(): ContractCase[] {
         ...g(
           'bulk-import:get-history',
           'bulkImportClient.get-history',
-          `${BI}/useImportHistory.ts:47`
+          `${BI}/useImportHistory.ts:49`
         ),
       },
       bulkImportClient['get-history'],

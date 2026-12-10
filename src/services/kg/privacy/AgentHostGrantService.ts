@@ -9,8 +9,8 @@
  * `tests/unit/architecture/agent-host-grants-single-writer.test.ts`). Its
  * callers are the privacy handlers, the ledger gate (`ensurePendingGrant`
  * only), the settings handler (`enableLegacyOnAgentAccess` only) and the
- * assistant connect handler (`connectHost` only, Story 92.5). There is no
- * upgrade path (green field, 2026-11-20).
+ * assistant connect handler (`connectHost`, Story 92.5, and `revokeHost`,
+ * Story 92.8). There is no upgrade path (green field, 2026-11-20).
  *
  * Every write notifies its change listeners after it committed, so the
  * ledger gate's cache is cleared and the next call reads the new grant.

@@ -3,8 +3,14 @@
  * Settings host matrix parts (Story 71.4): one host row (label, state shown
  * as text and icon, never by colour alone, its lifecycle actions and its
  * permissions) and the revoke confirmation.
+ *
+ * Story 92.8: the confirmation says, per host, that calls are refused at
+ * once and the other assistants keep working; for a host the config writer
+ * serves, that its entry and skills are removed; for `codex-cli`, that
+ * ChatGPT desktop and Codex disconnect together. A row can show what the
+ * revoke cleaned up (`cleanup`).
  */
-import { FC, forwardRef, useState, type Ref } from 'react';
+import { FC, forwardRef, useState, type ReactNode, type Ref } from 'react';
 import {
   CheckCircle2,
   ChevronDown,
@@ -33,6 +39,7 @@ import type {
 } from '../../../hooks/privacy/useAgentHostGrants';
 import AgentHostPermissions from './AgentHostPermissions';
 import { hostsKey } from './agentHostMatrixLabels';
+import { hasWriterEntry } from './agentHostRevokeCleanup';
 
 type HostState = AgentHostGrant['state'];
 
@@ -127,11 +134,21 @@ export const AgentHostListStatus: FC<{
   );
 };
 
+/** The confirmation's sentences for one host, in order (Story 92.8). */
+export function revokeConfirmKeys(hostId: string | null): string[] {
+  const keys = ['revokeConfirm.description'];
+  if (hostId && hasWriterEntry(hostId)) keys.push('revokeConfirm.removesEntry');
+  if (hostId === 'codex-cli') keys.push('revokeConfirm.sharedConnection');
+  return keys;
+}
+
 export const RevokeHostDialog: FC<{
+  /** The host being revoked; `null` closes the dialog. */
+  hostId: string | null;
   hostLabel: string | null;
   onCancel: () => void;
   onConfirm: () => void;
-}> = ({ hostLabel, onCancel, onConfirm }) => {
+}> = ({ hostId, hostLabel, onCancel, onConfirm }) => {
   const { tSettings } = useTranslation();
   const host = hostLabel ?? '';
   return (
@@ -145,7 +162,12 @@ export const RevokeHostDialog: FC<{
             {tSettings(hostsKey('revokeConfirm.title'), { host })}
           </AlertDialogTitle>
           <AlertDialogDescription>
-            {tSettings(hostsKey('revokeConfirm.description'), { host })}
+            {revokeConfirmKeys(hostId).map((key, index) => (
+              <span key={key} data-testid={`agent-host-revoke-${key}`}>
+                {index > 0 ? ' ' : ''}
+                {tSettings(hostsKey(key), { host })}
+              </span>
+            ))}
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
@@ -172,6 +194,8 @@ export interface AgentHostRowProps {
   onUpdate: (changes: AgentHostGrantChanges) => void;
   /** Story 92.7: the state badge's ref (focused after an approval). */
   badgeRef?: Ref<HTMLSpanElement>;
+  /** Story 92.8: what the last revoke cleaned up, under the row. */
+  cleanup?: ReactNode;
 }
 
 export const AgentHostRow: FC<AgentHostRowProps> = ({
@@ -181,6 +205,7 @@ export const AgentHostRow: FC<AgentHostRowProps> = ({
   onLifecycle,
   onUpdate,
   badgeRef,
+  cleanup,
 }) => {
   const { tSettings } = useTranslation();
   const [expanded, setExpanded] = useState(false);
@@ -261,6 +286,7 @@ export const AgentHostRow: FC<AgentHostRowProps> = ({
           />
         </div>
       )}
+      {cleanup}
     </li>
   );
 };

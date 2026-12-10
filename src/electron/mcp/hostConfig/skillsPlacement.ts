@@ -12,9 +12,16 @@
  *
  * The pack arrives as plain data (rendered by 92.2's `skillPack.ts` in the
  * glue), so this module builds no skill text.
+ *
+ * Story 92.8: {@link removeCodexSkills} deletes only the files the pack
+ * lists, then removes each pack folder that is left empty (deepest first,
+ * never recursive). Files the user added keep their folder. The Claude ZIP
+ * in Downloads is never touched.
  */
 import { dirname, join } from 'node:path';
 import {
+  errorCode,
+  isPermissionError,
   readGuardedFile,
   writeFileAtomically,
   type HostConfigFs,
@@ -43,7 +50,7 @@ function failure(code: StepFailure['code'], path: string): StepFailure {
 }
 
 /** Path segments of a pack path, or `null` when it could escape the root. */
-function safeSegments(path: string): string[] | null {
+export function safeSegments(path: string): string[] | null {
   const segments = path.split('/');
   const unsafe = segments.some(
     (part) =>
@@ -56,7 +63,7 @@ function safeSegments(path: string): string[] | null {
  * Refuse a symlinked or non-folder `~/.agents`, skills root, or folder under
  * it. A missing folder is fine: the atomic write creates it.
  */
-async function guardFolders(
+export async function guardFolders(
   root: string,
   segments: readonly string[],
   fs: HostConfigFs
@@ -130,4 +137,104 @@ async function placeFile(
   );
   if (!written.ok) return failure(written.code, target);
   return { status: 'ok', changed: true };
+}
+
+export type SkillsRemovalResult =
+  /** Codex: at least one pack file was deleted. `path` is the skills root. */
+  | { status: 'removed'; path: string }
+  /** Codex: no pack file was there. */
+  | { status: 'absent'; path: string }
+  /** Claude Desktop: uploaded skills live in the app (Customize > Skills). */
+  | { status: 'manual'; path: null }
+  /** Not attempted (no host-table row). */
+  | { status: 'skipped' }
+  | StepFailure;
+
+function fsFailure(error: unknown, path: string): StepFailure {
+  return failure(
+    isPermissionError(error) ? 'CONFIG_READ_ONLY' : 'WRITE_FAILED',
+    path
+  );
+}
+
+type UnlinkOutcome = 'deleted' | 'absent' | StepFailure;
+
+/** Delete one pack file; a symlink or a non-file is refused. */
+async function unlinkPackFile(
+  target: string,
+  fs: HostConfigFs
+): Promise<UnlinkOutcome> {
+  try {
+    const stats = await fs.lstat(target);
+    if (stats.isSymbolicLink()) return failure('CONFIG_SYMLINK', target);
+    if (!stats.isFile()) return failure('WRITE_FAILED', target);
+    await fs.unlink(target);
+    return 'deleted';
+  } catch (error) {
+    return errorCode(error) === 'ENOENT' ? 'absent' : fsFailure(error, target);
+  }
+}
+
+/** Every pack folder under the root, deepest first (the root excluded). */
+function packFolders(
+  root: string,
+  files: readonly (readonly string[])[]
+): string[] {
+  const folders = new Set<string>();
+  for (const segments of files) {
+    for (let depth = 1; depth < segments.length; depth++) {
+      folders.add(join(root, ...segments.slice(0, depth)));
+    }
+  }
+  return [...folders].sort((a, b) => b.length - a.length);
+}
+
+/** Remove a folder only when it is empty; a missing or kept one is fine. */
+async function removeEmptyFolder(
+  folder: string,
+  fs: HostConfigFs
+): Promise<StepFailure | null> {
+  try {
+    // A second run finds nothing: leave it without a single fs write.
+    const stats = await fs.lstat(folder);
+    if (stats.isSymbolicLink() || !stats.isDirectory()) return null;
+    await fs.rmdir(folder);
+    return null;
+  } catch (error) {
+    const code = errorCode(error);
+    if (code === 'ENOENT' || code === 'ENOTEMPTY' || code === 'EEXIST') {
+      return null;
+    }
+    return fsFailure(error, folder);
+  }
+}
+
+/** Codex: delete the pack's files under `skillsRoot`, then empty folders. */
+export async function removeCodexSkills(
+  input: { skillsRoot: string; files: readonly SkillFile[] },
+  deps: WriterDeps
+): Promise<SkillsRemovalResult> {
+  const all: string[][] = [];
+  for (const file of input.files) {
+    const segments = safeSegments(file.path);
+    if (!segments) return failure('WRITE_FAILED', input.skillsRoot);
+    all.push(segments);
+  }
+  let deleted = false;
+  for (const segments of all) {
+    const target = join(input.skillsRoot, ...segments);
+    if (!(await guardFolders(input.skillsRoot, segments, deps.fs))) {
+      return failure('CONFIG_SYMLINK', target);
+    }
+    const outcome = await unlinkPackFile(target, deps.fs);
+    if (typeof outcome !== 'string') return outcome;
+    deleted ||= outcome === 'deleted';
+  }
+  for (const folder of packFolders(input.skillsRoot, all)) {
+    const failed = await removeEmptyFolder(folder, deps.fs);
+    if (failed) return failed;
+  }
+  return deleted
+    ? { status: 'removed', path: input.skillsRoot }
+    : { status: 'absent', path: input.skillsRoot };
 }

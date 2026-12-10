@@ -57,6 +57,10 @@ export type {
   AssistantConnectResult,
   AssistantApproveResult,
   ApprovableHostId,
+  AssistantRevokeResult,
+  AssistantRemovalResult,
+  AssistantRemovalServerStep,
+  AssistantRemovalSkillsStep,
   AssistantRegistrationFailure,
   AssistantRegistrationResult,
 } from './settingsOperations';

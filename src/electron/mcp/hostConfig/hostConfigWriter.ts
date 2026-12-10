@@ -67,7 +67,8 @@ interface FormatModule {
   has(text: string, serverKey: string, entry: HostConfigEntry): boolean;
 }
 
-const UTF8_BOM = '\uFEFF';
+/** A UTF-8 BOM (Windows editors), set aside and put back as it was. */
+export const UTF8_BOM = '\uFEFF';
 
 const FORMATS: Record<HostConfigFormat, FormatModule> = {
   'claude-json': { plan: planClaudeJsonEntry, has: hasClaudeJsonEntry },
@@ -127,7 +128,9 @@ async function entrySurvived(
  * back as it was. `null` for bytes that are not UTF-8: they would come back
  * as U+FFFD, so the file is refused, never rewritten.
  */
-function decodeConfig(bytes: Buffer): { bom: string; text: string } | null {
+export function decodeConfig(
+  bytes: Buffer
+): { bom: string; text: string } | null {
   const decoded = bytes.toString('utf8');
   if (!Buffer.from(decoded, 'utf8').equals(bytes)) return null;
   const bom = decoded.startsWith(UTF8_BOM) ? UTF8_BOM : '';

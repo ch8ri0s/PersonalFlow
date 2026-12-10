@@ -1194,6 +1194,8 @@
           "revokeConfirm": {
             "title": "Révoquer {{host}} ?",
             "description": "{{host}} est refusé dès son prochain appel, y compris dans les conversations ouvertes en ce moment. Les autres assistants continuent de fonctionner. Vous pouvez le réactiver à tout moment.",
+            "removesEntry": "PersonalFLOW retire aussi son entrée de la configuration de {{host}} et les compétences qu'il a ajoutées.",
+            "sharedConnection": "ChatGPT desktop et Codex partagent une seule connexion : les deux se déconnectent ensemble.",
             "confirm": "Révoquer",
             "cancel": "Annuler"
           },
@@ -1255,6 +1257,27 @@
             "label": "Résumés uniquement",
             "description": "Envoyer de courts résumés au lieu des fiches complètes.",
             "toggleLabel": "Résumés uniquement pour {{host}}"
+          },
+          "cleanup": {
+            "serverRemoved": "L'entrée de PersonalFLOW a été retirée de {{path}}.",
+            "skillsRemoved": "Les compétences ajoutées par PersonalFLOW ont été retirées de {{path}}.",
+            "otherKey": "L'entrée « {{key}} » dans {{path}} lance aussi PersonalFLOW (un .mcpb, un plugin ou une entrée ajoutée à la main). Retirez-la à la main.",
+            "notOurs": "L'entrée « personalflow » dans {{path}} n'a pas été ajoutée par PersonalFLOW. Retirez-la à la main si vous n'en avez plus besoin.",
+            "unsupportedLayout": "PersonalFLOW ne peut pas modifier l'entrée dans {{path}} sans risque. Retirez l'entrée « personalflow » à la main.",
+            "noRow": "Retirez PersonalFLOW des réglages de {{host}}.",
+            "claudeSkills": "Si vous avez ajouté la compétence PersonalFLOW dans Claude Desktop, retirez-la sous Personnaliser > Compétences.",
+            "serverLeftover": "L'entrée de PersonalFLOW est toujours dans {{path}} : {{reason}}",
+            "skillsLeftover": "Les compétences ajoutées par PersonalFLOW sont toujours dans {{path}} : {{reason}}",
+            "nothingLeft": "Plus rien à retirer pour {{host}}.",
+            "reasons": {
+              "CONFIG_MALFORMED": "le fichier est illisible.",
+              "CONFIG_SYMLINK": "le fichier ou l'un de ses dossiers est un lien ou ne peut pas être vérifié.",
+              "CONFIG_READ_ONLY": "le fichier est en lecture seule.",
+              "WRITE_FAILED": "le fichier n'a pas pu être enregistré.",
+              "ENTRY_LOST_RESTART": "l'assistant a réécrit le fichier au même moment. Redémarrez l'assistant et réessayez."
+            },
+            "retry": "Réessayer",
+            "retryLabel": "Réessayer de retirer PersonalFLOW de {{host}}"
           }
         },
         "consent": {

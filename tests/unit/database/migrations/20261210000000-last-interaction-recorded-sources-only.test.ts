@@ -214,7 +214,7 @@ describe('Migration: 20261210000000-last-interaction-recorded-sources-only', () 
         at: '2026-04-01T00:00:00.000Z',
       });
       up(db);
-      down(db);
+      down();
       expect(
         db.prepare('SELECT COUNT(*) AS n FROM contact_interactions').get()
       ).toEqual({ n: 1 });

@@ -4628,3 +4628,12 @@ source_spec: `_bmad-output/implementation-artifacts/spec-89-5-last-contacted-cou
 severity: low
 reason: Readers of raw `contact_interactions` (`getLatestInteraction`, the gap rollup) use the live `HIDDEN_SOURCES`, while `entities.last_interaction_at` is stored and was recomputed once by `20261210000000-last-interaction-recorded-sources-only`. When a source is un-hidden (or another hidden), ship a recompute migration with the list change, or the stored column and the live readers diverge.
 status: open
+
+### DW-1125: The app has no way for the user to record an interaction that moves "Last contacted"
+
+origin: Story 89.5 review, 2026-12-10
+location: src/renderer/src/components/ContactIntelligence/hooks/useGapReviewActions.ts (`stale_interaction` → Notes tab), src/repositories/ContactInteractionRepository.ts
+source_spec: `_bmad-output/implementation-artifacts/spec-89-5-last-contacted-counts-only-what-i-or-an-assistant-recorded.md`
+severity: medium
+reason: FR-L11 says "Last contacted" reflects interactions recorded by the user or an assistant. After Story 89.5 the only writers that move `entities.last_interaction_at` are assistant `record-interaction` calls (hidden Gmail/calendar ingest no longer does). The in-app "Log an interaction" action on a stale-interaction gap opens the Notes tab: a note counts toward gap-analysis recency (`has_note`), but it never reaches `contact_interactions`, so "Last contacted", engagement suggestions and the NL filter do not move when the user logs one. Add a user path (e.g. a "Log interaction" control writing `recordInteraction` with source `manual`/`user`) or have note creation feed the column.
+status: open

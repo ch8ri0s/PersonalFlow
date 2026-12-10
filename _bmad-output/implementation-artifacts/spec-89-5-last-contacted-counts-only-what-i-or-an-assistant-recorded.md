@@ -83,7 +83,8 @@ context:
 - The shared filter lives in `src/repositories/helpers/recordedSources.ts` (`recordedSourceSql`, `HIDDEN_SOURCES_JSON`): it compares `lower(trim(source))`, matching `isHiddenSource`. The migration uses the same comparison on its frozen snapshot.
 - Mappers changed to carry `last_interaction_at`: `RowTransformers.rowToEntity` (FTS), `EntityMapperHelper.mapRowToEntity` (semantic via `EntityQueryRepository.batchGetByIds`, also CRUD reads), `relationship/helpers/EntityTransformer.rowToEntity` (graph). `EntityQueryHelper` / `EntityBatchFetcher` needed no change. The `Entity` type already declared the field.
 - Merge/calendar-cancel/gap tests reseeded with recorded sources, since hidden rows no longer move the column; hidden-row behaviour has its own block in `ContactInteractionRepository.test.ts`.
-- DW-1120..DW-1124 logged.
+- DW-1120..DW-1125 logged. DW-1125: no in-app path lets the user record an interaction that moves the column ("Log an interaction" opens Notes; notes count only for gap-analysis recency). AC2's user half is therefore not met by this story; the assistant half is.
+- Added unit tests for `RowTransformers.rowToEntity` / `EntityTransformer.rowToEntity` (diff coverage counts unit lcov only); migration `down()` takes no parameter.
 
 ## Spec Change Log
 

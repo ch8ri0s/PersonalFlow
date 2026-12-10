@@ -95,7 +95,8 @@ describe('executeUndoMerge', () => {
         if (sql.includes('UPDATE OR IGNORE contact_interactions')) {
           callOrder.push(`restore-interactions:${JSON.stringify(args)}`);
         } else if (sql.includes('SET (last_interaction_at')) {
-          callOrder.push(`recompute:${String(args[0])}`);
+          // The contact id is the last bind (Story 89.5 binds the hidden list first).
+          callOrder.push(`recompute:${String(args.at(-1))}`);
         }
         return { changes: 1 };
       }),

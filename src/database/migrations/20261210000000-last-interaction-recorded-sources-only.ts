@@ -54,6 +54,6 @@ export function up(db: Database.Database): void {
  * `contact_interactions`. Re-running the 55.5 backfill query would restore
  * them if ever needed.
  */
-export function down(_db: Database.Database): void {
+export function down(): void {
   // Intentionally empty (see above).
 }

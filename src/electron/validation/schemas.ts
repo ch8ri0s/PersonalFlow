@@ -310,7 +310,6 @@ export {
   updateCheckSchema,
   updateDownloadSchema,
   companySearchSchema,
-  companyAutoTagContactsSchema,
   companyBulkEnrichmentSchema,
   companyGetContactsSchema,
   companyDeleteOrphansSchema,

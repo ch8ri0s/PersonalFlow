@@ -174,27 +174,6 @@ function registerAdvancedSearchHandlers(
   // wire it through `searchByName` / `fullTextSearch` instead.
 }
 
-function registerDashboardHandlers(
-  factory: IPCHandlerFactory,
-  services: SearchHandlerServices
-): void {
-  // Company Dashboard - Optimized query for dashboard display
-  factory.register({
-    channel: 'kg:search:companyDashboard',
-    schema: schemas.search.companyDashboard,
-    rateLimit: { maxRequests: 100, windowMs: 60000 },
-    requires: {
-      service: () => services.kgSearchService,
-      error: 'Search service not available',
-    },
-    handler: async (params, _event, _context, kgSearchService) => {
-      logger.debug('Fetching company dashboard', params);
-
-      return await kgSearchService.getCompanyDashboard(params);
-    },
-  });
-}
-
 function registerNetworkHandlers(
   factory: IPCHandlerFactory,
   services: SearchHandlerServices
@@ -292,7 +271,6 @@ export function registerSearchHandlers(
 ): void {
   registerCoreSearchHandlers(factory, services);
   registerAdvancedSearchHandlers(factory, services);
-  registerDashboardHandlers(factory, services);
   registerNetworkHandlers(factory, services);
   logger.info('Search handlers registered with factory');
 }

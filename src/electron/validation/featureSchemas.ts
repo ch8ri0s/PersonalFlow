@@ -27,15 +27,6 @@ export const companySearchSchema = z.object({
   limit: z.number().int().positive().max(100).optional().default(10),
 });
 
-export const companyAutoTagContactsSchema = z.object({
-  company_id: z.string().min(1),
-  tag_name: z.string().min(1).max(100),
-  tag_color: z
-    .string()
-    .regex(/^#[0-9A-Fa-f]{6}$/)
-    .optional(),
-});
-
 export const companyBulkEnrichmentSchema = z
   .object({
     company_ids: z.array(z.string().min(1)).min(1).max(50).optional(),
@@ -414,7 +405,6 @@ export const updateSchemas = {
 
 export const companySchemas = {
   search: companySearchSchema,
-  autoTagContacts: companyAutoTagContactsSchema,
   bulkEnrichment: companyBulkEnrichmentSchema,
   getContacts: companyGetContactsSchema,
   deleteOrphans: companyDeleteOrphansSchema,

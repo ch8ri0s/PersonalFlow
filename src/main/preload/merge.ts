@@ -58,14 +58,6 @@ export const mergeAPI = {
     }),
   getRecent: (limit?: number) =>
     ipcRenderer.invoke('merge:get-recent', { limit: limit || 10 }),
-  createSnapshot: (params: {
-    entity_id: string;
-    metadata?: Record<string, any>;
-  }) =>
-    ipcRenderer.invoke('merge:create-snapshot', {
-      entity_id: params.entity_id,
-      ...(params.metadata && { metadata: params.metadata }),
-    }),
   getSnapshots: (entityId: string) =>
     ipcRenderer.invoke('merge:get-snapshots', { entity_id: entityId }),
   restoreFromSnapshot: (snapshotId: string) =>

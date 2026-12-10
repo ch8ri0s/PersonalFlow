@@ -51,18 +51,6 @@ export const searchContactsSchema = z.object({
   limit: z.number().int().positive().max(100).optional().default(50),
 });
 
-export const searchCompanyDashboardSchema = z.object({
-  search: z.string().optional(),
-  industry: z.string().optional(),
-  limit: z.number().int().positive().max(1000).optional().default(50),
-  offset: z.number().int().nonnegative().optional().default(0),
-  order_by: z
-    .enum(['name', 'contact_count', 'created_at'])
-    .optional()
-    .default('name'),
-  order_direction: z.enum(['ASC', 'DESC']).optional().default('ASC'),
-});
-
 export const searchHybridSchema = z.object({
   query: z.string().min(1),
   entity_types: z.array(entityTypeSchema).optional(),
@@ -110,7 +98,6 @@ export const searchSchemas = {
   fullText: searchFullTextSchema,
   contacts: searchContactsSchema,
   hybrid: searchHybridSchema,
-  companyDashboard: searchCompanyDashboardSchema,
   findPath: searchFindPathSchema,
   findAllPaths: searchFindAllPathsSchema,
   getConnectionDegrees: searchGetConnectionDegreesSchema,

@@ -25,38 +25,9 @@ import {
   companyClient,
   companyEntityClient,
   relationDirectClient,
-  searchDirectClient,
 } from '../../ipc/clients';
 import { extractErrorMessage, extractItems, extractTotal } from './utils';
 import { logger } from '../../utils/logger';
-
-/**
- * Company dashboard item from search API
- */
-export interface CompanyDashboardItem {
-  id: string;
-  name: string;
-  domain?: string;
-  industry?: string;
-  sector?: string;
-  website?: string;
-  location?: string;
-  contactCount: number;
-  createdAt: string;
-  updatedAt: string;
-}
-
-/**
- * Company dashboard query options
- */
-export interface CompanyDashboardOptions {
-  search?: string;
-  industry?: string;
-  limit?: number;
-  offset?: number;
-  orderBy?: 'name' | 'contact_count' | 'created_at';
-  orderDirection?: 'ASC' | 'DESC';
-}
 
 /**
  * Company Service - Singleton
@@ -120,32 +91,6 @@ export const CompanyService = {
     } catch (error) {
       const message = extractErrorMessage(error);
       logger.error('CompanyService.getAll failed', { params, error: message });
-      return { success: false, error: message };
-    }
-  },
-
-  /**
-   * Get companies for dashboard view with search and filtering
-   */
-  async getDashboard(
-    options?: CompanyDashboardOptions
-  ): Promise<ServiceResult<CompanyDashboardItem[]>> {
-    try {
-      // Uses search API — no company:getDashboard handler exists
-      return await searchDirectClient.companyDashboard({
-        search: options?.search,
-        industry: options?.industry,
-        limit: options?.limit,
-        offset: options?.offset,
-        orderBy: options?.orderBy,
-        orderDirection: options?.orderDirection,
-      });
-    } catch (error) {
-      const message = extractErrorMessage(error);
-      logger.error('CompanyService.getDashboard failed', {
-        options,
-        error: message,
-      });
       return { success: false, error: message };
     }
   },
@@ -328,24 +273,6 @@ export const CompanyService = {
     } catch (error) {
       const message = extractErrorMessage(error);
       logger.error('CompanyService.processAllContacts failed', {
-        error: message,
-      });
-      return { success: false, error: message };
-    }
-  },
-
-  /**
-   * Auto-tag all contacts in a company
-   */
-  async autoTagContacts(
-    companyId: EntityId
-  ): Promise<ServiceResult<{ tagged: number }>> {
-    try {
-      return await companyClient.autoTagContacts(companyId);
-    } catch (error) {
-      const message = extractErrorMessage(error);
-      logger.error('CompanyService.autoTagContacts failed', {
-        companyId,
         error: message,
       });
       return { success: false, error: message };

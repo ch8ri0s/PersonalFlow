@@ -24,7 +24,6 @@ import type {
   ExecuteMergeParams,
   ValidateMergeParams,
   GetHistoryParams,
-  CreateSnapshotParams,
 } from './types';
 
 export interface UseMergeOperationsReturn {
@@ -49,9 +48,6 @@ export interface UseMergeOperationsReturn {
   canUndoMerge: (mergeId: string) => Promise<CanUndoResult | null>;
   getMergeHistory: (params?: GetHistoryParams) => Promise<void>;
   getRecentMerges: (limit?: number) => Promise<void>;
-  createSnapshot: (
-    params: CreateSnapshotParams
-  ) => Promise<ContactSnapshot | null>;
   getSnapshots: (entityId: string) => Promise<void>;
   restoreFromSnapshot: (snapshotId: string) => Promise<any | null>;
   clearError: () => void;
@@ -111,7 +107,6 @@ export const useMergeOperations = (): UseMergeOperationsReturn => {
     canUndoMerge: undo.canUndoMerge,
     getMergeHistory: history.getMergeHistory,
     getRecentMerges: history.getRecentMerges,
-    createSnapshot: snapshotsHook.createSnapshot,
     getSnapshots: snapshotsHook.getSnapshots,
     restoreFromSnapshot: snapshotsHook.restoreFromSnapshot,
     clearError,
@@ -132,5 +127,4 @@ export type {
   ExecuteMergeParams,
   ValidateMergeParams,
   GetHistoryParams,
-  CreateSnapshotParams,
 } from './types';

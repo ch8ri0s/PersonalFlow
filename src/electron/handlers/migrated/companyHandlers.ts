@@ -9,7 +9,6 @@
  *
  * Channel ownership:
  *   - company:search                  → companySearchHandlers
- *   - company:autoTagContacts         → companyTaggingHandlers
  *   - company:bulkEnrichment          → companyEnrichmentHandlers
  *   - company:getContacts             → companyContactsHandlers
  *   - company:deleteOrphans           → companyMaintenanceHandlers
@@ -18,7 +17,6 @@ import { IPCHandlerFactory } from '../ipcHandlerFactory';
 import type { CompanyHandlerServices } from './company-services.types';
 import { logger } from '../../../utils/logger';
 import { registerCompanySearchHandlers } from './company/companySearchHandlers';
-import { registerCompanyTaggingHandlers } from './company/companyTaggingHandlers';
 import { registerCompanyEnrichmentHandlers } from './company/companyEnrichmentHandlers';
 import { registerCompanyContactsHandlers } from './company/companyContactsHandlers';
 import { registerCompanyMaintenanceHandlers } from './company/companyMaintenanceHandlers';
@@ -28,7 +26,6 @@ export function registerCompanyHandlers(
   services: CompanyHandlerServices
 ): void {
   registerCompanySearchHandlers(factory, services);
-  registerCompanyTaggingHandlers(factory, services);
   registerCompanyEnrichmentHandlers(factory, services);
   registerCompanyContactsHandlers(factory, services);
   registerCompanyMaintenanceHandlers(factory, services);

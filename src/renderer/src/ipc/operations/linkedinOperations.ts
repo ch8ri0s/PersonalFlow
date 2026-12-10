@@ -92,11 +92,6 @@ export interface LinkedInOperations {
   ) => Promise<ServiceResult<void>>;
   getApiPort: () => Promise<ServiceResult<{ port?: number }>>;
   healthCheck: () => Promise<ServiceResult<{ status?: string }>>;
-  /**
-   * Profile scrape. The handler historically accepted a bare URL string
-   * (not `{ url }`); the client forwards that single argument as-is.
-   */
-  enrichProfile: (url: string) => Promise<ServiceResult<unknown>>;
   clearCredentials: () => Promise<ServiceResult<void>>;
   'manual-login': () => Promise<ServiceResult<unknown>>;
 }

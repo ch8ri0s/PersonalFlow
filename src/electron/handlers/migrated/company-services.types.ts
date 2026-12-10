@@ -51,16 +51,8 @@ export interface CompanyHandlerServices {
 
   /**
    * Unified search facade — `searchByName` for the public company search
-   * (channel `company:search`) and to look up an existing tag entity
-   * before creating one in `company:autoTagContacts`.
-   *
-   * Kept as `any | null` for now: tightening to the canonical
-   * `SearchService` alias surfaces a pre-existing call-site bug in
-   * `company:autoTagContacts`, which passes an options-object literal
-   * (`{ entity_type, limit }`) where the facade expects an `EntityType`
-   * string. The legacy `any` masked it. Fixing the call site is a
-   * service-layer / handler-logic change that should ship in its own PR
-   * separate from the handler-narrowing pass.
+   * (channel `company:search`). Still `any`: tightening it to the
+   * canonical `SearchService` alias is a separate pass.
    */
   kgSearchService: any;
 

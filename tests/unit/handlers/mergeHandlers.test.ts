@@ -49,7 +49,6 @@ describe('Merge IPC Handlers', () => {
         'merge:can-undo',
         'merge:get-history',
         'merge:get-recent',
-        'merge:create-snapshot',
         'merge:get-snapshots',
         'merge:restore-from-snapshot',
       ]);
@@ -360,19 +359,6 @@ describe('Merge IPC Handlers', () => {
 
       expect(result.success).toBe(true);
       expect(result.data.merges).toEqual([{ id: 'hist-1' }, { id: 'hist-2' }]);
-    });
-  });
-
-  describe('merge:create-snapshot Handler', () => {
-    it('should return unsupported error', async () => {
-      const handler = registeredHandlers.get('merge:create-snapshot');
-      const result = await handler.handler({
-        entity_id: 'e-1',
-        reason: 'Backup',
-      });
-
-      expect(result.success).toBe(false);
-      expect(result.error).toContain('not supported');
     });
   });
 

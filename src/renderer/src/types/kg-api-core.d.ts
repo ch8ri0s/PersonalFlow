@@ -198,29 +198,6 @@ export interface OnboardingGraphView {
   links: Array<{ contactId: string; organisationId: string }>;
 }
 
-// Company Dashboard types
-export interface CompanyDashboardOptions {
-  search?: string;
-  industry?: string;
-  limit?: number;
-  offset?: number;
-  orderBy?: 'name' | 'contact_count' | 'created_at';
-  orderDirection?: 'ASC' | 'DESC';
-}
-
-export interface CompanyDashboardItem {
-  id: string;
-  name: string;
-  domain?: string;
-  industry?: string;
-  sector?: string;
-  website?: string;
-  location?: string;
-  contact_count: number;
-  created_at: string;
-  updated_at: string;
-}
-
 // Semantic search options for IPC calls
 // Uses snake_case to match backend schema (searchSemanticSchema)
 export interface SemanticSearchIPCOptions {
@@ -300,9 +277,6 @@ export interface SearchOperations {
   byPhone: (phone: string) => Promise<ServiceResult>;
   duplicates: (entityId: string) => Promise<ServiceResult>;
   fullText: (query: string, entityTypes?: string[]) => Promise<ServiceResult>;
-  companyDashboard: (
-    params?: CompanyDashboardOptions
-  ) => Promise<ServiceResult<CompanyDashboardItem[]>>;
   // Story 3-5: Find path between two entities in Knowledge Graph
   findPath: (
     fromEntityId: string,

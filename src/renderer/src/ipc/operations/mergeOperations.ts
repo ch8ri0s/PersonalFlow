@@ -254,20 +254,6 @@ export interface MergeOperations {
   getRecent: (limit?: number) => Promise<ServiceResult<MergeHistoryEntry[]>>;
 
   /**
-   * Create a snapshot of an entity
-   * Channel: merge:create-snapshot
-   *
-   * Creates a restorable snapshot before modification.
-   *
-   * @param params - Entity ID and optional metadata
-   * @returns The created snapshot
-   */
-  createSnapshot: (params: {
-    entityId: string;
-    metadata?: Record<string, unknown>;
-  }) => Promise<ServiceResult<EntitySnapshot>>;
-
-  /**
    * Get snapshots for an entity
    * Channel: merge:get-snapshots
    *

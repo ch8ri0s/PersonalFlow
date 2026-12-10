@@ -59,7 +59,6 @@ describe('Search IPC Handlers', () => {
         'kg:search:contacts',
         'kg:search:hybrid',
         'kg:search:duplicates',
-        'kg:search:companyDashboard',
         'kg:search:findPath',
         'kg:search:findAllPaths',
         'kg:search:getConnectionDegrees',

@@ -28,27 +28,6 @@ export const searchAPI = {
       query,
       entity_types: entityTypes,
     }),
-  companyDashboard: (params?: {
-    search?: string;
-    industry?: string;
-    limit?: number;
-    offset?: number;
-    orderBy?: string;
-    orderDirection?: string;
-  }) =>
-    ipcRenderer.invoke(
-      'kg:search:companyDashboard',
-      params
-        ? {
-            search: params.search,
-            industry: params.industry,
-            limit: params.limit,
-            offset: params.offset,
-            order_by: params.orderBy,
-            order_direction: params.orderDirection,
-          }
-        : {}
-    ),
   hybrid: (
     query: string,
     options?: {

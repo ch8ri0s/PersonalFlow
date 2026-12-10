@@ -9,8 +9,11 @@
  * - every generating method reaches Ollama with the pinned contract;
  * - the stored `ai.mode` is ignored for routing; `ai.model` is read per call;
  * - an absent Ollama never blocks initialize(), embeddings still work;
- * - unreachable → typed error (chat / port), [] (extraction), embedding
- *   cosine (dedup), business_contact/0 (sender classification).
+ * - unreachable → typed error (chat / port), [] (extraction), a review
+ *   verdict with no generation and no embedding (dedup, Story 91.8),
+ *   business_contact/0 (sender classification);
+ * - dedup failing while ready → embedding cosine as `confidence` only,
+ *   `isDuplicate: false`, `requiresReview: true` (Story 91.8).
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { z } from 'zod';
@@ -124,13 +127,20 @@ describe('AIProviderManager as the generation port (AD-29)', () => {
       ).resolves.toEqual({ classification: 'business_contact', confidence: 0 });
     });
 
-    it('dedup analysis falls back to embedding cosine', async () => {
+    it('dedup analysis is a review verdict: no generation, no embedding (Story 91.8)', async () => {
       stub.setMode({ kind: 'down' });
       const mgr = await makeManager();
+      hoisted.generateEmbedding.mockClear();
+      const before = stub.chatCalls().length;
 
       const result = await mgr.analyzeForDuplication('a', 'b');
-      expect(result.method).toBe('transformers-embeddings');
-      expect(hoisted.generateEmbedding).toHaveBeenCalledTimes(2);
+      expect(result).toMatchObject({
+        isDuplicate: false,
+        confidence: 0,
+        requiresReview: true,
+      });
+      expect(stub.chatCalls()).toHaveLength(before);
+      expect(hoisted.generateEmbedding).not.toHaveBeenCalled();
     });
   });
 
@@ -192,6 +202,68 @@ describe('AIProviderManager as the generation port (AD-29)', () => {
         expect(logger.info).not.toHaveBeenCalled();
       }
     );
+
+    it.each([
+      ['not_running', async () => ({ state: 'not_running' })],
+      ['model_missing', async () => ({ state: 'model_missing' })],
+      [
+        'a status read that throws',
+        async (): Promise<{ state: string }> => {
+          throw new Error('status read failed');
+        },
+      ],
+    ])(
+      '%s: dedup → review verdict without generating or embedding (Story 91.8)',
+      async (_label, read) => {
+        const { logger } = await import('../../../../src/utils/logger');
+        const mgr = await makeGatedManager(read);
+        hoisted.generateEmbedding.mockClear();
+        vi.mocked(logger.warn).mockClear();
+
+        const result = await mgr.analyzeForDuplication('a@x.com', 'a@x.com');
+
+        expect(result).toMatchObject({
+          isDuplicate: false,
+          confidence: 0,
+          requiresReview: true,
+        });
+        expect(stub.chatCalls()).toHaveLength(0);
+        expect(hoisted.generateEmbedding).not.toHaveBeenCalled();
+        expect(logger.warn).not.toHaveBeenCalled();
+      }
+    );
+
+    it('ready but generation fails: cosine as confidence, never isDuplicate (Story 91.8)', async () => {
+      stub.setMode({ kind: 'down' });
+      const mgr = await makeGatedManager(async () => ({ state: 'ready' }));
+      hoisted.generateEmbedding.mockClear();
+
+      // Identical embeddings → cosine 1.0, still not a merge verdict.
+      const result = await mgr.analyzeForDuplication('a@x.com', 'a@x.com');
+
+      expect(result).toMatchObject({
+        isDuplicate: false,
+        requiresReview: true,
+        method: 'transformers-embeddings',
+      });
+      expect(result.confidence).toBeCloseTo(1, 5);
+      expect(hoisted.generateEmbedding).toHaveBeenCalledTimes(2);
+    });
+
+    it('ready, generation and embedding both fail: error verdict for review (Story 91.8)', async () => {
+      stub.setMode({ kind: 'down' });
+      const mgr = await makeGatedManager(async () => ({ state: 'ready' }));
+      hoisted.generateEmbedding.mockRejectedValue(new Error('embed down'));
+
+      const result = await mgr.analyzeForDuplication('a', 'b');
+
+      expect(result).toMatchObject({
+        isDuplicate: false,
+        confidence: 0,
+        method: 'error',
+        requiresReview: true,
+      });
+    });
 
     it('ready: extraction and sender classification reach the port', async () => {
       stub.setMode({ kind: 'reply', content: JSON.stringify([]) });

@@ -91,8 +91,9 @@ export class TransformersProvider implements AIProvider {
 
   /**
    * Story 91.1 (AD-29): duplication analysis generates on Ollama through
-   * `AIProviderManager.analyzeForDuplication()` (which keeps the embedding
-   * cosine fallback). Throwing stub for the `AIProvider` interface.
+   * `AIProviderManager.analyzeForDuplication()` (whose embedding cosine
+   * fallback is review-only since Story 91.8). Throwing stub for the
+   * `AIProvider` interface.
    */
   async analyzeForDuplication(
     _text1: string,

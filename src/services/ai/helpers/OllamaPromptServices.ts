@@ -7,13 +7,16 @@
  * fallbacks:
  * - extraction failure → `[]` (logged, never thrown — the caller's regex
  *   entities must survive);
- * - dedup failure → embedding cosine on the local Transformers embeddings;
+ * - dedup failure while ready → embedding cosine on the local Transformers
+ *   embeddings, kept as `confidence` only: `isDuplicate: false`,
+ *   `requiresReview: true` (Story 91.8 — never a merge verdict on a guess);
  * - sender classification failure → `business_contact` / 0.
  *
- * Readiness gate (Story 91.7): with an `isReady` check that does not answer
- * `true` (or throws), extraction returns `[]` and sender classification the
- * fallback WITHOUT calling the port and without logging above debug. Dedup
- * is not gated here (Story 91.8). No gate (tests, old wiring) → as before.
+ * Readiness gate (Stories 91.7, 91.8): with an `isReady` check that does
+ * not answer `true` (or throws), extraction returns `[]`, sender
+ * classification the fallback and dedup a review verdict (no generation, no
+ * embedding), WITHOUT calling the port and without logging above debug. No
+ * gate (tests, old wiring) → as before.
  *
  * Extracted from AIProviderManager to keep that file under max-lines.
  */
@@ -34,8 +37,8 @@ import {
 import {
   convertToEntityFormat,
   cosineSimilarity,
-  createDuplicationResult,
   createErrorDuplicationResult,
+  createReviewDuplicationResult,
 } from './TransformersHelpers';
 
 type EmbedFn = (text: string) => Promise<Float32Array | number[]>;
@@ -95,6 +98,9 @@ export class OllamaPromptServices {
     text1: string,
     text2: string
   ): Promise<DuplicationAnalysis> {
+    if (!(await this.generationReady('analyzeForDuplication'))) {
+      return createErrorDuplicationResult('Local AI not ready');
+    }
     const result = await this.duplication.analyzeForDuplication(text1, text2);
     if (!result.success || !result.data) {
       return this.embeddingFallback(text1, text2);
@@ -136,7 +142,7 @@ export class OllamaPromptServices {
     return ready;
   }
 
-  /** Embedding-only comparison when LLM dedup cannot answer. */
+  /** Embedding-only comparison (review-marked) when LLM dedup fails while ready. */
   private async embeddingFallback(
     text1: string,
     text2: string
@@ -146,7 +152,7 @@ export class OllamaPromptServices {
         this.embed(text1),
         this.embed(text2),
       ]);
-      return createDuplicationResult(
+      return createReviewDuplicationResult(
         cosineSimilarity(emb1, emb2),
         'transformers-embeddings'
       );

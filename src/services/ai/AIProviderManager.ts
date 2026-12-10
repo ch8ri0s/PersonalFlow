@@ -410,8 +410,11 @@ export class AIProviderManager implements GenerationPort {
   }
 
   /**
-   * Analyze for duplication on Ollama (task `dedup`). When the LLM cannot
-   * answer, falls back to embedding cosine on local Transformers.js.
+   * Analyze for duplication on Ollama (task `dedup`). Story 91.8: when local
+   * AI is not `ready` nothing is generated or embedded and the verdict is
+   * for review; when the LLM fails while ready, the embedding cosine (local
+   * Transformers.js) is returned as `confidence` only — `isDuplicate: false`,
+   * `requiresReview: true`, never a merge verdict on a guess.
    */
   async analyzeForDuplication(
     text1: string,

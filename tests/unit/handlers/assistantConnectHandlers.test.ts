@@ -43,12 +43,20 @@ import { registerAssistantConnectHandlers } from '../../../src/electron/handlers
 import {
   settingsApproveAssistantSchema,
   settingsRevokeAssistantSchema,
+  settingsGetAssistantRepairsSchema,
 } from '../../../src/electron/validation/settingsSchemas';
 import { ASSISTANT_HOST_IDS } from '../../../src/shared/agentSurface/agentSurfaceTypes';
+import { runForHost } from '../../../src/electron/mcp/hostConfig/hostWriteQueue';
+import {
+  listAssistantRepairOutcomes,
+  resetAssistantRepairStore,
+  setAssistantRepairOutcome,
+} from '../../../src/electron/mcp/hostConfig/assistantRepairStore';
 
 const CHANNEL = 'kg:settings:connectAssistant';
 const APPROVE_CHANNEL = 'kg:settings:approveAssistant';
 const REVOKE_CHANNEL = 'kg:settings:revokeAssistant';
+const REPAIRS_CHANNEL = 'kg:settings:getAssistantRepairs';
 
 const ENV = {
   platform: 'darwin' as const,
@@ -129,11 +137,14 @@ function setup(
     registeredHandlers.get(APPROVE_CHANNEL)!.handler(params);
   const revoke = (params: unknown) =>
     registeredHandlers.get(REVOKE_CHANNEL)!.handler(params);
+  const repairs = (params?: unknown) =>
+    registeredHandlers.get(REPAIRS_CHANNEL)!.handler(params);
   return {
     factory,
     invoke,
     approve,
     revoke,
+    repairs,
     revokeHost,
     connectHost,
     enableLegacyOnAgentAccess,
@@ -144,6 +155,7 @@ function setup(
 
 beforeEach(() => {
   calls.length = 0;
+  resetAssistantRepairStore();
   mockLogEvent.mockReset();
   mockLogEvent.mockResolvedValue({ success: true, data: { id: 'audit-1' } });
   mockNotifyMcpEnabledChanged.mockReset();
@@ -167,12 +179,13 @@ beforeEach(() => {
 });
 
 describe('registerAssistantConnectHandlers', () => {
-  it('registers exactly kg:settings:connectAssistant, approveAssistant and revokeAssistant', () => {
+  it('registers exactly connectAssistant, approveAssistant, revokeAssistant and getAssistantRepairs', () => {
     const { factory } = setup();
     expectRegisteredChannels(factory, [
       CHANNEL,
       APPROVE_CHANNEL,
       REVOKE_CHANNEL,
+      REPAIRS_CHANNEL,
     ]);
   });
 
@@ -736,5 +749,106 @@ describe('kg:settings:revokeAssistant (Story 92.8)', () => {
         extra: 1,
       }).success
     ).toBe(false);
+  });
+});
+
+describe('write chain and repair outcomes (Story 92.9)', () => {
+  const FAILED_REMOVAL = {
+    host_id: 'codex-cli',
+    server: {
+      status: 'failed',
+      code: 'CONFIG_READ_ONLY',
+      retryable: true,
+      path: '/tmp/h/.codex/config.toml',
+    },
+    skills: { status: 'absent', path: '/tmp/h/.agents/skills' },
+  };
+
+  function hold(hostId: string) {
+    let release!: () => void;
+    const held = new Promise<void>((r) => (release = r));
+    const done = runForHost(hostId, () => held);
+    return { release, done };
+  }
+
+  it('a revoke waits for an earlier step on the same host (the launch repair)', async () => {
+    const kit = setup({ state: 'enabled' });
+    const step = hold('codex-cli');
+    const revoking = kit.revoke({ host_id: 'codex-cli' });
+    await new Promise((r) => setTimeout(r, 0));
+    expect(kit.revokeHost).not.toHaveBeenCalled();
+    step.release();
+    await step.done;
+    await revoking;
+    expect(calls).toEqual([
+      'revoke:codex-cli',
+      'notify:codex-cli',
+      'remove:codex-cli',
+    ]);
+  });
+
+  it('a connect waits for an earlier step on the same host, not on another host', async () => {
+    const kit = setup({ enforced: true });
+    const other = hold('claude-desktop');
+    await kit.invoke({ host_id: 'codex-cli' });
+    expect(calls).toEqual(['grant:codex-cli', 'writer:codex-cli']);
+    const same = hold('codex-cli');
+    const connecting = kit.invoke({ host_id: 'codex-cli' });
+    await new Promise((r) => setTimeout(r, 0));
+    expect(kit.connectHost).toHaveBeenCalledTimes(1);
+    same.release();
+    other.release();
+    await connecting;
+    expect(kit.connectHost).toHaveBeenCalledTimes(2);
+  });
+
+  it('a revoke whose removal failed stores the leftover; the read channel returns it', async () => {
+    mockUnregisterAssistant.mockImplementationOnce(async () => FAILED_REMOVAL);
+    const kit = setup({ state: 'enabled' });
+    await kit.revoke({ host_id: 'codex-cli' });
+    expect(await kit.repairs()).toEqual({
+      success: true,
+      data: [
+        {
+          host_id: 'codex-cli',
+          status: 'removal_failed',
+          removal: FAILED_REMOVAL,
+        },
+      ],
+    });
+  });
+
+  it('a clean retry clears the leftover; a failed revoke leaves the outcome as it was', async () => {
+    setAssistantRepairOutcome({
+      host_id: 'codex-cli',
+      status: 'removal_failed',
+      removal: FAILED_REMOVAL as never,
+    });
+    const refused = setup({ state: 'enabled' });
+    await refused.revoke({ host_id: 'codex-cli', retry_removal: true });
+    expect(listAssistantRepairOutcomes()).toHaveLength(1);
+
+    const kit = setup({ state: 'revoked' });
+    await kit.revoke({ host_id: 'codex-cli', retry_removal: true });
+    expect(listAssistantRepairOutcomes()).toEqual([]);
+  });
+
+  it('a granted connect clears the host outcome; a failed grant keeps it', async () => {
+    setAssistantRepairOutcome({ host_id: 'codex-cli', status: 'repaired' });
+    await setup({ connect: { success: false, error: 'db' } }).invoke({
+      host_id: 'codex-cli',
+    });
+    expect(listAssistantRepairOutcomes()).toHaveLength(1);
+    await setup({ enforced: true }).invoke({ host_id: 'codex-cli' });
+    expect(listAssistantRepairOutcomes()).toEqual([]);
+  });
+
+  it('the read channel takes no params and answers an empty list by default', async () => {
+    const kit = setup();
+    expect(await kit.repairs()).toEqual({ success: true, data: [] });
+    expect(settingsGetAssistantRepairsSchema.safeParse({}).success).toBe(true);
+    expect(settingsGetAssistantRepairsSchema.safeParse({ x: 1 }).success).toBe(
+      false
+    );
   });
 });

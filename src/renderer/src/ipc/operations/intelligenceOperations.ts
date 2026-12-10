@@ -348,6 +348,15 @@ export interface AIHardwareOperations {
   }) => Promise<ServiceResult<LocalAIStatus>>;
 
   /**
+   * "Use this model" (Story 91.9): saves the found model as `ai.model` only
+   * when a fresh status read still finds it; returns the status after it.
+   * Channel: ai:adoptFoundLocalModel
+   */
+  adoptFoundLocalModel: (params: {
+    model: string;
+  }) => Promise<ServiceResult<LocalAIStatus>>;
+
+  /**
    * Reset the cached hardware profile
    * Channel: ai:resetHardwareProfile
    */

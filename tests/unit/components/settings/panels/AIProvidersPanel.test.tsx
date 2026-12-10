@@ -1,6 +1,12 @@
 import { vi, describe, it, expect, beforeEach } from 'vitest';
 import React from 'react';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import {
+  act,
+  render,
+  screen,
+  fireEvent,
+  waitFor,
+} from '@testing-library/react';
 import AIProvidersPanel from '../../../../../src/renderer/src/components/settings/panels/AIProvidersPanel';
 
 // Story 91.3 (AD-29): the panel offers Ollama only. No mode selector, no
@@ -14,6 +20,8 @@ const mockHasApiKey = vi.fn();
 const mockSettingsGetAll = vi.fn();
 const mockSettingsUpdate = vi.fn();
 const mockAiEventsOn = vi.fn().mockReturnValue(() => {});
+const mockGetLocalAIStatus = vi.fn();
+const mockLocalAIEventsOn = vi.fn().mockReturnValue(() => {});
 
 vi.mock('../../../../../src/renderer/src/ipc/clients', () => ({
   aiClient: {
@@ -21,6 +29,10 @@ vi.mock('../../../../../src/renderer/src/ipc/clients', () => ({
     getLocalModelInfoV2: (...args: any[]) => mockGetLocalModelInfoV2(...args),
     redownloadLocalModel: (...args: any[]) => mockRedownloadLocalModel(...args),
     hasApiKey: (...args: any[]) => mockHasApiKey(...args),
+    getLocalAIStatus: (...args: any[]) => mockGetLocalAIStatus(...args),
+  },
+  localAIStatusEvents: {
+    on: (...args: any[]) => mockLocalAIEventsOn(...args),
   },
   aiEvents: {
     on: (...args: any[]) => mockAiEventsOn(...args),
@@ -122,5 +134,84 @@ describe('AIProvidersPanel — Ollama only (Story 91.3)', () => {
     expect(mockSettingsUpdate).not.toHaveBeenCalled();
     expect(mockHasApiKey).not.toHaveBeenCalled();
     expect(mockAiEventsOn).not.toHaveBeenCalled();
+  });
+});
+
+// Story 91.9: the local AI guide as an in-shell view of the panel.
+describe('AIProvidersPanel — local AI guide (Story 91.9)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockGetOllamaStatus.mockResolvedValue({
+      success: true,
+      data: { installed: true, running: false },
+    });
+    mockGetLocalAIStatus.mockResolvedValue({
+      success: true,
+      data: {
+        state: 'not_running',
+        model: 'qwen3.5:4b-q4_K_M',
+        foundModel: null,
+        ollamaVersion: null,
+        minVersion: '0.11.0',
+        totalMemoryGb: 16,
+        memoryFloorGb: 8,
+        baseUrl: 'http://127.0.0.1:11434',
+        hostOverrideIgnored: null,
+        checkedAt: '2026-12-10T10:00:00.000Z',
+      },
+    });
+  });
+
+  it('Set up local AI opens the guide with three rows; the title has focus; Back restores the panel and focuses the opener; no Continue', async () => {
+    render(<AIProvidersPanel />);
+    const opener = screen.getByRole('button', { name: 'Set up local AI' });
+
+    await act(async () => {
+      fireEvent.click(opener);
+    });
+
+    expect(screen.getByTestId(PANEL)).not.toBeVisible();
+    const title = screen.getByRole('heading', { name: 'Set up local AI' });
+    expect(title).toHaveFocus();
+    await waitFor(() =>
+      expect(document.getElementById('local-ai-row-start')).toHaveAttribute(
+        'data-state',
+        'needsAttention'
+      )
+    );
+    expect(screen.getAllByRole('listitem')).toHaveLength(3);
+    expect(screen.queryByRole('button', { name: /continue/i })).toBeNull();
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Back to Settings' }));
+    });
+
+    expect(screen.queryByTestId('local-ai-guide')).toBeNull();
+    expect(screen.getByTestId(PANEL)).toBeVisible();
+    expect(opener).toHaveFocus();
+    // Back re-reads the card's Ollama flags.
+    await waitFor(() => expect(mockGetOllamaStatus).toHaveBeenCalledTimes(2));
+  });
+
+  it('a deep-link request opens the guide; a new request id reopens it after Back', async () => {
+    const { rerender } = render(
+      <AIProvidersPanel localAIGuideRequest={{ requestId: 1 }} />
+    );
+    await waitFor(() =>
+      expect(screen.getByTestId('local-ai-guide')).toBeInTheDocument()
+    );
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Back to Settings' }));
+    });
+    expect(screen.queryByTestId('local-ai-guide')).toBeNull();
+
+    rerender(<AIProvidersPanel localAIGuideRequest={{ requestId: 1 }} />);
+    expect(screen.queryByTestId('local-ai-guide')).toBeNull();
+
+    rerender(<AIProvidersPanel localAIGuideRequest={{ requestId: 2 }} />);
+    await waitFor(() =>
+      expect(screen.getByTestId('local-ai-guide')).toBeInTheDocument()
+    );
   });
 });

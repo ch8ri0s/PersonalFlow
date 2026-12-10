@@ -10,8 +10,20 @@
  * skills are still there) with Try again, which repeats only the removal.
  * A leftover is announced assertively and has no red tint: the revoke
  * itself succeeded. A host's lines go away once it is no longer revoked.
+ *
+ * Story 92.9: `seeded` gives a revoked host's leftover kept by main (the
+ * launch repair, or an earlier revoke), so the row still shows it, with Try
+ * again, after leaving Settings or a restart. An answer from this session
+ * wins over the seed.
  */
-import { FC, useCallback, useEffect, useState, type ReactNode } from 'react';
+import {
+  FC,
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from 'react';
 import { Button } from '../../../ui';
 import { useTranslation } from '../../../hooks';
 import type {
@@ -20,6 +32,7 @@ import type {
 } from '../../../ipc/operations';
 import type { UseAgentHostGrantsResult } from '../../../hooks/privacy/useAgentHostGrants';
 import { hostsKey } from './agentHostMatrixLabels';
+import { useMatrixRepairs } from './agentHostRepairs';
 
 /** Hosts whose entry PersonalFLOW's config writer places (and removes). */
 const WRITER_HOST_IDS: ReadonlySet<string> = new Set([
@@ -236,31 +249,40 @@ interface KeptResult {
   attempt: number;
 }
 
+/** A revoked host's leftover kept by main (Story 92.9), or `null`. */
+export type SeededCleanup = (hostId: string) => AssistantRevokeResult | null;
+
 /**
  * The matrix's per-host revoke results. `revokeWithCleanup` revokes (or, with
  * `retryRemoval`, repeats the removal) and keeps the answer for that host's
- * row; a host's answer is dropped once it is no longer revoked.
+ * row; a host's answer is dropped once it is no longer revoked. Without an
+ * answer, a revoked host shows its `seeded` leftover.
  */
 export function useRevokeCleanup(options: {
   grants: readonly AgentHostGrant[];
   revoke: UseAgentHostGrantsResult['revoke'];
+  seeded?: SeededCleanup;
 }) {
-  const { grants, revoke } = options;
+  const { grants, revoke, seeded } = options;
+  const revokedIds = useMemo(
+    () =>
+      new Set(
+        grants
+          .filter((grant) => grant.state === 'revoked')
+          .map((grant) => grant.hostId)
+      ),
+    [grants]
+  );
   const [results, setResults] = useState<ReadonlyMap<string, KeptResult>>(
     () => new Map()
   );
 
   useEffect(() => {
-    const revoked = new Set(
-      grants
-        .filter((grant) => grant.state === 'revoked')
-        .map((grant) => grant.hostId)
-    );
     setResults((current) => {
-      const kept = [...current].filter(([hostId]) => revoked.has(hostId));
+      const kept = [...current].filter(([hostId]) => revokedIds.has(hostId));
       return kept.length === current.size ? current : new Map(kept);
     });
-  }, [grants]);
+  }, [revokedIds]);
 
   const revokeWithCleanup = useCallback(
     async (hostId: string, retryRemoval = false) => {
@@ -283,8 +305,13 @@ export function useRevokeCleanup(options: {
   );
 
   const resultFor = useCallback(
-    (hostId: string) => results.get(hostId) ?? null,
-    [results]
+    (hostId: string): KeptResult | null => {
+      const kept = results.get(hostId);
+      if (kept) return kept;
+      const seed = revokedIds.has(hostId) ? seeded?.(hostId) : null;
+      return seed ? { result: seed, attempt: 0 } : null;
+    },
+    [results, revokedIds, seeded]
   );
 
   return { revokeWithCleanup, resultFor };
@@ -295,6 +322,11 @@ export function useRevokeCleanup(options: {
  * removal), sets the outcome note, and `renderCleanup` gives a host's
  * cleanup lines for its row. A successful retry sets no note (its row says
  * what happened) unless nothing is left to show: then the note says so.
+ *
+ * Story 92.9: it also owns the launch-repair wiring (`useMatrixRepairs`,
+ * which reloads the grants through `reloadGrants` on
+ * `app:agent-host-grants-changed`): main's leftover seeds a revoked row,
+ * and `renderCleanup` adds an enabled row's repaired / failed line.
  */
 export function useMatrixRevoke(options: {
   grants: readonly AgentHostGrant[];
@@ -302,10 +334,19 @@ export function useMatrixRevoke(options: {
   isHostBusy: (hostId: string) => boolean;
   labelOf: (hostId: string) => string;
   setNote: (note: string | null) => void;
+  /** Story 92.9: reloads the grant list (with the repair outcomes). */
+  reloadGrants: () => void;
+  /** Story 92.9: each new value re-reads the repair outcomes. */
+  reloadKey: unknown;
 }) {
   const { grants, revoke, isHostBusy, labelOf, setNote } = options;
   const { tSettings } = useTranslation();
-  const { revokeWithCleanup, resultFor } = useRevokeCleanup({ grants, revoke });
+  const repairs = useMatrixRepairs(options.reloadGrants, options.reloadKey);
+  const { revokeWithCleanup, resultFor } = useRevokeCleanup({
+    grants,
+    revoke,
+    seeded: repairs.leftoverFor,
+  });
 
   const runRevoke = useCallback(
     async (hostId: string, retryRemoval = false) => {
@@ -327,18 +368,24 @@ export function useMatrixRevoke(options: {
     [labelOf, revokeWithCleanup, setNote, tSettings]
   );
 
-  const renderCleanup = (hostId: string): ReactNode => {
+  const renderCleanup = (grant: AgentHostGrant): ReactNode => {
+    const { hostId } = grant;
     const kept = resultFor(hostId);
-    return kept ? (
-      <AgentHostRevokeCleanup
-        key={kept.attempt}
-        hostId={hostId}
-        hostLabel={labelOf(hostId)}
-        result={kept.result}
-        busy={isHostBusy(hostId)}
-        onRetry={() => void runRevoke(hostId, true)}
-      />
-    ) : null;
+    return (
+      <>
+        {kept && (
+          <AgentHostRevokeCleanup
+            key={kept.attempt}
+            hostId={hostId}
+            hostLabel={labelOf(hostId)}
+            result={kept.result}
+            busy={isHostBusy(hostId)}
+            onRetry={() => void runRevoke(hostId, true)}
+          />
+        )}
+        {repairs.renderRepair(grant, labelOf(hostId))}
+      </>
+    );
   };
 
   return { runRevoke, renderCleanup };

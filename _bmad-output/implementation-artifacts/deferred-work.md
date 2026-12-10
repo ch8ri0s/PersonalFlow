@@ -4513,7 +4513,8 @@ location: src/renderer/src/components/AIAssistant/components/AIContextualChat.ts
 source_spec: `_bmad-output/implementation-artifacts/spec-91-4-in-app-chat-runs-on-local-ai.md`
 severity: low
 reason: The guided local AI setup (91.9) does not exist yet, and `/onboarding/local-ai` redirects to `/dashboard` after onboarding, so the chat link opens the AI Providers tab. Once 91.9 mounts the guide inside Settings, repoint the link (and the router state) at the guide.
-status: open
+status: done 2026-12-10
+resolution: Story 91.9 (`spec-91-9-a-guided-local-ai-setup.md`, PR #1186). The chat link now navigates with `localAIGuideRouterState()` (`{openLocalAIGuide: true}`), which the Settings page turns into a `{tab: 'aiProviders', guide: 'localAi'}` request: AI Providers opens with the local AI guide showing. `aiProvidersRouterState` was removed.
 
 ## Deferred from: Story 92.7 Approve an assistant at its first connection (2026-12-09)
 
@@ -4644,7 +4645,8 @@ location: src/renderer/src/components/CommandPalette/useCommandPaletteLogic.ts (
 source_spec: `_bmad-output/implementation-artifacts/spec-90-5-search-results-first-ai-beside-them.md`
 severity: low
 reason: DW-1050 asked to repoint the palette's setup link at the guide together with the chat's (DW-1010). The guided local AI setup (Story 91.9) is still backlog, so there is nothing to point at. Repoint both links when 91.9 mounts the guide.
-status: open
+status: done 2026-12-10
+resolution: Story 91.9 (`spec-91-9-a-guided-local-ai-setup.md`, PR #1186). The palette's `handleOpenLocalAISetup` uses `localAIGuideRouterState()` like the chat (DW-1010), and the assistant guide's local-AI link dispatches `navigateToLocalAIGuide()`: all three open Settings → AI Providers with the guide open.
 
 ### DW-1101: With zero exact matches, Enter in the palette opens "Create contact" even when similar matches are listed
 
@@ -4653,6 +4655,17 @@ location: src/renderer/src/components/CommandPalette/CommandPalette.tsx (`NoResu
 source_spec: `_bmad-output/implementation-artifacts/spec-90-5-search-results-first-ai-beside-them.md`
 severity: low
 reason: Story 90.5 keeps "No exact matches" and the create rows when semantic or plain-language rows arrive (FR-L15: the deterministic outcome is never replaced). cmdk selects the first item, so Enter now opens the create-contact modal (pre-filled, nothing saved) instead of the first similar match, which used to hide the create rows. Arrow keys still reach the matches. Decide whether the first AI row should take the initial selection or the create rows should move below the AI groups.
+status: open
+
+## Deferred from: Story 91.9 A guided local AI setup (2026-12-10)
+
+### DW-1170: The local AI guide in Settings owns its own live region instead of the shell's
+
+origin: Story 91.9 spec (decision D1), 2026-12-10
+location: src/renderer/src/components/ai/localAIGuide/LocalAIGuide.tsx (the `local-ai-guide-announce` region), src/renderer/src/stores/uiStore.ts (status slice: the shell live region, not rendered yet)
+source_spec: `_bmad-output/implementation-artifacts/spec-91-9-a-guided-local-ai-setup.md`
+severity: low
+reason: EXPERIENCE › Live regions says guides hosted in Settings use the shell's single live region and add no second one. The shell's region is not rendered yet (`statusSlice` comment), so the Settings wrapper `LocalAIGuide` renders one polite region keyed by an incrementing id. `LocalAIGuideBody` only calls `announce(text)`, so once the shell region exists, pass its announce to the body from the Settings wrapper and delete the wrapper's region.
 status: open
 
 ## Deferred from: Story 92.8 Revoking one assistant removes its entry (2026-12-10)
@@ -4664,6 +4677,7 @@ location: src/renderer/src/components/settings/panels/AgentHostMatrix.tsx (`hand
 source_spec: `_bmad-output/implementation-artifacts/spec-92-8-revoking-one-assistant-removes-its-entry.md`
 severity: medium
 reason: Revoke now removes Claude Desktop's or Codex's `personalflow` entry and copied skills, but Enable on the revoked row is still the 71.4 direct grant: the host is granted while its config no longer launches PersonalFLOW, so the assistant silently sees no tools. The assistant picker's Connect does re-place the entry (`kg:settings:connectAssistant`). Route Enable on a revoked host-table host through `connectAssistant` (or say "connect it again from the assistant picker"), or let 92.9's launch repair place the entry for every host with an active grant. (Id minted on the 92.8 branch: renumber if a parallel branch took DW-1110.)
+note (Story 92.9, 2026-12-10): launch repair does not close this. It rewrites only an entry that is present and launches the proxy; an absent entry stays absent (spec Never list), so a host re-enabled after a revoke still has no entry until it is connected again from the assistant picker.
 status: open
 
 ### DW-1111: A revoke's leftover row lives only in the open Settings panel
@@ -4673,7 +4687,8 @@ location: src/renderer/src/components/settings/panels/agentHostRevokeCleanup.tsx
 source_spec: `_bmad-output/implementation-artifacts/spec-92-8-revoking-one-assistant-removes-its-entry.md`
 severity: low
 reason: When the removal fails (malformed, read-only, symlinked config, or the assistant rewrote it), the row shows the leftover with Try again, but the result is kept in component state. After leaving Settings or restarting, a revoked host shows no leftover although its entry is still in the file. Story 92.9's launch repair removes entries found for revoked hosts, which covers the restart case; until then, the matrix could ask main whether a revoked host-table host still has its entry (a read-only check through the writer) when the list loads. (Id minted on the 92.8 branch: renumber if a parallel branch took DW-1111.)
-status: open
+status: done 2026-12-10
+resolution: Story 92.9. Main keeps each host's latest outcome (`src/electron/mcp/hostConfig/assistantRepairStore.ts`): `kg:settings:revokeAssistant` records a removal with a failed step (any other result clears it), and the launch job re-runs the removal for every revoked host-table host at each start and records a failure the same way. The matrix reads `kg:settings:getAssistantRepairs` on mount, on reload and on `app:agent-host-grants-changed`, and seeds `useRevokeCleanup` with the leftover, so a revoked row shows it with Try again after leaving Settings or a restart.
 
 ### DW-1112: Place then remove is byte-exact only for TOML files ending in one newline
 
@@ -4744,4 +4759,42 @@ location: src/renderer/src/components/ContactIntelligence/hooks/useGapReviewActi
 source_spec: `_bmad-output/implementation-artifacts/spec-89-5-last-contacted-counts-only-what-i-or-an-assistant-recorded.md`
 severity: medium
 reason: FR-L11 says "Last contacted" reflects interactions recorded by the user or an assistant. After Story 89.5 the only writers that move `entities.last_interaction_at` are assistant `record-interaction` calls (hidden Gmail/calendar ingest no longer does). The in-app "Log an interaction" action on a stale-interaction gap opens the Notes tab: a note counts toward gap-analysis recency (`has_note`), but it never reaches `contact_interactions`, so "Last contacted", engagement suggestions and the NL filter do not move when the user logs one. Add a user path (e.g. a "Log interaction" control writing `recordInteraction` with source `manual`/`user`) or have note creation feed the column.
+status: open
+
+## Deferred from: Story 92.9 Stale entries are repaired at launch (2026-12-10)
+
+### DW-1150: A stale `personalflow` entry next to another proxy key is not repaired
+
+origin: Story 92.9 build, 2026-12-10
+location: src/electron/mcp/hostConfig/repairAssistantEntry.ts (`already_present` → `not_ours`), src/electron/mcp/hostConfig/claudeJsonEntry.ts / codexTomlEntry.ts (`planX` returns `already_present` when another key launches the proxy)
+source_spec: `_bmad-output/implementation-artifacts/spec-92-9-stale-entries-are-repaired-at-launch.md`
+severity: low
+reason: When a config holds both PersonalFLOW's `personalflow` entry and a `.mcpb` or plugin entry that also launches the proxy, the placement plan answers `already_present`, so launch repair leaves the stale `personalflow` entry as it is (reported `not_ours`, no line in Settings). The assistant may still reach PersonalFLOW through the other entry, or show a broken duplicate. Decide whether repair should rewrite `personalflow` in that case (a planner flag that skips the other-key check) or Settings should say "two entries start PersonalFLOW; remove one". (Id minted on the 92.9 branch: renumber if a parallel branch took DW-1150.)
+status: open
+
+### DW-1151: The "repaired, restart" line stays until the next PersonalFLOW launch
+
+origin: Story 92.9 build, 2026-12-10
+location: src/electron/mcp/hostConfig/assistantRepairStore.ts (in-memory, per run), src/renderer/src/components/settings/panels/agentHostRepairs.tsx
+source_spec: `_bmad-output/implementation-artifacts/spec-92-9-stale-entries-are-repaired-at-launch.md`
+severity: low
+reason: Main cannot tell when the user restarted the assistant, so an enabled row keeps "PersonalFLOW repaired its entry… Restart {host}" for the rest of the app run (a connect or revoke clears it). A first call from that host after the repair (the dispatcher's gate) could clear the outcome, or the line could offer a Dismiss. (Id minted on the 92.9 branch: renumber if a parallel branch took DW-1151.)
+status: open
+
+### DW-1152: Launch repair does not refresh Codex skills for enabled hosts
+
+origin: Story 92.9 build (spec Never list), 2026-12-10
+location: src/electron/main/assistantRepair/startAssistantRepair.ts, src/electron/mcp/hostConfig/skillsPlacement.ts
+source_spec: `_bmad-output/implementation-artifacts/spec-92-9-stale-entries-are-repaired-at-launch.md`
+severity: low
+reason: The AC covers the entry only, so an app update that changes the rendered skill files leaves `~/.agents/skills/` at the old version for an enabled ChatGPT/Codex host until it is connected again. `placeCodexSkills` is idempotent and could run for enabled hosts in the same job if the skill content must follow updates. (Id minted on the 92.9 branch: renumber if a parallel branch took DW-1152.)
+status: open
+
+### DW-1153: Main's launch-repair outcome type and the renderer's copy are not checked against each other
+
+origin: Story 92.9 review (triage #22), 2026-12-10
+location: src/electron/mcp/hostConfig/assistantRepairStore.ts (`AssistantRepairOutcome`), src/renderer/src/ipc/operations/settingsOperations.ts (hand-written mirror), tests/unit/contracts/ipc/cases/settings.cases.ts (`getAssistantRepairs`, no `rendererReads`)
+source_spec: `_bmad-output/implementation-artifacts/spec-92-9-stale-entries-are-repaired-at-launch.md`
+severity: medium
+reason: `kg:settings:getAssistantRepairs` returns main's outcomes. The renderer keys on `status` (`repaired`, `repair_failed`, `removal_failed`) and reads `removal`, `code` and `path` from a type restated by hand, which is the same convention as 92.3's and 92.8's result types. Each side's tests use their own fixtures. If main renames a status or field, the persisted leftover (DW-1111) and the repair lines silently disappear. Add a `rendererReads` to the contract case with the store seeded, or a shared fixture both sides import.
 status: open

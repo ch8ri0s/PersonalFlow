@@ -61,6 +61,7 @@ import { createQuitSequence } from '../electron/main/appLifecycle/quitSequence';
 import { isBackgroundLaunch } from '../shared/appLaunch';
 import { installAgentDispatcher } from '../electron/main/agentDispatcher/installAgentDispatcher';
 import { createFirstCallNotifier } from '../electron/main/agentNotice/firstCallNotice';
+import { startAssistantRepair } from '../electron/main/assistantRepair/startAssistantRepair';
 import { ObservationRepository } from '../repositories/ObservationRepository';
 import {
   registerEarlyOnboardingHandler,
@@ -465,6 +466,10 @@ async function registerServiceHandlers(window: BrowserWindow): Promise<void> {
   void installAgentDispatcher({
     notifier: createFirstCallNotifier({ links: backgroundMode }),
   });
+  // Story 92.9: once per launch (packaged builds only), repair a stale
+  // assistant entry for an enabled host and remove one for a revoked host.
+  // Fire and forget; never throws.
+  void startAssistantRepair({ links: backgroundMode });
 }
 
 /**

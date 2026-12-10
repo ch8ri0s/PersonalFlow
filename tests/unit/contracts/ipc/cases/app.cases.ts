@@ -600,6 +600,15 @@ export function appCases(): ContractCase[] {
     ),
     viaClient(
       g(
+        'ai:adoptFoundLocalModel',
+        'aiClient.adoptFoundLocalModel',
+        'src/renderer/src/components/ai/localAIGuide/useLocalAIGuideStatus.ts:150'
+      ),
+      aiClient.adoptFoundLocalModel,
+      { model: 'llama3.2:3b' }
+    ),
+    viaClient(
+      g(
         'ai:getOllamaStatus',
         'aiClient.getOllamaStatus',
         'src/renderer/src/components/settings/panels/useAIProvidersPanel.ts:20'

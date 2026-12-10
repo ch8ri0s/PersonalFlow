@@ -27,6 +27,12 @@ import {
   settingsRegisterAssistantSchema,
 } from '../../../../../src/electron/validation/settingsSchemas';
 import { ASSISTANT_HOST_TABLE } from '../../../../../src/electron/mcp/assistantHostTable';
+import { runForHost } from '../../../../../src/electron/mcp/hostConfig/hostWriteQueue';
+import {
+  listAssistantRepairOutcomes,
+  resetAssistantRepairStore,
+  setAssistantRepairOutcome,
+} from '../../../../../src/electron/mcp/hostConfig/assistantRepairStore';
 import {
   expectRegisteredChannels,
   makeMockFactory,
@@ -53,6 +59,72 @@ describe('registerAssistantRegistrationHandlers', () => {
     const { factory } = makeMockFactory();
     registerAssistantRegistrationHandlers(factory, untouchableServices);
     expectRegisteredChannels(factory, [CHANNEL]);
+  });
+
+  it('Story 92.9: runs in the host write chain, after an earlier step for that host', async () => {
+    mockRegisterAssistant.mockResolvedValue({
+      host_id: 'codex-cli',
+      server: { status: 'up_to_date', path: '/h/.codex/config.toml' },
+    });
+    const { factory, registeredHandlers } = makeMockFactory();
+    registerAssistantRegistrationHandlers(factory, untouchableServices, () => ({
+      platform: 'darwin',
+      homeDir: '/h',
+      appDataDir: '/a',
+      downloadsDir: '/d',
+    }));
+    let release!: () => void;
+    const held = new Promise<void>((r) => (release = r));
+    const step = runForHost('codex-cli', () => held);
+    const registering = registeredHandlers
+      .get(CHANNEL)!
+      .handler({ host_id: 'codex-cli' });
+    await new Promise((r) => setTimeout(r, 0));
+    expect(mockRegisterAssistant).not.toHaveBeenCalled();
+    release();
+    await step;
+    await registering;
+    expect(mockRegisterAssistant).toHaveBeenCalledTimes(1);
+  });
+
+  it('Story 92.9: a server step that did not fail clears the host repair outcome; a failed one keeps it', async () => {
+    resetAssistantRepairStore();
+    const { factory, registeredHandlers } = makeMockFactory();
+    registerAssistantRegistrationHandlers(factory, untouchableServices, () => ({
+      platform: 'darwin',
+      homeDir: '/h',
+      appDataDir: '/a',
+      downloadsDir: '/d',
+    }));
+    const register = () =>
+      registeredHandlers.get(CHANNEL)!.handler({ host_id: 'codex-cli' });
+    setAssistantRepairOutcome({
+      host_id: 'codex-cli',
+      status: 'repair_failed',
+      code: 'CONFIG_MALFORMED',
+      path: '/h/.codex/config.toml',
+    });
+    mockRegisterAssistant.mockResolvedValueOnce({
+      host_id: 'codex-cli',
+      server: {
+        status: 'failed',
+        code: 'CONFIG_MALFORMED',
+        retryable: true,
+        path: '/h/.codex/config.toml',
+      },
+      skills: { status: 'skipped' },
+      restart_required: false,
+    });
+    await register();
+    expect(listAssistantRepairOutcomes()).toHaveLength(1);
+    mockRegisterAssistant.mockResolvedValueOnce({
+      host_id: 'codex-cli',
+      server: { status: 'up_to_date', path: '/h/.codex/config.toml' },
+      skills: { status: 'up_to_date', path: '/h/.agents/skills' },
+      restart_required: false,
+    });
+    await register();
+    expect(listAssistantRepairOutcomes()).toEqual([]);
   });
 
   it('delegates with the resolved folders and returns the step codes unchanged', async () => {

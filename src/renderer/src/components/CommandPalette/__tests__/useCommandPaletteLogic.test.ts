@@ -792,7 +792,7 @@ describe('useCommandPaletteLogic — NL question (Story 91.5)', () => {
     });
   });
 
-  it('the local AI setup link closes the palette and opens Settings → AI Providers', () => {
+  it('the local AI setup link closes the palette and opens the local AI guide (Story 91.9)', () => {
     const { result } = renderHook(() =>
       useCommandPaletteLogic(true, onOpenChange)
     );
@@ -803,8 +803,7 @@ describe('useCommandPaletteLogic — NL question (Story 91.5)', () => {
 
     expect(onOpenChange).toHaveBeenCalledWith(false);
     expect(mockNavigateClassic).toHaveBeenCalledWith('/settings', {
-      openAiProviders: true,
+      openLocalAIGuide: true,
     });
   });
 });
-

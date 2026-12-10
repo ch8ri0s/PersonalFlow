@@ -12,6 +12,7 @@ import { viaClient, viaKg, type ContractCase } from '../contract';
 import { isoDate } from '../sentinels';
 
 const ASSISTANT = 'src/renderer/src/components/assistant';
+const GRANTS_HOOK = 'src/renderer/src/hooks/privacy/useAgentHostGrants.ts';
 
 export function settingsCases(): ContractCase[] {
   const s = (method: string, source: string) => ({
@@ -25,12 +26,14 @@ export function settingsCases(): ContractCase[] {
       settingsClient.changeNotesPath
     ),
     viaClient(
-      s(
-        'approveAssistant',
-        'src/renderer/src/hooks/privacy/useAgentHostGrants.ts:62'
-      ),
+      s('approveAssistant', `${GRANTS_HOOK}:66`),
       settingsClient.approveAssistant,
-      { host_id: 'claude-desktop' }
+      { host_id: 'other-assistant' }
+    ),
+    viaClient(
+      s('revokeAssistant', `${GRANTS_HOOK}:93`),
+      settingsClient.revokeAssistant,
+      { host_id: 'codex-cli', retry_removal: true }
     ),
     viaClient(
       s('connectAssistant', `${ASSISTANT}/useAssistantConnect.ts:98`),

@@ -39,6 +39,8 @@ export interface HostConfigFs {
   mkdir(path: string): Promise<void>;
   readdir(path: string): Promise<string[]>;
   unlink(path: string): Promise<void>;
+  /** Removes an empty folder (never recursive, Story 92.8). */
+  rmdir(path: string): Promise<void>;
   /** Test hook: runs right before the rename, after the temp file is written. */
   beforeRename?(path: string): Promise<void>;
   /** Test hook: runs right after the rename, before the re-read. */
@@ -65,6 +67,7 @@ export const nodeHostConfigFs: HostConfigFs = {
   },
   readdir: (path) => nodeFs.readdir(path),
   unlink: (path) => nodeFs.unlink(path),
+  rmdir: (path) => nodeFs.rmdir(path),
 };
 
 /** Mode of a file the writer creates. Codex's config can hold tokens. */
@@ -77,13 +80,13 @@ const BACKUP_INFIX = '.personalflow-backup-';
 /** `YYYYMMDDTHHMMSSmmmZ`: fixed width, so names sort by time. */
 const STAMP_PATTERN = String.raw`\d{8}T\d{9}Z`;
 
-function errorCode(error: unknown): string | undefined {
+export function errorCode(error: unknown): string | undefined {
   return typeof error === 'object' && error !== null && 'code' in error
     ? String((error as { code: unknown }).code)
     : undefined;
 }
 
-function isPermissionError(error: unknown): boolean {
+export function isPermissionError(error: unknown): boolean {
   const code = errorCode(error);
   return code === 'EACCES' || code === 'EPERM' || code === 'EROFS';
 }

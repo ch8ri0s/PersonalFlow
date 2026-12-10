@@ -94,7 +94,9 @@ const GRANTS = [
 let listeners: Map<string, Callback>;
 let activity: (params: any) => unknown;
 let counter: () => unknown;
-let revoke: () => unknown;
+let revoke: (params?: any) => unknown;
+/** The grants main lists now (a committed revoke changes them). */
+let grants: typeof GRANTS;
 
 function wire(): void {
   (
@@ -106,9 +108,9 @@ function wire(): void {
       case 'kg:privacy:getAgentActivityCounter':
         return counter();
       case 'kg:privacy:listAgentHostGrants':
-        return { success: true, data: GRANTS };
-      case 'kg:privacy:revokeConsent':
-        return revoke();
+        return { success: true, data: grants };
+      case 'kg:settings:revokeAssistant':
+        return revoke(params);
       default:
         return { success: true, data: null };
     }
@@ -147,10 +149,24 @@ describe('AgentActivityPanel (Story 71.6)', () => {
         since: 'x',
       },
     });
-    revoke = () => ({
-      success: true,
-      data: { ...GRANTS[0], state: 'revoked' },
-    });
+    grants = GRANTS;
+    // Story 92.8: the revoke answers codes; the panel re-reads the grants.
+    revoke = (params) => {
+      grants = grants.map((g) =>
+        g.host_id === params.host_id ? { ...g, state: 'revoked' } : g
+      );
+      return {
+        success: true,
+        data: {
+          consent: { status: 'revoked', outcome: 'revoked' },
+          removal: {
+            host_id: params.host_id,
+            server: { status: 'manual', reason: 'no_row', path: null },
+            skills: { status: 'skipped' },
+          },
+        },
+      };
+    };
     mockGetBatch.mockResolvedValue({ success: true, data: [] });
     wire();
   });
@@ -293,7 +309,7 @@ describe('AgentActivityPanel (Story 71.6)', () => {
     expect(screen.getByTestId('agent-activity-entry-a-3')).toBeInTheDocument();
   });
 
-  it('inline revoke: offered for an enabled host only, behind a confirmation, through the 71.4 path', async () => {
+  it('inline revoke: offered for an enabled host only, behind a confirmation, through the 92.8 channel', async () => {
     await renderPanel();
     await act(async () => {
       fireEvent.click(screen.getByTestId('agent-activity-entry-a-2'));
@@ -310,14 +326,14 @@ describe('AgentActivityPanel (Story 71.6)', () => {
     });
     expect(screen.getByTestId('agent-host-revoke-dialog')).toBeInTheDocument();
     expect(mockInvoke).not.toHaveBeenCalledWith(
-      'kg:privacy:revokeConsent',
+      'kg:settings:revokeAssistant',
       expect.anything()
     );
     await act(async () => {
       fireEvent.click(screen.getByTestId('agent-host-revoke-confirm'));
     });
-    expect(mockInvoke).toHaveBeenCalledWith('kg:privacy:revokeConsent', {
-      integration_type: 'agent_host',
+    // Story 92.8: the same channel as the matrix (grant, then the entry).
+    expect(mockInvoke).toHaveBeenCalledWith('kg:settings:revokeAssistant', {
       host_id: 'claude-code',
     });
     expect(
@@ -329,7 +345,11 @@ describe('AgentActivityPanel (Story 71.6)', () => {
   });
 
   it('a refused revoke shows error text and the host stays enabled', async () => {
-    revoke = () => ({ success: false, error: 'refused' });
+    // A refused revoke still answers success, with a failed consent.
+    revoke = () => ({
+      success: true,
+      data: { consent: { status: 'failed' }, removal: null },
+    });
     await renderPanel();
     await act(async () => {
       fireEvent.click(screen.getByTestId('agent-activity-entry-a-3'));

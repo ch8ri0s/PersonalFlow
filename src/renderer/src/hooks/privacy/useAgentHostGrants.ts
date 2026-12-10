@@ -6,7 +6,10 @@
  * and writes through the privacy client only, so every change reaches the
  * single writer, `AgentHostGrantService`, in the main process:
  * - Enable → `grantConsent({ integrationType: 'agent_host', hostId })`;
- * - Revoke and Ignore → `revokeConsent(...)` (Ignore = revoke, 2026-11-25);
+ * - Ignore → `revokeConsent(...)` (Ignore = revoke, 2026-11-25);
+ * - Revoke (Story 92.8) → the settings client's `revokeAssistant`: the
+ *   grant, then main removes the host's config entry and copied skills. It
+ *   answers codes (shown by the matrix), so the list is reloaded;
  * - tool modes, merge line, redaction, Summaries Only → `updateAgentHostGrant`;
  * - Approve (Enable on a pending host, Story 92.7) → the settings client's
  *   `approveAssistant` (grant, then the global switch when off; main writes
@@ -24,6 +27,7 @@ import type {
   AgentHostGrant,
   ApprovableHostId,
   AssistantApproveResult,
+  AssistantRevokeResult,
 } from '../../ipc/operations';
 import { isAssistantHostId } from '../../../../shared/agentSurface/agentSurfaceTypes';
 
@@ -76,6 +80,40 @@ export async function requestAssistantApproval(
   }
 }
 
+/**
+ * One `kg:settings:revokeAssistant` call (Story 92.8). Resolves the result,
+ * or `null` when the channel refused or rejected (logged at warn).
+ */
+async function requestAssistantRevoke(
+  hostId: string,
+  retryRemoval: boolean
+): Promise<AssistantRevokeResult | null> {
+  if (!isAssistantHostId(hostId)) return null;
+  try {
+    const result = await settingsClient.revokeAssistant({
+      host_id: hostId,
+      ...(retryRemoval ? { retry_removal: true } : {}),
+    });
+    if (result?.success && result.data) return result.data;
+    logger.warn('Assistant revoke failed', { hostId, code: result?.code });
+    return null;
+  } catch (error) {
+    logger.warn('Assistant revoke failed', {
+      hostId,
+      error: error instanceof Error ? error.name : typeof error,
+    });
+    return null;
+  }
+}
+
+/** What {@link UseAgentHostGrantsResult.revoke} resolves. */
+export interface AgentHostRevokeOutcome {
+  /** The grant is revoked (now, or already for a retry). */
+  saved: boolean;
+  /** Main's answer, removal included; `null` when the call itself failed. */
+  result: AssistantRevokeResult | null;
+}
+
 export type AgentHostGrantsStatus = 'loading' | 'ready' | 'error';
 
 /** A grant change the matrix can make (camelCase; tool modes as an array). */
@@ -104,6 +142,14 @@ export interface UseAgentHostGrantsResult {
    * on. Resolves true when it was approved; the list is reloaded.
    */
   approve: (hostId: string) => Promise<boolean>;
+  /**
+   * Revoke a host, then remove its config entry and copied skills (Story
+   * 92.8). `retryRemoval` repeats only the removal of a revoked host.
+   */
+  revoke: (
+    hostId: string,
+    options?: { retryRemoval?: boolean }
+  ) => Promise<AgentHostRevokeOutcome>;
   /** Change a host's configuration. Resolves true when it was saved. */
   changeGrant: (
     hostId: string,
@@ -131,6 +177,34 @@ function lifecycleWrite(hostId: string, action: AgentHostLifecycleAction) {
 /** The approval write; codes, not a grant, so `data` stays empty (reload). */
 async function approveWrite(hostId: string): Promise<{ success: boolean }> {
   return { success: await requestAssistantApproval(hostId) };
+}
+
+type RunWrite = (
+  hostId: string,
+  write: () => Promise<{ success: boolean; data?: unknown } | undefined>
+) => Promise<boolean>;
+
+/** The revoke write (Story 92.8), keeping main's answer for the caller. */
+function useRevokeWrite(
+  runWrite: RunWrite
+): UseAgentHostGrantsResult['revoke'] {
+  return useCallback(
+    async (hostId, options = {}) => {
+      const answer: { result: AssistantRevokeResult | null } = {
+        result: null,
+      };
+      const saved = await runWrite(hostId, async () => {
+        answer.result = await requestAssistantRevoke(
+          hostId,
+          options.retryRemoval === true
+        );
+        // A refused revoke still answers success: only a revoked grant saved.
+        return { success: answer.result?.consent.status === 'revoked' };
+      });
+      return { saved, result: answer.result };
+    },
+    [runWrite]
+  );
 }
 
 export function useAgentHostGrants(
@@ -182,11 +256,8 @@ export function useAgentHostGrants(
     return true;
   }, []);
 
-  const runWrite = useCallback(
-    async (
-      hostId: string,
-      write: () => Promise<{ success: boolean; data?: unknown } | undefined>
-    ): Promise<boolean> => {
+  const runWrite = useCallback<RunWrite>(
+    async (hostId, write) => {
       setBusyHostIds((current) => new Set(current).add(hostId));
       try {
         const result = await write();
@@ -226,6 +297,8 @@ export function useAgentHostGrants(
     [runWrite]
   );
 
+  const revoke = useRevokeWrite(runWrite);
+
   const isHostBusy = useCallback(
     (hostId: string) => busyHostIds.has(hostId),
     [busyHostIds]
@@ -238,6 +311,7 @@ export function useAgentHostGrants(
     reload,
     changeLifecycle,
     approve,
+    revoke,
     changeGrant,
   };
 }

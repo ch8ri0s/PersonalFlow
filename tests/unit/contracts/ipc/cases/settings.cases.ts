@@ -25,6 +25,14 @@ export function settingsCases(): ContractCase[] {
       settingsClient.changeNotesPath
     ),
     viaClient(
+      s(
+        'approveAssistant',
+        'src/renderer/src/hooks/privacy/useAgentHostGrants.ts:62'
+      ),
+      settingsClient.approveAssistant,
+      { host_id: 'claude-desktop' }
+    ),
+    viaClient(
       s('connectAssistant', `${ASSISTANT}/useAssistantConnect.ts:98`),
       settingsClient.connectAssistant,
       { host_id: 'claude-desktop' }

@@ -68,7 +68,7 @@ export const useImportHistory = () => {
 
   useEffect(() => {
     let cancelled = false;
-    (async () => {
+    void (async () => {
       try {
         const pages = await Promise.all(FILTERS.map(fetchSessions));
         if (!cancelled) {

@@ -200,6 +200,24 @@ export interface AssistantRevokeResult {
 }
 
 /**
+ * `kg:settings:getAssistantRepairs` data (Story 92.9), snake_case: main's
+ * latest launch-repair outcome per host. Codes and paths only.
+ */
+export type AssistantRepairOutcome =
+  | { host_id: AssistantHostId; status: 'repaired' }
+  | {
+      host_id: AssistantHostId;
+      status: 'repair_failed';
+      code: AssistantRegistrationFailureCode;
+      path: string | null;
+    }
+  | {
+      host_id: AssistantHostId;
+      status: 'removal_failed';
+      removal: AssistantRemovalResult;
+    };
+
+/**
  * Encryption status
  */
 export interface EncryptionStatus {
@@ -299,6 +317,11 @@ export interface SettingsOperations {
     host_id: AssistantHostId;
     retry_removal?: boolean;
   }) => Promise<ServiceResult<AssistantRevokeResult>>;
+
+  /** Main's latest launch-repair outcome per host (Story 92.9): a repaired
+   * entry, one that could not be repaired, or a revoked host's leftover.
+   * Channel: kg:settings:getAssistantRepairs */
+  getAssistantRepairs: () => Promise<ServiceResult<AssistantRepairOutcome[]>>;
 }
 
 /**

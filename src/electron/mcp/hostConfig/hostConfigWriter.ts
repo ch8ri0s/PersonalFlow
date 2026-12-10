@@ -137,22 +137,53 @@ export function decodeConfig(
   return { bom, text: decoded.slice(bom.length) };
 }
 
-/** Place (add or replace) the `serverKey` entry in one config file. */
-export async function placeHostEntry(
+/** A config file as read through the guard, ready for a format plan. */
+export type ConfigTextRead =
+  | {
+      kind: 'ok';
+      /** The bytes as read, or `null` when the file does not exist. */
+      original: { bytes: Buffer; mode: number } | null;
+      bom: string;
+      /** The text without its BOM, or `null` when the file does not exist. */
+      text: string | null;
+    }
+  | { kind: 'failed'; failure: StepFailure };
+
+/**
+ * Read one config file through the guard (symlink and read-only refused)
+ * and decode it. A missing file reads as `text: null`.
+ */
+export async function readConfigText(
+  path: string,
+  deps: Pick<WriterDeps, 'fs'>
+): Promise<ConfigTextRead> {
+  const read = await readGuardedFile(path, deps.fs);
+  if (read.kind === 'refused') {
+    return { kind: 'failed', failure: failed(read.code, path) };
+  }
+  if (read.kind === 'missing') {
+    return { kind: 'ok', original: null, bom: '', text: null };
+  }
+  const decoded = decodeConfig(read.bytes);
+  if (!decoded) {
+    return { kind: 'failed', failure: failed('CONFIG_MALFORMED', path) };
+  }
+  return { kind: 'ok', original: read, ...decoded };
+}
+
+/**
+ * Plan, write and re-read on text already read by {@link readConfigText}:
+ * the tail of {@link placeHostEntry}, shared with launch repair (Story
+ * 92.9), which checks its own precondition on the same text first.
+ */
+export async function placeOnText(
   input: PlaceHostEntryInput,
+  read: Extract<ConfigTextRead, { kind: 'ok' }>,
   deps: WriterDeps
 ): Promise<ServerStepResult> {
   const { path } = input;
   const format = FORMATS[input.format];
-
-  const read = await readGuardedFile(path, deps.fs);
-  if (read.kind === 'refused') return failed(read.code, path);
-  const original = read.kind === 'present' ? read : null;
-  const decoded = original
-    ? decodeConfig(original.bytes)
-    : { bom: '', text: null };
-  if (!decoded) return failed('CONFIG_MALFORMED', path);
-  const { bom, text } = decoded;
+  const { original, bom, text } = read;
 
   const plan = format.plan(text, input.serverKey, input.entry);
   if (plan.kind !== 'edit') {
@@ -170,4 +201,14 @@ export async function placeHostEntry(
     return failed('ENTRY_LOST_RESTART', path);
   }
   return { status: 'registered', path, backup_path: written.backup_path };
+}
+
+/** Place (add or replace) the `serverKey` entry in one config file. */
+export async function placeHostEntry(
+  input: PlaceHostEntryInput,
+  deps: WriterDeps
+): Promise<ServerStepResult> {
+  const read = await readConfigText(input.path, deps);
+  if (read.kind === 'failed') return read.failure;
+  return placeOnText(input, read, deps);
 }

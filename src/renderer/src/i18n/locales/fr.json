@@ -1278,6 +1278,19 @@
             },
             "retry": "Réessayer",
             "retryLabel": "Réessayer de retirer PersonalFLOW de {{host}}"
+          },
+          "repair": {
+            "repaired": "PersonalFLOW a réparé son entrée pour {{host}} après une mise à jour. Redémarrez {{host}} pour l'utiliser.",
+            "failed": "PersonalFLOW n'a pas pu réparer son entrée pour {{host}} : {{reason}} ({{path}})",
+            "reasons": {
+              "CONFIG_MALFORMED": "le fichier est illisible",
+              "CONFIG_SYMLINK": "le fichier est un lien ou ne peut pas être vérifié",
+              "CONFIG_READ_ONLY": "le fichier est en lecture seule",
+              "CONFIG_UNSUPPORTED_LAYOUT": "l'entrée est disposée d'une façon que PersonalFLOW ne peut pas modifier sans risque",
+              "WRITE_FAILED": "le fichier n'a pas pu être enregistré",
+              "ENTRY_LOST_RESTART": "l'assistant a réécrit le fichier au même moment ; redémarrez PersonalFLOW pour réessayer"
+            },
+            "codexHost": "ChatGPT desktop et Codex"
           }
         },
         "consent": {

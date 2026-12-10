@@ -1606,6 +1606,19 @@
             },
             "retry": "Try again",
             "retryLabel": "Try removing PersonalFLOW from {{host}} again"
+          },
+          "repair": {
+            "repaired": "PersonalFLOW repaired its entry for {{host}} after an update. Restart {{host}} to use it.",
+            "failed": "PersonalFLOW could not repair its entry for {{host}}: {{reason}} ({{path}})",
+            "reasons": {
+              "CONFIG_MALFORMED": "the file can't be read",
+              "CONFIG_SYMLINK": "the file is a link or can't be checked",
+              "CONFIG_READ_ONLY": "the file is read-only",
+              "CONFIG_UNSUPPORTED_LAYOUT": "the entry is laid out in a way PersonalFLOW cannot edit safely",
+              "WRITE_FAILED": "the file could not be saved",
+              "ENTRY_LOST_RESTART": "the assistant rewrote the file at the same time; restart PersonalFLOW to try again"
+            },
+            "codexHost": "ChatGPT desktop and Codex"
           }
         },
         "consent": {

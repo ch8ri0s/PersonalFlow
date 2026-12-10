@@ -118,6 +118,8 @@ export const CHANNEL_ALLOWLIST: Record<string, string> = {
     'KEEP (planned) — consent/privacy specs (62-6, spec-dw-consent-history-integrity) define this read; no UI caller yet',
   'kg:privacy:verifyRequest':
     'KEEP (planned) — consent/privacy specs (6-11 no third-party data transmission) define this read; no UI caller yet',
+  'kg:provenance:getByEntity':
+    'WIRE-UP NEEDED — only data path for done Story 39.2/39.3 (merge source badge: field provenance); MergeModalContent.tsx:173 never passes provenance, so no UI calls it yet (DW-1132)',
   'kg:settings:batchUpdate':
     'DECISION — typed settings op exists, no caller and no doc; settings save goes through kg:settings:update — delete or wire',
   'kg:settings:exportDatabase':
@@ -212,6 +214,8 @@ export const PRELOAD_ALLOWLIST: Record<string, string> = {
     'WIRE-UP NEEDED — Epic 45 Story 5 closeout (59a66aebb) exposed kg:intelligence:embedding:coverage; no UI caller yet',
   'merge.validateSelections':
     'WIRE-UP NEEDED — spec 004 task 3.3 (unchecked) plans the caller for merge:validate-selections',
+  'provenance.getByEntity':
+    'WIRE-UP NEEDED — only data path for done Story 39.2/39.3 (merge source badge: field provenance); MergeModalContent.tsx:173 never passes provenance, so nothing calls window.kg.provenance.getByEntity yet (DW-1132)',
   'relation.findRelations':
     'duplicate bridge: the renderer reaches kg:relation:query through a typed kg.invoke client (covered by its case); window.kg.relation.findRelations has no renderer caller — propose delete (e2e employment-edit.spec.ts still calls it: migrate first)',
   resetTestState:

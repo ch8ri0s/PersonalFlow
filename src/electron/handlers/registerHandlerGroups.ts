@@ -11,12 +11,14 @@ import { ObservationRepository } from '../../repositories/ObservationRepository'
 import { ContactSourceRecordRepository } from '../../repositories/ContactSourceRecordRepository';
 import { ContactInteractionRepository } from '../../repositories/ContactInteractionRepository';
 import { JobChangeHintSuppressionRepository } from '../../repositories/JobChangeHintSuppressionRepository';
+import { FieldProvenanceRepository } from '../../repositories/FieldProvenanceRepository';
 import { DuplicateGroupRepository } from '../../repositories/DuplicateGroupRepository';
 import { JobChangeHintService } from '../../services/kg/workflows/JobChangeHintService';
 import { KgJobChangeContextReader } from '../../services/kg/workflows/email-metadata/KgJobChangeContextReader';
 import { ConflictResolutionService } from '../../services/kg/sync/ConflictResolutionService';
 import { MergeFieldSelectionService } from '../../services/kg/workflows/merge/MergeFieldSelectionService';
 import { registerEmailTagWorkflowHandlers } from './migrated/emailTagWorkflowHandlers';
+import { registerProvenanceHandlers } from './migrated/provenanceHandlers';
 import { registerStrengthHandlers } from './migrated/strengthHandlers';
 import { RelationshipScoreRepository } from '../../repositories/RelationshipScoreRepository';
 import { RelationshipScoreService } from '../../services/kg/relationship/RelationshipScoreService';
@@ -77,13 +79,13 @@ export function registerMacosExtensionHandlers(
   );
 }
 
-export function registerEmailTagAndStrengthHandlers(
+export function registerEmailTagAndProvenanceHandlers(
   factory: IPCHandlerFactory,
   services: HandlerGroupServices
 ): void {
   // AD-31 (Story 89.1): the workflow only reads hidden sources, so it is not
-  // registered (nor its stores built) while both are hidden. Strength below
-  // stays.
+  // registered (nor its stores built) while both are hidden. Provenance and
+  // strength below stay.
   if (!areAllHidden(EMAIL_TAG_WORKFLOW_SOURCES)) {
     const sharedContactInteractionRepo = handlerRepo(
       services,
@@ -118,6 +120,34 @@ export function registerEmailTagAndStrengthHandlers(
         }),
       services
     );
+  }
+
+  if (services.db) {
+    const fieldProvenanceRepo =
+      handlerRepo(
+        services,
+        (rm) => rm.getFieldProvenanceRepository(),
+        (db) => new FieldProvenanceRepository(db)
+      ) ?? new FieldProvenanceRepository(services.db);
+    registerProvenanceHandlers(factory, {
+      kgProvenanceService: {
+        getByEntity: async (entityId) => {
+          try {
+            return {
+              success: true,
+              data: fieldProvenanceRepo.getByEntity(entityId),
+            };
+          } catch (error) {
+            return {
+              success: false,
+              error: error instanceof Error ? error.message : String(error),
+            };
+          }
+        },
+      },
+    });
+  } else {
+    registerProvenanceHandlers(factory, {});
   }
 
   // Story 11.2: kg:strength:* (relationship strength score).

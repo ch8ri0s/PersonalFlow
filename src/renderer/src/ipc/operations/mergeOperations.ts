@@ -332,14 +332,6 @@ export interface MergeDirectOperations {
   getRecent: (limit?: number) => Promise<ServiceResult<MergeHistoryEntry[]>>;
 
   /**
-   * Create snapshot (direct API)
-   */
-  createSnapshot: (params: {
-    entityId: string;
-    metadata?: Record<string, unknown>;
-  }) => Promise<ServiceResult<EntitySnapshot>>;
-
-  /**
    * Get snapshots (direct API)
    */
   getSnapshots: (entityId: string) => Promise<ServiceResult<EntitySnapshot[]>>;

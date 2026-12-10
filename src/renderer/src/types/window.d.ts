@@ -295,6 +295,9 @@ interface KGApi {
   };
   duplicate: Record<string, (...args: any[]) => Promise<any>>;
   merge: Record<string, (...args: any[]) => Promise<any>>;
+  provenance: {
+    getByEntity: (entityId: string) => Promise<any>;
+  };
   'enrichment:get-history'?: (...args: any[]) => Promise<any>;
 }
 

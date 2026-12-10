@@ -344,7 +344,6 @@ export type GetRecentMergesResponse = z.infer<
   typeof GetRecentMergesResponseSchema
 >;
 
-
 export type GetSnapshotsRequest = z.infer<typeof GetSnapshotsRequestSchema>;
 export type GetSnapshotsResponse = z.infer<typeof GetSnapshotsResponseSchema>;
 

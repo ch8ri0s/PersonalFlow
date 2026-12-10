@@ -19,7 +19,7 @@ import { handlerRepo } from './handlerRepoAccess';
 import {
   registerAndLog,
   registerMacosExtensionHandlers,
-  registerEmailTagAndStrengthHandlers,
+  registerEmailTagAndProvenanceHandlers,
   registerSyncConflictHandlerGroup,
   registerTimelineHandlerGroup,
   registerPrivacyAndExportHandlers,
@@ -316,7 +316,7 @@ function registerIntegrationHandlers(
     services
   );
   registerMacosExtensionHandlers(factory, services);
-  registerEmailTagAndStrengthHandlers(factory, services);
+  registerEmailTagAndProvenanceHandlers(factory, services);
   registerSyncConflictHandlerGroup(factory, services);
   registerRecordsHandlerGroup(factory, services);
   registerTimelineHandlerGroup(factory, services);

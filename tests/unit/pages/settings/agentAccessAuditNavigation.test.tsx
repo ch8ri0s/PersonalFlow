@@ -27,7 +27,6 @@ import { agentAccessRouterState } from '../../../../src/renderer/src/pages/setti
 import {
   agentActivityRouterState,
   localAIGuideRouterState,
-  navigateToAiProviders,
   navigateToLocalAIGuide,
 } from '../../../../src/renderer/src/pages/settings/settingsNavigation';
 
@@ -309,23 +308,6 @@ describe('AI Agent Access → Privacy audit deep link (Story 69.9)', () => {
     expect(screen.queryByTestId('audit-log-panel')).not.toBeInTheDocument();
   });
 
-  it('Story 92.5 (D5): navigateToAiProviders opens the AI Providers tab', async () => {
-    await act(async () => {
-      renderPage();
-    });
-    await act(async () => {
-      fireEvent.click(screen.getByTestId('page-settings-tab-integrations'));
-    });
-    await act(async () => {
-      navigateToAiProviders();
-    });
-
-    const tab = within(
-      await screen.findByTestId('page-settings-aiProviders-panel')
-    );
-    expect(tab.getByTestId('ai-providers-panel')).toBeInTheDocument();
-  });
-
   it('Story 70.6 / 71.6: router state from the tray opens Agent Activity once the page mounts, once per entry', async () => {
     const entry = {
       pathname: '/settings',
@@ -355,19 +337,6 @@ describe('AI Agent Access → Privacy audit deep link (Story 69.9)', () => {
     ).not.toBeInTheDocument();
   });
 
-  it('Story 92.5 (D5): navigateToAiProviders opens AI Providers without the guide', async () => {
-    await act(async () => {
-      renderPage();
-    });
-    await act(async () => {
-      navigateToAiProviders();
-    });
-    expect(await screen.findByTestId('ai-providers-panel')).toHaveAttribute(
-      'data-guide-request',
-      ''
-    );
-  });
-
   it('Story 91.9: navigateToLocalAIGuide opens AI Providers with a new guide request each time; leaving the tab drops it', async () => {
     await act(async () => {
       renderPage();
@@ -393,7 +362,7 @@ describe('AI Agent Access → Privacy audit deep link (Story 69.9)', () => {
       fireEvent.click(screen.getByTestId('page-settings-tab-integrations'));
     });
     await act(async () => {
-      navigateToAiProviders();
+      fireEvent.click(screen.getByTestId('page-settings-tab-aiProviders'));
     });
     expect(await screen.findByTestId('ai-providers-panel')).toHaveAttribute(
       'data-guide-request',

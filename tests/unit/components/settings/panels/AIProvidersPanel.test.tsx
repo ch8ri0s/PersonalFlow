@@ -189,6 +189,8 @@ describe('AIProvidersPanel — local AI guide (Story 91.9)', () => {
     expect(screen.queryByTestId('local-ai-guide')).toBeNull();
     expect(screen.getByTestId(PANEL)).toBeVisible();
     expect(opener).toHaveFocus();
+    // Back re-reads the card's Ollama flags.
+    await waitFor(() => expect(mockGetOllamaStatus).toHaveBeenCalledTimes(2));
   });
 
   it('a deep-link request opens the guide; a new request id reopens it after Back', async () => {

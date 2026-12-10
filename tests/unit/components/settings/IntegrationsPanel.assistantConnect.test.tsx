@@ -470,14 +470,10 @@ describe('IntegrationsPanel — connect a named assistant (Story 92.5)', () => {
     expect(screen.queryByText(copy.result.localAi)).toBeNull();
   });
 
-  it('the local-AI link opens the local AI guide in AI Providers (D5, Story 91.9) and focuses its trigger', async () => {
+  it('the local-AI link opens the local AI guide in AI Providers (D5, Story 91.9)', async () => {
     mockIpc({ connect: async () => CONSENT_FAILED });
     const navigate = vi.fn();
     window.addEventListener(SETTINGS_NAVIGATE_EVENT, navigate);
-    // Stands in for the Settings page's always-mounted tab trigger.
-    const trigger = document.createElement('button');
-    trigger.dataset.settingsTab = 'aiProviders';
-    document.body.appendChild(trigger);
     try {
       await openGuide();
       fireEvent.click(entryButton('Claude Desktop'));
@@ -491,10 +487,8 @@ describe('IntegrationsPanel — connect a named assistant (Story 92.5)', () => {
         tab: 'aiProviders',
         guide: 'localAi',
       });
-      await waitFor(() => expect(document.activeElement).toBe(trigger));
     } finally {
       window.removeEventListener(SETTINGS_NAVIGATE_EVENT, navigate);
-      trigger.remove();
     }
   });
 });

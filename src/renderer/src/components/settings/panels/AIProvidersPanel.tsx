@@ -41,7 +41,11 @@ const AIProvidersPanel: React.FC<AIProvidersPanelProps> = ({
   const testIdBase = dataTestId || 'ai-providers-panel';
   const { ollamaRunning, ollamaChecking, loadOllamaStatus } =
     useAIProvidersPanel();
-  const localAIGuide = useLocalAIGuideView(localAIGuideRequest);
+  // Back re-reads the card's Ollama flags: they may have changed meanwhile.
+  const localAIGuide = useLocalAIGuideView(
+    localAIGuideRequest,
+    loadOllamaStatus
+  );
 
   return (
     <>

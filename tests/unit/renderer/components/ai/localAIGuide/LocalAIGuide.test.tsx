@@ -424,4 +424,84 @@ describe('LocalAIGuide (Story 91.9)', () => {
     expect(use).not.toHaveAttribute('aria-disabled');
     expect(announced()).toBe('');
   });
+
+  it('Check again pressed twice while the first read is pending: one announcement per press, no tick read meanwhile', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    await renderGuide(makeStatus({ state: 'not_running' }));
+    getLocalAIStatus.mockClear();
+    const releases: Array<() => void> = [];
+    const next = makeStatus({ state: 'model_missing' });
+    getLocalAIStatus.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          releases.push(() => resolve(ok(next)));
+        })
+    );
+    const stop = countAnnouncements();
+    const button = screen.getByRole('button', { name: copy.checkAgain });
+
+    await act(async () => {
+      fireEvent.click(button);
+      fireEvent.click(button);
+    });
+    expect(getLocalAIStatus).toHaveBeenCalledTimes(2);
+
+    // The first read settles; the second is still pending: no tick read.
+    await act(async () => {
+      releases[0]();
+    });
+    await act(async () => {
+      vi.advanceTimersByTime(3000);
+    });
+    expect(getLocalAIStatus).toHaveBeenCalledTimes(2);
+
+    await act(async () => {
+      releases[1]();
+    });
+    expect(stop()).toBe(2);
+    expect(announced()).toBe(
+      sentences.model_missing.replace('{{model}}', DEFAULT)
+    );
+
+    // Both settled: the tick reads again.
+    await act(async () => {
+      vi.advanceTimersByTime(3000);
+    });
+    expect(getLocalAIStatus).toHaveBeenCalledTimes(3);
+  });
+
+  it('a focused Check again that disappears on ready gives focus to the title', async () => {
+    await renderGuide(makeStatus({ state: 'model_missing' }));
+    screen.getByRole('button', { name: copy.checkAgain }).focus();
+
+    emit(makeStatus({ state: 'ready' }));
+
+    expect(screen.queryByRole('button', { name: copy.checkAgain })).toBeNull();
+    await waitFor(() =>
+      expect(screen.getByRole('heading', { name: copy.title })).toHaveFocus()
+    );
+  });
+
+  it('going offline adds the internet line on not_installed, and coming back online removes it', async () => {
+    let online = true;
+    Object.defineProperty(navigator, 'onLine', {
+      configurable: true,
+      get: () => online,
+    });
+    await renderGuide(makeStatus({ state: 'not_installed' }));
+    expect(row('install')).not.toHaveTextContent(copy.needsInternet);
+
+    online = false;
+    act(() => {
+      window.dispatchEvent(new Event('offline'));
+    });
+    expect(row('install')).toHaveTextContent(copy.needsInternet);
+
+    online = true;
+    act(() => {
+      window.dispatchEvent(new Event('online'));
+    });
+    expect(row('install')).not.toHaveTextContent(copy.needsInternet);
+    expect(announced()).toBe('');
+  });
 });

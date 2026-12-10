@@ -3936,7 +3936,7 @@
           "title": "Lancer Ollama",
           "waitingInstall": "En attente de l'installation.",
           "running": "Ollama fonctionne.",
-          "notRunningChip": "Arrêté",
+          "notRunningChip": "Non lancé",
           "notRunning": {
             "darwin": "Ollama est installé mais ne fonctionne pas. Ouvrez-le depuis Applications, puis vérifiez à nouveau.",
             "win32": "Ollama est installé mais ne fonctionne pas. Ouvrez-le depuis le menu Démarrer, puis vérifiez à nouveau.",
@@ -3950,7 +3950,7 @@
           "missing": "PersonalFLOW recommande {{model}}. Obtenez-le avec Ollama par ollama pull {{model}} ; PersonalFLOW ne le télécharge pas.",
           "other": "{{foundModel}} a été trouvé sur cet ordinateur. PersonalFLOW recommande {{model}} ; pour l'utiliser à la place, obtenez-le par ollama pull {{model}}.",
           "otherChip": "Autre modèle trouvé",
-          "using": "Utilise {{model}}."
+          "using": "Modèle utilisé : {{model}}."
         }
       }
     },

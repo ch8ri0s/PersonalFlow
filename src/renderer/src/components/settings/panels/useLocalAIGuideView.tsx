@@ -6,7 +6,8 @@
  * and focuses the "Set up local AI" opener. No Continue.
  *
  * A deep link (chat, palette, assistant guide) passes a one-shot
- * `{requestId}`: each new id opens the guide.
+ * `{requestId}`: each new id opens the guide. `onClose` runs on Back (the
+ * panel re-reads what the guide may have changed).
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ReactNode, RefObject } from 'react';
@@ -26,7 +27,8 @@ export interface LocalAIGuideView {
 }
 
 export function useLocalAIGuideView(
-  request: LocalAIGuideRequest | null = null
+  request: LocalAIGuideRequest | null = null,
+  onClose?: () => void
 ): LocalAIGuideView {
   const { t } = useTranslation();
   const [isOpen, setIsOpen] = useState(false);
@@ -37,7 +39,8 @@ export function useLocalAIGuideView(
   const handleBack = useCallback(() => {
     setIsOpen(false);
     setReturnFocus(true);
-  }, []);
+    onClose?.();
+  }, [onClose]);
 
   const requestId = request?.requestId;
   useEffect(() => {

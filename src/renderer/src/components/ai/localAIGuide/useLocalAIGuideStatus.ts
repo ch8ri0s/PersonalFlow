@@ -82,8 +82,10 @@ export function useLocalAIGuideStatus(
   statusRef.current = status;
   /** The status last announced or taken as known (null before the first). */
   const knownKeyRef = useRef<string | null>(null);
-  const manualCheckRef = useRef(false);
-  const readInFlightRef = useRef(false);
+  /** "Check again" reads in flight: the automatic path stays quiet meanwhile. */
+  const manualChecksRef = useRef(0);
+  /** Every read in flight (ticks and "Check again"): a tick skips while > 0. */
+  const readsInFlightRef = useRef(0);
   const adoptingRef = useRef(false);
 
   const sentenceOf = useCallback(
@@ -96,7 +98,7 @@ export function useLocalAIGuideStatus(
 
   // Automatic path: status events, interval reads, the adopt result.
   useEffect(() => {
-    if (!status || manualCheckRef.current) return;
+    if (!status || manualChecksRef.current > 0) return;
     const key = localAIStatusKey(status);
     if (knownKeyRef.current === null) {
       knownKeyRef.current = key;
@@ -108,23 +110,23 @@ export function useLocalAIGuideStatus(
   }, [status, announce, sentenceOf]);
 
   useGatedInterval(!status || !STATEMENT_STATES.has(status.state), () => {
-    if (readInFlightRef.current) return;
-    readInFlightRef.current = true;
+    if (readsInFlightRef.current > 0) return;
+    readsInFlightRef.current += 1;
     recheck().finally(() => {
-      readInFlightRef.current = false;
+      readsInFlightRef.current -= 1;
     });
   });
 
   const checkAgain = useCallback(async () => {
     const beforeKey = localAIStatusKey(statusRef.current);
-    manualCheckRef.current = true;
-    readInFlightRef.current = true;
+    manualChecksRef.current += 1;
+    readsInFlightRef.current += 1;
     let next: LocalAIStatus | null;
     try {
       next = (await recheck()) ?? statusRef.current;
     } finally {
-      manualCheckRef.current = false;
-      readInFlightRef.current = false;
+      manualChecksRef.current -= 1;
+      readsInFlightRef.current -= 1;
     }
     if (!next) {
       announce(t('onboarding.localAi.noChange'));

@@ -61,12 +61,6 @@ export function navigateToAgentActivity(): void {
   window.dispatchEvent(new CustomEvent(SETTINGS_NAVIGATE_EVENT, { detail }));
 }
 
-/** Story 92.5 (D5): open Settings → AI Providers. */
-export function navigateToAiProviders(): void {
-  const detail: AiProvidersNavigateDetail = { tab: AI_PROVIDERS_TAB };
-  window.dispatchEvent(new CustomEvent(SETTINGS_NAVIGATE_EVENT, { detail }));
-}
-
 /** Story 91.9: open Settings → AI Providers with the local AI guide open. */
 export function navigateToLocalAIGuide(): void {
   const detail: AiProvidersNavigateDetail = {
@@ -74,16 +68,6 @@ export function navigateToLocalAIGuide(): void {
     guide: 'localAi',
   };
   window.dispatchEvent(new CustomEvent(SETTINGS_NAVIGATE_EVENT, { detail }));
-}
-
-/**
- * Move focus to a Settings tab's trigger (`data-settings-tab`), e.g. after a
- * panel that held focus asked for another tab and unmounted with the switch.
- */
-export function focusSettingsTab(tabId: string): void {
-  document
-    .querySelector<HTMLElement>(`[data-settings-tab="${tabId}"]`)
-    ?.focus();
 }
 
 export function isSettingsNavigateDetail(

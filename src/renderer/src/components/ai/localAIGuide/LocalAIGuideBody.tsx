@@ -54,8 +54,11 @@ function useActionFocusFallback(
       focusedRef.current = event.currentTarget;
     },
     onBlur: (event: FocusEvent<HTMLElement>) => {
-      // A blur toward another element is the user's move; a removal keeps it.
-      if (event.relatedTarget) focusedRef.current = null;
+      // Still in the document: the user moved focus (to another element or
+      // to blank space). A removal leaves it set for the fallback.
+      if (event.relatedTarget || event.currentTarget.isConnected) {
+        focusedRef.current = null;
+      }
     },
   };
 }

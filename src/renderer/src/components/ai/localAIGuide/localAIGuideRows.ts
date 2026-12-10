@@ -160,13 +160,20 @@ function rowsFor(
           { chip: text('rows.model.otherChip'), action: 'useThisModel' }
         ),
       ];
-    default:
-      // `ready` (the statement states never reach here).
+    case 'ready':
       return [
         INSTALL_DONE,
         START_DONE,
         row('model', 'done', [text('rows.model.using', model)]),
       ];
+    case 'os_unsupported':
+    case 'below_memory_floor':
+      // Replaced by the statement before rows are derived.
+      return [];
+    default: {
+      const unhandled: never = status.state;
+      throw new Error(`Unhandled local AI state: ${String(unhandled)}`);
+    }
   }
 }
 

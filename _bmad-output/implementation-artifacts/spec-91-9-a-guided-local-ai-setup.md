@@ -2,7 +2,7 @@
 title: 'Story 91.9: A guided local AI setup'
 type: 'feature'
 created: '2026-12-10'
-status: 'in-progress'
+status: 'done'
 baseline_commit: 'f48161235676267046e1949a9570573d474afa32'
 route: 'dispatch'
 review_loop_iteration: 0
@@ -92,12 +92,34 @@ context:
 
 - `adoptFoundLocalModel` calls `localAIStatus.invalidate()` before the reread, so a background read started under the old `ai.model` cannot answer for it.
 - "Check again" compares against the status at press time and suppresses the automatic announcement while its read is in flight, so a change event that lands before the reply is announced once, not twice and not as "No change".
-- `aiProvidersRouterState` (91.4) is replaced by `localAIGuideRouterState`; `navigateToAiProviders()` stays (plain tab switch, no guide).
+- `aiProvidersRouterState` (91.4) is replaced by `localAIGuideRouterState`; `navigateToAiProviders()` and `focusSettingsTab()` lost their last callers and were removed.
 - "Use this model" uses `aria-disabled` (not `disabled`) while pending, so a focused button keeps focus.
 
 ## Spec Change Log
 
 ## Review Triage Log
+
+| # | Layer | Finding | Verdict | Route / evidence |
+| --- | --- | --- | --- | --- |
+| 1 | blind, edge-case | Tick and "Check again" share one in-flight/suppression boolean: overlapping reads, double announcement on two quick presses | medium | patch: counters for reads and manual checks in flight; test added |
+| 2 | blind | A failed "Use this model" save says nothing | low | rejected: needs a settings write failure; the state stays and the button re-enables; an announcement adds a branch |
+| 3 | blind, edge-case, verification-gap | Assistant guide's local-AI link focuses the tab trigger, then the guide title takes focus; stale comment and test | low | patch: redundant `focusSettingsTab` call removed, comment and test updated |
+| 4 | blind | Regaining focus waits up to 3 s before a recheck | low | rejected: UX-DR50 asks for a 3 s cadence; an immediate tick adds a branch |
+| 5 | blind | No offline hint on `ollama_outdated` | false | the frozen constraint names only the install row on `not_installed` and the model row on `model_missing` |
+| 6 | blind, edge-case | `rowsFor` default branch renders unknown states as ready | low | patch: explicit `ready` case with a `never` default |
+| 7 | blind | `adoptFoundLocalModel` may throw from `getStatus` | false | `LocalAIStatusService.getStatus` never throws (documented and tested by 91.2) |
+| 8 | blind | Generation may keep the old model | false | `AIProviderManager.resolveModel` reads `ai.model` per request |
+| 9 | blind, edge-case | Empty `foundModel` shows a dead button | false | the status service sets `found_model` whenever the state is `other_model_available` |
+| 10 | blind | Spec, tracker and DW statuses disagree before merge | false | by workflow: they flip in the PR that lands the change |
+| 11 | blind | Hidden legacy Ollama card shows stale flags after Back | low | patch: Back reloads the card's status |
+| 12 | blind | "Use this model" shows no visible pending state | low | rejected: one local IPC round trip; a spinner adds UI state |
+| 13 | blind | Commands are plain words in the sentence, no copy | low | rejected: sample copy; a copy affordance is new UI outside the ACs |
+| 14 | blind | French "Utilise {{model}}." and "Arrêté" read oddly | low | patch: "Modèle utilisé : {{model}}.", "Non lancé" |
+| 15 | edge-case | Blur toward blank space keeps the focus record, so a later removal steals focus | low | patch: clear the record when the element is still connected |
+| 16 | edge-case | Deep link while the guide is open does not refocus the title | low | rejected: needs a second link press from outside Settings while the guide is open; a refocus adds a branch |
+| 17 | edge-case | `navigateToAiProviders` has no production caller | low | patch: deleted with its tests |
+| 18 | verification-gap | No test for a focused "Check again" disappearing on `ready` | medium | patch: test added |
+| 19 | verification-gap | No test for live `online`/`offline` events | medium | patch: test added |
 
 ## Design Notes
 

@@ -33,11 +33,7 @@ import { useAssistantConnect } from '../../assistant/useAssistantConnect';
 import type { AssistantEntry } from '../../assistant/assistantEntries';
 import type { ConnectResultView } from '../../assistant/assistantConnectResult';
 import { agentHostLabel } from './agentHostMatrixLabels';
-import {
-  AI_PROVIDERS_TAB,
-  focusSettingsTab,
-  navigateToLocalAIGuide,
-} from '../../../pages/settings/settingsNavigation';
+import { navigateToLocalAIGuide } from '../../../pages/settings/settingsNavigation';
 import type { MCPSettingsSectionProps } from './MCPSettingsSection';
 
 export interface AssistantGuideView {
@@ -263,12 +259,10 @@ export function useAssistantGuideView(): AssistantGuideView {
   );
 
   // D5: in Settings, the local-AI path is the AI Providers guide. This panel
-  // unmounts with the tab switch, so focus goes to that tab's trigger, not
-  // to the hidden "Pick an assistant" button.
+  // unmounts with the tab switch; the guide's title then takes focus.
   const handleSetUpLocalAi = useCallback(() => {
     setIsOpen(false);
     navigateToLocalAIGuide();
-    focusSettingsTab(AI_PROVIDERS_TAB);
   }, []);
 
   const onPickAssistant = useCallback(() => setIsOpen(true), []);

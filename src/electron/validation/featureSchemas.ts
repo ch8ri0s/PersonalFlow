@@ -50,29 +50,6 @@ export const companyDeleteOrphansSchema = z.object({
   dry_run: z.boolean().optional().default(false),
 });
 
-// ===== CONTACT INTELLIGENCE OPERATION SCHEMAS =====
-export const contactAutoTagSchema = z.object({
-  contact_id: z.string().min(1),
-});
-
-export const contactEnhanceSchema = z.object({
-  contact: z.object({
-    id: z.string().min(1),
-  }),
-  enhancement_types: z
-    .array(
-      z.enum([
-        'linkedin',
-        'company',
-        'skills',
-        'education',
-        'experience',
-        'all',
-      ])
-    )
-    .optional(),
-});
-
 // ===== PRIVACY/CONSENT SCHEMAS (Story 6-4) =====
 const integrationTypeSchema = z.enum([
   'gmail',
@@ -408,11 +385,6 @@ export const companySchemas = {
   bulkEnrichment: companyBulkEnrichmentSchema,
   getContacts: companyGetContactsSchema,
   deleteOrphans: companyDeleteOrphansSchema,
-};
-
-export const contactIntelligenceSchemas = {
-  autoTag: contactAutoTagSchema,
-  enhance: contactEnhanceSchema,
 };
 
 export const privacySchemas = {

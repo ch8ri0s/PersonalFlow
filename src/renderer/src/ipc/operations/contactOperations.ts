@@ -20,8 +20,6 @@ import type {
   UpdateContactInput,
   PaginatedResult,
   ListQueryParams,
-  ExportOptions,
-  ExportResult,
 } from '../../services/domain/types';
 
 // =============================================================================
@@ -146,18 +144,6 @@ export interface ContactOperations {
   findDuplicates: (contactId: string) => Promise<ServiceResult<Contact[]>>;
 
   /**
-   * Export contacts to file
-   * Channel: contact:export
-   */
-  export: (options: ExportOptions) => Promise<ServiceResult<ExportResult>>;
-
-  /**
-   * Import contacts from file or raw data
-   * Channel: contact:import
-   */
-  import: (params: any) => Promise<ServiceResult<any>>;
-
-  /**
    * Get contacts for a specific company
    * Channel: contact:getByCompany
    */
@@ -179,12 +165,6 @@ export interface ContactOperations {
    * Channel: contact:getDeduplicationConfig
    */
   getDeduplicationConfig: () => Promise<ServiceResult<Record<string, unknown>>>;
-
-  /**
-   * Auto-tag a contact based on AI analysis
-   * Channel: contact:autoTag
-   */
-  autoTag: (contactId: string) => Promise<ServiceResult<string[]>>;
 
   /**
    * Change company for a contact — closes previous employment

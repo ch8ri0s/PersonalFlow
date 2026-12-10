@@ -28,7 +28,6 @@ import { navigationAPI } from './preload/navigation';
 import { bookmarkAPI } from './preload/bookmark';
 import { gmailScanAPI } from './preload/gmailScan';
 import { activityAPI } from './preload/activity';
-import { provenanceAPI } from './preload/provenance';
 import { invokeAPI } from './preload/invoke';
 import { eventAPI } from './preload/events';
 import { log } from './preload/helpers/log';
@@ -133,7 +132,6 @@ contextBridge.exposeInMainWorld('kg', {
   gmailScan: gmailScanAPI, // Story 5.2: Discover Contacts from Gmail
   activity: activityAPI, // Story 15.1: Activity Registry
   chat: chatAPI, // Story 38-1: Chat Extraction + Confirmation
-  provenance: provenanceAPI, // Epic 39: Visible Provenance
   version: versionAPI,
   on: eventAPI.on,
   off: eventAPI.off,

@@ -17,12 +17,6 @@ interface SemanticSearchIPCOptions {
 export const searchAPI = {
   semantic: (query: string, options?: SemanticSearchIPCOptions) =>
     ipcRenderer.invoke('kg:search:semantic', { query, ...options }),
-  byEmail: (email: string) =>
-    ipcRenderer.invoke('kg:search:byEmail', { email }),
-  byPhone: (phone: string) =>
-    ipcRenderer.invoke('kg:search:byPhone', { phone }),
-  duplicates: (entityId: string) =>
-    ipcRenderer.invoke('kg:search:duplicates', { entity_id: entityId }),
   fullText: (query: string, entityTypes?: string[]) =>
     ipcRenderer.invoke('kg:search:fullText', {
       query,

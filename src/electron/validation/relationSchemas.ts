@@ -31,16 +31,6 @@ export const relationCreateSchema = z.object({
   properties: z.record(z.string(), z.any()).optional(),
 });
 
-export const relationGetSchema = z.object({
-  from_entity_id: uuidSchema.optional(),
-  to_entity_id: uuidSchema.optional(),
-  relation_type: relationTypeSchema.optional(),
-});
-
-export const relationDeleteSchema = z.object({
-  id: uuidSchema,
-});
-
 export const relationTraverseSchema = z.object({
   entity_id: uuidSchema,
   relation_type: relationTypeSchema.optional(),
@@ -192,8 +182,6 @@ export const dismissInferredSchema = z.object({
 
 export const relationSchemas = {
   create: relationCreateSchema,
-  get: relationGetSchema,
-  delete: relationDeleteSchema,
   traverse: relationTraverseSchema,
   batchGet: relationBatchGetSchema,
   query: relationQuerySchema,

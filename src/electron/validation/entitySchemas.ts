@@ -15,21 +15,6 @@ export const entityCreateSchema = z.object({
   data: z.record(z.string(), z.any()), // Will be validated based on entity type
 });
 
-export const entityCreateWithDuplicateCheckSchema = z.object({
-  type: entityTypeSchema,
-  data: z.record(z.string(), z.any()), // Will be validated based on entity type
-  options: z
-    .object({
-      user_id: z.string().optional(),
-      confidence: z.number().min(0).max(1).optional(),
-      source: z.string().optional(),
-      skip_duplicate_check: z.boolean().optional(),
-      similarity_threshold: z.number().min(0).max(1).optional(),
-      max_duplicates: z.number().int().positive().max(20).optional(),
-    })
-    .optional(),
-});
-
 export const entityGetSchema = z.object({
   id: uuidSchema,
 });
@@ -207,14 +192,6 @@ export const entityRestoreSchema = z.object({
   deleted_at: z.string(), // ISO timestamp of deletion (for matching cascaded items)
 });
 
-export const entitySearchSchema = z.object({
-  type: entityTypeSchema.optional(),
-  query: z.string().optional(),
-  properties: z.record(z.string(), z.any()).optional(),
-  limit: z.number().int().positive().max(1000).optional().default(100),
-  offset: z.number().int().nonnegative().optional().default(0),
-});
-
 export const entityBatchGetSchema = z.object({
   ids: z.array(uuidSchema).min(1).max(1000),
 });
@@ -234,14 +211,12 @@ export const entityNavigationSchema = z.object({
 
 export const entitySchemas = {
   create: entityCreateSchema,
-  createWithDuplicateCheck: entityCreateWithDuplicateCheckSchema,
   get: entityGetSchema,
   markVerified: entityMarkVerifiedSchema,
   update: entityUpdateSchema,
   delete: entityDeleteSchema,
   getCascadeImpact: entityGetCascadeImpactSchema,
   restore: entityRestoreSchema,
-  search: entitySearchSchema,
   batchGet: entityBatchGetSchema,
   query: entityQuerySchema,
   navigation: entityNavigationSchema,

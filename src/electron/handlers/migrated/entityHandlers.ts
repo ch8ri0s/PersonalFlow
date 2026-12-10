@@ -58,26 +58,6 @@ export function registerEntityHandlers(
     },
   });
 
-  // Entity Create with Duplicate Check
-  factory.register({
-    channel: 'kg:entity:createWithDuplicateCheck',
-    schema: schemas.entity.createWithDuplicateCheck,
-    rateLimit: { maxRequests: 50, windowMs: 60000 }, // 50 per minute (more expensive operation)
-    requires: requiresEntityService,
-    handler: async (params, _event, _context, kgEntityService) => {
-      logger.debug('Creating entity with duplicate check', {
-        type: params.type,
-        skipCheck: params.options?.skip_duplicate_check,
-      });
-
-      return await kgEntityService.createEntityWithDuplicateCheck(
-        params.type as any,
-        params.data,
-        params.options
-      );
-    },
-  });
-
   // Entity Get
   factory.register({
     channel: 'kg:entity:get',
@@ -249,41 +229,6 @@ export function registerEntityHandlers(
       });
 
       return await kgEntityService.restoreEntity(params.id, params.deleted_at);
-    },
-  });
-
-  // Entity Search
-  factory.register({
-    channel: 'kg:entity:search',
-    schema: schemas.entity.search,
-    rateLimit: { maxRequests: 200, windowMs: 60000 },
-    requires: requiresEntityService,
-    handler: async (params, _event, _context, kgEntityService) => {
-      logger.debug('Searching entities', params);
-
-      const result = await kgEntityService.searchEntities(params);
-
-      // Transform Contact and Company entities to frontend-ready shapes
-      if (
-        result.success &&
-        result.data?.entities &&
-        services.entityProjectionService
-      ) {
-        const transformedEntities =
-          await services.entityProjectionService.projectMixed(
-            result.data.entities
-          );
-
-        return {
-          ...result,
-          data: {
-            ...result.data,
-            entities: transformedEntities,
-          },
-        };
-      }
-
-      return result;
     },
   });
 

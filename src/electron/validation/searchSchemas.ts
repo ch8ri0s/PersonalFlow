@@ -3,35 +3,13 @@
  * Search operation validation schemas.
  */
 import { z } from 'zod';
-import { uuidSchema, emailSchema, entityTypeSchema } from './commonSchemas';
-
-export const searchByNameSchema = z.object({
-  name: z.string().min(1),
-  entity_type: entityTypeSchema.optional(),
-  limit: z.number().int().positive().max(100).optional().default(10),
-});
-
-export const searchByEmailSchema = z.object({
-  email: emailSchema,
-  include_related: z.boolean().optional().default(true),
-});
+import { uuidSchema, entityTypeSchema } from './commonSchemas';
 
 export const searchSemanticSchema = z.object({
   query: z.string().min(1),
   entity_types: z.array(entityTypeSchema).optional(),
   limit: z.number().int().positive().max(100).optional().default(10),
   threshold: z.number().min(0).max(1).optional().default(0.7),
-});
-
-export const searchDuplicatesSchema = z.object({
-  entity_type: entityTypeSchema,
-  properties: z.record(z.string(), z.any()),
-  threshold: z.number().min(0).max(1).optional().default(0.8),
-});
-
-export const searchByPhoneSchema = z.object({
-  phone: z.string().min(1),
-  include_related: z.boolean().optional().default(true),
 });
 
 export const searchFullTextSchema = z.object({
@@ -90,11 +68,7 @@ export const searchGetConnectionsByDegreeSchema = z.object({
 });
 
 export const searchSchemas = {
-  byName: searchByNameSchema,
-  byEmail: searchByEmailSchema,
-  byPhone: searchByPhoneSchema,
   semantic: searchSemanticSchema,
-  duplicates: searchDuplicatesSchema,
   fullText: searchFullTextSchema,
   contacts: searchContactsSchema,
   hybrid: searchHybridSchema,

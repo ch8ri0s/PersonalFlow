@@ -41,7 +41,6 @@ describe('IPC | contact:checkDuplicates handler', () => {
       'kg:workflow:findMergeCandidates',
       'contact:checkDuplicates',
       'contact:getDeduplicationConfig',
-      'contact:updateDeduplicationPrompt',
     ]);
   });
 

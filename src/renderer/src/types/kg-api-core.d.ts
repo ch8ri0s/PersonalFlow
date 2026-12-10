@@ -96,7 +96,6 @@ export interface EntityOperations {
     id: string;
     deletedAt: string;
   }) => Promise<ServiceResult<boolean>>;
-  search: (params: { query: any }) => Promise<ServiceResult>;
   getByType: (params: {
     type: string;
     filters?: any;
@@ -130,8 +129,6 @@ export interface RelationOperations {
     type: string;
     properties?: any;
   }) => Promise<ServiceResult>;
-  get: (id: string) => Promise<ServiceResult>;
-  delete: (id: string) => Promise<ServiceResult>;
   findRelations: (params: {
     fromEntityId: string;
     relationType: string;
@@ -273,9 +270,6 @@ export interface SearchOperations {
     query: string,
     options?: SemanticSearchIPCOptions
   ) => Promise<ServiceResult>;
-  byEmail: (email: string) => Promise<ServiceResult>;
-  byPhone: (phone: string) => Promise<ServiceResult>;
-  duplicates: (entityId: string) => Promise<ServiceResult>;
   fullText: (query: string, entityTypes?: string[]) => Promise<ServiceResult>;
   // Story 3-5: Find path between two entities in Knowledge Graph
   findPath: (
@@ -405,6 +399,4 @@ export interface WorkflowOperations {
     primaryEntityId: string;
     duplicateEntityIds: string[];
   }) => Promise<ServiceResult>;
-  importData: (params: { data: any; format: string }) => Promise<ServiceResult>;
-  deduplicateAll: () => Promise<ServiceResult>;
 }

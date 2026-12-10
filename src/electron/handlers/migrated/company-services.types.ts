@@ -61,10 +61,8 @@ export interface CompanyHandlerServices {
    * helper that derives company metadata from name/domain.
    *
    * Typed as `any | null` (matching the legacy `Services` field) rather
-   * than `IntelligenceServiceFacade` because tightening surfaces the same
-   * pre-existing call-site issues called out in
-   * `contact-intelligence-services.types.ts`. Resolving the
-   * service/interface drift is out of scope for the handler-narrowing
+   * than `IntelligenceServiceFacade` because tightening surfaces
+   * pre-existing call-site issues. Resolving the service/interface drift is out of scope for the handler-narrowing
    * pass — it's a service-layer fix that should ship separately.
    */
   kgIntelligenceService: any;

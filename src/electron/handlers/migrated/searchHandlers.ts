@@ -8,64 +8,6 @@ import type { SearchHandlerServices } from './search-services.types';
 import { schemas } from '../../validation/schemas';
 import { logger } from '../../../utils/logger';
 
-function registerCoreSearchHandlers(
-  factory: IPCHandlerFactory,
-  services: SearchHandlerServices
-): void {
-  const requiresSearchService = {
-    service: () => services.kgSearchService,
-    error: 'Search service not available',
-  };
-
-  // Search by Name
-  factory.register({
-    channel: 'kg:search:byName',
-    schema: schemas.search.byName,
-    rateLimit: { maxRequests: 200, windowMs: 60000 },
-    requires: requiresSearchService,
-    handler: async (params, _event, _context, kgSearchService) => {
-      logger.debug('Searching by name', params);
-      // NOTE: `params.limit` is accepted by the schema for forward compat
-      // but the facade's `searchByName(name, entityType?)` does not take a
-      // limit; the underlying EntitySearchService applies its own cap.
-      return await kgSearchService.searchByName(
-        params.name,
-        params.entity_type
-      );
-    },
-  });
-
-  // Search by Email
-  factory.register({
-    channel: 'kg:search:byEmail',
-    schema: schemas.search.byEmail,
-    rateLimit: { maxRequests: 200, windowMs: 60000 },
-    requires: requiresSearchService,
-    handler: async (params, _event, _context, kgSearchService) => {
-      logger.debug('Searching by email', params);
-      // NOTE: `params.include_related` is accepted by the schema but
-      // the facade's `findByEmail(email, context?)` returns related
-      // entities by default and the second arg is a RequestContext, not
-      // a boolean flag. Drop it — service behaviour is unchanged.
-      return await kgSearchService.findByEmail(params.email);
-    },
-  });
-
-  // Search by Phone
-  factory.register({
-    channel: 'kg:search:byPhone',
-    schema: schemas.search.byPhone,
-    rateLimit: { maxRequests: 200, windowMs: 60000 },
-    requires: requiresSearchService,
-    handler: async (params, _event, _context, kgSearchService) => {
-      logger.debug('Searching by phone', params);
-      // NOTE: `params.include_related` accepted by schema but ignored —
-      // see findByEmail handler above for rationale.
-      return await kgSearchService.findByPhone(params.phone);
-    },
-  });
-}
-
 function registerAdvancedSearchHandlers(
   factory: IPCHandlerFactory,
   services: SearchHandlerServices
@@ -145,23 +87,6 @@ function registerAdvancedSearchHandlers(
         heading_boost: params.heading_boost,
         mmr_lambda: params.mmr_lambda,
         similarity_threshold: params.similarity_threshold,
-      });
-    },
-  });
-
-  // Find Duplicates
-  factory.register({
-    channel: 'kg:search:duplicates',
-    schema: schemas.search.duplicates,
-    rateLimit: { maxRequests: 50, windowMs: 60000 },
-    requires: requiresSearchService,
-    handler: async (params, _event, _context, kgSearchService) => {
-      logger.debug('Finding duplicates', params);
-      // Facade signature: findDuplicates(options: DuplicateSearchOptions, ctx?)
-      return await kgSearchService.findDuplicates({
-        entity_type: params.entity_type,
-        properties: params.properties,
-        similarity_threshold: params.threshold,
       });
     },
   });
@@ -269,7 +194,6 @@ export function registerSearchHandlers(
   factory: IPCHandlerFactory,
   services: SearchHandlerServices
 ): void {
-  registerCoreSearchHandlers(factory, services);
   registerAdvancedSearchHandlers(factory, services);
   registerNetworkHandlers(factory, services);
   logger.info('Search handlers registered with factory');

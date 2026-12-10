@@ -15,6 +15,7 @@ import { vi, describe, it, expect, beforeEach, afterEach } from 'vitest';
 vi.unmock('better-sqlite3');
 vi.unmock('better-sqlite3-multiple-ciphers');
 import { SearchServiceFacade } from '../../../src/services/kg/SearchServiceFacade';
+import { toDuplicateSearchProperties } from '../../../src/electron/handlers/migrated/contactDuplicateCheckInput';
 import { FullTextSearchService } from '../../../src/services/kg/search/FullTextSearchService';
 import {
   createTestDatabase,
@@ -500,6 +501,67 @@ describe('SearchServiceFacade Integration Tests', () => {
       expect(result.data![0].entity.type).toBe('Contact');
       expect(result.data![0].similarity).toBe(1.0);
       expect(result.data![0].highlights).toContain('email');
+    });
+
+    // contact:checkDuplicates (Bulk Add / contact form pre-save check): the
+    // handler maps the schema's [{ value }] onto the stored shape. Passed
+    // through unmapped, the email/phone lookup found nothing.
+    it('finds the existing contact from a contact:checkDuplicates email and phone', async () => {
+      db.instance
+        .prepare(
+          `INSERT INTO entities (id, type, name, properties, is_current, confidence)
+           VALUES ('dup-phone-1', 'Phone', '+41791234567', ?, 1, 1.0)`
+        )
+        .run(JSON.stringify({ number: '+41791234567' }));
+      db.instance
+        .prepare(
+          `INSERT INTO relations (id, from_entity_id, to_entity_id, relation_type, properties, is_current, confidence)
+           VALUES ('dup-rel-phone-1', 'dup-contact-2', 'dup-phone-1', 'has_phone', '{}', 1, 1.0)`
+        )
+        .run();
+      const input = {
+        first_name: 'Someone',
+        last_name: 'Else',
+        job_title: '',
+        company: '',
+      };
+
+      const byEmail = await facade.findDuplicates({
+        entity_type: 'Contact',
+        properties: toDuplicateSearchProperties({
+          ...input,
+          emails: [{ value: 'duplicate@example.com' }],
+          phones: [],
+        }),
+        similarity_threshold: 0.7,
+        max_results: 10,
+      });
+      expect(byEmail.data?.map((r) => r.entity.id)).toContain('dup-contact-1');
+
+      const byPhone = await facade.findDuplicates({
+        entity_type: 'Contact',
+        properties: toDuplicateSearchProperties({
+          ...input,
+          emails: [],
+          phones: [{ value: '+41791234567' }],
+        }),
+        similarity_threshold: 0.7,
+        max_results: 10,
+      });
+      expect(byPhone.data?.map((r) => r.entity.id)).toContain('dup-contact-2');
+
+      // The pre-fix pass-through ({ value }) matches neither.
+      const unmapped = await facade.findDuplicates({
+        entity_type: 'Contact',
+        properties: {
+          ...input,
+          emails: [{ value: 'duplicate@example.com' }],
+          phones: [{ value: '+41791234567' }],
+        },
+        similarity_threshold: 0.7,
+        max_results: 10,
+      });
+      expect(unmapped.data ?? []).toEqual([]);
     });
 
     it('should find duplicate contacts by name similarity', async () => {

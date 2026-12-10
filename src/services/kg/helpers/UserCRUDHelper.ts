@@ -4,7 +4,11 @@
  * Extracted from UserService to reduce file size
  */
 
-import type { UserOptions, UserEntity } from '../UserService.types';
+import type {
+  UserOptions,
+  UserEntity,
+  UserPropertiesUpdate,
+} from '../UserService.types';
 
 /**
  * Build user entity data for creation
@@ -63,7 +67,7 @@ export async function checkUserExists(
  */
 export function buildUserUpdateData(
   existing: UserEntity,
-  updates: Partial<UserOptions>
+  updates: UserPropertiesUpdate
 ): Record<string, any> {
   return {
     ...existing.properties,

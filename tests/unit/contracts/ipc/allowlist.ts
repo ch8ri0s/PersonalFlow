@@ -204,8 +204,6 @@ export const CHANNEL_ALLOWLIST: Record<string, string> = {
     'AD-31 hidden source (plugin:linkedin): registered only with the hidden list off, and no renderer code invokes it',
   'linkedin:getUserProfile':
     'AD-31 hidden source (plugin:linkedin): registered only with the hidden list off, and no renderer code invokes it',
-  'linkedin:refreshConnection':
-    'AD-31 hidden source (plugin:linkedin): registered only with the hidden list off, and no renderer code invokes it',
   'macContacts:deleteSyncState':
     'registered, but no renderer caller found by static scan (no client call, preload function or literal kg.invoke) — propose delete or wire after a main-side caller check',
   'macContacts:getPermissionStatus':
@@ -457,6 +455,7 @@ export const HIDDEN_SOURCE_CHANNELS: Record<string, string> = {
   'linkedin:getStatus': 'linkedin',
   'linkedin:healthCheck': 'linkedin',
   'linkedin:openExtensionFolder': 'linkedin',
+  'linkedin:refreshConnection': 'linkedin',
   'linkedin:searchWithManualSelection': 'linkedin',
   'linkedin:setExtensionCaptureConsent': 'linkedin',
   'linkedin:startOAuth': 'linkedin',

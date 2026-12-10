@@ -1,27 +1,19 @@
 // SPDX-License-Identifier: EUPL-1.2
 import React from 'react';
-
-interface ImportSession {
-  id: string;
-  status: 'pending' | 'processing' | 'completed' | 'failed' | 'cancelled';
-}
+import type { HistoryFilter } from '../hooks/useImportHistory';
 
 interface HistoryFiltersProps {
-  filter: 'all' | 'completed' | 'failed';
-  sessions: ImportSession[];
-  onFilterChange: (filter: 'all' | 'completed' | 'failed') => void;
+  filter: HistoryFilter;
+  /** Rows each tab shows (from its own server-filtered page). */
+  counts: Record<HistoryFilter, number>;
+  onFilterChange: (filter: HistoryFilter) => void;
 }
 
 export const HistoryFilters: React.FC<HistoryFiltersProps> = ({
   filter,
-  sessions,
+  counts,
   onFilterChange,
 }) => {
-  const completedCount = sessions.filter(
-    (s) => s.status === 'completed'
-  ).length;
-  const failedCount = sessions.filter((s) => s.status === 'failed').length;
-
   const getButtonClass = (isActive: boolean) =>
     `px-4 py-2 rounded-lg text-sm font-medium ${
       isActive
@@ -37,21 +29,21 @@ export const HistoryFilters: React.FC<HistoryFiltersProps> = ({
           onClick={() => onFilterChange('all')}
           className={getButtonClass(filter === 'all')}
         >
-          All ({sessions.length})
+          All ({counts.all})
         </button>
         <button
           data-testid="import-history-filter-completed"
           onClick={() => onFilterChange('completed')}
           className={getButtonClass(filter === 'completed')}
         >
-          Completed ({completedCount})
+          Completed ({counts.completed})
         </button>
         <button
           data-testid="import-history-filter-failed"
           onClick={() => onFilterChange('failed')}
           className={getButtonClass(filter === 'failed')}
         >
-          Failed ({failedCount})
+          Failed ({counts.failed})
         </button>
       </div>
     </div>

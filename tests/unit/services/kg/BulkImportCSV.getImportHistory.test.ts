@@ -45,16 +45,16 @@ describe('BulkImportCSV.getImportHistory', () => {
     );
   });
 
-  it('forwards user_id and status filters when provided', async () => {
+  it('filters by status as a session property (a top-level key is ignored by the query builder)', async () => {
     const searchEntities = vi
       .fn()
       .mockResolvedValue({ success: true, data: [] });
     const helper = makeHelper(searchEntities);
 
-    await helper.getImportHistory({ user_id: 'u1', status: 'completed' });
+    await helper.getImportHistory({ status: 'completed' });
 
     expect(searchEntities).toHaveBeenCalledWith(
-      { type: 'ImportSession', user_id: 'u1', status: 'completed' },
+      { type: 'ImportSession', properties: { status: 'completed' } },
       expect.objectContaining({ limit: 50, offset: 0 })
     );
   });

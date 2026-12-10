@@ -9,6 +9,7 @@ import { schemas } from '../../validation/schemas';
 import { logger } from '../../../utils/logger';
 import { DeduplicationConfigLoader } from '../../../config/deduplication.config';
 import { z } from 'zod';
+import { toDuplicateSearchProperties } from './contactDuplicateCheckInput';
 
 export function registerMergeWorkflowHandlers(
   factory: IPCHandlerFactory,
@@ -87,21 +88,7 @@ export function registerMergeWorkflowHandlers(
         hasPhones: !!params.phones?.length,
       });
 
-      // Transform input to SearchService format
-      const properties: Record<string, any> = {
-        first_name: params.first_name,
-        last_name: params.last_name,
-      };
-
-      // Add optional fields
-      if (params.emails && params.emails.length > 0) {
-        properties.emails = params.emails;
-      }
-      if (params.phones && params.phones.length > 0) {
-        properties.phones = params.phones;
-      }
-      if (params.job_title) properties.job_title = params.job_title;
-      if (params.company) properties.company = params.company;
+      const properties = toDuplicateSearchProperties(params);
 
       // Call SearchService to find duplicates
       const searchResult = await kgSearchService.findDuplicates({

@@ -11,7 +11,7 @@ import {
   userDirectClient,
 } from '../../../../../src/renderer/src/ipc/clients';
 import { viaClient, type ContractCase } from '../contract';
-import { email, id, isoDate, text } from '../sentinels';
+import { email, id, isoDate, text, url } from '../sentinels';
 
 const PROFILE = 'src/renderer/src/hooks/app/useUserProfile.ts';
 
@@ -197,13 +197,10 @@ export function entityCases(): ContractCase[] {
       {
         channel: 'kg:user:update',
         site: 'userDirectClient.update',
-        source: `${PROFILE}:169`,
-        reproduces: 'Unrecognized keys: "full_name", "avatar_path"',
-        knownMismatch:
-          'useUserProfile sends data.full_name / data.avatar_path; the strict userUpdateSchema only knows name / avatar_url and rejects unknown keys (VALIDATION_ERROR) — Settings → Profile name and avatar never save',
+        source: `${PROFILE}:170`,
       },
       userDirectClient.update,
-      { data: { full_name: text('name'), avatar_path: text('avatar') } }
+      { data: { name: text('name'), avatarUrl: url() } }
     ),
     viaClient(
       {

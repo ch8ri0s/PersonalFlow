@@ -533,9 +533,16 @@ describe('Workflow IPC Handlers', () => {
       const result = await handlerConfig.handler({
         first_name: 'John',
         last_name: 'Doe',
-        emails: ['john@example.com'],
+        emails: [{ value: 'john@example.com' }],
       });
 
+      expect(mockServices.kgSearchService!.findDuplicates).toHaveBeenCalledWith(
+        expect.objectContaining({
+          properties: expect.objectContaining({
+            emails: [{ address: 'john@example.com', is_primary: true }],
+          }),
+        })
+      );
       expect(result.success).toBe(true);
       expect(result.data.hasDuplicates).toBe(true);
       expect(result.data.confidence).toBe(95);

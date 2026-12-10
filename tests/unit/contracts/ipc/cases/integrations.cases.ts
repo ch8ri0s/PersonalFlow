@@ -271,6 +271,7 @@ export function integrationCases(): ContractCase[] {
       'src/renderer/src/components/settings/panels/LinkedInCaptureConsentRow.tsx:87',
       { granted: true }
     ),
+    literal('linkedin:refreshConnection', `${CHANNELS}:270`),
     literal('linkedin:startOAuth', `${CHANNELS}:205`),
     literal('outlook:getStatus', `${CHANNELS}:148`),
     literal('outlook:startOAuth', `${CHANNELS}:229`),

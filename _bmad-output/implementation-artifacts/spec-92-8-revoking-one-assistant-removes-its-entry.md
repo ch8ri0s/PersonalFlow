@@ -50,16 +50,16 @@ context:
 
 ## I/O & Edge-Case Matrix
 
-| Scenario | Input / State | Expected Output / Behavior | Error Handling |
-| --- | --- | --- | --- |
-| Revoke Claude Desktop | enabled; writer-placed entry | grant revoked, then entry removed (backup kept); skills `manual` (Customize > Skills) | N/A |
-| Revoke Codex | enabled; entry + `use-personalflow/SKILL.md` | entry lines removed, other tables and comments the same; skill file deleted, empty folder removed | N/A |
-| Other-key entry | `personalflow-mcpb` launches proxy | untouched; result names key + path for removal by hand | N/A |
-| Config malformed / read-only / symlink | revoke | grant revoked; leftover row with path + Try again | logged at warn |
-| Revoke fails | `revokeHost` fails | no file touched; "update failed" note | logged at warn |
-| Retry after re-enable | state `enabled`, `retry_removal` | refused; nothing touched | N/A |
-| No table row | `other-assistant` | grant revoked; removal step says to remove by hand | N/A |
-| Others keep working | revoke Claude Desktop | Codex grant and config file unchanged | N/A |
+| Scenario                               | Input / State                                | Expected Output / Behavior                                                                        | Error Handling |
+| -------------------------------------- | -------------------------------------------- | ------------------------------------------------------------------------------------------------- | -------------- |
+| Revoke Claude Desktop                  | enabled; writer-placed entry                 | grant revoked, then entry removed (backup kept); skills `manual` (Customize > Skills)             | N/A            |
+| Revoke Codex                           | enabled; entry + `use-personalflow/SKILL.md` | entry lines removed, other tables and comments the same; skill file deleted, empty folder removed | N/A            |
+| Other-key entry                        | `personalflow-mcpb` launches proxy           | untouched; result names key + path for removal by hand                                            | N/A            |
+| Config malformed / read-only / symlink | revoke                                       | grant revoked; leftover row with path + Try again                                                 | logged at warn |
+| Revoke fails                           | `revokeHost` fails                           | no file touched; "update failed" note                                                             | logged at warn |
+| Retry after re-enable                  | state `enabled`, `retry_removal`             | refused; nothing touched                                                                          | N/A            |
+| No table row                           | `other-assistant`                            | grant revoked; removal step says to remove by hand                                                | N/A            |
+| Others keep working                    | revoke Claude Desktop                        | Codex grant and config file unchanged                                                             | N/A            |
 
 </frozen-after-approval>
 
@@ -107,23 +107,23 @@ context:
 
 ## Review Triage Log
 
-| # | Layer | Finding | Verdict | Route / evidence |
-| --- | --- | --- | --- | --- |
-| 1 | blind, edge-case | A throw in the import, `resolveEnv` or `unregisterAssistant` after the committed revoke makes the channel reject; the UI says "update failed" with no Try again | medium | patch: the removal is wrapped and a throw maps to a retryable `WRITE_FAILED` server step; a handler test covers it |
-| 2 | blind | The schema accepts the label-only `chatgpt-desktop` | low | rejected: a `chatgpt-desktop` row is its own grant, and revoking it is what the user asked for. With no table row, the removal says "remove by hand", which is true |
-| 3 | blind, edge-case, verification-gap | The Activity panel's inline Revoke drops the removal result, so leftovers and manual steps from that surface are never shown | medium | defer (DW-1113): the frozen spec says that panel's note follows the grant (done or failed); showing cleanup there needs its own UI |
-| 4 | blind | A refused retry is worded "update failed" | low | rejected: rare (the host was re-enabled elsewhere), the list re-read clears the row, and a new outcome code adds surface |
-| 5 | blind | A successful retry that finds nothing left gives no feedback | low | patch: new `cleanup.nothingLeft` note |
-| 6 | blind | A pack file the user edited is deleted with no backup | low | rejected: the file is PersonalFLOW's rendered skill, which the user rarely edits; a content check adds branches |
-| 7 | blind, edge-case | Pack files listed by older builds are not removed; `.DS_Store` keeps the folder | low | rejected: the pack has one file since 92.2 and no older lists shipped; a kept folder holds no PersonalFLOW skill |
-| 8 | blind, edge-case | `CONFIG_SYMLINK` wording names "the file" when a folder (or a failed folder lstat) caused it | low | patch: neutral wording in en and fr |
-| 9 | blind | The tracker row (in-progress) and the spec status (in-review) disagree | false | transient: both move to `done` in the PR, as the brief requires |
-| 10 | blind | Renderer result types and `WRITER_HOST_IDS` restate main's by hand | low | rejected: the same pattern as 92.3's registration types; typecheck catches a removed status, and adding a host-table row is a story of its own |
-| 11 | blind | Claude Desktop always gets "remove the skill by hand", even if it was never uploaded | low | patch: conditional wording ("If you added …") |
-| 12 | edge-case | `revokeHost` commits, then its trailing `getGrant` read fails, so the revoke is reported as failed | low | rejected: a read failure right after a committed write on the same DB; a re-check branch for an unseen case |
-| 13 | edge-case | Concurrent revokes from the matrix and the Activity panel race to `ENTRY_LOST_RESTART` | low | rejected: two confirmations at the same moment on two panels; Try again settles it |
-| 14 | edge-case | A retry that returns the same leftover is not re-announced | low | patch: the cleanup block is keyed on an attempt counter, so it remounts |
-| 15 | verification-gap | No test for a refused retry keeping the leftover and Try again | medium | patch: matrix test added |
+| #   | Layer                              | Finding                                                                                                                                                         | Verdict | Route / evidence                                                                                                                                                    |
+| --- | ---------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | blind, edge-case                   | A throw in the import, `resolveEnv` or `unregisterAssistant` after the committed revoke makes the channel reject; the UI says "update failed" with no Try again | medium  | patch: the removal is wrapped and a throw maps to a retryable `WRITE_FAILED` server step; a handler test covers it                                                  |
+| 2   | blind                              | The schema accepts the label-only `chatgpt-desktop`                                                                                                             | low     | rejected: a `chatgpt-desktop` row is its own grant, and revoking it is what the user asked for. With no table row, the removal says "remove by hand", which is true |
+| 3   | blind, edge-case, verification-gap | The Activity panel's inline Revoke drops the removal result, so leftovers and manual steps from that surface are never shown                                    | medium  | defer (DW-1113): the frozen spec says that panel's note follows the grant (done or failed); showing cleanup there needs its own UI                                  |
+| 4   | blind                              | A refused retry is worded "update failed"                                                                                                                       | low     | rejected: rare (the host was re-enabled elsewhere), the list re-read clears the row, and a new outcome code adds surface                                            |
+| 5   | blind                              | A successful retry that finds nothing left gives no feedback                                                                                                    | low     | patch: new `cleanup.nothingLeft` note                                                                                                                               |
+| 6   | blind                              | A pack file the user edited is deleted with no backup                                                                                                           | low     | rejected: the file is PersonalFLOW's rendered skill, which the user rarely edits; a content check adds branches                                                     |
+| 7   | blind, edge-case                   | Pack files listed by older builds are not removed; `.DS_Store` keeps the folder                                                                                 | low     | rejected: the pack has one file since 92.2 and no older lists shipped; a kept folder holds no PersonalFLOW skill                                                    |
+| 8   | blind, edge-case                   | `CONFIG_SYMLINK` wording names "the file" when a folder (or a failed folder lstat) caused it                                                                    | low     | patch: neutral wording in en and fr                                                                                                                                 |
+| 9   | blind                              | The tracker row (in-progress) and the spec status (in-review) disagree                                                                                          | false   | transient: both move to `done` in the PR, as the brief requires                                                                                                     |
+| 10  | blind                              | Renderer result types and `WRITER_HOST_IDS` restate main's by hand                                                                                              | low     | rejected: the same pattern as 92.3's registration types; typecheck catches a removed status, and adding a host-table row is a story of its own                      |
+| 11  | blind                              | Claude Desktop always gets "remove the skill by hand", even if it was never uploaded                                                                            | low     | patch: conditional wording ("If you added …")                                                                                                                       |
+| 12  | edge-case                          | `revokeHost` commits, then its trailing `getGrant` read fails, so the revoke is reported as failed                                                              | low     | rejected: a read failure right after a committed write on the same DB; a re-check branch for an unseen case                                                         |
+| 13  | edge-case                          | Concurrent revokes from the matrix and the Activity panel race to `ENTRY_LOST_RESTART`                                                                          | low     | rejected: two confirmations at the same moment on two panels; Try again settles it                                                                                  |
+| 14  | edge-case                          | A retry that returns the same leftover is not re-announced                                                                                                      | low     | patch: the cleanup block is keyed on an attempt counter, so it remounts                                                                                             |
+| 15  | verification-gap                   | No test for a refused retry keeping the leftover and Try again                                                                                                  | medium  | patch: matrix test added                                                                                                                                            |
 
 ## Design Notes
 

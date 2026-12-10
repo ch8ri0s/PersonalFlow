@@ -27,6 +27,7 @@ import type {
 } from '../../../../../../src/services/kg/IntelligenceService.types';
 import { GAP_REVIEW_MAX_PAGE } from '../../../../../../src/shared/gapReviewLimits';
 import { RECENCY_HALF_LIFE_DAYS } from '../../../../../../src/services/kg/integrations/recencyConstants';
+import { HIDDEN_GAP_TYPES } from '../../../../../../src/services/kg/intelligence/gapPrimitives';
 
 /** Registers this one tool through the real catalog path (Story 69.3). */
 const registerGapAnalysis = catalogRegistrar('gap-analysis');
@@ -121,21 +122,25 @@ describe('gap-analysis tool', () => {
     register({ insightsService: insights as any });
   });
 
-  it('registers as gap-analysis and names every gap type and the What to Fix rule', () => {
+  // Story 89.4: a gap type tied to a hidden source (missing_linkedin while
+  // LinkedIn is hidden) is not named, nor is its What to Fix list rule.
+  it('registers as gap-analysis and names every visible gap type, no hidden one', () => {
     expect(mock_server.registerTool).toHaveBeenCalledWith(
       'gap-analysis',
       expect.any(Object),
       expect.any(Function)
     );
+    expect(HIDDEN_GAP_TYPES).toEqual(['missing_linkedin']);
     for (const type of GAP_TYPES) {
-      expect(tool_config.description).toContain(type);
+      if (HIDDEN_GAP_TYPES.includes(type)) {
+        expect(tool_config.description).not.toContain(type);
+      } else {
+        expect(tool_config.description).toContain(type);
+      }
     }
-    expect(tool_config.description).toContain('What to Fix');
+    expect(tool_config.description).not.toContain('What to Fix');
     expect(tool_config.description).toContain(
       `no interaction in ${RECENCY_HALF_LIFE_DAYS} days`
-    );
-    expect(tool_config.description).toMatch(
-      /only open gap is missing_linkedin/
     );
   });
 

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: EUPL-1.2
 //
-// AddContactIntent — Expose "Add contact to PersonalFlow" in Spotlight/Shortcuts.
+// AddContactIntent — Expose "Add contact to PersonalFLOW" in Spotlight/Shortcuts.
 // Epic 65, Story 65.2.
 
 import AppIntents
@@ -8,9 +8,9 @@ import Foundation
 
 /// Intent to add a contact to PersonalFlow from a URL or vCard.
 public struct AddContactIntent: AppIntent {
-    public static let title: LocalizedStringResource = "Add contact to PersonalFlow"
+    public static let title: LocalizedStringResource = "Add contact to PersonalFLOW"
     public static let description: LocalizedStringResource =
-        "Add a contact from a URL (LinkedIn profile, website) or vCard to your PersonalFlow network."
+        "Add a contact from a URL (a profile page or website) or vCard to your PersonalFLOW network."
     public static let openAppWhenRun: Bool = false
     public static let isDiscoverable: Bool = true
 
@@ -45,13 +45,13 @@ public struct AddContactIntent: AppIntent {
                 if let status = resultObj["status"]?.stringValue, status == "queued" {
                     let queueDepth = resultObj["queue_depth"]?.intValue ?? 0
                     return .result(
-                        dialog: "Contact queued. PersonalFlow will process it when it launches. (Queue: \(queueDepth))"
+                        dialog: "Contact queued. PersonalFLOW will process it when it launches. (Queue: \(queueDepth))"
                     )
                 }
             }
 
             return .result(
-                dialog: "✓ Contact added. It will appear in PersonalFlow."
+                dialog: "✓ Contact added. It will appear in PersonalFLOW."
             )
         } catch let error as BrokerError {
             return .result(dialog: "Error: \(error.errorDescription ?? "Unknown error")")

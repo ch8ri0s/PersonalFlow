@@ -139,9 +139,7 @@ export class InsightsService extends BaseService {
     return safeExecute(
       () =>
         computeGapReview(reads, this.gapDispositionRepo, {
-          page: options.page,
-          page_size: options.page_size,
-          focus_entity_ids: options.focus_entity_ids,
+          ...options,
           now: Date.now(),
         }),
       { service: this.serviceName, operation: 'gapReview' }

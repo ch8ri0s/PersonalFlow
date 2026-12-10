@@ -432,7 +432,16 @@
     "prebuild-install": {
       "node-abi": "^4.31.0"
     },
-    "cross-spawn": "^7.0.7"
+    "cross-spawn": "^7.0.7",
+    "engine.io-client": {
+      "ws": "^8.23.0"
+    },
+    "pac-proxy-agent": {
+      "get-uri": "^8.0.2"
+    },
+    "promptfoo": {
+      "@hono/node-server": "^2.1.6"
+    }
   },
   "build": {
     "appId": "com.personalflow.crm",

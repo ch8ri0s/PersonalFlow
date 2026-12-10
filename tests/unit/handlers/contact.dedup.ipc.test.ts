@@ -70,10 +70,11 @@ describe('IPC | contact:checkDuplicates handler', () => {
       .mockResolvedValue(mockSearchResult);
 
     const handlerConfig = registeredHandlers.get('contact:checkDuplicates');
+    // The parsed workflowCheckDuplicatesSchema shape (emails: [{ value }]).
     const result = await handlerConfig.handler({
-      firstName: 'Ada',
-      lastName: 'Lovelace',
-      emails: ['ada@test.com'],
+      first_name: 'Ada',
+      last_name: 'Lovelace',
+      emails: [{ value: 'ada@test.com' }],
     });
 
     expect(result.success).toBe(true);

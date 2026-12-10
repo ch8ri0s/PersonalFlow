@@ -58,14 +58,12 @@ describe('Entity IPC Handlers', () => {
     it('registers its channels', () => {
       expectRegisteredChannels(factory, [
         'kg:entity:create',
-        'kg:entity:createWithDuplicateCheck',
         'kg:entity:get',
         'kg:entity:markVerified',
         'kg:entity:update',
         'kg:entity:delete',
         'kg:entity:getCascadeImpact',
         'kg:entity:restore',
-        'kg:entity:search',
         'kg:entity:getBatch',
         'kg:entity:query',
         'kg:entity:navigation',
@@ -837,129 +835,6 @@ describe('Entity IPC Handlers', () => {
     });
   });
 
-  describe('kg:entity:search Handler', () => {
-    it('should search entities successfully', async () => {
-      const mockResult = {
-        success: true,
-        data: [
-          {
-            id: 'entity-1',
-            type: 'Contact',
-            name: 'Alice',
-            properties: {},
-            confidence: 1.0,
-            is_current: true,
-            created_at: new Date(),
-            updated_at: new Date(),
-          },
-          {
-            id: 'entity-2',
-            type: 'Contact',
-            name: 'Bob',
-            properties: {},
-            confidence: 1.0,
-            is_current: true,
-            created_at: new Date(),
-            updated_at: new Date(),
-          },
-        ],
-      };
-
-      mockServices.kgEntityService!.searchEntities = vi
-        .fn()
-        .mockResolvedValue(mockResult);
-
-      const handlerConfig = registeredHandlers.get('kg:entity:search');
-      const result = await handlerConfig.handler({
-        type: 'Contact',
-        query: 'test',
-        limit: 10,
-      });
-
-      expect(result.success).toBe(true);
-      expect(result.data).toHaveLength(2);
-      expect(mockServices.kgEntityService!.searchEntities).toHaveBeenCalledWith(
-        {
-          type: 'Contact',
-          query: 'test',
-          limit: 10,
-        }
-      );
-    });
-
-    it('should handle empty search results', async () => {
-      mockServices.kgEntityService!.searchEntities = vi
-        .fn()
-        .mockResolvedValue({ success: true, data: [] });
-
-      const handlerConfig = registeredHandlers.get('kg:entity:search');
-      const result = await handlerConfig.handler({ type: 'Contact' });
-
-      expect(result.success).toBe(true);
-      expect(result.data).toHaveLength(0);
-    });
-
-    it('should return error result when service is not available', async () => {
-      mockServices.kgEntityService = undefined;
-
-      const handlerConfig = registeredHandlers.get('kg:entity:search');
-
-      const result = await handlerConfig.handler({ type: 'Contact' });
-
-      expect(result.success).toBe(false);
-      expect(result.error).toBe('Entity service not available');
-      expect(result.code).toBe('SERVICE_UNAVAILABLE');
-    });
-
-    it('should support pagination in search', async () => {
-      const mockResult = {
-        success: true,
-        data: [],
-      };
-
-      mockServices.kgEntityService!.searchEntities = vi
-        .fn()
-        .mockResolvedValue(mockResult);
-
-      const handlerConfig = registeredHandlers.get('kg:entity:search');
-      await handlerConfig.handler({
-        type: 'Contact',
-        limit: 20,
-        offset: 40,
-      });
-
-      expect(mockServices.kgEntityService!.searchEntities).toHaveBeenCalledWith(
-        expect.objectContaining({
-          limit: 20,
-          offset: 40,
-        })
-      );
-    });
-
-    it('should support confidence threshold filtering', async () => {
-      const mockResult = {
-        success: true,
-        data: [],
-      };
-
-      mockServices.kgEntityService!.searchEntities = vi
-        .fn()
-        .mockResolvedValue(mockResult);
-
-      const handlerConfig = registeredHandlers.get('kg:entity:search');
-      await handlerConfig.handler({
-        type: 'Contact',
-        confidence_threshold: 0.8,
-      });
-
-      expect(mockServices.kgEntityService!.searchEntities).toHaveBeenCalledWith(
-        expect.objectContaining({
-          confidence_threshold: 0.8,
-        })
-      );
-    });
-  });
-
   describe('Error Handling', () => {
     it('should handle service throwing exceptions', async () => {
       mockServices.kgEntityService!.getEntity = vi
@@ -990,22 +865,6 @@ describe('Entity IPC Handlers', () => {
       expect(result.success).toBe(false);
       expect(result.error).toBe('Internal service error');
       expect(result.code).toBe('INTERNAL_ERROR');
-    });
-
-    it('should handle timeout scenarios', async () => {
-      mockServices.kgEntityService!.searchEntities = vi
-        .fn()
-        .mockImplementation(() => {
-          return new Promise((resolve) => {
-            setTimeout(() => resolve({ success: true, data: [] }), 5000);
-          });
-        });
-
-      const handlerConfig = registeredHandlers.get('kg:entity:search');
-
-      // This should eventually timeout based on Electron's default timeout
-      const promise = handlerConfig.handler({ type: 'Contact' });
-      expect(promise).toBeInstanceOf(Promise);
     });
   });
 

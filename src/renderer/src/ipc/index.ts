@@ -74,8 +74,6 @@ export type {
   // Company
   CompanyOperations,
   CompanyEntityOperations,
-  CompanyDashboardItem,
-  CompanyDashboardOptions,
   CompanyExtractionSuggestion,
   // Tag
   TagOperations,

@@ -226,8 +226,6 @@ export const gmailScanProgressSchema = z.object({});
 
 export const gmailScanCancelSchema = z.object({});
 
-export const gmailScanStatusSchema = z.object({});
-
 export const gmailScanCreateSuggestionsSchema = z.object({});
 
 // Story 5.6: Gmail refresh and scan history schemas
@@ -395,7 +393,6 @@ export const gmailSchemas = {
   scanStart: gmailScanStartSchema,
   scanProgress: gmailScanProgressSchema,
   scanCancel: gmailScanCancelSchema,
-  scanStatus: gmailScanStatusSchema,
   scanCreateSuggestions: gmailScanCreateSuggestionsSchema,
   refresh: gmailRefreshSchema,
   scanLastTimestamp: gmailScanLastTimestampSchema,

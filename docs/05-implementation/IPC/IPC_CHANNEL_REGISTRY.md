@@ -41,7 +41,6 @@ PersonalFLOW uses Electron's `ipcMain.handle()` / `ipcRenderer.invoke()` pattern
 | `kg:entity:get` | Get entity by ID | `{ id: string }` | `ServiceResult<Entity>` | None |
 | `kg:entity:update` | Update entity | `{ id: string, data: any }` | `ServiceResult<Entity>` | None |
 | `kg:entity:delete` | Delete entity | `{ id: string }` | `ServiceResult<boolean>` | None |
-| `kg:entity:search` | Search entities | `SearchQuery` | `ServiceResult<SearchResult[]>` | None |
 | `kg:entity:getByType` | Get entities by type | `{ type: EntityType, filters?: any }` | `ServiceResult<Entity[]>` | None |
 
 **Entity Types:** `User`, `Contact`, `Company`, `Tag`, `Email`, `Phone`, `SocialProfile`, `Meeting`, `Call`, `Note`, `Activity`, `Setting`, `Preference`, `Consent`, `Integration`, `VideoConferencePlatform`, `EmailProvider`
@@ -53,8 +52,6 @@ PersonalFLOW uses Electron's `ipcMain.handle()` / `ipcRenderer.invoke()` pattern
 | Channel | Purpose | Request Schema | Response Type | Rate Limit |
 |---------|---------|----------------|---------------|------------|
 | `kg:relation:create` | Create relation | `{ fromId: string, toId: string, type: string, properties?: any }` | `ServiceResult<Relation>` | None |
-| `kg:relation:get` | Get relation by ID | `{ id: string }` | `ServiceResult<Relation>` | None |
-| `kg:relation:delete` | Delete relation | `{ id: string }` | `ServiceResult<boolean>` | None |
 | `kg:relation:traverse` | Traverse relations | `{ entityId: string, options?: TraverseOptions }` | `ServiceResult<Relation[]>` | None |
 | `kg:relation:network` | Get entity network | `{ entityId: string, degrees?: number }` | `ServiceResult<NetworkGraph>` | None |
 
@@ -65,9 +62,6 @@ PersonalFLOW uses Electron's `ipcMain.handle()` / `ipcRenderer.invoke()` pattern
 | Channel | Purpose | Request Schema | Response Type | Rate Limit |
 |---------|---------|----------------|---------------|------------|
 | `kg:search:semantic` | Semantic search | `{ query: string, options?: any }` | `ServiceResult<SearchResult[]>` | None |
-| `kg:search:byEmail` | Find by email | `{ email: string }` | `ServiceResult<Entity[]>` | None |
-| `kg:search:byPhone` | Find by phone | `{ phone: string }` | `ServiceResult<Entity[]>` | None |
-| `kg:search:duplicates` | Find duplicates | `{ entityId: string }` | `ServiceResult<DuplicateGroup[]>` | None |
 | `kg:search:fullText` | Full-text search | `{ query: string, entityTypes?: string[] }` | `ServiceResult<SearchResult[]>` | None |
 | `company:search` | Company autocomplete | `{ query: string, limit?: number }` | `CompanySearchResult` | None |
 
@@ -81,8 +75,6 @@ PersonalFLOW uses Electron's `ipcMain.handle()` / `ipcRenderer.invoke()` pattern
 | `kg:workflow:mergeEntities` | Merge duplicate entities | `EntityMergeOptions` | `ServiceResult<EntityMergeResult>` | None |
 | `kg:workflow:previewMerge` | Preview merge operation | `EntityMergeOptions` | `ServiceResult<MergePreview>` | None |
 | `kg:workflow:findMergeCandidates` | Find merge candidates | `{ entityId: string, threshold?: number }` | `ServiceResult<Entity[]>` | None |
-| `kg:workflow:import` | Bulk import data | `{ data: any, format: string }` | `ServiceResult<ImportResult>` | None |
-| `kg:workflow:deduplicateAll` | Deduplicate all entities | None | `ServiceResult<DeduplicationResult>` | None |
 
 ### 5. Settings Operations (Knowledge Graph)
 
@@ -122,9 +114,6 @@ PersonalFLOW uses Electron's `ipcMain.handle()` / `ipcRenderer.invoke()` pattern
 | Channel | Purpose | Request Schema | Response Type | Rate Limit |
 |---------|---------|----------------|---------------|------------|
 | `kg:intelligence:generateText` | Generate text with LLM | `{ prompt: string, options?: any }` | `ServiceResult<string>` | None |
-| `kg:intelligence:enrichEntity` | Enrich entity with AI | `{ entityId: string, options?: any }` | `ServiceResult<Entity>` | None |
-| `kg:intelligence:extractEntities` | Extract entities from text | `{ text: string, options?: any }` | `ServiceResult<Entity[]>` | None |
-| `kg:intelligence:generateEmbedding` | Generate embedding | `{ text: string }` | `ServiceResult<Buffer>` | None |
 
 **Models Used:**
 - Text Generation: `Xenova/flan-t5-base` (580M params)

@@ -104,17 +104,9 @@ vi.mock(
   '../../../src/electron/handlers/migrated/mergeWorkflowHandlers',
   () => ({ registerMergeWorkflowHandlers: vi.fn() })
 );
-vi.mock(
-  '../../../src/electron/handlers/migrated/importWorkflowHandlers',
-  () => ({ registerImportWorkflowHandlers: vi.fn() })
-);
 vi.mock('../../../src/electron/handlers/migrated/intelligenceHandlers', () => ({
   registerIntelligenceHandlers: vi.fn(),
 }));
-vi.mock(
-  '../../../src/electron/handlers/migrated/contactIntelligenceHandlers',
-  () => ({ registerContactIntelligenceHandlers: vi.fn() })
-);
 vi.mock('../../../src/electron/handlers/migrated/userHandlers', () => ({
   registerUserHandlers: vi.fn(),
 }));
@@ -210,12 +202,12 @@ vi.mock(
 );
 
 // Story 89.1: mocked so the AD-31 gate tests below can see which hidden-source
-// groups register; provenance must survive the email-tag gate.
+// groups register; strength must survive the email-tag gate.
 vi.mock('../../../src/electron/handlers/migrated/linkedinTabHandlers', () => ({
   registerLinkedInTabHandlers: vi.fn(),
 }));
-vi.mock('../../../src/electron/handlers/migrated/provenanceHandlers', () => ({
-  registerProvenanceHandlers: vi.fn(),
+vi.mock('../../../src/electron/handlers/migrated/strengthHandlers', () => ({
+  registerStrengthHandlers: vi.fn(),
 }));
 
 // Story 89.1: every suite here pins today's wiring with the AD-31 list
@@ -255,18 +247,18 @@ describe('hidden sources never register (Story 89.1, AD-31)', () => {
       { registerHandlersWithFactory, shutdownHandlers },
       { registerEmailTagWorkflowHandlers },
       { registerLinkedInTabHandlers },
-      { registerProvenanceHandlers },
+      { registerStrengthHandlers },
     ] = await Promise.all([
       import('../../helpers/hiddenSourcesMock'),
       import('../../../src/electron/handlers/registerHandlers'),
       import('../../../src/electron/handlers/migrated/emailTagWorkflowHandlers'),
       import('../../../src/electron/handlers/migrated/linkedinTabHandlers'),
-      import('../../../src/electron/handlers/migrated/provenanceHandlers'),
+      import('../../../src/electron/handlers/migrated/strengthHandlers'),
     ]);
     setHiddenSources(hidden);
     vi.mocked(registerEmailTagWorkflowHandlers).mockClear();
     vi.mocked(registerLinkedInTabHandlers).mockClear();
-    vi.mocked(registerProvenanceHandlers).mockClear();
+    vi.mocked(registerStrengthHandlers).mockClear();
     await registerHandlersWithFactory(
       { db: null, suggestionRepository: null, kgUserService: null } as any,
       {} as any
@@ -275,12 +267,12 @@ describe('hidden sources never register (Story 89.1, AD-31)', () => {
     return {
       emailTag: vi.mocked(registerEmailTagWorkflowHandlers),
       linkedinTab: vi.mocked(registerLinkedInTabHandlers),
-      provenance: vi.mocked(registerProvenanceHandlers),
+      strength: vi.mocked(registerStrengthHandlers),
     };
   }
 
-  it('skips the LinkedIn tab and email-tag groups but keeps provenance when the list is active', async () => {
-    const { emailTag, linkedinTab, provenance } = await boot([
+  it('skips the LinkedIn tab and email-tag groups but keeps strength when the list is active', async () => {
+    const { emailTag, linkedinTab, strength } = await boot([
       'gmail',
       'linkedin',
       'calendar',
@@ -288,7 +280,7 @@ describe('hidden sources never register (Story 89.1, AD-31)', () => {
     ]);
     expect(linkedinTab).not.toHaveBeenCalled();
     expect(emailTag).not.toHaveBeenCalled();
-    expect(provenance).toHaveBeenCalledTimes(1);
+    expect(strength).toHaveBeenCalledTimes(1);
   });
 
   it('registers both groups when the list is inactive', async () => {

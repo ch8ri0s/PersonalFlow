@@ -22,7 +22,6 @@
     "company:extractFromContacts",
     "company:getAll",
     "company:getById",
-    "company:getDashboard",
     "company:getJobProgress",
     "company:getNotes",
     "company:processAllContacts",

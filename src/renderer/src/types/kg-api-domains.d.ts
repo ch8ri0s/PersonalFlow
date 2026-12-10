@@ -73,9 +73,6 @@ export interface AIStatus {
 // Intelligence operations
 export interface IntelligenceOperations {
   generateText: (prompt: string, options?: any) => Promise<ServiceResult>;
-  enrichEntity: (entityId: string, options?: any) => Promise<ServiceResult>;
-  extractEntities: (text: string, options?: any) => Promise<ServiceResult>;
-  generateEmbedding: (text: string) => Promise<ServiceResult>;
 
   // Extraction queue operations
   extractionQueueStatus: () => Promise<ServiceResult<ExtractionQueueStatus>>;
@@ -427,7 +424,6 @@ export interface GmailScanOperations {
   }) => Promise<ServiceResult<void>>;
   getProgress: () => Promise<ServiceResult<GmailScanProgress>>;
   cancel: () => Promise<ServiceResult<void>>;
-  getStatus: () => Promise<ServiceResult<GmailScanProgress>>;
   createSuggestions: () => Promise<
     ServiceResult<{ total_discovered: number; suggestions_created: number }> // snake_case: raw IPC response
   >;

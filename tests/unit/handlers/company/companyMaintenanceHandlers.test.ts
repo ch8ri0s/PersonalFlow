@@ -4,7 +4,7 @@
  *
  * This handler is UNTESTED prior to this file: it is not exercised by the
  * parent router test (tests/unit/handlers/companyHandlers.test.ts), which
- * only covers company:search / autoTagContacts / bulkEnrichment / getContacts.
+ * only covers company:search / bulkEnrichment / getContacts.
  */
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { registerCompanyMaintenanceHandlers } from '../../../../src/electron/handlers/migrated/company/companyMaintenanceHandlers';

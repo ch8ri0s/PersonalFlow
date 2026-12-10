@@ -82,19 +82,4 @@ describe('preload merge bridge — snake_case params from mergeDirectClient', ()
       entity_id: undefined,
     });
   });
-
-  it('createSnapshot forwards the entity id and metadata', async () => {
-    await mergeAPI.createSnapshot({ entity_id: 'e-1', metadata: { why: 'x' } });
-    expect(invokeMock).toHaveBeenCalledWith('merge:create-snapshot', {
-      entity_id: 'e-1',
-      metadata: { why: 'x' },
-    });
-  });
-
-  it('createSnapshot omits metadata when not given', async () => {
-    await mergeAPI.createSnapshot({ entity_id: 'e-1' });
-    expect(invokeMock).toHaveBeenCalledWith('merge:create-snapshot', {
-      entity_id: 'e-1',
-    });
-  });
 });

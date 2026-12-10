@@ -19,18 +19,21 @@ export async function checkForDuplicates(
   formData: UnifiedContactFormData
 ): Promise<DuplicateCheckResult> {
   try {
-    // Prepare contact data for duplicate check
+    // Prepare contact data for duplicate check. Emails and phones go as
+    // `[{ value }]`, the shape workflowCheckDuplicatesSchema requires: bare
+    // strings failed validation, which this function reported as
+    // "no duplicates".
     const contactData = {
       firstName: formData.firstName?.trim() || '',
       lastName: formData.lastName?.trim() || '',
       emails:
         formData.emails
           ?.filter((e) => e.value?.trim())
-          .map((e) => e.value.trim()) || [],
+          .map((e) => ({ value: e.value.trim() })) || [],
       phones:
         formData.phones
           ?.filter((p) => p.value?.trim())
-          .map((p) => p.value.trim()) || [],
+          .map((p) => ({ value: p.value.trim() })) || [],
       company: formData.company?.trim() || '',
       jobTitle: formData.jobTitle?.trim() || '',
     };
@@ -201,7 +204,7 @@ export class DuplicateChecker {
   private timeoutId: ReturnType<typeof setTimeout> | null = null;
   private lastCheck: Promise<DuplicateCheckResult> | null = null;
 
-  constructor(private debounceMs: number = 500) {}
+  constructor(private readonly debounceMs: number = 500) {}
 
   async checkDebounced(
     formData: UnifiedContactFormData

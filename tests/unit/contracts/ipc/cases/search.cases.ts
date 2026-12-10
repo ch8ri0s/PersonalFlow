@@ -1,12 +1,11 @@
 // SPDX-License-Identifier: EUPL-1.2
 /**
  * Search / suggestion / relationship / strength / timeline families — all
- * defaultConfig invoke clients except `searchDirectClient` (window.kg.search).
+ * defaultConfig invoke clients.
  */
 import {
   relationshipClient,
   searchClient,
-  searchDirectClient,
   strengthClient,
   suggestionClient,
   timelineClient,
@@ -79,25 +78,6 @@ export function searchCases(): ContractCase[] {
       ),
       searchClient.semantic,
       { query: text('q'), entity_types: ['Contact', 'Company'], limit: 5 }
-    ),
-    viaClient(
-      {
-        channel: 'kg:search:companyDashboard',
-        site: 'searchDirectClient.companyDashboard',
-        source: 'src/renderer/src/services/domain/CompanyService.ts:135',
-        reproduces: "argument value 'name' never reaches the IPC payload",
-        knownMismatch:
-          'searchDirectClient snake-cases orderBy/orderDirection to order_by/order_direction, but preload/search.ts reads params.orderBy/orderDirection, so sort is silently dropped — unreachable (CompanyService.getDashboard has no caller): dead, propose delete',
-      },
-      searchDirectClient.companyDashboard,
-      {
-        search: text('search'),
-        industry: text('industry'),
-        limit: 25,
-        offset: 0,
-        orderBy: 'name',
-        orderDirection: 'desc',
-      }
     ),
     viaClient(
       {

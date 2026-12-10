@@ -132,6 +132,7 @@ vi.mock(
     ValidationResults: ({
       validationResult,
       onStartValidation,
+      onDownloadErrorReport,
       onProceedToImport,
       onBack,
     }: {
@@ -149,6 +150,12 @@ vi.mock(
       >
         <button data-testid="start-validation" onClick={onStartValidation}>
           Validate
+        </button>
+        <button
+          data-testid="download-error-report"
+          onClick={onDownloadErrorReport}
+        >
+          Download report
         </button>
         <button data-testid="proceed-to-import" onClick={onProceedToImport}>
           Proceed
@@ -264,6 +271,16 @@ vi.mock('../../../src/renderer/src/components/molecules/PageHeader', () => ({
       {actions}
     </div>
   ),
+}));
+
+const toastSpies = vi.hoisted(() => ({
+  success: vi.fn(),
+  error: vi.fn(),
+  info: vi.fn(),
+  warning: vi.fn(),
+}));
+vi.mock('../../../src/renderer/src/hooks/app/useToast', () => ({
+  useToast: () => toastSpies,
 }));
 
 // Mock the navigate function
@@ -571,6 +588,102 @@ describe('ImportContacts Page', () => {
       await waitFor(() => {
         expect(screen.getByTestId('import-options-panel')).toBeInTheDocument();
       });
+    });
+  });
+
+  describe('Error report download', () => {
+    const validationWithErrors = {
+      session_id: 'test-session-123',
+      valid_count: 1,
+      error_count: 1,
+      duplicate_count: 0,
+      errors: [
+        {
+          row_number: 2,
+          field_name: 'email',
+          error_type: 'invalid_format',
+          error_message: 'Invalid email format',
+        },
+      ],
+      validated_at: new Date().toISOString(),
+    };
+
+    /** Upload → map → validate, then click "download error report". */
+    async function downloadReport(reportAnswer: unknown) {
+      (window.kg.invoke as ReturnType<typeof vi.fn>)
+        .mockResolvedValueOnce({
+          success: true,
+          data: {
+            session_id: 'test-session-123',
+            parse_result: {
+              filename: 'test.csv',
+              total_rows: 2,
+              preview_rows: [{ 'First Name': 'John' }],
+            },
+          },
+        })
+        .mockResolvedValueOnce({ success: true, data: { saved_count: 1 } })
+        .mockResolvedValueOnce({ success: true, data: validationWithErrors })
+        .mockResolvedValueOnce(reportAnswer);
+
+      renderImportContacts();
+      fireEvent.click(screen.getByTestId('upload-file-button'));
+      await waitFor(() => screen.getByTestId('column-mapping-interface'));
+      fireEvent.click(screen.getByTestId('confirm-mappings'));
+      await waitFor(() => screen.getByTestId('validation-results'));
+      fireEvent.click(screen.getByTestId('start-validation'));
+      await waitFor(() =>
+        expect(screen.getByTestId('validation-results').dataset.hasResult).toBe(
+          'yes'
+        )
+      );
+      fireEvent.click(screen.getByTestId('download-error-report'));
+      await waitFor(() =>
+        expect(window.kg.invoke).toHaveBeenCalledWith(
+          'bulk-import:generate-error-report',
+          expect.anything()
+        )
+      );
+    }
+
+    it('lets main pick the file (no relative output_path) and sends the validation errors back unchanged', async () => {
+      await downloadReport({ success: true, data: '/Users/me/errors.csv' });
+
+      const call = (
+        window.kg.invoke as ReturnType<typeof vi.fn>
+      ).mock.calls.find(
+        ([channel]) => channel === 'bulk-import:generate-error-report'
+      )!;
+      expect(call[1]).not.toHaveProperty('output_path');
+      expect(call[1].validation_result.errors).toEqual(
+        validationWithErrors.errors
+      );
+      await waitFor(() =>
+        expect(toastSpies.success).toHaveBeenCalledWith(
+          'Error report downloaded successfully!'
+        )
+      );
+    });
+
+    it('stays quiet when the user cancels the save dialog', async () => {
+      await downloadReport({
+        success: false,
+        error: 'Error report cancelled by user',
+        code: 'CANCELLED',
+      });
+
+      // Let the handler's promise settle before asserting nothing fired.
+      await new Promise((r) => setTimeout(r, 0));
+      expect(toastSpies.success).not.toHaveBeenCalled();
+      expect(toastSpies.error).not.toHaveBeenCalled();
+    });
+
+    it('shows the failure instead of a success toast when the report fails', async () => {
+      await downloadReport({ success: false, error: 'Disk full' });
+
+      await waitFor(() => expect(toastSpies.error).toHaveBeenCalled());
+      expect(toastSpies.error.mock.calls[0][0]).toContain('Disk full');
+      expect(toastSpies.success).not.toHaveBeenCalled();
     });
   });
 

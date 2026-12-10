@@ -10,6 +10,8 @@ import {
   contactStreamlinedClient,
   workflowContactClient,
 } from '../../../../../src/renderer/src/ipc/clients';
+import { checkForDuplicates } from '../../../../../src/renderer/src/utils/duplicateDetection';
+import type { UnifiedContactFormData } from '../../../../../src/renderer/src/types/UnifiedContactModal';
 import { viaClient, type ContractCase } from '../contract';
 import { email, id, isoDate, text } from '../sentinels';
 
@@ -99,25 +101,23 @@ export function contactCases(): ContractCase[] {
       contactClient.changeCompany,
       { contactId: id(), companyId: id() }
     ),
-    viaClient(
-      {
-        channel: 'contact:checkDuplicates',
-        site: 'contactClient.checkDuplicates',
-        source: 'src/renderer/src/utils/duplicateDetection.ts:70',
-        reproduces: 'emails.0: Invalid input: expected object, received string',
-        knownMismatch:
-          'renderer sends emails/phones as strings, schema requires [{ value }] objects (VALIDATION_ERROR), and DuplicateSearchService reads `.address` — the Bulk Add pre-save duplicate check always fails and silently reports "no duplicates"',
-      },
-      contactClient.checkDuplicates,
-      {
-        firstName: text('first'),
-        lastName: text('last'),
-        emails: [email()],
-        phones: ['+41791234567'],
-        company: text('company'),
-        jobTitle: text('title'),
-      }
-    ),
+    // Drives the real call site (Bulk Add / contact form pre-save check), so
+    // the payload is what checkForDuplicates builds from the form, not a
+    // hand copy of it.
+    ((form) => ({
+      channel: 'contact:checkDuplicates',
+      site: 'contactClient.checkDuplicates',
+      source: 'src/renderer/src/utils/duplicateDetection.ts:73',
+      args: [form],
+      call: () => checkForDuplicates(form as UnifiedContactFormData),
+    }))({
+      firstName: text('first'),
+      lastName: text('last'),
+      emails: [{ value: email() }],
+      phones: [{ value: '+41791234567' }],
+      company: text('company'),
+      jobTitle: text('title'),
+    }),
     viaClient(
       {
         channel: 'contact:getAvailableTags',

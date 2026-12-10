@@ -60,7 +60,6 @@ describe('Update IPC Handlers', () => {
         'version:openReleases',
         'version:download',
         'version:install',
-        'version:getStatus',
       ]);
     });
   });
@@ -183,24 +182,6 @@ describe('Update IPC Handlers', () => {
     });
   });
 
-  describe('version:getStatus Handler', () => {
-    beforeEach(async () => {
-      const { registerUpdateHandlers } =
-        await import('../../../src/electron/handlers/migrated/updateHandlers');
-      registerUpdateHandlers(factory, mockServices);
-    });
-
-    it('should return current update status', async () => {
-      const handler = registeredHandlers.get('version:getStatus');
-      const result = await handler.handler();
-
-      expect(result.success).toBe(true);
-      expect(result.data).toHaveProperty('isChecking');
-      expect(result.data).toHaveProperty('isDownloading');
-      expect(result.data).toHaveProperty('downloadProgress');
-    });
-  });
-
   describe('Auto-updater Event Handling', () => {
     beforeEach(async () => {
       const { registerUpdateHandlers } =
@@ -259,13 +240,6 @@ describe('Update IPC Handlers', () => {
 
       expect(checkHandler.rateLimit.maxRequests).toBe(5);
       expect(openReleasesHandler.rateLimit.maxRequests).toBe(10);
-    });
-
-    it('should have higher limits for read-only operations', () => {
-      // version:getInfo is now registered early in index.ts, not via factory
-      const getStatusHandler = registeredHandlers.get('version:getStatus');
-
-      expect(getStatusHandler.rateLimit.maxRequests).toBe(60);
     });
   });
 

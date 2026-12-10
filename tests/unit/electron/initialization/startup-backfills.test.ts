@@ -103,4 +103,13 @@ describe('startStartupBackfills (DW-349)', () => {
       body.indexOf('startStartupBackfills(services)')
     );
   });
+
+  it('Story 92.9: registerServiceHandlers starts the launch repair after the handlers are registered', () => {
+    const body = registerServiceHandlersBody();
+    const call = body.indexOf(
+      'void startAssistantRepair({ links: backgroundMode })'
+    );
+    expect(call).toBeGreaterThan(-1);
+    expect(body.indexOf('registerHandlersWithFactory(')).toBeLessThan(call);
+  });
 });

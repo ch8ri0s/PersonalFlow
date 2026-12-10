@@ -263,6 +263,12 @@ export async function invokeRefreshChannel(
     logger.debug('Refreshing Mac Contacts status');
     return globalThis.kg.invoke('macContacts:getStatus', {});
   }
+  if (serviceId === 'linkedin') {
+    // There is no `linkedin:refresh`: the plugin refreshes the OAuth tokens
+    // of the connected Integration under `linkedin:refreshConnection`.
+    logger.debug('Refreshing LinkedIn connection');
+    return globalThis.kg.invoke('linkedin:refreshConnection', {});
+  }
   if (serviceId === 'outlook') {
     // There is no `outlook:refresh`: refreshing re-reads the keychain-aware
     // status (which also reconciles a vanished token blob).

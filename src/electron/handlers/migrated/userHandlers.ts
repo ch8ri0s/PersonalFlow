@@ -53,7 +53,10 @@ export function registerUserHandlers(
         };
       }
 
-      return await kgUserService.updateUser(currentUser.data.id, params.data);
+      return await kgUserService.updateProfile(
+        currentUser.data.id,
+        params.data
+      );
     },
   });
 

@@ -46,7 +46,17 @@ async function fetchProfile(): Promise<UserProfile> {
         userDirectClient.getEmails(),
       ]);
 
-      const data = currentRes.data as Record<string, string> | undefined;
+      // getCurrent returns the User entity (camelCased by the client): the
+      // display name is the `name` column (kept equal to
+      // `properties.fullName` by kg:user:update); the avatar and email live
+      // under `properties`.
+      const data = currentRes.data as
+        | {
+            name?: string | null;
+            properties?: Record<string, string | undefined> | null;
+          }
+        | undefined;
+      const props = data?.properties ?? {};
       // Preferences come back grouped by category from the backend:
       // { user: { region: "CH", ... }, contacts: { ... }, ui: { ... } }.
       // We store our region preference under category 'user', so read
@@ -79,19 +89,9 @@ async function fetchProfile(): Promise<UserProfile> {
       const primary = emails.find((e) => e.isPrimary) || emails[0];
 
       return {
-        name:
-          data?.fullName ||
-          data?.full_name ||
-          data?.name ||
-          data?.username ||
-          '',
-        email: primary?.address || data?.email || '',
-        avatarPath:
-          data?.avatarPath ||
-          data?.avatar_path ||
-          data?.avatarUrl ||
-          data?.avatar_url ||
-          '',
+        name: props.fullName || data?.name || props.username || '',
+        email: primary?.address || props.email || '',
+        avatarPath: props.avatarUrl || '',
         emails,
         region: (userPrefs.region as string) || '',
       };
@@ -161,10 +161,11 @@ export function useUserProfile() {
         setSaving(true);
         setError(null);
 
-        const backendData: Record<string, string> = {};
-        if (updates.name !== undefined) backendData.full_name = updates.name;
+        // Keys of userUpdateSchema (strict): anything else is rejected.
+        const backendData: { name?: string; avatarUrl?: string } = {};
+        if (updates.name !== undefined) backendData.name = updates.name;
         if (updates.avatarPath !== undefined)
-          backendData.avatar_path = updates.avatarPath;
+          backendData.avatarUrl = updates.avatarPath;
 
         const result = await userDirectClient.update({ data: backendData });
         if (result.success) {

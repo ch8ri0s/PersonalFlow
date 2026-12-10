@@ -36,46 +36,68 @@ function toImportSession(raw: any): ImportSession {
   };
 }
 
+export type HistoryFilter = 'all' | 'completed' | 'failed';
+
+const FILTERS: readonly HistoryFilter[] = ['all', 'completed', 'failed'];
+const HISTORY_LIMIT = 50;
+
+type SessionsByFilter = Record<HistoryFilter, ImportSession[]>;
+
+const EMPTY: SessionsByFilter = { all: [], completed: [], failed: [] };
+
+async function fetchSessions(filter: HistoryFilter): Promise<ImportSession[]> {
+  const result = await bulkImportClient['get-history']({
+    status: filter === 'all' ? undefined : filter,
+    limit: HISTORY_LIMIT,
+  });
+  if (!result.success || !result.data) return [];
+  const rawSessions: any[] = (result.data as any).sessions || [];
+  return rawSessions.map(toImportSession);
+}
+
+/**
+ * Each tab is its own server-filtered page (the 50 most recent sessions
+ * of that status), loaded once on mount. The tab counts are the lengths
+ * of those pages, so the "Failed (n)" label always matches the rows the
+ * Failed tab shows, whichever tab is active.
+ */
 export const useImportHistory = () => {
-  const [sessions, setSessions] = useState<ImportSession[]>([]);
+  const [byFilter, setByFilter] = useState<SessionsByFilter>(EMPTY);
   const [isLoading, setIsLoading] = useState(true);
-  const [filter, setFilter] = useState<'all' | 'completed' | 'failed'>('all');
-
-  const loadHistory = async () => {
-    setIsLoading(true);
-    try {
-      const result = await bulkImportClient['get-history']({
-        status: filter === 'all' ? undefined : filter,
-        limit: 50,
-      });
-
-      if (result.success && result.data) {
-        const rawSessions: any[] = (result.data as any).sessions || [];
-        setSessions(rawSessions.map(toImportSession));
-      }
-    } catch (error) {
-      logger.error(
-        'Failed to load import history:',
-        error instanceof Error ? error : { error }
-      );
-    } finally {
-      setIsLoading(false);
-    }
-  };
+  const [filter, setFilter] = useState<HistoryFilter>('all');
 
   useEffect(() => {
-    loadHistory();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [filter]);
+    let cancelled = false;
+    (async () => {
+      try {
+        const pages = await Promise.all(FILTERS.map(fetchSessions));
+        if (!cancelled) {
+          setByFilter({ all: pages[0], completed: pages[1], failed: pages[2] });
+        }
+      } catch (error) {
+        logger.error(
+          'Failed to load import history:',
+          error instanceof Error ? error : { error }
+        );
+      } finally {
+        if (!cancelled) setIsLoading(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
-  const filteredSessions = sessions.filter((s) => {
-    if (filter === 'all') return true;
-    return s.status === filter;
-  });
+  const counts: Record<HistoryFilter, number> = {
+    all: byFilter.all.length,
+    completed: byFilter.completed.length,
+    failed: byFilter.failed.length,
+  };
 
   return {
-    sessions,
-    filteredSessions,
+    sessions: byFilter.all,
+    filteredSessions: byFilter[filter],
+    counts,
     isLoading,
     filter,
     setFilter,

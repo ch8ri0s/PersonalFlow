@@ -331,6 +331,8 @@ export const bulkImportGetProgressSchema = z.object({
 });
 
 export const bulkImportGetHistorySchema = z.object({
+  /** ImportSession.status filter (ImportHistory's completed/failed tabs). */
+  status: z.enum(['pending', 'processing', 'completed', 'failed']).optional(),
   limit: z.number().int().positive().max(100).optional(),
   offset: z.number().int().nonnegative().optional(),
 });

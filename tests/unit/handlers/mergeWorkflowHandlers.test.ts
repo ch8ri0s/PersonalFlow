@@ -253,17 +253,18 @@ describe('Merge Workflow IPC Handlers', () => {
       });
     });
 
-    it('should pass emails and phones to search', async () => {
+    it('passes emails and phones to search in the shape DuplicateSearchService reads', async () => {
       mockServices.kgSearchService!.findDuplicates = vi
         .fn()
         .mockResolvedValue({ success: true, data: [] });
 
       const handler = registeredHandlers.get('contact:checkDuplicates');
+      // The parsed workflowCheckDuplicatesSchema shape: [{ value }].
       await handler.handler({
         first_name: 'John',
         last_name: 'Doe',
-        emails: ['john@example.com'],
-        phones: ['+1234567890'],
+        emails: [{ value: 'john@example.com' }],
+        phones: [{ value: '+1234567890' }],
         job_title: 'Developer',
         company: 'Acme',
       });
@@ -271,14 +272,14 @@ describe('Merge Workflow IPC Handlers', () => {
       expect(mockServices.kgSearchService!.findDuplicates).toHaveBeenCalledWith(
         expect.objectContaining({
           entity_type: 'Contact',
-          properties: expect.objectContaining({
+          properties: {
             first_name: 'John',
             last_name: 'Doe',
-            emails: ['john@example.com'],
-            phones: ['+1234567890'],
+            emails: [{ address: 'john@example.com', is_primary: true }],
+            phones: [{ number: '+1234567890', is_primary: true }],
             job_title: 'Developer',
             company: 'Acme',
-          }),
+          },
         })
       );
     });

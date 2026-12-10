@@ -14,7 +14,7 @@
 **Given:** PersonalFlow app is running  
 **When:** User opens Spotlight (Cmd+Space) and searches "add contact"  
 **Then:**
-- [ ] "Add contact to PersonalFlow" intent appears in Spotlight results
+- [ ] "Add contact to PersonalFLOW" intent appears in Spotlight results
 - [ ] Intent description is visible: "Add a contact from a URL (a profile page or website) or vCard to your PersonalFLOW network."
 - [ ] Tap intent → parameter picker appears asking for "URL or vCard"
 
@@ -32,7 +32,7 @@
 **Given:** Shortcuts app is open  
 **When:** User searches for "PersonalFlow" or "Add contact" in Shortcuts intent browser  
 **Then:**
-- [ ] "Add contact to PersonalFlow" intent is listed
+- [ ] "Add contact to PersonalFLOW" intent is listed
 - [ ] Tappable and draggable into a shortcut workflow
 - [ ] Running the shortcut invokes the intent with provided URL parameter
 

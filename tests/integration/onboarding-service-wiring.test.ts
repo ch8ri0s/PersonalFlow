@@ -221,6 +221,30 @@ describe('Onboarding Service Integration', () => {
 
   // ── B. UserService: Onboarding status ───────────────────────────────────
 
+  describe('Settings → Profile save (kg:user:update)', () => {
+    test('a saved display name and avatar come back on the next getCurrentUser', async () => {
+      const before = await services.userService.getCurrentUser();
+      const userId = before.data!.id;
+
+      // The payload userUpdateSchema accepts (what useUserProfile now sends).
+      const saved = await services.userService.updateProfile(userId, {
+        name: 'Jane Doe',
+        avatar_url: 'https://example.com/jane.png',
+      });
+      expect(saved.success).toBe(true);
+
+      const reloaded = await services.userService.getCurrentUser();
+      expect(reloaded.data?.name).toBe('Jane Doe');
+      expect(reloaded.data?.properties.full_name).toBe('Jane Doe');
+      expect(reloaded.data?.properties.avatar_url).toBe(
+        'https://example.com/jane.png'
+      );
+      // The lookup key is untouched: the same user still resolves.
+      expect(reloaded.data?.id).toBe(userId);
+      expect(reloaded.data?.properties.username).toBe('admin');
+    });
+  });
+
   describe('Onboarding status get/update', () => {
     test('new user has onboarding not started, step 1', async () => {
       const result = await services.userService.getOnboardingStatus();

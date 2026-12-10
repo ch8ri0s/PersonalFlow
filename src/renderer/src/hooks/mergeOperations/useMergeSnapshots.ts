@@ -3,15 +3,12 @@ import { useState, useCallback } from 'react';
 import { logger } from '../../utils/logger';
 import { mergeDirectClient } from '../../ipc/clients';
 import { extractErrorMessage } from './utils';
-import type { ContactSnapshot, CreateSnapshotParams } from './types';
+import type { ContactSnapshot } from './types';
 
 export interface UseMergeSnapshotsReturn {
   snapshots: ContactSnapshot[];
   isLoading: boolean;
   error: string | null;
-  createSnapshot: (
-    params: CreateSnapshotParams
-  ) => Promise<ContactSnapshot | null>;
   getSnapshots: (entityId: string) => Promise<void>;
   restoreFromSnapshot: (snapshotId: string) => Promise<any | null>;
   clearError: () => void;
@@ -21,41 +18,6 @@ export const useMergeSnapshots = (): UseMergeSnapshotsReturn => {
   const [snapshots, setSnapshots] = useState<ContactSnapshot[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-
-  const createSnapshot = useCallback(
-    async (params: CreateSnapshotParams): Promise<ContactSnapshot | null> => {
-      setIsLoading(true);
-      setError(null);
-
-      try {
-        const response: any = await mergeDirectClient.createSnapshot({
-          entityId: params.entityId,
-          metadata: params.metadata,
-        });
-
-        if (response.success && response.data) {
-          logger.info('Snapshot created:', {
-            snapshotId: response.data.id,
-            entityId: params.entityId,
-          });
-          return response.data;
-        }
-
-        const errorMsg = response.error || 'Failed to create snapshot';
-        setError(errorMsg);
-        logger.error('Failed to create snapshot:', { error: errorMsg });
-        return null;
-      } catch (err) {
-        const errorMsg = extractErrorMessage(err);
-        setError(errorMsg);
-        logger.error('Error creating snapshot:', { error: err });
-        return null;
-      } finally {
-        setIsLoading(false);
-      }
-    },
-    []
-  );
 
   const getSnapshots = useCallback(async (entityId: string) => {
     setIsLoading(true);
@@ -137,7 +99,6 @@ export const useMergeSnapshots = (): UseMergeSnapshotsReturn => {
     snapshots,
     isLoading,
     error,
-    createSnapshot,
     getSnapshots,
     restoreFromSnapshot,
     clearError,

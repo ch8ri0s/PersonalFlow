@@ -34,37 +34,6 @@ export function registerRelationHandlers(
     },
   });
 
-  // Relation Get
-  factory.register({
-    channel: 'kg:relation:get',
-    schema: schemas.relation.get,
-    rateLimit: { maxRequests: 500, windowMs: 60000 },
-    requires: requiresRelationshipService,
-    handler: async (params, _event, _context, kgRelationshipService) => {
-      logger.debug('Getting relations', params);
-      // Facade exposes queryRelations (options object) — the legacy
-      // getRelations(from, to, type) positional call did not exist on the
-      // service and always fell through to SERVICE_UNAVAILABLE at runtime.
-      return await kgRelationshipService.queryRelations({
-        from_entity_id: params.from_entity_id,
-        to_entity_id: params.to_entity_id,
-        relation_type: params.relation_type,
-      });
-    },
-  });
-
-  // Relation Delete
-  factory.register({
-    channel: 'kg:relation:delete',
-    schema: schemas.relation.delete,
-    rateLimit: { maxRequests: 50, windowMs: 60000 },
-    requires: requiresRelationshipService,
-    handler: async (params, _event, _context, kgRelationshipService) => {
-      logger.debug('Deleting relation', { id: params.id });
-      return await kgRelationshipService.deleteRelation(params.id);
-    },
-  });
-
   // Relation Traverse
   factory.register({
     channel: 'kg:relation:traverse',

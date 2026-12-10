@@ -13,6 +13,7 @@ import {
   buildErrorMessage,
 } from './chatMessageBuilders';
 import { classifyIntent } from '../utils/intentClassifier';
+import { resolveSendReply } from './chatLocalAiReply';
 import { chatClient } from '../../../ipc/chatClient';
 import {
   collectConfirmedEntitiesFromHistory,
@@ -202,6 +203,35 @@ async function routeMessage(
     t: ctx.t,
     sessionId: ctx.sessionId.current,
   });
+}
+
+/**
+ * The reply to a sent message. A flow that fails (returns its failure reply
+ * or throws) gets the local-AI-not-ready line when the re-read status is not
+ * `ready` (Story 91.4). `keepText` says whether the sent text goes back into
+ * the input box: a failed, clarify or over-cap extraction reply (Story 91.7).
+ * Never throws.
+ */
+async function replyToMessage(
+  messageText: string,
+  ctx: HandlerContext
+): Promise<{ reply: ChatMessageData; keepText: boolean }> {
+  let routed: ChatMessageData;
+  try {
+    routed = await routeMessage(messageText, ctx);
+  } catch {
+    routed = buildErrorMessage(ctx.t);
+  }
+  const { keepInput, ...reply } = await resolveSendReply(routed, ctx.t);
+  return { reply, keepText: keepInput !== undefined };
+}
+
+/**
+ * Story 91.7: the sent text goes back only into an EMPTY input — a draft
+ * typed while waiting is never overwritten.
+ */
+function restoreSentText(text: string): (current: string) => string {
+  return (current) => (current === '' ? text : current);
 }
 
 /** Handle confirm suggestion IPC call */
@@ -517,10 +547,9 @@ export const useChatMessages = (currentPage: string, selectedData?: any) => {
       setInputValue('');
       setIsLoading(true);
       try {
-        const responseMsg = await routeMessage(messageText, ctx);
-        appendAndPersist(responseMsg, sessionId.current, setMessages);
-      } catch {
-        appendAndPersist(buildErrorMessage(t), sessionId.current, setMessages);
+        const { reply, keepText } = await replyToMessage(messageText, ctx);
+        appendAndPersist(reply, sessionId.current, setMessages);
+        if (keepText) setInputValue(restoreSentText(messageText));
       } finally {
         setIsLoading(false);
       }

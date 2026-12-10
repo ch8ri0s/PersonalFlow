@@ -29,6 +29,7 @@ import { RecordTimelineRepository } from './RecordTimelineRepository';
 import { GapRollupRepository } from './GapRollupRepository';
 import { CrmSummaryRepository } from './CrmSummaryRepository';
 import { ContactPhoneRepository } from './ContactPhoneRepository';
+import { ContactEmailRepository } from './ContactEmailRepository';
 import { GapDispositionRepository } from './GapDispositionRepository';
 import { JobChangeHintSuppressionRepository } from './JobChangeHintSuppressionRepository';
 import { DuplicateGroupRepository } from './DuplicateGroupRepository';
@@ -297,6 +298,14 @@ export class RepositoryManager {
     return this.lazyHandlerRepo(
       'contactPhone',
       () => new ContactPhoneRepository(this.db)
+    );
+  }
+
+  /** Contact addresses for the deterministic email search (Story 90.3). */
+  getContactEmailRepository(): ContactEmailRepository {
+    return this.lazyHandlerRepo(
+      'contactEmail',
+      () => new ContactEmailRepository(this.db)
     );
   }
 

@@ -48,7 +48,6 @@ export type {
   ExecuteMergeParams,
   ValidateMergeParams,
   GetHistoryParams,
-  CreateSnapshotParams,
   // Export/Import options
   ExportOptions,
   ImportOptions,

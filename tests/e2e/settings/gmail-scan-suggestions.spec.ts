@@ -40,6 +40,7 @@
  */
 import { test, expect } from '../fixtures/fresh-electron-app.fixture';
 import type { Page } from 'playwright';
+import { isHiddenSource } from '../../../src/shared/hiddenSources';
 
 /** Handlers register asynchronously during boot — replace them only after
  *  the main process reports ready, or the late real registration wins. */
@@ -70,239 +71,248 @@ interface GmailScanMockState {
   };
 }
 
-test.describe('Gmail in-app scan → suggestions inbox @regression @settings @integrations @gmail', () => {
-  test.afterEach(async ({ consoleMonitor, logCapture }) => {
-    consoleMonitor.assertNoErrors([
-      /DevTools/,
-      /Download the React DevTools/,
-      /React does not recognize/,
-    ]);
-    logCapture.assertNoFatalErrors();
-  });
+// Registered only while Gmail is visible (AD-31, Story 89.3): while Gmail is
+// hidden the Suggestions view starts no scan, so this positive suite has
+// nothing to drive. Conditional registration rather than test.skip(), like
+// Story 89.2's e2e (Sonar S1607); the suite comes back as is on un-hide.
+if (!isHiddenSource('gmail')) {
+  test.describe('Gmail in-app scan → suggestions inbox @regression @settings @integrations @gmail', () => {
+    test.afterEach(async ({ consoleMonitor, logCapture }) => {
+      consoleMonitor.assertNoErrors([
+        /DevTools/,
+        /Download the React DevTools/,
+        /React does not recognize/,
+      ]);
+      logCapture.assertNoFatalErrors();
+    });
 
-  test('empty inbox auto-triggers gmail:refresh; scan completion surfaces the discovered senders as suggestion cards', async ({
-    electronApp,
-    mainWindow,
-  }) => {
-    await waitForServicesReady(mainWindow);
+    test('empty inbox auto-triggers gmail:refresh; scan completion surfaces the discovered senders as suggestion cards', async ({
+      electronApp,
+      mainWindow,
+    }) => {
+      await waitForServicesReady(mainWindow);
 
-    // ─── 1. Mock the gmail scan + suggestion IPC surface in MAIN ─────────
-    //
-    // gmail:refresh drives a fake scan state machine (scanning → completed
-    // over ~1.6 s). Mirroring production main-side behavior
-    // (gmailScanSuggestions.ts:66-95 auto-creates suggestions on the
-    // 'completed' progress event), the canned suggestion rows become
-    // visible to suggestion:list exactly when the scan completes — so
-    // suggestions rendering in the inbox proves the renderer observed
-    // completion and re-queried, not that the list was pre-seeded.
-    await electronApp.evaluate(async ({ ipcMain }) => {
-      const g = globalThis as unknown as {
-        __gmailScanE2E?: GmailScanMockState;
-      };
-      g.__gmailScanE2E = {
-        refreshCalls: [],
-        progressPolls: 0,
-        servedStatuses: [],
-        listCalls: [],
-        suggestionRows: [],
-        scan: { status: 'idle', total: 0, scanned: 0, discovered: 0 },
-      };
-      const state = g.__gmailScanE2E;
+      // ─── 1. Mock the gmail scan + suggestion IPC surface in MAIN ─────────
+      //
+      // gmail:refresh drives a fake scan state machine (scanning → completed
+      // over ~1.6 s). Mirroring production main-side behavior
+      // (gmailScanSuggestions.ts auto-creates suggestions on the
+      // 'completed' progress event), the canned suggestion rows become
+      // visible to suggestion:list exactly when the scan completes — so
+      // suggestions rendering in the inbox proves the renderer observed
+      // completion and re-queried, not that the list was pre-seeded.
+      await electronApp.evaluate(async ({ ipcMain }) => {
+        const g = globalThis as unknown as {
+          __gmailScanE2E?: GmailScanMockState;
+        };
+        g.__gmailScanE2E = {
+          refreshCalls: [],
+          progressPolls: 0,
+          servedStatuses: [],
+          listCalls: [],
+          suggestionRows: [],
+          scan: { status: 'idle', total: 0, scanned: 0, discovered: 0 },
+        };
+        const state = g.__gmailScanE2E;
 
-      // The three senders the fake scan "discovers". Snake_case: these rows
-      // cross the typed suggestion client which deep-transforms keys to
-      // camelCase for the renderer (backend snake_case / renderer camelCase).
-      const DISCOVERED = [
-        {
-          first_name: 'Alice',
-          last_name: 'Anderson',
-          email: 'alice.anderson@example.com',
-        },
-        {
-          first_name: 'Bob',
-          last_name: 'Brown',
-          email: 'bob.brown@example.com',
-        },
-        {
-          first_name: 'Carol',
-          last_name: 'Chen',
-          email: 'carol.chen@example.com',
-        },
-      ];
+        // The three senders the fake scan "discovers". Snake_case: these rows
+        // cross the typed suggestion client which deep-transforms keys to
+        // camelCase for the renderer (backend snake_case / renderer camelCase).
+        const DISCOVERED = [
+          {
+            first_name: 'Alice',
+            last_name: 'Anderson',
+            email: 'alice.anderson@example.com',
+          },
+          {
+            first_name: 'Bob',
+            last_name: 'Brown',
+            email: 'bob.brown@example.com',
+          },
+          {
+            first_name: 'Carol',
+            last_name: 'Chen',
+            email: 'carol.chen@example.com',
+          },
+        ];
 
-      const removeIfRegistered = (channel: string) => {
-        try {
-          ipcMain.removeHandler(channel);
-        } catch {
-          // already absent
-        }
-      };
-
-      removeIfRegistered('gmail:getStatus');
-      ipcMain.handle('gmail:getStatus', async () => ({
-        success: true,
-        data: {
-          connected: true,
-          authenticated: true,
-          integration_id: 'mock-integration-id',
-          email: 'test@example.com',
-        },
-      }));
-
-      removeIfRegistered('gmail:refresh');
-      ipcMain.handle('gmail:refresh', async (_event, payload) => {
-        state.refreshCalls.push(payload);
-        const scan = state.scan;
-        scan.status = 'scanning';
-        scan.total = 40;
-        scan.scanned = 0;
-        scan.discovered = 0;
-        let tick = 0;
-        const timer = setInterval(() => {
-          tick += 1;
-          scan.scanned = Math.min(scan.total, tick * 10);
-          scan.discovered = Math.min(DISCOVERED.length, tick);
-          if (scan.scanned >= scan.total) {
-            clearInterval(timer);
-            scan.status = 'completed';
-            scan.discovered = DISCOVERED.length;
-            // Auto-create step (main-side in production): suggestions exist
-            // from this moment on — count derived from what the scan
-            // discovered, not an independent constant.
-            state.suggestionRows = DISCOVERED.map((d, i) => ({
-              id: `e2e-suggestion-${i + 1}`,
-              suggestion_type: 'contact',
-              payload: { ...d },
-              confidence: [0.92, 0.85, 0.71][i],
-              status: 'pending',
-              source_context: 'gmail_scan',
-              created_at: new Date().toISOString(),
-              updated_at: new Date().toISOString(),
-            }));
+        const removeIfRegistered = (channel: string) => {
+          try {
+            ipcMain.removeHandler(channel);
+          } catch {
+            // already absent
           }
-        }, 400);
-        return { success: true, data: { scan_started: true } };
-      });
+        };
 
-      // The inbox POLLS this channel every 2 s to detect completion
-      // (useSuggestionsInbox.ts:167-188). Raw kg.invoke — no key transform.
-      removeIfRegistered('gmail:scan:progress');
-      ipcMain.handle('gmail:scan:progress', async () => {
-        state.progressPolls += 1;
-        state.servedStatuses.push(state.scan.status);
-        return {
+        removeIfRegistered('gmail:getStatus');
+        ipcMain.handle('gmail:getStatus', async () => ({
           success: true,
           data: {
-            status: state.scan.status,
-            total_emails: state.scan.total,
-            scanned_emails: state.scan.scanned,
-            discovered_contacts: state.scan.discovered,
-            discovered_companies: 0,
-            duplicates_skipped: 0,
-            noise_filtered: 0,
-            started_at: new Date().toISOString(),
-            scan_rate_per_minute: 600,
-            estimated_remaining_seconds: 0,
+            connected: true,
+            authenticated: true,
+            integration_id: 'mock-integration-id',
+            email: 'test@example.com',
           },
-        };
-      });
+        }));
 
-      removeIfRegistered('suggestion:list');
-      ipcMain.handle('suggestion:list', async (_event, params) => {
-        state.listCalls.push(params);
-        const status = (params as { status?: string } | undefined)?.status;
-        return {
+        removeIfRegistered('gmail:refresh');
+        ipcMain.handle('gmail:refresh', async (_event, payload) => {
+          state.refreshCalls.push(payload);
+          const scan = state.scan;
+          scan.status = 'scanning';
+          scan.total = 40;
+          scan.scanned = 0;
+          scan.discovered = 0;
+          let tick = 0;
+          const timer = setInterval(() => {
+            tick += 1;
+            scan.scanned = Math.min(scan.total, tick * 10);
+            scan.discovered = Math.min(DISCOVERED.length, tick);
+            if (scan.scanned >= scan.total) {
+              clearInterval(timer);
+              scan.status = 'completed';
+              scan.discovered = DISCOVERED.length;
+              // Auto-create step (main-side in production): suggestions exist
+              // from this moment on — count derived from what the scan
+              // discovered, not an independent constant.
+              state.suggestionRows = DISCOVERED.map((d, i) => ({
+                id: `e2e-suggestion-${i + 1}`,
+                suggestion_type: 'contact',
+                payload: { ...d },
+                confidence: [0.92, 0.85, 0.71][i],
+                status: 'pending',
+                source_context: 'gmail_scan',
+                created_at: new Date().toISOString(),
+                updated_at: new Date().toISOString(),
+              }));
+            }
+          }, 400);
+          return { success: true, data: { scan_started: true } };
+        });
+
+        // The inbox POLLS this channel every 2 s to detect completion
+        // (useSuggestionsInbox.ts). Raw kg.invoke — no key transform.
+        removeIfRegistered('gmail:scan:progress');
+        ipcMain.handle('gmail:scan:progress', async () => {
+          state.progressPolls += 1;
+          state.servedStatuses.push(state.scan.status);
+          return {
+            success: true,
+            data: {
+              status: state.scan.status,
+              total_emails: state.scan.total,
+              scanned_emails: state.scan.scanned,
+              discovered_contacts: state.scan.discovered,
+              discovered_companies: 0,
+              duplicates_skipped: 0,
+              noise_filtered: 0,
+              started_at: new Date().toISOString(),
+              scan_rate_per_minute: 600,
+              estimated_remaining_seconds: 0,
+            },
+          };
+        });
+
+        removeIfRegistered('suggestion:list');
+        ipcMain.handle('suggestion:list', async (_event, params) => {
+          state.listCalls.push(params);
+          const status = (params as { status?: string } | undefined)?.status;
+          return {
+            success: true,
+            data: status === 'pending' ? state.suggestionRows : [],
+          };
+        });
+
+        removeIfRegistered('suggestion:counts');
+        ipcMain.handle('suggestion:counts', async () => ({
           success: true,
-          data: status === 'pending' ? state.suggestionRows : [],
-        };
+          data: {
+            pending: state.suggestionRows.length,
+            approved: 0,
+            dismissed: 0,
+            deferred: 0,
+            total: state.suggestionRows.length,
+          },
+        }));
       });
 
-      removeIfRegistered('suggestion:counts');
-      ipcMain.handle('suggestion:counts', async () => ({
-        success: true,
-        data: {
-          pending: state.suggestionRows.length,
-          approved: 0,
-          dismissed: 0,
-          deferred: 0,
-          total: state.suggestionRows.length,
-        },
-      }));
+      // ─── 2. Navigate to the Suggestions inbox via the sidebar ────────────
+      await mainWindow
+        .locator('[data-testid="sidebar-nav-link-suggestions"]')
+        .first()
+        .click();
+      await mainWindow.waitForURL(/#\/suggestions(\b|$)/, { timeout: 5000 });
+
+      // ─── 3. The empty inbox auto-triggers the scan ───────────────────────
+      // useSuggestionsInbox: pending count 0 + no suggestions → ONE
+      // gmail:refresh with EXACTLY { force: true } (raw invoke payload — a
+      // renamed/renested key would fail the strict Zod schema in production).
+      await expect
+        .poll(
+          async () =>
+            electronApp.evaluate(() => {
+              const g = globalThis as unknown as {
+                __gmailScanE2E?: GmailScanMockState;
+              };
+              return g.__gmailScanE2E?.refreshCalls.length ?? 0;
+            }),
+          { timeout: 10_000 }
+        )
+        .toBeGreaterThan(0);
+      const firstRefreshPayload = await electronApp.evaluate(() => {
+        const g = globalThis as unknown as {
+          __gmailScanE2E?: GmailScanMockState;
+        };
+        return g.__gmailScanE2E?.refreshCalls[0];
+      });
+      expect(firstRefreshPayload).toEqual({ force: true });
+
+      // ─── 4. Completion → suggestions render (exact values) ───────────────
+      // The rows only exist server-side AFTER the fake scan completed, so the
+      // cards appearing proves: progress polled → 'completed' observed →
+      // suggestion:list re-queried → rows rendered. Exactly the 3 discovered
+      // senders — no more, no fewer.
+      const cards = mainWindow.locator('[data-testid="suggestion-card"]');
+      await expect(cards).toHaveCount(3, { timeout: 15_000 });
+      await expect(
+        mainWindow.getByText('Alice Anderson', { exact: true })
+      ).toBeVisible();
+      await expect(
+        mainWindow.getByText('Bob Brown', { exact: true })
+      ).toBeVisible();
+      await expect(
+        mainWindow.getByText('Carol Chen', { exact: true })
+      ).toBeVisible();
+      // Secondary line renders the sender email (SuggestionCard contact
+      // dispatch) — pin one exact persisted value end-to-end.
+      await expect(
+        mainWindow.getByText('alice.anderson@example.com', { exact: true })
+      ).toBeVisible();
+
+      // Counts re-query after completion drives the pending badge.
+      await expect(
+        mainWindow.getByText('3 pending', { exact: true })
+      ).toBeVisible({ timeout: 10_000 });
+
+      // ─── 5. Main-side read-back: the renderer really polled progress and
+      //        the poll stream ended on 'completed' ────────────────────────
+      const pollState = await electronApp.evaluate(() => {
+        const g = globalThis as unknown as {
+          __gmailScanE2E?: GmailScanMockState;
+        };
+        return {
+          progressPolls: g.__gmailScanE2E?.progressPolls ?? 0,
+          servedStatuses: g.__gmailScanE2E?.servedStatuses ?? [],
+        };
+      });
+      expect(pollState.progressPolls).toBeGreaterThan(0);
+      expect(pollState.servedStatuses.at(-1)).toBe('completed');
     });
-
-    // ─── 2. Navigate to the Suggestions inbox via the sidebar ────────────
-    await mainWindow
-      .locator('[data-testid="sidebar-nav-link-suggestions"]')
-      .first()
-      .click();
-    await mainWindow.waitForURL(/#\/suggestions(\b|$)/, { timeout: 5000 });
-
-    // ─── 3. The empty inbox auto-triggers the scan ───────────────────────
-    // useSuggestionsInbox: pending count 0 + no suggestions → ONE
-    // gmail:refresh with EXACTLY { force: true } (raw invoke payload — a
-    // renamed/renested key would fail the strict Zod schema in production).
-    await expect
-      .poll(
-        async () =>
-          electronApp.evaluate(() => {
-            const g = globalThis as unknown as {
-              __gmailScanE2E?: GmailScanMockState;
-            };
-            return g.__gmailScanE2E?.refreshCalls.length ?? 0;
-          }),
-        { timeout: 10_000 }
-      )
-      .toBeGreaterThan(0);
-    const firstRefreshPayload = await electronApp.evaluate(() => {
-      const g = globalThis as unknown as {
-        __gmailScanE2E?: GmailScanMockState;
-      };
-      return g.__gmailScanE2E?.refreshCalls[0];
-    });
-    expect(firstRefreshPayload).toEqual({ force: true });
-
-    // ─── 4. Completion → suggestions render (exact values) ───────────────
-    // The rows only exist server-side AFTER the fake scan completed, so the
-    // cards appearing proves: progress polled → 'completed' observed →
-    // suggestion:list re-queried → rows rendered. Exactly the 3 discovered
-    // senders — no more, no fewer.
-    const cards = mainWindow.locator('[data-testid="suggestion-card"]');
-    await expect(cards).toHaveCount(3, { timeout: 15_000 });
-    await expect(
-      mainWindow.getByText('Alice Anderson', { exact: true })
-    ).toBeVisible();
-    await expect(
-      mainWindow.getByText('Bob Brown', { exact: true })
-    ).toBeVisible();
-    await expect(
-      mainWindow.getByText('Carol Chen', { exact: true })
-    ).toBeVisible();
-    // Secondary line renders the sender email (SuggestionCard contact
-    // dispatch) — pin one exact persisted value end-to-end.
-    await expect(
-      mainWindow.getByText('alice.anderson@example.com', { exact: true })
-    ).toBeVisible();
-
-    // Counts re-query after completion drives the pending badge.
-    await expect(
-      mainWindow.getByText('3 pending', { exact: true })
-    ).toBeVisible({ timeout: 10_000 });
-
-    // ─── 5. Main-side read-back: the renderer really polled progress and
-    //        the poll stream ended on 'completed' ────────────────────────
-    const pollState = await electronApp.evaluate(() => {
-      const g = globalThis as unknown as {
-        __gmailScanE2E?: GmailScanMockState;
-      };
-      return {
-        progressPolls: g.__gmailScanE2E?.progressPolls ?? 0,
-        servedStatuses: g.__gmailScanE2E?.servedStatuses ?? [],
-      };
-    });
-    expect(pollState.progressPolls).toBeGreaterThan(0);
-    expect(pollState.servedStatuses.at(-1)).toBe('completed');
   });
+}
 
+// The pin below is true whether Gmail is hidden or not, so it stays registered.
+test.describe('Gmail scan panel entry point @regression @settings @integrations @gmail', () => {
   /**
    * PRODUCT BUG (pipeline-built-no-entry-trigger class) — the dedicated Gmail
    * scan surface is DEAD CODE: built, tested, exported, never mounted.
@@ -311,19 +321,19 @@ test.describe('Gmail in-app scan → suggestions inbox @regression @settings @in
    *   - `grep -rn "AIAssistantPanel" src/renderer` → the ONLY consumer outside
    *     components/AIAssistant/ is its own unit test. No route in
    *     src/renderer/src/layout/AppRoutes.tsx, no layout mount.
-   *     AiChatSidebar.tsx:23 imports only the AIContextualChat sub-component.
+   *     AiChatSidebar.tsx imports only the AIContextualChat sub-component.
    *   - GmailSuggestionsPanel (with `gmail-scan-now-button`,
    *     `gmail-suggestions-panel-refresh-button`, GmailScanProgress UI, and the
    *     renderer-driven gmail:scan:createSuggestions call via
    *     useGmailScan/GmailPanelContent) mounts ONLY via
    *     ContactIntelligencePanel → AIAssistantPanel
-   *     (src/renderer/src/components/AIAssistant/AIAssistantPanel.tsx:261) —
+   *     (src/renderer/src/components/AIAssistant/AIAssistantPanel.tsx) —
    *     therefore unreachable by any user.
    *   - The settings Gmail card offers no scan either: its Refresh action maps
    *     to gmail:forceReloadCredentials
-   *     (src/renderer/src/hooks/app/useIntegrationStatus.ts:284), and
+   *     (src/renderer/src/hooks/app/useIntegrationStatus.ts), and
    *     IntegrationDetailDialog wires onTriggerImport only for macContacts
-   *     (src/renderer/src/components/settings/panels/IntegrationsPanel.tsx:243).
+   *     (src/renderer/src/components/settings/panels/IntegrationsPanel.tsx).
    *
    * Root cause (confirmed 2026-08-10, decision memo: bug-train team
    * D-gmail-dead-surface, deferred-work.md 2026-08-09 MED item): story 38-5

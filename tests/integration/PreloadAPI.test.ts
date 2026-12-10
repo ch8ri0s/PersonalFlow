@@ -193,20 +193,15 @@ describe('Preload API Integration Tests', () => {
 
       mockIpcRenderer.invoke.mockClear();
 
-      // relation.get
-      kg.relation.get('rel-123');
-      expect(mockIpcRenderer.invoke).toHaveBeenCalledWith('kg:relation:get', {
-        id: 'rel-123',
+      // relation.findRelations
+      kg.relation.findRelations({
+        fromEntityId: 'entity-1',
+        relationType: 'works_at',
       });
-
-      mockIpcRenderer.invoke.mockClear();
-
-      // relation.delete
-      kg.relation.delete('rel-123');
-      expect(mockIpcRenderer.invoke).toHaveBeenCalledWith(
-        'kg:relation:delete',
-        { id: 'rel-123' }
-      );
+      expect(mockIpcRenderer.invoke).toHaveBeenCalledWith('kg:relation:query', {
+        from_entity_id: 'entity-1',
+        relation_type: 'works_at',
+      });
     });
 
     it('should invoke relation traversal operations', () => {
@@ -243,18 +238,11 @@ describe('Preload API Integration Tests', () => {
 
       mockIpcRenderer.invoke.mockClear();
 
-      // search.byEmail
-      kg.search.byEmail('john@example.com');
-      expect(mockIpcRenderer.invoke).toHaveBeenCalledWith('kg:search:byEmail', {
-        email: 'john@example.com',
-      });
-
-      mockIpcRenderer.invoke.mockClear();
-
-      // search.byPhone
-      kg.search.byPhone('+1234567890');
-      expect(mockIpcRenderer.invoke).toHaveBeenCalledWith('kg:search:byPhone', {
-        phone: '+1234567890',
+      // search.fullText
+      kg.search.fullText('john', ['Contact']);
+      expect(mockIpcRenderer.invoke).toHaveBeenCalledWith('kg:search:fullText', {
+        query: 'john',
+        entity_types: ['Contact'],
       });
     });
   });
@@ -280,7 +268,7 @@ describe('Preload API Integration Tests', () => {
       });
       expect(mockIpcRenderer.invoke).toHaveBeenCalledWith(
         'kg:workflow:mergeEntities',
-        { primaryId: 'id-1', secondaryIds: ['id-2', 'id-3'] }
+        { primary_entity_id: 'id-1', duplicate_entity_ids: ['id-2', 'id-3'] }
       );
     });
   });
@@ -337,11 +325,11 @@ describe('Preload API Integration Tests', () => {
 
       mockIpcRenderer.invoke.mockClear();
 
-      // intelligence.generateEmbedding
-      kg.intelligence.generateEmbedding('some text');
+      // intelligence.nlQuery
+      kg.intelligence.nlQuery('who works at Acme');
       expect(mockIpcRenderer.invoke).toHaveBeenCalledWith(
-        'kg:intelligence:generateEmbedding',
-        { text: 'some text' }
+        'kg:intelligence:nlQuery',
+        { query: 'who works at Acme' }
       );
     });
   });

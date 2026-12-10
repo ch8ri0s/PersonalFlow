@@ -22,8 +22,6 @@ export const relationAPI = {
       relation_type: params.type,
       properties: params.properties,
     }),
-  get: (id: string) => ipcRenderer.invoke('kg:relation:get', { id }),
-  delete: (id: string) => ipcRenderer.invoke('kg:relation:delete', { id }),
   findRelations: (params: { fromEntityId: string; relationType: string }) =>
     ipcRenderer.invoke('kg:relation:query', {
       from_entity_id: params.fromEntityId,

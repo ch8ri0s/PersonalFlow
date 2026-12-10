@@ -8,15 +8,6 @@ import type { GapType } from '../../services/kg/IntelligenceService.types';
 export const intelligenceAPI = {
   generateText: (prompt: string, options?: any) =>
     ipcRenderer.invoke('kg:intelligence:generateText', { prompt, options }),
-  enrichEntity: (entityId: string, options?: any) =>
-    ipcRenderer.invoke('kg:intelligence:enrichEntity', {
-      entity_id: entityId,
-      options,
-    }),
-  extractEntities: (text: string, options?: any) =>
-    ipcRenderer.invoke('kg:intelligence:extractEntities', { text, options }),
-  generateEmbedding: (text: string) =>
-    ipcRenderer.invoke('kg:intelligence:generateEmbedding', { text }),
 
   // Extraction queue operations
   extractionQueueStatus: () =>

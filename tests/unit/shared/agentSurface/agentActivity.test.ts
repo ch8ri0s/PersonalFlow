@@ -53,7 +53,12 @@ describe('Agent Activity vocabulary (Story 71.6)', () => {
     );
     const local = ASSISTANT_HOST_IDS.filter((h) => !isCloudAssistantHost(h));
     expect(local.sort()).toEqual(['anythingllm', 'lm-studio']);
-    for (const host of ['goose', 'hermes', 'legacy-unnamed']) {
+    for (const host of [
+      'goose',
+      'hermes',
+      'other-assistant',
+      'legacy-unnamed',
+    ]) {
       expect(isCloudAssistantHost(host)).toBe(true);
     }
   });

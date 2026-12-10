@@ -291,7 +291,7 @@ describe('securityConfig', () => {
       expect(isChannelWhitelisted('kg:relation:create', whitelist)).toBe(true);
       expect(isChannelWhitelisted('kg:search:query', whitelist)).toBe(true);
       expect(
-        isChannelWhitelisted('kg:search:companyDashboard', whitelist)
+        isChannelWhitelisted('kg:search:fullText', whitelist)
       ).toBe(true);
       expect(isChannelWhitelisted('kg:system:isReady', whitelist)).toBe(true);
     });

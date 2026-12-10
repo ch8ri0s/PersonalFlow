@@ -135,15 +135,6 @@ export interface IntelligenceDirectOperations {
   }) => Promise<ServiceResult<CareerBackfillResult>>;
 
   /**
-   * Enrich an entity with AI-generated data
-   * Uses: window.kg.intelligence.enrichEntity
-   */
-  enrichEntity: (
-    entityId: string,
-    options?: Record<string, unknown>
-  ) => Promise<ServiceResult<unknown>>;
-
-  /**
    * Story 49.3 — deterministic per-contact gap analysis, already sorted by
    * severity then type. A failed result means "unknown", never "no gaps".
    * Uses: window.kg.intelligence.gapAnalysis
@@ -179,21 +170,6 @@ export interface IntelligenceDirectOperations {
     snoozeDays?: number;
     reason?: string;
   }) => Promise<ServiceResult<GapDispositionView>>;
-
-  /**
-   * Extract entities from text using AI
-   * Uses: window.kg.intelligence.extractEntities
-   */
-  extractEntities: (
-    text: string,
-    options?: Record<string, unknown>
-  ) => Promise<ServiceResult<unknown>>;
-
-  /**
-   * Generate an embedding vector for text
-   * Uses: window.kg.intelligence.generateEmbedding
-   */
-  generateEmbedding: (text: string) => Promise<ServiceResult<unknown>>;
 
   /**
    * Get the status of the entity extraction queue
@@ -345,6 +321,15 @@ export interface AIHardwareOperations {
    */
   getLocalAIStatus: (params?: {
     recheck?: boolean;
+  }) => Promise<ServiceResult<LocalAIStatus>>;
+
+  /**
+   * "Use this model" (Story 91.9): saves the found model as `ai.model` only
+   * when a fresh status read still finds it; returns the status after it.
+   * Channel: ai:adoptFoundLocalModel
+   */
+  adoptFoundLocalModel: (params: {
+    model: string;
   }) => Promise<ServiceResult<LocalAIStatus>>;
 
   /**

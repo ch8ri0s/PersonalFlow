@@ -4191,6 +4191,7 @@ source_spec: `_bmad-output/implementation-artifacts/spec-91-1-one-generation-por
 severity: medium
 reason: After AD-29 both branches generate on Ollama through the port, so `ai.useRegistryForExtraction` / `ai.useRegistryForDedup` / `ai.localModelDeleted` now only pick between two prompt/schema variants with different method labels (`llm-registry` vs `ollama-llm`). With a flag on and Ollama down, the structured path fails and falls through to the manager path, which sends a second failing request. Collapse to one path when 91.7 (extraction) and 91.8 (dedup band) define the degraded behaviour.
 status: open
+note: 2026-12-10 — dedup half resolved by Story 91.8 (`spec-91-8-the-duplicate-check-never-auto-merges-without-ai.md`): `readDedupFlags` is gone, `DuplicationIntelligenceService.analyzeDuplication` always takes the port path when a port is wired (whatever `ai.useRegistryForDedup` says), gates on readiness first and answers a port failure with a review verdict without calling the manager path (no second request). Still open: the extraction half (`readExtractionFlags` / `tryRegistryExtraction`), and the manager's own dedup prompt (`DuplicationAnalysisService`, `<entity_1>` tags, `ollama-llm`), which the band still uses when no port is wired — two dedup prompts remain for one task. The settings keys are kept (`ai.localModelDeleted` is still read by extraction).
 
 ### DW-436: Settings still offers local and cloud AI modes that no longer change routing
 
@@ -4314,6 +4315,8 @@ status: open
 - source_spec: `_bmad-output/implementation-artifacts/spec-89-1-the-hidden-sources-never-start.md`
   summary: Until Stories 89.2/89.3 land, renderer surfaces still call channels 89.1 no longer registers — the contact page LinkedIn tab (`kg:linkedin-tab:*`), the Suggestions tag scan (`kg:workflow:runEmailTagExtraction`, `useTagScan`), the activity-center retry of old `gmail_scan` rows (`reinvokeWorkflow` throws "Gmail plugin not available"), onboarding Gmail OAuth polling and Settings → Integrations status calls.
   evidence: 89.1 review (edge-case hunter, blind hunter), 2026-12-08. The frozen 89.1 intent excludes renderer changes (89.2) and the Suggestions scan (89.3); those stories hide the entry points. Settings status calls are try/caught; the others can show an error until 89.2/89.3 merge, so they should land close together.
+  resolution: all but the Suggestions tag scan resolved by Story 89.2 (`spec-89-2-no-screen-offers-a-hidden-source.md`): the contact page's LinkedIn column and Enrich action never mount, stored `gmail_scan` / `data_source_scan` rows are not listed or retried, Settings → Integrations asks no hidden status, and onboarding Gmail polling is unreachable (`/onboarding/gmail` redirects, Story 93.3). The Suggestions tag scan stays open for Story 89.3.
+  resolution (Suggestions tag scan): resolved by Story 89.3 (`spec-89-3-the-suggestions-view-no-longer-scans-a-mailbox.md`): "Scan for tags" renders only while the tag workflow's sources (`EMAIL_TAG_WORKFLOW_SOURCES`, now in `src/shared/hiddenSources.ts` and shared with main's registration gate) are not all hidden, so `kg:workflow:runEmailTagExtraction` is never called while unregistered; the view's Gmail scan and consent row are off while Gmail is hidden. Item closed.
 - source_spec: `_bmad-output/implementation-artifacts/spec-89-1-the-hidden-sources-never-start.md`
   summary: No test runs the `src/main/index.ts` call site of `startOAuthCallbackServerForVisibleSources()`; a revert to `startOAuthCallbackServer()` would bind port 8080 again unnoticed. Story 89.6's fresh-install walk should assert the callback port is not listening after launch.
   evidence: 89.1 review (verification-gap), 2026-12-08. `main/index.ts` is coverage-excluded and has no unit path; the helper itself is unit-tested.
@@ -4339,7 +4342,8 @@ source_spec: `_bmad-output/implementation-artifacts/spec-92-4-pick-an-assistant-
 severity: low
 reason: The picker computes each entry's route (`confirm`, `copyableSetup`, `result`), but until Stories 92.5 (confirm dialog and result rows) and 92.6 (copyable setup) exist, every pick returns to the AI Agent Access snippet area, today's real connect path. Replace the `confirm` and `result` branches in 92.5 and the `copyableSetup` branch in 92.6.
 Number chosen past dev's DW-430 and the open PRs' highest (DW-605).
-status: open
+status: done 2026-12-09
+resolution: Story 92.6 replaced the last (`copyableSetup`) branch: Other or a Manual setup entry now opens the copyable setup inside the guide (`AssistantCopyableSetup`, wired in `useAssistantGuideView.tsx`), and the D1 plumbing (`snippetAreaRef`, `snippetsExpandRequest`, `areaRef`, `expandRequest`) is gone. Story 92.5 had already replaced the `confirm` and `result` branches.
 
 ### DW-582: A failed completion write leaves onboarding open behind the shell
 
@@ -4477,4 +4481,337 @@ source_spec: `_bmad-output/implementation-artifacts/spec-92-5-connect-a-named-as
 severity: medium
 reason: Main declares the connect result (`consent`, `access`, `registration` and the `created | kept | renewed` outcome); the renderer declares a hand-written copy, and `runCall` casts the IPC answer to it, so a renamed code compiles on both sides and the result rows silently fall back to the generic reason. Same root cause as DW-900 (no shared main/renderer result types for the assistant registration channels); fix both together with one shared type module.
 Number chosen past dev's and the open PRs' highest id when it was assigned (DW-641); still unique. Story 92.5 also replaced the `confirm` and `result` branches named in DW-641; only its `copyableSetup` branch (92.6) remains.
+status: open
+
+## Deferred from: Story 92.6 A copyable setup for any other assistant (2026-12-09)
+
+### DW-1030: "Other assistant" connects as `legacy-unnamed`, so it never waits for approval
+
+origin: Story 92.6 spec (design note), 2026-12-09
+location: src/electron/mcp/mcpLaunchConfig.ts (`buildMcpClientConfigJson`, generic snippet), src/renderer/src/components/assistant/copyableSetupContent.ts
+source_spec: `_bmad-output/implementation-artifacts/spec-92-6-a-copyable-setup-for-any-other-assistant.md`
+severity: medium
+reason: The copyable setup gives Other the generic `mcp.json` snippet, which carries no `--host`, so the assistant connects as `legacy-unnamed`. `hostGrantGate` never creates a pending row for `legacy-unnamed`, so it never "appears pending" for Story 92.7's approval flow, and a user who already has an enabled `legacy-unnamed` grant (Story 71.3 decision A) lets Other in without approval. 92.6's own ACs hold (the flow grants nothing). 92.7 must give Other a host identity.
+status: done 2026-12-09
+resolution: Story 92.7 (`spec-92-7-approve-an-assistant-at-its-first-connection.md`, PR #1183) gives Other its own closed-set host id, `other-assistant` (`ASSISTANT_HOST_IDS`), and a main-rendered snippet (`getDatabaseInfo` → `mcp_other_snippet`, `buildMcpClientConfigJson({ host: 'other-assistant', profile: 'full' })`). `copyableSetupContent` shows it for Other; the generic `mcp_config_json` is unchanged and stays with the AI Agent Access panel (DW-1071). Its first call now gets a pending grant, and the copyable setup offers Approve.
+
+### DW-1031: The Skill Pack install command is POSIX shell only
+
+origin: Story 92.6 spec (design note), 2026-12-09
+location: src/electron/mcp/mcpLaunchConfig.ts (`buildSkillInstallCommand`)
+source_spec: `_bmad-output/implementation-artifacts/spec-92-6-a-copyable-setup-for-any-other-assistant.md`
+severity: low
+reason: The command is rendered as `ELECTRON_RUN_AS_NODE=1 <command> <serverPath> --install-skill <home>/.agents/skills` with POSIX quoting. On Windows (Not verified, Story 70.9) the `VAR=1 cmd` prefix does not work in cmd.exe or PowerShell, and single-quote escaping differs. Render a platform-specific form when Windows is verified.
+status: open
+
+## Deferred from: Story 91.4 In-app chat runs on local AI (2026-12-09)
+
+### DW-1010: The chat's "Set up local AI" link opens Settings → AI Providers, not the local AI guide
+
+origin: Story 91.4 spec, 2026-12-09
+location: src/renderer/src/components/AIAssistant/components/AIContextualChat.tsx (`openLocalAISetup`), src/renderer/src/pages/settings/settingsNavigation.ts (`aiProvidersRouterState`)
+source_spec: `_bmad-output/implementation-artifacts/spec-91-4-in-app-chat-runs-on-local-ai.md`
+severity: low
+reason: The guided local AI setup (91.9) does not exist yet, and `/onboarding/local-ai` redirects to `/dashboard` after onboarding, so the chat link opens the AI Providers tab. Once 91.9 mounts the guide inside Settings, repoint the link (and the router state) at the guide.
+status: done 2026-12-10
+resolution: Story 91.9 (`spec-91-9-a-guided-local-ai-setup.md`, PR #1186). The chat link now navigates with `localAIGuideRouterState()` (`{openLocalAIGuide: true}`), which the Settings page turns into a `{tab: 'aiProviders', guide: 'localAi'}` request: AI Providers opens with the local AI guide showing. `aiProvidersRouterState` was removed.
+
+## Deferred from: Story 92.7 Approve an assistant at its first connection (2026-12-09)
+
+### DW-1070: Every hand-set-up "other" tool shares the `other-assistant` id and grant
+
+origin: Story 92.7 spec (design note), 2026-12-09
+location: src/shared/agentSurface/agentSurfaceTypes.ts (`ASSISTANT_HOST_IDS`), src/electron/handlers/migrated/settingsHandlers.ts (`mcp_other_snippet`)
+source_spec: `_bmad-output/implementation-artifacts/spec-92-7-approve-an-assistant-at-its-first-connection.md`
+severity: low
+reason: Any tool that pastes the "Other assistant" snippet connects as `other-assistant`, so approving one approves every other tool using the same snippet, and Agent Activity cannot tell them apart. Strictly better than `legacy-unnamed` (no approval at all). Per-tool ids would need an open id space (or a user-named id) in the closed host set, the gate and the labels.
+status: open
+
+### DW-1071: The AI Agent Access snippet still connects as `legacy-unnamed`
+
+origin: Story 92.7 spec (design note), 2026-12-09
+location: src/renderer/src/components/settings/panels/MCPSettingsSection.tsx (generic `mcp_config_json`), src/electron/mcp/mcpLaunchConfig.ts (`buildMcpClientConfigJson()` without a host)
+source_spec: `_bmad-output/implementation-artifacts/spec-92-7-approve-an-assistant-at-its-first-connection.md`
+severity: low
+reason: Decision A of 71.3: turning agent access on enables `legacy-unnamed`, and the panel's host-less snippet relies on it. An assistant set up from that snippet never waits for approval. Out of 92.7's scope (92.6 pinned the generic output); revisit with the panel's redesign or when `legacy-unnamed` is retired.
+status: open
+
+### DW-1072: A first call while agent access is off leaves no pending row, so the setup stays "Not connected yet"
+
+origin: Story 92.7 spec (I/O matrix), 2026-12-09
+location: src/mcp/hostGrantGate.ts (gate order: `mcp_enabled` before the host grant), src/renderer/src/components/assistant/CopyableSetupStatus.tsx
+source_spec: `_bmad-output/implementation-artifacts/spec-92-7-approve-an-assistant-at-its-first-connection.md`
+severity: low
+reason: AD-30's gate refuses `MCP_DISABLED` before the grant step, so no pending grant is written and the copyable setup cannot offer Approve. The assistant relays the refusal (92.10); the user must turn access on in Settings and have the assistant call again. Writing the pending row before the switch check would change AD-30's gate order and is not done here.
+status: open
+
+### DW-1073: An approval whose grant lands but whose switch write fails reads as "Couldn't approve"
+
+origin: Story 92.7 implementation, 2026-12-09
+location: src/renderer/src/hooks/privacy/useAgentHostGrants.ts (`isAssistantApproved`), src/electron/handlers/migrated/assistantConnectHandlers.ts (`kg:settings:approveAssistant`)
+source_spec: `_bmad-output/implementation-artifacts/spec-92-7-approve-an-assistant-at-its-first-connection.md`
+severity: low
+reason: `approveAssistant` writes the grant, then turns `mcp_enabled` on. When only the switch write fails, the host is enabled (the status reads "Connected" after the re-read) while the failure line says "Couldn't approve. Try again." Trying again is idempotent (a kept grant, a second switch write), so nothing is lost, but the wording could name the switch instead.
+status: open
+
+## Deferred from: Story 91.5 Ask about my contacts in plain language (2026-12-09)
+
+### DW-1050: The command palette renders the plain-language section above the deterministic results
+
+origin: Story 91.5 spec, 2026-12-09
+location: src/renderer/src/components/CommandPalette/CommandPalette.tsx (`NLQuerySection` before `SearchResultsSection`)
+source_spec: `_bmad-output/implementation-artifacts/spec-91-5-ask-about-my-contacts-in-plain-language.md`
+severity: low
+reason: FR-L15 asks for deterministic results first, but the palette's section order belongs to Epic 90's layout, and Story 91.5 forbids a palette re-layout. Move the NL section (answer, `noProvider` notice, "too long" sentence) below the contact and company results when Epic 90 revisits the palette. The section's setup link also opens Settings → AI Providers, like DW-1010; repoint both at the guide together.
+status: done 2026-12-10
+resolution: Story 90.5 (`spec-90-5-search-results-first-ai-beside-them.md`, PR #1182). `NLQuerySection` now renders after the contact, company and semantic groups, its results sit under their own "Answers to your question" heading (`commandPalette.aiInterpretation`) and repeat no listed row, and "No results" and the input spinner no longer wait on the AI calls. The setup-link repoint to the guide is not done (the guide, 91.9, is still backlog) and moves to DW-1100 with DW-1010.
+
+### DW-1051: Plain-language timeouts, rate limits and service errors still say "try rephrasing"
+
+origin: Story 91.5 review (blind hunter, edge-case hunter), 2026-12-09
+location: src/renderer/src/components/CommandPalette/useCommandPaletteLogic.ts (`NL_ERROR_BY_CODE`), src/renderer/src/components/AIAssistant/hooks/chatFlowHandlers.ts (`handleQueryFlow`)
+source_spec: `_bmad-output/implementation-artifacts/spec-91-5-ask-about-my-contacts-in-plain-language.md`
+severity: low
+reason: `NL_QUERY_TIMEOUT`, `RATE_LIMITED` and `SERVICE_UNAVAILABLE` fall through to the palette's `parseError` sentence ("I couldn't understand that query — try rephrasing") and to the chat's generic error. Rephrasing fixes none of them. Pre-existing; add one sentence per code (en + fr) at both entry points.
+status: open
+
+### DW-1060: The phone leg ignores the contact form's `properties.phones` list
+
+origin: Story 90.3 review (blind hunter, edge-case hunter), 2026-12-09
+location: src/repositories/ContactPhoneRepository.ts (`listContactPhones`)
+source_spec: `_bmad-output/implementation-artifacts/spec-90-3-find-a-contact-by-name-or-email-with-no-model.md`
+severity: low
+reason: Story 90.3 made the email leg read the contact form's `properties.emails[{address}]` list next to linked `Email` entities. The phone leg (Story 90.4) still reads only `has_phone` Phone entities, so a number kept only in `properties.phones[{number}]` (`contactProposalFields.ts`) is not found by phone. Add the same `json_each` branch to `listContactPhones`, with a repository test. Story 90.6's parity test should cover both shapes.
+status: open
+
+### DW-1061: The command palette's zero-hit semantic fallback still calls the embeddings model
+
+origin: Story 90.3 build, 2026-12-09
+location: src/renderer/src/components/CommandPalette/useCommandPaletteLogic.ts (semantic fallback effect)
+source_spec: `_bmad-output/implementation-artifacts/spec-90-3-find-a-contact-by-name-or-email-with-no-model.md`
+severity: low
+reason: Deterministic name, email and phone results never trigger a model call (tested in `CommandPalette.test.tsx`). But when the deterministic search finds nothing, the palette still asks `kg:search:semantic`, which needs the embeddings model. Story 90.5 owns the palette's AI-beside-results behaviour (FR-L15 / NFR-CF8), so 90.3 left it unchanged.
+status: done 2026-12-10
+resolution: Story 90.5 (`spec-90-5-search-results-first-ai-beside-them.md`, PR #1182), by reading the entry against FR-L21 rather than removing the call. FR-L21 keeps built-in semantic search working without Ollama, saying it is not ready until its embeddings model is on disk (91.3 checks the file before any embed). So the zero-hit fallback stays, but as an AI group added beside the deterministic outcome: "No results" and the create rows render at once and stay when semantic matches arrive, and the fallback shows no spinner. Deterministic hits still never reach it (90.3 test). With no embeddings model no model runs; with one present, a zero-hit query still embeds locally, as FR-L21 intends.
+
+## Deferred from: Story 91.7 Extraction never loses what I typed (2026-12-09)
+
+### DW-1090: A long paste routed to the query or enrichment flow is not put back in the input box
+
+origin: Story 91.7 build (end-to-end self-review), 2026-12-09
+location: src/renderer/src/components/AIAssistant/hooks/chatFlowHandlers.ts (`handleQueryFlow`, `handleEnrichmentFlow`), src/renderer/src/components/AIAssistant/hooks/useChatMessages.ts (`routeMessage`)
+source_spec: `_bmad-output/implementation-artifacts/spec-91-7-extraction-never-loses-what-i-typed.md`
+severity: low
+reason: 91.7 restores the sent text only after an extraction reply (failure, clarify, over-cap), as its frozen scope says. A paste that `classifyIntent` sends to the query flow gets 91.5's `chat.query.tooLong` line with an empty input, and on a contact page a non-query message goes to enrichment, whose over-cap Zod failure shows the generic error with an empty input. The text stays in the transcript, so nothing is lost, but the user has to copy it back. Extend `keepInput` to those flows (and an over-cap check before `chatClient.enrich`).
+status: open
+
+### DW-1091: Chunked extraction has no run-level deadline or chunk cap
+
+origin: Story 91.7 review (blind hunter, edge-case hunter), 2026-12-10
+location: src/services/kg/transformers/extraction/EntityExtractionService.ts (`extractEntitiesWithLLM`), src/services/kg/intelligence/helpers/LLMExtractionHelpers.ts (`extractEntitiesViaLLM`), src/services/kg/chat/ChatEnhancedExtraction.ts (`tryEnhancedExtraction`)
+source_spec: `_bmad-output/implementation-artifacts/spec-91-7-extraction-never-loses-what-i-typed.md`
+severity: medium
+reason: 91.7 replaced the 2000-character cut with chunking, so a long input (contact or company enrichment, workflow text) runs one sequential model call per chunk, each with its own 30 s / request timeout and no overall deadline or cancellation. A failing chunk aborts the run, but a slow working model can hold a handler for minutes. Decide a policy for bulk callers (run deadline that fails typed, chunk cap with a "too long" refusal, or background processing) without reintroducing a silent cut.
+status: open
+
+## Deferred from: Story 91.8 The duplicate check never auto-merges without AI (2026-12-10)
+
+### DW-1130: `useLLMVerification`, `llmVerificationThreshold` and the `llm_verified` match type have no reader or writer
+
+origin: Story 91.8 build (decision made without a human), 2026-12-10
+location: src/config/deduplication.config.ts (`vector.useLLMVerification`, `vector.llmVerificationThreshold`, `DEDUP_VECTOR_USE_LLM` / `DEDUP_VECTOR_LLM_THRESHOLD`, the help text), src/services/kg/workflows/deduplication/interfaces.ts (`MatchType` `'llm_verified'`, `useLLMVerification?`, the `isMatchType` guard)
+source_spec: `_bmad-output/implementation-artifacts/spec-91-8-the-duplicate-check-never-auto-merges-without-ai.md`
+severity: low
+reason: The live dedup paths (sweep, scan, creation-time, import through creation) are deterministic and never consult the LLM band, and nothing sets `llm_verified`. The config still advertises an LLM-verified "borderline" band (70–85 %) with an env override, which misleads anyone reading it. The band itself (`DuplicationIntelligenceService.analyzeDuplication`, reached only from tests; the facade does not expose it) and its new `requiresReview` marker therefore have no production consumer either: a future caller must route `requiresReview: true` to the review queue, never read `isDuplicate: false` as "distinct". Story 91.8 left them in place (removing the MatchType value touches the dedup interfaces for no behaviour change). Delete the config fields, env vars and help text, and drop `llm_verified` from `MatchType` once no stored row can carry it. (Id minted on the 91.8 branch: renumber if a parallel branch took DW-1130.)
+status: open
+
+## Deferred from: Story 89.3 The Suggestions view no longer scans a mailbox (2026-12-09)
+
+### DW-1020: Stored suggestions from a hidden source stay listed in the Suggestions view
+
+origin: Story 89.3 spec (decision: data is kept), 2026-12-09
+location: src/renderer/src/components/suggestions/SuggestionsInbox.tsx, src/renderer/src/components/suggestions/SuggestionSourceLine.tsx
+source_spec: `_bmad-output/implementation-artifacts/spec-89-3-the-suggestions-view-no-longer-scans-a-mailbox.md`
+severity: low
+reason: Upgraded installs may hold pending suggestions created by the Gmail scan (`gmail_scan`) or other hidden-source pipelines. Story 89.3 keeps them listed with their raw provenance line ("Source: gmail_scan"), because the epic keeps hidden-source data and Epic 77 provenance must not be rewritten. The line names a hidden source on an upgraded install only; Epic 94's upgrade walk should decide whether to relabel, archive or keep them.
+status: open
+
+## Deferred from: Story 90.5 Search results first, AI beside them (2026-12-10)
+
+### DW-1100: The palette's "Set up local AI" link opens Settings → AI Providers, not the local AI guide
+
+origin: Story 90.5 build (second half of DW-1050), 2026-12-10
+location: src/renderer/src/components/CommandPalette/useCommandPaletteLogic.ts (`handleOpenLocalAISetup`), src/renderer/src/components/AIAssistant/components/AIContextualChat.tsx (`openLocalAISetup`, DW-1010), src/renderer/src/pages/settings/settingsNavigation.ts (`aiProvidersRouterState`)
+source_spec: `_bmad-output/implementation-artifacts/spec-90-5-search-results-first-ai-beside-them.md`
+severity: low
+reason: DW-1050 asked to repoint the palette's setup link at the guide together with the chat's (DW-1010). The guided local AI setup (Story 91.9) is still backlog, so there is nothing to point at. Repoint both links when 91.9 mounts the guide.
+status: done 2026-12-10
+resolution: Story 91.9 (`spec-91-9-a-guided-local-ai-setup.md`, PR #1186). The palette's `handleOpenLocalAISetup` uses `localAIGuideRouterState()` like the chat (DW-1010), and the assistant guide's local-AI link dispatches `navigateToLocalAIGuide()`: all three open Settings → AI Providers with the guide open.
+
+### DW-1101: With zero exact matches, Enter in the palette opens "Create contact" even when similar matches are listed
+
+origin: Story 90.5 review (blind hunter), 2026-12-10
+location: src/renderer/src/components/CommandPalette/CommandPalette.tsx (`NoResultsSection` before the AI groups)
+source_spec: `_bmad-output/implementation-artifacts/spec-90-5-search-results-first-ai-beside-them.md`
+severity: low
+reason: Story 90.5 keeps "No exact matches" and the create rows when semantic or plain-language rows arrive (FR-L15: the deterministic outcome is never replaced). cmdk selects the first item, so Enter now opens the create-contact modal (pre-filled, nothing saved) instead of the first similar match, which used to hide the create rows. Arrow keys still reach the matches. Decide whether the first AI row should take the initial selection or the create rows should move below the AI groups.
+status: open
+
+## Deferred from: Story 91.9 A guided local AI setup (2026-12-10)
+
+### DW-1170: The local AI guide in Settings owns its own live region instead of the shell's
+
+origin: Story 91.9 spec (decision D1), 2026-12-10
+location: src/renderer/src/components/ai/localAIGuide/LocalAIGuide.tsx (the `local-ai-guide-announce` region), src/renderer/src/stores/uiStore.ts (status slice: the shell live region, not rendered yet)
+source_spec: `_bmad-output/implementation-artifacts/spec-91-9-a-guided-local-ai-setup.md`
+severity: low
+reason: EXPERIENCE › Live regions says guides hosted in Settings use the shell's single live region and add no second one. The shell's region is not rendered yet (`statusSlice` comment), so the Settings wrapper `LocalAIGuide` renders one polite region keyed by an incrementing id. `LocalAIGuideBody` only calls `announce(text)`, so once the shell region exists, pass its announce to the body from the Settings wrapper and delete the wrapper's region.
+status: open
+
+## Deferred from: Story 92.8 Revoking one assistant removes its entry (2026-12-10)
+
+### DW-1110: Re-enabling a revoked named assistant from Settings does not place its entry again
+
+origin: Story 92.8 build (spec Never list), 2026-12-10
+location: src/renderer/src/components/settings/panels/AgentHostMatrix.tsx (`handleLifecycle`, Enable on a revoked host → `changeLifecycle` → `kg:privacy:grantConsent`)
+source_spec: `_bmad-output/implementation-artifacts/spec-92-8-revoking-one-assistant-removes-its-entry.md`
+severity: medium
+reason: Revoke now removes Claude Desktop's or Codex's `personalflow` entry and copied skills, but Enable on the revoked row is still the 71.4 direct grant: the host is granted while its config no longer launches PersonalFLOW, so the assistant silently sees no tools. The assistant picker's Connect does re-place the entry (`kg:settings:connectAssistant`). Route Enable on a revoked host-table host through `connectAssistant` (or say "connect it again from the assistant picker"), or let 92.9's launch repair place the entry for every host with an active grant. (Id minted on the 92.8 branch: renumber if a parallel branch took DW-1110.)
+note (Story 92.9, 2026-12-10): launch repair does not close this. It rewrites only an entry that is present and launches the proxy; an absent entry stays absent (spec Never list), so a host re-enabled after a revoke still has no entry until it is connected again from the assistant picker.
+status: open
+
+### DW-1111: A revoke's leftover row lives only in the open Settings panel
+
+origin: Story 92.8 build, 2026-12-10
+location: src/renderer/src/components/settings/panels/agentHostRevokeCleanup.tsx (`useRevokeCleanup`, in-memory map)
+source_spec: `_bmad-output/implementation-artifacts/spec-92-8-revoking-one-assistant-removes-its-entry.md`
+severity: low
+reason: When the removal fails (malformed, read-only, symlinked config, or the assistant rewrote it), the row shows the leftover with Try again, but the result is kept in component state. After leaving Settings or restarting, a revoked host shows no leftover although its entry is still in the file. Story 92.9's launch repair removes entries found for revoked hosts, which covers the restart case; until then, the matrix could ask main whether a revoked host-table host still has its entry (a read-only check through the writer) when the list loads. (Id minted on the 92.8 branch: renumber if a parallel branch took DW-1111.)
+status: done 2026-12-10
+resolution: Story 92.9. Main keeps each host's latest outcome (`src/electron/mcp/hostConfig/assistantRepairStore.ts`): `kg:settings:revokeAssistant` records a removal with a failed step (any other result clears it), and the launch job re-runs the removal for every revoked host-table host at each start and records a failure the same way. The matrix reads `kg:settings:getAssistantRepairs` on mount, on reload and on `app:agent-host-grants-changed`, and seeds `useRevokeCleanup` with the leftover, so a revoked row shows it with Try again after leaving Settings or a restart.
+
+### DW-1112: Place then remove is byte-exact only for TOML files ending in one newline
+
+origin: Story 92.8 build, 2026-12-10
+location: src/electron/mcp/hostConfig/claudeJsonEntry.ts (`planClaudeJsonRemoval`), src/electron/mcp/hostConfig/codexTomlEntry.ts (`dropSpans`)
+source_spec: `_bmad-output/implementation-artifacts/spec-92-8-revoking-one-assistant-removes-its-entry.md`
+severity: low
+reason: Removal changes only PersonalFLOW's entry, but it cannot tell what the file looked like before the entry was placed. Claude Desktop keeps an empty `"mcpServers": {}` when ours was the only server (also when placing had created the key). A Codex file that had no final newline gains one, and one that ended in a blank line ends in a single newline (the append reused that blank line). Every other key, table and comment stays byte for byte; the backup holds the exact previous file. Accept, or record the placed-on shape in the backup name if exact restore becomes a requirement. (Id minted on the 92.8 branch: renumber if a parallel branch took DW-1112.)
+status: open
+
+### DW-1113: A revoke from Agent Activity never shows its cleanup
+
+origin: Story 92.8 review (triage #3), 2026-12-10
+location: src/renderer/src/components/settings/agentActivity/AgentActivityPanel.tsx (`useInlineRevoke`, reads only `saved`)
+source_spec: `_bmad-output/implementation-artifacts/spec-92-8-revoking-one-assistant-removes-its-entry.md`
+severity: medium
+reason: The inline Revoke now uses `kg:settings:revokeAssistant`, so the entry and skills are removed. But the panel's note follows the grant only (spec): a leftover entry (a malformed, read-only or symlinked config, or the assistant rewrote it), a proxy entry under another key, and Claude Desktop's by-hand skill step are never shown there, and that result is not kept for the matrix row. Show `revokeCleanupLines` in the activity note (with Try again), or lift the cleanup state so the matrix row shows it too. Related: DW-1111.
+
+### DW-1120: Historical assistant interactions stored as `gmail` no longer count toward "Last contacted"
+
+origin: Story 89.5 build, 2026-12-10
+location: src/database/migrations/20261210000000-last-interaction-recorded-sources-only.ts, src/mcp/plugins/contacts/tools/recordInteraction.ts
+source_spec: `_bmad-output/implementation-artifacts/spec-89-5-last-contacted-counts-only-what-i-or-an-assistant-recorded.md`
+severity: low
+reason: Before Story 89.5, `record-interaction` stored an assistant's `source: 'gmail'` (or `'calendar'`) as given, so those rows look exactly like Gmail-scan or calendar-sync rows. The migration excludes every hidden-source row (AC1 literal), which also drops these assistant-recorded dates from "Last contacted". New writes are stored as `agent`. Recovering the old ones needs a way to tell them apart (e.g. a `source_ref` shape or a creation-path marker) — none is stored today.
+status: open
+
+### DW-1121: Relationship strength recency still counts hidden-source interactions
+
+origin: Story 89.5 build, 2026-12-10
+location: src/repositories/RelationshipScoreRepository.ts (`last_interaction_at`, `interactions_12m` facts), src/services/kg/relationship/relationshipStrengthScoring.ts
+source_spec: `_bmad-output/implementation-artifacts/spec-89-5-last-contacted-counts-only-what-i-or-an-assistant-recorded.md`
+severity: low
+reason: Story 89.5 excludes `HIDDEN_SOURCES` from every "Last contacted" read and write, but relationship-strength scoring reads `contact_interactions` directly and still counts Gmail/Calendar rows in its recency and frequency facts. It shows only a score/band, never a date, so it was left out of scope. Apply the same `recordedSourceSql` filter there (and recompute stored scores) if the score must ignore hidden sources too.
+status: open
+
+### DW-1122: The NL "not contacted in N days" filter leaves out contacts never contacted
+
+origin: Story 89.5 review, 2026-12-10
+location: src/services/kg/intelligence/NLQueryExecutor.ts (`applyPostProcessingFilters`)
+source_spec: `_bmad-output/implementation-artifacts/spec-89-5-last-contacted-counts-only-what-i-or-an-assistant-recorded.md`
+severity: low
+reason: Story 89.5 makes `last_interaction_before_days` read the real `last_interaction_at` (it read a property nothing wrote, so it returned nothing). It keeps the old rule that a contact with no date is excluded. After the 89.5 migration, contacts known only through Gmail or calendar have no date, so "who haven't I contacted in 90 days" does not list them although nobody recorded contact with them. Decide whether "never contacted" should count as "not contacted in N days".
+status: open
+
+### DW-1123: Re-sending a pre-89.5 `gmail` interaction through `record-interaction` adds a second history row
+
+origin: Story 89.5 review, 2026-12-10
+location: src/mcp/plugins/contacts/tools/recordInteraction.ts
+source_spec: `_bmad-output/implementation-artifacts/spec-89-5-last-contacted-counts-only-what-i-or-an-assistant-recorded.md`
+severity: low
+reason: `record-interaction` now stores a hidden source as `agent`, and idempotency is keyed on the stored `(contact_id, source, source_ref)`. A message an assistant recorded as `gmail` before 89.5 and sends again is stored as a new `agent` row, so the contact's history shows it twice ("Last contacted" is unaffected: MAX). Fix by checking for an existing `(contact, requested source, ref)` row before inserting, if duplicates show up in practice.
+status: open
+
+### DW-1124: Changing `HIDDEN_SOURCES` needs a recompute of the stored "Last contacted"
+
+origin: Story 89.5 review, 2026-12-10
+location: src/shared/hiddenSources.ts, src/repositories/helpers/recordedSources.ts
+source_spec: `_bmad-output/implementation-artifacts/spec-89-5-last-contacted-counts-only-what-i-or-an-assistant-recorded.md`
+severity: low
+reason: Readers of raw `contact_interactions` (`getLatestInteraction`, the gap rollup) use the live `HIDDEN_SOURCES`, while `entities.last_interaction_at` is stored and was recomputed once by `20261210000000-last-interaction-recorded-sources-only`. When a source is un-hidden (or another hidden), ship a recompute migration with the list change, or the stored column and the live readers diverge.
+status: open
+
+### DW-1125: The app has no way for the user to record an interaction that moves "Last contacted"
+
+origin: Story 89.5 review, 2026-12-10
+location: src/renderer/src/components/ContactIntelligence/hooks/useGapReviewActions.ts (`stale_interaction` → Notes tab), src/repositories/ContactInteractionRepository.ts
+source_spec: `_bmad-output/implementation-artifacts/spec-89-5-last-contacted-counts-only-what-i-or-an-assistant-recorded.md`
+severity: medium
+reason: FR-L11 says "Last contacted" reflects interactions recorded by the user or an assistant. After Story 89.5 the only writers that move `entities.last_interaction_at` are assistant `record-interaction` calls (hidden Gmail/calendar ingest no longer does). The in-app "Log an interaction" action on a stale-interaction gap opens the Notes tab: a note counts toward gap-analysis recency (`has_note`), but it never reaches `contact_interactions`, so "Last contacted", engagement suggestions and the NL filter do not move when the user logs one. Add a user path (e.g. a "Log interaction" control writing `recordInteraction` with source `manual`/`user`) or have note creation feed the column.
+status: open
+
+### DW-1131: Service methods left without a caller by the IPC dead-channel cleanup
+
+origin: IPC dead-channel cleanup (follow-up to #1180), 2026-12-10
+location: src/services/kg/SearchServiceFacade.ts + src/services/kg/search/EntitySearchService.ts (`getCompanyDashboard` → `EntityQueryRepository.getCompanyDashboard` → `CompanyDashboardHelper`); src/services/kg/EntityServiceFacade.ts + src/services/kg/crud/EntityCRUDFacade.ts + EntityCreateService.ts (`createWithDuplicateCheck`); AIWorkflowService (`importData`, `deduplicateAllEntities`); IntelligenceService facade (`analyzeDuplicates`, `parseHtmlContent`, `getProcessingStats`)
+source_spec: n/a
+severity: low
+reason: The cleanup deleted the IPC handlers, preload bridges and schemas for `kg:search:companyDashboard`, `kg:entity:createWithDuplicateCheck`, `kg:workflow:import`, `kg:workflow:deduplicateAll`, `ai:analyzeDuplicates`, `ai:parseHtml` and `ai:getStats`, but kept the service layer out of scope to keep the diff reviewable. These methods now have no production caller (only their own tests, if any). Delete each chain after a caller grep, together with the tests that only exercise it; `check:repo-coverage` still needs a test per repository class.
+status: open
+
+### DW-1132: Built features that no UI reaches (from the IPC dead-channel classification)
+
+origin: IPC dead-channel cleanup (follow-up to #1180), 2026-12-10
+location: tests/unit/contracts/ipc/allowlist.ts (entries marked `WIRE-UP NEEDED` / `DECISION`)
+source_spec: n/a
+severity: medium
+reason: The classification found handlers that are built and tested but unreachable from the renderer. The user-visible gaps: a pinned dedup field cannot be unpinned (`duplicate:unpin-field`); renaming an entity leaves `[[Old]]` wiki links in notes stale (`entity:propagateRename`); embedding coverage/backfill have no UI (`kg:intelligence:embedding:*`, Epic 45 Story 5); the Story 23-0 hardware gate (`ai:checkHardware` and siblings) is never shown; merge selection validation (`merge:validate-selections`, spec 004 task 3.3) is never run; the merge source badge of done Story 39.2/39.3 never shows, because `kg:provenance:getByEntity` (window.kg.provenance.getByEntity) is its only data path and `MergeModalContent` never passes `provenance` to `MergeFieldComparison`. The `DECISION` entries (connector diagnostics, Story 10-1 import steps, `kg:settings:batchUpdate` / `exportDatabase`, IPC_CHANNEL_REGISTRY channels whose caller was removed, `contact:batch:create`, `suggestion:isEmailBlocked`) need an owner call: wire or delete. Each allowlist reason carries the evidence.
+
+## Deferred from: Story 92.9 Stale entries are repaired at launch (2026-12-10)
+
+### DW-1150: A stale `personalflow` entry next to another proxy key is not repaired
+
+origin: Story 92.9 build, 2026-12-10
+location: src/electron/mcp/hostConfig/repairAssistantEntry.ts (`already_present` → `not_ours`), src/electron/mcp/hostConfig/claudeJsonEntry.ts / codexTomlEntry.ts (`planX` returns `already_present` when another key launches the proxy)
+source_spec: `_bmad-output/implementation-artifacts/spec-92-9-stale-entries-are-repaired-at-launch.md`
+severity: low
+reason: When a config holds both PersonalFLOW's `personalflow` entry and a `.mcpb` or plugin entry that also launches the proxy, the placement plan answers `already_present`, so launch repair leaves the stale `personalflow` entry as it is (reported `not_ours`, no line in Settings). The assistant may still reach PersonalFLOW through the other entry, or show a broken duplicate. Decide whether repair should rewrite `personalflow` in that case (a planner flag that skips the other-key check) or Settings should say "two entries start PersonalFLOW; remove one". (Id minted on the 92.9 branch: renumber if a parallel branch took DW-1150.)
+status: open
+
+### DW-1151: The "repaired, restart" line stays until the next PersonalFLOW launch
+
+origin: Story 92.9 build, 2026-12-10
+location: src/electron/mcp/hostConfig/assistantRepairStore.ts (in-memory, per run), src/renderer/src/components/settings/panels/agentHostRepairs.tsx
+source_spec: `_bmad-output/implementation-artifacts/spec-92-9-stale-entries-are-repaired-at-launch.md`
+severity: low
+reason: Main cannot tell when the user restarted the assistant, so an enabled row keeps "PersonalFLOW repaired its entry… Restart {host}" for the rest of the app run (a connect or revoke clears it). A first call from that host after the repair (the dispatcher's gate) could clear the outcome, or the line could offer a Dismiss. (Id minted on the 92.9 branch: renumber if a parallel branch took DW-1151.)
+status: open
+
+### DW-1152: Launch repair does not refresh Codex skills for enabled hosts
+
+origin: Story 92.9 build (spec Never list), 2026-12-10
+location: src/electron/main/assistantRepair/startAssistantRepair.ts, src/electron/mcp/hostConfig/skillsPlacement.ts
+source_spec: `_bmad-output/implementation-artifacts/spec-92-9-stale-entries-are-repaired-at-launch.md`
+severity: low
+reason: The AC covers the entry only, so an app update that changes the rendered skill files leaves `~/.agents/skills/` at the old version for an enabled ChatGPT/Codex host until it is connected again. `placeCodexSkills` is idempotent and could run for enabled hosts in the same job if the skill content must follow updates. (Id minted on the 92.9 branch: renumber if a parallel branch took DW-1152.)
+status: open
+
+### DW-1153: Main's launch-repair outcome type and the renderer's copy are not checked against each other
+
+origin: Story 92.9 review (triage #22), 2026-12-10
+location: src/electron/mcp/hostConfig/assistantRepairStore.ts (`AssistantRepairOutcome`), src/renderer/src/ipc/operations/settingsOperations.ts (hand-written mirror), tests/unit/contracts/ipc/cases/settings.cases.ts (`getAssistantRepairs`, no `rendererReads`)
+source_spec: `_bmad-output/implementation-artifacts/spec-92-9-stale-entries-are-repaired-at-launch.md`
+severity: medium
+reason: `kg:settings:getAssistantRepairs` returns main's outcomes. The renderer keys on `status` (`repaired`, `repair_failed`, `removal_failed`) and reads `removal`, `code` and `path` from a type restated by hand, which is the same convention as 92.3's and 92.8's result types. Each side's tests use their own fixtures. If main renames a status or field, the persisted leftover (DW-1111) and the repair lines silently disappear. Add a `rendererReads` to the contract case with the store seeded, or a shared fixture both sides import.
 status: open

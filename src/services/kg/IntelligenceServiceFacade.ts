@@ -159,10 +159,7 @@ export class IntelligenceServiceFacade extends BaseService {
       entityService,
       searchService,
       aiProvider,
-      {
-        llmRegistry: llmDeps?.llmRegistry,
-        settingsService: llmDeps?.settingsService,
-      }
+      { llmRegistry: llmDeps?.llmRegistry }
     );
 
     this.insightsService = new InsightsService(

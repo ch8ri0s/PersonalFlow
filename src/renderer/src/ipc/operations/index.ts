@@ -21,8 +21,6 @@ export type {
 export type {
   CompanyOperations,
   CompanyEntityOperations,
-  CompanyDashboardItem,
-  CompanyDashboardOptions,
   CompanyExtractionSuggestion,
 } from './companyOperations';
 
@@ -55,6 +53,13 @@ export type {
   EncryptionStatus,
   AssistantPickerRow,
   AssistantConnectResult,
+  AssistantApproveResult,
+  ApprovableHostId,
+  AssistantRevokeResult,
+  AssistantRepairOutcome,
+  AssistantRemovalResult,
+  AssistantRemovalServerStep,
+  AssistantRemovalSkillsStep,
   AssistantRegistrationFailure,
   AssistantRegistrationResult,
 } from './settingsOperations';

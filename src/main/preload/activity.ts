@@ -2,6 +2,10 @@
 /**
  * Activity registry sub-API: activity:* channels.
  * Story 15.1
+ *
+ * Param casing: the only caller is the renderer's `activityDirectClient`
+ * (defaultConfig), which snake-cases outgoing keys — so cancel/retry receive
+ * `activity_id`, never `activityId`.
  */
 import { ipcRenderer, type IpcRendererEvent } from 'electron';
 import { listenerRegistry } from './helpers/listenerRegistry';
@@ -10,10 +14,10 @@ export const activityAPI = {
   getActive: () => ipcRenderer.invoke('activity:getActive', {}),
   getRecent: (params?: { limit?: number }) =>
     ipcRenderer.invoke('activity:getRecent', params || {}),
-  cancel: (params: { activityId: string }) =>
-    ipcRenderer.invoke('activity:cancel', { activity_id: params.activityId }),
-  retry: (params: { activityId: string }) =>
-    ipcRenderer.invoke('activity:retry', { activity_id: params.activityId }),
+  cancel: (params: { activity_id: string }) =>
+    ipcRenderer.invoke('activity:cancel', { activity_id: params.activity_id }),
+  retry: (params: { activity_id: string }) =>
+    ipcRenderer.invoke('activity:retry', { activity_id: params.activity_id }),
   // No preload-side transform needed: the main process emits this channel
   // ALREADY in camelCase, transformed by `transformProgressEvent()` at
   // src/electron/handlers/migrated/activityHandlers.ts:24 before

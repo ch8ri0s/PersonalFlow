@@ -185,5 +185,4 @@ export type {
   ExecuteMergeParams,
   ValidateMergeParams,
   GetHistoryParams,
-  CreateSnapshotParams,
 } from './mergeOperations';

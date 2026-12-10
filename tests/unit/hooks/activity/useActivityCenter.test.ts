@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { renderHook, act, waitFor } from '@testing-library/react';
 import { useActivityCenter } from '../../../../src/renderer/src/hooks/activity/useActivityCenter';
 
@@ -31,6 +31,20 @@ function mockActivity(overrides: Record<string, unknown> = {}) {
     ...overrides,
   };
 }
+
+import {
+  resetHiddenSourcesForTests as resetHiddenSourcesForListTests,
+  setHiddenSourcesForTests as setHiddenSourcesForListTests,
+} from '../../../../src/renderer/src/hooks/app/useHiddenSources';
+
+// Story 89.2 (AD-31): these tests pin today's behaviour, so they run with the
+// hidden-sources list inactive; list-active tests switch it back on.
+beforeEach(() => {
+  setHiddenSourcesForListTests([]);
+});
+afterEach(() => {
+  resetHiddenSourcesForListTests();
+});
 
 describe('useActivityCenter', () => {
   let progressCallback: ((event: any) => void) | null = null;
@@ -437,6 +451,73 @@ describe('useActivityCenter', () => {
         (a) => a.status !== 'running' && a.status !== 'pending'
       )
     ).toBe(true);
+  });
+
+  // Story 89.2 (AD-31): stored rows of a workflow only Gmail produces are
+  // not listed, counted or offered for retry while Gmail is hidden.
+  describe('hidden-source workflows (Story 89.2)', () => {
+    const seed = () => {
+      (
+        window.kg.activity.getActive as ReturnType<typeof vi.fn>
+      ).mockResolvedValue({
+        success: true,
+        data: [
+          mockActivity({ id: 'scan', status: 'running' }),
+          mockActivity({
+            id: 'dupes',
+            workflowType: 'duplicate_scan',
+            status: 'running',
+          }),
+        ],
+      });
+      (
+        window.kg.activity.getRecent as ReturnType<typeof vi.fn>
+      ).mockResolvedValue({
+        success: true,
+        data: [
+          mockActivity({
+            id: 'source-scan',
+            workflowType: 'data_source_scan',
+            status: 'failed',
+          }),
+          mockActivity({
+            id: 'pipeline',
+            workflowType: 'suggestion_pipeline',
+            status: 'completed',
+          }),
+        ],
+      });
+    };
+
+    it('drops gmail_scan and data_source_scan rows while Gmail is hidden', async () => {
+      setHiddenSourcesForListTests([
+        'gmail',
+        'linkedin',
+        'calendar',
+        'outlook',
+      ]);
+      seed();
+      const { result } = renderHook(() => useActivityCenter());
+      await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+      expect(result.current.activities.map((a) => a.id).sort()).toEqual([
+        'dupes',
+        'pipeline',
+      ]);
+      expect(result.current.activeCount).toBe(1);
+      expect(result.current.recentActivities.map((a) => a.id)).toEqual([
+        'pipeline',
+      ]);
+    });
+
+    it('lists them while the list is inactive', async () => {
+      seed();
+      const { result } = renderHook(() => useActivityCenter());
+      await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+      expect(result.current.activities).toHaveLength(4);
+      expect(result.current.activeCount).toBe(2);
+    });
   });
 
   // Story 15.4: Stage timestamp tracking

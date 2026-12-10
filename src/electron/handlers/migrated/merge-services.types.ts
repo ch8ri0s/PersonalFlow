@@ -3,8 +3,7 @@
  * Narrow service interface for the Merge IPC handler factory functions
  * (mergeHandlers.ts — `merge:preview`, `merge:execute`, `merge:validate`,
  * `merge:undo`, `merge:can-undo`, `merge:get-history`, `merge:get-recent`,
- * `merge:create-snapshot`, `merge:get-snapshots`,
- * `merge:restore-from-snapshot`).
+ * `merge:get-snapshots`, `merge:restore-from-snapshot`).
  *
  * Replaces the previous dependency on the deprecated `Services` aggregate
  * (30+ `any | null` fields from src/types/serviceManager.ts) with a typed

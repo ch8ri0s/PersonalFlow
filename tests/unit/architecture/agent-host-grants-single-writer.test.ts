@@ -13,7 +13,8 @@
  *    handlers (`enableHost`, `revokeHost`, `updateGrant`), the ledger gate
  *    (`ensurePendingGrant` only), the settings handler
  *    (`enableLegacyOnAgentAccess` only) and the assistant connect handler
- *    (`connectHost` only, Story 92.5). There is no upgrade step;
+ *    (`connectHost`, Story 92.5, and `revokeHost`, Story 92.8). There is no
+ *    upgrade step;
  *  - readers: the ledger gate, the headless gate and the service itself;
  *  - the headless server (`src/mcp/**`) never writes a grant.
  */
@@ -151,7 +152,11 @@ describe(
         callersOf('revokeHost', {
           exclude: (file) => file.startsWith('src/electron/main/agentLedger/'),
         })
-      ).toEqual(['src/electron/handlers/migrated/privacyHandlers.ts']);
+      ).toEqual([
+        // Story 92.8: revoking one assistant, then removing its entry.
+        'src/electron/handlers/migrated/assistantConnectHandlers.ts',
+        'src/electron/handlers/migrated/privacyHandlers.ts',
+      ]);
       expect(callersOf('updateGrant')).toEqual([
         'src/electron/handlers/migrated/privacyHandlers.ts',
       ]);
@@ -183,9 +188,15 @@ describe(
           exclude: (file) => file.startsWith('src/renderer/'),
         })
       ).toEqual([
+        // Story 92.7: the approve handler checks the host is waiting before
+        // it grants (it only reads; the grant goes through `connectHost`).
+        'src/electron/handlers/migrated/assistantConnectHandlers.ts',
         // Story 72.4: the ledger gate's snapshot store, shared with the
         // response filter (it only reads).
         'src/electron/main/agentDispatcher/hostGrantSnapshots.ts',
+        // Story 92.9: the launch repair reads each host's state (it writes
+        // only the assistant's config file, never a grant).
+        'src/electron/main/assistantRepair/startAssistantRepair.ts',
         'src/services/kg/privacy/AgentHostGrantService.ts',
       ]);
       expect(callersOf('getAgentHostGrantRepository')).toEqual([

@@ -13,6 +13,10 @@
  * Layouts a line edit cannot change safely give `unsupported_layout`: an
  * inline or dotted `personalflow`, an inline `mcp_servers`, or an array of
  * tables under either name.
+ *
+ * Story 92.8: {@link planCodexTomlRemoval} drops the same line spans (plus
+ * the blank line the append added), under the same post-check, so placing
+ * then removing gives back an appended-to file that ended in a newline.
  */
 import { parse } from 'smol-toml';
 import { isDeepStrictEqual } from 'node:util';
@@ -20,8 +24,12 @@ import type { HostConfigEntry } from '../assistantHostTable';
 import {
   findOtherProxyKey,
   isRecord,
+  launchesProxy,
   onlyEntryDiffers,
+  removalPrecheck,
+  removalResult,
   type EntryPlan,
+  type RemovalPlan,
 } from './entryPlan';
 
 const SERVERS_KEY = 'mcp_servers';
@@ -460,4 +468,72 @@ export function hasCodexTomlEntry(
     isRecord(servers) &&
     isDeepStrictEqual(servers[serverKey], expectedValue(entry))
   );
+}
+
+// ---------------------------------------------------------------------------
+// Removal (Story 92.8)
+// ---------------------------------------------------------------------------
+
+function isBlankLine(line: string | undefined): boolean {
+  return line?.replace(/\r$/, '').trim() === '';
+}
+
+/**
+ * The lines without the entry's spans. When a span ends at the end of the
+ * file or before a blank line, one blank line right before it goes too: that
+ * is the separator {@link appendTable} added.
+ */
+function dropSpans(lines: readonly string[], spans: readonly Span[]): string[] {
+  const out = [...lines];
+  for (const span of [...spans].sort((a, b) => b.start - a.start)) {
+    let start = span.start;
+    const after = out[span.end + 1];
+    // `after` is `''` past a final newline and `undefined` without one.
+    if (
+      (after === undefined || isBlankLine(after)) &&
+      isBlankLine(out[start - 1])
+    ) {
+      start--;
+    }
+    out.splice(start, span.end + 1 - start);
+  }
+  return out;
+}
+
+/**
+ * Decide how to remove PersonalFLOW's entry (Story 92.8). Only
+ * `mcp_servers.<serverKey>` launching the proxy is removed; a proxy entry
+ * under another key is reported, never touched. `text` is the current file,
+ * or `null` when it does not exist.
+ */
+export function planCodexTomlRemoval(
+  text: string | null,
+  serverKey: string
+): RemovalPlan {
+  if (text === null || text.trim() === '') return { kind: 'absent' };
+  const before = parseToml(text);
+  if (!before) return { kind: 'malformed' };
+  const early = removalPrecheck(before[SERVERS_KEY], serverKey);
+  if (early) return early;
+
+  const lines = text.split('\n');
+  const located = locateEntry(lines, serverKey);
+  if (!located.ok || located.spans.length === 0) {
+    return { kind: 'unsupported_layout' };
+  }
+  const next = dropSpans(lines, located.spans).join('\n');
+  return removalResult(before, parseToml(next), {
+    serversKey: SERVERS_KEY,
+    serverKey,
+    text: next,
+  });
+}
+
+/** Does `mcp_servers.<serverKey>` launch the proxy? (the post-rename re-read) */
+export function hasCodexTomlProxyEntry(
+  text: string,
+  serverKey: string
+): boolean {
+  const servers = parseToml(text)?.[SERVERS_KEY];
+  return isRecord(servers) && launchesProxy(servers[serverKey]);
 }

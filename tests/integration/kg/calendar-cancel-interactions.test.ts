@@ -151,12 +151,12 @@ describe('Cancelled calendar event clears last interaction (DW-54/DW-55)', () =>
         .get(EVENT_ID) as { n: number }
     ).n;
 
-  it('drops the meeting from both attendees: falls back to an older Gmail row, or NULL', async () => {
+  it('drops the meeting from both attendees: keeps the older recorded row, or NULL', async () => {
     const ada = await createContactWithEmail('Ada', 'ada@example.com');
     const bob = await createContactWithEmail('Bob', 'bob@example.com');
     interactions.recordInteraction({
       contact_id: ada,
-      source: 'gmail',
+      source: 'agent',
       interaction_type: 'email',
       occurred_at: OLDER_EMAIL_AT,
       source_ref: 'msg-older',
@@ -165,8 +165,10 @@ describe('Cancelled calendar event clears last interaction (DW-54/DW-55)', () =>
     const live = await syncOnce([event()]);
     expect(live.created).toBe(1);
     expect(calendarRowCount()).toBe(2);
-    expect(lastInteractionAt(ada)).toBe(MEETING_AT);
-    expect(lastInteractionAt(bob)).toBe(MEETING_AT);
+    // Story 89.5: a calendar row is history only — "Last contacted" stays on
+    // what the user or an assistant recorded.
+    expect(lastInteractionAt(ada)).toBe(OLDER_EMAIL_AT);
+    expect(lastInteractionAt(bob)).toBeNull();
 
     const cancelled = await syncOnce([event({ isCancelled: true })]);
 
@@ -176,7 +178,7 @@ describe('Cancelled calendar event clears last interaction (DW-54/DW-55)', () =>
     expect(lastInteractionAt(bob)).toBeNull();
     expect(interactions.getLatestInteraction(ada)).toMatchObject({
       occurred_at: OLDER_EMAIL_AT,
-      source: 'gmail',
+      source: 'agent',
     });
     expect(interactions.getLatestInteraction(bob)).toBeNull();
   });
@@ -185,7 +187,7 @@ describe('Cancelled calendar event clears last interaction (DW-54/DW-55)', () =>
     const ada = await createContactWithEmail('Ada', 'ada@example.com');
     interactions.recordInteraction({
       contact_id: ada,
-      source: 'gmail',
+      source: 'agent',
       interaction_type: 'email',
       occurred_at: OLDER_EMAIL_AT,
       source_ref: 'msg-older',

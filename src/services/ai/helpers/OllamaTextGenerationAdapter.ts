@@ -23,7 +23,9 @@ import type {
   TextGenerationRequestOptions,
 } from '../GenerationPort';
 
-const JSON_HINT = '\n\nPlease provide your response in valid JSON format.';
+/** Appended to every `return_json` prompt; prompt budgets reserve its bytes (Story 91.7). */
+export const JSON_HINT =
+  '\n\nPlease provide your response in valid JSON format.';
 
 /** The slice of the port the adapter needs. */
 export interface TextGenerator {

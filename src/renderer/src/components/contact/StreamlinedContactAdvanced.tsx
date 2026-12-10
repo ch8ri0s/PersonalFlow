@@ -18,6 +18,7 @@ import type {
   WorkflowOptions,
 } from '../../types/streamlinedContact';
 import { linkedinClient } from '../../ipc/clients';
+import { useHiddenSources } from '../../hooks/app/useHiddenSources';
 
 interface StreamlinedContactAdvancedProps {
   formHook: UseStreamlinedContactFormReturn;
@@ -27,7 +28,8 @@ interface StreamlinedContactAdvancedProps {
 const ContactInfoSection: React.FC<{
   formData: any;
   updateFormField: (field: keyof StreamlinedContactData, value: any) => void;
-  onLinkedInSearch: () => void;
+  /** Absent while LinkedIn is hidden (Story 89.2): the URL stays editable. */
+  onLinkedInSearch?: () => void;
   searchDisabled: boolean;
 }> = ({ formData, updateFormField, onLinkedInSearch, searchDisabled }) => (
   <div>
@@ -41,16 +43,19 @@ const ContactInfoSection: React.FC<{
         placeholder="https://linkedin.com/in/johndoe"
         className="bg-input-background"
       />
-      <Button
-        type="button"
-        variant="outline"
-        size="sm"
-        onClick={onLinkedInSearch}
-        disabled={searchDisabled}
-        aria-label="Search LinkedIn in browser"
-      >
-        <ExternalLink className="h-4 w-4" />
-      </Button>
+      {onLinkedInSearch && (
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={onLinkedInSearch}
+          disabled={searchDisabled}
+          aria-label="Search LinkedIn in browser"
+          data-testid="linkedin-search-button"
+        >
+          <ExternalLink className="h-4 w-4" />
+        </Button>
+      )}
     </div>
   </div>
 );
@@ -290,6 +295,7 @@ export const StreamlinedContactAdvanced: React.FC<
 > = ({ formHook }) => {
   const { formData, workflowOptions, updateFormField, updateWorkflowOption } =
     formHook;
+  const { isHidden } = useHiddenSources();
 
   const handleLinkedInSearch = useCallback(async () => {
     const query = [formData.firstName, formData.lastName, formData.companyName]
@@ -312,7 +318,9 @@ export const StreamlinedContactAdvanced: React.FC<
       <ContactInfoSection
         formData={formData}
         updateFormField={updateFormField}
-        onLinkedInSearch={handleLinkedInSearch}
+        onLinkedInSearch={
+          isHidden('linkedin') ? undefined : handleLinkedInSearch
+        }
         searchDisabled={!formData.firstName && !formData.lastName}
       />
 

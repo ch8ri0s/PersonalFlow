@@ -13,7 +13,7 @@
  */
 import React from 'react';
 import { render } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from '../../../src/renderer/src/App';
 import { OUTLOOK_OAUTH_COMPLETED_EVENT } from '../../../src/shared/ipcChannelAllowlist';
 import {
@@ -24,6 +24,10 @@ import {
   resetGmailOAuthCompletionStore,
   subscribeToGmailOAuthCompletion,
 } from '../../../src/renderer/src/hooks/app/gmailOAuthCompletionStore';
+import {
+  resetHiddenSourcesForTests,
+  setHiddenSourcesForTests,
+} from '../../../src/renderer/src/hooks/app/useHiddenSources';
 
 const toast = {
   success: vi.fn(),
@@ -81,6 +85,25 @@ describe('App — OAuth completion bridges', () => {
       writable: true,
       configurable: true,
     });
+    // The bridges pin today's behaviour: hidden-sources list inactive.
+    setHiddenSourcesForTests([]);
+  });
+
+  afterEach(() => {
+    resetHiddenSourcesForTests();
+  });
+
+  // Story 89.2 (AD-31): with the list active, no Gmail or Outlook listener
+  // mounts, so no completion or sync-progress channel is subscribed.
+  it('mounts no Gmail or Outlook listener while those sources are hidden', () => {
+    setHiddenSourcesForTests(['gmail', 'linkedin', 'calendar', 'outlook']);
+
+    render(<App />);
+
+    const channels = [...handlers.keys()];
+    expect(channels).not.toContain('gmail:oauth:completed');
+    expect(channels).not.toContain(OUTLOOK_OAUTH_COMPLETED_EVENT);
+    expect(channels.filter((c) => /gmail|outlook/i.test(c))).toEqual([]);
   });
 
   it.each([

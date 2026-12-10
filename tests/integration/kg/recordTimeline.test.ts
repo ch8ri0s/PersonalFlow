@@ -18,6 +18,7 @@ import {
 } from './helpers/kg-test-setup';
 import { up as upContactInteractions } from '../../../src/database/migrations/20260713010000-add-contact-interactions';
 import { up as upEntitiesLastInteraction } from '../../../src/database/migrations/20260713050000-add-entities-last-interaction';
+import { up as upRecordedSourcesOnly } from '../../../src/database/migrations/20261210000000-last-interaction-recorded-sources-only';
 import { ContactInteractionRepository } from '../../../src/repositories/ContactInteractionRepository';
 import { RecordTimelineRepository } from '../../../src/repositories/RecordTimelineRepository';
 import { RecordTimelineService } from '../../../src/services/kg/records/RecordTimelineService';
@@ -123,6 +124,35 @@ describe('Record timeline on the KG harness (Story 11-3)', () => {
     ]);
     const meeting = events.find((e) => e.kind === 'meeting')!;
     expect(meeting.occurred_at).toBe('2026-02-01T08:00:00.000Z');
+  });
+
+  it('still lists a hidden-source (gmail) interaction with its date after Story 89.5 (AC3)', () => {
+    const interactions = new ContactInteractionRepository(env.dbService);
+    interactions.recordInteraction({
+      contact_id: contactId,
+      source: 'gmail',
+      interaction_type: 'email',
+      occurred_at: '2026-01-05T10:00:00.000Z',
+      source_ref: 'msg-1',
+    });
+    upRecordedSourcesOnly(env.db as never);
+
+    // "Last contacted" ignores it ...
+    expect(
+      env.db
+        .prepare('SELECT last_interaction_at FROM entities WHERE id = ?')
+        .get(contactId)
+    ).toEqual({ last_interaction_at: null });
+    // ... but the contact's history still shows it.
+    const events = service
+      .getTimeline({ entity_id: contactId, limit: 100 })
+      .data!.events.filter((e) => e.kind === 'interaction');
+    expect(events).toEqual([
+      expect.objectContaining({
+        occurred_at: '2026-01-05T10:00:00.000Z',
+        data: { interaction_type: 'email', source: 'gmail' },
+      }),
+    ]);
   });
 
   it('reads field_update observations of the ADR-0048 shape (AC-012)', () => {

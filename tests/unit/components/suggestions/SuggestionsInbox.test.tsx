@@ -4,6 +4,11 @@
  * Comprehensive tests with synthetic Gmail-based test data
  * covering every filter option (status, type, confidence, sort),
  * bulk operations, individual actions, error handling, and filter persistence.
+ *
+ * Story 89.3: this suite runs with the AD-31 hidden-sources list inactive
+ * (`[]`), pinning today's behaviour (Gmail scan, consent banner, tag scan,
+ * pending empty copy). `SuggestionsInbox.hiddenSources.test.tsx` covers the
+ * list active.
  */
 
 import React from 'react';
@@ -268,6 +273,10 @@ vi.mock(
 
 // Import after mock
 import { useSuggestions } from '../../../../src/renderer/src/hooks/ai/useSuggestions';
+import {
+  resetHiddenSourcesForTests,
+  setHiddenSourcesForTests,
+} from '../../../../src/renderer/src/hooks/app/useHiddenSources';
 const mockUseSuggestions = useSuggestions as ReturnType<typeof vi.fn>;
 
 /** Helper: configure mock to return given suggestions */
@@ -291,6 +300,7 @@ describe('SuggestionsInbox', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     localStorage.clear();
+    setHiddenSourcesForTests([]);
     setupMockWith([]);
     mockGmailRefresh.mockResolvedValue({
       success: false,
@@ -300,6 +310,9 @@ describe('SuggestionsInbox', () => {
       success: true,
       data: { status: 'idle' },
     });
+  });
+  afterEach(() => {
+    resetHiddenSourcesForTests();
   });
 
   // ─────────────────────────────────────────────────────────────────────────

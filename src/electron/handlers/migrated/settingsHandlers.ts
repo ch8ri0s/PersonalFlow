@@ -3,17 +3,20 @@
  * Settings IPC Handlers using Factory Pattern
  * Migrated from unifiedHandlers.ts with Zod validation
  */
-import { shell, dialog } from 'electron';
+import { app, shell, dialog } from 'electron';
 import * as fs from 'node:fs';
 import {
   buildClaudeCodeSnippet,
   buildCodexSnippet,
   buildMcpClientConfigJson,
+  buildSkillInstallCommand,
   resolveMcpServerPath,
   resolveSnippetRefusal,
+  SNIPPET_PROFILE,
 } from '../../mcp/mcpLaunchConfig';
 import { codexTomlRow } from '../../mcp/assistantHostTable';
 import { listAssistantPickerRows } from '../../mcp/assistantPickerRows';
+import { HIDDEN_SOURCES } from '../../../shared/hiddenSources';
 import { IPCHandlerFactory } from '../ipcHandlerFactory';
 import type { SettingsHandlerServices } from './settings-services.types';
 import type { ServiceResult } from '../../../utils/ServiceResultBuilder';
@@ -539,6 +542,22 @@ export function registerSettingsHandlers(
               claude_code_snippet: buildClaudeCodeSnippet() ?? undefined,
               codex_snippet:
                 buildCodexSnippet(codexTomlRow().hostId) ?? undefined,
+              // Story 92.6: the copyable setup's Claude Desktop entry and
+              // Skill Pack install command, rendered here like the rest.
+              claude_desktop_snippet:
+                buildMcpClientConfigJson({
+                  host: 'claude-desktop',
+                  profile: SNIPPET_PROFILE,
+                }) ?? undefined,
+              // Story 92.7: "Other assistant" connects as `other-assistant`,
+              // so its first call waits for approval (DW-1030).
+              other_snippet:
+                buildMcpClientConfigJson({
+                  host: 'other-assistant',
+                  profile: SNIPPET_PROFILE,
+                }) ?? undefined,
+              skill_install_command:
+                buildSkillInstallCommand(app.getPath('home')) ?? undefined,
             }
       );
     },
@@ -554,6 +573,16 @@ export function registerSettingsHandlers(
       success: true,
       data: listAssistantPickerRows(process.platform),
     }),
+  });
+
+  // Story 89.2 (AD-31): the renderer reads the one hidden-sources list here,
+  // never from a list of its own. Read-only, no service needed.
+  factory.register({
+    channel: 'kg:settings:getHiddenSources',
+    schema: schemas.settings.getHiddenSources,
+    rateLimit: { maxRequests: 60, windowMs: 60000 },
+    handler: () =>
+      Promise.resolve({ success: true, data: [...HIDDEN_SOURCES] }),
   });
 
   // Show Database Folder in System File Manager

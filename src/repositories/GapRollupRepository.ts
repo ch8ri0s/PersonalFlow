@@ -18,8 +18,9 @@
  *   only, so a relation to a soft-deleted endpoint still counts;
  * - notes: dated by the Note entity, which `getEntity` returns only while
  *   `deleted_at IS NULL`;
- * - interactions: the newest `contact_interactions` row at or before a bound,
- *   as `ContactInteractionRepository.getLatestInteraction(id, notAfter)`.
+ * - interactions: the newest recorded `contact_interactions` row at or before
+ *   a bound, as `ContactInteractionRepository.getLatestInteraction(id,
+ *   notAfter)` — hidden-source rows excluded the same way (Story 89.5).
  *
  * Orphan predicate: a contact is an orphan when no current relation names it
  * as either endpoint. {@link CONNECTED_IDS_SQL} is that definition; the MCP
@@ -33,6 +34,10 @@
  */
 
 import { BaseRepository } from './BaseRepository';
+import {
+  HIDDEN_SOURCES_JSON,
+  recordedSourceSql,
+} from './helpers/recordedSources';
 import type { IDatabaseAccess } from '../types/IDatabaseAccess';
 import type { Entity } from '../services/kg/EntityService.types';
 import type { Relation } from '../services/kg/RelationshipService.types';
@@ -221,14 +226,16 @@ export class GapRollupRepository extends BaseRepository<Entity> {
    * Each contact's newest `contact_interactions.occurred_at` at or before
    * `notAfter` (canonical UTC ISO, compared lexicographically like
    * `getLatestInteraction`), so a far-future row cannot hide an older one.
+   * Hidden-source rows do not count (Story 89.5).
    */
   getLatestInteractions(notAfter: string): GapRollupInteractionRow[] {
     return this.executeQuery<GapRollupInteractionRow>(
       `SELECT contact_id, MAX(occurred_at) AS occurred_at
        FROM contact_interactions
        WHERE occurred_at <= ?
+         AND ${recordedSourceSql()}
        GROUP BY contact_id`,
-      [notAfter]
+      [notAfter, HIDDEN_SOURCES_JSON]
     );
   }
 

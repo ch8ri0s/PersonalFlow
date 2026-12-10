@@ -34,6 +34,7 @@ import {
 import { ImportExecution } from '../components/BulkImport/ImportExecution';
 import { ImportHistory } from '../components/BulkImport/ImportHistory';
 import { bulkImportClient } from '../ipc/clients';
+import { requestErrorReport } from '../components/BulkImport/hooks/requestErrorReport';
 
 type ImportStep =
   'upload' | 'mapping' | 'validation' | 'options' | 'execution' | 'complete';
@@ -232,12 +233,9 @@ const ImportContacts: React.FC = () => {
     if (!validationResult) return;
 
     try {
-      await bulkImportClient['generate-error-report']({
-        validationResult: validationResult,
-        outputPath: `validation-errors-${session?.sessionId}.csv`,
-      });
-
-      toast.success(t('bulkImport.errorReportDownloaded'));
+      if ((await requestErrorReport(validationResult)) === 'saved') {
+        toast.success(t('bulkImport.errorReportDownloaded'));
+      }
     } catch (error) {
       logger.error(
         'Error report download failed',

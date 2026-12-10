@@ -31,6 +31,8 @@ import {
 } from '../../utils/consentBlocked';
 import { lookupIntegrationType } from '../../utils/integrationServiceMapping';
 import { subscribeToGmailOAuthCompletion } from './gmailOAuthCompletionStore';
+import { useHiddenSources } from './useHiddenSources';
+import { visibleStatusLoaders } from './integrationServiceSources';
 
 interface UseIntegrationStatusReturn {
   gmailStatus: IntegrationStatus | null;
@@ -151,6 +153,38 @@ async function runStatusLoader(
 }
 
 /**
+ * Load every visible card's status plus the consent snapshot. A hidden card's
+ * status is never asked for (Story 89.2, AD-31): its channel is not
+ * registered. Module-level to keep useIntegrationStatus under its
+ * function-size baseline.
+ */
+function useLoadVisibleStatuses(
+  loaders: StatusLoaders,
+  refreshConsentSnapshot: () => Promise<void>
+): () => Promise<void> {
+  const { isHidden } = useHiddenSources();
+  const { gmail, linkedin, macContacts, calendar, outlook } = loaders;
+  return useCallback(async () => {
+    const visible = visibleStatusLoaders(
+      { gmail, linkedin, macContacts, calendar, outlook },
+      isHidden
+    );
+    await Promise.all([
+      ...visible.map((load) => load()),
+      refreshConsentSnapshot(),
+    ]);
+  }, [
+    gmail,
+    linkedin,
+    macContacts,
+    calendar,
+    outlook,
+    refreshConsentSnapshot,
+    isHidden,
+  ]);
+}
+
+/**
  * Memoised {@link applyConsentBlocked} for one service's status. Keyed on the
  * whole snapshot, which changes identity only when a refresh commits.
  */
@@ -243,7 +277,7 @@ export const useIntegrationStatus = (): UseIntegrationStatusReturn => {
       }
     } catch (error) {
       // AD-31 (Story 89.1): a hidden source registers no IPC channel, so this
-      // is an expected miss, not an error (renderer hiding lands in 89.2).
+      // is an expected miss, not an error (89.2 skips it while hidden).
       logger.debug('Gmail status not available:', {
         error: error instanceof Error ? error.message : String(error),
       });
@@ -266,23 +300,16 @@ export const useIntegrationStatus = (): UseIntegrationStatusReturn => {
     if (status) setCalendarStatus(status);
   }, []);
 
-  const loadAllStatuses = useCallback(async () => {
-    await Promise.all([
-      loadGmailStatus(),
-      loadLinkedinStatus(),
-      loadMacContactsStatus(),
-      loadCalendarStatus(),
-      loadOutlookStatus(),
-      refreshConsentSnapshot(),
-    ]);
-  }, [
-    loadGmailStatus,
-    loadLinkedinStatus,
-    loadMacContactsStatus,
-    loadCalendarStatus,
-    loadOutlookStatus,
-    refreshConsentSnapshot,
-  ]);
+  const loadAllStatuses = useLoadVisibleStatuses(
+    {
+      gmail: loadGmailStatus,
+      linkedin: loadLinkedinStatus,
+      macContacts: loadMacContactsStatus,
+      calendar: loadCalendarStatus,
+      outlook: loadOutlookStatus,
+    },
+    refreshConsentSnapshot
+  );
 
   // ---- Per-service dispatch helpers (extracted to keep cognitive complexity
   //      of the three main useCallbacks ≤ 15, Sonar S3776). Channel calls live

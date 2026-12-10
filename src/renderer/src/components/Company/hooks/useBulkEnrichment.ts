@@ -111,9 +111,11 @@ export const useBulkEnrichment = (
         errors: [],
       });
 
-      const result = await companyClient.bulkEnrichment(
-        selectedCompanyIds || []
-      );
+      // An object, not a bare array: companyBulkEnrichmentSchema validates
+      // `selected_company_ids` (the client snake-cases the key).
+      const result = await companyClient.bulkEnrichment({
+        selectedCompanyIds: selectedCompanyIds || [],
+      });
 
       if (!result.success) {
         throw new Error(result.error || 'Failed to start bulk enrichment');

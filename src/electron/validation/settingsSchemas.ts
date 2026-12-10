@@ -47,6 +47,10 @@ export const settingsListAssistantsSchema = z.object({}).strict();
 
 /** `kg:settings:getHiddenSources` takes no parameters (Story 89.2, AD-31). */
 export const settingsGetHiddenSourcesSchema = z.object({}).strict();
+
+/** `kg:settings:getAssistantRepairs` takes no parameters (Story 92.9). */
+export const settingsGetAssistantRepairsSchema = z.object({}).strict();
+
 /**
  * Hosts the config writer can place PersonalFLOW into (Story 92.3): the
  * host-table row ids only. `chatgpt-desktop` is a label id with no row.
@@ -98,4 +102,5 @@ export const settingsSchemas = {
   connectAssistant: settingsRegisterAssistantSchema,
   approveAssistant: settingsApproveAssistantSchema,
   revokeAssistant: settingsRevokeAssistantSchema,
+  getAssistantRepairs: settingsGetAssistantRepairsSchema,
 };

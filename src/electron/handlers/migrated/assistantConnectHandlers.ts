@@ -42,6 +42,13 @@
  * `retry_removal: true`: no revoke, and the removal runs only while the host
  * is still `revoked` (any other or unreadable state is refused untouched),
  * so a stale Try again cannot act on a host the user re-enabled.
+ *
+ * Story 92.9: connect and revoke run in the host's write chain
+ * (`runForHost`), shared with register and the launch repair, so a repair
+ * never writes between a revoke and its removal. A revoke's removal records
+ * a failed step as the host's leftover in the repair store (anything else
+ * clears it), a granted connect clears the host's outcome, and
+ * `kg:settings:getAssistantRepairs` reads the store (codes and paths only).
  */
 import { IPCHandlerFactory } from '../ipcHandlerFactory';
 import { schemas } from '../../validation/schemas';
@@ -53,10 +60,17 @@ import {
 import type { ConnectHostOutcome } from '../../../services/kg/privacy/AgentHostGrantService';
 import type { AssistantHostId } from '../../../shared/agentSurface/agentSurfaceTypes';
 import type { RegisterAssistantResult } from '../../mcp/hostConfig/registerAssistant';
+import type { HostTableHostId } from '../../mcp/assistantHostTable';
 import type { UnregisterAssistantResult } from '../../mcp/hostConfig/unregisterAssistant';
 import type { AgentHostState } from '../../../shared/agentSurface/agentHostGrant';
 import type { SettingsHandlerServices } from './settings-services.types';
 import { ensureAgentAccessOn } from './settingsHandlers';
+import { runForHost } from '../../mcp/hostConfig/hostWriteQueue';
+import {
+  clearAssistantRepairOutcome,
+  listAssistantRepairOutcomes,
+  recordRemovalOutcome,
+} from '../../mcp/hostConfig/assistantRepairStore';
 import {
   resolveAssistantRegistrationEnv,
   type AssistantRegistrationEnvProvider,
@@ -270,6 +284,33 @@ async function runRemoval(
   }
 }
 
+/** Grant → switch → writer (Story 92.5), inside the host's write chain. */
+async function connectAssistant(
+  services: SettingsHandlerServices,
+  hostId: HostTableHostId,
+  resolveEnv: AssistantRegistrationEnvProvider
+): Promise<{ success: true; data: AssistantConnectResult }> {
+  const consent = await grantHost(services, hostId);
+  if (consent.status === 'failed') {
+    return {
+      success: true,
+      data: { consent, access: { status: 'skipped' }, registration: null },
+    };
+  }
+  // A granted host starts fresh: a launch-repair line or leftover is stale.
+  clearAssistantRepairOutcome(hostId);
+
+  const access = { status: await ensureAgentAccessOn(services) };
+  if (access.status === 'failed') {
+    return { success: true, data: { consent, access, registration: null } };
+  }
+
+  const { registerAssistant } =
+    await import('../../mcp/hostConfig/registerAssistant');
+  const registration = await registerAssistant(hostId, resolveEnv());
+  return { success: true, data: { consent, access, registration } };
+}
+
 export function registerAssistantConnectHandlers(
   factory: IPCHandlerFactory,
   services: SettingsHandlerServices,
@@ -279,34 +320,10 @@ export function registerAssistantConnectHandlers(
     channel: 'kg:settings:connectAssistant',
     schema: schemas.settings.connectAssistant,
     rateLimit: { maxRequests: 10, windowMs: 60000 },
-    handler: async (params) => {
-      const hostId = params.host_id;
-      const consent = await grantHost(services, hostId);
-      if (consent.status === 'failed') {
-        const data: AssistantConnectResult = {
-          consent,
-          access: { status: 'skipped' },
-          registration: null,
-        };
-        return { success: true, data };
-      }
-
-      const access = { status: await ensureAgentAccessOn(services) };
-      if (access.status === 'failed') {
-        const data: AssistantConnectResult = {
-          consent,
-          access,
-          registration: null,
-        };
-        return { success: true, data };
-      }
-
-      const { registerAssistant } =
-        await import('../../mcp/hostConfig/registerAssistant');
-      const registration = await registerAssistant(hostId, resolveEnv());
-      const data: AssistantConnectResult = { consent, access, registration };
-      return { success: true, data };
-    },
+    handler: (params) =>
+      runForHost(params.host_id, () =>
+        connectAssistant(services, params.host_id, resolveEnv)
+      ),
   });
 
   factory.register({
@@ -332,19 +349,29 @@ export function registerAssistantConnectHandlers(
     channel: 'kg:settings:revokeAssistant',
     schema: schemas.settings.revokeAssistant,
     rateLimit: { maxRequests: 10, windowMs: 60000 },
-    handler: async (params) => {
-      const hostId = params.host_id;
-      const consent = params.retry_removal
-        ? await confirmStillRevoked(services, hostId)
-        : await revokeGrant(services, hostId);
-      if (consent.status === 'failed') {
-        const data: AssistantRevokeResult = { consent, removal: null };
+    handler: (params) =>
+      runForHost(params.host_id, async () => {
+        const hostId = params.host_id;
+        const consent = params.retry_removal
+          ? await confirmStillRevoked(services, hostId)
+          : await revokeGrant(services, hostId);
+        if (consent.status === 'failed') {
+          const data: AssistantRevokeResult = { consent, removal: null };
+          return { success: true, data };
+        }
+        const removal = await runRemoval(hostId, resolveEnv);
+        logRemovalFailure(removal);
+        recordRemovalOutcome(removal);
+        const data: AssistantRevokeResult = { consent, removal };
         return { success: true, data };
-      }
-      const removal = await runRemoval(hostId, resolveEnv);
-      logRemovalFailure(removal);
-      const data: AssistantRevokeResult = { consent, removal };
-      return { success: true, data };
-    },
+      }),
+  });
+
+  factory.register({
+    channel: 'kg:settings:getAssistantRepairs',
+    schema: schemas.settings.getAssistantRepairs,
+    rateLimit: { maxRequests: 60, windowMs: 60000 },
+    handler: () =>
+      Promise.resolve({ success: true, data: listAssistantRepairOutcomes() }),
   });
 }

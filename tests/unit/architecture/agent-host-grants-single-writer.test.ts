@@ -194,6 +194,9 @@ describe(
         // Story 72.4: the ledger gate's snapshot store, shared with the
         // response filter (it only reads).
         'src/electron/main/agentDispatcher/hostGrantSnapshots.ts',
+        // Story 92.9: the launch repair reads each host's state (it writes
+        // only the assistant's config file, never a grant).
+        'src/electron/main/assistantRepair/startAssistantRepair.ts',
         'src/services/kg/privacy/AgentHostGrantService.ts',
       ]);
       expect(callersOf('getAgentHostGrantRepository')).toEqual([

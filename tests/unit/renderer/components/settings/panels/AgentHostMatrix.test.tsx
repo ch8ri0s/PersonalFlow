@@ -42,6 +42,8 @@ const noRowRemoval = (host: string): Removal => ({
 let revokeRemoval: (host: string) => Removal = noRowRemoval;
 /** What main's removal answers for a retry (`retry_removal`). */
 let retryRemoval: (host: string) => Removal = noRowRemoval;
+/** Main's launch-repair outcomes (Story 92.9). */
+let repairOutcomes: Record<string, unknown>[] = [];
 type Callback = (...args: unknown[]) => void;
 let listeners: Map<string, Callback>;
 
@@ -79,6 +81,9 @@ function mockIpc(initial: Grant[] | 'fail' | 'throw') {
         if (initial === 'throw') throw new Error('ipc down');
         if (initial === 'fail') return { success: false, error: 'boom' };
         return { success: true, data: [...store.values()] };
+      }
+      if (channel === 'kg:settings:getAssistantRepairs') {
+        return { success: true, data: repairOutcomes };
       }
       const host = params?.host_id as string;
       const current = store.get(host);
@@ -156,10 +161,12 @@ function mockIpc(initial: Grant[] | 'fail' | 'throw') {
   );
 }
 
+const READS = new Set([
+  'kg:privacy:listAgentHostGrants',
+  'kg:settings:getAssistantRepairs',
+]);
 const writes = () =>
-  mockInvoke.mock.calls.filter(
-    ([channel]) => channel !== 'kg:privacy:listAgentHostGrants'
-  );
+  mockInvoke.mock.calls.filter(([channel]) => !READS.has(channel));
 
 async function renderMatrix() {
   await act(async () => {
@@ -193,6 +200,7 @@ describe('AgentHostMatrix (Story 71.4)', () => {
     retryRefused = false;
     revokeRemoval = noRowRemoval;
     retryRemoval = noRowRemoval;
+    repairOutcomes = [];
     listeners = new Map();
     vi.mocked(window.kg.on).mockImplementation(
       (channel: string, cb: Callback) => {
@@ -1043,6 +1051,142 @@ describe('AgentHostMatrix (Story 71.4)', () => {
       await waitFor(() =>
         expect(screen.queryByTestId('agent-host-cleanup-codex-cli')).toBeNull()
       );
+    });
+  });
+
+  describe('Launch repair outcomes (Story 92.9)', () => {
+    const repair = hosts.repair;
+    const CODEX_PATH = '/Users/u/.codex/config.toml';
+    const leftover = {
+      host_id: 'codex-cli',
+      status: 'removal_failed',
+      removal: {
+        host_id: 'codex-cli',
+        server: {
+          status: 'failed',
+          code: 'CONFIG_READ_ONLY',
+          retryable: true,
+          path: CODEX_PATH,
+        },
+        skills: { status: 'absent', path: '/Users/u/.agents/skills' },
+      },
+    };
+
+    it('an enabled host shows "repaired, restart {host}"', async () => {
+      repairOutcomes = [{ host_id: 'codex-cli', status: 'repaired' }];
+      mockIpc([grant('codex-cli', 'enabled'), grant('cursor', 'enabled')]);
+      await renderMatrix();
+      const line = await screen.findByTestId('agent-host-repair-codex-cli');
+      expect(line).toHaveTextContent(
+        repair.repaired.replaceAll('{{host}}', repair.codexHost)
+      );
+      expect(line).toHaveAttribute('role', 'status');
+      expect(screen.queryByTestId('agent-host-repair-cursor')).toBeNull();
+    });
+
+    it('an enabled host whose entry could not be repaired shows the reason and the path', async () => {
+      repairOutcomes = [
+        {
+          host_id: 'claude-desktop',
+          status: 'repair_failed',
+          code: 'CONFIG_MALFORMED',
+          path: '/Users/u/claude.json',
+        },
+      ];
+      mockIpc([grant('claude-desktop', 'enabled')]);
+      await renderMatrix();
+      const line = await screen.findByTestId(
+        'agent-host-repair-claude-desktop'
+      );
+      expect(line).toHaveAttribute('data-kind', 'repair_failed');
+      expect(line).toHaveTextContent(repair.reasons.CONFIG_MALFORMED);
+      expect(line).toHaveTextContent('(/Users/u/claude.json)');
+    });
+
+    it('a revoked host shows its leftover after a remount, with Try again that retries only the removal', async () => {
+      repairOutcomes = [leftover];
+      retryRemoval = (host) => ({
+        host_id: host,
+        server: { status: 'removed', path: CODEX_PATH, backup_path: null },
+        skills: { status: 'absent', path: '/Users/u/.agents/skills' },
+      });
+      mockIpc([grant('codex-cli', 'revoked')]);
+      let view!: ReturnType<typeof render>;
+      await act(async () => {
+        view = render(<AgentHostMatrix agentAccessEnabled />);
+      });
+      view.unmount();
+      await renderMatrix();
+      const row = await screen.findByTestId(
+        'agent-host-cleanup-codex-cli-server'
+      );
+      expect(row).toHaveAttribute('data-kind', 'leftover');
+      expect(row).toHaveTextContent(CODEX_PATH);
+      mockInvoke.mockClear();
+      await act(async () => {
+        fireEvent.click(
+          screen.getByTestId('agent-host-cleanup-retry-codex-cli')
+        );
+      });
+      expect(writes()).toEqual([
+        [
+          'kg:settings:revokeAssistant',
+          { host_id: 'codex-cli', retry_removal: true },
+        ],
+      ]);
+      await waitFor(() =>
+        expect(
+          screen.getByTestId('agent-host-cleanup-codex-cli-server')
+        ).toHaveAttribute('data-kind', 'removed')
+      );
+    });
+
+    it('a line shows only while the host state matches it', async () => {
+      repairOutcomes = [
+        { host_id: 'codex-cli', status: 'repaired' },
+        { ...leftover, host_id: 'claude-desktop' },
+      ];
+      mockIpc([
+        grant('codex-cli', 'revoked'),
+        grant('claude-desktop', 'enabled'),
+      ]);
+      await renderMatrix();
+      await screen.findByTestId('agent-host-row-codex-cli');
+      expect(screen.queryByTestId('agent-host-repair-codex-cli')).toBeNull();
+      expect(
+        screen.queryByTestId('agent-host-cleanup-claude-desktop')
+      ).toBeNull();
+      expect(
+        screen.queryByTestId('agent-host-repair-claude-desktop')
+      ).toBeNull();
+    });
+
+    it('app:agent-host-grants-changed re-reads the outcomes (the launch job ran)', async () => {
+      mockIpc([grant('codex-cli', 'enabled')]);
+      await renderMatrix();
+      expect(screen.queryByTestId('agent-host-repair-codex-cli')).toBeNull();
+      repairOutcomes = [{ host_id: 'codex-cli', status: 'repaired' }];
+      await act(async () => {
+        listeners.get('app:agent-host-grants-changed')?.();
+      });
+      expect(
+        await screen.findByTestId('agent-host-repair-codex-cli')
+      ).toBeInTheDocument();
+    });
+
+    it('a failed read shows no line and keeps the matrix working', async () => {
+      mockIpc([grant('codex-cli', 'enabled')]);
+      const base = mockInvoke.getMockImplementation()!;
+      mockInvoke.mockImplementation(async (channel: string, params?: any) =>
+        channel === 'kg:settings:getAssistantRepairs'
+          ? Promise.reject(new Error('down'))
+          : base(channel, params)
+      );
+      await renderMatrix();
+      expect(
+        screen.getByTestId('agent-host-state-codex-cli')
+      ).toHaveTextContent(hosts.state.enabled);
+      expect(screen.queryByTestId('agent-host-repair-codex-cli')).toBeNull();
     });
   });
 

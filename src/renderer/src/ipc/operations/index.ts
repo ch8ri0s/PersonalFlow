@@ -56,6 +56,7 @@ export type {
   AssistantApproveResult,
   ApprovableHostId,
   AssistantRevokeResult,
+  AssistantRepairOutcome,
   AssistantRemovalResult,
   AssistantRemovalServerStep,
   AssistantRemovalSkillsStep,

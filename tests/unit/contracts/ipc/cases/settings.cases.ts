@@ -12,6 +12,7 @@ import { viaClient, viaKg, type ContractCase } from '../contract';
 import { isoDate } from '../sentinels';
 
 const ASSISTANT = 'src/renderer/src/components/assistant';
+const PANELS = 'src/renderer/src/components/settings/panels';
 const GRANTS_HOOK = 'src/renderer/src/hooks/privacy/useAgentHostGrants.ts';
 
 export function settingsCases(): ContractCase[] {
@@ -69,6 +70,10 @@ export function settingsCases(): ContractCase[] {
     viaClient(
       s('getEncryptionStatus', 'src/renderer/src/hooks/useEncryption.ts:44'),
       settingsClient.getEncryptionStatus
+    ),
+    viaClient(
+      s('getAssistantRepairs', `${PANELS}/agentHostRepairs.tsx:55`),
+      settingsClient.getAssistantRepairs
     ),
     viaClient(
       s(

@@ -21,6 +21,25 @@ export interface UserOptions {
   metadata?: Record<string, any>;
 }
 
+/**
+ * The Settings → Profile update payload (`kg:user:update`, `userUpdateSchema`).
+ * `name` is the display name, stored as `properties.full_name` (the entity
+ * `name` column is derived from it on update).
+ */
+export interface UserProfileUpdate {
+  name?: string;
+  email?: string;
+  avatar_url?: string;
+  bio?: string;
+  phone?: string;
+  company?: string;
+  job_title?: string;
+  location?: string;
+  linkedin_url?: string;
+  website?: string;
+  timezone?: string;
+}
+
 export interface UserEntity extends Entity {
   properties: {
     username: string;

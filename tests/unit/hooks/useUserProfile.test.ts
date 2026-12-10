@@ -1,6 +1,7 @@
 import { vi, describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { renderHook, act, waitFor } from '@testing-library/react';
 import { useUserProfile } from '../../../src/renderer/src/hooks/app/useUserProfile';
+import { userUpdateSchema } from '../../../src/electron/validation/userSchemas';
 
 const mockKgUser = () =>
   window.kg.user as unknown as Record<string, ReturnType<typeof vi.fn>>;
@@ -9,15 +10,21 @@ describe('useUserProfile', () => {
   beforeEach(() => {
     vi.clearAllMocks();
 
-    // getCurrent returns the basic user record
+    // getCurrent returns the User entity as the typed client delivers it:
+    // camelCased, with the profile fields under `properties` and the display
+    // name in the `name` column (kept equal to properties.fullName).
     mockKgUser().getCurrent.mockResolvedValue({
       success: true,
       data: {
         id: 'user-1',
-        full_name: 'Test User',
-        email: 'test@example.com',
-        avatar_path: '/path/to/avatar.png',
-        username: 'testuser',
+        type: 'User',
+        name: 'Test User',
+        properties: {
+          fullName: 'Test User',
+          email: 'test@example.com',
+          avatarUrl: 'https://example.com/avatar.png',
+          username: 'testuser',
+        },
       },
     });
 
@@ -69,7 +76,9 @@ describe('useUserProfile', () => {
 
     expect(result.current.profile.name).toBe('Test User');
     expect(result.current.profile.email).toBe('test@example.com');
-    expect(result.current.profile.avatarPath).toBe('/path/to/avatar.png');
+    expect(result.current.profile.avatarPath).toBe(
+      'https://example.com/avatar.png'
+    );
     expect(result.current.profile.emails).toEqual([]);
     expect(result.current.profile.region).toBe('');
     expect(window.kg.user.getCurrent).toHaveBeenCalledTimes(1);
@@ -150,8 +159,9 @@ describe('useUserProfile', () => {
       success: true,
       data: {
         id: 'user-1',
-        username: 'johndoe',
-        email: 'john@test.com',
+        type: 'User',
+        name: null,
+        properties: { username: 'johndoe', email: 'john@test.com' },
       },
     });
 
@@ -175,14 +185,18 @@ describe('useUserProfile', () => {
       await result.current.updateProfile({ name: 'New Name' });
     });
 
+    // Keys of the strict userUpdateSchema — full_name was rejected
+    // (VALIDATION_ERROR), so the name never saved.
     expect(window.kg.user.update).toHaveBeenCalledWith({
-      data: { full_name: 'New Name' },
+      data: { name: 'New Name' },
     });
+    const payload = vi.mocked(window.kg.user.update).mock.calls[0][0];
+    expect(userUpdateSchema.safeParse(payload).success).toBe(true);
     expect(result.current.profile.name).toBe('New Name');
     expect(result.current.saving).toBe(false);
   });
 
-  it('updates avatarPath via IPC', async () => {
+  it('updates the avatar via IPC as avatar_url', async () => {
     const { result } = renderHook(() => useUserProfile());
 
     await waitFor(() => {
@@ -190,13 +204,19 @@ describe('useUserProfile', () => {
     });
 
     await act(async () => {
-      await result.current.updateProfile({ avatarPath: '/new/avatar.png' });
+      await result.current.updateProfile({
+        avatarPath: 'https://example.com/new.png',
+      });
     });
 
     expect(window.kg.user.update).toHaveBeenCalledWith({
-      data: { avatar_path: '/new/avatar.png' },
+      data: { avatar_url: 'https://example.com/new.png' },
     });
-    expect(result.current.profile.avatarPath).toBe('/new/avatar.png');
+    const payload = vi.mocked(window.kg.user.update).mock.calls[0][0];
+    expect(userUpdateSchema.safeParse(payload).success).toBe(true);
+    expect(result.current.profile.avatarPath).toBe(
+      'https://example.com/new.png'
+    );
   });
 
   it('updateRegion writes the region preference and updates state', async () => {

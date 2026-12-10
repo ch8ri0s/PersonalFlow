@@ -2,15 +2,17 @@
 /**
  * record-interaction tool — Record that the user interacted with a contact
  * (an email, a meeting, a call) so the freshness cockpit's "last contacted"
- * axis stays current when an agent, not the in-app Gmail scan, is the one
- * reading the mailbox.
+ * axis stays current when an assistant, reading the user's mail with its own
+ * tools, is the one that saw the exchange.
  *
  * Idempotent on `(contact_id, source, source_ref)`: re-recording the same
  * message is a no-op, and the timestamp never moves. The key uses the stored
  * source: a hidden source is stored as `agent` (Story 89.5), so a ref first
- * recorded as `gmail` before 89.5 is a new row when sent again (DW-1123). Privacy: only the
- * contact id, source, type, instant and an opaque ref are stored — never a
- * subject, body or address.
+ * recorded as `gmail` before 89.5 is a new row when sent again (DW-1123).
+ * The schema already reads a hidden source as `agent` (Story 89.4); the
+ * mapping below stays as defence for a caller that skips the schema.
+ * Privacy: only the contact id, source, type, instant and an opaque ref are
+ * stored — never a subject, body or address.
  */
 
 import { RECORD_INTERACTION } from '../../../catalog/entries';

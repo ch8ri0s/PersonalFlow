@@ -56,7 +56,9 @@ describe('triage-inbox prompt', () => {
       expect(text).toContain(tool);
     }
     expect(text).toContain('Do NOT call add-contact');
-    expect(text).toContain('source "gmail"');
+    // Story 89.4: no hidden source; the assistant's interaction is `agent`.
+    expect(text).toContain('source "agent"');
+    expect(text).not.toMatch(/gmail/i);
   });
 
   it('keeps the agent header-only and explains write refusals', async () => {

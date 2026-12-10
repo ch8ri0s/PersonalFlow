@@ -655,7 +655,7 @@ function alreadyPendingOutcome(
       email,
       suggestion_id,
       message:
-        'A suggestion for this address is already pending review (it may have come from the in-app Gmail scan). Not re-proposed.',
+        'A suggestion for this address is already pending review. Not re-proposed.',
     }),
   };
 }

@@ -129,19 +129,18 @@ export class InsightsService extends BaseService {
    * One page of the prioritized "What to Fix" list (Epic 49, Story 49.5):
    * contacts with open gaps, from the same bulk pass and suppression as
    * `gapRollup`. Invalid paging or a failed query fails the result, never an
-   * empty list.
+   * empty list. Only the known option fields are passed on.
    */
   async gapReview(
     options: GapReviewOptions = {},
     agent_scope?: GapScope
   ): Promise<ServiceResult<GapReviewPage>> {
     const reads = scopedGapReads(this.gapRollupRepo, agent_scope);
+    const { page, page_size, focus_entity_ids, exclude_gap_types } = options;
     return safeExecute(
       () =>
         computeGapReview(reads, this.gapDispositionRepo, {
-          page: options.page,
-          page_size: options.page_size,
-          focus_entity_ids: options.focus_entity_ids,
+          ...{ page, page_size, focus_entity_ids, exclude_gap_types },
           now: Date.now(),
         }),
       { service: this.serviceName, operation: 'gapReview' }

@@ -10,7 +10,7 @@ import Foundation
 public struct AddContactIntent: AppIntent {
     public static let title: LocalizedStringResource = "Add contact to PersonalFlow"
     public static let description: LocalizedStringResource =
-        "Add a contact from a URL (LinkedIn profile, website) or vCard to your PersonalFlow network."
+        "Add a contact from a URL (a profile page or website) or vCard to your PersonalFLOW network."
     public static let openAppWhenRun: Bool = false
     public static let isDiscoverable: Bool = true
 

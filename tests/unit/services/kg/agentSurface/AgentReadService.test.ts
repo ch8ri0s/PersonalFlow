@@ -317,6 +317,51 @@ describe('AgentReadService (Story 72.5)', () => {
     }
   });
 
+  it('never reports a gap tied to a hidden source (Story 89.4)', async () => {
+    const insights = service['deps'].insightsService!;
+    // The app still sees vera's missing LinkedIn profile ...
+    const appView = await insights.gapAnalysis('vera');
+    expect(appView.data?.map((g) => g.gap_type)).toContain('missing_linkedin');
+    const appRollup = await insights.gapRollup(scope);
+    expect(appRollup.data?.counts.missing_linkedin.total).toBeGreaterThan(0);
+
+    // ... an assistant does not: per contact, in the counts or in the list.
+    const vera = await service.gapAnalysis(scope, 'vera');
+    const veraTypes = vera.data?.map((g) => g.gap_type) ?? [];
+    expect(veraTypes).toContain('orphan');
+    expect(veraTypes).not.toContain('missing_linkedin');
+
+    const rollup = await service.gapRollup(scope);
+    expect(rollup.data?.counts).not.toHaveProperty('missing_linkedin');
+    expect(rollup.data?.counts.orphan?.total).toBe(4);
+
+    const review = await service.gapReview(scope, { page: 1, page_size: 50 });
+    const listedTypes = (review.data?.items ?? []).flatMap((i) =>
+      i.gaps.map((g) => g.gap_type)
+    );
+    expect(listedTypes.length).toBeGreaterThan(0);
+    expect(listedTypes).not.toContain('missing_linkedin');
+
+    // A failed read passes through untouched.
+    const missing = await service.gapAnalysis(scope, 'no-such-contact');
+    expect(missing.success).toBe(false);
+  });
+
+  it('passes a failed rollup through untouched (Story 89.4)', async () => {
+    const failing = new AgentReadService({
+      ...service['deps'],
+      insightsService: {
+        gapAnalysis: vi.fn(),
+        gapReview: vi.fn(),
+        gapRollup: vi.fn().mockResolvedValue({ success: false, error: 'x' }),
+      },
+    });
+    expect(await failing.gapRollup(scope)).toEqual({
+      success: false,
+      error: 'x',
+    });
+  });
+
   it('gap rules never see a hidden employer’s company text (review #5)', async () => {
     // `lea` has no role and only legacy text naming a hidden Company (D7):
     // to an agent she has no company, so her gap is `incomplete_role`.

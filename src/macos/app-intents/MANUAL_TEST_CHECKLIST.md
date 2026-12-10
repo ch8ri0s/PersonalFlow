@@ -15,7 +15,7 @@
 **When:** User opens Spotlight (Cmd+Space) and searches "add contact"  
 **Then:**
 - [ ] "Add contact to PersonalFlow" intent appears in Spotlight results
-- [ ] Intent description is visible: "Add a contact from a URL (LinkedIn profile, website) or vCard to PersonalFlow"
+- [ ] Intent description is visible: "Add a contact from a URL (a profile page or website) or vCard to your PersonalFLOW network."
 - [ ] Tap intent → parameter picker appears asking for "URL or vCard"
 
 **Error Handling:**

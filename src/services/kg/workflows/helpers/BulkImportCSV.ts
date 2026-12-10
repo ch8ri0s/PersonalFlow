@@ -6,7 +6,7 @@
 
 import { safeExecute } from '../../../../utils/modernErrorHandling';
 import type { ServiceResult } from '../../../../utils/ServiceResultBuilder';
-import type { Entity, EntityQueryFilter } from '../../EntityService.types';
+import type { Entity } from '../../EntityService.types';
 import { toKgImportField } from '../../../../types/bulkImport';
 import type { BulkImportItem, BulkImportOptions } from './types';
 import type { BulkImportResult } from '../bulkImport/BulkImportTypes';
@@ -122,9 +122,10 @@ export class BulkImportCSV {
   > {
     return safeExecute(
       async () => {
-        // `status` is a session property: a top-level filter key is not an
-        // EntityQueryFilter field and was silently ignored.
-        const filters: EntityQueryFilter = {
+        // EntityQueryFilter shape. `status` is a session property: as a
+        // top-level key it was not a filter field and was silently ignored.
+        // (Not typed EntityQueryFilter: 'ImportSession' is outside EntityType.)
+        const filters: Record<string, unknown> = {
           type: 'ImportSession',
           ...(options.status ? { properties: { status: options.status } } : {}),
         };

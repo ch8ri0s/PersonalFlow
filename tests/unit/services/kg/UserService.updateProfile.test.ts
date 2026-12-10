@@ -62,7 +62,7 @@ describe('UserService.updateProfile', () => {
     entityService.updateEntity.mockResolvedValueOnce({
       success: false,
       error: 'disk full',
-    });
+    } as never);
 
     const result = await service.updateProfile('user-1', { name: 'X' });
 

@@ -71,10 +71,10 @@ export function getRelationshipStrengthCapability(): RelationshipStrengthCapabil
 
 /**
  * The gaps this surface lists (AC4): `missing_linkedin` only when the contact
- * has a role or a typed company. A display rule of this list only; the
- * in-app `gapAnalysis`, rollup and profile panel still report the gap.
- * `excluded` gap types are never listed: the agent read path passes the
- * hidden-source gaps (Story 89.4), so assistants see none of them anywhere.
+ * has a role or a typed company. A display rule of this list only.
+ * `excluded` gap types are never listed: `InsightsService` passes the
+ * hidden-source gaps (Stories 89.4, 89.6), so neither the app nor an
+ * assistant sees them.
  */
 function listedGaps(
   evaluation: ContactGapEvaluation,

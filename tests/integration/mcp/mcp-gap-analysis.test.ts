@@ -13,8 +13,8 @@
  *
  * Story 89.4 (AD-31): while LinkedIn is hidden, an assistant never sees
  * `missing_linkedin` — not per contact, not in the counts, not in the list
- * (a contact whose only open gap it is is neither listed nor counted). The
- * app's own gap surfaces still report it (DW-1081).
+ * (a contact whose only open gap it is is neither listed nor counted).
+ * Since Story 89.6 the app's own gap surfaces drop it too.
  */
 import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 

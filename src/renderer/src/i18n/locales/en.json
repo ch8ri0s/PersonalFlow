@@ -1794,7 +1794,7 @@
       "namePlaceholder": "Enter your name",
       "email": "Email",
       "emailPlaceholder": "Enter an email address",
-      "emailNote": "Your emails are stored locally and never transmitted. Add every address you use so PersonalFLOW can identify you in calendar and meeting data.",
+      "emailNote": "Your emails are stored locally and never transmitted. Add every address you use so PersonalFLOW can recognise you in your contacts and interactions.",
       "emailsHeading": "Email addresses",
       "addEmail": "Add email",
       "removeEmail": "Remove email",

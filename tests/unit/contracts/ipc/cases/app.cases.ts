@@ -69,11 +69,15 @@ function viewConfig(): ViewConfigInput {
 }
 
 /** Display-only mapping fields the import schemas don't need. */
-const MAPPING_DISPLAY_ONLY = {
+/**
+ * Mapping-row keys the bulk-import schemas strip, each checked against the
+ * handlers that receive the rows (configure-mapping, validate, execute).
+ */
+const MAPPING_UNREAD_KEYS = {
   'mappings[].confidence':
-    'auto-detect score shown in the mapping table; the backend re-derives nothing from it',
+    'auto-detect score for the mapping table. validate/execute never read it; configure-mapping hands it to BulkImportCSV.saveColumnMappings, which copies it onto a ColumnMapping entity, so the strip stores it as undefined. Nothing reads ColumnMapping entities back (write-only), so no user-visible effect',
   'mappings[].sample_values':
-    'preview cells shown in the mapping table; the backend reads rows from the session',
+    'preview cells for the mapping table. No handler reads them: validate and execute re-parse the rows from the session CSV, and saveColumnMappings does not copy them',
 };
 
 /** Mapping rows exactly as ImportContacts holds them (ColumnMapping[]); the
@@ -292,7 +296,7 @@ export function appCases(): ContractCase[] {
           'bulkImportClient.configure-mapping',
           `${IMPORT_PAGE}:162`
         ),
-        allowStripped: MAPPING_DISPLAY_ONLY,
+        allowStripped: MAPPING_UNREAD_KEYS,
       },
 
       bulkImportClient['configure-mapping'],
@@ -305,7 +309,7 @@ export function appCases(): ContractCase[] {
           'bulkImportClient.validate',
           `${IMPORT_PAGE}:210`
         ),
-        allowStripped: MAPPING_DISPLAY_ONLY,
+        allowStripped: MAPPING_UNREAD_KEYS,
       },
 
       bulkImportClient.validate,
@@ -318,7 +322,7 @@ export function appCases(): ContractCase[] {
           'bulkImportClient.execute',
           `${BI}/useImportExecution.ts:51`
         ),
-        allowStripped: MAPPING_DISPLAY_ONLY,
+        allowStripped: MAPPING_UNREAD_KEYS,
       },
 
       bulkImportClient.execute,

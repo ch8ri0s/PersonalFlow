@@ -21,22 +21,20 @@ import { join } from 'path';
 import { vi } from 'vitest';
 import type { ZodType } from 'zod';
 import { exposed, mainHandlers } from './electronMock';
-import { setHiddenSources } from '../../../helpers/hiddenSourcesMock';
+import {
+  DEFAULT_HIDDEN_SOURCES,
+  setHiddenSources,
+} from '../../../helpers/hiddenSourcesMock';
 import { IPCHandlerFactory } from '../../../../src/electron/handlers/ipcHandlerFactory';
 import {
   registerHandlersWithFactory,
   shutdownHandlers,
 } from '../../../../src/electron/handlers/registerHandlers';
 import { registerEarlyStubHandlers } from '../../../../src/electron/handlers/earlyHandlers';
-import { registerDataSourceHandlers } from '../../../../src/electron/handlers/migrated/dataSourceHandlers';
 import { userSessionManager } from '../../../../src/utils/userSessionManager';
-import { registerMacContactHandlers } from '../../../../src/plugins/apple-contacts/handlers/macContactHandlers';
-import { registerCalendarHandlers } from '../../../../src/plugins/calendar/handlers/calendarHandlers';
-import { registerGmailHandlers } from '../../../../src/plugins/gmail/handlers/gmailHandlers';
-import { registerLinkedInHandlers } from '../../../../src/plugins/linkedin/handlers/linkedinHandlers';
-import { registerExtensionCaptureConsentHandlers } from '../../../../src/plugins/linkedin/extensionCaptureConsent';
-import { registerLinkedInDmaHandlers } from '../../../../src/plugins/linkedin/dma/dmaHandlers';
-import { registerOutlookHandlers } from '../../../../src/plugins/outlook/handlers/outlookHandlers';
+import { PluginRegistry } from '../../../../src/plugins/core/PluginRegistry';
+import type { Plugin } from '../../../../src/plugins/core/types';
+import { createBuiltinPlugins } from '../../../../src/electron/initialization/builtinPlugins';
 
 export interface RegisteredChannel {
   channel: string;
@@ -111,73 +109,111 @@ const fakeWindow = {
 };
 
 /**
- * Plugin handler groups exactly as each plugin's `onLoad` registers them,
- * with auto-stub services. A group that throws fails the boot loudly: a
- * silently missing group would shrink the census.
+ * A plugin context around the real factory. Every host service is an
+ * auto-stub; `ipcFactory` is the real factory, wrapped only to record which
+ * plugin registered each channel; `settings.get` answers "no stored value"
+ * (so every plugin takes its defaults, and the registry's `enabled` check
+ * passes); `db` is the stub db so db-gated plugin features register too.
  */
-function registerPluginGroups(factory: IPCHandlerFactory, hidden: boolean) {
-  const ctx = stubServices();
-  const groups: Array<[string, () => unknown]> = [
-    [
-      'apple-contacts',
-      () => registerMacContactHandlers(factory, stubServices(), {}),
-    ],
-  ];
-  if (!hidden) {
-    groups.push(
-      ['calendar', () => registerCalendarHandlers(factory, stubServices())],
-      ['gmail', () => registerGmailHandlers(factory, stubServices())],
-      [
-        'gmail',
-        () =>
-          registerDataSourceHandlers(
-            factory,
-            stubServices(),
-            'gmail',
-            autoStub()
-          ),
-      ],
-      ['linkedin', () => registerLinkedInHandlers(factory, autoStub(), ctx)],
-      [
-        'linkedin',
-        () => registerExtensionCaptureConsentHandlers(factory, autoStub()),
-      ],
-      [
-        'linkedin',
-        () => registerLinkedInDmaHandlers(factory, autoStub(), ctx, null),
-      ],
-      [
-        'outlook',
-        () =>
-          registerOutlookHandlers(factory, {
-            outlookOAuthService: autoStub(),
-            outlookSyncRunner: autoStub(),
-          }),
-      ]
-    );
+function pluginContext(
+  name: string,
+  factory: IPCHandlerFactory,
+  origins: Map<string, string>
+): any {
+  const ipcFactory = new Proxy(factory, {
+    get(target, prop) {
+      if (prop === 'register') {
+        return (config: { channel: string }) => {
+          origins.set(config.channel, `plugin:${name}`);
+          return target.register(config as never);
+        };
+      }
+      const value = Reflect.get(target, prop);
+      return typeof value === 'function' ? value.bind(target) : value;
+    },
+  });
+  const settings = {
+    get: vi.fn(async () => undefined),
+    set: vi.fn(async () => undefined),
+    getAll: vi.fn(async () => ({})),
+    delete: vi.fn(async () => undefined),
+  };
+  const fixed: Record<string, unknown> = {
+    ipcFactory,
+    settings,
+    db: stubDb(),
+    captureReconciler: null,
+    contactSync: null,
+  };
+  const cache = new Map<PropertyKey, unknown>();
+  return new Proxy(
+    {},
+    {
+      get(_t, prop) {
+        if (typeof prop === 'symbol' || prop === 'then') return undefined;
+        if (prop in fixed) return fixed[prop];
+        if (!cache.has(prop)) cache.set(prop, autoStub());
+        return cache.get(prop);
+      },
+      has: () => true,
+    }
+  );
+}
+
+/**
+ * The plugins exactly as the app loads them: the shipped list
+ * (`createBuiltinPlugins`, the composition root's own list) through a real
+ * `PluginRegistry`, whose `loadAll` applies the AD-31 hidden list and runs
+ * each plugin's real `onLoad`. A plugin added to the app therefore lands in
+ * the census with no change here. A plugin that fails to load fails the boot
+ * loudly: a silently missing plugin would shrink the census.
+ */
+async function loadPlugins(
+  factory: IPCHandlerFactory,
+  hiddenSources: readonly string[],
+  plugins: Plugin[]
+): Promise<{ origins: Map<string, string>; registry: PluginRegistry }> {
+  const registry = new PluginRegistry({ hidden: hiddenSources });
+  const loadErrors = new Map<string, unknown>();
+  for (const plugin of plugins) {
+    // The registry logs and swallows a failed onLoad; keep the cause.
+    const onLoad = plugin.onLoad.bind(plugin);
+    plugin.onLoad = async (ctx) => {
+      try {
+        await onLoad(ctx);
+      } catch (error) {
+        loadErrors.set(plugin.name, error);
+        throw error;
+      }
+    };
+    registry.register(plugin);
   }
   const origins = new Map<string, string>();
-  for (const [name, register] of groups) {
-    const before = new Set(factory.getMetrics().registeredChannels as string[]);
-    register();
-    for (const channel of factory.getMetrics().registeredChannels as string[]) {
-      if (!before.has(channel)) origins.set(channel, `plugin:${name}`);
-    }
+  await registry.loadAll((name) => pluginContext(name, factory, origins));
+  const failed = registry
+    .listPlugins()
+    .filter((p) => p.status !== 'loaded' && p.status !== 'hidden');
+  if (failed.length > 0) {
+    throw new Error(
+      `plugins failed to load in the contract boot: ${failed
+        .map((p) => {
+          const cause = loadErrors.get(p.name);
+          return `${p.name} (${p.status}: ${cause instanceof Error ? (cause.stack ?? cause.message) : String(cause)})`;
+        })
+        .join('; ')}`
+    );
   }
-  return origins;
+  return { origins, registry };
 }
 
 export interface MainBoot {
   channels: Map<string, RegisteredChannel>;
   factories: IPCHandlerFactory[];
+  plugins: PluginRegistry;
   /** The auto-stub services the core handlers were registered with. */
   services: unknown;
 }
 
-/**
- * Boot the main side. `hidden: true` is production (AD-31 list active, only
- * apple-contacts loads); `hidden: false` registers every family in the tree.
- */
 /** Origin tag for channels handled inline in src/main/index.ts. */
 export const MAIN_INDEX_ORIGIN = 'main/index.ts (inline)';
 
@@ -199,8 +235,19 @@ export function mainIndexChannels(): string[] {
   );
 }
 
-export async function bootMain(hidden: boolean): Promise<MainBoot> {
-  setHiddenSources(hidden ? ['gmail', 'linkedin', 'calendar', 'outlook'] : []);
+/** The AD-31 list production ships (pinned to HIDDEN_SOURCES elsewhere). */
+export const PRODUCTION_HIDDEN_SOURCES = DEFAULT_HIDDEN_SOURCES;
+
+/**
+ * Boot the main side with an AD-31 hidden list. `PRODUCTION_HIDDEN_SOURCES`
+ * is production (only apple-contacts loads); `[]` registers every family in
+ * the tree. `extraPlugins` are loaded after the shipped ones (guard tests).
+ */
+export async function bootMain(
+  hiddenSources: readonly string[],
+  extraPlugins: Plugin[] = []
+): Promise<MainBoot> {
+  setHiddenSources(hiddenSources);
   mainHandlers.clear();
 
   const schemas = new Map<string, ZodType | undefined>();
@@ -221,7 +268,11 @@ export async function bootMain(hidden: boolean): Promise<MainBoot> {
     const core = new Set(schemas.keys());
 
     const pluginFactory = new IPCHandlerFactory(userSessionManager as never);
-    const pluginOrigins = registerPluginGroups(pluginFactory, hidden);
+    const { origins: pluginOrigins, registry: plugins } = await loadPlugins(
+      pluginFactory,
+      hiddenSources,
+      [...createBuiltinPlugins(), ...extraPlugins]
+    );
 
     const inline = new Set<string>();
     for (const channel of mainIndexChannels()) {
@@ -250,13 +301,14 @@ export async function bootMain(hidden: boolean): Promise<MainBoot> {
         origin,
       });
     }
-    return { channels, factories: [pluginFactory], services };
+    return { channels, factories: [pluginFactory], plugins, services };
   } finally {
     spy.mockRestore();
   }
 }
 
 export async function shutdownMain(boot: MainBoot): Promise<void> {
+  await boot.plugins.unloadAll();
   for (const f of boot.factories) f.unregisterAll();
   await shutdownHandlers();
   mainHandlers.clear();

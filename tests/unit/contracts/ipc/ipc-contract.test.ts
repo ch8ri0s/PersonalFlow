@@ -31,20 +31,25 @@ vi.mock('../../../../src/shared/hiddenSources', async (importOriginal) =>
 // The renderer-site scan reads the real source tree.
 vi.unmock('fs');
 
-import { writeFileSync } from 'fs';
+import { readdirSync, readFileSync, statSync, writeFileSync } from 'fs';
+import { join, relative } from 'path';
 import {
   bootMain,
+  PRODUCTION_HIDDEN_SOURCES,
   bootRenderer,
   instrumentPreload,
   listPreloadFunctions,
   shutdownMain,
   type MainBoot,
 } from './harness';
+import { createBuiltinPlugins } from '../../../../src/electron/initialization/builtinPlugins';
+import type { Plugin, PluginContext } from '../../../../src/plugins/core/types';
 import { runCase, type CaseOutcome, type ContractCase } from './contract';
 import { allCases } from './cases';
 import { scanRendererSites } from './rendererSites';
 import {
   CHANNEL_ALLOWLIST,
+  HIDDEN_SOURCE_CHANNELS,
   PRELOAD_ALLOWLIST,
   SITE_ALLOWLIST,
 } from './allowlist';
@@ -53,6 +58,12 @@ const cases: ContractCase[] = allCases();
 let boot: MainBoot;
 /** Channels registered with the AD-31 hidden-sources list active. */
 let productionChannels: Set<string>;
+/**
+ * Channel → the one AD-31 hidden source whose list entry keeps it out of
+ * production: it appears when production boots with only that source
+ * unhidden. Computed, never hand-written.
+ */
+const hiddenGate = new Map<string, string>();
 let preloadFunctions: string[];
 const preloadCalls = new Set<string>();
 const outcomes = new Map<ContractCase, CaseOutcome>();
@@ -70,10 +81,25 @@ beforeAll(async () => {
   const kg = await bootRenderer();
   preloadFunctions = listPreloadFunctions(kg);
   instrumentPreload(kg, preloadCalls);
-  const production = await bootMain(true);
+  const production = await bootMain(PRODUCTION_HIDDEN_SOURCES);
   productionChannels = new Set(production.channels.keys());
   await shutdownMain(production);
-  boot = await bootMain(false);
+  for (const source of PRODUCTION_HIDDEN_SOURCES) {
+    const one = await bootMain(
+      PRODUCTION_HIDDEN_SOURCES.filter((s) => s !== source)
+    );
+    for (const channel of one.channels.keys()) {
+      if (productionChannels.has(channel)) continue;
+      hiddenGate.set(
+        channel,
+        hiddenGate.has(channel)
+          ? `${hiddenGate.get(channel)}|${source}`
+          : source
+      );
+    }
+    await shutdownMain(one);
+  }
+  boot = await bootMain([]);
 });
 
 afterAll(async () => {
@@ -103,6 +129,14 @@ describe('IPC contract — renderer → preload → main', () => {
   }
 });
 
+/** Registered channels with neither a case nor an allowlist reason. */
+function uncoveredChannels(live: Iterable<string>): string[] {
+  const covered = new Set(cases.map((c) => c.channel));
+  return [...live]
+    .filter((ch) => !covered.has(ch) && !CHANNEL_ALLOWLIST[ch])
+    .sort();
+}
+
 /** Entries naming something that no longer exists. */
 function stale(allow: Record<string, string>, live: Set<string>): string[] {
   return Object.keys(allow).filter((key) => !live.has(key));
@@ -121,9 +155,7 @@ describe('IPC contract — coverage guard', () => {
   it('every registered channel has a contract case or an allowlist reason', () => {
     const covered = new Set(cases.map((c) => c.channel));
     const live = new Set(boot.channels.keys());
-    const missing = [...live]
-      .filter((ch) => !covered.has(ch) && !CHANNEL_ALLOWLIST[ch])
-      .sort();
+    const missing = uncoveredChannels(live);
     expect(
       missing,
       'add a case in ./cases or an entry in ./allowlist.ts'
@@ -138,6 +170,45 @@ describe('IPC contract — coverage guard', () => {
       redundant,
       'allowlisted but covered by a case: drop the entry'
     ).toEqual([]);
+  });
+
+  it('every case targets a channel production registers, or a declared hidden source', () => {
+    // A case proves its channel in the all-families boot. That alone would
+    // accept a channel production never registers, so each case channel
+    // must also be in the production boot, unless an AD-31 hidden source
+    // gates it — declared in HIDDEN_SOURCE_CHANNELS and matching the gate
+    // recomputed above.
+    const problems: string[] = [];
+    const caseChannels = new Set(
+      cases.map((c) => c.channel).filter((ch) => boot.channels.has(ch))
+    );
+    for (const channel of [...caseChannels].sort()) {
+      const declared = HIDDEN_SOURCE_CHANNELS[channel];
+      const gate = hiddenGate.get(channel);
+      if (productionChannels.has(channel)) {
+        if (declared) {
+          problems.push(
+            `${channel}: registered in production, drop its HIDDEN_SOURCE_CHANNELS entry`
+          );
+        }
+      } else if (!gate) {
+        problems.push(
+          `${channel}: not registered in production, and no single hidden source brings it back`
+        );
+      } else if (declared !== gate) {
+        problems.push(
+          `${channel}: not registered in production (gated by '${gate}'), declared ${declared ? `'${declared}'` : 'nowhere'}`
+        );
+      }
+    }
+    for (const channel of Object.keys(HIDDEN_SOURCE_CHANNELS)) {
+      if (!caseChannels.has(channel)) {
+        problems.push(
+          `${channel}: HIDDEN_SOURCE_CHANNELS entry with no case on a registered channel`
+        );
+      }
+    }
+    expect(problems).toEqual([]);
   });
 
   it('every case names a channel main registers (or is a known mismatch)', () => {
@@ -233,6 +304,7 @@ describe('IPC contract — coverage guard', () => {
             channel: r.channel,
             origin: r.origin,
             production: productionChannels.has(r.channel),
+            hiddenGate: hiddenGate.get(r.channel) ?? null,
             schema: Boolean(r.schema),
             status,
             sites: own.map((c) => c.site),
@@ -280,4 +352,87 @@ describe('IPC contract — coverage guard', () => {
       );
     }
   );
+});
+
+const SRC = join(__dirname, '../../../../src');
+
+function sourceFiles(dir: string, out: string[] = []): string[] {
+  for (const name of readdirSync(dir)) {
+    const path = join(dir, name);
+    if (statSync(path).isDirectory()) sourceFiles(path, out);
+    else if (/\.tsx?$/.test(name) && !/\.(test|spec)\.tsx?$/.test(name)) {
+      out.push(path);
+    }
+  }
+  return out;
+}
+
+// Runs last: it reboots main with an extra plugin, then restores the boot.
+describe('IPC contract — plugin census follows the app', () => {
+  it('loads exactly the plugins the app ships (createBuiltinPlugins)', () => {
+    const shipped = createBuiltinPlugins()
+      .map((p) => p.name)
+      .sort();
+    const loaded = boot.plugins
+      .listPlugins()
+      .map((p) => p.name)
+      .sort();
+    expect(shipped.length).toBeGreaterThan(0);
+    expect(loaded).toEqual(shipped);
+  });
+
+  it('no code outside builtinPlugins.ts constructs a shipped Plugin class', () => {
+    // A plugin registered by the composition root without going through
+    // createBuiltinPlugins() would escape this census.
+    const files = sourceFiles(SRC);
+    const pluginClasses = files.flatMap((f) =>
+      [
+        ...readFileSync(f, 'utf8').matchAll(
+          /class\s+(\w+)(?:\s+extends\s+[\w.]+)?\s+implements\s+[^{]*\bPlugin\b/g
+        ),
+      ].map((m) => m[1])
+    );
+    expect(pluginClasses.length).toBeGreaterThan(0);
+    const outside = files
+      .filter((f) => !f.endsWith(join('initialization', 'builtinPlugins.ts')))
+      .flatMap((f) => {
+        const text = readFileSync(f, 'utf8');
+        return pluginClasses
+          .filter((cls) => new RegExp(`new\\s+${cls}\\s*\\(`).test(text))
+          .map((cls) => `${relative(SRC, f)}: new ${cls}(`);
+      });
+    expect(outside).toEqual([]);
+  });
+
+  it("a new plugin's channels surface as uncovered with no harness change", async () => {
+    const extra: Plugin = {
+      name: 'contract-probe',
+      async onLoad(ctx: PluginContext) {
+        ctx.ipcFactory.register({
+          channel: 'contract-probe:ping',
+          handler: async () => ({ success: true, data: null }),
+        } as never);
+      },
+      async onUnload() {},
+      async healthCheck() {
+        return { ok: true };
+      },
+    };
+    await shutdownMain(boot);
+    try {
+      const probe = await bootMain([], [extra]);
+      try {
+        expect(probe.channels.get('contract-probe:ping')?.origin).toBe(
+          'plugin:contract-probe'
+        );
+        expect(uncoveredChannels(probe.channels.keys())).toEqual([
+          'contract-probe:ping',
+        ]);
+      } finally {
+        await shutdownMain(probe);
+      }
+    } finally {
+      boot = await bootMain([]);
+    }
+  });
 });

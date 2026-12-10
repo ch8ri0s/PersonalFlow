@@ -403,3 +403,69 @@ export const SITE_ALLOWLIST: Record<string, string> = {
   'kg.removeAllListeners':
     'push-event subscription (main \u2192 renderer via ipcRenderer.on), not an invoke channel \u2014 outside this request/response contract',
 };
+
+/**
+ * Channels a contract case targets that production never registers, because
+ * an AD-31 hidden source keeps them out (src/shared/hiddenSources.ts). The
+ * value is the source that gates the channel (`a|b`: registered while any of
+ * them is unhidden). The guard recomputes the gate by booting production with
+ * one source unhidden at a time: an undeclared, mis-attributed or stale entry
+ * fails, so a channel that silently drops out of production registration
+ * cannot pass as covered.
+ */
+export const HIDDEN_SOURCE_CHANNELS: Record<string, string> = {
+  'calendar:connect': 'calendar',
+  'calendar:disconnect': 'calendar',
+  'calendar:getStatus': 'calendar',
+  'calendar:refresh': 'calendar',
+  'gmail:completeOAuth': 'gmail',
+  'gmail:disconnect': 'gmail',
+  'gmail:forceReloadCredentials': 'gmail',
+  'gmail:getContactSuggestions': 'gmail',
+  'gmail:getRecentEmails': 'gmail',
+  'gmail:getStatus': 'gmail',
+  'gmail:getUpcomingEvents': 'gmail',
+  'gmail:refresh': 'gmail',
+  'gmail:rejectSuggestion': 'gmail',
+  'gmail:scan:cancel': 'gmail',
+  'gmail:scan:createSuggestions': 'gmail',
+  'gmail:scan:last-timestamp': 'gmail',
+  'gmail:scan:progress': 'gmail',
+  'gmail:scan:start': 'gmail',
+  'gmail:startOAuth': 'gmail',
+  'kg:linkedin-tab:apply-diff': 'linkedin',
+  'kg:linkedin-tab:attach': 'linkedin',
+  'kg:linkedin-tab:check-updates': 'linkedin',
+  'kg:linkedin-tab:detach': 'linkedin',
+  'kg:linkedin-tab:enrich': 'linkedin',
+  'kg:linkedin-tab:focus': 'linkedin',
+  'kg:linkedin-tab:navigate-search': 'linkedin',
+  'kg:linkedin-tab:resize': 'linkedin',
+  'kg:linkedin-tab:sign-out': 'linkedin',
+  'kg:linkedin-tab:status': 'linkedin',
+  'kg:workflow:runEmailTagExtraction': 'gmail|calendar',
+  'linkedin:disconnect': 'linkedin',
+  'linkedin:dmaDisconnect': 'linkedin',
+  'linkedin:dmaGetStatus': 'linkedin',
+  'linkedin:dmaSetAttestation': 'linkedin',
+  'linkedin:dmaSetAutoSync': 'linkedin',
+  'linkedin:dmaSetCadence': 'linkedin',
+  'linkedin:dmaStartOAuth': 'linkedin',
+  'linkedin:getApiPort': 'linkedin',
+  'linkedin:getCaptureDiagnostics': 'linkedin',
+  'linkedin:getExtensionCaptureConsent': 'linkedin',
+  'linkedin:getStatus': 'linkedin',
+  'linkedin:healthCheck': 'linkedin',
+  'linkedin:openExtensionFolder': 'linkedin',
+  'linkedin:searchWithManualSelection': 'linkedin',
+  'linkedin:setExtensionCaptureConsent': 'linkedin',
+  'linkedin:startOAuth': 'linkedin',
+  'outlook:disconnect': 'outlook',
+  'outlook:getAppRegistration': 'outlook',
+  'outlook:getStatus': 'outlook',
+  'outlook:getSyncHealth': 'outlook',
+  'outlook:getSyncStatus': 'outlook',
+  'outlook:setAppRegistration': 'outlook',
+  'outlook:startOAuth': 'outlook',
+  'outlook:sync': 'outlook',
+};

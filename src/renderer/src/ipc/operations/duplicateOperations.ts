@@ -242,8 +242,11 @@ export interface DuplicateOperations {
 }
 
 /**
- * Extended duplicate operations using direct window.kg.duplicate API
- * These mirror the preload duplicateAPI methods directly
+ * Duplicate operations over window.kg.duplicate. Params here are camelCase:
+ * duplicateDirectClient snake-cases every key on the way out, and the
+ * preload (src/main/preload/duplicate.ts) reads the snake_case form. The
+ * exception is pinField / unpinField, which go through the no-transform
+ * duplicatePinClient, so their camelCase keys reach the preload unchanged.
  */
 export interface DuplicateDirectOperations {
   /**

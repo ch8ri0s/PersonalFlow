@@ -76,11 +76,7 @@ import {
   getHandlerMetrics,
 } from '../../../src/electron/handlers/registerHandlers';
 import { PluginRegistry } from '../../../src/plugins/core/PluginRegistry';
-import { GmailPlugin } from '../../../src/plugins/gmail/index';
-import { LinkedInPlugin } from '../../../src/plugins/linkedin/index';
-import { CalendarPlugin } from '../../../src/plugins/calendar/index';
-import { OutlookPlugin } from '../../../src/plugins/outlook/index';
-import { AppleContactsPlugin } from '../../../src/plugins/apple-contacts/index';
+import { createBuiltinPlugins } from '../../../src/electron/initialization/builtinPlugins';
 import type { PluginContext } from '../../../src/plugins/core/types';
 
 /** A channel belongs to a hidden family when it names a hidden source anywhere
@@ -157,13 +153,8 @@ describe('hidden sources — core handler boot (AD-31, AD-20)', () => {
 });
 
 describe('hidden sources — plugin boot (AD-31)', () => {
-  const plugins = [
-    new GmailPlugin(),
-    new LinkedInPlugin(),
-    new AppleContactsPlugin(),
-    new CalendarPlugin(),
-    new OutlookPlugin(),
-  ];
+  // The app's own list, so a new plugin is held to AD-31 here too.
+  const plugins = createBuiltinPlugins();
 
   beforeEach(() => {
     for (const plugin of plugins) {
@@ -179,7 +170,7 @@ describe('hidden sources — plugin boot (AD-31)', () => {
     const registry = new PluginRegistry({ hidden });
     for (const plugin of plugins) registry.register(plugin);
     const contextFactory = vi.fn(
-      () =>
+      (_pluginName: string) =>
         ({
           // A stored override must not matter: every plugin says "enabled".
           settings: { get: vi.fn().mockResolvedValue(true), set: vi.fn() },

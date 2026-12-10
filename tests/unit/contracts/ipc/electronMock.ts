@@ -86,6 +86,11 @@ export const app = {
   on: vi.fn(),
   once: vi.fn(),
   removeListener: vi.fn(),
+  // Plugin onLoad paths (OAuth redirect handler) register the app scheme.
+  setAsDefaultProtocolClient: vi.fn(() => true),
+  isDefaultProtocolClient: vi.fn(() => false),
+  removeAsDefaultProtocolClient: vi.fn(() => true),
+  requestSingleInstanceLock: vi.fn(() => true),
 };
 export const safeStorage = {
   isEncryptionAvailable: vi.fn().mockReturnValue(false),

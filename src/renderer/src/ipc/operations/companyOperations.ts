@@ -212,9 +212,9 @@ export interface CompanyOperations {
    * Start bulk company enrichment
    * Channel: company:bulkEnrichment
    */
-  bulkEnrichment: (
-    selectedCompanyIds: string[]
-  ) => Promise<ServiceResult<unknown>>;
+  bulkEnrichment: (params: {
+    selectedCompanyIds: string[];
+  }) => Promise<ServiceResult<unknown>>;
 
   /**
    * Extract companies for review

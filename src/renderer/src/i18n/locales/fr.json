@@ -4071,6 +4071,10 @@
     "inputPlaceholder": "Posez-moi une question sur vos données CRM...",
     "sendLabel": "Envoyer le message",
     "localAiNotReady": "Je n'ai pas pu traiter ce message car l'IA locale n'est pas encore prête ; l'avis au-dessus de la zone de saisie indique ce qui manque.",
+    "localAiNotReadyKept": "Je n'ai pas pu traiter ce message car l'IA locale n'est pas encore prête. Votre texte est de retour dans la zone de saisie ; l'avis au-dessus indique ce qui manque.",
+    "extract": {
+      "tooLong": "Ce message est trop long pour être traité en une fois. Votre texte est de retour dans la zone de saisie : raccourcissez-le ou découpez-le, puis renvoyez-le."
+    },
     "clarifyDefault": "Je n'ai pas pu extraire suffisamment d'informations. Veuillez inclure un nom, un email ou une entreprise.",
     "extractionError": "Une erreur est survenue lors de l'extraction. Veuillez réessayer.",
     "confirmSuccess": "Contact créé avec succès !",

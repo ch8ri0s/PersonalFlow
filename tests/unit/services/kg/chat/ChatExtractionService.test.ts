@@ -458,3 +458,45 @@ describe('ChatExtractionService', () => {
     });
   });
 });
+
+describe('ChatExtractionService — local AI readiness (Story 91.7)', () => {
+  function build(ready: () => Promise<boolean>) {
+    const intelligenceService = {
+      extractEntities: vi.fn().mockResolvedValue({ success: true, data: [] }),
+    };
+    const llmRegistry = {
+      generateObject: vi.fn(),
+      generateText: vi.fn(),
+      classifySender: vi.fn(),
+    };
+    const service = new ChatExtractionService({
+      intelligenceService,
+      searchService: { findDuplicates: vi.fn() },
+      llmRegistry: llmRegistry as any,
+      readiness: { isGenerationReady: ready },
+    });
+    return { service, intelligenceService, llmRegistry };
+  }
+
+  it('not ready: skips the port, falls through to heuristic extraction and asks to clarify', async () => {
+    const { service, intelligenceService, llmRegistry } = build(
+      async () => false
+    );
+    const result = await service.extractFromMessage(
+      'some pasted notes without a clear contact'
+    );
+    expect(llmRegistry.generateObject).not.toHaveBeenCalled();
+    expect(intelligenceService.extractEntities).toHaveBeenCalledTimes(1);
+    expect(result.success).toBe(true);
+    expect(result.data?.action).toBe('clarify');
+  });
+
+  it('ready: chat extraction goes through the port with task extraction', async () => {
+    const { service, llmRegistry } = build(async () => true);
+    llmRegistry.generateObject.mockResolvedValue({ output: { entities: [] } });
+    await service.extractFromMessage('Met John Doe from Acme yesterday');
+    expect(llmRegistry.generateObject).toHaveBeenCalledWith(
+      expect.objectContaining({ task: 'extraction' })
+    );
+  });
+});

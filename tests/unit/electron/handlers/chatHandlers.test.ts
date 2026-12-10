@@ -176,6 +176,37 @@ describe('chatHandlers', () => {
       expect(options).not.toHaveProperty('model');
     });
 
+    it('passes a readiness gate over the local AI status reader (Story 91.7)', async () => {
+      const getLocalAIStatus = vi
+        .fn()
+        .mockResolvedValueOnce({ state: 'not_running' })
+        .mockResolvedValueOnce({ state: 'ready' });
+      extractForChatMock.mockResolvedValue({
+        success: true,
+        data: { kind: 'single', result: { action: 'clarify', fields: {} } },
+      });
+      registerChatHandlers(
+        mockFactory as any,
+        {
+          ...mockServices,
+          llmRegistry: {
+            generateText: vi.fn(),
+            generateObject: vi.fn(),
+            classifySender: vi.fn(),
+          },
+          aiProviderManager: { getLocalAIStatus },
+        } as any
+      );
+
+      await registeredHandlers
+        .get('kg:chat:extract')!
+        .handler({ message: 'Add John Doe' }, {}, { userId: 'test-user' });
+
+      const options = extractionCtorMock.mock.calls[0][0];
+      await expect(options.readiness.isGenerationReady()).resolves.toBe(false);
+      await expect(options.readiness.isGenerationReady()).resolves.toBe(true);
+    });
+
     it('should return SERVICE_UNAVAILABLE when intelligence service is missing', async () => {
       const servicesWithoutIntel = {
         ...mockServices,

@@ -1329,6 +1329,9 @@ i18n.use(initReactI18next).init({
           inputPlaceholder: enLocale.chat.inputPlaceholder,
           sendLabel: enLocale.chat.sendLabel,
           localAiNotReady: enLocale.chat.localAiNotReady,
+          // Story 91.7: kept-text reply and the extraction over-cap line.
+          localAiNotReadyKept: enLocale.chat.localAiNotReadyKept,
+          extract: enLocale.chat.extract,
           // Story 91.5: query replies (no provider, too long, no results).
           query: enLocale.chat.query,
           clarifyDefault:

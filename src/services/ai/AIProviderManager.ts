@@ -134,8 +134,10 @@ export class AIProviderManager implements GenerationPort {
       if (this.config.preferredProvider !== 'auto') return;
       this.selectActiveProvider().catch(() => undefined);
     });
-    this.promptServices = new OllamaPromptServices(this.ollama, (text) =>
-      this.generateEmbedding(text)
+    this.promptServices = new OllamaPromptServices(
+      this.ollama,
+      (text) => this.generateEmbedding(text),
+      () => this.isLocalAIReady()
     );
   }
 

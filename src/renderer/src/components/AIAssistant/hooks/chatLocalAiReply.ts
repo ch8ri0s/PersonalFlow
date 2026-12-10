@@ -41,3 +41,30 @@ export async function buildFailedSendReply(
   }
   return buildErrorMessage(t);
 }
+
+/**
+ * Story 91.7 — the final reply to a sent message. A failed reply, or an
+ * extraction clarify reply (nothing extracted), re-reads the local AI
+ * status. When it is not `ready`, an extraction reply that keeps the text
+ * becomes `chat.localAiNotReadyKept` (the text is back in the input), any
+ * other failure `chat.localAiNotReady`. Otherwise the reply is unchanged.
+ * `keepInput` survives the swap. Never throws.
+ */
+export async function resolveSendReply(
+  reply: ChatMessageData,
+  t: TFunction
+): Promise<ChatMessageData> {
+  const reread = reply.failed === true || reply.keepInput === 'clarify';
+  if (!reread) return reply;
+  if (!reply.keepInput) return buildFailedSendReply(t);
+  if (await isLocalAINotReady()) {
+    return {
+      ...assistantMsg(
+        `local-ai-not-ready-${Date.now()}`,
+        t('chat.localAiNotReadyKept')
+      ),
+      keepInput: reply.keepInput,
+    };
+  }
+  return reply;
+}

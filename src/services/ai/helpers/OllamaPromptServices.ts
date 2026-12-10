@@ -10,6 +10,11 @@
  * - dedup failure → embedding cosine on the local Transformers embeddings;
  * - sender classification failure → `business_contact` / 0.
  *
+ * Readiness gate (Story 91.7): with an `isReady` check that does not answer
+ * `true` (or throws), extraction returns `[]` and sender classification the
+ * fallback WITHOUT calling the port and without logging above debug. Dedup
+ * is not gated here (Story 91.8). No gate (tests, old wiring) → as before.
+ *
  * Extracted from AIProviderManager to keep that file under max-lines.
  */
 import type { Entity } from '../../kg/EntityService.types';
@@ -34,6 +39,7 @@ import {
 } from './TransformersHelpers';
 
 type EmbedFn = (text: string) => Promise<Float32Array | number[]>;
+type ReadyFn = () => Promise<boolean>;
 
 const SENDER_FALLBACK: SenderClassificationResult = {
   classification: 'business_contact',
@@ -47,7 +53,9 @@ export class OllamaPromptServices {
 
   constructor(
     generator: TextGenerator,
-    private readonly embed: EmbedFn
+    private readonly embed: EmbedFn,
+    /** `state === 'ready'` from the one status read; absent → no gate. */
+    private readonly isReady?: ReadyFn
   ) {
     this.extraction = new EntityExtractionService(
       createOllamaTextGeneration(generator, 'extraction')
@@ -64,6 +72,7 @@ export class OllamaPromptServices {
     text: string,
     entityTypes: string[]
   ): Promise<Entity[]> {
+    if (!(await this.generationReady('extractEntities'))) return [];
     const result = await this.extraction.extractEntitiesWithLLM(
       text,
       entityTypes
@@ -104,9 +113,27 @@ export class OllamaPromptServices {
   async classifySender(
     input: SenderClassificationInput
   ): Promise<SenderClassificationResult> {
+    if (!(await this.generationReady('classifySender'))) {
+      return { ...SENDER_FALLBACK };
+    }
     const result = await this.senderClassification.classifySenderWithLLM(input);
     if (!result.success || !result.data) return { ...SENDER_FALLBACK };
     return result.data;
+  }
+
+  /** True when ungated or the status reads `ready`; a throwing read is not ready. */
+  private async generationReady(operation: string): Promise<boolean> {
+    if (!this.isReady) return true;
+    let ready = false;
+    try {
+      ready = await this.isReady();
+    } catch {
+      ready = false;
+    }
+    if (!ready) {
+      logger.debug(`${operation}: local AI not ready, skipping the model`);
+    }
+    return ready;
   }
 
   /** Embedding-only comparison when LLM dedup cannot answer. */

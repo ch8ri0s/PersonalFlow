@@ -189,7 +189,16 @@ async function loadPlugins(
     registry.register(plugin);
   }
   const origins = new Map<string, string>();
-  await registry.loadAll((name) => pluginContext(name, factory, origins));
+  // The app ships for macOS, and some plugins skip onLoad elsewhere
+  // (apple-contacts). Load as the shipped platform wherever the suite runs,
+  // so the census is production's on a Linux CI runner too.
+  const platform = Object.getOwnPropertyDescriptor(process, 'platform')!;
+  Object.defineProperty(process, 'platform', { ...platform, value: 'darwin' });
+  try {
+    await registry.loadAll((name) => pluginContext(name, factory, origins));
+  } finally {
+    Object.defineProperty(process, 'platform', platform);
+  }
   const failed = registry
     .listPlugins()
     .filter((p) => p.status !== 'loaded' && p.status !== 'hidden');

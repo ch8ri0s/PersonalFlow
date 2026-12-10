@@ -4,8 +4,9 @@
  * renderer: state labels (text, not colour alone), Enable / Ignore on a
  * pending host, Revoke with a confirmation, re-Enable, a tool mode change,
  * Direct disabled, the merge line, redaction and Summaries Only, the empty
- * state and a load failure. Writes go through `kg:privacy:*` only; the IPC
- * bridge (`window.kg.invoke`) is mocked, so params arrive snake_case.
+ * state and a load failure. Writes go through `kg:privacy:*` (Approve and,
+ * since Story 92.8, Revoke through `kg:settings:*`); the IPC bridge
+ * (`window.kg.invoke`) is mocked, so params arrive snake_case.
  */
 import React from 'react';
 import {
@@ -28,6 +29,19 @@ const hosts = en.settings.integrations.mcp.hosts;
 const approveCopy = en.onboarding.assistant.approve;
 const confirmCopy = en.onboarding.assistant.confirm;
 let approveFails = false;
+let revokeFails = false;
+/** Main refuses a retry although the host is still revoked. */
+let retryRefused = false;
+type Removal = Record<string, unknown>;
+const noRowRemoval = (host: string): Removal => ({
+  host_id: host,
+  server: { status: 'manual', reason: 'no_row', path: null },
+  skills: { status: 'skipped' },
+});
+/** What main's removal answers for a revoke (Story 92.8). */
+let revokeRemoval: (host: string) => Removal = noRowRemoval;
+/** What main's removal answers for a retry (`retry_removal`). */
+let retryRemoval: (host: string) => Removal = noRowRemoval;
 type Callback = (...args: unknown[]) => void;
 let listeners: Map<string, Callback>;
 
@@ -90,6 +104,32 @@ function mockIpc(initial: Grant[] | 'fail' | 'throw') {
           },
         };
       }
+      if (channel === 'kg:settings:revokeAssistant') {
+        // Story 92.8: codes, not a grant (the matrix reloads).
+        const refused = {
+          success: true,
+          data: { consent: { status: 'failed' }, removal: null },
+        };
+        if (params?.retry_removal) {
+          if (retryRefused || current.state !== 'revoked') return refused;
+          return {
+            success: true,
+            data: {
+              consent: { status: 'revoked', outcome: 'already' },
+              removal: retryRemoval(host),
+            },
+          };
+        }
+        if (revokeFails) return refused;
+        store.set(host, { ...current, state: 'revoked' });
+        return {
+          success: true,
+          data: {
+            consent: { status: 'revoked', outcome: 'revoked' },
+            removal: revokeRemoval(host),
+          },
+        };
+      }
       if (channel === 'kg:privacy:grantConsent') {
         next = { ...current, state: 'enabled' };
       } else if (channel === 'kg:privacy:revokeConsent') {
@@ -149,6 +189,10 @@ describe('AgentHostMatrix (Story 71.4)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     approveFails = false;
+    revokeFails = false;
+    retryRefused = false;
+    revokeRemoval = noRowRemoval;
+    retryRemoval = noRowRemoval;
     listeners = new Map();
     vi.mocked(window.kg.on).mockImplementation(
       (channel: string, cb: Callback) => {
@@ -366,13 +410,13 @@ describe('AgentHostMatrix (Story 71.4)', () => {
       fireEvent.click(screen.getByTestId('agent-host-revoke-confirm'));
     });
     expect(writes()).toEqual([
-      [
-        'kg:privacy:revokeConsent',
-        { integration_type: 'agent_host', host_id: 'cursor' },
-      ],
+      ['kg:settings:revokeAssistant', { host_id: 'cursor' }],
     ]);
-    expect(screen.getByTestId('agent-host-state-cursor')).toHaveTextContent(
-      hosts.state.revoked
+    // The revoke answers codes: the list re-reads the grant.
+    await waitFor(() =>
+      expect(screen.getByTestId('agent-host-state-cursor')).toHaveTextContent(
+        hosts.state.revoked
+      )
     );
     expect(
       screen.getByTestId('agent-host-state-claude-code')
@@ -675,6 +719,331 @@ describe('AgentHostMatrix (Story 71.4)', () => {
     expect(screen.getByTestId('agent-host-state-cursor')).toHaveTextContent(
       hosts.state.enabled
     );
+  });
+
+  describe('Revoke removes the entry (Story 92.8)', () => {
+    const CODEX_PATH = '/Users/u/.codex/config.toml';
+    const CLAUDE_PATH =
+      '/Users/u/Library/Application Support/Claude/claude_desktop_config.json';
+    const cleanup = hosts.cleanup;
+
+    async function revokeHost(hostId: string) {
+      await act(async () => {
+        fireEvent.click(screen.getByTestId(`agent-host-revoke-${hostId}`));
+      });
+      await act(async () => {
+        fireEvent.click(screen.getByTestId('agent-host-revoke-confirm'));
+      });
+    }
+
+    it('the confirmation for codex-cli says the entry and skills go, and that ChatGPT and Codex disconnect together', async () => {
+      mockIpc([grant('codex-cli', 'enabled')]);
+      await renderMatrix();
+      await act(async () => {
+        fireEvent.click(screen.getByTestId('agent-host-revoke-codex-cli'));
+      });
+      const dialog = await screen.findByTestId('agent-host-revoke-dialog');
+      const host = hosts.hostLabels['codex-cli'];
+      expect(dialog).toHaveTextContent(
+        hosts.revokeConfirm.description.replaceAll('{{host}}', host)
+      );
+      expect(dialog).toHaveTextContent(
+        hosts.revokeConfirm.removesEntry.replaceAll('{{host}}', host)
+      );
+      expect(dialog).toHaveTextContent(hosts.revokeConfirm.sharedConnection);
+    });
+
+    it('Claude Desktop: entry sentence, no shared-connection sentence; Other: neither', async () => {
+      mockIpc([
+        grant('claude-desktop', 'enabled'),
+        grant('other-assistant', 'enabled'),
+      ]);
+      await renderMatrix();
+      await act(async () => {
+        fireEvent.click(screen.getByTestId('agent-host-revoke-claude-desktop'));
+      });
+      let dialog = await screen.findByTestId('agent-host-revoke-dialog');
+      expect(
+        within(dialog).getByTestId(
+          'agent-host-revoke-revokeConfirm.removesEntry'
+        )
+      ).toBeInTheDocument();
+      expect(
+        within(dialog).queryByTestId(
+          'agent-host-revoke-revokeConfirm.sharedConnection'
+        )
+      ).toBeNull();
+      await act(async () => {
+        fireEvent.click(screen.getByTestId('agent-host-revoke-cancel'));
+      });
+      await act(async () => {
+        fireEvent.click(
+          screen.getByTestId('agent-host-revoke-other-assistant')
+        );
+      });
+      dialog = await screen.findByTestId('agent-host-revoke-dialog');
+      expect(
+        within(dialog).queryByTestId(
+          'agent-host-revoke-revokeConfirm.removesEntry'
+        )
+      ).toBeNull();
+      expect(dialog).toHaveTextContent(
+        hosts.revokeConfirm.description.replaceAll(
+          '{{host}}',
+          hosts.hostLabels['other-assistant']
+        )
+      );
+    });
+
+    it('Codex: the row says the entry and the skills were removed', async () => {
+      revokeRemoval = (host) => ({
+        host_id: host,
+        server: { status: 'removed', path: CODEX_PATH, backup_path: null },
+        skills: { status: 'removed', path: '/Users/u/.agents/skills' },
+      });
+      mockIpc([grant('codex-cli', 'enabled')]);
+      await renderMatrix();
+      await revokeHost('codex-cli');
+      const box = await screen.findByTestId('agent-host-cleanup-codex-cli');
+      expect(box).toHaveAttribute('role', 'status');
+      expect(
+        screen.getByTestId('agent-host-cleanup-codex-cli-server')
+      ).toHaveTextContent(
+        cleanup.serverRemoved.replace('{{path}}', CODEX_PATH)
+      );
+      expect(
+        screen.getByTestId('agent-host-cleanup-codex-cli-skills')
+      ).toHaveTextContent(
+        cleanup.skillsRemoved.replace('{{path}}', '/Users/u/.agents/skills')
+      );
+      expect(
+        screen.queryByTestId('agent-host-cleanup-retry-codex-cli')
+      ).toBeNull();
+    });
+
+    it('Claude Desktop: the skills are a step by hand (Customize > Skills)', async () => {
+      revokeRemoval = (host) => ({
+        host_id: host,
+        server: { status: 'removed', path: CLAUDE_PATH, backup_path: 'b' },
+        skills: { status: 'manual', path: null },
+      });
+      mockIpc([grant('claude-desktop', 'enabled')]);
+      await renderMatrix();
+      await revokeHost('claude-desktop');
+      expect(
+        await screen.findByTestId('agent-host-cleanup-claude-desktop-skills')
+      ).toHaveTextContent(cleanup.claudeSkills);
+    });
+
+    it('an entry under another key is named with its path for removal by hand', async () => {
+      revokeRemoval = (host) => ({
+        host_id: host,
+        server: {
+          status: 'manual',
+          reason: 'other_key',
+          path: CLAUDE_PATH,
+          existing_key: 'personalflow-mcpb',
+        },
+        skills: { status: 'manual', path: null },
+      });
+      mockIpc([grant('claude-desktop', 'enabled')]);
+      await renderMatrix();
+      await revokeHost('claude-desktop');
+      const line = await screen.findByTestId(
+        'agent-host-cleanup-claude-desktop-server'
+      );
+      expect(line).toHaveTextContent('personalflow-mcpb');
+      expect(line).toHaveTextContent(CLAUDE_PATH);
+      expect(line).toHaveAttribute('data-kind', 'manual');
+    });
+
+    it('a host without a config writer says to remove PersonalFLOW from its settings', async () => {
+      mockIpc([grant('cursor', 'enabled')]);
+      await renderMatrix();
+      await revokeHost('cursor');
+      expect(
+        await screen.findByTestId('agent-host-cleanup-cursor-server')
+      ).toHaveTextContent(cleanup.noRow.replace('{{host}}', 'Cursor'));
+    });
+
+    it('a failed removal: the grant stays revoked, the leftover is announced assertively, Try again retries only the removal', async () => {
+      revokeRemoval = (host) => ({
+        host_id: host,
+        server: {
+          status: 'failed',
+          code: 'CONFIG_READ_ONLY',
+          retryable: true,
+          path: CODEX_PATH,
+        },
+        skills: { status: 'removed', path: '/Users/u/.agents/skills' },
+      });
+      retryRemoval = (host) => ({
+        host_id: host,
+        server: { status: 'removed', path: CODEX_PATH, backup_path: null },
+        skills: { status: 'absent', path: '/Users/u/.agents/skills' },
+      });
+      mockIpc([
+        grant('codex-cli', 'enabled'),
+        grant('claude-desktop', 'enabled'),
+      ]);
+      await renderMatrix();
+      await revokeHost('codex-cli');
+      const box = await screen.findByTestId('agent-host-cleanup-codex-cli');
+      expect(box).toHaveAttribute('role', 'alert');
+      expect(box.className).not.toMatch(/destructive|red/);
+      const leftover = screen.getByTestId(
+        'agent-host-cleanup-codex-cli-server'
+      );
+      expect(leftover).toHaveTextContent(CODEX_PATH);
+      expect(leftover).toHaveTextContent(cleanup.reasons.CONFIG_READ_ONLY);
+      await waitFor(() =>
+        expect(
+          screen.getByTestId('agent-host-state-codex-cli')
+        ).toHaveTextContent(hosts.state.revoked)
+      );
+      // The other assistant keeps working.
+      expect(
+        screen.getByTestId('agent-host-state-claude-desktop')
+      ).toHaveTextContent(hosts.state.enabled);
+
+      mockInvoke.mockClear();
+      await act(async () => {
+        fireEvent.click(
+          screen.getByTestId('agent-host-cleanup-retry-codex-cli')
+        );
+      });
+      expect(writes()).toEqual([
+        [
+          'kg:settings:revokeAssistant',
+          { host_id: 'codex-cli', retry_removal: true },
+        ],
+      ]);
+      await waitFor(() =>
+        expect(
+          screen.getByTestId('agent-host-cleanup-codex-cli-server')
+        ).toHaveAttribute('data-kind', 'removed')
+      );
+      expect(
+        screen.queryByTestId('agent-host-cleanup-retry-codex-cli')
+      ).toBeNull();
+    });
+
+    const readOnlyLeftover = (host: string) => ({
+      host_id: host,
+      server: {
+        status: 'failed',
+        code: 'CONFIG_READ_ONLY',
+        retryable: true,
+        path: CODEX_PATH,
+      },
+      skills: { status: 'absent', path: '/Users/u/.agents/skills' },
+    });
+
+    it('a refused retry keeps the leftover and its Try again, and says the update failed', async () => {
+      revokeRemoval = readOnlyLeftover;
+      retryRefused = true;
+      mockIpc([grant('codex-cli', 'enabled')]);
+      await renderMatrix();
+      await revokeHost('codex-cli');
+      await screen.findByTestId('agent-host-cleanup-retry-codex-cli');
+      await act(async () => {
+        fireEvent.click(
+          screen.getByTestId('agent-host-cleanup-retry-codex-cli')
+        );
+      });
+      expect(screen.getByTestId('agent-host-note')).toHaveTextContent(
+        hosts.notes.updateFailed
+      );
+      expect(
+        screen.getByTestId('agent-host-cleanup-codex-cli-server')
+      ).toHaveAttribute('data-kind', 'leftover');
+      expect(
+        screen.getByTestId('agent-host-cleanup-retry-codex-cli')
+      ).toBeInTheDocument();
+    });
+
+    it('a retry that leaves nothing says so in the note', async () => {
+      revokeRemoval = readOnlyLeftover;
+      retryRemoval = (host) => ({
+        host_id: host,
+        server: { status: 'absent', path: CODEX_PATH },
+        skills: { status: 'absent', path: '/Users/u/.agents/skills' },
+      });
+      mockIpc([grant('codex-cli', 'enabled')]);
+      await renderMatrix();
+      await revokeHost('codex-cli');
+      await screen.findByTestId('agent-host-cleanup-retry-codex-cli');
+      await act(async () => {
+        fireEvent.click(
+          screen.getByTestId('agent-host-cleanup-retry-codex-cli')
+        );
+      });
+      expect(screen.queryByTestId('agent-host-cleanup-codex-cli')).toBeNull();
+      expect(screen.getByTestId('agent-host-note')).toHaveTextContent(
+        cleanup.nothingLeft.replace('{{host}}', hosts.hostLabels['codex-cli'])
+      );
+    });
+
+    it('a retry with the same leftover remounts the alert (re-announced)', async () => {
+      revokeRemoval = readOnlyLeftover;
+      retryRemoval = readOnlyLeftover;
+      mockIpc([grant('codex-cli', 'enabled')]);
+      await renderMatrix();
+      await revokeHost('codex-cli');
+      const first = await screen.findByTestId('agent-host-cleanup-codex-cli');
+      await act(async () => {
+        fireEvent.click(
+          screen.getByTestId('agent-host-cleanup-retry-codex-cli')
+        );
+      });
+      const second = screen.getByTestId('agent-host-cleanup-codex-cli');
+      expect(second).toHaveAttribute('role', 'alert');
+      expect(second).not.toBe(first);
+    });
+
+    it('a failed revoke says the update failed and shows no cleanup', async () => {
+      revokeFails = true;
+      mockIpc([grant('codex-cli', 'enabled')]);
+      await renderMatrix();
+      await revokeHost('codex-cli');
+      expect(screen.getByTestId('agent-host-note')).toHaveTextContent(
+        hosts.notes.updateFailed
+      );
+      expect(screen.queryByTestId('agent-host-cleanup-codex-cli')).toBeNull();
+      expect(
+        screen.getByTestId('agent-host-state-codex-cli')
+      ).toHaveTextContent(hosts.state.enabled);
+    });
+
+    it('the leftover goes away once the host is enabled again', async () => {
+      revokeRemoval = (host) => ({
+        host_id: host,
+        server: {
+          status: 'failed',
+          code: 'CONFIG_MALFORMED',
+          retryable: true,
+          path: CODEX_PATH,
+        },
+        skills: { status: 'absent', path: '/Users/u/.agents/skills' },
+      });
+      mockIpc([grant('codex-cli', 'enabled')]);
+      await renderMatrix();
+      await revokeHost('codex-cli');
+      expect(
+        await screen.findByTestId('agent-host-cleanup-codex-cli')
+      ).toBeInTheDocument();
+      await waitFor(() =>
+        expect(
+          screen.getByTestId('agent-host-enable-codex-cli')
+        ).toBeInTheDocument()
+      );
+      await act(async () => {
+        fireEvent.click(screen.getByTestId('agent-host-enable-codex-cli'));
+      });
+      await waitFor(() =>
+        expect(screen.queryByTestId('agent-host-cleanup-codex-cli')).toBeNull()
+      );
+    });
   });
 
   it('has matching en and fr keys for the matrix', () => {

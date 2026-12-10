@@ -112,7 +112,7 @@ export function useLocalAIGuideStatus(
   useGatedInterval(!status || !STATEMENT_STATES.has(status.state), () => {
     if (readsInFlightRef.current > 0) return;
     readsInFlightRef.current += 1;
-    recheck().finally(() => {
+    void recheck().finally(() => {
       readsInFlightRef.current -= 1;
     });
   });

@@ -30,7 +30,7 @@ const copy = en.onboarding.assistant;
 const mockInvoke = window.kg.invoke as ReturnType<typeof vi.fn>;
 
 const CONSENT_WRITES =
-  /^kg:(settings:(update|set|batchUpdate|delete)|privacy:(grantConsent|revokeConsent|updateAgentHostGrant))$/;
+  /^kg:(settings:(update|set|batchUpdate|delete|revokeAssistant)|privacy:(grantConsent|revokeConsent|updateAgentHostGrant))$/;
 
 const darwinRows = [
   {

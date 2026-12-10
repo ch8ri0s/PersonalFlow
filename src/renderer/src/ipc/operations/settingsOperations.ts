@@ -153,6 +153,52 @@ export type ApprovableHostId = Exclude<
   'legacy-unnamed' | 'chatgpt-desktop'
 >;
 
+/** Why a removal step is left for the user (Story 92.8). */
+export type AssistantRemovalManualReason =
+  'other_key' | 'not_ours' | 'unsupported_layout' | 'no_row';
+
+/** The config-file step of revoking an assistant (Story 92.8). */
+export type AssistantRemovalServerStep =
+  | {
+      status: 'removed';
+      path: string;
+      backup_path: string | null;
+      /** Another key also launches PersonalFLOW: remove it by hand. */
+      other_key?: string;
+    }
+  | { status: 'absent'; path: string }
+  | {
+      status: 'manual';
+      reason: AssistantRemovalManualReason;
+      path: string | null;
+      existing_key?: string;
+    }
+  | AssistantRegistrationFailure;
+
+/** The skills step: Codex files deleted, Claude Desktop by hand. */
+export type AssistantRemovalSkillsStep =
+  | { status: 'removed'; path: string }
+  | { status: 'absent'; path: string }
+  | { status: 'manual'; path: null }
+  | { status: 'skipped' }
+  | AssistantRegistrationFailure;
+
+export interface AssistantRemovalResult {
+  host_id: AssistantHostId;
+  server: AssistantRemovalServerStep;
+  skills: AssistantRemovalSkillsStep;
+}
+
+/**
+ * `kg:settings:revokeAssistant` data (Story 92.8), snake_case: revoke →
+ * removal. `removal` is `null` when the revoke (or a retry's state check)
+ * failed: no file was touched. Codes only; the renderer words them.
+ */
+export interface AssistantRevokeResult {
+  consent: { status: 'revoked' | 'failed'; outcome?: 'revoked' | 'already' };
+  removal: AssistantRemovalResult | null;
+}
+
 /**
  * Encryption status
  */
@@ -244,6 +290,15 @@ export interface SettingsOperations {
   approveAssistant: (params: {
     host_id: ApprovableHostId;
   }) => Promise<ServiceResult<AssistantApproveResult>>;
+
+  /** Revoke one assistant, then remove its config entry and copied skills
+   * (Story 92.8). `retry_removal: true` repeats only the removal, which main
+   * runs only while the host is revoked. Channel:
+   * kg:settings:revokeAssistant */
+  revokeAssistant: (params: {
+    host_id: AssistantHostId;
+    retry_removal?: boolean;
+  }) => Promise<ServiceResult<AssistantRevokeResult>>;
 }
 
 /**

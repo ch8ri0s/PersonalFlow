@@ -13,6 +13,11 @@
  * Story 92.7: Enable on a pending host opens the approval dialog
  * (`useAgentHostApproval`), and the list re-reads on
  * `app:agent-host-grants-changed`, so a first call shows live.
+ *
+ * Story 92.8: a confirmed Revoke goes through `kg:settings:revokeAssistant`
+ * (the grant, then main removes the host's config entry and skills). The
+ * row then shows what was removed, what to remove by hand, or a leftover
+ * with Try again (`useRevokeCleanup`).
  */
 import { FC, useCallback, useState } from 'react';
 import { useTranslation } from '../../../hooks';
@@ -33,6 +38,7 @@ import {
   RevokeHostDialog,
 } from './AgentHostMatrix.parts';
 import { agentHostLabel, hostsKey } from './agentHostMatrixLabels';
+import { useMatrixRevoke } from './agentHostRevokeCleanup';
 
 const LIFECYCLE_NOTE: Readonly<Record<AgentHostLifecycleAction, string>> = {
   enable: 'notes.enabled',
@@ -62,6 +68,7 @@ const AgentHostMatrix: FC<AgentHostMatrixProps> = ({
     reload,
     changeLifecycle,
     approve,
+    revoke,
     changeGrant,
   } = useAgentHostGrants(`${agentAccessEnabled}:${reloadRequest}`);
   useIPCEvent(appEvents, AGENT_HOST_GRANTS_CHANGED_EVENT, reload);
@@ -72,6 +79,13 @@ const AgentHostMatrix: FC<AgentHostMatrixProps> = ({
     (hostId: string) => agentHostLabel(hostId, tSettings),
     [tSettings]
   );
+  const { runRevoke, renderCleanup } = useMatrixRevoke({
+    grants,
+    revoke,
+    isHostBusy,
+    labelOf,
+    setNote,
+  });
 
   const runLifecycle = useCallback(
     async (hostId: string, action: AgentHostLifecycleAction) => {
@@ -130,8 +144,8 @@ const AgentHostMatrix: FC<AgentHostMatrixProps> = ({
   const confirmRevoke = useCallback(() => {
     const hostId = revokeHostId;
     setRevokeHostId(null);
-    if (hostId) void runLifecycle(hostId, 'revoke');
-  }, [revokeHostId, runLifecycle]);
+    if (hostId) void runRevoke(hostId);
+  }, [revokeHostId, runRevoke]);
 
   const handleUpdate = useCallback(
     async (hostId: string, changes: AgentHostGrantChanges) => {
@@ -173,6 +187,7 @@ const AgentHostMatrix: FC<AgentHostMatrixProps> = ({
               onLifecycle={(action) => handleLifecycle(grant, action)}
               badgeRef={approval.badgeRef(grant.hostId)}
               onUpdate={(changes) => void handleUpdate(grant.hostId, changes)}
+              cleanup={renderCleanup(grant.hostId)}
             />
           ))}
         </ul>
@@ -192,6 +207,7 @@ const AgentHostMatrix: FC<AgentHostMatrixProps> = ({
       </p>
 
       <RevokeHostDialog
+        hostId={revokeHostId}
         hostLabel={revokeHostId ? labelOf(revokeHostId) : null}
         onCancel={() => setRevokeHostId(null)}
         onConfirm={confirmRevoke}

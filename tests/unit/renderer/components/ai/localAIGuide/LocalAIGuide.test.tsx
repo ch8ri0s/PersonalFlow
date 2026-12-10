@@ -226,11 +226,18 @@ describe('LocalAIGuide (Story 91.9)', () => {
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: copy.checkAgain }));
     });
+    // The reply lands a macrotask later: wait for it, then for any stray
+    // second announcement, before counting.
+    await waitFor(() =>
+      expect(announced()).toBe(
+        sentences.model_missing.replace('{{model}}', DEFAULT)
+      )
+    );
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
 
     expect(stop()).toBe(1);
-    expect(announced()).toBe(
-      sentences.model_missing.replace('{{model}}', DEFAULT)
-    );
     expect(row('model')).toHaveAttribute('data-state', 'inProgress');
   });
 

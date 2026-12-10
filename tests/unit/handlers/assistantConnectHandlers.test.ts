@@ -3,6 +3,9 @@
  * `kg:settings:connectAssistant` (Story 92.5): grant → switch → writer, in
  * that order, with short-circuits; the switch is written only when the
  * enforced value is off, audited, and never through the legacy grant.
+ *
+ * `kg:settings:revokeAssistant` (Story 92.8): revoke → live sessions told →
+ * removal; a failed revoke touches no file; a retry runs only while revoked.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import {
@@ -15,10 +18,13 @@ const mockLogEvent = vi.hoisted(() => vi.fn());
 const mockNotifyMcpEnabledChanged = vi.hoisted(() => vi.fn());
 const mockRestoreHost = vi.hoisted(() => vi.fn());
 const mockRegisterAssistant = vi.hoisted(() => vi.fn());
+const mockUnregisterAssistant = vi.hoisted(() => vi.fn());
+const mockLedgerRevokeHost = vi.hoisted(() => vi.fn());
 
 vi.mock('../../../src/electron/main/agentLedger', () => ({
   notifyMcpEnabledChanged: () => mockNotifyMcpEnabledChanged(),
   restoreHost: (hostId: string) => mockRestoreHost(hostId),
+  revokeHost: (hostId: string) => mockLedgerRevokeHost(hostId),
 }));
 vi.mock('../../../src/electron/handlers/migrated/privacyHandlers', () => ({
   getSharedAuditLogService: () => () => ({
@@ -28,19 +34,37 @@ vi.mock('../../../src/electron/handlers/migrated/privacyHandlers', () => ({
 vi.mock('../../../src/electron/mcp/hostConfig/registerAssistant', () => ({
   registerAssistant: mockRegisterAssistant,
 }));
+vi.mock('../../../src/electron/mcp/hostConfig/unregisterAssistant', () => ({
+  unregisterAssistant: mockUnregisterAssistant,
+}));
 
+import { logger } from '../../../src/utils/logger';
 import { registerAssistantConnectHandlers } from '../../../src/electron/handlers/migrated/assistantConnectHandlers';
-import { settingsApproveAssistantSchema } from '../../../src/electron/validation/settingsSchemas';
+import {
+  settingsApproveAssistantSchema,
+  settingsRevokeAssistantSchema,
+} from '../../../src/electron/validation/settingsSchemas';
 import { ASSISTANT_HOST_IDS } from '../../../src/shared/agentSurface/agentSurfaceTypes';
 
 const CHANNEL = 'kg:settings:connectAssistant';
 const APPROVE_CHANNEL = 'kg:settings:approveAssistant';
+const REVOKE_CHANNEL = 'kg:settings:revokeAssistant';
 
 const ENV = {
   platform: 'darwin' as const,
   homeDir: '/tmp/h',
   appDataDir: '/tmp/a',
   downloadsDir: '/tmp/d',
+};
+
+const REMOVAL = {
+  host_id: 'codex-cli',
+  server: {
+    status: 'removed',
+    path: '/tmp/h/.codex/config.toml',
+    backup_path: null,
+  },
+  skills: { status: 'removed', path: '/tmp/h/.agents/skills' },
 };
 
 const REGISTRATION = {
@@ -59,8 +83,15 @@ function setup(
     readFails?: boolean;
     /** The approve handler's grant read (default `pending`; an Error throws). */
     state?: string | Error;
+    /** `revokeHost`'s answer (default success; an Error throws). */
+    revoke?: unknown;
   } = {}
 ) {
+  const revokeHost = vi.fn(async (hostId: string) => {
+    calls.push(`revoke:${hostId}`);
+    if (options.revoke instanceof Error) throw options.revoke;
+    return options.revoke ?? { success: true, data: { host_id: hostId } };
+  });
   const loadState = vi.fn(async () => {
     if (options.state instanceof Error) throw options.state;
     return { state: options.state ?? 'pending', row: null };
@@ -87,7 +118,7 @@ function setup(
     agentHostGrantService:
       options.grantService === false
         ? null
-        : { connectHost, enableLegacyOnAgentAccess, loadState },
+        : { connectHost, enableLegacyOnAgentAccess, loadState, revokeHost },
   };
   const resolveEnv = vi.fn(() => ENV);
   const { factory, registeredHandlers } = makeMockFactory();
@@ -96,10 +127,14 @@ function setup(
     registeredHandlers.get(CHANNEL)!.handler(params);
   const approve = (params: unknown) =>
     registeredHandlers.get(APPROVE_CHANNEL)!.handler(params);
+  const revoke = (params: unknown) =>
+    registeredHandlers.get(REVOKE_CHANNEL)!.handler(params);
   return {
     factory,
     invoke,
     approve,
+    revoke,
+    revokeHost,
     connectHost,
     enableLegacyOnAgentAccess,
     setSetting,
@@ -114,6 +149,16 @@ beforeEach(() => {
   mockNotifyMcpEnabledChanged.mockReset();
   mockNotifyMcpEnabledChanged.mockResolvedValue({ state: 'listening' });
   mockRestoreHost.mockReset();
+  mockLedgerRevokeHost.mockReset();
+  mockLedgerRevokeHost.mockImplementation((hostId: string) => {
+    calls.push(`notify:${hostId}`);
+    return 1;
+  });
+  mockUnregisterAssistant.mockReset();
+  mockUnregisterAssistant.mockImplementation(async (hostId: string) => {
+    calls.push(`remove:${hostId}`);
+    return { ...REMOVAL, host_id: hostId };
+  });
   mockRegisterAssistant.mockReset();
   mockRegisterAssistant.mockImplementation(async (hostId: string) => {
     calls.push(`writer:${hostId}`);
@@ -122,9 +167,13 @@ beforeEach(() => {
 });
 
 describe('registerAssistantConnectHandlers', () => {
-  it('registers exactly kg:settings:connectAssistant and approveAssistant', () => {
+  it('registers exactly kg:settings:connectAssistant, approveAssistant and revokeAssistant', () => {
     const { factory } = setup();
-    expectRegisteredChannels(factory, [CHANNEL, APPROVE_CHANNEL]);
+    expectRegisteredChannels(factory, [
+      CHANNEL,
+      APPROVE_CHANNEL,
+      REVOKE_CHANNEL,
+    ]);
   });
 
   it('first connect with the switch off: grant, then the audited switch, then the writer', async () => {
@@ -385,6 +434,306 @@ describe('kg:settings:approveAssistant (Story 92.7)', () => {
       settingsApproveAssistantSchema.safeParse({
         host_id: 'cursor',
         extra: true,
+      }).success
+    ).toBe(false);
+  });
+});
+
+describe('kg:settings:revokeAssistant (Story 92.8)', () => {
+  const warnings = () =>
+    vi.mocked(logger.warn).mock.calls.map(([message]) => message);
+
+  beforeEach(() => {
+    vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
+  });
+
+  it('a clean removal logs no warning', async () => {
+    const kit = setup({ state: 'enabled' });
+    await kit.revoke({ host_id: 'codex-cli' });
+    expect(warnings()).toEqual([]);
+  });
+
+  it('a failed removal is logged at warn with codes, never paths', async () => {
+    mockUnregisterAssistant.mockImplementationOnce(async () => ({
+      host_id: 'codex-cli',
+      server: {
+        status: 'failed',
+        code: 'CONFIG_MALFORMED',
+        retryable: true,
+        path: '/tmp/h/.codex/config.toml',
+      },
+      skills: { status: 'removed', path: '/tmp/h/.agents/skills' },
+    }));
+    const kit = setup({ state: 'enabled' });
+    await kit.revoke({ host_id: 'codex-cli' });
+    expect(logger.warn).toHaveBeenCalledWith(
+      'Assistant entry not fully removed',
+      { host_id: 'codex-cli', server: 'CONFIG_MALFORMED', skills: 'removed' }
+    );
+  });
+
+  it('a failed skills step alone is logged too', async () => {
+    mockUnregisterAssistant.mockImplementationOnce(async () => ({
+      host_id: 'codex-cli',
+      server: { status: 'absent', path: '/tmp/h/.codex/config.toml' },
+      skills: {
+        status: 'failed',
+        code: 'CONFIG_SYMLINK',
+        retryable: true,
+        path: '/tmp/h/.agents/skills',
+      },
+    }));
+    const kit = setup({ state: 'enabled' });
+    await kit.revoke({ host_id: 'codex-cli' });
+    expect(logger.warn).toHaveBeenCalledWith(
+      'Assistant entry not fully removed',
+      { host_id: 'codex-cli', server: 'absent', skills: 'CONFIG_SYMLINK' }
+    );
+  });
+
+  it('a failed revoke is logged at warn', async () => {
+    const kit = setup({
+      state: 'enabled',
+      revoke: { success: false, error: 'disk' },
+    });
+    await kit.revoke({ host_id: 'codex-cli' });
+    expect(warnings()).toEqual(['Assistant grant not revoked']);
+  });
+
+  it('a removal that throws after the revoke is a retryable leftover', async () => {
+    mockUnregisterAssistant.mockRejectedValueOnce(new Error('/home/u: boom'));
+    const kit = setup({ state: 'enabled' });
+    const result = await kit.revoke({ host_id: 'codex-cli' });
+    expect(result).toEqual({
+      success: true,
+      data: {
+        consent: { status: 'revoked', outcome: 'revoked' },
+        removal: {
+          host_id: 'codex-cli',
+          server: {
+            status: 'failed',
+            code: 'WRITE_FAILED',
+            retryable: true,
+            path: null,
+          },
+          skills: { status: 'skipped' },
+        },
+      },
+    });
+    expect(logger.warn).toHaveBeenCalledWith('Assistant entry removal threw', {
+      host_id: 'codex-cli',
+      error: 'Error',
+    });
+  });
+
+  it('a retry without a grant service is refused', async () => {
+    const kit = setup({ grantService: false });
+    const result = await kit.revoke({
+      host_id: 'codex-cli',
+      retry_removal: true,
+    });
+    expect(result.data).toEqual({
+      consent: { status: 'failed' },
+      removal: null,
+    });
+    expect(mockUnregisterAssistant).not.toHaveBeenCalled();
+  });
+
+  it('revokes first, tells live sessions, then removes the entry', async () => {
+    const kit = setup({ state: 'enabled' });
+    const result = await kit.revoke({ host_id: 'codex-cli' });
+    expect(calls).toEqual([
+      'revoke:codex-cli',
+      'notify:codex-cli',
+      'remove:codex-cli',
+    ]);
+    expect(mockUnregisterAssistant).toHaveBeenCalledWith('codex-cli', ENV);
+    expect(result).toEqual({
+      success: true,
+      data: {
+        consent: { status: 'revoked', outcome: 'revoked' },
+        removal: REMOVAL,
+      },
+    });
+  });
+
+  it('the removal starts only after the revoke resolved', async () => {
+    let resolveRevoke: (value: unknown) => void = () => undefined;
+    const kit = setup({ state: 'enabled' });
+    kit.revokeHost.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveRevoke = resolve;
+        })
+    );
+    const pending = kit.revoke({ host_id: 'claude-desktop' });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(mockUnregisterAssistant).not.toHaveBeenCalled();
+    expect(kit.resolveEnv).not.toHaveBeenCalled();
+    resolveRevoke({ success: true, data: {} });
+    await pending;
+    expect(mockUnregisterAssistant).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['a failed result', { success: false, error: 'disk' }],
+    ['a throw', new Error('boom')],
+  ])('a failed revoke (%s) touches no file', async (_label, revoke) => {
+    const kit = setup({ state: 'enabled', revoke });
+    const result = await kit.revoke({ host_id: 'codex-cli' });
+    expect(result).toEqual({
+      success: true,
+      data: { consent: { status: 'failed' }, removal: null },
+    });
+    expect(mockUnregisterAssistant).not.toHaveBeenCalled();
+    expect(kit.resolveEnv).not.toHaveBeenCalled();
+    expect(mockLedgerRevokeHost).not.toHaveBeenCalled();
+  });
+
+  it('no grant service: failed, no file touched', async () => {
+    const kit = setup({ grantService: false });
+    const result = await kit.revoke({ host_id: 'codex-cli' });
+    expect(result.data).toEqual({
+      consent: { status: 'failed' },
+      removal: null,
+    });
+    expect(mockUnregisterAssistant).not.toHaveBeenCalled();
+  });
+
+  it('an already revoked host is not written again; the removal still runs', async () => {
+    const kit = setup({ state: 'revoked' });
+    const result = await kit.revoke({ host_id: 'claude-desktop' });
+    expect(kit.revokeHost).not.toHaveBeenCalled();
+    expect(mockLedgerRevokeHost).not.toHaveBeenCalled();
+    expect(calls).toEqual(['remove:claude-desktop']);
+    expect(result.data).toMatchObject({
+      consent: { status: 'revoked', outcome: 'already' },
+    });
+  });
+
+  it('an unreadable state still revokes (the safe direction)', async () => {
+    const kit = setup({ state: new Error('io') });
+    await kit.revoke({ host_id: 'codex-cli' });
+    expect(calls).toEqual([
+      'revoke:codex-cli',
+      'notify:codex-cli',
+      'remove:codex-cli',
+    ]);
+  });
+
+  it('a ledger notify failure never fails the revoke', async () => {
+    mockLedgerRevokeHost.mockImplementation(() => {
+      throw new Error('ledger down');
+    });
+    const kit = setup({ state: 'enabled' });
+    const result = await kit.revoke({ host_id: 'codex-cli' });
+    expect(result.data).toMatchObject({
+      consent: { status: 'revoked', outcome: 'revoked' },
+    });
+    expect(mockUnregisterAssistant).toHaveBeenCalledTimes(1);
+  });
+
+  it('retry_removal on a revoked host skips the revoke and repeats the removal', async () => {
+    const kit = setup({ state: 'revoked' });
+    const result = await kit.revoke({
+      host_id: 'codex-cli',
+      retry_removal: true,
+    });
+    expect(kit.revokeHost).not.toHaveBeenCalled();
+    expect(calls).toEqual(['remove:codex-cli']);
+    expect(result.data).toMatchObject({
+      consent: { status: 'revoked', outcome: 'already' },
+      removal: REMOVAL,
+    });
+  });
+
+  it.each([
+    ['enabled (re-enabled meanwhile)', 'enabled'],
+    ['pending', 'pending'],
+    ['none', 'none'],
+    ['an unreadable grant', new Error('io')],
+  ])('retry_removal is refused when the host is %s', async (_label, state) => {
+    const kit = setup({ state });
+    const result = await kit.revoke({
+      host_id: 'codex-cli',
+      retry_removal: true,
+    });
+    expect(result.data).toEqual({
+      consent: { status: 'failed' },
+      removal: null,
+    });
+    expect(kit.revokeHost).not.toHaveBeenCalled();
+    expect(mockUnregisterAssistant).not.toHaveBeenCalled();
+    expect(kit.resolveEnv).not.toHaveBeenCalled();
+  });
+
+  it('a host without a row: revoked, then the removal says manual', async () => {
+    mockUnregisterAssistant.mockImplementationOnce(async (hostId: string) => ({
+      host_id: hostId,
+      server: { status: 'manual', reason: 'no_row', path: null },
+      skills: { status: 'skipped' },
+    }));
+    const kit = setup({ state: 'enabled' });
+    const result = await kit.revoke({ host_id: 'other-assistant' });
+    expect(result.data).toEqual({
+      consent: { status: 'revoked', outcome: 'revoked' },
+      removal: {
+        host_id: 'other-assistant',
+        server: { status: 'manual', reason: 'no_row', path: null },
+        skills: { status: 'skipped' },
+      },
+    });
+  });
+
+  it('revoking one host touches only that host', async () => {
+    const kit = setup({ state: 'enabled' });
+    await kit.revoke({ host_id: 'claude-desktop' });
+    expect(kit.revokeHost.mock.calls).toEqual([['claude-desktop']]);
+    expect(mockUnregisterAssistant.mock.calls.map(([id]) => id)).toEqual([
+      'claude-desktop',
+    ]);
+    expect(kit.connectHost).not.toHaveBeenCalled();
+  });
+
+  it('a failed removal keeps the grant revoked and is reported', async () => {
+    const failed = {
+      host_id: 'codex-cli',
+      server: {
+        status: 'failed',
+        code: 'CONFIG_READ_ONLY',
+        retryable: true,
+        path: '/tmp/h/.codex/config.toml',
+      },
+      skills: { status: 'removed', path: '/tmp/h/.agents/skills' },
+    };
+    mockUnregisterAssistant.mockImplementationOnce(async () => failed);
+    const kit = setup({ state: 'enabled' });
+    const result = await kit.revoke({ host_id: 'codex-cli' });
+    expect(result.data).toEqual({
+      consent: { status: 'revoked', outcome: 'revoked' },
+      removal: failed,
+    });
+  });
+
+  it('the schema takes any closed-set host and an optional retry flag', () => {
+    for (const hostId of ASSISTANT_HOST_IDS) {
+      expect(
+        settingsRevokeAssistantSchema.safeParse({ host_id: hostId }).success
+      ).toBe(true);
+    }
+    expect(
+      settingsRevokeAssistantSchema.safeParse({
+        host_id: 'codex-cli',
+        retry_removal: true,
+      }).success
+    ).toBe(true);
+    expect(
+      settingsRevokeAssistantSchema.safeParse({ host_id: 'vscode' }).success
+    ).toBe(false);
+    expect(
+      settingsRevokeAssistantSchema.safeParse({
+        host_id: 'cursor',
+        extra: 1,
       }).success
     ).toBe(false);
   });

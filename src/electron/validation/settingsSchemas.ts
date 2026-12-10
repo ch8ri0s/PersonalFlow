@@ -74,6 +74,18 @@ export const settingsApproveAssistantSchema = z
   })
   .strict();
 
+/**
+ * `kg:settings:revokeAssistant` (Story 92.8): any closed-set host.
+ * `retry_removal: true` skips the revoke and repeats only the removal, which
+ * main runs only while the host is `revoked`.
+ */
+export const settingsRevokeAssistantSchema = z
+  .object({
+    host_id: z.enum(ASSISTANT_HOST_IDS),
+    retry_removal: z.boolean().optional(),
+  })
+  .strict();
+
 export const settingsSchemas = {
   get: settingsGetSchema,
   getAll: settingsGetAllSchema,
@@ -85,4 +97,5 @@ export const settingsSchemas = {
   /** Story 92.5: the same shape as `registerAssistant` (host-table ids). */
   connectAssistant: settingsRegisterAssistantSchema,
   approveAssistant: settingsApproveAssistantSchema,
+  revokeAssistant: settingsRevokeAssistantSchema,
 };

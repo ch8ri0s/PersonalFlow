@@ -120,6 +120,11 @@ export interface NLQueryResultItem {
   entity_type: (typeof ALLOWED_ENTITY_TYPES)[number];
   properties: Record<string, unknown>;
   score?: number;
+  /**
+   * Story 89.5: `entities.last_interaction_at` ("Last contacted", recorded
+   * sources only), read by the `last_interaction_before_days` filter.
+   */
+  last_interaction_at?: string;
 }
 
 // ===== ERROR CODES =====

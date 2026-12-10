@@ -31,6 +31,9 @@ export function mapRowToEntity(row: any): Entity {
     // would make the field invisible to the renderer despite the column
     // existing (SELECT * returns it).
     last_verified_at: row.last_verified_at ?? undefined,
+    // Story 89.5: the recorded "Last contacted" column, for in-memory readers
+    // of these entities (the NL `last_interaction_before_days` filter).
+    last_interaction_at: row.last_interaction_at ?? undefined,
     deleted_at: row.deleted_at ?? null,
     created_by: row.created_by || '',
     updated_by: row.updated_by || '',

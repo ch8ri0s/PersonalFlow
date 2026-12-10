@@ -103,7 +103,7 @@ describe('GapAnalysisService on a migrated database (Story 49.1)', () => {
   it('reads a recorded email interaction through entities.last_interaction_at', async () => {
     interactions.recordInteraction({
       contact_id: CONTACT_ID,
-      source: 'gmail',
+      source: 'agent',
       interaction_type: 'email',
       occurred_at: isoDaysAgo(10),
       source_ref: 'msg-1',
@@ -111,15 +111,36 @@ describe('GapAnalysisService on a migrated database (Story 49.1)', () => {
     expect(await staleGap()).toBeUndefined();
   });
 
-  it('reports the days since an old calendar meeting', async () => {
+  it('reports the days since an old recorded meeting', async () => {
     interactions.recordInteraction({
       contact_id: CONTACT_ID,
-      source: 'calendar',
+      source: 'agent',
       interaction_type: 'meeting',
       occurred_at: isoDaysAgo(120),
       source_ref: 'evt-1',
     });
     expect((await staleGap())!.days_since).toBe(120);
+  });
+
+  it('ignores a hidden-source (Gmail, Calendar) interaction (Story 89.5)', async () => {
+    service = new GapAnalysisService(entities, relationships, interactions);
+    interactions.recordInteraction({
+      contact_id: CONTACT_ID,
+      source: 'gmail',
+      interaction_type: 'email',
+      occurred_at: isoDaysAgo(5),
+      source_ref: 'msg-hidden',
+    });
+    interactions.recordInteraction({
+      contact_id: CONTACT_ID,
+      source: 'calendar',
+      interaction_type: 'meeting',
+      occurred_at: isoDaysAgo(3),
+      source_ref: 'evt-hidden',
+    });
+    const stale = await staleGap();
+    expect(stale).toBeDefined();
+    expect(stale!.days_since).toBeNull();
   });
 
   it('counts a note attached through has_note', async () => {
@@ -143,7 +164,7 @@ describe('GapAnalysisService on a migrated database (Story 49.1)', () => {
 
     interactions.recordInteraction({
       contact_id: CONTACT_ID,
-      source: 'gmail',
+      source: 'agent',
       interaction_type: 'email',
       occurred_at: isoDaysAgo(10),
       source_ref: 'msg-2',
@@ -155,7 +176,7 @@ describe('GapAnalysisService on a migrated database (Story 49.1)', () => {
     service = new GapAnalysisService(entities, relationships, interactions);
     interactions.recordInteraction({
       contact_id: CONTACT_ID,
-      source: 'gmail',
+      source: 'agent',
       interaction_type: 'email',
       occurred_at: isoDaysAgo(10),
       source_ref: 'msg-recent',
@@ -164,7 +185,7 @@ describe('GapAnalysisService on a migrated database (Story 49.1)', () => {
     // bumps entities.last_interaction_at, so both sources point past it.
     interactions.recordInteraction({
       contact_id: CONTACT_ID,
-      source: 'calendar',
+      source: 'agent',
       interaction_type: 'meeting',
       occurred_at: isoDaysAgo(-400),
       source_ref: 'evt-far-future',

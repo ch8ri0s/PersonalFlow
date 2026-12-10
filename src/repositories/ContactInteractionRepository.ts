@@ -1,6 +1,11 @@
 // SPDX-License-Identifier: EUPL-1.2
 import { randomUUID } from 'node:crypto';
 import type { IDatabaseAccess } from '../types/IDatabaseAccess';
+import { isHiddenSource } from '../shared/hiddenSources';
+import {
+  HIDDEN_SOURCES_JSON,
+  recordedSourceSql,
+} from './helpers/recordedSources';
 import { emitContactInteractionInserted } from './contactInteractionEvents';
 import type {
   CalendarInteractionStoreLike,
@@ -88,23 +93,35 @@ export class ContactInteractionRepository implements CalendarInteractionStoreLik
     // soft-deleted / merged-away contact's dead row. Uses the SAME canonical-UTC
     // `iso` so the denormalized value matches `getLatestInteraction`. Left
     // un-caught to stay transaction-participating.
+    //
+    // Story 89.5: a hidden-source row (Gmail scan, calendar sync) is still
+    // inserted — history and idempotency — but never moves "Last contacted".
     if (info.changes > 0) {
-      const bump = this.db.prepare(`
-        UPDATE entities
-        SET last_interaction_at = ?, last_interaction_type = ?
-        WHERE id = ?
-          AND is_current = 1
-          AND (last_interaction_at IS NULL OR last_interaction_at < ?)
-      `);
-      bump.run(iso, input.interaction_type, input.contact_id, iso);
+      if (!isHiddenSource(input.source)) this.bumpLastInteraction(input, iso);
       // Story 11.2: announce the new row (relationship-score recompute).
       emitContactInteractionInserted(input.contact_id);
     }
   }
 
+  /** The MAX-guarded `entities.last_interaction_*` bump of {@link recordInteraction}. */
+  private bumpLastInteraction(
+    input: RecordInteractionInput,
+    iso: string
+  ): void {
+    const bump = this.db.prepare(`
+      UPDATE entities
+      SET last_interaction_at = ?, last_interaction_type = ?
+      WHERE id = ?
+        AND is_current = 1
+        AND (last_interaction_at IS NULL OR last_interaction_at < ?)
+    `);
+    bump.run(iso, input.interaction_type, input.contact_id, iso);
+  }
+
   /**
-   * The most-recent interaction for `contactId` across all sources, or `null`
-   * when the contact has none.
+   * The most-recent recorded interaction for `contactId`, or `null` when the
+   * contact has none. Story 89.5: hidden-source rows are skipped
+   * ({@link recordedSourceSql}).
    *
    * `notAfter` (canonical UTC ISO, like `occurred_at`) bounds the read: rows
    * later than it are skipped, so a caller that rejects far-future values as
@@ -125,23 +142,30 @@ export class ContactInteractionRepository implements CalendarInteractionStoreLik
         SELECT occurred_at, interaction_type, source
         FROM contact_interactions
         WHERE contact_id = ? AND occurred_at <= ?
+          AND ${recordedSourceSql()}
           AND ${CURRENT_CONTACT_GUARD}
         ORDER BY occurred_at DESC
         LIMIT 1
       `);
-      const row = bounded.get(contactId, notAfter, contactId) as
-        LatestInteraction | undefined;
+      const row = bounded.get(
+        contactId,
+        notAfter,
+        HIDDEN_SOURCES_JSON,
+        contactId
+      ) as LatestInteraction | undefined;
       return row ?? null;
     }
     const stmt = this.db.prepare(`
       SELECT occurred_at, interaction_type, source
       FROM contact_interactions
       WHERE contact_id = ?
+        AND ${recordedSourceSql()}
         AND ${CURRENT_CONTACT_GUARD}
       ORDER BY occurred_at DESC
       LIMIT 1
     `);
-    const row = stmt.get(contactId, contactId) as LatestInteraction | undefined;
+    const row = stmt.get(contactId, HIDDEN_SOURCES_JSON, contactId) as
+      LatestInteraction | undefined;
     return row ?? null;
   }
 
@@ -247,10 +271,11 @@ export class ContactInteractionRepository implements CalendarInteractionStoreLik
 
   /**
    * Recompute `entities.last_interaction_at` / `last_interaction_type` for
-   * one contact purely from its `contact_interactions` rows — the same
-   * newest-row pick (and tie-break) as the 55.5 backfill in
+   * one contact purely from its recorded `contact_interactions` rows — the
+   * same newest-row pick (and tie-break) as the 55.5 backfill in
    * `20260713050000-add-entities-last-interaction`. A contact left with no
-   * rows goes back to NULL ("never interacted").
+   * recorded rows goes back to NULL ("never interacted"); Story 89.5:
+   * hidden-source rows do not count ({@link recordedSourceSql}).
    *
    * Used after merge re-homes rows onto a survivor and after undo moves them
    * back. `is_current = 1` mirrors {@link recordInteraction}'s bump: a
@@ -264,12 +289,13 @@ export class ContactInteractionRepository implements CalendarInteractionStoreLik
         SELECT ci.occurred_at, ci.interaction_type
         FROM contact_interactions ci
         WHERE ci.contact_id = entities.id
+          AND ${recordedSourceSql('ci.source')}
         ORDER BY ci.occurred_at DESC, ci.source DESC, ci.id DESC
         LIMIT 1
       )
       WHERE id = ?
         AND is_current = 1
     `);
-    stmt.run(contactId);
+    stmt.run(HIDDEN_SOURCES_JSON, contactId);
   }
 }

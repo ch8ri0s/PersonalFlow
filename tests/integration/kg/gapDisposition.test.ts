@@ -690,7 +690,7 @@ describe('continuity per gap type (AC2)', () => {
     db.prepare(
       `INSERT INTO contact_interactions
          (id, contact_id, source, interaction_type, occurred_at, source_ref)
-       VALUES ('i1', 'c', 'gmail', 'email', ?, 'm1')`
+       VALUES ('i1', 'c', 'agent', 'email', ?, 'm1')`
     ).run(iso(T0 - 30 * MS_PER_DAY));
     const stale = (await analyze('c')).find(
       (g) => g.gap_type === 'stale_interaction'
@@ -708,7 +708,7 @@ describe('continuity per gap type (AC2)', () => {
     db.prepare(
       `INSERT INTO contact_interactions
          (id, contact_id, source, interaction_type, occurred_at, source_ref)
-       VALUES ('i1', 'c', 'gmail', 'email', ?, 'm1')`
+       VALUES ('i1', 'c', 'agent', 'email', ?, 'm1')`
     ).run(iso(T0 - 91 * MS_PER_DAY));
     expect(await shownTypes('c')).not.toContain('stale_interaction');
   });
@@ -1147,7 +1147,7 @@ describe('one suppression for every reader (AC8 parity)', () => {
     db.prepare(
       `INSERT INTO contact_interactions
          (id, contact_id, source, interaction_type, occurred_at, source_ref)
-       VALUES ('i-stale', 'stale-ended', 'gmail', 'email', ?, 'm-stale')`
+       VALUES ('i-stale', 'stale-ended', 'agent', 'email', ?, 'm-stale')`
     ).run(iso(T0 - 93 * MS_PER_DAY));
 
     at(T0 + 2 * MS_PER_DAY);

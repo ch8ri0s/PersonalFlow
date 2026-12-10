@@ -1080,6 +1080,21 @@ describe('EntityRepository', () => {
       expect(result).toHaveLength(0);
     });
 
+    it('carries the last_interaction_at column (Story 89.5, NL semantic path)', async () => {
+      db.exec('ALTER TABLE entities ADD COLUMN last_interaction_at TEXT');
+      const e1 = await repository.create({
+        type: 'Contact',
+        name: 'Ada',
+        properties: {},
+      });
+      db.prepare(
+        'UPDATE entities SET last_interaction_at = ? WHERE id = ?'
+      ).run('2026-01-02T00:00:00.000Z', e1.id);
+
+      const [result] = repository.batchGetByIds([e1.id]);
+      expect(result.last_interaction_at).toBe('2026-01-02T00:00:00.000Z');
+    });
+
     it('should skip non-existent IDs without error', async () => {
       const e1 = await repository.create({
         type: 'Contact',

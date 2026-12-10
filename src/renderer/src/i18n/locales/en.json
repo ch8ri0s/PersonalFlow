@@ -1522,6 +1522,8 @@
           "revokeConfirm": {
             "title": "Revoke {{host}}?",
             "description": "{{host}} is refused from its next call, including in conversations open right now. Other assistants keep working. You can enable it again at any time.",
+            "removesEntry": "PersonalFLOW also removes its entry from {{host}}'s configuration and the skills it added.",
+            "sharedConnection": "ChatGPT desktop and Codex share one connection: both disconnect together.",
             "confirm": "Revoke",
             "cancel": "Cancel"
           },
@@ -1583,6 +1585,27 @@
             "label": "Summaries only",
             "description": "Send short summaries instead of full records.",
             "toggleLabel": "Summaries only for {{host}}"
+          },
+          "cleanup": {
+            "serverRemoved": "Removed PersonalFLOW's entry from {{path}}.",
+            "skillsRemoved": "Removed the skills PersonalFLOW added in {{path}}.",
+            "otherKey": "The \"{{key}}\" entry in {{path}} also starts PersonalFLOW (a .mcpb, a plugin or an entry added by hand). Remove it there by hand.",
+            "notOurs": "The \"personalflow\" entry in {{path}} was not added by PersonalFLOW. Remove it by hand if you no longer need it.",
+            "unsupportedLayout": "PersonalFLOW cannot safely edit the entry in {{path}}. Remove the \"personalflow\" entry there by hand.",
+            "noRow": "Remove PersonalFLOW from {{host}}'s settings.",
+            "claudeSkills": "If you added the PersonalFLOW skill in Claude Desktop, remove it under Customize > Skills.",
+            "serverLeftover": "PersonalFLOW's entry is still in {{path}}: {{reason}}",
+            "skillsLeftover": "The skills PersonalFLOW added are still in {{path}}: {{reason}}",
+            "nothingLeft": "Nothing left to remove for {{host}}.",
+            "reasons": {
+              "CONFIG_MALFORMED": "the file can't be read.",
+              "CONFIG_SYMLINK": "the file or one of its folders is a link or can't be checked.",
+              "CONFIG_READ_ONLY": "the file is read-only.",
+              "WRITE_FAILED": "the file could not be saved.",
+              "ENTRY_LOST_RESTART": "the assistant rewrote the file at the same time. Restart the assistant and try again."
+            },
+            "retry": "Try again",
+            "retryLabel": "Try removing PersonalFLOW from {{host}} again"
           }
         },
         "consent": {

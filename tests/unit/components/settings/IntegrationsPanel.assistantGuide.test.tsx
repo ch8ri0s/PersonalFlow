@@ -25,7 +25,7 @@ const mockInvoke = window.kg.invoke as ReturnType<typeof vi.fn>;
  * run on open → Back, nor from the copyable setup.
  */
 const WRITE_CHANNEL =
-  /^kg:(settings:(update|set|batchUpdate|delete|changeNotesPath|connectAssistant|registerAssistant|approveAssistant)|privacy:(grantConsent|revokeConsent|declineConsent|setTelemetryEnabled|updateAgentHostGrant))$/;
+  /^kg:(settings:(update|set|batchUpdate|delete|changeNotesPath|connectAssistant|registerAssistant|approveAssistant|revokeAssistant)|privacy:(grantConsent|revokeConsent|declineConsent|setTelemetryEnabled|updateAgentHostGrant))$/;
 
 const CONFIG_JSON = '{"mcpServers":{"personalflow":{"command":"node"}}}';
 const INSTALL_COMMAND =

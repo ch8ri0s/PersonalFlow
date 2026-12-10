@@ -4655,6 +4655,43 @@ severity: low
 reason: Story 90.5 keeps "No exact matches" and the create rows when semantic or plain-language rows arrive (FR-L15: the deterministic outcome is never replaced). cmdk selects the first item, so Enter now opens the create-contact modal (pre-filled, nothing saved) instead of the first similar match, which used to hide the create rows. Arrow keys still reach the matches. Decide whether the first AI row should take the initial selection or the create rows should move below the AI groups.
 status: open
 
+## Deferred from: Story 92.8 Revoking one assistant removes its entry (2026-12-10)
+
+### DW-1110: Re-enabling a revoked named assistant from Settings does not place its entry again
+
+origin: Story 92.8 build (spec Never list), 2026-12-10
+location: src/renderer/src/components/settings/panels/AgentHostMatrix.tsx (`handleLifecycle`, Enable on a revoked host → `changeLifecycle` → `kg:privacy:grantConsent`)
+source_spec: `_bmad-output/implementation-artifacts/spec-92-8-revoking-one-assistant-removes-its-entry.md`
+severity: medium
+reason: Revoke now removes Claude Desktop's or Codex's `personalflow` entry and copied skills, but Enable on the revoked row is still the 71.4 direct grant: the host is granted while its config no longer launches PersonalFLOW, so the assistant silently sees no tools. The assistant picker's Connect does re-place the entry (`kg:settings:connectAssistant`). Route Enable on a revoked host-table host through `connectAssistant` (or say "connect it again from the assistant picker"), or let 92.9's launch repair place the entry for every host with an active grant. (Id minted on the 92.8 branch: renumber if a parallel branch took DW-1110.)
+status: open
+
+### DW-1111: A revoke's leftover row lives only in the open Settings panel
+
+origin: Story 92.8 build, 2026-12-10
+location: src/renderer/src/components/settings/panels/agentHostRevokeCleanup.tsx (`useRevokeCleanup`, in-memory map)
+source_spec: `_bmad-output/implementation-artifacts/spec-92-8-revoking-one-assistant-removes-its-entry.md`
+severity: low
+reason: When the removal fails (malformed, read-only, symlinked config, or the assistant rewrote it), the row shows the leftover with Try again, but the result is kept in component state. After leaving Settings or restarting, a revoked host shows no leftover although its entry is still in the file. Story 92.9's launch repair removes entries found for revoked hosts, which covers the restart case; until then, the matrix could ask main whether a revoked host-table host still has its entry (a read-only check through the writer) when the list loads. (Id minted on the 92.8 branch: renumber if a parallel branch took DW-1111.)
+status: open
+
+### DW-1112: Place then remove is byte-exact only for TOML files ending in one newline
+
+origin: Story 92.8 build, 2026-12-10
+location: src/electron/mcp/hostConfig/claudeJsonEntry.ts (`planClaudeJsonRemoval`), src/electron/mcp/hostConfig/codexTomlEntry.ts (`dropSpans`)
+source_spec: `_bmad-output/implementation-artifacts/spec-92-8-revoking-one-assistant-removes-its-entry.md`
+severity: low
+reason: Removal changes only PersonalFLOW's entry, but it cannot tell what the file looked like before the entry was placed. Claude Desktop keeps an empty `"mcpServers": {}` when ours was the only server (also when placing had created the key). A Codex file that had no final newline gains one, and one that ended in a blank line ends in a single newline (the append reused that blank line). Every other key, table and comment stays byte for byte; the backup holds the exact previous file. Accept, or record the placed-on shape in the backup name if exact restore becomes a requirement. (Id minted on the 92.8 branch: renumber if a parallel branch took DW-1112.)
+status: open
+
+### DW-1113: A revoke from Agent Activity never shows its cleanup
+
+origin: Story 92.8 review (triage #3), 2026-12-10
+location: src/renderer/src/components/settings/agentActivity/AgentActivityPanel.tsx (`useInlineRevoke`, reads only `saved`)
+source_spec: `_bmad-output/implementation-artifacts/spec-92-8-revoking-one-assistant-removes-its-entry.md`
+severity: medium
+reason: The inline Revoke now uses `kg:settings:revokeAssistant`, so the entry and skills are removed. But the panel's note follows the grant only (spec): a leftover entry (a malformed, read-only or symlinked config, or the assistant rewrote it), a proxy entry under another key, and Claude Desktop's by-hand skill step are never shown there, and that result is not kept for the matrix row. Show `revokeCleanupLines` in the activity note (with Try again), or lift the cleanup state so the matrix row shows it too. Related: DW-1111.
+
 ### DW-1120: Historical assistant interactions stored as `gmail` no longer count toward "Last contacted"
 
 origin: Story 89.5 build, 2026-12-10

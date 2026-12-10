@@ -48,9 +48,11 @@ export interface SettingsHandlerServices {
    * Story 92.5: the assistant connect handler (same services) calls
    * `connectHost()` only; Story 92.7's approve handler also reads
    * `loadState()` (it approves only a waiting or enabled host).
+   * Story 92.8: the revoke handler calls `revokeHost()` (after `loadState()`
+   * shows the host is not already revoked).
    */
   agentHostGrantService?: Pick<
     AgentHostGrantService,
-    'enableLegacyOnAgentAccess' | 'connectHost' | 'loadState'
+    'enableLegacyOnAgentAccess' | 'connectHost' | 'loadState' | 'revokeHost'
   > | null;
 }

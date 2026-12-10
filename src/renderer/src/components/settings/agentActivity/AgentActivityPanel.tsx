@@ -7,9 +7,11 @@
  *   follows). Rows are keyed on the audit entry id.
  * - The header: a weekly local counter.
  * - The detail pane: "what did the agent see", plus an inline revoke for an
- *   enabled host. It reuses the 71.4 path (`useAgentHostGrants` →
- *   `kg:privacy:revokeConsent` → `AgentHostGrantService` → ledger
- *   `revokeHost`) behind the same confirmation as the host matrix.
+ *   enabled host. It takes the matrix's path (`useAgentHostGrants.revoke` →
+ *   `kg:settings:revokeAssistant`: the grant, the ledger's live sessions,
+ *   then the config entry and skills, Story 92.8) behind the same
+ *   confirmation, so a revoke means the same thing everywhere. Its note
+ *   follows the grant: done or failed.
  * - Live: the list reloads when main reports a new audit row.
  *
  * Privacy keeps the raw Audit Log.
@@ -39,7 +41,7 @@ import { agentActivityKey } from './agentActivitySentences';
 
 type RevokeNote = AgentActivityRevokeProps['note'];
 
-/** The inline revoke: confirmation, the 71.4 write and its outcome note. */
+/** The inline revoke: confirmation, the 92.8 revoke and its outcome note. */
 function useInlineRevoke(options: {
   /** Reloads the host list (a new host's first call adds a chip). */
   reloadKey: unknown;
@@ -57,7 +59,7 @@ function useInlineRevoke(options: {
     setConfirmHostId(null);
     if (!hostId) return;
     const host = agentHostLabel(hostId, tSettings);
-    const saved = await hostGrants.changeLifecycle(hostId, 'revoke');
+    const { saved } = await hostGrants.revoke(hostId);
     if (saved) onRevoked();
     setNote({
       kind: saved ? 'done' : 'failed',
@@ -155,6 +157,7 @@ const AgentActivityPanel: FC = () => {
           )}
         </div>
         <RevokeHostDialog
+          hostId={revoke.confirmHostId}
           hostLabel={
             revoke.confirmHostId
               ? agentHostLabel(revoke.confirmHostId, tSettings)

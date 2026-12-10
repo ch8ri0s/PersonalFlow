@@ -121,7 +121,7 @@ function interaction(id: string, contactId: string, occurredAt: string): void {
   db.prepare(
     `INSERT INTO contact_interactions
        (id, contact_id, source, interaction_type, occurred_at, source_ref)
-     VALUES (?, ?, 'gmail', 'email', ?, ?)`
+     VALUES (?, ?, 'agent', 'email', ?, ?)`
   ).run(id, contactId, occurredAt, id);
 }
 
@@ -447,7 +447,7 @@ describe('gapRollup performance on a migrated database (AC8)', () => {
       );
       const ia = db.prepare(
         `INSERT INTO contact_interactions (id, contact_id, source, interaction_type, occurred_at, source_ref)
-         VALUES (?, ?, 'gmail', 'email', ?, ?)`
+         VALUES (?, ?, 'agent', 'email', ?, ?)`
       );
       // Story 49.4: dispositions on a share of the contacts, plus inherited
       // ones through merge chains, so `open` is measured with suppression.

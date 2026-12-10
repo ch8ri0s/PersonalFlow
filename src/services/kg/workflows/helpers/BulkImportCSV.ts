@@ -111,7 +111,6 @@ export class BulkImportCSV {
    * Get import history for user (T139)
    */
   async getImportHistory(options: {
-    user_id?: string;
     limit?: number;
     offset?: number;
     status?: string;
@@ -123,17 +122,13 @@ export class BulkImportCSV {
   > {
     return safeExecute(
       async () => {
-        const filters: Record<string, any> = {
+        // EntityQueryFilter shape. `status` is a session property: as a
+        // top-level key it was not a filter field and was silently ignored.
+        // (Not typed EntityQueryFilter: 'ImportSession' is outside EntityType.)
+        const filters: Record<string, unknown> = {
           type: 'ImportSession',
+          ...(options.status ? { properties: { status: options.status } } : {}),
         };
-
-        if (options.user_id) {
-          filters.user_id = options.user_id;
-        }
-
-        if (options.status) {
-          filters.status = options.status;
-        }
 
         // NOTE: was `findEntities` — a method that has never existed on the
         // EntityService facade, so get-history threw INTERNAL_ERROR since

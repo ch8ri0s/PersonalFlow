@@ -89,6 +89,17 @@ export interface ChatMessageData {
   batchPreviewData?: BatchPreviewData;
   enrichmentPreviewData?: EnrichmentPreviewData;
   queryResultData?: QueryResultData;
+  /**
+   * Story 91.4: set on the generic failure reply only, so the send path can
+   * swap it for the local-AI-not-ready line. Never persisted.
+   */
+  failed?: true;
+  /**
+   * Story 91.7: set on extraction replies after which the sent text goes back
+   * into the (empty) input box — a failure, a clarify reply or an over-cap
+   * refusal. Never persisted.
+   */
+  keepInput?: 'error' | 'clarify' | 'too_long';
 }
 
 // -- Builder functions --
@@ -199,6 +210,7 @@ export function buildErrorMessage(t: TFunction): ChatMessageData {
       defaultValue: 'Something went wrong during extraction. Please try again.',
     }),
     timestamp: new Date(),
+    failed: true,
   };
 }
 

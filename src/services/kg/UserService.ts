@@ -42,6 +42,8 @@ import type {
   SessionEntity,
   AuthResult,
   UserProfile,
+  UserProfileUpdate,
+  UserPropertiesUpdate,
 } from './UserService.types';
 
 // Re-export the canonical types so existing importers (the helper files
@@ -54,6 +56,8 @@ export type {
   SessionEntity,
   AuthResult,
   UserProfile,
+  UserProfileUpdate,
+  UserPropertiesUpdate,
 } from './UserService.types';
 
 /**
@@ -214,7 +218,7 @@ export class UserService extends BaseService {
    */
   async updateUser(
     userId: string,
-    updates: Partial<UserOptions>
+    updates: UserPropertiesUpdate
   ): Promise<ServiceResult<UserEntity>> {
     return safeExecute(
       async () => {
@@ -225,19 +229,42 @@ export class UserService extends BaseService {
 
         const updatedData = buildUserUpdateData(existingResult.data, updates);
 
+        // The entity `name` column is re-derived from `properties.full_name`
+        // by EntityUpdateService (extractEntityName), so it follows.
         const updateResult = await this.entityService.updateEntity({
           id: userId,
           data: updatedData,
           userId,
         });
 
+        if (!updateResult.success || !updateResult.data) {
+          throw new Error(
+            updateResult.error || `Failed to update user ${userId}`
+          );
+        }
+
         return updateResult.data as UserEntity;
       },
       {
         service: this.serviceName,
-        operation: 'operation',
+        operation: 'updateUser',
       }
     );
+  }
+
+  /**
+   * Apply a Settings → Profile update. The profile speaks `name`; the user
+   * entity stores it as `full_name` (see {@link UserProfileUpdate}).
+   */
+  async updateProfile(
+    userId: string,
+    profile: UserProfileUpdate
+  ): Promise<ServiceResult<UserEntity>> {
+    const { name, ...rest } = profile;
+    return this.updateUser(userId, {
+      ...rest,
+      ...(name === undefined ? {} : { full_name: name }),
+    });
   }
 
   /**

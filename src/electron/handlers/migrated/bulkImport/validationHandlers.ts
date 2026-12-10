@@ -13,6 +13,8 @@
  * `bulkImportHelpers` (shared with `executionHandlers`).
  */
 
+import * as path from 'node:path';
+import { app, dialog } from 'electron';
 import { IPCHandlerFactory } from '../../ipcHandlerFactory';
 import { logger } from '../../../../utils/logger';
 import { schemas } from '../../../validation/schemas';
@@ -23,6 +25,20 @@ import {
   parseCsvFromSession,
   bulkImportRequirements,
 } from './bulkImportHelpers';
+
+/** Ask where to save the error report; null when the user cancels. */
+async function pickErrorReportPath(): Promise<string | null> {
+  const defaultPath = path.join(
+    app.getPath('downloads'),
+    `validation-errors-${new Date().toISOString().slice(0, 10)}.csv`
+  );
+  const { canceled, filePath } = await dialog.showSaveDialog({
+    title: 'Save Validation Error Report',
+    defaultPath,
+    filters: [{ name: 'CSV Files', extensions: ['csv'] }],
+  });
+  return canceled || !filePath ? null : filePath;
+}
 
 export function registerBulkImportValidationHandlers(
   factory: IPCHandlerFactory,
@@ -109,15 +125,27 @@ export function registerBulkImportValidationHandlers(
         error_count: params.validation_result.errors?.length || 0,
       });
 
-      // Validate output_path is within home directory (defence-in-depth)
-      let safe_output_path: string | undefined;
+      // A renderer-supplied path is checked against the home directory
+      // (defence-in-depth). Without one the user picks the file in a save
+      // dialog — a path they chose needs no further check.
+      let output_path: string;
       if (params.output_path) {
-        safe_output_path = assertPathWithinHome(params.output_path);
+        output_path = assertPathWithinHome(params.output_path);
+      } else {
+        const picked = await pickErrorReportPath();
+        if (!picked) {
+          return {
+            success: false,
+            error: 'Error report cancelled by user',
+            code: 'CANCELLED',
+          };
+        }
+        output_path = picked;
       }
 
       const result = await validationService.generateErrorReport(
         params.validation_result,
-        safe_output_path
+        output_path
       );
 
       if (!result.success) {

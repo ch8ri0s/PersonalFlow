@@ -3,21 +3,16 @@
  * Intelligence and AI operation validation schemas.
  */
 import { z } from 'zod';
-import { entityTypeSchema, urlSchema } from './commonSchemas';
 import {
   GAP_REVIEW_MAX_FOCUS_IDS,
   GAP_REVIEW_MAX_PAGE,
   GAP_REVIEW_MAX_PAGE_SIZE,
 } from '../../shared/gapReviewLimits';
+import { NL_QUERY_MAX_CHARS } from '../../shared/nlQueryLimits';
 
 // ===== INTELLIGENCE OPERATION SCHEMAS =====
 export const intelligenceGenerateTextSchema = z.object({
   prompt: z.string().min(1),
-  options: z.record(z.string(), z.any()).optional(),
-});
-
-export const intelligenceEnrichEntitySchema = z.object({
-  entity_id: z.string().min(1),
   options: z.record(z.string(), z.any()).optional(),
 });
 
@@ -76,24 +71,6 @@ export const intelligenceGapReviewSchema = z
       .optional(),
   })
   .strict();
-
-export const intelligenceExtractEntitiesSchema = z.object({
-  text: z.string().optional(),
-  html: z.string().optional(),
-  url: urlSchema.optional(),
-  parse_html: z.boolean().optional().default(false),
-  use_llm: z.boolean().optional().default(true),
-  entity_types: z.array(entityTypeSchema).optional(),
-  options: z.record(z.string(), z.any()).optional(),
-});
-
-export const intelligenceGenerateEmbeddingSchema = z.object({
-  text: z.string().min(1),
-  model: z
-    .enum(['all-MiniLM-L6-v2', 'sentence-transformers'])
-    .optional()
-    .default('all-MiniLM-L6-v2'),
-});
 
 export const intelligenceAnalyzeDuplicatesSchema = z.object({
   entity1: z.record(z.string(), z.any()),
@@ -177,43 +154,6 @@ export const intelligenceEmbeddingBackfillSchema = z.object({
 // ===== AI OPERATION SCHEMAS =====
 export const aiGetLocalModelInfoSchema = z.object({});
 
-export const aiGetStatusSchema = z.object({});
-
-export const aiGenerateEmbeddingSchema = z.object({
-  text: z.string().min(1),
-});
-
-export const aiExtractEntitiesSchema = z.object({
-  text: z.string().optional(),
-  html: z.string().optional(),
-  entity_types: z.array(entityTypeSchema).optional(),
-  options: z.record(z.string(), z.any()).optional(),
-});
-
-export const aiGenerateTextSchema = z.object({
-  prompt: z.string().min(1),
-  options: z.record(z.string(), z.any()).optional(),
-});
-
-export const aiAnalyzeDuplicatesSchema = z.object({
-  entity1: z.record(z.string(), z.any()),
-  entity2: z.record(z.string(), z.any()),
-  entity_type: entityTypeSchema.optional(),
-});
-
-export const aiEnrichEntitySchema = z.object({
-  entity_id: z.string().min(1),
-  enrichment_type: z.string().optional(),
-});
-
-export const aiParseHtmlSchema = z.object({
-  html: z.string().min(1),
-  url: urlSchema.optional(),
-  parse_type: z.string().optional(),
-});
-
-export const aiGetStatsSchema = z.object({});
-
 // Hardware compatibility check schemas (Story 23.0)
 export const aiCheckHardwareSchema = z.object({});
 export const aiGetHardwareProfileSchema = z.object({});
@@ -225,19 +165,24 @@ export const aiGetLocalAIStatusSchema = z.object({
   recheck: z.boolean().optional(),
 });
 
+/**
+ * `ai:adoptFoundLocalModel` (Story 91.9): the found model's raw tag, saved
+ * as `ai.model` only when a fresh status read still finds it.
+ */
+export const aiAdoptFoundLocalModelSchema = z.object({
+  model: z.string().min(1).max(256),
+});
+
 // NL Query schema (Story 29.3) — input validation only; KGQueryPlan validation is in nl-query-types.ts
 export const intelligenceNLQuerySchema = z.object({
-  query: z.string().trim().min(1).max(500),
+  query: z.string().trim().min(1).max(NL_QUERY_MAX_CHARS),
 });
 
 export const intelligenceSchemas = {
   generateText: intelligenceGenerateTextSchema,
-  enrichEntity: intelligenceEnrichEntitySchema,
   gapAnalysis: intelligenceGapAnalysisSchema,
   gapDisposition: intelligenceGapDispositionSchema,
   gapReview: intelligenceGapReviewSchema,
-  extractEntities: intelligenceExtractEntitiesSchema,
-  generateEmbedding: intelligenceGenerateEmbeddingSchema,
   analyzeDuplicates: intelligenceAnalyzeDuplicatesSchema,
   backfillCareerHistory: intelligenceBackfillCareerHistorySchema,
   extractionQueueStatus: intelligenceExtractionQueueStatusSchema,
@@ -256,18 +201,11 @@ export const intelligenceSchemas = {
 
 export const aiSchemas = {
   getLocalModelInfo: aiGetLocalModelInfoSchema,
-  getStatus: aiGetStatusSchema,
-  generateEmbedding: aiGenerateEmbeddingSchema,
-  extractEntities: aiExtractEntitiesSchema,
-  generateText: aiGenerateTextSchema,
-  analyzeDuplicates: aiAnalyzeDuplicatesSchema,
-  enrichEntity: aiEnrichEntitySchema,
-  parseHtml: aiParseHtmlSchema,
-  getStats: aiGetStatsSchema,
   checkHardware: aiCheckHardwareSchema,
   getHardwareProfile: aiGetHardwareProfileSchema,
   resetHardwareProfile: aiResetHardwareProfileSchema,
   getPendingHardwareRecommendation: aiGetPendingHardwareRecommendationSchema,
   getOllamaStatus: aiGetOllamaStatusSchema,
   getLocalAIStatus: aiGetLocalAIStatusSchema,
+  adoptFoundLocalModel: aiAdoptFoundLocalModelSchema,
 };

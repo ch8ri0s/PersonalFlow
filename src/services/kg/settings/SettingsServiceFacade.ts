@@ -74,6 +74,12 @@ export interface DatabaseInfo {
   mcp_claude_code_snippet?: string;
   /** Ready-to-paste Codex `config.toml` table (`--host codex-cli`, 70.5). */
   mcp_codex_snippet?: string;
+  /** Claude Desktop `mcpServers` JSON (`--host claude-desktop`, Story 92.6). */
+  mcp_claude_desktop_snippet?: string;
+  /** "Other assistant" `mcpServers` JSON (`--host other-assistant`, 92.7). */
+  mcp_other_snippet?: string;
+  /** Skill Pack install command (`--install-skill`, Story 92.6). */
+  mcp_skill_install_command?: string;
   /**
    * Why every snippet above is omitted: the app runs from a translocated or
    * toolchain path that an update moves (AD-26, Story 92.1).
@@ -90,6 +96,9 @@ export interface McpLaunchInfo {
   config_json?: string;
   claude_code_snippet?: string;
   codex_snippet?: string;
+  claude_desktop_snippet?: string;
+  other_snippet?: string;
+  skill_install_command?: string;
   snippets_refused?: LaunchRefusal;
 }
 
@@ -419,6 +428,15 @@ export class SettingsServiceFacade extends BaseService {
             : {}),
           ...(mcp.codex_snippet
             ? { mcp_codex_snippet: mcp.codex_snippet }
+            : {}),
+          ...(mcp.claude_desktop_snippet
+            ? { mcp_claude_desktop_snippet: mcp.claude_desktop_snippet }
+            : {}),
+          ...(mcp.other_snippet
+            ? { mcp_other_snippet: mcp.other_snippet }
+            : {}),
+          ...(mcp.skill_install_command
+            ? { mcp_skill_install_command: mcp.skill_install_command }
             : {}),
           ...(mcp.snippets_refused
             ? { mcp_snippets_refused: mcp.snippets_refused }

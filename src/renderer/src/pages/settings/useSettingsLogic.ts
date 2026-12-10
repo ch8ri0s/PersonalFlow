@@ -20,6 +20,7 @@ import type {
 } from '../../components/settings/types';
 import type { Settings } from '../../hooks/app/useSettings';
 import { createIntegrationServices } from './integrationServices';
+import { useHiddenSources } from '../../hooks/app/useHiddenSources';
 
 export interface SettingsTab {
   id: string;
@@ -244,6 +245,24 @@ export interface UseSettingsLogicReturn {
   integrationActions: IntegrationActions;
 }
 
+/**
+ * Story 89.2 (AD-31): the source behind each search item that leads to a
+ * hidden-source surface. Items absent from this map are never hidden.
+ */
+const SEARCH_ITEM_SOURCES: ReadonlyMap<string, string> = new Map([
+  ['gmail', 'gmail'],
+  ['linkedin', 'linkedin'],
+  ['capture-health', 'linkedin'],
+]);
+
+const isSearchItemHidden = (
+  itemId: string,
+  isHidden: (source: string) => boolean
+): boolean => {
+  const source = SEARCH_ITEM_SOURCES.get(itemId);
+  return source !== undefined && isHidden(source);
+};
+
 export function useSettingsLogic(
   themeMode: 'light' | 'dark' | 'system',
   setThemeMode: (mode: 'light' | 'dark' | 'system') => void
@@ -259,6 +278,7 @@ export function useSettingsLogic(
   const { tSettings } = useTranslation();
 
   const integrationStatus = useIntegrationStatus();
+  const { isHidden } = useHiddenSources();
   const {
     gmailStatus,
     linkedinStatus,
@@ -270,7 +290,11 @@ export function useSettingsLogic(
     loadAllStatuses,
   } = integrationStatus;
 
-  const settingsItems = buildSettingsItems(tSettings);
+  // Story 89.2 (AD-31): a search item that leads to a hidden source's
+  // surface is not offered.
+  const settingsItems = buildSettingsItems(tSettings).filter(
+    (item) => !isSearchItemHidden(item.id, isHidden)
+  );
 
   const { searchQuery, searchResults, handleSearch, activeTabIds } =
     useSettingsSearch(settingsItems);
@@ -293,7 +317,8 @@ export function useSettingsLogic(
   // Integration services configuration
   const integrationServices = createIntegrationServices(
     tSettings,
-    integrationStatus
+    integrationStatus,
+    isHidden
   );
 
   const integrationActions: IntegrationActions = {

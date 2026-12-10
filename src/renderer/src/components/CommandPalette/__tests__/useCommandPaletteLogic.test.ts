@@ -13,7 +13,7 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { renderHook, act } from '@testing-library/react';
+import { renderHook, act, waitFor } from '@testing-library/react';
 
 // ---------------------------------------------------------------------------
 // Hoisted mocks (must be declared before vi.mock calls)
@@ -26,7 +26,9 @@ const {
   mockRefreshRecent,
   mockSetShowGlobalAddModal,
   mockSetShowGlobalAddCompanyModal,
+  mockNlQuery,
 } = vi.hoisted(() => ({
+  mockNlQuery: vi.fn(),
   mockNavigateClassic: vi.fn(),
   mockSetSearchQuery: vi.fn(),
   mockClearSearch: vi.fn(),
@@ -46,6 +48,11 @@ vi.mock('react-i18next', () => ({
       return key;
     },
   }),
+}));
+
+vi.mock('../../../ipc/clients', async (orig) => ({
+  ...(await orig<Record<string, unknown>>()),
+  intelligenceDirectClient: { nlQuery: mockNlQuery },
 }));
 
 vi.mock('../../../hooks/domain/useContactTextSearch', () => ({
@@ -716,6 +723,87 @@ describe('useCommandPaletteLogic', () => {
       });
 
       expect(mockRefreshRecent).toHaveBeenCalled();
+    });
+  });
+});
+
+// =============================================================================
+// Story 91.5: plain-language question states
+// =============================================================================
+
+describe('useCommandPaletteLogic — NL question (Story 91.5)', () => {
+  const onOpenChange = vi.fn();
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('an over-cap question shows tooLong and makes no IPC call', async () => {
+    const { result } = renderHook(() =>
+      useCommandPaletteLogic(true, onOpenChange)
+    );
+
+    act(() => {
+      result.current.setInputValue(`who ${'a'.repeat(600)}?`);
+    });
+
+    expect(result.current.isNlMode).toBe(true);
+    expect(result.current.nlError).toBe('tooLong');
+    // Past the 500 ms debounce: still no call.
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    expect(mockNlQuery).not.toHaveBeenCalled();
+  });
+
+  it('a question at exactly 500 characters is sent', async () => {
+    mockNlQuery.mockResolvedValue({ success: true, data: { results: [] } });
+    const question = `who ${'a'.repeat(496)}`;
+    expect(question).toHaveLength(500);
+    const { result } = renderHook(() =>
+      useCommandPaletteLogic(true, onOpenChange)
+    );
+
+    act(() => {
+      result.current.setInputValue(question);
+    });
+
+    await waitFor(() => expect(mockNlQuery).toHaveBeenCalledWith(question), {
+      timeout: 2000,
+    });
+    expect(result.current.nlError).toBeNull();
+  });
+
+  it.each([
+    ['NL_QUERY_TOO_LONG', 'tooLong'],
+    ['NL_QUERY_NO_PROVIDER', 'noProvider'],
+    ['NL_QUERY_PARSE_ERROR', 'parseError'],
+    ['NL_QUERY_PLAN_INVALID', 'parseError'],
+  ])('error code %s → %s', async (errorCode, expected) => {
+    mockNlQuery.mockResolvedValue({ success: false, errorCode });
+    const { result } = renderHook(() =>
+      useCommandPaletteLogic(true, onOpenChange)
+    );
+
+    act(() => {
+      result.current.setInputValue('who works at Acme?');
+    });
+
+    await waitFor(() => expect(result.current.nlError).toBe(expected), {
+      timeout: 2000,
+    });
+  });
+
+  it('the local AI setup link closes the palette and opens the local AI guide (Story 91.9)', () => {
+    const { result } = renderHook(() =>
+      useCommandPaletteLogic(true, onOpenChange)
+    );
+
+    act(() => {
+      result.current.handleOpenLocalAISetup();
+    });
+
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+    expect(mockNavigateClassic).toHaveBeenCalledWith('/settings', {
+      openLocalAIGuide: true,
     });
   });
 });

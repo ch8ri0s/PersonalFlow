@@ -5,6 +5,10 @@
  * Tests the query plan executor that routes validated KGQueryPlan
  * objects to SearchServiceFacade / RelationshipServiceFacade methods.
  *
+ * Story 91.5: `fts` plans and phone/email lookups go through the contacts
+ * matcher (`searchContacts`; lookups limit 50, `fts` plans 100); graph seeds
+ * keep `fullTextSearch`.
+ *
  * CRITICAL: traverseRelations returns Entity objects { id, type, name, properties },
  * NOT Relation objects. The executor maps these directly to NLQueryResultItem.
  */
@@ -85,6 +89,10 @@ describe('NLQueryExecutor', () => {
         success: true,
         data: [makeFTSResult('e1', 'Alice Smith')],
       }),
+      searchContacts: vi.fn().mockResolvedValue({
+        success: true,
+        data: [makeFTSResult('e1', 'Alice Smith')],
+      }),
       semanticSearch: vi.fn().mockResolvedValue({
         success: true,
         data: [makeSemanticResult('e1', 'Alice Smith')],
@@ -104,7 +112,7 @@ describe('NLQueryExecutor', () => {
   // ─── FTS routing ────────────────────────────────────────────────────
 
   describe('FTS routing', () => {
-    it('calls fullTextSearch with joined search terms', async () => {
+    it('calls the contacts matcher with joined search terms', async () => {
       const plan = basePlan({
         search_terms: ['alice', 'smith'],
         entity_types: ['Contact'],
@@ -112,9 +120,13 @@ describe('NLQueryExecutor', () => {
 
       const result = await executor.execute(plan);
 
-      expect(searchService.fullTextSearch).toHaveBeenCalledWith('alice smith', [
-        'Contact',
-      ]);
+      // fullTextSearch's default limit, so post-filters see as many rows.
+      expect(searchService.searchContacts).toHaveBeenCalledWith('alice smith', {
+        entity_types: ['Contact'],
+        limit: 100,
+      });
+      expect(searchService.fullTextSearch).not.toHaveBeenCalled();
+      expect(result.answered_by).toBe('plan');
       expect(result.results).toHaveLength(1);
       expect(result.results[0].entity_id).toBe('e1');
       expect(result.results[0].name).toBe('Alice Smith');
@@ -123,7 +135,7 @@ describe('NLQueryExecutor', () => {
     });
 
     it('returns empty results when FTS returns no data', async () => {
-      searchService.fullTextSearch.mockResolvedValueOnce({
+      searchService.searchContacts.mockResolvedValueOnce({
         success: true,
         data: [],
       });
@@ -135,7 +147,7 @@ describe('NLQueryExecutor', () => {
     });
 
     it('returns empty results when FTS returns success: false', async () => {
-      searchService.fullTextSearch.mockResolvedValueOnce({
+      searchService.searchContacts.mockResolvedValueOnce({
         success: false,
         data: null,
       });
@@ -353,7 +365,7 @@ describe('NLQueryExecutor', () => {
   describe('timeout', () => {
     it('throws NL_QUERY_TIMEOUT after 3 seconds', async () => {
       // Mock a slow search that never resolves before the timeout
-      searchService.fullTextSearch.mockImplementationOnce(
+      searchService.searchContacts.mockImplementationOnce(
         () =>
           new Promise((resolve) => {
             setTimeout(() => resolve({ success: true, data: [] }), 10_000);
@@ -416,14 +428,14 @@ describe('NLQueryExecutor', () => {
   // ─── Post-processing filter ─────────────────────────────────────────
 
   describe('post-processing filter: last_interaction_before_days', () => {
-    it('filters entities by last_interaction_date in-memory', async () => {
+    it('filters entities by last_interaction_at in-memory', async () => {
       const recentDate = new Date();
       recentDate.setDate(recentDate.getDate() - 10); // 10 days ago
 
       const oldDate = new Date();
       oldDate.setDate(oldDate.getDate() - 200); // 200 days ago
 
-      searchService.fullTextSearch.mockResolvedValueOnce({
+      searchService.searchContacts.mockResolvedValueOnce({
         success: true,
         data: [
           {
@@ -431,9 +443,8 @@ describe('NLQueryExecutor', () => {
               id: 'recent',
               type: 'Contact',
               name: 'Recent Contact',
-              properties: {
-                last_interaction_date: recentDate.toISOString(),
-              },
+              properties: {},
+              last_interaction_at: recentDate.toISOString(),
             },
             score: 1.0,
           },
@@ -443,8 +454,10 @@ describe('NLQueryExecutor', () => {
               type: 'Contact',
               name: 'Old Contact',
               properties: {
-                last_interaction_date: oldDate.toISOString(),
+                // Story 89.5: a properties key is not the column — ignored.
+                last_interaction_date: recentDate.toISOString(),
               },
+              last_interaction_at: oldDate.toISOString(),
             },
             score: 0.8,
           },
@@ -475,6 +488,72 @@ describe('NLQueryExecutor', () => {
       expect(ids).not.toContain('no-interaction');
       expect(result.total).toBe(1);
     });
+
+    it('reads last_interaction_at on semantic and graph results too', async () => {
+      const oldIso = new Date(Date.now() - 200 * 86_400_000).toISOString();
+      const recentIso = new Date(Date.now() - 5 * 86_400_000).toISOString();
+
+      searchService.semanticSearch.mockResolvedValueOnce({
+        success: true,
+        data: [
+          {
+            entity: {
+              id: 'sem-old',
+              type: 'Contact',
+              name: 'Old',
+              properties: {},
+              last_interaction_at: oldIso,
+            },
+            similarity: 0.9,
+          },
+          {
+            entity: {
+              id: 'sem-recent',
+              type: 'Contact',
+              name: 'Recent',
+              properties: {},
+              last_interaction_at: recentIso,
+            },
+            similarity: 0.8,
+          },
+        ],
+      });
+      const semantic = await executor.execute(
+        basePlan({
+          query_type: 'semantic',
+          filters: { last_interaction_before_days: 90 },
+        })
+      );
+      expect(semantic.results.map((r) => r.entity_id)).toEqual(['sem-old']);
+      expect(semantic.results[0].last_interaction_at).toBe(oldIso);
+
+      searchService.fullTextSearch.mockResolvedValueOnce({
+        success: true,
+        data: [makeFTSResult('seed1', 'Seed')],
+      });
+      relationshipService.traverseRelations.mockResolvedValueOnce({
+        success: true,
+        data: [
+          {
+            ...makeTraversedEntity('g-old', 'Old'),
+            last_interaction_at: oldIso,
+          },
+          {
+            ...makeTraversedEntity('g-recent', 'Recent'),
+            last_interaction_at: recentIso,
+          },
+          makeTraversedEntity('g-none', 'None'),
+        ],
+      });
+      const graph = await executor.execute(
+        basePlan({
+          query_type: 'graph',
+          search_terms: ['test'],
+          filters: { last_interaction_before_days: 90 },
+        })
+      );
+      expect(graph.results.map((r) => r.entity_id)).toEqual(['g-old']);
+    });
   });
 
   // ─── Entity name fallback ──────────────────────────────────────────
@@ -500,6 +579,40 @@ describe('NLQueryExecutor', () => {
       const result = await executor.execute(plan);
 
       expect(result.results[0].name).toBe('Unknown');
+    });
+  });
+
+  // ─── Lookup (Story 91.5) ────────────────────────────────────────────
+
+  describe('executeLookup', () => {
+    it('answers through searchContacts with Contact and limit 50, no plan', async () => {
+      searchService.searchContacts.mockResolvedValueOnce({
+        success: true,
+        data: [makeFTSResult('c1', 'Anna'), makeFTSResult('c2', 'Ben')],
+      });
+
+      const result = await executor.executeLookup('079 123 45 67');
+
+      expect(searchService.searchContacts).toHaveBeenCalledWith(
+        '079 123 45 67',
+        { entity_types: ['Contact'], limit: 50 }
+      );
+      expect(result.results.map((r) => r.entity_id)).toEqual(['c1', 'c2']);
+      expect(result.query_plan).toBeNull();
+      expect(result.answered_by).toBe('lookup');
+      expect(result.total).toBe(2);
+    });
+
+    it('returns no results when the matcher fails', async () => {
+      searchService.searchContacts.mockResolvedValueOnce({
+        success: false,
+        error: 'boom',
+      });
+
+      const result = await executor.executeLookup('anna@example.com');
+
+      expect(result.results).toEqual([]);
+      expect(result.total).toBe(0);
     });
   });
 });

@@ -265,25 +265,6 @@ export const GetRecentMergesResponseSchema = z.object({
 });
 
 /**
- * merge:create-snapshot
- *
- * Manually create a snapshot before modifying an entity
- */
-export const CreateSnapshotRequestSchema = z.object({
-  entity_id: z.string(),
-  reason: z.enum(['pre_merge', 'pre_update', 'manual']).default('manual'),
-  expires_in_days: z.number().int().default(90),
-});
-
-export const CreateSnapshotResponseSchema = z.object({
-  success: z.boolean(),
-  data: z.object({
-    snapshot: ContactSnapshotSchema,
-  }),
-  error: z.string().optional(),
-});
-
-/**
  * merge:get-snapshots
  *
  * Get snapshots for an entity
@@ -363,11 +344,6 @@ export type GetRecentMergesResponse = z.infer<
   typeof GetRecentMergesResponseSchema
 >;
 
-export type CreateSnapshotRequest = z.infer<typeof CreateSnapshotRequestSchema>;
-export type CreateSnapshotResponse = z.infer<
-  typeof CreateSnapshotResponseSchema
->;
-
 export type GetSnapshotsRequest = z.infer<typeof GetSnapshotsRequestSchema>;
 export type GetSnapshotsResponse = z.infer<typeof GetSnapshotsResponseSchema>;
 
@@ -390,7 +366,6 @@ export const MERGE_CHANNELS = {
   CAN_UNDO: 'merge:can-undo',
   GET_HISTORY: 'merge:get-history',
   GET_RECENT: 'merge:get-recent',
-  CREATE_SNAPSHOT: 'merge:create-snapshot',
   GET_SNAPSHOTS: 'merge:get-snapshots',
   RESTORE_FROM_SNAPSHOT: 'merge:restore-from-snapshot',
 } as const;

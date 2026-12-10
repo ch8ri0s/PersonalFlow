@@ -265,6 +265,10 @@ export class EntityExtractionService extends BaseService {
 
     const types = entityTypes || ['Contact', 'Company', 'Email', 'Phone'];
 
+    // Story 91.7: local AI not ready → no model on either path (registry or
+    // prompt service); the caller still adds the regex entities.
+    if (!(await this.isGenerationReady())) return;
+
     // Feature-flag routing (Story 29.5, AC #5, #6)
     const registryResult = await tryRegistryExtraction(
       text,
@@ -292,6 +296,28 @@ export class EntityExtractionService extends BaseService {
       );
     } else {
       this.extractUnvalidatedLLMEntities(llmEntities, text, entities);
+    }
+  }
+
+  /**
+   * `state === 'ready'` from the one status read; a read that throws is not
+   * ready. No status reader wired (tests, old wiring) → ungated, as before.
+   */
+  private async isGenerationReady(): Promise<boolean> {
+    const reader = this.aiProvider as
+      { getLocalAIStatus?: () => Promise<{ state: string }> } | undefined;
+    if (typeof reader?.getLocalAIStatus !== 'function') return true;
+    try {
+      const ready = (await reader.getLocalAIStatus()).state === 'ready';
+      if (!ready) {
+        logger.debug('extractEntities: local AI not ready, skipping the model');
+      }
+      return ready;
+    } catch {
+      logger.debug(
+        'extractEntities: local AI status read failed, skipping the model'
+      );
+      return false;
     }
   }
 

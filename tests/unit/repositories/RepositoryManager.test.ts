@@ -271,6 +271,9 @@ describe('RepositoryManager', () => {
       expect(manager.getContactPhoneRepository()).toBe(
         manager.getContactPhoneRepository()
       );
+      expect(manager.getContactEmailRepository()).toBe(
+        manager.getContactEmailRepository()
+      );
       expect(manager.getRelationshipScoreRepository()).toBe(
         manager.getRelationshipScoreRepository()
       );

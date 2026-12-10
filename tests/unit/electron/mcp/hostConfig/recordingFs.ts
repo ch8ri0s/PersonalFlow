@@ -43,6 +43,10 @@ export function recordingFs(
       mutated.push(path);
       return base.unlink(path);
     },
+    rmdir: (path) => {
+      mutated.push(path);
+      return base.rmdir(path);
+    },
   };
 }
 

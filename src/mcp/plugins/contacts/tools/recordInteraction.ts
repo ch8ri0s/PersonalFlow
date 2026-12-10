@@ -6,7 +6,9 @@
  * reading the mailbox.
  *
  * Idempotent on `(contact_id, source, source_ref)`: re-recording the same
- * message is a no-op, and the timestamp never moves. Privacy: only the
+ * message is a no-op, and the timestamp never moves. The key uses the stored
+ * source: a hidden source is stored as `agent` (Story 89.5), so a ref first
+ * recorded as `gmail` before 89.5 is a new row when sent again (DW-1123). Privacy: only the
  * contact id, source, type, instant and an opaque ref are stored — never a
  * subject, body or address.
  */
@@ -18,6 +20,7 @@ import type {
 } from '../../../catalog/handlerTypes';
 import { errorResponse, recordNotFoundResponse } from '../../../utils';
 import { applied, writeResultResponse } from '../../../catalog/writeResults';
+import { isHiddenSource } from '../../../../shared/hiddenSources';
 
 export {
   INTERACTION_TYPES,
@@ -40,8 +43,15 @@ export function createRecordInteractionHandler(
         occurred_at,
         source_ref,
         interaction_type = 'email',
-        source = 'agent',
+        source: requested_source = 'agent',
       } = args;
+      // Story 89.5: an assistant's interaction always counts toward "Last
+      // contacted". A hidden source (`gmail`, `calendar`) would be ignored by
+      // every recency read, so it is stored as `agent`; the response echoes
+      // the stored value.
+      const source = isHiddenSource(requested_source)
+        ? 'agent'
+        : requested_source;
 
       const iso = normalizeInstant(occurred_at);
       if (!iso) {

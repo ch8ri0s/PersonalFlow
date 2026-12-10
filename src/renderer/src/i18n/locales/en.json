@@ -290,6 +290,8 @@
     "tryAgain": "Try again",
     "emptyPendingTitle": "No pending suggestions",
     "emptyPendingDescription": "AI suggestions will appear here when you import data or extract entities.",
+    "emptyPendingAssistantTitle": "Nothing to review yet",
+    "emptyPendingAssistantDescription": "Proposals from a connected assistant appear here.",
     "emptyDeferredTitle": "No snoozed suggestions",
     "emptyDeferredDescription": "Suggestions you snooze for later review will appear here.",
     "emptyApprovedTitle": "No approved suggestions",
@@ -348,6 +350,7 @@
         "hermes": "Hermes",
         "lm-studio": "LM Studio",
         "anythingllm": "AnythingLLM",
+        "other-assistant": "another assistant",
         "legacy-unnamed": "an unnamed assistant"
       },
       "emptyTitle": "No suggestions from assistants",
@@ -1490,6 +1493,7 @@
             "hermes": "Hermes",
             "lm-studio": "LM Studio",
             "anythingllm": "AnythingLLM",
+            "other-assistant": "Other assistant",
             "legacy-unnamed": "Assistant connected without a name"
           },
           "state": {
@@ -1518,6 +1522,8 @@
           "revokeConfirm": {
             "title": "Revoke {{host}}?",
             "description": "{{host}} is refused from its next call, including in conversations open right now. Other assistants keep working. You can enable it again at any time.",
+            "removesEntry": "PersonalFLOW also removes its entry from {{host}}'s configuration and the skills it added.",
+            "sharedConnection": "ChatGPT desktop and Codex share one connection: both disconnect together.",
             "confirm": "Revoke",
             "cancel": "Cancel"
           },
@@ -1579,6 +1585,40 @@
             "label": "Summaries only",
             "description": "Send short summaries instead of full records.",
             "toggleLabel": "Summaries only for {{host}}"
+          },
+          "cleanup": {
+            "serverRemoved": "Removed PersonalFLOW's entry from {{path}}.",
+            "skillsRemoved": "Removed the skills PersonalFLOW added in {{path}}.",
+            "otherKey": "The \"{{key}}\" entry in {{path}} also starts PersonalFLOW (a .mcpb, a plugin or an entry added by hand). Remove it there by hand.",
+            "notOurs": "The \"personalflow\" entry in {{path}} was not added by PersonalFLOW. Remove it by hand if you no longer need it.",
+            "unsupportedLayout": "PersonalFLOW cannot safely edit the entry in {{path}}. Remove the \"personalflow\" entry there by hand.",
+            "noRow": "Remove PersonalFLOW from {{host}}'s settings.",
+            "claudeSkills": "If you added the PersonalFLOW skill in Claude Desktop, remove it under Customize > Skills.",
+            "serverLeftover": "PersonalFLOW's entry is still in {{path}}: {{reason}}",
+            "skillsLeftover": "The skills PersonalFLOW added are still in {{path}}: {{reason}}",
+            "nothingLeft": "Nothing left to remove for {{host}}.",
+            "reasons": {
+              "CONFIG_MALFORMED": "the file can't be read.",
+              "CONFIG_SYMLINK": "the file or one of its folders is a link or can't be checked.",
+              "CONFIG_READ_ONLY": "the file is read-only.",
+              "WRITE_FAILED": "the file could not be saved.",
+              "ENTRY_LOST_RESTART": "the assistant rewrote the file at the same time. Restart the assistant and try again."
+            },
+            "retry": "Try again",
+            "retryLabel": "Try removing PersonalFLOW from {{host}} again"
+          },
+          "repair": {
+            "repaired": "PersonalFLOW repaired its entry for {{host}} after an update. Restart {{host}} to use it.",
+            "failed": "PersonalFLOW could not repair its entry for {{host}}: {{reason}} ({{path}})",
+            "reasons": {
+              "CONFIG_MALFORMED": "the file can't be read",
+              "CONFIG_SYMLINK": "the file is a link or can't be checked",
+              "CONFIG_READ_ONLY": "the file is read-only",
+              "CONFIG_UNSUPPORTED_LAYOUT": "the entry is laid out in a way PersonalFLOW cannot edit safely",
+              "WRITE_FAILED": "the file could not be saved",
+              "ENTRY_LOST_RESTART": "the assistant rewrote the file at the same time; restart PersonalFLOW to try again"
+            },
+            "codexHost": "ChatGPT desktop and Codex"
           }
         },
         "consent": {
@@ -2519,7 +2559,8 @@
       "contactCount": "{{count}} contacts"
     },
     "nlQuery": {
-      "noProvider": "Natural language search needs local AI (Ollama). Check Settings > AI Providers.",
+      "noProvider": "Answering questions needs local AI, which is not ready yet. Contact search still works.",
+      "tooLong": "That question is too long to answer. Please shorten it and ask again.",
       "parseError": "I couldn't understand that query — try rephrasing.",
       "processing": "Understanding your question...",
       "modeLabel": "AI Query"
@@ -3175,6 +3216,10 @@
     "hops_one": "{{count}} hop",
     "hops_other": "{{count}} hops"
   },
+  "contactSearch": {
+    "moreResults_one": "Only the first result is shown. Type more to narrow the search.",
+    "moreResults_other": "Only the first {{count}} results are shown. Type more to narrow the search."
+  },
   "commandPalette": {
     "title": "Command Palette",
     "description": "Search contacts, companies or type / for commands. Use arrow keys to navigate and Enter to select.",
@@ -3182,8 +3227,9 @@
     "commandPlaceholder": "Type a command...",
     "noCommandsFound": "No commands found.",
     "noContactsFound": "No contacts found.",
-    "noResultsFor": "No results for \"{{query}}\"",
+    "noResultsFor": "No exact matches for \"{{query}}\"",
     "semanticMatches": "Similar matches",
+    "aiInterpretation": "Answers to your question",
     "createNewContact": "Create new contact",
     "createContactNamed": "Create \"{{name}}\"",
     "startTyping": "Start typing to search contacts...",
@@ -3904,7 +3950,45 @@
     },
     "localAi": {
       "title": "Set up local AI",
-      "lede": "Run a model on this computer with Ollama."
+      "lede": "PersonalFLOW uses Ollama on this computer. It does not install or start it for you.",
+      "checkAgain": "Check again",
+      "noChange": "No change.",
+      "noChangeWith": "No change. {{sentence}}",
+      "useThisModel": "Use this model",
+      "back": "Back to Settings",
+      "worksWithout": "Contacts and the graph work without it.",
+      "needsInternet": "Downloading it needs an internet connection.",
+      "rows": {
+        "install": {
+          "title": "Install Ollama",
+          "checking": "Checking this computer.",
+          "notInstalled": "Get Ollama from ollama.com and install it. PersonalFLOW does not install Ollama.",
+          "found": "Found on this computer.",
+          "outdated": "Ollama {{version}} is installed, but PersonalFLOW needs version {{minVersion}} or later. Update it from ollama.com.",
+          "outdatedUnknown": "The installed Ollama is too old: PersonalFLOW needs version {{minVersion}} or later. Update it from ollama.com.",
+          "outdatedChip": "Too old"
+        },
+        "start": {
+          "title": "Start Ollama",
+          "waitingInstall": "Waiting for install.",
+          "running": "Ollama is running.",
+          "notRunningChip": "Not running",
+          "notRunning": {
+            "darwin": "Ollama is installed but not running. Open it from Applications, then check again.",
+            "win32": "Ollama is installed but not running. Open it from the Start menu, then check again.",
+            "other": "Ollama is installed but not running. Run ollama serve in a terminal, then check again."
+          }
+        },
+        "model": {
+          "title": "Choose a model",
+          "waitingStart": "Waiting for Ollama to start.",
+          "waitingUpdate": "Waiting for Ollama to be updated.",
+          "missing": "PersonalFLOW recommends {{model}}. Get it through Ollama with ollama pull {{model}}; PersonalFLOW does not download it.",
+          "other": "Found {{foundModel}} on this computer. PersonalFLOW recommends {{model}}; to use that one instead, get it with ollama pull {{model}}.",
+          "otherChip": "Other model found",
+          "using": "Using {{model}}."
+        }
+      }
     },
     "assistant": {
       "title": "Connect an assistant",
@@ -3945,6 +4029,11 @@
         "codex": "Codex uses the same configuration as the ChatGPT desktop app, so Codex gains the same access.",
         "notTested": "{{name}} has not been tested with PersonalFLOW."
       },
+      "approve": {
+        "title": "Approve {{name}}?",
+        "lede": "{{name}} connected to PersonalFLOW and is waiting for your approval. Approving gives it:",
+        "confirm": "Approve"
+      },
       "result": {
         "connecting": "Connecting",
         "connected": "Connected",
@@ -3980,6 +4069,61 @@
           "failed": "{{name}} could not be connected."
         },
         "backToList": "Back to the list"
+      },
+      "manualSetupCodexNotice": "Codex uses the same configuration as the ChatGPT desktop app, so this setup connects Codex too.",
+      "copyable": {
+        "title": "Set up your assistant",
+        "titleNamed": "Set up {{name}}",
+        "steps": {
+          "other": {
+            "openSettings": "Open your assistant's MCP server settings. In Cursor or LM Studio, that is its mcp.json file.",
+            "pasteConfig": "Add the configuration below and save the file.",
+            "installSkills": "Run the Skill Pack install command in Terminal, so your assistant knows how to work with your contacts.",
+            "restart": "Restart your assistant."
+          },
+          "claudeDesktop": {
+            "openConfig": "In Claude Desktop, open Settings > Developer > Edit Config to open claude_desktop_config.json.",
+            "pasteConfig": "Add the personalflow entry below under mcpServers and save the file.",
+            "installSkills": "Run the Skill Pack install command in Terminal (Claude Desktop's Code tab reads that folder). For chats, add the skills under Customize > Skills (the skills link below shows them).",
+            "restart": "Restart {{name}}."
+          },
+          "codex": {
+            "openConfig": "Open ~/.codex/config.toml, the configuration the ChatGPT desktop app shares with Codex.",
+            "pasteConfig": "Add the table below and save the file.",
+            "installSkills": "Run the Skill Pack install command in Terminal, so {{name}} knows how to work with your contacts.",
+            "restart": "Restart {{name}}."
+          }
+        },
+        "config": {
+          "other": {
+            "title": "Configuration (mcp.json)",
+            "hint": "Paste it into your assistant's MCP server configuration."
+          },
+          "claudeDesktop": {
+            "title": "Configuration (claude_desktop_config.json)",
+            "hint": "Merge the personalflow entry into the mcpServers of your existing file."
+          },
+          "codex": {
+            "title": "Configuration (config.toml)",
+            "hint": "Add this table to ~/.codex/config.toml."
+          }
+        },
+        "install": {
+          "title": "Skill Pack install command",
+          "hint": "Run it in Terminal. It adds the PersonalFLOW skills to the .agents/skills folder in your home folder; change the folder to wherever your assistant reads skills."
+        },
+        "loadFailed": "PersonalFLOW couldn't load the setup. Go back to the list and try again.",
+        "status": {
+          "notConnectedYet": "Not connected yet",
+          "needsApproval": "Needs your approval",
+          "connected": "Connected",
+          "ignored": "Ignored",
+          "ignoredHint": "To let it connect, turn it on in \"What assistants may do\" in Settings.",
+          "approve": "Approve",
+          "approveLabel": "Approve {{name}}",
+          "approving": "Approving…",
+          "approveFailed": "Couldn't approve. Try again."
+        }
       }
     },
     "graph": {
@@ -4015,6 +4159,13 @@
     }
   },
   "chat": {
+    "inputPlaceholder": "Ask me anything about your CRM data...",
+    "sendLabel": "Send message",
+    "localAiNotReady": "I could not process that message because local AI is not ready yet; the notice above the message box says what is missing.",
+    "localAiNotReadyKept": "I could not process that message because local AI is not ready yet. Your text is back in the message box; the notice above it says what is missing.",
+    "extract": {
+      "tooLong": "That message is too long to process at once. Your text is back in the message box: shorten it or split it, then send it again."
+    },
     "clarifyDefault": "I could not extract enough information. Please include a name, email, or company.",
     "extractionError": "Something went wrong during extraction. Please try again.",
     "confirmSuccess": "Contact created successfully!",
@@ -4086,7 +4237,8 @@
       "resultCount_one": "{{count}} result found",
       "resultCount_other": "{{count}} results found",
       "noResults": "No contacts found matching your query.",
-      "noProvider": "Natural language queries need local AI. Start Ollama, then check Settings > AI Providers.",
+      "noProvider": "Answering questions needs local AI, which is not ready yet.",
+      "tooLong": "That question is too long to answer. Please shorten it and ask again.",
       "entityType": {
         "Contact": "Contact",
         "Company": "Company",
@@ -4094,6 +4246,19 @@
         "Tag": "Tag"
       }
     }
+  },
+  "localAiStatus": {
+    "sentence": {
+      "os_unsupported": "Local AI is not available on this operating system.",
+      "below_memory_floor": "Local AI needs more memory than this computer has.",
+      "not_installed": "Local AI needs Ollama, which is not installed yet.",
+      "not_running": "Local AI is not running: start Ollama to use it (your contacts work without it).",
+      "ollama_outdated": "Your version of Ollama is too old for local AI and needs an update.",
+      "model_missing": "Local AI needs the model {{model}}, which is not downloaded yet.",
+      "other_model_available": "Local AI found the model {{foundModel}} instead of the one it expects."
+    },
+    "modelInUse": "Local AI is ready, using {{model}}.",
+    "setupLink": "Set up local AI"
   },
   "linkedinTab": {
     "column": {

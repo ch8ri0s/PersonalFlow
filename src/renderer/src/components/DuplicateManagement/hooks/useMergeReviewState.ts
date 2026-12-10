@@ -46,6 +46,28 @@ interface UseMergeReviewStateReturn {
   handleDismiss: () => Promise<void>;
 }
 
+/** The starred value per field, without the side it was picked on. */
+const starredValues = (
+  picks: Record<string, StarPick>
+): Record<string, unknown> =>
+  Object.fromEntries(Object.entries(picks).map(([f, p]) => [f, p.value]));
+
+/**
+ * Resolve a merged group like the classic side-by-side merge does (Duplicates
+ * page handleMergeSuccess). Without this the group stays `pending` and its
+ * card keeps pointing at the merged-away record. Best-effort: the merge
+ * itself already succeeded, so a failure is logged, never surfaced.
+ */
+const markGroupMerged = async (groupId: string): Promise<void> => {
+  const reviewed = await duplicateDirectClient.markReviewed(groupId, 'merge');
+  if (!reviewed.success) {
+    logger.error('Failed to mark merged group as reviewed:', {
+      groupId,
+      error: reviewed.error,
+    });
+  }
+};
+
 const extractEntities = (members: DuplicateGroup['members']): Entity[] =>
   members?.map((m) => m.entity).filter((e): e is Entity => e != null) || [];
 
@@ -166,9 +188,7 @@ export const useMergeReviewState = ({
       const fieldSelections = buildFieldSelectionsWithStars(
         leftEntity,
         rightEntity,
-        Object.fromEntries(
-          Object.entries(starredPicks).map(([f, p]) => [f, p.value])
-        )
+        starredValues(starredPicks)
       );
       const result = await executeMerge({
         primaryEntityId: leftEntity.id,
@@ -186,6 +206,7 @@ export const useMergeReviewState = ({
       // record it so a retry never re-merges the consumed id.
       setMerged(true);
 
+      await markGroupMerged(group.id);
       // Pins are best-effort: a pin failure must NOT strand the (already
       // merged) group as unresolved, so we still fire onConfirmed. Surface a
       // non-blocking warning. (52.6 review)
@@ -208,6 +229,7 @@ export const useMergeReviewState = ({
     rightEntity,
     unsupportedGroupSize,
     merged,
+    group.id,
     executeMerge,
     pinStarredPicks,
     starredPicks,

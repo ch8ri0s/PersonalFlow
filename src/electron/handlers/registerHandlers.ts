@@ -37,9 +37,7 @@ import { registerAssistantRegistrationHandlers } from './migrated/assistantRegis
 import { registerAssistantConnectHandlers } from './migrated/assistantConnectHandlers';
 import { registerContactWorkflowHandlers } from './migrated/contactWorkflowHandlers';
 import { registerMergeWorkflowHandlers } from './migrated/mergeWorkflowHandlers';
-import { registerImportWorkflowHandlers } from './migrated/importWorkflowHandlers';
 import { registerIntelligenceHandlers } from './migrated/intelligenceHandlers';
-import { registerContactIntelligenceHandlers } from './migrated/contactIntelligenceHandlers';
 import { registerRelationshipHandlers } from './migrated/relationshipHandlers';
 import { registerUserHandlers } from './migrated/userHandlers';
 import { registerAnalyticsHandlers } from './migrated/analyticsHandlers';
@@ -177,12 +175,6 @@ function registerCoreHandlers(
     registerMergeWorkflowHandlers,
     services
   );
-  registerAndLog(
-    'Import workflow handlers',
-    factory,
-    registerImportWorkflowHandlers,
-    services
-  );
 }
 
 function registerIntelligenceHandlersGroup(
@@ -193,12 +185,6 @@ function registerIntelligenceHandlersGroup(
     'Intelligence handlers',
     factory,
     registerIntelligenceHandlers,
-    services
-  );
-  registerAndLog(
-    'Contact intelligence handlers',
-    factory,
-    registerContactIntelligenceHandlers,
     services
   );
   registerAndLog('User handlers', factory, registerUserHandlers, services);

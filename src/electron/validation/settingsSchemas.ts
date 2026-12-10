@@ -5,6 +5,7 @@
 import { z } from 'zod';
 import { uuidSchema } from './commonSchemas';
 import type { HostTableHostId } from '../mcp/assistantHostTable';
+import { ASSISTANT_HOST_IDS } from '../../shared/agentSurface/agentSurfaceTypes';
 
 export const settingsGetSchema = z.object({
   key: z.string().min(1),
@@ -43,6 +44,13 @@ export const settingsBatchUpdateSchema = z.object({
 
 /** `kg:settings:listAssistants` takes no parameters (Story 92.4). */
 export const settingsListAssistantsSchema = z.object({}).strict();
+
+/** `kg:settings:getHiddenSources` takes no parameters (Story 89.2, AD-31). */
+export const settingsGetHiddenSourcesSchema = z.object({}).strict();
+
+/** `kg:settings:getAssistantRepairs` takes no parameters (Story 92.9). */
+export const settingsGetAssistantRepairsSchema = z.object({}).strict();
+
 /**
  * Hosts the config writer can place PersonalFLOW into (Story 92.3): the
  * host-table row ids only. `chatgpt-desktop` is a label id with no row.
@@ -57,13 +65,42 @@ export const settingsRegisterAssistantSchema = z
   .object({ host_id: z.enum(REGISTRABLE_HOST_IDS) })
   .strict();
 
+/**
+ * `kg:settings:approveAssistant` (Story 92.7): any closed-set host but
+ * `legacy-unnamed`, which never waits for approval, and the label-only
+ * `chatgpt-desktop`, whose grant lives on `codex-cli`.
+ */
+export const settingsApproveAssistantSchema = z
+  .object({
+    host_id: z
+      .enum(ASSISTANT_HOST_IDS)
+      .exclude(['legacy-unnamed', 'chatgpt-desktop']),
+  })
+  .strict();
+
+/**
+ * `kg:settings:revokeAssistant` (Story 92.8): any closed-set host.
+ * `retry_removal: true` skips the revoke and repeats only the removal, which
+ * main runs only while the host is `revoked`.
+ */
+export const settingsRevokeAssistantSchema = z
+  .object({
+    host_id: z.enum(ASSISTANT_HOST_IDS),
+    retry_removal: z.boolean().optional(),
+  })
+  .strict();
+
 export const settingsSchemas = {
   get: settingsGetSchema,
   getAll: settingsGetAllSchema,
   update: settingsUpdateSchema,
   batchUpdate: settingsBatchUpdateSchema,
   listAssistants: settingsListAssistantsSchema,
+  getHiddenSources: settingsGetHiddenSourcesSchema,
   registerAssistant: settingsRegisterAssistantSchema,
   /** Story 92.5: the same shape as `registerAssistant` (host-table ids). */
   connectAssistant: settingsRegisterAssistantSchema,
+  approveAssistant: settingsApproveAssistantSchema,
+  revokeAssistant: settingsRevokeAssistantSchema,
+  getAssistantRepairs: settingsGetAssistantRepairsSchema,
 };

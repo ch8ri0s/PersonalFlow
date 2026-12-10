@@ -26,6 +26,9 @@ export class RowTransformers {
       deleted_at: row.deleted_at || null,
       created_by: row.created_by,
       updated_by: row.updated_by,
+      // Story 89.5: the recorded "Last contacted" column (NL recency filter).
+      // A whitelisting mapper drops any column it does not name.
+      last_interaction_at: row.last_interaction_at ?? undefined,
     };
   }
 }

@@ -107,7 +107,10 @@ export type KGQueryPlan = z.infer<typeof KGQueryPlanSchema>;
 
 export interface NLQueryResult {
   results: NLQueryResultItem[];
-  query_plan: KGQueryPlan;
+  /** The model's plan; null when a deterministic lookup answered (Story 91.5). */
+  query_plan: KGQueryPlan | null;
+  /** `lookup`: phone/email pre-route, no model. `plan`: planned by the model. */
+  answered_by: 'lookup' | 'plan';
   total: number;
 }
 
@@ -117,6 +120,11 @@ export interface NLQueryResultItem {
   entity_type: (typeof ALLOWED_ENTITY_TYPES)[number];
   properties: Record<string, unknown>;
   score?: number;
+  /**
+   * Story 89.5: `entities.last_interaction_at` ("Last contacted", recorded
+   * sources only), read by the `last_interaction_before_days` filter.
+   */
+  last_interaction_at?: string;
 }
 
 // ===== ERROR CODES =====
@@ -128,6 +136,8 @@ export const NL_QUERY_ERRORS = {
   TIMEOUT: 'NL_QUERY_TIMEOUT',
   RATE_LIMITED: 'RATE_LIMITED',
   INPUT_INVALID: 'NL_QUERY_INPUT_INVALID',
+  /** The question does not fit the model's context window (Story 91.5). */
+  TOO_LONG: 'NL_QUERY_TOO_LONG',
 } as const;
 
 export type NLQueryError =

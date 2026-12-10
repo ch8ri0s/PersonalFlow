@@ -10,6 +10,7 @@
 
 import type { ServiceResult } from '../createIPCClient';
 import type {
+  AssistantHostId,
   AssistantPickerRow,
   LaunchRefusal,
 } from '../../../../shared/agentSurface/agentSurfaceTypes';
@@ -34,6 +35,12 @@ export interface DatabaseInfo {
   mcp_claude_code_snippet?: string;
   /** Codex `config.toml` table, `--host codex-cli` (Story 70.5). */
   mcp_codex_snippet?: string;
+  /** Claude Desktop `mcpServers` JSON, `--host claude-desktop` (Story 92.6). */
+  mcp_claude_desktop_snippet?: string;
+  /** "Other assistant" `mcpServers` JSON, `--host other-assistant` (92.7). */
+  mcp_other_snippet?: string;
+  /** Skill Pack install command, `--install-skill` (Story 92.6). */
+  mcp_skill_install_command?: string;
   /** Why the snippets are omitted: an unstable launch path (Story 92.1). */
   mcp_snippets_refused?: LaunchRefusal;
   version?: string;
@@ -129,6 +136,88 @@ export interface AssistantConnectResult {
 }
 
 /**
+ * `kg:settings:approveAssistant` data (Story 92.7), snake_case: grant →
+ * switch, no writer (the user placed the entry by hand). Codes only.
+ */
+export type AssistantApproveResult = Omit<
+  AssistantConnectResult,
+  'registration'
+>;
+
+/**
+ * Hosts `kg:settings:approveAssistant` accepts: never `legacy-unnamed` or the
+ * label-only `chatgpt-desktop` (its grant lives on `codex-cli`).
+ */
+export type ApprovableHostId = Exclude<
+  AssistantHostId,
+  'legacy-unnamed' | 'chatgpt-desktop'
+>;
+
+/** Why a removal step is left for the user (Story 92.8). */
+export type AssistantRemovalManualReason =
+  'other_key' | 'not_ours' | 'unsupported_layout' | 'no_row';
+
+/** The config-file step of revoking an assistant (Story 92.8). */
+export type AssistantRemovalServerStep =
+  | {
+      status: 'removed';
+      path: string;
+      backup_path: string | null;
+      /** Another key also launches PersonalFLOW: remove it by hand. */
+      other_key?: string;
+    }
+  | { status: 'absent'; path: string }
+  | {
+      status: 'manual';
+      reason: AssistantRemovalManualReason;
+      path: string | null;
+      existing_key?: string;
+    }
+  | AssistantRegistrationFailure;
+
+/** The skills step: Codex files deleted, Claude Desktop by hand. */
+export type AssistantRemovalSkillsStep =
+  | { status: 'removed'; path: string }
+  | { status: 'absent'; path: string }
+  | { status: 'manual'; path: null }
+  | { status: 'skipped' }
+  | AssistantRegistrationFailure;
+
+export interface AssistantRemovalResult {
+  host_id: AssistantHostId;
+  server: AssistantRemovalServerStep;
+  skills: AssistantRemovalSkillsStep;
+}
+
+/**
+ * `kg:settings:revokeAssistant` data (Story 92.8), snake_case: revoke →
+ * removal. `removal` is `null` when the revoke (or a retry's state check)
+ * failed: no file was touched. Codes only; the renderer words them.
+ */
+export interface AssistantRevokeResult {
+  consent: { status: 'revoked' | 'failed'; outcome?: 'revoked' | 'already' };
+  removal: AssistantRemovalResult | null;
+}
+
+/**
+ * `kg:settings:getAssistantRepairs` data (Story 92.9), snake_case: main's
+ * latest launch-repair outcome per host. Codes and paths only.
+ */
+export type AssistantRepairOutcome =
+  | { host_id: AssistantHostId; status: 'repaired' }
+  | {
+      host_id: AssistantHostId;
+      status: 'repair_failed';
+      code: AssistantRegistrationFailureCode;
+      path: string | null;
+    }
+  | {
+      host_id: AssistantHostId;
+      status: 'removal_failed';
+      removal: AssistantRemovalResult;
+    };
+
+/**
  * Encryption status
  */
 export interface EncryptionStatus {
@@ -178,6 +267,9 @@ export interface SettingsOperations {
   /** The assistant picker's rows for this platform (read-only). Channel: kg:settings:listAssistants */
   listAssistants: () => Promise<ServiceResult<AssistantPickerRow[]>>;
 
+  /** AD-31's hidden-sources list (plugin names, read-only). Channel: kg:settings:getHiddenSources */
+  getHiddenSources: () => Promise<ServiceResult<string[]>>;
+
   /** Show database folder in OS file manager. Channel: kg:settings:showDatabaseFolder */
   showDatabaseFolder: () => Promise<ServiceResult<void>>;
 
@@ -209,6 +301,27 @@ export interface SettingsOperations {
   connectAssistant: (params: {
     host_id: 'claude-desktop' | 'codex-cli';
   }) => Promise<ServiceResult<AssistantConnectResult>>;
+
+  /** Approve a waiting (pending) assistant (Story 92.7): its grant, then
+   * the global switch when off. Never writes a config file. Channel:
+   * kg:settings:approveAssistant */
+  approveAssistant: (params: {
+    host_id: ApprovableHostId;
+  }) => Promise<ServiceResult<AssistantApproveResult>>;
+
+  /** Revoke one assistant, then remove its config entry and copied skills
+   * (Story 92.8). `retry_removal: true` repeats only the removal, which main
+   * runs only while the host is revoked. Channel:
+   * kg:settings:revokeAssistant */
+  revokeAssistant: (params: {
+    host_id: AssistantHostId;
+    retry_removal?: boolean;
+  }) => Promise<ServiceResult<AssistantRevokeResult>>;
+
+  /** Main's latest launch-repair outcome per host (Story 92.9): a repaired
+   * entry, one that could not be repaired, or a revoked host's leftover.
+   * Channel: kg:settings:getAssistantRepairs */
+  getAssistantRepairs: () => Promise<ServiceResult<AssistantRepairOutcome[]>>;
 }
 
 /**

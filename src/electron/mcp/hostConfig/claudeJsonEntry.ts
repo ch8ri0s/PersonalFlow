@@ -9,6 +9,9 @@
  * own indent and line ending. `modify`'s formatter is not used: it reformats
  * neighbouring entries. A post-check parses the result and refuses it unless
  * only that entry changed.
+ *
+ * Story 92.8: {@link planClaudeJsonRemoval} deletes the same property, with
+ * the comma that separates it from a sibling, under the same post-check.
  */
 import {
   applyEdits,
@@ -21,8 +24,12 @@ import type { HostConfigEntry } from '../assistantHostTable';
 import {
   findOtherProxyKey,
   isRecord,
+  launchesProxy,
   onlyEntryDiffers,
+  removalPrecheck,
+  removalResult,
   type EntryPlan,
+  type RemovalPlan,
 } from './entryPlan';
 
 const SERVERS_KEY = 'mcpServers';
@@ -189,4 +196,75 @@ export function hasClaudeJsonEntry(
     isRecord(servers) &&
     isDeepStrictEqual(servers[serverKey], entryValue(entry))
   );
+}
+
+/**
+ * The one edit that deletes the `mcpServers.<serverKey>` property: with the
+ * comma before it, or the one after it when it is the first child, or the
+ * object's whole inner text when it is the only child. Strict JSON holds no
+ * comments, so nothing else sits between siblings.
+ */
+function removalEdit(text: string, serverKey: string): TextEdit | null {
+  const root = parseTree(text);
+  if (root?.type !== 'object') return null;
+  const property = findNodeAtLocation(root, [SERVERS_KEY, serverKey])?.parent;
+  const servers = property?.parent;
+  if (property?.type !== 'property' || servers?.type !== 'object') return null;
+  const siblings = servers.children ?? [];
+  const index = siblings.indexOf(property);
+  if (index < 0) return null;
+  const end = property.offset + property.length;
+  if (siblings.length === 1) {
+    return {
+      offset: servers.offset + 1,
+      length: servers.length - 2,
+      content: '',
+    };
+  }
+  if (index === 0) {
+    const next = siblings[1];
+    return {
+      offset: property.offset,
+      length: next.offset - property.offset,
+      content: '',
+    };
+  }
+  const previous = siblings[index - 1];
+  const start = previous.offset + previous.length;
+  return { offset: start, length: end - start, content: '' };
+}
+
+/**
+ * Decide how to remove PersonalFLOW's entry (Story 92.8). Only
+ * `mcpServers.<serverKey>` launching the proxy is removed; a proxy entry
+ * under another key is reported, never touched. `text` is the current file,
+ * or `null` when it does not exist.
+ */
+export function planClaudeJsonRemoval(
+  text: string | null,
+  serverKey: string
+): RemovalPlan {
+  if (text === null || text.trim() === '') return { kind: 'absent' };
+  const before = parseObject(text);
+  if (!before) return { kind: 'malformed' };
+  const early = removalPrecheck(before[SERVERS_KEY], serverKey);
+  if (early) return early;
+
+  const edit = removalEdit(text, serverKey);
+  if (!edit) return { kind: 'unsupported_layout' };
+  const next = applyEdits(text, [edit]);
+  return removalResult(before, parseObject(next), {
+    serversKey: SERVERS_KEY,
+    serverKey,
+    text: next,
+  });
+}
+
+/** Does `mcpServers.<serverKey>` launch the proxy? (the post-rename re-read) */
+export function hasClaudeJsonProxyEntry(
+  text: string,
+  serverKey: string
+): boolean {
+  const servers = parseObject(text)?.[SERVERS_KEY];
+  return isRecord(servers) && launchesProxy(servers[serverKey]);
 }

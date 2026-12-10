@@ -3,7 +3,7 @@
  * AI Agent Access panel parts — Story 69.9
  * Consent dialog, demystifier dialog, and config snippet block.
  */
-import { FC, Ref, useCallback, useEffect, useRef, useState } from 'react';
+import { FC, useCallback, useRef, useState } from 'react';
 import { Check, ChevronDown, ChevronRight, Copy } from 'lucide-react';
 import {
   Button,
@@ -223,8 +223,11 @@ export const AgentAccessDemystifierDialog: FC<{
   );
 };
 
-/** One copyable snippet: title, hint, copy button and the text itself. */
-const CopyableSnippet: FC<{
+/**
+ * One copyable snippet: title, hint, copy button and the text itself. Also
+ * the assistant guide's copyable setup (Story 92.6), unchanged.
+ */
+export const CopyableSnippet: FC<{
   title: string;
   hint: string;
   snippet: string;
@@ -302,10 +305,6 @@ export const AgentAccessConfigSnippet: FC<{
   snippetsRefused?: LaunchRefusal | null;
   mcpServerPath: string;
   dbPath: string;
-  /** Story 92.4 (D1): the focus target of an assistant guide pick. */
-  areaRef?: Ref<HTMLDivElement>;
-  /** Each new non-zero value expands the snippets (Story 92.4, D1). */
-  expandRequest?: number;
 }> = ({
   mcpJsonSnippet,
   claudeCodeSnippet,
@@ -313,24 +312,12 @@ export const AgentAccessConfigSnippet: FC<{
   snippetsRefused = null,
   mcpServerPath,
   dbPath,
-  areaRef,
-  expandRequest,
 }) => {
   const { tSettings } = useTranslation();
   const [configExpanded, setConfigExpanded] = useState(false);
 
-  useEffect(() => {
-    if (expandRequest) setConfigExpanded(true);
-  }, [expandRequest]);
-
   return (
-    <div
-      ref={areaRef}
-      id="mcp-config-section"
-      tabIndex={-1}
-      className="outline-none"
-      data-testid="mcp-config-section"
-    >
+    <div id="mcp-config-section" data-testid="mcp-config-section">
       <button
         type="button"
         className="flex items-center gap-1 text-sm font-medium text-foreground hover:text-foreground/80 w-full text-left"
@@ -397,8 +384,8 @@ export const AgentAccessConfigSnippet: FC<{
   );
 };
 
-/** Locale key per refusal reason (Story 92.1). */
-const SNIPPETS_REFUSED_KEYS: Record<LaunchRefusal, string> = {
+/** Locale key per refusal reason (Story 92.1); `settings` namespace. */
+export const SNIPPETS_REFUSED_KEYS: Record<LaunchRefusal, string> = {
   translocated: 'integrations.mcp.snippetsRefused.translocated',
   'unstable-path': 'integrations.mcp.snippetsRefused.unstablePath',
 };

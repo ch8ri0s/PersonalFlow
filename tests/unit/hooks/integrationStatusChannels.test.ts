@@ -221,6 +221,9 @@ describe('invokeRefreshChannel', () => {
     ['calendar', 'calendar:refresh'],
     // Story 54.1 — there is no outlook:refresh; Refresh re-reads the status.
     ['outlook', 'outlook:getStatus'],
+    // There is no linkedin:refresh (the templated channel was unregistered,
+    // so Refresh always errored); the plugin's channel is refreshConnection.
+    ['linkedin', 'linkedin:refreshConnection'],
   ])('routes %s to %s with an empty payload', async (serviceId, channel) => {
     installKg(() => ({ success: true }));
     await invokeRefreshChannel(serviceId);

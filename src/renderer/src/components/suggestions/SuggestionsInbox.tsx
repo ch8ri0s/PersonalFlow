@@ -35,6 +35,8 @@ import { SourceFilterSelect } from './SourceFilterSelect';
 import { BulkActionsBar } from './BulkActionsBar';
 import { useTagScan } from './useTagScan';
 import { ScanConsentBanner } from './ScanConsentBanner';
+import { useHiddenSources } from '../../hooks/app/useHiddenSources';
+import { EMAIL_TAG_WORKFLOW_SOURCES } from '../../../../shared/hiddenSources';
 
 export interface SuggestionsInboxProps {
   className?: string;
@@ -77,21 +79,28 @@ const InboxIcon = () => (
 const EmptyState = ({
   status,
   sourceFilter,
+  assistantPending,
 }: {
   status: SuggestionStatus;
   sourceFilter: SuggestionSourceFilter;
+  /** Story 89.3: Gmail is hidden, so pending proposals come from assistants. */
+  assistantPending: boolean;
 }) => {
   const { t } = useTranslation();
 
   const titleKeys: Record<SuggestionStatus, string> = {
-    pending: 'suggestions.emptyPendingTitle',
+    pending: assistantPending
+      ? 'suggestions.emptyPendingAssistantTitle'
+      : 'suggestions.emptyPendingTitle',
     deferred: 'suggestions.emptyDeferredTitle',
     approved: 'suggestions.emptyApprovedTitle',
     dismissed: 'suggestions.emptyDismissedTitle',
   };
 
   const descriptionKeys: Record<SuggestionStatus, string> = {
-    pending: 'suggestions.emptyPendingDescription',
+    pending: assistantPending
+      ? 'suggestions.emptyPendingAssistantDescription'
+      : 'suggestions.emptyPendingDescription',
     deferred: 'suggestions.emptyDeferredDescription',
     approved: 'suggestions.emptyApprovedDescription',
     dismissed: 'suggestions.emptyDismissedDescription',
@@ -132,7 +141,8 @@ interface FilterBarProps {
   onRefresh: () => void;
   /** DW-312 — focus target after a banner grant unmounts the focused control. */
   refreshButtonRef?: RefObject<HTMLButtonElement | null>;
-  onScan: () => void;
+  /** "Scan for tags"; omitted while the tag workflow's sources are all hidden (Story 89.3). */
+  onScan?: () => void;
   isScanning: boolean;
 }
 
@@ -249,21 +259,23 @@ const FilterBar = ({
         </Badge>
       )}
       <div className="ml-auto flex items-center gap-2">
-        <Button
-          variant="outline"
-          size="sm"
-          className="h-8 gap-1.5"
-          onClick={onScan}
-          disabled={isScanning}
-        >
-          <Tags
-            className={cn('h-3.5 w-3.5', isScanning && 'animate-pulse')}
-            aria-hidden="true"
-          />
-          {isScanning
-            ? t('suggestions.scanningForTags')
-            : t('suggestions.scanForTags')}
-        </Button>
+        {onScan && (
+          <Button
+            variant="outline"
+            size="sm"
+            className="h-8 gap-1.5"
+            onClick={onScan}
+            disabled={isScanning}
+          >
+            <Tags
+              className={cn('h-3.5 w-3.5', isScanning && 'animate-pulse')}
+              aria-hidden="true"
+            />
+            {isScanning
+              ? t('suggestions.scanningForTags')
+              : t('suggestions.scanForTags')}
+          </Button>
+        )}
         <Button
           ref={refreshButtonRef}
           variant="ghost"
@@ -308,7 +320,12 @@ const ErrorBanner = ({
 
 export const SuggestionsInbox = ({ className }: SuggestionsInboxProps) => {
   const inbox = useSuggestionsInbox();
+  // AD-31 (Story 89.3): the hooks always run; what reaches a hidden source
+  // (tag scan, Gmail consent row) is simply not rendered.
   const { isScanning, scan: handleScan } = useTagScan(inbox.refresh);
+  const { isHidden, areAllHidden } = useHiddenSources();
+  const gmailHidden = isHidden('gmail');
+  const tagScanVisible = !areAllHidden(EMAIL_TAG_WORKFLOW_SOURCES);
   const refreshButtonRef = useRef<HTMLButtonElement>(null);
   const { clearScanConsentCode } = inbox;
   // DW-312 — the grant unmounts the banner (and its focused Allow button):
@@ -345,7 +362,7 @@ export const SuggestionsInbox = ({ className }: SuggestionsInboxProps) => {
         isLoading={inbox.isLoading}
         onRefresh={inbox.refresh}
         refreshButtonRef={refreshButtonRef}
-        onScan={handleScan}
+        onScan={tagScanVisible ? handleScan : undefined}
         isScanning={isScanning}
       />
 
@@ -364,10 +381,12 @@ export const SuggestionsInbox = ({ className }: SuggestionsInboxProps) => {
       {inbox.error && (
         <ErrorBanner error={inbox.error} onRetry={inbox.refresh} />
       )}
-      <ScanConsentBanner
-        code={inbox.scanConsentCode}
-        onConsentGranted={handleConsentGranted}
-      />
+      {!gmailHidden && (
+        <ScanConsentBanner
+          code={inbox.scanConsentCode}
+          onConsentGranted={handleConsentGranted}
+        />
+      )}
       {inbox.isLoading && inbox.suggestions.length === 0 && (
         <SuggestionsLoadingSpinner />
       )}
@@ -375,6 +394,7 @@ export const SuggestionsInbox = ({ className }: SuggestionsInboxProps) => {
         <EmptyState
           status={inbox.statusFilter}
           sourceFilter={inbox.sourceFilter}
+          assistantPending={gmailHidden}
         />
       )}
       {inbox.suggestions.length > 0 && (

@@ -27,6 +27,7 @@
 import type { GenerationPort } from '../../../services/ai/GenerationPort';
 import type { SearchService } from '../../../services/kg/SearchService.types';
 import type { RelationshipService } from '../../../services/kg/RelationshipService.types';
+import type { LocalAIStatusReader } from '../../../services/kg/intelligence/NLQueryService';
 
 export interface IntelligenceHandlerServices {
   /**
@@ -50,8 +51,7 @@ export interface IntelligenceHandlerServices {
    * `backfillEmbeddings`) live on the facade implementation but are not
    * part of any published interface, so tightening the type would require
    * a service-layer fix that's out of scope for the handler-narrowing pass.
-   * Same caveat as `ai-services.types.ts` (batch 5) and
-   * `contact-intelligence-services.types.ts` (batch 4).
+   * Same caveat as `ai-services.types.ts` (batch 5).
    */
   kgIntelligenceService: any;
 
@@ -99,4 +99,11 @@ export interface IntelligenceHandlerServices {
    * changes on this reference to lazily rebuild the NL query service.
    */
   llmRegistry: GenerationPort | null;
+
+  /**
+   * Local AI status reader (`AIProviderManager`, Story 91.5): the NL query
+   * gate answers `NL_QUERY_NO_PROVIDER` without calling the port unless the
+   * status is `ready`. Absent → no gate (the port is called as before).
+   */
+  aiProviderManager?: LocalAIStatusReader | null;
 }

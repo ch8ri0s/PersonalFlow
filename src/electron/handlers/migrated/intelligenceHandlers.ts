@@ -2,7 +2,6 @@
 /**
  * Core Intelligence IPC Handlers using Factory Pattern
  * Handles KG-level AI/ML operations (text generation, entity extraction, embeddings)
- * Contact-specific intelligence handlers are in contactIntelligenceHandlers.ts
  */
 import { IPCHandlerFactory } from '../ipcHandlerFactory';
 import type { IntelligenceHandlerServices } from './intelligence-services.types';
@@ -31,24 +30,6 @@ export function registerIntelligenceHandlers(
 
       return await kgIntelligenceService.generateText(
         params.prompt,
-        params.options
-      );
-    },
-  });
-
-  // ===== ENRICH ENTITY =====
-  factory.register({
-    channel: 'kg:intelligence:enrichEntity',
-    schema: schemas.intelligence.enrichEntity,
-    rateLimit: { maxRequests: 20, windowMs: 60000 }, // 20 per minute
-    requires: requiresIntelligenceService,
-    handler: async (params, _event, _context, kgIntelligenceService) => {
-      logger.debug('Intelligence: Enriching entity', {
-        entity_id: params.entity_id,
-      });
-
-      return await kgIntelligenceService.enrichEntity(
-        params.entity_id,
         params.options
       );
     },
@@ -116,45 +97,6 @@ export function registerIntelligenceHandlers(
       return await kgIntelligenceService.recordGapDisposition({
         ...params,
         created_by: context?.userId || 'local-user',
-      });
-    },
-  });
-
-  // ===== EXTRACT ENTITIES =====
-  factory.register({
-    channel: 'kg:intelligence:extractEntities',
-    schema: schemas.intelligence.extractEntities,
-    rateLimit: { maxRequests: 30, windowMs: 60000 }, // 30 per minute
-    requires: requiresIntelligenceService,
-    handler: async (params, _event, _context, kgIntelligenceService) => {
-      logger.debug('Intelligence: Extracting entities', {
-        hasText: !!params.text,
-        hasHtml: !!params.html,
-        parseHtml: params.parse_html,
-        useLLM: params.use_llm,
-      });
-
-      // Pass the full params object which includes text, html, options, etc.
-      return await kgIntelligenceService.extractEntities(
-        params.text || '',
-        params.options || params
-      );
-    },
-  });
-
-  // ===== GENERATE EMBEDDING =====
-  factory.register({
-    channel: 'kg:intelligence:generateEmbedding',
-    schema: schemas.intelligence.generateEmbedding,
-    rateLimit: { maxRequests: 100, windowMs: 60000 }, // 100 per minute (cheap operation)
-    requires: requiresIntelligenceService,
-    handler: async (params, _event, _context, kgIntelligenceService) => {
-      logger.debug('Intelligence: Generating embedding', {
-        textLength: params.text.length,
-      });
-
-      return await kgIntelligenceService.generateEmbedding({
-        text: params.text,
       });
     },
   });
@@ -390,14 +332,18 @@ export function registerIntelligenceHandlers(
           nlQueryServiceBuilding = (async () => {
             const { NLQueryExecutor } =
               await import('../../../services/kg/intelligence/NLQueryExecutor');
-            const { NLQueryService } =
+            const { NLQueryService, readinessFromLocalAIStatus } =
               await import('../../../services/kg/intelligence/NLQueryService');
 
             const executor = new NLQueryExecutor(
               searchService,
               relationshipService
             );
-            nlQueryService = new NLQueryService(llmRegistry, executor);
+            nlQueryService = new NLQueryService(
+              llmRegistry,
+              executor,
+              readinessFromLocalAIStatus(services.aiProviderManager)
+            );
             nlQueryServiceRegistry = llmRegistry;
           })();
         }

@@ -30,7 +30,7 @@ const copy = en.onboarding.assistant;
 const mockInvoke = window.kg.invoke as ReturnType<typeof vi.fn>;
 
 const CONSENT_WRITES =
-  /^kg:(settings:(update|set|batchUpdate|delete)|privacy:(grantConsent|revokeConsent|updateAgentHostGrant))$/;
+  /^kg:(settings:(update|set|batchUpdate|delete|revokeAssistant)|privacy:(grantConsent|revokeConsent|updateAgentHostGrant))$/;
 
 const darwinRows = [
   {
@@ -470,14 +470,10 @@ describe('IntegrationsPanel — connect a named assistant (Story 92.5)', () => {
     expect(screen.queryByText(copy.result.localAi)).toBeNull();
   });
 
-  it('the local-AI link opens the AI Providers tab (D5) and focuses its trigger', async () => {
+  it('the local-AI link opens the local AI guide in AI Providers (D5, Story 91.9)', async () => {
     mockIpc({ connect: async () => CONSENT_FAILED });
     const navigate = vi.fn();
     window.addEventListener(SETTINGS_NAVIGATE_EVENT, navigate);
-    // Stands in for the Settings page's always-mounted tab trigger.
-    const trigger = document.createElement('button');
-    trigger.dataset.settingsTab = 'aiProviders';
-    document.body.appendChild(trigger);
     try {
       await openGuide();
       fireEvent.click(entryButton('Claude Desktop'));
@@ -489,11 +485,68 @@ describe('IntegrationsPanel — connect a named assistant (Story 92.5)', () => {
       expect(navigate).toHaveBeenCalledTimes(1);
       expect((navigate.mock.calls[0][0] as CustomEvent).detail).toEqual({
         tab: 'aiProviders',
+        guide: 'localAi',
       });
-      await waitFor(() => expect(document.activeElement).toBe(trigger));
     } finally {
       window.removeEventListener(SETTINGS_NAVIGATE_EVENT, navigate);
-      trigger.remove();
     }
+  });
+});
+
+describe('IntegrationsPanel — approve "Other assistant" from the copyable setup (Story 92.7)', () => {
+  beforeEach(() => {
+    mockInvoke.mockReset();
+  });
+
+  it('Approve → confirm → approveAssistant; the hidden panel re-reads the switch and the grants', async () => {
+    mockIpc({
+      grants: [{ ...enabledGrant('other-assistant'), state: 'pending' }],
+    });
+    const base = mockInvoke.getMockImplementation() as (
+      channel: string,
+      params?: unknown
+    ) => Promise<unknown>;
+    mockInvoke.mockImplementation(async (channel: string, params?: unknown) =>
+      channel === 'kg:settings:approveAssistant'
+        ? {
+            success: true,
+            data: {
+              consent: { status: 'granted', outcome: 'created' },
+              access: { status: 'turned_on' },
+            },
+          }
+        : base(channel, params)
+    );
+    await openGuide();
+    fireEvent.click(screen.getByRole('button', { name: copy.other }));
+    const approve = await screen.findByTestId('assistant-copyable-approve');
+    const readsBefore = mcpEnabledReads();
+    const grantReadsBefore = callsTo('kg:privacy:listAgentHostGrants').length;
+
+    fireEvent.click(approve);
+    const dialog = await screen.findByRole('alertdialog');
+    fireEvent.click(
+      within(dialog).getByRole('button', { name: copy.approve.confirm })
+    );
+
+    await waitFor(() =>
+      expect(callsTo('kg:settings:approveAssistant')).toHaveLength(1)
+    );
+    expect(callsTo('kg:settings:approveAssistant')[0][1]).toEqual({
+      host_id: 'other-assistant',
+    });
+    // The hidden panel re-read the switch (beyond the dialog's own read) and
+    // the grants, so a stale Off switch cannot later create the legacy grant.
+    await waitFor(() =>
+      expect(mcpEnabledReads()).toBeGreaterThan(readsBefore + 1)
+    );
+    await waitFor(() =>
+      expect(callsTo('kg:privacy:listAgentHostGrants').length).toBeGreaterThan(
+        grantReadsBefore
+      )
+    );
+    expect(
+      mockInvoke.mock.calls.filter(([c]) => CONSENT_WRITES.test(String(c)))
+    ).toEqual([]);
   });
 });

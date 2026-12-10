@@ -48,6 +48,14 @@ export interface DuplicationAnalysis {
   matchedFields?: string[];
   /** Fields present in both entities with DIFFERENT values (Story 51.4). */
   conflictingFields?: string[];
+  /**
+   * Story 91.8 (AD-29 degradation): set when the verdict is NOT a model
+   * answer given while local AI was `ready` (not ready, generation failed,
+   * no provider, embedding-only guess). Such a verdict always carries
+   * `isDuplicate: false`; the pair belongs in the review band and is never
+   * auto-merged.
+   */
+  requiresReview?: boolean;
 }
 
 /**

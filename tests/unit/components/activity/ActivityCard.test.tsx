@@ -1,5 +1,5 @@
 import React from 'react';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { ActivityCard } from '../../../../src/renderer/src/components/activity/ActivityCard';
 import type { ActivityItem } from '../../../../src/renderer/src/hooks/activity/useActivityCenter';
@@ -125,6 +125,20 @@ function makeActivity(overrides: Partial<ActivityItem> = {}): ActivityItem {
     ...overrides,
   };
 }
+
+import {
+  resetHiddenSourcesForTests as resetHiddenSourcesForListTests,
+  setHiddenSourcesForTests as setHiddenSourcesForListTests,
+} from '../../../../src/renderer/src/hooks/app/useHiddenSources';
+
+// Story 89.2 (AD-31): these tests pin today's behaviour, so they run with the
+// hidden-sources list inactive; list-active tests switch it back on.
+beforeEach(() => {
+  setHiddenSourcesForListTests([]);
+});
+afterEach(() => {
+  resetHiddenSourcesForListTests();
+});
 
 describe('ActivityCard', () => {
   const onCancel = vi.fn();
@@ -495,6 +509,36 @@ describe('ActivityCard', () => {
 
       expect(consentStore.refreshCalls).toBe(0);
       expect(retryButton()).toBeNull();
+    });
+
+    // Story 89.2 (AD-31): a stored Gmail-sourced consent stop shows no Gmail
+    // consent row while Gmail is hidden; the generic consent card instead.
+    it('a Gmail-sourced consent stop offers no Gmail consent row and no Retry while Gmail is hidden', () => {
+      setHiddenSourcesForListTests([
+        'gmail',
+        'linkedin',
+        'calendar',
+        'outlook',
+      ]);
+      consentStore.gmail = GRANTED;
+      renderCard(consentActivity({ workflowType: 'suggestion_pipeline' }));
+      expand();
+
+      expect(retryButton()).toBeNull();
+      expect(screen.queryByTestId('gmail-scan-manage-consent')).toBeNull();
+      expect(screen.queryByTestId('stub-consent-row')).toBeNull();
+      expect(screen.getAllByText(copy).length).toBeGreaterThan(0);
+    });
+
+    it('a Gmail-sourced consent stop offers the Gmail consent row while the list is inactive', () => {
+      consentStore.gmail = GRANTED;
+      renderCard(consentActivity({ workflowType: 'suggestion_pipeline' }));
+      expand();
+
+      expect(retryButton()).not.toBeNull();
+      expect(
+        screen.getByTestId('gmail-scan-manage-consent')
+      ).toBeInTheDocument();
     });
 
     it('a non-Gmail workflow with a consent code shows the message only, no Retry', () => {

@@ -159,7 +159,7 @@ async function seedConflictPair(window: Page): Promise<{
       return { ok: false, reason: 'window.kg.duplicate.findAll missing' };
     }
     try {
-      const r = await kg.duplicate.findAll({ entityType: 'Contact' });
+      const r = await kg.duplicate.findAll({ entity_type: 'Contact' });
       return { ok: true, value: r };
     } catch (e) {
       return { ok: false, reason: (e as Error).message };

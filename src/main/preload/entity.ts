@@ -7,18 +7,6 @@ import { ipcRenderer } from 'electron';
 export const entityAPI = {
   create: (params: { type: string; data: any }) =>
     ipcRenderer.invoke('kg:entity:create', params),
-  createWithDuplicateCheck: (params: {
-    type: string;
-    data: any;
-    options?: {
-      userId?: string;
-      confidence?: number;
-      source?: string;
-      skipDuplicateCheck?: boolean;
-      similarityThreshold?: number;
-      maxDuplicates?: number;
-    };
-  }) => ipcRenderer.invoke('kg:entity:createWithDuplicateCheck', params),
   get: (params: { id: string }) => ipcRenderer.invoke('kg:entity:get', params),
   // Story 55.1: stamp last_verified_at without changing any field.
   markVerified: (params: { id: string }) =>
@@ -34,8 +22,6 @@ export const entityAPI = {
     ipcRenderer.invoke('kg:entity:getCascadeImpact', params),
   restore: (params: { id: string; deletedAt: string }) =>
     ipcRenderer.invoke('kg:entity:restore', params),
-  search: (params: { query: any }) =>
-    ipcRenderer.invoke('kg:entity:search', params),
   getByType: (params: {
     type: string;
     filters?: any;

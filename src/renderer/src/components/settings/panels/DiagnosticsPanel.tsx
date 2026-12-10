@@ -23,6 +23,7 @@ import { useTranslation } from '../../../hooks';
 import { useCaptureDiagnostics } from '../../../hooks/app/useCaptureDiagnostics';
 import type { CaptureDiagnostics } from '../../../ipc/operations/linkedinOperations';
 import { settingsClient } from '../../../ipc/clients';
+import { useHiddenSources } from '../../../hooks/app/useHiddenSources';
 import {
   CONSENT_BACKFILL_FAILURE_COUNT_KEY,
   CONSENT_BACKFILL_FAILURE_THRESHOLD,
@@ -253,7 +254,13 @@ const DiagnosticsPanel: FC<DiagnosticsPanelProps> = ({
   'data-testid': dataTestId,
 }) => {
   const { tSettings } = useTranslation();
-  const { data, loading, error, refresh } = useCaptureDiagnostics();
+  // Story 89.2 (AD-31): the capture snapshot comes from the LinkedIn
+  // extension, so it is neither read nor shown while that source is hidden.
+  const { isHidden } = useHiddenSources();
+  const captureVisible = !isHidden('linkedin');
+  const { data, loading, error, refresh } = useCaptureDiagnostics({
+    enabled: captureVisible,
+  });
   const [backfillFailures, setBackfillFailures] = useState(0);
   const [backfillReadError, setBackfillReadError] = useState(false);
   const backfillRequestRef = useRef(0);
@@ -309,7 +316,7 @@ const DiagnosticsPanel: FC<DiagnosticsPanelProps> = ({
           </p>
           {/* Staleness qualifier: the numbers are a snapshot pushed by the
               extension, not a live reading. */}
-          {data && (
+          {captureVisible && data && (
             <p
               className="text-xs text-muted-foreground mt-1"
               data-testid="diagnostics-last-reported"
@@ -368,12 +375,14 @@ const DiagnosticsPanel: FC<DiagnosticsPanelProps> = ({
         </Alert>
       )}
 
-      <CaptureSnapshot
-        data={data}
-        loading={loading}
-        error={error}
-        t={tSettings}
-      />
+      {captureVisible && (
+        <CaptureSnapshot
+          data={data}
+          loading={loading}
+          error={error}
+          t={tSettings}
+        />
+      )}
 
       <ConnectorSyncHealthList />
     </div>

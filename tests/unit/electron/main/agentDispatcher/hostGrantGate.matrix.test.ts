@@ -80,6 +80,19 @@ describe('host matrix → ledger gate (Story 71.4)', () => {
     expect(await nextCall('codex-cli')).toBe('runs');
   });
 
+  it('Story 92.7: "Other assistant" waits for approval; approving lets its next call run', async () => {
+    const changed: string[] = [];
+    service.onChange((host) => changed.push(host));
+    expect(await nextCall('other-assistant')).toBe('HOST_NOT_ENABLED');
+    expect((await service.getGrant('other-assistant')).data?.state).toBe(
+      'pending'
+    );
+    expect(changed).toEqual(['other-assistant']);
+    expect((await service.connectHost('other-assistant')).data).toBe('created');
+    expect(await nextCall('other-assistant')).toBe('runs');
+    expect(changed).toEqual(['other-assistant', 'other-assistant']);
+  });
+
   it('revoking one host refuses its next call; the other keeps running', async () => {
     await service.enableHost('cursor');
     await service.enableHost('claude-code');

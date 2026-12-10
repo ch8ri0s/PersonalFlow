@@ -127,14 +127,6 @@ export interface GetHistoryParams {
   offset?: number;
 }
 
-/**
- * Create snapshot parameters
- */
-export interface CreateSnapshotParams {
-  entityId: string;
-  metadata?: Record<string, any>;
-}
-
 // Re-export contract types
 export type {
   MergeHistory,

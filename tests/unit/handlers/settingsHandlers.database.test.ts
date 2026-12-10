@@ -7,7 +7,9 @@ const mockShell = vi.hoisted(() => ({
 
 vi.mock('electron', () => ({
   app: {
-    getPath: vi.fn().mockReturnValue('/mock/userData'),
+    getPath: vi.fn((name: string) =>
+      name === 'home' ? '/mock/home' : '/mock/userData'
+    ),
     getAppPath: vi.fn().mockReturnValue('/mock/app'),
     getName: vi.fn().mockReturnValue('personalflow'),
     getVersion: vi.fn().mockReturnValue('0.4.0'),
@@ -42,6 +44,7 @@ vi.mock('../../../src/electron/appSetup', () => ({
 
 import { shell } from 'electron';
 import type { LaunchRefusal } from '../../../src/shared/agentSurface/agentSurfaceTypes';
+import { HIDDEN_SOURCES } from '../../../src/shared/hiddenSources';
 import { registerSettingsHandlers } from '../../../src/electron/handlers/migrated/settingsHandlers';
 import type { IPCHandlerFactory } from '../../../src/electron/handlers/ipcHandlerFactory';
 import type { Services } from '../../../src/types/serviceManager';
@@ -86,6 +89,7 @@ describe('Settings Database IPC Handlers', () => {
         'kg:settings:getDatabaseInfo',
         'kg:settings:showDatabaseFolder',
         'kg:settings:listAssistants',
+        'kg:settings:getHiddenSources',
         'kg:settings:getEncryptionStatus',
         'kg:settings:exportDatabase',
         'kg:settings:getNotesPath',
@@ -139,6 +143,34 @@ describe('Settings Database IPC Handlers', () => {
       expect(mcp.codex_snippet).toContain('"--host", "codex-cli"');
       expect(mcp.codex_snippet).toContain(
         '"--descriptor", "/mock/userData/agent-ledger/descriptor.json"'
+      );
+      // Story 92.6: the copyable setup's Claude Desktop entry and Skill Pack
+      // install command, into the home folder (not userData).
+      const desktop = JSON.parse(mcp.claude_desktop_snippet);
+      expect(desktop.mcpServers.personalflow.args).toEqual([
+        mcp.server_path,
+        '--descriptor',
+        '/mock/userData/agent-ledger/descriptor.json',
+        '--host',
+        'claude-desktop',
+        '--profile',
+        'full',
+      ]);
+      // Story 92.7: "Other assistant" connects under its own id, so its
+      // first call waits for approval; the generic snippet is unchanged.
+      const other = JSON.parse(mcp.other_snippet);
+      expect(other.mcpServers.personalflow.args).toEqual([
+        mcp.server_path,
+        '--descriptor',
+        '/mock/userData/agent-ledger/descriptor.json',
+        '--host',
+        'other-assistant',
+        '--profile',
+        'full',
+      ]);
+      expect(mcp.config_json).not.toContain('--host');
+      expect(mcp.skill_install_command).toBe(
+        `node ${mcp.server_path} --install-skill /mock/home/.agents/skills`
       );
       expect(result.success).toBe(true);
       expect(result.data.database_path).toBe('/mock/userData/database-dev.db');
@@ -270,6 +302,27 @@ describe('Settings Database IPC Handlers', () => {
       expect(handler.schema.safeParse({ platform: 'win32' }).success).toBe(
         false
       );
+    });
+  });
+
+  // Story 89.2 (AD-31): the renderer's one source for the hidden list.
+  describe('kg:settings:getHiddenSources', () => {
+    it('returns the shared hidden-sources list, needing no service', async () => {
+      const handler = registeredHandlers.get('kg:settings:getHiddenSources');
+      expect(handler.requires).toBeUndefined();
+      expect(handler.rateLimit).toEqual({ maxRequests: 60, windowMs: 60000 });
+
+      const result = await handler.handler({}, undefined, undefined);
+
+      expect(result).toEqual({ success: true, data: [...HIDDEN_SOURCES] });
+      // A copy: a caller mutating the answer never touches the constant.
+      expect(result.data).not.toBe(HIDDEN_SOURCES);
+    });
+
+    it('accepts no parameters (strict empty schema)', () => {
+      const handler = registeredHandlers.get('kg:settings:getHiddenSources');
+      expect(handler.schema.safeParse({}).success).toBe(true);
+      expect(handler.schema.safeParse({ source: 'gmail' }).success).toBe(false);
     });
   });
 

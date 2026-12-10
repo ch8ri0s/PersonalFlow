@@ -27,8 +27,6 @@ export { TagService } from './TagService';
 
 // Additional service types
 export type {
-  CompanyDashboardItem,
-  CompanyDashboardOptions,
 } from './CompanyService';
 
 // Types

@@ -10,7 +10,6 @@ import {
   MergeCanUndoRequestSchema,
   GetMergeHistoryRequestSchema,
   GetRecentMergesRequestSchema,
-  CreateSnapshotRequestSchema,
   GetSnapshotsRequestSchema,
   RestoreFromSnapshotRequestSchema,
   type MergePreviewRequest,
@@ -20,7 +19,6 @@ import {
   type MergeCanUndoRequest,
   type GetMergeHistoryRequest,
   type GetRecentMergesRequest,
-  type CreateSnapshotRequest,
   type GetSnapshotsRequest,
   type RestoreFromSnapshotRequest,
 } from '../../../../specs/002-dedup-merge-optimization/contracts/merge-operations.contract';
@@ -441,32 +439,6 @@ export function registerMergeHandlers(
               : 'Failed to get recent merges',
         };
       }
-    },
-  });
-
-  // 8. CREATE_SNAPSHOT - Create snapshot of entity state
-  factory.register({
-    channel: 'merge:create-snapshot',
-    schema: CreateSnapshotRequestSchema,
-    rateLimit: { maxRequests: 50, windowMs: 60000 },
-    handler: async (params: CreateSnapshotRequest) => {
-      logger.debug('Creating entity snapshot', {
-        entity_id: params.entity_id,
-        snapshot_reason: params.reason,
-      });
-
-      // NOTE: createSnapshot not implemented in EntityMergeService public API
-      // ContactSnapshotRepository has create() but not exposed through service
-      // Snapshots are created internally during merge operations
-      logger.warn(
-        'createSnapshot not exposed in public API, operation not supported'
-      );
-
-      return {
-        success: false,
-        error:
-          'Manual snapshot creation not supported - snapshots are created automatically during merge operations',
-      };
     },
   });
 

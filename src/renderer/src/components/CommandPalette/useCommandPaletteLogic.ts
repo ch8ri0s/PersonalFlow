@@ -17,6 +17,15 @@ import type { CommandItem } from './CommandPaletteItems';
 import { usePaletteCloseFocus } from './usePaletteCloseFocus';
 import { searchClient, intelligenceDirectClient } from '../../ipc/clients';
 import { isCompany, isContact } from '../../../../services/kg/entityType';
+import { NL_QUERY_MAX_CHARS } from '../../../../shared/nlQueryLimits';
+import { localAIGuideRouterState } from '../../pages/settings/settingsNavigation';
+import { useLocalAIStatus } from '../../hooks/ai/useLocalAIStatus';
+
+/** NL query error codes the palette shows as a sentence (Story 91.5). */
+const NL_ERROR_BY_CODE: ReadonlyMap<string, string> = new Map([
+  ['NL_QUERY_NO_PROVIDER', 'noProvider'],
+  ['NL_QUERY_TOO_LONG', 'tooLong'],
+]);
 
 /**
  * "Go to" commands as `[id, label key suffix, route]`. Mirrors the Classic
@@ -171,15 +180,21 @@ export const useCommandPaletteLogic = (
   const [semanticResults, setSemanticResults] = React.useState<
     ContactSearchResult[]
   >([]);
-  const [isSemanticSearching, setIsSemanticSearching] = React.useState(false);
   // Story 91.3: the embeddings model is not on disk yet, so the semantic
   // fallback cannot run; the palette says so in one sentence.
   const [semanticNotReady, setSemanticNotReady] = React.useState(false);
   const [nlResults, setNlResults] = React.useState<ContactSearchResult[]>([]);
   const [isNlQuerying, setIsNlQuerying] = React.useState(false);
   const [nlError, setNlError] = React.useState<string | null>(null);
-  const { results, isSearching, setSearchQuery, clearSearch, hasSearched } =
-    useContactTextSearch({ debounceMs: 100, limit: 10 });
+  const { status: localAIStatus } = useLocalAIStatus();
+  const {
+    results,
+    isSearching,
+    setSearchQuery,
+    clearSearch,
+    hasSearched,
+    hasMore,
+  } = useContactTextSearch({ debounceMs: 100, limit: 10 });
   const { recentEntries, refresh: refreshRecent } = useNavigationHistory({
     autoFetch: false,
     limit: 5,
@@ -204,7 +219,10 @@ export const useCommandPaletteLogic = (
     if (!isCommandMode) setSearchQuery(searchQuery);
   }, [searchQuery, isCommandMode, setSearchQuery]);
 
-  // Semantic search fallback: when fullText returns 0 results and query >= 3 chars
+  // Semantic search fallback: when fullText returns 0 results and query >= 3
+  // chars. Story 90.5: an AI group added beside "No results" — it never holds
+  // back the deterministic state and shows no spinner. It stays without
+  // Ollama (FR-L21) and says when its embeddings model is not on disk.
   React.useEffect(() => {
     if (
       !isCommandMode &&
@@ -214,7 +232,6 @@ export const useCommandPaletteLogic = (
       !isSearching
     ) {
       let cancelled = false;
-      setIsSemanticSearching(true);
       setSemanticNotReady(false);
 
       void (async () => {
@@ -254,8 +271,6 @@ export const useCommandPaletteLogic = (
             setSemanticResults([]);
             setSemanticNotReady(false);
           }
-        } finally {
-          if (!cancelled) setIsSemanticSearching(false);
         }
       })();
 
@@ -264,7 +279,6 @@ export const useCommandPaletteLogic = (
       };
     } else {
       setSemanticResults([]);
-      setIsSemanticSearching(false);
       setSemanticNotReady(false);
     }
   }, [results.length, inputValue, hasSearched, isSearching, isCommandMode]);
@@ -277,12 +291,25 @@ export const useCommandPaletteLogic = (
       return;
     }
 
+    // Story 91.5: an over-cap question is refused here with the "too long"
+    // sentence — never cut, never sent.
+    const question = inputValue.trim();
+    if (question.length > NL_QUERY_MAX_CHARS) {
+      setNlResults([]);
+      setIsNlQuerying(false);
+      setNlError('tooLong');
+      return;
+    }
+
     let cancelled = false;
     const timer = setTimeout(async () => {
       setIsNlQuerying(true);
       setNlError(null);
+      // Story 90.5: the previous question's rows go now — with local AI not
+      // ready no "Processing…" line covers them while this one is pending.
+      setNlResults([]);
       try {
-        const res = await intelligenceDirectClient.nlQuery(inputValue.trim());
+        const res = await intelligenceDirectClient.nlQuery(question);
         if (cancelled) return;
 
         if (res.success && res.data) {
@@ -309,13 +336,9 @@ export const useCommandPaletteLogic = (
           setNlResults(mapped);
         } else {
           const errorCode = (res as { errorCode?: string }).errorCode;
-          if (errorCode === 'NL_QUERY_NO_PROVIDER') {
-            setNlError('noProvider');
-          } else if (errorCode === 'NL_QUERY_PARSE_ERROR') {
-            setNlError('parseError');
-          } else {
-            setNlError('parseError');
-          }
+          setNlError(
+            (errorCode && NL_ERROR_BY_CODE.get(errorCode)) || 'parseError'
+          );
           setNlResults([]);
         }
       } catch {
@@ -386,6 +409,15 @@ export const useCommandPaletteLogic = (
     [navigate, onOpenChange]
   );
 
+  // Story 91.5: the local AI setup link of the NL `noProvider` notice closes
+  // the palette and opens the local AI guide in Settings → AI Providers
+  // (Story 91.9; AD-116: navigateClassic, so it also leaves Graph mode).
+  const handleOpenLocalAISetup = React.useCallback(() => {
+    markNavigated();
+    onOpenChange(false);
+    navigateClassic('/settings', localAIGuideRouterState());
+  }, [markNavigated, navigateClassic, onOpenChange]);
+
   const handleCreateFromSearch = React.useCallback(() => {
     onOpenChange(false);
     const initialData = parseSearchQueryToContactData(inputValue);
@@ -423,24 +455,46 @@ export const useCommandPaletteLogic = (
   // Default view: show command examples when input is empty
   const showDefaultView = showRecent;
 
-  const anySearching = isSearching || isSemanticSearching || isNlQuerying;
-  // Typed text, no exact or semantic match, nothing in flight: the palette
-  // shows "No results" with the create rows (and the semantic-not-ready
-  // sentence when it applies, Story 91.3).
+  // Story 90.5 (FR-L15): typed text, no deterministic match, deterministic
+  // search done — "No results" and the create rows show at once. AI groups
+  // (semantic matches, the NL interpretation) are added beside them and
+  // never hold them back or hide them.
   const hasNoResults =
     !isCommandMode &&
     inputValue.trim().length > 0 &&
     results.length === 0 &&
-    semanticResults.length === 0 &&
-    !anySearching;
+    !isSearching;
+
+  // Story 90.5 (NFR-CF8): with local AI known not ready (AD-29 status read),
+  // a question shows no "Processing…" line. The call is still sent: 91.5's
+  // lookup pre-route answers phone and email questions in every state.
+  const localAINotReady =
+    localAIStatus !== null && localAIStatus.state !== 'ready';
+
+  // The interpretation never repeats a row already listed (cmdk item values
+  // are entity ids).
+  const nlInterpretationResults = React.useMemo(() => {
+    if (nlResults.length === 0) return nlResults;
+    const listed = new Set(
+      [...results, ...semanticResults].map((r) => r.entity.id)
+    );
+    return nlResults.filter((r) => !listed.has(r.entity.id));
+  }, [nlResults, results, semanticResults]);
 
   return {
     inputValue,
     setInputValue,
     isCommandMode,
-    isSearching: anySearching,
+    // Story 90.5: the input spinner follows deterministic search only.
+    isSearching,
     hasNoResults,
     results,
+    // Story 90.3: how many results are shown when more match (the hint's
+    // count), or null when there is no hint to show.
+    moreResultsShown:
+      !isCommandMode && !showDefaultView && hasMore
+        ? contactResults.length + companyResults.length
+        : null,
     contactResults,
     companyResults,
     semanticResults,
@@ -451,14 +505,15 @@ export const useCommandPaletteLogic = (
     showRecent,
     showDefaultView,
     isNlMode,
-    isNlQuerying,
-    nlResults,
+    isNlQuerying: isNlQuerying && !localAINotReady,
+    nlResults: nlInterpretationResults,
     nlError,
     handleSelectEntity,
     handleSelectCommand,
     handleSelectRecentEntry,
     handleCreateFromSearch,
     handleCreateCompanyFromSearch,
+    handleOpenLocalAISetup,
     handleCloseAutoFocus,
   };
 };

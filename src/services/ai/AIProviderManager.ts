@@ -134,8 +134,10 @@ export class AIProviderManager implements GenerationPort {
       if (this.config.preferredProvider !== 'auto') return;
       this.selectActiveProvider().catch(() => undefined);
     });
-    this.promptServices = new OllamaPromptServices(this.ollama, (text) =>
-      this.generateEmbedding(text)
+    this.promptServices = new OllamaPromptServices(
+      this.ollama,
+      (text) => this.generateEmbedding(text),
+      () => this.isLocalAIReady()
     );
   }
 
@@ -193,6 +195,48 @@ export class AIProviderManager implements GenerationPort {
     recheck?: boolean;
   }): Promise<LocalAIStatus> {
     return this.localAIStatus.getStatus(options);
+  }
+
+  /**
+   * "Use this model" (Story 91.9): adopt the installed model the status
+   * found. A fresh read decides: only when it is still
+   * `other_model_available` with that exact `found_model` is `ai.model`
+   * saved (the raw `/api/tags` name, so the next probe matches it), then the
+   * status is read again. Otherwise nothing is written and the fresh status
+   * is returned. Never throws.
+   */
+  async adoptFoundLocalModel(model: string): Promise<LocalAIStatus> {
+    const fresh = await this.localAIStatus.getStatus({ recheck: true });
+    if (
+      fresh.state !== 'other_model_available' ||
+      fresh.found_model !== model ||
+      !this.settingsService
+    ) {
+      return fresh;
+    }
+    try {
+      const saved = await this.settingsService.setSetting({
+        key: 'ai.model',
+        value: model,
+        category: 'ai',
+      });
+      if (!saved.success) {
+        logger.warn('[AIProviderManager] could not save ai.model', {
+          error: saved.error,
+        });
+        return fresh;
+      }
+    } catch (error) {
+      logger.warn('[AIProviderManager] could not save ai.model', {
+        error: error instanceof Error ? error.message : String(error),
+      });
+      return fresh;
+    }
+    // A background read started under the old `ai.model` must not answer
+    // for the reread: invalidate() makes the next read wait for it, then
+    // read again.
+    this.localAIStatus.invalidate();
+    return this.localAIStatus.getStatus({ recheck: true });
   }
 
   /** Subscribe to status changes (state, model, found model). */
@@ -408,8 +452,11 @@ export class AIProviderManager implements GenerationPort {
   }
 
   /**
-   * Analyze for duplication on Ollama (task `dedup`). When the LLM cannot
-   * answer, falls back to embedding cosine on local Transformers.js.
+   * Analyze for duplication on Ollama (task `dedup`). Story 91.8: when local
+   * AI is not `ready` nothing is generated or embedded and the verdict is
+   * for review; when the LLM fails while ready, the embedding cosine (local
+   * Transformers.js) is returned as `confidence` only — `isDuplicate: false`,
+   * `requiresReview: true`, never a merge verdict on a guess.
    */
   async analyzeForDuplication(
     text1: string,

@@ -98,14 +98,6 @@ export interface GetHistoryParams {
   offset?: number;
 }
 
-/**
- * Create snapshot request parameters
- */
-export interface CreateSnapshotParams {
-  entityId: EntityId;
-  metadata?: Record<string, unknown>;
-}
-
 // =============================================================================
 // Export/Import Request Types
 // =============================================================================

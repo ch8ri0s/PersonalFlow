@@ -117,16 +117,38 @@ describe('record-interaction tool', () => {
     await call({
       source_ref: 'evt-9',
       interaction_type: 'meeting',
-      source: 'calendar',
+      source: 'agent',
     });
 
     expect(mock_repo.recordInteraction).toHaveBeenCalledWith(
       expect.objectContaining({
-        source: 'calendar',
+        source: 'agent',
         interaction_type: 'meeting',
       })
     );
   });
+
+  // Story 89.5: a hidden source would never count toward "Last contacted",
+  // so an assistant's gmail/calendar interaction is stored as `agent`.
+  it.each(['gmail', 'calendar'] as const)(
+    'stores a hidden %s source as agent and echoes the stored value',
+    async (source) => {
+      const result = await call({
+        source_ref: 'evt-9',
+        interaction_type: 'meeting',
+        source,
+      });
+
+      expect(mock_repo.recordInteraction).toHaveBeenCalledWith(
+        expect.objectContaining({
+          source: 'agent',
+          interaction_type: 'meeting',
+        })
+      );
+      const data = JSON.parse(result.content[0].text);
+      expect(data.recorded.source).toBe('agent');
+    }
+  );
 
   it('rejects an unparseable occurred_at before touching the repository', async () => {
     const result = await call({ occurred_at: 'yesterday-ish' });

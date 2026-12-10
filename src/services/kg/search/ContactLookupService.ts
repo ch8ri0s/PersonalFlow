@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: EUPL-1.2
 /**
- * ContactLookupService (Story 90.4) — deterministic contact search: a phone
- * leg (the pure matcher in `contacts/phoneQuery.ts` over the current contact
- * phones) put together with the text leg behind one call. No model, no AI
- * call.
- *
- * The text leg is today's `FullTextSearchService.fullTextSearch`; it is the
- * slot Story 90.3's name/email matcher replaces.
+ * ContactLookupService (Stories 90.4, 90.3) — deterministic contact search
+ * behind one call, no model, no AI call:
+ * - the text leg: `FullTextSearchService.fullTextSearch` (FTS5 `unicode61`
+ *   folds accents and case, so `zoe` finds `Zoé`), extended by an email leg
+ *   (the pure matcher in `contacts/emailQuery.ts` over every current contact
+ *   address, since addresses mostly live on separate `Email` entities);
+ * - the phone leg: the pure matcher in `contacts/phoneQuery.ts` over the
+ *   current contact phones.
  *
  * Throws on failure; the facade wraps the result in a `ServiceResult`.
  */
@@ -23,6 +24,8 @@ import type {
   ContactEntityRow,
   ContactPhoneRow,
 } from '../../../repositories/ContactPhoneRepository';
+import type { ContactEmailRow } from '../../../repositories/ContactEmailRepository';
+import { emailMatches, emailQueryToken } from '../contacts/emailQuery';
 import {
   buildPhoneNeedles,
   parseContactQuery,
@@ -37,6 +40,11 @@ export interface ContactPhoneReads {
   findContactsByIds(ids: readonly string[]): ContactEntityRow[];
 }
 
+/** The repository read the email leg needs (Story 90.3). */
+export interface ContactEmailReads {
+  listContactEmails(agent_scope?: AgentReadScope): ContactEmailRow[];
+}
+
 /** The text leg: `FullTextSearchService.fullTextSearch`'s signature. */
 export interface ContactTextSearch {
   fullTextSearch(
@@ -49,6 +57,7 @@ export interface ContactTextSearch {
 
 export interface ContactLookupServiceDeps {
   phones: ContactPhoneReads;
+  emails: ContactEmailReads;
   textSearch: ContactTextSearch;
 }
 
@@ -64,12 +73,24 @@ function compareText(a: string | null, b: string | null): number {
   return left > right ? 1 : 0;
 }
 
+/** Ids of a contact-id → name map, by name then id. */
+function idsByName(matched: Map<string, string | null>): string[] {
+  return [...matched.entries()]
+    .sort(
+      ([idA, nameA], [idB, nameB]) =>
+        compareText(nameA, nameB) || compareText(idA, idB)
+    )
+    .map(([id]) => id);
+}
+
 export class ContactLookupService {
   private readonly phones: ContactPhoneReads;
+  private readonly emails: ContactEmailReads;
   private readonly textSearch: ContactTextSearch;
 
   constructor(deps: ContactLookupServiceDeps) {
     this.phones = deps.phones;
+    this.emails = deps.emails;
     this.textSearch = deps.textSearch;
   }
 
@@ -89,9 +110,10 @@ export class ContactLookupService {
 
   /**
    * One search box: the text leg gets the non-phone part of the query, the
-   * phone leg the phone run. Union order: contacts matched by both, then the
-   * other text results in FTS order, then phone-only matches (by name).
-   * Capped at `limit`.
+   * phone leg the phone run. The text leg is the FTS hits in rank order,
+   * then contacts matched only by an address (by name). Union order:
+   * contacts matched by text and phone, then the other text results, then
+   * phone-only matches (by name). Capped at `limit`.
    */
   async searchContacts(
     query: string,
@@ -100,9 +122,9 @@ export class ContactLookupService {
     const { limit, entity_types, agent_scope } = options;
     if (limit <= 0) return [];
     const parsed = parseContactQuery(query);
-    const runPhoneLeg =
-      parsed.phone !== null &&
-      (!entity_types?.length || entity_types.includes('Contact'));
+    const contactsSearched =
+      !entity_types?.length || entity_types.includes('Contact');
+    const runPhoneLeg = parsed.phone !== null && contactsSearched;
 
     const phoneIds = runPhoneLeg
       ? this.matchPhoneIds(query, { agent_scope })
@@ -113,20 +135,56 @@ export class ContactLookupService {
     // company numbers keep matching as before.
     const textQuery = runPhoneLeg && parsed.text ? parsed.text : query.trim();
     const textHits = textQuery ? await this.searchText(textQuery, options) : [];
-
-    const phoneIdSet = new Set(phoneIds);
-    const textIds = new Set(textHits.map((hit) => hit.entity.id));
-    const both = textHits.filter((hit) => phoneIdSet.has(hit.entity.id));
-    const textOnly = textHits.filter((hit) => !phoneIdSet.has(hit.entity.id));
-    const ranked = [...both, ...textOnly].slice(0, limit);
-    const room = limit - ranked.length;
-    const phoneOnly =
-      room > 0
-        ? this.loadInOrder(
-            phoneIds.filter((id) => !textIds.has(id)).slice(0, room)
-          )
+    const emailIds =
+      textQuery && contactsSearched
+        ? this.matchEmailIds(textQuery, agent_scope)
         : [];
-    return [...ranked, ...phoneOnly];
+
+    const hitById = new Map(textHits.map((hit) => [hit.entity.id, hit]));
+    const textIds = [
+      ...textHits.map((hit) => hit.entity.id),
+      ...emailIds.filter((id) => !hitById.has(id)),
+    ];
+    const textIdSet = new Set(textIds);
+    const phoneIdSet = new Set(phoneIds);
+    const ordered = [
+      ...textIds.filter((id) => phoneIdSet.has(id)),
+      ...textIds.filter((id) => !phoneIdSet.has(id)),
+      ...phoneIds.filter((id) => !textIdSet.has(id)),
+    ].slice(0, limit);
+
+    const loaded = new Map(
+      this.loadInOrder(ordered.filter((id) => !hitById.has(id))).map((r) => [
+        r.entity.id,
+        r,
+      ])
+    );
+    const results: SearchResult[] = [];
+    for (const id of ordered) {
+      const result = hitById.get(id) ?? loaded.get(id);
+      if (result) results.push(result);
+    }
+    return results;
+  }
+
+  /**
+   * Every contact id with an address containing the query (Story 90.3), by
+   * name then id. Empty, with no read, when the query is not an email query
+   * (several words, or one token under 3 characters without `@`).
+   */
+  private matchEmailIds(
+    query: string,
+    agent_scope: AgentReadScope | undefined
+  ): string[] {
+    const token = emailQueryToken(query);
+    if (!token) return [];
+    const matched = new Map<string, string | null>();
+    for (const row of this.emails.listContactEmails(agent_scope)) {
+      if (!matched.has(row.contact_id) && emailMatches(token, row.address)) {
+        matched.set(row.contact_id, row.contact_name);
+      }
+    }
+    return idsByName(matched);
   }
 
   /** Every contact id whose phone matches the query, by name then id. */
@@ -152,12 +210,7 @@ export class ContactLookupService {
       }
     }
 
-    return [...matched.entries()]
-      .sort(
-        ([idA, nameA], [idB, nameB]) =>
-          compareText(nameA, nameB) || compareText(idA, idB)
-      )
-      .map(([id]) => id);
+    return idsByName(matched);
   }
 
   private async searchText(

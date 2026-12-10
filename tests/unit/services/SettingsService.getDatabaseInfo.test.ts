@@ -62,6 +62,9 @@ describe('SettingsService.getDatabaseInfo', () => {
         claude_code_snippet:
           'claude mcp add personalflow -- node x --host claude-code',
         codex_snippet: '[mcp_servers.personalflow]',
+        claude_desktop_snippet: '{"mcpServers":{"personalflow":{}}}',
+        other_snippet: '{"mcpServers":{"personalflow":{"other":1}}}',
+        skill_install_command: 'node x --install-skill /home/.agents/skills',
       }
     );
 
@@ -71,6 +74,9 @@ describe('SettingsService.getDatabaseInfo', () => {
       mcp_claude_code_snippet:
         'claude mcp add personalflow -- node x --host claude-code',
       mcp_codex_snippet: '[mcp_servers.personalflow]',
+      mcp_claude_desktop_snippet: '{"mcpServers":{"personalflow":{}}}',
+      mcp_other_snippet: '{"mcpServers":{"personalflow":{"other":1}}}',
+      mcp_skill_install_command: 'node x --install-skill /home/.agents/skills',
     });
   });
 
@@ -94,6 +100,9 @@ describe('SettingsService.getDatabaseInfo', () => {
     });
     expect(result.data).not.toHaveProperty('mcp_config_json');
     expect(result.data).not.toHaveProperty('mcp_codex_snippet');
+    expect(result.data).not.toHaveProperty('mcp_claude_desktop_snippet');
+    expect(result.data).not.toHaveProperty('mcp_other_snippet');
+    expect(result.data).not.toHaveProperty('mcp_skill_install_command');
   });
 
   it('should return error when file does not exist', async () => {

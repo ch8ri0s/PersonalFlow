@@ -8,7 +8,7 @@
  * partial or full number matches in any format ("079 123 45 67",
  * "+41 (79) 123-45-67", "0041791234567", "4567").
  *
- * Not an identity match: `findByPhone` / `kg:search:byPhone` keep their exact
+ * Not an identity match: `findByPhone` keeps its exact
  * semantics (Apple sync and relationship inference depend on them).
  *
  * ReDoS: the input is cut to {@link PHONE_QUERY_MAX_CHARS} before any regex

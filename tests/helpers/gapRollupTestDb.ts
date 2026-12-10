@@ -97,7 +97,13 @@ export interface GapRollupSeeder {
     type: string,
     options?: { properties?: string | null; isCurrent?: number }
   ): void;
-  interaction(id: string, contactId: string, occurredAt: string): void;
+  /** `source` defaults to `agent`, a recorded (non-hidden) source (Story 89.5). */
+  interaction(
+    id: string,
+    contactId: string,
+    occurredAt: string,
+    source?: string
+  ): void;
 }
 
 export function gapRollupSeeder(rawDb: Database.Database): GapRollupSeeder {
@@ -140,13 +146,13 @@ export function gapRollupSeeder(rawDb: Database.Database): GapRollupSeeder {
           options.isCurrent ?? 1
         );
     },
-    interaction(id, contactId, occurredAt) {
+    interaction(id, contactId, occurredAt, source = 'agent') {
       rawDb
         .prepare(
-          `INSERT INTO contact_interactions (id, contact_id, occurred_at)
-           VALUES (?, ?, ?)`
+          `INSERT INTO contact_interactions (id, contact_id, source, occurred_at)
+           VALUES (?, ?, ?, ?)`
         )
-        .run(id, contactId, occurredAt);
+        .run(id, contactId, source, occurredAt);
     },
   };
 }

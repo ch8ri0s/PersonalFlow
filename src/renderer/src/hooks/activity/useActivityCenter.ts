@@ -11,6 +11,26 @@ import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { useToast } from '../app/useToast';
 import { useServiceReadiness } from '../app/useServiceReadiness';
 import { activityDirectClient } from '../../ipc/clients';
+import { useHiddenSources } from '../app/useHiddenSources';
+
+/**
+ * Story 89.2 (AD-31): workflows only a hidden source produces. Their stored
+ * rows are not listed, counted or retried (`data_source_scan` comes only from
+ * the Gmail plugin's scan orchestrator, and its retry needs that plugin).
+ */
+const SOURCE_ONLY_WORKFLOWS: Readonly<Record<string, string>> = {
+  gmail_scan: 'gmail',
+  data_source_scan: 'gmail',
+};
+
+/** True when `workflowType` is produced only by a source that is hidden. */
+export function isHiddenSourceWorkflow(
+  workflowType: string,
+  isHidden: (source: string) => boolean
+): boolean {
+  const source = SOURCE_ONLY_WORKFLOWS[workflowType];
+  return source !== undefined && isHidden(source);
+}
 
 // ── Frontend Types (camelCase) ──────────────────────────────────────────────
 
@@ -187,6 +207,27 @@ function sortActivities(items: ActivityItem[]): ActivityItem[] {
 const DEBOUNCE_MS = 1000;
 
 // ── Hook ────────────────────────────────────────────────────────────────────
+
+/**
+ * Activities the user sees: not dismissed, and not a stored row of a workflow
+ * only a hidden source produces (Story 89.2). Module-level to keep
+ * useActivityCenter under its function-size baseline.
+ */
+function useVisibleActivities(
+  activities: ActivityItem[],
+  dismissedIds: ReadonlySet<string>
+): ActivityItem[] {
+  const { isHidden } = useHiddenSources();
+  return useMemo(
+    () =>
+      activities.filter(
+        (a) =>
+          !dismissedIds.has(a.id) &&
+          !isHiddenSourceWorkflow(a.workflowType, isHidden)
+      ),
+    [activities, dismissedIds, isHidden]
+  );
+}
 
 export function useActivityCenter(): UseActivityCenterReturn {
   const toast = useToast();
@@ -453,10 +494,7 @@ export function useActivityCenter(): UseActivityCenterReturn {
     []
   );
 
-  const visibleActivities = useMemo(
-    () => activities.filter((a) => !dismissedIds.has(a.id)),
-    [activities, dismissedIds]
-  );
+  const visibleActivities = useVisibleActivities(activities, dismissedIds);
   const activeCount = useMemo(
     () => visibleActivities.filter(isActive).length,
     [visibleActivities]

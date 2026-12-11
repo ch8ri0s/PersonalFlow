@@ -80,7 +80,7 @@ context:
 - Error toasts: the app's own toasts (`useToast` → `ToastWithProgress`) render errors as `role="alert"`; plain `toast.error` is detected by the error icon colour. A positive control forces a refused `kg:entity:delete` and asserts the recorder catches the toast, and injects a "Connect Gmail" node to prove the matcher reads the page. The plain react-hot-toast branch has no live control.
 - `createContactViaIpc` in `tests/e2e/helpers/seeders.ts` is now exported.
 - Local run (macOS): 2 passed.
-- DW ids used: DW-1180 (graph copy, 90.8 / PR #1193), DW-1181 (upgrade half, 94.6), DW-1182 (reused screens walked by hand), DW-1183 (hidden gap dispositions), DW-1184 (manual locale sweep); DW-1081 closed.
+- DW ids used: DW-1180 (graph copy, 90.8 / PR #1193), DW-1181 (upgrade half, 94.6), DW-1182 (reused screens walked by hand), DW-1183 (hidden gap dispositions), DW-1184 (manual locale sweep), DW-1185 (NFR1 perf gate over budget on loaded CI runners, not a regression); DW-1081 closed; DW-1180 closed once #1193 merged.
 
 ## Spec Change Log
 

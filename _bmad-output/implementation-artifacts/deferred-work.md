@@ -4907,3 +4907,12 @@ source_spec: `_bmad-output/implementation-artifacts/spec-89-6-hidden-source-entr
 severity: low
 reason: The inventory test checks the reused screens' strings only. Refresh step 1 (every en/fr string the matcher flags belongs to a closed or dead row) is done by hand; about 150 en strings still name a hidden source, all on unreachable surfaces today. A whole-locale test with an allowlist keyed to the key prefixes of closed or dead rows would make the step a gate, at the cost of maintaining that allowlist.
 status: open
+
+### DW-1185: The NFR1 entity-update latency gate misses its budget on loaded CI runners
+
+origin: Story 89.6 CI (PR #1194), 2026-12-11
+location: tests/performance/entity-update-latency.perf.test.ts (`NFR1_P95_BUDGET_MS`, 5 ms), the PR "Integration (related)" job (`node-db`, isolate:false)
+source_spec: `_bmad-output/implementation-artifacts/spec-89-6-hidden-source-entry-point-inventory-and-fresh-install-check.md`
+severity: low
+reason: Any PR whose changed source reaches the intelligence layer pulls this perf test into the related set, where it runs after about 110 files in one shared worker while E2E shards, Tests and the mutation gate load the same runner VM. PR #1194 measured p95 5.32, 7.10, 5.58 and 5.15 ms there; other branches' runs range 2.8 to 6.75 ms. Locally the same related set gives 0.9 to 1.1 ms with and without the 89.6 source (A/B), so it is not a regression. Options: run perf files in their own lane, or give CI a separate budget.
+status: open

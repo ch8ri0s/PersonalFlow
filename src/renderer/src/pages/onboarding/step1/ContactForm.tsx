@@ -165,12 +165,11 @@ async function createContact(
     });
     const outcome = contactSaveOutcome(result);
     if (!outcome) {
-      // Shown to the user as one plain sentence (DW-1241); the workflow's
-      // reason (validation messages, storage or rate-limit refusals) is
-      // logged for diagnosis.
+      // Shown to the user as one plain sentence (DW-1241). Only the machine
+      // code is logged: `result.error` is free text that can echo the typed
+      // name, email or company (sensitive data to logs).
       logger.warn('Onboarding: contact save failed', {
-        code: result.code,
-        reason: result.error,
+        code: result.code ?? 'none',
       });
     }
     return outcome;

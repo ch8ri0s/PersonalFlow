@@ -12,6 +12,11 @@ import '@testing-library/jest-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const createContact = vi.hoisted(() => vi.fn());
+const warn = vi.hoisted(() => vi.fn());
+
+vi.mock('../../../../utils/logger', () => ({
+  logger: { warn, info: vi.fn(), error: vi.fn(), debug: vi.fn() },
+}));
 
 vi.mock('../../../../ipc/clients', async (importOriginal) => {
   const actual =
@@ -139,6 +144,47 @@ describe('useCreateContactRow + ContactForm (Story 93.6)', () => {
       expect(field(/^First name/)).toHaveValue('Ada');
       expect(field(/^Company/)).toHaveValue('Analytical Engines');
       expect(getWayInState('createContact').state).toBe('idle');
+    }
+  );
+
+  it.each([
+    [
+      'success:false',
+      () =>
+        createContact.mockResolvedValue({
+          success: false,
+          error:
+            'Validation failed: Ada Lovelace <ada@example.com> at Analytical Engines',
+        }),
+    ],
+    [
+      'a rejection',
+      () =>
+        createContact.mockRejectedValue(
+          new Error('Ada Lovelace ada@example.com Analytical Engines')
+        ),
+    ],
+  ])(
+    'save failure (%s) logs no typed value (no sensitive data to logs)',
+    async (_name, arrange) => {
+      arrange();
+      render(<Harness />);
+      await openForm();
+      fillAda();
+      type(/^Email/, 'ada@example.com');
+      click('Save');
+      await screen.findByRole('alert');
+
+      expect(warn).toHaveBeenCalledTimes(1);
+      const logged = JSON.stringify(warn.mock.calls);
+      for (const value of [
+        'Ada',
+        'Lovelace',
+        'ada@example.com',
+        'Analytical',
+      ]) {
+        expect(logged).not.toContain(value);
+      }
     }
   );
 
